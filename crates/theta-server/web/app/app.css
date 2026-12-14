@@ -381,8 +381,8 @@ input[type="range"] { accent-color: var(--accent); }
 .note { font-size: var(--fs-s); color: var(--text-2); border-left: 2px solid var(--line-strong); padding-left: 8px; }
 
 /* board picker */
-.deck { display: grid; grid-template-columns: repeat(13, 1fr); gap: 2px; }
-.deck button { height: 26px; font-size: 11px; display: flex; align-items: center; justify-content: center; gap: 0; border: 1px solid var(--line); background: var(--surface); border-radius: 3px; font-weight: 600; font-size: var(--fs-s); cursor: pointer; padding: 0; }
+.deck { display: grid; grid-template-columns: repeat(13, minmax(0, 1fr)); gap: 2px; }
+.deck button { min-width: 0; overflow: hidden; height: 26px; font-size: 11px; display: flex; align-items: center; justify-content: center; gap: 0; border: 1px solid var(--line); background: var(--surface); border-radius: 3px; font-weight: 600; font-size: var(--fs-s); cursor: pointer; padding: 0; }
 .deck .cd-s { font-size: 9px; }
 .deck button:hover { border-color: var(--text-3); }
 .deck button[aria-pressed="true"] { color: #fff; border-color: transparent; }
@@ -465,3 +465,6 @@ input[type="range"] { accent-color: var(--accent); }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+
+/* Narrow spot column (under 1200 px the column is 260 px): smaller deck labels so 13 cards fit. */
+@media (max-width: 1199px) { .deck button { font-size: 10px; letter-spacing: -0.3px; } .deck .cd-s { font-size: 7px; } }

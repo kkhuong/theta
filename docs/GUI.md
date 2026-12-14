@@ -80,5 +80,7 @@ after a Kh7d2c solve) and the range editor, in light and dark, at 1440 px and pr
 labels were white on the empty part of cells whose fill (by weight) did not reach the label (now the label takes the
 fill's ink only where the fill covers it); seat names now follow theta's convention counted back from the BB (U9 U8
 U7 LJ HJ CO BTN SB BB) in the spot form, the breadcrumb, the strategy title and the equity table; range text in the
-postflop spot column no longer breaks inside a hand ("KJo+"); help text uses "their". Still unchecked: the dialogs
-(range editor in a dialog, lock dialogs) and the narrow-window rules (1100, 820 px).
+postflop spot column no longer breaks inside a hand ("KJo+"); help text uses "their". Second pass: the range editor in a dialog (it opened scrolled to the
+bottom because focus moved to its text box: dialogs now focus without scrolling and open at the top), the
+frequency-lock dialog (fine), 1100 px (the 13-card deck overflowed the 260 px spot column: columns may shrink and the
+labels get smaller under 1200 px) and 820 px (the columns stack; fine). Not checked: the desktop app (Tauri).

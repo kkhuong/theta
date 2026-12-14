@@ -189,7 +189,10 @@ export function dialog({ title, body, buttons = [['Close', null, 'primary']], wi
     document.body.append(d);
     d.showModal();
     const first = d.querySelector('textarea, input, select') || d.querySelector('footer .primary');
-    first?.focus();
+    // Focus without scrolling: a tall body (the range editor) must open at its top.
+    first?.focus({ preventScroll: true });
+    const scroller = d.querySelector('.dlg-body');
+    if (scroller) scroller.scrollTop = 0;
   });
 }
 
