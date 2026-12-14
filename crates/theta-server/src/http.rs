@@ -132,7 +132,7 @@ static ASSETS: &[Asset] = &[
     asset!("js/widgets/rangewarn.js", "text/javascript; charset=utf-8"),
     asset!("js/widgets/tree.js", "text/javascript; charset=utf-8"),
     asset!("js/workspace.js", "text/javascript; charset=utf-8"),
-    // pie-rs Studio, the second interface (web/studio/), and the choice between the two.
+    // theta Studio, the second interface (web/studio/), and the choice between the two.
     asset!("studio/index.html", "text/html; charset=utf-8"),
     asset!("studio/studio.css", "text/css; charset=utf-8"),
     asset!("studio/js/theme.js", "text/javascript; charset=utf-8"),
@@ -149,7 +149,7 @@ static ASSETS: &[Asset] = &[
     asset!("studio/js/solve.js", "text/javascript; charset=utf-8"),
     asset!("studio/js/spot.js", "text/javascript; charset=utf-8"),
     asset!("studio/js/ui.js", "text/javascript; charset=utf-8"),
-    // pie-rs Lab, the third interface (web/lab/), built on Studio's modules.
+    // theta Lab, the third interface (web/lab/), built on Studio's modules.
     asset!("lab/index.html", "text/html; charset=utf-8"),
     asset!("lab/lab.css", "text/css; charset=utf-8"),
     asset!("lab/js/app.js", "text/javascript; charset=utf-8"),
@@ -161,6 +161,22 @@ static ASSETS: &[Asset] = &[
     asset!("lab/js/icons.js", "text/javascript; charset=utf-8"),
     asset!("lab/js/viewer.js", "text/javascript; charset=utf-8"),
     asset!("js/ui-choice.js", "text/javascript; charset=utf-8"),
+    // theta app, the default interface (web/app/): preflop and postflop study, range editor.
+    asset!("app/index.html", "text/html; charset=utf-8"),
+    asset!("app/app.css", "text/css; charset=utf-8"),
+    asset!("app/js/actions.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/editor.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/home.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/main.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/postflop.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/preflop.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/range.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/rangeviewer.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/ui.js", "text/javascript; charset=utf-8"),
+    // theta Postflop: heads-up postflop solving (postflop_solve, postflop_node).
+    asset!("postflop/index.html", "text/html; charset=utf-8"),
+    asset!("postflop/postflop.css", "text/css; charset=utf-8"),
+    asset!("postflop/js/postflop.js", "text/javascript; charset=utf-8"),
 ];
 
 /// How a server is started.
@@ -257,7 +273,7 @@ impl HttpServer {
         let accept = {
             let stopping = Arc::clone(&stopping);
             thread::Builder::new()
-                .name("pie-http-accept".into())
+                .name("theta-http-accept".into())
                 .spawn(move || accept_loop(listener, &stopping, options.log_requests, hosts))?
         };
         Ok(HttpServer { addr, stopping, accept: Some(accept), allowed_hosts })
@@ -323,7 +339,7 @@ fn accept_loop(listener: TcpListener, stopping: &AtomicBool, log_requests: bool,
         open.fetch_add(1, Ordering::SeqCst);
         let slot = Slot(Arc::clone(&open));
         let hosts = Arc::clone(&hosts);
-        let spawned = thread::Builder::new().name("pie-http-connection".into()).spawn(move || {
+        let spawned = thread::Builder::new().name("theta-http-connection".into()).spawn(move || {
             let _slot = slot;
             // An error here is a client that went away or stalled; there is nobody to tell.
             let _ = serve_connection(stream, log_requests, &hosts);

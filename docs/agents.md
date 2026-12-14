@@ -1,8 +1,9 @@
-# Using pie-rs from an agent or another program
+# Using theta from an agent or another program
 
-pie-rs is a poker calculator, a port of HoldemResources Calculator (HRC) 4.1.0. It does preflop
+theta is an open-source poker solver. Preflop comes from a port of HoldemResources Calculator (HRC) 4.1.0:
 ranges and equities, ICM, hand evaluation, Nash solving (push/fold, raise/call trees, Monte Carlo
-with postflop play), saved hands (`.hrcz`) and hand histories. This guide is for AI agents (Claude
+with postflop play), saved hands (`.hrcz`) and hand histories. Heads-up postflop is solved exactly with a Pio-style
+DCFR engine (`postflop_*` operations, and `upi` for any PioSOLVER command). This guide is for AI agents (Claude
 and others) and for programs that call it: how to connect, the conventions every operation shares,
 and worked calls. The argument list of every operation is in [operations.md](operations.md), which
 is generated from the code.
@@ -14,26 +15,25 @@ it.
 | Front end | Use it when | Start |
 |---|---|---|
 | **MCP server** | You are an MCP client: Claude Code, Claude Desktop, any agent framework with MCP | `theta-server mcp --root DIR` |
-| **Command line** | You can run shell commands, or you are a script | `pie --json call <operation> '<json>'` |
+| **Command line** | You can run shell commands, or you are a script | `theta --json call <operation> '<json>'` |
 | **HTTP API** | You need progress, cancelling, background jobs or a hand kept in memory between calls; or you are not on the same machine | `theta-server http` |
 
 | | MCP | CLI | HTTP |
 |---|---|---|---|
-| All 33 operations | yes | yes | yes |
+| Every operation | yes | yes | yes |
 | Several calls at once | yes (each tool call on its own thread) | one process per call | yes |
 | Progress and cancel of a long solve | no: the call returns when it is done | no | yes: `/api/jobs` |
 | Hand kept in memory between calls | no | no | yes: `/api/live` |
-| Confined to one directory | yes (`--root`, default `~/pie`) | no | yes (`--root`, default `~/pie`) |
+| Confined to one directory | yes (`--root`, default `~/theta`) | no | yes (`--root`, default `~/theta`) |
 
 ## 1. Build and check
 
-    cargo build --release        # target/release/pie and target/release/theta-server
-    target/release/pie --json call eval '{"cards":"AsKsQsJsTs2c3d"}'
+    cargo build --release        # target/release/theta and target/release/theta-server
+    target/release/theta --json call eval '{"cards":"AsKsQsJsTs2c3d"}'
     # {"strength":7462}
 
-The engine needs HRC's data files (`3wh.dat`, `2wh.dat`, `lookup7card.dat`, `abstractions/`, ..),
-which are proprietary and not in the repository; see "Data files" in the [README](../README.md).
-The binaries look for them in `crates/theta-core/data/` of the checkout they were built in. If you
+The preflop engine needs its data files (`3wh.dat`, `2wh.dat`, `abstractions/`, ..), which ship in
+`crates/theta-core/data/` (the seven-card table is generated at build time). The binaries look for them in `crates/theta-core/data/` of the checkout they were built in. If you
 move the binaries, or the error says `3wh.dat not found (looked in ..)`, set
 `THETA_DATA_DIR=/path/to/data`. (A checkout that was moved or renamed after building has the old
 path compiled in: `cargo clean -p theta-core --release && cargo build --release` fixes it.)
@@ -46,17 +46,17 @@ input schema. Use the absolute path of the binary.
 
 **Claude Code**
 
-    claude mcp add pie -- /path/to/pie-rs/target/release/theta-server mcp --root ~/pie
+    claude mcp add theta -- /path/to/theta/target/release/theta-server mcp --root ~/theta
 
 or in a project's `.mcp.json`:
 
 ```json
 {
   "mcpServers": {
-    "pie": {
-      "command": "/path/to/pie-rs/target/release/theta-server",
-      "args": ["mcp", "--root", "/Users/me/pie"],
-      "env": { "THETA_DATA_DIR": "/path/to/pie-rs/crates/theta-core/data" }
+    "theta": {
+      "command": "/path/to/theta/target/release/theta-server",
+      "args": ["mcp", "--root", "/Users/me/theta"],
+      "env": { "THETA_DATA_DIR": "/path/to/theta/crates/theta-core/data" }
     }
   }
 }
@@ -72,7 +72,7 @@ What to know about the tools:
 - Refused arguments come back as a tool result with `isError: true` and the reason as text, for
   example `invalid arguments: missing field \`payouts\``. Read it, fix the call, try again.
 - Files (`path`, `save`, `output`, `file`, ..) must be inside the root directory. Relative paths are
-  taken from the root: `"save": "spot.hrcz"` writes `~/pie/spot.hrcz`. A path outside is refused.
+  taken from the root: `"save": "spot.hrcz"` writes `~/theta/spot.hrcz`. A path outside is refused.
 - There is no progress or cancel over MCP. A Monte Carlo solve with millions of iterations, a deep
   FGS or a large postflop tree can run for minutes, and the call returns only when it is done. Keep
   `iterations` modest, use `estimate_only` first for big trees, or use the HTTP API's jobs.
@@ -81,23 +81,23 @@ What to know about the tools:
 
 ## 3. Command line
 
-    pie --json call <operation> '<arguments as JSON>'
-    pie --json call nash @args.json          # arguments from a file
-    pie ops --json                           # every operation with its JSON Schema
-    pie ops --markdown                       # the reference, as in operations.md
+    theta --json call <operation> '<arguments as JSON>'
+    theta --json call nash @args.json          # arguments from a file
+    theta ops --json                           # every operation with its JSON Schema
+    theta ops --markdown                       # the reference, as in operations.md
 
 - `--json` prints one JSON object on stdout (it can go before or after the subcommand). Without it you
   get the text form people read.
 - On an error the exit code is 1 and stderr has `{"error": ".."}` (with `--json`) or `error: ..`.
 - The CLI is not confined: paths are ordinary paths, relative to the current directory.
-- There are shorter commands for people (`pie nash --stacks 1500,1200,490 --blinds 100,50 --icm 50,30,20`,
-  `pie equity "TT+" "22+"`, ..; `pie --help`, README "CLI"). They are front ends to the same
-  operations. Agents should use `pie --json call`, whose arguments are exactly those of
+- There are shorter commands for people (`theta nash --stacks 1500,1200,490 --blinds 100,50 --icm 50,30,20`,
+  `theta equity "TT+" "22+"`, ..; `theta --help`, README "CLI"). They are front ends to the same
+  operations. Agents should use `theta --json call`, whose arguments are exactly those of
   [operations.md](operations.md).
 
 ## 4. HTTP API
 
-    theta-server http                          # http://127.0.0.1:8787/, files in ~/pie
+    theta-server http                          # http://127.0.0.1:8787/, files in ~/theta
     theta-server http --addr 127.0.0.1:0 --root DIR   # any free port (printed), another root
 
 | Request | Answer |
@@ -165,6 +165,24 @@ engine) or `memory` (Monte Carlo), and `nodes`: one entry per decision, each wit
 **Files.** `.hrcz` is a solved Monte Carlo hand (HRC opens it, and so does `load`), `.hrcv` HRC's
 viewer save. Through the servers paths are inside the root and relative to it.
 
+**Estimate first.** Before a solve that may be heavy (a flop `postflop_solve`, a Monte Carlo `nash`), call it
+with `estimate_only: true` and tell the user the memory and time (`estimate`) before running it. Solves refuse a
+tree above the memory limit; run long ones as HTTP jobs to watch progress and cancel.
+
+**Heads-up postflop.** Solve with `postflop_solve` (board, `pot`, `stack`, `oop_range`, `ip_range`, `bets`), keep
+the `handle` it returns, then read nodes with `postflop_node` (`line`: `"check, bet 33, call, Ah"` or a Pio path),
+lock with `postflop_lock` (results compare before and after), and `postflop_close` when done (each open spot holds
+its tree in memory). Player 0 is OOP. A hand's EV is Pio's (chips won from the pot minus chips put in after the
+start of the spot); at the root the two game values add up to the pot. Anything else Pio can do: `upi`. Ranges in
+Pio or HRC notation, `{"gtow": {...}}` or `{"combos": [1326]}`; 1326-number arrays are in Pio's hand order
+(cards rank*4+suit, suits c d h s; `upi` `show_hand_order` lists it). Payouts: `equity` is the same JSON as
+`nash`'s (chip_ev, icm, mtt_icm, fgs, satellite, bounties) with `table` for the stacks; under a tournament model
+values are in payout units and each player's `gain` is reported. 3-way pots: `postflop_solve_multiway`.
+
+    theta --json call postflop_solve '{"board":"KcQd7h4s2c","pot":100,"stack":100,"oop_range":"KK,65s","ip_range":"QQ","bets":{"river":{"bet":"100","raise":""}}}'
+    theta --json call postflop_node '{"handle":"pf1","line":"bet"}'
+    theta --json call postflop_lock '{"handle":"pf1","line":"","frequency":{"action":"bet","frequency":0.3}}'
+
 ## 6. Keep results small
 
 A Monte Carlo tree can have tens of thousands of decisions, and the whole result is many megabytes.
@@ -179,7 +197,7 @@ Ask only for what you need:
 
 ## 7. Worked calls
 
-All of these were run. They are shown as arguments for `pie --json call <operation>`, the body of
+All of these were run. They are shown as arguments for `theta --json call <operation>`, the body of
 `POST /api/<operation>`, or MCP tool arguments.
 
 **Push/fold Nash with ICM**, three players, 100/50 blinds, payouts 50/30/20 (`nash`):
@@ -278,11 +296,11 @@ a board), `hand_config` (the `nash` arguments that rebuild a saved hand).
 | `3wh.dat not found (looked in ..)` | data files: set `THETA_DATA_DIR` (section 1) |
 | `missing` in `selection` is not empty | a decision path did not match; use the labels of the result |
 | HTTP 409 | a live session is still calculating; wait (`GET /api/live/<id>/wait`) |
-| `internal error in ".."` (HTTP 500) | a bug in pie-rs, not in your call |
+| `internal error in ".."` (HTTP 500) | a bug in theta, not in your call |
 
 ## 9. More
 
-- [operations.md](operations.md): every operation and its arguments (generated: `pie ops --markdown`).
-- `pie ops --json` / `GET /api/operations` / MCP `tools/list`: the full JSON Schemas, with every nested setting.
+- [operations.md](operations.md): every operation and its arguments (generated: `theta ops --markdown`).
+- `theta ops --json` / `GET /api/operations` / MCP `tools/list`: the full JSON Schemas, with every nested setting.
 - [README](../README.md): the solver, live sessions, saved files, tree scripts, cash games with bet
-  caps, hand histories, and where pie-rs differs from HRC.
+  caps, hand histories, and where theta differs from HRC.

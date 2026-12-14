@@ -99,10 +99,10 @@ impl Gaussian {
             return spare;
         }
         let (u, v) = (1.0 - self.uniform(), self.uniform());
-        let radius = (-2.0 * u.ln()).sqrt();
+        let radius = (-2.0 * libm::log(u)).sqrt();
         let angle = 2.0 * std::f64::consts::PI * v;
-        self.spare = Some(radius * angle.sin());
-        radius * angle.cos()
+        self.spare = Some(radius * libm::sin(angle));
+        radius * libm::cos(angle)
     }
 }
 

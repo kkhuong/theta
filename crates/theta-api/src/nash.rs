@@ -969,6 +969,21 @@ pub(crate) enum EquityArgs {
         #[serde(default)]
         method: MttMethodArg,
     },
+    /// A satellite: flat seat prizes (theta_core::satellite::payouts), ICM of the table or the field.
+    Satellite {
+        seats: usize,
+        seat_value: f64,
+        #[serde(default)]
+        extra: Vec<f64>,
+        #[serde(default)]
+        other_stacks: Option<Vec<f64>>,
+        #[serde(default)]
+        bounty: Option<BountyArgs>,
+        #[serde(default)]
+        other_bounty: f64,
+        #[serde(default)]
+        milestone: Option<MilestoneArgs>,
+    },
     Fgs {
         payouts: Vec<f64>,
         #[serde(default = "default_depth")]
@@ -1010,6 +1025,13 @@ pub(crate) struct NextLevelArgs {
 }
 
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct MilestoneArgs {
+    #[allow(dead_code)] // Read once theta-core has the milestone model.
+    target: f64,
+}
+
+#[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub(crate) enum BountyArgs {
     Knockout { amount: f64 },
@@ -1039,6 +1061,31 @@ impl EquityArgs {
                     MttMethodArg::De => theta_core::mtt_de::MttMethod::De,
                 };
                 EquityModel::MttIcm { payouts, other_stacks, bounty: bounty.map(Into::into), other_bounty, method }
+            }
+            EquityArgs::Satellite { seats, seat_value, extra, other_stacks, bounty, other_bounty, milestone } => {
+                if milestone.is_some() {
+                    return Err("milestone satellites: coming (model not wired yet)".into());
+                }
+                if seats == 0 || !(seat_value.is_finite() && seat_value > 0.0) {
+                    return Err("a satellite needs at least one seat and a positive seat_value".into());
+                }
+                let payouts = theta_core::satellite::payouts(seats, seat_value, &extra);
+                check_payouts(&payouts)?;
+                match other_stacks {
+                    Some(other_stacks) => {
+                        if other_stacks.iter().any(|s| !s.is_finite() || *s <= 0.0) {
+                            return Err("other_stacks must be positive numbers".into());
+                        }
+                        EquityModel::MttIcm {
+                            payouts,
+                            other_stacks,
+                            bounty: bounty.map(Into::into),
+                            other_bounty,
+                            method: theta_core::mtt_de::MttMethod::Auto,
+                        }
+                    }
+                    None => EquityModel::Icm { payouts, bounty: bounty.map(Into::into) },
+                }
             }
             EquityArgs::Fgs { payouts, depth, depth_3way, next_level, bounty, depth_rules: _ } => {
                 check_payouts(&payouts)?;
@@ -1253,6 +1300,24 @@ fn nash_schema() -> Value {
                                     }
                                 }
                             }
+                        }
+                    },
+                    {
+                        "type": "object", "additionalProperties": false, "required": ["model", "seats", "seat_value"],
+                        "description": "A satellite: the top seats places each win a seat worth seat_value, then extra \
+                                        (bubble cash, best first). ICM with those flat prizes: of this table, or with \
+                                        other_stacks of the whole field (as mtt_icm).",
+                        "properties": {
+                            "model": {"const": "satellite"},
+                            "seats": {"type": "integer", "minimum": 1},
+                            "seat_value": {"type": "number"},
+                            "extra": {"type": "array", "items": {"type": "number"}, "default": []},
+                            "other_stacks": {"type": "array", "items": {"type": "number"}, "description": "Stacks at the other tables: the whole field (mtt_icm)."},
+                            "bounty": bounty,
+                            "other_bounty": {"type": "number", "default": 0},
+                            "milestone": {"type": "object", "additionalProperties": false, "required": ["target"],
+                                          "description": "A milestone (American) satellite: a stack reaching target chips wins a seat at once. Not wired yet.",
+                                          "properties": {"target": {"type": "number"}}}
                         }
                     },
                     {

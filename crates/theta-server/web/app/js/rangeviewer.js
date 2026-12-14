@@ -1,0 +1,559 @@
+// theta app: the range viewer. A 13x13 grid on a canvas with mixed strategies drawn as
+// proportional splits (most aggressive action on the left, fold on the right), the height of a
+// cell by the hand's weight (reach), an action legend that isolates actions, a per-combo panel
+// for the hovered or selected hand, copy as text (Pio, GTO Wizard, HRC) and paste.
+//
+//   const rv = createRangeViewer({ title, compact, onSelect, onImport })
+//   rv.el            toolbar + grid + legend (place it)
+//   rv.detailEl      the hand panel (place it anywhere; the viewer fills it)
+//   rv.set({ actions, cells, combos, unit })
+//       actions: decorated actions (actions.js) in display order; each has .index into cell.s
+//       cells:   169 entries (class index) of { w, s: [freq per action index], ev, eq, aev: [ev per action index] } or null
+//       combos:  optional Map(className -> [{ hand, w, s, ev, eq, aev }]) for suit-level data
+//       unit:    'bb' | '$' | 'chips' | '%' (EV unit label)
+//   rv.setRange(weights169, { label }) a plain range (one colour), e.g. a player's range at a node
+//
+// Keyboard (grid focused): arrows move, Enter selects, Esc clears, 1-9 isolate an action, 0 shows all,
+// h toggles height by weight, c copies the range.
+
+import { decorate } from './actions.js';
+import { CLASS_NAMES, CLASS_INDEX, cellClass, cellOf, combosIn, combosOf, canonCombo, rangeText, rangeCombos, classMeans } from './range.js';
+import { h, clear, fmt, icon, ICONS, copyText, dialog, toast, store } from './ui.js';
+import { run } from '../../js/api.js';
+
+const RANGE_ACTION = decorate([{ kind: 'call', label: 'In range' }])[0];
+
+function cssVar(el, name) {
+  return getComputedStyle(el).getPropertyValue(name).trim();
+}
+
+export function createRangeViewer({ title = '', compact = false, onSelect, onHover, onImport, showDetail = true } = {}) {
+  const canvas = h('canvas', { class: 'rv-canvas', tabindex: 0, role: 'img', 'aria-roledescription': 'hand grid' });
+  const live = h('div', { class: 'sr-only', 'aria-live': 'polite' });
+  const titleEl = h('span', { class: 'rv-title' }, title);
+  const statsEl = h('span', { class: 'rv-stats' });
+  const tools = h('div', { class: 'rv-tools' });
+  const head = h('div', { class: 'rv-head' }, h('div', { class: 'rv-name' }, titleEl, statsEl), tools);
+  const legendEl = h('div', { class: 'rv-legend', role: 'group', 'aria-label': 'Actions' });
+  const wrap = h('div', { class: 'rv-gridwrap' }, canvas);
+  const el = h('section', { class: `rv${compact ? ' rv-compact' : ''}` }, head, wrap, legendEl, live);
+  const detailEl = h('div', { class: 'rv-detail' });
+
+  let data = { actions: [], cells: new Array(169).fill(null), combos: null, unit: 'bb' };
+  let isolated = new Set(); // action indexes shown alone
+  let heightByWeight = store.get('rv.height', true);
+  let display = 'strategy'; // strategy | ev | eq
+  let cursor = null; // keyboard/mouse hover class index
+  let selected = null;
+  let size = 0;
+
+  // ---------- tools ----------
+  const displaySel = h('select', { class: 'rv-display', 'aria-label': 'Grid shows' });
+  displaySel.addEventListener('change', () => { display = displaySel.value; draw(); });
+  const heightBtn = h('button', { type: 'button', class: 'btn ghost sm', title: 'Cell height by the hand\'s weight in the range (H)', 'aria-pressed': String(heightByWeight) }, 'Weight');
+  heightBtn.addEventListener('click', () => toggleHeight());
+  const copyBtn = h('button', { type: 'button', class: 'btn ghost sm', title: 'Copy the range as text (C)' }, icon(ICONS.copy), h('span', null, 'Copy'));
+  copyBtn.addEventListener('click', () => copyMenu(copyBtn));
+  tools.append(displaySel, heightBtn, copyBtn);
+  if (onImport) {
+    const pasteBtn = h('button', { type: 'button', class: 'btn ghost sm', title: 'Paste or import a range' }, icon(ICONS.paste), h('span', null, 'Paste'));
+    pasteBtn.addEventListener('click', () => importDialog());
+    tools.append(pasteBtn);
+  }
+
+  function toggleHeight() {
+    heightByWeight = !heightByWeight;
+    store.set('rv.height', heightByWeight);
+    heightBtn.setAttribute('aria-pressed', String(heightByWeight));
+    draw();
+  }
+
+  function updateDisplayOptions() {
+    const hasEv = data.cells.some((c) => c && c.ev != null);
+    const hasEq = data.cells.some((c) => c && c.eq != null);
+    const opts = [['strategy', data.actions.length > 1 || data.plain ? (data.plain ? 'Range' : 'Strategy') : 'Range']];
+    if (hasEv) opts.push(['ev', 'EV']);
+    if (hasEq) opts.push(['eq', 'Equity']);
+    if (!opts.some(([v]) => v === display)) display = 'strategy';
+    clear(displaySel, opts.map(([v, t]) => h('option', { value: v, selected: v === display }, t)));
+    displaySel.hidden = opts.length < 2;
+  }
+
+  // ---------- data ----------
+  function set(next) {
+    data = { actions: [], cells: new Array(169).fill(null), combos: null, unit: 'bb', ...next };
+    data.plain = false;
+    // Keep isolation only if the actions are the same.
+    const sig = data.actions.map((a) => a.label).join('|');
+    if (sig !== el.dataset.sig) isolated = new Set();
+    el.dataset.sig = sig;
+    updateDisplayOptions();
+    legend();
+    stats();
+    draw();
+    detail();
+  }
+
+  function setRange(weights, { label = 'In range', color } = {}) {
+    const a = { ...RANGE_ACTION, label, index: 0, color: color || RANGE_ACTION.color };
+    const cells = Array.from({ length: 169 }, (_, k) => (weights[k] > 0 ? { w: weights[k], s: [1] } : null));
+    data = { actions: [a], cells, combos: null, unit: 'bb', plain: true };
+    isolated = new Set();
+    updateDisplayOptions();
+    legend();
+    stats();
+    draw();
+    detail();
+  }
+
+  const weightOf = (k) => data.cells[k]?.w ?? 0;
+  const freqOf = (k, a) => data.cells[k]?.s?.[a.index] ?? 0;
+
+  function stats() {
+    let combos = 0;
+    for (let k = 0; k < 169; k++) combos += weightOf(k) * combosIn(k);
+    statsEl.textContent = combos > 0 ? `${fmt.combos(combos)} combos · ${fmt.pct1(combos / 1326)} of hands` : 'empty';
+  }
+
+  // ---------- legend ----------
+  function actionTotals() {
+    let total = 0;
+    const per = data.actions.map(() => ({ combos: 0, evSum: 0, evW: 0 }));
+    for (let k = 0; k < 169; k++) {
+      const c = data.cells[k];
+      if (!c || !(c.w > 0)) continue;
+      const n = c.w * combosIn(k);
+      total += n;
+      data.actions.forEach((a, i) => {
+        const f = c.s?.[a.index] ?? 0;
+        per[i].combos += n * f;
+        const ev = c.aev?.[a.index];
+        if (ev != null && Number.isFinite(ev) && f > 0) { per[i].evSum += n * f * ev; per[i].evW += n * f; }
+      });
+    }
+    return { total, per };
+  }
+
+  function legend() {
+    clear(legendEl);
+    if (data.plain || !data.actions.length) return;
+    const { total, per } = actionTotals();
+    data.actions.forEach((a, i) => {
+      const share = total > 0 ? per[i].combos / total : (a.frequency ?? 0);
+      const ev = a.ev ?? (per[i].evW > 0 ? per[i].evSum / per[i].evW : null);
+      const on = isolated.has(a.index);
+      const row = h('button', {
+        type: 'button', class: `rv-act${on ? ' on' : ''}${isolated.size && !on ? ' dim' : ''}`, 'aria-pressed': String(on),
+        title: `Show only ${a.label} (${i + 1}); again to show all`,
+      },
+      h('span', { class: 'sw', style: { background: a.color } }),
+      h('span', { class: 'rv-act-l' }, a.label),
+      h('span', { class: 'rv-act-f num' }, fmt.pct1(a.frequency ?? share)),
+      compact ? null : h('span', { class: 'rv-act-c num' }, fmt.combos(per[i].combos)),
+      compact ? null : h('span', { class: 'rv-act-e num' }, ev == null ? '' : fmt.signed(ev, 2)),
+      h('span', { class: 'rv-act-bar', style: { '--w': `${Math.round((a.frequency ?? share) * 100)}%`, '--c': a.color } }));
+      row.addEventListener('click', () => toggleIsolate(a.index));
+      legendEl.append(row);
+    });
+    if (!compact) {
+      legendEl.prepend(h('div', { class: 'rv-act rv-act-head', 'aria-hidden': 'true' }, h('span'), h('span', { class: 'rv-act-l' }, 'Action'), h('span', { class: 'num' }, 'Freq'), h('span', { class: 'num' }, 'Combos'), h('span', { class: 'num' }, `EV${data.unit ? ` (${data.unit})` : ''}`)));
+    }
+  }
+
+  function toggleIsolate(index) {
+    if (isolated.has(index)) isolated.delete(index);
+    else isolated.add(index);
+    if (isolated.size === data.actions.length) isolated.clear();
+    legend();
+    draw();
+  }
+
+  // ---------- drawing ----------
+  const ro = new ResizeObserver(() => resize());
+  ro.observe(wrap);
+  // Colours come from the theme's tokens: redraw when it changes (and forget a viewer that left the page).
+  const onTheme = () => { if (!el.isConnected && size) { window.removeEventListener('themechange', onTheme); ro.disconnect(); return; } draw(); };
+  window.addEventListener('themechange', onTheme);
+
+  function resize() {
+    const w = Math.floor(wrap.clientWidth);
+    if (!w || w === size) return;
+    size = w;
+    draw();
+  }
+
+  function evColor(v, lo, hi, empty) {
+    // Diverging around 0: below orange-brown, above teal; neutral at 0.
+    if (v == null || !Number.isFinite(v)) return empty;
+    const t = v >= 0 ? Math.min(1, v / (hi || 1)) : Math.min(1, v / (lo || -1));
+    const neutral = [236, 236, 232];
+    const to = v >= 0 ? [42, 140, 128] : [196, 112, 64];
+    const mix = neutral.map((n, i) => Math.round(n + (to[i] - n) * Math.sqrt(t)));
+    return `rgb(${mix.join(',')})`;
+  }
+
+  function draw() {
+    if (!size) return;
+    const dpr = window.devicePixelRatio || 1;
+    const px = Math.round(size * dpr);
+    if (canvas.width !== px) { canvas.width = px; canvas.height = px; }
+    canvas.style.height = `${size}px`;
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const gap = 1;
+    const cell = (size - gap * 12) / 13;
+    const bg = cssVar(el, '--rv-gap') || '#ddd';
+    const empty = cssVar(el, '--rv-empty') || '#eee';
+    const text = cssVar(el, '--text') || '#111';
+    const muted = cssVar(el, '--text-3') || '#888';
+    const accent = cssVar(el, '--accent') || '#2463d6';
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, size, size);
+    const fontPx = Math.max(8, Math.min(13, cell * (compact ? 0.3 : 0.27)));
+    const smallPx = Math.max(7, fontPx * 0.78);
+    ctx.textBaseline = 'top';
+
+    let lo = 0;
+    let hi = 0;
+    if (display === 'ev' || display === 'eq') {
+      for (const c of data.cells) {
+        const v = display === 'ev' ? c?.ev : c?.eq != null ? c.eq - 0.5 : null;
+        if (v == null || !(c.w > 0)) continue;
+        lo = Math.min(lo, v);
+        hi = Math.max(hi, v);
+      }
+    }
+
+    for (let i = 0; i < 13; i++) {
+      for (let j = 0; j < 13; j++) {
+        const k = cellClass(i, j);
+        const x = j * (cell + gap);
+        const y = i * (cell + gap);
+        const c = data.cells[k];
+        const w = c?.w ?? 0;
+        ctx.fillStyle = empty;
+        ctx.fillRect(x, y, cell, cell);
+        let topInk = w > 0 ? text : muted;
+        if (w > 0) {
+          const ht = heightByWeight ? Math.max(1.5, cell * Math.min(1, w)) : cell;
+          const y0 = y + cell - ht;
+          if (display === 'strategy') {
+            let xx = x;
+            let firstColor = null;
+            for (const a of data.actions) {
+              const f = c.s?.[a.index] ?? 0;
+              if (f <= 0) continue;
+              const ww = cell * f;
+              if (!isolated.size || isolated.has(a.index)) {
+                ctx.fillStyle = a.color;
+                ctx.fillRect(xx, y0, Math.min(ww + 0.5, x + cell - xx), ht);
+                firstColor ??= a;
+              }
+              xx += ww;
+            }
+            if (firstColor && ht > cell * 0.55) topInk = firstColor.ink;
+          } else {
+            const v = display === 'ev' ? c.ev : c.eq != null ? c.eq - 0.5 : null;
+            ctx.fillStyle = evColor(v, lo, hi, empty);
+            ctx.fillRect(x, y0, cell, ht);
+            if (ht > cell * 0.55) topInk = '#16181b';
+          }
+        }
+        ctx.fillStyle = topInk;
+        ctx.font = `600 ${fontPx}px ${cssVar(el, '--font') || 'system-ui'}`;
+        ctx.fillText(CLASS_NAMES[k], x + 3, y + 3);
+        if (!compact && w > 0 && cell > 34) {
+          let v = null;
+          if (display === 'ev' && c.ev != null) v = fmt.num(c.ev, Math.abs(c.ev) < 10 ? 2 : 1);
+          else if (display === 'eq' && c.eq != null) v = fmt.pct(c.eq);
+          else if (display === 'strategy' && isolated.size && !data.plain) {
+            let f = 0;
+            for (const idx of isolated) f += c.s?.[idx] ?? 0;
+            v = fmt.pct(f);
+          }
+          if (v) {
+            ctx.font = `500 ${smallPx}px ${cssVar(el, '--font') || 'system-ui'}`;
+            ctx.fillStyle = heightByWeight && w < 0.45 ? text : '#16181b';
+            if (display === 'strategy') ctx.fillStyle = text;
+            ctx.textBaseline = 'bottom';
+            ctx.fillText(v, x + 3, y + cell - 2);
+            ctx.textBaseline = 'top';
+          }
+        }
+      }
+    }
+    // Selection and cursor outlines.
+    const outline = (k, color, width) => {
+      const { i, j } = cellOf(k);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.strokeRect(j * (cell + gap) + width / 2, i * (cell + gap) + width / 2, cell - width, cell - width);
+    };
+    if (selected != null) outline(selected, accent, 2);
+    if (cursor != null && cursor !== selected) outline(cursor, text, 1.5);
+  }
+
+  // ---------- pointer and keyboard ----------
+  function classAt(ev) {
+    const r = canvas.getBoundingClientRect();
+    const cell = r.width / 13;
+    const j = Math.floor((ev.clientX - r.left) / cell);
+    const i = Math.floor((ev.clientY - r.top) / cell);
+    if (i < 0 || j < 0 || i > 12 || j > 12) return null;
+    return cellClass(i, j);
+  }
+  canvas.addEventListener('mousemove', (e) => {
+    const k = classAt(e);
+    if (k !== cursor) { cursor = k; draw(); detail(); onHover?.(k); }
+  });
+  canvas.addEventListener('mouseleave', () => { cursor = null; draw(); detail(); onHover?.(null); });
+  canvas.addEventListener('click', (e) => {
+    const k = classAt(e);
+    select(k === selected ? null : k);
+  });
+  canvas.addEventListener('focus', () => { if (cursor == null) { cursor = selected ?? 168; draw(); detail(); announce(); } });
+  canvas.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const k = cursor ?? selected ?? 168;
+    let { i, j } = cellOf(k);
+    const key = e.key;
+    if (key === 'ArrowUp') i = Math.max(0, i - 1);
+    else if (key === 'ArrowDown') i = Math.min(12, i + 1);
+    else if (key === 'ArrowLeft') j = Math.max(0, j - 1);
+    else if (key === 'ArrowRight') j = Math.min(12, j + 1);
+    else if (key === 'Enter' || key === ' ') { select(k === selected ? null : k); e.preventDefault(); return; }
+    else if (key === 'Escape') { if (selected != null || isolated.size) { select(null); isolated.clear(); legend(); draw(); e.preventDefault(); e.stopPropagation(); } return; }
+    else if (/^[1-9]$/.test(key)) { const a = data.actions[Number(key) - 1]; if (a && !data.plain) toggleIsolate(a.index); e.preventDefault(); return; }
+    else if (key === '0') { isolated.clear(); legend(); draw(); e.preventDefault(); return; }
+    else if (key === 'h') { toggleHeight(); e.preventDefault(); return; }
+    else if (key === 'c') { copyMenu(copyBtn); e.preventDefault(); return; }
+    else return;
+    e.preventDefault();
+    cursor = cellClass(i, j);
+    draw();
+    detail();
+    announce();
+    onHover?.(cursor);
+  });
+
+  function select(k) {
+    selected = k;
+    draw();
+    detail();
+    onSelect?.(k);
+  }
+
+  function describe(k) {
+    const c = data.cells[k];
+    if (!c || !(c.w > 0)) return `${CLASS_NAMES[k]}: not in range`;
+    const parts = data.actions.filter((a) => (c.s?.[a.index] ?? 0) > 0.0005).map((a) => `${a.label} ${fmt.pct(c.s[a.index])}`);
+    return `${CLASS_NAMES[k]}: weight ${fmt.pct(c.w)}${parts.length && !data.plain ? `, ${parts.join(', ')}` : ''}${c.ev != null ? `, EV ${fmt.num(c.ev, 2)}` : ''}`;
+  }
+  function announce() { if (cursor != null) live.textContent = describe(cursor); }
+
+  // ---------- the hand panel ----------
+  function detail() {
+    if (!showDetail) return;
+    const k = cursor ?? selected;
+    if (k == null) {
+      clear(detailEl, h('div', { class: 'rv-detail-empty' },
+        h('p', null, 'Hover a hand to see its combos.'),
+        h('p', { class: 'muted' }, 'Click to pin it. Arrow keys move, 1–9 show one action, H switches cell height.')));
+      return;
+    }
+    const c = data.cells[k];
+    const name = CLASS_NAMES[k];
+    const n = combosIn(k);
+    const head = h('div', { class: 'hd-head' },
+      h('span', { class: 'hd-name' }, name),
+      h('span', { class: 'hd-sub' }, c && c.w > 0 ? `${fmt.combos(c.w * n)} of ${n} combos` : `${n} combos, not in range`),
+      c?.ev != null ? h('span', { class: 'hd-ev num' }, `EV ${fmt.signed(c.ev, 2)}${data.unit ? ` ${data.unit}` : ''}`) : null,
+      k === selected ? h('span', { class: 'pill' }, 'pinned') : null);
+    const rows = [];
+    if (c && c.w > 0 && !data.plain) {
+      for (const a of data.actions) {
+        const f = c.s?.[a.index] ?? 0;
+        const ev = c.aev?.[a.index];
+        rows.push(h('tr', { class: f < 0.0005 ? 'zero' : null },
+          h('td', null, h('span', { class: 'sw', style: { background: a.color } }), a.label),
+          h('td', { class: 'num' }, fmt.pct1(f)),
+          h('td', { class: 'num' }, ev == null ? '–' : fmt.signed(ev, 2))));
+      }
+    }
+    const table = rows.length ? h('table', { class: 'tbl hd-acts' }, h('thead', null, h('tr', null, h('th', null, 'Action'), h('th', { class: 'num' }, 'Freq'), h('th', { class: 'num' }, 'EV'))), h('tbody', null, rows)) : null;
+
+    // Combos: suit-level data when there is some, else the class's values on each combo.
+    const perCombo = data.combos?.get(name);
+    const byHand = new Map((perCombo || []).map((x) => [canonCombo(x.hand), x]));
+    const combos = combosOf(k).map((hand) => {
+      const x = perCombo ? byHand.get(hand) : c && c.w > 0 ? { w: c.w, s: c.s, ev: c.ev } : null;
+      const bar = h('span', { class: 'cb-bar' });
+      if (x && x.w > 0) {
+        for (const a of data.actions) {
+          const f = x.s?.[a.index] ?? 0;
+          if (f > 0) bar.append(h('span', { style: { width: `${f * 100}%`, background: a.color } }));
+        }
+      }
+      return h('div', { class: `cb${x && x.w > 0 ? '' : ' out'}`, title: x && x.w > 0 ? comboTitle(hand, x) : `${hand}: not in range` },
+        cardsText(hand), bar,
+        h('span', { class: 'cb-v num' }, x && x.w > 0 ? (x.ev != null ? fmt.num(x.ev, 2) : fmt.pct(x.w)) : '–'));
+    });
+    clear(detailEl, head, table,
+      h('div', { class: 'hd-sec' }, perCombo ? 'Combos' : 'Combos', perCombo ? null : h('span', { class: 'muted' }, ' · same strategy for every combo of a class')),
+      h('div', { class: `cbs cbs-${n}` }, combos));
+  }
+
+  function comboTitle(hand, x) {
+    const parts = data.actions.filter((a) => (x.s?.[a.index] ?? 0) > 0.0005).map((a) => `${a.label} ${fmt.pct1(x.s[a.index])}`);
+    return `${hand}: weight ${fmt.pct1(x.w)}${parts.length ? `; ${parts.join(', ')}` : ''}${x.ev != null ? `; EV ${fmt.num(x.ev, 2)}` : ''}${x.eq != null ? `; equity ${fmt.pct1(x.eq)}` : ''}`;
+  }
+
+  // ---------- copy / paste ----------
+  function weightsOf(actionIndexes) {
+    const out = new Float64Array(169);
+    for (let k = 0; k < 169; k++) {
+      const c = data.cells[k];
+      if (!c || !(c.w > 0)) continue;
+      let f = 1;
+      if (actionIndexes) { f = 0; for (const i of actionIndexes) f += c.s?.[i] ?? 0; }
+      out[k] = c.w * f;
+    }
+    return out;
+  }
+
+  async function copyAs(weights, format, what) {
+    if (rangeCombos(weights) <= 0) { toast('That range is empty.'); return; }
+    let textValue = rangeText(weights, format === 'hrc' ? 'pio' : format);
+    if (format === 'hrc') {
+      try { textValue = (await run('range', { range: textValue })).notation; } catch { /* the Pio text reads in HRC too */ }
+    }
+    copyText(textValue, `Copied ${what} (${{ pio: 'Pio', gtow: 'GTO Wizard', hrc: 'HRC' }[format]})`);
+  }
+
+  let menuEl = null;
+  function closeMenu() { menuEl?.remove(); menuEl = null; document.removeEventListener('pointerdown', outside, true); }
+  function outside(e) { if (menuEl && !menuEl.contains(e.target)) closeMenu(); }
+  function copyMenu(anchor) {
+    if (menuEl) { closeMenu(); return; }
+    const sources = [['range', 'Whole range', null]];
+    if (!data.plain) for (const a of data.actions) sources.push([`a${a.index}`, a.label, [a.index]]);
+    if (isolated.size && !data.plain) sources.splice(1, 0, ['iso', 'Shown actions', [...isolated]]);
+    const items = [];
+    for (const [id, label, idx] of sources) {
+      items.push(h('div', { class: 'mn-group' }, label));
+      for (const [fmtId, fmtName] of [['pio', 'Pio / plain'], ['gtow', 'GTO Wizard'], ['hrc', 'HRC']]) {
+        const b = h('button', { type: 'button', role: 'menuitem', class: 'mn-item' }, fmtName);
+        b.addEventListener('click', () => { closeMenu(); copyAs(weightsOf(idx), fmtId, label.toLowerCase()); });
+        items.push(b);
+      }
+    }
+    menuEl = h('div', { class: 'mn', role: 'menu' }, items);
+    document.body.append(menuEl);
+    const r = anchor.getBoundingClientRect();
+    menuEl.style.top = `${Math.min(r.bottom + 4, window.innerHeight - menuEl.offsetHeight - 8)}px`;
+    menuEl.style.left = `${Math.max(8, r.right - menuEl.offsetWidth)}px`;
+    menuEl.querySelector('button')?.focus();
+    menuEl.addEventListener('keydown', (e) => {
+      const btns = [...menuEl.querySelectorAll('button')];
+      const i = btns.indexOf(document.activeElement);
+      if (e.key === 'Escape') { closeMenu(); anchor.focus(); }
+      else if (e.key === 'ArrowDown') { btns[(i + 1) % btns.length].focus(); e.preventDefault(); }
+      else if (e.key === 'ArrowUp') { btns[(i - 1 + btns.length) % btns.length].focus(); e.preventDefault(); }
+    });
+    setTimeout(() => document.addEventListener('pointerdown', outside, true));
+  }
+
+  async function importDialog() {
+    const weights = await importRange({ title: `Paste a range${title ? ` for ${title}` : ''}` });
+    if (weights) onImport?.(weights);
+  }
+
+  return {
+    el, detailEl, set, setRange, select,
+    get selected() { return selected; },
+    setTitle(t) { titleEl.textContent = t; },
+    redraw: draw,
+    focus: () => canvas.focus(),
+    weights: () => weightsOf(null),
+  };
+}
+
+/** Suits drawn as coloured letters: s ♠ h ♥ d ♦ c ♣ (four-colour deck). */
+export function cardsText(hand) {
+  const out = h('span', { class: 'cards' });
+  for (let i = 0; i + 1 < hand.length; i += 2) {
+    const s = hand[i + 1].toLowerCase();
+    out.append(h('span', { class: `cd s-${s}` }, hand[i].toUpperCase(), h('span', { class: 'cd-s' }, { s: '♠', h: '♥', d: '♦', c: '♣' }[s] || s)));
+  }
+  return out;
+}
+
+/**
+ * The paste dialog: a range as text (Pio, HRC, GTO Wizard: classes, "22+", "AKs-ATs", weights
+ * with ":0.5", single combos) or a GTO Wizard 1326 array. Resolves to 169 weights or null.
+ * The server reads it (gtow_range; range for older servers).
+ */
+export async function importRange({ title = 'Paste a range', initial = '' } = {}) {
+  const ta = h('textarea', { class: 'mono', rows: 7, spellcheck: 'false', placeholder: 'AA,KK,QQ:0.5,AKs,AQs:0.75,AsKd …\nor 22+, A2s+, KTo+ (HRC)\nor a GTO Wizard range / 1326 numbers' }, initial);
+  const status = h('p', { class: 'muted small' }, 'Pio, HRC and GTO Wizard texts are read; weights go from 0 to 1.');
+  for (;;) {
+    const ok = await dialog({ title, body: [ta, status], buttons: [['Cancel', null, ''], ['Use range', true, 'primary']] });
+    if (!ok) return null;
+    try {
+      return await parseRangeText(ta.value);
+    } catch (e) {
+      toast(e.message, 'error');
+      initial = ta.value;
+    }
+  }
+}
+
+/** Text -> 169 class weights, via the server. */
+export async function parseRangeText(textValue) {
+  return (await parseRangeFull(textValue)).classes;
+}
+
+/**
+ * Text (or a 1326-number array) -> { classes: 169 weights, combos: 1326 weights | null, notation },
+ * read by the server (gtow_range; `range` on a server without it).
+ */
+export async function parseRangeFull(textValue) {
+  const t = String(textValue || '').trim();
+  if (!t) throw new Error('The range is empty.');
+  const isArray = /^\[?\s*[\d.]+(\s*[, ]\s*[\d.]+){100,}\s*\]?$/.test(t);
+  try {
+    const source = isArray ? { combos: JSON.parse(t.startsWith('[') ? t : `[${t.replace(/\s+/g, ',')}]`) } : { text: t };
+    const r = await run('gtow_range', { range: source });
+    const combos = Float64Array.from(r.weights);
+    return { classes: classMeans(combos), combos, notation: r.notation };
+  } catch (e) {
+    if (isArray) throw e;
+    try {
+      // HRC notation through `range` (a server without gtow_range, or text only HRC's parser reads).
+      const r = await run('range', { range: t });
+      const out = new Float64Array(169);
+      for (const [n, w] of Object.entries(r.hands || {})) { const k = CLASS_INDEX.get(n); if (k != null) out[k] = Number(w); }
+      return { classes: out, combos: null, notation: r.notation };
+    } catch {
+      throw e;
+    }
+  }
+}
+
+/** 1326 weights in theta's combo order (card = rank*4 + suit, suits c d h s; combo hi*(hi-1)/2 + lo) -> 169. */
+export function fromCombos1326(weights) {
+  const sum = new Float64Array(169);
+  for (let hi = 1; hi < 52; hi++) {
+    for (let lo = 0; lo < hi; lo++) {
+      const w = Number(weights[(hi * (hi - 1)) / 2 + lo]) || 0;
+      if (!w) continue;
+      const rh = hi >> 2;
+      const rl = lo >> 2;
+      const suited = (hi & 3) === (lo & 3);
+      const k = rh === rl ? 14 * rh : suited ? 13 * Math.max(rh, rl) + Math.min(rh, rl) : 13 * Math.min(rh, rl) + Math.max(rh, rl);
+      sum[k] += w;
+    }
+  }
+  for (let k = 0; k < 169; k++) sum[k] /= combosIn(k);
+  return sum;
+}

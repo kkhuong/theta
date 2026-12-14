@@ -115,10 +115,10 @@ Every solver (preflop, Monte Carlo, postflop) values the end of a hand with the 
 | FGS | `{"model": "fgs", "payouts": [...], "depth": 2}` | ICM after simulating the next hands (blinds moving) |
 | Knockout bounty | add `"bounty": {"type": "knockout", "amount": 5}` | flat bounties |
 | Progressive knockout | add `"bounty": {"type": "progressive", "bounties": [...], "factor": 0.5}` (factor defaults to 0.5) | PKOs: half paid, half added to the winner's bounty |
-| Satellite | ICM with flat payouts: `"payouts": [seat, seat, ..., bubble]`; shorthand `{"model": "satellite", "seats": N, "seat_value": X, "extra": [...]}` *(in progress)* | satellites; with `other_stacks` for the whole field |
-| Milestone satellite | `{"model": "satellite", ..., "milestone": {"target": chips}}` *(in progress)* | a seat for reaching a chip target |
+| Satellite | `{"model": "satellite", "seats": N, "seat_value": X, "extra": [bubble cash...]}`: ICM with flat payouts (`theta_core::satellite::payouts`); with `other_stacks` (and `other_bounty`) the whole field as `mtt_icm`; `bounty` as above | satellites |
+| Milestone satellite | `{"model": "satellite", ..., "milestone": {"target": chips}}`: refused for now ("milestone satellites: coming") | a seat for reaching a chip target |
 
-CLI: `--icm 50,30,20`, `--bounty 5`, `--pko 10,20,5 --pko-factor 0.5`, `--mtt-others ...`, `--fgs 2`, `--fgs-next-level depth,bb,sb[,ante]`, `--moving-button`; see `theta nash --help`.
+CLI: `--icm 50,30,20`, `--satellite SEATS,SEAT_VALUE[,EXTRA...]` (e.g. `theta nash --stacks 1500,1200,490 --blinds 100,50 --satellite 2,100,10`), `--bounty 5`, `--pko 10,20,5 --pko-factor 0.5`, `--mtt-others ...`, `--fgs 2`, `--fgs-next-level depth,bb,sb[,ante]`, `--moving-button`; see `theta nash --help`.
 FGS depth rules: `fgs_depth`. Satellite assumptions: `crates/theta-core/src/satellite.rs`.
 
 ## 7. Cash games
@@ -132,7 +132,8 @@ FGS depth rules: `fgs_depth`. Satellite assumptions: `crates/theta-core/src/sate
   `bet_increment`, `min_bet`.
 - **Presets:** `wa-1-3` (Washington $1-$3: $1 steps, $300 max bet, bet + 3 raises, 10% rake up to $5, no flop no
   drop) and `wa-3-5-10`. Every value a preset sets can be overridden. Presets live in `crates/theta-api/src/cash.rs`.
-- Postflop rake and caps: section 9 *(in progress)*.
+- Postflop: `postflop_solve` takes the same `rake`, `caps` and `cash` (`theta postflop solve ... --cash wa-1-3`,
+  `--rake 0.1 --rake-cap 5`, `--max-raises 3`); section 9 says what the engine applies today.
 
 Reference: [solver reference](reference/solver.md), "Cash games with bet caps".
 
@@ -155,30 +156,193 @@ Reference: [solver reference](reference/solver.md), "Monte Carlo engine" and "Ca
 
 ## 9. Heads-up postflop solving
 
-Exact heads-up postflop solving (no card abstraction), with Pio-style trees.
+Exact heads-up postflop solving (no card abstraction), Pio-style trees, theta-postflop's DCFR engine. Every front end
+has it: operations `postflop_solve`, `postflop_node`, `postflop_lock`, `postflop_locks`, `postflop_save`,
+`postflop_load`, `postflop_close` and `upi` (CLI `theta postflop ...` and `theta upi`, HTTP, MCP).
 
-**Today:** `theta-upi`, which speaks PioSOLVER's command language (UPI) on stdin/stdout:
+**Solve** (`postflop_solve`): board (flop, turn or river), `pot`, effective `stack`, the two ranges, bet sizes, and
+when to stop. The result has a `handle`: the solved tree stays in memory (server, MCP) until `postflop_close`.
 
+    theta postflop solve --board Kh7d2c5s --pot 100 --stack 150 \
+      --oop "AA,KK,AK,KQs,QJs,JTs,T9s,98s,76s" --ip "QQ-88,AQ,KQ,KJs,QJs,JTs" \
+      --bet 50 --raise a --accuracy 1 --save turn.cfr
+
+    theta --json call postflop_solve '{"board":"KcQd7h4s2c","pot":100,"stack":100,"oop_range":"KK,65s","ip_range":"QQ",
+      "bets":{"river":{"bet":"100","raise":""}},"accuracy":0.5,"max_iterations":1000}'
+
+- **Ranges:** Pio text (`"AA,KK:0.5,AhKh"`, or 1326 weights in Pio's hand order), HRC notation (`"22+, A2s+, KTo+,
+  76s:0.5"`), `{"gtow": {...}}` (GTO Wizard, section 11) or `{"combos": [1326 weights]}`.
+- **Bet sizes** (`bets`), like Pio's tree builder: per street (`flop`, `turn`, `river`) for both players, and per player
+  (`oop`, `ip`) to override: `bet` (% of the pot), `raise` (% of the pot after calling), `donk` (OOP leading into the
+  previous street's aggressor); `"a"` adds an all-in, `""` none. Default `bet "33,75"`, `raise "60"`. Also `cap`
+  (bets + raises per street), `allin_threshold` (Pio's add-all-in threshold). CLI: `--bet`, `--raise` for every
+  street, `--bets JSON` for the rest.
+- **Stopping:** `accuracy` (exploitability in % of the pot, default 0.5), `max_iterations` (1000). `threads` (0 = every
+  core), `memory_mb` (refuse a tree that needs more). As an HTTP job (`POST /api/jobs/postflop_solve`) the progress has
+  `iterations`, `exploitability_pct` and `ev` after every check; cancelling returns the tree as it is.
+- **Result:** `game_value` (each player's chips of the pot), `exploitability` / `exploitability_pct`, `best_response`,
+  `iterations`, and `root`: the node report below.
+- **Algorithm:** `algorithm: "theta"` (default) is theta's fast DCFR kernel; `"auto"`, `"v4_small"`, `"pio_cfr"`, ...
+  are PioSOLVER's algorithms as theta-upi emulates them (the same numbers as the `theta-upi` program).
+- **Payout models:** `equity` takes exactly `nash`'s JSON (section 6): `chip_ev` (with `rake`), `icm`, `mtt_icm`,
+  `fgs`, `satellite`, each with `bounty` (`knockout`, `progressive`). `table` gives the stacks: `stacks` (OOP's and
+  IP's chips behind, default `stack` each), `other_stacks` (players not in the hand; they keep their stacks), and
+  `big_blind` / `small_blind` / `ante` for FGS. Seat order for a progressive bounty's `bounties`: OOP, IP, others.
+  Every terminal's end state is valued once by theta-core (the same valuation as preflop) and the engine solves the
+  general-sum game; values are then in payout units (`units: "payouts"`), and `gain` gives each player's
+  best-response gain. Assumption: each of the two players starts the hand with its chips behind plus half the pot.
+
+      theta --json call postflop_solve '{"board":"KcQd7h4s2c","pot":100,"stack":100,"oop_range":"KK,65s","ip_range":"QQ",
+        "bets":{"river":{"bet":"100","raise":""}},"equity":{"model":"icm","payouts":[50,50]},
+        "table":{"stacks":[100,100],"other_stacks":[150]}}'
+
+  On that bubble IP calls the all-in clearly less than under chip EV, a knockout bounty of 0 is the same as ICM, and a
+  40 bounty makes IP call wider (tested in `crates/theta-api/tests/postflop_solver.rs`). Node EVs (`postflop_node`)
+  are still chip EVs under a tournament model; game values, gains and strategies are the model's.
+- **Rake and live caps:** `rake: {fraction, cap, type}` (a postflop pot is always raked, fold or showdown),
+  `caps: {max_bet, max_bet_total, max_raises_per_street, bet_increment, min_bet}` (theta-core's semantics: sizes above
+  a cap become the cap, all-in only within it) and `cash: "wa-1-3"` / `"wa-3-5-10"` as in section 7.
+
+**Read any node** (`postflop_node`): by action line or Pio path.
+
+    theta --json call postflop_node '{"handle":"pf1","line":"check, bet 50, call, Ah"}'
+    theta postflop node turn.cfr --line "x, x, Ah, bet 75"
+
+Line items: `x`/`check`, `c`/`call`, `f`/`fold`, `bet 33` / `raise 60` (the size nearest that % of the pot),
+`b120` (Pio token: to 120 chips invested since the start), `allin`, a card at a chance node; or a Pio path
+`r:0:c:b50:c:Ah`; `""` is the root. A decision reports who acts, `pot`, `to_call`, `actions` (label, `frequency`,
+`ev`, size), `grid` (per hand class of the player to act: `combos`, `strategy` in action order, `ev`, `equity`,
+`action_ev`), and both players' `combos`, `ev`, `equity` and per-class range. `hands: true` adds every hand. A
+chance node lists the `cards`. EVs are Pio's: chips won from the pot minus chips put in after the start of the spot.
+
+**Node locking** (`postflop_lock`) locks a decision, solves again (the rest of the tree adapts; as a job with
+progress) and returns `before` / `after` game values and `compare` (each action's frequency and EV, each player's EV
+at the node, before and after):
+
+    theta --json call postflop_lock '{"handle":"pf1","line":"","strategy":{"all":[0,1]}}'           # every hand: 2nd action
+    theta --json call postflop_lock '{"handle":"pf1","line":"","strategy":{"KK":[1,0],"AhKh":[0.5,0.5]}}'
+    theta --json call postflop_lock '{"handle":"pf1","line":"","ranges":{"bet 100":"KK","check":"65s"}}'
+    theta --json call postflop_lock '{"handle":"pf1","line":"","frequency":{"action":"bet","frequency":0.3}}'
+    theta --json call postflop_lock '{"handle":"pf1","line":"","strategy":{"KK":[0,1]},"partial":true}'
+    theta --json call postflop_lock '{"handle":"pf1","line":"","unlock":true}'
+    theta --json call postflop_locks '{"handle":"pf1"}'
+    theta postflop lock turn.cfr --line "" --strategy '{"all":[0,0,1]}' --save turn-locked.cfr
+
+- `strategy`: action frequencies (in `postflop_node`'s action order) per `all`, hand class (`AKs`, `AK`, `QQ`) or hand
+  (`AhKh`), the more specific winning; or `combos`: all 1326 x actions numbers.
+- `ranges`: a range per action; `frequency`: one action's overall frequency, filled by EV as GTO Wizard does (the
+  hands with the highest EV of that action over their best alternative take it first).
+- `partial: true` locks only the hands named (Pio's `combo_lock_node`); otherwise the whole node is locked and hands
+  not named keep their solved strategy.
+
+**Save and load:** `save` on `postflop_solve`, or `postflop_save`, writes Pio's `.cfr` (strategies in 16 bits) and
+`<file>.theta.json` (the settings). `postflop_load` reads it (`resolve: true` solves it again from the settings for
+the exact tree); `postflop_node` takes `file` instead of `handle`.
+
+**Any Pio command** (`upi`): theta-upi's interpreter, in a new session or an open spot's (`handle`); `keep: true` keeps
+a new session open for later calls and `postflop_node`.
+
+    theta --json call upi '{"handle":"pf1","commands":"show_children r:0\ncalc_ev OOP r:0:c"}'
+    theta upi < tools/upi-harness/scripts/river_polar.upi        # as theta-upi does
     theta-upi < tools/upi-harness/scripts/river_polar.upi
 
 A UPI script sets the board, pot, stacks, ranges and bet sizes, builds the tree, solves and queries it (`set_board`,
-`set_pot`, `set_eff_stack`, `set_range`, `set_isomorphism`, `add_line` / bet sizes, `build_tree`, `go`,
-`wait_for_solver`, `show_strategy`, `calc_ev`, `lock_node`, ...; `help` lists all). Examples in
-`tools/upi-harness/scripts/`. Pio's preflop tables ship in `re/bin/`.
+`set_pot`, `set_eff_stack`, `set_range`, `set_bet_sizes`, `build_tree`, `go`, `wait_for_solver`, `show_strategy`,
+`calc_ev`, `lock_node`, ...; `help` lists all). Pio's preflop tables ship in `re/bin/`. On a server confined to a
+directory, the file commands (`dump_tree`, `load_tree`, ...) are confined too and `load_script` / `stdoutredi` are
+refused.
 
-**In the main CLI, API, GUI and MCP** *(in progress)*: operations `postflop_solve`, `postflop_node` / strategy
-queries, `postflop_lock`, `upi`, with `equity` (ChipEV, ICM, bounties, satellites: section 6), `rake` and `caps`
-(section 7) and ranges from a preflop solve or GTO Wizard (section 11). The reference will be in
-[operations.md](operations.md).
+**GUI:** a postflop page at `/postflop/` of `theta-server` (spot form, solve with progress, strategy grid, node
+navigation; being reworked by the GUI stream).
 
-Accuracy: solves stop at a target exploitability (% of the pot). ChipEV pots are zero-sum; under ICM or bounties
-the game is not zero-sum and exploitability is reported per player.
+Accuracy: solves stop at a target exploitability: % of the pot under chip EV (zero-sum), % of the two players'
+equity under a tournament model (general-sum; each player's `gain` too). Known limits: node EVs are chip EVs under a
+tournament model; Pio's own `set_icm` / `set_icm_point` UPI commands are not ported (use `equity`); saved `.cfr` files
+store 16-bit strategies and load only with the settings they were built with (theta's `.theta.json`, or the same UPI
+settings before `load_tree`); a `.cfr` does not record tournament payoffs or strategy locks (`resolve: true` rebuilds
+from the settings, payoffs included, not locks).
+
+**Engine knobs** (theta-postflop, details in [crates/theta-postflop/README.md](../crates/theta-postflop/README.md)):
+threads (results do not depend on the count); 16-bit compression (half the memory, same speed and convergence); an
+estimate before solving (nodes, memory with and without compression, seconds per iteration, iterations and time to
+the target, whether it fits in RAM: memory within ~10 %, time +-50 %); rake on folds too or on showdowns only;
+live-game bet caps (max bet / raise increment, max street total, bet + N raises, bet increments, min bet); node locks
+on a whole decision or on chosen combos, with solving continuing after a lock change; per-terminal payoffs (ICM,
+bounties) with per-player exploitability.
 
 ## 10. Multiway postflop solving
 
-*(In progress.)* An exact-cards solver for 3-way (up to 4-way) postflop pots, with unequal stacks and side pots,
-ChipEV/ICM/bounties and rake. Multiplayer CFR has no equilibrium guarantee: theta reports, per player, how much a
-best response would gain. Until it lands, use the Monte Carlo engine (section 8).
+Exact-cards postflop solving for 3-way pots (2-way and 4-way work too; 4-way only with small ranges): crate
+`theta-multiway` ([its README](../crates/theta-multiway/README.md) has the full schema, algorithm and limits). No card
+abstraction: every combo is its own hand and card removal between all players (folded ones included) is exact.
+Unequal stacks with side pots, rake, live bet caps, node locks, and every payout model of section 6 (ChipEV, ICM, MTT
+ICM, FGS, knockout and progressive bounties) through theta-core's hand-end valuation. Algorithm: Discounted CFR over
+vectors of hands (as the heads-up engine), with an exact three-way showdown evaluation; external-sampling MCCFR is
+available for comparison (`"algorithm": "mccfr"`).
+
+Operation `postflop_solve_multiway` takes that JSON (plus `cash`, a preset that fills `rake` and `caps`, section 7);
+`estimate_only: true` first gives the memory and time:
+
+    theta --json call postflop_solve_multiway @spot.json
+    theta --json call postflop_solve_multiway '{"board":"Kc Qd 7h 4s 2c","pot":30,"players":[{"name":"A","stack":40,"range":"KK,QQ,AK,65s"},{"name":"B","stack":100,"range":"AA,KK,AK,KQ"},{"name":"C","stack":70,"range":"QQ,TT,AQ,KJ"}],"bets":{"bet":[50],"raise":[],"allin":true},"estimate_only":true}'
+    cargo run --release -p theta-multiway --example solve -- spot.json        # the crate's own runner
+
+A 3-way single-raised pot on the river (CO opens, BTN and BB call, 100bb, 9bb pot after preflop, every player's full
+preflop range; file `results/multiway_2026-12-14/river_srp3.json`):
+
+```json
+{"board": "Ks 8d 4c 7h 2s", "pot": 9,
+ "players": [{"name": "BB",  "stack": 97.5, "range": "99-22,A9s-A2s,K9s-K2s,..."},
+             {"name": "CO",  "stack": 97.5, "range": "99-22,ATs-A2s,KTs+,..."},
+             {"name": "BTN", "stack": 97.5, "range": "TT-22,AQs-A6s,KTs+,..."}],
+ "bets": {"bet": [33, 75], "raise": [100], "allin": true}, "cap": 3, "round_to": 0.1,
+ "iterations": 300, "check_every": 50, "target_exploitability": 0.3}
+```
+
+Result (250 iterations, 255 decisions, 1 MB): EV BB 2.32, CO 2.94, BTN 3.75 bb (they add up to the 9bb pot), and each
+player's best-response gain 0.14 / 0.20 / 0.29 % of the pot.
+
+- **Players** in postflop action order (first to act first): `name`, `stack` (behind), `range` (any syntax of section 3,
+  or 1326 weights), optional per-player `bets`, `invested` (preflop chips, for bust-out accounting), `seat`.
+- **Bets:** `{"bet": [% pot], "raise": [% pot after calling], "allin": true}` for every street, or per street
+  (`flop`, `turn`, `river`); `cap` (bets + raises per street), `allin_threshold`, `round_to` (bet totals rounded to
+  this many chips; default 1, use 0.1 for stacks in big blinds).
+- **Cash games:** `rake: {"fraction": 0.05, "cap": 3}` (each pot, main and side, raked with the per-hand cap shared, so
+  about fraction x the contested pot up to the cap; a postflop pot is always raked, uncontested too) and
+  `caps: {"max_bet": 300, "max_raises_per_street": 3, "bet_increment": 1, "min_bet": null, "max_bet_total": null}`
+  with section 7's meaning (Washington: bet + 3 raises, $300 max wager).
+- **Tournaments:** `equity` exactly as for `nash` (section 6); `others` (stacks of the seats not in the hand) or
+  `table_stacks` + each player's `seat`; bounty lists in table order. Example:
+  `"equity": {"model": "icm", "payouts": [40,25,15,10,6,4], "bounty": {"type": "progressive", "bounties": [10,10,10,10,10,10]}},
+  "others": [20, 15, 50]`. EVs are then in the payout unit.
+- **Node locks:** `locks: [{"line": "x-b3", "player": "CO", "strategy": {"x": "AA,KK", "b9": "QQ"}, "combos": null,
+  "until_iteration": null}]`. `line` is the action path (`x` check, `c` call, `f` fold, `b<total>` bet/raise to that
+  street total, `/Kh` a dealt card), joined by `-`. Each combo's weights over the actions are normalised; only the
+  combos given (or `combos`) are locked, the others keep learning; `until_iteration` lifts the lock and the solve
+  continues.
+- **Stopping and resources:** `iterations`, `target_exploitability` (% of the pot, chip EV), `check_every`,
+  `threads`, `algorithm` (`dcfr` default, `cfr+`, `linear`, `vanilla`), `memory_limit_mb` (default: a quarter of the
+  RAM on macOS, half the available memory on Linux; a solve over it is refused before allocating, with the estimate).
+- **Estimate first:** `"estimate_only": true` returns `nodes`, `bytes` / `memory_mb`, `fits_in_memory` and `est_seconds`
+  without solving. The turn benchmark (`results/multiway_2026-12-14/turn_srp3.json`): 26,169 nodes, 49 MB, about 5 s CPU per iteration; a flop spot with one bet size
+  and ~40 combos per player: 1.8 M nodes, ~1 GB.
+- **Output:** per player `ev` (chip EV: net chips, final stack minus the stack at the flop), `best_response_gain`
+  (and `_pct_pot`), optional `hand_evs`; `nodes`: every first-street decision with `frequencies` (weighted by the
+  acting player's range at that node) and `range_combos`, and at depth < `detail_depth` per-combo `strategy` and
+  per-hand-class `classes`; `lines`: the same full report for each path given in `"lines": ["x-x-x-/Ah-b4"]` (any
+  street); `convergence`, `iterations`, `seconds`, `cpu_seconds`, `memory_mb`.
+
+**Reading the exploitability.** Heads-up, CFR converges to a Nash equilibrium and one exploitability number says how far
+away it is. With three players there is no such guarantee: CFR's average strategies converge to a coarse correlated
+equilibrium, which need not be a Nash equilibrium. theta therefore reports, **per player, how much that player would
+gain by switching to a best response while the other two keep their strategies** (computed exactly). Small numbers
+for all three (a few tenths of a percent of the pot) mean nobody can profit much by deviating alone: a usable
+equilibrium. A gain that stays high while iterating means the solution is not a Nash equilibrium for that player;
+treat its strategy with care. The gain does not measure what two players could gain by colluding.
+
+Limits: turn trees are ~45x a river tree and flop trees ~2000x (flop only with one size and narrow ranges); ICM solves
+take about 1.4x the CPU of chip EV; no suit isomorphism or compression yet; 4-way pots use a brute-force showdown
+(small ranges only). Benchmarks: `results/multiway_2026-12-14.md`.
 
 ## 11. GTO Wizard ranges
 
@@ -189,8 +353,12 @@ best response would gain. Until it lands, use the Monte Carlo engine (section 8)
 - **Saved trees** in the `kk/1` format (spots keyed by action line, per-class action frequencies): any player's
   range at any spot, e.g. the BB's range after `R2-C`.
 
-Operation `gtow_range` and `theta gtow-range` *(in progress)*; GTO Wizard ranges as inputs to postflop solves
-*(in progress)*.
+Operation `gtow_range` gives the 1326 per-combo weights, the per-class mean and range text; `postflop_solve` takes the
+same source as a range (`{"gtow": {...}}`, section 9):
+
+    theta --json call gtow_range '{"range":{"text":"KK,65s:0.5,AsKd"}}'           # 9 combos
+    theta gtow-range --file tree.json --line R2-C --actor BB
+    theta gtow-range --combos strategy.json                                     # 1326 numbers
 
 ## 12. Saved hands, exports and analysis
 
@@ -225,19 +393,84 @@ Operations: `import_hands` (each hand with the `nash` arguments to solve it), `r
     theta-server mcp --root DIR        # MCP server on stdin/stdout (Claude Code, Claude Desktop, ...)
     theta-server http --root DIR       # HTTP API only
 
+### The GUI
+
+Start `theta-server` and open http://127.0.0.1:8787/: it opens the **theta app** (`/app/`). The top bar has
+the pages (Preflop, Postflop, Ranges), the shortcut list (`?`), the theme (system, light, dark: `T`) and
+"Other views" (Classic, Studio, Lab; your choice is remembered in this browser, `/?classic` forces Classic).
+Everything runs in the server on your machine; files are read and written in its folder (`--root`).
+
+**Preflop** (`P`). Left: the spot. Pick a preset (final table, money bubble, satellite bubble, PKO late reg; cash:
+Washington 1-3, 3-5-10) or enter players, stacks in bb by seat, small blind, ante and who posts it (BB ante:
+the big blind posts for the table; everyone; none; always from the stack), the payout model (Chip EV, ICM with
+players left and the field's average stack, FGS, satellite seats) and bounties (PKO, KO, mystery), and the tree
+(push/fold, exact; or a full tree, Monte Carlo). Cash: blinds, straddle, rake, cap and rule, max bet, raises per
+street, open and 3-bet sizes. Press Solve (`⌘/Ctrl+Enter`); a full tree first shows its memory and asks when it
+is big. While it runs: progress, elapsed and remaining time, Stop (`Esc`). Then:
+- the line along the top: click a step to go back (`Backspace` one step, `Home` the first decision);
+- the decision's actions as buttons with frequency and EV: click one, or press `1`–`9`, to follow it;
+- the grid of the acting player's strategy: each hand split by action (most aggressive left, fold right), its
+  height the hand's weight; the legend gives each action's frequency, combos and EV, and a click on an action shows
+  it alone (`1`–`9` with the grid focused, `0` all); `H` switches the height, `C` copies the range or an action's
+  range as HRC, Pio or GTO Wizard text; hover a hand for its actions and combos on the right, click to pin it;
+- where a call closes the preflop betting heads-up with chips behind (cash and full trees), a "Flop after Call …"
+  button opens Postflop with the pot, the effective stack and both players' ranges of that line (OOP and IP set by
+  position, the rake carried over);
+- on the right: node locking (Set a frequency: the hands with the largest EV gain take the action first, the last
+  in part; Edit a range: paint the hands that take an action in the range editor; Unlock all), the ranges of the
+  players who have acted (Edit opens one in the range editor), each player's equity before the hand and EV, and
+  after a lock the change. Locks work on push/fold solves; full trees are locked in the classic interface.
+
+**Postflop** (`F`). Build the spot: board (click cards, type "Kh7d2c", or Random flop), pot and effective stack in bb,
+OOP and IP ranges (click the mini grid to edit, Paste HRC/Pio/GTO Wizard text, or From preflop: a player's range
+at the node you last looked at in Preflop), bet sizes per street (% of the pot, "a" all-in; presets with their memory at 100 bb:
+single-raised pot ≈ 0.75 GB, SRP with a 60% flop raise or two flop sizes ≈ 1.3 GB, 3-bet pot, simple ≈ 0.3 GB), bets and raises per street, rake or a Washington preset, Chip EV or ICM
+(payouts, other stacks), accuracy (% of the pot), iterations and threads. The tree's memory is shown under the
+form as you type; a tree over 1 GB or half the free memory asks before it runs. Solve, then browse as in Preflop;
+at a chance node pick the turn or river from the deck and step through cards with `←` `→`. Under the grid, every
+combo with weight, equity, EV and each action's frequency, sortable by any column and narrowed to the pinned hand.
+Lock a node (`L` locks it as it is; Set frequencies fills the overall frequencies per combo by EV; Set <hand>
+gives one hand class a mix; Unlock): the spot is solved again and the game values before and after are shown; step
+on to see how the other player adapted.
+
+**Ranges** (`R`), the range editor. Drag over the grid to paint at the brush weight (100/75/50/25 %, `1`–`4`, or a
+custom %), `E` the eraser, `B` the brush; clicking a hand that already has the brush weight removes it.
+Right-click (or Alt-click) a hand to set its suit combos one by one; suit filters (only ♠, no ♥, ♦♦ suited) work
+on that hand or the whole range. Select by rule (pairs, suited, offsuit, broadways, suited connectors, connectors,
+suited gappers, Ax, invert) or the top X% (live % and combos). The text box follows the grid and the grid follows
+the text (HRC "22+, A2s+, KTo:0.5", Pio "AA,AKs:0.5,AsKd", GTO Wizard text or a 1326-number array). Import from a
+GTO Wizard saved tree (file in the theta folder, line, player) or from a solved node; copy as HRC, Pio or GTO
+Wizard text; save to and load from `theta-ranges.json` (folders with "/", search); undo/redo (`⌘/Ctrl+Z`,
+`⇧⌘/Ctrl+Shift+Z`); compare with a second range (right-click a saved range, or paste one): both, only this, only the
+other. A link `#/ranges?range=<text>` opens a range. The same editor opens wherever a range is an input.
+
+### HTTP and MCP
+
 - MCP: every operation is a tool with the same name and schema. Add it to Claude Code with
   `claude mcp add theta -- /path/to/theta-server mcp --root ~/theta`.
 - HTTP: `POST /api/<operation>`; long solves as jobs (`POST /api/jobs/<operation>`, poll `GET /api/jobs/<n>`, cancel);
   hands kept in memory with `/api/live`.
 - The server has no authentication and listens on localhost only.
 
-Reference: [agents.md](agents.md) and [server and GUI](reference/server-and-gui.md). GUI design: [GUI.md](GUI.md)
-*(in progress)*.
+Reference: [agents.md](agents.md) and [server and GUI](reference/server-and-gui.md). GUI design: [GUI.md](GUI.md).
 
 ## 15. Speed: threads and memory
 
 - All cores by default. `threads` (operations) / `--threads` (CLI): 0 = all cores, 1 = repeatable single-thread runs.
-- Monte Carlo and postflop solves budget memory; `estimate_only: true` reports what a tree needs before solving.
+- **Estimate first.** `estimate_only: true` reports what a solve needs before it runs.
+  - `postflop_solve`: `estimate` {`memory_bytes` (and `memory_bytes_compressed`), `available_memory`, `memory_limit`,
+    `fits_in_memory`, `nodes`, `hands`, `seconds_per_iteration`, `est_iterations`, `est_seconds`, `est_seconds_range`,
+    `threads`, `method`} from theta-postflop's estimate: the tree is counted, not built, nothing is allocated. Memory is
+    within a few % of the measured peak; time about +-50% (more on a loaded machine). A normal solve gives the same
+    estimate in its first job progress report and in `run.estimate`, and refuses a tree above the memory limit
+    (`memory_mb`; default half the memory available) with the estimate in the message.
+  - `postflop_solve_multiway`: `estimate_only` gives the tree size, memory and `est_seconds`; a solve over
+    `memory_limit_mb` is refused.
+  - Monte Carlo `nash`: `estimate_only` predicts the tree's size (bytes per street); no limit is enforced and there is
+    no time estimate yet. The enumerated engine and FGS have no estimate yet.
+
+      theta postflop solve --board Kh7d2c --pot 55 --stack 975 --oop "22+,A2s+" --ip "22+,A2s+" --estimate-only
+
 - CPU-tuned builds: `scripts/build-native.sh` (`.ps1` on Windows). Platform notes: [PLATFORMS.md](PLATFORMS.md).
 
 ## 16. Versions and updates

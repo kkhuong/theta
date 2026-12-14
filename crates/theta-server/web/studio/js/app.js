@@ -1,4 +1,4 @@
-// pie-rs Studio: entry point. The frame (top bar, navigation), the pages by hash route,
+// theta Studio: entry point. The frame (top bar, navigation), the pages by hash route,
 // the theme and the switch to the classic interface.
 
 import { getOperations } from '../../js/api.js';
@@ -153,7 +153,7 @@ function buildFrame() {
     drawTheme();
   });
   drawTheme();
-  const classic = h('button', { type: 'button', title: 'The full interface with every function of HRC. Your choice is remembered in this browser.' }, 'Classic interface');
+  const classic = h('button', { type: 'button', title: 'The full interface with every function (HRC-style menus and docks). Your choice is remembered in this browser.' }, 'Classic interface');
   classic.addEventListener('click', () => {
     if (solver.busy()) toast('The calculation keeps running on the server; its results stay in Studio.');
     writePref('pie.ui', 'classic');
@@ -164,6 +164,8 @@ function buildFrame() {
     writePref('pie.ui', 'lab');
     location.href = '../lab/';
   });
+  const appBtn = h('button', { type: 'button', title: 'The theta app: preflop and postflop study and the range editor. Your choice is remembered in this browser.' }, 'theta app');
+  appBtn.addEventListener('click', () => { writePref('pie.ui', 'app'); location.href = '../app/'; });
   for (const [group, items] of NAV) {
     nav.append(h('div', { class: 'group' }, group));
     for (const [route, title] of items) nav.append(h('a', { href: `#/${route}`, 'data-route': route }, title));
@@ -171,8 +173,8 @@ function buildFrame() {
   nav.append(h('p', { class: 'nav-foot' }, 'Functions not shown here (tracker databases, line statistics, scripts, exports) are in the classic interface.'));
   document.body.append(h('div', { class: 'app' },
     h('header', { class: 'topbar' },
-      h('a', { class: 'brand', href: '#/' }, 'pie-rs', h('span', null, 'Studio')),
-      h('div', { class: 'spacer' }), runChip, themeButton, lab, classic),
+      h('a', { class: 'brand', href: '#/' }, 'theta', h('span', null, 'Studio')),
+      h('div', { class: 'spacer' }), runChip, themeButton, appBtn, lab, classic),
     nav, main));
 }
 
@@ -195,7 +197,7 @@ function render(force = false) {
   current = { route, page };
   clear(main).append(page.el);
   main.scrollTop = 0;
-  document.title = `${PAGES[route].title} | pie-rs Studio`;
+  document.title = `${PAGES[route].title} | theta Studio`;
   for (const a of nav.querySelectorAll('a')) {
     if (a.dataset.route === route) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');

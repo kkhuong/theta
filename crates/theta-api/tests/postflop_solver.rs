@@ -1,0 +1,389 @@
+//! Heads-up postflop through the JSON API (`postflop_*`, `upi`): small river and turn spots that
+//! solve in well under a second, checked against theta-upi run directly.
+
+use serde_json::{json, Value};
+use theta_upi::{Outcome, Session};
+
+/// The polar river of tools/upi-harness/scripts/river_polar.upi.
+fn river() -> Value {
+    json!({
+        "board": "KcQd7h4s2c", "pot": 100, "stack": 100,
+        "oop_range": "KK,65s", "ip_range": "QQ",
+        "bets": {"river": {"bet": "100", "raise": ""}},
+        "threads": 1, "accuracy": 0, "max_iterations": 300,
+    })
+}
+
+fn call(op: &str, args: Value) -> Value {
+    theta_api::call(op, &args).unwrap_or_else(|e| panic!("{op}: {e}")).json
+}
+
+fn f(v: &Value) -> f64 {
+    v.as_f64().unwrap_or_else(|| panic!("not a number: {v}"))
+}
+
+/// Runs a UPI script in a fresh theta-upi session and returns all replies.
+fn upi_direct(script: &str) -> String {
+    let mut s = Session::new();
+    let mut out = String::new();
+    for line in script.lines() {
+        if let Outcome::Reply(t) = s.execute(line) {
+            out.push_str(&t);
+        }
+    }
+    out
+}
+
+fn value_after(text: &str, key: &str) -> f64 {
+    text.lines().filter_map(|l| l.strip_prefix(key)).last().unwrap().trim().parse().unwrap()
+}
+
+#[test]
+fn river_solve_matches_theta_upi() {
+    let mut args = river();
+    args["handle"] = json!("river-x");
+    // Pio's algorithm as theta-upi runs it: the same numbers as the theta-upi program.
+    args["algorithm"] = json!("auto");
+    let r = call("postflop_solve", args);
+    assert_eq!(r["algorithm"], "pio");
+    assert_eq!(r["handle"], "river-x");
+    assert_eq!(r["iterations"], 300);
+    let (oop, ip) = (f(&r["game_value"]["oop"]), f(&r["game_value"]["ip"]));
+    assert!((oop + ip - 100.0).abs() < 0.01, "{oop} + {ip}");
+    // OOP has nuts or air against a bluff catcher: it wins well over half the pot.
+    assert!(oop > 60.0 && oop < 70.0, "{oop}");
+
+    // The same spot, 300 iterations in one go, through theta-upi.
+    let direct = upi_direct(
+        "set_threads 1\nset_range OOP KK,65s\nset_range IP QQ\nset_board KcQd7h4s2c\nset_pot 0 0 100\nset_eff_stack 100\n\
+         set_bet_sizes oop,river,bet,100\nset_bet_sizes oop,river,raise,\nset_bet_sizes ip,river,bet,100\nset_bet_sizes ip,river,raise,\n\
+         build_tree\ngo 300 steps\nwait_for_solver\ncalc_results\n",
+    );
+    assert!((value_after(&direct, "EV OOP:") - oop).abs() < 1e-3, "{direct}");
+    assert!((value_after(&direct, "EV IP:") - ip).abs() < 1e-3, "{direct}");
+    assert!((value_after(&direct, "Exploitable for:") - f(&r["exploitability"])).abs() < 1e-3, "{direct}");
+    // theta's fast kernel (the default) converges to the same game value.
+    let fast = call("postflop_solve", json!({"board": "KcQd7h4s2c", "pot": 100, "stack": 100, "oop_range": "KK,65s", "ip_range": "QQ",
+        "bets": {"river": {"bet": "100", "raise": ""}}, "threads": 1, "accuracy": 0.1, "max_iterations": 3000}));
+    assert_eq!(fast["algorithm"], "theta");
+    assert!(f(&fast["exploitability_pct"]) <= 0.1, "{fast}");
+    assert!((f(&fast["game_value"]["oop"]) - oop).abs() < 0.5 + f(&r["exploitability"]), "{} vs {oop}", fast["game_value"]["oop"]);
+    call("postflop_close", json!({"handle": fast["handle"]}));
+
+    // The root: OOP checks or bets; KK always bets for value at equilibrium? It bets mostly.
+    let root = &r["root"];
+    assert_eq!(root["type"], "decision");
+    assert_eq!(root["player"], "OOP");
+    let actions = root["actions"].as_array().unwrap();
+    assert_eq!(actions.len(), 2);
+    let freq: f64 = actions.iter().map(|a| f(&a["frequency"])).sum();
+    assert!((freq - 1.0).abs() < 1e-6);
+    assert!(root["grid"]["KK"]["strategy"].is_array());
+    assert!(root["grid"]["65s"].is_object());
+    assert!(root["grid"]["QQ"].is_null());
+    // The player's EV at the root, from per-hand EVs, is the game value.
+    assert!((f(&root["players"]["oop"]["ev"]) - oop).abs() < 0.01, "{}", root["players"]["oop"]);
+    assert!((f(&root["players"]["ip"]["ev"]) - ip).abs() < 0.01, "{}", root["players"]["ip"]);
+
+    // Every combo of the grid adds up: KK 6 combos minus board blockers (Kc): 3.
+    assert!((f(&root["grid"]["KK"]["combos"]) - 3.0).abs() < 1e-6);
+
+    // The node after a bet: IP calls or folds QQ (Qd on board: 3 combos).
+    let n = call("postflop_node", json!({"handle": "river-x", "line": "bet", "hands": true}));
+    assert_eq!(n["path"], "r:0:b100");
+    assert_eq!(n["player"], "IP");
+    assert_eq!(n["to_call"], 100.0);
+    let labels: Vec<&str> = n["actions"].as_array().unwrap().iter().map(|a| a["action"].as_str().unwrap()).collect();
+    assert_eq!(labels, ["fold", "call"]);
+    assert_eq!(n["hands"].as_array().unwrap().len(), 3);
+    // Line forms: Pio path, all-in word, the size by % of the pot.
+    for line in ["r:0:b100", "allin", "bet 100", "b100", "bet 90%"] {
+        assert_eq!(call("postflop_node", json!({"handle": "river-x", "line": line}))["path"], "r:0:b100", "{line}");
+    }
+    let end = call("postflop_node", json!({"handle": "river-x", "line": "check, check"}));
+    assert_eq!(end["type"], "end");
+    let err = theta_api::call("postflop_node", &json!({"handle": "river-x", "line": "bet, raise"})).unwrap_err();
+    assert!(err.contains("choices"), "{err}");
+    let err = theta_api::call("postflop_node", &json!({"handle": "nope", "line": ""})).unwrap_err();
+    assert!(err.contains("no postflop spot"), "{err}");
+    call("postflop_close", json!({"handle": "river-x"}));
+}
+
+#[test]
+fn hrc_ranges_and_accuracy_stop() {
+    let mut args = river();
+    args["oop_range"] = json!("KK, 65s:1.0");
+    args["ip_range"] = json!("[100]QQ[/100]");
+    args["accuracy"] = json!(5.0);
+    args["max_iterations"] = json!(5000);
+    let r = call("postflop_solve", args);
+    assert!(f(&r["exploitability_pct"]) <= 5.0);
+    assert!(r["run"]["converged"] == true);
+    assert!(f(&r["iterations"]) < 5000.0);
+    assert!((f(&r["root"]["players"]["ip"]["combos"]) - 3.0).abs() < 1e-6);
+    call("postflop_close", json!({"handle": r["handle"]}));
+}
+
+#[test]
+fn turn_spot_chance_nodes_and_lock() {
+    let args = json!({
+        "board": "Kh7d2c5s", "pot": 100, "stack": 150,
+        "oop_range": "AA,KK,AK,KQs,QJs,JTs,T9s,98s,76s", "ip_range": "QQ-88,AQ,KQ,KJs,QJs,JTs",
+        "bets": {"turn": {"bet": "50", "raise": "a"}, "river": {"bet": "75", "raise": "a"}},
+        "threads": 2, "accuracy": 1.0, "max_iterations": 200, "handle": "turn-x",
+    });
+    let r = call("postflop_solve", args);
+    assert!((f(&r["game_value"]["oop"]) + f(&r["game_value"]["ip"]) - 100.0).abs() < 0.05);
+    let chance = call("postflop_node", json!({"handle": "turn-x", "line": "check, check"}));
+    assert_eq!(chance["type"], "chance");
+    assert_eq!(chance["cards"].as_array().unwrap().len(), 48);
+    let river = call("postflop_node", json!({"handle": "turn-x", "line": "x, x, Ah"}));
+    assert_eq!(river["type"], "decision");
+    assert_eq!(river["board"], "Kh7d2c5sAh");
+    assert_eq!(river["path"], "r:0:c:c:Ah");
+    let facing = call("postflop_node", json!({"handle": "turn-x", "line": "x, x, Ah, bet 75"}));
+    assert_eq!(facing["player"], "IP");
+
+    // Lock OOP's turn to check everything: OOP cannot do better than before.
+    let before = f(&r["game_value"]["oop"]);
+    let acts = r["root"]["actions"].as_array().unwrap();
+    let check_at = acts.iter().position(|a| a["action"] == "check").unwrap();
+    let all: Vec<f64> = (0..acts.len()).map(|k| if k == check_at { 1.0 } else { 0.0 }).collect();
+    let l = call("postflop_lock", json!({"handle": "turn-x", "line": "", "strategy": {"all": all}, "max_iterations": 100}));
+    let root = &l["node"];
+    assert_eq!(root["locked"], true);
+    let actions = root["actions"].as_array().unwrap();
+    let check = actions.iter().position(|a| a["action"] == "check").unwrap();
+    assert_eq!(check, check_at, "{actions:?}");
+    assert!((f(&actions[check]["frequency"]) - 1.0).abs() < 1e-3, "{actions:?}");
+    let after = f(&l["after"]["game_value"]["oop"]);
+    assert!(after <= before + 0.5, "locking OOP to check gained: {before} -> {after}");
+    // A wrong number of frequencies is refused.
+    assert!(theta_api::call("postflop_lock", &json!({"handle": "turn-x", "line": "", "strategy": {"AA": [1]}})).is_err());
+    call("postflop_close", json!({"handle": "turn-x"}));
+}
+
+#[test]
+fn save_load_and_upi() {
+    let dir = std::env::temp_dir().join(format!("theta-postflop-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("river.cfr");
+    let mut args = river();
+    args["save"] = json!(file.to_string_lossy());
+    args["handle"] = json!("river-save");
+    let r = call("postflop_solve", args);
+    assert!(file.exists());
+    let l = call("postflop_load", json!({"file": file.to_string_lossy(), "handle": "river-loaded"}));
+    assert_eq!(l["board"], "KcQd7h4s2c");
+    assert_eq!(l["pot"], 100.0);
+    assert_eq!(l["root"]["actions"].as_array().unwrap().len(), 2);
+    // Exact again when solved from the settings.
+    let again = call("postflop_load", json!({"file": file.to_string_lossy(), "handle": "river-again", "resolve": true}));
+    assert!((f(&again["game_value"]["oop"]) - f(&r["game_value"]["oop"])).abs() < 1e-9);
+    // A node of the saved file without a handle.
+    let n = call("postflop_node", json!({"file": file.to_string_lossy(), "line": "bet"}));
+    assert_eq!(n["player"], "IP");
+
+    // upi: a new session, then commands in an open spot's session.
+    let u = call("upi", json!({"commands": "set_range OOP AA\nis_ready\nnot_a_command"}));
+    let replies = u["replies"].as_array().unwrap();
+    assert_eq!(replies.len(), 3);
+    assert!(replies[1]["reply"].as_str().unwrap().starts_with("is_ready ok!"));
+    let u = call("upi", json!({"handle": "river-save", "commands": ["show_children r:0", "calc_results"]}));
+    assert!(u["replies"][0]["reply"].as_str().unwrap().contains("r:0:b100"));
+    assert_eq!(u["errors"], 0);
+    // keep: a session built by UPI commands, then read with postflop_node.
+    let u = call("upi", json!({"keep": true, "commands": "set_range OOP KK,65s\nset_range IP QQ\nset_board KcQd7h4s2c\nset_pot 0 0 100\nset_eff_stack 100\nset_bet_sizes oop,river,bet,100\nbuild_tree\ngo 50 steps\nwait_for_solver"}));
+    let h = u["handle"].as_str().unwrap().to_string();
+    let n = call("postflop_node", json!({"handle": h, "line": ""}));
+    assert_eq!(n["player"], "OOP");
+    assert_eq!(n["board"], "KcQd7h4s2c");
+    for h in ["river-save", "river-loaded", "river-again", h.as_str()] {
+        call("postflop_close", json!({"handle": h}));
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn cash_presets_equity_models_and_satellites() {
+    // A cash preset fills rake and limits; a max bet above the stack does not bind.
+    let mut args = river();
+    args["cash"] = json!("wa-1-3");
+    let r = call("postflop_solve", args);
+    // 10% rake up to 5 takes from the winner: the two game values add up to less than the pot.
+    let total = f(&r["game_value"]["oop"]) + f(&r["game_value"]["ip"]);
+    assert!(total < 99.0 && total > 94.0, "{total}");
+    call("postflop_close", json!({"handle": r["handle"]}));
+    // The same rake as nash's chip_ev rake.
+    let mut args = river();
+    args["equity"] = json!({"model": "chip_ev", "rake": {"fraction": 0.1, "cap": 5}});
+    let r2 = call("postflop_solve", args);
+    assert!((f(&r2["game_value"]["oop"]) - f(&r["game_value"]["oop"])).abs() < 1e-9);
+    call("postflop_close", json!({"handle": r2["handle"]}));
+    // A live cap: the 100 bet becomes a 50 bet.
+    let mut args = river();
+    args["caps"] = json!({"max_bet": 50});
+    let capped = call("postflop_solve", args);
+    let tokens: Vec<&str> = capped["root"]["actions"].as_array().unwrap().iter().map(|a| a["token"].as_str().unwrap()).collect();
+    assert!(tokens.contains(&"b50") && !tokens.contains(&"b100"), "{tokens:?}");
+    call("postflop_close", json!({"handle": capped["handle"]}));
+    let mut args = river();
+    args["equity"] = json!({"model": "satellite", "seats": 1, "seat_value": 100, "milestone": {"target": 5000}});
+    assert!(theta_api::call("postflop_solve", &args).unwrap_err().contains("milestone satellites: coming"));
+}
+
+#[test]
+fn nash_satellite_is_icm_with_flat_seats() {
+    let base = json!({"stacks": [1500, 1200, 490], "big_blind": 100, "small_blind": 50, "iterations": 20});
+    let mut a = base.clone();
+    a["equity"] = json!({"model": "satellite", "seats": 2, "seat_value": 100, "extra": [10]});
+    let mut b = base;
+    b["equity"] = json!({"model": "icm", "payouts": [100, 100, 10]});
+    let (a, b) = (call("nash", a), call("nash", b));
+    assert!(!a["ev"].is_null(), "{a}");
+    assert_eq!(a["ev"], b["ev"]);
+}
+
+#[test]
+fn gtow_ranges() {
+    let g = call("gtow_range", json!({"range": {"text": "KK,65s:0.5,AsKd"}}));
+    assert!((f(&g["combos"]) - 9.0).abs() < 1e-9, "{}", g["combos"]);
+    assert_eq!(g["weights"].as_array().unwrap().len(), 1326);
+    assert!(theta_api::call("gtow_range", &json!({"range": {}})).is_err());
+    // The same spot with the ranges as GTO Wizard sources and as text.
+    let mut a = river();
+    a["oop_range"] = json!({"gtow": {"text": "KK,65s"}});
+    a["ip_range"] = json!({"combos": call("gtow_range", json!({"range": {"text": "QQ"}}))["weights"]});
+    let (x, y) = (call("postflop_solve", a), call("postflop_solve", river()));
+    assert!((f(&x["game_value"]["oop"]) - f(&y["game_value"]["oop"])).abs() < 1e-9);
+    for h in [&x["handle"], &y["handle"]] {
+        call("postflop_close", json!({"handle": h}));
+    }
+}
+
+#[test]
+fn lock_forms_compare_and_list() {
+    let mut args = river();
+    args["handle"] = json!("lock-forms");
+    let r = call("postflop_solve", args);
+    let acts = r["root"]["actions"].as_array().unwrap().clone();
+    let bet = acts.iter().position(|a| a["action"] == "bet").unwrap();
+    let freq = |n: &Value, k: usize| f(&n["actions"][k]["frequency"]);
+    // Overall frequency, filled by EV: OOP bets 30% of its range.
+    let l = call("postflop_lock", json!({"handle": "lock-forms", "line": "", "frequency": {"action": "bet", "frequency": 0.3}, "max_iterations": 50}));
+    assert!((freq(&l["node"], bet) - 0.3).abs() < 0.01, "{}", l["node"]["actions"]);
+    assert!(l["compare"]["actions"][bet]["frequency"]["change"].is_number());
+    assert!(l["compare"]["game_value"]["ip"]["change"].is_number());
+    assert_eq!(call("postflop_locks", json!({"handle": "lock-forms"}))["locked"], json!(["r:0"]));
+    // A range per action: KK bets, 65s checks.
+    let l = call("postflop_lock", json!({"handle": "lock-forms", "line": "", "ranges": {"bet 100": "KK", "check": "65s"}, "max_iterations": 50}));
+    assert!((f(&l["node"]["grid"]["KK"]["strategy"][bet]) - 1.0).abs() < 1e-3);
+    assert!(f(&l["node"]["grid"]["65s"]["strategy"][bet]) < 1e-3);
+    // Unlock, then a partial lock: KK always checks, 65s free.
+    let u = call("postflop_lock", json!({"handle": "lock-forms", "line": "", "unlock": true, "max_iterations": 50}));
+    assert_eq!(u["locked"], json!([]));
+    let mut check_only = vec![0.0; acts.len()];
+    check_only[1 - bet] = 1.0;
+    let p = call("postflop_lock", json!({"handle": "lock-forms", "line": "", "strategy": {"KK": check_only}, "partial": true, "max_iterations": 100}));
+    assert_eq!(p["lock"], "partial");
+    assert!(f(&p["node"]["grid"]["KK"]["strategy"][bet]) < 1e-3, "{}", p["node"]["grid"]);
+    assert!(theta_api::call("postflop_lock", &json!({"handle": "lock-forms", "line": "", "frequency": {"action": "fold", "frequency": 0.5}})).is_err());
+    call("postflop_close", json!({"handle": "lock-forms"}));
+}
+
+#[test]
+fn estimate_first() {
+    let mut args = river();
+    args["estimate_only"] = json!(true);
+    let e = call("postflop_solve", args);
+    assert_eq!(e["estimate_only"], true);
+    let est = &e["estimate"];
+    for k in ["memory_bytes", "est_seconds", "est_iterations", "threads", "method"] {
+        assert!(!est[k].is_null(), "{k}: {est}");
+    }
+    assert_eq!(est["fits_in_memory"], true);
+    assert!(f(&est["est_seconds_range"][1]) >= f(&est["est_seconds_range"][0]));
+    // A memory limit below the tree is refused before solving.
+    let mut args = river();
+    args["memory_mb"] = json!(0.0);
+    let mut big = args.clone();
+    big["board"] = json!("Kh7d2c5s");
+    big["oop_range"] = json!("AA-22,AK-A2");
+    big["ip_range"] = json!("AA-22,AK-A2");
+    assert!(theta_api::call("postflop_solve", &big).unwrap_err().contains("memory limit"));
+    // A solve under a control reports the estimate in its progress and in run.estimate.
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::<Value>::new()));
+    let s2 = seen.clone();
+    let control = theta_api::control::Control {
+        progress: Some(std::sync::Arc::new(move |p: &Value| s2.lock().unwrap().push(p.clone()))),
+        ..Default::default()
+    };
+    let r = theta_api::control::call_with("postflop_solve", &river(), control).unwrap().json;
+    assert!(r["run"]["estimate"]["est_seconds"].is_number(), "{}", r["run"]);
+    assert!(seen.lock().unwrap().iter().any(|p| p["estimate"]["memory_bytes"].is_number()));
+    call("postflop_close", json!({"handle": r["handle"]}));
+}
+
+#[test]
+fn multiway_through_the_api() {
+    let spot = json!({
+        "board": "Kc Qd 7h 4s 2c", "pot": 30,
+        "players": [
+            {"name": "A", "stack": 40, "range": "KK,QQ,AK,65s"},
+            {"name": "B", "stack": 100, "range": "AA,KK,AK,KQ"},
+            {"name": "C", "stack": 70, "range": "QQ,TT,AQ,KJ"},
+        ],
+        "bets": {"bet": [50], "raise": [], "allin": true}, "iterations": 100, "threads": 1,
+    });
+    let mut est = spot.clone();
+    est["estimate_only"] = json!(true);
+    let e = call("postflop_solve_multiway", est);
+    assert!(e["est_seconds"].is_number() && e["fits_in_memory"] == true, "{e}");
+    let r = call("postflop_solve_multiway", spot);
+    let players = r["players"].as_array().unwrap();
+    assert_eq!(players.len(), 3);
+    // Chip EV: net chips over the players add up to the pot.
+    let total: f64 = players.iter().map(|p| f(&p["ev"])).sum();
+    assert!((total - 30.0).abs() < 0.5, "{total}");
+    assert!(theta_api::call("postflop_solve_multiway", &json!({})).unwrap_err().contains("missing field"));
+}
+
+
+/// The river polar spot with three players left (the third has 150) and two prizes: ICM makes
+/// the caller of an all-in tighter than chip EV; a knockout bounty of 0 is ICM; a bounty on the
+/// short stack makes the covering player call wider.
+#[test]
+fn tournament_payoffs() {
+    let spot = |equity: Value| {
+        let mut a = river();
+        a["accuracy"] = json!(0.2);
+        a["max_iterations"] = json!(3000);
+        a["equity"] = equity;
+        a["table"] = json!({"stacks": [100, 100], "other_stacks": [150]});
+        call("postflop_solve", a)
+    };
+    let call_freq = |r: &Value| {
+        let n = call("postflop_node", json!({"handle": r["handle"], "line": "bet"}));
+        let k = n["actions"].as_array().unwrap().iter().position(|a| a["action"] == "call").unwrap();
+        f(&n["actions"][k]["frequency"])
+    };
+    let chips = spot(json!({"model": "chip_ev"}));
+    let icm = spot(json!({"model": "icm", "payouts": [50, 50]}));
+    assert_eq!(icm["units"], "payouts");
+    let ko0 = spot(json!({"model": "icm", "payouts": [50, 50], "bounty": {"type": "knockout", "amount": 0}}));
+    let ko = spot(json!({"model": "icm", "payouts": [50, 50], "bounty": {"type": "knockout", "amount": 40}}));
+    let (c, i, z, k) = (call_freq(&chips), call_freq(&icm), call_freq(&ko0), call_freq(&ko));
+    assert!(i < c - 0.05, "ICM calls less than chip EV: {i} vs {c}");
+    assert!((z - i).abs() < 0.02, "KO 0 is ICM: {z} vs {i}");
+    assert!(k > i + 0.05, "a bounty makes IP call wider: {k} vs {i}");
+    // Values are in payout units: the two players' equities with the third player's share make 100.
+    let total = f(&icm["game_value"]["oop"]) + f(&icm["game_value"]["ip"]);
+    assert!(total > 50.0 && total < 100.0, "{total}");
+    for r in [&chips, &icm, &ko0, &ko] {
+        call("postflop_close", json!({"handle": r["handle"]}));
+    }
+    // The satellite shorthand is ICM with flat seats.
+    let sat = spot(json!({"model": "satellite", "seats": 2, "seat_value": 50}));
+    assert!((call_freq(&sat) - i).abs() < 0.02);
+    call("postflop_close", json!({"handle": sat["handle"]}));
+}

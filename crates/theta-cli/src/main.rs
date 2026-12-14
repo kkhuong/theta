@@ -12,7 +12,7 @@ static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 use serde_json::{json, Value};
 
 #[derive(Parser)]
-#[command(name = "pie", about = "Poker calculations ported from HoldemResources Calculator")]
+#[command(name = "theta", about = "theta, an open-source poker solver: preflop, ICM and FGS (an HRC 4.1 port) and exact heads-up postflop (Pio-style)")]
 struct Cli {
     /// Print a JSON object instead of text.
     #[arg(long, global = true)]
@@ -28,7 +28,7 @@ enum Command {
         /// Range in HRC notation, e.g. "22+, A2s+, KTo+".
         range: String,
         /// Bring the range to this share of all hands (0 to 1) by a ranking, as HRC's range editor does;
-        /// `pie range "" --fill 0.15` is the top 15%.
+        /// `theta range "" --fill 0.15` is the top 15%.
         #[arg(long)]
         fill: Option<f64>,
         /// With --fill: as HRC's slider, whole hand classes added to or removed from the given range.
@@ -236,7 +236,7 @@ enum Command {
     },
     /// Play hands from a solved Monte Carlo hand and write them as PokerStars hand histories.
     Histories {
-        /// An .hrcz file (`pie nash --engine mc .. --save`, or HRC's own).
+        /// An .hrcz file (`theta nash --engine mc .. --save`, or HRC's own).
         file: String,
         /// Number of hands.
         #[arg(long, default_value_t = 100)]
@@ -282,7 +282,7 @@ enum Command {
     },
     /// Sample the lines below a decision of a solved Monte Carlo hand: results per action, c-bet and probe frequencies.
     LineStats {
-        /// An .hrcz file (`pie nash --engine mc .. --save`, or HRC's own).
+        /// An .hrcz file (`theta nash --engine mc .. --save`, or HRC's own).
         file: String,
         /// The decision: its path, or its position among the decisions (default: the first).
         #[arg(long, default_value = "")]
@@ -313,7 +313,7 @@ enum Command {
     },
     /// The cards left in the deck after the actions that lead to a node (HRC's "Bunching" tab).
     Bunching {
-        /// An .hrcz file (`pie nash --engine mc .. --save`, or HRC's own).
+        /// An .hrcz file (`theta nash --engine mc .. --save`, or HRC's own).
         file: String,
         /// A decision: its path, or its position among the decisions (default: the first).
         #[arg(long, default_value = "")]
@@ -367,7 +367,7 @@ enum Command {
     },
     /// HRC's "Export to JSON" of a saved Monte Carlo hand or a viewer save: settings, equity and one file per decision.
     JsonExport {
-        /// An .hrcz file (`pie nash --engine mc .. --save`, or HRC's own) or a viewer save (.hrcv).
+        /// An .hrcz file (`theta nash --engine mc .. --save`, or HRC's own) or a viewer save (.hrcv).
         file: String,
         /// Write the archive (a zip; with --format text, the text) here instead of printing the contents.
         #[arg(long)]
@@ -400,9 +400,35 @@ enum Command {
         #[arg(long, default_value = "table_equity", value_parser = ["table_equity", "regular_prizes"])]
         display: String,
     },
+    /// Heads-up postflop, exact: solve a spot, read nodes, lock a node (operations postflop_*).
+    Postflop {
+        #[command(subcommand)]
+        action: PostflopAction,
+    },
+    /// A range from GTO Wizard: --text, --combos (a file of 1326 numbers), or --file with --line and --actor.
+    GtowRange {
+        #[arg(long)]
+        text: Option<String>,
+        /// A file with 1326 numbers (JSON array or separated by spaces/commas), GTO Wizard's combo order.
+        #[arg(long)]
+        combos: Option<String>,
+        /// A saved GTO Wizard tree (kk/1 JSON).
+        #[arg(long)]
+        file: Option<String>,
+        #[arg(long)]
+        line: Option<String>,
+        #[arg(long)]
+        actor: Option<String>,
+    },
+    /// Run PioSOLVER UPI commands read from stdin (or --commands), as theta-upi does, through the API.
+    Upi {
+        /// The commands, one per line, instead of stdin.
+        #[arg(long)]
+        commands: Option<String>,
+    },
     /// Run any operation with JSON arguments, as the HTTP API and MCP server do.
     Call {
-        /// Operation name; `pie ops` lists them.
+        /// Operation name; `theta ops` lists them.
         operation: String,
         /// Arguments as a JSON object, or `@file` to read them from a file.
         #[arg(default_value = "{}")]
@@ -420,6 +446,112 @@ enum Command {
     Update {
         #[command(subcommand)]
         action: UpdateAction,
+    },
+}
+
+#[derive(Subcommand)]
+enum PostflopAction {
+    /// Solve a spot. Ranges in Pio ("AA,KK:0.5,AhKh") or HRC notation; sizes in % of the pot.
+    Solve {
+        /// 3 to 5 cards, e.g. Kh7d2c.
+        #[arg(long)]
+        board: String,
+        #[arg(long)]
+        pot: f64,
+        /// Effective stack behind.
+        #[arg(long)]
+        stack: f64,
+        /// OOP's range: Pio or HRC text, or JSON such as '{"gtow":{"file":"tree.json","line":"R-C","actor":"BB"}}'.
+        #[arg(long)]
+        oop: String,
+        #[arg(long)]
+        ip: String,
+        /// Bet sizes on every street for both players, e.g. "33,75" (default 33,75).
+        #[arg(long)]
+        bet: Option<String>,
+        /// Raise sizes (% of the pot after calling), e.g. "60,a" (default 60).
+        #[arg(long)]
+        raise: Option<String>,
+        /// Full bet-size settings as JSON (postflop_solve's bets), e.g. '{"flop":{"bet":"33"},"ip":{"flop":{"bet":"33,75"}}}'.
+        #[arg(long)]
+        bets: Option<String>,
+        #[arg(long)]
+        cap: Option<u32>,
+        #[arg(long)]
+        allin_threshold: Option<f64>,
+        /// Rake as a share of the pot, e.g. 0.05.
+        #[arg(long)]
+        rake: Option<f64>,
+        /// Rake cap per hand, in chips.
+        #[arg(long)]
+        rake_cap: Option<f64>,
+        /// A live cash game preset (wa-1-3, wa-3-5-10): rake and betting limits.
+        #[arg(long)]
+        cash: Option<String>,
+        /// Largest bet, in chips (refused while it binds: the engine cannot cap bets yet).
+        #[arg(long)]
+        max_bet: Option<f64>,
+        /// Raises after the opening bet on each street.
+        #[arg(long)]
+        max_raises: Option<u32>,
+        /// How final stacks are valued, nash's equity JSON: '{"model":"icm","payouts":[50,30,20]}'
+        /// (only chip_ev solves until the engine takes terminal payoffs).
+        #[arg(long)]
+        equity: Option<String>,
+        /// The table for --equity, JSON: '{"stacks":[1000,2000],"other_stacks":[1500]}'.
+        #[arg(long)]
+        table: Option<String>,
+        /// Target exploitability, % of the pot.
+        #[arg(long, default_value_t = 0.5)]
+        accuracy: f64,
+        #[arg(long, default_value_t = 1000)]
+        max_iterations: u64,
+        /// 0: every core.
+        #[arg(long, default_value_t = 0)]
+        threads: u32,
+        #[arg(long)]
+        memory_mb: Option<f64>,
+        /// Save the tree (.cfr) and its settings (.cfr.theta.json).
+        #[arg(long)]
+        save: Option<String>,
+        /// Include every hand at the root.
+        #[arg(long)]
+        hands: bool,
+        /// Only report the memory and time the solve needs (estimate first).
+        #[arg(long)]
+        estimate_only: bool,
+        /// Report progress on stderr.
+        #[arg(long)]
+        progress: bool,
+    },
+    /// Show a node of a saved tree: "check, bet 33, call, Ah" or a Pio path.
+    Node {
+        file: String,
+        #[arg(long, default_value = "")]
+        line: String,
+        #[arg(long)]
+        hands: bool,
+        /// Solve again from the saved settings (exact) instead of reading the 16-bit strategies.
+        #[arg(long)]
+        resolve: bool,
+    },
+    /// Lock a decision of a saved tree and solve again; --save writes the result.
+    Lock {
+        file: String,
+        #[arg(long, default_value = "")]
+        line: String,
+        /// Frequencies per "all", class or hand, as JSON: '{"all":[0,1],"AA":[1,0]}'. Absent: as solved.
+        #[arg(long)]
+        strategy: Option<String>,
+        #[arg(long, default_value_t = 0.5)]
+        accuracy: f64,
+        #[arg(long, default_value_t = 1000)]
+        max_iterations: u64,
+        /// Solve the saved spot again from its settings before locking (exact).
+        #[arg(long)]
+        resolve: bool,
+        #[arg(long)]
+        save: Option<String>,
     },
 }
 
@@ -614,6 +746,10 @@ struct NashArgs {
     /// ICM prizes from first place down. Without it the hand is solved for chip EV.
     #[arg(long, value_delimiter = ',')]
     icm: Vec<f64>,
+    /// A satellite instead of --icm: SEATS,SEAT_VALUE[,EXTRA...] (flat seat prizes, then bubble cash).
+    /// With --mtt-others, of the whole field.
+    #[arg(long, value_delimiter = ',', conflicts_with = "icm")]
+    satellite: Vec<f64>,
     /// With --icm: knockout tournament with this bounty on every player.
     #[arg(long)]
     bounty: Option<f64>,
@@ -676,7 +812,7 @@ struct NashArgs {
     /// Players allowed in one pot (enumerated: 2 or 3, default 3; mc: default all).
     #[arg(long)]
     max_active: Option<usize>,
-    /// What a player who may check or raise preflop is offered besides (see `pie ops --json`).
+    /// What a player who may check or raise preflop is offered besides (see `theta ops --json`).
     #[arg(long, value_parser = ["auto", "plain", "check_down", "fold_tree", "fold"], default_value = "auto")]
     check_nodes: String,
     /// With --engine mc and --lock: what to forget once the locks are applied.
@@ -708,7 +844,7 @@ struct NashArgs {
     #[arg(long, value_parser = ["push-fold", "simple", "general"], default_value = "push-fold")]
     tree: String,
     /// With --tree simple|general: its settings as a JSON object, e.g.
-    /// '{"preflop_sizes":["2.5bb","all-in"],"allowed_flats_per_raise":[0,1]}'. `pie ops --json` lists them.
+    /// '{"preflop_sizes":["2.5bb","all-in"],"allowed_flats_per_raise":[0,1]}'. `theta ops --json` lists them.
     /// With --tree-script: variables to set in the script, e.g. '{"MAX_RAISES":2}'.
     #[arg(long)]
     tree_settings: Option<String>,
@@ -749,7 +885,7 @@ struct NashArgs {
     /// Write a decision's range as HRC's CSV export to this file (needs --export-action).
     #[arg(long)]
     export_csv: Option<String>,
-    /// Enumerated engine: HRC's Pio export of this node ("R250, C150" or its index); see `pie pio-export`.
+    /// Enumerated engine: HRC's Pio export of this node ("R250, C150" or its index); see `theta pio-export`.
     #[arg(long)]
     pio_export: Option<String>,
     /// With --pio-export: write the export to this file.
@@ -858,7 +994,23 @@ fn nash_arguments(a: &NashArgs) -> Result<Value, String> {
     if !a.rake.is_empty() && a.rake.len() != 2 {
         return Err("--rake takes the fraction and the cap".into());
     }
-    let equity = if !a.icm.is_empty() {
+    let equity = if !a.satellite.is_empty() {
+        if a.satellite.len() < 2 || a.satellite[0] < 1.0 || a.satellite[0].fract() != 0.0 {
+            return Err("--satellite takes the number of seats, the seat value and optionally extra prizes".into());
+        }
+        let mut equity = json!({"model": "satellite", "seats": a.satellite[0] as usize, "seat_value": a.satellite[1],
+                                "extra": a.satellite[2..]});
+        if !a.mtt_others.is_empty() {
+            equity["other_stacks"] = json!(a.mtt_others);
+            equity["other_bounty"] = json!(a.other_bounty);
+        }
+        if !a.pko.is_empty() {
+            equity["bounty"] = json!({"type": "progressive", "bounties": a.pko, "factor": a.pko_factor});
+        } else if let Some(amount) = a.bounty {
+            equity["bounty"] = json!({"type": "knockout", "amount": amount});
+        }
+        equity
+    } else if !a.icm.is_empty() {
         if !a.rake.is_empty() {
             return Err("--rake applies to chip EV only".into());
         }
@@ -1286,6 +1438,29 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
             }
             theta_api::call("json_export", &args)
         }
+        Command::Postflop { action } => postflop(action),
+        Command::Upi { commands } => upi(commands.clone(), cli.json),
+        Command::GtowRange { text, combos, file, line, actor } => {
+            let mut src = json!({});
+            if let Some(t) = text {
+                src["text"] = json!(t);
+            }
+            if let Some(path) = combos {
+                let raw = std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))?;
+                let numbers: Vec<f64> = raw
+                    .split(|c: char| c.is_whitespace() || c == ',' || c == '[' || c == ']')
+                    .filter(|t| !t.is_empty())
+                    .map(|t| t.parse::<f64>().map_err(|_| format!("{path}: {t:?} is not a number")))
+                    .collect::<Result<_, _>>()?;
+                src["combos"] = json!(numbers);
+            }
+            if let Some(f) = file {
+                src["file"] = json!(f);
+                src["line"] = json!(line.clone().unwrap_or_default());
+                src["actor"] = json!(actor);
+            }
+            theta_api::call("gtow_range", &json!({"range": src}))
+        }
         Command::Call { operation, arguments } => {
             // `@file` reads the arguments from a file (long arguments, such as steps or EVs per hand).
             let text = match arguments.strip_prefix('@') {
@@ -1329,6 +1504,127 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
             })
         }
     }
+}
+
+fn postflop(action: &PostflopAction) -> Result<theta_api::Output, String> {
+    match action {
+        PostflopAction::Solve {
+            board, pot, stack, oop, ip, bet, raise, bets, cap, allin_threshold, rake, rake_cap, cash, max_bet, max_raises,
+            equity, table, accuracy, max_iterations, threads, memory_mb, save, hands, estimate_only, progress,
+        } => {
+            let mut b = match bets {
+                Some(t) => serde_json::from_str::<Value>(t).map_err(|e| format!("--bets is not JSON: {e}"))?,
+                None => json!({}),
+            };
+            for street in ["flop", "turn", "river"] {
+                if let Some(x) = bet {
+                    b[street]["bet"] = json!(x);
+                }
+                if let Some(x) = raise {
+                    b[street]["raise"] = json!(x);
+                }
+            }
+            if b.as_object().is_some_and(|m| m.keys().all(|k| ["flop", "turn", "river"].contains(&k.as_str()))) {
+                // Streets before the board's street are not wanted by the operation: drop them.
+                let cards = board.split_whitespace().collect::<String>().len() / 2;
+                for street in &["flop", "turn", "river"][..cards.saturating_sub(3).min(3)] {
+                    b.as_object_mut().unwrap().remove(*street);
+                }
+            }
+            let range = |r: &String| -> Result<Value, String> {
+                if r.trim_start().starts_with('{') {
+                    serde_json::from_str(r).map_err(|e| format!("range JSON: {e}"))
+                } else {
+                    Ok(json!(r))
+                }
+            };
+            let (oop, ip) = (range(oop)?, range(ip)?);
+            let mut args = json!({"board": board, "pot": pot, "stack": stack, "oop_range": oop, "ip_range": ip, "bets": b,
+                                  "accuracy": accuracy, "max_iterations": max_iterations, "threads": threads, "hands": hands,
+                                  "estimate_only": estimate_only});
+            if let Some(f) = rake {
+                args["rake"] = json!({"fraction": f, "cap": rake_cap});
+            }
+            let mut caps = json!({});
+            if let Some(m) = max_bet {
+                caps["max_bet"] = json!(m);
+            }
+            if let Some(r) = max_raises {
+                caps["max_raises_per_street"] = json!(r);
+            }
+            if caps.as_object().is_some_and(|c| !c.is_empty()) {
+                args["caps"] = caps;
+            }
+            for (key, text) in [("equity", equity), ("table", table)] {
+                if let Some(t) = text {
+                    args[key] = serde_json::from_str::<Value>(t).map_err(|e| format!("--{key} is not JSON: {e}"))?;
+                }
+            }
+            for (k, v) in [("cap", json!(cap)), ("allin_threshold", json!(allin_threshold)), ("cash", json!(cash)),
+                           ("memory_mb", json!(memory_mb)), ("save", json!(save))] {
+                if !v.is_null() {
+                    args[k] = v;
+                }
+            }
+            call_watched(*progress, "postflop_solve", &args)
+        }
+        PostflopAction::Node { file, line, hands, resolve } => {
+            let loaded = theta_api::call("postflop_load", &json!({"file": file, "resolve": resolve}))?;
+            theta_api::call("postflop_node", &json!({"handle": loaded.json["handle"], "line": line, "hands": hands}))
+        }
+        PostflopAction::Lock { file, line, strategy, accuracy, max_iterations, resolve, save } => {
+            let loaded = theta_api::call("postflop_load", &json!({"file": file, "resolve": resolve}))?;
+            let handle = loaded.json["handle"].clone();
+            let mut args = json!({"handle": handle, "line": line, "accuracy": accuracy, "max_iterations": max_iterations});
+            if let Some(t) = strategy {
+                args["strategy"] = serde_json::from_str(t).map_err(|e| format!("--strategy is not JSON: {e}"))?;
+            }
+            let mut out = theta_api::call("postflop_lock", &args)?;
+            if let Some(path) = save {
+                theta_api::call("postflop_save", &json!({"handle": handle, "save": path}))?;
+                out.text.push_str(&format!("\nsaved to {path}"));
+            }
+            Ok(out)
+        }
+    }
+}
+
+/// UPI pass-through: each line goes to the `upi` operation in one kept session, and its reply is
+/// printed as it comes (with --json, one JSON object per line).
+fn upi(commands: Option<String>, as_json: bool) -> Result<theta_api::Output, String> {
+    use std::io::{BufRead, Write};
+    let lines: Box<dyn Iterator<Item = String>> = match commands {
+        Some(text) => Box::new(text.lines().map(String::from).collect::<Vec<_>>().into_iter()),
+        None => Box::new(std::io::stdin().lock().lines().map_while(Result::ok)),
+    };
+    let mut handle: Option<Value> = None;
+    let mut out = std::io::stdout().lock();
+    for line in lines {
+        if line.trim() == "exit" {
+            break;
+        }
+        let mut args = json!({"commands": [line]});
+        match &handle {
+            Some(h) => args["handle"] = h.clone(),
+            None => args["keep"] = json!(true),
+        }
+        let reply = theta_api::call("upi", &args)?;
+        if handle.is_none() {
+            handle = Some(reply.json["handle"].clone());
+        }
+        if as_json {
+            for r in reply.json["replies"].as_array().into_iter().flatten() {
+                let _ = writeln!(out, "{r}");
+            }
+        } else {
+            let _ = write!(out, "{}", reply.text);
+        }
+        let _ = out.flush();
+    }
+    if let Some(h) = handle {
+        let _ = theta_api::call("postflop_close", &json!({"handle": h}));
+    }
+    std::process::exit(0);
 }
 
 fn main() {

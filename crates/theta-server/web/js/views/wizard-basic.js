@@ -34,7 +34,7 @@ export async function structureLibraryPath() {
   const chosen = prefs.get('structureLibrary');
   if (chosen) return chosen;
   const info = await fs.info();
-  return joinPath(info.workspace, 'pie-structures.json', info.separator);
+  return joinPath(info.workspace, 'theta-structures.json', info.separator);
 }
 
 /** The structure menu: built-in and custom structures as a tree with a filter. Resolves to one or null. */

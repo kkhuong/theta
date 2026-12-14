@@ -187,8 +187,17 @@ pointed at the server by DNS rebinding. And requests that change something are r
 browser sends them from another site (`Origin`). A server bound to `0.0.0.0` has no address of
 its own: name the ones it is reached by with `--allow-host`. Each connection has its own thread.
 
-Three interfaces share the server. **theta Studio** (`/studio/`, files in
-`crates/theta-server/web/studio/`) is the default: a smaller interface for a tournament and live
+Four interfaces share the server. The **theta app** (`/app/`, files in `crates/theta-server/web/app/`) is the
+default since 2026-12-14 (`js/ui-choice.js` sends `/` there unless the browser chose another one under
+`pie.ui`): a preflop study page (Studio's forms and live sessions: `studio/js/spot.js`, `cash.js`, `solve.js`,
+`results.js`), a postflop study page (`postflop_solve` as a job, `postflop_node` with `hands`, `postflop_lock`,
+`postflop_close`; the tree's memory is read without building it from the error of `postflop_solve` with a tiny
+`memory_mb`) and the range editor (`gtow_range`, `range` with `fill`, `saved_ranges` on `theta-ranges.json`). Its
+modules: `main.js` (shell, router, keys), `ui.js` (DOM helpers, formats, dialog, jobs), `range.js` (classes and
+the 1326 combos in theta's order, texts), `actions.js` (the fixed action colours), `rangeviewer.js` (the grid
+component), `editor.js`, `preflop.js`, `postflop.js`, `home.js`; styles in `app.css` (tokens for both themes).
+Design: [GUI.md](../GUI.md). **theta Studio** (`/studio/`, files in
+`crates/theta-server/web/studio/`) is the earlier default: a smaller interface for a tournament and live
 cash player who knows GTO Wizard. Its pages are a tournament spot (stacks in big blinds by seat,
 blinds and BB ante, players left and payouts; ICM, FGS with auto depth, satellite seats valued by
 ICM or FGS, PKO, KO and mystery bounties; push or fold or a Monte Carlo full hand; presets for a

@@ -1,4 +1,4 @@
-//! docs/operations.md is what `pie ops --markdown` prints: the schemas and the document agree.
+//! docs/operations.md is what `theta ops --markdown` prints: the schemas and the document agree.
 
 #[test]
 fn operations_md_is_up_to_date() {
@@ -8,7 +8,7 @@ fn operations_md_is_up_to_date() {
     assert!(
         written.trim_end() == expected.trim_end(),
         "docs/operations.md differs from the operations' schemas; regenerate it:\n  \
-         cargo build --release && target/release/pie ops --markdown > docs/operations.md"
+         cargo build --release && target/release/theta ops --markdown > docs/operations.md"
     );
 }
 

@@ -74,13 +74,13 @@ function draw() {
         parts = [h('span', { class: 'update-text' }, h('strong', null, `This copy's files are ${version(s.current)}`), ` · the program running is ${version(s.built)}`, manualNote(s))];
         break;
       }
-      // Whether it is built already (pie update apply, cargo build by hand) cannot be told from here; building again is quick then.
+      // Whether it is built already (theta update apply, cargo build by hand) cannot be told from here; building again is quick then.
       parts = [h('span', { class: 'update-text' }, h('strong', null, `This copy's files are ${version(s.current)}`), ` · the program running is ${version(s.built)}`,
         note(`It was updated without a restart, or its build failed. Building takes a few minutes, or a moment if it is built${s.restarts ? '; the program then restarts, and calculations in progress are stopped' : ''}.`)),
       button(s.restarts ? 'Build and restart' : 'Build', () => startUpdate())];
       break;
     case 'updating':
-      parts = [h('span', { class: 'update-text' }, h('strong', null, 'Updating pie-rs'), ` · ${s.step || '…'}`)];
+      parts = [h('span', { class: 'update-text' }, h('strong', null, 'Updating theta'), ` · ${s.step || '…'}`)];
       break;
     case 'restarting':
       parts = [h('span', { class: 'update-text' }, h('strong', null, 'Updated'), ' · restarting…')];
@@ -90,7 +90,7 @@ function draw() {
         ' · stop the program and start it again to use it', note(`The program running is still ${version(s.built)}.`))];
       break;
     case 'reload':
-      parts = [h('span', { class: 'update-text' }, h('strong', null, `pie-rs is now ${version(s.built)}`), ' · this page is from the version before'),
+      parts = [h('span', { class: 'update-text' }, h('strong', null, `theta is now ${version(s.built)}`), ' · this page is from the version before'),
         button('Reload the page', () => reload())];
       break;
     case 'unsupported':
@@ -118,7 +118,7 @@ function draw() {
 
 /** Where the program does not update itself (THETA_UPDATE_MANUAL=1): the steps by hand, in place of "Update now". */
 function manualNote(s) {
-  return h('span', { class: 'update-note' }, 'This copy doesn\'t update itself: close pie-rs, run ',
+  return h('span', { class: 'update-note' }, 'This copy doesn\'t update itself: close theta, run ',
     h('code', null, 'git pull'), ' and ', h('code', null, 'cargo build --release'), ' in its folder, and start it again.');
 }
 
@@ -176,7 +176,7 @@ async function startUpdate() {
       `${count === 1 ? 'A calculation is' : `${count} calculations are`} running${here.length ? ` (${here.map((hand) => hand.name).join(', ')})` : ''}. The update restarts the program, which stops ${count === 1 ? 'it' : 'them'}: what ${count === 1 ? 'it has' : 'they have'} not saved is lost.`,
       'Open hands are read again after the restart: a Monte Carlo hand from its working file, an enumerated hand by repeating its calculation.',
     ];
-    if (!await confirmDialog(lines, { title: 'Update pie-rs', okLabel: 'Update and restart', danger: true })) return;
+    if (!await confirmDialog(lines, { title: 'Update theta', okLabel: 'Update and restart', danger: true })) return;
     force = true;
   }
   try {
@@ -186,7 +186,7 @@ async function startUpdate() {
     awaitingRestart = false;
     if (e.status === 409 && e.body?.running && !force) {
       // A calculation this page does not know of (another tab, another program).
-      if (await confirmDialog([e.message], { title: 'Update pie-rs', okLabel: 'Update and restart', danger: true })) {
+      if (await confirmDialog([e.message], { title: 'Update theta', okLabel: 'Update and restart', danger: true })) {
         try {
           awaitingRestart = !!status?.restarts;
           take(await update.apply(true));
@@ -212,7 +212,7 @@ export function updateSentence(s) {
   if (s.state === 'available' || s.state === 'blocked' || s.state === 'unsupported') return `Version ${s.latest} is available${s.title ? ` (${s.title})` : ''}; this copy is ${version(s.current)}.`;
   if (!s.checked) return 'Updates have not been checked for yet.';
   if (!s.published) return `No update information has been published yet. This copy is ${version(s.current)}.`;
-  return `pie-rs is up to date: this copy is ${version(s.current)}, as is the version online.`;
+  return `theta is up to date: this copy is ${version(s.current)}, as is the version online.`;
 }
 
 async function checkNow() {
@@ -225,7 +225,7 @@ async function checkNow() {
   if (!s.error && s.state === 'unsupported') more.push(`It can't be installed from here: ${s.why}.`);
   if (kind === 'rebuild') more.push(`This copy's files are ${version(s.current)}, but the program running is ${version(s.built)}: it was updated without a restart, or its build failed.`);
   if (kind === 'failed') more.push(`The last update didn't work: ${s.why}`);
-  if (!s.error && s.manual && (s.state === 'available' || kind === 'rebuild')) more.push(s.instructions || 'This copy doesn\'t update itself: close pie-rs, run git pull and cargo build --release in its folder, and start it again.');
+  if (!s.error && s.manual && (s.state === 'available' || kind === 'rebuild')) more.push(s.instructions || 'This copy doesn\'t update itself: close theta, run git pull and cargo build --release in its folder, and start it again.');
   const can = !s.error && !s.manual && (s.state === 'available' || kind === 'rebuild');
   const answer = await openModal({
     title: 'Check for Updates', width: 480,
@@ -253,7 +253,7 @@ export function installUpdates() {
   else document.body.append(banner);
   registerCommand({
     id: 'help.checkUpdates', title: 'Check for Updates', menu: 'Help', group: 6, order: 5,
-    description: 'Asks whether a newer version of pie-rs was released, and installs it',
+    description: 'Asks whether a newer version of theta was released, and installs it',
     run: checkNow,
   });
   // Never in the way of the page's start: the first question waits a moment, the second comes

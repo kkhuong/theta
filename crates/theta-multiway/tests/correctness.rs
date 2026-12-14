@@ -426,7 +426,7 @@ fn lock_check_equals_no_bets() {
         let (x, y) = (a["players"][p]["ev"].as_f64().unwrap(), b["players"][p]["ev"].as_f64().unwrap());
         assert!((x - y).abs() < 1e-3, "player {p}: locked {x} vs no bets {y}");
     }
-    assert_eq!(a["nodes"][0]["range_frequencies"][0].as_f64().unwrap(), 1.0);
+    assert_eq!(a["nodes"][0]["frequencies"][0].as_f64().unwrap(), 1.0);
     // Partial lock: only KK checks; the rest learns. Then unlocked at iteration 100.
     let mut v = base(false);
     v["players"][0].as_object_mut().unwrap().remove("bets");
@@ -477,4 +477,40 @@ fn four_way_river() {
         let g = r["players"][p]["best_response_gain"].as_f64().unwrap();
         assert!(g > -1e-3 && g < 2.0, "player {p} gain {g}");
     }
+}
+
+/// `lines` reports a turn decision after a dealt river card, weighted by the player's range there.
+#[test]
+fn line_reports() {
+    let args = json!({
+        "board": "Kc Qd 7h 4s", "pot": 30,
+        "players": [
+            {"name": "A", "stack": 50, "range": "KK,AK,65s"},
+            {"name": "B", "stack": 50, "range": "QQ,AQ"},
+            {"name": "C", "stack": 50, "range": "AA,JTs"},
+        ],
+        "bets": {"bet": [50], "raise": [], "allin": false},
+        "cap": 1, "iterations": 30, "check_every": 30,
+        "lines": ["x-x-x-/2c", "x-x-x-/2c-x", "x-x-x"],
+    });
+    let r = theta_multiway::solve(args).unwrap();
+    let l = &r["lines"];
+    assert_eq!(l[0]["player"], "A");
+    assert_eq!(l[0]["cards_dealt"][0], "2c");
+    let f: f64 = l[0]["frequencies"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).sum();
+    assert!((f - 1.0).abs() < 1e-6);
+    assert_eq!(l[1]["player"], "B");
+    // Node EVs: chip EV over the players still in adds up to the pot (no bets yet on this line).
+    let ev: f64 = l[0]["ev"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).sum();
+    assert!((ev - 30.0).abs() < 1e-2, "node EVs add up to the pot: {ev}");
+    assert!(l[0]["classes"]["KK"]["ev"].as_f64().is_some());
+    // The root's EVs equal the players' EVs.
+    for p in 0..3 {
+        let (a, b) = (r["nodes"][0]["ev"][p].as_f64().unwrap(), r["players"][p]["ev"].as_f64().unwrap());
+        assert!((a - b).abs() < 1e-3, "root ev {a} vs {b}");
+    }
+    assert!(l[2]["chance"].as_bool().unwrap());
+    assert!(theta_multiway::solve(json!({"board": "Kc Qd 7h 4s", "pot": 30, "players": [
+        {"stack": 50, "range": "KK"}, {"stack": 50, "range": "QQ"}, {"stack": 50, "range": "AA"}],
+        "iterations": 1, "lines": ["x-x-x-/Kc"]})).is_err(), "Kc is on the board");
 }

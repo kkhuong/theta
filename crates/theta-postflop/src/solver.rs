@@ -554,6 +554,10 @@ impl Game {
     /// Expected payoff per player under both average strategies.
     /// With rake unset the two numbers sum to the pot. Rake leaves that sum short by the rake.
     pub fn ev(&self) -> [f64; 2] {
+        // A 16-bit tree has no f32 strategy sums: answer on the fast walk.
+        if self.is_compressed() {
+            return self.ev_fast();
+        }
         let n = self.pair_weight();
         let rake = Rake {
             fraction: self.rake_fraction,
@@ -583,6 +587,10 @@ impl Game {
 
     /// Per-hand EV of player `p` at the root under the average strategies (chips, per hand pair).
     pub fn hand_evs(&self, p: usize) -> Vec<f64> {
+        // A 16-bit tree has no f32 strategy sums: answer on the fast walk.
+        if self.is_compressed() {
+            return self.hand_evs_fast(p);
+        }
         let rake = Rake {
             fraction: self.rake_fraction,
             cap: self.rake_cap,
@@ -622,6 +630,10 @@ impl Game {
 
     /// Best-response values per player and exploitability (chips; mean of the two gains).
     pub fn exploitability(&self) -> (f64, [f64; 2]) {
+        // A 16-bit tree has no f32 strategy sums: answer on the fast walk.
+        if self.is_compressed() {
+            return self.exploitability_fast();
+        }
         let n = self.pair_weight();
         let rake = Rake {
             fraction: self.rake_fraction,

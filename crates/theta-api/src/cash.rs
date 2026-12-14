@@ -1,5 +1,5 @@
 //! Live cash games: presets of blinds, straddle, bet caps and rake (port
-//! only, not in HRC), for `pie nash --cash NAME`.
+//! only, not in HRC), for `theta nash --cash NAME` and `postflop_solve`'s `cash`.
 //!
 //! To add a game, add an entry to [`PRESETS`]: the name is what `--cash`
 //! takes, amounts are in chips (dollars). Everything a preset sets can
@@ -154,6 +154,33 @@ impl CashPreset {
     }
 }
 
+impl CashPreset {
+    /// Fills in the `postflop_solve` arguments what they do not give already: `rake`
+    /// (`{fraction, cap, type}`) and `caps` (`max_bet`, `max_raises_per_street`, `bet_increment`,
+    /// `min_bet`). The blinds and straddles are preflop matters and do not apply.
+    pub fn apply_postflop(&self, args: &mut Value) {
+        if let Some(rake) = self.rake {
+            fill(args, "rake", json!({"fraction": rake.fraction, "cap": rake.cap, "type": rake.kind}));
+        }
+        if args.get("caps").is_none_or(Value::is_null) {
+            args["caps"] = json!({});
+        }
+        let caps = &mut args["caps"];
+        if let Some(x) = self.max_bet {
+            fill(caps, "max_bet", json!(x));
+        }
+        if let Some(x) = self.max_raises_per_street {
+            fill(caps, "max_raises_per_street", json!(x));
+        }
+        if let Some(x) = self.bet_increment {
+            fill(caps, "bet_increment", json!(x));
+        }
+        if let Some(x) = self.min_bet {
+            fill(caps, "min_bet", json!(x));
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -195,6 +222,14 @@ mod tests {
         let mut push_fold = json!({});
         assert!(require("wa-1-3").unwrap().apply(&mut push_fold, false).is_err());
         assert!(require("nowhere").unwrap_err().contains("wa-1-3"));
+    }
+
+    #[test]
+    fn presets_fill_postflop_arguments() {
+        let mut args = json!({"caps": {"max_bet": 100}});
+        require("wa-1-3").unwrap().apply_postflop(&mut args);
+        assert_eq!(args["rake"], json!({"fraction": 0.10, "cap": 5.0, "type": "no_flop_no_drop"}));
+        assert_eq!(args["caps"], json!({"max_bet": 100, "max_raises_per_street": 3, "bet_increment": 1.0, "min_bet": 3.0}));
     }
 
     /// Every preset gives arguments the `nash` operation takes.

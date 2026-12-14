@@ -80,7 +80,7 @@ export function initConsole(operations, root) {
   const form = h('form', { class: 'panel form', novalidate: true },
     h('h2', null, 'API console'),
     h('p', { class: 'hint' }, 'Every calculation is an operation: POST /api/<name> with JSON arguments. ',
-      'The command line (pie call) and the MCP server run the same operations.'),
+      'The command line (theta call) and the MCP server run the same operations.'),
     h('div', { class: 'field' }, h('label', { for: select.id }, 'Operation'), select, description),
     h('div', { class: 'field' }, h('label', { for: args.id }, 'Arguments (JSON)'), args),
     h('details', { class: 'more' }, h('summary', null, 'Argument schema'), schema),

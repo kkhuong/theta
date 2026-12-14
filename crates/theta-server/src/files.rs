@@ -14,7 +14,7 @@
 //! * `POST /api/fs/remove` `{"path"}` deletes a file, inside `work` only.
 //!
 //! **The root.** `theta-server` keeps every file it reads or writes in one directory, the root:
-//! `~/pie` unless `--root DIR` names another (`--workspace` is the old name of the option). The
+//! `~/theta` unless `--root DIR` names another (`--workspace` is the old name of the option). The
 //! file dialogs start there and cannot leave it, the operations (`/api/<operation>`, jobs, MCP)
 //! and the live sessions refuse a file outside it, the server's own files go to `work` inside it
 //! and its temporary files to `tmp` inside it (`TMPDIR`). [`confine_to`] sets it up; without it
@@ -48,9 +48,9 @@ fn home() -> Option<PathBuf> {
     std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from).filter(|p| p.is_dir())
 }
 
-/// `~/pie`: the root when `--root` names none.
+/// `~/theta`: the root when `--root` names none.
 pub fn default_root() -> PathBuf {
-    home().unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))).join("pie")
+    home().unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))).join("theta")
 }
 
 /// Confines the server to `dir`: creates it with `work` and `tmp` in it, points the temporary
@@ -70,6 +70,8 @@ pub fn confine_to(dir: impl Into<PathBuf>) -> Result<PathBuf, String> {
     std::env::set_var("TEMP", root.join("tmp"));
     *root_cell().lock().unwrap() = Some(root.clone());
     *workspace_cell().lock().unwrap() = Some(root.clone());
+    // The files UPI commands name (`upi`: dump_tree, load_tree, ...) are confined too.
+    theta_api::postflop::set_path_guard(|path: &str| allowed(path));
     Ok(root)
 }
 
@@ -90,12 +92,12 @@ pub fn workspace() -> PathBuf {
 
 /// The server's own directory for unsaved hands and uploads. It outlives the server, so that a
 /// page reloaded after a restart finds its hands again. `work` in the root; unconfined,
-/// `THETA_WORK_DIR` or `pie-rs-work` in the temporary directory.
+/// `THETA_WORK_DIR` or `theta-work` in the temporary directory.
 pub fn work_dir() -> PathBuf {
     if let Some(root) = root() {
         return root.join("work");
     }
-    std::env::var_os("THETA_WORK_DIR").map(PathBuf::from).unwrap_or_else(|| std::env::temp_dir().join("pie-rs-work"))
+    std::env::var_os("THETA_WORK_DIR").map(PathBuf::from).unwrap_or_else(|| std::env::temp_dir().join("theta-work"))
 }
 
 /// `path` if the server may use it: inside the root (relative paths are taken from the root),

@@ -183,7 +183,7 @@ pub fn manual_by_default() -> bool {
 /// The steps of an update by hand.
 pub fn manual_instructions(root: &Path) -> String {
     format!(
-        "This copy doesn't update itself: close pie-rs, run git pull and then cargo build --release in {}, and start it again.",
+        "This copy doesn't update itself: close theta, run git pull and then cargo build --release in {}, and start it again.",
         root.display()
     )
 }

@@ -1,8 +1,11 @@
-//! `hiros`: a UPI command interpreter (one command per line on stdin, replies on stdout).
+//! `theta-upi`: a UPI command interpreter (one command per line on stdin, replies on stdout).
 
 use std::io::{self, BufRead, Write};
 
 use theta_upi::{Outcome, Session};
+
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 fn main() {
     let mut session = Session::new();

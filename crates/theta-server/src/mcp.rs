@@ -96,15 +96,18 @@ fn initialize(params: &Value) -> Value {
     json!({
         "protocolVersion": version,
         "capabilities": {"tools": {"listChanged": false}},
-        "serverInfo": {"name": "theta-server", "title": "pie-rs poker calculator", "version": env!("CARGO_PKG_VERSION")},
-        "instructions": "Poker calculations ported from HoldemResources Calculator: preflop ranges and equities, ICM, \
+        "serverInfo": {"name": "theta-server", "title": "theta poker solver", "version": env!("CARGO_PKG_VERSION")},
+        "instructions": "theta, an open-source poker solver. Preflop (ported from HoldemResources Calculator): ranges and equities, ICM, \
                          hand evaluation, and Nash solving of hands (push/fold or raise/call trees, Monte Carlo with \
                          postflop play; chip EV, ICM, FGS, MTT ICM, bounties), saved hands (.hrcz) and hand histories. \
                          Amounts are in chips. Stacks are in action order ending with the blinds: [.., BU, SB, BB]. \
                          Ranges use HRC notation (\"22+, A2s+, KTo+, 76s:0.5\"). Decisions are named by the actions \
                          that lead to them (\"\" is the first, \"R250, C\" a later one). File paths are relative to the \
                          server's root directory. Results of large trees are large: pass nodes {\"depth\": 0} for the \
-                         summary and the first decision, and open the decisions you need. Each tool returns one JSON object.",
+                         summary and the first decision, and open the decisions you need. Heads-up postflop, exact (Pio-style): \
+                         postflop_solve returns a handle; postflop_node reads any node by action line (\"check, bet 33, \
+                         call, Ah\"), postflop_lock node-locks and solves again, upi runs any PioSOLVER command. \
+                         Each tool returns one JSON object.",
     })
 }
 

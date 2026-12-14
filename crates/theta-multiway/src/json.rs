@@ -410,62 +410,25 @@ pub fn solve(args: Value) -> Result<Value, String> {
                 o
             })
             .collect();
-        // Strategies on the first street (until the first card is dealt).
-        let mut nodes = vec![];
+        // Strategies on the first street (until the first card is dealt), and any `lines` asked for.
+        let mut paths: Vec<(String, bool)> = vec![];
         let mut path = vec![];
-        walk(&g.root, &mut path, &mut |path, a| {
-            if path.iter().any(|t| t.starts_with('/')) {
-                return;
+        walk(&g.root, &mut path, &mut |path, _| {
+            if !path.iter().any(|t| t.starts_with('/')) {
+                paths.push((path.join("-"), path.len() < detail));
             }
-            let nh = g.ctx.hands[a.player].len();
-            let na = a.actions.len();
-            let avg = a.average_strategy(nh);
-            // Overall frequencies weighted by the starting range (not by reach).
-            let w: f64 = g.ctx.init[a.player].iter().map(|&x| x as f64).sum();
-            let freq: Vec<f64> = (0..na)
-                .map(|i| (0..nh).map(|h| avg[i * nh + h] as f64 * g.ctx.init[a.player][h] as f64).sum::<f64>() / w)
-                .collect();
-            let mut o = json!({
-                "path": path.join("-"),
-                "player": parsed.names[a.player],
-                "pot": fmt_units(a.pot),
-                "actions": a.actions.iter().map(|x| x.token()).collect::<Vec<_>>(),
-                "range_frequencies": freq,
-            });
-            if path.len() < detail {
-                let m: Map<String, Value> = (0..nh)
-                    .map(|h| {
-                        let c = g.ctx.hands[a.player][h] as usize;
-                        (combo_str(combo_cards(c)), json!((0..na).map(|i| (avg[i * nh + h] * 1e4).round() / 1e4).collect::<Vec<_>>()))
-                    })
-                    .collect();
-                o["strategy"] = Value::Object(m);
-                // Per hand class (169 grid), weighted by the starting range.
-                let mut grid = vec![(0f64, vec![0f64; na]); 169];
-                for h in 0..nh {
-                    let c = g.ctx.hands[a.player][h] as usize;
-                    let gi = crate::range::grid_index(combo_cards(c));
-                    let w = g.ctx.init[a.player][h] as f64;
-                    grid[gi].0 += w;
-                    for i in 0..na {
-                        grid[gi].1[i] += w * avg[i * nh + h] as f64;
-                    }
-                }
-                let classes: Map<String, Value> = grid
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, (w, _))| *w > 0.0)
-                    .map(|(gi, (w, f))| {
-                        (
-                            crate::range::grid_class_name(gi / 13, gi % 13),
-                            json!({"combos": (w * 1e3).round() / 1e3, "strategy": f.iter().map(|x| (x / w * 1e4).round() / 1e4).collect::<Vec<_>>()}),
-                        )
-                    })
-                    .collect();
-                o["classes"] = Value::Object(classes);
-            }
-            nodes.push(o);
         });
+        let mut nodes = vec![];
+        for (line, full) in &paths {
+            nodes.push(report(&g, &parsed.names, line, *full)?);
+        }
+        let mut lines = vec![];
+        if let Some(list) = args.get("lines").and_then(Value::as_array) {
+            for l in list {
+                let line = l.as_str().ok_or("lines: a list of action paths")?;
+                lines.push(report(&g, &parsed.names, line, true)?);
+            }
+        }
         Ok(json!({
             "players": players,
             "units": if parsed.chip_ev { "chips (net: final stack - stack at the flop; sum = pot - rake)" } else { "equity model value ($)" },
@@ -480,12 +443,137 @@ pub fn solve(args: Value) -> Result<Value, String> {
             "cpu_seconds": cpu_seconds(),
             "convergence": log,
             "nodes": nodes,
+            "lines": lines,
         }))
     };
     match threads {
         Some(t) => rayon::ThreadPoolBuilder::new().num_threads(t).build().map_err(|e| e.to_string())?.install(run),
         None => run(),
     }
+}
+
+/// One decision: who acts, the actions, frequencies weighted by the acting player's reach (its range
+/// at this node), each player's range size here, and with `full` the per-combo and per-class strategy.
+pub fn report(g: &Game, names: &[String], line: &str, full: bool) -> Result<Value, String> {
+    use crate::tree::Node;
+    let n = g.ctx.n;
+    let mut reach: Vec<Vec<f64>> = g.ctx.init.iter().map(|v| v.iter().map(|&x| x as f64).collect()).collect();
+    let mut node = &g.root;
+    let mut board: Vec<String> = vec![];
+    for tok in line.split('-').map(str::trim).filter(|t| !t.is_empty()) {
+        node = match node {
+            Node::Action(a) => {
+                let i = a.actions.iter().position(|x| x.token() == tok).ok_or_else(|| {
+                    format!("no action '{tok}' in line '{line}' (actions: {})", a.actions.iter().map(|x| x.token()).collect::<Vec<_>>().join(" "))
+                })?;
+                let nh = g.ctx.hands[a.player].len();
+                let avg = a.average_strategy(nh);
+                for h in 0..nh {
+                    reach[a.player][h] *= avg[i * nh + h] as f64;
+                }
+                &a.children[i]
+            }
+            Node::Chance(c) => {
+                let card = tok.trim_start_matches('/');
+                let i = c.cards.iter().position(|&x| crate::cards::card_str(x) == card).ok_or(format!("card '{tok}' can't be dealt in line '{line}'"))?;
+                for p in 0..n {
+                    for &h in &g.ctx.card_hands[p][c.cards[i] as usize] {
+                        reach[p][h as usize] = 0.0;
+                    }
+                }
+                board.push(card.to_string());
+                &c.children[i]
+            }
+            Node::Terminal(_) => return Err(format!("line '{line}' goes past the end of the hand")),
+        };
+    }
+    // Each player's EV at this node (average strategies from here on).
+    let mut board_mask = g.ctx.board_mask;
+    for c in &board {
+        board_mask |= 1u64 << crate::cards::parse_card(c).unwrap_or(0);
+    }
+    let reach32: Vec<Vec<f32>> = reach.iter().map(|v| v.iter().map(|&x| x as f32).collect()).collect();
+    // Costs a traversal of the subtree per player: only for full reports.
+    let evs: Vec<(Vec<f64>, f64)> = if full && reach.iter().all(|r| r.iter().any(|&x| x > 0.0)) {
+        (0..n).map(|q| g.node_ev(node, &reach32, board_mask, q)).collect()
+    } else {
+        vec![(vec![], 0.0); n]
+    };
+    let a = match node {
+        Node::Action(a) => a,
+        Node::Chance(c) => {
+            return Ok(json!({"path": line, "chance": true, "cards": c.cards.iter().map(|&x| crate::cards::card_str(x)).collect::<Vec<_>>()}))
+        }
+        Node::Terminal(_) => return Ok(json!({"path": line, "terminal": true})),
+    };
+    let p = a.player;
+    let nh = g.ctx.hands[p].len();
+    let na = a.actions.len();
+    let avg = a.average_strategy(nh);
+    let w: f64 = reach[p].iter().sum();
+    let freq: Vec<f64> = (0..na)
+        .map(|i| if w > 0.0 { (0..nh).map(|h| avg[i * nh + h] as f64 * reach[p][h]).sum::<f64>() / w } else { 0.0 })
+        .collect();
+    let mut o = json!({
+        "path": line,
+        "player": names[p],
+        "pot": fmt_units(a.pot),
+        "actions": a.actions.iter().map(|x| x.token()).collect::<Vec<_>>(),
+        "frequencies": freq,
+        "range_combos": (0..n).map(|q| (reach[q].iter().sum::<f64>() * 1e3).round() / 1e3).collect::<Vec<_>>(),
+    });
+    if full {
+        o["ev"] = json!(evs.iter().map(|e| (e.1 * 1e4).round() / 1e4).collect::<Vec<_>>());
+    }
+    if !board.is_empty() {
+        o["cards_dealt"] = json!(board);
+    }
+    if full {
+        let m: Map<String, Value> = (0..nh)
+            .filter(|&h| reach[p][h] > 0.0)
+            .map(|h| {
+                let c = g.ctx.hands[p][h] as usize;
+                (combo_str(combo_cards(c)), json!((0..na).map(|i| (avg[i * nh + h] * 1e4).round() / 1e4).collect::<Vec<_>>()))
+            })
+            .collect();
+        o["strategy"] = Value::Object(m);
+        let hev = &evs[p].0;
+        if !hev.is_empty() {
+            let m: Map<String, Value> = (0..nh)
+                .filter(|&h| reach[p][h] > 0.0)
+                .map(|h| (combo_str(combo_cards(g.ctx.hands[p][h] as usize)), json!((hev[h] * 1e4).round() / 1e4)))
+                .collect();
+            o["hand_ev"] = Value::Object(m);
+        }
+        let mut grid_ev = vec![0f64; 169];
+        let mut grid = vec![(0f64, vec![0f64; na]); 169];
+        for h in 0..nh {
+            let c = g.ctx.hands[p][h] as usize;
+            let gi = crate::range::grid_index(combo_cards(c));
+            let r = reach[p][h];
+            grid[gi].0 += r;
+            if !hev.is_empty() {
+                grid_ev[gi] += r * hev[h];
+            }
+            for i in 0..na {
+                grid[gi].1[i] += r * avg[i * nh + h] as f64;
+            }
+        }
+        let classes: Map<String, Value> = grid
+            .iter()
+            .enumerate()
+            .filter(|(_, (w, _))| *w > 0.0)
+            .map(|(gi, (w, f))| {
+                (
+                    crate::range::grid_class_name(gi / 13, gi % 13),
+                    json!({"combos": (w * 1e3).round() / 1e3, "strategy": f.iter().map(|x| (x / w * 1e4).round() / 1e4).collect::<Vec<_>>(),
+                           "ev": (grid_ev[gi] / w * 1e4).round() / 1e4}),
+                )
+            })
+            .collect();
+        o["classes"] = Value::Object(classes);
+    }
+    Ok(o)
 }
 
 /// CPU time of this process (user + system), seconds; 0 where unavailable.

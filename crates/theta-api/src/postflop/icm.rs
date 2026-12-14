@@ -1,0 +1,214 @@
+//! The equity model of a postflop spot: how final stacks are paid. Exactly `nash`'s `equity`
+//! argument (`chip_ev` with rake, `icm`, `mtt_icm`, `fgs`, each with `bounty`: knockout or
+//! progressive), valued by theta-core's own `Valuation` (no payout maths here), so an agent uses
+//! one vocabulary preflop and postflop.
+//!
+//! The table: OOP and IP (the two players in the pot) and `other_stacks`, the players not in
+//! the hand, whose stacks stay as they are. Seat order for the valuation (and for `bounties` of a
+//! progressive knockout) is [OOP, IP, others...]. Each player starts the hand with their chips
+//! behind plus half the pot (the assumption: the pot came from the two players equally; only
+//! FGS and bounties can tell the difference).
+//!
+//! A terminal of the postflop tree ends with final stacks `behind[p] - put_in[p] + won[p]`
+//! (`put_in`: chips put in after the start of the spot; `won`: the share of the final pot). A
+//! player left with nothing busted, by the other one. [`Payoffs::terminal`] gives each of the
+//! two players' $ value for that, cached per end state (FGS is expensive), and
+//! [`Payoffs::outcome_values`] answers the engine's per-terminal question
+//! (`Game::set_terminal_values`): the game becomes general-sum.
+
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::sync::Mutex;
+use theta_core::betting::{EndState, HandSetup};
+use theta_core::nash::{EquityModel, Valuation};
+
+/// The table around the spot, for the equity models (`postflop_solve`'s `table`).
+#[derive(serde::Deserialize, serde::Serialize, Clone, Debug, Default)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct TableArgs {
+    /// Chips behind of OOP and IP when the spot starts (default: the effective stack each).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stacks: Option<[f64; 2]>,
+    /// Stacks of the other players at the table (not in the hand).
+    #[serde(default)]
+    pub other_stacks: Vec<f64>,
+    /// Blinds and ante of the next hands (FGS); default a tenth of the pot and half that.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub big_blind: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub small_blind: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ante: Option<f64>,
+}
+
+pub(crate) fn table_schema() -> Value {
+    json!({"type": "object", "additionalProperties": false,
+        "description": "The table, for equity models other than chip_ev. Seat order [OOP, IP, others...] (also for a progressive bounty's bounties). Each of OOP and IP starts the hand with its chips behind plus half the pot.",
+        "properties": {
+            "stacks": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2, "description": "Chips behind of OOP and IP at the start of the spot (default: stack each)."},
+            "other_stacks": {"type": "array", "items": {"type": "number"}, "description": "Stacks of the players not in the hand; they keep them."},
+            "big_blind": {"type": "number", "description": "Blinds of the next hands (FGS; default a tenth of the pot)."},
+            "small_blind": {"type": "number"},
+            "ante": {"type": "number"},
+        }})
+}
+
+/// `nash`'s schema of `equity`, so the two operations take the same JSON.
+pub(crate) fn schema() -> Value {
+    let mut s = crate::nash::schema()["properties"]["equity"].clone();
+    s["description"] = json!(
+        "How final stacks are valued: the same JSON as nash's equity (chip_ev with rake; icm, mtt_icm, fgs, satellite; bounty \
+         knockout or progressive), with the stacks in table. Every terminal's end state is valued by theta-core and the engine \
+         solves the general-sum game (algorithm theta); values are then in payout units."
+    );
+    s
+}
+
+fn units(chips: f64) -> i64 {
+    (chips * 100.0).round() as i64
+}
+
+pub(crate) struct Payoffs {
+    valuation: Valuation,
+    setup: HandSetup,
+    behind: [i64; 2],
+    others: Vec<i64>,
+    cache: Mutex<HashMap<EndState, [f64; 2]>>,
+}
+
+impl Payoffs {
+    /// `equity` as nash takes it, the table, the pot and the effective stack of the spot.
+    pub fn new(equity: &Value, table: &TableArgs, pot: f64, stack: f64) -> Result<Payoffs, String> {
+        let args: crate::nash::EquityArgs = crate::parse(equity).map_err(|e| format!("equity: {e}"))?;
+        let model: EquityModel = args.into_model()?;
+        let behind = table.stacks.unwrap_or([stack, stack]);
+        if behind.iter().chain(&table.other_stacks).any(|s| !(s.is_finite() && *s >= 0.0)) {
+            return Err("table: stacks must be at least 0".into());
+        }
+        if behind[0].min(behind[1]) + 1e-9 < stack {
+            return Err(format!("table.stacks {behind:?} are smaller than the effective stack {stack}"));
+        }
+        let mut start = vec![units(behind[0] + pot / 2.0), units(behind[1] + pot / 2.0)];
+        start.extend(table.other_stacks.iter().map(|&s| units(s)));
+        let bb = table.big_blind.unwrap_or(pot / 10.0).max(0.01);
+        let setup = HandSetup::new(start, units(bb), units(table.small_blind.unwrap_or(bb / 2.0)), units(table.ante.unwrap_or(0.0)));
+        let valuation = Valuation::new(model, &setup)?;
+        Ok(Payoffs {
+            valuation,
+            setup,
+            behind: [units(behind[0]), units(behind[1])],
+            others: table.other_stacks.iter().map(|&s| units(s)).collect(),
+            cache: Mutex::default(),
+        })
+    }
+
+    pub fn is_chip_ev(&self) -> bool {
+        matches!(self.valuation.model, EquityModel::ChipEv { .. })
+    }
+
+    /// The engine's question for one terminal: each player's value when OOP wins, when IP wins
+    /// and on a split, from the final stacks the engine computed (rake already taken).
+    pub fn outcome_values(&self, t: &super::engine::Terminal) -> Result<super::engine::OutcomeValues, String> {
+        let showdown = matches!(t.kind, super::engine::TerminalKind::Showdown);
+        let mut out = [[0.0; 3]; 2];
+        for o in 0..3 {
+            let v = self.final_stacks([t.stacks[o][0], t.stacks[o][1]], o == 2, showdown)?;
+            out[0][o] = v[0];
+            out[1][o] = v[1];
+        }
+        Ok(out)
+    }
+
+    /// The two players' values for final stacks (chips) of OOP and IP.
+    pub fn final_stacks(&self, fin: [f64; 2], split: bool, showdown: bool) -> Result<[f64; 2], String> {
+        let fin = [units(fin[0]).max(0), units(fin[1]).max(0)];
+        let mut stacks = vec![fin[0], fin[1]];
+        stacks.extend(&self.others);
+        let mut busted_by = vec![None; stacks.len()];
+        for p in 0..2 {
+            if fin[p] <= 0 {
+                busted_by[p] = Some(vec![1 - p]);
+            }
+        }
+        let end = EndState { stacks, split, busted_by, contestants: if showdown { 2 } else { 1 } };
+        if let Some(v) = self.cache.lock().unwrap().get(&end) {
+            return Ok(*v);
+        }
+        let v = self.valuation.end(&self.setup, &end)?;
+        let out = [v[0], v[1]];
+        self.cache.lock().unwrap().insert(end, out);
+        Ok(out)
+    }
+
+    /// The stacks behind of OOP and IP at the start of the spot (chips).
+    pub fn start(&self) -> [f64; 2] {
+        [self.behind[0] as f64 / 100.0, self.behind[1] as f64 / 100.0]
+    }
+
+    /// The two players' values when they put in `put_in` chips after the start of the spot and
+    /// take `won` of the final pot (`split`: a tie at showdown; `showdown`: nobody folded).
+    #[cfg(test)]
+    pub fn terminal(&self, put_in: [f64; 2], won: [f64; 2], split: bool, showdown: bool) -> Result<[f64; 2], String> {
+        let fin = [self.behind[0] - units(put_in[0]) + units(won[0]), self.behind[1] - units(put_in[1]) + units(won[1])];
+        let mut stacks = vec![fin[0], fin[1]];
+        stacks.extend(&self.others);
+        let mut busted_by = vec![None; stacks.len()];
+        for p in 0..2 {
+            if fin[p] <= 0 {
+                busted_by[p] = Some(vec![1 - p]);
+            }
+        }
+        let end = EndState { stacks, split, busted_by, contestants: if showdown { 2 } else { 1 } };
+        if let Some(v) = self.cache.lock().unwrap().get(&end) {
+            return Ok(*v);
+        }
+        let v = self.valuation.end(&self.setup, &end)?;
+        let out = [v[0], v[1]];
+        self.cache.lock().unwrap().insert(end, out);
+        Ok(out)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn payoffs(equity: Value, other: Vec<f64>) -> Payoffs {
+        let table = TableArgs { stacks: Some([1000.0, 2000.0]), other_stacks: other, ..Default::default() };
+        Payoffs::new(&equity, &table, 100.0, 1000.0).unwrap()
+    }
+
+    #[test]
+    fn chip_ev_icm_and_bounties() {
+        let chips = payoffs(json!({"model": "chip_ev"}), vec![]);
+        assert!(chips.is_chip_ev());
+        let a = chips.terminal([0.0, 0.0], [100.0, 0.0], false, false).unwrap();
+        let b = chips.terminal([0.0, 0.0], [0.0, 100.0], false, false).unwrap();
+        assert!(a[0] > b[0] && a[1] < b[1]);
+
+        let others = vec![1500.0, 500.0];
+        let icm = payoffs(json!({"model": "icm", "payouts": [50, 30, 20]}), others.clone());
+        assert!(!icm.is_chip_ev());
+        let ko0 = payoffs(json!({"model": "icm", "payouts": [50, 30, 20], "bounty": {"type": "knockout", "amount": 0}}), others.clone());
+        let ko = payoffs(json!({"model": "icm", "payouts": [50, 30, 20], "bounty": {"type": "knockout", "amount": 10}}), others.clone());
+        let pko = payoffs(
+            json!({"model": "icm", "payouts": [50, 30, 20], "bounty": {"type": "progressive", "bounties": [10, 10, 10, 10], "factor": 0.5}}),
+            others.clone(),
+        );
+        // IP (2000 behind) covers OOP (1000): both all in, IP wins the 2100 pot, OOP busts.
+        let ip_wins = |p: &Payoffs| p.terminal([1000.0, 1000.0], [0.0, 2100.0], false, true).unwrap();
+        let (plain, zero) = (ip_wins(&icm), ip_wins(&ko0));
+        assert!((plain[0] - zero[0]).abs() < 1e-9 && (plain[1] - zero[1]).abs() < 1e-9, "KO 0 is ICM: {plain:?} {zero:?}");
+        assert!(plain[1] > plain[0]);
+        // A bounty makes busting OOP worth more to IP than plain ICM.
+        assert!(ip_wins(&ko)[1] > plain[1] + 1.0, "{:?} {plain:?}", ip_wins(&ko));
+        assert!(ip_wins(&pko)[1] > plain[1] + 1.0, "{:?} {plain:?}", ip_wins(&pko));
+        // No bust: KO 0 and ICM agree there too.
+        let small = |p: &Payoffs| p.terminal([50.0, 50.0], [200.0, 0.0], false, true).unwrap();
+        assert!((small(&icm)[0] - small(&ko0)[0]).abs() < 1e-9);
+        assert_eq!(ip_wins(&pko), ip_wins(&pko));
+        // A progressive bounty needs one bounty per player.
+        let table = TableArgs { stacks: Some([1000.0, 1000.0]), ..Default::default() };
+        assert!(Payoffs::new(&json!({"model": "icm", "payouts": [1], "bounty": {"type": "progressive", "bounties": [1]}}), &table, 100.0, 1000.0).is_err());
+    }
+}

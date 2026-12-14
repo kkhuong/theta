@@ -64,7 +64,7 @@ export async function libraryPath() {
   const chosen = prefs.get('rangesLibrary');
   if (chosen) return chosen;
   const info = await fs.info();
-  return joinPath(info.workspace, 'pie-ranges.json', info.separator);
+  return joinPath(info.workspace, 'theta-ranges.json', info.separator);
 }
 
 // ---- Filter by Edge ----
@@ -275,7 +275,7 @@ function bookmarksPanel({ currentRange, applyRange, showError }) {
     if (result) toast(`Exported to ${to}`);
   }
   async function chooseLibrary() {
-    const path = await pickFile({ mode: 'save', title: 'Ranges library file', filters: [{ label: 'HRC ranges', ext: ['json'] }], name: 'pie-ranges.json', okLabel: 'Use this file' });
+    const path = await pickFile({ mode: 'save', title: 'Ranges library file', filters: [{ label: 'HRC ranges', ext: ['json'] }], name: 'theta-ranges.json', okLabel: 'Use this file' });
     if (!path) return;
     prefs.set('rangesLibrary', path);
     file = path;

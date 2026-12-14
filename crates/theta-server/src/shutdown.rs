@@ -151,7 +151,7 @@ mod unix {
             }
             return;
         }
-        let spawned = std::thread::Builder::new().name("pie-signals".into()).spawn(move || {
+        let spawned = std::thread::Builder::new().name("theta-signals".into()).spawn(move || {
             let mut byte = 0u8;
             loop {
                 let n = unsafe { libc::read(read, (&mut byte as *mut u8).cast(), 1) };

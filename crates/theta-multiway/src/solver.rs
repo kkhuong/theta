@@ -540,6 +540,40 @@ impl Game {
         Ok(())
     }
 
+    /// Values at any node under the average strategies, for player `p`: per hand EV (0 where the hand
+    /// can't be there) and the player's EV over its range at the node. `reach` is every player's
+    /// reach at the node (starting weights times their strategies along the path, dealt cards removed),
+    /// `board` the cards on the board there.
+    pub fn node_ev(&self, node: &Node, reach: &[Vec<f32>], board: u64, p: usize) -> (Vec<f64>, f64) {
+        let ctx = &self.ctx;
+        let mut v = vec![0f32; ctx.hands[p].len()];
+        values(ctx, node, p, reach, &mut v, Mode::Avg, board);
+        let n = ctx.n;
+        let table = vec![1f32; crate::payoff::codes(n) * n];
+        let folded = vec![true; n];
+        let refs: Vec<&[f32]> = reach.iter().map(|v| v.as_slice()).collect();
+        let term = Terminal {
+            trav: p,
+            hands: &ctx.hands,
+            strength: &ctx.zero_strength,
+            n_strength: 1,
+            reach: &refs,
+            table: &table,
+            folded: &folded,
+            board,
+            order: Some(&ctx.natural),
+        };
+        let mut norm = vec![0f32; ctx.hands[p].len()];
+        term.eval(if ctx.kind == Kind::Brute { Kind::Brute } else { Kind::Fast }, &mut norm);
+        let evs: Vec<f64> = v.iter().zip(&norm).map(|(&x, &d)| if d > 0.0 && reach[p].len() > 0 { x as f64 / d as f64 } else { 0.0 }).collect();
+        let (mut num, mut den) = (0.0, 0.0);
+        for h in 0..v.len() {
+            num += reach[p][h] as f64 * v[h] as f64;
+            den += reach[p][h] as f64 * norm[h] as f64;
+        }
+        (evs, if den > 0.0 { num / den } else { 0.0 })
+    }
+
     /// Per-hand EV at the root under the average strategies (0 where the hand can't be dealt).
     pub fn hand_evs(&self, p: usize) -> Vec<f64> {
         let v = self.root_values(p, Mode::Avg);

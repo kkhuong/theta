@@ -15,10 +15,12 @@ mod bunching;
 pub mod cash;
 pub mod control;
 mod gui;
+mod gtow;
 mod history;
 mod library;
 mod linestats;
 mod nash;
+pub mod postflop;
 mod rangeev;
 mod review;
 mod selfplay;
@@ -238,6 +240,82 @@ pub fn operations() -> Vec<Operation> {
                           the hands as import_hands lists them. Not verified against a real tracker database.",
             input_schema: tracker::schema(),
         },
+        Operation {
+            name: "postflop_solve",
+            description: "Solve a heads-up postflop spot exactly (theta's Pio-style DCFR engine): board (flop, turn or \
+                          river), pot, effective stack, both ranges (Pio or HRC notation, with weights) and Pio-like bet \
+                          sizes per street and player (% of the pot, raises % of the pot after calling, \"a\" all-in, donk \
+                          bets, cap, all-in threshold). Iterates until exploitability is at most accuracy % of the pot or \
+                          max_iterations. Returns the game value of each player (chips of the pot), exploitability, the \
+                          root's strategy (actions, frequencies, EVs, a 13x13 grid) and a handle: postflop_node, \
+                          postflop_lock, postflop_save and upi take it. The spot stays in memory until postflop_close.",
+            input_schema: postflop::solve_schema(),
+        },
+        Operation {
+            name: "postflop_node",
+            description: "Any node of a solved postflop spot, by action line (\"check, bet 33, call, Ah, bet 75\") or Pio \
+                          path (\"r:0:c:b33:c:Ah\"): who acts, pot, the actions with their frequency and EV, the 13x13 grid \
+                          of the player to act (combos, strategy, EV, equity, EV of each action per hand class), both \
+                          players' ranges, EVs and equities there; with hands, every hand. A chance node lists the cards \
+                          that can come.",
+            input_schema: postflop::node_schema(),
+        },
+        Operation {
+            name: "postflop_lock",
+            description: "Node-lock a decision of a solved postflop spot (Pio's set_strategy + lock_node / combo_lock_node): \
+                          to its current strategy; to given frequencies for every hand, hand classes, single hands or all \
+                          1326 hands; to a range per action; or to an overall frequency of one action, filled by EV as GTO \
+                          Wizard does. partial locks only the hands named. Or unlock it. Then solves again (a job reports \
+                          progress), so the rest of the tree adapts, and returns the game values and the node before and \
+                          after (compare).",
+            input_schema: postflop::lock_schema(),
+        },
+        Operation {
+            name: "postflop_locks",
+            description: "The locked nodes of an open postflop spot (by postflop_lock), as Pio paths.",
+            input_schema: postflop::locks_schema(),
+        },
+        Operation {
+            name: "postflop_save",
+            description: "Save a solved postflop spot as Pio's .cfr file (strategies stored in 16 bits) with its settings \
+                          in <file>.theta.json.",
+            input_schema: postflop::save_schema(),
+        },
+        Operation {
+            name: "postflop_load",
+            description: "Open a saved postflop tree (.cfr) for postflop_node and the others; with resolve, solve it again \
+                          from its settings for the exact tree.",
+            input_schema: postflop::load_schema(),
+        },
+        Operation {
+            name: "postflop_close",
+            description: "Free an open postflop spot (or \"all\"); \"\" lists the open ones.",
+            input_schema: postflop::close_schema(),
+        },
+        Operation {
+            name: "postflop_solve_multiway",
+            description: "Solve a 3-way (up to 4-way) postflop spot with exact cards (theta-multiway, DCFR): side pots, \
+                          rake, live bet caps (or a cash preset), chip EV or nash's equity models (ICM, MTT ICM, FGS, \
+                          bounties), node locks, estimate_only first. Returns each player's EV and best-response gain \
+                          and the first street's strategies. Multiplayer CFR has no equilibrium guarantee: the gains say \
+                          how far from one it is.",
+            input_schema: postflop::multiway_schema(),
+        },
+        Operation {
+            name: "gtow_range",
+            description: "A range from GTO Wizard as theta's per-combo weights: its range text, a 1326-number combo array \
+                          (GTO Wizard's order is theta's), or a player's range at a line of a saved kk/1 tree. Returns the \
+                          1326 weights, the per-class mean and range text; postflop_solve takes the same source as \
+                          {\"gtow\": {..}} for a range.",
+            input_schema: gtow::schema(),
+        },
+        Operation {
+            name: "upi",
+            description: "Run PioSOLVER UPI commands in theta's interpreter (the theta-upi program) and return each reply: \
+                          every Pio command, for what the postflop_* operations do not cover. In a new session, or in \
+                          an open spot's (handle); keep leaves a new session open.",
+            input_schema: postflop::upi_schema(),
+        },
     ];
     list.extend(gui::operations());
     list
@@ -294,6 +372,16 @@ fn call_op(name: &str, args: &Value) -> Result<Output, String> {
         "bunching" => bunching::run(parse(args)?),
         "bubble_factors" => archive::bubble_factors(parse(args)?),
         "json_export" => archive::json_export(parse(args)?),
+        "postflop_solve" => postflop::solve(args),
+        "postflop_node" => postflop::node(args),
+        "postflop_lock" => postflop::lock(args),
+        "postflop_save" => postflop::save(args),
+        "postflop_locks" => postflop::locks(args),
+        "postflop_load" => postflop::load(args),
+        "postflop_close" => postflop::close(args),
+        "upi" => postflop::upi(args),
+        "gtow_range" => gtow::run(args),
+        "postflop_solve_multiway" => postflop::multiway(args),
         _ => gui::call(name, args).unwrap_or_else(|| Err(format!(
             "unknown operation \"{name}\"; available: {}",
             operations().iter().map(|o| o.name).collect::<Vec<_>>().join(", ")

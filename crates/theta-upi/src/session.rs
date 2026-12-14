@@ -462,6 +462,27 @@ impl Session {
         }
     }
 
+    /// The tree settings the next `build_tree` uses (for callers that set what UPI has no
+    /// command for, such as live bet caps, or estimate a tree before building it).
+    pub fn tree_config_mut(&mut self) -> &mut TreeConfig {
+        &mut self.cfg
+    }
+
+    /// The two ranges of the next `build_tree` (OOP, IP).
+    pub fn ranges(&self) -> [&Range; 2] {
+        [&self.ranges[0], &self.ranges[1]]
+    }
+
+    /// The built tree, for callers that drive the engine directly (theta-api: the fast DCFR
+    /// kernel, terminal payoffs, strategy locks). `None` without a tree or while `go` runs.
+    pub fn with_game<R>(&self, f: impl FnOnce(&mut Game) -> R) -> Option<R> {
+        if self.gate.state() == 1 {
+            return None;
+        }
+        let mut slot = self.game_lock();
+        slot.as_mut().map(f)
+    }
+
     /// True after `stdoutredi` until `stdoutback`. The reply text is already in that file.
     pub fn stdout_redirected(&self) -> bool {
         self.stdout_file
@@ -781,8 +802,22 @@ impl Session {
                 Ok("set_pot ok!".into())
             }
             "set_eff_stack" => {
-                self.cfg.eff_stack = num(args.first().ok_or("set_eff_stack <chips>")?)?;
-                Ok("set_eff_stack ok!".into())
+                // `%lld` at `0x1400f5543`. A missing token or a failed
+                // conversion is `incorrect or missing argument` (`0x1400f30c7`).
+                // `cmpq $0xffff` / `ja` at `0x1400f555f` rejects every other
+                // value, stores nothing, and aborts (`0x1400f56a5`).
+                let tok = args.first().copied().ok_or(BAD_ARG)?;
+                match scan_lld(tok) {
+                    None => Err(BAD_ARG.into()),
+                    Some(n) if (0..=65535).contains(&n) => {
+                        self.cfg.eff_stack = n as f64;
+                        Ok("set_eff_stack ok!".into())
+                    }
+                    Some(_) => Err(
+                        "Both stack sizes and the starting pot should be below 65535 (consider dividing stacks/pot by 10 or 100)"
+                            .into(),
+                    ),
+                }
             }
             "set_bet_sizes" => self.set_bet_sizes(&args.join("")),
             "set_cap" => {
@@ -1399,6 +1434,7 @@ impl Session {
         let recalc = self.recalc;
         let built_pot = self.built_pot;
         let built_algorithm = self.built_algorithm;
+        let small = self.built_small_strats;
         let mut slot = self.game_lock();
         let g = slot.as_mut().expect("tree checked");
         let (idx, reach) = partial_target(g, path)?;
@@ -1413,20 +1449,75 @@ impl Session {
         let pot_d =
             u32::from(built_pot[0].min(built_pot[1])) * 2 + u32::from(built_pot[2]);
         let threshold = (pot_d as f32) * scale;
-        let v4 = matches!(built_algorithm, Some(0) | Some(4) | None);
+        // `0x14011d570`'s fifth argument is the dword 0 at `0x1400fb2c4`,
+        // so `0x140116b80` takes the loop at `0x140117346`. Bit 31 is
+        // `0x14018c8b0`. Bit 30 is `0x140198530`. Bit 15 is `0x1400af0f0`.
+        // The clear arm is `0x14008f4e0`.
         let algo = built_algorithm.unwrap_or(0);
         let mut done: i32 = 0;
         if threshold < g.mes_gap_at(&idx, &reach) as f32 {
-            if !v4 {
-                panic!(
-                    "solve_partial algorithm {algo} takes the unread arm of 0x140108160 (bit 15 calls 0x1400af0f0, bit 30 calls 0x140198530)"
-                );
-            }
-            while done < cap {
-                g.v4_small_run_at(&idx, &reach[0], &reach[1], done as u32, pass);
-                done += pass as i32;
-                if g.mes_gap_at(&idx, &reach) as f32 <= threshold {
-                    break;
+            match algo {
+                0 | 4 => {
+                    while done < cap {
+                        g.v4_small_run_at(&idx, &reach[0], &reach[1], done as u32, pass);
+                        done += pass as i32;
+                        if g.mes_gap_at(&idx, &reach) as f32 <= threshold {
+                            break;
+                        }
+                    }
+                }
+                3 => {
+                    while done < cap {
+                        g.v4_large_run_at(&idx, &reach[0], &reach[1], done as u32, pass);
+                        done += pass as i32;
+                        if g.mes_gap_at(&idx, &reach) as f32 <= threshold {
+                            break;
+                        }
+                    }
+                }
+                2 => {
+                    // Player 1's `t` is the truncated open step. The step
+                    // starts at the street constant and shrinks in the
+                    // zero-float loop. `0x14003e580` starts the compare at 1.
+                    let mut step = partial_open_step(pass);
+                    let mut prev = 1.0f32;
+                    while done < cap {
+                        let ip_t = step.trunc() as u32;
+                        g.pio_cfr_partial_at(
+                            &idx,
+                            &reach[0],
+                            &reach[1],
+                            done as u32,
+                            pass,
+                            ip_t,
+                            small,
+                        );
+                        done += pass as i32;
+                        let gap = g.mes_gap_at(&idx, &reach) as f32;
+                        step = partial_adapt_step(step, prev, gap);
+                        prev = gap;
+                        if gap <= threshold {
+                            break;
+                        }
+                    }
+                }
+                _ => {
+                    // Both divisors are `1.0`, so both players use the
+                    // open step. The inner `r8d` calls share that step.
+                    let mut step = partial_open_step(pass);
+                    let mut prev = 1.0f32;
+                    while done < cap {
+                        g.original_pio_partial_at(
+                            &idx, &reach[0], &reach[1], pass, step, small,
+                        );
+                        done += pass as i32;
+                        let gap = g.mes_gap_at(&idx, &reach) as f32;
+                        step = partial_adapt_step(step, prev, gap);
+                        prev = gap;
+                        if gap <= threshold {
+                            break;
+                        }
+                    }
                 }
             }
         }
@@ -1530,25 +1621,17 @@ impl Session {
     /// sentence. Street byte 0 is `preflop nodes are not supported`. Further
     /// tokens are not read.
     ///
-    /// `0x1400894f0` is called on `current_tree` with the walked type in
-    /// `edx` and the path record in `r8`. Street 5 memsets a `0x14b8`
-    /// buffer and calls `gather_river_row` (`0x14000c240`), which loads
-    /// `0x140389708` with no null test. That load stays the river stop
-    /// until the gather is re-read against the object `build_tree`
-    /// publishes. A shorter board enters `0x140088440` on the hiros
-    /// root. The root is type 0, so `0x14013b4f0` returns when the child
-    /// count is at most 1 and `je 0x140089425` recurses on child 0. The
-    /// IP node takes `0x14008931a` and calls `mes_walk` (`0x14007fea0`)
-    /// on the chance. `0x14002f1e0` returns 0: the chance `+8` block from
-    /// `0x1400542e0` is a zeroed slab and the player bit stays clear.
-    /// One-apart streets at most 4 return the parent reach. A street-5
-    /// child scatters through the published `0x140389708` and returns.
-    /// Equal chip shorts make `0x14007ec70` call `0x1400177a0`, which
-    /// returns, then scale by the float at `(node+8)+8`. `0x14017f350`
-    /// stores nothing when the child count is at most 1. The `orq $8`
-    /// is not kept. `reply_ok` is `eliminate_path ok!`. Child count
-    /// above 1 with bit 31 set still loads null `*(node)` at
-    /// `0x14018833f`. The root does not call `0x1402cf960`.
+    /// `0x1400894f0` (`ret` `0x14008954e`) zeros one `0x14b8` buffer and
+    /// calls `0x140088440` on the tree. The sixth argument is 0, so
+    /// `r11` stays clear. The dword at `[0x140370560]` is 0, and a
+    /// type-0 root calls `0x14013b4f0` before any child. Count at most 1
+    /// returns from that fill; the multiply then recurses on child 0
+    /// and that walk returns. The `orq $8` is not kept. `reply_ok` is
+    /// `eliminate_path ok!`. Count above 1 with bit 31 set loads null
+    /// `*(node)` at `0x14018833f`, on a 5-card board as on a flop. The
+    /// gather at `0x1400896db` is reached from the type-4 arm
+    /// (`0x140089600` through `0x1402ca500`), which a hiros root does
+    /// not take. The root does not call `0x1402cf960`.
     fn eliminate_path(&mut self, args: &[&str]) -> Result<String, String> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
@@ -1559,7 +1642,7 @@ impl Session {
         let Some(path) = args.first().copied() else {
             return Err(BAD_ARG.into());
         };
-        let root_street = {
+        {
             let slot = self.game_lock();
             let g = slot.as_ref().expect("tree checked");
             let node = match walk_node(&g.root, path) {
@@ -1574,13 +1657,7 @@ impl Session {
             if pio_street(node) == 0 {
                 return Err("preflop nodes are not supported".into());
             }
-            pio_street(&g.root)
         };
-        if root_street == 5 {
-            panic!(
-                "eliminate_path calls gather_river_row (0x14000c240) while 0x140389708 is null"
-            );
-        }
         let flags = rebuild_flag(self.built_algorithm.unwrap_or(0));
         let (actions, width, null_payload) = {
             let slot = self.game_lock();
@@ -1719,8 +1796,16 @@ impl Session {
     /// `0x14010ff17` is not taken. `0x140106980` writes record
     /// `+0x22c` to the copied path's `+0x200`. That dword is the
     /// deviation, 1, so `0x14002df60` walks one step and the street
-    /// byte stays 3. `0x14000f250` falls through `cmpb $3` and loads
-    /// null `0x140389708` at `0x14000f30f`.
+    /// byte stays 3. Build has published `0x140389708`, and
+    /// `0x14000f30f` reads that object's flop table at `+0x2b10`.
+    /// The street-3 fill returns. `0x140026560` returns 0 or 1 per
+    /// combo, `0x140106c50` returns at `0x140106f7d`, and
+    /// `0x14010f430` returns at `0x14010ff54`. `0x140110420` frees
+    /// its block and returns. `0x14011a884` then calls `0x14010f1d0`
+    /// twice. The wrapper street is above 2 and the tree street is
+    /// not 0, so each returns at `0x14010f347`. The timer and the
+    /// `0x260` copy return, and `0x1401194cb` returns the status
+    /// already printed. No further line is added.
     fn solve_zero_reach(&mut self, args: &[&str], check: bool) -> Result<String, String> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
@@ -1743,13 +1828,44 @@ impl Session {
             return Err(BAD_ARG.into());
         }
         if let Some(split) = split {
+            if split.code == 0 {
+                // Return 0 does not print a status. `zero_reach_check`
+                // (`0x14011d330`) sees a postflop street and a clear bit 2
+                // of the chance at `+0x1b`. `0x140109bc0` returns 0 on a
+                // null `+8`, so `0x14002f200` runs and jumps back to
+                // `0x14011d3dd`. `0x14010d320` walks child pointers only:
+                // `0x14002f1e0` returns 0, bit 2 of `+0x1b` stays clear, and
+                // it never loads `*(node)`. `0x140113050` then reaches
+                // `0x140112df0` after chkstk, `0x140133df0`, `0x140106980`,
+                // and four memsets. That body memsets two `0x2970` buffers
+                // and calls `0x14002d740` on the root with start index 0.
+                // `0x1403950d0` is 0, so the type-0 arm calls `0x14013c9a0`.
+                // More than one child and bit 31 set load null `*(node)`
+                // at `0x14018833f`. `solve_zero_reach` enters `0x140118eb0`.
+                // Flag bit 1 is set (`0x140346044` is `0x38f`), the chance
+                // street is 3 or 4, and `0x140119540` calls `0x14002d740`
+                // on the root. A wide decision on that path loads the same
+                // null word.
+                if check {
+                    panic!("zero_reach_check calls 0x140112df0, which calls 0x14002d740 and loads null *(node) at 0x14018833f");
+                }
+                if (split.street == 3 || split.street == 4)
+                    && self.zero_reach_rare > 0.0
+                    && split.deviation >= 0
+                {
+                    panic!("solve_zero_reach calls 0x14002d740, which loads null *(node) at 0x14018833f");
+                }
+                panic!("solve_zero_reach calls 0x14002d740");
+            }
             if !check && self.zero_reach_rare > 0.0 && split.street == 4 && split.deviation >= 0 {
                 let rare_above = self.zero_reach_rare > split.chosen;
                 if split.code == 4 || (split.code == 3 && rare_above) {
-                    if split.chance_before_step {
-                        panic!("solve_zero_reach loads null *(0x140389708) at 0x14000f30f");
+                    // A chance before the step is the street-3 fill above.
+                    // It returns the status line. No chance in that range
+                    // still loads null `*(chance+8)` at `0x140110a27`.
+                    if !split.chance_before_step {
+                        panic!("solve_zero_reach loads null *(chance+8) at 0x140110a27");
                     }
-                    panic!("solve_zero_reach loads null *(chance+8) at 0x140110a27");
                 }
             }
             return Ok(split.text);
@@ -1762,11 +1878,14 @@ impl Session {
 
     /// No token. Out of help. The running flag is checked before the tree.
     /// A null tree is `missing/incorrect tree`. `0x14003af00` returns 1 on a
-    /// built tree: a terminal returns 1, a decision with a null mask walks
-    /// every child, and a chance without bits 2 and 25 does too (a street-4
-    /// chance returns 1 at once). The nonzero arm calls `0x1401ef650`. That
-    /// walk's strategy fill is not ported, so the `r` lines are not printed.
-    /// There is no `ok!`.
+    /// built tree. `0x1401ef650` calls `0x1401ee8c0`, which `puts` `r`
+    /// (`0x140364c83`) and then `0x14002df30`. A type of 0 or 1 takes the
+    /// payload arm: `memset`, then `0x14013b4f0` on the root. Bit 31, more
+    /// than one child, and a nonzero width load null `*(node)` at
+    /// `0x14018833f`. One child fills `width` lanes with 1.0. The first
+    /// 169 are the class line `%s:%.3g, `. `0x1401ee520` prints every
+    /// child. A later action with more than one child still loads null
+    /// `*(node)`. There is no `ok!`.
     fn print_all_strats(&self) -> Result<String, String> {
         if self.gate.state() == 1 {
             return Err(RUNNING.into());
@@ -1774,15 +1893,56 @@ impl Session {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
         }
-        panic!("print_all_strats calls 0x1401ef650");
+        let slot = self.game_lock();
+        let g = slot.as_ref().expect("tree checked");
+        let flags = rebuild_flag(self.built_algorithm.unwrap_or(0));
+        let (actions, width) = match &g.root {
+            Node::Action(a) => (a.actions.len(), hand_width(&a.board)),
+            _ => (0, 0),
+        };
+        if actions > 1
+            && width != 0
+            && flags & 0x8000_0000 != 0
+            && flags & (0x8000 | 0x4000_0000 | (1u64 << 33) | 0x20_0000) == 0
+            && g.root.payload_qword_is_null(flags)
+        {
+            panic!("print_all_strats loads null *(node) at 0x14018833f");
+        }
+        if actions <= 1 && width != 0 {
+            // A descendant with more than one child takes the same null load.
+            if strat_tree_has_wide_action(&g.root) {
+                panic!("print_all_strats loads null *(node) at 0x14018833f");
+            }
+            return Ok(print_check_strats(&g.root));
+        }
+        panic!("print_all_strats calls 0x14013b4f0");
     }
 
     /// No token and no running check. Out of help. A null tree is
-    /// `missing/incorrect tree`. Otherwise `0x14003f530` supplies the `%f`.
-    /// That value is not one stored integer, so it is not printed.
+    /// `missing/incorrect tree`. `0x14003f530` calls `0x140133df0`,
+    /// which returns the child count for a type of 0 or 1, then
+    /// `0x1402f3750`, then `0x14013b4f0`. Count above 1, a nonzero
+    /// width, and bit 31 with the other fill bits clear tail-jump to
+    /// `0x1401881a0` and load null `*(node)` at `0x14018833f`. The
+    /// `%f` is not printed.
     fn show_diff_mult(&self) -> Result<String, String> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
+        }
+        let slot = self.game_lock();
+        let g = slot.as_ref().expect("tree checked");
+        let flags = rebuild_flag(self.built_algorithm.unwrap_or(0));
+        let (actions, width) = match &g.root {
+            Node::Action(a) => (a.actions.len(), hand_width(&a.board)),
+            _ => (0, 0),
+        };
+        if actions > 1
+            && width != 0
+            && flags & 0x8000_0000 != 0
+            && flags & (0x8000 | 0x4000_0000 | (1u64 << 33) | 0x20_0000) == 0
+            && g.root.payload_qword_is_null(flags)
+        {
+            panic!("show_diff_mult loads null *(node) at 0x14018833f");
         }
         panic!("show_diff_mult calls 0x14003f530");
     }
@@ -1793,14 +1953,45 @@ impl Session {
     /// are not read.
     ///
     /// `0x14002d660` and `0x14002d680` return while `0x1403950d8` is null.
-    /// `0x14002d740` on a type 0 or 1 root calls `0x14013c9a0`. A 5-card
-    /// root then calls `0x14000e3b0`, which loads `0x140389708` with no
-    /// null test. A 3- or 4-card root returns from that copy. The node's
-    /// own street then selects the print: street 5 calls `gather_river_row`
-    /// (`0x14000c240`) on the same null table, street 3 or 4 calls
-    /// `0x1400128d0` which dereferences that table, and a lower street
-    /// makes `0x1400128d0` return `+0.0` and `0x14003be60` load
-    /// `*(tree+8)+0xc`. No `%f` is printed.
+    /// `0x14002d740` on a type 0 or 1 root calls `0x14013c9a0` on the tree.
+    /// Street 3, 4, and 5 each call `0x14013b4f0` before a later copy.
+    /// Count above 1 with bit 31 set loads null `*(node)` at
+    /// `0x14018833f`. A one-child fill returns. Street 5 of that fill
+    /// then calls `0x14000e3b0`, which reads the object `build_tree`
+    /// published at `0x140389708` and returns. The node's own street
+    /// then selects the print. Street 5 gathers through that object
+    /// and calls `0x1400128d0`. Street 3 or 4 of `0x1400128d0` loads
+    /// the published table and `0x140003920` returns the dot of
+    /// plane1[0..51] with the histogram (`ret` `0x140003e9d`).
+    /// `0x14003be60` reads the zero float at
+    /// `(tree+8)+0xc`. Street 3 calls `0x14013b4f0` and `0x1400128d0`
+    /// again, both return, and it stores the sum and returns. The UPI
+    /// divides and prints `%.9g` at `0x14035ce3a`. A one-child flop
+    /// or turn `r:0` prints `nan`: the reach buffer was memset, and
+    /// `0x14002d740` only multiplies it. `r:0` stores 1 at record
+    /// `+0x200`, so that call does not recurse. `0x1400128d0` of the two
+    /// zero planes returns +0.0, and `0x14003be60` on a one-child node
+    /// returns +0.0 as well. `vdivss` of those zeros is NaN. A river
+    /// tree (street byte not 0, node street 5) takes `0x1400f97a5`:
+    /// `0x14000c240` copies each reach plane through the combo int16s
+    /// at `0x140389708`, then `0x1400128d0` histograms the second plane.
+    /// A zero plane leaves every bin and the sum at +0.0, and the
+    /// stored matchup `plane2[i] + sum - (bin[c0] + bin[c1])` stays
+    /// +0.0, so the dot is +0.0. `0x14003be60` (`ja` `0x14003bef0`)
+    /// fills one child with `width` ones and does not touch the next
+    /// plane, gathers that zero plane, and returns the same +0.0.
+    /// `vdivss` is NaN again. A longer path on that same one-child walk
+    /// multiplies the same zeros (`vmulps` at `0x14002db81`, recurse at
+    /// `0x14002df0f` and `0x14002dea3`). A chance calls `0x1400b4970`,
+    /// which stores nothing while the deal qwords are 0. A terminal
+    /// (type byte 3) returns at `0x14002de59` without a store. Street
+    /// `<= 2` of `0x1400128d0` is `vxorps` at `0x140013ac0`. Street 4
+    /// calls the same `0x140003920` and jumps to `0x140013ac4`. The
+    /// denominator is `0x14003be60` on the tree, so it stays +0.0.
+    /// `vdivss` is NaN for every such path. A later decision with more
+    /// than one child calls `0x14013c9a0` and loads null `*(node)`.
+    /// A wider root, or a zero width, is not that print. A lower street
+    /// of the tree makes `0x14003be60` take `0x14003bfa0`.
     fn calc_global_freq(&self, args: &[&str]) -> Result<String, String> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
@@ -1808,25 +1999,60 @@ impl Session {
         let Some(path) = args.first().copied() else {
             return Err(BAD_ARG.into());
         };
-        let (root_street, node_street) = {
+        let flags = rebuild_flag(self.built_algorithm.unwrap_or(0));
+        let (node_street, actions, width, null_payload, single_walk) = {
             let slot = self.game_lock();
             let g = slot.as_ref().expect("tree checked");
             let node = match walk_node(&g.root, path) {
                 Ok(n) => n,
                 Err(_) => return Err("incorrect path".into()),
             };
-            (pio_street(&g.root), pio_street(node))
+            let (actions, width) = match &g.root {
+                Node::Action(a) => (a.actions.len(), hand_width(&a.board)),
+                _ => (0, 0),
+            };
+            (
+                pio_street(node),
+                actions,
+                width,
+                g.root.payload_qword_is_null(flags),
+                !path_has_wide_action(&g.root, path),
+            )
         };
-        if root_street == 5 {
-            panic!("calc_global_freq calls 0x14000e3b0 while 0x140389708 is null");
+        // `0x14013c9a0` calls `0x14013b4f0` on this root before the
+        // street copy. Count at most 1 returns. Bit 31 with a wider
+        // menu tail-jumps to `0x1401881a0`.
+        if actions > 1
+            && width != 0
+            && flags & 0x8000_0000 != 0
+            && flags & (0x8000 | 0x4000_0000 | (1u64 << 33) | 0x20_0000) == 0
+            && null_payload
+        {
+            panic!("calc_global_freq loads null *(node) at 0x14018833f");
+        }
+        // The reach at `-0x64bf0` is memset, and every type 0 or 1
+        // node on the path only multiplies that plane. A one-child
+        // fill returns, so the product stays +0.0 for any path length.
+        // `0x1400128d0` of those planes returns +0.0, and `0x14003be60`
+        // on this one-child root returns +0.0. `vdivss` is NaN.
+        if single_walk && width != 0 {
+            return Ok(format!("{}\n", printf_g9(f64::NAN)));
+        }
+        // A later decision with more than one child is the same
+        // `0x14013c9a0` tail jump, on that node rather than the root.
+        if !single_walk
+            && width != 0
+            && flags & 0x8000_0000 != 0
+            && flags & (0x8000 | 0x4000_0000 | (1u64 << 33) | 0x20_0000) == 0
+            && null_payload
+        {
+            panic!("calc_global_freq loads null *(node) at 0x14018833f");
         }
         if node_street == 5 {
-            panic!(
-                "calc_global_freq calls gather_river_row (0x14000c240) while 0x140389708 is null"
-            );
+            panic!("calc_global_freq calls 0x1400128d0 on the river table");
         }
         if node_street == 3 || node_street == 4 {
-            panic!("calc_global_freq calls 0x1400128d0, which loads null 0x140389708");
+            panic!("calc_global_freq prints the quotient at 0x14035ce3a");
         }
         panic!("calc_global_freq divides by null *(tree+8) in 0x14003be60");
     }
@@ -1839,8 +2065,21 @@ impl Session {
     /// `0x14003ad90` returns 1: a null `node+8` follows the child, and a
     /// hiros chance does not carry `0x2000002`. `0x14003ae60` calls
     /// `0x140021820`, which returns 1 on that walk. A postflop tree then
-    /// calls `0x14008dcf0`. The root type is not 4, so that forwards to
-    /// `0x14008de20`. The `%f` is not printed.
+    /// calls `0x14008dcf0`. The root type is not 4, so that stores 0 as
+    /// the seventh argument and calls `0x14008de20`. The fifth argument
+    /// is 0, so the early-out is skipped. Type 0 or 1 is `0x14008e290`.
+    /// `0x14002d6b0` returns 0, the action bit is clear, and
+    /// `0x1403950d0` is 0, so `0x14013b4f0` runs on the tree. Count above
+    /// 1 with bit 31 set loads null `*(node)` at `0x14018833f`. A
+    /// returning fill continues at the multiply `0x14008e375`. `r:0`
+    /// stores 1, so the root is not the terminal and the one recurse
+    /// lands on the other player's node on the same street. That terminal calls
+    /// `0x1400128d0` on the zeroed reach and returns +0.0. A longer
+    /// path of one-child actions does the same multiply at each of
+    /// them. The reach stays +0.0, and `0x1400128d0` of the next child
+    /// returns +0.0 on every street. The UPI divides by `0x14003be60`,
+    /// also +0.0, and `%.9g` prints `nan`. A fold or showdown on the
+    /// path is type 3: `puts` `Incorrect line` and `exit(1)`.
     fn calc_line_freq(&self, args: &[&str]) -> Result<String, String> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
@@ -1848,20 +2087,77 @@ impl Session {
         let Some(path) = args.first().copied() else {
             return Err(BAD_ARG.into());
         };
-        let slot = self.game_lock();
-        let g = slot.as_ref().expect("tree checked");
-        if walk_node(&g.root, path).is_err() {
-            return Err("incorrect path".into());
+        let flags = rebuild_flag(self.built_algorithm.unwrap_or(0));
+        let (actions, width, street, null_payload, walk) = {
+            let slot = self.game_lock();
+            let g = slot.as_ref().expect("tree checked");
+            if walk_node(&g.root, path).is_err() {
+                return Err("incorrect path".into());
+            }
+            let (actions, width, street) = match &g.root {
+                Node::Action(a) => (a.actions.len(), hand_width(&a.board), pio_street(&g.root)),
+                _ => (0, 0, 0),
+            };
+            (
+                actions,
+                width,
+                street,
+                g.root.payload_qword_is_null(flags),
+                line_freq_walk(&g.root, path),
+            )
+        };
+        // Clear action bit, then `0x14013b4f0` on the root. Count at
+        // most 1 returns into the multiply. Bit 31 with a wider menu
+        // tail-jumps to `0x1401881a0`.
+        if actions > 1
+            && width != 0
+            && flags & 0x8000_0000 != 0
+            && flags & (0x8000 | 0x4000_0000 | (1u64 << 33) | 0x20_0000) == 0
+            && null_payload
+        {
+            panic!("calc_line_freq loads null *(node) at 0x14018833f");
         }
-        panic!("calc_line_freq calls 0x14008de20");
+        // A later one-child action takes the same fill. A wider
+        // action further down the path is the same null load.
+        if walk == LineFreqWalk::Wide
+            && width != 0
+            && flags & 0x8000_0000 != 0
+            && flags & (0x8000 | 0x4000_0000 | (1u64 << 33) | 0x20_0000) == 0
+            && null_payload
+        {
+            panic!("calc_line_freq loads null *(node) at 0x14018833f");
+        }
+        if walk == LineFreqWalk::Exit {
+            panic!("calc_line_freq puts Incorrect line and exits at 0x14008ebb7");
+        }
+        if walk == LineFreqWalk::Single
+            && (street == 3 || street == 4 || street == 5)
+            && width != 0
+        {
+            // Each one-child fill returns. The memset reach is only
+            // multiplied, so it stays +0.0. `0x1400128d0` of the next
+            // child returns +0.0, `0x14003be60` returns +0.0, and
+            // `vdivss` is NaN.
+            return Ok(format!("{}\n", printf_g9(f64::NAN)));
+        }
+        if actions <= 1 || width == 0 {
+            panic!("calc_line_freq multiplies at 0x14008e375 after 0x14013b4f0 returns");
+        }
+        panic!("calc_line_freq calls 0x14013b4f0");
     }
 
     /// One path. Out of help. No running check. A null tree is
     /// `missing/incorrect tree`. A missing token is `incorrect or missing
     /// argument`. A path count of `-1` is `incorrect path`. Further tokens
     /// are not read. The same two completeness checks as `calc_line_freq`
-    /// return 1, and a postflop root calls `0x14008dcf0`, which forwards
-    /// to `0x14008de20`. The `%f` is not printed.
+    /// return 1. A postflop root calls `0x14008dcf0` with the same
+    /// arguments as `calc_line_freq`. The root type is not 4, so that
+    /// forwards to `0x14008de20`, and the same clear action bit calls
+    /// `0x14013b4f0` on the tree. Count above 1 with bit 31 set loads
+    /// null `*(node)` at `0x14018833f`. This command prints that sum
+    /// with `%.9g` at `0x14035ce3a`. It does not call `0x14003be60`.
+    /// A one-child line returns +0.0 from the same walk, so the
+    /// line is `0`. A fold or showdown on the path exits the same way.
     fn calc_matchups_line(&self, args: &[&str]) -> Result<String, String> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
@@ -1869,12 +2165,56 @@ impl Session {
         let Some(path) = args.first().copied() else {
             return Err(BAD_ARG.into());
         };
-        let slot = self.game_lock();
-        let g = slot.as_ref().expect("tree checked");
-        if walk_node(&g.root, path).is_err() {
-            return Err("incorrect path".into());
+        let flags = rebuild_flag(self.built_algorithm.unwrap_or(0));
+        let (actions, width, street, null_payload, walk) = {
+            let slot = self.game_lock();
+            let g = slot.as_ref().expect("tree checked");
+            if walk_node(&g.root, path).is_err() {
+                return Err("incorrect path".into());
+            }
+            let (actions, width, street) = match &g.root {
+                Node::Action(a) => (a.actions.len(), hand_width(&a.board), pio_street(&g.root)),
+                _ => (0, 0, 0),
+            };
+            (
+                actions,
+                width,
+                street,
+                g.root.payload_qword_is_null(flags),
+                line_freq_walk(&g.root, path),
+            )
+        };
+        if actions > 1
+            && width != 0
+            && flags & 0x8000_0000 != 0
+            && flags & (0x8000 | 0x4000_0000 | (1u64 << 33) | 0x20_0000) == 0
+            && null_payload
+        {
+            panic!("calc_matchups_line loads null *(node) at 0x14018833f");
         }
-        panic!("calc_matchups_line calls 0x14008de20");
+        if walk == LineFreqWalk::Wide
+            && width != 0
+            && flags & 0x8000_0000 != 0
+            && flags & (0x8000 | 0x4000_0000 | (1u64 << 33) | 0x20_0000) == 0
+            && null_payload
+        {
+            panic!("calc_matchups_line loads null *(node) at 0x14018833f");
+        }
+        if walk == LineFreqWalk::Exit {
+            panic!("calc_matchups_line puts Incorrect line and exits at 0x14008ebb7");
+        }
+        if walk == LineFreqWalk::Single
+            && (street == 3 || street == 4 || street == 5)
+            && width != 0
+        {
+            // Same one-child walk as `calc_line_freq`. This command
+            // prints the sum and does not divide, so +0.0 is `0`.
+            return Ok(format!("{}\n", printf_g9(0.0)));
+        }
+        if actions <= 1 || width == 0 {
+            panic!("calc_matchups_line multiplies at 0x14008e375 after 0x14013b4f0 returns");
+        }
+        panic!("calc_matchups_line calls 0x14013b4f0");
     }
 
     /// One path. Out of help. `0x140345fe8` is null, so the display-iso
@@ -1884,7 +2224,39 @@ impl Session {
     /// above 1 is `incorrect node`. A decision calls `0x14013b4f0` on the
     /// root. Bit 31, more than one child, and a nonzero width tail-jump
     /// to `0x1401881a0`, which loads null `*(node)` at `0x14018833f`.
-    /// The strategy lines are not printed.
+    /// One child returns from that fill. Street above 2 calls
+    /// `0x1401eb480`. Street 3 makes `0x140121b70` return, then
+    /// `load_show_rows` returns. `r:0` leaves the two selector dwords
+    /// at 0, so `0x140120f70` copies `0x14b8` bytes and returns (`ret`
+    /// `0x140121484`). The printer calls `0x14011efa0`. The byte at
+    /// `0x1404cd6b1` is 0 and the street byte is 3, so that calls
+    /// `0x14011ec50`. `0x140016720` returns, the slot allocations
+    /// return, `river_slot` returns an index in `0..=1325`, and
+    /// `0x140015040` returns. `0x140015640` is called with
+    /// `edx = 0x52e` and `r9d = 5`. The first record's cards are 50
+    /// and 51 and its dword is 1, so it calls `0x140018bc0`.
+    /// `build_tree` has already called `0x140019b30` through
+    /// `0x140001770`, so the qword at `0x1403950a0` is the published
+    /// table and `0x140018bc0` returns. `0x140007040` sorts those
+    /// records and returns at `0x14000761e`. Both builders return.
+    /// Street byte 3 then calls `0x140016700`, which tails into
+    /// `river_slot` and returns, then `0x14001a4f0`, which returns.
+    /// The pair loop, the in-place doubling, and the multiply by the
+    /// all-ones table at `0x1403367c0` stay inside the two `0x14b8`
+    /// buffers, and `0x14011efa0` returns at `0x14011f3db`. The
+    /// printer builds `0x52e` records and `qsort` (`0x140308858`,
+    /// comparator `0x140026470`) returns. One child copies the ones
+    /// fill through `0x140120f70` and adds that `1.0` at
+    /// `0x1401ebb66`. The float at record `+8` is not `+0`, so `ja`
+    /// at `0x1401ebc11` calls `0x1402f7390`. The `%f` is not printed.
+    /// Street 4 loads `0x140346140` at `(%r8) * 0x34 + board[3]`.
+    /// `r:0` leaves `(%r8)` at 0, so the index is the turn card and
+    /// the dword stays in `.data`. `cmpb $0x4` / `je` `0x140121d50`
+    /// then `ret` `0x140121d79`. `0x14011efa0` takes `je`
+    /// `0x14011f4a0`: 48 calls of `0x14001a4f0`, the same nonzero
+    /// lanes, and `jmp` `0x14011f0b4`. One child calls `0x1402f7390`.
+    /// The `%f` is not printed. Street 5 still uses the second index
+    /// in `0x140121b70`. No strategy line is printed.
     fn show_strategy_pp(&self, args: &[&str]) -> Result<String, String> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
@@ -1914,6 +2286,22 @@ impl Session {
             && g.root.payload_qword_is_null(flags)
         {
             panic!("show_strategy_pp loads null *(node) at 0x14018833f");
+        }
+        // One child: `0x14013b4f0` returns. Street above 2 calls the printer.
+        let walk_street = match node {
+            Node::Action(a) => a.board.len(),
+            _ => 0,
+        };
+        if actions <= 1 && width != 0 {
+            if walk_street == 3 || (walk_street == 4 && actions == 1) {
+                if actions == 1 {
+                    panic!("show_strategy_pp calls 0x1402f7390");
+                }
+                panic!("show_strategy_pp calls 0x14001a4f0");
+            }
+            if walk_street > 3 {
+                panic!("show_strategy_pp calls 0x140121b70");
+            }
         }
         panic!("show_strategy_pp calls 0x14013b4f0");
     }
@@ -1961,8 +2349,14 @@ impl Session {
     /// `ICM points not defined.` until `reset_icm_tables`. `off` walks the
     /// tree in `0x140032850`. A street-3 chance calls `0x1402ca500`. A
     /// terminal stores through `*(node+8)`, which is null. Two counts in
-    /// `0..=65535` call `0x1400346c0`, which loads `*(tree+8)` before the
-    /// range check. No `ok!` is printed.
+    /// `0..=65535` call `0x1400346c0`. `*(tree+8)` is the bump and the
+    /// dword at `+8` is 0, so the walk runs. It returns the largest
+    /// terminal short. A smaller count is `incorrect or missing
+    /// argument`. A count that covers that short calls `0x140032f80`,
+    /// which returns the same two shorts, and the UPI compares them.
+    /// Each short is at most its count, and the packed sums stay under
+    /// `0x2ffff`. `0x14003cff0` returns. `0x140033610` stores through
+    /// null `*(node+8)` at `0x14001ffec`. No `ok!` is printed.
     fn set_icm(&self, args: &[&str]) -> Result<String, String> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
@@ -1988,8 +2382,15 @@ impl Session {
         let Some(b) = args.get(1).copied().and_then(scan_u16_max) else {
             return Err(BAD_ARG.into());
         };
-        let _ = (a, b);
-        panic!("set_icm calls 0x1400346c0, which loads null *(tree+8)");
+        let limit = {
+            let slot = self.game_lock();
+            let g = slot.as_ref().expect("tree checked");
+            icm_terminal_short(&g.root)
+        };
+        if a.min(b) < limit {
+            return Err(BAD_ARG.into());
+        }
+        panic!("set_icm stores through null *(node+8) at 0x14001ffec");
     }
 
     /// One path. Out of help. The tree is checked after the first token is
@@ -2026,8 +2427,36 @@ impl Session {
     /// No tree check. Out of help. Tokens are `pio_cfr`, `original_pio`,
     /// `v4_large`, `v4_small`, or a nonnegative `%lld`. Anything else is
     /// `incorrect or missing argument`, before the running check. A running
-    /// solver is refused after the tokens. The build call is `0x1400523c0`.
-    /// No timing line is printed.
+    /// solver is refused after the tokens. `0x1400523c0` is entered with
+    /// type byte 4. `0x140148490` returns the node, the type-4 arm stores
+    /// a child count of 1 and a width of `0x52e`, and `ret` `0x14005244a`.
+    /// `0x14013d110` allocates `0x2970` bytes (`0x140148440` tails into
+    /// `0x140148260`) and returns at `0x14013d1cd`. `0x14013cb70` copies
+    /// 1,326 floats from `0x1403367c0` into both planes and returns.
+    /// `0x140053300` returns. `0x1400080d0` sees a zero dword at
+    /// `0x14038abdc` and returns 0. `0x140002030` probes the stack and
+    /// `0x14013b4f0` copies those planes (`ret` `0x14013be20`).
+    /// `0x140019b30` sees a zero dword at `0x140395088`, fills six
+    /// `calloc` tables, and returns 1. The scan stays in the `0x14b8`
+    /// buffers, then calls `0x1400098a0`. Board byte 0 is 0 and matches
+    /// `.bss` `0x14038abd8`. Byte 1 is 21 and does not match
+    /// `0x14038abd9`, so `jne` `0x14000a00a` loads a zero count and
+    /// `jle` `0x140009fec` skips the free. `0x140148890` is `calloc`
+    /// and returns on the success path. The scan in `0x1400083e0`
+    /// stores 1,176 words inside its `0xa60` frame, then calls
+    /// `0x1402ca500`. That calls `0x1402ca300`, which calls
+    /// `0x1402f3820`. `*(0x140353fc0+0x10)` is 0, so the once-init
+    /// calls `0x14030b53c`. Its callback returns 0, so `0x140334870`
+    /// is not taken and the once-init returns 0. The id stored at
+    /// `+0x10` is 1. `0x1402ca300` returns 1. `0x1402d2e20` calls
+    /// `0x1402f3820` again and gets that block back. Its `+0x10` and
+    /// `+0x68` are 0, so `malloc(0x48)` returns and the slot publish
+    /// stores that interior pointer. `malloc(0x540)` returns,
+    /// `0x1402d4f30` returns, and `0x1402d46c0` returns. `0x1402d2ff0`
+    /// calls `0x1402f3820` once more. The published pointer's first
+    /// qword is 0 and the id is 1, so `0x1402f39a4` reallocs that
+    /// interior pointer. That is not the malloc base. No timing line
+    /// is printed.
     fn bench(&self, args: &[&str]) -> Result<String, String> {
         for tok in args {
             if matches!(*tok, "pio_cfr" | "original_pio" | "v4_large" | "v4_small") {
@@ -2041,7 +2470,7 @@ impl Session {
         if self.gate.state() == 1 {
             return Err(RUNNING.into());
         }
-        panic!("bench calls 0x1400523c0");
+        panic!("bench calls realloc (0x140308bd0) at 0x1402f39a4 on the block from 0x1402f3820");
     }
 
     /// One path, then options. Out of help. A missing path is
@@ -2057,7 +2486,42 @@ impl Session {
     /// before the path. A path that does not start with `r`, or that
     /// fails to match, is `incorrect path`. A path with no colon is the
     /// root. Street byte `+0x25` other than 3 or 4 is `incorrect node`.
-    /// Bit 21 of `node+0x18` is clear. The copy is `0x140120f70`.
+    /// Bit 21 of `node+0x18` is clear. Two hands take `je`
+    /// `0x1400fa82c` and call `0x140121b70`. A dealt card is matched
+    /// by `0x14002bc30`. The child it steps to has flag bit 1 clear,
+    /// so `je` `0x14002fc6b` continues the walk and the store at
+    /// `0x140030193` does not run. Selectors at `+0x204` and `+0x208`
+    /// stay 0. Street 3 and street 4 then return at `0x140121d79`
+    /// with that node's board bytes. A hand bit shared with the other
+    /// hand or the board is `incorrect or missing argument`. No
+    /// player then calls `0x140044b10`. No hands
+    /// on `r:0` leave those dwords at 0, so `0x140120f70` copies
+    /// `0x14b8` zeros and returns. Street 4 calls `0x140120ef0`, which
+    /// returns the row-0 table byte. No hands call `0x14002d740` on
+    /// the root. A betting root loads null `*(node)` at `0x14018833f`.
+    /// One child gets past that fill. `malloc` of the 52 pointers
+    /// returns. No player calls `0x140044b10` with a null seventh
+    /// argument. `je` `0x140046120` stores 0 and joins `0x140044c73`.
+    /// Street 4 forces the flag to 1 (`cmovnel` at `0x1400fa582` is
+    /// not taken), so `runouts` on street 4 is that same call. A path
+    /// with no action of more than one child leaves both planes +0,
+    /// including a chance (`0x1400b4970` stores nothing) and the
+    /// action after a dealt card. Flag 1 takes `je` `0x140045894`
+    /// and calls `0x1400b3d20`, which returns 0. Flag 2 calls
+    /// `0x1400b4280`, which also returns 0. The zero planes make
+    /// the sum 0, so `jbe` `0x140045b8e` stores +0 and leaves
+    /// `xmm6` at 0. Null arg7 then takes `je` `0x1400455a3` and
+    /// returns 1 at `0x140045893`. Flag 1 replies with the reached
+    /// node's single-card line of zeros. Flag 2 replies with that
+    /// node's pair line of zeros. A later action with more than one
+    /// child loads null `*(node)` at `0x14018833f` inside
+    /// `0x14002d740`, before this call. A player (`r14` was not
+    /// `-1`) skips `je` `0x1400fab13`. The same zero reach makes
+    /// `0x60(%rsp)` 0, so `je` `0x140045fc2` stores +0 and the
+    /// function returns 1. Each live name then calls `0x140120f70`
+    /// (both selector dwords stay 0) and `0x1401e93e0`, which prints
+    /// 1,326 `%.9g ` zeros. Two hands with a player stay on
+    /// `0x140044b10`: those planes are the hand fills, not this reach.
     fn calc_card_probs(&self, args: &[&str]) -> Result<String, String> {
         let Some(path) = args.first().copied() else {
             return Err(BAD_ARG.into());
@@ -2066,6 +2530,7 @@ impl Session {
         let mut open = true;
         let mut hands = 0i32;
         let mut flag = 1i32;
+        let mut hand_ids = [0u8; 4];
         for tok in args.iter().skip(1).copied() {
             let was_open = open;
             if tok == "runouts" && hands == 0 && flag == 1 && was_open {
@@ -2083,6 +2548,8 @@ impl Session {
             let (a, b) = (pio_card_prefix(&tok[..2]), pio_card_prefix(&tok[2..]));
             match (a, b) {
                 (Some(a), Some(b)) if a != b => {
+                    hand_ids[hands as usize * 2] = a;
+                    hand_ids[hands as usize * 2 + 1] = b;
                     hands += 1;
                     open = true;
                 }
@@ -2092,7 +2559,6 @@ impl Session {
         if hands == 1 {
             return Err(BAD_ARG.into());
         }
-        let _ = (open, flag);
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
         }
@@ -2109,7 +2575,112 @@ impl Session {
         if street != 3 && street != 4 {
             return Err("incorrect node".into());
         }
-        panic!("calc_card_probs calls 0x140120f70");
+        if hands == 2 {
+            // `cmpl $2, %edi` / `je` `0x1400fa82c`. `0x14002bc30`
+            // matches a dealt card. The child it steps to has flag
+            // bit 1 clear, so `andl $2` / `je` `0x14002fc6b` skips
+            // the selector store at `0x140030193`. Record `+0x204`
+            // and `+0x208` stay 0. Street 3 and street 4 of
+            // `0x140121b70` return the reached node's board bytes
+            // (`ret` `0x140121d79`). The mask is those edge ids.
+            // `jne` `0x1400f30c7` is a shared card. No player (`r14`
+            // stays `-1`) calls `0x140044b10`.
+            let mut board_mask = 0u64;
+            let board = match node {
+                Node::Action(a) => a.board.as_slice(),
+                Node::Chance(c) => c.board.as_slice(),
+                _ => &[],
+            };
+            for &c in board {
+                let id = u64::from(hiros_edge_id(c));
+                if id < 52 {
+                    board_mask |= 1u64 << id;
+                }
+            }
+            let h0 = (1u64 << hand_ids[0]) | (1u64 << hand_ids[1]);
+            let h1 = (1u64 << hand_ids[2]) | (1u64 << hand_ids[3]);
+            if h0 & h1 != 0 || (h0 | h1) & board_mask != 0 {
+                return Err(BAD_ARG.into());
+            }
+            // The plane at `-0x64bf0` is `float(i)` for `i` in
+            // `0..1326` (`vcvtsi2ss` of the loop index). Both
+            // selector dwords are 0, so `0x140120f70` copies that
+            // plane (`ret` `0x140121484`). `vcvttss2si` of lane
+            // `i` is `i`, and the loop stores `table[i] = i`.
+            // After the disjoint-card test `%rdi` is 0, so the
+            // match reads aligned dwords. Every combo in `0..1326`
+            // matches one lane and stores f32 `1.0` there. The two
+            // hands are different lanes. Street 4 forces the count
+            // to 1. Street 3 stores the flag: 1 without `runouts`,
+            // 2 with it. No player leaves the seventh argument
+            // null, and `0x1403b3a70` and `0x1403b3c50` are 0, so
+            // `0x1400b3d20` returns 0 and leaves the weight at 1.
+            // A card in either hand gates that hand off and stores
+            // +0. Any other card leaves the two totals at 1 on
+            // distinct cards and stores 1. This arm does not call
+            // `0x14002d740`, so the child count is not read.
+            let dead = (1u64 << hand_ids[0])
+                | (1u64 << hand_ids[1])
+                | (1u64 << hand_ids[2])
+                | (1u64 << hand_ids[3]);
+            if open {
+                if street == 4 || flag == 1 {
+                    return Ok(card_prob_hand_reply(board, dead));
+                }
+                if street == 3 && flag == 2 {
+                    return Ok(card_prob_runout_reply(board, dead));
+                }
+            }
+            panic!("calc_card_probs calls 0x140044b10");
+        }
+        let flags = rebuild_flag(self.built_algorithm.unwrap_or(0));
+        let (width, wide) = match &g.root {
+            Node::Action(a) => (hand_width(&a.board), path_has_wide_action(&g.root, path)),
+            _ => (0, false),
+        };
+        // `0x14002d740` starts at the root. Count above 1 with bit 31
+        // loads null `*(node)` at `0x14018833f` on that action, before
+        // `0x140044b10`.
+        if wide
+            && width != 0
+            && flags & 0x8000_0000 != 0
+            && flags & (0x8000 | 0x4000_0000 | (1u64 << 33) | 0x20_0000) == 0
+            && g.root.payload_qword_is_null(flags)
+        {
+            panic!("calc_card_probs loads null *(node) at 0x14018833f");
+        }
+        // No wide action: both planes stay +0. Null arg7 stores +0
+        // and returns 1. Street 4 forces flag 1. Flag 2 is the pair
+        // line, also all +0, because `0x1400b4280` returns 0.
+        // A player keeps arg7. `movq %rax, 0x60(%rsp)` is 0, so
+        // `je` `0x140045fc2` writes +0 into that buffer, `free`s
+        // the calloc, and `jae` `0x1400461ff` returns 1. The UPI
+        // prints the shared name line, then `0x1401e93e0` once per
+        // nonnegative index-table slot.
+        if hands == 0 && !wide {
+            let board = match node {
+                Node::Action(a) => a.board.as_slice(),
+                Node::Chance(c) => c.board.as_slice(),
+                _ => &[],
+            };
+            if !board.is_empty() && (flag == 1 || street == 4) {
+                let full = card_prob_zero_reply(board);
+                if open {
+                    return Ok(full);
+                }
+                let names = full.split('\n').next().unwrap_or("");
+                return Ok(card_prob_player_zeros(names));
+            }
+            if !board.is_empty() && street == 3 && flag == 2 {
+                let full = card_prob_runout_reply(board, (1u64 << 52) - 1);
+                if open {
+                    return Ok(full);
+                }
+                let names = full.split('\n').next().unwrap_or("");
+                return Ok(card_prob_player_zeros(names));
+            }
+        }
+        panic!("calc_card_probs calls 0x140044b10");
     }
 
     /// Up to eight paths. Out of help. No tree check. A running solver is
@@ -2199,10 +2770,22 @@ impl Session {
     /// 10000). The street is `flop`, `turn`, or `river`. A hiros root
     /// street is above 2, so the low-street arm is not taken. `flop`,
     /// `turn`, and `river` pass 3, 4, and 5 and call `0x140034ce0` on the
-    /// root. A type-0 node with a null `+8` calls `0x14013b4f0`, which
-    /// tail-jumps to `0x1401881a0` on bit 31 when the child count is above
-    /// 1. That loads null `*(node)` and faults at `0x14018833f`. The
-    /// `orq $8` and `reply_ok` are not reached. A later token is not read.
+    /// root. A type-0 or type-1 node with a null `+8` calls `0x14013b4f0`.
+    /// A child count above 1 tail-jumps to `0x1401881a0` on bit 31 and
+    /// loads null `*(node)` at `0x14018833f`. A count of one fills `width`
+    /// ones and returns (`jbe` `0x14013bc58`). The player-equal arm with
+    /// lock bit 0 clear (`je` `0x1400365e0`) and the player-mismatch arm
+    /// (`0x140034ddf`) both see a zero child-bit word and recurse
+    /// (`0x14003726a`, `0x140035a0e`). A river whose root and that child
+    /// each have one child reaches the showdown. Type 3 calls
+    /// `0x14007ec70` with a zero sixth dword. Bit 35 and bit `0x1000`
+    /// are clear, and equal invested shorts make `0x1400038c0` return 2.
+    /// Street byte 0 makes `0x1400177a0` return at `0x140017b11`. Width
+    /// 1081 then loads null `(node+8)+8` at `0x14007f5cb`. A check-only
+    /// flop or turn reaches a chance whose street byte is 4. That arm
+    /// calls `0x14000c240`. `0x14001ff40` returns, and `movslq` at
+    /// `0x14000c26f` loads null `0x140389708`. The `orq $8` and
+    /// `reply_ok` are not reached. A later token is not read.
     fn round_up_to(&self, args: &[&str]) -> Result<String, String> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
@@ -2229,6 +2812,14 @@ impl Session {
             return Err(BAD_ARG.into());
         }
         let _ = (n, street);
+        let slot = self.game_lock();
+        let g = slot.as_ref().expect("tree checked");
+        if round_up_showdown(&g.root) {
+            panic!("round_up_to loads null (node+8)+8 at 0x14007f5cb");
+        }
+        if round_up_null_deal(&g.root) {
+            panic!("round_up_to loads null 0x140389708 at 0x14000c26f");
+        }
         panic!("round_up_to loads null *(node) at 0x14018833f");
     }
 
@@ -3948,7 +4539,34 @@ impl Session {
     /// `0x1400f9be1`. No token and no running check. A null `0x140340210`
     /// is `missing/incorrect tree`. A zero board-count byte at `0x1403401a5`
     /// is the same sentence. A schematic street other than that count aborts
-    /// at `0x1400f5095`. The size call `0x140028d70` is not installed.
+    /// at `0x1400f5095`.
+    ///
+    /// An empty chip list hangs the expansion at `0x1400552e0`. The limit is
+    /// the eff-stack ushort snapshotted by the first `add_line`, and the pot
+    /// shorts are the ones copied then. A later `set_pot` or `set_eff_stack`
+    /// does not rewrite either. Limit equal to max(pot) is the short tree:
+    /// type 4, type 0, type 3, return `0x802b67`, 158 MB on every street.
+    /// Limit above that max is the deep tree. A turn returns `0x80c348` and
+    /// a river `0x802bd7`, both 158 MB. A flop returns `0x9dc155` when the iso
+    /// gate is clear, and the texture row of `0x140027a50` when it is set.
+    /// Two-tone is `0x9980db`. Every one of those flops prints 159 MB.
+    /// IP above OOP and limit equal to the max adds the fold sibling:
+    /// `0x8040d2` on a flop or a turn, `0x802be7` on a river when the ranges
+    /// are still zero. The deep uneven turn is `0x80d843`. Id 2 adds the cfr+
+    /// line at that same count. Id 1 adds the pio line, and `small_strats on`
+    /// prints that line from `bytes >> 1`. `add_line 0` on a zero pot matches
+    /// the check child. `add_line 100` on that pot returns `0x9dec9c`.
+    /// The same chip on a turn returns `0x80ee8f`, and on a river with zero
+    /// ranges `0x802d49`. A dealt range on a river replaces each street-5
+    /// count-2 size with the quotient from `0x140020750`. Each node keeps
+    /// the limit of the `add_line` that expanded it. A nonempty block list
+    /// scans the ranges before the tree. A combo on a board card is skipped.
+    /// A weight above 0 or a NaN is live. No live OOP combo is `OOP's range
+    /// is empty`, then the same for IP. A built tree takes the `0x14035cfa0`
+    /// sentence. No tree calls `0x1400523c0`. A stack that is not an exact
+    /// ushort stays on `0x140028d70`. A mismatched street is the other-street
+    /// sentence, before the scan. A chip the insert rejects is an `add_line`
+    /// error and is not stored. OOP above IP never creates the schematic.
     fn estimate_schematic_tree(&mut self, args: &[&str]) -> Result<String, String> {
         let _ = args;
         let Some(street) = self.lines.street else {
@@ -3963,6 +4581,69 @@ impl Session {
                 "the lines were added for a board of another street: clear_lines and add them again"
                     .into(),
             );
+        }
+        let algorithm_id = self.algorithm_id;
+        let small_strats = self.small_strats;
+        let report = |bytes: u64| -> String {
+            let mb = (bytes + 0x9600000) >> 20;
+            let mut out = format!(
+                "estimated tree size (v4_large): {mb} MB\n\
+                 estimated tree size (v4_small): {mb} MB\n"
+            );
+            if algorithm_id == 2 {
+                out.push_str(&format!("estimated tree size (cfr+ algorithm): {mb} MB\n"));
+            } else if algorithm_id == 1 {
+                // `0x140346078` is `small_strats`. edx 1 sets bit `0x2000`
+                // in `0x14003c280`; edx 0 on a flop and edx 2 clear it.
+                // The pio line at `0x1400fadac` shifts only when that bit is set.
+                let pio = if small_strats == 1 { bytes >> 1 } else { bytes };
+                let pio_mb = (pio + 0x9600000) >> 20;
+                out.push_str(&format!(
+                    "estimated tree size (pio algorithm): {pio_mb} MB\n"
+                ));
+            }
+            out
+        };
+        if !self.added_blocks.is_empty() {
+            // Nonzero `added_block_count` (`0x1401a27c0`) falls through at
+            // `0x1400f9c5a`, before `current_tree` is loaded. A combo that
+            // matches a board byte skips `vcomiss`. `jb` takes a weight
+            // above 0 and a NaN.
+            if !range_live_off_board(&self.ranges[0].0, &self.cfg.board) {
+                return Err("OOP's range is empty".into());
+            }
+            if !range_live_off_board(&self.ranges[1].0, &self.cfg.board) {
+                return Err("IP's range is empty".into());
+            }
+            // A hiros root is never type 4. Any other type copies `0x83`
+            // bytes from `0x14035cfa0` and jumps to `0x1400f38bb`.
+            if self.game_lock().is_some() {
+                return Err(
+                    "add_block: the estimate with queued blocks needs the tree in memory freed first (free_tree), or one on this flop with these ranges"
+                        .into(),
+                );
+            }
+            // Null `current_tree` (`je` `0x1400fc668`) starts at `alloc_node`.
+            panic!("estimate_schematic_tree calls 0x1400523c0");
+        }
+        let oop = self.ranges[0].0.as_slice();
+        let ip = self.ranges[1].0.as_slice();
+        // `vcomiss` / `jb` counts a weight above 0 and a NaN. `-0` matches `+0`.
+        let ranges_zero = oop.iter().chain(ip.iter()).all(|w| *w == 0.0);
+        // `0x140055820` expands a node only while `+0x10` is null, at the
+        // ushort of that call. A later `set_eff_stack` leaves the old
+        // nodes in place and expands only the new bet.
+        let gate = flop_iso_gate(street, &self.ranges, self.isomorphism);
+        let live = if ranges_zero { None } else { Some((oop, ip)) };
+        if let Some(bytes) = schematic_saved_bytes(
+            &self.lines,
+            street,
+            &self.cfg.board,
+            ranges_zero,
+            gate,
+            live,
+        ) {
+            return Ok(report(bytes));
         }
         panic!("estimate_schematic_tree: 0x140028d70 is not installed");
     }
@@ -4776,7 +5457,40 @@ impl Session {
                 );
             }
         } else {
+            // `testq` at `0x1400f6bd4` takes `0x1400f731c` only while
+            // `0x140340210` is null. `cmpw` of IP against OOP: IP below OOP
+            // is the error, and the pointer stays null.
+            if self.pot_words[1] < self.pot_words[0] {
+                return Err(
+                    "set_pot: OOP has put in more than IP (OOP acts first postflop)".into(),
+                );
+            }
             self.lines.street = Some(street);
+            self.lines.pots = [self.pot_words[0], self.pot_words[1], self.pot_words[2]];
+            // `%lld` at `set_eff_stack`, stored as the ushort `0x140340200`.
+            // `0x14005582c` reads that word as the expansion limit. Ushort 0
+            // reloads this call's last chip (`movl (%r13), %r8d`).
+            self.lines.limit = image_eff_stack(self.cfg.eff_stack);
+            self.lines.expanded_at = match self.lines.limit {
+                Some(0) => live_expansion_limit(self.cfg.eff_stack, &chips),
+                Some(n) => Some(u32::from(n)),
+                None => None,
+            };
+        }
+        if chips.is_empty() {
+            return Ok("add_line ok!".into());
+        }
+        // `0x140055820` then `0x1400f6c1b`. Return 0 is `reply_ok`. Return 4
+        // is the specified-line sentence. Returns 2 and 5 are the table at
+        // `0x14034f860`. All three join `0x1400f26f1` and do not abort.
+        // A node that already has children is not expanded again. The live
+        // ushort, or the last chip when that ushort is 0, applies only to
+        // the nodes this call creates.
+        if let Some(lim) = live_expansion_limit(self.cfg.eff_stack, &chips) {
+            if self.lines.expanded_at.is_some() {
+                let code = expand_insert(&mut self.lines, &chips, street, lim)?;
+                return add_line_status(code);
+            }
         }
         insert_line(&mut self.lines, &chips)?;
         Ok("add_line ok!".into())
@@ -5516,6 +6230,67 @@ fn pio_card_prefix(s: &str) -> Option<u8> {
     Some((rank * 4 + suit) as u8)
 }
 
+/// `%.3g` of the 1.0 stored in every lane of a one-child fill.
+fn ones_class_line() -> String {
+    let mut line = String::new();
+    for name in PREFLOP_ORDER.split_whitespace() {
+        line.push_str(name);
+        line.push_str(":1, ");
+    }
+    line
+}
+
+fn strat_tree_has_wide_action(n: &Node) -> bool {
+    match n {
+        Node::Action(a) => {
+            a.children.len() > 1 || a.children.iter().any(strat_tree_has_wide_action)
+        }
+        Node::Chance(c) => c.children.iter().any(strat_tree_has_wide_action),
+        _ => false,
+    }
+}
+
+/// `0x1401ee520`. Depth 0 is `r`. A positive depth prints `2 * depth`
+/// spaces, then the path. An action node then prints the 169 class
+/// tokens. A chance is not a payload, so it has no class line. The
+/// caller's `putchar('\n')` is the blank line after the walk.
+fn print_check_strats(root: &Node) -> String {
+    let classes = ones_class_line();
+    let mut out = String::new();
+    append_check_strats(&mut out, root, "r", 0, &classes);
+    out.push('\n');
+    out
+}
+
+fn append_check_strats(out: &mut String, node: &Node, path: &str, depth: i32, classes: &str) {
+    if depth > 0 {
+        for _ in 0..(depth * 2) {
+            out.push(' ');
+        }
+    }
+    out.push_str(path);
+    out.push('\n');
+    if matches!(node, Node::Action(_)) {
+        if depth > 0 {
+            for _ in 0..(depth * 2) {
+                out.push(' ');
+            }
+        }
+        out.push_str(classes);
+        out.push('\n');
+    }
+    let children: Vec<&Node> = match node {
+        Node::Action(a) => a.children.iter().collect(),
+        Node::Chance(c) => c.children.iter().collect(),
+        _ => return,
+    };
+    let names = child_tokens(node);
+    for (name, child) in names.iter().zip(children) {
+        let next = format!("{path}:{name}");
+        append_check_strats(out, child, &next, depth + 1, classes);
+    }
+}
+
 fn pio_card_name(id: u8) -> String {
     let ranks = b"AKQJT98765432";
     let suits = b"shdc";
@@ -5524,6 +6299,130 @@ fn pio_card_name(id: u8) -> String {
         ranks[(id / 4) as usize] as char,
         suits[(id % 4) as usize] as char
     )
+}
+
+/// Edge id of a hiros card. Rank `A` and suit `s` are 0, matching
+/// `0x14033cf80`. Pio stores that id in the board bytes the mask reads.
+fn hiros_edge_id(card: Card) -> u8 {
+    let er = 12 - rank(card);
+    let es = 3 - suit(card);
+    er * 4 + es
+}
+
+/// Name line then `%.9g` of +0, one token per card whose edge bit is off
+/// the board. `puts` and `putchar('\n')` end each line. No trailing space.
+fn card_prob_zero_reply(board: &[Card]) -> String {
+    card_prob_reply(board, 0, 0.0)
+}
+
+/// The name line, then one `0x1401e93e0` line per token. Format
+/// `0x140364a59` is `%.9g ` and `putchar('\n')` ends the line. The
+/// copied weights are the +0 stores from `0x140045fc2`.
+fn card_prob_player_zeros(names: &str) -> String {
+    let n = if names.is_empty() {
+        0
+    } else {
+        names.split(' ').count()
+    };
+    let row = g9_spaced(&[0.0f32; NUM_COMBOS]);
+    let mut out = String::with_capacity(names.len() + 1 + n * (row.len() + 1));
+    out.push_str(names);
+    out.push('\n');
+    for _ in 0..n {
+        out.push_str(&row);
+        out.push('\n');
+    }
+    out
+}
+
+/// Same two lines. A set bit of `dead` prints `0`. Every other off-board
+/// card prints `live`. Board bits are omitted from both lines.
+fn card_prob_hand_reply(board: &[Card], dead: u64) -> String {
+    card_prob_reply(board, dead, 1.0)
+}
+
+/// Count 2. One token per ordered pair of distinct off-board cards.
+/// A pair that uses `dead` prints `0`. Every other pair prints `1/N`,
+/// where `N` is how many of those pairs avoid `dead`.
+fn card_prob_runout_reply(board: &[Card], dead: u64) -> String {
+    let mut board_mask = 0u64;
+    for &c in board {
+        let id = hiros_edge_id(c);
+        if id < 52 {
+            board_mask |= 1u64 << id;
+        }
+    }
+    let mut live = 0i32;
+    for i in 0..52u8 {
+        if board_mask & (1u64 << i) == 0 && dead & (1u64 << i) == 0 {
+            live += 1;
+        }
+    }
+    let scale = if live > 1 {
+        1.0 / f64::from(live * (live - 1))
+    } else {
+        0.0
+    };
+    let mut names = String::new();
+    let mut nums = String::new();
+    let mut first = true;
+    for q in 0..52u8 {
+        if board_mask & (1u64 << q) != 0 {
+            continue;
+        }
+        for r in 0..52u8 {
+            if r == q || board_mask & (1u64 << r) != 0 {
+                continue;
+            }
+            if !first {
+                names.push(' ');
+                nums.push(' ');
+            }
+            first = false;
+            names.push_str(&pio_card_name(q));
+            names.push_str(&pio_card_name(r));
+            let value = if dead & ((1u64 << q) | (1u64 << r)) != 0 {
+                0.0
+            } else {
+                scale
+            };
+            nums.push_str(&printf_g9(value));
+        }
+    }
+    names.push('\n');
+    nums.push('\n');
+    names.push_str(&nums);
+    names
+}
+
+fn card_prob_reply(board: &[Card], dead: u64, live: f64) -> String {
+    let mut mask = 0u64;
+    for &c in board {
+        let id = hiros_edge_id(c);
+        if id < 52 {
+            mask |= 1u64 << id;
+        }
+    }
+    let mut names = String::new();
+    let mut nums = String::new();
+    let mut first = true;
+    for i in 0..52u8 {
+        if mask & (1u64 << i) != 0 {
+            continue;
+        }
+        if !first {
+            names.push(' ');
+            nums.push(' ');
+        }
+        first = false;
+        names.push_str(&pio_card_name(i));
+        let value = if dead & (1u64 << i) != 0 { 0.0 } else { live };
+        nums.push_str(&printf_g9(value));
+    }
+    names.push('\n');
+    nums.push('\n');
+    names.push_str(&nums);
+    names
 }
 
 /// Length 3, 4, or 5, each id below 52, no repeated card.
@@ -5550,6 +6449,39 @@ fn same_cards(a: &[u8], b: &[u8]) -> bool {
 
 fn num(s: &str) -> Result<f64, String> {
     s.parse::<f64>().map_err(|_| format!("not a number: '{s}'"))
+}
+
+/// One `%lld` conversion (`0x1402f74d0`). A sign and at least one digit
+/// are required. Further bytes are not part of the value. `None` is a
+/// failed conversion. A value that does not fit in `i64` is above 65535.
+fn scan_lld(tok: &str) -> Option<i64> {
+    let b = tok.as_bytes();
+    if b.is_empty() {
+        return None;
+    }
+    let (neg, rest) = match b[0] {
+        b'+' => (false, &b[1..]),
+        b'-' => (true, &b[1..]),
+        _ => (false, b),
+    };
+    if rest.is_empty() || !rest[0].is_ascii_digit() {
+        return None;
+    }
+    let mut v: i64 = 0;
+    for &c in rest {
+        if !c.is_ascii_digit() {
+            break;
+        }
+        let Some(next) = v.checked_mul(10).and_then(|n| n.checked_add(i64::from(c - b'0'))) else {
+            return Some(if neg { i64::MIN } else { i64::MAX });
+        };
+        v = next;
+    }
+    if neg {
+        v.checked_neg().or(Some(i64::MIN))
+    } else {
+        Some(v)
+    }
 }
 
 /// Spaces outside quotes become separators. Quotes are removed. A tab stays in the token:
@@ -5840,28 +6772,12 @@ fn zero_reach_split(g: &Game, path: &str) -> Option<ZeroReachSplit> {
     let slot = usize::from(ip_larger);
     let smaller = if ip_larger { ratio[1] } else { ratio[0] };
     let larger = if ratio[1] >= ratio[0] { ratio[1] } else { ratio[0] };
-    let code = if !(ZERO_REACH_THRESH > smaller) {
-        3
-    } else if ZERO_REACH_THRESH > larger {
-        4
-    } else {
-        panic!("0x140117b10 calls 0x14011838c");
-    };
-    let status = if code == 3 { "not_zero_reach" } else { "both_zero" };
     let deviation = slot_index[slot];
-    let action = if deviation < 0 {
-        -1
-    } else {
-        indices[deviation as usize] as i32
-    };
-    let single = i32::from(small[slot] >= 0);
-    let player = if ip_larger { "IP" } else { "OOP" };
-    let text = format!(
-        "status: {status}\nplayer: {player}\ndepths: split {step} deviation {deviation} action {action} single {single}\nrelative_mass: OOP {} IP {}\n",
-        printf_g6(f64::from(ratio[0])),
-        printf_g6(f64::from(ratio[1])),
-    );
-    let mut chance_before_step = false;
+    // The second walk at `0x14011838c` calls `0x14002df60`, which returns.
+    // A type-2 node in `(deviation, step)` with flag bit 0 set calls
+    // `0x14002d740` at `0x140118b95`. No such node does `xorl %edx` at
+    // `0x1401184aa` and returns 0.
+    let mut type2_before = false;
     if deviation >= 0 {
         let mut n = &g.root;
         for count in 2..step {
@@ -5878,10 +6794,39 @@ fn zero_reach_split(g: &Game, path: &str) -> Option<ZeroReachSplit> {
                 Node::Fold { .. } | Node::Showdown { .. } => break,
             };
             if count as i32 >= deviation + 1 && pio_kind(n) == 2 {
-                chance_before_step = true;
+                type2_before = true;
             }
         }
     }
+    let code = if !(ZERO_REACH_THRESH > smaller) {
+        3
+    } else if ZERO_REACH_THRESH > larger {
+        4
+    } else if deviation >= 0 && !type2_before {
+        0
+    } else {
+        panic!("0x140117b10 calls 0x14002d740");
+    };
+    let status = if code == 3 {
+        "not_zero_reach"
+    } else if code == 4 {
+        "both_zero"
+    } else {
+        ""
+    };
+    let action = if deviation < 0 {
+        -1
+    } else {
+        indices[deviation as usize] as i32
+    };
+    let single = i32::from(small[slot] >= 0);
+    let player = if ip_larger { "IP" } else { "OOP" };
+    let text = format!(
+        "status: {status}\nplayer: {player}\ndepths: split {step} deviation {deviation} action {action} single {single}\nrelative_mass: OOP {} IP {}\n",
+        printf_g6(f64::from(ratio[0])),
+        printf_g6(f64::from(ratio[1])),
+    );
+    let chance_before_step = type2_before;
     Some(ZeroReachSplit {
         text,
         street,
@@ -6004,6 +6949,20 @@ fn scan_i32(s: &str) -> Option<i32> {
 /// pointer returns 0. A negative value fails the unsigned compare.
 fn scan_u16_max(s: &str) -> Option<u16> {
     u16::try_from(scan_i64(s)?).ok()
+}
+
+/// Largest terminal short. `0x1400346c0` takes that max over every
+/// child through `0x140031e40` and stores it at `(tree+8)+8`.
+fn icm_terminal_short(n: &Node) -> u16 {
+    match n {
+        Node::Fold { invested, .. } | Node::Showdown { invested, .. } => {
+            let a = invested[0].round().clamp(0.0, 65535.0) as u16;
+            let b = invested[1].round().clamp(0.0, 65535.0) as u16;
+            a.max(b)
+        }
+        Node::Action(a) => a.children.iter().map(icm_terminal_short).max().unwrap_or(0),
+        Node::Chance(_) => panic!("set_icm calls 0x140031e40 on a chance"),
+    }
 }
 
 /// `set_icm off` calls `0x140032850` with both floats zero. A street-3
@@ -6270,7 +7229,7 @@ fn windows_process_memory() -> Option<(u64, u64, u64)> {
 fn sysctl_uint(name: &std::ffi::CStr) -> Option<u64> {
     extern "C" {
         fn sysctlbyname(
-            name: *const i8,
+            name: *const std::ffi::c_char,
             oldp: *mut std::ffi::c_void,
             oldlenp: *mut usize,
             newp: *mut std::ffi::c_void,
@@ -6686,7 +7645,7 @@ fn c_strerror(err: &std::io::Error) -> String {
         return err.to_string();
     };
     extern "C" {
-        fn strerror(errnum: i32) -> *const i8;
+        fn strerror(errnum: i32) -> *const std::ffi::c_char;
     }
     let p = unsafe { strerror(code) };
     if p.is_null() {
@@ -6957,6 +7916,83 @@ fn node_board_len(n: &Node) -> Option<u8> {
         Node::Action(a) => Some(a.board.len() as u8),
         Node::Chance(c) => Some(c.board.len() as u8),
         Node::Fold { .. } | Node::Showdown { .. } => None,
+    }
+}
+
+/// True when any decision from the root through `path` has more than one
+/// child. `0x14002d740` calls `0x14013c9a0` on each of those decisions.
+/// A chance can have many runout children and does not take that call.
+fn path_has_wide_action(root: &Node, path: &str) -> bool {
+    fn wide(n: &Node) -> bool {
+        match n {
+            Node::Action(a) => a.children.len() > 1,
+            _ => false,
+        }
+    }
+    if wide(root) {
+        return true;
+    }
+    let Some(steps) = pio_path_steps(path) else {
+        return false;
+    };
+    let mut n = root;
+    for t in steps {
+        let Some(c) = child_by_token(n, t) else {
+            return false;
+        };
+        if wide(c) {
+            return true;
+        }
+        n = c;
+    }
+    false
+}
+
+/// What `0x14008de20` does on this path. The record count at `+0x200`
+/// is one per token after `r`, so the walk type-dispatches every node
+/// on the path and then reduces the next child. `r8` is the dword at
+/// `*(0x1403700b0)`, a `.bss` slot `.text` never stores, so each level
+/// reads `record[0]`. On a one-child line that slot is 0.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum LineFreqWalk {
+    /// Every path node is an action with one child and no combo lock.
+    /// `0x14013b4f0` returns, the zero reach stays zero, and the extra
+    /// child is the `0x1400128d0` terminal.
+    Single,
+    /// The first wider action is reached through those one-child
+    /// actions, so `0x14013b4f0` loads null `*(node)`.
+    Wide,
+    /// A fold or showdown is reached the same way. Type 3 `puts`
+    /// `Incorrect line` and `exit(1)`.
+    Exit,
+    /// A chance, a childless action, or a combo lock sits on the path.
+    Other,
+}
+
+fn line_freq_walk(root: &Node, path: &str) -> LineFreqWalk {
+    let Some(steps) = pio_path_steps(path) else {
+        return LineFreqWalk::Other;
+    };
+    let mut n = root;
+    let mut rest = steps.as_slice();
+    loop {
+        match n {
+            Node::Action(a) if a.children.len() == 1 && a.combo_lock.is_none() => {
+                let Some((t, tail)) = rest.split_first() else {
+                    return LineFreqWalk::Single;
+                };
+                let Some(c) = child_by_token(n, *t) else {
+                    return LineFreqWalk::Other;
+                };
+                n = c;
+                rest = tail;
+            }
+            Node::Action(a) if a.children.len() > 1 && a.combo_lock.is_none() => {
+                return LineFreqWalk::Wide;
+            }
+            Node::Fold { .. } | Node::Showdown { .. } => return LineFreqWalk::Exit,
+            _ => return LineFreqWalk::Other,
+        }
     }
 }
 
@@ -7654,6 +8690,70 @@ fn pio_kind(n: &Node) -> u8 {
     }
 }
 
+/// Check-only river: the root and its one child each have one child, and
+/// that grandchild is a showdown with equal invested shorts. `+8` is null
+/// on both decisions, so `0x140034ce0` reaches the showdown and
+/// `0x14007f5cb` loads `(node+8)+8`.
+fn round_up_showdown(root: &Node) -> bool {
+    let Node::Action(root_a) = root else {
+        return false;
+    };
+    if root_a.board.len() != 5 || root_a.children.len() != 1 || root_a.combo_lock.is_some() {
+        return false;
+    }
+    let Node::Action(child) = &root_a.children[0] else {
+        return false;
+    };
+    if child.children.len() != 1 || child.combo_lock.is_some() {
+        return false;
+    }
+    let Node::Showdown { invested, .. } = &child.children[0] else {
+        return false;
+    };
+    let a = invested[0].round().clamp(0.0, 65535.0) as u16;
+    let b = invested[1].round().clamp(0.0, 65535.0) as u16;
+    a == b
+}
+
+/// Check-only flop or turn. The walk reaches a chance with street byte 4,
+/// and `0x14000c240` then loads null `0x140389708`.
+fn round_up_null_deal(root: &Node) -> bool {
+    let Some(chance) = one_child_chance(root) else {
+        return false;
+    };
+    if chance.board.len() == 4 {
+        return true;
+    }
+    if chance.board.len() != 3 {
+        return false;
+    }
+    let Some(turn) = chance.children.first() else {
+        return false;
+    };
+    one_child_chance(turn).is_some_and(|ch| ch.board.len() == 4)
+}
+
+/// Root and its one child each have one child and a null `+8`.
+/// The grandchild chance is what a check-only street deals next.
+fn one_child_chance(root: &Node) -> Option<&theta_postflop::tree::ChanceNode> {
+    let Node::Action(root_a) = root else {
+        return None;
+    };
+    if root_a.children.len() != 1 || root_a.combo_lock.is_some() {
+        return None;
+    }
+    let Node::Action(child) = &root_a.children[0] else {
+        return None;
+    };
+    if child.children.len() != 1 || child.combo_lock.is_some() {
+        return None;
+    }
+    match &child.children[0] {
+        Node::Chance(c) => Some(c),
+        _ => None,
+    }
+}
+
 fn partial_children(n: &Node) -> &[Node] {
     match n {
         Node::Action(a) => &a.children,
@@ -7681,6 +8781,26 @@ fn partial_pass_cap(node: &Node) -> Result<(u32, i32), String> {
         5 => Ok((100, 2500)),
         _ => Err("Preflop tree.".into()),
     }
+}
+
+/// Street constant `xmm8` in the zero-float loop of `0x140116b80`.
+/// Flop is `0x14035fa70`, turn is `0x14035fa20`, river is `0x14035faec`.
+fn partial_open_step(pass: u32) -> f32 {
+    match pass {
+        25 => f32::from_bits(0x3f800000),
+        50 => f32::from_bits(0x3f400000),
+        _ => f32::from_bits(0x3f266666),
+    }
+}
+
+/// `vblendvps` at `0x1401173d9`. `5.0`, `0x3f7ae148`, and `0.2` are
+/// `0x14035fa28`, `0x14035fa24`, and `0x14035fa2c`.
+fn partial_adapt_step(step: f32, prev: f32, gap: f32) -> f32 {
+    let num = f32::from_bits(0x40a00000);
+    let keep = f32::from_bits(0x3f7ae148);
+    let floor = f32::from_bits(0x3e4ccccd);
+    let cand = (num / (num / step + 1.0)).max(floor);
+    if prev * keep < gap { cand } else { step }
 }
 
 /// Child indices and hand-list reaches at `path`.
@@ -7870,6 +8990,615 @@ struct LineSchematic {
     kids: Vec<(i32, LineSchematic)>,
     /// Board length at the first `add_line`. `None` means the schematic was never created.
     street: Option<u8>,
+    /// `+0x2e`, `+0x30`, and `+0x32` copied when the schematic is created.
+    /// A later `set_pot` updates `pot_words` and does not rewrite these.
+    pots: [u16; 3],
+    /// Eff-stack ushort `0x140340200` at that same creation. `None` is a stack
+    /// the `%lld` store would not have kept. A later `set_eff_stack` does not
+    /// rewrite it.
+    limit: Option<u16>,
+    /// The limit `expand_bet` saw the first time this node had no children.
+    /// The root is the creation call: the ushort, or that call's last chip
+    /// when the ushort is 0. A chip node is the live ushort of the `add_line`
+    /// that inserted it, with the same last-chip reload. `None` means
+    /// `0x140055820` did not expand this node.
+    expanded_at: Option<u32>,
+}
+
+/// `set_eff_stack` parses `%lld` and stores the low half only when the value
+/// is at most 65535 (`0x14035986e`, store at the `set_eff_stack` handler).
+fn image_eff_stack(stack: f64) -> Option<u16> {
+    if (0.0..=65535.0).contains(&stack) && stack == (stack as u16 as f64) {
+        Some(stack as u16)
+    } else {
+        None
+    }
+}
+
+/// One node of the empty-chip expansion at `0x1400552e0`.
+struct EmptyShell {
+    kind: u8,
+    street: u8,
+    children: Vec<EmptyShell>,
+}
+
+fn pointer_block(n: u64) -> u64 {
+    if n == 0 {
+        0x50
+    } else {
+        (8 * n + 0x6f) - ((8 * n - 1) & 0xf)
+    }
+}
+
+/// `node_byte_size` (`0x14013d4a0`) for a schematic node whose flags are 0.
+fn schematic_node_bytes(kind: u8, n: u64, width: u64) -> u64 {
+    if (2..=4).contains(&kind) {
+        let base = match kind {
+            2 => 0x5338,
+            3 => 0x18,
+            _ => 0x3c,
+        };
+        if kind != 4 {
+            if n == 0 {
+                return (base + 0x6f) - ((base - 1) & 0xf);
+            }
+            let align_n = n * 8 - ((n * 8 - 1) & 0xf);
+            return align_n + ((base + 0x8e) - ((base - 1) & 0xf));
+        }
+        if n == 0 {
+            return (base + 0x29ef) - ((base - 1) & 0xf);
+        }
+        let aligned = (base - ((base - 1) & 0xf)) + ((n * 8 + 0x8e) - ((n * 8 - 1) & 0xf));
+        let planes = 0x2970u64;
+        return (planes + 0x1f + aligned) - ((planes - 1) & 0xf);
+    }
+    if n < 2 {
+        return if n == 0 { 0x50 } else { 0x70 };
+    }
+    let pointers = pointer_block(n);
+    let payload = 4 * (n - 1) * width;
+    if payload == 0 {
+        pointers
+    } else {
+        (payload + 0x1f + pointers) - ((payload - 1) & 0xf)
+    }
+}
+
+/// Type-2 `adjusted` at `0x140027c93`. `ptr` is the aligned child-pointer block.
+fn type2_adjusted(n: u64, street: u8, ptr: u64) -> u64 {
+    let bytes = 8 * (0x34 - street as u64);
+    let aligned = if bytes == 0 {
+        0
+    } else {
+        (bytes + 0x1f) - ((bytes - 1) & 0xf)
+    };
+    if n == 0 {
+        aligned + ptr
+    } else {
+        let low = (8 * n - 1) & 0xf;
+        low + aligned + ptr - 8 * n - 0x1f
+    }
+}
+
+/// `iso_adjust_gate` (`0x1400bee40`). Count at most 2 returns 0. A class
+/// mismatch returns 0. A match returns 1 when the dword at
+/// `0x140346058 + 4 * (count - 3)` is nonzero. Those dwords are
+/// `set_isomorphism`, image `1, 0`, and the river dword stays 0.
+fn flop_iso_gate(count: u8, ranges: &[Range; 2], iso: [i32; 2]) -> bool {
+    if count <= 2 || !preflop::ranges_match_class(&ranges[0].0, &ranges[1].0) {
+        return false;
+    }
+    let dword = match count {
+        3 => iso[0],
+        4 => iso[1],
+        _ => 0,
+    };
+    dword != 0
+}
+
+/// One row of `iso_runout_count` (`0x140027a50`). The index is `street - 3`.
+/// Suits are the second name byte and ranks the first. All three suits equal
+/// is `0x1403573b8`. Any other shared suit is `0x1403573a8`. Three suits and
+/// one rank is `0x140357398`, two ranks `0x140357388`, three ranks `0x140357378`.
+fn iso_row(board: &[Card]) -> [u64; 3] {
+    let (a, b, c) = (board[0], board[1], board[2]);
+    let (sa, sb, sc) = (suit(a), suit(b), suit(c));
+    if sb == sa {
+        if sc == sb {
+            return [1, 23, 675];
+        }
+    } else if sc != sa && sc != sb {
+        let (ra, rb, rc) = (rank(a), rank(b), rank(c));
+        if rb == ra {
+            if rc == rb {
+                return [1, 25, 744];
+            }
+        } else if rc != ra && rc != rb {
+            return [1, 49, 2352];
+        }
+        return [1, 37, 1476];
+    }
+    [1, 36, 1429]
+}
+
+/// Own factor of `0x140027b10`. Byte 5 == 3 indexes `row` at `street - 3`.
+/// A zero gate builds that row as `1, 49, 2352` (`0x140027ec0`). A nonzero
+/// gate is `iso_runout_count` of the same street (`0x140027da0`). Byte 5 == 4
+/// stores `0x30`, then 1 when the street is 4 (`0x140027f7e`).
+fn shell_factor(byte5: u8, street: u8, row: &[u64; 3]) -> Option<u64> {
+    if byte5 == 3 {
+        let index = street as i32 - 3;
+        if (0..=2).contains(&index) {
+            return Some(row[index as usize]);
+        }
+        return None;
+    }
+    if byte5 == 4 {
+        return Some(if street == 4 { 1 } else { 0x30 });
+    }
+    Some(1)
+}
+
+/// Argument 6 of the one type-2 child. The base is the byte-5 table at
+/// `street - 2`, or `0x30` when byte 5 is 4 and the street is not 3.
+/// Child count 1 takes `max(base, (52 - street) * arg6)`.
+fn type2_child_arg(byte5: u8, street: u8, incoming: u64, row: &[u64; 3]) -> Option<u64> {
+    let base = if byte5 == 3 {
+        let index = street as i32 - 2;
+        if !(0..=2).contains(&index) {
+            return None;
+        }
+        row[index as usize]
+    } else if byte5 == 4 {
+        if street == 3 {
+            1
+        } else {
+            0x30
+        }
+    } else {
+        1
+    };
+    let product = (0x34 - street as u64) * incoming;
+    Some(base.max(product))
+}
+
+/// Slots of `runout_live_hist` (`0x140020750`). `div` is the kept-runout
+/// count at `[r9]`. Each slot is `(width, count)`: the bucket index and how
+/// many runouts landed there.
+struct RunoutHist {
+    div: u64,
+    slots: Vec<(u64, u64)>,
+}
+
+/// A combo is live when either float is ordered-above 0 or is NaN
+/// (`vcomiss` of 0 against the float, `jb`).
+fn weight_is_live(w: f32) -> bool {
+    !(w <= 0.0)
+}
+
+/// The block-count scan at `0x1400f9c5a`. One combo whose weight is above 0
+/// or is NaN, and whose cards miss every board byte.
+fn range_live_off_board(weights: &[f32], board: &[Card]) -> bool {
+    let n = weights.len().min(NUM_COMBOS);
+    for i in 0..n {
+        if !weight_is_live(weights[i]) {
+            continue;
+        }
+        let (a, b) = combo_cards(i);
+        if board.contains(&a) || board.contains(&b) {
+            continue;
+        }
+        return true;
+    }
+    false
+}
+
+/// Inclusion-exclusion count of live combos that use none of `cards`.
+/// The river arm at `0x140020b7a` is this count for the five board bytes.
+fn live_miss(live: i32, cnt: &[i32; 52], pair: &[u8], cards: &[u8]) -> Option<usize> {
+    let mut idx = live;
+    for &c in cards {
+        idx -= cnt[c as usize];
+    }
+    for i in 0..cards.len() {
+        for j in (i + 1)..cards.len() {
+            idx += i32::from(pair[cards[i] as usize * 52 + cards[j] as usize]);
+        }
+    }
+    if (0..=1326).contains(&idx) {
+        Some(idx as usize)
+    } else {
+        None
+    }
+}
+
+/// `0x140020750`. Combo `i` is the pair at `0x140339140` / `0x140337c80`,
+/// which is hiros combo order. Byte 5 selects the runouts: 5 is the one
+/// board, 4 is each free card beside the first four, 3 is each unordered
+/// pair beside the first three. Any other count is the `exit(1)` arm.
+fn runout_hist(board: &[Card], oop: &[f32], ip: &[f32]) -> Option<RunoutHist> {
+    let n = board.len();
+    if !(3..=5).contains(&n) || oop.len() < NUM_COMBOS || ip.len() < NUM_COMBOS {
+        return None;
+    }
+    let mut cnt = [0i32; 52];
+    let mut pair = vec![0u8; 52 * 52];
+    let mut live = 0i32;
+    for i in 0..NUM_COMBOS {
+        if !weight_is_live(oop[i]) && !weight_is_live(ip[i]) {
+            continue;
+        }
+        let (a, b) = combo_cards(i);
+        let ea = hiros_edge_id(a) as usize;
+        let eb = hiros_edge_id(b) as usize;
+        if ea >= 52 || eb >= 52 {
+            return None;
+        }
+        cnt[ea] += 1;
+        cnt[eb] += 1;
+        pair[ea * 52 + eb] = 1;
+        pair[eb * 52 + ea] = 1;
+        live += 1;
+    }
+    let edge: Vec<u8> = board.iter().copied().map(hiros_edge_id).collect();
+    if edge.iter().any(|&c| c >= 52) {
+        return None;
+    }
+    let mut buckets = [0u32; 1327];
+    let mut div = 0u64;
+    let mut keep = |cards: &[u8]| -> bool {
+        let Some(idx) = live_miss(live, &cnt, &pair, cards) else {
+            return false;
+        };
+        buckets[idx] += 1;
+        div += 1;
+        true
+    };
+    let ok = match n {
+        5 => keep(&edge),
+        4 => {
+            let mut ok = true;
+            for c in 0..52u8 {
+                if edge.contains(&c) {
+                    continue;
+                }
+                let cards = [edge[0], edge[1], edge[2], edge[3], c];
+                if !keep(&cards) {
+                    ok = false;
+                    break;
+                }
+            }
+            ok
+        }
+        _ => {
+            let mut ok = true;
+            'pairs: for a in 0..52u8 {
+                if a == 0x33 || edge.contains(&a) {
+                    continue;
+                }
+                for b in (a + 1)..52u8 {
+                    if edge.contains(&b) {
+                        continue;
+                    }
+                    let cards = [edge[0], edge[1], edge[2], a, b];
+                    if !keep(&cards) {
+                        ok = false;
+                        break 'pairs;
+                    }
+                }
+            }
+            ok
+        }
+    };
+    if !ok || div == 0 {
+        return None;
+    }
+    let mut slots = Vec::new();
+    for (w, &c) in buckets.iter().enumerate() {
+        if c != 0 {
+            slots.push((w as u64, u64::from(c)));
+        }
+    }
+    Some(RunoutHist { div, slots })
+}
+
+/// `(dot + div - 1) / div` at `0x140028ee0`. `dot` is the sum of
+/// `count * node_byte_size(kind, n, width)` over the histogram slots.
+fn hist_quotient(kind: u8, n: u64, hist: &RunoutHist) -> u64 {
+    let mut acc = 0u64;
+    for &(width, count) in &hist.slots {
+        acc += count * schematic_node_bytes(kind, n, width);
+    }
+    (acc + hist.div - 1) / hist.div
+}
+
+fn shell_size(node: &EmptyShell, ranges_zero: bool, hist: Option<&RunoutHist>) -> Option<u64> {
+    let n = node.children.len() as u64;
+    if node.street > 4 && node.kind <= 1 && n > 1 {
+        if ranges_zero {
+            return Some(schematic_node_bytes(node.kind, n, 0));
+        }
+        // Kind 2, 3, and 4 ignore the width argument, so their quotient is
+        // the same size `0x52e` already returns. Only this arm changes.
+        return hist.map(|h| hist_quotient(node.kind, n, h));
+    }
+    Some(schematic_node_bytes(node.kind, n, 0x52e))
+}
+
+fn eval_shell(
+    node: &EmptyShell,
+    byte5: u8,
+    arg6: u64,
+    row: &[u64; 3],
+    ranges_zero: bool,
+    is_root: bool,
+    hist: Option<&RunoutHist>,
+) -> Option<u64> {
+    let factor = shell_factor(byte5, node.street, row)?;
+    let mut child_sum = 0u64;
+    if node.kind == 2 {
+        if let Some(child) = node.children.first() {
+            let next = type2_child_arg(byte5, node.street, arg6, row)?;
+            child_sum += eval_shell(child, byte5, next, row, ranges_zero, false, hist)?;
+        }
+    } else {
+        for child in &node.children {
+            let next = if is_root { 1 } else { arg6 };
+            child_sum += eval_shell(child, byte5, next, row, ranges_zero, false, hist)?;
+        }
+    }
+    let size = shell_size(node, ranges_zero, hist)?;
+    let n = node.children.len() as u64;
+    let mut ptr = pointer_block(n);
+    let mut adjusted = ptr;
+    if node.kind == 3 {
+        ptr += 0x30;
+        adjusted += 0x30;
+    } else if node.kind == 2 {
+        adjusted = type2_adjusted(n, node.street, ptr);
+    }
+    let v = if is_root {
+        factor * (size - ptr) + factor * adjusted + child_sum
+    } else {
+        let scale = factor.max(arg6);
+        factor * (size - ptr) + scale * adjusted + child_sum
+    };
+    if is_root {
+        Some(v + v / 200 + 0x800000)
+    } else {
+        Some(v)
+    }
+}
+
+/// One schematic node. Pots are the ushorts `insert_sized_child` reads.
+struct BetShell {
+    kind: u8,
+    street: u8,
+    oop: u16,
+    ip: u16,
+    dead: u16,
+    children: Vec<BetShell>,
+}
+
+impl BetShell {
+    fn bare(kind: u8, street: u8, oop: u16, ip: u16, dead: u16) -> Self {
+        Self {
+            kind,
+            street,
+            oop,
+            ip,
+            dead,
+            children: Vec::new(),
+        }
+    }
+}
+
+fn to_empty(node: &BetShell) -> EmptyShell {
+    EmptyShell {
+        kind: node.kind,
+        street: node.street,
+        children: node.children.iter().map(to_empty).collect(),
+    }
+}
+
+/// `0x1400552e0`. The betting child stores max in both pot shorts. A fold
+/// sibling keeps the parent's shorts. Type 2 has one child on the next street.
+fn expand_bet(node: &mut BetShell, street: u8, limit: u32) {
+    node.street = street;
+    if node.kind == 3 {
+        node.children.clear();
+        return;
+    }
+    if node.kind == 4 {
+        node.children = vec![BetShell::bare(0, street, node.oop, node.ip, node.dead)];
+        expand_bet(&mut node.children[0], street, limit);
+        return;
+    }
+    if node.kind == 2 {
+        let next = street.saturating_add(1);
+        node.children = vec![BetShell::bare(0, next, node.oop, node.ip, node.dead)];
+        expand_bet(&mut node.children[0], next, limit);
+        return;
+    }
+    if node.kind > 4 {
+        return;
+    }
+    let max_pot = node.oop.max(node.ip);
+    let child_kind = if limit == u32::from(max_pot) {
+        3
+    } else {
+        let equal = u8::from(node.oop == node.ip);
+        let al = (node.kind ^ 1) & equal;
+        if street == 5 {
+            if al == 1 { 1 } else { 3 }
+        } else {
+            2 - al
+        }
+    };
+    let mut children = vec![BetShell::bare(
+        child_kind, street, max_pot, max_pot, node.dead,
+    )];
+    let fold = if node.kind == 0 {
+        node.oop < node.ip
+    } else {
+        node.ip < node.oop
+    };
+    if fold {
+        children.push(BetShell::bare(3, street, node.oop, node.ip, node.dead));
+    }
+    node.children = children;
+    let n = node.children.len();
+    for i in 0..n {
+        let child_street = node.children[i].street;
+        expand_bet(&mut node.children[i], child_street, limit);
+    }
+}
+
+/// `0x140055820` from the re-entry at `0x14005586b`. Return 0 finishes the
+/// line. Return 2 is more than 15 children, 4 is a type-3 node with chips
+/// left, and 5 is `insert_sized_child` rejecting the chip.
+fn apply_line(
+    node: &mut BetShell,
+    chips: &[i32],
+    index: usize,
+    street: u8,
+    limit: u32,
+) -> (u32, usize) {
+    if node.children.is_empty() && node.kind != 3 && node.kind <= 4 {
+        expand_bet(node, street, limit);
+    }
+    node.street = street;
+    if index == chips.len() {
+        return (0, index);
+    }
+    match node.kind {
+        3 => (4, index),
+        4 => apply_line(&mut node.children[0], chips, index, street, limit),
+        2 => {
+            let next = street.saturating_add(1);
+            apply_line(&mut node.children[0], chips, index, next, limit)
+        }
+        0 | 1 => {
+            let chip = chips[index];
+            let matched = node.children.iter().position(|child| {
+                let pot = if node.kind == 0 { child.oop } else { child.ip };
+                i32::from(pot) == chip
+            });
+            if let Some(hit) = matched {
+                return apply_line(&mut node.children[hit], chips, index + 1, street, limit);
+            }
+            // `cmpw $0xf` / `ja` at `0x140055aa5`. Count 15 still inserts.
+            if node.children.len() > 15 {
+                return (2, index);
+            }
+            let max_pot = i32::from(node.oop.max(node.ip));
+            if !(0..=65535).contains(&chip) || chip <= max_pot {
+                return (5, index);
+            }
+            let child = if node.kind == 0 {
+                BetShell::bare(1, street, chip as u16, node.ip, node.dead)
+            } else {
+                BetShell::bare(0, street, node.oop, chip as u16, node.dead)
+            };
+            node.children.push(child);
+            let last = node.children.len() - 1;
+            apply_line(&mut node.children[last], chips, index + 1, street, limit)
+        }
+        _ => (1, index),
+    }
+}
+
+/// Schematic from `0x140055820`, sized by `0x140028d70`.
+/// `limit` is the creation-time eff stack, used for every expansion while
+/// that ushort is still current. `gate` selects the flop factor row.
+/// A missing limit and a rejected chip return `None`. A dealt range with
+/// no rows, or a board count other than 3, 4, or 5, leaves the street-5
+/// count-2 quotient unread.
+#[cfg(test)]
+fn schematic_line_bytes(
+    street: u8,
+    board: &[Card],
+    pots: [u16; 3],
+    limit: Option<u16>,
+    paths: &[Vec<i32>],
+    ranges_zero: bool,
+    gate: bool,
+) -> Option<u64> {
+    schematic_line_bytes_at(
+        street, board, pots, limit, paths, ranges_zero, gate, None,
+    )
+}
+
+#[cfg(test)]
+fn schematic_line_bytes_at(
+    street: u8,
+    board: &[Card],
+    pots: [u16; 3],
+    limit: Option<u16>,
+    paths: &[Vec<i32>],
+    ranges_zero: bool,
+    gate: bool,
+    live: Option<(&[f32], &[f32])>,
+) -> Option<u64> {
+    let snap = u32::from(limit?);
+    let mut root = BetShell::bare(4, street, pots[0], pots[1], pots[2]);
+    if paths.is_empty() {
+        if apply_line(&mut root, &[], 0, street, snap).0 != 0 {
+            return None;
+        }
+    } else {
+        for path in paths {
+            // Ushort 0 is the last chip of the line that created the node.
+            let lim = if snap == 0 {
+                let Some(&chip) = path.last() else {
+                    return None;
+                };
+                if !(0..=65535).contains(&chip) {
+                    return None;
+                }
+                chip as u32
+            } else {
+                snap
+            };
+            if apply_line(&mut root, path, 0, street, lim).0 != 0 {
+                return None;
+            }
+        }
+    }
+    let row = if street == 3 && gate && board.len() >= 3 {
+        iso_row(board)
+    } else {
+        [1, 49, 2352]
+    };
+    let hist = if ranges_zero {
+        None
+    } else if let Some((oop, ip)) = live {
+        Some(runout_hist(board, oop, ip)?)
+    } else {
+        None
+    };
+    eval_shell(
+        &to_empty(&root),
+        street,
+        1,
+        &row,
+        ranges_zero,
+        true,
+        hist.as_ref(),
+    )
+}
+
+/// Empty-chip tree. The same walk as `schematic_line_bytes` with no chips.
+#[cfg(test)]
+fn empty_line_bytes(
+    street: u8,
+    board: &[Card],
+    pots: [u16; 3],
+    limit: Option<u16>,
+    ranges_zero: bool,
+    gate: bool,
+) -> Option<u64> {
+    schematic_line_bytes(street, board, pots, limit, &[], ranges_zero, gate)
 }
 
 /// Three integer tokens in `0..=65535`. Anything else leaves the stored ushorts alone.
@@ -7897,6 +9626,137 @@ fn parse_chips(args: &[&str]) -> Result<Vec<i32>, String> {
         out.push(n);
     }
     Ok(out)
+}
+
+/// `0x1400f6c1b`. Return 0 is `add_line ok!`. The other codes are
+/// `reply_error` text and do not abort: 2 and 5 from `0x14015e140`,
+/// 4 from `0x14035cad0`.
+fn add_line_status(code: u32) -> Result<String, String> {
+    match code {
+        0 => Ok("add_line ok!".into()),
+        2 => Ok("ERROR: add_line Too many bet sizes.".into()),
+        4 => Ok(
+            "ERROR: add_line Specified line is too long. Some actions were not included in the tree."
+                .into(),
+        ),
+        5 => Ok("ERROR: add_line Incorrect bet size.".into()),
+        other => Ok(format!("ERROR: add_line {other}")),
+    }
+}
+
+/// Live ushort `0x140340200`, or this call's last chip when that word is 0
+/// (`movl (%r13), %r8d` at `0x14005586b`).
+fn live_expansion_limit(stack: f64, chips: &[i32]) -> Option<u32> {
+    match image_eff_stack(stack)? {
+        0 => {
+            let chip = *chips.last()?;
+            (0..=65535).contains(&chip).then_some(chip as u32)
+        }
+        n => Some(u32::from(n)),
+    }
+}
+
+/// Rebuild the shell. The empty expansion uses the root's limit. Each chip
+/// path is then applied at that chip node's own limit, parent before child,
+/// so an earlier expansion is left in place (`+0x10` non-null skips
+/// `0x1400552e0`).
+fn rebuild_shell(lines: &LineSchematic, street: u8) -> Option<BetShell> {
+    let lim = lines.expanded_at?;
+    let mut root = BetShell::bare(4, street, lines.pots[0], lines.pots[1], lines.pots[2]);
+    if apply_line(&mut root, &[], 0, street, lim).0 != 0 {
+        return None;
+    }
+    fn walk(
+        shell: &mut BetShell,
+        node: &LineSchematic,
+        street: u8,
+        prefix: &mut Vec<i32>,
+    ) -> Option<()> {
+        for (chip, child) in &node.kids {
+            let lim = child.expanded_at?;
+            prefix.push(*chip);
+            if apply_line(shell, prefix, 0, street, lim).0 != 0 {
+                return None;
+            }
+            walk(shell, child, street, prefix)?;
+            prefix.pop();
+        }
+        Some(())
+    }
+    let mut prefix = Vec::new();
+    walk(&mut root, lines, street, &mut prefix)?;
+    Some(root)
+}
+
+/// Byte count of the saved schematic. `None` when a node was not expanded
+/// or the street-5 quotient cannot be formed.
+fn schematic_saved_bytes(
+    lines: &LineSchematic,
+    street: u8,
+    board: &[Card],
+    ranges_zero: bool,
+    gate: bool,
+    live: Option<(&[f32], &[f32])>,
+) -> Option<u64> {
+    let root = rebuild_shell(lines, street)?;
+    let row = if street == 3 && gate && board.len() >= 3 {
+        iso_row(board)
+    } else {
+        [1, 49, 2352]
+    };
+    let hist = if ranges_zero {
+        None
+    } else if let Some((oop, ip)) = live {
+        Some(runout_hist(board, oop, ip)?)
+    } else {
+        None
+    };
+    eval_shell(
+        &to_empty(&root),
+        street,
+        1,
+        &row,
+        ranges_zero,
+        true,
+        hist.as_ref(),
+    )
+}
+
+/// Replay the saved nodes at the limits that expanded them, then insert
+/// `chips` at `limit`. Chips consumed before a nonzero return stay linked.
+fn expand_insert(
+    lines: &mut LineSchematic,
+    chips: &[i32],
+    street: u8,
+    limit: u32,
+) -> Result<u32, String> {
+    let Some(mut shell) = rebuild_shell(lines, street) else {
+        insert_line(lines, chips)?;
+        return Ok(0);
+    };
+    let (code, consumed) = apply_line(&mut shell, chips, 0, street, limit);
+    if consumed > 0 {
+        insert_line_at(lines, &chips[..consumed], limit)?;
+    }
+    Ok(code)
+}
+
+fn insert_line_at(node: &mut LineSchematic, chips: &[i32], limit: u32) -> Result<(), String> {
+    if chips.is_empty() {
+        return Ok(());
+    }
+    let chip = chips[0];
+    if let Some(i) = node.kids.iter().position(|(c, _)| *c == chip) {
+        return insert_line_at(&mut node.kids[i].1, &chips[1..], limit);
+    }
+    if node.kids.len() >= 16 {
+        return Err("Too many bet sizes.".into());
+    }
+    let mut child = LineSchematic::default();
+    child.expanded_at = Some(limit);
+    node.kids.push((chip, child));
+    let last = node.kids.len() - 1;
+    insert_line_at(&mut node.kids[last].1, &chips[1..], limit)
 }
 
 fn insert_line(node: &mut LineSchematic, chips: &[i32]) -> Result<(), String> {
@@ -8425,6 +10285,40 @@ mod tests {
     }
 
     #[test]
+    fn solve_partial_v4_large_river_runs_to_the_cap() {
+        let mut s = Session::new();
+        assert!(text(s.execute("set_algorithm v4_large")).starts_with("set_algorithm ok!"));
+        tiny(&mut s);
+        assert_eq!(text(s.execute("solve_partial r:0")), "solve_partial ok!\n");
+        assert!(!s.script_abort);
+        assert_eq!(text(s.execute("show_iters")), "2500\n");
+    }
+
+    #[test]
+    fn solve_partial_pio_cfr_river_runs_to_the_cap() {
+        let mut s = Session::new();
+        assert!(text(s.execute("set_algorithm pio_cfr")).starts_with("set_algorithm ok!"));
+        tiny(&mut s);
+        assert_eq!(text(s.execute("solve_partial r:0")), "solve_partial ok!\n");
+        assert!(!s.script_abort);
+        let iters = text(s.execute("show_iters"));
+        let n: i32 = iters.trim().parse().unwrap_or_else(|_| panic!("{iters}"));
+        assert!(n > 0 && n <= 2500 && n % 100 == 0, "{iters}");
+    }
+
+    #[test]
+    fn solve_partial_original_pio_river_runs_to_the_cap() {
+        let mut s = Session::new();
+        assert!(text(s.execute("set_algorithm original_pio")).starts_with("set_algorithm ok!"));
+        tiny(&mut s);
+        assert_eq!(text(s.execute("solve_partial r:0")), "solve_partial ok!\n");
+        assert!(!s.script_abort);
+        let iters = text(s.execute("show_iters"));
+        let n: i32 = iters.trim().parse().unwrap_or_else(|_| panic!("{iters}"));
+        assert!(n > 0 && n <= 2500 && n % 100 == 0, "{iters}");
+    }
+
+    #[test]
     fn explo_partial_prints_the_mes_gap() {
         let mut s = Session::new();
         let missing = text(s.execute("explo_partial r:0"));
@@ -8596,7 +10490,7 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "gather_river_row (0x14000c240)")]
+    #[should_panic(expected = "loads null *(node) at 0x14018833f")]
     fn eliminate_path_river_faults_on_the_null_combo_table() {
         let mut s = Session::new();
         tiny(&mut s);
@@ -8799,6 +10693,54 @@ mod tests {
     const NOT_ZERO: &str = "status: not_zero_reach\nplayer: OOP\ndepths: split 3 deviation 1 action 0 single 0\nrelative_mass: OOP 1 IP 1\n";
 
     #[test]
+    #[should_panic(
+        expected = "solve_zero_reach calls 0x14002d740, which loads null *(node) at 0x14018833f"
+    )]
+    fn solve_zero_reach_mixed_check_calls_the_reach_walk() {
+        let mut s = Session::new();
+        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_board AcKd2h")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("set_bet_sizes oop,flop,bet,100")).starts_with("set_bet_sizes ok!"));
+        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
+        let mut line = String::from("set_strategy r:0");
+        for _ in 0..NUM_COMBOS {
+            line.push_str(" 0");
+        }
+        for _ in 0..NUM_COMBOS {
+            line.push_str(" 1");
+        }
+        assert!(text(s.execute(&line)).starts_with("set_strategy ok!"));
+        let _ = s.execute("solve_zero_reach r:0:c:c");
+    }
+
+    #[test]
+    #[should_panic(
+        expected = "zero_reach_check calls 0x140112df0, which calls 0x14002d740 and loads null *(node) at 0x14018833f"
+    )]
+    fn zero_reach_check_mixed_check_loads_null_strategy() {
+        let mut s = Session::new();
+        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_board AcKd2h")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("set_bet_sizes oop,flop,bet,100")).starts_with("set_bet_sizes ok!"));
+        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
+        let mut line = String::from("set_strategy r:0");
+        for _ in 0..NUM_COMBOS {
+            line.push_str(" 0");
+        }
+        for _ in 0..NUM_COMBOS {
+            line.push_str(" 1");
+        }
+        assert!(text(s.execute(&line)).starts_with("set_strategy ok!"));
+        let _ = s.execute("zero_reach_check r:0:c:c");
+    }
+
+    #[test]
     fn solve_zero_reach_split_prints_not_zero_reach() {
         let mut s = Session::new();
         flop_checks(&mut s);
@@ -8828,13 +10770,18 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "solve_zero_reach loads null *(0x140389708) at 0x14000f30f")]
     fn solve_zero_reach_river_chance_calls_the_resolve() {
         let mut s = Session::new();
         flop_checks(&mut s);
         assert!(text(s.execute("set_zero_reach_resolve on rare 2 time 60"))
             .starts_with("set_zero_reach_resolve ok!"));
-        let _ = s.execute("solve_zero_reach r:0:c:c:Qs:c:c");
+        let line = text(s.execute("solve_zero_reach r:0:c:c:Qs:c:c"));
+        assert_eq!(
+            line,
+            "status: not_zero_reach\nplayer: OOP\ndepths: split 6 deviation 1 action 0 single 0\nrelative_mass: OOP 1 IP 1\n"
+        );
+        assert!(!line.contains("ok!"));
+        assert!(!s.script_abort);
     }
 
     #[test]
@@ -8882,11 +10829,42 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "print_all_strats calls 0x1401ef650")]
+    #[should_panic(expected = "print_all_strats loads null *(node) at 0x14018833f")]
     fn print_all_strats_calls_the_strategy_walk() {
         let mut s = Session::new();
         tiny(&mut s);
         let _ = s.execute("print_all_strats extra");
+    }
+
+    fn action_node_count(n: &Node) -> usize {
+        match n {
+            Node::Action(a) => 1 + a.children.iter().map(action_node_count).sum::<usize>(),
+            Node::Chance(c) => c.children.iter().map(action_node_count).sum(),
+            _ => 0,
+        }
+    }
+
+    #[test]
+    fn print_all_strats_flop_calls_the_format() {
+        let mut s = Session::new();
+        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_board AcKd2h")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
+        let msg = text(s.execute("print_all_strats"));
+        let classes = ones_class_line();
+        assert_eq!(classes.split(":1, ").filter(|t| !t.is_empty()).count(), 169);
+        let head = format!("r\n{classes}\n  r:c\n  {classes}\n    r:c:c\n      r:c:c:2c\n");
+        assert!(msg.starts_with(&head), "{}", &msg[..head.len().min(msg.len())]);
+        assert!(msg.ends_with("\n\n"), "missing the final putchar");
+        assert!(!msg.contains("ok!"));
+        assert!(!s.script_abort);
+        let class_lines = msg.matches(&classes).count();
+        let g = s.game_lock();
+        let root = &g.as_ref().expect("tree").root;
+        assert_eq!(class_lines, action_node_count(root));
     }
 
     #[test]
@@ -8901,7 +10879,7 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "show_diff_mult calls 0x14003f530")]
+    #[should_panic(expected = "show_diff_mult loads null *(node) at 0x14018833f")]
     fn show_diff_mult_calls_the_float() {
         let mut s = Session::new();
         tiny(&mut s);
@@ -8930,7 +10908,7 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "calc_global_freq calls 0x14000e3b0")]
+    #[should_panic(expected = "loads null *(node) at 0x14018833f")]
     fn calc_global_freq_river_expands_through_the_null_table() {
         let mut s = Session::new();
         tiny(&mut s);
@@ -8939,7 +10917,22 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "0x1400128d0, which loads null 0x140389708")]
+    fn calc_global_freq_river_check_only_prints_nan() {
+        let mut s = Session::new();
+        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_board AcKd2h4s7c")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
+        let line = text(s.execute("calc_global_freq r:0"));
+        assert_eq!(line, "nan\n");
+        assert!(!line.contains("ok!"));
+        assert_eq!(text(s.execute("calc_global_freq r:0:c")), "nan\n");
+        assert_eq!(text(s.execute("calc_global_freq r:0:c:c")), "nan\n");
+    }
+
+    #[test]
     fn calc_global_freq_flop_loads_the_null_combo_table() {
         let mut s = Session::new();
         assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
@@ -8948,11 +10941,54 @@ mod tests {
         assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
         assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
         assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
-        let _ = s.execute("calc_global_freq r:0");
+        let line = text(s.execute("calc_global_freq r:0"));
+        assert_eq!(line, "nan\n");
+        assert!(!line.contains("ok!"));
+        assert_eq!(text(s.execute("calc_global_freq r:0:c")), "nan\n");
+        assert_eq!(text(s.execute("calc_global_freq r:0:c:c")), "nan\n");
+        let runout = text(s.execute("show_children r:0:c:c"));
+        let card = runout.lines().next().expect("turn card");
+        assert_eq!(text(s.execute(&format!("calc_global_freq {card}"))), "nan\n");
     }
 
     #[test]
-    #[should_panic(expected = "0x1400128d0, which loads null 0x140389708")]
+    #[should_panic(expected = "loads null *(node) at 0x14018833f")]
+    fn calc_global_freq_turn_bet_after_check_loads_null() {
+        let mut s = Session::new();
+        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_board AcKd2h")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("set_bet_sizes oop,turn,bet,100")).starts_with("set_bet_sizes ok!"));
+        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
+        let runout = text(s.execute("show_children r:0:c:c"));
+        let card = runout.lines().next().expect("turn card");
+        let _ = s.execute(&format!("calc_global_freq {card}"));
+    }
+
+    #[test]
+    fn calc_global_freq_turn_check_only_prints_nan() {
+        let mut s = Session::new();
+        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_board AcKd2h4s")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
+        let global = text(s.execute("calc_global_freq r:0"));
+        assert_eq!(global, "nan\n");
+        assert_eq!(text(s.execute("calc_global_freq r:0:c")), "nan\n");
+        assert_eq!(text(s.execute("calc_global_freq r:0:c:c")), "nan\n");
+        let line = text(s.execute("calc_line_freq r:0"));
+        assert_eq!(line, "nan\n");
+        let matchups = text(s.execute("calc_matchups_line r:0"));
+        assert_eq!(matchups, "0\n");
+        assert!(!global.contains("ok!"));
+    }
+
+    #[test]
+    #[should_panic(expected = "loads null *(node) at 0x14018833f")]
     fn calc_global_freq_turn_loads_the_null_combo_table() {
         let mut s = Session::new();
         assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
@@ -8966,7 +11002,7 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "null *(tree+8) in 0x14003be60")]
+    #[should_panic(expected = "loads null *(node) at 0x14018833f")]
     fn calc_global_freq_terminal_divides_by_the_null_tree_object() {
         let mut s = Session::new();
         assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
@@ -9000,11 +11036,101 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "calc_line_freq calls 0x14008de20")]
+    #[should_panic(expected = "loads null *(node) at 0x14018833f")]
     fn calc_line_freq_calls_the_line_walk() {
         let mut s = Session::new();
         tiny(&mut s);
         let _ = s.execute("calc_line_freq r:0:c:c extra");
+    }
+
+    #[test]
+    fn calc_line_freq_river_check_only_prints_nan() {
+        let mut s = Session::new();
+        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_board AcKd2h4s7c")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
+        let line = text(s.execute("calc_line_freq r:0"));
+        assert_eq!(line, "nan\n");
+        let matchups = text(s.execute("calc_matchups_line r:0"));
+        assert_eq!(matchups, "0\n");
+        let deeper = text(s.execute("calc_line_freq r:0:c"));
+        assert_eq!(deeper, "nan\n");
+        let deeper_matchups = text(s.execute("calc_matchups_line r:0:c"));
+        assert_eq!(deeper_matchups, "0\n");
+        assert!(!line.contains("ok!"));
+    }
+
+    #[test]
+    #[should_panic(expected = "puts Incorrect line and exits at 0x14008ebb7")]
+    fn calc_line_freq_river_showdown_exits() {
+        let mut s = Session::new();
+        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_board AcKd2h4s7c")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
+        let _ = s.execute("calc_line_freq r:0:c:c");
+    }
+
+    #[test]
+    fn calc_line_freq_flop_prints_nan() {
+        let mut s = Session::new();
+        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_board AcKd2h")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
+        let line = text(s.execute("calc_line_freq r:0"));
+        assert_eq!(line, "nan\n");
+        let deeper = text(s.execute("calc_line_freq r:0:c"));
+        assert_eq!(deeper, "nan\n");
+        assert!(!line.contains("ok!"));
+    }
+
+    #[test]
+    #[should_panic(expected = "loads null *(node) at 0x14018833f")]
+    fn calc_line_freq_ip_flop_bet_loads_null() {
+        let mut s = Session::new();
+        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_board AcKd2h")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("set_bet_sizes ip,flop,bet,100")).starts_with("set_bet_sizes ok!"));
+        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
+        let _ = s.execute("calc_line_freq r:0:c");
+    }
+
+    #[test]
+    fn calc_line_freq_ip_flop_root_stays_nan() {
+        let mut s = Session::new();
+        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_board AcKd2h")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("set_bet_sizes ip,flop,bet,100")).starts_with("set_bet_sizes ok!"));
+        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
+        assert_eq!(text(s.execute("calc_line_freq r:0")), "nan\n");
+    }
+
+    #[test]
+    fn calc_line_freq_turn_check_only_prints_nan() {
+        let mut s = Session::new();
+        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_board AcKd2h4s")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
+        assert_eq!(text(s.execute("calc_line_freq r:0")), "nan\n");
+        assert_eq!(text(s.execute("calc_line_freq r:0:c")), "nan\n");
+        assert_eq!(text(s.execute("calc_matchups_line r:0:c")), "0\n");
     }
 
     #[test]
@@ -9028,11 +11154,40 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "calc_matchups_line calls 0x14008de20")]
+    #[should_panic(expected = "loads null *(node) at 0x14018833f")]
     fn calc_matchups_line_calls_the_line_walk() {
         let mut s = Session::new();
         tiny(&mut s);
         let _ = s.execute("calc_matchups_line r:0");
+    }
+
+    #[test]
+    fn calc_matchups_line_flop_prints_zero() {
+        let mut s = Session::new();
+        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_board AcKd2h")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
+        let line = text(s.execute("calc_matchups_line r:0"));
+        assert_eq!(line, "0\n");
+        let deeper = text(s.execute("calc_matchups_line r:0:c"));
+        assert_eq!(deeper, "0\n");
+        assert!(!line.contains("ok!"));
+    }
+
+    #[test]
+    #[should_panic(expected = "puts Incorrect line and exits at 0x14008ebb7")]
+    fn calc_matchups_line_river_showdown_exits() {
+        let mut s = Session::new();
+        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_board AcKd2h4s7c")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
+        let _ = s.execute("calc_matchups_line r:0:c:c");
     }
 
     #[test]
@@ -9055,6 +11210,32 @@ mod tests {
         let node = text(s.execute("show_strategy_pp r:0:c:c extra"));
         assert!(node.contains("incorrect node"), "{node}");
         assert!(!node.contains("ok!"));
+    }
+
+    #[test]
+    #[should_panic(expected = "show_strategy_pp calls 0x1402f7390")]
+    fn show_strategy_pp_flop_calls_the_copy() {
+        let mut s = Session::new();
+        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_board AcKd2h")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
+        let _ = s.execute("show_strategy_pp r:0");
+    }
+
+    #[test]
+    #[should_panic(expected = "show_strategy_pp calls 0x1402f7390")]
+    fn show_strategy_pp_turn_calls_the_record() {
+        let mut s = Session::new();
+        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_board AcKd2h4s")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
+        let _ = s.execute("show_strategy_pp r:0");
     }
 
     #[test]
@@ -9146,7 +11327,6 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "set_icm calls 0x1400346c0, which loads null *(tree+8)")]
     fn set_icm_two_counts_load_the_null_tree_object() {
         let mut s = Session::new();
         tiny(&mut s);
@@ -9160,7 +11340,20 @@ mod tests {
         s.script_abort = false;
         let neg = text(s.execute("set_icm -1 1"));
         assert!(neg.contains(BAD_ARG), "{neg}");
-        let _ = s.execute("set_icm 1 2 extra");
+        s.script_abort = false;
+        let low = text(s.execute("set_icm 1 2 extra"));
+        assert!(low.contains(BAD_ARG), "{low}");
+        assert!(!low.contains("ok!"));
+        assert!(s.script_abort);
+    }
+
+    #[test]
+    #[should_panic(expected = "set_icm stores through null *(node+8) at 0x14001ffec")]
+    fn set_icm_covering_counts_store_through_the_null_payload() {
+        let mut s = Session::new();
+        tiny(&mut s);
+        assert!(text(s.execute("reset_icm_tables")).starts_with("reset_icm_tables ok!"));
+        let _ = s.execute("set_icm 65535 65535");
     }
 
     #[test]
@@ -9230,7 +11423,7 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "bench calls 0x1400523c0")]
+    #[should_panic(expected = "bench calls realloc (0x140308bd0) at 0x1402f39a4 on the block from 0x1402f3820")]
     fn bench_calls_the_build() {
         let mut s = Session::new();
         let _ = s.execute("bench v4_small 0");
@@ -9308,7 +11501,7 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "calc_card_probs calls 0x140120f70")]
+    #[should_panic(expected = "calc_card_probs loads null *(node) at 0x14018833f")]
     fn calc_card_probs_turn_calls_the_copy() {
         let mut s = Session::new();
         assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
@@ -9319,6 +11512,342 @@ mod tests {
         assert!(text(s.execute("set_bet_sizes oop,turn,bet,100")).starts_with("set_bet_sizes ok!"));
         assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
         let _ = s.execute("calc_card_probs r:0");
+    }
+
+    #[test]
+    fn calc_card_probs_flop_calls_the_builder() {
+        let mut s = Session::new();
+        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_board AcKd2h")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
+        let msg = text(s.execute("calc_card_probs r:0"));
+        let mut names = String::new();
+        let mut nums = String::new();
+        // Edge ids of Ac, Kd, 2h. The name table is As .. 2c.
+        let skip = [3u8, 6, 49];
+        let mut first = true;
+        for i in 0..52u8 {
+            if skip.contains(&i) {
+                continue;
+            }
+            if !first {
+                names.push(' ');
+                nums.push(' ');
+            }
+            first = false;
+            names.push_str(&pio_card_name(i));
+            nums.push('0');
+        }
+        assert_eq!(msg, format!("{names}\n{nums}\n"));
+        assert!(!msg.contains("ok!"));
+        assert!(!s.script_abort);
+    }
+
+    fn hole_bits(a: &str, b: &str) -> u64 {
+        let ids = [
+            pio_card_prefix(&a[..2]).unwrap(),
+            pio_card_prefix(&a[2..]).unwrap(),
+            pio_card_prefix(&b[..2]).unwrap(),
+            pio_card_prefix(&b[2..]).unwrap(),
+        ];
+        ids.into_iter().fold(0u64, |m, id| m | (1u64 << id))
+    }
+
+    #[test]
+    fn calc_card_probs_flop_two_hands_call_the_builder() {
+        let mut s = Session::new();
+        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_board AcKd2h")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
+        let overlap = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            text(s.execute("calc_card_probs r:0 AcKd QsQc"))
+        }));
+        let overlap = overlap.expect("a shared board card returns");
+        assert!(overlap.contains(BAD_ARG), "{overlap}");
+        assert!(!overlap.contains("ok!"));
+        s.script_abort = false;
+        let shared = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            text(s.execute("calc_card_probs r:0 QsQc QhQc"))
+        }));
+        let shared = shared.expect("a shared hole card returns");
+        assert!(shared.contains(BAD_ARG), "{shared}");
+        s.script_abort = false;
+        let board = parse_board("AcKd2h").unwrap();
+        let msg = text(s.execute("calc_card_probs r:0 QsQc JhJd"));
+        assert_eq!(msg, card_prob_hand_reply(&board, hole_bits("QsQc", "JhJd")));
+        assert!(msg.contains(" 0 "));
+        assert!(msg.contains(" 1 "));
+        assert!(!msg.contains("ok!"));
+        assert!(!s.script_abort);
+        // Combo 0 is `2d2c` and combo 1325 is `AsAh`. Both match a lane.
+        let ends = text(s.execute("calc_card_probs r:0 2d2c AsAh"));
+        assert_eq!(ends, card_prob_hand_reply(&board, hole_bits("2d2c", "AsAh")));
+        assert!(!s.script_abort);
+        let mut bet = Session::new();
+        assert!(text(bet.execute("set_range OOP AA")).starts_with("set_range ok!"));
+        assert!(text(bet.execute("set_range IP KK")).starts_with("set_range ok!"));
+        assert!(text(bet.execute("set_board AcKd2h")).starts_with("set_board ok!"));
+        assert!(text(bet.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(bet.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(bet.execute("set_bet_sizes oop,flop,bet,50")).starts_with("set_bet_sizes ok!"));
+        assert!(text(bet.execute("build_tree")).starts_with("build_tree ok!"));
+        let wide = text(bet.execute("calc_card_probs r:0 QsQc JhJd"));
+        assert_eq!(wide, msg);
+        let mut turn = Session::new();
+        assert!(text(turn.execute("set_range OOP AA")).starts_with("set_range ok!"));
+        assert!(text(turn.execute("set_range IP KK")).starts_with("set_range ok!"));
+        assert!(text(turn.execute("set_board AcKd2h4s")).starts_with("set_board ok!"));
+        assert!(text(turn.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(turn.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(turn.execute("build_tree")).starts_with("build_tree ok!"));
+        let turn_msg = text(turn.execute("calc_card_probs r:0 QsQc JhJd"));
+        assert_eq!(
+            turn_msg,
+            card_prob_hand_reply(&parse_board("AcKd2h4s").unwrap(), hole_bits("QsQc", "JhJd"))
+        );
+        assert!(!turn_msg.contains("ok!"));
+        assert!(!turn.script_abort);
+        let turn_run = text(turn.execute("calc_card_probs r:0 runouts QsQc JhJd"));
+        assert_eq!(turn_run, turn_msg);
+        let run = text(s.execute("calc_card_probs r:0 runouts QsQc JhJd"));
+        let holes = hole_bits("QsQc", "JhJd");
+        assert_eq!(run, card_prob_runout_reply(&board, holes));
+        assert!(run.contains(" 0 "));
+        assert!(!run.contains("ok!"));
+        assert!(!s.script_abort);
+        let run_ends = text(s.execute("calc_card_probs r:0 runouts 2d2c AsAh"));
+        assert_eq!(
+            run_ends,
+            card_prob_runout_reply(&board, hole_bits("2d2c", "AsAh"))
+        );
+    }
+
+    #[test]
+    fn calc_card_probs_check_path_prints_the_hands() {
+        let mut s = Session::new();
+        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_board AcKd2h")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
+        let board = parse_board("AcKd2h").unwrap();
+        let holes = hole_bits("QsQc", "JhJd");
+        let root = text(s.execute("calc_card_probs r:0 QsQc JhJd"));
+        assert_eq!(root, card_prob_hand_reply(&board, holes));
+        assert_eq!(text(s.execute("calc_card_probs r QsQc JhJd")), root);
+        assert_eq!(text(s.execute("calc_card_probs r:0:c QsQc JhJd")), root);
+        assert_eq!(text(s.execute("calc_card_probs r:0:c:c QsQc JhJd")), root);
+        let run = text(s.execute("calc_card_probs r:0:c runouts QsQc JhJd"));
+        assert_eq!(run, card_prob_runout_reply(&board, holes));
+        assert!(!s.script_abort);
+        let mut turn = Session::new();
+        assert!(text(turn.execute("set_range OOP AA")).starts_with("set_range ok!"));
+        assert!(text(turn.execute("set_range IP KK")).starts_with("set_range ok!"));
+        assert!(text(turn.execute("set_board AcKd2h4s")).starts_with("set_board ok!"));
+        assert!(text(turn.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(turn.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(turn.execute("build_tree")).starts_with("build_tree ok!"));
+        let turn_board = parse_board("AcKd2h4s").unwrap();
+        let turn_root = card_prob_hand_reply(&turn_board, holes);
+        assert_eq!(text(turn.execute("calc_card_probs r:0:c QsQc JhJd")), turn_root);
+        assert_eq!(
+            text(turn.execute("calc_card_probs r:0:c runouts QsQc JhJd")),
+            turn_root
+        );
+        assert!(!turn.script_abort);
+    }
+
+    #[test]
+    fn calc_card_probs_dealt_card_prints_the_turn_hands() {
+        let mut s = Session::new();
+        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_board AcKd2h")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
+        let shared = text(s.execute("calc_card_probs r:0:c:c:Qs QsQc JhJd"));
+        assert!(shared.contains(BAD_ARG), "{shared}");
+        assert!(!shared.contains("ok!"));
+        s.script_abort = false;
+        let board = parse_board("AcKd2hQs").unwrap();
+        let holes = hole_bits("7c7d", "8h8s");
+        let msg = text(s.execute("calc_card_probs r:0:c:c:Qs 7c7d 8h8s"));
+        assert_eq!(msg, card_prob_hand_reply(&board, holes));
+        assert_eq!(
+            text(s.execute("calc_card_probs r:0:c:c:Qs runouts 7c7d 8h8s")),
+            msg
+        );
+        assert!(!s.script_abort);
+    }
+
+    #[test]
+    fn calc_card_probs_turn_check_only_prints_zeros() {
+        let mut s = Session::new();
+        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_board AcKd2h4s")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
+        let msg = text(s.execute("calc_card_probs r:0"));
+        let mut names = String::new();
+        let mut nums = String::new();
+        // Edge ids of Ac, Kd, 4s, 2h. Rank `4` is index 10.
+        let skip = [3u8, 6, 40, 49];
+        let mut first = true;
+        for i in 0..52u8 {
+            if skip.contains(&i) {
+                continue;
+            }
+            if !first {
+                names.push(' ');
+                nums.push(' ');
+            }
+            first = false;
+            names.push_str(&pio_card_name(i));
+            nums.push('0');
+        }
+        assert_eq!(msg, format!("{names}\n{nums}\n"));
+        assert!(!msg.contains("ok!"));
+        assert!(!s.script_abort);
+    }
+
+    #[test]
+    fn calc_card_probs_check_path_prints_zeros() {
+        let mut s = Session::new();
+        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_board AcKd2h")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
+        let flop = parse_board("AcKd2h").unwrap();
+        let zeros = card_prob_zero_reply(&flop);
+        for path in ["r", "r:0", "r:0:c", "r:0:c:c"] {
+            assert_eq!(text(s.execute(&format!("calc_card_probs {path}"))), zeros);
+        }
+        let dealt = parse_board("AcKd2hQs").unwrap();
+        assert_eq!(
+            text(s.execute("calc_card_probs r:0:c:c:Qs")),
+            card_prob_zero_reply(&dealt)
+        );
+        assert!(!s.script_abort);
+        let mut turn = Session::new();
+        assert!(text(turn.execute("set_range OOP AA")).starts_with("set_range ok!"));
+        assert!(text(turn.execute("set_range IP KK")).starts_with("set_range ok!"));
+        assert!(text(turn.execute("set_board AcKd2h4s")).starts_with("set_board ok!"));
+        assert!(text(turn.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(turn.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(turn.execute("build_tree")).starts_with("build_tree ok!"));
+        let board = parse_board("AcKd2h4s").unwrap();
+        let turn_zeros = card_prob_zero_reply(&board);
+        assert_eq!(text(turn.execute("calc_card_probs r:0:c")), turn_zeros);
+        assert_eq!(
+            text(turn.execute("calc_card_probs r:0:c runouts")),
+            turn_zeros
+        );
+        assert!(!turn.script_abort);
+    }
+
+    #[test]
+    fn calc_card_probs_flop_runouts_prints_zeros() {
+        let mut s = Session::new();
+        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_board AcKd2h")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
+        let flop = parse_board("AcKd2h").unwrap();
+        let zeros = card_prob_runout_reply(&flop, (1u64 << 52) - 1);
+        for path in ["r:0", "r:0:c", "r:0:c:c"] {
+            assert_eq!(
+                text(s.execute(&format!("calc_card_probs {path} runouts"))),
+                zeros
+            );
+        }
+        assert!(!zeros.contains("ok!"));
+        assert!(!s.script_abort);
+    }
+
+    #[test]
+    fn calc_card_probs_check_path_player_prints_zero_ranges() {
+        let mut s = Session::new();
+        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_board AcKd2h")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
+        let flop = parse_board("AcKd2h").unwrap();
+        let names = card_prob_zero_reply(&flop);
+        let line = names.split('\n').next().unwrap();
+        let player = card_prob_player_zeros(line);
+        for cmd in ["calc_card_probs r OOP", "calc_card_probs r:0 IP", "calc_card_probs r:0:c OOP"]
+        {
+            assert_eq!(text(s.execute(cmd)), player);
+        }
+        let pairs = card_prob_runout_reply(&flop, (1u64 << 52) - 1);
+        let pair_line = pairs.split('\n').next().unwrap();
+        assert_eq!(
+            text(s.execute("calc_card_probs r:0 runouts IP")),
+            card_prob_player_zeros(pair_line)
+        );
+        let dealt = parse_board("AcKd2hQs").unwrap();
+        let dealt_names = card_prob_zero_reply(&dealt);
+        let dealt_line = dealt_names.split('\n').next().unwrap();
+        assert_eq!(
+            text(s.execute("calc_card_probs r:0:c:c:Qs OOP")),
+            card_prob_player_zeros(dealt_line)
+        );
+        assert!(!player.contains("ok!"));
+        assert!(!s.script_abort);
+        let mut turn = Session::new();
+        assert!(text(turn.execute("set_range OOP AA")).starts_with("set_range ok!"));
+        assert!(text(turn.execute("set_range IP KK")).starts_with("set_range ok!"));
+        assert!(text(turn.execute("set_board AcKd2h4s")).starts_with("set_board ok!"));
+        assert!(text(turn.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(turn.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(turn.execute("build_tree")).starts_with("build_tree ok!"));
+        let board = parse_board("AcKd2h4s").unwrap();
+        let turn_names = card_prob_zero_reply(&board);
+        let turn_line = turn_names.split('\n').next().unwrap();
+        let turn_player = card_prob_player_zeros(turn_line);
+        assert_eq!(text(turn.execute("calc_card_probs r:0:c OOP")), turn_player);
+        assert_eq!(
+            text(turn.execute("calc_card_probs r:0:c runouts IP")),
+            turn_player
+        );
+        assert!(!turn.script_abort);
+    }
+
+    #[test]
+    #[should_panic(expected = "calc_card_probs loads null *(node) at 0x14018833f")]
+    fn calc_card_probs_turn_bet_after_check_loads_null() {
+        let mut s = Session::new();
+        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_board AcKd2h")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("set_bet_sizes oop,turn,bet,100")).starts_with("set_bet_sizes ok!"));
+        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
+        let flop = parse_board("AcKd2h").unwrap();
+        assert_eq!(
+            text(s.execute("calc_card_probs r:0:c:c")),
+            card_prob_zero_reply(&flop)
+        );
+        let runout = text(s.execute("show_children r:0:c:c"));
+        let card = runout.lines().next().expect("turn card");
+        let _ = s.execute(&format!("calc_card_probs {card}"));
     }
 
     #[test]
@@ -9454,6 +11983,36 @@ mod tests {
         let mut s = Session::new();
         tiny(&mut s);
         let _ = s.execute("round_up_to OOP 10000 river extra");
+    }
+
+    #[test]
+    #[should_panic(expected = "round_up_to loads null (node+8)+8 at 0x14007f5cb")]
+    fn round_up_to_check_river_loads_the_showdown_pay() {
+        let mut s = Session::new();
+        assert!(text(s.execute("set_range OOP KK")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_range IP QQ")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_board KcQd7h4s2c")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
+        let root = text(s.execute("show_node r:0"));
+        assert!(root.contains("1 children"), "{root}");
+        let _ = s.execute("round_up_to OOP 1 river");
+    }
+
+    #[test]
+    #[should_panic(expected = "round_up_to loads null 0x140389708 at 0x14000c26f")]
+    fn round_up_to_check_turn_loads_the_null_deal() {
+        let mut s = Session::new();
+        assert!(text(s.execute("set_range OOP KK")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_range IP QQ")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_board KcQd7h4s")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
+        let root = text(s.execute("show_node r:0"));
+        assert!(root.contains("1 children"), "{root}");
+        let _ = s.execute("round_up_to IP 10000 turn");
     }
 
     #[test]
@@ -9655,10 +12214,13 @@ mod tests {
         for k in 0..3 {
             assert_eq!(g9_at(&after, k, kk), printf_g9(f64::from(row[k])));
         }
+        // KdKs is past combo 1080 and still a river lane: the loop at
+        // `0x140186610` counts strength positions, not combo indexes.
         let ks = combo_at("Kd", "Ks");
+        assert!(ks >= 1081);
         let third = printf_g9(f64::from(1.0f32 / 3.0));
         for k in 0..3 {
-            assert_eq!(g9_at(&after, k, ks), third);
+            assert_eq!(g9_at(&after, k, ks), printf_g9(f64::from(row[k])));
         }
         assert_ne!(g9_at(&after, 0, kk), third);
 
@@ -10459,6 +13021,758 @@ mod tests {
         assert!(text(s.execute("clear_lines")).starts_with("clear_lines ok!"));
         assert!(s.lines.street.is_none());
         assert_eq!(text(s.execute("estimate_schematic_tree")), missing);
+    }
+
+    /// A queued block scans OOP, then IP, before the tree. A combo on a
+    /// board card does not count. NaN does. Zero weights are `OOP's range
+    /// is empty`, then `IP's range is empty`. A built tree is not type 4,
+    /// so the reply is the `0x14035cfa0` sentence and the script aborts.
+    /// A street that no longer matches the board is still the other-street
+    /// sentence, ahead of the scan. No size is printed.
+    #[test]
+    fn estimate_schematic_tree_blocks_need_a_freed_tree() {
+        let mut s = Session::new();
+        assert!(text(s.execute("set_board KcQd7h")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("add_line")).starts_with("add_line ok!"));
+        assert_eq!(text(s.execute("add_block r:0")), "add_block ok!\n");
+        let oop_empty = text(s.execute("estimate_schematic_tree"));
+        assert_eq!(
+            oop_empty,
+            "ERROR: estimate_schematic_tree OOP's range is empty\n"
+        );
+        assert!(s.script_abort);
+        assert!(!oop_empty.contains("MB"), "{oop_empty}");
+        assert_eq!(s.added_blocks.len(), 1);
+
+        s.ranges[0].0.fill(0.0);
+        s.ranges[0].0[combo_at("Kc", "Kd")] = 1.0;
+        assert!(text(s.execute("set_range IP QQ")).starts_with("set_range ok!"));
+        let blocked = text(s.execute("estimate_schematic_tree"));
+        assert_eq!(blocked, oop_empty);
+        assert!(s.script_abort);
+
+        s.ranges[0].0.fill(0.0);
+        s.ranges[0].0[combo_at("Kh", "Ks")] = f32::NAN;
+        s.ranges[1].0.fill(0.0);
+        let ip_empty = text(s.execute("estimate_schematic_tree"));
+        assert_eq!(
+            ip_empty,
+            "ERROR: estimate_schematic_tree IP's range is empty\n"
+        );
+        assert!(s.script_abort);
+        assert!(!ip_empty.contains("MB"), "{ip_empty}");
+
+        assert!(text(s.execute("set_range OOP KK")).starts_with("set_range ok!"));
+        s.ranges[1].0.fill(0.0);
+        s.ranges[1].0[combo_at("Qc", "Qd")] = 1.0;
+        assert_eq!(text(s.execute("estimate_schematic_tree")), ip_empty);
+
+        assert!(text(s.execute("set_board KcQd7h4s")).starts_with("set_board ok!"));
+        let other =
+            "the lines were added for a board of another street: clear_lines and add them again";
+        let mismatch = text(s.execute("estimate_schematic_tree"));
+        assert_eq!(
+            mismatch,
+            format!("ERROR: estimate_schematic_tree {other}\n")
+        );
+        assert!(s.script_abort);
+        assert!(!mismatch.contains("range is empty"), "{mismatch}");
+
+        let mut built = Session::new();
+        tiny(&mut built);
+        assert!(text(built.execute("add_line")).starts_with("add_line ok!"));
+        assert_eq!(text(built.execute("add_block r:0")), "add_block ok!\n");
+        let held = text(built.execute("estimate_schematic_tree"));
+        assert_eq!(
+            held,
+            "ERROR: estimate_schematic_tree add_block: the estimate with queued blocks needs the tree in memory freed first (free_tree), or one on this flop with these ranges\n"
+        );
+        assert!(built.script_abort);
+        assert!(!held.contains("ok!"), "{held}");
+        assert!(!held.contains("MB"), "{held}");
+        assert!(built.game_lock().is_some());
+    }
+
+    /// Live ranges, a queued block, and no built tree enter the temporary
+    /// build at `alloc_node`. That node is not allocated here.
+    #[test]
+    #[should_panic(expected = "estimate_schematic_tree calls 0x1400523c0")]
+    fn estimate_schematic_tree_blocks_call_alloc_node() {
+        let mut s = Session::new();
+        assert!(text(s.execute("set_board KcQd7h")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("add_line")).starts_with("add_line ok!"));
+        assert!(text(s.execute("set_range OOP KK")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_range IP QQ")).starts_with("set_range ok!"));
+        assert_eq!(text(s.execute("add_block r:0")), "add_block ok!\n");
+        let _ = s.execute("estimate_schematic_tree");
+    }
+
+    /// Empty line, no blocks. The expansion limit is the eff-stack ushort
+    /// copied by the first `add_line`. Stack 100 and pot 0 is the deep tree:
+    /// 159 MB on a three-rank three-suit flop, 158 MB on a turn or a river.
+    /// Stack 100 and pot 100 is the short tree, 158 MB on every street.
+    /// `pio_cfr` adds the cfr+ line. `original_pio` adds the pio line, and
+    /// `small_strats on` makes that line 154. There is no `ok!`. A deep flop
+    /// of any texture is 159 MB. `add_line 0` on pot 0 matches the check
+    /// child and stays on that tree. `add_line 100` on pot 0 inserts one
+    /// bet and is still 159 MB. A dealt range on an uneven river, a chip
+    /// `insert_sized_child` rejects, and a stack changed after the lines
+    /// were created still call `0x140028d70`.
+    #[test]
+    fn estimate_schematic_tree_prints_the_empty_flop() {
+        let mut s = Session::new();
+        assert!(text(s.execute("set_board AcKd2h")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("add_line")).starts_with("add_line ok!"));
+        let lines_158 = "estimated tree size (v4_large): 158 MB\n\
+             estimated tree size (v4_small): 158 MB\n";
+        let got = text(s.execute("estimate_schematic_tree extra"));
+        assert_eq!(
+            got,
+            "estimated tree size (v4_large): 159 MB\n\
+             estimated tree size (v4_small): 159 MB\n"
+        );
+        assert!(!got.contains("ok!"), "{got}");
+        assert!(!s.script_abort);
+        assert!(text(s.execute("set_algorithm pio_cfr")).starts_with("set_algorithm ok!"));
+        let cfr = text(s.execute("estimate_schematic_tree"));
+        assert_eq!(
+            cfr,
+            "estimated tree size (v4_large): 159 MB\n\
+             estimated tree size (v4_small): 159 MB\n\
+             estimated tree size (cfr+ algorithm): 159 MB\n"
+        );
+        assert!(text(s.execute("set_algorithm original_pio")).starts_with("set_algorithm ok!"));
+        let pio = text(s.execute("estimate_schematic_tree"));
+        assert_eq!(
+            pio,
+            "estimated tree size (v4_large): 159 MB\n\
+             estimated tree size (v4_small): 159 MB\n\
+             estimated tree size (pio algorithm): 159 MB\n"
+        );
+        assert!(text(s.execute("small_strats on")).starts_with("small_strats ok!"));
+        let pio_on = text(s.execute("estimate_schematic_tree"));
+        assert_eq!(
+            pio_on,
+            "estimated tree size (v4_large): 159 MB\n\
+             estimated tree size (v4_small): 159 MB\n\
+             estimated tree size (pio algorithm): 154 MB\n"
+        );
+        assert!(text(s.execute("small_strats off")).starts_with("small_strats ok!"));
+        assert_eq!(text(s.execute("estimate_schematic_tree")), pio);
+        assert!(text(s.execute("small_strats auto")).starts_with("small_strats ok!"));
+        assert!(text(s.execute("set_algorithm auto")).starts_with("set_algorithm ok!"));
+        assert_eq!(text(s.execute("estimate_schematic_tree")), got);
+        assert!(text(s.execute("set_pot 100 100 0")).starts_with("set_pot ok!"));
+        assert_eq!(text(s.execute("estimate_schematic_tree")), got);
+        assert!(text(s.execute("set_pot 0 0 0")).starts_with("set_pot ok!"));
+
+        assert!(text(s.execute("clear_lines")).starts_with("clear_lines ok!"));
+        assert!(text(s.execute("set_board AcKd2h4s")).starts_with("set_board ok!"));
+        assert!(text(s.execute("add_line")).starts_with("add_line ok!"));
+        assert_eq!(text(s.execute("estimate_schematic_tree")), lines_158);
+        assert!(text(s.execute("set_algorithm original_pio")).starts_with("set_algorithm ok!"));
+        assert!(text(s.execute("small_strats on")).starts_with("small_strats ok!"));
+        let turn_pio = text(s.execute("estimate_schematic_tree"));
+        assert_eq!(
+            turn_pio,
+            "estimated tree size (v4_large): 158 MB\n\
+             estimated tree size (v4_small): 158 MB\n\
+             estimated tree size (pio algorithm): 154 MB\n"
+        );
+        assert!(text(s.execute("small_strats auto")).starts_with("small_strats ok!"));
+        assert!(text(s.execute("set_algorithm auto")).starts_with("set_algorithm ok!"));
+
+        assert!(text(s.execute("clear_lines")).starts_with("clear_lines ok!"));
+        assert!(text(s.execute("set_board AcKd2h4s2c")).starts_with("set_board ok!"));
+        assert!(text(s.execute("add_line")).starts_with("add_line ok!"));
+        assert_eq!(text(s.execute("estimate_schematic_tree extra")), lines_158);
+
+        assert!(text(s.execute("clear_lines")).starts_with("clear_lines ok!"));
+        assert!(text(s.execute("set_board AcKd2h4s")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_pot 100 100 0")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("add_line")).starts_with("add_line ok!"));
+        assert_eq!(text(s.execute("estimate_schematic_tree extra")), lines_158);
+        assert!(text(s.execute("clear_lines")).starts_with("clear_lines ok!"));
+        assert!(text(s.execute("set_pot 50 50 9")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("add_line")).starts_with("add_line ok!"));
+        assert_eq!(text(s.execute("estimate_schematic_tree")), lines_158);
+        assert!(text(s.execute("set_algorithm original_pio")).starts_with("set_algorithm ok!"));
+        assert!(text(s.execute("small_strats on")).starts_with("small_strats ok!"));
+        assert_eq!(text(s.execute("estimate_schematic_tree")), turn_pio);
+        assert!(text(s.execute("small_strats auto")).starts_with("small_strats ok!"));
+        assert!(text(s.execute("set_algorithm auto")).starts_with("set_algorithm ok!"));
+        assert!(text(s.execute("clear_lines")).starts_with("clear_lines ok!"));
+        assert!(text(s.execute("set_board AcAd2h4s")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_pot 100 100 0")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("add_line")).starts_with("add_line ok!"));
+        assert_eq!(text(s.execute("estimate_schematic_tree")), lines_158);
+        assert!(text(s.execute("clear_lines")).starts_with("clear_lines ok!"));
+        assert!(text(s.execute("set_board AcKd2h4s")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_pot 100 50 0")).starts_with("set_pot ok!"));
+        let oop_turn = text(s.execute("add_line"));
+        assert_eq!(
+            oop_turn,
+            "ERROR: add_line set_pot: OOP has put in more than IP (OOP acts first postflop)\n"
+        );
+        assert!(s.script_abort);
+        assert!(s.lines.street.is_none());
+        assert_eq!(
+            text(s.execute("estimate_schematic_tree")),
+            format!("ERROR: estimate_schematic_tree {NO_TREE}\n")
+        );
+        assert!(text(s.execute("set_pot 50 100 0")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("add_line")).starts_with("add_line ok!"));
+        assert_eq!(text(s.execute("estimate_schematic_tree")), lines_158);
+        assert!(text(s.execute("clear_lines")).starts_with("clear_lines ok!"));
+        assert!(text(s.execute("set_board AcKd2h4s2c")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_pot 50 100 9")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("add_line")).starts_with("add_line ok!"));
+        assert_eq!(text(s.execute("estimate_schematic_tree")), lines_158);
+        assert!(text(s.execute("clear_lines")).starts_with("clear_lines ok!"));
+        assert!(text(s.execute("set_board AcKd2h4s")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_pot 50 100 0")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("add_line")).starts_with("add_line ok!"));
+        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
+        // The fold stays on the turn, so the street-5 histogram is not read.
+        assert_eq!(text(s.execute("estimate_schematic_tree")), lines_158);
+        assert!(text(s.execute("clear_lines")).starts_with("clear_lines ok!"));
+        assert!(text(s.execute("set_board AcKd2h4s2c")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_pot 100 100 0")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("add_line")).starts_with("add_line ok!"));
+        assert_eq!(text(s.execute("estimate_schematic_tree")), lines_158);
+
+        assert!(text(s.execute("clear_lines")).starts_with("clear_lines ok!"));
+        assert!(text(s.execute("set_board AcKd2h")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_pot 0 0 0")).starts_with("set_pot ok!"));
+
+        let lines_159 = "estimated tree size (v4_large): 159 MB\n\
+             estimated tree size (v4_small): 159 MB\n";
+        assert!(text(s.execute("clear_lines")).starts_with("clear_lines ok!"));
+        assert!(text(s.execute("set_pot 100 100 0")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("add_line")).starts_with("add_line ok!"));
+        let pot = text(s.execute("estimate_schematic_tree"));
+        assert_eq!(pot, lines_158);
+        assert!(!pot.contains("ok!"), "{pot}");
+        assert!(!s.script_abort);
+        assert!(text(s.execute("set_eff_stack 200")).starts_with("set_eff_stack ok!"));
+        assert_eq!(text(s.execute("estimate_schematic_tree")), lines_158);
+        assert!(text(s.execute("clear_lines")).starts_with("clear_lines ok!"));
+        assert!(text(s.execute("add_line")).starts_with("add_line ok!"));
+        assert_eq!(text(s.execute("estimate_schematic_tree")), got);
+        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert_eq!(text(s.execute("estimate_schematic_tree")), got);
+
+        assert!(text(s.execute("clear_lines")).starts_with("clear_lines ok!"));
+        assert!(text(s.execute("set_pot 50 50 9")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("add_line")).starts_with("add_line ok!"));
+        assert_eq!(text(s.execute("estimate_schematic_tree extra")), lines_159);
+        assert!(text(s.execute("set_algorithm pio_cfr")).starts_with("set_algorithm ok!"));
+        assert_eq!(
+            text(s.execute("estimate_schematic_tree")),
+            "estimated tree size (v4_large): 159 MB\n\
+             estimated tree size (v4_small): 159 MB\n\
+             estimated tree size (cfr+ algorithm): 159 MB\n"
+        );
+        assert!(text(s.execute("set_algorithm original_pio")).starts_with("set_algorithm ok!"));
+        assert!(text(s.execute("small_strats on")).starts_with("small_strats ok!"));
+        assert_eq!(
+            text(s.execute("estimate_schematic_tree")),
+            "estimated tree size (v4_large): 159 MB\n\
+             estimated tree size (v4_small): 159 MB\n\
+             estimated tree size (pio algorithm): 154 MB\n"
+        );
+        assert!(text(s.execute("small_strats auto")).starts_with("small_strats ok!"));
+        assert!(text(s.execute("set_algorithm auto")).starts_with("set_algorithm ok!"));
+        assert!(text(s.execute("set_pot 100 50 0")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("add_line")).starts_with("add_line ok!"));
+        assert_eq!(text(s.execute("estimate_schematic_tree")), lines_159);
+
+        assert!(text(s.execute("clear_lines")).starts_with("clear_lines ok!"));
+        assert!(text(s.execute("set_pot 100 50 0")).starts_with("set_pot ok!"));
+        let oop_flop = text(s.execute("add_line"));
+        assert_eq!(
+            oop_flop,
+            "ERROR: add_line set_pot: OOP has put in more than IP (OOP acts first postflop)\n"
+        );
+        assert!(s.script_abort);
+        assert!(s.lines.street.is_none());
+        assert!(text(s.execute("set_pot 50 100 0")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("add_line")).starts_with("add_line ok!"));
+        assert_eq!(text(s.execute("estimate_schematic_tree")), lines_158);
+
+        assert!(text(s.execute("clear_lines")).starts_with("clear_lines ok!"));
+        assert!(text(s.execute("set_board AcKd2c")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_pot 100 100 0")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("add_line")).starts_with("add_line ok!"));
+        assert_eq!(text(s.execute("estimate_schematic_tree")), lines_158);
+        assert!(text(s.execute("clear_lines")).starts_with("clear_lines ok!"));
+        assert!(text(s.execute("set_pot 0 0 0")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("add_line")).starts_with("add_line ok!"));
+        // AA is still set, and it is one class, so the flop gate is 1.
+        assert_eq!(text(s.execute("estimate_schematic_tree")), lines_159);
+        assert!(text(s.execute("set_isomorphism 0 0")).starts_with("set_isomorphism ok!"));
+        assert_eq!(text(s.execute("estimate_schematic_tree")), lines_159);
+        assert!(text(s.execute("set_isomorphism 1 0")).starts_with("set_isomorphism ok!"));
+        assert!(text(s.execute("set_range OOP AhAd")).starts_with("set_range ok!"));
+        assert_eq!(text(s.execute("estimate_schematic_tree")), lines_159);
+
+        assert!(text(s.execute("clear_lines")).starts_with("clear_lines ok!"));
+        assert!(text(s.execute("set_board AcKd2h")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_pot 0 0 0")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("add_line 100")).starts_with("add_line ok!"));
+        assert_eq!(text(s.execute("estimate_schematic_tree")), lines_159);
+        assert!(text(s.execute("clear_lines")).starts_with("clear_lines ok!"));
+        assert!(text(s.execute("add_line 0")).starts_with("add_line ok!"));
+        // Chip 0 matches the expanded check child. The tree is the empty one.
+        assert_eq!(text(s.execute("estimate_schematic_tree")), lines_159);
+        assert!(text(s.execute("clear_lines")).starts_with("clear_lines ok!"));
+        assert!(text(s.execute("set_eff_stack 200")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("add_line")).starts_with("add_line ok!"));
+        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("add_line 50")).starts_with("add_line ok!"));
+        // Root stayed expanded at 200. The 50 bet expanded at 100.
+        // Street 5 nodes on both arms have one child, so AhAd does not
+        // change the width. The return is `0xbb821a`, which prints 161.
+        let moved_mb = (0xbb821au64 + 0x9600000) >> 20;
+        let moved_lines = format!(
+            "estimated tree size (v4_large): {moved_mb} MB\n\
+             estimated tree size (v4_small): {moved_mb} MB\n"
+        );
+        assert_eq!(text(s.execute("estimate_schematic_tree")), moved_lines);
+        assert!(!s.script_abort);
+        assert!(text(s.execute("clear_lines")).starts_with("clear_lines ok!"));
+        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("set_pot 100 100 0")).starts_with("set_pot ok!"));
+        let rejected = text(s.execute("add_line 50"));
+        assert!(
+            rejected.contains("Incorrect bet size."),
+            "{rejected}"
+        );
+        assert!(!s.script_abort, "{rejected}");
+        assert!(s.lines.kids.is_empty());
+        assert_eq!(text(s.execute("estimate_schematic_tree")), lines_158);
+        let partial = text(s.execute("add_line 100 50"));
+        assert!(
+            partial.contains("Specified line is too long. Some actions were not included"),
+            "{partial}"
+        );
+        assert!(!s.script_abort, "{partial}");
+        assert_eq!(s.lines.kids.len(), 1);
+        assert_eq!(s.lines.kids[0].0, 100);
+
+        assert!(text(s.execute("clear_lines")).starts_with("clear_lines ok!"));
+        assert!(text(s.execute("set_board AcKd2h4s2c")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("set_pot 50 100 0")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("add_line")).starts_with("add_line ok!"));
+        // AhAd misses this board. The one count-2 node grows by 0x20 and the
+        // return is `0x802c08`, which still prints 158. The exact word is
+        // `estimate_schematic_tree_river_live_hist`.
+        assert_eq!(text(s.execute("estimate_schematic_tree")), lines_158);
+        assert!(!s.script_abort);
+    }
+
+    /// Exact returns of the empty expansion. The megabyte lines cannot
+    /// separate `0x80d843` from the old `0x80db47` hand total, or a
+    /// two-tone flop from the rainbow row.
+    #[test]
+    fn estimate_schematic_tree_empty_line_returns() {
+        let flop = parse_board("AcKd2h").unwrap();
+        let turn = parse_board("AcKd2h4s").unwrap();
+        let river = parse_board("AcKd2h4s2c").unwrap();
+        let tone = parse_board("AcKd2c").unwrap();
+        let paired = parse_board("AcAd2h").unwrap();
+        let trips = parse_board("AcAdAh").unwrap();
+        let mono = parse_board("AcKc2c").unwrap();
+        let zero = true;
+        let off = false;
+        let on = true;
+        assert_eq!(
+            empty_line_bytes(3, &flop, [100, 100, 0], Some(100), zero, off),
+            Some(0x802b67)
+        );
+        assert_eq!(
+            empty_line_bytes(4, &turn, [100, 100, 0], Some(100), zero, off),
+            Some(0x802b67)
+        );
+        assert_eq!(
+            empty_line_bytes(5, &river, [100, 100, 0], Some(100), zero, off),
+            Some(0x802b67)
+        );
+        assert_eq!(
+            empty_line_bytes(4, &turn, [0, 0, 0], Some(100), zero, off),
+            Some(0x80c348)
+        );
+        assert_eq!(
+            empty_line_bytes(5, &river, [0, 0, 0], Some(100), zero, off),
+            Some(0x802bd7)
+        );
+        assert_eq!(
+            empty_line_bytes(3, &flop, [0, 0, 0], Some(100), zero, on),
+            Some(0x9dc155)
+        );
+        assert_eq!(
+            empty_line_bytes(3, &flop, [0, 0, 0], Some(100), zero, off),
+            Some(0x9dc155)
+        );
+        assert_eq!(
+            empty_line_bytes(3, &flop, [50, 100, 0], Some(100), zero, on),
+            Some(0x8040d2)
+        );
+        assert_eq!(
+            empty_line_bytes(4, &turn, [50, 100, 0], Some(100), zero, off),
+            Some(0x8040d2)
+        );
+        assert_eq!(
+            empty_line_bytes(5, &river, [50, 100, 0], Some(100), zero, off),
+            Some(0x802be7)
+        );
+        assert_eq!(
+            empty_line_bytes(4, &turn, [50, 100, 0], Some(200), zero, off),
+            Some(0x80d843)
+        );
+        assert_eq!(
+            empty_line_bytes(5, &river, [50, 100, 0], Some(200), zero, off),
+            Some(0x802be7)
+        );
+        assert_eq!(
+            empty_line_bytes(5, &river, [50, 100, 0], Some(100), false, off),
+            None
+        );
+        assert_eq!(
+            empty_line_bytes(3, &flop, [50, 100, 0], Some(200), zero, on),
+            Some(0x9dd650)
+        );
+        assert_eq!(
+            empty_line_bytes(3, &tone, [100, 100, 0], Some(100), zero, on),
+            Some(0x802b67)
+        );
+        assert_eq!(
+            empty_line_bytes(3, &tone, [0, 0, 0], Some(100), zero, on),
+            Some(0x9980db)
+        );
+        assert_eq!(
+            empty_line_bytes(3, &tone, [0, 0, 0], Some(100), zero, off),
+            Some(0x9dc155)
+        );
+        assert_eq!(
+            empty_line_bytes(3, &tone, [50, 100, 0], Some(200), zero, on),
+            Some(0x9995d6)
+        );
+        assert_eq!(
+            empty_line_bytes(3, &paired, [0, 0, 0], Some(100), zero, on),
+            Some(0x99d496)
+        );
+        assert_eq!(
+            empty_line_bytes(3, &paired, [50, 100, 0], Some(200), zero, on),
+            Some(0x99e990)
+        );
+        assert_eq!(
+            empty_line_bytes(3, &trips, [0, 0, 0], Some(100), zero, on),
+            Some(0x95e7d6)
+        );
+        assert_eq!(
+            empty_line_bytes(3, &trips, [50, 100, 0], Some(200), zero, on),
+            Some(0x95fcd1)
+        );
+        assert_eq!(
+            empty_line_bytes(3, &mono, [0, 0, 0], Some(100), zero, on),
+            Some(0x954061)
+        );
+        assert_eq!(
+            empty_line_bytes(3, &mono, [50, 100, 0], Some(200), zero, on),
+            Some(0x95555b)
+        );
+        assert_eq!(
+            empty_line_bytes(3, &flop, [0, 0, 0], None, zero, on),
+            None
+        );
+        assert_eq!(
+            schematic_line_bytes(3, &flop, [0, 0, 0], Some(100), &[vec![0]], zero, on),
+            Some(0x9dc155)
+        );
+        assert_eq!(
+            schematic_line_bytes(3, &flop, [0, 0, 0], Some(100), &[vec![100]], zero, on),
+            Some(0x9dec9c)
+        );
+        assert_eq!(
+            schematic_line_bytes(3, &flop, [100, 100, 0], Some(100), &[vec![50]], zero, on),
+            None
+        );
+        assert_eq!(
+            schematic_line_bytes(4, &turn, [0, 0, 0], Some(100), &[vec![100]], zero, off),
+            Some(0x80ee8f)
+        );
+        assert_eq!(
+            schematic_line_bytes(5, &river, [0, 0, 0], Some(100), &[vec![100]], zero, off),
+            Some(0x802d49)
+        );
+        let mut raised = BetShell::bare(4, 3, 0, 0, 0);
+        assert_eq!(apply_line(&mut raised, &[100, 200], 0, 3, 200), (0, 2));
+        let decision = &raised.children[0];
+        assert_eq!(decision.kind, 0);
+        assert_eq!(decision.children.len(), 2);
+        let bet = &decision.children[1];
+        assert_eq!((bet.kind, bet.oop, bet.ip), (1, 100, 0));
+        assert_eq!(bet.children[0].kind, 2);
+        assert_eq!(bet.children[1].kind, 3);
+        let second = &bet.children[2];
+        assert_eq!((second.kind, second.oop, second.ip, second.children.len()), (0, 100, 200, 2));
+        assert!(second.children.iter().all(|child| child.kind == 3));
+        assert_eq!(
+            schematic_line_bytes(3, &flop, [0, 0, 0], Some(200), &[vec![100, 200]], zero, on),
+            Some(0xbbad51)
+        );
+        let mut closed = BetShell::bare(4, 3, 100, 100, 0);
+        assert_eq!(apply_line(&mut closed, &[50], 0, 3, 100), (5, 0));
+        let mut matched = BetShell::bare(4, 3, 100, 100, 0);
+        assert_eq!(apply_line(&mut matched, &[100, 50], 0, 3, 100), (4, 1));
+        let mut wide = BetShell::bare(4, 3, 0, 0, 0);
+        for n in 1..=15 {
+            assert_eq!(apply_line(&mut wide, &[n], 0, 3, 100).0, 0, "{n}");
+        }
+        assert_eq!(apply_line(&mut wide, &[16], 0, 3, 100), (2, 0));
+        assert_eq!(
+            empty_line_bytes(4, &turn, [50, 100, 0], Some(100), false, on),
+            Some(0x8040d2)
+        );
+        assert_eq!(
+            empty_line_bytes(4, &turn, [0, 0, 0], Some(100), false, on),
+            Some(0x80c348)
+        );
+    }
+
+    /// Street above 4 uses the quotient of `0x140020750`. One live combo that
+    /// misses `AcKd2h4s2c` is width 1. `node_byte_size` of a count-2 node is
+    /// `0x70` at width 0 and `0x90` at width 1. The fold river has one such
+    /// node and `v` grows by `0x20`, so `0x802be7` becomes `0x802c08`. The
+    /// chip-100 river has two, and `v` grows by `0x40`, so `0x802d49` becomes
+    /// `0x802d8a`. Width 5 is `0xa0` (`0x802c18` and `0x802daa`). A combo that
+    /// uses a board card stays at the zero-range word. NaN counts as live.
+    #[test]
+    fn estimate_schematic_tree_river_live_hist() {
+        let river = parse_board("AcKd2h4s2c").unwrap();
+        let turn = parse_board("AcKd2h4s").unwrap();
+        let flop = parse_board("AcKd2h").unwrap();
+        assert_eq!(schematic_node_bytes(0, 2, 0), 0x70);
+        assert_eq!(schematic_node_bytes(1, 2, 1), 0x90);
+        assert_eq!(schematic_node_bytes(0, 2, 5), 0xa0);
+        assert_eq!(hiros_edge_id(51), 0);
+        assert_eq!(hiros_edge_id(0), 51);
+
+        let mut fold = BetShell::bare(4, 5, 50, 100, 0);
+        assert_eq!(apply_line(&mut fold, &[], 0, 5, 100), (0, 0));
+        let decision = &fold.children[0];
+        assert_eq!((decision.kind, decision.children.len()), (0, 2));
+        assert!(decision.children.iter().all(|c| c.kind == 3 && c.children.is_empty()));
+
+        let mut chip = BetShell::bare(4, 5, 0, 0, 0);
+        assert_eq!(apply_line(&mut chip, &[100], 0, 5, 100), (0, 1));
+        let root_decision = &chip.children[0];
+        assert_eq!((root_decision.kind, root_decision.children.len()), (0, 2));
+        assert_eq!(root_decision.children[0].children.len(), 1);
+        assert_eq!(root_decision.children[1].children.len(), 2);
+
+        let zero = vec![0.0f32; NUM_COMBOS];
+        let mut one = zero.clone();
+        one[combo_index(51, 50)] = 1.0;
+        let mut five = zero.clone();
+        for i in [
+            combo_index(51, 50),
+            combo_index(51, 49),
+            combo_index(50, 49),
+            combo_index(51, 47),
+            combo_index(50, 47),
+        ] {
+            five[i] = 1.0;
+        }
+        let mut blocked = zero.clone();
+        blocked[combo_index(2, 0)] = 1.0;
+        let mut nan = zero.clone();
+        nan[combo_index(51, 50)] = f32::NAN;
+
+        let fold_at = |row: &[f32]| {
+            schematic_line_bytes_at(5, &river, [50, 100, 0], Some(100), &[], false, false, Some((row, &zero)))
+        };
+        let chip_at = |row: &[f32]| {
+            schematic_line_bytes_at(
+                5, &river, [0, 0, 0], Some(100), &[vec![100]], false, false, Some((&zero, row)),
+            )
+        };
+        assert_eq!(fold_at(&one), Some(0x802c08));
+        assert_eq!(fold_at(&nan), Some(0x802c08));
+        assert_eq!(fold_at(&blocked), Some(0x802be7));
+        assert_eq!(fold_at(&five), Some(0x802c18));
+        assert_eq!(chip_at(&one), Some(0x802d8a));
+        assert_eq!(chip_at(&five), Some(0x802daa));
+        assert_eq!(chip_at(&blocked), Some(0x802d49));
+
+        let off = runout_hist(&river, &one, &zero).unwrap();
+        assert_eq!(off.div, 1);
+        assert_eq!(off.slots, vec![(1, 1)]);
+        let dead = runout_hist(&river, &blocked, &zero).unwrap();
+        assert_eq!(dead.slots, vec![(0, 1)]);
+        let wide = runout_hist(&river, &five, &zero).unwrap();
+        assert_eq!(wide.slots, vec![(5, 1)]);
+
+        let turn_zero = runout_hist(&turn, &zero, &zero).unwrap();
+        assert_eq!(turn_zero.div, 48);
+        assert_eq!(turn_zero.slots, vec![(0, 48)]);
+        let turn_one = runout_hist(&turn, &one, &zero).unwrap();
+        assert_eq!(turn_one.div, 48);
+        assert_eq!(turn_one.slots, vec![(0, 2), (1, 46)]);
+        let flop_zero = runout_hist(&flop, &zero, &zero).unwrap();
+        assert_eq!(flop_zero.div, 1176);
+        assert_eq!(flop_zero.slots, vec![(0, 1176)]);
+        let flop_one = runout_hist(&flop, &one, &zero).unwrap();
+        assert_eq!(flop_one.div, 1176);
+        assert_eq!(flop_one.slots, vec![(0, 95), (1, 1081)]);
+    }
+
+    /// Eff-stack ushort 0 reloads the last chip (`0x14005586b`). `add_line 100`
+    /// on pot 0 is the same expansion as stack 100, so the return stays
+    /// `0x9dec9c`. `add_line 0` closes at limit 0 and returns the short tree
+    /// `0x802b67`. A chip that is not above the pot is code 5 and is not stored.
+    #[test]
+    fn add_line_zero_stack_uses_the_last_chip() {
+        let flop = parse_board("AcKd2h").unwrap();
+        assert_eq!(
+            schematic_line_bytes(3, &flop, [0, 0, 0], Some(0), &[vec![100]], true, true),
+            Some(0x9dec9c)
+        );
+        assert_eq!(
+            schematic_line_bytes(3, &flop, [0, 0, 0], Some(0), &[vec![0]], true, true),
+            Some(0x802b67)
+        );
+        let mut first = BetShell::bare(4, 3, 0, 0, 0);
+        assert_eq!(apply_line(&mut first, &[100], 0, 3, 100), (0, 1));
+        assert_eq!(apply_line(&mut first, &[50], 0, 3, 50), (0, 1));
+        let bets = &first.children[0].children;
+        let bet100 = bets.iter().find(|c| c.oop == 100).unwrap();
+        let bet50 = bets.iter().find(|c| c.oop == 50).unwrap();
+        assert!(bet100.children.iter().all(|c| c.kind == 3));
+        assert!(bet50.children.iter().all(|c| c.kind == 3));
+
+        let mut s = Session::new();
+        assert!(text(s.execute("set_board AcKd2h")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_eff_stack 0")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("add_line")).contains(BAD_ARG));
+        assert!(s.lines.street.is_none());
+        assert!(text(s.execute("set_pot 0 0 0")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("add_line 100")).starts_with("add_line ok!"));
+        assert!(!s.script_abort);
+        let mb = (0x9dec9cu64 + 0x9600000) >> 20;
+        let expect = format!(
+            "estimated tree size (v4_large): {mb} MB\n\
+             estimated tree size (v4_small): {mb} MB\n"
+        );
+        assert_eq!(text(s.execute("estimate_schematic_tree")), expect);
+        assert!(text(s.execute("clear_lines")).starts_with("clear_lines ok!"));
+        assert!(text(s.execute("set_pot 100 100 0")).starts_with("set_pot ok!"));
+        let rejected = text(s.execute("add_line 50"));
+        assert!(rejected.contains("Incorrect bet size."), "{rejected}");
+        assert!(!s.script_abort, "{rejected}");
+        assert!(s.lines.kids.is_empty());
+    }
+
+    #[test]
+    fn add_line_changed_stack_keeps_each_expansion() {
+        let flop = parse_board("AcKd2h").unwrap();
+        let row = [1u64, 49, 2352];
+        // Empty expansion at 200 is the deep pot-0 tree. Limit 100 is the
+        // same shape, so the locked empty return is the baseline.
+        let mut open = BetShell::bare(4, 3, 0, 0, 0);
+        assert_eq!(apply_line(&mut open, &[], 0, 3, 200).0, 0);
+        assert_eq!(
+            eval_shell(&to_empty(&open), 3, 1, &row, true, true, None),
+            Some(0x9dc155)
+        );
+        assert_eq!(apply_line(&mut open, &[50], 0, 3, 100).0, 0);
+        let decision = &open.children[0];
+        let check = decision
+            .children
+            .iter()
+            .find(|c| c.oop == 0 && c.ip == 0)
+            .unwrap();
+        assert_eq!(check.kind, 1);
+        let bet = decision.children.iter().find(|c| c.oop == 50).unwrap();
+        assert_eq!(bet.kind, 1);
+        assert!(bet.children.iter().any(|c| c.kind == 2));
+        assert!(bet.children.iter().any(|c| c.kind == 3));
+        // n=1 to n=2 on the flop decision is `0x14d0`. The 50-bet, expanded
+        // at 100, is `0x1d8610`. Root `v` was `0x1d9b70`, so it becomes
+        // `0x3b3650`, and the return is `0xbb821a`.
+        assert_eq!(
+            eval_shell(&to_empty(&open), 3, 1, &row, true, true, None),
+            Some(0xbb821a)
+        );
+
+        // Limit 100 equals the pot, so the check child is type 3. Raising
+        // the stack and adding 150 must not reopen that child.
+        let mut closed = BetShell::bare(4, 3, 100, 100, 0);
+        assert_eq!(apply_line(&mut closed, &[], 0, 3, 100).0, 0);
+        assert_eq!(
+            eval_shell(&to_empty(&closed), 3, 1, &row, true, true, None),
+            Some(0x802b67)
+        );
+        assert_eq!(apply_line(&mut closed, &[150], 0, 3, 200).0, 0);
+        let closed_decision = &closed.children[0];
+        assert!(closed_decision
+            .children
+            .iter()
+            .any(|c| c.kind == 3 && c.oop == 100 && c.ip == 100));
+        let raise = closed_decision
+            .children
+            .iter()
+            .find(|c| c.oop == 150)
+            .unwrap();
+        assert!(raise.children.iter().any(|c| c.kind == 2));
+        // Short-tree `v` is `0x2b30`. The type-0 node grows by `0x14d0`
+        // and the 150-bet is the same chain as the 50-bet, `0x1d8610`.
+        // `v` is `0x1dc610`, so the return is `0x9dec2c`.
+        assert_eq!(
+            eval_shell(&to_empty(&closed), 3, 1, &row, true, true, None),
+            Some(0x9dec2c)
+        );
+
+        let mut s = Session::new();
+        assert!(text(s.execute("set_board AcKd2h")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_pot 0 0 0")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("set_eff_stack 200")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("add_line")).starts_with("add_line ok!"));
+        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("add_line 50")).starts_with("add_line ok!"));
+        assert!(!s.script_abort);
+        assert_eq!(
+            schematic_saved_bytes(&s.lines, 3, &flop, true, true, None),
+            Some(0xbb821a)
+        );
+        let mb = (0xbb821au64 + 0x9600000) >> 20;
+        let lines = format!(
+            "estimated tree size (v4_large): {mb} MB\n\
+             estimated tree size (v4_small): {mb} MB\n"
+        );
+        assert_eq!(text(s.execute("estimate_schematic_tree")), lines);
+
+        assert!(text(s.execute("clear_lines")).starts_with("clear_lines ok!"));
+        assert!(text(s.execute("set_pot 100 100 0")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("add_line")).starts_with("add_line ok!"));
+        assert!(text(s.execute("set_eff_stack 200")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("add_line 150")).starts_with("add_line ok!"));
+        assert_eq!(
+            schematic_saved_bytes(&s.lines, 3, &flop, true, true, None),
+            Some(0x9dec2c)
+        );
+        let saved = rebuild_shell(&s.lines, 3).unwrap();
+        let saved_decision = &saved.children[0];
+        assert!(saved_decision
+            .children
+            .iter()
+            .any(|c| c.kind == 3 && c.oop == 100));
     }
 
     fn meta_expect(s: &mut Session, name: &str, body: &[u8], kind: &str) {
@@ -11994,6 +15308,25 @@ TOTAL: 6
             format!("ERROR: add_line {BAD_ARG}\n")
         );
         assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        let missing_stack = text(s.execute("set_eff_stack"));
+        assert!(missing_stack.contains(BAD_ARG), "{missing_stack}");
+        assert!(s.script_abort);
+        let bad_stack = text(s.execute("set_eff_stack nope"));
+        assert!(bad_stack.contains(BAD_ARG), "{bad_stack}");
+        assert!(s.script_abort);
+        let huge = text(s.execute("set_eff_stack 65536"));
+        assert!(huge.contains("below 65535"), "{huge}");
+        assert!(s.script_abort);
+        assert!((s.cfg.eff_stack - 100.0).abs() < f64::EPSILON);
+        let neg = text(s.execute("set_eff_stack -1"));
+        assert!(neg.contains("below 65535"), "{neg}");
+        assert!(s.script_abort);
+        assert!((s.cfg.eff_stack - 100.0).abs() < f64::EPSILON);
+        assert!(text(s.execute("set_eff_stack 100.5")).starts_with("set_eff_stack ok!"));
+        assert!(!s.script_abort);
+        assert_eq!(s.cfg.eff_stack, 100.0);
+        assert!(text(s.execute("set_eff_stack 65535")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
         let over = text(s.execute("add_line 200"));
         assert!(
             over.contains("a bet of 200 chips is above the effective stack 100"),
@@ -12008,14 +15341,16 @@ TOTAL: 6
         let long = (0..33).map(|i| i.to_string()).collect::<Vec<_>>().join(" ");
         let too = text(s.execute(&format!("add_line {long}")));
         assert!(too.contains("Line is too long"), "{too}");
-        for n in 1..=16 {
+        for n in 1..=15 {
             assert!(
                 text(s.execute(&format!("add_line {n}"))).starts_with("add_line ok!"),
                 "{n}"
             );
         }
-        let many = text(s.execute("add_line 17"));
+        let many = text(s.execute("add_line 16"));
         assert!(many.contains("Too many bet sizes."), "{many}");
+        assert!(!s.script_abort, "{many}");
+        assert_eq!(s.lines.kids.len(), 15);
         assert!(text(s.execute("clear_lines")).starts_with("clear_lines ok!"));
         assert!(text(s.execute("add_line 0")).starts_with("add_line ok!"));
         assert!(text(s.execute("add_line 30")).starts_with("add_line ok!"));
@@ -14077,7 +17412,8 @@ r:0:As\n"
         bare.script_abort = false;
         assert!(!text(bare.execute("help")).contains("gen_pf_tables"));
 
-        let missing = "/tmp/hiros-gen-pf-missing-dir/out.dat";
+        let missing_buf = std::env::temp_dir().join("hiros-gen-pf-missing-dir").join("out.dat");
+        let missing = missing_buf.to_str().unwrap();
         let err = text(bare.execute(&format!("gen_pf_tables {missing}")));
         let io = std::fs::File::create(missing).unwrap_err();
         assert_eq!(
@@ -14087,7 +17423,8 @@ r:0:As\n"
         assert!(bare.script_abort);
         bare.script_abort = false;
 
-        let path = "/tmp/hiros-gen-pf-tables.dat";
+        let path_buf = std::env::temp_dir().join("hiros-gen-pf-tables.dat");
+        let path = path_buf.to_str().unwrap();
         let _ = std::fs::remove_file(path);
         let reply = text(bare.execute(&format!("gen_pf_tables {path} ignored")));
         assert!(!bare.script_abort);

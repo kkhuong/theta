@@ -262,7 +262,7 @@ fn the_update_endpoints() {
     let status = post(addr, "/api/update/check", &json!({})).1;
     assert_eq!((&status["state"], &status["manual"], &status["latest"]), (&json!("available"), &json!(true), &json!(4)), "{status}");
     let instructions = status["instructions"].as_str().unwrap().to_string();
-    assert!(instructions.contains("git pull") && instructions.contains("cargo build --release") && instructions.contains("close pie-rs"), "{instructions}");
+    assert!(instructions.contains("git pull") && instructions.contains("cargo build --release") && instructions.contains("close theta"), "{instructions}");
     let (code, refused) = post(addr, "/api/update/apply", &json!({"force": true}));
     assert_eq!((code, &refused["manual"], &refused["instructions"]), (409, &json!(true), &json!(instructions)), "{refused}");
     assert_eq!(get(addr, "/api/update").1["state"], "available");

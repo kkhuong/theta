@@ -125,16 +125,21 @@ export function buildShell(root) {
   });
   drawTheme();
 
-  // The switch to pie-rs Studio, the other interface (studio/); remembered per browser (js/ui-choice.js).
-  const studioButton = h('button', { type: 'button', class: 'quiet', title: 'Switch to pie-rs Studio, the simpler interface. Your choice is remembered in this browser.' }, 'Studio interface');
+  // The switch to theta Studio, the other interface (studio/); remembered per browser (js/ui-choice.js).
+  const studioButton = h('button', { type: 'button', class: 'quiet', title: 'Switch to theta Studio, the simpler interface. Your choice is remembered in this browser.' }, 'Studio interface');
   studioButton.addEventListener('click', () => {
     store.set('pie.ui', 'studio');
     window.location.href = 'studio/';
   });
-  const labButton = h('button', { type: 'button', class: 'quiet', title: 'Switch to pie-rs Lab, the dark interface with the matrix and the table side by side. Your choice is remembered in this browser.' }, 'Lab interface');
+  const labButton = h('button', { type: 'button', class: 'quiet', title: 'Switch to theta Lab, the dark interface with the matrix and the table side by side. Your choice is remembered in this browser.' }, 'Lab interface');
   labButton.addEventListener('click', () => {
     store.set('pie.ui', 'lab');
     window.location.href = 'lab/';
+  });
+  const appButton = h('button', { type: 'button', class: 'quiet', title: 'Switch to the theta app: preflop and postflop study and the range editor. Your choice is remembered in this browser.' }, 'theta app');
+  appButton.addEventListener('click', () => {
+    store.set('pie.ui', 'app');
+    window.location.href = 'app/';
   });
 
   const toolbar = h('div', { class: 'toolbar', role: 'toolbar', 'aria-label': 'Toolbar' });
@@ -154,10 +159,11 @@ export function buildShell(root) {
 
   root.append(
     h('header', { class: 'top' },
-      h('div', { class: 'brand' }, 'pie-rs'),
+      h('div', { class: 'brand' }, 'theta'),
       menuToggle,
       createMenuBar(MENUS.map((label) => ({ label, items: () => menuItems(label) }))),
       toolbar,
+      appButton,
       studioButton,
       labButton,
       themeButton),
@@ -212,7 +218,7 @@ export function buildShell(root) {
       strip.append(h('div', { class: 'worktab' + (selected ? ' current' : '') }, button,
         tab.closable ? h('button', { type: 'button', class: 'quiet icon worktab-close', tabIndex: -1, 'aria-label': `Close ${title}`, title: 'Close', onclick: () => closeTab(tab.id) }, '×') : null));
     }
-    document.title = current && current.kind !== 'home' ? `${tabTitle(current)} - pie-rs` : 'pie-rs';
+    document.title = current && current.kind !== 'home' ? `${tabTitle(current)} - theta` : 'theta';
   }
 
   function drawJobs() {

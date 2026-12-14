@@ -66,10 +66,11 @@ export function registerHome() {
 
       const el = h('div', { class: 'home' },
         h('div', { class: 'panel home-start' },
-          h('h1', null, 'pie-rs'),
+          h('h1', null, 'theta'),
           version,
           h('div', { class: 'start-grid' }, STARTS.map(([id, title, text]) => h('button', { type: 'button', class: 'start-card', onclick: () => runCommand(id) },
             h('strong', null, title), h('span', null, text), getCommand(id)?.keys ? h('span', { class: 'menu-keys' }, getCommand(id).keys) : null))),
+          h('p', null, h('a', { href: 'postflop/' }, 'Postflop solver'), ': heads-up postflop, exact (Pio-style): solve a spot and browse its strategies.'),
           h('details', { class: 'more' }, h('summary', null, 'The two engines'),
             h('p', null, 'The enumerated engine computes all-in equities between hand classes exactly. It handles push-or-fold and preflop trees with raises and calls, with at most three players in a pot, and stops at the flop.'),
             h('p', null, 'The Monte Carlo engine deals cards and learns by regret minimisation. It handles any tree, including betting after the flop on an abstraction of the hands, and its results carry sampling noise that shrinks with the number of samples.')),

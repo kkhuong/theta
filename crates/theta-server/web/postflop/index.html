@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>theta Postflop</title>
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="postflop.css">
+<script type="module" src="js/postflop.js"></script>
+</head>
+<body>
+<header class="top"><a class="brand" href="../">theta</a><span>Postflop</span><span class="muted">heads-up, exact</span></header>
+<main>
+  <section class="spot">
+    <h2>Spot</h2>
+    <form id="spot">
+      <label>Board <input name="board" value="Kh7d2c" required></label>
+      <div class="row">
+        <label>Pot <input name="pot" type="number" step="any" value="100" required></label>
+        <label>Stack <input name="stack" type="number" step="any" value="400" required></label>
+      </div>
+      <label>OOP range <textarea name="oop_range" rows="3">AA-22,AKs-A2s,KQs-K9s,QJs-Q9s,JTs-J9s,T9s,98s,87s,76s,65s,AKo-ATo,KQo-KJo,QJo</textarea></label>
+      <label>IP range <textarea name="ip_range" rows="3">QQ-22,AQs-A2s,KQs-K9s,QJs-Q9s,JTs-J9s,T9s,98s,87s,76s,AQo-ATo,KQo-KJo</textarea></label>
+      <fieldset>
+        <legend>Bet sizes (% of pot; "a" = all-in)</legend>
+        <div class="sizes">
+          <span></span><span>bet</span><span>raise</span>
+          <span>Flop</span><input name="flop_bet" value="33,75"><input name="flop_raise" value="60">
+          <span>Turn</span><input name="turn_bet" value="66"><input name="turn_raise" value="60">
+          <span>River</span><input name="river_bet" value="75,a"><input name="river_raise" value="a">
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Cash game</legend>
+        <label>Preset <select name="cash"><option value="">none</option><option value="wa-1-3">Washington $1-$3</option><option value="wa-3-5-10">Washington $3-$5-$10</option></select></label>
+        <div class="row">
+          <label>Rake (%) <input name="rake" type="number" step="any" placeholder="none"></label>
+          <label>Rake cap <input name="rake_cap" type="number" step="any" placeholder="none"></label>
+        </div>
+        <div class="row">
+          <label>Max bet <input name="max_bet" type="number" step="any" placeholder="none"></label>
+          <label>Raises per street <input name="max_raises" type="number" placeholder="any"></label>
+        </div>
+      </fieldset>
+      <div class="row">
+        <label>Accuracy (% pot) <input name="accuracy" type="number" step="any" value="0.5"></label>
+        <label>Max iterations <input name="max_iterations" type="number" value="1000"></label>
+      </div>
+      <div class="row">
+        <label>Cap <input name="cap" type="number" value="3"></label>
+        <label>Threads (0 = all) <input name="threads" type="number" value="0"></label>
+      </div>
+      <div class="buttons"><button type="submit" id="solve">Solve</button><button type="button" id="stop" disabled>Stop</button></div>
+      <div id="progress" class="muted"></div>
+    </form>
+  </section>
+  <section class="view">
+    <nav id="line" class="line"></nav>
+    <div id="summary" class="summary"></div>
+    <div id="actions" class="actions"></div>
+    <div class="board-grid">
+      <div id="grid" class="grid"></div>
+      <div id="detail" class="detail muted">Solve a spot, then hover a hand.</div>
+    </div>
+  </section>
+</main>
+</body>
+</html>

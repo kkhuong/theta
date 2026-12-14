@@ -30,7 +30,7 @@ export function helpPanel() {
     h('ul', { class: 'plain-list' },
       LINKS.map(([, , title, url]) => h('li', null, external(title, url), h('span', { class: 'hint' }, ' holdemresources.net'))),
       h('li', null, h('button', { type: 'button', class: 'link', onclick: () => shortcutsDialog() }, 'Keyboard Shortcuts')),
-      h('li', null, h('button', { type: 'button', class: 'link', onclick: () => aboutDialog() }, 'About pie-rs'))),
+      h('li', null, h('button', { type: 'button', class: 'link', onclick: () => aboutDialog() }, 'About theta'))),
     h('p', { class: 'hint' }, 'The first four are the pages HoldemResources Calculator links to; they describe HRC, whose calculations this program reproduces, and open in a new browser tab. README.md of the repository describes this program: the engines, the operations behind each screen and the known differences from HRC; docs/gui-checklist.md lists what this interface covers.'));
 }
 
@@ -38,9 +38,9 @@ async function aboutDialog() {
   const [status, updates] = await Promise.all([serverStatus(), updateStatus()]);
   const count = allCommands().length;
   return openModal({
-    title: 'About pie-rs', width: 520,
+    title: 'About theta', width: 520,
     body: h('div', null,
-      h('p', null, h('strong', null, 'pie-rs'), status?.release ? ` version ${status.release}` : status?.version ? ` ${status.version}` : '', ': poker calculations ported from HoldemResources Calculator 4.1.0.'),
+      h('p', null, h('strong', null, 'theta'), status?.release ? ` version ${status.release}` : status?.version ? ` ${status.version}` : '', ': an open-source poker solver (preflop, ICM and FGS from an HRC 4.1 port; exact heads-up postflop, Pio-style).'),
       h('p', null, 'A Rust reimplementation of HRC\'s engines (enumerated and Monte Carlo Nash calculations, ICM, FGS, postflop abstractions) behind an API of operations, with this page as its interface. The page runs in your browser; every calculation runs in the theta-server process it was loaded from.'),
       h('table', { class: 'data settings' }, h('tbody', null,
         h('tr', null, h('th', { scope: 'row' }, 'Version'), h('td', null, `${status?.release ?? 'unknown'}${updates ? ` · ${updateSentence(updates)}` : ''}`)),

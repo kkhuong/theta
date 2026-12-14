@@ -88,8 +88,10 @@ locked hands, `None` = all). Locked hands play the locked row, never update regr
 locked row, so averages, best responses (`exploitability_*` cannot deviate there) and EVs see the lock; the other
 hands keep learning. `unlock_strategy(path)` removes it and the hands learn again from their regrets;
 `strategy_locks()` lists `(path, NodeLock { strategy, mask })`. Keep calling `iterate` after any change: no restart.
-The Pio-style flags `ActionNode::locked` (whole node keeps its regret-matched strategy, as in hiros) and
-`combo_lock` (read by the Pio walks only) are unchanged.
+The Pio-style flags set by theta-upi are honoured too: `ActionNode::locked` (whole node keeps playing its
+regret-matched strategy and does not update, as in hiros) and `combo_lock` (`combo_lock_node`'s 1326 bytes, strength
+order on the river: a nonzero byte freezes that combo, which keeps playing its regret match while the other combos
+learn).
 
 ## Payoffs
 

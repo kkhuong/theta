@@ -1,5 +1,11 @@
 # The web GUI
 
+The default interface is the theta app in `../app/` (since 2026-12-14; design in `docs/GUI.md`): `app/js/main.js`
+is its entry, `app/app.css` its design system (tokens for both themes, the fixed action colours in
+`app/js/actions.js`), `app/js/rangeviewer.js` the grid component and `app/js/editor.js` the range editor; its
+preflop page reuses Studio's `spot.js`, `cash.js`, `solve.js` and `results.js`. `ui-choice.js` sends `/` there
+unless the browser chose Classic, Studio or Lab (`pie.ui`).
+
 This directory is the classic interface. pie-rs Studio, the second one, lives in `../studio/`
 (`studio/js/app.js` is its entry; it imports `api.js`, `dom.js` and `hand.js` from here and has
 its own pages, grid and styles in `studio/studio.css`). `ui-choice.js`, loaded by `index.html`

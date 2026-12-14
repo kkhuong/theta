@@ -1,4 +1,4 @@
-// pie-rs Lab: the third web interface, laid out like a study site: a dark sidebar of
+// theta Lab: the third web interface, laid out like a study site: a dark sidebar of
 // sections on the left, pages on the right, and a solution viewer with the matrix, the
 // table and the hand details side by side (viewer.js). The forms and tools are Studio's
 // (../../studio/js/), drawn in this interface's colours by lab.css.
@@ -120,7 +120,7 @@ function homePage() {
     h('h1', { class: 'lab-title' }, 'Home'),
     h('section', { class: 'lab-hero' },
       h('div', { class: 'lab-hero-text' },
-        h('span', { class: 'lab-pill' }, run ? (solver.busy() ? 'Solving now' : 'Last solution ready') : 'pie-rs solver'),
+        h('span', { class: 'lab-pill' }, run ? (solver.busy() ? 'Solving now' : 'Last solution ready') : 'theta solver'),
         h('h2', null, 'Study the spots you actually play.'),
         h('p', null, 'Satellite bubbles, final tables and PKOs with ICM, FGS or chip EV, and your live cash games with straddles and bet caps. Solve them here and read the strategy hand by hand.'),
         h('div', { class: 'row' }, cta, cta2),
@@ -174,7 +174,7 @@ function buildFrame() {
     app.classList.toggle('collapsed');
     writePref('lab.collapsed', app.classList.contains('collapsed'));
   });
-  side.append(h('div', { class: 'lab-logo' }, h('a', { href: '#/', class: 'lab-wordmark', 'aria-label': 'pie-rs Lab, home' }, h('span', { class: 'w1' }, 'pie-rs'), h('span', { class: 'w2' }, 'Lab')), toggle));
+  side.append(h('div', { class: 'lab-logo' }, h('a', { href: '#/', class: 'lab-wordmark', 'aria-label': 'theta Lab, home' }, h('span', { class: 'w1' }, 'theta'), h('span', { class: 'w2' }, 'Lab')), toggle));
   for (const [group, items] of NAV) {
     if (group) nav.append(h('div', { class: 'lab-group' }, group));
     for (const [route, title, ico] of items) {
@@ -185,9 +185,11 @@ function buildFrame() {
   }
   const studio = h('button', { type: 'button', class: 'lab-navbtn', title: 'Switch to Studio. Your choice is remembered in this browser.' }, icon('swap'), h('span', null, 'Studio Interface'));
   studio.addEventListener('click', () => switchTo('studio', '../studio/'));
-  const classic = h('button', { type: 'button', class: 'lab-navbtn', title: 'The full interface with every function of HRC. Your choice is remembered in this browser.' }, icon('swap'), h('span', null, 'Classic Interface'));
+  const classic = h('button', { type: 'button', class: 'lab-navbtn', title: 'The full interface with every function (HRC-style menus and docks). Your choice is remembered in this browser.' }, icon('swap'), h('span', null, 'Classic Interface'));
   classic.addEventListener('click', () => switchTo('classic', '../'));
-  side.append(nav, h('div', { class: 'lab-side-foot' }, studio, classic));
+  const appBtn = h('button', { type: 'button', class: 'lab-navbtn', title: 'The theta app: preflop and postflop study and the range editor. Your choice is remembered in this browser.' }, icon('swap'), h('span', null, 'theta app'));
+  appBtn.addEventListener('click', () => switchTo('app', '../app/'));
+  side.append(nav, h('div', { class: 'lab-side-foot' }, appBtn, studio, classic));
   app.append(side, main);
   document.body.append(app);
 }
@@ -218,7 +220,7 @@ function render(force = false) {
   main.classList.toggle('wide', !!PAGES[route].wide);
   clear(main).append(page.el);
   main.scrollTop = 0;
-  document.title = `${PAGES[route].title} | pie-rs Lab`;
+  document.title = `${PAGES[route].title} | theta Lab`;
   for (const a of nav.querySelectorAll('a')) {
     if (a.dataset.route === route) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');

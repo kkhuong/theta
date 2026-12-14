@@ -335,8 +335,8 @@ pub struct ChanceNode {
 }
 
 pub enum Node {
-    Action(ActionNode),
-    Chance(ChanceNode),
+    Action(Box<ActionNode>),
+    Chance(Box<ChanceNode>),
     Fold {
         folder: usize,
         pot: f64,
@@ -469,7 +469,7 @@ impl<'a> Builder<'a> {
         let actions = self.menu(&s);
         let children = actions.iter().map(|&a| self.after(&s, a)).collect();
         let n = actions.len() * self.hands[p].len();
-        Node::Action(ActionNode {
+        Node::Action(Box::new(ActionNode {
             player: p,
             actions,
             children,
@@ -487,7 +487,7 @@ impl<'a> Builder<'a> {
             v4_large: None,
             packed: self.compressed.then(|| Box::new(Packed::zeros(n))),
             lock: None,
-        })
+        }))
     }
 
     /// Node and storage counts of the tree `build` would make, without building it (each
@@ -768,14 +768,14 @@ impl<'a> Builder<'a> {
                 self.action(n)
             });
         }
-        Node::Chance(ChanceNode {
+        Node::Chance(Box::new(ChanceNode {
             cards,
             children,
             weight,
             board: s.board.clone(),
             marked: false,
             dead_branch: false,
-        })
+        }))
     }
 
     fn showdown(&mut self, board: &[Card]) -> Arc<Showdown> {

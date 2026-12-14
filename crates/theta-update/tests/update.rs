@@ -180,7 +180,7 @@ fn a_copy_that_updates_by_hand_is_told_how() {
     let json = status.to_json();
     assert_eq!((&json["state"], &json["manual"]), (&serde_json::json!("available"), &serde_json::json!(true)));
     let instructions = json["instructions"].as_str().unwrap();
-    for part in ["close pie-rs", "git pull", "cargo build --release", "start it again", &world.install.display().to_string()] {
+    for part in ["close theta", "git pull", "cargo build --release", "start it again", &world.install.display().to_string()] {
         assert!(instructions.contains(part), "{instructions}");
     }
     assert!(status.sentence().starts_with("Update available: version 2 (Second) (you have version 1). This copy doesn't update itself"), "{}", status.sentence());

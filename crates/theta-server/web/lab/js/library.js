@@ -1,5 +1,5 @@
 // Files in the Lab interface, the way a web site does them: the Open and Save page (a searchable
-// list of everything in the server's folder, ~/pie, with drop-to-upload and downloads), and the
+// list of everything in the server's folder, ~/pie by default, with drop-to-upload and downloads), and the
 // dialogs that replace the folder browser of Studio: open = pick from the list or drop a file,
 // save = a name and a folder.
 
@@ -54,7 +54,7 @@ async function allFiles(depth = 4) {
   return { root, files, folders, separator: info.separator };
 }
 
-const relFolder = (root, dir) => (dir === root ? 'pie' : `pie/${dir.slice(root.length).replace(/^[\\/]/, '')}`);
+const relFolder = (root, dir) => (dir === root ? 'theta' : `theta/${dir.slice(root.length).replace(/^[\\/]/, '')}`);
 
 function fileRow(f, root, { onOpen, compact = false } = {}) {
   const { ext } = splitPath(f.name);
@@ -127,7 +127,7 @@ async function openDialog({ title, exts }) {
   const search = h('input', { type: 'search', class: 'lab-input wide', placeholder: 'Search files', 'aria-label': 'Search files' });
   const list = h('div', { class: 'lab-files', role: 'table' }, h('p', { class: 'lab-note pad' }, 'Loading'));
   const body = h('div', { class: 'lab-stack' }, search, list);
-  const m = modal(title || 'Open a file', exts.length ? `${exts.map((e) => '.' + e).join(' or ')} files in your pie folder, newest first.` : 'Files in your pie folder, newest first.', body);
+  const m = modal(title || 'Open a file', exts.length ? `${exts.map((e) => '.' + e).join(' or ')} files in your theta folder, newest first.` : 'Files in your theta folder, newest first.', body);
   body.append(dropZone({ exts, onUploaded: (path) => m.finish(path) }));
   const { root, files } = await allFiles();
   const mine = files.filter((f) => !exts.length || exts.includes(splitPath(f.name).ext));
@@ -171,7 +171,7 @@ async function saveDialog({ title, exts, name }) {
     h('label', { class: 'lab-check' }, copy, h('span', null, 'Also download a copy to this computer')),
     note,
     h('div', { class: 'lab-modal-foot' }, h('span', { class: 'grow' }), cancel, save));
-  const m = modal(title || 'Save', 'Saved in your pie folder on the machine that runs the solver.', body, { width: 520 });
+  const m = modal(title || 'Save', 'Saved in your theta folder on the machine that runs the solver.', body, { width: 520 });
   cancel.addEventListener('click', () => m.finish(null));
   let confirmOverwrite = null;
   async function go() {
@@ -265,7 +265,7 @@ export function libraryPage({ openSpot, startSolve }) {
     h('section', { class: 'lab-hero lab-files-hero' },
       h('div', { class: 'lab-hero-text' },
         h('h2', null, 'Your files'),
-        h('p', null, 'Solved hands, spots and hand histories, kept in the pie folder of the machine that runs the solver. Open one to continue where you left off, or drop files from this computer.'),
+        h('p', null, 'Solved hands, spots and hand histories, kept in the theta folder of the machine that runs the solver. Open one to continue where you left off, or drop files from this computer.'),
         h('div', { class: 'row' }, saveNow, run ? h('span', { class: 'lab-note' }, `On screen: ${run.spot.name}`) : null)),
       dropZone({ onUploaded: () => load(), label: 'Drop hands, spots or hand histories here, or browse this computer' })),
     h('div', { class: 'lab-files-bar' }, search, tabs),

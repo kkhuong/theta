@@ -15,7 +15,7 @@ async function libraryFile() {
     if (chosen) return chosen;
   } catch { /* none */ }
   const info = await fs.info();
-  return joinPath(info.workspace, 'pie-ranges.json', info.separator);
+  return joinPath(info.workspace, 'theta-ranges.json', info.separator);
 }
 
 export function rangesPage() {

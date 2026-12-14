@@ -241,7 +241,14 @@ pub(super) fn walk(
                         Some(b) => b,
                         None => &mut a.regrets,
                     };
-                    let mask = a.lock.as_deref().map(|l| &l.mask[..]);
+                    // Hands that do not learn: a `lock_strategy` mask, else the Pio-style
+                    // `combo_lock` bytes (theta-upi's `combo_lock_node`: a nonzero byte freezes
+                    // the combo, which keeps playing its regret match).
+                    let combo_mask = match (&a.lock, &a.combo_lock) {
+                        (None, Some(cl)) => Some(combo_lock_mask(&a.board, &g.hands[p], cl)),
+                        _ => None,
+                    };
+                    let mask = a.lock.as_deref().map(|l| &l.mask[..]).or(combo_mask.as_deref());
                     for (rrow, crow) in regrets.chunks_exact_mut(n).zip(cfv.chunks_exact(n)) {
                         match mask {
                             None => {
@@ -420,6 +427,23 @@ pub(super) fn br_walk(g: &Tables, node: &Node, trav: usize, reach_o: &[f32], pay
             }
         }
     }
+}
+
+/// Hands frozen by a Pio-style `combo_lock` (1326 bytes in combo order; on the river in
+/// strength order, as `eval::river_lock_scatter` stores them).
+fn combo_lock_mask(board: &[Card], hands: &[(Card, Card)], bytes: &[u8]) -> Vec<bool> {
+    let pos = (board.len() == 5).then(|| crate::eval::river_strength_pos(board));
+    hands
+        .iter()
+        .map(|&(a, b)| {
+            let i = crate::cards::combo_index(a, b);
+            let k = match &pos {
+                Some(pos) => pos[i] as usize,
+                None => i,
+            };
+            bytes.get(k).is_some_and(|&x| x != 0)
+        })
+        .collect()
 }
 
 /// `average_into` of a node's strategy sums, f32 or 16-bit.
@@ -894,6 +918,27 @@ mod tests {
             })
         };
         assert!(run(1) == run(4));
+    }
+
+    #[test]
+    fn pio_combo_lock_freezes_only_those_combos() {
+        let mut g = turn_game();
+        let (n, first) = {
+            let Node::Action(a) = &mut g.root else { panic!() };
+            let n = g.t.hands[0].len();
+            let (c1, c2) = g.t.hands[0][0];
+            let mut bytes = vec![0u8; crate::cards::NUM_COMBOS];
+            bytes[crate::cards::combo_index(c1, c2)] = 1;
+            a.combo_lock = Some(bytes);
+            (n, 0)
+        };
+        for _ in 0..5 {
+            g.iterate();
+        }
+        let Node::Action(a) = &g.root else { panic!() };
+        let n_act = a.actions.len();
+        assert!((0..n_act).all(|i| a.regrets[i * n + first] == 0.0 && a.strat_sum[i * n + first] == 0.0));
+        assert!((0..n_act).any(|i| a.regrets[i * n + 1] != 0.0));
     }
 
     #[test]

@@ -54,6 +54,7 @@ wire it into theta-api as an operation (e.g. `multiway_solve`) as is.
   "locks": [{"line": "x-b3", "player": "CO",            // node locks (below)
              "strategy": {"x": "AA,KK", "b9": "QQ:0.5"}, "combos": null, "until_iteration": null}],
   "detail_depth": 1,                      // per-combo strategies for nodes this shallow
+  "lines": ["x-x-x-/Ah"],                 // full reports of these decisions (any street)
   "hand_evs": false                       // per-combo EV at the root, per player
 }
 ```
@@ -95,9 +96,13 @@ wall time on a loaded machine is longer. A real solve is refused before allocati
   would gain by best-responding to the others' average strategies; % of pot too for chip EV), `combos`,
   optional `hand_evs`.
 - `nodes[]`: every decision on the first street: `path` (`x` check, `c` call, `f` fold, `b<total>` bet or
-  raise to that street total), `player`, `pot`, `actions`, `range_frequencies` (weighted by the
-  starting range), and for nodes at depth < `detail_depth`: `strategy` per combo and `classes` per hand class
-  (`{"AKs": {"combos": 4, "strategy": [...]}}`, weighted by the starting range).
+  raise to that street total, `/Kh` a dealt card), `player`, `pot`, `actions`, `frequencies` (weighted by the
+  acting player's range at that node, i.e. its starting range times its own strategy along the path, with
+  dealt cards removed), `range_combos` (each player's range size there), and for nodes at depth <
+  `detail_depth`: `strategy` per combo (combos still in the range) and `classes` per hand class
+  (`{"AKs": {"combos": 3.2, "strategy": [...]}}`, weighted the same way).
+- `lines[]`: the same full report for every path in the input's `"lines": ["x-x-x-/Ah-b4", ...]`, any street
+  (a chance node reports its `cards`, an end of hand `terminal`).
 - `convergence[]`: max gain per check; `iterations`, `seconds`, `cpu_seconds`, `memory_mb`,
   `action_nodes`, `terminals`, `evaluator`, `algorithm`.
 

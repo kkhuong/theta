@@ -38,20 +38,20 @@ const TRACKER_DEFAULTS = { type: 'PT4', host: 'localhost', port: 5432, username:
 /** The tracker database settings without a password, which this page never stores. */
 export const trackerSettings = () => ({ ...TRACKER_DEFAULTS, ...(prefs.get('tracker') || {}) });
 
-/** The ranges library file: the preference, else pie-ranges.json in the workspace directory. */
+/** The ranges library file: the preference, else theta-ranges.json in the workspace directory. */
 export async function rangesLibraryPath() {
   const chosen = prefs.get('rangesLibrary');
   if (chosen) return chosen;
   const info = await fs.info();
-  return joinPath(info.workspace, 'pie-ranges.json', info.separator);
+  return joinPath(info.workspace, 'theta-ranges.json', info.separator);
 }
 
-/** The structure library file: the preference, else pie-structures.json in the workspace directory. */
+/** The structure library file: the preference, else theta-structures.json in the workspace directory. */
 export async function structuresLibraryPath() {
   const chosen = prefs.get('structureLibrary');
   if (chosen) return chosen;
   const info = await fs.info();
-  return joinPath(info.workspace, 'pie-structures.json', info.separator);
+  return joinPath(info.workspace, 'theta-structures.json', info.separator);
 }
 
 /** The arguments a new hand starts from: HRC's "Default Hand Config", if one is set and readable. */
@@ -356,10 +356,10 @@ function directoriesPage(save) {
   const dir = (title) => () => pickFile({ mode: 'dir', title });
   const start = pathField('File dialogs start in', prefs.get('lastDir'), 'The folder used last; empty for the workspace directory. It follows every file that is opened or saved.', dir('File dialogs start in'));
   const histories = pathField('Hand-history folder', prefs.get('importDir'), 'Where "Import from Hand History Files" starts; empty for the folder used last.', dir('Hand-history folder'));
-  const structures = pathField('Structure library file', prefs.get('structureLibrary'), 'The custom structures of the hand setup and the Structure Manager, in HRC\'s format (its structuredata/custom.json can be used directly). Empty: pie-structures.json in the workspace directory.',
-    () => pickFile({ mode: 'save', title: 'Structure library file', okLabel: 'Use this file', filters: [{ label: 'Structure libraries', ext: ['json'] }], name: 'pie-structures.json', confirmReplace: false }));
-  const ranges = pathField('Ranges library file', prefs.get('rangesLibrary'), 'The saved ranges of the Saved Ranges manager, in HRC\'s format (its rangesdata/custom.json). Empty: pie-ranges.json in the workspace directory.',
-    () => pickFile({ mode: 'save', title: 'Ranges library file', okLabel: 'Use this file', filters: [{ label: 'Ranges libraries', ext: ['json'] }], name: 'pie-ranges.json', confirmReplace: false }));
+  const structures = pathField('Structure library file', prefs.get('structureLibrary'), 'The custom structures of the hand setup and the Structure Manager, in HRC\'s format (its structuredata/custom.json can be used directly). Empty: theta-structures.json in the workspace directory.',
+    () => pickFile({ mode: 'save', title: 'Structure library file', okLabel: 'Use this file', filters: [{ label: 'Structure libraries', ext: ['json'] }], name: 'theta-structures.json', confirmReplace: false }));
+  const ranges = pathField('Ranges library file', prefs.get('rangesLibrary'), 'The saved ranges of the Saved Ranges manager, in HRC\'s format (its rangesdata/custom.json). Empty: theta-ranges.json in the workspace directory.',
+    () => pickFile({ mode: 'save', title: 'Ranges library file', okLabel: 'Use this file', filters: [{ label: 'Ranges libraries', ext: ['json'] }], name: 'theta-ranges.json', confirmReplace: false }));
   save.push(async () => {
     for (const [f, label] of [[start, 'File dialogs start in'], [histories, 'Hand-history folder']]) {
       const path = f.value();

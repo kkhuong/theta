@@ -1,0 +1,270 @@
+//! The one place theta-api talks to the postflop engine.
+//!
+//! Everything goes through theta-upi's PioSOLVER-style command interpreter (`Session`), the
+//! same code the `theta-upi` binary runs, as UPI text: `set_range`, `build_tree`, `go`,
+//! `show_strategy`, `calc_ev`, ... The replies are Pio's documented formats (rows of 1326
+//! numbers in Pio's hand order, `EV OOP: x` lines). Speaking the command language keeps this
+//! adapter independent of theta-postflop's internals, which change while its solver is tuned;
+//! a reply format is the only contract.
+
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use theta_upi::{Outcome, Session};
+
+pub(crate) const NUM_COMBOS: usize = 1326;
+
+/// One engine session: one tree at a time, as in Pio.
+pub(crate) struct Engine {
+    session: Session,
+    /// A command panicked: the session may be half way through a change; refuse further use.
+    broken: Option<String>,
+}
+
+/// What `calc_results` reports: the game value of each player (chips of the pot they win on
+/// average), each one's best-response value (MES) and the exploitability in chips.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Results {
+    pub ev: [f64; 2],
+    pub mes: [f64; 2],
+    pub exploitability: f64,
+}
+
+/// `show_node`: what kind of node a path names.
+#[derive(Clone, Debug)]
+pub(crate) enum NodeKind {
+    /// A decision of player 0 (OOP) or 1 (IP).
+    Decision { player: usize, board: String, pot: f64, invested: [f64; 2] },
+    Chance { board: String },
+    End { what: String },
+}
+
+impl Engine {
+    pub fn new() -> Self {
+        Engine { session: Session::new(), broken: None }
+    }
+
+    /// Runs one UPI line and returns its reply. A reply line that starts with `ERROR` is an
+    /// error. A panic inside the interpreter (a command whose Pio behaviour is not ported) is
+    /// an error too, and the session is not used again.
+    pub fn cmd(&mut self, line: &str) -> Result<String, String> {
+        let reply = self.raw(line)?;
+        if let Some(e) = reply.lines().find(|l| l.starts_with("ERROR")) {
+            return Err(e.trim_start_matches("ERROR:").trim().to_string());
+        }
+        Ok(reply)
+    }
+
+    /// One UPI line, reply as it is (errors included); `None` for `exit`.
+    pub fn raw(&mut self, line: &str) -> Result<String, String> {
+        if let Some(why) = &self.broken {
+            return Err(format!("this postflop session stopped working after an internal error ({why}); start a new one"));
+        }
+        let session = &mut self.session;
+        match catch_unwind(AssertUnwindSafe(|| session.execute(line))) {
+            Ok(Outcome::Reply(text)) => Ok(text),
+            Ok(Outcome::Silent) | Ok(Outcome::Exit) => Ok(String::new()),
+            Err(panic) => {
+                let detail = panic
+                    .downcast_ref::<String>()
+                    .cloned()
+                    .or_else(|| panic.downcast_ref::<&str>().map(|s| s.to_string()))
+                    .unwrap_or_else(|| "no message".into());
+                let first = line.split_whitespace().next().unwrap_or("").to_string();
+                self.broken = Some(format!("{first}: {detail}"));
+                Err(format!("the engine cannot do \"{first}\" yet: {detail}"))
+            }
+        }
+    }
+
+    /// A reply of rows of numbers (`nan` included), one row per line.
+    pub fn rows(&mut self, line: &str) -> Result<Vec<Vec<f64>>, String> {
+        let reply = self.cmd(line)?;
+        Ok(reply
+            .lines()
+            .filter(|l| !l.trim().is_empty())
+            .map(|l| l.split_whitespace().map(|t| t.parse::<f64>().unwrap_or(f64::NAN)).collect())
+            .collect())
+    }
+
+    /// The 1326 hand names in Pio's order (`show_hand_order`).
+    pub fn hand_order(&mut self) -> Result<Vec<String>, String> {
+        let names: Vec<String> = self.cmd("show_hand_order")?.split_whitespace().map(String::from).collect();
+        if names.len() != NUM_COMBOS {
+            return Err(format!("show_hand_order gave {} hands", names.len()));
+        }
+        Ok(names)
+    }
+
+    pub fn results(&mut self) -> Result<Results, String> {
+        let text = self.cmd("calc_results")?;
+        let mut r = Results::default();
+        for line in text.lines() {
+            let Some((key, value)) = line.rsplit_once(':') else { continue };
+            let Ok(v) = value.trim().parse::<f64>() else { continue };
+            match key.trim() {
+                "EV OOP" => r.ev[0] = v,
+                "EV IP" => r.ev[1] = v,
+                "OOP's MES" => r.mes[0] = v,
+                "IP's MES" => r.mes[1] = v,
+                "Exploitable for" => r.exploitability = v,
+                _ => {}
+            }
+        }
+        Ok(r)
+    }
+
+    /// Runs `steps` more iterations and waits for them.
+    pub fn iterate(&mut self, steps: u64) -> Result<(), String> {
+        self.cmd(&format!("go {steps} steps"))?;
+        self.cmd("wait_for_solver")?;
+        Ok(())
+    }
+
+    pub fn iterations(&mut self) -> Result<u64, String> {
+        self.cmd("show_iters")?.trim().parse::<u64>().map_err(|e| format!("show_iters: {e}"))
+    }
+
+    pub fn children(&mut self, path: &str) -> Result<Vec<String>, String> {
+        let text = self.cmd(&format!("show_children {path}"))?;
+        Ok(text
+            .lines()
+            .filter(|l| !l.trim().is_empty())
+            .map(|l| l.trim().rsplit(':').next().unwrap_or("").to_string())
+            .collect())
+    }
+
+    /// The node at `path`. The root prints Pio's multi-line form; others one line
+    /// (`IP_DEC <board> pot P invested a b`, `CHANCE <board> n cards`, `END_NODE ...`).
+    pub fn node(&mut self, path: &str, root_pot: f64, root_board: &str) -> Result<NodeKind, String> {
+        let text = self.cmd(&format!("show_node {path}"))?;
+        let lines: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+        let body = lines.get(1).copied().unwrap_or("");
+        let words: Vec<&str> = body.split_whitespace().collect();
+        let player = match words.first().copied() {
+            Some("OOP_DEC") => 0,
+            Some("IP_DEC") => 1,
+            Some("CHANCE") => return Ok(NodeKind::Chance { board: words.get(1).unwrap_or(&"").to_string() }),
+            Some(_) => return Ok(NodeKind::End { what: body.to_string() }),
+            None => return Err(format!("show_node {path}: no reply")),
+        };
+        if words.len() >= 6 && words[2] == "pot" {
+            let n = |i: usize| words[i].parse::<f64>().map_err(|e| format!("show_node {path}: {e}"));
+            return Ok(NodeKind::Decision {
+                player,
+                board: words[1].to_string(),
+                pot: n(3)?,
+                invested: [n(5)?, n(6)?],
+            });
+        }
+        // The root: nothing invested yet.
+        Ok(NodeKind::Decision { player, board: root_board.to_string(), pot: root_pot, invested: [0.0, 0.0] })
+    }
+}
+
+// ------------------------------------------------------------ the engine itself (fast kernel)
+//
+// What UPI has no command for goes to theta-postflop's `Game` directly, through theta-upi's
+// `Session::with_game`: the fast DCFR kernel (`Game::iterate`), its exploitability, terminal
+// payoffs (ICM, bounties), strategy locks, live bet caps and the estimate before building.
+
+use theta_upi::theta_postflop::{self as tp, Game};
+
+pub(crate) use tp::estimate::Estimate;
+pub(crate) use tp::payoff::{OutcomeValues, Terminal, TerminalKind};
+pub(crate) use tp::tree::StreetCaps;
+
+impl Engine {
+    fn game<R>(&self, f: impl FnOnce(&mut Game) -> R) -> Result<R, String> {
+        self.session.with_game(f).ok_or_else(|| "no postflop tree is built (or the solver is running)".to_string())
+    }
+
+    /// Memory and time of the tree the current settings would build, without building it.
+    pub fn estimate(&mut self, threads: usize, target_pct: f64) -> Result<Estimate, String> {
+        let cfg = self.session.tree_config_mut().clone();
+        tp::estimate::estimate(&cfg, self.session.ranges(), threads, target_pct)
+    }
+
+    /// Live bet caps for the next `build_tree`.
+    pub fn set_caps(&mut self, caps: StreetCaps) {
+        self.session.tree_config_mut().caps = caps;
+    }
+
+    /// `n` iterations of theta's fast DCFR kernel on `threads` threads (0: all).
+    pub fn fast_iterate(&self, n: u64, threads: usize) -> Result<(), String> {
+        let mut b = rayon::ThreadPoolBuilder::new();
+        if threads > 0 {
+            b = b.num_threads(threads);
+        }
+        let pool = b.build().map_err(|e| e.to_string())?;
+        self.game(|g| {
+            pool.install(|| {
+                for _ in 0..n {
+                    g.iterate();
+                }
+            })
+        })
+    }
+
+    /// Game values, best-response values and exploitability on the fast walk (chips, or the
+    /// payoff's units), and each player's own gap.
+    pub fn fast_results(&self, threads: usize) -> Result<(Results, [f64; 2]), String> {
+        let mut b = rayon::ThreadPoolBuilder::new();
+        if threads > 0 {
+            b = b.num_threads(threads);
+        }
+        let pool = b.build().map_err(|e| e.to_string())?;
+        self.game(|g| {
+            pool.install(|| {
+                let ev = g.ev_fast();
+                let (e, br) = g.exploitability_fast();
+                let gaps = if g.payoff.is_some() { g.exploitability_per_player() } else { [br[0] - ev[0], br[1] - ev[1]] };
+                (Results { ev, mes: br, exploitability: e }, gaps)
+            })
+        })
+    }
+
+    /// Pays every terminal `value(terminal)`: `[player][OOP wins, IP wins, split]`.
+    pub fn set_terminal_values(&self, start: [f64; 2], value: impl FnMut(&Terminal) -> OutcomeValues) -> Result<(), String> {
+        self.game(|g| g.set_terminal_values(start, value))?
+    }
+
+    pub fn rake_folds(&self, on: bool) -> Result<(), String> {
+        self.game(|g| g.rake_folds = on)
+    }
+
+    /// Locks the decision at `path` for the fast kernel: `rows` are the action-major strategy
+    /// rows in Pio's 1326-hand order (`show_strategy`), `mask` the hands to lock (all if None).
+    pub fn fast_lock(&self, path: &str, rows: &[Vec<f64>], mask: Option<&[bool]>) -> Result<(), String> {
+        self.game(|g| {
+            let node = tp::tree::find(&g.root, path)?;
+            let tp::Node::Action(a) = node else { return Err(format!("{path} is not a decision")) };
+            let hands = g.t.hands[a.player].clone();
+            let n = hands.len();
+            let n_act = a.actions.len();
+            if rows.len() != n_act {
+                return Err(format!("{} strategy rows for {n_act} actions", rows.len()));
+            }
+            let mut st = vec![0f32; n_act * n];
+            let mut m = vec![false; n];
+            for (h, &(c1, c2)) in hands.iter().enumerate() {
+                let i = tp::cards::combo_index(c1, c2);
+                for k in 0..n_act {
+                    st[k * n + h] = rows[k][i].max(0.0) as f32;
+                }
+                m[h] = mask.is_none_or(|mask| mask[i]);
+                if m[h] && (0..n_act).map(|k| st[k * n + h]).sum::<f32>() <= 0.0 {
+                    // A hand the rows leave empty plays the first action.
+                    st[h] = 1.0;
+                }
+            }
+            g.lock_strategy(path, &st, Some(&m))
+        })?
+    }
+
+    pub fn fast_unlock(&self, path: &str) -> Result<bool, String> {
+        self.game(|g| g.unlock_strategy(path))?
+    }
+
+    pub fn iteration(&self) -> Result<u64, String> {
+        self.game(|g| g.iteration as u64)
+    }
+}

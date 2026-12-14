@@ -18,7 +18,7 @@ Usage:
                                    HTTP/JSON API and the web GUI (default 127.0.0.1:8787; port 0 picks a free one).
                                    --compat hrc reproduces HRC's own bugs (as THETA_COMPAT=hrc does; README
                                    \"Known bugs and differences\"); the default is the fixed behaviour.
-                                   Every file the server reads or writes is in DIR (default ~/pie; --workspace
+                                   Every file the server reads or writes is in DIR (default ~/theta; --workspace
                                    is the old name): the file dialogs cannot leave it, requests naming a
                                    file elsewhere are refused, unsaved hands go to DIR/work and temporary
                                    files to DIR/tmp.
@@ -46,7 +46,7 @@ HTTP API:
   GET  /                           the GUI
 ";
 
-/// Every file of the server in one directory: `dir`, or `~/pie`.
+/// Every file of the server in one directory: `dir`, or `~/theta`.
 fn confine(dir: Option<&str>, announce: bool) -> Result<(), String> {
     let root = theta_server::files::confine_to(dir.map_or_else(theta_server::files::default_root, std::path::PathBuf::from))?;
     if announce {
