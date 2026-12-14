@@ -2,18 +2,19 @@
 
 Exact-cards multiway postflop solver: 3 players (2 and 4 work too, 4 only for small ranges), any street
 (flop, turn or river), unequal stacks with side pots, rake, live bet caps (Washington), and every
-tournament payoff theta-core has: chip EV, ICM, MTT ICM, FGS, knockout and progressive bounties.
+tournament payoff theta-core has: chip EV, ICM, MTT ICM, satellites, FGS, knockout and progressive bounties.
 
 No card abstraction: every combo of every player is its own hand, card removal between all players is
-exact (including the folded players' cards). No suit isomorphism yet.
+exact (including the folded players' cards). Suit-isomorphic turn and river cards are solved once.
 
 ## Use
 
     cargo run --release -p theta-multiway --example solve -- spot.json      # or JSON text, or - for stdin
 
 From Rust: `theta_multiway::solve(args: serde_json::Value) -> Result<Value, String>`, and
-`theta_multiway::schema()` for the JSON Schema of the arguments (MCP / HTTP tool definitions). The api crate can
-wire it into theta-api as an operation (e.g. `multiway_solve`) as is. Lower level: `json::parse` (arguments ->
+`theta_multiway::schema()` for the JSON Schema of the arguments (MCP / HTTP tool definitions). theta-api exposes it as
+the operation `postflop_solve_multiway` (CLI `theta --json call postflop_solve_multiway @spot.json`, HTTP, MCP;
+`docs/USAGE.md` section 10). Lower level: `json::parse` (arguments ->
 tree config, ranges, payoff model), `Game::new` / `iterate` / `mccfr` / `exploitability` / `lock` / `unlock` /
 `node_ev`, `solver::estimate`.
 
@@ -44,12 +45,13 @@ tree config, ranges, payoff model), `Game::new` / `iterate` / `mccfr` / `exploit
   //  {"model": "icm", "payouts": [50, 30, 20], "bounty": {"type": "knockout", "amount": 10}}
   //  {"model": "icm", "payouts": [...], "bounty": {"type": "progressive", "bounties": [...], "factor": 0.5}}
   //  {"model": "mtt_icm", "payouts": [...], "other_stacks": [...], "method": "auto"}
+  //  {"model": "satellite", "seats": 3, "seat_value": 100, "extra": [...], "other_stacks": [...]}
   //  {"model": "fgs", "payouts": [...], "depth": 1}
   "others": [40, 25],                     // stacks of the other seats (ICM): table = players, then others
   "table_stacks": null,                   // or: every seat's stack, with "seat" on each player
   "blinds": {"big_blind": 1, "small_blind": 0.5, "ante": 0},   // FGS only (next hands)
   "iterations": 1000, "target_exploitability": 0.3, "check_every": 25,
-  "algorithm": "dcfr",                    // dcfr (default), cfr+, linear, vanilla, mccfr
+  "algorithm": "dcfr",                    // dcfr (default), cfr+, pcfr+, linear, vanilla, mccfr
   "mccfr_samples": 10000,                 // mccfr: deals per player per "iteration"
   "evaluator": "fast",                    // fast (default), general, brute
   "memory_limit_mb": null,                // refuse above this (default: 1/4 of RAM on macOS, 1/2 of available on Linux)
@@ -60,6 +62,7 @@ tree config, ranges, payoff model), `Game::new` / `iterate` / `mccfr` / `exploit
              "strategy": {"x": "AA,KK", "b9": "QQ:0.5"}, "combos": null, "until_iteration": null}],
   "detail_depth": 1,                      // per-combo strategies for nodes this shallow
   "lines": ["x-x-x-/Ah"],                 // full reports of these decisions (any street)
+  "isomorphism": true,                    // solve suit-isomorphic cards once (off with locks or mccfr)
   "hand_evs": false                       // per-combo EV at the root, per player
 }
 ```
@@ -149,9 +152,10 @@ benchmarked against it:
   0.29% at 29 s) and DCFR runs on every core while MCCFR here is single-threaded. MCCFR's strategies also carry
   sampling noise. So DCFR is the default; MCCFR (one "iteration" = `mccfr_samples` deals per player, default 10000)
   may pay off on trees too big to traverse often.
-- `algorithm` also offers CFR+ / linear / vanilla CFR schedules. On the
-  tiny 3-way test spot (3 hand classes each) after 4000 iterations the largest gain was DCFR 1.17%, CFR+ 1.24%,
-  linear CFR 6.3%, vanilla CFR 4.8% of the pot: DCFR stays the default.
+- `algorithm` also offers CFR+, predictive CFR+ (`pcfr+`, Farina, Kroer & Sandholm 2021), linear and vanilla CFR.
+  On the tiny 3-way test spot (3 hand classes each) after 4000 iterations the largest gain was DCFR 1.17%,
+  CFR+ 1.24%, PCFR+ 1.67%, linear CFR 6.3%, vanilla CFR 4.8% of the pot; on the river benchmark after 250
+  iterations DCFR 0.29%, PCFR+ 0.57%. DCFR stays the default.
 
 **Multiplayer CFR has no Nash guarantee.** Average strategies of CFR in a 3-player game converge to a
 coarse correlated equilibrium, not necessarily to a Nash equilibrium. theta-multiway therefore measures
@@ -203,7 +207,14 @@ end state once.
 - Bet totals are rounded to `round_to` chips (default 1, like the HU engine): give stacks in chips, or
   set `round_to` (e.g. 0.1 for stacks in big blinds).
 - Values are per dealt combination of hands (all players' starting ranges, exact card removal).
-- No suit isomorphism yet. Regrets and strategy sums are f32, or 16-bit (`compress`: i16 regrets and u16
+- Suit isomorphism (`"isomorphism"`, on by default): at a chance node, a card that is the mirror of an earlier
+  card under a swap of two suits that fixes the board and every range (e.g. clubs and hearts on Ks8s4s7d with
+  suit-symmetric ranges) is not solved: its value is its representative's with the hands' suits swapped (as
+  postflop-solver). Exact: with and without it the values agree to 7 decimals for the first iterations, and to
+  1e-3 later (f32 rounding). Flop trees (the flop benchmark's tree): monotone Ks8s4s 3.5x fewer decisions and
+  memory (850k -> 245k decisions), two-tone Ks8s4d 1.7x, rainbow Ks8d4c ~1x. Off with node
+  locks and MCCFR; `lines` through a mirrored card name its representative.
+- Regrets and strategy sums are f32, or 16-bit (`compress`: i16 regrets and u16
   strategy sums with one scale per decision, as postflop-solver; half the memory of the solver state; on the river
   benchmark it converged as well as f32: max gain 0.26% vs 0.29% of the pot after 250 iterations, EVs within
   0.006 bb). MCCFR needs f32.
@@ -224,6 +235,8 @@ end state once.
   every terminal of a river tree with side pots and random reaches;
 - a tiny 3-way river solve gives the same values with the brute-force evaluator; chip EV values sum to
   the pot; best-response gains are real (installing the BR earns them);
+- a 3-way turn solve (chance node, card removal across streets) gives the same values and gains with the
+  brute-force evaluator, for chip EV and for ICM;
 - a third player who folds at once leaves the heads-up game: equal to theta-postflop to ~1e-6 chips;
 - side pots, uncalled bets, ties (exact stacks, `busted_by`); rake 10% capped, uncontested pots raked,
   rake 0 = no rake;
@@ -236,6 +249,7 @@ end state once.
   learning; `until_iteration` unlocks and continues;
 - `lines` reports a turn decision after a dealt card; node EVs add up to the pot; the root's EVs equal the players';
 - 16-bit storage gives the same values as f32 to within 1% of the pot;
+- suit isomorphism (Ks8s4s7d) gives the same values and gains as the full tree, with fewer decisions;
 - `schema()` lists every top-level key.
 
 ## Credits

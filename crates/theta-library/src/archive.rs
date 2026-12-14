@@ -507,6 +507,7 @@ fn equity_document(hand: &Hand, factor: f64) -> Result<Option<Gson>, String> {
     let tree = hand.tree;
     let payouts = match tree.model() {
         EquityModel::ChipEv { .. } => return Ok(None),
+        EquityModel::Milestone { .. } => return Err("HRC's JSON export has no milestone satellites".into()),
         EquityModel::Icm { payouts, .. } | EquityModel::MttIcm { payouts, .. } | EquityModel::Fgs { payouts, .. } => payouts,
     };
     let n = tree.setup().players();

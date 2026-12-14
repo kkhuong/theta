@@ -34,6 +34,9 @@ pub struct Ctx {
     pub zero_strength: Vec<u16>,
     /// Hands in their own order (all strengths 0 at a fold).
     pub natural: Vec<Vec<u32>>,
+    /// `[player][swap][hand]` -> the hand with the suits swapped (u32::MAX if it can't be dealt); empty
+    /// for swaps the ranges don't allow.
+    pub perm: Vec<Vec<Vec<u32>>>,
 }
 
 /// Size and cost of a solve, known before allocating it.
@@ -54,6 +57,22 @@ pub struct Estimate {
 /// CPU seconds per work unit (one card step of the fast showdown for one hand, ~15 flops), calibrated
 /// on an M3 Pro (river_srp3 benchmark: 0.112 s CPU per iteration; see results/multiway_2026-12-14.md).
 pub const UNIT_SECONDS: f64 = 7.5e-9;
+
+/// The suit swaps allowed by `cfg.iso_swaps` under which every range is invariant.
+pub fn range_swaps(cfg: &TreeConfig, ranges: &[Vec<f32>]) -> [bool; 6] {
+    let cc = combo_cards_table();
+    let ct = crate::showdown::combo_table();
+    std::array::from_fn(|sw| {
+        cfg.iso_swaps[sw]
+            && ranges.iter().all(|r| {
+                (0..1326).all(|c| {
+                    let (a, b) = cc[c];
+                    let d = ct[crate::tree::swap_card(a, sw) as usize][crate::tree::swap_card(b, sw) as usize] as usize;
+                    r[c] == r[d]
+                })
+            })
+    })
+}
 
 fn prepare(cfg: &TreeConfig, ranges: &[Vec<f32>]) -> Result<(u64, Vec<Vec<u16>>, Vec<Vec<f32>>, crate::tree::Built), String> {
     let n = cfg.players();
@@ -89,7 +108,9 @@ fn prepare(cfg: &TreeConfig, ranges: &[Vec<f32>]) -> Result<(u64, Vec<Vec<u16>>,
         hands.push(h);
         init.push(w);
     }
-    let built = build(cfg, 50_000_000)?;
+    let mut cfg = cfg.clone();
+    cfg.iso_swaps = range_swaps(&cfg, ranges);
+    let built = build(&cfg, 50_000_000)?;
     Ok((board_mask, hands, init, built))
 }
 
@@ -208,6 +229,8 @@ struct Disc {
     strat: f32,
     /// CFR+: regrets floored at 0 after the update.
     plus: bool,
+    /// Predictive: keep the instantaneous regrets for the next strategy.
+    pred: bool,
 }
 
 /// Regret / averaging schedule.
@@ -223,6 +246,9 @@ pub enum Algorithm {
     Vanilla,
     /// External-sampling Monte Carlo CFR (one sampled deal per traverser per sample; for comparison).
     Mccfr,
+    /// Predictive CFR+ (Farina, Kroer & Sandholm 2021): regret matching on regrets + the last instantaneous
+    /// regrets, regrets floored at 0, quadratic averaging.
+    PcfrPlus,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -308,6 +334,8 @@ impl Game {
             return Err("one range per player".into());
         }
         let (board_mask, hands, init, built) = prepare(&cfg, ranges)?;
+        let mut cfg = cfg;
+        cfg.iso_swaps = range_swaps(&cfg, ranges);
         let est = estimate_built(&built, &hands, payoff);
         let packed = compress.unwrap_or(est.bytes > max_memory && est.bytes_packed <= max_memory);
         let mem = if packed { est.bytes_packed } else { est.bytes };
@@ -370,6 +398,31 @@ impl Game {
         }
         let folded = built.ends.iter().map(|k| k.folded.clone()).collect();
         let natural = hands.iter().map(|h| (0..h.len() as u32).collect()).collect();
+        let swaps = range_swaps(&cfg, ranges);
+        let ctab = crate::showdown::combo_table();
+        let perm = hands
+            .iter()
+            .map(|h| {
+                let mut index = vec![u32::MAX; 1326];
+                for (i, &c) in h.iter().enumerate() {
+                    index[c as usize] = i as u32;
+                }
+                (0..6)
+                    .map(|sw| {
+                        if !swaps[sw] {
+                            return vec![];
+                        }
+                        h.iter()
+                            .map(|&c| {
+                                let (a, b) = cc[c as usize];
+                                let d = ctab[crate::tree::swap_card(a, sw) as usize][crate::tree::swap_card(b, sw) as usize];
+                                index[d as usize]
+                            })
+                            .collect()
+                    })
+                    .collect()
+            })
+            .collect();
         Ok(Game {
             ctx: Ctx {
                 n,
@@ -384,6 +437,7 @@ impl Game {
                 kind,
                 zero_strength: vec![0; 1326],
                 natural,
+                perm,
             },
             root,
             iterations: 0,
@@ -398,6 +452,7 @@ impl Game {
     /// External-sampling MCCFR: `samples` sampled deals per player (opponents' actions and chance
     /// cards sampled, every action of the traverser explored). Single-threaded.
     pub fn mccfr(&mut self, samples: usize, rng: &mut u64) {
+        assert!(!self.ctx.cfg.iso_swaps.iter().any(|&x| x), "MCCFR needs a tree without suit isomorphism");
         let n = self.ctx.n;
         let cc = combo_cards_table();
         let cum: Vec<Vec<f32>> = self.ctx.init.iter().map(|w| w.iter().scan(0f32, |a, &x| { *a += x; Some(*a) }).collect()).collect();
@@ -444,10 +499,11 @@ impl Game {
         let ta = (t - 1.0).max(0.0).powf(1.5);
         let lin = (t - 1.0) / t;
         let d = match self.algorithm {
-            Algorithm::Dcfr => Disc { pos: ta / (ta + 1.0), neg: 0.5, strat: lin * lin, plus: false },
-            Algorithm::CfrPlus => Disc { pos: 1.0, neg: 1.0, strat: lin, plus: true },
-            Algorithm::Linear => Disc { pos: lin, neg: lin, strat: lin, plus: false },
-            Algorithm::Vanilla | Algorithm::Mccfr => Disc { pos: 1.0, neg: 1.0, strat: 1.0, plus: false },
+            Algorithm::Dcfr => Disc { pos: ta / (ta + 1.0), neg: 0.5, strat: lin * lin, plus: false, pred: false },
+            Algorithm::CfrPlus => Disc { pos: 1.0, neg: 1.0, strat: lin, plus: true, pred: false },
+            Algorithm::Linear => Disc { pos: lin, neg: lin, strat: lin, plus: false, pred: false },
+            Algorithm::Vanilla | Algorithm::Mccfr => Disc { pos: 1.0, neg: 1.0, strat: 1.0, plus: false, pred: false },
+            Algorithm::PcfrPlus => Disc { pos: 1.0, neg: 1.0, strat: lin * lin, plus: true, pred: true },
         };
         let reach: Vec<Vec<f32>> = self.ctx.init.clone();
         for trav in 0..self.ctx.n {
@@ -715,12 +771,7 @@ fn cfr(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[Vec<f32>], out: &mut [f
                     }
                     v
                 });
-            out.fill(0.0);
-            for v in results {
-                for (o, x) in out.iter_mut().zip(v) {
-                    *o += x;
-                }
-            }
+            chance_sum(ctx, c, trav, &results, out);
             for o in out.iter_mut() {
                 *o *= f;
             }
@@ -749,6 +800,16 @@ fn cfr(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[Vec<f32>], out: &mut [f
                     }
                 }
                 let outv: &[f32] = out;
+                if d.pred {
+                    if a.pred.len() != na * nh {
+                        a.pred = vec![0.0; na * nh];
+                    }
+                    for (i, v) in results.iter().enumerate() {
+                        for h in 0..nh {
+                            a.pred[i * nh + h] = v[h] - outv[h];
+                        }
+                    }
+                }
                 a.update(|regrets, strat_sum| {
                     for (i, v) in results.iter().enumerate() {
                         for h in 0..nh {
@@ -793,12 +854,7 @@ fn values(ctx: &Ctx, node: &Node, trav: usize, reach: &[Vec<f32>], out: &mut [f3
                     }
                     v
                 });
-            out.fill(0.0);
-            for v in results {
-                for (o, x) in out.iter_mut().zip(v) {
-                    *o += x;
-                }
-            }
+            chance_sum(ctx, c, trav, &results, out);
             for o in out.iter_mut() {
                 *o *= f;
             }
@@ -847,7 +903,7 @@ fn install_br(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[Vec<f32>], out: 
         Node::Terminal(t) => terminal(ctx, t, trav, reach, out, board),
         Node::Chance(c) => {
             let f = chance_factor(ctx, board);
-            out.fill(0.0);
+            let mut results = vec![];
             for (child, &card) in c.children.iter_mut().zip(&c.cards) {
                 let r = deal(ctx, reach, card);
                 let mut v = vec![0f32; out.len()];
@@ -855,9 +911,11 @@ fn install_br(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[Vec<f32>], out: 
                 for &h in &ctx.card_hands[trav][card as usize] {
                     v[h as usize] = 0.0;
                 }
-                for (o, x) in out.iter_mut().zip(v) {
-                    *o += x * f;
-                }
+                results.push(v);
+            }
+            chance_sum(ctx, c, trav, &results, out);
+            for o in out.iter_mut() {
+                *o *= f;
             }
         }
         Node::Action(a) => {
@@ -990,6 +1048,26 @@ fn es(ctx: &Ctx, node: &mut Node, trav: usize, deal: &[usize], used: u64, rng: &
                     }
                 }
                 es(ctx, &mut a.children[pick], trav, deal, used, rng)
+            }
+        }
+    }
+}
+
+/// Sum of a chance node's children for the traverser, adding each isomorphic card's value: the value of its
+/// representative at the hand with the suits swapped (the subtrees are mirror images).
+fn chance_sum(ctx: &Ctx, c: &crate::tree::ChanceNode, trav: usize, results: &[Vec<f32>], out: &mut [f32]) {
+    out.fill(0.0);
+    for v in results {
+        for (o, x) in out.iter_mut().zip(v) {
+            *o += x;
+        }
+    }
+    for &(_, i, sw) in &c.iso {
+        let v = &results[i as usize];
+        let perm = &ctx.perm[trav][sw as usize];
+        for (o, &q) in out.iter_mut().zip(perm) {
+            if q != u32::MAX {
+                *o += v[q as usize];
             }
         }
     }

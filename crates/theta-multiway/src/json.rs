@@ -104,6 +104,37 @@ fn equity_model(v: Option<&Value>) -> Result<(EquityModel, Option<(f64, f64)>), 
                 None,
             )
         }
+        Some("satellite") => {
+            // As the `nash` operation: flat seat prizes, ICM of the table or (with other_stacks) the field.
+            if v.get("milestone").is_some_and(|m| !m.is_null()) {
+                return Err("milestone satellites: coming (model not wired yet)".into());
+            }
+            let seats = num(v, "seats")?.unwrap_or(0.0) as usize;
+            let seat_value = num(v, "seat_value")?.unwrap_or(0.0);
+            if seats == 0 || !(seat_value.is_finite() && seat_value > 0.0) {
+                return Err("a satellite needs at least one seat and a positive seat_value".into());
+            }
+            let payouts = theta_core::satellite::payouts(seats, seat_value, &nums(v, "extra")?);
+            let other_stacks = nums(v, "other_stacks")?;
+            let bounty = bounty(v.get("bounty"))?;
+            if other_stacks.is_empty() {
+                (EquityModel::Icm { payouts, bounty }, None)
+            } else {
+                if other_stacks.iter().any(|s| !s.is_finite() || *s <= 0.0) {
+                    return Err("other_stacks must be positive numbers".into());
+                }
+                (
+                    EquityModel::MttIcm {
+                        payouts,
+                        other_stacks,
+                        bounty,
+                        other_bounty: num(v, "other_bounty")?.unwrap_or(0.0),
+                        method: theta_core::mtt_de::MttMethod::Auto,
+                    },
+                    None,
+                )
+            }
+        }
         Some("fgs") => {
             let next_level = match v.get("next_level").filter(|x| !x.is_null()) {
                 Some(l) => Some(theta_core::fgs::NextLevel {
@@ -125,7 +156,7 @@ fn equity_model(v: Option<&Value>) -> Result<(EquityModel, Option<(f64, f64)>), 
                 None,
             )
         }
-        m => return Err(format!("unknown equity model {m:?} (chip_ev, icm, mtt_icm, fgs)")),
+        m => return Err(format!("unknown equity model {m:?} (chip_ev, icm, mtt_icm, satellite, fgs)")),
     })
 }
 
@@ -185,6 +216,10 @@ pub fn parse(args: &Value) -> Result<Parsed, String> {
         caps,
         round_to: units(num(args, "round_to")?.unwrap_or(1.0)).max(1),
         sit_out,
+        // Suit isomorphism: on unless asked off, or with node locks / MCCFR (which need every card).
+        iso_swaps: [args.get("isomorphism").and_then(Value::as_bool).unwrap_or(true)
+            && args.get("locks").and_then(Value::as_array).is_none_or(|l| l.is_empty())
+            && args.get("algorithm").and_then(Value::as_str) != Some("mccfr"); 6],
     };
     // Table: the players in the hand, then the other seats (`others`: chips), unless seats are given.
     let others = nums(args, "others")?;
@@ -311,7 +346,8 @@ pub fn solve(args: Value) -> Result<Value, String> {
         "linear" => Algorithm::Linear,
         "vanilla" => Algorithm::Vanilla,
         "mccfr" => Algorithm::Mccfr,
-        a => return Err(format!("unknown algorithm '{a}' (dcfr, cfr+, linear, vanilla, mccfr)")),
+        "pcfr+" | "pcfr_plus" => Algorithm::PcfrPlus,
+        a => return Err(format!("unknown algorithm '{a}' (dcfr, cfr+, pcfr+, linear, vanilla, mccfr)")),
     };
     if args.get("estimate_only").and_then(Value::as_bool).unwrap_or(false) {
         let e = crate::solver::estimate(&parsed.cfg, &parsed.ranges, &parsed.payoff)?;
@@ -487,7 +523,7 @@ pub fn report(g: &Game, names: &[String], line: &str, full: bool) -> Result<Valu
             }
             Node::Chance(c) => {
                 let card = tok.trim_start_matches('/');
-                let i = c.cards.iter().position(|&x| crate::cards::card_str(x) == card).ok_or(format!("card '{tok}' can't be dealt in line '{line}'"))?;
+                let i = c.cards.iter().position(|&x| crate::cards::card_str(x) == card).ok_or_else(|| crate::tree::iso_error(c, card, line))?;
                 for p in 0..n {
                     for &h in &g.ctx.card_hands[p][c.cards[i] as usize] {
                         reach[p][h as usize] = 0.0;
@@ -670,7 +706,7 @@ pub fn schema() -> Value {
                 "max_bet": {"type": "number"}, "max_bet_total": {"type": "number"},
                 "max_raises_per_street": {"type": "integer"}, "bet_increment": {"type": "number"}, "min_bet": {"type": "number"}}},
             "rake": {"type": "object", "properties": {"fraction": {"type": "number"}, "cap": {"type": "number"}}},
-            "equity": {"type": "object", "description": "as the nash operation: {model: chip_ev | icm | mtt_icm | fgs, payouts, bounty, other_stacks, depth, ...}"},
+            "equity": {"type": "object", "description": "as the nash operation: {model: chip_ev | icm | mtt_icm | satellite | fgs, payouts, bounty, other_stacks, seats, seat_value, depth, ...}"},
             "others": {"type": "array", "items": {"type": "number"}, "description": "stacks of the seats not in the hand"},
             "table_stacks": {"type": "array", "items": {"type": "number"}},
             "blinds": {"type": "object", "properties": {"big_blind": {"type": "number"}, "small_blind": {"type": "number"}, "ante": {"type": "number"}}},
@@ -681,7 +717,7 @@ pub fn schema() -> Value {
             "iterations": {"type": "integer", "default": 1000},
             "target_exploitability": {"type": "number", "default": 0.3, "description": "stop when every player's gain is below this % of the pot (chip EV)"},
             "check_every": {"type": "integer", "default": 25},
-            "algorithm": {"enum": ["dcfr", "cfr+", "linear", "vanilla", "mccfr"], "default": "dcfr"},
+            "algorithm": {"enum": ["dcfr", "cfr+", "pcfr+", "linear", "vanilla", "mccfr"], "default": "dcfr"},
             "mccfr_samples": {"type": "integer", "default": 10000},
             "evaluator": {"enum": ["fast", "general", "brute"], "default": "fast"},
             "memory_limit_mb": {"type": "number"},
@@ -690,6 +726,7 @@ pub fn schema() -> Value {
             "threads": {"type": "integer"},
             "detail_depth": {"type": "integer", "default": 1},
             "lines": {"type": "array", "items": {"type": "string"}},
+            "isomorphism": {"type": "boolean", "default": true, "description": "solve suit-isomorphic cards once (off with locks or mccfr)"},
             "hand_evs": {"type": "boolean", "default": false}
         }
     })

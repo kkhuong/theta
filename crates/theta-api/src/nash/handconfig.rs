@@ -398,6 +398,13 @@ fn equity_arguments(model: &EquityModel) -> Value {
                 out.insert("rake".into(), json!({"fraction": rake.fraction, "cap": chips(rake.cap), "type": kind}));
             }
         }
+        EquityModel::Milestone { seats, seat_value, extra, target } => {
+            out.insert("model".into(), json!("satellite"));
+            out.insert("seats".into(), json!(seats));
+            out.insert("seat_value".into(), json!(seat_value));
+            out.insert("extra".into(), json!(extra));
+            out.insert("milestone".into(), json!({"target": target}));
+        }
         EquityModel::Icm { payouts, bounty } => {
             out.insert("model".into(), json!("icm"));
             out.insert("payouts".into(), json!(payouts));

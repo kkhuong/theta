@@ -447,7 +447,7 @@ fn combo_lock_mask(board: &[Card], hands: &[(Card, Card)], bytes: &[u8]) -> Vec<
 }
 
 /// `average_into` of a node's strategy sums, f32 or 16-bit.
-fn average_of(a: &crate::tree::ActionNode, n: usize, out: &mut [f32]) {
+pub(super) fn average_of(a: &crate::tree::ActionNode, n: usize, out: &mut [f32]) {
     match a.packed.as_deref() {
         Some(pk) => {
             let mut ss = Buf::new(out.len());
@@ -1135,6 +1135,70 @@ mod tests {
         b.set_fast_isomorphism(false);
         let (fa, fb) = (a.exploitability().0, b.exploitability().0);
         assert!((fa - fb).abs() < 1e-4 * a.cfg.pot, "{fa} vs {fb}");
+    }
+
+    #[test]
+    fn a_lock_set_mid_solve_reconverges_fast() {
+        let mut g = polar();
+        for _ in 0..1000 {
+            g.iterate();
+        }
+        let hands = g.t.hands[0].clone();
+        let n = hands.len();
+        let mask: Vec<bool> = hands.iter().map(|&(a, _)| crate::cards::rank(a) == 11).collect();
+        let mut st = vec![0.0f32; 2 * n];
+        st[..n].fill(1.0);
+        g.lock_strategy("r:0", &st, Some(&mask)).unwrap();
+        let air = |g: &Game| {
+            let Node::Action(a) = &g.root else { panic!() };
+            let avg = super::super::average(&a.strat_sum, 2, n);
+            (0..n).filter(|&h| !mask[h]).map(|h| avg[n + h]).sum::<f32>() / 4.0
+        };
+        let mut took = 0;
+        for k in 1..=2000 {
+            g.iterate();
+            if air(&g) < 0.05 {
+                took = k;
+                break;
+            }
+        }
+        println!("65s stops bluffing {took} iterations after the lock");
+        assert!(took > 0 && took < 300, "took {took}");
+        for _ in 0..1000 {
+            g.iterate();
+        }
+        let gap = g.exploitability_per_player();
+        assert!(gap[0] < 0.1 && gap[1] < 0.1, "{gap:?}");
+    }
+
+    #[test]
+    fn node_evs_in_payoff_units() {
+        let mut g = polar();
+        g.set_icm([100.0, 100.0], &[150.0], &[0.5, 0.5]).unwrap();
+        for _ in 0..300 {
+            g.iterate();
+        }
+        let (ev, w) = g.node_hand_evs("r:0", 1).unwrap();
+        let want = g.hand_evs_fast(1);
+        for h in 0..ev.len() {
+            assert!((ev[h] - want[h]).abs() < 1e-6 && w[h] > 0.0);
+            assert!(ev[h] > 0.0 && ev[h] < 0.5, "ICM $ equity {}", ev[h]);
+        }
+        // Facing the bet, IP's EV is in $ too.
+        let (ev, _) = g.node_hand_evs("r:0:b100", 1).unwrap();
+        assert!(ev.iter().all(|&x| x > 0.0 && x < 0.5), "{ev:?}");
+    }
+
+    #[test]
+    fn fractional_chip_sizes() {
+        let mut cfg = TreeConfig { board: parse_board("Kc Qd 7h 4s 2c").unwrap(), pot: 10.0, eff_stack: 20.0, chip_unit: 0.01, ..Default::default() };
+        cfg.sizes[0][2].bet = vec![75.0];
+        let r = Range::parse("KK,65s,QQ").unwrap();
+        let g = Game::new(cfg, [&r, &r]).unwrap();
+        let Node::Action(a) = &g.root else { panic!() };
+        assert_eq!(a.actions, vec![crate::tree::Action::Check, crate::tree::Action::Bet(7.5)]);
+        assert_eq!(crate::tree::child_tokens(&g.root), vec!["c", "b7.50"]);
+        assert!(crate::tree::find(&g.root, "r:0:b7.50").is_ok());
     }
 
     #[test]

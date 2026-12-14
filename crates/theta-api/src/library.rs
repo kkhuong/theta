@@ -374,11 +374,12 @@ pub fn export_schema() -> Value {
 fn unit_of(solver: &Solver, display: &str) -> Result<Unit, String> {
     let payouts = match &solver.valuation.model {
         EquityModel::ChipEv { rake } => return Ok(Unit::for_chip_ev(solver.setup.big_blind, rake.is_some())),
-        EquityModel::Icm { payouts, .. } | EquityModel::MttIcm { payouts, .. } | EquityModel::Fgs { payouts, .. } => payouts,
+        EquityModel::Icm { payouts, .. } | EquityModel::MttIcm { payouts, .. } | EquityModel::Fgs { payouts, .. } => payouts.clone(),
+        EquityModel::Milestone { seats, seat_value, extra, .. } => theta_core::satellite::payouts(*seats, *seat_value, extra),
     };
     match display {
         "table_equity" => Ok(Unit::for_table_equity(&solver.start_equity()?)),
-        "regular_prizes" => Ok(Unit::for_regular_prizes(payouts)),
+        "regular_prizes" => Ok(Unit::for_regular_prizes(&payouts)),
         _ => Err("export.display must be table_equity or regular_prizes".into()),
     }
 }
@@ -445,11 +446,12 @@ pub(crate) fn export_unit(
 ) -> Result<Unit, String> {
     let payouts = match model {
         EquityModel::ChipEv { rake } => return Ok(Unit::for_chip_ev(big_blind, rake.is_some())),
-        EquityModel::Icm { payouts, .. } | EquityModel::MttIcm { payouts, .. } | EquityModel::Fgs { payouts, .. } => payouts,
+        EquityModel::Icm { payouts, .. } | EquityModel::MttIcm { payouts, .. } | EquityModel::Fgs { payouts, .. } => payouts.clone(),
+        EquityModel::Milestone { seats, seat_value, extra, .. } => theta_core::satellite::payouts(*seats, *seat_value, extra),
     };
     match display {
         "table_equity" => Ok(Unit::for_table_equity(&start()?)),
-        "regular_prizes" => Ok(Unit::for_regular_prizes(payouts)),
+        "regular_prizes" => Ok(Unit::for_regular_prizes(&payouts)),
         _ => Err("export.display must be table_equity or regular_prizes".into()),
     }
 }

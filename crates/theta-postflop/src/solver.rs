@@ -928,7 +928,44 @@ impl Game {
             }
         }
         a.lock = Some(Box::new(crate::tree::NodeLock { strategy: st, mask }));
+        if self.iteration > 0 {
+            self.restart_averaging(10);
+        }
         Ok(())
+    }
+
+    /// Start the averages again after a change of the game (a lock set or removed mid-solve):
+    /// every strategy sum is cleared (locked hands keep their locked rows) and the DCFR clock
+    /// goes back to `min(iteration, restart_at)`, so the discounts forget the old regrets
+    /// quickly while keeping them as a warm start. `lock_strategy` / `unlock_strategy` call it
+    /// with 10 when the solve has started.
+    pub fn restart_averaging(&mut self, restart_at: u32) {
+        fn walk(n: &mut Node) {
+            match n {
+                Node::Action(a) => {
+                    let nh = if a.actions.is_empty() { 0 } else { a.strat_sum.len().max(a.packed.as_ref().map_or(0, |p| p.strat.len())) / a.actions.len() };
+                    let mut fresh = vec![0.0f32; a.actions.len() * nh];
+                    if let Some(l) = a.lock.as_deref() {
+                        for (i, row) in fresh.chunks_exact_mut(nh.max(1)).enumerate() {
+                            for (h, x) in row.iter_mut().enumerate() {
+                                if l.mask[h] {
+                                    *x = l.strategy[i * nh + h];
+                                }
+                            }
+                        }
+                    }
+                    match a.packed.as_deref_mut() {
+                        Some(pk) => pk.store_strat(&fresh),
+                        None => a.strat_sum.copy_from_slice(&fresh),
+                    }
+                    a.children.iter_mut().for_each(walk);
+                }
+                Node::Chance(c) => c.children.iter_mut().for_each(walk),
+                _ => {}
+            }
+        }
+        walk(&mut self.root);
+        self.iteration = self.iteration.min(restart_at);
     }
 
     /// Remove the lock at `path` (true if there was one). Its hands learn again from their
@@ -938,7 +975,11 @@ impl Game {
         let Node::Action(a) = node else {
             return Err(format!("{path} is not a decision"));
         };
-        Ok(a.lock.take().is_some())
+        let had = a.lock.take().is_some();
+        if had && self.iteration > 0 {
+            self.restart_averaging(10);
+        }
+        Ok(had)
     }
 
     /// Every `lock_strategy` lock: (path, lock).
@@ -991,6 +1032,49 @@ impl Game {
         if self.t.fast_iso {
             fast::sync_isomorphic(&self.t, &mut self.root);
         }
+    }
+
+    /// Per-hand EV of `player` at the node `path` (`tree::find` syntax) under the average
+    /// strategies, in the game's payoff units (chips, or the utility / ICM / terminal values
+    /// set with `set_utility`, `set_icm`, `set_terminal_values`), and each hand's weight (its
+    /// reach to the node times the opponent's compatible reach). EV is NaN where the weight's
+    /// opponent part is 0. Reaches follow the average strategies (and locks) from the root.
+    /// With `set_fast_isomorphism`, call `sync_isomorphic` first when `path` goes through a
+    /// turn or river card.
+    pub fn node_hand_evs(&self, path: &str, player: usize) -> Result<(Vec<f64>, Vec<f64>), String> {
+        let mut reach = [self.t.weights[0].clone(), self.t.weights[1].clone()];
+        let mut node = &self.root;
+        for tok in crate::tree::path_tokens(path)? {
+            let i = crate::tree::child_index(node, &tok).ok_or_else(|| format!("no child '{tok}' in path '{path}'"))?;
+            node = match node {
+                Node::Action(a) => {
+                    let n = self.t.hands[a.player].len();
+                    let mut avg = vec![0.0f32; a.actions.len() * n];
+                    fast::average_of(a, n, &mut avg);
+                    for (r, s) in reach[a.player].iter_mut().zip(&avg[i * n..(i + 1) * n]) {
+                        *r *= s;
+                    }
+                    &a.children[i]
+                }
+                Node::Chance(c) => {
+                    let card = c.cards[i];
+                    for p in 0..2 {
+                        for &h in &self.t.card_hands[p][card as usize] {
+                            reach[p][h as usize] = 0.0;
+                        }
+                    }
+                    &c.children[i]
+                }
+                _ => return Err(format!("'{path}' steps through a terminal")),
+            };
+        }
+        let opp = &reach[1 - player];
+        let mut v = vec![0.0f32; self.t.hands[player].len()];
+        fast::br_walk(&self.t, node, player, opp, self.pay(), true, &mut v);
+        let m = fold_values(&self.t, player, opp, 1.0);
+        let ev = v.iter().zip(&m).map(|(&x, &d)| x as f64 / d).collect();
+        let w = m.iter().zip(&reach[player]).map(|(&d, &r)| d * r as f64).collect();
+        Ok((ev, w))
     }
 
     /// Back to chip EV.
@@ -3188,6 +3272,10 @@ fn fold_values(g: &Tables, trav: usize, reach_o: &[f32], u: f64) -> Vec<f64> {
     let mut per_card = [0.0f64; NUM_CARDS];
     let mut total = 0.0f64;
     for (j, &(a, b)) in g.hands[opp].iter().enumerate() {
+        // Skipping zero reach is exact: the sums start at +0 and only add non-negative values.
+        if reach_o[j] == 0.0 {
+            continue;
+        }
         let r = reach_o[j] as f64;
         total += r;
         per_card[a as usize] += r;
@@ -3242,11 +3330,15 @@ fn showdown_values(
         while j < ord_o.len() && so[ord_o[j] as usize] < s {
             let o = ord_o[j] as usize;
             let r = reach_o[o] as f64;
+            j += 1;
+            // Exact: adding +0 to these non-negative sums changes nothing.
+            if r == 0.0 {
+                continue;
+            }
             let (a, b) = ho[o];
             cum += r;
             card[a as usize] += r;
             card[b as usize] += r;
-            j += 1;
         }
         for &h in &ord_t[i..k] {
             let (a, b) = ht[h as usize];
@@ -3255,11 +3347,15 @@ fn showdown_values(
         while j < ord_o.len() && so[ord_o[j] as usize] == s {
             let o = ord_o[j] as usize;
             let r = reach_o[o] as f64;
+            j += 1;
+            // Exact: adding +0 to these non-negative sums changes nothing.
+            if r == 0.0 {
+                continue;
+            }
             let (a, b) = ho[o];
             cum += r;
             card[a as usize] += r;
             card[b as usize] += r;
-            j += 1;
         }
         for &h in &ord_t[i..k] {
             let (a, b) = ht[h as usize];

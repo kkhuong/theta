@@ -118,6 +118,10 @@ pub enum EquityModel {
         /// HRC's computation, DE-ICM ([`crate::mtt_de`]), or DE-ICM where HRC would approximate.
         method: crate::mtt_de::MttMethod,
     },
+    /// Milestone ("American") satellite, not in HRC: a player whose stack reaches `target` chips
+    /// wins a seat worth `seat_value` and leaves; the `seats` still unclaimed go to the players left
+    /// under ICM, with `extra` cash for the places after the seats (see [`crate::satellite`]).
+    Milestone { seats: usize, seat_value: f64, extra: Vec<f64>, target: f64 },
     /// Future Game Simulation: ICM applied after playing out `depth` more
     /// hands with approximate strategies (see [`crate::fgs`]).
     Fgs {
@@ -180,6 +184,14 @@ impl EquityModel {
         match self {
             EquityModel::ChipEv { .. } => Ok(equity::chip_ev(stacks)),
             EquityModel::Icm { payouts, .. } => Ok(icm_value(payouts, stacks, bounty)),
+            EquityModel::Milestone { seats, seat_value, extra, target } => Ok(crate::satellite::milestone_values(
+                &equity::to_chips(stacks),
+                *target,
+                *seats,
+                *seat_value,
+                extra,
+                &|s: &[f64], p: &[f64]| equity::icm(s, p),
+            )),
             EquityModel::MttIcm { payouts, other_stacks, other_bounty, method, .. } => {
                 let chips = equity::to_chips(stacks);
                 let mut out = match method.resolve(other_stacks.len()) {
@@ -206,7 +218,7 @@ impl EquityModel {
 
     fn bounty(&self) -> Option<&Bounty> {
         match self {
-            EquityModel::ChipEv { .. } => None,
+            EquityModel::ChipEv { .. } | EquityModel::Milestone { .. } => None,
             EquityModel::Icm { bounty, .. } | EquityModel::MttIcm { bounty, .. } | EquityModel::Fgs { bounty, .. } => {
                 bounty.as_ref()
             }
@@ -227,6 +239,10 @@ impl EquityModel {
         }
         if let EquityModel::Icm { payouts, .. } | EquityModel::MttIcm { payouts, .. } | EquityModel::Fgs { payouts, .. } = self {
             ensure!(!payouts.is_empty(), "at least one prize is required");
+        }
+        if let EquityModel::Milestone { seats, seat_value, target, .. } = self {
+            ensure!(*seats >= 1, "a satellite needs at least one seat");
+            ensure!(*seat_value > 0.0 && *target > 0.0, "seat value and milestone target must be positive");
         }
         if let EquityModel::MttIcm { other_stacks, .. } = self {
             ensure!(other_stacks.iter().all(|&s| s > 0.0), "stacks at the other tables must be positive");
@@ -280,6 +296,10 @@ impl Valuation {
             EquityModel::ChipEv { .. } => return self.model.value(&end.stacks, None),
             EquityModel::Fgs { .. } => return self.fgs.as_ref().expect("FGS calculator").end(setup, 0, end, bounty),
             EquityModel::Icm { payouts, .. } => &payouts[..],
+            EquityModel::Milestone { seats, seat_value, extra, .. } => {
+                let payouts = crate::satellite::payouts(*seats, *seat_value, extra);
+                return settle_hand(&payouts, setup, end, None, &mut |next, _| self.model.value(&next.stacks, None));
+            }
             // The players at the other tables are assumed to outlast anyone busting here.
             EquityModel::MttIcm { payouts, other_stacks, .. } => payouts.get(other_stacks.len()..).unwrap_or(&[]),
         };
@@ -1454,7 +1474,7 @@ impl EquityModel {
     /// Whether knocking a player out pays a bounty.
     pub fn has_bounty(&self) -> bool {
         match self {
-            EquityModel::ChipEv { .. } => false,
+            EquityModel::ChipEv { .. } | EquityModel::Milestone { .. } => false,
             EquityModel::Icm { bounty, .. } | EquityModel::MttIcm { bounty, .. } | EquityModel::Fgs { bounty, .. } => {
                 bounty.is_some()
             }

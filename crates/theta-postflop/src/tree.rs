@@ -40,6 +40,10 @@ pub struct TreeConfig {
     pub allin_threshold: f64,
     /// Live-game wager caps on every street (Washington rules and the like); all off by default.
     pub caps: StreetCaps,
+    /// Bet and raise totals are rounded to multiples of this many chips (default 1: whole
+    /// chips, as Pio). 0.01 sizes a 10-chip pot's 75 % bet at exactly 7.5. Paths name a
+    /// fractional size with two decimals (`b7.50`).
+    pub chip_unit: f64,
 }
 
 /// Bet caps of live cash games, the postflop half of theta-core's `tree::caps::StreetCaps`
@@ -81,6 +85,7 @@ impl Default for TreeConfig {
             cap: 4,
             allin_threshold: 0.0,
             caps: StreetCaps::default(),
+            chip_unit: 1.0,
         }
     }
 }
@@ -455,7 +460,12 @@ impl<'a> Builder<'a> {
     /// Turn a wanted street total into a legal one: whole chips, all-in when (nearly) the stack.
     fn clamp_total(&self, s: &State, p: usize, total: f64, after_pot: f64) -> f64 {
         let max_total = s.street_bet[p] + self.remaining(s, p);
-        let mut t = total.round().max(s.street_bet[p] + 1.0);
+        let unit = if self.cfg.chip_unit > 0.0 { self.cfg.chip_unit } else { 1.0 };
+        let mut t = if unit == 1.0 {
+            total.round().max(s.street_bet[p] + 1.0)
+        } else {
+            ((total / unit).round() * unit).max(s.street_bet[p] + unit)
+        };
         let behind = max_total - t;
         if t >= max_total || behind < self.cfg.allin_threshold * (after_pot + (t - s.street_bet[p]))
         {
@@ -655,6 +665,7 @@ impl<'a> Builder<'a> {
         }
         let all_in = s.street_bet[p] + self.remaining(s, p);
         let largest = s.street_bet[o].max(s.street_bet[p]);
+        let unit = if self.cfg.chip_unit > 0.0 { self.cfg.chip_unit } else { 1.0 };
         // `bets_this_street` counts the opening bet and every raise after it.
         let mut top = if caps.max_raises.is_some_and(|max| s.bets_this_street > max) {
             None
@@ -669,7 +680,7 @@ impl<'a> Builder<'a> {
             Some(top)
         };
         // Smallest legal bet or raise total: one chip, or a full raise of the last increment.
-        let mut low = largest + s.last_inc.max(1.0);
+        let mut low = largest + s.last_inc.max(unit);
         if let Some(by) = caps.min_bet {
             low = low.max(largest + by);
         }
@@ -679,7 +690,7 @@ impl<'a> Builder<'a> {
         let Some(top) = top else {
             return passive;
         };
-        let step = caps.bet_increment.filter(|&x| x > 0.0).unwrap_or(1.0);
+        let step = caps.bet_increment.filter(|&x| x > 0.0).unwrap_or(unit);
         let (lo, hi) = ((low / step - 1e-9).ceil() * step, (top / step + 1e-9).floor() * step);
         let mut out: Vec<f64> = sizes
             .into_iter()
@@ -843,7 +854,8 @@ pub fn find_mut<'n>(root: &'n mut Node, path: &str) -> Result<&'n mut Node, Stri
     Ok(n)
 }
 
-fn path_tokens(path: &str) -> Result<Vec<String>, String> {
+/// The tokens of a node path after `r:0`.
+pub fn path_tokens(path: &str) -> Result<Vec<String>, String> {
     let mut it = path.split(':');
     if it.next() != Some("r") || it.next() != Some("0") {
         return Err(format!("node path must start with r:0 ('{path}')"));
@@ -851,7 +863,8 @@ fn path_tokens(path: &str) -> Result<Vec<String>, String> {
     Ok(it.filter(|s| !s.is_empty()).map(String::from).collect())
 }
 
-fn child_index(n: &Node, t: &str) -> Option<usize> {
+/// Index of the child named `t` (`child_id` token or dealt card).
+pub fn child_index(n: &Node, t: &str) -> Option<usize> {
     match n {
         Node::Action(a) => a
             .children
@@ -911,6 +924,14 @@ pub fn effective_stack_word(n: &Node) -> u32 {
     }
 }
 
+fn child_invested(n: &Node) -> [f64; 2] {
+    match n {
+        Node::Action(a) => a.invested,
+        Node::Fold { invested, .. } | Node::Showdown { invested, .. } => *invested,
+        Node::Chance(c) => c.children.first().map(child_invested).unwrap_or([0.0, 0.0]),
+    }
+}
+
 fn child_chips(n: &Node) -> [u32; 2] {
     match n {
         Node::Action(a) => [chip_short(a.invested[0]), chip_short(a.invested[1])],
@@ -925,6 +946,34 @@ fn child_chips(n: &Node) -> [u32; 2] {
 /// the lead, `c` when the two shorts are equal, and `f` on an unequal fold.
 /// The shorts are the chips invested since the root.
 pub fn child_id(parent_invested: [f64; 2], child: &Node) -> String {
+    let whole = |x: f64| (x - x.round()).abs() < 1e-9 && x.round() <= 65535.0;
+    let exact = child_invested(child);
+    if !(parent_invested.iter().chain(&exact).all(|&x| whole(x))) {
+        // Fractional chips (`TreeConfig::chip_unit` below 1): the same rule on the exact amounts.
+        let (parent, chips) = (parent_invested, exact);
+        let eq = |a: f64, b: f64| (a - b).abs() < 1e-9;
+        let bet = if parent[0] <= parent[1] + 1e-9 {
+            if chips[1] < chips[0] - 1e-9 {
+                true
+            } else if !eq(parent[0], parent[1]) {
+                false
+            } else {
+                chips[1] > chips[0] + 1e-9
+            }
+        } else {
+            chips[1] > chips[0] + 1e-9
+        };
+        let fold = matches!(child, Node::Fold { .. });
+        return if bet && !fold {
+            format!("b{}", fmt_chips(chips[0].max(chips[1])))
+        } else if eq(chips[0], chips[1]) {
+            "c".into()
+        } else if fold {
+            "f".into()
+        } else {
+            String::new()
+        };
+    }
     let parent = [chip_short(parent_invested[0]), chip_short(parent_invested[1])];
     let chips = child_chips(child);
     let bet = if parent[0] <= parent[1] {

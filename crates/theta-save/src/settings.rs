@@ -139,6 +139,15 @@ pub fn hand_of(settings: &Value) -> Result<(HandSetup, EquityModel), String> {
     let flag = |key: &str| eq[key].as_bool().unwrap_or(false);
     let id = eq["id"].as_str().unwrap_or("");
     let model = match id {
+        "thetamilestone" => {
+            let num = |k: &str| eq[k].as_f64().ok_or(format!("{k} is not a number"));
+            EquityModel::Milestone {
+                seats: num("seats")? as usize,
+                seat_value: num("seatValue")?,
+                extra: eq["extra"].as_array().map(|a| a.iter().filter_map(|v| v.as_f64()).collect()).unwrap_or_default(),
+                target: num("target")?,
+            }
+        }
         "chipev" => EquityModel::ChipEv {
             rake: if flag("raked") {
                 Some(Rake {
@@ -370,7 +379,7 @@ pub fn hand_settings(setup: &HandSetup, model: &EquityModel) -> (Value, Value) {
     hand.insert("skipSb".into(), json!(setup.skip_sb));
     hand.insert("movingBu".into(), json!(setup.moving_button));
     let bounty = match model {
-        EquityModel::ChipEv { .. } => &None,
+        EquityModel::ChipEv { .. } | EquityModel::Milestone { .. } => &None,
         EquityModel::Icm { bounty, .. } | EquityModel::MttIcm { bounty, .. } | EquityModel::Fgs { bounty, .. } => bounty,
     };
     if let Some(Bounty::Progressive { bounties, .. }) = bounty {
@@ -390,6 +399,10 @@ pub fn hand_settings(setup: &HandSetup, model: &EquityModel) -> (Value, Value) {
             "raketype_ggnetwork": rake.kind == RakeType::GgNetwork,
         }),
         EquityModel::Icm { payouts, bounty } => json!({"id": "icm", "structure": structure(payouts, bounty)}),
+        // theta only: HRC does not know this model and will not open the file.
+        EquityModel::Milestone { seats, seat_value, extra, target } => json!({
+            "id": "thetamilestone", "seats": seats, "seatValue": seat_value, "extra": extra, "target": target,
+        }),
         EquityModel::MttIcm { payouts, other_stacks, bounty, other_bounty, .. } => json!({
             "id": "mtticm",
             "structure": structure(payouts, bounty),

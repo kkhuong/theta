@@ -62,6 +62,21 @@ pub struct TreeConfig {
     pub round_to: i64,
     /// Players whose only action at their first decision is to fold (tests, "sit out").
     pub sit_out: Vec<bool>,
+    /// Suit swaps (see `SWAPS`) under which every range is invariant: with `isomorphism`, a dealt card whose
+    /// mirror under such a swap (that also fixes the board) was already dealt is not solved separately.
+    pub iso_swaps: [bool; 6],
+}
+
+/// The six transpositions of two suits.
+pub const SWAPS: [(u8, u8); 6] = [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)];
+
+/// A card under a suit swap.
+#[inline]
+pub fn swap_card(c: Card, sw: usize) -> Card {
+    let (a, b) = SWAPS[sw];
+    let suit = c % 4;
+    let t = if suit == a { b } else if suit == b { a } else { suit };
+    c - suit + t
 }
 
 impl TreeConfig {
@@ -114,6 +129,8 @@ pub struct ActionNode {
     pub lock: Option<Box<Lock>>,
     /// 16-bit storage (then `regrets` and `strat_sum` are empty).
     pub packed: Option<Box<Packed>>,
+    /// Predictive CFR+: the last instantaneous regrets (empty otherwise).
+    pub pred: Vec<f32>,
 }
 
 /// Regrets as i16 and strategy sums as u16, each with one scale per node (as postflop-solver does).
@@ -200,7 +217,13 @@ impl ActionNode {
     pub fn current_strategy(&self, nh: usize) -> Vec<f32> {
         let (r, _) = self.state();
         let mut s = vec![0f32; r.len()];
-        crate::solver::regret_match(&r, self.actions.len(), nh, &mut s);
+        if self.pred.is_empty() {
+            crate::solver::regret_match(&r, self.actions.len(), nh, &mut s);
+        } else {
+            // Predictive CFR+: regret-match the regrets plus the last instantaneous regrets.
+            let rp: Vec<f32> = r.iter().zip(&self.pred).map(|(a, b)| a + b).collect();
+            crate::solver::regret_match(&rp, self.actions.len(), nh, &mut s);
+        }
         self.apply_lock(&mut s);
         s
     }
@@ -227,7 +250,10 @@ pub fn find_mut<'n>(node: &'n mut Node, line: &str) -> Result<&'n mut ActionNode
             }
             Node::Chance(c) => {
                 let card = tok.trim_start_matches('/');
-                let i = c.cards.iter().position(|&x| crate::cards::card_str(x) == card).ok_or(format!("card '{tok}' can't be dealt in line '{line}'"))?;
+                let i = match c.cards.iter().position(|&x| crate::cards::card_str(x) == card) {
+                    Some(i) => i,
+                    None => return Err(iso_error(c, card, line)),
+                };
                 &mut c.children[i]
             }
             Node::Terminal(_) => return Err(format!("line '{line}' goes past the end of the hand")),
@@ -243,6 +269,8 @@ pub struct ChanceNode {
     /// Cards dealt (one child each), in order.
     pub cards: Vec<Card>,
     pub children: Vec<Node>,
+    /// Isomorphic cards not solved: (card, index of its representative in `cards`, suit swap).
+    pub iso: Vec<(Card, u32, u8)>,
     pub work: u64,
 }
 
@@ -412,14 +440,25 @@ impl<'a> Builder<'a> {
         for &c in &s.board {
             used |= 1 << c;
         }
-        let cards: Vec<Card> = (0..52u8).filter(|c| used >> c & 1 == 0).collect();
+        // Swaps that fix the board (as a set) and every range.
+        let swaps: Vec<usize> = (0..6)
+            .filter(|&sw| self.cfg.iso_swaps[sw] && s.board.iter().all(|&c| used >> swap_card(c, sw) & 1 != 0))
+            .collect();
+        let mut cards: Vec<Card> = vec![];
+        let mut iso = vec![];
+        for c in (0..52u8).filter(|c| used >> c & 1 == 0) {
+            match swaps.iter().find_map(|&sw| cards.iter().position(|&r| swap_card(r, sw) == c).map(|i| (i, sw))) {
+                Some((i, sw)) => iso.push((c, i as u32, sw as u8)),
+                None => cards.push(c),
+            }
+        }
         let mut children = Vec::with_capacity(cards.len());
         for &c in &cards {
             let mut t = s.clone();
             t.board.push(c);
             children.push(self.street_start(t)?);
         }
-        Ok(Node::Chance(ChanceNode { cards, children, work: 0 }))
+        Ok(Node::Chance(ChanceNode { cards, children, iso, work: 0 }))
     }
 
     /// After an action: next player, or the street / hand ends.
@@ -530,6 +569,7 @@ impl<'a> Builder<'a> {
             work: 0,
             lock: None,
             packed: None,
+            pred: vec![],
         })))
     }
 
@@ -631,5 +671,17 @@ pub fn walk<'n>(node: &'n Node, path: &mut Vec<String>, f: &mut dyn FnMut(&[Stri
             }
         }
         Node::Terminal(_) => {}
+    }
+}
+
+/// The error for a card that is not a child of a chance node: on the board or a hand already, or isomorphic.
+pub fn iso_error(c: &ChanceNode, card: &str, line: &str) -> String {
+    match c.iso.iter().find(|x| crate::cards::card_str(x.0) == card) {
+        Some(&(_, i, _)) => format!(
+            "'{card}' in line '{line}' is solved as its suit-isomorphic card '{}' (same strategies with the suits swapped); \
+             use that card, or \"isomorphism\": false",
+            crate::cards::card_str(c.cards[i as usize])
+        ),
+        None => format!("card '{card}' can't be dealt in line '{line}'"),
     }
 }

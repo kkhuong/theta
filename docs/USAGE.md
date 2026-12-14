@@ -116,7 +116,7 @@ Every solver (preflop, Monte Carlo, postflop) values the end of a hand with the 
 | Knockout bounty | add `"bounty": {"type": "knockout", "amount": 5}` | flat bounties |
 | Progressive knockout | add `"bounty": {"type": "progressive", "bounties": [...], "factor": 0.5}` (factor defaults to 0.5) | PKOs: half paid, half added to the winner's bounty |
 | Satellite | `{"model": "satellite", "seats": N, "seat_value": X, "extra": [bubble cash...]}`: ICM with flat payouts (`theta_core::satellite::payouts`); with `other_stacks` (and `other_bounty`) the whole field as `mtt_icm`; `bounty` as above | satellites |
-| Milestone satellite | `{"model": "satellite", ..., "milestone": {"target": chips}}`: refused for now ("milestone satellites: coming") | a seat for reaching a chip target |
+| Milestone satellite | `{"model": "satellite", "seats": N, "seat_value": X, "extra": [...], "milestone": {"target": chips}}`: a stack that reaches the target (in chips) wins a seat at once and leaves; the remaining seats go to the others under ICM. One table only for now (no `other_stacks` or `bounty`); saved hands store it in theta's own format, which HRC cannot open | a seat for reaching a chip target |
 
 CLI: `--icm 50,30,20`, `--satellite SEATS,SEAT_VALUE[,EXTRA...]` (e.g. `theta nash --stacks 1500,1200,490 --blinds 100,50 --satellite 2,100,10`), `--bounty 5`, `--pko 10,20,5 --pko-factor 0.5`, `--mtt-others ...`, `--fgs 2`, `--fgs-next-level depth,bb,sb[,ante]`, `--moving-button`; see `theta nash --help`.
 FGS depth rules: `fgs_depth`. Satellite assumptions: `crates/theta-core/src/satellite.rs`.
@@ -327,7 +327,7 @@ player's best-response gain 0.14 / 0.20 / 0.29 % of the pot.
   combos given (or `combos`) are locked, the others keep learning; `until_iteration` lifts the lock and the solve
   continues.
 - **Stopping and resources:** `iterations`, `target_exploitability` (% of the pot, chip EV), `check_every`,
-  `threads`, `algorithm` (`dcfr` default, `cfr+`, `linear`, `vanilla`), `memory_limit_mb` (default: a quarter of the
+  `threads`, `algorithm` (`dcfr` default, `cfr+`, `pcfr+`, `linear`, `vanilla`, `mccfr`), `memory_limit_mb` (default: a quarter of the
   RAM on macOS, half the available memory on Linux; a solve over it is refused before allocating, with the estimate),
   `compress` (16-bit regrets and strategy sums, half the memory; `"auto"` by default: used only when f32 won't fit).
 - **Estimate first:** `"estimate_only": true` returns `nodes`, `bytes` / `memory_mb`, `fits_in_memory` and `est_seconds`
@@ -348,7 +348,7 @@ equilibrium. A gain that stays high while iterating means the solution is not a 
 treat its strategy with care. The gain does not measure what two players could gain by colluding.
 
 Limits: turn trees are ~45x a river tree and flop trees ~2000x (flop only with one size and narrow ranges); ICM solves
-take about 1.4x the CPU of chip EV; no suit isomorphism or compression yet; 4-way pots use a brute-force showdown
+take about 1.4x the CPU of chip EV; suit-isomorphic cards are solved once (`isomorphism`, on by default, off with locks); 4-way pots use a brute-force showdown
 (small ranges only). Benchmarks: `results/multiway_2026-12-14.md`.
 
 ## 11. GTO Wizard ranges

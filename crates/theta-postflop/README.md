@@ -23,7 +23,9 @@ Money model: `pot` is dead money at the root, `invested[p]` what each player put
 is the change of the player's stack, so the two payoffs of a terminal sum to the pot (minus rake).
 
 Tree options (`TreeConfig`): per player and street `StreetSizes` (bets as % of pot, raises as % of the pot after
-calling, OOP donk sizes, all-in), `cap` (bets + raises per street), `allin_threshold`, and `caps` (below).
+calling, OOP donk sizes, all-in), `cap` (bets + raises per street), `allin_threshold`, `caps` (below) and
+`chip_unit` (bet totals are rounded to multiples of it; default 1 = whole chips as Pio; 0.01 for exact sizes in small
+pots, e.g. 75 % of 10 = 7.5; a fractional size's path token has two decimals, `b7.50`).
 
 ## Threads and determinism
 
@@ -103,6 +105,9 @@ locked hands, `None` = all). Locked hands play the locked row, never update regr
 locked row, so averages, best responses (`exploitability_*` cannot deviate there) and EVs see the lock; the other
 hands keep learning. `unlock_strategy(path)` removes it and the hands learn again from their regrets;
 `strategy_locks()` lists `(path, NodeLock { strategy, mask })`. Keep calling `iterate` after any change: no restart.
+A lock set or removed after the solve started calls `restart_averaging(10)`: strategy sums are cleared (locked rows
+kept) and the DCFR clock goes back to iteration 10, so the old regrets are forgotten fast but still warm-start the
+solve (test: a mistake locked after 1000 iterations is exploited within 15 iterations).
 The Pio-style flags set by theta-upi are honoured too: `ActionNode::locked` (whole node keeps playing its
 regret-matched strategy and does not update, as in hiros) and `combo_lock` (`combo_lock_node`'s 1326 bytes, strength
 order on the river: a nonzero byte freezes that combo, which keeps playing its regret match while the other combos
@@ -126,7 +131,8 @@ learn).
 With a utility the game is general-sum: each player runs CFR on its own values, and `exploitability_per_player()`
 reports `best response - current value` per player in its own units (both 0 at a Nash equilibrium);
 `exploitability_fast().0` is their mean. `ev_fast()` / `hand_evs_fast(p)` give values under the average strategies
-(per hand pair / per hand).
+(per hand pair / per hand). `node_hand_evs(path, player)` gives per-hand EVs and weights at any node, in the
+payoff's units, with reaches following the average strategies from the root.
 
 ## Live-game bet caps
 

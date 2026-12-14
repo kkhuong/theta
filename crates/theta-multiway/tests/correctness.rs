@@ -270,6 +270,7 @@ fn icm_sums_to_prize_pool() {
         (json!({"model": "icm", "payouts": [50, 30, 20], "bounty": {"type": "progressive", "bounties": [10, 20, 5, 10, 10]}}), 155.0),
         (json!({"model": "mtt_icm", "payouts": [50, 30, 20, 10, 5], "other_stacks": [100, 80]}), 115.0),
         (json!({"model": "fgs", "payouts": [50, 30, 20], "depth": 1}), 100.0),
+        (json!({"model": "satellite", "seats": 2, "seat_value": 100}), 200.0),
     ];
     for (eq, pool) in cases {
         let p = parse(&spot(eq.clone(), [40.0, 100.0, 70.0], [R1, R2, R3])).unwrap();
@@ -546,5 +547,77 @@ fn compressed_storage_close_to_f32() {
         assert!((x - y).abs() < 0.01 * 30.0, "player {p}: f32 {x} vs 16-bit {y}");
         let g = b["players"][p]["best_response_gain_pct_pot"].as_f64().unwrap();
         assert!(g < 2.0, "16-bit gain {g}% pot");
+    }
+}
+
+/// A turn tree (chance node, card removal across streets): fast evaluators = brute force, values add up to the pot.
+#[test]
+fn turn_solve_matches_brute_force() {
+    let args = json!({
+        "board": "Kc Qd 7h 4s", "pot": 30,
+        "players": [
+            {"name": "A", "stack": 40, "range": "KK,AK,65s"},
+            {"name": "B", "stack": 100, "range": "QQ,AQ,JTs"},
+            {"name": "C", "stack": 70, "range": "AA,77,T9s"},
+        ],
+        "bets": {"bet": [50], "raise": [], "allin": true}, "cap": 2,
+    });
+    for eq in [json!({"model": "chip_ev"}), json!({"model": "icm", "payouts": [50, 30, 20]})] {
+        let mut a = args.clone();
+        a["equity"] = eq.clone();
+        a["others"] = json!([50]);
+        let p = parse(&a).unwrap();
+        let mut f = Game::new(p.cfg.clone(), &p.ranges, &p.payoff, Kind::Fast, 1 << 30).unwrap();
+        let mut b = Game::new(p.cfg.clone(), &p.ranges, &p.payoff, Kind::Brute, 1 << 30).unwrap();
+        for _ in 0..40 {
+            f.iterate();
+            b.iterate();
+        }
+        let (ef, gf) = f.exploitability();
+        let (eb, gb) = b.exploitability();
+        for i in 0..3 {
+            assert!((ef[i] - eb[i]).abs() < 1e-3, "{eq}: ev {ef:?} vs {eb:?}");
+            assert!((gf[i] - gb[i]).abs() < 1e-3, "{eq}: gain {gf:?} vs {gb:?}");
+        }
+        if eq["model"] == "chip_ev" {
+            assert!((ef.iter().sum::<f64>() - 30.0).abs() < 1e-3, "{ef:?}");
+        }
+    }
+}
+
+/// Suit isomorphism: on a board with a suit symmetry (Ks8s4s7d: clubs and hearts are interchangeable) and
+/// symmetric ranges, solving each mirrored river once gives the same values and gains as solving all.
+#[test]
+fn isomorphism_same_values() {
+    let mut args = json!({
+        "board": "Ks 8s 4s 7d", "pot": 30,
+        "players": [
+            {"name": "A", "stack": 60, "range": "KK,AK,65s,QJs"},
+            {"name": "B", "stack": 100, "range": "QQ,AQ,JTs,99"},
+            {"name": "C", "stack": 80, "range": "AA,77,T9s,A5s"},
+        ],
+        "bets": {"bet": [50], "raise": [], "allin": true}, "cap": 2,
+        // Identical to 7 decimals for the first iterations; later, f32 rounding differences grow.
+        "iterations": 20, "check_every": 20,
+        "lines": ["x-x-x-/Ac"],
+    });
+    let on = theta_multiway::solve(args.clone()).unwrap();
+    // The heart river is solved as the club one.
+    let err = theta_multiway::solve({
+        let mut a = args.clone();
+        a["iterations"] = json!(1);
+        a["lines"] = json!(["x-x-x-/Ah"]);
+        a
+    });
+    let msg = err.err().unwrap_or_default();
+    assert!(msg.contains("isomorphic") && msg.contains("Ac"), "{msg}");
+    args["isomorphism"] = json!(false);
+    let off = theta_multiway::solve(args).unwrap();
+    assert!(on["action_nodes"].as_u64().unwrap() < off["action_nodes"].as_u64().unwrap());
+    for p in 0..3 {
+        let (x, y) = (on["players"][p]["ev"].as_f64().unwrap(), off["players"][p]["ev"].as_f64().unwrap());
+        assert!((x - y).abs() < 1e-3, "player {p}: ev {x} with isomorphism vs {y} without");
+        let (x, y) = (on["players"][p]["best_response_gain"].as_f64().unwrap(), off["players"][p]["best_response_gain"].as_f64().unwrap());
+        assert!((x - y).abs() < 1e-3, "player {p}: gain {x} vs {y}");
     }
 }

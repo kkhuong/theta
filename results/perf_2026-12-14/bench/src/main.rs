@@ -75,6 +75,7 @@ fn main() {
                 cap: 2,
                 allin_threshold: 0.0,
                 caps: Default::default(),
+                chip_unit: 1.0,
             };
             let (ro, ri) = (Range::parse(BB_DEF).unwrap(), Range::parse(BTN_OPEN).unwrap());
             let mut g = if mode == "hirosc" { Game::new_compressed(cfg, [&ro, &ri]).unwrap() } else { Game::new(cfg, [&ro, &ri]).unwrap() };

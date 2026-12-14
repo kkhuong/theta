@@ -1027,7 +1027,6 @@ pub(crate) struct NextLevelArgs {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct MilestoneArgs {
-    #[allow(dead_code)] // Read once theta-core has the milestone model.
     target: f64,
 }
 
@@ -1063,11 +1062,17 @@ impl EquityArgs {
                 EquityModel::MttIcm { payouts, other_stacks, bounty: bounty.map(Into::into), other_bounty, method }
             }
             EquityArgs::Satellite { seats, seat_value, extra, other_stacks, bounty, other_bounty, milestone } => {
-                if milestone.is_some() {
-                    return Err("milestone satellites: coming (model not wired yet)".into());
-                }
                 if seats == 0 || !(seat_value.is_finite() && seat_value > 0.0) {
                     return Err("a satellite needs at least one seat and a positive seat_value".into());
+                }
+                if let Some(MilestoneArgs { target }) = milestone {
+                    if !(target.is_finite() && target > 0.0) {
+                        return Err("milestone.target must be a positive number of chips".into());
+                    }
+                    if other_stacks.is_some() || bounty.is_some() {
+                        return Err("a milestone satellite takes seats, seat_value, extra and milestone only (no other_stacks or bounty yet)".into());
+                    }
+                    return Ok(EquityModel::Milestone { seats, seat_value, extra, target });
                 }
                 let payouts = theta_core::satellite::payouts(seats, seat_value, &extra);
                 check_payouts(&payouts)?;
@@ -1316,7 +1321,7 @@ fn nash_schema() -> Value {
                             "bounty": bounty,
                             "other_bounty": {"type": "number", "default": 0},
                             "milestone": {"type": "object", "additionalProperties": false, "required": ["target"],
-                                          "description": "A milestone (American) satellite: a stack reaching target chips wins a seat at once. Not wired yet.",
+                                          "description": "A milestone (American) satellite: a stack reaching target chips (in chips, like stacks) wins a seat at once and leaves; the seats left go to the others under ICM.",
                                           "properties": {"target": {"type": "number"}}}
                         }
                     },

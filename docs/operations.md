@@ -181,7 +181,7 @@ A satellite: the top seats places each win a seat worth seat_value, then extra (
 | `other_stacks` | array of number |  |  | Stacks at the other tables: the whole field (mtt_icm). |
 | `bounty` | object |  |  | Bounty tournament. Bounties are in the same unit as the payouts. |
 | `other_bounty` | number |  | `0` |  |
-| `milestone` | object |  |  | A milestone (American) satellite: a stack reaching target chips wins a seat at once. Not wired yet. |
+| `milestone` | object |  |  | A milestone (American) satellite: a stack reaching target chips (in chips, like stacks) wins a seat at once and leaves; the seats left go to the others under ICM. |
 
 **`{"model": "mtt_icm"}`**
 
@@ -1025,7 +1025,7 @@ A satellite: the top seats places each win a seat worth seat_value, then extra (
 | `other_stacks` | array of number |  |  | Stacks at the other tables: the whole field (mtt_icm). |
 | `bounty` | object |  |  | Bounty tournament. Bounties are in the same unit as the payouts. |
 | `other_bounty` | number |  | `0` |  |
-| `milestone` | object |  |  | A milestone (American) satellite: a stack reaching target chips wins a seat at once. Not wired yet. |
+| `milestone` | object |  |  | A milestone (American) satellite: a stack reaching target chips (in chips, like stacks) wins a seat at once and leaves; the seats left go to the others under ICM. |
 
 **`{"model": "mtt_icm"}`**
 
@@ -1203,7 +1203,7 @@ A satellite: the top seats places each win a seat worth seat_value, then extra (
 | `other_stacks` | array of number |  |  | Stacks at the other tables: the whole field (mtt_icm). |
 | `bounty` | object |  |  | Bounty tournament. Bounties are in the same unit as the payouts. |
 | `other_bounty` | number |  | `0` |  |
-| `milestone` | object |  |  | A milestone (American) satellite: a stack reaching target chips wins a seat at once. Not wired yet. |
+| `milestone` | object |  |  | A milestone (American) satellite: a stack reaching target chips (in chips, like stacks) wins a seat at once and leaves; the seats left go to the others under ICM. |
 
 **`{"model": "mtt_icm"}`**
 
@@ -1520,7 +1520,7 @@ A satellite: the top seats places each win a seat worth seat_value, then extra (
 | `other_stacks` | array of number |  |  | Stacks at the other tables: the whole field (mtt_icm). |
 | `bounty` | object |  |  | Bounty tournament. Bounties are in the same unit as the payouts. |
 | `other_bounty` | number |  | `0` |  |
-| `milestone` | object |  |  | A milestone (American) satellite: a stack reaching target chips wins a seat at once. Not wired yet. |
+| `milestone` | object |  |  | A milestone (American) satellite: a stack reaching target chips (in chips, like stacks) wins a seat at once and leaves; the seats left go to the others under ICM. |
 
 **`{"model": "mtt_icm"}`**
 

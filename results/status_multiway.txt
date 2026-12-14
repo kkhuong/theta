@@ -1,1 +1,1 @@
-GREEN Mon Dec 14 05:18:24 PST 2026 theta-multiway: 3-way exact postflop DCFR (+MCCFR); chip EV/side pots/rake/caps; ICM/MTT/FGS/KO/PKO via theta-core with exact semi-separable showdown; node locks; estimate_only + memory_limit; 16-bit storage; node reports with EVs; 15 integration tests pass
+GREEN Mon Dec 14 05:44:01 PST 2026 theta-multiway: + suit isomorphism (exact; monotone flop 3.5x smaller), PCFR+ option, satellite model; 17 integration tests pass

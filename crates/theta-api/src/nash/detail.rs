@@ -161,6 +161,13 @@ impl Detail {
                     Unit::for_table_equity(start)
                 }
             }
+            EquityModel::Milestone { seats, seat_value, extra, .. } => {
+                if display == "regular_prizes" {
+                    Unit::for_regular_prizes(&theta_core::satellite::payouts(*seats, *seat_value, extra))
+                } else {
+                    Unit::for_table_equity(start)
+                }
+            }
         };
         self.unit = Some(if display == "base" { unit.base.as_deref().cloned().unwrap_or(unit) } else { unit });
         Ok(())

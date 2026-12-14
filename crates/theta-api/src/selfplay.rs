@@ -140,6 +140,7 @@ fn write(a: Args) -> Result<Output, String> {
     })?;
     let (rake, bounty) = match &solver.valuation.model {
         EquityModel::ChipEv { rake } => (*rake, None),
+        EquityModel::Milestone { .. } => (None, None),
         EquityModel::Icm { bounty, .. } | EquityModel::MttIcm { bounty, .. } | EquityModel::Fgs { bounty, .. } => (None, bounty.clone()),
     };
     let format = match a.format.as_deref() {
