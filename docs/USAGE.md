@@ -298,6 +298,43 @@ at the node, before and after):
 - `partial: true` locks only the hands named (Pio's `combo_lock_node`); otherwise the whole node is locked and hands
   not named keep their solved strategy.
 
+**Study tools** (GTO Wizard / Pio style; on any open spot, `handle` or `file`):
+
+    theta --json call hand_categories '{"board":"Kh7d2c","range":"KK,AK,QQ,87s"}'      # made hands and draws
+    theta --json call postflop_study '{"handle":"pf1","line":"check","buckets":[0.75,0.5,0.25]}'
+    theta --json call postflop_quiz '{"handle":"pf1","line":""}'                       # deal a hand
+    theta --json call postflop_quiz '{"handle":"pf1","line":"","hand":"AhKd","action":"Check"}'
+    theta --json call postflop_report '{"spot":{"pot":6,"stack":97,"oop_range":"...","ip_range":"..."},"flops":"quick","estimate_only":true}'
+
+- `hand_categories`: every combo's made hand on a board, counting only what the hole cards add (straight flush,
+  quads, full house, flush, straight, set, trips, two pair, overpair, top pair with top / good (2nd-3rd best unseen
+  rank) / weak kicker, pocket pair below top pair, middle pair, weak pair, ace high, king high, nothing) and its
+  draws on the flop and turn (flush draw, nut flush draw, open-ended = 2+ ranks complete a straight, gutshot, combo
+  draw = flush + straight draw, backdoor flush on the flop, overcards); with `range`, the range's breakdown (combos,
+  share) by category, draw and coarse group. The categoriser is theta-core's `categories` (checked by brute force:
+  every next card dealt).
+- `postflop_study`: at a node, for both players: the equity graph (`curve`: every combo sorted by equity, with `x` the
+  share of the range up to its middle, its equity, EV, class, category and draws), equity buckets (`buckets`
+  thresholds, default strong ≥ 75 %, good 50–75, weak 25–50, trash < 25) and the categories (`made`, `draws`,
+  `groups`) with each one's combos, share, equity and EV, plus how often the player to act takes each action in it
+  (`strategy`, in `postflop_node`'s action order); `advantage` (equity, share of nutted hands ≥ `nut_equity` (0.9),
+  share in the strongest bucket) and `summary`, the node in a few sentences (range and nut advantage, the mix,
+  polarised or linear betting, which categories bet most). Equity is against the other range at the node by showdown.
+- `postflop_quiz`: the trainer. Without `action` it deals a hand from the range of the player to act (by weight;
+  `seed` repeats a deal) with its category and equity; with `action` (index, label or token) it returns the solver's
+  `strategy` and `action_ev` for the hand and `grade`: the frequency of the choice, `ev_loss` against the best EV
+  action (and in % of the pot), and a verdict: best (the top EV action played 5 %+, or any action played 50 %+), good
+  (25 %+), ok (5–25 %), close (rarer but loses < 1 % of the pot), mistake.
+- `postflop_report`: an aggregate flop report. `spot` is `postflop_solve`'s arguments without `board` (defaults here:
+  `accuracy` 1.5, `max_iterations` 300, bets flop 33/75 %, turn and river 75 %, no raises); `flops`: `"flops44"`
+  (44 flops weighted to stand for all 22100: by high card, pairing, suits, connectedness), `"quick"` (13 of them) or a
+  list (`["Kh7d2c", ...]` or `[["Kh7d2c", 3], ...]`); `limit` the first N. Each flop is solved in turn (one tree in
+  memory) and gives OOP's first action and IP's reply to a check (the c-bet when IP raised preflop), both equities;
+  `overall` and `groups` average them by weight, by high card, pairing, suits and connected / disconnected.
+  `estimate_only` times the first flop and multiplies; as a job the progress has `status` ("flop 3/13 Kc9d5h"),
+  `fraction`, `remaining_s` and `partial` (the rows so far); a cancelled job returns the flops done. Reports are cached
+  in the server's memory by spot and flops (`cached: true`; `refresh` solves again).
+
 **Save and load:** `save` on `postflop_solve`, or `postflop_save`, writes Pio's `.cfr` (strategies in 16 bits) and
 `<file>.theta.json` (the settings); an isomorphic spot is expanded to the full tree first. `postflop_load` reads it (`resolve: true` solves it again from the settings for
 the exact tree); `postflop_node` takes `file` instead of `handle`.
@@ -475,8 +512,7 @@ The same GUI in its own window, with its own built-in server (Tauri 2; macOS, Wi
     cargo install tauri-cli --version "^2"     # once
     cargo tauri build                          # macOS: target/release/bundle/macos/theta.app (about 26 MB)
 
-Open `theta.app` like any Mac app. It finds its data files in the checkout it was built from; a copy moved to another
-machine needs `THETA_DATA_DIR` until the data files are bundled into the app. Unsigned builds: right-click, Open the
+Open `theta.app` like any Mac app. The data files are compiled into it, so the app can be moved or copied anywhere. Unsigned builds: right-click, Open the
 first time (macOS), or "More info, Run anyway" (Windows SmartScreen). Windows and Linux builds come from building on
 those systems (or CI).
 
@@ -519,6 +555,30 @@ combo with weight, equity, EV and each action's frequency, sortable by any colum
 Lock a node (`L` locks it as it is; Set frequencies fills the overall frequencies per combo by EV; Set <hand>
 gives one hand class a mix; Unlock): the spot is solved again and the game values before and after are shown; step
 on to see how the other player adapted.
+
+**Study tools** (Postflop and Preflop):
+- *Study this node* (under the postflop grid): **Summary** (the node in words; range and nut advantage of OOP and IP),
+  **Equity graph** (each player's combos sorted by equity, x = share of the range; EV view; hover for the combo,
+  its class, category, equity and EV of both players), **Buckets** (strong/good/weak/trash, thresholds editable:
+  each bucket's share of both ranges and the player to act's strategy in it), **Hand categories** (made hands and
+  draws, same columns). Click a bucket, category or draw to show only those combos on the grid, in the hand panel
+  and in the combo table (the pill above the tabs clears it).
+- **Quiz** (`Q`, Preflop and Postflop): a hand dealt from the range of the player to act; pick an action (click or
+  `1`–`9`); the solver's mix, each action's EV, your EV loss and a verdict, `Space` for the next; the session score
+  is kept in this browser (Reset score). Postflop it deals combos (and respects a study filter: quiz yourself on
+  flush draws only); preflop it deals hand classes (every combo of a class plays alike).
+- **Flop report…** (Postflop, spot header): the spot of the form on 13 or 44 flops with a small tree; Estimate time
+  first, then Run: progress per flop, the table fills as flops finish; averages by texture with stacked bars; click
+  a flop to put it on the board; CSV export. Reports are cached by the server.
+- **Side by side** (`V`, in the grid toolbar): another player's range beside the strategy grid (the opponent
+  heads-up; preflop multiway, pick the player), hover synchronised between the two grids.
+- **Combos** display (grid menu): each cell split into its combos (2x2 suited, 3x2 pairs, 4x3 offsuit), each drawn
+  with its own strategy and weight, so suit and blocker effects show at a glance; the hand panel lists every combo
+  with its strategy bar, weight and EV (preflop every combo of a class is the same).
+- **EV in cells** (`E` on the grid, toolbar toggle, on by default): each hand's EV in the bottom-right corner of its
+  cell in the Strategy display, in the node's unit (bb, or $ under ICM and bounties), when cells are at least 46 px
+  (never in the small grids).
+- **CSV** above the combo table downloads the combos shown (hand, weight, equity, EV, each action).
 
 **Ranges** (`R`), the range editor. Drag over the grid to paint at the brush weight (100/75/50/25 %, `1`–`4`, or a
 custom %), `E` the eraser, `B` the brush; clicking a hand that already has the brush weight removes it.
@@ -598,7 +658,7 @@ Reference: [updates](reference/updates.md).
 
 | Message | Fix |
 |---|---|
-| `3wh.dat not found (looked in ...)` | set `THETA_DATA_DIR` to `crates/theta-core/data` of your checkout |
+| `3wh.dat not found (looked in ...)` | only in a slim build (`--no-default-features`): set `THETA_DATA_DIR` to `crates/theta-core/data` of your checkout. Normal builds carry the data inside the program |
 | `invalid arguments: missing field ...` | check the operation in [operations.md](operations.md) |
 | `unknown operation` | `theta ops` lists the names |
 | a decision path is in `selection.missing` | use the action labels exactly as a result prints them |

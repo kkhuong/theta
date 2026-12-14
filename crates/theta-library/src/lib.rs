@@ -26,14 +26,20 @@ pub fn data_dirs() -> Vec<PathBuf> {
 }
 
 /// The text of one of HRC's small data files (`structures.json`,
-/// `htmlexport.template`). They are HRC's and not part of this repository;
-/// the error says where they are looked for.
+/// `htmlexport.template`): from `THETA_DATA_DIR` or the source tree when there, else the copies built into
+/// the program.
 pub fn data_file(name: &str) -> Result<String, String> {
     let dirs = data_dirs();
     for dir in &dirs {
         if let Ok(text) = std::fs::read_to_string(dir.join(name)) {
             return Ok(text);
         }
+    }
+    // The copies built into the program.
+    match name {
+        "structures.json" => return Ok(include_str!("../../theta-core/data/structures.json").to_string()),
+        "htmlexport.template" => return Ok(include_str!("../../theta-core/data/htmlexport.template").to_string()),
+        _ => {}
     }
     Err(format!(
         "{name} not found (looked in {}); copy it from the HRC jar or set THETA_DATA_DIR",

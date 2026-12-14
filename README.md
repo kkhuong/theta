@@ -71,8 +71,9 @@ available to agents with the same arguments. Guides: [docs/USAGE.md](docs/USAGE.
 - **Monte Carlo results vary slightly run to run** (about 1 point per action at 100M hands) unless run on one thread.
 - **HRC compatibility:** theta reproduces HRC's results, including some of its quirks, when `THETA_COMPAT=hrc` is set
   (the tests use it); otherwise the quirks are fixed. See `crates/theta-core/src/compat.rs`.
-- **Data files** (preflop equity tables, card abstractions) come from HRC and Pio and ship with theta. The seven-card
-  evaluator table is generated at build time.
+- **Data files** (preflop equity tables, card abstractions) come from HRC and Pio and are compiled into the programs,
+  so each binary is one file (about 125 MB; `--no-default-features` on theta-core builds a slim one that reads them
+  from `THETA_DATA_DIR`). The seven-card evaluator table is generated at build time.
 - **Speed and memory:** all cores by default (`THETA_THREADS` or `threads` per call to use fewer); postflop and Monte Carlo solves bigger than
   half the free memory are refused before they start (`THETA_MEMORY_MB` or `memory_mb` to change). See docs/USAGE.md §15.
 

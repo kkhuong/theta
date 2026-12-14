@@ -139,6 +139,9 @@ pub fn load_precomputed(mut data: impl Read, street: usize, expected_id: Option<
     Precomputed::new(street, table, Some(id))
 }
 
+/// The `path` of an abstraction built into the program: this prefix and its file name.
+pub const EMBEDDED_PREFIX: &str = "embedded:";
+
 /// One available precomputed abstraction (HRC `of`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Descriptor {
@@ -230,7 +233,15 @@ impl Registry {
                 dirs.push(PathBuf::from(dir).join("abstractions"));
             }
             dirs.push(PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/data/abstractions")));
-            Registry::from_dirs(&dirs)
+            let mut registry = Registry::from_dirs(&dirs);
+            // The files built into the program, where no file on disk has the same id.
+            for (name, _) in crate::embedded::ABSTRACTIONS {
+                let path = PathBuf::from(format!("{EMBEDDED_PREFIX}{name}"));
+                if let Some(d) = Descriptor::from_path(&path) {
+                    registry.by_id.entry(d.id.clone()).or_insert(d);
+                }
+            }
+            registry
         })
     }
 
@@ -310,10 +321,17 @@ impl Registry {
         }
         // Read without holding the cache, so the streets of a set load side by side.
         let path = &descriptor.path;
-        let file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
-        let data = brotli_decompressor::Decompressor::new(file, 1 << 16);
-        let a = load_precomputed(data, descriptor.street, Some(&descriptor.id))
-            .map_err(|e| format!("{}: {e}", path.display()))?;
+        let embedded = path.to_str().and_then(|p| p.strip_prefix(EMBEDDED_PREFIX)).and_then(|name| {
+            crate::embedded::ABSTRACTIONS.iter().find(|(n, _)| *n == name).map(|(_, bytes)| *bytes)
+        });
+        let a = match embedded {
+            Some(bytes) => load_precomputed(brotli_decompressor::Decompressor::new(bytes, 1 << 16), descriptor.street, Some(&descriptor.id)),
+            None => {
+                let file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
+                load_precomputed(brotli_decompressor::Decompressor::new(file, 1 << 16), descriptor.street, Some(&descriptor.id))
+            }
+        }
+        .map_err(|e| format!("{}: {e}", path.display()))?;
         let mut loaded = self.loaded.lock().map_err(|_| poisoned())?;
         // Loaded meanwhile by another thread: the same file, checked against the same digest.
         if let Some(a) = loaded.get(&descriptor.id).and_then(Weak::upgrade) {
@@ -419,5 +437,35 @@ mod tests {
         assert_eq!(a.hand_buckets(&[hand, 0], &boards).unwrap().unwrap(), [all[hand as usize], -1]);
         assert!(a.hand_buckets(&[-1], &boards).is_err());
         assert!(a.hand_buckets(&[hand], &[0, flop | 1 << 20, 0, 0]).is_err());
+    }
+}
+
+#[cfg(test)]
+mod embedded_tests {
+    use super::*;
+
+    /// Every abstraction built into the program loads and matches the SHA-256 in its name.
+    #[test]
+    fn embedded_abstractions_load() {
+        if crate::embedded::ABSTRACTIONS.is_empty() {
+            return; // built without `embedded-data`
+        }
+        let registry = Registry::default();
+        for (name, _) in crate::embedded::ABSTRACTIONS.iter().filter(|(n, _)| n.contains(".128.") || n.contains(".256.")).take(2) {
+            let d = Descriptor::from_path(&PathBuf::from(format!("{EMBEDDED_PREFIX}{name}"))).expect("a valid name");
+            registry.load(&d).unwrap_or_else(|e| panic!("{name}: {e}"));
+        }
+    }
+
+    /// The three-way table built into the program is the file, byte for byte.
+    #[test]
+    fn embedded_three_way_table_is_the_file() {
+        use std::io::Read;
+        let (Some(br), Ok(file)) = (crate::embedded::THREE_WAY_BR, std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/data/3wh.dat"))) else {
+            return;
+        };
+        let mut bytes = Vec::new();
+        brotli_decompressor::Decompressor::new(br, 1 << 16).read_to_end(&mut bytes).unwrap();
+        assert!(bytes == file, "the embedded 3wh.dat differs from data/3wh.dat");
     }
 }

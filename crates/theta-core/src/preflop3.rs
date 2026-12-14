@@ -130,6 +130,18 @@ fn load() -> Result<Table, String> {
             return Ok(Table { results });
         }
     }
+    if let Some(br) = crate::embedded::THREE_WAY_BR {
+        use std::io::Read;
+        let mut bytes = Vec::with_capacity(expected);
+        brotli_decompressor::Decompressor::new(br, 1 << 16)
+            .read_to_end(&mut bytes)
+            .map_err(|e| format!("the 3wh.dat built into the program: {e}"))?;
+        if bytes.len() != expected {
+            return Err(format!("the 3wh.dat built into the program has {} bytes, expected {expected}", bytes.len()));
+        }
+        let results = bytes.chunks_exact(8).map(|b| f64::from_le_bytes(b.try_into().unwrap())).collect();
+        return Ok(Table { results });
+    }
     Err(format!(
         "3wh.dat not found (looked in {}); set THETA_DATA_DIR to the directory that holds it",
         dirs.iter().map(|d| d.display().to_string()).collect::<Vec<_>>().join(", ")

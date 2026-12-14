@@ -4,6 +4,12 @@ license = "AGPL-3.0-or-later"
 version = "0.1.0"
 edition = "2021"
 
+[features]
+# The data files compiled into the program, so a binary needs no file beside it (about 110 MB).
+# `--no-default-features` builds a slim binary that reads them from THETA_DATA_DIR.
+default = ["embedded-data"]
+embedded-data = []
+
 [dependencies]
 # Pinned: jmath relies on these exact algorithms (see src/jmath.rs).
 libm = "=0.2.16"

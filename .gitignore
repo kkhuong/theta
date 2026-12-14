@@ -13,3 +13,4 @@ results/realize_2026-12-14/*20b.json
 results/realize2_2026-12-14/run*.json
 !results/realize2_2026-12-14/run*.args.json
 results/realize2_2026-12-14/*.hrcz
+crates/theta-core/data/3wh.dat

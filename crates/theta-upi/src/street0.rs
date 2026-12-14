@@ -674,9 +674,16 @@ pub fn plane_path() -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../re/bin/pf_tables.dat")
 }
 
+/// Pio's preflop count tables, compiled into the program (`re/bin/pf_tables.dat`, 457 KB).
+static PF_TABLES: &[u8] = include_bytes!("../../../re/bin/pf_tables.dat");
+
+/// `$THETA_DATA_DIR/pf_tables.dat` when that file exists, else the copy built into the program.
 pub fn load_plane() -> Option<Vec<[f64; CLASSES]>> {
-    let raw = std::fs::read(plane_path()).ok()?;
-    derived_plane(&raw)
+    let from_dir = std::env::var_os("THETA_DATA_DIR").and_then(|d| std::fs::read(std::path::Path::new(&d).join("pf_tables.dat")).ok());
+    match from_dir {
+        Some(raw) => derived_plane(&raw),
+        None => derived_plane(PF_TABLES),
+    }
 }
 
 /// One forced pass, then further passes while `iter < limit`.
