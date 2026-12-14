@@ -402,7 +402,7 @@ input[type="range"] { accent-color: var(--accent); }
 .rin { display: grid; grid-template-columns: 92px 1fr; gap: 8px; align-items: start; }
 .rin canvas { width: 92px; height: 92px; border-radius: 3px; cursor: pointer; }
 .rin-side { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.rin-text { font-family: var(--mono); font-size: var(--fs-xs); color: var(--text-2); max-height: 48px; overflow: hidden; word-break: break-all; line-height: 1.35; }
+.rin-text { font-family: var(--mono); font-size: var(--fs-xs); color: var(--text-2); max-height: 48px; overflow: hidden; overflow-wrap: anywhere; line-height: 1.35; }
 .rin-btns { display: flex; gap: 4px; flex-wrap: wrap; }
 
 /* range editor */

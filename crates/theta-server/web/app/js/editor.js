@@ -174,7 +174,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
     const file = h('input', { type: 'text', class: 'mono', placeholder: 'trees/btn_vs_bb.json (in the theta folder)', value: store.get('re.gtowFile', '') });
     const line = h('input', { type: 'text', class: 'mono', placeholder: 'action codes joined by -, e.g. F-F-R2.5 ("" = first decision)', value: store.get('re.gtowLine', '') });
     const actor = h('input', { type: 'text', placeholder: 'BB, BTN, …', value: store.get('re.gtowActor', '') });
-    const ok = await dialog({ title: 'Import from a GTO Wizard tree', body: [h('label', { class: 'fld' }, h('span', { class: 'fld-l' }, 'Saved tree file'), file), h('label', { class: 'fld' }, h('span', { class: 'fld-l' }, 'Line'), line), h('label', { class: 'fld' }, h('span', { class: 'fld-l' }, 'Player'), actor), h('p', { class: 'small muted' }, 'The range is the product of how often the player took each of his actions on the line.')], buttons: [['Cancel', null], ['Import', true, 'primary']] });
+    const ok = await dialog({ title: 'Import from a GTO Wizard tree', body: [h('label', { class: 'fld' }, h('span', { class: 'fld-l' }, 'Saved tree file'), file), h('label', { class: 'fld' }, h('span', { class: 'fld-l' }, 'Line'), line), h('label', { class: 'fld' }, h('span', { class: 'fld-l' }, 'Player'), actor), h('p', { class: 'small muted' }, 'The range is the product of how often the player took each of their actions on the line.')], buttons: [['Cancel', null], ['Import', true, 'primary']] });
     if (!ok) return;
     store.set('re.gtowFile', file.value); store.set('re.gtowLine', line.value); store.set('re.gtowActor', actor.value);
     try {

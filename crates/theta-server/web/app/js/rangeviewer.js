@@ -251,12 +251,13 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
               }
               xx += ww;
             }
-            if (firstColor && ht > cell * 0.55) topInk = firstColor.ink;
+            // The label sits at the top of the cell: use the fill's ink only where the fill reaches it.
+            if (firstColor && y0 <= y + 3 + fontPx * 0.5) topInk = firstColor.ink;
           } else {
             const v = display === 'ev' ? c.ev : c.eq != null ? c.eq - 0.5 : null;
             ctx.fillStyle = evColor(v, lo, hi, empty);
             ctx.fillRect(x, y0, cell, ht);
-            if (ht > cell * 0.55) topInk = '#16181b';
+            if (y0 <= y + 3 + fontPx * 0.5) topInk = '#16181b';
           }
         }
         ctx.fillStyle = topInk;

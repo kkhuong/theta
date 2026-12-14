@@ -74,8 +74,11 @@ range editor (link with a range, rules, undo, suit filter, top 10%), a preflop f
 frequency, replies before/after), postflop river and turn spots (solve, walk, chance card, ← →, Backspace, lock at
 the root with game values and replies before/after). All pass with no runtime error.
 
-Screenshots exist of the range editor only (`results/gui_2026-12-14/ranges_*.png`, 1440 px) and of the older
-Studio and Lab start pages for comparison; browsers were then stopped because the machine was out of memory. Still
-to check visually: the preflop and postflop pages at 1440 and 1024 px in both themes, label contrast on the lighter
-raise colours, the deck buttons in the 300 px spot column, the sticky Solve bar, the narrow-window rules (1100,
-820 px), and the dialogs (range editor in a dialog, lock dialogs).
+Visual pass (2026-12-14 afternoon, headless Chrome driven over the DevTools protocol; screenshots in
+`results/gui_2026-12-14/shots/`): start page, preflop (empty and after a final-table ICM solve), postflop (empty and
+after a Kh7d2c solve) and the range editor, in light and dark, at 1440 px and preflop at 1024 px. Fixed then: grid
+labels were white on the empty part of cells whose fill (by weight) did not reach the label (now the label takes the
+fill's ink only where the fill covers it); seat names now follow theta's convention counted back from the BB (U9 U8
+U7 LJ HJ CO BTN SB BB) in the spot form, the breadcrumb, the strategy title and the equity table; range text in the
+postflop spot column no longer breaks inside a hand ("KJo+"); help text uses "their". Still unchecked: the dialogs
+(range editor in a dialog, lock dialogs) and the narrow-window rules (1100, 820 px).

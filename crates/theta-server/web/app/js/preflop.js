@@ -107,7 +107,7 @@ export function preflopPage() {
         h('div', { class: 'grid2' }, field('Small blind (bb)', num(f.sb, { min: 0, step: 0.1, onInput: (v) => { f.sb = v; saveForms(); } })),
           field('Ante (bb)', num(f.ante, { min: 0, step: 0.05, onInput: (v) => { f.ante = v; saveForms(); } }))),
         h('div', { class: 'row', style: { alignItems: 'center', justifyContent: 'space-between' } }, h('span', { class: 'fld-l' }, 'Who posts the ante'), anteSeg),
-        h('p', { class: 'small faint' }, f.anteMode === 'bb' ? `Big blind ante: the BB posts ${fmt.num(f.ante, 2)} bb for the table, from his stack, before the blind.` : f.anteMode === 'all' ? `Every player posts ${fmt.num(f.ante, 2)} bb, from his stack.` : 'No ante.')),
+        h('p', { class: 'small faint' }, f.anteMode === 'bb' ? `Big blind ante: the BB posts ${fmt.num(f.ante, 2)} bb for the table, from their stack, before the blind.` : f.anteMode === 'all' ? `Every player posts ${fmt.num(f.ante, 2)} bb, from their stack.` : 'No ante.')),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Payouts'), model, ...modelFields, bubble.text ? h('p', { class: 'small muted' }, bubble.text) : null,
         f.model !== 'chip' ? h('div', { class: 'row', style: { alignItems: 'center', justifyContent: 'space-between' } }, h('span', { class: 'fld-l' }, 'Bounties'), bountySel) : null, ...bountyFields),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Tree'), tree, ...treeFields));
@@ -287,7 +287,7 @@ export function preflopPage() {
   function draw() {
     const { spot, node, tree, acts, deco } = decisionData();
     const unit = last.result.unit?.symbol || (spot.kind === 'cash' ? '$' : 'bb');
-    const seats = last.result.seats?.map((s) => (s === 'BU' ? 'BTN' : s)) || spot.seats;
+    const seats = last.result.seats ? seatLabels(last.result.seats.length) : spot.seats;
     // the line
     const steps = lineOf(last.nodes, last.root, path);
     clear(lineEl);
@@ -416,7 +416,7 @@ export function preflopPage() {
     const res = last.result;
     const unit = res.unit?.symbol || '';
     const evRows = (res.seats || []).map((s, i) => h('tr', null,
-      h('td', null, s === 'BU' ? 'BTN' : s),
+      h('td', null, seats[i] || s),
       h('td', { class: 'num' }, fmt.num(res.start_equity?.[i], 2)),
       h('td', { class: 'num' }, fmt.num(res.ev?.[i], 2)),
       h('td', { class: 'num' }, fmt.signed((res.ev?.[i] ?? 0) - (res.start_equity?.[i] ?? 0), 2)),
@@ -484,7 +484,7 @@ export function preflopPage() {
     const node = last.nodes.get(p);
     if (!node) return [];
     const spot = solver.current.spot;
-    const seats = last.result.seats?.map((x) => (x === 'BU' ? 'BTN' : x)) || spot.seats;
+    const seats = (last.result.seats ? seatLabels(last.result.seats.length) : spot.seats);
     const out = [];
     const parentActs = actionsOf(spot, handTree(fakeHand(spot, last, p)), node);
     for (const [ai, a] of node.actions.entries()) {
@@ -558,7 +558,7 @@ export function preflopPage() {
   }
 
   function remember(lock) { const run = solver.current; run.locks = [...(run.locks || []), lock]; }
-  function lineWhere() { const steps = lineOf(last.nodes, last.root, path); const seats = last.result.seats?.map((s) => (s === 'BU' ? 'BTN' : s)) || []; return lineText(steps, seats); }
+  function lineWhere() { const steps = lineOf(last.nodes, last.root, path); const seats = last.result.seats ? seatLabels(last.result.seats.length) : []; return lineText(steps, seats); }
 
   async function chooseAction(deco, question) {
     return dialog({ title: 'Lock', body: h('p', null, question), buttons: [...deco.map((a) => [a.label, a.index, '']), ['Cancel', null]] });

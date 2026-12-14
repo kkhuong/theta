@@ -9,8 +9,14 @@ import {
 
 export const CHIPS = 100;
 
-/** Seat names as players say them: UTG .. CO, BTN, SB, BB. */
-export const seatLabels = (n) => seatNames(n).map((s) => (s === 'BU' ? 'BTN' : s));
+/** Seat names counted back from the BB: n-handed = the last n of U9 U8 U7 LJ HJ CO BTN SB BB
+ * (heads-up: SB, BB). Ten or more players add U10, U11 ... before U9. */
+const OUR_SEATS = ['U9', 'U8', 'U7', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
+export const seatLabels = (n) => {
+  if (n <= 2) return ['SB', 'BB'].slice(2 - n);
+  const extra = Array.from({ length: Math.max(0, n - 9) }, (_, i) => `U${n - i}`);
+  return [...extra, ...OUR_SEATS.slice(Math.max(0, 9 - n))];
+};
 
 /** A typical MTT payout curve (for a quick start; the real payouts are in the lobby). */
 export function typicalPayouts(paid, pool) {
