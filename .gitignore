@@ -4,3 +4,6 @@ target-*/
 results/**/target/
 results/perf_2026-12-14/logs/
 results/perf_2026-12-14/*_instr/
+results/octopi20_2026-12-14/*.hrcz
+results/octopi20_2026-12-14/octopi20_theta.json
+results/octopi20_2026-12-14/compare_gtow.*
