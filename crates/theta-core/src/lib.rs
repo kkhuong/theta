@@ -25,3 +25,4 @@ pub mod history;
 pub mod rangetools;
 pub mod spot;
 pub mod bubble;
+pub mod satellite;

@@ -11,6 +11,7 @@ MCP (AI agents are the main users). README with notes, trade-offs, assumptions.
 | W1 postflop engine | agent `engine` | `crates/theta-postflop/**`, `crates/theta-check/**`, `results/engine_*` | faster than postflop-solver on the K72r benchmark, exact agreement kept (theta-check, tests); memory budget, compression; public API kept or only extended |
 | W2 one interface | agent `api` | `crates/theta-api/**`, `crates/theta-cli/**`, `crates/theta-server/**`, `crates/theta-upi/**` | postflop operations (spot solve, strategy/EV queries, node lock, UPI pass-through) in the JSON API, so CLI, MCP, HTTP all get them; `theta` CLI subcommands |
 | W3 platforms | agent `platform` | `.github/**`, `scripts/**`, `docs/PLATFORMS.md`, cfg-only fixes in crates not owned above (theta-core, theta-library, theta-save, theta-script, theta-data, theta-update, theta-desktop, theta-tracker) | `cargo check` for x86_64/aarch64 Linux, Windows (msvc/gnu), macOS x86_64/arm64; Linux build + full tests in Docker; problems in W1/W2 files are reported, not fixed |
+| W5 multiway postflop | agent `multiway` | `crates/theta-multiway/**` (new), its line in workspace `Cargo.toml`, `results/multiway_*` | exact-cards 3-way (N<=4) postflop solver, ChipEV and ICM with side pots; JSON solve function for theta-api |
 | coordination, README, commits | main session | `README.md`, `docs/**`, `Cargo.toml` (workspace) | merges results, runs the full suite, commits checkpoints (`theta:` paths only) |
 
 ## Rules for every stream
@@ -23,3 +24,12 @@ MCP (AI agents are the main users). README with notes, trade-offs, assumptions.
 - Correctness first: every speed change keeps theta-check and the crate's tests passing; numbers compared, not eyeballed.
 - Log measurements (before/after, settings) in `results/`.
 - Don't commit; the main session commits.
+
+## Added during the night
+
+- 03:50 postflop ICM (Kevin): engine adds general-sum terminal payoffs (ChipEV or ICM); api exposes `equity: {model, payouts, stacks}` on postflop_solve.
+- 03:55 multiway postflop (Kevin): new stream W5.
+- 04:00 cash rake + Washington rules (Kevin): exist preflop in theta-api/src/cash.rs (wa-1-3, wa-3-5-10) and theta-core/src/tree/caps.rs; engine adds rake + the same caps to the HU postflop tree; api adds rake/caps/cash preset to postflop_solve; multiway adds both.
+- 04:10 KO/PKO bounties postflop (Kevin): terminal values come from theta-core's Valuation (ChipEV+rake / ICM / MTT / FGS / KO / PKO from final stacks + busted_by); engine takes a per-terminal per-player value table; api and multiway build it; `equity` JSON identical to nash's.
+- 04:20 satellites pre+postflop (Kevin): regular = flat-payout ICM (theta_core::satellite::payouts, done, tested); milestone/American = satellite::milestone_values (done, tested), EquityModel::Milestone variant to wire after the api stream (main session); api adds `model: satellite` sugar.
+- 04:20 after everything (Kevin): refactor, clean, optimise; all cores with a threads setting; memory-efficient. One shared threads/memory setting across binaries.
