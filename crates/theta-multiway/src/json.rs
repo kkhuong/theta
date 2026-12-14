@@ -1,0 +1,491 @@
+//! JSON interface: `solve(args) -> Result<Value, String>`. Schema in README.md.
+
+use crate::cards::{combo_cards, combo_str, parse_board};
+use crate::payoff::{PayoffModel, RakeRule};
+use crate::range::Range;
+use crate::showdown::Kind;
+use crate::solver::{Algorithm, Game};
+use crate::tree::{fmt_units, walk, Caps, StreetMenu, TreeConfig, UNIT};
+use serde_json::{json, Map, Value};
+use theta_core::betting::HandSetup;
+use theta_core::nash::{Bounty, EquityModel, Valuation};
+
+fn units(x: f64) -> i64 {
+    (x * UNIT as f64).round() as i64
+}
+
+fn num(v: &Value, key: &str) -> Result<Option<f64>, String> {
+    match v.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(x) => x.as_f64().map(Some).ok_or(format!("'{key}' must be a number")),
+    }
+}
+
+fn nums(v: &Value, key: &str) -> Result<Vec<f64>, String> {
+    match v.get(key) {
+        None | Some(Value::Null) => Ok(vec![]),
+        Some(Value::Array(a)) => a.iter().map(|x| x.as_f64().ok_or(format!("'{key}' must hold numbers"))).collect(),
+        Some(x) => x.as_f64().map(|x| vec![x]).ok_or(format!("'{key}' must be a list of numbers")),
+    }
+}
+
+fn menu(v: &Value) -> Result<StreetMenu, String> {
+    Ok(StreetMenu {
+        bet: nums(v, "bet")?,
+        raise: nums(v, "raise")?,
+        allin: v.get("allin").and_then(Value::as_bool).unwrap_or(false),
+    })
+}
+
+/// `{"bet":[..],"raise":[..],"allin":b}` for every street, or `{"flop":{..},"turn":{..},"river":{..}}`.
+fn menus(v: Option<&Value>, default: &[StreetMenu; 3]) -> Result<[StreetMenu; 3], String> {
+    let Some(v) = v else { return Ok(default.clone()) };
+    if v.get("flop").is_some() || v.get("turn").is_some() || v.get("river").is_some() {
+        let mut out = default.clone();
+        for (i, k) in ["flop", "turn", "river"].iter().enumerate() {
+            if let Some(m) = v.get(*k) {
+                out[i] = menu(m)?;
+            }
+        }
+        Ok(out)
+    } else {
+        let m = menu(v)?;
+        Ok([m.clone(), m.clone(), m])
+    }
+}
+
+fn bounty(v: Option<&Value>) -> Result<Option<Bounty>, String> {
+    let Some(b) = v.filter(|b| !b.is_null()) else { return Ok(None) };
+    match b.get("type").and_then(Value::as_str) {
+        Some("knockout") => Ok(Some(Bounty::Knockout(num(b, "amount")?.ok_or("knockout needs 'amount'")?))),
+        Some("progressive") => Ok(Some(Bounty::Progressive {
+            bounties: nums(b, "bounties")?,
+            factor: num(b, "factor")?.unwrap_or(0.5),
+        })),
+        _ => Err("bounty.type must be 'knockout' or 'progressive'".into()),
+    }
+}
+
+/// The `equity` object of the `nash` operation (theta-api), plus the postflop rake.
+fn equity_model(v: Option<&Value>) -> Result<(EquityModel, Option<(f64, f64)>), String> {
+    let default = json!({"model": "chip_ev"});
+    let v = v.filter(|v| !v.is_null()).unwrap_or(&default);
+    let payouts = || -> Result<Vec<f64>, String> {
+        let p = nums(v, "payouts")?;
+        if p.is_empty() || p.iter().any(|x| !x.is_finite() || *x < 0.0) {
+            return Err("payouts must be a non-empty list of prizes".into());
+        }
+        Ok(p)
+    };
+    Ok(match v.get("model").and_then(Value::as_str) {
+        Some("chip_ev") => {
+            let rake = match v.get("rake").filter(|r| !r.is_null()) {
+                Some(r) => Some((num(r, "fraction")?.unwrap_or(0.0), num(r, "cap")?.unwrap_or(f64::INFINITY))),
+                None => None,
+            };
+            (EquityModel::ChipEv { rake: None }, rake)
+        }
+        Some("icm") => (EquityModel::Icm { payouts: payouts()?, bounty: bounty(v.get("bounty"))? }, None),
+        Some("mtt_icm") => {
+            let method = match v.get("method").and_then(Value::as_str).unwrap_or("auto") {
+                "auto" => theta_core::mtt_de::MttMethod::Auto,
+                "hrc" => theta_core::mtt_de::MttMethod::Hrc,
+                "de" => theta_core::mtt_de::MttMethod::De,
+                m => return Err(format!("unknown mtt_icm method '{m}'")),
+            };
+            (
+                EquityModel::MttIcm {
+                    payouts: payouts()?,
+                    other_stacks: nums(v, "other_stacks")?,
+                    bounty: bounty(v.get("bounty"))?,
+                    other_bounty: num(v, "other_bounty")?.unwrap_or(0.0),
+                    method,
+                },
+                None,
+            )
+        }
+        Some("fgs") => {
+            let next_level = match v.get("next_level").filter(|x| !x.is_null()) {
+                Some(l) => Some(theta_core::fgs::NextLevel {
+                    at_depth: num(l, "at_depth")?.ok_or("next_level.at_depth")? as usize,
+                    big_blind: units(num(l, "big_blind")?.ok_or("next_level.big_blind")?),
+                    small_blind: units(num(l, "small_blind")?.ok_or("next_level.small_blind")?),
+                    ante: units(num(l, "ante")?.unwrap_or(0.0)),
+                }),
+                None => None,
+            };
+            (
+                EquityModel::Fgs {
+                    payouts: payouts()?,
+                    bounty: bounty(v.get("bounty"))?,
+                    depth: num(v, "depth")?.unwrap_or(1.0) as usize,
+                    depth_3way: num(v, "depth_3way")?.unwrap_or(1.0) as usize,
+                    next_level,
+                },
+                None,
+            )
+        }
+        m => return Err(format!("unknown equity model {m:?} (chip_ev, icm, mtt_icm, fgs)")),
+    })
+}
+
+pub struct Parsed {
+    pub cfg: TreeConfig,
+    pub ranges: Vec<Vec<f32>>,
+    pub names: Vec<String>,
+    pub payoff: PayoffModel,
+    pub chip_ev: bool,
+}
+
+pub fn parse(args: &Value) -> Result<Parsed, String> {
+    let board = parse_board(args.get("board").and_then(Value::as_str).ok_or("'board' is required")?)?;
+    let pot = num(args, "pot")?.ok_or("'pot' is required (chips)")?;
+    let players = args.get("players").and_then(Value::as_array).ok_or("'players' is required (action order)")?;
+    let n = players.len();
+    if !(2..=4).contains(&n) {
+        return Err("2 to 4 players".into());
+    }
+    let default_menus = menus(args.get("bets"), &Default::default())?;
+    let mut stacks = vec![];
+    let mut ranges = vec![];
+    let mut names = vec![];
+    let mut player_menus = vec![];
+    let mut sit_out = vec![];
+    let mut invested = vec![];
+    let mut seats = vec![];
+    for (i, p) in players.iter().enumerate() {
+        names.push(p.get("name").and_then(Value::as_str).map(String::from).unwrap_or(format!("P{i}")));
+        let st = num(p, "stack")?.ok_or("each player needs 'stack' (chips behind)")?;
+        if st < 0.0 {
+            return Err("stacks can't be negative".into());
+        }
+        stacks.push(units(st));
+        let r = p.get("range").and_then(Value::as_str).ok_or("each player needs 'range'")?;
+        ranges.push(Range::parse(r)?.0);
+        player_menus.push(menus(p.get("bets"), &default_menus)?);
+        sit_out.push(p.get("sit_out").and_then(Value::as_bool).unwrap_or(false));
+        invested.push(units(num(p, "invested")?.unwrap_or(0.0)));
+        seats.push(num(p, "seat")?.map(|s| s as usize));
+    }
+    let caps_v = args.get("caps").cloned().unwrap_or(json!({}));
+    let caps = Caps {
+        max_bet: num(&caps_v, "max_bet")?.map(units),
+        max_bet_total: num(&caps_v, "max_bet_total")?.map(units),
+        max_raises: num(&caps_v, "max_raises_per_street")?.or(num(&caps_v, "max_raises")?).map(|x| x as u32),
+        bet_increment: num(&caps_v, "bet_increment")?.map(units),
+        min_bet: num(&caps_v, "min_bet")?.map(units),
+    };
+    let cfg = TreeConfig {
+        board,
+        pot: units(pot),
+        stacks: stacks.clone(),
+        menus: player_menus,
+        cap: num(args, "cap")?.unwrap_or(4.0) as u32,
+        allin_threshold: num(args, "allin_threshold")?.unwrap_or(0.0),
+        caps,
+        round_to: units(num(args, "round_to")?.unwrap_or(1.0)).max(1),
+        sit_out,
+    };
+    // Table: the players in the hand, then the other seats (`others`: chips), unless seats are given.
+    let others = nums(args, "others")?;
+    let table_stacks = nums(args, "table_stacks")?;
+    let (behind, seat): (Vec<i64>, Vec<usize>) = if !table_stacks.is_empty() {
+        let seat: Vec<usize> = seats.iter().map(|s| s.ok_or("with 'table_stacks', each player needs 'seat'")).collect::<Result<_, _>>()?;
+        let mut behind: Vec<i64> = table_stacks.iter().map(|&x| units(x)).collect();
+        for (p, &s) in seat.iter().enumerate() {
+            if s >= behind.len() {
+                return Err("seat out of range".into());
+            }
+            behind[s] = stacks[p];
+        }
+        (behind, seat)
+    } else {
+        let mut behind = stacks.clone();
+        behind.extend(others.iter().map(|&x| units(x)));
+        (behind, (0..n).collect())
+    };
+    let mut start = behind.clone();
+    for (p, &s) in seat.iter().enumerate() {
+        start[s] += invested[p];
+    }
+    if start.iter().any(|&s| s <= 0) {
+        return Err("every seat needs chips at the start of the hand (give 'invested' for a player all-in preflop)".into());
+    }
+    let (model, eq_rake) = equity_model(args.get("equity"))?;
+    let chip_ev = matches!(model, EquityModel::ChipEv { .. });
+    let rake = match args.get("rake").filter(|r| !r.is_null()) {
+        Some(r) => Some((num(r, "fraction")?.unwrap_or(0.0), num(r, "cap")?.unwrap_or(f64::INFINITY))),
+        None => eq_rake,
+    };
+    let rake = match rake {
+        Some((f, c)) => {
+            if !(0.0..=1.0).contains(&f) || c < 0.0 {
+                return Err("rake needs a fraction between 0 and 1 and a cap of at least 0".into());
+            }
+            Some(RakeRule { fraction: f, cap: if c.is_finite() { units(c) } else { i64::MAX / 4 } })
+        }
+        None => None,
+    };
+    let blinds = args.get("blinds").cloned().unwrap_or(json!({}));
+    let bb = units(num(&blinds, "big_blind")?.unwrap_or(1.0));
+    let sb = units(num(&blinds, "small_blind")?.unwrap_or(bb as f64 / 2.0 / UNIT as f64));
+    let ante = units(num(&blinds, "ante")?.unwrap_or(0.0));
+    let setup = HandSetup::new(start, bb, sb, ante);
+    let valuation = Valuation::new(model, &setup)?;
+    let baseline = if chip_ev { (0..n).map(|p| behind[seat[p]] as f64 / UNIT as f64).collect() } else { vec![0.0; n] };
+    let payoff = PayoffModel { setup, valuation, seat, behind, pot: units(pot), rake, baseline };
+    Ok(Parsed { cfg, ranges, names, payoff, chip_ev })
+}
+
+struct LockArg {
+    line: String,
+    player: usize,
+    strategy: Vec<(String, Vec<f32>)>,
+    combos: Option<Vec<f32>>,
+    until: Option<u32>,
+}
+
+/// A range given as text (either syntax) or as an array of 1326 weights.
+fn weights(v: &Value) -> Result<Vec<f32>, String> {
+    match v {
+        Value::String(s) => Ok(Range::parse(s)?.0),
+        Value::Array(a) if a.len() == 1326 => a.iter().map(|x| x.as_f64().map(|x| x as f32).ok_or("weights must be numbers".to_string())).collect(),
+        _ => Err("a range is text or an array of 1326 weights".into()),
+    }
+}
+
+fn locks(args: &Value, names: &[String]) -> Result<Vec<LockArg>, String> {
+    let Some(list) = args.get("locks").and_then(Value::as_array) else { return Ok(vec![]) };
+    list.iter()
+        .map(|l| {
+            let line = l.get("line").and_then(Value::as_str).unwrap_or("").to_string();
+            let player = match l.get("player") {
+                Some(Value::String(s)) => names.iter().position(|n| n == s).ok_or(format!("no player '{s}'"))?,
+                Some(x) => x.as_u64().ok_or("lock.player is a name or an index")? as usize,
+                None => return Err("lock.player is required".into()),
+            };
+            let strategy = l
+                .get("strategy")
+                .and_then(Value::as_object)
+                .ok_or("lock.strategy: {action token: range text or 1326 weights}")?
+                .iter()
+                .map(|(k, v)| Ok((k.clone(), weights(v)?)))
+                .collect::<Result<Vec<_>, String>>()?;
+            let combos = match l.get("combos").filter(|c| !c.is_null()) {
+                Some(c) => Some(weights(c)?),
+                None => None,
+            };
+            let until = l.get("until_iteration").and_then(Value::as_u64).map(|x| x as u32);
+            Ok(LockArg { line, player, strategy, combos, until })
+        })
+        .collect()
+}
+
+pub fn solve(args: Value) -> Result<Value, String> {
+    let t0 = std::time::Instant::now();
+    let parsed = parse(&args)?;
+    let kind = match args.get("evaluator").and_then(Value::as_str).unwrap_or("fast") {
+        "fast" => Kind::Fast,
+        "general" => Kind::General,
+        "brute" => Kind::Brute,
+        k => return Err(format!("unknown evaluator '{k}'")),
+    };
+    let max_mem = match num(&args, "memory_limit_mb")?.or(num(&args, "max_memory_mb")?) {
+        Some(mb) => (mb * 1048576.0) as usize,
+        None => crate::solver::default_memory_limit(),
+    };
+    let iterations = num(&args, "iterations")?.unwrap_or(1000.0) as u32;
+    let target = num(&args, "target_exploitability")?.unwrap_or(0.3);
+    let every = (num(&args, "check_every")?.unwrap_or(25.0) as u32).max(1);
+    let detail = num(&args, "detail_depth")?.unwrap_or(1.0) as usize;
+    let threads = num(&args, "threads")?.map(|t| t as usize);
+    let algorithm = match args.get("algorithm").and_then(Value::as_str).unwrap_or("dcfr") {
+        "dcfr" => Algorithm::Dcfr,
+        "cfr+" | "cfr_plus" => Algorithm::CfrPlus,
+        "linear" => Algorithm::Linear,
+        "vanilla" => Algorithm::Vanilla,
+        a => return Err(format!("unknown algorithm '{a}' (dcfr, cfr+, linear, vanilla)")),
+    };
+    if args.get("estimate_only").and_then(Value::as_bool).unwrap_or(false) {
+        let e = crate::solver::estimate(&parsed.cfg, &parsed.ranges, &parsed.payoff)?;
+        let cores = std::thread::available_parallelism().map_or(1, |n| n.get()) as f64;
+        let cores = threads.map_or(cores, |t| t as f64);
+        // Each exploitability check costs about two iterations.
+        let iters = iterations as f64 * (1.0 + 2.0 / every as f64);
+        let speedup = if e.work > 5e6 { (0.6 * cores).max(1.0) } else { 1.0 };
+        return Ok(json!({
+            "action_nodes": e.action_nodes,
+            "terminals": e.terminals,
+            "nodes": e.action_nodes + e.terminals,
+            "rivers": e.rivers,
+            "bytes": e.bytes,
+            "memory_mb": e.bytes as f64 / 1048576.0,
+            "memory_limit_mb": max_mem as f64 / 1048576.0,
+            "fits_in_memory": e.bytes <= max_mem,
+            "est_cpu_seconds_per_iteration": e.cpu_seconds_per_iteration,
+            "est_seconds": e.cpu_seconds_per_iteration * iters / speedup,
+            "est_model": "work units per iteration (terminal evaluations by evaluator kind, decisions, chance deals) x 6e-9 CPU s (M3 Pro), / (0.6 x cores) for large trees; error about +-50%, more on a loaded machine",
+        }));
+    }
+    let run = || -> Result<Value, String> {
+        let mut g = Game::new(parsed.cfg.clone(), &parsed.ranges, &parsed.payoff, kind, max_mem)?;
+        g.algorithm = algorithm;
+        let mut unlock_at: Vec<(u32, String)> = vec![];
+        for l in locks(&args, &parsed.names)? {
+            let a = crate::tree::find_mut(&mut g.root, &l.line)?;
+            let tokens: Vec<String> = a.actions.iter().map(|x| x.token()).collect();
+            let mut strategy = vec![vec![0f32; 1326]; tokens.len()];
+            for (tok, w) in &l.strategy {
+                let i = tokens.iter().position(|t| t == tok).ok_or(format!("line '{}' has no action '{tok}' ({})", l.line, tokens.join(" ")))?;
+                strategy[i] = w.clone();
+            }
+            let mask = match &l.combos {
+                Some(m) => m.iter().map(|&x| x > 0.0).collect::<Vec<bool>>(),
+                None => (0..1326).map(|c| strategy.iter().any(|s| s[c] > 0.0)).collect(),
+            };
+            g.lock(&l.line, l.player, &strategy, &mask)?;
+            if let Some(u) = l.until {
+                unlock_at.push((u, l.line.clone()));
+            }
+        }
+        let build_s = t0.elapsed().as_secs_f64();
+        let pot = parsed.cfg.pot as f64 / UNIT as f64;
+        let mut log = vec![];
+        let (mut ev, mut gain) = (vec![], vec![]);
+        while g.iterations < iterations {
+            for (u, line) in &unlock_at {
+                if g.iterations == *u {
+                    g.unlock(line)?;
+                }
+            }
+            g.iterate();
+            if g.iterations % every == 0 || g.iterations == iterations {
+                (ev, gain) = g.exploitability();
+                let worst = gain.iter().cloned().fold(0.0, f64::max);
+                let pct = 100.0 * worst / pot;
+                let mut entry = json!({"iteration": g.iterations, "seconds": t0.elapsed().as_secs_f64(), "max_gain": worst});
+                if parsed.chip_ev {
+                    entry["max_gain_pct_pot"] = json!(pct);
+                }
+                log.push(entry);
+                if parsed.chip_ev && pct <= target {
+                    break;
+                }
+            }
+        }
+        if ev.is_empty() {
+            (ev, gain) = g.exploitability();
+        }
+        let players: Vec<Value> = (0..g.ctx.n)
+            .map(|p| {
+                let mut o = json!({
+                    "name": parsed.names[p],
+                    "ev": ev[p],
+                    "best_response_gain": gain[p],
+                    "combos": g.ctx.init[p].iter().map(|&x| x as f64).sum::<f64>(),
+                });
+                if parsed.chip_ev {
+                    o["best_response_gain_pct_pot"] = json!(100.0 * gain[p] / pot);
+                }
+                if args.get("hand_evs").and_then(Value::as_bool).unwrap_or(false) {
+                    let evs = g.hand_evs(p);
+                    let m: Map<String, Value> = g.ctx.hands[p]
+                        .iter()
+                        .zip(evs)
+                        .map(|(&c, e)| (combo_str(combo_cards(c as usize)), json!(e)))
+                        .collect();
+                    o["hand_evs"] = Value::Object(m);
+                }
+                o
+            })
+            .collect();
+        // Strategies on the first street (until the first card is dealt).
+        let mut nodes = vec![];
+        let mut path = vec![];
+        walk(&g.root, &mut path, &mut |path, a| {
+            if path.iter().any(|t| t.starts_with('/')) {
+                return;
+            }
+            let nh = g.ctx.hands[a.player].len();
+            let na = a.actions.len();
+            let avg = a.average_strategy(nh);
+            // Overall frequencies weighted by the starting range (not by reach).
+            let w: f64 = g.ctx.init[a.player].iter().map(|&x| x as f64).sum();
+            let freq: Vec<f64> = (0..na)
+                .map(|i| (0..nh).map(|h| avg[i * nh + h] as f64 * g.ctx.init[a.player][h] as f64).sum::<f64>() / w)
+                .collect();
+            let mut o = json!({
+                "path": path.join("-"),
+                "player": parsed.names[a.player],
+                "pot": fmt_units(a.pot),
+                "actions": a.actions.iter().map(|x| x.token()).collect::<Vec<_>>(),
+                "range_frequencies": freq,
+            });
+            if path.len() < detail {
+                let m: Map<String, Value> = (0..nh)
+                    .map(|h| {
+                        let c = g.ctx.hands[a.player][h] as usize;
+                        (combo_str(combo_cards(c)), json!((0..na).map(|i| (avg[i * nh + h] * 1e4).round() / 1e4).collect::<Vec<_>>()))
+                    })
+                    .collect();
+                o["strategy"] = Value::Object(m);
+            }
+            nodes.push(o);
+        });
+        Ok(json!({
+            "players": players,
+            "units": if parsed.chip_ev { "chips (net: final stack - stack at the flop; sum = pot - rake)" } else { "equity model value ($)" },
+            "iterations": g.iterations,
+            "seconds": t0.elapsed().as_secs_f64(),
+            "build_seconds": build_s,
+            "memory_mb": g.memory_bytes as f64 / 1048576.0,
+            "action_nodes": g.action_nodes,
+            "terminals": g.terminals,
+            "evaluator": format!("{kind:?}").to_lowercase(),
+            "algorithm": format!("{algorithm:?}").to_lowercase(),
+            "cpu_seconds": cpu_seconds(),
+            "convergence": log,
+            "nodes": nodes,
+        }))
+    };
+    match threads {
+        Some(t) => rayon::ThreadPoolBuilder::new().num_threads(t).build().map_err(|e| e.to_string())?.install(run),
+        None => run(),
+    }
+}
+
+/// CPU time of this process (user + system), seconds; 0 where unavailable.
+pub fn cpu_seconds() -> f64 {
+    #[cfg(unix)]
+    {
+        #[repr(C)]
+        struct Timeval {
+            sec: i64,
+            // suseconds_t: 32-bit on macOS (padded to 8 bytes), 64-bit on Linux.
+            #[cfg(target_os = "macos")]
+            usec: i32,
+            #[cfg(target_os = "macos")]
+            _pad: i32,
+            #[cfg(not(target_os = "macos"))]
+            usec: i64,
+        }
+        #[repr(C)]
+        struct Rusage {
+            utime: Timeval,
+            stime: Timeval,
+            rest: [i64; 14],
+        }
+        extern "C" {
+            fn getrusage(who: i32, usage: *mut Rusage) -> i32;
+        }
+        let mut r: Rusage = unsafe { std::mem::zeroed() };
+        if unsafe { getrusage(0, &mut r) } == 0 {
+            return r.utime.sec as f64 + r.utime.usec as f64 * 1e-6 + r.stime.sec as f64 + r.stime.usec as f64 * 1e-6;
+        }
+        0.0
+    }
+    #[cfg(not(unix))]
+    {
+        0.0
+    }
+}

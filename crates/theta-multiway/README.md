@@ -1,0 +1,180 @@
+# theta-multiway
+
+Exact-cards multiway postflop solver: 3 players (2 and 4 work too, 4 only for small ranges), any street
+(flop, turn or river), unequal stacks with side pots, rake, live bet caps (Washington), and every
+tournament payoff theta-core has: chip EV, ICM, MTT ICM, FGS, knockout and progressive bounties.
+
+No card abstraction: every combo of every player is its own hand, card removal between all players is
+exact (including the folded players' cards). No suit isomorphism yet.
+
+## Use
+
+    cargo run --release -p theta-multiway --example solve -- spot.json      # or JSON text, or - for stdin
+
+From Rust: `theta_multiway::solve(args: serde_json::Value) -> Result<Value, String>`. The api crate can
+wire it into theta-api as an operation (e.g. `multiway_solve`) as is.
+
+## Input (JSON)
+
+```json
+{
+  "board": "Ks 8d 4c 7h",                 // 3, 4 or 5 cards
+  "pot": 9,                               // chips in the pot at the start (dead money, everyone in it)
+  "players": [                            // postflop action order: the first acts first
+    {"name": "BB",  "stack": 97.5, "range": "99-22,A9s-A2s,..."},
+    {"name": "CO",  "stack": 97.5, "range": "..."},
+    {"name": "BTN", "stack": 60,   "range": "...",
+     "bets": {"river": {"bet": [75], "allin": true}},     // optional per-player menu override
+     "invested": 2.5,                     // optional: chips put in preflop (ICM bust-out accounting)
+     "seat": 4,                           // optional: seat at the table (with "table_stacks")
+     "sit_out": false}                    // optional: only action at the first decision is fold
+  ],
+  "bets": {"bet": [33, 75], "raise": [100], "allin": true},   // every street, or
+  // "bets": {"flop": {...}, "turn": {...}, "river": {...}},
+  "cap": 3,                               // bets + raises per street (default 4)
+  "allin_threshold": 0.0,                 // a size leaving < this x pot behind becomes all-in
+  "round_to": 1,                          // bet totals are rounded to this many chips (default 1)
+  "caps": {"max_bet": 300, "max_bet_total": null, "max_raises_per_street": 3,
+           "bet_increment": 1, "min_bet": null},          // live caps (theta-core tree/caps.rs)
+  "rake": {"fraction": 0.10, "cap": 5},   // or equity.rake with chip_ev
+  "equity": {"model": "chip_ev"},         // identical to the `nash` operation's `equity`:
+  //  {"model": "icm", "payouts": [50, 30, 20], "bounty": {"type": "knockout", "amount": 10}}
+  //  {"model": "icm", "payouts": [...], "bounty": {"type": "progressive", "bounties": [...], "factor": 0.5}}
+  //  {"model": "mtt_icm", "payouts": [...], "other_stacks": [...], "method": "auto"}
+  //  {"model": "fgs", "payouts": [...], "depth": 1}
+  "others": [40, 25],                     // stacks of the other seats (ICM): table = players, then others
+  "table_stacks": null,                   // or: every seat's stack, with "seat" on each player
+  "blinds": {"big_blind": 1, "small_blind": 0.5, "ante": 0},   // FGS only (next hands)
+  "iterations": 1000, "target_exploitability": 0.3, "check_every": 25,
+  "algorithm": "dcfr",                    // dcfr (default), cfr+, linear, vanilla
+  "evaluator": "fast",                    // fast (default), general, brute
+  "max_memory_mb": 4096, "threads": null,
+  "locks": [{"line": "x-b3", "player": "CO",            // node locks (below)
+             "strategy": {"x": "AA,KK", "b9": "QQ:0.5"}, "combos": null, "until_iteration": null}],
+  "detail_depth": 1,                      // per-combo strategies for nodes this shallow
+  "hand_evs": false                       // per-combo EV at the root, per player
+}
+```
+
+Amounts are chips; internally hundredths of a chip (as theta-core). Bounty lists and `others` are in
+table order: the players in the hand (action order), then `others`, unless `table_stacks` + `seat`.
+
+## Node locking
+
+`locks[]`: `line` is the action path from the root, tokens joined by `-`: `x` check, `c` call, `f` fold,
+`b<total>` bet or raise to that street total (as printed in `nodes[].actions`), `/Kh` a dealt card (turn and flop
+trees). `player` (name or index) must be the one acting there. `strategy` maps action tokens to a range (text or 1326
+weights): each combo's weights are normalised over the actions. Only the combos with some weight (or those in
+`combos`) are locked; the others keep learning (a partial lock). `until_iteration: k` lifts the lock after k
+iterations and the solve continues from the regrets it has. From Rust: `Game::lock(line, player, strategy, mask)`,
+`Game::unlock(line)`, then `iterate()` again.
+
+The locked player's `best_response_gain` measures what the lock costs it (its best response may leave the lock).
+
+## Output
+
+- `players[]`: `ev` (chip EV: net chips won, final stack minus the stack at the flop, so the sum over
+  players is pot - rake; other models: the model's $ value), `best_response_gain` (what that player
+  would gain by best-responding to the others' average strategies; % of pot too for chip EV), `combos`,
+  optional `hand_evs`.
+- `nodes[]`: every decision on the first street: `path` (`x` check, `c` call, `f` fold, `b<total>` bet or
+  raise to that street total), `player`, `pot`, `actions`, `range_frequencies` (weighted by the
+  starting range), and `strategy` per combo for nodes at depth < `detail_depth`.
+- `convergence[]`: max gain per check; `iterations`, `seconds`, `cpu_seconds`, `memory_mb`,
+  `action_nodes`, `terminals`, `evaluator`, `algorithm`.
+
+## Algorithm and why
+
+**Full-traversal vector CFR (Discounted CFR, alternating updates)**, the same family as the HU engine
+(and Pio / postflop-solver), not external-sampling MCCFR:
+
+- The ranges are exact (no buckets), so the game has ~1000 hands per player per node. Vector CFR updates
+  every hand of a node in one pass and lets the terminal evaluation share work across hands (below);
+  external sampling would sample one deal at a time and need on the order of (hands x actions x
+  iterations) samples to reach the same precision, with sampling noise in the reported strategies.
+- The exploitability (best-response gain per player) must be computed exactly anyway, which needs the
+  full-traversal vector machinery; CFR reuses it.
+- Pluribus (Brown & Sandholm 2019) used Linear MCCFR because its game (6-max NLHE, whole hand) is
+  astronomically larger and abstracted; a single postflop multiway spot with exact cards fits in memory,
+  which is the regime where full traversal wins (as in every commercial HU postflop solver).
+- MCCFR was not benchmarked (time); `algorithm` offers DCFR / CFR+ / linear / vanilla CFR schedules. On the
+  tiny 3-way test spot (3 hand classes each) after 4000 iterations the largest gain was DCFR 1.17%, CFR+ 1.24%,
+  linear CFR 6.3%, vanilla CFR 4.8% of the pot: DCFR stays the default.
+
+**Multiplayer CFR has no Nash guarantee.** Average strategies of CFR in a 3-player game converge to a
+coarse correlated equilibrium, not necessarily to a Nash equilibrium. theta-multiway therefore measures
+and reports, for each player, the exact best-response gain against the other players' average
+strategies (a test checks that installing that best response really earns the gain). In practice the
+gains fall to a fraction of a percent of the pot on realistic spots, but small spots can plateau
+(the 3-combo-class test spot stays at ~1.2% of the pot for one player under DCFR, ~4.8% under vanilla
+CFR). Read the gains before trusting a strategy.
+
+**Showdown with three-way card removal (the core difficulty).** For the traverser's hand `h`, the value
+of a terminal is a sum over the opponents' disjoint hand pairs `(b, c)` of reach x payoff, which is
+O(n^3) if done directly. Two exact fast paths (`src/showdown.rs`, tested against brute force):
+
+- *Chip EV (with side pots and rake)*: a player's payoff only depends on whether `h` is weaker / equal /
+  stronger than each opponent's hand (the pots it wins). So the value is a weighted sum of nine masses
+  `G(X, Y)` (opponent hands in cumulative strength classes X, Y), and by inclusion-exclusion over shared
+  cards `G = mu_j(X) mu_k(Y) - sum_y A_j(X,y) A_k(Y,y) + D(min(X,Y))` where `mu` are masses avoiding `h`,
+  `A(., y)` masses of hands holding card `y`, `D` the mass of identical combos. All come from prefix
+  tables over strength x card: O(52) per hand, O(n x 52) per terminal.
+- *ICM / bounties / FGS*: everybody's value depends on the whole order (who wins the side pot changes
+  the others' stacks, who busts whom moves bounties), so `u` depends on `b` vs `c` too. The general path
+  loops over the pairs `(h, b)` and gets the third player's mass in each strength interval relative to
+  `h` and `b`, avoiding the four cards, from the same prefix tables (inclusion-exclusion over 4 cards
+  and their 6 pairs): O(n^2) per terminal. A terminal uses it only when the payoff really depends on
+  `b` vs `c` (checked per terminal and traverser). When the traverser has folded and the other two show down
+  (the common ICM case: who wins changes the stacks around you), an O(n x 100) path is used instead: the total
+  over all pairs from a per-hand table of the two players' head-up values, minus the ~100 pairs where a hand
+  touches the traverser's cards.
+- 4 players: brute force (O(n^3) per hand): only small ranges.
+
+**Payoffs** (`src/payoff.rs`): for each terminal (investments, folds) and each weak order of the hands
+still in, the pots are distributed exactly as theta-core's `betting::end_state` (uncalled bet returned
+first, side pots by investment, odd chip to the smallest investment among tied winners, `busted_by` for
+bounties), then valued by theta-core's `Valuation::end` (ICM, MTT ICM, FGS, KO, PKO), each distinct
+end state once.
+
+## Assumptions and simplifications
+
+- The starting pot is one pot contested by everyone in the hand (no preflop side pots).
+- Rake: each pot (main, side) is raked at `fraction`, with the per-hand cap shared, i.e. about
+  `fraction x` the whole contested pot up to the cap (as theta-core). A postflop pot is always raked,
+  uncontested too (no-flop-no-drop is moot after a flop). Uncalled chips are returned before raking.
+- Any raise reopens the betting, including an all-in for less than a full raise.
+- A bet or raise is capped at what the deepest opponent still in can put in (larger is the same game).
+- Bet totals are rounded to `round_to` chips (default 1, like the HU engine): give stacks in chips, or
+  set `round_to` (e.g. 0.1 for stacks in big blinds).
+- Values are per dealt combination of hands (all players' starting ranges, exact card removal).
+- No suit isomorphism, no node locking, no strategy compression yet; f32 regrets and strategy sums.
+
+## Limits
+
+- Memory: 8 bytes per (action, hand) at every decision plus small per-river tables. The solver estimates
+  this before allocating and refuses above `max_memory_mb` (default 4096).
+- Turn trees multiply by ~45 river cards, flop trees by ~2000 runouts: flop spots only with one bet size
+  and narrow ranges (see `results/multiway_2026-12-14.md`).
+- ICM 3-way showdowns use the O(n^2) path: fine on the river, slow on big turn trees.
+- 4-way: brute-force showdown, small ranges only.
+
+## Tests (`tests/correctness.rs`)
+
+- fast and general evaluators equal brute force at every terminal of a river tree with side pots, random
+  reaches, for chip EV, ICM and PKO;
+- a tiny 3-way river solve gives the same values with the brute-force evaluator; chip EV values sum to
+  the pot; best-response gains are real (installing the BR earns them);
+- a third player who folds at once leaves the heads-up game: equal to theta-postflop to ~1e-6 chips;
+- side pots, uncalled bets, ties (exact stacks, `busted_by`); rake 10% capped, uncontested pots raked,
+  rake 0 = no rake;
+- ICM / KO / PKO values sum to the prize pool (+ bounties) at every end;
+- a covering player calls an all-in wider under PKO than under ICM;
+- Washington caps: no wager over $300 above the street's largest bet, at most bet + 3 raises, whole dollars;
+- node locks: BB locked to always check = BB without bet options (same values); a partial lock keeps the other combos
+  learning; `until_iteration` unlocks and continues.
+
+## Credits
+
+`cards.rs`, `range.rs`, `eval.rs` are copied from theta-postflop (hiros-rs). Algorithms: Discounted CFR
+(Brown & Sandholm 2019), CFR+ (Tammelin 2014), Pluribus (Brown & Sandholm 2019) for the multiplayer
+discussion. AGPL-3.0-or-later.

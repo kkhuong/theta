@@ -1,0 +1,557 @@
+//! Multiway postflop betting tree (2 to 4 players).
+//!
+//! Amounts are integers in hundredths of a chip ("units"), as in theta-core. Players are numbered in
+//! postflop action order (0 acts first on every street). The tree follows the HU engine's sizing
+//! (theta-postflop `tree.rs`): a bet is a % of the pot, a raise a % of the pot after calling, a size
+//! leaving less than `allin_threshold` x the pot behind becomes all-in, `cap` bets and raises per street.
+//! On top of that, live-game caps (`Caps`, theta-core `tree/caps.rs` semantics): max bet / raise
+//! increment, max street total, raises after the opening bet, bet increment, min bet.
+//!
+//! Simplifications (documented in README): any raise reopens the action (an all-in for less than a
+//! full raise does too); a raise is never larger than what the deepest opponent still in can call.
+
+use crate::cards::Card;
+
+pub const UNIT: i64 = 100;
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct StreetMenu {
+    /// Bets when nobody has bet on this street, % of the pot.
+    pub bet: Vec<f64>,
+    /// Raises, % of the pot after calling.
+    pub raise: Vec<f64>,
+    /// Always offer an all-in (bet or raise).
+    pub allin: bool,
+}
+
+/// Live-game caps, in units (see theta-core `tree/caps.rs`).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Caps {
+    /// Largest bet, and largest raise increment over the street's largest bet.
+    pub max_bet: Option<i64>,
+    /// Largest total a player may have bet on one street.
+    pub max_bet_total: Option<i64>,
+    /// Raises allowed after the opening bet (Washington: 3).
+    pub max_raises: Option<u32>,
+    /// Bet and raise totals are multiples of this.
+    pub bet_increment: Option<i64>,
+    /// Smallest bet, and smallest raise increment.
+    pub min_bet: Option<i64>,
+}
+
+impl Caps {
+    pub fn is_off(&self) -> bool {
+        *self == Caps::default()
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct TreeConfig {
+    pub board: Vec<Card>,
+    /// Pot at the start (units), contested by every player.
+    pub pot: i64,
+    /// Chips behind per player at the start (units), action order.
+    pub stacks: Vec<i64>,
+    /// `menus[player][street]`, street 0 = flop .. 2 = river.
+    pub menus: Vec<[StreetMenu; 3]>,
+    /// Bets + raises per street.
+    pub cap: u32,
+    pub allin_threshold: f64,
+    pub caps: Caps,
+    /// Bet totals are rounded to a multiple of this (units; default one chip, as the HU engine).
+    pub round_to: i64,
+    /// Players whose only action at their first decision is to fold (tests, "sit out").
+    pub sit_out: Vec<bool>,
+}
+
+impl TreeConfig {
+    pub fn players(&self) -> usize {
+        self.stacks.len()
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Act {
+    Fold,
+    Check,
+    Call,
+    /// Bet or raise to this street total (units).
+    Bet(i64),
+}
+
+impl Act {
+    pub fn token(&self) -> String {
+        match self {
+            Act::Fold => "f".into(),
+            Act::Check => "x".into(),
+            Act::Call => "c".into(),
+            Act::Bet(t) => format!("b{}", fmt_units(*t)),
+        }
+    }
+}
+
+pub fn fmt_units(u: i64) -> String {
+    if u % UNIT == 0 {
+        format!("{}", u / UNIT)
+    } else {
+        let s = format!("{:.2}", u as f64 / UNIT as f64);
+        s.trim_end_matches('0').trim_end_matches('.').to_string()
+    }
+}
+
+pub struct ActionNode {
+    pub player: usize,
+    pub actions: Vec<Act>,
+    pub children: Vec<Node>,
+    /// `[action * hands + hand]`.
+    pub regrets: Vec<f32>,
+    pub strat_sum: Vec<f32>,
+    /// Pot (units) when the decision is made, for display.
+    pub pot: i64,
+    /// Work below this node (terminal evaluations x hands), set by the solver: decides parallelism.
+    pub work: u64,
+    /// Node lock: these hands play this fixed strategy (current and average); the others learn.
+    pub lock: Option<Lock>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Lock {
+    /// Per hand of the acting player.
+    pub mask: Vec<bool>,
+    /// `[action * hands + hand]`, rows sum to 1 for locked hands.
+    pub strategy: Vec<f32>,
+}
+
+impl ActionNode {
+    fn apply_lock(&self, out: &mut [f32]) {
+        if let Some(l) = &self.lock {
+            let nh = l.mask.len();
+            for (h, &m) in l.mask.iter().enumerate() {
+                if m {
+                    for a in 0..self.actions.len() {
+                        out[a * nh + h] = l.strategy[a * nh + h];
+                    }
+                }
+            }
+        }
+    }
+
+    /// Current (regret-matching) strategy with the lock applied.
+    pub fn current_strategy(&self, nh: usize) -> Vec<f32> {
+        let mut s = vec![0f32; self.regrets.len()];
+        crate::solver::regret_match(&self.regrets, self.actions.len(), nh, &mut s);
+        self.apply_lock(&mut s);
+        s
+    }
+
+    /// Average strategy with the lock applied.
+    pub fn average_strategy(&self, nh: usize) -> Vec<f32> {
+        let mut s = crate::solver::average(&self.strat_sum, self.actions.len(), nh);
+        self.apply_lock(&mut s);
+        s
+    }
+}
+
+/// The node at `line` (tokens joined by '-': `x`, `c`, `f`, `b<total>`, `/Kh` for a dealt card).
+pub fn find_mut<'n>(node: &'n mut Node, line: &str) -> Result<&'n mut ActionNode, String> {
+    let mut cur = node;
+    for tok in line.split('-').map(str::trim).filter(|t| !t.is_empty()) {
+        cur = match cur {
+            Node::Action(a) => {
+                let i = a.actions.iter().position(|x| x.token() == tok).ok_or_else(|| {
+                    format!("no action '{tok}' in line '{line}' (actions: {})", a.actions.iter().map(|x| x.token()).collect::<Vec<_>>().join(" "))
+                })?;
+                &mut a.children[i]
+            }
+            Node::Chance(c) => {
+                let card = tok.trim_start_matches('/');
+                let i = c.cards.iter().position(|&x| crate::cards::card_str(x) == card).ok_or(format!("card '{tok}' can't be dealt in line '{line}'"))?;
+                &mut c.children[i]
+            }
+            Node::Terminal(_) => return Err(format!("line '{line}' goes past the end of the hand")),
+        };
+    }
+    match cur {
+        Node::Action(a) => Ok(a),
+        _ => Err(format!("line '{line}' is not a decision")),
+    }
+}
+
+pub struct ChanceNode {
+    /// Cards dealt (one child each), in order.
+    pub cards: Vec<Card>,
+    pub children: Vec<Node>,
+    pub work: u64,
+}
+
+pub struct TerminalNode {
+    /// Index into `Game::payoffs`.
+    pub pay: u32,
+    /// River context (showdown with 2+ players), `u32::MAX` for a fold.
+    pub river: u32,
+    /// Players not folded.
+    pub active: u8,
+}
+
+pub enum Node {
+    Action(ActionNode),
+    Chance(ChanceNode),
+    Terminal(TerminalNode),
+}
+
+/// What decides a terminal's payoffs: postflop investment of each player and who folded.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct EndKey {
+    pub invested: Vec<i64>,
+    pub folded: Vec<bool>,
+}
+
+#[derive(Clone)]
+struct State {
+    board: Vec<Card>,
+    invested: Vec<i64>,
+    street_bet: Vec<i64>,
+    folded: Vec<bool>,
+    /// Players who still have to act on this street.
+    pending: Vec<bool>,
+    to_act: usize,
+    bets: u32,
+    /// Largest raise increment this street (min raise).
+    last_inc: i64,
+    first_decision: Vec<bool>,
+}
+
+/// Collected while building: payoff keys and river boards.
+pub struct Built {
+    pub root: Node,
+    pub ends: Vec<EndKey>,
+    pub rivers: Vec<Vec<Card>>,
+    pub action_nodes: usize,
+    pub terminals: usize,
+}
+
+pub struct Builder<'a> {
+    cfg: &'a TreeConfig,
+    ends: Vec<EndKey>,
+    end_ids: std::collections::HashMap<EndKey, u32>,
+    rivers: Vec<Vec<Card>>,
+    action_nodes: usize,
+    terminals: usize,
+    limit: usize,
+}
+
+pub fn build(cfg: &TreeConfig, node_limit: usize) -> Result<Built, String> {
+    let n = cfg.players();
+    if !(2..=4).contains(&n) {
+        return Err("2 to 4 players".into());
+    }
+    if cfg.menus.len() != n || cfg.sit_out.len() != n {
+        return Err("one bet menu per player".into());
+    }
+    let mut b = Builder {
+        cfg,
+        ends: vec![],
+        end_ids: Default::default(),
+        rivers: vec![],
+        action_nodes: 0,
+        terminals: 0,
+        limit: node_limit,
+    };
+    let s = State {
+        board: cfg.board.clone(),
+        invested: vec![0; n],
+        street_bet: vec![0; n],
+        folded: vec![false; n],
+        pending: (0..n).map(|p| cfg.stacks[p] > 0).collect(),
+        to_act: 0,
+        bets: 0,
+        last_inc: 0,
+        first_decision: vec![true; n],
+    };
+    let root = b.street_start(s)?;
+    Ok(Built { root, ends: b.ends, rivers: b.rivers, action_nodes: b.action_nodes, terminals: b.terminals })
+}
+
+impl<'a> Builder<'a> {
+    fn behind(&self, s: &State, p: usize) -> i64 {
+        self.cfg.stacks[p] - s.invested[p]
+    }
+
+    fn pot_now(&self, s: &State) -> i64 {
+        self.cfg.pot + s.invested.iter().sum::<i64>()
+    }
+
+    fn end(&mut self, s: &State) -> Result<Node, String> {
+        self.terminals += 1;
+        let key = EndKey { invested: s.invested.clone(), folded: s.folded.clone() };
+        let pay = match self.end_ids.get(&key) {
+            Some(&i) => i,
+            None => {
+                let i = self.ends.len() as u32;
+                self.ends.push(key.clone());
+                self.end_ids.insert(key, i);
+                i
+            }
+        };
+        let active = s.folded.iter().filter(|f| !**f).count();
+        let river = if active >= 2 {
+            debug_assert_eq!(s.board.len(), 5);
+            (self.rivers.len() - 1) as u32
+        } else {
+            u32::MAX
+        };
+        Ok(Node::Terminal(TerminalNode { pay, river, active: active as u8 }))
+    }
+
+    /// A new street begins with board `s.board` (or the hand ends).
+    fn street_start(&mut self, mut s: State) -> Result<Node, String> {
+        let n = self.cfg.players();
+        if s.board.len() == 5 {
+            // Register the river board once per river subtree (terminals below refer to it).
+            self.rivers.push(s.board.clone());
+        }
+        let live: Vec<usize> = (0..n).filter(|&p| !s.folded[p]).collect();
+        if live.len() == 1 {
+            return self.end(&s);
+        }
+        let can_act: Vec<usize> = live.iter().copied().filter(|&p| self.behind(&s, p) > 0).collect();
+        if can_act.len() <= 1 {
+            // Everyone (but one) is all-in: run the board out.
+            if s.board.len() == 5 {
+                return self.end(&s);
+            }
+            return self.chance(s);
+        }
+        s.street_bet = vec![0; n];
+        s.bets = 0;
+        s.last_inc = 0;
+        s.pending = (0..n).map(|p| can_act.contains(&p)).collect();
+        s.to_act = can_act[0];
+        self.action(s)
+    }
+
+    fn chance(&mut self, s: State) -> Result<Node, String> {
+        let mut used = 0u64;
+        for &c in &s.board {
+            used |= 1 << c;
+        }
+        let cards: Vec<Card> = (0..52u8).filter(|c| used >> c & 1 == 0).collect();
+        let mut children = Vec::with_capacity(cards.len());
+        for &c in &cards {
+            let mut t = s.clone();
+            t.board.push(c);
+            children.push(self.street_start(t)?);
+        }
+        Ok(Node::Chance(ChanceNode { cards, children, work: 0 }))
+    }
+
+    /// After an action: next player, or the street / hand ends.
+    fn next(&mut self, s: State) -> Result<Node, String> {
+        let n = self.cfg.players();
+        let live = s.folded.iter().filter(|f| !**f).count();
+        if live == 1 {
+            return self.end(&s);
+        }
+        if let Some(k) = (1..=n).map(|k| (s.to_act + k) % n).find(|&p| s.pending[p]) {
+            let mut t = s;
+            t.to_act = k;
+            return self.action(t);
+        }
+        // Street over.
+        if s.board.len() == 5 {
+            return self.end(&s);
+        }
+        self.chance(s)
+    }
+
+    fn round(&self, t: i64) -> i64 {
+        let r = self.cfg.round_to.max(1);
+        (t + r / 2).div_euclid(r) * r
+    }
+
+    fn action(&mut self, s: State) -> Result<Node, String> {
+        self.action_nodes += 1;
+        if self.action_nodes + self.terminals > self.limit {
+            return Err(format!("the tree has more than {} nodes: use fewer bet sizes or a later street", self.limit));
+        }
+        let cfg = self.cfg;
+        let n = cfg.players();
+        let p = s.to_act;
+        let street = s.board.len() - 3;
+        let menu = &cfg.menus[p][street];
+        let max_bet = *s.street_bet.iter().max().unwrap();
+        let facing = max_bet - s.street_bet[p];
+        let behind = self.behind(&s, p);
+        let pot_now = self.pot_now(&s);
+        let all_in = s.street_bet[p] + behind;
+        // Deepest opponent still in who can call more: no point raising beyond what they can put in.
+        let opp_top = (0..n)
+            .filter(|&o| o != p && !s.folded[o])
+            .map(|o| s.street_bet[o] + self.behind(&s, o))
+            .max()
+            .unwrap_or(0);
+        let others_can_act = (0..n).any(|o| o != p && !s.folded[o] && self.behind(&s, o) > 0);
+        let mut actions = Vec::new();
+        if cfg.sit_out[p] && s.first_decision[p] {
+            actions.push(Act::Fold);
+        } else {
+            let mut wanted: Vec<i64> = Vec::new();
+            let can_raise = behind > facing && others_can_act && s.bets < cfg.cap && opp_top > max_bet;
+            if facing <= 0 {
+                actions.push(Act::Check);
+                if can_raise {
+                    for &pct in &menu.bet {
+                        wanted.push(s.street_bet[p] + (pct / 100.0 * pot_now as f64).round() as i64);
+                    }
+                }
+            } else {
+                actions.push(Act::Fold);
+                actions.push(Act::Call);
+                if can_raise {
+                    let after_call = pot_now + facing;
+                    for &pct in &menu.raise {
+                        wanted.push(max_bet + (pct / 100.0 * after_call as f64).round() as i64);
+                    }
+                }
+            }
+            if can_raise {
+                let top = all_in.min(opp_top);
+                let min_inc = s.last_inc.max(UNIT).max(if max_bet == 0 { UNIT } else { 0 });
+                let min_to = (max_bet + min_inc).min(all_in);
+                let mut totals: Vec<i64> = Vec::new();
+                for w in wanted {
+                    let mut t = self.round(w).max(min_to).min(top);
+                    let left = all_in - t;
+                    let after_pot = pot_now + (t - s.street_bet[p]);
+                    if t >= top || (left as f64) < cfg.allin_threshold * after_pot as f64 {
+                        t = top;
+                    }
+                    totals.push(t);
+                }
+                if menu.allin {
+                    totals.push(top);
+                }
+                let totals = self.apply_caps(&s, p, totals, top, min_to, max_bet);
+                for t in totals {
+                    if t > max_bet && !actions.contains(&Act::Bet(t)) {
+                        actions.push(Act::Bet(t));
+                    }
+                }
+            }
+        }
+        let mut children = Vec::with_capacity(actions.len());
+        for &a in &actions {
+            children.push(self.after(&s, a)?);
+        }
+        Ok(Node::Action(ActionNode {
+            player: p,
+            actions,
+            children,
+            regrets: vec![],
+            strat_sum: vec![],
+            pot: pot_now,
+            work: 0,
+            lock: None,
+        }))
+    }
+
+    /// theta-core `BetCaps::apply` on the totals offered (units): `top` is the largest legal total
+    /// (all-in, or what the deepest opponent can match), `min_to` the smallest legal raise total.
+    fn apply_caps(&self, s: &State, p: usize, sizes: Vec<i64>, top_legal: i64, min_to: i64, max_bet: i64) -> Vec<i64> {
+        let caps = &self.cfg.caps;
+        let mut sizes = sizes;
+        if caps.is_off() || sizes.is_empty() {
+            sizes.sort_unstable();
+            sizes.dedup();
+            return sizes;
+        }
+        // `bets` counts the opening bet and the raises after it.
+        if caps.max_raises.is_some_and(|m| s.bets > m) {
+            return vec![];
+        }
+        let mut top = top_legal;
+        if let Some(by) = caps.max_bet {
+            top = top.min(max_bet + by);
+        }
+        if let Some(t) = caps.max_bet_total {
+            top = top.min(t);
+        }
+        if top < min_to && top != top_legal {
+            return vec![];
+        }
+        let mut low = min_to;
+        if let Some(by) = caps.min_bet {
+            low = low.max(max_bet + by);
+        }
+        let step = caps.bet_increment.unwrap_or(1).max(1);
+        let (low, high) = ((low + step - 1).div_euclid(step) * step, top.div_euclid(step) * step);
+        let _ = p;
+        let mut out: Vec<i64> = sizes
+            .into_iter()
+            .filter_map(|x| {
+                if x >= top && top == top_legal {
+                    return Some(top_legal);
+                }
+                let nearest = (x.min(top) + step / 2).div_euclid(step) * step;
+                (low <= high).then(|| nearest.clamp(low, high))
+            })
+            .collect();
+        out.sort_unstable();
+        out.dedup();
+        out
+    }
+
+    fn after(&mut self, s: &State, a: Act) -> Result<Node, String> {
+        let n = self.cfg.players();
+        let p = s.to_act;
+        let mut t = s.clone();
+        t.first_decision[p] = false;
+        t.pending[p] = false;
+        let max_bet = *s.street_bet.iter().max().unwrap();
+        match a {
+            Act::Fold => t.folded[p] = true,
+            Act::Check => {}
+            Act::Call => {
+                let add = (max_bet - s.street_bet[p]).min(self.behind(s, p));
+                t.street_bet[p] += add;
+                t.invested[p] += add;
+            }
+            Act::Bet(total) => {
+                let add = total - s.street_bet[p];
+                t.street_bet[p] = total;
+                t.invested[p] += add;
+                t.bets += 1;
+                t.last_inc = t.last_inc.max(total - max_bet);
+                // Everyone else still in with chips must act again.
+                for o in 0..n {
+                    if o != p && !t.folded[o] && self.behind(&t, o) > 0 {
+                        t.pending[o] = true;
+                    }
+                }
+            }
+        }
+        self.next(t)
+    }
+}
+
+/// Visit every action node (path tokens joined by '-', chance cards as `/Kh/`).
+pub fn walk<'n>(node: &'n Node, path: &mut Vec<String>, f: &mut dyn FnMut(&[String], &'n ActionNode)) {
+    match node {
+        Node::Action(a) => {
+            f(path, a);
+            for (act, c) in a.actions.iter().zip(&a.children) {
+                path.push(act.token());
+                walk(c, path, f);
+                path.pop();
+            }
+        }
+        Node::Chance(c) => {
+            for (card, ch) in c.cards.iter().zip(&c.children) {
+                path.push(format!("/{}", crate::cards::card_str(*card)));
+                walk(ch, path, f);
+                path.pop();
+            }
+        }
+        Node::Terminal(_) => {}
+    }
+}
