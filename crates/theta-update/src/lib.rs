@@ -111,7 +111,7 @@ mod tests {
     #[test]
     fn reads_release_json() {
         let config = Config::parse(include_str!("../../../release.json")).unwrap();
-        assert_eq!(config.file_name(), "pie-rs-version.txt");
+        assert_eq!(config.file_name(), "theta-version.txt");
         assert!(config.version_url.starts_with("https://raw.githubusercontent.com/"));
         assert!(config.version_repo.ends_with("software-version.git"));
         // The key seals and opens.

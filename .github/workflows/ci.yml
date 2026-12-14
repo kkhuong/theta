@@ -1,0 +1,142 @@
+# theta CI: build and test on Linux (x86_64, aarch64), macOS (arm64, x86_64) and Windows (MSVC),
+# check Windows GNU, and build + test FreeBSD in a VM on demand. docs/PLATFORMS.md explains each target.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 6 * * 1" # Mondays: also the FreeBSD VM job
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  # The release profile is fat LTO with one codegen unit (the shipped build). Thin LTO here keeps CI
+  # fast; neither changes floating-point results.
+  CARGO_PROFILE_RELEASE_LTO: thin
+  RUST_BACKTRACE: "1"
+  # Tests compare with recorded HRC results (crates/theta-core/src/compat.rs). The same setting as
+  # .cargo/config.toml, set here as well so CI does not depend on that file.
+  THETA_COMPAT: hrc
+
+jobs:
+  test:
+    name: test ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x86_64, os: ubuntu-24.04 }
+          - { name: linux-aarch64, os: ubuntu-24.04-arm }
+          - { name: macos-arm64, os: macos-15 }
+          - { name: macos-x86_64, os: macos-15-intel }
+          - { name: windows-msvc, os: windows-2025 }
+    steps:
+      - name: Keep LF line endings (Windows)
+        # Tests compare text with recorded fixtures; Git for Windows would check them out with CRLF.
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.name }}
+      - name: Build
+        run: cargo build --release --locked --workspace
+      - name: Docs cover every operation and command
+        if: runner.os != 'Windows'
+        run: sh scripts/check-docs.sh target/release/theta
+      - name: Test (all but theta-check)
+        run: cargo test --release --locked --workspace --exclude theta-check --no-fail-fast
+      - name: theta-check (postflop-solver cross-check)
+        # Solves fixed heads-up spots in both engines: minutes, and a git dependency.
+        if: matrix.name == 'linux-x86_64' || matrix.name == 'macos-arm64'
+        run: cargo run --release --locked -p theta-check
+      - name: Smoke test the binaries
+        shell: bash
+        run: |
+          target/release/theta --help > /dev/null
+          echo 'show_cpu_info' | target/release/theta-upi > upi.txt
+          grep -q 'number of CPUs' upi.txt && cat upi.txt
+
+  # Crates kept out of the workspace: the desktop window (Tauri) and the tracker import (PostgreSQL).
+  satellites:
+    name: satellites ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            crates/theta-tracker -> target
+            crates/theta-desktop -> target
+      - name: Tauri system libraries (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev
+      - name: theta-tracker
+        run: cargo check --release --manifest-path crates/theta-tracker/Cargo.toml --features postgres
+      - name: theta-desktop
+        run: cargo check --release --manifest-path crates/theta-desktop/Cargo.toml
+
+  # Windows with the GNU toolchain (MinGW), cross-checked from Linux: compiles, not run.
+  windows-gnu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-gnu
+      - uses: Swatinem/rust-cache@v2
+      - run: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64
+      - name: Build (no tests, which would need Wine)
+        run: cargo build --release --locked --workspace --target x86_64-pc-windows-gnu
+
+  # FreeBSD in a VM: slow, so weekly and on demand. rquickjs generates its bindings there (libclang).
+  freebsd:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: vmactions/freebsd-vm@v1
+        with:
+          release: "14.3"
+          usesh: true
+          prepare: pkg install -y rust llvm git
+          run: |
+            export THETA_COMPAT=hrc CARGO_PROFILE_RELEASE_LTO=thin
+            export LIBCLANG_PATH=$(ls -d /usr/local/llvm*/lib | sort -V | tail -1)
+            cargo build --release --locked --workspace
+            cargo test --release --locked --workspace --exclude theta-check --no-fail-fast
+
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+        continue-on-error: true # the merged crates are not formatted alike yet
+      - run: cargo clippy --release --locked --workspace -- -D clippy::correctness

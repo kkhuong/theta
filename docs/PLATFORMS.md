@@ -3,6 +3,49 @@
 Where theta builds, how it was checked, what it uses of the hardware on each platform, and what can make its
 numbers differ between machines. Kept by the platform stream (W3); first written 2026-12-14.
 
+## Install and build
+
+theta is built from source with Rust's own tools. Every platform needs the same steps; what differs is how to
+get a C compiler (QuickJS and mimalloc are compiled from C during the build).
+
+| OS | Before the first build |
+|---|---|
+| macOS (Apple silicon or Intel) | `xcode-select --install` (command line tools), then Rust: `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \| sh` |
+| Linux (x86_64, aarch64) | a C compiler and git: Debian/Ubuntu `sudo apt install build-essential git curl`, Fedora `sudo dnf install gcc gcc-c++ git`; then rustup as above |
+| FreeBSD | `pkg install rust llvm git` (rquickjs generates its bindings there, which needs libclang: `export LIBCLANG_PATH=/usr/local/llvm19/lib` or whichever `llvm*` is installed) |
+| Windows (x86_64) | Rust from <https://rustup.rs> with the default MSVC toolchain, and Visual Studio Build Tools with "Desktop development with C++" (rustup offers to install it). Git for Windows: set `git config --global core.autocrlf false` before cloning, so test fixtures keep LF endings. |
+| Windows, GNU toolchain | possible (`rustup target add x86_64-pc-windows-gnu`, MinGW-w64 gcc/g++ on `PATH`); built by CI, not tested |
+
+Then, in the `theta` directory:
+
+    cargo build --release                # about 5-10 minutes the first time (fat LTO)
+    cargo test --release --workspace --exclude theta-check
+
+The programs land in `target/release/` (`.exe` on Windows):
+
+| Program | What it is |
+|---|---|
+| `theta` | the CLI: preflop, ICM, ranges, Monte Carlo, postflop, `theta call <operation>` (docs/USAGE.md) |
+| `theta-server` | MCP + HTTP API + web GUI |
+| `theta-upi` | Pio-style UPI command interpreter (heads-up postflop) |
+| `theta-data` | builds and inspects the preflop all-in tables (`2wh.dat`, `3wh.dat`) |
+| `theta-release` | the release tool (`scripts/ship.sh`) |
+
+**Data files.** The programs read their tables (`3wh.dat`, abstractions, HRC data files) from `THETA_DATA_DIR`,
+and otherwise from `crates/theta-core/data` of the source tree they were built from (the path is compiled in). A
+binary moved to another directory or machine needs `THETA_DATA_DIR` pointing at a copy of
+`crates/theta-core/data`. Some tables are compiled into the binary and need nothing.
+
+**CPU-tuned build** (optional, for the machine it is built on): `scripts/build-native.sh` (macOS, Linux, BSD) or
+`powershell -ExecutionPolicy Bypass -File scripts\build-native.ps1` (Windows). It builds `theta`, `theta-upi` and
+`theta-server` with `-C target-cpu=native` into `target-native/release/`, runs the same solves with both builds,
+and prints the directory to use: the tuned one only if every result is byte-identical. `--fast` / `-Fast` uses
+thin LTO. Worth it most on x86_64 (AVX2 + FMA, see SIMD below); on Apple silicon the portable build already
+targets the M1 and later.
+
+**Threads and memory**: all cores by default; the per-program settings are in "Where threads and memory are set
+today" below.
+
 ## Status (2026-12-14)
 
 `cargo check --release --workspace --target <t>` from macOS (M3 Pro), `scripts/cross-check.sh`. Foreign targets
@@ -60,7 +103,8 @@ What `available_parallelism()` returns:
 | Windows | logical processors of the process's processor group(s) | above 64 logical processors, Windows 11 / Server 2022 spread a process over groups; older Windows give one group. |
 | FreeBSD | CPUs in the cpuset | |
 
-**Apple silicon P/E cores.** An E core of the M3 Pro does roughly half the work of a P core on this code (MEASURE).
+**Apple silicon P/E cores.** An E core of the M3 Pro has lower clocks and a quarter of the L2 per core (4 MB per 6-core cluster vs 16 MB per
+5-core cluster), so it does roughly half a P core's work on this kind of code (not measured here).
 Work handed out from a shared counter (most of theta-core, rayon's work stealing in theta-postflop) uses both
 kinds fully. The static split in `McSolver::run_parallel` does not: with 11 threads each gets 1/11 of the deals,
 the P cores finish first and wait for the E cores. See "Possible improvements".
@@ -146,14 +190,65 @@ pie-rs claimed bit-identical results on every platform. What holds in theta:
     method), so the result depends on interleaving. `threads: 1` with a `seed` is repeatable.
   - theta-postflop sums the flop's turn-card children with rayon `reduce` (`solver.rs`): the shape of the
     addition tree follows rayon's work splitting, which depends on stealing, so the last bits of a flop solve
-    can depend on thread count and timing (MEASURED below). `set_threads 1` is repeatable.
+    can in principle depend on thread count and timing. Measured: a small Kh7d2c flop solve gave
+    byte-identical output with `set_threads` 1, 4, 11 and 11 again (`results/platform_2026-12-14/NOTES.md`).
+    `set_threads 1` is repeatable by construction.
 - **Hash order.** `HashMap` with the default random hasher is used in theta-core (18 places); where its
   iteration order reaches output or float sums, two runs can differ. Not seen in tests.
 
 ## Possible improvements (not done tonight)
 
-IMPROVEMENTS
+1. **Same last bits on every OS for DE-ICM and the postflop discount.** Route `mtt_de.rs`'s `exp` / `exp_m1`,
+   theta-postflop's `powf` and the GUI's `ln`/`sin`/`cos` through pinned code. Measured on the M3 Pro
+   (`results/platform_2026-12-14/NOTES.md`): `libm::exp` + `libm::expm1` are 2.8-4.3x slower than Apple's, and
+   9.2% (`exp`) / 2.7% (`expm1`) of DE-ICM arguments differ in the last bit between the two. So pinning DE-ICM
+   costs speed in its hot loop. The better fix is a correctly rounded `exp` (CORE-MATH's algorithm, about as fast
+   as a system libm): a correctly rounded result is the same on every machine by definition. The postflop `powf`
+   runs once per iteration, so `libm::pow` costs nothing there.
+2. **Use the P cores and the E cores fully in Monte Carlo.** `McSolver::run_parallel` gives every thread the same
+   number of deals. On Apple silicon the 5 P cores finish first and sit idle while the 6 E cores finish theirs.
+   Handing out deals in batches from an atomic counter (as `nash.rs` does for end values) fixes that. The result
+   is already timing-dependent with more than one thread (lock-free shared regrets), so nothing repeatable is
+   lost; `threads: 1` stays exact. If an E core does half a P core's work, the static split takes 1/11 / 0.5 = 0.18 of
+   the single-P-core time and a shared counter 1/(5 + 6 x 0.5) = 0.125: about 30% less wall time on an M3 Pro.
+   Not measured tonight (the machine was oversubscribed by the other streams); measure 5 vs 11 threads on a
+   quiet machine first.
+3. **x86_64 release builds with FMA.** Ship x86_64 binaries built with `-C target-cpu=x86-64-v3` (every x86_64
+   CPU since 2013-2015 has it), or detect at run time (`is_x86_feature_detected!("fma")` with
+   `#[target_feature(enable = "fma,avx2")]` copies of the hot postflop loop). The baseline build calls libc
+   `fmaf` for every `mul_add`. The results are the same either way.
+4. **mimalloc in theta-upi** (one `#[global_allocator]` line, as in theta-cli / theta-server).
+5. **One `THETA_THREADS` / `THETA_MEMORY` setting** read in theta-core (table above).
+6. **Metal** for the postflop DCFR loops (GPU section), checked against the CPU engine by theta-check.
+7. **Linux huge pages for big postflop trees.** `madvise(MADV_HUGEPAGE)` on the regret and strategy arrays (or
+   mimalloc's `MIMALLOC_ALLOW_LARGE_OS_PAGES=1`) cuts TLB misses on trees of several GB. macOS has no
+   equivalent for normal allocations.
 
 ## Issues for other streams
 
-ISSUES
+Found by the platform stream; the fixes belong to the streams that own the files.
+
+1. **aarch64 Linux does not build** (api stream: `crates/theta-upi/src/session.rs`, `c_strerror`):
+
+        error[E0308]: mismatched types
+            --> crates/theta-upi/src/session.rs:6695:39
+             |
+        6695 |     unsafe { std::ffi::CStr::from_ptr(p) }
+             |              ------------------------ ^ expected `*const u8`, found `*const i8`
+
+   `c_char` is `u8` on aarch64 Linux (and on aarch64 Windows, Android, ppc, s390x). Fix: declare
+   `fn strerror(errnum: i32) -> *const std::ffi::c_char;` (and `name: *const std::ffi::c_char` in the macOS-only
+   `sysctlbyname`, for consistency). The Docker run applies this as a patch to its copy (`THETA_PATCH`).
+2. **theta-upi tests write to `/tmp`** (`session.rs`, the `gen_pf_tables` test: `/tmp/hiros-gen-pf-tables.dat`,
+   `/tmp/hiros-gen-pf-missing-dir/out.dat`). On Windows `/tmp` is `C:\tmp`, which usually does not exist, so the
+   test fails there. Fix: `std::env::temp_dir().join(...)`; for the missing-directory case,
+   `temp_dir().join("theta-missing-dir/out.dat")`. The expected error text then comes from Windows
+   (`c_strerror` of `ERROR_PATH_NOT_FOUND` = 3, which `strerror(3)` in the MSVC runtime renders as "No such
+   process"): compare with the same `c_strerror(&io)` call, as the test already does.
+3. **No mimalloc in theta-upi** (`crates/theta-upi/src/main.rs`): add the two lines theta-cli has.
+4. **System libm in hot or result-relevant code**: `theta-postflop/src/solver.rs` `powf` (engine stream),
+   `theta-api/src/gui/mttstacks.rs` `ln`/`sin`/`cos` (api stream). See "Floating point". `mtt_de.rs` is
+   theta-core (platform stream) and left as is for speed (Possible improvements, 1).
+5. **Root files** (main session, done 2026-12-14 04:10): `.cargo/config.toml` with `THETA_COMPAT = "hrc"` was
+   missing, so 39 HRC-fixture tests failed on every platform; `docs/operations.md` and `.githooks/pre-commit`
+   were missing (one test each).

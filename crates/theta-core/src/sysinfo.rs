@@ -1,0 +1,286 @@
+//! What the machine offers: memory (total and available now) and cores, on every platform theta
+//! builds for, without dependencies (each OS through its own system call or file).
+//!
+//! | OS | total | available | cores |
+//! |---|---|---|---|
+//! | Linux | `/proc/meminfo` `MemTotal` | `MemAvailable`, capped by the cgroup limit (v2 `memory.max` - `memory.current`, v1 `memory.limit_in_bytes` - `memory.usage_in_bytes`): a container sees its own limit | `available_parallelism` (affinity and cgroup CPU quota) |
+//! | macOS | `sysctl hw.memsize` | `host_statistics64`: free + file-backed (`external`) + purgeable pages, what Activity Monitor calls available without swapping | performance cores: `hw.perflevel0.logicalcpu` |
+//! | FreeBSD | `sysctl hw.physmem` | `vm.stats.vm.v_free_count` + `v_inactive_count` + `v_cache_count` pages | |
+//! | Windows | `GlobalMemoryStatusEx` `ullTotalPhys` | `ullAvailPhys` | |
+//! | other | None | None | |
+//!
+//! Estimates before a solve (how much memory a tree may take, how many jobs fit) should use
+//! [`available_memory`], not [`total_memory`]: other programs and the OS's file cache are already
+//! in the total. Values are bytes.
+
+/// Physical memory of the machine (or the container's limit on Linux, when lower), in bytes.
+pub fn total_memory() -> Option<u64> {
+    let total = os::total();
+    #[cfg(target_os = "linux")]
+    {
+        if let (Some(t), Some((limit, _))) = (total, os::cgroup()) {
+            return Some(t.min(limit));
+        }
+    }
+    total
+}
+
+/// Memory that can be used now without swapping, in bytes.
+pub fn available_memory() -> Option<u64> {
+    let available = os::available();
+    #[cfg(target_os = "linux")]
+    {
+        if let Some((limit, used)) = os::cgroup() {
+            let room = limit.saturating_sub(used);
+            return Some(available.map_or(room, |a| a.min(room)));
+        }
+    }
+    available
+}
+
+/// Hardware threads this process may use (`std::thread::available_parallelism`, 1 if unknown).
+pub fn cores() -> usize {
+    std::thread::available_parallelism().map_or(1, |n| n.get())
+}
+
+/// Performance cores, where the processor has two kinds (Apple silicon: P cores, the rest are
+/// efficiency cores). None where all cores are alike or the OS does not say.
+pub fn performance_cores() -> Option<usize> {
+    #[cfg(target_os = "macos")]
+    {
+        let p = os::sysctl_u64("hw.perflevel0.logicalcpu")? as usize;
+        let all = os::sysctl_u64("hw.logicalcpu").map(|n| n as usize);
+        // One level only (Intel Macs report perflevel0 = every core): no split.
+        if all == Some(p) {
+            None
+        } else {
+            Some(p)
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        None
+    }
+}
+
+/// `MemTotal` and `MemAvailable` of a `/proc/meminfo` text, in bytes.
+pub fn parse_meminfo(text: &str) -> (Option<u64>, Option<u64>) {
+    let field = |name: &str| {
+        text.lines().find_map(|line| {
+            let rest = line.strip_prefix(name)?.strip_prefix(':')?;
+            let kb: u64 = rest.trim().trim_end_matches("kB").trim().parse().ok()?;
+            Some(kb * 1024)
+        })
+    };
+    (field("MemTotal"), field("MemAvailable"))
+}
+
+/// A cgroup memory limit file (`memory.max` or `memory.limit_in_bytes`): None for no limit
+/// (`max`, or v1's huge "unlimited" value).
+pub fn parse_cgroup_limit(text: &str) -> Option<u64> {
+    let text = text.trim();
+    if text == "max" {
+        return None;
+    }
+    let limit: u64 = text.parse().ok()?;
+    // cgroup v1 reports "no limit" as a page-rounded i64::MAX.
+    (limit < (1u64 << 62)).then_some(limit)
+}
+
+#[cfg(target_os = "linux")]
+mod os {
+    use std::fs::read_to_string;
+
+    pub fn total() -> Option<u64> {
+        super::parse_meminfo(&read_to_string("/proc/meminfo").ok()?).0
+    }
+
+    pub fn available() -> Option<u64> {
+        super::parse_meminfo(&read_to_string("/proc/meminfo").ok()?).1
+    }
+
+    /// (limit, in use) of this process's memory cgroup, when it has a limit.
+    pub fn cgroup() -> Option<(u64, u64)> {
+        let groups = read_to_string("/proc/self/cgroup").ok()?;
+        for line in groups.lines() {
+            let mut parts = line.splitn(3, ':');
+            let (_, controllers, path) = (parts.next()?, parts.next()?, parts.next()?);
+            let path = path.trim_start_matches('/');
+            if controllers.is_empty() {
+                // cgroup v2.
+                let dir = std::path::Path::new("/sys/fs/cgroup").join(path);
+                let limit = super::parse_cgroup_limit(&read_to_string(dir.join("memory.max")).ok()?)?;
+                let used = read_to_string(dir.join("memory.current")).ok()?.trim().parse().ok()?;
+                return Some((limit, used));
+            }
+            if controllers.split(',').any(|c| c == "memory") {
+                // cgroup v1; inside a container the path is usually "/" and the files are at the root.
+                for dir in [format!("/sys/fs/cgroup/memory/{path}"), "/sys/fs/cgroup/memory".to_string()] {
+                    let dir = std::path::Path::new(&dir);
+                    if let Ok(text) = read_to_string(dir.join("memory.limit_in_bytes")) {
+                        let limit = super::parse_cgroup_limit(&text)?;
+                        let used = read_to_string(dir.join("memory.usage_in_bytes")).ok()?.trim().parse().ok()?;
+                        return Some((limit, used));
+                    }
+                }
+            }
+        }
+        None
+    }
+}
+
+#[cfg(any(target_os = "macos", target_os = "freebsd"))]
+mod os {
+    use std::ffi::{c_char, c_int, c_void, CString};
+
+    extern "C" {
+        fn sysctlbyname(name: *const c_char, oldp: *mut c_void, oldlenp: *mut usize, newp: *mut c_void, newlen: usize) -> c_int;
+    }
+
+    /// An integer sysctl of 4 or 8 bytes.
+    pub fn sysctl_u64(name: &str) -> Option<u64> {
+        let name = CString::new(name).ok()?;
+        let mut buf = [0u8; 8];
+        let mut len = buf.len();
+        let rc = unsafe { sysctlbyname(name.as_ptr(), buf.as_mut_ptr().cast(), &mut len, std::ptr::null_mut(), 0) };
+        match (rc, len) {
+            (0, 8) => Some(u64::from_ne_bytes(buf)),
+            (0, 4) => Some(u32::from_ne_bytes(buf[..4].try_into().unwrap()) as u64),
+            _ => None,
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn total() -> Option<u64> {
+        sysctl_u64("hw.memsize")
+    }
+
+    #[cfg(target_os = "freebsd")]
+    pub fn total() -> Option<u64> {
+        sysctl_u64("hw.physmem")
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn available() -> Option<u64> {
+        // `vm_statistics64` as 32-bit words (HOST_VM_INFO64_COUNT = 38): free_count at word 0
+        // (includes speculative pages), purgeable_count at byte 88, external_page_count (file-backed
+        // pages the kernel drops when memory is needed) at byte 136.
+        extern "C" {
+            fn mach_host_self() -> u32;
+            fn host_statistics64(host: u32, flavor: c_int, info: *mut c_int, count: *mut u32) -> c_int;
+        }
+        const HOST_VM_INFO64: c_int = 4;
+        let mut words = [0u32; 38];
+        let mut count = words.len() as u32;
+        let rc = unsafe { host_statistics64(mach_host_self(), HOST_VM_INFO64, words.as_mut_ptr().cast(), &mut count) };
+        if rc != 0 || count < 36 {
+            return None;
+        }
+        let page = sysctl_u64("hw.pagesize")?;
+        let (free, purgeable, external) = (words[0] as u64, words[88 / 4] as u64, words[136 / 4] as u64);
+        Some((free + purgeable + external) * page)
+    }
+
+    #[cfg(target_os = "freebsd")]
+    pub fn available() -> Option<u64> {
+        let page = sysctl_u64("hw.pagesize")?;
+        let pages = ["vm.stats.vm.v_free_count", "vm.stats.vm.v_inactive_count", "vm.stats.vm.v_cache_count"]
+            .iter()
+            .filter_map(|n| sysctl_u64(n))
+            .sum::<u64>();
+        Some(pages * page)
+    }
+}
+
+#[cfg(windows)]
+mod os {
+    #[repr(C)]
+    struct MemoryStatusEx {
+        length: u32,
+        memory_load: u32,
+        total_phys: u64,
+        avail_phys: u64,
+        total_page_file: u64,
+        avail_page_file: u64,
+        total_virtual: u64,
+        avail_virtual: u64,
+        avail_extended_virtual: u64,
+    }
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GlobalMemoryStatusEx(status: *mut MemoryStatusEx) -> i32;
+    }
+
+    fn status() -> Option<MemoryStatusEx> {
+        let mut s = MemoryStatusEx {
+            length: std::mem::size_of::<MemoryStatusEx>() as u32,
+            memory_load: 0,
+            total_phys: 0,
+            avail_phys: 0,
+            total_page_file: 0,
+            avail_page_file: 0,
+            total_virtual: 0,
+            avail_virtual: 0,
+            avail_extended_virtual: 0,
+        };
+        (unsafe { GlobalMemoryStatusEx(&mut s) } != 0).then_some(s)
+    }
+
+    pub fn total() -> Option<u64> {
+        status().map(|s| s.total_phys)
+    }
+
+    pub fn available() -> Option<u64> {
+        status().map(|s| s.avail_phys)
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "freebsd", windows)))]
+mod os {
+    pub fn total() -> Option<u64> {
+        None
+    }
+
+    pub fn available() -> Option<u64> {
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn meminfo() {
+        let text = "MemTotal:       16303428 kB\nMemFree:         1234 kB\nMemAvailable:    8151714 kB\n";
+        assert_eq!(parse_meminfo(text), (Some(16303428 * 1024), Some(8151714 * 1024)));
+        assert_eq!(parse_meminfo("MemFree: 1 kB\n"), (None, None));
+    }
+
+    #[test]
+    fn cgroup_limits() {
+        assert_eq!(parse_cgroup_limit("max\n"), None);
+        assert_eq!(parse_cgroup_limit("4294967296\n"), Some(4 << 30));
+        assert_eq!(parse_cgroup_limit("9223372036854771712\n"), None);
+        assert_eq!(parse_cgroup_limit("junk"), None);
+    }
+
+    #[test]
+    fn this_machine() {
+        assert!(cores() >= 1);
+        let supported = cfg!(any(target_os = "linux", target_os = "macos", target_os = "freebsd", windows));
+        let (total, available) = (total_memory(), available_memory());
+        eprintln!("cores {}, performance cores {:?}, total {total:?}, available {available:?}", cores(), performance_cores());
+        assert_eq!(total.is_some(), supported);
+        assert_eq!(available.is_some(), supported);
+        if let (Some(t), Some(a)) = (total, available) {
+            assert!(t >= 64 << 20, "total {t}");
+            assert!(a <= t, "available {a} > total {t}");
+            assert!(a > 0);
+        }
+        if let Some(p) = performance_cores() {
+            assert!(p >= 1 && p < cores().max(2));
+        }
+    }
+}

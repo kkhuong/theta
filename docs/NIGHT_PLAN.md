@@ -38,3 +38,4 @@ MCP (AI agents are the main users). README with notes, trade-offs, assumptions.
 - 04:35 test failures explained (platform): theta lacked .cargo/config.toml THETA_COMPAT=hrc (pie had PIE_COMPAT); added, plus .githooks/pre-commit and pie's docs.
 - 04:45 GUI (Kevin): range viewers, easy to use, modern, not AI-looking; new stream W6 owns theta-server/web.
 - 05:00 documentation rule (Kevin): docs/USAGE.md task guide, docs/reference/* (pie README split), scripts/check-docs.sh; every stream documents its features.
+- 05:10 range editor (Kevin) and node locking pre+postflop+multiway (Kevin): gui, api, engine, multiway briefed.
