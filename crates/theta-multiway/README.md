@@ -240,9 +240,9 @@ end state once.
   this before allocating and refuses above `memory_limit_mb` (`estimate_only` shows it first).
 - Turn trees multiply by ~45 river cards, flop trees by ~2000 runouts. Full preflop ranges (363 / 188 / 145
   combos), one bet size (50%, no raises, cap 1), 16-bit, M3 Pro (`results/engine2_2026-12-14.md`): monotone
-  Ks8s4s 0.55 GB and 33 CPU s per iteration, rainbow Ks8d4c 1.9 GB (2.3 GB peak) and 118 CPU s per iteration; about
-  100+ iterations to a max gain under ~1% of the pot, so 10-15 minutes (monotone) to ~45 minutes (rainbow) on an
-  idle machine. Two bet sizes on a rainbow flop: ~11 GB, not practical.
+  Ks8s4s 0.55 GB and 33 CPU s per iteration, rainbow Ks8d4c 1.9 GB (2.3 GB peak) and 118 CPU s per iteration. The
+  monotone flop reached a max gain of 0.68 % of the pot after 50 iterations and 0.195 % after 100 (3,420 CPU s:
+  ~5-6 and ~10-12 minutes on an idle M3 Pro); a rainbow flop costs ~3.5x that. Two bet sizes on a rainbow flop: ~11 GB, not practical.
 - ICM solves take about 1.4x the CPU of a chip-EV solve of a similar tree (turn benchmarks: 6.1 vs 4.5 CPU s per iteration),
   plus valuing each distinct end state once (ICM, bounties: fast; FGS: slower).
 - 4-way: chip EV river spots with wide ranges are practical (`results/multiway_2026-12-14.md`, river_limp4);

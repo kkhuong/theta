@@ -225,16 +225,41 @@ cgroup parsers are unit-tested on every OS; the OS calls themselves have not run
 
 ### GPU
 
-None yet. No Metal, CUDA, Vulkan or wgpu code or dependency anywhere. What is possible:
+A Metal prototype of the heads-up DCFR loop (theta-postflop, feature `gpu`, off by default; `objc2-metal` is a
+macOS-only, optional dependency, so Linux and Windows builds and the default macOS build are unchanged):
 
-- **Metal (macOS, Apple silicon)**: unified memory, so the regret / strategy arrays of theta-postflop could be
-  shared with the GPU without copies (`MTLBuffer` with `storageModeShared` over the existing allocation, via the
-  `metal` or `objc2-metal` crates). The DCFR update per node (regret discount, regret matching, strategy sum) is
-  a flat elementwise kernel over hands x actions; the showdown/fold evaluation per river node is the expensive
-  part and maps to a sorted-strength prefix sum per node. Float results would not be bit-identical to the CPU
-  (different FMA/rounding), so it must be a separate mode checked by theta-check against the CPU engine.
-- **CUDA / Vulkan (Linux, Windows)**: the same kernels through `wgpu` (portable: Metal, Vulkan, DX12) would cover
-  all three from one code base at some cost against hand-written Metal/CUDA.
+    cargo test  --release -p theta-postflop --features gpu --lib gpu
+    cargo run   --release -p theta-postflop --features gpu --example gpu_bench -- both 100
+    THETA_CHECK_GPU=1 cargo run --release -p theta-check --features gpu -- river_polar river_srp turn_srp
+
+- **Design**: the tree is flattened breadth-first into shared-memory buffers (unified memory: no copies, the CPU
+  reads the results in place). Per iteration and traverser: regret matching (only the decisions of the player
+  updated last), reaches down one dispatch per depth (only that player's; terminals read theirs from the parent),
+  terminal values (one threadgroup of 64 threads per terminal: slice sums of the opponent's strength-sorted hands,
+  per-card prefix sums, then each hand's place by binary search), then values and the regret / strategy-sum update
+  up one dispatch per depth. f32 throughout (Metal has no f64), so results agree with the CPU to float noise
+  (exploitability 0.387 vs 0.403 % pot after 100 turn iterations), not bit for bit; `write_back` puts the state into
+  the `Game`, whose readers then check it. Other terminal kernels, kept as options: the CPU's sequential sweep in 8
+  threads per terminal (`set_threadgroup_terminals(false)`, ~20 % slower) and a per-hand n^2 loop
+  (`set_direct_terminals(true)`, ~3x slower).
+- **theta-check** against postflop-solver with theta solved on the GPU: river_polar, river_srp, turn_srp all PASS
+  (turn: 120 iterations in 0.9-1.0 s, value diff 0.012 % pot, per-hand EV diff 0.57 / 0.16 % pot;
+  `results/engine2_2026-12-14/check_gpu*.txt`).
+- **Measured** (M3 Pro, 14-core GPU, theta-check's turn_srp, `results/engine2_2026-12-14.md`): 4.1 ms per iteration
+  vs 36-38 ms on one CPU thread and 7-21 ms on 11 threads (idle to loaded by other jobs): **~1.7x the whole CPU when
+  idle, 2-5x under load, 9x one core, and the CPU stays free**. River trees are too small: 0.2 ms vs 0.08 ms.
+  On the turn about 60 % of the GPU time is the terminal kernel, the rest the per-depth dispatches.
+  A small flop (Kh7d2c, one 75 % bet per street, no raises; `gpu_bench flop`): 94-107 ms per iteration on the GPU vs
+  908 ms on one thread and 166 ms on 11 loaded threads, exploitability 0.474 vs 0.466 % pot after 60 iterations;
+  1.3 GB of GPU buffers.
+- **Not yet**: big flops (the GPU keeps its own regrets, strategy sums and current strategy, 12 bytes per entry,
+  next to the `Game`'s, plus reaches for decisions and chance nodes and a value row per node: a K72r flop with 2-3
+  sizes would need several GB; sharing the `Game`'s arrays in place and keeping reaches per depth would fix that),
+  locks, 16-bit storage, utility payoffs, and wiring into `Game::iterate` / theta-api. wgpu was not used: it would
+  add a large dependency tree for portability the CUDA/Vulkan machines do not need yet (their CPUs have more
+  cores).
+- **CUDA / Vulkan (Linux, Windows)**: the same kernels through `wgpu` (Metal, Vulkan, DX12) or CUDA would cover
+  them; not started.
 
 ## Floating point: what can differ between machines
 
@@ -284,7 +309,8 @@ pie-rs claimed bit-identical results on every platform. What holds in theta:
    `fmaf` for every `mul_add`. The results are the same either way.
 4. ~~mimalloc in theta-upi~~ (done: `crates/theta-upi/src/main.rs`).
 5. ~~One `THETA_THREADS` / `THETA_MEMORY_MB` setting~~ (done 2026-12-14: `theta_core::resources`, table above).
-6. **Metal** for the postflop DCFR loops (GPU section), checked against the CPU engine by theta-check.
+6. **Metal** for the postflop DCFR loops: prototype done (GPU section, 2026-12-14); next: flop trees (reaches per
+   depth), a threadgroup-parallel showdown, and an opt-in path in theta-api checked by theta-check.
 7. **Linux huge pages for big postflop trees.** `madvise(MADV_HUGEPAGE)` on the regret and strategy arrays (or
    mimalloc's `MIMALLOC_ALLOW_LARGE_OS_PAGES=1`) cuts TLB misses on trees of several GB. macOS has no
    equivalent for normal allocations.

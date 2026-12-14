@@ -8,6 +8,10 @@
 //! (% of the pot), and OOP's first-decision frequencies.
 //!
 //!   cargo run --release -p theta-check [spot name ...]   (no names = all spots)
+//!
+//! theta builds the suit-isomorphic tree (`BuildOptions::default()`); `THETA_CHECK_FULL=1` builds the full tree and
+//! skips isomorphic cards while walking, `THETA_CHECK_COMPRESS=1` stores both engines in 16 bits, and with
+//! `--features gpu` (macOS) `THETA_CHECK_GPU=1` solves theta's side on the Metal prototype (river and turn spots).
 
 use std::collections::HashMap;
 use std::time::Instant;
@@ -93,7 +97,26 @@ fn run_hiros(s: &Spot) -> Out {
     println!("  theta tree: {} MB of regrets and strategy sums{}", g.storage_bytes() >> 20, if g.is_isomorphic() { " (isomorphic build)" } else { "" });
     let mut it = 0;
     let mut expl = f64::MAX;
-    while it < MAX_ITERS {
+    #[allow(unused_mut)]
+    let mut done = false;
+    #[cfg(all(feature = "gpu", target_os = "macos"))]
+    if std::env::var("THETA_CHECK_GPU").is_ok_and(|v| v == "1") {
+        done = true;
+        // The Metal prototype: 10 iterations per command buffer, state written back for the check.
+        let mut gpu = theta_postflop::gpu::GpuSolver::new(&mut g).unwrap();
+        println!("  theta on the GPU (Metal prototype, {} MB)", gpu.bytes() >> 20);
+        while it < MAX_ITERS {
+            gpu.iterate(10);
+            it += 10;
+            gpu.write_back(&mut g);
+            expl = g.exploitability_fast().0;
+            if expl <= TARGET * s.pot as f64 {
+                break;
+            }
+        }
+        it = MAX_ITERS.min(it);
+    }
+    while !done && it < MAX_ITERS {
         g.iterate();
         it += 1;
         if it % 10 == 0 || it == MAX_ITERS {

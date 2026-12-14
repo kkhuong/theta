@@ -4081,12 +4081,16 @@ fn v4_walk(
                 a.v4 = Some(Box::new(v4_fresh(n, n_act)));
             }
             let strat = v4_strategy(a, n_act, n);
+            // Children before the river on all cores; every result is combined in child order
+            // afterwards, so the bits are those of the one-thread walk.
+            let par = a.board.len() < 5 && n_act > 1;
             if p == trav {
-                let mut vals: Vec<Vec<f64>> = a
-                    .children
-                    .iter_mut()
-                    .map(|child| v4_walk(g, child, trav, reach_t, reach_o, t, rake, iso))
-                    .collect();
+                let one = |child: &mut Node| v4_walk(g, child, trav, reach_t, reach_o, t, rake, iso);
+                let mut vals: Vec<Vec<f64>> = if par {
+                    a.children.par_iter_mut().map(one).collect()
+                } else {
+                    a.children.iter_mut().map(one).collect()
+                };
                 // Kind 4 averages the child planes and the matchup when the
                 // type-4 root stored flag bit `0x20` and the street is 3 or
                 // 4. `A <= 1` skips that block. The average is before the
@@ -4126,14 +4130,16 @@ fn v4_walk(
                 v
             } else {
                 let nt = g.hands[trav].len();
-                a.children
-                    .iter_mut()
-                    .enumerate()
-                    .map(|(i, child)| {
-                        let r: Vec<f32> = (0..n).map(|h| reach_o[h] * strat[i * n + h]).collect();
-                        v4_walk(g, child, trav, reach_t, &r, t, rake, iso)
-                    })
-                    .fold(vec![0.0; nt], add)
+                let one = |(i, child): (usize, &mut Node)| {
+                    let r: Vec<f32> = (0..n).map(|h| reach_o[h] * strat[i * n + h]).collect();
+                    v4_walk(g, child, trav, reach_t, &r, t, rake, iso)
+                };
+                let parts: Vec<Vec<f64>> = if par {
+                    a.children.par_iter_mut().enumerate().map(one).collect()
+                } else {
+                    a.children.iter_mut().enumerate().map(one).collect()
+                };
+                parts.into_iter().fold(vec![0.0; nt], add)
             }
         }
     }
@@ -4868,29 +4874,25 @@ fn v4l_walk(
                 let fetch0 = want_matchup
                     || incentive.is_some()
                     || (!a.locked && n_act >= 2);
+                // Children before the river on all cores, combined in child order afterwards:
+                // the same bits as the one-thread walk.
+                let par = a.board.len() < 5 && a.children.len() > 1;
+                let one = |(i, child): (usize, &mut Node)| {
+                    v4l_walk(g, child, trav, reach_t, reach_o, t, rake, i == 0 && fetch0, iso)
+                };
+                let parts: Vec<(Vec<f64>, Vec<f64>)> = if par {
+                    a.children.par_iter_mut().enumerate().map(one).collect()
+                } else {
+                    a.children.iter_mut().enumerate().map(one).collect()
+                };
                 let mut gate = Vec::new();
-                let mut vals: Vec<Vec<f64>> = a
-                    .children
-                    .iter_mut()
-                    .enumerate()
-                    .map(|(i, child)| {
-                        let (v, m) = v4l_walk(
-                            g,
-                            child,
-                            trav,
-                            reach_t,
-                            reach_o,
-                            t,
-                            rake,
-                            i == 0 && fetch0,
-                            iso,
-                        );
-                        if i == 0 {
-                            gate = m;
-                        }
-                        v
-                    })
-                    .collect();
+                let mut vals: Vec<Vec<f64>> = Vec::with_capacity(parts.len());
+                for (i, (v, m)) in parts.into_iter().enumerate() {
+                    if i == 0 {
+                        gate = m;
+                    }
+                    vals.push(v);
+                }
                 // `A > 1`, a nonzero `0x1404d9430`, and street 3 or 4 average
                 // the child slab and the matchup before the incentive test.
                 if n_act > 1 && gate.len() == n {
@@ -4952,20 +4954,23 @@ fn v4l_walk(
                 } else {
                     Vec::new()
                 };
-                let v = a
-                    .children
-                    .iter_mut()
-                    .enumerate()
-                    .map(|(i, child)| {
-                        let r: Vec<f32> = (0..n).map(|h| reach_o[h] * strat[i * n + h]).collect();
-                        let (cv, m) =
-                            v4l_walk(g, child, trav, reach_t, &r, t, rake, want_matchup, iso);
-                        if want_matchup {
-                            acc_m = add(std::mem::take(&mut acc_m), m);
-                        }
-                        cv
-                    })
-                    .fold(vec![0.0; n_trav], add);
+                let par = a.board.len() < 5 && a.children.len() > 1;
+                let one = |(i, child): (usize, &mut Node)| {
+                    let r: Vec<f32> = (0..n).map(|h| reach_o[h] * strat[i * n + h]).collect();
+                    v4l_walk(g, child, trav, reach_t, &r, t, rake, want_matchup, iso)
+                };
+                let parts: Vec<(Vec<f64>, Vec<f64>)> = if par {
+                    a.children.par_iter_mut().enumerate().map(one).collect()
+                } else {
+                    a.children.iter_mut().enumerate().map(one).collect()
+                };
+                let mut v = vec![0.0; n_trav];
+                for (cv, m) in parts {
+                    if want_matchup {
+                        acc_m = add(std::mem::take(&mut acc_m), m);
+                    }
+                    v = add(v, cv);
+                }
                 (v, acc_m)
             }
         }

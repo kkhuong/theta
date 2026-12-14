@@ -1,6 +1,6 @@
 //! Metal (Apple GPU) prototype of the fast DCFR loop: regret matching, reach propagation,
-//! terminal values (fold and the showdown sweep) and the regret / strategy-sum update, for a whole
-//! river or turn tree per command buffer. Feature `gpu` (off by default), macOS only.
+//! terminal values (fold and showdown) and the regret / strategy-sum update, for a whole
+//! river, turn or small flop tree per command buffer. Feature `gpu` (off by default), macOS only.
 //!
 //! Same algorithm as `Game::iterate` (fast.rs): DCFR alpha 1.5, beta 0.5, gamma 2, strategy sums
 //! weighted by own reach, OOP then IP each iteration. The tree is flattened breadth-first, so
@@ -65,7 +65,7 @@ kernel void down(constant Params &p [[buffer(0)]], device const uint *kind [[buf
                  device const uint *edge [[buffer(4)]], device const uint *card [[buffer(5)]],
                  device const uint *soff [[buffer(6)]], device const float *strat [[buffer(7)]],
                  device float *reach [[buffer(8)]], device const uint *hands [[buffer(9)]],
-                 uint2 gid [[thread_position_in_grid]]) {
+                 device const uint *rslot [[buffer(10)]], uint2 gid [[thread_position_in_grid]]) {
     if (gid.y >= p.count) return;
     uint v = p.lo + gid.y;
     // `only` < 2: the reach of that player only (the other's strategies did not change).
@@ -73,7 +73,7 @@ kernel void down(constant Params &p [[buffer(0)]], device const uint *kind [[buf
     uint u = parent[v];
     // A terminal below a decision reads its reach from the parent (`term`, `term2`).
     if (q > 1 || h >= nh(p, q) || (kind[v] >= FOLD && kind[u] == ACTION)) return;
-    float r = reach[roff(p, u, q) + h];
+    float r = reach[roff(p, rslot[u], q) + h];
     if (kind[u] == ACTION) {
         if (player[u] == q) r *= strat[soff[u] + edge[v] * nh(p, q) + h];
     } else {
@@ -81,10 +81,13 @@ kernel void down(constant Params &p [[buffer(0)]], device const uint *kind [[buf
         uint hc = hands[(q == 0 ? 0 : p.n0) + h];
         if ((hc & 255) == c || (hc >> 8) == c) r = 0.0f;
     }
-    reach[roff(p, v, q) + h] = r;
+    reach[roff(p, rslot[v], q) + h] = r;
 }
 
-// Terminal values of the traverser: one thread per terminal, the CPU's sequential passes.
+// Terminal values of the traverser: CHUNKS threads per terminal. Each runs the CPU's sequential
+// sweep over all the opponent's hands (sorted by strength on the terminal's board) and writes the
+// values of its slice of the traverser's hands (a fold: its slice of the hand list).
+constant uint CHUNKS = 8;
 kernel void term(constant Params &p [[buffer(0)]], device const uint *terms [[buffer(1)]],
                  device const uint *kind [[buffer(2)]], device const float4 *coef [[buffer(3)]],
                  device const float *reach [[buffer(4)]], device float *cfv [[buffer(5)]],
@@ -93,35 +96,38 @@ kernel void term(constant Params &p [[buffer(0)]], device const uint *terms [[bu
                  device const uint *item_off [[buffer(10)]], device const uint *parent [[buffer(11)]],
                  device const uint *player [[buffer(12)]], device const uint *edge [[buffer(13)]],
                  device const uint *soff [[buffer(14)]], device const float *strat [[buffer(15)]],
-                 uint gid [[thread_position_in_grid]]) {
-    if (gid >= p.count) return;
-    uint t = terms[gid];
-    uint v = t;
+                 device const uint *strength [[buffer(16)]], device const uint *rslot [[buffer(17)]],
+                 device float *scratch [[buffer(18)]], uint2 gid [[thread_position_in_grid]]) {
+    if (gid.y >= p.count || gid.x >= CHUNKS) return;
+    uint v = terms[gid.y];
+    uint chunk = gid.x;
     uint trav = p.trav, opp = 1 - trav;
     uint nt = nh(p, trav), no = nh(p, opp);
-    // Terminals hold no reach (`down` skips them): the opponent's reach is its parent's, times
-    // the parent's strategy when the opponent acted there.
+    // Terminals below a decision hold no reach (`down` skips them): the opponent's reach is the
+    // parent's, times the parent's strategy when the opponent acted there. Below a chance node
+    // (all-in runouts) the terminal holds its own reach.
     uint u = parent[v];
-    // Below a chance node (all-in runouts) the terminal holds its own reach.
     bool below_chance = kind[u] == CHANCE;
     bool mul = !below_chance && player[u] == opp;
-    device const float *rp = reach + roff(p, below_chance ? v : u, opp);
+    device const float *rp = reach + roff(p, rslot[below_chance ? v : u], opp);
     device const float *sp = strat + soff[u] + edge[v] * no;
     #define RO(j) (mul ? rp[j] * sp[j] : rp[j])
     device float *out = cfv + v * p.maxh;
+    device float *upto = scratch + v * p.maxh;
     device const uint *ht = hands + (trav == 0 ? 0 : p.n0);
     device const uint *hopp = hands + (opp == 0 ? 0 : p.n0);
     device const int *sm = same + (trav == 0 ? 0 : p.n0);
     float4 cf = coef[v * 2 + trav];
     float card[52];
     for (uint c = 0; c < 52; c++) card[c] = 0.0f;
-    float total = 0.0f;
     if (kind[v] == FOLD) {
+        float total = 0.0f;
         for (uint j = 0; j < no; j++) {
             float r = RO(j);
             if (r != 0.0f) { uint hc = hopp[j]; total += r; card[hc & 255] += r; card[hc >> 8] += r; }
         }
-        for (uint h = 0; h < nt; h++) {
+        uint h0 = nt * chunk / CHUNKS, h1 = nt * (chunk + 1) / CHUNKS;
+        for (uint h = h0; h < h1; h++) {
             if (total == 0.0f) { out[h] = 0.0f; continue; }
             uint hc = ht[h];
             int s = sm[h];
@@ -135,23 +141,28 @@ kernel void term(constant Params &p [[buffer(0)]], device const uint *terms [[bu
     device const uint4 *mine = items + item_off[b * 2 + trav];
     device const uint4 *theirs = items + item_off[b * 2 + opp];
     uint nm = item_off[b * 2 + trav + 1] - item_off[b * 2 + trav];
-    for (uint h = 0; h < nt; h++) out[h] = 0.0f;
-    // `out` takes W (opponent reach strictly weaker); "upto" (weaker or equal) goes to this
-    // terminal's scratch row at cfv + p.lo (the second half of cfv).
+    // Hands touching the board are not in `mine`: 0 (each chunk its slice of the hand list).
+    device const uint *st = strength + b * (p.n0 + p.n1) + (trav == 0 ? 0 : p.n0);
+    for (uint h = nt * chunk / CHUNKS; h < nt * (chunk + 1) / CHUNKS; h++) {
+        if (st[h] == 0) out[h] = 0.0f;
+    }
+    uint valid = nm - 2;
+    uint i0 = 1 + valid * chunk / CHUNKS, i1 = 1 + valid * (chunk + 1) / CHUNKS;
+    // `out` takes W (opponent reach strictly weaker), `upto` weaker or equal.
     uint j = 1;
     float cum = 0.0f;
-    uint i = 1;
-    uint last = nm - 1;
-    while (i < last) {
+    uint i = i0;
+    while (i < i1) {
         uint s = mine[i].x;
         uint k = i + 1;
-        while (k < last && mine[k].x == s) k++;
+        while (k < i1 && mine[k].x == s) k++;
         while (theirs[j].x < s) {
             float r = RO(theirs[j].y);
             if (r != 0.0f) { uint hc = theirs[j].z; cum += r; card[hc & 255] += r; card[hc >> 8] += r; }
             j++;
         }
         for (uint m = i; m < k; m++) { uint hc = mine[m].z; out[mine[m].y] = cum - card[hc & 255] - card[hc >> 8]; }
+        // Equal opponents join the sums for good: every later group of this chunk is stronger.
         while (theirs[j].x == s) {
             float r = RO(theirs[j].y);
             if (r != 0.0f) { uint hc = theirs[j].z; cum += r; card[hc & 255] += r; card[hc >> 8] += r; }
@@ -160,7 +171,7 @@ kernel void term(constant Params &p [[buffer(0)]], device const uint *terms [[bu
         for (uint m = i; m < k; m++) {
             uint hc = mine[m].z; int sm2 = sm[mine[m].y];
             float back = sm2 >= 0 ? RO(sm2) : 0.0f;
-            cfv[p.lo + v * p.maxh + mine[m].y] = cum - card[hc & 255] - card[hc >> 8] + back;
+            upto[mine[m].y] = cum - card[hc & 255] - card[hc >> 8] + back;
         }
         i = k;
     }
@@ -169,14 +180,125 @@ kernel void term(constant Params &p [[buffer(0)]], device const uint *terms [[bu
         if (r != 0.0f) { uint hc = theirs[j].z; cum += r; card[hc & 255] += r; card[hc >> 8] += r; }
         j++;
     }
-    for (uint m = 1; m < last; m++) {
+    for (uint m = i0; m < i1; m++) {
         uint h = mine[m].y; uint hc = mine[m].z; int sm2 = sm[h];
         float back = sm2 >= 0 ? RO(sm2) : 0.0f;
         if (cum == 0.0f) { out[h] = 0.0f; continue; }
         float matched = cum - card[hc & 255] - card[hc >> 8] + back;
         float w = out[h];
-        float lose = matched - cfv[p.lo + v * p.maxh + h];
+        float lose = matched - upto[h];
         out[h] = cf.y * w + cf.z * lose + cf.w * matched;
+    }
+    #undef RO
+}
+
+// Terminal values with one threadgroup of TG threads per terminal: each thread sums its slice of
+// the opponent's strength-sorted hands (total and per card), 53 threads turn the slices into
+// exclusive prefix sums (one card column each), then every hand of the traverser finds its place
+// in the sorted list by binary search and adds the few hands of its slice before it.
+constant uint TG = 64;
+kernel void term_tg(constant Params &p [[buffer(0)]], device const uint *terms [[buffer(1)]],
+                 device const uint *kind [[buffer(2)]], device const float4 *coef [[buffer(3)]],
+                 device const float *reach [[buffer(4)]], device float *cfv [[buffer(5)]],
+                 device const uint *hands [[buffer(6)]], device const int *same [[buffer(7)]],
+                 device const uint *board [[buffer(8)]], device const uint4 *items [[buffer(9)]],
+                 device const uint *item_off [[buffer(10)]], device const uint *parent [[buffer(11)]],
+                 device const uint *player [[buffer(12)]], device const uint *edge [[buffer(13)]],
+                 device const uint *soff [[buffer(14)]], device const float *strat [[buffer(15)]],
+                 device const uint *strength [[buffer(16)]], device const uint *rslot [[buffer(17)]],
+                 uint tg [[threadgroup_position_in_grid]], uint lid [[thread_position_in_threadgroup]]) {
+    threadgroup float P[TG][53];
+    threadgroup float T[53];
+    if (tg >= p.count) return;
+    uint v = terms[tg];
+    uint trav = p.trav, opp = 1 - trav;
+    uint nt = nh(p, trav), no = nh(p, opp);
+    uint u = parent[v];
+    bool below_chance = kind[u] == CHANCE;
+    bool mul = !below_chance && player[u] == opp;
+    device const float *rp = reach + roff(p, rslot[below_chance ? v : u], opp);
+    device const float *sp = strat + soff[u] + edge[v] * no;
+    #define RO(j) (mul ? rp[j] * sp[j] : rp[j])
+    device float *out = cfv + v * p.maxh;
+    device const uint *ht = hands + (trav == 0 ? 0 : p.n0);
+    device const uint *hopp = hands + (opp == 0 ? 0 : p.n0);
+    device const int *sm = same + (trav == 0 ? 0 : p.n0);
+    float4 cf = coef[v * 2 + trav];
+    bool fold = kind[v] == FOLD;
+    uint b = board[v];
+    device const uint4 *mine = items + item_off[b * 2 + trav];
+    device const uint4 *theirs = items + item_off[b * 2 + opp];
+    uint nm = item_off[b * 2 + trav + 1] - item_off[b * 2 + trav];
+    uint nth = item_off[b * 2 + opp + 1] - item_off[b * 2 + opp];
+    // Opponent entries: a fold walks the hand list, a showdown the sorted items 1 .. nth - 2.
+    uint ne = fold ? no : nth - 2;
+    uint e0 = ne * lid / TG, e1 = ne * (lid + 1) / TG;
+    for (uint c = 0; c < 53; c++) P[lid][c] = 0.0f;
+    for (uint e = e0; e < e1; e++) {
+        uint idx = fold ? e : theirs[1 + e].y;
+        uint hc = fold ? hopp[e] : theirs[1 + e].z;
+        float r = RO(idx);
+        P[lid][52] += r; P[lid][hc & 255] += r; P[lid][hc >> 8] += r;
+    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    for (uint c = lid; c < 53; c += TG) {
+        float run = 0.0f;
+        for (uint q = 0; q < TG; q++) { float x = P[q][c]; P[q][c] = run; run += x; }
+        T[c] = run;
+    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    float total = T[52];
+    if (fold) {
+        for (uint h = lid; h < nt; h += TG) {
+            if (total == 0.0f) { out[h] = 0.0f; continue; }
+            uint hc = ht[h];
+            int s = sm[h];
+            float back = s >= 0 ? RO(s) : 0.0f;
+            out[h] = cf.x * (total - T[hc & 255] - T[hc >> 8] + back);
+        }
+        return;
+    }
+    device const uint *st = strength + b * (p.n0 + p.n1) + (trav == 0 ? 0 : p.n0);
+    for (uint h = lid; h < nt; h += TG) {
+        if (st[h] == 0) out[h] = 0.0f;
+    }
+    for (uint m = 1 + lid; m + 1 < nm; m += TG) {
+        uint h = mine[m].y, hc = mine[m].z;
+        uint a = hc & 255, bb = hc >> 8;
+        int sm2 = sm[h];
+        float back = sm2 >= 0 ? RO(sm2) : 0.0f;
+        if (total == 0.0f) { out[h] = 0.0f; continue; }
+        uint s = mine[m].x;
+        // Sums over the entries e < k (entry e is item 1 + e): the prefix of k's slice plus the
+        // entries of that slice before k.
+        float res[2][3];
+        for (uint pass = 0; pass < 2; pass++) {
+            // pass 0: first entry with strength >= s (W); pass 1: first with strength > s (upto).
+            uint lo = 0, hi = ne;
+            while (lo < hi) {
+                uint mid = (lo + hi) / 2;
+                uint x = theirs[1 + mid].x;
+                bool before = pass == 0 ? x < s : x <= s;
+                if (before) lo = mid + 1; else hi = mid;
+            }
+            uint k = lo;
+            uint q = k == ne ? TG - 1 : (k * TG) / ne;
+            while (q > 0 && ne * q / TG > k) q--;
+            while (q + 1 < TG && ne * (q + 1) / TG <= k) q++;
+            float cum = P[q][52], ca = P[q][a], cb = P[q][bb];
+            for (uint e = ne * q / TG; e < k; e++) {
+                float r = RO(theirs[1 + e].y);
+                uint oc = theirs[1 + e].z;
+                cum += r;
+                if ((oc & 255) == a || (oc >> 8) == a) ca += r;
+                if ((oc & 255) == bb || (oc >> 8) == bb) cb += r;
+            }
+            res[pass][0] = cum; res[pass][1] = ca; res[pass][2] = cb;
+        }
+        float w = res[0][0] - res[0][1] - res[0][2];
+        float upto = res[1][0] - res[1][1] - res[1][2] + back;
+        float matched = total - T[a] - T[bb] + back;
+        out[h] = cf.y * w + cf.z * (matched - upto) + cf.w * matched;
     }
     #undef RO
 }
@@ -191,7 +313,7 @@ kernel void term2(constant Params &p [[buffer(0)]], device const uint *terms [[b
                   device const uint *strength [[buffer(8)]], device const uint *parent [[buffer(9)]],
                   device const uint *player [[buffer(10)]], device const uint *edge [[buffer(11)]],
                   device const uint *soff [[buffer(12)]], device const float *strat [[buffer(13)]],
-                  uint2 gid [[thread_position_in_grid]]) {
+                  device const uint *rslot [[buffer(14)]], uint2 gid [[thread_position_in_grid]]) {
     if (gid.y >= p.count) return;
     uint v = terms[gid.y];
     uint trav = p.trav, opp = 1 - trav;
@@ -202,7 +324,7 @@ kernel void term2(constant Params &p [[buffer(0)]], device const uint *terms [[b
     // Below a chance node (all-in runouts) the terminal holds its own reach.
     bool below_chance = kind[u] == CHANCE;
     bool mul = !below_chance && player[u] == opp;
-    device const float *rp = reach + roff(p, below_chance ? v : u, opp);
+    device const float *rp = reach + roff(p, rslot[below_chance ? v : u], opp);
     device const float *sp = strat + soff[u] + edge[v] * no;
     uint hc = hands[(trav == 0 ? 0 : p.n0) + h];
     uint a = hc & 255, b = hc >> 8;
@@ -250,7 +372,7 @@ kernel void up(constant Params &p [[buffer(0)]], device const uint *kind [[buffe
                device float *regrets [[buffer(8)]], device float *ssum [[buffer(9)]],
                device const float *reach [[buffer(10)]], device float *cfv [[buffer(11)]],
                device const uint *hands [[buffer(12)]], device const float *weight [[buffer(13)]],
-               uint2 gid [[thread_position_in_grid]]) {
+               device const uint *rslot [[buffer(14)]], uint2 gid [[thread_position_in_grid]]) {
     if (gid.y >= p.count) return;
     uint v = p.lo + gid.y;
     uint trav = p.trav;
@@ -279,7 +401,7 @@ kernel void up(constant Params &p [[buffer(0)]], device const uint *kind [[buffe
     float val = 0.0f;
     for (uint i = 0; i < na; i++) val += strat[off + i * n + h] * cfv[(f + i) * p.maxh + h];
     cfv[v * p.maxh + h] = val;
-    float own = reach[roff(p, v, trav) + h];
+    float own = reach[roff(p, rslot[v], trav) + h];
     for (uint i = 0; i < na; i++) {
         uint e = off + i * n + h;
         float r = regrets[e];
@@ -315,7 +437,11 @@ pub struct GpuSolver {
     term: Pipeline,
     up: Pipeline,
     term2: Pipeline,
-    /// The terminal kernel: `term` (sequential sweep, one thread per terminal) or `term2`
+    term_tg: Pipeline,
+    /// Terminal kernel: `term_tg` (a threadgroup per terminal, default) or `term` (8 threads per
+    /// terminal, each a sequential sweep). `GpuSolver::set_threadgroup_terminals`.
+    tg: bool,
+    /// The terminal kernel: `term` (sequential sweep, 8 threads per terminal) or `term2`
     /// (one thread per terminal and hand). `GpuSolver::set_direct_terminals`.
     direct: bool,
     /// [lo, hi) of each depth.
@@ -330,6 +456,9 @@ pub struct GpuSolver {
     terms: u32,
     iteration: u32,
     b: Bufs,
+    dev: Retained<ProtocolObject<dyn MTLDevice>>,
+    /// Reach rows.
+    slots: u32,
     /// Entries of regrets / strategy sums.
     entries: usize,
 }
@@ -359,6 +488,10 @@ struct Bufs {
     strat: Buffer,
     reach: Buffer,
     cfv: Buffer,
+    /// Reach row of each node (u32::MAX: a terminal below a decision, which reads its parent's).
+    rslot: Buffer,
+    /// The sequential-sweep terminal kernel's "upto" rows (allocated when that kernel is chosen).
+    scratch: Buffer,
 }
 
 fn buffer<T: Copy>(dev: &ProtocolObject<dyn MTLDevice>, data: &[T]) -> Result<Buffer, String> {
@@ -544,11 +677,21 @@ impl GpuSolver {
         let mut reach0 = vec![0f32; rs];
         reach0[..n[0] as usize].copy_from_slice(&game.t.weights[0]);
         reach0[n[0] as usize..].copy_from_slice(&game.t.weights[1]);
-        let reach = zeros(&dev, nn * rs * 4)?;
+        // Reach rows only for decisions, chance nodes and terminals below a chance node (the
+        // other terminals read their parent's).
+        let mut rslot = vec![u32::MAX; nn];
+        let mut slots = 0u32;
+        for v in 0..nn {
+            if kind[v] < FOLD || parent[v] == u32::MAX || kind[parent[v] as usize] == CHANCE {
+                rslot[v] = slots;
+                slots += 1;
+            }
+        }
+        let reach = zeros(&dev, slots as usize * rs * 4)?;
         slice::<f32>(&reach, rs).copy_from_slice(&reach0);
         let entries = regrets.len();
-        // cfv: one row of maxh per node, plus the same again as the showdown's scratch rows.
-        let cfv = zeros(&dev, 2 * nn * maxh as usize * 4)?;
+        // cfv: one row of maxh per node.
+        let cfv = zeros(&dev, nn * maxh as usize * 4)?;
         let b = Bufs {
             kind: buffer(&dev, &kind)?,
             player: buffer(&dev, &player)?,
@@ -574,6 +717,8 @@ impl GpuSolver {
             ssum: buffer(&dev, &ssum)?,
             reach,
             cfv,
+            rslot: buffer(&dev, &rslot)?,
+            scratch: zeros(&dev, 16)?,
         };
         Ok(GpuSolver {
             queue: dev.newCommandQueue().ok_or("no Metal command queue")?,
@@ -582,6 +727,8 @@ impl GpuSolver {
             term: pipe("term")?,
             up: pipe("up")?,
             term2: pipe("term2")?,
+            term_tg: pipe("term_tg")?,
+            tg: true,
             direct: false,
             levels,
             n,
@@ -593,21 +740,34 @@ impl GpuSolver {
             terms: terms.len() as u32,
             iteration: game.iteration,
             b,
+            dev,
+            slots,
             entries,
         })
     }
 
-    /// Terminal kernel: `false` (default) the CPU's sequential sweep, one thread per terminal;
+    /// Terminal kernel: `false` (default) the CPU's sequential sweep, 8 threads per terminal;
     /// `true` one thread per terminal and hand, a direct loop over the opponent's hands (n^2;
     /// measured 2.6x slower on the turn benchmark).
     pub fn set_direct_terminals(&mut self, on: bool) {
         self.direct = on;
     }
 
+    /// Terminal kernel of the default (non-direct) path: `true` (default) a threadgroup of 64
+    /// threads per terminal with prefix sums; `false` 8 threads per terminal, each a sequential
+    /// sweep.
+    pub fn set_threadgroup_terminals(&mut self, on: bool) {
+        self.tg = on;
+        if !on && self.b.scratch.length() < self.nodes as usize * self.maxh as usize * 4 {
+            self.b.scratch = zeros(&self.dev, self.nodes as usize * self.maxh as usize * 4).expect("Metal: scratch buffer");
+        }
+    }
+
     /// Bytes held on the GPU (shared memory).
     pub fn bytes(&self) -> usize {
         let nn = self.nodes as usize;
-        self.entries * 12 + nn * (self.n[0] + self.n[1]) as usize * 4 + 2 * nn * self.maxh as usize * 4 + nn * 48
+        self.entries * 12 + self.slots as usize * (self.n[0] + self.n[1]) as usize * 4 + nn * self.maxh as usize * 4 + nn * 48
+            + self.b.scratch.length()
     }
 
     /// `count` DCFR iterations in one command buffer.
@@ -649,7 +809,7 @@ impl GpuSolver {
                 }
                 // Reaches, root to leaves.
                 enc.setComputePipelineState(&self.down);
-                for (i, b) in [&self.b.kind, &self.b.player, &self.b.parent, &self.b.edge, &self.b.card, &self.b.soff, &self.b.strat, &self.b.reach, &self.b.hands]
+                for (i, b) in [&self.b.kind, &self.b.player, &self.b.parent, &self.b.edge, &self.b.card, &self.b.soff, &self.b.strat, &self.b.reach, &self.b.hands, &self.b.rslot]
                     .into_iter()
                     .enumerate()
                 {
@@ -665,7 +825,7 @@ impl GpuSolver {
                     params(&Params { count: self.terms, ..base });
                     for (i, b) in [
                         &self.b.terms, &self.b.kind, &self.b.coef, &self.b.reach, &self.b.cfv, &self.b.hands, &self.b.board, &self.b.strength,
-                        &self.b.parent, &self.b.player, &self.b.edge, &self.b.soff, &self.b.strat,
+                        &self.b.parent, &self.b.player, &self.b.edge, &self.b.soff, &self.b.strat, &self.b.rslot,
                     ]
                         .into_iter()
                         .enumerate()
@@ -674,28 +834,35 @@ impl GpuSolver {
                     }
                     grid2(self.maxh, self.terms);
                 } else {
-                    // `lo` is the offset of the showdown scratch rows in `cfv`.
-                    enc.setComputePipelineState(&self.term);
-                    params(&Params { lo: self.nodes * self.maxh, count: self.terms, ..base });
+                    enc.setComputePipelineState(if self.tg { &self.term_tg } else { &self.term });
+                    params(&Params { count: self.terms, ..base });
                     for (i, b) in [
                         &self.b.terms, &self.b.kind, &self.b.coef, &self.b.reach, &self.b.cfv, &self.b.hands, &self.b.same, &self.b.board, &self.b.items,
-                        &self.b.item_off, &self.b.parent, &self.b.player, &self.b.edge, &self.b.soff, &self.b.strat,
+                        &self.b.item_off, &self.b.parent, &self.b.player, &self.b.edge, &self.b.soff, &self.b.strat, &self.b.strength,
+                        &self.b.rslot, &self.b.scratch,
                     ]
                         .into_iter()
                         .enumerate()
                     {
                         set(i + 1, b);
                     }
-                    enc.dispatchThreads_threadsPerThreadgroup(
-                        MTLSize { width: self.terms as usize, height: 1, depth: 1 },
-                        MTLSize { width: 32, height: 1, depth: 1 },
-                    );
+                    if self.tg {
+                        enc.dispatchThreadgroups_threadsPerThreadgroup(
+                            MTLSize { width: self.terms as usize, height: 1, depth: 1 },
+                            MTLSize { width: 64, height: 1, depth: 1 },
+                        );
+                    } else {
+                        enc.dispatchThreads_threadsPerThreadgroup(
+                            MTLSize { width: 8, height: self.terms as usize, depth: 1 },
+                            MTLSize { width: 8, height: 4, depth: 1 },
+                        );
+                    }
                 }
                 // Values and updates, leaves to root.
                 enc.setComputePipelineState(&self.up);
                 for (i, b) in [
                     &self.b.kind, &self.b.player, &self.b.first, &self.b.nch, &self.b.card, &self.b.soff, &self.b.strat, &self.b.regrets, &self.b.ssum,
-                    &self.b.reach, &self.b.cfv, &self.b.hands, &self.b.weight,
+                    &self.b.reach, &self.b.cfv, &self.b.hands, &self.b.weight, &self.b.rslot,
                 ]
                 .into_iter()
                 .enumerate()
@@ -768,13 +935,14 @@ mod tests {
             g.rake_cap = 3.0;
             g
         };
-        for direct in [false, true] {
+        for (direct, tg) in [(false, true), (false, false), (true, false)] {
             let (mut cpu, mut g) = (game(), game());
             for _ in 0..60 {
                 cpu.iterate();
             }
             let mut gpu = GpuSolver::new(&mut g).unwrap();
             gpu.set_direct_terminals(direct);
+            gpu.set_threadgroup_terminals(tg);
             gpu.iterate(25);
             gpu.iterate(35);
             gpu.write_back(&mut g);
@@ -782,8 +950,8 @@ mod tests {
             let (ec, eg) = (cpu.exploitability_fast().0, g.exploitability_fast().0);
             let (vc, vg) = (cpu.ev_fast(), g.ev_fast());
             let tol = 2e-3 * cpu.cfg.pot;
-            assert!((ec - eg).abs() < tol, "direct {direct}: exploitability {ec} vs {eg}");
-            assert!((vc[0] - vg[0]).abs() < tol && (vc[1] - vg[1]).abs() < tol, "direct {direct}: {vc:?} vs {vg:?}");
+            assert!((ec - eg).abs() < tol, "direct {direct} tg {tg}: exploitability {ec} vs {eg}");
+            assert!((vc[0] - vg[0]).abs() < tol && (vc[1] - vg[1]).abs() < tol, "direct {direct} tg {tg}: {vc:?} vs {vg:?}");
         }
     }
 }

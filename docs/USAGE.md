@@ -171,8 +171,19 @@ with a tree script too (its postflop functions are then not used).
   solves: `{"flop":[33],"turn":[75],"river":[],"raise":[],"allin":true,"cap":2}` by default, % of the pot),
   `target_pct` (2) / `max_iterations` (60) per solve, `min_frequency` (0.002) and `max_spots` (16): the
   most frequent heads-up ends solved per round, the rest take the mean table of their kind; `damping` (0: each
-  round's table is `(1 - damping) * new + damping * previous`), `floor` (0.002: every combo gets a postflop value), `cache_dir` (default `~/.cache/theta/realize`; a repeat
-  run with the same hand, tree, model and settings reads the tables and skips the solves; `""` for no cache).
+  round's table is `(1 - damping) * new + damping * previous`); `average` (false; true: each round's table is the
+  average of all rounds' so far, round r weighted r, and each round solves another draw of flops, so the average
+  covers more of the 44: the fixed point of "tables from ranges, ranges from tables"); `smooth` (0-1, default 0:
+  shrink each solved table toward a least-squares fit on hand features, equity against the opponent's range, pair,
+  suited, ranks and gap, which removes part of the flop sample's per-class noise); `bets.donk` (leads of the player
+  out of position on the turn and river; default the street's sizes); `floor` (0.002: every combo gets a postflop
+  value), `cache_dir` (default `~/.cache/theta/realize`; a repeat run with the same hand, tree, model and settings
+  reads the solves and skips them; with `average` or `smooth` it still samples each round, about 20 s; `rounds` is
+  not part of the key, so a run with more rounds reuses the earlier rounds and solves only the new ones; `""` for no
+  cache).
+- Convergence: each round's line (and `realization.rounds[].change`, `frequency_moved`) says how far the tables moved
+  (root mean square per class, share of the pot) and how much the ends' frequencies moved (% of deals) since the
+  previous round.
 - The output has `realization.rounds[]`: per end its players, pot, SPR, frequency, where its table came from
   (`solved`, `cached`, `kind mean`, `kind mean (multiway)`, `check-down`), and per player the check-down and postflop
   share of the pot and `R`.
@@ -297,7 +308,10 @@ settings before `load_tree`); a `.cfr` does not record tournament payoffs or str
 from the settings, payoffs included, not locks).
 
 **Engine knobs** (theta-postflop, details in [crates/theta-postflop/README.md](../crates/theta-postflop/README.md)):
-threads (results do not depend on the count); 16-bit compression (half the memory, same speed and convergence); an
+threads (results do not depend on the count); 16-bit compression (half the memory, same speed and convergence); the
+suit-isomorphic build (`Game::with_options`: turn and river cards of interchangeable suits built once, exact; a
+monotone flop ~3.4x and a two-tone flop ~1.6x less memory; theta-check uses it, the UPI session still builds the full
+tree); a Metal GPU prototype (`--features gpu`, macOS: a turn tree ~1.7-5x faster than the 11 CPU cores); an
 estimate before solving (nodes, memory with and without compression, seconds per iteration, iterations and time to
 the target, whether it fits in RAM: memory within ~10 %, time +-50 %); rake on folds too or on showdowns only;
 live-game bet caps (max bet / raise increment, max street total, bet + N raises, bet increments, min bet); node locks
@@ -380,7 +394,8 @@ equilibrium. A gain that stays high while iterating means the solution is not a 
 treat its strategy with care. The gain does not measure what two players could gain by colluding.
 
 Limits: turn trees are ~45x a river tree and flop trees ~2000x (flops: one bet size; full preflop ranges fit (rainbow
-1.9 GB, monotone 0.55 GB) but take 10-45 minutes for ~100 iterations on an idle M3 Pro, `results/engine2_2026-12-14.md`;
+1.9 GB, monotone 0.55 GB); a monotone flop reaches 0.7 % / 0.2 % of the pot max gain in ~6 / ~12 minutes on an idle
+M3 Pro, a rainbow one ~3.5x that, `results/engine2_2026-12-14.md`;
 two sizes on a rainbow flop need ~11 GB); ICM solves
 take about 1.4x the CPU of chip EV; suit-isomorphic cards are solved once (`isomorphism`, on by default, off with locks); 4-way chip-EV pots use an exact
 conditioned showdown (a 4-way river with 90-470 combos per player: 40 s for 100 iterations), 4-way ICM a brute-force one (small ranges only). Benchmarks: `results/multiway_2026-12-14.md`.

@@ -349,6 +349,8 @@ Monte Carlo engine, also with a tree script (its postflop functions are then not
 | `floor` | number |  | `0.002` | Every combo enters the solved ranges with at least this weight, so that hands that do not reach the end yet still get a postflop value. |
 | `max_spots` | integer |  | `16` | At most this many heads-up ends are solved per round, the most frequent; the others take the mean table of their kind. |
 | `damping` | number |  | `0` | From the second round on, each end's table is (1 - damping) x the new one + damping x the previous round's: damps swings between rounds. |
+| `smooth` | number |  | `0` | Shrinks each solved table toward a least-squares fit on hand features (equity against the opponent's range, pair, suited, ranks, gap): 0 keeps the raw per-class values, 1 only the fit. Removes the flop sample's per-class noise. |
+| `average` | boolean |  | `false` | Each round's table is the average of all rounds' so far, round r weighted r (fictitious play over the tables; overrides damping). Each round solves another draw of flops, so the average covers more of the 44. The output reports each round's change (convergence). |
 | `cache_dir` | string |  |  | Where the tables of each round are kept, keyed by the hand, tree, model and these settings; a run with the same ones reads them instead of solving (default ~/.cache/theta/realize; "" for none). |
 
 #### `locks` (each item): fields
@@ -833,6 +835,8 @@ Monte Carlo engine, also with a tree script (its postflop functions are then not
 | `floor` | number |  | `0.002` | Every combo enters the solved ranges with at least this weight, so that hands that do not reach the end yet still get a postflop value. |
 | `max_spots` | integer |  | `16` | At most this many heads-up ends are solved per round, the most frequent; the others take the mean table of their kind. |
 | `damping` | number |  | `0` | From the second round on, each end's table is (1 - damping) x the new one + damping x the previous round's: damps swings between rounds. |
+| `smooth` | number |  | `0` | Shrinks each solved table toward a least-squares fit on hand features (equity against the opponent's range, pair, suited, ranks, gap): 0 keeps the raw per-class values, 1 only the fit. Removes the flop sample's per-class noise. |
+| `average` | boolean |  | `false` | Each round's table is the average of all rounds' so far, round r weighted r (fictitious play over the tables; overrides damping). Each round solves another draw of flops, so the average covers more of the 44. The output reports each round's change (convergence). |
 | `cache_dir` | string |  |  | Where the tables of each round are kept, keyed by the hand, tree, model and these settings; a run with the same ones reads them instead of solving (default ~/.cache/theta/realize; "" for none). |
 
 

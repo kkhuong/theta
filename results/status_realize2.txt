@@ -1,2 +1,3 @@
 GREEN 2026-12-14 09:49 smoothing/averaging/donk code builds; running smoothcheck
 GREEN 2026-12-14 10:25 theta-realize: smoothing (smooth), averaged rounds with rotating flops (average), donk sizes, convergence report; tests pass; benchmark runA running
+GREEN 2026-12-14 11:40 runA done (8 flops, 4 averaged rounds, smooth 0.5): gap 3.03 (first attempt 3.62, basic 1.43), BB calls 53-59%; runB (6 rounds, reuses runA cache) running

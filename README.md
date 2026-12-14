@@ -61,8 +61,9 @@ available to agents with the same arguments. Guides: [docs/USAGE.md](docs/USAGE.
 - **Exact postflop in preflop (experimental).** `nash` with `postflop: {"type": "realization"}` values the flop with
   exact heads-up solves (equity realization, crate theta-realize). First validation (results/realize_2026-12-14):
   not yet better than the bucket model on 20bb; the bucket model stays the default.
-- **Multiway postflop.** Exact 3-way solving works on the river and turn; flops need small trees to fit in memory. For
-  more players, the Monte Carlo solver groups hands into buckets (1024/256/256 per street) with simple bet rules.
+- **Multiway postflop.** Exact 3-way solving works on the river and turn; flops fit with full ranges and one bet size
+  (0.5-2 GB) and take ~6 (monotone) to ~20 minutes (rainbow) to a max gain under 1 % of the pot. For more
+  players, the Monte Carlo solver groups hands into buckets (1024/256/256 per street) with simple bet rules.
   Multiplayer CFR has no equilibrium guarantee, so theta reports how much each player could gain by deviating.
 - **ICM postflop is not zero-sum.** Players outside the pot gain or lose value too, so "exploitability" is reported per
   player.

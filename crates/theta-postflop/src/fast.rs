@@ -1304,6 +1304,61 @@ mod tests {
         }
     }
 
+    /// The isomorphic build under payoffs and ranges the first test does not cover: rake, ICM, a
+    /// range that breaks one suit symmetry (fewer mirrors), a lock (expands), all on a monotone flop.
+    #[test]
+    fn isomorphic_build_with_rake_icm_and_asymmetric_ranges() {
+        use crate::solver::BuildOptions;
+        let make = |iso: bool, oop: &str, ip: &str| {
+            let mut cfg = TreeConfig { board: parse_board("Ks 7s 2s").unwrap(), pot: 100.0, eff_stack: 120.0, cap: 1, ..Default::default() };
+            for p in 0..2 {
+                for st in 0..3 {
+                    cfg.sizes[p][st].bet = vec![75.0];
+                }
+            }
+            let (o, i) = (Range::parse(oop).unwrap(), Range::parse(ip).unwrap());
+            Game::with_options(cfg, [&o, &i], BuildOptions { compressed: false, isomorphic: iso }).unwrap()
+        };
+        let sym = ("AA,KK,QQ,AK,KQ,QJ,JT,T9s,65s", "AA,QQ,JJ,AQ,KJ,QJ,98s,A5s");
+        // Clubs and diamonds are no longer interchangeable for OOP (only AcQc, not AdQd): hearts
+        // and diamonds still are.
+        let asym = ("AA,KK,QQ,AK,KQ,QJ,JT,T9s,65s,AcQc", "AA,QQ,JJ,AQ,KJ,QJ,98s,A5s");
+        for (case, (oop, ip)) in [("rake", sym), ("icm", sym), ("asymmetric", asym), ("lock", sym)] {
+            let (mut full, mut iso) = (make(false, oop, ip), make(true, oop, ip));
+            assert!(iso.is_isomorphic(), "{case}");
+            for g in [&mut full, &mut iso] {
+                g.rake_fraction = 0.05;
+                g.rake_cap = 4.0;
+                if case == "icm" {
+                    g.set_icm([120.0, 120.0], &[200.0, 80.0], &[50.0, 30.0, 20.0]).unwrap();
+                }
+            }
+            if case == "asymmetric" {
+                assert!(iso.storage_bytes() > make(true, sym.0, sym.1).storage_bytes(), "fewer mirrors");
+            }
+            for k in 0..30 {
+                if case == "lock" && k == 10 {
+                    for g in [&mut full, &mut iso] {
+                        let n = g.t.hands[0].len();
+                        let mut st = vec![0.0f32; 2 * n];
+                        st[..n].fill(1.0);
+                        g.lock_strategy("r:0", &st, None).unwrap();
+                    }
+                    assert!(!iso.is_isomorphic(), "a lock expands the tree");
+                }
+                full.iterate();
+                iso.iterate();
+            }
+            let tol = 3e-4 * full.cfg.pot;
+            let (gf, gi) = (full.exploitability_per_player(), iso.exploitability_per_player());
+            let (vf, vi) = (full.ev_fast(), iso.ev_fast());
+            for p in 0..2 {
+                assert!((gf[p] - gi[p]).abs() < tol, "{case}: gaps {gf:?} vs {gi:?}");
+                assert!((vf[p] - vi[p]).abs() < tol, "{case}: EVs {vf:?} vs {vi:?}");
+            }
+        }
+    }
+
     #[test]
     fn a_lock_set_mid_solve_reconverges_fast() {
         let mut g = polar();

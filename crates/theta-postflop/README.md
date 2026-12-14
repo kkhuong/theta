@@ -15,7 +15,8 @@ per-terminal payoff (ICM, bounties, ...), rake, live-game bet caps. It holds two
 ```rust
 let mut cfg = TreeConfig { board: parse_board("Kh7d2c")?, pot: 1000.0, eff_stack: 3500.0, cap: 2, ..Default::default() };
 for p in 0..2 { for st in 0..3 { cfg.sizes[p][st] = StreetSizes { bet: vec![33.0, 75.0], raise: vec![], donk: None, allin: true }; } }
-let mut g = Game::new(cfg, [&Range::parse(oop)?, &Range::parse(ip)?])?;
+// Isomorphic build (turn / river cards of interchangeable suits built once); Game::new builds the full tree.
+let mut g = Game::with_options(cfg, [&Range::parse(oop)?, &Range::parse(ip)?], BuildOptions::default())?;
 while g.exploitability_fast().0 > 0.003 * g.cfg.pot { for _ in 0..10 { g.iterate(); } }
 ```
 
@@ -34,7 +35,10 @@ limit). Every parallel split writes per-child results and sums them in child ord
 `iterate_reference`, the four Pio walks, `ev` / `exploitability` / `player_results`) gives the same bits on any
 thread count (test `results_do_not_depend_on_the_thread_count`). The Pio walks `v4_small` / `v4_large` split their
 chance nodes (turn and river cards) across threads (K72r 75 %/all-in flop: 5.9 s -> 1.0 s per iteration on 11
-threads); their river strength order is computed once per river board and cached (`eval::river_strength_pos`).
+threads), and since 2026-12-14 also the children of every decision before the river (same bits: checksums in
+`examples/bench_pio.rs`; under load, turn Kh7d2c5s v4_small 0.038 -> 0.031 s and v4_large 0.039-0.062 -> 0.019-0.027
+s per iteration, K72r flop v4_small 1.70 -> 1.53 s and v4_large 1.19 -> 1.10 s, vs 0.15 s for the fast DCFR: the Pio walk
+keeps f64 value vectors, an extra matchup pass per decision and Pio's emulated rsqrt / rcp / bit-log update per hand); their river strength order is computed once per river board and cached (`eval::river_strength_pos`).
 DCFR discounts use `t * sqrt(t)` and `x * x` instead of `powf`, so they are identical on every platform. The Pio walks'
 `mul_add` (needed for Pio's fused rounding) is a library call on baseline x86_64: build with `-C
 target-cpu=x86-64-v3` (or native) for speed there.
@@ -57,15 +61,34 @@ target-cpu=x86-64-v3` (or native) for speed there.
 
 ## Suit isomorphism
 
-`set_fast_isomorphism(true)` (off by default): at a turn or river deal, a card whose suit is interchangeable with a
-lower suit (same board ranks in both suits, both ranges symmetric under the swap) is not walked; its values are its
-twin's with the two suits swapped (postflop-solver's scheme). Two-tone flop: about a quarter of the turn cards
-skipped; monotone: about half; rainbow: none. The tree is still built in full (memory unchanged) and the skipped
-subtrees are not updated while solving: `sync_isomorphic()` copies every walked runout into its twins (hands
-permuted) so every node holds its strategy. `ev`, `hand_evs`, `exploitability` and the `*_fast` readers are correct
+**Isomorphic build** (`Game::with_options(cfg, ranges, BuildOptions::default())`, the default for new code;
+`BuildOptions { compressed, isomorphic }`): at a turn or river deal, a card whose suit is interchangeable with a lower
+suit (same board ranks in both suits, both ranges symmetric under the swap) is not built at all
+(`ChanceNode::mirrors`: the card, its representative child, the suit pair; postflop-solver's scheme). Its values
+are the representative's with the hands' suits swapped, so results are those of the full tree. Memory and time:
+monotone flop ~3.4x smaller, two-tone ~1.6x, rainbow the same (`results/engine2_2026-12-14.md`: Ks7s2s 1.24 GB ->
+0.37 GB peak, Ks7s2h 1.24 -> 0.77 GB, same exploitability to 4 decimals).
+
+- Everything on `Game` works on it: `iterate` and the `*_fast` readers, and the f64 readers (`ev`, `hand_evs`,
+  `exploitability`, `player_results`, `results_line`, `node_ev_weight`) walk the mirrors too. `node_hand_evs(path)`
+  accepts any card: a left-out card is answered from its twin. `tree::find(path)` through a left-out card is an
+  error naming the card that stands for it.
+- `expand_isomorphic()` builds the full tree and fills the left-out runouts from their twins (hands permuted), so
+  every node holds its strategy (the full tree's memory). The Pio walks (`iterate_v4_*`, `iterate_pio_cfr*`,
+  `iterate_original_pio*`, the `*_run_at` / `*_partial_at` steps), `iterate_reference`, `install_exploitative` and
+  `lock_strategy` (a lock breaks the suit symmetry; it also turns `set_fast_isomorphism` off) call it first.
+  `is_isomorphic()` says whether the tree is still reduced.
+- `Game::new` / `new_compressed` keep building the full tree (theta-upi and Pio's commands read every node).
+- Tests: `isomorphic_build_matches_the_full_tree` (two-tone, monotone, 16-bit, turn root: exploitability, EVs,
+  `results_line`, node EVs under a left-out card, and the expanded tree's strategies agree with the full solve),
+  `isomorphic_build_with_rake_icm_and_asymmetric_ranges` (rake, ICM, a range that breaks one suit symmetry, a lock
+  mid-solve), `isomorphic_count_matches_the_built_tree`; theta-check builds isomorphic (PASS on all spots, new `flop_mono`).
+
+**Skipping on a full tree** (`set_fast_isomorphism(true)`, older, off by default): the same scheme on a full tree:
+mirrored cards are not walked but their subtrees are kept (memory unchanged) and go stale; `sync_isomorphic()`
+copies every walked runout into its twins. `ev`, `hand_evs`, `exploitability` and the `*_fast` readers are correct
 without the sync; anything reading `strat_sum` / `regrets` of a node under a turn or river card needs it first.
-Locks on a skipped runout have no effect while it is on. Test `fast_isomorphism_matches_the_full_walk` (two-tone flop:
-same exploitability and EV as the full walk, 1.7x faster).
+Test `fast_isomorphism_matches_the_full_walk`.
 
 ## Memory
 
@@ -84,7 +107,10 @@ about 5.4 GB resident (2.2 GB + ~0.8 GB compressed).
 
 `estimate::estimate(&cfg, [&oop, &ip], threads, target_pct) -> Estimate` counts the tree without building it
 (`Builder::count`, exact: test `count_matches_the_built_tree`) and returns `count` (nodes per street, chance, fold,
-showdown, regret entries), `hands`, `bytes_uncompressed` / `bytes_compressed` (peak resident),
+showdown, regret entries), `hands`, `bytes_uncompressed` / `bytes_compressed` (peak resident, full tree as
+`Game::new` builds it), `count_isomorphic`, `bytes_isomorphic` / `bytes_isomorphic_compressed` and
+`seconds_per_iteration_isomorphic` (the isomorphic build; `Builder::isomorphic(sym).count()`, exact: test
+`isomorphic_count_matches_the_built_tree`; measured peaks 0.37 / 0.77 GB vs 0.35 / 0.72 GB estimated),
 `seconds_per_iteration`, `iterations`, `seconds`, and `ram_bytes` / `fits_*` (80 % of physical memory; macOS and
 Linux). Model (calibrated on the M3 Pro, `src/estimate.rs`):
 
@@ -94,8 +120,27 @@ Linux). Model (calibrated on the M3 Pro, `src/estimate.rs`):
   `1 + (threads - 1) x 0.5 x units / (units + 2e7)` (~6x on 11 cores for a flop tree);
 - iterations to `target_pct` = 240 (flop), 120 (turn), 80 (river) x 0.3 / `target_pct` (theta-check spots).
 
-Expect about +-50 % on time (machine load dominates; with `set_fast_isomorphism` on a non-rainbow board the time
-is an upper bound); memory within ~10 %.
+Expect about +-50 % on time (machine load dominates); memory within ~10 %.
+
+## GPU (Metal) prototype
+
+Feature `gpu` (off by default; macOS only: `objc2-metal`, so Linux and Windows builds never see it), module `gpu`:
+`GpuSolver::new(&mut game)` flattens a game breadth-first onto the GPU (shared memory buffers), `iterate(n)` runs n
+DCFR iterations in one command buffer (regret matching, reaches down one dispatch per depth, terminal values, values
+and regret / strategy-sum updates up one dispatch per depth; the same algorithm as `Game::iterate`, f32 throughout),
+`write_back(&mut game)` puts regrets, strategy sums and the iteration count back so every reader works.
+Limits: chip EV with rake, no locks, f32 storage, full tree (an isomorphic game is expanded), and its own copy of
+regrets, strategy sums and current strategy (12 bytes per entry) plus reaches and a value row per node: turn trees
+and small flops (Kh7d2c, one 75 % bet per street: 1.3 GB, 94-107 ms per iteration vs 908 ms on one CPU thread and
+166 ms on 11 loaded threads).
+
+Measured (`cargo run --release -p theta-postflop --features gpu --example gpu_bench`, theta-check's river_srp and
+turn_srp, M3 Pro 14-core GPU; `results/engine2_2026-12-14.md`): turn 4.1 ms per iteration on the GPU vs 7-21 ms on
+11 CPU threads (idle to loaded) and 36-38 ms on one thread, same exploitability (0.387 vs 0.403 % pot after 100
+iterations: float noise); river 0.2 ms vs 0.08 ms (too little work per dispatch: the CPU wins). theta-check
+with `THETA_CHECK_GPU=1` (`--features gpu`) PASSes river_polar, river_srp and turn_srp against postflop-solver (turn:
+120 iterations in 0.9 s). It stays a prototype: not wired into `Game::iterate` or theta-api. Test: `gpu::tests::gpu_matches_the_cpu_kernel`
+(`cargo test --release -p theta-postflop --features gpu`).
 
 ## Node locks
 
