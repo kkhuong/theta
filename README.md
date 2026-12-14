@@ -11,9 +11,10 @@ theta merges the code of three solvers into one program:
 
 Licence: AGPL-3.0-or-later.
 
-> Status (2026-12-14): under active development. Preflop, ICM and FGS work today, as pie-rs did. Heads-up postflop works
-> through `theta-upi`. Postflop in the main CLI/API, postflop ICM and bounties, multiway postflop and the faster postflop
-> engine are being built ([docs/NIGHT_PLAN.md](docs/NIGHT_PLAN.md)).
+> Status (2026-12-14): under active development; not yet released. Working: preflop, ICM, FGS, bounties, satellites
+> and cash rake (from pie-rs); exact heads-up postflop with ICM, bounties, rake, bet caps and node locks; exact 3-way
+> postflop (river and turn); the new GUI; estimates before solves. Still in progress: speed tuning, 3-way flops,
+> a visual review of the GUI.
 
 ## Install
 
@@ -32,7 +33,8 @@ The programs are in `target/release/`. For a build tuned to your CPU: `scripts/b
     theta nash ... --engine mc --iterations 100000000              # multiway Monte Carlo, any tree
     theta nash ... --cash wa-1-3                                   # a live cash game preset (rake, bet caps)
     theta range "22+, A2s+, KTo+"                                  # range size and notation
-    theta-upi < script.upi                                         # heads-up postflop, Pio's commands
+    theta postflop --help                                          # heads-up postflop (exact)
+    theta-upi < script.upi                                         # the same through Pio's commands
     theta-server                                                   # web GUI + HTTP API + MCP server
 
 Add `--json` to any `theta` command for machine-readable output. `theta ops` lists every operation and its JSON schema;
@@ -49,15 +51,15 @@ available to agents with the same arguments. Guides: [docs/USAGE.md](docs/USAGE.
 | Tournaments | antes (regular, BB ante), knockout and progressive knockout bounties, satellites (equal seats, bubble prizes, milestone targets) |
 | Cash games | rake (share and cap; no flop no drop, GG-style or always), straddles, bet caps, raise limits, bet increments (Washington presets) |
 | Preflop | push/fold, raise/call trees, tree scripts, any number of players (Monte Carlo) |
-| Postflop | exact heads-up solving with Pio-style trees and node locking; multiway with card abstraction (Monte Carlo) |
+| Postflop | exact heads-up and 3-way solving with Pio-style trees and node locking; any number of players with card abstraction (Monte Carlo) |
 | Ranges | HRC and Pio syntax, weights per class or combo; GTO Wizard text, combo arrays and saved trees |
 | Files | HRC `.hrcz` saves, hand histories (most sites), PokerStars history export, JSON and HTML exports |
 
 ## Trade-offs and assumptions
 
-- **Multiway postflop is approximate.** The Monte Carlo solver groups hands into buckets (1024/256/256 per street) and
-  uses simple postflop bet rules; exact multiway postflop is in progress. Multiplayer CFR has no equilibrium guarantee,
-  so theta reports how much each player could gain by deviating.
+- **Multiway postflop.** Exact 3-way solving works on the river and turn; flops need small trees to fit in memory. For
+  more players, the Monte Carlo solver groups hands into buckets (1024/256/256 per street) with simple bet rules.
+  Multiplayer CFR has no equilibrium guarantee, so theta reports how much each player could gain by deviating.
 - **ICM postflop is not zero-sum.** Players outside the pot gain or lose value too, so "exploitability" is reported per
   player.
 - **Monte Carlo results vary slightly run to run** (about 1 point per action at 100M hands) unless run on one thread.
@@ -73,6 +75,7 @@ available to agents with the same arguments. Guides: [docs/USAGE.md](docs/USAGE.
 |---|---|
 | `crates/theta-core` | engine: cards, evaluator, ranges, ICM/FGS, trees, Nash and Monte Carlo solvers |
 | `crates/theta-postflop` | heads-up postflop solver (DCFR) |
+| `crates/theta-multiway` | 3-way postflop solver |
 | `crates/theta-upi` | Pio's command language (`theta-upi`) |
 | `crates/theta-api` | every operation as JSON in, JSON out |
 | `crates/theta-cli`, `theta-server` | the `theta` command; the web GUI, HTTP API and MCP server |
