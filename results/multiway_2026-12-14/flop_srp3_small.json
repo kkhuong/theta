@@ -3,5 +3,5 @@
              {"name": "CO", "stack": 97.5, "range": "KK,AK,KQs,KJs,QQ,JJ,AQs,A5s,T9s"},
              {"name": "BTN", "stack": 97.5, "range": "99,88,KTs,KQo,AJs,76s,T9s,QJs"}],
  "bets": {"bet": [50], "raise": [], "allin": false}, "cap": 1, "round_to": 0.1,
- "iterations": 60, "check_every": 20, "target_exploitability": 0.5, "max_memory_mb": 3000, "detail_depth": 0,
+ "iterations": 40, "check_every": 20, "target_exploitability": 0.5, "memory_limit_mb": 2000, "detail_depth": 0,
  "note": "narrow ranges (each player's most frequent hand types on this flop), one bet size 50% pot, no raises"}

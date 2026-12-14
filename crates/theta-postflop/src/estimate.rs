@@ -1,0 +1,156 @@
+//! Memory and time of a solve before it runs (`estimate`).
+//!
+//! Memory is exact for the strategy storage (the tree is counted, not built) plus a per-node
+//! overhead measured on the M3 Pro (macOS allocator): resident bytes = 8 per regret entry
+//! (f32 regret + f32 strategy sum; 4 compressed) + 950 per node (node structs, child vectors,
+//! allocator rounding). Checked against peak RSS: K72r flop 33/75/all-in 5.9 GB estimated vs
+//! 5.81 GB measured, the same flop with one bet size 1.31 vs 1.32 GB.
+//!
+//! Time per iteration (one thread) = `NS_PER_UNIT` x (regret entries + terminals x hands of
+//! both players): 3.3 ns per unit, fitted on single-thread runs of the fast DCFR (flop tree
+//! 3.0e8 units: 0.95 s; turn tree 5.8e6 units: 0.024 s, i.e. small trees run ~25 % slower per
+//! unit). Threads: speed-up `1 + (min(threads, 11) - 1) * 0.5 * size`, `size = units / (units
+//! + 2e7)` (small trees split badly), which gives about 6x for a flop tree on 11 threads (5
+//! performance + 6 efficiency cores). Iterations to a target exploitability: 80 (river), 120
+//! (turn) or 240 (flop) at 0.3 % of the pot (theta-check spots), scaled by `0.3 / target`.
+//! Expect +-50 % on time; the machine's load counts as much as the model.
+
+use crate::cards::{all_combos, mask_of};
+use crate::range::Range;
+use crate::tree::{Builder, TreeConfig, TreeCount};
+
+/// Seconds per work unit, one thread (see the module comment).
+pub const NS_PER_UNIT: f64 = 3.3;
+/// Resident bytes per tree node on top of the strategy storage.
+pub const BYTES_PER_NODE: u64 = 950;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Estimate {
+    pub count: TreeCount,
+    /// Hands of OOP and IP that miss the board.
+    pub hands: [usize; 2],
+    /// Peak resident bytes with f32 storage (`Game::new`) and 16-bit storage
+    /// (`Game::new_compressed`).
+    pub bytes_uncompressed: u64,
+    pub bytes_compressed: u64,
+    pub threads: usize,
+    pub seconds_per_iteration: f64,
+    pub iterations: u32,
+    pub seconds: f64,
+    /// Physical memory of this machine, when known, and whether each storage fits in 80 % of it.
+    pub ram_bytes: Option<u64>,
+    pub fits_uncompressed: Option<bool>,
+    pub fits_compressed: Option<bool>,
+}
+
+/// Estimate a solve of `cfg` with `ranges` on `threads` threads (0 = all cores) down to
+/// `target_pct` exploitability (% of the pot).
+pub fn estimate(cfg: &TreeConfig, ranges: [&Range; 2], threads: usize, target_pct: f64) -> Result<Estimate, String> {
+    if !(3..=5).contains(&cfg.board.len()) {
+        return Err("board must have 3 to 5 cards".into());
+    }
+    let board = mask_of(&cfg.board);
+    let all = all_combos();
+    let mut hands: [Vec<(u8, u8)>; 2] = [vec![], vec![]];
+    for p in 0..2 {
+        for (i, &(a, b)) in all.iter().enumerate() {
+            if ranges[p].0[i] > 0.0 && board & (1u64 << a | 1u64 << b) == 0 {
+                hands[p].push((a, b));
+            }
+        }
+        if hands[p].is_empty() {
+            return Err(format!("{}'s range is empty", if p == 0 { "OOP" } else { "IP" }));
+        }
+    }
+    let count = Builder::new(cfg, &hands).count();
+    let n = [hands[0].len(), hands[1].len()];
+    let nodes = count.nodes();
+    let units = count.entries as f64 + (count.fold + count.showdown) as f64 * (n[0] + n[1]) as f64;
+    let threads = if threads == 0 { rayon::current_num_threads() } else { threads };
+    let size = units / (units + 2e7);
+    let speedup = 1.0 + (threads.min(11).max(1) - 1) as f64 * 0.5 * size;
+    let seconds_per_iteration = units * NS_PER_UNIT * 1e-9 / speedup;
+    let base = match cfg.board.len() {
+        3 => 240.0,
+        4 => 120.0,
+        _ => 80.0,
+    };
+    let iterations = (base * 0.3 / target_pct.max(1e-3)).ceil() as u32;
+    let bytes_uncompressed = 8 * count.entries + BYTES_PER_NODE * nodes;
+    let bytes_compressed = 4 * count.entries + BYTES_PER_NODE * nodes;
+    let ram_bytes = physical_memory();
+    let fits = |b: u64| ram_bytes.map(|r| (b as f64) < 0.8 * r as f64);
+    Ok(Estimate {
+        count,
+        hands: n,
+        bytes_uncompressed,
+        bytes_compressed,
+        threads,
+        seconds_per_iteration,
+        iterations,
+        seconds: seconds_per_iteration * iterations as f64,
+        ram_bytes,
+        fits_uncompressed: fits(bytes_uncompressed),
+        fits_compressed: fits(bytes_compressed),
+    })
+}
+
+/// Physical memory in bytes (macOS `hw.memsize`, Linux `/proc/meminfo`), or `None`.
+pub fn physical_memory() -> Option<u64> {
+    #[cfg(target_os = "linux")]
+    {
+        let text = std::fs::read_to_string("/proc/meminfo").ok()?;
+        let line = text.lines().find(|l| l.starts_with("MemTotal:"))?;
+        let kb: u64 = line.split_whitespace().nth(1)?.parse().ok()?;
+        Some(kb * 1024)
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let out = std::process::Command::new("/usr/sbin/sysctl").args(["-n", "hw.memsize"]).output().ok()?;
+        String::from_utf8(out.stdout).ok()?.trim().parse().ok()
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    {
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cards::parse_board;
+    use crate::tree::{Node, StreetSizes};
+
+    fn walk(n: &Node, c: &mut TreeCount) {
+        match n {
+            Node::Action(a) => {
+                c.action[a.board.len() - 3] += 1;
+                c.entries += a.regrets.len() as u64;
+                a.children.iter().for_each(|x| walk(x, c));
+            }
+            Node::Chance(ch) => {
+                c.chance += 1;
+                ch.children.iter().for_each(|x| walk(x, c));
+            }
+            Node::Fold { .. } => c.fold += 1,
+            Node::Showdown { .. } => c.showdown += 1,
+        }
+    }
+
+    #[test]
+    fn count_matches_the_built_tree() {
+        let mut cfg = TreeConfig { board: parse_board("Kh 7d 2c 5s").unwrap(), pot: 100.0, eff_stack: 300.0, cap: 3, ..Default::default() };
+        for p in 0..2 {
+            for st in 0..3 {
+                cfg.sizes[p][st] = StreetSizes { bet: vec![50.0, 100.0], raise: vec![100.0], donk: None, allin: true };
+            }
+        }
+        let r = Range::parse("22+,AK,AQ,KQ,JT,98s").unwrap();
+        let e = estimate(&cfg, [&r, &r], 4, 0.3).unwrap();
+        let g = crate::Game::new(cfg, [&r, &r]).unwrap();
+        let mut c = TreeCount::default();
+        walk(&g.root, &mut c);
+        assert_eq!(e.count, c);
+        assert!(e.bytes_compressed < e.bytes_uncompressed && e.seconds > 0.0 && e.iterations == 120);
+    }
+}

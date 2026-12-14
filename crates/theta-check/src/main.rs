@@ -43,6 +43,11 @@ const SPOTS: &[Spot] = &[
     Spot { name: "flop_srp20", board: "Kh7d2c", oop: BB_DEF, ip: BTN_OPEN, pot: 1000, stack: 3500, bets: &[33.0, 75.0], allin: true },
 ];
 
+/// `THETA_CHECK_COMPRESS=1`: both engines store regrets and strategies in 16 bits (half the memory).
+fn compress() -> bool {
+    std::env::var("THETA_CHECK_COMPRESS").is_ok_and(|v| v == "1")
+}
+
 const TARGET: f64 = 0.003; // stop at 0.3% of the pot
 const MAX_ITERS: u32 = 3000;
 
@@ -69,21 +74,23 @@ fn run_hiros(s: &Spot) -> Out {
         sizes: [[sizes.clone(), sizes.clone(), sizes.clone()], [sizes.clone(), sizes.clone(), sizes]],
         cap: 2,
         allin_threshold: 0.0,
+        caps: Default::default(),
     };
     let (ro, ri) = (Range::parse(s.oop).unwrap(), Range::parse(s.ip).unwrap());
     let t0 = Instant::now();
-    let mut g = Game::new(cfg, [&ro, &ri]).unwrap();
+    let mut g = if compress() { Game::new_compressed(cfg, [&ro, &ri]).unwrap() } else { Game::new(cfg, [&ro, &ri]).unwrap() };
     let mut it = 0;
     let mut expl = f64::MAX;
     while it < MAX_ITERS {
         g.iterate();
         it += 1;
         if it % 10 == 0 || it == MAX_ITERS {
-            expl = g.exploitability().0;
+            expl = g.exploitability_fast().0;
             if expl <= TARGET * s.pot as f64 { break; }
         }
     }
     let secs = t0.elapsed().as_secs_f64();
+    g.set_compression(false);
     let ev = g.ev();
     let mut hand_ev: [HashMap<String, (f64, f64)>; 2] = [HashMap::new(), HashMap::new()];
     for p in 0..2 {
@@ -140,7 +147,7 @@ fn run_pf(s: &Spot) -> Out {
     let t0 = Instant::now();
     let tree = pf::ActionTree::new(tree_config).unwrap();
     let mut g = pf::PostFlopGame::with_config(card_config, tree).unwrap();
-    g.allocate_memory(false);
+    g.allocate_memory(compress());
     let mut it = 0;
     let mut expl = f32::MAX;
     while it < MAX_ITERS {

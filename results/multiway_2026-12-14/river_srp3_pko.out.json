@@ -1,37 +1,37 @@
 {
   "action_nodes": 95,
   "algorithm": "dcfr",
-  "build_seconds": 0.0009875,
+  "build_seconds": 0.000960666,
   "convergence": [
     {
+      "cpu_seconds": 3.391399,
       "iteration": 50,
       "max_gain": 0.07645509003454265,
-      "max_gain_pct_pot": 0.8495010003838073,
-      "seconds": 57.017341125
+      "seconds": 0.513615958
     },
     {
+      "cpu_seconds": 6.808362,
       "iteration": 100,
       "max_gain": 0.031598291966730585,
-      "max_gain_pct_pot": 0.35109213296367314,
-      "seconds": 102.047333416
+      "seconds": 0.958099083
     },
     {
+      "cpu_seconds": 10.026548,
       "iteration": 150,
       "max_gain": 0.016754310961530905,
-      "max_gain_pct_pot": 0.1861590106836767,
-      "seconds": 141.150598583
+      "seconds": 1.378912708
     },
     {
+      "cpu_seconds": 13.11163,
       "iteration": 200,
       "max_gain": 0.00968734883531397,
-      "max_gain_pct_pot": 0.10763720928126633,
-      "seconds": 171.589414291
+      "seconds": 1.803209375
     }
   ],
-  "cpu_seconds": 61.076078,
+  "cpu_seconds": 13.112010999999999,
   "evaluator": "fast",
   "iterations": 200,
-  "memory_mb": 0.4301872253417969,
+  "memory_mb": 0.5052833557128906,
   "nodes": [
     {
       "actions": [
@@ -3551,7 +3551,7 @@
       "name": "BTN"
     }
   ],
-  "seconds": 171.590069333,
+  "seconds": 1.803589708,
   "terminals": 137,
   "units": "equity model value ($)"
 }

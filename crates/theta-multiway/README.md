@@ -48,7 +48,9 @@ wire it into theta-api as an operation (e.g. `multiway_solve`) as is.
   "iterations": 1000, "target_exploitability": 0.3, "check_every": 25,
   "algorithm": "dcfr",                    // dcfr (default), cfr+, linear, vanilla
   "evaluator": "fast",                    // fast (default), general, brute
-  "max_memory_mb": 4096, "threads": null,
+  "memory_limit_mb": null,                // refuse above this (default: 1/4 of RAM on macOS, 1/2 of available on Linux)
+  "estimate_only": false,                 // true: only report size and time (below), allocate nothing
+  "threads": null,
   "locks": [{"line": "x-b3", "player": "CO",            // node locks (below)
              "strategy": {"x": "AA,KK", "b9": "QQ:0.5"}, "combos": null, "until_iteration": null}],
   "detail_depth": 1,                      // per-combo strategies for nodes this shallow
@@ -71,6 +73,21 @@ iterations and the solve continues from the regrets it has. From Rust: `Game::lo
 
 The locked player's `best_response_gain` measures what the lock costs it (its best response may leave the lock).
 
+## Estimate before solving
+
+`"estimate_only": true` builds the tree skeleton (no solver state) and returns `action_nodes`, `terminals`, `nodes`,
+`rivers` (distinct river boards), `bytes` / `memory_mb` (regrets + strategy sums 8 bytes per action and hand, the
+skeleton, payoff tables, river tables), `memory_limit_mb`, `fits_in_memory`, `est_cpu_seconds_per_iteration` and
+`est_seconds` (for the requested `iterations`, plus about two iterations per exploitability check).
+
+Time model: work units per iteration = for every terminal and every traverser, the evaluator's cost (fast:
+52 x the traverser's hands; 3-way ICM with the traverser in: 150 x n_i; folded-traverser ICM: 120 x n_i; plus the opponents'
+hands), plus decisions (0.2 x actions x hands per player pass) and chance deals; x 7.5e-9 CPU s per unit (M3 Pro,
+calibrated on `results/multiway_2026-12-14/river_srp3`: measured 0.112 s/iteration), divided by 0.6 x cores for
+large trees. Checked against the measured runs in `results/multiway_2026-12-14.md`: within about +-30% for CPU time;
+wall time on a loaded machine is longer. A real solve is refused before allocating when the estimate is over
+`memory_limit_mb`, with the estimate in the message.
+
 ## Output
 
 - `players[]`: `ev` (chip EV: net chips won, final stack minus the stack at the flop, so the sum over
@@ -79,14 +96,16 @@ The locked player's `best_response_gain` measures what the lock costs it (its be
   optional `hand_evs`.
 - `nodes[]`: every decision on the first street: `path` (`x` check, `c` call, `f` fold, `b<total>` bet or
   raise to that street total), `player`, `pot`, `actions`, `range_frequencies` (weighted by the
-  starting range), and `strategy` per combo for nodes at depth < `detail_depth`.
+  starting range), and for nodes at depth < `detail_depth`: `strategy` per combo and `classes` per hand class
+  (`{"AKs": {"combos": 4, "strategy": [...]}}`, weighted by the starting range).
 - `convergence[]`: max gain per check; `iterations`, `seconds`, `cpu_seconds`, `memory_mb`,
   `action_nodes`, `terminals`, `evaluator`, `algorithm`.
 
 ## Algorithm and why
 
 **Full-traversal vector CFR (Discounted CFR, alternating updates)**, the same family as the HU engine
-(and Pio / postflop-solver), not external-sampling MCCFR:
+(and Pio / postflop-solver), by default; external-sampling MCCFR is available (`"algorithm": "mccfr"`) and was
+benchmarked against it:
 
 - The ranges are exact (no buckets), so the game has ~1000 hands per player per node. Vector CFR updates
   every hand of a node in one pass and lets the terminal evaluation share work across hands (below);
@@ -97,7 +116,12 @@ The locked player's `best_response_gain` measures what the lock costs it (its be
 - Pluribus (Brown & Sandholm 2019) used Linear MCCFR because its game (6-max NLHE, whole hand) is
   astronomically larger and abstracted; a single postflop multiway spot with exact cards fits in memory,
   which is the regime where full traversal wins (as in every commercial HU postflop solver).
-- MCCFR was not benchmarked (time); `algorithm` offers DCFR / CFR+ / linear / vanilla CFR schedules. On the
+- Measured on the 3-way river benchmark (`results/multiway_2026-12-14.md`), same exact gain measure, equal CPU
+  time: MCCFR is ahead early (1.3% vs 2.1% of the pot at ~10 CPU s), DCFR ahead later (0.41% vs 0.59% at ~23 CPU s,
+  0.29% at 29 s) and DCFR runs on every core while MCCFR here is single-threaded. MCCFR's strategies also carry
+  sampling noise. So DCFR is the default; MCCFR (one "iteration" = `mccfr_samples` deals per player, default 10000)
+  may pay off on trees too big to traverse often.
+- `algorithm` also offers CFR+ / linear / vanilla CFR schedules. On the
   tiny 3-way test spot (3 hand classes each) after 4000 iterations the largest gain was DCFR 1.17%, CFR+ 1.24%,
   linear CFR 6.3%, vanilla CFR 4.8% of the pot: DCFR stays the default.
 
@@ -120,14 +144,18 @@ O(n^3) if done directly. Two exact fast paths (`src/showdown.rs`, tested against
   `A(., y)` masses of hands holding card `y`, `D` the mass of identical combos. All come from prefix
   tables over strength x card: O(52) per hand, O(n x 52) per terminal.
 - *ICM / bounties / FGS*: everybody's value depends on the whole order (who wins the side pot changes
-  the others' stacks, who busts whom moves bounties), so `u` depends on `b` vs `c` too. The general path
-  loops over the pairs `(h, b)` and gets the third player's mass in each strength interval relative to
-  `h` and `b`, avoiding the four cards, from the same prefix tables (inclusion-exclusion over 4 cards
-  and their 6 pairs): O(n^2) per terminal. A terminal uses it only when the payoff really depends on
-  `b` vs `c` (checked per terminal and traverser). When the traverser has folded and the other two show down
-  (the common ICM case: who wins changes the stacks around you), an O(n x 100) path is used instead: the total
-  over all pairs from a per-hand table of the two players' head-up values, minus the ~100 pairs where a hand
-  touches the traverser's cards.
+  the others' stacks, who busts whom moves bounties), so `u` depends on `b` vs `c` too, but only when `b`
+  and `c` are on the same side of `h` (both weaker or both stronger). The *semi-separable* path
+  (`semi`) takes the nine-cell value above with the payoff for `b < c`, then corrects the "both weaker"
+  and "both stronger" cells for `b > c` and `b = c`: their masses come from prefix tables of
+  `reach_j(b) x K(b)` (`K(b)`: k's mass weaker than / tied with `b` and disjoint from it), minus the ~100
+  pairs where `c` touches `h` (each priced from j's prefix table with 3-card inclusion-exclusion); the
+  "both stronger" masses are the totals minus "both weaker" minus the cells between. O(n x 100) per
+  terminal, 3-20x a chip-EV showdown (by range size), ~10x faster than the general path. When the traverser has folded and
+  the other two show down, a similar O(n x 100) path prices the pairs by who wins.
+- *General* (`"evaluator": "general"`, reference): loops over the pairs `(h, b)` and gets the third
+  player's mass per strength interval relative to `h` and `b` from the prefix tables (inclusion-exclusion
+  over the 4 cards and their 6 pairs): O(n^2) per terminal.
 - 4 players: brute force (O(n^3) per hand): only small ranges.
 
 **Payoffs** (`src/payoff.rs`): for each terminal (investments, folds) and each weak order of the hands
@@ -147,21 +175,22 @@ end state once.
 - Bet totals are rounded to `round_to` chips (default 1, like the HU engine): give stacks in chips, or
   set `round_to` (e.g. 0.1 for stacks in big blinds).
 - Values are per dealt combination of hands (all players' starting ranges, exact card removal).
-- No suit isomorphism, no node locking, no strategy compression yet; f32 regrets and strategy sums.
+- No suit isomorphism, no strategy compression yet; f32 regrets and strategy sums.
 
 ## Limits
 
 - Memory: 8 bytes per (action, hand) at every decision plus small per-river tables. The solver estimates
-  this before allocating and refuses above `max_memory_mb` (default 4096).
+  this before allocating and refuses above `memory_limit_mb` (`estimate_only` shows it first).
 - Turn trees multiply by ~45 river cards, flop trees by ~2000 runouts: flop spots only with one bet size
   and narrow ranges (see `results/multiway_2026-12-14.md`).
-- ICM 3-way showdowns use the O(n^2) path: fine on the river, slow on big turn trees.
+- ICM solves take about 1.4x the CPU of a chip-EV solve of a similar tree (turn benchmarks: 6.1 vs 4.5 CPU s per iteration),
+  plus valuing each distinct end state once (ICM, bounties: fast; FGS: slower).
 - 4-way: brute-force showdown, small ranges only.
 
 ## Tests (`tests/correctness.rs`)
 
-- fast and general evaluators equal brute force at every terminal of a river tree with side pots, random
-  reaches, for chip EV, ICM and PKO;
+- the fast (chip EV), semi-separable and folded-traverser (ICM, PKO) and general evaluators equal brute force at
+  every terminal of a river tree with side pots and random reaches;
 - a tiny 3-way river solve gives the same values with the brute-force evaluator; chip EV values sum to
   the pot; best-response gains are real (installing the BR earns them);
 - a third player who folds at once leaves the heads-up game: equal to theta-postflop to ~1e-6 chips;
@@ -170,6 +199,8 @@ end state once.
 - ICM / KO / PKO values sum to the prize pool (+ bounties) at every end;
 - a covering player calls an all-in wider under PKO than under ICM;
 - Washington caps: no wager over $300 above the street's largest bet, at most bet + 3 raises, whole dollars;
+- a 4-way river solves (brute-force showdown) and its chip EV values add up to the pot;
+- `estimate_only` reports the size; a solve over `memory_limit_mb` is refused with the estimate;
 - node locks: BB locked to always check = BB without bet options (same values); a partial lock keeps the other combos
   learning; `until_iteration` unlocks and continues.
 

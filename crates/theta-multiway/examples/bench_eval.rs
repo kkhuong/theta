@@ -39,11 +39,15 @@ fn main() {
         }
         t0.elapsed().as_secs_f64() / reps as f64
     };
+    let mut d = vec![0f32; n];
+    let td = time(&mut || t.eval(Kind::Fast, &mut d), 20);
     let tf = time(&mut || t.fast(&mut a), 50);
     let tg = time(&mut || t.general(&mut b), 3);
     let tb = time(&mut || t.brute(&mut c), 1);
     let err = |x: &[f32]| x.iter().zip(&c).map(|(p, q)| (p - q).abs()).fold(0f32, f32::max);
     let scale = c.iter().fold(0f32, |m, x| m.max(x.abs()));
+    println!("separable: {}", t.separable());
+    println!("default {:.6} s   max |diff| vs brute {:.3e}", td, err(&d));
     println!("fast    {:.6} s   max |diff| vs brute {:.3e} (scale {:.3e})", tf, err(&a), scale);
     println!("general {:.6} s   max |diff| vs brute {:.3e}", tg, err(&b));
     println!("brute   {:.6} s", tb);

@@ -81,10 +81,14 @@ fn check_evaluators(args: Value, expect_separable: Option<bool>) {
             }
             let mut general = vec![0f32; n];
             t.general(&mut general);
+            // The default dispatch (fast, semi-separable or folded-traverser paths).
+            let mut dispatch = vec![0f32; n];
+            t.eval(Kind::Fast, &mut dispatch);
             let scale = brute.iter().map(|x| x.abs()).fold(1.0f32, f32::max);
             for h in 0..n {
                 assert!((got[h] - brute[h]).abs() <= 2e-4 * scale, "end {folded:?} trav {trav} hand {h}: {} vs brute {}", got[h], brute[h]);
                 assert!((general[h] - brute[h]).abs() <= 2e-4 * scale, "general: {} vs {}", general[h], brute[h]);
+                assert!((dispatch[h] - brute[h]).abs() <= 2e-4 * scale, "end {folded:?} trav {trav} hand {h} dispatch: {} vs {}", dispatch[h], brute[h]);
             }
             tested += 1;
         }
@@ -449,4 +453,27 @@ fn estimate_and_memory_limit() {
     args["memory_limit_mb"] = json!(0.001);
     let err = theta_multiway::solve(args).unwrap_err();
     assert!(err.contains("over the") && err.contains("MB"), "{err}");
+}
+
+/// 4-way river (brute-force showdown): solves, chip EV values add up to the pot, gains are small.
+#[test]
+fn four_way_river() {
+    let args = json!({
+        "board": "Kc Qd 7h 4s 2c", "pot": 40,
+        "players": [
+            {"name": "SB", "stack": 100, "range": "KK,65s"},
+            {"name": "BB", "stack": 100, "range": "QQ,AK"},
+            {"name": "CO", "stack": 60, "range": "AA,T9s"},
+            {"name": "BTN", "stack": 100, "range": "77,KJs"},
+        ],
+        "bets": {"bet": [50], "raise": [], "allin": true},
+        "iterations": 300, "check_every": 300,
+    });
+    let r = theta_multiway::solve(args).unwrap();
+    let ev: f64 = (0..4).map(|p| r["players"][p]["ev"].as_f64().unwrap()).sum();
+    assert!((ev - 40.0).abs() < 1e-3, "values add up to the pot: {ev}");
+    for p in 0..4 {
+        let g = r["players"][p]["best_response_gain"].as_f64().unwrap();
+        assert!(g > -1e-3 && g < 2.0, "player {p} gain {g}");
+    }
 }

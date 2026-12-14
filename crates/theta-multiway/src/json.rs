@@ -304,7 +304,8 @@ pub fn solve(args: Value) -> Result<Value, String> {
         "cfr+" | "cfr_plus" => Algorithm::CfrPlus,
         "linear" => Algorithm::Linear,
         "vanilla" => Algorithm::Vanilla,
-        a => return Err(format!("unknown algorithm '{a}' (dcfr, cfr+, linear, vanilla)")),
+        "mccfr" => Algorithm::Mccfr,
+        a => return Err(format!("unknown algorithm '{a}' (dcfr, cfr+, linear, vanilla, mccfr)")),
     };
     if args.get("estimate_only").and_then(Value::as_bool).unwrap_or(false) {
         let e = crate::solver::estimate(&parsed.cfg, &parsed.ranges, &parsed.payoff)?;
@@ -352,13 +353,22 @@ pub fn solve(args: Value) -> Result<Value, String> {
         let pot = parsed.cfg.pot as f64 / UNIT as f64;
         let mut log = vec![];
         let (mut ev, mut gain) = (vec![], vec![]);
+        let samples = num(&args, "mccfr_samples")?.unwrap_or(10000.0) as usize;
+        let mut rng = 0x2545F4914F6CDD1Du64;
         while g.iterations < iterations {
             for (u, line) in &unlock_at {
                 if g.iterations == *u {
                     g.unlock(line)?;
                 }
             }
-            g.iterate();
+            if algorithm == Algorithm::Mccfr {
+                // One "iteration" = `mccfr_samples` sampled deals per player.
+                let done = g.iterations;
+                g.mccfr(samples, &mut rng);
+                g.iterations = done + 1;
+            } else {
+                g.iterate();
+            }
             if g.iterations % every == 0 || g.iterations == iterations {
                 (ev, gain) = g.exploitability();
                 let worst = gain.iter().cloned().fold(0.0, f64::max);
@@ -367,6 +377,7 @@ pub fn solve(args: Value) -> Result<Value, String> {
                 if parsed.chip_ev {
                     entry["max_gain_pct_pot"] = json!(pct);
                 }
+                entry["cpu_seconds"] = json!(cpu_seconds());
                 log.push(entry);
                 if parsed.chip_ev && pct <= target {
                     break;
@@ -429,6 +440,29 @@ pub fn solve(args: Value) -> Result<Value, String> {
                     })
                     .collect();
                 o["strategy"] = Value::Object(m);
+                // Per hand class (169 grid), weighted by the starting range.
+                let mut grid = vec![(0f64, vec![0f64; na]); 169];
+                for h in 0..nh {
+                    let c = g.ctx.hands[a.player][h] as usize;
+                    let gi = crate::range::grid_index(combo_cards(c));
+                    let w = g.ctx.init[a.player][h] as f64;
+                    grid[gi].0 += w;
+                    for i in 0..na {
+                        grid[gi].1[i] += w * avg[i * nh + h] as f64;
+                    }
+                }
+                let classes: Map<String, Value> = grid
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, (w, _))| *w > 0.0)
+                    .map(|(gi, (w, f))| {
+                        (
+                            crate::range::grid_class_name(gi / 13, gi % 13),
+                            json!({"combos": (w * 1e3).round() / 1e3, "strategy": f.iter().map(|x| (x / w * 1e4).round() / 1e4).collect::<Vec<_>>()}),
+                        )
+                    })
+                    .collect();
+                o["classes"] = Value::Object(classes);
             }
             nodes.push(o);
         });

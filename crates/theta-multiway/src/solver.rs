@@ -127,10 +127,10 @@ fn estimate_built(built: &crate::tree::Built, hands: &[Vec<u16>], payoff: &Payof
                 let opp: f64 = total - nh[trav];
                 work += if t.active >= 3 && !chip && n == 3 {
                     if folded[trav] {
-                        nh[trav] * 200.0 + opp * 3.0
+                        nh[trav] * 120.0 + opp * 3.0
                     } else {
-                        let j = (0..n).find(|&p| p != trav).unwrap();
-                        nh[trav] * nh[j] * 5.0
+                        // Semi-separable path (`showdown::semi`): ~3x the fast path per hand (calibrated on turn_srp3_icm).
+                        nh[trav] * 150.0 + opp * 6.0
                     }
                 } else if n >= 4 && t.active >= 2 {
                     nh[trav] * hands.iter().enumerate().filter(|(p, _)| *p != trav).map(|(_, h)| h.len() as f64).product::<f64>() * 0.3
@@ -212,6 +212,8 @@ pub enum Algorithm {
     Linear,
     /// Plain CFR, uniform averaging.
     Vanilla,
+    /// External-sampling Monte Carlo CFR (one sampled deal per traverser per sample; for comparison).
+    Mccfr,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -363,6 +365,48 @@ impl Game {
         })
     }
 
+    /// External-sampling MCCFR: `samples` sampled deals per player (opponents' actions and chance
+    /// cards sampled, every action of the traverser explored). Single-threaded.
+    pub fn mccfr(&mut self, samples: usize, rng: &mut u64) {
+        let n = self.ctx.n;
+        let cc = combo_cards_table();
+        let cum: Vec<Vec<f32>> = self.ctx.init.iter().map(|w| w.iter().scan(0f32, |a, &x| { *a += x; Some(*a) }).collect()).collect();
+        let mut next = move || {
+            *rng ^= *rng << 13;
+            *rng ^= *rng >> 7;
+            *rng ^= *rng << 17;
+            (*rng >> 11) as f64 / (1u64 << 53) as f64
+        };
+        for _ in 0..samples {
+            self.iterations += 1;
+            for trav in 0..n {
+                // Deal: each player's hand from its range, without shared cards (rejection).
+                let deal = loop {
+                    let mut used = self.ctx.board_mask;
+                    let mut d = [0usize; 4];
+                    let mut ok = true;
+                    for p in 0..n {
+                        let c = &cum[p];
+                        let x = next() as f32 * c[c.len() - 1];
+                        let h = c.partition_point(|&v| v <= x).min(c.len() - 1);
+                        let (a, b) = cc[self.ctx.hands[p][h] as usize];
+                        let m = 1u64 << a | 1u64 << b;
+                        if used & m != 0 {
+                            ok = false;
+                            break;
+                        }
+                        used |= m;
+                        d[p] = h;
+                    }
+                    if ok {
+                        break (d, used);
+                    }
+                };
+                es(&self.ctx, &mut self.root, trav, &deal.0[..n], deal.1, &mut next);
+            }
+        }
+    }
+
     /// One DCFR iteration (every player updates once).
     pub fn iterate(&mut self) {
         self.iterations += 1;
@@ -373,7 +417,7 @@ impl Game {
             Algorithm::Dcfr => Disc { pos: ta / (ta + 1.0), neg: 0.5, strat: lin * lin, plus: false },
             Algorithm::CfrPlus => Disc { pos: 1.0, neg: 1.0, strat: lin, plus: true },
             Algorithm::Linear => Disc { pos: lin, neg: lin, strat: lin, plus: false },
-            Algorithm::Vanilla => Disc { pos: 1.0, neg: 1.0, strat: 1.0, plus: false },
+            Algorithm::Vanilla | Algorithm::Mccfr => Disc { pos: 1.0, neg: 1.0, strat: 1.0, plus: false },
         };
         let reach: Vec<Vec<f32>> = self.ctx.init.clone();
         for trav in 0..self.ctx.n {
@@ -799,5 +843,76 @@ where
         children.par_iter().zip(keys.par_iter()).map(|(c, k)| f(c, k)).collect()
     } else {
         children.iter().zip(keys).map(|(c, k)| f(c, k)).collect()
+    }
+}
+
+fn es(ctx: &Ctx, node: &mut Node, trav: usize, deal: &[usize], used: u64, rng: &mut dyn FnMut() -> f64) -> f32 {
+    match node {
+        Node::Terminal(t) => {
+            let n = ctx.n;
+            let mut st = [None; 4];
+            let folded = &ctx.folded[t.pay as usize];
+            for p in 0..n {
+                if !folded[p] {
+                    let c = ctx.hands[p][deal[p]] as usize;
+                    st[p] = Some(if t.river == u32::MAX { 0 } else { ctx.rivers[t.river as usize].strength[c] as u32 });
+                }
+            }
+            ctx.payoffs[t.pay as usize][crate::payoff::code_of(&st[..n]) * n + trav]
+        }
+        Node::Chance(c) => {
+            let free: Vec<usize> = (0..c.cards.len()).filter(|&i| used >> c.cards[i] & 1 == 0).collect();
+            let i = free[((rng() * free.len() as f64) as usize).min(free.len() - 1)];
+            let card = c.cards[i];
+            es(ctx, &mut c.children[i], trav, deal, used | 1 << card, rng)
+        }
+        Node::Action(a) => {
+            let p = a.player;
+            let nh = ctx.hands[p].len();
+            let na = a.actions.len();
+            let h = deal[p];
+            let mut sigma = [0f32; 16];
+            let mut sum = 0.0;
+            for i in 0..na {
+                sum += a.regrets[i * nh + h].max(0.0);
+            }
+            for i in 0..na {
+                sigma[i] = if sum > 0.0 { a.regrets[i * nh + h].max(0.0) / sum } else { 1.0 / na as f32 };
+            }
+            if let Some(l) = &a.lock {
+                if l.mask[h] {
+                    for i in 0..na {
+                        sigma[i] = l.strategy[i * nh + h];
+                    }
+                }
+            }
+            if p == trav {
+                let mut v = [0f32; 16];
+                let mut node_v = 0.0;
+                for i in 0..na {
+                    v[i] = es(ctx, &mut a.children[i], trav, deal, used, rng);
+                    node_v += sigma[i] * v[i];
+                }
+                for i in 0..na {
+                    a.regrets[i * nh + h] += v[i] - node_v;
+                }
+                node_v
+            } else {
+                for i in 0..na {
+                    a.strat_sum[i * nh + h] += sigma[i];
+                }
+                let x = rng() as f32;
+                let mut acc = 0.0;
+                let mut pick = na - 1;
+                for i in 0..na {
+                    acc += sigma[i];
+                    if x < acc {
+                        pick = i;
+                        break;
+                    }
+                }
+                es(ctx, &mut a.children[pick], trav, deal, used, rng)
+            }
+        }
     }
 }

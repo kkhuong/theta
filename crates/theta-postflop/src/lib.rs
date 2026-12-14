@@ -5,7 +5,9 @@ mod avx_approx;
 
 pub mod cards;
 pub mod equity;
+pub mod estimate;
 pub mod eval;
+pub mod payoff;
 pub mod pf_tables;
 pub mod iso;
 pub mod pio_mem;

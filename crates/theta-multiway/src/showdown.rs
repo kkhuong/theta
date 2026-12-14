@@ -133,6 +133,7 @@ impl Terminal<'_> {
             Kind::Brute => self.brute(out),
             _ if self.n() > 3 => self.brute(out),
             Kind::Fast if self.separable() => self.fast(out),
+            Kind::Fast if self.n() == 3 && self.folded.iter().all(|f| !f) => self.semi(out),
             Kind::Fast | Kind::General => {
                 if self.n() == 2 {
                     self.fast(out)
@@ -273,6 +274,14 @@ impl Terminal<'_> {
         let tk = if two { sorted(k) } else { vec![] };
         let ti = sorted(self.trav);
         let need: [[bool; 3]; 3] = std::array::from_fn(|x| std::array::from_fn(|y| w[x][y] != 0.0));
+        let only_all = (0..3).all(|x| (0..3).all(|y| !need[x][y] || (x == 2 && y == 2)));
+        let shape = if (0..3).all(|x| (0..2).all(|y| !need[x][y])) {
+            1
+        } else if (0..2).all(|x| (0..3).all(|y| !need[x][y])) {
+            2
+        } else {
+            0
+        };
         // Running sums: [class][card or 52], class 0 = weaker (L), 1 = not stronger (T), 2 = all (A).
         let mut aj = [[0f64; 53]; 3];
         let mut ak = [[0f64; 53]; 3];
@@ -359,6 +368,20 @@ impl Terminal<'_> {
                     dd[x] = ajk[x][52] - ajk[x][h1] - ajk[x][h2] + if x >= 1 { rj[ch] * rk[ch] } else { 0.0 };
                 }
                 let mut sum = [[0f64; 3]; 3];
+                if only_all {
+                    // Fold terminals and the like: only the all/all mass is needed.
+                    let mut s22 = 0.0;
+                    for y in 0..52usize {
+                        if y == h1 || y == h2 || board >> y & 1 != 0 {
+                            continue;
+                        }
+                        let q1 = ct[y][h1] as usize;
+                        let q2 = ct[y][h2] as usize;
+                        s22 += (aj[2][y] - rj[q1] - rj[q2]) * (ak[2][y] - rk[q1] - rk[q2]);
+                    }
+                    out[hi as usize] = (w[2][2] * (muj[2] * muk[2] - s22 + dd[2])) as f32;
+                    continue;
+                }
                 for y in 0..52usize {
                     if y == h1 || y == h2 || board >> y & 1 != 0 {
                         continue;
@@ -377,9 +400,25 @@ impl Terminal<'_> {
                         vj[x] = aj[x][y] - in1 * rj[q1] - in2 * rj[q2];
                         vk[x] = ak[x][y] - in1 * rk[q1] - in2 * rk[q2];
                     }
-                    for x in 0..3 {
-                        for z in 0..3 {
-                            sum[x][z] += vj[x] * vk[z];
+                    match shape {
+                        // k folded: only the "all" column.
+                        1 => {
+                            for x in 0..3 {
+                                sum[x][2] += vj[x] * vk[2];
+                            }
+                        }
+                        // j folded: only the "all" row.
+                        2 => {
+                            for z in 0..3 {
+                                sum[2][z] += vj[2] * vk[z];
+                            }
+                        }
+                        _ => {
+                            for x in 0..3 {
+                                for z in 0..3 {
+                                    sum[x][z] += vj[x] * vk[z];
+                                }
+                            }
                         }
                     }
                 }
@@ -587,6 +626,195 @@ impl Terminal<'_> {
         };
         for (h, o) in out.iter_mut().enumerate() {
             *o = body(h);
+        }
+    }
+
+    /// Three players in, any payoff (ICM, bounties): O(n x 100) per hand. The payoff depends on how h
+    /// compares with b and with c, and on b vs c only when b and c are on the same side of h. So the
+    /// value is the separable part (masses `M[x][y]` of the 9 comparison cells, as in `fast`, with the
+    /// payoff for b < c) plus corrections for b > c and b = c inside the "both weaker" (LL) and "both
+    /// stronger" (WW) cells. Those masses come from prefix tables of `reach_j(b) * K(b)`, with `K(b)`
+    /// the mass of k's hands weaker than / tied with b and disjoint from it, minus the ~100 pairs where
+    /// c touches h; the WW masses are the totals minus LL and the cells between.
+    pub fn semi(&self, out: &mut [f32]) {
+        let opp = self.opponents();
+        let (j, k) = (opp[0], opp[1]);
+        let ns = self.n_strength;
+        let ct = combo_table();
+        let cc = combo_cards_table();
+        let uu = |sh: u32, sb: u32, sc: u32| -> f64 {
+            let mut s = [None; 3];
+            s[self.trav] = Some(sh);
+            s[j] = Some(sb);
+            s[k] = Some(sc);
+            self.u(&s)
+        };
+        // Representatives: h = 3; weaker 1 / 2, tie 3, stronger 4 / 5.
+        let rep = [1u32, 3, 5];
+        let mut ubase = [[0f64; 3]; 3];
+        for x in 0..3 {
+            for y in 0..3 {
+                ubase[x][y] = match (x, y) {
+                    (0, 0) => uu(3, 1, 2),
+                    (2, 2) => uu(3, 4, 5),
+                    _ => uu(3, rep[x], rep[y]),
+                };
+            }
+        }
+        let ll = [uu(3, 2, 1) - ubase[0][0], uu(3, 1, 1) - ubase[0][0]]; // b > c, b = c
+        let ww = [uu(3, 5, 4) - ubase[2][2], uu(3, 4, 4) - ubase[2][2]];
+        let rj = self.scatter(j);
+        let rk = self.scatter(k);
+        let wj = |c: u16, r: f32| (c, r as f64);
+        let pj = self.prefix(self.hands[j].iter().zip(self.reach[j]).map(|(&c, &r)| wj(c, r)));
+        let pk = self.prefix(self.hands[k].iter().zip(self.reach[k]).map(|(&c, &r)| wj(c, r)));
+        let pjk = self.prefix(self.hands[j].iter().zip(self.reach[j]).map(|(&c, &r)| (c, r as f64 * rk[c as usize])));
+        // K_lt(b), K_eq(b) for j's hands; weights rj * K.
+        let mut wlt = vec![0f64; 1326];
+        let mut weq = vec![0f64; 1326];
+        for (&cb, &r) in self.hands[j].iter().zip(self.reach[j]) {
+            if r == 0.0 {
+                continue;
+            }
+            let sb = self.strength[cb as usize] as usize;
+            let (b1, b2) = cc[cb as usize];
+            let (b1, b2) = (b1 as usize, b2 as usize);
+            let (a0, a1) = (sb * 53, (sb + 1) * 53);
+            let klt = pk[a0 + 52] - pk[a0 + b1] - pk[a0 + b2];
+            let keq = (pk[a1 + 52] - pk[a0 + 52]) - (pk[a1 + b1] - pk[a0 + b1]) - (pk[a1 + b2] - pk[a0 + b2]) + rk[cb as usize];
+            wlt[cb as usize] = r as f64 * klt;
+            weq[cb as usize] = r as f64 * keq;
+        }
+        let qlt = self.prefix(self.hands[j].iter().map(|&c| (c, wlt[c as usize])));
+        let qeq = self.prefix(self.hands[j].iter().map(|&c| (c, weq[c as usize])));
+        let hands = &self.hands[self.trav];
+        let body = |h: usize| -> f32 {
+            let ch = hands[h] as usize;
+            let (h1, h2) = cc[ch];
+            let (h1, h2) = (h1 as usize, h2 as usize);
+            let s = self.strength[ch] as usize;
+            let ts = [s, s + 1, ns];
+            // Separable part: G(X, Y) for cumulative classes, as in `fast`.
+            let mut muj = [0.0; 3];
+            let mut muk = [0.0; 3];
+            let mut dd = [0.0; 3];
+            for x in 0..3 {
+                let t = ts[x] * 53;
+                let own = if x >= 1 { 1.0 } else { 0.0 };
+                muj[x] = pj[t + 52] - pj[t + h1] - pj[t + h2] + own * rj[ch];
+                muk[x] = pk[t + 52] - pk[t + h1] - pk[t + h2] + own * rk[ch];
+                dd[x] = pjk[t + 52] - pjk[t + h1] - pjk[t + h2] + own * rj[ch] * rk[ch];
+            }
+            let mut sum = [[0f64; 3]; 3];
+            for y in 0..52usize {
+                if y == h1 || y == h2 || self.board >> y & 1 != 0 {
+                    continue;
+                }
+                let q1 = ct[y][h1] as usize;
+                let q2 = ct[y][h2] as usize;
+                let (s1, s2) = (self.strength[q1] as usize, self.strength[q2] as usize);
+                let mut aj = [0f64; 3];
+                let mut ak = [0f64; 3];
+                for x in 0..3 {
+                    let t = ts[x];
+                    let c1 = (s1 < t) as u8 as f64;
+                    let c2 = (s2 < t) as u8 as f64;
+                    aj[x] = pj[t * 53 + y] - c1 * rj[q1] - c2 * rj[q2];
+                    ak[x] = pk[t * 53 + y] - c1 * rk[q1] - c2 * rk[q2];
+                }
+                for x in 0..3 {
+                    for z in 0..3 {
+                        sum[x][z] += aj[x] * ak[z];
+                    }
+                }
+            }
+            let mut g = [[0f64; 3]; 3];
+            for x in 0..3 {
+                for z in 0..3 {
+                    g[x][z] = muj[x] * muk[z] - sum[x][z] + dd[x.min(z)];
+                }
+            }
+            let gg = |x: isize, z: isize| if x < 0 || z < 0 { 0.0 } else { g[x as usize][z as usize] };
+            let mut m = [[0f64; 3]; 3];
+            let mut v = 0.0;
+            for x in 0..3 {
+                for z in 0..3 {
+                    let (xi, zi) = (x as isize, z as isize);
+                    m[x][z] = gg(xi, zi) - gg(xi - 1, zi) - gg(xi, zi - 1) + gg(xi - 1, zi - 1);
+                    v += ubase[x][z] * m[x][z];
+                }
+            }
+            // Masses of ordered pairs b > c and b = c: all, and both weaker than h.
+            let avoid = |q: &[f64], w: &[f64], t: usize| -> f64 {
+                let a = t * 53;
+                q[a + 52] - q[a + h1] - q[a + h2] + if s < t { w[ch] } else { 0.0 }
+            };
+            let mut all_gt = avoid(&qlt, &wlt, ns);
+            let mut all_eq = avoid(&qeq, &weq, ns);
+            let mut ll_gt = avoid(&qlt, &wlt, s);
+            let mut ll_eq = avoid(&qeq, &weq, s);
+            // Remove the pairs where c touches h (b avoids h and c).
+            let mut fix = |c: usize, other: Option<usize>| {
+                let r = rk[c];
+                if r == 0.0 {
+                    return;
+                }
+                let sc = self.strength[c] as usize;
+                let mut cards = [h1, h2, 0];
+                let n = if let Some(o) = other {
+                    cards[2] = o;
+                    3
+                } else {
+                    2
+                };
+                let cards = &cards[..n];
+                let mass = |t0: usize, t1: usize| -> f64 {
+                    if t1 <= t0 {
+                        return 0.0;
+                    }
+                    let (a0, a1) = (t0 * 53, t1 * 53);
+                    let mut x = pj[a1 + 52] - pj[a0 + 52];
+                    for &y in cards {
+                        x -= pj[a1 + y] - pj[a0 + y];
+                    }
+                    for p in 0..n {
+                        for q in p + 1..n {
+                            let cq = ct[cards[p]][cards[q]] as usize;
+                            let sq = self.strength[cq] as usize;
+                            if sq >= t0 && sq < t1 {
+                                x += rj[cq];
+                            }
+                        }
+                    }
+                    x
+                };
+                all_gt -= r * mass(sc + 1, ns);
+                all_eq -= r * mass(sc, sc + 1);
+                if sc < s {
+                    ll_gt -= r * mass(sc + 1, s);
+                    ll_eq -= r * mass(sc, sc + 1);
+                }
+            };
+            fix(ch, None);
+            for y in 0..52usize {
+                if y == h1 || y == h2 || self.board >> y & 1 != 0 {
+                    continue;
+                }
+                fix(ct[h1][y] as usize, Some(y));
+                fix(ct[h2][y] as usize, Some(y));
+            }
+            let ww_gt = all_gt - ll_gt - m[2][0] - m[2][1] - m[1][0];
+            let ww_eq = all_eq - ll_eq - m[1][1];
+            v += ll[0] * ll_gt + ll[1] * ll_eq + ww[0] * ww_gt + ww[1] * ww_eq;
+            v as f32
+        };
+        if out.len() >= 256 {
+            use rayon::prelude::*;
+            out.par_iter_mut().enumerate().for_each(|(h, o)| *o = body(h));
+        } else {
+            for (h, o) in out.iter_mut().enumerate() {
+                *o = body(h);
+            }
         }
     }
 }
