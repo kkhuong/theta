@@ -324,7 +324,7 @@ pub fn solve(args: Value) -> Result<Value, String> {
             "fits_in_memory": e.bytes <= max_mem,
             "est_cpu_seconds_per_iteration": e.cpu_seconds_per_iteration,
             "est_seconds": e.cpu_seconds_per_iteration * iters / speedup,
-            "est_model": "work units per iteration (terminal evaluations by evaluator kind, decisions, chance deals) x 6e-9 CPU s (M3 Pro), / (0.6 x cores) for large trees; error about +-50%, more on a loaded machine",
+            "est_model": "work units per iteration (terminal evaluations by evaluator kind, decisions, chance deals) x 7.5e-9 CPU s (M3 Pro), / (0.6 x cores) for large trees; error about +-50%, more on a loaded machine",
         }));
     }
     let run = || -> Result<Value, String> {

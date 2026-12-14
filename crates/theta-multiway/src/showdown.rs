@@ -501,7 +501,7 @@ impl Terminal<'_> {
     /// The traverser has folded; j and k go to showdown and the traverser's value depends only on who
     /// wins (ICM: the other stacks change). Per hand: the total over all (b, c) minus the pairs where c
     /// touches h (about 100 combos, each priced from j's prefix table): O(n * 100).
-    fn folded_showdown(&self, out: &mut [f32], j: usize, k: usize, pk: &[f64], rk: &[f64], u3: &dyn Fn(u32, u32, u32) -> f64) {
+    fn folded_showdown(&self, out: &mut [f32], j: usize, _k: usize, pk: &[f64], rk: &[f64], u3: &dyn Fn(u32, u32, u32) -> f64) {
         let ns = self.n_strength;
         let ct = combo_table();
         let cc = combo_cards_table();

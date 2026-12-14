@@ -47,7 +47,7 @@ pub struct Estimate {
 
 /// CPU seconds per work unit (one card step of the fast showdown for one hand, ~15 flops), calibrated
 /// on an M3 Pro (river_srp3 benchmark: 0.112 s CPU per iteration; see results/multiway_2026-12-14.md).
-pub const UNIT_SECONDS: f64 = 6.0e-9;
+pub const UNIT_SECONDS: f64 = 7.5e-9;
 
 fn prepare(cfg: &TreeConfig, ranges: &[Vec<f32>]) -> Result<(u64, Vec<Vec<u16>>, Vec<Vec<f32>>, crate::tree::Built), String> {
     let n = cfg.players();

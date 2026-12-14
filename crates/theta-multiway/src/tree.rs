@@ -235,6 +235,8 @@ pub struct Builder<'a> {
     ends: Vec<EndKey>,
     end_ids: std::collections::HashMap<EndKey, u32>,
     rivers: Vec<Vec<Card>>,
+    river_ids: std::collections::HashMap<Vec<Card>, u32>,
+    current_river: u32,
     action_nodes: usize,
     terminals: usize,
     limit: usize,
@@ -253,6 +255,8 @@ pub fn build(cfg: &TreeConfig, node_limit: usize) -> Result<Built, String> {
         ends: vec![],
         end_ids: Default::default(),
         rivers: vec![],
+        river_ids: Default::default(),
+        current_river: u32::MAX,
         action_nodes: 0,
         terminals: 0,
         limit: node_limit,
@@ -296,7 +300,7 @@ impl<'a> Builder<'a> {
         let active = s.folded.iter().filter(|f| !**f).count();
         let river = if active >= 2 {
             debug_assert_eq!(s.board.len(), 5);
-            (self.rivers.len() - 1) as u32
+            self.current_river
         } else {
             u32::MAX
         };
@@ -307,8 +311,18 @@ impl<'a> Builder<'a> {
     fn street_start(&mut self, mut s: State) -> Result<Node, String> {
         let n = self.cfg.players();
         if s.board.len() == 5 {
-            // Register the river board once per river subtree (terminals below refer to it).
-            self.rivers.push(s.board.clone());
+            // One context per distinct river board (terminals below refer to it).
+            let mut key = s.board.clone();
+            key.sort_unstable();
+            self.current_river = match self.river_ids.get(&key) {
+                Some(&i) => i,
+                None => {
+                    let i = self.rivers.len() as u32;
+                    self.rivers.push(s.board.clone());
+                    self.river_ids.insert(key, i);
+                    i
+                }
+            };
         }
         let live: Vec<usize> = (0..n).filter(|&p| !s.folded[p]).collect();
         if live.len() == 1 {

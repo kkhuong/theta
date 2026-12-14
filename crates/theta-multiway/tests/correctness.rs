@@ -436,3 +436,17 @@ fn lock_check_equals_no_bets() {
     let other = d["nodes"][0]["strategy"]["AhKh"][0].as_f64().unwrap();
     assert!(other < 1.0, "unlocked combos learn (AhKh checks {other})");
 }
+
+/// `estimate_only` reports the size before allocating; a solve over `memory_limit_mb` is refused with it.
+#[test]
+fn estimate_and_memory_limit() {
+    let mut args = spot(json!({"model": "chip_ev"}), [40.0, 100.0, 70.0], [R1, R2, R3]);
+    args["estimate_only"] = json!(true);
+    let e = theta_multiway::solve(args.clone()).unwrap();
+    assert!(e["fits_in_memory"].as_bool().unwrap());
+    assert!(e["bytes"].as_u64().unwrap() > 0 && e["est_seconds"].as_f64().unwrap() > 0.0);
+    args["estimate_only"] = json!(false);
+    args["memory_limit_mb"] = json!(0.001);
+    let err = theta_multiway::solve(args).unwrap_err();
+    assert!(err.contains("over the") && err.contains("MB"), "{err}");
+}
