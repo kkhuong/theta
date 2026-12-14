@@ -15,8 +15,13 @@
 //!
 //! Assumptions (stated so they can be checked against a room's rules):
 //! - chips above the target are worth nothing (the player leaves with exactly one seat);
-//! - if more players reach the target in one hand than seats remain, the bigger stacks take
-//!   the seats and equal stacks share them (what the remaining seats are worth is split);
+//! - each graduate takes a seat and leaves, so the seats left for everyone else drop by one;
+//! - rooms set the target so that `target * seats >= chips in play` (e.g. 273 entries x 20k =
+//!   5.46M chips, 25.5 seats, target 220k). Every graduate removes at least `target` chips and one
+//!   seat, so the chips left never exceed `seats_left * target` and at most `seats_left` players
+//!   can hold the target at once. Only a target set below chips / seats could let more players
+//!   reach it than seats remain; then, as a safety net, the bigger stacks take the seats and equal
+//!   stacks share them;
 //! - extra cash prizes (bubble) are paid in place order right after the seats, as in
 //!   [`payouts`].
 
