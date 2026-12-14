@@ -71,18 +71,36 @@ impl Drop for Buf {
 
 /// How terminals pay: chips (zero-sum, with rake) or a utility table (general-sum, e.g. ICM).
 #[derive(Clone, Copy)]
-pub(super) enum Pay<'a> {
+pub(super) enum PayKind<'a> {
     /// Rake, and whether folds are raked.
     Chips(Rake, bool),
     Table(&'a TerminalTable),
 }
 
-impl Pay<'_> {
+/// A `PayKind` and the board of the node being walked (a card mask: only the bunching weights,
+/// `Tables::bunching`, read it).
+#[derive(Clone, Copy)]
+pub(super) struct Pay<'a> {
+    pub kind: PayKind<'a>,
+    pub board: u64,
+}
+
+impl<'a> Pay<'a> {
+    pub(super) fn new(kind: PayKind<'a>, board: &[Card]) -> Pay<'a> {
+        Pay { kind, board: board.iter().fold(0u64, |m, &c| m | 1 << c) }
+    }
+
+    /// The same pay below a dealt card.
+    #[inline]
+    fn deal(self, c: Card) -> Pay<'a> {
+        Pay { board: self.board | 1 << c, ..self }
+    }
+
     /// Value of `trav` when `folder` folds.
     #[inline]
     fn fold(self, trav: usize, folder: usize, pot: f64, invested: [f64; 2]) -> f64 {
-        match self {
-            Pay::Chips(rake, folds) => {
+        match self.kind {
+            PayKind::Chips(rake, folds) => {
                 if folder == trav {
                     -invested[trav]
                 } else {
@@ -90,7 +108,7 @@ impl Pay<'_> {
                     pot + invested[1 - trav] - paid
                 }
             }
-            Pay::Table(t) => t.fold(trav, folder, pot, invested),
+            PayKind::Table(t) => t.fold(trav, folder, pot, invested),
         }
     }
 
@@ -98,13 +116,13 @@ impl Pay<'_> {
     /// opponent reach we beat / lose to and `matched` all compatible opponent reach.
     #[inline]
     fn showdown(self, trav: usize, pot: f64, invested: [f64; 2]) -> (f64, f64, f64) {
-        match self {
-            Pay::Chips(rake, _) => {
+        match self.kind {
+            PayKind::Chips(rake, _) => {
                 let pot = pot - rake.taken(pot, invested);
                 let a = pot / 2.0 + invested[trav];
                 (a, -a, pot / 2.0)
             }
-            Pay::Table(t) => {
+            PayKind::Table(t) => {
                 let [w, l, tie] = t.showdown(trav, pot, invested);
                 (w - tie, l - tie, tie)
             }
@@ -137,7 +155,13 @@ pub(super) fn walk(
             pot,
             invested,
             ..
-        } => fold_into(g, trav, reach_o, pay.fold(trav, *folder, *pot, *invested), out),
+        } => {
+            let u = pay.fold(trav, *folder, *pot, *invested);
+            match g.bunching.as_deref() {
+                None => fold_into(g, trav, reach_o, u, out),
+                Some(b) => crate::bunching::fold_into(&g.hands, &g.same, b.at(pay.board), trav, reach_o, u, out),
+            }
+        }
         Node::Showdown {
             pot,
             invested,
@@ -145,7 +169,10 @@ pub(super) fn walk(
             ..
         } => {
             let (cw, cl, cm) = pay.showdown(trav, *pot, *invested);
-            showdown_into(g, table, trav, reach_o, cw, cl, cm, out)
+            match g.bunching.as_deref() {
+                None => showdown_into(g, table, trav, reach_o, cw, cl, cm, out),
+                Some(b) => crate::bunching::showdown_into(&g.hands, &g.same, b.at(pay.board), table, trav, reach_o, cw, cl, cm, out),
+            }
         }
         Node::Chance(ch) => {
             let n = out.len();
@@ -157,7 +184,7 @@ pub(super) fn walk(
                     return;
                 }
                 let (rt, ro) = deal(g, trav, c, reach_t, reach_o);
-                walk(g, child, trav, &rt, &ro, d, pay, row);
+                walk(g, child, trav, &rt, &ro, d, pay.deal(c), row);
                 for &h in &g.card_hands[trav][c as usize] {
                     row[h as usize] = 0.0;
                 }
@@ -331,7 +358,13 @@ pub(super) fn br_walk(g: &Tables, node: &Node, trav: usize, reach_o: &[f32], pay
             pot,
             invested,
             ..
-        } => fold_into(g, trav, reach_o, pay.fold(trav, *folder, *pot, *invested), out),
+        } => {
+            let u = pay.fold(trav, *folder, *pot, *invested);
+            match g.bunching.as_deref() {
+                None => fold_into(g, trav, reach_o, u, out),
+                Some(b) => crate::bunching::fold_into(&g.hands, &g.same, b.at(pay.board), trav, reach_o, u, out),
+            }
+        }
         Node::Showdown {
             pot,
             invested,
@@ -339,7 +372,10 @@ pub(super) fn br_walk(g: &Tables, node: &Node, trav: usize, reach_o: &[f32], pay
             ..
         } => {
             let (cw, cl, cm) = pay.showdown(trav, *pot, *invested);
-            showdown_into(g, table, trav, reach_o, cw, cl, cm, out)
+            match g.bunching.as_deref() {
+                None => showdown_into(g, table, trav, reach_o, cw, cl, cm, out),
+                Some(b) => crate::bunching::showdown_into(&g.hands, &g.same, b.at(pay.board), table, trav, reach_o, cw, cl, cm, out),
+            }
         }
         Node::Chance(ch) => {
             let n = out.len();
@@ -356,7 +392,7 @@ pub(super) fn br_walk(g: &Tables, node: &Node, trav: usize, reach_o: &[f32], pay
                     for &h in &g.card_hands[1 - trav][c as usize] {
                         ro[h as usize] = 0.0;
                     }
-                    br_walk(g, child, trav, &ro, pay, avg, row);
+                    br_walk(g, child, trav, &ro, pay.deal(c), avg, row);
                     for &h in &g.card_hands[trav][c as usize] {
                         row[h as usize] = 0.0;
                     }
@@ -1344,7 +1380,26 @@ mod tests {
                         st[..n].fill(1.0);
                         g.lock_strategy("r:0", &st, None).unwrap();
                     }
-                    assert!(!iso.is_isomorphic(), "a lock expands the tree");
+                    assert!(iso.is_isomorphic(), "a suit-symmetric lock keeps the reduced tree");
+                }
+                if case == "lock" && k == 20 {
+                    // One hand plays differently from its suit twin: the full tree is built.
+                    let n = iso.t.hands[0].len();
+                    // A suit pair the board leaves interchangeable (same ranks in both suits).
+                    let ranks = |s: u8| iso.cfg.board.iter().filter(|&&c| c & 3 == s).map(|&c| c >> 2).collect::<Vec<_>>();
+                    let k = (0..6)
+                        .find(|&k| iso.t.sym_pairs()[k] && ranks(crate::tree::SUIT_PAIRS[k].0) == ranks(crate::tree::SUIT_PAIRS[k].1))
+                        .expect("an interchangeable suit pair");
+                    let q = iso.t.suit_perm[0][k].as_ref().unwrap();
+                    let h = (0..n).find(|&h| q[h] as usize != h).expect("a hand with a suit twin");
+                    for g in [&mut full, &mut iso] {
+                        let mut st = vec![0.0f32; 2 * n];
+                        st[..n].fill(1.0);
+                        st[h] = 0.0;
+                        st[n + h] = 1.0;
+                        g.lock_strategy("r:0", &st, None).unwrap();
+                    }
+                    assert!(!iso.is_isomorphic(), "an asymmetric lock expands the tree");
                 }
                 full.iterate();
                 iso.iterate();

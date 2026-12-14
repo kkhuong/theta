@@ -101,6 +101,8 @@ pub struct Tables {
     pub suit_perm: [Vec<Option<Vec<u32>>>; 2],
     /// Suit isomorphism in the fast DCFR (`Game::set_fast_isomorphism`).
     pub fast_iso: bool,
+    /// Bunching weights of every board (`Game::set_bunching`); `None` = folded cards random.
+    pub bunching: Option<std::sync::Arc<crate::bunching::GameBunching>>,
 }
 
 impl Tables {
@@ -110,6 +112,38 @@ impl Tables {
     }
 }
 
+
+/// A node found by `Game::walk_path`.
+pub struct PathNode<'a> {
+    /// The node in the tree: below a card an isomorphic build left out, its twin's node.
+    pub node: &'a Node,
+    /// Both players' reaches to the node (this game's hand order).
+    pub reach: [Vec<f32>; 2],
+    /// The board as the path deals it (the path's own cards, not their twins').
+    pub board: Vec<Card>,
+    /// Below a left-out card: per player, this game's hand index -> the index of the hand
+    /// standing for it in `node`'s frame (suits swapped). `None` on the path's own frame.
+    pub perm: Option<[Vec<u32>; 2]>,
+    /// The path's cards -> the cards of `node`'s frame (identity without `perm`).
+    pub map: [Card; 52],
+}
+
+impl PathNode<'_> {
+    /// A card of `node`'s frame as the path names it (the inverse of `map`).
+    pub fn path_card(&self, tree_card: Card) -> Card {
+        self.map.iter().position(|&x| x == tree_card).map_or(tree_card, |c| c as Card)
+    }
+}
+
+/// `out[q[h]] = x[h]`: a row in this game's hand order moved into a frame where hand `h` is
+/// `q[h]`.
+fn permute_in(x: &[f32], q: &[u32]) -> Vec<f32> {
+    let mut out = vec![0.0f32; x.len()];
+    for (h, &r) in x.iter().enumerate() {
+        out[q[h] as usize] = r;
+    }
+    out
+}
 
 impl Game {
     /// The full tree (every turn and river card), f32 storage: what the Pio walks and theta-upi
@@ -187,6 +221,7 @@ impl Game {
                 card_hands,
                 suit_perm,
                 fast_iso: false,
+                bunching: None,
             },
             root,
             iteration: 0,
@@ -249,10 +284,11 @@ impl Game {
             cap: self.rake_cap,
         };
         let table = self.payoff.clone();
-        let pay = match table.as_deref() {
-            Some(t) => fast::Pay::Table(t),
-            None => fast::Pay::Chips(rake, self.rake_folds),
+        let kind = match table.as_deref() {
+            Some(t) => fast::PayKind::Table(t),
+            None => fast::PayKind::Chips(rake, self.rake_folds),
         };
+        let pay = fast::Pay::new(kind, &self.cfg.board);
         for trav in 0..2 {
             let mut out = vec![0.0f32; self.t.hands[trav].len()];
             fast::walk(
@@ -632,7 +668,7 @@ impl Game {
 
     /// Sum over compatible hand pairs of the product of the starting weights.
     pub fn pair_weight(&self) -> f64 {
-        let v = fold_values(&self.t, 0, &self.t.weights[1], 1.0);
+        let v = self.match_weights(0, &self.t.weights[1], &self.cfg.board);
         v.iter()
             .zip(&self.t.weights[0])
             .map(|(x, &w)| x * w as f64)
@@ -644,7 +680,7 @@ impl Game {
     pub fn ev(&self) -> [f64; 2] {
         // A 16-bit tree has no f32 strategy sums, and with fast isomorphism the skipped
         // runouts are stale until `sync_isomorphic`: answer on the fast walk.
-        if self.is_compressed() || self.t.fast_iso {
+        if self.is_compressed() || self.t.fast_iso || self.t.bunching.is_some() {
             return self.ev_fast();
         }
         let n = self.pair_weight();
@@ -678,7 +714,7 @@ impl Game {
     pub fn hand_evs(&self, p: usize) -> Vec<f64> {
         // A 16-bit tree has no f32 strategy sums, and with fast isomorphism the skipped
         // runouts are stale until `sync_isomorphic`: answer on the fast walk.
-        if self.is_compressed() || self.t.fast_iso {
+        if self.is_compressed() || self.t.fast_iso || self.t.bunching.is_some() {
             return self.hand_evs_fast(p);
         }
         let rake = Rake {
@@ -762,16 +798,82 @@ impl Game {
     }
 
     fn pay(&self) -> fast::Pay<'_> {
-        match self.payoff.as_deref() {
-            Some(t) => fast::Pay::Table(t),
-            None => fast::Pay::Chips(
+        self.pay_at(&self.cfg.board)
+    }
+
+    /// `pay` at a node whose board (in the tree's frame) is `board`.
+    fn pay_at(&self, board: &[Card]) -> fast::Pay<'_> {
+        let kind = match self.payoff.as_deref() {
+            Some(t) => fast::PayKind::Table(t),
+            None => fast::PayKind::Chips(
                 Rake {
                     fraction: self.rake_fraction,
                     cap: self.rake_cap,
                 },
                 self.rake_folds,
             ),
+        };
+        fast::Pay::new(kind, board)
+    }
+
+    /// Compatible opponent reach per hand of `p` (`fold_values` with `u = 1`), weighted by the
+    /// bunching weights of `board` when bunching is set.
+    fn match_weights(&self, p: usize, reach_o: &[f32], board: &[Card]) -> Vec<f64> {
+        match self.t.bunching.as_deref() {
+            None => fold_values(&self.t, p, reach_o, 1.0),
+            Some(b) => {
+                let m = board.iter().fold(0u64, |m, &c| m | 1 << c);
+                crate::bunching::match_weights(&self.t.hands, &self.t.same, b.at(m), p, reach_o)
+            }
         }
+    }
+
+    /// Model the bunching effect (`crate::bunching`): weight every terminal by the folded
+    /// players' chance of holding none of its cards. `b` must be built on this game's flop.
+    /// Only the fast DCFR (`iterate`) and the `*_fast` readers (and `ev` / `hand_evs`, which
+    /// answer on the fast walk) use it; the Pio walks and `iterate_reference` ignore it.
+    /// Keep calling `iterate` (a solve started without bunching restarts its averaging).
+    pub fn set_bunching(&mut self, b: &crate::bunching::Bunching) -> Result<(), String> {
+        let mut flop = [self.cfg.board[0], self.cfg.board[1], self.cfg.board[2]];
+        flop.sort_unstable();
+        if flop != b.flop() {
+            return Err("the bunching tables were built for another flop".into());
+        }
+        if b.folded() == 0 {
+            self.t.bunching = None;
+            return Ok(());
+        }
+        if b.method() == crate::bunching::BunchingMethod::Exact {
+            let need = crate::bunching::GameBunching::exact_bytes([self.t.hands[0].len(), self.t.hands[1].len()], self.cfg.board.len());
+            let limit = crate::bunching::exact_limit_bytes();
+            if need > limit {
+                return Err(format!(
+                    "exact bunching weights need {:.1} GB ({} x {} hands on every board), over the {:.1} GB limit (THETA_BUNCHING_EXACT_MB); use the separable model",
+                    need as f64 / 1e9,
+                    self.t.hands[0].len(),
+                    self.t.hands[1].len(),
+                    limit as f64 / 1e9
+                ));
+            }
+        }
+        let gb = crate::bunching::GameBunching::build(b, &self.t.hands, &self.cfg.board);
+        self.t.bunching = Some(std::sync::Arc::new(gb));
+        if self.iteration > 0 {
+            self.restart_averaging(10);
+        }
+        Ok(())
+    }
+
+    /// Remove the bunching weights (folded cards random again).
+    pub fn clear_bunching(&mut self) {
+        if self.t.bunching.take().is_some() && self.iteration > 0 {
+            self.restart_averaging(10);
+        }
+    }
+
+    /// The bunching weights in use, if any.
+    pub fn bunching(&self) -> Option<&crate::bunching::GameBunching> {
+        self.t.bunching.as_deref()
     }
 
     /// Per-hand values of `p` at the root on the fast walk, summed over the opponent's
@@ -829,7 +931,7 @@ impl Game {
     /// Per-hand EV of `p` at the root under the average strategies (fast walk; own units).
     pub fn hand_evs_fast(&self, p: usize) -> Vec<f64> {
         let v = self.fast_values(p, false);
-        let norm = fold_values(&self.t, p, &self.t.weights[1 - p], 1.0);
+        let norm = self.match_weights(p, &self.t.weights[1 - p], &self.cfg.board);
         v.iter()
             .zip(&norm)
             .map(|(&x, n)| if *n > 0.0 { x as f64 / n } else { 0.0 })
@@ -982,15 +1084,11 @@ impl Game {
         if self.is_compressed() {
             return Err("turn compression off before locking".into());
         }
-        // A lock breaks the suit symmetry the isomorphic tree relies on.
-        self.expand_isomorphic();
-        self.t.fast_iso = false;
-        let node = crate::tree::find_mut(&mut self.root, path)?;
-        let Node::Action(a) = node else {
-            return Err(format!("{path} is not a decision"));
+        let (player, n_act) = match self.walk_path(path)?.node {
+            Node::Action(a) => (a.player, a.actions.len()),
+            _ => return Err(format!("{path} is not a decision")),
         };
-        let n = self.t.hands[a.player].len();
-        let n_act = a.actions.len();
+        let n = self.t.hands[player].len();
         if strategy.len() != n_act * n {
             return Err(format!("strategy has {} values, the node needs {} ({} actions x {} hands)", strategy.len(), n_act * n, n_act, n));
         }
@@ -1007,6 +1105,23 @@ impl Game {
             }
             for i in 0..n_act {
                 st[i * n + h] = st[i * n + h].max(0.0) / sum;
+            }
+        }
+        // On an isomorphic build a lock keeps the tree reduced when the suit symmetry survives
+        // it: the node stands for itself only (no left-out card on its path stands for it) and
+        // the locked rows are the same for hands that differ by a suit swap its subtree uses.
+        // Otherwise (a lock on one runout, a lock that treats AhKh and AdKd differently) the
+        // full tree is built first.
+        if self.reduced && !self.lock_keeps_isomorphism(path, player, &st, &mask) {
+            self.expand_isomorphic();
+        }
+        self.t.fast_iso = false;
+        let node = crate::tree::find_mut(&mut self.root, path)?;
+        let Node::Action(a) = node else {
+            return Err(format!("{path} is not a decision"));
+        };
+        for h in (0..n).filter(|&h| mask[h]) {
+            for i in 0..n_act {
                 a.strat_sum[i * n + h] = st[i * n + h];
             }
         }
@@ -1015,6 +1130,56 @@ impl Game {
             self.restart_averaging(10);
         }
         Ok(())
+    }
+
+    /// Whether a lock of `player`'s hands at `path` (normalised rows `st`, `mask`) leaves the
+    /// isomorphic tree exact (see `lock_strategy`).
+    fn lock_keeps_isomorphism(&self, path: &str, player: usize, st: &[f32], mask: &[bool]) -> bool {
+        let Ok(tokens) = crate::tree::path_tokens(path) else { return false };
+        let mut node = &self.root;
+        for tok in tokens {
+            if let Node::Chance(c) = node {
+                let Some(card) = crate::cards::parse_card(&tok) else { return false };
+                let Some(i) = c.cards.iter().position(|&x| x == card) else { return false };
+                if c.mirrors.iter().any(|m| m.rep == i) {
+                    return false;
+                }
+                node = &c.children[i];
+            } else {
+                let Some(i) = crate::tree::child_index(node, &tok) else { return false };
+                let Node::Action(a) = node else { return false };
+                node = &a.children[i];
+            }
+        }
+        fn pairs(n: &Node, out: &mut [bool; 6]) {
+            match n {
+                Node::Action(a) => a.children.iter().for_each(|c| pairs(c, out)),
+                Node::Chance(c) => {
+                    for m in &c.mirrors {
+                        out[m.pair as usize] = true;
+                    }
+                    c.children.iter().for_each(|ch| pairs(ch, out));
+                }
+                _ => {}
+            }
+        }
+        let mut used = [false; 6];
+        pairs(node, &mut used);
+        let n = mask.len();
+        let n_act = st.len() / n.max(1);
+        for (k, _) in used.iter().enumerate().filter(|(_, u)| **u) {
+            let Some(q) = self.t.suit_perm[player][k].as_ref() else { return false };
+            for h in 0..n {
+                let j = q[h] as usize;
+                if mask[h] != mask[j] {
+                    return false;
+                }
+                if mask[h] && (0..n_act).any(|i| (st[i * n + h] - st[i * n + j]).abs() > 1e-5) {
+                    return false;
+                }
+            }
+        }
+        true
     }
 
     /// Start the averages again after a change of the game (a lock set or removed mid-solve):
@@ -1054,6 +1219,10 @@ impl Game {
     /// Remove the lock at `path` (true if there was one). Its hands learn again from their
     /// regrets; the strategy sums keep the locked rows as history.
     pub fn unlock_strategy(&mut self, path: &str) -> Result<bool, String> {
+        if self.reduced && self.walk_path(path)?.perm.is_some() {
+            // A lock below a left-out card would have built the full tree: there is none.
+            return Ok(false);
+        }
         let node = crate::tree::find_mut(&mut self.root, path)?;
         let Node::Action(a) = node else {
             return Err(format!("{path} is not a decision"));
@@ -1126,10 +1295,43 @@ impl Game {
     /// turn or river card. On an isomorphic build any card works (a left-out card is answered
     /// from its twin).
     pub fn node_hand_evs(&self, path: &str, player: usize) -> Result<(Vec<f64>, Vec<f64>), String> {
-        // Reaches are kept in this game's hand order. Below a card left out by the isomorphic
-        // build the walk follows its twin: `map` takes the path's cards to the tree's, `perm`
-        // our hands to the tree's hands there.
+        let v = self.walk_path(path)?;
+        let opp = &v.reach[1 - player];
+        let mut out = vec![0.0f32; self.t.hands[player].len()];
+        // The node's board in the tree's frame (bunching weights are keyed by it).
+        let tree_board: Vec<Card> = v.board.iter().map(|&c| v.map[c as usize]).collect();
+        let pay = self.pay_at(&tree_board);
+        match &v.perm {
+            None => fast::br_walk(&self.t, v.node, player, opp, pay, true, &mut out),
+            Some(q) => {
+                let o = permute_in(opp, &q[1 - player]);
+                let mut w = vec![0.0f32; out.len()];
+                fast::br_walk(&self.t, v.node, player, &o, pay, true, &mut w);
+                for (h, x) in out.iter_mut().enumerate() {
+                    *x = w[q[player][h] as usize];
+                }
+            }
+        }
+        // Weights in the path's frame: bunching weights are suit-symmetric.
+        let m = self.match_weights(player, opp, &v.board);
+        let ev = out.iter().zip(&m).map(|(&x, &d)| x as f64 / d).collect();
+        let w = m.iter().zip(&v.reach[player]).map(|(&d, &r)| d * r as f64).collect();
+        Ok((ev, w))
+    }
+
+    /// The node at `path` (`tree::find` syntax) with both players' reaches (average strategies
+    /// and locks from the root, dealt cards removed; this game's hand order) and the board as
+    /// the path deals it. Works on any tree: on an isomorphic build a card left out of the tree
+    /// is followed through its twin (`PathNode::perm` relabels the hands), so every reader
+    /// below answers for every card, as on the full tree, without expanding it.
+    pub fn walk_path(&self, path: &str) -> Result<PathNode<'_>, String> {
+        // `map` takes the path's cards to the tree's, `perm` our hands to the tree's hands there.
         let mut reach = [self.t.weights[0].clone(), self.t.weights[1].clone()];
+        let mut board = match &self.root {
+            Node::Action(a) => a.board.clone(),
+            Node::Chance(c) => c.board.clone(),
+            _ => self.cfg.board.clone(),
+        };
         let mut map: [Card; 52] = std::array::from_fn(|c| c as Card);
         let mut perm: Option<[Vec<u32>; 2]> = None;
         let at = |perm: &Option<[Vec<u32>; 2]>, p: usize, h: usize| perm.as_ref().map_or(h, |q| q[p][h] as usize);
@@ -1154,7 +1356,7 @@ impl Game {
                         }
                     }
                     let x = map[card as usize];
-                    if let Some(i) = c.cards.iter().position(|&y| y == x) {
+                    let next = if let Some(i) = c.cards.iter().position(|&y| y == x) {
                         &c.children[i]
                     } else if let Some(m) = c.mirrors.iter().find(|m| m.card == x) {
                         let sp = crate::tree::SUIT_PAIRS[m.pair as usize];
@@ -1165,31 +1367,89 @@ impl Game {
                         &c.children[m.rep]
                     } else {
                         return Err(crate::tree::missing(node, &tok, path));
-                    }
+                    };
+                    board.push(card);
+                    next
                 }
                 _ => return Err(format!("'{path}' steps through a terminal")),
             };
         }
-        let opp = &reach[1 - player];
-        let mut v = vec![0.0f32; self.t.hands[player].len()];
-        match &perm {
-            None => fast::br_walk(&self.t, node, player, opp, self.pay(), true, &mut v),
-            Some(q) => {
-                let mut o = vec![0.0f32; opp.len()];
-                for (h, &r) in opp.iter().enumerate() {
-                    o[q[1 - player][h] as usize] = r;
-                }
-                let mut w = vec![0.0f32; v.len()];
-                fast::br_walk(&self.t, node, player, &o, self.pay(), true, &mut w);
-                for (h, x) in v.iter_mut().enumerate() {
-                    *x = w[q[player][h] as usize];
+        Ok(PathNode { node, reach, board, perm, map })
+    }
+
+    /// The child tokens of the node at `path` as on the full tree: actions (`c`, `f`, `bN`) or,
+    /// at a deal, every card that can come in card order (cards an isomorphic build left out
+    /// included).
+    pub fn children_at(&self, path: &str) -> Result<Vec<String>, String> {
+        let v = self.walk_path(path)?;
+        Ok(match v.node {
+            Node::Chance(c) => {
+                let mut cards: Vec<Card> = c.cards.iter().copied().chain(c.mirrors.iter().map(|m| m.card)).collect();
+                // In the tree's frame below a left-out card: relabel back to the path's cards.
+                cards = cards.into_iter().map(|x| v.path_card(x)).collect();
+                cards.sort_unstable();
+                cards.into_iter().map(crate::cards::card_str).collect()
+            }
+            n => crate::tree::child_tokens(n),
+        })
+    }
+
+    /// `tree::describe` of the node at `path`, with the board as the path deals it and a deal's
+    /// card count as on the full tree.
+    pub fn describe_at(&self, path: &str) -> Result<String, String> {
+        let v = self.walk_path(path)?;
+        let b = crate::cards::board_str(&v.board);
+        Ok(match v.node {
+            Node::Action(a) => format!(
+                "{} {} pot {} invested {} {}",
+                if a.player == crate::tree::OOP { "OOP_DEC" } else { "IP_DEC" },
+                b,
+                crate::tree::fmt_chips(a.pot),
+                crate::tree::fmt_chips(a.invested[0]),
+                crate::tree::fmt_chips(a.invested[1])
+            ),
+            Node::Chance(c) => format!("CHANCE {b} {} cards", c.cards.len() + c.mirrors.len()),
+            n => crate::tree::describe(n),
+        })
+    }
+
+    /// The average strategy at the decision `path`: (acting player, actions x hands of that
+    /// player, action-major, this game's hand order). Any card on an isomorphic build.
+    pub fn strategy_at(&self, path: &str) -> Result<(usize, Vec<f32>), String> {
+        let v = self.walk_path(path)?;
+        let Node::Action(a) = v.node else {
+            return Err(format!("{path} is not a decision"));
+        };
+        let n = self.t.hands[a.player].len();
+        let mut avg = vec![0.0f32; a.actions.len() * n];
+        fast::average_of(a, n, &mut avg);
+        if let Some(q) = &v.perm {
+            let q = &q[a.player];
+            for row in avg.chunks_exact_mut(n) {
+                let tree_row = row.to_vec();
+                for (h, x) in row.iter_mut().enumerate() {
+                    *x = tree_row[q[h] as usize];
                 }
             }
         }
-        let m = fold_values(&self.t, player, opp, 1.0);
-        let ev = v.iter().zip(&m).map(|(&x, &d)| x as f64 / d).collect();
-        let w = m.iter().zip(&reach[player]).map(|(&d, &r)| d * r as f64).collect();
-        Ok((ev, w))
+        Ok((a.player, avg))
+    }
+
+    /// `node_ev_weight` at `path` (what UPI's `calc_ev` prints: chip EV per hand of `player`
+    /// and its matchup weight, this game's hand order), on any card of an isomorphic build.
+    pub fn node_ev_weight_at(&self, path: &str, player: usize) -> Result<(Vec<f64>, Vec<f64>, [Vec<f32>; 2]), String> {
+        let v = self.walk_path(path)?;
+        let (ev, w) = match &v.perm {
+            None => self.node_ev_weight(player, v.node, &v.reach[player], &v.reach[1 - player]),
+            Some(q) => {
+                let us = permute_in(&v.reach[player], &q[player]);
+                let opp = permute_in(&v.reach[1 - player], &q[1 - player]);
+                let (e, w) = self.node_ev_weight(player, v.node, &us, &opp);
+                let back = |x: &[f64]| q[player].iter().map(|&j| x[j as usize]).collect::<Vec<f64>>();
+                (back(&e), back(&w))
+            }
+        };
+        Ok((ev, w, v.reach))
     }
 
     /// Per player, each hand's index after relabelling its cards with `map` (a suit permutation

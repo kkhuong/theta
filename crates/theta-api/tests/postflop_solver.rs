@@ -424,3 +424,207 @@ fn icm_units_and_rounding() {
     assert!((root_ev - f(&r["game_value"]["oop"])).abs() < 0.05, "{root_ev} vs {}", r["game_value"]);
     call("postflop_close", json!({"handle": r["handle"]}));
 }
+
+// ------------------------------------------------------------ suit-isomorphic trees
+
+/// The same spot solved on the suit-isomorphic tree (the default) and on the full tree.
+fn iso_and_full(spot: Value, iso: &str, full: &str) -> (Value, Value) {
+    let mut a = spot.clone();
+    a["handle"] = json!(iso);
+    let ri = call("postflop_solve", a);
+    let mut b = spot;
+    b["handle"] = json!(full);
+    b["isomorphic"] = json!(false);
+    let rf = call("postflop_solve", b);
+    (ri, rf)
+}
+
+fn close_to(a: &Value, b: &Value, tol: f64, what: &str) {
+    match (a, b) {
+        (Value::Number(_), Value::Number(_)) => {
+            assert!((f(a) - f(b)).abs() <= tol * (1.0 + f(a).abs().max(f(b).abs())), "{what}: {a} vs {b}");
+        }
+        (Value::Array(x), Value::Array(y)) => {
+            assert_eq!(x.len(), y.len(), "{what}: lengths");
+            for (i, (p, q)) in x.iter().zip(y).enumerate() {
+                close_to(p, q, tol, &format!("{what}[{i}]"));
+            }
+        }
+        (Value::Object(x), Value::Object(y)) => {
+            for (k, p) in x {
+                if k == "handle" || k == "results" {
+                    continue;
+                }
+                close_to(p, &y[k], tol, &format!("{what}.{k}"));
+            }
+        }
+        _ => assert_eq!(a, b, "{what}"),
+    }
+}
+
+/// Every reader of a node agrees between the two builds: actions, frequencies, EVs, equities,
+/// ranges and per-hand rows (`hands`). `tol` is relative (1 + |value|).
+fn same_node(iso: &str, full: &str, line: &str, tol: f64) -> Value {
+    let a = call("postflop_node", json!({"handle": iso, "line": line, "hands": true}));
+    let b = call("postflop_node", json!({"handle": full, "line": line, "hands": true}));
+    close_to(&a, &b, tol, line);
+    a
+}
+
+/// The readers on the reduced tree against the same solve expanded to the full tree
+/// (`expand_isomorphic` copies every left-out runout from its twin; a UPI command that walks
+/// nodes expands): the same numbers up to summation order.
+fn readers_match_the_expanded_tree(handle: &str, lines: &[&str]) {
+    let node = |line: &str| call("postflop_node", json!({"handle": handle, "line": line, "hands": true}));
+    let reduced: Vec<Value> = lines.iter().map(|l| node(l)).collect();
+    assert_eq!(reduced[0]["results"]["isomorphic"], true);
+    let u = call("upi", json!({"handle": handle, "commands": ["show_strategy r:0"]}));
+    assert_eq!(u["errors"], 0);
+    let expanded: Vec<Value> = lines.iter().map(|l| node(l)).collect();
+    assert_eq!(expanded[0]["results"]["isomorphic"], false, "a UPI node command expands the tree");
+    for ((a, b), line) in reduced.iter().zip(&expanded).zip(lines) {
+        close_to(a, b, 1e-6, line);
+    }
+}
+
+#[test]
+fn isomorphic_monotone_flop_matches_the_full_tree() {
+    let spot = json!({
+        "board": "Ks7s2s", "pot": 100, "stack": 150,
+        "oop_range": "AA,KK,77,AK,KQ,AQs,QJs,JTs,T9s,65s", "ip_range": "QQ-88,AK,KQ,KJs,AJs,QJs,JTs",
+        "bets": {"flop": {"bet": "50", "raise": ""}, "turn": {"bet": "75", "raise": ""}, "river": {"bet": "75", "raise": ""}},
+        "cap": 1, "threads": 2, "accuracy": 0, "max_iterations": 60,
+    });
+    let (ri, rf) = iso_and_full(spot.clone(), "mono-iso", "mono-full");
+    assert_eq!(ri["isomorphic"], true);
+    assert_eq!(rf["isomorphic"], false);
+    assert!(f(&ri["tree"]["memory_mb"]) * 2.5 < f(&rf["tree"]["memory_mb"]), "{} vs {}", ri["tree"], rf["tree"]);
+    for k in ["game_value", "best_response", "exploitability"] {
+        close_to(&ri[k], &rf[k], 1e-3, k);
+    }
+    close_to(&ri["root"], &rf["root"], 1e-3, "root");
+
+    // A deal lists every card; every turn card reads the same, the ones left out of the tree
+    // (their twins answer) included; down to a river decision through two left-out cards.
+    let deal = same_node("mono-iso", "mono-full", "check, check", 1e-3);
+    assert_eq!(deal["cards"].as_array().unwrap().len(), 49);
+    for card in ["Ah", "Ad", "Ac", "As", "9h", "9c"] {
+        same_node("mono-iso", "mono-full", &format!("check, check, {card}"), 1e-3);
+    }
+    same_node("mono-iso", "mono-full", "bet, call, Qd, check", 1e-3);
+    same_node("mono-iso", "mono-full", "bet, call, Qd, check, bet", 1e-3);
+    same_node("mono-iso", "mono-full", "check, check, 3c, check, check, 4d", 1e-3);
+    same_node("mono-iso", "mono-full", "check, check, 3c, check, check, 4d, bet", 1e-3);
+    let end = same_node("mono-iso", "mono-full", "bet, f", 1e-3);
+    assert_eq!(end["type"], "end");
+    let still = call("postflop_node", json!({"handle": "mono-iso", "line": ""}));
+    assert_eq!(still["results"]["isomorphic"], true, "queries keep the reduced tree");
+    // The same solve read before and after expanding it: the readers themselves are exact.
+    let mut x = spot.clone();
+    x["handle"] = json!("mono-x");
+    call("postflop_solve", x);
+    readers_match_the_expanded_tree(
+        "mono-x",
+        &["", "check", "check, check", "check, check, Ah", "check, check, Ad", "check, check, Ac", "bet, call, Qd, check, bet",
+          "check, check, 3c, check, check, 4d", "check, check, 3c, check, check, 4h, bet", "check, check, 3h, bet, call, 4c"],
+    );
+    call("postflop_close", json!({"handle": "mono-x"}));
+
+    // A suit-symmetric lock (every hand checks at the root) keeps the reduced tree.
+    let acts = ri["root"]["actions"].as_array().unwrap();
+    let check_at = acts.iter().position(|a| a["action"] == "check").unwrap();
+    let all: Vec<f64> = (0..acts.len()).map(|k| if k == check_at { 1.0 } else { 0.0 }).collect();
+    let lock = json!({"line": "", "strategy": {"all": all, "AA": [0.5, 0.5]}, "accuracy": 0, "max_iterations": 40});
+    let mut li = lock.clone();
+    li["handle"] = json!("mono-iso");
+    let mut lf = lock;
+    lf["handle"] = json!("mono-full");
+    let (a, b) = (call("postflop_lock", li), call("postflop_lock", lf));
+    assert_eq!(a["after"]["isomorphic"], true, "a symmetric lock keeps the reduced tree");
+    close_to(&a["after"]["game_value"], &b["after"]["game_value"], 1e-3, "after symmetric lock");
+    close_to(&a["node"], &b["node"], 1e-3, "locked root");
+    same_node("mono-iso", "mono-full", "check, check, Ad", 1e-3);
+
+    // A lock on one turn card (a card the tree left out): the full tree is built, same results.
+    let line = "check, check, Ad";
+    let n = call("postflop_node", json!({"handle": "mono-full", "line": line}));
+    let k = n["actions"].as_array().unwrap().len();
+    let lock = json!({"line": line, "strategy": {"all": (0..k).map(|i| if i == 0 { 1.0 } else { 0.0 }).collect::<Vec<f64>>()}, "accuracy": 0, "max_iterations": 40});
+    let mut li = lock.clone();
+    li["handle"] = json!("mono-iso");
+    let mut lf = lock;
+    lf["handle"] = json!("mono-full");
+    let (a, b) = (call("postflop_lock", li), call("postflop_lock", lf));
+    assert_eq!(a["after"]["isomorphic"], false, "a lock on one runout builds the full tree");
+    close_to(&a["after"]["game_value"], &b["after"]["game_value"], 1e-3, "after runout lock");
+    close_to(&a["node"], &b["node"], 1e-3, "locked turn node");
+    same_node("mono-iso", "mono-full", "check, check, Ah", 1e-3);
+    let unlocked = call("postflop_lock", json!({"handle": "mono-iso", "line": line, "unlock": true, "max_iterations": 0}));
+    assert_eq!(unlocked["locked"].as_array().unwrap().len(), 1);
+    for h in ["mono-iso", "mono-full"] {
+        call("postflop_close", json!({"handle": h}));
+    }
+}
+
+#[test]
+fn isomorphic_two_tone_turn_matches_the_full_tree_and_saves() {
+    let spot = json!({
+        "board": "Ks7s2h5h", "pot": 100, "stack": 200,
+        "oop_range": "AA,KK,77,55,AK,KQ,AQs,QJs,JTs,65s,64s", "ip_range": "QQ-88,AK,KQ,KJs,AJs,QJs,JTs,A5s",
+        "bets": {"turn": {"bet": "50", "raise": "a"}, "river": {"bet": "75", "raise": "a"}},
+        "threads": 2, "accuracy": 0, "max_iterations": 80,
+    });
+    let (ri, rf) = iso_and_full(spot, "tt-iso", "tt-full");
+    assert_eq!(ri["isomorphic"], true);
+    assert!(f(&ri["tree"]["memory_mb"]) < f(&rf["tree"]["memory_mb"]));
+    for k in ["game_value", "best_response", "exploitability"] {
+        close_to(&ri[k], &rf[k], 1e-3, k);
+    }
+    // Diamonds and clubs are interchangeable: one of each pair of river cards is left out.
+    for card in ["Ad", "Ac", "3d", "3c", "Ah", "As"] {
+        same_node("tt-iso", "tt-full", &format!("check, check, {card}"), 1e-3);
+        same_node("tt-iso", "tt-full", &format!("bet 50, call, {card}, bet 75"), 1e-3);
+    }
+    readers_match_the_expanded_tree(
+        "tt-iso",
+        &["", "check, check", "check, check, Ad", "check, check, Ac", "bet 50, call, 3c", "bet 50, call, 3c, bet 75", "bet 50, call, 3d, bet 75", "bet 50, allin"],
+    );
+    // The estimate is the reduced tree's, and a solve that needs only it fits a limit the full
+    // tree would not.
+    let est = |iso: bool| {
+        let r = call("postflop_solve", json!({"board": "Ks7s2h5h", "pot": 100, "stack": 200, "oop_range": "AA,KK,AK", "ip_range": "QQ,AQ",
+            "isomorphic": iso, "estimate_only": true}));
+        r["estimate"].clone()
+    };
+    let (ei, ef) = (est(true), est(false));
+    assert_eq!(ei["isomorphic"], true);
+    assert!(f(&ei["memory_bytes"]) < f(&ef["memory_bytes"]), "{ei} vs {ef}");
+    assert_eq!(ei["memory_bytes_full_tree"], ef["memory_bytes"]);
+
+    // Save writes the full tree (expanded first) and it loads back with the same results.
+    let dir = std::env::temp_dir().join(format!("theta-iso-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("turn.cfr");
+    let s = call("postflop_save", json!({"handle": "tt-iso", "save": file.to_string_lossy()}));
+    assert_eq!(s["file"], file.to_string_lossy().as_ref());
+    let l = call("postflop_load", json!({"file": file.to_string_lossy(), "handle": "tt-loaded"}));
+    assert_eq!(l["board"], "Ks7s2h5h");
+    // The same file as saving the full-tree solve: the runouts read the same. (A loaded .cfr
+    // does not reproduce the solved strategies in either case; see results/iso_api_2026-12-14.md.)
+    let file_full = dir.join("turn_full.cfr");
+    call("postflop_save", json!({"handle": "tt-full", "save": file_full.to_string_lossy()}));
+    call("postflop_load", json!({"file": file_full.to_string_lossy(), "handle": "tt-loaded-full"}));
+    for line in ["check, check", "check, check, Ac", "check, check, Ad", "bet 50", "bet 50, call, 3c"] {
+        same_node("tt-loaded", "tt-loaded-full", line, 1e-3);
+    }
+    let n = call("postflop_node", json!({"handle": "tt-loaded", "line": "check, check, Ac"}));
+    assert_eq!(n["type"], "decision");
+    // upi in the spot's session sees the full tree.
+    let u = call("upi", json!({"handle": "tt-iso", "commands": ["show_children r:0:c:c", "calc_results"]}));
+    assert_eq!(u["errors"], 0);
+    assert_eq!(u["replies"][0]["reply"].as_str().unwrap().lines().filter(|l| !l.trim().is_empty()).count(), 48);
+    for h in ["tt-iso", "tt-full", "tt-loaded", "tt-loaded-full"] {
+        call("postflop_close", json!({"handle": h}));
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

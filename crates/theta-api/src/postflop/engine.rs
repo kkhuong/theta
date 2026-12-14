@@ -236,11 +236,12 @@ impl Engine {
     /// rows in Pio's 1326-hand order (`show_strategy`), `mask` the hands to lock (all if None).
     pub fn fast_lock(&self, path: &str, rows: &[Vec<f64>], mask: Option<&[bool]>) -> Result<(), String> {
         self.game(|g| {
-            let node = tp::tree::find(&g.root, path)?;
-            let tp::Node::Action(a) = node else { return Err(format!("{path} is not a decision")) };
-            let hands = g.t.hands[a.player].clone();
+            // Any card on an isomorphic build; `lock_strategy` keeps the reduced tree when the
+            // lock is suit-symmetric and builds the full tree otherwise.
+            let (player, avg) = g.strategy_at(path)?;
+            let hands = g.t.hands[player].clone();
             let n = hands.len();
-            let n_act = a.actions.len();
+            let n_act = avg.len() / n.max(1);
             if rows.len() != n_act {
                 return Err(format!("{} strategy rows for {n_act} actions", rows.len()));
             }
@@ -283,5 +284,119 @@ impl Engine {
 
     pub fn iteration(&self) -> Result<u64, String> {
         self.game(|g| g.iteration as u64)
+    }
+}
+
+// ------------------------------------------------------------ node readers on the Game itself
+//
+// For a spot solved with the fast kernel the node queries read theta-postflop's `Game`
+// directly (`walk_path` and the readers on it) instead of UPI's text commands: they work on the
+// suit-isomorphic tree as it is (a card the build left out is read through its twin, hands'
+// suits swapped), so the spot keeps its smaller memory while it is queried. The numbers are
+// those UPI prints (same walks), without the text round trip.
+
+impl Engine {
+    /// `build_tree` builds the suit-isomorphic tree (for the fast kernel).
+    pub fn set_isomorphic_build(&mut self, on: bool) {
+        self.session.set_isomorphic_build(on);
+    }
+
+    /// `build_tree` leaves out the Pio v4 walks' payload (the fast kernel never reads it).
+    pub fn set_defer_v4_payload(&mut self, on: bool) {
+        self.session.set_defer_v4_payload(on);
+    }
+
+    /// Whether the built tree is still the reduced isomorphic one.
+    pub fn is_isomorphic(&self) -> Result<bool, String> {
+        self.game(|g| g.is_isomorphic())
+    }
+
+    /// `show_children`'s tokens (cards of a deal in card order, all of them).
+    pub fn game_children(&self, path: &str) -> Result<Vec<String>, String> {
+        self.game(|g| g.children_at(path))?
+    }
+
+    /// `show_node` from the Game.
+    pub fn game_node(&self, path: &str, root_pot: f64, root_board: &str) -> Result<NodeKind, String> {
+        let text = self.game(|g| g.describe_at(path))??;
+        let words: Vec<&str> = text.split_whitespace().collect();
+        let player = match words.first().copied() {
+            Some("OOP_DEC") => 0,
+            Some("IP_DEC") => 1,
+            Some("CHANCE") => return Ok(NodeKind::Chance { board: words.get(1).unwrap_or(&"").to_string() }),
+            Some(_) => return Ok(NodeKind::End { what: text.clone() }),
+            None => return Err(format!("{path}: no node")),
+        };
+        if tp::tree::path_tokens(path)?.is_empty() {
+            return Ok(NodeKind::Decision { player, board: root_board.to_string(), pot: root_pot, invested: [0.0, 0.0] });
+        }
+        let n = |i: usize| words.get(i).and_then(|w| w.parse::<f64>().ok()).ok_or_else(|| format!("{path}: {text}"));
+        Ok(NodeKind::Decision { player, board: words[1].to_string(), pot: n(3)?, invested: [n(5)?, n(6)?] })
+    }
+
+    /// `show_strategy`: one row of 1326 per action (0 for hands not in the range or on the board).
+    pub fn game_strategy(&self, path: &str) -> Result<Vec<Vec<f64>>, String> {
+        self.game(|g| {
+            let (player, avg) = g.strategy_at(path)?;
+            let board = g.walk_path(path)?.board;
+            let hands = &g.t.hands[player];
+            let n = hands.len();
+            let n_act = avg.len() / n.max(1);
+            let mut rows = vec![vec![0.0f64; NUM_COMBOS]; n_act];
+            for (h, &(c1, c2)) in hands.iter().enumerate() {
+                if board.contains(&c1) || board.contains(&c2) {
+                    continue;
+                }
+                let i = tp::cards::combo_index(c1, c2);
+                for (k, row) in rows.iter_mut().enumerate() {
+                    row[i] = avg[k * n + h] as f64;
+                }
+            }
+            Ok(rows)
+        })?
+    }
+
+    /// Both players' reaches at `path` in Pio's 1326 order (board hands 0), and the board.
+    fn planes(g: &Game, path: &str) -> Result<([Vec<f32>; 2], Vec<tp::cards::Card>), String> {
+        let v = g.walk_path(path)?;
+        let mut planes = [vec![0.0f32; NUM_COMBOS], vec![0.0f32; NUM_COMBOS]];
+        for p in 0..2 {
+            for (h, &(c1, c2)) in g.t.hands[p].iter().enumerate() {
+                if !v.board.contains(&c1) && !v.board.contains(&c2) {
+                    planes[p][tp::cards::combo_index(c1, c2)] = v.reach[p][h];
+                }
+            }
+        }
+        Ok((planes, v.board))
+    }
+
+    /// `show_range <player> <path>`.
+    pub fn game_range(&self, player: usize, path: &str) -> Result<Vec<f64>, String> {
+        self.game(|g| Self::planes(g, path).map(|(p, _)| p[player].iter().map(|&x| x as f64).collect()))?
+    }
+
+    /// `calc_ev <player> <path>`: chip EV per hand and its matchup weight (1326 each).
+    pub fn game_ev(&self, player: usize, path: &str) -> Result<Vec<Vec<f64>>, String> {
+        self.game(|g| {
+            let (ev, w, reach) = g.node_ev_weight_at(path, player)?;
+            let mut rows = vec![vec![f64::NAN; NUM_COMBOS], vec![0.0; NUM_COMBOS]];
+            for (h, &(c1, c2)) in g.t.hands[player].iter().enumerate() {
+                let i = tp::cards::combo_index(c1, c2);
+                let r = reach[player][h];
+                rows[0][i] = if r == 0.0 || r.is_nan() { ev[h] * f64::INFINITY } else { ev[h] };
+                rows[1][i] = w[h];
+            }
+            Ok(rows)
+        })?
+    }
+
+    /// `calc_eq_node <player> <path>`: equity per hand and its weight (1326 each).
+    pub fn game_equity(&self, player: usize, path: &str) -> Result<Vec<Vec<f64>>, String> {
+        let mask = self.session.ranges()[player].0.clone();
+        self.game(|g| {
+            let (planes, board) = Self::planes(g, path)?;
+            let (eq, w) = theta_upi::eq_node_rows(&planes[player], &planes[1 - player], &board, &mask);
+            Ok(vec![eq.iter().map(|&x| x as f64).collect(), w.iter().map(|&x| x as f64).collect()])
+        })?
     }
 }

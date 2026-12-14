@@ -232,9 +232,9 @@ when to stop. The result has a `handle`: the solved tree stays in memory (server
 - **Memory: the suit-isomorphic tree** (`isomorphic`, default true, algorithm `"theta"` only): a turn or river card
   whose suit is interchangeable with a lower one (same board ranks in both suits, both ranges symmetric under the swap)
   is not built; it is read through its twin with the suits swapped. Same results as the full tree (game values,
-  exploitability, every node and hand, every card), less memory: a monotone flop about a third (peak RSS 1.92 -> 0.62
-  GB through `theta postflop solve` on Ks7s2s with 75 % + all-in, `results/iso_api_2026-12-14.md`), a two-tone flop
-  about 60 %, a rainbow flop the same. The tree stays reduced while you read nodes (`postflop_node`) and under a lock
+  exploitability, every node and hand, every card), less memory: a monotone flop about a third of the full tree, a
+  two-tone flop about 60 %, a rainbow flop the same (peak RSS through `theta postflop solve`, 75 % + all-in, BB defend
+  vs BTN open: Ks7s2s 1.92 -> 0.36 GB, Ks7s2h 1.92 -> 0.74 GB, Kh7d2c 1.38 -> 1.19 GB; `results/iso_api_2026-12-14.md`). The tree stays reduced while you read nodes (`postflop_node`) and under a lock
   that treats suits alike (e.g. hand classes at a flop node). It is expanded to the full tree (the full tree's memory
   from then on) by a lock on one runout or one that treats suits differently (`AhKh` but not `AdKd`, or a frequency
   lock that splits a class), by `save` / `postflop_save` (the `.cfr` holds every card) and by a `upi` command that

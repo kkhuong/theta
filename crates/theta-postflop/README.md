@@ -73,12 +73,24 @@ monotone flop ~3.4x smaller, two-tone ~1.6x, rainbow the same (`results/engine2_
   `exploitability`, `player_results`, `results_line`, `node_ev_weight`) walk the mirrors too. `node_hand_evs(path)`
   accepts any card: a left-out card is answered from its twin. `tree::find(path)` through a left-out card is an
   error naming the card that stands for it.
+- **Mirror-aware node readers** (what theta-api's `postflop_node` uses, so a solved spot stays reduced while it is
+  queried): `walk_path(path) -> PathNode { node, reach, board, perm, map }` follows any path, a left-out card through
+  its twin (reaches in the game's hand order, the board as the path deals it, `perm` the hand relabelling into the
+  twin's frame); on it `children_at` (a deal lists every card, left-out ones included, in card order),
+  `describe_at`, `strategy_at` (average strategy, the game's hand order), `node_ev_weight_at` (UPI `calc_ev`'s chip
+  EV and matchups) and `node_hand_evs` (payoff units). Test: theta-api's `isomorphic_*` tests compare them with the
+  same solve expanded (1e-6) and with a full-tree solve.
 - `expand_isomorphic()` builds the full tree and fills the left-out runouts from their twins (hands permuted), so
   every node holds its strategy (the full tree's memory). The Pio walks (`iterate_v4_*`, `iterate_pio_cfr*`,
-  `iterate_original_pio*`, the `*_run_at` / `*_partial_at` steps), `iterate_reference`, `install_exploitative` and
-  `lock_strategy` (a lock breaks the suit symmetry; it also turns `set_fast_isomorphism` off) call it first.
+  `iterate_original_pio*`, the `*_run_at` / `*_partial_at` steps), `iterate_reference` and `install_exploitative`
+  call it first. `lock_strategy` keeps the reduced tree when the lock keeps the suit symmetry: no chance node on its
+  path has a card standing for others (or is one), and the locked rows (and mask) of hands that differ by a suit swap
+  used below the node agree within 1e-5 (e.g. a class-level lock at a flop decision); otherwise it expands first. It
+  also turns `set_fast_isomorphism` off. `unlock_strategy` never expands.
   `is_isomorphic()` says whether the tree is still reduced.
-- `Game::new` / `new_compressed` keep building the full tree (theta-upi and Pio's commands read every node).
+- `Game::new` / `new_compressed` keep building the full tree. theta-upi builds the full tree too unless
+  `Session::set_isomorphic_build(true)` (theta-api's fast-kernel spots); a UPI command that reads or changes nodes
+  expands a reduced tree first.
 - Tests: `isomorphic_build_matches_the_full_tree` (two-tone, monotone, 16-bit, turn root: exploitability, EVs,
   `results_line`, node EVs under a left-out card, and the expanded tree's strategies agree with the full solve),
   `isomorphic_build_with_rake_icm_and_asymmetric_ranges` (rake, ICM, a range that breaks one suit symmetry, a lock

@@ -9,6 +9,6 @@ mod preflop;
 mod session;
 mod street0;
 
-pub use session::{Outcome, Session};
+pub use session::{eq_node_rows, Outcome, Session};
 /// The engine crate, so callers of `Session::with_game` name the same types.
 pub use theta_postflop;

@@ -54,10 +54,58 @@ struct Spot {
     scale: f64,
 }
 
+/// The node readers: a fast-kernel spot reads theta-postflop's `Game` (works on the
+/// suit-isomorphic tree as it is), any other spot UPI's commands (`show_node`, `show_children`,
+/// `show_strategy`, `show_range`, `calc_ev`, `calc_eq_node`).
 impl Spot {
     fn node(&mut self, path: &str) -> Result<NodeKind, String> {
         let Spot { engine, pot, board, .. } = self;
-        engine.node(path, *pot, board)
+        if self.fast {
+            engine.game_node(path, *pot, board)
+        } else {
+            engine.node(path, *pot, board)
+        }
+    }
+
+    fn children(&mut self, path: &str) -> Result<Vec<String>, String> {
+        if self.fast {
+            self.engine.game_children(path)
+        } else {
+            self.engine.children(path)
+        }
+    }
+
+    fn strategy(&mut self, path: &str) -> Result<Vec<Vec<f64>>, String> {
+        if self.fast {
+            self.engine.game_strategy(path)
+        } else {
+            self.engine.rows(&format!("show_strategy {path}"))
+        }
+    }
+
+    fn range(&mut self, who: usize, path: &str) -> Result<Vec<Vec<f64>>, String> {
+        if self.fast {
+            self.engine.game_range(who, path).map(|r| vec![r])
+        } else {
+            self.engine.rows(&format!("show_range {} {path}", if who == 0 { "OOP" } else { "IP" }))
+        }
+    }
+
+    /// `calc_ev`: chip EV per hand and its matchup weight.
+    fn chip_ev(&mut self, who: usize, path: &str) -> Result<Vec<Vec<f64>>, String> {
+        if self.fast {
+            self.engine.game_ev(who, path)
+        } else {
+            self.engine.rows(&format!("calc_ev {} {path}", if who == 0 { "OOP" } else { "IP" }))
+        }
+    }
+
+    fn equity(&mut self, who: usize, path: &str) -> Result<Vec<Vec<f64>>, String> {
+        if self.fast {
+            self.engine.game_equity(who, path)
+        } else {
+            self.engine.rows(&format!("calc_eq_node {} {path}", if who == 0 { "OOP" } else { "IP" }))
+        }
     }
 }
 
@@ -368,6 +416,8 @@ struct SolveArgs {
     #[serde(default)]
     algorithm: Option<String>,
     #[serde(default)]
+    isomorphic: Option<bool>,
+    #[serde(default)]
     save: Option<String>,
     #[serde(default)]
     handle: Option<String>,
@@ -467,6 +517,8 @@ pub(crate) fn solve_schema() -> Value {
             "estimate_only": {"type": "boolean", "default": false, "description": "Do not solve: build the tree, time a few iterations and return estimate {memory_bytes, available_memory, memory_limit, fits_in_memory, est_seconds, est_seconds_range, est_iterations, threads, method}. A normal solve has the same estimate in its progress (after the first iterations) and in run.estimate."},
             "algorithm": {"type": "string", "enum": ["theta", "auto", "original_pio", "pio_cfr", "v4_large", "v4_small"], "default": "theta",
                           "description": "theta: theta's fast DCFR kernel (the default; tournament payoffs and strategy locks work with it). The others: PioSOLVER's algorithms as theta-upi emulates them (set_algorithm, solved with go): what the theta-upi program computes."},
+            "isomorphic": {"type": "boolean", "default": true,
+                           "description": "With algorithm theta: build the suit-isomorphic tree (a turn or river card whose suit is interchangeable with a lower one, same board ranks and symmetric ranges, is not built; it is read through its twin with the suits swapped). Same results as the full tree; a monotone flop needs about a third of the memory, a two-tone flop about 60 %, a rainbow flop the same. Node queries keep the reduced tree; a lock on one runout or one that treats suits differently, save and upi build the full tree first. false: the full tree from the start."},
             "save": {"type": "string", "description": "Also save the solved tree to this .cfr file (and its settings to <file>.theta.json)."},
             "handle": {"type": "string", "description": "Name to keep the solved spot under (default pf1, pf2, ...); an open spot with that name is replaced."},
             "hands": {"type": "boolean", "default": false, "description": "Include every hand's strategy and EV at the root."},
@@ -522,6 +574,10 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     let hands = e.hand_order()?;
     let classes = hands.iter().map(|h| class_of(h)).collect();
     let board = configure(&mut e, a)?;
+    // theta's kernel builds the suit-isomorphic tree (the Pio algorithms need the full one).
+    let isomorphic = fast && a.isomorphic.unwrap_or(true);
+    e.set_isomorphic_build(isomorphic);
+    e.set_defer_v4_payload(fast);
     // Whole chips would move a size (75% of a 10-chip pot is 7.5): bet in hundredths instead.
     let exact_sizes = !rounding_warnings(a)?.is_empty();
     if exact_sizes {
@@ -543,20 +599,26 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     let limit_mb = a.memory_mb.unwrap_or_else(|| {
         theta_core::resources::default_memory_limit().map_or(available_mb.map_or(f64::INFINITY, |m| m * 0.5), |b| b as f64 / 1e6)
     });
-    let need_mb = est.bytes_uncompressed as f64 / 1e6;
+    let (need_bytes, nodes, seconds_per_iteration) = if isomorphic {
+        (est.bytes_isomorphic, est.count_isomorphic.nodes(), est.seconds_per_iteration_isomorphic)
+    } else {
+        (est.bytes_uncompressed, est.count.nodes(), est.seconds_per_iteration)
+    };
+    let need_mb = need_bytes as f64 / 1e6;
     let max_iterations = a.max_iterations.unwrap_or(1000);
     let iterations = (est.iterations as u64).min(max_iterations).max(1);
     let estimate = json!({
-        "memory_bytes": est.bytes_uncompressed, "memory_bytes_compressed": est.bytes_compressed,
+        "memory_bytes": need_bytes, "memory_bytes_compressed": if isomorphic { est.bytes_isomorphic_compressed } else { est.bytes_compressed },
+        "isomorphic": isomorphic, "memory_bytes_full_tree": est.bytes_uncompressed,
         "available_memory": available_mb.map(|m| (m * 1048576.0) as u64), "ram_bytes": est.ram_bytes,
         "memory_limit": if limit_mb.is_finite() { json!((limit_mb * 1e6) as u64) } else { Value::Null },
         "fits_in_memory": need_mb <= limit_mb, "threads": est.threads,
-        "nodes": est.count.nodes(), "hands": est.hands,
-        "seconds_per_iteration": est.seconds_per_iteration, "est_iterations": iterations,
-        "est_seconds": est.seconds_per_iteration * iterations as f64,
-        "est_seconds_range": [est.seconds_per_iteration * iterations as f64 * 0.5, est.seconds_per_iteration * iterations as f64 * 1.5],
-        "method": "theta-postflop's estimate: the tree is counted, not built; memory = 8 bytes per regret entry + 950 per node \
-                   (checked against peak RSS); time = 3.3 ns per work unit on one M3 Pro thread, threads' speed-up by tree size, \
+        "nodes": nodes, "hands": est.hands,
+        "seconds_per_iteration": seconds_per_iteration, "est_iterations": iterations,
+        "est_seconds": seconds_per_iteration * iterations as f64,
+        "est_seconds_range": [seconds_per_iteration * iterations as f64 * 0.5, seconds_per_iteration * iterations as f64 * 1.5],
+        "method": "theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when isomorphic); memory = 8 bytes \
+                   per regret entry + 730 per node + 8 MB (checked against peak RSS); time = 3.3 ns per work unit on one M3 Pro thread, threads' speed-up by tree size, \
                    iterations to the target from the theta-check spots (river 80, turn 120, flop 240 at 0.3% of the pot); \
                    +-50% on time, more on a loaded machine",
     });
@@ -631,7 +693,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         },
     };
     let run = run_solver_with(&mut spot, accuracy, max_iterations, a.check_every, handle_hint, Some(estimate))?;
-    let tree = json!({"nodes": nodes, "memory_mb": memory_mb});
+    let tree = json!({"nodes": nodes, "memory_mb": memory_mb, "isomorphic": spot.engine.is_isomorphic().unwrap_or(false)});
     Ok((spot, json!({"tree": tree, "run": run, "warnings": Vec::<String>::new()})))
 }
 
@@ -690,6 +752,7 @@ fn spec_of(a: &SolveArgs) -> Value {
     opt(m, "accuracy", json!(a.accuracy));
     opt(m, "max_iterations", json!(a.max_iterations));
     opt(m, "algorithm", json!(a.algorithm));
+    opt(m, "isomorphic", json!(a.isomorphic));
     opt(m, "equity", json!(a.equity));
     opt(m, "table", json!(a.table));
     v
@@ -799,6 +862,7 @@ fn results_json(spot: &Spot) -> Value {
         "pot_value": spot.scale,
         "algorithm": if spot.fast { "theta" } else { "pio" },
         "iterations": spot.iterations,
+        "isomorphic": spot.engine.is_isomorphic().unwrap_or(false),
     })
 }
 
@@ -918,7 +982,7 @@ fn resolve(spot: &mut Spot, line: &str) -> Result<(String, Vec<String>), String>
     for raw in line.split([',', '/', '>']).map(str::trim).filter(|s| !s.is_empty()) {
         let t = raw.to_ascii_lowercase().split_whitespace().collect::<Vec<_>>().join(" ");
         let kind = spot.node(&path)?;
-        let children = spot.engine.children(&path)?;
+        let children = spot.children(&path)?;
         let choose = |m: &str| -> Result<String, String> { Ok(m.to_string()) };
         let next: String = match &kind {
             NodeKind::Chance { .. } => children
@@ -1015,8 +1079,7 @@ fn mean(values: &[f64], weights: &[f64], idx: &[usize]) -> Option<f64> {
 
 /// One player's range, EVs and equities at a node.
 fn player_view(spot: &mut Spot, who: usize, path: &str) -> Value {
-    let name = if who == 0 { "OOP" } else { "IP" };
-    let range = row(&spot.engine.rows(&format!("show_range {name} {path}")), 0).unwrap_or_else(|| vec![0.0; NUM_COMBOS]);
+    let range = row(&spot.range(who, path), 0).unwrap_or_else(|| vec![0.0; NUM_COMBOS]);
     // Under a payout model (ICM, bounties) the engine's own reader gives EVs in payout units;
     // calc_ev (Pio's reader) is in chips.
     let ev_rows = if spot.general {
@@ -1025,9 +1088,9 @@ fn player_view(spot: &mut Spot, who: usize, path: &str) -> Value {
             vec![ev, m]
         })
     } else {
-        spot.engine.rows(&format!("calc_ev {name} {path}"))
+        spot.chip_ev(who, path)
     };
-    let eq_rows = spot.engine.rows(&format!("calc_eq_node {name} {path}"));
+    let eq_rows = spot.equity(who, path);
     let all: Vec<usize> = (0..NUM_COMBOS).collect();
     let combos: f64 = range.iter().sum();
     let mut v = json!({"combos": combos});
@@ -1071,14 +1134,14 @@ fn node_report(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: boo
         NodeKind::Chance { board } => {
             out["type"] = json!("chance");
             out["board"] = json!(board);
-            out["cards"] = json!(spot.engine.children(path)?);
+            out["cards"] = json!(spot.children(path)?);
         }
         NodeKind::Decision { player, board, pot, invested } => {
             let p = *player;
             let name = if p == 0 { "OOP" } else { "IP" };
-            let children = spot.engine.children(path)?;
+            let children = spot.children(path)?;
             let actions: Vec<Value> = children.iter().map(|c| describe_action(c, p, *pot, *invested, spot.stack)).collect();
-            let strat = spot.engine.rows(&format!("show_strategy {path}"))?;
+            let strat = spot.strategy(path)?;
             if strat.len() != children.len() {
                 return Err(format!("show_strategy {path}: {} rows for {} actions", strat.len(), children.len()));
             }
@@ -1093,7 +1156,7 @@ fn node_report(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: boo
                     if spot.general {
                         spot.engine.node_evs(&child, p).ok().map(|(ev, _)| ev)
                     } else {
-                        row(&spot.engine.rows(&format!("calc_ev {name} {child}")), 0)
+                        row(&spot.chip_ev(p, &child), 0)
                     }
                 })
                 .collect();
@@ -1374,7 +1437,7 @@ fn hands_named(spot: &Spot, key: &str) -> (u8, Vec<usize>) {
 
 /// The new strategy rows of a lock and which hands it names.
 fn lock_rows(spot: &mut Spot, path: &str, a: &LockArgs, labels: &[String]) -> Result<(Vec<Vec<f64>>, Vec<bool>), String> {
-    let mut strat = spot.engine.rows(&format!("show_strategy {path}"))?;
+    let mut strat = spot.strategy(path)?;
     let n = strat.len();
     let mut named = vec![false; NUM_COMBOS];
     let report = node_report(spot, path, labels.to_vec(), true)?;
