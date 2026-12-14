@@ -11,6 +11,8 @@ use crate::tree::{build, ActionNode, Node, TreeConfig};
 use rayon::prelude::*;
 
 pub struct River {
+    /// Each player's hands sorted by strength.
+    pub order: Vec<Vec<u32>>,
     pub board: u64,
     pub strength: Vec<u16>,
     pub n_strength: usize,
@@ -30,6 +32,8 @@ pub struct Ctx {
     pub kind: Kind,
     /// 1 / number of cards that can come (52 - board - 2N), per street being dealt.
     pub zero_strength: Vec<u16>,
+    /// Hands in their own order (all strengths 0 at a fold).
+    pub natural: Vec<Vec<u32>>,
 }
 
 /// Size and cost of a solve, known before allocating it.
@@ -333,7 +337,15 @@ impl Game {
                 for &c in b {
                     m |= 1 << c;
                 }
-                River { board: m, strength, n_strength }
+                let order = hands
+                    .iter()
+                    .map(|h| {
+                        let mut v: Vec<u32> = (0..h.len() as u32).collect();
+                        v.sort_unstable_by_key(|&i| strength[h[i as usize] as usize]);
+                        v
+                    })
+                    .collect();
+                River { order, board: m, strength, n_strength }
             })
             .collect();
         let mut cache = Default::default();
@@ -342,6 +354,7 @@ impl Game {
             payoffs.push(payoff.table(key, &mut cache)?);
         }
         let folded = built.ends.iter().map(|k| k.folded.clone()).collect();
+        let natural = hands.iter().map(|h| (0..h.len() as u32).collect()).collect();
         Ok(Game {
             ctx: Ctx {
                 n,
@@ -355,6 +368,7 @@ impl Game {
                 board_mask,
                 kind,
                 zero_strength: vec![0; 1326],
+                natural,
             },
             root,
             iterations: 0,
@@ -442,6 +456,7 @@ impl Game {
             table: &table,
             folded: &folded,
             board: ctx.board_mask,
+            order: Some(&ctx.natural),
         };
         let mut out = vec![0f32; ctx.hands[p].len()];
         term.eval(if ctx.kind == Kind::Brute { Kind::Brute } else { Kind::Fast }, &mut out);
@@ -588,11 +603,11 @@ pub fn average(sum: &[f32], acts: usize, n: usize) -> Vec<f32> {
 
 fn terminal(ctx: &Ctx, t: &crate::tree::TerminalNode, trav: usize, reach: &[Vec<f32>], out: &mut [f32], board: u64) {
     let refs: Vec<&[f32]> = reach.iter().map(|v| v.as_slice()).collect();
-    let (strength, ns) = if t.river == u32::MAX {
-        (&ctx.zero_strength[..], 1)
+    let (strength, ns, order) = if t.river == u32::MAX {
+        (&ctx.zero_strength[..], 1, Some(&ctx.natural[..]))
     } else {
         let r = &ctx.rivers[t.river as usize];
-        (&r.strength[..], r.n_strength)
+        (&r.strength[..], r.n_strength, Some(&r.order[..]))
     };
     let term = Terminal {
         trav,
@@ -603,6 +618,7 @@ fn terminal(ctx: &Ctx, t: &crate::tree::TerminalNode, trav: usize, reach: &[Vec<
         table: &ctx.payoffs[t.pay as usize],
         folded: &ctx.folded[t.pay as usize],
         board,
+        order,
     };
     term.eval(ctx.kind, out);
 }

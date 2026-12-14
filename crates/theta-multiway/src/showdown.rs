@@ -41,6 +41,8 @@ pub struct Terminal<'a> {
     pub folded: &'a [bool],
     /// Cards on the board (bit mask).
     pub board: u64,
+    /// Each player's hands sorted by strength on this river (None: sorted here).
+    pub order: Option<&'a [Vec<u32>]>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -266,22 +268,20 @@ impl Terminal<'_> {
         let rk = if two { self.scatter(k) } else { vec![] };
         let st = |c: u16| self.strength[c as usize];
         let sorted = |p: usize| -> Vec<u32> {
-            let mut v: Vec<u32> = (0..self.hands[p].len() as u32).filter(|&i| p == self.trav || self.reach[p][i as usize] != 0.0).collect();
-            v.sort_unstable_by_key(|&i| st(self.hands[p][i as usize]));
-            v
+            let keep = |i: &u32| p == self.trav || self.reach[p][*i as usize] != 0.0;
+            match self.order {
+                Some(o) => o[p].iter().copied().filter(keep).collect(),
+                None => {
+                    let mut v: Vec<u32> = (0..self.hands[p].len() as u32).filter(keep).collect();
+                    v.sort_unstable_by_key(|&i| st(self.hands[p][i as usize]));
+                    v
+                }
+            }
         };
         let tj = sorted(j);
         let tk = if two { sorted(k) } else { vec![] };
         let ti = sorted(self.trav);
         let need: [[bool; 3]; 3] = std::array::from_fn(|x| std::array::from_fn(|y| w[x][y] != 0.0));
-        let only_all = (0..3).all(|x| (0..3).all(|y| !need[x][y] || (x == 2 && y == 2)));
-        let shape = if (0..3).all(|x| (0..2).all(|y| !need[x][y])) {
-            1
-        } else if (0..2).all(|x| (0..3).all(|y| !need[x][y])) {
-            2
-        } else {
-            0
-        };
         // Running sums: [class][card or 52], class 0 = weaker (L), 1 = not stronger (T), 2 = all (A).
         let mut aj = [[0f64; 53]; 3];
         let mut ak = [[0f64; 53]; 3];
@@ -349,6 +349,19 @@ impl Terminal<'_> {
                 qk += 1;
             }
             let s = s as usize;
+            let mut dot = [[0f64; 3]; 3];
+            if two {
+                for y in 0..52usize {
+                    if board >> y & 1 != 0 {
+                        continue;
+                    }
+                    for x in 0..3 {
+                        for z in 0..3 {
+                            dot[x][z] += aj[x][y] * ak[z][y];
+                        }
+                    }
+                }
+            }
             for &hi in &ti[g0..g1] {
                 let ch = hands[hi as usize] as usize;
                 let (h1, h2) = cc[ch];
@@ -367,58 +380,38 @@ impl Terminal<'_> {
                     muk[x] = ak[x][52] - ak[x][h1] - ak[x][h2] + if x >= 1 { rk[ch] } else { 0.0 };
                     dd[x] = ajk[x][52] - ajk[x][h1] - ajk[x][h2] + if x >= 1 { rj[ch] * rk[ch] } else { 0.0 };
                 }
+                // sum[x][z] = sum over y not in h, not on the board, of (aj - ej)(ak - ek), where e are
+                // the combos {y, h1}, {y, h2} of each class: the group's dot products minus the h
+                // cards' terms, minus the corrections where some e is nonzero (skipped otherwise).
                 let mut sum = [[0f64; 3]; 3];
-                if only_all {
-                    // Fold terminals and the like: only the all/all mass is needed.
-                    let mut s22 = 0.0;
-                    for y in 0..52usize {
-                        if y == h1 || y == h2 || board >> y & 1 != 0 {
-                            continue;
-                        }
-                        let q1 = ct[y][h1] as usize;
-                        let q2 = ct[y][h2] as usize;
-                        s22 += (aj[2][y] - rj[q1] - rj[q2]) * (ak[2][y] - rk[q1] - rk[q2]);
+                for x in 0..3 {
+                    for z in 0..3 {
+                        sum[x][z] = dot[x][z] - aj[x][h1] * ak[z][h1] - aj[x][h2] * ak[z][h2];
                     }
-                    out[hi as usize] = (w[2][2] * (muj[2] * muk[2] - s22 + dd[2])) as f32;
-                    continue;
                 }
+                let (cth1, cth2) = (&ct[h1], &ct[h2]);
                 for y in 0..52usize {
                     if y == h1 || y == h2 || board >> y & 1 != 0 {
                         continue;
                     }
-                    let q1 = ct[y][h1] as usize;
-                    let q2 = ct[y][h2] as usize;
-                    let (s1, s2) = (self.strength[q1] as usize, self.strength[q2] as usize);
-                    // Class of the combos {y, h1}, {y, h2}: 0 weaker, 1 tie, 2 stronger.
-                    let c1 = if s1 < s { 0 } else if s1 == s { 1 } else { 2 };
-                    let c2 = if s2 < s { 0 } else if s2 == s { 1 } else { 2 };
-                    let mut vj = [0f64; 3];
-                    let mut vk = [0f64; 3];
-                    for x in 0..3 {
-                        let in1 = (c1 <= x) as u8 as f64;
-                        let in2 = (c2 <= x) as u8 as f64;
-                        vj[x] = aj[x][y] - in1 * rj[q1] - in2 * rj[q2];
-                        vk[x] = ak[x][y] - in1 * rk[q1] - in2 * rk[q2];
+                    let (q1, q2) = (cth1[y] as usize, cth2[y] as usize);
+                    let (a1, a2, b1, b2) = (rj[q1], rj[q2], rk[q1], rk[q2]);
+                    if a1 == 0.0 && a2 == 0.0 && b1 == 0.0 && b2 == 0.0 {
+                        continue;
                     }
-                    match shape {
-                        // k folded: only the "all" column.
-                        1 => {
-                            for x in 0..3 {
-                                sum[x][2] += vj[x] * vk[2];
-                            }
-                        }
-                        // j folded: only the "all" row.
-                        2 => {
-                            for z in 0..3 {
-                                sum[2][z] += vj[2] * vk[z];
-                            }
-                        }
-                        _ => {
-                            for x in 0..3 {
-                                for z in 0..3 {
-                                    sum[x][z] += vj[x] * vk[z];
-                                }
-                            }
+                    let (s1, s2) = (self.strength[q1] as usize, self.strength[q2] as usize);
+                    let mut ej = [0f64; 3];
+                    let mut ek = [0f64; 3];
+                    for x in 0..3 {
+                        let in1 = if x == 2 { true } else { s1 < s + x };
+                        let in2 = if x == 2 { true } else { s2 < s + x };
+                        let (i1, i2) = (in1 as u8 as f64, in2 as u8 as f64);
+                        ej[x] = i1 * a1 + i2 * a2;
+                        ek[x] = i1 * b1 + i2 * b2;
+                    }
+                    for x in 0..3 {
+                        for z in 0..3 {
+                            sum[x][z] -= aj[x][y] * ek[z] + ej[x] * ak[z][y] - ej[x] * ek[z];
                         }
                     }
                 }

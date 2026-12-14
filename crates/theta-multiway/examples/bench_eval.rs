@@ -26,6 +26,7 @@ fn main() {
         table: &g.ctx.payoffs[pi],
         folded: &g.ctx.folded[pi],
         board: bm,
+        order: None,
     };
     let n = g.ctx.hands[0].len();
     println!("hands per player: {:?}", g.ctx.hands.iter().map(|h| h.len()).collect::<Vec<_>>());

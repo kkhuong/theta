@@ -66,6 +66,7 @@ fn check_evaluators(args: Value, expect_separable: Option<bool>) {
                 table: pay,
                 folded,
                 board: bm,
+                order: None,
             };
             let n = hands[trav].len();
             let mut brute = vec![0f32; n];
