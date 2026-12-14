@@ -1,1 +1,25 @@
 realization round 1: spot 1/7 [F, F, F, F, F, F, C0.5, X] pot 3.04bb spr 6.21 freq 0.1159: R 1.028/0.961 (430.4s, 1.20% pot)
+realization round 1: spot 2/7 [F, F, F, F, R2, F, F, C1] pot 5.54bb spr 3.23 freq 0.0444: R 1.148/0.720 (355.4s, 1.65% pot)
+realization round 1: spot 3/7 [F, F, F, R2, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0386: R 1.147/0.708 (359.6s, 1.48% pot)
+realization round 1: spot 4/7 [F, F, R2, F, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0343: R 1.147/0.700 (305.0s, 1.47% pot)
+realization round 1: spot 5/7 [F, R2, F, F, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0336: R 1.151/0.685 (282.8s, 1.54% pot)
+realization round 1: spot 6/7 [R2, F, F, F, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0329: R 1.157/0.670 (300.2s, 1.51% pot)
+realization round 1: spot 7/7 [F, F, F, F, F, R2, F, C1] pot 5.54bb spr 3.23 freq 0.0211: R 1.138/0.750 (334.9s, 1.40% pot)
+     2444.58 real     18772.72 user        94.22 sys
+          4330831872  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+             1514688  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                  28  voluntary context switches
+            10201296  involuntary context switches
+     171293452749991  instructions retired
+      49595726454047  cycles elapsed
+          4441230936  peak memory footprint

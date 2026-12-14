@@ -1,12 +1,11 @@
 //! Times one heads-up realization solve: a 20bb single-raised pot, BB (wide) vs CO (30 %).
-use theta_core::hands::{combos, NUM_CLASSES};
+//! `probe [flops]`; env BETS (theta_realize::Bets as JSON), FLOOR, TARGET (% pot).
+use theta_core::hands::NUM_CLASSES;
 use theta_realize::*;
 
 fn main() {
     let n: usize = std::env::args().nth(1).and_then(|s| s.parse().ok()).unwrap_or(8);
     // Rank classes by a crude strength: high card ranks, pairs first.
-    let t = combos();
-    let _ = t;
     let strength = |c: usize| {
         let (r, col) = (c / 13, c % 13);
         let (hi, lo) = (r.max(col), r.min(col));

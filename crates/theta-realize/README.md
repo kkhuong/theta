@@ -35,8 +35,8 @@ equity-realization ("EQR") preflop models work:
 
 ## Limits
 
-- **Validation (results/realize_2026-12-14): not yet better than the bucket model.** On 8-max 20bb ChipEV with 8
-  flops per spot and 2 rounds the BB defends 44-55 % (Octopi 66-69 %, bucket model 61-67 %). Likely causes there:
+- **Validation (results/realize_2026-12-14): not yet better than the bucket model.** On 8-max 20bb ChipEV the BB defends
+  44-55 % (8 flops, 2 rounds) or 49-64 % (25 flops, 1 round); Octopi 66-69 %, bucket model 61-67 %. Likely causes there:
   per-class noise from few flops, rounds that do not converge, the small tree, the 3-way fallback.
 - Heads-up ends only are solved exactly. Three-way pots use the heads-up kind means (theta-multiway's 3-way flop
   trees are too large to solve per preflop spot within a preflop run).

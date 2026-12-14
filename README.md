@@ -70,7 +70,8 @@ available to agents with the same arguments. Guides: [docs/USAGE.md](docs/USAGE.
   (the tests use it); otherwise the quirks are fixed. See `crates/theta-core/src/compat.rs`.
 - **Data files** (preflop equity tables, card abstractions) come from HRC and Pio and ship with theta. The seven-card
   evaluator table is generated at build time.
-- **Speed:** all cores by default; Monte Carlo and postflop solves take `threads` and a memory budget.
+- **Speed and memory:** all cores by default (`THETA_THREADS` or `threads` per call to use fewer); postflop and Monte Carlo solves bigger than
+  half the free memory are refused before they start (`THETA_MEMORY_MB` or `memory_mb` to change). See docs/USAGE.md §15.
 
 ## Repository
 

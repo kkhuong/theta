@@ -272,14 +272,9 @@ pie-rs claimed bit-identical results on every platform. What holds in theta:
    costs speed in its hot loop. The better fix is a correctly rounded `exp` (CORE-MATH's algorithm, reported close to
    system-libm speed): a correctly rounded result is the same on every machine by definition. The postflop `powf`
    runs once per iteration, so `libm::pow` costs nothing there.
-2. **Use the P cores and the E cores fully in Monte Carlo.** `McSolver::run_parallel` gives every thread the same
-   number of deals. On Apple silicon the 5 P cores finish first and sit idle while the 6 E cores finish theirs.
-   Handing out deals in batches from an atomic counter (as `nash.rs` does for end values) fixes that. The result
-   is already timing-dependent with more than one thread (lock-free shared regrets), so nothing repeatable is
-   lost; `threads: 1` stays exact. If an E core does half a P core's work, the static split takes 1/11 / 0.5 = 0.18 of
-   the single-P-core time and a shared counter 1/(5 + 6 x 0.5) = 0.125: about 30% less wall time on an M3 Pro.
-   Not measured tonight (the machine was oversubscribed by the other streams); measure 5 vs 11 threads on a
-   quiet machine first.
+2. ~~Use the P cores and the E cores fully in Monte Carlo~~ (done 2026-12-14: `McSolver::run_parallel` hands out
+   1024 deals at a time from an atomic counter; one thread deals exactly what it dealt before. Measurements in
+   `results/perf2_2026-12-14.md`).
 3. **x86_64 release builds with FMA.** Ship x86_64 binaries built with `-C target-cpu=x86-64-v3` (Intel Haswell 2013+,
    AMD Excavator/Zen 2015+; not some Atom / Pentium / Celeron), or detect at run time (`is_x86_feature_detected!("fma")` with
    `#[target_feature(enable = "fma,avx2")]` copies of the hot postflop loop). The baseline build calls libc
