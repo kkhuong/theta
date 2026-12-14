@@ -13,6 +13,8 @@ theta-library = { path = "../theta-library" }
 theta-upi = { path = "../theta-upi" }
 # Multiway (3-4 player) exact postflop: theta_multiway::solve(JSON), as postflop_solve_multiway.
 theta-multiway = { path = "../theta-multiway" }
+# Equity realization from exact postflop solves: nash with postflop {"type": "realization"}.
+theta-realize = { path = "../theta-realize" }
 serde = { version = "1", features = ["derive"] }
 # preserve_order: schemas and results keep the order they are written in.
 serde_json = { version = "1", features = ["preserve_order"] }

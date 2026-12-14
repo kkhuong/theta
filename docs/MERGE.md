@@ -43,6 +43,10 @@ hiros-rs's notes on Pio internals (`../hiros-rs/re/NOTES.md`) are a read-only re
    them like pie's preflop ones. `theta` and `theta-upi` binaries both stay.
 5. **Exact postflop in preflop.** Realisation table from many exact solves; pie's Monte Carlo preflop uses it instead
    of the 1024/256/256 bucket abstraction (README plan, steps 3–4).
+   - First version (2026-12-14, stream W7): crate `theta-realize` and `nash` `postflop: {"type": "realization"}`: per
+     heads-up flop-seeing end, exact theta-postflop solves on weighted flops with the preflop ranges give each hand
+     class its postflop minus check-down EV; the Monte Carlo solver (`mc::realization` hook) adds it per deal; 2
+     rounds. 3-way pots: heads-up kind means. Validation: `results/realize_2026-12-14`.
 6. **Benchmarks** against Octopi and GTOW, and the referee re-run with a richer tree.
 
 ## Keeping in step with pie-rs and hiros-rs

@@ -152,6 +152,32 @@ simple postflop bet rules.
 - Results vary by about one point per action at 100M hands.
 - `save` writes a `.hrcz`; `load`, `subtree_from`, `line_stats`, `bunching` and the exports read it (section 12).
 
+**Exact postflop values instead of buckets** (`postflop: {"type": "realization"}`, CLI `--postflop realization`):
+the tree has no betting after the flop, and a pot that two players see the flop of with chips behind is valued by
+exact heads-up postflop solves (theta-postflop) with the ranges the preflop solution brings there: each hand class gets
+its postflop EV minus its check-down EV as a share of the pot (its equity realization). The preflop solve runs,
+the values are computed from its ranges, and it runs again, `rounds` times, then the final `iterations` deals. Works
+with a tree script too (its postflop functions are then not used).
+
+    theta --json call nash '{"stacks":[20,20,20,20,20,20,20,20],"big_blind":1,"small_blind":0.5,"ante":0.125,
+      "tree":{"type":"script","source":"..."},"engine":"monte_carlo","iterations":100000000,
+      "postflop":{"type":"realization","flops":8,"rounds":2,"round_iterations":50000000}}'
+    theta nash --engine mc --tree-script octopi.js --postflop realization --postflop-settings '{"flops":8}' ...
+
+- Settings: `flops` per spot (default 8, drawn by weight from 44 flop classes; 44 = all), `rounds` (2),
+  `round_iterations` (deals before each table computation; default `iterations`), `bets` (postflop tree of the
+  solves: `{"flop":[33],"turn":[75],"river":[],"raise":[],"allin":true,"cap":2}` by default, % of the pot),
+  `target_pct` (2) / `max_iterations` (60) per solve, `min_frequency` (0.002: rarer ends take the mean table of their
+  kind), `floor` (0.002: every combo gets a postflop value), `cache_dir` (default `~/.cache/theta/realize`; a repeat
+  run with the same hand, tree, model and settings reads the tables and skips the solves; `""` for no cache).
+- The output has `realization.rounds[]`: per end its players, pot, SPR, frequency, where its table came from
+  (`solved`, `cached`, `kind mean`, `kind mean (multiway)`, `check-down`), and per player the check-down and postflop
+  share of the pot and `R`.
+- Pots of three or more players take the mean tables of the solved heads-up ends (out of position or last to act,
+  by stack-to-pot ratio). Chip EV is exact; with ICM or bounties the pot share is applied in the model's units.
+- Cost: one exact solve per flop per heads-up end above `min_frequency` (8-max 20bb: about ten ends, a few minutes
+  per round on the M3 Pro). Results: `results/realize_2026-12-14`. Details: `crates/theta-realize/README.md`.
+
 Reference: [solver reference](reference/solver.md), "Monte Carlo engine" and "Card abstractions".
 
 ## 9. Heads-up postflop solving

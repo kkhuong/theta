@@ -139,6 +139,7 @@ pub(crate) fn postflop_schema() -> Value {
             {"type": "object", "additionalProperties": false, "required": ["type"], "title": "Off", "properties": {"type": {"const": "off"}}},
             {"type": "object", "additionalProperties": false, "required": ["type"], "title": "Simple", "properties": basic},
             {"type": "object", "additionalProperties": false, "required": ["type"], "title": "Advanced", "properties": general},
+            realization_schema(),
         ]
     })
 }
@@ -180,4 +181,62 @@ mod tests {
             assert_eq!(spelled.into_rules().unwrap(), plain.into_rules().unwrap(), "{kind}");
         }
     }
+}
+
+/// `postflop: {"type": "realization"}`: exact postflop values at the flop (theta-realize).
+fn realization_schema() -> Value {
+    json!({
+        "type": "object", "additionalProperties": false, "required": ["type"], "title": "Realization (exact postflop)",
+        "description": "Monte Carlo engine, also with a tree script (its postflop functions are then not used): no \
+                        betting after the flop in the tree; a pot that two players see the flop of with chips behind \
+                        is valued by exact heads-up postflop solves (theta-postflop) on a weighted set of flops, with \
+                        the ranges the preflop solution brings there. Each hand class gets its postflop EV minus its \
+                        check-down EV (share of the pot); the solve runs again with these values, rounds times, then \
+                        the final sampling. Pots of three or more players, and heads-up ends reached less often than min_frequency, take \
+                        the mean table of the solved heads-up ends of the same kind (out of position or last to act, \
+                        stack-to-pot class). Chip EV is exact; \
+                        other equity models use the share of the pot in the model's units (linearised).",
+        "properties": {
+            "type": {"const": "realization"},
+            "flops": {"type": "integer", "minimum": 1, "maximum": 44, "default": 8,
+                      "description": "Flops per spot, drawn in proportion to their weight from the 44 flop classes of \
+                                      theta's referee set (44: all of them, weighted)."},
+            "rounds": {"type": "integer", "minimum": 0, "default": 2,
+                       "description": "Times the tables are computed from the current preflop ranges (0: check-down)."},
+            "round_iterations": {"type": "integer", "minimum": 0,
+                                 "description": "Deals sampled before each table computation (default: iterations). \
+                                                 The final sampling has iterations deals."},
+            "bets": {"type": "object", "additionalProperties": false,
+                     "description": "Bet tree of the postflop solves, both players: sizes in % of the pot.",
+                     "properties": {
+                         "flop": {"type": "array", "items": {"type": "number"}, "default": [33]},
+                         "turn": {"type": "array", "items": {"type": "number"}, "default": [75]},
+                         "river": {"type": "array", "items": {"type": "number"}, "default": [], "description": "Empty with allin: the river is check or all-in."},
+                         "raise": {"type": "array", "items": {"type": "number"}, "default": [],
+                                   "description": "% of the pot after calling; empty: all-in is the only raise."},
+                         "allin": {"type": "boolean", "default": true},
+                         "cap": {"type": "integer", "minimum": 1, "default": 2, "description": "Bets and raises per street."}
+                     }},
+            "target_pct": {"type": "number", "exclusiveMinimum": 0, "default": 2.0,
+                           "description": "Each postflop solve stops at this exploitability (% of the pot) ..."},
+            "max_iterations": {"type": "integer", "minimum": 20, "default": 60, "description": "... or after this many iterations."},
+            "min_frequency": {"type": "number", "minimum": 0, "default": 0.002,
+                              "description": "Ends reached in fewer deals than this share are not solved: they take the \
+                                              mean table of the solved ends with the same role (in or out of position) \
+                                              and stack-to-pot class."},
+            "floor": {"type": "number", "minimum": 0, "maximum": 1, "default": 0.002,
+                      "description": "Every combo enters the solved ranges with at least this weight, so that hands \
+                                      that do not reach the end yet still get a postflop value."},
+            "max_spots": {"type": "integer", "minimum": 0, "default": 16,
+                          "description": "At most this many heads-up ends are solved per round, the most frequent; \
+                                          the others take the mean table of their kind."},
+            "damping": {"type": "number", "minimum": 0, "maximum": 0.95, "default": 0,
+                        "description": "From the second round on, each end's table is (1 - damping) x the new one + damping x \
+                                        the previous round's: damps swings between rounds."},
+            "cache_dir": {"type": "string",
+                          "description": "Where the tables of each round are kept, keyed by the hand, tree, model and \
+                                          these settings; a run with the same ones reads them instead of solving \
+                                          (default ~/.cache/theta/realize; \"\" for none)."}
+        }
+    })
 }

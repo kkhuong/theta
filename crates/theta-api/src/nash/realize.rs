@@ -1,0 +1,116 @@
+//! `nash` with `postflop: {"type": "realization"}`: the Monte Carlo solver with exact postflop
+//! values at the flop (theta-realize). The tree has no betting after the flop; before the final
+//! sampling, `rounds` times: sample, compute the realization tables from the ranges reached
+//! (exact heads-up postflop solves), give them to the solver and forget the strategy sums.
+
+use super::McOptions;
+use serde_json::{json, Value};
+use std::path::PathBuf;
+use std::sync::Arc;
+use theta_core::mc::{McSolver, NodeKind};
+
+#[derive(Clone)]
+pub(crate) struct RealizeOptions {
+    pub settings: theta_realize::Settings,
+    pub rounds: usize,
+    /// Deals before each table computation (default: `iterations`).
+    pub round_iterations: Option<u64>,
+    /// Where tables are cached; default `~/.cache/theta/realize`, `""` for none.
+    pub cache_dir: Option<String>,
+}
+
+fn cache_dir(given: &Option<String>) -> Option<PathBuf> {
+    match given.as_deref() {
+        Some("") => None,
+        Some(dir) => Some(PathBuf::from(dir)),
+        None => std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache/theta/realize")),
+    }
+}
+
+/// What identifies a calculation's tables: the hand, the tree, the equity model and the settings.
+fn cache_key(solver: &McSolver, r: &RealizeOptions, a: &McOptions) -> String {
+    let s = &solver.setup;
+    let mut text = format!(
+        "v1|{:?}|{}|{}|{}|{:?}|{:?}|{}|{}|{:?}|{}|",
+        s.stacks,
+        s.big_blind,
+        s.small_blind,
+        s.ante,
+        s.ante_type,
+        solver.valuation.model,
+        serde_json::to_string(&r.settings).unwrap_or_default(),
+        r.round_iterations.unwrap_or(a.iterations),
+        a.threads == 1,
+        a.seed,
+    );
+    for node in &solver.nodes {
+        if let NodeKind::End(end) = &node.kind {
+            if end.players.len() > 1 {
+                text.push_str(&node.path_string());
+                text.push('|');
+            }
+        }
+    }
+    theta_realize::key_of(&text)
+}
+
+/// Runs the rounds that set `solver`'s realization; the caller then samples the final round.
+/// Returns the report of every round.
+pub(crate) fn prepare(a: &McOptions, r: &RealizeOptions, solver: &mut McSolver) -> Result<Value, String> {
+    let deals = r.round_iterations.unwrap_or(a.iterations);
+    let dir = cache_dir(&r.cache_dir);
+    let key = cache_key(solver, r, a);
+    let threads = match a.threads {
+        0 => std::thread::available_parallelism().map_or(1, |t| t.get()),
+        t => t,
+    };
+    let mut rounds = Vec::new();
+    let mut previous = theta_realize::Tables::new();
+    let mut text = String::new();
+    for round in 1..=r.rounds {
+        let started = std::time::Instant::now();
+        let cache = dir.as_ref().map(|d| theta_realize::cache_path(d, &key, round));
+        // A round whose tables are cached needs no sampling: they do not depend on it here.
+        let cached = cache.as_ref().is_some_and(|c| c.exists());
+        if !cached && deals > 0 {
+            if threads == 1 {
+                solver.run(deals);
+            } else {
+                solver.run_parallel(deals, threads, a.seed.wrapping_add(round as u64 * 0x9e37_79b9));
+            }
+        }
+        let sampled = started.elapsed().as_secs_f64();
+        let mut progress = |line: &str| eprintln!("{line}");
+        let (table, report, tables) =
+            theta_realize::compute(solver, &r.settings, round, cache.as_deref(), &previous, &mut progress)?;
+        previous = tables;
+        solver.set_realization(Some(Arc::new(table)));
+        // The strategies learnt so far valued the flop otherwise: their averages start again,
+        // the regrets carry on.
+        for node in &mut solver.nodes {
+            if let NodeKind::Decision(d) = &mut node.kind {
+                d.reset(false);
+            }
+        }
+        text.push_str(&format!(
+            "realization round {round}: {} heads-up ends solved exactly ({:.1}% of the flops seen), {} postflop solves, \
+             sampling {:.1} s, tables {:.1} s{}\n",
+            report.solved,
+            report.solved_share * 100.0,
+            report.postflop_solves,
+            sampled,
+            report.seconds,
+            if cached { " (cached)" } else { "" }
+        ));
+        let mut value = serde_json::to_value(&report).map_err(|e| e.to_string())?;
+        value["sampling_seconds"] = json!(sampled);
+        value["cached"] = json!(cached);
+        rounds.push(value);
+    }
+    Ok(json!({
+        "settings": r.settings,
+        "rounds": rounds,
+        "cache": dir.map(|d| theta_realize::cache_path(&d, &key, 0).display().to_string().replace("-r0.json", "-r*.json")),
+        "text": text,
+    }))
+}

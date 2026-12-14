@@ -42,6 +42,7 @@ pub mod progress;
 pub mod linestats;
 pub mod playout;
 mod prune;
+pub mod realization;
 mod ranges;
 mod saved;
 mod view;
@@ -1278,11 +1279,17 @@ pub struct McSolver {
     /// Set for a calculation that starts after the flop: hands come from
     /// ranges and part of the board is given.
     dealer: Option<RangeDealer>,
+    /// Equity realization at the flop (theta-realize; `None`: check-down). See [`realization`].
+    realization: Option<std::sync::Arc<realization::Realization>>,
 }
 
 /// The stores of a whole hand: [`StoreKind::BucketSums`] preflop,
 /// [`StoreKind::NodeSums`] after the flop.
 const WHOLE_HAND: [StoreKind; 4] = [StoreKind::BucketSums, StoreKind::NodeSums, StoreKind::NodeSums, StoreKind::NodeSums];
+
+/// Deals a thread of [`McSolver::run_parallel`] takes from the shared counter at a time: a few
+/// milliseconds of work, so the counter costs nothing and the threads finish together.
+const DEAL_BATCH: u64 = 1024;
 
 impl McSolver {
     /// Builds the tree. `max_active` is the number of players allowed in a
@@ -1328,7 +1335,7 @@ impl McSolver {
             return Err("nobody has a decision in this hand".into());
         }
         let solver =
-            McSolver { ev_sum: vec![0.0; n], setup, valuation, nodes, abstraction, sampling, iterations: 0, rng, dealer: None };
+            McSolver { ev_sum: vec![0.0; n], setup, valuation, nodes, abstraction, sampling, iterations: 0, rng, dealer: None, realization: None };
         Ok((solver, map))
     }
 
@@ -1480,7 +1487,7 @@ impl McSolver {
         if nodes[0].decision().is_none() {
             return Err("nobody has a decision in this hand".into());
         }
-        Ok(McSolver { ev_sum: vec![0.0; n], setup, valuation, nodes, abstraction, sampling, iterations: 0, rng, dealer: None })
+        Ok(McSolver { ev_sum: vec![0.0; n], setup, valuation, nodes, abstraction, sampling, iterations: 0, rng, dealer: None, realization: None })
     }
 
     /// Runs `iterations` sampled deals on the calling thread. With the same
@@ -1505,22 +1512,35 @@ impl McSolver {
     /// Runs `iterations` deals spread over `threads` threads that update the
     /// same regrets, as HRC does. Fast, but the result depends on how the
     /// threads interleave.
+    ///
+    /// The deals are handed out in batches of [`DEAL_BATCH`] from a shared
+    /// counter, so fast cores (Apple silicon's performance cores) take more
+    /// of them than slow ones instead of waiting for them. Each thread keeps
+    /// its own generator (`Rng::for_worker(seed, t)`), so one thread deals
+    /// exactly the sequence it dealt before the batches.
     pub fn run_parallel(&mut self, iterations: u64, threads: usize, seed: u64) {
         let n = self.setup.players();
-        let threads = threads.max(1) as u64;
+        let threads = (threads.max(1) as u64).min(iterations.div_ceil(DEAL_BATCH).max(1));
         let this = &*self;
         let index = WalkIndex::new(&this.nodes);
         let index = index.as_ref();
+        let next = AtomicU64::new(0);
+        let next = &next;
         let sums: Vec<Vec<f64>> = std::thread::scope(|scope| {
             let handles: Vec<_> = (0..threads)
                 .map(|t| {
                     scope.spawn(move || {
-                        let share = iterations / threads + u64::from(t < iterations % threads);
                         let mut worker =
                             Worker { rng: Rng::for_worker(seed, t), buffer: vec![0.0; 1024], hands: vec![0; n] };
                         let mut sums = vec![0.0; n];
-                        for _ in 0..share {
-                            this.iterate(index, &mut worker, &mut sums);
+                        loop {
+                            let start = next.fetch_add(DEAL_BATCH, Ordering::Relaxed);
+                            if start >= iterations {
+                                break;
+                            }
+                            for _ in start..(start + DEAL_BATCH).min(iterations) {
+                                this.iterate(index, &mut worker, &mut sums);
+                            }
                         }
                         sums
                     })
@@ -1550,11 +1570,35 @@ impl McSolver {
             Some(ix) => self.walk_all_ix(ix, worker, &mut deal, 0, 0),
             None => self.walk_all(worker, &mut deal, 0, 0),
         };
+        let end_index = end;
         let NodeKind::End(end) = &self.nodes[end].kind else { unreachable!() };
-        for (sum, value) in sums.iter_mut().zip(end.equity(outcome)) {
-            *sum += value;
+        for (player, (sum, value)) in sums.iter_mut().zip(end.equity(outcome)).enumerate() {
+            *sum += value + self.realized(end_index, player, &deal);
         }
     }
+
+    // ---- equity realization hook (theta-realize, `mc::realization`) ----
+
+    /// What postflop play adds to `player`'s value at end `index` on this deal (0 without a
+    /// [`realization::Realization`]).
+    #[inline]
+    fn realized(&self, index: usize, player: usize, deal: &Deal) -> f64 {
+        match (&self.realization, &deal.buckets[0]) {
+            (Some(r), Some(classes)) => r.adjust(index, player, classes),
+            _ => 0.0,
+        }
+    }
+
+    /// Sets (or with `None` removes) the equity realization of the ends that see a flop.
+    pub fn set_realization(&mut self, realization: Option<std::sync::Arc<realization::Realization>>) {
+        self.realization = realization;
+    }
+
+    pub fn realization(&self) -> Option<&realization::Realization> {
+        self.realization.as_deref()
+    }
+
+    // ---- end of the realization hook ----
 
     /// Hole cards for every player, then flop, turn and river (`lu`).
     fn deal(worker: &mut Worker) -> [u64; 4] {
@@ -1636,10 +1680,10 @@ impl McSolver {
         for a in 0..n {
             let value = if a == sampled {
                 reached = self.walk_all(worker, deal, d.children[a], below);
-                self.equity_at(reached, d.actor)
+                self.equity_at(reached, d.actor, deal)
             } else if a == 0 && d.check_continues && worker.rng.next_double() < 0.01 {
                 let other = self.walk_all(worker, deal, d.children[a], below);
-                self.equity_at(other, d.actor)
+                self.equity_at(other, d.actor, deal)
             } else {
                 self.walk_one(worker, deal, d.children[a], d.actor, 0, 0.0, below)
             };
@@ -1649,9 +1693,9 @@ impl McSolver {
         reached
     }
 
-    fn equity_at(&self, (end, outcome): (usize, usize), player: usize) -> f64 {
-        let NodeKind::End(end) = &self.nodes[end].kind else { unreachable!() };
-        end.equity(outcome)[player]
+    fn equity_at(&self, (index, outcome): (usize, usize), player: usize, deal: &Deal) -> f64 {
+        let NodeKind::End(end) = &self.nodes[index].kind else { unreachable!() };
+        end.equity(outcome)[player] + self.realized(index, player, deal)
     }
 
     /// EV of `player` below a node, with the others following their
@@ -1672,7 +1716,7 @@ impl McSolver {
         let d = match &self.nodes[index].kind {
             NodeKind::End(end) => {
                 let outcome = if end.players.len() > 1 { end.outcome(deal.strength()) } else { 0 };
-                return end.equity(outcome)[player];
+                return end.equity(outcome)[player] + self.realized(index, player, deal);
             }
             NodeKind::Decision(d) => d,
         };
@@ -1736,10 +1780,10 @@ impl McSolver {
             let child = ix.kids[h.kids as usize + a] as usize;
             let value = if a == sampled {
                 reached = self.walk_all_ix(ix, worker, deal, child, below);
-                self.equity_at(reached, actor)
+                self.equity_at(reached, actor, deal)
             } else if a == 0 && h.flags & HOT_CHECK_CONTINUES != 0 && worker.rng.next_double() < 0.01 {
                 let other = self.walk_all_ix(ix, worker, deal, child, below);
-                self.equity_at(other, actor)
+                self.equity_at(other, actor, deal)
             } else {
                 self.walk_one_ix(ix, worker, deal, child, actor, 0, 0.0, below)
             };
@@ -1766,7 +1810,7 @@ impl McSolver {
         if h.flags & HOT_DECISION == 0 {
             let NodeKind::End(end) = &self.nodes[index].kind else { unreachable!() };
             let outcome = if end.players.len() > 1 { end.outcome(deal.strength()) } else { 0 };
-            return end.equity(outcome)[player];
+            return end.equity(outcome)[player] + self.realized(index, player, deal);
         }
         let (n, actor) = (h.actions as usize, h.actor as usize);
         let below = at + 2 * n;

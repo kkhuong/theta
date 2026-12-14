@@ -625,6 +625,7 @@ pub fn subtree_from(a: SubtreeFromArgs) -> Result<Output, String> {
         export: None,
         estimate_only: None,
         view: detail::ViewOptions::default(),
+        realize: None,
     };
     let start_text = format_path(&start);
     let mut out =

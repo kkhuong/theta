@@ -849,11 +849,13 @@ struct NashArgs {
     #[arg(long)]
     tree_settings: Option<String>,
     /// Tree from a tree-building script (JavaScript, as HRC loads them) instead of --tree and
-    /// --postflop; see "Tree scripts" in the README.
-    #[arg(long, value_name = "FILE.js", conflicts_with_all = ["tree", "postflop", "postflop_settings"])]
+    /// --postflop (except --postflop realization); see "Tree scripts" in the README.
+    #[arg(long, value_name = "FILE.js", conflicts_with_all = ["tree"])]
     tree_script: Option<String>,
-    /// With --engine mc: betting after the flop, HRC's "basic" or "general" configuration.
-    #[arg(long, value_parser = ["off", "basic", "general"], default_value = "off")]
+    /// With --engine mc: betting after the flop, HRC's "basic" or "general" configuration; or
+    /// "realization": no betting after the flop, the flop valued by exact heads-up postflop solves
+    /// (settings e.g. '{"flops":8,"rounds":2}', docs/USAGE.md section 8).
+    #[arg(long, value_parser = ["off", "basic", "general", "realization"], default_value = "off")]
     postflop: String,
     /// With --postflop: its settings as a JSON object, e.g. '{"postflop_geo":[[66],[66]]}'.
     #[arg(long)]

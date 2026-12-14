@@ -4,7 +4,7 @@ resolver = "2"
 members = [
   "crates/theta-core", "crates/theta-postflop", "crates/theta-library", "crates/theta-save", "crates/theta-script",
   "crates/theta-api", "crates/theta-cli", "crates/theta-server", "crates/theta-data", "crates/theta-update",
-  "crates/theta-upi", "crates/theta-check", "crates/theta-multiway",
+  "crates/theta-upi", "crates/theta-check", "crates/theta-multiway", "crates/theta-realize",
 ]
 exclude = ["crates/theta-desktop", "crates/theta-tracker"]
 

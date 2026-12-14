@@ -23,6 +23,7 @@ mod treeschema;
 mod detail;
 mod selection;
 mod plots;
+mod realize;
 pub mod live;
 mod session;
 pub use detail::{load_schema, schema};
@@ -573,6 +574,27 @@ enum TreeArgs {
     },
 }
 
+fn d_realize_flops() -> usize {
+    8
+}
+fn d_realize_rounds() -> usize {
+    2
+}
+fn d_realize_target() -> f64 {
+    2.0
+}
+fn d_realize_max_iterations() -> u32 {
+    60
+}
+fn d_realize_min_frequency() -> f64 {
+    0.002
+}
+fn d_realize_max_spots() -> usize {
+    16
+}
+fn d_realize_floor() -> f64 {
+    0.002
+}
 fn d_simple_sizes() -> Vec<Option<String>> {
     vec![Some("all-in".into()); 4]
 }
@@ -730,6 +752,32 @@ impl TreeArgs {
 enum PostflopArgs {
     #[default]
     Off,
+    /// No betting after the flop in the tree; a pot that sees a flop is valued by exact postflop
+    /// solves (theta-realize), recomputed from the preflop ranges for `rounds` rounds.
+    Realization {
+        #[serde(default = "d_realize_flops")]
+        flops: usize,
+        #[serde(default = "d_realize_rounds")]
+        rounds: usize,
+        #[serde(default)]
+        bets: Option<theta_realize::Bets>,
+        #[serde(default = "d_realize_target")]
+        target_pct: f64,
+        #[serde(default = "d_realize_max_iterations")]
+        max_iterations: u32,
+        #[serde(default = "d_realize_min_frequency")]
+        min_frequency: f64,
+        #[serde(default = "d_realize_floor")]
+        floor: f64,
+        #[serde(default)]
+        damping: f64,
+        #[serde(default = "d_realize_max_spots")]
+        max_spots: usize,
+        #[serde(default)]
+        round_iterations: Option<u64>,
+        #[serde(default)]
+        cache_dir: Option<String>,
+    },
     Basic {
         #[serde(default, deserialize_with = "not_null")]
         postflop_geo: Option<[Vec<f64>; 2]>,
@@ -819,9 +867,33 @@ fn sizing_pair(given: Option<[Option<String>; 2]>, default: [Option<PostflopSizi
 }
 
 impl PostflopArgs {
+    /// The settings of `postflop: realization`.
+    fn realization(&self) -> Option<realize::RealizeOptions> {
+        match self {
+            PostflopArgs::Realization { flops, rounds, bets, target_pct, max_iterations, min_frequency, floor, damping, max_spots, round_iterations, cache_dir } => {
+                Some(realize::RealizeOptions {
+                    settings: theta_realize::Settings {
+                        flops: *flops,
+                        bets: bets.clone().unwrap_or_default(),
+                        target_pct: *target_pct,
+                        max_iterations: *max_iterations,
+                        min_frequency: *min_frequency,
+                        floor: *floor,
+                        damping: *damping,
+                        max_spots: *max_spots,
+                    },
+                    rounds: *rounds,
+                    round_iterations: *round_iterations,
+                    cache_dir: cache_dir.clone(),
+                })
+            }
+            _ => None,
+        }
+    }
+
     fn into_rules(self) -> Result<PostflopRules, String> {
         Ok(match self {
-            PostflopArgs::Off => PostflopRules::Off,
+            PostflopArgs::Off | PostflopArgs::Realization { .. } => PostflopRules::Off,
             PostflopArgs::Basic {
                 postflop_geo,
                 postflop_add_flop_bet_pot,
@@ -1723,6 +1795,8 @@ struct McOptions {
     estimate_only: Option<u64>,
     /// What else to show of the decisions, and in which unit.
     view: detail::ViewOptions,
+    /// `postflop: realization`: exact postflop values at the flop (theta-realize).
+    realize: Option<realize::RealizeOptions>,
 }
 
 /// Puts a frequency lock on a decision of the Monte Carlo solver.
@@ -2087,6 +2161,7 @@ impl LoadArgs {
                 pre_hand: Some(pre_hand),
                 steps: std::mem::take(&mut self.steps),
             },
+            realize: None,
         })
     }
 }
@@ -2190,7 +2265,14 @@ fn run_monte_carlo(
         McSolver::with_postflop(setup, model, max_active, rules, postflop, a.check, abstraction, mc_sampling(a.sampling), rng);
     // A tree built with an error is some other tree: the error comes first.
     rules_error(script)?;
-    finish_monte_carlo(a, solver?, settings, None, None)
+    let Some(r) = &a.realize else { return finish_monte_carlo(a, solver?, settings, None, None) };
+    let mut solver = solver?;
+    crate::control::building_done();
+    let report = realize::prepare(a, r, &mut solver)?;
+    let mut out = finish_monte_carlo(a, solver, settings, None, None)?;
+    out.text = format!("{}{}", report["text"].as_str().unwrap_or(""), out.text);
+    out.json["realization"] = report;
+    Ok(out)
 }
 
 /// The `nash` operation with `subtree`: HRC's "postflop calculation", as
@@ -2963,14 +3045,19 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
         AlgorithmArg::FictitiousPlay => AlgorithmKind::FictitiousPlay,
         AlgorithmArg::CfrPlus => AlgorithmKind::CfrPlus { seed: a.seed },
     };
+    let realization = a.postflop.realization();
+    if realization.is_some() && a.engine != EngineArg::MonteCarlo {
+        return Err("the realization postflop model needs the monte_carlo engine".into());
+    }
     let script = a.tree.script_rules()?;
     let (rules, postflop) = match &script {
         Some(script) => {
-            if !matches!(a.postflop, PostflopArgs::Off) {
-                return Err("a tree script supplies the postflop rules too: leave \"postflop\" out".into());
+            if !matches!(a.postflop, PostflopArgs::Off | PostflopArgs::Realization { .. }) {
+                return Err("a tree script supplies the postflop rules too: leave \"postflop\" out (or give the realization model)".into());
             }
-            // The enumerated engine stops at the flop and uses the preflop functions only.
-            let postflop = if a.engine == EngineArg::MonteCarlo { script.postflop_rules() } else { PostflopRules::Off };
+            // The enumerated engine stops at the flop and uses the preflop functions only; so does the
+            // realization model, which values the flop with exact solves instead.
+            let postflop = if a.engine == EngineArg::MonteCarlo && realization.is_none() { script.postflop_rules() } else { PostflopRules::Off };
             (script.tree_rules(), postflop)
         }
         None => (a.tree.into_rules()?, a.postflop.into_rules()?),
@@ -3019,6 +3106,7 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
             export: a.export.clone(),
             estimate_only: a.estimate_only.then_some(a.estimate_limit),
             view: detail::ViewOptions { detail: a.detail.clone(), display: a.display.clone(), nodes: a.nodes.clone(), pre_hand: None, steps: a.steps.clone() },
+            realize: realization,
         };
         return run_monte_carlo(&options, setup, model, &rules, &postflop, script.as_deref()).map(Prepared::Done);
     }
