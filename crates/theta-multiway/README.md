@@ -99,8 +99,11 @@ wall time on a loaded machine is longer. A real solve is refused before allocati
   raise to that street total, `/Kh` a dealt card), `player`, `pot`, `actions`, `frequencies` (weighted by the
   acting player's range at that node, i.e. its starting range times its own strategy along the path, with
   dealt cards removed), `range_combos` (each player's range size there), and for nodes at depth <
-  `detail_depth`: `strategy` per combo (combos still in the range) and `classes` per hand class
-  (`{"AKs": {"combos": 3.2, "strategy": [...]}}`, weighted the same way).
+  `detail_depth`: `strategy` per combo (combos still in the range), `hand_ev` per combo of the acting player,
+  `classes` per hand class (`{"AKs": {"combos": 3.2, "strategy": [...], "ev": 4.1}}`, weighted the same way) and
+  `ev`: each player's expected value from this node on, over its range there, in the units of `players[].ev`
+  (chip EV: final stack minus stack at the flop). Each EV costs a traversal of the subtree, so only full
+  reports (depth < `detail_depth`, and `lines`) carry them.
 - `lines[]`: the same full report for every path in the input's `"lines": ["x-x-x-/Ah-b4", ...]`, any street
   (a chance node reports its `cards`, an end of hand `terminal`).
 - `convergence[]`: max gain per check; `iterations`, `seconds`, `cpu_seconds`, `memory_mb`,

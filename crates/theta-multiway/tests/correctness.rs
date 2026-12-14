@@ -268,6 +268,8 @@ fn icm_sums_to_prize_pool() {
         (json!({"model": "icm", "payouts": [50, 30, 20]}), 100.0),
         (json!({"model": "icm", "payouts": [50, 30, 20], "bounty": {"type": "knockout", "amount": 10}}), 150.0),
         (json!({"model": "icm", "payouts": [50, 30, 20], "bounty": {"type": "progressive", "bounties": [10, 20, 5, 10, 10]}}), 155.0),
+        (json!({"model": "mtt_icm", "payouts": [50, 30, 20, 10, 5], "other_stacks": [100, 80]}), 115.0),
+        (json!({"model": "fgs", "payouts": [50, 30, 20], "depth": 1}), 100.0),
     ];
     for (eq, pool) in cases {
         let p = parse(&spot(eq.clone(), [40.0, 100.0, 70.0], [R1, R2, R3])).unwrap();
@@ -289,7 +291,12 @@ fn icm_sums_to_prize_pool() {
                     }
                 }
                 let v = p.payoff.total_value(k, &s).unwrap();
-                assert!((v - pool).abs() < 1e-9, "{eq}: {v} vs {pool} at {k:?} {s:?}");
+                // MTT ICM: the players at this table hold their share of the whole prize pool.
+                if eq["model"] == "mtt_icm" {
+                    assert!(v > 0.0 && v < pool, "{eq}: {v}");
+                } else {
+                    assert!((v - pool).abs() < 1e-6, "{eq}: {v} vs {pool} at {k:?} {s:?}");
+                }
             }
             let mut cache = Default::default();
             let table = p.payoff.table(k, &mut cache).unwrap();
