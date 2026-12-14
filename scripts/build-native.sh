@@ -4,6 +4,7 @@
 #
 #   scripts/build-native.sh            build both, check, print the directory of the binaries to use
 #   scripts/build-native.sh --fast     thin LTO (quicker to build; the shipped build is fat LTO)
+#   scripts/build-native.sh --check PORTABLE_DIR NATIVE_DIR    no builds: compare two existing builds
 #
 # The ordinary build (target/release/{theta,theta-upi,theta-server}) runs on any machine of its kind
 # and is what gets shipped. The tuned one (target-native/release/...) may use instructions only this
@@ -26,6 +27,10 @@ PACKAGES=(-p theta-cli -p theta-upi -p theta-server)
 PORTABLE_DIR="${CARGO_TARGET_DIR:-$ROOT/target}/release"
 NATIVE_DIR="$ROOT/target-native/release"
 
+CHECK_ONLY=0
+if [ "${1:-}" = "--check" ]; then CHECK_ONLY=1; PORTABLE_DIR="$2"; NATIVE_DIR="$3"; fi
+
+if [ "$CHECK_ONLY" = 0 ]; then
 echo "Building theta (portable) ..." >&2
 cargo build --release "${PACKAGES[@]}" >&2
 echo "Building theta (tuned for this processor: $(rustc --print=cfg -C target-cpu=native | grep -oE '^target_feature="(avx512f|avx2|fma|neon|sve|sve2|dotprod|i8mm)"$' | cut -d'"' -f2 | tr '\n' ' ')) ..." >&2
@@ -34,6 +39,7 @@ if ! RUSTFLAGS="${RUSTFLAGS:-} -C target-cpu=native" CARGO_TARGET_DIR="$ROOT/tar
   echo "The tuned build failed; using the portable one." >&2
   echo "$PORTABLE_DIR"
   exit 0
+fi
 fi
 
 CHECK="$(mktemp -d)"

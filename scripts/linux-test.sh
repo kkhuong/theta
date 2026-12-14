@@ -5,6 +5,8 @@
 #   scripts/linux-test.sh                 native arch of the Docker VM (arm64 on Apple silicon)
 #   scripts/linux-test.sh --amd64         x86_64 under emulation (slow: about 5-10x)
 #   THETA_DOCKER_CPUS=4 THETA_DOCKER_MEM=4g scripts/linux-test.sh
+#   THETA_COMPAT=hrc scripts/linux-test.sh   passed into the container (.cargo/config.toml sets it for cargo too)
+# The Docker VM takes about 5 GB of the Mac's memory while it runs: not alongside other big builds.
 #
 # The source is copied into the container (tests write files next to fixtures, and nothing must land in
 # this tree). The cargo registry and the target dir live in named Docker volumes, so a second run is
