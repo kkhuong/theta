@@ -1,0 +1,2 @@
+GREEN 2026-12-14 09:55 engine2: isomorphic HU build (BuildOptions, Game::with_options, expand_isomorphic, mirror-aware fast+f64 walks, node_hand_evs via twins, estimate count_isomorphic); builds with the hiros port; theta-postflop 103+2, theta-upi 209 (+2 ignored) pass
+GREEN 2026-12-14 10:17 engine2: multiway faster 3-way showdown (sparse card rows, needed cells, per-thread scratch), allocation-light cfr, 16-bit default, dcfr-pf option; turn_srp3 37.1 -> 19.0 CPU s / 8 iterations; theta-multiway 25 tests pass

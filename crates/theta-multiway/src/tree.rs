@@ -215,7 +215,11 @@ impl ActionNode {
 
     /// Current (regret-matching) strategy with the lock applied.
     pub fn current_strategy(&self, nh: usize) -> Vec<f32> {
-        let (r, _) = self.state();
+        // Only the regrets (decoded when packed).
+        let r: std::borrow::Cow<'_, [f32]> = match &self.packed {
+            Some(p) => p.regrets().into(),
+            None => (&self.regrets[..]).into(),
+        };
         let mut s = vec![0f32; r.len()];
         if self.pred.is_empty() {
             crate::solver::regret_match(&r, self.actions.len(), nh, &mut s);

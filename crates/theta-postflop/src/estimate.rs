@@ -37,6 +37,13 @@ pub struct Estimate {
     /// (`Game::new_compressed`).
     pub bytes_uncompressed: u64,
     pub bytes_compressed: u64,
+    /// The same for the suit-isomorphic build (`Game::with_options`, `BuildOptions::default()`;
+    /// equal to the full tree on a rainbow board or with asymmetric ranges): its tree counts,
+    /// peak bytes and time per iteration.
+    pub count_isomorphic: TreeCount,
+    pub bytes_isomorphic: u64,
+    pub bytes_isomorphic_compressed: u64,
+    pub seconds_per_iteration_isomorphic: f64,
     pub threads: usize,
     pub seconds_per_iteration: f64,
     pub iterations: u32,
@@ -56,10 +63,12 @@ pub fn estimate(cfg: &TreeConfig, ranges: [&Range; 2], threads: usize, target_pc
     let board = mask_of(&cfg.board);
     let all = all_combos();
     let mut hands: [Vec<(u8, u8)>; 2] = [vec![], vec![]];
+    let mut weights: [Vec<f32>; 2] = [vec![], vec![]];
     for p in 0..2 {
         for (i, &(a, b)) in all.iter().enumerate() {
             if ranges[p].0[i] > 0.0 && board & (1u64 << a | 1u64 << b) == 0 {
                 hands[p].push((a, b));
+                weights[p].push(ranges[p].0[i]);
             }
         }
         if hands[p].is_empty() {
@@ -67,13 +76,22 @@ pub fn estimate(cfg: &TreeConfig, ranges: [&Range; 2], threads: usize, target_pc
         }
     }
     let count = Builder::new(cfg, &hands).count();
+    let sym = crate::solver::symmetric_pairs(&hands, &weights);
+    let count_isomorphic = if cfg.board.len() < 5 {
+        Builder::new(cfg, &hands).isomorphic(Some(sym)).count()
+    } else {
+        count
+    };
     let n = [hands[0].len(), hands[1].len()];
     let nodes = count.nodes();
-    let units = count.entries as f64 + (count.fold + count.showdown) as f64 * (n[0] + n[1]) as f64;
     let threads = if threads == 0 { rayon::current_num_threads() } else { threads };
-    let size = units / (units + 2e7);
-    let speedup = 1.0 + (threads.min(11).max(1) - 1) as f64 * 0.5 * size;
-    let seconds_per_iteration = units * NS_PER_UNIT * 1e-9 / speedup;
+    let per_iteration = |c: &TreeCount| {
+        let units = c.entries as f64 + (c.fold + c.showdown) as f64 * (n[0] + n[1]) as f64;
+        let size = units / (units + 2e7);
+        let speedup = 1.0 + (threads.min(11).max(1) - 1) as f64 * 0.5 * size;
+        units * NS_PER_UNIT * 1e-9 / speedup
+    };
+    let seconds_per_iteration = per_iteration(&count);
     let base = match cfg.board.len() {
         3 => 240.0,
         4 => 120.0,
@@ -82,6 +100,9 @@ pub fn estimate(cfg: &TreeConfig, ranges: [&Range; 2], threads: usize, target_pc
     let iterations = (base * 0.3 / target_pct.max(1e-3)).ceil() as u32;
     let bytes_uncompressed = 8 * count.entries + BYTES_PER_NODE * nodes + BYTES_BASE;
     let bytes_compressed = 4 * count.entries + BYTES_PER_NODE_COMPRESSED * nodes + BYTES_BASE;
+    let iso_nodes = count_isomorphic.nodes();
+    let bytes_isomorphic = 8 * count_isomorphic.entries + BYTES_PER_NODE * iso_nodes + BYTES_BASE;
+    let bytes_isomorphic_compressed = 4 * count_isomorphic.entries + BYTES_PER_NODE_COMPRESSED * iso_nodes + BYTES_BASE;
     let ram_bytes = physical_memory();
     let fits = |b: u64| ram_bytes.map(|r| (b as f64) < 0.8 * r as f64);
     Ok(Estimate {
@@ -89,6 +110,10 @@ pub fn estimate(cfg: &TreeConfig, ranges: [&Range; 2], threads: usize, target_pc
         hands: n,
         bytes_uncompressed,
         bytes_compressed,
+        count_isomorphic,
+        bytes_isomorphic,
+        bytes_isomorphic_compressed,
+        seconds_per_iteration_isomorphic: per_iteration(&count_isomorphic),
         threads,
         seconds_per_iteration,
         iterations,
@@ -156,5 +181,25 @@ mod tests {
         walk(&g.root, &mut c);
         assert_eq!(e.count, c);
         assert!(e.bytes_compressed < e.bytes_uncompressed && e.seconds > 0.0 && e.iterations == 120);
+    }
+
+    #[test]
+    fn isomorphic_count_matches_the_built_tree() {
+        for board in ["Ks 7s 2s", "Ks 7s 2h", "Kh 7d 2c", "Ks 7s 2h 5d"] {
+            let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: 200.0, cap: 2, ..Default::default() };
+            for p in 0..2 {
+                for st in 0..3 {
+                    cfg.sizes[p][st] = StreetSizes { bet: vec![75.0], raise: vec![], donk: None, allin: true };
+                }
+            }
+            let r = Range::parse("22+,AK,AQ,KQ,JT,98s").unwrap();
+            let e = estimate(&cfg, [&r, &r], 4, 0.3).unwrap();
+            let g = crate::Game::with_options(cfg, [&r, &r], Default::default()).unwrap();
+            let mut c = TreeCount::default();
+            walk(&g.root, &mut c);
+            assert_eq!(e.count_isomorphic, c, "{board}");
+            println!("{board}: {} of {} entries", c.entries, e.count.entries);
+            assert!(c.entries <= e.count.entries);
+        }
     }
 }

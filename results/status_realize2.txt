@@ -1,0 +1,2 @@
+GREEN 2026-12-14 09:49 smoothing/averaging/donk code builds; running smoothcheck
+GREEN 2026-12-14 10:25 theta-realize: smoothing (smooth), averaged rounds with rotating flops (average), donk sizes, convergence report; tests pass; benchmark runA running

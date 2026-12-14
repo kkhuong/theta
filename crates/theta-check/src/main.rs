@@ -43,6 +43,8 @@ const SPOTS: &[Spot] = &[
     Spot { name: "flop_srp20", board: "Kh7d2c", oop: BB_DEF, ip: BTN_OPEN, pot: 1000, stack: 3500, bets: &[33.0, 75.0], allin: true },
     // Two-tone flop (clubs and diamonds interchangeable: both engines skip isomorphic runouts), one bet size: ~1.2 GB.
     Spot { name: "flop_twotone", board: "Ks7s2h", oop: BB_DEF, ip: BTN_OPEN, pot: 1000, stack: 3500, bets: &[75.0], allin: true },
+    // Monotone flop (three suits interchangeable), one bet size.
+    Spot { name: "flop_mono", board: "Ks7s2s", oop: BB_DEF, ip: BTN_OPEN, pot: 1000, stack: 3500, bets: &[75.0], allin: true },
 ];
 
 /// `THETA_CHECK_COMPRESS=1`: both engines store regrets and strategies in 16 bits (half the memory).
@@ -81,9 +83,14 @@ fn run_hiros(s: &Spot) -> Out {
     };
     let (ro, ri) = (Range::parse(s.oop).unwrap(), Range::parse(s.ip).unwrap());
     let t0 = Instant::now();
-    let mut g = if compress() { Game::new_compressed(cfg, [&ro, &ri]).unwrap() } else { Game::new(cfg, [&ro, &ri]).unwrap() };
-    // Suit isomorphism, as postflop-solver does (nothing to skip on a rainbow flop).
-    g.set_fast_isomorphism(true);
+    // Suit isomorphism, as postflop-solver does (nothing to skip on a rainbow flop): the
+    // isomorphic build by default (cards of an isomorphic class built once), or with
+    // THETA_CHECK_FULL=1 the full tree with the walk skipping them (`set_fast_isomorphism`).
+    let full = std::env::var("THETA_CHECK_FULL").is_ok_and(|v| v == "1");
+    let opts = theta_postflop::solver::BuildOptions { compressed: compress(), isomorphic: !full };
+    let mut g = Game::with_options(cfg, [&ro, &ri], opts).unwrap();
+    g.set_fast_isomorphism(full);
+    println!("  theta tree: {} MB of regrets and strategy sums{}", g.storage_bytes() >> 20, if g.is_isomorphic() { " (isomorphic build)" } else { "" });
     let mut it = 0;
     let mut expl = f64::MAX;
     while it < MAX_ITERS {

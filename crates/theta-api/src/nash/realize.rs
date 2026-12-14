@@ -66,13 +66,17 @@ pub(crate) fn prepare(a: &McOptions, r: &RealizeOptions, solver: &mut McSolver) 
     };
     let mut rounds = Vec::new();
     let mut previous = theta_realize::Tables::new();
+    // Each end's share of the deals in the previous round: how far the preflop ranges still move.
+    let mut last_freq: std::collections::BTreeMap<String, f64> = Default::default();
     let mut text = String::new();
     for round in 1..=r.rounds {
         let started = std::time::Instant::now();
         let cache = dir.as_ref().map(|d| theta_realize::cache_path(d, &key, round));
-        // A round whose tables are cached needs no sampling: they do not depend on it here.
+        // A round whose solves are cached needs no sampling, unless the tables also use the ranges
+        // (smoothing weights them, averaged rounds go on from them): then the sampling is redone.
         let cached = cache.as_ref().is_some_and(|c| c.exists());
-        if !cached && deals > 0 {
+        let uses_ranges = r.settings.smooth > 0.0 || r.settings.average;
+        if (!cached || uses_ranges) && deals > 0 {
             if threads == 1 {
                 solver.run(deals);
             } else {
@@ -84,6 +88,10 @@ pub(crate) fn prepare(a: &McOptions, r: &RealizeOptions, solver: &mut McSolver) 
         let (table, report, tables) =
             theta_realize::compute(solver, &r.settings, round, cache.as_deref(), &previous, &mut progress)?;
         previous = tables;
+        let moved: Option<f64> = (!last_freq.is_empty()).then(|| {
+            report.ends.iter().map(|e| (e.frequency - last_freq.get(&e.path).copied().unwrap_or(0.0)).abs()).sum::<f64>()
+        });
+        last_freq = report.ends.iter().map(|e| (e.path.clone(), e.frequency)).collect();
         solver.set_realization(Some(Arc::new(table)));
         // The strategies learnt so far valued the flop otherwise: their averages start again,
         // the regrets carry on.
@@ -94,17 +102,21 @@ pub(crate) fn prepare(a: &McOptions, r: &RealizeOptions, solver: &mut McSolver) 
         }
         text.push_str(&format!(
             "realization round {round}: {} heads-up ends solved exactly ({:.1}% of the flops seen), {} postflop solves, \
-             sampling {:.1} s, tables {:.1} s{}\n",
+             sampling {:.1} s, tables {:.1} s{}{}\n",
             report.solved,
             report.solved_share * 100.0,
             report.postflop_solves,
             sampled,
             report.seconds,
-            if cached { " (cached)" } else { "" }
+            if cached { " (cached)" } else { "" },
+            report.change.map(|c| format!(", tables moved {:.4} of the pot (rms)", c)).unwrap_or_default()
+                + &moved.map(|m| format!(", flop-end frequencies moved {:.2}% of deals", m * 100.0)).unwrap_or_default()
         ));
+        eprintln!("{}", text.lines().last().unwrap_or_default());
         let mut value = serde_json::to_value(&report).map_err(|e| e.to_string())?;
         value["sampling_seconds"] = json!(sampled);
         value["cached"] = json!(cached);
+        value["frequency_moved"] = json!(moved);
         rounds.push(value);
     }
     Ok(json!({

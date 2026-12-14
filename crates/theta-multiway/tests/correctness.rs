@@ -537,6 +537,7 @@ fn compressed_storage_close_to_f32() {
     let mut args = spot(json!({"model": "chip_ev"}), [60.0, 100.0, 80.0], [R1, R2, R3]);
     args["iterations"] = json!(200);
     args["check_every"] = json!(200);
+    args["compress"] = json!(false);
     let a = theta_multiway::solve(args.clone()).unwrap();
     args["compress"] = json!(true);
     let b = theta_multiway::solve(args).unwrap();
@@ -600,6 +601,8 @@ fn isomorphism_same_values() {
         // Identical to 7 decimals for the first iterations; later, f32 rounding differences grow.
         "iterations": 20, "check_every": 20,
         "lines": ["x-x-x-/Ac"],
+        // f32: 16-bit rounding (the default) would differ between the two trees by more than 1e-3.
+        "compress": false,
     });
     let on = theta_multiway::solve(args.clone()).unwrap();
     // The heart river is solved as the club one.

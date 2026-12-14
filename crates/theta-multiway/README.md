@@ -51,12 +51,12 @@ tree config, ranges, payoff model), `Game::new` / `iterate` / `mccfr` / `exploit
   "table_stacks": null,                   // or: every seat's stack, with "seat" on each player
   "blinds": {"big_blind": 1, "small_blind": 0.5, "ante": 0},   // FGS only (next hands)
   "iterations": 1000, "target_exploitability": 0.3, "check_every": 25,
-  "algorithm": "dcfr",                    // dcfr (default), cfr+, pcfr+, linear, vanilla, mccfr
+  "algorithm": "dcfr",                    // dcfr (default), dcfr-pf, cfr+, pcfr+, linear, vanilla, mccfr
   "mccfr_samples": 10000,                 // mccfr: deals per player per "iteration"
   "evaluator": "fast",                    // fast (default), general, brute
   "memory_limit_mb": null,                // refuse above this (default: 1/4 of RAM on macOS, 1/2 of available on Linux)
   "estimate_only": false,                 // true: only report size and time (below), allocate nothing
-  "compress": "auto",                     // 16-bit regrets / strategy sums: true, false, "auto" (when f32 won't fit)
+  "compress": true,                       // 16-bit regrets / strategy sums: true (default), false, "auto" (when f32 won't fit; default with mccfr)
   "threads": null,
   "locks": [{"line": "x-b3", "player": "CO",            // node locks (below)
              "strategy": {"x": "AA,KK", "b9": "QQ:0.5"}, "combos": null, "until_iteration": null}],
@@ -91,10 +91,12 @@ skeleton, payoff tables, river tables), `memory_mb_compressed` (16-bit), `compre
 `est_seconds` (for the requested `iterations`, plus about two iterations per exploitability check).
 
 Time model: work units per iteration = for every terminal and every traverser, the evaluator's cost (fast:
-52 x the traverser's hands; 3-way ICM with the traverser in: 150 x n_i; folded-traverser ICM: 120 x n_i; plus the opponents'
+0.38 x (52 x the traverser's hands + 3 x the opponents'), recalibrated 2026-12-14 after the faster showdown; 3-way ICM with the traverser in: 150 x n_i; folded-traverser ICM: 120 x n_i; plus the opponents'
 hands), plus decisions (0.2 x actions x hands per player pass) and chance deals; x 7.5e-9 CPU s per unit (M3 Pro,
 calibrated on `results/multiway_2026-12-14/river_srp3`: measured 0.112 s/iteration), divided by 0.6 x cores for
-large trees. Checked against the measured runs in `results/multiway_2026-12-14.md`: within about +-30% for CPU time;
+large trees. Checked against the measured runs in `results/multiway_2026-12-14.md` and `results/engine2_2026-12-14.md`
+(turn_srp3 1.9 CPU s per iteration estimated and measured; full-range flops 36 / 122 estimated vs 33 / 118 measured):
+within about +-30% for CPU time;
 wall time on a loaded machine is longer. A real solve is refused before allocating when the estimate is over
 `memory_limit_mb`, with the estimate in the message.
 
@@ -156,6 +158,11 @@ benchmarked against it:
   On the tiny 3-way test spot (3 hand classes each) after 4000 iterations the largest gain was DCFR 1.17%,
   CFR+ 1.24%, PCFR+ 1.67%, linear CFR 6.3%, vanilla CFR 4.8% of the pot; on the river benchmark after 250
   iterations DCFR 0.29%, PCFR+ 0.57%. DCFR stays the default.
+- `dcfr-pf`: postflop-solver's schedule (alpha 1.5, beta 0.5, gamma 3 counted from the last power of 4, i.e. the
+  strategy sums restart at iterations 4, 16, 64, 256, ...). On turn_srp3 it needs ~25% fewer iterations (max gain
+  0.90% vs 1.16% of the pot at 120 iterations; river_srp3 0.47% vs 0.63% at 150, equal at 250), but on the heads-up
+  river toy of the tests it stalls at 0.66% of the pot where DCFR reaches 0.015%
+  (`results/engine2_2026-12-14.md`), so it is an option, not the default.
 
 **Multiplayer CFR has no Nash guarantee.** Average strategies of CFR in a 3-player game converge to a
 coarse correlated equilibrium, not necessarily to a Nash equilibrium. theta-multiway therefore measures
@@ -174,7 +181,11 @@ O(n^3) if done directly. Exact faster paths (`src/showdown.rs`, all tested again
   `G(X, Y)` (opponent hands in cumulative strength classes X, Y), and by inclusion-exclusion over shared
   cards `G = mu_j(X) mu_k(Y) - sum_y A_j(X,y) A_k(Y,y) + D(min(X,Y))` where `mu` are masses avoiding `h`,
   `A(., y)` masses of hands holding card `y`, `D` the mass of identical combos. All come from prefix
-  tables over strength x card: O(52) per hand, O(n x 52) per terminal.
+  tables over strength x card: O(52) per hand, O(n x 52) per terminal. The per-hand correction runs only over
+  the cards y where a combo {h1, y} or {h2, y} has opponent reach (per-card sparse rows filled once per terminal)
+  and only over the cells the payoff needs (chip EV: 5 of 9), with per-thread scratch buffers: 1.4x faster per
+  terminal than the dense loop, 1.95x per solve with the allocation-free walk (turn_srp3: 37.1 -> 19.0 CPU s for
+  8 iterations and a check, same values).
 - *ICM / bounties / FGS*: everybody's value depends on the whole order (who wins the side pot changes
   the others' stacks, who busts whom moves bounties), so `u` depends on `b` vs `c` too, but only when `b`
   and `c` are on the same side of `h` (both weaker or both stronger). The *semi-separable* path
@@ -218,17 +229,20 @@ end state once.
   1e-3 later (f32 rounding). Flop trees (the flop benchmark's tree): monotone Ks8s4s 3.5x fewer decisions and
   memory (850k -> 245k decisions), two-tone Ks8s4d 1.7x, rainbow Ks8d4c ~1x. Off with node
   locks and MCCFR; `lines` through a mirrored card name its representative.
-- Regrets and strategy sums are f32, or 16-bit (`compress`: i16 regrets and u16
-  strategy sums with one scale per decision, as postflop-solver; half the memory of the solver state; on the river
-  benchmark it converged as well as f32: max gain 0.26% vs 0.29% of the pot after 250 iterations, EVs within
-  0.006 bb). MCCFR needs f32.
+- Regrets and strategy sums are 16-bit by default (`compress`: i16 regrets and u16 strategy sums with one scale per
+  decision, as postflop-solver; half the memory of the solver state, same speed; on the river benchmark it converged
+  as well as f32: max gain 0.26% vs 0.29% of the pot after 250 iterations, EVs within 0.006 bb), or f32
+  (`"compress": false`). MCCFR needs f32 (its default is `"auto"`).
 
 ## Limits
 
 - Memory: 8 bytes per (action, hand) at every decision (4 with `compress`) plus small per-river tables. The solver estimates
   this before allocating and refuses above `memory_limit_mb` (`estimate_only` shows it first).
-- Turn trees multiply by ~45 river cards, flop trees by ~2000 runouts: flop spots only with one bet size
-  and narrow ranges (see `results/multiway_2026-12-14.md`).
+- Turn trees multiply by ~45 river cards, flop trees by ~2000 runouts. Full preflop ranges (363 / 188 / 145
+  combos), one bet size (50%, no raises, cap 1), 16-bit, M3 Pro (`results/engine2_2026-12-14.md`): monotone
+  Ks8s4s 0.55 GB and 33 CPU s per iteration, rainbow Ks8d4c 1.9 GB (2.3 GB peak) and 118 CPU s per iteration; about
+  100+ iterations to a max gain under ~1% of the pot, so 10-15 minutes (monotone) to ~45 minutes (rainbow) on an
+  idle machine. Two bet sizes on a rainbow flop: ~11 GB, not practical.
 - ICM solves take about 1.4x the CPU of a chip-EV solve of a similar tree (turn benchmarks: 6.1 vs 4.5 CPU s per iteration),
   plus valuing each distinct end state once (ICM, bounties: fast; FGS: slower).
 - 4-way: chip EV river spots with wide ranges are practical (`results/multiway_2026-12-14.md`, river_limp4);

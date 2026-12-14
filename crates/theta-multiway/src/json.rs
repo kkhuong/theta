@@ -335,20 +335,24 @@ pub fn solve(args: Value) -> Result<Value, String> {
     let detail = num(&args, "detail_depth")?.unwrap_or(1.0) as usize;
     // 0 or absent: theta's thread setting (THETA_THREADS, else every core).
     let threads = theta_core::resources::resolve_threads(num(&args, "threads")?.unwrap_or(0.0).max(0.0) as usize);
+    // 16-bit storage by default (half the memory, same convergence on the benchmarks); MCCFR
+    // needs f32, so it keeps "auto" (f32 unless only 16-bit fits).
+    let mccfr = args.get("algorithm").and_then(Value::as_str) == Some("mccfr");
     let compress = match args.get("compress") {
-        None | Some(Value::Null) => None,
+        None | Some(Value::Null) => (!mccfr).then_some(true),
         Some(Value::Bool(b)) => Some(*b),
         Some(Value::String(x)) if x == "auto" => None,
         _ => return Err("compress: true, false or \"auto\"".into()),
     };
     let algorithm = match args.get("algorithm").and_then(Value::as_str).unwrap_or("dcfr") {
         "dcfr" => Algorithm::Dcfr,
+        "dcfr-pf" | "dcfr_pf" => Algorithm::DcfrPf,
         "cfr+" | "cfr_plus" => Algorithm::CfrPlus,
         "linear" => Algorithm::Linear,
         "vanilla" => Algorithm::Vanilla,
         "mccfr" => Algorithm::Mccfr,
         "pcfr+" | "pcfr_plus" => Algorithm::PcfrPlus,
-        a => return Err(format!("unknown algorithm '{a}' (dcfr, cfr+, pcfr+, linear, vanilla, mccfr)")),
+        a => return Err(format!("unknown algorithm '{a}' (dcfr, dcfr-pf, cfr+, pcfr+, linear, vanilla, mccfr)")),
     };
     if args.get("estimate_only").and_then(Value::as_bool).unwrap_or(false) {
         let e = crate::solver::estimate(&parsed.cfg, &parsed.ranges, &parsed.payoff)?;
@@ -714,12 +718,12 @@ pub fn schema() -> Value {
             "iterations": {"type": "integer", "default": 1000},
             "target_exploitability": {"type": "number", "default": 0.3, "description": "stop when every player's gain is below this % of the pot (chip EV)"},
             "check_every": {"type": "integer", "default": 25},
-            "algorithm": {"enum": ["dcfr", "cfr+", "pcfr+", "linear", "vanilla", "mccfr"], "default": "dcfr"},
+            "algorithm": {"enum": ["dcfr", "dcfr-pf", "cfr+", "pcfr+", "linear", "vanilla", "mccfr"], "default": "dcfr"},
             "mccfr_samples": {"type": "integer", "default": 10000},
             "evaluator": {"enum": ["fast", "general", "brute"], "default": "fast"},
             "memory_limit_mb": {"type": "number", "description": "default: THETA_MEMORY_MB, else half the memory available"},
             "estimate_only": {"type": "boolean", "default": false},
-            "compress": {"description": "16-bit regrets and strategy sums: true, false or \"auto\" (default: only when f32 does not fit)"},
+            "compress": {"description": "16-bit regrets and strategy sums: true (default), false or \"auto\" (only when f32 does not fit; the default with mccfr)"},
             "threads": {"type": "integer", "description": "0 or absent: THETA_THREADS, else every core"},
             "detail_depth": {"type": "integer", "default": 1},
             "lines": {"type": "array", "items": {"type": "string"}},

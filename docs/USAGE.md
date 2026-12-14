@@ -356,12 +356,15 @@ player's best-response gain 0.14 / 0.20 / 0.29 % of the pot.
   combos given (or `combos`) are locked, the others keep learning; `until_iteration` lifts the lock and the solve
   continues.
 - **Stopping and resources:** `iterations`, `target_exploitability` (% of the pot, chip EV), `check_every`,
-  `threads`, `algorithm` (`dcfr` default, `cfr+`, `pcfr+`, `linear`, `vanilla`, `mccfr`), `memory_limit_mb` (default: a quarter of the
+  `threads`, `algorithm` (`dcfr` default, `dcfr-pf` (postflop-solver's schedule: ~25% fewer iterations on the turn
+  benchmark, but it can stall on small spots), `cfr+`, `pcfr+`, `linear`, `vanilla`, `mccfr`), `memory_limit_mb` (default: a quarter of the
   RAM on macOS, half the available memory on Linux; a solve over it is refused before allocating, with the estimate),
-  `compress` (16-bit regrets and strategy sums, half the memory; `"auto"` by default: used only when f32 won't fit).
+  `compress` (16-bit regrets and strategy sums, half the memory, same speed: on by default; `false` for f32, `"auto"`
+  for f32 unless only 16-bit fits, the default with `mccfr`).
 - **Estimate first:** `"estimate_only": true` returns `nodes`, `bytes` / `memory_mb`, `fits_in_memory` and `est_seconds`
-  without solving. The turn benchmark (`results/multiway_2026-12-14/turn_srp3.json`): 26,169 nodes, 49 MB, about 5 s CPU per iteration; a rainbow flop with one bet size
-  (1.8 M nodes): 0.75 GB with ~40 combos per player, 0.93 GB in 16-bit with ~110 (about 100 CPU s per iteration).
+  without solving. The turn benchmark (`results/multiway_2026-12-14/turn_srp3.json`): 26,169 nodes, 26 MB in 16-bit, about 1.9 s CPU per
+  iteration; a rainbow flop with one bet size and full preflop ranges (363 / 188 / 145 combos): 1.9 GB in 16-bit,
+  about 120 CPU s per iteration (monotone: 0.55 GB, 33 s).
 - **Output:** per player `ev` (chip EV: net chips, final stack minus the stack at the flop), `best_response_gain`
   (and `_pct_pot`), optional `hand_evs`; `nodes`: every first-street decision with `frequencies` (weighted by the
   acting player's range at that node) and `range_combos`, and at depth < `detail_depth` per-combo `strategy` and `hand_ev`,
@@ -376,8 +379,9 @@ for all three (a few tenths of a percent of the pot) mean nobody can profit much
 equilibrium. A gain that stays high while iterating means the solution is not a Nash equilibrium for that player;
 treat its strategy with care. The gain does not measure what two players could gain by colluding.
 
-Limits: turn trees are ~45x a river tree and flop trees ~2000x (flops: one bet size, ranges up to ~100 combos each,
-about 1 GB and 15 minutes for 40 iterations, max gain ~1.2% of the pot by then); ICM solves
+Limits: turn trees are ~45x a river tree and flop trees ~2000x (flops: one bet size; full preflop ranges fit (rainbow
+1.9 GB, monotone 0.55 GB) but take 10-45 minutes for ~100 iterations on an idle M3 Pro, `results/engine2_2026-12-14.md`;
+two sizes on a rainbow flop need ~11 GB); ICM solves
 take about 1.4x the CPU of chip EV; suit-isomorphic cards are solved once (`isomorphism`, on by default, off with locks); 4-way chip-EV pots use an exact
 conditioned showdown (a 4-way river with 90-470 combos per player: 40 s for 100 iterations), 4-way ICM a brute-force one (small ranges only). Benchmarks: `results/multiway_2026-12-14.md`.
 

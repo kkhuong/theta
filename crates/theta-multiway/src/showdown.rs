@@ -45,6 +45,117 @@ pub struct Terminal<'a> {
     pub order: Option<&'a [Vec<u32>]>,
 }
 
+/// Per card `c`, per card `y`: the reach of the combo {c, y} for the two opponents of the fast
+/// path and its strength (0 where no hand is {c, y}). One per thread, refilled per terminal.
+struct CardTable {
+    rows: Vec<CardRow>,
+}
+
+#[derive(Clone)]
+struct CardRow {
+    /// The cards y with reach on {c, y} (either opponent).
+    ys: Vec<u8>,
+    rj: [f64; 52],
+    rk: [f64; 52],
+    /// Strength of the combo as f64 (compared in the vector loop).
+    st: [f64; 52],
+}
+
+/// The e-term corrections of the fast path for hand {h1, h2} at group strength `s`, for the
+/// cells `[x * 3 + z]` in `cells`: sum over y not in h of `aj[x][y] ek[z][y] + ej[x][y] (ak[z][y]
+/// - ek[z][y])`, `ej[x][y]` = reach of j's combos {h1, y}, {h2, y} in class x (weaker than `s`,
+/// not stronger, all). Only the cards y where one of those combos has reach (`CardRow::ys`)
+/// contribute.
+#[inline(always)]
+fn correction(aj: &[[f64; 53]; 3], ak: &[[f64; 53]; 3], r1: &CardRow, r2: &CardRow, s: f64, h1: usize, h2: usize, cells: &[(usize, usize)]) -> [f64; 9] {
+    let mut out = [0f64; 9];
+    let mut one = |y: usize| {
+        let (a1, a2, b1, b2) = (r1.rj[y], r2.rj[y], r1.rk[y], r2.rk[y]);
+        let (s1, s2) = (r1.st[y], r2.st[y]);
+        let w1 = if s1 < s { 1.0 } else { 0.0 };
+        let w2 = if s2 < s { 1.0 } else { 0.0 };
+        let t1 = if s1 < s + 1.0 { 1.0 } else { 0.0 };
+        let t2 = if s2 < s + 1.0 { 1.0 } else { 0.0 };
+        let ej = [w1 * a1 + w2 * a2, t1 * a1 + t2 * a2, a1 + a2];
+        let ek = [w1 * b1 + w2 * b2, t1 * b1 + t2 * b2, b1 + b2];
+        for &(x, z) in cells {
+            out[x * 3 + z] += aj[x][y] * ek[z] + ej[x] * (ak[z][y] - ek[z]);
+        }
+    };
+    // y = h1 and y = h2 are left out: the combo {h1, h2} is h itself, not an opponent hand.
+    for &y in &r1.ys {
+        let y = y as usize;
+        if y != h2 {
+            one(y);
+        }
+    }
+    for &y in &r2.ys {
+        let y = y as usize;
+        if y != h1 && r1.rj[y] == 0.0 && r1.rk[y] == 0.0 {
+            one(y);
+        }
+    }
+    out
+}
+
+impl CardTable {
+    fn new() -> CardTable {
+        CardTable { rows: vec![CardRow { ys: Vec::with_capacity(52), rj: [0.0; 52], rk: [0.0; 52], st: [0.0; 52] }; 52] }
+    }
+
+    fn fill(&mut self, t: &Terminal<'_>, j: usize, k: usize, rj: &[f64], rk: &[f64]) {
+        let cc = combo_cards_table();
+        for r in self.rows.iter_mut() {
+            for &y in &r.ys {
+                r.rj[y as usize] = 0.0;
+                r.rk[y as usize] = 0.0;
+            }
+            r.ys.clear();
+        }
+        for p in [j, k] {
+            for &c in t.hands[p].iter() {
+                let (a, b) = cc[c as usize];
+                let (a, b) = (a as usize, b as usize);
+                let st = t.strength[c as usize] as f64;
+                let (x, y) = (rj[c as usize], rk[c as usize]);
+                if x == 0.0 && y == 0.0 {
+                    continue;
+                }
+                if self.rows[a].rj[b] == 0.0 && self.rows[a].rk[b] == 0.0 {
+                    self.rows[a].ys.push(b as u8);
+                    self.rows[b].ys.push(a as u8);
+                }
+                self.rows[a].rj[b] = x;
+                self.rows[b].rj[a] = x;
+                self.rows[a].rk[b] = y;
+                self.rows[b].rk[a] = y;
+                self.rows[a].st[b] = st;
+                self.rows[b].st[a] = st;
+            }
+        }
+    }
+}
+
+/// Per-thread buffers of the fast path (no allocation per terminal).
+struct Scratch {
+    tab: CardTable,
+    rj: Vec<f64>,
+    rk: Vec<f64>,
+    tj: Vec<u32>,
+    tk: Vec<u32>,
+    ti: Vec<u32>,
+}
+
+impl Scratch {
+    fn new() -> Scratch {
+        Scratch { tab: CardTable::new(), rj: vec![0.0; 1326], rk: vec![0.0; 1326], tj: vec![], tk: vec![], ti: vec![] }
+    }
+}
+
+thread_local! {
+    static SCRATCH: std::cell::RefCell<Option<Box<Scratch>>> = const { std::cell::RefCell::new(None) };
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Fast,
@@ -260,29 +371,57 @@ impl Terminal<'_> {
     pub fn fast(&self, out: &mut [f32]) {
         let opp = self.opponents();
         let w = self.weights(&opp);
-        let ct = combo_table();
         let cc = combo_cards_table();
         let two = opp.len() == 2;
         let j = opp[0];
         let k = if two { opp[1] } else { opp[0] };
-        let rj = self.scatter(j);
-        let rk = if two { self.scatter(k) } else { vec![] };
+        // Per-thread scratch: the opponents' reach by combo, the sorted hand lists, the card table.
+        let mut scratch = SCRATCH.with(|t| t.borrow_mut().take()).unwrap_or_else(|| Box::new(Scratch::new()));
+        let Scratch { tab, rj, rk, tj, tk, ti } = &mut *scratch;
+        for (&c, &r) in self.hands[j].iter().zip(self.reach[j]) {
+            rj[c as usize] = r as f64;
+        }
+        if two {
+            for (&c, &r) in self.hands[k].iter().zip(self.reach[k]) {
+                rk[c as usize] = r as f64;
+            }
+        }
+        let (rj, rk): (&[f64], &[f64]) = (rj, rk);
         let st = |c: u16| self.strength[c as usize];
-        let sorted = |p: usize| -> Vec<u32> {
+        let sorted = |p: usize, v: &mut Vec<u32>| {
+            v.clear();
             let keep = |i: &u32| p == self.trav || self.reach[p][*i as usize] != 0.0;
             match self.order {
-                Some(o) => o[p].iter().copied().filter(keep).collect(),
+                Some(o) => v.extend(o[p].iter().copied().filter(keep)),
                 None => {
-                    let mut v: Vec<u32> = (0..self.hands[p].len() as u32).filter(keep).collect();
+                    v.extend((0..self.hands[p].len() as u32).filter(keep));
                     v.sort_unstable_by_key(|&i| st(self.hands[p][i as usize]));
-                    v
                 }
             }
         };
-        let tj = sorted(j);
-        let tk = if two { sorted(k) } else { vec![] };
-        let ti = sorted(self.trav);
+        sorted(j, tj);
+        if two {
+            sorted(k, tk);
+        } else {
+            tk.clear();
+        }
+        sorted(self.trav, ti);
+        let (tj, tk, ti): (&[u32], &[u32], &[u32]) = (tj, tk, ti);
         let need: [[bool; 3]; 3] = std::array::from_fn(|x| std::array::from_fn(|y| w[x][y] != 0.0));
+        let mut cells = [(0usize, 0usize); 9];
+        let mut n_cells = 0;
+        for x in 0..3 {
+            for z in 0..3 {
+                if need[x][z] {
+                    cells[n_cells] = (x, z);
+                    n_cells += 1;
+                }
+            }
+        }
+        let cells = &cells[..n_cells];
+        if two {
+            tab.fill(self, j, k, rj, rk);
+        }
         // Running sums: [class][card or 52], class 0 = weaker (L), 1 = not stronger (T), 2 = all (A).
         let mut aj = [[0f64; 53]; 3];
         let mut ak = [[0f64; 53]; 3];
@@ -293,7 +432,7 @@ impl Terminal<'_> {
             acc[b as usize] += x;
             acc[52] += x;
         };
-        for &i in &tj {
+        for &i in tj {
             let c = self.hands[j][i as usize];
             let r = self.reach[j][i as usize] as f64;
             add(&mut aj[2], c, r);
@@ -301,14 +440,13 @@ impl Terminal<'_> {
                 add(&mut ajk[2], c, r * rk[c as usize]);
             }
         }
-        for &i in &tk {
+        for &i in tk {
             let c = self.hands[k][i as usize];
             add(&mut ak[2], c, self.reach[k][i as usize] as f64);
         }
         let (mut pj, mut pk) = (0usize, 0usize);
         let mut g0 = 0;
         let hands = &self.hands[self.trav];
-        let board = self.board;
         while g0 < ti.len() {
             let s = st(hands[ti[g0] as usize]);
             let mut g1 = g0;
@@ -352,15 +490,16 @@ impl Terminal<'_> {
             let s = s as usize;
             let mut dot = [[0f64; 3]; 3];
             if two {
-                for y in 0..52usize {
-                    if board >> y & 1 != 0 {
-                        continue;
-                    }
-                    for x in 0..3 {
-                        for z in 0..3 {
-                            dot[x][z] += aj[x][y] * ak[z][y];
+                // Only the cells the payoff needs; board cards hold no reach (aj, ak are 0 there).
+                for &(x, z) in cells {
+                    let (ajx, akz) = (&aj[x], &ak[z]);
+                    let mut acc = [0f64; 4];
+                    for c in 0..13 {
+                        for l in 0..4 {
+                            acc[l] += ajx[c * 4 + l] * akz[c * 4 + l];
                         }
                     }
+                    dot[x][z] = (acc[0] + acc[1]) + (acc[2] + acc[3]);
                 }
             }
             for &hi in &ti[g0..g1] {
@@ -383,51 +522,31 @@ impl Terminal<'_> {
                 }
                 // sum[x][z] = sum over y not in h, not on the board, of (aj - ej)(ak - ek), where e are
                 // the combos {y, h1}, {y, h2} of each class: the group's dot products minus the h
-                // cards' terms, minus the corrections where some e is nonzero (skipped otherwise).
-                let mut sum = [[0f64; 3]; 3];
-                for x in 0..3 {
-                    for z in 0..3 {
-                        sum[x][z] = dot[x][z] - aj[x][h1] * ak[z][h1] - aj[x][h2] * ak[z][h2];
-                    }
-                }
-                let (cth1, cth2) = (&ct[h1], &ct[h2]);
-                for y in 0..52usize {
-                    if y == h1 || y == h2 || board >> y & 1 != 0 {
-                        continue;
-                    }
-                    let (q1, q2) = (cth1[y] as usize, cth2[y] as usize);
-                    let (a1, a2, b1, b2) = (rj[q1], rj[q2], rk[q1], rk[q2]);
-                    if a1 == 0.0 && a2 == 0.0 && b1 == 0.0 && b2 == 0.0 {
-                        continue;
-                    }
-                    let (s1, s2) = (self.strength[q1] as usize, self.strength[q2] as usize);
-                    let mut ej = [0f64; 3];
-                    let mut ek = [0f64; 3];
-                    for x in 0..3 {
-                        let in1 = if x == 2 { true } else { s1 < s + x };
-                        let in2 = if x == 2 { true } else { s2 < s + x };
-                        let (i1, i2) = (in1 as u8 as f64, in2 as u8 as f64);
-                        ej[x] = i1 * a1 + i2 * a2;
-                        ek[x] = i1 * b1 + i2 * b2;
-                    }
-                    for x in 0..3 {
-                        for z in 0..3 {
-                            sum[x][z] -= aj[x][y] * ek[z] + ej[x] * ak[z][y] - ej[x] * ek[z];
-                        }
-                    }
-                }
+                // cards' terms, minus the corrections of the e terms. The corrections run over all 52
+                // cards as straight dot products (vectorised) on the per-card tables `tab` (reach of
+                // j and k and the strength of the combo {c, y}; 0 off the ranges and on the board),
+                // then the two cards y = h1, h2 (where {h1, h2} = h itself) are taken back out.
+                let (r1, r2) = (&tab.rows[h1], &tab.rows[h2]);
+                let corr = correction(&aj, &ak, r1, r2, s as f64, h1, h2, cells);
                 let mut v = 0.0;
-                for x in 0..3 {
-                    for z in 0..3 {
-                        if need[x][z] {
-                            v += w[x][z] * (muj[x] * muk[z] - sum[x][z] + dd[x.min(z)]);
-                        }
-                    }
+                for &(x, z) in cells {
+                    let sum = dot[x][z] - aj[x][h1] * ak[z][h1] - aj[x][h2] * ak[z][h2] - corr[x * 3 + z];
+                    v += w[x][z] * (muj[x] * muk[z] - sum + dd[x.min(z)]);
                 }
                 out[hi as usize] = v as f32;
             }
             g0 = g1;
         }
+        // Leave the reach tables zero for the next terminal.
+        for &c in self.hands[j].iter() {
+            scratch.rj[c as usize] = 0.0;
+        }
+        if two {
+            for &c in self.hands[k].iter() {
+                scratch.rk[c as usize] = 0.0;
+            }
+        }
+        SCRATCH.with(|t| *t.borrow_mut() = Some(scratch));
     }
 
     /// Any payoff, three players: O(n_i * n_j) with prefix tables for the third player.

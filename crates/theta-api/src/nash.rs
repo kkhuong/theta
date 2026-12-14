@@ -781,6 +781,10 @@ enum PostflopArgs {
         round_iterations: Option<u64>,
         #[serde(default)]
         cache_dir: Option<String>,
+        #[serde(default)]
+        smooth: f64,
+        #[serde(default)]
+        average: bool,
     },
     Basic {
         #[serde(default, deserialize_with = "not_null")]
@@ -874,7 +878,7 @@ impl PostflopArgs {
     /// The settings of `postflop: realization`.
     fn realization(&self) -> Option<realize::RealizeOptions> {
         match self {
-            PostflopArgs::Realization { flops, rounds, bets, target_pct, max_iterations, min_frequency, floor, damping, max_spots, round_iterations, cache_dir } => {
+            PostflopArgs::Realization { flops, rounds, bets, target_pct, max_iterations, min_frequency, floor, damping, max_spots, round_iterations, cache_dir, smooth, average } => {
                 Some(realize::RealizeOptions {
                     settings: theta_realize::Settings {
                         flops: *flops,
@@ -885,6 +889,8 @@ impl PostflopArgs {
                         floor: *floor,
                         damping: *damping,
                         max_spots: *max_spots,
+                        smooth: *smooth,
+                        average: *average,
                     },
                     rounds: *rounds,
                     round_iterations: *round_iterations,

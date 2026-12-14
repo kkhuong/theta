@@ -214,6 +214,9 @@ fn realization_schema() -> Value {
                          "river": {"type": "array", "items": {"type": "number"}, "default": [], "description": "Empty with allin: the river is check or all-in."},
                          "raise": {"type": "array", "items": {"type": "number"}, "default": [],
                                    "description": "% of the pot after calling; empty: all-in is the only raise."},
+                         "donk": {"type": "array", "items": {"type": "number"}, "default": [],
+                                  "description": "Leads of the player out of position into the previous street's aggressor \
+                                                  (turn, river); empty: the street's bet sizes."},
                          "allin": {"type": "boolean", "default": true},
                          "cap": {"type": "integer", "minimum": 1, "default": 2, "description": "Bets and raises per street."}
                      }},
@@ -233,6 +236,15 @@ fn realization_schema() -> Value {
             "damping": {"type": "number", "minimum": 0, "maximum": 0.95, "default": 0,
                         "description": "From the second round on, each end's table is (1 - damping) x the new one + damping x \
                                         the previous round's: damps swings between rounds."},
+            "smooth": {"type": "number", "minimum": 0, "maximum": 1, "default": 0,
+                       "description": "Shrinks each solved table toward a least-squares fit on hand features (equity \
+                                       against the opponent's range, pair, suited, ranks, gap): 0 keeps the raw \
+                                       per-class values, 1 only the fit. Removes the flop sample's per-class noise."},
+            "average": {"type": "boolean", "default": false,
+                        "description": "Each round's table is the average of all rounds' so far, round r weighted r \
+                                        (fictitious play over the tables; overrides damping). Each round solves another \
+                                        draw of flops, so the average covers more of the 44. The output reports each \
+                                        round's change (convergence)."},
             "cache_dir": {"type": "string",
                           "description": "Where the tables of each round are kept, keyed by the hand, tree, model and \
                                           these settings; a run with the same ones reads them instead of solving \

@@ -1,0 +1,6 @@
+river: 100 iterations; CPU 0.10 ms/iteration (11 threads); GPU 1.29 ms/iteration (build 55 ms, 0 MB); exploitability CPU 0.1081 % pot, GPU 0.1100 %; OOP EV CPU 378.690, GPU 378.699
+turn: 100 iterations; CPU 17.44 ms/iteration (11 threads); GPU 4.51 ms/iteration (build 14 ms, 71 MB); exploitability CPU 0.4026 % pot, GPU 0.4096 %; OOP EV CPU 320.776, GPU 320.889
+10:33  up 23 days, 17:25, 2 users, load averages: 17.07 22.28 23.22
+turn: 30 iterations; CPU 36.36 ms/iteration (1 threads); GPU 5.10 ms/iteration (build 78 ms, 71 MB); exploitability CPU 2.3200 % pot, GPU 2.2615 %; OOP EV CPU 312.287, GPU 312.591
+turn: 60 iterations; CPU 27.21 ms/iteration (5 threads); GPU 4.51 ms/iteration (build 68 ms, 71 MB); exploitability CPU 0.7613 % pot, GPU 0.7447 %; OOP EV CPU 318.710, GPU 318.836
+10:33  up 23 days, 17:26, 2 users, load averages: 17.25 22.14 23.16

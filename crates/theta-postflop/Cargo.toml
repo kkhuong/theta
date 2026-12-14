@@ -6,3 +6,17 @@ license = "AGPL-3.0-or-later"
 
 [dependencies]
 rayon = "1"
+
+[features]
+# Metal (Apple GPU) prototype of the DCFR loop (`gpu` module, macOS only). Off by default:
+# Linux and Windows builds never see these dependencies.
+gpu = ["dep:objc2", "dep:objc2-foundation", "dep:objc2-metal"]
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = { version = "0.6", optional = true }
+objc2-foundation = { version = "0.3.2", optional = true, default-features = false, features = ["std", "NSString", "NSError"] }
+objc2-metal = { version = "0.3.2", optional = true, default-features = false, features = ["std", "MTLAllocation", "MTLBuffer", "MTLCommandBuffer", "MTLCommandEncoder", "MTLCommandQueue", "MTLComputeCommandEncoder", "MTLComputePipeline", "MTLDevice", "MTLLibrary", "MTLResource", "MTLTypes"] }
+
+[[example]]
+name = "gpu_bench"
+required-features = ["gpu"]

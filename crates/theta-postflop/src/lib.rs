@@ -9,6 +9,8 @@ pub mod estimate;
 pub mod eval;
 pub mod payoff;
 pub mod pf_tables;
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+pub mod gpu;
 pub mod iso;
 pub mod pio_mem;
 pub mod range;

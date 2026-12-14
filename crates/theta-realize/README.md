@@ -30,7 +30,11 @@ equity-realization ("EQR") preflop models work:
 5. theta-api runs it as `nash` with `postflop: {"type": "realization"}`: sample `round_iterations` deals, compute the
    tables from the ranges reached, restart the strategy averages (regrets carry on), `rounds` times, then the final
    `iterations` deals. `max_spots` (16) bounds the solved ends per round (most frequent first); `damping` averages each
-   end's table with the previous round's. Each round's solved spots are cached (`cache_dir`, default `~/.cache/theta/realize`, keyed by
+   end's table with the previous round's; `average` instead keeps the average of all rounds' tables (round r
+   weighted r: fictitious play over the tables) and draws other flops each round (`flops_for_round`), so the average
+   covers more of the 44; `smooth` shrinks each solved table toward a least-squares fit on hand features (`smooth`,
+   `features`: equity against the opponent's range, pair, suited, ranks, gap); the round line reports how far the
+   tables and the ends' frequencies still move (convergence). Each round's solved spots are cached (`cache_dir`, default `~/.cache/theta/realize`, keyed by
    the hand, tree, equity model and settings): a repeat run reads them and samples only the final round.
 
 ## Limits

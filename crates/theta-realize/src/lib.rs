@@ -49,6 +49,18 @@ pub const FLOPS44: [(&str, u32); 44] = [
 /// `n` flops drawn from [`FLOPS44`] in proportion to their weights (systematic sampling): each
 /// draw counts once, so a flop drawn twice weighs twice. `n >= 44` gives all 44 with their weights.
 pub fn flops(n: usize) -> Vec<(String, f64)> {
+    flops_at(n, 0.5)
+}
+
+/// The flops of round `round` when the rounds average their tables: systematic draws as in
+/// [`flops`] with a start that moves by the golden ratio each round, so that successive rounds
+/// see different flops and their average covers the 44 classes (round 1 = [`flops`]).
+pub fn flops_for_round(n: usize, round: usize) -> Vec<(String, f64)> {
+    let offset = (0.5 + 0.618_033_988_75 * round.saturating_sub(1) as f64).fract();
+    flops_at(n, offset)
+}
+
+fn flops_at(n: usize, offset: f64) -> Vec<(String, f64)> {
     if n >= FLOPS44.len() {
         return FLOPS44.iter().map(|&(f, w)| (f.to_string(), w as f64)).collect();
     }
@@ -57,7 +69,7 @@ pub fn flops(n: usize) -> Vec<(String, f64)> {
     let mut out: Vec<(String, f64)> = Vec::new();
     let (mut at, mut cum) = (0usize, 0.0);
     for i in 0..n {
-        let point = (i as f64 + 0.5) / n as f64 * total;
+        let point = (i as f64 + offset) / n as f64 * total;
         while cum + FLOPS44[at].1 as f64 <= point {
             cum += FLOPS44[at].1 as f64;
             at += 1;
@@ -83,6 +95,10 @@ pub struct Bets {
     pub river: Vec<f64>,
     #[serde(default)]
     pub raise: Vec<f64>,
+    /// Leads of the player out of position into the previous street's aggressor (turn and river),
+    /// % of the pot; empty: the street's bet sizes.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub donk: Vec<f64>,
     #[serde(default = "d_true")]
     pub allin: bool,
     /// Bets and raises per street.
@@ -111,7 +127,7 @@ fn d_cap() -> u32 {
 
 impl Default for Bets {
     fn default() -> Self {
-        Bets { flop: d_flop(), turn: d_turn(), river: d_river(), raise: vec![], allin: true, cap: d_cap() }
+        Bets { flop: d_flop(), turn: d_turn(), river: d_river(), raise: vec![], donk: vec![], allin: true, cap: d_cap() }
     }
 }
 
@@ -139,11 +155,20 @@ pub struct Settings {
     /// mean table of their kind.
     #[serde(default = "d_max_spots")]
     pub max_spots: usize,
+    /// Shrinks each solved table toward a fit on hand features ([`smooth`]): 0 keeps the raw
+    /// per-class values, 1 keeps only the fit.
+    #[serde(default)]
+    pub smooth: f64,
+    /// Each round's table of an end is the average of every round's so far, round r weighted r
+    /// (fictitious play over the tables; later rounds count more). Overrides `damping`. Each round
+    /// then solves a different draw of flops ([`flops_for_round`]), so the average covers more.
+    #[serde(default)]
+    pub average: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { flops: 8, bets: Bets::default(), target_pct: 2.0, max_iterations: 60, min_frequency: 0.002, floor: 0.002, damping: 0.0, max_spots: d_max_spots() }
+        Settings { flops: 8, bets: Bets::default(), target_pct: 2.0, max_iterations: 60, min_frequency: 0.002, floor: 0.002, damping: 0.0, max_spots: d_max_spots(), smooth: 0.0, average: false }
     }
 }
 
@@ -243,6 +268,13 @@ pub fn spots(solver: &McSolver) -> Result<Vec<Spot>, String> {
 pub struct Solved {
     /// Per `players` entry: postflop minus check-down EV per class, shares of the pot.
     pub delta: Vec<Vec<f64>>,
+    /// Per `players` entry and class: check-down share of the pot on the solved flops.
+    #[serde(default)]
+    pub checkdown_class: Vec<Vec<f64>>,
+    /// Per `players` entry and class: the variance of `delta` from the flop sample (spread of the
+    /// per-flop values; empty when unknown).
+    #[serde(default)]
+    pub noise: Vec<Vec<f64>>,
     /// Per `players` entry: range-weighted mean check-down and postflop share of the pot.
     pub checkdown: Vec<f64>,
     pub postflop: Vec<f64>,
@@ -264,7 +296,8 @@ fn pf_classes() -> Vec<usize> {
 }
 
 fn sizes(bets: &Bets) -> [[StreetSizes; 3]; 2] {
-    let street = |bet: &Vec<f64>| StreetSizes { bet: bet.clone(), raise: bets.raise.clone(), donk: None, allin: bets.allin };
+    let donk = if bets.donk.is_empty() { None } else { Some(bets.donk.clone()) };
+    let street = |bet: &Vec<f64>| StreetSizes { bet: bet.clone(), raise: bets.raise.clone(), donk: donk.clone(), allin: bets.allin };
     let one = [street(&bets.flop), street(&bets.turn), street(&bets.river)];
     [one.clone(), one]
 }
@@ -272,91 +305,287 @@ fn sizes(bets: &Bets) -> [[StreetSizes; 3]; 2] {
 /// Flops solved at the same time (each solve also splits its own work over every core).
 pub const FLOPS_AT_ONCE: usize = 2;
 
-/// Solves a heads-up spot on `flops` and returns its per-class realization.
-pub fn solve_heads_up(spot: &Spot, flops: &[(String, f64)], settings: &Settings) -> Result<Solved, String> {
+/// One flop's solve of a heads-up spot, in theta-postflop's player order (0 out of position):
+/// per player and hand class, the range weight of its combos on the board and the
+/// weight-times-EV sums (postflop and check-down, chips).
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct FlopSolve {
+    pub flop: String,
+    pub weight: [Vec<f64>; 2],
+    pub post: [Vec<f64>; 2],
+    pub down: [Vec<f64>; 2],
+    /// Same sums with the *preflop* reach (no floor): the range means.
+    pub real: [f64; 2],
+    pub real_post: [f64; 2],
+    pub real_down: [f64; 2],
+    pub exploitability: f64,
+    pub iterations: u32,
+}
+
+/// The two solved ranges of a heads-up spot (theta-postflop order: out of position first) and the
+/// index in `players` of each.
+fn solve_ranges(spot: &Spot, settings: &Settings) -> ([Range; 2], [usize; 2]) {
+    let classes = pf_classes();
+    let seat_of = [spot.order[0], spot.order[1]];
+    let range = |i: usize| Range(classes.iter().map(|&c| (spot.reach[i][c].max(settings.floor)).min(1.0) as f32).collect());
+    ([range(seat_of[0]), range(seat_of[1])], seat_of)
+}
+
+/// Solves a heads-up spot on each of `flops` (FLOPS_AT_ONCE at a time, each on every core).
+pub fn solve_flops(spot: &Spot, flops: &[(String, f64)], settings: &Settings) -> Result<Vec<FlopSolve>, String> {
     if spot.players.len() != 2 {
         return Err("solve_heads_up needs two players".into());
     }
-    let start = Instant::now();
     let classes = pf_classes();
-    // theta-postflop's player 0 is out of position.
-    let seat_of = [spot.order[0], spot.order[1]];
-    let ranges: Vec<Range> = seat_of
-        .iter()
-        .map(|&i| Range(classes.iter().map(|&c| (spot.reach[i][c].max(settings.floor)).min(1.0) as f32).collect()))
-        .collect();
+    let (ranges, seat_of) = solve_ranges(spot, settings);
     let eff = spot.behind.iter().cloned().fold(f64::INFINITY, f64::min);
-    // FLOPS_AT_ONCE flops at a time, each solve on every core: the cores stay busy and the memory
-    // stays at a few solves.
-    type FlopResult = Result<([Vec<(usize, f64, f64)>; 2], f64, u32), String>;
-    let solve_flop = |(flop, _): &(String, f64)| -> FlopResult {
-            let board = theta_postflop::cards::parse_board(flop)?;
-            let base = TreeConfig { board, pot: spot.pot, eff_stack: eff, cap: settings.bets.cap, chip_unit: 0.01, ..Default::default() };
-            let mut game = Game::new_compressed(TreeConfig { sizes: sizes(&settings.bets), ..base.clone() }, [&ranges[0], &ranges[1]])?;
-            game.set_fast_isomorphism(true);
-            let target = settings.target_pct / 100.0 * spot.pot;
-            let mut expl = f64::INFINITY;
-            while game.iteration < settings.max_iterations {
-                for _ in 0..20 {
-                    game.iterate();
-                }
-                expl = game.exploitability_fast().0;
-                if expl <= target {
-                    break;
-                }
+    let solve_flop = |(flop, _): &(String, f64)| -> Result<FlopSolve, String> {
+        let board = theta_postflop::cards::parse_board(flop)?;
+        let base = TreeConfig { board, pot: spot.pot, eff_stack: eff, cap: settings.bets.cap, chip_unit: 0.01, ..Default::default() };
+        let mut game = Game::new_compressed(TreeConfig { sizes: sizes(&settings.bets), ..base.clone() }, [&ranges[0], &ranges[1]])?;
+        game.set_fast_isomorphism(true);
+        let target = settings.target_pct / 100.0 * spot.pot;
+        let mut expl = f64::INFINITY;
+        while game.iteration < settings.max_iterations {
+            for _ in 0..20 {
+                game.iterate();
             }
-            let mut check = Game::new(base, [&ranges[0], &ranges[1]])?;
-            check.set_fast_isomorphism(true);
-            let mut per = [Vec::new(), Vec::new()];
-            for p in 0..2 {
-                let post = game.hand_evs_fast(p);
-                let down = check.hand_evs_fast(p);
-                per[p] = game.t.hands[p]
-                    .iter()
-                    .zip(post.iter().zip(&down))
-                    .map(|(&(a, b), (&x, &y))| (theta_postflop::cards::combo_index(a, b), x, y))
-                    .collect();
-            }
-            Ok((per, expl, game.iteration))
-    };
-    let mut results: Vec<FlopResult> = Vec::with_capacity(flops.len());
-    for chunk in flops.chunks(FLOPS_AT_ONCE) {
-        results.extend(chunk.par_iter().map(solve_flop).collect::<Vec<_>>());
-    }
-    let mut num = vec![vec![0.0; NUM_CLASSES]; 2];
-    let mut den = vec![vec![0.0; NUM_CLASSES]; 2];
-    let (mut cd, mut pf, mut mass) = ([0.0; 2], [0.0; 2], [0.0; 2]);
-    let (mut expl_sum, mut iterations) = (0.0, 0u64);
-    let total_weight: f64 = flops.iter().map(|f| f.1).sum();
-    for (result, (_, fw)) in results.into_iter().zip(flops) {
-        let (per, expl, its) = result?;
-        expl_sum += expl / spot.pot * 100.0 * fw / total_weight;
-        iterations += its as u64;
-        for p in 0..2 {
-            for &(combo, post, down) in &per[p] {
-                let class = classes[combo];
-                let w = ranges[p].0[combo] as f64 * fw;
-                num[p][class] += w * (post - down) / spot.pot;
-                den[p][class] += w;
-                let real = spot.reach[seat_of[p]][class] * fw;
-                cd[p] += real * down / spot.pot;
-                pf[p] += real * post / spot.pot;
-                mass[p] += real;
+            expl = game.exploitability_fast().0;
+            if expl <= target {
+                break;
             }
         }
+        let mut check = Game::new(base, [&ranges[0], &ranges[1]])?;
+        check.set_fast_isomorphism(true);
+        let mut out = FlopSolve {
+            flop: flop.clone(),
+            weight: [vec![0.0; NUM_CLASSES], vec![0.0; NUM_CLASSES]],
+            post: [vec![0.0; NUM_CLASSES], vec![0.0; NUM_CLASSES]],
+            down: [vec![0.0; NUM_CLASSES], vec![0.0; NUM_CLASSES]],
+            real: [0.0; 2],
+            real_post: [0.0; 2],
+            real_down: [0.0; 2],
+            exploitability: expl,
+            iterations: game.iteration,
+        };
+        for p in 0..2 {
+            let post = game.hand_evs_fast(p);
+            let down = check.hand_evs_fast(p);
+            for (&(a, b), (&x, &y)) in game.t.hands[p].iter().zip(post.iter().zip(&down)) {
+                let combo = theta_postflop::cards::combo_index(a, b);
+                let class = classes[combo];
+                let w = ranges[p].0[combo] as f64;
+                out.weight[p][class] += w;
+                out.post[p][class] += w * x;
+                out.down[p][class] += w * y;
+                let real = spot.reach[seat_of[p]][class];
+                out.real[p] += real;
+                out.real_post[p] += real * x;
+                out.real_down[p] += real * y;
+            }
+        }
+        Ok(out)
+    };
+    let mut results = Vec::with_capacity(flops.len());
+    for chunk in flops.chunks(FLOPS_AT_ONCE) {
+        for r in chunk.par_iter().map(solve_flop).collect::<Vec<_>>() {
+            results.push(r?);
+        }
     }
-    // Back to the order of `players`.
+    Ok(results)
+}
+
+/// Combines per-flop solves (with the flops' weights) into a spot's per-class realization.
+pub fn aggregate(spot: &Spot, solves: &[FlopSolve], weights: &[f64], seconds: f64) -> Solved {
+    let seat_of = [spot.order[0], spot.order[1]];
+    let mut num = vec![vec![0.0; NUM_CLASSES]; 2];
+    let mut den = vec![vec![0.0; NUM_CLASSES]; 2];
+    let mut eq = vec![vec![0.0; NUM_CLASSES]; 2];
+    let (mut cd, mut pf, mut mass) = ([0.0; 2], [0.0; 2], [0.0; 2]);
+    let (mut expl_sum, mut iterations) = (0.0, 0u64);
+    let total_weight: f64 = weights.iter().sum();
+    for (f, &fw) in solves.iter().zip(weights) {
+        expl_sum += f.exploitability / spot.pot * 100.0 * fw / total_weight;
+        iterations += f.iterations as u64;
+        for p in 0..2 {
+            for c in 0..NUM_CLASSES {
+                num[p][c] += fw * (f.post[p][c] - f.down[p][c]) / spot.pot;
+                eq[p][c] += fw * f.down[p][c] / spot.pot;
+                den[p][c] += fw * f.weight[p][c];
+            }
+            cd[p] += fw * f.real_down[p] / spot.pot;
+            pf[p] += fw * f.real_post[p] / spot.pot;
+            mass[p] += fw * f.real[p];
+        }
+    }
     let mut delta = vec![vec![0.0; NUM_CLASSES]; 2];
+    let mut share = vec![vec![0.0; NUM_CLASSES]; 2];
+    let mut noise = vec![vec![0.0; NUM_CLASSES]; 2];
+    for p in 0..2 {
+        let i = seat_of[p];
+        for c in 0..NUM_CLASSES {
+            if den[p][c] <= 0.0 {
+                continue;
+            }
+            let mean = num[p][c] / den[p][c];
+            let (mut sq, mut w2, mut n) = (0.0, 0.0, 0.0);
+            for (f, &fw) in solves.iter().zip(weights) {
+                let w = fw * f.weight[p][c];
+                if w > 0.0 {
+                    let d = (f.post[p][c] - f.down[p][c]) / f.weight[p][c] / spot.pot;
+                    sq += w * w * (d - mean) * (d - mean);
+                    w2 += w;
+                    n += fw;
+                }
+            }
+            // Flops drawn twice count twice: n draws, n / (n - 1) for the sample variance.
+            noise[i][c] = if n > 1.0 && w2 > 0.0 { sq / (w2 * w2) * n / (n - 1.0) } else { 0.0 };
+        }
+    }
     let (mut checkdown, mut postflop) = (vec![0.0; 2], vec![0.0; 2]);
     for p in 0..2 {
         let i = seat_of[p];
         for c in 0..NUM_CLASSES {
-            delta[i][c] = if den[p][c] > 0.0 { num[p][c] / den[p][c] } else { 0.0 };
+            if den[p][c] > 0.0 {
+                delta[i][c] = num[p][c] / den[p][c];
+                share[i][c] = eq[p][c] / den[p][c];
+            }
         }
         checkdown[i] = cd[p] / mass[p].max(1e-300);
         postflop[i] = pf[p] / mass[p].max(1e-300);
     }
-    Ok(Solved { delta, checkdown, postflop, exploitability_pct: expl_sum, iterations, seconds: start.elapsed().as_secs_f64() })
+    Solved { delta, checkdown_class: share, noise, checkdown, postflop, exploitability_pct: expl_sum, iterations, seconds }
+}
+
+/// Solves a heads-up spot on `flops` and returns its per-class realization.
+pub fn solve_heads_up(spot: &Spot, flops: &[(String, f64)], settings: &Settings) -> Result<Solved, String> {
+    let start = Instant::now();
+    let solves = solve_flops(spot, flops, settings)?;
+    let weights: Vec<f64> = flops.iter().map(|f| f.1).collect();
+    Ok(aggregate(spot, &solves, &weights, start.elapsed().as_secs_f64()))
+}
+
+/// Preflop all-in equity of each hand class against a range (per class weights 0-1), with card
+/// removal between the two hands (theta-core's two-way table). Classes that cannot meet the range
+/// get 0.5.
+pub fn equity_vs(range: &[f64]) -> Vec<f64> {
+    (0..NUM_CLASSES)
+        .map(|h| {
+            let (mut win, mut all) = (0.0, 0.0);
+            for (v, &w) in range.iter().enumerate() {
+                if w > 0.0 {
+                    let m = theta_core::preflop::matchup(h, v);
+                    win += w * (m.win + 0.5 * m.tie);
+                    all += w * m.frequency();
+                }
+            }
+            if all > 0.0 { win / all } else { 0.5 }
+        })
+        .collect()
+}
+
+/// The features of a hand class for the smoothing fit: a cubic in its equity against the
+/// opponent's range, pair / suited (and their slopes in equity), the ranks, the gap between them,
+/// and an ace.
+pub fn features(class: usize, equity: f64) -> Vec<f64> {
+    let (r, c) = (class / 13, class % 13);
+    let (hi, lo) = (r.max(c), r.min(c));
+    let pair = (r == c) as u8 as f64;
+    let suited = (r > c) as u8 as f64;
+    let gap = if r == c { 99 } else { hi - lo - 1 };
+    let e = equity - 0.5;
+    vec![
+        1.0,
+        e,
+        e * e,
+        e * e * e,
+        pair,
+        suited,
+        pair * e,
+        suited * e,
+        hi as f64 / 12.0,
+        lo as f64 / 12.0,
+        (gap == 0) as u8 as f64,
+        (gap == 1) as u8 as f64,
+        (gap == 2) as u8 as f64,
+        (hi == 12 && r != c) as u8 as f64,
+        e * hi as f64 / 12.0,
+        e * lo as f64 / 12.0,
+        pair * hi as f64 / 12.0,
+        suited * ((gap <= 2) as u8 as f64),
+        (hi as f64 / 12.0).powi(2),
+        (lo as f64 / 12.0).powi(2),
+    ]
+}
+
+/// Weighted least squares of `y` on the rows `x` (small ridge for stability).
+fn least_squares(x: &[Vec<f64>], y: &[f64], w: &[f64]) -> Option<Vec<f64>> {
+    let k = x.first()?.len();
+    let mut a = vec![vec![0.0; k + 1]; k];
+    for ((row, &yi), &wi) in x.iter().zip(y).zip(w) {
+        for i in 0..k {
+            for j in 0..k {
+                a[i][j] += wi * row[i] * row[j];
+            }
+            a[i][k] += wi * row[i] * yi;
+        }
+    }
+    let scale = (0..k).map(|i| a[i][i]).fold(0.0, f64::max).max(1e-12);
+    for (i, row) in a.iter_mut().enumerate() {
+        row[i] += 1e-10 * scale;
+    }
+    // Gauss-Jordan with partial pivoting.
+    for col in 0..k {
+        let pivot = (col..k).max_by(|&i, &j| a[i][col].abs().total_cmp(&a[j][col].abs()))?;
+        if a[pivot][col].abs() < 1e-14 {
+            return None;
+        }
+        a.swap(col, pivot);
+        for i in 0..k {
+            if i != col {
+                let f = a[i][col] / a[col][col];
+                for j in col..=k {
+                    a[i][j] -= f * a[col][j];
+                }
+            }
+        }
+    }
+    Some((0..k).map(|i| a[i][k] / a[i][i]).collect())
+}
+
+/// Smooths one player's class table: fits `delta` on [`features`] (equity against `opponent`'s
+/// range), weighting each class by its combos times (`own` reach + 0.25), and returns
+/// `fit + (1 - strength) * (delta - fit)` (strength 0: the table unchanged, 1: the fit only).
+/// The flop sample's noise is per class (a class that hits the sampled boards looks better than
+/// it is); the fit keeps what equity and hand shape explain and shrinks the rest.
+pub fn smooth(delta: &[f64], noise: &[f64], own: &[f64], opponent: &[f64], strength: f64) -> Vec<f64> {
+    if strength <= 0.0 {
+        return delta.to_vec();
+    }
+    let eq = equity_vs(opponent);
+    let share = class_share();
+    let x: Vec<Vec<f64>> = (0..NUM_CLASSES).map(|c| features(c, eq[c])).collect();
+    let w: Vec<f64> = (0..NUM_CLASSES).map(|c| share[c] * (own[c] + 0.25)).collect();
+    let Some(beta) = least_squares(&x, delta, &w) else { return delta.to_vec() };
+    let fit: Vec<f64> = (0..NUM_CLASSES).map(|c| x[c].iter().zip(&beta).map(|(a, b)| a * b).sum()).collect();
+    if noise.len() != NUM_CLASSES || noise.iter().all(|&v| v <= 0.0) {
+        return (0..NUM_CLASSES).map(|c| fit[c] + (1.0 - strength.min(1.0)) * (delta[c] - fit[c])).collect();
+    }
+    // Empirical Bayes: what the fit misses is real (variance tau2) plus the flop sample's noise
+    // (per class, from the spread of the per-flop values); each class keeps the real part's share.
+    let (mut resid, mut var, mut total) = (0.0, 0.0, 0.0);
+    for c in 0..NUM_CLASSES {
+        resid += w[c] * (delta[c] - fit[c]).powi(2);
+        var += w[c] * noise[c];
+        total += w[c];
+    }
+    let tau2 = ((resid - var) / total).max(0.1 * resid / total).max(1e-8);
+    (0..NUM_CLASSES)
+        .map(|c| {
+            let shrink = (strength * noise[c] / (noise[c] + tau2)).min(1.0);
+            fit[c] + (1.0 - shrink) * (delta[c] - fit[c])
+        })
+        .collect()
 }
 
 /// Range-weighted mean of a class table.
@@ -393,6 +622,10 @@ pub struct EndReport {
     pub realization: Vec<f64>,
     pub exploitability_pct: Option<f64>,
     pub seconds: Option<f64>,
+    /// Per player: how far this round's table moved from the previous round's (range-weighted root
+    /// mean square of the per-class change, share of the pot), before averaging.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub change: Option<Vec<f64>>,
 }
 
 /// Everything one round computed.
@@ -405,6 +638,9 @@ pub struct RoundReport {
     pub seconds: f64,
     /// Share of the deals that reach a flop-seeing end whose table comes from an exact solve.
     pub solved_share: f64,
+    /// Frequency-weighted mean of the solved ends' `change` (all players): the rounds' convergence.
+    #[serde(default)]
+    pub change: Option<f64>,
 }
 
 /// What is stored per round in the cache: the solved spots by path.
@@ -439,7 +675,8 @@ pub fn compute(
     let mut tables = Tables::new();
     let start = Instant::now();
     let spots = spots(solver)?;
-    let flop_set = flops(settings.flops);
+    // Averaged rounds see different flops each round (their average then covers more of them).
+    let flop_set = if settings.average { flops_for_round(settings.flops, round) } else { flops(settings.flops) };
     let mut cached: CacheFile = match cache {
         Some(path) if path.exists() => {
             let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
@@ -506,6 +743,7 @@ pub fn compute(
     let mut ends = Vec::new();
     let mut reports = Vec::new();
     let (mut flop_mass, mut solved_mass) = (0.0, 0.0);
+    let (mut change_sum, mut change_mass) = (0.0, 0.0);
     for (i, spot) in spots.iter().enumerate() {
         flop_mass += spot.frequency;
         let k = spot.players.len();
@@ -527,10 +765,31 @@ pub fn compute(
             }
         };
         let mut delta = delta;
-        if let Some(prev) = previous.get(&spot.path).filter(|p| p.len() == k && settings.damping > 0.0) {
+        if solved[i].is_some() && settings.smooth > 0.0 && k == 2 {
+            let floored = |r: &Vec<f64>| r.iter().map(|x| x.max(settings.floor)).collect::<Vec<f64>>();
+            let noise = &solved[i].as_ref().unwrap().0.noise;
+            delta = (0..2)
+                .map(|p| smooth(&delta[p], noise.get(p).map_or(&[][..], |v| &v[..]), &spot.reach[p], &floored(&spot.reach[1 - p]), settings.smooth))
+                .collect();
+        }
+        let prev = previous.get(&spot.path).filter(|p| p.len() == k);
+        let mut change = None;
+        if let (Some(prev), true) = (prev, solved[i].is_some()) {
+            let ch: Vec<f64> = (0..k)
+                .map(|p| {
+                    let d: Vec<f64> = delta[p].iter().zip(&prev[p]).map(|(a, b)| (a - b) * (a - b)).collect();
+                    weighted_mean(&d, &spot.reach[p]).sqrt()
+                })
+                .collect();
+            change_sum += ch.iter().sum::<f64>() / k as f64 * spot.frequency;
+            change_mass += spot.frequency;
+            change = Some(ch);
+        }
+        let keep = if settings.average { 1.0 - 2.0 / (round as f64 + 1.0) } else { settings.damping };
+        if let Some(prev) = prev.filter(|_| keep > 0.0) {
             for (d, p) in delta.iter_mut().zip(prev) {
                 for (x, y) in d.iter_mut().zip(p) {
-                    *x = (1.0 - settings.damping) * *x + settings.damping * y;
+                    *x = (1.0 - keep) * *x + keep * y;
                 }
             }
         }
@@ -562,6 +821,7 @@ pub fn compute(
             realization,
             exploitability_pct: expl,
             seconds: secs,
+            change,
         });
     }
     let realization = Realization::new(solver, &ends)?;
@@ -575,6 +835,7 @@ pub fn compute(
             postflop_solves,
             seconds: start.elapsed().as_secs_f64(),
             solved_share: if flop_mass > 0.0 { solved_mass / flop_mass } else { 0.0 },
+            change: if change_mass > 0.0 { Some(change_sum / change_mass) } else { None },
         },
         tables,
     ))
@@ -635,7 +896,7 @@ mod tests {
     fn no_bets_is_the_check_down() {
         let s = spot(&["AKs", "QJo", "77"], &["T9s", "A5o", "KQo", "22"], 5.5, 17.0);
         let settings = Settings {
-            bets: Bets { flop: vec![], turn: vec![], river: vec![], raise: vec![], allin: false, cap: 1 },
+            bets: Bets { flop: vec![], turn: vec![], river: vec![], raise: vec![], donk: vec![], allin: false, cap: 1 },
             ..exact(20)
         };
         let r = solve_heads_up(&s, &[("Kc9d5h".into(), 1.0)], &settings).unwrap();
@@ -656,7 +917,7 @@ mod tests {
     fn polarized_river_matches_the_known_solution() {
         let s = spot(&["KK", "76o"], &["33"], 10.0, 10.0);
         let settings = Settings {
-            bets: Bets { flop: vec![], turn: vec![], river: vec![], raise: vec![], allin: true, cap: 2 },
+            bets: Bets { flop: vec![], turn: vec![], river: vec![], raise: vec![], donk: vec![], allin: true, cap: 2 },
             ..exact(3000)
         };
         let r = solve_heads_up(&s, &[("Ks8d4c2h2c".into(), 1.0)], &settings).unwrap();
@@ -669,6 +930,43 @@ mod tests {
         assert!((r.delta[0][kk] - 0.5).abs() < 0.01, "{}", r.delta[0][kk]);
         assert!(r.delta[0][air].abs() < 0.01, "{}", r.delta[0][air]);
         assert!((r.delta[1][catcher] + 0.1).abs() < 0.003, "{}", r.delta[1][catcher]);
+    }
+
+    /// A table that the features explain exactly is kept by the smoothing at any strength;
+    /// strength 0 keeps any table; noise only moves the classes it is in, toward the fit.
+    #[test]
+    fn smoothing_keeps_what_the_features_explain() {
+        let opponent: Vec<f64> = (0..NUM_CLASSES).map(|c| if c % 3 == 0 { 1.0 } else { 0.2 }).collect();
+        let own = vec![0.5; NUM_CLASSES];
+        let eq = equity_vs(&opponent);
+        let exact: Vec<f64> = (0..NUM_CLASSES).map(|c| { let f = features(c, eq[c]); 0.1 * f[1] - 0.05 * f[4] + 0.02 * f[8] }).collect();
+        for strength in [0.0, 0.5, 1.0] {
+            let s = smooth(&exact, &[], &own, &opponent, strength);
+            let err = s.iter().zip(&exact).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
+            assert!(err < 1e-6, "strength {strength}: {err}");
+        }
+        let mut noisy = exact.clone();
+        noisy[40] += 0.2;
+        assert_eq!(smooth(&noisy, &[], &own, &opponent, 0.0), noisy);
+        let half = smooth(&noisy, &[], &own, &opponent, 0.5);
+        assert!(half[40] < noisy[40] && half[40] > exact[40], "{} {}", half[40], exact[40]);
+        // Per-class noise: only the noisy class is shrunk (much); a class without noise stays.
+        let mut noise = vec![0.0; NUM_CLASSES];
+        noise[40] = 0.04;
+        let eb = smooth(&noisy, &noise, &own, &opponent, 1.0);
+        assert!((eb[40] - exact[40]).abs() < (noisy[40] - exact[40]).abs() * 0.5, "{}", eb[40]);
+    }
+
+    #[test]
+    fn rounds_draw_other_flops() {
+        assert_eq!(flops_for_round(8, 1), flops(8));
+        let (a, b) = (flops_for_round(8, 2), flops_for_round(8, 3));
+        assert_ne!(a, flops(8));
+        assert_ne!(a, b);
+        for f in [a, b] {
+            assert_eq!(f.iter().map(|x| x.1).sum::<f64>(), 8.0);
+        }
+        assert_eq!(flops_for_round(44, 5), flops(44));
     }
 
     #[test]

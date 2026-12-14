@@ -42,7 +42,8 @@ fn main() {
     };
     let mut d = vec![0f32; n];
     let td = time(&mut || t.eval(Kind::Fast, &mut d), 20);
-    let tf = time(&mut || t.fast(&mut a), 50);
+    let reps: usize = std::env::args().nth(2).and_then(|x| x.parse().ok()).unwrap_or(50);
+    let tf = time(&mut || t.fast(&mut a), reps);
     let tg = time(&mut || t.general(&mut b), 3);
     let tb = time(&mut || t.brute(&mut c), 1);
     let err = |x: &[f32]| x.iter().zip(&c).map(|(p, q)| (p - q).abs()).fold(0f32, f32::max);

@@ -209,8 +209,10 @@ pub struct ActionNode {
     pub marked: bool,
     /// `kill_branch` sets flag bit `0x10000` (`DEAD_BRANCH`). DCFR does not read it.
     pub dead_branch: bool,
-    /// Packed `v4_small` row for two through sixteen actions. `None` until the
-    /// first visit. DCFR does not read it. Seventeen or more actions stay `None`.
+    /// Packed `v4_small` row for two through sixteen actions. `auto` and
+    /// `v4_small` build store the equal pack. A later visit stores it when
+    /// build did not. DCFR does not read it. One child, and seventeen or
+    /// more actions, stay `None`.
     pub(crate) v4: Option<Box<V4Small>>,
     /// f32 planes for `iterate_v4_large`. `None` until that walk visits a
     /// node with two through sixteen actions. DCFR does not read it.
@@ -330,6 +332,10 @@ pub(crate) struct V4Large {
 pub struct ChanceNode {
     pub cards: Vec<Card>,
     pub children: Vec<Node>,
+    /// Cards dealt here that are not built (`BuildOptions::isomorphic`, postflop-solver's suit
+    /// isomorphism): each is a suit swap of a built card, whose subtree stands for it with the
+    /// hands' suits swapped. Empty in a full tree (`Game::new`). Not in `cards` / `children`.
+    pub mirrors: Vec<Mirror>,
     /// 1 / number of cards that can come for a fixed pair of hands.
     pub weight: f64,
     pub board: Vec<Card>,
@@ -337,6 +343,52 @@ pub struct ChanceNode {
     pub marked: bool,
     /// `kill_branch` sets flag bit `0x10000` (`DEAD_BRANCH`). DCFR does not read it.
     pub dead_branch: bool,
+}
+
+/// A card of a chance node that is not built: its subtree is `children[rep]`'s with the two
+/// suits of `SUIT_PAIRS[pair]` swapped (cards and hands).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Mirror {
+    pub card: Card,
+    pub rep: usize,
+    pub pair: u8,
+}
+
+/// The suit pairs `(low, high)` that suit permutations are indexed by.
+pub const SUIT_PAIRS: [(u8, u8); 6] = [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)];
+
+/// Swap the suits of `pair` in card `c`.
+pub fn swap_suits(c: Card, (s1, s2): (u8, u8)) -> Card {
+    let s = c & 3;
+    let t = if s == s1 { s2 } else if s == s2 { s1 } else { s };
+    (c & !3) | t
+}
+
+/// For each of `cards` (dealt to `board`): `Some((index in cards of its representative, suit
+/// pair))` when it is the image of a lower-suited card under a swap of two suits that fixes the
+/// board (same ranks in both suits) and both ranges (`sym[pair]`), else `None` (postflop-solver's
+/// isomorphism). The representative is always a `None` card.
+pub fn iso_mirrors(board: &[Card], cards: &[Card], sym: &[bool; 6]) -> Vec<Option<(usize, u8)>> {
+    let mut ranks = [0u16; 4];
+    for &c in board {
+        ranks[(c & 3) as usize] |= 1 << (c >> 2);
+    }
+    cards
+        .iter()
+        .map(|&c| {
+            let s = c & 3;
+            for low in 0..s {
+                let pair = SUIT_PAIRS.iter().position(|&x| x == (low, s)).unwrap();
+                if ranks[low as usize] == ranks[s as usize] && sym[pair] {
+                    let twin = (c & !3) | low;
+                    if let Some(j) = cards.iter().position(|&x| x == twin) {
+                        return Some((j, pair as u8));
+                    }
+                }
+            }
+            None
+        })
+        .collect()
 }
 
 pub enum Node {
@@ -360,8 +412,9 @@ pub enum Node {
 
 impl Node {
     /// Pio's qword at `node+0`. Bit 31 is the packed `v4` row and bit 30 is
-    /// `v4_large`. Both stay null until a visit stores them. Any other flag
-    /// uses the float block allocated with the node.
+    /// `v4_large`. Bit 31 stays null until `auto` or `v4_small` build, or a
+    /// visit, stores the pack. Bit 30 stays null until a visit stores it.
+    /// Any other flag uses the float block allocated with the node.
     pub fn payload_qword_is_null(&self, flags: u64) -> bool {
         let Node::Action(a) = self else {
             return true;
@@ -411,6 +464,8 @@ pub struct Builder<'a> {
     pub hands: &'a [Vec<(Card, Card)>; 2],
     showdowns: HashMap<u64, Arc<Showdown>>,
     compressed: bool,
+    /// Suit pairs both ranges are symmetric under: build only one card of each isomorphic class.
+    iso: Option<[bool; 6]>,
 }
 
 impl<'a> Builder<'a> {
@@ -420,7 +475,40 @@ impl<'a> Builder<'a> {
             hands,
             showdowns: HashMap::new(),
             compressed: false,
+            iso: None,
         }
+    }
+
+    /// Build only one turn / river card of each suit-isomorphic class (`ChanceNode::mirrors`):
+    /// `sym[pair]` says both ranges are symmetric under the swap of `SUIT_PAIRS[pair]`. `None`
+    /// (the default) builds every card. Applies to `count` too.
+    pub fn isomorphic(mut self, sym: Option<[bool; 6]>) -> Self {
+        self.iso = sym.filter(|s| s.iter().any(|&x| x));
+        self
+    }
+
+    /// Cards to build at a deal to `board` and the mirrors of the others.
+    fn deal_cards(&self, board: &[Card]) -> (Vec<Card>, Vec<Mirror>) {
+        let used = mask_of(board);
+        let all: Vec<Card> = (0..52u8).filter(|c| used & (1u64 << c) == 0).collect();
+        let Some(sym) = &self.iso else {
+            return (all, vec![]);
+        };
+        let reps = iso_mirrors(board, &all, sym);
+        let mut index = vec![usize::MAX; all.len()];
+        let mut built = vec![];
+        for (i, r) in reps.iter().enumerate() {
+            if r.is_none() {
+                index[i] = built.len();
+                built.push(all[i]);
+            }
+        }
+        let mirrors = reps
+            .iter()
+            .enumerate()
+            .filter_map(|(i, r)| r.map(|(j, pair)| Mirror { card: all[i], rep: index[j], pair }))
+            .collect();
+        (built, mirrors)
     }
 
     /// Build with 16-bit storage (`Game::set_compression`) from the start, so the f32
@@ -559,20 +647,38 @@ impl<'a> Builder<'a> {
             return TreeCount { showdown: 1, ..Default::default() };
         }
         let allin = self.remaining(s, 0) <= 0.0 || self.remaining(s, 1) <= 0.0;
-        let used = mask_of(&s.board);
-        let cards = 52 - s.board.len() as u64;
-        let card = (0..52u8).find(|c| used & (1u64 << c) == 0).unwrap();
-        let mut n = s.clone();
-        n.board.push(card);
-        n.street_bet = [0.0; 2];
-        n.bets_this_street = 0;
-        n.last_aggressor_prev = s.last_aggressor;
-        n.last_aggressor = None;
-        n.acted = [false; 2];
-        n.last_inc = 0.0;
-        n.to_act = OOP;
-        let child = if allin { self.count_street_end(&n) } else { self.count_action(&n) };
-        let mut c = child.times(cards);
+        let next = |card: Card| {
+            let mut n = s.clone();
+            n.board.push(card);
+            n.street_bet = [0.0; 2];
+            n.bets_this_street = 0;
+            n.last_aggressor_prev = s.last_aggressor;
+            n.last_aggressor = None;
+            n.acted = [false; 2];
+            n.last_inc = 0.0;
+            n.to_act = OOP;
+            if allin { self.count_street_end(&n) } else { self.count_action(&n) }
+        };
+        let mut c = if self.iso.is_none() {
+            // Every card's subtree has the same shape: count one, multiply.
+            let used = mask_of(&s.board);
+            let cards = 52 - s.board.len() as u64;
+            let card = (0..52u8).find(|c| used & (1u64 << c) == 0).unwrap();
+            next(card).times(cards)
+        } else {
+            // Built cards only; below a turn card the river's classes depend on that card.
+            let (built, _) = self.deal_cards(&s.board);
+            let mut c = TreeCount::default();
+            if s.board.len() == 4 {
+                let k = built.len() as u64;
+                c += next(built[0]).times(k);
+            } else {
+                for card in built {
+                    c += next(card);
+                }
+            }
+            c
+        };
         c.chance += 1;
         c
     }
@@ -759,8 +865,7 @@ impl<'a> Builder<'a> {
             };
         }
         let allin = self.remaining(&s, 0) <= 0.0 || self.remaining(&s, 1) <= 0.0;
-        let used = mask_of(&s.board);
-        let cards: Vec<Card> = (0..52u8).filter(|c| used & (1u64 << c) == 0).collect();
+        let (cards, mirrors) = self.deal_cards(&s.board);
         let weight = 1.0 / (52 - s.board.len() - 4) as f64;
         let mut children = Vec::with_capacity(cards.len());
         for &c in &cards {
@@ -782,6 +887,7 @@ impl<'a> Builder<'a> {
         Node::Chance(Box::new(ChanceNode {
             cards,
             children,
+            mirrors,
             weight,
             board: s.board.clone(),
             marked: false,
@@ -835,7 +941,7 @@ pub fn find<'n>(root: &'n Node, path: &str) -> Result<&'n Node, String> {
     let toks = path_tokens(path)?;
     let mut n = root;
     for t in toks {
-        n = step(n, &t).ok_or_else(|| format!("no child '{t}' in path '{path}'"))?;
+        n = step(n, &t).ok_or_else(|| missing(n, &t, path))?;
     }
     Ok(n)
 }
@@ -844,7 +950,7 @@ pub fn find_mut<'n>(root: &'n mut Node, path: &str) -> Result<&'n mut Node, Stri
     let toks = path_tokens(path)?;
     let mut n = root;
     for t in toks {
-        let idx = child_index(n, &t).ok_or_else(|| format!("no child '{t}' in path '{path}'"))?;
+        let idx = child_index(n, &t).ok_or_else(|| missing(n, &t, path))?;
         n = match n {
             Node::Action(a) => &mut a.children[idx],
             Node::Chance(c) => &mut c.children[idx],
@@ -852,6 +958,21 @@ pub fn find_mut<'n>(root: &'n mut Node, path: &str) -> Result<&'n mut Node, Stri
         };
     }
     Ok(n)
+}
+
+/// The error for a token `t` that names no child of `n`; a card left out by suit isomorphism
+/// says which card stands for it.
+pub fn missing(n: &Node, t: &str, path: &str) -> String {
+    if let Node::Chance(c) = n {
+        if let Some(m) = c.mirrors.iter().find(|m| card_str(m.card).eq_ignore_ascii_case(t)) {
+            return format!(
+                "'{t}' in path '{path}' is not built (suit isomorphism: it is {} with the suits swapped); \
+                 use that card, or Game::expand_isomorphic()",
+                card_str(c.cards[m.rep])
+            );
+        }
+    }
+    format!("no child '{t}' in path '{path}'")
 }
 
 /// The tokens of a node path after `r:0`.

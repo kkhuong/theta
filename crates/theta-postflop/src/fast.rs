@@ -24,7 +24,7 @@ use rayon::prelude::*;
 use super::{Discount, Rake, Tables};
 use crate::payoff::TerminalTable;
 use crate::cards::{Card, NUM_CARDS};
-use crate::tree::{Node, ShowItem, Showdown};
+use crate::tree::{Mirror, Node, ShowItem, Showdown};
 
 thread_local! {
     /// Per-thread free list of scratch vectors, so the walk does not call the allocator per node.
@@ -167,7 +167,7 @@ pub(super) fn walk(
                 .zip(ch.children.par_iter_mut().zip(ch.cards.par_iter()))
                 .enumerate()
                 .for_each(one);
-            let sum = chance_sum(g, trav, &cfv, n, reps.as_deref());
+            let sum = chance_sum(g, trav, &cfv, n, reps.as_deref(), &ch.mirrors);
             let w = ch.weight;
             for (o, s) in out.iter_mut().zip(&sum) {
                 *o = (s * w) as f32;
@@ -361,7 +361,7 @@ pub(super) fn br_walk(g: &Tables, node: &Node, trav: usize, reach_o: &[f32], pay
                         row[h as usize] = 0.0;
                     }
                 });
-            let sum = chance_sum(g, trav, &cfv, n, reps.as_deref());
+            let sum = chance_sum(g, trav, &cfv, n, reps.as_deref(), &ch.mirrors);
             for (o, s) in out.iter_mut().zip(&sum) {
                 *o = (s * ch.weight) as f32;
             }
@@ -475,14 +475,7 @@ pub(super) fn average_into(strat_sum: &[f32], n: usize, out: &mut [f32]) {
     }
 }
 
-/// The suit pairs `(low, high)` that `Tables::suit_perm` is indexed by.
-pub(super) const SUIT_PAIRS: [(u8, u8); 6] = [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)];
-
-fn swap_suits(c: Card, (s1, s2): (u8, u8)) -> Card {
-    let s = c & 3;
-    let t = if s == s1 { s2 } else if s == s2 { s1 } else { s };
-    (c & !3) | t
-}
+pub(super) use crate::tree::{swap_suits, SUIT_PAIRS};
 
 /// `Tables::suit_perm` of one player.
 pub(super) fn suit_perms(hands: &[(Card, Card)], weights: &[f32]) -> Vec<Option<Vec<u32>>> {
@@ -512,36 +505,21 @@ fn iso_reps(g: &Tables, board: &[Card], cards: &[Card]) -> Option<Vec<Option<(us
     if !g.fast_iso {
         return None;
     }
-    let mut ranks = [0u16; 4];
-    for &c in board {
-        ranks[(c & 3) as usize] |= 1 << (c >> 2);
-    }
-    let mut any = false;
-    let reps = cards
-        .iter()
-        .map(|&c| {
-            let s = c & 3;
-            for low in 0..s {
-                let pair = SUIT_PAIRS.iter().position(|&x| x == (low, s)).unwrap();
-                if ranks[low as usize] == ranks[s as usize]
-                    && g.suit_perm[0][pair].is_some()
-                    && g.suit_perm[1][pair].is_some()
-                {
-                    let twin = (c & !3) | low;
-                    if let Some(j) = cards.iter().position(|&x| x == twin) {
-                        any = true;
-                        return Some((j, pair));
-                    }
-                }
-            }
-            None
-        })
-        .collect();
-    any.then_some(reps)
+    let sym = g.sym_pairs();
+    let reps = crate::tree::iso_mirrors(board, cards, &sym);
+    reps.iter().any(|r| r.is_some()).then(|| reps.into_iter().map(|r| r.map(|(j, p)| (j, p as usize))).collect())
 }
 
-/// Sum of a chance node's child rows (f64), a skipped card taking its twin's row permuted.
-fn chance_sum(g: &Tables, trav: usize, cfv: &[f32], n: usize, reps: Option<&[Option<(usize, usize)>]>) -> Vec<f64> {
+/// Sum of a chance node's child rows (f64), a skipped card taking its twin's row permuted, and
+/// each card left out of the tree (`mirrors`) its representative's row permuted.
+fn chance_sum(
+    g: &Tables,
+    trav: usize,
+    cfv: &[f32],
+    n: usize,
+    reps: Option<&[Option<(usize, usize)>]>,
+    mirrors: &[Mirror],
+) -> Vec<f64> {
     let mut sum = vec![0.0f64; n];
     for (i, row) in cfv.chunks_exact(n).enumerate() {
         match reps.and_then(|r| r[i]) {
@@ -559,7 +537,124 @@ fn chance_sum(g: &Tables, trav: usize, cfv: &[f32], n: usize, reps: Option<&[Opt
             }
         }
     }
+    for m in mirrors {
+        let twin = &cfv[m.rep * n..(m.rep + 1) * n];
+        let perm = g.suit_perm[trav][m.pair as usize].as_ref().expect("mirror of an asymmetric range");
+        for (s, &q) in sum.iter_mut().zip(perm) {
+            *s += twin[q as usize] as f64;
+        }
+    }
     sum
+}
+
+/// A card relabelling from a full tree's frame to a reduced tree's frame (`expand`), and the
+/// hand permutation it induces per player (full-tree hand -> reduced-tree hand).
+struct Frame {
+    cards: [Card; 52],
+    perm: [Vec<u32>; 2],
+}
+
+impl Frame {
+    /// This frame followed by the swap of `SUIT_PAIRS[pair]`.
+    fn then_swap(g: &Tables, prev: Option<&Frame>, pair: u8) -> Frame {
+        let sp = SUIT_PAIRS[pair as usize];
+        let mut cards = [0u8; 52];
+        for c in 0..52u8 {
+            let x = prev.map_or(c, |f| f.cards[c as usize]);
+            cards[c as usize] = swap_suits(x, sp);
+        }
+        let perm = [0, 1].map(|p| {
+            let mut lookup = vec![u32::MAX; crate::cards::NUM_COMBOS];
+            for (i, &(a, b)) in g.hands[p].iter().enumerate() {
+                lookup[crate::cards::combo_index(a, b)] = i as u32;
+            }
+            g.hands[p]
+                .iter()
+                .map(|&(a, b)| {
+                    let j = lookup[crate::cards::combo_index(cards[a as usize], cards[b as usize])];
+                    assert!(j != u32::MAX, "suit isomorphism of an asymmetric range");
+                    j
+                })
+                .collect()
+        });
+        Frame { cards, perm }
+    }
+}
+
+/// `Game::expand_isomorphic`: move (or, for a card left out of `src`, copy with the suits
+/// swapped) the regrets and strategy sums of the reduced tree `src` into the full tree `dst`
+/// built from the same settings.
+pub(super) fn expand(g: &Tables, src: &mut Node, dst: &mut Node) {
+    match (src, dst) {
+        (Node::Action(s), Node::Action(d)) => {
+            d.regrets = std::mem::take(&mut s.regrets);
+            d.strat_sum = std::mem::take(&mut s.strat_sum);
+            d.packed = s.packed.take();
+            d.lock = s.lock.take();
+            s.children.par_iter_mut().zip(d.children.par_iter_mut()).for_each(|(sc, dc)| expand(g, sc, dc));
+        }
+        (Node::Chance(s), Node::Chance(d)) => {
+            // Mirrored cards first (copies), then the built ones (moved).
+            {
+                let s: &crate::tree::ChanceNode = s;
+                d.children.par_iter_mut().zip(d.cards.par_iter()).for_each(|(dc, &card)| {
+                    if let Some(m) = s.mirrors.iter().find(|m| m.card == card) {
+                        let f = Frame::then_swap(g, None, m.pair);
+                        copy_framed(g, &s.children[m.rep], dc, &f);
+                    }
+                });
+            }
+            let mut slots: Vec<Option<&mut Node>> = d.children.iter_mut().map(Some).collect();
+            let mut pairs: Vec<(&mut Node, &mut Node)> = vec![];
+            for (sc, &card) in s.children.iter_mut().zip(&s.cards) {
+                let k = d.cards.iter().position(|&x| x == card).expect("built card missing from the full tree");
+                pairs.push((sc, slots[k].take().unwrap()));
+            }
+            pairs.into_par_iter().for_each(|(sc, dc)| expand(g, sc, dc));
+        }
+        _ => {}
+    }
+}
+
+/// Copy `src` (reduced tree, its own frame) into `dst` (full tree) where `f` maps `dst`'s cards
+/// to `src`'s.
+fn copy_framed(g: &Tables, src: &Node, dst: &mut Node, f: &Frame) {
+    match (src, dst) {
+        (Node::Action(s), Node::Action(d)) => {
+            let perm = &f.perm[s.player];
+            let n = perm.len();
+            fn rows<T: Copy>(from: &[T], to: &mut [T], perm: &[u32], n: usize) {
+                for (frow, trow) in from.chunks_exact(n).zip(to.chunks_exact_mut(n)) {
+                    for (t, &q) in trow.iter_mut().zip(perm) {
+                        *t = frow[q as usize];
+                    }
+                }
+            }
+            rows(&s.regrets, &mut d.regrets, perm, n);
+            rows(&s.strat_sum, &mut d.strat_sum, perm, n);
+            if let (Some(ps), Some(pd)) = (s.packed.as_deref(), d.packed.as_deref_mut()) {
+                rows(&ps.regrets, &mut pd.regrets, perm, n);
+                rows(&ps.strat, &mut pd.strat, perm, n);
+                pd.regret_scale = ps.regret_scale;
+                pd.strat_scale = ps.strat_scale;
+            }
+            for (sc, dc) in s.children.iter().zip(d.children.iter_mut()) {
+                copy_framed(g, sc, dc, f);
+            }
+        }
+        (Node::Chance(s), Node::Chance(d)) => {
+            for (dc, &card) in d.children.iter_mut().zip(&d.cards) {
+                let x = f.cards[card as usize];
+                if let Some(k) = s.cards.iter().position(|&c| c == x) {
+                    copy_framed(g, &s.children[k], dc, f);
+                } else if let Some(m) = s.mirrors.iter().find(|m| m.card == x) {
+                    let f2 = Frame::then_swap(g, Some(f), m.pair);
+                    copy_framed(g, &s.children[m.rep], dc, &f2);
+                }
+            }
+        }
+        _ => {}
+    }
 }
 
 /// `Game::sync_isomorphic`.
@@ -1135,6 +1230,78 @@ mod tests {
         b.set_fast_isomorphism(false);
         let (fa, fb) = (a.exploitability().0, b.exploitability().0);
         assert!((fa - fb).abs() < 1e-4 * a.cfg.pot, "{fa} vs {fb}");
+    }
+
+    fn iso_game(board: &str, opts: Option<crate::solver::BuildOptions>) -> Game {
+        let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: 150.0, cap: 2, ..Default::default() };
+        for p in 0..2 {
+            for st in 0..3 {
+                cfg.sizes[p][st].bet = vec![75.0];
+                cfg.sizes[p][st].allin = true;
+            }
+        }
+        let r = Range::parse("AA,KK,77,22,AK,KQ,KJ,QJ,JT,T9s,98s,A5s,76s").unwrap();
+        match opts {
+            None => Game::new(cfg, [&r, &r]).unwrap(),
+            Some(o) => Game::with_options(cfg, [&r, &r], o).unwrap(),
+        }
+    }
+
+    #[test]
+    fn isomorphic_build_matches_the_full_tree() {
+        use crate::solver::BuildOptions;
+        for (board, compressed) in [("Ks 7s 2h", false), ("Ks 7s 2s", false), ("Ks 7s 2h", true), ("Ks 7s 2h 5s", false)] {
+            let mut full = iso_game(board, None);
+            let mut iso = iso_game(board, Some(BuildOptions { compressed, isomorphic: true }));
+            if compressed {
+                full.set_compression(true);
+            }
+            assert!(iso.is_isomorphic(), "{board}");
+            assert!(iso.storage_bytes() * 10 < full.storage_bytes() * 8, "{board}: {} vs {}", iso.storage_bytes(), full.storage_bytes());
+            for _ in 0..40 {
+                full.iterate();
+                iso.iterate();
+            }
+            let tol = 2e-4 * full.cfg.pot;
+            let (ef, ei) = (full.exploitability_fast().0, iso.exploitability_fast().0);
+            assert!((ef - ei).abs() < tol, "{board}: {ef} vs {ei}");
+            let (vf, vi) = (full.ev_fast(), iso.ev_fast());
+            assert!((vf[0] - vi[0]).abs() < tol && (vf[1] - vi[1]).abs() < tol, "{board}: {vf:?} vs {vi:?}");
+            if !compressed {
+                // The f64 readers walk the isomorphic tree too.
+                let (xf, xi) = (full.exploitability().0, iso.exploitability().0);
+                assert!((xf - xi).abs() < tol, "{board}: {xf} vs {xi}");
+                let (pf, pi) = (full.results_line(), iso.results_line());
+                assert!((pf[4] - pi[4]).abs() < tol, "{board}: {pf:?} vs {pi:?}");
+            }
+            // A node under a card that is not built (diamonds and clubs are twins on these
+            // boards): answered from its twin.
+            let path = "r:0:c:c:Qd";
+            let (a, wa) = full.node_hand_evs(path, 0).unwrap();
+            let (b, wb) = iso.node_hand_evs(path, 0).unwrap();
+            for h in 0..a.len() {
+                assert!((wa[h] - wb[h]).abs() < 1e-6, "{board} weight {h}");
+                if wa[h] > 0.0 {
+                    assert!((a[h] - b[h]).abs() < tol, "{board} hand {h}: {} vs {}", a[h], b[h]);
+                }
+            }
+            // Expanded, every node holds its strategy: compare a left-out node's sums.
+            iso.expand_isomorphic();
+            assert!(!iso.is_isomorphic());
+            if compressed {
+                full.set_compression(false);
+                iso.set_compression(false);
+            }
+            let (Node::Action(x), Node::Action(y)) = (crate::tree::find(&full.root, path).unwrap(), crate::tree::find(&iso.root, path).unwrap()) else { panic!() };
+            let n = full.t.hands[x.player].len();
+            let (sx, sy) = (crate::solver::average(&x.strat_sum, x.actions.len(), n), crate::solver::average(&y.strat_sum, y.actions.len(), n));
+            let worst = sx.iter().zip(&sy).fold(0.0f32, |m, (a, b)| m.max((a - b).abs()));
+            assert!(worst < if compressed { 2e-2 } else { 2e-3 }, "{board}: strategies differ by {worst}");
+            let (xf, xi) = (full.exploitability().0, iso.exploitability().0);
+            assert!((xf - xi).abs() < tol, "{board} expanded: {xf} vs {xi}");
+            // The Pio walks run on the expanded tree.
+            iso.iterate_v4_small();
+        }
     }
 
     #[test]

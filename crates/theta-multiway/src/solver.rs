@@ -167,7 +167,10 @@ fn estimate_built(built: &crate::tree::Built, hands: &[Vec<u16>], payoff: &Payof
                 } else if n >= 4 {
                     nh[trav] * hands.iter().enumerate().filter(|(p, _)| *p != trav).map(|(_, h)| h.len() as f64).product::<f64>() * 0.3
                 } else {
-                    nh[trav] * 52.0 + opp * 3.0
+                    // `showdown::fast` (chip EV, 2 or 3 players). 0.38 x the 2026-12-14 morning model since
+                    // the sparse card rows and the allocation-free walk (measured on turn_srp3 and the
+                    // full-range flops of results/engine2_2026-12-14: 0.36-0.39).
+                    0.38 * (nh[trav] * 52.0 + opp * 3.0)
                 };
             }
         }
@@ -219,6 +222,10 @@ struct Disc {
 pub enum Algorithm {
     /// Discounted CFR (alpha 1.5, beta 0, gamma 2): the HU engine's choice.
     Dcfr,
+    /// postflop-solver's DCFR schedule: alpha 1.5, beta 0.5, gamma 3 counted from the last power
+    /// of 4 (the strategy sums restart at iterations 4, 16, 64, 256, ...), so early strategies
+    /// leave the average sooner.
+    DcfrPf,
     /// CFR+ (regrets floored at 0, linear averaging).
     CfrPlus,
     /// Linear CFR (regrets and average weighted by t).
@@ -481,12 +488,21 @@ impl Game {
         let lin = (t - 1.0) / t;
         let d = match self.algorithm {
             Algorithm::Dcfr => Disc { pos: ta / (ta + 1.0), neg: 0.5, strat: lin * lin, plus: false, pred: false },
+            Algorithm::DcfrPf => {
+                // Iteration t (1-based) as postflop-solver's 0-based count c = t - 1.
+                let c = self.iterations - 1;
+                let base = if c == 0 { 0 } else { 1u32 << ((31 - c.leading_zeros()) & !1) };
+                let tg = (c - base) as f32;
+                let g = tg / (tg + 1.0);
+                Disc { pos: ta / (ta + 1.0), neg: 0.5, strat: g * g * g, plus: false, pred: false }
+            }
             Algorithm::CfrPlus => Disc { pos: 1.0, neg: 1.0, strat: lin, plus: true, pred: false },
             Algorithm::Linear => Disc { pos: lin, neg: lin, strat: lin, plus: false, pred: false },
             Algorithm::Vanilla | Algorithm::Mccfr => Disc { pos: 1.0, neg: 1.0, strat: 1.0, plus: false, pred: false },
             Algorithm::PcfrPlus => Disc { pos: 1.0, neg: 1.0, strat: lin * lin, plus: true, pred: true },
         };
-        let reach: Vec<Vec<f32>> = self.ctx.init.clone();
+        let init = self.ctx.init.clone();
+        let reach: Vec<&[f32]> = init.iter().map(|v| v.as_slice()).collect();
         for trav in 0..self.ctx.n {
             let mut out = vec![0f32; self.ctx.hands[trav].len()];
             cfr(&self.ctx, &mut self.root, trav, &reach, &mut out, d, self.ctx.board_mask);
@@ -670,13 +686,18 @@ const PAR_WORK: u64 = 200_000;
 
 /// Regret matching: `[action * n + hand]`.
 pub fn regret_match(regrets: &[f32], acts: usize, n: usize, out: &mut [f32]) {
-    for h in 0..n {
-        let mut s = 0.0;
-        for a in 0..acts {
-            s += regrets[a * n + h].max(0.0);
+    // Row-wise (action-major) so the loops vectorise.
+    let mut denom = vec![0f32; n];
+    for (orow, rrow) in out.chunks_exact_mut(n).zip(regrets.chunks_exact(n)).take(acts) {
+        for ((o, &r), dn) in orow.iter_mut().zip(rrow).zip(denom.iter_mut()) {
+            *o = r.max(0.0);
+            *dn += *o;
         }
-        for a in 0..acts {
-            out[a * n + h] = if s > 0.0 { regrets[a * n + h].max(0.0) / s } else { 1.0 / acts as f32 };
+    }
+    let uniform = 1.0 / acts as f32;
+    for orow in out.chunks_exact_mut(n).take(acts) {
+        for (o, &dn) in orow.iter_mut().zip(&denom) {
+            *o = if dn > 0.0 { *o / dn } else { uniform };
         }
     }
 }
@@ -714,6 +735,27 @@ fn terminal(ctx: &Ctx, t: &crate::tree::TerminalNode, trav: usize, reach: &[Vec<
     term.eval(ctx.kind, out);
 }
 
+fn terminal_refs(ctx: &Ctx, t: &crate::tree::TerminalNode, trav: usize, reach: &[&[f32]], out: &mut [f32], board: u64) {
+    let (strength, ns, order) = if t.river == u32::MAX {
+        (&ctx.zero_strength[..], 1, Some(&ctx.natural[..]))
+    } else {
+        let r = &ctx.rivers[t.river as usize];
+        (&r.strength[..], r.n_strength, Some(&r.order[..]))
+    };
+    let term = Terminal {
+        trav,
+        hands: &ctx.hands,
+        strength,
+        n_strength: ns,
+        reach,
+        table: &ctx.payoffs[t.pay as usize],
+        folded: &ctx.folded[t.pay as usize],
+        board,
+        order,
+    };
+    term.eval(ctx.kind, out);
+}
+
 fn opponents_empty(reach: &[Vec<f32>], trav: usize) -> bool {
     reach.iter().enumerate().any(|(p, r)| p != trav && r.iter().all(|&x| x == 0.0))
 }
@@ -733,26 +775,45 @@ fn chance_factor(ctx: &Ctx, board: u64) -> f32 {
     1.0 / (52 - board.count_ones() as usize - 2 * ctx.n) as f32
 }
 
-fn cfr(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[Vec<f32>], out: &mut [f32], d: Disc, board: u64) {
-    if opponents_empty(reach, trav) {
+fn cfr(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]], out: &mut [f32], d: Disc, board: u64) {
+    if reach.iter().enumerate().any(|(p, r)| p != trav && r.iter().all(|&x| x == 0.0)) {
         out.fill(0.0);
         return;
     }
+    let n = ctx.n;
     match node {
-        Node::Terminal(t) => terminal(ctx, t, trav, reach, out, board),
+        Node::Terminal(t) => terminal_refs(ctx, t, trav, reach, out, board),
         Node::Chance(c) => {
             let f = chance_factor(ctx, board);
             let par = c.work > PAR_WORK;
-            let results: Vec<Vec<f32>> = maybe_par_mut(&mut c.children, &c.cards, par, |child, &card| {
-                    let r = deal(ctx, reach, card);
-                    let mut v = vec![0f32; out.len()];
-                    cfr(ctx, child, trav, &r, &mut v, d, board | 1 << card);
-                    for &h in &ctx.card_hands[trav][card as usize] {
-                        v[h as usize] = 0.0;
-                    }
-                    v
-                });
-            chance_sum(ctx, c, trav, &results, out);
+            let nt = out.len();
+            // One buffer for the children's values (rows of nt), no vector per child.
+            let mut rows = vec![0f32; c.children.len() * nt];
+            let one = |(row, (child, &card)): (&mut [f32], (&mut Node, &Card))| {
+                let dealt: Vec<Vec<f32>> = (0..n)
+                    .map(|p| {
+                        let mut r = reach[p].to_vec();
+                        for &h in &ctx.card_hands[p][card as usize] {
+                            r[h as usize] = 0.0;
+                        }
+                        r
+                    })
+                    .collect();
+                let mut refs: [&[f32]; 4] = [&[]; 4];
+                for (p, r) in dealt.iter().enumerate() {
+                    refs[p] = r;
+                }
+                cfr(ctx, child, trav, &refs[..n], row, d, board | 1 << card);
+                for &h in &ctx.card_hands[trav][card as usize] {
+                    row[h as usize] = 0.0;
+                }
+            };
+            if par {
+                rows.par_chunks_mut(nt).zip(c.children.par_iter_mut().zip(c.cards.par_iter())).for_each(one);
+            } else {
+                rows.chunks_mut(nt).zip(c.children.iter_mut().zip(c.cards.iter())).for_each(one);
+            }
+            chance_sum_rows(ctx, c, trav, &rows, out);
             for o in out.iter_mut() {
                 *o *= f;
             }
@@ -763,21 +824,25 @@ fn cfr(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[Vec<f32>], out: &mut [f
             let na = a.actions.len();
             let strat = a.current_strategy(nh);
             let nt = out.len();
-            let idx: Vec<usize> = (0..na).collect();
-            let results: Vec<Vec<f32>> = maybe_par_mut(&mut a.children, &idx, a.work > PAR_WORK, |child, &i| {
-                    let mut v = vec![0f32; nt];
-                    let mut r = reach.to_vec();
-                    for h in 0..nh {
-                        r[p][h] *= strat[i * nh + h];
-                    }
-                    cfr(ctx, child, trav, &r, &mut v, d, board);
-                    v
-                });
+            let mut rows = vec![0f32; na * nt];
+            // Only the acting player's reach changes below an action.
+            let run = |(row, (child, srow)): (&mut [f32], (&mut Node, &[f32]))| {
+                let rp: Vec<f32> = reach[p].iter().zip(srow).map(|(&r, &s)| r * s).collect();
+                let mut refs: [&[f32]; 4] = [&[]; 4];
+                refs[..n].copy_from_slice(reach);
+                refs[p] = &rp;
+                cfr(ctx, child, trav, &refs[..n], row, d, board);
+            };
+            if a.work > PAR_WORK {
+                rows.par_chunks_mut(nt).zip(a.children.par_iter_mut().zip(strat.par_chunks(nh))).for_each(run);
+            } else {
+                rows.chunks_mut(nt).zip(a.children.iter_mut().zip(strat.chunks(nh))).for_each(run);
+            }
             if p == trav {
                 out.fill(0.0);
-                for (i, v) in results.iter().enumerate() {
-                    for h in 0..nh {
-                        out[h] += strat[i * nh + h] * v[h];
+                for (v, srow) in rows.chunks_exact(nt).zip(strat.chunks_exact(nh)) {
+                    for ((o, &x), &s) in out.iter_mut().zip(v).zip(srow) {
+                        *o += s * x;
                     }
                 }
                 let outv: &[f32] = out;
@@ -785,30 +850,35 @@ fn cfr(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[Vec<f32>], out: &mut [f
                     if a.pred.len() != na * nh {
                         a.pred = vec![0.0; na * nh];
                     }
-                    for (i, v) in results.iter().enumerate() {
-                        for h in 0..nh {
-                            a.pred[i * nh + h] = v[h] - outv[h];
+                    for (prow, v) in a.pred.chunks_exact_mut(nh).zip(rows.chunks_exact(nt)) {
+                        for ((q, &x), &o) in prow.iter_mut().zip(v).zip(outv) {
+                            *q = x - o;
                         }
                     }
                 }
+                let own = reach[p];
                 a.update(|regrets, strat_sum| {
-                    for (i, v) in results.iter().enumerate() {
+                    for (((rrow, srow), v), st) in regrets
+                        .chunks_exact_mut(nh)
+                        .zip(strat_sum.chunks_exact_mut(nh))
+                        .zip(rows.chunks_exact(nt))
+                        .zip(strat.chunks_exact(nh))
+                    {
                         for h in 0..nh {
-                            let r = &mut regrets[i * nh + h];
+                            let r = &mut rrow[h];
                             let disc = if *r > 0.0 { d.pos } else { d.neg };
                             *r = *r * disc + (v[h] - outv[h]);
                             if d.plus && *r < 0.0 {
                                 *r = 0.0;
                             }
-                            let s = &mut strat_sum[i * nh + h];
-                            *s = *s * d.strat + reach[p][h] * strat[i * nh + h];
+                            srow[h] = srow[h] * d.strat + own[h] * st[h];
                         }
                     }
                 });
             } else {
-                out.fill(0.0);
-                for v in results {
-                    for (o, x) in out.iter_mut().zip(v) {
+                out.copy_from_slice(&rows[..nt]);
+                for v in rows[nt..].chunks_exact(nt) {
+                    for (o, &x) in out.iter_mut().zip(v) {
                         *o += x;
                     }
                 }
@@ -941,17 +1011,6 @@ fn install_br(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[Vec<f32>], out: 
     }
 }
 
-fn maybe_par_mut<T: Sync, F>(children: &mut [Node], keys: &[T], par: bool, f: F) -> Vec<Vec<f32>>
-where
-    F: Fn(&mut Node, &T) -> Vec<f32> + Sync + Send,
-{
-    if par {
-        children.par_iter_mut().zip(keys.par_iter()).map(|(c, k)| f(c, k)).collect()
-    } else {
-        children.iter_mut().zip(keys).map(|(c, k)| f(c, k)).collect()
-    }
-}
-
 fn maybe_par<T: Sync, F>(children: &[Node], keys: &[T], par: bool, f: F) -> Vec<Vec<f32>>
 where
     F: Fn(&Node, &T) -> Vec<f32> + Sync + Send,
@@ -1029,6 +1088,26 @@ fn es(ctx: &Ctx, node: &mut Node, trav: usize, deal: &[usize], used: u64, rng: &
                     }
                 }
                 es(ctx, &mut a.children[pick], trav, deal, used, rng)
+            }
+        }
+    }
+}
+
+/// `chance_sum` of rows in one buffer (row i = child i).
+fn chance_sum_rows(ctx: &Ctx, c: &crate::tree::ChanceNode, trav: usize, rows: &[f32], out: &mut [f32]) {
+    let nt = out.len();
+    out.copy_from_slice(&rows[..nt]);
+    for v in rows[nt..].chunks_exact(nt) {
+        for (o, &x) in out.iter_mut().zip(v) {
+            *o += x;
+        }
+    }
+    for &(_, i, sw) in &c.iso {
+        let v = &rows[i as usize * nt..(i as usize + 1) * nt];
+        let perm = &ctx.perm[trav][sw as usize];
+        for (o, &q) in out.iter_mut().zip(perm) {
+            if q != u32::MAX {
+                *o += v[q as usize];
             }
         }
     }
