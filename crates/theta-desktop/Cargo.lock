@@ -3865,10 +3865,14 @@ dependencies = [
 name = "theta-api"
 version = "0.1.0"
 dependencies = [
+ "libm",
+ "rayon",
  "serde",
  "serde_json",
  "theta-core",
  "theta-library",
+ "theta-multiway",
+ "theta-realize",
  "theta-save",
  "theta-script",
  "theta-upi",
@@ -3904,10 +3908,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "theta-multiway"
+version = "0.1.0"
+dependencies = [
+ "rayon",
+ "serde_json",
+ "theta-core",
+]
+
+[[package]]
 name = "theta-postflop"
 version = "0.1.0"
 dependencies = [
  "rayon",
+]
+
+[[package]]
+name = "theta-realize"
+version = "0.1.0"
+dependencies = [
+ "rayon",
+ "serde",
+ "serde_json",
+ "theta-core",
+ "theta-postflop",
 ]
 
 [[package]]
@@ -3952,6 +3976,7 @@ dependencies = [
 name = "theta-upi"
 version = "0.1.0"
 dependencies = [
+ "mimalloc",
  "rayon",
  "theta-postflop",
 ]

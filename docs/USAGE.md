@@ -229,6 +229,19 @@ when to stop. The result has a `handle`: the solved tree stays in memory (server
   `iterations`, and `root`: the node report below.
 - **Algorithm:** `algorithm: "theta"` (default) is theta's fast DCFR kernel; `"auto"`, `"v4_small"`, `"pio_cfr"`, ...
   are PioSOLVER's algorithms as theta-upi emulates them (the same numbers as the `theta-upi` program).
+- **Memory: the suit-isomorphic tree** (`isomorphic`, default true, algorithm `"theta"` only): a turn or river card
+  whose suit is interchangeable with a lower one (same board ranks in both suits, both ranges symmetric under the swap)
+  is not built; it is read through its twin with the suits swapped. Same results as the full tree (game values,
+  exploitability, every node and hand, every card), less memory: a monotone flop about a third (peak RSS 1.92 -> 0.62
+  GB through `theta postflop solve` on Ks7s2s with 75 % + all-in, `results/iso_api_2026-12-14.md`), a two-tone flop
+  about 60 %, a rainbow flop the same. The tree stays reduced while you read nodes (`postflop_node`) and under a lock
+  that treats suits alike (e.g. hand classes at a flop node). It is expanded to the full tree (the full tree's memory
+  from then on) by a lock on one runout or one that treats suits differently (`AhKh` but not `AdKd`, or a frequency
+  lock that splits a class), by `save` / `postflop_save` (the `.cfr` holds every card) and by a `upi` command that
+  reads nodes in the spot's session. The estimate (`estimate_only`, the memory limit) counts the tree that is built:
+  `memory_bytes` is the isomorphic tree's, `memory_bytes_full_tree` the full one's; the result's `isomorphic` (and
+  `tree.isomorphic`) says whether the spot's tree is still reduced. `isomorphic: false` builds the full tree from the
+  start (the Pio algorithms always do).
 - **Payout models:** `equity` takes exactly `nash`'s JSON (section 6): `chip_ev` (with `rake`), `icm`, `mtt_icm`,
   `fgs`, `satellite`, each with `bounty` (`knockout`, `progressive`). `table` gives the stacks: `stacks` (OOP's and
   IP's chips behind, default `stack` each), `other_stacks` (players not in the hand; they keep their stacks), and
@@ -286,7 +299,7 @@ at the node, before and after):
   not named keep their solved strategy.
 
 **Save and load:** `save` on `postflop_solve`, or `postflop_save`, writes Pio's `.cfr` (strategies in 16 bits) and
-`<file>.theta.json` (the settings). `postflop_load` reads it (`resolve: true` solves it again from the settings for
+`<file>.theta.json` (the settings); an isomorphic spot is expanded to the full tree first. `postflop_load` reads it (`resolve: true` solves it again from the settings for
 the exact tree); `postflop_node` takes `file` instead of `handle`.
 
 **Any Pio command** (`upi`): theta-upi's interpreter, in a new session or an open spot's (`handle`); `keep: true` keeps
@@ -314,8 +327,9 @@ from the settings, payoffs included, not locks).
 **Engine knobs** (theta-postflop, details in [crates/theta-postflop/README.md](../crates/theta-postflop/README.md)):
 threads (results do not depend on the count); 16-bit compression (half the memory, same speed and convergence); the
 suit-isomorphic build (`Game::with_options`: turn and river cards of interchangeable suits built once, exact; a
-monotone flop ~3.4x and a two-tone flop ~1.6x less memory; theta-check uses it, the UPI session still builds the full
-tree); a Metal GPU prototype (`--features gpu`, macOS: a turn tree ~1.7-5x faster than the 11 CPU cores); an
+monotone flop ~3.4x and a two-tone flop ~1.6x less memory; theta-check and `postflop_solve` use it; a UPI session
+builds the full tree unless `Session::set_isomorphic_build`, and expands a reduced tree before any command that reads
+nodes); a Metal GPU prototype (`--features gpu`, macOS: a turn tree ~1.7-5x faster than the 11 CPU cores); an
 estimate before solving (nodes, memory with and without compression, seconds per iteration, iterations and time to
 the target, whether it fits in RAM: memory within ~10 %, time +-50 %); rake on folds too or on showdowns only;
 live-game bet caps (max bet / raise increment, max street total, bet + N raises, bet increments, min bet); node locks
@@ -452,6 +466,19 @@ Operations: `import_hands` (each hand with the `nash` arguments to solve it), `r
     theta-server                       # web GUI + HTTP API at http://127.0.0.1:8787/
     theta-server mcp --root DIR        # MCP server on stdin/stdout (Claude Code, Claude Desktop, ...)
     theta-server http --root DIR       # HTTP API only
+
+### Desktop app
+
+The same GUI in its own window, with its own built-in server (Tauri 2; macOS, Windows, Linux):
+
+    cd crates/theta-desktop
+    cargo install tauri-cli --version "^2"     # once
+    cargo tauri build                          # macOS: target/release/bundle/macos/theta.app (about 26 MB)
+
+Open `theta.app` like any Mac app. It finds its data files in the checkout it was built from; a copy moved to another
+machine needs `THETA_DATA_DIR` until the data files are bundled into the app. Unsigned builds: right-click, Open the
+first time (macOS), or "More info, Run anyway" (Windows SmartScreen). Windows and Linux builds come from building on
+those systems (or CI).
 
 ### The GUI
 
