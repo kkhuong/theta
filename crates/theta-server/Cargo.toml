@@ -1,0 +1,25 @@
+[package]
+name = "theta-server"
+license = "AGPL-3.0-or-later"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "theta_server"
+path = "src/lib.rs"
+
+[[bin]]
+name = "theta-server"
+path = "src/main.rs"
+
+[dependencies]
+# A faster memory allocator: tree building and the report allocate a lot. It changes where
+# memory comes from, not what is computed.
+mimalloc = { version = "0.1", default-features = false }
+theta-api = { path = "../theta-api" }
+theta-core = { path = "../theta-core" }
+theta-update = { path = "../theta-update" }
+serde_json = "1"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

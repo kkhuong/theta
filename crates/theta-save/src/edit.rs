@@ -1,0 +1,201 @@
+//! Changes HRC makes to a hand in memory, made to a saved hand: "Add
+//! Postflop Strategy Data" (`ConvertpostflopHandler`, `eF`) and "Change
+//! Postflop Abstraction" (`ChangeabstractionsHandler`, `eB`).
+//!
+//! A file holds what a loaded hand holds (single-precision numbers), so the
+//! result is the file HRC writes after loading the hand, running the command
+//! and saving.
+
+use crate::format::{Body, DecisionData, Save};
+use serde_json::{json, Value};
+
+/// `NodeStrategyStore.c()` of the store that keeps strategy sums for the node only.
+pub const NODE_SUMS: u32 = 25;
+/// ... and of the one that keeps them per bucket too.
+pub const NODE_AND_BUCKET_SUMS: u32 = 27;
+
+/// HRC's message when there is nothing to convert.
+pub const NOTHING_TO_CONVERT: &str = "This hand either doesn't have postflop nodes or it was already converted.";
+/// HRC's status line for a node that would gain from the conversion (`RangeView`).
+pub const NO_AVERAGES: &str = "This node did not store averaged strategy data and may display poor mixed strategies postflop. \
+                               Use 'Hand: Add Postflop Strategy Data' to improve accuracy.";
+
+/// Number of values a store of `kind` has for `actions` actions and
+/// `buckets` buckets (`mA`, `mB`, `mE`, `mD`); `None` for other kinds.
+pub fn store_len(kind: u32, actions: usize, buckets: usize) -> Option<usize> {
+    match kind {
+        23 => Some(1 + buckets * (2 * actions + 1)),
+        25 => Some(1 + actions + buckets * actions),
+        27 => Some(1 + actions + 2 * buckets * actions),
+        31 => Some(1 + actions + buckets * (2 * actions + 1)),
+        _ => None,
+    }
+}
+
+/// What the stores of a saved hand say about its postflop nodes.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct PostflopData {
+    /// Decisions after the flop.
+    pub decisions: usize,
+    /// ... of them with a data record.
+    pub with_data: usize,
+    /// ... of them without strategy sums per bucket (type 25): what "Add
+    /// Postflop Strategy Data" converts, and where HRC's range view warns
+    /// once a board is chosen.
+    pub without_averages: usize,
+    /// Values the conversion adds (one per bucket and action of those nodes).
+    pub added_values: usize,
+}
+
+impl Save {
+    /// Counts for [`Save::add_postflop_data`], without changing anything.
+    pub fn postflop_data(&self) -> PostflopData {
+        let mut out = PostflopData::default();
+        for node in &self.nodes {
+            let Body::Decision { street, children, data, .. } = &node.body else { continue };
+            if *street == 0 {
+                continue;
+            }
+            out.decisions += 1;
+            let Some(data) = data else { continue };
+            out.with_data += 1;
+            if data.kind == NODE_SUMS {
+                out.without_averages += 1;
+                out.added_values += data.buckets * children.len();
+            }
+        }
+        out
+    }
+
+    /// "Add Postflop Strategy Data": every node whose store keeps strategy
+    /// sums for the node only (type 25) gets one that keeps them per bucket
+    /// as well (type 27, `mB.a(mA)`): counter, node sums and regrets are
+    /// taken over, and each bucket's sums start as its current strategy, the
+    /// positive regrets normalised. A node with locked actions is left as it
+    /// is, as in HRC (its store is a wrapper there, which the job skips).
+    /// Returns the number of nodes converted.
+    pub fn add_postflop_data(&mut self) -> Result<usize, String> {
+        let mut converted = 0;
+        for (id, node) in self.nodes.iter_mut().enumerate() {
+            let Body::Decision { children, data: Some(data), .. } = &mut node.body else { continue };
+            if data.kind != NODE_SUMS || !data.locked.is_empty() {
+                continue;
+            }
+            let (n, buckets) = (children.len(), data.buckets);
+            if n < 2 {
+                return Err(format!("node {id} has a single action"));
+            }
+            if store_len(NODE_SUMS, n, buckets) != Some(data.values.len()) {
+                return Err(format!("node {id}: {} values for {buckets} buckets and {n} actions", data.values.len()));
+            }
+            let mut values = Vec::with_capacity(store_len(NODE_AND_BUCKET_SUMS, n, buckets).unwrap_or(0));
+            // The counter restarts from the rounded value (`mB.b()`), which is what gets written.
+            values.push(theta_core::jmath::round(f64::from(data.values[0])) as f32);
+            values.extend_from_slice(&data.values[1..1 + n]);
+            for bucket in 0..buckets {
+                let regrets = &data.values[1 + n + bucket * n..1 + n + (bucket + 1) * n];
+                values.extend_from_slice(regrets);
+                // Regret matching in double precision (`mv`).
+                let positive: Vec<f64> = regrets.iter().map(|&r| f64::from(r).max(0.0)).collect();
+                let mut sum = 0.0;
+                for p in &positive {
+                    sum += p;
+                }
+                for p in positive {
+                    values.push(if sum > 0.0 { (p / sum) as f32 } else { (1.0 / n as f64) as f32 });
+                }
+            }
+            data.kind = NODE_AND_BUCKET_SUMS;
+            data.values = values;
+            converted += 1;
+        }
+        Ok(converted)
+    }
+
+    /// The abstraction entries of the settings for flop, turn and river: `(buckets, id)`.
+    pub fn abstractions(&self) -> Option<Vec<(i64, Option<String>)>> {
+        let list = self.settings["engine"]["configuration"]["abstractions"].as_array()?;
+        (1..=3)
+            .map(|street| {
+                let entry = list.iter().find(|e| e["street"] == street)?;
+                Some((entry["buckets"].as_i64()?, entry["id"].as_str().map(str::to_string)))
+            })
+            .collect()
+    }
+
+    /// "Change Postflop Abstraction": `new` names the abstraction of flop,
+    /// turn and river as `(buckets, id)`. Every decision of a street whose
+    /// id changes gets an empty store of its kind with the new number of
+    /// buckets, without locks, and the settings name the new abstractions.
+    /// Returns the decisions reset per street. HRC offers this for whole
+    /// hands solved with postflop betting only.
+    pub fn change_abstraction(&mut self, new: &[(usize, String); 3]) -> Result<[usize; 4], String> {
+        if self.settings.get("subtree").is_some_and(|s| !s.is_null()) {
+            return Err("Changing abstractions is not yet possiblle for postflop calculations, coming soon.".into());
+        }
+        let old = self
+            .abstractions()
+            .ok_or("This hand has been calculated with the postflop mode disabled, this operation is not available.")?;
+        let mut reset = [0usize; 4];
+        for (id, node) in self.nodes.iter_mut().enumerate() {
+            let Body::Decision { street, children, data, .. } = &mut node.body else { continue };
+            let street = usize::from(*street);
+            if street == 0 || street > 3 || old[street - 1].1.as_deref() == Some(new[street - 1].1.as_str()) {
+                continue;
+            }
+            let Some(data) = data else { continue };
+            let buckets = new[street - 1].0;
+            let len = store_len(data.kind, children.len(), buckets)
+                .ok_or_else(|| format!("node {id} has data of type {}, which cannot be reset to another abstraction", data.kind))?;
+            *data = DecisionData { kind: data.kind, buckets, locked: Vec::new(), values: vec![0.0; len] };
+            reset[street] += 1;
+        }
+        // `eB`: the list anew, the preflop entry with its 169 hand classes.
+        let mut list = vec![json!({"street": 0, "buckets": 169})];
+        list.extend(new.iter().enumerate().map(|(i, (buckets, id))| json!({"street": i + 1, "buckets": buckets, "id": id})));
+        self.settings["engine"]["configuration"] = json!({"abstractions": Value::Array(list)});
+        Ok(reset)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::format::SavedNode;
+
+    fn save() -> Save {
+        let decision = |street: u8, kind: u32, buckets: usize, values: Vec<f32>| SavedNode {
+            parent: None,
+            actions: Vec::new(),
+            body: Body::Decision { street, player: 0, children: vec![Some(1), Some(2)], data: Some(DecisionData { kind, buckets, locked: Vec::new(), values }) },
+        };
+        Save {
+            settings: json!({"engine": {"type": "montecarlo", "configuration": {"abstractions": [
+                {"street": 0, "buckets": 169}, {"street": 1, "buckets": 2, "id": "f"}, {"street": 2, "buckets": 2, "id": "t"}, {"street": 3, "buckets": 2, "id": "r"}]}}}),
+            state: json!({}),
+            nodes: vec![
+                decision(0, 23, 1, vec![0.0; 6]),
+                decision(1, 25, 2, vec![7.0, 3.0, 4.0, 1.0, 3.0, -2.0, -5.0]),
+                decision(2, 25, 2, vec![0.0; 7]),
+            ],
+        }
+    }
+
+    #[test]
+    fn conversion_and_reset() {
+        let mut s = save();
+        assert_eq!(s.postflop_data(), PostflopData { decisions: 2, with_data: 2, without_averages: 2, added_values: 8 });
+        assert_eq!(s.add_postflop_data().unwrap(), 2);
+        let Body::Decision { data: Some(d), .. } = &s.nodes[1].body else { panic!() };
+        assert_eq!(d.kind, 27);
+        assert_eq!(d.values, [7.0, 3.0, 4.0, 1.0, 3.0, 0.25, 0.75, -2.0, -5.0, 0.5, 0.5]);
+        assert_eq!(s.postflop_data().without_averages, 0);
+        assert_eq!(s.add_postflop_data().unwrap(), 0);
+        // The turn gets another abstraction: its node is emptied, the flop's is kept.
+        let reset = s.change_abstraction(&[(2, "f".into()), (3, "t2".into()), (2, "r".into())]).unwrap();
+        assert_eq!(reset, [0, 0, 1, 0]);
+        let Body::Decision { data: Some(d), .. } = &s.nodes[2].body else { panic!() };
+        assert_eq!((d.kind, d.buckets, d.values.len()), (27, 3, 1 + 2 + 2 * 3 * 2));
+        assert_eq!(s.settings["engine"]["configuration"]["abstractions"][2], json!({"street": 2, "buckets": 3, "id": "t2"}));
+    }
+}

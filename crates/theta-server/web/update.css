@@ -1,0 +1,26 @@
+/* The update banner (js/update.js): a line of the page's frame, above the status line. It takes
+   its own room and covers nothing. */
+
+.update-banner {
+  flex: none; display: flex; align-items: center; justify-content: center; gap: 12px;
+  padding: 6px 8px 6px 12px;
+  background: var(--surface); color: var(--text);
+  border-top: 1px solid var(--line-strong); border-left: 4px solid var(--accent);
+  font-size: 13px; line-height: 1.45;
+}
+.update-banner[hidden] { display: none; }
+.update-banner.failed { border-left-color: var(--critical); }
+.update-banner.failed strong { color: var(--critical); }
+.update-banner > .update-text { min-width: 0; overflow-wrap: anywhere; }
+.update-banner .update-note { display: block; color: var(--text-2); font-size: 12px; }
+.update-banner .update-title { color: var(--text-2); }
+.update-banner code { font-size: 12px; }
+.update-banner button { flex: none; }
+.update-banner button.primary { min-width: 0; }
+
+@media (max-width: 640px) {
+  .update-banner { flex-wrap: wrap; justify-content: flex-start; }
+}
+
+.update-result p { margin: 0 0 8px; }
+.update-result .hint { margin-top: 8px; }

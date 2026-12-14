@@ -1,0 +1,17 @@
+//! hiros engine: a heads-up postflop solver. See the README for the plan and `re/NOTES.md` for
+//! what has been learned about PioSOLVER's behaviour.
+
+mod avx_approx;
+
+pub mod cards;
+pub mod equity;
+pub mod eval;
+pub mod pf_tables;
+pub mod iso;
+pub mod pio_mem;
+pub mod range;
+pub mod solver;
+pub mod tree;
+
+pub use solver::Game;
+pub use tree::{Action, Node, StreetSizes, TreeConfig, IP, OOP};

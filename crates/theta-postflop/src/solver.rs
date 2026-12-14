@@ -1,0 +1,7762 @@
+//! Discounted CFR (Brown & Sandholm 2019, alpha = 1.5, beta = 0, gamma = 2) with alternating
+//! updates, plus best response, exploitability and expected values.
+//!
+//! `iterate` is that DCFR kernel. `iterate_v4_small` is the checked packed update
+//! from `re/NOTES.md` for two through sixteen actions. `go` calls it when the
+//! built algorithm is `auto` or `v4_small`. Seventeen or more keep the even row.
+//! Child payoffs are this file's fold and showdown values. The unequal fold and
+//! the equal-investment showdown match those values. Two, three, and four
+//! actions use raw `vrcpps` / `vrsqrtps` on lanes below `width & !7`. The
+//! two-action tail takes one Newton step on `vrsqrtss` and an exact divide.
+//! Five through sixteen use that same raw pair on those lanes: the bit-log
+//! input is `vrcpps(q) * (1/A)` and the sum is inverted with `vrcpps`.
+//! The five-through-seven tail of `iterate_v4_small` keeps one Newton
+//! step and an exact divide. Eight through fifteen bit-log the first
+//! eight actions with one Newton step on `vrcpps` of `q * float(A)` and
+//! the later actions with the exact divide. Sixteen bit-logs every
+//! action that way, with the file float `16` at `0x140361020`, and still
+//! divides the sum exactly.
+//! `iterate_v4_large` is the f32 update for two or more actions. Two
+//! through sixteen use the checked callees. Seventeen or more take the
+//! inline body: one Newton step on `vrsqrtps`, and fronts `0..11` plus a
+//! short tail near `4 * ((A - 1) >> 2)`. The width tail and the
+//! five-through-sixteen remainder stay on the exact stand-in. `go` calls
+//! it when the built algorithm is `v4_large`. `iterate_pio_cfr` is the
+//! `pio_cfr` walk.
+//! `iterate_original_pio` is the flag-0 blend. `Game::iterate` is unchanged.
+//!
+//! Every value vector is indexed by the traverser's hand list. Values are counterfactual: summed
+//! over the opponent's reach-weighted hands that don't share a card with ours.
+
+use crate::avx_approx::{bitlog, rcp_newton, rcp_raw, rsqrt_newton, rsqrt_raw};
+use rayon::prelude::*;
+
+use crate::cards::{all_combos, combo_index, mask_of, Card, NUM_CARDS, NUM_COMBOS};
+use crate::eval::{river_removal_counters, river_strength_pos};
+use crate::iso::{suit_iso, SuitIso};
+use crate::pio_mem::hand_width;
+use crate::range::Range;
+use crate::tree::{Builder, Node, Showdown, TreeConfig, V4Large, V4Small};
+
+pub struct Game {
+    pub cfg: TreeConfig,
+    pub t: Tables,
+    pub root: Node,
+    pub iteration: u32,
+    /// `set_rake` multiplier. With `rake_cap`, a terminal pays
+    /// `min((2 * min(invested) + pot) * fraction, cap)` out of the pot the winner takes.
+    pub rake_fraction: f64,
+    pub rake_cap: f64,
+    /// Flop and turn suit-class average inside `pio_cfr` and `original_pio`.
+    /// `build_tree` sets it from `set_isomorphism`. `Game::new` leaves it off,
+    /// so a direct tree does not average until the caller turns it on.
+    pub suit_iso: bool,
+}
+
+/// Hand lists and card-removal lookups; read-only while solving.
+pub struct Tables {
+    pub hands: [Vec<(Card, Card)>; 2],
+    pub weights: [Vec<f32>; 2],
+    /// For each hand, the index of the same combo in the other player's list (or -1).
+    pub same: [Vec<i32>; 2],
+    /// For each card, the hands holding it.
+    pub card_hands: [Vec<Vec<u32>>; 2],
+}
+
+const ALPHA: f64 = 1.5;
+const GAMMA: f64 = 2.0;
+
+impl Game {
+    pub fn new(cfg: TreeConfig, ranges: [&Range; 2]) -> Result<Game, String> {
+        if !(3..=5).contains(&cfg.board.len()) {
+            return Err("board must have 3 to 5 cards".into());
+        }
+        if cfg.pot <= 0.0 || cfg.eff_stack <= 0.0 {
+            return Err("pot and effective stack must be positive".into());
+        }
+        let board = mask_of(&cfg.board);
+        let all = all_combos();
+        let mut hands: [Vec<(Card, Card)>; 2] = [vec![], vec![]];
+        let mut weights: [Vec<f32>; 2] = [vec![], vec![]];
+        for p in 0..2 {
+            for (i, &(a, b)) in all.iter().enumerate() {
+                let w = ranges[p].0[i];
+                if w > 0.0 && board & (1u64 << a | 1u64 << b) == 0 {
+                    hands[p].push((a, b));
+                    weights[p].push(w);
+                }
+            }
+            if hands[p].is_empty() {
+                // `0x1400be5d0` ignores a combo that uses a board card. The
+                // sentences are `0x14035baaa` and `0x14035babf`.
+                return Err(format!(
+                    "{}'s range is empty",
+                    if p == 0 { "OOP" } else { "IP" }
+                ));
+            }
+        }
+        let mut same: [Vec<i32>; 2] = [vec![], vec![]];
+        let mut card_hands: [Vec<Vec<u32>>; 2] = [vec![vec![]; NUM_CARDS], vec![vec![]; NUM_CARDS]];
+        for p in 0..2 {
+            let mut lookup = vec![-1i32; all.len()];
+            for (j, &(a, b)) in hands[1 - p].iter().enumerate() {
+                lookup[combo_index(a, b)] = j as i32;
+            }
+            same[p] = hands[p]
+                .iter()
+                .map(|&(a, b)| lookup[combo_index(a, b)])
+                .collect();
+            for (i, &(a, b)) in hands[p].iter().enumerate() {
+                card_hands[p][a as usize].push(i as u32);
+                card_hands[p][b as usize].push(i as u32);
+            }
+        }
+        let root = Builder::new(&cfg, &hands).build();
+        Ok(Game {
+            cfg,
+            t: Tables {
+                hands,
+                weights,
+                same,
+                card_hands,
+            },
+            root,
+            iteration: 0,
+            rake_fraction: 0.0,
+            rake_cap: 0.0,
+            suit_iso: false,
+        })
+    }
+
+    /// One DCFR iteration: update OOP, then IP.
+    pub fn iterate(&mut self) {
+        self.iteration += 1;
+        let t = self.iteration as f64;
+        let prev = t - 1.0;
+        let d = Discount {
+            pos: if prev > 0.0 {
+                (prev.powf(ALPHA) / (prev.powf(ALPHA) + 1.0)) as f32
+            } else {
+                0.0
+            },
+            neg: if prev > 0.0 { 0.5 } else { 0.0 },
+            strat: ((prev / t).powf(GAMMA)) as f32,
+        };
+        let rake = Rake {
+            fraction: self.rake_fraction,
+            cap: self.rake_cap,
+        };
+        for trav in 0..2 {
+            cfr(
+                &self.t,
+                &mut self.root,
+                trav,
+                &self.t.weights[trav],
+                &self.t.weights[1 - trav],
+                d,
+                rake,
+                true,
+            );
+        }
+    }
+
+    /// One `v4_small` iteration. OOP is updated, then IP, at the same `t`.
+    ///
+    /// `t` is the iteration count as f32, matching `float(edx + 1)` in
+    /// `0x14018c8b0`. A node with two through sixteen actions is updated.
+    /// Seventeen or more keep the even row. A locked node is played and not updated.
+    pub fn iterate_v4_small(&mut self) {
+        self.iteration += 1;
+        let t = self.iteration as f32;
+        let rake = Rake {
+            fraction: self.rake_fraction,
+            cap: self.rake_cap,
+        };
+        for trav in 0..2 {
+            v4_walk(
+                &self.t,
+                &mut self.root,
+                trav,
+                &self.t.weights[trav],
+                &self.t.weights[1 - trav],
+                t,
+                rake,
+                self.suit_iso,
+            );
+        }
+    }
+
+    /// `count` steps of the one-thread `v4_small` loop at `steps`.
+    ///
+    /// `t` is `start + 1`, then `start + 2`, through `start + count`, the
+    /// `vcvtsi2ss` of `ebx` in `0x14018c8b0` after `addl $1, %ebx` with
+    /// `ebx` loaded from `edx`. `solve_partial` passes the running pass
+    /// index as `start`, and that index begins at 0 on every call.
+    /// Each step also advances `iteration`, which `show_iters` prints.
+    pub fn v4_small_run_at(
+        &mut self,
+        steps: &[usize],
+        reach_oop: &[f32],
+        reach_ip: &[f32],
+        start: u32,
+        count: u32,
+    ) {
+        let rake = Rake {
+            fraction: self.rake_fraction,
+            cap: self.rake_cap,
+        };
+        let iso = self.suit_iso;
+        for k in 0..count {
+            if self.iteration < u32::MAX {
+                self.iteration += 1;
+            }
+            let t = start.saturating_add(k).saturating_add(1) as f32;
+            for trav in 0..2 {
+                let (rt, ro): (&[f32], &[f32]) = if trav == 0 {
+                    (reach_oop, reach_ip)
+                } else {
+                    (reach_ip, reach_oop)
+                };
+                let node = node_steps_mut(&mut self.root, steps);
+                v4_walk(&self.t, node, trav, rt, ro, t, rake, iso);
+            }
+        }
+    }
+
+    /// Half the MES gap at `steps`, the float `oop_mes` (`0x140030320`) returns.
+    ///
+    /// Reaches are this tree's hand lists. The divisor is the same pair
+    /// weight `player_results` uses, taken on these reaches. A zero weight
+    /// is `0`.
+    pub fn mes_gap_at(&self, steps: &[usize], reach: &[Vec<f32>; 2]) -> f64 {
+        let node = node_steps(&self.root, steps);
+        let matched = fold_values(&self.t, 0, &reach[1], 1.0);
+        let n: f64 = matched
+            .iter()
+            .zip(&reach[0])
+            .map(|(x, &w)| x * w as f64)
+            .sum();
+        if n == 0.0 {
+            return 0.0;
+        }
+        let rake = Rake {
+            fraction: self.rake_fraction,
+            cap: self.rake_cap,
+        };
+        let mut ev = [0.0; 2];
+        let mut mes = [0.0; 2];
+        for p in 0..2 {
+            let (e, m) = both_values(&self.t, node, p, &reach[1 - p], rake, true);
+            let dot = |v: &[f64]| {
+                v.iter()
+                    .zip(&reach[p])
+                    .map(|(x, &w)| x * w as f64)
+                    .sum::<f64>()
+                    / n
+            };
+            ev[p] = dot(&e);
+            mes[p] = dot(&m);
+        }
+        ((mes[0] + mes[1]) - (ev[0] + ev[1])) * 0.5
+    }
+
+    /// One iteration of the v4 large update.
+    ///
+    /// Two through sixteen actions use the callees. Seventeen or more use
+    /// the inline body and store only part of the front row. Regrets stay
+    /// zero. `Game::iterate` is unchanged. `go` calls this when the built
+    /// id is 3.
+    pub fn iterate_v4_large(&mut self) {
+        self.iteration += 1;
+        let t = self.iteration as f32;
+        let rake = Rake {
+            fraction: self.rake_fraction,
+            cap: self.rake_cap,
+        };
+        for trav in 0..2 {
+            v4l_walk(
+                &self.t,
+                &mut self.root,
+                trav,
+                &self.t.weights[trav],
+                &self.t.weights[1 - trav],
+                t,
+                rake,
+                false,
+                self.suit_iso,
+            );
+        }
+    }
+
+    /// One `pio_cfr` iteration. OOP is updated, then IP, at the same `t`.
+    ///
+    /// `t` starts at 1. A node plays the stored rows and puts the remainder
+    /// on the last action, so a zero row plays the last action. The update
+    /// still runs when the node is locked. `Game::iterate` is unchanged.
+    pub fn iterate_pio_cfr(&mut self) {
+        self.iterate_pio_cfr_mode(false);
+    }
+
+    /// One `pio_cfr` iteration. `small` is `small_strats on` at build time.
+    /// The regret step is unchanged. The stored strategy then round-trips
+    /// through the u16 pack, and the next hand plays that expansion.
+    pub fn iterate_pio_cfr_mode(&mut self, small: bool) {
+        self.iteration += 1;
+        let t = self.iteration;
+        let rake = Rake {
+            fraction: self.rake_fraction,
+            cap: self.rake_cap,
+        };
+        for trav in 0..2 {
+            pio_cfr_walk(
+                &self.t,
+                &mut self.root,
+                trav,
+                &self.t.weights[trav],
+                &self.t.weights[1 - trav],
+                t,
+                rake,
+                true,
+                small,
+                self.suit_iso,
+            );
+        }
+    }
+
+    /// One `original_pio` iteration. OOP is updated, then IP.
+    ///
+    /// A decision whose stored rows are all zero is filled with `1/n` before
+    /// the walk. That is the flag-0 init for a street other than 0 and 5, and
+    /// for a river when the short predicate is 0. River type 1 (and a river
+    /// type 0 whose last-child short predicate is 1) takes the mask fill,
+    /// which loads `0x140389708`. A fresh image faults there, and hiros has
+    /// no bucket object, so those nodes stay on `1/n`.
+    ///
+    /// The root step is `0.5` on a river and `0.65` on a turn. A flop's step
+    /// is `0x140034550`'s multiplier times `0x14003f530`. The multiplier is
+    /// `1.5` when that ratio is ordered and below `0.52`, and `1.0` otherwise.
+    /// Each node then multiplies by `1.07` and by `1.44` on a river or `1.8`
+    /// on any other street, and divides by `pot + max(child 0's two invested
+    /// amounts)`. `Game::iterate` is unchanged.
+    pub fn iterate_original_pio(&mut self) {
+        self.iterate_original_pio_mode(false);
+    }
+
+    /// One `original_pio` iteration. `small` is `small_strats on` at build.
+    /// A fresh uniform row is packed before the walk, and each acting store
+    /// packs the first `n - 1` actions through the biased float16 map.
+    pub fn iterate_original_pio_mode(&mut self, small: bool) {
+        self.iteration += 1;
+        original_pio_init(&mut self.root, small);
+        let step = original_pio_root_step(self.cfg.board.len(), &self.root, &self.t.hands);
+        let rake = Rake {
+            fraction: self.rake_fraction,
+            cap: self.rake_cap,
+        };
+        for trav in 0..2 {
+            original_pio_walk(
+                &self.t,
+                &mut self.root,
+                trav,
+                &self.t.weights[trav],
+                &self.t.weights[1 - trav],
+                step,
+                rake,
+                true,
+                small,
+                self.suit_iso,
+            );
+        }
+    }
+
+    /// Sum over compatible hand pairs of the product of the starting weights.
+    pub fn pair_weight(&self) -> f64 {
+        let v = fold_values(&self.t, 0, &self.t.weights[1], 1.0);
+        v.iter()
+            .zip(&self.t.weights[0])
+            .map(|(x, &w)| x * w as f64)
+            .sum()
+    }
+
+    /// Expected payoff per player under both average strategies.
+    /// With rake unset the two numbers sum to the pot. Rake leaves that sum short by the rake.
+    pub fn ev(&self) -> [f64; 2] {
+        let n = self.pair_weight();
+        let rake = Rake {
+            fraction: self.rake_fraction,
+            cap: self.rake_cap,
+        };
+        let mut out = [0.0; 2];
+        for p in 0..2 {
+            let v = values(
+                &self.t,
+                &self.root,
+                p,
+                &self.t.weights[1 - p],
+                Mode::Average,
+                rake,
+                true,
+                false,
+            );
+            out[p] = v
+                .iter()
+                .zip(&self.t.weights[p])
+                .map(|(x, &w)| x * w as f64)
+                .sum::<f64>()
+                / n;
+        }
+        out
+    }
+
+    /// Per-hand EV of player `p` at the root under the average strategies (chips, per hand pair).
+    pub fn hand_evs(&self, p: usize) -> Vec<f64> {
+        let rake = Rake {
+            fraction: self.rake_fraction,
+            cap: self.rake_cap,
+        };
+        let v = values(
+            &self.t,
+            &self.root,
+            p,
+            &self.t.weights[1 - p],
+            Mode::Average,
+            rake,
+            true,
+            false,
+        );
+        let norm = fold_values(&self.t, p, &self.t.weights[1 - p], 1.0);
+        v.iter()
+            .zip(&norm)
+            .map(|(x, n)| if *n > 0.0 { x / n } else { 0.0 })
+            .collect()
+    }
+
+    /// Replace `player`'s average strategy with a pure best response.
+    ///
+    /// At that player's nodes the chosen action is the strict maximum of the
+    /// child values, and a tie keeps the lowest action index. The 0/1 row is
+    /// written into `strat_sum`. Regrets are left as they were, so the next
+    /// DCFR iteration still regret-matches the old regrets. The opponent's
+    /// average strategy is what the values are measured against.
+    pub fn install_exploitative(&mut self, player: usize) {
+        let reach = self.t.weights[1 - player].clone();
+        let rake = Rake {
+            fraction: self.rake_fraction,
+            cap: self.rake_cap,
+        };
+        install_mes(&self.t, &mut self.root, player, &reach, rake);
+    }
+
+    /// Best-response values per player and exploitability (chips; mean of the two gains).
+    pub fn exploitability(&self) -> (f64, [f64; 2]) {
+        let n = self.pair_weight();
+        let rake = Rake {
+            fraction: self.rake_fraction,
+            cap: self.rake_cap,
+        };
+        let mut br = [0.0; 2];
+        for p in 0..2 {
+            let v = values(
+                &self.t,
+                &self.root,
+                p,
+                &self.t.weights[1 - p],
+                Mode::BestResponse,
+                rake,
+                true,
+                false,
+            );
+            br[p] = v
+                .iter()
+                .zip(&self.t.weights[p])
+                .map(|(x, &w)| x * w as f64)
+                .sum::<f64>()
+                / n;
+        }
+        // Unraked trees sum to the pot. Rake leaves the average-EV sum short by the rake,
+        // so the gap is measured against that sum rather than the starting pot.
+        let base = if self.rake_fraction == 0.0 && self.rake_cap == 0.0 {
+            self.cfg.pot
+        } else {
+            let ev = self.ev();
+            ev[0] + ev[1]
+        };
+        ((br[0] + br[1] - base) / 2.0, br)
+    }
+
+    /// Average EV and lock-aware MES for one player, in chips per hand pair.
+    ///
+    /// MES takes the max at an unlocked node of this player and the average
+    /// strategy at a locked one. One traversal fills both.
+    pub fn player_results(&self, player: usize) -> (f64, f64) {
+        let n = self.pair_weight();
+        if n == 0.0 {
+            return (0.0, 0.0);
+        }
+        let rake = Rake {
+            fraction: self.rake_fraction,
+            cap: self.rake_cap,
+        };
+        let (ev, mes) = both_values(
+            &self.t,
+            &self.root,
+            player,
+            &self.t.weights[1 - player],
+            rake,
+            true,
+        );
+        let dot = |v: &[f64]| {
+            v.iter()
+                .zip(&self.t.weights[player])
+                .map(|(x, &w)| x * w as f64)
+                .sum::<f64>()
+                / n
+        };
+        (dot(&ev), dot(&mes))
+    }
+
+    /// `EV OOP`, `EV IP`, `OOP MES`, `IP MES`, and half the gap between them.
+    pub fn results_line(&self) -> [f64; 5] {
+        let ((e0, m0), (e1, m1)) =
+            rayon::join(|| self.player_results(0), || self.player_results(1));
+        [e0, e1, m0, m1, ((m0 + m1) - (e0 + e1)) * 0.5]
+    }
+
+    /// Per-hand counterfactual EV and matchup weight at `node`.
+    ///
+    /// Reaches are indexed by this tree's hand lists. EV is the payoff divided
+    /// by the opponent matchup, so a zero matchup is NaN. The caller multiplies
+    /// a zero or NaN reach into the EV.
+    pub fn node_ev_weight(
+        &self,
+        player: usize,
+        node: &Node,
+        reach_us: &[f32],
+        reach_opp: &[f32],
+    ) -> (Vec<f64>, Vec<f64>) {
+        let rake = Rake {
+            fraction: self.rake_fraction,
+            cap: self.rake_cap,
+        };
+        let v = values(
+            &self.t,
+            node,
+            player,
+            reach_opp,
+            Mode::Average,
+            rake,
+            true,
+            true,
+        );
+        let m = fold_values(&self.t, player, reach_opp, 1.0);
+        let ev = v.into_iter().zip(&m).map(|(x, d)| x / d).collect();
+        let w = m
+            .into_iter()
+            .zip(reach_us)
+            .map(|(d, r)| d * *r as f64)
+            .collect();
+        (ev, w)
+    }
+
+    /// Per-hand lock-aware MES and matchup weight at `node`.
+    ///
+    /// MES is `both_values`'s second component divided by the opponent
+    /// matchup. A locked node of this player follows the average strategy.
+    /// The weight is the same matchup times our reach as `node_ev_weight`.
+    pub fn node_mes_weight(
+        &self,
+        player: usize,
+        node: &Node,
+        reach_us: &[f32],
+        reach_opp: &[f32],
+    ) -> (Vec<f64>, Vec<f64>) {
+        let rake = Rake {
+            fraction: self.rake_fraction,
+            cap: self.rake_cap,
+        };
+        let (_ev, mes) = both_values(&self.t, node, player, reach_opp, rake, true);
+        let m = fold_values(&self.t, player, reach_opp, 1.0);
+        let mes = mes.into_iter().zip(&m).map(|(x, d)| x / d).collect();
+        let w = m
+            .into_iter()
+            .zip(reach_us)
+            .map(|(d, r)| d * *r as f64)
+            .collect();
+        (mes, w)
+    }
+
+    pub fn memory_bytes(&self) -> usize {
+        self.root.count().1 * 8
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Discount {
+    pos: f32,
+    neg: f32,
+    strat: f32,
+}
+
+/// Terminal rake from `set_rake`: `min((2 * min(oop, ip) + pot) * fraction, cap)`.
+/// A zero fraction or a zero cap still runs this min; both zero removes nothing.
+#[derive(Clone, Copy)]
+struct Rake {
+    fraction: f64,
+    cap: f64,
+}
+
+impl Rake {
+    fn taken(self, pot: f64, invested: [f64; 2]) -> f64 {
+        let base = 2.0 * invested[0].min(invested[1]) + pot;
+        (base * self.fraction).min(self.cap)
+    }
+}
+
+/// Normalise `n_act` action rows of length `n` (action-major) per hand; rows that sum to zero
+/// become uniform. Written as straight row loops so the compiler vectorises them.
+fn normalise(mut s: Vec<f32>, n_act: usize, n: usize) -> Vec<f32> {
+    let mut sum = vec![0.0f32; n];
+    for row in s.chunks_exact(n) {
+        for (t, &x) in sum.iter_mut().zip(row) {
+            *t += x;
+        }
+    }
+    let uniform = 1.0 / n_act as f32;
+    let inv: Vec<f32> = sum
+        .iter()
+        .map(|&t| if t > 0.0 { 1.0 / t } else { 0.0 })
+        .collect();
+    for row in s.chunks_exact_mut(n) {
+        for ((x, &i), &t) in row.iter_mut().zip(&inv).zip(&sum) {
+            *x = if t > 0.0 { *x * i } else { uniform };
+        }
+    }
+    s
+}
+
+pub fn regret_match(regrets: &[f32], n_act: usize, n: usize) -> Vec<f32> {
+    normalise(regrets.iter().map(|&r| r.max(0.0)).collect(), n_act, n)
+}
+
+pub fn average(strat_sum: &[f32], n_act: usize, n: usize) -> Vec<f32> {
+    normalise(strat_sum.to_vec(), n_act, n)
+}
+
+/// `0.075` at `0x140359220`, `0.35` at `0x140359240`, `0.15` at `0x140359244`.
+const PIO_CFR_ALT: f32 = f32::from_bits(0x3d99999a);
+const PIO_CFR_CAP_HI: f32 = f32::from_bits(0x3eb33333);
+const PIO_CFR_CAP_LO: f32 = f32::from_bits(0x3e19999a);
+
+/// `0x140360014` is `65520`. `0x14014a630` stores `trunc(x * 65520)` in a
+/// u16. `0x14014a640` expands it with `0x140360018`.
+const PIO_CFR_PACK: f32 = f32::from_bits(0x477f_f000);
+const PIO_CFR_UNPACK: f32 = f32::from_bits(0x3780_0801);
+
+/// One stored `pio_cfr` hand after `small_strats on`. The first `n - 1`
+/// actions round through the u16 pack. The last action is `max(0, 1 - sum)`
+/// of those expanded values, the same residual `0x140134080` writes.
+fn quantize_pio_cfr_small(row: &mut [f32]) {
+    let n = row.len();
+    if n < 2 {
+        return;
+    }
+    let front = n - 1;
+    let mut sum = 0.0f32;
+    for x in &mut row[..front] {
+        let bits = if x.is_finite() {
+            let packed = (*x * PIO_CFR_PACK).trunc();
+            (packed as i32) as u16
+        } else {
+            0
+        };
+        let y = (bits as f32) * PIO_CFR_UNPACK;
+        *x = y;
+        sum += y;
+    }
+    let rem = 1.0 - sum;
+    row[front] = if rem > 0.0 { rem } else { 0.0 };
+}
+
+/// Strategy played by `pio_cfr`. The first `n_act - 1` rows are the stored
+/// planes. The last action is `1 - sum` with no floor, so a zero plane plays
+/// the last action. `small_strats on` floors that remainder, matching the
+/// halfword expand.
+fn pio_cfr_played(stored: &[f32], n_act: usize, n: usize, small: bool) -> Vec<f32> {
+    let mut s = vec![0.0f32; n_act * n];
+    if n_act == 0 || n == 0 {
+        return s;
+    }
+    let front = n_act - 1;
+    s[..front * n].copy_from_slice(&stored[..front * n]);
+    for h in 0..n {
+        let mut sum = 0.0f32;
+        for a in 0..front {
+            sum += s[a * n + h];
+        }
+        let rem = 1.0 - sum;
+        s[front * n + h] = if small { rem.max(0.0) } else { rem };
+    }
+    s
+}
+
+/// `0x140360d20`. The expand is `0.5 * (C * word)^2`, not `(word / 65535)^2`.
+const V4_SET_C: f32 = f32::from_bits(0x3780_0080);
+/// `0x140360d50`.
+const V4_SET_SCALE: f32 = f32::from_bits(0x477f_ff00);
+
+/// One action of `0x14017f350`. `p <= 0` or unordered stores 0. `p >= 0.5`
+/// stores 65535. Otherwise `trunc(sqrt(2p) * 65535 + 0.5)`. Exact `sqrt`
+/// stands in for `vrsqrtps` plus one Newton step.
+fn v4_set_word(p: f32) -> u16 {
+    if !(p > 0.0) {
+        return 0;
+    }
+    if p >= 0.5 {
+        return 65535;
+    }
+    let x = (2.0 * p).sqrt();
+    let packed = (V4_SET_SCALE * x + 0.5).trunc();
+    (packed as i32) as u16
+}
+
+fn v4_set_expand(word: u16) -> f32 {
+    let x = V4_SET_C * (word as f32);
+    0.5 * x * x
+}
+
+/// One hand of `set_strategy` on a built `auto` node. `row` is one float per
+/// action. Fewer than two actions stores nothing. The omitted action is the
+/// strict running maximum; an equal or unordered value keeps the earlier
+/// index. Each other action is the halfword round-trip. The omitted slot is
+/// `max(0, 1 - sum)`, and a NaN remainder stores 0.
+pub fn v4_set_strategy_hand(row: &mut [f32]) {
+    let n = row.len();
+    if n < 2 {
+        return;
+    }
+    let mut omit = 0usize;
+    let mut best = row[0];
+    for (i, &p) in row.iter().enumerate().skip(1) {
+        if p > best {
+            best = p;
+            omit = i;
+        }
+    }
+    let mut sum = 0.0f32;
+    let mut decoded = vec![0.0f32; n];
+    for i in 0..n {
+        if i == omit {
+            continue;
+        }
+        let y = v4_set_expand(v4_set_word(row[i]));
+        decoded[i] = y;
+        sum += y;
+    }
+    let rem = 1.0 - sum;
+    decoded[omit] = if rem >= 0.0 { rem } else { 0.0 };
+    row.copy_from_slice(&decoded);
+}
+
+/// `set_equal_strats` on a built `auto` or `v4_small` tree.
+///
+/// Every unlocked decision with two or more actions stores the halfword
+/// round-trip of `1/n` on each compact hand whose combo index is below the
+/// node width. The omitted action is 0, because no later `1/n` is strictly
+/// greater. A locked node and a one-action node are left alone. A combo
+/// mask writes a lane only when its byte is 0 (`je` at `0x14018633f`).
+/// The ushort at `mask+0x52e` stays 0 on the zeroed `0x574` block, so
+/// this is not the action-bit tail at `0x1401707b0`. When the packed
+/// `v4` row is already allocated, those same hands get selector byte 0
+/// and the pack of `1/n` in both copies. `bf` is not cleared.
+pub fn v4_set_equal_tree(node: &mut Node, hands: &[Vec<(Card, Card)>; 2]) {
+    match node {
+        Node::Action(a) => {
+            if a.actions.len() >= 2 && !a.locked {
+                v4_equal_action(a, &hands[a.player]);
+            }
+            for child in &mut a.children {
+                v4_set_equal_tree(child, hands);
+            }
+        }
+        Node::Chance(c) => {
+            for child in &mut c.children {
+                v4_set_equal_tree(child, hands);
+            }
+        }
+        Node::Fold { .. } | Node::Showdown { .. } => {}
+    }
+}
+
+fn v4_equal_action(a: &mut crate::tree::ActionNode, hands: &[(Card, Card)]) {
+    let n_act = a.actions.len();
+    let n = hands.len();
+    if n == 0 || a.strat_sum.len() != n_act * n {
+        return;
+    }
+    let width = hand_width(&a.board) as usize;
+    let mask = a.combo_lock.as_deref();
+    let strength = (a.board.len() == 5).then(|| river_strength_pos(&a.board));
+    let mut row = vec![1.0 / n_act as f32; n_act];
+    v4_set_strategy_hand(&mut row);
+    let word = if n_act == 2 {
+        65535
+    } else {
+        pack_prob(1.0 / n_act as f32)
+    };
+    let n_word = n_act - 1;
+    for (h, &(c1, c2)) in hands.iter().enumerate() {
+        let idx = combo_index(c1, c2);
+        // Lane 0..width-1. A river lane is the strength position, so a
+        // live king past 1080 is inside the width (`cmpl` at `0x140186610`).
+        let at = strength
+            .as_ref()
+            .map(|pos| pos[idx] as usize)
+            .unwrap_or(idx);
+        if at >= width {
+            continue;
+        }
+        if mask.is_some_and(|bytes| bytes.get(at).copied().unwrap_or(1) != 0) {
+            continue;
+        }
+        for k in 0..n_act {
+            a.strat_sum[k * n + h] = row[k];
+        }
+        let Some(v4) = a.v4.as_mut() else {
+            continue;
+        };
+        if n_act == 2
+            && v4.front_word.len() == n
+            && v4.front_byte.len() == n
+            && v4.anchor_word.len() == n
+            && v4.anchor_byte.len() == n
+        {
+            v4.front_word[h] = word;
+            v4.front_byte[h] = 0;
+            v4.anchor_word[h] = word;
+            v4.anchor_byte[h] = 0;
+        } else if (3..=16).contains(&n_act)
+            && v4.front_word.len() == n_word * n
+            && v4.front_byte.len() == n
+            && v4.anchor_word.len() == n_word * n
+            && v4.anchor_byte.len() == n
+        {
+            for k in 0..n_word {
+                v4.front_word[k * n + h] = word;
+                v4.anchor_word[k * n + h] = word;
+            }
+            v4.front_byte[h] = 0;
+            v4.anchor_byte[h] = 0;
+        }
+    }
+}
+
+/// `set_equal_strats` on a built `v4_large` tree (`0x1401977f0`).
+///
+/// A decision with fewer than two actions is left alone. Otherwise `x`
+/// is set to 0 on every lane below the width. A locked node stops there.
+/// An unlocked node writes f32 `1/n` into the front and the anchor of
+/// those lanes, and into every action of `strat_sum`. A combo mask writes
+/// that pair only where the byte is 0; a nonzero byte keeps the front,
+/// the anchor, and `strat_sum`, and `x` is still 0. On a river the lane
+/// is the strength position, so a live combo whose index is past 1080 is
+/// still written. A blocked combo is not a lane. A missing row for two
+/// through sixteen actions is the fresh `1/n` fill. Seventeen or more
+/// actions have no planes; only `strat_sum` changes.
+pub fn v4l_set_equal_tree(node: &mut Node, hands: &[Vec<(Card, Card)>; 2]) {
+    match node {
+        Node::Action(a) => {
+            v4l_equal_action(a, &hands[a.player]);
+            for child in &mut a.children {
+                v4l_set_equal_tree(child, hands);
+            }
+        }
+        Node::Chance(c) => {
+            for child in &mut c.children {
+                v4l_set_equal_tree(child, hands);
+            }
+        }
+        Node::Fold { .. } | Node::Showdown { .. } => {}
+    }
+}
+
+fn v4l_zero_x(planes: &mut [f32], n_act: usize, n: usize, h: usize) {
+    for k in 0..n_act {
+        planes[(n_act - 1 + k) * n + h] = 0.0;
+    }
+}
+
+fn v4l_write_ends(planes: &mut [f32], n_act: usize, n: usize, h: usize, share: f32) {
+    for k in 0..n_act - 1 {
+        planes[k * n + h] = share;
+        planes[(2 * n_act - 1 + k) * n + h] = share;
+    }
+}
+
+fn v4l_equal_action(a: &mut crate::tree::ActionNode, hands: &[(Card, Card)]) {
+    let n_act = a.actions.len();
+    if n_act < 2 {
+        return;
+    }
+    let n = hands.len();
+    if n == 0 || a.strat_sum.len() != n_act * n {
+        return;
+    }
+    let width = hand_width(&a.board) as usize;
+    if width == 0 {
+        return;
+    }
+    let share = 1.0 / n_act as f32;
+    let mask = a.combo_lock.as_deref();
+    let strength = (a.board.len() == 5).then(|| river_strength_pos(&a.board));
+    // Lane 0..width-1. A river lane is the strength position, not the
+    // combo index, so a live king past 1080 is still inside the width.
+    let lane = |idx: usize| -> Option<usize> {
+        let at = strength
+            .as_ref()
+            .map(|pos| pos[idx] as usize)
+            .unwrap_or(idx);
+        (at < width).then_some(at)
+    };
+    let open_lane = |at: usize| -> bool {
+        match mask {
+            None => true,
+            Some(bytes) => bytes.get(at).copied().unwrap_or(1) == 0,
+        }
+    };
+    if a.locked {
+        if (2..=16).contains(&n_act) {
+            if let Some(row) = a.v4_large.as_mut() {
+                if row.planes.len() == (3 * n_act - 2) * n {
+                    for (h, &(c1, c2)) in hands.iter().enumerate() {
+                        if lane(combo_index(c1, c2)).is_some() {
+                            v4l_zero_x(&mut row.planes, n_act, n, h);
+                        }
+                    }
+                }
+            }
+        }
+        return;
+    }
+    if (2..=16).contains(&n_act) && a.v4_large.is_none() {
+        a.v4_large = Some(v4l_fresh(n, n_act));
+    }
+    if (2..=16).contains(&n_act) {
+        if let Some(row) = a.v4_large.as_mut() {
+            if row.planes.len() == (3 * n_act - 2) * n {
+                for (h, &(c1, c2)) in hands.iter().enumerate() {
+                    let Some(at) = lane(combo_index(c1, c2)) else {
+                        continue;
+                    };
+                    v4l_zero_x(&mut row.planes, n_act, n, h);
+                    if open_lane(at) {
+                        v4l_write_ends(&mut row.planes, n_act, n, h, share);
+                    }
+                }
+            }
+        }
+    }
+    for (h, &(c1, c2)) in hands.iter().enumerate() {
+        let Some(at) = lane(combo_index(c1, c2)) else {
+            continue;
+        };
+        if !open_lane(at) {
+            continue;
+        }
+        for k in 0..n_act {
+            a.strat_sum[k * n + h] = share;
+        }
+    }
+}
+
+/// Street 5 of `0x140141050` and `0x14013df40` calls `0x1400295e0`.
+///
+/// Type 1, and a type-0 node whose last child's OOP short is strictly
+/// below its IP short, take the mask fill. A finished `build_tree` has
+/// published `0x140389708`, so the blend runs. A zero counter stores
+/// `1/(n-1)` on the fronts. A nonzero counter stores `1/n`. Any other
+/// river joins the same `1/n` store as a flop.
+fn river_equal_uses_mask(player: usize, children: &[Node]) -> bool {
+    if player == 1 {
+        return true;
+    }
+    if player != 0 {
+        return false;
+    }
+    let Some(last) = children.last() else {
+        return false;
+    };
+    let [oop, ip] = invested_shorts(last);
+    oop < ip
+}
+
+fn invested_shorts(n: &Node) -> [u16; 2] {
+    let inv = match n {
+        Node::Action(a) => a.invested,
+        Node::Fold { invested, .. } | Node::Showdown { invested, .. } => *invested,
+        // A decision's last child is an action or a terminal. A chance
+        // node's `+0x2e` is not the first runout.
+        Node::Chance(_) => return [0, 0],
+    };
+    [
+        inv[0].round().clamp(0.0, 65535.0) as u16,
+        inv[1].round().clamp(0.0, 65535.0) as u16,
+    ]
+}
+
+/// `set_equal_strats` on a built `pio_cfr` tree.
+///
+/// `0x140133fa0` returns `payload + n * width`, so the stored strategy is
+/// rows `n .. 2n - 2` and the regret rows are `0 .. n - 1`. The fill at
+/// `0x140141370` writes `1/n` into `count` rows of that source. Each regret
+/// row becomes action 0's old lane when that lane is `> 0`, and `1`
+/// otherwise. A lock copies the snapshot from `0x14013ed70` back in
+/// `0x14013f8a0` (bit 0 is tested before bit 7), so regrets and strategy
+/// stay, including when a mask is also set. A combo mask with bit 0 clear
+/// keeps that rewrite where the byte is 0 and restores the snapshot where
+/// the byte is nonzero (`cmpb $0` at `0x140140b40`, and the same blend on
+/// the strategy rows). A river writes the same rows when
+/// `river_equal_uses_mask` is false. Street 0 is not this store. A river
+/// mask writes the `0x140014aa0` blend: a zero counter puts `1/(n-1)` on
+/// source rows `0 .. n-2` and `+0` on the last, and a nonzero counter puts
+/// `1/n` on every source row. The winner stays 0. A zero counter writes
+/// the numerator into regret rows `0 .. n-2` and `0` into the last. A
+/// nonzero counter writes the numerator into every regret row. The mask
+/// byte is read at the strength position, including a combo index past
+/// 1080. `small` is bit `0x2000`: the set arm packs rows `0 .. n-2` of
+/// that unscaled source through `0x14014a630`. The played row is the
+/// expansion, and the last action is `max(0, 1 - sum)`.
+pub fn pio_cfr_set_equal_tree(
+    node: &mut Node,
+    hands: &[Vec<(Card, Card)>; 2],
+    small: bool,
+) {
+    match node {
+        Node::Action(a) => {
+            pio_cfr_equal_action(a, &hands[a.player], small);
+            for child in &mut a.children {
+                pio_cfr_set_equal_tree(child, hands, small);
+            }
+        }
+        Node::Chance(c) => {
+            for child in &mut c.children {
+                pio_cfr_set_equal_tree(child, hands, small);
+            }
+        }
+        Node::Fold { .. } | Node::Showdown { .. } => {}
+    }
+}
+
+fn pio_cfr_equal_action(
+    a: &mut crate::tree::ActionNode,
+    hands: &[(Card, Card)],
+    small: bool,
+) {
+    let n_act = a.actions.len();
+    if n_act < 2 || a.locked {
+        return;
+    }
+    let street = a.board.len();
+    if street == 0 {
+        return;
+    }
+    if street == 5 && river_equal_uses_mask(a.player, &a.children) {
+        pio_cfr_river_mask(a, hands, small);
+        return;
+    }
+    let n = hands.len();
+    if n == 0 || a.strat_sum.len() != n_act * n || a.regrets.len() != n_act * n {
+        return;
+    }
+    let width = hand_width(&a.board) as usize;
+    let mask = a.combo_lock.as_deref();
+    let share = 1.0 / n_act as f32;
+    for (h, &(c1, c2)) in hands.iter().enumerate() {
+        let idx = combo_index(c1, c2);
+        if idx >= width {
+            continue;
+        }
+        // Byte 0 keeps `0x140131f70`. A nonzero byte copies the snapshot.
+        if mask.is_some_and(|bytes| bytes.get(idx).copied().unwrap_or(1) != 0) {
+            continue;
+        }
+        let old = a.regrets[h];
+        let num = if old > 0.0 { old } else { 1.0 };
+        for k in 0..n_act {
+            a.regrets[k * n + h] = num;
+        }
+        let mut acc = 0.0f32;
+        for k in 0..n_act - 1 {
+            a.strat_sum[k * n + h] = share;
+            acc += share;
+        }
+        a.strat_sum[(n_act - 1) * n + h] = 1.0 - acc;
+        if small {
+            let mut row = Vec::with_capacity(n_act);
+            for k in 0..n_act {
+                row.push(a.strat_sum[k * n + h]);
+            }
+            quantize_pio_cfr_small(&mut row);
+            for k in 0..n_act {
+                a.strat_sum[k * n + h] = row[k];
+            }
+        }
+    }
+}
+
+/// `set_equal_strats` on a built `original_pio` tree.
+///
+/// Streets 1 through 4, and a river that does not take the mask fill,
+/// store `1/n` in the first `n - 1` payload rows. The last action is not
+/// in that payload. `show_strategy` averages the stored row, and the walk
+/// plays `1 - sum`, so the last slot is that residual. A lock copies the
+/// pre-fill snapshot back (`0x140139180`), so the row stays. A combo
+/// mask writes `1/n` where the byte is 0 and keeps the old lane where
+/// the byte is nonzero (`0x14013d790`). Street 0 is left alone. A river
+/// mask stores `1/(n-1)` on actions `0 .. n-2` when the counter is 0, and
+/// `1/n` when it is not. The last action is the residual. Regrets stay.
+/// The mask byte is read at the strength position, including a combo
+/// index past 1080. `small` is bit `0x2000`: `0x14013e292` packs each
+/// stored front through `0x140131370`. A uniform front is at most `0.5`,
+/// so the pack is `x * 65536` then `vcvtps2ph`. The last action stays
+/// `max(0, 1 - sum)` of those expanded fronts.
+pub fn original_pio_set_equal_tree(
+    node: &mut Node,
+    hands: &[Vec<(Card, Card)>; 2],
+    small: bool,
+) {
+    match node {
+        Node::Action(a) => {
+            original_pio_equal_action(a, &hands[a.player], small);
+            for child in &mut a.children {
+                original_pio_set_equal_tree(child, hands, small);
+            }
+        }
+        Node::Chance(c) => {
+            for child in &mut c.children {
+                original_pio_set_equal_tree(child, hands, small);
+            }
+        }
+        Node::Fold { .. } | Node::Showdown { .. } => {}
+    }
+}
+
+fn original_pio_equal_action(
+    a: &mut crate::tree::ActionNode,
+    hands: &[(Card, Card)],
+    small: bool,
+) {
+    let n_act = a.actions.len();
+    if n_act < 2 || a.locked {
+        return;
+    }
+    let street = a.board.len();
+    if street == 0 {
+        return;
+    }
+    if street == 5 && river_equal_uses_mask(a.player, &a.children) {
+        original_pio_river_mask(a, hands, small);
+        return;
+    }
+    let n = hands.len();
+    if n == 0 || a.strat_sum.len() != n_act * n {
+        return;
+    }
+    let width = hand_width(&a.board) as usize;
+    let mask = a.combo_lock.as_deref();
+    let share = 1.0 / n_act as f32;
+    for (h, &(c1, c2)) in hands.iter().enumerate() {
+        let idx = combo_index(c1, c2);
+        if idx >= width {
+            continue;
+        }
+        // Byte 0 keeps the reloaded `1/n`. A nonzero byte copies the
+        // saved row (`cmpb` at `0x14013de60` in the narrow loop).
+        if mask.is_some_and(|bytes| bytes.get(idx).copied().unwrap_or(1) != 0) {
+            continue;
+        }
+        let mut acc = 0.0f32;
+        for k in 0..n_act - 1 {
+            a.strat_sum[k * n + h] = share;
+            acc += share;
+        }
+        a.strat_sum[(n_act - 1) * n + h] = 1.0 - acc;
+        if small {
+            let mut sum = 0.0f32;
+            for k in 0..n_act - 1 {
+                let y = original_pio_f16(a.strat_sum[k * n + h]);
+                a.strat_sum[k * n + h] = y;
+                sum += y;
+            }
+            let rem = 1.0 - sum;
+            a.strat_sum[(n_act - 1) * n + h] = if rem > 0.0 { rem } else { 0.0 };
+        }
+    }
+}
+
+/// Gathered bits for the river mask, then `0x14001f9c0`.
+///
+/// Player 0 reads action 1. Every other player reads action 0. The bit is
+/// 1 when that float is greater than +0.0 or is a NaN.
+fn river_mask_counters(
+    a: &crate::tree::ActionNode,
+    hands: &[(Card, Card)],
+) -> ([u16; NUM_COMBOS], [i32; NUM_COMBOS]) {
+    let n_act = a.actions.len();
+    let n = hands.len();
+    let mut positive = [false; NUM_COMBOS];
+    let src_action = if a.player == 0 { 1 } else { 0 };
+    if n > 0 && src_action < n_act && a.strat_sum.len() == n_act * n {
+        for (h, &(c1, c2)) in hands.iter().enumerate() {
+            let combo = combo_index(c1, c2);
+            let f = a.strat_sum[src_action * n + h];
+            positive[combo] = !(f <= 0.0);
+        }
+    }
+    let pos = river_strength_pos(&a.board);
+    let counters = river_removal_counters(&a.board, &positive);
+    (pos, counters)
+}
+
+/// `pio_cfr` street-5 mask fill. The source rows are `1/(n-1)` on a zero
+/// counter, with `+0` in the last row, and `1/n` in every row otherwise.
+/// `0x140131f70` then scales that source. On this source the winner stays
+/// 0, so a zero counter writes the numerator into regret rows `0 .. n-2`
+/// and `0` into the last, and a nonzero counter writes the numerator into
+/// every regret row. The numerator is action 0's old lane, or `1` when
+/// that lane is not `> 0`. The unscaled fronts are the strategy. A nonzero
+/// mask byte at the strength position keeps the stored row. A combo index
+/// past 1080 is still written.
+fn pio_cfr_river_mask(a: &mut crate::tree::ActionNode, hands: &[(Card, Card)], small: bool) {
+    let n_act = a.actions.len();
+    let n = hands.len();
+    if n == 0 || a.strat_sum.len() != n_act * n || a.regrets.len() != n_act * n {
+        return;
+    }
+    let mask = a.combo_lock.as_deref();
+    let (pos, counters) = river_mask_counters(a, hands);
+    let share_n = 1.0 / n_act as f32;
+    let share_nm1 = 1.0 / (n_act - 1) as f32;
+    for (h, &(c1, c2)) in hands.iter().enumerate() {
+        let combo = combo_index(c1, c2);
+        let at = pos[combo] as usize;
+        if mask.is_some_and(|bytes| bytes.get(at).copied().unwrap_or(1) != 0) {
+            continue;
+        }
+        let old = a.regrets[h];
+        let num = if old > 0.0 { old } else { 1.0 };
+        let zero = counters[combo] == 0;
+        if zero {
+            for k in 0..n_act - 1 {
+                a.regrets[k * n + h] = num;
+            }
+            a.regrets[(n_act - 1) * n + h] = 0.0;
+        } else {
+            for k in 0..n_act {
+                a.regrets[k * n + h] = num;
+            }
+        }
+        let front_share = if zero { share_nm1 } else { share_n };
+        let mut row = vec![front_share; n_act];
+        if small {
+            quantize_pio_cfr_small(&mut row);
+        } else {
+            let mut acc = 0.0f32;
+            for _ in 0..n_act - 1 {
+                acc += front_share;
+            }
+            row[n_act - 1] = 1.0 - acc;
+        }
+        for k in 0..n_act {
+            a.strat_sum[k * n + h] = row[k];
+        }
+    }
+}
+
+/// Flag-0 street-5 mask fill. A zero counter stores `1/(n-1)` on actions
+/// `0 .. n-2`. A nonzero counter stores `1/n`. The last action is the
+/// residual. Regrets stay. A nonzero mask byte at the strength position
+/// keeps the stored row. A combo index past 1080 is still written.
+fn original_pio_river_mask(a: &mut crate::tree::ActionNode, hands: &[(Card, Card)], small: bool) {
+    let n_act = a.actions.len();
+    let n = hands.len();
+    if n == 0 || a.strat_sum.len() != n_act * n {
+        return;
+    }
+    let mask = a.combo_lock.as_deref();
+    let (pos, counters) = river_mask_counters(a, hands);
+    let share_n = 1.0 / n_act as f32;
+    let share_nm1 = 1.0 / (n_act - 1) as f32;
+    for (h, &(c1, c2)) in hands.iter().enumerate() {
+        let combo = combo_index(c1, c2);
+        let at = pos[combo] as usize;
+        if mask.is_some_and(|bytes| bytes.get(at).copied().unwrap_or(1) != 0) {
+            continue;
+        }
+        let front_share = if counters[combo] == 0 {
+            share_nm1
+        } else {
+            share_n
+        };
+        if small {
+            let mut sum = 0.0f32;
+            for k in 0..n_act - 1 {
+                let y = original_pio_f16(front_share);
+                a.strat_sum[k * n + h] = y;
+                sum += y;
+            }
+            let rem = 1.0 - sum;
+            a.strat_sum[(n_act - 1) * n + h] = if rem > 0.0 { rem } else { 0.0 };
+        } else {
+            let mut acc = 0.0f32;
+            for k in 0..n_act - 1 {
+                a.strat_sum[k * n + h] = front_share;
+                acc += front_share;
+            }
+            a.strat_sum[(n_act - 1) * n + h] = 1.0 - acc;
+        }
+    }
+}
+
+/// One hand of the `pio_cfr` regret step. `action_values` and `node_value`
+/// are f32. For `t < 75` the delta is clamped to `factor * pot * mass`,
+/// with `factor` 0.35 when `t >= 25` and 0.15 otherwise. Regret is
+/// `max(old + delta, 0)`. The side weight is `max(regret + 0.075 * delta, 0)`.
+/// Those weights become the strategy, or `1/n` when their sum is not positive.
+/// Exact division stands in for one Newton step on `vrcpps`.
+fn pio_cfr_hand(
+    old: &[f32],
+    action_values: &[f32],
+    node_value: f32,
+    t: u32,
+    pot: f32,
+    mass: f32,
+    regrets: &mut [f32],
+    strat: &mut [f32],
+) {
+    let n = old.len();
+    let tf = t as f32;
+    let cap = if tf < 75.0 {
+        let factor = if tf >= 25.0 {
+            PIO_CFR_CAP_HI
+        } else {
+            PIO_CFR_CAP_LO
+        };
+        Some(factor * pot * mass)
+    } else {
+        None
+    };
+    let mut sum = 0.0f32;
+    for i in 0..n {
+        let raw = action_values[i] - node_value;
+        let delta = match cap {
+            Some(c) => raw.min(c).max(-c),
+            None => raw,
+        };
+        let regret = (old[i] + delta).max(0.0);
+        let alt = (regret + PIO_CFR_ALT * delta).max(0.0);
+        regrets[i] = regret;
+        strat[i] = alt;
+        sum += alt;
+    }
+    if n == 0 {
+        return;
+    }
+    if !(sum > 0.0) {
+        let uniform = 1.0 / n as f32;
+        strat.fill(uniform);
+    } else {
+        let inv = 1.0 / sum;
+        for s in strat.iter_mut() {
+            *s *= inv;
+        }
+    }
+}
+
+/// `0x140123630` on one 1,326-lane plane. `canon[i] == i` assigns
+/// `acc[canon] = row[i]`; any other lane adds. Then
+/// `row[i] = acc[canon[i]] * scale[i]`, in f32. A combo missing from
+/// `hands` is a zero lane, and `scale` divides by the full class size.
+fn average_suit_class(row: &mut [f64], hands: &[(Card, Card)], iso: &SuitIso) {
+    let mut lane = [0f32; NUM_COMBOS];
+    for (h, &(a, b)) in hands.iter().enumerate() {
+        lane[combo_index(a, b)] = row[h] as f32;
+    }
+    let mut acc = [0f32; NUM_COMBOS];
+    for i in 0..NUM_COMBOS {
+        let c = iso.canon[i] as usize;
+        if c == i {
+            acc[c] = lane[i];
+        } else {
+            acc[c] += lane[i];
+        }
+    }
+    for (h, &(a, b)) in hands.iter().enumerate() {
+        let i = combo_index(a, b);
+        row[h] = f64::from(acc[iso.canon[i] as usize] * iso.scale[i]);
+    }
+}
+
+/// Street 3 or 4 of the acting update. The global at `0x1403951c0` is the
+/// build-time bit, passed in as `iso_on`. A null suit table leaves the rows.
+fn average_suit_class_rows(
+    iso_on: bool,
+    board: &[Card],
+    hands: &[(Card, Card)],
+    vals: &mut [Vec<f64>],
+    mass: &mut [f64],
+) {
+    if !iso_on || !matches!(board.len(), 3 | 4) {
+        return;
+    }
+    let Some(map) = suit_iso(board) else {
+        return;
+    };
+    for va in vals.iter_mut() {
+        average_suit_class(va, hands, &map);
+    }
+    average_suit_class(mass, hands, &map);
+}
+
+/// `pio_cfr` walk. Acting children share both reaches. A non-acting node
+/// multiplies the opponent reach by the played strategy and sums the child
+/// values. One action is a pass-through. A locked node is still updated.
+fn pio_cfr_walk(
+    g: &Tables,
+    node: &mut Node,
+    trav: usize,
+    reach_t: &[f32],
+    reach_o: &[f32],
+    t: u32,
+    rake: Rake,
+    par: bool,
+    small: bool,
+    iso: bool,
+) -> Vec<f64> {
+    if !matches!(node, Node::Action(a) if a.player == trav) && reach_o.iter().all(|&r| r == 0.0) {
+        return vec![0.0; g.hands[trav].len()];
+    }
+    match node {
+        Node::Fold {
+            folder,
+            pot,
+            invested,
+            ..
+        } => {
+            let paid = rake.taken(*pot, *invested);
+            let u = if *folder == trav {
+                -invested[trav]
+            } else {
+                *pot + invested[1 - trav] - paid
+            };
+            fold_values(g, trav, reach_o, u)
+        }
+        Node::Showdown {
+            pot,
+            invested,
+            table,
+            ..
+        } => showdown_values(
+            g,
+            table,
+            trav,
+            reach_o,
+            *pot - rake.taken(*pot, *invested),
+            invested[trav],
+        ),
+        Node::Chance(ch) => {
+            let w = ch.weight;
+            let cards = ch.cards.clone();
+            let n = g.hands[trav].len();
+            let child_par = par && ch.board.len() == 3;
+            let one = |(child, &c): (&mut Node, &Card)| {
+                let (rt, ro) = deal(g, trav, c, reach_t, reach_o);
+                let mut v = pio_cfr_walk(g, child, trav, &rt, &ro, t, rake, child_par, small, iso);
+                for &h in &g.card_hands[trav][c as usize] {
+                    v[h as usize] = 0.0;
+                }
+                v
+            };
+            let sum = if par {
+                ch.children
+                    .par_iter_mut()
+                    .zip(cards.par_iter())
+                    .map(one)
+                    .reduce(|| vec![0.0; n], add)
+            } else {
+                ch.children
+                    .iter_mut()
+                    .zip(cards.iter())
+                    .map(one)
+                    .fold(vec![0.0; n], add)
+            };
+            sum.into_iter().map(|x| x * w).collect()
+        }
+        Node::Action(a) => {
+            let n_act = a.actions.len();
+            if n_act <= 1 {
+                if n_act == 0 {
+                    return vec![0.0; g.hands[trav].len()];
+                }
+                return pio_cfr_walk(
+                    g, &mut a.children[0], trav, reach_t, reach_o, t, rake, par, small, iso,
+                );
+            }
+            let p = a.player;
+            let n = g.hands[p].len();
+            let strat = pio_cfr_played(&a.strat_sum, n_act, n, small);
+            if p == trav {
+                let mut vals: Vec<Vec<f64>> = a
+                    .children
+                    .iter_mut()
+                    .map(|child| {
+                        pio_cfr_walk(g, child, trav, reach_t, reach_o, t, rake, par, small, iso)
+                    })
+                    .collect();
+                let mut mass = fold_values(g, trav, reach_o, 1.0);
+                // Every child is called with the same arg2. A fold writes
+                // matchup(arg4) there. An opponent decision adds each visited
+                // line's matchup back, and the played weights sum to 1, so
+                // the buffer is that same matchup on a check node too. The
+                // add is incentive[a] * matchup, in f32, before the regret
+                // update.
+                if let Some(inc) = a.incentives.as_ref().filter(|v| v.len() == n_act) {
+                    for (i, va) in vals.iter_mut().enumerate() {
+                        let b = inc[i];
+                        if b == 0.0 {
+                            continue;
+                        }
+                        for h in 0..n {
+                            let lane = (va[h] as f32) + b * (mass[h] as f32);
+                            va[h] = f64::from(lane);
+                        }
+                    }
+                }
+                // Street 3 or 4, after the incentive add and before the regret
+                // update. Each child-value row and the matchup become the
+                // suit-class mean. A rainbow board has no table.
+                average_suit_class_rows(iso, &a.board, &g.hands[p], &mut vals, &mut mass);
+                let mut v = vec![0.0f64; n];
+                for (i, va) in vals.iter().enumerate() {
+                    for h in 0..n {
+                        v[h] += f64::from(strat[i * n + h]) * va[h];
+                    }
+                }
+                let pot = a.pot as f32;
+                let mut old = vec![0.0f32; n_act];
+                let mut av = vec![0.0f32; n_act];
+                let mut rr = vec![0.0f32; n_act];
+                let mut ss = vec![0.0f32; n_act];
+                for h in 0..n {
+                    for i in 0..n_act {
+                        old[i] = a.regrets[i * n + h];
+                        av[i] = vals[i][h] as f32;
+                    }
+                    pio_cfr_hand(&old, &av, v[h] as f32, t, pot, mass[h] as f32, &mut rr, &mut ss);
+                    if small {
+                        quantize_pio_cfr_small(&mut ss);
+                    }
+                    for i in 0..n_act {
+                        a.regrets[i * n + h] = rr[i];
+                        a.strat_sum[i * n + h] = ss[i];
+                    }
+                }
+                v
+            } else {
+                let nt = g.hands[trav].len();
+                a.children
+                    .iter_mut()
+                    .enumerate()
+                    .map(|(i, child)| {
+                        let r: Vec<f32> = (0..n).map(|h| reach_o[h] * strat[i * n + h]).collect();
+                        pio_cfr_walk(g, child, trav, reach_t, &r, t, rake, par, small, iso)
+                    })
+                    .fold(vec![0.0; nt], add)
+            }
+        }
+    }
+}
+
+/// `0.07`, `1.07`, `1.8`, `1.44`, `0.7`, `2e-5` at `0x1403591a0`, `0x1403591f0`,
+/// `0x140359194`, `0x140359198`, `0x1403592c0`, and `0x140359200`.
+const ORIGINAL_PIO_WEIGHT: f32 = f32::from_bits(0x3d8f5c29);
+const ORIGINAL_PIO_BOOST: f32 = f32::from_bits(0x3f88f5c3);
+const ORIGINAL_PIO_STREET: f32 = f32::from_bits(0x3fe66666);
+const ORIGINAL_PIO_RIVER: f32 = f32::from_bits(0x3fb851ec);
+const ORIGINAL_PIO_CAP: f32 = f32::from_bits(0x3f333333);
+const ORIGINAL_PIO_POS: f32 = f32::from_bits(0x37a7c5ac);
+/// f64 `5e-5` at `0x1403591f8`.
+const ORIGINAL_PIO_REACH: f64 = f64::from_bits(0x3f0a36e2eb1c432d);
+
+fn original_pio_root_step(
+    cards: usize,
+    root: &Node,
+    hands: &[Vec<(Card, Card)>; 2],
+) -> f32 {
+    match cards {
+        5 => f32::from_bits(0x3f000000),
+        4 => f32::from_bits(0x3f266666),
+        3 => original_pio_flop_step(root, hands),
+        // Street bytes other than 3, 4, and 5 do not take this product.
+        // A hiros board is 3 to 5 cards.
+        _ => f32::from_bits(0x3f800000),
+    }
+}
+
+/// Flop half of the shared step setup. `0x140034550` is the max chip ratio.
+/// `0x14003ee90` is the max lead-change count. `0x1400b75c0` counts the 1,326
+/// lanes whose two rows are not both `+0.0`. The call is on the type-4 tree,
+/// so those rows are the two starting ranges. A combo missing from both hand
+/// lists is treated as `+0`. A combo that uses a board card is not in the list.
+fn original_pio_flop_step(root: &Node, hands: &[Vec<(Card, Card)>; 2]) -> f32 {
+    let ratio = original_pio_chip_ratio(root);
+    let mult = if ratio < f32::from_bits(0x3f051eb8) {
+        f32::from_bits(0x3fc00000)
+    } else {
+        f32::from_bits(0x3f800000)
+    };
+    mult * original_pio_flop_poly(original_pio_range_lanes(hands), original_pio_leads(root))
+}
+
+fn original_pio_flop_poly(lanes: i32, leads: i32) -> f32 {
+    let x = lanes as f32;
+    if leads > 1 {
+        let capped = (x * f32::from_bits(0x3ada740e)).min(f32::from_bits(0x3f800000));
+        let inner = f32::from_bits(0x3f4ccccd) + f32::from_bits(0x3e4ccccd) * capped;
+        inner * f32::from_bits(0x3f59999a)
+    } else {
+        let capped = (x * f32::from_bits(0x3b23d70a)).min(1.0);
+        let wide = f64::from_bits(0x3fc999999999999a) * f64::from(capped)
+            + f64::from_bits(0x3fe99999a0000000);
+        wide as f32
+    }
+}
+
+/// Lanes of the two range rows that are not both `+0.0`.
+fn original_pio_range_lanes(hands: &[Vec<(Card, Card)>; 2]) -> i32 {
+    let mut seen = [false; 1326];
+    let mut n = 0i32;
+    for side in hands {
+        for &(a, b) in side {
+            let i = combo_index(a, b);
+            if !seen[i] {
+                seen[i] = true;
+                n += 1;
+            }
+        }
+    }
+    n
+}
+
+fn original_pio_shorts(node: &Node) -> [u16; 2] {
+    let invested = match node {
+        Node::Action(a) => a.invested,
+        Node::Fold { invested, .. } | Node::Showdown { invested, .. } => *invested,
+        // A chance node after a check or a call has equal shorts. The lead
+        // predicate only cares whether the two shorts differ, so a tie here
+        // matches that node.
+        Node::Chance(_) => [0.0, 0.0],
+    };
+    [invested[0].round() as u16, invested[1].round() as u16]
+}
+
+/// True when the child's chip-short order is the reverse of the parent's,
+/// or the parent is tied and the child is not.
+fn original_pio_lead_flip(parent: [u16; 2], child: [u16; 2]) -> bool {
+    let p = i32::from(parent[0]) - i32::from(parent[1]);
+    let c = i32::from(child[0]) - i32::from(child[1]);
+    if p == 0 {
+        c != 0
+    } else if p > 0 {
+        c < 0
+    } else {
+        c > 0
+    }
+}
+
+/// `0x14003ee90`: how many children reverse the chip-short lead, then the
+/// max of that count over the tree. Chance and the type-4 root follow child 0.
+fn original_pio_leads(node: &Node) -> i32 {
+    match node {
+        Node::Fold { .. } | Node::Showdown { .. } => 0,
+        Node::Chance(c) => c.children.first().map(original_pio_leads).unwrap_or(0),
+        Node::Action(a) => {
+            let parent = original_pio_shorts(node);
+            let mut n = 0i32;
+            for child in &a.children {
+                if original_pio_lead_flip(parent, original_pio_shorts(child)) {
+                    n += 1;
+                }
+            }
+            a.children
+                .iter()
+                .map(original_pio_leads)
+                .fold(n, i32::max)
+        }
+    }
+}
+
+/// `0x140034550`. Terminals are 0. Chance follows child 0. A decision is the
+/// max of its children and `(child0's acting short - the other parent's short)
+/// / (pot + 2 * min(parent shorts))`. The shorts are this tree's invested chips.
+fn original_pio_chip_ratio(node: &Node) -> f32 {
+    match node {
+        Node::Fold { .. } | Node::Showdown { .. } => 0.0,
+        Node::Chance(c) => c
+            .children
+            .first()
+            .map(original_pio_chip_ratio)
+            .unwrap_or(0.0),
+        Node::Action(a) => {
+            let nested = a
+                .children
+                .iter()
+                .map(original_pio_chip_ratio)
+                .fold(0.0f32, f32::max);
+            let Some(child) = a.children.first() else {
+                return nested;
+            };
+            let parent = original_pio_shorts(node);
+            let child_s = original_pio_shorts(child);
+            let actor = a.player;
+            let diff = f32::from(child_s[actor]) - f32::from(parent[1 - actor]);
+            let den = a.pot as f32 + 2.0 * f32::from(parent[0].min(parent[1]));
+            nested.max(diff / den)
+        }
+    }
+}
+
+fn original_pio_scale(step: f32, cards: usize, den: f32) -> f32 {
+    if !(den > 0.0) {
+        return 0.0;
+    }
+    let factor = if cards == 5 {
+        ORIGINAL_PIO_RIVER
+    } else {
+        ORIGINAL_PIO_STREET
+    };
+    step * ORIGINAL_PIO_BOOST * factor / den
+}
+
+fn original_pio_den(pot: f64, child: &Node) -> f32 {
+    let invested = match child {
+        Node::Action(a) => a.invested,
+        Node::Fold { invested, .. } => *invested,
+        Node::Showdown { invested, .. } => *invested,
+        Node::Chance(_) => [0.0, 0.0],
+    };
+    (pot + invested[0].max(invested[1])) as f32
+}
+
+/// Round-to-nearest-even f32 → binary16. `vcvtps2ph` with immediate 0 uses
+/// MXCSR, which a fresh image leaves at round-nearest-even.
+fn f32_to_f16_bits(value: f32) -> u16 {
+    let x = value.to_bits();
+    let sign = ((x >> 16) & 0x8000) as u16;
+    let mant = x & 0x007f_ffff;
+    let exp = (x >> 23) & 0xff;
+    if exp == 0xff {
+        if mant == 0 {
+            return sign | 0x7c00;
+        }
+        return sign | 0x7e00 | ((mant >> 13) as u16 & 0x01ff);
+    }
+    let unbiased = exp as i32 - 127;
+    if unbiased > 15 {
+        return sign | 0x7c00;
+    }
+    if unbiased < -14 {
+        if unbiased < -25 {
+            return sign;
+        }
+        let shift = (-14 - unbiased) as u32;
+        let full = mant | 0x0080_0000;
+        let shifted = full >> (shift + 13);
+        let round_bit = (full >> (shift + 12)) & 1;
+        let sticky = full & ((1 << (shift + 12)) - 1);
+        let mut keep = shifted;
+        if round_bit == 1 && (sticky != 0 || (keep & 1) == 1) {
+            keep += 1;
+        }
+        return sign | (keep as u16);
+    }
+    let mut half_exp = (unbiased + 15) as u32;
+    let mut keep = mant >> 13;
+    let remainder = mant & 0x1fff;
+    if remainder > 0x1000 || (remainder == 0x1000 && (keep & 1) == 1) {
+        keep += 1;
+        if keep == 0x400 {
+            keep = 0;
+            half_exp += 1;
+            if half_exp > 30 {
+                return sign | 0x7c00;
+            }
+        }
+    }
+    sign | ((half_exp as u16) << 10) | (keep as u16)
+}
+
+fn f16_to_f32(h: u16) -> f32 {
+    let sign = ((h as u32) & 0x8000) << 16;
+    let exp = ((h >> 10) & 0x1f) as u32;
+    let mant = (h & 0x03ff) as u32;
+    let bits = if exp == 0 {
+        if mant == 0 {
+            sign
+        } else {
+            let mut m = mant;
+            let mut e = 127 - 14;
+            while m & 0x400 == 0 {
+                m <<= 1;
+                e -= 1;
+            }
+            m &= 0x3ff;
+            sign | (e << 23) | (m << 13)
+        }
+    } else if exp == 31 {
+        sign | 0x7f80_0000 | (mant << 13)
+    } else {
+        sign | ((exp + (127 - 15)) << 23) | (mant << 13)
+    };
+    f32::from_bits(bits)
+}
+
+/// `0x140359290` is 65536, `0x140359294` is 0.5, `0x140359298` is the bias,
+/// `0x14035929c` is `2^-16`, and `0x1403592a0` is the inverse bias.
+const ORIGINAL_PIO_F16_SCALE: f32 = f32::from_bits(0x4780_0000);
+const ORIGINAL_PIO_F16_HALF: f32 = f32::from_bits(0x3f00_0000);
+const ORIGINAL_PIO_F16_BIAS: f32 = f32::from_bits(0xc780_0001);
+const ORIGINAL_PIO_F16_INV: f32 = f32::from_bits(0x3780_0000);
+const ORIGINAL_PIO_F16_UNDO: f32 = f32::from_bits(0x3f80_0001);
+
+/// One stored front probability under `small_strats on` for `original_pio`.
+/// Values above 0.5 are biased negative before the float16 store so the
+/// expand lands back near the same probability.
+fn original_pio_f16(s: f32) -> f32 {
+    if !s.is_finite() {
+        return s;
+    }
+    let encoded = if s > ORIGINAL_PIO_F16_HALF {
+        s * ORIGINAL_PIO_F16_SCALE + ORIGINAL_PIO_F16_BIAS
+    } else {
+        s * ORIGINAL_PIO_F16_SCALE
+    };
+    let h = f16_to_f32(f32_to_f16_bits(encoded));
+    if h < 0.0 {
+        h * ORIGINAL_PIO_F16_INV + ORIGINAL_PIO_F16_UNDO
+    } else {
+        h * ORIGINAL_PIO_F16_INV
+    }
+}
+
+/// Pack the first `n - 1` actions and rebuild the last as `max(0, 1 - sum)`.
+fn quantize_original_pio_small(row: &mut [f32]) {
+    let n = row.len();
+    if n < 2 {
+        return;
+    }
+    let front = n - 1;
+    let mut sum = 0.0f32;
+    for x in &mut row[..front] {
+        let y = original_pio_f16(*x);
+        *x = y;
+        sum += y;
+    }
+    let rem = 1.0 - sum;
+    row[front] = if rem > 0.0 { rem } else { 0.0 };
+}
+
+fn original_pio_init(node: &mut Node, small: bool) {
+    match node {
+        Node::Action(a) => {
+            let n_act = a.actions.len();
+            if n_act >= 2 && a.strat_sum.iter().all(|&s| s == 0.0) {
+                let n = a.strat_sum.len() / n_act;
+                if n > 0 {
+                    a.strat_sum.fill(1.0 / n_act as f32);
+                    if small {
+                        for h in 0..n {
+                            let mut row = vec![0.0f32; n_act];
+                            for i in 0..n_act {
+                                row[i] = a.strat_sum[i * n + h];
+                            }
+                            quantize_original_pio_small(&mut row);
+                            for i in 0..n_act {
+                                a.strat_sum[i * n + h] = row[i];
+                            }
+                        }
+                    }
+                }
+            }
+            for child in &mut a.children {
+                original_pio_init(child, small);
+            }
+        }
+        Node::Chance(ch) => {
+            for child in &mut ch.children {
+                original_pio_init(child, small);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Played rows. The first `n_act - 1` entries are the stored planes. The last
+/// action is `1 - sum`. The acting update floors that remainder at 0. The
+/// non-acting split does not.
+fn original_pio_probs(stored: &[f32], n_act: usize, n: usize, floor_last: bool) -> Vec<f32> {
+    let mut s = vec![0.0f32; n_act * n];
+    if n_act == 0 || n == 0 {
+        return s;
+    }
+    let front = n_act - 1;
+    s[..front * n].copy_from_slice(&stored[..front * n]);
+    for h in 0..n {
+        let mut sum = 0.0f32;
+        for a in 0..front {
+            sum += s[a * n + h];
+        }
+        let rem = 1.0 - sum;
+        s[front * n + h] = if floor_last { rem.max(0.0) } else { rem };
+    }
+    s
+}
+
+/// One hand of the `original_pio` blend. `old` is the stored rows, and only
+/// the first `n - 1` of them are read. The last action played this hand is
+/// `max(1 - sum, 0)`. `weight = p / (p + 0.07)`. `alpha` is 0 when `reach`
+/// is not greater than f64 `5e-5`, and otherwise `min(0.7, scale * acc / reach)`.
+/// The stored fronts become `old * (1 - alpha) + alpha * target`, with
+/// `target = pos / sum_pos` when `sum_pos > 2e-5` and 0 otherwise. The last
+/// slot is the residual `max(1 - sum of those fronts, 0)`, which is what the
+/// next iteration plays. Exact division stands in for one Newton step.
+fn original_pio_hand(
+    old: &[f32],
+    action_values: &[f32],
+    reach: f32,
+    scale: f32,
+    strat: &mut [f32],
+) {
+    let n = old.len();
+    if n == 0 {
+        return;
+    }
+    let front = n - 1;
+    let mut sum_front = 0.0f32;
+    for i in 0..front {
+        sum_front += old[i];
+    }
+    let mut p = vec![0.0f32; n];
+    p[..front].copy_from_slice(&old[..front]);
+    p[front] = (1.0 - sum_front).max(0.0);
+    let mut ev = 0.0f32;
+    let mut weight = vec![0.0f32; n];
+    for i in 0..n {
+        weight[i] = p[i] / (p[i] + ORIGINAL_PIO_WEIGHT);
+        ev += p[i] * action_values[i];
+    }
+    let mut sum_pos = 0.0f32;
+    let mut acc = 0.0f32;
+    let mut pos = vec![0.0f32; n];
+    for i in 0..n {
+        let d = action_values[i] - ev;
+        pos[i] = d.max(0.0);
+        sum_pos += pos[i];
+        acc += d.abs() * weight[i];
+    }
+    let alpha = if f64::from(reach) > ORIGINAL_PIO_REACH {
+        let raw = scale * acc / reach;
+        if raw < ORIGINAL_PIO_CAP {
+            raw
+        } else {
+            ORIGINAL_PIO_CAP
+        }
+    } else {
+        0.0
+    };
+    if sum_pos > ORIGINAL_PIO_POS {
+        let inv = 1.0 / sum_pos;
+        for i in 0..front {
+            let target = pos[i] * inv;
+            strat[i] = old[i] * (1.0 - alpha) + alpha * target;
+        }
+    } else {
+        let keep = 1.0 - alpha;
+        for i in 0..front {
+            strat[i] = old[i] * keep;
+        }
+    }
+    let mut stored = 0.0f32;
+    for i in 0..front {
+        stored += strat[i];
+    }
+    strat[front] = (1.0 - stored).max(0.0);
+}
+
+fn original_pio_walk(
+    g: &Tables,
+    node: &mut Node,
+    trav: usize,
+    reach_t: &[f32],
+    reach_o: &[f32],
+    step: f32,
+    rake: Rake,
+    par: bool,
+    small: bool,
+    iso: bool,
+) -> Vec<f64> {
+    if !matches!(node, Node::Action(a) if a.player == trav) && reach_o.iter().all(|&r| r == 0.0) {
+        return vec![0.0; g.hands[trav].len()];
+    }
+    match node {
+        Node::Fold {
+            folder,
+            pot,
+            invested,
+            ..
+        } => {
+            let paid = rake.taken(*pot, *invested);
+            let u = if *folder == trav {
+                -invested[trav]
+            } else {
+                *pot + invested[1 - trav] - paid
+            };
+            fold_values(g, trav, reach_o, u)
+        }
+        Node::Showdown {
+            pot,
+            invested,
+            table,
+            ..
+        } => showdown_values(
+            g,
+            table,
+            trav,
+            reach_o,
+            *pot - rake.taken(*pot, *invested),
+            invested[trav],
+        ),
+        Node::Chance(ch) => {
+            let w = ch.weight;
+            let cards = ch.cards.clone();
+            let n = g.hands[trav].len();
+            let child_par = par && ch.board.len() == 3;
+            let one = |(child, &c): (&mut Node, &Card)| {
+                let (rt, ro) = deal(g, trav, c, reach_t, reach_o);
+                let mut v =
+                    original_pio_walk(g, child, trav, &rt, &ro, step, rake, child_par, small, iso);
+                for &h in &g.card_hands[trav][c as usize] {
+                    v[h as usize] = 0.0;
+                }
+                v
+            };
+            let sum = if par {
+                ch.children
+                    .par_iter_mut()
+                    .zip(cards.par_iter())
+                    .map(one)
+                    .reduce(|| vec![0.0; n], add)
+            } else {
+                ch.children
+                    .iter_mut()
+                    .zip(cards.iter())
+                    .map(one)
+                    .fold(vec![0.0; n], add)
+            };
+            sum.into_iter().map(|x| x * w).collect()
+        }
+        Node::Action(a) => {
+            let n_act = a.actions.len();
+            if n_act <= 1 {
+                if n_act == 0 {
+                    return vec![0.0; g.hands[trav].len()];
+                }
+                return original_pio_walk(
+                    g, &mut a.children[0], trav, reach_t, reach_o, step, rake, par, small, iso,
+                );
+            }
+            let p = a.player;
+            let n = g.hands[p].len();
+            if p == trav {
+                let strat = original_pio_probs(&a.strat_sum, n_act, n, true);
+                let mut vals: Vec<Vec<f64>> = a
+                    .children
+                    .iter_mut()
+                    .map(|child| {
+                        original_pio_walk(
+                            g, child, trav, reach_t, reach_o, step, rake, par, small, iso,
+                        )
+                    })
+                    .collect();
+                let mut mass = fold_values(g, trav, reach_o, 1.0);
+                // Same buffer as `pio_cfr`: a check child leaves the sum of
+                // the line matchups, and the played weights sum to 1, so
+                // that sum is matchup(arg4). The add runs before the blend.
+                if let Some(inc) = a.incentives.as_ref().filter(|v| v.len() == n_act) {
+                    for (i, va) in vals.iter_mut().enumerate() {
+                        let b = inc[i];
+                        if b == 0.0 {
+                            continue;
+                        }
+                        for h in 0..n {
+                            let lane = (va[h] as f32) + b * (mass[h] as f32);
+                            va[h] = f64::from(lane);
+                        }
+                    }
+                }
+                average_suit_class_rows(iso, &a.board, &g.hands[p], &mut vals, &mut mass);
+                let mut v = vec![0.0f64; n];
+                for (i, va) in vals.iter().enumerate() {
+                    for h in 0..n {
+                        v[h] += f64::from(strat[i * n + h]) * va[h];
+                    }
+                }
+                let den = original_pio_den(a.pot, &a.children[0]);
+                let scale = original_pio_scale(step, a.board.len(), den);
+                let mut old = vec![0.0f32; n_act];
+                let mut av = vec![0.0f32; n_act];
+                let mut ss = vec![0.0f32; n_act];
+                for h in 0..n {
+                    for i in 0..n_act {
+                        old[i] = a.strat_sum[i * n + h];
+                        av[i] = vals[i][h] as f32;
+                    }
+                    original_pio_hand(&old, &av, mass[h] as f32, scale, &mut ss);
+                    if small {
+                        quantize_original_pio_small(&mut ss);
+                    }
+                    for i in 0..n_act {
+                        a.strat_sum[i * n + h] = ss[i];
+                    }
+                }
+                v
+            } else {
+                let strat = original_pio_probs(&a.strat_sum, n_act, n, false);
+                let nt = g.hands[trav].len();
+                a.children
+                    .iter_mut()
+                    .enumerate()
+                    .map(|(i, child)| {
+                        let r: Vec<f32> = (0..n).map(|h| reach_o[h] * strat[i * n + h]).collect();
+                        original_pio_walk(g, child, trav, reach_t, &r, step, rake, par, small, iso)
+                    })
+                    .fold(vec![0.0; nt], add)
+            }
+        }
+    }
+}
+
+/// `par`: split work across threads at chance nodes: the turn deal and the river deals right
+/// below it (rayon's work stealing balances the nested split). Below that, runs sequentially.
+fn cfr(
+    g: &Tables,
+    node: &mut Node,
+    trav: usize,
+    reach_t: &[f32],
+    reach_o: &[f32],
+    d: Discount,
+    rake: Rake,
+    par: bool,
+) -> Vec<f64> {
+    if !matches!(node, Node::Action(a) if a.player == trav) && reach_o.iter().all(|&r| r == 0.0) {
+        return vec![0.0; g.hands[trav].len()];
+    }
+    match node {
+        Node::Fold {
+            folder,
+            pot,
+            invested,
+            ..
+        } => {
+            let paid = rake.taken(*pot, *invested);
+            let u = if *folder == trav {
+                -invested[trav]
+            } else {
+                *pot + invested[1 - trav] - paid
+            };
+            fold_values(g, trav, reach_o, u)
+        }
+        Node::Showdown {
+            pot,
+            invested,
+            table,
+            ..
+        } => showdown_values(
+            g,
+            table,
+            trav,
+            reach_o,
+            *pot - rake.taken(*pot, *invested),
+            invested[trav],
+        ),
+        Node::Chance(ch) => {
+            let w = ch.weight;
+            let cards = ch.cards.clone();
+            let n = g.hands[trav].len();
+            let child_par = par && ch.board.len() == 3;
+            let one = |(child, &c): (&mut Node, &Card)| {
+                let (rt, ro) = deal(g, trav, c, reach_t, reach_o);
+                let mut v = cfr(g, child, trav, &rt, &ro, d, rake, child_par);
+                for &h in &g.card_hands[trav][c as usize] {
+                    v[h as usize] = 0.0;
+                }
+                v
+            };
+            let sum = if par {
+                ch.children
+                    .par_iter_mut()
+                    .zip(cards.par_iter())
+                    .map(one)
+                    .reduce(|| vec![0.0; n], add)
+            } else {
+                ch.children
+                    .iter_mut()
+                    .zip(cards.iter())
+                    .map(one)
+                    .fold(vec![0.0; n], add)
+            };
+            sum.into_iter().map(|x| x * w).collect()
+        }
+        Node::Action(a) => {
+            let p = a.player;
+            let n_act = a.actions.len();
+            let n = g.hands[p].len();
+            let strat = regret_match(&a.regrets, n_act, n);
+            if p == trav {
+                let vals: Vec<Vec<f64>> = a
+                    .children
+                    .iter_mut()
+                    .enumerate()
+                    .map(|(i, child)| {
+                        let r: Vec<f32> = (0..n).map(|h| reach_t[h] * strat[i * n + h]).collect();
+                        cfr(g, child, trav, &r, reach_o, d, rake, par)
+                    })
+                    .collect();
+                let mut v = vec![0.0f64; n];
+                for (i, va) in vals.iter().enumerate() {
+                    for h in 0..n {
+                        v[h] += strat[i * n + h] as f64 * va[h];
+                    }
+                }
+                // A locked node keeps the regret-match it had. Children still see that
+                // strategy, and the opponent's reach still flows through it.
+                if !a.locked {
+                    for (i, va) in vals.iter().enumerate() {
+                        for h in 0..n {
+                            let r = &mut a.regrets[i * n + h];
+                            *r *= if *r > 0.0 { d.pos } else { d.neg };
+                            *r += (va[h] - v[h]) as f32;
+                            let s = &mut a.strat_sum[i * n + h];
+                            *s = *s * d.strat + reach_t[h] * strat[i * n + h];
+                        }
+                    }
+                }
+                v
+            } else {
+                let nt = g.hands[trav].len();
+                a.children
+                    .iter_mut()
+                    .enumerate()
+                    .map(|(i, child)| {
+                        let r: Vec<f32> = (0..n).map(|h| reach_o[h] * strat[i * n + h]).collect();
+                        cfr(g, child, trav, reach_t, &r, d, rake, par)
+                    })
+                    .fold(vec![0.0; nt], add)
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Mode {
+    Average,
+    /// Max at every node of the traverser. `exploitability` uses this.
+    /// The results walk's second buffer is `both_values`: the same max, except
+    /// a locked node follows the average strategy.
+    BestResponse,
+}
+
+/// Values of player `trav` against the opponent's average strategy.
+///
+/// At `trav`'s own nodes, `Average` follows the average strategy and
+/// `BestResponse` takes the best action. `par` fans chance nodes. `fan` fans
+/// action children; `ev` leaves it off so those sums stay in the serial order.
+fn values(
+    g: &Tables,
+    node: &Node,
+    trav: usize,
+    reach_o: &[f32],
+    mode: Mode,
+    rake: Rake,
+    par: bool,
+    fan: bool,
+) -> Vec<f64> {
+    if !matches!(node, Node::Action(a) if a.player == trav) && reach_o.iter().all(|&r| r == 0.0) {
+        return vec![0.0; g.hands[trav].len()];
+    }
+    match node {
+        Node::Fold {
+            folder,
+            pot,
+            invested,
+            ..
+        } => {
+            let paid = rake.taken(*pot, *invested);
+            let u = if *folder == trav {
+                -invested[trav]
+            } else {
+                *pot + invested[1 - trav] - paid
+            };
+            fold_values(g, trav, reach_o, u)
+        }
+        Node::Showdown {
+            pot,
+            invested,
+            table,
+            ..
+        } => showdown_values(
+            g,
+            table,
+            trav,
+            reach_o,
+            *pot - rake.taken(*pot, *invested),
+            invested[trav],
+        ),
+        Node::Chance(ch) => {
+            let n = g.hands[trav].len();
+            let child_par = par && ch.board.len() == 3;
+            let one = |(child, &c): (&Node, &Card)| {
+                let mut ro = reach_o.to_vec();
+                for &h in &g.card_hands[1 - trav][c as usize] {
+                    ro[h as usize] = 0.0;
+                }
+                let mut v = values(g, child, trav, &ro, mode, rake, child_par, fan);
+                for &h in &g.card_hands[trav][c as usize] {
+                    v[h as usize] = 0.0;
+                }
+                v
+            };
+            let sum = if par {
+                ch.children
+                    .par_iter()
+                    .zip(ch.cards.par_iter())
+                    .map(one)
+                    .reduce(|| vec![0.0; n], add)
+            } else {
+                ch.children
+                    .iter()
+                    .zip(ch.cards.iter())
+                    .map(one)
+                    .fold(vec![0.0; n], add)
+            };
+            sum.into_iter().map(|x| x * ch.weight).collect()
+        }
+        Node::Action(a) => {
+            let p = a.player;
+            let n_act = a.actions.len();
+            let n = g.hands[p].len();
+            let avg = average(&a.strat_sum, n_act, n);
+            let split = fan && a.children.len() > 1;
+            if p == trav {
+                let vals: Vec<Vec<f64>> = if split {
+                    a.children
+                        .par_iter()
+                        .map(|c| values(g, c, trav, reach_o, mode, rake, par, fan))
+                        .collect()
+                } else {
+                    a.children
+                        .iter()
+                        .map(|c| values(g, c, trav, reach_o, mode, rake, par, fan))
+                        .collect()
+                };
+                // Collecting in child order keeps the mix in the serial order.
+                let mix = mode == Mode::Average;
+                let mut v = vec![if mix { 0.0 } else { f64::NEG_INFINITY }; n];
+                for (i, va) in vals.iter().enumerate() {
+                    for h in 0..n {
+                        if mix {
+                            v[h] += avg[i * n + h] as f64 * va[h];
+                        } else {
+                            v[h] = v[h].max(va[h]);
+                        }
+                    }
+                }
+                v
+            } else {
+                let nt = g.hands[trav].len();
+                let parts: Vec<Vec<f64>> = if split {
+                    a.children
+                        .par_iter()
+                        .enumerate()
+                        .map(|(i, c)| {
+                            let r: Vec<f32> =
+                                (0..n).map(|h| reach_o[h] * avg[i * n + h]).collect();
+                            values(g, c, trav, &r, mode, rake, par, fan)
+                        })
+                        .collect()
+                } else {
+                    a.children
+                        .iter()
+                        .enumerate()
+                        .map(|(i, c)| {
+                            let r: Vec<f32> =
+                                (0..n).map(|h| reach_o[h] * avg[i * n + h]).collect();
+                            values(g, c, trav, &r, mode, rake, par, fan)
+                        })
+                        .collect()
+                };
+                parts.into_iter().fold(vec![0.0; nt], add)
+            }
+        }
+    }
+}
+
+/// Average EV and lock-aware MES of `trav` in one traversal.
+///
+/// The average component matches `values` in `Mode::Average`. MES takes the
+/// max at an unlocked node of `trav` and the average strategy at a locked one.
+/// `par` fans chance nodes the same way, and action children when it is set.
+fn both_values(
+    g: &Tables,
+    node: &Node,
+    trav: usize,
+    reach_o: &[f32],
+    rake: Rake,
+    par: bool,
+) -> (Vec<f64>, Vec<f64>) {
+    if !matches!(node, Node::Action(a) if a.player == trav) && reach_o.iter().all(|&r| r == 0.0) {
+        let z = vec![0.0; g.hands[trav].len()];
+        return (z.clone(), z);
+    }
+    match node {
+        Node::Fold {
+            folder,
+            pot,
+            invested,
+            ..
+        } => {
+            let paid = rake.taken(*pot, *invested);
+            let u = if *folder == trav {
+                -invested[trav]
+            } else {
+                *pot + invested[1 - trav] - paid
+            };
+            let v = fold_values(g, trav, reach_o, u);
+            (v.clone(), v)
+        }
+        Node::Showdown {
+            pot,
+            invested,
+            table,
+            ..
+        } => {
+            let v = showdown_values(
+                g,
+                table,
+                trav,
+                reach_o,
+                *pot - rake.taken(*pot, *invested),
+                invested[trav],
+            );
+            (v.clone(), v)
+        }
+        Node::Chance(ch) => {
+            let n = g.hands[trav].len();
+            let child_par = par && ch.board.len() == 3;
+            let one = |(child, &c): (&Node, &Card)| {
+                let mut ro = reach_o.to_vec();
+                for &h in &g.card_hands[1 - trav][c as usize] {
+                    ro[h as usize] = 0.0;
+                }
+                let (mut ev, mut mes) = both_values(g, child, trav, &ro, rake, child_par);
+                for &h in &g.card_hands[trav][c as usize] {
+                    ev[h as usize] = 0.0;
+                    mes[h as usize] = 0.0;
+                }
+                (ev, mes)
+            };
+            let (ev, mes) = if par {
+                ch.children
+                    .par_iter()
+                    .zip(ch.cards.par_iter())
+                    .map(one)
+                    .reduce(|| (vec![0.0; n], vec![0.0; n]), |a, b| {
+                        (add(a.0, b.0), add(a.1, b.1))
+                    })
+            } else {
+                ch.children.iter().zip(ch.cards.iter()).map(one).fold(
+                    (vec![0.0; n], vec![0.0; n]),
+                    |acc, (e, m)| (add(acc.0, e), add(acc.1, m)),
+                )
+            };
+            (
+                ev.into_iter().map(|x| x * ch.weight).collect(),
+                mes.into_iter().map(|x| x * ch.weight).collect(),
+            )
+        }
+        Node::Action(a) => {
+            let p = a.player;
+            let n_act = a.actions.len();
+            let n = g.hands[p].len();
+            let avg = average(&a.strat_sum, n_act, n);
+            let split = par && a.children.len() > 1;
+            if p == trav {
+                let parts: Vec<(Vec<f64>, Vec<f64>)> = if split {
+                    a.children
+                        .par_iter()
+                        .map(|c| both_values(g, c, trav, reach_o, rake, par))
+                        .collect()
+                } else {
+                    a.children
+                        .iter()
+                        .map(|c| both_values(g, c, trav, reach_o, rake, par))
+                        .collect()
+                };
+                let mut ev = vec![0.0; n];
+                let mut mes = vec![if a.locked { 0.0 } else { f64::NEG_INFINITY }; n];
+                for (i, (ce, cm)) in parts.iter().enumerate() {
+                    for h in 0..n {
+                        let s = avg[i * n + h] as f64;
+                        ev[h] += s * ce[h];
+                        if a.locked {
+                            mes[h] += s * cm[h];
+                        } else {
+                            mes[h] = mes[h].max(cm[h]);
+                        }
+                    }
+                }
+                (ev, mes)
+            } else {
+                let nt = g.hands[trav].len();
+                let parts: Vec<(Vec<f64>, Vec<f64>)> = if split {
+                    a.children
+                        .par_iter()
+                        .enumerate()
+                        .map(|(i, c)| {
+                            let r: Vec<f32> =
+                                (0..n).map(|h| reach_o[h] * avg[i * n + h]).collect();
+                            both_values(g, c, trav, &r, rake, par)
+                        })
+                        .collect()
+                } else {
+                    a.children
+                        .iter()
+                        .enumerate()
+                        .map(|(i, c)| {
+                            let r: Vec<f32> =
+                                (0..n).map(|h| reach_o[h] * avg[i * n + h]).collect();
+                            both_values(g, c, trav, &r, rake, par)
+                        })
+                        .collect()
+                };
+                let mut ev = vec![0.0; nt];
+                let mut mes = vec![0.0; nt];
+                for (ce, cm) in parts {
+                    for h in 0..nt {
+                        ev[h] += ce[h];
+                        mes[h] += cm[h];
+                    }
+                }
+                (ev, mes)
+            }
+        }
+    }
+}
+
+fn install_mes(g: &Tables, node: &mut Node, player: usize, reach_o: &[f32], rake: Rake) {
+    match node {
+        Node::Action(a) => {
+            if a.player == player {
+                let n_act = a.actions.len();
+                let n = g.hands[player].len();
+                if n_act > 0 && n > 0 && a.children.len() == n_act {
+                    let vals: Vec<Vec<f64>> = a
+                        .children
+                        .iter()
+                        .map(|c| values(g, c, player, reach_o, Mode::BestResponse, rake, false, false))
+                        .collect();
+                    let mut choice = vec![0usize; n];
+                    let mut best = vec![f64::NEG_INFINITY; n];
+                    for (i, va) in vals.iter().enumerate() {
+                        for h in 0..n {
+                            if va[h] > best[h] {
+                                best[h] = va[h];
+                                choice[h] = i;
+                            }
+                        }
+                    }
+                    for x in &mut a.strat_sum {
+                        *x = 0.0;
+                    }
+                    for h in 0..n {
+                        a.strat_sum[choice[h] * n + h] = 1.0;
+                    }
+                }
+                for child in &mut a.children {
+                    install_mes(g, child, player, reach_o, rake);
+                }
+            } else {
+                let n_act = a.actions.len();
+                let n = g.hands[a.player].len();
+                let avg = average(&a.strat_sum, n_act, n);
+                for (i, child) in a.children.iter_mut().enumerate() {
+                    let r: Vec<f32> = (0..n)
+                        .map(|h| reach_o.get(h).copied().unwrap_or(0.0) * avg[i * n + h])
+                        .collect();
+                    install_mes(g, child, player, &r, rake);
+                }
+            }
+        }
+        Node::Chance(c) => {
+            for (child, &card) in c.children.iter_mut().zip(c.cards.iter()) {
+                let mut ro = reach_o.to_vec();
+                for &h in &g.card_hands[1 - player][card as usize] {
+                    ro[h as usize] = 0.0;
+                }
+                install_mes(g, child, player, &ro, rake);
+            }
+        }
+        Node::Fold { .. } | Node::Showdown { .. } => {}
+    }
+}
+
+fn add(mut a: Vec<f64>, b: Vec<f64>) -> Vec<f64> {
+    for (x, y) in a.iter_mut().zip(b) {
+        *x += y;
+    }
+    a
+}
+
+fn deal(g: &Tables, trav: usize, c: Card, rt: &[f32], ro: &[f32]) -> (Vec<f32>, Vec<f32>) {
+    let mut rt = rt.to_vec();
+    let mut ro = ro.to_vec();
+    for &h in &g.card_hands[trav][c as usize] {
+        rt[h as usize] = 0.0;
+    }
+    for &h in &g.card_hands[1 - trav][c as usize] {
+        ro[h as usize] = 0.0;
+    }
+    (rt, ro)
+}
+
+/// `u` times the opponent reach that doesn't share a card with each of our hands.
+fn fold_values(g: &Tables, trav: usize, reach_o: &[f32], u: f64) -> Vec<f64> {
+    let opp = 1 - trav;
+    let mut per_card = [0.0f64; NUM_CARDS];
+    let mut total = 0.0f64;
+    for (j, &(a, b)) in g.hands[opp].iter().enumerate() {
+        let r = reach_o[j] as f64;
+        total += r;
+        per_card[a as usize] += r;
+        per_card[b as usize] += r;
+    }
+    g.hands[trav]
+        .iter()
+        .enumerate()
+        .map(|(i, &(a, b))| {
+            let s = g.same[trav][i];
+            let back = if s >= 0 {
+                reach_o[s as usize] as f64
+            } else {
+                0.0
+            };
+            u * (total - per_card[a as usize] - per_card[b as usize] + back)
+        })
+        .collect()
+}
+
+/// Showdown with equal investments: win = pot + invested, lose = -invested, tie = pot / 2.
+///
+/// One sweep over both strength-sorted lists. For each group of our hands with equal strength:
+/// `below` = compatible opponent reach strictly weaker, `upto` = weaker or equal. Card removal
+/// via per-card sums; the opponent's copy of our exact combo is added back where subtracted twice.
+fn showdown_values(
+    g: &Tables,
+    t: &Showdown,
+    trav: usize,
+    reach_o: &[f32],
+    pot: f64,
+    invested: f64,
+) -> Vec<f64> {
+    let opp = 1 - trav;
+    let n = g.hands[trav].len();
+    let (st, so) = (&t.strength[trav], &t.strength[opp]);
+    let (ord_t, ord_o) = (&t.order[trav], &t.order[opp]);
+    let (ht, ho) = (&g.hands[trav], &g.hands[opp]);
+    let same = &g.same[trav];
+    let mut v = vec![0.0f64; n];
+    let mut below = vec![0.0f64; n];
+    let mut cum = 0.0f64;
+    let mut card = [0.0f64; NUM_CARDS];
+    let mut j = 0;
+    let mut i = 0;
+    while i < ord_t.len() {
+        let s = st[ord_t[i] as usize];
+        let mut k = i;
+        while k < ord_t.len() && st[ord_t[k] as usize] == s {
+            k += 1;
+        }
+        while j < ord_o.len() && so[ord_o[j] as usize] < s {
+            let o = ord_o[j] as usize;
+            let r = reach_o[o] as f64;
+            let (a, b) = ho[o];
+            cum += r;
+            card[a as usize] += r;
+            card[b as usize] += r;
+            j += 1;
+        }
+        for &h in &ord_t[i..k] {
+            let (a, b) = ht[h as usize];
+            below[h as usize] = cum - card[a as usize] - card[b as usize];
+        }
+        while j < ord_o.len() && so[ord_o[j] as usize] == s {
+            let o = ord_o[j] as usize;
+            let r = reach_o[o] as f64;
+            let (a, b) = ho[o];
+            cum += r;
+            card[a as usize] += r;
+            card[b as usize] += r;
+            j += 1;
+        }
+        for &h in &ord_t[i..k] {
+            let (a, b) = ht[h as usize];
+            let sm = same[h as usize];
+            let back = if sm >= 0 && so[sm as usize] == s {
+                reach_o[sm as usize] as f64
+            } else {
+                0.0
+            };
+            // `v` temporarily holds `upto`.
+            v[h as usize] = cum - card[a as usize] - card[b as usize] + back;
+        }
+        i = k;
+    }
+    // Finish the sweep so `cum`/`card` hold every opponent hand that misses the board.
+    while j < ord_o.len() {
+        let o = ord_o[j] as usize;
+        let r = reach_o[o] as f64;
+        let (a, b) = ho[o];
+        cum += r;
+        card[a as usize] += r;
+        card[b as usize] += r;
+        j += 1;
+    }
+    for &h in ord_t {
+        let h = h as usize;
+        let (a, b) = ht[h];
+        let sm = same[h];
+        let back = if sm >= 0 && so[sm as usize] != 0 {
+            reach_o[sm as usize] as f64
+        } else {
+            0.0
+        };
+        let compat = cum - card[a as usize] - card[b as usize] + back;
+        let (win, upto) = (below[h], v[h]);
+        let lose = compat - upto;
+        let tie = upto - win;
+        v[h] = (pot + invested) * win - invested * lose + pot / 2.0 * tie;
+    }
+    v
+}
+
+fn node_steps<'a>(node: &'a Node, steps: &[usize]) -> &'a Node {
+    let mut n = node;
+    for &i in steps {
+        n = match n {
+            Node::Action(a) => &a.children[i],
+            Node::Chance(c) => &c.children[i],
+            Node::Fold { .. } | Node::Showdown { .. } => {
+                panic!("partial solve stepped through a terminal")
+            }
+        };
+    }
+    n
+}
+
+fn node_steps_mut<'a>(node: &'a mut Node, steps: &[usize]) -> &'a mut Node {
+    let mut n = node;
+    for &i in steps {
+        n = match n {
+            Node::Action(a) => &mut a.children[i],
+            Node::Chance(c) => &mut c.children[i],
+            Node::Fold { .. } | Node::Showdown { .. } => {
+                panic!("partial solve stepped through a terminal")
+            }
+        };
+    }
+    n
+}
+
+/// `v4_small` walk. Sequential. The acting player passes reach through unchanged
+/// and mixes children with the strategy from before the update. The other player
+/// scales the opponent reach by the current strategy. A chance node sums the
+/// runouts and multiplies by `1 / (48 - board_len)`. That is the type-2 scale
+/// at `0x14032364c` when the street byte is the number of cards already dealt
+/// (a flop chance node is street 3).
+fn v4_walk(
+    g: &Tables,
+    node: &mut Node,
+    trav: usize,
+    reach_t: &[f32],
+    reach_o: &[f32],
+    t: f32,
+    rake: Rake,
+    iso: bool,
+) -> Vec<f64> {
+    if !matches!(node, Node::Action(a) if a.player == trav) && reach_o.iter().all(|&r| r == 0.0) {
+        return vec![0.0; g.hands[trav].len()];
+    }
+    match node {
+        Node::Fold {
+            folder,
+            pot,
+            invested,
+            ..
+        } => {
+            let paid = rake.taken(*pot, *invested);
+            let u = if *folder == trav {
+                -invested[trav]
+            } else {
+                *pot + invested[1 - trav] - paid
+            };
+            fold_values(g, trav, reach_o, u)
+        }
+        Node::Showdown {
+            pot,
+            invested,
+            table,
+            ..
+        } => showdown_values(
+            g,
+            table,
+            trav,
+            reach_o,
+            *pot - rake.taken(*pot, *invested),
+            invested[trav],
+        ),
+        Node::Chance(ch) => {
+            let w = ch.weight;
+            let cards = ch.cards.clone();
+            let n = g.hands[trav].len();
+            let sum = ch
+                .children
+                .iter_mut()
+                .zip(cards.iter())
+                .map(|(child, &c)| {
+                    let (rt, ro) = deal(g, trav, c, reach_t, reach_o);
+                    let mut v = v4_walk(g, child, trav, &rt, &ro, t, rake, iso);
+                    for &h in &g.card_hands[trav][c as usize] {
+                        v[h as usize] = 0.0;
+                    }
+                    v
+                })
+                .fold(vec![0.0; n], add);
+            sum.into_iter().map(|x| x * w).collect()
+        }
+        Node::Action(a) => {
+            let p = a.player;
+            let n_act = a.actions.len();
+            let n = g.hands[p].len();
+            if a.v4.is_none() && (2..=16).contains(&n_act) {
+                a.v4 = Some(v4_fresh(n, n_act));
+            }
+            let strat = v4_strategy(a, n_act, n);
+            if p == trav {
+                let mut vals: Vec<Vec<f64>> = a
+                    .children
+                    .iter_mut()
+                    .map(|child| v4_walk(g, child, trav, reach_t, reach_o, t, rake, iso))
+                    .collect();
+                // Kind 4 averages the child planes and the matchup when the
+                // type-4 root stored flag bit `0x20` and the street is 3 or
+                // 4. `A <= 1` skips that block. The average is before the
+                // strategy store.
+                let mass = if n_act > 1 {
+                    let mut mass = fold_values(g, p, reach_o, 1.0);
+                    // Suit class average runs before `0x14031b5a0`. The incentive
+                    // add is inside that body: f32 `child + matchup * incentive`.
+                    average_suit_class_rows(iso, &a.board, &g.hands[p], &mut vals, &mut mass);
+                    if let Some(inc) = a.incentives.as_ref().filter(|v| v.len() == n_act) {
+                        for (i, va) in vals.iter_mut().enumerate() {
+                            let b = inc[i];
+                            if b == 0.0 {
+                                continue;
+                            }
+                            for h in 0..n {
+                                let lane = (va[h] as f32) + b * (mass[h] as f32);
+                                va[h] = f64::from(lane);
+                            }
+                        }
+                    }
+                    mass
+                } else {
+                    Vec::new()
+                };
+                let mut v = vec![0.0f64; n];
+                for (i, va) in vals.iter().enumerate() {
+                    for h in 0..n {
+                        v[h] += f64::from(strat[i * n + h]) * va[h];
+                    }
+                }
+                if !a.locked && n_act == 2 {
+                    v4_update(a, &vals, g, &mass, t);
+                } else if !a.locked && (3..=16).contains(&n_act) {
+                    v4_update_wide(a, &vals, g, &mass, t, n_act);
+                }
+                v
+            } else {
+                let nt = g.hands[trav].len();
+                a.children
+                    .iter_mut()
+                    .enumerate()
+                    .map(|(i, child)| {
+                        let r: Vec<f32> = (0..n).map(|h| reach_o[h] * strat[i * n + h]).collect();
+                        v4_walk(g, child, trav, reach_t, &r, t, rake, iso)
+                    })
+                    .fold(vec![0.0; nt], add)
+            }
+        }
+    }
+}
+
+fn v4_strategy(a: &crate::tree::ActionNode, n_act: usize, n: usize) -> Vec<f32> {
+    let mut s = vec![1.0 / n_act as f32; n_act * n];
+    let Some(row) = a.v4.as_ref() else {
+        return s;
+    };
+    if n_act == 2 && row.front_word.len() == n && row.front_byte.len() == n {
+        for h in 0..n {
+            let (w0, w1) = decode_pair(row.front_word[h], row.front_byte[h]);
+            s[h] = w0;
+            s[n + h] = w1;
+        }
+    } else if (3..=16).contains(&n_act)
+        && row.front_word.len() == (n_act - 1) * n
+        && row.front_byte.len() == n
+    {
+        let n_word = n_act - 1;
+        let mut words = [0u16; 15];
+        let mut w = [0.0f32; 16];
+        for h in 0..n {
+            for k in 0..n_word {
+                words[k] = row.front_word[k * n + h];
+            }
+            decode_wide(&words[..n_word], row.front_byte[h], &mut w[..n_act]);
+            for k in 0..n_act {
+                s[k * n + h] = w[k];
+            }
+        }
+    }
+    s
+}
+
+fn v4_fresh(n: usize, n_act: usize) -> V4Small {
+    if (3..=16).contains(&n_act) {
+        // `1/A` as f32. For three and four actions this is `0x3eaaaaab` and `0x3e800000`.
+        let w = pack_prob(1.0 / n_act as f32);
+        let n_word = n_act - 1;
+        return V4Small {
+            front_word: vec![w; n * n_word],
+            front_byte: vec![0; n],
+            anchor_word: vec![w; n * n_word],
+            anchor_byte: vec![0; n],
+            bf: vec![0; n * n_act],
+            g: 0.0,
+        };
+    }
+    V4Small {
+        front_word: vec![65535; n],
+        front_byte: vec![0; n],
+        anchor_word: vec![65535; n],
+        anchor_byte: vec![0; n],
+        bf: vec![0; n * 2],
+        g: 0.0,
+    }
+}
+
+/// Slots from the compares at `0x14031b7b5`, `0x14031d739`, `0x14031d770`,
+/// and `0x14031c486`. `(mix, scale)`.
+fn v4_slots(t: f32) -> (f32, f32) {
+    let scale_24 = f32::from_bits(0x3e75c28f);
+    let scale_12 = f32::from_bits(0x3df5c28f);
+    if t > 30.0 {
+        if t >= 30.5 {
+            let mix = (f32::from_bits(0x40c00000) / t)
+                .max(f32::from_bits(0x3a83126f))
+                .min(1.0);
+            (mix, scale_12)
+        } else {
+            (1.0, scale_12)
+        }
+    } else if t == 30.0 {
+        (1.0, scale_24)
+    } else {
+        (0.0, scale_24)
+    }
+}
+
+/// A nonzero combo-lock byte skips that hand. `cmpb` at `0x14032fbfc`
+/// and `0x14031d6b8` go to the next hand and store no front. No mask is
+/// the null pointer, which does not skip. The byte is addressed by the
+/// combo on a flop or a turn, and by the strength position on a river.
+/// The mask is passed in so the caller can keep a mutable borrow of the
+/// strategy row.
+fn v4_hand_frozen(
+    mask: Option<&[u8]>,
+    hands: &[(u8, u8)],
+    h: usize,
+    strength: Option<&[u16; NUM_COMBOS]>,
+) -> bool {
+    let Some(mask) = mask else {
+        return false;
+    };
+    let (c1, c2) = hands[h];
+    let combo = combo_index(c1, c2);
+    let i = strength.map(|pos| pos[combo] as usize).unwrap_or(combo);
+    mask.get(i).is_some_and(|b| *b != 0)
+}
+
+fn v4_update(
+    a: &mut crate::tree::ActionNode,
+    vals: &[Vec<f64>],
+    g: &Tables,
+    gate: &[f64],
+    t: f32,
+) {
+    let n = g.hands[a.player].len();
+    if vals.len() != 2
+        || vals[0].len() != n
+        || vals[1].len() != n
+        || gate.len() != n
+        || a.strat_sum.len() != 2 * n
+    {
+        return;
+    }
+    if a.v4.is_none() {
+        a.v4 = Some(v4_fresh(n, 2));
+    }
+    let (mix, scale) = v4_slots(t);
+    // Street byte 5 stores ~1e-6 into the rsqrt addend. Every other street stores 0.01.
+    let c_street = if a.board.len() == 5 {
+        f32::from_bits(0x358637bd)
+    } else {
+        f32::from_bits(0x3c23d70a)
+    };
+    let c08 = f32::from_bits(0x3f4ccccd);
+    let c02 = f32::from_bits(0x3e4ccccc);
+    let c099 = f32::from_bits(0x3f7d70a4);
+    let c001 = f32::from_bits(0x3c23d70a);
+    let eps = f32::from_bits(0x358637bd);
+    let strength = (a.board.len() == 5).then(|| river_strength_pos(&a.board));
+
+    let shown = {
+        let row = a.v4.as_mut().unwrap();
+        let mut sum_sq = 0.0f64;
+        let mut count = 0u32;
+        let mut saved: Vec<(f32, f32, f32, f32)> = vec![(0.0, 0.0, 0.0, 0.0); n];
+        for h in 0..n {
+            if !(gate[h] > 0.0) || v4_hand_frozen(a.combo_lock.as_deref(), &g.hands[a.player], h, strength.as_ref()) {
+                continue;
+            }
+            let (fw0, fw1) = decode_pair(row.front_word[h], row.front_byte[h]);
+            let p0 = vals[0][h] as f32;
+            let p1 = vals[1][h] as f32;
+            let dot = fw0 * p0 + fw1 * p1;
+            let d0 = p0 - dot;
+            let d1 = p1 - dot;
+            saved[h] = (d0, d1, fw0, fw1);
+            sum_sq += f64::from(d0 * d0) + f64::from(d1 * d1);
+            count = count.wrapping_add(2);
+        }
+        let recip = v4_recip(row, t, sum_sq, count);
+        let use_front_for_anchor = t <= 1.0;
+        let mut shown = vec![None; n];
+        for h in 0..n {
+            if !(gate[h] > 0.0) || v4_hand_frozen(a.combo_lock.as_deref(), &g.hands[a.player], h, strength.as_ref()) {
+                continue;
+            }
+            let (d0, d1, fw0, fw1) = saved[h];
+            let (aw0, aw1) = decode_pair(row.anchor_word[h], row.anchor_byte[h]);
+            let (qw0, qw1) = if use_front_for_anchor {
+                (fw0, fw1)
+            } else {
+                (aw0, aw1)
+            };
+            let bf0 = unpack_half(row.bf[h]);
+            let bf1 = unpack_half(row.bf[n + h]);
+            let x0 = bf0 * row.g * c08 + c02 * d0 * d0;
+            let x1 = bf1 * row.g * c08 + c02 * d1 * d1;
+            row.bf[h] = pack_half(x0 * recip);
+            row.bf[n + h] = pack_half(x1 * recip);
+            // Lanes below `n & !7` are the 8-wide body: raw `vrsqrtps`, then
+            // `0.5 * vrcpps(q)`, then `vrcpps` of the sum. The tail is the
+            // scalar loop: one Newton step on `vrsqrtss`, exact `0.5 / q`,
+            // and one exact `1 / sum`.
+            let vector = h < (n & !7);
+            let (y0, y1) = if vector {
+                (rsqrt_raw(x0 + c_street), rsqrt_raw(x1 + c_street))
+            } else {
+                (rsqrt_newton(x0 + c_street), rsqrt_newton(x1 + c_street))
+            };
+            let mut q0 = c099 * fw0 * (1.0 + scale * d0 * y0) + c001 * qw0;
+            let mut q1 = c099 * fw1 * (1.0 + scale * d1 * y1) + c001 * qw1;
+            let floor = if vector {
+                eps
+            } else {
+                f32::from_bits(0x358f0343)
+            };
+            if q0 == 0.0 && d0 > 0.0 {
+                q0 = floor;
+            }
+            if q1 == 0.0 && d1 > 0.0 {
+                q1 = floor;
+            }
+            let (a0, a1) = if vector {
+                (bitlog(q0, 0.5 * rcp_raw(q0)), bitlog(q1, 0.5 * rcp_raw(q1)))
+            } else {
+                (bitlog(q0, 0.5 / q0), bitlog(q1, 0.5 / q1))
+            };
+            let sum = a0 + a1;
+            if !sum.is_finite() || sum == 0.0 {
+                continue;
+            }
+            let inv = if vector { rcp_raw(sum) } else { 1.0 / sum };
+            let p0 = a0 * inv;
+            let p1 = a1 * inv;
+            let (word, byte) = encode_pair(p0, p1);
+            row.front_word[h] = word;
+            row.front_byte[h] = byte;
+            let b0 = (1.0 - mix) * aw0 + mix * p0;
+            let b1 = (1.0 - mix) * aw1 + mix * p1;
+            let (aword, abyte) = encode_pair(b0, b1);
+            row.anchor_word[h] = aword;
+            row.anchor_byte[h] = abyte;
+            shown[h] = Some(decode_pair(word, byte));
+        }
+        shown
+    };
+    for (h, pair) in shown.into_iter().enumerate() {
+        if let Some((w0, w1)) = pair {
+            a.strat_sum[h] = w0;
+            a.strat_sum[n + h] = w1;
+        }
+    }
+}
+
+/// Three-action pack from `0x140316540`, four-action pack from
+/// `0x140318620`, and `0x1401728e0` for five through sixteen actions.
+/// Same `g`, mix, and scale as the two-action update. The byte is the
+/// lowest-index argmax. The stored u16s are the other probabilities, in
+/// action order. Three and four actions, on lanes below `width & !7`,
+/// take raw `vrsqrtps` and the bit-log of `(1/3) * vrcpps(q)` or
+/// `(1/4) * vrcpps(q)`, then multiply by `vrcpps` of the sum. Five
+/// through sixteen do the same on those lanes, with the bit-log input
+/// `vrcpps(q) * (1/A)` (`vrsqrtps` at `0x140173e53`, `vrcpps` at
+/// `0x140173e98`, sum `vrcpps` at `0x140173fd5`). The width tail takes
+/// one Newton step on `vrsqrtss` or `vrsqrtps`:
+/// `y * -0.5 * ((x + c) * y * y - 3)`, with `-3` at `0x140360d30` and
+/// `-0.5` at `0x140360d40`, then an exact divide. On that tail, eight
+/// through fifteen actions bit-log the first eight actions with one
+/// Newton step on `vrcpps` of `q * float(A)` (`0x14017859d`). Later
+/// actions in that tail use the fused bits of `1 / (q * A)`. Sixteen
+/// actions bit-log both groups the same way: `vrcpps` of `q` times the
+/// file float `16` at `0x140361020` (`vbroadcastss` at `0x14017698c`,
+/// `vrcpps` at `0x1401769ba` and `0x1401769dd`). The sum is still one
+/// exact divide. Seventeen or more never enter `0x1401728e0`.
+///
+/// The `0.01` term uses the front weight when `t <= 1` and the anchor
+/// otherwise, matching the three-action vector path and the four-action
+/// scalar tail. On a fresh row the two copies match, so the first iteration
+/// is the same either way.
+fn v4_update_wide(
+    a: &mut crate::tree::ActionNode,
+    vals: &[Vec<f64>],
+    g: &Tables,
+    gate: &[f64],
+    t: f32,
+    n_act: usize,
+) {
+    let n = g.hands[a.player].len();
+    if !(3..=16).contains(&n_act)
+        || vals.len() != n_act
+        || vals.iter().any(|v| v.len() != n)
+        || gate.len() != n
+        || a.strat_sum.len() != n_act * n
+    {
+        return;
+    }
+    if a.v4.is_none() {
+        a.v4 = Some(v4_fresh(n, n_act));
+    }
+    let (mix, scale) = v4_slots(t);
+    let c_street = if a.board.len() == 5 {
+        f32::from_bits(0x358637bd)
+    } else {
+        f32::from_bits(0x3c23d70a)
+    };
+    let c08 = f32::from_bits(0x3f4ccccd);
+    let c02 = f32::from_bits(0x3e4ccccc);
+    let c099 = f32::from_bits(0x3f7d70a4);
+    let c001 = f32::from_bits(0x3c23d70a);
+    let eps = f32::from_bits(0x358637bd);
+    let div = f32::from_bits(if n_act == 3 { 0x3eaaaaab } else { 0x3e800000 });
+    // `vdivss` of `0x140360d00` by `float(A)` at `0x140172968`, then
+    // `vmulps` of that broadcast by `vrcpps(q)` at `0x140173e9c`.
+    let div_a = 1.0 / n_act as f32;
+    let a_f = n_act as f32;
+    let n_word = n_act - 1;
+    let strength = (a.board.len() == 5).then(|| river_strength_pos(&a.board));
+
+    let shown = {
+        let Some(row) = a.v4.as_mut() else {
+            return;
+        };
+        if row.front_word.len() != n_word * n
+            || row.front_byte.len() != n
+            || row.anchor_word.len() != n_word * n
+            || row.anchor_byte.len() != n
+            || row.bf.len() != n_act * n
+        {
+            return;
+        }
+        let mut sum_sq = 0.0f64;
+        let mut count = 0u32;
+        let mut saved: Vec<Option<([f32; 16], [f32; 16])>> = vec![None; n];
+        for h in 0..n {
+            if !(gate[h] > 0.0) || v4_hand_frozen(a.combo_lock.as_deref(), &g.hands[a.player], h, strength.as_ref()) {
+                continue;
+            }
+            let mut words = [0u16; 15];
+            for k in 0..n_word {
+                words[k] = row.front_word[k * n + h];
+            }
+            let mut w = [0.0f32; 16];
+            decode_wide(&words[..n_word], row.front_byte[h], &mut w[..n_act]);
+            let mut p = [0.0f32; 16];
+            let mut dot = 0.0f32;
+            for k in 0..n_act {
+                p[k] = vals[k][h] as f32;
+                dot += w[k] * p[k];
+            }
+            let mut d = [0.0f32; 16];
+            for k in 0..n_act {
+                d[k] = p[k] - dot;
+                sum_sq += f64::from(d[k] * d[k]);
+            }
+            count = count.wrapping_add(n_act as u32);
+            saved[h] = Some((d, w));
+        }
+        let recip = v4_recip(row, t, sum_sq, count);
+        let use_front = t <= 1.0;
+        let mut shown: Vec<Option<[f32; 16]>> = vec![None; n];
+        for h in 0..n {
+            let Some((d, w)) = saved[h] else {
+                continue;
+            };
+            let mut awords = [0u16; 15];
+            for k in 0..n_word {
+                awords[k] = row.anchor_word[k * n + h];
+            }
+            let mut anchor = [0.0f32; 16];
+            decode_wide(
+                &awords[..n_word],
+                row.anchor_byte[h],
+                &mut anchor[..n_act],
+            );
+            let slot = if use_front { w } else { anchor };
+            let vector = n_act <= 4 && h < (n & !7);
+            // Aligned 8-hand chunks of `0x1401728e0`. The tail
+            // (`h >= width & !7`) stays on the Newton step below.
+            let bulk = n_act > 4 && h < (n & !7);
+            let mut q = [0.0f32; 16];
+            for k in 0..n_act {
+                let bf = unpack_half(row.bf[k * n + h]);
+                let x = bf * row.g * c08 + c02 * d[k] * d[k];
+                row.bf[k * n + h] = pack_half(x * recip);
+                let y = if vector || bulk {
+                    rsqrt_raw(x + c_street)
+                } else {
+                    // Four-action scalar tail (`0x140319acb`) and the
+                    // five-through-sixteen remainder (`0x140178a6c`,
+                    // `0x14017677c`, `0x1401783fe`).
+                    rsqrt_newton(x + c_street)
+                };
+                q[k] = c099 * w[k] * (1.0 + scale * d[k] * y) + c001 * slot[k];
+                if q[k] == 0.0 && d[k] > 0.0 {
+                    q[k] = if !vector && n_act == 3 {
+                        f32::from_bits(0x358eb78d)
+                    } else {
+                        eps
+                    };
+                }
+            }
+            let mut adj = [0.0f32; 16];
+            let mut sum = 0.0f32;
+            for k in 0..n_act {
+                adj[k] = if bulk {
+                    bitlog(q[k], rcp_raw(q[k]) * div_a)
+                } else if n_act == 16 || ((8..16).contains(&n_act) && k < 8) {
+                    // `A == 16` remainder (`0x1401769ba`, `0x1401769dd`):
+                    // both groups use `vrcpps` Newton of `q * 16`. The `16`
+                    // is the file float at `0x140361020`. Eight through
+                    // fifteen do that only for the first eight actions
+                    // (`0x140178560`), with `float(A)` from `[rsp+0x25c]`.
+                    bitlog(q[k], rcp_newton(q[k] * a_f))
+                } else if (8..16).contains(&n_act) {
+                    // Scalar tail `0x14017873a`: exact `1 / (q * A)`, fused.
+                    bitlog(q[k], 1.0 / (q[k] * a_f))
+                } else if n_act > 4 {
+                    q_adjust_over_a(q[k], n_act)
+                } else if vector {
+                    bitlog(q[k], div * rcp_raw(q[k]))
+                } else if n_act == 3 {
+                    bitlog(q[k], div / q[k])
+                } else {
+                    q_adjust_div(q[k], div)
+                };
+                sum += adj[k];
+            }
+            if !sum.is_finite() || sum == 0.0 {
+                continue;
+            }
+            let mut p = [0.0f32; 16];
+            if vector || bulk || n_act == 3 {
+                let inv = if vector || bulk {
+                    rcp_raw(sum)
+                } else {
+                    1.0 / sum
+                };
+                for k in 0..n_act {
+                    p[k] = adj[k] * inv;
+                }
+            } else {
+                for k in 0..n_act {
+                    p[k] = adj[k] / sum;
+                }
+            }
+            let mut fwords = [0u16; 15];
+            let byte = encode_wide(&p[..n_act], &mut fwords[..n_word]);
+            for k in 0..n_word {
+                row.front_word[k * n + h] = fwords[k];
+            }
+            row.front_byte[h] = byte;
+            let mut blended = [0.0f32; 16];
+            for k in 0..n_act {
+                blended[k] = (1.0 - mix) * anchor[k] + mix * p[k];
+            }
+            let mut mwords = [0u16; 15];
+            let mbyte = encode_wide(&blended[..n_act], &mut mwords[..n_word]);
+            for k in 0..n_word {
+                row.anchor_word[k * n + h] = mwords[k];
+            }
+            row.anchor_byte[h] = mbyte;
+            let mut played = [0.0f32; 16];
+            decode_wide(&fwords[..n_word], byte, &mut played[..n_act]);
+            shown[h] = Some(played);
+        }
+        shown
+    };
+    for (h, wide) in shown.into_iter().enumerate() {
+        if let Some(w) = wide {
+            for k in 0..n_act {
+                a.strat_sum[k * n + h] = w[k];
+            }
+        }
+    }
+}
+
+/// `true` when `|t - 31| < 0.5`, `|t - 80| < 0.5`, or `|t - 130| < 0.5`.
+/// `0.5` is `0x140360ce0`. The centers are `0x1403610b0`, `0x1403610d0`,
+/// and `0x1403610d4`. An unordered difference does not enter.
+fn v4_in_neighborhood(t: f32) -> bool {
+    let half = 0.5f32;
+    let d31 = (t - f32::from_bits(0x41f80000)).abs();
+    let d80 = (t - f32::from_bits(0x42a00000)).abs();
+    let d130 = (t - f32::from_bits(0x43020000)).abs();
+    half > d31 || half > d80 || half > d130
+}
+
+/// Reciprocal used by the packed update on this visit.
+///
+/// A positive `g` outside iterations 31, 80, and 130 is `1/g`. On those
+/// three iterations `0x14031c4c5` rebuilds `g` from the positive halfword
+/// products and rescales the halfwords, then the ordinary update runs at
+/// the same scale. A zero `g` still takes `v4_bootstrap`.
+fn v4_recip(row: &mut crate::tree::V4Small, t: f32, sum_sq: f64, count: u32) -> f32 {
+    if row.g > 0.0 && v4_in_neighborhood(t) {
+        return v4_refresh(row);
+    }
+    if row.g > 0.0 {
+        return 1.0 / row.g;
+    }
+    let (g_new, recip) = v4_bootstrap(sum_sq, count);
+    row.g = g_new;
+    recip
+}
+
+/// Large arm `0x140322493` and the tiny join at `0x14031c9d6`.
+/// `0.001` is `xmm11` from `0x14031c47e`. The reciprocal slot is
+/// `999.99994 / avg` (`0x1403610dc`) or `~1e30`. Null extras then take
+/// the ordinary action dispatch at scale `0.12`.
+fn v4_refresh(row: &mut crate::tree::V4Small) -> f32 {
+    let g = row.g;
+    let mut sum = 0.0f64;
+    let mut count = 0u32;
+    for &w in &row.bf {
+        let p = unpack_half(w) * g;
+        if p > 0.0 {
+            sum += f64::from(p);
+            count = count.wrapping_add(1);
+        }
+    }
+    let tiny_g = f32::from_bits(0x0da24260);
+    let tiny_r = f32::from_bits(0x7149f2ca);
+    let (new_g, recip) = if count == 0 {
+        (tiny_g, tiny_r)
+    } else {
+        let avg = (sum / f64::from(count)) as f32;
+        let thresh = f32::from_bits(0x129e74d1);
+        if thresh > avg {
+            (tiny_g, tiny_r)
+        } else {
+            (
+                avg * f32::from_bits(0x3a83126f),
+                f32::from_bits(0x4479ffff) / avg,
+            )
+        }
+    };
+    if count != 0 {
+        let scale = g * recip;
+        for w in &mut row.bf {
+            let p = unpack_half(*w) * scale;
+            *w = if p > 0.0 { pack_half(p) } else { 0 };
+        }
+    }
+    row.g = new_g;
+    recip
+}
+
+fn v4_bootstrap(sum_sq: f64, count: u32) -> (f32, f32) {
+    let tiny_g = f32::from_bits(0x0da24260);
+    let tiny_r = f32::from_bits(0x7149f2ca);
+    if count == 0 {
+        return (tiny_g, tiny_r);
+    }
+    let avg = (sum_sq / f64::from(count)) as f32;
+    let thresh = f32::from_bits(0x129e74d1);
+    if avg < thresh {
+        (tiny_g, tiny_r)
+    } else {
+        let g = avg * f32::from_bits(0x3a83126f);
+        let recip = f32::from_bits(0x4479ffff) / avg;
+        (g, recip)
+    }
+}
+
+fn rsqrt_approx(x: f32) -> f32 {
+    1.0 / x.sqrt()
+}
+
+/// `q * (1 + ((bits of 0.5/q, as i32) * 2^-23 - 127) * (ln2/200))`.
+/// The divide is exact. Pio's `vrcpps` is an approximation of that divide.
+fn q_adjust(q: f32) -> f32 {
+    let bits = (0.5 / q).to_bits() as i32;
+    let mag = (bits as f32) * f32::from_bits(0x34000000) - 127.0;
+    q * (mag * f32::from_bits(0x3b632166) + 1.0)
+}
+
+/// Same product as `q_adjust`. `div / q` is the bit-log input.
+/// Three and four actions pass `1/3` or `1/4`. Five through sixteen on
+/// the large step pass `1/A`, the vector order at `0x14018dbb4` and
+/// `0x1401915d7`.
+fn q_adjust_div(q: f32, div: f32) -> f32 {
+    let bits = (div / q).to_bits() as i32;
+    let mag = (bits as f32) * f32::from_bits(0x34000000) - 127.0;
+    q * (mag * f32::from_bits(0x3b632166) + 1.0)
+}
+
+/// Bit-log of `1/(q * float(A))` from the scalar loop at `0x140178aea`.
+/// `-127` is `0x140361070`. The multiply order is `1 / (q * A)`, not
+/// `(1/A) / q`.
+fn q_adjust_over_a(q: f32, n_act: usize) -> f32 {
+    let bits = (1.0 / (q * n_act as f32)).to_bits() as i32;
+    let mag = (bits as f32) * f32::from_bits(0x34000000) + f32::from_bits(0xc2fe0000);
+    q * (mag * f32::from_bits(0x3b632166) + 1.0)
+}
+
+/// Scale, mix, and whether the anchor stays at its fill.
+///
+/// `t < 30` uses scale `0.24`, mix 0, and the frozen callees. Ordered
+/// `t == 30` uses scale `0.24` and mix `1`, so each stored anchor becomes
+/// the front `p`. `30 < t < 30.5` uses scale `0.12` and the same mix `1`.
+/// `t >= 30.5` uses scale `0.12` and mix `6/t`. Two, three, and four
+/// actions add the constant `0.01/A` only while the anchor is frozen.
+/// At `t == 30` that addend is `0.01` times the anchor still holding the
+/// fill, and the store then replaces the anchor. Five through sixteen
+/// add `0.01 * anchor` on every visit.
+fn v4l_slots(t: f32) -> (f32, f32, bool) {
+    let scale_24 = f32::from_bits(0x3e75c28f);
+    let scale_12 = f32::from_bits(0x3df5c28f);
+    if t > 30.0 {
+        if t >= 30.5 {
+            (scale_12, f32::from_bits(0x40c00000) / t, false)
+        } else {
+            (scale_12, 1.0, false)
+        }
+    } else if t == 30.0 {
+        (scale_24, 1.0, false)
+    } else {
+        (scale_24, 0.0, true)
+    }
+}
+
+fn v4l_fresh(n: usize, n_act: usize) -> V4Large {
+    let n_planes = 3 * n_act - 2;
+    let mut planes = vec![0.0; n_planes * n];
+    let share = 1.0 / n_act as f32;
+    for a in 0..n_act - 1 {
+        for h in 0..n {
+            planes[a * n + h] = share;
+            planes[(2 * n_act - 1 + a) * n + h] = share;
+        }
+    }
+    V4Large { planes }
+}
+
+/// Second return is the arg2 plane a zero sixth dword stores.
+///
+/// The acting arm passes one buffer to every child and only the first
+/// child has a zero sixth, so the strategy gate is that child's plane.
+/// A terminal or a chance node stores the card-removal matchup of the
+/// reach it was given. A non-acting decision stores the sum of its
+/// children's planes (`0x14032ec10`, `0x14032f443`). A nonzero sixth
+/// leaves the caller's buffer alone, which is `want_matchup == false`.
+fn v4l_walk(
+    g: &Tables,
+    node: &mut Node,
+    trav: usize,
+    reach_t: &[f32],
+    reach_o: &[f32],
+    t: f32,
+    rake: Rake,
+    want_matchup: bool,
+    iso: bool,
+) -> (Vec<f64>, Vec<f64>) {
+    let n_trav = g.hands[trav].len();
+    if !matches!(node, Node::Action(a) if a.player == trav) && reach_o.iter().all(|&r| r == 0.0) {
+        let m = if want_matchup {
+            vec![0.0; n_trav]
+        } else {
+            Vec::new()
+        };
+        return (vec![0.0; n_trav], m);
+    }
+    match node {
+        Node::Fold {
+            folder,
+            pot,
+            invested,
+            ..
+        } => {
+            let paid = rake.taken(*pot, *invested);
+            let u = if *folder == trav {
+                -invested[trav]
+            } else {
+                *pot + invested[1 - trav] - paid
+            };
+            let m = fold_values(g, trav, reach_o, 1.0);
+            let v = m.iter().map(|x| x * u).collect();
+            let m = if want_matchup { m } else { Vec::new() };
+            (v, m)
+        }
+        Node::Showdown {
+            pot,
+            invested,
+            table,
+            ..
+        } => {
+            let v = showdown_values(
+                g,
+                table,
+                trav,
+                reach_o,
+                *pot - rake.taken(*pot, *invested),
+                invested[trav],
+            );
+            let m = if want_matchup {
+                fold_values(g, trav, reach_o, 1.0)
+            } else {
+                Vec::new()
+            };
+            (v, m)
+        }
+        Node::Chance(ch) => {
+            let w = ch.weight;
+            let cards = ch.cards.clone();
+            let sum = ch
+                .children
+                .iter_mut()
+                .zip(cards.iter())
+                .map(|(child, &c)| {
+                    let (rt, ro) = deal(g, trav, c, reach_t, reach_o);
+                    let (mut v, _) = v4l_walk(g, child, trav, &rt, &ro, t, rake, false, iso);
+                    for &h in &g.card_hands[trav][c as usize] {
+                        v[h as usize] = 0.0;
+                    }
+                    v
+                })
+                .fold(vec![0.0; n_trav], add);
+            let v = sum.into_iter().map(|x| x * w).collect();
+            let m = if want_matchup {
+                fold_values(g, trav, reach_o, 1.0)
+            } else {
+                Vec::new()
+            };
+            (v, m)
+        }
+        Node::Action(a) => {
+            let p = a.player;
+            let n_act = a.actions.len();
+            let n = g.hands[p].len();
+            // `t < 6` with a per-action incentive vector is the inline body.
+            // `t >= 6` keeps the callees, which do not read `+0x530`.
+            let incentive = if t < 6.0 {
+                a.incentives.clone().filter(|v| v.len() == n_act)
+            } else {
+                None
+            };
+            if n_act >= 2 && a.v4_large.is_none() {
+                a.v4_large = Some(v4l_fresh(n, n_act));
+            }
+            // The acting callee's vector body uses `1 - sum` with no floor.
+            // The non-acting reach split stores 0 once that sum passes 1.
+            let mut strat = v4l_strategy(a, n_act, n, p != trav);
+            if p == trav {
+                // The inline body rebuilds the last weight as `max(1 - sum, 0)`
+                // (`0x14032fe6a`). The callees' vector body does not.
+                if incentive.is_some() {
+                    for h in 0..n {
+                        let mut acc = 0.0f32;
+                        for k in 0..n_act - 1 {
+                            acc += strat[k * n + h];
+                        }
+                        strat[(n_act - 1) * n + h] = (1.0 - acc).max(0.0);
+                    }
+                }
+                let fetch0 = want_matchup
+                    || incentive.is_some()
+                    || (!a.locked && n_act >= 2);
+                let mut gate = Vec::new();
+                let mut vals: Vec<Vec<f64>> = a
+                    .children
+                    .iter_mut()
+                    .enumerate()
+                    .map(|(i, child)| {
+                        let (v, m) = v4l_walk(
+                            g,
+                            child,
+                            trav,
+                            reach_t,
+                            reach_o,
+                            t,
+                            rake,
+                            i == 0 && fetch0,
+                            iso,
+                        );
+                        if i == 0 {
+                            gate = m;
+                        }
+                        v
+                    })
+                    .collect();
+                // `A > 1`, a nonzero `0x1404d9430`, and street 3 or 4 average
+                // the child slab and the matchup before the incentive test.
+                if n_act > 1 && gate.len() == n {
+                    average_suit_class_rows(iso, &a.board, &g.hands[p], &mut vals, &mut gate);
+                } else if n_act > 1 {
+                    let mut unused = vec![0.0; n];
+                    average_suit_class_rows(iso, &a.board, &g.hands[p], &mut vals, &mut unused);
+                }
+                if let Some(inc) = incentive.as_ref() {
+                    if gate.len() == n {
+                        for (i, va) in vals.iter_mut().enumerate() {
+                            let bonus = inc[i];
+                            for h in 0..n {
+                                va[h] += f64::from((gate[h] as f32) * bonus);
+                            }
+                        }
+                    }
+                }
+                let mut v = vec![0.0f64; n];
+                for (i, va) in vals.iter().enumerate() {
+                    for h in 0..n {
+                        v[h] += f64::from(strat[i * n + h]) * va[h];
+                    }
+                }
+                // A locked node stores this dot and skips the strategy
+                // continuation. With the incentive bit clear, `-0x9298` is
+                // zero and `je` at `0x1403300a8` is that skip. With the bit
+                // set and `t < 6`, the shifted dot is stored at `0x140330230`
+                // and the lock test at `0x140330236` skips only the store.
+                if !a.locked && n_act >= 2 {
+                    // A non-null combo mask enters the inline body for every
+                    // action count (`jne` at `0x140331e80`). Seventeen or
+                    // more reach that body with no mask (`jg` at
+                    // `0x140331ed5`). The incentive bit with ordered `t < 6`
+                    // falls into the same body: `jbe` at `0x14032f86c`
+                    // compares `6/t` with `1.0` and is not taken. `t >= 6`
+                    // never sets `incentive`.
+                    if a.combo_lock.is_some() || n_act > 16 || incentive.is_some() {
+                        v4l_update_over(a, &vals, g, reach_o, t, &gate);
+                    } else if n_act <= 4 {
+                        v4l_update(a, &vals, g, reach_o, t, &gate);
+                    } else {
+                        v4l_update_wide(a, &vals, g, reach_o, t, &gate);
+                    }
+                }
+                let m = if want_matchup {
+                    if gate.is_empty() {
+                        vec![0.0; n_trav]
+                    } else {
+                        gate
+                    }
+                } else {
+                    Vec::new()
+                };
+                (v, m)
+            } else {
+                let mut acc_m = if want_matchup {
+                    vec![0.0; n_trav]
+                } else {
+                    Vec::new()
+                };
+                let v = a
+                    .children
+                    .iter_mut()
+                    .enumerate()
+                    .map(|(i, child)| {
+                        let r: Vec<f32> = (0..n).map(|h| reach_o[h] * strat[i * n + h]).collect();
+                        let (cv, m) =
+                            v4l_walk(g, child, trav, reach_t, &r, t, rake, want_matchup, iso);
+                        if want_matchup {
+                            acc_m = add(std::mem::take(&mut acc_m), m);
+                        }
+                        cv
+                    })
+                    .fold(vec![0.0; n_trav], add);
+                (v, acc_m)
+            }
+        }
+    }
+}
+
+fn v4l_strategy(
+    a: &crate::tree::ActionNode,
+    n_act: usize,
+    n: usize,
+    clamp_last: bool,
+) -> Vec<f32> {
+    let mut s = vec![1.0 / n_act as f32; n_act * n];
+    if n_act < 2 {
+        return s;
+    }
+    let Some(row) = a.v4_large.as_ref() else {
+        return s;
+    };
+    if row.planes.len() != (3 * n_act - 2) * n {
+        return s;
+    }
+    for h in 0..n {
+        let mut acc = 0.0;
+        for k in 0..n_act - 1 {
+            let w = row.planes[k * n + h];
+            s[k * n + h] = w;
+            acc += w;
+        }
+        let last = 1.0 - acc;
+        s[(n_act - 1) * n + h] = if clamp_last { last.max(0.0) } else { last };
+    }
+    s
+}
+
+/// Store for two, three, and four actions.
+///
+/// Running `x` is `0.8 * old + 0.2 * d * d`. The square root sees `x + 0.01`.
+/// While `t < 30` the anchor term is the constant `0.01/A` and the anchor
+/// stays at `1/A`. At `t == 30`, and while `30 < t < 30.5`, the anchor
+/// term is `0.01 * anchor` and each stored anchor becomes `p`. From
+/// `t >= 30.5` each stored anchor becomes `mix * p + (1 - mix) * anchor`
+/// with mix `6/t`. The last action and the last anchor are `1 - sum`,
+/// the vector subtract at `0x14032a50c` and `0x14032aca1`. The scalar
+/// tail's `max(1 - sum, 0)` runs only when the width word is below 8.
+/// `1/sqrt` stands in for raw `vrsqrtps`, and the divide stands in for raw
+/// `vrcpps`. A negative `q` is still bit-logged: the vector body has no
+/// `q > 0` test. The front is stored whenever the sum is finite and
+/// nonzero, which is the `vrcpps` of that sum. Five through sixteen
+/// actions use `v4l_update_wide`.
+fn v4l_update(
+    a: &mut crate::tree::ActionNode,
+    vals: &[Vec<f64>],
+    g: &Tables,
+    reach_o: &[f32],
+    t: f32,
+    gate: &[f64],
+) {
+    let n_act = vals.len();
+    let n = g.hands[a.player].len();
+    if !(2..=4).contains(&n_act)
+        || vals.iter().any(|v| v.len() != n)
+        || reach_o.len() != g.hands[1 - a.player].len()
+        || gate.len() != n
+        || a.strat_sum.len() != n_act * n
+    {
+        return;
+    }
+    let strength = (a.board.len() == 5).then(|| river_strength_pos(&a.board));
+    let Some(row) = a.v4_large.as_mut() else {
+        return;
+    };
+    let n_planes = 3 * n_act - 2;
+    if row.planes.len() != n_planes * n {
+        return;
+    }
+    let (scale, mix, frozen) = v4l_slots(t);
+    let c08 = f32::from_bits(0x3f4ccccd);
+    let c02 = f32::from_bits(0x3e4ccccc);
+    let c01 = f32::from_bits(0x3c23d70a);
+    let c099 = f32::from_bits(0x3f7d70a4);
+    let frozen_add = match n_act {
+        2 => f32::from_bits(0x3ba3d70a),
+        3 => f32::from_bits(0x3b5a740e),
+        _ => f32::from_bits(0x3b23d70a),
+    };
+    let div = match n_act {
+        3 => f32::from_bits(0x3eaaaaab),
+        4 => 0.25,
+        _ => 0.5,
+    };
+    for h in 0..n {
+        if !(gate[h] > 0.0) || v4_hand_frozen(a.combo_lock.as_deref(), &g.hands[a.player], h, strength.as_ref()) {
+            continue;
+        }
+        let mut w = [0.0f32; 4];
+        let mut acc = 0.0;
+        for k in 0..n_act - 1 {
+            w[k] = row.planes[k * n + h];
+            acc += w[k];
+        }
+        w[n_act - 1] = 1.0 - acc;
+        let mut dot = 0.0;
+        for k in 0..n_act {
+            dot += w[k] * vals[k][h] as f32;
+        }
+        let mut d = [0.0f32; 4];
+        let mut x = [0.0f32; 4];
+        for k in 0..n_act {
+            d[k] = vals[k][h] as f32 - dot;
+            let xi = (n_act - 1 + k) * n + h;
+            x[k] = c08 * row.planes[xi] + c02 * d[k] * d[k];
+            row.planes[xi] = x[k];
+        }
+        let mut anchor = [0.0f32; 4];
+        let mut asum = 0.0;
+        for k in 0..n_act - 1 {
+            anchor[k] = row.planes[(2 * n_act - 1 + k) * n + h];
+            asum += anchor[k];
+        }
+        anchor[n_act - 1] = 1.0 - asum;
+        let vector = h < (n & !7);
+        let mut adj = [0.0f32; 4];
+        let mut sum = 0.0;
+        for k in 0..n_act {
+            let add = if frozen { frozen_add } else { c01 * anchor[k] };
+            let y = if vector {
+                rsqrt_raw(x[k] + c01)
+            } else {
+                rsqrt_approx(x[k] + c01)
+            };
+            let inner = 1.0 + scale * d[k] * y;
+            let q = c099 * w[k] * inner + add;
+            adj[k] = if vector {
+                bitlog(q, div * rcp_raw(q))
+            } else if n_act == 2 {
+                q_adjust(q)
+            } else {
+                q_adjust_div(q, div)
+            };
+            sum += adj[k];
+        }
+        if !sum.is_finite() || sum == 0.0 {
+            continue;
+        }
+        let inv = if vector { rcp_raw(sum) } else { 0.0 };
+        let mut psum = 0.0;
+        for k in 0..n_act - 1 {
+            let p = if vector { adj[k] * inv } else { adj[k] / sum };
+            row.planes[k * n + h] = p;
+            if !frozen {
+                let ai = (2 * n_act - 1 + k) * n + h;
+                row.planes[ai] = mix * p + (1.0 - mix) * anchor[k];
+            }
+            a.strat_sum[k * n + h] = p;
+            psum += p;
+        }
+        a.strat_sum[(n_act - 1) * n + h] = 1.0 - psum;
+    }
+}
+
+/// Store for five through sixteen actions.
+///
+/// Same running `x` as `v4l_update`. Hands below `width & !7` take the
+/// eight-wide body: raw `vrsqrtps` and the bits of `(1/A) * vrcpps(q)`
+/// (`0x14018dbb4`, `0x1401915d7`), with no Newton step and no floor.
+/// The remaining hands are the remainder (`0x14018f137` when `t < 30`,
+/// `0x140192e68` when `t >= 30`). Each of those hands takes one Newton
+/// step on `vrsqrtps` of `x + 0.01`. `q` is `0.99 * max(w * inner, ~1e-6)
+/// + 0.01 * anchor`. `~1e-6` is `0x140361300`. Groups of eight actions,
+/// and the next four when `A & 7 > 3`, bit-log `vrcpps(q * A)` after one
+/// Newton step. The scalar actions bit-log the exact `1 / (q * A)` when
+/// `q` is ordered above `0x140361320`, and keep `q` otherwise. Either
+/// result is then `max` with that constant. `A <= 7` skips the eight-lane
+/// group (`jbe` at `0x14018f155` and `0x140192e7e`). The last weight is
+/// `max(1 - sum, 0)` on that tail. A tail sum that is not ordered above
+/// 0 stores nothing (`jbe` at `0x14018f995`). The addend is `0.01 *
+/// anchor`, which equals `0.01 / A` while the anchor is still the fill.
+/// While `t < 30` the anchor stays at its fill. At `t == 30`, and while
+/// `30 < t < 30.5`, each stored anchor becomes `p`. From `t >= 30.5`
+/// each stored anchor becomes `mix * p + (1 - mix) * anchor`. The last
+/// action of an eight-wide hand is the vector `1 - sum`. An eight-wide
+/// sum is inverted whenever it is finite and not zero. A negative `q`
+/// on those hands is still bit-logged.
+fn v4l_update_wide(
+    a: &mut crate::tree::ActionNode,
+    vals: &[Vec<f64>],
+    g: &Tables,
+    reach_o: &[f32],
+    t: f32,
+    gate: &[f64],
+) {
+    let n_act = vals.len();
+    let n = g.hands[a.player].len();
+    if !(5..=16).contains(&n_act)
+        || vals.iter().any(|v| v.len() != n)
+        || reach_o.len() != g.hands[1 - a.player].len()
+        || gate.len() != n
+        || a.strat_sum.len() != n_act * n
+    {
+        return;
+    }
+    let strength = (a.board.len() == 5).then(|| river_strength_pos(&a.board));
+    let Some(row) = a.v4_large.as_mut() else {
+        return;
+    };
+    let n_planes = 3 * n_act - 2;
+    if row.planes.len() != n_planes * n {
+        return;
+    }
+    let (scale, mix, frozen) = v4l_slots(t);
+    let c08 = f32::from_bits(0x3f4ccccd);
+    let c02 = f32::from_bits(0x3e4ccccc);
+    let c01 = f32::from_bits(0x3c23d70a);
+    let c099 = f32::from_bits(0x3f7d70a4);
+    let inv_a = 1.0 / n_act as f32;
+    let a_f = n_act as f32;
+    // `0x140361300`, the floor on `w * inner`. `0x140361320` is the `q` test.
+    let floor_w = f32::from_bits(0x358637bd);
+    let tiny = f32::from_bits(0x2b8cbccc);
+    let mut w = [0.0f32; 16];
+    let mut d = [0.0f32; 16];
+    let mut x = [0.0f32; 16];
+    let mut anchor = [0.0f32; 16];
+    let mut adj = [0.0f32; 16];
+    for h in 0..n {
+        if !(gate[h] > 0.0) || v4_hand_frozen(a.combo_lock.as_deref(), &g.hands[a.player], h, strength.as_ref()) {
+            continue;
+        }
+        let mut acc = 0.0;
+        for k in 0..n_act - 1 {
+            w[k] = row.planes[k * n + h];
+            acc += w[k];
+        }
+        let vector = h < (n & !7);
+        w[n_act - 1] = if vector {
+            1.0 - acc
+        } else {
+            (1.0 - acc).max(0.0)
+        };
+        let mut dot = 0.0;
+        for k in 0..n_act {
+            dot += w[k] * vals[k][h] as f32;
+        }
+        for k in 0..n_act {
+            d[k] = vals[k][h] as f32 - dot;
+            let xi = (n_act - 1 + k) * n + h;
+            x[k] = c08 * row.planes[xi] + c02 * d[k] * d[k];
+            row.planes[xi] = x[k];
+        }
+        let mut asum = 0.0;
+        for k in 0..n_act - 1 {
+            anchor[k] = row.planes[(2 * n_act - 1 + k) * n + h];
+            asum += anchor[k];
+        }
+        anchor[n_act - 1] = if vector {
+            1.0 - asum
+        } else {
+            (1.0 - asum).max(0.0)
+        };
+        let mut sum = 0.0;
+        for k in 0..n_act {
+            let add = c01 * anchor[k];
+            let y = if vector {
+                rsqrt_raw(x[k] + c01)
+            } else {
+                rsqrt_newton(x[k] + c01)
+            };
+            // Eight-wide hands use `scale * (d * y)`. A tail group of eight
+            // or four uses `(d * scale) * y` (`0x14018f5e0`). The scalar
+            // tail uses `d * (scale * y)` (`0x14018f716`).
+            let inner = if vector {
+                scale.mul_add(d[k] * y, 1.0)
+            } else if v4l_wide_tail_vector_rcp(k, n_act) {
+                (d[k] * scale).mul_add(y, 1.0)
+            } else {
+                d[k].mul_add(scale * y, 1.0)
+            };
+            let weighed = w[k] * inner;
+            let q = if vector {
+                weighed.mul_add(c099, add)
+            } else {
+                weighed.max(floor_w).mul_add(c099, add)
+            };
+            adj[k] = if vector {
+                bitlog(q, inv_a * rcp_raw(q))
+            } else if !(q > tiny) {
+                q.max(tiny)
+            } else if v4l_wide_tail_vector_rcp(k, n_act) {
+                bitlog(q, rcp_newton(q * a_f)).max(tiny)
+            } else {
+                bitlog(q, 1.0 / (q * a_f)).max(tiny)
+            };
+            sum += adj[k];
+        }
+        if vector {
+            if !sum.is_finite() || sum == 0.0 {
+                continue;
+            }
+        } else if !(sum > 0.0) {
+            continue;
+        }
+        let mut psum = 0.0;
+        for k in 0..n_act - 1 {
+            let p = adj[k] / sum;
+            row.planes[k * n + h] = p;
+            if !frozen {
+                let ai = (2 * n_act - 1 + k) * n + h;
+                row.planes[ai] = mix * p + (1.0 - mix) * anchor[k];
+            }
+            a.strat_sum[k * n + h] = p;
+            psum += p;
+        }
+        a.strat_sum[(n_act - 1) * n + h] = 1.0 - psum;
+    }
+}
+
+/// Tail hand of `0x14018ccc0` / `0x140190340`: `vrcpps` Newton of `q * A`.
+///
+/// Actions below `A & !7` are the eight-lane groups. `A <= 7` has none.
+/// The next four actions take `vrcpps` when `A & 7 > 3` (`jbe` at
+/// `0x14018f504` skips them). Every later action is the scalar `vdivss`.
+fn v4l_wide_tail_vector_rcp(k: usize, n_act: usize) -> bool {
+    if k >= n_act {
+        return false;
+    }
+    let base = n_act & !7;
+    if k < base {
+        return true;
+    }
+    if (n_act & 7) <= 3 {
+        return false;
+    }
+    k < base + 4
+}
+
+/// True when `0x14032f87e` computes action `k`.
+///
+/// The straight-line body covers actions `0..16`. A multiple of eight stops
+/// there (`je` at `0x140330d6e`). Any other count continues at `A & !7`.
+fn v4l_over_computed(k: usize, n_act: usize) -> bool {
+    if k >= n_act {
+        return false;
+    }
+    if k < 16 {
+        return true;
+    }
+    if n_act % 8 == 0 {
+        return false;
+    }
+    k >= (n_act & !7)
+}
+
+/// Vector `vrcpps` Newton, not the scalar `vdivss`.
+///
+/// Eight or more actions bit-log the first eight that way. Sixteen or
+/// more do the same for actions `8..16` (`je` at `0x140330add` when
+/// `A >> 3 == 1`). A remainder whose low three bits exceed 3 takes four
+/// xmm lanes at `A & !7` (`0x140330d96`). Two and three actions, and any
+/// other tail, use the exact `vdivss` (`0x140331016`, `0x140331a31`).
+fn v4l_over_vector_rcp(k: usize, n_act: usize) -> bool {
+    if k >= n_act {
+        return false;
+    }
+    if n_act >= 8 && k < 8 {
+        return true;
+    }
+    if n_act >= 16 && k < 16 {
+        return true;
+    }
+    if (n_act & 7) <= 3 {
+        return false;
+    }
+    let base = n_act & !7;
+    k >= base && k < base + 4
+}
+
+/// Fronts the unrolled store writes. Three groups cover `0..12`. The
+/// remainder starts at `4 * ((A - 1) >> 2)` and writes at most three
+/// actions there. The last action is never a front.
+fn v4l_over_stores(k: usize, n_act: usize) -> bool {
+    if k + 1 >= n_act || !v4l_over_computed(k, n_act) {
+        return false;
+    }
+    let groups = (n_act - 1) >> 2;
+    let n_groups = if groups <= 1 {
+        1
+    } else if groups == 2 {
+        2
+    } else {
+        3
+    };
+    if k < n_groups * 4 {
+        return true;
+    }
+    let base = groups << 2;
+    if base == n_act - 1 || k < base {
+        return false;
+    }
+    let span = n_act - base;
+    if span == 2 {
+        return k == base;
+    }
+    let extra = span - 1;
+    if k < base + 2 {
+        return true;
+    }
+    (extra & 1) != 0 && k == base + (extra & !1)
+}
+
+/// `2*r - (q*A)*r*r` from `0x140330a8a`. Not the fused step in `rcp_newton`.
+fn rcp_newton_sub(x: f32) -> f32 {
+    let r = rcp_raw(x);
+    (r + r) - (x * r) * r
+}
+
+/// One Newton step on `vrsqrtps`, separate multiply then add.
+///
+/// `0x1403309dc` through `0x140330a3c`. `rsqrt_newton` fuses the `-3` add.
+fn rsqrt_newton_sep(x: f32) -> f32 {
+    let y = rsqrt_raw(x);
+    let t = x * y;
+    let t = y * t + f32::from_bits(0xc040_0000);
+    let h = y * f32::from_bits(0xbf00_0000);
+    h * t
+}
+
+/// Separate `vmul` / `vadd` bit product. The inline body does not use `vfmadd`.
+fn bitlog_sep(q: f32, ratio: f32) -> f32 {
+    let mag = (ratio.to_bits() as i32 as f32) * f32::from_bits(0x3400_0000)
+        + f32::from_bits(0xc2fe_0000);
+    q * (mag * f32::from_bits(0x3b63_2166) + 1.0)
+}
+
+/// Inline body `0x14032f87e`.
+///
+/// Seventeen or more actions always take it. A partial combo lock takes
+/// it for every action count: `t < 6` jumps from `0x140331e8c`, and
+/// `t >= 6` jumps from `0x1403320eb`, `0x140331df1`, or `0x140332119`.
+/// An incentive vector with ordered `t < 6` falls in at `0x14032f872`.
+/// The scale and mix are `v4l_slots`. `x` is `0.8 * old + 0.2 * d * d`.
+/// The square root is one Newton step on `vrsqrtps` of `x + 0.01`. `q`
+/// floors `w * inner` by `~1e-6`, multiplies by `0.99`, and adds `0.01`
+/// times the front when `t <= 1` and times the anchor otherwise. Actions
+/// in an ymm or xmm group bit-log `rcp(q * A)` after the subtract Newton.
+/// The scalar tail bit-logs the exact `1 / (q * A)` when `q` is above
+/// `~1e-12`. Both then take `max` with that constant. The sum of the
+/// computed actions divides the stored fronts. Two actions store front 0
+/// (`0x1403325ce`). Three actions store fronts 0 and 1 through the
+/// remainder at `0x1403314d5`. Seventeen actions store `0..11` and leave
+/// `12..15`.
+fn v4l_update_over(
+    a: &mut crate::tree::ActionNode,
+    vals: &[Vec<f64>],
+    g: &Tables,
+    reach_o: &[f32],
+    t: f32,
+    gate: &[f64],
+) {
+    let n_act = vals.len();
+    let n = g.hands[a.player].len();
+    if n_act < 2
+        || vals.iter().any(|v| v.len() != n)
+        || reach_o.len() != g.hands[1 - a.player].len()
+        || gate.len() != n
+        || a.strat_sum.len() != n_act * n
+    {
+        return;
+    }
+    let strength = (a.board.len() == 5).then(|| river_strength_pos(&a.board));
+    let Some(row) = a.v4_large.as_mut() else {
+        return;
+    };
+    let n_planes = 3 * n_act - 2;
+    if row.planes.len() != n_planes * n {
+        return;
+    }
+    let (scale, mix, _) = v4l_slots(t);
+    let a_f = n_act as f32;
+    let c08 = f32::from_bits(0x3f4ccccd);
+    let c02 = f32::from_bits(0x3e4ccccc);
+    let c01 = f32::from_bits(0x3c23d70a);
+    let c099 = f32::from_bits(0x3f7d70a4);
+    let eps = f32::from_bits(0x358637bd);
+    let tiny = f32::from_bits(0x2b8cbccc);
+    let use_front = t <= 1.0;
+    let mut w = vec![0.0f32; n_act];
+    let mut anchor = vec![0.0f32; n_act];
+    let mut adj = vec![0.0f32; n_act];
+    for h in 0..n {
+        if !(gate[h] > 0.0) || v4_hand_frozen(a.combo_lock.as_deref(), &g.hands[a.player], h, strength.as_ref()) {
+            continue;
+        }
+        let mut acc = 0.0;
+        for k in 0..n_act - 1 {
+            w[k] = row.planes[k * n + h];
+            acc += w[k];
+        }
+        w[n_act - 1] = (1.0 - acc).max(0.0);
+        let mut dot = 0.0;
+        for k in 0..n_act {
+            dot += w[k] * vals[k][h] as f32;
+        }
+        let mut asum = 0.0;
+        for k in 0..n_act - 1 {
+            anchor[k] = row.planes[(2 * n_act - 1 + k) * n + h];
+            asum += anchor[k];
+        }
+        anchor[n_act - 1] = (1.0 - asum).max(0.0);
+        let mut sum = 0.0;
+        for k in 0..n_act {
+            if !v4l_over_computed(k, n_act) {
+                continue;
+            }
+            let d = vals[k][h] as f32 - dot;
+            let xi = (n_act - 1 + k) * n + h;
+            let x = c08 * row.planes[xi] + c02 * d * d;
+            row.planes[xi] = x;
+            let y = rsqrt_newton_sep(x + c01);
+            // Ymm and xmm do `(scale * d) * y`. The scalar tail does
+            // `(scale * y) * d` (`0x140330fd6`).
+            let inner = if v4l_over_vector_rcp(k, n_act) {
+                (scale * d) * y + 1.0
+            } else {
+                (scale * y) * d + 1.0
+            };
+            let selected = if use_front { w[k] } else { anchor[k] };
+            let q = c099 * (w[k] * inner).max(eps) + c01 * selected;
+            let ratio = q * a_f;
+            let adj_k = if q > tiny {
+                if v4l_over_vector_rcp(k, n_act) {
+                    bitlog_sep(q, rcp_newton_sub(ratio))
+                } else {
+                    bitlog_sep(q, 1.0 / ratio)
+                }
+            } else {
+                q
+            };
+            let adj_k = adj_k.max(tiny);
+            adj[k] = adj_k;
+            sum += adj_k;
+        }
+        if !(sum > 0.0) {
+            continue;
+        }
+        let inv = 1.0 / sum;
+        let mut front = 0.0;
+        for k in 0..n_act - 1 {
+            if v4l_over_stores(k, n_act) {
+                let p = adj[k] * inv;
+                row.planes[k * n + h] = p;
+                let ai = (2 * n_act - 1 + k) * n + h;
+                row.planes[ai] = mix * p + (1.0 - mix) * anchor[k];
+            }
+            front += row.planes[k * n + h];
+            a.strat_sum[k * n + h] = row.planes[k * n + h];
+        }
+        a.strat_sum[(n_act - 1) * n + h] = 1.0 - front;
+    }
+}
+
+fn pack_half(v: f32) -> u16 {
+    if v <= 0.0 {
+        return 0;
+    }
+    let bits = v.to_bits();
+    let rounded = (u64::from(bits) + 0x7fff + u64::from((bits >> 16) & 1)) >> 16;
+    if rounded > 65535 {
+        65535
+    } else {
+        rounded as u16
+    }
+}
+
+fn unpack_half(w: u16) -> f32 {
+    f32::from_bits(u32::from(w) << 16)
+}
+
+fn encode_pair(p0: f32, p1: f32) -> (u16, u8) {
+    let byte = u8::from(p1 > p0);
+    let m = p0.min(p1).max(0.0);
+    let x = (m + m).sqrt() * 65535.0 + 0.5;
+    if !(x > 0.0) {
+        return (0, byte);
+    }
+    let x = x.min(65535.0);
+    (x as u16, byte)
+}
+
+fn decode_pair(word: u16, byte: u8) -> (f32, f32) {
+    let s = stored_prob(word);
+    let w0 = if byte == 0 {
+        (1.0 - s).max(0.0)
+    } else {
+        s.max(0.0)
+    };
+    let w1 = (1.0 - w0).max(0.0);
+    (w0, w1)
+}
+
+fn stored_prob(word: u16) -> f32 {
+    let c = f32::from_bits(0x37800080);
+    let u = f32::from(word);
+    0.5 * (c * u) * (c * u)
+}
+
+/// Sqrt-pack of one probability. `x <= 0` stores 0. `x >= 0.5` stores 65535.
+fn pack_prob(x: f32) -> u16 {
+    if !(x > 0.0) {
+        return 0;
+    }
+    if x >= 0.5 {
+        return 65535;
+    }
+    let y = (x + x).sqrt() * 65535.0 + 0.5;
+    if !(y > 0.0) {
+        return 0;
+    }
+    y.min(65535.0) as u16
+}
+
+/// Lowest-index argmax is the omitted action. `words` receives the sqrt-pack
+/// of the other probabilities, in increasing action order.
+fn encode_wide(p: &[f32], words: &mut [u16]) -> u8 {
+    let mut byte = 0usize;
+    let mut best = p[0];
+    for (i, &v) in p.iter().enumerate().skip(1) {
+        if v > best {
+            best = v;
+            byte = i;
+        }
+    }
+    let mut k = 0;
+    for (i, &v) in p.iter().enumerate() {
+        if i != byte {
+            words[k] = pack_prob(v);
+            k += 1;
+        }
+    }
+    byte as u8
+}
+
+/// Byte `0..n_act-1` names the large action. Any other byte is action 0.
+/// `comp = max(1 - sum(stored), 0)` fills that action. The words fill the rest.
+fn decode_wide(words: &[u16], byte: u8, out: &mut [f32]) {
+    let n_act = out.len();
+    let large = if (byte as usize) < n_act {
+        byte as usize
+    } else {
+        0
+    };
+    let n_word = n_act - 1;
+    let mut sum = 0.0f32;
+    for k in 0..n_word {
+        sum += stored_prob(words[k]);
+    }
+    let comp = (1.0 - sum).max(0.0);
+    let mut k = 0;
+    for i in 0..n_act {
+        if i == large {
+            out[i] = comp;
+        } else {
+            out[i] = stored_prob(words[k]);
+            k += 1;
+        }
+    }
+}
+
+/// Lowest-index argmax in `byte`. The two words are the other actions, in order.
+#[cfg(test)]
+fn encode3(p: [f32; 3]) -> (u16, u16, u8) {
+    let mut words = [0u16; 2];
+    let byte = encode_wide(&p, &mut words);
+    (words[0], words[1], byte)
+}
+
+#[cfg(test)]
+fn decode3(w0: u16, w1: u16, byte: u8) -> [f32; 3] {
+    let mut w = [0.0; 3];
+    decode_wide(&[w0, w1], byte, &mut w);
+    w
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cards::parse_board;
+    use crate::eval::eval;
+
+    fn mean_row(strat: &[f32], action: usize, n_act: usize) -> f32 {
+        let n = strat.len() / n_act;
+        let row = &strat[action * n..(action + 1) * n];
+        row.iter().sum::<f32>() / n as f32
+    }
+
+    #[test]
+    fn v4_set_strategy_hand_round_trip() {
+        let mut one = [1.0f32];
+        v4_set_strategy_hand(&mut one);
+        assert_eq!(one[0].to_bits(), 1.0f32.to_bits());
+
+        let mut check = [1.0f32, 0.0];
+        v4_set_strategy_hand(&mut check);
+        assert_eq!(check, [1.0, 0.0]);
+
+        let mut bet = [0.0f32, 1.0];
+        v4_set_strategy_hand(&mut bet);
+        assert_eq!(bet, [0.0, 1.0]);
+
+        // Both zero keeps the earlier action as the complement.
+        let mut zeros = [0.0f32, 0.0];
+        v4_set_strategy_hand(&mut zeros);
+        assert_eq!(zeros, [1.0, 0.0]);
+
+        let mut tied = [1.0f32, 1.0];
+        v4_set_strategy_hand(&mut tied);
+        let word = 65535u16;
+        let x = f32::from_bits(0x3780_0080) * (word as f32);
+        let packed = 0.5 * x * x;
+        let rem = 1.0 - packed;
+        let kept = if rem >= 0.0 { rem } else { 0.0 };
+        assert_eq!(tied[0].to_bits(), kept.to_bits());
+        assert_eq!(tied[1].to_bits(), packed.to_bits());
+        assert!(tied[0] >= tied[1]);
+
+        let mut neg = [1.0f32, -1.0];
+        v4_set_strategy_hand(&mut neg);
+        assert_eq!(neg, [1.0, 0.0]);
+
+        let mut nan = [0.25f32, f32::NAN];
+        v4_set_strategy_hand(&mut nan);
+        assert_eq!(nan[0].to_bits(), 1.0f32.to_bits());
+        assert_eq!(nan[1].to_bits(), 0.0f32.to_bits());
+
+        let mut mid = [0.2f32, 0.1];
+        v4_set_strategy_hand(&mut mid);
+        let y = (2.0f32 * 0.1).sqrt();
+        let scale = f32::from_bits(0x477f_ff00);
+        let w = ((scale * y + 0.5).trunc() as i32) as u16;
+        let z = f32::from_bits(0x3780_0080) * (w as f32);
+        let t = 0.5 * z * z;
+        let rest = 1.0 - t;
+        assert_eq!(mid[1].to_bits(), t.to_bits());
+        assert_eq!(mid[0].to_bits(), rest.to_bits());
+
+        let mut three = [0.1f32, 0.1, 0.2];
+        v4_set_strategy_hand(&mut three);
+        let y3 = (2.0f32 * 0.1).sqrt();
+        let w3 = ((scale * y3 + 0.5).trunc() as i32) as u16;
+        let z3 = f32::from_bits(0x3780_0080) * (w3 as f32);
+        let t3 = 0.5 * z3 * z3;
+        let rest3 = 1.0 - (t3 + t3);
+        let kept3 = if rest3 >= 0.0 { rest3 } else { 0.0 };
+        assert_eq!(three[0].to_bits(), t3.to_bits());
+        assert_eq!(three[1].to_bits(), t3.to_bits());
+        assert_eq!(three[2].to_bits(), kept3.to_bits());
+    }
+
+    /// Tiny deterministic generator, so the test needs no dependencies.
+    fn rng(seed: &mut u64) -> f32 {
+        *seed ^= *seed << 13;
+        *seed ^= *seed >> 7;
+        *seed ^= *seed << 17;
+        (*seed >> 40) as f32 / (1u64 << 24) as f32
+    }
+
+    /// Naive O(n^2) reference: every compatible pair, compared with the evaluator directly.
+    fn naive(
+        g: &Game,
+        trav: usize,
+        reach_o: &[f32],
+        pot: f64,
+        inv: f64,
+        board: &[Card],
+        fold_u: Option<f64>,
+    ) -> Vec<f64> {
+        let opp = 1 - trav;
+        g.t.hands[trav]
+            .iter()
+            .map(|&(a, b)| {
+                if board.contains(&a) || board.contains(&b) {
+                    return f64::NAN;
+                }
+                let mut v = 0.0;
+                for (j, &(c, d)) in g.t.hands[opp].iter().enumerate() {
+                    if [a, b].contains(&c)
+                        || [a, b].contains(&d)
+                        || board.contains(&c)
+                        || board.contains(&d)
+                    {
+                        continue;
+                    }
+                    let r = reach_o[j] as f64;
+                    if let Some(u) = fold_u {
+                        v += u * r;
+                        continue;
+                    }
+                    let mut x = board.to_vec();
+                    x.extend([a, b]);
+                    let mut y = board.to_vec();
+                    y.extend([c, d]);
+                    let (sx, sy) = (eval(&x), eval(&y));
+                    v += r * if sx > sy {
+                        pot + inv
+                    } else if sx < sy {
+                        -inv
+                    } else {
+                        pot / 2.0
+                    };
+                }
+                v
+            })
+            .collect()
+    }
+
+    #[test]
+    fn showdown_and_fold_match_brute_force() {
+        let mut seed = 0x9E3779B97F4A7C15u64;
+        for (k, b) in [
+            "Kc Qd 7h 4s 2c",
+            "Ah Kh Qh Jh 2c",
+            "7s 7d 7c 2h 2d",
+            "9c 8d 7h 6s 2c",
+            "As Ad Ks Kd Qc",
+        ]
+        .iter()
+        .enumerate()
+        {
+            let board = parse_board(b).unwrap();
+            let cfg = TreeConfig {
+                board: board.clone(),
+                pot: 40.0,
+                eff_stack: 100.0,
+                ..Default::default()
+            };
+            // Wide ranges with random weights; the same combos on both sides exercise `same`.
+            let mut r0 = Range::default();
+            let mut r1 = Range::default();
+            for i in 0..r0.0.len() {
+                r0.0[i] = if rng(&mut seed) < 0.6 {
+                    rng(&mut seed)
+                } else {
+                    0.0
+                };
+                r1.0[i] = if rng(&mut seed) < 0.6 {
+                    rng(&mut seed)
+                } else {
+                    0.0
+                };
+            }
+            let g = Game::new(cfg, [&r0, &r1]).unwrap();
+            let Node::Showdown { table, .. } = &g.root else {
+                // No bets configured: root is OOP's check node; walk check-check to the showdown.
+                let Node::Action(a) = &g.root else { panic!() };
+                let Node::Action(b2) = &a.children[0] else {
+                    panic!()
+                };
+                let Node::Showdown { table, .. } = &b2.children[0] else {
+                    panic!("no showdown")
+                };
+                for trav in 0..2 {
+                    let reach: Vec<f32> =
+                        g.t.hands[1 - trav].iter().map(|_| rng(&mut seed)).collect();
+                    let inv = 3.0 * k as f64;
+                    let fast = showdown_values(&g.t, table, trav, &reach, 40.0, inv);
+                    let slow = naive(&g, trav, &reach, 40.0, inv, &board, None);
+                    for (h, (x, y)) in fast.iter().zip(&slow).enumerate() {
+                        if !y.is_nan() {
+                            assert!(
+                                (x - y).abs() < 1e-6 * (1.0 + y.abs()),
+                                "{b} trav {trav} hand {h}: {x} vs {y}"
+                            );
+                        }
+                    }
+                    let fast = fold_values(&g.t, trav, &reach, 7.5);
+                    let slow = naive(&g, trav, &reach, 40.0, inv, &board, Some(7.5));
+                    for (x, y) in fast.iter().zip(&slow) {
+                        if !y.is_nan() {
+                            assert!(
+                                (x - y).abs() < 1e-6 * (1.0 + y.abs()),
+                                "{b} fold: {x} vs {y}"
+                            );
+                        }
+                    }
+                }
+                continue;
+            };
+            let _ = table;
+            unreachable!("a tree without bets starts with a decision");
+        }
+    }
+
+    /// Check-check showdown, KK vs QQ. Rake is `min(pot * fraction, cap)` taken from the winner.
+    #[test]
+    fn rake_comes_out_of_the_winner() {
+        let board = parse_board("Kc Qd 7h 4s 2c").unwrap();
+        let cfg = TreeConfig {
+            board,
+            pot: 100.0,
+            eff_stack: 100.0,
+            ..Default::default()
+        };
+        let oop = Range::parse("KK").unwrap();
+        let ip = Range::parse("QQ").unwrap();
+        let mut g = Game::new(cfg, [&oop, &ip]).unwrap();
+        let ev = g.ev();
+        assert!((ev[0] - 100.0).abs() < 1e-6, "{ev:?}");
+        assert!(ev[1].abs() < 1e-6, "{ev:?}");
+        g.rake_fraction = 0.25;
+        g.rake_cap = 10.0;
+        let ev = g.ev();
+        assert!((ev[0] - 90.0).abs() < 1e-6, "{ev:?}");
+        assert!(ev[1].abs() < 1e-6, "{ev:?}");
+        // Uncalled chips are outside the raked pot: 2 * min(50, 0) + 100 = 100.
+        let uncalled = Rake {
+            fraction: 0.25,
+            cap: 10.0,
+        }
+        .taken(100.0, [50.0, 0.0]);
+        assert!((uncalled - 10.0).abs() < 1e-9);
+        // Called pot: 2 * 40 + 20 = 100, half of that is inside the cap.
+        let called = Rake {
+            fraction: 0.5,
+            cap: 1000.0,
+        }
+        .taken(20.0, [40.0, 40.0]);
+        assert!((called - 50.0).abs() < 1e-9);
+        // A zero fraction still takes the min, so a negative cap is the rake.
+        let neg = Rake {
+            fraction: 0.0,
+            cap: -3.0,
+        }
+        .taken(100.0, [0.0, 0.0]);
+        assert!((neg + 3.0).abs() < 1e-9);
+    }
+
+    /// `set_equal_strats` on `auto`: every live lane becomes the even
+    /// halfword row. A live combo past 1080 is still a lane. A locked
+    /// node stays, a nonzero mask byte stays, and `bf` is not cleared.
+    #[test]
+    fn v4_equal_tree_stores_the_even_row() {
+        let board = parse_board("Kc Qd 7h 4s 2c").unwrap();
+        let mut cfg = TreeConfig {
+            board,
+            pot: 100.0,
+            eff_stack: 100.0,
+            ..Default::default()
+        };
+        cfg.sizes[0][2].bet = vec![50.0, 100.0];
+        let oop = Range::parse("KK").unwrap();
+        let ip = Range::parse("QQ").unwrap();
+        let mut g = Game::new(cfg, [&oop, &ip]).unwrap();
+        let n = g.t.hands[0].len();
+        let n_act = 3;
+        let mut row = vec![1.0 / n_act as f32; n_act];
+        v4_set_strategy_hand(&mut row);
+        assert_ne!(row[0].to_bits(), (1.0f32 / 3.0).to_bits());
+        {
+            let Node::Action(a) = &mut g.root else {
+                panic!("root");
+            };
+            assert_eq!(a.actions.len(), n_act);
+            a.strat_sum.fill(0.0);
+            for h in 0..n {
+                a.strat_sum[n + h] = 1.0;
+            }
+            let mut v4 = v4_fresh(n, n_act);
+            v4.front_word.fill(1);
+            v4.front_byte.fill(1);
+            v4.anchor_word.fill(1);
+            v4.anchor_byte.fill(1);
+            v4.bf.fill(7);
+            a.v4 = Some(v4);
+        }
+        {
+            let Node::Action(root) = &mut g.root else {
+                panic!("root");
+            };
+            let Node::Action(ipn) = &mut root.children[1] else {
+                panic!("bet child");
+            };
+            ipn.locked = true;
+            ipn.strat_sum.fill(0.25);
+        }
+        let frozen = {
+            let Node::Action(root) = &g.root else {
+                panic!("root");
+            };
+            let Node::Action(ipn) = &root.children[1] else {
+                panic!("bet child");
+            };
+            ipn.strat_sum.clone()
+        };
+        v4_set_equal_tree(&mut g.root, &g.t.hands);
+        let Node::Action(a) = &g.root else {
+            panic!("root");
+        };
+        let v4 = a.v4.as_ref().unwrap();
+        assert!(v4.bf.iter().all(|&x| x == 7));
+        let find = |c1: u8, c2: u8| {
+            g.t.hands[0]
+                .iter()
+                .position(|&h| h == (c1, c2) || h == (c2, c1))
+                .unwrap()
+        };
+        let kd_kh = find(45, 46);
+        let kd_ks = find(45, 47);
+        for k in 0..n_act {
+            assert_eq!(a.strat_sum[k * n + kd_kh].to_bits(), row[k].to_bits());
+            assert_eq!(a.strat_sum[k * n + kd_ks].to_bits(), row[k].to_bits());
+        }
+        let n_word = n_act - 1;
+        let w = pack_prob(1.0 / n_act as f32);
+        for k in 0..n_word {
+            assert_eq!(v4.front_word[k * n + kd_kh], w);
+            assert_eq!(v4.anchor_word[k * n + kd_kh], w);
+            assert_eq!(v4.front_word[k * n + kd_ks], w);
+            assert_eq!(v4.anchor_word[k * n + kd_ks], w);
+        }
+        assert_eq!(v4.front_byte[kd_kh], 0);
+        assert_eq!(v4.anchor_byte[kd_kh], 0);
+        assert_eq!(v4.front_byte[kd_ks], 0);
+        assert_eq!(v4.anchor_byte[kd_ks], 0);
+        let Node::Action(ipn) = &a.children[1] else {
+            panic!("bet child");
+        };
+        assert_eq!(ipn.strat_sum, frozen);
+
+        // A nonzero mask byte keeps the halfword row. A zero byte takes the fill.
+        // On a river the byte is the strength position.
+        {
+            let Node::Action(root) = &mut g.root else {
+                panic!("root");
+            };
+            let mut mask = vec![1u8; NUM_COMBOS];
+            let pos = river_strength_pos(&root.board);
+            mask[pos[combo_index(45, 46)] as usize] = 0;
+            root.combo_lock = Some(mask);
+            root.strat_sum.fill(0.25);
+            let mut v4 = v4_fresh(n, n_act);
+            v4.front_word.fill(1);
+            v4.front_byte.fill(1);
+            v4.anchor_word.fill(1);
+            v4.anchor_byte.fill(1);
+            v4.bf.fill(7);
+            root.v4 = Some(v4);
+        }
+        v4_set_equal_tree(&mut g.root, &g.t.hands);
+        let Node::Action(a) = &g.root else {
+            panic!("root");
+        };
+        let v4 = a.v4.as_ref().unwrap();
+        for k in 0..n_act {
+            assert_eq!(a.strat_sum[k * n + kd_kh].to_bits(), row[k].to_bits());
+            assert_eq!(a.strat_sum[k * n + kd_ks].to_bits(), 0.25f32.to_bits());
+        }
+        let kh_ks = find(46, 47);
+        for k in 0..n_act {
+            assert_eq!(a.strat_sum[k * n + kh_ks].to_bits(), 0.25f32.to_bits());
+        }
+        for k in 0..n_word {
+            assert_eq!(v4.front_word[k * n + kd_kh], w);
+            assert_eq!(v4.anchor_word[k * n + kd_kh], w);
+            assert_eq!(v4.front_word[k * n + kh_ks], 1);
+        }
+        assert_eq!(v4.front_byte[kd_kh], 0);
+        assert_eq!(v4.front_byte[kh_ks], 1);
+        assert!(v4.bf.iter().all(|&x| x == 7));
+
+        // Flop width is 1326 and the mask byte is the combo index. The
+        // river mask above keeps KhKs because its strength byte is 1.
+        let flop = parse_board("Kc Qd 7h").unwrap();
+        let mut flop_cfg = TreeConfig {
+            board: flop,
+            pot: 100.0,
+            eff_stack: 100.0,
+            ..Default::default()
+        };
+        flop_cfg.sizes[0][0].bet = vec![50.0, 100.0];
+        let mut fg = Game::new(flop_cfg, [&oop, &ip]).unwrap();
+        let flop_n = fg.t.hands[0].len();
+        let flop_at = |c1: u8, c2: u8| {
+            fg.t.hands[0]
+                .iter()
+                .position(|&h| h == (c1, c2) || h == (c2, c1))
+                .unwrap()
+        };
+        let f_kh = flop_at(45, 46);
+        let f_ks = flop_at(45, 47);
+        assert!(combo_index(45, 47) < 1326);
+        {
+            let Node::Action(root) = &mut fg.root else {
+                panic!("flop");
+            };
+            assert_eq!(root.actions.len(), n_act);
+            assert_eq!(root.board.len(), 3);
+            let mut mask = vec![1u8; NUM_COMBOS];
+            mask[combo_index(45, 46)] = 0;
+            root.combo_lock = Some(mask);
+            root.strat_sum.fill(0.25);
+            let mut v4 = v4_fresh(flop_n, n_act);
+            v4.front_word.fill(1);
+            v4.front_byte.fill(1);
+            v4.anchor_word.fill(1);
+            v4.anchor_byte.fill(1);
+            v4.bf.fill(7);
+            root.v4 = Some(v4);
+        }
+        v4_set_equal_tree(&mut fg.root, &fg.t.hands);
+        let Node::Action(a) = &fg.root else {
+            panic!("flop");
+        };
+        let v4 = a.v4.as_ref().unwrap();
+        for k in 0..n_act {
+            assert_eq!(a.strat_sum[k * flop_n + f_kh].to_bits(), row[k].to_bits());
+            assert_eq!(a.strat_sum[k * flop_n + f_ks].to_bits(), 0.25f32.to_bits());
+        }
+        for k in 0..n_word {
+            assert_eq!(v4.front_word[k * flop_n + f_kh], w);
+            assert_eq!(v4.anchor_word[k * flop_n + f_kh], w);
+            assert_eq!(v4.front_word[k * flop_n + f_ks], 1);
+            assert_eq!(v4.anchor_word[k * flop_n + f_ks], 1);
+        }
+        assert_eq!(v4.front_byte[f_kh], 0);
+        assert_eq!(v4.front_byte[f_ks], 1);
+        assert!(v4.bf.iter().all(|&x| x == 7));
+    }
+
+    /// `set_equal_strats` on `v4_large`: every live lane becomes f32 `1/n`
+    /// on the front, the anchor, and every `strat_sum` action, and `x` is 0.
+    /// A live combo past 1080 is still a lane. A lock zeros `x` only.
+    /// A nonzero mask byte keeps the front, the anchor, and `strat_sum`.
+    #[test]
+    fn v4l_equal_tree_fills_front_and_anchor() {
+        let board = parse_board("Kc Qd 7h 4s 2c").unwrap();
+        let mut cfg = TreeConfig {
+            board: board.clone(),
+            pot: 100.0,
+            eff_stack: 100.0,
+            ..Default::default()
+        };
+        cfg.sizes[0][2].bet = vec![50.0, 100.0];
+        let oop = Range::parse("KK").unwrap();
+        let ip = Range::parse("QQ").unwrap();
+        let mut g = Game::new(cfg, [&oop, &ip]).unwrap();
+        let n = g.t.hands[0].len();
+        let n_act = 3;
+        let share = 1.0f32 / n_act as f32;
+        let find = |hands: &[(u8, u8)], c1: u8, c2: u8| {
+            hands
+                .iter()
+                .position(|&h| h == (c1, c2) || h == (c2, c1))
+                .unwrap()
+        };
+        let kd_kh = find(&g.t.hands[0], 45, 46);
+        let kd_ks = find(&g.t.hands[0], 45, 47);
+        assert!(combo_index(45, 46) < 1081);
+        assert!(combo_index(45, 47) >= 1081);
+
+        {
+            let Node::Action(a) = &mut g.root else {
+                panic!("root");
+            };
+            assert_eq!(a.actions.len(), n_act);
+            a.strat_sum.fill(0.0);
+            for h in 0..n {
+                a.strat_sum[n + h] = 1.0;
+            }
+            a.v4_large = Some(dirty_v4l(n, n_act));
+        }
+        let ip_before = {
+            let Node::Action(root) = &mut g.root else {
+                panic!("root");
+            };
+            let Node::Action(ipn) = &mut root.children[1] else {
+                panic!("bet child");
+            };
+            assert!(ipn.actions.len() >= 2);
+            ipn.strat_sum.fill(0.2);
+            ipn.v4_large = Some(dirty_v4l(g.t.hands[1].len(), ipn.actions.len()));
+            ipn.strat_sum.clone()
+        };
+        v4l_set_equal_tree(&mut g.root, &g.t.hands);
+        {
+            let Node::Action(a) = &g.root else {
+                panic!("root");
+            };
+            let planes = &a.v4_large.as_ref().unwrap().planes;
+            assert_hand_filled(planes, &a.strat_sum, n_act, n, kd_kh, share);
+            assert_hand_filled(planes, &a.strat_sum, n_act, n, kd_ks, share);
+            let Node::Action(ipn) = &a.children[1] else {
+                panic!("bet child");
+            };
+            let ip_n = g.t.hands[1].len();
+            let ip_act = ipn.actions.len();
+            let ip_share = 1.0f32 / ip_act as f32;
+            let qh_qs = find(&g.t.hands[1], 42, 43);
+            assert_hand_filled(
+                &ipn.v4_large.as_ref().unwrap().planes,
+                &ipn.strat_sum,
+                ip_act,
+                ip_n,
+                qh_qs,
+                ip_share,
+            );
+            assert_ne!(ipn.strat_sum, ip_before);
+        }
+
+        // A locked node zeros `x` on every live lane, including a combo past 1080.
+        {
+            let Node::Action(a) = &mut g.root else {
+                panic!("root");
+            };
+            a.locked = true;
+            a.combo_lock = Some(vec![0; NUM_COMBOS]);
+            a.strat_sum.fill(0.25);
+            a.v4_large = Some(dirty_v4l(n, n_act));
+        }
+        v4l_set_equal_tree(&mut g.root, &g.t.hands);
+        {
+            let Node::Action(a) = &g.root else {
+                panic!("root");
+            };
+            let planes = &a.v4_large.as_ref().unwrap().planes;
+            assert!(a.strat_sum.iter().all(|&x| x == 0.25));
+            assert_eq!(planes[kd_kh].to_bits(), 0.9f32.to_bits());
+            assert_eq!(
+                planes[(2 * n_act - 1) * n + kd_kh].to_bits(),
+                0.7f32.to_bits()
+            );
+            assert_eq!(planes[(n_act - 1) * n + kd_kh].to_bits(), 0);
+            assert_eq!(planes[kd_ks].to_bits(), 0.9f32.to_bits());
+            assert_eq!(
+                planes[(2 * n_act - 1) * n + kd_ks].to_bits(),
+                0.7f32.to_bits()
+            );
+            assert_eq!(planes[(n_act - 1) * n + kd_ks].to_bits(), 0);
+            assert_eq!(a.strat_sum[kd_ks].to_bits(), 0.25f32.to_bits());
+        }
+
+        // Nonzero mask bytes keep the front, the anchor, and `strat_sum`.
+        {
+            let Node::Action(a) = &mut g.root else {
+                panic!("root");
+            };
+            a.locked = false;
+            let mut mask = vec![0u8; NUM_COMBOS];
+            let pos = river_strength_pos(&a.board);
+            mask[pos[combo_index(45, 46)] as usize] = 1;
+            a.combo_lock = Some(mask);
+            a.strat_sum.fill(0.25);
+            a.v4_large = Some(dirty_v4l(n, n_act));
+        }
+        v4l_set_equal_tree(&mut g.root, &g.t.hands);
+        {
+            let Node::Action(a) = &g.root else {
+                panic!("root");
+            };
+            let planes = &a.v4_large.as_ref().unwrap().planes;
+            assert_eq!(planes[kd_kh].to_bits(), 0.9f32.to_bits());
+            assert_eq!(
+                planes[(2 * n_act - 1) * n + kd_kh].to_bits(),
+                0.7f32.to_bits()
+            );
+            assert_eq!(a.strat_sum[kd_kh].to_bits(), 0.25f32.to_bits());
+            assert_eq!(planes[(n_act - 1) * n + kd_kh].to_bits(), 0);
+            let kh_ks = find(&g.t.hands[0], 46, 47);
+            assert!(combo_index(46, 47) >= 1081);
+            assert_hand_filled(planes, &a.strat_sum, n_act, n, kh_ks, share);
+        }
+        {
+            let Node::Action(root) = &mut g.root else {
+                panic!("root");
+            };
+            let Node::Action(ipn) = &mut root.children[1] else {
+                panic!("bet child");
+            };
+            let ip_n = g.t.hands[1].len();
+            let ip_act = ipn.actions.len();
+            let mut mask = vec![1u8; NUM_COMBOS];
+            let pos = river_strength_pos(&ipn.board);
+            mask[pos[combo_index(42, 43)] as usize] = 0;
+            ipn.locked = false;
+            ipn.combo_lock = Some(mask);
+            ipn.strat_sum.fill(0.2);
+            ipn.v4_large = Some(dirty_v4l(ip_n, ip_act));
+        }
+        v4l_set_equal_tree(&mut g.root, &g.t.hands);
+        {
+            let Node::Action(root) = &g.root else {
+                panic!("root");
+            };
+            let Node::Action(ipn) = &root.children[1] else {
+                panic!("bet child");
+            };
+            let ip_n = g.t.hands[1].len();
+            let ip_act = ipn.actions.len();
+            let qh_qs = find(&g.t.hands[1], 42, 43);
+            let qc_qh = find(&g.t.hands[1], 40, 42);
+            let planes = &ipn.v4_large.as_ref().unwrap().planes;
+            assert_hand_filled(
+                planes,
+                &ipn.strat_sum,
+                ip_act,
+                ip_n,
+                qh_qs,
+                1.0 / ip_act as f32,
+            );
+            assert_eq!(planes[qc_qh].to_bits(), 0.9f32.to_bits());
+            assert_eq!(
+                planes[(2 * ip_act - 1) * ip_n + qc_qh].to_bits(),
+                0.7f32.to_bits()
+            );
+            assert_eq!(planes[(ip_act - 1) * ip_n + qc_qh].to_bits(), 0);
+            assert_eq!(ipn.strat_sum[qc_qh].to_bits(), 0.2f32.to_bits());
+        }
+
+        // Seventeen actions never allocate planes. A locked node stores nothing.
+        let mut wide = crate::tree::ActionNode {
+            player: 0,
+            actions: vec![crate::tree::Action::Check; 17],
+            children: vec![],
+            regrets: vec![],
+            strat_sum: vec![0.25; 17 * 2],
+            pot: 0.0,
+            invested: [0.0, 0.0],
+            board: board.clone(),
+            locked: false,
+            combo_lock: None,
+            incentives: None,
+            marked: false,
+            dead_branch: false,
+            v4: None,
+            v4_large: None,
+        };
+        let wide_hands = [(45u8, 46u8), (45, 47)];
+        v4l_equal_action(&mut wide, &wide_hands);
+        assert!(wide.v4_large.is_none());
+        let wide_share = 1.0f32 / 17.0;
+        for k in 0..17 {
+            assert_eq!(wide.strat_sum[k * 2].to_bits(), wide_share.to_bits());
+            assert_eq!(wide.strat_sum[k * 2 + 1].to_bits(), wide_share.to_bits());
+        }
+        wide.locked = true;
+        wide.strat_sum.fill(0.25);
+        v4l_equal_action(&mut wide, &wide_hands);
+        assert!(wide.strat_sum.iter().all(|&x| x == 0.25));
+    }
+
+    fn dirty_v4l(n: usize, n_act: usize) -> V4Large {
+        let mut planes = vec![0.4f32; (3 * n_act - 2) * n];
+        for h in 0..n {
+            for k in 0..n_act - 1 {
+                planes[k * n + h] = 0.9;
+                planes[(2 * n_act - 1 + k) * n + h] = 0.7;
+            }
+        }
+        V4Large { planes }
+    }
+
+    fn assert_hand_filled(
+        planes: &[f32],
+        strat: &[f32],
+        n_act: usize,
+        n: usize,
+        h: usize,
+        share: f32,
+    ) {
+        for k in 0..n_act - 1 {
+            assert_eq!(planes[k * n + h].to_bits(), share.to_bits());
+            assert_eq!(planes[(2 * n_act - 1 + k) * n + h].to_bits(), share.to_bits());
+        }
+        for k in 0..n_act {
+            assert_eq!(planes[(n_act - 1 + k) * n + h].to_bits(), 0);
+            assert_eq!(strat[k * n + h].to_bits(), share.to_bits());
+        }
+    }
+
+    /// `set_equal_strats` on `pio_cfr`: an unlocked flop stores `1/n` and sets
+    /// every regret from action 0. A lock stays as it was. A zero combo-mask
+    /// byte takes that rewrite. A nonzero byte keeps the old regrets and the
+    /// old strategy. A lock with a mask still stays. A river OOP root whose
+    /// last child does not have OOP below IP stores the same rows for combo
+    /// indexes below the width. An IP river node is the mask fill. Every
+    /// planted QQ shares a tie, so each counter is 0: fronts are `1/(n-1)`,
+    /// the last strategy is the residual, front regrets stay the planted
+    /// numerator, and the last regret is 0.
+    #[test]
+    fn pio_cfr_equal_tree_stores_uniform_on_flop() {
+        let board = parse_board("Kc Qd 7h").unwrap();
+        let mut cfg = TreeConfig {
+            board,
+            pot: 100.0,
+            eff_stack: 100.0,
+            ..Default::default()
+        };
+        cfg.sizes[0][0].bet = vec![50.0, 100.0];
+        let oop = Range::parse("KK").unwrap();
+        let ip = Range::parse("QQ").unwrap();
+        let mut g = Game::new(cfg, [&oop, &ip]).unwrap();
+        let n = g.t.hands[0].len();
+        let n_act = 3;
+        let find = |hands: &[(u8, u8)], c1: u8, c2: u8| {
+            hands
+                .iter()
+                .position(|&h| h == (c1, c2) || h == (c2, c1))
+                .unwrap()
+        };
+        let kd_kh = find(&g.t.hands[0], 45, 46);
+        let kd_ks = find(&g.t.hands[0], 45, 47);
+        {
+            let Node::Action(a) = &mut g.root else {
+                panic!("root");
+            };
+            assert_eq!(a.actions.len(), n_act);
+            assert_eq!(a.board.len(), 3);
+            a.strat_sum.fill(0.2);
+            a.regrets.fill(4.0);
+            a.regrets[kd_kh] = 0.5;
+            a.regrets[kd_ks] = 0.0;
+            a.regrets[n + kd_ks] = -2.0;
+        }
+        pio_cfr_set_equal_tree(&mut g.root, &g.t.hands, false);
+        {
+            let Node::Action(a) = &g.root else {
+                panic!("root");
+            };
+            let share = 1.0f32 / 3.0;
+            let last = 1.0 - (share + share);
+            assert_ne!(last.to_bits(), share.to_bits());
+            for k in 0..2 {
+                assert_eq!(a.strat_sum[k * n + kd_kh].to_bits(), share.to_bits());
+                assert_eq!(a.strat_sum[k * n + kd_ks].to_bits(), share.to_bits());
+                assert_eq!(a.regrets[k * n + kd_kh].to_bits(), 0.5f32.to_bits());
+                assert_eq!(a.regrets[k * n + kd_ks].to_bits(), 1.0f32.to_bits());
+            }
+            assert_eq!(a.strat_sum[2 * n + kd_kh].to_bits(), last.to_bits());
+            assert_eq!(a.regrets[2 * n + kd_kh].to_bits(), 0.5f32.to_bits());
+            assert_eq!(a.regrets[2 * n + kd_ks].to_bits(), 1.0f32.to_bits());
+            let Node::Action(ipn) = &a.children[1] else {
+                panic!("bet child");
+            };
+            assert_eq!(ipn.board.len(), 3);
+            assert!(ipn.actions.len() >= 2);
+            let qh_qs = find(&g.t.hands[1], 42, 43);
+            let ip_share = 1.0f32 / ipn.actions.len() as f32;
+            assert_eq!(ipn.strat_sum[qh_qs].to_bits(), ip_share.to_bits());
+            assert_eq!(ipn.regrets[qh_qs].to_bits(), 1.0f32.to_bits());
+        }
+
+        {
+            let Node::Action(a) = &mut g.root else {
+                panic!("root");
+            };
+            a.locked = true;
+            a.strat_sum.fill(0.2);
+            a.regrets.fill(4.0);
+        }
+        pio_cfr_set_equal_tree(&mut g.root, &g.t.hands, false);
+        {
+            let Node::Action(a) = &g.root else {
+                panic!("root");
+            };
+            assert!(a.strat_sum.iter().all(|&x| x == 0.2));
+            assert!(a.regrets.iter().all(|&x| x == 4.0));
+        }
+
+        {
+            let Node::Action(a) = &mut g.root else {
+                panic!("root");
+            };
+            a.locked = false;
+            let mut mask = vec![1u8; NUM_COMBOS];
+            mask[combo_index(45, 46)] = 0;
+            a.combo_lock = Some(mask);
+            a.strat_sum.fill(0.2);
+            a.regrets.fill(4.0);
+            a.regrets[kd_kh] = 0.5;
+            a.regrets[kd_ks] = 0.0;
+        }
+        pio_cfr_set_equal_tree(&mut g.root, &g.t.hands, false);
+        {
+            let Node::Action(a) = &g.root else {
+                panic!("root");
+            };
+            let share = 1.0f32 / 3.0;
+            let last = 1.0 - (share + share);
+            for k in 0..2 {
+                assert_eq!(a.strat_sum[k * n + kd_kh].to_bits(), share.to_bits());
+                assert_eq!(a.regrets[k * n + kd_kh].to_bits(), 0.5f32.to_bits());
+                assert_eq!(a.strat_sum[k * n + kd_ks].to_bits(), 0.2f32.to_bits());
+            }
+            assert_eq!(a.strat_sum[2 * n + kd_kh].to_bits(), last.to_bits());
+            assert_eq!(a.regrets[2 * n + kd_kh].to_bits(), 0.5f32.to_bits());
+            assert_eq!(a.strat_sum[2 * n + kd_ks].to_bits(), 0.2f32.to_bits());
+            assert_eq!(a.regrets[kd_ks].to_bits(), 0.0f32.to_bits());
+            assert_eq!(a.regrets[n + kd_ks].to_bits(), 4.0f32.to_bits());
+            assert_eq!(a.regrets[2 * n + kd_ks].to_bits(), 4.0f32.to_bits());
+        }
+        {
+            let Node::Action(a) = &mut g.root else {
+                panic!("root");
+            };
+            a.locked = true;
+            a.strat_sum.fill(0.2);
+            a.regrets.fill(4.0);
+        }
+        pio_cfr_set_equal_tree(&mut g.root, &g.t.hands, false);
+        {
+            let Node::Action(a) = &g.root else {
+                panic!("root");
+            };
+            assert!(a.strat_sum.iter().all(|&x| x == 0.2));
+            assert!(a.regrets.iter().all(|&x| x == 4.0));
+        }
+
+        let river_board = parse_board("Kc Qd 7h 4s 2c").unwrap();
+        let mut river_cfg = TreeConfig {
+            board: river_board,
+            pot: 100.0,
+            eff_stack: 100.0,
+            ..Default::default()
+        };
+        river_cfg.sizes[0][2].bet = vec![50.0, 100.0];
+        let mut river = Game::new(river_cfg, [&oop, &ip]).unwrap();
+        let rn = river.t.hands[0].len();
+        let r_low = find(&river.t.hands[0], 45, 46);
+        let r_high = find(&river.t.hands[0], 45, 47);
+        assert!(combo_index(45, 46) < 1081);
+        assert!(combo_index(45, 47) >= 1081);
+        {
+            let Node::Action(a) = &mut river.root else {
+                panic!("river");
+            };
+            assert_eq!(a.board.len(), 5);
+            assert_eq!(a.player, 0);
+            assert!(a.actions.len() >= 3);
+            assert!(!river_equal_uses_mask(a.player, &a.children));
+            a.strat_sum.fill(0.2);
+            a.regrets.fill(4.0);
+            a.regrets[r_low] = 0.5;
+            a.regrets[r_high] = 0.25;
+            let Node::Action(ipn) = &mut a.children[1] else {
+                panic!("bet child");
+            };
+            assert_eq!(ipn.player, 1);
+            assert!(river_equal_uses_mask(ipn.player, &ipn.children));
+            ipn.strat_sum.fill(0.3);
+            ipn.regrets.fill(9.0);
+        }
+        pio_cfr_set_equal_tree(&mut river.root, &river.t.hands, false);
+        {
+            let Node::Action(a) = &river.root else {
+                panic!("river");
+            };
+            let share = 1.0f32 / a.actions.len() as f32;
+            let front = a.actions.len() - 1;
+            let last = 1.0 - share * front as f32;
+            for k in 0..front {
+                assert_eq!(a.strat_sum[k * rn + r_low].to_bits(), share.to_bits());
+                assert_eq!(a.strat_sum[k * rn + r_high].to_bits(), 0.2f32.to_bits());
+                assert_eq!(a.regrets[k * rn + r_low].to_bits(), 0.5f32.to_bits());
+            }
+            for k in 1..a.actions.len() {
+                assert_eq!(a.regrets[k * rn + r_high].to_bits(), 4.0f32.to_bits());
+            }
+            assert_eq!(a.strat_sum[front * rn + r_low].to_bits(), last.to_bits());
+            assert_eq!(a.strat_sum[front * rn + r_high].to_bits(), 0.2f32.to_bits());
+            assert_eq!(a.regrets[r_high].to_bits(), 0.25f32.to_bits());
+            let Node::Action(ipn) = &a.children[1] else {
+                panic!("bet child");
+            };
+            let ip_n = river.t.hands[1].len();
+            let ip_act = ipn.actions.len();
+            let share = 1.0f32 / (ip_act - 1) as f32;
+            let mut acc = 0.0f32;
+            for _ in 0..ip_act - 1 {
+                acc += share;
+            }
+            let last = 1.0 - acc;
+            for h in 0..ip_n {
+                for k in 0..ip_act - 1 {
+                    assert_eq!(ipn.strat_sum[k * ip_n + h].to_bits(), share.to_bits());
+                    assert_eq!(ipn.regrets[k * ip_n + h].to_bits(), 9.0f32.to_bits());
+                }
+                assert_eq!(ipn.strat_sum[(ip_act - 1) * ip_n + h].to_bits(), last.to_bits());
+                assert_eq!(ipn.regrets[(ip_act - 1) * ip_n + h].to_bits(), 0.0f32.to_bits());
+            }
+        }
+    }
+
+    /// Bit `0x2000` packs the same `1/n` fronts through `0x14014a630`.
+    /// Five actions make `1/5` miss the raw f32. Regrets stay the clear-arm
+    /// numerator. An IP river packs the unscaled `1/(n-1)` fronts.
+    #[test]
+    fn pio_cfr_equal_tree_small_strats_packs_the_front() {
+        let board = parse_board("Kc Qd 7h").unwrap();
+        let mut cfg = TreeConfig {
+            board,
+            pot: 100.0,
+            eff_stack: 100.0,
+            ..Default::default()
+        };
+        cfg.sizes[0][0].bet = vec![20.0, 40.0, 60.0, 80.0];
+        let oop = Range::parse("KK").unwrap();
+        let ip = Range::parse("QQ").unwrap();
+        let mut g = Game::new(cfg, [&oop, &ip]).unwrap();
+        let n = g.t.hands[0].len();
+        let kd_kh = g.t.hands[0]
+            .iter()
+            .position(|&h| h == (45, 46) || h == (46, 45))
+            .unwrap();
+        let n_act = {
+            let Node::Action(a) = &mut g.root else {
+                panic!("root");
+            };
+            assert_eq!(a.actions.len(), 5);
+            a.strat_sum.fill(0.2);
+            a.regrets.fill(4.0);
+            a.regrets[kd_kh] = 0.5;
+            a.actions.len()
+        };
+        pio_cfr_set_equal_tree(&mut g.root, &g.t.hands, true);
+        let share = 1.0f32 / n_act as f32;
+        let mut row = vec![share; n_act];
+        quantize_pio_cfr_small(&mut row);
+        assert_ne!(row[0].to_bits(), share.to_bits());
+        {
+            let Node::Action(a) = &g.root else {
+                panic!("root");
+            };
+            for k in 0..n_act {
+                assert_eq!(a.strat_sum[k * n + kd_kh].to_bits(), row[k].to_bits());
+                assert_eq!(a.regrets[k * n + kd_kh].to_bits(), 0.5f32.to_bits());
+            }
+        }
+
+        let river_board = parse_board("Kc Qd 7h 4s 2c").unwrap();
+        let mut river_cfg = TreeConfig {
+            board: river_board,
+            pot: 100.0,
+            eff_stack: 100.0,
+            ..Default::default()
+        };
+        river_cfg.sizes[0][2].bet = vec![50.0, 100.0];
+        let mut river = Game::new(river_cfg, [&oop, &ip]).unwrap();
+        {
+            let Node::Action(a) = &mut river.root else {
+                panic!("river");
+            };
+            assert_eq!(a.player, 0);
+            let Node::Action(ipn) = &mut a.children[1] else {
+                panic!("bet child");
+            };
+            assert_eq!(ipn.player, 1);
+            assert!(river_equal_uses_mask(ipn.player, &ipn.children));
+            ipn.strat_sum.fill(0.3);
+            ipn.regrets.fill(9.0);
+        }
+        pio_cfr_set_equal_tree(&mut river.root, &river.t.hands, true);
+        let Node::Action(a) = &river.root else {
+            panic!("river");
+        };
+        let Node::Action(ipn) = &a.children[1] else {
+            panic!("bet child");
+        };
+        let ip_n = river.t.hands[1].len();
+        let ip_act = ipn.actions.len();
+        let mut row = vec![1.0f32 / (ip_act - 1) as f32; ip_act];
+        quantize_pio_cfr_small(&mut row);
+        for h in 0..ip_n {
+            for k in 0..ip_act {
+                assert_eq!(ipn.strat_sum[k * ip_n + h].to_bits(), row[k].to_bits());
+            }
+            for k in 0..ip_act - 1 {
+                assert_eq!(ipn.regrets[k * ip_n + h].to_bits(), 9.0f32.to_bits());
+            }
+            assert_eq!(ipn.regrets[(ip_act - 1) * ip_n + h].to_bits(), 0.0f32.to_bits());
+        }
+    }
+
+    /// `set_equal_strats` on `original_pio`: an unlocked flop stores `1/n`
+    /// in the first actions and the residual in the last. A lock stays as
+    /// it was. A river OOP root on the uniform arm does the same for combo
+    /// indexes below the width. An IP river node is the mask fill. Every
+    /// planted QQ shares a tie, so each counter is 0: fronts are `1/(n-1)`
+    /// and the last strategy is the residual. Regrets stay.
+    #[test]
+    fn original_pio_equal_tree_stores_uniform_on_flop() {
+        let board = parse_board("Kc Qd 7h").unwrap();
+        let mut cfg = TreeConfig {
+            board,
+            pot: 100.0,
+            eff_stack: 100.0,
+            ..Default::default()
+        };
+        cfg.sizes[0][0].bet = vec![50.0, 100.0];
+        let oop = Range::parse("KK").unwrap();
+        let ip = Range::parse("QQ").unwrap();
+        let mut g = Game::new(cfg, [&oop, &ip]).unwrap();
+        let n = g.t.hands[0].len();
+        let find = |hands: &[(u8, u8)], c1: u8, c2: u8| {
+            hands
+                .iter()
+                .position(|&h| h == (c1, c2) || h == (c2, c1))
+                .unwrap()
+        };
+        let kd_kh = find(&g.t.hands[0], 45, 46);
+        let kd_ks = find(&g.t.hands[0], 45, 47);
+        {
+            let Node::Action(a) = &mut g.root else {
+                panic!("root");
+            };
+            assert_eq!(a.actions.len(), 3);
+            assert_eq!(a.board.len(), 3);
+            a.strat_sum.fill(0.2);
+            a.regrets.fill(4.0);
+        }
+        original_pio_set_equal_tree(&mut g.root, &g.t.hands, false);
+        {
+            let Node::Action(a) = &g.root else {
+                panic!("root");
+            };
+            let share = 1.0f32 / 3.0;
+            let last = 1.0 - (share + share);
+            assert_ne!(last.to_bits(), share.to_bits());
+            for h in [kd_kh, kd_ks] {
+                assert_eq!(a.strat_sum[h].to_bits(), share.to_bits());
+                assert_eq!(a.strat_sum[n + h].to_bits(), share.to_bits());
+                assert_eq!(a.strat_sum[2 * n + h].to_bits(), last.to_bits());
+            }
+            assert!(a.regrets.iter().all(|&x| x == 4.0));
+            let Node::Action(ipn) = &a.children[1] else {
+                panic!("bet child");
+            };
+            assert_eq!(ipn.board.len(), 3);
+            assert!(ipn.actions.len() >= 2);
+            let qh_qs = find(&g.t.hands[1], 42, 43);
+            let ip_share = 1.0f32 / ipn.actions.len() as f32;
+            let mut acc = 0.0f32;
+            for _ in 0..ipn.actions.len() - 1 {
+                acc += ip_share;
+            }
+            assert_eq!(ipn.strat_sum[qh_qs].to_bits(), ip_share.to_bits());
+            let ip_n = g.t.hands[1].len();
+            assert_eq!(
+                ipn.strat_sum[(ipn.actions.len() - 1) * ip_n + qh_qs].to_bits(),
+                (1.0 - acc).to_bits()
+            );
+        }
+
+        {
+            let Node::Action(a) = &mut g.root else {
+                panic!("root");
+            };
+            a.locked = true;
+            a.strat_sum.fill(0.2);
+        }
+        original_pio_set_equal_tree(&mut g.root, &g.t.hands, false);
+        {
+            let Node::Action(a) = &g.root else {
+                panic!("root");
+            };
+            assert!(a.strat_sum.iter().all(|&x| x == 0.2));
+            assert!(a.regrets.iter().all(|&x| x == 4.0));
+        }
+
+        {
+            let Node::Action(a) = &mut g.root else {
+                panic!("root");
+            };
+            a.locked = false;
+            let mut mask = vec![1u8; NUM_COMBOS];
+            mask[combo_index(45, 46)] = 0;
+            a.combo_lock = Some(mask);
+            a.strat_sum.fill(0.2);
+        }
+        original_pio_set_equal_tree(&mut g.root, &g.t.hands, false);
+        {
+            let Node::Action(a) = &g.root else {
+                panic!("root");
+            };
+            let share = 1.0f32 / 3.0;
+            let last = 1.0 - (share + share);
+            assert_eq!(a.strat_sum[kd_kh].to_bits(), share.to_bits());
+            assert_eq!(a.strat_sum[n + kd_kh].to_bits(), share.to_bits());
+            assert_eq!(a.strat_sum[2 * n + kd_kh].to_bits(), last.to_bits());
+            assert_eq!(a.strat_sum[kd_ks].to_bits(), 0.2f32.to_bits());
+            assert_eq!(a.strat_sum[n + kd_ks].to_bits(), 0.2f32.to_bits());
+            assert_eq!(a.strat_sum[2 * n + kd_ks].to_bits(), 0.2f32.to_bits());
+            assert!(a.regrets.iter().all(|&x| x == 4.0));
+        }
+        {
+            let Node::Action(a) = &mut g.root else {
+                panic!("root");
+            };
+            a.locked = true;
+            a.strat_sum.fill(0.2);
+        }
+        original_pio_set_equal_tree(&mut g.root, &g.t.hands, false);
+        {
+            let Node::Action(a) = &g.root else {
+                panic!("root");
+            };
+            assert!(a.strat_sum.iter().all(|&x| x == 0.2));
+        }
+
+        {
+            let Node::Action(a) = &mut g.root else {
+                panic!("root");
+            };
+            a.locked = false;
+            a.strat_sum.fill(0.2);
+        }
+        original_pio_set_equal_tree(&mut g.root, &g.t.hands, true);
+        {
+            let Node::Action(a) = &g.root else {
+                panic!("root");
+            };
+            let packed = original_pio_f16(1.0 / 3.0);
+            let rem = 1.0 - (packed + packed);
+            let last = if rem > 0.0 { rem } else { 0.0 };
+            assert_ne!(packed.to_bits(), (1.0f32 / 3.0).to_bits());
+            assert_eq!(a.strat_sum[kd_kh].to_bits(), packed.to_bits());
+            assert_eq!(a.strat_sum[n + kd_kh].to_bits(), packed.to_bits());
+            assert_eq!(a.strat_sum[2 * n + kd_kh].to_bits(), last.to_bits());
+            assert_eq!(a.strat_sum[kd_ks].to_bits(), 0.2f32.to_bits());
+            assert_eq!(a.strat_sum[n + kd_ks].to_bits(), 0.2f32.to_bits());
+            assert_eq!(a.strat_sum[2 * n + kd_ks].to_bits(), 0.2f32.to_bits());
+        }
+
+        let river_board = parse_board("Kc Qd 7h 4s 2c").unwrap();
+        let mut river_cfg = TreeConfig {
+            board: river_board,
+            pot: 100.0,
+            eff_stack: 100.0,
+            ..Default::default()
+        };
+        river_cfg.sizes[0][2].bet = vec![50.0, 100.0];
+        let mut river = Game::new(river_cfg, [&oop, &ip]).unwrap();
+        let rn = river.t.hands[0].len();
+        let r_low = find(&river.t.hands[0], 45, 46);
+        let r_high = find(&river.t.hands[0], 45, 47);
+        assert!(combo_index(45, 46) < 1081);
+        assert!(combo_index(45, 47) >= 1081);
+        {
+            let Node::Action(a) = &mut river.root else {
+                panic!("river");
+            };
+            assert_eq!(a.board.len(), 5);
+            assert_eq!(a.player, 0);
+            assert!(a.actions.len() >= 3);
+            assert!(!river_equal_uses_mask(a.player, &a.children));
+            a.strat_sum.fill(0.2);
+            a.regrets.fill(7.0);
+            let Node::Action(ipn) = &mut a.children[1] else {
+                panic!("bet child");
+            };
+            assert_eq!(ipn.player, 1);
+            assert!(river_equal_uses_mask(ipn.player, &ipn.children));
+            ipn.strat_sum.fill(0.3);
+            ipn.regrets.fill(9.0);
+        }
+        original_pio_set_equal_tree(&mut river.root, &river.t.hands, false);
+        {
+            let Node::Action(a) = &river.root else {
+                panic!("river");
+            };
+            let share = 1.0f32 / a.actions.len() as f32;
+            let front = a.actions.len() - 1;
+            let last = 1.0 - share * front as f32;
+            for k in 0..front {
+                assert_eq!(a.strat_sum[k * rn + r_low].to_bits(), share.to_bits());
+                assert_eq!(a.strat_sum[k * rn + r_high].to_bits(), 0.2f32.to_bits());
+            }
+            assert_eq!(a.strat_sum[front * rn + r_low].to_bits(), last.to_bits());
+            assert_eq!(a.strat_sum[front * rn + r_high].to_bits(), 0.2f32.to_bits());
+            assert!(a.regrets.iter().all(|&x| x == 7.0));
+            let Node::Action(ipn) = &a.children[1] else {
+                panic!("bet child");
+            };
+            let ip_n = river.t.hands[1].len();
+            let ip_act = ipn.actions.len();
+            let share = 1.0f32 / (ip_act - 1) as f32;
+            let mut acc = 0.0f32;
+            for _ in 0..ip_act - 1 {
+                acc += share;
+            }
+            let last = 1.0 - acc;
+            for h in 0..ip_n {
+                for k in 0..ip_act - 1 {
+                    assert_eq!(ipn.strat_sum[k * ip_n + h].to_bits(), share.to_bits());
+                }
+                assert_eq!(ipn.strat_sum[(ip_act - 1) * ip_n + h].to_bits(), last.to_bits());
+            }
+            assert!(ipn.regrets.iter().all(|&x| x == 9.0));
+        }
+    }
+
+    /// A nonzero removal counter stores `1/n` on every row. KdKs is past
+    /// combo 1080 and still takes the zero-counter store.
+    #[test]
+    fn river_mask_blend_counts_the_shared_king() {
+        let board = parse_board("Kc Qd 7h 4s 2c").unwrap();
+        let mut cfg = TreeConfig {
+            board,
+            pot: 100.0,
+            eff_stack: 100.0,
+            ..Default::default()
+        };
+        cfg.sizes[0][2].bet = vec![50.0, 100.0];
+        let oop = Range::parse("AA").unwrap();
+        let ip = Range::parse("KdKh,KdKs,KsQc,KdQc").unwrap();
+        let mut river = Game::new(cfg.clone(), [&oop, &ip]).unwrap();
+        let find = |hands: &[(u8, u8)], c1: u8, c2: u8| {
+            hands
+                .iter()
+                .position(|&h| h == (c1, c2) || h == (c2, c1))
+                .unwrap()
+        };
+        let kd_kh = find(&river.t.hands[1], 45, 46);
+        let kd_ks = find(&river.t.hands[1], 45, 47);
+        let kd_qc = find(&river.t.hands[1], 45, 40);
+        let ks_qc = find(&river.t.hands[1], 47, 40);
+        assert!(combo_index(45, 47) >= 1081);
+        {
+            let Node::Action(a) = &mut river.root else {
+                panic!("river");
+            };
+            let Node::Action(ipn) = &mut a.children[1] else {
+                panic!("bet child");
+            };
+            assert_eq!(ipn.player, 1);
+            assert!(river_equal_uses_mask(ipn.player, &ipn.children));
+            ipn.strat_sum.fill(0.3);
+            ipn.regrets.fill(9.0);
+        }
+        pio_cfr_set_equal_tree(&mut river.root, &river.t.hands, false);
+        {
+            let Node::Action(a) = &river.root else {
+                panic!("river");
+            };
+            let Node::Action(ipn) = &a.children[1] else {
+                panic!("bet child");
+            };
+            let n = river.t.hands[1].len();
+            let n_act = ipn.actions.len();
+            let nm1 = 1.0f32 / (n_act - 1) as f32;
+            let mut acc_nm1 = 0.0f32;
+            for _ in 0..n_act - 1 {
+                acc_nm1 += nm1;
+            }
+            let last_nm1 = 1.0 - acc_nm1;
+            let share = 1.0f32 / n_act as f32;
+            let mut acc_n = 0.0f32;
+            for _ in 0..n_act - 1 {
+                acc_n += share;
+            }
+            let last_n = 1.0 - acc_n;
+            for h in [kd_kh, kd_ks, kd_qc] {
+                for k in 0..n_act - 1 {
+                    assert_eq!(ipn.strat_sum[k * n + h].to_bits(), nm1.to_bits());
+                    assert_eq!(ipn.regrets[k * n + h].to_bits(), 9.0f32.to_bits());
+                }
+                assert_eq!(ipn.strat_sum[(n_act - 1) * n + h].to_bits(), last_nm1.to_bits());
+                assert_eq!(ipn.regrets[(n_act - 1) * n + h].to_bits(), 0.0f32.to_bits());
+            }
+            for k in 0..n_act - 1 {
+                assert_eq!(ipn.strat_sum[k * n + ks_qc].to_bits(), share.to_bits());
+                assert_eq!(ipn.regrets[k * n + ks_qc].to_bits(), 9.0f32.to_bits());
+            }
+            assert_eq!(ipn.strat_sum[(n_act - 1) * n + ks_qc].to_bits(), last_n.to_bits());
+            assert_eq!(ipn.regrets[(n_act - 1) * n + ks_qc].to_bits(), 9.0f32.to_bits());
+        }
+
+        let mut flag0 = Game::new(cfg, [&oop, &ip]).unwrap();
+        {
+            let Node::Action(a) = &mut flag0.root else {
+                panic!("river");
+            };
+            let Node::Action(ipn) = &mut a.children[1] else {
+                panic!("bet child");
+            };
+            ipn.strat_sum.fill(0.3);
+            ipn.regrets.fill(9.0);
+        }
+        original_pio_set_equal_tree(&mut flag0.root, &flag0.t.hands, false);
+        {
+            let Node::Action(a) = &flag0.root else {
+                panic!("river");
+            };
+            let Node::Action(ipn) = &a.children[1] else {
+                panic!("bet child");
+            };
+            let n = flag0.t.hands[1].len();
+            let n_act = ipn.actions.len();
+            let nm1 = 1.0f32 / (n_act - 1) as f32;
+            let mut acc_nm1 = 0.0f32;
+            for _ in 0..n_act - 1 {
+                acc_nm1 += nm1;
+            }
+            let share = 1.0f32 / n_act as f32;
+            let mut acc_n = 0.0f32;
+            for _ in 0..n_act - 1 {
+                acc_n += share;
+            }
+            for h in [kd_kh, kd_ks, kd_qc] {
+                for k in 0..n_act - 1 {
+                    assert_eq!(ipn.strat_sum[k * n + h].to_bits(), nm1.to_bits());
+                }
+                assert_eq!(
+                    ipn.strat_sum[(n_act - 1) * n + h].to_bits(),
+                    (1.0 - acc_nm1).to_bits()
+                );
+            }
+            for k in 0..n_act - 1 {
+                assert_eq!(ipn.strat_sum[k * n + ks_qc].to_bits(), share.to_bits());
+            }
+            assert_eq!(
+                ipn.strat_sum[(n_act - 1) * n + ks_qc].to_bits(),
+                (1.0 - acc_n).to_bits()
+            );
+            assert!(ipn.regrets.iter().all(|&x| x == 9.0));
+        }
+    }
+
+    /// Locking the root freezes its regrets. The IP node after a check keeps moving.
+    #[test]
+    fn lock_freezes_the_acting_node() {
+        let board = parse_board("Kc Qd 7h 4s 2c").unwrap();
+        let mut cfg = TreeConfig {
+            board,
+            pot: 100.0,
+            eff_stack: 100.0,
+            ..Default::default()
+        };
+        cfg.sizes[0][2].bet = vec![100.0];
+        cfg.sizes[1][2].bet = vec![100.0];
+        let oop = Range::parse("KK").unwrap();
+        let ip = Range::parse("QQ").unwrap();
+        let mut g = Game::new(cfg, [&oop, &ip]).unwrap();
+        for _ in 0..3 {
+            g.iterate();
+        }
+        let (frozen, before_ip) = {
+            let Node::Action(root) = &g.root else {
+                panic!("root")
+            };
+            let Node::Action(ipn) = &root.children[0] else {
+                panic!("ip")
+            };
+            (root.regrets.clone(), ipn.regrets.clone())
+        };
+        {
+            let Node::Action(root) = &mut g.root else {
+                panic!("root")
+            };
+            root.locked = true;
+        }
+        for _ in 0..5 {
+            g.iterate();
+        }
+        let Node::Action(root) = &g.root else {
+            panic!("root")
+        };
+        assert_eq!(root.regrets, frozen);
+        let Node::Action(ipn) = &root.children[0] else {
+            panic!("ip")
+        };
+        assert_ne!(ipn.regrets, before_ip);
+    }
+
+    #[test]
+    fn halfword_round_trip_of_the_even_row() {
+        let (word, byte) = encode_pair(0.5, 0.5);
+        assert_eq!((word, byte), (65535, 0));
+        let (w0, w1) = decode_pair(word, byte);
+        assert!(
+            (w0 - 0.5).abs() < 1e-5 && (w1 - 0.5).abs() < 1e-5,
+            "{w0} {w1}"
+        );
+        assert_eq!(pack_half(0.0), 0);
+        assert_eq!(unpack_half(0), 0.0);
+        assert_eq!(v4_slots(1.0), (0.0, f32::from_bits(0x3e75c28f)));
+        assert_eq!(v4_slots(30.0), (1.0, f32::from_bits(0x3e75c28f)));
+        assert_eq!(v4_slots(30.25), (1.0, f32::from_bits(0x3df5c28f)));
+        let even = encode3([
+            f32::from_bits(0x3eaaaaab),
+            f32::from_bits(0x3eaaaaab),
+            f32::from_bits(0x3eaaaaab),
+        ]);
+        assert_eq!(even.2, 0);
+        assert_eq!(even.0, even.1);
+        let back = decode3(even.0, even.1, even.2);
+        for w in back {
+            assert!((w - 1.0 / 3.0).abs() < 1e-3, "{w}");
+        }
+        let (a, b, byte) = encode3([0.2, 0.5, 0.3]);
+        assert_eq!(byte, 1);
+        let got = decode3(a, b, byte);
+        assert!((got[0] - 0.2).abs() < 1e-3, "{}", got[0]);
+        assert!((got[1] - 0.5).abs() < 1e-3, "{}", got[1]);
+        assert!((got[2] - 0.3).abs() < 1e-3, "{}", got[2]);
+        let (a, b, byte) = encode3([0.2, 0.3, 0.5]);
+        assert_eq!(byte, 2);
+        let got = decode3(a, b, byte);
+        assert!((got[2] - 0.5).abs() < 1e-3, "{}", got[2]);
+        let even4 = [
+            f32::from_bits(0x3e800000),
+            f32::from_bits(0x3e800000),
+            f32::from_bits(0x3e800000),
+            f32::from_bits(0x3e800000),
+        ];
+        let mut words = [0u16; 3];
+        let byte = encode_wide(&even4, &mut words);
+        assert_eq!(byte, 0);
+        assert_eq!(words[0], words[1]);
+        assert_eq!(words[1], words[2]);
+        let mut back = [0.0f32; 4];
+        decode_wide(&words, byte, &mut back);
+        for w in &back {
+            assert!((w - 0.25).abs() < 1e-3, "{w}");
+        }
+        let tilted = [0.1, 0.4, 0.2, 0.3];
+        let byte = encode_wide(&tilted, &mut words);
+        assert_eq!(byte, 1);
+        decode_wide(&words, byte, &mut back);
+        assert!((back[1] - 0.4).abs() < 1e-3, "{}", back[1]);
+        assert!((back[0] - 0.1).abs() < 1e-3, "{}", back[0]);
+        let even5 = [0.2f32; 5];
+        let mut words5 = [0u16; 4];
+        let byte = encode_wide(&even5, &mut words5);
+        assert_eq!(byte, 0);
+        let mut back5 = [0.0f32; 5];
+        decode_wide(&words5, byte, &mut back5);
+        for w in &back5 {
+            assert!((w - 0.2).abs() < 1e-3, "{w}");
+        }
+    }
+
+    /// River KK vs QQ, one pot-sized bet. The front row moves on the first
+    /// iteration: KK prefers the bet, QQ prefers the fold. Regrets stay zero.
+    /// A locked root keeps the row it had.
+    #[test]
+    fn v4_small_bets_the_nuts_and_folds() {
+        let board = parse_board("Kc Qd 7h 4s 2c").unwrap();
+        let mut cfg = TreeConfig {
+            board,
+            pot: 100.0,
+            eff_stack: 100.0,
+            ..Default::default()
+        };
+        cfg.sizes[0][2].bet = vec![100.0];
+        cfg.sizes[1][2].bet = vec![100.0];
+        let oop = Range::parse("KK").unwrap();
+        let ip = Range::parse("QQ").unwrap();
+        let mut g = Game::new(cfg, [&oop, &ip]).unwrap();
+        g.iterate_v4_small();
+        let (bet, fold) = {
+            let Node::Action(root) = &g.root else {
+                panic!("root")
+            };
+            assert!(root.regrets.iter().all(|&r| r == 0.0));
+            let bet = mean_row(&root.strat_sum, 1, root.actions.len());
+            let Node::Action(ipn) = &root.children[1] else {
+                panic!("bet child")
+            };
+            assert!(matches!(
+                ipn.actions.first(),
+                Some(crate::tree::Action::Fold)
+            ));
+            let fold = mean_row(&ipn.strat_sum, 0, ipn.actions.len());
+            (bet, fold)
+        };
+        assert!(bet > 0.6, "bet {bet}");
+        assert!(fold > 0.6, "fold {fold}");
+        for _ in 0..20 {
+            g.iterate_v4_small();
+        }
+        let frozen = {
+            let Node::Action(root) = &g.root else {
+                panic!("root")
+            };
+            assert!(root.regrets.iter().all(|&r| r == 0.0));
+            let bet = mean_row(&root.strat_sum, 1, root.actions.len());
+            assert!(bet > 0.8, "bet after 21 {bet}");
+            root.strat_sum.clone()
+        };
+        {
+            let Node::Action(root) = &mut g.root else {
+                panic!("root")
+            };
+            root.locked = true;
+        }
+        let ip_before = {
+            let Node::Action(root) = &g.root else {
+                panic!("root")
+            };
+            let Node::Action(ipn) = &root.children[1] else {
+                panic!("ip")
+            };
+            ipn.v4.as_ref().unwrap().bf.clone()
+        };
+        for _ in 0..4 {
+            g.iterate_v4_small();
+        }
+        let Node::Action(root) = &g.root else {
+            panic!("root")
+        };
+        assert_eq!(root.strat_sum, frozen);
+        let Node::Action(ipn) = &root.children[1] else {
+            panic!("ip")
+        };
+        assert_ne!(ipn.v4.as_ref().unwrap().bf, ip_before);
+        let fold = mean_row(&ipn.strat_sum, 0, ipn.actions.len());
+        assert!(fold > 0.8, "fold after 21 {fold}");
+    }
+
+    /// A check incentive of 10_000 is added onto the check lane before the
+    /// packed update, so the root leaves the pure bet.
+    #[test]
+    fn v4_small_check_incentive_moves_off_the_bet() {
+        let board = parse_board("Kc Qd 7h 4s 2c").unwrap();
+        let mut cfg = TreeConfig {
+            board,
+            pot: 100.0,
+            eff_stack: 100.0,
+            ..Default::default()
+        };
+        cfg.sizes[0][2].bet = vec![100.0];
+        cfg.sizes[1][2].bet = vec![100.0];
+        let oop = Range::parse("KK").unwrap();
+        let ip = Range::parse("QQ").unwrap();
+        let mut plain = Game::new(cfg.clone(), [&oop, &ip]).unwrap();
+        plain.iterate_v4_small();
+        let bet0 = {
+            let Node::Action(root) = &plain.root else {
+                panic!("root")
+            };
+            mean_row(&root.strat_sum, 1, root.actions.len())
+        };
+        let mut g = Game::new(cfg, [&oop, &ip]).unwrap();
+        {
+            let Node::Action(root) = &mut g.root else {
+                panic!("root")
+            };
+            root.incentives = Some(vec![10_000.0, 0.0]);
+        }
+        g.iterate_v4_small();
+        let Node::Action(root) = &g.root else {
+            panic!("root")
+        };
+        assert!(root.regrets.iter().all(|&r| r == 0.0));
+        let bet = mean_row(&root.strat_sum, 1, root.actions.len());
+        assert!(bet < bet0, "check bonus left the bet at {bet} (was {bet0})");
+        assert!(bet < 0.5, "check bonus bet {bet}");
+    }
+
+    /// The `pio_cfr` hand step. `t < 25` clamps at 0.15 pot, `25 <= t < 75`
+    /// at 0.35 pot, and `t >= 75` does not clamp. A zero side-weight sum is
+    /// uniform. A zero stored row plays the last action.
+    #[test]
+    fn pio_cfr_hand_matches_the_cap_and_the_alt() {
+        let mut reg = [0.0f32; 2];
+        let mut strat = [0.0f32; 2];
+        let lo = f32::from_bits(0x3e19999a);
+        let hi = f32::from_bits(0x3eb33333);
+        pio_cfr_hand(&[0.0, 0.0], &[100.0, 0.0], 0.0, 1, 100.0, 1.0, &mut reg, &mut strat);
+        assert_eq!(reg[0], lo * 100.0);
+        assert_eq!(reg[1], 0.0);
+        assert_eq!(strat, [1.0, 0.0]);
+        pio_cfr_hand(&[0.0, 0.0], &[100.0, 0.0], 0.0, 24, 100.0, 1.0, &mut reg, &mut strat);
+        assert_eq!(reg[0], lo * 100.0);
+        pio_cfr_hand(&[0.0, 0.0], &[100.0, 0.0], 0.0, 25, 100.0, 1.0, &mut reg, &mut strat);
+        assert_eq!(reg[0], hi * 100.0);
+        pio_cfr_hand(&[0.0, 0.0], &[100.0, 0.0], 0.0, 30, 100.0, 1.0, &mut reg, &mut strat);
+        assert_eq!(reg[0], hi * 100.0);
+        pio_cfr_hand(&[0.0, 0.0], &[100.0, 0.0], 0.0, 74, 100.0, 1.0, &mut reg, &mut strat);
+        assert_eq!(reg[0], hi * 100.0);
+        pio_cfr_hand(&[0.0, 0.0], &[100.0, -100.0], 0.0, 75, 100.0, 1.0, &mut reg, &mut strat);
+        assert_eq!(reg[0], 100.0);
+        assert_eq!(reg[1], 0.0);
+        assert_eq!(strat, [1.0, 0.0]);
+        pio_cfr_hand(&[0.0, 0.0], &[100.0, -100.0], 0.0, 80, 100.0, 1.0, &mut reg, &mut strat);
+        assert_eq!(reg[0], 100.0);
+        let alt = 100.0 + f32::from_bits(0x3d99999a) * 100.0;
+        assert!((alt - 107.5).abs() < 1e-3, "{alt}");
+        pio_cfr_hand(&[0.0, 0.0], &[0.0, 0.0], 0.0, 80, 100.0, 1.0, &mut reg, &mut strat);
+        assert_eq!(reg, [0.0, 0.0]);
+        assert_eq!(strat, [0.5, 0.5]);
+        pio_cfr_hand(&[-4.0, 2.0], &[0.0, 0.0], 0.0, 80, 100.0, 1.0, &mut reg, &mut strat);
+        assert_eq!(reg[0], 0.0);
+        assert_eq!(reg[1], 2.0);
+        let played = pio_cfr_played(&[0.0, 0.0, 0.0, 0.0], 2, 2, false);
+        assert_eq!(played, vec![0.0, 0.0, 1.0, 1.0]);
+        let floored = pio_cfr_played(&[1.2, 9.0], 2, 1, true);
+        assert_eq!(floored, vec![1.2, 0.0]);
+        let open = pio_cfr_played(&[1.2, 9.0], 2, 1, false);
+        assert!(open[1] < 0.0);
+    }
+
+    /// `small_strats on` stores `trunc(x * 65520)` and plays the expansion.
+    /// The first pass still sees the zero row, so the regrets match the
+    /// full-precision pass and the stored rows are that result packed.
+    #[test]
+    fn pio_cfr_small_strats_packs_the_stored_row() {
+        let y = {
+            let packed = (0.5f32 * f32::from_bits(0x477f_f000)).trunc() as i32 as u16;
+            (packed as f32) * f32::from_bits(0x3780_0801)
+        };
+        let mut row = [0.5f32, 0.5];
+        quantize_pio_cfr_small(&mut row);
+        assert_eq!(row[0].to_bits(), y.to_bits());
+        let rem = 1.0 - y;
+        assert_eq!(row[1].to_bits(), rem.max(0.0).to_bits());
+        assert_eq!(y.to_bits(), 0.5f32.to_bits());
+        let mut odd = [0.1f32, 0.2, 0.7];
+        quantize_pio_cfr_small(&mut odd);
+        assert_ne!(odd[0].to_bits(), 0.1f32.to_bits());
+        assert_eq!(odd[0].to_bits(), 0x3dcc_ccce);
+
+        let board = parse_board("Kc Qd 7h 4s 2c").unwrap();
+        let mut cfg = TreeConfig {
+            board,
+            pot: 100.0,
+            eff_stack: 100.0,
+            ..Default::default()
+        };
+        cfg.sizes[0][2].bet = vec![100.0];
+        cfg.sizes[1][2].bet = vec![100.0];
+        let oop = Range::parse("KK").unwrap();
+        let ip = Range::parse("QQ").unwrap();
+        let mut full = Game::new(cfg.clone(), [&oop, &ip]).unwrap();
+        let mut small = Game::new(cfg, [&oop, &ip]).unwrap();
+        full.iterate_pio_cfr();
+        small.iterate_pio_cfr_mode(true);
+        let Node::Action(a) = &full.root else { panic!("root") };
+        let Node::Action(b) = &small.root else { panic!("root") };
+        assert_eq!(a.regrets, b.regrets);
+        let n_act = a.actions.len();
+        let n = a.strat_sum.len() / n_act;
+        for h in 0..n {
+            let mut packed = vec![0.0f32; n_act];
+            for i in 0..n_act {
+                packed[i] = a.strat_sum[i * n + h];
+            }
+            quantize_pio_cfr_small(&mut packed);
+            for i in 0..n_act {
+                assert_eq!(
+                    b.strat_sum[i * n + h].to_bits(),
+                    packed[i].to_bits(),
+                    "action {i} hand {h}"
+                );
+            }
+        }
+    }
+
+    /// River KK vs QQ, all-in. A zero row plays the last action, so the first
+    /// pass calls and bets. QQ then folds and checks back, and both of KK's
+    /// lines win the same pot, so the root regret stays 0 and the stored bet
+    /// stays `1/2`. The fold regret still moves on a locked node. The first
+    /// cap is `0.15 * pot * mass`, and the three KK combos are each halved
+    /// by that `1/2`, so the mass on a QQ combo is `1.5`.
+    #[test]
+    fn pio_cfr_bets_the_nuts_and_folds() {
+        let board = parse_board("Kc Qd 7h 4s 2c").unwrap();
+        let mut cfg = TreeConfig {
+            board,
+            pot: 100.0,
+            eff_stack: 100.0,
+            ..Default::default()
+        };
+        cfg.sizes[0][2].bet = vec![100.0];
+        cfg.sizes[1][2].bet = vec![100.0];
+        let oop = Range::parse("KK").unwrap();
+        let ip = Range::parse("QQ").unwrap();
+        let mut g = Game::new(cfg, [&oop, &ip]).unwrap();
+        {
+            let Node::Action(root) = &mut g.root else {
+                panic!("root")
+            };
+            root.locked = true;
+            let Node::Action(ipn) = &mut root.children[1] else {
+                panic!("bet child")
+            };
+            ipn.locked = true;
+        }
+        for _ in 0..40 {
+            g.iterate_pio_cfr();
+        }
+        assert_eq!(g.iteration, 40);
+        let Node::Action(root) = &g.root else {
+            panic!("root")
+        };
+        assert!(root.locked);
+        assert!(root.regrets.iter().all(|&r| r == 0.0));
+        let n = root.regrets.len() / root.actions.len();
+        for h in 0..n {
+            let mut sum = 0.0f32;
+            for a in 0..root.actions.len() {
+                sum += root.strat_sum[a * n + h];
+            }
+            assert!((sum - 1.0).abs() < 1e-5, "row {h} sums to {sum}");
+        }
+        let bet = mean_row(&root.strat_sum, 1, root.actions.len());
+        assert!((bet - 0.5).abs() < 1e-5, "bet {bet}");
+        let Node::Action(ipn) = &root.children[1] else {
+            panic!("bet child")
+        };
+        assert!(ipn.locked);
+        assert!(matches!(ipn.actions.first(), Some(crate::tree::Action::Fold)));
+        let fold = mean_row(&ipn.strat_sum, 0, ipn.actions.len());
+        assert!((fold - 1.0).abs() < 1e-5, "fold {fold}");
+        let nh = ipn.regrets.len() / ipn.actions.len();
+        let cap = f32::from_bits(0x3e19999a) * 100.0 * 1.5;
+        for h in 0..nh {
+            assert_eq!(ipn.regrets[h], cap);
+            assert_eq!(ipn.regrets[nh + h], 0.0);
+        }
+        assert!(ipn.regrets.iter().all(|&r| r >= 0.0));
+        let Node::Action(chk) = &root.children[0] else {
+            panic!("check child")
+        };
+        let check = mean_row(&chk.strat_sum, 0, chk.actions.len());
+        assert!((check - 1.0).abs() < 1e-5, "check back {check}");
+    }
+
+    /// A facing call incentive moves the call. The same matchup is what a
+    /// check node leaves in the buffer, so a large check incentive moves
+    /// the unfaced root off the pure bet a zero row plays.
+    #[test]
+    fn pio_cfr_facing_incentive_moves_the_call() {
+        let board = parse_board("Kc Qd 7h 4s 2c").unwrap();
+        let mut cfg = TreeConfig {
+            board,
+            pot: 100.0,
+            eff_stack: 100.0,
+            ..Default::default()
+        };
+        cfg.sizes[0][2].bet = vec![100.0];
+        cfg.sizes[1][2].bet = vec![100.0];
+        let oop = Range::parse("KK").unwrap();
+        let ip = Range::parse("QQ").unwrap();
+        let once = |call_bonus: Option<f32>, root_bonus: Option<f32>| {
+            let mut g = Game::new(cfg.clone(), [&oop, &ip]).unwrap();
+            {
+                let Node::Action(root) = &mut g.root else {
+                    panic!("root")
+                };
+                if let Some(b) = root_bonus {
+                    root.incentives = Some(vec![0.0, b]);
+                }
+                let Node::Action(ipn) = &mut root.children[1] else {
+                    panic!("bet child")
+                };
+                assert!(matches!(ipn.actions.first(), Some(crate::tree::Action::Fold)));
+                if let Some(b) = call_bonus {
+                    ipn.incentives = Some(vec![0.0, b]);
+                }
+            }
+            g.iterate_pio_cfr();
+            let Node::Action(root) = &g.root else {
+                panic!("root")
+            };
+            let bet = mean_row(&root.strat_sum, 1, root.actions.len());
+            let Node::Action(ipn) = &root.children[1] else {
+                panic!("bet child")
+            };
+            let call = mean_row(&ipn.strat_sum, 1, ipn.actions.len());
+            (bet, call)
+        };
+        let (bet0, call0) = once(None, None);
+        let (bet_root, call_root) = once(None, Some(8.0));
+        // A zero row plays the call. The showdown loss is larger than a +80
+        // bonus, so the update stores a pure fold. +120 covers that loss,
+        // both side weights stay 0, and the row becomes 1/2.
+        let (_, call_low) = once(Some(80.0), None);
+        let (_, call_hi) = once(Some(120.0), None);
+        let (_, call_neg) = once(Some(-50.0), None);
+        assert_eq!(call0, 0.0);
+        assert_eq!(call_low, 0.0);
+        assert!((call_hi - 0.5).abs() < 1e-6, "call {call_hi}");
+        assert_eq!(call_neg, 0.0);
+        // +8 on the bet does not pull a pure-bet row off the last action.
+        // The child walk finishes before the root add, so the call is unchanged.
+        assert_eq!(bet_root.to_bits(), bet0.to_bits());
+        assert_eq!(call_root.to_bits(), call0.to_bits());
+        let mut gcheck = Game::new(cfg.clone(), [&oop, &ip]).unwrap();
+        {
+            let Node::Action(root) = &mut gcheck.root else {
+                panic!("root")
+            };
+            root.incentives = Some(vec![10_000.0, 0.0]);
+        }
+        gcheck.iterate_pio_cfr();
+        let Node::Action(root) = &gcheck.root else {
+            panic!("root")
+        };
+        let bet_moved = mean_row(&root.strat_sum, 1, root.actions.len());
+        assert!(bet_moved < bet0, "check bonus left the bet at {bet_moved}");
+        let mut g = Game::new(cfg, [&oop, &ip]).unwrap();
+        {
+            let Node::Action(root) = &mut g.root else {
+                panic!("root")
+            };
+            let Node::Action(ipn) = &mut root.children[1] else {
+                panic!("bet child")
+            };
+            ipn.incentives = Some(vec![0.0, 120.0]);
+        }
+        g.iterate_pio_cfr();
+        g.iterate_pio_cfr();
+        let Node::Action(root) = &g.root else {
+            panic!("root")
+        };
+        let Node::Action(ipn) = &root.children[1] else {
+            panic!("bet child")
+        };
+        let call2 = mean_row(&ipn.strat_sum, 1, ipn.actions.len());
+        assert!(call2 > 0.5, "second pass {call2}");
+    }
+
+    /// The blend. A reach at or below f64 `5e-5` leaves the row alone. A larger
+    /// reach moves the stored front toward the positive part and rebuilds the
+    /// last action as the residual.
+    #[test]
+    fn original_pio_hand_blends_toward_the_better_action() {
+        let mut s = [0.0f32; 2];
+        original_pio_hand(&[0.25, 0.0], &[0.0, 10.0], 1.0, 0.5, &mut s);
+        assert_eq!(s[0].to_bits(), 0x3d99999a);
+        assert_eq!(s[1].to_bits(), 0x3f6ccccd);
+        original_pio_hand(&[0.25, 0.0], &[0.0, 10.0], 1e-8, 0.5, &mut s);
+        assert_eq!(s[0].to_bits(), 0.25f32.to_bits());
+        assert_eq!(s[1].to_bits(), 0.75f32.to_bits());
+        let mut t = [0.0f32; 3];
+        original_pio_hand(&[0.5, 0.5, 0.0], &[3.0, 1.0, 0.0], 2.0, 0.25, &mut t);
+        assert_eq!(t[0].to_bits(), 0x3f1c11f7);
+        assert_eq!(t[1].to_bits(), 0x3ec7dc12);
+        assert_eq!(t[2].to_bits(), 0);
+    }
+
+    /// River KK vs QQ. Zeros are filled with `1/n` and then the blend runs, so
+    /// one pass is not the pure last action `pio_cfr` plays from zeros.
+    #[test]
+    fn original_pio_inits_uniform_then_blends() {
+        let board = parse_board("Kc Qd 7h 4s 2c").unwrap();
+        let mut cfg = TreeConfig {
+            board,
+            pot: 100.0,
+            eff_stack: 100.0,
+            ..Default::default()
+        };
+        cfg.sizes[0][2].bet = vec![100.0];
+        cfg.sizes[1][2].bet = vec![100.0];
+        let oop = Range::parse("KK").unwrap();
+        let ip = Range::parse("QQ").unwrap();
+        let mut g = Game::new(cfg, [&oop, &ip]).unwrap();
+        g.iterate_original_pio();
+        assert_eq!(g.iteration, 1);
+        let Node::Action(root) = &g.root else {
+            panic!("root")
+        };
+        assert!(root.regrets.iter().all(|&r| r == 0.0));
+        let bet = mean_row(&root.strat_sum, 1, root.actions.len());
+        assert!(bet > 0.1 && bet < 0.9, "bet {bet}");
+        assert!((bet - 0.5).abs() > 1e-4, "bet stayed uniform {bet}");
+        let n = root.strat_sum.len() / root.actions.len();
+        for h in 0..n {
+            let mut sum = 0.0f32;
+            for a in 0..root.actions.len() {
+                sum += root.strat_sum[a * n + h];
+            }
+            assert!((sum - 1.0).abs() < 1e-5, "row {h} sums to {sum}");
+        }
+    }
+
+    /// `small_strats on` packs each front probability through the biased
+    /// float16 map. `0.5` and `1` survive. `0.3` does not, and a second
+    /// pack leaves it there. One river pass plays the same uniform `1/2`
+    /// as the full-precision walk, then stores the packed blend.
+    #[test]
+    fn original_pio_small_strats_packs_the_stored_row() {
+        assert_eq!(original_pio_f16(0.0).to_bits(), 0.0f32.to_bits());
+        assert_eq!(original_pio_f16(0.5).to_bits(), 0.5f32.to_bits());
+        assert_eq!(original_pio_f16(1.0).to_bits(), 1.0f32.to_bits());
+        let q = original_pio_f16(0.3);
+        assert_ne!(q.to_bits(), 0.3f32.to_bits());
+        assert_eq!(original_pio_f16(q).to_bits(), q.to_bits());
+
+        let board = parse_board("Kc Qd 7h 4s 2c").unwrap();
+        let mut cfg = TreeConfig {
+            board,
+            pot: 100.0,
+            eff_stack: 100.0,
+            ..Default::default()
+        };
+        cfg.sizes[0][2].bet = vec![100.0];
+        cfg.sizes[1][2].bet = vec![100.0];
+        let oop = Range::parse("KK").unwrap();
+        let ip = Range::parse("QQ").unwrap();
+        let mut full = Game::new(cfg.clone(), [&oop, &ip]).unwrap();
+        let mut small = Game::new(cfg, [&oop, &ip]).unwrap();
+        full.iterate_original_pio();
+        small.iterate_original_pio_mode(true);
+        let Node::Action(a) = &full.root else { panic!("root") };
+        let Node::Action(b) = &small.root else { panic!("root") };
+        assert_ne!(a.strat_sum, b.strat_sum);
+        let n_act = a.actions.len();
+        let n = a.strat_sum.len() / n_act;
+        for h in 0..n {
+            let mut packed = vec![0.0f32; n_act];
+            for i in 0..n_act {
+                packed[i] = a.strat_sum[i * n + h];
+            }
+            quantize_original_pio_small(&mut packed);
+            for i in 0..n_act {
+                assert_eq!(
+                    b.strat_sum[i * n + h].to_bits(),
+                    packed[i].to_bits(),
+                    "action {i} hand {h}"
+                );
+            }
+        }
+    }
+
+    /// A facing fold is child 0, and a call bonus raises the call. The
+    /// check node leaves the same matchup, so a large check bonus moves
+    /// the unfaced root bet.
+    #[test]
+    fn original_pio_facing_incentive_moves_the_call() {
+        let board = parse_board("Kc Qd 7h 4s 2c").unwrap();
+        let mut cfg = TreeConfig {
+            board,
+            pot: 100.0,
+            eff_stack: 100.0,
+            ..Default::default()
+        };
+        cfg.sizes[0][2].bet = vec![100.0];
+        cfg.sizes[1][2].bet = vec![100.0];
+        let oop = Range::parse("KK").unwrap();
+        let ip = Range::parse("QQ").unwrap();
+        let once = |call_bonus: Option<f32>, root_bonus: Option<f32>| {
+            let mut g = Game::new(cfg.clone(), [&oop, &ip]).unwrap();
+            {
+                let Node::Action(root) = &mut g.root else {
+                    panic!("root")
+                };
+                if let Some(b) = root_bonus {
+                    root.incentives = Some(vec![0.0, b]);
+                }
+                let Node::Action(ipn) = &mut root.children[1] else {
+                    panic!("bet child")
+                };
+                assert!(matches!(ipn.actions.first(), Some(crate::tree::Action::Fold)));
+                if let Some(b) = call_bonus {
+                    ipn.incentives = Some(vec![0.0, b]);
+                }
+            }
+            g.iterate_original_pio();
+            let Node::Action(root) = &g.root else {
+                panic!("root")
+            };
+            let bet = mean_row(&root.strat_sum, 1, root.actions.len());
+            let Node::Action(ipn) = &root.children[1] else {
+                panic!("bet child")
+            };
+            let call = mean_row(&ipn.strat_sum, 1, ipn.actions.len());
+            (bet, call)
+        };
+        let (bet0, call0) = once(None, None);
+        let (bet_root, call_root) = once(None, Some(8.0));
+        let (_, call_pos) = once(Some(4.0), None);
+        let (_, call_neg) = once(Some(-4.0), None);
+        // +8 on the bet moves the blend. The child walk finishes first, so
+        // the facing call does not. A check bonus pulls the root the other way.
+        assert!(
+            (bet_root - bet0).abs() > 1e-4,
+            "bet bonus did not move {bet_root} vs {bet0}"
+        );
+        assert_eq!(call_root.to_bits(), call0.to_bits());
+        let mut gcheck = Game::new(cfg, [&oop, &ip]).unwrap();
+        {
+            let Node::Action(root) = &mut gcheck.root else {
+                panic!("root")
+            };
+            root.incentives = Some(vec![10_000.0, 0.0]);
+        }
+        gcheck.iterate_original_pio();
+        let Node::Action(root) = &gcheck.root else {
+            panic!("root")
+        };
+        let bet_check = mean_row(&root.strat_sum, 1, root.actions.len());
+        assert!(bet_check < bet0, "check bonus left the bet at {bet_check} base {bet0}");
+        assert!(call_pos > call0, "pos {call_pos} base {call0}");
+        assert!(call_neg < call0, "neg {call_neg} base {call0}");
+        assert!(call_pos < 0.99, "saturated {call_pos}");
+        assert!(call_neg > 0.01, "saturated {call_neg}");
+    }
+
+    /// A pure strategy whose played action is the only one with weight has
+    /// alpha 0. Two lines that pay the same pot do too. One pass leaves both.
+    #[test]
+    fn original_pio_stays_put_on_a_tie() {
+        let board = parse_board("Kc Qd 7h 4s 2c").unwrap();
+        let mut cfg = TreeConfig {
+            board,
+            pot: 100.0,
+            eff_stack: 100.0,
+            ..Default::default()
+        };
+        cfg.sizes[0][2].bet = vec![100.0];
+        cfg.sizes[1][2].bet = vec![100.0];
+        let oop = Range::parse("KK").unwrap();
+        let ip = Range::parse("QQ").unwrap();
+        let mut g = Game::new(cfg, [&oop, &ip]).unwrap();
+        {
+            let Node::Action(root) = &mut g.root else {
+                panic!("root")
+            };
+            root.strat_sum.fill(0.5);
+            let Node::Action(ip_check) = &mut root.children[0] else {
+                panic!("check")
+            };
+            let n = ip_check.strat_sum.len() / ip_check.actions.len();
+            ip_check.strat_sum.fill(0.0);
+            for h in 0..n {
+                ip_check.strat_sum[h] = 1.0;
+            }
+            let Node::Action(ip_bet) = &mut root.children[1] else {
+                panic!("bet")
+            };
+            let n = ip_bet.strat_sum.len() / ip_bet.actions.len();
+            ip_bet.strat_sum.fill(0.0);
+            for h in 0..n {
+                ip_bet.strat_sum[h] = 1.0;
+            }
+        }
+        let before = {
+            let Node::Action(root) = &g.root else {
+                panic!("root")
+            };
+            root.strat_sum.clone()
+        };
+        g.iterate_original_pio();
+        let Node::Action(root) = &g.root else {
+            panic!("root")
+        };
+        assert_eq!(root.strat_sum, before);
+        let Node::Action(ip_bet) = &root.children[1] else {
+            panic!("bet")
+        };
+        let fold = mean_row(&ip_bet.strat_sum, 0, ip_bet.actions.len());
+        assert!((fold - 1.0).abs() < 1e-6, "fold {fold}");
+    }
+
+    /// One flop size reverses the lead once, so the low polynomial runs.
+    /// Two sizes reverse it twice, so the high arm runs. Child 0 is check
+    /// or fold, so the chip ratio stays 0 and the multiplier is 1.5.
+    /// KK and QQ on `Kc Qd 7h` are six live combos.
+    #[test]
+    fn original_pio_flop_step_follows_the_lead_arm() {
+        let one = flop_game(&[100.0]);
+        assert_eq!(original_pio_leads(&one.root), 1);
+        assert_eq!(original_pio_chip_ratio(&one.root).to_bits(), 0);
+        assert_eq!(original_pio_range_lanes(&one.t.hands), 6);
+        assert_eq!(
+            original_pio_root_step(3, &one.root, &one.t.hands).to_bits(),
+            0x3f9a2d0f
+        );
+        let two = flop_game(&[50.0, 100.0]);
+        assert!(original_pio_leads(&two.root) > 1);
+        assert_eq!(original_pio_chip_ratio(&two.root).to_bits(), 0);
+        assert_eq!(
+            original_pio_root_step(3, &two.root, &two.t.hands).to_bits(),
+            0x3f82e2eb
+        );
+    }
+
+    /// A missing class member contributes 0 and still divides. On `AhKhQh`
+    /// the three off-suit deuce pairs are one class.
+    #[test]
+    fn suit_class_average_divides_by_the_full_class() {
+        let board = parse_board("AhKhQh").unwrap();
+        let map = suit_iso(&board).unwrap();
+        let hands = [(1u8, 0u8), (3, 1)];
+        let mut row = vec![3.0f64, 9.0];
+        average_suit_class(&mut row, &hands, &map);
+        assert_eq!(row[0].to_bits(), 4.0f64.to_bits());
+        assert_eq!(row[1].to_bits(), 4.0f64.to_bits());
+        let mut kept = vec![5.0f64, 9.0];
+        let rainbow = parse_board("KcQd7h").unwrap();
+        average_suit_class_rows(true, &rainbow, &hands, &mut [kept.clone()], &mut kept);
+        assert_eq!(kept[0], 5.0);
+        assert_eq!(kept[1], 9.0);
+    }
+
+    /// The acting update averages before it stores. `AcKd` shares a card
+    /// with `AcKc`, so its matchup is 0 and a check incentive does not
+    /// move it. `AdKs` does not share a card, so the same incentive does.
+    /// On `AhKhQh` those two combos are one suit class and the stored rows
+    /// match. A five-card board never enters, so the rows stay split.
+    #[test]
+    fn pio_cfr_suit_iso_averages_a_monotone_flop() {
+        // `walk` 0 is `pio_cfr`, 1 is `original_pio`.
+        let rows = |board: &str, on: bool, walk: u8| {
+            let board = parse_board(board).unwrap();
+            let street = board.len() - 3;
+            let mut cfg = TreeConfig {
+                board,
+                pot: 100.0,
+                eff_stack: 100.0,
+                ..Default::default()
+            };
+            cfg.sizes[0][street].bet = vec![100.0];
+            cfg.sizes[1][street].bet = vec![100.0];
+            let oop = Range::parse("AK").unwrap();
+            let ip = Range::parse("AcKc").unwrap();
+            let mut g = Game::new(cfg, [&oop, &ip]).unwrap();
+            g.suit_iso = on;
+            {
+                let Node::Action(root) = &mut g.root else {
+                    panic!("root")
+                };
+                let mut inc = vec![0.0f32; root.actions.len()];
+                inc[0] = 10_000.0;
+                root.incentives = Some(inc);
+            }
+            if walk == 0 {
+                g.iterate_pio_cfr();
+            } else {
+                g.iterate_original_pio();
+            }
+            let find = |cards: (u8, u8)| {
+                g.t.hands[0]
+                    .iter()
+                    .position(|&p| p == cards || p == (cards.1, cards.0))
+                    .expect("hand")
+            };
+            // AcKd blocks AcKc. AdKs does not. Both are offsuit AK.
+            let blocked = find((48, 45));
+            let clear = find((49, 47));
+            let Node::Action(root) = &g.root else {
+                panic!("root")
+            };
+            let n_act = root.actions.len();
+            let h = root.strat_sum.len() / n_act;
+            let row = |hand: usize| -> Vec<f32> {
+                (0..n_act)
+                    .map(|a| root.strat_sum[a * h + hand])
+                    .collect()
+            };
+            (row(blocked), row(clear))
+        };
+        let off = rows("AhKhQh", false, 0);
+        let on = rows("AhKhQh", true, 0);
+        assert_ne!(off.0, off.1, "blocker did not split the cfr row {off:?}");
+        assert_eq!(on.0, on.1, "cfr class mean {on:?}");
+        assert_ne!(on.0, off.0, "averaging a dead combo left it unchanged");
+        let river_off = rows("AhKhQh2c3d", false, 0);
+        let river_on = rows("AhKhQh2c3d", true, 0);
+        assert_eq!(river_off, river_on);
+        assert_ne!(river_off.0, river_off.1, "river split {river_off:?}");
+        let blend_off = rows("AhKhQh", false, 1);
+        let blend_on = rows("AhKhQh", true, 1);
+        assert_ne!(
+            blend_off.0, blend_off.1,
+            "blocker did not split the blend {blend_off:?}"
+        );
+        assert_eq!(blend_on.0, blend_on.1, "blend class mean {blend_on:?}");
+    }
+
+    /// `v4_small` and `v4_large` average on the same build bit. The type-4
+    /// root is what stores it, and a hiros root stands in for that store.
+    /// `AcKd` has no matchup against `AcKc`, so its row stays the zero fill.
+    /// `AdKs` is updated. The class mean writes both rows.
+    #[test]
+    fn v4_suit_iso_averages_a_monotone_flop() {
+        let rows = |board: &str, on: bool, large: bool| {
+            let board = parse_board(board).unwrap();
+            let street = board.len() - 3;
+            let mut cfg = TreeConfig {
+                board,
+                pot: 100.0,
+                eff_stack: 100.0,
+                ..Default::default()
+            };
+            cfg.sizes[0][street].bet = vec![100.0];
+            cfg.sizes[1][street].bet = vec![100.0];
+            let oop = Range::parse("AK").unwrap();
+            let ip = Range::parse("AcKc").unwrap();
+            let mut g = Game::new(cfg, [&oop, &ip]).unwrap();
+            g.suit_iso = on;
+            if large {
+                g.iterate_v4_large();
+            } else {
+                g.iterate_v4_small();
+            }
+            let find = |cards: (u8, u8)| {
+                g.t.hands[0]
+                    .iter()
+                    .position(|&p| p == cards || p == (cards.1, cards.0))
+                    .expect("hand")
+            };
+            let blocked = find((48, 45));
+            let clear = find((49, 47));
+            let Node::Action(root) = &g.root else {
+                panic!("root")
+            };
+            let n_act = root.actions.len();
+            let h = root.strat_sum.len() / n_act;
+            let row = |hand: usize| -> Vec<f32> {
+                (0..n_act)
+                    .map(|a| root.strat_sum[a * h + hand])
+                    .collect()
+            };
+            (row(blocked), row(clear))
+        };
+        let off = rows("AhKhQh", false, false);
+        let on = rows("AhKhQh", true, false);
+        assert_ne!(off.0, off.1, "v4_small did not split {off:?}");
+        assert_eq!(on.0, on.1, "v4_small class mean {on:?}");
+        assert_ne!(on.0, off.0, "v4_small left the dead combo");
+        let river_off = rows("AhKhQh2c3d", false, false);
+        let river_on = rows("AhKhQh2c3d", true, false);
+        assert_eq!(river_off, river_on);
+        let large_off = rows("AhKhQh", false, true);
+        let large_on = rows("AhKhQh", true, true);
+        assert_ne!(large_off.0, large_off.1, "v4_large did not split {large_off:?}");
+        assert_eq!(large_on.0, large_on.1, "v4_large class mean {large_on:?}");
+    }
+
+    fn flop_game(bets: &[f64]) -> Game {
+        let board = parse_board("Kc Qd 7h").unwrap();
+        let mut cfg = TreeConfig {
+            board,
+            pot: 100.0,
+            eff_stack: 400.0,
+            ..Default::default()
+        };
+        cfg.sizes[0][0].bet = bets.to_vec();
+        cfg.sizes[1][0].bet = bets.to_vec();
+        let oop = Range::parse("KK").unwrap();
+        let ip = Range::parse("QQ").unwrap();
+        Game::new(cfg, [&oop, &ip]).unwrap()
+    }
+
+    /// Check, half pot, pot. KK prefers the pot-sized bet. QQ still folds.
+    /// Regrets stay zero.
+    #[test]
+    fn v4_small_prefers_the_larger_bet() {
+        let board = parse_board("Kc Qd 7h 4s 2c").unwrap();
+        let mut cfg = TreeConfig {
+            board,
+            pot: 100.0,
+            eff_stack: 400.0,
+            ..Default::default()
+        };
+        cfg.sizes[0][2].bet = vec![50.0, 100.0];
+        cfg.sizes[1][2].bet = vec![50.0, 100.0];
+        let oop = Range::parse("KK").unwrap();
+        let ip = Range::parse("QQ").unwrap();
+        let mut g = Game::new(cfg, [&oop, &ip]).unwrap();
+        for _ in 0..40 {
+            g.iterate_v4_small();
+        }
+        let Node::Action(root) = &g.root else {
+            panic!("root")
+        };
+        assert_eq!(root.actions.len(), 3);
+        assert!(root.v4.is_some());
+        assert!(root.regrets.iter().all(|&r| r == 0.0));
+        let check = mean_row(&root.strat_sum, 0, 3);
+        let pot_bet = mean_row(&root.strat_sum, 2, 3);
+        assert!(check < 0.25, "check {check}");
+        assert!(pot_bet > 0.5, "pot bet {pot_bet}");
+        let Node::Action(ipn) = &root.children[2] else {
+            panic!("pot-bet child")
+        };
+        assert!(matches!(
+            ipn.actions.first(),
+            Some(crate::tree::Action::Fold)
+        ));
+        let fold = mean_row(&ipn.strat_sum, 0, ipn.actions.len());
+        assert!(fold > 0.6, "fold {fold}");
+    }
+
+    /// Check plus bets of 50, 100, and 150. Calling the largest wins the most,
+    /// so KK moves onto that action and QQ folds it. Regrets stay zero.
+    #[test]
+    fn v4_small_prefers_the_largest_bet() {
+        let board = parse_board("Kc Qd 7h 4s 2c").unwrap();
+        let mut cfg = TreeConfig {
+            board,
+            pot: 100.0,
+            eff_stack: 400.0,
+            ..Default::default()
+        };
+        cfg.sizes[0][2].bet = vec![50.0, 100.0, 150.0];
+        cfg.sizes[1][2].bet = vec![50.0, 100.0, 150.0];
+        let oop = Range::parse("KK").unwrap();
+        let ip = Range::parse("QQ").unwrap();
+        let mut g = Game::new(cfg, [&oop, &ip]).unwrap();
+        for _ in 0..40 {
+            g.iterate_v4_small();
+        }
+        let Node::Action(root) = &g.root else {
+            panic!("root")
+        };
+        assert_eq!(root.actions.len(), 4);
+        assert!(root.v4.is_some());
+        assert!(root.regrets.iter().all(|&r| r == 0.0));
+        let means: Vec<f32> = (0..4).map(|i| mean_row(&root.strat_sum, i, 4)).collect();
+        assert!(means[0] < 0.25, "check {means:?}");
+        assert!(means[3] > 0.4, "largest {means:?}");
+        let Node::Action(ipn) = &root.children[3] else {
+            panic!("largest-bet child")
+        };
+        assert!(matches!(
+            ipn.actions.first(),
+            Some(crate::tree::Action::Fold)
+        ));
+        let fold = mean_row(&ipn.strat_sum, 0, ipn.actions.len());
+        assert!(fold > 0.6, "fold {fold}");
+    }
+
+    /// Check plus bets of 50, 100, 150, and 200. The five-action scalar loop
+    /// moves KK onto the largest bet and QQ onto the fold. Regrets stay zero.
+    #[test]
+    fn v4_small_prefers_the_largest_of_five() {
+        let board = parse_board("Kc Qd 7h 4s 2c").unwrap();
+        let mut cfg = TreeConfig {
+            board,
+            pot: 100.0,
+            eff_stack: 500.0,
+            ..Default::default()
+        };
+        cfg.sizes[0][2].bet = vec![50.0, 100.0, 150.0, 200.0];
+        cfg.sizes[1][2].bet = vec![50.0, 100.0, 150.0, 200.0];
+        let oop = Range::parse("KK").unwrap();
+        let ip = Range::parse("QQ").unwrap();
+        let mut g = Game::new(cfg, [&oop, &ip]).unwrap();
+        for _ in 0..40 {
+            g.iterate_v4_small();
+        }
+        let Node::Action(root) = &g.root else {
+            panic!("root")
+        };
+        assert_eq!(root.actions.len(), 5);
+        assert!(root.v4.is_some());
+        assert!(root.regrets.iter().all(|&r| r == 0.0));
+        let means: Vec<f32> = (0..5).map(|i| mean_row(&root.strat_sum, i, 5)).collect();
+        assert!(means[0] < 0.25, "check {means:?}");
+        assert!(means[4] > 0.35, "largest {means:?}");
+        let Node::Action(ipn) = &root.children[4] else {
+            panic!("largest-bet child")
+        };
+        assert!(matches!(
+            ipn.actions.first(),
+            Some(crate::tree::Action::Fold)
+        ));
+        let fold = mean_row(&ipn.strat_sum, 0, ipn.actions.len());
+        assert!(fold > 0.6, "fold {fold}");
+    }
+
+    /// Same five-action river, with enough combos that hands below
+    /// `width & !7` take the raw eight-hand chunk of `0x1401728e0`.
+    /// JJ+ moves onto the largest bet and the small pairs fold it.
+    #[test]
+    fn v4_small_wide_range_uses_the_eight_hand_chunk() {
+        let board = parse_board("Kc Qd 7h 4s 2c").unwrap();
+        let mut cfg = TreeConfig {
+            board,
+            pot: 100.0,
+            eff_stack: 500.0,
+            ..Default::default()
+        };
+        cfg.sizes[0][2].bet = vec![50.0, 100.0, 150.0, 200.0];
+        cfg.sizes[1][2].bet = vec![50.0, 100.0, 150.0, 200.0];
+        let oop = Range::parse("JJ+").unwrap();
+        let ip = Range::parse("33,44,55,66").unwrap();
+        let mut g = Game::new(cfg, [&oop, &ip]).unwrap();
+        for _ in 0..40 {
+            g.iterate_v4_small();
+        }
+        let Node::Action(root) = &g.root else {
+            panic!("root")
+        };
+        assert_eq!(root.actions.len(), 5);
+        let n = root.strat_sum.len() / 5;
+        assert!(n >= 8, "hand count {n}");
+        assert!(root.regrets.iter().all(|&r| r == 0.0));
+        let means: Vec<f32> = (0..5).map(|i| mean_row(&root.strat_sum, i, 5)).collect();
+        assert!(means[0] < 0.25, "check {means:?}");
+        assert!(means[4] > 0.35, "largest {means:?}");
+        let Node::Action(ipn) = &root.children[4] else {
+            panic!("largest-bet child")
+        };
+        let fold = mean_row(&ipn.strat_sum, 0, ipn.actions.len());
+        assert!(fold > 0.6, "fold {fold}");
+    }
+
+    /// Check plus seven bets. Eight actions take the vector body of
+    /// `0x1401728e0`. KK moves onto the largest bet and QQ folds it.
+    /// Regrets stay zero.
+    #[test]
+    fn v4_small_prefers_the_largest_of_eight() {
+        let board = parse_board("Kc Qd 7h 4s 2c").unwrap();
+        let mut cfg = TreeConfig {
+            board,
+            pot: 100.0,
+            eff_stack: 900.0,
+            ..Default::default()
+        };
+        let bets: Vec<f64> = (1..=7).map(|i| i as f64 * 50.0).collect();
+        cfg.sizes[0][2].bet = bets.clone();
+        cfg.sizes[1][2].bet = bets;
+        let oop = Range::parse("KK").unwrap();
+        let ip = Range::parse("QQ").unwrap();
+        let mut g = Game::new(cfg, [&oop, &ip]).unwrap();
+        for _ in 0..40 {
+            g.iterate_v4_small();
+        }
+        let Node::Action(root) = &g.root else {
+            panic!("root")
+        };
+        assert_eq!(root.actions.len(), 8);
+        assert!(root.v4.is_some());
+        assert!(root.regrets.iter().all(|&r| r == 0.0));
+        let means: Vec<f32> = (0..8).map(|i| mean_row(&root.strat_sum, i, 8)).collect();
+        assert!(means[0] < 0.25, "check {means:?}");
+        assert!(means[7] > 0.25, "largest {means:?}");
+        let Node::Action(ipn) = &root.children[7] else {
+            panic!("largest-bet child")
+        };
+        assert!(matches!(
+            ipn.actions.first(),
+            Some(crate::tree::Action::Fold)
+        ));
+        let fold = mean_row(&ipn.strat_sum, 0, ipn.actions.len());
+        assert!(fold > 0.5, "fold {fold}");
+    }
+
+    /// Check plus fifteen bets. Sixteen actions on a row shorter than eight
+    /// hands take the tail of `0x1401728e0`: `vrcpps` Newton of `q * 16`
+    /// for every action, then an exact divide. KK moves onto the largest
+    /// bet and QQ folds it. Regrets stay zero.
+    #[test]
+    fn v4_small_sixteen_actions_use_the_tail_newton() {
+        let board = parse_board("Kc Qd 7h 4s 2c").unwrap();
+        let mut cfg = TreeConfig {
+            board,
+            pot: 100.0,
+            eff_stack: 900.0,
+            ..Default::default()
+        };
+        let bets: Vec<f64> = (1..=15).map(|i| i as f64 * 10.0).collect();
+        cfg.sizes[0][2].bet = bets.clone();
+        cfg.sizes[1][2].bet = bets;
+        let oop = Range::parse("KK").unwrap();
+        let ip = Range::parse("QQ").unwrap();
+        let mut g = Game::new(cfg, [&oop, &ip]).unwrap();
+        let n = g.t.hands[0].len();
+        assert!(n < 8, "hand count {n}");
+        for _ in 0..40 {
+            g.iterate_v4_small();
+        }
+        let Node::Action(root) = &g.root else {
+            panic!("root")
+        };
+        assert_eq!(root.actions.len(), 16);
+        assert!(root.v4.is_some());
+        assert!(root.regrets.iter().all(|&r| r == 0.0));
+        let means: Vec<f32> = (0..16).map(|i| mean_row(&root.strat_sum, i, 16)).collect();
+        assert!(means[0] < 0.2, "check {means:?}");
+        assert!(means[15] > means[0], "largest {means:?}");
+        let Node::Action(ipn) = &root.children[15] else {
+            panic!("largest-bet child")
+        };
+        let fold = mean_row(&ipn.strat_sum, 0, ipn.actions.len());
+        assert!(fold > 0.5, "fold {fold}");
+    }
+
+    /// One pot-sized bet on the turn and the river. The chance scale is
+    /// `1 / (48 - board_len)`. KK moves onto the bet, regrets stay zero, the
+    /// two EVs sum to the pot, and exploitability falls.
+    #[test]
+    fn v4_small_turn_bets_and_ev_sums_to_the_pot() {
+        let board = parse_board("Ah 9d 5c 2s").unwrap();
+        let mut cfg = TreeConfig {
+            board,
+            pot: 100.0,
+            eff_stack: 200.0,
+            ..Default::default()
+        };
+        for p in 0..2 {
+            for st in 1..3 {
+                cfg.sizes[p][st].bet = vec![100.0];
+            }
+        }
+        let oop = Range::parse("KK").unwrap();
+        let ip = Range::parse("QQ").unwrap();
+        let mut g = Game::new(cfg, [&oop, &ip]).unwrap();
+        g.iterate_v4_small();
+        let ex0 = g.exploitability().0;
+        for _ in 0..24 {
+            g.iterate_v4_small();
+        }
+        let (ex, _) = g.exploitability();
+        let ev = g.ev();
+        let Node::Action(root) = &g.root else {
+            panic!("root")
+        };
+        assert_eq!(root.actions.len(), 2);
+        assert!(root.v4.is_some());
+        assert!(root.regrets.iter().all(|&r| r == 0.0));
+        let bet = mean_row(&root.strat_sum, 1, 2);
+        assert!(bet > 0.6, "bet {bet} ex0 {ex0} ex {ex}");
+        assert!(ex < ex0, "ex {ex} !< {ex0}");
+        assert!((ev[0] + ev[1] - 100.0).abs() < 1e-4, "{ev:?}");
+    }
+
+    /// River KK vs QQ, one pot-sized bet, two-action v4 large.
+    /// The front row moves on the first iteration. Regrets stay zero.
+    /// A locked root keeps its row. The two EVs sum to the pot.
+    #[test]
+    fn v4_large_bets_the_nuts_and_folds() {
+        let board = parse_board("Kc Qd 7h 4s 2c").unwrap();
+        let mut cfg = TreeConfig {
+            board,
+            pot: 100.0,
+            eff_stack: 100.0,
+            ..Default::default()
+        };
+        cfg.sizes[0][2].bet = vec![100.0];
+        cfg.sizes[1][2].bet = vec![100.0];
+        let oop = Range::parse("KK").unwrap();
+        let ip = Range::parse("QQ").unwrap();
+        let mut g = Game::new(cfg, [&oop, &ip]).unwrap();
+        g.iterate_v4_large();
+        let (bet, fold) = {
+            let Node::Action(root) = &g.root else {
+                panic!("root")
+            };
+            assert!(root.regrets.iter().all(|&r| r == 0.0));
+            assert!(root.v4_large.is_some());
+            let bet = mean_row(&root.strat_sum, 1, root.actions.len());
+            let Node::Action(ipn) = &root.children[1] else {
+                panic!("bet child")
+            };
+            let fold = mean_row(&ipn.strat_sum, 0, ipn.actions.len());
+            (bet, fold)
+        };
+        assert!(bet > 0.6, "bet {bet}");
+        assert!(fold > 0.6, "fold {fold}");
+        for _ in 0..20 {
+            g.iterate_v4_large();
+        }
+        let (frozen, ev) = {
+            let ev = g.ev();
+            let Node::Action(root) = &g.root else {
+                panic!("root")
+            };
+            assert!(root.regrets.iter().all(|&r| r == 0.0));
+            let bet = mean_row(&root.strat_sum, 1, root.actions.len());
+            assert!(bet > 0.8, "bet after 21 {bet}");
+            (root.strat_sum.clone(), ev)
+        };
+        assert!((ev[0] + ev[1] - 100.0).abs() < 1e-4, "{ev:?}");
+        {
+            let Node::Action(root) = &mut g.root else {
+                panic!("root")
+            };
+            root.locked = true;
+        }
+        for _ in 0..4 {
+            g.iterate_v4_large();
+        }
+        let Node::Action(root) = &g.root else {
+            panic!("root")
+        };
+        assert_eq!(root.strat_sum, frozen);
+        assert!(root.regrets.iter().all(|&r| r == 0.0));
+    }
+
+    /// Fronts the inline body writes, and which actions it computes.
+    ///
+    /// Seventeen stores `0..11` only. Eighteen also stores 16. Twenty stores
+    /// 16, 17, and 18. Twenty-one stores `0..11` only. Twenty-four computes
+    /// `0..15` and stores `0..11`. The four-wide remainder uses `vrcpps`;
+    /// a low-three-bit count of 1, 2, or 3 uses the exact divide.
+    #[test]
+    fn v4l_over_store_mask_matches_the_unrolled_tail() {
+        for k in 0..12 {
+            assert!(v4l_over_stores(k, 17), "{k}");
+            assert!(v4l_over_stores(k, 21), "{k}");
+            assert!(v4l_over_stores(k, 24), "{k}");
+        }
+        for k in 12..17 {
+            assert!(!v4l_over_stores(k, 17), "{k}");
+        }
+        for k in 12..21 {
+            assert!(!v4l_over_stores(k, 21), "{k}");
+        }
+        assert!(v4l_over_stores(16, 18));
+        assert!(!v4l_over_stores(12, 18));
+        assert!(!v4l_over_stores(17, 18));
+        assert!(v4l_over_stores(16, 19) && v4l_over_stores(17, 19));
+        assert!(!v4l_over_stores(18, 19));
+        assert!(v4l_over_stores(16, 20));
+        assert!(v4l_over_stores(17, 20));
+        assert!(v4l_over_stores(18, 20));
+        assert!(!v4l_over_stores(12, 20));
+        assert!(!v4l_over_stores(19, 20));
+        assert!(v4l_over_stores(20, 22));
+        assert!(!v4l_over_stores(16, 22));
+        for k in 0..16 {
+            assert!(v4l_over_computed(k, 24), "{k}");
+        }
+        for k in 16..24 {
+            assert!(!v4l_over_computed(k, 24), "{k}");
+            assert!(!v4l_over_stores(k, 24), "{k}");
+        }
+        assert!(!v4l_over_computed(16, 25));
+        assert!(!v4l_over_computed(23, 25));
+        assert!(v4l_over_computed(24, 25));
+        assert!(!v4l_over_stores(24, 25));
+        assert!(v4l_over_vector_rcp(0, 17));
+        assert!(!v4l_over_vector_rcp(16, 17));
+        assert!(v4l_over_vector_rcp(19, 20));
+        assert!(v4l_over_vector_rcp(16, 21));
+        assert!(!v4l_over_vector_rcp(20, 21));
+    }
+
+    /// Check plus sixteen bets. The walk allocates planes and stores fronts
+    /// `0..11`. Actions `12..15` stay at `1/17`. Regrets stay zero.
+    /// `set_equal` still does not allocate this width.
+    #[test]
+    fn v4_large_seventeen_stores_the_first_twelve_fronts() {
+        let board = parse_board("Kc Qd 7h 4s 2c").unwrap();
+        let mut cfg = TreeConfig {
+            board,
+            pot: 100.0,
+            eff_stack: 500.0,
+            ..Default::default()
+        };
+        let bets: Vec<f64> = (1..=16).map(|i| i as f64 * 10.0).collect();
+        cfg.sizes[0][2].bet = bets.clone();
+        cfg.sizes[1][2].bet = bets;
+        let oop = Range::parse("KK").unwrap();
+        let ip = Range::parse("QQ").unwrap();
+        let mut g = Game::new(cfg, [&oop, &ip]).unwrap();
+        g.iterate_v4_large();
+        let Node::Action(root) = &g.root else {
+            panic!("root")
+        };
+        let n_act = root.actions.len();
+        assert_eq!(n_act, 17, "{:?}", root.actions);
+        assert!(root.v4_large.is_some());
+        assert!(root.regrets.iter().all(|&r| r == 0.0));
+        let n = g.t.hands[0].len();
+        let planes = &root.v4_large.as_ref().unwrap().planes;
+        let share = 1.0f32 / 17.0;
+        let mut moved = false;
+        for h in 0..n {
+            for k in 12..16 {
+                assert_eq!(
+                    planes[k * n + h].to_bits(),
+                    share.to_bits(),
+                    "hole action {k} hand {h}"
+                );
+            }
+            if root.strat_sum[h] != 0.0 && planes[h].to_bits() != share.to_bits() {
+                assert_ne!(planes[(n_act - 1) * n + h], 0.0);
+                moved = true;
+            }
+        }
+        assert!(moved, "no live front moved off 1/17");
+    }
+
+    /// A nonzero mask byte leaves that combo on the fresh row. Another
+    /// combo in the same node moves. The node itself is not locked.
+    #[test]
+    fn v4_large_partial_lock_keeps_the_frozen_combo() {
+        let board = parse_board("Kc 7h 2d 9s").unwrap();
+        let mut cfg = TreeConfig {
+            board,
+            pot: 100.0,
+            eff_stack: 100.0,
+            ..Default::default()
+        };
+        cfg.sizes[0][1].bet = vec![100.0];
+        cfg.sizes[1][1].bet = vec![100.0];
+        let oop = Range::parse("KK").unwrap();
+        let ip = Range::parse("QQ").unwrap();
+        let mut g = Game::new(cfg.clone(), [&oop, &ip]).unwrap();
+        let (c1, c2) = g.t.hands[0][0];
+        let frozen = combo_index(c1, c2);
+        {
+            let Node::Action(root) = &mut g.root else {
+                panic!("root")
+            };
+            let mut mask = vec![0u8; NUM_COMBOS];
+            mask[frozen] = 1;
+            root.combo_lock = Some(mask);
+            root.locked = false;
+        }
+        g.iterate_v4_large();
+        let Node::Action(root) = &g.root else {
+            panic!("root")
+        };
+        assert!(!root.locked);
+        assert_eq!(root.actions.len(), 2);
+        let n = g.t.hands[0].len();
+        let planes = &root.v4_large.as_ref().unwrap().planes;
+        let share = 0.5f32;
+        assert_eq!(planes[0].to_bits(), share.to_bits(), "frozen front");
+        assert_eq!(planes[n].to_bits(), 0, "frozen x");
+        let mut moved = false;
+        for h in 1..n {
+            if root.strat_sum[h] != 0.0 && planes[h].to_bits() != share.to_bits() {
+                moved = true;
+            }
+        }
+        assert!(moved, "no unlocked combo moved");
+
+        let mut small = Game::new(cfg, [&oop, &ip]).unwrap();
+        {
+            let Node::Action(root) = &mut small.root else {
+                panic!("root")
+            };
+            let mut mask = vec![0u8; NUM_COMBOS];
+            mask[frozen] = 1;
+            root.combo_lock = Some(mask);
+        }
+        small.iterate_v4_small();
+        let Node::Action(root) = &small.root else {
+            panic!("root")
+        };
+        let row = root.v4.as_ref().unwrap();
+        assert_eq!(row.front_word[0], 65535);
+        assert_eq!(row.front_byte[0], 0);
+        assert_eq!(row.bf[0], 0);
+        assert!(
+            row.front_word[1..].iter().any(|&w| w != 65535) || row.bf[1] != 0,
+            "unlocked small hand stayed even"
+        );
+    }
+
+    /// A free hand on a partially locked node uses the inline body, so its
+    /// front is not the callee's front. Check/bet is two actions. Check
+    /// plus four bets is five. Hand 0 stays frozen in the locked tree.
+    #[test]
+    fn v4_large_partial_lock_free_hand_uses_the_inline_body() {
+        fn front(bets: &[f64], lock: bool) -> u32 {
+            let board = parse_board("Kc 7h 2d 9s").unwrap();
+            let mut cfg = TreeConfig {
+                board,
+                pot: 100.0,
+                eff_stack: 500.0,
+                ..Default::default()
+            };
+            cfg.sizes[0][1].bet = bets.to_vec();
+            cfg.sizes[1][1].bet = bets.to_vec();
+            let oop = Range::parse("KK").unwrap();
+            let ip = Range::parse("QQ").unwrap();
+            let mut g = Game::new(cfg, [&oop, &ip]).unwrap();
+            if lock {
+                let (c1, c2) = g.t.hands[0][0];
+                let frozen = combo_index(c1, c2);
+                let Node::Action(root) = &mut g.root else {
+                    panic!("root")
+                };
+                let mut mask = vec![0u8; NUM_COMBOS];
+                mask[frozen] = 1;
+                root.combo_lock = Some(mask);
+                root.locked = false;
+            }
+            g.iterate_v4_large();
+            let Node::Action(root) = &g.root else {
+                panic!("root")
+            };
+            assert!(!root.locked);
+            assert!(root.regrets.iter().all(|&r| r == 0.0));
+            let n = g.t.hands[0].len();
+            assert!(n > 1, "hand count {n}");
+            let planes = &root.v4_large.as_ref().unwrap().planes;
+            if lock {
+                let share = 1.0 / root.actions.len() as f32;
+                assert_eq!(planes[0].to_bits(), share.to_bits(), "frozen front");
+            }
+            planes[1].to_bits()
+        }
+        let two = [100.0];
+        let five = [10.0, 20.0, 30.0, 40.0];
+        assert_ne!(front(&two, false), front(&two, true), "two-action callee");
+        assert_ne!(front(&five, false), front(&five, true), "five-action callee");
+    }
+
+    /// Scalar tail of the inline body (`vrsqrtss` at `0x140330fb0`).
+    /// Two actions take that tail. The seed is `vrsqrtss`, then a separate
+    /// multiply and add of `-0.5` and `-3`. An exact `1/sqrt` seed stores
+    /// a different front. `t = 1` keeps the anchor at the fill.
+    #[test]
+    fn incentive_scalar_newton_matches_the_inline_body() {
+        let board = parse_board("Kc Qd 7h 4s 2c").unwrap();
+        let mut cfg = TreeConfig {
+            board,
+            pot: 100.0,
+            eff_stack: 100.0,
+            ..Default::default()
+        };
+        cfg.sizes[0][2].bet = vec![100.0];
+        cfg.sizes[1][2].bet = vec![100.0];
+        let oop = Range::parse("KK").unwrap();
+        let ip = Range::parse("QQ").unwrap();
+        let mut g = Game::new(cfg, [&oop, &ip]).unwrap();
+        let n = g.t.hands[0].len();
+        let n_opp = g.t.hands[1].len();
+        let Node::Action(root) = &mut g.root else {
+            panic!("root")
+        };
+        assert_eq!(root.actions.len(), 2);
+        if root.strat_sum.len() != n * 2 {
+            root.strat_sum = vec![0.0; n * 2];
+        }
+        let gate = vec![1.0; n];
+        let reach = vec![1.0; n_opp];
+        let share = 0.5f32;
+        let scale = f32::from_bits(0x3e75c28f);
+        let c08 = f32::from_bits(0x3f4ccccd);
+        let c02 = f32::from_bits(0x3e4ccccc);
+        let c01 = f32::from_bits(0x3c23d70a);
+        let c099 = f32::from_bits(0x3f7d70a4);
+        let eps = f32::from_bits(0x358637bd);
+        let tiny = f32::from_bits(0x2b8cbccc);
+        let mut differed = false;
+        for (c0, c1, old_x) in [
+            (1.0f32, 4.0, 0.0),
+            (0.0, 1.0, 0.0),
+            (0.0, 100.0, 0.0),
+            (-3.0, 9.0, 0.0),
+            (1.0e-4, 50.0, 0.0),
+            (2.0, 2.5, 0.0),
+            (0.01, 0.02, 0.0),
+            (8.0, -8.0, 0.0),
+            (1.0, 4.0, 1.0),
+            (0.0, 100.0, f32::from_bits(0x4b000000)),
+        ] {
+            root.v4_large = Some(v4l_fresh(n, 2));
+            root.v4_large.as_mut().unwrap().planes[n] = old_x;
+            root.v4_large.as_mut().unwrap().planes[2 * n] = old_x;
+            let vals = vec![vec![f64::from(c0); n], vec![f64::from(c1); n]];
+            v4l_update_over(root, &vals, &g.t, &reach, 1.0, &gate);
+            let dot = share * c0 + share * c1;
+            let mut sum = 0.0f32;
+            let mut exact_sum = 0.0f32;
+            let mut adj0 = 0.0f32;
+            let mut exact0 = 0.0f32;
+            for k in 0..2 {
+                let child = if k == 0 { c0 } else { c1 };
+                let d = child - dot;
+                let x = c08 * old_x + c02 * d * d;
+                let y = rsqrt_newton_sep(x + c01);
+                let inner = (scale * y) * d + 1.0;
+                let q = c099 * (share * inner).max(eps) + c01 * share;
+                let adj_k = if q > tiny {
+                    bitlog_sep(q, 1.0 / (q * 2.0))
+                } else {
+                    q
+                };
+                let adj_k = adj_k.max(tiny);
+                if k == 0 {
+                    adj0 = adj_k;
+                }
+                sum += adj_k;
+                let y_exact = rsqrt_approx(x + c01);
+                let inner_e = scale.mul_add(d * y_exact, 1.0);
+                let q_e = (share * inner_e).max(eps).mul_add(c099, c01 * share);
+                let adj_e = if q_e > tiny {
+                    q_adjust_over_a(q_e, 2)
+                } else {
+                    q_e
+                };
+                let adj_e = adj_e.max(tiny);
+                if k == 0 {
+                    exact0 = adj_e;
+                }
+                exact_sum += adj_e;
+            }
+            // `vdivss` of 1.0 by the sum at `0x1403325c0`, then `vmulss`
+            // of the adjusted weight at `0x1403325ce`.
+            let p = adj0 * (1.0 / sum);
+            let p_exact = exact0 * (1.0 / exact_sum);
+            let planes = &root.v4_large.as_ref().unwrap().planes;
+            assert_eq!(planes[0].to_bits(), p.to_bits(), "{c0} {c1} {old_x}");
+            assert_eq!(root.strat_sum[0].to_bits(), p.to_bits());
+            assert_eq!(planes[(4 - 1) * n].to_bits(), share.to_bits());
+            if p.to_bits() != p_exact.to_bits() {
+                differed = true;
+            }
+        }
+        assert!(differed, "exact sqrt stored the same front on every pair");
+    }
+
+    /// `t < 6` with a per-action incentive shifts each child by
+    /// `gate * incentive` before the strategy store. The acting arm is the
+    /// node whose player is the traveller, so a root bonus moves the root
+    /// and a call bonus moves the bet-child. A locked bet-child writes no
+    /// front. Its bonus does not move the parent, because that parent
+    /// walks while the child is not the traveller.
+    #[test]
+    fn v4_large_incentive_shifts_the_first_bet() {
+        let board = parse_board("Kc Qd 7h 4s 2c").unwrap();
+        let mut cfg = TreeConfig {
+            board,
+            pot: 100.0,
+            eff_stack: 100.0,
+            ..Default::default()
+        };
+        cfg.sizes[0][2].bet = vec![100.0];
+        cfg.sizes[1][2].bet = vec![100.0];
+        let oop = Range::parse("KK").unwrap();
+        let ip = Range::parse("QQ").unwrap();
+        let bet_of = |bonus: Option<f32>| {
+            let mut g = Game::new(cfg.clone(), [&oop, &ip]).unwrap();
+            if let Some(b) = bonus {
+                let Node::Action(root) = &mut g.root else {
+                    panic!("root")
+                };
+                root.incentives = Some(vec![0.0, b]);
+            }
+            g.iterate_v4_large();
+            let Node::Action(root) = &g.root else {
+                panic!("root")
+            };
+            assert!(root.regrets.iter().all(|&r| r == 0.0));
+            mean_row(&root.strat_sum, 1, root.actions.len())
+        };
+        let bet_none = bet_of(None);
+        let bet_pos = bet_of(Some(8.0));
+        let bet_neg = bet_of(Some(-8.0));
+        assert!(bet_pos > bet_none, "pos {bet_pos} none {bet_none}");
+        assert!(bet_neg < bet_none, "neg {bet_neg} none {bet_none}");
+        assert!(bet_pos < 0.99, "pos saturated {bet_pos}");
+        assert!(bet_neg > 0.05, "neg saturated {bet_neg}");
+
+        let ip_call = |bonus: Option<f32>, lock: bool| {
+            let mut g = Game::new(cfg.clone(), [&oop, &ip]).unwrap();
+            {
+                let Node::Action(root) = &mut g.root else {
+                    panic!("root")
+                };
+                let Node::Action(ipn) = &mut root.children[1] else {
+                    panic!("bet child")
+                };
+                ipn.locked = lock;
+                if let Some(b) = bonus {
+                    ipn.incentives = Some(vec![0.0, b]);
+                }
+            }
+            g.iterate_v4_large();
+            let Node::Action(root) = &g.root else {
+                panic!("root")
+            };
+            let bet = mean_row(&root.strat_sum, 1, root.actions.len());
+            let Node::Action(ipn) = &root.children[1] else {
+                panic!("bet child")
+            };
+            assert!(ipn.regrets.iter().all(|&r| r == 0.0));
+            let call = mean_row(&ipn.strat_sum, 1, ipn.actions.len());
+            let frozen = ipn.strat_sum.iter().all(|&s| s == 0.0);
+            (bet, call, frozen)
+        };
+        let (bet_open, call_none, _) = ip_call(None, false);
+        let (_, call_pos, _) = ip_call(Some(8.0), false);
+        assert!(call_pos > call_none, "call {call_pos} none {call_none}");
+        assert!(call_pos < 0.95, "call saturated {call_pos}");
+        let (bet_locked, _, frozen) = ip_call(None, true);
+        let (bet_locked_bonus, _, frozen_bonus) = ip_call(Some(30.0), true);
+        assert!(frozen && frozen_bonus);
+        assert_eq!(bet_locked.to_bits(), bet_open.to_bits());
+        assert_eq!(bet_locked_bonus.to_bits(), bet_locked.to_bits());
+    }
+
+    /// Check, half pot, pot. The anchor stays `1/3` through iteration 29.
+    /// Iteration 30 copies each stored anchor from the front. KK prefers
+    /// the pot bet.
+    #[test]
+    fn v4_large_three_actions_prefer_the_pot_bet() {
+        let board = parse_board("Kc Qd 7h 4s 2c").unwrap();
+        let mut cfg = TreeConfig {
+            board,
+            pot: 100.0,
+            eff_stack: 400.0,
+            ..Default::default()
+        };
+        cfg.sizes[0][2].bet = vec![50.0, 100.0];
+        cfg.sizes[1][2].bet = vec![50.0, 100.0];
+        let oop = Range::parse("KK").unwrap();
+        let ip = Range::parse("QQ").unwrap();
+        let mut g = Game::new(cfg, [&oop, &ip]).unwrap();
+        for _ in 0..29 {
+            g.iterate_v4_large();
+        }
+        {
+            let Node::Action(root) = &g.root else {
+                panic!("root")
+            };
+            assert_eq!(root.actions.len(), 3);
+            let n = root.strat_sum.len() / 3;
+            let row = root.v4_large.as_ref().unwrap();
+            assert_eq!(row.planes.len(), 7 * n);
+            let third = f32::from_bits(0x3eaaaaab);
+            assert!(row.planes[5 * n..].iter().all(|&x| x.to_bits() == third.to_bits()));
+        }
+        g.iterate_v4_large();
+        {
+            let Node::Action(root) = &g.root else {
+                panic!("root")
+            };
+            let n = root.strat_sum.len() / 3;
+            let row = root.v4_large.as_ref().unwrap();
+            let third = f32::from_bits(0x3eaaaaab);
+            assert!(row.planes[5 * n..]
+                .iter()
+                .zip(row.planes[..2 * n].iter())
+                .all(|(anchor, front)| anchor.to_bits() == front.to_bits()));
+            assert!(row.planes[5 * n..].iter().any(|&x| x.to_bits() != third.to_bits()));
+        }
+        for _ in 0..10 {
+            g.iterate_v4_large();
+        }
+        let ev = g.ev();
+        let Node::Action(root) = &g.root else {
+            panic!("root")
+        };
+        assert!(root.regrets.iter().all(|&r| r == 0.0));
+        let check = mean_row(&root.strat_sum, 0, 3);
+        let pot_bet = mean_row(&root.strat_sum, 2, 3);
+        assert!(check < 0.3, "check {check}");
+        assert!(pot_bet > 0.4, "pot bet {pot_bet}");
+        let Node::Action(ipn) = &root.children[2] else {
+            panic!("pot-bet child")
+        };
+        assert!(matches!(
+            ipn.actions.first(),
+            Some(crate::tree::Action::Fold)
+        ));
+        let fold = mean_row(&ipn.strat_sum, 0, ipn.actions.len());
+        assert!(fold > 0.5, "fold {fold}");
+        assert!((ev[0] + ev[1] - 100.0).abs() < 1e-4, "{ev:?}");
+    }
+
+    /// Check plus three bets. Four actions use `0.01/4` and the bit-log of
+    /// `(1/4)/q`. The anchor stays `1/4` through iteration 29.
+    #[test]
+    fn v4_large_four_actions_prefer_the_largest_bet() {
+        let board = parse_board("Kc Qd 7h 4s 2c").unwrap();
+        let mut cfg = TreeConfig {
+            board,
+            pot: 100.0,
+            eff_stack: 400.0,
+            ..Default::default()
+        };
+        cfg.sizes[0][2].bet = vec![50.0, 100.0, 150.0];
+        cfg.sizes[1][2].bet = vec![50.0, 100.0, 150.0];
+        let oop = Range::parse("KK").unwrap();
+        let ip = Range::parse("QQ").unwrap();
+        let mut g = Game::new(cfg, [&oop, &ip]).unwrap();
+        for _ in 0..29 {
+            g.iterate_v4_large();
+        }
+        {
+            let Node::Action(root) = &g.root else {
+                panic!("root")
+            };
+            assert_eq!(root.actions.len(), 4);
+            let n = root.strat_sum.len() / 4;
+            let row = root.v4_large.as_ref().unwrap();
+            assert_eq!(row.planes.len(), 10 * n);
+            let quarter = 0.25f32;
+            assert!(row.planes[7 * n..].iter().all(|&x| x.to_bits() == quarter.to_bits()));
+        }
+        for _ in 0..11 {
+            g.iterate_v4_large();
+        }
+        let Node::Action(root) = &g.root else {
+            panic!("root")
+        };
+        assert!(root.regrets.iter().all(|&r| r == 0.0));
+        let means: Vec<f32> = (0..4).map(|i| mean_row(&root.strat_sum, i, 4)).collect();
+        assert!(means[0] < means[3], "check vs largest {means:?}");
+        assert!(means[3] > 0.3, "largest {means:?}");
+        let Node::Action(ipn) = &root.children[3] else {
+            panic!("largest-bet child")
+        };
+        assert!(matches!(
+            ipn.actions.first(),
+            Some(crate::tree::Action::Fold)
+        ));
+        let fold = mean_row(&ipn.strat_sum, 0, ipn.actions.len());
+        assert!(fold > 0.5, "fold {fold}");
+    }
+
+    /// `0x140319b1b` stores `0x140360e60` when scalar `q == 0` and `d > 0`.
+    /// Bit-logging `0x140361050` by `0.25` (`0x140360e64`) is that dword.
+    #[test]
+    fn four_action_scalar_floor_matches_the_loaded_constant() {
+        let eps = f32::from_bits(0x358637bd);
+        let quarter = f32::from_bits(0x3e800000);
+        assert_eq!(q_adjust_div(eps, quarter).to_bits(), 0x358e8c2d);
+        let third = f32::from_bits(0x3eaaaaab);
+        assert_eq!(q_adjust_div(eps, third).to_bits(), 0x358eb78d);
+    }
+
+    /// Action split of the five-through-sixteen tail (`0x14018f155`,
+    /// `0x14018f504`, `0x14018f681`).
+    #[test]
+    fn v4l_wide_tail_splits_like_the_remainder() {
+        for k in 0..5 {
+            assert_eq!(v4l_wide_tail_vector_rcp(k, 5), k < 4, "{k}");
+        }
+        for k in 0..7 {
+            assert_eq!(v4l_wide_tail_vector_rcp(k, 7), k < 4, "{k}");
+        }
+        for k in 0..8 {
+            assert!(v4l_wide_tail_vector_rcp(k, 8), "{k}");
+        }
+        assert!(v4l_wide_tail_vector_rcp(7, 9));
+        assert!(!v4l_wide_tail_vector_rcp(8, 9));
+        for k in 0..12 {
+            assert!(v4l_wide_tail_vector_rcp(k, 12), "{k}");
+        }
+        assert!(v4l_wide_tail_vector_rcp(11, 13));
+        assert!(!v4l_wide_tail_vector_rcp(12, 13));
+        for k in 0..16 {
+            assert!(v4l_wide_tail_vector_rcp(k, 16), "{k}");
+        }
+        assert!(!v4l_wide_tail_vector_rcp(16, 16));
+    }
+
+    /// Check plus four bets. A river KK-vs-QQ row is shorter than eight
+    /// hands, so every hand takes the remainder: Newton `vrsqrtps`, the
+    /// `~1e-6` floor, and `vrcpps(q * 5)` on the first four actions. The
+    /// anchor stays `1/5` through iteration 29. Iteration 30 copies each
+    /// stored anchor from the front.
+    #[test]
+    fn v4_large_five_actions_prefer_the_largest_bet() {
+        let board = parse_board("Kc Qd 7h 4s 2c").unwrap();
+        let mut cfg = TreeConfig {
+            board,
+            pot: 100.0,
+            eff_stack: 500.0,
+            ..Default::default()
+        };
+        cfg.sizes[0][2].bet = vec![50.0, 100.0, 150.0, 200.0];
+        cfg.sizes[1][2].bet = vec![50.0, 100.0, 150.0, 200.0];
+        let oop = Range::parse("KK").unwrap();
+        let ip = Range::parse("QQ").unwrap();
+        let mut g = Game::new(cfg, [&oop, &ip]).unwrap();
+        for _ in 0..29 {
+            g.iterate_v4_large();
+        }
+        {
+            let Node::Action(root) = &g.root else {
+                panic!("root")
+            };
+            assert_eq!(root.actions.len(), 5);
+            let n = root.strat_sum.len() / 5;
+            let row = root.v4_large.as_ref().unwrap();
+            assert_eq!(row.planes.len(), 13 * n);
+            let share = 1.0f32 / 5.0;
+            assert!(row.planes[9 * n..].iter().all(|&x| x.to_bits() == share.to_bits()));
+        }
+        g.iterate_v4_large();
+        {
+            let Node::Action(root) = &g.root else {
+                panic!("root")
+            };
+            let n = root.strat_sum.len() / 5;
+            let row = root.v4_large.as_ref().unwrap();
+            let share = 1.0f32 / 5.0;
+            assert!(row.planes[9 * n..]
+                .iter()
+                .zip(row.planes[..4 * n].iter())
+                .all(|(anchor, front)| anchor.to_bits() == front.to_bits()));
+            assert!(row.planes[9 * n..].iter().any(|&x| x.to_bits() != share.to_bits()));
+        }
+        for _ in 0..10 {
+            g.iterate_v4_large();
+        }
+        let ev = g.ev();
+        let Node::Action(root) = &g.root else {
+            panic!("root")
+        };
+        assert!(root.regrets.iter().all(|&r| r == 0.0));
+        let means: Vec<f32> = (0..5).map(|i| mean_row(&root.strat_sum, i, 5)).collect();
+        assert!(means[0] < means[4], "check vs largest {means:?}");
+        assert!(means[4] > 0.3, "largest {means:?}");
+        let Node::Action(ipn) = &root.children[4] else {
+            panic!("largest-bet child")
+        };
+        assert!(matches!(
+            ipn.actions.first(),
+            Some(crate::tree::Action::Fold)
+        ));
+        let fold = mean_row(&ipn.strat_sum, 0, ipn.actions.len());
+        assert!(fold > 0.5, "fold {fold}");
+        assert!((ev[0] + ev[1] - 100.0).abs() < 1e-4, "{ev:?}");
+    }
+
+    /// Eight actions still allocate `(3A - 2)` planes. Iteration 30 copies
+    /// each stored anchor from the front. The largest bet then leads the check.
+    #[test]
+    fn v4_large_eight_actions_snap_the_anchor_at_iteration_30() {
+        let board = parse_board("Kc Qd 7h 4s 2c").unwrap();
+        let mut cfg = TreeConfig {
+            board,
+            pot: 100.0,
+            eff_stack: 800.0,
+            ..Default::default()
+        };
+        cfg.sizes[0][2].bet = vec![50.0, 100.0, 150.0, 200.0, 250.0, 300.0, 400.0];
+        cfg.sizes[1][2].bet = vec![50.0, 100.0, 150.0, 200.0, 250.0, 300.0, 400.0];
+        let oop = Range::parse("KK").unwrap();
+        let ip = Range::parse("QQ").unwrap();
+        let mut g = Game::new(cfg, [&oop, &ip]).unwrap();
+        for _ in 0..30 {
+            g.iterate_v4_large();
+        }
+        {
+            let Node::Action(root) = &g.root else {
+                panic!("root")
+            };
+            assert_eq!(root.actions.len(), 8);
+            let n = root.strat_sum.len() / 8;
+            let row = root.v4_large.as_ref().unwrap();
+            assert_eq!(row.planes.len(), 22 * n);
+            let share = 0.125f32;
+            assert!(row.planes[15 * n..]
+                .iter()
+                .zip(row.planes[..7 * n].iter())
+                .all(|(anchor, front)| anchor.to_bits() == front.to_bits()));
+            assert!(row.planes[15 * n..].iter().any(|&x| x.to_bits() != share.to_bits()));
+            assert!(root.regrets.iter().all(|&r| r == 0.0));
+        }
+        for _ in 0..10 {
+            g.iterate_v4_large();
+        }
+        let Node::Action(root) = &g.root else {
+            panic!("root")
+        };
+        let means: Vec<f32> = (0..8).map(|i| mean_row(&root.strat_sum, i, 8)).collect();
+        assert!(means[0] < means[7], "check vs largest {means:?}");
+        assert!(root.regrets.iter().all(|&r| r == 0.0));
+    }
+
+    /// One pot-sized bet on the turn and the river. The two EVs sum to the pot.
+    #[test]
+    fn v4_large_turn_ev_sums_to_the_pot() {
+        let board = parse_board("Ah 9d 5c 2s").unwrap();
+        let mut cfg = TreeConfig {
+            board,
+            pot: 100.0,
+            eff_stack: 200.0,
+            ..Default::default()
+        };
+        for p in 0..2 {
+            for st in 1..3 {
+                cfg.sizes[p][st].bet = vec![100.0];
+            }
+        }
+        let oop = Range::parse("KK").unwrap();
+        let ip = Range::parse("QQ").unwrap();
+        let mut g = Game::new(cfg, [&oop, &ip]).unwrap();
+        for _ in 0..8 {
+            g.iterate_v4_large();
+        }
+        let ev = g.ev();
+        let Node::Action(root) = &g.root else {
+            panic!("root")
+        };
+        assert_eq!(root.actions.len(), 2);
+        assert!(root.v4_large.is_some());
+        assert!(root.regrets.iter().all(|&r| r == 0.0));
+        assert!((ev[0] + ev[1] - 100.0).abs() < 1e-4, "{ev:?}");
+    }
+
+    /// AA has six live combos and QQ has three on this board. The acting
+    /// update still moves the bet row.
+    #[test]
+    fn v4_large_unequal_ranges_still_bet() {
+        let board = parse_board("Kc Qd 7h 4s 2c").unwrap();
+        let mut cfg = TreeConfig {
+            board,
+            pot: 100.0,
+            eff_stack: 100.0,
+            ..Default::default()
+        };
+        cfg.sizes[0][2].bet = vec![100.0];
+        cfg.sizes[1][2].bet = vec![100.0];
+        let oop = Range::parse("AA").unwrap();
+        let ip = Range::parse("QQ").unwrap();
+        let mut g = Game::new(cfg, [&oop, &ip]).unwrap();
+        g.iterate_v4_large();
+        let Node::Action(root) = &g.root else {
+            panic!("root")
+        };
+        assert_eq!(g.t.hands[0].len(), 6);
+        assert_eq!(g.t.hands[1].len(), 3);
+        assert!(root.regrets.iter().all(|&r| r == 0.0));
+        let bet = mean_row(&root.strat_sum, 1, root.actions.len());
+        assert!(bet > 0.6, "bet {bet}");
+        let ev = g.ev();
+        assert!((ev[0] + ev[1] - 100.0).abs() < 1e-4, "{ev:?}");
+    }
+}

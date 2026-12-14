@@ -1,0 +1,512 @@
+// The calculations of the Studio: a spot is solved in a live session of the server
+// (/api/live), enumerated (push or fold) or Monte Carlo (full hand). The session keeps
+// the solved hand in memory; the results page reads the decisions it shows from it
+// with `nodes`, so a big tree is never sent whole.
+//
+//   current            the spot on screen: { spot, run, session, engine, revision, ... } or null
+//   solve(spot)        starts a calculation (replaces the current one)
+//   cont(samples)      Monte Carlo: samples more on the same hand
+//   cancel()           stops the run; the hand keeps what was done
+//   view(path)         the decisions along `path` and below it: { nodes: Map, summary }
+//   compare            the same spot under chip EV, when asked for: { session, state, ... }
+//   on(fn)             fn(event) for 'state' | 'progress' | 'result' | 'compare'
+
+import { fs, joinPath, live, run as call } from '../../js/api.js';
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const listeners = new Set();
+export const on = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
+const emit = (what) => { for (const fn of [...listeners]) { try { fn(what); } catch (e) { console.error(e); } } };
+
+export let current = null;
+
+/** What a spot asks the server to show: big blinds for chip EV, prize money for tournaments. */
+export const displayOf = (args) => ((args.equity?.model || 'chip_ev') === 'chip_ev' ? 'table_equity' : 'base');
+
+const RANKS = '23456789TJQKA';
+/** Class index (the grid's: pairs r*13+r, suited hi*13+lo, offsuit lo*13+hi) of "AhKd". */
+function classIndex(cards) {
+  const a = RANKS.indexOf(cards[0].toUpperCase());
+  const b = RANKS.indexOf(cards[2].toUpperCase());
+  const hi = Math.max(a, b);
+  const lo = Math.min(a, b);
+  if (hi === lo) return hi * 13 + hi;
+  return cards[1] === cards[3] ? hi * 13 + lo : lo * 13 + hi;
+}
+
+/**
+ * A decision given per hand (a postflop calculation's first street: "hands", one entry per
+ * combo) as the 169 classes the pages draw: reach is the share of the class's combos that get
+ * here, strategies and EVs are averages over its combos weighted by their reach.
+ */
+function perClass(node) {
+  const hands = node.hands;
+  if (!Array.isArray(hands) || !Array.isArray(node.actions)) return node;
+  const n = hands.length;
+  if (n === 169) return node;
+  const cls = hands.map(classIndex);
+  const at = new Map(hands.map((c, h) => [c, h]));
+  const combos = (k) => (Math.floor(k / 13) === k % 13 ? 6 : Math.floor(k / 13) > k % 13 ? 4 : 12);
+  const reach = Array.isArray(node.reach) && node.reach.length === n ? node.reach : hands.map(() => 1);
+  // Without per-hand strategies the action's range says it: each combo's weight is its reach
+  // times how often it takes the action.
+  const strategyOf = (a) => {
+    if (Array.isArray(a.strategy) && a.strategy.length === n) return a.strategy;
+    const out = new Array(n).fill(0);
+    for (const part of String(a.range || '').split(',')) {
+      const [combo, weight] = part.trim().split(':');
+      const h = at.get(combo);
+      if (h == null) continue;
+      const w = weight == null ? 1 : Number(weight);
+      out[h] = reach[h] > 0 ? Math.min(1, w / reach[h]) : 0;
+    }
+    return out;
+  };
+  const sum = new Float64Array(169);
+  for (let h = 0; h < n; h++) sum[cls[h]] += reach[h];
+  const avg = (values) => {
+    if (!Array.isArray(values) || values.length !== n) return values;
+    const out = new Array(169).fill(null);
+    const acc = new Float64Array(169);
+    for (let h = 0; h < n; h++) if (values[h] != null && Number.isFinite(values[h])) acc[cls[h]] += reach[h] * values[h];
+    for (let k = 0; k < 169; k++) if (sum[k] > 0) out[k] = acc[k] / sum[k];
+    return out;
+  };
+  return {
+    ...node,
+    perHand: { hands, reach },
+    reach: Array.from(sum, (x, k) => Math.min(1, x / combos(k))),
+    actions: node.actions.map((a) => ({ ...a, strategy: avg(strategyOf(a)).map((x) => x ?? 0), ev: avg(a.ev), ev_vs_best: avg(a.ev_vs_best), played: avg(a.played) })),
+  };
+}
+
+/** All paths from the root down to `path`: "[]", "[F]", "[F, R250]". */
+export function prefixes(path) {
+  const inner = path.slice(1, -1).trim();
+  if (!inner) return ['[]'];
+  const parts = inner.split(/,\s*(?![^[]*\])/);
+  // Actions like "F, X" are one edge label, so split on the labels the tree uses: the server
+  // answers "missing" for names that reach nothing, which do no harm.
+  const out = ['[]'];
+  for (let i = 1; i <= parts.length; i++) out.push(`[${parts.slice(0, i).join(', ')}]`);
+  return out;
+}
+
+function newRun(spot) {
+  return { spot, state: 'starting', progress: null, error: null, session: null, revision: 0, started: Date.now(), summary: null, cancelled: false, compare: null };
+}
+
+async function waitIdle(id, run, { onTick } = {}) {
+  let wait = 150;
+  for (;;) {
+    const status = await live.status(id);
+    if (run !== current && run.role !== 'compare') return status;
+    if (status.state === 'failed') throw new Error(status.error || 'The calculation failed.');
+    if (status.state === 'idle') return status;
+    run.progress = status.progress || null;
+    run.state = status.state;
+    onTick?.(status);
+    await sleep(wait);
+    wait = Math.min(wait + 100, 600);
+  }
+}
+
+/** Starts the calculation of a spot; resolves when it is over (also after a cancel). */
+// Hooks an interface may set (Lab does):
+//   memoryGuard({ bytes, total, available }) -> Promise<boolean>: asked when a full-hand tree
+//     needs more than 70% of the machine's memory; false leaves everything as it was.
+//   planner({ run, rate, buildSeconds, samples, deals }) -> called once, a few seconds into the
+//     sampling of a full-hand solve, with how fast it goes. It may set run.stopAt (fewer samples)
+//     or call cancel(); the sampling goes on meanwhile.
+let memoryGuard = null;
+let planner = null;
+export function setMemoryGuard(fn) { memoryGuard = fn; }
+export function setPlanner(fn) { planner = fn; }
+
+/** The memory a full-hand tree needs and the machine's: { bytes, total, available } (bytes 0 if unknown). */
+export async function memoryOf(args) {
+  const est = await call('nash', { ...args, engine: 'monte_carlo', estimate_only: true });
+  const bytes = est.memory?.own?.bytes || est.memory?.bytes || 0;
+  const server = await fetch(new URL('../../api/server', import.meta.url)).then((r) => r.json()).catch(() => null);
+  return { bytes, total: server?.memory?.total || 0, available: server?.memory?.available || 0 };
+}
+
+/** True when a full-hand tree fits, or the user chose to run it anyway. */
+export async function memoryOk(args, known = null) {
+  const m = known || await memoryOf(args);
+  if (!m.total || !m.bytes || m.bytes <= m.total * 0.7) return true;
+  return memoryGuard ? memoryGuard(m) : true;
+}
+
+export async function solve(spot) {
+  if (spot.engine === 'monte_carlo' && !spot.open && !spot.memoryChecked) {
+    try {
+      if (!(await memoryOk(spot.args))) return;
+    } catch {
+      /* the estimate failed: the solve itself says why */
+    }
+  }
+  if (current?.session) {
+    if (['running', 'building', 'starting'].includes(current.state)) await live.cancel(current.session).catch(() => {});
+    live.close(current.session);
+    if (current.compare?.session) live.close(current.compare.session);
+  }
+  const run = newRun(spot);
+  current = run;
+  emit('state');
+  try {
+    if (spot.engine === 'monte_carlo') await solveMc(run);
+    else await solveEnumerated(run);
+    if (run !== current) return;
+    run.state = 'idle';
+    run.finished = Date.now();
+  } catch (e) {
+    if (run !== current) return;
+    run.state = 'failed';
+    run.error = e.message;
+  }
+  remember();
+  emit('state');
+  emit('result');
+}
+
+async function solveEnumerated(run) {
+  const { spot } = run;
+  run.session = await live.create({ ...spot.args, iterations: spot.iterations || 300 });
+  run.state = 'building';
+  emit('state');
+  const status = await waitIdle(run.session, run, { onTick: () => emit('progress') });
+  run.revision = status.revision;
+  run.iterations = status.iterations;
+  run.cancelled = !!status.last?.cancelled;
+}
+
+async function workFile(spot) {
+  if (spot.work) return spot.work;
+  const info = await fs.info();
+  spot.work = joinPath(info.work, `studio-${Date.now().toString(36)}.hrcz`, info.separator);
+  return spot.work;
+}
+
+async function solveMc(run) {
+  const { spot } = run;
+  // An opened file is shown from the file itself, a few decisions at a time, as long as it is
+  // only looked at; the whole hand is loaded when it is sampled further (ensureSession).
+  if (spot.open && !spot.loadWhole) {
+    try {
+      const first = await call('load', { path: spot.open, lazy: true, nodes: { open: [], depth: 0 } });
+      run.file = spot.open;
+      run.deals = first.deals;
+      run.state = 'idle';
+      return;
+    } catch (e) {
+      if (run !== current) return;
+      if (!/^lazy:/.test(e.message || '')) throw e;
+      // A postflop calculation or an old file: loaded whole, as before.
+    }
+  }
+  const work = await workFile(spot);
+  const create = spot.open
+    ? { path: spot.open, work, autosave_seconds: 300 }
+    : { ...spot.args, engine: 'monte_carlo', iterations: 0, work, autosave_seconds: 300 };
+  run.session = await live.create(create);
+  run.created = Date.now();
+  run.state = 'building';
+  emit('state');
+  const opened = await waitIdle(run.session, run, { onTick: () => emit('progress') });
+  run.deals = opened.deals;
+  if (spot.open) {
+    // An opened file: show it as it is; the user samples more with Continue.
+    run.state = 'idle';
+    return;
+  }
+  await sample(run, spot.iterations || 1_000_000, spot.targetCi);
+}
+
+async function sample(run, iterations, targetCi) {
+  run.state = 'running';
+  run.cancelled = false;
+  emit('state');
+  let finished = false;
+  const body = { iterations, wait: true, nodes: { open: [], depth: 0 } };
+  // The convergence indicator is only estimated towards a target: without one of the user's a
+  // target that is never reached keeps it measured, about twenty times a run.
+  body.target_ci = targetCi || 0.001;
+  body.ci_interval = Math.max(500_000, Math.round(iterations / 20));
+  run.userTarget = !!targetCi;
+  run.stopAt = null;
+  run.trimmed = false;
+  const started = Date.now();
+  if (run.sampledFrom == null) run.sampledFrom = started;
+  const request = live.run(run.session, body);
+  request.then(() => { finished = true; }, () => { finished = true; });
+  let wait = 200;
+  while (!finished) {
+    await Promise.race([request.catch(() => {}), sleep(wait)]);
+    wait = Math.min(wait + 150, 700);
+    if (finished || run !== current) break;
+    const status = await live.status(run.session).catch(() => null);
+    if (status && !finished) {
+      run.progress = status.progress;
+      const p = status.progress || {};
+      // Fewer samples than asked for: stop once they are done.
+      if (run.stopAt && p.deals >= run.stopAt && !run.trimmed) {
+        run.trimmed = true;
+        live.cancel(run.session).catch(() => {});
+      }
+      // A few seconds of sampling tell how long the rest takes.
+      if (planner && !run.planned && !p.building && p.deals_per_second > 0 && Date.now() - started > 2500) {
+        run.planned = true;
+        try {
+          planner({ run, rate: p.deals_per_second, buildSeconds: ((run.sampledFrom || started) - (run.created || started)) / 1000, samples: iterations, deals: p.deals || 0 });
+        } catch (e) { console.error(e); }
+      }
+      emit('progress');
+    }
+  }
+  const answer = await request;
+  run.revision = answer.revision;
+  run.cancelled = (!!answer.last?.cancelled || run.cancelled) && !run.trimmed;
+  run.ci = answer.result?.ci ?? answer.last?.ci ?? run.ci;
+  run.deals = answer.deals ?? answer.result?.iterations;
+}
+
+/**
+ * A hand shown from its file gets its live session: the whole hand is read into memory, as it
+ * must be to sample it further. Its view stays on screen meanwhile.
+ */
+async function ensureSession(run) {
+  if (run.session || !run.file) return;
+  run.state = 'building';
+  run.loading = true;
+  run.progress = null;
+  emit('state');
+  try {
+    const work = await workFile(run.spot);
+    run.session = await live.create({ path: run.file, work, autosave_seconds: 300 });
+    run.created = Date.now();
+    const opened = await waitIdle(run.session, run, { onTick: () => emit('progress') });
+    run.deals = opened.deals;
+  } catch (e) {
+    // Stopped while the hand was being read: it is shown from the file again (cont).
+    if (!run.cancelled) throw e;
+  } finally {
+    run.loading = false;
+  }
+}
+
+/** Monte Carlo: more samples on the hand on screen. */
+export async function cont(iterations, targetCi) {
+  const run = current;
+  if (!run || run.spot.engine !== 'monte_carlo' || run.state !== 'idle') return;
+  try {
+    await ensureSession(run);
+    if (run !== current) return;
+    if (run.cancelled) {
+      // Stopped while the hand was being read: shown from the file again.
+      if (run.session) live.close(run.session);
+      run.session = null;
+      run.state = 'idle';
+      run.cancelled = false;
+      emit('state');
+      return;
+    }
+    await sample(run, iterations, targetCi);
+    run.state = 'idle';
+  } catch (e) {
+    run.state = 'failed';
+    run.error = e.message;
+  }
+  remember();
+  emit('state');
+  emit('result');
+}
+
+export async function cancel() {
+  const run = current;
+  if (run?.loading) run.cancelled = true;
+  if (!run?.session) return;
+  run.cancelled = true;
+  await live.cancel(run.session).catch(() => {});
+  if (run.compare?.session && run.compare.state !== 'idle') await live.cancel(run.compare.session).catch(() => {});
+}
+
+export const busy = () => !!current && ['starting', 'building', 'running'].includes(current.state);
+
+const cache = new Map();
+
+/**
+ * The decisions on the line `path` and the decisions one step below it, plus the summary
+ * (seats, EVs, unit, CI). Uses the compare session with `which = 'compare'`.
+ */
+export async function view(path, which = 'main', { fresh = false } = {}) {
+  const run = which === 'compare' ? current?.compare : current;
+  const fromFile = !run?.session && run?.file;
+  if (!run?.session && !fromFile) throw new Error('Nothing is calculated yet.');
+  const display = which === 'compare' ? 'table_equity' : displayOf(current.spot.args);
+  const key = `${run.session || run.file}|${run.revision}|${path}|${display}`;
+  if (cache.has(key) && !fresh) return cache.get(key);
+  const promise = (async () => {
+    const open = prefixes(path);
+    const ask = { detail: ['evs', 'reach'], display, nodes: { open, selected: path, depth: 1 } };
+    const answer = fromFile ? { result: await call('load', { path: run.file, lazy: true, ...ask }) } : await live.result(run.session, ask);
+    const result = answer.result;
+    const nodes = new Map((result.nodes || []).filter((n) => n.type === 'decision').map((n) => [n.path, perClass(n)]));
+    if (answer.iterations != null && which === 'main') current.iterations = answer.iterations;
+    if (which === 'main' && result.ci != null) current.ci = result.ci;
+    return { result, nodes, root: result.selection?.root || '[]' };
+  })();
+  cache.set(key, promise);
+  promise.catch(() => cache.delete(key));
+  if (cache.size > 200) cache.delete(cache.keys().next().value);
+  return promise;
+}
+
+/** Per-combo strategies of a postflop decision on a board (Monte Carlo): averaged into the 169 classes. */
+export async function boardView(path, actions, board) {
+  const run = current;
+  const ask = (action) => ({ export: { format: 'csv', node: path, action, board }, nodes: { open: [], depth: 0 } });
+  const exports = await Promise.all(actions.map((_, action) => (run.session
+    ? live.result(run.session, ask(action)).then((a) => a.result.export.content)
+    : call('load', { path: run.file, lazy: true, ...ask(action) }).then((r) => r.export.content))));
+  return exports;
+}
+
+/** Starts the same spot under chip EV, for the side-by-side comparison. */
+export async function startCompare() {
+  const run = current;
+  if (!run || run.compare) return;
+  const spot = run.spot;
+  const args = { ...spot.args, equity: { model: 'chip_ev' } };
+  const cmp = { role: 'compare', state: 'building', session: null, revision: 0, progress: null, error: null };
+  run.compare = cmp;
+  emit('compare');
+  try {
+    if (spot.engine === 'monte_carlo') {
+      const info = await fs.info();
+      const work = joinPath(info.work, `studio-cmp-${Date.now().toString(36)}.hrcz`, info.separator);
+      cmp.session = await live.create({ ...args, engine: 'monte_carlo', iterations: 0, work, autosave_seconds: 0 });
+      await waitIdle(cmp.session, cmp, { onTick: () => emit('compare') });
+      cmp.state = 'running';
+      emit('compare');
+      const samples = Math.max(200_000, Math.min(run.iterations || spot.iterations || 1_000_000, 50_000_000));
+      const request = live.run(cmp.session, { iterations: samples, wait: true, nodes: { open: [], depth: 0 } });
+      let finished = false;
+      request.then(() => { finished = true; }, () => { finished = true; });
+      while (!finished) {
+        await Promise.race([request.catch(() => {}), sleep(500)]);
+        const status = await live.status(cmp.session).catch(() => null);
+        if (status) { cmp.progress = status.progress; emit('compare'); }
+      }
+      const answer = await request;
+      cmp.revision = answer.revision;
+    } else {
+      cmp.session = await live.create({ ...args, iterations: spot.iterations || 300 });
+      const status = await waitIdle(cmp.session, cmp, { onTick: () => emit('compare') });
+      cmp.revision = status.revision;
+    }
+    cmp.state = 'idle';
+  } catch (e) {
+    cmp.state = 'failed';
+    cmp.error = e.message;
+  }
+  emit('compare');
+}
+
+export function stopCompare() {
+  const run = current;
+  if (!run?.compare) return;
+  if (run.compare.session) {
+    live.cancel(run.compare.session).catch(() => {});
+    live.close(run.compare.session);
+  }
+  run.compare = null;
+  emit('compare');
+}
+
+/** Writes the Monte Carlo hand to `path` (.hrcz). */
+export async function saveHand(path) {
+  const run = current;
+  if (!run?.session && run?.file) {
+    // Shown from its file and not changed: the file is the hand.
+    if (path !== run.file) await call('duplicate', { path: run.file, to: path, overwrite: true });
+    run.spot.file = path;
+    return;
+  }
+  if (!run?.session) throw new Error('Nothing to save.');
+  await live.save(run.session, { path });
+  run.spot.file = path;
+}
+
+/** Pio export of a decision: the file's text. */
+export async function pioExport(path, output) {
+  const run = current;
+  if (run.spot.engine === 'monte_carlo') {
+    const { run: call } = await import('../../js/api.js');
+    return call('pio_export', { path: run.session ? `live:${run.session}` : run.file, node: path, output });
+  }
+  const answer = await live.result(run.session, { pio_export: { node: path.slice(1, -1), output }, nodes: { open: [], depth: 0 } });
+  return answer.result.pio_export;
+}
+
+/** The server lost the session (restart, expiry): say so plainly. */
+export const lostSession = (e) => e?.status === 404;
+
+// ---------- after a reload ----------
+
+const KEY = 'studio.current';
+
+/** Keeps the spot on screen and its session, so a reload finds it again. */
+function remember() {
+  const run = current;
+  try {
+    if (!run || run.state !== 'idle') return;
+    const { spot } = run;
+    sessionStorage.setItem(KEY, JSON.stringify({ spot, session: run.session, ci: run.ci ?? null, cancelled: run.cancelled }));
+  } catch {
+    /* storage refused: nothing to restore */
+  }
+}
+
+/**
+ * After a reload: the calculation that was on screen, from the server's live session if it still
+ * has it; a Monte Carlo hand otherwise from its working file. Resolves to whether there was one.
+ */
+export async function restore() {
+  let saved;
+  try {
+    saved = JSON.parse(sessionStorage.getItem(KEY) || 'null');
+  } catch {
+    saved = null;
+  }
+  if (!saved?.spot || current) return false;
+  try {
+    const status = await live.status(saved.session);
+    if (status.state === 'failed') throw new Error('failed');
+    const run = newRun(saved.spot);
+    Object.assign(run, { session: saved.session, revision: status.revision, state: status.state === 'idle' ? 'idle' : status.state, ci: saved.ci, cancelled: saved.cancelled, iterations: status.iterations, deals: status.deals });
+    current = run;
+    emit('state');
+    if (run.state !== 'idle') {
+      await waitIdle(run.session, run, { onTick: () => emit('progress') });
+      run.state = 'idle';
+      emit('state');
+    }
+    emit('result');
+    return true;
+  } catch {
+    // Shown from its file: shown from it again.
+    if (!saved.session && saved.spot.open) {
+      solve(saved.spot);
+      return true;
+    }
+    if (saved.spot.engine === 'monte_carlo' && saved.spot.work) {
+      const exists = await fs.stat(saved.spot.work).then((x) => x.exists, () => false);
+      if (exists) {
+        solve({ ...saved.spot, open: saved.spot.work, work: null });
+        return true;
+      }
+    }
+    return false;
+  }
+}

@@ -1,0 +1,19 @@
+[package]
+name = "theta-core"
+license = "AGPL-3.0-or-later"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+# Pinned: jmath relies on these exact algorithms (see src/jmath.rs).
+libm = "=0.2.16"
+# Reads the precomputed card abstractions as HRC ships them (see src/abstraction/precomputed.rs).
+brotli-decompressor = "6"
+# SHA-256 of those files; uses the CPU's SHA instructions where it has them (Apple silicon, recent x86).
+sha2 = "0.10"
+# Hand-history parsers (src/history); their Java patterns are translated in history/jregex.rs.
+regex = "1"
+
+[dev-dependencies]
+# float_roundtrip: fixtures hold HRC's doubles, which must be read back exactly.
+serde_json = { version = "1", features = ["float_roundtrip"] }

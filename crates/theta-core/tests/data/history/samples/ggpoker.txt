@@ -1,0 +1,130 @@
+Poker Hand #TM123456789: Tournament #1234567, Bounty Hunters $10.50 Hold'em No Limit - Level3(25/50) - 2020/08/09 12:34:56
+Table '45' 8-max Seat #2 is the button
+Seat 1: 1a2b3c (5,000 in chips)
+Seat 2: Hero (4,950 in chips)
+Seat 4: 9f8e7d (10,230 in chips)
+Seat 7: aa11bb (2,410 in chips)
+1a2b3c: posts the ante 6
+Hero: posts the ante 6
+9f8e7d: posts the ante 6
+aa11bb: posts the ante 6
+9f8e7d: posts small blind 25
+aa11bb: posts big blind 50
+*** HOLE CARDS ***
+Dealt to 1a2b3c
+Dealt to Hero [Ah Kd]
+Dealt to 9f8e7d
+Dealt to aa11bb
+1a2b3c: folds
+Hero: raises 75 to 125
+9f8e7d: folds
+aa11bb: raises 2,279 to 2,404 and is all-in
+Hero: calls 2,279
+aa11bb: shows [Qc Qd]
+Hero: shows [Ah Kd]
+*** FLOP *** [2c 7d 9h]
+*** TURN *** [2c 7d 9h] [Ks]
+*** RIVER *** [2c 7d 9h Ks] [3s]
+*** SHOWDOWN ***
+Hero collected 4,857 from pot
+*** SUMMARY ***
+Total pot 4,857 | Rake 0 | Jackpot 0 | Bingo 0
+Board [2c 7d 9h Ks 3s]
+Seat 1: 1a2b3c folded before Flop
+Seat 2: Hero (button) showed [Ah Kd] and won (4,857)
+Seat 4: 9f8e7d (small blind) folded before Flop
+Seat 7: aa11bb (big blind) showed [Qc Qd] and lost
+
+Poker Hand #TM123456790: Tournament #1234567, Bounty Hunters $10.50 Hold'em No Limit - Level12(300/600(75)) - 2020/08/09 13:10:02
+Table '45' 8-max Seat #4 is the button
+Seat 1: 1a2b3c (4,994 in chips)
+Seat 2: Hero (7,397 in chips)
+Seat 4: 9f8e7d (10,199 in chips)
+1a2b3c: posts the ante 75
+Hero: posts the ante 75
+9f8e7d: posts the ante 75
+1a2b3c: posts small blind 300
+Hero: posts big blind 600
+*** HOLE CARDS ***
+Dealt to 1a2b3c
+Dealt to Hero [7s 7c]
+Dealt to 9f8e7d
+9f8e7d: raises 600 to 1,200
+1a2b3c: folds
+Hero: calls 600
+*** FLOP *** [7h 2d Kc]
+Hero: checks
+9f8e7d: bets 900
+Hero: raises 5,222 to 6,122 and is all-in
+9f8e7d: folds
+Uncalled bet (5,222) returned to Hero
+*** SHOWDOWN ***
+Hero collected 4,725 from pot
+*** SUMMARY ***
+Total pot 4,725 | Rake 0 | Jackpot 0 | Bingo 0
+Board [7h 2d Kc]
+
+Poker Hand #TM123456791: Tournament #1234567, Bounty Hunters $10.50 Hold'em No Limit - Level12(300/600(75)) - 2020/08/09 13:11:40
+Table '45' 8-max Seat #1 is the button
+Seat 1: 1a2b3c (4,619 in chips)
+Seat 2: Hero (9,947 in chips)
+Seat 4: 9f8e7d (8,024 in chips)
+1a2b3c: posts the ante 75
+Hero: posts the ante 75
+9f8e7d: posts the ante 75
+9f8e7d: posts big blind 600
+*** HOLE CARDS ***
+Dealt to 1a2b3c
+Dealt to Hero [Qs Jd]
+Dealt to 9f8e7d
+1a2b3c: raises 3,944 to 4,544 and is all-in
+Hero: folds
+9f8e7d: folds
+Uncalled bet (3,944) returned to 1a2b3c
+*** SHOWDOWN ***
+1a2b3c collected 1,425 from pot
+*** SUMMARY ***
+Total pot 1,425 | Rake 0 | Jackpot 0 | Bingo 0
+
+Poker Hand #TM123456800: Tournament #7654321, Daily Hyper €5+€0.50 Hold'em No Limit - Level1(10/20) - 2020/08/10 09:00:00
+Table '1' 2-max Seat #1 is the button
+Seat 1: Hero (500 in chips)
+Seat 2: c0ffee (500 in chips)
+Hero: posts small blind 10
+c0ffee: posts big blind 20
+*** HOLE CARDS ***
+Dealt to Hero [As Ac]
+Dealt to c0ffee
+Hero: raises 480 to 500 and is all-in
+c0ffee: folds
+Uncalled bet (480) returned to Hero
+*** SHOWDOWN ***
+Hero collected 40 from pot
+*** SUMMARY ***
+Total pot 40 | Rake 0 | Jackpot 0 | Bingo 0
+
+Poker Hand #TM123456801: Tournament #7654321, Daily Hyper €5+€0.50 Hold'em No Limit - Level1(10/20) - 2020/08/10 9:01:00
+Table '1' 2-max Seat #2 is the button
+Seat 1: Hero (520 in chips)
+Seat 2: c0ffee (480 in chips)
+c0ffee: posts small blind 10
+Hero: posts big blind 20
+*** HOLE CARDS ***
+Dealt to Hero [As Ac]
+Dealt to c0ffee
+c0ffee: folds
+*** SHOWDOWN ***
+*** SUMMARY ***
+Total pot 40
+
+Poker Hand #TM123456802: Tournament #7654321, Daily Hyper €5+€0.50 Hold'em No Limit - Level1(10) - 2020/08/10 09:02:00
+Table '1' 2-max Seat #1 is the button
+Seat 1: Hero (510 in chips)
+Seat 2: c0ffee (490 in chips)
+Hero: posts small blind 10
+c0ffee: posts big blind 20
+*** HOLE CARDS ***
+Dealt to Hero [As Ac]
+Hero: folds
+*** SUMMARY ***
+Total pot 40

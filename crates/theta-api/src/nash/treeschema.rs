@@ -1,0 +1,183 @@
+//! The schema of the `postflop` argument: every setting of HRC's "Betting
+//! Setup" page, tab "Postflop" (`PostflopSimpleConfig`, `PostflopGeneralConfig`),
+//! with its type, the default of HRC's script and the page's validation rule.
+//! `title` is the label HRC shows.
+
+use serde_json::{json, Map, Value};
+
+const POSTFLOP_SYNTAX: &str = "Postflop sizings, comma separated: \"75%\" of the pot; \"75g\" the geometric size closest \
+     to 75% pot; \"2e\" the geometric size that gets all-in with 2 bets; \"3.0x\" times the most recent bet or raise; \
+     \"5bb\" bet or raise to 5 big blinds; \"all-in\" or \"ai\"; \"-\" or \"none\" for no sizing.";
+
+/// A `[heads-up, multiway]` pair.
+fn pair(items: Value, default: Value, title: &str, description: &str) -> Value {
+    json!({
+        "type": "array", "minItems": 2, "maxItems": 2, "items": items, "default": default,
+        "title": title, "description": format!("{description} A pair [heads-up, multiway]."),
+    })
+}
+
+/// The settings both configurations have, after their own.
+fn common(properties: &mut Map<String, Value>) {
+    let donk = "HRC's \"Donk Bets\" choice is these two flags together: Always = allow_donk true; Limited = allow_donk \
+                false and allow_donk_prev_aggression true (only players who bet or raised on an earlier street may \
+                donk); Never = both false. A donk bet is a bet made before the last aggressor of the previous street \
+                has acted on the current street.";
+    properties.insert("postflop_allow_donk".into(), pair(json!({"type": "boolean"}), json!([false, false]), "Donk Bets: always", donk));
+    properties.insert(
+        "postflop_allow_donk_prev_aggression".into(),
+        pair(json!({"type": "boolean"}), json!([true, true]), "Donk Bets: after own aggression", donk),
+    );
+    properties.insert(
+        "postflop_add_allin_spr".into(),
+        pair(
+            json!({"type": "number"}),
+            json!([5, 5]),
+            "Add all-in SPR",
+            "Adds all-in as a sizing if the stack-to-pot ratio is below the value. 0 disables it, a negative value always adds all-in.",
+        ),
+    );
+    properties.insert(
+        "postflop_max_bets_per_street".into(),
+        pair(
+            json!({"type": "integer", "minimum": -1}),
+            json!([-1, -1]),
+            "Bets per Street",
+            "Maximum number of bets or raises on one street; once reached, players can only go all-in on that street. \
+             -1 is no limit (HRC's empty field).",
+        ),
+    );
+    properties.extend(super::caps::schema("postflop_", "after the flop"));
+    properties.insert(
+        "postflop_force_checkdown_after".into(),
+        json!({
+            "type": "array", "minItems": 9, "maxItems": 9,
+            "items": {"type": "integer", "minimum": 0, "maximum": 3},
+            "default": [3, 3, 2, 1, 0, 0, 0, 0, 0],
+            "title": "Final Betting Round",
+            "description": "One entry per pot size: 2-way, 3-way, .. 10-way pots (players already all-in do not count). \
+                            The last street on which betting actions are generated: 0 Preflop, 1 Flop, 2 Turn, 3 River; \
+                            all later streets are checked down. HRC offers the entries up to the smaller of max_active \
+                            and the number of players."
+        }),
+    );
+}
+
+/// The `postflop` property of the `nash` schema (and of `add_branch`, `subtree_from`).
+pub(crate) fn postflop_schema() -> Value {
+    let percents = |default: Value, title: &str, description: &str| {
+        pair(json!({"type": "array", "items": {"type": "number"}}), default, title, description)
+    };
+    let mut basic = Map::new();
+    basic.insert("type".into(), json!({"const": "basic"}));
+    basic.insert(
+        "postflop_geo".into(),
+        percents(
+            json!([[66], [66]]),
+            "Geo Size %",
+            "Main geometric sizing(s) as % of pot, used for every postflop decision unless another setting gives sizes. \
+             The solver picks a size close to it that gets the effective stacks all-in smoothly.",
+        ),
+    );
+    for (key, title, what) in [
+        ("postflop_add_flop_bet_pot", "Flop Sizing (Pot%): Bets", "Overrides the flop bet sizing; empty uses the geometric sizing."),
+        ("postflop_add_flop_raise_pot", "Flop Sizing (Pot%): Raises", "Overrides the flop raise sizing; empty uses the geometric sizing."),
+        ("postflop_add_flop_cbet_pot", "Flop Sizing (Pot%): C-Bets", "Overrides the sizing of flop continuation bets; empty uses the flop sizing."),
+        ("postflop_add_flop_donk_pot", "Flop Sizing (Pot%): Donks", "Overrides the sizing of flop donk bets; empty uses the flop sizing."),
+    ] {
+        basic.insert(key.into(), percents(json!([[], []]), title, &format!("{what} Sizes as % of pot.")));
+    }
+    common(&mut basic);
+
+    let mut general = Map::new();
+    general.insert("type".into(), json!({"const": "general"}));
+    let sizes = |default: Value, title: &str, description: String| pair(json!({"type": ["string", "null"]}), default, title, &description);
+    let streets = ["Flop", "Turn", "River"];
+    let kinds = ["Bet", "Raise", "Donk"];
+    for (s, street) in streets.iter().enumerate() {
+        for (k, kind) in kinds.iter().enumerate() {
+            let key = format!("postflop_{}_{}", street.to_lowercase(), kind.to_lowercase());
+            let (default, rule) = if s == 0 && k == 0 {
+                (json!(["66%", "66%"]), "Required: a valid sizing (\"-\" for none).".to_string())
+            } else if s > 0 {
+                (json!([null, null]), format!("null or empty defaults to the {} {kind} setting.", streets[s - 1]))
+            } else {
+                (json!([null, null]), "null or empty defaults to the Flop Bet setting.".to_string())
+            };
+            general.insert(key, sizes(default, &format!("{street} {kind}"), format!("{rule} {POSTFLOP_SYNTAX}")));
+        }
+    }
+    general.insert(
+        "postflop_low_spr_threshold".into(),
+        pair(
+            json!({"type": "number", "minimum": 0}),
+            json!([2.5, 2.5]),
+            "Low SPR: SPR",
+            "Spots with a stack-to-pot ratio up to this value use the low SPR sizes instead of the general ones; 0 \
+             disables them. HRC recommends only geometric sizes and all-in there.",
+        ),
+    );
+    general.insert(
+        "postflop_low_spr_bet".into(),
+        sizes(json!(["66g", "66g"]), "Low SPR: Bet", format!("Required: a valid sizing. {POSTFLOP_SYNTAX}")),
+    );
+    general.insert(
+        "postflop_low_spr_raise".into(),
+        sizes(json!([null, null]), "Low SPR: Raise", format!("null or empty defaults to the bets setting. {POSTFLOP_SYNTAX}")),
+    );
+    common(&mut general);
+
+    json!({
+        "description": "Monte Carlo engine only: betting after the flop. off (default): a hand that is not all-in \
+                        is checked down (HRC's \"Off - Postflop is checked down\"). basic is HRC's \"Simple - Basic \
+                        settings to control Postflop betting\", general its \"Advanced - Detailed settings to control \
+                        Postflop betting\"; their settings carry the names of HRC's script variables in lower case, \
+                        most of them a pair [heads-up, multiway]. Which hands share a strategy after the flop is set \
+                        by abstraction.",
+        "default": {"type": "off"},
+        "oneOf": [
+            {"type": "object", "additionalProperties": false, "required": ["type"], "title": "Off", "properties": {"type": {"const": "off"}}},
+            {"type": "object", "additionalProperties": false, "required": ["type"], "title": "Simple", "properties": basic},
+            {"type": "object", "additionalProperties": false, "required": ["type"], "title": "Advanced", "properties": general},
+        ]
+    })
+}
+
+/// Gives `add_branch.tree` and `add_branch.postflop` of a schema the settings of
+/// the `tree` and `postflop` arguments, under their own descriptions and
+/// without a default (left out, the calculation's own rules are used).
+pub(crate) fn fill_branch(schema: &mut Value) {
+    for (name, full) in [("tree", super::tree_schema()), ("postflop", postflop_schema())] {
+        let property = &mut schema["properties"]["add_branch"]["properties"][name];
+        if property.is_object() {
+            let description = property["description"].clone();
+            *property = serde_json::json!({"description": description, "oneOf": full["oneOf"]});
+        }
+    }
+}
+
+/// The properties of the variant `kind` of a `oneOf` schema keyed by `type`.
+pub(crate) fn variant<'a>(schema: &'a Value, kind: &str) -> Option<&'a Map<String, Value>> {
+    schema["oneOf"].as_array()?.iter().find(|v| v["properties"]["type"]["const"] == kind)?["properties"].as_object()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The defaults the schema lists are the ones the arguments get: a
+    /// request with every default spelled out builds the default rules.
+    #[test]
+    fn defaults_are_the_rules_defaults() {
+        let schema = postflop_schema();
+        for kind in ["basic", "general"] {
+            let mut args = Map::new();
+            for (key, property) in variant(&schema, kind).unwrap() {
+                args.insert(key.clone(), if key == "type" { json!(kind) } else { property["default"].clone() });
+            }
+            let spelled: super::super::PostflopArgs = serde_json::from_value(Value::Object(args)).unwrap();
+            let plain: super::super::PostflopArgs = serde_json::from_value(json!({"type": kind})).unwrap();
+            assert_eq!(spelled.into_rules().unwrap(), plain.into_rules().unwrap(), "{kind}");
+        }
+    }
+}

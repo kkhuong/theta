@@ -1,0 +1,4 @@
+Copied 2026-12-14 from the ~/Code monorepo at commit a9bbbdc (git archive HEAD: committed files only).
+pie-rs/crates/* -> crates/theta-* ; hiros-rs/crates/hiros-core -> crates/theta-postflop ; hiros-rs/crates/hiros-cli -> crates/theta-upi ; hiros-rs/re/harness -> tools/upi-harness
+Not taken: uncommitted hiros-rs edits (session.rs, solver.rs, NOTES.md) by another agent at that time.
+Proprietary data: crates/theta-core/data/ (copied locally from pie-rs, git-ignored).

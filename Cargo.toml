@@ -1,0 +1,19 @@
+[workspace]
+resolver = "2"
+# theta-desktop (Tauri) and theta-tracker (PostgreSQL feature) are built on their own, as in pie-rs.
+members = [
+  "crates/theta-core", "crates/theta-postflop", "crates/theta-library", "crates/theta-save", "crates/theta-script",
+  "crates/theta-api", "crates/theta-cli", "crates/theta-server", "crates/theta-data", "crates/theta-update",
+  "crates/theta-upi", "crates/theta-check",
+]
+exclude = ["crates/theta-desktop", "crates/theta-tracker"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+
+[profile.release]
+# Whole-program optimisation (pie-rs). Neither setting changes floating-point results.
+lto = "fat"
+codegen-units = 1
+opt-level = 3

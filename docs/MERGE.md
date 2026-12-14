@@ -1,0 +1,49 @@
+# theta as a superset: the merge plan
+
+Kevin's request (2026-12-14): build theta from the code of pie-rs, hiros-rs, postflop-solver and anything else
+available (other projects here, code online, papers). Copy, refactor and optimise; don't glue. theta must do
+everything each of them does.
+
+## Sources
+
+| Source | Taken at | Licence | What theta takes |
+|---|---|---|---|
+| pie-rs (`../pie-rs`, HRC 4.1 port) | monorepo commit in `docs/SOURCES` | own code (HRC-derived) | all crates: preflop/ICM/Nash/MC engine, ranges, history import, library, .hrcz saves, scripts, API, CLI, MCP/HTTP server, web GUI, desktop, tracker, updater |
+| hiros-rs (`../hiros-rs`, Pio-style postflop) | same commit (HEAD; uncommitted work of other agents is not taken) | own code (Pio-derived) | DCFR postflop engine, tree builder, iso, UPI command interpreter (`theta-upi`), harness |
+| postflop-solver (`vendor/`, b-inary) | rev 9d1509f | **AGPL-3.0** | techniques and code for the postflop kernel: compressed storage, isomorphic chance nodes, bunching, sorted-strength showdown |
+| robopoker (`vendor/`) | clone | MIT | MCCFR / card-abstraction ideas |
+| papers | | | DCFR (Brown & Sandholm 2019), PCFR+/DCFR+ variants, Johanson 2013 abstractions (already in pie) |
+
+**Licence.** theta is open source under AGPL-3.0-or-later (`LICENSE`), which also lets it take postflop-solver's
+code. Releases go through `scripts/ship.sh` to the public mirror named in `release.json`.
+
+**Data files and provenance (Kevin, 2026-12-14).** theta ships the data files it took from pie-rs
+(`crates/theta-core/data/`: preflop tables, card abstractions, range orders, export template) and the code derived from
+reading HRC and Pio; Kevin accepts the risk of claims. Where theta can generate a file itself it does (the seven-card
+evaluator table comes from `build.rs`, byte-identical to HRC's), but replacing the rest is not a release blocker.
+
+## Phases
+
+1. **Move in (done 2026-12-14).** Every pie and hiros crate copied into `crates/theta-*`, renamed, one workspace, no
+   path dependencies on `../pie-rs` or `../hiros-rs`. All their tests run here.
+   - pie-core → theta-core · pie-api/cli/server/library/save/script/data/update/desktop/tracker → theta-*
+   - hiros-core → theta-postflop · hiros-cli → theta-upi (binary `theta-upi`, Pio's UPI commands)
+   - binary `pie` → `theta`
+2. **One set of primitives.** Both cores already number cards `rank * 4 + suit`. Merge into theta-core: one card /
+   card-set type, one 7-card evaluator (pie's table lookup; hiros's category view on top; exhaustive equivalence test
+   of hand order), one range type with both syntaxes (HRC and Pio), one suit-isomorphism module, one equity module.
+   theta-postflop then depends on theta-core only for these.
+3. **One postflop engine, faster than both.** hiros's tree and Pio semantics, with postflop-solver's kernel techniques
+   (sorted-strength O(n) showdown with card removal, isomorphic chance nodes, 16-bit compressed storage, bunching).
+   Target: the K72r SRP benchmark below postflop-solver's 183 s (hiros today: 562 s), `theta-check` still passing.
+   Then a Metal path for the regret/strategy loops.
+4. **One API.** Postflop operations (solve, node lock, export, UPI) in theta-api, so the CLI, MCP, HTTP and GUI expose
+   them like pie's preflop ones. `theta` and `theta-upi` binaries both stay.
+5. **Exact postflop in preflop.** Realisation table from many exact solves; pie's Monte Carlo preflop uses it instead
+   of the 1024/256/256 bucket abstraction (README plan, steps 3–4).
+6. **Benchmarks** against Octopi and GTOW, and the referee re-run with a richer tree.
+
+## Keeping in step with pie-rs and hiros-rs
+
+They keep living (other agents work there). theta is a fork from the commit in `docs/SOURCES`. When either moves on,
+port the diff (`git diff <rev>..HEAD -- pie-rs/crates`), don't re-copy.

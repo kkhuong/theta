@@ -1,0 +1,264 @@
+//! `load` with `"lazy": true`: a complete save shown without loading it. The decisions `nodes`
+//! names, the lines to them and the actions below them are read one by one through the file's
+//! index (as HRC's viewer reads a save), put together as a small save of their own, and shown
+//! from the stored numbers as a calculation shows them. A file of gigabytes answers in a
+//! fraction of a second, where loading it whole takes as long as reading it and as much memory
+//! as the hand needs to be solved further.
+//!
+//! Only for showing: nothing sampled, changed or written; a whole hand (a postflop calculation
+//! shows its decisions per combo on its own board, through the solver); decisions named by
+//! path. [`open`] says when; otherwise `load` fails, saying why, and the caller loads the file
+//! without `lazy`.
+
+use super::detail::{stored_node, Shown};
+use theta_library::export::RangeTree;
+use super::*;
+use theta_save::viewer::Viewer;
+use theta_save::{Body, Save, SavedNode};
+use std::collections::{BTreeMap, BTreeSet};
+
+/// The file, opened for single nodes, when `load` with these arguments can read it lazily;
+/// otherwise an error that says why, starting with "lazy:".
+pub(super) fn open(a: &LoadArgs) -> Result<Lazy, String> {
+    let showing_only = !a.raw && a.iterations == 0
+        && a.save.is_none()
+        && !a.full
+        && a.reset == ResetArg::None
+        && a.steps.is_empty()
+        && a.runout.is_none()
+        && a.node.is_none()
+        && a.add_branch.is_none()
+        && a.solve_branch.is_none()
+        && a.target_ci.is_none()
+        && a.save_viewer.is_none();
+    if !showing_only {
+        return Err("lazy: only for showing a hand; sampling, saving, steps, runout, full and the like need it loaded".into());
+    }
+    let by_path = |s: &Selector| matches!(s, Selector::Label(_));
+    if !a.nodes.as_ref().is_some_and(|n| n.open.iter().chain(&n.selected).all(by_path)) {
+        return Err("lazy: needs nodes, with the decisions named by path".into());
+    }
+    let viewer = Viewer::open(&a.path).map_err(|e| format!("lazy: {e}"))?;
+    if viewer.settings.get("subtree").is_some_and(|s| !s.is_null()) {
+        return Err("lazy: a postflop calculation is shown through its solver; load it without lazy".into());
+    }
+    if viewer.is_legacy() || viewer.is_empty() {
+        return Err("lazy: the file has the older index (index.dat); load it without lazy".into());
+    }
+    Ok(Lazy { viewer, full: BTreeMap::new(), bare: BTreeMap::new(), paths: BTreeMap::new() })
+}
+
+/// The file and the nodes read from it so far.
+pub(super) struct Lazy {
+    viewer: Viewer<std::fs::File>,
+    /// Nodes read with their numbers.
+    full: BTreeMap<usize, SavedNode>,
+    /// Nodes read for their place in the tree only.
+    bare: BTreeMap<usize, SavedNode>,
+    /// All actions from the start of the hand, per node read.
+    paths: BTreeMap<usize, Vec<theta_core::betting::Action>>,
+}
+
+impl Lazy {
+    pub(super) fn equities(&self, key: &str) -> Vec<f64> {
+        let list = self.viewer.state.get(key).and_then(Value::as_array);
+        list.map_or_else(Vec::new, |l| l.iter().map(|v| v.as_f64().unwrap_or(f64::NAN)).collect())
+    }
+
+    /// Reads a node's place in the tree and its path (the parent's path must be known).
+    fn bare(&mut self, id: usize) -> Result<&SavedNode, String> {
+        if !self.bare.contains_key(&id) && !self.full.contains_key(&id) {
+            let node = self.viewer.tree_node(id)?;
+            let mut path = node.parent.and_then(|p| self.paths.get(&p)).cloned().unwrap_or_default();
+            path.extend(&node.actions);
+            self.paths.insert(id, path);
+            self.bare.insert(id, node);
+        }
+        Ok(self.full.get(&id).or_else(|| self.bare.get(&id)).unwrap())
+    }
+
+    /// Reads a node with its numbers.
+    fn full(&mut self, id: usize) -> Result<(), String> {
+        if self.full.contains_key(&id) {
+            return Ok(());
+        }
+        self.bare(id)?;
+        let node = self.viewer.node(id)?;
+        self.bare.remove(&id);
+        self.full.insert(id, node);
+        Ok(())
+    }
+
+    fn children(&mut self, id: usize) -> Result<Option<Vec<usize>>, String> {
+        Ok(match &self.bare(id)?.body {
+            Body::Decision { children, .. } => Some(children.iter().flatten().copied().collect()),
+            Body::End { .. } => None,
+        })
+    }
+
+    fn label(&self, id: usize) -> String {
+        theta_core::betting::format_path(&self.paths[&id])
+    }
+
+    /// The decision at a path and the nodes on the way to it, as `selection` finds it.
+    fn walk(&mut self, wanted: &str) -> Result<Option<Vec<usize>>, String> {
+        let plain = |path: &str| strip(path).replace(' ', "");
+        let wanted = plain(wanted);
+        let mut way = vec![0];
+        let mut at = 0;
+        loop {
+            if plain(&self.label(at)) == wanted {
+                return Ok(self.children(at)?.map(|_| way));
+            }
+            let Some(children) = self.children(at)? else { return Ok(None) };
+            let mut next = None;
+            for child in children {
+                self.bare(child)?;
+                let path = plain(&self.label(child));
+                if path == wanted || wanted.starts_with(&format!("{path},")) {
+                    next = Some(child);
+                    break;
+                }
+            }
+            let Some(next) = next else { return Ok(None) };
+            way.push(next);
+            at = next;
+        }
+    }
+}
+
+/// The result of `load` for the decisions `a.view.nodes` names, read lazily from `file`.
+pub(super) fn view(mut file: Lazy, a: &McOptions) -> Result<Output, String> {
+    let arg = a.view.nodes.clone().unwrap_or_default();
+    let label = |s: &Selector| match s {
+        Selector::Label(l) => l.clone(),
+        Selector::Index(i) => i.to_string(),
+    };
+    // What `selection::choose` picks, found from the root down.
+    file.bare(0)?;
+    let mut shown = BTreeSet::from([0usize]);
+    let mut on_way = BTreeSet::from([0usize]);
+    let mut missing = Vec::new();
+    let wanted: Vec<(String, usize)> = arg
+        .open
+        .iter()
+        .map(|s| (label(s), arg.depth))
+        .chain(arg.selected.iter().map(|s| (label(s), 0)))
+        .collect();
+    for (name, depth) in &wanted {
+        let Some(way) = file.walk(name)? else {
+            missing.push(json!(name));
+            continue;
+        };
+        let mut level = vec![*way.last().unwrap()];
+        on_way.extend(way);
+        for step in 0..=*depth {
+            let mut below = Vec::new();
+            for &node in &level {
+                shown.insert(node);
+                on_way.insert(node);
+                if step < *depth {
+                    below.extend(file.children(node)?.unwrap_or_default());
+                }
+            }
+            level = below;
+        }
+    }
+    // A range export reads a decision that need not be shown, and the line to it.
+    if let Some(export) = a.export.as_ref().filter(|e| !e.node().trim().is_empty()) {
+        let way = file.walk(export.node())?.ok_or_else(|| format!("export.node: no decision with the path \"{}\"", export.node().trim()))?;
+        on_way.extend(way);
+    }
+    // Every decision shown or on the way, with its numbers and the actions below it.
+    for &id in &on_way {
+        if let Some(children) = file.children(id)? {
+            file.full(id)?;
+            for child in children {
+                file.bare(child)?;
+            }
+        }
+    }
+    let (save, new_id) = small_save(&file);
+
+    let (setup, model) = theta_save::settings::hand_of(&save.settings)?;
+    let n = setup.players();
+    let seats = seat_names(n, setup.skip_sb);
+    let (mut start, mut ev) = (save.equities("eqpre"), save.equities("eqpost"));
+    let detail = a.view.detail_of(&model, setup.big_blind, &start)?;
+    detail.convert(&mut start);
+    detail.convert(&mut ev);
+    let tree = crate::viewed::ViewerTree::new(&save)?;
+    let configured = !save.settings["engine"]["configuration"].is_null();
+    let mut text = String::new();
+    for p in 0..n.min(start.len()).min(ev.len()) {
+        text.push_str(&format!("{:<5} start {:>10.4}  ev {:>10.4}  ({:+.4})\n", seats[p], start[p], ev[p], ev[p] - start[p]));
+    }
+    let mut nodes = Vec::new();
+    let mut deals = 0;
+    for &id in &shown {
+        theta_core::interrupt::check()?;
+        let at = new_id[&id];
+        let Body::Decision { street, player, children, .. } = &save.nodes[at].body else { continue };
+        let d = tree.stored(at).ok_or_else(|| format!("the file has no strategies for the decision {}", file.label(id)))?;
+        let path = file.label(id);
+        let seat = &seats[usize::from(*player)];
+        text.push_str(&format!("\n{path} {seat} to act\n"));
+        let per_class: Vec<Vec<f64>> = (0..d.buckets()).map(|c| d.average(c)).collect();
+        // The buckets are hand classes before the flop, and after it without an abstraction.
+        let classes = *street == 0 || !configured;
+        let actions: Vec<Value> = children
+            .iter()
+            .enumerate()
+            .map(|(i, child)| {
+                let edge = &save.nodes[child.expect("read with its parent")].actions;
+                let strategy: Vec<f64> = per_class.iter().map(|row| row[i]).collect();
+                describe(edge, &strategy, classes, false, &mut text)
+            })
+            .collect();
+        if id == 0 {
+            deals = d.visits();
+        }
+        let mut value = json!({
+            "path": path, "type": "decision", "player": player, "seat": seat,
+            "street": street, "visits": d.visits(), "actions": actions,
+        });
+        stored_node(&tree, at, &detail, true, Shown::Editor, &mut value)?;
+        nodes.push(value);
+    }
+    let mut value = json!({
+        "seats": seats, "start_equity": start, "ev": ev, "engine": "monte_carlo",
+        "iterations": 0, "nodes": nodes, "lazy": true, "deals": deals,
+        "selection": {"root": file.label(0), "decisions": null, "missing": missing},
+        "settings": save.settings,
+    });
+    detail.describe(&setup, &mut value);
+    if let Some(export) = &a.export {
+        let unit = crate::library::export_unit(&model, setup.big_blind, export.display(), || Ok(save.equities("eqpre")))?;
+        value["export"] = crate::library::export_ranges(&tree.range_nodes(unit), export, &save.settings)?;
+    }
+    Ok(Output { json: value, text: text.trim_end().to_string() })
+}
+
+/// The nodes read, as a save of their own: ids in the file's order, the parents and children
+/// among them; a child not read is left out (`None`), as a viewer save leaves it out.
+fn small_save(file: &Lazy) -> (Save, BTreeMap<usize, usize>) {
+    let ids: BTreeSet<usize> = file.full.keys().chain(file.bare.keys()).copied().collect();
+    let new_id: BTreeMap<usize, usize> = ids.iter().enumerate().map(|(n, &id)| (id, n)).collect();
+    let nodes = ids
+        .iter()
+        .map(|id| {
+            let node = file.full.get(id).or_else(|| file.bare.get(id)).unwrap();
+            let body = match &node.body {
+                Body::Decision { street, player, children, data } => Body::Decision {
+                    street: *street,
+                    player: *player,
+                    children: children.iter().map(|c| c.and_then(|c| new_id.get(&c).copied())).collect(),
+                    data: data.clone(),
+                },
+                Body::End { .. } => Body::End { data: None },
+            };
+            SavedNode { parent: node.parent.and_then(|p| new_id.get(&p).copied()), actions: node.actions.clone(), body }
+        })
+        .collect();
+    (Save { settings: file.viewer.settings.clone(), state: file.viewer.state.clone(), nodes }, new_id)
+}

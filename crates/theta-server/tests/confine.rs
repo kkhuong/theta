@@ -1,0 +1,115 @@
+//! A server confined to its root (`theta-server http --root DIR`, default `~/pie`): every file it
+//! reads or writes is inside. A test file of its own, since the root is set for the process.
+
+use theta_server::http::HttpServer;
+use serde_json::{json, Value};
+use std::io::{Read, Write};
+use std::net::{SocketAddr, TcpStream};
+use std::time::Duration;
+
+fn send(addr: SocketAddr, method: &str, path: &str, body: &[u8]) -> (u16, Value) {
+    let mut stream = TcpStream::connect(addr).unwrap();
+    stream.set_read_timeout(Some(Duration::from_secs(60))).unwrap();
+    let head = format!("{method} {path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n", body.len());
+    stream.write_all(head.as_bytes()).unwrap();
+    stream.write_all(body).unwrap();
+    let mut raw = Vec::new();
+    stream.read_to_end(&mut raw).unwrap();
+    let split = raw.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+    let status = std::str::from_utf8(&raw[..split]).unwrap().split(' ').nth(1).unwrap().parse().unwrap();
+    (status, serde_json::from_slice(&raw[split + 4..]).unwrap_or(Value::Null))
+}
+
+fn get(addr: SocketAddr, path: &str) -> (u16, Value) {
+    send(addr, "GET", path, b"")
+}
+
+fn post(addr: SocketAddr, path: &str, body: &Value) -> (u16, Value) {
+    send(addr, "POST", path, body.to_string().as_bytes())
+}
+
+fn q(path: &std::path::Path) -> String {
+    path.to_string_lossy().replace('%', "%25").replace(' ', "%20").replace('/', "%2F")
+}
+
+#[test]
+fn every_file_of_the_server_is_inside_its_root() {
+    let base = std::env::temp_dir().join(format!("pie-confine-test-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(&base).unwrap();
+    let outside = base.join("outside");
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::write(outside.join("secret.txt"), "x").unwrap();
+
+    let root = theta_server::files::confine_to(base.join("pie")).unwrap();
+    assert!(root.join("work").is_dir() && root.join("tmp").is_dir());
+    assert_eq!(std::env::temp_dir(), root.join("tmp"), "temporary files go to the root's tmp");
+    std::fs::write(root.join("mine.txt"), "mine").unwrap();
+
+    let server = HttpServer::bind("127.0.0.1:0", false).unwrap();
+    let addr = server.addr();
+
+    // The file dialogs: start in the root, cannot go up from it or anywhere else.
+    let (_, info) = get(addr, "/api/fs/info");
+    assert_eq!(info["workspace"], json!(root.to_string_lossy()));
+    assert_eq!(info["home"], json!(root.to_string_lossy()));
+    assert_eq!(info["work"], json!(root.join("work").to_string_lossy()));
+    let (status, listing) = get(addr, "/api/fs/list");
+    assert_eq!(status, 200);
+    assert_eq!(listing["path"], json!(root.to_string_lossy()));
+    assert_eq!(listing["parent"], Value::Null, "no way up from the root");
+    assert_eq!(get(addr, &format!("/api/fs/list?path={}", q(&outside))).0, 403);
+    assert_eq!(get(addr, "/api/fs/list?path=%2F").0, 403);
+    assert_eq!(get(addr, &format!("/api/fs/list?path={}", q(&root.join("..")))).0, 403);
+    assert_eq!(get(addr, &format!("/api/fs/download?path={}", q(&outside.join("secret.txt")))).0, 403);
+    assert_eq!(get(addr, &format!("/api/fs/stat?path={}", q(&root.join("mine.txt")))).1["exists"], true);
+    assert_eq!(get(addr, "/api/fs/stat?path=mine.txt").1["exists"], true, "relative paths are taken from the root");
+    assert_eq!(send(addr, "POST", &format!("/api/fs/upload?path={}", q(&outside.join("new.txt"))), b"x").0, 403);
+    assert!(!outside.join("new.txt").exists());
+    assert_eq!(send(addr, "POST", &format!("/api/fs/upload?path={}", q(&root.join("sub/../new.txt"))), b"x").0, 200);
+    assert_eq!(post(addr, "/api/fs/mkdir", &json!({"path": outside.join("made")})).0, 403);
+
+    // A link inside the root that leads out does not get out.
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&outside, root.join("link")).unwrap();
+        assert_eq!(get(addr, &format!("/api/fs/list?path={}", q(&root.join("link")))).0, 403);
+        assert_eq!(get(addr, &format!("/api/fs/download?path={}", q(&root.join("link/secret.txt")))).0, 403);
+    }
+
+    // Operations, background jobs and live sessions refuse files outside.
+    let spot = json!({"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50});
+    let (status, answer) = post(addr, "/api/hand_config", &json!({"nash": spot, "save": outside.join("spot.json")}));
+    assert_eq!(status, 400, "{answer}");
+    assert!(answer["error"].as_str().unwrap().contains("outside"), "{answer}");
+    assert!(!outside.join("spot.json").exists());
+    let (status, answer) = post(addr, "/api/hand_config", &json!({"nash": spot, "save": root.join("spot.json")}));
+    assert_eq!(status, 200, "{answer}");
+    assert!(root.join("spot.json").exists());
+    assert_eq!(post(addr, "/api/jobs/hand_config", &json!({"nash": spot, "save": outside.join("job.json")})).0, 403);
+    assert_eq!(post(addr, "/api/import_hands", &json!({"path": outside.join("secret.txt")})).0, 400);
+    let (status, _) = post(addr, "/api/live", &json!({"stacks": [1000, 1000], "big_blind": 100, "engine": "monte_carlo", "work": outside.join("w.hrcz")}));
+    assert_eq!(status, 403);
+
+    // A relative path is taken from the root, not from the process's current directory: for
+    // operations and for jobs alike, the file is written inside the root.
+    let cwd = std::env::current_dir().unwrap();
+    let (status, answer) = post(addr, "/api/hand_config", &json!({"nash": spot, "save": "relative.json"}));
+    assert_eq!(status, 200, "{answer}");
+    assert!(root.join("relative.json").exists(), "a relative save lands in the root");
+    assert!(!cwd.join("relative.json").exists(), "and not in the current directory");
+    let (status, answer) = post(addr, "/api/jobs/hand_config", &json!({"nash": spot, "save": "sub/../job.json"}));
+    assert_eq!(status, 202, "{answer}");
+    let job = answer["job"].as_u64().unwrap();
+    let deadline = std::time::Instant::now() + Duration::from_secs(60);
+    while get(addr, &format!("/api/jobs/{job}")).1["state"] == "running" {
+        assert!(std::time::Instant::now() < deadline, "job did not finish");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(get(addr, &format!("/api/jobs/{job}")).1["state"], "done");
+    assert!(root.join("job.json").exists(), "a job's relative save lands in the root");
+    assert!(!cwd.join("job.json").exists());
+
+    drop(server);
+    let _ = std::fs::remove_dir_all(&base);
+}

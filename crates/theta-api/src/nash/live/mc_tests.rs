@@ -1,0 +1,444 @@
+//! A live Monte Carlo session against the file-based way it replaces: every run of the session
+//! must give what `load` with `save` gives on the working file, every view what `load` shows of
+//! it, and the operations that read the hand (`"path": "live:<id>"`) what they read from the file.
+
+use super::super::tests::serial;
+use super::super::{close, create, result, status, wait, Error};
+use super::{run, save};
+use crate::control::{call_with, Control};
+use serde_json::{json, Value};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
+
+struct Random(u64);
+
+impl Random {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+
+    fn below(&mut self, n: usize) -> usize {
+        (self.next() % n as u64) as usize
+    }
+
+    fn chance(&mut self, percent: u64) -> bool {
+        self.next() % 100 < percent
+    }
+
+    fn pick<T: Clone>(&mut self, items: &[T]) -> T {
+        items[self.below(items.len())].clone()
+    }
+}
+
+fn merged(base: &Value, extra: Value) -> Value {
+    let mut args = base.clone();
+    for (key, value) in extra.as_object().unwrap() {
+        args[key] = value.clone();
+    }
+    args
+}
+
+fn scratch(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("pie-live-mc-tests-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    dir.join(name)
+}
+
+/// An operation as a job runs it (watched: its sampling goes in chunks), as `{"result", "text"}`.
+fn job(operation: &str, args: &Value) -> Result<Value, String> {
+    call_with(operation, args, Control::default()).map(|out| json!({"result": out.json, "text": out.text}))
+}
+
+fn random_hand(rng: &mut Random) -> Value {
+    let players = rng.pick(&[2, 2, 3, 3]);
+    let bb = 100;
+    let stacks: Vec<u64> = (0..players).map(|_| (6 + rng.below(25)) as u64 * bb).collect();
+    let mut hand = json!({"stacks": stacks, "big_blind": bb, "small_blind": bb / 2, "ante": rng.pick(&[0, 10]),
+                          "engine": "monte_carlo", "threads": 1, "iterations": rng.pick(&[0, 3000]),
+                          "rng_state": [rng.next() >> 2, rng.next() >> 2, rng.next() >> 2, rng.next() >> 2]});
+    if rng.chance(50) {
+        let payouts: Vec<u64> = [50, 30, 20][..(players - 1).max(1)].to_vec();
+        hand["equity"] = json!({"model": "icm", "payouts": payouts});
+    }
+    if rng.chance(70) {
+        hand["tree"] = json!({"type": "simple", "preflop_sizes": [rng.pick(&["2.2bb", "2.5bb"]), "all-in"],
+                              "allowed_flats_per_raise": [rng.below(2), rng.below(2)]});
+    }
+    if rng.chance(30) {
+        hand["postflop"] = json!({"type": "basic"});
+        hand["abstraction"] = json!("classes");
+    }
+    if players == 2 && rng.chance(40) {
+        // A postflop calculation.
+        hand["postflop"] = json!({"type": "basic"});
+        hand["abstraction"] = json!(rng.pick(&["balanced", "classes"]));
+        hand["subtree"] = json!({"board": rng.pick(&["Ks8d3c", "7h6h2c", "AsKd5c9h"]), "start": "R250, C",
+                                 "ranges": ["22+, A2s+, KTo+, QJs", "22+, A2+, K2+, Q9+, JTs"]});
+        hand.as_object_mut().unwrap().remove("tree");
+    }
+    hand
+}
+
+/// Per decision: street and number of actions, from a result with every node.
+fn decisions(result: &Value) -> Vec<(u64, usize)> {
+    result["nodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|n| n["type"] == "decision")
+        .map(|n| (n["street"].as_u64().unwrap(), n["actions"].as_array().unwrap().len()))
+        .collect()
+}
+
+fn random_run(rng: &mut Random, tree: &[(u64, usize)]) -> Value {
+    let ranges = ["22+, A2s+, KTo+", "TT+, AQs+", "55+, A8s+, KJs+, AJo+:0.5", "100.0%", "AA", "Kx+", "not a range"];
+    let preflop: Vec<usize> = (0..tree.len()).filter(|&i| tree[i].0 == 0).collect();
+    if preflop.is_empty() {
+        // A postflop calculation: sampling, resets, and views on later cards.
+        let mut run = json!({"iterations": rng.pick(&[0, 1500, 6000]), "threads": 1, "seed": 1 + rng.below(50)});
+        if rng.chance(30) {
+            run["reset"] = json!(rng.pick(&["sums", "all"]));
+        }
+        if rng.chance(30) {
+            run["target_ci"] = json!(20.0);
+            run["ci_interval"] = json!(2000);
+        }
+        if rng.chance(40) {
+            run["runout"] = json!(rng.pick(&["2d", "Qc", "2d Qc"]));
+        }
+        return run;
+    }
+    let node = rng.pick(&preflop);
+    let actions = tree[node].1;
+    let state = || json!([1 + (rng_seed() % 1000), 2, 3, 4]);
+    let mut run = match rng.below(12) {
+        0..=2 => {
+            let mut run = json!({"iterations": rng.pick(&[1000, 2500, 30000]), "threads": 1});
+            if rng.chance(50) {
+                run["rng_state"] = state();
+            } else {
+                run["seed"] = json!(1 + rng.below(50));
+            }
+            if rng.chance(30) {
+                run["reset"] = json!(rng.pick(&["sums", "all"]));
+            }
+            run
+        }
+        3 => json!({"iterations": 60000, "threads": 1, "target_ci": rng.pick(&[2.0, 50.0]), "ci_interval": 5000}),
+        4 | 5 => {
+            let mut step = json!({"node": node, "action": rng.below(actions), "range": rng.pick(&ranges)});
+            if rng.chance(40) {
+                step["of"] = json!("range");
+            }
+            json!({"steps": [{"lock": step}]})
+        }
+        6 => json!({"steps": [{"unlock": {"node": node, "action": rng.below(actions)}}]}),
+        7 => json!({"steps": [{"best_response": {"node": node, "action": rng.below(actions)}}]}),
+        8 => {
+            let mut wanted: Vec<Value> = vec![Value::Null; actions];
+            wanted[rng.below(actions)] = json!(rng.pick(&[0.2, 0.5]));
+            json!({"steps": [{"frequency_lock": {"node": node, "targets": wanted}}]})
+        }
+        9 => json!({"steps": [{rng.pick(&["prune", "prune_children"]): {"node": node, "action": rng.below(actions)}}]}),
+        10 => json!({"solve_branch": {"node": node, "iterations": rng.pick(&[0, 2000])}, "threads": 1}),
+        _ => json!({"add_branch": {"node": node, "action": rng.pick(&["F", "C", "R100000"])}}),
+    };
+    if rng.chance(40) {
+        run["detail"] = json!(["evs", "reach", "locks"]);
+    }
+    if rng.chance(30) {
+        run["full"] = json!(true);
+    }
+    run
+}
+
+fn rng_seed() -> u64 {
+    use std::sync::atomic::AtomicU64;
+    static NEXT: AtomicU64 = AtomicU64::new(17);
+    NEXT.fetch_add(7919, Ordering::Relaxed)
+}
+
+fn same(live: &Result<Value, String>, file: &Result<Value, String>, what: &str) {
+    match (live, file) {
+        (Ok(live), Ok(file)) => {
+            assert_eq!(live["text"], file["text"], "{what}: text");
+            assert!(live["result"] == file["result"], "{what}: the results differ at {}", first_difference(&live["result"], &file["result"], ""));
+        }
+        (Err(live), Err(file)) => assert_eq!(live, file, "{what}: errors"),
+        _ => panic!("{what}: live {live:?}, file {file:?}"),
+    }
+}
+
+/// Where two values first differ, and how.
+fn first_difference(a: &Value, b: &Value, at: &str) -> String {
+    match (a, b) {
+        (Value::Object(x), Value::Object(y)) => {
+            for key in x.keys().chain(y.keys()) {
+                if x.get(key) != y.get(key) {
+                    return first_difference(x.get(key).unwrap_or(&Value::Null), y.get(key).unwrap_or(&Value::Null), &format!("{at}.{key}"));
+                }
+            }
+            String::new()
+        }
+        (Value::Array(x), Value::Array(y)) if x.len() == y.len() => {
+            let i = (0..x.len()).find(|&i| x[i] != y[i]).unwrap_or(0);
+            first_difference(&x[i], &y[i], &format!("{at}[{i}]"))
+        }
+        _ => format!("{at}: live {} file {}", a.to_string().chars().take(300).collect::<String>(), b.to_string().chars().take(300).collect::<String>()),
+    }
+}
+
+fn live_run(id: &str, args: &Value) -> Result<Value, String> {
+    match run(id, args, true) {
+        Ok(answer) => Ok(answer.unwrap()),
+        Err(Error::Rejected(message)) => Err(message),
+        Err(other) => panic!("run: {other}"),
+    }
+}
+
+fn live_view(id: &str, view: &Value) -> Result<Value, String> {
+    match result(id, Some(view)) {
+        Ok(answer) => Ok(json!({"result": answer["result"], "text": answer["text"]})),
+        Err(Error::Rejected(message)) => Err(message),
+        Err(other) => panic!("view: {other}"),
+    }
+}
+
+/// The operations that read a saved hand, on the session's hand and on the file.
+fn readers_agree(id: &str, file: &str, tree: &[(u64, usize)], rng: &mut Random, what: &str) {
+    let node = rng.below(tree.len());
+    let live = format!("live:{id}");
+    let ops: Vec<(&str, Value)> = vec![
+        ("line_stats", json!({"node": node.to_string(), "hands": 1500, "threads": 1, "rng_state": [9, 8, 7, 6]})),
+        ("bunching", json!({"node": node.to_string(), "samples": 2000, "threads": 1, "rng_state": [5, 4, 3, 2]})),
+        ("pio_export", json!({"node": node})),
+        ("json_export", json!({"scope": "all"})),
+        ("add_postflop_data", json!({"check": true})),
+        ("hand_histories", json!({"hands": 3, "rng_state": [1, 2, 3, 4], "first_hand": 1000})),
+    ];
+    let mut ops = ops;
+    if let Some(flop) = tree.iter().position(|d| d.0 == 1) {
+        if tree[0].0 == 0 {
+            ops.push(("subtree_from", json!({"node": flop, "board": "Ks8d3c", "postflop": {"type": "basic"}, "abstraction": "classes",
+                                              "iterations": 500, "threads": 1})));
+        }
+    }
+    for (operation, args) in ops {
+        let mut on_live = job(operation, &merged(&args, json!({"path": live})));
+        let mut on_file = job(operation, &merged(&args, json!({"path": file})));
+        if operation == "hand_histories" {
+            // The tournament's number and the time come from the clock.
+            for answer in [&mut on_live, &mut on_file].into_iter().flatten() {
+                *answer = serde_json::from_str(&untimed(&answer.to_string())).unwrap();
+            }
+        }
+        same(&on_live, &on_file, &format!("{what}: {operation}"));
+    }
+}
+
+/// Without the numbers of tournaments and the times of hands.
+fn untimed(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find("Tournament #") {
+        out.push_str(&rest[..at + 12]);
+        rest = rest[at + 12..].trim_start_matches(|c: char| c.is_ascii_digit());
+    }
+    out.push_str(rest);
+    let mut clean = String::new();
+    for (i, part) in out.split(" UTC").enumerate() {
+        // "- 2026/11/21 11:33:07" before each " UTC".
+        clean.push_str(if i + 1 < out.split(" UTC").count() { part.rsplitn(2, " - ").last().unwrap_or(part) } else { part });
+    }
+    clean
+}
+
+#[test]
+fn random_runs_equal_the_working_file() {
+    let _guard = serial();
+    // THETA_LIVE_MC_SEED tries other hands.
+    let seed = std::env::var("THETA_LIVE_MC_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(0x2545_F491_4F6C_DD1D);
+    let mut rng = Random(seed);
+    let (mut hands, mut runs, mut refused) = (0, 0, 0);
+    while hands < 24 {
+        let hand = random_hand(&mut rng);
+        let work = scratch(&format!("work-{hands}.hrcz"));
+        let work = work.to_str().unwrap().to_string();
+        let first = job("nash", &merged(&hand, json!({"save": work, "full": true})));
+        let Ok(first) = first else { continue };
+        hands += 1;
+        // Half the sessions read the file, half are built from the same arguments.
+        let id = if hands % 2 == 0 {
+            create(&json!({"path": work, "autosave_seconds": 0})).unwrap()
+        } else {
+            let other = scratch(&format!("built-{hands}.hrcz"));
+            create(&merged(&hand, json!({"work": other.to_str().unwrap(), "autosave_seconds": 0}))).unwrap()
+        };
+        let state = wait(&id).unwrap();
+        assert_eq!(state["state"], "idle", "{state}");
+        let view = json!({"detail": ["evs", "reach", "locks"], "full": true});
+        same(&live_view(&id, &view), &job("load", &merged(&view, json!({"path": work}))), "first view");
+        let mut tree = decisions(&first["result"]);
+        for index in 0..8 {
+            let args = random_run(&mut rng, &tree);
+            let what = format!("hand {hands}, run {index}: {args}");
+            let live = live_run(&id, &args);
+            let file = job("load", &merged(&args, json!({"path": work, "save": work})));
+            same(&live, &file, &what);
+            runs += 1;
+            if file.is_err() {
+                refused += 1;
+            }
+            let shown = live_view(&id, &view);
+            same(&shown, &job("load", &merged(&view, json!({"path": work}))), &format!("{what}: view after"));
+            tree = decisions(&shown.unwrap()["result"]);
+            if index % 3 == 2 {
+                readers_agree(&id, &work, &tree, &mut rng, &what);
+            }
+        }
+        // Written by the session, the hand reads as the working file does.
+        let copy = scratch(&format!("copy-{hands}.hrcz"));
+        let copy = copy.to_str().unwrap();
+        save(&id, &json!({"path": copy})).unwrap();
+        same(
+            &job("load", &merged(&view, json!({"path": copy, "iterations": 2000, "threads": 1}))),
+            &job("load", &merged(&view, json!({"path": work, "iterations": 2000, "threads": 1}))),
+            "saved",
+        );
+        assert!(close(&id));
+    }
+    assert!(runs > 100 && refused > 3 && refused < runs / 2, "{runs} runs, {refused} refused");
+}
+
+#[test]
+fn looks_during_a_run_change_nothing() {
+    let _guard = serial();
+    let hand = json!({"stacks": [2000, 1500, 900], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo",
+                      "threads": 1, "iterations": 0, "tree": {"type": "simple", "preflop_sizes": ["2.5bb", "all-in"]},
+                      "postflop": {"type": "basic"}, "abstraction": "classes"});
+    let work = scratch("looks.hrcz");
+    let work = work.to_str().unwrap().to_string();
+    job("nash", &merged(&hand, json!({"save": work}))).unwrap();
+    let id = create(&json!({"path": work, "autosave_seconds": 0})).unwrap();
+    wait(&id).unwrap();
+    let args = json!({"iterations": 400000, "threads": 1, "rng_state": [3, 1, 4, 1], "detail": ["evs", "locks"]});
+    // Another thread looks at the hand (and writes it to another file) while it is sampled.
+    let done = Arc::new(AtomicBool::new(false));
+    let looker = {
+        let (id, done) = (id.clone(), done.clone());
+        let copy = scratch("looks-copy.hrcz");
+        std::thread::spawn(move || {
+            let mut looks = 0;
+            while !done.load(Ordering::Relaxed) {
+                let answer = result(&id, Some(&json!({"detail": ["evs", "reach", "locks"]}))).unwrap();
+                if answer["state"] == "running" {
+                    looks += 1;
+                    if looks % 5 == 0 {
+                        save(&id, &json!({"path": copy.to_str().unwrap()})).unwrap();
+                    }
+                }
+            }
+            looks
+        })
+    };
+    let live = live_run(&id, &args);
+    done.store(true, Ordering::Relaxed);
+    let looks = looker.join().unwrap();
+    assert!(looks > 2, "{looks} looks during the run");
+    same(&live, &job("load", &merged(&args, json!({"path": work, "save": work}))), "run with looks");
+    let view = json!({"detail": ["evs", "reach", "locks"], "full": true});
+    same(&live_view(&id, &view), &job("load", &merged(&view, json!({"path": work}))), "view after");
+    assert!(close(&id));
+}
+
+#[test]
+fn working_file_and_limits() {
+    let _guard = serial();
+    let hand = json!({"stacks": [1500, 1000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo",
+                      "threads": 1, "iterations": 2000});
+    let work = scratch("autosave.hrcz");
+    let _ = std::fs::remove_file(&work);
+    let id = create(&merged(&hand, json!({"work": work.to_str().unwrap(), "autosave_seconds": 1}))).unwrap();
+    let state = wait(&id).unwrap();
+    assert_eq!((&state["engine"], &state["dirty"]), (&json!("monte_carlo"), &json!(false)), "{state}");
+    // Built from `nash` arguments, the hand is in its working file at once.
+    let written = std::fs::metadata(&work).unwrap().modified().unwrap();
+    live_run(&id, &json!({"iterations": 3000, "threads": 1})).unwrap();
+    assert_eq!(status(&id).unwrap()["dirty"], true);
+    std::thread::sleep(Duration::from_millis(1600));
+    let state = status(&id).unwrap();
+    assert_eq!(state["dirty"], false, "{state}");
+    assert!(std::fs::metadata(&work).unwrap().modified().unwrap() > written);
+    let view = json!({"detail": ["evs"]});
+    same(&live_view(&id, &view), &job("load", &merged(&view, json!({"path": work.to_str().unwrap()}))), "autosaved");
+
+    // Changes that are not written: closed by its owner the session leaves the file alone ...
+    live_run(&id, &json!({"iterations": 1000, "threads": 1})).unwrap();
+    let before = std::fs::read(&work).unwrap();
+    assert!(close(&id));
+    std::thread::sleep(Duration::from_millis(300));
+    assert_eq!(std::fs::read(&work).unwrap(), before);
+
+    // ... dropped for the limits it writes them.
+    let id = create(&json!({"path": work.to_str().unwrap(), "work": work.to_str().unwrap(), "autosave_seconds": 0})).unwrap();
+    wait(&id).unwrap();
+    live_run(&id, &json!({"iterations": 1000, "threads": 1})).unwrap();
+    let shown = live_view(&id, &view).unwrap();
+    let limits = super::super::limits();
+    super::super::set_limits(super::super::Limits { idle: Duration::from_millis(30), ..limits });
+    std::thread::sleep(Duration::from_millis(50));
+    assert!(status(&id).is_none());
+    super::super::set_limits(limits);
+    std::thread::sleep(Duration::from_millis(300));
+    assert_ne!(std::fs::read(&work).unwrap(), before);
+    assert_eq!(job("load", &merged(&view, json!({"path": work.to_str().unwrap()}))).unwrap(), shown);
+
+    // Refusals.
+    assert!(create(&json!({"path": work.to_str().unwrap(), "iterations": 5})).unwrap_err().contains("path, work and autosave_seconds"));
+    let id = create(&json!({"path": work.to_str().unwrap()})).unwrap();
+    wait(&id).unwrap();
+    assert!(matches!(run(&id, &json!({"path": "x"}), false), Err(Error::Rejected(_))));
+    assert!(matches!(run(&id, &json!({"save": "x"}), false), Err(Error::Rejected(_))));
+    assert!(matches!(result(&id, Some(&json!({"iterations": 5}))), Err(Error::Rejected(_))));
+    assert!(matches!(save(&id, &json!({})), Err(Error::Rejected(_))), "no working file");
+    assert!(matches!(super::super::apply(&id, &json!([])), Err(Error::Rejected(_))));
+    // A reader holds the hand: no runs meanwhile.
+    let reading = super::live_hand(&format!("live:{id}")).unwrap().unwrap();
+    assert_eq!(status(&id).unwrap()["readers"], 1);
+    assert!(matches!(run(&id, &json!({"iterations": 5}), false), Err(Error::Rejected(_))));
+    drop(reading);
+    assert_eq!(status(&id).unwrap()["readers"], 0);
+    assert!(run(&id, &json!({"iterations": 5, "threads": 1}), true).is_ok());
+    assert!(close(&id));
+}
+
+/// A run that samples and then fails (here: a branch on a decision the tree does not have) leaves
+/// nothing behind: the hand shows what it showed before, is not counted as changed, and its
+/// working file is the same, also when the file was written during the run.
+#[test]
+fn a_failed_run_leaves_the_hand_as_it_was() {
+    let _guard = serial();
+    let hand = json!({"stacks": [1500, 1000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo",
+                      "threads": 1, "iterations": 2000});
+    let work = scratch("failed-run.hrcz");
+    let _ = std::fs::remove_file(&work);
+    let id = create(&merged(&hand, json!({"work": work.to_str().unwrap(), "autosave_seconds": 0}))).unwrap();
+    wait(&id).unwrap();
+    let view = json!({"detail": ["evs"]});
+    let before = live_view(&id, &view).unwrap();
+    let file_before = std::fs::read(&work).unwrap();
+    let failed = live_run(&id, &json!({"iterations": 5000, "threads": 1, "solve_branch": {"node": "[R99999]", "iterations": 100}}));
+    assert!(failed.is_err(), "{failed:?}");
+    assert_eq!(live_view(&id, &view).unwrap(), before, "the hand after the failed run");
+    assert_eq!(status(&id).unwrap()["dirty"], false);
+    assert_eq!(std::fs::read(&work).unwrap(), file_before, "the working file");
+    // A plain run afterwards works as before.
+    live_run(&id, &json!({"iterations": 1000, "threads": 1})).unwrap();
+    assert_eq!(status(&id).unwrap()["dirty"], true);
+    assert!(close(&id));
+}

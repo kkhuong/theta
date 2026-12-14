@@ -1,0 +1,433 @@
+//! What HRC's views show of a decision besides the strategy, as opt-in
+//! fields of the `nash` and `load` results (`detail`), and the unit the
+//! results are displayed in (`display`):
+//!
+//! * `evs` — the EV of each action per hand, as the range view's two EV
+//!   modes have it (`EvRangeGrid`: against the first action, against the best other
+//!   action), from `DecisionNode.m1554_d`;
+//! * `reach` — the weight each hand arrives with (`TreeNode.m1709_f`, after
+//!   the flop `ReachRanges`), the range and the number of combos of each
+//!   action counting it (`DecisionNode.m1548_a`, `NodeRangeGridBase`);
+//! * `locks` — which actions are locked (`DecisionNode.m1547_a`) and the
+//!   targets, frequencies and edges of a frequency lock (`ActionTreeLabelProvider`).
+
+use super::*;
+use theta_core::hands::{class_weight, combos, NUM_COMBOS};
+use theta_core::mc::McSolver;
+use theta_library::export::RangeTree;
+use theta_library::structure::stream_sum;
+use theta_library::units::{Unit, UnitKind};
+
+/// One entry of the `detail` argument.
+#[derive(Deserialize, Clone, Copy, PartialEq, Debug)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum DetailArg {
+    Evs,
+    Reach,
+    Locks,
+}
+
+pub(crate) fn detail_schema() -> Value {
+    json!({
+        "type": "array", "items": {"enum": ["evs", "reach", "locks"]}, "default": [],
+        "description": "More about every decision, as HRC's views show it. \
+            evs: per action \"ev\" (EV of the action for each hand minus that of the first action, HRC's \"EVs, compared to folding\") \
+            and \"ev_vs_best\" (minus the best other action); null where there is none. \
+            reach: the decision's \"reach\" (the weight each hand arrives with after the player's own earlier actions; \
+            hands at 0 are HRC's grey cells), and per action \"combos\" (hand combinations in the action's range), \
+            \"range_reached\" and \"frequency_reached\" (the range and its share of all hands counting reach) and \
+            \"range_text\" (the same as the Range column of HRC's tree words it: the hands played more than half the time). \
+            locks: per action \"locked\", and \"frequency_lock\" {targets, actual, edge} on a decision that has one. \
+            Arrays are per hand class in the order of the strategy arrays, 169 cells of a 13x13 grid with ranks \
+            2 = 0 .. A = 12: pairs at 14*rank, suited hands at 13*high+low, offsuit at 13*low+high (22 is 0, 32o 1, \
+            32s 13, AA 168); at decisions of a postflop calculation shown on a board they are per hand of the \
+            decision's \"hands\" list, with \"played\" (the frequency of the action per hand) added."
+    })
+}
+
+pub(crate) fn display_schema() -> Value {
+    json!({
+        "enum": ["table_equity", "regular_prizes", "base"],
+        "description": "Show start_equity, ev, exploitability, the per-hand EVs of detail and the edges of frequency locks \
+            in one of HRC's display units instead of the model's own: table_equity is HRC's default (chip EV: big blinds; \
+            tournaments: percent of the players' equity before the hand), regular_prizes HRC's other preference (percent \
+            of the prizes), base the unit without conversion (chips or $). Adds \"unit\" (kind, symbol, title, factor, \
+            column names, and \"base\", the next unit of HRC's tooltips) and \"stack_info\" (per seat: chips, blinds, \
+            adj_blinds, m_factor, as the tooltip of HRC's stack column)."
+    })
+}
+
+/// The `nash` operation's schema with the arguments of this module.
+pub fn schema() -> Value {
+    let mut schema = nash_schema();
+    super::treeschema::fill_branch(&mut schema);
+    add_schema(&mut schema);
+    schema["properties"]["plots"] = plots::plots_schema();
+    schema
+}
+
+/// The `load` operation's schema with the arguments of this module.
+pub fn load_schema() -> Value {
+    let mut schema = saved_schema();
+    super::treeschema::fill_branch(&mut schema);
+    add_schema(&mut schema);
+    schema["properties"]["reset"] = json!({
+        "enum": ["none", "sums", "all"], "default": "none",
+        "description": "Before any sampling, on every decision: HRC's \"Reset Strategies\" (sums: the average strategies are \
+                        forgotten, the EVs stay) or \"Reset Regret\" (all: a full reset)."
+    });
+    schema
+}
+
+fn add_schema(schema: &mut Value) {
+    schema["properties"]["detail"] = detail_schema();
+    schema["properties"]["display"] = display_schema();
+    schema["properties"]["steps"] = session::steps_schema();
+    schema["properties"]["nodes"] = super::selection::nodes_schema();
+    schema["properties"]["solve_branch"]["properties"]["reset"] = json!({
+        "enum": ["none", "sums", "all"], "default": "none",
+        "description": "Before the sampling, from the decision down: HRC's Reset Strategies (sums) or Reset Regret (all)."
+    });
+}
+
+/// The arguments of this module as an operation got them.
+#[derive(Default)]
+pub(crate) struct ViewOptions {
+    /// What is done to the hand after its first run.
+    pub steps: Vec<session::Step>,
+    pub detail: Vec<DetailArg>,
+    pub display: Option<String>,
+    /// Only these decisions of the tree.
+    pub nodes: Option<super::selection::NodesArg>,
+    /// A saved hand: the players' equities before the hand as the file has
+    /// them, which is what HRC's table-equity unit is made from after loading.
+    pub pre_hand: Option<Vec<f64>>,
+}
+
+impl ViewOptions {
+    /// `start` are the equities before the hand as the solver computes them.
+    pub fn detail_of(&self, model: &EquityModel, big_blind: i64, start: &[f64]) -> Result<Detail, String> {
+        let mut detail = Detail::new(&self.detail);
+        let start = match &self.pre_hand {
+            Some(saved) if saved.len() == start.len() => saved,
+            _ => start,
+        };
+        detail.set_unit(self.display.as_deref(), model, big_blind, start)?;
+        Ok(detail)
+    }
+}
+
+/// What to add to the results.
+#[derive(Clone, Default)]
+pub(crate) struct Detail {
+    pub evs: bool,
+    pub reach: bool,
+    pub locks: bool,
+    pub unit: Option<Unit>,
+}
+
+impl Detail {
+    pub fn new(list: &[DetailArg]) -> Self {
+        Detail {
+            evs: list.contains(&DetailArg::Evs),
+            reach: list.contains(&DetailArg::Reach),
+            locks: list.contains(&DetailArg::Locks),
+            unit: None,
+        }
+    }
+
+    pub fn any(&self) -> bool {
+        self.evs || self.reach || self.locks
+    }
+
+    /// Engine value times this is the value shown.
+    pub fn factor(&self) -> f64 {
+        self.unit.as_ref().map_or(1.0, |u| u.factor)
+    }
+
+    /// Sets the display unit (`CalculationInput.m247_c`); `start` are the
+    /// players' equities before the hand.
+    pub fn set_unit(&mut self, display: Option<&str>, model: &EquityModel, big_blind: i64, start: &[f64]) -> Result<(), String> {
+        let Some(display) = display else { return Ok(()) };
+        if !["table_equity", "regular_prizes", "base"].contains(&display) {
+            return Err("display must be table_equity, regular_prizes or base".into());
+        }
+        let unit = match model {
+            EquityModel::ChipEv { rake } => Unit::for_chip_ev(big_blind, rake.is_some()),
+            EquityModel::Icm { payouts, .. } | EquityModel::MttIcm { payouts, .. } | EquityModel::Fgs { payouts, .. } => {
+                if display == "regular_prizes" {
+                    Unit::for_regular_prizes(payouts)
+                } else {
+                    Unit::for_table_equity(start)
+                }
+            }
+        };
+        self.unit = Some(if display == "base" { unit.base.as_deref().cloned().unwrap_or(unit) } else { unit });
+        Ok(())
+    }
+
+    /// Converts engine values in place.
+    pub fn convert(&self, values: &mut [f64]) {
+        let factor = self.factor();
+        if self.unit.is_some() {
+            values.iter_mut().for_each(|v| *v *= factor);
+        }
+    }
+
+    /// `unit` and `stack_info` of the result.
+    pub fn describe(&self, setup: &HandSetup, value: &mut Value) {
+        if let Some(unit) = &self.unit {
+            value["unit"] = unit_json(unit);
+            value["stack_info"] = stack_info(setup);
+        }
+    }
+}
+
+fn unit_json(unit: &Unit) -> Value {
+    let kind = match unit.kind {
+        UnitKind::Chips => "chips",
+        UnitKind::BigBlinds => "big_blinds",
+        UnitKind::Dollars => "dollars",
+        UnitKind::RegularPrizes => "regular_prizes",
+        UnitKind::TableEquity => "table_equity",
+    };
+    json!({
+        "kind": kind, "symbol": unit.symbol, "title": unit.title, "factor": unit.factor, "diff": unit.diff,
+        "columns": {"pre": unit.pre, "post": unit.post, "diff": unit.diff_column, "exploit": unit.exploit},
+        "base": unit.base.as_deref().map(unit_json),
+    })
+}
+
+/// The numbers of the stack column's tooltip (`PlayersOutlinePage.m313_a`, column 2): the
+/// stack in chips, in big blinds, in "adjusted blinds" (1.5 stacks per round
+/// of blinds and antes) and as M-factor (stacks per round).
+fn stack_info(setup: &HandSetup) -> Value {
+    let n = setup.players() as i64;
+    let round = match setup.ante_type {
+        AnteType::Regular => setup.small_blind + setup.big_blind + setup.ante * n,
+        _ => setup.small_blind + setup.big_blind + setup.ante,
+    };
+    let list: Vec<Value> = setup
+        .stacks
+        .iter()
+        .map(|&stack| {
+            json!({
+                "chips": stack as f64 / 100.0,
+                "blinds": stack as f64 / setup.big_blind as f64,
+                "adj_blinds": 1.5 * stack as f64 / round as f64,
+                "m_factor": stack as f64 / round as f64,
+            })
+        })
+        .collect();
+    Value::Array(list)
+}
+
+/// `Math.min`: not a number if either is.
+fn java_min(a: f64, b: f64) -> f64 {
+    if a.is_nan() || b.is_nan() {
+        f64::NAN
+    } else {
+        a.min(b)
+    }
+}
+
+/// The two EV modes of the range view for one action (`EvRangeGrid.m932_a`,
+/// `m937_b`); `evs[action][hand]`.
+fn ev_modes(evs: &[Vec<f64>], action: usize, factor: f64) -> (Vec<f64>, Vec<f64>) {
+    let hands = evs[action].len();
+    let against_first = (0..hands).map(|h| (evs[action][h] - evs[0][h]) * factor).collect();
+    let against_best = (0..hands)
+        .map(|h| {
+            let mut least = f64::MAX;
+            for (other, row) in evs.iter().enumerate() {
+                if other != action {
+                    least = java_min(evs[action][h] - row[h], least);
+                }
+            }
+            least * factor
+        })
+        .collect();
+    (against_first, against_best)
+}
+
+/// The fields of `reach` for one action of a decision by hand class.
+fn reached(action: &mut Value, reach: &[f64], strategy: &[f64]) {
+    // `NodeRangeGridBase`: reach times combos of the class times strategy, summed as a stream.
+    let terms: Vec<f64> = (0..NUM_CLASSES).map(|h| reach[h] * class_weight(h) as f64 * strategy[h]).collect();
+    action["combos"] = json!(stream_sum(&terms));
+    // `DecisionNode.m1548_a` as a `ClassRange`: single precision.
+    let mut played = [0f32; NUM_CLASSES];
+    for h in 0..NUM_CLASSES {
+        played[h] = (reach[h] * strategy[h]) as f32;
+    }
+    action["range_reached"] = json!(format_range(&played));
+    action["frequency_reached"] = json!(theta_core::range::fraction(&played));
+    // The "Range" column of HRC's tree (`ClassRange.toString`).
+    action["range_text"] = json!(theta_library::export::threshold_text(&played, true));
+}
+
+/// Adds the detail of a decision of the enumerated engine to its JSON.
+pub(crate) fn nash_node(solver: &Solver, index: usize, detail: &Detail, node: &mut Value) -> Result<(), String> {
+    if !detail.any() {
+        return Ok(());
+    }
+    let d = solver.nodes[index].decision().ok_or("not a decision")?;
+    let reach = solver.reach_classes(index, d.actor);
+    let evs = if detail.evs { Some(solver.action_evs(index)?) } else { None };
+    let actions = node["actions"].as_array_mut().ok_or("a decision without actions")?;
+    for (a, action) in actions.iter_mut().enumerate() {
+        if let Some(evs) = &evs {
+            let (first, best) = ev_modes(evs, a, detail.factor());
+            action["ev"] = json!(first);
+            action["ev_vs_best"] = json!(best);
+        }
+        if detail.reach {
+            reached(action, &reach, &d.strategy[a]);
+        }
+        if detail.locks {
+            action["locked"] = json!(solver.is_locked(index, a));
+        }
+    }
+    if detail.reach {
+        node["reach"] = json!(reach);
+    }
+    Ok(())
+}
+
+/// The same for a decision of the Monte Carlo engine whose buckets are the
+/// hand classes (a preflop decision of a whole hand).
+pub(crate) fn mc_node(solver: &McSolver, index: usize, detail: &Detail, node: &mut Value) -> Result<(), String> {
+    stored_node(solver, index, detail, solver.subtree().is_none(), Shown::Editor, node)
+}
+
+/// Which of HRC's two editors shows a decision of the Monte Carlo engine.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Shown {
+    /// A calculation (`McDecisionNode`).
+    Editor,
+    /// A hand opened in the viewer (`SavedDecisionNode`); `below_root` for every decision but the first.
+    Viewer { below_root: bool },
+}
+
+/// [`mc_node`] for a decision of either a calculation or a hand in the viewer. `whole_hand`:
+/// the hand starts before the flop (no postflop calculation).
+pub(crate) fn stored_node(
+    tree: &dyn RangeTree,
+    index: usize,
+    detail: &Detail,
+    whole_hand: bool,
+    shown: Shown,
+    node: &mut Value,
+) -> Result<(), String> {
+    if !detail.any() {
+        return Ok(());
+    }
+    let d = tree.stored(index).ok_or("not a decision")?;
+    let n = d.children.len();
+    // The viewer's tree prints no frequency lock (`ActionTreeLabelProvider` asks for a `McDecisionNode`).
+    if detail.locks && shown == Shown::Editor {
+        frequency_lock(d, detail, node);
+    }
+    let by_class = d.street == 0 && d.buckets() == NUM_CLASSES && whole_hand;
+    let actions = node["actions"].as_array_mut().ok_or("a decision without actions")?;
+    if detail.locks {
+        // `SavedDecisionNode.m1547_a`: after the flop only the viewer's first decision shows its locks.
+        let hidden = matches!(shown, Shown::Viewer { below_root: true }) && d.street > 0;
+        for (a, action) in actions.iter_mut().enumerate() {
+            action["locked"] = json!(!hidden && d.locked(a).is_some());
+        }
+    }
+    if !by_class {
+        return Ok(());
+    }
+    let reach = tree.class_reach(index, d.actor)?;
+    // `NodeStrategyStore.m1982_b` per class; none for a store without weights.
+    let values: Option<Vec<Vec<f64>>> = if detail.evs { (0..NUM_CLASSES).map(|h| d.action_values(h)).collect() } else { None };
+    let evs: Option<Vec<Vec<f64>>> = values.map(|v| (0..n).map(|a| (0..NUM_CLASSES).map(|h| v[h][a]).collect()).collect());
+    for (a, action) in actions.iter_mut().enumerate() {
+        if let Some(evs) = &evs {
+            let (first, best) = ev_modes(evs, a, detail.factor());
+            action["ev"] = json!(first);
+            action["ev_vs_best"] = json!(best);
+        }
+        if detail.reach {
+            let strategy: Vec<f64> = (0..NUM_CLASSES).map(|h| d.average(h)[a]).collect();
+            reached(action, &reach, &strategy);
+        }
+    }
+    if detail.reach {
+        node["reach"] = json!(reach);
+    }
+    Ok(())
+}
+
+/// `frequency_lock` of a decision that has one (`ActionTreeLabelProvider.getColumnText`,
+/// column 3): the frequency wanted of each action (null: none), the
+/// frequency played over all hands, and the edge as HRC prints it (the
+/// stored edge negated, in the display unit).
+fn frequency_lock(d: &theta_core::mc::Decision, detail: &Detail, node: &mut Value) {
+    // The frequencies first: reading them brings the stored edges up to date, as in HRC.
+    let actual = d.node_average();
+    let Some(targets) = d.targets() else { return };
+    let wanted: Vec<Option<f64>> = targets.iter().map(|t| t.0).collect();
+    let edge: Vec<f64> = targets.iter().map(|t| if t.1 == 0.0 { 0.0 } else { -t.1 * detail.factor() }).collect();
+    node["frequency_lock"] = json!({"targets": wanted, "actual": actual, "edge": edge});
+}
+
+/// The same for a decision of a postflop calculation on the board shown
+/// (`ReachRanges.m1742_a` as `NodeRangeGridBase` reads it): per hand that the board
+/// leaves, in the order of `hands`.
+pub(crate) fn combo_node(
+    solver: &dyn RangeTree,
+    index: usize,
+    detail: &Detail,
+    boards: &[CardSet],
+    set: &AbstractionSet,
+    node: &mut Value,
+) -> Result<(), String> {
+    if !(detail.evs || detail.reach) {
+        return Ok(());
+    }
+    let d = solver.stored(index).ok_or("not a decision")?;
+    let street = d.street;
+    let n = d.children.len();
+    let mut buckets = |at: usize, player: usize| -> Result<Vec<i32>, String> {
+        let shown = boards.get(..=at).ok_or_else(|| format!("the board has no cards for street {at}"))?;
+        set.combo_buckets(at, shown, player)?.ok_or_else(|| format!("the abstraction has no buckets on street {at}"))
+    };
+    let weight = solver.combo_reach(index, d.actor, boards, &mut buckets)?;
+    let bucket = buckets(street, d.actor)?;
+    let dead = boards[street];
+    let table = combos();
+    let live: Vec<usize> = (0..NUM_COMBOS).filter(|&c| table.cards[c] & dead == 0 && bucket[c] >= 0).collect();
+    node["hands"] = json!(live.iter().map(|&c| theta_core::cards::cards_to_string(table.cards[c])).collect::<Vec<_>>());
+    let per_bucket: Vec<Vec<f64>> = (0..d.buckets()).map(|b| d.average(b)).collect();
+    let values: Option<Vec<Vec<f64>>> = if detail.evs { (0..d.buckets()).map(|b| d.action_values(b)).collect() } else { None };
+    let evs: Option<Vec<Vec<f64>>> =
+        values.map(|v| (0..n).map(|a| live.iter().map(|&c| v[bucket[c] as usize][a]).collect()).collect());
+    let actions = node["actions"].as_array_mut().ok_or("a decision without actions")?;
+    let mut total = 0.0;
+    for (a, action) in actions.iter_mut().enumerate() {
+        let played: Vec<f64> = live.iter().map(|&c| per_bucket[bucket[c] as usize][a]).collect();
+        if let Some(evs) = &evs {
+            let (first, best) = ev_modes(evs, a, detail.factor());
+            action["ev"] = json!(first);
+            action["ev_vs_best"] = json!(best);
+        }
+        if detail.reach {
+            // `NodeRangeView.b_doubleArr`: the combos that take the action, over every hand with a bucket.
+            let terms: Vec<f64> =
+                (0..NUM_COMBOS).map(|c| if bucket[c] >= 0 { weight[c] * per_bucket[bucket[c] as usize][a] } else { 0.0 }).collect();
+            let combos = stream_sum(&terms);
+            total += combos;
+            action["combos"] = json!(combos);
+        }
+        action["played"] = json!(played);
+    }
+    if detail.reach {
+        node["reach"] = json!(live.iter().map(|&c| weight[c]).collect::<Vec<f64>>());
+        // HRC: "Line not reached".
+        node["reached"] = json!(total > 0.0);
+    }
+    Ok(())
+}

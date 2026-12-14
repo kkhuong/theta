@@ -1,0 +1,33 @@
+
+== octopi's ranges, 44 flops (worst exploitability 0.50% pot)
+calls that lose: 19 classes, 14.8% of hands; cost 33.4 mbb per BB hand dealt
+  43o (calls 100%, -0.62bb), J3o (calls 100%, -0.48bb), J2o (calls 66%, -0.41bb), Q3o (calls 99%, -0.38bb), 64o (calls 100%, -0.32bb), 74o (calls 100%, -0.32bb), Q2o (calls 100%, -0.30bb), 63o (calls 96%, -0.26bb), J4o (calls 92%, -0.23bb), K3o (calls 93%, -0.19bb), Q4o (calls 95%, -0.12bb), K2o (calls 100%, -0.11bb), 73s (calls 100%, -0.06bb), 53o (calls 100%, -0.06bb), 43s (calls 100%, -0.06bb), 42s (calls 100%, -0.05bb), 52o (calls 39%, -0.03bb), 83s (calls 100%, -0.03bb), J7o (calls 100%, -0.01bb)
+folds that would win as calls: 3 classes; worth 19.3 mbb per BB hand dealt
+  95o (folds 100%, +1.34bb), T5o (folds 100%, +0.50bb), 94o (folds 100%, +0.29bb)
+
+== gtow's ranges, 44 flops (worst exploitability 0.50% pot)
+calls that lose: 24 classes, 19.3% of hands; cost 45.8 mbb per BB hand dealt
+  43o (calls 100%, -0.64bb), 42o (calls 100%, -0.62bb), J3o (calls 100%, -0.49bb), T3o (calls 7%, -0.43bb), J2o (calls 99%, -0.43bb), Q3o (calls 100%, -0.38bb), 74o (calls 100%, -0.35bb), 64o (calls 100%, -0.33bb), Q2o (calls 100%, -0.31bb), 63o (calls 100%, -0.27bb), J4o (calls 100%, -0.24bb), K3o (calls 100%, -0.21bb), T4o (calls 20%, -0.18bb), 84o (calls 69%, -0.14bb), K2o (calls 100%, -0.13bb), Q4o (calls 100%, -0.13bb), 32o (calls 99%, -0.10bb), 42s (calls 100%, -0.08bb), 43s (calls 100%, -0.08bb), 53o (calls 100%, -0.08bb)
+folds that would win as calls: 2 classes; worth 7.0 mbb per BB hand dealt
+  T5o (folds 93%, +0.49bb), 94o (folds 100%, +0.26bb)
+
+== Disputed hands (call frequency differs by >= 20 points): 16
+hand  Octopi calls  GTOW calls  call EV in Octopi's world  in GTOW's world
+42o          0%        100%              -0.59           -0.62
+32o          0%         99%              -0.03           -0.10
+AA           0%         99%               9.00            8.61
+95o          0%         95%               1.34            1.25
+84o          0%         69%              -0.10           -0.14
+K6s          6%         67%               0.85            0.83
+52o         39%        100%              -0.03           -0.07
+ATs         45%        100%               2.68            2.56
+J2o         66%         99%              -0.41           -0.43
+JTs          0%         33%               1.26            1.26
+KQo          0%         32%               1.62            1.54
+T9s         59%         88%               1.59            1.56
+A6o         10%         36%               0.88            0.86
+J8s         63%         36%               0.89            0.88
+J9s         51%          9%               1.57            1.57
+A4o         90%         28%               0.25            0.26
+
+Hands GTOW calls more: 13; profitable calls in both worlds 8, losing in both 5, mixed 0

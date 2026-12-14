@@ -1,0 +1,363 @@
+//! Tournament ICM computed to near double precision, for any field size ("DE-ICM").
+//!
+//! After W. Inariba, "Near-Exact Computation of Independent Chip Model Placement Probabilities
+//! for Thousands of Players", arXiv:2610.06028 (2026). HRC's own method ([`crate::mtt`]) is
+//! exact up to 99 players at other tables and switches to a skewed normal approximation from
+//! 100; this one is accurate to about 1e-13 of the equity at any size. It does not reproduce
+//! HRC's numbers, so it replaces only the approximation: by default ([`MttMethod::Auto`]) fields
+//! with 100 or more players at other tables use it and smaller ones keep HRC's exact integral;
+//! in HRC mode ([`crate::compat`]) HRC's computation is used throughout.
+//!
+//! ICM is the Plackett-Luce model with the stacks as weights. Give player `j` an exponential
+//! clock with rate `s_j`; players finish in the reverse order of their clocks, and conditional
+//! on player `i`'s clock being `t`, each other player is ahead of `i` independently with
+//! probability `1 - q_j(t)`, `q_j(t) = exp(-s_j t)`. So
+//!
+//! `P(i finishes in place r + 1) = integral over t of s_i q_i(t) C_r^(i)(t) dt`,
+//!
+//! where `C_r^(i)(t)` is the coefficient of `z^r` in `prod over j != i of (q_j + (1 - q_j) z)`.
+//! The integral is taken with the trapezoidal rule after the substitution
+//! `t = exp(x - exp(-x))`, on the paper's fixed window and step sizes (its Appendix C).
+//!
+//! The players at the other tables are the same in every hand of a calculation, so their part
+//! of the product is worked out once per calculation ([`Field`]). With the prizes folded in,
+//! it becomes, at each node, `W[a] = sum over b of prize(a + b + 1) * O_b` for the few `a` a
+//! table can need; one table's equities then cost a product of at most ten short polynomials
+//! per node. No deconvolution is needed: every product has non-negative terms.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, OnceLock};
+
+/// How tournament ICM is computed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MttMethod {
+    /// [`Self::De`] where HRC would approximate (100 or more players at other tables),
+    /// [`Self::Hrc`] otherwise; [`Self::Hrc`] throughout in HRC mode.
+    #[default]
+    Auto,
+    /// HRC's: exact integral up to 99 other players, skewed normal approximation from 100.
+    Hrc,
+    /// Near double precision at any size (Inariba 2026).
+    De,
+}
+
+/// From this many players at other tables HRC approximates ([`crate::mtt::equities`]).
+pub const HRC_APPROXIMATES_FROM: usize = 100;
+
+impl MttMethod {
+    /// The method used for a field with `others` players at other tables.
+    pub fn resolve(self, others: usize) -> MttMethod {
+        match self {
+            MttMethod::Auto if others >= HRC_APPROXIMATES_FROM && !crate::compat::hrc() => MttMethod::De,
+            MttMethod::Auto => MttMethod::Hrc,
+            chosen => chosen,
+        }
+    }
+}
+
+/// Stacks are divided by `C * scale`, so that every normalised stack is at most 1/20 (the
+/// paper's `c = 20`).
+const C: f64 = 20.0;
+/// The quadrature window in `x`, the paper's `[-3.75, 27.5)`.
+const X_LEFT: f64 = -3.75;
+const X_RIGHT: f64 = 27.5;
+/// Stack ratios the window is made for (the paper's `rho`).
+const MAX_RATIO: f64 = 1e9;
+/// Most players at one table.
+const MAX_TABLE: usize = 10;
+
+/// The step for a field of `n` players (Appendix C): halves as the field grows.
+fn step(n: usize) -> f64 {
+    match n {
+        0..=50 => 1.0 / 8.0,
+        51..=200 => 1.0 / 16.0,
+        201..=1000 => 1.0 / 32.0,
+        _ => 1.0 / 64.0,
+    }
+}
+
+/// The nodes and weights of the quadrature for step `h`: `t = exp(x - e^-x)` and
+/// `w = h (1 + e^-x) t` on `x = X_LEFT + l h`.
+fn nodes(h: f64) -> Vec<(f64, f64)> {
+    nodes_on(h, X_LEFT, X_RIGHT)
+}
+
+fn nodes_on(h: f64, left: f64, right: f64) -> Vec<(f64, f64)> {
+    let count = ((right - left) / h).round() as usize;
+    (0..count)
+        .map(|l| {
+            let x = left + l as f64 * h;
+            let e = (-x).exp();
+            let t = (x - e).exp();
+            (t, h * (1.0 + e) * t)
+        })
+        .collect()
+}
+
+/// The part of the calculation that only depends on the players at the other tables, the
+/// prizes and the scale: for each node, `t`, `w` and `W[a]` for `a < MAX_TABLE`.
+struct Field {
+    scale: f64,
+    nodes: Vec<(f64, f64)>,
+    /// `w[node * MAX_TABLE + a]`.
+    w: Vec<f64>,
+}
+
+impl Field {
+    fn new(payouts: &[f64], others: &[f64], scale: f64, n: usize) -> Field {
+        Self::on(payouts, others, scale, nodes(step(n)))
+    }
+
+    fn on(payouts: &[f64], others: &[f64], scale: f64, nodes: Vec<(f64, f64)>) -> Field {
+        let prize = |place0: usize| payouts.get(place0).copied().unwrap_or(0.0);
+        let norm: Vec<f64> = others.iter().map(|&s| s / (C * scale)).collect();
+        let one = |&(t, _): &(f64, f64)| -> [f64; MAX_TABLE] {
+            // O(z) = prod over the others of (q + (1 - q) z): coefficient b is the
+            // probability that exactly b of them are ahead.
+            let mut o = vec![0.0; norm.len() + 1];
+            o[0] = 1.0;
+            for (len, &s) in norm.iter().enumerate() {
+                let q = (-s * t).exp();
+                let p = -(-s * t).exp_m1();
+                for r in (1..=len + 1).rev() {
+                    o[r] = o[r] * q + o[r - 1] * p;
+                }
+                o[0] *= q;
+            }
+            let mut w = [0.0; MAX_TABLE];
+            for (a, wa) in w.iter_mut().enumerate() {
+                // Place a + b + 1, 0-based a + b.
+                *wa = o.iter().enumerate().map(|(b, ob)| prize(a + b) * ob).sum();
+            }
+            w
+        };
+        // The nodes are independent: worked out on every core, each by the same code.
+        let threads = std::thread::available_parallelism().map_or(1, |t| t.get()).min(nodes.len());
+        let mut w = vec![0.0; nodes.len() * MAX_TABLE];
+        let chunk = nodes.len().div_ceil(threads);
+        std::thread::scope(|scope| {
+            for (part, out) in nodes.chunks(chunk).zip(w.chunks_mut(chunk * MAX_TABLE)) {
+                scope.spawn(move || {
+                    for (node, slot) in part.iter().zip(out.chunks_mut(MAX_TABLE)) {
+                        slot.copy_from_slice(&one(node));
+                    }
+                });
+            }
+        });
+        Field { scale, nodes, w }
+    }
+}
+
+/// Fields already worked out, by their inputs: one per calculation in practice.
+type FieldKey = (Vec<u64>, Vec<u64>, u64);
+
+fn field(payouts: &[f64], others: &[f64], scale: f64, n: usize) -> Arc<Field> {
+    static FIELDS: OnceLock<Mutex<HashMap<FieldKey, Arc<Field>>>> = OnceLock::new();
+    let key: FieldKey = (
+        payouts.iter().map(|v| v.to_bits()).collect(),
+        others.iter().map(|v| v.to_bits()).collect(),
+        scale.to_bits(),
+    );
+    let fields = FIELDS.get_or_init(Default::default);
+    if let Some(f) = fields.lock().unwrap().get(&key) {
+        return f.clone();
+    }
+    // Worked out outside the lock; two threads asking at once compute the same thing.
+    let made = Arc::new(Field::new(payouts, others, scale, n));
+    let mut fields = fields.lock().unwrap();
+    if fields.len() > 16 {
+        fields.clear();
+    }
+    fields.entry(key).or_insert(made).clone()
+}
+
+/// Equity of each player at the table, as [`crate::mtt::equities`]: stacks in chips, prizes
+/// from first place down.
+pub fn equities(payouts: &[f64], table: &[f64], others: &[f64]) -> Result<Vec<f64>, String> {
+    if payouts.is_empty() {
+        return Err("at least one prize is required".into());
+    }
+    let k = table.len();
+    if k > MAX_TABLE {
+        return Err(format!("at most {MAX_TABLE} players at a table"));
+    }
+    if table.iter().chain(others).any(|&s| !(s > 0.0 && s.is_finite())) {
+        return Err("stacks must be positive".into());
+    }
+    let n = k + others.len();
+    // Chips at the table do not change during a hand, so this scale, and with it the
+    // field's part, is the same for every hand of a calculation.
+    let table_total: f64 = table.iter().sum();
+    let scale = others.iter().copied().fold(table_total, f64::max);
+    let smallest = table.iter().chain(others).copied().fold(f64::INFINITY, f64::min);
+    if scale / smallest > MAX_RATIO {
+        return Err("stacks differ by more than a factor of 1e9; DE-ICM is not made for that".into());
+    }
+    let field = field(payouts, others, scale, n);
+    on_field(&field, table)
+}
+
+/// The equities of the table players on a field worked out beforehand.
+fn on_field(field: &Field, table: &[f64]) -> Result<Vec<f64>, String> {
+    let k = table.len();
+    let norm: Vec<f64> = table.iter().map(|&s| s / (C * field.scale)).collect();
+    let mut out = vec![0.0; k];
+    // Per node: each table player's (q, 1 - q), then for every player the product over the
+    // others at the table, via prefix and suffix products.
+    let mut q = vec![0.0; k];
+    let mut p = vec![0.0; k];
+    let mut prefix = vec![vec![0.0; k + 1]; k + 1];
+    let mut suffix = vec![vec![0.0; k + 1]; k + 1];
+    for (node, &(t, w)) in field.nodes.iter().enumerate() {
+        for j in 0..k {
+            q[j] = (-norm[j] * t).exp();
+            p[j] = -(-norm[j] * t).exp_m1();
+        }
+        // prefix[i] = prod over j < i, suffix[i] = prod over j >= i.
+        prefix[0].iter_mut().for_each(|c| *c = 0.0);
+        prefix[0][0] = 1.0;
+        for i in 0..k {
+            let (done, rest) = prefix.split_at_mut(i + 1);
+            times(&done[i], q[i], p[i], &mut rest[0]);
+        }
+        suffix[k].iter_mut().for_each(|c| *c = 0.0);
+        suffix[k][0] = 1.0;
+        for i in (0..k).rev() {
+            let (rest, done) = suffix.split_at_mut(i + 1);
+            times(&done[0], q[i], p[i], &mut rest[i]);
+        }
+        let wn = &field.w[node * MAX_TABLE..(node + 1) * MAX_TABLE];
+        for i in 0..k {
+            // Coefficient a of prefix[i] * suffix[i + 1]: a of the other table players ahead.
+            let mut sum = 0.0;
+            for (a, &wa) in wn.iter().enumerate().take(k) {
+                let mut c = 0.0;
+                for b in 0..=a {
+                    c += prefix[i][b] * suffix[i + 1][a - b];
+                }
+                sum += c * wa;
+            }
+            out[i] += w * norm[i] * q[i] * sum;
+        }
+    }
+    if out.iter().any(|v| !v.is_finite()) {
+        return Err("DE-ICM equity is not a number; check the stacks".into());
+    }
+    Ok(out)
+}
+
+/// `to = from * (q + p z)`.
+fn times(from: &[f64], q: f64, p: f64, to: &mut [f64]) {
+    to[0] = from[0] * q;
+    for r in 1..to.len() {
+        to[r] = from[r] * q + from[r - 1] * p;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// ICM by Malmuth-Harville over every subset: exact up to rounding, for small fields.
+    fn harville(stacks: &[f64], payouts: &[f64]) -> Vec<f64> {
+        let n = stacks.len();
+        let mut memo: HashMap<usize, Vec<f64>> = HashMap::new();
+        fn go(mask: usize, stacks: &[f64], payouts: &[f64], memo: &mut HashMap<usize, Vec<f64>>) -> Vec<f64> {
+            let n = stacks.len();
+            if let Some(v) = memo.get(&mask) {
+                return v.clone();
+            }
+            let mut out = vec![0.0; n];
+            let left = mask.count_ones() as usize;
+            if left > 0 {
+                let place = n - left;
+                let total: f64 = (0..n).filter(|&j| mask >> j & 1 == 1).map(|j| stacks[j]).sum();
+                for j in (0..n).filter(|&j| mask >> j & 1 == 1) {
+                    let pj = stacks[j] / total;
+                    let rest = go(mask & !(1 << j), stacks, payouts, memo);
+                    out[j] += pj * payouts.get(place).copied().unwrap_or(0.0);
+                    for i in 0..n {
+                        out[i] += pj * rest[i];
+                    }
+                }
+            }
+            memo.insert(mask, out.clone());
+            out
+        }
+        go((1 << n) - 1, stacks, payouts, &mut memo)
+    }
+
+    #[test]
+    fn agrees_with_malmuth_harville() {
+        let cases: Vec<(Vec<f64>, Vec<f64>, Vec<f64>)> = vec![
+            (vec![5000.0, 3000.0, 2000.0, 1200.0], vec![], vec![50.0, 30.0, 15.0, 5.0]),
+            (vec![9000.0, 150.0, 2500.0], vec![4000.0, 4000.0, 700.0, 12000.0, 3300.0], vec![40.0, 25.0, 15.0, 10.0, 6.0, 4.0]),
+            (vec![45.0, 45.0, 12.0, 45.0, 45.0, 45.0], vec![28.447; 6], vec![176.8, 94.9, 65.9, 51.0, 41.7, 35.5, 30.9, 27.4, 24.7]),
+            (vec![90.0, 3.0, 45.0, 20.0, 12.0, 60.0, 8.0, 30.0, 25.0], vec![1.0, 400.0, 33.0], vec![100.0, 60.0, 40.0, 30.0, 20.0, 15.0, 10.0, 10.0, 10.0, 10.0, 5.0, 5.0]),
+            // Ratios of 1e5 within the field.
+            (vec![1e5, 1.0, 37.0], vec![2.0, 5e4, 300.0, 1.0], vec![70.0, 20.0, 10.0]),
+        ];
+        for (table, others, payouts) in cases {
+            let all: Vec<f64> = table.iter().chain(&others).copied().collect();
+            let exact = harville(&all, &payouts);
+            let de = equities(&payouts, &table, &others).unwrap();
+            let total: f64 = payouts.iter().take(all.len()).sum();
+            for i in 0..table.len() {
+                assert!(
+                    (de[i] - exact[i]).abs() <= 1e-12 * total,
+                    "{table:?} {others:?}: seat {i} {} vs {} ({:e})",
+                    de[i],
+                    exact[i],
+                    (de[i] - exact[i]) / total
+                );
+            }
+        }
+    }
+
+    /// A large field (826 players, as in a big tournament's money): halving the step twice and
+    /// widening the window changes no equity by more than 1e-12 of the prize pool, so the
+    /// quadrature has converged. HRC's own exact path differs by up to 0.02% for a 3bb stack.
+    #[test]
+    fn converged_on_a_large_field() {
+        let payouts: Vec<f64> = (0..826).map(|i| 200.0 / (1.0 + i as f64).powf(0.9) + 1.0).collect();
+        let others: Vec<f64> = (0..817).map(|j| 2.0 + 118.0 * ((j * 7919) % 817) as f64 / 817.0).collect();
+        let table = [90.0, 3.0, 45.0, 20.0, 12.0, 60.0, 8.0, 30.0, 25.0];
+        let pool: f64 = payouts.iter().sum();
+        let de = equities(&payouts, &table, &others).unwrap();
+        let scale = others.iter().copied().fold(table.iter().sum(), f64::max);
+        let fine = on_field(&Field::on(&payouts, &others, scale, nodes_on(step(826) / 4.0, -5.0, 40.0)), &table).unwrap();
+        for i in 0..table.len() {
+            assert!((de[i] - fine[i]).abs() <= 1e-12 * pool, "{}: {} vs {}", table[i], de[i], fine[i]);
+        }
+        // Each table player's equity is between the last prize and the first.
+        assert!(de.iter().all(|&v| v > payouts[825] && v < payouts[0]));
+    }
+
+    #[test]
+    fn auto_uses_de_where_hrc_approximates() {
+        // HRC mode is on in `cargo test`: Auto keeps HRC's computation there.
+        assert_eq!(MttMethod::Auto.resolve(500), if crate::compat::hrc() { MttMethod::Hrc } else { MttMethod::De });
+        assert_eq!(MttMethod::Auto.resolve(99), MttMethod::Hrc);
+        assert_eq!(MttMethod::Hrc.resolve(500), MttMethod::Hrc);
+        assert_eq!(MttMethod::De.resolve(5), MttMethod::De);
+    }
+
+    #[test]
+    fn equal_stacks_share_the_prizes() {
+        let payouts: Vec<f64> = (0..300).map(|i| 1000.0 / (1.0 + i as f64)).collect();
+        let n = 9 + 800;
+        let fair: f64 = payouts.iter().sum::<f64>() / n as f64;
+        let de = equities(&payouts, &[28.0; 9], &[28.0; 800]).unwrap();
+        for v in de {
+            assert!((v - fair).abs() <= 1e-12 * fair * n as f64, "{v} vs {fair}");
+        }
+    }
+
+    #[test]
+    fn the_prize_pool_is_conserved_for_a_whole_table() {
+        // With nobody elsewhere, the table's equities add up to the prizes.
+        let payouts = [50.0, 30.0, 20.0, 10.0];
+        let de = equities(&payouts, &[9.0, 1.0, 22.0, 4.0, 13.0, 7.0], &[]).unwrap();
+        assert!((de.iter().sum::<f64>() - 110.0).abs() < 1e-11, "{de:?}");
+    }
+}
