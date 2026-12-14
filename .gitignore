@@ -2,3 +2,5 @@ vendor/
 target/
 target-*/
 results/**/target/
+results/perf_2026-12-14/logs/
+results/perf_2026-12-14/*_instr/
