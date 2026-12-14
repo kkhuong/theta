@@ -39,3 +39,4 @@ MCP (AI agents are the main users). README with notes, trade-offs, assumptions.
 - 04:45 GUI (Kevin): range viewers, easy to use, modern, not AI-looking; new stream W6 owns theta-server/web.
 - 05:00 documentation rule (Kevin): docs/USAGE.md task guide, docs/reference/* (pie README split), scripts/check-docs.sh; every stream documents its features.
 - 05:10 range editor (Kevin) and node locking pre+postflop+multiway (Kevin): gui, api, engine, multiway briefed.
+- 06:30 all of W1-W6 done; full suite 808 passed / 0 failed; 20bb Octopi check done (theta = pie within noise). New: W7 realize (exact postflop values into preflop: equity-realization tables from theta-postflop/multiway, iterated), W8 perf (MC work-stealing for P/E cores, one threads/memory setting, clean-up).
