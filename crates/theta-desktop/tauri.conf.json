@@ -3,7 +3,7 @@
   "productName": "theta",
   "mainBinaryName": "theta-desktop",
   "version": "0.1.0",
-  "identifier": "local.pie-rs.desktop",
+  "identifier": "local.theta.desktop",
   "app": {
     "windows": [],
     "security": {

@@ -97,7 +97,7 @@
     window.addEventListener('theta-desktop-download', (e) => downloads.push(e.detail));
     await step('download: a text made in the page (blob)', async () => {
       const G = await import('/js/widgets/gridcanvas.js');
-      G.saveBlob('written by the pie-rs desktop shell check\n', 'theta-desktop-check.txt', 'text/plain');
+      G.saveBlob('written by the theta desktop shell check\n', 'theta-desktop-check.txt', 'text/plain');
       const got = await until(() => downloads.find((d) => /theta-desktop-check/.test(d.name || d.path || '')), 15000);
       await wait(300);
       return { event: got, toast: [...document.querySelectorAll('.toast')].map((t) => t.textContent).join(' | ') };
@@ -122,7 +122,7 @@
 
     await step('clipboard: write without a user gesture', async () => {
       const D = await import('/js/dom.js');
-      const ok = await D.copyText('pie-rs desktop check');
+      const ok = await D.copyText('theta desktop check');
       return { copyText: ok, clipboardApi: !!navigator.clipboard };
     });
 
