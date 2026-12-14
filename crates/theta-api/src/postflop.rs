@@ -48,6 +48,10 @@ struct Spot {
     general: bool,
     /// Each player's best-response gain.
     gaps: [f64; 2],
+    /// What "the pot" is worth in the game's units: the pot in chips under chip EV; under a
+    /// tournament model, the $ the pot moves (half of each player's value of winning it over
+    /// losing it, at the start). Exploitability is reported as a % of it.
+    scale: f64,
 }
 
 impl Spot {
@@ -551,7 +555,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     });
     if a.estimate_only {
         return Ok((Spot { engine: e, pot: a.pot, stack: a.stack, board, hands, classes, spec: spec_of(a), results: Results::default(),
-                          iterations: 0, locked: vec![], fast, threads, general: false, gaps: [0.0; 2] },
+                          iterations: 0, locked: vec![], fast, threads, general: false, gaps: [0.0; 2], scale: a.pot },
                    json!({"estimate": estimate})));
     }
     if need_mb > limit_mb {
@@ -614,10 +618,42 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         threads,
         general,
         gaps: [0.0; 2],
+        scale: match &payoffs {
+            Some(p) => p.pot_value(a.pot)?,
+            None => a.pot,
+        },
     };
     let run = run_solver_with(&mut spot, accuracy, max_iterations, a.check_every, handle_hint, Some(estimate))?;
     let tree = json!({"nodes": nodes, "memory_mb": memory_mb});
-    Ok((spot, json!({"tree": tree, "run": run, "warnings": []})))
+    Ok((spot, json!({"tree": tree, "run": run, "warnings": rounding_warnings(a)?})))
+}
+
+/// The engine puts whole chips in the pot: a size of the first street that rounding moves by
+/// more than 3% of itself is reported (give amounts in smaller units, e.g. cents, to avoid it).
+fn rounding_warnings(a: &SolveArgs) -> Result<Vec<String>, String> {
+    let cards = a.board.split_whitespace().collect::<String>().len() / 2;
+    let street = ["flop", "turn", "river"][cards.clamp(3, 5) - 3];
+    let mut out = Vec::new();
+    for line in bet_commands(&a.bets, cards.clamp(3, 5))? {
+        let parts: Vec<&str> = line.trim_start_matches("set_bet_sizes ").split(',').collect();
+        if parts.len() < 4 || parts[1] != street || parts[2] != "bet" {
+            continue;
+        }
+        for x in parts[3..].iter().filter_map(|t| t.parse::<f64>().ok()) {
+            let chips = x / 100.0 * a.pot;
+            let whole = chips.round().max(1.0);
+            if chips > 0.0 && ((whole - chips) / chips).abs() > 0.03 && chips < a.stack {
+                let w = format!(
+                    "a {x}% bet ({chips:.2} chips) is played as {whole} chips ({:.0}% of the pot): the engine bets whole chips; give amounts in smaller units (pot {} becomes {}) for exact sizes",
+                    whole / a.pot * 100.0, a.pot, a.pot * 100.0
+                );
+                if !out.contains(&w) {
+                    out.push(w);
+                }
+            }
+        }
+    }
+    Ok(out)
 }
 
 /// Fills rake and caps from a cash preset (`cash`), where the arguments do not give them.
@@ -678,7 +714,7 @@ fn run_solver_with(
     let mut cancelled = false;
     let mut results = spot_results(spot)?;
     // Chip EV: a share of the pot. A tournament model: a share of what the two players' stacks are worth.
-    let scale = if spot.general { (results.ev[0] + results.ev[1]).abs().max(1e-9) } else { spot.pot };
+    let scale = spot.scale;
     let target = accuracy.max(0.0) / 100.0 * scale;
     let mut est: Option<Value> = None;
     let report = |done: u64, r: &Results, finished: bool, cancelled: bool, est: &Option<Value>| {
@@ -745,7 +781,7 @@ fn spot_results(spot: &mut Spot) -> Result<Results, String> {
 
 fn results_json(spot: &Spot) -> Value {
     let r = &spot.results;
-    let scale = if spot.general { (r.ev[0] + r.ev[1]).abs().max(1e-9) } else { spot.pot };
+    let scale = spot.scale;
     json!({
         "game_value": {"oop": r.ev[0], "ip": r.ev[1]},
         "best_response": {"oop": r.mes[0], "ip": r.mes[1]},
@@ -753,6 +789,7 @@ fn results_json(spot: &Spot) -> Value {
         "exploitability_pct": r.exploitability / scale * 100.0,
         "gain": {"oop": spot.gaps[0], "ip": spot.gaps[1]},
         "units": if spot.general { "payouts" } else { "chips" },
+        "pot_value": spot.scale,
         "algorithm": if spot.fast { "theta" } else { "pio" },
         "iterations": spot.iterations,
     })
@@ -787,11 +824,20 @@ pub(crate) fn solve(args: &Value) -> Result<Output, String> {
     m.insert("board".into(), json!(spot.board));
     m.insert("tree".into(), info["tree"].clone());
     m.insert("run".into(), info["run"].clone());
+    if info["warnings"].as_array().is_some_and(|w| !w.is_empty()) {
+        m.insert("warnings".into(), info["warnings"].clone());
+    }
 
     if !saved.is_null() {
         m.insert("saved".into(), saved);
     }
-    let text = format!("{}\n\n{}", results_text(&spot, &handle), node_text(&root));
+    let mut text = format!("{}\n\n{}", results_text(&spot, &handle), node_text(&root));
+    for w in info["warnings"].as_array().into_iter().flatten() {
+        text.push_str(&format!("\nwarning: {}", w.as_str().unwrap_or("")));
+    }
+    if spot.general {
+        text.push_str("\nnote: node EVs above are chip EVs; the game values are in payout units ($)");
+    }
     m.insert("root".into(), root);
     register(Some(handle), spot);
     Ok(Output { json: out, text })
@@ -800,14 +846,17 @@ pub(crate) fn solve(args: &Value) -> Result<Output, String> {
 fn results_text(spot: &Spot, handle: &str) -> String {
     let r = &spot.results;
     format!(
-        "{handle}: {} pot {} stack {}\nEV OOP {:.3}  IP {:.3}  exploitable for {:.4} ({:.3}% of the pot) after {} iterations",
+        "{handle}: {} pot {} stack {}\nEV OOP {:.3}  IP {:.3} {}  exploitable for {:.4} {} ({:.3}% of the pot{}) after {} iterations",
         spot.board,
         spot.pot,
         spot.stack,
         r.ev[0],
         r.ev[1],
+        if spot.general { "$" } else { "chips" },
         r.exploitability,
-        r.exploitability / spot.pot * 100.0,
+        if spot.general { "$" } else { "chips" },
+        r.exploitability / spot.scale * 100.0,
+        if spot.general { format!(", worth {:.3} $", spot.scale) } else { String::new() },
         spot.iterations
     )
 }
@@ -987,7 +1036,10 @@ fn player_view(spot: &mut Spot, who: usize, path: &str) -> Value {
 fn node_report(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: bool) -> Result<Value, String> {
     let kind = spot.node(path)?;
     let mut players = [player_view(spot, 0, path), player_view(spot, 1, path)];
-    let mut out = json!({"path": path, "line": labels});
+    let mut out = json!({"path": path, "line": labels, "ev_units": "chips"});
+    if spot.general {
+        out["ev_note"] = json!("node and hand EVs are chip EVs (the engine's readers); game values and gains are in payout units");
+    }
     let class_grid = |range: &[f64], classes: &[String]| -> Map<String, Value> {
         let mut m = Map::new();
         for c in grid_classes() {
@@ -1590,7 +1642,7 @@ fn load_spot(path: &str, resolve_again: bool) -> Result<Spot, String> {
     let results = e.results()?;
     let iterations = meta.as_ref().and_then(|m| m["iterations"].as_u64()).unwrap_or(0);
     let locked = meta.as_ref().and_then(|m| serde_json::from_value(m["locked"].clone()).ok()).unwrap_or_default();
-    Ok(Spot { engine: e, pot, stack, board, hands, classes, spec: meta.map(|m| m["spot"].clone()).unwrap_or(Value::Null), results, iterations, locked, fast: true, threads: 0, general: false, gaps: [0.0; 2] })
+    Ok(Spot { engine: e, pot, stack, board, hands, classes, spec: meta.map(|m| m["spot"].clone()).unwrap_or(Value::Null), results, iterations, locked, fast: true, threads: 0, general: false, gaps: [0.0; 2], scale: pot })
 }
 
 #[derive(Deserialize)]
@@ -1770,7 +1822,7 @@ pub(crate) fn upi(args: &Value) -> Result<Output, String> {
                 let (pot, stack, board) = read_params(&mut e).unwrap_or((0.0, 0.0, String::new()));
                 let results = e.results().unwrap_or_default();
                 let iterations = e.iterations().unwrap_or(0);
-                let spot = Spot { engine: e, pot, stack, board, hands, classes, spec: Value::Null, results, iterations, locked: vec![], fast: false, threads: 0, general: false, gaps: [0.0; 2] };
+                let spot = Spot { engine: e, pot, stack, board, hands, classes, spec: Value::Null, results, iterations, locked: vec![], fast: false, threads: 0, general: false, gaps: [0.0; 2], scale: pot };
                 (r, Some(register(None, spot)))
             } else {
                 (r, None)

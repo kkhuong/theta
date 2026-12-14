@@ -2179,7 +2179,7 @@ fn run_monte_carlo(
         let sizes = tree_sizes(a, &setup, max_active, rules, postflop, a.check, &*abstraction, &[], stores);
         rules_error(script)?;
         let (size, own) = sizes?;
-        return Ok(size_output(&size, &own, &theta_core::mc::memory::tables(&model, &*abstraction)?));
+        return Ok(with_time_estimate(a, setup.players(), size_output(&size, &own, &theta_core::mc::memory::tables(&model, &*abstraction)?)));
     }
     let solver =
         McSolver::with_postflop(setup, model, max_active, rules, postflop, a.check, abstraction, mc_sampling(a.sampling), rng);
@@ -2286,7 +2286,7 @@ fn run_subtree_given(
         let sizes = tree_sizes(a, &setup, max_active, rules, postflop, check, &set, &start, stores);
         rules_error(script)?;
         let (size, own) = sizes?;
-        return Ok(size_output(&size, &own, &theta_core::mc::memory::tables(&model, &set)?));
+        return Ok(with_time_estimate(a, setup.players(), size_output(&size, &own, &theta_core::mc::memory::tables(&model, &set)?)));
     }
     let view = SubtreeView::new(set.clone(), &subtree, runout)?;
     let solver = McSolver::with_subtree(
@@ -2520,6 +2520,29 @@ fn memory_json(size: &theta_core::mc::TreeSize, own: &theta_core::mc::OwnSize, m
         value["allocated_bytes"] = json!(own.total_bytes());
     }
     value
+}
+
+/// `estimate_only` with the time and the memory check ("estimate first"): `estimate` {memory_bytes,
+/// ram_bytes, memory_limit, fits_in_memory, threads, est_seconds, est_seconds_range, method}.
+/// Time: dealt hands / a rate measured on one heads-up 20bb tree with postflop play (2M deals in
+/// 2.7 s on 11 threads of an M3 Pro, about 175k deals per CPU-second), scaled by players / 2;
+/// a rough figure (range a third to three times).
+fn with_time_estimate(a: &McOptions, players: usize, mut out: Output) -> Output {
+    let bytes = out.json["memory"]["total"]["bytes"].as_u64().unwrap_or(0);
+    let ram = theta_upi::theta_postflop::estimate::physical_memory();
+    let limit = ram.map(|r| r / 2);
+    let threads = if a.threads == 0 { std::thread::available_parallelism().map_or(1, |n| n.get()) } else { a.threads };
+    let speedup = 1.0 + (threads.min(11).max(1) - 1) as f64 * 0.55;
+    let cpu = a.iterations as f64 / 175_000.0 * (players.max(2) as f64 / 2.0);
+    let secs = cpu / speedup;
+    out.json["estimate"] = json!({
+        "memory_bytes": bytes, "ram_bytes": ram, "memory_limit": limit, "fits_in_memory": limit.is_none_or(|l| bytes <= l),
+        "threads": threads, "iterations": a.iterations, "est_seconds": secs, "est_seconds_range": [secs / 3.0, secs * 3.0],
+        "method": "dealt hands / about 175k deals per CPU-second (measured on a heads-up 20bb Monte Carlo tree with postflop play, M3 Pro), \
+                   x players / 2, threads at 55% efficiency; rough: a third to three times",
+    });
+    out.text.push_str(&format!("\nTime: about {:.0} s ({:.0} to {:.0} s) for {} hands on {} threads (rough)", secs, secs / 3.0, secs * 3.0, a.iterations, threads));
+    out
 }
 
 /// The result of `estimate_only`: first what this program will use, the

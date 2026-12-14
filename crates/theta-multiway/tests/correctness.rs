@@ -332,7 +332,7 @@ fn pko_covering_player_calls_wider() {
         let allin = a.actions.iter().position(|x| matches!(x, theta_multiway::tree::Act::Bet(_))).unwrap();
         let theta_multiway::tree::Node::Action(b) = &a.children[allin] else { panic!() };
         let nh = g.ctx.hands[2].len();
-        let avg = theta_multiway::solver::average(&b.strat_sum, b.actions.len(), nh);
+        let avg = b.average_strategy(nh);
         let call = b.actions.iter().position(|x| *x == theta_multiway::tree::Act::Call).unwrap();
         (0..nh).map(|h| avg[call * nh + h] as f64).sum::<f64>() / nh as f64
     };
@@ -520,4 +520,31 @@ fn line_reports() {
     assert!(theta_multiway::solve(json!({"board": "Kc Qd 7h 4s", "pot": 30, "players": [
         {"stack": 50, "range": "KK"}, {"stack": 50, "range": "QQ"}, {"stack": 50, "range": "AA"}],
         "iterations": 1, "lines": ["x-x-x-/Kc"]})).is_err(), "Kc is on the board");
+}
+
+#[test]
+fn schema_lists_every_top_level_key() {
+    let s = theta_multiway::schema();
+    for k in ["board", "pot", "players", "bets", "caps", "rake", "equity", "locks", "estimate_only", "lines", "memory_limit_mb"] {
+        assert!(s["properties"].get(k).is_some(), "{k}");
+    }
+}
+
+/// 16-bit storage: same game values to within a small fraction of the pot.
+#[test]
+fn compressed_storage_close_to_f32() {
+    let mut args = spot(json!({"model": "chip_ev"}), [60.0, 100.0, 80.0], [R1, R2, R3]);
+    args["iterations"] = json!(200);
+    args["check_every"] = json!(200);
+    let a = theta_multiway::solve(args.clone()).unwrap();
+    args["compress"] = json!(true);
+    let b = theta_multiway::solve(args).unwrap();
+    assert_eq!(b["compressed"], true);
+    assert!(b["memory_mb"].as_f64().unwrap() < a["memory_mb"].as_f64().unwrap());
+    for p in 0..3 {
+        let (x, y) = (a["players"][p]["ev"].as_f64().unwrap(), b["players"][p]["ev"].as_f64().unwrap());
+        assert!((x - y).abs() < 0.01 * 30.0, "player {p}: f32 {x} vs 16-bit {y}");
+        let g = b["players"][p]["best_response_gain_pct_pot"].as_f64().unwrap();
+        assert!(g < 2.0, "16-bit gain {g}% pot");
+    }
 }

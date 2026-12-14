@@ -151,7 +151,11 @@ pub(super) fn walk(
             let n = out.len();
             let k = ch.children.len();
             let mut cfv = Buf::new(k * n);
-            let one = |(row, (child, &c)): (&mut [f32], (&mut Node, &Card))| {
+            let reps = iso_reps(g, &ch.board, &ch.cards);
+            let one = |(i, (row, (child, &c))): (usize, (&mut [f32], (&mut Node, &Card)))| {
+                if reps.as_ref().is_some_and(|r| r[i].is_some()) {
+                    return;
+                }
                 let (rt, ro) = deal(g, trav, c, reach_t, reach_o);
                 walk(g, child, trav, &rt, &ro, d, pay, row);
                 for &h in &g.card_hands[trav][c as usize] {
@@ -161,13 +165,9 @@ pub(super) fn walk(
             // Every chance node is before the river.
             cfv.par_chunks_mut(n)
                 .zip(ch.children.par_iter_mut().zip(ch.cards.par_iter()))
+                .enumerate()
                 .for_each(one);
-            let mut sum = vec![0.0f64; n];
-            for row in cfv.chunks_exact(n) {
-                for (s, &v) in sum.iter_mut().zip(row) {
-                    *s += v as f64;
-                }
-            }
+            let sum = chance_sum(g, trav, &cfv, n, reps.as_deref());
             let w = ch.weight;
             for (o, s) in out.iter_mut().zip(&sum) {
                 *o = (s * w) as f32;
@@ -344,9 +344,14 @@ pub(super) fn br_walk(g: &Tables, node: &Node, trav: usize, reach_o: &[f32], pay
         Node::Chance(ch) => {
             let n = out.len();
             let mut cfv = Buf::new(ch.children.len() * n);
+            let reps = iso_reps(g, &ch.board, &ch.cards);
             cfv.par_chunks_mut(n)
                 .zip(ch.children.par_iter().zip(ch.cards.par_iter()))
-                .for_each(|(row, (child, &c))| {
+                .enumerate()
+                .for_each(|(i, (row, (child, &c)))| {
+                    if reps.as_ref().is_some_and(|r| r[i].is_some()) {
+                        return;
+                    }
                     let mut ro = Buf::copy_of(reach_o);
                     for &h in &g.card_hands[1 - trav][c as usize] {
                         ro[h as usize] = 0.0;
@@ -356,12 +361,7 @@ pub(super) fn br_walk(g: &Tables, node: &Node, trav: usize, reach_o: &[f32], pay
                         row[h as usize] = 0.0;
                     }
                 });
-            let mut sum = vec![0.0f64; n];
-            for row in cfv.chunks_exact(n) {
-                for (s, &v) in sum.iter_mut().zip(row) {
-                    *s += v as f64;
-                }
-            }
+            let sum = chance_sum(g, trav, &cfv, n, reps.as_deref());
             for (o, s) in out.iter_mut().zip(&sum) {
                 *o = (s * ch.weight) as f32;
             }
@@ -472,6 +472,165 @@ pub(super) fn average_into(strat_sum: &[f32], n: usize, out: &mut [f32]) {
         for ((o, &x), &d) in orow.iter_mut().zip(srow).zip(denom.iter()) {
             *o = if d > 0.0 { x / d } else { uniform };
         }
+    }
+}
+
+/// The suit pairs `(low, high)` that `Tables::suit_perm` is indexed by.
+pub(super) const SUIT_PAIRS: [(u8, u8); 6] = [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)];
+
+fn swap_suits(c: Card, (s1, s2): (u8, u8)) -> Card {
+    let s = c & 3;
+    let t = if s == s1 { s2 } else if s == s2 { s1 } else { s };
+    (c & !3) | t
+}
+
+/// `Tables::suit_perm` of one player.
+pub(super) fn suit_perms(hands: &[(Card, Card)], weights: &[f32]) -> Vec<Option<Vec<u32>>> {
+    let mut lookup = vec![u32::MAX; crate::cards::NUM_COMBOS];
+    for (i, &(a, b)) in hands.iter().enumerate() {
+        lookup[crate::cards::combo_index(a, b)] = i as u32;
+    }
+    SUIT_PAIRS
+        .iter()
+        .map(|&pair| {
+            let mut perm = Vec::with_capacity(hands.len());
+            for (h, &(a, b)) in hands.iter().enumerate() {
+                let j = lookup[crate::cards::combo_index(swap_suits(a, pair), swap_suits(b, pair))];
+                if j == u32::MAX || weights[j as usize] != weights[h] {
+                    return None;
+                }
+                perm.push(j);
+            }
+            Some(perm)
+        })
+        .collect()
+}
+
+/// For each card of a chance node: `Some((child index of its representative, suit pair))` when
+/// fast isomorphism skips it, or `None` for a walked card. `None` overall when nothing is skipped.
+fn iso_reps(g: &Tables, board: &[Card], cards: &[Card]) -> Option<Vec<Option<(usize, usize)>>> {
+    if !g.fast_iso {
+        return None;
+    }
+    let mut ranks = [0u16; 4];
+    for &c in board {
+        ranks[(c & 3) as usize] |= 1 << (c >> 2);
+    }
+    let mut any = false;
+    let reps = cards
+        .iter()
+        .map(|&c| {
+            let s = c & 3;
+            for low in 0..s {
+                let pair = SUIT_PAIRS.iter().position(|&x| x == (low, s)).unwrap();
+                if ranks[low as usize] == ranks[s as usize]
+                    && g.suit_perm[0][pair].is_some()
+                    && g.suit_perm[1][pair].is_some()
+                {
+                    let twin = (c & !3) | low;
+                    if let Some(j) = cards.iter().position(|&x| x == twin) {
+                        any = true;
+                        return Some((j, pair));
+                    }
+                }
+            }
+            None
+        })
+        .collect();
+    any.then_some(reps)
+}
+
+/// Sum of a chance node's child rows (f64), a skipped card taking its twin's row permuted.
+fn chance_sum(g: &Tables, trav: usize, cfv: &[f32], n: usize, reps: Option<&[Option<(usize, usize)>]>) -> Vec<f64> {
+    let mut sum = vec![0.0f64; n];
+    for (i, row) in cfv.chunks_exact(n).enumerate() {
+        match reps.and_then(|r| r[i]) {
+            None => {
+                for (s, &v) in sum.iter_mut().zip(row) {
+                    *s += v as f64;
+                }
+            }
+            Some((j, pair)) => {
+                let twin = &cfv[j * n..(j + 1) * n];
+                let perm = g.suit_perm[trav][pair].as_ref().unwrap();
+                for (s, &q) in sum.iter_mut().zip(perm) {
+                    *s += twin[q as usize] as f64;
+                }
+            }
+        }
+    }
+    sum
+}
+
+/// `Game::sync_isomorphic`.
+pub(super) fn sync_isomorphic(g: &Tables, node: &mut Node) {
+    match node {
+        Node::Action(a) => a.children.iter_mut().for_each(|c| sync_isomorphic(g, c)),
+        Node::Chance(ch) => {
+            ch.children.par_iter_mut().for_each(|c| sync_isomorphic(g, c));
+            if let Some(reps) = iso_reps(g, &ch.board, &ch.cards) {
+                for (i, r) in reps.iter().enumerate() {
+                    if let Some((j, pair)) = *r {
+                        let (src, dst) = if j < i {
+                            let (lo, hi) = ch.children.split_at_mut(i);
+                            (&lo[j], &mut hi[0])
+                        } else {
+                            let (lo, hi) = ch.children.split_at_mut(j);
+                            (&hi[0], &mut lo[i])
+                        };
+                        copy_swapped(g, src, dst, pair);
+                    }
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Copy `src`'s regrets and strategy sums into `dst`, the same subtree with the suits of
+/// `SUIT_PAIRS[pair]` swapped.
+fn copy_swapped(g: &Tables, src: &Node, dst: &mut Node, pair: usize) {
+    match (src, dst) {
+        (Node::Action(s), Node::Action(d)) => {
+            let perm = g.suit_perm[s.player][pair].as_ref().unwrap();
+            let n = perm.len();
+            let rows = |from: &[f32], to: &mut [f32]| {
+                for (frow, trow) in from.chunks_exact(n).zip(to.chunks_exact_mut(n)) {
+                    for (t, &q) in trow.iter_mut().zip(perm) {
+                        *t = frow[q as usize];
+                    }
+                }
+            };
+            rows(&s.regrets, &mut d.regrets);
+            rows(&s.strat_sum, &mut d.strat_sum);
+            if let (Some(ps), Some(pd)) = (s.packed.as_deref(), d.packed.as_deref_mut()) {
+                for (frow, trow) in ps.regrets.chunks_exact(n).zip(pd.regrets.chunks_exact_mut(n)) {
+                    for (t, &q) in trow.iter_mut().zip(perm) {
+                        *t = frow[q as usize];
+                    }
+                }
+                for (frow, trow) in ps.strat.chunks_exact(n).zip(pd.strat.chunks_exact_mut(n)) {
+                    for (t, &q) in trow.iter_mut().zip(perm) {
+                        *t = frow[q as usize];
+                    }
+                }
+                pd.regret_scale = ps.regret_scale;
+                pd.strat_scale = ps.strat_scale;
+            }
+            for (sc, dc) in s.children.iter().zip(d.children.iter_mut()) {
+                copy_swapped(g, sc, dc, pair);
+            }
+        }
+        (Node::Chance(s), Node::Chance(d)) => {
+            let sp = SUIT_PAIRS[pair];
+            for (dc, &card) in d.children.iter_mut().zip(&d.cards) {
+                let twin = swap_suits(card, sp);
+                if let Some(k) = s.cards.iter().position(|&x| x == twin) {
+                    copy_swapped(g, &s.children[k], dc, pair);
+                }
+            }
+        }
+        _ => {}
     }
 }
 
@@ -939,6 +1098,43 @@ mod tests {
         let n_act = a.actions.len();
         assert!((0..n_act).all(|i| a.regrets[i * n + first] == 0.0 && a.strat_sum[i * n + first] == 0.0));
         assert!((0..n_act).any(|i| a.regrets[i * n + 1] != 0.0));
+    }
+
+    #[test]
+    fn fast_isomorphism_matches_the_full_walk() {
+        let game = || {
+            let mut cfg = TreeConfig { board: parse_board("Ks 7s 2h").unwrap(), pot: 100.0, eff_stack: 150.0, cap: 2, ..Default::default() };
+            for p in 0..2 {
+                for st in 0..3 {
+                    cfg.sizes[p][st].bet = vec![75.0];
+                    cfg.sizes[p][st].allin = true;
+                }
+            }
+            let r = Range::parse("AA,KK,77,22,AK,KQ,KJ,QJ,JT,T9s,98s,A5s,76s").unwrap();
+            Game::new(cfg, [&r, &r]).unwrap()
+        };
+        let (mut a, mut b) = (game(), game());
+        b.set_fast_isomorphism(true);
+        let t0 = std::time::Instant::now();
+        for _ in 0..30 {
+            a.iterate();
+        }
+        let ta = t0.elapsed();
+        let t0 = std::time::Instant::now();
+        for _ in 0..30 {
+            b.iterate();
+        }
+        let tb = t0.elapsed();
+        println!("full {ta:?}, isomorphic {tb:?}");
+        let (ea, eb) = (a.exploitability_fast().0, b.exploitability_fast().0);
+        assert!((ea - eb).abs() < 1e-4 * a.cfg.pot, "{ea} vs {eb}");
+        let (va, vb) = (a.ev_fast(), b.ev_fast());
+        assert!((va[0] - vb[0]).abs() < 1e-4 * a.cfg.pot, "{va:?} vs {vb:?}");
+        // After the sync every node holds its strategy: the f64 readers agree too.
+        b.sync_isomorphic();
+        b.set_fast_isomorphism(false);
+        let (fa, fb) = (a.exploitability().0, b.exploitability().0);
+        assert!((fa - fb).abs() < 1e-4 * a.cfg.pot, "{fa} vs {fb}");
     }
 
     #[test]

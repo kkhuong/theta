@@ -198,7 +198,12 @@ when to stop. The result has a `handle`: the solved tree stays in memory (server
 
   On that bubble IP calls the all-in clearly less than under chip EV, a knockout bounty of 0 is the same as ICM, and a
   40 bounty makes IP call wider (tested in `crates/theta-api/tests/postflop_solver.rs`). Node EVs (`postflop_node`)
-  are still chip EVs under a tournament model; game values, gains and strategies are the model's.
+  are still chip EVs under a tournament model (`ev_units: "chips"`); game values, gains and strategies are the
+  model's (`units: "payouts"`). Exploitability is then reported as a % of `pot_value`, what the pot is worth in $
+  (half of each player's value of winning it over losing it), and `accuracy` stops on that.
+- **Whole chips:** the engine puts whole chips in the pot (Pio's convention). With a small pot a size moves (75% of a
+  pot of 10 is played as 8 chips, 80%); the result's `warnings` says so. Give amounts in smaller units (pot 1000 and
+  stack 2000 instead of 10 and 20) for exact sizes.
 - **Rake and live caps:** `rake: {fraction, cap, type}` (a postflop pot is always raked, fold or showdown),
   `caps: {max_bet, max_bet_total, max_raises_per_street, bet_increment, min_bet}` (theta-core's semantics: sizes above
   a cap become the cap, all-in only within it) and `cash: "wa-1-3"` / `"wa-3-5-10"` as in section 7.
@@ -287,8 +292,9 @@ Operation `postflop_solve_multiway` takes that JSON (plus `cash`, a preset that 
     theta --json call postflop_solve_multiway '{"board":"Kc Qd 7h 4s 2c","pot":30,"players":[{"name":"A","stack":40,"range":"KK,QQ,AK,65s"},{"name":"B","stack":100,"range":"AA,KK,AK,KQ"},{"name":"C","stack":70,"range":"QQ,TT,AQ,KJ"}],"bets":{"bet":[50],"raise":[],"allin":true},"estimate_only":true}'
     cargo run --release -p theta-multiway --example solve -- spot.json        # the crate's own runner
 
-A 3-way single-raised pot on the river (CO opens, BTN and BB call, 100bb, 9bb pot after preflop, every player's full
-preflop range; file `results/multiway_2026-12-14/river_srp3.json`):
+A 3-way single-raised pot on the river (100bb, CO opens 2.5, BTN and BB call, SB folds; BB ante 1bb posted on top of
+the stack, so the pot is 9bb and everyone has 97.5bb behind; every player's full preflop range; file
+`results/multiway_2026-12-14/river_srp3.json`):
 
 ```json
 {"board": "Ks 8d 4c 7h 2s", "pot": 9,
@@ -322,14 +328,15 @@ player's best-response gain 0.14 / 0.20 / 0.29 % of the pot.
   continues.
 - **Stopping and resources:** `iterations`, `target_exploitability` (% of the pot, chip EV), `check_every`,
   `threads`, `algorithm` (`dcfr` default, `cfr+`, `linear`, `vanilla`), `memory_limit_mb` (default: a quarter of the
-  RAM on macOS, half the available memory on Linux; a solve over it is refused before allocating, with the estimate).
+  RAM on macOS, half the available memory on Linux; a solve over it is refused before allocating, with the estimate),
+  `compress` (16-bit regrets and strategy sums, half the memory; `"auto"` by default: used only when f32 won't fit).
 - **Estimate first:** `"estimate_only": true` returns `nodes`, `bytes` / `memory_mb`, `fits_in_memory` and `est_seconds`
   without solving. The turn benchmark (`results/multiway_2026-12-14/turn_srp3.json`): 26,169 nodes, 49 MB, about 5 s CPU per iteration; a flop spot with one bet size
   and ~40 combos per player: 1.8 M nodes, ~1 GB.
 - **Output:** per player `ev` (chip EV: net chips, final stack minus the stack at the flop), `best_response_gain`
   (and `_pct_pot`), optional `hand_evs`; `nodes`: every first-street decision with `frequencies` (weighted by the
-  acting player's range at that node) and `range_combos`, and at depth < `detail_depth` per-combo `strategy` and
-  per-hand-class `classes`; `lines`: the same full report for each path given in `"lines": ["x-x-x-/Ah-b4"]` (any
+  acting player's range at that node) and `range_combos`, and at depth < `detail_depth` per-combo `strategy` and `hand_ev`,
+  per-hand-class `classes` (strategy and EV) and each player's `ev` at the node; `lines`: the same full report for each path given in `"lines": ["x-x-x-/Ah-b4"]` (any
   street); `convergence`, `iterations`, `seconds`, `cpu_seconds`, `memory_mb`.
 
 **Reading the exploitability.** Heads-up, CFR converges to a Nash equilibrium and one exploitability number says how far
@@ -466,8 +473,11 @@ Reference: [agents.md](agents.md) and [server and GUI](reference/server-and-gui.
     (`memory_mb`; default half the memory available) with the estimate in the message.
   - `postflop_solve_multiway`: `estimate_only` gives the tree size, memory and `est_seconds`; a solve over
     `memory_limit_mb` is refused.
-  - Monte Carlo `nash`: `estimate_only` predicts the tree's size (bytes per street); no limit is enforced and there is
-    no time estimate yet. The enumerated engine and FGS have no estimate yet.
+  - Monte Carlo `nash`: `estimate_only` predicts the tree's size (bytes per street) and adds `estimate`
+    {`memory_bytes`, `ram_bytes`, `memory_limit` (half the RAM), `fits_in_memory`, `threads`, `est_seconds`,
+    `est_seconds_range`, `method`}; the time is rough (dealt hands at about 175k per CPU-second, measured on one
+    heads-up tree, scaled by players; a third to three times). No limit is enforced on a run. The enumerated engine
+    and FGS have no estimate yet.
 
       theta postflop solve --board Kh7d2c --pot 55 --stack 975 --oop "22+,A2s+" --ip "22+,A2s+" --estimate-only
 

@@ -299,6 +299,12 @@ pub fn solve(args: Value) -> Result<Value, String> {
     let every = (num(&args, "check_every")?.unwrap_or(25.0) as u32).max(1);
     let detail = num(&args, "detail_depth")?.unwrap_or(1.0) as usize;
     let threads = num(&args, "threads")?.map(|t| t as usize);
+    let compress = match args.get("compress") {
+        None | Some(Value::Null) => None,
+        Some(Value::Bool(b)) => Some(*b),
+        Some(Value::String(x)) if x == "auto" => None,
+        _ => return Err("compress: true, false or \"auto\"".into()),
+    };
     let algorithm = match args.get("algorithm").and_then(Value::as_str).unwrap_or("dcfr") {
         "dcfr" => Algorithm::Dcfr,
         "cfr+" | "cfr_plus" => Algorithm::CfrPlus,
@@ -321,15 +327,20 @@ pub fn solve(args: Value) -> Result<Value, String> {
             "rivers": e.rivers,
             "bytes": e.bytes,
             "memory_mb": e.bytes as f64 / 1048576.0,
+            "memory_mb_compressed": e.bytes_packed as f64 / 1048576.0,
             "memory_limit_mb": max_mem as f64 / 1048576.0,
-            "fits_in_memory": e.bytes <= max_mem,
+            "fits_in_memory": e.bytes <= max_mem || (compress != Some(false) && e.bytes_packed <= max_mem),
+            "compressed": compress.unwrap_or(e.bytes > max_mem && e.bytes_packed <= max_mem),
             "est_cpu_seconds_per_iteration": e.cpu_seconds_per_iteration,
             "est_seconds": e.cpu_seconds_per_iteration * iters / speedup,
             "est_model": "work units per iteration (terminal evaluations by evaluator kind, decisions, chance deals) x 7.5e-9 CPU s (M3 Pro), / (0.6 x cores) for large trees; error about +-50%, more on a loaded machine",
         }));
     }
     let run = || -> Result<Value, String> {
-        let mut g = Game::new(parsed.cfg.clone(), &parsed.ranges, &parsed.payoff, kind, max_mem)?;
+        let mut g = Game::new_with(parsed.cfg.clone(), &parsed.ranges, &parsed.payoff, kind, max_mem, compress)?;
+        if g.packed && algorithm == Algorithm::Mccfr {
+            return Err("MCCFR needs f32 storage: set \"compress\": false and a larger memory_limit_mb".into());
+        }
         g.algorithm = algorithm;
         let mut unlock_at: Vec<(u32, String)> = vec![];
         for l in locks(&args, &parsed.names)? {
@@ -436,6 +447,7 @@ pub fn solve(args: Value) -> Result<Value, String> {
             "seconds": t0.elapsed().as_secs_f64(),
             "build_seconds": build_s,
             "memory_mb": g.memory_bytes as f64 / 1048576.0,
+            "compressed": g.packed,
             "action_nodes": g.action_nodes,
             "terminals": g.terminals,
             "evaluator": format!("{kind:?}").to_lowercase(),
@@ -610,4 +622,75 @@ pub fn cpu_seconds() -> f64 {
     {
         0.0
     }
+}
+
+/// JSON Schema of `solve`'s arguments (for MCP / HTTP tool definitions). README.md has the prose.
+pub fn schema() -> Value {
+    let menu = json!({
+        "type": "object",
+        "properties": {
+            "bet": {"type": "array", "items": {"type": "number"}, "description": "bet sizes, % of the pot"},
+            "raise": {"type": "array", "items": {"type": "number"}, "description": "raise sizes, % of the pot after calling"},
+            "allin": {"type": "boolean", "description": "always offer an all-in"}
+        }
+    });
+    let bets = json!({
+        "description": "one menu for every street, or {flop, turn, river}",
+        "oneOf": [menu.clone(), {"type": "object", "properties": {"flop": menu.clone(), "turn": menu.clone(), "river": menu.clone()}}]
+    });
+    let range = json!({"description": "range text (AA,KK:0.5,AhKh, HRC or Pio syntax) or 1326 weights",
+                       "oneOf": [{"type": "string"}, {"type": "array", "items": {"type": "number"}, "minItems": 1326, "maxItems": 1326}]});
+    json!({
+        "type": "object",
+        "required": ["board", "pot", "players"],
+        "properties": {
+            "board": {"type": "string", "description": "3, 4 or 5 cards, e.g. \"Ks8d4c\""},
+            "pot": {"type": "number", "description": "chips in the pot at the start (contested by every player)"},
+            "players": {
+                "type": "array", "minItems": 2, "maxItems": 4,
+                "description": "postflop action order: the first acts first",
+                "items": {
+                    "type": "object", "required": ["stack", "range"],
+                    "properties": {
+                        "name": {"type": "string"},
+                        "stack": {"type": "number", "description": "chips behind"},
+                        "range": {"type": "string", "description": "range text or 1326 weights (space/comma separated)"},
+                        "bets": bets.clone(),
+                        "invested": {"type": "number", "description": "chips put in preflop (bust-out accounting)"},
+                        "seat": {"type": "integer", "description": "seat at the table, with table_stacks"},
+                        "sit_out": {"type": "boolean"}
+                    }
+                }
+            },
+            "bets": bets,
+            "cap": {"type": "integer", "default": 4},
+            "allin_threshold": {"type": "number", "default": 0},
+            "round_to": {"type": "number", "default": 1, "description": "bet totals rounded to this many chips"},
+            "caps": {"type": "object", "properties": {
+                "max_bet": {"type": "number"}, "max_bet_total": {"type": "number"},
+                "max_raises_per_street": {"type": "integer"}, "bet_increment": {"type": "number"}, "min_bet": {"type": "number"}}},
+            "rake": {"type": "object", "properties": {"fraction": {"type": "number"}, "cap": {"type": "number"}}},
+            "equity": {"type": "object", "description": "as the nash operation: {model: chip_ev | icm | mtt_icm | fgs, payouts, bounty, other_stacks, depth, ...}"},
+            "others": {"type": "array", "items": {"type": "number"}, "description": "stacks of the seats not in the hand"},
+            "table_stacks": {"type": "array", "items": {"type": "number"}},
+            "blinds": {"type": "object", "properties": {"big_blind": {"type": "number"}, "small_blind": {"type": "number"}, "ante": {"type": "number"}}},
+            "locks": {"type": "array", "items": {"type": "object", "required": ["player", "strategy"], "properties": {
+                "line": {"type": "string"}, "player": {"description": "name or index"},
+                "strategy": {"type": "object", "additionalProperties": range.clone(), "description": "action token -> range"},
+                "combos": range, "until_iteration": {"type": "integer"}}}},
+            "iterations": {"type": "integer", "default": 1000},
+            "target_exploitability": {"type": "number", "default": 0.3, "description": "stop when every player's gain is below this % of the pot (chip EV)"},
+            "check_every": {"type": "integer", "default": 25},
+            "algorithm": {"enum": ["dcfr", "cfr+", "linear", "vanilla", "mccfr"], "default": "dcfr"},
+            "mccfr_samples": {"type": "integer", "default": 10000},
+            "evaluator": {"enum": ["fast", "general", "brute"], "default": "fast"},
+            "memory_limit_mb": {"type": "number"},
+            "estimate_only": {"type": "boolean", "default": false},
+            "compress": {"description": "16-bit regrets and strategy sums: true, false or \"auto\" (default: only when f32 does not fit)"},
+            "threads": {"type": "integer"},
+            "detail_depth": {"type": "integer", "default": 1},
+            "lines": {"type": "array", "items": {"type": "string"}},
+            "hand_evs": {"type": "boolean", "default": false}
+        }
+    })
 }

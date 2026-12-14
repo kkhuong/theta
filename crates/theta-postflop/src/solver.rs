@@ -72,6 +72,12 @@ pub struct Tables {
     pub same: [Vec<i32>; 2],
     /// For each card, the hands holding it.
     pub card_hands: [Vec<Vec<u32>>; 2],
+    /// `suit_perm[p][pair]`: for the suit pair `fast::SUIT_PAIRS[pair]`, the index of each hand
+    /// of `p` with those two suits swapped, or `None` when `p`'s range is not symmetric under
+    /// the swap.
+    pub suit_perm: [Vec<Option<Vec<u32>>>; 2],
+    /// Suit isomorphism in the fast DCFR (`Game::set_fast_isomorphism`).
+    pub fast_iso: bool,
 }
 
 
@@ -130,6 +136,7 @@ impl Game {
                 card_hands[p][b as usize].push(i as u32);
             }
         }
+        let suit_perm = [0, 1].map(|p| fast::suit_perms(&hands[p], &weights[p]));
         let root = Builder::new(&cfg, &hands).compressed(compressed).build();
         Ok(Game {
             cfg,
@@ -138,6 +145,8 @@ impl Game {
                 weights,
                 same,
                 card_hands,
+                suit_perm,
+                fast_iso: false,
             },
             root,
             iteration: 0,
@@ -554,8 +563,9 @@ impl Game {
     /// Expected payoff per player under both average strategies.
     /// With rake unset the two numbers sum to the pot. Rake leaves that sum short by the rake.
     pub fn ev(&self) -> [f64; 2] {
-        // A 16-bit tree has no f32 strategy sums: answer on the fast walk.
-        if self.is_compressed() {
+        // A 16-bit tree has no f32 strategy sums, and with fast isomorphism the skipped
+        // runouts are stale until `sync_isomorphic`: answer on the fast walk.
+        if self.is_compressed() || self.t.fast_iso {
             return self.ev_fast();
         }
         let n = self.pair_weight();
@@ -587,8 +597,9 @@ impl Game {
 
     /// Per-hand EV of player `p` at the root under the average strategies (chips, per hand pair).
     pub fn hand_evs(&self, p: usize) -> Vec<f64> {
-        // A 16-bit tree has no f32 strategy sums: answer on the fast walk.
-        if self.is_compressed() {
+        // A 16-bit tree has no f32 strategy sums, and with fast isomorphism the skipped
+        // runouts are stale until `sync_isomorphic`: answer on the fast walk.
+        if self.is_compressed() || self.t.fast_iso {
             return self.hand_evs_fast(p);
         }
         let rake = Rake {
@@ -630,8 +641,9 @@ impl Game {
 
     /// Best-response values per player and exploitability (chips; mean of the two gains).
     pub fn exploitability(&self) -> (f64, [f64; 2]) {
-        // A 16-bit tree has no f32 strategy sums: answer on the fast walk.
-        if self.is_compressed() {
+        // A 16-bit tree has no f32 strategy sums, and with fast isomorphism the skipped
+        // runouts are stale until `sync_isomorphic`: answer on the fast walk.
+        if self.is_compressed() || self.t.fast_iso {
             return self.exploitability_fast();
         }
         let n = self.pair_weight();
@@ -960,6 +972,25 @@ impl Game {
         let mut out = vec![];
         walk(&self.root, &mut "r:0".to_string(), &mut out);
         out
+    }
+
+    /// Suit isomorphism in the fast DCFR (postflop-solver's): at a turn or river deal, a card
+    /// whose suit is interchangeable with a lower suit (same board ranks in both suits, both
+    /// ranges symmetric under the swap) is not walked; its values are the lower card's with the
+    /// suits swapped. Its subtree's regrets and strategies are not updated: call
+    /// `sync_isomorphic` before reading them (`ev`, `hand_evs`, `exploitability` and the `*_fast`
+    /// readers handle it themselves). Off by default; nothing to gain on a rainbow flop. Locks on
+    /// a skipped runout have no effect while it is on.
+    pub fn set_fast_isomorphism(&mut self, on: bool) {
+        self.t.fast_iso = on;
+    }
+
+    /// Copy every walked runout's regrets and strategy sums into its skipped isomorphic twins
+    /// (hands permuted by the suit swap), so every node of the tree holds its strategy.
+    pub fn sync_isomorphic(&mut self) {
+        if self.t.fast_iso {
+            fast::sync_isomorphic(&self.t, &mut self.root);
+        }
     }
 
     /// Back to chip EV.

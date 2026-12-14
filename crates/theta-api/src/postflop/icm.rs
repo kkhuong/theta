@@ -140,6 +140,15 @@ impl Payoffs {
         Ok(out)
     }
 
+    /// What the pot is worth in the model's units: half of each player's value of winning it over
+    /// losing it, with no more chips put in.
+    pub fn pot_value(&self, pot: f64) -> Result<f64, String> {
+        let b = self.start();
+        let oop_wins = self.final_stacks([b[0] + pot, b[1]], false, false)?;
+        let ip_wins = self.final_stacks([b[0], b[1] + pot], false, false)?;
+        Ok((((oop_wins[0] - ip_wins[0]) + (ip_wins[1] - oop_wins[1])) / 2.0).abs().max(1e-9))
+    }
+
     /// The stacks behind of OOP and IP at the start of the spot (chips).
     pub fn start(&self) -> [f64; 2] {
         [self.behind[0] as f64 / 100.0, self.behind[1] as f64 / 100.0]

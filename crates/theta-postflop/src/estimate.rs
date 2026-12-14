@@ -1,14 +1,15 @@
 //! Memory and time of a solve before it runs (`estimate`).
 //!
 //! Memory is exact for the strategy storage (the tree is counted, not built) plus a per-node
-//! overhead measured on the M3 Pro (macOS allocator): resident bytes = 8 per regret entry
-//! (f32 regret + f32 strategy sum; 4 compressed) + 950 per node (node structs, child vectors,
-//! allocator rounding). Checked against peak RSS: K72r flop 33/75/all-in 5.9 GB estimated vs
-//! 5.81 GB measured, the same flop with one bet size 1.31 vs 1.32 GB.
+//! overhead measured on the M3 Pro (macOS allocator): peak resident bytes = 8 per regret entry
+//! (f32 regret + f32 strategy sum) + 730 per node (40-byte node, boxed decision, child and
+//! action vectors, allocator rounding), or 4 per entry + 510 per node with 16-bit storage
+//! (`Game::new_compressed`), + 8 MB for the process. Checked against peak RSS: K72r flop with
+//! bets 75 %/all-in 1.24 GB estimated vs 1.23 GB measured (0.68 vs 0.67 GB compressed).
 //!
 //! Time per iteration (one thread) = `NS_PER_UNIT` x (regret entries + terminals x hands of
-//! both players): 3.3 ns per unit, fitted on single-thread runs of the fast DCFR (flop tree
-//! 3.0e8 units: 0.95 s; turn tree 5.8e6 units: 0.024 s, i.e. small trees run ~25 % slower per
+//! both players): 3.0 ns per unit, fitted on single-thread runs of the fast DCFR (flop tree
+//! 3.0e8 units: 0.78-0.95 s; turn tree 5.8e6 units: 0.024 s, i.e. small trees run slower per
 //! unit). Threads: speed-up `1 + (min(threads, 11) - 1) * 0.5 * size`, `size = units / (units
 //! + 2e7)` (small trees split badly), which gives about 6x for a flop tree on 11 threads (5
 //! performance + 6 efficiency cores). Iterations to a target exploitability: 80 (river), 120
@@ -20,9 +21,12 @@ use crate::range::Range;
 use crate::tree::{Builder, TreeConfig, TreeCount};
 
 /// Seconds per work unit, one thread (see the module comment).
-pub const NS_PER_UNIT: f64 = 3.3;
-/// Resident bytes per tree node on top of the strategy storage.
-pub const BYTES_PER_NODE: u64 = 950;
+pub const NS_PER_UNIT: f64 = 3.0;
+/// Resident bytes per tree node on top of the strategy storage (f32 / 16-bit storage).
+pub const BYTES_PER_NODE: u64 = 730;
+pub const BYTES_PER_NODE_COMPRESSED: u64 = 510;
+/// Process baseline.
+pub const BYTES_BASE: u64 = 8 << 20;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Estimate {
@@ -76,8 +80,8 @@ pub fn estimate(cfg: &TreeConfig, ranges: [&Range; 2], threads: usize, target_pc
         _ => 80.0,
     };
     let iterations = (base * 0.3 / target_pct.max(1e-3)).ceil() as u32;
-    let bytes_uncompressed = 8 * count.entries + BYTES_PER_NODE * nodes;
-    let bytes_compressed = 4 * count.entries + BYTES_PER_NODE * nodes;
+    let bytes_uncompressed = 8 * count.entries + BYTES_PER_NODE * nodes + BYTES_BASE;
+    let bytes_compressed = 4 * count.entries + BYTES_PER_NODE_COMPRESSED * nodes + BYTES_BASE;
     let ram_bytes = physical_memory();
     let fits = |b: u64| ram_bytes.map(|r| (b as f64) < 0.8 * r as f64);
     Ok(Estimate {

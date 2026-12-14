@@ -41,6 +41,8 @@ const SPOTS: &[Spot] = &[
     Spot { name: "turn_srp", board: "Kh7d2c5s", oop: BB_DEF, ip: BTN_OPEN, pot: 1000, stack: 2000, bets: &[33.0, 75.0], allin: true },
     // 20bb SRP after a 2bb open (pot ~5.5bb, ~18bb behind): SPR 3.5.
     Spot { name: "flop_srp20", board: "Kh7d2c", oop: BB_DEF, ip: BTN_OPEN, pot: 1000, stack: 3500, bets: &[33.0, 75.0], allin: true },
+    // Two-tone flop (clubs and diamonds interchangeable: both engines skip isomorphic runouts), one bet size: ~1.2 GB.
+    Spot { name: "flop_twotone", board: "Ks7s2h", oop: BB_DEF, ip: BTN_OPEN, pot: 1000, stack: 3500, bets: &[75.0], allin: true },
 ];
 
 /// `THETA_CHECK_COMPRESS=1`: both engines store regrets and strategies in 16 bits (half the memory).
@@ -79,6 +81,8 @@ fn run_hiros(s: &Spot) -> Out {
     let (ro, ri) = (Range::parse(s.oop).unwrap(), Range::parse(s.ip).unwrap());
     let t0 = Instant::now();
     let mut g = if compress() { Game::new_compressed(cfg, [&ro, &ri]).unwrap() } else { Game::new(cfg, [&ro, &ri]).unwrap() };
+    // Suit isomorphism, as postflop-solver does (nothing to skip on a rainbow flop).
+    g.set_fast_isomorphism(true);
     let mut it = 0;
     let mut expl = f64::MAX;
     while it < MAX_ITERS {
@@ -91,6 +95,8 @@ fn run_hiros(s: &Spot) -> Out {
     }
     let secs = t0.elapsed().as_secs_f64();
     g.set_compression(false);
+    g.sync_isomorphic();
+    g.set_fast_isomorphism(false);
     let ev = g.ev();
     let mut hand_ev: [HashMap<String, (f64, f64)>; 2] = [HashMap::new(), HashMap::new()];
     for p in 0..2 {

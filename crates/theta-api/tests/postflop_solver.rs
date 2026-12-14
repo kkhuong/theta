@@ -387,3 +387,33 @@ fn tournament_payoffs() {
     assert!((call_freq(&sat) - i).abs() < 0.02);
     call("postflop_close", json!({"handle": sat["handle"]}));
 }
+
+#[test]
+fn nash_monte_carlo_estimate_has_time() {
+    let e = call("nash", json!({"stacks": [2000, 2000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo",
+        "iterations": 2_000_000, "threads": 1, "estimate_only": true,
+        "tree": {"type": "simple", "preflop_sizes": ["2.5bb", "all-in"], "allowed_flats_per_raise": [1, 1, 0, 0, 0]},
+        "postflop": {"type": "basic"}}));
+    let est = &e["estimate"];
+    assert!(f(&est["est_seconds"]) > 1.0 && f(&est["memory_bytes"]) > 0.0, "{est}");
+    assert_eq!(est["fits_in_memory"], true);
+}
+
+/// Under ICM the stop rule and the reported % use the $ value of the pot, and a size that the
+/// engine's whole chips move is reported.
+#[test]
+fn icm_units_and_rounding() {
+    let r = call("postflop_solve", json!({"board": "Kh7d2c5s9h", "pot": 10, "stack": 20,
+        "oop_range": "QQ+,AK,KQ,K7,77,22,55,T8s,86s", "ip_range": "TT+,AK,KJ,KT,A9s+,QJs,JTs",
+        "bets": {"river": {"bet": "75", "raise": "a"}}, "equity": {"model": "icm", "payouts": [50, 30, 20]},
+        "table": {"stacks": [30, 30], "other_stacks": [40]}, "accuracy": 0.5, "max_iterations": 2000, "threads": 1}));
+    assert_eq!(r["units"], "payouts");
+    let pv = f(&r["pot_value"]);
+    assert!(pv > 1.0 && pv < 20.0, "{pv}");
+    assert!((f(&r["exploitability_pct"]) - f(&r["exploitability"]) / pv * 100.0).abs() < 1e-9);
+    assert!(f(&r["exploitability_pct"]) <= 0.5 || r["iterations"] == 2000, "{r}");
+    let w = r["warnings"].as_array().unwrap();
+    assert!(w.iter().any(|w| w.as_str().unwrap().contains("whole chips")), "{w:?}");
+    assert_eq!(r["root"]["ev_units"], "chips");
+    call("postflop_close", json!({"handle": r["handle"]}));
+}

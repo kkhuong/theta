@@ -19,5 +19,5 @@ pub mod showdown;
 pub mod solver;
 pub mod tree;
 
-pub use json::solve;
+pub use json::{schema, solve};
 pub use solver::Game;

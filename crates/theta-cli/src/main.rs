@@ -488,14 +488,14 @@ enum PostflopAction {
         /// A live cash game preset (wa-1-3, wa-3-5-10): rake and betting limits.
         #[arg(long)]
         cash: Option<String>,
-        /// Largest bet, in chips (refused while it binds: the engine cannot cap bets yet).
+        /// Largest bet, and largest raise increment, in chips (live caps: larger sizes become the cap).
         #[arg(long)]
         max_bet: Option<f64>,
         /// Raises after the opening bet on each street.
         #[arg(long)]
         max_raises: Option<u32>,
-        /// How final stacks are valued, nash's equity JSON: '{"model":"icm","payouts":[50,30,20]}'
-        /// (only chip_ev solves until the engine takes terminal payoffs).
+        /// How final stacks are valued, nash's equity JSON: '{"model":"icm","payouts":[50,30,20]}', mtt_icm, fgs,
+        /// satellite, with bounty (knockout, progressive). Values are then in payout units.
         #[arg(long)]
         equity: Option<String>,
         /// The table for --equity, JSON: '{"stacks":[1000,2000],"other_stacks":[1500]}'.

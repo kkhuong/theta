@@ -53,6 +53,18 @@ target-cpu=x86-64-v3` (or native) for speed there.
 - Exploitability: `exploitability_fast()` (best responses on the same walk) equals `exploitability()` (f64 walk)
   to about 1e-6 of the pot and is 3-8x faster; it is what solve loops should poll.
 
+## Suit isomorphism
+
+`set_fast_isomorphism(true)` (off by default): at a turn or river deal, a card whose suit is interchangeable with a
+lower suit (same board ranks in both suits, both ranges symmetric under the swap) is not walked; its values are its
+twin's with the two suits swapped (postflop-solver's scheme). Two-tone flop: about a quarter of the turn cards
+skipped; monotone: about half; rainbow: none. The tree is still built in full (memory unchanged) and the skipped
+subtrees are not updated while solving: `sync_isomorphic()` copies every walked runout into its twins (hands
+permuted) so every node holds its strategy. `ev`, `hand_evs`, `exploitability` and the `*_fast` readers are correct
+without the sync; anything reading `strat_sum` / `regrets` of a node under a turn or river card needs it first.
+Locks on a skipped runout have no effect while it is on. Test `fast_isomorphism_matches_the_full_walk` (two-tone flop:
+same exploitability and EV as the full walk, 1.7x faster).
+
 ## Memory
 
 Regrets and strategy sums: 2 x 4 bytes per (decision node, action, hand). `storage_bytes()` reports them.
@@ -61,8 +73,10 @@ Regrets and strategy sums: 2 x 4 bytes per (decision node, action, hand). `stora
 `compressed_storage_converges_like_f32`), same speed. Build compressed from the start: converting a built game
 touches the f32 vectors first, so its peak is higher. While compressed, only `iterate`
 and the `*_fast` readers work; call `set_compression(false)` before reading `strat_sum` / `regrets`, `ev`,
-`hand_evs` or running a Pio walk. On top come node structs (360 bytes per node) and per-node allocations: the
-K72r benchmark tree (1.58 M nodes, 550 M entries) uses 4.4 GB of storage and about 5.8 GB resident uncompressed.
+`hand_evs` or running a Pio walk (`ev`, `hand_evs` and `exploitability` answer on the fast walk while compressed).
+On top come the nodes: `Node` is 40 bytes (decisions and chance nodes are boxed), about 730 bytes per node in all
+with their vectors and allocator rounding. The K72r benchmark tree (1.58 M nodes, 550 M entries): 4.4 GB of storage,
+about 5.4 GB resident (2.2 GB + ~0.8 GB compressed).
 
 ## Estimating before solving
 
@@ -72,13 +86,14 @@ showdown, regret entries), `hands`, `bytes_uncompressed` / `bytes_compressed` (p
 `seconds_per_iteration`, `iterations`, `seconds`, and `ram_bytes` / `fits_*` (80 % of physical memory; macOS and
 Linux). Model (calibrated on the M3 Pro, `src/estimate.rs`):
 
-- memory = 8 bytes per regret entry (4 compressed) + 950 bytes per node; measured: K72r 33/75/all-in 5.90 GB
-  estimated vs 5.81 GB peak RSS; K72r 75/all-in 1.31 vs 1.32 GB (f32) and 0.83 vs 0.78 GB (compressed);
-- time per iteration = 3.3 ns x (regret entries + terminals x hands of both players) / speed-up, speed-up
+- memory = 8 bytes per regret entry + 730 per node (compressed: 4 + 510) + 8 MB; measured: K72r 75 %/all-in
+  1.24 GB estimated vs 1.23 GB peak RSS (compressed 0.68 vs 0.67 GB);
+- time per iteration = 3.0 ns x (regret entries + terminals x hands of both players) / speed-up, speed-up
   `1 + (threads - 1) x 0.5 x units / (units + 2e7)` (~6x on 11 cores for a flop tree);
 - iterations to `target_pct` = 240 (flop), 120 (turn), 80 (river) x 0.3 / `target_pct` (theta-check spots).
 
-Expect about +-50 % on time (machine load dominates); memory within ~10 %.
+Expect about +-50 % on time (machine load dominates; with `set_fast_isomorphism` on a non-rainbow board the time
+is an upper bound); memory within ~10 %.
 
 ## Node locks
 
@@ -127,7 +142,6 @@ is within the cap.
 
 - Exploitability is in chips per hand pair (`exploitability().0`; divide by `cfg.pot` for % of pot): the mean gain
   of the two best responses against the average strategies.
-- Heads-up only (multiway: `theta-multiway`). No suit isomorphism in the fast DCFR yet (every turn and river card is
-  dealt). Node locks: a locked node keeps playing its regret-matched strategy (as in `iterate_reference`).
+- Heads-up only (multiway: `theta-multiway`). Node locks: a locked node keeps playing its regret-matched strategy (as in `iterate_reference`).
 - Verification: `cargo test --release -p theta-postflop` and `cargo run --release -p theta-check` (same spots in
   postflop-solver: values and per-hand EVs agree within both exploitabilities).

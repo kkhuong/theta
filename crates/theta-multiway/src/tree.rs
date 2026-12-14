@@ -111,7 +111,47 @@ pub struct ActionNode {
     /// Work below this node (terminal evaluations x hands), set by the solver: decides parallelism.
     pub work: u64,
     /// Node lock: these hands play this fixed strategy (current and average); the others learn.
-    pub lock: Option<Lock>,
+    pub lock: Option<Box<Lock>>,
+    /// 16-bit storage (then `regrets` and `strat_sum` are empty).
+    pub packed: Option<Box<Packed>>,
+}
+
+/// Regrets as i16 and strategy sums as u16, each with one scale per node (as postflop-solver does).
+#[derive(Clone, Debug, Default)]
+pub struct Packed {
+    pub regrets: Vec<i16>,
+    pub rscale: f32,
+    pub strat: Vec<u16>,
+    pub sscale: f32,
+}
+
+impl Packed {
+    pub fn new(m: usize) -> Packed {
+        Packed { regrets: vec![0; m], rscale: 0.0, strat: vec![0; m], sscale: 0.0 }
+    }
+
+    pub fn regrets(&self) -> Vec<f32> {
+        self.regrets.iter().map(|&x| x as f32 * self.rscale).collect()
+    }
+
+    pub fn strat(&self) -> Vec<f32> {
+        self.strat.iter().map(|&x| x as f32 * self.sscale).collect()
+    }
+
+    pub fn store(&mut self, regrets: &[f32], strat: &[f32]) {
+        let rmax = regrets.iter().fold(0f32, |m, x| m.max(x.abs()));
+        self.rscale = rmax / 32767.0;
+        let inv = if rmax > 0.0 { 32767.0 / rmax } else { 0.0 };
+        for (o, &x) in self.regrets.iter_mut().zip(regrets) {
+            *o = (x * inv).round() as i16;
+        }
+        let smax = strat.iter().fold(0f32, |m, &x| m.max(x));
+        self.sscale = smax / 65535.0;
+        let inv = if smax > 0.0 { 65535.0 / smax } else { 0.0 };
+        for (o, &x) in self.strat.iter_mut().zip(strat) {
+            *o = (x * inv).round() as u16;
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -123,6 +163,26 @@ pub struct Lock {
 }
 
 impl ActionNode {
+    /// Regrets and strategy sums as f32 (decoded when packed).
+    pub fn state(&self) -> (std::borrow::Cow<'_, [f32]>, std::borrow::Cow<'_, [f32]>) {
+        match &self.packed {
+            Some(p) => (p.regrets().into(), p.strat().into()),
+            None => ((&self.regrets[..]).into(), (&self.strat_sum[..]).into()),
+        }
+    }
+
+    /// Update regrets and strategy sums in place (decode, `f`, encode when packed).
+    pub fn update(&mut self, f: impl FnOnce(&mut [f32], &mut [f32])) {
+        match &mut self.packed {
+            Some(p) => {
+                let (mut r, mut s) = (p.regrets(), p.strat());
+                f(&mut r, &mut s);
+                p.store(&r, &s);
+            }
+            None => f(&mut self.regrets, &mut self.strat_sum),
+        }
+    }
+
     fn apply_lock(&self, out: &mut [f32]) {
         if let Some(l) = &self.lock {
             let nh = l.mask.len();
@@ -138,15 +198,17 @@ impl ActionNode {
 
     /// Current (regret-matching) strategy with the lock applied.
     pub fn current_strategy(&self, nh: usize) -> Vec<f32> {
-        let mut s = vec![0f32; self.regrets.len()];
-        crate::solver::regret_match(&self.regrets, self.actions.len(), nh, &mut s);
+        let (r, _) = self.state();
+        let mut s = vec![0f32; r.len()];
+        crate::solver::regret_match(&r, self.actions.len(), nh, &mut s);
         self.apply_lock(&mut s);
         s
     }
 
     /// Average strategy with the lock applied.
     pub fn average_strategy(&self, nh: usize) -> Vec<f32> {
-        let mut s = crate::solver::average(&self.strat_sum, self.actions.len(), nh);
+        let (_, sum) = self.state();
+        let mut s = crate::solver::average(&sum, self.actions.len(), nh);
         self.apply_lock(&mut s);
         s
     }
@@ -194,7 +256,8 @@ pub struct TerminalNode {
 }
 
 pub enum Node {
-    Action(ActionNode),
+    /// Boxed: terminals and chance nodes (most of a tree) stay small.
+    Action(Box<ActionNode>),
     Chance(ChanceNode),
     Terminal(TerminalNode),
 }
@@ -457,7 +520,7 @@ impl<'a> Builder<'a> {
         for &a in &actions {
             children.push(self.after(&s, a)?);
         }
-        Ok(Node::Action(ActionNode {
+        Ok(Node::Action(Box::new(ActionNode {
             player: p,
             actions,
             children,
@@ -466,7 +529,8 @@ impl<'a> Builder<'a> {
             pot: pot_now,
             work: 0,
             lock: None,
-        }))
+            packed: None,
+        })))
     }
 
     /// theta-core `BetCaps::apply` on the totals offered (units): `top` is the largest legal total

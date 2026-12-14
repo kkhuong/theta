@@ -44,6 +44,8 @@ pub struct Estimate {
     pub rivers: usize,
     /// Bytes of solver state: regrets + strategy sums, tree skeleton, payoff tables, river tables.
     pub bytes: usize,
+    /// The same with 16-bit regrets and strategy sums.
+    pub bytes_packed: usize,
     /// Work units per iteration (see `UNIT_SECONDS`).
     pub work: f64,
     pub cpu_seconds_per_iteration: f64,
@@ -117,7 +119,7 @@ fn estimate_built(built: &crate::tree::Built, hands: &[Vec<u16>], payoff: &Payof
         Node::Action(a) => {
             let m = a.actions.len() * hands[a.player].len();
             state += 8 * m;
-            skeleton += std::mem::size_of::<ActionNode>() + a.actions.len() * 16;
+            skeleton += std::mem::size_of::<ActionNode>() + std::mem::size_of::<Node>() + a.actions.len() * 16;
             work += n as f64 * (0.2 * m as f64 + 0.05 * total * a.actions.len() as f64);
         }
         Node::Chance(c) => {
@@ -151,6 +153,7 @@ fn estimate_built(built: &crate::tree::Built, hands: &[Vec<u16>], payoff: &Payof
         terminals: built.terminals,
         rivers: built.rivers.len(),
         bytes: state + skeleton + tables + rivers,
+        bytes_packed: state / 2 + skeleton + tables + rivers,
         work,
         cpu_seconds_per_iteration: work * UNIT_SECONDS,
     }
@@ -194,6 +197,8 @@ pub struct Game {
     pub action_nodes: usize,
     pub terminals: usize,
     pub memory_bytes: usize,
+    /// 16-bit regrets and strategy sums.
+    pub packed: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -271,7 +276,7 @@ pub fn estimate_memory(root: &Node, hands: &[Vec<u16>], rivers: usize, nodes: us
         match n {
             Node::Action(a) => {
                 8 * a.actions.len() * hands[a.player].len()
-                    + std::mem::size_of::<ActionNode>()
+                    + std::mem::size_of::<ActionNode>() + std::mem::size_of::<Node>()
                     + a.children.iter().map(|c| rec(c, hands)).sum::<usize>()
             }
             Node::Chance(c) => c.children.iter().map(|c| rec(c, hands)).sum::<usize>() + 64,
@@ -282,13 +287,21 @@ pub fn estimate_memory(root: &Node, hands: &[Vec<u16>], rivers: usize, nodes: us
 }
 
 impl Game {
-    /// `ranges[p]`: weight per combo (1326). `max_memory`: bytes, refuse above.
-    pub fn new(
+    /// `ranges[p]`: weight per combo (1326). `max_memory`: bytes, refuse above. 16-bit storage is used
+    /// only when the f32 state would not fit (see `new_with`).
+    pub fn new(cfg: TreeConfig, ranges: &[Vec<f32>], payoff: &PayoffModel, kind: Kind, max_memory: usize) -> Result<Game, String> {
+        Self::new_with(cfg, ranges, payoff, kind, max_memory, None)
+    }
+
+    /// `compress`: Some(true) 16-bit regrets and strategy sums, Some(false) f32, None f32 unless only the
+    /// 16-bit state fits in `max_memory`.
+    pub fn new_with(
         cfg: TreeConfig,
         ranges: &[Vec<f32>],
         payoff: &PayoffModel,
         kind: Kind,
         max_memory: usize,
+        compress: Option<bool>,
     ) -> Result<Game, String> {
         let n = cfg.players();
         if ranges.len() != n {
@@ -296,12 +309,14 @@ impl Game {
         }
         let (board_mask, hands, init, built) = prepare(&cfg, ranges)?;
         let est = estimate_built(&built, &hands, payoff);
-        let mem = est.bytes;
+        let packed = compress.unwrap_or(est.bytes > max_memory && est.bytes_packed <= max_memory);
+        let mem = if packed { est.bytes_packed } else { est.bytes };
         if mem > max_memory {
             return Err(format!(
-                "the solve needs about {} MB, over the {} MB limit: fewer bet sizes, narrower ranges or a later street \
-                 ({} decisions, {} terminals; est. {:.2} s CPU per iteration)",
-                mem >> 20,
+                "the solve needs about {} MB ({} MB with 16-bit storage), over the {} MB limit: fewer bet sizes, \
+                 narrower ranges or a later street ({} decisions, {} terminals; est. {:.2} s CPU per iteration)",
+                est.bytes >> 20,
+                est.bytes_packed >> 20,
                 max_memory >> 20,
                 est.action_nodes,
                 est.terminals,
@@ -310,7 +325,7 @@ impl Game {
         }
         let cc = combo_cards_table();
         let mut root = built.root;
-        let _ = alloc(&mut root, &hands);
+        let _ = alloc(&mut root, &hands, packed);
         let card_hands = (0..n)
             .map(|p| {
                 let mut v = vec![vec![]; 52];
@@ -376,6 +391,7 @@ impl Game {
             action_nodes: built.action_nodes,
             terminals: built.terminals,
             memory_bytes: mem,
+            packed,
         })
     }
 
@@ -530,7 +546,7 @@ impl Game {
                 st[i * nh + h] = strategy[i][c as usize] / total;
             }
         }
-        a.lock = Some(crate::tree::Lock { mask: m, strategy: st });
+        a.lock = Some(Box::new(crate::tree::Lock { mask: m, strategy: st }));
         Ok(())
     }
 
@@ -582,16 +598,20 @@ impl Game {
     }
 }
 
-fn alloc(node: &mut Node, hands: &[Vec<u16>]) -> u64 {
+fn alloc(node: &mut Node, hands: &[Vec<u16>], packed: bool) -> u64 {
     let all: u64 = hands.iter().map(|h| h.len() as u64).sum();
     match node {
         Node::Action(a) => {
             let m = a.actions.len() * hands[a.player].len();
-            a.regrets = vec![0.0; m];
-            a.strat_sum = vec![0.0; m];
+            if packed {
+                a.packed = Some(Box::new(crate::tree::Packed::new(m)));
+            } else {
+                a.regrets = vec![0.0; m];
+                a.strat_sum = vec![0.0; m];
+            }
             let mut w = m as u64;
             for c in &mut a.children {
-                w += alloc(c, hands);
+                w += alloc(c, hands, packed);
             }
             a.work = w;
             w
@@ -599,7 +619,7 @@ fn alloc(node: &mut Node, hands: &[Vec<u16>]) -> u64 {
         Node::Chance(c) => {
             let mut w = 0;
             for ch in &mut c.children {
-                w += alloc(ch, hands);
+                w += alloc(ch, hands, packed);
             }
             c.work = w;
             w
@@ -728,18 +748,21 @@ fn cfr(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[Vec<f32>], out: &mut [f
                         out[h] += strat[i * nh + h] * v[h];
                     }
                 }
-                for (i, v) in results.iter().enumerate() {
-                    for h in 0..nh {
-                        let r = &mut a.regrets[i * nh + h];
-                        let disc = if *r > 0.0 { d.pos } else { d.neg };
-                        *r = *r * disc + (v[h] - out[h]);
-                        if d.plus && *r < 0.0 {
-                            *r = 0.0;
+                let outv: &[f32] = out;
+                a.update(|regrets, strat_sum| {
+                    for (i, v) in results.iter().enumerate() {
+                        for h in 0..nh {
+                            let r = &mut regrets[i * nh + h];
+                            let disc = if *r > 0.0 { d.pos } else { d.neg };
+                            *r = *r * disc + (v[h] - outv[h]);
+                            if d.plus && *r < 0.0 {
+                                *r = 0.0;
+                            }
+                            let s = &mut strat_sum[i * nh + h];
+                            *s = *s * d.strat + reach[p][h] * strat[i * nh + h];
                         }
-                        let s = &mut a.strat_sum[i * nh + h];
-                        *s = *s * d.strat + reach[p][h] * strat[i * nh + h];
                     }
-                }
+                });
             } else {
                 out.fill(0.0);
                 for v in results {
@@ -855,13 +878,18 @@ fn install_br(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[Vec<f32>], out: 
                 results.push(v);
             }
             if p == trav {
+                let mut best = vec![0usize; nh];
                 for h in 0..nh {
-                    let best = (0..na).fold(0, |b, i| if results[i][h] > results[b][h] { i } else { b });
-                    out[h] = results[best][h];
-                    for i in 0..na {
-                        a.strat_sum[i * nh + h] = (i == best) as u8 as f32;
-                    }
+                    best[h] = (0..na).fold(0, |b, i| if results[i][h] > results[b][h] { i } else { b });
+                    out[h] = results[best[h]][h];
                 }
+                a.update(|_, strat_sum| {
+                    for h in 0..nh {
+                        for i in 0..na {
+                            strat_sum[i * nh + h] = (i == best[h]) as u8 as f32;
+                        }
+                    }
+                });
             } else {
                 out.fill(0.0);
                 for v in results {
