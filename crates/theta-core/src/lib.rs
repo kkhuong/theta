@@ -26,4 +26,5 @@ pub mod rangetools;
 pub mod spot;
 pub mod bubble;
 pub mod satellite;
+pub mod resources;
 pub mod sysinfo;

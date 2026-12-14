@@ -131,7 +131,8 @@ Solve a hand for a Nash equilibrium. By default push or fold with the exact enum
 | `lock_after` | integer |  | `0` | Solve this many iterations first, then apply the locks and run `iterations` more. With 0 the locks apply from the start. |
 | `engine` | "enumerated" \| "monte_carlo" |  | `"enumerated"` | enumerated: exact all-in equities between hand classes, at most three players per pot, deterministic, reports exploitability. monte_carlo: regret minimisation on dealt cards (MCCFR), any number of players per pot; results carry sampling noise that shrinks with more iterations. Locks and trace need the enumerated engine. |
 | `iterations` | integer |  |  | Enumerated: solver iterations (default 300). Monte Carlo: dealt hands (default 1000000). |
-| `threads` | integer |  | `0` | Monte Carlo: worker threads. 0 uses every core; 1 makes a run repeatable for a given seed. |
+| `threads` | integer |  | `0` | Worker threads (Monte Carlo sampling, end valuation, FGS, DE-ICM). 0: THETA_THREADS, else every core; 1 makes a Monte Carlo run repeatable for a given seed. |
+| `memory_mb` | integer |  |  | Monte Carlo: refuse a tree that needs more than this many MB, before building it (default: THETA_MEMORY_MB, else half the memory available). |
 | `sampling` | "plain" \| "explore" \| "pruned" |  | `"pruned"` | Monte Carlo: follow the strategy only (plain), add occasional random actions (explore), or also skip some of the updating player's alternatives (pruned, HRC's default). |
 | `rng_state` | array of integer |  |  | Monte Carlo with threads = 1: the exact xoshiro256** state to start from, to reproduce a run. |
 | `algorithm` | "fictitious_play" \| "cfr_plus" |  | `"fictitious_play"` |  |
@@ -331,6 +332,24 @@ Future Game Simulation: ICM after playing out the next hands with approximate st
 | `postflop_bet_increment` | number \| null |  | `null` | *Bet increment.* Port only, not in HRC: bets and raises after the flop go in steps of this many chips: every total bet or raised to is the nearest multiple, at least the smallest legal raise and at most the cap. An all-in for the exact stack stays. null: any amount. |
 | `postflop_min_bet` | number \| null |  | `null` | *Min bet.* Port only, not in HRC: the smallest bet after the flop, and the smallest raise over the largest bet so far, in chips, where it is more than the usual minimum (the largest blind or straddle, a full raise). null: the usual minimum. |
 | `postflop_force_checkdown_after` | array of integer |  | `[3,3,2,1,0,0,0,0,0]` | *Final Betting Round.* One entry per pot size: 2-way, 3-way, .. 10-way pots (players already all-in do not count). The last street on which betting actions are generated: 0 Preflop, 1 Flop, 2 Turn, 3 River; all later streets are checked down. HRC offers the entries up to the smaller of max_active and the number of players. |
+
+**`{"type": "realization"}`** (Realization (exact postflop))
+
+Monte Carlo engine, also with a tree script (its postflop functions are then not used): no betting after the flop in the tree; a pot that two players see the flop of with chips behind is valued by exact heads-up postflop solves (theta-postflop) on a weighted set of flops, with the ranges the preflop solution brings there. Each hand class gets its postflop EV minus its check-down EV (share of the pot); the solve runs again with these values, rounds times, then the final sampling. Pots of three or more players, and heads-up ends reached less often than min_frequency, take the mean table of the solved heads-up ends of the same kind (out of position or last to act, stack-to-pot class). Chip EV is exact; other equity models use the share of the pot in the model's units (linearised).
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `flops` | integer |  | `8` | Flops per spot, drawn in proportion to their weight from the 44 flop classes of theta's referee set (44: all of them, weighted). |
+| `rounds` | integer |  | `2` | Times the tables are computed from the current preflop ranges (0: check-down). |
+| `round_iterations` | integer |  |  | Deals sampled before each table computation (default: iterations). The final sampling has iterations deals. |
+| `bets` | object |  |  | Bet tree of the postflop solves, both players: sizes in % of the pot. |
+| `target_pct` | number |  | `2.0` | Each postflop solve stops at this exploitability (% of the pot) ... |
+| `max_iterations` | integer |  | `60` | ... or after this many iterations. |
+| `min_frequency` | number |  | `0.002` | Ends reached in fewer deals than this share are not solved: they take the mean table of the solved ends with the same role (in or out of position) and stack-to-pot class. |
+| `floor` | number |  | `0.002` | Every combo enters the solved ranges with at least this weight, so that hands that do not reach the end yet still get a postflop value. |
+| `max_spots` | integer |  | `16` | At most this many heads-up ends are solved per round, the most frequent; the others take the mean table of their kind. |
+| `damping` | number |  | `0` | From the second round on, each end's table is (1 - damping) x the new one + damping x the previous round's: damps swings between rounds. |
+| `cache_dir` | string |  |  | Where the tables of each round are kept, keyed by the hand, tree, model and these settings; a run with the same ones reads them instead of solving (default ~/.cache/theta/realize; "" for none). |
 
 #### `locks` (each item): fields
 
@@ -671,7 +690,7 @@ HRC's "Create Postflop Calculation": take a decision after the flop of a saved h
 | `max_active` | integer |  |  | Players allowed in a pot; default: as in the file. |
 | `abstraction` | string |  | `"default"` | With betting after the flop: which hands share a strategy there. A number ("512") picks HRC's precomputed abstraction with that many buckets (64 to 16384, powers of two) on every street, three ("1024,256,256") pick flop, turn and river; default is HRC's 1024, 256, 256. A JSON number or list of three is accepted too. These need HRC's abstraction files. classes groups hands by their preflop class whatever the board: crude, but needs no files. With subtree: one kind for every street or three ("strict,balanced,ir") of perfect, strict, balanced, relaxed (built for the board and ranges, no files needed) and ir (HRC's precomputed 16384 buckets, for turn and river of a calculation from the flop); default is HRC's: strict,balanced,ir from the flop, strict,balanced from the turn, strict on the river. |
 | `iterations` | integer |  | `1000000` | Deals to sample. |
-| `threads` | integer |  | `0` | Monte Carlo: worker threads. 0 uses every core; 1 makes a run repeatable for a given seed. |
+| `threads` | integer |  | `0` | Worker threads (Monte Carlo sampling, end valuation, FGS, DE-ICM). 0: THETA_THREADS, else every core; 1 makes a Monte Carlo run repeatable for a given seed. |
 | `sampling` | "plain" \| "explore" \| "pruned" |  | `"pruned"` | Monte Carlo: follow the strategy only (plain), add occasional random actions (explore), or also skip some of the updating player's alternatives (pruned, HRC's default). |
 | `rng_state` | array of integer |  |  | Monte Carlo with threads = 1: the exact xoshiro256** state to start from, to reproduce a run. |
 | `seed` | integer |  | `1` | For the random partial updates of cfr_plus. |
@@ -797,6 +816,24 @@ HRC's "Create Postflop Calculation": take a decision after the flop of a saved h
 | `postflop_bet_increment` | number \| null |  | `null` | *Bet increment.* Port only, not in HRC: bets and raises after the flop go in steps of this many chips: every total bet or raised to is the nearest multiple, at least the smallest legal raise and at most the cap. An all-in for the exact stack stays. null: any amount. |
 | `postflop_min_bet` | number \| null |  | `null` | *Min bet.* Port only, not in HRC: the smallest bet after the flop, and the smallest raise over the largest bet so far, in chips, where it is more than the usual minimum (the largest blind or straddle, a full raise). null: the usual minimum. |
 | `postflop_force_checkdown_after` | array of integer |  | `[3,3,2,1,0,0,0,0,0]` | *Final Betting Round.* One entry per pot size: 2-way, 3-way, .. 10-way pots (players already all-in do not count). The last street on which betting actions are generated: 0 Preflop, 1 Flop, 2 Turn, 3 River; all later streets are checked down. HRC offers the entries up to the smaller of max_active and the number of players. |
+
+**`{"type": "realization"}`** (Realization (exact postflop))
+
+Monte Carlo engine, also with a tree script (its postflop functions are then not used): no betting after the flop in the tree; a pot that two players see the flop of with chips behind is valued by exact heads-up postflop solves (theta-postflop) on a weighted set of flops, with the ranges the preflop solution brings there. Each hand class gets its postflop EV minus its check-down EV (share of the pot); the solve runs again with these values, rounds times, then the final sampling. Pots of three or more players, and heads-up ends reached less often than min_frequency, take the mean table of the solved heads-up ends of the same kind (out of position or last to act, stack-to-pot class). Chip EV is exact; other equity models use the share of the pot in the model's units (linearised).
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `flops` | integer |  | `8` | Flops per spot, drawn in proportion to their weight from the 44 flop classes of theta's referee set (44: all of them, weighted). |
+| `rounds` | integer |  | `2` | Times the tables are computed from the current preflop ranges (0: check-down). |
+| `round_iterations` | integer |  |  | Deals sampled before each table computation (default: iterations). The final sampling has iterations deals. |
+| `bets` | object |  |  | Bet tree of the postflop solves, both players: sizes in % of the pot. |
+| `target_pct` | number |  | `2.0` | Each postflop solve stops at this exploitability (% of the pot) ... |
+| `max_iterations` | integer |  | `60` | ... or after this many iterations. |
+| `min_frequency` | number |  | `0.002` | Ends reached in fewer deals than this share are not solved: they take the mean table of the solved ends with the same role (in or out of position) and stack-to-pot class. |
+| `floor` | number |  | `0.002` | Every combo enters the solved ranges with at least this weight, so that hands that do not reach the end yet still get a postflop value. |
+| `max_spots` | integer |  | `16` | At most this many heads-up ends are solved per round, the most frequent; the others take the mean table of their kind. |
+| `damping` | number |  | `0` | From the second round on, each end's table is (1 - damping) x the new one + damping x the previous round's: damps swings between rounds. |
+| `cache_dir` | string |  |  | Where the tables of each round are kept, keyed by the hand, tree, model and these settings; a run with the same ones reads them instead of solving (default ~/.cache/theta/realize; "" for none). |
 
 
 ## filter_by_edge
@@ -1131,8 +1168,8 @@ Solve a heads-up postflop spot exactly (theta's Pio-style DCFR engine): board (f
 | `accuracy` | number |  | `0.5` | Stop when exploitability is at most this % of the pot. |
 | `max_iterations` | integer |  | `1000` | Stop after this many iterations. |
 | `check_every` | integer |  |  | Measure exploitability every this many iterations (default: adaptive, 10 to 50). |
-| `threads` | integer |  |  | Solver threads; 0 or absent: every core. |
-| `memory_mb` | number |  |  | Memory limit: refuse a tree that needs more than this many MB (default: half the memory available when the tree is built). |
+| `threads` | integer |  |  | Solver threads; 0 or absent: THETA_THREADS, else every core. |
+| `memory_mb` | number |  |  | Memory limit: refuse a tree that needs more than this many MB (default: THETA_MEMORY_MB, else half the memory available when the tree is built). |
 | `estimate_only` | boolean |  | `false` | Do not solve: build the tree, time a few iterations and return estimate {memory_bytes, available_memory, memory_limit, fits_in_memory, est_seconds, est_seconds_range, est_iterations, threads, method}. A normal solve has the same estimate in its progress (after the first iterations) and in run.estimate. |
 | `algorithm` | "theta" \| "auto" \| "original_pio" \| "pio_cfr" \| "v4_large" \| "v4_small" |  | `"theta"` | theta: theta's fast DCFR kernel (the default; tournament payoffs and strategy locks work with it). The others: PioSOLVER's algorithms as theta-upi emulates them (set_algorithm, solved with go): what the theta-upi program computes. |
 | `save` | string |  |  | Also save the solved tree to this .cfr file (and its settings to <file>.theta.json). |
@@ -1361,8 +1398,8 @@ Solve a 3-way (up to 4-way) postflop spot with exact cards (theta-multiway, DCFR
 | `target_exploitability` | number |  | `0.3` |  |
 | `locks` | array of object |  |  | [{line, player, strategy: {action: range}, combos?, until_iteration?}] |
 | `estimate_only` | boolean |  | `false` | Size and time first, nothing allocated. |
-| `memory_limit_mb` | number |  |  |  |
-| `threads` | integer |  |  |  |
+| `memory_limit_mb` | number |  |  | Refuse a tree above this (default: THETA_MEMORY_MB, else half the memory available). |
+| `threads` | integer |  |  | 0 or absent: THETA_THREADS, else every core. |
 
 
 ## gtow_range

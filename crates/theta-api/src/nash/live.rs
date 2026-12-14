@@ -284,9 +284,11 @@ fn register(shared: Arc<Shared>, hand: Option<mc::HandCell>, work: impl FnOnce(S
     registry.sweep();
     registry.make_room()?;
     let thread_id = id.clone();
+    // The session keeps the thread budget of the call that started it.
+    let threads = theta_core::resources::threads();
     std::thread::Builder::new()
-        .name(format!("pie-live-{id}"))
-        .spawn(move || work(thread_id, inbox))
+        .name(format!("theta-live-{id}"))
+        .spawn(move || theta_core::resources::with_threads(threads, || work(thread_id, inbox)))
         .map_err(|e| format!("cannot start a thread: {e}"))?;
     registry.sessions.insert(id.clone(), Session { shared, commands, hand });
     Ok(id)

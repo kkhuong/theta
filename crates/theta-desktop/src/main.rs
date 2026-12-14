@@ -139,7 +139,7 @@ fn main() {
             let script_ran = AtomicBool::new(false);
 
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url.clone()))
-                .title("pie-rs")
+                .title("theta")
                 .inner_size(1400.0, 900.0)
                 .min_inner_size(720.0, 480.0)
                 .on_navigation(move |target| {

@@ -246,7 +246,7 @@ pub(super) fn sample_more(
 ) -> Result<(Option<f64>, bool, Vec<Value>), String> {
     let mut warnings = Vec::new();
     let more = &a.more;
-    let threads = |n: usize| if n == 0 { std::thread::available_parallelism().map_or(1, |t| t.get()) } else { n };
+    let threads = theta_core::resources::resolve_threads;
     // Each chunk of a run on several threads needs random numbers of its own.
     let chunk_seed = |chunk: u64| a.seed.wrapping_add(chunk.wrapping_mul(0x9E37_79B9_7F4A_7C15));
     let watched = crate::control::current().is_some();
@@ -608,6 +608,7 @@ pub fn subtree_from(a: SubtreeFromArgs) -> Result<Output, String> {
     let options = McOptions {
         iterations: a.iterations.unwrap_or(1_000_000),
         threads: a.threads,
+        memory_mb: None,
         sampling: a.sampling,
         rng_state: a.rng_state,
         seed: a.seed,

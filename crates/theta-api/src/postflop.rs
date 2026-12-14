@@ -462,8 +462,8 @@ pub(crate) fn solve_schema() -> Value {
             "accuracy": {"type": "number", "default": 0.5, "description": "Stop when exploitability is at most this % of the pot."},
             "max_iterations": {"type": "integer", "default": 1000, "description": "Stop after this many iterations."},
             "check_every": {"type": "integer", "description": "Measure exploitability every this many iterations (default: adaptive, 10 to 50)."},
-            "threads": {"type": "integer", "description": "Solver threads; 0 or absent: every core."},
-            "memory_mb": {"type": "number", "description": "Memory limit: refuse a tree that needs more than this many MB (default: half the memory available when the tree is built)."},
+            "threads": {"type": "integer", "description": "Solver threads; 0 or absent: THETA_THREADS, else every core."},
+            "memory_mb": {"type": "number", "description": "Memory limit: refuse a tree that needs more than this many MB (default: THETA_MEMORY_MB, else half the memory available when the tree is built)."},
             "estimate_only": {"type": "boolean", "default": false, "description": "Do not solve: build the tree, time a few iterations and return estimate {memory_bytes, available_memory, memory_limit, fits_in_memory, est_seconds, est_seconds_range, est_iterations, threads, method}. A normal solve has the same estimate in its progress (after the first iterations) and in run.estimate."},
             "algorithm": {"type": "string", "enum": ["theta", "auto", "original_pio", "pio_cfr", "v4_large", "v4_small"], "default": "theta",
                           "description": "theta: theta's fast DCFR kernel (the default; tournament payoffs and strategy locks work with it). The others: PioSOLVER's algorithms as theta-upi emulates them (set_algorithm, solved with go): what the theta-upi program computes."},
@@ -478,9 +478,8 @@ pub(crate) fn solve_schema() -> Value {
 
 /// Every setting of a spot before `build_tree`, in a fresh engine. Returns the board as set.
 fn configure(e: &mut Engine, a: &SolveArgs) -> Result<String, String> {
-    if let Some(t) = a.threads.filter(|&t| t > 0) {
-        e.cmd(&format!("set_threads {t}"))?;
-    }
+    let threads = theta_core::resources::resolve_threads(a.threads.unwrap_or(0) as usize);
+    e.cmd(&format!("set_threads {threads}"))?;
     let board: String = a.board.split_whitespace().collect::<Vec<_>>().join("");
     e.cmd(&format!("set_board {board}")).map_err(|m| format!("board \"{}\": {m}", a.board))?;
     let cards = board.len() / 2;
@@ -540,7 +539,10 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     // Estimate first, from the settings alone: nothing is allocated yet.
     let est = e.estimate(threads, accuracy.max(0.01))?;
     let available_mb = available_memory_mb(&mut e);
-    let limit_mb = a.memory_mb.unwrap_or(available_mb.map(|m| m * 0.5).unwrap_or(f64::INFINITY));
+    // memory_mb, else theta's memory setting (THETA_MEMORY_MB, else half the memory available).
+    let limit_mb = a.memory_mb.unwrap_or_else(|| {
+        theta_core::resources::default_memory_limit().map_or(available_mb.map_or(f64::INFINITY, |m| m * 0.5), |b| b as f64 / 1e6)
+    });
     let need_mb = est.bytes_uncompressed as f64 / 1e6;
     let max_iterations = a.max_iterations.unwrap_or(1000);
     let iterations = (est.iterations as u64).min(max_iterations).max(1);
@@ -1901,7 +1903,8 @@ pub(crate) fn multiway_schema() -> Value {
             "iterations": {"type": "integer", "default": 1000}, "target_exploitability": {"type": "number", "default": 0.3},
             "locks": {"type": "array", "items": {"type": "object"}, "description": "[{line, player, strategy: {action: range}, combos?, until_iteration?}]"},
             "estimate_only": {"type": "boolean", "default": false, "description": "Size and time first, nothing allocated."},
-            "memory_limit_mb": {"type": "number"}, "threads": {"type": "integer"},
+            "memory_limit_mb": {"type": "number", "description": "Refuse a tree above this (default: THETA_MEMORY_MB, else half the memory available)."},
+            "threads": {"type": "integer", "description": "0 or absent: THETA_THREADS, else every core."},
         }
     })
 }

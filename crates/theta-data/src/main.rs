@@ -101,11 +101,11 @@ fn combos(deck: &[u8], limit: usize) -> Vec<Combo> {
     out
 }
 
-/// Runs `work(class)` for every hand class on all cores.
+/// Runs `work(class)` for every hand class on every thread allowed (THETA_THREADS, else all cores).
 fn for_each_class(classes: &[usize], work: impl Fn(usize) + Sync) {
     let next = AtomicUsize::new(0);
     let done = AtomicUsize::new(0);
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let threads = theta_core::resources::threads();
     std::thread::scope(|scope| {
         for _ in 0..threads {
             scope.spawn(|| loop {

@@ -94,7 +94,7 @@ fn run(mut args: Vec<String>) -> Result<(), String> {
                 fetch: &fetch_url,
                 step: &mut |text| println!("\n▸ {text}"),
             })?;
-            println!("\nShipped pie-rs {}. Every copy offers it within about ten minutes.", released.version);
+            println!("\nShipped theta {}. Every copy offers it within about ten minutes.", released.version);
             Ok(())
         }
         "publish" if args.is_empty() => {

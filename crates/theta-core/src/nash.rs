@@ -317,7 +317,7 @@ thread_local! {
 type EndKey = (Vec<i64>, bool, Vec<Option<Vec<usize>>>, usize);
 
 /// The different results of the ends of a tree, collected while it is built and valued
-/// afterwards on every core ([`EndSet::values`]). Under ICM one value takes the whole field,
+/// afterwards on every thread allowed ([`EndSet::values`]). Under ICM one value takes the whole field,
 /// and with FGS one takes a simulation of the next hands; a tree has tens of thousands of ends
 /// with the same results again and again, and each different one is valued once.
 ///
@@ -355,7 +355,7 @@ impl EndSet {
         Ok(id)
     }
 
-    /// The equities of every different result, by number, worked out on every core. A failure
+    /// The equities of every different result, by number, worked out on [`crate::resources::threads`] threads. A failure
     /// is the one of the lowest number, the first a build valuing as it goes would have met.
     pub(crate) fn values(self, setup: &HandSetup, valuation: &Valuation) -> Result<Vec<Vec<f64>>, String> {
         use std::sync::atomic::AtomicBool;
@@ -364,7 +364,7 @@ impl EndSet {
         let total = states.len();
         let stop = crate::interrupt::flag();
         let stopped = || stop.as_ref().is_some_and(|f| f.load(Ordering::Relaxed));
-        let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+        let cores = crate::resources::threads();
         // Few results: one at a time, each with FGS's own threads for the next hands.
         let threads = if total < 2 * cores { 1 } else { cores };
         // Small batches: values differ in cost, so idle threads keep taking work.
@@ -397,7 +397,8 @@ impl EndSet {
             std::thread::scope(|scope| {
                 // Each thread values whole results; FGS then simulates the next hands of each
                 // on that thread alone, rather than every thread starting threads of its own.
-                let handles: Vec<_> = (0..threads).map(|_| scope.spawn(|| work(true))).collect();
+                let handles: Vec<_> =
+                    (0..threads).map(|_| scope.spawn(|| crate::resources::as_worker(|| work(true)))).collect();
                 handles.into_iter().map(|h| h.join().expect("an equity worker panicked")).collect()
             })
         };
@@ -1151,10 +1152,10 @@ impl Task {
     }
 }
 
-/// Computes the tasks on all cores; each task is independent, so the result
+/// Computes the tasks on [`crate::resources::threads`] threads; each task is independent, so the result
 /// does not depend on the number of threads.
 fn run_tasks(tasks: &mut [Task], table: &preflop3::Table) {
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(tasks.len());
+    let threads = crate::resources::threads().min(tasks.len());
     if threads <= 1 {
         tasks.iter_mut().for_each(|t| t.compute(table));
         return;
@@ -1163,9 +1164,11 @@ fn run_tasks(tasks: &mut [Task], table: &preflop3::Table) {
     let slots: Vec<Mutex<&mut Task>> = tasks.iter_mut().map(Mutex::new).collect();
     std::thread::scope(|scope| {
         for _ in 0..threads {
-            scope.spawn(|| loop {
-                let Some(slot) = slots.get(next.fetch_add(1, Ordering::Relaxed)) else { break };
-                slot.lock().unwrap().compute(table);
+            scope.spawn(|| {
+                crate::resources::as_worker(|| loop {
+                    let Some(slot) = slots.get(next.fetch_add(1, Ordering::Relaxed)) else { break };
+                    slot.lock().unwrap().compute(table);
+                })
             });
         }
     });
@@ -2120,7 +2123,7 @@ fn end_equity(players: usize, per_outcome: &[Vec<f64>]) -> Vec<Vec<f64>> {
 }
 
 /// Gives every end of a tree built with `defer` its equities: the different results of all
-/// ends valued once each, on every core ([`EndSet`]); the same values as valuing each end as
+/// ends valued once each, on every thread allowed ([`EndSet`]); the same values as valuing each end as
 /// it is built.
 fn fill_end_equities(nodes: &mut [Node], setup: &HandSetup, valuation: &Valuation) -> Result<(), String> {
     let mut set = EndSet::default();

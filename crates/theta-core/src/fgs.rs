@@ -690,7 +690,7 @@ impl Calculator {
         // parallel; each result is a pure function of its inputs, so the
         // outcome does not depend on the number of threads.
         let parallel = parallel && !NESTED.with(|n| n.get());
-        let threads = if parallel { std::thread::available_parallelism().map_or(1, |t| t.get()).min(sets.len()) } else { 1 };
+        let threads = if parallel { crate::resources::threads().min(sets.len()) } else { 1 };
         let mut results: Vec<Option<Result<Vec<Vec<f64>>, String>>> = Vec::new();
         if threads <= 1 {
             results.extend(sets.iter().map(|set| Some(equities(set))));
@@ -699,10 +699,12 @@ impl Calculator {
             let slots: Vec<Mutex<Option<Result<Vec<Vec<f64>>, String>>>> = sets.iter().map(|_| Mutex::new(None)).collect();
             std::thread::scope(|scope| {
                 for _ in 0..threads {
-                    scope.spawn(|| loop {
-                        let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                        let Some(set) = sets.get(i) else { break };
-                        *slots[i].lock().unwrap() = Some(equities(set));
+                    scope.spawn(|| {
+                        crate::resources::as_worker(|| loop {
+                            let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(set) = sets.get(i) else { break };
+                            *slots[i].lock().unwrap() = Some(equities(set));
+                        })
                     });
                 }
             });

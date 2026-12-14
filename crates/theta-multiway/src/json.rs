@@ -333,7 +333,8 @@ pub fn solve(args: Value) -> Result<Value, String> {
     let target = num(&args, "target_exploitability")?.unwrap_or(0.3);
     let every = (num(&args, "check_every")?.unwrap_or(25.0) as u32).max(1);
     let detail = num(&args, "detail_depth")?.unwrap_or(1.0) as usize;
-    let threads = num(&args, "threads")?.map(|t| t as usize);
+    // 0 or absent: theta's thread setting (THETA_THREADS, else every core).
+    let threads = theta_core::resources::resolve_threads(num(&args, "threads")?.unwrap_or(0.0).max(0.0) as usize);
     let compress = match args.get("compress") {
         None | Some(Value::Null) => None,
         Some(Value::Bool(b)) => Some(*b),
@@ -351,8 +352,7 @@ pub fn solve(args: Value) -> Result<Value, String> {
     };
     if args.get("estimate_only").and_then(Value::as_bool).unwrap_or(false) {
         let e = crate::solver::estimate(&parsed.cfg, &parsed.ranges, &parsed.payoff)?;
-        let cores = std::thread::available_parallelism().map_or(1, |n| n.get()) as f64;
-        let cores = threads.map_or(cores, |t| t as f64);
+        let cores = threads as f64;
         // Each exploitability check costs about two iterations.
         let iters = iterations as f64 * (1.0 + 2.0 / every as f64);
         let speedup = if e.work > 5e6 { (0.6 * cores).max(1.0) } else { 1.0 };
@@ -494,10 +494,7 @@ pub fn solve(args: Value) -> Result<Value, String> {
             "lines": lines,
         }))
     };
-    match threads {
-        Some(t) => rayon::ThreadPoolBuilder::new().num_threads(t).build().map_err(|e| e.to_string())?.install(run),
-        None => run(),
-    }
+    rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?.install(run)
 }
 
 /// One decision: who acts, the actions, frequencies weighted by the acting player's reach (its range
@@ -720,10 +717,10 @@ pub fn schema() -> Value {
             "algorithm": {"enum": ["dcfr", "cfr+", "pcfr+", "linear", "vanilla", "mccfr"], "default": "dcfr"},
             "mccfr_samples": {"type": "integer", "default": 10000},
             "evaluator": {"enum": ["fast", "general", "brute"], "default": "fast"},
-            "memory_limit_mb": {"type": "number"},
+            "memory_limit_mb": {"type": "number", "description": "default: THETA_MEMORY_MB, else half the memory available"},
             "estimate_only": {"type": "boolean", "default": false},
             "compress": {"description": "16-bit regrets and strategy sums: true, false or \"auto\" (default: only when f32 does not fit)"},
-            "threads": {"type": "integer"},
+            "threads": {"type": "integer", "description": "0 or absent: THETA_THREADS, else every core"},
             "detail_depth": {"type": "integer", "default": 1},
             "lines": {"type": "array", "items": {"type": "string"}},
             "isomorphism": {"type": "boolean", "default": true, "description": "solve suit-isomorphic cards once (off with locks or mccfr)"},

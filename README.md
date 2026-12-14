@@ -57,6 +57,9 @@ available to agents with the same arguments. Guides: [docs/USAGE.md](docs/USAGE.
 
 ## Trade-offs and assumptions
 
+- **Exact postflop in preflop (experimental).** `nash` with `postflop: {"type": "realization"}` values the flop with
+  exact heads-up solves (equity realization, crate theta-realize). First validation (results/realize_2026-12-14):
+  not yet better than the bucket model on 20bb; the bucket model stays the default.
 - **Multiway postflop.** Exact 3-way solving works on the river and turn; flops need small trees to fit in memory. For
   more players, the Monte Carlo solver groups hands into buckets (1024/256/256 per street) with simple bet rules.
   Multiplayer CFR has no equilibrium guarantee, so theta reports how much each player could gain by deviating.
@@ -76,6 +79,7 @@ available to agents with the same arguments. Guides: [docs/USAGE.md](docs/USAGE.
 | `crates/theta-core` | engine: cards, evaluator, ranges, ICM/FGS, trees, Nash and Monte Carlo solvers |
 | `crates/theta-postflop` | heads-up postflop solver (DCFR) |
 | `crates/theta-multiway` | 3-way postflop solver |
+| `crates/theta-realize` | equity realization: exact postflop values for the Monte Carlo preflop solver |
 | `crates/theta-upi` | Pio's command language (`theta-upi`) |
 | `crates/theta-api` | every operation as JSON in, JSON out |
 | `crates/theta-cli`, `theta-server` | the `theta` command; the web GUI, HTTP API and MCP server |

@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "pie-rs",
+  "productName": "theta",
   "mainBinaryName": "theta-desktop",
   "version": "0.1.0",
   "identifier": "local.pie-rs.desktop",

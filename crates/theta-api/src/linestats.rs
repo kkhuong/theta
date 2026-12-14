@@ -61,12 +61,10 @@ pub(crate) fn next_part(per_thread: u64, seconds: f64, least: u64, threads: usiz
     (wanted as u64).clamp(least, per_thread.saturating_mul(4)).min(least.saturating_mul(1000))
 }
 
-/// The number of threads an argument `threads` stands for: 0 is every core.
+/// The number of threads an argument `threads` stands for: 0 is theta's thread setting
+/// ([`theta_core::resources::threads`]: THETA_THREADS, else every core).
 pub(crate) fn thread_count(threads: usize) -> usize {
-    match threads {
-        0 => std::thread::available_parallelism().map_or(1, |t| t.get()),
-        t => t.min(256),
-    }
+    theta_core::resources::resolve_threads(threads).min(256)
 }
 
 /// A sampling that can be paused: found under the name its caller gave it.

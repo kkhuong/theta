@@ -564,7 +564,7 @@ impl Worker {
                 Source::Nash(mut args) => {
                     // As the file-based way: `nash` writes the hand, which is then read from the file.
                     let target = work.clone().unwrap_or_else(|| {
-                        std::env::temp_dir().join(format!("pie-live-{}.hrcz", self.id)).to_string_lossy().into_owned()
+                        std::env::temp_dir().join(format!("theta-live-{}.hrcz", self.id)).to_string_lossy().into_owned()
                     });
                     args["save"] = json!(target);
                     crate::call("nash", &args)?;

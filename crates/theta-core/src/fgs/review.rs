@@ -974,10 +974,10 @@ pub fn review(hand: &Hand, settings: &Settings) -> Result<Outcome, String> {
     finish(result, eq_diff, 3)
 }
 
-/// Reviews every hand, on all cores (`C_cr` with "Use Multi-Threading"); the
+/// Reviews every hand, on [`crate::resources::threads`] threads (`C_cr` with "Use Multi-Threading"); the
 /// reviews are independent, so the results do not depend on the threads.
 pub fn review_all(hands: &[Hand], settings: &Settings) -> Vec<Result<Outcome, String>> {
-    let threads = std::thread::available_parallelism().map_or(1, |t| t.get()).min(hands.len());
+    let threads = crate::resources::threads().min(hands.len());
     if threads <= 1 {
         return hands.iter().map(|h| review(h, settings)).collect();
     }
@@ -986,10 +986,12 @@ pub fn review_all(hands: &[Hand], settings: &Settings) -> Vec<Result<Outcome, St
         hands.iter().map(|_| std::sync::Mutex::new(None)).collect();
     std::thread::scope(|scope| {
         for _ in 0..threads {
-            scope.spawn(|| loop {
-                let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                let Some(hand) = hands.get(i) else { break };
-                *slots[i].lock().unwrap() = Some(review(hand, settings));
+            scope.spawn(|| {
+                crate::resources::as_worker(|| loop {
+                    let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let Some(hand) = hands.get(i) else { break };
+                    *slots[i].lock().unwrap() = Some(review(hand, settings));
+                })
             });
         }
     });

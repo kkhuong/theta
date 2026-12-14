@@ -180,7 +180,7 @@ impl Engine {
     /// Memory and time of the tree the current settings would build, without building it.
     pub fn estimate(&mut self, threads: usize, target_pct: f64) -> Result<Estimate, String> {
         let cfg = self.session.tree_config_mut().clone();
-        tp::estimate::estimate(&cfg, self.session.ranges(), threads, target_pct)
+        tp::estimate::estimate(&cfg, self.session.ranges(), theta_core::resources::resolve_threads(threads), target_pct)
     }
 
     /// The smallest chip amount bets are rounded to for the next `build_tree` (1: whole chips,
@@ -194,13 +194,11 @@ impl Engine {
         self.session.tree_config_mut().caps = caps;
     }
 
-    /// `n` iterations of theta's fast DCFR kernel on `threads` threads (0: all).
+    /// `n` iterations of theta's fast DCFR kernel on `threads` threads (0: theta's thread setting,
+    /// [`theta_core::resources::threads`]).
     pub fn fast_iterate(&self, n: u64, threads: usize) -> Result<(), String> {
-        let mut b = rayon::ThreadPoolBuilder::new();
-        if threads > 0 {
-            b = b.num_threads(threads);
-        }
-        let pool = b.build().map_err(|e| e.to_string())?;
+        let threads = theta_core::resources::resolve_threads(threads);
+        let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?;
         self.game(|g| {
             pool.install(|| {
                 for _ in 0..n {
@@ -213,11 +211,8 @@ impl Engine {
     /// Game values, best-response values and exploitability on the fast walk (chips, or the
     /// payoff's units), and each player's own gap.
     pub fn fast_results(&self, threads: usize) -> Result<(Results, [f64; 2]), String> {
-        let mut b = rayon::ThreadPoolBuilder::new();
-        if threads > 0 {
-            b = b.num_threads(threads);
-        }
-        let pool = b.build().map_err(|e| e.to_string())?;
+        let threads = theta_core::resources::resolve_threads(threads);
+        let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?;
         self.game(|g| {
             pool.install(|| {
                 let ev = g.ev_fast();

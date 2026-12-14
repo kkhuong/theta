@@ -108,7 +108,7 @@ run, unless the body is `{"force": true}`). They are protected like every other 
 
 **Every system updates the same way.** Windows cannot overwrite a program that runs, but it can
 rename one: before the build, the `.exe` files of `target/release` (and its `deps`) that run
-are renamed to `<name>.<n>.pie-old`, the build writes new ones in their place, and the old files
+are renamed to `<name>.<n>.theta-old`, the build writes new ones in their place, and the old files
 are deleted at the next build or when the new program starts; if the build fails they are moved
 back. Unix replaces the running program in place (`exec`); Windows starts the new one, which
 waits for the port, and the old one exits.

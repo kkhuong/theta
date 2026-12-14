@@ -3,7 +3,7 @@ name = "theta-desktop"
 license = "AGPL-3.0-or-later"
 version = "0.1.0"
 edition = "2021"
-description = "Desktop window for the pie-rs web GUI"
+description = "Desktop window for the theta web GUI"
 
 # Not a member of the repository's workspace: Tauri brings in several hundred
 # crates that the command line, the server and their tests have no use for.

@@ -131,19 +131,32 @@ impl Field {
             }
             w
         };
-        // The nodes are independent: worked out on every core, each by the same code.
-        let threads = std::thread::available_parallelism().map_or(1, |t| t.get()).min(nodes.len());
+        // The nodes are independent: worked out on every thread allowed, each by the same code.
+        // Batches from a shared counter, so fast cores (Apple's P cores) do more of them.
+        const BATCH: usize = 16;
         let mut w = vec![0.0; nodes.len() * MAX_TABLE];
-        let chunk = nodes.len().div_ceil(threads);
-        std::thread::scope(|scope| {
-            for (part, out) in nodes.chunks(chunk).zip(w.chunks_mut(chunk * MAX_TABLE)) {
-                scope.spawn(move || {
-                    for (node, slot) in part.iter().zip(out.chunks_mut(MAX_TABLE)) {
-                        slot.copy_from_slice(&one(node));
-                    }
-                });
+        let parts: Vec<Mutex<(&[(f64, f64)], &mut [f64])>> =
+            nodes.chunks(BATCH).zip(w.chunks_mut(BATCH * MAX_TABLE)).map(Mutex::new).collect();
+        let threads = crate::resources::threads().min(parts.len());
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let work = || {
+            while let Some(part) = parts.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
+                let (part, out) = &mut *part.lock().unwrap();
+                for (node, slot) in part.iter().zip(out.chunks_mut(MAX_TABLE)) {
+                    slot.copy_from_slice(&one(node));
+                }
             }
-        });
+        };
+        if threads <= 1 {
+            work();
+        } else {
+            std::thread::scope(|scope| {
+                for _ in 0..threads {
+                    scope.spawn(&work);
+                }
+            });
+        }
+        drop(parts);
         Field { scale, nodes, w }
     }
 }

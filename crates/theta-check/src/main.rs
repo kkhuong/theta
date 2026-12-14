@@ -197,7 +197,7 @@ fn main() {
         println!("== {} · {} · pot {} · stack {} · bets {:?}{}", s.name, s.board, s.pot, s.stack, s.bets, if s.allin { " + all-in" } else { "" });
         let h = run_hiros(s);
         let p = run_pf(s);
-        for (nm, o) in [("hiros", &h), ("postflop-solver", &p)] {
+        for (nm, o) in [("theta", &h), ("postflop-solver", &p)] {
             println!("  {nm:16} {:4} iters {:7.1}s  exploitability {:.3}% pot  OOP value {:.3}% pot  root: {}", o.iters, o.secs, o.expl, o.value,
                 o.root.iter().map(|(a, f)| format!("{a} {:.1}%", 100.0 * f)).collect::<Vec<_>>().join(", "));
         }

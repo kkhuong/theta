@@ -188,8 +188,8 @@ pub fn manual_instructions(root: &Path) -> String {
     )
 }
 
-/// The ending of a program renamed aside for a build: `theta-server.exe.1.pie-old`.
-const SET_ASIDE: &str = "pie-old";
+/// The ending of a program renamed aside for a build: `theta-server.exe.1.theta-old`.
+const SET_ASIDE: &str = "theta-old";
 
 /// Whether a program is running, so that a build cannot overwrite it: on Windows its file
 /// cannot be opened for writing (a sharing violation). Elsewhere a build replaces a running
@@ -213,7 +213,7 @@ fn program_dirs(target: &Path) -> [PathBuf; 2] {
 }
 
 /// Renames the `.exe` files of `target` (`release` and `release/deps`) for which `running`
-/// says so to `<name>.<n>.pie-old`, so that a build can write new ones in their place. Returns
+/// says so to `<name>.<n>.theta-old`, so that a build can write new ones in their place. Returns
 /// the renames, for [`restore_set_aside`].
 pub fn set_aside_running(target: &Path, running: &dyn Fn(&Path) -> bool) -> Vec<(PathBuf, PathBuf)> {
     remove_set_aside(target);
@@ -381,7 +381,7 @@ mod tests {
         // The build failed: everything is back.
         let moved = set_aside_running(&target, &running);
         assert_eq!(moved.len(), 2, "{moved:?}");
-        assert!(!release.join("theta-server.exe").exists() && release.join("theta-server.exe.1.pie-old").exists());
+        assert!(!release.join("theta-server.exe").exists() && release.join("theta-server.exe.1.theta-old").exists());
         assert!(release.join("pie.exe").exists() && release.join("theta-server.pdb").exists(), "only running programs move");
         restore_set_aside(&moved);
         assert_eq!(std::fs::read_to_string(release.join("theta-server.exe")).unwrap(), "theta-server.exe");
@@ -392,9 +392,9 @@ mod tests {
         std::fs::write(release.join("theta-server.exe"), "new").unwrap();
         restore_set_aside(&moved[..1]);
         assert_eq!(std::fs::read_to_string(release.join("theta-server.exe")).unwrap(), "new");
-        assert!(release.join("theta-server.exe.1.pie-old").exists());
+        assert!(release.join("theta-server.exe.1.theta-old").exists());
         remove_set_aside_beside(&release.join("theta-server.exe"));
-        assert!(!release.join("theta-server.exe.1.pie-old").exists() && !deps.join("theta_server-abc.exe.1.pie-old").exists());
+        assert!(!release.join("theta-server.exe.1.theta-old").exists() && !deps.join("theta_server-abc.exe.1.theta-old").exists());
         remove_set_aside(&target);
         let _ = std::fs::remove_dir_all(&target);
     }

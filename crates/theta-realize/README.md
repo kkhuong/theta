@@ -29,11 +29,15 @@ equity-realization ("EQR") preflop models work:
    `zero_tables_reproduce_the_check_down`).
 5. theta-api runs it as `nash` with `postflop: {"type": "realization"}`: sample `round_iterations` deals, compute the
    tables from the ranges reached, restart the strategy averages (regrets carry on), `rounds` times, then the final
-   `iterations` deals. Each round's solved spots are cached (`cache_dir`, default `~/.cache/theta/realize`, keyed by
+   `iterations` deals. `max_spots` (16) bounds the solved ends per round (most frequent first); `damping` averages each
+   end's table with the previous round's. Each round's solved spots are cached (`cache_dir`, default `~/.cache/theta/realize`, keyed by
    the hand, tree, equity model and settings): a repeat run reads them and samples only the final round.
 
 ## Limits
 
+- **Validation (results/realize_2026-12-14): not yet better than the bucket model.** On 8-max 20bb ChipEV with 8
+  flops per spot and 2 rounds the BB defends 44-55 % (Octopi 66-69 %, bucket model 61-67 %). Likely causes there:
+  per-class noise from few flops, rounds that do not converge, the small tree, the 3-way fallback.
 - Heads-up ends only are solved exactly. Three-way pots use the heads-up kind means (theta-multiway's 3-way flop
   trees are too large to solve per preflop spot within a preflop run).
 - A small bet tree and a sample of flops: the tables carry the error of both (a 4-flop check, BB vs a 30 % range at

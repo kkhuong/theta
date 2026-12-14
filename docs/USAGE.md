@@ -153,6 +153,8 @@ simple postflop bet rules.
 - `save` writes a `.hrcz`; `load`, `subtree_from`, `line_stats`, `bunching` and the exports read it (section 12).
 
 **Exact postflop values instead of buckets** (`postflop: {"type": "realization"}`, CLI `--postflop realization`):
+**Experimental:** the first 20bb validation (results/realize_2026-12-14) moved the blinds away from Octopi / GTO
+Wizard (BB defends too little); use the bucket model (`basic`) for study until that is fixed.
 the tree has no betting after the flop, and a pot that two players see the flop of with chips behind is valued by
 exact heads-up postflop solves (theta-postflop) with the ranges the preflop solution brings there: each hand class gets
 its postflop EV minus its check-down EV as a share of the pot (its equity realization). The preflop solve runs,
@@ -167,16 +169,18 @@ with a tree script too (its postflop functions are then not used).
 - Settings: `flops` per spot (default 8, drawn by weight from 44 flop classes; 44 = all), `rounds` (2),
   `round_iterations` (deals before each table computation; default `iterations`), `bets` (postflop tree of the
   solves: `{"flop":[33],"turn":[75],"river":[],"raise":[],"allin":true,"cap":2}` by default, % of the pot),
-  `target_pct` (2) / `max_iterations` (60) per solve, `min_frequency` (0.002: rarer ends take the mean table of their
-  kind), `floor` (0.002: every combo gets a postflop value), `cache_dir` (default `~/.cache/theta/realize`; a repeat
+  `target_pct` (2) / `max_iterations` (60) per solve, `min_frequency` (0.002) and `max_spots` (16): the
+  most frequent heads-up ends solved per round, the rest take the mean table of their kind; `damping` (0: each
+  round's table is `(1 - damping) * new + damping * previous`), `floor` (0.002: every combo gets a postflop value), `cache_dir` (default `~/.cache/theta/realize`; a repeat
   run with the same hand, tree, model and settings reads the tables and skips the solves; `""` for no cache).
 - The output has `realization.rounds[]`: per end its players, pot, SPR, frequency, where its table came from
   (`solved`, `cached`, `kind mean`, `kind mean (multiway)`, `check-down`), and per player the check-down and postflop
   share of the pot and `R`.
 - Pots of three or more players take the mean tables of the solved heads-up ends (out of position or last to act,
   by stack-to-pot ratio). Chip EV is exact; with ICM or bounties the pot share is applied in the model's units.
-- Cost: one exact solve per flop per heads-up end above `min_frequency` (8-max 20bb: about ten ends, a few minutes
-  per round on the M3 Pro). Results: `results/realize_2026-12-14`. Details: `crates/theta-realize/README.md`.
+- Cost: one exact solve per flop per solved end, about 13 s per flop at 20bb on the M3 Pro (two flops at a time,
+  each on every core): 8 ends x 8 flops is about 18 minutes per round; the check-down sampling itself is fast
+  (50M deals in about 30 s). Results: `results/realize_2026-12-14`. Details: `crates/theta-realize/README.md`.
 
 Reference: [solver reference](reference/solver.md), "Monte Carlo engine" and "Card abstractions".
 
@@ -489,7 +493,28 @@ Reference: [agents.md](agents.md) and [server and GUI](reference/server-and-gui.
 
 ## 15. Speed: threads and memory
 
-- All cores by default. `threads` (operations) / `--threads` (CLI): 0 = all cores, 1 = repeatable single-thread runs.
+**One thread setting.** Every parallel part of theta takes its thread count from one place
+(`theta_core::resources`): the enumerated and Monte Carlo preflop solvers, end valuation, FGS, DE-ICM, hand reviews,
+hand histories and line statistics, the heads-up postflop kernels, theta-upi and the multiway solver.
+
+| Setting | Where | Meaning |
+|---|---|---|
+| `threads` (any operation) / `--threads` (CLI) | per call | the thread budget of the whole call: nothing inside starts more threads (a `nash` with `threads: 4` and FGS uses 4 threads for FGS too). 0 or absent = the default below. 1 = repeatable single-thread Monte Carlo. |
+| `THETA_THREADS` | environment of `theta`, `theta-server`, `theta-upi`, `theta-data` | the default when a call gives 0 or nothing (e.g. `THETA_THREADS=5` to leave the efficiency cores of an M3 Pro free, or to run two jobs side by side) |
+| neither | | every core (`available_parallelism`: all P and E cores on Apple silicon; the cgroup quota in a container) |
+
+theta-upi's `set_threads N` overrides it for its session, as in Pio. Monte Carlo hands out deals in batches of 1024
+from a shared counter, so performance and efficiency cores both stay busy until the end.
+
+**One memory setting.** `memory_mb` (`postflop_solve`, Monte Carlo `nash`), `memory_limit_mb`
+(`postflop_solve_multiway`), `--memory-mb` (CLI `nash`, `postflop solve`): refuse a solve whose predicted memory is
+above this many MB, before anything is allocated, with the estimate in the message. Default: `THETA_MEMORY_MB`
+(environment), else half the memory available when the solve starts (`theta_core::sysinfo::available_memory`, which
+counts container limits on Linux).
+
+    THETA_THREADS=5 THETA_MEMORY_MB=4000 theta nash ... --engine mc --iterations 100000000
+    theta nash ... --engine mc --threads 4 --memory-mb 2000
+
 - **Estimate first.** `estimate_only: true` reports what a solve needs before it runs.
   - `postflop_solve`: `estimate` {`memory_bytes` (and `memory_bytes_compressed`), `available_memory`, `memory_limit`,
     `fits_in_memory`, `nodes`, `hands`, `seconds_per_iteration`, `est_iterations`, `est_seconds`, `est_seconds_range`,
@@ -500,10 +525,12 @@ Reference: [agents.md](agents.md) and [server and GUI](reference/server-and-gui.
   - `postflop_solve_multiway`: `estimate_only` gives the tree size, memory and `est_seconds`; a solve over
     `memory_limit_mb` is refused.
   - Monte Carlo `nash`: `estimate_only` predicts the tree's size (bytes per street) and adds `estimate`
-    {`memory_bytes`, `ram_bytes`, `memory_limit` (half the RAM), `fits_in_memory`, `threads`, `est_seconds`,
-    `est_seconds_range`, `method`}; the time is rough (dealt hands at about 175k per CPU-second, measured on one
-    heads-up tree, scaled by players; a third to three times). No limit is enforced on a run. The enumerated engine
-    and FGS have no estimate yet.
+    {`memory_bytes`, `ram_bytes`, `memory_limit` (the limit a run enforces, above), `fits_in_memory`, `threads`,
+    `est_seconds`, `est_seconds_range`, `method`}; the time is rough (dealt hands at about 175k per CPU-second,
+    measured on one heads-up tree, scaled by players; a third to three times). A run predicts the same size first
+    (about 0.2 s on an 8-max tree) and refuses a tree above the limit. The prediction covers the tree and the lookup
+    tables (exact to the allocation); the process itself takes more (an 8-max 20bb tree predicted at 0.99 GB peaked
+    at 1.7 GB resident), so leave room. The enumerated engine and FGS have no estimate yet.
 
       theta postflop solve --board Kh7d2c --pot 55 --stack 975 --oop "22+,A2s+" --ip "22+,A2s+" --estimate-only
 

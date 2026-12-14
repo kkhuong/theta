@@ -333,8 +333,14 @@ pub fn decode_hand_history(bytes: &[u8]) -> String {
 /// ([`theta_core::range_warn`]) comes back as `"range_warnings"`: `[{"range", "warning"}]` in
 /// the result (when it is an object and there is something to say; `"warnings"` is taken by
 /// other remarks of some operations) and a line each in the text.
+///
+/// An argument `"threads"` (a number; 0: the default) is the thread budget of the whole call:
+/// every parallel part inside, down to FGS and DE-ICM, stays within it
+/// ([`theta_core::resources::with_threads`]). Without it, `THETA_THREADS` or every core.
 pub fn call(name: &str, args: &Value) -> Result<Output, String> {
-    let (result, warnings) = theta_core::range_warn::collect(|| call_op(name, args));
+    let threads = args.get("threads").and_then(Value::as_u64).unwrap_or(0) as usize;
+    let (result, warnings) =
+        theta_core::resources::with_threads(threads, || theta_core::range_warn::collect(|| call_op(name, args)));
     let mut out = result?;
     if !warnings.is_empty() {
         let list: Vec<Value> = warnings.iter().map(|w| json!({"range": w.range, "warning": w.message})).collect();

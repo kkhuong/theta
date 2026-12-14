@@ -101,6 +101,8 @@ pub struct SavedNode {
     children: Vec<SavedNode>,
 }
 
+/// Read back by the tests only.
+#[cfg(test)]
 impl SavedNode {
     pub fn strategy(&self) -> &[f32] {
         &self.strategy

@@ -43,8 +43,8 @@ and prints the directory to use: the tuned one only if every result is byte-iden
 thin LTO. Worth it most on x86_64 (AVX2 + FMA, see SIMD below); on Apple silicon the portable build already
 targets the M1 and later.
 
-**Threads and memory**: all cores by default; the per-program settings are in "Where threads and memory are set
-today" below.
+**Threads and memory**: all cores and half the available memory by default; one setting for every program
+(`THETA_THREADS`, `THETA_MEMORY_MB`, per-call `threads` / `memory_mb`): "Where threads and memory are set" below.
 
 **Known platform issues** (details and fixes under "Issues" at the end):
 
@@ -124,13 +124,16 @@ copy:
 theta has two kinds of parallel code:
 
 - **theta-core (preflop, ICM, FGS, Monte Carlo; from pie-rs)** uses `std::thread::scope`, not rayon. The thread
-  count is `std::thread::available_parallelism()` unless the request gives `threads`. Workers either take small
-  batches from an atomic counter (FGS values, `nash.rs` end values, `mtt_de`, `fgs/review`, `theta-data`), which
-  balances itself, or get an equal static share (`McSolver::run_parallel`: `iterations / threads` deals each,
-  all updating the same regrets without locks, as HRC does).
+  count is `theta_core::resources::threads()` (the call's `threads`, else `THETA_THREADS`, else
+  `available_parallelism()`). Workers take small batches from an atomic counter (FGS values, `nash.rs` end values,
+  `fgs/review`, `theta-data`, and since 2026-12-14 `McSolver::run_parallel`: 1024 deals at a time, all threads
+  updating the same regrets without locks, as HRC does), which balances itself across fast and slow cores.
+  `mtt_de` splits its nodes into equal parts (each node costs the same). A worker runs with a budget of one thread
+  (`resources::as_worker`), so FGS inside an end valuation, or DE-ICM inside FGS, does not start threads of its own.
 - **theta-postflop (from hiros-rs)** uses rayon: `par_iter_mut` over the flop's turn cards (`solver.rs`, `fast.rs`)
   and `rayon::join` for the two players' results. theta-upi builds its own pool per `go` with `set_threads`
-  threads (default `available_parallelism()`); library callers use rayon's global pool (`RAYON_NUM_THREADS`).
+  threads (default `THETA_THREADS`, else `available_parallelism()`); theta-api and theta-multiway build a pool of
+  `resources::threads()` per solve; other library callers use rayon's global pool (`RAYON_NUM_THREADS`).
 
 What `available_parallelism()` returns:
 
@@ -145,9 +148,9 @@ What `available_parallelism()` returns:
 **Apple silicon P/E cores.** An E core of the M3 Pro has lower clocks and much less L2 (4 MB shared by the 6 E cores, 16 MB by the 5 P
 cores: `sysctl hw.perflevel1.l2cachesize`), so it does perhaps half a P core's work on this code (not measured
 here). `theta_core::sysinfo::performance_cores()` reports the P cores.
-Work handed out from a shared counter (most of theta-core, rayon's work stealing in theta-postflop) uses both
-kinds fully. The static split in `McSolver::run_parallel` does not: with 11 threads each gets 1/11 of the deals,
-the P cores finish first and wait for the E cores. See "Possible improvements".
+Work handed out from a shared counter (theta-core, including Monte Carlo since 2026-12-14) and rayon's work
+stealing (theta-postflop) use both kinds fully. Before, `McSolver::run_parallel` gave every thread 1/11 of the
+deals and the P cores waited for the E cores; measurements in `results/perf2_2026-12-14.md`.
 
 ### SIMD
 
@@ -164,27 +167,29 @@ the P cores finish first and wait for the E cores. See "Possible improvements".
 
 ### Allocator
 
-- `theta` (theta-cli) and `theta-server` use mimalloc (`#[global_allocator]`, `default-features = false`), built
-  from C by `libmimalloc-sys` on every platform (MSVC needs the C++ build tools).
-- `theta-upi` uses the system allocator. Its solver allocates a fresh `Vec` per node visit (`pio_cfr_walk`
-  returns a vector), so it would profit most (see Issues: theta-upi belongs to the api stream).
+- `theta` (theta-cli), `theta-server` and `theta-upi` use mimalloc (`#[global_allocator]`, `default-features =
+  false`), built from C by `libmimalloc-sys` on every platform (MSVC needs the C++ build tools).
 
-### Where threads and memory are set today (to unify into one setting)
+### Where threads and memory are set
+
+One setting since 2026-12-14 (`theta_core::resources`; user guide: docs/USAGE.md §15):
+
+- **Threads**: a call's `threads` (JSON operations, `--threads` in the CLI; the JSON API applies it to the whole
+  call, down to FGS and DE-ICM), else `THETA_THREADS`, else every core. A worker thread of a parallel part runs with
+  a budget of one, so nested parallel code does not multiply threads.
+- **Memory**: a call's `memory_mb` (`memory_limit_mb` for multiway), else `THETA_MEMORY_MB`, else half of
+  `sysinfo::available_memory()`. Postflop, multiway and Monte Carlo preflop refuse a tree above it before
+  allocating (with the estimate in the message).
 
 | Binary / entry | Threads | Memory |
 |---|---|---|
-| `theta` (theta-cli) | `--threads N` on `nash`/`load`/`histories`/`line-stats`/`bunching`/postflop solve; 0 = all cores (`available_parallelism`), 1 = repeatable Monte Carlo | postflop solve: `--memory-mb` (refuses a bigger tree); preflop: none (tree size is predicted, not limited) |
-| JSON API (CLI `call`, MCP, HTTP) | `"threads"` in each operation's arguments (default 0 = all cores for `nash`/`selfplay`, 1 for `line_stats`) | `"memory_mb"` on the postflop solve |
-| `theta-server` | per request, as above | live sessions: `THETA_LIVE_SESSIONS` (8), `THETA_LIVE_IDLE_SECONDS` (3600), `THETA_LIVE_MAX_BYTES` or `THETA_LIVE_MEMORY_PERCENT` (50% of RAM), `THETA_LIVE_AUTOSAVE_SECONDS` |
-| `theta-upi` | `set_threads N` (Pio's command; default all cores), a rayon pool per `go` | Pio's `estimate_tree` / `build_tree` report only |
+| `theta` (theta-cli) | `--threads N` on `nash`/`load`/`subtree-from`/`histories`/`line-stats`/`bunching`/postflop solve; 0 = `THETA_THREADS` or all cores; 1 = repeatable Monte Carlo | `--memory-mb` on `nash` (Monte Carlo) and postflop solve; default `THETA_MEMORY_MB` or half the available memory |
+| JSON API (CLI `call`, MCP, HTTP) | `"threads"` in any operation's arguments is the budget of the call (line statistics default to 1) | `"memory_mb"` (postflop, Monte Carlo `nash`), `"memory_limit_mb"` (multiway) |
+| `theta-server` | per request, as above; `THETA_THREADS` in its environment is the default; a live session keeps the budget of the call that started it | live sessions: `THETA_LIVE_SESSIONS` (8), `THETA_LIVE_IDLE_SECONDS` (3600), `THETA_LIVE_MAX_BYTES` or `THETA_LIVE_MEMORY_PERCENT` (50% of RAM), `THETA_LIVE_AUTOSAVE_SECONDS` |
+| `theta-upi` | `set_threads N` (Pio's command); default `THETA_THREADS`, else all cores | Pio's `estimate_tree` / `build_tree` report only |
+| `theta-data` | `THETA_THREADS`, else all cores | none |
 | library users of theta-postflop | rayon's global pool: `RAYON_NUM_THREADS` | none |
-| theta-core internals (FGS, end values, DE-ICM, review, `theta-data`) | always `available_parallelism()`, not configurable | none |
 | `theta-check` / `referee` | rayon global pool | `THETA_MEM_GB` (10), `THETA_COMPRESS=1` (16-bit storage); `scripts/referee_par.sh` sets them per job |
-
-A single setting could be: `THETA_THREADS` (default: all cores) and `THETA_MEMORY` (bytes or % of RAM, default
-e.g. 75%), read once in theta-core into a `Resources` value that every entry point uses as its default; per-request
-`threads` / `memory_mb` stay as overrides. The internals that ignore it today (FGS, end values, DE-ICM) would then
-nest correctly: a job given 4 threads should not start 11 FGS threads.
 
 ### Memory budgeting
 
@@ -210,9 +215,10 @@ cgroup parsers are unit-tested on every OS; the OS calls themselves have not run
 - theta-postflop reports nodes and bytes at `build_tree` / `estimate_tree` (Pio's formula, `pio_mem.rs`).
 - The process's own use (resident, peak) is read by theta-server and theta-upi: Linux `/proc/self/status`, macOS
   `proc_pid_rusage` / `ps`, Windows `K32GetProcessMemoryInfo`.
-- Limits: theta-server's live sessions (`THETA_LIVE_*`), the postflop `memory_mb`, the referee's `THETA_MEM_GB`.
-  Nothing else refuses or shrinks a solve to fit the machine yet; the user splits work by hand (CLAUDE.md: jobs x
-  threads, 16-bit storage).
+- Limits: `memory_mb` / `THETA_MEMORY_MB` (postflop, multiway, Monte Carlo preflop: refused before allocating),
+  theta-server's live sessions (`THETA_LIVE_*`), the referee's `THETA_MEM_GB`. The enumerated preflop engine and FGS
+  have no estimate and no limit yet. Splitting work into jobs is still by hand (CLAUDE.md: jobs x threads, 16-bit
+  storage), now with `THETA_THREADS` / `THETA_MEMORY_MB` per job.
 
 ### GPU
 
@@ -278,8 +284,8 @@ pie-rs claimed bit-identical results on every platform. What holds in theta:
    AMD Excavator/Zen 2015+; not some Atom / Pentium / Celeron), or detect at run time (`is_x86_feature_detected!("fma")` with
    `#[target_feature(enable = "fma,avx2")]` copies of the hot postflop loop). The baseline build calls libc
    `fmaf` for every `mul_add`. The results are the same either way.
-4. **mimalloc in theta-upi** (one `#[global_allocator]` line, as in theta-cli / theta-server).
-5. **One `THETA_THREADS` / `THETA_MEMORY` setting** read in theta-core (table above).
+4. ~~mimalloc in theta-upi~~ (done: `crates/theta-upi/src/main.rs`).
+5. ~~One `THETA_THREADS` / `THETA_MEMORY_MB` setting~~ (done 2026-12-14: `theta_core::resources`, table above).
 6. **Metal** for the postflop DCFR loops (GPU section), checked against the CPU engine by theta-check.
 7. **Linux huge pages for big postflop trees.** `madvise(MADV_HUGEPAGE)` on the regret and strategy arrays (or
    mimalloc's `MIMALLOC_ALLOW_LARGE_OS_PAGES=1`) cuts TLB misses on trees of several GB. macOS has no
@@ -306,7 +312,7 @@ Found by the platform stream; the fixes belong to the streams that own the files
    `temp_dir().join("theta-missing-dir/out.dat")`. The expected error text then comes from Windows
    (`c_strerror` of `ERROR_PATH_NOT_FOUND` = 3, which `strerror(3)` in the MSVC runtime renders as "No such
    process"): compare with the same `c_strerror(&io)` call, as the test already does.
-3. **No mimalloc in theta-upi** (`crates/theta-upi/src/main.rs`): add the two lines theta-cli has.
+3. ~~No mimalloc in theta-upi~~ (done).
 4. **System libm in hot or result-relevant code**: `theta-postflop/src/solver.rs` `powf` (engine stream),
    `theta-api/src/gui/mttstacks.rs` `ln`/`sin`/`cos` (api stream). See "Floating point". `mtt_de.rs` is
    theta-core (platform stream) and left as is for speed (Possible improvements, 1).

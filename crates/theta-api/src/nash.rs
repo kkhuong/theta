@@ -350,6 +350,10 @@ pub struct NashArgs {
     /// Monte Carlo: worker threads; 1 gives a repeatable run, 0 uses every core.
     #[serde(default)]
     threads: usize,
+    /// Monte Carlo: refuse a tree that needs more than this many MB (default: THETA_MEMORY_MB, else
+    /// half the memory available).
+    #[serde(default)]
+    memory_mb: Option<u64>,
     #[serde(default)]
     sampling: SamplingArg,
     /// Monte Carlo: start the generator from this exact state (needs threads = 1).
@@ -1501,7 +1505,11 @@ fn nash_schema() -> Value {
             },
             "threads": {
                 "type": "integer", "default": 0, "minimum": 0,
-                "description": "Monte Carlo: worker threads. 0 uses every core; 1 makes a run repeatable for a given seed."
+                "description": "Worker threads (Monte Carlo sampling, end valuation, FGS, DE-ICM). 0: THETA_THREADS, else every core; 1 makes a Monte Carlo run repeatable for a given seed."
+            },
+            "memory_mb": {
+                "type": "integer", "minimum": 0,
+                "description": "Monte Carlo: refuse a tree that needs more than this many MB, before building it (default: THETA_MEMORY_MB, else half the memory available)."
             },
             "sampling": {
                 "enum": ["plain", "explore", "pruned"], "default": "pruned",
@@ -1770,6 +1778,8 @@ fn describe(edge: &[theta_core::betting::Action], strategy: &[f64], classes: boo
 struct McOptions {
     iterations: u64,
     threads: usize,
+    /// Refuse a tree above this many MB ([`theta_core::resources::check_memory`]).
+    memory_mb: Option<u64>,
     sampling: SamplingArg,
     rng_state: Option<[u64; 4]>,
     seed: u64,
@@ -2131,6 +2141,7 @@ impl LoadArgs {
         Ok(McOptions {
             iterations: self.iterations,
             threads: self.threads,
+            memory_mb: None,
             sampling: self.sampling,
             rng_state: self.rng_state,
             seed: self.seed,
@@ -2254,13 +2265,14 @@ fn run_monte_carlo(
         settings["engine"]["configuration"] = configuration;
     }
     let rng = mc_rng(a)?;
+    let stores = McSolver::whole_hand_stores();
+    let sizes = tree_sizes(a, &setup, max_active, rules, postflop, a.check, &*abstraction, &[], stores);
     if a.estimate_only.is_some() {
-        let stores = McSolver::whole_hand_stores();
-        let sizes = tree_sizes(a, &setup, max_active, rules, postflop, a.check, &*abstraction, &[], stores);
         rules_error(script)?;
         let (size, own) = sizes?;
         return Ok(with_time_estimate(a, setup.players(), size_output(&size, &own, &theta_core::mc::memory::tables(&model, &*abstraction)?)));
     }
+    check_mc_memory(a, sizes, &theta_core::mc::memory::tables(&model, &*abstraction)?)?;
     let solver =
         McSolver::with_postflop(setup, model, max_active, rules, postflop, a.check, abstraction, mc_sampling(a.sampling), rng);
     // A tree built with an error is some other tree: the error comes first.
@@ -2369,12 +2381,13 @@ fn run_subtree_given(
     settings::write_bucket_counts(&mut settings, &set, n);
     let stores = McSolver::subtree_stores([169, set.num_buckets(1), set.num_buckets(2), set.num_buckets(3)]);
     let subtree = settings::subtree_of(&settings, n)?.ok_or("no subtree")?;
+    let sizes = tree_sizes(a, &setup, max_active, rules, postflop, check, &set, &start, stores);
     if a.estimate_only.is_some() {
-        let sizes = tree_sizes(a, &setup, max_active, rules, postflop, check, &set, &start, stores);
         rules_error(script)?;
         let (size, own) = sizes?;
         return Ok(with_time_estimate(a, setup.players(), size_output(&size, &own, &theta_core::mc::memory::tables(&model, &set)?)));
     }
+    check_mc_memory(a, sizes, &theta_core::mc::memory::tables(&model, &set)?)?;
     let view = SubtreeView::new(set.clone(), &subtree, runout)?;
     let solver = McSolver::with_subtree(
         setup,
@@ -2540,6 +2553,20 @@ fn planned_locks(a: &McOptions, index: usize, path: &[theta_core::betting::Actio
     theta_core::mc::PlannedLocks { locked_actions: actions.len(), frequency_lock }
 }
 
+/// Refuses a Monte Carlo tree whose predicted size (tree and lookup tables, exact to the
+/// allocation) is above the memory limit ([`theta_core::resources::check_memory`]), before it is
+/// built. A tree that could not be sized is left to the build, which reports the problem itself.
+fn check_mc_memory(
+    a: &McOptions,
+    sizes: Result<(theta_core::mc::TreeSize, theta_core::mc::OwnSize), String>,
+    tables: &[theta_core::mc::memory::Table],
+) -> Result<(), String> {
+    let Ok((_, own)) = sizes else { return Ok(()) };
+    let bytes = own.total_bytes() + tables.iter().map(|t| t.bytes).sum::<u64>();
+    theta_core::resources::check_memory("this Monte Carlo tree", bytes, a.memory_mb)
+        .map_err(|e| format!("{e} (estimate_only: true shows the size by street)"))
+}
+
 /// [`theta_core::mc::McSolver::tree_sizes`] with the caller's cancel flag and
 /// the locks of the run, for trees of at most `estimate_limit` nodes (a
 /// hundred million unless the caller says otherwise; 0: of any size).
@@ -2617,8 +2644,9 @@ fn memory_json(size: &theta_core::mc::TreeSize, own: &theta_core::mc::OwnSize, m
 fn with_time_estimate(a: &McOptions, players: usize, mut out: Output) -> Output {
     let bytes = out.json["memory"]["total"]["bytes"].as_u64().unwrap_or(0);
     let ram = theta_upi::theta_postflop::estimate::physical_memory();
-    let limit = ram.map(|r| r / 2);
-    let threads = if a.threads == 0 { std::thread::available_parallelism().map_or(1, |n| n.get()) } else { a.threads };
+    // The limit a run enforces ([`check_mc_memory`]).
+    let limit = theta_core::resources::memory_limit(a.memory_mb);
+    let threads = theta_core::resources::resolve_threads(a.threads);
     let speedup = 1.0 + (threads.min(11).max(1) - 1) as f64 * 0.55;
     let cpu = a.iterations as f64 / 175_000.0 * (players.max(2) as f64 / 2.0);
     let secs = cpu / speedup;
@@ -2695,8 +2723,7 @@ fn sample_monte_carlo(a: &McOptions, solver: &mut theta_core::mc::McSolver, sett
     let sample = |solver: &mut theta_core::mc::McSolver, deals: u64| match a.threads {
         _ if deals == 0 => {}
         1 => solver.run(deals),
-        0 => solver.run_parallel(deals, std::thread::available_parallelism().map_or(1, |t| t.get()), a.seed),
-        t => solver.run_parallel(deals, t, a.seed),
+        t => solver.run_parallel(deals, theta_core::resources::resolve_threads(t), a.seed),
     };
     if !a.locks.is_empty() || !a.frequency_locks.is_empty() {
         sample(&mut *solver, a.lock_after);
@@ -2856,7 +2883,7 @@ where
     R: Send,
 {
     use std::sync::atomic::{AtomicUsize, Ordering};
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(items.len() / 64).max(1);
+    let threads = theta_core::resources::threads().min(items.len() / 64).max(1);
     if threads <= 1 {
         return items.iter().map(|&item| make(item)).collect();
     }
@@ -3082,6 +3109,7 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
         let options = McOptions {
             iterations: a.iterations.unwrap_or(1_000_000) as u64,
             threads: a.threads,
+            memory_mb: a.memory_mb,
             sampling: a.sampling,
             rng_state: a.rng_state,
             seed: a.seed,

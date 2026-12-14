@@ -185,34 +185,10 @@ fn estimate_built(built: &crate::tree::Built, hands: &[Vec<u16>], payoff: &Payof
     }
 }
 
-/// A safe default memory limit for one solve: half of the available memory on Linux, a quarter of the
-/// physical memory on macOS, 4 GB elsewhere.
+/// The default memory limit of one solve: theta's memory setting (`THETA_MEMORY_MB`, else half the
+/// memory available now, [`theta_core::resources::default_memory_limit`]), 4 GB where unknown.
 pub fn default_memory_limit() -> usize {
-    #[cfg(target_os = "linux")]
-    {
-        if let Ok(t) = std::fs::read_to_string("/proc/meminfo") {
-            for line in t.lines() {
-                if let Some(rest) = line.strip_prefix("MemAvailable:") {
-                    if let Some(kb) = rest.split_whitespace().next().and_then(|x| x.parse::<usize>().ok()) {
-                        return kb * 1024 / 2;
-                    }
-                }
-            }
-        }
-    }
-    #[cfg(target_os = "macos")]
-    {
-        extern "C" {
-            fn sysctlbyname(name: *const std::ffi::c_char, oldp: *mut std::ffi::c_void, oldlenp: *mut usize, newp: *mut std::ffi::c_void, newlen: usize) -> i32;
-        }
-        let mut mem: u64 = 0;
-        let mut len = std::mem::size_of::<u64>();
-        let name = c"hw.memsize";
-        if unsafe { sysctlbyname(name.as_ptr(), &mut mem as *mut u64 as *mut _, &mut len, std::ptr::null_mut(), 0) } == 0 && mem > 0 {
-            return (mem / 4) as usize;
-        }
-    }
-    4 << 30
+    theta_core::resources::default_memory_limit().map_or(4 << 30, |b| b as usize)
 }
 
 pub struct Game {

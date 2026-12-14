@@ -1,0 +1,59 @@
+//! `McSolver::run_parallel` hands out deals in batches from a shared counter. On one thread it
+//! must deal exactly what `run` deals with the same generator (the run is repeatable); on several
+//! it must deal exactly the number of hands asked for.
+
+use theta_core::betting::HandSetup;
+use theta_core::hands::NUM_CLASSES;
+use theta_core::mc::{McSolver, Rng, Sampling};
+use theta_core::nash::EquityModel;
+use theta_core::tree::TreeRules;
+
+fn push_fold(rng: Rng) -> McSolver {
+    let setup = HandSetup::new(vec![100_000, 80_000, 120_000], 10_000, 5_000, 1_000);
+    McSolver::new(setup, EquityModel::ChipEv { rake: None }, 3, &TreeRules::PushFold, Sampling::Pruned, rng).unwrap()
+}
+
+fn bits(mc: &McSolver) -> Vec<u64> {
+    let mut out: Vec<u64> = mc.ev_sum().iter().map(|v| v.to_bits()).collect();
+    for node in &mc.nodes {
+        if let Some(decision) = node.decision() {
+            for bucket in 0..NUM_CLASSES {
+                out.extend(decision.average(bucket).iter().map(|v| v.to_bits()));
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn one_thread_is_the_sequential_run() {
+    let seed = 42;
+    // Not a multiple of the batch, so the last batch is a partial one.
+    let deals = 25_000 + 333;
+    let mut parallel = push_fold(Rng::new([1, 2, 3, 4]));
+    parallel.run_parallel(deals, 1, seed);
+    let mut sequential = push_fold(Rng::for_worker(seed, 0));
+    sequential.run(deals);
+    assert_eq!(parallel.iterations, deals);
+    assert_eq!(bits(&parallel), bits(&sequential));
+    // And again: the same bits.
+    let mut again = push_fold(Rng::new([1, 2, 3, 4]));
+    again.run_parallel(deals, 1, seed);
+    assert_eq!(bits(&parallel), bits(&again));
+}
+
+#[test]
+fn several_threads_deal_every_hand_once() {
+    for (deals, threads) in [(0, 4), (10, 4), (1_024, 3), (50_000 + 7, 4), (3_000, 64)] {
+        let mut mc = push_fold(Rng::new([1, 2, 3, 4]));
+        mc.run_parallel(deals, threads, 7);
+        assert_eq!(mc.iterations, deals);
+        // Chip EV is zero-sum: every dealt hand adds the same total (the stacks) to the EV sums.
+        let mut one = push_fold(Rng::new([1, 2, 3, 4]));
+        one.run(1);
+        let per_deal: f64 = one.ev_sum().iter().sum();
+        let total: f64 = mc.ev_sum().iter().sum();
+        let stacks = per_deal * deals as f64;
+        assert!((total - stacks).abs() <= 1e-6 * stacks.max(1.0), "{deals} deals on {threads} threads: {total} vs {stacks}");
+    }
+}

@@ -12,7 +12,12 @@ static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 use serde_json::{json, Value};
 
 #[derive(Parser)]
-#[command(name = "theta", about = "theta, an open-source poker solver: preflop, ICM and FGS (an HRC 4.1 port) and exact heads-up postflop (Pio-style)")]
+#[command(
+    name = "theta",
+    about = "theta, an open-source poker solver: preflop, ICM and FGS (an HRC 4.1 port) and exact heads-up postflop (Pio-style)",
+    after_help = "Environment: THETA_THREADS (default threads for --threads 0; unset: every core), THETA_MEMORY_MB (default memory \
+                  limit; unset: half the memory available), THETA_DATA_DIR (data tables)."
+)]
 struct Cli {
     /// Print a JSON object instead of text.
     #[arg(long, global = true)]
@@ -103,7 +108,7 @@ enum Command {
         /// Deals to sample on top of what the file has.
         #[arg(long, default_value_t = 0)]
         iterations: u64,
-        /// 1 gives a repeatable run, 0 uses every core.
+        /// 1 gives a repeatable run, 0 = THETA_THREADS, else every core.
         #[arg(long, default_value_t = 0)]
         threads: usize,
         #[arg(long, value_parser = ["plain", "explore", "pruned"], default_value = "pruned")]
@@ -164,6 +169,7 @@ enum Command {
         abstraction: Option<String>,
         #[arg(long)]
         iterations: Option<u64>,
+        /// 1 gives a repeatable run, 0 = THETA_THREADS, else every core.
         #[arg(long, default_value_t = 0)]
         threads: usize,
         #[arg(long, value_parser = ["plain", "explore", "pruned"], default_value = "pruned")]
@@ -261,7 +267,7 @@ enum Command {
         /// Exact generator state for the first file, four integers.
         #[arg(long, value_delimiter = ',')]
         rng_state: Vec<u64>,
-        /// Threads that play and write whole files; 0 = all cores. The output does not depend on it.
+        /// Threads that play and write whole files; 0 = THETA_THREADS, else all cores. The output does not depend on it.
         #[arg(long, default_value_t = 0)]
         threads: usize,
         /// Number of the first hand (default: from the clock, as HRC).
@@ -298,7 +304,7 @@ enum Command {
         /// Exact xoshiro256** state (four numbers), to reproduce a run of HRC's classes.
         #[arg(long, value_delimiter = ',')]
         rng_state: Vec<u64>,
-        /// Threads, each with its own random stream; 0 = all cores, 1 = the run that reproduces HRC's.
+        /// Threads, each with its own random stream; 0 = THETA_THREADS, else all cores; 1 = the run that reproduces HRC's.
         #[arg(long, default_value_t = 1)]
         threads: usize,
         /// Seat (0 = first to act) whose results and statistics are shown; default: the player to act.
@@ -329,7 +335,7 @@ enum Command {
         /// Exact xoshiro256** state (four numbers), to reproduce a run of HRC's classes.
         #[arg(long, value_delimiter = ',')]
         rng_state: Vec<u64>,
-        /// Threads, each with its own random stream; 0 = all cores, 1 = the run that reproduces HRC's.
+        /// Threads, each with its own random stream; 0 = THETA_THREADS, else all cores; 1 = the run that reproduces HRC's.
         #[arg(long, default_value_t = 1)]
         threads: usize,
     },
@@ -506,9 +512,10 @@ enum PostflopAction {
         accuracy: f64,
         #[arg(long, default_value_t = 1000)]
         max_iterations: u64,
-        /// 0: every core.
+        /// 0: THETA_THREADS, else every core.
         #[arg(long, default_value_t = 0)]
         threads: u32,
+        /// Refuse a tree above this many MB (default: THETA_MEMORY_MB, else half the memory available).
         #[arg(long)]
         memory_mb: Option<f64>,
         /// Save the tree (.cfr) and its settings (.cfr.theta.json).
@@ -794,9 +801,14 @@ struct NashArgs {
     /// enumerated (exact, at most three players per pot) or mc (Monte Carlo CFR, any number).
     #[arg(long, value_parser = ["enumerated", "mc"], default_value = "enumerated")]
     engine: String,
-    /// With --engine mc: worker threads; 0 = all cores, 1 = repeatable.
+    /// Worker threads for everything the solve runs in parallel (Monte Carlo sampling, end
+    /// valuation, FGS, DE-ICM); 0 = THETA_THREADS, else all cores; 1 = repeatable Monte Carlo.
     #[arg(long, default_value_t = 0)]
     threads: usize,
+    /// With --engine mc: refuse a tree that needs more than this many MB (default: THETA_MEMORY_MB,
+    /// else half the memory available).
+    #[arg(long)]
+    memory_mb: Option<u64>,
     /// With --engine mc: plain, explore or pruned sampling.
     #[arg(long, value_parser = ["plain", "explore", "pruned"], default_value = "pruned")]
     sampling: String,
@@ -1134,6 +1146,7 @@ fn nash_arguments(a: &NashArgs) -> Result<Value, String> {
     let mut arguments = json!({
         "engine": if a.engine == "mc" { "monte_carlo" } else { "enumerated" },
         "threads": a.threads,
+        "memory_mb": a.memory_mb,
         "sampling": a.sampling,
         "tree": tree,
         "postflop": postflop,

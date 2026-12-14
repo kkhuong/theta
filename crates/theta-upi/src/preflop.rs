@@ -17,6 +17,8 @@ pub struct PfNode {
     pub pot: [u16; POTS],
     pub nchild: u16,
     pub width: u16,
+    /// The byte at `+0x27` (2 in every node Pio builds); kept for the layout, read by the tests.
+    #[allow(dead_code)]
     pub byte27: u8,
     /// Qword at `+0x18`. The schematic leaves it 0.
     pub flags: u64,

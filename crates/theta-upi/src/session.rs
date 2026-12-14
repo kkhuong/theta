@@ -32,9 +32,9 @@ use theta_postflop::cards::{
 use theta_postflop::equity::equity_vs;
 use theta_postflop::eval::river_lock_scatter;
 use theta_postflop::iso::{dealt_card, image_card, iso_profile, scatter_lock_bytes, scatter_range};
-use theta_postflop::pio_mem::{
-    decision_bytes, hand_width, rebuild_extra, rebuild_flag, root_bytes, tree_bytes,
-};
+#[cfg(test)]
+use theta_postflop::pio_mem::decision_bytes;
+use theta_postflop::pio_mem::{hand_width, rebuild_extra, rebuild_flag, root_bytes, tree_bytes};
 use theta_postflop::range::Range;
 use theta_postflop::solver::{
     average, original_pio_set_equal_tree, pio_cfr_set_equal_tree, v4_set_equal_tree,
@@ -394,9 +394,12 @@ pub struct Session {
 
 impl Session {
     pub fn new() -> Self {
-        let threads = thread::available_parallelism()
-            .map(|n| n.get() as i32)
-            .unwrap_or(1);
+        // theta's thread setting (THETA_THREADS, as theta_core::resources reads it), else every core.
+        let threads = std::env::var("THETA_THREADS")
+            .ok()
+            .and_then(|v| v.trim().parse::<i32>().ok())
+            .filter(|&n| n > 0)
+            .unwrap_or_else(|| thread::available_parallelism().map(|n| n.get() as i32).unwrap_or(1));
         Session {
             cfg: TreeConfig::default(),
             ranges: Default::default(),

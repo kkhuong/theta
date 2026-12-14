@@ -196,7 +196,7 @@ pub fn start(name: &str, args: Value) -> Result<u64, String> {
     let (cancel, progress, outcome) = (job.cancel.clone(), job.progress.clone(), job.outcome.clone());
     jobs().lock().unwrap().insert(id, job);
     let name = name.to_string();
-    let spawned = std::thread::Builder::new().name(format!("pie-job-{id}")).spawn(move || {
+    let spawned = std::thread::Builder::new().name(format!("theta-job-{id}")).spawn(move || {
         let control =
             Control { cancel, progress: Some(Arc::new(move |p: &Value| *progress.lock().unwrap() = Some(p.clone()))) };
         let run = std::panic::AssertUnwindSafe(|| call_with(&name, &args, control));
