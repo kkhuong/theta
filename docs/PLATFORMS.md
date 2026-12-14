@@ -150,7 +150,10 @@ cores: `sysctl hw.perflevel1.l2cachesize`), so it does perhaps half a P core's w
 here). `theta_core::sysinfo::performance_cores()` reports the P cores.
 Work handed out from a shared counter (theta-core, including Monte Carlo since 2026-12-14) and rayon's work
 stealing (theta-postflop) use both kinds fully. Before, `McSolver::run_parallel` gave every thread 1/11 of the
-deals and the P cores waited for the E cores; measurements in `results/perf2_2026-12-14.md`.
+deals; measured on an idle M3 Pro that cost only ~3% (macOS moves threads between P and E cores, so equal shares
+finish within 0.2-0.3 s of each other), not the ~30% estimated earlier. The E cores add about 40-50% to the P cores'
+Monte Carlo throughput (5 threads 9.5-11 s, 11 threads 6.8-7.3 s for 5M deals of an 8-max tree):
+`results/perf2_2026-12-14.md`.
 
 ### SIMD
 
@@ -273,8 +276,8 @@ pie-rs claimed bit-identical results on every platform. What holds in theta:
    system-libm speed): a correctly rounded result is the same on every machine by definition. The postflop `powf`
    runs once per iteration, so `libm::pow` costs nothing there.
 2. ~~Use the P cores and the E cores fully in Monte Carlo~~ (done 2026-12-14: `McSolver::run_parallel` hands out
-   1024 deals at a time from an atomic counter; one thread deals exactly what it dealt before. Measurements in
-   `results/perf2_2026-12-14.md`).
+   1024 deals at a time from an atomic counter; one thread deals exactly what it dealt before. Gain about 3%, not
+   30%: macOS already rotates threads over both core kinds. Measurements in `results/perf2_2026-12-14.md`).
 3. **x86_64 release builds with FMA.** Ship x86_64 binaries built with `-C target-cpu=x86-64-v3` (Intel Haswell 2013+,
    AMD Excavator/Zen 2015+; not some Atom / Pentium / Celeron), or detect at run time (`is_x86_feature_detected!("fma")` with
    `#[target_feature(enable = "fma,avx2")]` copies of the hot postflop loop). The baseline build calls libc
