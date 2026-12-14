@@ -40,3 +40,16 @@ MCP (AI agents are the main users). README with notes, trade-offs, assumptions.
 - 05:00 documentation rule (Kevin): docs/USAGE.md task guide, docs/reference/* (pie README split), scripts/check-docs.sh; every stream documents its features.
 - 05:10 range editor (Kevin) and node locking pre+postflop+multiway (Kevin): gui, api, engine, multiway briefed.
 - 06:30 all of W1-W6 done; full suite 808 passed / 0 failed; 20bb Octopi check done (theta = pie within noise). New: W7 realize (exact postflop values into preflop: equity-realization tables from theta-postflop/multiway, iterated), W8 perf (MC work-stealing for P/E cores, one threads/memory setting, clean-up).
+
+## Morning summary (2026-12-14, 09:00)
+
+- Built tonight: one AGPL codebase from pie-rs + hiros-rs (+ postflop-solver techniques); postflop in API/CLI/HTTP/MCP;
+  fast postflop engine (K72r 224 s vs postflop-solver 328 s, same value); ICM/KO/PKO/MTT/FGS/satellite payoffs
+  postflop; rake + Washington caps everywhere; node locks pre/postflop/multiway; exact 3-way postflop; milestone
+  satellites; GTO Wizard range import; estimates before runs; one threads/memory setting; new GUI app (range viewer,
+  range editor, preflop and postflop study); usage docs + docs check; CI workflow; release channel config.
+- Tests: 817 passed, 0 failed (`cargo test --release --workspace --exclude theta-check`); theta-check PASS on five spots.
+- 20bb ChipEV vs Octopi/GTOW: theta = pie within Monte Carlo noise (results/octopi20_2026-12-14).
+- Experimental: exact postflop realization in preflop moves the blinds the wrong way so far (results/realize_2026-12-14).
+- Open: visual pass of the GUI (no browser tonight); first public release (repo kkhuong/theta not created); Linux test
+  counts with the final tree (CI); ~200 MB of profiler logs in pushed history (rewrite needs a force push: Kevin's call).

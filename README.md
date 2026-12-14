@@ -11,10 +11,11 @@ theta merges the code of three solvers into one program:
 
 Licence: AGPL-3.0-or-later.
 
-> Status (2026-12-14): under active development; not yet released. Working: preflop, ICM, FGS, bounties, satellites
-> and cash rake (from pie-rs); exact heads-up postflop with ICM, bounties, rake, bet caps and node locks; exact 3-way
-> postflop (river and turn); the new GUI; estimates before solves. Still in progress: speed tuning, 3-way flops,
-> a visual review of the GUI.
+> Status (2026-12-14): under active development; not yet released. Working and tested (817 tests): preflop, ICM,
+> FGS, bounties, satellites (including milestone), cash rake and bet caps; exact heads-up postflop, faster than
+> postflop-solver on its K72r flop benchmark (224 s vs 328 s), with ICM, bounties, rake, caps and node locks; exact
+> 3-way postflop (river and turn; small flops); the new GUI; estimates before solves; one threads/memory setting.
+> In progress: exact postflop inside the preflop solver (experimental), 3-way flops, a visual review of the GUI.
 
 ## Install
 
