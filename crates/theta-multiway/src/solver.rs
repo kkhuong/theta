@@ -159,7 +159,12 @@ fn estimate_built(built: &crate::tree::Built, hands: &[Vec<u16>], payoff: &Payof
                         // Semi-separable path (`showdown::semi`): ~3x the fast path per hand (calibrated on turn_srp3_icm).
                         nh[trav] * 150.0 + opp * 6.0
                     }
-                } else if n >= 4 && t.active >= 2 {
+                } else if n >= 4 && chip {
+                    // `showdown::four`: the 3-player fast path once per hand of the smallest opponent range (x3 classes).
+                    let nl = (0..n).filter(|&p| p != trav).map(|p| nh[p]).fold(f64::MAX, f64::min);
+                    // Calibrated on river_limp4 (measured 0.4x the plain count: zero reaches are skipped).
+                    0.4 * nl * if t.active >= 2 { 3.0 } else { 1.0 } * (nh[trav] * 52.0 + opp * 3.0)
+                } else if n >= 4 {
                     nh[trav] * hands.iter().enumerate().filter(|(p, _)| *p != trav).map(|(_, h)| h.len() as f64).product::<f64>() * 0.3
                 } else {
                     nh[trav] * 52.0 + opp * 3.0

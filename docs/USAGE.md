@@ -197,13 +197,13 @@ when to stop. The result has a `handle`: the solved tree stays in memory (server
         "table":{"stacks":[100,100],"other_stacks":[150]}}'
 
   On that bubble IP calls the all-in clearly less than under chip EV, a knockout bounty of 0 is the same as ICM, and a
-  40 bounty makes IP call wider (tested in `crates/theta-api/tests/postflop_solver.rs`). Node EVs (`postflop_node`)
-  are still chip EVs under a tournament model (`ev_units: "chips"`); game values, gains and strategies are the
-  model's (`units: "payouts"`). Exploitability is then reported as a % of `pot_value`, what the pot is worth in $
+  40 bounty makes IP call wider (tested in `crates/theta-api/tests/postflop_solver.rs`). Node, action and hand EVs
+  (`postflop_node`) are in the model's units too (`ev_units: "payout"`), like game values, gains and strategies
+  (`units: "payouts"`). Exploitability is then reported as a % of `pot_value`, what the pot is worth in $
   (half of each player's value of winning it over losing it), and `accuracy` stops on that.
-- **Whole chips:** the engine puts whole chips in the pot (Pio's convention). With a small pot a size moves (75% of a
-  pot of 10 is played as 8 chips, 80%); the result's `warnings` says so. Give amounts in smaller units (pot 1000 and
-  stack 2000 instead of 10 and 20) for exact sizes.
+- **Exact sizes:** Pio puts whole chips in the pot. theta does too while that keeps every size within 3%; otherwise
+  (small pots in bb, e.g. 75% of a pot of 10) it builds the tree in hundredths of a chip, so the bet is 7.50 and its
+  token `b7.50`.
 - **Rake and live caps:** `rake: {fraction, cap, type}` (a postflop pot is always raked, fold or showdown),
   `caps: {max_bet, max_bet_total, max_raises_per_street, bet_increment, min_bet}` (theta-core's semantics: sizes above
   a cap become the cap, all-in only within it) and `cash: "wa-1-3"` / `"wa-3-5-10"` as in section 7.
@@ -261,8 +261,7 @@ refused.
 navigation; being reworked by the GUI stream).
 
 Accuracy: solves stop at a target exploitability: % of the pot under chip EV (zero-sum), % of the two players'
-equity under a tournament model (general-sum; each player's `gain` too). Known limits: node EVs are chip EVs under a
-tournament model; Pio's own `set_icm` / `set_icm_point` UPI commands are not ported (use `equity`); saved `.cfr` files
+equity under a tournament model (general-sum; each player's `gain` too). Known limits: Pio's own `set_icm` / `set_icm_point` UPI commands are not ported (use `equity`); saved `.cfr` files
 store 16-bit strategies and load only with the settings they were built with (theta's `.theta.json`, or the same UPI
 settings before `load_tree`); a `.cfr` does not record tournament payoffs or strategy locks (`resolve: true` rebuilds
 from the settings, payoffs included, not locks).
@@ -277,7 +276,7 @@ bounties) with per-player exploitability.
 
 ## 10. Multiway postflop solving
 
-Exact-cards postflop solving for 3-way pots (2-way and 4-way work too; 4-way only with small ranges): crate
+Exact-cards postflop solving for 3-way pots (2-way and 4-way work too; 4-way ICM only with small ranges): crate
 `theta-multiway` ([its README](../crates/theta-multiway/README.md) has the full schema, algorithm and limits). No card
 abstraction: every combo is its own hand and card removal between all players (folded ones included) is exact.
 Unequal stacks with side pots, rake, live bet caps, node locks, and every payout model of section 6 (ChipEV, ICM, MTT
@@ -331,8 +330,8 @@ player's best-response gain 0.14 / 0.20 / 0.29 % of the pot.
   RAM on macOS, half the available memory on Linux; a solve over it is refused before allocating, with the estimate),
   `compress` (16-bit regrets and strategy sums, half the memory; `"auto"` by default: used only when f32 won't fit).
 - **Estimate first:** `"estimate_only": true` returns `nodes`, `bytes` / `memory_mb`, `fits_in_memory` and `est_seconds`
-  without solving. The turn benchmark (`results/multiway_2026-12-14/turn_srp3.json`): 26,169 nodes, 49 MB, about 5 s CPU per iteration; a flop spot with one bet size
-  and ~40 combos per player: 1.8 M nodes, ~1 GB.
+  without solving. The turn benchmark (`results/multiway_2026-12-14/turn_srp3.json`): 26,169 nodes, 49 MB, about 5 s CPU per iteration; a rainbow flop with one bet size
+  (1.8 M nodes): 0.75 GB with ~40 combos per player, 0.93 GB in 16-bit with ~110 (about 100 CPU s per iteration).
 - **Output:** per player `ev` (chip EV: net chips, final stack minus the stack at the flop), `best_response_gain`
   (and `_pct_pot`), optional `hand_evs`; `nodes`: every first-street decision with `frequencies` (weighted by the
   acting player's range at that node) and `range_combos`, and at depth < `detail_depth` per-combo `strategy` and `hand_ev`,
@@ -347,9 +346,10 @@ for all three (a few tenths of a percent of the pot) mean nobody can profit much
 equilibrium. A gain that stays high while iterating means the solution is not a Nash equilibrium for that player;
 treat its strategy with care. The gain does not measure what two players could gain by colluding.
 
-Limits: turn trees are ~45x a river tree and flop trees ~2000x (flop only with one size and narrow ranges); ICM solves
-take about 1.4x the CPU of chip EV; suit-isomorphic cards are solved once (`isomorphism`, on by default, off with locks); 4-way pots use a brute-force showdown
-(small ranges only). Benchmarks: `results/multiway_2026-12-14.md`.
+Limits: turn trees are ~45x a river tree and flop trees ~2000x (flops: one bet size, ranges up to ~100 combos each,
+about 1 GB and 15 minutes for 40 iterations, max gain ~1.2% of the pot by then); ICM solves
+take about 1.4x the CPU of chip EV; suit-isomorphic cards are solved once (`isomorphism`, on by default, off with locks); 4-way chip-EV pots use an exact
+conditioned showdown (a 4-way river with 90-470 combos per player: 40 s for 100 iterations), 4-way ICM a brute-force one (small ranges only). Benchmarks: `results/multiway_2026-12-14.md`.
 
 ## 11. GTO Wizard ranges
 

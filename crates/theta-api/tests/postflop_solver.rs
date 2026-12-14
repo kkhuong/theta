@@ -229,7 +229,10 @@ fn cash_presets_equity_models_and_satellites() {
     call("postflop_close", json!({"handle": capped["handle"]}));
     let mut args = river();
     args["equity"] = json!({"model": "satellite", "seats": 1, "seat_value": 100, "milestone": {"target": 5000}});
-    assert!(theta_api::call("postflop_solve", &args).unwrap_err().contains("milestone satellites: coming"));
+    // Milestone satellites value the river like any payout model (a stack at the target wins a seat).
+    let m = call("postflop_solve", args);
+    assert_eq!(m["units"], "payouts");
+    call("postflop_close", json!({"handle": m["handle"]}));
 }
 
 #[test]
@@ -399,8 +402,8 @@ fn nash_monte_carlo_estimate_has_time() {
     assert_eq!(est["fits_in_memory"], true);
 }
 
-/// Under ICM the stop rule and the reported % use the $ value of the pot, and a size that the
-/// engine's whole chips move is reported.
+/// Under ICM the stop rule and the reported % use the $ value of the pot, node EVs are in $, and
+/// sizes that whole chips would move are played exactly.
 #[test]
 fn icm_units_and_rounding() {
     let r = call("postflop_solve", json!({"board": "Kh7d2c5s9h", "pot": 10, "stack": 20,
@@ -412,8 +415,12 @@ fn icm_units_and_rounding() {
     assert!(pv > 1.0 && pv < 20.0, "{pv}");
     assert!((f(&r["exploitability_pct"]) - f(&r["exploitability"]) / pv * 100.0).abs() < 1e-9);
     assert!(f(&r["exploitability_pct"]) <= 0.5 || r["iterations"] == 2000, "{r}");
-    let w = r["warnings"].as_array().unwrap();
-    assert!(w.iter().any(|w| w.as_str().unwrap().contains("whole chips")), "{w:?}");
-    assert_eq!(r["root"]["ev_units"], "chips");
+    // 75% of a 10-chip pot is played exactly (the tree is built in hundredths of a chip).
+    let tokens: Vec<&str> = r["root"]["actions"].as_array().unwrap().iter().map(|a| a["token"].as_str().unwrap()).collect();
+    assert!(tokens.contains(&"b7.50"), "{tokens:?}");
+    // Node and action EVs are in the game's units under ICM.
+    assert_eq!(r["root"]["ev_units"], "payout");
+    let root_ev = f(&r["root"]["players"]["oop"]["ev"]);
+    assert!((root_ev - f(&r["game_value"]["oop"])).abs() < 0.05, "{root_ev} vs {}", r["game_value"]);
     call("postflop_close", json!({"handle": r["handle"]}));
 }

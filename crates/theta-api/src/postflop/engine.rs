@@ -183,6 +183,12 @@ impl Engine {
         tp::estimate::estimate(&cfg, self.session.ranges(), threads, target_pct)
     }
 
+    /// The smallest chip amount bets are rounded to for the next `build_tree` (1: whole chips,
+    /// as Pio; 0.01 keeps sizes of small pots exact).
+    pub fn set_chip_unit(&mut self, unit: f64) {
+        self.session.tree_config_mut().chip_unit = unit;
+    }
+
     /// Live bet caps for the next `build_tree`.
     pub fn set_caps(&mut self, caps: StreetCaps) {
         self.session.tree_config_mut().caps = caps;
@@ -257,6 +263,22 @@ impl Engine {
                 }
             }
             g.lock_strategy(path, &st, Some(&m))
+        })?
+    }
+
+    /// Each hand's EV at `path` for `player`, in the payoff's units (chips, or $ under ICM and
+    /// bounties), and its weight (reach x matchups), both in Pio's 1326-hand order; NaN / 0 for
+    /// hands not in the range.
+    pub fn node_evs(&self, path: &str, player: usize) -> Result<(Vec<f64>, Vec<f64>), String> {
+        self.game(|g| {
+            let (ev, w) = g.node_hand_evs(path, player)?;
+            let mut out = (vec![f64::NAN; NUM_COMBOS], vec![0.0; NUM_COMBOS]);
+            for (h, &(c1, c2)) in g.t.hands[player].iter().enumerate() {
+                let i = tp::cards::combo_index(c1, c2);
+                out.0[i] = ev[h];
+                out.1[i] = w[h];
+            }
+            Ok(out)
         })?
     }
 

@@ -1,0 +1,11 @@
+{"board": "Ts 7h 4d 9c 2s", "pot": 12,
+ "note": "live $1-$3, 4-way limped pot ($3 x 4, blinds included), $300 effective, Washington caps and 10% rake up to $5; ranges: wide limping ranges",
+ "players": [
+  {"name": "SB", "stack": 297, "range": "22-99,A2s-A9s,K2s-KTs,Q5s-QTs,J7s-JTs,T7s-T9s,96s-98s,85s-87s,74s-76s,63s-65s,53s-54s,43s,A2o-ATo,K9o-KTo,QTo,JTo"},
+  {"name": "BB", "stack": 297, "range": "22-99,A2s-A9s,K2s-KTs,Q2s-QTs,J4s-JTs,T6s-T9s,95s-98s,84s-87s,74s-76s,63s-65s,52s-54s,42s-43s,32s,A2o-ATo,K5o-KTo,Q8o-QTo,J8o-JTo,T8o-T9o,98o,87o"},
+  {"name": "UTG", "stack": 297, "range": "22-99,A2s-A9s,KTs,QTs,JTs,T9s,98s,87s,76s,65s,54s"},
+  {"name": "BTN", "stack": 297, "range": "22-99,A2s-A9s,K6s-KTs,Q8s-QTs,J8s-JTs,T8s-T9s,97s-98s,86s-87s,75s-76s,64s-65s,54s,ATo,KTo,QTo,JTo"}],
+ "bets": {"bet": [50, 100], "raise": [], "allin": false}, "cap": 2,
+ "caps": {"max_bet": 300, "max_raises_per_street": 3, "bet_increment": 1},
+ "rake": {"fraction": 0.10, "cap": 5},
+ "iterations": 100, "check_every": 50, "target_exploitability": 0.5}

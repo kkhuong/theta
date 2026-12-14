@@ -1,6 +1,6 @@
 # theta-multiway
 
-Exact-cards multiway postflop solver: 3 players (2 and 4 work too, 4 only for small ranges), any street
+Exact-cards multiway postflop solver: 3 players (2 and 4 work too; 4-way ICM only for small ranges), any street
 (flop, turn or river), unequal stacks with side pots, rake, live bet caps (Washington), and every
 tournament payoff theta-core has: chip EV, ICM, MTT ICM, satellites, FGS, knockout and progressive bounties.
 
@@ -188,7 +188,11 @@ O(n^3) if done directly. Exact faster paths (`src/showdown.rs`, all tested again
 - *General* (`"evaluator": "general"`, reference): loops over the pairs `(h, b)` and gets the third
   player's mass per strength interval relative to `h` and `b` from the prefix tables (inclusion-exclusion
   over the 4 cards and their 6 pairs): O(n^2) per terminal.
-- 4 players: brute force (O(n^3) per hand): only small ranges.
+- *4 players, chip EV* (`four`): condition on the hand `d` of the opponent with the smallest range. For each
+  `d`, the other two opponents lose the hands touching `d`, and the 3-player chip-EV path runs once per class of
+  `d` relative to `h` (weaker, tied, stronger: the payoff table sliced accordingly); each hand takes its class's
+  slice. O(n_d x 3 x n x 52) per terminal, parallel over `d`. 4 players with ICM / bounties: brute force,
+  O(n^3) per hand, small ranges only.
 
 **Payoffs** (`src/payoff.rs`): for each terminal (investments, folds) and each weak order of the hands
 still in, the pots are distributed exactly as theta-core's `betting::end_state` (uncalled bet returned
@@ -227,7 +231,8 @@ end state once.
   and narrow ranges (see `results/multiway_2026-12-14.md`).
 - ICM solves take about 1.4x the CPU of a chip-EV solve of a similar tree (turn benchmarks: 6.1 vs 4.5 CPU s per iteration),
   plus valuing each distinct end state once (ICM, bounties: fast; FGS: slower).
-- 4-way: brute-force showdown, small ranges only.
+- 4-way: chip EV river spots with wide ranges are practical (`results/multiway_2026-12-14.md`, river_limp4);
+  turn trees cost ~45x that; 4-way ICM uses the brute-force showdown (small ranges only).
 
 ## Tests (`tests/correctness.rs`)
 
@@ -237,13 +242,16 @@ end state once.
   the pot; best-response gains are real (installing the BR earns them);
 - a 3-way turn solve (chance node, card removal across streets) gives the same values and gains with the
   brute-force evaluator, for chip EV and for ICM;
-- a third player who folds at once leaves the heads-up game: equal to theta-postflop to ~1e-6 chips;
+- a third player who folds at once leaves the heads-up game: equal to theta-postflop to ~1e-6 chips; a 2-player
+  solve equals theta-postflop's;
+- a player all-in preflop (0 behind) never acts and contests only the main pot;
 - side pots, uncalled bets, ties (exact stacks, `busted_by`); rake 10% capped, uncontested pots raked,
   rake 0 = no rake;
 - ICM / KO / PKO / FGS values sum to the prize pool (+ bounties) at every end (MTT ICM: a share of it);
 - a covering player calls an all-in wider under PKO than under ICM;
 - Washington caps: no wager over $300 above the street's largest bet, at most bet + 3 raises, whole dollars;
-- a 4-way river solves (brute-force showdown) and its chip EV values add up to the pot;
+- a 4-way river solves and its chip EV values add up to the pot; the 4-way conditioned path equals brute force at
+  every terminal (side pots, random reaches);
 - `estimate_only` reports the size; a solve over `memory_limit_mb` is refused with the estimate;
 - node locks: BB locked to always check = BB without bet options (same values); a partial lock keeps the other combos
   learning; `until_iteration` unlocks and continues;

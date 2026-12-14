@@ -523,6 +523,11 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     let hands = e.hand_order()?;
     let classes = hands.iter().map(|h| class_of(h)).collect();
     let board = configure(&mut e, a)?;
+    // Whole chips would move a size (75% of a 10-chip pot is 7.5): bet in hundredths instead.
+    let exact_sizes = !rounding_warnings(a)?.is_empty();
+    if exact_sizes {
+        e.set_chip_unit(0.01);
+    }
     if let Some(c) = &a.caps {
         e.set_caps(engine::StreetCaps {
             max_bet: c.max_bet,
@@ -625,11 +630,11 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     };
     let run = run_solver_with(&mut spot, accuracy, max_iterations, a.check_every, handle_hint, Some(estimate))?;
     let tree = json!({"nodes": nodes, "memory_mb": memory_mb});
-    Ok((spot, json!({"tree": tree, "run": run, "warnings": rounding_warnings(a)?})))
+    Ok((spot, json!({"tree": tree, "run": run, "warnings": Vec::<String>::new()})))
 }
 
-/// The engine puts whole chips in the pot: a size of the first street that rounding moves by
-/// more than 3% of itself is reported (give amounts in smaller units, e.g. cents, to avoid it).
+/// Sizes of the first street that whole chips would move by more than 3% of themselves; when
+/// there are any, the spot is built in hundredths of a chip so every size is exact.
 fn rounding_warnings(a: &SolveArgs) -> Result<Vec<String>, String> {
     let cards = a.board.split_whitespace().collect::<String>().len() / 2;
     let street = ["flop", "turn", "river"][cards.clamp(3, 5) - 3];
@@ -835,9 +840,6 @@ pub(crate) fn solve(args: &Value) -> Result<Output, String> {
     for w in info["warnings"].as_array().into_iter().flatten() {
         text.push_str(&format!("\nwarning: {}", w.as_str().unwrap_or("")));
     }
-    if spot.general {
-        text.push_str("\nnote: node EVs above are chip EVs; the game values are in payout units ($)");
-    }
     m.insert("root".into(), root);
     register(Some(handle), spot);
     Ok(Output { json: out, text })
@@ -1013,7 +1015,16 @@ fn mean(values: &[f64], weights: &[f64], idx: &[usize]) -> Option<f64> {
 fn player_view(spot: &mut Spot, who: usize, path: &str) -> Value {
     let name = if who == 0 { "OOP" } else { "IP" };
     let range = row(&spot.engine.rows(&format!("show_range {name} {path}")), 0).unwrap_or_else(|| vec![0.0; NUM_COMBOS]);
-    let ev_rows = spot.engine.rows(&format!("calc_ev {name} {path}"));
+    // Under a payout model (ICM, bounties) the engine's own reader gives EVs in payout units;
+    // calc_ev (Pio's reader) is in chips.
+    let ev_rows = if spot.general {
+        spot.engine.node_evs(path, who).map(|(ev, w)| {
+            let m = w.iter().zip(&range).map(|(&w, &r)| if r > 0.0 { w / r } else { 0.0 }).collect();
+            vec![ev, m]
+        })
+    } else {
+        spot.engine.rows(&format!("calc_ev {name} {path}"))
+    };
     let eq_rows = spot.engine.rows(&format!("calc_eq_node {name} {path}"));
     let all: Vec<usize> = (0..NUM_COMBOS).collect();
     let combos: f64 = range.iter().sum();
@@ -1036,9 +1047,9 @@ fn player_view(spot: &mut Spot, who: usize, path: &str) -> Value {
 fn node_report(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: bool) -> Result<Value, String> {
     let kind = spot.node(path)?;
     let mut players = [player_view(spot, 0, path), player_view(spot, 1, path)];
-    let mut out = json!({"path": path, "line": labels, "ev_units": "chips"});
+    let mut out = json!({"path": path, "line": labels, "ev_units": if spot.general { "payout" } else { "chips" }});
     if spot.general {
-        out["ev_note"] = json!("node and hand EVs are chip EVs (the engine's readers); game values and gains are in payout units");
+        out["ev_note"] = json!("node, action and hand EVs are in payout units, as the game values");
     }
     let class_grid = |range: &[f64], classes: &[String]| -> Map<String, Value> {
         let mut m = Map::new();
@@ -1073,8 +1084,17 @@ fn node_report(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: boo
             let ev: Option<Vec<f64>> = serde_json::from_value(players[p]["hand_ev"].clone()).ok().flatten();
             let eq: Option<Vec<f64>> = serde_json::from_value(players[p]["hand_equity"].clone()).ok().flatten();
             // EV of each hand after each action: calc_ev of the player to act at the child.
-            let action_ev: Vec<Option<Vec<f64>>> =
-                children.iter().map(|c| row(&spot.engine.rows(&format!("calc_ev {name} {path}:{c}")), 0)).collect();
+            let action_ev: Vec<Option<Vec<f64>>> = children
+                .iter()
+                .map(|c| {
+                    let child = format!("{path}:{c}");
+                    if spot.general {
+                        spot.engine.node_evs(&child, p).ok().map(|(ev, _)| ev)
+                    } else {
+                        row(&spot.engine.rows(&format!("calc_ev {name} {child}")), 0)
+                    }
+                })
+                .collect();
             let all: Vec<usize> = (0..NUM_COMBOS).collect();
             let mut acts = Vec::new();
             for (k, a) in actions.iter().enumerate() {
