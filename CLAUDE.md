@@ -24,3 +24,14 @@ The master solver project (README.md). Part of the ~/Code monorepo: commit only 
   cores (rayon threads per job = cores / jobs) and the RAM (budget per job; compress or shrink rather than swap).
   Release builds only. Measure before and after any speed change and log it in results/. theta's own engine: parallel
   (rayon) from the start, memory budgeted, and a GPU (Metal) path for the heavy CFR loops is a goal, not an afterthought.
+
+## Documentation (Kevin's rule 2026-12-14)
+
+Usage docs must be complete, detailed and always current, for people and AI agents. With every feature or change,
+decide what documentation it touches and update it in the same change:
+- `README.md`: short, for people (what theta is, install, main commands, trade-offs). Keep it concise and clean.
+- `docs/USAGE.md`: the task guide; every operation and `theta` command appears there.
+- `docs/agents.md`: how agents connect and the shared conventions; `docs/operations.md`: generated
+  (`theta ops --markdown`), never hand-edited.
+- `docs/reference/*`: detailed behaviour; `docs/PLATFORMS.md`, `docs/GUI.md`, crate READMEs.
+`scripts/check-docs.sh` fails when an operation or command is undocumented; run it before declaring work done.

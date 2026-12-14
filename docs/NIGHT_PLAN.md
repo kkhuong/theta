@@ -9,9 +9,10 @@ MCP (AI agents are the main users). README with notes, trade-offs, assumptions.
 | Stream | Owner | Files it may edit | Goal |
 |---|---|---|---|
 | W1 postflop engine | agent `engine` | `crates/theta-postflop/**`, `crates/theta-check/**`, `results/engine_*` | faster than postflop-solver on the K72r benchmark, exact agreement kept (theta-check, tests); memory budget, compression; public API kept or only extended |
-| W2 one interface | agent `api` | `crates/theta-api/**`, `crates/theta-cli/**`, `crates/theta-server/**`, `crates/theta-upi/**` | postflop operations (spot solve, strategy/EV queries, node lock, UPI pass-through) in the JSON API, so CLI, MCP, HTTP all get them; `theta` CLI subcommands |
+| W2 one interface | agent `api` | `crates/theta-api/**`, `crates/theta-cli/**`, `crates/theta-server/**` except `web/` (W6 since 04:45), `crates/theta-upi/**` | postflop operations (spot solve, strategy/EV queries, node lock, UPI pass-through) in the JSON API, so CLI, MCP, HTTP all get them; `theta` CLI subcommands |
 | W3 platforms | agent `platform` | `.github/**`, `scripts/**`, `docs/PLATFORMS.md`, cfg-only fixes in crates not owned above (theta-core, theta-library, theta-save, theta-script, theta-data, theta-update, theta-desktop, theta-tracker) | `cargo check` for x86_64/aarch64 Linux, Windows (msvc/gnu), macOS x86_64/arm64; Linux build + full tests in Docker; problems in W1/W2 files are reported, not fixed |
 | W5 multiway postflop | agent `multiway` | `crates/theta-multiway/**` (new), its line in workspace `Cargo.toml`, `results/multiway_*` | exact-cards 3-way (N<=4) postflop solver, ChipEV and ICM with side pots; JSON solve function for theta-api |
+| W6 GUI | agent `gui` | `crates/theta-server/web/**`, `docs/GUI.md`, `results/gui_*` | modern, easy-to-use GUI: range viewer component, preflop and postflop study flows (inspired by HRC, Pio, GTOW, Octopi; no crawling of GTO Lab) |
 | coordination, README, commits | main session | `README.md`, `docs/**`, `Cargo.toml` (workspace) | merges results, runs the full suite, commits checkpoints (`theta:` paths only) |
 
 ## Rules for every stream
@@ -35,3 +36,5 @@ MCP (AI agents are the main users). README with notes, trade-offs, assumptions.
 - 04:20 after everything (Kevin): refactor, clean, optimise; all cores with a threads setting; memory-efficient. One shared threads/memory setting across binaries.
 - 04:35 GTOW range import (Kevin): theta_library::gtow (text, 1326 arrays, saved kk/1 trees; range at any line by actor), tested; api exposes `gtow_range` and GTOW ranges as postflop_solve inputs.
 - 04:35 test failures explained (platform): theta lacked .cargo/config.toml THETA_COMPAT=hrc (pie had PIE_COMPAT); added, plus .githooks/pre-commit and pie's docs.
+- 04:45 GUI (Kevin): range viewers, easy to use, modern, not AI-looking; new stream W6 owns theta-server/web.
+- 05:00 documentation rule (Kevin): docs/USAGE.md task guide, docs/reference/* (pie README split), scripts/check-docs.sh; every stream documents its features.

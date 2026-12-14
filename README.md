@@ -39,7 +39,7 @@ Add `--json` to any `theta` command for machine-readable output. `theta ops` lis
 `theta call <operation> @args.json` runs one.
 
 **For AI agents:** run `theta-server` as an MCP server (stdio), or call the HTTP API. Every operation the GUI uses is
-available to agents with the same arguments. See [docs/agents.md](docs/agents.md) and [docs/operations.md](docs/operations.md).
+available to agents with the same arguments. Guides: [docs/USAGE.md](docs/USAGE.md) (every task), [docs/agents.md](docs/agents.md), [docs/operations.md](docs/operations.md).
 
 ## What it models
 
