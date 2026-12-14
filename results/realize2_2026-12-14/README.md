@@ -3,7 +3,18 @@
 Stream W9 ("realize2"), after `results/realize_2026-12-14` (first attempt: BB defends 44-55 % vs Octopi's 66-69 %,
 mean gap 3.62 vs the bucket model's 1.43).
 
-__SUMMARY__
+**Short answer: better than the first attempt, still not as good as the bucket model; it stays experimental.** With
+averaged rounds (6, each on another draw of 8 flops), smoothed tables and the fixed point converging (ends'
+frequencies moving 3.5 % of deals in the last round), the mean gap to Octopi went from 3.62 to **2.72** points per
+action (**2.66** with 8 rounds; bucket model **1.43**), the opens came back to within 1-2 points of Octopi, and the BB defends **53-60 %**
+(first attempt 44-55 %, bucket 61-67 %, Octopi 66-69 %, GTOW 69-75 %). The rest is not noise and not the postflop
+tree: the exact postflop values are right (BB realizes 0.717 of its equity against a CO open on all 44 flops; theta's
+referee 0.72), richer trees and tighter solves move the BB's share by 0.003 of the pot, and at its own final ranges
+theta's BB is within about 2 points of hands of the exact model's best response. Under exact heads-up postflop play,
+Octopi's own BB calls lose with about 6 % of hands (bottom offsuit hands, 0.02-0.3bb each), and theta's realization
+solution is a different equilibrium: the blinds jam more and flat less, and the SB almost never raises (1 % vs
+Octopi's 20 %: the SB-raise / BB-call pot realizes poorly for the SB out of position). Recommendation: keep `basic`
+as the default; keep `realization` as an experimental research option with the run-B settings documented.
 
 ## Setup
 
@@ -115,7 +126,73 @@ heads-up). Not measured with a second run (no budget).
 
 ## 5. Benchmark (8-max 20bb, ChipEV, Octopi's tree)
 
-__BENCH__
+| Run | Arguments | Postflop | Time, memory |
+|---|---|---|---|
+| basic | `../octopi20_2026-12-14/octopi20_theta.args.json` | 1024/256/256 buckets, pie's "basic" rules | 193 s |
+| first | `../realize_2026-12-14/realize20.args.json` | realization, 8 flops, 2 rounds (50M deals each) | 69 min, 4.4 GB |
+| runA | `runA.args.json` | realization, 8 flops, 4 rounds of 30M deals, `average`, `smooth` 0.5, `max_spots` 8 | 82 min (machine shared with other agents' builds), 4.4 GB |
+| runB | `runB.args.json` | as runA with 6 rounds: rounds 1-4 read runA's cached solves (resampled), rounds 5-6 solved | 47 min, 4.5 GB |
+| runC | `runC.args.json` | as runA with 8 rounds: rounds 1-6 from the cache (resampled), 7-8 solved with the isomorphic build | 31 min, 3.7 GB |
+
+All with 100M deals in the final sampling. (runA and runB used the earlier flop build, 16-bit non-isomorphic, two
+flops at a time; the code now builds isomorphic games, 0.7 GB instead of 1.4 GB per flop, same values: `tree_iso3`.
+A smoke run with the new build, `smoke.args.json`: 3.46 GB peak with two flops at a time, 3.98 GB with three, so it
+stays at two.)
+
+| Spot | basic | first | runA | runB | runC | Octopi |
+|---|---|---|---|---|---|---|
+| UTG open | 16.4 | 15.2 | 15.2 | 16.1 | 15.8 | 17.3 |
+| UTG+1 open | 18.6 | 17.1 | 16.9 | 17.5 | 17.8 | 19.5 |
+| LJ open | 21.3 | 19.3 | 19.7 | 20.0 | 19.9 | 22.3 |
+| HJ open | 25.3 | 22.0 | 23.7 | 24.7 | 25.2 | 25.9 |
+| CO open | 30.7 | 28.7 | 30.0 | 31.0 | 31.3 | 31.9 |
+| BTN first in: jam / raise | 5.6 / 34.6 | 11.8 / 30.5 | 7.0 / 36.1 | 5.5 / 37.9 | 5.6 / 36.4 | 4.7 / 36.9 |
+| SB first in: jam / raise / limp / fold | 12.7 / 19.2 / 52.8 / 15.3 | 24.3 / 12.4 / 39.9 / 23.4 | 21.7 / 2.0 / 57.3 / 19.0 | 21.3 / 0.7 / 57.4 / 20.6 | 23.0 / 0.5 / 58.6 / 17.9 | 11.0 / 20.3 / 53.0 / 15.7 |
+| BB vs UTG open: call | 60.7 | 43.9 | 52.7 | 52.7 | 51.6 | 65.7 |
+| BB vs UTG+1 open: call | 64.3 | 47.4 | 54.6 | 53.5 | 54.8 | 66.1 |
+| BB vs LJ open: call | 64.5 | 46.3 | 58.1 | 57.0 | 57.3 | 67.5 |
+| BB vs HJ open: call | 66.6 | 52.4 | 58.7 | 59.5 | 61.3 | 68.6 |
+| BB vs CO open: call | 66.4 | 55.4 | 57.1 | 58.3 | 58.7 | 68.6 |
+| BB vs BTN open: call | 64.3 | 47.3 | 54.0 | 54.4 | 53.0 | 66.5 |
+| SB vs UTG open: call | 13.6 | 15.6 | 10.1 | 7.8 | 6.8 | 12.0 |
+| SB vs CO open: call | 11.2 | 13.1 | 7.1 | 3.1 | 1.9 | 6.2 |
+| SB vs BTN open: call | 8.3 | 10.9 | 2.0 | 2.0 | 0.0 | 3.9 |
+| BB vs SB limp: raise / jam | 30.8 / 11.7 | 19.3 / 21.5 | 21.4 / 16.7 | 29.2 / 10.3 | 26.1 / 12.0 | 33.8 / 9.6 |
+| Weighted mean gap to Octopi (points per action) | 1.43 | 3.62 | 3.03 | 2.72 | 2.66 | |
+
+Gap = per spot the mean |frequency difference| over its actions, weighted by how often the spot is reached
+(`summary.js`, the same weighting as the first attempt's README).
+
+**Convergence (runB):**
+
+| Round | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+|---|---|---|---|---|---|---|---|---|
+| tables moved (rms per class, share of the pot) | - | 0.094 | 0.075 | 0.099 | 0.048 | 0.048 | 0.055 | 0.055 |
+| flop-end frequencies moved (% of deals) | - | 34.3 | 14.9 | 5.8 | 4.9 | 3.5 | 3.8 | 3.4 |
+| BB vs CO open: R BB (solved table, that round's flops) | 0.76 | 0.66 | 0.69 | 0.75 | 0.73 | 0.76 | 0.73 | 0.79 |
+| 3-way share of flop-seeing deals | 39 % | 20 % | 12 % | 10 % | | 9 % | | |
+| mean gap to Octopi after the final sampling | | | | 3.03 (runA) | | 2.72 (runB) | | 2.66 (runC) |
+
+(Rounds 1-4 from runA, 5-6 from runB, 7-8 from runC; later runs read the earlier rounds' solves from the cache.)
+
+The table change includes the flop draw (each round sees other flops, about 0.06-0.09 of the pot per class at 8 flops),
+so it cannot go to zero; the ranges (frequencies) settle: 34 % -> 3.5 % of deals. Round 1 starts from the check-down
+solution (everyone flats, the BB calls 90 %); its weight in the average is 1 of 21 by round 6.
+
+**Reading:**
+- Averaging and smoothing fixed what they were meant to fix: no more holes in the BB's range, the opens back near
+  Octopi, the BB +3 to +7 points over the first attempt, the gap 3.62 -> 2.72 -> 2.66. Rounds 5-8 changed little (gap
+  3.03 -> 2.72 -> 2.66, BB within 1-2 points, ranges moving 3-4 % of deals per round): this is the fixed point, and it
+  is not Octopi's.
+- What is left is structural (section 4): with exact heads-up postflop values the BB's flat realizes 0.73-0.76 (rounds 4-6) and
+  calling is right for about 75 % of hands at theta's ranges, which theta's BB nearly does (73 % continue: 58 % call +
+  16 % jam); Octopi continues with 85 %. The SB's first-in strategy is the biggest single difference (raise 1 % vs 20 %,
+  jam 21 % vs 11 %): the SB-raise / BB-call pot (SPR 2.6) gives the SB 0.83-0.98 of its equity out of position.
+- The bucket model's closeness to Octopi (1.43) likely means Octopi's postflop model is closer to a bucket abstraction
+  than to exact heads-up play; GTO Wizard defends even more (69-75 %, its own tree and ante). Whether exact play or
+  those solvers are right about the bottom of the BB's range is the referee's question, and the referee
+  (`results/referee_bb_vs_co_20bb`) sided with exact play: those calls lose.
+
 
 ## Files
 
@@ -123,4 +200,4 @@ __BENCH__
 `realization_tables_*.json` (the `realization` part of each output), `summary.js` / `table.js` (tables above),
 `post.sh` (compare + summary), `mkargs.py` (arguments), `octopi_ranges.py` (Octopi's ranges for a line),
 `perflop_octopi_*.json` (per-flop solves of the referee spot), `smoothcheck_*.txt`, `tree_*.txt/.log`,
-`3way_*_spot.json`. The full outputs (`run*.json`, 30-40 MB) stay local (ignored).
+`3way_*_spot.json`, `smoke.args.json` / `smoke*.log` (memory check of the isomorphic build). The full outputs (`run*.json`, 30-40 MB) stay local (ignored).

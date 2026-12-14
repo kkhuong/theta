@@ -153,9 +153,11 @@ simple postflop bet rules.
 - `save` writes a `.hrcz`; `load`, `subtree_from`, `line_stats`, `bunching` and the exports read it (section 12).
 
 **Exact postflop values instead of buckets** (`postflop: {"type": "realization"}`, CLI `--postflop realization`):
-**Experimental:** the first 20bb validation (results/realize_2026-12-14) moved the blinds away from Octopi / GTO
-Wizard (BB defends too little); use the bucket model (`basic`) for study until that is fixed.
-the tree has no betting after the flop, and a pot that two players see the flop of with chips behind is valued by
+**Experimental:** on the 8-max 20bb ChipEV benchmark it is still further from Octopi than the bucket model (mean
+gap 2.72 points per action with 6 averaged, smoothed rounds, 2.66 with 8 against the bucket model's 1.43; BB defends 53-60 %
+against Octopi's 66-69 %), although the exact postflop values are right (BB realizes 0.72 vs a CO open, as in the
+referee) and theta's BB is then close to a best response to its own ranges (results/realize2_2026-12-14). Use the
+bucket model (`basic`) for study. How it works: the tree has no betting after the flop, and a pot that two players see the flop of with chips behind is valued by
 exact heads-up postflop solves (theta-postflop) with the ranges the preflop solution brings there: each hand class gets
 its postflop EV minus its check-down EV as a share of the pot (its equity realization). The preflop solve runs,
 the values are computed from its ranges, and it runs again, `rounds` times, then the final `iterations` deals. Works
@@ -165,6 +167,8 @@ with a tree script too (its postflop functions are then not used).
       "tree":{"type":"script","source":"..."},"engine":"monte_carlo","iterations":100000000,
       "postflop":{"type":"realization","flops":8,"rounds":2,"round_iterations":50000000}}'
     theta nash --engine mc --tree-script octopi.js --postflop realization --postflop-settings '{"flops":8}' ...
+    # best settings so far (results/realize2_2026-12-14, about 50 min at 20bb on the M3 Pro):
+    #   {"flops":8,"rounds":6,"average":true,"smooth":0.5,"max_spots":8,"round_iterations":30000000}
 
 - Settings: `flops` per spot (default 8, drawn by weight from 44 flop classes; 44 = all), `rounds` (2),
   `round_iterations` (deals before each table computation; default `iterations`), `bets` (postflop tree of the
@@ -189,7 +193,7 @@ with a tree script too (its postflop functions are then not used).
   share of the pot and `R`.
 - Pots of three or more players take the mean tables of the solved heads-up ends (out of position or last to act,
   by stack-to-pot ratio). Chip EV is exact; with ICM or bounties the pot share is applied in the model's units.
-- Cost: one exact solve per flop per solved end, about 13 s per flop at 20bb on the M3 Pro (two flops at a time,
+- Cost: one exact solve per flop per solved end, about 8-13 s per flop at 20bb on the M3 Pro (two flops at a time, about 0.7 GB each,
   each on every core): 8 ends x 8 flops is about 18 minutes per round; the check-down sampling itself is fast
   (50M deals in about 30 s). Results: `results/realize_2026-12-14`. Details: `crates/theta-realize/README.md`.
 

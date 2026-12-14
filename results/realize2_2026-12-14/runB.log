@@ -15,3 +15,27 @@ realization round 5: 8 heads-up ends solved exactly (59.1% of the flops seen), 6
 realization round 6: spot 1/8 [F, F, F, F, F, F, C0.5, X] pot 3.04bb spr 6.21 freq 0.0592: R 0.906/1.105 (152.6s, 1.27% pot)
 realization round 6: spot 2/8 [F, F, F, F, R2, F, F, C1] pot 5.54bb spr 3.23 freq 0.0428: R 1.161/0.761 (121.2s, 1.60% pot)
 realization round 6: spot 3/8 [F, F, F, F, F, R2, F, C1] pot 5.54bb spr 3.23 freq 0.0401: R 1.161/0.777 (122.1s, 1.55% pot)
+realization round 6: spot 4/8 [F, F, F, R2, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0356: R 1.165/0.752 (101.3s, 1.65% pot)
+realization round 6: spot 5/8 [F, F, R2, F, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0344: R 1.160/0.750 (102.0s, 1.65% pot)
+realization round 6: spot 6/8 [R2, F, F, F, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0317: R 1.145/0.766 (111.3s, 1.69% pot)
+realization round 6: spot 7/8 [F, R2, F, F, F, F, F, C1] pot 5.54bb spr 3.23 freq 0.0301: R 1.147/0.765 (113.3s, 1.56% pot)
+realization round 6: spot 8/8 [F, F, F, R2, F, C2, F, F] pot 6.54bb spr 2.73 freq 0.0140: R 0.916/1.098 (73.5s, 1.13% pot)
+realization round 6: 8 heads-up ends solved exactly (60.8% of the flops seen), 64 postflop solves, sampling 31.2 s, tables 897.3 s, tables moved 0.0483 of the pot (rms), flop-end frequencies moved 3.46% of deals
+     2801.15 real     16208.37 user       112.27 sys
+          4301537280  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+             1689051  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                  34  voluntary context switches
+            17212445  involuntary context switches
+     141302771649128  instructions retired
+      42890522637951  cycles elapsed
+          4470148672  peak memory footprint

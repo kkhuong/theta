@@ -14,7 +14,8 @@ equity-realization ("EQR") preflop models work:
 3. `solve_heads_up(spot, flops, settings)` solves a heads-up end exactly with theta-postflop's DCFR on a weighted set
    of flops (`flops(n)`: n draws, in proportion to their weight, from the 44 flop classes of theta's referee set,
    22,100 flops in all) with a small bet tree (`Bets`, default: flop 33 %, turn 75 %, river check or all-in, all-in
-   as the only raise, two bets per street), 16-bit storage, two flops at a time, each on every core. Per hand class
+   as the only raise, two bets per street), 16-bit storage and suit-isomorphic turn / river cards (theta-postflop `BuildOptions`, about 0.7 GB per 20bb flop at
+   full ranges), two flops at a time, each on every core. Per hand class
    it returns `delta` = (postflop EV - check-down EV) / pot, both from the same solve setup (the check-down EV is the
    same game without bets), and the range means. The realization factor of a class is `R = postflop / check-down`.
 4. `compute(solver, settings, round, cache, progress)` builds theta-core's `mc::realization::Realization` for the whole
@@ -39,11 +40,17 @@ equity-realization ("EQR") preflop models work:
 
 ## Limits
 
-- **Validation (results/realize_2026-12-14): not yet better than the bucket model.** On 8-max 20bb ChipEV the BB defends
-  44-55 % (8 flops, 2 rounds) or 49-64 % (25 flops, 1 round); Octopi 66-69 %, bucket model 61-67 %. Likely causes there:
-  per-class noise from few flops, rounds that do not converge, the small tree, the 3-way fallback.
-- Heads-up ends only are solved exactly. Three-way pots use the heads-up kind means (theta-multiway's 3-way flop
-  trees are too large to solve per preflop spot within a preflop run).
+- **Validation: still not better than the bucket model.** On 8-max 20bb ChipEV the BB defends 44-55 % (first attempt,
+  results/realize_2026-12-14) and 53-60 % with 6 averaged, smoothed rounds (results/realize2_2026-12-14; mean gap to
+  Octopi 2.72 points per action, 2.66 with 8 rounds; bucket model 1.43); Octopi 66-69 %. What was ruled out there: the postflop values
+  (BB realizes 0.717 vs a CO open on all 44 flops, the referee 0.72), the tree (two flop sizes, river bets and donks:
+  +0.003 of the pot; full convergence +0.003), flop noise (averaged rounds; at its own final ranges theta's BB is
+  within about 2 points of hands of the exact model's best response). The rest is a different equilibrium: the blinds
+  jam more and flat less (SB raises 1 % instead of Octopi's 20 %), and Octopi's own BB calls lose 0.02-0.3bb with
+  about 6 % of hands under exact postflop play.
+- Heads-up ends only are solved exactly. Three-way pots use the heads-up kind means: theta-multiway's 3-way flop trees
+  are too large to solve per preflop spot (BB / CO / BTN at 20bb: 5.9 GB and about 13 CPU-minutes per iteration with
+  one size per street; 1.2 GB and 3 CPU-minutes with a bet-or-all-in flop). About 10 % of the flops seen at the end.
 - A small bet tree and a sample of flops: the tables carry the error of both (a 4-flop check, BB vs a 30 % range at
   SPR 3.2: river 75 % instead of check / all-in changed the realization by 0.002 of the pot; the flop sample moves
   it more, see results/realize_2026-12-14).
@@ -52,8 +59,16 @@ equity-realization ("EQR") preflop models work:
 - Card removal between the preflop folders and the flop is ignored (as in the check-down model's class tables).
 - A saved `.hrcz` holds the preflop strategies, not the tables.
 
+## Examples
+
+- `examples/probe.rs`: times one heads-up solve (BETS, FLOOR, TARGET in the environment).
+- `examples/smoothcheck.rs <ranges.json> <octopi|gtow|theta> <per-flop.json> [flops]`: the BB-vs-CO referee spot on the
+  44 flops (per-flop results cached in the JSON file), R per player and per class, the BB's calls that lose, and the
+  error of n-flop draws (raw and smoothed) against all 44 (results/realize2_2026-12-14). Env BETS, TARGET, MAXIT,
+  AT_ONCE (flops at a time), SKIP, NOBOOT.
+
 ## Tests
 
 `cargo test --release -p theta-realize` (no bets = check-down exactly; a polarized river whose solution is known in
-closed form; the flop draws) and `cargo test --release -p theta-core realization` (zero tables reproduce the
+closed form; the flop draws; rounds draw other flops; smoothing keeps what the features explain and shrinks noise) and `cargo test --release -p theta-core realization` (zero tables reproduce the
 check-down to the bit; the adjustments are zero-sum and give each class its delta).

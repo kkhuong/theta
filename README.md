@@ -59,8 +59,9 @@ available to agents with the same arguments. Guides: [docs/USAGE.md](docs/USAGE.
 ## Trade-offs and assumptions
 
 - **Exact postflop in preflop (experimental).** `nash` with `postflop: {"type": "realization"}` values the flop with
-  exact heads-up solves (equity realization, crate theta-realize). First validation (results/realize_2026-12-14):
-  not yet better than the bucket model on 20bb; the bucket model stays the default.
+  exact heads-up solves (equity realization, crate theta-realize). Validation on 8-max 20bb (results/realize2_2026-12-14):
+  closer to Octopi than the first attempt (mean gap 2.66-2.72 vs 3.62 points per action) but not as close as the bucket
+  model (1.43): the BB defends 53-60 % vs Octopi's 66-69 %. The bucket model stays the default.
 - **Multiway postflop.** Exact 3-way solving works on the river and turn; flops fit with full ranges and one bet size
   (0.5-2 GB) and take ~6 (monotone) to ~20 minutes (rainbow) to a max gain under 1 % of the pot. For more
   players, the Monte Carlo solver groups hands into buckets (1024/256/256 per street) with simple bet rules.

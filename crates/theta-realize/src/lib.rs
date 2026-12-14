@@ -31,6 +31,7 @@ use theta_core::hands::{class_name, combos, NUM_CLASSES};
 use theta_core::mc::realization::{EndRealization, Realization};
 use theta_core::mc::{McSolver, NodeKind};
 use theta_postflop::range::Range;
+use theta_postflop::solver::BuildOptions;
 use theta_postflop::{Game, StreetSizes, TreeConfig};
 
 /// The 44 strategically distinct flop classes with their numbers of flops (they add up to 22,100),
@@ -302,7 +303,9 @@ fn sizes(bets: &Bets) -> [[StreetSizes; 3]; 2] {
     [one.clone(), one]
 }
 
-/// Flops solved at the same time (each solve also splits its own work over every core).
+/// Flops solved at the same time (each solve also splits its own work over every core). With the
+/// isomorphic 16-bit build a 20bb flop at full ranges takes about 0.7 GB; three at a time peaked at
+/// 4.0 GB in a whole 8-max 20bb run, two stay well under it.
 pub const FLOPS_AT_ONCE: usize = 2;
 
 /// One flop's solve of a heads-up spot, in theta-postflop's player order (0 out of position):
@@ -331,6 +334,10 @@ fn solve_ranges(spot: &Spot, settings: &Settings) -> ([Range; 2], [usize; 2]) {
     ([range(seat_of[0]), range(seat_of[1])], seat_of)
 }
 
+/// How the flop games are built: 16-bit storage and only one turn / river card per suit-isomorphic
+/// class (theta-postflop's `BuildOptions`; exact, up to 3.4x less memory on a monotone flop).
+const SMALL: BuildOptions = BuildOptions { compressed: true, isomorphic: true };
+
 /// Solves a heads-up spot on each of `flops` (FLOPS_AT_ONCE at a time, each on every core).
 pub fn solve_flops(spot: &Spot, flops: &[(String, f64)], settings: &Settings) -> Result<Vec<FlopSolve>, String> {
     if spot.players.len() != 2 {
@@ -342,7 +349,7 @@ pub fn solve_flops(spot: &Spot, flops: &[(String, f64)], settings: &Settings) ->
     let solve_flop = |(flop, _): &(String, f64)| -> Result<FlopSolve, String> {
         let board = theta_postflop::cards::parse_board(flop)?;
         let base = TreeConfig { board, pot: spot.pot, eff_stack: eff, cap: settings.bets.cap, chip_unit: 0.01, ..Default::default() };
-        let mut game = Game::new_compressed(TreeConfig { sizes: sizes(&settings.bets), ..base.clone() }, [&ranges[0], &ranges[1]])?;
+        let mut game = Game::with_options(TreeConfig { sizes: sizes(&settings.bets), ..base.clone() }, [&ranges[0], &ranges[1]], SMALL)?;
         game.set_fast_isomorphism(true);
         let target = settings.target_pct / 100.0 * spot.pot;
         let mut expl = f64::INFINITY;
@@ -355,7 +362,7 @@ pub fn solve_flops(spot: &Spot, flops: &[(String, f64)], settings: &Settings) ->
                 break;
             }
         }
-        let mut check = Game::new(base, [&ranges[0], &ranges[1]])?;
+        let mut check = Game::with_options(base, [&ranges[0], &ranges[1]], SMALL)?;
         check.set_fast_isomorphism(true);
         let mut out = FlopSolve {
             flop: flop.clone(),
