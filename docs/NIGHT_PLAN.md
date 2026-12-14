@@ -33,3 +33,5 @@ MCP (AI agents are the main users). README with notes, trade-offs, assumptions.
 - 04:10 KO/PKO bounties postflop (Kevin): terminal values come from theta-core's Valuation (ChipEV+rake / ICM / MTT / FGS / KO / PKO from final stacks + busted_by); engine takes a per-terminal per-player value table; api and multiway build it; `equity` JSON identical to nash's.
 - 04:20 satellites pre+postflop (Kevin): regular = flat-payout ICM (theta_core::satellite::payouts, done, tested); milestone/American = satellite::milestone_values (done, tested), EquityModel::Milestone variant to wire after the api stream (main session); api adds `model: satellite` sugar.
 - 04:20 after everything (Kevin): refactor, clean, optimise; all cores with a threads setting; memory-efficient. One shared threads/memory setting across binaries.
+- 04:35 GTOW range import (Kevin): theta_library::gtow (text, 1326 arrays, saved kk/1 trees; range at any line by actor), tested; api exposes `gtow_range` and GTOW ranges as postflop_solve inputs.
+- 04:35 test failures explained (platform): theta lacked .cargo/config.toml THETA_COMPAT=hrc (pie had PIE_COMPAT); added, plus .githooks/pre-commit and pie's docs.

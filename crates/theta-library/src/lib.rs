@@ -4,6 +4,7 @@
 
 pub mod archive;
 pub mod export;
+pub mod gtow;
 pub mod jfmt;
 pub mod organize;
 pub mod ranges;

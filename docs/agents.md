@@ -1,0 +1,288 @@
+# Using pie-rs from an agent or another program
+
+pie-rs is a poker calculator, a port of HoldemResources Calculator (HRC) 4.1.0. It does preflop
+ranges and equities, ICM, hand evaluation, Nash solving (push/fold, raise/call trees, Monte Carlo
+with postflop play), saved hands (`.hrcz`) and hand histories. This guide is for AI agents (Claude
+and others) and for programs that call it: how to connect, the conventions every operation shares,
+and worked calls. The argument list of every operation is in [operations.md](operations.md), which
+is generated from the code.
+
+Every feature is one **operation**: JSON arguments in, one JSON object out. All front ends forward
+to the same function (`theta_api::call`), so an operation gives the same result whichever way you call
+it.
+
+| Front end | Use it when | Start |
+|---|---|---|
+| **MCP server** | You are an MCP client: Claude Code, Claude Desktop, any agent framework with MCP | `theta-server mcp --root DIR` |
+| **Command line** | You can run shell commands, or you are a script | `pie --json call <operation> '<json>'` |
+| **HTTP API** | You need progress, cancelling, background jobs or a hand kept in memory between calls; or you are not on the same machine | `theta-server http` |
+
+| | MCP | CLI | HTTP |
+|---|---|---|---|
+| All 33 operations | yes | yes | yes |
+| Several calls at once | yes (each tool call on its own thread) | one process per call | yes |
+| Progress and cancel of a long solve | no: the call returns when it is done | no | yes: `/api/jobs` |
+| Hand kept in memory between calls | no | no | yes: `/api/live` |
+| Confined to one directory | yes (`--root`, default `~/pie`) | no | yes (`--root`, default `~/pie`) |
+
+## 1. Build and check
+
+    cargo build --release        # target/release/pie and target/release/theta-server
+    target/release/pie --json call eval '{"cards":"AsKsQsJsTs2c3d"}'
+    # {"strength":7462}
+
+The engine needs HRC's data files (`3wh.dat`, `2wh.dat`, `lookup7card.dat`, `abstractions/`, ..),
+which are proprietary and not in the repository; see "Data files" in the [README](../README.md).
+The binaries look for them in `crates/theta-core/data/` of the checkout they were built in. If you
+move the binaries, or the error says `3wh.dat not found (looked in ..)`, set
+`THETA_DATA_DIR=/path/to/data`. (A checkout that was moved or renamed after building has the old
+path compiled in: `cargo clean -p theta-core --release && cargo build --release` fixes it.)
+
+## 2. MCP server
+
+`theta-server mcp` speaks MCP over stdin and stdout (JSON-RPC 2.0, one message per line; protocol
+revisions 2024-11-05 to 2025-11-25). Each operation is a tool with the same name, description and
+input schema. Use the absolute path of the binary.
+
+**Claude Code**
+
+    claude mcp add pie -- /path/to/pie-rs/target/release/theta-server mcp --root ~/pie
+
+or in a project's `.mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "pie": {
+      "command": "/path/to/pie-rs/target/release/theta-server",
+      "args": ["mcp", "--root", "/Users/me/pie"],
+      "env": { "THETA_DATA_DIR": "/path/to/pie-rs/crates/theta-core/data" }
+    }
+  }
+}
+```
+
+**Claude Desktop** and other clients take the same `command`, `args` and `env` in their MCP server
+configuration (for Claude Desktop, `claude_desktop_config.json` under `mcpServers`).
+
+What to know about the tools:
+
+- A successful call returns the result as JSON text in `content[0].text` and as an object in
+  `structuredContent`.
+- Refused arguments come back as a tool result with `isError: true` and the reason as text, for
+  example `invalid arguments: missing field \`payouts\``. Read it, fix the call, try again.
+- Files (`path`, `save`, `output`, `file`, ..) must be inside the root directory. Relative paths are
+  taken from the root: `"save": "spot.hrcz"` writes `~/pie/spot.hrcz`. A path outside is refused.
+- There is no progress or cancel over MCP. A Monte Carlo solve with millions of iterations, a deep
+  FGS or a large postflop tree can run for minutes, and the call returns only when it is done. Keep
+  `iterations` modest, use `estimate_only` first for big trees, or use the HTTP API's jobs.
+- `THETA_COMPAT=hrc` in `env` reproduces HRC's own bugs (README, "Known bugs and differences"); the
+  default is the fixed behaviour.
+
+## 3. Command line
+
+    pie --json call <operation> '<arguments as JSON>'
+    pie --json call nash @args.json          # arguments from a file
+    pie ops --json                           # every operation with its JSON Schema
+    pie ops --markdown                       # the reference, as in operations.md
+
+- `--json` prints one JSON object on stdout (it can go before or after the subcommand). Without it you
+  get the text form people read.
+- On an error the exit code is 1 and stderr has `{"error": ".."}` (with `--json`) or `error: ..`.
+- The CLI is not confined: paths are ordinary paths, relative to the current directory.
+- There are shorter commands for people (`pie nash --stacks 1500,1200,490 --blinds 100,50 --icm 50,30,20`,
+  `pie equity "TT+" "22+"`, ..; `pie --help`, README "CLI"). They are front ends to the same
+  operations. Agents should use `pie --json call`, whose arguments are exactly those of
+  [operations.md](operations.md).
+
+## 4. HTTP API
+
+    theta-server http                          # http://127.0.0.1:8787/, files in ~/pie
+    theta-server http --addr 127.0.0.1:0 --root DIR   # any free port (printed), another root
+
+| Request | Answer |
+|---|---|
+| `GET /api/operations` | `{"operations": [{name, description, input_schema}, ..]}` |
+| `POST /api/<operation>` with the arguments | 200 `{"result": {..}, "text": ".."}`; 400 refused arguments, 404 unknown operation, 500 a bug; all with `{"error": ".."}` |
+| `POST /api/jobs/<operation>` | 202 `{"job": n}` at once; the operation runs in the background |
+| `GET /api/jobs/<n>` | `state` (`running`, `done`, `failed`), `progress`, and when it is over `result` and `text` (or `error`) |
+| `POST /api/jobs/<n>/cancel` | stops it; a Monte Carlo or enumerated run ends as `done` with what it has and `"cancelled": true` |
+| `DELETE /api/jobs/<n>` | forgets a finished job |
+| `POST /api/live` ... | a hand kept in memory: change it, run more, look at it without solving again. See README, "Server and GUI" |
+| `GET /api/server` | version, compatibility mode, memory |
+
+```sh
+curl -s http://127.0.0.1:8787/api/icm -d '{"stacks":[5000,3000,2000],"payouts":[50,30,20]}'
+# {"result":{"equities":[38.392857142857146,32.75,28.857142857142854]},"text":"..."}
+```
+
+A long solve as a job:
+
+```sh
+curl -s http://127.0.0.1:8787/api/jobs/nash -d '{"stacks":[1500,1200,490],"big_blind":100,"small_blind":50,
+  "engine":"monte_carlo","iterations":5000000,"save":"spot.hrcz","nodes":{"depth":0}}'
+# {"job":1}
+curl -s http://127.0.0.1:8787/api/jobs/1     # poll: progress.fraction, progress.time_left_ms, ..
+```
+
+The server has no authentication and reads and writes the files of the user who started it. It
+listens on localhost; requests must be addressed to localhost (the `Host` header), and changes from
+browser pages of other sites are refused. Do not bind it to another address unless everyone who can
+reach the port may do that (`--allow-host`, README).
+
+## 5. Conventions
+
+**Amounts are in chips**: stacks, blinds, ante, bet sizes, chip EV results. Under ICM, FGS and
+bounty models, `ev` and `start_equity` are in the unit of the payouts (prizes 50/30/20 give EVs that
+add up to 100). `display` converts to HRC's display units (big blinds, percent).
+
+**Seats.** `stacks` lists the players in action order, ending with the blinds: `[.., CO, BU, SB, BB]`;
+heads-up `[SB, BB]`. Results name them in `seats` (`["BU", "SB", "BB"]`) and give `ev` and
+`start_equity` in the same order. Stacks are before posting.
+
+**Ranges** use HRC notation: `"22+, A2s+, KTo+"`, ranges `"K8o-K2o"`, weights `"76s:0.5"` (played half
+the time). `""` is no hands. `range` with `fill` makes a top-X% range: `{"range": "", "fill": 0.15}`.
+
+**Hand classes.** Per-hand arrays (`detail: ["evs"]`, `full`) have 169 entries, the cells of a
+13x13 grid with ranks 2 = 0 .. A = 12: a pair at `14*rank`, a suited hand at `13*high + low`, an
+offsuit hand at `13*low + high`. So 22 is 0, 32o is 1, 32s is 13, AKs is 167, AA is 168.
+
+**Cards and boards**: rank then suit, no spaces: `"AsKd"`, board `"As9c7h"`.
+
+**Actions** are labelled as in HRC: `F` fold, `X` check, `C<chips>` call (the chips added),
+`R<chips>` bet or raise *to* that total for the street (`R1200` when it is all-in). The labels
+depend on the stacks and sizings, so read them from a result before you refer to them.
+
+**Decisions** are named by the actions that lead to them, as in a result's `path`: `"[]"` (or `""`)
+is the first decision, `"[R1200, C1150]"` the one after a raise and a call. Arguments take the path
+with or without brackets, or the decision's position (0 = first). Labels must match exactly:
+`"R1200, C"` does not find `"R1200, C1150"`.
+
+**Results.** `nash` and `load` return `seats`, `start_equity`, `ev`, `exploitability` (enumerated
+engine) or `memory` (Monte Carlo), and `nodes`: one entry per decision, each with `path`, `seat` and
+`actions` (`action`, `frequency` over all hands, `range` in HRC notation).
+
+**Files.** `.hrcz` is a solved Monte Carlo hand (HRC opens it, and so does `load`), `.hrcv` HRC's
+viewer save. Through the servers paths are inside the root and relative to it.
+
+## 6. Keep results small
+
+A Monte Carlo tree can have tens of thousands of decisions, and the whole result is many megabytes.
+Ask only for what you need:
+
+- `"nodes": {"depth": 0}` gives the summary (seats, EVs) and the first decision only.
+- `"nodes": {"open": ["R220"], "depth": 1}` adds a decision and the ones right after it. The answer
+  has `selection` {`root`, `decisions` (how many the tree has), `missing` (paths not found)}.
+- `detail` (`evs`, `reach`, `locks`) adds 169-entry arrays per action. Ask for it with `nodes`,
+  not for the whole tree.
+- `full` adds every end node. Avoid it on large trees.
+
+## 7. Worked calls
+
+All of these were run. They are shown as arguments for `pie --json call <operation>`, the body of
+`POST /api/<operation>`, or MCP tool arguments.
+
+**Push/fold Nash with ICM**, three players, 100/50 blinds, payouts 50/30/20 (`nash`):
+
+```json
+{"stacks": [1500, 1200, 490], "big_blind": 100, "small_blind": 50,
+ "equity": {"model": "icm", "payouts": [50, 30, 20]}}
+```
+
+```json
+{"seats": ["BU", "SB", "BB"],
+ "start_equity": [37.795, 35.307, 26.898], "ev": [38.216, 35.333, 26.451],
+ "exploitability": [2.5e-06, 3.9e-06, 4.3e-06], "iterations": 300,
+ "nodes": [{"path": "[]", "type": "decision", "player": 0, "seat": "BU",
+            "actions": [{"action": "F", "frequency": 0.638, "range": "K8o-K2o, Q5s-Q2s, .."},
+                        {"action": "R1200", "frequency": 0.362, "range": "22+, A2s+, A2o+, K2s+, K9o+, Q6s+, .."}]},
+           {"path": "[F]", "seat": "SB", "actions": [..]}, ..]}
+```
+
+Other models: `{"model": "chip_ev"}` (the default; `rake` optional), `{"model": "fgs", "payouts": [..], "depth": 2}`,
+`{"model": "mtt_icm", "payouts": [..], "other_stacks": [..]}`; each takes `bounty`.
+`structure` turns a payout list or a built-in structure into the `equity` object.
+
+**Equity of two ranges** (`equity`):
+
+```json
+{"hero": "TT+, AQs+", "villain": "22+, A2s+, KTo+"}
+```
+```json
+{"equity": 0.676, "equities": [0.676, 0.324], "win": 0.668, "tie": 0.016, "lose": 0.316, "outcomes": {..}}
+```
+
+**Top 15% of hands** (`range`): `{"range": "", "fill": 0.15}` gives
+`{"fraction": 0.15, "combos": 198.9, "notation": "33+, A4s+, A8o+, A7o:0.242, KTs+", "hands": {..}}`.
+
+**ICM** (`icm`): `{"stacks": [5000, 3000, 2000], "payouts": [50, 30, 20]}` gives
+`{"equities": [38.39, 32.75, 28.86]}`.
+
+**A raise/call tree with the Monte Carlo engine, saved for later** (`nash`). Four players, 2.2bb
+opens, 3x 3-bets, then all-in:
+
+```json
+{"stacks": [2500, 2500, 2500, 2500], "big_blind": 100, "small_blind": 50, "ante": 10,
+ "tree": {"type": "simple", "preflop_sizes": ["2.2bb", "3x", "all-in"]},
+ "engine": "monte_carlo", "iterations": 300000, "seed": 7,
+ "save": "spot.hrcz", "nodes": {"depth": 0}}
+```
+
+Then read parts of it without solving again (`load`):
+
+```json
+{"path": "spot.hrcz", "nodes": {"open": ["R220"], "depth": 1}}
+```
+
+This returns the first decision, `[R220]`, and the decisions after it (`[R220, F]`,
+`[R220, R660]`, ..), plus `"selection": {"root": "[]", "decisions": 41, "missing": []}`.
+`load` with `iterations` and `save` samples more deals into the same file.
+
+Add `"postflop": {"type": "basic"}` to play after the flop (much larger trees: try
+`"estimate_only": true` first, which returns the memory needed without solving).
+
+**Lock a range and re-solve** in one call (`nash` with `steps`). The BU shoves only
+`22+, A2s+, K9s+`, and the others adapt:
+
+```json
+{"stacks": [1500, 1200, 490], "big_blind": 100, "small_blind": 50,
+ "equity": {"model": "icm", "payouts": [50, 30, 20]},
+ "steps": [{"lock": {"node": "", "action": "R1200", "range": "22+, A2s+, K9s+"}},
+           {"iterate": {"iterations": 300}}],
+ "nodes": {"open": ["R1200"], "depth": 0}}
+```
+
+The SB's call range at `[R1200]` widens from `99+, AJs+, AQo+` to `99+, AQs+, AJs:0.066, AKo, AQo:0.066`.
+Operations keep no state between calls, so `steps` replays the session each time. The HTTP live
+sessions keep the hand in memory instead.
+
+**Per-hand EVs** (`nash` or `load` with `"detail": ["evs"]`): each action gets `ev` and `ev_vs_best`,
+169 values each. Feed an action's `ev` to `filter_by_edge` or `ev_graph`.
+
+**Hand histories**: `import_hands` (`{"path": "hands.txt"}` or `{"text": ".."}`) returns each hand
+with, under `nash`, the arguments to solve it; add an `equity` model and pass them to `nash`.
+`review_hands` (`{"path": "hands.txt", "payouts": [50, 30, 20]}`) checks the hero's push/fold
+decisions against Nash ranges.
+
+**From a saved hand**: `pio_export` (a heads-up pot at the flop, for a postflop solver),
+`line_stats`, `bunching`, `hand_histories`, `json_export`, `subtree_from` (solve from the flop on
+a board), `hand_config` (the `nash` arguments that rebuild a saved hand).
+
+## 8. Errors
+
+| Message | Meaning |
+|---|---|
+| `invalid arguments: missing field \`big_blind\`` | an argument is missing or has the wrong type; check [operations.md](operations.md) |
+| `unknown operation "x"; available: ..` | the name is wrong (HTTP answers 404) |
+| `.. is outside .., the only directory this server uses` | a server-side path outside `--root` |
+| `3wh.dat not found (looked in ..)` | data files: set `THETA_DATA_DIR` (section 1) |
+| `missing` in `selection` is not empty | a decision path did not match; use the labels of the result |
+| HTTP 409 | a live session is still calculating; wait (`GET /api/live/<id>/wait`) |
+| `internal error in ".."` (HTTP 500) | a bug in pie-rs, not in your call |
+
+## 9. More
+
+- [operations.md](operations.md): every operation and its arguments (generated: `pie ops --markdown`).
+- `pie ops --json` / `GET /api/operations` / MCP `tools/list`: the full JSON Schemas, with every nested setting.
+- [README](../README.md): the solver, live sessions, saved files, tree scripts, cash games with bet
+  caps, hand histories, and where pie-rs differs from HRC.

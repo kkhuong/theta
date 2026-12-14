@@ -1,0 +1,20 @@
+#!/bin/sh
+# A commit on main raises the program's version (version.txt, a whole number), so each copy
+# can tell it is behind (README.md, "Updates").
+#
+# Only on main: agents and branches commit in parallel worktrees, and a version raised on
+# every one of them would conflict in every merge. A commit on another branch, a commit with
+# no branch, and the commit that concludes a merge leave the number alone; `scripts/ship.sh`
+# sets the number of a release itself (THETA_SKIP_VERSION_BUMP) and makes sure it is higher
+# than the last one.
+[ -n "$THETA_SKIP_VERSION_BUMP" ] && exit 0
+root=$(cd "$(dirname "$0")/.." && pwd) || exit 0  # the project folder (in ~/Code the git top level is ~/Code)
+[ "$(git symbolic-ref --quiet --short HEAD 2>/dev/null)" = main ] || exit 0
+[ -e "$(git rev-parse --git-dir)/MERGE_HEAD" ] && exit 0
+
+file="$root/version.txt"
+current=$(head -n 1 "$file" 2>/dev/null | tr -cd '0-9')
+next=$(( ${current:-0} + 1 ))
+printf '%s\n' "$next" > "$file"
+git -C "$root" add -- version.txt
+echo "version $next"
