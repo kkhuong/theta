@@ -21,6 +21,8 @@ code. Releases go through `scripts/ship.sh` to the public mirror named in `relea
 (`crates/theta-core/data/`: preflop tables, card abstractions, range orders, export template) and the code derived from
 reading HRC and Pio; Kevin accepts the risk of claims. Where theta can generate a file itself it does (the seven-card
 evaluator table comes from `build.rs`, byte-identical to HRC's), but replacing the rest is not a release blocker.
+Pio's preflop count tables (`re/bin/pf_tables*.dat`, from hiros-rs) ship too (same decision); Pio's executables never do.
+hiros-rs's notes on Pio internals (`../hiros-rs/re/NOTES.md`) are a read-only reference; decompiled code is never pasted.
 
 ## Phases
 

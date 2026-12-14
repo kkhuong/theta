@@ -1,4 +1,4 @@
 vendor/
 target/
-target-native/
+target-*/
 results/**/target/

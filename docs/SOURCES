@@ -2,3 +2,6 @@ Copied 2026-12-14 from the ~/Code monorepo at commit a9bbbdc (git archive HEAD: 
 pie-rs/crates/* -> crates/theta-* ; hiros-rs/crates/hiros-core -> crates/theta-postflop ; hiros-rs/crates/hiros-cli -> crates/theta-upi ; hiros-rs/re/harness -> tools/upi-harness
 Not taken: uncommitted hiros-rs edits (session.rs, solver.rs, NOTES.md) by another agent at that time.
 Proprietary data: crates/theta-core/data/ (copied locally from pie-rs, git-ignored).
+
+Update 2026-12-14 ~03:40: hiros-rs uncommitted working-tree changes (another agent's work; it built) ported as diffs vs a9bbbdc:
+results/hiros_port_2026-12-14/engine.patch (theta-postflop eval.rs, solver.rs) and upi.patch (theta-upi session.rs). Pio pf_tables*.dat copied to re/bin/.
