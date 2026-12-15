@@ -51,8 +51,17 @@ target-cpu=x86-64-v3` (or native) for speed there.
 - Counterfactual values are f32; terminal sums, chance sums and exploitability totals are f64.
 - Showdown: per river board a strength-sorted list of `ShowItem {strength, index, cards}` with sentinels at both
   ends; one ascending sweep over the opponent's hands gives, per hand, the reach it beats, ties and loses to, with card
-  removal through 52 per-card sums. Fold: one pass. Zero-reach opponent hands are skipped; a subtree where the
-  opponent's reach is all zero is not walked.
+  removal through 52 per-card sums. Fold: one pass, its sums in four banks (hand `j` into bank `j % 4`, so hands that
+  share a card do not wait on each other: 30 % faster). Zero-reach opponent hands are skipped; a subtree where the
+  opponent's reach is all zero is not walked. At the traverser's own decision a fold child and a call (showdown) child
+  see the same opponent reach, so one sweep gives both rows. Every terminal sum and the payoff arithmetic stay in f64
+  until the final value (rounding the win / tie sums to f32 first lost the difference of nearly equal masses: GTOpen
+  PR #219's cases, tests `fold_keeps_a_tiny_compatible_mass`, `showdown_keeps_tiny_and_balanced_masses`).
+  Terminals were 67 % of the K72r solve's CPU time; these changes took it 15 % lower (`results/pf_perf_2026-12-15`).
+- Checks against an exact answer: `tests/oracle.rs` solves a polar river game as a matrix game by linear
+  programming and checks every CFR variant's frequencies, per-hand EVs, value and exploitability against it;
+  `tests/iso_paired.rs` pins the suit symmetries of paired and trips boards (GTOpen PR #213's question: theta already
+  had them).
 - Threads: every node before the river splits its children over rayon's pool (all cores by default; set the pool
   size with `rayon::ThreadPoolBuilder` / `RAYON_NUM_THREADS`). Children write disjoint rows of one buffer and are
   summed in order, so results do not depend on the thread count. Scratch vectors come from a per-thread pool.
@@ -176,7 +185,12 @@ and the `*_fast` readers work; call `set_compression(false)` before reading `str
 `hand_evs` or running a Pio walk (`ev`, `hand_evs` and `exploitability` answer on the fast walk while compressed).
 On top come the nodes: `Node` is 40 bytes (decisions and chance nodes are boxed), about 730 bytes per node in all
 with their vectors and allocator rounding. The K72r benchmark tree (1.58 M nodes, 550 M entries): 4.4 GB of storage,
-about 5.4 GB resident (2.2 GB + ~0.8 GB compressed).
+about 5.4 GB resident (2.2 GB + ~0.8 GB compressed). Measured breakdown (`examples/pf_mem.rs`, macOS system
+allocator, 2026-12-15): 558,024 decisions, 3,000 chance nodes, 1,020,876 terminals; regrets and strategy sums request
+4,196 MB and the allocator holds 4,612 MB (+9.9 %: one block per vector, rounded to its size class), node boxes 137 MB,
+child arrays 62 MB, action lists 34 MB, boards 9 MB; the rest of the 5.16 GiB peak is the showdown tables, scratch
+pools and the runtime. The rounding is the largest overhead: one storage arena per tree would remove it (not done:
+`results/pf_perf_2026-12-15/README.md`).
 
 ## Estimating before solving
 
