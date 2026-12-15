@@ -171,7 +171,7 @@ fn walk_k(
             let n_act = a.actions.len();
             let n = g.hands[p].len();
             let nt = out.len();
-            let par = a.board.len() < 5;
+            let par = a.board.len() < crate::kernel::split_below();
             let step = ctx.step;
             let mut aux = aux;
             if let Some(x) = aux.as_deref_mut() {

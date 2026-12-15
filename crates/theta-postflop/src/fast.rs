@@ -202,7 +202,7 @@ pub(super) fn walk(
             let n_act = a.actions.len();
             let n = g.hands[p].len();
             let nt = out.len();
-            let par = a.board.len() < 5;
+            let par = a.board.len() < crate::kernel::split_below();
             let mut strat = Buf::new(n_act * n);
             // 16-bit storage (`Game::set_compression`): decode the regrets first.
             let mut unpacked = a.packed.as_ref().map(|pk| {
@@ -396,7 +396,7 @@ pub(super) fn br_walk(g: &Tables, node: &Node, trav: usize, reach_o: &[f32], pay
             let p = a.player;
             let n = g.hands[p].len();
             let nt = out.len();
-            let par = a.board.len() < 5 && a.children.len() > 1;
+            let par = a.board.len() < crate::kernel::split_below() && a.children.len() > 1;
             let mut cfv = Buf::new(a.children.len() * nt);
             if p == trav {
                 let run = |(row, child): (&mut [f32], &Node)| br_walk(g, child, trav, reach_o, pay, avg, row);

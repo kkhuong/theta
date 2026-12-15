@@ -450,7 +450,7 @@ impl EndSet {
         }
         let stop = crate::interrupt::flag();
         let stopped = || stop.as_ref().is_some_and(|f| f.load(Ordering::Relaxed));
-        let cores = crate::resources::threads();
+        let cores = crate::resources::threads_for(crate::tuning::Workload::Nash);
         // Few results: one at a time, each with FGS's own threads for the next hands.
         let threads = if total < 2 * cores { 1 } else { cores };
         // Small batches: values differ in cost, so idle threads keep taking work.
@@ -1240,7 +1240,7 @@ impl Task {
 /// Computes the tasks on [`crate::resources::threads`] threads; each task is independent, so the result
 /// does not depend on the number of threads.
 fn run_tasks(tasks: &mut [Task], table: &preflop3::Table) {
-    let threads = crate::resources::threads().min(tasks.len());
+    let threads = crate::resources::threads_for(crate::tuning::Workload::Nash).min(tasks.len());
     if threads <= 1 {
         tasks.iter_mut().for_each(|t| t.compute(table));
         return;

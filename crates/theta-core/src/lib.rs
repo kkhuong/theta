@@ -32,5 +32,6 @@ pub mod embedded {
 }
 pub mod native;
 pub mod resources;
+pub mod tuning;
 pub mod categories;
 pub mod sysinfo;

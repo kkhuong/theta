@@ -394,8 +394,12 @@ pub fn solve_flops(spot: &Spot, flops: &[(String, f64)], settings: &Settings) ->
         Ok(out)
     };
     let mut results = Vec::with_capacity(flops.len());
+    // theta's thread setting for this part (a call's budget, THETA_THREADS_REALIZE / THETA_THREADS,
+    // the tuned value, else every core).
+    let threads = theta_core::resources::threads_for(theta_core::tuning::Workload::Realize);
+    let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?;
     for chunk in flops.chunks(FLOPS_AT_ONCE) {
-        for r in chunk.par_iter().map(solve_flop).collect::<Vec<_>>() {
+        for r in pool.install(|| chunk.par_iter().map(solve_flop).collect::<Vec<_>>()) {
             results.push(r?);
         }
     }

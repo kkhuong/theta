@@ -65,12 +65,26 @@ struct Device {
     note: Option<String>,
 }
 
-/// `device`: "cpu", "gpu" or "auto". auto picks the GPU only where it measured faster than the
-/// 11 CPU threads (results/finish_2026-12-14.md, M3 Pro): exact bunching (river 8x, turn 4.7x);
-/// plain chip EV and payoff tables run as fast or faster on the CPU (river 0.08 vs 0.12-0.17 ms,
-/// turn 3.1 vs 3.9 ms, flop 83 vs 94 ms per iteration), so auto keeps the CPU for them.
-fn choose_device(requested: Option<&str>, fast: bool, bunching: Option<&Value>, full_tree_bytes: u64, limit_mb: f64) -> Result<Device, String> {
-    let requested = requested.unwrap_or("auto");
+/// `device`: "cpu", "gpu" or "auto" (the argument, else `THETA_DEVICE`, else auto). auto uses
+/// this machine's measurement for the tree's class (street x size x chip EV / payoffs / exact
+/// bunching; `theta tune`, theta_core::tuning::tuned_device) when there is one; otherwise the
+/// built-in rule from results/finish_2026-12-14.md (M3 Pro, 11 CPU threads): the GPU only for
+/// exact bunching (river 8x, turn 4.7x); plain chip EV and payoff tables run as fast or faster
+/// on the CPU (river 0.08 vs 0.12-0.17 ms, turn 3.1 vs 3.9 ms, flop 83 vs 94 ms per iteration).
+fn choose_device(
+    requested: Option<&str>,
+    fast: bool,
+    bunching: Option<&Value>,
+    full_tree_bytes: u64,
+    limit_mb: f64,
+    board_cards: usize,
+    payoffs: bool,
+) -> Result<Device, String> {
+    let env = theta_core::tuning::value("postflop.device").and_then(|(v, src)| {
+        (src == theta_core::tuning::Source::Environment).then(|| v.as_str().map(str::to_string)).flatten()
+    });
+    let requested = requested.filter(|r| *r != "auto").map(str::to_string).or(env).unwrap_or_else(|| "auto".into());
+    let requested = requested.as_str();
     let exact = bunching.is_some_and(|b| b.get("method").and_then(Value::as_str) == Some("exact"));
     if !["auto", "cpu", "gpu"].contains(&requested) {
         return Err(format!("device {requested:?}: auto, cpu or gpu"));
@@ -99,9 +113,19 @@ fn choose_device(requested: Option<&str>, fast: bool, bunching: Option<&Value>, 
         ("gpu", None) => Device { gpu: true, note: None },
         ("gpu", Some(why)) => Device { gpu: false, note: Some(format!("solved on the CPU: {why}")) },
         (_, Some(why)) => Device { gpu: false, note: engine::gpu_built().then(|| format!("auto chose the CPU: {why}")) },
-        (_, None) if !exact => Device { gpu: false, note: None },
-        (_, None) => Device { gpu: true, note: None },
+        (_, None) => {
+            let feature = if exact { "exact" } else if payoffs { "payoffs" } else { "chipev" };
+            match theta_core::tuning::tuned_device(board_cards, full_tree_bytes, feature) {
+                Some((gpu, class)) => Device { gpu, note: Some(format!("auto chose the {} as measured on this machine for {class} (theta tune)", if gpu { "GPU" } else { "CPU" })) },
+                None => Device { gpu: exact, note: None },
+            }
+        }
     })
+}
+
+/// Whether postflop_solve can use the GPU here: built with the `gpu` feature and a Metal device.
+pub(crate) fn gpu_ready() -> bool {
+    engine::gpu_built() && engine::gpu_available()
 }
 
 /// The node readers: a fast-kernel spot reads theta-postflop's `Game` (works on the
@@ -612,7 +636,11 @@ pub(crate) fn solve_schema() -> Value {
 
 /// Every setting of a spot before `build_tree`, in a fresh engine. Returns the board as set.
 fn configure(e: &mut Engine, a: &SolveArgs) -> Result<String, String> {
-    let threads = theta_core::resources::resolve_threads(a.threads.unwrap_or(0) as usize);
+    // Pio's walks run on UPI's threads; theta's kernel on its own pool (engine.rs), each with the
+    // threads tuned for it unless the call gives `threads`.
+    let fast = a.algorithm.as_deref().is_none_or(|x| x == "theta");
+    let w = if fast { theta_core::tuning::Workload::Postflop } else { theta_core::tuning::Workload::Pio };
+    let threads = theta_core::resources::resolve_threads_for(w, a.threads.unwrap_or(0) as usize);
     e.cmd(&format!("set_threads {threads}"))?;
     let board: String = a.board.split_whitespace().collect::<Vec<_>>().join("");
     e.cmd(&format!("set_board {board}")).map_err(|m| format!("board \"{}\": {m}", a.board))?;
@@ -690,6 +718,10 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     } else {
         (est.bytes_uncompressed, est.count.nodes(), est.seconds_per_iteration)
     };
+    // This machine's measured speed against the model's (theta tune): measured / predicted
+    // seconds per iteration on the calibration's turn, kept within 4x either way.
+    let speed_scale = theta_core::tuning::speed("postflop_estimate_scale").map(|x| x.clamp(0.25, 4.0));
+    let seconds_per_iteration = seconds_per_iteration * speed_scale.unwrap_or(1.0);
     let need_mb = need_bytes as f64 / 1e6;
     let max_iterations = a.max_iterations.unwrap_or(1000);
     let iterations = (est.iterations as u64).min(max_iterations).max(1);
@@ -708,6 +740,10 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
                    iterations to the target from the theta-check spots (river 80, turn 120, flop 240 at 0.3% of the pot); \
                    +-50% on time, more on a loaded machine",
     });
+    if let Some(x) = speed_scale {
+        estimate["speed_scale"] = json!(x);
+        estimate["method"] = json!(format!("{} Time scaled by {x:.2}: this machine's measured speed (theta tune).", estimate["method"].as_str().unwrap_or("")));
+    }
     if let Some(b) = bunching {
         let cards = board.split_whitespace().collect::<String>().len() / 2;
         estimate["bunching"] = crate::postflop_bunching::estimate(b, est.hands, cards)?;
@@ -731,7 +767,8 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     if !fast && kernel != Default::default() {
         return Err("cfr_variant and prune need algorithm \"theta\" (theta's kernel)".into());
     }
-    let mut device = choose_device(a.device.as_deref(), fast, bunching, est.bytes_uncompressed as u64, limit_mb)?;
+    let board_cards = board.split_whitespace().collect::<String>().len() / 2;
+    let mut device = choose_device(a.device.as_deref(), fast, bunching, est.bytes_uncompressed as u64, limit_mb, board_cards, payoffs.is_some())?;
     if device.gpu && kernel != Default::default() {
         device = Device { gpu: false, note: Some("solved on the CPU: cfr_variant and prune run on the CPU kernel only".into()) };
     }

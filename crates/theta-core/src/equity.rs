@@ -131,53 +131,62 @@ pub fn icm_many(states: &[Vec<f64>], payouts: &[f64]) -> Vec<Vec<f64>> {
         }
         by_size[n].push(k);
     }
+    // Knob `icm.lanes` (crate::tuning): 4, 8 or 16 lanes, the same bits.
+    match crate::tuning::number("icm.lanes", None, LANES) {
+        4 => icm_lanes::<4>(states, payouts, &by_size, &mut out),
+        16 => icm_lanes::<16>(states, payouts, &by_size, &mut out),
+        _ => icm_lanes::<LANES>(states, payouts, &by_size, &mut out),
+    }
+    out
+}
+
+fn icm_lanes<const L: usize>(states: &[Vec<f64>], payouts: &[f64], by_size: &[Vec<usize>], out: &mut [Vec<f64>]) {
     for (n, members) in by_size.iter().enumerate() {
         if members.is_empty() {
             continue;
         }
-        let mut work = IcmLanes::new(n, payouts);
-        for chunk in members.chunks(LANES) {
+        let mut work = IcmLanes::<L>::new(n, payouts);
+        for chunk in members.chunks(L) {
             let lanes: Vec<&[f64]> = chunk.iter().map(|&k| &states[k][..]).collect();
             for (&k, equities) in chunk.iter().zip(work.compute(&lanes)) {
                 out[k] = equities;
             }
         }
     }
-    out
 }
 
-/// States worked on side by side by [`icm_many`].
+/// States worked on side by side by [`icm_many`] by default (knob `icm.lanes`: 4, 8 or 16).
 pub const LANES: usize = 8;
 
 /// The arrays of [`icm_many`] for one number of players, reused from one group of lanes to the next.
-struct IcmLanes {
+struct IcmLanes<const L: usize> {
     n: usize,
     places: usize,
     payouts: Vec<f64>,
-    rest: Vec<[f64; LANES]>,
-    top: Vec<[f64; LANES]>,
+    rest: Vec<[f64; L]>,
+    top: Vec<[f64; L]>,
     /// `[place * n + player]`.
-    by_place: Vec<[f64; LANES]>,
+    by_place: Vec<[f64; L]>,
 }
 
-impl IcmLanes {
+impl<const L: usize> IcmLanes<L> {
     fn new(n: usize, payouts: &[f64]) -> Self {
         let places = n.min(payouts.len());
         IcmLanes {
             n,
             places,
             payouts: payouts.to_vec(),
-            rest: vec![[0.0; LANES]; 1 << n],
-            top: vec![[0.0; LANES]; 1 << n],
-            by_place: vec![[0.0; LANES]; places * n],
+            rest: vec![[0.0; L]; 1 << n],
+            top: vec![[0.0; L]; 1 << n],
+            by_place: vec![[0.0; L]; places * n],
         }
     }
 
-    /// The equities of each of `lanes` (at most [`LANES`] sets of `n` stacks).
+    /// The equities of each of `lanes` (at most [`L`] sets of `n` stacks).
     fn compute(&mut self, lanes: &[&[f64]]) -> Vec<Vec<f64>> {
         let (n, places) = (self.n, self.places);
         // stacks[i][l]; lanes beyond the group repeat its first state.
-        let mut stacks = vec![[0.0f64; LANES]; n];
+        let mut stacks = vec![[0.0f64; L]; n];
         for (i, row) in stacks.iter_mut().enumerate() {
             for (l, v) in row.iter_mut().enumerate() {
                 *v = lanes.get(l).unwrap_or(&lanes[0])[i];
@@ -185,33 +194,33 @@ impl IcmLanes {
         }
         let full = (1usize << n) - 1;
         let zero: f64 = std::iter::empty::<f64>().sum();
-        self.rest[0] = [zero; LANES];
+        self.rest[0] = [zero; L];
         for outside in 1..=full {
             let last = (usize::BITS - 1 - outside.leading_zeros()) as usize;
             let (before, add) = (self.rest[outside ^ (1 << last)], stacks[last]);
             let r = &mut self.rest[outside];
-            for l in 0..LANES {
+            for l in 0..L {
                 r[l] = before[l] + add[l];
             }
         }
         for v in self.by_place.iter_mut() {
-            *v = [0.0; LANES];
+            *v = [0.0; L];
         }
-        self.top[0] = [1.0; LANES];
+        self.top[0] = [1.0; L];
         for mask in 1..=full {
             let place = mask.count_ones() as usize;
             if place > places {
                 continue;
             }
             let rest = self.rest[full ^ mask];
-            let mut sum = [0.0f64; LANES];
+            let mut sum = [0.0f64; L];
             let mut bits = mask;
             while bits != 0 {
                 let i = bits.trailing_zeros() as usize;
                 bits &= bits - 1;
                 let (s, above) = (stacks[i], self.top[mask ^ (1 << i)]);
                 let row = &mut self.by_place[(place - 1) * n + i];
-                for l in 0..LANES {
+                for l in 0..L {
                     let p = s[l] / (s[l] + rest[l]) * above[l];
                     row[l] += p;
                     sum[l] += p;

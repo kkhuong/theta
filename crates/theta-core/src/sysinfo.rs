@@ -63,6 +63,57 @@ pub fn performance_cores() -> Option<usize> {
     }
 }
 
+/// The processor's name (`machdep.cpu.brand_string` on macOS, `model name` of `/proc/cpuinfo` on
+/// Linux, `PROCESSOR_IDENTIFIER` on Windows). None where the OS does not say.
+pub fn cpu_model() -> Option<String> {
+    #[cfg(target_os = "macos")]
+    {
+        os::sysctl_string("machdep.cpu.brand_string")
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let text = std::fs::read_to_string("/proc/cpuinfo").ok()?;
+        text.lines()
+            .find_map(|l| l.strip_prefix("model name").or_else(|| l.strip_prefix("Model")))
+            .and_then(|rest| rest.split_once(':'))
+            .map(|(_, v)| v.trim().to_string())
+    }
+    #[cfg(windows)]
+    {
+        std::env::var("PROCESSOR_IDENTIFIER").ok()
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
+    {
+        None
+    }
+}
+
+/// The GPU, where theta can use one (Apple silicon: the model and its core count from the I/O
+/// registry, e.g. "Apple M3 Pro, 14 cores"). None elsewhere. Spawns `ioreg` (about 30 ms):
+/// call it when tuning, not per solve.
+pub fn gpu() -> Option<String> {
+    #[cfg(target_os = "macos")]
+    {
+        let out = std::process::Command::new("/usr/sbin/ioreg").args(["-rc", "AGXAccelerator", "-d1"]).output().ok()?;
+        let text = String::from_utf8_lossy(&out.stdout);
+        let field = |key: &str| {
+            text.lines().find_map(|l| {
+                let (k, v) = l.split_once(" = ")?;
+                (k.trim().trim_matches('"') == key).then(|| v.trim().trim_matches('"').to_string())
+            })
+        };
+        let model = field("model")?;
+        Some(match field("gpu-core-count") {
+            Some(c) => format!("{model}, {c} cores"),
+            None => model,
+        })
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        None
+    }
+}
+
 /// `MemTotal` and `MemAvailable` of a `/proc/meminfo` text, in bytes.
 pub fn parse_meminfo(text: &str) -> (Option<u64>, Option<u64>) {
     let field = |name: &str| {
@@ -148,6 +199,25 @@ mod os {
             (0, 4) => Some(u32::from_ne_bytes(buf[..4].try_into().unwrap()) as u64),
             _ => None,
         }
+    }
+
+    /// A string sysctl.
+    #[cfg(target_os = "macos")]
+    pub fn sysctl_string(name: &str) -> Option<String> {
+        let name = CString::new(name).ok()?;
+        let mut len = 0usize;
+        let rc = unsafe { sysctlbyname(name.as_ptr(), std::ptr::null_mut(), &mut len, std::ptr::null_mut(), 0) };
+        if rc != 0 || len == 0 {
+            return None;
+        }
+        let mut buf = vec![0u8; len];
+        let rc = unsafe { sysctlbyname(name.as_ptr(), buf.as_mut_ptr().cast(), &mut len, std::ptr::null_mut(), 0) };
+        if rc != 0 {
+            return None;
+        }
+        buf.truncate(len);
+        let text = String::from_utf8_lossy(&buf).trim_end_matches('\0').trim().to_string();
+        (!text.is_empty()).then_some(text)
     }
 
     #[cfg(target_os = "macos")]

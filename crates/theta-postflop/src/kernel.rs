@@ -26,6 +26,24 @@
 //! and every reader walk the whole tree, so the exploitability a solve loop measures is exact
 //! and a target it reports is met by the average strategy.
 
+/// Where the fast kernel splits work across threads: an action node is split across rayon
+/// threads while its board has fewer cards than this (4: flop nodes only, 5: flop and turn, the
+/// default, 6: every street; chance nodes, all before the river, always split). Answer-neutral:
+/// each child writes its own row and the rows are summed in order. theta-api sets it from the
+/// knob `postflop.split` (theta_core::tuning).
+static SPLIT_BELOW: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(5);
+
+/// See [`SPLIT_BELOW`]: the board size below which action nodes split (clamped to 3..=6).
+pub fn set_split_below(cards: usize) {
+    SPLIT_BELOW.store(cards.clamp(3, 6), std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The current split setting ([`set_split_below`]).
+#[inline]
+pub fn split_below() -> usize {
+    SPLIT_BELOW.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 /// The regret / averaging rule of the fast kernel.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum CfrVariant {

@@ -10,6 +10,10 @@
 //! 2. the environment variable `THETA_THREADS` (a positive number);
 //! 3. every core ([`crate::sysinfo::cores`]).
 //!
+//! A part that knows its workload asks [`threads_for`] instead: the budget, then
+//! `THETA_THREADS_<PART>` / `THETA_THREADS`, then the value measured for that part on this
+//! machine (the tuning file, [`crate::tuning`]), then every core.
+//!
 //! A worker thread of a parallel part runs with a budget of 1 ([`as_worker`]): what it calls
 //! (FGS inside an end valuation, DE-ICM inside FGS) then runs on that worker alone instead of
 //! starting threads of its own on top of the others.
@@ -59,8 +63,32 @@ pub fn resolve_threads(requested: usize) -> usize {
     }
 }
 
-/// Runs `f` on this thread with a budget of `requested` threads (0: [`threads`], so an outer
-/// budget or `THETA_THREADS` stays in force).
+/// The thread budget set on this thread by [`with_threads`]; 0: none (each part then takes
+/// [`threads_for`] its workload).
+pub fn budget() -> usize {
+    BUDGET.with(Cell::get)
+}
+
+/// How many threads workload `w` may use: the budget of [`with_threads`] (an explicit `threads`),
+/// else `THETA_THREADS_<W>` / `THETA_THREADS`, else the tuned value of this machine, else every core.
+pub fn threads_for(w: crate::tuning::Workload) -> usize {
+    match budget() {
+        0 => crate::tuning::threads(w),
+        n => n,
+    }
+}
+
+/// The threads an argument `threads` of workload `w` stands for: 0 is [`threads_for`], anything
+/// else itself.
+pub fn resolve_threads_for(w: crate::tuning::Workload, requested: usize) -> usize {
+    match requested {
+        0 => threads_for(w),
+        n => n,
+    }
+}
+
+/// Runs `f` on this thread with a budget of `requested` threads (0: no new budget, so an outer
+/// budget stays in force, and without one each part takes its own default, [`threads_for`]).
 pub fn with_threads<R>(requested: usize, f: impl FnOnce() -> R) -> R {
     struct Restore(usize);
     impl Drop for Restore {
@@ -68,8 +96,21 @@ pub fn with_threads<R>(requested: usize, f: impl FnOnce() -> R) -> R {
             BUDGET.with(|b| b.set(self.0));
         }
     }
-    let n = resolve_threads(requested);
+    let n = if requested == 0 { budget() } else { requested };
     let _restore = Restore(BUDGET.with(|b| b.replace(n)));
+    f()
+}
+
+/// Runs `f` on this thread with no thread budget, whatever the caller's (the calibration of
+/// `theta tune`, which tries thread counts itself).
+pub fn without_budget<R>(f: impl FnOnce() -> R) -> R {
+    struct Restore(usize);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            BUDGET.with(|b| b.set(self.0));
+        }
+    }
+    let _restore = Restore(BUDGET.with(|b| b.replace(0)));
     f()
 }
 
@@ -123,6 +164,14 @@ mod tests {
             assert_eq!(threads(), 3);
         });
         assert_eq!(threads(), outer);
+        // No budget: a part takes its own default; an explicit budget wins over it.
+        with_threads(0, || assert_eq!(budget(), 0));
+        let w = crate::tuning::Workload::Fgs;
+        crate::tuning::with_override(w.knob(), serde_json::json!(2), || {
+            assert_eq!(threads_for(w), 2);
+            with_threads(5, || assert_eq!(threads_for(w), 5));
+            assert_eq!(resolve_threads_for(w, 3), 3);
+        });
         // Another thread does not see this thread's budget.
         with_threads(2, || std::thread::scope(|s| s.spawn(|| assert_eq!(threads(), default_threads())).join().unwrap()));
     }

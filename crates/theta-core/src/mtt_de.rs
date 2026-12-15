@@ -137,33 +137,15 @@ impl Field {
             }
             w
         };
-        // The same for FIELD_LANES nodes side by side: each lane does the operations of `one`
-        // in the same order (the exponentials are the same scalar function), so the results are
-        // the same to the last bit, but every step of the product is one vector operation.
-        const L: usize = FIELD_LANES;
-        let lanes = |part: &[(f64, f64)], out: &mut [f64]| {
-            let t: [f64; L] = std::array::from_fn(|l| part.get(l).unwrap_or(&part[0]).0);
-            let mut o = vec![[0.0f64; L]; norm.len() + 1];
-            o[0] = [1.0; L];
-            for (len, &s) in norm.iter().enumerate() {
-                let q: [f64; L] = std::array::from_fn(|l| (-s * t[l]).exp());
-                let p: [f64; L] = std::array::from_fn(|l| -(-s * t[l]).exp_m1());
-                for r in (1..=len + 1).rev() {
-                    let (lower, upper) = o.split_at_mut(r);
-                    let (down, cell) = (&lower[r - 1], &mut upper[0]);
-                    for l in 0..L {
-                        cell[l] = cell[l] * q[l] + down[l] * p[l];
-                    }
-                }
-                for l in 0..L {
-                    o[0][l] *= q[l];
-                }
-            }
-            for (l, slot) in out.chunks_mut(MAX_TABLE).enumerate().take(part.len()) {
-                for (a, wa) in slot.iter_mut().enumerate() {
-                    *wa = o.iter().enumerate().map(|(b, ob)| prize(a + b) * ob[l]).sum();
-                }
-            }
+        // The same for several nodes side by side (`field_lanes`): each lane does the operations
+        // of `one` in the same order (the exponentials are the same scalar function), so the
+        // results are the same to the last bit, but every step of the product is one vector
+        // operation. Knob `deicm.lanes` (crate::tuning): 2, 4 or 8.
+        let width = lanes_knob();
+        let lanes = |part: &[(f64, f64)], out: &mut [f64]| match width {
+            2 => field_lanes::<2>(&norm, payouts, part, out),
+            8 => field_lanes::<8>(&norm, payouts, part, out),
+            _ => field_lanes::<FIELD_LANES>(&norm, payouts, part, out),
         };
         // The nodes are independent: worked out on every thread allowed, each by the same code.
         // Batches from a shared counter, so fast cores (Apple's P cores) do more of them.
@@ -171,7 +153,7 @@ impl Field {
         let mut w = vec![0.0; nodes.len() * MAX_TABLE];
         let parts: Vec<Mutex<(&[(f64, f64)], &mut [f64])>> =
             nodes.chunks(BATCH).zip(w.chunks_mut(BATCH * MAX_TABLE)).map(Mutex::new).collect();
-        let threads = crate::resources::threads().min(parts.len());
+        let threads = crate::resources::threads_for(crate::tuning::Workload::Icm).min(parts.len());
         let next = std::sync::atomic::AtomicUsize::new(0);
         let work = || {
             while let Some(part) = parts.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
@@ -181,7 +163,7 @@ impl Field {
                         slot.copy_from_slice(&one(node));
                     }
                 } else {
-                    for (group, slots) in part.chunks(L).zip(out.chunks_mut(L * MAX_TABLE)) {
+                    for (group, slots) in part.chunks(width).zip(out.chunks_mut(width * MAX_TABLE)) {
                         lanes(group, slots);
                     }
                 }
@@ -201,8 +183,43 @@ impl Field {
     }
 }
 
-/// Nodes of a field worked out side by side ([`Field::on`]).
+/// Nodes of a field worked out side by side ([`Field::on`]) by default.
 const FIELD_LANES: usize = 4;
+
+/// Knob `deicm.lanes`: 2, 4 (default) or 8 lanes, for the field's nodes and the tables.
+fn lanes_knob() -> usize {
+    match crate::tuning::number("deicm.lanes", None, LANES) {
+        n @ (2 | 8) => n,
+        _ => LANES,
+    }
+}
+
+/// `L` nodes of a field side by side (see [`Field::on_with`]).
+fn field_lanes<const L: usize>(norm: &[f64], payouts: &[f64], part: &[(f64, f64)], out: &mut [f64]) {
+    let prize = |place0: usize| payouts.get(place0).copied().unwrap_or(0.0);
+    let t: [f64; L] = std::array::from_fn(|l| part.get(l).unwrap_or(&part[0]).0);
+    let mut o = vec![[0.0f64; L]; norm.len() + 1];
+    o[0] = [1.0; L];
+    for (len, &s) in norm.iter().enumerate() {
+        let q: [f64; L] = std::array::from_fn(|l| (-s * t[l]).exp());
+        let p: [f64; L] = std::array::from_fn(|l| -(-s * t[l]).exp_m1());
+        for r in (1..=len + 1).rev() {
+            let (lower, upper) = o.split_at_mut(r);
+            let (down, cell) = (&lower[r - 1], &mut upper[0]);
+            for l in 0..L {
+                cell[l] = cell[l] * q[l] + down[l] * p[l];
+            }
+        }
+        for l in 0..L {
+            o[0][l] *= q[l];
+        }
+    }
+    for (l, slot) in out.chunks_mut(MAX_TABLE).enumerate().take(part.len()) {
+        for (a, wa) in slot.iter_mut().enumerate() {
+            *wa = o.iter().enumerate().map(|(b, ob)| prize(a + b) * ob[l]).sum();
+        }
+    }
+}
 
 /// Fields already worked out, by their inputs: one per calculation in practice.
 type FieldKey = (Vec<u64>, Vec<u64>, u64);
@@ -284,10 +301,16 @@ pub fn equities_many(payouts: &[f64], tables: &[Vec<f64>], others: &[f64]) -> Re
             None => groups.push((k, scale.to_bits(), field(payouts, others, scale, k + others.len()), vec![index])),
         }
     }
+    let width = lanes_knob();
     for (_, _, field, members) in &groups {
-        for chunk in members.chunks(LANES) {
+        for chunk in members.chunks(width) {
             let lanes: Vec<&[f64]> = chunk.iter().map(|&i| &tables[i][..]).collect();
-            for (&i, equities) in chunk.iter().zip(on_field_lanes(field, &lanes)) {
+            let valued = match width {
+                2 => on_field_lanes::<2>(field, &lanes),
+                8 => on_field_lanes::<8>(field, &lanes),
+                _ => on_field_lanes::<LANES>(field, &lanes),
+            };
+            for (&i, equities) in chunk.iter().zip(valued) {
                 out[i] = Some(equities?);
             }
         }
@@ -299,8 +322,7 @@ pub fn equities_many(payouts: &[f64], tables: &[Vec<f64>], others: &[f64]) -> Re
 pub const LANES: usize = 4;
 
 /// [`on_field`] for up to [`LANES`] tables with the same number of players.
-fn on_field_lanes(field: &Field, tables: &[&[f64]]) -> Vec<Result<Vec<f64>, String>> {
-    const L: usize = LANES;
+fn on_field_lanes<const L: usize>(field: &Field, tables: &[&[f64]]) -> Vec<Result<Vec<f64>, String>> {
     let k = tables[0].len();
     // norm[j][l]; lanes beyond the tables repeat the first one.
     let norm: Vec<[f64; L]> = (0..k)
@@ -313,7 +335,7 @@ fn on_field_lanes(field: &Field, tables: &[&[f64]]) -> Vec<Result<Vec<f64>, Stri
     let mut prefix = vec![[0.0f64; L]; w1 * w1];
     let mut suffix = vec![[0.0f64; L]; w1 * w1];
     // `times` per lane: row `to` = row `from` * (q + p z).
-    fn times_lanes(rows: &mut [[f64; L]], w1: usize, from: usize, to: usize, q: &[f64; L], p: &[f64; L]) {
+    fn times_lanes<const L: usize>(rows: &mut [[f64; L]], w1: usize, from: usize, to: usize, q: &[f64; L], p: &[f64; L]) {
         for l in 0..L {
             rows[to * w1][l] = rows[from * w1][l] * q[l];
         }

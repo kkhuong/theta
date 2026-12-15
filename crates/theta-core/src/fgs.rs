@@ -946,7 +946,7 @@ impl Calculator {
         // parallel; each result is a pure function of its inputs, so the
         // outcome does not depend on the number of threads.
         let parallel = parallel && !NESTED.with(|n| n.get());
-        let threads = if parallel { crate::resources::threads().min(sets.len()) } else { 1 };
+        let threads = if parallel { crate::resources::threads_for(crate::tuning::Workload::Fgs).min(sets.len()) } else { 1 };
         let mut results: Vec<Option<Result<Vec<Vec<f64>>, String>>> = Vec::new();
         if threads <= 1 {
             results.extend(sets.iter().map(|set| Some(equities(set))));
@@ -1116,7 +1116,7 @@ impl Calculator {
             return;
         }
         let before = IN_BATCH.with(|b| b.replace(true));
-        let threads = crate::resources::threads();
+        let threads = crate::resources::threads_for(crate::tuning::Workload::Fgs);
         // levels[l]: the hands at depth `depth + l` not valued yet.
         let mut levels: Vec<Vec<Item>> = Vec::new();
         let mut current = self.distinct(roots, depth);
@@ -1207,7 +1207,7 @@ fn parallel_map<T: Sync, R: Send>(items: &[T], threads: usize, f: impl Fn(&T) ->
     if threads <= 1 {
         return crate::resources::as_worker(|| items.iter().map(&f).collect());
     }
-    let chunk = (items.len() / (threads * 16)).clamp(1, 64);
+    let chunk = (items.len() / (threads * 16)).clamp(1, crate::tuning::number("fgs.chunk", None, 64));
     let next = std::sync::atomic::AtomicUsize::new(0);
     let parts: Vec<Vec<(usize, R)>> = std::thread::scope(|scope| {
         let handles: Vec<_> = (0..threads)

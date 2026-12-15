@@ -7,3 +7,6 @@ THETA_COMPAT = "hrc"
 # Tests solve the same spots again and again and must not answer from (or fill) the user's solve
 # cache (crates/theta-api/src/cache.rs); the cache's own tests use a directory of their own.
 THETA_CACHE = "off"
+# Tests must not measure the machine before their first solve nor read the user's tuning file
+# (crates/theta-core/src/tuning.rs); the tuning tests set THETA_TUNING_FILE themselves.
+THETA_TUNE = "off"

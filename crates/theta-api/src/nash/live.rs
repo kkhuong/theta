@@ -285,7 +285,7 @@ fn register(shared: Arc<Shared>, hand: Option<mc::HandCell>, work: impl FnOnce(S
     registry.make_room()?;
     let thread_id = id.clone();
     // The session keeps the thread budget of the call that started it.
-    let threads = theta_core::resources::threads();
+    let threads = theta_core::resources::budget();
     std::thread::Builder::new()
         .name(format!("theta-live-{id}"))
         .spawn(move || theta_core::resources::with_threads(threads, || work(thread_id, inbox)))

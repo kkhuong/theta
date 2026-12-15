@@ -15,13 +15,18 @@ use serde_json::{json, Value};
 #[command(
     name = "theta",
     about = "theta, an open-source poker solver: preflop, ICM and FGS (an HRC 4.1 port) and exact heads-up postflop (Pio-style)",
-    after_help = "Environment: THETA_THREADS (default threads for --threads 0; unset: every core), THETA_MEMORY_MB (default memory \
-                  limit; unset: half the memory available), THETA_DATA_DIR (data tables)."
+    after_help = "Environment: THETA_THREADS (default threads for --threads 0; unset: the tuned value, else every core), THETA_MEMORY_MB (default memory \
+                  limit; unset: half the memory available), THETA_DATA_DIR (data tables), THETA_TUNE=off (no speed tuning), \
+                  THETA_TUNING_FILE (where `theta tune` saves the speed settings)."
 )]
 struct Cli {
     /// Print a JSON object instead of text.
     #[arg(long, global = true)]
     json: bool,
+    /// Do not measure the speed settings before the first solve on this machine (the built-in
+    /// defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file.
+    #[arg(long, global = true)]
+    no_tune: bool,
     #[command(subcommand)]
     command: Command,
 }
@@ -108,7 +113,7 @@ enum Command {
         /// Deals to sample on top of what the file has.
         #[arg(long, default_value_t = 0)]
         iterations: u64,
-        /// 1 gives a repeatable run, 0 = THETA_THREADS, else every core.
+        /// 1 gives a repeatable run, 0 = THETA_THREADS, else the tuned value (theta tune), else every core.
         #[arg(long, default_value_t = 0)]
         threads: usize,
         #[arg(long, value_parser = ["plain", "explore", "pruned"], default_value = "pruned")]
@@ -180,7 +185,7 @@ enum Command {
         abstraction: Option<String>,
         #[arg(long)]
         iterations: Option<u64>,
-        /// 1 gives a repeatable run, 0 = THETA_THREADS, else every core.
+        /// 1 gives a repeatable run, 0 = THETA_THREADS, else the tuned value (theta tune), else every core.
         #[arg(long, default_value_t = 0)]
         threads: usize,
         #[arg(long, value_parser = ["plain", "explore", "pruned"], default_value = "pruned")]
@@ -461,6 +466,24 @@ enum Command {
     Cache {
         #[command(subcommand)]
         action: CacheAction,
+    },
+    /// Measure the speed settings of this machine and save them (docs/USAGE.md §15, "Auto-tuning").
+    Tune {
+        /// The short profile (~15 s; what runs before the first solve).
+        #[arg(long, conflicts_with = "thorough")]
+        quick: bool,
+        /// The long profile (several minutes: more candidates, repeats and tree classes).
+        #[arg(long)]
+        thorough: bool,
+        /// Print the tuning file and every setting's value and source; measures nothing.
+        #[arg(long)]
+        show: bool,
+        /// Delete the tuning file.
+        #[arg(long)]
+        reset: bool,
+        /// Measure and report, but do not write the file.
+        #[arg(long)]
+        no_save: bool,
     },
     /// Print the program's version: the number in version.txt when it was built (README, "Updates").
     Version,
@@ -1552,6 +1575,13 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
                 }
             }
         }
+        Command::Tune { quick, thorough, show, reset, no_save } => {
+            let profile = if *quick { "quick" } else if *thorough { "thorough" } else { "default" };
+            if !*show && !*reset {
+                eprintln!("measuring the speed settings ({profile} profile)...");
+            }
+            theta_api::call("tune", &json!({"profile": profile, "show": show, "reset": reset, "save": !no_save}))
+        }
         Command::Version => {
             let version = theta_update::built_version().ok_or("this program was built without a version")?;
             let compat = theta_core::compat::name();
@@ -1697,6 +1727,9 @@ fn upi(commands: Option<String>, as_json: bool) -> Result<theta_api::Output, Str
 
 fn main() {
     let cli = Cli::parse();
+    if cli.no_tune {
+        theta_api::tune::set_auto(false);
+    }
     match run(&cli) {
         Ok(out) => {
             // A reader that stops early (`| head`) is not an error.

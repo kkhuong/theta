@@ -31,6 +31,7 @@ mod selfplay;
 pub mod reference;
 mod tools;
 mod tracker;
+pub mod tune;
 mod viewed;
 
 pub use nash::live;
@@ -382,6 +383,17 @@ fn postflop_study_operations() -> Vec<Operation> {
                           memory.",
             input_schema: postflop_study::report_schema(),
         },
+        Operation {
+            name: "tune",
+            description: "Measure theta's speed-only settings on this machine (threads of each part, Monte Carlo deal \
+                          batch, FGS chunk, ICM and DE-ICM lanes, the postflop kernel's thread split, CPU or GPU per \
+                          postflop tree class) and save the fastest values that give the same answers to the tuning \
+                          file, which every later call uses when a setting is not given or is auto (an explicit \
+                          argument or environment variable wins). Runs by itself (quick profile, ~15 s) before the \
+                          first solve on a machine or a new theta version unless THETA_TUNE=off. show: the file and \
+                          every knob's value and source; reset: delete the file. docs/USAGE.md §15.",
+            input_schema: tune::schema(),
+        },
     ]
 }
 
@@ -410,6 +422,8 @@ pub fn call(name: &str, args: &Value) -> Result<Output, String> {
 
 /// [`call`] without the solve cache.
 pub fn call_uncached(name: &str, args: &Value) -> Result<Output, String> {
+    // First use on this machine (or a new theta): measure the speed settings first.
+    tune::ensure(name, args);
     let threads = args.get("threads").and_then(Value::as_u64).unwrap_or(0) as usize;
     let (result, warnings) =
         theta_core::resources::with_threads(threads, || theta_core::range_warn::collect(|| call_op(name, args)));
@@ -466,6 +480,7 @@ fn call_op(name: &str, args: &Value) -> Result<Output, String> {
         "postflop_study" => postflop_study::study(args),
         "postflop_quiz" => postflop_study::quiz(args),
         "postflop_report" => postflop_study::report(args),
+        "tune" => tune::run(args),
         _ => gui::call(name, args).unwrap_or_else(|| Err(format!(
             "unknown operation \"{name}\"; available: {}",
             operations().iter().map(|o| o.name).collect::<Vec<_>>().join(", ")

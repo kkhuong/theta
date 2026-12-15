@@ -2667,15 +2667,19 @@ fn with_time_estimate(a: &McOptions, players: usize, mut out: Output) -> Output 
     let ram = theta_upi::theta_postflop::estimate::physical_memory();
     // The limit a run enforces ([`check_mc_memory`]).
     let limit = theta_core::resources::memory_limit(a.memory_mb);
-    let threads = theta_core::resources::resolve_threads(a.threads);
+    let threads = theta_core::resources::resolve_threads_for(theta_core::tuning::Workload::MonteCarlo, a.threads);
     let speedup = 1.0 + (threads.min(11).max(1) - 1) as f64 * 0.55;
     let cpu = a.iterations as f64 / 175_000.0 * (players.max(2) as f64 / 2.0);
-    let secs = cpu / speedup;
+    // This machine's measured speed against the model's (theta tune), within 4x either way.
+    let scale = theta_core::tuning::speed("mc_estimate_scale").map_or(1.0, |x| x.clamp(0.25, 4.0));
+    let secs = cpu / speedup * scale;
     out.json["estimate"] = json!({
         "memory_bytes": bytes, "ram_bytes": ram, "memory_limit": limit, "fits_in_memory": limit.is_none_or(|l| bytes <= l),
         "threads": threads, "iterations": a.iterations, "est_seconds": secs, "est_seconds_range": [secs / 3.0, secs * 3.0],
         "method": "dealt hands / about 175k deals per CPU-second (measured on a heads-up 20bb Monte Carlo tree with postflop play, M3 Pro), \
-                   x players / 2, threads at 55% efficiency; rough: a third to three times",
+                   x players / 2, threads at 55% efficiency, x speed_scale (this machine's measured speed against that model, theta tune; 1 untuned); \
+                   rough: a third to three times",
+        "speed_scale": scale,
     });
     out.text.push_str(&format!("\nTime: about {:.0} s ({:.0} to {:.0} s) for {} hands on {} threads (rough)", secs, secs / 3.0, secs * 3.0, a.iterations, threads));
     out
@@ -2749,7 +2753,7 @@ fn sample_monte_carlo(a: &McOptions, solver: &mut theta_core::mc::McSolver, sett
     let sample = |solver: &mut theta_core::mc::McSolver, deals: u64| match a.threads {
         _ if deals == 0 => {}
         1 => solver.run(deals),
-        t => solver.run_parallel(deals, theta_core::resources::resolve_threads(t), a.seed),
+        t => solver.run_parallel(deals, theta_core::resources::resolve_threads_for(theta_core::tuning::Workload::MonteCarlo, t), a.seed),
     };
     if !a.locks.is_empty() || !a.frequency_locks.is_empty() {
         sample(&mut *solver, a.lock_after);

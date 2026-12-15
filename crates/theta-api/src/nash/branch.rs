@@ -246,7 +246,7 @@ pub(super) fn sample_more(
 ) -> Result<(Option<f64>, bool, Vec<Value>), String> {
     let mut warnings = Vec::new();
     let more = &a.more;
-    let threads = theta_core::resources::resolve_threads;
+    let threads = |t| theta_core::resources::resolve_threads_for(theta_core::tuning::Workload::MonteCarlo, t);
     // Each chunk of a run on several threads needs random numbers of its own.
     let chunk_seed = |chunk: u64| a.seed.wrapping_add(chunk.wrapping_mul(0x9E37_79B9_7F4A_7C15));
     let watched = crate::control::current().is_some();

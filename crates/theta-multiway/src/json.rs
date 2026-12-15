@@ -343,7 +343,7 @@ pub fn solve_with(args: Value, setup: Option<Setup>) -> Result<Value, String> {
     let every = (num(&args, "check_every")?.unwrap_or(25.0) as u32).max(1);
     let detail = num(&args, "detail_depth")?.unwrap_or(1.0) as usize;
     // 0 or absent: theta's thread setting (THETA_THREADS, else every core).
-    let threads = theta_core::resources::resolve_threads(num(&args, "threads")?.unwrap_or(0.0).max(0.0) as usize);
+    let threads = theta_core::resources::resolve_threads_for(theta_core::tuning::Workload::Multiway, num(&args, "threads")?.unwrap_or(0.0).max(0.0) as usize);
     // 16-bit storage by default (half the memory, same convergence on the benchmarks); MCCFR
     // needs f32, so it keeps "auto" (f32 unless only 16-bit fits).
     let mccfr = args.get("algorithm").and_then(Value::as_str) == Some("mccfr");

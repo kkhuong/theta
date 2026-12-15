@@ -1297,8 +1297,14 @@ pub struct McSolver {
 const WHOLE_HAND: [StoreKind; 4] = [StoreKind::BucketSums, StoreKind::NodeSums, StoreKind::NodeSums, StoreKind::NodeSums];
 
 /// Deals a thread of [`McSolver::run_parallel`] takes from the shared counter at a time: a few
-/// milliseconds of work, so the counter costs nothing and the threads finish together.
+/// milliseconds of work, so the counter costs nothing and the threads finish together. The
+/// default of knob `mc.deal_batch` ([`crate::tuning`]: `THETA_MC_DEAL_BATCH`, the tuning file).
 const DEAL_BATCH: u64 = 1024;
+
+/// The deal batch in force ([`DEAL_BATCH`] unless tuned or set).
+pub fn deal_batch() -> u64 {
+    crate::tuning::number("mc.deal_batch", None, DEAL_BATCH as usize) as u64
+}
 
 impl McSolver {
     /// Builds the tree. `max_active` is the number of players allowed in a
@@ -1524,7 +1530,7 @@ impl McSolver {
     /// same regrets, as HRC does. Fast, but the result depends on how the
     /// threads interleave.
     ///
-    /// The deals are handed out in batches of [`DEAL_BATCH`] from a shared
+    /// The deals are handed out in batches of [`deal_batch`] from a shared
     /// counter, so fast cores (Apple silicon's performance cores) take more
     /// of them than slow ones instead of waiting for them. Each thread keeps
     /// its own generator (`Rng::for_worker(seed, t)`), so one thread deals
@@ -1532,7 +1538,8 @@ impl McSolver {
     pub fn run_parallel(&mut self, iterations: u64, threads: usize, seed: u64) {
         let n = self.setup.players();
         self.prepare_runouts();
-        let threads = (threads.max(1) as u64).min(iterations.div_ceil(DEAL_BATCH).max(1));
+        let batch = deal_batch();
+        let threads = (threads.max(1) as u64).min(iterations.div_ceil(batch).max(1));
         let this = &*self;
         let index = WalkIndex::new(&this.nodes);
         let index = index.as_ref();
@@ -1547,11 +1554,11 @@ impl McSolver {
                         let mut worker = Worker { rng, buffer: vec![0.0; 1024], hands: vec![0; n], runouts };
                         let mut sums = vec![0.0; n];
                         loop {
-                            let start = next.fetch_add(DEAL_BATCH, Ordering::Relaxed);
+                            let start = next.fetch_add(batch, Ordering::Relaxed);
                             if start >= iterations {
                                 break;
                             }
-                            for _ in start..(start + DEAL_BATCH).min(iterations) {
+                            for _ in start..(start + batch).min(iterations) {
                                 this.iterate(index, &mut worker, &mut sums);
                             }
                         }
