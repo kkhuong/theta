@@ -2,7 +2,7 @@
 // save, save as, rename, duplicate, close, recent files, and restoring the
 // session after a reload.
 //
-// A solved Monte Carlo hand lives in a .hrcz file. Until the user saves it
+// A solved Monte Carlo hand lives in a .theta file (theta's format, the default) or a .hrcz (HRC's). Until the user saves it
 // somewhere, that file is in the server's work directory (hand.work); "Load
 // Hand" works on a copy there too, so the user's file only changes on Save.
 // While the hand is open the server keeps it in memory (mclive.js) and writes
@@ -24,8 +24,8 @@ import { toast } from './widgets/toast.js';
 import { closeTab, openTab, retitle, tabs } from './workspace.js';
 
 export const HAND_FILTERS = [
-  { label: 'Hands', ext: ['hrcz', 'hrcv'] },
-  { label: 'Hands and hand configs', ext: ['hrcz', 'hrcv', 'json'] },
+  { label: 'Hands', ext: ['theta', 'hrcz', 'hrcv'] },
+  { label: 'Hands and hand configs', ext: ['theta', 'hrcz', 'hrcv', 'json'] },
 ];
 
 export function showHand(hand) {
@@ -138,7 +138,7 @@ async function writeComplete(hand, path) {
 export async function saveHand(hand) {
   const ext = hand.file ? splitPath(hand.file.path).ext : '';
   if (hand.viewer) return saveHandAs(hand);
-  if (ext === 'hrcz' && canSaveComplete(hand)) {
+  if ((ext === 'hrcz' || ext === 'theta') && canSaveComplete(hand)) {
     await writeComplete(hand, hand.file.path);
   } else if (ext === 'json') {
     await run('hand_config', { nash: hand.args, save: hand.file.path });
@@ -152,6 +152,8 @@ export async function saveHand(hand) {
 }
 
 const FORMATS = [
+  { id: 'theta', label: 'theta Save (.theta)', hint: 'theta\'s own format: the whole hand, exact, about a quarter of the size of a .hrcz; it can be loaded and calculated further.', ok: canSaveComplete, no: 'Needs a Monte Carlo hand that has been built.' },
+  { id: 'theta16', ext: 'theta', label: 'theta Strategies (.theta, 16-bit)', hint: 'The average strategies in 16 bits: several times smaller again, for viewing (sampling on starts from them).', ok: canSaveComplete, no: 'Needs a Monte Carlo hand that has been built.' },
   { id: 'hrcz', label: 'Complete Save (.hrcz)', hint: 'The whole hand with everything sampled; it can be loaded and calculated further.', ok: canSaveComplete, no: 'Needs a Monte Carlo hand that has been built.' },
   { id: 'hrcv', label: 'Viewer Save (.hrcv)', hint: 'The strategies of the first street and the tree one street further: small, for viewing only.', ok: (hand) => hand.engine === 'monte_carlo' && (!!hand.work || !!hand.file), no: 'Needs a Monte Carlo hand.' },
   { id: 'json', label: 'Hand Config (.json)', hint: 'The settings of the hand without results, to start new calculations from.', ok: () => true },
@@ -172,9 +174,14 @@ export async function saveHandAs(hand, only) {
     if (!format) return false;
   }
   const spec = FORMATS.find((f) => f.id === format);
-  const path = await pickFile({ mode: 'save', title: `Save as ${spec.label}`, filters: [{ label: spec.label.replace(/ \(.*/, ''), ext: [format] }], name: `${hand.name}.${format}`, start: hand.file ? splitPath(hand.file.path).dir : undefined });
+  const ext = spec.ext || format;
+  const path = await pickFile({ mode: 'save', title: `Save as ${spec.label}`, filters: [{ label: spec.label.replace(/ \(.*/, ''), ext: [ext] }], name: `${hand.name}.${ext}`, start: hand.file ? splitPath(hand.file.path).dir : undefined });
   if (!path) return false;
-  if (format === 'hrcz') {
+  if (format === 'theta16') {
+    // A copy for viewing: the hand keeps its own file.
+    if (isMcLive(hand)) await mcSave(hand, { path, precision: 'strategy16' });
+    else await run('convert', { input: hand.work, output: path, precision: 'strategy16' });
+  } else if (format === 'hrcz' || format === 'theta') {
     await writeComplete(hand, path);
     updateHand(hand, { file: { path }, name: splitPath(path).stem, dirty: false });
   } else if (format === 'hrcv') {

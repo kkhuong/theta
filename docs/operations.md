@@ -41,9 +41,10 @@ How to call them, the conventions (chips, seat order, range notation, decision p
 | [`postflop_lock`](#postflop_lock) | Node-lock a decision of a solved postflop spot (Pio's set_strategy + lock_node / combo_lock_node): to its current strategy; to given frequencies for every hand, hand classes, single hands or all 1326 hands; to a range per action; or to an overall frequency of one action, filled by EV as GTO Wizard does. partial locks only the hands named. |
 | [`postflop_locks`](#postflop_locks) | The locked nodes of an open postflop spot (by postflop_lock), as Pio paths. |
 | [`postflop_save`](#postflop_save) | Save a solved postflop spot as Pio's .cfr file (strategies stored in 16 bits) with its settings in <file>.theta.json. |
-| [`postflop_load`](#postflop_load) | Open a saved postflop tree (.cfr) for postflop_node and the others; with resolve, solve it again from its settings for the exact tree. |
+| [`postflop_load`](#postflop_load) | Open a saved heads-up postflop tree (.theta or .cfr) for postflop_node and the others; with resolve, solve it again from its settings for the exact tree. |
 | [`postflop_close`](#postflop_close) | Free an open postflop spot (or "all"); "" lists the open ones. |
 | [`postflop_solve_multiway`](#postflop_solve_multiway) | Solve a 3-way (up to 4-way) postflop spot with exact cards (theta-multiway, DCFR): side pots, rake, live bet caps (or a cash preset), chip EV or nash's equity models (ICM, MTT ICM, FGS, bounties), node locks, estimate_only first. |
+| [`postflop_load_multiway`](#postflop_load_multiway) | Open a multiway game saved by postflop_solve_multiway (save: a .theta file of kind multiway): the game is rebuilt from the arguments in the file and its regrets, strategy sums and locks are put back (exact), then optionally solved further; returns the same report as the solve. |
 | [`gtow_range`](#gtow_range) | A range from GTO Wizard as theta's per-combo weights: its range text, a 1326-number combo array (GTO Wizard's order is theta's), or a player's range at a line of a saved kk/1 tree. |
 | [`upi`](#upi) | Run PioSOLVER UPI commands in theta's interpreter (the theta-upi program) and return each reply: every Pio command, for what the postflop_* operations do not cover. |
 | [`hand_config`](#hand_config) | HRC's "Start Hand from Save File" and its "Hand Config" save, without the wizard. |
@@ -139,6 +140,7 @@ Solve a hand for a Nash equilibrium. By default push or fold with the exact enum
 | `threads` | integer |  | `0` | Worker threads (Monte Carlo sampling, end valuation, FGS, DE-ICM). 0: THETA_THREADS, else every core; 1 makes a Monte Carlo run repeatable for a given seed. |
 | `memory_mb` | integer |  |  | Monte Carlo: refuse a tree that needs more than this many MB, before building it (default: THETA_MEMORY_MB, else half the memory available). |
 | `sampling` | "plain" \| "explore" \| "pruned" |  | `"pruned"` | Monte Carlo: follow the strategy only (plain), add occasional random actions (explore), or also skip some of the updating player's alternatives (pruned, HRC's default). |
+| `runouts` | integer |  |  | Monte Carlo: boards each showdown is valued over. A showdown after the last decision's street (an all-in before the flop, a pot checked down) is averaged over the dealt board and runouts - 1 more drawn from the cards nobody holds: the same expectation, less noise. 1 is HRC's sampler; HRC mode and postflop calculations always play 1. Default 8 (1.45-3x fewer deals for the same accuracy, results/mc_cache_2026-12-14.md). |
 | `rng_state` | array of integer |  |  | Monte Carlo with threads = 1: the exact xoshiro256** state to start from, to reproduce a run. |
 | `algorithm` | "fictitious_play" \| "cfr_plus" |  | `"fictitious_play"` |  |
 | `seed` | integer |  | `1` | For the random partial updates of cfr_plus. |
@@ -166,6 +168,7 @@ Solve a hand for a Nash equilibrium. By default push or fold with the exact enum
 | `steps` | array of object |  | `[]` | What is done to the hand after its first run, in order, as a user of HRC would: the calls keep no hand, so a session is replayed (the enumerated engine and a seeded Monte Carlo run on one thread repeat exactly). The result is the hand after the last step. |
 | `nodes` | object |  |  | Only a part of the tree: the first decision, each open decision with the decisions down to depth levels below it, and the selected decision; the summary (EVs, start equities, unit, memory, ..) as always. Each node is exactly what the whole result has for it. Adds "selection" {root, decisions (in the whole tree), missing (names that reach no decision)}. Without it, every decision. |
 | `plots` | array of object |  | `[]` | Enumerated engine: HRC's node plots as data, computed after everything else and returned as "plots", one entry per plot with "series" of [x, y] points. |
+| `cache` | boolean |  | `true` | Answer from the solve cache on disk if this question was solved before (the result then has cached: true and cache {solved_at, solve_seconds, provenance}); false solves again. Monte Carlo: the seed is part of the question (docs/USAGE.md, "Solve cache"). |
 
 #### `equity`: one of
 
@@ -1189,6 +1192,7 @@ Solve a heads-up postflop spot exactly (theta's Pio-style DCFR engine): board (f
 | `rake` | object |  |  | Rake as nash's equity.rake: a share of the final pot taken from the winner, up to cap chips. Every type rakes a postflop pot (the flop was dealt). |
 | `caps` | object |  |  | Betting limits of a live cash game, as nash's trees take them (theta-core's caps semantics): sizes above a cap become the cap, an all-in is offered only within it. |
 | `bunching` | object |  |  | The bunching effect: the cards of the players who folded before the flop are not random. Give the folded players' folding ranges one of three ways: folded (explicit), default (theta's 8-max table from GTO Wizard ChipEV trees, BB ante 1bb, 10-100bb) or from_gtow (a saved GTO Wizard tree and the preflop line). Every terminal is weighted by the folded players' chance of holding none of its cards. Theta kernel only (not the Pio algorithms). Also from_preflop: a solved preflop hand's line. |
+| `device` | "auto" \| "cpu" \| "gpu" |  | `"auto"` | Where theta's kernel iterates. gpu: the Apple GPU (Metal; a theta built with --features gpu, macOS) for trees without locks (bunching only with method exact), chip EV or tournament payoffs (the full tree, about 3x its memory); anything else falls back to the CPU with a note (run.device_note). auto: the GPU only where it measured faster than the CPU, i.e. with exact bunching (4-8x); plain chip EV and tournament payoffs stay on the CPU (as fast or faster there). |
 | `cash` | string |  |  | A live cash game preset (cash.rs; as nash --cash): fills rake and caps where not given. Presets: wa-1-3, wa-3-5-10 (Washington: $300 max bet, bet + 3 raises, 10% rake capped). |
 | `accuracy` | number |  | `0.5` | Stop when exploitability is at most this % of the pot. |
 | `max_iterations` | integer |  | `1000` | Stop after this many iterations. |
@@ -1196,6 +1200,8 @@ Solve a heads-up postflop spot exactly (theta's Pio-style DCFR engine): board (f
 | `threads` | integer |  |  | Solver threads; 0 or absent: THETA_THREADS, else every core. |
 | `memory_mb` | number |  |  | Memory limit: refuse a tree that needs more than this many MB (default: THETA_MEMORY_MB, else half the memory available when the tree is built). |
 | `estimate_only` | boolean |  | `false` | Do not solve: build the tree, time a few iterations and return estimate {memory_bytes, available_memory, memory_limit, fits_in_memory, est_seconds, est_seconds_range, est_iterations, threads, method}. A normal solve has the same estimate in its progress (after the first iterations) and in run.estimate. |
+| `cfr_variant` | "dcfr" \| "dcfr-pf" \| "linear" \| "dcfr+" \| "pcfr+" \| "pdcfr+" |  | `"dcfr"` | With algorithm theta (CPU): the CFR variant. dcfr (alpha 1.5, beta 0, gamma 2) is the default and the best across spots; dcfr-pf (postflop-solver's schedule) needs ~10 % fewer iterations to 0.3-0.5 % pot but more below 0.1 % and can stall on tiny spots; linear, dcfr+ no better; pcfr+ / pdcfr+ about twice the iterations (results/kernel_2026-12-14.md). |
+| `prune` | boolean |  | `false` | With algorithm theta (CPU): regret-based pruning (skip actions no hand plays at the traverser's decisions, revisit everything every 10th iteration): 8-16 % less work per iteration on a turn, slower below 0.1 % pot. Exploitability is still measured exactly. |
 | `algorithm` | "theta" \| "auto" \| "original_pio" \| "pio_cfr" \| "v4_large" \| "v4_small" |  | `"theta"` | theta: theta's fast DCFR kernel (the default; tournament payoffs and strategy locks work with it). The others: PioSOLVER's algorithms as theta-upi emulates them (set_algorithm, solved with go): what the theta-upi program computes. |
 | `isomorphic` | boolean |  | `true` | With algorithm theta: build the suit-isomorphic tree (a turn or river card whose suit is interchangeable with a lower one, same board ranks and symmetric ranges, is not built; it is read through its twin with the suits swapped). Same results as the full tree; a monotone flop needs about a third of the memory, a two-tone flop about 60 %, a rainbow flop the same. Node queries keep the reduced tree; a lock on one runout or one that treats suits differently, save and upi build the full tree first. false: the full tree from the start. |
 | `save` | string |  |  | Also save the solved tree to this file: .theta (or no extension) for theta's exact native save, .cfr for Pio's format (settings to <file>.theta.json). |
@@ -1203,6 +1209,7 @@ Solve a heads-up postflop spot exactly (theta's Pio-style DCFR engine): board (f
 | `hands` | boolean |  | `false` | Include every hand's strategy and EV at the root. |
 | `equity` | object |  | `{"model":"chip_ev"}` | How final stacks are valued: the same JSON as nash's equity (chip_ev with rake; icm, mtt_icm, fgs, satellite; bounty knockout or progressive), with the stacks in table. Every terminal's end state is valued by theta-core and the engine solves the general-sum game (algorithm theta); values are then in payout units. |
 | `table` | object |  |  | The table, for equity models other than chip_ev. Seat order [OOP, IP, others...] (also for a progressive bounty's bounties). Each of OOP and IP starts the hand with its chips behind plus half the pot. |
+| `cache` | boolean |  | `true` | Answer from the solve cache on disk if this question was solved before (the result then has cached: true and cache {solved_at, solve_seconds, provenance}); false solves again. Monte Carlo: the seed is part of the question (docs/USAGE.md, "Solve cache"). |
 
 #### `oop_range`: one of
 
@@ -1392,7 +1399,7 @@ Save a solved postflop spot as Pio's .cfr file (strategies stored in 16 bits) wi
 
 ## postflop_load
 
-Open a saved postflop tree (.cfr) for postflop_node and the others; with resolve, solve it again from its settings for the exact tree.
+Open a saved heads-up postflop tree (.theta or .cfr) for postflop_node and the others; with resolve, solve it again from its settings for the exact tree.
 
 `theta --json call postflop_load '{..}'` · `POST /api/postflop_load` · MCP tool `postflop_load`
 
@@ -1441,6 +1448,30 @@ Solve a 3-way (up to 4-way) postflop spot with exact cards (theta-multiway, DCFR
 | `estimate_only` | boolean |  | `false` | Size and time first, nothing allocated. |
 | `memory_limit_mb` | number |  |  | Refuse a tree above this (default: THETA_MEMORY_MB, else half the memory available). |
 | `threads` | integer |  |  | 0 or absent: THETA_THREADS, else every core. |
+| `save` | string |  |  | After solving, write theta's native save (.theta, kind multiway): these arguments, every regret and strategy sum, locks (exact); postflop_load_multiway opens it. |
+| `save_precision` | "f32" \| "strategy16" |  | `"f32"` | f32: exact, can be solved further; strategy16: average strategies in 16 bits, smaller, for viewing. |
+| `cache` | boolean |  | `true` | Answer from the solve cache on disk if this question was solved before (the result then has cached: true and cache {solved_at, solve_seconds, provenance}); false solves again. Monte Carlo: the seed is part of the question (docs/USAGE.md, "Solve cache"). |
+
+
+## postflop_load_multiway
+
+Open a multiway game saved by postflop_solve_multiway (save: a .theta file of kind multiway): the game is rebuilt from the arguments in the file and its regrets, strategy sums and locks are put back (exact), then optionally solved further; returns the same report as the solve.
+
+`theta --json call postflop_load_multiway '{..}'` · `POST /api/postflop_load_multiway` · MCP tool `postflop_load_multiway`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `file` | string | yes |  | A multiway .theta file (postflop_solve_multiway with save). |
+| `iterations` | integer |  | `0` | More iterations after the saved ones (0: read the saved solution as it is). |
+| `target_exploitability` | number |  |  | With iterations: stop when every player's gain is at most this % of the pot (default: the saved setting). |
+| `check_every` | integer |  |  |  |
+| `lines` | array of string |  |  | Full reports of these decisions (as postflop_solve_multiway). |
+| `hand_evs` | boolean |  |  |  |
+| `detail_depth` | integer |  |  |  |
+| `threads` | integer |  |  |  |
+| `memory_limit_mb` | number |  |  |  |
+| `save` | string |  |  | Write the game again (after the new iterations) to this .theta file. |
+| `save_precision` | "f32" \| "strategy16" |  |  |  |
 
 
 ## gtow_range
@@ -1763,3 +1794,4 @@ Aggregate flop report (Pio's aggregate reports, GTO Wizard's flop reports): solv
 | `estimate_only` | boolean |  | `false` | Build the first flop's tree, time a few iterations, and estimate the whole report's time and memory. |
 | `refresh` | boolean |  | `false` | Solve again even if this report is in the cache (the server keeps reports in memory). |
 | `threads` | integer |  |  | Threads for each solve (0 = all). |
+| `cache` | boolean |  | `true` | Answer from the solve cache on disk if this question was solved before (the result then has cached: true and cache {solved_at, solve_seconds, provenance}); false solves again. Monte Carlo: the seed is part of the question (docs/USAGE.md, "Solve cache"). |

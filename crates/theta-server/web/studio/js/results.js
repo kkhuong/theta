@@ -654,7 +654,8 @@ export function resultsPage() {
     const run = solver.current;
     const spot = run.spot;
     if (spot.engine === 'monte_carlo') {
-      const target = await pickFile({ mode: 'save', title: 'Save hand', exts: ['hrcz'], name: `${(spot.name || 'hand').replace(/[\\/:*?"<>|]/g, '')}.hrcz` });
+      // theta's format by default; a name ending in .hrcz writes HRC's.
+      const target = await pickFile({ mode: 'save', title: 'Save hand (.theta, or .hrcz for HRC)', exts: ['theta', 'hrcz'], name: `${(spot.name || 'hand').replace(/[\\/:*?"<>|]/g, '')}.theta` });
       if (!target) return;
       await solver.saveHand(target);
       remember({ name: spot.name, path: target, kind: spot.kind, form: spot.form, engine: spot.engine });

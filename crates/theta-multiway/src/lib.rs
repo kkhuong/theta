@@ -16,6 +16,7 @@ pub mod eval;
 pub mod json;
 pub mod payoff;
 pub mod range;
+pub mod save;
 pub mod showdown;
 pub mod solver;
 pub mod tree;

@@ -11,6 +11,8 @@ theta-script = { path = "../theta-script" }
 theta-library = { path = "../theta-library" }
 # Heads-up postflop: through theta-upi's Pio command interpreter only (src/postflop/engine.rs).
 theta-upi = { path = "../theta-upi" }
+# The same theta-postflop theta-upi uses; named here for its `gpu` feature (src/postflop/engine.rs).
+theta-postflop = { path = "../theta-postflop" }
 # Multiway (3-4 player) exact postflop: theta_multiway::solve(JSON), as postflop_solve_multiway.
 theta-multiway = { path = "../theta-multiway" }
 # Equity realization from exact postflop solves: nash with postflop {"type": "realization"}.
@@ -22,4 +24,11 @@ serde_json = { version = "1", features = ["preserve_order"] }
 rayon = "1"
 # Pinned as in theta-core (jmath): the same results on every platform.
 libm = "=0.2.16"
+# The solve cache's keys (src/cache.rs).
+sha2 = "0.10"
 zip = { version = "9", default-features = false, features = ["deflate"] }
+
+[features]
+# postflop_solve on the Apple GPU (Metal; theta-postflop's `gpu` module) for river and turn trees:
+# `device: "auto" | "cpu" | "gpu"`. Off by default; macOS only (other systems ignore it).
+gpu = ["theta-postflop/gpu"]

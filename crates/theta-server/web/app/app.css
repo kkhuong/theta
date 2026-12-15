@@ -541,3 +541,12 @@ input[type="range"] { accent-color: var(--accent); }
 .sbs-right { display: flex; flex-direction: column; gap: var(--s1); }
 .sbs-pick select { max-width: 160px; }
 @media (max-width: 1100px) { .sbs.on { grid-template-columns: 1fr; } }
+
+/* Save / Open dialogs and the recent files (files.js). */
+.pane-sub { padding: 8px var(--s4); border-bottom: 1px solid var(--line); }
+.recent-list { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 6px; max-height: 240px; overflow: auto; }
+.recent-item { display: grid; grid-template-columns: 76px 1fr auto; gap: var(--s2); align-items: baseline; text-align: left; padding: 6px 10px; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.recent-item:last-child { border-bottom: 0; }
+.recent-item:hover, .recent-item:focus-visible { background: var(--hover, rgba(127, 127, 127, 0.08)); }
+.recent-k { font-size: var(--fs-sm, 12px); color: var(--muted, inherit); }
+.recent-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

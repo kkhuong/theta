@@ -123,14 +123,14 @@ impl<'a> SelfPlay<'a> {
                 Dealing::Ranges(RangeDealer::new(Subtree { boards, ranges }, n)?)
             }
         };
-        Ok(SelfPlay { solver, worker: Worker { rng, buffer: Vec::new(), hands: vec![0; n] }, start: node, dealing })
+        Ok(SelfPlay { solver, worker: Worker { rng, buffer: Vec::new(), hands: vec![0; n], runouts: None }, start: node, dealing })
     }
 
     /// The same hands to play, with another generator (for another output
     /// file, which may be written on another thread).
     pub fn with_rng(&self, rng: Rng) -> SelfPlay<'a> {
         let hands = vec![0; self.worker.hands.len()];
-        SelfPlay { solver: self.solver, worker: Worker { rng, buffer: Vec::new(), hands }, start: self.start, dealing: self.dealing.clone() }
+        SelfPlay { solver: self.solver, worker: Worker { rng, buffer: Vec::new(), hands, runouts: None }, start: self.start, dealing: self.dealing.clone() }
     }
 
     /// Deals and plays one hand.
@@ -147,7 +147,7 @@ impl<'a> SelfPlay<'a> {
         let table = combos();
         let classes = self.worker.hands.iter().map(|&h| table.class[h] as usize).collect();
         let mut deal =
-            Deal { buckets: [Some(classes), None, None, None], hands: self.worker.hands.clone(), boards, strength: None };
+            Deal { buckets: [Some(classes), None, None, None], hands: self.worker.hands.clone(), boards, strength: None, runouts: None };
         let end = play(solver, &mut self.worker.rng, &mut deal, self.start);
         Playout { hands: deal.hands, boards, actions: solver.nodes[end].path.clone(), end }
     }

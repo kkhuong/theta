@@ -8,6 +8,8 @@ description = "Exact-cards multiway (3-4 player) postflop CFR solver with ChipEV
 [dependencies]
 rayon = "1"
 serde_json = "1"
+# The native save (src/save.rs): zstd chunks, as theta-postflop's and theta-save's .theta.
+zstd = "0.12"
 theta-core = { path = "../theta-core" }
 
 [dev-dependencies]

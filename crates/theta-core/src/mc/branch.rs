@@ -276,7 +276,7 @@ impl McSolver {
     fn branch_deal(worker: &Worker, boards: [CardSet; 4]) -> Deal {
         let class = &combos().class;
         let classes = worker.hands.iter().map(|&h| class[h] as usize).collect();
-        Deal { buckets: [Some(classes), None, None, None], hands: worker.hands.clone(), boards, strength: None }
+        Deal { buckets: [Some(classes), None, None, None], hands: worker.hands.clone(), boards, strength: None, runouts: None }
     }
 
     /// One iteration of `mn`'s loop in mode 1 or 2.
@@ -340,7 +340,7 @@ impl McSolver {
     /// last run over the whole tree.
     pub fn run_branch(&mut self, branch: &Branch, iterations: u64) {
         let n = self.setup.players();
-        let mut worker = Worker { rng: self.rng.clone(), buffer: vec![0.0; 1024], hands: vec![0; n] };
+        let mut worker = Worker { rng: self.rng.clone(), buffer: vec![0.0; 1024], hands: vec![0; n], runouts: None };
         for _ in 0..iterations {
             self.iterate_branch(branch, &mut worker);
         }
@@ -356,7 +356,7 @@ impl McSolver {
             for t in 0..threads {
                 scope.spawn(move || {
                     let share = iterations / threads + u64::from(t < iterations % threads);
-                    let mut worker = Worker { rng: Rng::for_worker(seed, t), buffer: vec![0.0; 1024], hands: vec![0; n] };
+                    let mut worker = Worker { rng: Rng::for_worker(seed, t), buffer: vec![0.0; 1024], hands: vec![0; n], runouts: None };
                     for _ in 0..share {
                         this.iterate_branch(branch, &mut worker);
                     }

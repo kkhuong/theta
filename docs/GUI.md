@@ -58,6 +58,15 @@ Studio, Lab and the first postflop page. How to use the app: [USAGE.md §14](USA
   left. Study charts use two player colours (OOP blue `#2459c9` / dark `#5b8ae6`, IP orange `#c26a12` / dark
   `#c97f2e`; checked for colour-blind separation and contrast), never the action colours; text stays in text
   colours; the graph has a legend, direct labels, a crosshair and a tooltip.
+- **Files** (2026-12-14, `app/js/files.js`): Open… and Save… in the spot header of Preflop and Postflop. Save is a
+  dialog with the format as a segmented control (theta `.theta` first and default; HRC `.hrcz` on Preflop, Pio `.cfr`
+  on Postflop), a one-line description of the chosen format, the file name (a bare name is in the theta folder; the
+  extension follows the format) and, for `.theta` only, the precision (Exact f32 / Small strategy16) with what it
+  means. A push/fold preflop solve saves its setup (`.json`) instead. Open is a path field with the formats it takes
+  (`.theta`, `.hrcz`, `.hrcv`, `.cfr`) and the recent files (kind, name, format); a file of the other page is handed
+  over to it (`app.pendingOpen`) and opens there. Recent files (`app.recent`, this browser, 12) also appear on the
+  start page under Continue. The chosen format and precision are remembered. Classic's Save As lists "theta Save
+  (.theta)" first (and "theta Strategies (.theta, 16-bit)"), Studio's save dialog proposes `name.theta`.
 - **Ranges (range editor)**: paint and erase with a brush (100/75/50/25/custom), right-click a hand for its 4/6/12
   combos, suit filters (only ♠, no ♥, ♦♦ suited) on a hand or the range, rules (pairs, suited, offsuit,
   broadways, connectors, gappers, Ax, invert), top X% by the server's ranking with % and combos live, a text box

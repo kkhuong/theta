@@ -22,6 +22,10 @@ use std::ops::{Deref, DerefMut};
 use rayon::prelude::*;
 
 use super::{Discount, Rake, Tables};
+
+/// `Game::iterate_with` / `solve_with` (CFR variants, pruning: `crate::kernel`).
+#[path = "variants.rs"]
+pub(super) mod variants;
 use crate::payoff::TerminalTable;
 use crate::cards::{Card, NUM_CARDS};
 use crate::tree::{Mirror, Node, ShowItem, Showdown};
@@ -752,25 +756,13 @@ fn copy_swapped(g: &Tables, src: &Node, dst: &mut Node, pair: usize) {
 }
 
 /// Regret matching of action-major `regrets` (rows of `n`) into `out`; a hand whose positive
-/// regrets sum to zero plays uniformly.
+/// regrets sum to zero plays uniformly. Two passes over `regrets` (denominators, then the rows:
+/// `simd::regret_match_fused`, same bits as the three-pass loop it replaced and 1-5 % faster;
+/// hand-written NEON was not faster: results/kernel_2026-12-14.md).
 #[inline(never)]
 pub(super) fn regret_match_into(regrets: &[f32], n: usize, out: &mut [f32]) {
-    let n_act = regrets.len() / n;
-    for (o, &r) in out.iter_mut().zip(regrets) {
-        *o = if r > 0.0 { r } else { 0.0 };
-    }
-    let mut denom = Buf::copy_of(&out[..n]);
-    for row in out[n..].chunks_exact(n) {
-        for (d, &x) in denom.iter_mut().zip(row) {
-            *d += x;
-        }
-    }
-    let uniform = 1.0 / n_act as f32;
-    for row in out.chunks_exact_mut(n) {
-        for (x, &d) in row.iter_mut().zip(denom.iter()) {
-            *x = if d > 0.0 { *x / d } else { uniform };
-        }
-    }
+    let mut denom = Buf::new(n);
+    crate::simd::regret_match_fused(regrets, n, &mut denom, out);
 }
 
 fn deal(g: &Tables, trav: usize, c: Card, rt: &[f32], ro: &[f32]) -> (Buf, Buf) {

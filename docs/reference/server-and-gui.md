@@ -83,7 +83,7 @@ of the tree twice while it happens):
 | `GET /api/live/<id>` | as above, and `engine` `"monte_carlo"`, `work`, `dirty` (changes the working file does not have), `written_ms`, `autosave_seconds`, `readers`, `deals`; `progress` is that of a sampling job, `last` `{"error", "cancelled", "ci", "warnings", "deals", "range_warnings"}` |
 | `POST /api/live/<id>/run` with the arguments of `load` without `path` and `save`, and `"wait"` | what `load {"path": W, .., "save": W}` does to the working file W, done to the hand in memory: 202 and the status; with `wait` 200 and the status with `result` and `text` (what `load` returned), or 400 with `error` and `status`. 409 while it calculates; refused while an operation reads the hand |
 | `POST /api/live/<id>/result` with `load`'s arguments that change nothing (`detail`, `display`, `full`, `runout`, `export`, `save_viewer`) or `check_branch` | what `load` shows of the hand (`check_branch`: the warnings of a run on that subtree); during a run, the hand between two chunks of 25,000 deals |
-| `POST /api/live/<id>/save` `{"path", "viewer"}` | writes the hand (default: to the working file; also during a run) |
+| `POST /api/live/<id>/save` `{"path", "viewer", "precision"}` | writes the hand (default: to the working file; also during a run); the path's extension picks the format (`.theta` or none: theta's, `.hrcz`: HRC's); `"precision": "strategy16"` (a `.theta` only) keeps the average strategies in 16 bits |
 | `POST /api/live/<id>/cancel`, `DELETE /api/live/<id>` | as above; a closed session is not written |
 
 The rule is that of the file: a run gives what `load` with `save` gives on the working file,

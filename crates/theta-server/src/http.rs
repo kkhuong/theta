@@ -166,6 +166,7 @@ static ASSETS: &[Asset] = &[
     asset!("app/app.css", "text/css; charset=utf-8"),
     asset!("app/js/actions.js", "text/javascript; charset=utf-8"),
     asset!("app/js/editor.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/files.js", "text/javascript; charset=utf-8"),
     asset!("app/js/home.js", "text/javascript; charset=utf-8"),
     asset!("app/js/main.js", "text/javascript; charset=utf-8"),
     asset!("app/js/postflop.js", "text/javascript; charset=utf-8"),

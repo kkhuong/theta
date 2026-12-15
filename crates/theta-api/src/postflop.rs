@@ -53,6 +53,55 @@ struct Spot {
     /// tournament model, the $ the pot moves (half of each player's value of winning it over
     /// losing it, at the start). Exploitability is reported as a % of it.
     scale: f64,
+    /// Where theta's kernel iterates (`device`).
+    device: Device,
+}
+
+/// The device of a fast-kernel spot: the GPU (feature `gpu`, macOS) or the CPU, and why not the
+/// one asked for.
+#[derive(Clone, Debug, Default)]
+struct Device {
+    gpu: bool,
+    note: Option<String>,
+}
+
+/// `device`: "cpu", "gpu" or "auto". auto picks the GPU only where it measured faster than the
+/// 11 CPU threads (results/finish_2026-12-14.md, M3 Pro): exact bunching (river 8x, turn 4.7x);
+/// plain chip EV and payoff tables run as fast or faster on the CPU (river 0.08 vs 0.12-0.17 ms,
+/// turn 3.1 vs 3.9 ms, flop 83 vs 94 ms per iteration), so auto keeps the CPU for them.
+fn choose_device(requested: Option<&str>, fast: bool, bunching: Option<&Value>, full_tree_bytes: u64, limit_mb: f64) -> Result<Device, String> {
+    let requested = requested.unwrap_or("auto");
+    let exact = bunching.is_some_and(|b| b.get("method").and_then(Value::as_str) == Some("exact"));
+    if !["auto", "cpu", "gpu"].contains(&requested) {
+        return Err(format!("device {requested:?}: auto, cpu or gpu"));
+    }
+    if requested == "cpu" {
+        return Ok(Device::default());
+    }
+    // The GPU keeps the full tree and its own regrets, strategy sums and current strategy
+    // (12 bytes per entry), reaches and a value row per node, besides the game: about 3 times
+    // the full tree in all (measured: a flop of 0.72 GB solves in 2.15 GB peak on the GPU).
+    let gpu_mb = full_tree_bytes as f64 * 3.0 / 1e6;
+    let why_not = if !engine::gpu_built() {
+        Some("this theta was built without the GPU (cargo build --release --features gpu, macOS)".to_string())
+    } else if !engine::gpu_available() {
+        Some("no Metal device".into())
+    } else if !fast {
+        Some("Pio's algorithms run on the CPU".into())
+    } else if bunching.is_some_and(|b| b.get("method").and_then(Value::as_str) != Some("exact")) {
+        Some("bunching with the separable or marginal model is not on the GPU (method \"exact\" is)".into())
+    } else if gpu_mb > limit_mb {
+        Some(format!("the GPU needs the full tree and its own copy, about {gpu_mb:.0} MB, over the memory limit {limit_mb:.0} MB"))
+    } else {
+        None
+    };
+    Ok(match (requested, why_not) {
+        ("gpu", None) => Device { gpu: true, note: None },
+        ("gpu", Some(why)) => Device { gpu: false, note: Some(format!("solved on the CPU: {why}")) },
+        (_, Some(why)) => Device { gpu: false, note: engine::gpu_built().then(|| format!("auto chose the CPU: {why}")) },
+        (_, None) if !exact => Device { gpu: false, note: None },
+        (_, None) => Device { gpu: true, note: None },
+    })
 }
 
 /// The node readers: a fast-kernel spot reads theta-postflop's `Game` (works on the
@@ -435,6 +484,24 @@ struct SolveArgs {
     /// The bunching effect (`postflop_bunching`): folded players' ranges and the model.
     #[serde(default)]
     bunching: Option<Value>,
+    /// "auto" (default), "cpu" or "gpu": where theta's kernel iterates.
+    #[serde(default)]
+    device: Option<String>,
+    /// theta's kernel: the CFR variant (theta-postflop `kernel::CfrVariant`; default "dcfr").
+    #[serde(default)]
+    cfr_variant: Option<String>,
+    /// theta's kernel: regret-based pruning (default false).
+    #[serde(default)]
+    prune: Option<bool>,
+}
+
+/// `cfr_variant` / `prune` of a solve (CPU kernel only).
+fn kernel_options(a: &SolveArgs) -> Result<theta_postflop::kernel::KernelOptions, String> {
+    let variant = match a.cfr_variant.as_deref() {
+        Some(v) => theta_postflop::kernel::CfrVariant::parse(v)?,
+        None => Default::default(),
+    };
+    Ok(theta_postflop::kernel::KernelOptions { variant, prune: a.prune.unwrap_or(false).then(Default::default) })
 }
 
 /// Rake as `nash` takes it (`equity.rake`): a share of the pot up to a cap per hand. In a postflop
@@ -517,6 +584,8 @@ pub(crate) fn solve_schema() -> Value {
                                     "bet_increment": {"type": "number", "description": "Bet and raise totals are multiples of this, in chips."},
                                     "min_bet": {"type": "number", "description": "Smallest bet and raise increment, in chips."}}},
             "bunching": crate::postflop_bunching::schema(),
+            "device": {"type": "string", "enum": ["auto", "cpu", "gpu"], "default": "auto",
+                       "description": "Where theta's kernel iterates. gpu: the Apple GPU (Metal; a theta built with --features gpu, macOS) for trees without locks (bunching only with method exact), chip EV or tournament payoffs (the full tree, about 3x its memory); anything else falls back to the CPU with a note (run.device_note). auto: the GPU only where it measured faster than the CPU, i.e. with exact bunching (4-8x); plain chip EV and tournament payoffs stay on the CPU (as fast or faster there)."},
             "cash": {"type": "string", "description": "A live cash game preset (cash.rs; as nash --cash): fills rake and caps where not given. Presets: wa-1-3, wa-3-5-10 (Washington: $300 max bet, bet + 3 raises, 10% rake capped)."},
             "accuracy": {"type": "number", "default": 0.5, "description": "Stop when exploitability is at most this % of the pot."},
             "max_iterations": {"type": "integer", "default": 1000, "description": "Stop after this many iterations."},
@@ -524,6 +593,10 @@ pub(crate) fn solve_schema() -> Value {
             "threads": {"type": "integer", "description": "Solver threads; 0 or absent: THETA_THREADS, else every core."},
             "memory_mb": {"type": "number", "description": "Memory limit: refuse a tree that needs more than this many MB (default: THETA_MEMORY_MB, else half the memory available when the tree is built)."},
             "estimate_only": {"type": "boolean", "default": false, "description": "Do not solve: build the tree, time a few iterations and return estimate {memory_bytes, available_memory, memory_limit, fits_in_memory, est_seconds, est_seconds_range, est_iterations, threads, method}. A normal solve has the same estimate in its progress (after the first iterations) and in run.estimate."},
+            "cfr_variant": {"type": "string", "enum": ["dcfr", "dcfr-pf", "linear", "dcfr+", "pcfr+", "pdcfr+"], "default": "dcfr",
+                            "description": "With algorithm theta (CPU): the CFR variant. dcfr (alpha 1.5, beta 0, gamma 2) is the default and the best across spots; dcfr-pf (postflop-solver's schedule) needs ~10 % fewer iterations to 0.3-0.5 % pot but more below 0.1 % and can stall on tiny spots; linear, dcfr+ no better; pcfr+ / pdcfr+ about twice the iterations (results/kernel_2026-12-14.md)."},
+            "prune": {"type": "boolean", "default": false,
+                      "description": "With algorithm theta (CPU): regret-based pruning (skip actions no hand plays at the traverser's decisions, revisit everything every 10th iteration): 8-16 % less work per iteration on a turn, slower below 0.1 % pot. Exploitability is still measured exactly."},
             "algorithm": {"type": "string", "enum": ["theta", "auto", "original_pio", "pio_cfr", "v4_large", "v4_small"], "default": "theta",
                           "description": "theta: theta's fast DCFR kernel (the default; tournament payoffs and strategy locks work with it). The others: PioSOLVER's algorithms as theta-upi emulates them (set_algorithm, solved with go): what the theta-upi program computes."},
             "isomorphic": {"type": "boolean", "default": true,
@@ -641,7 +714,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     }
     if a.estimate_only {
         return Ok((Spot { engine: e, pot: a.pot, stack: a.stack, board, hands, classes, spec: spec_of(a), results: Results::default(),
-                          iterations: 0, locked: vec![], fast, threads, general: false, gaps: [0.0; 2], scale: a.pot },
+                          iterations: 0, locked: vec![], fast, threads, general: false, gaps: [0.0; 2], scale: a.pot, device: Device::default() },
                    json!({"estimate": estimate})));
     }
     if need_mb > limit_mb {
@@ -654,6 +727,20 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
             }
         ));
     }
+    let kernel = kernel_options(a)?;
+    if !fast && kernel != Default::default() {
+        return Err("cfr_variant and prune need algorithm \"theta\" (theta's kernel)".into());
+    }
+    let mut device = choose_device(a.device.as_deref(), fast, bunching, est.bytes_uncompressed as u64, limit_mb)?;
+    if device.gpu && kernel != Default::default() {
+        device = Device { gpu: false, note: Some("solved on the CPU: cfr_variant and prune run on the CPU kernel only".into()) };
+    }
+    if device.gpu {
+        // The GPU solves the full tree: build it so, rather than build the reduced one and expand it.
+        e.set_isomorphic_build(false);
+        estimate["isomorphic"] = json!(false);
+    }
+    estimate["device"] = json!(if device.gpu { "gpu" } else { "cpu" });
     let _building = crate::control::building();
     let built = e.cmd("build_tree")?;
     // "build_tree ok! nodes N memory X MB"
@@ -697,6 +784,9 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         }
         estimate["bunching"] = info;
     }
+    if fast && kernel != Default::default() {
+        e.set_kernel_options(kernel)?;
+    }
     drop(_building);
     crate::control::building_done();
     let mut spot = Spot {
@@ -718,6 +808,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
             Some(p) => p.pot_value(a.pot)?,
             None => a.pot,
         },
+        device,
     };
     if a.build_only {
         return Ok((spot, json!({"estimate": estimate})));
@@ -786,6 +877,9 @@ fn spec_of(a: &SolveArgs) -> Value {
     opt(m, "equity", json!(a.equity));
     opt(m, "table", json!(a.table));
     opt(m, "bunching", json!(a.bunching));
+    opt(m, "device", json!(a.device));
+    opt(m, "cfr_variant", json!(a.cfr_variant));
+    opt(m, "prune", json!(a.prune));
     v
 }
 
@@ -832,6 +926,19 @@ fn run_solver_with(
             }));
         }
     };
+    // The GPU, when the spot was built for it and has no locks (a lock moves it to the CPU).
+    let mut gpu: Option<engine::Gpu> = None;
+    if spot.fast && spot.device.gpu && max > 0 {
+        if !spot.locked.is_empty() {
+            spot.device.note = Some("solved on the CPU: node locks are not on the GPU".into());
+        } else {
+            match spot.engine.gpu_start() {
+                Ok(g) => gpu = Some(g),
+                Err(e) => spot.device.note = Some(format!("solved on the CPU: {e}")),
+            }
+        }
+    }
+    let on_gpu = gpu.is_some();
     while done < max && !(done > 0 && results.exploitability <= target) {
         if control.as_ref().is_some_and(|c| c.cancel.load(Ordering::Relaxed)) {
             cancelled = true;
@@ -843,14 +950,29 @@ fn run_solver_with(
             est = memory.clone();
             report(done, &results, false, false, &est);
         }
-        if spot.fast {
-            spot.engine.fast_iterate(chunk, spot.threads)?;
+        let step = if let Some(g) = gpu.as_mut() {
+            spot.engine.gpu_iterate(g, chunk)
+        } else if spot.fast {
+            spot.engine.fast_iterate(chunk, spot.threads)
         } else {
-            spot.engine.iterate(chunk)?;
+            spot.engine.iterate(chunk)
+        };
+        let step = step.and_then(|_| spot_results(spot));
+        match step {
+            Ok(r) => results = r,
+            Err(e) => {
+                // The regrets go back into the game before the error is reported.
+                if let Some(g) = gpu.take() {
+                    spot.engine.gpu_finish(g)?;
+                }
+                return Err(e);
+            }
         }
         done += chunk;
-        results = spot_results(spot)?;
         report(done, &results, false, false, &est);
+    }
+    if let Some(g) = gpu.take() {
+        spot.engine.gpu_finish(g)?;
     }
     report(done, &results, true, cancelled, &est);
     spot.results = results;
@@ -863,6 +985,8 @@ fn run_solver_with(
         "converged": results.exploitability <= target,
         "cancelled": cancelled,
         "estimate": est,
+        "device": if on_gpu { "gpu" } else { "cpu" },
+        "device_note": spot.device.note,
     }))
 }
 
@@ -1772,6 +1896,9 @@ fn load_native(path: &str, resolve_again: bool) -> Result<Spot, String> {
 }
 
 fn load_spot(path: &str, resolve_again: bool) -> Result<Spot, String> {
+    if theta_multiway::save::file_kind(path) == Some(theta_multiway::save::FLAG_MULTIWAY) {
+        return Err(format!("{path} is a multiway game: open it with postflop_load_multiway"));
+    }
     if theta_save::native::is_theta_file(path) {
         return load_native(path, resolve_again);
     }
@@ -1804,7 +1931,7 @@ fn load_spot(path: &str, resolve_again: bool) -> Result<Spot, String> {
     let results = e.results()?;
     let iterations = meta.as_ref().and_then(|m| m["iterations"].as_u64()).unwrap_or(0);
     let locked = meta.as_ref().and_then(|m| serde_json::from_value(m["locked"].clone()).ok()).unwrap_or_default();
-    Ok(Spot { engine: e, pot, stack, board, hands, classes, spec: meta.map(|m| m["spot"].clone()).unwrap_or(Value::Null), results, iterations, locked, fast: true, threads: 0, general: false, gaps: [0.0; 2], scale: pot })
+    Ok(Spot { engine: e, pot, stack, board, hands, classes, spec: meta.map(|m| m["spot"].clone()).unwrap_or(Value::Null), results, iterations, locked, fast: true, threads: 0, general: false, gaps: [0.0; 2], scale: pot, device: Device::default() })
 }
 
 #[derive(Deserialize)]
@@ -1992,7 +2119,7 @@ pub(crate) fn upi(args: &Value) -> Result<Output, String> {
                 let (pot, stack, board) = read_params(&mut e).unwrap_or((0.0, 0.0, String::new()));
                 let results = e.results().unwrap_or_default();
                 let iterations = e.iterations().unwrap_or(0);
-                let spot = Spot { engine: e, pot, stack, board, hands, classes, spec: Value::Null, results, iterations, locked: vec![], fast: false, threads: 0, general: false, gaps: [0.0; 2], scale: pot };
+                let spot = Spot { engine: e, pot, stack, board, hands, classes, spec: Value::Null, results, iterations, locked: vec![], fast: false, threads: 0, general: false, gaps: [0.0; 2], scale: pot, device: Device::default() };
                 (r, Some(register(None, spot)))
             } else {
                 (r, None)
@@ -2054,8 +2181,85 @@ pub(crate) fn multiway_schema() -> Value {
             "estimate_only": {"type": "boolean", "default": false, "description": "Size and time first, nothing allocated."},
             "memory_limit_mb": {"type": "number", "description": "Refuse a tree above this (default: THETA_MEMORY_MB, else half the memory available)."},
             "threads": {"type": "integer", "description": "0 or absent: THETA_THREADS, else every core."},
+            "save": {"type": "string", "description": "After solving, write theta's native save (.theta, kind multiway): these arguments, every regret and strategy sum, locks (exact); postflop_load_multiway opens it."},
+            "save_precision": {"enum": ["f32", "strategy16"], "default": "f32", "description": "f32: exact, can be solved further; strategy16: average strategies in 16 bits, smaller, for viewing."},
         }
     })
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MultiwayLoadArgs {
+    file: String,
+    #[serde(default)]
+    iterations: Option<u64>,
+    #[serde(default)]
+    target_exploitability: Option<f64>,
+    #[serde(default)]
+    check_every: Option<u64>,
+    #[serde(default)]
+    lines: Option<Vec<String>>,
+    #[serde(default)]
+    hand_evs: Option<bool>,
+    #[serde(default)]
+    detail_depth: Option<u64>,
+    #[serde(default)]
+    threads: Option<u64>,
+    #[serde(default)]
+    memory_limit_mb: Option<f64>,
+    #[serde(default)]
+    save: Option<String>,
+    #[serde(default)]
+    save_precision: Option<String>,
+}
+
+pub(crate) fn multiway_load_schema() -> Value {
+    json!({"type": "object", "additionalProperties": false, "required": ["file"], "properties": {
+        "file": {"type": "string", "description": "A multiway .theta file (postflop_solve_multiway with save)."},
+        "iterations": {"type": "integer", "default": 0, "description": "More iterations after the saved ones (0: read the saved solution as it is)."},
+        "target_exploitability": {"type": "number", "description": "With iterations: stop when every player's gain is at most this % of the pot (default: the saved setting)."},
+        "check_every": {"type": "integer"},
+        "lines": {"type": "array", "items": {"type": "string"}, "description": "Full reports of these decisions (as postflop_solve_multiway)."},
+        "hand_evs": {"type": "boolean"}, "detail_depth": {"type": "integer"}, "threads": {"type": "integer"},
+        "memory_limit_mb": {"type": "number"},
+        "save": {"type": "string", "description": "Write the game again (after the new iterations) to this .theta file."},
+        "save_precision": {"enum": ["f32", "strategy16"]},
+    }})
+}
+
+/// `postflop_load_multiway`: rebuild the game from the arguments in the file, install its
+/// numbers, optionally solve on, and report as `postflop_solve_multiway`.
+pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
+    let a: MultiwayLoadArgs = crate::parse(args)?;
+    let index = theta_multiway::save::Index::read_file(&a.file)?;
+    let mut spot = index.settings().clone();
+    if !spot.is_object() {
+        return Err(format!("{}: the file has no settings", a.file));
+    }
+    let m = spot.as_object_mut().unwrap();
+    m.insert("load".into(), json!(a.file));
+    m.insert("iterations".into(), json!(index.iteration() as u64 + a.iterations.unwrap_or(0)));
+    let mut put = |k: &str, v: Value| {
+        if !v.is_null() {
+            m.insert(k.into(), v);
+        } else if k == "save" || k == "save_precision" {
+            m.remove(k);
+        }
+    };
+    put("target_exploitability", json!(a.target_exploitability));
+    put("check_every", json!(a.check_every));
+    put("lines", json!(a.lines));
+    put("hand_evs", json!(a.hand_evs));
+    put("detail_depth", json!(a.detail_depth));
+    put("threads", json!(a.threads));
+    put("memory_limit_mb", json!(a.memory_limit_mb));
+    put("save", json!(a.save));
+    put("save_precision", json!(a.save_precision));
+    let mut out = multiway(&spot)?;
+    out.json["file"] = json!(a.file);
+    out.json["spot"] = index.settings().clone();
+    out.text = serde_json::to_string_pretty(&out.json).unwrap_or_default();
+    Ok(out)
 }
 
 pub(crate) fn multiway(args: &Value) -> Result<Output, String> {
@@ -2068,6 +2272,15 @@ pub(crate) fn multiway(args: &Value) -> Result<Output, String> {
         }
     }
     let mut a = with_cash(args)?;
+    if a.get("save").is_some_and(|s| !s.is_null()) {
+        // The save keeps the arguments as given (cash preset, bunching): postflop_load_multiway
+        // rebuilds the game from them.
+        let mut settings = args.clone();
+        for k in ["save", "save_precision", "save_settings", "load", "estimate_only"] {
+            settings.as_object_mut().unwrap().remove(k);
+        }
+        a["save_settings"] = settings;
+    }
     a.as_object_mut().unwrap().remove("cash");
     let bunching = a.as_object_mut().unwrap().remove("bunching").filter(|b| !b.is_null());
     let out = match bunching {

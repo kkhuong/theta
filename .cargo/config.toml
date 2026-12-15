@@ -4,3 +4,6 @@
 # Compat::Fixed themselves.
 [env]
 THETA_COMPAT = "hrc"
+# Tests solve the same spots again and again and must not answer from (or fill) the user's solve
+# cache (crates/theta-api/src/cache.rs); the cache's own tests use a directory of their own.
+THETA_CACHE = "off"

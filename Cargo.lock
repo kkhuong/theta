@@ -945,9 +945,11 @@ dependencies = [
  "rayon",
  "serde",
  "serde_json",
+ "sha2",
  "theta-core",
  "theta-library",
  "theta-multiway",
+ "theta-postflop",
  "theta-realize",
  "theta-save",
  "theta-script",
@@ -1013,6 +1015,7 @@ dependencies = [
  "serde_json",
  "theta-core",
  "theta-postflop",
+ "zstd",
 ]
 
 [[package]]

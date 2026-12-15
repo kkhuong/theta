@@ -771,7 +771,7 @@ impl Shared<'_> {
         let Stream { rng, hands, tally } = stream;
         // One deal, filled anew for every hand: its lists keep their memory.
         let mut deal =
-            Deal { buckets: [Some(Vec::with_capacity(n + 16)), None, None, None], hands: Vec::with_capacity(n + 16), boards: [0; 4], strength: None };
+            Deal { buckets: [Some(Vec::with_capacity(n + 16)), None, None, None], hands: Vec::with_capacity(n + 16), boards: [0; 4], strength: None, runouts: None };
         for _ in 0..count {
             let boards = match &self.dealing {
                 Dealing::Classes(branch) => {

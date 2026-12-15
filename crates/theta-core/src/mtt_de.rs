@@ -109,6 +109,12 @@ impl Field {
     }
 
     fn on(payouts: &[f64], others: &[f64], scale: f64, nodes: Vec<(f64, f64)>) -> Field {
+        Self::on_with(payouts, others, scale, nodes, crate::equity::classic_icm())
+    }
+
+    /// `classic`: one node at a time (`THETA_ICM=classic`), else [`FIELD_LANES`] side by side;
+    /// the same numbers to the last bit.
+    fn on_with(payouts: &[f64], others: &[f64], scale: f64, nodes: Vec<(f64, f64)>, classic: bool) -> Field {
         let prize = |place0: usize| payouts.get(place0).copied().unwrap_or(0.0);
         let norm: Vec<f64> = others.iter().map(|&s| s / (C * scale)).collect();
         let one = |&(t, _): &(f64, f64)| -> [f64; MAX_TABLE] {
@@ -131,6 +137,34 @@ impl Field {
             }
             w
         };
+        // The same for FIELD_LANES nodes side by side: each lane does the operations of `one`
+        // in the same order (the exponentials are the same scalar function), so the results are
+        // the same to the last bit, but every step of the product is one vector operation.
+        const L: usize = FIELD_LANES;
+        let lanes = |part: &[(f64, f64)], out: &mut [f64]| {
+            let t: [f64; L] = std::array::from_fn(|l| part.get(l).unwrap_or(&part[0]).0);
+            let mut o = vec![[0.0f64; L]; norm.len() + 1];
+            o[0] = [1.0; L];
+            for (len, &s) in norm.iter().enumerate() {
+                let q: [f64; L] = std::array::from_fn(|l| (-s * t[l]).exp());
+                let p: [f64; L] = std::array::from_fn(|l| -(-s * t[l]).exp_m1());
+                for r in (1..=len + 1).rev() {
+                    let (lower, upper) = o.split_at_mut(r);
+                    let (down, cell) = (&lower[r - 1], &mut upper[0]);
+                    for l in 0..L {
+                        cell[l] = cell[l] * q[l] + down[l] * p[l];
+                    }
+                }
+                for l in 0..L {
+                    o[0][l] *= q[l];
+                }
+            }
+            for (l, slot) in out.chunks_mut(MAX_TABLE).enumerate().take(part.len()) {
+                for (a, wa) in slot.iter_mut().enumerate() {
+                    *wa = o.iter().enumerate().map(|(b, ob)| prize(a + b) * ob[l]).sum();
+                }
+            }
+        };
         // The nodes are independent: worked out on every thread allowed, each by the same code.
         // Batches from a shared counter, so fast cores (Apple's P cores) do more of them.
         const BATCH: usize = 16;
@@ -142,8 +176,14 @@ impl Field {
         let work = || {
             while let Some(part) = parts.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) {
                 let (part, out) = &mut *part.lock().unwrap();
-                for (node, slot) in part.iter().zip(out.chunks_mut(MAX_TABLE)) {
-                    slot.copy_from_slice(&one(node));
+                if classic {
+                    for (node, slot) in part.iter().zip(out.chunks_mut(MAX_TABLE)) {
+                        slot.copy_from_slice(&one(node));
+                    }
+                } else {
+                    for (group, slots) in part.chunks(L).zip(out.chunks_mut(L * MAX_TABLE)) {
+                        lanes(group, slots);
+                    }
                 }
             }
         };
@@ -160,6 +200,9 @@ impl Field {
         Field { scale, nodes, w }
     }
 }
+
+/// Nodes of a field worked out side by side ([`Field::on`]).
+const FIELD_LANES: usize = 4;
 
 /// Fields already worked out, by their inputs: one per calculation in practice.
 type FieldKey = (Vec<u64>, Vec<u64>, u64);
@@ -208,6 +251,127 @@ pub fn equities(payouts: &[f64], table: &[f64], others: &[f64]) -> Result<Vec<f6
     }
     let field = field(payouts, others, scale, n);
     on_field(&field, table)
+}
+
+/// [`equities`] of many tables against the same field (the different ends of a tree), the same
+/// numbers to the last bit. Tables with the same number of players and the same field are worked
+/// on side by side, one per lane of [`LANES`]: every step of the integration is then one vector
+/// operation across the lanes, each lane doing the operations of [`equities`] in the same order
+/// (the exponentials are the same scalar function, called per lane).
+pub fn equities_many(payouts: &[f64], tables: &[Vec<f64>], others: &[f64]) -> Result<Vec<Vec<f64>>, String> {
+    if payouts.is_empty() {
+        return Err("at least one prize is required".into());
+    }
+    let mut out: Vec<Option<Vec<f64>>> = vec![None; tables.len()];
+    // Groups of tables sharing their number of players and their field.
+    let mut groups: Vec<(usize, u64, Arc<Field>, Vec<usize>)> = Vec::new();
+    for (index, table) in tables.iter().enumerate() {
+        let k = table.len();
+        if k > MAX_TABLE {
+            return Err(format!("at most {MAX_TABLE} players at a table"));
+        }
+        if table.iter().chain(others).any(|&s| !(s > 0.0 && s.is_finite())) {
+            return Err("stacks must be positive".into());
+        }
+        let table_total: f64 = table.iter().sum();
+        let scale = others.iter().copied().fold(table_total, f64::max);
+        let smallest = table.iter().chain(others).copied().fold(f64::INFINITY, f64::min);
+        if scale / smallest > MAX_RATIO {
+            return Err("stacks differ by more than a factor of 1e9; DE-ICM is not made for that".into());
+        }
+        match groups.iter_mut().find(|g| g.0 == k && g.1 == scale.to_bits()) {
+            Some(group) => group.3.push(index),
+            None => groups.push((k, scale.to_bits(), field(payouts, others, scale, k + others.len()), vec![index])),
+        }
+    }
+    for (_, _, field, members) in &groups {
+        for chunk in members.chunks(LANES) {
+            let lanes: Vec<&[f64]> = chunk.iter().map(|&i| &tables[i][..]).collect();
+            for (&i, equities) in chunk.iter().zip(on_field_lanes(field, &lanes)) {
+                out[i] = Some(equities?);
+            }
+        }
+    }
+    Ok(out.into_iter().map(|e| e.expect("every table was valued")).collect())
+}
+
+/// Tables worked on side by side by [`equities_many`].
+pub const LANES: usize = 4;
+
+/// [`on_field`] for up to [`LANES`] tables with the same number of players.
+fn on_field_lanes(field: &Field, tables: &[&[f64]]) -> Vec<Result<Vec<f64>, String>> {
+    const L: usize = LANES;
+    let k = tables[0].len();
+    // norm[j][l]; lanes beyond the tables repeat the first one.
+    let norm: Vec<[f64; L]> = (0..k)
+        .map(|j| std::array::from_fn(|l| tables.get(l).unwrap_or(&tables[0])[j] / (C * field.scale)))
+        .collect();
+    let mut out = vec![[0.0f64; L]; k];
+    let mut q = vec![[0.0f64; L]; k];
+    let mut p = vec![[0.0f64; L]; k];
+    let w1 = k + 1;
+    let mut prefix = vec![[0.0f64; L]; w1 * w1];
+    let mut suffix = vec![[0.0f64; L]; w1 * w1];
+    // `times` per lane: row `to` = row `from` * (q + p z).
+    fn times_lanes(rows: &mut [[f64; L]], w1: usize, from: usize, to: usize, q: &[f64; L], p: &[f64; L]) {
+        for l in 0..L {
+            rows[to * w1][l] = rows[from * w1][l] * q[l];
+        }
+        for r in 1..w1 {
+            let (a, b) = (rows[from * w1 + r], rows[from * w1 + r - 1]);
+            let t = &mut rows[to * w1 + r];
+            for l in 0..L {
+                t[l] = a[l] * q[l] + b[l] * p[l];
+            }
+        }
+    }
+    for (node, &(t, w)) in field.nodes.iter().enumerate() {
+        for j in 0..k {
+            for l in 0..L {
+                q[j][l] = (-norm[j][l] * t).exp();
+                p[j][l] = -(-norm[j][l] * t).exp_m1();
+            }
+        }
+        prefix[..w1].iter_mut().for_each(|c| *c = [0.0; L]);
+        prefix[0] = [1.0; L];
+        for i in 0..k {
+            times_lanes(&mut prefix, w1, i, i + 1, &q[i], &p[i]);
+        }
+        suffix[k * w1..].iter_mut().for_each(|c| *c = [0.0; L]);
+        suffix[k * w1] = [1.0; L];
+        for i in (0..k).rev() {
+            times_lanes(&mut suffix, w1, i + 1, i, &q[i], &p[i]);
+        }
+        let wn = &field.w[node * MAX_TABLE..(node + 1) * MAX_TABLE];
+        for i in 0..k {
+            let mut sum = [0.0f64; L];
+            for (a, &wa) in wn.iter().enumerate().take(k) {
+                let mut c = [0.0f64; L];
+                for b in 0..=a {
+                    let (x, y) = (prefix[i * w1 + b], suffix[(i + 1) * w1 + a - b]);
+                    for l in 0..L {
+                        c[l] += x[l] * y[l];
+                    }
+                }
+                for l in 0..L {
+                    sum[l] += c[l] * wa;
+                }
+            }
+            for l in 0..L {
+                out[i][l] += w * norm[i][l] * q[i][l] * sum[l];
+            }
+        }
+    }
+    (0..tables.len())
+        .map(|l| {
+            let e: Vec<f64> = out.iter().map(|o| o[l]).collect();
+            if e.iter().any(|v| !v.is_finite()) {
+                Err("DE-ICM equity is not a number; check the stacks".to_string())
+            } else {
+                Ok(e)
+            }
+        })
+        .collect()
 }
 
 /// The equities of the table players on a field worked out beforehand.
@@ -270,6 +434,32 @@ fn times(from: &[f64], q: f64, p: f64, to: &mut [f64]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The field worked out with nodes side by side is the one worked out a node at a time.
+    #[test]
+    fn field_lanes_match_one_node_at_a_time() {
+        let others: Vec<f64> = (0..333).map(|i| 8_000.0 + 613.0 * (i % 37) as f64).collect();
+        let payouts: Vec<f64> = (0..60).map(|i| 1000.0 / (1.0 + i as f64)).collect();
+        let nodes = nodes(step(342));
+        let a = Field::on_with(&payouts, &others, 40_000.0, nodes.clone(), false);
+        let b = Field::on_with(&payouts, &others, 40_000.0, nodes, true);
+        assert!(a.w.iter().zip(&b.w).all(|(x, y)| x.to_bits() == y.to_bits()));
+    }
+
+    /// Many tables at once give each table's own numbers to the last bit.
+    #[test]
+    fn many_tables_match_one_at_a_time() {
+        let others: Vec<f64> = (0..150).map(|i| 8_000.0 + 613.0 * (i % 37) as f64).collect();
+        let payouts: Vec<f64> = (0..30).map(|i| 1000.0 / (1.0 + i as f64)).collect();
+        let tables: Vec<Vec<f64>> = (0..23)
+            .map(|t| (0..2 + t % 9).map(|i| 5_000.0 + 1_700.0 * i as f64 + 31.0 * ((t * (i + 5)) % 53) as f64).collect())
+            .collect();
+        let many = equities_many(&payouts, &tables, &others).unwrap();
+        for (table, m) in tables.iter().zip(&many) {
+            let one = equities(&payouts, table, &others).unwrap();
+            assert_eq!(one.iter().map(|x| x.to_bits()).collect::<Vec<_>>(), m.iter().map(|x| x.to_bits()).collect::<Vec<_>>());
+        }
+    }
 
     /// ICM by Malmuth-Harville over every subset: exact up to rounding, for small fields.
     fn harville(stacks: &[f64], payouts: &[f64]) -> Vec<f64> {

@@ -67,6 +67,9 @@ pub struct Game {
     /// Built with `BuildOptions::isomorphic`: chance nodes hold one card per suit-isomorphic
     /// class (`ChanceNode::mirrors`) until `expand_isomorphic`.
     reduced: bool,
+    /// Options and state of the fast kernel (`set_cfr_variant`, `set_pruning`; default DCFR, no
+    /// pruning: `iterate` is the plain kernel).
+    kernel: crate::kernel::Kernel,
 }
 
 /// How `Game::with_options` builds the tree.
@@ -233,6 +236,7 @@ impl Game {
             payoff: None,
             rake_folds: true,
             reduced,
+            kernel: Default::default(),
         })
     }
 
@@ -278,8 +282,20 @@ impl Game {
         }
     }
 
-    /// One DCFR iteration: update OOP, then IP (the fast kernel in `fast.rs`).
+    /// One iteration of the fast kernel (`fast.rs`): DCFR, OOP updated then IP, unless
+    /// `set_cfr_variant` / `set_pruning` chose other options (`crate::kernel`).
     pub fn iterate(&mut self) {
+        if self.kernel.opts != crate::kernel::KernelOptions::default() {
+            let mut k = std::mem::take(&mut self.kernel);
+            self.iterate_with(&mut k);
+            self.kernel = k;
+            return;
+        }
+        self.iterate_dcfr();
+    }
+
+    /// The plain DCFR iteration (`KernelOptions::default()`).
+    pub(crate) fn iterate_dcfr(&mut self) {
         let d = self.next_discount();
         let rake = Rake {
             fraction: self.rake_fraction,

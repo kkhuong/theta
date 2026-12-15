@@ -12,6 +12,8 @@
 //! theta builds the suit-isomorphic tree (`BuildOptions::default()`); `THETA_CHECK_FULL=1` builds the full tree and
 //! skips isomorphic cards while walking, `THETA_CHECK_COMPRESS=1` stores both engines in 16 bits, and with
 //! `--features gpu` (macOS) `THETA_CHECK_GPU=1` solves theta's side on the Metal prototype (river and turn spots).
+//! Kernel options (theta-postflop `kernel`): `THETA_CHECK_VARIANT=dcfr|dcfr-pf|linear|dcfr+|pcfr+|pdcfr+` and
+//! `THETA_CHECK_PRUNE=1` (regret-based pruning; exploitability is still measured without it).
 
 use std::collections::HashMap;
 use std::time::Instant;
@@ -116,8 +118,16 @@ fn run_hiros(s: &Spot) -> Out {
         }
         it = MAX_ITERS.min(it);
     }
+    let opts = theta_postflop::kernel::KernelOptions {
+        variant: std::env::var("THETA_CHECK_VARIANT").map_or(Default::default(), |v| theta_postflop::kernel::CfrVariant::parse(&v).unwrap()),
+        prune: std::env::var("THETA_CHECK_PRUNE").is_ok_and(|v| v == "1").then(Default::default),
+    };
+    if opts != Default::default() {
+        println!("  theta kernel: {} {}", opts.variant.name(), if opts.prune.is_some() { "with pruning" } else { "" });
+    }
+    let mut kernel = theta_postflop::kernel::Kernel::new(opts);
     while !done && it < MAX_ITERS {
-        g.iterate();
+        g.iterate_with(&mut kernel);
         it += 1;
         if it % 10 == 0 || it == MAX_ITERS {
             expl = g.exploitability_fast().0;

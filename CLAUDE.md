@@ -26,6 +26,8 @@ The master solver project (README.md). Part of the ~/Code monorepo: commit only 
   (rayon) from the start, memory budgeted, and a GPU (Metal) path for the heavy CFR loops is a goal, not an afterthought.
 - **Share memory between CPU and GPU whenever possible** (Kevin's rule 2026-12-14): Apple silicon has unified memory, so
   GPU paths use shared-storage buffers over the CPU's data (no duplicated solver state); copy only where the API forces it.
+- **Disk:** every agent builds in its own `target-<name>` (5-10 GB each); delete it when the work is committed. Check
+  `df -h /System/Volumes/Data` before big builds; the disk filled up once (2026-12-14).
 - **GPU or batching changes ship only when they are correct and measurably better** (Kevin 2026-12-14): agreement tests vs
   the CPU path, before/after medians; `auto` picks the GPU only where it measured faster.
 

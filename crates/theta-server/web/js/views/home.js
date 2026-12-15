@@ -16,7 +16,7 @@ import { toolList } from './tools.js';
 const STARTS = [
   ['file.newMonteCarlo', 'New Monte Carlo Hand', 'Any number of players per pot, raises and calls, betting after the flop. Results are sampled and get more exact the longer the calculation runs.'],
   ['file.newEnumerated', 'New Enumerated Hand', 'Exact preflop calculation with at most three players per pot. Deterministic, and it reports how exploitable each range is.'],
-  ['file.load', 'Load Hand', 'Open a saved hand (.hrcz) to look at it and to calculate further, a viewer save (.hrcv) or a hand config (.json).'],
+  ['file.load', 'Load Hand', 'Open a saved hand (.theta or .hrcz) to look at it and to calculate further, a viewer save (.hrcv) or a hand config (.json).'],
   ['file.view', 'View Hand', 'Open a saved hand read-only.'],
   ['file.startFromFile', 'Start Hand from Save File', 'Set up a new hand from the settings of a saved one.'],
   ['file.importFiles', 'Import from Hand History Files', 'Read tournament hand histories, open a hand in the hand setup, review the hero\'s push-or-fold decisions with Quick Analyze.'],

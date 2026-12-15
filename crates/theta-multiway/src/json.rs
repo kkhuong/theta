@@ -412,6 +412,11 @@ pub fn solve_with(args: Value, setup: Option<Setup>) -> Result<Value, String> {
                 unlock_at.push((u, l.line.clone()));
             }
         }
+        // A save of this game (`save::save`): its regrets, strategy sums, locks and iteration count.
+        let loaded = match args.get("load").and_then(Value::as_str) {
+            Some(path) => Some(crate::save::install_file(&mut g, path)?),
+            None => None,
+        };
         let build_s = t0.elapsed().as_secs_f64();
         let pot = parsed.cfg.pot as f64 / UNIT as f64;
         let mut log = vec![];
@@ -450,6 +455,18 @@ pub fn solve_with(args: Value, setup: Option<Setup>) -> Result<Value, String> {
         if ev.is_empty() {
             (ev, gain) = g.exploitability();
         }
+        let saved = match args.get("save").and_then(Value::as_str) {
+            Some(path) => {
+                let precision = crate::save::Precision::parse(args.get("save_precision").and_then(Value::as_str).unwrap_or("f32"))?;
+                let settings = settings_of(&args);
+                let options = crate::save::Options { precision, ..Default::default() };
+                let started = std::time::Instant::now();
+                let bytes = crate::save::save_file(&g, &settings, path, options)?;
+                json!({"file": path, "format": "theta", "kind": "multiway", "precision": precision.name(), "bytes": bytes,
+                       "ms": started.elapsed().as_millis() as u64})
+            }
+            None => Value::Null,
+        };
         let players: Vec<Value> = (0..g.ctx.n)
             .map(|p| {
                 let mut o = json!({
@@ -492,7 +509,7 @@ pub fn solve_with(args: Value, setup: Option<Setup>) -> Result<Value, String> {
                 lines.push(report(&g, &parsed.names, line, true)?);
             }
         }
-        Ok(json!({
+        let mut out = json!({
             "players": players,
             "units": if parsed.chip_ev { "chips (net: final stack - stack at the flop; sum = pot - rake)" } else { "equity model value ($)" },
             "iterations": g.iterations,
@@ -508,9 +525,31 @@ pub fn solve_with(args: Value, setup: Option<Setup>) -> Result<Value, String> {
             "convergence": log,
             "nodes": nodes,
             "lines": lines,
-        }))
+        });
+        if !saved.is_null() {
+            out["saved"] = saved;
+        }
+        if let Some(index) = loaded {
+            out["loaded"] = json!({"file": args["load"], "iteration": index.iteration(), "precision": index.meta["precision"]});
+        }
+        Ok(out)
     };
     rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?.install(run)
+}
+
+/// The arguments a save keeps (what rebuilds the game): `save_settings` when the caller gives
+/// them (theta-api keeps its own keys, e.g. bunching), else `args` without the file keys.
+pub fn settings_of(args: &Value) -> Value {
+    if let Some(s) = args.get("save_settings").filter(|s| s.is_object()) {
+        return s.clone();
+    }
+    let mut s = args.clone();
+    if let Some(m) = s.as_object_mut() {
+        for k in ["save", "save_precision", "save_settings", "load", "estimate_only"] {
+            m.remove(k);
+        }
+    }
+    s
 }
 
 /// One decision: who acts, the actions, frequencies weighted by the acting player's reach (its range
@@ -740,7 +779,11 @@ pub fn schema() -> Value {
             "detail_depth": {"type": "integer", "default": 1},
             "lines": {"type": "array", "items": {"type": "string"}},
             "isomorphism": {"type": "boolean", "default": true, "description": "solve suit-isomorphic cards once (off with locks or mccfr)"},
-            "hand_evs": {"type": "boolean", "default": false}
+            "hand_evs": {"type": "boolean", "default": false},
+            "save": {"type": "string", "description": "after solving, write theta's native save (.theta, kind multiway) to this file: these arguments, every regret and strategy sum, locks"},
+            "save_precision": {"enum": ["f32", "strategy16"], "default": "f32", "description": "f32: exact, can be solved further; strategy16: average strategies in 16 bits, for viewing"},
+            "save_settings": {"type": "object", "description": "the arguments stored in the save (default: these arguments without the file keys)"},
+            "load": {"type": "string", "description": "a multiway .theta saved from these same arguments: its numbers are installed after building, then iterations continue up to 'iterations' (total)"}
         }
     })
 }

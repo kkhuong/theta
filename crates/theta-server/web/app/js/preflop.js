@@ -20,6 +20,9 @@ import { h, clear, fmt, field, num, text, select, segmented, button, progressBar
 import { setStatus } from './main.js';
 import { openTrainer, preflopDeal } from './trainer.js';
 import { sideBySide } from './sidebyside.js';
+import { saveDialog, openDialog, routeOpen, pendingOpen, recent } from './files.js';
+import { openFile } from '../../studio/js/files.js';
+import { run as call } from '../../js/api.js';
 
 const MODELS = [['chip', 'Chip EV'], ['icm', 'ICM'], ['fgs', 'FGS'], ['satellite', 'Satellite']];
 
@@ -42,7 +45,10 @@ export function preflopPage() {
   const solveBar = h('div', { class: 'solve-bar' }, formErr, pb.el, h('div', { class: 'row' }, solveBtn, stopBtn));
   const kindSeg = segmented([['tournament', 'Tournament'], ['cash', 'Cash']], kind, (v) => { kind = v; saveForms(); drawForm(); }, { label: 'Game' });
   const spotPane = h('aside', { class: 'pane pane-l', 'aria-label': 'Spot' },
-    h('div', { class: 'pane-head' }, h('h2', null, 'Spot'), kindSeg), formBody, solveBar);
+    h('div', { class: 'pane-head' }, h('h2', null, 'Spot'), h('span', { class: 'row', style: { gap: '2px' } },
+      h('button', { type: 'button', class: 'btn ghost sm', title: 'Open a saved hand: theta (.theta), HRC (.hrcz, .hrcv) or a hand config (.json); a postflop tree opens on the Postflop page', onclick: () => openSaved() }, 'Open…'),
+      h('button', { type: 'button', class: 'btn ghost sm', title: 'Save the solved hand: theta\'s .theta (default) or HRC\'s .hrcz', onclick: () => saveSolved() }, 'Save…'))),
+    h('div', { class: 'pane-sub' }, kindSeg), formBody, solveBar);
 
   function drawForm() {
     if (kind === 'cash') drawCash();
@@ -601,9 +607,52 @@ export function preflopPage() {
     return false;
   }
 
+  // ---------- files ----------
+  async function saveSolved() {
+    const run = solver.current;
+    if (!run || (!run.session && !run.file) || solver.busy()) { toast(solver.busy() ? 'Wait for the solve to finish (or stop it).' : 'Solve or open a hand first.'); return; }
+    const spot = run.spot;
+    const stem = `hands/${(spot.name || 'hand').replace(/[\\/:*?"<>|]/g, '')}`;
+    if (spot.engine !== 'monte_carlo') {
+      // A push/fold (enumerated) solve is kept as its setup: it solves again in seconds.
+      const input = h('input', { type: 'text', class: 'mono', value: `${stem}.json` });
+      const ok = await dialog({ title: 'Save the spot', body: [field('File (a bare name is in the theta folder)', input), h('p', { class: 'small muted' }, 'A push/fold or enumerated solve is saved as its setup (HRC\'s hand config, .json): opening it solves the spot again in seconds. Full trees (Monte Carlo) save as .theta or .hrcz.')], buttons: [['Cancel', null], ['Save', true, 'primary']] });
+      if (!ok) return;
+      const { fileIn } = await import('./files.js');
+      const path = await fileIn(input.value.trim());
+      try { await call('hand_config', { nash: spot.args, save: path }); recent.add({ path, kind: 'preflop', name: spot.name, format: 'json' }); toast(`Saved ${path}`); } catch (e) { toast(e.message, 'error'); }
+      return;
+    }
+    const target = await saveDialog({ kind: 'preflop', name: stem, title: 'Save the solved hand' });
+    if (!target) return;
+    setStatus(`Saving ${target.path}…`);
+    try {
+      await solver.saveHand(target.path, { precision: target.precision });
+      recent.add({ path: target.path, kind: 'preflop', name: spot.name, format: target.precision ? `theta ${target.precision}` : target.format });
+      toast(`Saved ${target.path}`);
+    } catch (e) { toast(e.message, 'error'); } finally { setStatus(); }
+  }
+  async function openSaved() {
+    const p = await openDialog({ kind: 'preflop' });
+    if (!p) return;
+    try { await routeOpen(p, 'preflop', openHand); } catch (e) { toast(e.message, 'error'); }
+  }
+  async function openHand(p) {
+    if (solver.busy()) { toast('Wait for the solve to finish (or stop it).'); return; }
+    path = null;
+    await openFile(p, {
+      openSpot: (k, form) => { kind = k; if (k === 'cash') cForm = { ...cForm, ...form }; else tForm = { ...tForm, ...form }; saveForms(); kindSeg.setValue(k); drawForm(); },
+      startSolve: (spot) => { spot.summary = spot.summary || `${spot.seats?.length || ''} players, opened from ${p.split(/[\\/]/).pop()}`; store.set('preflop.lastSpot', { name: spot.name, summary: spot.summary }); solver.solve(spot); },
+      entry: null,
+    });
+    recent.add({ path: p, kind: 'preflop', format: p.split('.').pop() });
+  }
+
   drawForm();
   onSolverState();
   (async () => {
+    const asked = pendingOpen('preflop');
+    if (asked) { await openHand(asked).catch((e) => toast(e.message, 'error')); return; }
     if (solver.current) { show(null); return; }
     if (await solver.restore().catch(() => false)) return;
     emptyState();

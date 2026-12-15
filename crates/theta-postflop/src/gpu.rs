@@ -10,7 +10,9 @@
 //! with the CPU to float noise, not bit for bit (`GpuSolver::write_back` puts the state back into
 //! the `Game`, whose exploitability readers then check it).
 //!
-//! Limits of the prototype: chip EV (with rake), no locks, no utility tables, f32 storage, the
+//! Payoffs: chip EV (with rake) or a utility table (`Game::payoff`: ICM, bounties, any per-terminal
+//! win / lose / split values, which enter the terminal coefficients exactly as in fast.rs).
+//! Limits: no locks, no bunching, f32 storage, the
 //! full tree (an isomorphic game is expanded first). Unified memory: every buffer is shared
 //! (`StorageModeShared`), so uploads and the write-back are plain memory copies.
 
@@ -363,6 +365,63 @@ kernel void term2(constant Params &p [[buffer(0)]], device const uint *terms [[b
     cfv[v * p.maxh + h] = out;
 }
 
+// Terminal values under exact bunching: one thread per (terminal, traverser hand), a direct loop
+// over the opponent's hands weighted by the terminal board's matrix `m[h * n1 + g] = rho(B + h +
+// g)` (OOP rows, IP columns; 0 for overlapping hands or hands touching the board), as the CPU's
+// `bunching::exact_terminal`: value = sum_g m * r_g * (cm + cw if we win, cl if we lose).
+kernel void term_bx(constant Params &p [[buffer(0)]], device const uint *terms [[buffer(1)]],
+                    device const uint *kind [[buffer(2)]], device const float4 *coef [[buffer(3)]],
+                    device const float *reach [[buffer(4)]], device float *cfv [[buffer(5)]],
+                    device const uint *board [[buffer(6)]], device const uint *strength [[buffer(7)]],
+                    device const uint *parent [[buffer(8)]], device const uint *player [[buffer(9)]],
+                    device const uint *edge [[buffer(10)]], device const uint *soff [[buffer(11)]],
+                    device const float *strat [[buffer(12)]], device const uint *rslot [[buffer(13)]],
+                    device const float *bmat [[buffer(14)]], device const ulong *boff [[buffer(15)]],
+                    uint2 gid [[thread_position_in_grid]]) {
+    if (gid.y >= p.count) return;
+    uint v = terms[gid.y];
+    uint trav = p.trav, opp = 1 - trav;
+    uint nt = nh(p, trav), no = nh(p, opp);
+    uint h = gid.x;
+    if (h >= nt) return;
+    uint u = parent[v];
+    bool below_chance = kind[u] == CHANCE;
+    bool mul = !below_chance && player[u] == opp;
+    device const float *rp = reach + roff(p, rslot[below_chance ? v : u], opp);
+    device const float *sp = strat + soff[u] + edge[v] * no;
+    // Row h of OOP (stride 1 over g), or column h of IP (stride n1 over g).
+    device const float *mh = bmat + boff[v] + (trav == 0 ? h * p.n1 : h);
+    uint cs = trav == 0 ? 1 : p.n1;
+    float4 cf = coef[v * 2 + trav];
+    float out = 0.0f;
+    if (kind[v] == FOLD) {
+        float m = 0.0f;
+        for (uint g = 0; g < no; g++) {
+            float x = mh[g * cs];
+            if (x != 0.0f) m += x * (mul ? rp[g] * sp[g] : rp[g]);
+        }
+        out = cf.x * m;
+    } else {
+        device const uint *st = strength + board[v] * (p.n0 + p.n1);
+        uint me = st[(trav == 0 ? 0 : p.n0) + h];
+        device const uint *so = st + (opp == 0 ? 0 : p.n0);
+        if (me != 0) {
+            float w = 0.0f, l = 0.0f, m = 0.0f;
+            for (uint g = 0; g < no; g++) {
+                float x = mh[g * cs];
+                if (x == 0.0f) continue;
+                x *= mul ? rp[g] * sp[g] : rp[g];
+                uint s = so[g];
+                m += x;
+                w += s < me ? x : 0.0f;
+                l += s > me ? x : 0.0f;
+            }
+            out = cf.y * w + cf.z * l + cf.w * m;
+        }
+    }
+    cfv[v * p.maxh + h] = out;
+}
+
 // Values of the decisions and chance nodes [lo, lo + count) from their children, and the regret
 // and strategy-sum update at the traverser's decisions.
 kernel void up(constant Params &p [[buffer(0)]], device const uint *kind [[buffer(1)]],
@@ -438,6 +497,9 @@ pub struct GpuSolver {
     up: Pipeline,
     term2: Pipeline,
     term_tg: Pipeline,
+    term_bx: Pipeline,
+    /// Exact bunching: terminals use `term_bx` with the matrices in `Bufs::bmat`.
+    bunched: bool,
     /// Terminal kernel: `term_tg` (a threadgroup per terminal, default) or `term` (8 threads per
     /// terminal, each a sequential sweep). `GpuSolver::set_threadgroup_terminals`.
     tg: bool,
@@ -492,6 +554,10 @@ struct Bufs {
     rslot: Buffer,
     /// The sequential-sweep terminal kernel's "upto" rows (allocated when that kernel is chosen).
     scratch: Buffer,
+    /// Exact bunching: every board's weight matrix (natural hand order, OOP rows), and each
+    /// terminal's offset into it.
+    bmat: Buffer,
+    boff: Buffer,
 }
 
 fn buffer<T: Copy>(dev: &ProtocolObject<dyn MTLDevice>, data: &[T]) -> Result<Buffer, String> {
@@ -531,11 +597,20 @@ impl GpuSolver {
     /// Flatten `game` (chip EV, no locks) onto the GPU, starting from its current regrets and
     /// strategy sums and iteration count. An isomorphic build is expanded first.
     pub fn new(game: &mut Game) -> Result<GpuSolver, String> {
-        if game.payoff.is_some() {
-            return Err("GPU prototype: chip EV only (no utility tables)".into());
-        }
+        Self::build(game)
+    }
+
+    fn build(game: &mut Game) -> Result<GpuSolver, String> {
         if game.is_compressed() {
             return Err("GPU prototype: f32 storage only".into());
+        }
+        if let Some(b) = game.bunching() {
+            if b.method != crate::bunching::BunchingMethod::Exact {
+                return Err(format!("the GPU has exact bunching only (method {:?} runs on the CPU)", b.method));
+            }
+        }
+        if !game.strategy_locks().is_empty() {
+            return Err("GPU prototype: no locks".into());
         }
         game.expand_isomorphic();
         let dev = MTLCreateSystemDefaultDevice().ok_or("no Metal device")?;
@@ -588,8 +663,9 @@ impl GpuSolver {
         let mut coef = vec![[0f32; 4]; nn * 2];
         let mut act = vec![];
         let mut terms = vec![];
-        let mut regrets = vec![];
-        let mut ssum = vec![];
+        // Entries of regrets / strategy sums so far (the numbers are copied below, straight into
+        // the shared buffers).
+        let mut entries = 0usize;
         let mut boards: Vec<u64> = vec![];
         let mut items: Vec<[u32; 4]> = vec![];
         let mut item_off: Vec<u32> = vec![];
@@ -604,12 +680,11 @@ impl GpuSolver {
                     kind[v] = ACTION;
                     player[v] = a.player as u32;
                     nch[v] = a.children.len() as u32;
-                    soff[v] = regrets.len() as u32;
-                    if a.lock.is_some() || a.locked {
+                    soff[v] = entries as u32;
+                    if a.lock.is_some() || a.locked || a.combo_lock.is_some() {
                         return Err("GPU prototype: no locks".into());
                     }
-                    regrets.extend_from_slice(&a.regrets);
-                    ssum.extend_from_slice(&a.strat_sum);
+                    entries += a.strat_sum.len();
                     act.push(v as u32);
                 }
                 Node::Chance(ch) => {
@@ -621,7 +696,10 @@ impl GpuSolver {
                     kind[v] = FOLD;
                     terms.push(v as u32);
                     for trav in 0..2 {
-                        let u = if *folder == trav {
+                        // A utility table (ICM, bounties, ...): the traverser's value of this fold.
+                        let u = if let Some(t) = &game.payoff {
+                            t.fold(trav, *folder, *pot, *invested)
+                        } else if *folder == trav {
                             -invested[trav]
                         } else {
                             let paid = if game.rake_folds { rake(*pot, *invested) } else { 0.0 };
@@ -633,10 +711,19 @@ impl GpuSolver {
                 Node::Showdown { pot, invested, table, .. } => {
                     kind[v] = SHOW;
                     terms.push(v as u32);
-                    let pot = pot - rake(*pot, *invested);
+                    // value = cw * W + cl * L + cm * matched (fast.rs's `Pay::showdown`).
                     for trav in 0..2 {
-                        let a = pot / 2.0 + invested[trav];
-                        coef[v * 2 + trav] = [0.0, a as f32, -a as f32, (pot / 2.0) as f32];
+                        coef[v * 2 + trav] = match &game.payoff {
+                            Some(t) => {
+                                let [w, l, tie] = t.showdown(trav, *pot, *invested);
+                                [0.0, (w - tie) as f32, (l - tie) as f32, tie as f32]
+                            }
+                            None => {
+                                let pot = pot - rake(*pot, *invested);
+                                let a = pot / 2.0 + invested[trav];
+                                [0.0, a as f32, -a as f32, (pot / 2.0) as f32]
+                            }
+                        };
                     }
                     let key = std::sync::Arc::as_ptr(table) as u64;
                     let b = match boards.iter().position(|&k| k == key) {
@@ -649,6 +736,48 @@ impl GpuSolver {
                     };
                     board[v] = b as u32;
                 }
+            }
+        }
+        // Exact bunching: each terminal's board (root board and the cards dealt on its path) and
+        // that board's matrix, in the natural hand order (an `ExactRiver` board is stored by
+        // strength: put back).
+        let mut bmat: Vec<f32> = vec![];
+        let mut boff = vec![0u64; nn];
+        if let Some(bun) = game.bunching() {
+            let root_mask = game.cfg.board.iter().fold(0u64, |m, &c| m | 1 << c);
+            let mut mask = vec![root_mask; nn];
+            let mut at: std::collections::HashMap<u64, u64> = std::collections::HashMap::new();
+            let (n0, n1) = (n[0] as usize, n[1] as usize);
+            for v in 1..nn {
+                let par = parent[v] as usize;
+                mask[v] = mask[par] | if card[v] != 255 { 1u64 << card[v] } else { 0 };
+                if kind[v] < FOLD {
+                    continue;
+                }
+                let key = mask[v];
+                let off = match at.get(&key) {
+                    Some(&o) => o,
+                    None => {
+                        let o = bmat.len() as u64;
+                        let mut nat = vec![0f32; n0 * n1];
+                        match bun.at(key) {
+                            crate::bunching::BoardWeights::Exact { m } => nat.copy_from_slice(&m[..n0 * n1]),
+                            crate::bunching::BoardWeights::ExactRiver { ord, m, .. } => {
+                                let k1 = ord[1].len();
+                                for (i, &h) in ord[0].iter().enumerate() {
+                                    for (j, &g) in ord[1].iter().enumerate() {
+                                        nat[h as usize * n1 + g as usize] = m[i * k1 + j];
+                                    }
+                                }
+                            }
+                            _ => return Err("the GPU has exact bunching only".into()),
+                        }
+                        bmat.extend(nat);
+                        at.insert(key, o);
+                        o
+                    }
+                };
+                boff[v] = off;
             }
         }
         let act_p: [Vec<u32>; 2] = [0, 1].map(|q| act.iter().copied().filter(|&v| player[v as usize] == q).collect());
@@ -689,7 +818,6 @@ impl GpuSolver {
         }
         let reach = zeros(&dev, slots as usize * rs * 4)?;
         slice::<f32>(&reach, rs).copy_from_slice(&reach0);
-        let entries = regrets.len();
         // cfv: one row of maxh per node.
         let cfv = zeros(&dev, nn * maxh as usize * 4)?;
         let b = Bufs {
@@ -713,13 +841,36 @@ impl GpuSolver {
             hands: buffer(&dev, &hands)?,
             same: buffer(&dev, &same)?,
             strat: zeros(&dev, entries * 4)?,
-            regrets: buffer(&dev, &regrets)?,
-            ssum: buffer(&dev, &ssum)?,
+            regrets: zeros(&dev, entries * 4)?,
+            ssum: zeros(&dev, entries * 4)?,
             reach,
             cfv,
             rslot: buffer(&dev, &rslot)?,
             scratch: zeros(&dev, 16)?,
+            bmat: buffer(&dev, &bmat)?,
+            boff: buffer(&dev, &boff)?,
         };
+        // The regrets and strategy sums, decision by decision in the flattened (breadth-first)
+        // order, into the shared buffers.
+        {
+            let (r, ss): (&mut [f32], &mut [f32]) = (slice(&b.regrets, entries), slice(&b.ssum, entries));
+            let mut queue: std::collections::VecDeque<&mut Node> = std::collections::VecDeque::new();
+            queue.push_back(&mut game.root);
+            let mut off = 0usize;
+            while let Some(node) = queue.pop_front() {
+                match node {
+                    Node::Action(a) => {
+                        let m = a.strat_sum.len();
+                        r[off..off + m].copy_from_slice(&a.regrets);
+                        ss[off..off + m].copy_from_slice(&a.strat_sum);
+                        off += m;
+                        queue.extend(a.children.iter_mut());
+                    }
+                    Node::Chance(c) => queue.extend(c.children.iter_mut()),
+                    _ => {}
+                }
+            }
+        }
         Ok(GpuSolver {
             queue: dev.newCommandQueue().ok_or("no Metal command queue")?,
             rm: pipe("rm")?,
@@ -728,6 +879,8 @@ impl GpuSolver {
             up: pipe("up")?,
             term2: pipe("term2")?,
             term_tg: pipe("term_tg")?,
+            term_bx: pipe("term_bx")?,
+            bunched: game.bunching().is_some(),
             tg: true,
             direct: false,
             levels,
@@ -768,6 +921,7 @@ impl GpuSolver {
         let nn = self.nodes as usize;
         self.entries * 12 + self.slots as usize * (self.n[0] + self.n[1]) as usize * 4 + nn * self.maxh as usize * 4 + nn * 48
             + self.b.scratch.length()
+            + self.b.bmat.length()
     }
 
     /// `count` DCFR iterations in one command buffer.
@@ -820,7 +974,20 @@ impl GpuSolver {
                     grid2(if all { 2 * self.maxh } else { self.maxh }, hi - lo);
                 }
                 // Terminals.
-                if self.direct {
+                if self.bunched {
+                    enc.setComputePipelineState(&self.term_bx);
+                    params(&Params { count: self.terms, ..base });
+                    for (i, b) in [
+                        &self.b.terms, &self.b.kind, &self.b.coef, &self.b.reach, &self.b.cfv, &self.b.board, &self.b.strength, &self.b.parent,
+                        &self.b.player, &self.b.edge, &self.b.soff, &self.b.strat, &self.b.rslot, &self.b.bmat, &self.b.boff,
+                    ]
+                    .into_iter()
+                    .enumerate()
+                    {
+                        set(i + 1, b);
+                    }
+                    grid2(self.maxh, self.terms);
+                } else if self.direct {
                     enc.setComputePipelineState(&self.term2);
                     params(&Params { count: self.terms, ..base });
                     for (i, b) in [
@@ -883,6 +1050,27 @@ impl GpuSolver {
     /// Copy the GPU's regrets, strategy sums and iteration count back into `game` (the same
     /// game this solver was built from).
     pub fn write_back(&self, game: &mut Game) {
+        self.copy_back(game, true);
+    }
+
+    /// The end of a run: the GPU's working buffers (values, reaches, current strategy, bunching
+    /// matrices) are released first, then the regrets and strategy sums go back into the game, so
+    /// the game's regrets come back in the room those buffers held (the peak stays at the
+    /// solve's own).
+    pub fn finish(mut self, game: &mut Game) {
+        for b in [&mut self.b.cfv, &mut self.b.reach, &mut self.b.strat, &mut self.b.scratch, &mut self.b.bmat] {
+            *b = zeros(&self.dev, 16).expect("Metal: buffer allocation failed");
+        }
+        self.copy_back(game, true);
+    }
+
+    /// Only the strategy sums and the iteration count (what the CPU's readers use: average
+    /// strategies, exploitability, EVs), during a run whose regrets stay on the GPU.
+    pub fn sync_strategy_sums(&self, game: &mut Game) {
+        self.copy_back(game, false);
+    }
+
+    fn copy_back(&self, game: &mut Game, regrets_too: bool) {
         let regrets: &[f32] = slice(&self.b.regrets, self.entries);
         let ssum: &[f32] = slice(&self.b.ssum, self.entries);
         let mut queue: std::collections::VecDeque<&mut Node> = std::collections::VecDeque::new();
@@ -891,8 +1079,14 @@ impl GpuSolver {
         while let Some(node) = queue.pop_front() {
             match node {
                 Node::Action(a) => {
-                    let m = a.regrets.len();
-                    a.regrets.copy_from_slice(&regrets[off..off + m]);
+                    let m = a.strat_sum.len();
+                    if regrets_too {
+                        if a.regrets.len() == m {
+                            a.regrets.copy_from_slice(&regrets[off..off + m]);
+                        } else {
+                            a.regrets = regrets[off..off + m].to_vec();
+                        }
+                    }
                     a.strat_sum.copy_from_slice(&ssum[off..off + m]);
                     off += m;
                     queue.extend(a.children.iter_mut());
@@ -952,6 +1146,110 @@ mod tests {
             let tol = 2e-3 * cpu.cfg.pot;
             assert!((ec - eg).abs() < tol, "direct {direct} tg {tg}: exploitability {ec} vs {eg}");
             assert!((vc[0] - vg[0]).abs() < tol && (vc[1] - vg[1]).abs() < tol, "direct {direct} tg {tg}: {vc:?} vs {vg:?}");
+        }
+    }
+
+    /// ICM (a utility table, general-sum) on the GPU: per-player gains, values and every hand's
+    /// EV at the root agree with the CPU kernel, on a river and a turn.
+    #[test]
+    fn gpu_matches_the_cpu_kernel_under_icm() {
+        if !GpuSolver::available() {
+            eprintln!("no Metal device: skipped");
+            return;
+        }
+        const ITERS: u32 = 300;
+        for board in ["Ks 7d 2c 5h 9s", "Ks 7d 2c 5h"] {
+            let game = || {
+                let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: 150.0, cap: 2, ..Default::default() };
+                for p in 0..2 {
+                    for st in 0..3 {
+                        cfg.sizes[p][st].bet = vec![50.0];
+                        cfg.sizes[p][st].raise = vec![100.0];
+                        cfg.sizes[p][st].allin = true;
+                    }
+                }
+                let r = Range::parse("AA,KK,77,22,AK,KQ,KJ,QJ,JT,T9s,98s,A5s,76s,65s").unwrap();
+                let mut g = Game::new(cfg, [&r, &r]).unwrap();
+                g.set_icm([150.0, 220.0], &[300.0, 80.0], &[50.0, 30.0, 20.0]).unwrap();
+                g
+            };
+            let (mut cpu, mut g) = (game(), game());
+            for _ in 0..ITERS {
+                cpu.iterate();
+            }
+            // As theta-api runs it: the strategy sums read between chunks, `finish` at the end.
+            let mut gpu = GpuSolver::new(&mut g).unwrap();
+            gpu.iterate(ITERS / 2);
+            gpu.sync_strategy_sums(&mut g);
+            let mid = g.exploitability_per_player();
+            assert!(mid[0].is_finite() && mid[1].is_finite());
+            gpu.iterate(ITERS / 2);
+            gpu.finish(&mut g);
+            let (gc, gg) = (cpu.exploitability_per_player(), g.exploitability_per_player());
+            let (vc, vg) = (cpu.ev_fast(), g.ev_fast());
+            // A $ scale: what the pot moves is a few $ of the 100 in payouts.
+            let tol = 0.01 + 0.1 * (gc[0] + gc[1]);
+            for p in 0..2 {
+                assert!((gc[p] - gg[p]).abs() < tol, "{board}: gains {gc:?} vs {gg:?}");
+                assert!((vc[p] - vg[p]).abs() < tol, "{board}: values {vc:?} vs {vg:?}");
+                let (ec, wc) = cpu.node_hand_evs("r:0", p).unwrap();
+                let (eg, _) = g.node_hand_evs("r:0", p).unwrap();
+                for h in 0..ec.len() {
+                    if wc[h] > 0.0 && ec[h].is_finite() {
+                        assert!((ec[h] - eg[h]).abs() < 0.05 + 0.1 * (gc[0] + gc[1]), "{board} player {p} hand {h}: {} vs {} (gains {gc:?})", ec[h], eg[h]);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Exact bunching (a weight per hand pair and board) on the GPU: values, exploitability and
+    /// per-hand EVs at the root agree with the CPU kernel, on a river and a turn.
+    #[test]
+    fn gpu_matches_the_cpu_kernel_with_exact_bunching() {
+        use crate::bunching::{Bunching, BunchingMethod};
+        if !GpuSolver::available() {
+            eprintln!("no Metal device: skipped");
+            return;
+        }
+        let folds: Vec<Range> = ["22+,A2s+,K9s+,QTs+,JTs,ATo+,KJo+", "55+,A8s+,KTs+,QJs,AJo+,KQo"].iter().map(|r| Range::parse(r).unwrap()).collect();
+        for board in ["Ks 7d 2c 5h 9s", "Ks 7d 2c 5h"] {
+            let game = || {
+                let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: 150.0, cap: 2, ..Default::default() };
+                for p in 0..2 {
+                    for st in 0..3 {
+                        cfg.sizes[p][st].bet = vec![50.0];
+                        cfg.sizes[p][st].raise = vec![100.0];
+                        cfg.sizes[p][st].allin = true;
+                    }
+                }
+                let r = Range::parse("AA,KK,77,22,AK,KQ,KJ,QJ,JT,T9s,98s,A5s,76s,65s").unwrap();
+                let mut g = Game::new(cfg, [&r, &r]).unwrap();
+                let b = Bunching::new(&folds, &parse_board(board).unwrap(), BunchingMethod::Exact).unwrap();
+                g.set_bunching(&b).unwrap();
+                g
+            };
+            let (mut cpu, mut g) = (game(), game());
+            for _ in 0..80 {
+                cpu.iterate();
+            }
+            let mut gpu = GpuSolver::new(&mut g).unwrap();
+            gpu.iterate(80);
+            gpu.write_back(&mut g);
+            let (ec, eg) = (cpu.exploitability_fast().0, g.exploitability_fast().0);
+            let (vc, vg) = (cpu.ev_fast(), g.ev_fast());
+            let tol = 2e-3 * cpu.cfg.pot + 0.1 * ec;
+            assert!((ec - eg).abs() < tol, "{board}: exploitability {ec} vs {eg}");
+            for p in 0..2 {
+                assert!((vc[p] - vg[p]).abs() < tol, "{board}: values {vc:?} vs {vg:?}");
+                let (hc, wc) = cpu.node_hand_evs("r:0", p).unwrap();
+                let (hg, _) = g.node_hand_evs("r:0", p).unwrap();
+                for h in 0..hc.len() {
+                    if wc[h] > 0.0 && hc[h].is_finite() {
+                        assert!((hc[h] - hg[h]).abs() < 0.5 + ec, "{board} player {p} hand {h}: {} vs {}", hc[h], hg[h]);
+                    }
+                }
+            }
         }
     }
 }

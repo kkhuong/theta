@@ -457,6 +457,11 @@ enum Command {
         #[arg(long)]
         markdown: bool,
     },
+    /// The solve cache on disk (docs/USAGE.md, "Solve cache"): its size and place, or empty it.
+    Cache {
+        #[command(subcommand)]
+        action: CacheAction,
+    },
     /// Print the program's version: the number in version.txt when it was built (README, "Updates").
     Version,
     /// Check for a newer version of the program, or install it.
@@ -464,6 +469,14 @@ enum Command {
         #[command(subcommand)]
         action: UpdateAction,
     },
+}
+
+#[derive(Subcommand)]
+enum CacheAction {
+    /// Entries, bytes, the size limit (THETA_CACHE_MB) and the directory (THETA_CACHE_DIR).
+    Stats,
+    /// Remove every entry.
+    Clear,
 }
 
 #[derive(Subcommand)]
@@ -823,6 +836,10 @@ struct NashArgs {
     /// With --engine mc: plain, explore or pruned sampling.
     #[arg(long, value_parser = ["plain", "explore", "pruned"], default_value = "pruned")]
     sampling: String,
+    /// With --engine mc: boards each showdown after the last decision's street is valued over (1: HRC's sampler;
+    /// default 8; docs/USAGE.md section 8).
+    #[arg(long)]
+    runouts: Option<u32>,
     /// With --engine mc --threads 1: exact generator state, four integers.
     #[arg(long, value_delimiter = ',')]
     rng_state: Vec<u64>,
@@ -1159,6 +1176,7 @@ fn nash_arguments(a: &NashArgs) -> Result<Value, String> {
         "threads": a.threads,
         "memory_mb": a.memory_mb,
         "sampling": a.sampling,
+        "runouts": a.runouts,
         "tree": tree,
         "postflop": postflop,
         "locks": locks,
@@ -1512,6 +1530,27 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
                 .map(|o| json!({"name": o.name, "description": o.description, "input_schema": o.input_schema}))
                 .collect();
             Ok(theta_api::Output { json: json!({"operations": list}), text })
+        }
+        Command::Cache { action } => {
+            let cache = theta_api::cache::Cache::from_env()
+                .ok_or("the solve cache is off (THETA_CACHE) or has no directory (set THETA_CACHE_DIR)")?;
+            match action {
+                CacheAction::Stats => {
+                    let s = cache.stats();
+                    let text = format!(
+                        "{} entries, {:.1} MB of {:.0} MB, in {}",
+                        s["entries"],
+                        s["bytes"].as_f64().unwrap_or(0.0) / 1048576.0,
+                        s["limit_bytes"].as_f64().unwrap_or(0.0) / 1048576.0,
+                        cache.dir.display()
+                    );
+                    Ok(theta_api::Output { json: s, text })
+                }
+                CacheAction::Clear => {
+                    let n = cache.clear();
+                    Ok(theta_api::Output { json: json!({"removed": n, "dir": cache.dir}), text: format!("removed {n} entries from {}", cache.dir.display()) })
+                }
+            }
         }
         Command::Version => {
             let version = theta_update::built_version().ok_or("this program was built without a version")?;

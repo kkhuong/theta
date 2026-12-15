@@ -169,6 +169,12 @@ viewer save. Through the servers paths are inside the root and relative to it.
 with `estimate_only: true` and tell the user the memory and time (`estimate`) before running it. Solves refuse a
 tree above the memory limit; run long ones as HTTP jobs to watch progress and cancel.
 
+**Solve cache.** `nash`, `postflop_solve`, `postflop_solve_multiway` and `postflop_report` answer a repeated
+question from disk (`"cached": true`, with `cache.solve_seconds` the original time and, for Monte Carlo,
+`cache.provenance` {seed, deals, threads, repeatable}). Monte Carlo: the seed is part of the question, so ask with
+another `seed` (or `cache: false`) for an independent sample, and always when timing or comparing runs. A cached
+`postflop_solve` is reopened as a session under a handle as usual. Details: USAGE.md, "Solve cache".
+
 **Heads-up postflop.** Solve with `postflop_solve` (board, `pot`, `stack`, `oop_range`, `ip_range`, `bets`), keep
 the `handle` it returns, then read nodes with `postflop_node` (`line`: `"check, bet 33, call, Ah"` or a Pio path),
 lock with `postflop_lock` (results compare before and after), and `postflop_close` when done (each open spot holds

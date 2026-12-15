@@ -119,7 +119,7 @@ Every solver (preflop, Monte Carlo, postflop) values the end of a hand with the 
 | Milestone satellite | `{"model": "satellite", "seats": N, "seat_value": X, "extra": [...], "milestone": {"target": chips}}`: a stack that reaches the target (in chips) wins a seat at once and leaves; the remaining seats go to the others under ICM. One table only for now (no `other_stacks` or `bounty`); saved hands store it in theta's own format, which HRC cannot open | a seat for reaching a chip target |
 
 CLI: `--icm 50,30,20`, `--satellite SEATS,SEAT_VALUE[,EXTRA...]` (e.g. `theta nash --stacks 1500,1200,490 --blinds 100,50 --satellite 2,100,10`), `--bounty 5`, `--pko 10,20,5 --pko-factor 0.5`, `--mtt-others ...`, `--fgs 2`, `--fgs-next-level depth,bb,sb[,ante]`, `--moving-button`; see `theta nash --help`.
-FGS depth rules: `fgs_depth`. Satellite assumptions: `crates/theta-core/src/satellite.rs`.
+FGS depth rules: `fgs_depth`. FGS's order of work and speed: §15 ("FGS and ICM, batched"). Satellite assumptions: `crates/theta-core/src/satellite.rs`.
 
 ## 7. Cash games
 
@@ -150,6 +150,14 @@ simple postflop bet rules.
 - `iterations` is dealt hands (100M takes a few minutes on all cores), `threads` (0 = all cores), `seed` for repeatable
   single-thread runs, `estimate_only: true` to see the memory needed first.
 - Results vary by about one point per action at 100M hands.
+- `runouts` (CLI `--runouts`, default 8): a showdown after the last decision's street (an all-in before the flop, a
+  pot the tree checks down) is valued over the dealt board and 7 more boards drawn from the cards nobody holds. The
+  same game in expectation with less noise: on the 8-max 20bb Octopi benchmark the same distance to a 100M-deal
+  reference takes 1.45-1.9x fewer deals (1.2-1.5x less time; the key frequencies vary across seeds at 10M as much as
+  with 1 runout at 30M), in push/fold about 3x fewer (2x less time); each deal costs 15-50% more CPU.
+  `runouts: 1` is HRC's sampler; HRC mode (`THETA_COMPAT=hrc`) and postflop calculations always use 1.
+  Reference: [solver reference](reference/solver.md), "Several runouts per showdown"; `results/mc_cache_2026-12-14.md`.
+- A repeated `nash` (same arguments and seed) is answered from the solve cache (section 15, "Solve cache").
 - `save` writes a `.hrcz` (HRC's format), or theta's `.theta` when the path ends in `.theta` or has no extension;
   `load`, `subtree_from`, `line_stats`, `bunching` and the exports read both (section 12, "Save formats").
 
@@ -401,12 +409,36 @@ threads (results do not depend on the count); 16-bit compression (half the memor
 suit-isomorphic build (`Game::with_options`: turn and river cards of interchangeable suits built once, exact; a
 monotone flop ~3.4x and a two-tone flop ~1.6x less memory; theta-check and `postflop_solve` use it; a UPI session
 builds the full tree unless `Session::set_isomorphic_build`, and expands a reduced tree before any command that reads
-nodes); a Metal GPU prototype (`--features gpu`, macOS: a turn tree ~1.7-5x faster than the 11 CPU cores); an
+nodes); the Apple GPU (below); an
 estimate before solving (nodes, memory with and without compression, seconds per iteration, iterations and time to
 the target, whether it fits in RAM: memory within ~10 %, time +-50 %); rake on folds too or on showdowns only;
 live-game bet caps (max bet / raise increment, max street total, bet + N raises, bet increments, min bet); node locks
 on a whole decision or on chosen combos, with solving continuing after a lock change; per-terminal payoffs (ICM,
 bounties) with per-player exploitability.
+
+**CFR variant and pruning** (theta-postflop `Game::set_cfr_variant` / `set_pruning` / `set_kernel_options`, then
+`iterate`; or `Game::iterate_with` / `Game::solve_with` with `kernel::KernelOptions`; CPU kernel only, the GPU ignores them;
+theta-check: `THETA_CHECK_VARIANT=dcfr|dcfr-pf|linear|dcfr+|pcfr+|pdcfr+`, `THETA_CHECK_PRUNE=1`;
+`postflop_solve` parameters `"cfr_variant"` (default `"dcfr"`) and `"prune"` (default false), algorithm `"theta"` only;
+a `"device": "gpu"` solve with either falls back to the CPU with `run.device_note`). The default stays DCFR (alpha 1.5, beta 0, gamma 2), the fastest to every target
+measured across river, turn and flop spots when deep targets count. `dcfr-pf` (postflop-solver's schedule) needs
+8-12 % fewer iterations to 0.3-0.5 % pot but more below 0.1 % and can stall on tiny spots; `linear` and `dcfr+` are
+no better; `pcfr+` / `pdcfr+` need about twice the iterations on real spots. Regret-based pruning (`prune`: skip
+actions no hand plays at the traverser's decisions, revisit everything every 10th iteration) saves 8-16 % of the
+work per iteration on a turn but slows convergence below 0.1 %; off by default. Exploitability is always measured
+by an exact, unpruned best response, so a reported target is met. Tables: `results/kernel_2026-12-14.md`.
+
+**GPU** (`device`, macOS, a theta built with the GPU: `cargo build --release -p theta-cli -p theta-server --features
+gpu`): `"device": "auto"` (default) solves on the GPU only where it measured faster than the 11 CPU cores, which is
+exact bunching (`"bunching": {..., "method": "exact"}`: 8x faster on a river, 4.7x on a turn); chip EV and tournament
+payoffs stay on the CPU, which is as fast or faster for them (`results/finish_2026-12-14.md`). `"gpu"` forces the GPU
+for any tree it supports (chip EV with rake, ICM / bounty payoffs, exact bunching; the full tree, about 3x its CPU
+memory); locks, separable or marginal bunching, Pio's algorithms, or a theta built without the feature fall back to the
+CPU, and `run.device_note` says why. `"cpu"` never uses it. `run.device` reports where the solve ran; a lock after a
+GPU solve re-solves on the CPU. Same results as the CPU to float noise (tests `crates/theta-api/tests/gpu.rs`).
+
+    theta --json call postflop_solve '{"board":"Ks7d2c5h9s","pot":100,"stack":150,"oop_range":"...","ip_range":"...",
+      "bunching":{"default":"8max","in_pot":["BTN","BB"],"depth_bb":20,"method":"exact"},"device":"auto"}'
 
 ## 10. Multiway postflop solving
 
@@ -487,6 +519,18 @@ for all three (a few tenths of a percent of the pot) mean nobody can profit much
 equilibrium. A gain that stays high while iterating means the solution is not a Nash equilibrium for that player;
 treat its strategy with care. The gain does not measure what two players could gain by colluding.
 
+**Save and open** (`.theta`, theta's own format, kind multiway): `"save": "spot.theta"` on `postflop_solve_multiway`
+writes the arguments (cash preset and bunching included) and every regret and strategy sum and lock of the solved
+game, compressed (`"save_precision": "strategy16"`: only the average strategies in 16 bits, smaller, for viewing).
+`postflop_load_multiway` rebuilds the game from the file's arguments, puts the numbers back (exact: the same
+strategies, EVs and gains as the solve that wrote it) and returns the same report; `iterations` solves on that many
+more, `lines` / `hand_evs` / `detail_depth` choose what to report, `save` writes it again. `postflop_load` on a
+multiway file says to use `postflop_load_multiway`.
+
+    theta --json call postflop_solve_multiway '{"board":"Kc Qd 7h 4s 2c", ..., "save":"three.theta"}'
+    theta --json call postflop_load_multiway '{"file":"three.theta","lines":["x-x"]}'
+    theta --json call postflop_load_multiway '{"file":"three.theta","iterations":200,"save":"three-more.theta"}'
+
 Limits: turn trees are ~45x a river tree and flop trees ~2000x (flops: one bet size; full preflop ranges fit (rainbow
 1.9 GB, monotone 0.55 GB); a monotone flop reaches 0.7 % / 0.2 % of the pot max gain in ~6 / ~12 minutes on an idle
 M3 Pro, a rainbow one ~3.5x that, `results/engine2_2026-12-14.md`;
@@ -529,7 +573,7 @@ same source as a range (`{"gtow": {...}}`, section 9):
 
 **Save formats.** Every operation that reads a saved hand opens HRC's `.hrcz` / `.hrcv` and theta's `.theta` (told
 apart by content). Writing goes by the extension: `.hrcz` for HRC's format (HRC opens it), `.theta` or none for
-theta's. A `.theta` holds the same settings, tree and numbers, zstd-compressed in chunks with an index: about a
+theta's (the GUI's Save writes `.theta` by default; section 14). A `.theta` holds the same settings, tree and numbers, zstd-compressed in chunks with an index: about a
 quarter of the size (a 6-max 20bb Monte Carlo hand: 75 MB `.hrcz`, 18 MB `.theta`), read as fast, and a node is
 read without the rest (`load --node`, lazy views). `theta convert` converts either way; `.hrcz -> .theta -> .hrcz`
 gives back the identical file. `--precision strategy16` keeps only each bucket's average strategy in 16 bits (7 MB
@@ -539,6 +583,9 @@ for that hand): for viewing; it cannot become a `.hrcz` again, and sampling more
     theta convert spot.theta spot.hrcz                      # back, for HRC
     theta convert spot.hrcz spot-view.theta --precision strategy16
     theta load spot.theta --node 120
+
+A live hand (`/api/live/<id>/save`) takes `"precision": "strategy16"` too (a `.theta` path). Postflop: `.theta` or
+Pio's `.cfr` (section 9); multiway: `.theta` (section 10).
 
 Reference: [solver reference](reference/solver.md) ("Save files", "theta's save format", "Hand views and node commands") and
 [structures, ranges and exports](reference/structures-ranges-exports.md).
@@ -596,6 +643,18 @@ is big. While it runs: progress, elapsed and remaining time, Stop (`Esc`). Then:
   in part; Edit a range: paint the hands that take an action in the range editor; Unlock all), the ranges of the
   players who have acted (Edit opens one in the range editor), each player's equity before the hand and EV, and
   after a lock the change. Locks work on push/fold solves; full trees are locked in the classic interface.
+
+**Open and Save** (Preflop and Postflop, buttons in the spot header). Save writes theta's own format (`.theta`) by
+default: the dialog offers the other format of the page (HRC's `.hrcz` for a preflop hand, Pio's `.cfr` for a
+postflop tree) and, for `.theta`, the precision (Exact f32: everything, solves on after opening; Small strategy16:
+the average strategies in 16 bits, several times smaller, for viewing). A bare file name is in the theta folder. A
+push/fold (enumerated) preflop solve is saved as its setup (`.json`), which solves again in seconds. Open takes
+`.theta`, `.hrcz`, `.hrcv` (HRC's viewer save) and `.cfr`, and a recent file from the list: a preflop hand opens on
+Preflop and a postflop tree on Postflop, whichever page you opened it from (a multiway `.theta` is refused with a
+pointer to `postflop_load_multiway`). The start page lists the recent files under Continue. The format and precision
+you chose are remembered in this browser. Classic and Studio save `.theta` by default too (Classic: "theta Save",
+"theta Strategies (16-bit)", HRC's "Complete Save" / "Viewer Save" / "Hand Config"; Studio: a name ending in `.hrcz`
+writes HRC's format) and open `.theta` everywhere they open `.hrcz`.
 
 **Postflop** (`F`). Build the spot: board (click cards, type "Kh7d2c", or Random flop), pot and effective stack in bb,
 OOP and IP ranges (click the mini grid to edit, Paste HRC/Pio/GTO Wizard text, or From preflop: a player's range
@@ -697,7 +756,55 @@ counts container limits on Linux).
 
       theta postflop solve --board Kh7d2c --pot 55 --stack 975 --oop "22+,A2s+" --ip "22+,A2s+" --estimate-only
 
+- **FGS and ICM, batched.** FGS values the next hands breadth first: all the different hands at each depth are
+  collected, then valued from the last depth up, each depth as one batch on every thread, with the threshold solver
+  remembering values while the thresholds they depend on stay the same; the end states valued by ICM are valued 8 at
+  a time side by side (`theta_core::equity::icm_many`), and under ICM and DE-ICM (MTT ICM with 100+ players at other
+  tables) the ends of a tree are too. The numbers are the same to the last bit as the classic order of work, which
+  stays selectable for comparisons: `THETA_FGS=classic` (FGS recursion as HRC does it), `THETA_ICM=classic` (ICM and
+  DE-ICM's field one at a time), `THETA_ENDS=classic` (tree ends one at a time). Measured on final tables (push/fold): FGS
+  depth 1 3-3.7x faster, depth 2 1.8-2.5x, depth 3 1.75x; MTT ICM with 1000 players at other tables 2x (most of it
+  setting up DE-ICM's field); a little more memory (up to ~35 MB at 9 players depth 2) (`results/batch_2026-12-14.md`). No GPU path: Metal has no double precision, and single precision changed solved
+  strategies beyond the 4th decimal in tests.
 - CPU-tuned builds: `scripts/build-native.sh` (`.ps1` on Windows). Platform notes: [PLATFORMS.md](PLATFORMS.md).
+
+### Solve cache
+
+A question solved once is answered from disk the next time, instantly: `nash` (enumerated and Monte Carlo),
+`postflop_solve`, `postflop_solve_multiway` and `postflop_report`, through any front end (CLI `theta call`, HTTP, MCP,
+GUI). A hit returns the stored result with `"cached": true` and `"cache": {"key", "solved_at" (Unix seconds),
+"solve_seconds" (the original solve time), "version", "compat", "provenance"}`; the text starts with "(cached: solved
+... ago in ... s)".
+
+    theta call nash @spot.json          # solves (e.g. 190 s) and stores
+    theta call nash @spot.json          # answers from the cache in well under a second
+    theta call nash '{..., "cache": false}'   # solves again (and replaces the entry)
+    theta cache stats                   # entries, MB used of the limit, the directory
+    theta cache clear                   # empty it
+
+- **Same question** = the same operation with the same arguments after normalising: key order, defaults (an argument
+  left out = its default written out), `20` = `20.0`, spaces in ranges. Arguments that cannot change the result are
+  not part of it: `threads`, `progress`, `memory_mb` / `memory_limit_mb`, `estimate_limit`, `refresh`, `handle`,
+  the `save` path. theta's version, the program build (a rebuilt `theta` starts a fresh cache) and the compat mode
+  (`THETA_COMPAT`) are.
+- **Solved trees.** `postflop_solve` keeps its tree in the cache (theta's `.theta` save): a hit opens it again as a
+  session, under the call's `handle` or a new one, so `postflop_node`, `postflop_lock` and `postflop_save` work as after
+  a solve. With `save` (a `.theta` path, or `.hrcz` / `.theta` for `nash`, `.theta` for multiway) the saved file is
+  kept too, and a later hit writes a copy to the call's `save` path (`saved.from_cache: true`); a call that saves but
+  whose entry has no file solves again. A `postflop_solve` with a `.cfr` save is not cached.
+- **Monte Carlo** results are noisy, so the seed is part of the question (`seed`, default 1, as the solver uses): the
+  cache answers only the same number of deals from the same seed. With `threads: 1` the stored result is exactly what
+  a new run gives; with more threads it is an equivalent run of that seed (another run differs by sampling noise
+  only). `cache.provenance` says which: `{seed, deals, runouts, threads, repeatable}`. For a fresh sample change the
+  `seed` or pass `cache: false`; benchmarks that time repeated runs must do so too.
+- **Not cached:** `cache: false`, `estimate_only`, `nash` with `save_viewer`, `export`, `json_export` or `pio_export`
+  (files the cache does not keep), and errors. `postflop_report` with `refresh: true` solves again.
+- **Where and how much:** `THETA_CACHE_DIR`, else `~/Library/Caches/theta` (macOS), `$XDG_CACHE_HOME/theta` or
+  `~/.cache/theta` (Linux), `%LOCALAPPDATA%\theta\cache` (Windows). `THETA_CACHE_MB` (default 2048), and never more than a tenth of
+  the free disk space (free + what the cache holds; `theta cache stats` shows both): after each store the least
+  recently used entries go until the cache fits (a hit counts as a use). `THETA_CACHE=off` turns it off
+  (`cargo test` does, in `.cargo/config.toml`). An entry that cannot be read or comes from another version, build or
+  mode is ignored and removed. Code: `crates/theta-api/src/cache.rs`.
 
 ## 16. Versions and updates
 
@@ -716,5 +823,6 @@ Reference: [updates](reference/updates.md).
 | `unknown operation` | `theta ops` lists the names |
 | a decision path is in `selection.missing` | use the action labels exactly as a result prints them |
 | results differ slightly between runs | Monte Carlo noise; use `threads: 1` and a `seed` to repeat a run exactly |
+| a result comes back instantly with `cached: true` | the solve cache (section 15) answered; `cache: false` or another `seed` to solve again |
 
 Differences from HRC and known gaps: [hrc-differences.md](reference/hrc-differences.md).

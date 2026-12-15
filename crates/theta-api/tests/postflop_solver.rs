@@ -629,3 +629,33 @@ fn isomorphic_two_tone_turn_matches_the_full_tree_and_saves() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// `cfr_variant` and `prune` reach theta's kernel: every variant solves the polar river to the
+/// same game value; Pio's algorithms refuse them.
+#[test]
+fn kernel_options_solve_the_same_spot() {
+    let base = |extra: Value| {
+        let mut a = json!({"board": "KcQd7h4s2c", "pot": 100, "stack": 100, "oop_range": "KK,65s", "ip_range": "QQ",
+            "bets": {"river": {"bet": "100", "raise": ""}}, "threads": 2, "accuracy": 0.3, "max_iterations": 3000});
+        for (k, v) in extra.as_object().unwrap() {
+            a[k] = v.clone();
+        }
+        let r = call("postflop_solve", a);
+        call("postflop_close", json!({"handle": r["handle"]}));
+        r
+    };
+    let reference = base(json!({}));
+    for v in ["dcfr-pf", "linear", "dcfr+", "pcfr+", "pdcfr+"] {
+        for prune in [false, true] {
+            let r = base(json!({"cfr_variant": v, "prune": prune}));
+            assert!(f(&r["exploitability_pct"]) <= 0.3, "{v}: {r}");
+            let d = (f(&r["game_value"]["oop"]) - f(&reference["game_value"]["oop"])).abs();
+            assert!(d < 0.6, "{v} prune {prune}: value differs by {d}");
+        }
+    }
+    let bad = theta_api::call("postflop_solve", &json!({"board": "KcQd7h4s2c", "pot": 100, "stack": 100, "oop_range": "KK,65s", "ip_range": "QQ",
+        "bets": {"river": {"bet": "100", "raise": ""}}, "algorithm": "auto", "prune": true}));
+    assert!(bad.is_err());
+    assert!(theta_api::call("postflop_solve", &json!({"board": "KcQd7h4s2c", "pot": 100, "stack": 100, "oop_range": "KK,65s", "ip_range": "QQ",
+        "cfr_variant": "vanilla"})).is_err());
+}

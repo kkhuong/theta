@@ -44,7 +44,7 @@ pub fn write_before_exit(patience: Duration) -> Value {
     let mut failed = Vec::new();
     for (id, commands, work) in targets {
         let (reply, answer) = channel();
-        match commands.send(Command::Mc(McCommand::Save(None, false, reply))) {
+        match commands.send(Command::Mc(McCommand::Save(None, false, false, reply))) {
             Ok(()) => pending.push((id, work, answer)),
             Err(_) => failed.push(json!({"session": id, "path": work, "error": "the session has ended"})),
         }

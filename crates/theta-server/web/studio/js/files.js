@@ -1,4 +1,4 @@
-// Open and save: solved hands (.hrcz, HRC's format) and spot setups (.json hand configs),
+// Open and save: solved hands (.theta, theta's format, or .hrcz / .hrcv, HRC's) and spot setups (.json hand configs),
 // the recent list, and what each kind of file is.
 
 import { run, splitPath } from '../../js/api.js';
@@ -27,7 +27,7 @@ export function spotFromArgs(args, name, path) {
 /** Opens a file: a solved hand shows its results, a spot setup opens in its form. */
 export async function openFile(path, { openSpot, startSolve, entry }) {
   const { ext, stem } = splitPath(path);
-  if (ext === 'hrcz') {
+  if (ext === 'hrcz' || ext === 'theta' || ext === 'hrcv') {
     const cfg = await run('hand_config', { path });
     const spot = spotFromArgs(cfg.nash, entry?.name || stem, path);
     spot.engine = 'monte_carlo';
@@ -48,7 +48,7 @@ export async function openFile(path, { openSpot, startSolve, entry }) {
     startSolve(spot);
     return;
   }
-  throw new Error('Open a solved hand (.hrcz) or a spot (.json).');
+  throw new Error('Open a solved hand (.theta, .hrcz, .hrcv) or a spot (.json).');
 }
 
 export function filesPage({ openSpot, startSolve }) {
@@ -59,7 +59,7 @@ export function filesPage({ openSpot, startSolve }) {
   const open = h('button', { type: 'button', class: 'btn' }, 'Open a file');
   open.addEventListener('click', async () => {
     try {
-      const path = await pickFile({ title: 'Open a hand or spot', exts: ['hrcz', 'json'] });
+      const path = await pickFile({ title: 'Open a hand or spot', exts: ['theta', 'hrcz', 'hrcv', 'json'] });
       if (path) await openFile(path, { openSpot, startSolve, entry: recentList().find((e) => e.path === path) });
     } catch (e) {
       toast(e.message, 'error');
@@ -70,11 +70,11 @@ export function filesPage({ openSpot, startSolve }) {
   el.append(
     h('div', { class: 'cards-2' },
       card('Open', null, h('div', { class: 'stack' },
-        h('p', null, 'A solved hand (.hrcz) opens with its results; you can continue sampling it. A spot (.json) opens its setup.'),
+        h('p', null, 'A solved hand (.theta, or HRC\'s .hrcz / .hrcv) opens with its results; you can continue sampling it (not a viewer save). A spot (.json) opens its setup.'),
         h('p', { class: 'small muted' }, 'HRC’s own .hrcz files open too. The file dialog can also upload a file from this computer.'),
         h('div', null, open))),
       card('Save', null, h('div', { class: 'stack' },
-        h('p', null, 'Save from the results page. A full hand (Monte Carlo) is saved with everything it learned (.hrcz). A push-or-fold spot is saved as its setup (.json): it solves again in seconds.'),
+        h('p', null, 'Save from the results page. A full hand (Monte Carlo) is saved with everything it learned: theta\'s .theta by default (about a quarter of the size), or HRC\'s .hrcz. A push-or-fold spot is saved as its setup (.json): it solves again in seconds.'),
         run ? h('p', { class: 'small muted' }, `Now on screen: ${run.spot.name}.`) : null,
         h('div', null, h('a', { class: 'btn secondary', href: '#/results' }, 'Go to results'))))),
     recentBox);

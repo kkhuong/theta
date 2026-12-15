@@ -356,6 +356,9 @@ pub struct NashArgs {
     memory_mb: Option<u64>,
     #[serde(default)]
     sampling: SamplingArg,
+    /// Monte Carlo: boards each showdown is valued over (`theta_core::mc::runouts`).
+    #[serde(default)]
+    runouts: Option<u32>,
     /// Monte Carlo: start the generator from this exact state (needs threads = 1).
     #[serde(default)]
     rng_state: Option<[u64; 4]>,
@@ -1522,6 +1525,13 @@ fn nash_schema() -> Value {
                 "description": "Monte Carlo: follow the strategy only (plain), add occasional random actions (explore), or \
                                 also skip some of the updating player's alternatives (pruned, HRC's default)."
             },
+            "runouts": {
+                "type": "integer", "minimum": 1,
+                "description": "Monte Carlo: boards each showdown is valued over. A showdown after the last decision's street \
+                                (an all-in before the flop, a pot checked down) is averaged over the dealt board and runouts - 1 \
+                                more drawn from the cards nobody holds: the same expectation, less noise. 1 is HRC's sampler; \
+                                HRC mode and postflop calculations always play 1. Default 8 (1.45-3x fewer deals for the same accuracy, results/mc_cache_2026-12-14.md)."
+            },
             "rng_state": {
                 "type": "array", "items": {"type": "integer"}, "minItems": 4, "maxItems": 4,
                 "description": "Monte Carlo with threads = 1: the exact xoshiro256** state to start from, to reproduce a run."
@@ -1787,6 +1797,8 @@ struct McOptions {
     /// Refuse a tree above this many MB ([`theta_core::resources::check_memory`]).
     memory_mb: Option<u64>,
     sampling: SamplingArg,
+    /// Boards a showdown is valued over; `None`: [`default_runouts`].
+    runouts: Option<u32>,
     rng_state: Option<[u64; 4]>,
     seed: u64,
     max_active: Option<usize>,
@@ -2149,6 +2161,7 @@ impl LoadArgs {
             threads: self.threads,
             memory_mb: None,
             sampling: self.sampling,
+            runouts: None,
             rng_state: self.rng_state,
             seed: self.seed,
             max_active: None,
@@ -2286,6 +2299,8 @@ fn run_monte_carlo(
     let Some(r) = &a.realize else { return finish_monte_carlo(a, solver?, settings, None, None) };
     let mut solver = solver?;
     crate::control::building_done();
+    // The realization rounds sample with the run's runouts too.
+    solver.set_runouts(a.runouts.unwrap_or(DEFAULT_RUNOUTS));
     let report = realize::prepare(a, r, &mut solver)?;
     let mut out = finish_monte_carlo(a, solver, settings, None, None)?;
     out.text = format!("{}{}", report["text"].as_str().unwrap_or(""), out.text);
@@ -2724,8 +2739,13 @@ impl McOptions {
     }
 }
 
+/// Boards a Monte Carlo showdown is valued over when the call does not say
+/// (`results/mc_cache_2026-12-14.md`); HRC mode always plays one.
+pub(crate) const DEFAULT_RUNOUTS: u32 = 8;
+
 fn sample_monte_carlo(a: &McOptions, solver: &mut theta_core::mc::McSolver, settings: &Value) -> Result<Sampled, String> {
     use theta_core::mc::NodeKind as McNode;
+    solver.set_runouts(a.runouts.unwrap_or(DEFAULT_RUNOUTS));
     let sample = |solver: &mut theta_core::mc::McSolver, deals: u64| match a.threads {
         _ if deals == 0 => {}
         1 => solver.run(deals),
@@ -3117,6 +3137,7 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
             threads: a.threads,
             memory_mb: a.memory_mb,
             sampling: a.sampling,
+            runouts: a.runouts,
             rng_state: a.rng_state,
             seed: a.seed,
             max_active: a.max_active,

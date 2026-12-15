@@ -17,3 +17,7 @@ serde_json = "1"
 # A faster memory allocator: tree building and the report allocate a lot. It changes where
 # memory comes from, not what is computed.
 mimalloc = { version = "0.1", default-features = false }
+
+[features]
+# The postflop GPU path (theta-api's `gpu`; macOS, Metal): cargo build --release --features gpu
+gpu = ["theta-api/gpu"]

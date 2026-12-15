@@ -44,6 +44,7 @@ pub mod playout;
 mod prune;
 pub mod realization;
 mod ranges;
+mod runouts;
 mod saved;
 mod view;
 
@@ -1244,6 +1245,8 @@ struct Deal {
     buckets: [Option<Vec<usize>>; 4],
     /// Seven-card strength of each player, computed when a showdown needs it.
     strength: Option<Vec<i16>>,
+    /// Extra boards for showdowns ([`McSolver::set_runouts`]); `None` plays the dealt board only.
+    runouts: Option<Box<runouts::Runouts>>,
 }
 
 impl Deal {
@@ -1263,6 +1266,8 @@ struct Worker {
     rng: Rng,
     buffer: Vec<f64>,
     hands: Vec<usize>,
+    /// Kept between deals: the generator and scratch space of the extra runouts.
+    runouts: Option<Box<runouts::Runouts>>,
 }
 
 pub struct McSolver {
@@ -1281,6 +1286,10 @@ pub struct McSolver {
     dealer: Option<RangeDealer>,
     /// Equity realization at the flop (theta-realize; `None`: check-down). See [`realization`].
     realization: Option<std::sync::Arc<realization::Realization>>,
+    /// Boards a showdown is valued over ([`Self::set_runouts`]); 1 is HRC's sampler.
+    runouts: u32,
+    /// Street of the last decision before each end, while more than one runout is played.
+    end_street: Vec<u8>,
 }
 
 /// The stores of a whole hand: [`StoreKind::BucketSums`] preflop,
@@ -1335,7 +1344,7 @@ impl McSolver {
             return Err("nobody has a decision in this hand".into());
         }
         let solver =
-            McSolver { ev_sum: vec![0.0; n], setup, valuation, nodes, abstraction, sampling, iterations: 0, rng, dealer: None, realization: None };
+            McSolver { ev_sum: vec![0.0; n], setup, valuation, nodes, abstraction, sampling, iterations: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new() };
         Ok((solver, map))
     }
 
@@ -1487,14 +1496,16 @@ impl McSolver {
         if nodes[0].decision().is_none() {
             return Err("nobody has a decision in this hand".into());
         }
-        Ok(McSolver { ev_sum: vec![0.0; n], setup, valuation, nodes, abstraction, sampling, iterations: 0, rng, dealer: None, realization: None })
+        Ok(McSolver { ev_sum: vec![0.0; n], setup, valuation, nodes, abstraction, sampling, iterations: 0, rng, dealer: None, realization: None, runouts: 1, end_street: Vec::new() })
     }
 
     /// Runs `iterations` sampled deals on the calling thread. With the same
     /// generator state this reproduces HRC's sampling loop exactly.
     pub fn run(&mut self, iterations: u64) {
         let n = self.setup.players();
-        let mut worker = Worker { rng: self.rng.clone(), buffer: vec![0.0; 1024], hands: vec![0; n] };
+        self.prepare_runouts();
+        let mut worker = Worker { rng: self.rng.clone(), buffer: vec![0.0; 1024], hands: vec![0; n], runouts: None };
+        worker.runouts = self.runouts_for(&worker.rng);
         let mut sums = vec![0.0; n];
         {
             let index = WalkIndex::new(&self.nodes);
@@ -1520,6 +1531,7 @@ impl McSolver {
     /// exactly the sequence it dealt before the batches.
     pub fn run_parallel(&mut self, iterations: u64, threads: usize, seed: u64) {
         let n = self.setup.players();
+        self.prepare_runouts();
         let threads = (threads.max(1) as u64).min(iterations.div_ceil(DEAL_BATCH).max(1));
         let this = &*self;
         let index = WalkIndex::new(&this.nodes);
@@ -1530,8 +1542,9 @@ impl McSolver {
             let handles: Vec<_> = (0..threads)
                 .map(|t| {
                     scope.spawn(move || {
-                        let mut worker =
-                            Worker { rng: Rng::for_worker(seed, t), buffer: vec![0.0; 1024], hands: vec![0; n] };
+                        let rng = Rng::for_worker(seed, t);
+                        let runouts = this.runouts_for(&rng);
+                        let mut worker = Worker { rng, buffer: vec![0.0; 1024], hands: vec![0; n], runouts };
                         let mut sums = vec![0.0; n];
                         loop {
                             let start = next.fetch_add(DEAL_BATCH, Ordering::Relaxed);
@@ -1564,17 +1577,19 @@ impl McSolver {
             None => Self::deal(worker),
         };
         let classes = worker.hands.iter().map(|&h| table.class[h] as usize).collect();
-        let mut deal =
-            Deal { buckets: [Some(classes), None, None, None], hands: worker.hands.clone(), boards, strength: None };
-        let (end, outcome) = match index {
+        let mut runouts = worker.runouts.take();
+        if let Some(r) = runouts.as_deref_mut() {
+            r.clear();
+        }
+        let mut deal = Deal { buckets: [Some(classes), None, None, None], hands: worker.hands.clone(), boards, strength: None, runouts };
+        let reached = match index {
             Some(ix) => self.walk_all_ix(ix, worker, &mut deal, 0, 0),
             None => self.walk_all(worker, &mut deal, 0, 0),
         };
-        let end_index = end;
-        let NodeKind::End(end) = &self.nodes[end].kind else { unreachable!() };
-        for (player, (sum, value)) in sums.iter_mut().zip(end.equity(outcome)).enumerate() {
-            *sum += value + self.realized(end_index, player, &deal);
+        for (player, sum) in sums.iter_mut().enumerate() {
+            *sum += self.equity_at(reached, player, &mut deal);
         }
+        worker.runouts = deal.runouts.take();
     }
 
     // ---- equity realization hook (theta-realize, `mc::realization`) ----
@@ -1693,9 +1708,9 @@ impl McSolver {
         reached
     }
 
-    fn equity_at(&self, (index, outcome): (usize, usize), player: usize, deal: &Deal) -> f64 {
+    fn equity_at(&self, (index, outcome): (usize, usize), player: usize, deal: &mut Deal) -> f64 {
         let NodeKind::End(end) = &self.nodes[index].kind else { unreachable!() };
-        end.equity(outcome)[player] + self.realized(index, player, deal)
+        self.showdown(index, end, outcome, player, deal) + self.realized(index, player, deal)
     }
 
     /// EV of `player` below a node, with the others following their
@@ -1716,7 +1731,7 @@ impl McSolver {
         let d = match &self.nodes[index].kind {
             NodeKind::End(end) => {
                 let outcome = if end.players.len() > 1 { end.outcome(deal.strength()) } else { 0 };
-                return end.equity(outcome)[player] + self.realized(index, player, deal);
+                return self.showdown(index, end, outcome, player, deal) + self.realized(index, player, deal);
             }
             NodeKind::Decision(d) => d,
         };
@@ -1810,7 +1825,7 @@ impl McSolver {
         if h.flags & HOT_DECISION == 0 {
             let NodeKind::End(end) = &self.nodes[index].kind else { unreachable!() };
             let outcome = if end.players.len() > 1 { end.outcome(deal.strength()) } else { 0 };
-            return end.equity(outcome)[player] + self.realized(index, player, deal);
+            return self.showdown(index, end, outcome, player, deal) + self.realized(index, player, deal);
         }
         let (n, actor) = (h.actions as usize, h.actor as usize);
         let below = at + 2 * n;

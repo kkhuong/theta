@@ -25,6 +25,8 @@ Needs a recent stable Rust ([rustup.rs](https://rustup.rs)). Builds on macOS, Li
     cargo build --release
 
 The programs are in `target/release/`. For a build tuned to your CPU: `scripts/build-native.sh` (or `.ps1` on Windows).
+On a Mac, `cargo build --release -p theta-cli -p theta-server --features gpu` adds the Apple GPU for postflop solves
+(used where it measured faster: exact bunching, 4-8x; docs/PLATFORMS.md "GPU").
 
 ## Use
 
@@ -39,7 +41,8 @@ The programs are in `target/release/`. For a build tuned to your CPU: `scripts/b
     theta-server                                                   # web GUI + HTTP API + MCP server
 
 Add `--json` to any `theta` command for machine-readable output. `theta ops` lists every operation and its JSON schema;
-`theta call <operation> @args.json` runs one.
+`theta call <operation> @args.json` runs one. Solves are cached on disk: asking the same question again answers
+instantly (`cached: true`; `cache: false` to solve again, `theta cache stats|clear`; docs/USAGE.md, "Solve cache").
 
 **For AI agents:** run `theta-server` as an MCP server (stdio), or call the HTTP API. Every operation the GUI uses is
 available to agents with the same arguments. Guides: [docs/USAGE.md](docs/USAGE.md) (every task), [docs/agents.md](docs/agents.md), [docs/operations.md](docs/operations.md).
@@ -55,7 +58,7 @@ available to agents with the same arguments. Guides: [docs/USAGE.md](docs/USAGE.
 | Postflop | exact heads-up and 3-way solving with Pio-style trees and node locking; any number of players with card abstraction (Monte Carlo) |
 | Ranges | HRC and Pio syntax, weights per class or combo; GTO Wizard text, combo arrays and saved trees |
 | Study | equity graph, equity buckets and hand categories with strategy per group, range and nut advantage, trainer (quiz with EV loss), flop reports by texture, side-by-side and per-combo grids |
-| Files | theta's `.theta` saves (preflop and postflop: about a quarter of a `.hrcz`, exact), HRC `.hrcz` saves and Pio `.cfr` files read and written, hand histories (most sites), PokerStars history export, JSON and HTML exports |
+| Files | theta's `.theta` saves (preflop, heads-up and multiway postflop: about a quarter of a `.hrcz`, exact; the GUI's default), HRC `.hrcz` saves and Pio `.cfr` files read and written, hand histories (most sites), PokerStars history export, JSON and HTML exports |
 
 ## Trade-offs and assumptions
 

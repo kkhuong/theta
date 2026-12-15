@@ -6798,8 +6798,20 @@ impl Session {
         Ok("set_bet_sizes ok!".into())
     }
 
+    /// The tree. A panic while the tree was locked (a Pio crash path, or a bug, in the middle of an
+    /// iteration or an edit) poisons the lock and may have left the tree half updated: it is then thrown
+    /// away, so every later command answers "no tree" instead of reading a corrupt solve.
     fn game_lock(&self) -> std::sync::MutexGuard<'_, Option<Game>> {
-        self.game.lock().unwrap_or_else(|e| e.into_inner())
+        match self.game.lock() {
+            Ok(g) => g,
+            Err(poisoned) => {
+                let mut g = poisoned.into_inner();
+                *g = None;
+                self.game.clear_poison();
+                eprintln!("theta: a command crashed while changing the tree; the tree was discarded (build_tree again)");
+                g
+            }
+        }
     }
 
     fn game_ref(&self) -> Result<std::sync::MutexGuard<'_, Option<Game>>, String> {
@@ -19981,5 +19993,31 @@ r:0:As\n"
             assert_eq!(raw, std::fs::read(shipped).unwrap());
         }
         let _ = std::fs::remove_file(&path);
+    }
+}
+
+#[cfg(test)]
+mod crash_safety {
+    use super::*;
+
+    /// A panic while the tree is locked (as a Pio crash path inside an iteration would) must not leave a
+    /// half-updated tree behind: the next command finds no tree instead of reading it.
+    #[test]
+    fn a_panic_with_the_tree_locked_discards_the_tree() {
+        let mut s = Session::new();
+        for line in ["set_range OOP KK,65s", "set_range IP QQ", "set_board KcQd7h4s2c", "set_pot 0 0 100",
+                     "set_eff_stack 100", "set_bet_sizes oop,river,bet,100", "build_tree"] {
+            let _ = s.execute(line);
+        }
+        assert!(s.with_game(|_| ()).is_some(), "a tree was built");
+        let game = Arc::clone(&s.game);
+        let _ = std::thread::spawn(move || {
+            let _g = game.lock().unwrap();
+            panic!("simulated crash in the middle of an iteration");
+        })
+        .join();
+        assert!(s.with_game(|_| ()).is_none(), "the possibly corrupt tree must be gone");
+        let reply = match s.execute("calc_results") { Outcome::Reply(t) => t, _ => String::new() };
+        assert!(reply.contains("ERROR"), "a read after the crash must fail, got {reply:?}");
     }
 }

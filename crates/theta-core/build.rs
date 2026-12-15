@@ -172,6 +172,8 @@ fn main() {
 /// files, the lists are empty and the files are read from `THETA_DATA_DIR` as before. (The two-way table,
 /// `data/2wh.tdat`, is always built in: `src/preflop.rs`.)
 fn write_embedded_data() {
+    // The embedded paths are absolute: a target dir shared by two checkouts must not reuse another checkout's output.
+    println!("cargo:rerun-if-env-changed=CARGO_MANIFEST_DIR");
     let dir = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("data");
     println!("cargo:rerun-if-changed=data/3wh.tdat");
     println!("cargo:rerun-if-changed=data/2wh.tdat");

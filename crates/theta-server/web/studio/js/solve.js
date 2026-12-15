@@ -424,17 +424,25 @@ export function stopCompare() {
   emit('compare');
 }
 
-/** Writes the Monte Carlo hand to `path` (.hrcz). */
-export async function saveHand(path) {
+const extOf = (p) => (/\.([A-Za-z0-9]+)$/.exec(p)?.[1] || '').toLowerCase();
+
+/**
+ * Writes the Monte Carlo hand to `path`: theta's format for .theta (or no extension), HRC's for
+ * .hrcz. `precision` "strategy16" (a .theta only) keeps the average strategies in 16 bits.
+ */
+export async function saveHand(path, { precision = null } = {}) {
   const run = current;
+  const small = precision === 'strategy16';
   if (!run?.session && run?.file) {
-    // Shown from its file and not changed: the file is the hand.
-    if (path !== run.file) await call('duplicate', { path: run.file, to: path, overwrite: true });
+    // Shown from its file and not changed: the file is the hand, copied or converted.
+    if (path === run.file) return;
+    if (extOf(path) === extOf(run.file) && !small) await call('duplicate', { path: run.file, to: path, overwrite: true });
+    else await call('convert', { input: run.file, output: path, ...(small ? { precision } : {}) });
     run.spot.file = path;
     return;
   }
   if (!run?.session) throw new Error('Nothing to save.');
-  await live.save(run.session, { path });
+  await live.save(run.session, { path, ...(small ? { precision } : {}) });
   run.spot.file = path;
 }
 

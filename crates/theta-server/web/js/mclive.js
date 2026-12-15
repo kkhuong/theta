@@ -70,7 +70,7 @@ export function mcSession(hand, { onProgress, control, fresh = false } = {}) {
     let source = null;
     if (!fresh) {
       if (await exists(work)) source = work;
-      else if (hand.file?.path && /\.hrcz$/i.test(hand.file.path) && (await exists(hand.file.path))) source = hand.file.path;
+      else if (hand.file?.path && /\.(hrcz|theta)$/i.test(hand.file.path) && (await exists(hand.file.path))) source = hand.file.path;
     }
     const args = source
       ? { path: source, work, autosave_seconds: autosaveSeconds() }

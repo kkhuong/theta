@@ -116,7 +116,7 @@ fn open(path: &str) -> Result<McHand, String> {
 
 /// Writes the hand: a complete save with `state` (the hand's own between two runs; `None` for
 /// what the solver says, in the middle of a run), or a viewer save.
-fn write(solver: &McSolver, settings: &Value, state: Option<&Value>, path: &str, viewer: bool) -> Result<Value, String> {
+fn write(solver: &McSolver, settings: &Value, state: Option<&Value>, path: &str, viewer: bool, strategy16: bool) -> Result<Value, String> {
     let _writing = Writing::start();
     let started = Instant::now();
     let mut save = Save::of_solver(solver, settings.clone())?;
@@ -127,7 +127,16 @@ fn write(solver: &McSolver, settings: &Value, state: Option<&Value>, path: &str,
         if let Some(state) = state {
             save.state = state.clone();
         }
-        save.write_file(path)?;
+        if strategy16 {
+            // theta's format with the average strategies in 16 bits (for viewing).
+            if !theta_save::native::wants_theta(path) {
+                return Err(format!("{path}: precision strategy16 is for .theta files"));
+            }
+            let options = theta_save::native::Options { precision: theta_save::native::Precision::Strategy16, ..Default::default() };
+            save.write_theta_file(path, options)?;
+        } else {
+            save.write_file(path)?;
+        }
     }
     let bytes = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
     Ok(json!({"path": path, "viewer": viewer, "bytes": bytes, "ms": started.elapsed().as_millis() as u64}))
@@ -195,8 +204,8 @@ type Reply = Sender<Result<Value, String>>;
 pub(super) enum McCommand {
     Run(Box<LoadArgs>, Option<Reply>),
     View(Box<LoadArgs>, Option<String>, Reply),
-    /// To a file (`None`: the working file), as a viewer save or not.
-    Save(Option<String>, bool, Reply),
+    /// To a file (`None`: the working file), as a viewer save or not, in 16-bit strategies or not.
+    Save(Option<String>, bool, bool, Reply),
 }
 
 impl McCommand {
@@ -204,7 +213,7 @@ impl McCommand {
     pub(super) fn refuse(self) {
         let reply = match self {
             McCommand::Run(_, reply) => reply,
-            McCommand::View(_, _, reply) | McCommand::Save(_, _, reply) => Some(reply),
+            McCommand::View(_, _, reply) | McCommand::Save(_, _, _, reply) => Some(reply),
         };
         if let Some(reply) = reply {
             let _ = reply.send(Err("this live session holds a hand of the enumerated engine".into()));
@@ -324,9 +333,14 @@ pub fn save(id: &str, args: &Value) -> Result<Value, Error> {
         Value::Object(object) => object.clone(),
         _ => return Err(Error::Rejected("expected {\"path\", \"viewer\"}".into())),
     };
-    if let Some(key) = object.keys().find(|k| !["path", "viewer"].contains(&k.as_str())) {
-        return Err(Error::Rejected(format!("{key}: save takes path and viewer")));
+    if let Some(key) = object.keys().find(|k| !["path", "viewer", "precision"].contains(&k.as_str())) {
+        return Err(Error::Rejected(format!("{key}: save takes path, viewer and precision")));
     }
+    let strategy16 = match object.get("precision").and_then(Value::as_str) {
+        None | Some("f32") => false,
+        Some("strategy16") => true,
+        Some(other) => return Err(Error::Rejected(format!("precision {other:?}: f32 or strategy16"))),
+    };
     let path = match object.get("path") {
         None | Some(Value::Null) => None,
         Some(Value::String(path)) => Some(path.clone()),
@@ -338,7 +352,7 @@ pub fn save(id: &str, args: &Value) -> Result<Value, Error> {
         return Err(Error::Rejected("this live session holds a hand of the enumerated engine: it has no file".into()));
     }
     let (reply, answer) = channel();
-    commands.send(Command::Mc(McCommand::Save(path, viewer, reply))).map_err(|_| Error::Unknown)?;
+    commands.send(Command::Mc(McCommand::Save(path, viewer, strategy16, reply))).map_err(|_| Error::Unknown)?;
     match answer.recv() {
         Ok(outcome) => outcome.map_err(Error::Rejected),
         Err(_) => Err(match &*shared.status.lock().unwrap() {
@@ -627,8 +641,8 @@ impl Worker {
                     let iterations = hand.solver.iterations;
                     let _ = reply.send(view_of(&hand.solver, &hand.settings, &hand.state, &hand.set, *args, check, iterations));
                 }
-                Command::Mc(McCommand::Save(path, viewer, reply)) => {
-                    let outcome = self.write_idle(path, viewer);
+                Command::Mc(McCommand::Save(path, viewer, strategy16, reply)) => {
+                    let outcome = self.write_idle(path, viewer, strategy16);
                     let _ = reply.send(outcome);
                 }
                 Command::Report(_, reply) => {
@@ -641,7 +655,7 @@ impl Worker {
     }
 
     /// Writes the hand between two runs.
-    fn write_idle(&mut self, path: Option<String>, viewer: bool) -> Result<Value, String> {
+    fn write_idle(&mut self, path: Option<String>, viewer: bool, strategy16: bool) -> Result<Value, String> {
         let to_work = path.is_none() && !viewer;
         let path = match path.or_else(|| self.work.clone()) {
             Some(path) => path,
@@ -650,9 +664,9 @@ impl Worker {
         let written = {
             let guard = self.hand.read().unwrap();
             let hand = guard.as_ref().expect("a built hand");
-            write(&hand.solver, &hand.settings, Some(&hand.state), &path, viewer)?
+            write(&hand.solver, &hand.settings, Some(&hand.state), &path, viewer, strategy16)?
         };
-        if to_work || self.work.as_deref() == Some(path.as_str()) && !viewer {
+        if to_work || self.work.as_deref() == Some(path.as_str()) && !viewer && !strategy16 {
             self.written();
         }
         Ok(written)
@@ -675,7 +689,7 @@ impl Worker {
     fn autosave_idle(&mut self) {
         if self.autosave_due() {
             // A failed write is tried again after the next interval.
-            if self.write_idle(None, false).is_err() {
+            if self.write_idle(None, false, false).is_err() {
                 self.since = Instant::now();
             }
         }
@@ -684,7 +698,7 @@ impl Worker {
     /// When the thread ends: a hand with changes goes to its working file, unless its owner closed it.
     fn last_write(&mut self) {
         if self.dirty && !self.shared.discard.load(Ordering::Relaxed) && self.work.is_some() {
-            let _ = self.write_idle(None, false);
+            let _ = self.write_idle(None, false, false);
         }
     }
 
@@ -756,13 +770,13 @@ impl Worker {
                         solver.put_counters(&kept);
                         let _ = reply.send(answer);
                     }
-                    Ok(Command::Mc(McCommand::Save(path, viewer, reply))) => {
+                    Ok(Command::Mc(McCommand::Save(path, viewer, strategy16, reply))) => {
                         let target = path.clone().or_else(|| self.work.clone());
                         let answer = match target {
                             None => Err("the session has no working file: give a path".to_string()),
                             Some(target) => {
                                 let kept = solver.counters();
-                                let answer = write(solver, settings, None, &target, viewer);
+                                let answer = write(solver, settings, None, &target, viewer, strategy16);
                                 solver.put_counters(&kept);
                                 if answer.is_ok() && !viewer && self.work.as_deref() == Some(target.as_str()) {
                                     self.since = Instant::now();
@@ -788,7 +802,7 @@ impl Worker {
             if !self.autosave.is_zero() && self.since.elapsed() >= self.autosave {
                 if let Some(work) = self.work.clone() {
                     let kept = solver.counters();
-                    let _ = write(solver, settings, None, &work, false);
+                    let _ = write(solver, settings, None, &work, false, false);
                     solver.put_counters(&kept);
                     self.since = Instant::now();
                     if let Some(mc) = &mut self.shared.status.lock().unwrap().mc {
@@ -810,7 +824,7 @@ impl Worker {
                     *solver = snapshot.solver(abstraction, Sampling::default(), Rng::new([1, 2, 3, 4]))?;
                     if self.since >= started {
                         if let Some(work) = self.work.clone() {
-                            write(solver, settings, Some(state), &work, false)?;
+                            write(solver, settings, Some(state), &work, false, false)?;
                             self.since = Instant::now();
                         }
                     }

@@ -20,6 +20,7 @@ import { createStudy } from './study.js';
 import { sideBySide } from './sidebyside.js';
 import { openTrainer, postflopDeal } from './trainer.js';
 import { openReport } from './report.js';
+import { saveDialog, openDialog, routeOpen, pendingOpen, recent } from './files.js';
 
 const SUITS = ['s', 'h', 'd', 'c'];
 const SUIT_GLYPH = { s: '♠', h: '♥', d: '♦', c: '♣' };
@@ -71,7 +72,7 @@ export function postflopPage() {
   const spotPane = h('aside', { class: 'pane pane-l', 'aria-label': 'Spot' },
     h('div', { class: 'pane-head' }, h('h2', null, 'Spot'), h('span', { class: 'row', style: { gap: '2px' } },
       h('button', { type: 'button', class: 'btn ghost sm', title: 'Solve this spot on many flops with a small tree: c-bet frequency and size by flop texture', onclick: () => flopReport() }, 'Flop report…'),
-      h('button', { type: 'button', class: 'btn ghost sm', title: 'Open a saved tree (.cfr) from the theta folder', onclick: () => openSaved() }, 'Open…'))),
+      h('button', { type: 'button', class: 'btn ghost sm', title: 'Open a saved file: theta (.theta), Pio (.cfr); a preflop hand (.hrcz, .hrcv) opens on the Preflop page', onclick: () => openSaved() }, 'Open…'))),
     formBody,
     h('div', { class: 'solve-bar' }, formErr, h('div', { class: 'row', style: { alignItems: 'center', justifyContent: 'space-between' } }, memEl, estBtn), estEl, pb.el, h('div', { class: 'row' }, solveBtn, stopBtn)));
 
@@ -521,7 +522,7 @@ export function postflopPage() {
           h('dt', null, 'Exploitable'), h('dd', null, `${fmt.num(r.exploitability_pct, 3)}% of the pot`),
           h('dt', null, 'Iterations'), h('dd', null, fmt.num(r.iterations, 0)),
           solveInfo.tree?.memory_mb ? [h('dt', null, 'Tree memory'), h('dd', null, fmtMb(solveInfo.tree.memory_mb))] : null),
-        h('div', { class: 'rin-btns' }, button('Save tree…', () => saveTree(), { kind: 'sm', title: 'Pio\'s .cfr file with its settings (<file>.theta.json), in the theta folder' }))));
+        h('div', { class: 'rin-btns' }, button('Save…', () => saveTree(), { kind: 'sm', title: 'Save the solved tree: theta\'s .theta (default; exact, or strategy16 for viewing) or Pio\'s .cfr' }))));
     }
     clear(sideBody, parts);
   }
@@ -647,30 +648,34 @@ export function postflopPage() {
     }).filter((x) => x && x.weights);
   }
 
-  async function fileIn(name) {
-    const info = await fs.info();
-    return /^(\/|[A-Za-z]:)/.test(name) ? name : joinPath(info.workspace, name, info.separator);
-  }
   async function saveTree() {
-    const name = h('input', { type: 'text', class: 'mono', value: `postflop/${(solveInfo?.board || 'spot')}.cfr` });
-    const ok = await dialog({ title: 'Save the solved tree', body: [field('File (in the theta folder)', name), h('p', { class: 'small muted' }, 'Pio\'s .cfr format (strategies in 16 bits) and the settings beside it; Open… reads it back.')], buttons: [['Cancel', null], ['Save', true, 'primary']] });
-    if (!ok) return;
-    try { const r = await run('postflop_save', { handle, save: await fileIn(name.value.trim()) }); toast(`Saved ${r.file || name.value}`); } catch (e) { toast(e.message, 'error'); }
+    if (!handle) { toast('Solve or open a spot first.'); return; }
+    const target = await saveDialog({ kind: 'postflop', name: `postflop/${(solveInfo?.board || 'spot').replace(/\s+/g, '')}`, title: 'Save the solved tree' });
+    if (!target) return;
+    try {
+      const r = await run('postflop_save', { handle, save: target.path, ...(target.precision ? { precision: target.precision } : {}) });
+      recent.add({ path: target.path, kind: 'postflop', format: target.precision ? `theta ${target.precision}` : target.format });
+      toast(`Saved ${r.file || target.path}${r.bytes ? ` (${(r.bytes / 1e6).toFixed(1)} MB)` : ''}`);
+    } catch (e) { toast(e.message, 'error'); }
   }
   async function openSaved() {
-    const name = h('input', { type: 'text', class: 'mono', placeholder: 'postflop/Kh7d2c.cfr' });
-    const ok = await dialog({ title: 'Open a saved tree', body: [field('File (in the theta folder)', name)], buttons: [['Cancel', null], ['Open', true, 'primary']] });
-    if (!ok || !name.value.trim()) return;
+    const path = await openDialog({ kind: 'postflop' });
+    if (!path) return;
+    try { await routeOpen(path, 'postflop', openTree); } catch (e) { toast(e.message, 'error'); }
+  }
+  async function openTree(path) {
+    setStatus(`Opening ${path}…`);
     try {
-      const r = await run('postflop_load', { file: await fileIn(name.value.trim()) });
+      const r = await run('postflop_load', { file: path });
       if (handle) run('postflop_close', { handle }).catch(() => {});
       handle = r.handle;
       solveInfo = r;
       store.set('postflop.handle', handle);
-      if (r.spot) { f = { ...f, board: r.spot.board ?? f.board, pot: r.spot.pot ?? f.pot, stack: r.spot.stack ?? f.stack }; drawForm(); }
+      recent.add({ path, kind: 'postflop', format: path.split('.').pop() });
+      if (r.spot) { f = { ...f, board: r.spot.board ?? f.board, pot: r.spot.pot ?? f.pot, stack: r.spot.stack ?? f.stack }; store.set('postflop.form', f); drawForm(); }
       history.length = 0;
       await go('r:0');
-    } catch (e) { toast(e.message, 'error'); }
+    } catch (e) { toast(e.message, 'error'); } finally { setStatus(); }
   }
 
   function back() { if (history.length > 1) go(history[history.length - 2].path); }
@@ -739,7 +744,9 @@ export function postflopPage() {
   memoryCheck();
   // A spot solved before (this server, this browser): show it again.
   const saved = store.get('postflop.handle', null);
-  if (saved) {
+  const asked = pendingOpen('postflop');
+  if (asked) openTree(asked);
+  else if (saved) {
     handle = saved;
     run('postflop_node', { handle, line: 'r:0' }).then((n) => { solveInfo = { ...n.results, board: n.board }; return go('r:0'); }).catch(() => { handle = null; emptyState(); });
   } else emptyState();

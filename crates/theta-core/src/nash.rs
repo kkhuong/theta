@@ -138,8 +138,15 @@ pub enum EquityModel {
 /// are shared out in proportion to chips (`kE`, `ll.b`).
 pub(crate) fn icm_value(payouts: &[f64], stacks: &[i64], bounty: Option<&Bounty>) -> Vec<f64> {
     let mut out = equity::icm(&equity::to_chips(stacks), payouts);
+    add_bounty_pool(&mut out, stacks, bounty);
+    out
+}
+
+/// The second part of [`icm_value`]: the bounties still in play, shared out in proportion to
+/// chips, added to `out` (the ICM equities of `stacks`).
+pub(crate) fn add_bounty_pool(out: &mut [f64], stacks: &[i64], bounty: Option<&Bounty>) {
     let pool = match bounty {
-        None => return out,
+        None => return,
         Some(Bounty::Knockout(amount)) => stacks.len() as f64 * amount,
         Some(Bounty::Progressive { bounties, .. }) => bounties.iter().sum(),
     };
@@ -147,7 +154,6 @@ pub(crate) fn icm_value(payouts: &[f64], stacks: &[i64], bounty: Option<&Bounty>
     for (i, e) in out.iter_mut().enumerate() {
         *e += pool * stacks[i] as f64 / total as f64;
     }
-    out
 }
 
 /// Equity of each player once a hand has ended: prizes and bounties won in
@@ -159,6 +165,20 @@ pub(crate) fn settle_hand(
     bounty: Option<&Bounty>,
     next_value: &mut dyn FnMut(&equity::NextHand, Option<&Bounty>) -> Result<Vec<f64>, String>,
 ) -> Result<Vec<f64>, String> {
+    let (mut out, next, next_bounty) = settle_start(payouts, setup, end, bounty);
+    let survivors = next_value(&next, next_bounty.as_ref())?;
+    settle_finish(&mut out, &next, &survivors);
+    Ok(out)
+}
+
+/// [`settle_hand`] up to the value of the next hand: prizes and bounties won in the hand, the
+/// next hand's seating and its bounties.
+pub(crate) fn settle_start(
+    payouts: &[f64],
+    setup: &HandSetup,
+    end: &EndState,
+    bounty: Option<&Bounty>,
+) -> (Vec<f64>, equity::NextHand, Option<Bounty>) {
     let mut out = equity::bustout_payouts(payouts, &setup.stacks, &end.stacks);
     let next = equity::next_hand(&end.stacks, setup.moving_button, setup.skip_sb);
     let mut next_bounty = None;
@@ -169,13 +189,16 @@ pub(crate) fn settle_hand(
         }
         next_bounty = Some(bounty.after(&kept, &next));
     }
-    let survivors = next_value(&next, next_bounty.as_ref())?;
+    (out, next, next_bounty)
+}
+
+/// The rest of [`settle_hand`]: the value of the next hand (`survivors`, in its seat order) added.
+pub(crate) fn settle_finish(out: &mut [f64], next: &equity::NextHand, survivors: &[f64]) {
     for (i, seat) in next.seat_map.iter().enumerate() {
         if let Some(s) = seat {
             out[i] += survivors[*s];
         }
     }
-    Ok(out)
 }
 
 impl EquityModel {
@@ -192,13 +215,23 @@ impl EquityModel {
                 extra,
                 &|s: &[f64], p: &[f64]| equity::icm(s, p),
             )),
-            EquityModel::MttIcm { payouts, other_stacks, other_bounty, method, .. } => {
+            EquityModel::MttIcm { payouts, other_stacks, method, .. } => {
                 let chips = equity::to_chips(stacks);
                 let mut out = match method.resolve(other_stacks.len()) {
                     crate::mtt_de::MttMethod::De => crate::mtt_de::equities(payouts, &chips, other_stacks)?,
                     _ => crate::mtt::equities(payouts, &chips, other_stacks)?,
                 };
-                // All bounties in the tournament, valued in proportion to chips (`li.b`, `lh.a()`).
+                self.add_mtt_bounties(&mut out, stacks, &chips, bounty);
+                Ok(out)
+            }
+            EquityModel::Fgs { .. } => Err("FGS equities need a Valuation".into()),
+        }
+    }
+
+    /// MTT ICM: all bounties in the tournament, valued in proportion to chips (`li.b`, `lh.a()`),
+    /// added to the table's equities `out` (`chips`: `stacks` in chips).
+    fn add_mtt_bounties(&self, out: &mut [f64], stacks: &[i64], chips: &[f64], bounty: Option<&Bounty>) {
+        if let EquityModel::MttIcm { other_stacks, other_bounty, .. } = self {
                 let pool = match bounty {
                     None => 0.0,
                     Some(Bounty::Knockout(amount)) => (stacks.len() + other_stacks.len()) as f64 * amount,
@@ -206,13 +239,10 @@ impl EquityModel {
                         crate::mtt::stream_sum(bounties) + other_stacks.len() as f64 * other_bounty
                     }
                 };
-                let all_chips = (crate::mtt::stream_sum(&chips) + crate::mtt::stream_sum(other_stacks)) * 100.0;
+                let all_chips = (crate::mtt::stream_sum(chips) + crate::mtt::stream_sum(other_stacks)) * 100.0;
                 for (i, e) in out.iter_mut().enumerate() {
                     *e += stacks[i] as f64 / all_chips * pool;
                 }
-                Ok(out)
-            }
-            EquityModel::Fgs { .. } => Err("FGS equities need a Valuation".into()),
         }
     }
 
@@ -307,6 +337,58 @@ impl Valuation {
     }
 }
 
+impl Valuation {
+    /// [`Self::end`] of each of `ends`, the same numbers to the last bit. Under ICM
+    /// ([`equity::icm_many`]) and MTT ICM computed by DE-ICM ([`crate::mtt_de::equities_many`]) the
+    /// tables are valued side by side; otherwise one after the other.
+    pub fn end_many(&self, setup: &HandSetup, ends: &[EndState]) -> Vec<Result<Vec<f64>, String>> {
+        if let EquityModel::Icm { payouts, bounty } = &self.model {
+            if ends.len() > 1 && !classic_ends() {
+                let started: Vec<_> = ends.iter().map(|end| settle_start(payouts, setup, end, bounty.as_ref())).collect();
+                let chips: Vec<Vec<f64>> = started.iter().map(|(_, next, _)| equity::to_chips(&next.stacks)).collect();
+                let tables = equity::icm_many(&chips, payouts);
+                return started
+                    .into_iter()
+                    .zip(tables)
+                    .map(|((mut out, next, next_bounty), mut table)| {
+                        add_bounty_pool(&mut table, &next.stacks, next_bounty.as_ref());
+                        settle_finish(&mut out, &next, &table);
+                        Ok(out)
+                    })
+                    .collect();
+            }
+        }
+        if let EquityModel::MttIcm { payouts, other_stacks, method, .. } = &self.model {
+            if method.resolve(other_stacks.len()) == crate::mtt_de::MttMethod::De && ends.len() > 1 && !classic_ends() {
+                let bounty = self.model.bounty();
+                let tail = payouts.get(other_stacks.len()..).unwrap_or(&[]);
+                let started: Vec<_> = ends.iter().map(|end| settle_start(tail, setup, end, bounty)).collect();
+                let chips: Vec<Vec<f64>> = started.iter().map(|(_, next, _)| equity::to_chips(&next.stacks)).collect();
+                if let Ok(tables) = crate::mtt_de::equities_many(payouts, &chips, other_stacks) {
+                    return started
+                        .into_iter()
+                        .zip(tables)
+                        .zip(&chips)
+                        .map(|(((mut out, next, next_bounty), mut table), chips)| {
+                            self.model.add_mtt_bounties(&mut table, &next.stacks, chips, next_bounty.as_ref());
+                            settle_finish(&mut out, &next, &table);
+                            Ok(out)
+                        })
+                        .collect();
+                }
+                // A failure: each on its own, for the message of the first that fails.
+            }
+        }
+        ends.iter().map(|end| self.end(setup, end)).collect()
+    }
+}
+
+/// `THETA_ENDS=classic`: [`Valuation::end_many`] values every end on its own (for comparisons).
+fn classic_ends() -> bool {
+    static CLASSIC: OnceLock<bool> = OnceLock::new();
+    *CLASSIC.get_or_init(|| std::env::var("THETA_ENDS").is_ok_and(|v| v == "classic"))
+}
+
 #[cfg(test)]
 thread_local! {
     /// Makes this thread's trees value their ends where they are built, as before [`EndSet`].
@@ -362,6 +444,10 @@ impl EndSet {
         drop(self.seen);
         let states = self.states;
         let total = states.len();
+        // FGS: the hands the results lead to, valued breadth first on every thread allowed.
+        if let Some(fgs) = &valuation.fgs {
+            fgs.prepare_ends(setup, &states, valuation.model.bounty());
+        }
         let stop = crate::interrupt::flag();
         let stopped = || stop.as_ref().is_some_and(|f| f.load(Ordering::Relaxed));
         let cores = crate::resources::threads();
@@ -383,9 +469,8 @@ impl EndSet {
                 if first >= total {
                     break;
                 }
-                for i in first..(first + BATCH).min(total) {
-                    done.push((i, valuation.end(setup, &states[i])));
-                }
+                let last = (first + BATCH).min(total);
+                done.extend((first..last).zip(valuation.end_many(setup, &states[first..last])));
             }
             fgs::set_nested(before);
             done

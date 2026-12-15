@@ -225,13 +225,22 @@ cgroup parsers are unit-tested on every OS; the OS calls themselves have not run
 
 ### GPU
 
-A Metal prototype of the heads-up DCFR loop (theta-postflop, feature `gpu`, off by default; `objc2-metal` is a
-macOS-only, optional dependency, so Linux and Windows builds and the default macOS build are unchanged):
+A Metal path of the heads-up DCFR loop (theta-postflop, feature `gpu`, off by default; `objc2-metal` is a
+macOS-only, optional dependency, so Linux and Windows builds and the default macOS build are unchanged). The `gpu`
+feature passes through theta-api, theta-cli and theta-server, so `postflop_solve` can use it (`device`, USAGE.md
+section 9):
 
+    cargo build --release -p theta-cli -p theta-server --features gpu      # theta and theta-server with the GPU
     cargo test  --release -p theta-postflop --features gpu --lib gpu
-    cargo run   --release -p theta-postflop --features gpu --example gpu_bench -- both 100
+    cargo test  --release -p theta-api --features gpu --test gpu
+    cargo run   --release -p theta-postflop --features gpu --example gpu_bench -- both 100 [plain|icm|exact]
     THETA_CHECK_GPU=1 cargo run --release -p theta-check --features gpu -- river_polar river_srp turn_srp
 
+- **When it pays** (measured 2026-12-14, `results/finish_2026-12-14.md`, medians of 3, 11 CPU threads): exact
+  bunching 8.3x faster on a river and 4.7x on a turn; chip EV and ICM no faster (river 0.15 vs 0.08 ms, turn 3.9 vs
+  3.1-3.7 ms, small flop 94 vs 83 ms per iteration). `device: "auto"` therefore uses the GPU only for exact
+  bunching; `"gpu"` forces it. On a machine whose cores are busy with other work the GPU also wins plain turns
+  (7-21 ms on the loaded CPU, below).
 - **Design**: the tree is flattened breadth-first into shared-memory buffers (unified memory: no copies, the CPU
   reads the results in place). Per iteration and traverser: regret matching (only the decisions of the player
   updated last), reaches down one dispatch per depth (only that player's; terminals read theirs from the parent),
@@ -252,11 +261,14 @@ macOS-only, optional dependency, so Linux and Windows builds and the default mac
   A small flop (Kh7d2c, one 75 % bet per street, no raises; `gpu_bench flop`): 94-107 ms per iteration on the GPU vs
   908 ms on one thread and 166 ms on 11 loaded threads, exploitability 0.474 vs 0.466 % pot after 60 iterations;
   1.3 GB of GPU buffers.
-- **Not yet**: big flops (the GPU keeps its own regrets, strategy sums and current strategy, 12 bytes per entry,
-  next to the `Game`'s, plus reaches for decisions and chance nodes and a value row per node: a K72r flop with 2-3
-  sizes would need several GB; sharing the `Game`'s arrays in place and keeping reaches per depth would fix that),
-  locks, 16-bit storage, utility payoffs, and wiring into `Game::iterate` / theta-api. wgpu was not used: it would
-  add a large dependency tree for portability the CUDA/Vulkan machines do not need yet (their CPUs have more
+- **Covered since** (2026-12-14 evening): payoff tables (ICM, bounties: per-terminal win / lose / split values in the
+  terminal coefficients), exact bunching (kernel `term_bx`: a dense matrix-vector product per terminal over the
+  board's pair weights), theta-api's `postflop_solve` (`device`), and unified memory without staging copies (the
+  shared buffers are filled straight from the nodes: a small flop's peak 3.13 -> 2.15 GB).
+- **Not yet**: big flops (the GPU still keeps its own regrets, strategy sums and current strategy, 12 bytes per
+  entry, next to the `Game`'s, plus reaches and a value row per node; aliasing the `Game`'s arrays needs a flat
+  storage in the tree), locks, 16-bit storage, separable / marginal bunching, and theta-multiway. wgpu was not used:
+  it would add a large dependency tree for portability the CUDA/Vulkan machines do not need yet (their CPUs have more
   cores).
 - **CUDA / Vulkan (Linux, Windows)**: the same kernels through `wgpu` (Metal, Vulkan, DX12) or CUDA would cover
   them; not started.

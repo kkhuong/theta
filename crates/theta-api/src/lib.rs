@@ -12,6 +12,7 @@ use serde_json::{json, Value};
 
 mod archive;
 mod bunching;
+pub mod cache;
 mod convert;
 pub mod cash;
 pub mod control;
@@ -296,7 +297,7 @@ pub fn operations() -> Vec<Operation> {
         },
         Operation {
             name: "postflop_load",
-            description: "Open a saved postflop tree (.cfr) for postflop_node and the others; with resolve, solve it again \
+            description: "Open a saved heads-up postflop tree (.theta or .cfr) for postflop_node and the others; with resolve, solve it again \
                           from its settings for the exact tree.",
             input_schema: postflop::load_schema(),
         },
@@ -313,6 +314,13 @@ pub fn operations() -> Vec<Operation> {
                           and the first street's strategies. Multiplayer CFR has no equilibrium guarantee: the gains say \
                           how far from one it is.",
             input_schema: postflop::multiway_schema(),
+        },
+        Operation {
+            name: "postflop_load_multiway",
+            description: "Open a multiway game saved by postflop_solve_multiway (save: a .theta file of kind multiway): \
+                          the game is rebuilt from the arguments in the file and its regrets, strategy sums and locks are \
+                          put back (exact), then optionally solved further; returns the same report as the solve.",
+            input_schema: postflop::multiway_load_schema(),
         },
         Operation {
             name: "gtow_range",
@@ -332,6 +340,7 @@ pub fn operations() -> Vec<Operation> {
     ];
     list.extend(gui::operations());
     list.extend(postflop_study_operations());
+    cache::document(&mut list);
     list
 }
 
@@ -392,7 +401,15 @@ pub fn decode_hand_history(bytes: &[u8]) -> String {
 /// An argument `"threads"` (a number; 0: the default) is the thread budget of the whole call:
 /// every parallel part inside, down to FGS and DE-ICM, stays within it
 /// ([`theta_core::resources::with_threads`]). Without it, `THETA_THREADS` or every core.
+///
+/// The solving operations go through the solve cache on disk ([`cache`]): a repeated question
+/// is answered from it (`cached: true`); `cache: false` solves again.
 pub fn call(name: &str, args: &Value) -> Result<Output, String> {
+    cache::through(name, args, |args| call_uncached(name, args))
+}
+
+/// [`call`] without the solve cache.
+pub fn call_uncached(name: &str, args: &Value) -> Result<Output, String> {
     let threads = args.get("threads").and_then(Value::as_u64).unwrap_or(0) as usize;
     let (result, warnings) =
         theta_core::resources::with_threads(threads, || theta_core::range_warn::collect(|| call_op(name, args)));
@@ -444,6 +461,7 @@ fn call_op(name: &str, args: &Value) -> Result<Output, String> {
         "upi" => postflop::upi(args),
         "gtow_range" => gtow::run(args),
         "postflop_solve_multiway" => postflop::multiway(args),
+        "postflop_load_multiway" => postflop::multiway_load(args),
         "hand_categories" => postflop_study::hand_categories(args),
         "postflop_study" => postflop_study::study(args),
         "postflop_quiz" => postflop_study::quiz(args),

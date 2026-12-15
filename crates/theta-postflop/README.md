@@ -59,6 +59,50 @@ target-cpu=x86-64-v3` (or native) for speed there.
 - Exploitability: `exploitability_fast()` (best responses on the same walk) equals `exploitability()` (f64 walk)
   to about 1e-6 of the pot and is 3-8x faster; it is what solve loops should poll.
 
+## Kernel options: CFR variants and pruning
+
+`Game::set_cfr_variant(CfrVariant)`, `set_pruning(Option<Pruning>)` (or `set_kernel_options(KernelOptions { variant,
+prune })`, read back with `kernel_options()`) make `iterate()` use them; `kernel_stats()` counts pruned actions and
+`kernel_extra_bytes()` the predictions' memory. `Game::iterate_with(&mut Kernel)` does the same with a caller-held
+`kernel::Kernel`; `Game::solve_with(opts, target_pct, every, max_iters) -> SolveReport` iterates until the exploitability
+(exact best response, never pruned) is at most `target_pct` % of the pot. `KernelOptions::default()` (DCFR, no
+pruning) is the plain DCFR kernel, same bits (tests `generic_walk_with_dcfr_is_iterate`,
+`game_options_drive_iterate`). The GPU prototype (`gpu`) and the Pio walks run their own algorithms and ignore these
+options. Keep one `Kernel` per game for the
+whole solve (the predictive variants keep their predictions in it: one more f32 per regret entry,
+`Kernel::extra_bytes`). Everything else works with every option: isomorphic trees, 16-bit storage, rake, ICM and
+terminal tables, bunching, locks (a locked node is never pruned). Measured in `results/kernel_2026-12-14.md`
+(`examples/kernel_bench.rs`); theta-check takes `THETA_CHECK_VARIANT=<name>` and `THETA_CHECK_PRUNE=1`.
+
+- `CfrVariant` (`CfrVariant::parse`: `dcfr`, `dcfr-pf`, `linear`, `dcfr+`, `pcfr+`, `pdcfr+`):
+  - `dcfr` (default): alpha 1.5, negative regrets x 0.5, gamma 2.
+  - `dcfr-pf`: postflop-solver's schedule (gamma 3, the strategy sum restarted at its iterations 1, 4, 16, 64, ...):
+    8-12 % fewer iterations to 0.3 % pot on the river, turn and rainbow flop, but slower below ~0.1 % (turn to
+    0.05 %: 375 vs 320 iterations) and it stalls on the polarised river toy (never 0.01 %). An option for quick
+    solves, not the default.
+  - `linear` (linear CFR), `dcfr+` (DCFR+, regrets clipped at 0, gamma 4): no better than DCFR at 0.3-0.5 %
+    (`dcfr+` about equal at 0.05 %).
+  - `pcfr+` (predictive CFR+), `pdcfr+` (predictive DCFR+, alpha 2.3, gamma 5): about twice DCFR's iterations on
+    every real spot (as theta-multiway found); excellent only on tiny toys (polarised river: 25 vs 2615 iterations
+    to 0.01 %).
+- `Pruning { threshold, unreached, revisit, warmup }` (regret-based pruning, Brown & Sandholm; the Libratus /
+  Pluribus practice): at the traverser's decisions, an action no hand plays (regret-matched probability 0, regret
+  at most `-threshold x` the hand's best) is not walked; with `unreached` (default) hands of ours that do not reach
+  the node are ignored by that test (their value there is estimated from the walked actions and their regrets are
+  frozen for the iteration). Every `revisit`-th iteration (default 10) walks everything, nothing is pruned before
+  `warmup` (10). Only the update walk prunes: exploitability, EVs and every reader walk the whole tree, so a target
+  `solve_with` reports is met by the average strategy. Deterministic (same bits on any thread count, test
+  `variants_converge_and_pruning_is_deterministic`). Measured: 8-16 % fewer terminal evaluations per iteration on
+  the turn, iterations to 0.3 % within +-5 %; slower convergence below 0.1 % (river to 0.05 %: 290 vs 165
+  iterations; `revisit: 5` 195). An option, off by default.
+- Rejected (measured, `results/kernel_2026-12-14.md`): hand-written NEON for regret matching and the regret /
+  strategy-sum updates (`src/simd.rs`, within +-5 % of the auto-vectorised loops: kept only as the benchmark and its
+  bit-identity test; the AVX2 versions compile and fall back to scalar where AVX2 is missing, not measured on an x86
+  machine); regret matching is now the two-pass form (`simd::regret_match_fused`, same bits, 1-5 % faster). f16
+  storage (half-precision regrets and sums with a scale per node, emulated by `Game::emulate_f16_storage`): same
+  2 bytes as the 16-bit storage, equal at 0.3 % pot and slightly closer to f32 below 0.1 %; no memory gain, so not
+  built.
+
 ## Suit isomorphism
 
 **Isomorphic build** (`Game::with_options(cfg, ranges, BuildOptions::default())`, the default for new code;
@@ -134,25 +178,34 @@ Linux). Model (calibrated on the M3 Pro, `src/estimate.rs`):
 
 Expect about +-50 % on time (machine load dominates); memory within ~10 %.
 
-## GPU (Metal) prototype
+## GPU (Metal)
 
 Feature `gpu` (off by default; macOS only: `objc2-metal`, so Linux and Windows builds never see it), module `gpu`:
-`GpuSolver::new(&mut game)` flattens a game breadth-first onto the GPU (shared memory buffers), `iterate(n)` runs n
-DCFR iterations in one command buffer (regret matching, reaches down one dispatch per depth, terminal values, values
-and regret / strategy-sum updates up one dispatch per depth; the same algorithm as `Game::iterate`, f32 throughout),
-`write_back(&mut game)` puts regrets, strategy sums and the iteration count back so every reader works.
-Limits: chip EV with rake, no locks, f32 storage, full tree (an isomorphic game is expanded), and its own copy of
-regrets, strategy sums and current strategy (12 bytes per entry) plus reaches and a value row per node: turn trees
-and small flops (Kh7d2c, one 75 % bet per street: 1.3 GB, 94-107 ms per iteration vs 908 ms on one CPU thread and
-166 ms on 11 loaded threads).
+`GpuSolver::new(&mut game)` flattens a game breadth-first into shared (unified-memory) Metal buffers, filled straight
+from the nodes; `iterate(n)` runs n DCFR iterations in one command buffer (regret matching, reaches down one dispatch
+per depth, terminal values, values and regret / strategy-sum update up one dispatch per depth; the same algorithm as
+`Game::iterate`, f32 throughout); `sync_strategy_sums(&mut game)` copies the strategy sums and iteration count back
+(for the readers between batches), `write_back` the regrets too, and `finish(self, &mut game)` releases the GPU's
+working buffers before writing back.
 
-Measured (`cargo run --release -p theta-postflop --features gpu --example gpu_bench`, theta-check's river_srp and
-turn_srp, M3 Pro 14-core GPU; `results/engine2_2026-12-14.md`): turn 4.1 ms per iteration on the GPU vs 7-21 ms on
-11 CPU threads (idle to loaded) and 36-38 ms on one thread, same exploitability (0.387 vs 0.403 % pot after 100
-iterations: float noise); river 0.2 ms vs 0.08 ms (too little work per dispatch: the CPU wins). theta-check
-with `THETA_CHECK_GPU=1` (`--features gpu`) PASSes river_polar, river_srp and turn_srp against postflop-solver (turn:
-120 iterations in 0.9 s). It stays a prototype: not wired into `Game::iterate` or theta-api. Test: `gpu::tests::gpu_matches_the_cpu_kernel`
-(`cargo test --release -p theta-postflop --features gpu`).
+Supported: chip EV with rake, payoff tables (`set_icm`, `set_utility`, `set_terminal_values`: ICM, bounties; the
+per-terminal win / lose / split values enter the terminal coefficients exactly as in fast.rs), exact bunching
+(`BunchingMethod::Exact`: kernel `term_bx`, a dense matrix-vector product per terminal over the board's pair
+weights). Not supported (an error, the caller stays on the CPU): locks, separable / marginal bunching, 16-bit storage.
+An isomorphic game is expanded first. Memory: the GPU keeps regrets, strategy sums and the current strategy (12
+bytes per entry), reaches and a value row per node, besides the game: about 3x the full tree (a small flop: 0.72 GB
+on the CPU, 2.15 GB peak on the GPU).
+
+Measured (`cargo run --release -p theta-postflop --features gpu --example gpu_bench -- river|turn|flop N
+plain|icm|exact`, M3 Pro, 11 CPU threads, medians of 3; `results/finish_2026-12-14.md`): exact bunching **8.3x**
+faster on the river (0.43 vs 3.55 ms per iteration) and **4.7x** on the turn (24 vs 112 ms); chip EV and ICM are not
+faster on an idle machine (river 0.15 vs 0.08 ms, turn 3.9 vs 3.1-3.7 ms, small flop 94 vs 83 ms), only when the CPU
+is busy with other work (turn 7-21 ms loaded, `results/engine2_2026-12-14.md`). theta-api's `postflop_solve` uses
+it with `device: "gpu"` (any supported tree) or `"auto"` (exact bunching only). theta-check with `THETA_CHECK_GPU=1`
+(`--features gpu`) PASSes river_polar, river_srp and turn_srp against postflop-solver. Tests (`cargo test --release
+-p theta-postflop --features gpu --lib gpu`): `gpu_matches_the_cpu_kernel` (chip EV with rake, three terminal
+kernels), `gpu_matches_the_cpu_kernel_under_icm` and `gpu_matches_the_cpu_kernel_with_exact_bunching` (river and
+turn: exploitability or per-player gains, game values and every hand's EV at the root).
 
 ## Node locks
 
@@ -249,7 +302,7 @@ game.set_bunching(&b)?;            // then iterate as usual; clear_bunching() re
 - Default (no bunching): the fast walk is unchanged (one board mask carried in `Pay`), same bits. With bunching
   `ev`, `hand_evs` and `exploitability` answer on the fast walk, and `exploitability` measures against the EV sum
   (the per-street weights of the approximate models need not sum to exactly the pot). The Pio walks and
-  `iterate_reference` ignore bunching; the GPU prototype does not support it.
+  `iterate_reference` ignore bunching; the GPU supports the exact model only (`gpu` above).
 - `bunching::estimate_game(folded, method, hands, board_len)` gives tables, weight bytes, the time factor and an
   `Exact` refusal before building; `Bunching::estimate` the tables alone. The default 8-max table is
   `data/bunching_8max.txt` (10-100bb; regenerate with theta-library's example `bunching_folds`).

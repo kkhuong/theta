@@ -17,7 +17,7 @@
 
 use crate::betting::{all_in_state, end_states_of, BettingState, EndState, HandSetup};
 use crate::hands::{class_index, class_weight, NUM_CLASSES};
-use crate::nash::{icm_value, settle_hand, Bounty};
+use crate::nash::{add_bounty_pool, icm_value, settle_finish, settle_hand, settle_start, Bounty};
 use crate::{jmath, preflop, preflop3};
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
@@ -27,6 +27,8 @@ pub mod review;
 const N: usize = NUM_CLASSES;
 /// "Any two cards": the whole ranking.
 const ALL: i32 = 168;
+/// Entries of the cache of [`ThresholdSolver::after_call0`] per pair of seats and player.
+const CALL_SLOTS: usize = 64;
 
 /// Blinds that apply from a given depth on (`kP`'s "nextlevel").
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -248,6 +250,24 @@ struct ThresholdSolver<'a> {
     over_fixed: Vec<Vec<Vec<bool>>>,
     damping: f32,
     iteration: i32,
+    /// Remembered values of `after_push(player, i, 0)` (`(i * n + player) * 169 + push[i]`), each
+    /// tagged with `row_version[i] + 1` when it was computed (0: none). Off (empty) for HRC's own
+    /// order of work (`THETA_FGS=classic`, hand reviews); the values are the same either way.
+    push_memo: Vec<std::cell::Cell<(u32, f64)>>,
+    /// Bumped whenever a call or overcall threshold of row `i` (a push by seat `i`) changes.
+    row_version: Vec<u32>,
+    /// Remembered values of `after_call(player, i, j, 0)` ([`Self::after_call0`]).
+    call_memo: Vec<std::cell::Cell<(u64, f64)>>,
+    /// Bumped whenever an overcall threshold after the push of `i` and the call of `j` changes
+    /// (`i * n + j`).
+    over_version: Vec<u32>,
+    /// The fast order of work ([`Self::with_memo`]).
+    fast: bool,
+    /// `end.two[i][jj][player][0..3]` at `((i * n + jj) * n + player) * 3`.
+    two_flat: Vec<f64>,
+    /// `end.three[i][jj][kk][player][0..13]` at `three_base[(i * n + jj) * n + kk] + player * 13`.
+    three_flat: Vec<f64>,
+    three_base: Vec<usize>,
 }
 
 /// `Math.round(float)`: half up.
@@ -283,6 +303,14 @@ impl<'a> ThresholdSolver<'a> {
             over,
             damping: 1.0,
             iteration: 0,
+            push_memo: Vec::new(),
+            row_version: vec![0; n],
+            call_memo: Vec::new(),
+            over_version: vec![0; n * n],
+            fast: false,
+            two_flat: Vec::new(),
+            three_flat: Vec::new(),
+            three_base: Vec::new(),
         };
 
         // A blind that is all-in has no choice: it "calls" with everything,
@@ -367,7 +395,7 @@ impl<'a> ThresholdSolver<'a> {
             }
             let p = self.push_frequency(seat);
             if p > 0.0 {
-                return self.after_push(player, seat, 0) * p + self.value(player, seat + 1) * (1.0 - p);
+                return self.after_push0(player, seat) * p + self.value(player, seat + 1) * (1.0 - p);
             }
             seat += 1;
         }
@@ -380,10 +408,160 @@ impl<'a> ThresholdSolver<'a> {
         }
         let p = self.push_frequency(seat);
         if p > 0.0 {
-            self.after_push(player, seat, 0) * p + folded * (1.0 - p)
+            self.after_push0(player, seat) * p + folded * (1.0 - p)
         } else {
             folded
         }
+    }
+
+    /// The faster order of work of the default mode ([`FgsMode::Batched`]), with the same results
+    /// to the last bit: values of the action after a push or a call are remembered while the
+    /// thresholds they depend on stay the same (`push_memo`, `call_memo`), the chains of
+    /// "this player calls with probability q, else the next one" are walked from their end in a
+    /// loop instead of a recursion (the same operations on the same numbers), and the equities
+    /// of the end states sit in flat arrays (`two_flat`, `three_flat`).
+    fn with_memo(mut self) -> Self {
+        let n = self.n;
+        self.push_memo = vec![std::cell::Cell::new((0, 0.0)); n * n * 169];
+        self.call_memo = vec![std::cell::Cell::new((0, 0.0)); n * n * n * CALL_SLOTS];
+        self.two_flat = vec![0.0; n * n * n * 3];
+        self.three_base = vec![usize::MAX; n * n * n];
+        let mut three = Vec::new();
+        for i in 0..n {
+            for jj in 0..self.end.two[i].len() {
+                for player in 0..n {
+                    let e = &self.end.two[i][jj][player];
+                    self.two_flat[((i * n + jj) * n + player) * 3..][..3].copy_from_slice(&e[..3]);
+                }
+                for kk in 0..self.end.three[i][jj].len() {
+                    self.three_base[(i * n + jj) * n + kk] = three.len();
+                    for player in 0..n {
+                        three.extend_from_slice(&self.end.three[i][jj][kk][player][..13]);
+                    }
+                }
+            }
+        }
+        self.three_flat = three;
+        self.fast = true;
+        self
+    }
+
+    /// [`Self::after_call`] in the fast order of work: from the last possible overcaller back.
+    fn fast_after_call(&self, player: usize, i: usize, j: usize, skip: usize) -> f64 {
+        let n = self.n;
+        let jj = j - i - 1;
+        let (push, call) = (self.push[i], self.call[i][jj]);
+        let pair = &self.tables.pair;
+        // `two_way`.
+        let (a, b) = (push as usize, call as usize);
+        let (row, map) = if a < b { (PairTable::index(b, a), [0, 2, 1]) } else { (PairTable::index(a, b), [0, 1, 2]) };
+        let e = &self.two_flat[((i * n + jj) * n + player) * 3..][..3];
+        let mut sum = 0.0;
+        for k in 0..3 {
+            sum += pair.data[row + map[k]] * e[k];
+        }
+        let mut acc = sum / pair.data[row + 3];
+        let both = pair.data[row + 3];
+        let triple = &self.tables.triple.data;
+        for k in (j + skip + 1..n).rev() {
+            let kk = k - j - 1;
+            let ([x, y, z], map) = preflop3::sorted(a, b, self.over[i][jj][kk] as usize);
+            let row = TripleTable::index(x, y, z);
+            let total = triple[row + 13];
+            // `overcall_frequency`.
+            let q = total / both;
+            if q > 0.0 {
+                // `three_way`.
+                let e = &self.three_flat[self.three_base[(i * n + jj) * n + kk] + player * 13..][..13];
+                let mut sum = 0.0;
+                for m in 0..13 {
+                    sum += triple[row + map[m]] * e[m];
+                }
+                acc = sum / total * q + acc * (1.0 - q);
+            }
+        }
+        acc
+    }
+
+    /// [`Self::after_call_with_fold`] in the fast order of work, for `k < n`.
+    fn fast_overcall(&self, player: usize, i: usize, j: usize, k: usize, folded: f64) -> f64 {
+        let n = self.n;
+        let (jj, kk) = (j - i - 1, k - j - 1);
+        let (a, b) = (self.push[i] as usize, self.call[i][jj] as usize);
+        let both = self.tables.pair.data[if a < b { PairTable::index(b, a) } else { PairTable::index(a, b) } + 3];
+        let triple = &self.tables.triple.data;
+        let ([x, y, z], map) = preflop3::sorted(a, b, self.over[i][jj][kk] as usize);
+        let row = TripleTable::index(x, y, z);
+        let total = triple[row + 13];
+        let q = total / both;
+        if q > 0.0 {
+            let e = &self.three_flat[self.three_base[(i * n + jj) * n + kk] + player * 13..][..13];
+            let mut sum = 0.0;
+            for m in 0..13 {
+                sum += triple[row + map[m]] * e[m];
+            }
+            sum / total * q + folded * (1.0 - q)
+        } else {
+            folded
+        }
+    }
+
+    /// [`Self::after_push`] in the fast order of work: from the last possible caller back.
+    fn fast_after_push(&self, player: usize, i: usize, skip: usize) -> f64 {
+        let mut acc = self.uncontested(player, i);
+        let push = self.push[i];
+        let pushed = self.push_frequency(i);
+        for j in (i + skip + 1..self.n).rev() {
+            // `call_frequency`.
+            let q = self.tables.pair.frequency(push, self.call[i][j - i - 1]) / pushed;
+            if q > 0.0 {
+                acc = self.after_call0(player, i, j) * q + acc * (1.0 - q);
+            }
+        }
+        acc
+    }
+
+    /// `after_call(player, i, j, 0)`: the value for `player` once `j` called the push of `i`,
+    /// remembered while `push[i]`, `call[i][j - i - 1]` and the overcall thresholds after `i` and
+    /// `j` stay the same; it depends on nothing else. A small cache per pair of seats and player,
+    /// indexed by the two thresholds (a newer value replaces an older one in its slot).
+    #[inline]
+    fn after_call0(&self, player: usize, i: usize, j: usize) -> f64 {
+        if self.call_memo.is_empty() {
+            return self.after_call(player, i, j, 0);
+        }
+        let pair = i * self.n + j;
+        let (push, call) = (self.push[i] as u64, self.call[i][j - i - 1] as u64);
+        let slot = (pair * self.n + player) * CALL_SLOTS + ((push * 7 + call) as usize & (CALL_SLOTS - 1));
+        let tag = ((self.over_version[pair] as u64) << 16 | push << 8 | call) + 1;
+        let (have, value) = self.call_memo[slot].get();
+        if have == tag {
+            return value;
+        }
+        let value = self.fast_after_call(player, i, j, 0);
+        self.call_memo[slot].set((tag, value));
+        value
+    }
+
+    /// `after_push(player, i, 0)`, remembered while the thresholds of row `i` stay the same. It
+    /// depends on nothing else: `push[i]` (part of the index), `call[i]`, `over[i]`, the equities
+    /// of the end states and the tables. Never called while a threshold of row `i` other than
+    /// `push[i]` is moved by a search (the searches of calls and overcalls go through
+    /// `after_push` with `skip > 0` and `after_call`).
+    #[inline]
+    fn after_push0(&self, player: usize, i: usize) -> f64 {
+        if self.push_memo.is_empty() {
+            return self.after_push(player, i, 0);
+        }
+        let slot = (i * self.n + player) * 169 + self.push[i] as usize;
+        let tag = self.row_version[i] + 1;
+        let (have, value) = self.push_memo[slot].get();
+        if have == tag {
+            return value;
+        }
+        let value = self.after_push(player, i, 0);
+        self.push_memo[slot].set((tag, value));
+        value
     }
 
     /// Probability that seat `j` calls the push of seat `i`.
@@ -393,6 +571,9 @@ impl<'a> ThresholdSolver<'a> {
 
     /// EV after seat `i` pushed and the seats before `i + skip + 1` folded (`qG.a(int,int,int)`).
     fn after_push(&self, player: usize, i: usize, mut skip: usize) -> f64 {
+        if self.fast {
+            return self.fast_after_push(player, i, skip);
+        }
         loop {
             let j = i + skip + 1;
             if j >= self.n {
@@ -400,7 +581,7 @@ impl<'a> ThresholdSolver<'a> {
             }
             let q = self.call_frequency(i, j);
             if q > 0.0 {
-                return self.after_call(player, i, j, 0) * q + self.after_push(player, i, skip + 1) * (1.0 - q);
+                return self.after_call0(player, i, j) * q + self.after_push(player, i, skip + 1) * (1.0 - q);
             }
             skip += 1;
         }
@@ -413,7 +594,7 @@ impl<'a> ThresholdSolver<'a> {
         }
         let q = self.call_frequency(i, j);
         if q > 0.0 {
-            self.after_call(player, i, j, 0) * q + folded * (1.0 - q)
+            self.after_call0(player, i, j) * q + folded * (1.0 - q)
         } else {
             folded
         }
@@ -428,6 +609,9 @@ impl<'a> ThresholdSolver<'a> {
 
     /// EV after `i` pushed, `j` called and the seats before `j + skip + 1` folded (`qG.a(int,int,int,int)`).
     fn after_call(&self, player: usize, i: usize, j: usize, mut skip: usize) -> f64 {
+        if self.fast {
+            return self.fast_after_call(player, i, j, skip);
+        }
         loop {
             let k = j + skip + 1;
             if k >= self.n {
@@ -446,6 +630,9 @@ impl<'a> ThresholdSolver<'a> {
         let k = j + skip + 1;
         if k >= self.n {
             return self.two_way(player, i, j - i - 1);
+        }
+        if self.fast {
+            return self.fast_overcall(player, i, j, k, folded);
         }
         let q = self.overcall_frequency(i, j, k);
         if q > 0.0 {
@@ -558,11 +745,24 @@ impl<'a> ThresholdSolver<'a> {
 
         for i in 0..n {
             self.push[i] = round_half_up(self.push_avg[i]);
+            let mut changed = false;
             for jj in 0..self.call[i].len() {
-                self.call[i][jj] = round_half_up(self.call_avg[i][jj]);
+                let call = round_half_up(self.call_avg[i][jj]);
+                changed |= call != self.call[i][jj];
+                self.call[i][jj] = call;
+                let mut over_changed = false;
                 for kk in 0..self.over[i][jj].len() {
-                    self.over[i][jj][kk] = round_half_up(self.over_avg[i][jj][kk]);
+                    let over = round_half_up(self.over_avg[i][jj][kk]);
+                    over_changed |= over != self.over[i][jj][kk];
+                    self.over[i][jj][kk] = over;
                 }
+                if over_changed {
+                    self.over_version[i * n + i + 1 + jj] += 1;
+                }
+                changed |= over_changed;
+            }
+            if changed {
+                self.row_version[i] += 1;
             }
         }
         self.iteration += 1;
@@ -613,6 +813,8 @@ pub struct Calculator {
     /// [`crate::interrupt`] watch), and the error it ends with.
     stop: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
     stopped: &'static str,
+    /// Next hands valued when first met, or breadth first ([`FgsMode`]).
+    mode: FgsMode,
 }
 
 impl Calculator {
@@ -633,6 +835,7 @@ impl Calculator {
             cache: (0..=depth).map(|_| Mutex::new(HashMap::new())).collect(),
             stop: STOP.with(|stop| stop.borrow().clone()).or_else(crate::interrupt::flag),
             stopped: if STOP.with(|stop| stop.borrow().is_some()) { STOPPED } else { crate::interrupt::STOPPED },
+            mode: mode(),
         })
     }
 
@@ -661,6 +864,69 @@ impl Calculator {
         })
     }
 
+    /// [`Self::end_equities`] in the default mode on one thread: the end states valued by ICM are
+    /// valued together ([`crate::equity::icm_many`]), the others from the next hands (valued
+    /// before, breadth first). The same numbers to the last bit.
+    fn end_equities_batched(&self, setup: &HandSetup, depth: usize, bounty: Option<&Bounty>) -> Result<EndEquities, String> {
+        let n = setup.players();
+        let sets = all_in_sets(n);
+        // Per set: (prizes and bounties won, next seating, value of the next hand or the
+        // number of its ICM valuation).
+        enum Next {
+            Value(Vec<f64>),
+            Icm(usize),
+        }
+        let mut settled: Vec<Vec<(Vec<f64>, crate::equity::NextHand, Next)>> = Vec::with_capacity(sets.len());
+        let mut icm_stacks: Vec<Vec<f64>> = Vec::new();
+        let mut icm_pools: Vec<(Vec<i64>, Option<Bounty>)> = Vec::new();
+        for set in &sets {
+            let states = end_states_of(&all_in_state(setup, set), None, &[]);
+            let mut row = Vec::with_capacity(states.len());
+            for end in &states {
+                let simulate = depth < self.depth && !end.split && (depth < self.depth_3way || end.contestants < 3);
+                let (out, next, next_bounty) = settle_start(&self.payouts, setup, end, bounty);
+                let value = if simulate {
+                    Next::Value(self.value(&next.stacks, next.skip_sb, depth + 1, next_bounty.as_ref())?)
+                } else {
+                    icm_stacks.push(crate::equity::to_chips(&next.stacks));
+                    icm_pools.push((next.stacks.clone(), next_bounty));
+                    Next::Icm(icm_stacks.len() - 1)
+                };
+                row.push((out, next, value));
+            }
+            settled.push(row);
+        }
+        let mut icm = crate::equity::icm_many(&icm_stacks, &self.payouts);
+        for (values, (stacks, bounty)) in icm.iter_mut().zip(&icm_pools) {
+            add_bounty_pool(values, stacks, bounty.as_ref());
+        }
+        let mut end = EndEquities {
+            one: Vec::new(),
+            two: (0..n).map(|_| Vec::new()).collect(),
+            three: (0..n).map(|i| (i + 1..n).map(|_| Vec::new()).collect()).collect(),
+        };
+        for (set, row) in sets.iter().zip(settled) {
+            let mut by_player = vec![vec![0.0; row.len()]; n];
+            for (outcome, (mut out, next, value)) in row.into_iter().enumerate() {
+                let survivors = match &value {
+                    Next::Value(v) => v,
+                    Next::Icm(k) => &icm[*k],
+                };
+                settle_finish(&mut out, &next, survivors);
+                for (p, e) in out.into_iter().enumerate() {
+                    by_player[p][outcome] = e;
+                }
+            }
+            match set[..] {
+                [_] => end.one.push(by_player),
+                [i, _] => end.two[i].push(by_player),
+                [i, j, _] => end.three[i][j - i - 1].push(by_player),
+                _ => unreachable!(),
+            }
+        }
+        Ok(end)
+    }
+
     /// Equities of every end state of a hand at `depth` in which one, two or three players are
     /// all-in (`qT`, and `DirectEndEquitySource` when nothing is simulated).
     fn end_equities(&self, setup: &HandSetup, depth: usize, bounty: Option<&Bounty>, parallel: bool) -> Result<EndEquities, String> {
@@ -675,17 +941,7 @@ impl Calculator {
             }
             Ok(by_player)
         };
-        // Every set of one, two or three players being all-in.
-        let mut sets: Vec<Vec<usize>> = Vec::new();
-        for i in 0..n {
-            sets.push(vec![i]);
-            for j in i + 1..n {
-                sets.push(vec![i, j]);
-                for k in j + 1..n {
-                    sets.push(vec![i, j, k]);
-                }
-            }
-        }
+        let sets = all_in_sets(n);
         // The hands right after the one being solved are worked on in
         // parallel; each result is a pure function of its inputs, so the
         // outcome does not depend on the number of threads.
@@ -727,12 +983,7 @@ impl Calculator {
         Ok(end)
     }
 
-    /// Equity of each player before a hand at `depth` (`kX.a(kG, ld)`).
-    pub fn value(&self, stacks: &[i64], skip_sb: bool, depth: usize, bounty: Option<&Bounty>) -> Result<Vec<f64>, String> {
-        let n = stacks.len();
-        if n <= 1 || depth > self.depth {
-            return Ok(icm_value(&self.payouts, stacks, bounty));
-        }
+    fn cache_key(stacks: &[i64], skip_sb: bool, bounty: Option<&Bounty>) -> CacheKey {
         let bounty_key = match bounty {
             None => Vec::new(),
             Some(Bounty::Knockout(amount)) => vec![amount.to_bits()],
@@ -740,11 +991,46 @@ impl Calculator {
                 bounties.iter().chain([factor]).map(|b| b.to_bits()).collect()
             }
         };
-        let key = (stacks.to_vec(), skip_sb, bounty_key);
+        (stacks.to_vec(), skip_sb, bounty_key)
+    }
+
+    fn stopped(&self) -> bool {
+        self.stop.as_ref().is_some_and(|stop| stop.load(std::sync::atomic::Ordering::Relaxed))
+    }
+
+    /// Equity of each player before a hand at `depth` (`kX.a(kG, ld)`).
+    pub fn value(&self, stacks: &[i64], skip_sb: bool, depth: usize, bounty: Option<&Bounty>) -> Result<Vec<f64>, String> {
+        let n = stacks.len();
+        if n <= 1 || depth > self.depth {
+            return Ok(icm_value(&self.payouts, stacks, bounty));
+        }
+        let key = Self::cache_key(stacks, skip_sb, bounty);
         if let Some(hit) = self.cache[depth].lock().unwrap().get(&key) {
             return Ok(hit.clone());
         }
-        if self.stop.as_ref().is_some_and(|stop| stop.load(std::sync::atomic::Ordering::Relaxed)) {
+        if self.mode == FgsMode::Batched && depth < self.depth && !IN_BATCH.with(|b| b.get()) {
+            // Every hand this one leads to, valued level by level from the last depth up; then
+            // this hand is valued below exactly as without batching, every next hand at hand.
+            self.prepare(vec![Item { stacks: stacks.to_vec(), skip_sb, bounty: bounty.cloned() }], depth);
+            if let Some(hit) = self.cache[depth].lock().unwrap().get(&key) {
+                return Ok(hit.clone());
+            }
+        }
+        self.solve(stacks, skip_sb, depth, bounty, depth == 1, key)
+    }
+
+    /// Values the hand (not in the cache) and remembers it.
+    fn solve(
+        &self,
+        stacks: &[i64],
+        skip_sb: bool,
+        depth: usize,
+        bounty: Option<&Bounty>,
+        parallel: bool,
+        key: CacheKey,
+    ) -> Result<Vec<f64>, String> {
+        let n = stacks.len();
+        if self.stopped() {
             // Looked at on every thread: the hands after the first are valued in parallel, on
             // threads the watch of the calculation's own thread does not reach. Deep depths
             // (up to 20) can take long.
@@ -754,8 +1040,15 @@ impl Calculator {
         crate::interrupt::check()?;
 
         let setup = self.setup_at(depth, stacks, skip_sb);
-        let end = self.end_equities(&setup, depth, bounty, depth == 1)?;
+        let end = if self.mode == FgsMode::Batched && !parallel {
+            self.end_equities_batched(&setup, depth, bounty)?
+        } else {
+            self.end_equities(&setup, depth, bounty, parallel)?
+        };
         let mut solver = ThresholdSolver::new(&setup, end, tables()?);
+        if self.mode == FgsMode::Batched {
+            solver = solver.with_memo();
+        }
         for _ in 0..if depth <= 1 { 200 } else { 50 } {
             solver.iterate();
         }
@@ -772,6 +1065,208 @@ impl Calculator {
         self.cache[depth].lock().unwrap().insert(key, values.clone());
         Ok(values)
     }
+
+    /// The hands that follow the ends of a hand at `depth` and are simulated (at `depth + 1`).
+    fn next_items(&self, setup: &HandSetup, depth: usize, ends: &[EndState], bounty: Option<&Bounty>, out: &mut Vec<Item>) {
+        for end in ends {
+            let simulate = depth < self.depth && !end.split && (depth < self.depth_3way || end.contestants < 3);
+            if !simulate {
+                continue;
+            }
+            let _ = settle_hand(&self.payouts, setup, end, bounty, &mut |next, bounty| {
+                if next.stacks.len() > 1 {
+                    out.push(Item { stacks: next.stacks.clone(), skip_sb: next.skip_sb, bounty: bounty.cloned() });
+                }
+                Ok(vec![0.0; next.stacks.len()])
+            });
+        }
+    }
+
+    /// The hands that follow the hand `item` at `depth` ([`Self::end_equities`]'s end states).
+    fn children(&self, item: &Item, depth: usize) -> Vec<Item> {
+        let setup = self.setup_at(depth, &item.stacks, item.skip_sb);
+        let mut out = Vec::new();
+        for set in all_in_sets(setup.players()) {
+            let states = end_states_of(&all_in_state(&setup, &set), None, &[]);
+            self.next_items(&setup, depth, &states, item.bounty.as_ref(), &mut out);
+        }
+        out
+    }
+
+    /// Values, before the ends of a tree for `setup` are valued at depth 0, every hand they lead
+    /// to ([`Self::prepare`]). Only where and in which order the work is done changes.
+    pub fn prepare_ends(&self, setup: &HandSetup, ends: &[EndState], bounty: Option<&Bounty>) {
+        if self.mode != FgsMode::Batched || self.depth == 0 {
+            return;
+        }
+        let mut roots = Vec::new();
+        self.next_items(setup, 0, ends, bounty, &mut roots);
+        self.prepare(roots, 1);
+    }
+
+    /// Breadth-first valuation (`THETA_FGS` unset or `batched`): the different hands at each depth
+    /// below `roots` are collected level by level, then valued from the last depth up, each level
+    /// as one batch on every thread allowed, so that a hand is valued once, with all the hands it
+    /// leads to already known. Each value is the one [`Self::value`] computes for that hand (the
+    /// same code on the same inputs), so the results are identical to the last bit. On a failure
+    /// (or a stop) it gives up quietly: the hands not valued are then valued as they are met,
+    /// which reports the failure.
+    fn prepare(&self, roots: Vec<Item>, depth: usize) {
+        if depth == 0 || depth > self.depth || roots.is_empty() {
+            return;
+        }
+        let before = IN_BATCH.with(|b| b.replace(true));
+        let threads = crate::resources::threads();
+        // levels[l]: the hands at depth `depth + l` not valued yet.
+        let mut levels: Vec<Vec<Item>> = Vec::new();
+        let mut current = self.distinct(roots, depth);
+        let mut d = depth;
+        loop {
+            let last = d == self.depth || current.is_empty();
+            let next = if last {
+                Vec::new()
+            } else {
+                let found = parallel_map(&current, threads, |item| self.children(item, d));
+                self.distinct(found.into_iter().flatten().collect(), d + 1)
+            };
+            levels.push(current);
+            if last || self.stopped() {
+                break;
+            }
+            current = next;
+            d += 1;
+        }
+        let failed = std::sync::atomic::AtomicBool::new(false);
+        for (l, items) in levels.iter().enumerate().rev() {
+            let d = depth + l;
+            if failed.load(std::sync::atomic::Ordering::Relaxed) {
+                break;
+            }
+            let solve = |item: &Item, parallel: bool| {
+                if failed.load(std::sync::atomic::Ordering::Relaxed) || self.stopped() {
+                    failed.store(true, std::sync::atomic::Ordering::Relaxed);
+                    return;
+                }
+                let key = Self::cache_key(&item.stacks, item.skip_sb, item.bounty.as_ref());
+                if self.solve(&item.stacks, item.skip_sb, d, item.bounty.as_ref(), parallel, key).is_err() {
+                    failed.store(true, std::sync::atomic::Ordering::Relaxed);
+                }
+            };
+            if items.len() * 2 <= threads {
+                // Few hands: one after the other, each with the threads of its end states.
+                for item in items {
+                    solve(item, true);
+                }
+            } else {
+                parallel_map(items, threads, |item| solve(item, false));
+            }
+        }
+        IN_BATCH.with(|b| b.set(before));
+    }
+
+    /// `items` once each, without those already valued at `depth`.
+    fn distinct(&self, items: Vec<Item>, depth: usize) -> Vec<Item> {
+        let cache = self.cache[depth].lock().unwrap();
+        let mut seen = std::collections::HashSet::new();
+        items
+            .into_iter()
+            .filter(|item| {
+                let key = Self::cache_key(&item.stacks, item.skip_sb, item.bounty.as_ref());
+                !cache.contains_key(&key) && seen.insert(key)
+            })
+            .collect()
+    }
+}
+
+/// Every set of one, two or three players being all-in, in the order [`Calculator::end_equities`] values them.
+fn all_in_sets(n: usize) -> Vec<Vec<usize>> {
+    let mut sets: Vec<Vec<usize>> = Vec::new();
+    for i in 0..n {
+        sets.push(vec![i]);
+        for j in i + 1..n {
+            sets.push(vec![i, j]);
+            for k in j + 1..n {
+                sets.push(vec![i, j, k]);
+            }
+        }
+    }
+    sets
+}
+
+/// A hand to value: stacks in seat order, dead small blind, bounties.
+struct Item {
+    stacks: Vec<i64>,
+    skip_sb: bool,
+    bounty: Option<Bounty>,
+}
+
+/// `f` over `items` on up to `threads` threads (each a worker with a budget of one), results in
+/// the order of `items`. Small chunks, taken as threads come free: the costs differ.
+fn parallel_map<T: Sync, R: Send>(items: &[T], threads: usize, f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    let threads = threads.min(items.len());
+    if threads <= 1 {
+        return crate::resources::as_worker(|| items.iter().map(&f).collect());
+    }
+    let chunk = (items.len() / (threads * 16)).clamp(1, 64);
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let parts: Vec<Vec<(usize, R)>> = std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..threads)
+            .map(|_| {
+                scope.spawn(|| {
+                    crate::resources::as_worker(|| {
+                        let before = IN_BATCH.with(|b| b.replace(true));
+                        let mut done = Vec::new();
+                        loop {
+                            let first = next.fetch_add(chunk, std::sync::atomic::Ordering::Relaxed);
+                            if first >= items.len() {
+                                break;
+                            }
+                            for i in first..(first + chunk).min(items.len()) {
+                                done.push((i, f(&items[i])));
+                            }
+                        }
+                        IN_BATCH.with(|b| b.set(before));
+                        done
+                    })
+                })
+            })
+            .collect();
+        handles.into_iter().map(|h| h.join().expect("an FGS worker panicked")).collect()
+    });
+    let mut out: Vec<Option<R>> = (0..items.len()).map(|_| None).collect();
+    for (i, r) in parts.into_iter().flatten() {
+        out[i] = Some(r);
+    }
+    out.into_iter().map(|r| r.expect("every item was done")).collect()
+}
+
+/// How the next hands are valued: `THETA_FGS=classic` values each one when it is first met
+/// (recursively, as HRC does); the default (`batched`) values them breadth first
+/// ([`Calculator::prepare`]). Both give the same values to the last bit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FgsMode {
+    Classic,
+    Batched,
+}
+
+thread_local! {
+    static MODE: std::cell::Cell<Option<FgsMode>> = const { std::cell::Cell::new(None) };
+    /// Set while a breadth-first valuation runs on this thread (or this is one of its workers).
+    static IN_BATCH: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Sets the mode of the calculators made on this thread from now on (None: `THETA_FGS`); returns
+/// the setting before. For tests and comparisons.
+pub fn set_mode(mode: Option<FgsMode>) -> Option<FgsMode> {
+    MODE.with(|m| m.replace(mode))
+}
+
+/// The mode a calculator made now on this thread gets.
+pub fn mode() -> FgsMode {
+    MODE.with(|m| m.get()).unwrap_or_else(|| match std::env::var("THETA_FGS").as_deref() {
+        Ok("classic") => FgsMode::Classic,
+        _ => FgsMode::Batched,
+    })
 }
 
 #[cfg(test)]

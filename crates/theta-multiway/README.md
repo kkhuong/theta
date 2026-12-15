@@ -134,6 +134,27 @@ wall time on a loaded machine is longer. A real solve is refused before allocati
 - `convergence[]`: max gain per check; `iterations`, `seconds`, `cpu_seconds`, `memory_mb`,
   `action_nodes`, `terminals`, `evaluator`, `algorithm`.
 
+## Saving (`.theta`)
+
+`"save": "spot.theta"` writes theta's native save after the solve (`src/save.rs`; the same container as the
+preflop and heads-up `.theta` files, header flag 2, meta `"kind": "multiway"`): the arguments the game was solved
+from (`settings`: board, players and ranges, bets, caps, rake, payoff model, locks; theta-api adds its own keys such as
+`cash` and `bunching`, passed as `save_settings`), then every decision in `tree::walk` order with its path, player,
+actions and hands, its regrets and strategy sums (f32, or the 16-bit storage as it is: both exact), predictive-CFR+
+regrets if any, and its lock; zstd-compressed in 1 MB chunks of byte planes, with an index. `"save_precision":
+"strategy16"` keeps only each decision's average strategy in 16 bits (for viewing; installing it sets the strategy
+sums to it and the regrets to zero).
+
+`"load": "spot.theta"` (with the file's own arguments) builds the game, checks that every decision has the same path
+and shape (a suit-isomorphic tree is stored as built: the same arguments rebuild the same reduced tree), installs the
+numbers and the iteration count, then iterates up to `iterations` (the total): the same strategies, values and gains
+as the solve that wrote it, bit for bit, and solving on gives what solving on in memory gives. From Rust:
+`save::save(game, settings, writer, options)`, `save::install(game, reader)`, `save::Index::read` (meta, paths,
+`settings()`, `iteration()`), `save::file_kind(path)` (0 preflop, 1 heads-up, 2 multiway). theta-api:
+`postflop_solve_multiway` with `save` / `save_precision`, and `postflop_load_multiway {file, iterations: more,
+lines, hand_evs, save}` (docs/USAGE.md section 10). Tests: `tests/save.rs` (f32, 16-bit storage, a lock, an
+isomorphic turn that also solves on, strategy16 within 1e-3, a file of other settings refused).
+
 ## Algorithm and why
 
 **Full-traversal vector CFR (Discounted CFR, alternating updates)**, the same family as the HU engine
@@ -260,7 +281,7 @@ interface takes it through `solve_with(args, Some(&|g| ...))` (theta-api). MCCFR
 - 4-way: chip EV river spots with wide ranges are practical (`results/multiway_2026-12-14.md`, river_limp4);
   turn trees cost ~45x that; 4-way ICM uses the brute-force showdown (small ranges only).
 
-## Tests (`tests/correctness.rs`)
+## Tests (`tests/correctness.rs`, `tests/save.rs`)
 
 - the fast (chip EV), semi-separable and folded-traverser (ICM, PKO) and general evaluators equal brute force at
   every terminal of a river tree with side pots and random reaches;

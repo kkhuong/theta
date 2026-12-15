@@ -610,6 +610,7 @@ pub fn subtree_from(a: SubtreeFromArgs) -> Result<Output, String> {
         threads: a.threads,
         memory_mb: None,
         sampling: a.sampling,
+        runouts: None,
         rng_state: a.rng_state,
         seed: a.seed,
         max_active: Some(max_active),

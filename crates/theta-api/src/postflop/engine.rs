@@ -70,7 +70,10 @@ impl Engine {
                     .unwrap_or_else(|| "no message".into());
                 let first = line.split_whitespace().next().unwrap_or("").to_string();
                 self.broken = Some(format!("{first}: {detail}"));
-                Err(format!("the engine cannot do \"{first}\" yet: {detail}"))
+                let shown = if std::env::var_os("THETA_DEBUG").is_some() { format!(" [{detail}]") } else { String::new() };
+                Err(format!(
+                    "\"{first}\" is not supported in this state (PioSOLVER itself crashes here); start a new spot.{shown}"
+                ))
             }
         }
     }
@@ -251,6 +254,11 @@ impl Engine {
         self.game(|g| g.rake_folds = on)
     }
 
+    /// The fast kernel's CFR variant and pruning (theta-postflop `kernel`) for the built game.
+    pub fn set_kernel_options(&self, o: tp::kernel::KernelOptions) -> Result<(), String> {
+        self.game(|g| g.set_kernel_options(o))
+    }
+
     /// The bunching weights (theta-postflop's `bunching`) on the built game (fast kernel).
     pub fn set_bunching(&self, b: &tp::bunching::Bunching) -> Result<(), String> {
         self.game(|g| g.set_bunching(b))?
@@ -422,5 +430,71 @@ impl Engine {
             let (eq, w) = theta_upi::eq_node_rows(&planes[player], &planes[1 - player], &board, &mask);
             Ok(vec![eq.iter().map(|&x| x as f64).collect(), w.iter().map(|&x| x as f64).collect()])
         })?
+    }
+}
+
+// ------------------------------------------------------------ the GPU (feature `gpu`, macOS)
+//
+// theta-postflop's Metal loop (`gpu::GpuSolver`): the same DCFR as `Game::iterate` on the GPU,
+// for trees without locks or 16-bit storage (chip EV or payoff tables, exact bunching);
+// `gpu_iterate` runs n iterations there and writes the strategy sums back into the `Game`, so
+// every reader (exploitability, nodes, save) sees them; `gpu_finish` puts the regrets back. The
+// GPU's buffers are shared (unified) memory filled straight from the game's nodes, with no
+// intermediate copy (results/finish_2026-12-14.md: freeing the game's regrets while the GPU
+// holds them was tried and gave no lower RSS, so the game keeps them).
+
+/// The GPU solver of a run (a stand-in without the feature: never constructed).
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+pub(crate) type Gpu = tp::gpu::GpuSolver;
+#[cfg(not(all(feature = "gpu", target_os = "macos")))]
+pub(crate) enum Gpu {}
+
+/// Whether this build has the GPU path and the machine a Metal device.
+pub(crate) fn gpu_built() -> bool {
+    cfg!(all(feature = "gpu", target_os = "macos"))
+}
+
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+pub(crate) fn gpu_available() -> bool {
+    tp::gpu::GpuSolver::available()
+}
+#[cfg(not(all(feature = "gpu", target_os = "macos")))]
+pub(crate) fn gpu_available() -> bool {
+    false
+}
+
+impl Engine {
+    /// Puts the built game on the GPU (an isomorphic tree is expanded first); an error says why
+    /// it cannot run there (payoff tables, locks, bunching, 16-bit storage, no Metal device).
+    #[cfg(all(feature = "gpu", target_os = "macos"))]
+    pub fn gpu_start(&self) -> Result<Gpu, String> {
+        self.game(tp::gpu::GpuSolver::new)?
+    }
+    #[cfg(not(all(feature = "gpu", target_os = "macos")))]
+    pub fn gpu_start(&self) -> Result<Gpu, String> {
+        Err("this theta was built without the GPU (cargo build --features gpu, macOS)".into())
+    }
+
+    /// `n` iterations on the GPU, then the regrets and strategy sums back into the game.
+    /// `n` iterations on the GPU, then the strategy sums into the game (for the readers).
+    #[cfg(all(feature = "gpu", target_os = "macos"))]
+    pub fn gpu_iterate(&self, gpu: &mut Gpu, n: u64) -> Result<(), String> {
+        gpu.iterate(n as u32);
+        self.game(|g| gpu.sync_strategy_sums(g))
+    }
+    #[cfg(not(all(feature = "gpu", target_os = "macos")))]
+    pub fn gpu_iterate(&self, gpu: &mut Gpu, _n: u64) -> Result<(), String> {
+        match *gpu {}
+    }
+
+    /// The end of a GPU run: the regrets back into the game (it can then iterate on the CPU,
+    /// be locked or saved).
+    #[cfg(all(feature = "gpu", target_os = "macos"))]
+    pub fn gpu_finish(&self, gpu: Gpu) -> Result<(), String> {
+        self.game(|g| gpu.finish(g))
+    }
+    #[cfg(not(all(feature = "gpu", target_os = "macos")))]
+    pub fn gpu_finish(&self, gpu: Gpu) -> Result<(), String> {
+        match gpu {}
     }
 }

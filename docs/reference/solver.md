@@ -62,6 +62,30 @@ depth 10. Nothing is capped: a job (or the GUI's run) is cancelled as any other,
 simulation stops at its next future hand on every thread (the hands after the first are valued
 in parallel; the cancel flag of the calculation reaches them, `theta_core::interrupt::flag`).
 
+**FGS order of work** (`theta_core::fgs::FgsMode`). HRC values a hand's end states by recursively solving the next
+hands, remembering each. By default theta works breadth first instead (`Calculator::prepare`): starting from the ends
+of the tree being built (or the hand asked about), it collects every different hand at depth 1, then every
+different hand those lead to at depth 2, and so on to the last depth; then it values the last depth as one batch on
+every thread, then the depth above (whose next hands are now all known), up to depth 1. Each hand is valued by the
+same code on the same inputs as in the recursion, so the values are identical to the last bit; only where and in
+which order the work runs changes. Within a hand, the threshold solver remembers `after_push(player, i, 0)` per
+push threshold while the call and overcall thresholds of row `i` are unchanged, and `after_call(player, i, j, 0)` per
+push and call threshold while the overcall thresholds after `i`, `j` are unchanged (a version per row, bumped when
+a rounded threshold changes); the chains "this seat calls with probability q, else the next one" are walked from
+their end in a loop (the same operations as the recursion), and the end-state equities sit in flat arrays. The end
+states valued by ICM are valued 8 at a time with one lane per hand (`equity::icm_many`, each lane doing the
+operations of `equity::icm` in the same order). `equity::icm` itself visits each subset once in increasing order and
+sums the stacks outside a subset by a recursion over subsets that adds them in seat order, as the original summed
+them. `THETA_FGS=classic`, `THETA_ICM=classic` and `THETA_ENDS=classic` select the previous order of work;
+`crates/theta-core/tests/fgs_batch.rs` checks both give the same bits (3 to 9 players, depths 1 to 3, knockout and
+progressive bounties, next level, dead small blind, moving button), and the HRC fixtures pass in HRC mode.
+DE-ICM works out its field (the other tables) with 4 quadrature nodes side by side, and values the ends of a tree 4
+tables at a time (`mtt_de::equities_many`), again with each lane's operations in the original order.
+
+A GPU (Metal) path was considered and left out: Metal has no double precision, and running the threshold solver's
+sums, or just storing the ICM values, in single precision moved solved FGS strategies by up to 0.2-0.5 for single
+hand classes (results/batch_2026-12-14.md), where Kevin's rule asks for identical strategies to 4 decimals.
+
 ## Data files
 
 The engine's tables live in `crates/theta-core/data/` and ship with theta. A normal build compiles
@@ -215,6 +239,32 @@ turn and river), a number or `flop,turn,river` picks other sizes of HRC's precom
 abstractions, and `classes` is a stand-in that needs no data files: the bucket is the preflop
 hand class whatever the board, which is crude. Runs with HRC's abstractions are compared with
 HRC in the same way and are identical too.
+
+**Several runouts per showdown** (`runouts`, theta's own; `theta_core::mc::runouts`). A deal's value at a
+showdown depends on board cards that no decision on the way saw: all five after an all-in before the flop, the turn
+and river of a pot the tree checks down from the flop. Those cards are pure noise for every regret on the line (an
+all-in call swings by about half the pot on the board alone). With `runouts: k` such a showdown is valued at the
+mean over the dealt board and `k - 1` more boards that keep the cards seen so far and draw the rest from the cards
+nobody holds (folded hands included, so card removal stays exact). That is the same expectation (unbiased: a
+Rao-Blackwellised estimate of the showdown value with `k` samples instead of one) with the board's share of the
+variance divided by `k`. The extra boards come from a generator of their own, once per deal and street, and are
+shared by every showdown of that deal; a strength is evaluated only for the players of a showdown that needs it.
+The main generator deals what it dealt before, so `threads: 1` with a seed stays repeatable, and one thread of the
+parallel run is the sequential run (`crates/theta-core/tests/fixed_mc_runouts.rs`). HRC mode and postflop
+calculations (a given board, ranges) always play one runout: HRC's sampler to the bit
+(`tests/mc_runouts_hrc.rs`). Default 8 outside HRC mode (`nash` `runouts`, CLI `--runouts`). Measured
+(`results/mc_cache_2026-12-14.md`): 6-max 10bb push/fold against the exact enumerated answer, 8 runouts at 3M deals
+are as close as 1 runout at 10M (about 3x fewer deals, 2x less time); 6-max 20bb with Octopi's tree and postflop
+betting against a 40M-deal reference, about 1.75x fewer deals (1.5x less time); the 8-max 20bb Octopi benchmark
+against 100M-deal references (with 1 and with 8 runouts), 1.9x fewer deals at 10M and 1.45x at 30M (1.5x and 1.2x less
+time), the key frequencies as stable across seeds at 10M deals as with 1 runout at 30M. A deal costs 15-50% more CPU (more where more pots are all-in before the flop).
+
+Considered and not taken: action-dependent baselines (VR-MCCFR, Schmid et al. 2019; Davis et al. 2020) need a
+baseline per node, bucket and action (as much memory again as the regrets, 1 GB on the 8-max tree) and HRC's update
+already values every action of the updating player's decisions on the line, so the term they remove (sampled
+opponent actions) is the smaller one here; stratified or antithetic hole-card deals help only the chance part of
+one seat's hand while the regrets of all eight seats are updated from one deal; exact class equity tables
+(`2wh`/`3wh`) would ignore the dead cards of folded hands that the sampled deal has.
 
 **Locked actions.** `--lock 'DECISION|ACTION|RANGE'` works in this engine too (HRC `my`): the
 action's frequency is fixed per hand class and regret matching shares out the rest. The range

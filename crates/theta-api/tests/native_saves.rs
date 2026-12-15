@@ -104,3 +104,36 @@ fn postflop_spot_as_theta_and_cfr() {
     }
     let _ = std::fs::remove_dir_all(&d);
 }
+
+/// A multiway game saved by postflop_solve_multiway (with bunching and a cash preset, which only
+/// theta-api knows) opens with postflop_load_multiway: same values and strategies, and solves on.
+#[test]
+fn multiway_game_as_theta() {
+    let d = dir("multiway");
+    let file = d.join("three.theta").to_string_lossy().into_owned();
+    let spot = json!({
+        "board": "Kc Qd 7h 4s 2c", "pot": 30,
+        "players": [
+            {"name": "BB", "stack": 100, "range": "KK,QQ,77,AK,AQ,KQ,QJs,JTs,65s,A5s,K7s,T9s"},
+            {"name": "CO", "stack": 100, "range": "AA,KK,44,AK,KQ,KJ,QT,98s,87s,A2s,Q7s"},
+            {"name": "BTN", "stack": 100, "range": "QQ,TT,22,AQ,KJ,QJ,JT,76s,54s,A4s,K4s,AJo"},
+        ],
+        "bets": {"bet": [50], "raise": [], "allin": true}, "iterations": 40, "check_every": 1000, "threads": 2,
+        "cash": "wa-1-3", "lines": ["x-x"],
+        "bunching": {"default": "8max", "in_pot": ["CO", "BTN", "BB"], "depth_bb": 40},
+        "save": file,
+    });
+    let solved = call("postflop_solve_multiway", spot);
+    assert_eq!(solved["saved"]["kind"], "multiway", "{}", solved["saved"]);
+    let loaded = call("postflop_load_multiway", json!({"file": file, "lines": ["x-x"]}));
+    for k in ["players", "nodes", "lines", "iterations"] {
+        assert_eq!(solved[k], loaded[k], "{k}");
+    }
+    assert_eq!(loaded["spot"]["cash"], "wa-1-3");
+    assert!(loaded["bunching"].is_object(), "bunching is rebuilt from the file");
+    let more = call("postflop_load_multiway", json!({"file": file, "iterations": 10}));
+    assert_eq!(more["iterations"], 50);
+    // The heads-up loader names the right operation.
+    let e = theta_api::call("postflop_load", &json!({"file": file})).unwrap_err();
+    assert!(e.contains("postflop_load_multiway"), "{e}");
+}

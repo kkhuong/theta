@@ -13,9 +13,11 @@ pub mod pf_tables;
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 pub mod gpu;
 pub mod iso;
+pub mod kernel;
 pub mod pio_mem;
 pub mod range;
 pub mod save;
+pub mod simd;
 pub mod solver;
 pub mod tree;
 
