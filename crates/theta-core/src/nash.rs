@@ -1358,13 +1358,14 @@ impl TripleTask {
     }
 }
 
-/// Rows of a table task given out per piece of work.
-const TABLE_ROWS: usize = 13;
+/// Rows of a table task given out per piece of work: the whole task. Pieces of 13 rows (so that
+/// the threads would finish together) were measured on the 6-max nash benchmark and were not
+/// faster (results/pre_perf_2026-12-15/README.md).
+const TABLE_ROWS: usize = N;
 
-/// Computes the tasks on [`crate::resources::threads`] threads. Each task is independent, and so
-/// is each row of a table task, which is cut into pieces of [`TABLE_ROWS`] rows so that the
-/// threads finish together; every number is computed by the same code from the same inputs, so
-/// the result does not depend on the number of threads.
+/// Computes the tasks on [`crate::resources::threads`] threads. Each task is independent (and so
+/// is each row of a table task); every number is computed by the same code from the same inputs,
+/// so the result does not depend on the number of threads.
 fn run_tasks(tasks: &mut [Task], table: &preflop3::Table) {
     enum Work<'a> {
         Rows { delta: &'a [f64], other: &'a [f64], x0: usize, out: &'a mut [[f64; 13]] },
