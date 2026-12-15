@@ -37,13 +37,18 @@ use theta_postflop::pio_mem::decision_bytes;
 use theta_postflop::pio_mem::{hand_width, rebuild_extra, rebuild_flag, root_bytes, tree_bytes};
 use theta_postflop::range::Range;
 use theta_postflop::solver::{
-    average, original_pio_set_equal_tree, original_pio_set_strategy_hand, pio_cfr_set_equal_tree,
-    pio_cfr_set_strategy_hand,
+    average, original_pio_diff_lane_count, original_pio_line_quotient,
+    original_pio_set_equal_tree, original_pio_strategy_pp, pio_cfr_diff_lane_count,
+    pio_cfr_line_quotient, pio_cfr_strategy_pp, StrategyPpStop,
+    original_pio_set_strategy_hand,
+    pio_cfr_regret_share, pio_cfr_set_equal_tree, pio_cfr_set_strategy_hand,
     v4_action0_class_lanes,
     v4_diff_lane_count, v4_flop_turn_line_quotient, v4_install_build_payload, v4_lock_copy,
     v4_river_line_quotient, v4_set_equal_tree, v4_set_strategy_hand, v4_set_strategy_pack,
     v4_small_held,
-    v4l_set_equal_tree, v4l_set_strategy_pack,
+    v4l_action0_class_lanes, v4l_anchors_finite, v4l_diff_lane_count, v4l_line_quotient,
+    v4l_set_equal_tree,
+    v4l_set_strategy_pack,
     Game,
 };
 use theta_postflop::tree::{
@@ -1888,9 +1893,12 @@ impl Session {
     /// Both tokens call `0x14011d210` on the root. A decision whose child
     /// count is above 1 calls `0x14013b4f0` before any chance. Bit 31 with
     /// the other selector bits clear and a null payload loads `*(node)` at
-    /// `0x14018833f`. Any other flag arm of that fill is not the bit-31
-    /// tail. A count of at most 1 makes the fill return. With the v4
-    /// payload present a wider decision returns from `0x1401881a0`.
+    /// `0x14018833f`. Bit 30 with a null payload loads `*(node)` at
+    /// `0x1401980b8`. A count of at most 1 makes the fill return. With the
+    /// v4 payload present a wider decision returns from `0x1401881a0`.
+    /// With the v4_large payload present it returns from `0x140198040`.
+    /// Flag 0 returns from `0x140136040` and bit 15 from `0x140134660`.
+    /// Width 0 still returns before the payload load.
     /// `0x14011cb20` leaves only when the child-count word is 0. A
     /// nonzero count multiplies the zeroed `0x2970` planes by the
     /// expanded action and recurses on `*(node+0x10)`. Type 3 returns
@@ -1944,6 +1952,10 @@ impl Session {
         };
         match stop {
             SplitsStop::NullPayload => {
+                if flags & 0x4000_0000 != 0 {
+                    // Pio faults here (`*(node)` at `0x1401980b8`); theta answers with an error.
+                    return Err(V4L_NO_PLANE.into());
+                }
                 panic!("solve_all_splits loads null *(node) at 0x14018833f");
             }
             SplitsStop::StrategyFill => panic!("solve_all_splits calls 0x14013b4f0"),
@@ -1983,6 +1995,15 @@ impl Session {
     /// (`0x140089600` through `0x1402ca500`), which a hiros root does
     /// not take. The root does not call `0x1402cf960`. The `orq $8` is
     /// not kept.
+    ///
+    /// Flag 0 and bit 15 return from that fill. Width above 7 takes
+    /// `vmulps` of the zeroed reach by one loaded row and recurses at
+    /// `0x140088a86`. The sixth argument is 0, so the row is record 0.
+    /// `r:0` selects the check. A finite `strat_sum` (flag 0) or a finite
+    /// regret block (bit 15) keeps that product at +0, the same bits the
+    /// v4 path stores, and the check line still loads null `(node+8)+8`.
+    /// A non-finite store stays on the fill call. Bit 30 is not this
+    /// multiply.
     fn eliminate_path(&mut self, args: &[&str]) -> Result<String, String> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
@@ -2010,22 +2031,41 @@ impl Session {
             }
         };
         let flags = rebuild_flag(self.built_algorithm.unwrap_or(0));
-        let (actions, width, postflop, null_payload) = {
+        let (actions, width, postflop, null_payload, older_finite) = {
             let slot = self.game_lock();
             let g = slot.as_ref().expect("tree checked");
-            let (actions, width, postflop) = match &g.root {
-                Node::Action(a) => (
-                    a.actions.len(),
-                    hand_width(&a.board),
-                    a.board.len() >= 3,
-                ),
-                _ => (0, 0, false),
+            let (actions, width, postflop, older_finite) = match &g.root {
+                Node::Action(a) => {
+                    let actions = a.actions.len();
+                    let width = hand_width(&a.board);
+                    let postflop = a.board.len() >= 3;
+                    let rows = actions.saturating_mul(
+                        g.t.hands.get(a.player).map(|h| h.len()).unwrap_or(0),
+                    );
+                    let finite = |v: &[f32]| {
+                        rows > 0 && v.len() == rows && v.iter().all(|x| x.is_finite())
+                    };
+                    let older_finite = if postflop && width > 7 && actions > 1 {
+                        if flags & (0x8000 | 0x4000_0000 | 0x8000_0000) == 0 {
+                            finite(&a.strat_sum)
+                        } else if flags & 0x8000 != 0 && flags & 0xc000_0000 == 0 {
+                            finite(&a.regrets)
+                        } else {
+                            false
+                        }
+                    } else {
+                        false
+                    };
+                    (actions, width, postflop, older_finite)
+                }
+                _ => (0, 0, false, false),
             };
             (
                 actions,
                 width,
                 postflop,
                 g.root.payload_qword_is_null(flags),
+                older_finite,
             )
         };
         // `0x14013b4f0` on this root. Count at most 1 broadcasts and
@@ -2057,6 +2097,11 @@ impl Session {
                 panic!("eliminate_path loads null (node+8)+8 at 0x14007f5cb");
             }
             panic!("eliminate_path continues in 0x140088440 after 0x14013b4f0 returns");
+        }
+        // Flag 0 and bit 15. The zero reach times a finite loaded row is
+        // +0, and `r:0` still reaches the showdown load.
+        if older_finite && postflop {
+            panic!("eliminate_path loads null (node+8)+8 at 0x14007f5cb");
         }
         panic!("eliminate_path calls 0x14013b4f0");
     }
@@ -2275,7 +2320,10 @@ impl Session {
     /// 169 are the class line `%s:%.3g, `. A wider node whose v4 pack is
     /// present expands through `0x1401881a0` and prints action 0's lanes
     /// `0..168` with those names. `vcomiss` against 0 skips a zero or a
-    /// NaN. `0x1401ee520` prints every child. There is no `ok!`.
+    /// NaN. `0x1401ee520` prints every child. A zero `pio_cfr` block
+    /// prints `1/count` on action 0. `original_pio` copies source row 0,
+    /// so a zero front skips those names and a stored front prints it.
+    /// There is no `ok!`.
     fn print_all_strats(&self) -> Result<String, String> {
         if self.gate.state() == 1 {
             return Err(RUNNING.into());
@@ -2298,10 +2346,22 @@ impl Session {
         {
             panic!("print_all_strats loads null *(node) at 0x14018833f");
         }
+        // Bit 30 walks every decision. Count above 1 loads `*(node)` at
+        // `0x1401980b8`. Count at most 1 is the ones fill.
+        if flags & 0x4000_0000 != 0 {
+            if strat_tree_has_wide_action(&g.root) && tree_wide_payload_missing(&g.root, flags) {
+                // Pio faults here (`*(node)` at `0x1401980b8`); theta answers with an error.
+                return Err(V4L_NO_PLANE.into());
+            }
+            return Ok(print_v4l_strats(&g.root, &g.t.hands));
+        }
         if actions <= 1 && width != 0 {
             if strat_tree_has_wide_action(&g.root) {
                 if v4_selector(flags) && !tree_wide_payload_missing(&g.root, flags) {
                     return Ok(print_v4_strats(&g.root, &g.t.hands));
+                }
+                if flags & 0xc000_0000 == 0 {
+                    return Ok(print_fresh_strats(&g.root, flags, &g.t.hands));
                 }
                 panic!("print_all_strats loads null *(node) at 0x14018833f");
             }
@@ -2309,6 +2369,14 @@ impl Session {
         }
         if v4_selector(flags) && !g.root.payload_qword_is_null(flags) {
             return Ok(print_v4_strats(&g.root, &g.t.hands));
+        }
+        // Bit 15 is `0x140134660`. A zero sum stores `1/count` on every
+        // lane below the width. Bit 30 and bit 31 are the other tails.
+        // The remaining flag is `0x140136040`: action 0 is source row 0.
+        // A zero lane is skipped. The last action is `max(0, 1 - sum)`
+        // and this walk does not print it.
+        if flags & 0xc000_0000 == 0 {
+            return Ok(print_fresh_strats(&g.root, flags, &g.t.hands));
         }
         panic!("print_all_strats calls 0x14013b4f0");
     }
@@ -2321,6 +2389,8 @@ impl Session {
     /// `0x1401881a0`. A null payload faults at `0x14018833f`. A one-child
     /// root stores nothing, so those planes stay unread. A wide `auto`
     /// or `v4_small` root prints `%f` of the returned polynomial.
+    /// Bit 30 tail-jumps to `0x140198040`. A missing plane faults at
+    /// `0x1401980b8`. A present plane counts lanes in `0x1400b75c0`.
     fn show_diff_mult(&self) -> Result<String, String> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
@@ -2347,6 +2417,35 @@ impl Session {
                 }
             }
             panic!("show_diff_mult calls 0x1400b75c0 and 0x14003ee90");
+        }
+        if flags & 0x4000_0000 != 0 {
+            if actions > 1 && width != 0 && g.root.payload_qword_is_null(flags) {
+                // Pio faults here (`*(node)` at `0x1401980b8`); theta answers with an error.
+                return Err(V4L_NO_PLANE.into());
+            }
+            if let Node::Action(a) = &g.root {
+                if let Some(lanes) = v4l_diff_lane_count(a, &g.t.hands) {
+                    return Ok(printf_f(f64::from(diff_mult(lanes, diff_short_order(&g.root)))));
+                }
+            }
+        }
+        // Flag 0 returns from `0x140136040`. Streets 3 and 4 write every
+        // lane of the `0x14b8` row. Street 5 leaves the tail unstored.
+        if flags & (0x8000 | 0x4000_0000 | 0x8000_0000) == 0 {
+            if let Node::Action(a) = &g.root {
+                if let Some(lanes) = original_pio_diff_lane_count(a, &g.t.hands) {
+                    return Ok(printf_f(f64::from(diff_mult(lanes, diff_short_order(&g.root)))));
+                }
+            }
+        }
+        // Bit 15 returns from `0x140134660`. The same counter reads rows
+        // 0 and 1 of the share.
+        if flags & 0x8000 != 0 && flags & 0xc000_0000 == 0 {
+            if let Node::Action(a) = &g.root {
+                if let Some(lanes) = pio_cfr_diff_lane_count(a, &g.t.hands) {
+                    return Ok(printf_f(f64::from(diff_mult(lanes, diff_short_order(&g.root)))));
+                }
+            }
         }
         panic!("show_diff_mult calls 0x14003f530");
     }
@@ -2398,6 +2497,9 @@ impl Session {
     /// zeros, and divides by the root strategy dot. A wider flop or
     /// turn divides by the masked combo dot from `0x140003920`. A lower street
     /// of the tree makes `0x14003be60` take `0x14003bfa0`.
+    /// Bit 30 takes `0x140198040`. A missing plane faults at `0x1401980b8`.
+    /// A finite anchor keeps the reach at +0, so the print is `+0 / dot`
+    /// of that expand. A one-child root still divides by +0.
     fn calc_global_freq(&self, args: &[&str]) -> Result<String, String> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
@@ -2406,7 +2508,7 @@ impl Session {
             return Err(BAD_ARG.into());
         };
         let flags = rebuild_flag(self.built_algorithm.unwrap_or(0));
-        let (node_street, actions, width, null_payload, single_walk, wide_missing, line_q) = {
+        let (node_street, actions, width, null_payload, single_walk, wide_missing, line_q, v4l_q, v4l_finite, op_q, cfr_q) = {
             let slot = self.game_lock();
             let g = slot.as_ref().expect("tree checked");
             let node = match walk_node(&g.root, path) {
@@ -2425,6 +2527,26 @@ impl Session {
                 }
                 _ => None,
             };
+            let v4l_q = match &g.root {
+                Node::Action(a) => v4l_line_quotient(a, &g.t.hands),
+                _ => None,
+            };
+            let op_q = if flags & (0x8000 | 0x4000_0000 | 0x8000_0000) == 0 {
+                match &g.root {
+                    Node::Action(a) => original_pio_line_quotient(a, &g.t.hands),
+                    _ => None,
+                }
+            } else {
+                None
+            };
+            let cfr_q = if flags & 0x8000 != 0 && flags & 0xc000_0000 == 0 {
+                match &g.root {
+                    Node::Action(a) => pio_cfr_line_quotient(a, &g.t.hands),
+                    _ => None,
+                }
+            } else {
+                None
+            };
             (
                 pio_street(node),
                 actions,
@@ -2433,6 +2555,10 @@ impl Session {
                 !path_has_wide_action(&g.root, path),
                 path_wide_payload_missing(&g.root, path, flags),
                 line_q,
+                v4l_q,
+                path_v4l_expand_finite(&g.root, path),
+                op_q,
+                cfr_q,
             )
         };
         // `0x14013c9a0` calls `0x14013b4f0` on this root before the
@@ -2477,6 +2603,38 @@ impl Session {
             }
             panic!("calc_global_freq multiplies the returned row after 0x14013b4f0");
         }
+        // Bit 30's fill returns from `0x140198040`. The reach stays +0
+        // while every copied anchor is finite. The divisor is the same
+        // root dot. A missing plane faults at `0x1401980b8`.
+        if !single_walk && width != 0 && flags & 0x4000_0000 != 0 {
+            if wide_missing {
+                // Pio faults here (`*(node)` at `0x1401980b8`); theta answers with an error.
+                return Err(V4L_NO_PLANE.into());
+            }
+            if v4l_finite {
+                if let Some(q) = v4l_q {
+                    return freq_reply(q);
+                }
+                // Pio prints `nan` (+0 / +0) for a one-child root; theta answers with an error.
+                if actions == 1 {
+                    return Err(FREQ_UNDEFINED.into());
+                }
+            }
+        }
+        // Flag 0's fill returns from `0x140136040`. The reach stays +0.
+        // Streets 3 and 4 divide by the masked dot of that load.
+        if !single_walk && width != 0 && flags & (0x8000 | 0x4000_0000 | 0x8000_0000) == 0 {
+            if let Some(q) = op_q {
+                return freq_reply(q);
+            }
+        }
+        // Bit 15 returns from `0x140134660`. Streets 3 and 4 divide by
+        // the masked dot of that share.
+        if !single_walk && width != 0 && flags & 0x8000 != 0 && flags & 0xc000_0000 == 0 {
+            if let Some(q) = cfr_q {
+                return freq_reply(q);
+            }
+        }
         if node_street == 5 {
             panic!("calc_global_freq calls 0x1400128d0 on the river table");
         }
@@ -2512,7 +2670,9 @@ impl Session {
     /// sum by the gathered strategy dot. A flop or turn with two or
     /// more actions divides that same +0 by the masked combo dot.
     /// A fold or showdown on the path is type 3: `puts` `Incorrect line`
-    /// and `exit(1)`.
+    /// and `exit(1)`. Bit 30 takes `0x140198040`. A missing plane faults
+    /// at `0x1401980b8`. A finite anchor keeps the walker sum at +0, so
+    /// the print is that sum divided by the root dot.
     fn calc_line_freq(&self, args: &[&str]) -> Result<String, String> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
@@ -2521,7 +2681,7 @@ impl Session {
             return Err(BAD_ARG.into());
         };
         let flags = rebuild_flag(self.built_algorithm.unwrap_or(0));
-        let (actions, width, street, null_payload, walk, wide_missing, line_q) = {
+        let (actions, width, street, null_payload, walk, wide_missing, line_q, v4l_q, v4l_finite, op_q, cfr_q) = {
             let slot = self.game_lock();
             let g = slot.as_ref().expect("tree checked");
             if walk_node(&g.root, path).is_err() {
@@ -2538,6 +2698,26 @@ impl Session {
                 }
                 _ => None,
             };
+            let v4l_q = match &g.root {
+                Node::Action(a) => v4l_line_quotient(a, &g.t.hands),
+                _ => None,
+            };
+            let op_q = if flags & (0x8000 | 0x4000_0000 | 0x8000_0000) == 0 {
+                match &g.root {
+                    Node::Action(a) => original_pio_line_quotient(a, &g.t.hands),
+                    _ => None,
+                }
+            } else {
+                None
+            };
+            let cfr_q = if flags & 0x8000 != 0 && flags & 0xc000_0000 == 0 {
+                match &g.root {
+                    Node::Action(a) => pio_cfr_line_quotient(a, &g.t.hands),
+                    _ => None,
+                }
+            } else {
+                None
+            };
             (
                 actions,
                 width,
@@ -2546,6 +2726,10 @@ impl Session {
                 line_freq_walk(&g.root, path),
                 path_wide_payload_missing(&g.root, path, flags),
                 line_q,
+                v4l_q,
+                path_v4l_expand_finite(&g.root, path),
+                op_q,
+                cfr_q,
             )
         };
         // Clear action bit, then `0x14013b4f0` on the root. Count at
@@ -2576,6 +2760,21 @@ impl Session {
             }
             panic!("calc_line_freq multiplies at 0x14008e375 after 0x14013b4f0 returns");
         }
+        if walk == LineFreqWalk::Wide && width != 0 && flags & 0x4000_0000 != 0 {
+            if wide_missing {
+                // Pio faults here (`*(node)` at `0x1401980b8`); theta answers with an error.
+                return Err(V4L_NO_PLANE.into());
+            }
+            if v4l_finite {
+                if let Some(q) = v4l_q {
+                    return freq_reply(q);
+                }
+                // Pio prints `nan` (+0 / +0) for a one-child root; theta answers with an error.
+                if actions == 1 {
+                    return Err(FREQ_UNDEFINED.into());
+                }
+            }
+        }
         if walk == LineFreqWalk::Exit {
             panic!("calc_line_freq puts Incorrect line and exits at 0x14008ebb7");
         }
@@ -2592,6 +2791,18 @@ impl Session {
         if actions <= 1 || width == 0 {
             panic!("calc_line_freq multiplies at 0x14008e375 after 0x14013b4f0 returns");
         }
+        // Flag 0 returns from `0x140136040`. Streets 3 and 4 divide the
+        // zero walker sum by the masked dot of that load.
+        if walk == LineFreqWalk::Wide && flags & (0x8000 | 0x4000_0000 | 0x8000_0000) == 0 {
+            if let Some(q) = op_q {
+                return freq_reply(q);
+            }
+        }
+        if walk == LineFreqWalk::Wide && flags & 0x8000 != 0 && flags & 0xc000_0000 == 0 {
+            if let Some(q) = cfr_q {
+                return freq_reply(q);
+            }
+        }
         panic!("calc_line_freq calls 0x14013b4f0");
     }
 
@@ -2607,7 +2818,8 @@ impl Session {
     /// memset reach by the strategy, so the sum stays +0.0. This command
     /// prints that sum with `%.9g` and does not call `0x14003be60`.
     /// A one-child line is the same `0`. A fold or showdown on the path
-    /// exits the same way.
+    /// exits the same way. Bit 30 takes `0x140198040`. A missing plane
+    /// faults at `0x1401980b8`. A finite anchor keeps that sum at +0.
     fn calc_matchups_line(&self, args: &[&str]) -> Result<String, String> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
@@ -2616,7 +2828,7 @@ impl Session {
             return Err(BAD_ARG.into());
         };
         let flags = rebuild_flag(self.built_algorithm.unwrap_or(0));
-        let (actions, width, street, null_payload, walk, wide_missing) = {
+        let (actions, width, street, null_payload, walk, wide_missing, v4l_finite, op_finite) = {
             let slot = self.game_lock();
             let g = slot.as_ref().expect("tree checked");
             if walk_node(&g.root, path).is_err() {
@@ -2626,6 +2838,18 @@ impl Session {
                 Node::Action(a) => (a.actions.len(), hand_width(&a.board), pio_street(&g.root)),
                 _ => (0, 0, 0),
             };
+            let op_finite = match &g.root {
+                Node::Action(a) if a.actions.len() >= 2 => {
+                    if flags & (0x8000 | 0x4000_0000 | 0x8000_0000) == 0 {
+                        a.strat_sum.iter().all(|s| s.is_finite())
+                    } else if flags & 0x8000 != 0 && flags & 0xc000_0000 == 0 {
+                        a.regrets.iter().all(|s| s.is_finite())
+                    } else {
+                        false
+                    }
+                }
+                _ => false,
+            };
             (
                 actions,
                 width,
@@ -2633,6 +2857,8 @@ impl Session {
                 g.root.payload_qword_is_null(flags),
                 line_freq_walk(&g.root, path),
                 path_wide_payload_missing(&g.root, path, flags),
+                path_v4l_expand_finite(&g.root, path),
+                op_finite,
             )
         };
         if actions > 1
@@ -2652,6 +2878,15 @@ impl Session {
             // that sum. It does not divide.
             return Ok(format!("{}\n", printf_g9(0.0)));
         }
+        if walk == LineFreqWalk::Wide && width != 0 && flags & 0x4000_0000 != 0 {
+            if wide_missing {
+                // Pio faults here (`*(node)` at `0x1401980b8`); theta answers with an error.
+                return Err(V4L_NO_PLANE.into());
+            }
+            if v4l_finite {
+                return Ok(format!("{}\n", printf_g9(0.0)));
+            }
+        }
         if walk == LineFreqWalk::Exit {
             panic!("calc_matchups_line puts Incorrect line and exits at 0x14008ebb7");
         }
@@ -2665,6 +2900,11 @@ impl Session {
         }
         if actions <= 1 || width == 0 {
             panic!("calc_matchups_line multiplies at 0x14008e375 after 0x14013b4f0 returns");
+        }
+        // Flag 0 returns from `0x140136040`. A finite load times the
+        // memset reach stays +0, and this command prints that sum.
+        if walk == LineFreqWalk::Wide && op_finite {
+            return Ok(format!("{}\n", printf_g9(0.0)));
         }
         panic!("calc_matchups_line calls 0x14013b4f0");
     }
@@ -2758,6 +2998,14 @@ impl Session {
     /// the double, and street 4's 48 calls leave those lanes
     /// nonzero. The copied sum includes that `0.5`, so `ja` at
     /// `0x1401ebc11` calls `0x1402f7390`. The `%f` is not printed.
+    /// Flag 0 and bit 15 on this same root return from the fill.
+    /// `r:0` leaves the selector dwords at 0, so `0x140120f70` copies
+    /// each row (`je` `0x140121280`). `vcmpeqps` at `0x1401eb65b`
+    /// zeros record `+8` where action 0 compares equal to 0. A zero
+    /// action 0 on every lane takes `je` at `0x1401ebc0b` for every
+    /// record, and `putchar` at `0x1401ebc33` is the reply. A lane at
+    /// or above 245 whose action 0 is not 0, and whose copied rows
+    /// sum above 0, takes the same `ja`. Street 5 is not this reply.
     fn show_strategy_pp(&self, args: &[&str]) -> Result<String, String> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
@@ -2832,6 +3080,26 @@ impl Session {
             }
             if walk_street > 4 {
                 panic!("show_strategy_pp reaches the compare at 0x1401ebc0b");
+            }
+        }
+        // Flag 0 and bit 15. The fill is the root. `r:0` is that root,
+        // the selector dwords are 0, and the copy is the loaded rows.
+        if std::ptr::eq(node, &g.root) {
+            if let Node::Action(a) = &g.root {
+                let stop = if flags & (0x8000 | 0x4000_0000 | 0x8000_0000) == 0 {
+                    original_pio_strategy_pp(a, &g.t.hands)
+                } else if flags & 0x8000 != 0 && flags & 0xc000_0000 == 0 {
+                    pio_cfr_strategy_pp(a, &g.t.hands)
+                } else {
+                    None
+                };
+                match stop {
+                    Some(StrategyPpStop::Newline) => return Ok("\n".into()),
+                    Some(StrategyPpStop::Printf) => {
+                        panic!("show_strategy_pp calls 0x1402f7390");
+                    }
+                    None => {}
+                }
             }
         }
         panic!("show_strategy_pp calls 0x14013b4f0");
@@ -3041,6 +3309,11 @@ impl Session {
     /// 3 or 4 of a one-child node writes 1,326 ones. Two through
     /// seven children store every action plane in `0x1401881a0`.
     /// Eight or more take the other store and are not this reply.
+    /// Bits 30 and 31 clear take `0x14013ca50`: one `0x14013b4f0`
+    /// call, then the same `vmulps` of the memset +0. A finite row
+    /// keeps +0. Bit 30 with a plane takes `0x140198040`: the copied
+    /// anchors are finite, so the product stays +0. A missing plane
+    /// faults at `0x1401980b8`. A non-finite anchor is not this reply.
     /// One child gets
     /// past that fill. `malloc` of the 52 pointers
     /// returns. No player calls `0x140044b10` with a null seventh
@@ -3189,6 +3462,16 @@ impl Session {
         {
             panic!("calc_card_probs loads null *(node) at 0x14018833f");
         }
+        // Count above 1 and bit 30 jumps to `0x140198040`. The first
+        // load of `*(node)` is `addq (%rcx), %r10` at `0x1401980b8`.
+        if wide
+            && width != 0
+            && flags & 0x4000_0000 != 0
+            && path_wide_payload_missing(&g.root, path, flags)
+        {
+            // Pio faults here (`*(node)` at `0x1401980b8`); theta answers with an error.
+            return Err(V4L_NO_PLANE.into());
+        }
         // No wide action: both planes stay +0. `r:0` stores count 1
         // (`0x14002fc4f`). The reach buffer was memset, and each
         // `vmulps` of that +0 by a written strategy row stays +0.
@@ -3196,7 +3479,9 @@ impl Session {
         // `0x1400b4970` stores nothing. A live v4 payload on a
         // path whose decisions have 1 through 7 children is that
         // same zero, including a later token. Eight or more
-        // children take the other store.
+        // children take the other store. Bits 30 and 31 clear
+        // return from that same `0x14013b4f0` on street 3 or 4,
+        // so a wide path stays +0 too.
         // Null arg7 stores +0 and returns 1. Street 4 forces flag 1.
         // Flag 2 is the pair line, also all +0, because `0x1400b4280`
         // returns 0. A player keeps arg7. `movq %rax, 0x60(%rsp)` is
@@ -3205,8 +3490,18 @@ impl Session {
         // prints the shared name line, then `0x1401e93e0` once per
         // nonnegative index-table slot.
         let root_only = pio_path_steps(path).is_some_and(|s| s.is_empty());
+        // `0x14013ca0e` `ja`s to one `0x14013b4f0` call when the street
+        // is 3 or 4 and the flag is neither bit 30 nor bit 31.
+        let flat = flags & 0xc000_0000 == 0;
+        // Count at most 1 fills ones at `0x14013bc58` and does not load
+        // `*(node)`. Count above 1 copies the anchor. A finite anchor
+        // keeps the memset reach at +0, and `1 - sum` of those lanes is
+        // finite too. `0x14013ca50` returns after that one call.
+        let v4l = flags & 0x4000_0000 != 0 && path_v4l_expand_finite(&g.root, path);
         if hands == 0
             && (!wide
+                || flat
+                || v4l
                 || (v4_selector(flags)
                     && (root_only || card_prob_rows_defined(&g.root, path))))
         {
@@ -3338,6 +3633,15 @@ impl Session {
     /// calls `0x14000c240`. `0x14001ff40` returns, and `movslq` at
     /// `0x14000c26f` loads null `0x140389708`. The `orq $8` and
     /// `reply_ok` are not reached. A later token is not read.
+    ///
+    /// Flag 0 and bit 15 return from that fill. `node+8` is null, so
+    /// `0x140035447` joins the same return at `0x140034dd6`. The next
+    /// instruction compares the type with the player. An unlocked match
+    /// takes `je` `0x1400365e0`. The child-bit word is 0, so child 0's
+    /// bit is clear and `0x14003726a` calls `0x140034ce0` on that child.
+    /// There is no `vcomiss` on that window. The multiply after the
+    /// child returns is not read. A locked node stays on the earlier
+    /// return. Bit 30 still enters `0x140198040`.
     fn round_up_to(&self, args: &[&str]) -> Result<String, String> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
@@ -3348,9 +3652,9 @@ impl Session {
         let Some(who) = args.first().copied() else {
             return Err(BAD_ARG.into());
         };
-        if pio_player(who).is_err() {
+        let Ok(who_id) = pio_player(who) else {
             return Err("incorrect player".into());
-        }
+        };
         let Some(n) = args.get(1).copied().and_then(scan_i32) else {
             return Err(BAD_ARG.into());
         };
@@ -3373,8 +3677,19 @@ impl Session {
             panic!("round_up_to loads null 0x140389708 at 0x14000c26f");
         }
         let flags = rebuild_flag(self.built_algorithm.unwrap_or(0));
-        if v4_selector(flags) && !wide_payload_missing(&g.root, flags) && matches!(&g.root, Node::Action(a) if a.children.len() > 1)
+        let (wide, unlocked, actor) = match &g.root {
+            Node::Action(a) => (a.children.len() > 1, !a.locked, a.player),
+            _ => (false, false, 2),
+        };
+        let older = flags & (0x8000 | 0x4000_0000 | 0x8000_0000) == 0
+            || (flags & 0x8000 != 0 && flags & 0xc000_0000 == 0);
+        if wide
+            && !wide_payload_missing(&g.root, flags)
+            && (v4_selector(flags) || older)
         {
+            if unlocked && who_id == actor {
+                panic!("round_up_to calls 0x140034ce0 on child 0 at 0x14003726a");
+            }
             panic!("round_up_to continues in 0x140034ce0 after 0x14013b4f0 returns");
         }
         panic!("round_up_to loads null *(node) at 0x14018833f");
@@ -4030,8 +4345,14 @@ impl Session {
     /// walk: one line per decision and terminal on the first runout, children
     /// from the last action back to the first. A chance inserts `:?` and is
     /// not itself a line. A postflop street byte skips the running check.
+    /// A street-0 tree with no postflop game prints global lines only.
+    /// `0x140100346` zeros the path, so a type-4 root is `r`. Local and `pp`
+    /// still read bit `0x400`.
     fn show_all_freqs(&self, args: &[&str]) -> Result<String, String> {
         if self.game_lock().is_none() {
+            if self.street0.is_some() {
+                return self.show_all_freqs_street0(args);
+            }
             return Err(NO_TREE.into());
         }
         let Some(mode) = args.first().copied() else {
@@ -4050,6 +4371,25 @@ impl Session {
         let mut out = String::new();
         append_freq_lines(&mut out, &g.root, "", pp);
         Ok(out)
+    }
+
+    /// Street 0 of `show_all_freqs`. Pio prints `nan` on every line of a street-0 tree (global)
+    /// or faults (local, `pp`); theta answers with an error after the same argument checks.
+    fn show_all_freqs_street0(&self, args: &[&str]) -> Result<String, String> {
+        let Some(mode) = args.first().copied() else {
+            return Err(BAD_ARG.into());
+        };
+        match args.get(1).copied() {
+            None | Some("pp") => {}
+            Some(_) => return Err(BAD_ARG.into()),
+        }
+        if mode != "global" && mode != "local" {
+            return Err(BAD_ARG.into());
+        }
+        if self.gate.state() == 1 {
+            return Err(RUNNING.into());
+        }
+        Err("a preflop (street-0) tree has no postflop frequencies to show".into())
     }
 
     fn ignore_mem(&mut self, args: &[&str]) -> Result<String, String> {
@@ -5302,9 +5642,19 @@ impl Session {
     /// aborts at `0x1400f5095`. A street of 3 then reads the path node.
     /// Type other than 2 or 3, or a street other than 0, aborts with
     /// `needs a preflop end where the betting closed with a call`.
-    /// A hiros postflop node is never street 0. The pot compare at
-    /// `0x1400fffdf` and the attach at `0x1400fff8f` are not installed.
+    /// A street-0 type-3 node whose two pot ushorts differ takes that same
+    /// sentence. Equal ushorts compare `+0x2e`, `+0x30`, and `+0x32` with
+    /// the schematic (`0x1400fffdf`). Any miss prints
+    /// `the lines' set_pot differs from this preflop end's pot` and aborts.
+    /// A match calls `0x140052900` and is not installed. A type-2 node is
+    /// `0x1400fffc8`. A hiros postflop node is never street 0.
     fn add_schematic_tree(&mut self, args: &[&str]) -> Result<String, String> {
+        if self.game_lock().is_none() {
+            if self.street0.is_some() {
+                return self.add_schematic_street0(args);
+            }
+            return Err(NO_TREE.into());
+        }
         let slot = self.idle_game()?;
         let Some(path) = args.first().copied() else {
             return Err(BAD_ARG.into());
@@ -5323,10 +5673,57 @@ impl Session {
                     .into(),
             );
         }
-        if node_street == 0 && (kind == 2 || kind == 3) {
-            panic!("add_schematic_tree: 0x1400fffdf is not installed");
+        if node_street == 0 && kind == 2 {
+            panic!("add_schematic_tree: 0x1400fffc8 is not installed");
+        }
+        if node_street == 0 && kind == 3 {
+            panic!("add_schematic_tree: 0x140052900 is not installed");
         }
         Err("needs a preflop end where the betting closed with a call".into())
+    }
+
+    /// Street 0 of `add_schematic_tree`. The tree check already passed. Pio's attach of the lines to
+    /// a preflop end (`0x140052900`, and `0x1400fffc8` for a chance) is not in theta: a matching end
+    /// answers `SCHEMATIC_STREET0` instead of Pio's reply.
+    /// `0x1400fff72` loads the node's `+0x2e` and compares it with `+0x30`.
+    /// Equal pots are a call. `0x1400fffdf` then compares the schematic's
+    /// three ushorts with the node's. A miss is `0x140101e17`.
+    fn add_schematic_street0(&mut self, args: &[&str]) -> Result<String, String> {
+        if self.gate.state() == 1 {
+            return Err(RUNNING.into());
+        }
+        let Some(path) = args.first().copied() else {
+            return Err(BAD_ARG.into());
+        };
+        let root = &self.street0.as_ref().expect("tree checked").root;
+        let node = if path.as_bytes().first() == Some(&b'r') && !path.contains(':') {
+            root
+        } else {
+            let steps = pio_path_steps(path).ok_or("incorrect path")?;
+            street0::node_at(root, &steps).ok_or("incorrect path")?
+        };
+        let Some(street) = self.lines.street else {
+            return Err("no postflop lines to add (add_line first)".into());
+        };
+        if street != 3 {
+            return Err(
+                "the lines were added for a board of another street: clear_lines and add them again"
+                    .into(),
+            );
+        }
+        if node.ty == 2 {
+            return Err(SCHEMATIC_STREET0.into());
+        }
+        if node.ty != 3 || node.street != 0 || node.pot[0] != node.pot[1] {
+            return Err("needs a preflop end where the betting closed with a call".into());
+        }
+        if node.pot[0] != self.lines.pots[0]
+            || node.pot[1] != self.lines.pots[1]
+            || node.pot[2] != self.lines.pots[2]
+        {
+            return Err("the lines' set_pot differs from this preflop end's pot".into());
+        }
+        Err(SCHEMATIC_STREET0.into())
     }
 
     /// `0x1400f9be1`. No token and no running check. A null `0x140340210`
@@ -5762,6 +6159,11 @@ impl Session {
             return Err(RUNNING.into());
         }
         let (steps, seconds) = parse_go(args)?;
+        // hiros-rs (ae95663) clears `locked` on every decision directly under a turn or river
+        // chance here (`theta_postflop::solver::clear_chance_locks`). Not taken in theta: it
+        // silently drops a `lock_node` on a turn or river first decision (theta-api's
+        // `postflop_lock` relies on those), and the instruction hiros cites (`andq $-3`) keeps
+        // bit 0, so it is not clearly Pio's behaviour. See docs/SOURCES (port 2026-12-15).
         self.join_if_finished();
         let deadline = seconds.map(|n| Instant::now() + Duration::from_secs(n as u64));
         let accuracy = self.accuracy;
@@ -6888,6 +7290,26 @@ fn freq_step(parent_invested: [f64; 2], child: &Node) -> String {
     }
 }
 
+/// `add_schematic_tree` on a preflop (street-0) tree whose end matches the lines.
+const SCHEMATIC_STREET0: &str =
+    "attaching postflop lines to a preflop tree is not supported in theta yet";
+
+/// A v4_large tree with no strategy plane yet (built, not solved). Pio faults on the first node load.
+const V4L_NO_PLANE: &str =
+    "this v4_large tree has no strategy yet: run go (or set_equal_strats) first";
+
+/// A frequency whose reach dot is 0 (no combos reach the line, e.g. ranges that block each other,
+/// or a strategy front of 0). Pio prints `nan`; theta answers with this error.
+const FREQ_UNDEFINED: &str = "the frequency is undefined here (no reach on this line: 0 / 0)";
+
+/// The `%.9g` reply of a frequency quotient, or `FREQ_UNDEFINED` when it is not a number.
+fn freq_reply(q: f64) -> Result<String, String> {
+    if q.is_nan() {
+        return Err(FREQ_UNDEFINED.into());
+    }
+    Ok(format!("{}\n", printf_g9(q)))
+}
+
 fn append_freq_lines(out: &mut String, node: &Node, path: &str, pp: bool) {
     let Node::Chance(chance) = node else {
         out.push_str(path);
@@ -7099,6 +7521,55 @@ fn class_line_from_lanes(lanes: &[f32; 169]) -> String {
     line
 }
 
+/// Same walk as `print_v4_strats`. Action 0 is anchor row 0.
+fn print_v4l_strats(root: &Node, hands: &[Vec<(Card, Card)>; 2]) -> String {
+    let mut out = String::new();
+    append_v4l_strats(&mut out, root, "r", 0, hands);
+    out.push('\n');
+    out
+}
+
+fn append_v4l_strats(
+    out: &mut String,
+    node: &Node,
+    path: &str,
+    depth: i32,
+    hands: &[Vec<(Card, Card)>; 2],
+) {
+    if depth > 0 {
+        for _ in 0..(depth * 2) {
+            out.push(' ');
+        }
+    }
+    out.push_str(path);
+    out.push('\n');
+    if let Node::Action(a) = node {
+        if depth > 0 {
+            for _ in 0..(depth * 2) {
+                out.push(' ');
+            }
+        }
+        if a.actions.len() <= 1 {
+            out.push_str(&ones_class_line());
+        } else if let Some(lanes) = v4l_action0_class_lanes(a, hands) {
+            out.push_str(&class_line_from_lanes(&lanes));
+        } else {
+            panic!("print_all_strats calls 0x14013b4f0");
+        }
+        out.push('\n');
+    }
+    let children: Vec<&Node> = match node {
+        Node::Action(a) => a.children.iter().collect(),
+        Node::Chance(c) => c.children.iter().collect(),
+        _ => return,
+    };
+    let names = child_tokens(node);
+    for (name, child) in names.iter().zip(children) {
+        let next = format!("{path}:{name}");
+        append_v4l_strats(out, child, &next, depth + 1, hands);
+    }
+}
+
 /// Same walk as `print_check_strats`. A one-child action prints the ones
 /// line. A wider action prints action 0 from `0x1401881a0`.
 fn print_v4_strats(root: &Node, hands: &[Vec<(Card, Card)>; 2]) -> String {
@@ -7147,6 +7618,140 @@ fn append_v4_strats(
         let next = format!("{path}:{name}");
         append_v4_strats(out, child, &next, depth + 1, hands);
     }
+}
+
+/// `0x14013b4f0` for a flag other than bits 30 and 31.
+///
+/// Bit 15 is `pio_cfr_regret_share`: action 0 is the regret row divided
+/// by the per-lane sum, and a +0, −0, or NaN sum stores `1/count`.
+/// Any other flag here is `original_pio_strategy_load` (`0x140136040`)
+/// with bit `0x80000000` clear. Action 0 is source row 0. One child is
+/// the `1.0` fill.
+fn print_fresh_strats(root: &Node, flags: u64, hands: &[Vec<(Card, Card)>; 2]) -> String {
+    let mut out = String::new();
+    append_fresh_strats(&mut out, root, "r", 0, flags, hands);
+    out.push('\n');
+    out
+}
+
+fn append_fresh_strats(
+    out: &mut String,
+    node: &Node,
+    path: &str,
+    depth: i32,
+    flags: u64,
+    hands: &[Vec<(Card, Card)>; 2],
+) {
+    if depth > 0 {
+        for _ in 0..(depth * 2) {
+            out.push(' ');
+        }
+    }
+    out.push_str(path);
+    out.push('\n');
+    if let Node::Action(a) = node {
+        if depth > 0 {
+            for _ in 0..(depth * 2) {
+                out.push(' ');
+            }
+        }
+        if a.actions.len() <= 1 {
+            out.push_str(&ones_class_line());
+        } else if flags & 0x8000 != 0 {
+            let Some(lanes) = pio_cfr_action0_lanes(a, &hands[a.player]) else {
+                panic!("print_all_strats calls 0x14013b4f0");
+            };
+            out.push_str(&class_line_from_lanes(&lanes));
+        } else if let Some(lanes) = original_pio_action0_lanes(a, &hands[a.player]) {
+            out.push_str(&class_line_from_lanes(&lanes));
+        } else {
+            panic!("print_all_strats calls 0x14013b4f0");
+        }
+        out.push('\n');
+    }
+    let children: Vec<&Node> = match node {
+        Node::Action(a) => a.children.iter().collect(),
+        Node::Chance(c) => c.children.iter().collect(),
+        _ => return,
+    };
+    let names = child_tokens(node);
+    for (name, child) in names.iter().zip(children) {
+        let next = format!("{path}:{name}");
+        append_fresh_strats(out, child, &next, depth + 1, flags, hands);
+    }
+}
+
+/// Action-0 class lanes of `pio_cfr_regret_share`. The packed rows are the
+/// regret block: one row per action, stride `hand_width`. A river lane is
+/// the strength position. A flop or turn lane is the combo index.
+fn pio_cfr_action0_lanes(a: &theta_postflop::tree::ActionNode, hands: &[(Card, Card)]) -> Option<[f32; 169]> {
+    let count = a.actions.len();
+    let n = hands.len();
+    if count < 2 || n == 0 || a.regrets.len() != count * n {
+        return None;
+    }
+    let width = hand_width(&a.board).max(0) as usize;
+    if width == 0 {
+        return None;
+    }
+    let mut packed = vec![0.0f32; count * width];
+    let strength = (a.board.len() == 5).then(|| river_strength_pos(&a.board));
+    for (h, &(c1, c2)) in hands.iter().enumerate() {
+        let combo = combo_index(c1, c2);
+        let lane = strength
+            .as_ref()
+            .map(|pos| pos[combo] as usize)
+            .unwrap_or(combo);
+        if lane >= width {
+            continue;
+        }
+        for k in 0..count {
+            packed[k * width + lane] = a.regrets[k * n + h];
+        }
+    }
+    let front = pio_cfr_regret_share(&packed, count, width);
+    let mut lanes = [0.0f32; 169];
+    let show = width.min(169);
+    lanes[..show].copy_from_slice(&front[..show]);
+    Some(lanes)
+}
+
+/// Action 0 of `original_pio_strategy_load` (`0x140136040`).
+///
+/// Type at most 1 copies source row 0 into destination row 0. The last
+/// action is `max(0, 1 - sum of rows 0 .. count-2)` and is not printed.
+/// A river lane is the strength position. A flop or turn lane is the
+/// combo index. Lanes with no hand stay 0, and the class walk skips them.
+fn original_pio_action0_lanes(
+    a: &theta_postflop::tree::ActionNode,
+    hands: &[(Card, Card)],
+) -> Option<[f32; 169]> {
+    let count = a.actions.len();
+    let n = hands.len();
+    if count < 2 || n == 0 || a.strat_sum.len() != count * n {
+        return None;
+    }
+    let width = hand_width(&a.board).max(0) as usize;
+    if width == 0 {
+        return None;
+    }
+    let mut front = vec![0.0f32; width];
+    let strength = (a.board.len() == 5).then(|| river_strength_pos(&a.board));
+    for (h, &(c1, c2)) in hands.iter().enumerate() {
+        let combo = combo_index(c1, c2);
+        let lane = strength
+            .as_ref()
+            .map(|pos| pos[combo] as usize)
+            .unwrap_or(combo);
+        if lane >= width {
+            continue;
+        }
+        front[lane] = a.strat_sum[h];
+    }
+    let mut lanes = [0.0f32; 169];
+    let show = width.min(169);
+    lanes[..show].copy_from_slice(&front[..show]);
+    Some(lanes)
 }
 
 fn strat_tree_has_wide_action(n: &Node) -> bool {
@@ -9781,6 +10386,34 @@ fn wide_payload_missing(n: &Node, flags: u64) -> bool {
     }
 }
 
+/// Bit 30. Every decision the reach walk multiplies has a finite
+/// anchor, or has at most one child (the ones fill, no payload load).
+fn path_v4l_expand_finite(root: &Node, path: &str) -> bool {
+    fn finite(n: &Node) -> bool {
+        match n {
+            Node::Action(a) if a.children.len() > 1 => v4l_anchors_finite(a),
+            _ => true,
+        }
+    }
+    if !finite(root) {
+        return false;
+    }
+    let Some(steps) = pio_path_steps(path) else {
+        return true;
+    };
+    let mut n = root;
+    for t in steps {
+        let Some(c) = child_by_token(n, t) else {
+            return false;
+        };
+        if !finite(c) {
+            return false;
+        }
+        n = c;
+    }
+    true
+}
+
 fn path_wide_payload_missing(root: &Node, path: &str, flags: u64) -> bool {
     if wide_payload_missing(root, flags) {
         return true;
@@ -9819,13 +10452,17 @@ fn tree_wide_payload_missing(n: &Node, flags: u64) -> bool {
 }
 
 /// Where `0x14011ca60` stops on this tree. A decision with more than one
-/// child calls `0x14013b4f0`. Bit 31 with a null payload stops on that
-/// load. With the v4 payload present the fill returns, and a nonzero
-/// child count recurses through `*(node+0x10)`. A chance whose street
-/// is below `target` is descended. `turns` leaves a chance at or above
-/// street 3 to `0x140117410`, which returns. `rivers` on street 4
-/// returns from `0x140117b10`. `0x1402d2ff0` then calls realloc
-/// (`0x140308bd0`) at `0x1402f39a4` on the payload.
+/// child calls `0x14013b4f0`. Bit 31 with a null payload stops at
+/// `0x14018833f`. Bit 30 with a null payload stops at `0x1401980b8`.
+/// With either payload present the fill returns, and a nonzero child
+/// count recurses through `*(node+0x10)`. Flag 0 and bit 15 return from
+/// the same call when the width is nonzero: `*(node)` is the float
+/// block, not a v4 plane. Width 0 still returns before that load.
+/// A chance whose street is below `target` is
+/// descended. `turns` leaves a chance at or above street 3 to
+/// `0x140117410`, which returns. `rivers` on street 4 returns from
+/// `0x140117b10`. `0x1402d2ff0` then calls realloc (`0x140308bd0`) at
+/// `0x1402f39a4` on the payload.
 enum SplitsStop {
     Ok,
     NullPayload,
@@ -9838,8 +10475,20 @@ fn splits_stop(n: &Node, target: u8, flags: u64) -> SplitsStop {
         Node::Action(a) => {
             if a.actions.len() > 1 {
                 let width = hand_width(&a.board);
-                if width != 0 && v4_selector(flags) {
-                    if n.payload_qword_is_null(flags) {
+                // `0x14011cb15` calls `0x14013b4f0` with no flag test.
+                // Count above 1 and width above 0: bit 30 jumps to
+                // `0x140198040` (`0x14013bf8c`) and bit 31 to
+                // `0x1401881a0`. Both return. A null payload faults on
+                // the first `*(node)` load. Width 0 returns before that
+                // load and is not this continuation.
+                let v4 = v4_selector(flags) || flags & 0x4000_0000 != 0;
+                // Flag 0 is none of bits 15, 30, and 31. Bit 24
+                // (`PIO_ALG`) is still that tail. Bit 15 is `0x140134660`.
+                // Both return after writing `width` lanes.
+                let older = flags & 0x8000 != 0
+                    || flags & (0x8000 | 0x4000_0000 | 0x8000_0000) == 0;
+                if width != 0 && (v4 || older) {
+                    if v4 && n.payload_qword_is_null(flags) {
                         return SplitsStop::NullPayload;
                     }
                 } else {
@@ -11601,7 +12250,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "fails upstream too (hiros-rs working tree 2026-12-14 18:54): stops at 500 iterations, test expects 2500; re-port when fixed"]
+    #[ignore = "fails upstream too (hiros-rs working tree 2026-12-14 18:54 and origin ae95663, 2026-12-15): stops at 500 iterations, test expects 2500; re-port when fixed"]
     fn solve_partial_v4_large_river_runs_to_the_cap() {
         let mut s = Session::new();
         assert!(text(s.execute("set_algorithm v4_large")).starts_with("set_algorithm ok!"));
@@ -11772,20 +12421,67 @@ mod tests {
         let _ = s.execute("solve_all_splits rivers");
     }
 
+
     #[test]
-    #[should_panic(expected = "calls 0x14013b4f0")]
-    fn solve_all_splits_pio_cfr_calls_the_strategy_fill() {
+    fn solve_all_splits_v4_large_river_reaches_reply_ok() {
         let mut s = Session::new();
-        assert!(text(s.execute("set_algorithm pio_cfr")).starts_with("set_algorithm ok!"));
-        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
-        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
-        assert!(text(s.execute("set_board AcKd2h")).starts_with("set_board ok!"));
-        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
-        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
-        assert!(text(s.execute("set_bet_sizes oop,flop,bet,100")).starts_with("set_bet_sizes ok!"));
-        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
-        let _ = s.execute("solve_all_splits rivers");
+        assert!(text(s.execute("set_algorithm v4_large")).starts_with("set_algorithm ok!"));
+        tiny(&mut s);
+        assert!(text(s.execute("set_equal_strats")).starts_with("set_equal_strats ok!"));
+        let before = text(s.execute("calc_ev OOP r:0"));
+        assert_eq!(text(s.execute("show_iters")), "0\n");
+        let rivers = text(s.execute("solve_all_splits rivers"));
+        assert_eq!(rivers, "solve_all_splits ok!\n");
+        assert!(!rivers.contains("INFO:"));
+        assert!(!s.script_abort);
+        assert_eq!(text(s.execute("show_iters")), "0\n");
+        assert_eq!(text(s.execute("calc_ev OOP r:0")), before);
+        let turns = text(s.execute("solve_all_splits turns"));
+        assert_eq!(turns, "solve_all_splits ok!\n");
+        assert!(!turns.contains("INFO:"));
+        assert!(!s.script_abort);
     }
+
+    /// Flag 0 and bit 15 return from `0x14013b4f0`. `turns` on a flop
+    /// leaves the street-3 chance to `0x140117410`. A river board has no
+    /// street-4 chance, so `rivers` reaches `reply_ok` as well. The
+    /// multiply after the fill stores on the stack and the child index
+    /// object, then compares the child count at `0x14011ce82`.
+    #[test]
+    fn solve_all_splits_pio_cfr_and_original_pio_return_from_the_fill() {
+        for alg in ["pio_cfr", "original_pio"] {
+            let mut flop = Session::new();
+            assert!(text(flop.execute(&format!("set_algorithm {alg}"))).starts_with("set_algorithm ok!"));
+            assert!(text(flop.execute("set_range OOP AA")).starts_with("set_range ok!"));
+            assert!(text(flop.execute("set_range IP KK")).starts_with("set_range ok!"));
+            assert!(text(flop.execute("set_board AcKd2h")).starts_with("set_board ok!"));
+            assert!(text(flop.execute("set_pot 100")).starts_with("set_pot ok!"));
+            assert!(text(flop.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+            assert!(text(flop.execute("set_bet_sizes oop,flop,bet,100")).starts_with("set_bet_sizes ok!"));
+            assert!(text(flop.execute("build_tree")).starts_with("build_tree ok!"));
+            let before = text(flop.execute("calc_ev OOP r"));
+            assert_eq!(text(flop.execute("show_iters")), "0\n");
+            let turns = text(flop.execute("solve_all_splits turns"));
+            assert_eq!(turns, "solve_all_splits ok!\n");
+            assert!(!turns.contains("INFO:"));
+            assert!(!flop.script_abort);
+            assert_eq!(text(flop.execute("show_iters")), "0\n");
+            assert_eq!(text(flop.execute("calc_ev OOP r")), before);
+
+            let mut river = Session::new();
+            assert!(text(river.execute(&format!("set_algorithm {alg}"))).starts_with("set_algorithm ok!"));
+            tiny(&mut river);
+            let before = text(river.execute("calc_ev OOP r:0"));
+            let rivers = text(river.execute("solve_all_splits rivers"));
+            assert_eq!(rivers, "solve_all_splits ok!\n");
+            assert!(!rivers.contains("INFO:"));
+            assert!(!river.script_abort);
+            assert_eq!(text(river.execute("show_iters")), "0\n");
+            assert_eq!(text(river.execute("calc_ev OOP r:0")), before);
+            assert_eq!(text(river.execute("solve_all_splits turns")), "solve_all_splits ok!\n");
+        }
+    }
+
 
     #[test]
     fn eliminate_path_rejects_before_the_strategy_move() {
@@ -11863,6 +12559,8 @@ mod tests {
         assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
         let _ = s.execute("eliminate_path r:0");
     }
+
+
 
     #[test]
     fn set_display_iso_rejects_before_the_null_store() {
@@ -12249,6 +12947,136 @@ mod tests {
     }
 
     #[test]
+    fn print_all_strats_pio_cfr_zero_rows_print_the_share() {
+        let mut s = Session::new();
+        assert!(text(s.execute("set_algorithm pio_cfr")).starts_with("set_algorithm ok!"));
+        tiny(&mut s);
+        let msg = text(s.execute("print_all_strats"));
+        let mut half = String::new();
+        for name in PREFLOP_ORDER.split_whitespace() {
+            half.push_str(name);
+            half.push_str(":0.5, ");
+        }
+        let ones = ones_class_line();
+        let head = format!(
+            "r\n{half}\n  r:c\n  {ones}\n    r:c:c\n  r:b100\n  {half}\n    r:b100:f\n    r:b100:c\n"
+        );
+        assert_eq!(msg, format!("{head}\n"));
+        assert!(!s.script_abort);
+    }
+
+    /// Combo 0's regrets become `1` and `0`. Lane 0 is that share. An empty
+    /// lane's sum is 0, so it prints `1/count`.
+    #[test]
+    fn print_all_strats_pio_cfr_divides_the_regret_row() {
+        let mut s = Session::new();
+        assert!(text(s.execute("set_algorithm pio_cfr")).starts_with("set_algorithm ok!"));
+        assert!(text(s.execute("set_range OOP 2d2c")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_range IP 3d3c")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_board AcKdQh")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("set_bet_sizes oop,flop,bet,100")).starts_with("set_bet_sizes ok!"));
+        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
+        let mut toks = Vec::with_capacity(2 + 2 * NUM_COMBOS);
+        toks.push("set_strategy".to_string());
+        toks.push("r".to_string());
+        for i in 0..NUM_COMBOS {
+            toks.push(if i == 0 { "0.25".into() } else { "0".into() });
+        }
+        for _ in 0..NUM_COMBOS {
+            toks.push("0".into());
+        }
+        assert!(text(s.execute(&toks.join(" "))).starts_with("set_strategy ok!"));
+        let msg = text(s.execute("print_all_strats"));
+        let class = msg.lines().nth(1).expect("class line");
+        assert!(class.starts_with("AA:1, AKs:0.5, "), "{class}");
+        assert!(!s.script_abort);
+    }
+
+    #[test]
+    fn print_all_strats_original_pio_zero_rows_skip_the_front() {
+        let mut s = Session::new();
+        assert!(text(s.execute("set_algorithm original_pio")).starts_with("set_algorithm ok!"));
+        tiny(&mut s);
+        let msg = text(s.execute("print_all_strats"));
+        let ones = ones_class_line();
+        let head = format!("r\n\n  r:c\n  {ones}\n    r:c:c\n  r:b100\n  \n    r:b100:f\n    r:b100:c\n");
+        assert_eq!(msg, format!("{head}\n"));
+        assert!(!s.script_abort);
+    }
+
+
+    #[test]
+    fn print_all_strats_v4_large_prints_the_anchor() {
+        let mut s = Session::new();
+        assert!(text(s.execute("set_algorithm v4_large")).starts_with("set_algorithm ok!"));
+        tiny(&mut s);
+        assert!(text(s.execute("set_equal_strats")).starts_with("set_equal_strats ok!"));
+        let mut half = String::new();
+        for name in PREFLOP_ORDER.split_whitespace() {
+            half.push_str(name);
+            half.push_str(":0.5, ");
+        }
+        let ones = ones_class_line();
+        let head = format!(
+            "r\n{half}\n  r:c\n  {ones}\n    r:c:c\n  r:b100\n  {half}\n    r:b100:f\n    r:b100:c\n"
+        );
+        assert_eq!(text(s.execute("print_all_strats")), format!("{head}\n"));
+        // `t` starts at 1, so the anchor stays at the fill while the front moves.
+        assert!(text(s.execute("go 1 steps")).starts_with("go ok!"));
+        assert_eq!(text(s.execute("wait_for_solver")), "wait_for_solver ok!\n");
+        assert_eq!(text(s.execute("print_all_strats")), format!("{head}\n"));
+        assert!(!s.script_abort);
+    }
+
+    /// Combo 0's stored front is `0.25`. Lane 0 is that copy. A zero lane
+    /// is skipped, including every empty combo.
+    #[test]
+    fn print_all_strats_original_pio_copies_the_front() {
+        let mut s = Session::new();
+        assert!(text(s.execute("set_algorithm original_pio")).starts_with("set_algorithm ok!"));
+        assert!(text(s.execute("set_range OOP 2d2c")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_range IP 3d3c")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_board AcKdQh")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("set_bet_sizes oop,flop,bet,100")).starts_with("set_bet_sizes ok!"));
+        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
+        let mut toks = Vec::with_capacity(2 + 2 * NUM_COMBOS);
+        toks.push("set_strategy".to_string());
+        toks.push("r".to_string());
+        for i in 0..NUM_COMBOS {
+            toks.push(if i == 0 { "0.25".into() } else { "0".into() });
+        }
+        for _ in 0..NUM_COMBOS {
+            toks.push("0".into());
+        }
+        assert!(text(s.execute(&toks.join(" "))).starts_with("set_strategy ok!"));
+        let msg = text(s.execute("print_all_strats"));
+        let class = msg.lines().nth(1).expect("class line");
+        assert_eq!(class, "AA:0.25, ");
+        assert!(!s.script_abort);
+    }
+
+    /// One step writes a nonzero plane. Lanes `0..168` of action 0 on this
+    /// river stay 0, so the class lines match the build-zero print. The
+    /// load returns those lanes instead of faulting.
+    #[test]
+    fn print_all_strats_original_pio_after_go_copies_action0() {
+        let mut s = Session::new();
+        assert!(text(s.execute("set_algorithm original_pio")).starts_with("set_algorithm ok!"));
+        tiny(&mut s);
+        assert!(text(s.execute("go 1 steps")).starts_with("go ok!"));
+        assert_eq!(text(s.execute("wait_for_solver")), "wait_for_solver ok!\n");
+        let msg = text(s.execute("print_all_strats"));
+        let ones = ones_class_line();
+        let head = format!("r\n\n  r:c\n  {ones}\n    r:c:c\n  r:b100\n  \n    r:b100:f\n    r:b100:c\n");
+        assert_eq!(msg, format!("{head}\n"));
+        assert!(!s.script_abort);
+    }
+
+    #[test]
     fn show_diff_mult_rejects_before_the_float() {
         let mut s = Session::new();
         s.gate.begin();
@@ -12284,6 +13112,94 @@ mod tests {
         assert_eq!(text(s.execute("show_diff_mult")), "0.850000\n");
         assert!(!s.script_abort);
     }
+
+
+    #[test]
+    fn show_diff_mult_v4_large_prints_the_width_polynomial() {
+        let mut one = Session::new();
+        assert!(text(one.execute("set_algorithm v4_large")).starts_with("set_algorithm ok!"));
+        tiny(&mut one);
+        assert!(text(one.execute("set_equal_strats")).starts_with("set_equal_strats ok!"));
+        assert_eq!(text(one.execute("show_diff_mult")), "1.000000\n");
+        assert!(!one.script_abort);
+
+        let mut two = Session::new();
+        assert!(text(two.execute("set_algorithm v4_large")).starts_with("set_algorithm ok!"));
+        assert!(text(two.execute("set_range OOP KK")).starts_with("set_range ok!"));
+        assert!(text(two.execute("set_range IP QQ")).starts_with("set_range ok!"));
+        assert!(text(two.execute("set_board KcQd7h4s2c")).starts_with("set_board ok!"));
+        assert!(text(two.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(two.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(two.execute("set_bet_sizes oop,river,bet,50,100")).starts_with("set_bet_sizes ok!"));
+        assert!(text(two.execute("build_tree")).starts_with("build_tree ok!"));
+        assert!(text(two.execute("set_equal_strats")).starts_with("set_equal_strats ok!"));
+        assert_eq!(text(two.execute("show_diff_mult")), "0.850000\n");
+        assert!(!two.script_abort);
+    }
+
+    /// A two-action zero front still counts every flop lane, so the low
+    /// arm saturates. Three actions copy two zero rows, so the count is
+    /// 0 and the high arm is `0.680000`. `set_equal_strats` stores `1/3`
+    /// on the three live aces and leaves every empty lane at `(0, 0)`,
+    /// so the count is 3 and the print is `0.680850`.
+    #[test]
+    fn show_diff_mult_original_pio_prints_the_loaded_rows() {
+        let mut one = Session::new();
+        assert!(text(one.execute("set_algorithm original_pio")).starts_with("set_algorithm ok!"));
+        assert!(text(one.execute("set_range OOP AA")).starts_with("set_range ok!"));
+        assert!(text(one.execute("set_range IP KK")).starts_with("set_range ok!"));
+        assert!(text(one.execute("set_board AcKd2h")).starts_with("set_board ok!"));
+        assert!(text(one.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(one.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(one.execute("set_bet_sizes oop,flop,bet,100")).starts_with("set_bet_sizes ok!"));
+        assert!(text(one.execute("build_tree")).starts_with("build_tree ok!"));
+        assert_eq!(text(one.execute("show_diff_mult")), "1.000000\n");
+        assert!(!one.script_abort);
+
+        let mut three = Session::new();
+        assert!(text(three.execute("set_algorithm original_pio")).starts_with("set_algorithm ok!"));
+        assert!(text(three.execute("set_range OOP AA")).starts_with("set_range ok!"));
+        assert!(text(three.execute("set_range IP KK")).starts_with("set_range ok!"));
+        assert!(text(three.execute("set_board AcKd2h")).starts_with("set_board ok!"));
+        assert!(text(three.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(three.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(three.execute("set_bet_sizes oop,flop,bet,50,100")).starts_with("set_bet_sizes ok!"));
+        assert!(text(three.execute("build_tree")).starts_with("build_tree ok!"));
+        assert_eq!(text(three.execute("show_diff_mult")), "0.680000\n");
+        assert!(text(three.execute("set_equal_strats")).starts_with("set_equal_strats ok!"));
+        assert_eq!(text(three.execute("show_diff_mult")), "0.680850\n");
+        assert!(!three.script_abort);
+    }
+
+    /// A zero regret block stores `1/2` or `1/3` on both rows. One bet
+    /// takes the low arm and two bets take the high arm. Both saturate.
+    #[test]
+    fn show_diff_mult_pio_cfr_prints_the_share() {
+        let mut one = Session::new();
+        assert!(text(one.execute("set_algorithm pio_cfr")).starts_with("set_algorithm ok!"));
+        assert!(text(one.execute("set_range OOP AA")).starts_with("set_range ok!"));
+        assert!(text(one.execute("set_range IP KK")).starts_with("set_range ok!"));
+        assert!(text(one.execute("set_board AcKd2h")).starts_with("set_board ok!"));
+        assert!(text(one.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(one.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(one.execute("set_bet_sizes oop,flop,bet,100")).starts_with("set_bet_sizes ok!"));
+        assert!(text(one.execute("build_tree")).starts_with("build_tree ok!"));
+        assert_eq!(text(one.execute("show_diff_mult")), "1.000000\n");
+        assert!(!one.script_abort);
+
+        let mut two = Session::new();
+        assert!(text(two.execute("set_algorithm pio_cfr")).starts_with("set_algorithm ok!"));
+        assert!(text(two.execute("set_range OOP AA")).starts_with("set_range ok!"));
+        assert!(text(two.execute("set_range IP KK")).starts_with("set_range ok!"));
+        assert!(text(two.execute("set_board AcKd2h")).starts_with("set_board ok!"));
+        assert!(text(two.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(two.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(two.execute("set_bet_sizes oop,flop,bet,50,100")).starts_with("set_bet_sizes ok!"));
+        assert!(text(two.execute("build_tree")).starts_with("build_tree ok!"));
+        assert_eq!(text(two.execute("show_diff_mult")), "0.850000\n");
+        assert!(!two.script_abort);
+    }
+
 
     #[test]
     fn calc_global_freq_rejects_before_the_float() {
@@ -12424,6 +13340,154 @@ mod tests {
         assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
         assert_eq!(text(s.execute("calc_global_freq r:0:b100:f")), "0\n");
         assert!(!s.script_abort);
+    }
+
+    /// A zero `original_pio` front dots to +0, so both quotients are 0 / 0: Pio prints `nan`,
+    /// theta answers with an error. The matchup sum is the memset reach and stays `0`.
+    #[test]
+    fn calc_global_freq_original_pio_zero_front_is_undefined() {
+        let mut s = Session::new();
+        assert!(text(s.execute("set_algorithm original_pio")).starts_with("set_algorithm ok!"));
+        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_board AcKd2h")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("set_bet_sizes oop,flop,bet,100")).starts_with("set_bet_sizes ok!"));
+        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
+        assert!(text(s.execute("calc_global_freq r:0")).contains(FREQ_UNDEFINED));
+        assert!(text(s.execute("calc_line_freq r:0")).contains(FREQ_UNDEFINED));
+        assert_eq!(text(s.execute("calc_matchups_line r:0")), "0\n");
+        assert!(!s.script_abort);
+    }
+
+    /// `set_equal_strats` stores `1/2`. AA against KK leaves a positive
+    /// dot, so both quotients are `0`. Three treys that share 3c have no reach:
+    /// Pio prints `nan`, theta answers with an error.
+    #[test]
+    fn calc_global_freq_original_pio_equal_front_is_zero() {
+        let mut s = Session::new();
+        assert!(text(s.execute("set_algorithm original_pio")).starts_with("set_algorithm ok!"));
+        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_board AcKd2h")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("set_bet_sizes oop,flop,bet,100")).starts_with("set_bet_sizes ok!"));
+        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
+        assert!(text(s.execute("set_equal_strats")).starts_with("set_equal_strats ok!"));
+        assert_eq!(text(s.execute("calc_global_freq r:0")), "0\n");
+        assert_eq!(text(s.execute("calc_line_freq r:0")), "0\n");
+        assert_eq!(text(s.execute("calc_matchups_line r:0")), "0\n");
+        let mut blocked = Session::new();
+        assert!(text(blocked.execute("set_algorithm original_pio")).starts_with("set_algorithm ok!"));
+        assert!(text(blocked.execute("set_range OOP 3c3d,3c3h,3c3s")).starts_with("set_range ok!"));
+        assert!(text(blocked.execute("set_range IP 3c3d,3c3h,3c3s")).starts_with("set_range ok!"));
+        assert!(text(blocked.execute("set_board AcKd2h")).starts_with("set_board ok!"));
+        assert!(text(blocked.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(blocked.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(blocked.execute("set_bet_sizes oop,flop,bet,100")).starts_with("set_bet_sizes ok!"));
+        assert!(text(blocked.execute("build_tree")).starts_with("build_tree ok!"));
+        assert!(text(blocked.execute("set_equal_strats")).starts_with("set_equal_strats ok!"));
+        assert!(text(blocked.execute("calc_global_freq r:0")).contains(FREQ_UNDEFINED));
+        assert!(!s.script_abort);
+    }
+
+    /// A zero `pio_cfr` regret block stores `1/2` on every lane. AA against
+    /// KK prints `0`. Three treys that share 3c have no reach (Pio: `nan`; theta:
+    /// an error). The matchup
+    /// sum stays `0`.
+    #[test]
+    fn calc_global_freq_pio_cfr_zero_regrets_follow_the_share() {
+        let mut s = Session::new();
+        assert!(text(s.execute("set_algorithm pio_cfr")).starts_with("set_algorithm ok!"));
+        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_board AcKd2h")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("set_bet_sizes oop,flop,bet,100")).starts_with("set_bet_sizes ok!"));
+        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
+        assert_eq!(text(s.execute("calc_global_freq r:0")), "0\n");
+        assert_eq!(text(s.execute("calc_line_freq r:0")), "0\n");
+        assert_eq!(text(s.execute("calc_matchups_line r:0")), "0\n");
+        let mut blocked = Session::new();
+        assert!(text(blocked.execute("set_algorithm pio_cfr")).starts_with("set_algorithm ok!"));
+        assert!(text(blocked.execute("set_range OOP 3c3d,3c3h,3c3s")).starts_with("set_range ok!"));
+        assert!(text(blocked.execute("set_range IP 3c3d,3c3h,3c3s")).starts_with("set_range ok!"));
+        assert!(text(blocked.execute("set_board AcKd2h")).starts_with("set_board ok!"));
+        assert!(text(blocked.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(blocked.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(blocked.execute("set_bet_sizes oop,flop,bet,100")).starts_with("set_bet_sizes ok!"));
+        assert!(text(blocked.execute("build_tree")).starts_with("build_tree ok!"));
+        assert!(text(blocked.execute("calc_global_freq r:0")).contains(FREQ_UNDEFINED));
+        assert!(!s.script_abort);
+    }
+
+
+
+
+    /// A built, unsolved v4_large tree has no strategy plane. Pio faults on the first node load
+    /// (`0x1401980b8`); theta answers each command with an error and keeps the session.
+    #[test]
+    fn v4_large_without_a_plane_is_an_error() {
+        let mut s = Session::new();
+        assert!(text(s.execute("set_algorithm v4_large")).starts_with("set_algorithm ok!"));
+        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_board AcKd2h4s")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("set_bet_sizes oop,turn,bet,100")).starts_with("set_bet_sizes ok!"));
+        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
+        for cmd in ["calc_global_freq r:0", "calc_line_freq r:0", "calc_matchups_line r:0", "print_all_strats", "show_diff_mult"] {
+            let reply = text(s.execute(cmd));
+            assert!(reply.contains(V4L_NO_PLANE), "{cmd}: {reply}");
+        }
+        assert!(text(s.execute("set_equal_strats")).starts_with("set_equal_strats ok!"));
+        assert_eq!(text(s.execute("calc_global_freq r:0")), "0\n");
+    }
+
+    #[test]
+    fn calc_global_freq_v4_large_prints_the_anchor_dot() {
+        let mut turn = Session::new();
+        assert!(text(turn.execute("set_algorithm v4_large")).starts_with("set_algorithm ok!"));
+        assert!(text(turn.execute("set_range OOP AA")).starts_with("set_range ok!"));
+        assert!(text(turn.execute("set_range IP KK")).starts_with("set_range ok!"));
+        assert!(text(turn.execute("set_board AcKd2h4s")).starts_with("set_board ok!"));
+        assert!(text(turn.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(turn.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(turn.execute("set_bet_sizes oop,turn,bet,100")).starts_with("set_bet_sizes ok!"));
+        assert!(text(turn.execute("build_tree")).starts_with("build_tree ok!"));
+        assert!(text(turn.execute("set_equal_strats")).starts_with("set_equal_strats ok!"));
+        assert_eq!(text(turn.execute("calc_global_freq r:0")), "0\n");
+        assert_eq!(text(turn.execute("calc_line_freq r:0")), "0\n");
+        assert_eq!(text(turn.execute("calc_matchups_line r:0")), "0\n");
+        assert_eq!(text(turn.execute("calc_global_freq r:0:b100:f")), "0\n");
+        assert!(!turn.script_abort);
+
+        let mut clash = Session::new();
+        assert!(text(clash.execute("set_algorithm v4_large")).starts_with("set_algorithm ok!"));
+        assert!(text(clash.execute("set_range OOP 3c3d,3c3h,3c3s")).starts_with("set_range ok!"));
+        assert!(text(clash.execute("set_range IP 3c3d,3c3h,3c3s")).starts_with("set_range ok!"));
+        assert!(text(clash.execute("set_board AcKd2h4s")).starts_with("set_board ok!"));
+        assert!(text(clash.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(clash.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(clash.execute("set_bet_sizes oop,turn,bet,100")).starts_with("set_bet_sizes ok!"));
+        assert!(text(clash.execute("build_tree")).starts_with("build_tree ok!"));
+        assert!(text(clash.execute("set_equal_strats")).starts_with("set_equal_strats ok!"));
+        assert!(text(clash.execute("calc_global_freq r:0")).contains(FREQ_UNDEFINED));
+        assert!(text(clash.execute("calc_line_freq r:0")).contains(FREQ_UNDEFINED));
+        assert_eq!(text(clash.execute("calc_matchups_line r:0")), "0\n");
+
+        let mut river = Session::new();
+        assert!(text(river.execute("set_algorithm v4_large")).starts_with("set_algorithm ok!"));
+        tiny(&mut river);
+        assert!(text(river.execute("set_equal_strats")).starts_with("set_equal_strats ok!"));
+        assert_eq!(text(river.execute("calc_global_freq r:0")), "0\n");
+        assert_eq!(text(river.execute("calc_line_freq r:0")), "0\n");
+        assert_eq!(text(river.execute("calc_matchups_line r:0")), "0\n");
+        assert!(!river.script_abort);
     }
 
     #[test]
@@ -12730,6 +13794,27 @@ mod tests {
     }
 
     #[test]
+    fn show_strategy_pp_original_pio_zero_front_prints_newline() {
+        let mut s = Session::new();
+        assert!(text(s.execute("set_algorithm original_pio")).starts_with("set_algorithm ok!"));
+        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_board AcKd2h")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("set_bet_sizes oop,flop,bet,100")).starts_with("set_bet_sizes ok!"));
+        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
+        assert_eq!(text(s.execute("show_strategy_pp r:0")), "\n");
+        assert!(text(s.execute("set_board AcKd2h4s")).starts_with("set_board ok!"));
+        assert!(text(s.execute("set_bet_sizes oop,turn,bet,100")).starts_with("set_bet_sizes ok!"));
+        assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
+        assert_eq!(text(s.execute("show_strategy_pp r:0")), "\n");
+    }
+
+
+
+
+    #[test]
     fn show_win_evs_rejects_before_the_payload() {
         let mut s = Session::new();
         s.gate.begin();
@@ -13009,6 +14094,85 @@ mod tests {
         let flop_zeros = card_prob_zero_reply(&flop_board);
         assert_eq!(text(flop.execute("calc_card_probs r:0")), flop_zeros);
         assert_eq!(text(flop.execute("calc_card_probs r:0:c")), flop_zeros);
+        assert!(!flop.script_abort);
+    }
+
+    #[test]
+    fn calc_card_probs_flat_bet_prints_zeros() {
+        for algo in ["pio_cfr", "original_pio"] {
+            let mut turn = Session::new();
+            assert!(text(turn.execute(&format!("set_algorithm {algo}"))).starts_with("set_algorithm ok!"));
+            assert!(text(turn.execute("set_range OOP AA")).starts_with("set_range ok!"));
+            assert!(text(turn.execute("set_range IP KK")).starts_with("set_range ok!"));
+            assert!(text(turn.execute("set_board AcKd2h4s")).starts_with("set_board ok!"));
+            assert!(text(turn.execute("set_pot 100")).starts_with("set_pot ok!"));
+            assert!(text(turn.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+            assert!(text(turn.execute("set_bet_sizes oop,turn,bet,100")).starts_with("set_bet_sizes ok!"));
+            assert!(text(turn.execute("build_tree")).starts_with("build_tree ok!"));
+            let board = parse_board("AcKd2h4s").unwrap();
+            let zeros = card_prob_zero_reply(&board);
+            assert_eq!(text(turn.execute("calc_card_probs r:0")), zeros, "{algo}");
+            assert_eq!(text(turn.execute("calc_card_probs r:0:c")), zeros, "{algo}");
+            let line = zeros.split('\n').next().unwrap();
+            assert_eq!(
+                text(turn.execute("calc_card_probs r:0 OOP")),
+                card_prob_player_zeros(line),
+                "{algo}"
+            );
+            assert!(!turn.script_abort);
+            let mut flop = Session::new();
+            assert!(text(flop.execute(&format!("set_algorithm {algo}"))).starts_with("set_algorithm ok!"));
+            assert!(text(flop.execute("set_range OOP AA")).starts_with("set_range ok!"));
+            assert!(text(flop.execute("set_range IP KK")).starts_with("set_range ok!"));
+            assert!(text(flop.execute("set_board AcKd2h")).starts_with("set_board ok!"));
+            assert!(text(flop.execute("set_pot 100")).starts_with("set_pot ok!"));
+            assert!(text(flop.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+            assert!(text(flop.execute("set_bet_sizes oop,flop,bet,50")).starts_with("set_bet_sizes ok!"));
+            assert!(text(flop.execute("build_tree")).starts_with("build_tree ok!"));
+            let flop_board = parse_board("AcKd2h").unwrap();
+            let flop_zeros = card_prob_zero_reply(&flop_board);
+            assert_eq!(text(flop.execute("calc_card_probs r:0")), flop_zeros, "{algo}");
+            assert_eq!(text(flop.execute("calc_card_probs r:0 runouts")), card_prob_runout_reply(&flop_board, (1u64 << 52) - 1), "{algo}");
+            assert!(!flop.script_abort);
+        }
+    }
+
+
+    #[test]
+    fn calc_card_probs_v4_large_prints_zeros_after_equal() {
+        let mut turn = Session::new();
+        assert!(text(turn.execute("set_algorithm v4_large")).starts_with("set_algorithm ok!"));
+        assert!(text(turn.execute("set_range OOP AA")).starts_with("set_range ok!"));
+        assert!(text(turn.execute("set_range IP KK")).starts_with("set_range ok!"));
+        assert!(text(turn.execute("set_board AcKd2h4s")).starts_with("set_board ok!"));
+        assert!(text(turn.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(turn.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(turn.execute("set_bet_sizes oop,turn,bet,100")).starts_with("set_bet_sizes ok!"));
+        assert!(text(turn.execute("build_tree")).starts_with("build_tree ok!"));
+        assert!(text(turn.execute("set_equal_strats")).starts_with("set_equal_strats ok!"));
+        let board = parse_board("AcKd2h4s").unwrap();
+        let zeros = card_prob_zero_reply(&board);
+        assert_eq!(text(turn.execute("calc_card_probs r:0")), zeros);
+        assert_eq!(text(turn.execute("calc_card_probs r:0:c")), zeros);
+        let line = zeros.split('\n').next().unwrap();
+        assert_eq!(text(turn.execute("calc_card_probs r:0 OOP")), card_prob_player_zeros(line));
+        assert!(!turn.script_abort);
+        let mut flop = Session::new();
+        assert!(text(flop.execute("set_algorithm v4_large")).starts_with("set_algorithm ok!"));
+        assert!(text(flop.execute("set_range OOP AA")).starts_with("set_range ok!"));
+        assert!(text(flop.execute("set_range IP KK")).starts_with("set_range ok!"));
+        assert!(text(flop.execute("set_board AcKd2h")).starts_with("set_board ok!"));
+        assert!(text(flop.execute("set_pot 100")).starts_with("set_pot ok!"));
+        assert!(text(flop.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+        assert!(text(flop.execute("set_bet_sizes oop,flop,bet,50")).starts_with("set_bet_sizes ok!"));
+        assert!(text(flop.execute("build_tree")).starts_with("build_tree ok!"));
+        assert!(text(flop.execute("set_equal_strats")).starts_with("set_equal_strats ok!"));
+        let flop_board = parse_board("AcKd2h").unwrap();
+        assert_eq!(text(flop.execute("calc_card_probs r:0")), card_prob_zero_reply(&flop_board));
+        assert_eq!(
+            text(flop.execute("calc_card_probs r:0 runouts")),
+            card_prob_runout_reply(&flop_board, (1u64 << 52) - 1)
+        );
         assert!(!flop.script_abort);
     }
 
@@ -13481,7 +14645,7 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "round_up_to continues in 0x140034ce0 after 0x14013b4f0 returns")]
+    #[should_panic(expected = "round_up_to calls 0x140034ce0 on child 0 at 0x14003726a")]
     fn round_up_to_calls_the_round() {
         let mut s = Session::new();
         tiny(&mut s);
@@ -13517,6 +14681,8 @@ mod tests {
         assert!(root.contains("1 children"), "{root}");
         let _ = s.execute("round_up_to IP 10000 turn");
     }
+
+
 
     #[test]
     fn dump_partial_tree_rejects_before_the_save() {
@@ -14548,6 +15714,60 @@ mod tests {
         let child_msg = text(s.execute(&format!("add_schematic_tree {child}")));
         assert_eq!(child_msg, format!("ERROR: add_schematic_tree {need}\n"));
         assert!(s.script_abort);
+    }
+
+    /// Street 0 of `add_schematic_tree`. A type-3 call whose three pot
+    /// ushorts differ from the flop schematic aborts at `0x140101e17`.
+    /// A fold stays on the preflop-end sentence. The matching-pot attach
+    /// is not this test.
+    #[test]
+    fn add_schematic_tree_street0_pot_mismatch() {
+        let mut s = Session::new();
+        assert!(text(s.execute("set_eff_stack 400")).starts_with("set_eff_stack ok!"));
+        assert!(text(s.execute("set_pot 50 100 0")).starts_with("set_pot ok!"));
+        assert!(text(s.execute("add_preflop_line 100")).starts_with("add_preflop_line ok!"));
+        assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
+        assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
+        assert_eq!(text(s.execute("build_preflop_tree")), "build_preflop_tree ok!\n");
+        assert!(s.game_lock().is_none());
+        assert!(s.street0.is_some());
+
+        let missing = text(s.execute("add_schematic_tree"));
+        assert!(missing.contains(BAD_ARG), "{missing}");
+        assert!(s.script_abort);
+        let bad = text(s.execute("add_schematic_tree r:0:z"));
+        assert!(bad.contains("incorrect path"), "{bad}");
+        let none = "no postflop lines to add (add_line first)";
+        let bare = text(s.execute("add_schematic_tree r:0:c:c"));
+        assert_eq!(bare, format!("ERROR: add_schematic_tree {none}\n"));
+        s.gate.begin();
+        let running = text(s.execute("add_schematic_tree r:0:c:c"));
+        assert!(running.contains(RUNNING), "{running}");
+        assert!(!running.contains(none), "{running}");
+        s.gate.finish();
+
+        let end = text(s.execute("show_node r:0:c:c"));
+        assert!(end.contains("END_NODE"), "{end}");
+        assert!(end.contains("100 100 0"), "{end}");
+        assert!(text(s.execute("set_board KcQd7h")).starts_with("set_board ok!"));
+        assert!(text(s.execute("add_line 100")).starts_with("add_line ok!"));
+        assert_eq!(s.lines.street, Some(3));
+        assert_eq!(s.lines.pots, [50, 100, 0]);
+        let differ = "the lines' set_pot differs from this preflop end's pot";
+        let msg = text(s.execute("add_schematic_tree r:0:c:c extra"));
+        assert_eq!(msg, format!("ERROR: add_schematic_tree {differ}\n"));
+        assert!(s.script_abort);
+        assert!(s.street0.is_some());
+        assert_eq!(s.lines.pots, [50, 100, 0]);
+        let need = "needs a preflop end where the betting closed with a call";
+        let fold = text(s.execute("add_schematic_tree r:0:f"));
+        assert_eq!(fold, format!("ERROR: add_schematic_tree {need}\n"));
+        let open = text(s.execute("add_schematic_tree r:0"));
+        assert_eq!(open, format!("ERROR: add_schematic_tree {need}\n"));
+        // Pio prints `nan` on every street-0 line here; theta answers with an error.
+        let freqs = text(s.execute("show_all_freqs global"));
+        assert!(freqs.contains("no postflop frequencies"), "{freqs}");
+        assert!(text(s.execute("show_all_freqs global nope")).contains(BAD_ARG));
     }
 
     /// No token and no running check. A null schematic, a zero board count,
@@ -17036,9 +18256,14 @@ TOTAL: 6
     }
 
     fn root_is_locked(s: &Session) -> bool {
+        node_locked(s, "r:0")
+    }
+
+    fn node_locked(s: &Session, path: &str) -> bool {
         let slot = s.game_lock();
-        let Node::Action(a) = &slot.as_ref().unwrap().root else {
-            panic!("root");
+        let g = slot.as_ref().unwrap();
+        let Node::Action(a) = locate_node(&g.root, path).unwrap() else {
+            panic!("{path}");
         };
         a.locked
     }
@@ -17755,6 +18980,7 @@ TOTAL: 6
         assert_eq!(off_spade.chars().filter(|&c| c == '\n').count(), 1);
         assert!(off_spade.split_whitespace().all(|t| t == "0"));
     }
+
 
     #[test]
     fn locks_freeze_the_node_and_incentives_round_trip() {
@@ -18563,7 +19789,7 @@ TOTAL: 5
     }
 
     #[test]
-    #[ignore = "fails upstream too (hiros-rs working tree 2026-12-14 18:54): the street-0 class mean now uses rcp_unfused_scale (0x1400b77a0), the test still expects the exact divide; re-port when fixed"]
+    #[ignore = "fails upstream too (hiros-rs working tree 2026-12-14 18:54 and origin ae95663, 2026-12-15): the street-0 class mean now uses rcp_unfused_scale (0x1400b77a0), the test still expects the exact divide; re-port when fixed"]
     fn calc_eq_preflop_prints_kk_against_qq() {
         let mut bare = Session::new();
         assert!(text(bare.execute("calc_eq_preflop")).contains(BAD_ARG));
@@ -18776,7 +20002,7 @@ TOTAL: 5
     }
 
     #[test]
-    #[ignore = "fails upstream too (hiros-rs working tree 2026-12-14 18:54): the street-0 class mean now uses rcp_unfused_scale (0x1400b77a0), the test still expects the exact divide; re-port when fixed"]
+    #[ignore = "fails upstream too (hiros-rs working tree 2026-12-14 18:54 and origin ae95663, 2026-12-15): the street-0 class mean now uses rcp_unfused_scale (0x1400b77a0), the test still expects the exact divide; re-port when fixed"]
     fn calc_eq_node_prints_the_root_equity() {
         let mut bare = Session::new();
         bare.gate.begin();
@@ -18915,6 +20141,7 @@ TOTAL: 5
         assert!(s.script_abort);
         s.gate.finish();
     }
+
 
     #[test]
     fn show_all_freqs_prints_nan_on_the_first_runout() {

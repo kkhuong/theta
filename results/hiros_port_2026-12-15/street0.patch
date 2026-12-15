@@ -1,0 +1,123 @@
+--- a/theta/crates/theta-upi/src/street0.rs
++++ b/theta/crates/theta-upi/src/street0.rs
+@@ -982,7 +982,9 @@
+     // Bit 0 is tested after the children (`andl $1` at `0x14012fe7f`).
+     // Clear jumps to the smoother. Set takes `0x14013d6c0`, `0x140139180`,
+     // and `0x14013d6e0`, which put the entry rows back.
+-    const BLOCKED: u64 = 0x80 | 0x1000 | 0x2000 | 0x8000 | 0x4000_0000 | 0x8000_0000;
++    // A positive child count at `rbp-0xbbd0` takes `jne` `0x140128a09`
++    // into the sum at `0x140129d06` and does not read bit 7.
++    const BLOCKED: u64 = 0x1000 | 0x2000 | 0x8000 | 0x4000_0000 | 0x8000_0000;
+     if node.flags & BLOCKED != 0 {
+         return None;
+     }
+@@ -1753,8 +1755,8 @@
+     }
+ 
+     /// Bit 0 is tested after the children. The set edge does not run the
+-    /// smoother, and the three copies leave the entry rows. Bit 7 still
+-    /// returns before that walk.
++    /// smoother, and the three copies leave the entry rows. A positive
++    /// child count does not read bit 7, so that node matches the open walk.
+     #[test]
+     fn locked_decision_keeps_the_entry_rows() {
+         let Some(plane) = load_plane() else {
+@@ -1787,54 +1789,70 @@
+             0.2,
+             &plane
+         )
+-        .is_none());
+-        assert_eq!(locked.root.kids.as_ref().unwrap()[0].strat, init);
+-
+-        locked.root.kids.as_mut().unwrap()[0].flags = 1;
++        .is_some());
++
++        let mut open = Street0Tree {
++            root: build(&schematic),
++            oop: ones.clone(),
++            ip: ones.clone(),
++            iter: 0,
++            step: 0.0,
++        };
+         assert!(super::walk(
+-            &mut locked.root,
++            &mut open.root,
+             &[0.0; CLASSES],
+-            &locked.oop,
+-            &locked.ip,
++            &open.oop,
++            &open.ip,
+             0,
+             0.2,
+             &plane
+         )
+         .is_some());
+-        assert_eq!(locked.root.kids.as_ref().unwrap()[0].strat, init);
+-        assert!(super::walk(
+-            &mut locked.root,
+-            &[0.0; CLASSES],
+-            &locked.oop,
+-            &locked.ip,
+-            1,
+-            0.2,
+-            &plane
+-        )
+-        .is_some());
+-        assert_eq!(locked.root.kids.as_ref().unwrap()[0].strat, init);
++        let moved = open.root.kids.as_ref().unwrap()[0].strat.clone();
++        assert_ne!(moved, init);
++        assert_eq!(locked.root.kids.as_ref().unwrap()[0].strat, moved);
+ 
+-        let mut open = Street0Tree {
++        let mut held = Street0Tree {
+             root: build(&schematic),
+             oop: ones.clone(),
+             ip: ones,
+             iter: 0,
+             step: 0.0,
+         };
+-        assert!(super::walk(&mut open.root, &[0.0; CLASSES], &open.oop, &open.ip, 0, 0.2, &plane).is_some());
+-        let moved = open.root.kids.as_ref().unwrap()[0].strat.clone();
+-        assert_ne!(moved, init);
+-        locked.root.kids.as_mut().unwrap()[0].flags &= !1;
++        held.root.kids.as_mut().unwrap()[0].flags = 1;
+         assert!(super::walk(
+-            &mut locked.root,
++            &mut held.root,
+             &[0.0; CLASSES],
+-            &locked.oop,
+-            &locked.ip,
++            &held.oop,
++            &held.ip,
+             0,
+             0.2,
+             &plane
+         )
+         .is_some());
+-        assert_eq!(locked.root.kids.as_ref().unwrap()[0].strat, moved);
++        assert_eq!(held.root.kids.as_ref().unwrap()[0].strat, init);
++        assert!(super::walk(
++            &mut held.root,
++            &[0.0; CLASSES],
++            &held.oop,
++            &held.ip,
++            1,
++            0.2,
++            &plane
++        )
++        .is_some());
++        assert_eq!(held.root.kids.as_ref().unwrap()[0].strat, init);
++        held.root.kids.as_mut().unwrap()[0].flags &= !1;
++        assert!(super::walk(
++            &mut held.root,
++            &[0.0; CLASSES],
++            &held.oop,
++            &held.ip,
++            0,
++            0.2,
++            &plane
++        )
++        .is_some());
++        assert_eq!(held.root.kids.as_ref().unwrap()[0].strat, moved);
+     }
+ }
