@@ -378,7 +378,7 @@ struct ThresholdSolver<'a> {
     /// Remembered values of `after_push(player, i, 0)` (`(i * n + player) * 169 + push[i]`), each
     /// tagged with `row_version[i] + 1` when it was computed (0: none). Off (empty) for HRC's own
     /// order of work (`THETA_FGS=classic`, hand reviews); the values are the same either way.
-    push_memo: Vec<std::cell::Cell<(u32, f64)>>,
+    push_memo: Vec<std::cell::Cell<(u64, f64)>>,
     /// Bumped whenever a call or overcall threshold of row `i` (a push by seat `i`) changes.
     row_version: Vec<u32>,
     /// Remembered values of `after_call(player, i, j, 0)` ([`Self::after_call0`]).
@@ -388,6 +388,47 @@ struct ThresholdSolver<'a> {
     over_version: Vec<u32>,
     /// The fast order of work ([`Self::with_memo`]).
     fast: bool,
+    /// In the fast order of work, `call` and `over` again as flat arrays (`call_flat[i * n + jj]`,
+    /// `over_flat[(i * n + jj) * n + kk]`), kept equal to them: one load instead of two or three
+    /// dependent ones on the solver's hot path.
+    call_flat: Vec<i32>,
+    over_flat: Vec<i32>,
+    /// This solver's number among those that used the thread's memo arrays (in the high bits of
+    /// every memo tag, [`MemoPool`]): entries of earlier solvers never match.
+    memo_generation: u64,
+}
+
+/// The memo arrays of the last solver of this thread, reused by the next one: they are large
+/// (about 0.3 MB with six players, 1 MB with nine) and a deep simulation solves tens of
+/// thousands of hands, so clearing new ones for each was a cost of its own. A solver's tags carry
+/// its generation, so what an earlier solver left behind is never taken for its own.
+#[derive(Default)]
+struct MemoPool {
+    push: Vec<std::cell::Cell<(u64, f64)>>,
+    call: Vec<std::cell::Cell<(u64, f64)>>,
+    generation: u64,
+}
+
+/// Generations live in the tags' bits from 40 up.
+const GENERATION_SHIFT: u32 = 40;
+
+thread_local! {
+    static MEMO_POOL: std::cell::RefCell<MemoPool> = std::cell::RefCell::new(MemoPool::default());
+}
+
+impl Drop for ThresholdSolver<'_> {
+    fn drop(&mut self) {
+        if self.fast {
+            let (push, call) = (std::mem::take(&mut self.push_memo), std::mem::take(&mut self.call_memo));
+            MEMO_POOL.with(|pool| {
+                let mut pool = pool.borrow_mut();
+                if push.len() >= pool.push.len() && call.len() >= pool.call.len() {
+                    pool.push = push;
+                    pool.call = call;
+                }
+            });
+        }
+    }
 }
 
 /// `sum over m of row[PERMS[perm][m]] * e[m]`, added up in the order of `m` (the three-way
@@ -452,6 +493,9 @@ impl<'a> ThresholdSolver<'a> {
             call_memo: Vec::new(),
             over_version: vec![0; n * n],
             fast: false,
+            call_flat: Vec::new(),
+            over_flat: Vec::new(),
+            memo_generation: 0,
         };
 
         // A blind that is all-in has no choice: it "calls" with everything,
@@ -562,17 +606,60 @@ impl<'a> ThresholdSolver<'a> {
     /// loop instead of a recursion (the same operations on the same numbers).
     fn with_memo(mut self) -> Self {
         let n = self.n;
-        self.push_memo = vec![std::cell::Cell::new((0, 0.0)); n * n * 169];
-        self.call_memo = vec![std::cell::Cell::new((0, 0.0)); n * n * n * CALL_SLOTS];
+        let empty = std::cell::Cell::new((0, 0.0));
+        MEMO_POOL.with(|pool| {
+            let mut pool = pool.borrow_mut();
+            pool.generation += 1;
+            let (mut push, mut call) = (std::mem::take(&mut pool.push), std::mem::take(&mut pool.call));
+            if pool.generation >= 1 << (64 - GENERATION_SHIFT) {
+                // Wrapped around: forget everything.
+                push.clear();
+                call.clear();
+                pool.generation = 1;
+            }
+            if push.len() < n * n * 169 {
+                push.resize(n * n * 169, empty.clone());
+            }
+            if call.len() < n * n * n * CALL_SLOTS {
+                call.resize(n * n * n * CALL_SLOTS, empty.clone());
+            }
+            self.push_memo = push;
+            self.call_memo = call;
+            self.memo_generation = pool.generation << GENERATION_SHIFT;
+        });
+        self.call_flat = vec![0; n * n];
+        self.over_flat = vec![0; n * n * n];
+        for i in 0..n {
+            for (jj, &c) in self.call[i].iter().enumerate() {
+                self.call_flat[i * n + jj] = c;
+                for (kk, &o) in self.over[i][jj].iter().enumerate() {
+                    self.over_flat[(i * n + jj) * n + kk] = o;
+                }
+            }
+        }
         self.fast = true;
         self
+    }
+
+    fn set_call(&mut self, i: usize, jj: usize, value: i32) {
+        self.call[i][jj] = value;
+        if self.fast {
+            self.call_flat[i * self.n + jj] = value;
+        }
+    }
+
+    fn set_over(&mut self, i: usize, jj: usize, kk: usize, value: i32) {
+        self.over[i][jj][kk] = value;
+        if self.fast {
+            self.over_flat[(i * self.n + jj) * self.n + kk] = value;
+        }
     }
 
     /// [`Self::after_call`] in the fast order of work: from the last possible overcaller back.
     fn fast_after_call(&self, player: usize, i: usize, j: usize, skip: usize) -> f64 {
         let n = self.n;
         let jj = j - i - 1;
-        let (push, call) = (self.push[i], self.call[i][jj]);
+        let (push, call) = (self.push[i], self.call_flat[i * n + jj]);
         let pair = &self.tables.pair;
         // `two_way`.
         let (a, b) = (push as usize, call as usize);
@@ -585,8 +672,8 @@ impl<'a> ThresholdSolver<'a> {
         let mut acc = sum / pair.data[row + 3];
         let both = pair.data[row + 3];
         let triple = &self.tables.triple.data;
-        let over = &self.over[i][jj];
-        let ends = &self.end.three[(i * n + jj) * n..];
+        let over = &self.over_flat[(i * n + jj) * n..][..n];
+        let ends = &self.end.three[(i * n + jj) * n..][..n];
         for k in (j + skip + 1..n).rev() {
             let kk = k - j - 1;
             let ([x, y, z], perm) = preflop3::sorted_id(a, b, over[kk] as usize);
@@ -607,10 +694,10 @@ impl<'a> ThresholdSolver<'a> {
     fn fast_overcall(&self, player: usize, i: usize, j: usize, k: usize, folded: f64) -> f64 {
         let n = self.n;
         let (jj, kk) = (j - i - 1, k - j - 1);
-        let (a, b) = (self.push[i] as usize, self.call[i][jj] as usize);
+        let (a, b) = (self.push[i] as usize, self.call_flat[i * n + jj] as usize);
         let both = self.tables.pair.data[if a < b { PairTable::index(b, a) } else { PairTable::index(a, b) } + 3];
         let triple = &self.tables.triple.data;
-        let ([x, y, z], perm) = preflop3::sorted_id(a, b, self.over[i][jj][kk] as usize);
+        let ([x, y, z], perm) = preflop3::sorted_id(a, b, self.over_flat[(i * n + jj) * n + kk] as usize);
         let row: &[f64; 14] = triple[TripleTable::index(x, y, z)..][..14].try_into().unwrap();
         let total = row[13];
         let q = total / both;
@@ -627,9 +714,10 @@ impl<'a> ThresholdSolver<'a> {
         let mut acc = self.uncontested(player, i);
         let push = self.push[i];
         let pushed = self.push_frequency(i);
+        let calls = &self.call_flat[i * self.n..][..self.n];
         for j in (i + skip + 1..self.n).rev() {
             // `call_frequency`.
-            let q = self.tables.pair.frequency(push, self.call[i][j - i - 1]) / pushed;
+            let q = self.tables.pair.frequency(push, calls[j - i - 1]) / pushed;
             if q > 0.0 {
                 acc = self.after_call0(player, i, j) * q + acc * (1.0 - q);
             }
@@ -647,9 +735,10 @@ impl<'a> ThresholdSolver<'a> {
             return self.after_call(player, i, j, 0);
         }
         let pair = i * self.n + j;
-        let (push, call) = (self.push[i] as u64, self.call[i][j - i - 1] as u64);
+        let (push, call) = (self.push[i] as u64, self.call_flat[i * self.n + j - i - 1] as u64);
         let slot = (pair * self.n + player) * CALL_SLOTS + ((push * 7 + call) as usize & (CALL_SLOTS - 1));
-        let tag = ((self.over_version[pair] as u64) << 16 | push << 8 | call) + 1;
+        // `over_version` counts changes, at most one per iteration: far below 2^24.
+        let tag = self.memo_generation | (((self.over_version[pair] as u64) << 16 | push << 8 | call) + 1);
         let (have, value) = self.call_memo[slot].get();
         if have == tag {
             return value;
@@ -670,7 +759,7 @@ impl<'a> ThresholdSolver<'a> {
             return self.after_push(player, i, 0);
         }
         let slot = (i * self.n + player) * 169 + self.push[i] as usize;
-        let tag = self.row_version[i] + 1;
+        let tag = self.memo_generation | (self.row_version[i] as u64 + 1);
         let (have, value) = self.push_memo[slot].get();
         if have == tag {
             return value;
@@ -830,7 +919,7 @@ impl<'a> ThresholdSolver<'a> {
                         width(Self::CALL_WINDOW, self.iteration),
                         true,
                         |s| s.call[i][jj],
-                        |s, t| s.call[i][jj] = t,
+                        |s, t| s.set_call(i, jj, t),
                         |s| s.after_push_with_fold(j, i, jj, folded),
                     )
                 };
@@ -850,7 +939,7 @@ impl<'a> ThresholdSolver<'a> {
                             width(Self::OVER_WINDOW, self.iteration),
                             false,
                             |s| s.over[i][jj][kk],
-                            |s, t| s.over[i][jj][kk] = t,
+                            |s, t| s.set_over(i, jj, kk, t),
                             |s| s.after_call_with_fold(k, i, j, kk, folded),
                         )
                     };
@@ -865,12 +954,12 @@ impl<'a> ThresholdSolver<'a> {
             for jj in 0..self.call[i].len() {
                 let call = round_half_up(self.call_avg[i][jj]);
                 changed |= call != self.call[i][jj];
-                self.call[i][jj] = call;
+                self.set_call(i, jj, call);
                 let mut over_changed = false;
                 for kk in 0..self.over[i][jj].len() {
                     let over = round_half_up(self.over_avg[i][jj][kk]);
                     over_changed |= over != self.over[i][jj][kk];
-                    self.over[i][jj][kk] = over;
+                    self.set_over(i, jj, kk, over);
                 }
                 if over_changed {
                     self.over_version[i * n + i + 1 + jj] += 1;
