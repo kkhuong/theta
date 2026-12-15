@@ -8,8 +8,12 @@
 //!   `actions x hands` buffer for its children instead of a vector per child;
 //! - regret matching and the regret / strategy-sum update are straight slice loops that
 //!   auto-vectorise (NEON on arm64, SSE/AVX on x86_64);
-//! - showdown: two sweeps over sentinel-terminated strength lists (`Showdown::items`), zero
-//!   opponent reach skipped; fold: zero reach skipped; f64 accumulators in both;
+//! - showdown: one sweep over sentinel-terminated strength lists (`Showdown::items`), zero
+//!   opponent reach skipped, every sum and the payoff arithmetic in f64 until the final value
+//!   (GTOpen PR #219's cancellation); at the traverser's own decision a fold child and a call
+//!   (showdown) child share that sweep (`fold_call`); fold: four banks of f64 sums (no
+//!   store-to-load chains between hands that share a card). Measured in
+//!   results/pf_perf_2026-12-15 (K72r: -14 % CPU time; terminals were 67 % of it);
 //! - every node before the river splits its children across rayon threads into disjoint rows
 //!   and sums them in order, so a result does not depend on the thread count.
 //!
@@ -30,7 +34,7 @@ pub(super) mod variants;
 #[path = "rnr_walk.rs"]
 pub(super) mod rnr_walk;
 use crate::payoff::TerminalTable;
-use crate::cards::{Card, NUM_CARDS};
+use crate::cards::Card;
 use crate::tree::{Mirror, Node, ShowItem, Showdown};
 
 thread_local! {
@@ -73,6 +77,44 @@ impl Drop for Buf {
     fn drop(&mut self) {
         let v = std::mem::take(&mut self.0);
         POOL.with(|p| p.borrow_mut().push(v));
+    }
+}
+
+thread_local! {
+    /// `POOL` for f64 scratch (the showdown sweep's per-hand sums).
+    static POOL64: RefCell<Vec<Vec<f64>>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Scratch `[f64]` from `POOL64`; stale contents, as `Buf`.
+struct Buf64(Vec<f64>, usize);
+
+impl Buf64 {
+    fn new(len: usize) -> Buf64 {
+        let mut v = POOL64.with(|p| p.borrow_mut().pop()).unwrap_or_default();
+        if v.len() < len {
+            v.resize(len, 0.0);
+        }
+        Buf64(v, len)
+    }
+}
+
+impl Deref for Buf64 {
+    type Target = [f64];
+    fn deref(&self) -> &[f64] {
+        &self.0[..self.1]
+    }
+}
+
+impl DerefMut for Buf64 {
+    fn deref_mut(&mut self) -> &mut [f64] {
+        &mut self.0[..self.1]
+    }
+}
+
+impl Drop for Buf64 {
+    fn drop(&mut self) {
+        let v = std::mem::take(&mut self.0);
+        POOL64.with(|p| p.borrow_mut().push(v));
     }
 }
 
@@ -201,39 +243,18 @@ pub(super) fn walk(
             }
         }
         Node::Action(a) => {
-            let p = a.player;
-            let n_act = a.actions.len();
-            let n = g.hands[p].len();
+            let n = g.hands[a.player].len();
             let nt = out.len();
+            let n_act = a.actions.len();
+            let p = a.player;
             let par = a.board.len() < crate::kernel::split_below();
-            let mut strat = Buf::new(n_act * n);
-            // 16-bit storage (`Game::set_compression`): decode the regrets first.
-            let mut unpacked = a.packed.as_ref().map(|pk| {
-                let mut b = Buf::new(n_act * n);
-                pk.load_regrets(&mut b);
-                b
-            });
-            regret_match_into(unpacked.as_deref().unwrap_or(&a.regrets[..]), n, &mut strat);
-            // Locked hands play their locked rows.
-            if let Some(l) = a.lock.as_deref() {
-                for (srow, lrow) in strat.chunks_exact_mut(n).zip(l.strategy.chunks_exact(n)) {
-                    for ((s, &x), &m) in srow.iter_mut().zip(lrow).zip(&l.mask) {
-                        if m {
-                            *s = x;
-                        }
-                    }
-                }
-            }
+            let mut down = action_down(g, a, trav, reach_t, reach_o);
             let mut cfv = Buf::new(n_act * nt);
-            // Reach of the acting player after each action.
-            let base = if p == trav { reach_t } else { reach_o };
-            let mut reach = Buf::copy_of(&strat);
-            for row in reach.chunks_exact_mut(n) {
-                for (r, &b) in row.iter_mut().zip(base) {
-                    *r *= b;
+            let pair = if p == trav { fold_call(g, &a.children, trav) } else { None };
+            let run = |(i, (row, (child, r))): (usize, (&mut [f32], (&mut Node, &[f32])))| {
+                if pair.is_some_and(|(f, s)| i == f || i == s) {
+                    return;
                 }
-            }
-            let run = |(row, (child, r)): (&mut [f32], (&mut Node, &[f32]))| {
                 if p == trav {
                     walk(g, child, trav, r, reach_o, d, pay, row)
                 } else {
@@ -242,115 +263,176 @@ pub(super) fn walk(
             };
             if par && n_act > 1 {
                 cfv.par_chunks_mut(nt)
-                    .zip(a.children.par_iter_mut().zip(reach.par_chunks(n)))
+                    .zip(a.children.par_iter_mut().zip(down.reach.par_chunks(n)))
+                    .enumerate()
                     .for_each(run);
             } else {
                 cfv.chunks_mut(nt)
-                    .zip(a.children.iter_mut().zip(reach.chunks(n)))
+                    .zip(a.children.iter_mut().zip(down.reach.chunks(n)))
+                    .enumerate()
                     .for_each(run);
             }
-            if p == trav {
-                // Incentives (Pio's `set_incentives_node`; theta's least-exploitable frequency fit):
-                // each action's value gains incentive x the hand's matchup, before the regret
-                // update. The readers (EVs, best responses) never see them.
-                if let Some(inc) = a.incentives.as_deref().filter(|v| v.len() == n_act && v.iter().any(|&x| x != 0.0)) {
-                    let mut m = Buf::new(n);
-                    fold_terminal(g, trav, reach_o, 1.0, pay.board, &mut m);
-                    for (row, &b) in cfv.chunks_exact_mut(n).zip(inc) {
-                        if b != 0.0 {
-                            for (c, &x) in row.iter_mut().zip(m.iter()) {
-                                *c += b * x;
+            if let Some(fs) = pair {
+                fold_call_rows(g, &a.children, fs, trav, reach_o, pay, &mut cfv, nt);
+            }
+            action_up(g, a, trav, reach_o, d, pay, &mut down, &mut cfv, out);
+        }
+    }
+}
+
+/// What a decision passes down in the fast walk: the acting player's current strategy (regret
+/// match, locked rows replaced), the regrets decoded from 16-bit storage (if packed), and the
+/// acting player's reach after each action (`strategy x reach`, action-major).
+struct Down {
+    strat: Buf,
+    unpacked: Option<Buf>,
+    reach: Buf,
+}
+
+/// The first half of `walk` at a decision (before the children).
+fn action_down(g: &Tables, a: &crate::tree::ActionNode, trav: usize, reach_t: &[f32], reach_o: &[f32]) -> Down {
+    let p = a.player;
+    let n_act = a.actions.len();
+    let n = g.hands[p].len();
+    let mut strat = Buf::new(n_act * n);
+    // 16-bit storage (`Game::set_compression`): decode the regrets first.
+    let unpacked = a.packed.as_ref().map(|pk| {
+        let mut b = Buf::new(n_act * n);
+        pk.load_regrets(&mut b);
+        b
+    });
+    regret_match_into(unpacked.as_deref().unwrap_or(&a.regrets[..]), n, &mut strat);
+    // Locked hands play their locked rows.
+    if let Some(l) = a.lock.as_deref() {
+        for (srow, lrow) in strat.chunks_exact_mut(n).zip(l.strategy.chunks_exact(n)) {
+            for ((s, &x), &m) in srow.iter_mut().zip(lrow).zip(&l.mask) {
+                if m {
+                    *s = x;
+                }
+            }
+        }
+    }
+    // Reach of the acting player after each action.
+    let base = if p == trav { reach_t } else { reach_o };
+    // One pass (strategy x reach), not a copy and then a multiply: the same products.
+    let mut reach = Buf::new(n_act * n);
+    for (row, srow) in reach.chunks_exact_mut(n).zip(strat.chunks_exact(n)) {
+        for ((r, &x), &b) in row.iter_mut().zip(srow).zip(base) {
+            *r = x * b;
+        }
+    }
+    Down { strat, unpacked, reach }
+}
+
+/// The second half of `walk` at a decision: the node value into `out` from the children's
+/// values `cfv` (rows of `out.len()`), and at the traverser's own decision the regret and
+/// strategy-sum updates.
+#[allow(clippy::too_many_arguments)]
+fn action_up(g: &Tables, a: &mut crate::tree::ActionNode, trav: usize, reach_o: &[f32], d: Discount, pay: Pay<'_>, down: &mut Down, cfv: &mut [f32], out: &mut [f32]) {
+    let p = a.player;
+    let n_act = a.actions.len();
+    let n = g.hands[p].len();
+    let nt = out.len();
+    let Down { strat, unpacked, reach } = down;
+    if p == trav {
+        // Incentives (Pio's `set_incentives_node`; theta's least-exploitable frequency fit):
+        // each action's value gains incentive x the hand's matchup, before the regret
+        // update. The readers (EVs, best responses) never see them.
+        if let Some(inc) = a.incentives.as_deref().filter(|v| v.len() == n_act && v.iter().any(|&x| x != 0.0)) {
+            let mut m = Buf::new(n);
+            fold_terminal(g, trav, reach_o, 1.0, pay.board, &mut m);
+            for (row, &b) in cfv.chunks_exact_mut(n).zip(inc) {
+                if b != 0.0 {
+                    for (c, &x) in row.iter_mut().zip(m.iter()) {
+                        *c += b * x;
+                    }
+                }
+            }
+        }
+        // Node value: strategy-weighted sum of the action values.
+        for ((o, &c), &s) in out.iter_mut().zip(&cfv[..n]).zip(&strat[..n]) {
+            *o = c * s;
+        }
+        for (crow, srow) in cfv[n..].chunks_exact(n).zip(strat[n..].chunks_exact(n)) {
+            for ((o, &c), &s) in out.iter_mut().zip(crow).zip(srow) {
+                *o += c * s;
+            }
+        }
+        // A locked node keeps the regret-match it had. Children still see that
+        // strategy, and the opponent's reach still flows through it.
+        if !a.locked {
+            let (pos, neg) = (d.pos, d.neg);
+            let regrets: &mut [f32] = match unpacked.as_deref_mut() {
+                Some(b) => b,
+                None => &mut a.regrets,
+            };
+            // Hands that do not learn: a `lock_strategy` mask, else the Pio-style
+            // `combo_lock` bytes (theta-upi's `combo_lock_node`: a nonzero byte freezes
+            // the combo, which keeps playing its regret match).
+            let combo_mask = match (&a.lock, &a.combo_lock) {
+                (None, Some(cl)) => Some(combo_lock_mask(&a.board, &g.hands[p], cl)),
+                _ => None,
+            };
+            let mask = a.lock.as_deref().map(|l| &l.mask[..]).or(combo_mask.as_deref());
+            for (rrow, crow) in regrets.chunks_exact_mut(n).zip(cfv.chunks_exact(n)) {
+                match mask {
+                    None => {
+                        for ((r, &c), &v) in rrow.iter_mut().zip(crow).zip(out.iter()) {
+                            let coef = if *r > 0.0 { pos } else { neg };
+                            *r = *r * coef + (c - v);
+                        }
+                    }
+                    Some(mask) => {
+                        for (((r, &c), &v), &m) in rrow.iter_mut().zip(crow).zip(out.iter()).zip(mask) {
+                            if !m {
+                                let coef = if *r > 0.0 { pos } else { neg };
+                                *r = *r * coef + (c - v);
                             }
                         }
                     }
                 }
-                // Node value: strategy-weighted sum of the action values.
-                out.copy_from_slice(&cfv[..n]);
-                for (o, s) in out.iter_mut().zip(&strat[..n]) {
-                    *o *= *s;
-                }
-                for (crow, srow) in cfv[n..].chunks_exact(n).zip(strat[n..].chunks_exact(n)) {
-                    for ((o, &c), &s) in out.iter_mut().zip(crow).zip(srow) {
-                        *o += c * s;
-                    }
-                }
-                // A locked node keeps the regret-match it had. Children still see that
-                // strategy, and the opponent's reach still flows through it.
-                if !a.locked {
-                    let (pos, neg) = (d.pos, d.neg);
-                    let regrets: &mut [f32] = match unpacked.as_deref_mut() {
-                        Some(b) => b,
-                        None => &mut a.regrets,
-                    };
-                    // Hands that do not learn: a `lock_strategy` mask, else the Pio-style
-                    // `combo_lock` bytes (theta-upi's `combo_lock_node`: a nonzero byte freezes
-                    // the combo, which keeps playing its regret match).
-                    let combo_mask = match (&a.lock, &a.combo_lock) {
-                        (None, Some(cl)) => Some(combo_lock_mask(&a.board, &g.hands[p], cl)),
-                        _ => None,
-                    };
-                    let mask = a.lock.as_deref().map(|l| &l.mask[..]).or(combo_mask.as_deref());
-                    for (rrow, crow) in regrets.chunks_exact_mut(n).zip(cfv.chunks_exact(n)) {
-                        match mask {
-                            None => {
-                                for ((r, &c), &v) in rrow.iter_mut().zip(crow).zip(out.iter()) {
-                                    let coef = if *r > 0.0 { pos } else { neg };
-                                    *r = *r * coef + (c - v);
-                                }
-                            }
-                            Some(mask) => {
-                                for (((r, &c), &v), &m) in rrow.iter_mut().zip(crow).zip(out.iter()).zip(mask) {
-                                    if !m {
-                                        let coef = if *r > 0.0 { pos } else { neg };
-                                        *r = *r * coef + (c - v);
-                                    }
-                                }
+            }
+            let gamma = d.strat;
+            // Locked hands keep their strategy sum (the locked rows, set by
+            // `Game::lock_strategy`).
+            let keep = |s: &mut [f32], old: &[f32]| {
+                if let Some(mask) = mask {
+                    for (srow, orow) in s.chunks_exact_mut(n).zip(old.chunks_exact(n)) {
+                        for ((x, &o), &m) in srow.iter_mut().zip(orow).zip(mask) {
+                            if m {
+                                *x = o;
                             }
                         }
                     }
-                    let gamma = d.strat;
-                    // Locked hands keep their strategy sum (the locked rows, set by
-                    // `Game::lock_strategy`).
-                    let keep = |s: &mut [f32], old: &[f32]| {
-                        if let Some(mask) = mask {
-                            for (srow, orow) in s.chunks_exact_mut(n).zip(old.chunks_exact(n)) {
-                                for ((x, &o), &m) in srow.iter_mut().zip(orow).zip(mask) {
-                                    if m {
-                                        *x = o;
-                                    }
-                                }
-                            }
-                        }
-                    };
-                    if let Some(pk) = a.packed.as_deref_mut() {
-                        pk.store_regrets(unpacked.as_deref().unwrap());
-                        let mut ss = Buf::new(n_act * n);
-                        pk.load_strat(&mut ss);
-                        let old = mask.map(|_| Buf::copy_of(&ss));
-                        for (s, &r) in ss.iter_mut().zip(reach.iter()) {
-                            *s = *s * gamma + r;
-                        }
-                        if let Some(old) = old {
-                            keep(&mut ss, &old);
-                        }
-                        pk.store_strat(&ss);
-                    } else {
-                        let old = mask.map(|_| Buf::copy_of(&a.strat_sum));
-                        for (s, &r) in a.strat_sum.iter_mut().zip(reach.iter()) {
-                            *s = *s * gamma + r;
-                        }
-                        if let Some(old) = old {
-                            keep(&mut a.strat_sum, &old);
-                        }
-                    }
                 }
+            };
+            if let Some(pk) = a.packed.as_deref_mut() {
+                pk.store_regrets(unpacked.as_deref().unwrap());
+                let mut ss = Buf::new(n_act * n);
+                pk.load_strat(&mut ss);
+                let old = mask.map(|_| Buf::copy_of(&ss));
+                for (s, &r) in ss.iter_mut().zip(reach.iter()) {
+                    *s = *s * gamma + r;
+                }
+                if let Some(old) = old {
+                    keep(&mut ss, &old);
+                }
+                pk.store_strat(&ss);
             } else {
-                out.copy_from_slice(&cfv[..nt]);
-                for row in cfv[nt..].chunks_exact(nt) {
-                    for (o, &c) in out.iter_mut().zip(row) {
-                        *o += c;
-                    }
+                let old = mask.map(|_| Buf::copy_of(&a.strat_sum));
+                for (s, &r) in a.strat_sum.iter_mut().zip(reach.iter()) {
+                    *s = *s * gamma + r;
                 }
+                if let Some(old) = old {
+                    keep(&mut a.strat_sum, &old);
+                }
+            }
+        }
+    } else {
+        out.copy_from_slice(&cfv[..nt]);
+        for row in cfv[nt..].chunks_exact(nt) {
+            for (o, &c) in out.iter_mut().zip(row) {
+                *o += c;
             }
         }
     }
@@ -416,11 +498,19 @@ pub(super) fn br_walk(g: &Tables, node: &Node, trav: usize, reach_o: &[f32], pay
             let par = a.board.len() < crate::kernel::split_below() && a.children.len() > 1;
             let mut cfv = Buf::new(a.children.len() * nt);
             if p == trav {
-                let run = |(row, child): (&mut [f32], &Node)| br_walk(g, child, trav, reach_o, pay, avg, row);
+                let pair = fold_call(g, &a.children, trav);
+                let run = |(i, (row, child)): (usize, (&mut [f32], &Node))| {
+                    if !pair.is_some_and(|(f, s)| i == f || i == s) {
+                        br_walk(g, child, trav, reach_o, pay, avg, row)
+                    }
+                };
                 if par {
-                    cfv.par_chunks_mut(nt).zip(a.children.par_iter()).for_each(run);
+                    cfv.par_chunks_mut(nt).zip(a.children.par_iter()).enumerate().for_each(run);
                 } else {
-                    cfv.chunks_mut(nt).zip(a.children.iter()).for_each(run);
+                    cfv.chunks_mut(nt).zip(a.children.iter()).enumerate().for_each(run);
+                }
+                if let Some(fs) = pair {
+                    fold_call_rows(g, &a.children, fs, trav, reach_o, pay, &mut cfv, nt);
                 }
                 if avg {
                     let mut st = Buf::new(a.actions.len() * n);
@@ -470,6 +560,36 @@ pub(super) fn br_walk(g: &Tables, node: &Node, trav: usize, reach_o: &[f32], pay
             }
         }
     }
+}
+
+/// At a decision of the traverser: a child where the traverser folds and a showdown child
+/// (calling), which share the opponent's reach, so one showdown sweep gives both rows
+/// (`fold_call_rows`). Not with bunching (its terminals weigh pairs per board).
+pub(super) fn fold_call(g: &Tables, children: &[Node], trav: usize) -> Option<(usize, usize)> {
+    if g.bunching.is_some() {
+        return None;
+    }
+    let f = children.iter().position(|c| matches!(c, Node::Fold { folder, .. } if *folder == trav))?;
+    let s = children.iter().position(|c| matches!(c, Node::Showdown { .. }))?;
+    Some((f, s))
+}
+
+/// The rows of `fold_call`'s two children in `cfv` (rows of `nt`), from one sweep.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn fold_call_rows(g: &Tables, children: &[Node], (f, s): (usize, usize), trav: usize, reach_o: &[f32], pay: Pay<'_>, cfv: &mut [f32], nt: usize) {
+    let (Node::Fold { folder, pot, invested, .. }, Node::Showdown { pot: sp, invested: si, table, .. }) = (&children[f], &children[s]) else {
+        unreachable!("fold_call gives a fold and a showdown")
+    };
+    let u = pay.fold(trav, *folder, *pot, *invested);
+    let (cw, cl, cm) = pay.showdown(trav, *sp, *si);
+    let (frow, srow) = if f < s {
+        let (lo, hi) = cfv.split_at_mut(s * nt);
+        (&mut lo[f * nt..(f + 1) * nt], &mut hi[..nt])
+    } else {
+        let (lo, hi) = cfv.split_at_mut(f * nt);
+        (&mut hi[..nt], &mut lo[s * nt..(s + 1) * nt])
+    };
+    showdown_into(g, table, trav, reach_o, cw, cl, cm, srow, Some((u, frow)));
 }
 
 /// Hands frozen by a Pio-style `combo_lock` (1326 bytes in combo order; on the river in
@@ -815,11 +935,11 @@ fn fold_terminal(g: &Tables, trav: usize, reach_o: &[f32], u: f64, board: u64, o
 #[inline]
 fn showdown_terminal(g: &Tables, t: &Showdown, trav: usize, reach_o: &[f32], (cw, cl, cm): (f64, f64, f64), board: u64, out: &mut [f32]) {
     let Some(w) = g.bunching.as_deref().map(|b| b.at(board)) else {
-        return showdown_into(g, t, trav, reach_o, cw, cl, cm, out);
+        return showdown_into(g, t, trav, reach_o, cw, cl, cm, out, None);
     };
     match w.marginal() {
         Some((rb, q)) => {
-            showdown_into(g, t, trav, &marginal_reach(reach_o, &q[1 - trav]), cw, cl, cm, out);
+            showdown_into(g, t, trav, &marginal_reach(reach_o, &q[1 - trav]), cw, cl, cm, out, None);
             marginal_scale(out, rb, &q[trav]);
         }
         None => crate::bunching::showdown_into(&g.hands, &g.same, w, t, trav, reach_o, cw, cl, cm, out),
@@ -842,19 +962,43 @@ fn marginal_scale(out: &mut [f32], rb: f64, q: &[f32]) {
     }
 }
 
-/// `u` times the opponent reach that shares no card with each of our hands.
+/// Banks of fold accumulators (`fold_into`): 4 measured fastest (results/pf_perf_2026-12-15).
+const FOLD_BANKS: usize = 4;
+
+/// `u` times the opponent reach that shares no card with each of our hands. The opponent's
+/// hands add into `FOLD_BANKS` banks of sums (hand `j` into bank `j % FOLD_BANKS`), so
+/// consecutive hands sharing a card (the hand list is sorted by its higher card) do not wait on
+/// each other's store; no branch on zero reach (adding +0 changes nothing). f64 throughout.
 #[inline(never)]
 fn fold_into(g: &Tables, trav: usize, reach_o: &[f32], u: f64, out: &mut [f32]) {
+    const B: usize = FOLD_BANKS;
     let opp = 1 - trav;
-    // 64 slots indexed with `& 63`: no bounds checks (cards are below 52).
-    let mut per_card = [0.0f64; 64];
-    let mut total = 0.0f64;
-    for (&(a, b), &r) in g.hands[opp].iter().zip(reach_o) {
-        if r != 0.0 {
-            let r = r as f64;
-            total += r;
-            per_card[a as usize & 63] += r;
-            per_card[b as usize & 63] += r;
+    let hands = &g.hands[opp];
+    assert!(reach_o.len() == hands.len());
+    let mut bank = [[0.0f64; 64]; B];
+    let mut tot = [0.0f64; B];
+    let full = hands.len() / B * B;
+    for (hs, rs) in hands[..full].chunks_exact(B).zip(reach_o[..full].chunks_exact(B)) {
+        for k in 0..B {
+            let r = rs[k] as f64;
+            let (a, b) = hs[k];
+            tot[k] += r;
+            bank[k][a as usize & 63] += r;
+            bank[k][b as usize & 63] += r;
+        }
+    }
+    for (&(a, b), &r) in hands[full..].iter().zip(&reach_o[full..]) {
+        let r = r as f64;
+        tot[0] += r;
+        bank[0][a as usize & 63] += r;
+        bank[0][b as usize & 63] += r;
+    }
+    let mut per_card = bank[0];
+    let mut total = tot[0];
+    for k in 1..B {
+        total += tot[k];
+        for (p, &x) in per_card.iter_mut().zip(&bank[k]) {
+            *p += x;
         }
     }
     if total == 0.0 {
@@ -873,35 +1017,28 @@ fn fold_into(g: &Tables, trav: usize, reach_o: &[f32], u: f64, out: &mut [f32]) 
 
 /// Showdown values `cw * W + cl * L + cm * matched` (see `Pay::showdown`; chips with equal
 /// investments: win = pot + invested, lose = -invested, tie = pot / 2, so `cw = -cl = pot / 2 +
-/// invested`, `cm = pot / 2`), from one ascending sweep over the opponent's hands. Hands
-/// touching the board are not in `items` and get 0.
+/// invested`, `cm = pot / 2`), from one ascending sweep over the opponent's hands (strength
+/// lists with sentinels, `Showdown::items`). Hands touching the board are not in `items` and
+/// get 0. For each group of our hands with equal strength, W (opponent reach strictly weaker)
+/// is read before the equal opponents are added and `upto` (weaker or equal) after; card
+/// removal through per-card sums; our exact combo in the opponent's list ties and is subtracted
+/// twice, so it is added back. Every sum and the payoff arithmetic are f64 until the final
+/// value: rounding W or `upto` to f32 first loses the difference of nearly equal masses
+/// (GTOpen PR #219; test `showdown_keeps_tiny_and_balanced_masses`), and keeping them in f64 was
+/// also 12 % faster (results/pf_perf_2026-12-15).
 #[inline(never)]
-fn showdown_into(
-    g: &Tables,
-    t: &Showdown,
-    trav: usize,
-    reach_o: &[f32],
-    cw: f64,
-    cl: f64,
-    cm: f64,
-    out: &mut [f32],
-) {
+fn showdown_into(g: &Tables, t: &Showdown, trav: usize, reach_o: &[f32], cw: f64, cl: f64, cm: f64, out: &mut [f32], fold: Option<(f64, &mut [f32])>) {
     let opp = 1 - trav;
     let (mine, theirs) = (&t.items[trav], &t.items[opp]);
     let same = &g.same[trav];
-    // Every index in `items` is below the hand count and every card below 52 (built in
-    // `Builder::showdown` from the same hand lists), the first item is the 0 sentinel and the
-    // last the u32::MAX one; these checks make the unchecked reads below in bounds.
     assert!(reach_o.len() == g.hands[opp].len() && out.len() == g.hands[trav].len());
     assert!(same.len() == out.len() && mine.len() >= 2 && theirs.len() >= 2);
     assert!(theirs[0].strength == 0 && theirs[theirs.len() - 1].strength == u32::MAX);
-    out.fill(0.0);
     let valid = &mine[1..mine.len() - 1];
     let last = theirs.len() - 1;
-
     #[inline(always)]
-    fn add(reach_o: &[f32], it: &ShowItem, cum: &mut f64, card: &mut [f64; NUM_CARDS]) {
-        // SAFETY: see the asserts in `showdown_into`.
+    fn add(reach_o: &[f32], it: &ShowItem, cum: &mut f64, card: &mut [f64; 64]) {
+        // SAFETY: see the asserts.
         let r = unsafe { *reach_o.get_unchecked(it.index as usize) };
         if r != 0.0 {
             let r = r as f64;
@@ -912,14 +1049,11 @@ fn showdown_into(
             }
         }
     }
-
-    // One ascending sweep adds every opponent hand once. For each group of our hands with equal
-    // strength: `out` takes W (opponent reach strictly weaker) before the equal opponents are
-    // added, `upto` the reach weaker or equal after. Card removal through per-card sums; our
-    // exact combo in the opponent's list ties and is subtracted twice, so it is added back.
-    let mut upto = Buf::new(out.len());
+    // W and `upto` (without the same-combo term) of each of our items, in `valid` order.
+    let mut wu = Buf64::new(2 * valid.len());
     let mut cum = 0.0f64;
-    let mut card = [0.0f64; NUM_CARDS];
+    // 64 slots so that `& 63` indexing needs no bounds check (cards are below 52).
+    let mut card = [0.0f64; 64];
     let mut j = 1;
     let mut i = 0;
     while i < valid.len() {
@@ -928,49 +1062,165 @@ fn showdown_into(
         while k < valid.len() && valid[k].strength == s {
             k += 1;
         }
-        // The last item of `theirs` is u32::MAX, larger than any strength, so `j < last`.
         while unsafe { theirs.get_unchecked(j) }.strength < s {
             add(reach_o, unsafe { theirs.get_unchecked(j) }, &mut cum, &mut card);
             j += 1;
         }
-        for it in &valid[i..k] {
+        for (x, it) in (i..k).zip(&valid[i..k]) {
             unsafe {
-                let w = cum - card.get_unchecked(it.cards[0] as usize) - card.get_unchecked(it.cards[1] as usize);
-                *out.get_unchecked_mut(it.index as usize) = w as f32;
+                *wu.get_unchecked_mut(2 * x) = cum - card.get_unchecked(it.cards[0] as usize) - card.get_unchecked(it.cards[1] as usize);
             }
         }
         while unsafe { theirs.get_unchecked(j) }.strength == s {
             add(reach_o, unsafe { theirs.get_unchecked(j) }, &mut cum, &mut card);
             j += 1;
         }
-        for it in &valid[i..k] {
-            let h = it.index as usize;
+        for (x, it) in (i..k).zip(&valid[i..k]) {
             unsafe {
-                let sm = *same.get_unchecked(h);
-                let back = if sm >= 0 { *reach_o.get_unchecked(sm as usize) as f64 } else { 0.0 };
-                let u = cum - card.get_unchecked(it.cards[0] as usize) - card.get_unchecked(it.cards[1] as usize) + back;
-                *upto.get_unchecked_mut(h) = u as f32;
+                *wu.get_unchecked_mut(2 * x + 1) = cum - card.get_unchecked(it.cards[0] as usize) - card.get_unchecked(it.cards[1] as usize);
             }
         }
         i = k;
     }
-    // Finish the sweep: `cum` / `card` then hold every opponent hand that misses the board.
     for it in &theirs[j..last] {
         add(reach_o, it, &mut cum, &mut card);
     }
+    out.fill(0.0);
+    if let Some((u, f)) = fold {
+        // The traverser folding instead (`fold_call`): `fold_into`'s values from this sweep's
+        // sums, for every hand as there.
+        assert!(f.len() == out.len());
+        if cum == 0.0 {
+            f.fill(0.0);
+        } else {
+            for ((o, &(a, b)), &s) in f.iter_mut().zip(&g.hands[trav]).zip(same) {
+                let back = match reach_o.get(s as usize) {
+                    Some(&r) if s >= 0 => r as f64,
+                    _ => 0.0,
+                };
+                *o = (u * (cum - card[a as usize & 63] - card[b as usize & 63] + back)) as f32;
+            }
+        }
+    }
     if cum == 0.0 {
-        out.fill(0.0);
         return;
     }
-    for it in valid {
+    for (x, it) in valid.iter().enumerate() {
         let h = it.index as usize;
         unsafe {
             let sm = *same.get_unchecked(h);
             let back = if sm >= 0 { *reach_o.get_unchecked(sm as usize) as f64 } else { 0.0 };
             let matched = cum - card.get_unchecked(it.cards[0] as usize) - card.get_unchecked(it.cards[1] as usize) + back;
-            let w = *out.get_unchecked(h) as f64;
-            let lose = matched - *upto.get_unchecked(h) as f64;
-            *out.get_unchecked_mut(h) = (cw * w + cl * lose + cm * matched) as f32;
+            let w = *wu.get_unchecked(2 * x);
+            let upto = *wu.get_unchecked(2 * x + 1) + back;
+            *out.get_unchecked_mut(h) = (cw * w + cl * (matched - upto) + cm * matched) as f32;
+        }
+    }
+}
+
+/// `K` showdowns of one board in one sweep (`showdown_into` per terminal, the same f64 sums in
+/// the same order per terminal, zero reach added instead of skipped). Measured, not used: 40 %
+/// faster per showdown in the microbenchmark, but walking river subtrees in phases to batch them
+/// made the K72r solve 15 % slower (results/pf_perf_2026-12-15). Kept for `terminal_speed`.
+#[cfg(test)]
+#[inline(never)]
+fn showdown_batch<const K: usize>(g: &Tables, t: &Showdown, trav: usize, reach: [&[f32]; K], coef: [(f64, f64, f64); K], out: &mut [(&mut [f32], Option<(f64, &mut [f32])>); K]) {
+    let opp = 1 - trav;
+    let (mine, theirs) = (&t.items[trav], &t.items[opp]);
+    let same = &g.same[trav];
+    for k in 0..K {
+        assert!(reach[k].len() == g.hands[opp].len() && out[k].0.len() == g.hands[trav].len());
+        assert!(out[k].1.as_ref().is_none_or(|f| f.1.len() == g.hands[trav].len()));
+    }
+    assert!(same.len() == g.hands[trav].len() && mine.len() >= 2 && theirs.len() >= 2);
+    assert!(theirs[0].strength == 0 && theirs[theirs.len() - 1].strength == u32::MAX);
+    let valid = &mine[1..mine.len() - 1];
+    let last = theirs.len() - 1;
+    let nv = valid.len();
+    let mut wu = Buf64::new(2 * K * nv);
+    let mut cum = [0.0f64; K];
+    let mut card = [[0.0f64; K]; 64];
+    #[inline(always)]
+    fn add<const K: usize>(reach: &[&[f32]; K], it: &ShowItem, cum: &mut [f64; K], card: &mut [[f64; K]; 64]) {
+        let (i, a, b) = (it.index as usize, it.cards[0] as usize & 63, it.cards[1] as usize & 63);
+        let mut r = [0.0f64; K];
+        for k in 0..K {
+            // SAFETY: indices from the board's lists, checked against the hand counts above.
+            r[k] = unsafe { *reach[k].get_unchecked(i) } as f64;
+        }
+        for k in 0..K {
+            cum[k] += r[k];
+            card[a][k] += r[k];
+            card[b][k] += r[k];
+        }
+    }
+    let mut j = 1;
+    let mut i = 0;
+    while i < nv {
+        let s = valid[i].strength;
+        let mut e = i + 1;
+        while e < nv && valid[e].strength == s {
+            e += 1;
+        }
+        while unsafe { theirs.get_unchecked(j) }.strength < s {
+            add(&reach, unsafe { theirs.get_unchecked(j) }, &mut cum, &mut card);
+            j += 1;
+        }
+        for x in i..e {
+            let it = &valid[x];
+            let (a, b) = (it.cards[0] as usize & 63, it.cards[1] as usize & 63);
+            for k in 0..K {
+                wu[(2 * x) * K + k] = cum[k] - card[a][k] - card[b][k];
+            }
+        }
+        while unsafe { theirs.get_unchecked(j) }.strength == s {
+            add(&reach, unsafe { theirs.get_unchecked(j) }, &mut cum, &mut card);
+            j += 1;
+        }
+        for x in i..e {
+            let it = &valid[x];
+            let (a, b) = (it.cards[0] as usize & 63, it.cards[1] as usize & 63);
+            for k in 0..K {
+                wu[(2 * x + 1) * K + k] = cum[k] - card[a][k] - card[b][k];
+            }
+        }
+        i = e;
+    }
+    for it in &theirs[j..last] {
+        add(&reach, it, &mut cum, &mut card);
+    }
+    for k in 0..K {
+        out[k].0.fill(0.0);
+        // The traverser folding instead (`fold_call`): `fold_into`'s values from this sweep,
+        // as `showdown_into` gives them.
+        if let Some((u, f)) = out[k].1.as_mut() {
+            if cum[k] == 0.0 {
+                f.fill(0.0);
+            } else {
+                for ((o, &(a, b)), &s) in f.iter_mut().zip(&g.hands[trav]).zip(same) {
+                    let back = match reach[k].get(s as usize) {
+                        Some(&r) if s >= 0 => r as f64,
+                        _ => 0.0,
+                    };
+                    *o = (*u * (cum[k] - card[a as usize & 63][k] - card[b as usize & 63][k] + back)) as f32;
+                }
+            }
+        }
+    }
+    for (x, it) in valid.iter().enumerate() {
+        let h = it.index as usize;
+        let (a, b) = (it.cards[0] as usize & 63, it.cards[1] as usize & 63);
+        let sm = same[h];
+        for k in 0..K {
+            if cum[k] == 0.0 {
+                continue;
+            }
+            let back = if sm >= 0 { reach[k][sm as usize] as f64 } else { 0.0 };
+            let matched = cum[k] - card[a][k] - card[b][k] + back;
+            let w = wu[(2 * x) * K + k];
+            let upto = wu[(2 * x + 1) * K + k] + back;
+            let (cw, cl, cm) = coef[k];
+            out[k].0[h] = (cw * w + cl * (matched - upto) + cm * matched) as f32;
         }
     }
 }
@@ -1029,7 +1279,7 @@ mod tests {
             let want = showdown_values(&g.t, table, trav, &reach, *pot, invested[trav]);
             let mut got = vec![0.0f32; want.len()];
             let a = *pot / 2.0 + invested[trav];
-            showdown_into(&g.t, table, trav, &reach, a, -a, *pot / 2.0, &mut got);
+            showdown_into(&g.t, table, trav, &reach, a, -a, *pot / 2.0, &mut got, None);
             let want_f = fold_values(&g.t, trav, &reach, 123.0);
             let mut got_f = vec![0.0f32; want.len()];
             fold_into(&g.t, trav, &reach, 123.0, &mut got_f);
@@ -1536,5 +1786,197 @@ mod tests {
         for (r, s) in x.strat_sum.iter().zip(&y.strat_sum) {
             assert!((r - s).abs() <= 1e-5, "{r} vs {s}");
         }
+    }
+
+    /// Microbenchmark of the terminal evaluations (results/pf_perf_2026-12-15): ns per call on
+    /// theta-check's river_srp tables, one thread, reaches with a quarter zeros.
+    ///   cargo test --release -p theta-postflop --lib terminal_speed -- --ignored --nocapture
+    #[test]
+    #[ignore]
+    fn terminal_speed() {
+        let mut cfg = TreeConfig { board: parse_board("Kh 7d 2c 5s 9h").unwrap(), pot: 1000.0, eff_stack: 2000.0, ..Default::default() };
+        cfg.sizes[0][2].bet = vec![75.0];
+        let oop = Range::parse("99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,96s+,86s+,75s+,64s+,53s+,43s,A9o-A2o,K9o-K7o,Q8o+,J8o+,T8o+,98o,87o,76o").unwrap();
+        let ip = Range::parse("22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,QTo+,JTo").unwrap();
+        let g = Game::new(cfg, [&oop, &ip]).unwrap();
+        let Some(Node::Showdown { table, .. }) = first_showdown(&g.root) else { panic!() };
+        let mut seed = 11u64;
+        let mut rnd = || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            seed
+        };
+        let reps = 20000;
+        let time = |f: &mut dyn FnMut()| {
+            let mut best = f64::MAX;
+            for _ in 0..7 {
+                let t0 = std::time::Instant::now();
+                for _ in 0..reps {
+                    f();
+                }
+                best = best.min(t0.elapsed().as_secs_f64() * 1e9 / reps as f64);
+            }
+            best
+        };
+        for trav in 0..2 {
+            let reach: Vec<f32> = g.t.weights[1 - trav].iter().map(|&w| if rnd() >> 62 == 0 { 0.0 } else { w * ((rnd() >> 40) as f32 / (1u64 << 24) as f32) }).collect();
+            let n = g.t.hands[trav].len();
+            let (mut a, mut b) = (vec![0.0f32; n], vec![0.0f32; n]);
+            let (cw, cl, cm) = (1500.0, -1500.0, 500.0);
+            let t_show = time(&mut || showdown_into(&g.t, table, trav, std::hint::black_box(&reach), cw, cl, cm, &mut a, None));
+            let t_fold = time(&mut || fold_into(&g.t, trav, std::hint::black_box(&reach), 123.0, &mut b));
+            println!("trav {trav} ({n} vs {} hands): showdown {t_show:.0} ns, fold {t_fold:.0} ns", reach.len());
+            // Batches of 4 and 8 different reaches.
+            let rs: Vec<Vec<f32>> = (0..8).map(|_| g.t.weights[1 - trav].iter().map(|&w| if rnd() >> 62 == 0 { 0.0 } else { w * ((rnd() >> 40) as f32 / (1u64 << 24) as f32) }).collect()).collect();
+            let mut outs: Vec<Vec<f32>> = vec![vec![0.0; n]; 8];
+            let t_sep = time(&mut || {
+                for k in 0..8 {
+                    showdown_into(&g.t, table, trav, std::hint::black_box(&rs[k]), cw, cl, cm, &mut outs[k], None);
+                }
+            });
+            let want = outs.clone();
+            let coef = [(cw, cl, cm); 8];
+            let t_b4 = time(&mut || {
+                for h in 0..2 {
+                    let (o, _) = outs.split_at_mut(4 * h + 4);
+                    let o = &mut o[4 * h..];
+                    let [a, b, c, d] = o else { unreachable!() };
+                    showdown_batch::<4>(&g.t, table, trav, std::array::from_fn(|k| &rs[4 * h + k][..]), [coef[0]; 4], &mut [(&mut a[..], None), (&mut b[..], None), (&mut c[..], None), (&mut d[..], None)]);
+                }
+            });
+            assert_eq!(outs, want, "batch of 4 = separate sweeps, bit for bit");
+            let t_b8 = time(&mut || {
+                let mut it = outs.iter_mut();
+                let mut o: [(&mut [f32], Option<(f64, &mut [f32])>); 8] = std::array::from_fn(|_| (&mut it.next().unwrap()[..], None));
+                showdown_batch::<8>(&g.t, table, trav, std::array::from_fn(|k| &rs[k][..]), coef, &mut o);
+            });
+            assert_eq!(outs, want, "batch of 8 = separate sweeps, bit for bit");
+            println!("  8 showdowns: separate {t_sep:.0} ns, batches of 4 {t_b4:.0} ns, one batch of 8 {t_b8:.0} ns");
+        }
+    }
+
+    // ---- Terminal precision (GTOpen PR #219's cases): fold and showdown values against an
+    // exact f64 pair-by-pair sum, with tiny compatible masses next to large blocked ones.
+
+    /// A river game where every listed hand is in both ranges.
+    fn precision_game() -> Game {
+        let cfg = TreeConfig { board: parse_board("Kh 7d 2c 5s 9h").unwrap(), pot: 1000.0, eff_stack: 3000.0, ..Default::default() };
+        let r = Range::parse("AA,KK,QQ,JJ,TT,AK,AQ,AJ,KQ,QJ,76s,43s").unwrap();
+        Game::new(cfg, [&r, &r]).unwrap()
+    }
+
+    fn hand(g: &Game, p: usize, s: &str) -> usize {
+        let c = parse_board(s).unwrap();
+        let i = crate::cards::combo_index(c[0], c[1]);
+        g.t.hands[p].iter().position(|&(a, b)| crate::cards::combo_index(a, b) == i).unwrap()
+    }
+
+    /// Exact f64 value of each hand: the sum over compatible opponent hands of reach x payoff
+    /// (`win`, `lose`, `tie` by strength; no table = a fold paying `win` whatever the cards).
+    fn brute(g: &Game, table: Option<&Showdown>, trav: usize, reach_o: &[f32], (win, lose, tie): (f64, f64, f64)) -> Vec<f64> {
+        let opp = 1 - trav;
+        (0..g.t.hands[trav].len())
+            .map(|h| {
+                let (a, b) = g.t.hands[trav][h];
+                let mut v = 0.0f64;
+                for (o, &(c, d)) in g.t.hands[opp].iter().enumerate() {
+                    if a == c || a == d || b == c || b == d || reach_o[o] == 0.0 {
+                        continue;
+                    }
+                    let pay = match table {
+                        None => win,
+                        Some(t) => {
+                            let (x, y) = (t.strength[trav][h], t.strength[opp][o]);
+                            if x == 0 || y == 0 {
+                                continue;
+                            }
+                            if x > y {
+                                win
+                            } else if x < y {
+                                lose
+                            } else {
+                                tie
+                            }
+                        }
+                    };
+                    v += reach_o[o] as f64 * pay;
+                }
+                v
+            })
+            .collect()
+    }
+
+    fn close(got: f32, want: f64, what: &str) {
+        let tol = 1e-5 * want.abs() + 1e-30;
+        assert!((got as f64 - want).abs() <= tol, "{what}: {got:e} vs exact {want:e}");
+    }
+
+    #[test]
+    fn fold_keeps_a_tiny_compatible_mass() {
+        let g = precision_game();
+        let me = hand(&g, 0, "AhAd");
+        let mut reach = vec![0.0f32; g.t.hands[1].len()];
+        reach[hand(&g, 1, "AhAd")] = 1.0; // the identical combo
+        reach[hand(&g, 1, "AhKd")] = 1.0; // blocked
+        reach[hand(&g, 1, "QsQc")] = 2f32.powi(-26); // compatible
+        let mut out = vec![0.0f32; g.t.hands[0].len()];
+        fold_into(&g.t, 0, &reach, -7.0, &mut out);
+        let want = brute(&g, None, 0, &reach, (-7.0, 0.0, 0.0));
+        assert_eq!(want[me], -7.0 * 2f64.powi(-26));
+        for h in 0..out.len() {
+            close(out[h], want[h], &format!("fold, hand {h}"));
+        }
+    }
+
+    #[test]
+    fn showdown_keeps_tiny_and_balanced_masses() {
+        let g = precision_game();
+        let Some(Node::Showdown { table: t, .. }) = first_showdown(&g.root) else { panic!() };
+        // Chips with rake: pot 1000, rake 50, 3000 invested each: win 3950, lose -3000, tie 475.
+        let (cw, cl, cm) = (3475.0, -3475.0, 475.0);
+        let pays = (cw + cm, cl + cm, cm);
+        let n = g.t.hands[1].len();
+        let mut out = vec![0.0f32; g.t.hands[0].len()];
+        let mut run = |reach: &[f32], what: &str| {
+            showdown_into(&g.t, t, 0, reach, cw, cl, cm, &mut out, None);
+            let want = brute(&g, Some(t), 0, reach, pays);
+            for h in 0..out.len() {
+                close(out[h], want[h], &format!("{what}, hand {h}"));
+            }
+            want
+        };
+        // Ties: our AhAd against the identical combo (blocked, reach 1), a blocked AhKd and
+        // AcAs at 2^-26 / 3 (a tie); KdKs at 0.7 x 2^-26 beats it.
+        let mut reach = vec![0.0f32; n];
+        reach[hand(&g, 1, "AhAd")] = 1.0;
+        reach[hand(&g, 1, "AhKd")] = 1.0;
+        reach[hand(&g, 1, "AcAs")] = 2f32.powi(-26) / 3.0;
+        reach[hand(&g, 1, "KdKs")] = 0.7 * 2f32.powi(-26);
+        let want = run(&reach, "ties");
+        assert!(want[hand(&g, 0, "AhAd")] != 0.0);
+        // Near balance for QhQd: its wins against JJ (mass w) are worth within 1e-6 of its losses
+        // to AcAs + KdKs (mass l): W and `upto` rounded to f32 (the old sweep) miss by ~5e-5.
+        // (With large blocked masses next to such tiny ones even f64 cannot resolve a 1e-6
+        // balance; that is not this case.)
+        let mut reach = vec![0.0f32; n];
+        reach[hand(&g, 1, "AcAs")] = 2f32.powi(-26) / 3.0;
+        reach[hand(&g, 1, "KdKs")] = 0.7 * 2f32.powi(-26);
+        let l = (2f32.powi(-26) / 3.0) as f64 + (0.7 * 2f32.powi(-26)) as f64;
+        let w = l * 3000.0 / 3950.0;
+        for (s, f) in [("JcJd", 0.3), ("JcJs", 0.3), ("JdJs", 0.4)] {
+            reach[hand(&g, 1, s)] = (w * f * (1.0 + 1e-6)) as f32;
+        }
+        let want = run(&reach, "balanced");
+        let qq = want[hand(&g, 0, "QhQd")];
+        assert!(qq != 0.0 && qq.abs() < 1e-4 * 3950.0 * w, "the QQ case should nearly cancel: {qq:e}");
+        // What the sweep before 2026-12-15 computed (W and `upto` rounded to f32): off by more
+        // than the tolerance, so this case does test the fix.
+        let (wm, lm) = (brute(&g, Some(t), 0, &reach, (1.0, 0.0, 0.0)), brute(&g, Some(t), 0, &reach, (0.0, 1.0, 0.0)));
+        let mm = brute(&g, Some(t), 0, &reach, (1.0, 1.0, 1.0));
+        let q = hand(&g, 0, "QhQd");
+        let old = cw * (wm[q] as f32 as f64) + cl * (mm[q] - ((mm[q] - lm[q]) as f32 as f64)) + cm * mm[q];
+        assert!((old - qq).abs() > 1e-5 * qq.abs(), "f32 sums: {old:e} vs exact {qq:e}");
+        // The same masses scaled up (nothing tiny): agreement as well.
+        let big: Vec<f32> = reach.iter().map(|&r| if r < 1.0 { r * 2f32.powi(26) } else { r }).collect();
+        run(&big, "balanced, scaled");
     }
 }
