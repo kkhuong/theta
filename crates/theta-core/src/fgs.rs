@@ -143,7 +143,7 @@ impl TripleTable {
     /// additions are those of a single pass over the classes, in the same order, so the numbers
     /// are the same to the last bit (`triple_table_matches_one_pass`).
     fn build(results: &preflop3::Table) -> Self {
-        Self::build_on(results, crate::resources::threads())
+        Self::build_on(results, crate::resources::threads_for(crate::tuning::Workload::Fgs))
     }
 
     fn build_on(results: &preflop3::Table, threads: usize) -> Self {
