@@ -353,14 +353,31 @@ fn jobs_run_in_the_background() {
 fn the_estimate_has_a_limit_that_can_be_moved() {
     let mut args = postflop_hand();
     args["estimate_only"] = json!(true);
-    let whole = theta_api::call("nash", &args).unwrap().json;
+    // The memory limit and what is free follow the machine's live free memory: compare without them.
+    fn steady(mut v: serde_json::Value) -> serde_json::Value {
+        fn strip(v: &mut serde_json::Value) {
+            match v {
+                serde_json::Value::Object(m) => {
+                    for k in ["available_memory", "memory_limit", "fits_in_memory", "available"] {
+                        m.remove(k);
+                    }
+                    m.values_mut().for_each(strip);
+                }
+                serde_json::Value::Array(a) => a.iter_mut().for_each(strip),
+                _ => {}
+            }
+        }
+        strip(&mut v);
+        v
+    }
+    let whole = steady(theta_api::call("nash", &args).unwrap().json);
     let nodes = whole["memory"]["decisions"].as_u64().unwrap() + whole["memory"]["ends"]["nodes"].as_u64().unwrap();
     for (limit, fits) in [(0, true), (nodes, true), (nodes - 1, false), (100, false), (100_000_000, true)] {
         args["estimate_limit"] = json!(limit);
         match theta_api::call("nash", &args) {
             Ok(out) => {
                 assert!(fits, "a limit of {limit} for {nodes} nodes");
-                assert_eq!(out.json, whole);
+                assert_eq!(steady(out.json), whole);
             }
             Err(e) => {
                 assert!(!fits, "{e}");
