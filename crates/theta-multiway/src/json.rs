@@ -769,7 +769,7 @@ pub fn schema() -> Value {
             "target_exploitability": {"type": "number", "default": 0.3, "description": "stop when every player's gain is below this % of the pot (chip EV)"},
             "check_every": {"type": "integer", "default": 25},
             "algorithm": {"enum": Algorithm::NAMES, "default": "dcfr", "description": "dcfr is the default and the best measured (results/multiway_2026-12-14.md, results/experiments_2026-12-14.md); dcfr+, sapcfr+, apcfr+, apdcfr+ (E2) are opt-in variants"},
-            "low_memory": {"type": "boolean", "default": false, "description": "keep no strategy sums (about half the solver state): the answer is the last iterate, the regret match of the regrets (experiment E3, results/experiments_2026-12-14.md); best with dcfr+"},
+            "low_memory": {"type": "boolean", "default": false, "description": "keep no strategy sums (about half the solver state): the answer is the last iterate, the regret match of the regrets (experiment E3, results/experiments_2026-12-14.md): DCFR's last iterate needs about 1.25x its iterations to 0.3 % pot on the 3-way river; never allocated"},
             "mccfr_samples": {"type": "integer", "default": 10000},
             "evaluator": {"enum": ["fast", "general", "brute"], "default": "fast"},
             "memory_limit_mb": {"type": "number", "description": "default: THETA_MEMORY_MB, else half the memory available"},

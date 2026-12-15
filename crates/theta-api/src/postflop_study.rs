@@ -975,7 +975,9 @@ pub(crate) fn report(args: &Value) -> Result<Output, String> {
                 f
             }),
         };
-        let handle = format!("study-report-{k}");
+        // Unique per call: two reports running at once (two GUI tabs, parallel tests) must not share or close each other's solves.
+        static REPORT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let handle = format!("study-report-{}-{k}", REPORT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
         let r = control::under(inner, || crate::postflop::solve(&solve_args(flop, &handle)));
         let r = match r {
             Ok(o) => o.json,

@@ -15,7 +15,7 @@ load < 4 before starting), medians of 3 rotated repeats after a warm-up, each ru
 | # | Verdict | Implemented |
 |---|---|---|
 | E2 update rules | No new default: no variant beats DCFR on any real spot of the suite. The asymmetric steps help PCFR+ a lot (30-40 % fewer iterations) but not past DCFR. | Opt-in `cfr_variant` values `sapcfr+`, `apcfr+`, `apdcfr+`, `sapdcfr+`, `iro-prm+` (heads-up kernel), `dcfr+`, `sapcfr+`, `apcfr+`, `apdcfr+` (theta-multiway). `ireg-prm+` dropped from the API (does not converge on turns; kept in the kernel for the record). |
-| E3 last iterate | Qualifies as an opt-in low-memory mode: half the solver state, TIMING_E3_SUMMARY. Not the default (more iterations, and the last iterate fails on tiny polarised toys). | `postflop_solve` `"low_memory": true` (DCFR+ last iterate; trees built without strategy sums), theta-multiway `"low_memory": true` (DCFR last iterate). |
+| E3 last iterate | Qualifies as an opt-in low-memory mode: half the solver state, 0.53-0.55x the peak RSS on flops at 1.15-1.68x the time to 0.3 % pot (1.46-1.49x on turns). Not the default (more iterations, and the last iterate fails on tiny polarised toys). | `postflop_solve` `"low_memory": true` (DCFR+ last iterate; trees built without strategy sums), theta-multiway `"low_memory": true` (DCFR last iterate). |
 | E1 continuation | Reproduces "ICM Out!" (ICM error $8,924 vs their $9,036 on $1M; jam/call frequencies 15.9 % vs 14.1 %). On theta's 3-handed final-table push/fold spots the continuation policy loses 20-40x less than ICM's in the full model, FGS recovers at most half of ICM's loss; but the losses are small ($0.001-0.007 per seat and hand of a $100 pool). | `equity.model` `continuation` in `nash` and every operation taking `equity` (postflop payoff tables included), opt-in. |
 | E4 step 1 plateaus | No plateau above 0.05 % of the pot on any tested spot (push/fold ICM / FGS, heads-up ICM river and turn, 3-way chip EV and ICM river): the gains keep falling. Step 2 (meta-learning) not warranted. | Measurements only. |
 | E5 compiled CFR | Dropped: 96 % of theta-multiway's CPU is the showdown evaluation at the leaves, tree overhead < 4 %, so a compiled dataflow loop cannot reach the 1.3x target; the push/fold engine is likewise dominated by its end-node arithmetic. | Nothing. |
@@ -116,7 +116,26 @@ Plots: `experiments_2026-12-14/turn_srp.svg`, `icm_turn.svg`.
 **Memory** (turn_srp, MB of regrets + sums + predictions): dcfr 19.5; pcfr+, sapcfr+, sapdcfr+, iro-prm+ 29.3;
 apcfr+, apdcfr+ 36.7; last iterate 9.8.
 
-**Time.** TIMING_E2
+**Time.** Idle-machine window 02:12-02:38 (`timing/timing_*.tsv`, `timing_window.log`; 11 threads; seconds iterating to
+0.3 % pot, exploitability checks excluded; median of 3, spread in brackets; peak RSS of the process):
+
+| spot | config | iterations | seconds | vs dcfr | peak RSS MB | vs dcfr |
+|---|---|---|---|---|---|---|
+| turn_srp | dcfr | 120 | 0.314 (12 %) | 1.00 | 37 | 1.00 |
+| turn_srp | dcfr-pf | 110 | 0.300 (8 %) | 0.96 | 37 | 1.00 |
+| turn_srp | sapcfr+ | 195 | 0.584 (9 %) | 1.86 | 49 | 1.32 |
+| turn_srp | apcfr+ | 190 | 0.744 (15 %) | 2.37 | 57 | 1.54 |
+| turn_srp | sapdcfr+ | 155 | 0.455 (24 %) | 1.45 | 49 | 1.32 |
+| turn_srp | apdcfr+ | 175 | 0.711 (2 %) | 2.27 | 58 | 1.57 |
+| turn_srp | iro-prm+ | 295 | 2.564 (1 %) | 8.18 | 51 | 1.38 |
+| icm_turn | dcfr | 170 | 0.446 (5 %) | 1.00 | 38 | 1.00 |
+| icm_turn | sapcfr+ | 215 | 0.659 (2 %) | 1.48 | 49 | 1.29 |
+| icm_turn | sapdcfr+ | 210 | 0.621 (2 %) | 1.39 | 49 | 1.29 |
+| flop_small | dcfr | 130 | 15.25 (2 %) | 1.00 | 1,198 | 1.00 |
+| flop_small | sapdcfr+ | 130 | 18.95 (1 %) | 1.24 | 1,780 | 1.49 |
+
+Every E2 variant is slower than DCFR in time too: 1.24-2.4x (the predictive ones do an extra pass per decision and
+touch 1.5x the memory), `iro-prm+` 8x.
 
 **Verdict.** Not a default: every new variant needs more iterations than DCFR to 0.3 % (and 0.1 %) on every real
 spot, more memory, and no less time per iteration. Kept as options because they are correct and measurably better
@@ -151,9 +170,31 @@ saved) and is slow. On theta-multiway's 3-way river DCFR's last iterate (250) be
 Failure case: on the polarised toy river the DCFR / DCFR+ last iterates oscillate (1-2 % pot after 2000
 iterations); the solve reports it (exploitability is measured on the answer).
 
-**Time and memory** (idle machine, medians of 3): TIMING_E3
+**Time and memory** (idle machine, medians of 3): 
 
-**Verdict.** TIMING_E3_VERDICT
+| spot | config | iterations | seconds | vs dcfr | peak RSS MB | vs dcfr |
+|---|---|---|---|---|---|---|
+| turn_srp | dcfr | 120 | 0.314 | 1.00 | 37 | 1.00 |
+| turn_srp | dcfr/li | 210 | 0.554 | 1.77 | 27 | 0.73 |
+| turn_srp | dcfr+/li | 175 | 0.459 | 1.46 | 27 | 0.73 |
+| icm_turn | dcfr | 170 | 0.446 | 1.00 | 38 | 1.00 |
+| icm_turn | dcfr+/li | 250 | 0.665 | 1.49 | 27 | 0.71 |
+| flop_small | dcfr | 130 | 15.25 | 1.00 | 1,198 | 1.00 |
+| flop_small | dcfr/li | 140 | 17.04 | 1.12 | 663 | 0.55 |
+| flop_small | dcfr+/li | 140 | 17.61 | 1.15 | 661 | 0.55 |
+| flop_k72 (Kh7d2c 33/75 % + all-in) | dcfr | 230 | 116.5 | 1.00 | 5,174 | 1.00 |
+| flop_k72 | dcfr+/li | 380 | 195.8 | 1.68 | 2,743 | 0.53 |
+
+(On the turns the tree skeleton and the process are a large share of the RSS; the solver state itself halves:
+19.5 -> 9.8 MB.) Per iteration the last iterate is 0.83-0.99x DCFR's time (no strategy-sum update, half the memory
+traffic); the cost is the extra iterations.
+
+**Verdict.** Qualifies as an **opt-in low-memory mode**, not a default. It halves the solver state and the
+peak RSS of flops (0.53-0.55x), and reaches 0.3 % pot within 1.5x DCFR's time on four of the five spots (river ~1.2x,
+flop_small 1.15x, turns 1.46-1.49x) but takes 1.68x on the K72 flop with two bet sizes. For a tree that does not fit
+in RAM with sums (a 3-way flop, a big heads-up flop on 18 GB), 1.2-1.7x the time beats not solving or swapping;
+otherwise DCFR is faster. With 16-bit storage the sums are already a quarter of the f32 state, so the low-memory mode
+is f32 only in the heads-up kernel (theta-multiway accepts both).
 
 ## E1: tournament continuation values ("ICM Out!")
 
