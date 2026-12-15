@@ -333,11 +333,20 @@ fn tournament_stats(s: &Session) -> Value {
     json!({"by_level": levels, "by_depth": depths})
 }
 
+/// The settings as given, plus the ante actually played. ante_bb / ante_type are custom-only inputs, so a
+/// preset ("online", "live") would otherwise echo them as 0 / "none" and read as "no ante".
+fn settings_view(st: &session::Settings) -> Value {
+    let mut v = json!(st);
+    let (a, t, top) = st.ante_rule();
+    v["ante_played"] = json!({"ante_bb": a as f64 / session::BB as f64, "ante_type": t, "on_top": top, "text": st.ante_text()});
+    v
+}
+
 fn view(s: &Session, stateless: bool) -> Value {
     let mut v = json!({
         "session": s.id,
         "seed": s.seed,
-        "settings": s.settings,
+        "settings": settings_view(&s.settings),
         "hand": s.current.as_ref().map(|h| hand_view(s, h)),
         "stats": stats(s),
         "ended": s.ended,
