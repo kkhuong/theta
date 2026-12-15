@@ -16,6 +16,7 @@ pub mod cache;
 mod convert;
 mod flopsets;
 mod myhands;
+pub mod models;
 mod best_size;
 pub mod cash;
 pub mod control;
@@ -29,13 +30,17 @@ pub mod play;
 pub mod postflop;
 mod postflop_bunching;
 mod postflop_study;
+mod preflop_memory;
 mod rangeev;
+mod report_queue;
+mod report_summary;
 mod review;
 mod selfplay;
 pub mod reference;
 mod tools;
 mod tracker;
 pub mod tune;
+mod turn_cards;
 mod viewed;
 
 pub use nash::live;
@@ -347,6 +352,7 @@ pub fn operations() -> Vec<Operation> {
     list.extend(postflop_study_operations());
     list.extend(postflop::exploit_operations());
     list.extend(play_operations());
+    list.extend(models::operations());
     cache::document(&mut list);
     list
 }
@@ -455,6 +461,33 @@ fn postflop_study_operations() -> Vec<Operation> {
             input_schema: best_size::schema(),
         },
         Operation {
+            name: "report_queue",
+            description: "Flop reports one at a time (GTOpen's report queue): add queues a postflop_report (it starts by itself \
+                          when the ones before it are done), remove takes a waiting one out, stop stops the running one only \
+                          (the next then starts), list shows running / waiting / finished, result returns a finished report. \
+                          estimate: \"Takes about\" (the pace of the newest report of the same spot times the flops asked for) \
+                          or \"Takes roughly\" (any spot's pace); nothing before the first report. The waiting reports and the \
+                          paces are kept in report_queue.json in the solve cache's directory.",
+            input_schema: report_queue::schema(),
+        },
+        Operation {
+            name: "preflop_memory",
+            description: "Before a preflop build: the RAM and GPU memory the game (nash's arguments) needs and whether it will \
+                          solve on the GPU or the CPU. Monte Carlo trees are counted, not built; enumerated trees are counted \
+                          (tree_preview) and priced per node. theta's preflop engines solve on the CPU (the Metal path is the \
+                          postflop kernel only), so solve_on is \"cpu\" with the reason; fits says whether the RAM is enough.",
+            input_schema: preflop_memory::schema(),
+        },
+        Operation {
+            name: "postflop_turn_cards",
+            description: "A turn decision read by what the turn card did to the flop (GTOpen's Turn cards view): every turn \
+                          card is an overcard, pairs the top card, pairs a lower card, a flush card (3rd or 4th of a suit), a \
+                          straight card (a straight becomes possible) or a blank (a card can be in two groups); per group the \
+                          actor's action frequencies (weighted by the actor's combos after each card), EV and equity, and every \
+                          card's own numbers. line: the flop actions up to the turn card; after: turn actions after the card.",
+            input_schema: turn_cards::schema(),
+        },
+        Operation {
             name: "tune",
             description: "Measure theta's speed-only settings on this machine (threads of each part, Monte Carlo deal \
                           batch, FGS chunk, ICM and DE-ICM lanes, the postflop kernel's thread split, CPU or GPU per \
@@ -488,6 +521,8 @@ pub fn decode_hand_history(bytes: &[u8]) -> String {
 /// The solving operations go through the solve cache on disk ([`cache`]): a repeated question
 /// is answered from it (`cached: true`); `cache: false` solves again.
 pub fn call(name: &str, args: &Value) -> Result<Output, String> {
+    // Player models named in the arguments become their profiles first: an edited model is a new question.
+    let args = &models::inline(name, args)?;
     cache::through(name, args, |args| call_uncached(name, args))
 }
 
@@ -552,6 +587,9 @@ fn call_op(name: &str, args: &Value) -> Result<Output, String> {
         "postflop_quiz" => postflop_study::quiz(args),
         "postflop_report" => postflop_study::report(args),
         "postflop_best_size" => best_size::run(args),
+        "report_queue" => report_queue::run(args),
+        "postflop_turn_cards" => turn_cards::run(args),
+        "preflop_memory" => preflop_memory::run(args),
         "my_hands" => myhands::run(args),
         "tune" => tune::run(args),
         "play_new" => play::play_new(args),
@@ -559,7 +597,7 @@ fn call_op(name: &str, args: &Value) -> Result<Output, String> {
         "play_state" => play::play_state(args),
         "play_review" => play::play_review(args),
         "play_end" => play::play_end(args),
-        _ => postflop::exploit_call(name, args).or_else(|| gui::call(name, args)).unwrap_or_else(|| Err(format!(
+        _ => postflop::exploit_call(name, args).or_else(|| models::call(name, args)).or_else(|| gui::call(name, args)).unwrap_or_else(|| Err(format!(
             "unknown operation \"{name}\"; available: {}",
             operations().iter().map(|o| o.name).collect::<Vec<_>>().join(", ")
         ))),
@@ -656,6 +694,10 @@ mod tests {
     fn every_operation_is_callable_and_described() {
         for op in operations() {
             assert_eq!(op.input_schema["type"], "object", "{}", op.name);
+            // Operations whose arguments are all optional (player models: list, a VAULT model of everyone).
+            if ["model_list", "model_from_vault"].contains(&op.name) {
+                continue;
+            }
             // Calling without arguments must fail cleanly, naming what is missing.
             let err = call(op.name, &json!({})).unwrap_err();
             assert!(err.contains("missing field"), "{}: {err}", op.name);

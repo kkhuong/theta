@@ -251,6 +251,24 @@ pub struct GeneralRules {
     /// A call that closes the action is always allowed.
     pub flats_closing_action: bool,
     pub sb_complete: bool,
+    /// Re-raises (3-bets and later) add this share of what the callers of the raise they face
+    /// have put in: 3x an open of 3 is 9, over two callers and 1 here 9 + 3 + 3 = 15. A call
+    /// all-in for less counts for what it put in; limpers who did not call the raise are not
+    /// callers. 0 (the default) is HRC's tree. Not in HRC (GTOpen's `caller_extra`).
+    pub caller_extra: f64,
+    /// Sizes of one seat that win over the defaults above, in and out of position.
+    pub seat_sizes: Vec<SeatSizes>,
+}
+
+/// One seat's own sizes ([`GeneralRules::seat_sizes`]); `None` keeps the defaults.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SeatSizes {
+    /// Seat index: 0 acts first before the flop, the big blind is the last.
+    pub seat: usize,
+    pub open: Option<Sizings>,
+    pub threebet: Option<Sizings>,
+    /// 4-bets and 5-bets.
+    pub fourbet: Option<Sizings>,
 }
 
 impl Default for GeneralRules {
@@ -278,8 +296,20 @@ impl Default for GeneralRules {
             cold_calls: false,
             flats_closing_action: true,
             sb_complete: true,
+            caller_extra: 0.0,
+            seat_sizes: Vec::new(),
         }
     }
+}
+
+/// What the callers of the last raise have put in on this street (each its bet: a call all-in
+/// for less counts for what it put in).
+fn callers_money(pos: &Position) -> i64 {
+    let here = pos.street_actions();
+    let Some(last) = here.iter().rposition(|a| a.kind == ActionKind::Raise) else { return 0 };
+    let mut seats: Vec<usize> = here[last + 1..].iter().filter(|a| a.kind == ActionKind::Call).map(|a| a.player as usize).collect();
+    seats.dedup();
+    seats.iter().map(|&p| pos.state.bets[p]).sum()
 }
 
 /// What a tree offers at each decision.
@@ -393,10 +423,28 @@ impl TreeRules {
                     }
                     _ => return all_in,
                 };
+                // A seat's own sizes win in and out of position.
+                let own = rules.seat_sizes.iter().find(|s| s.seat == actor).and_then(|s| match bet_number {
+                    2 => s.open.as_ref(),
+                    3 => s.threebet.as_ref(),
+                    _ => s.fourbet.as_ref(),
+                });
+                let (name, sizes) = match own {
+                    Some(own) => ("seat_sizes", own),
+                    None => (name, sizes),
+                };
                 if sizes.is_null() {
                     return fail(name);
                 }
                 let mut sizes = sizes.at(pos);
+                if bet_number >= 3 && rules.caller_extra != 0.0 {
+                    let extra = round(rules.caller_extra * callers_money(pos) as f64);
+                    for s in sizes.iter_mut() {
+                        if *s < pos.max_raise {
+                            *s = pos.clamp_raise(s.saturating_add(extra));
+                        }
+                    }
+                }
                 if rules.add_allin_spr < 0.0 || stack_pot_ratio(pos) <= rules.add_allin_spr {
                     sizes.push(pos.max_raise);
                 }
@@ -984,5 +1032,71 @@ mod tests {
         assert!(rules.raise_sizes(&start).is_empty());
         assert!(take_error().unwrap().contains("sizes_open_bu"));
         assert_eq!(take_error(), None);
+    }
+
+    /// Sizes that follow the action: callers' money on re-raises, out-of-position multipliers,
+    /// a seat's own sizes (GTOpen's example: 6-max, open 3, 3-bet 3x in position and 4x out).
+    #[test]
+    fn sizes_follow_the_action() {
+        let s = |t: &str| Sizings::parse(t).unwrap();
+        let base = GeneralRules {
+            open_others: s("3bb"),
+            open_bu: s("3bb"),
+            threebet_ip: s("3x"),
+            threebet_oop: Some(s("4x")),
+            threebet_bb_vs_sb: None,
+            threebet_bb_vs_other: None,
+            threebet_sb_vs_bb: None,
+            threebet_sb_vs_other: None,
+            fourbet_ip: s("2.2x"),
+            fourbet_oop: s("2.5x"),
+            add_allin_spr: 0.0,
+            flats: vec![0, 2, 2, 1, 0],
+            caller_extra: 1.0,
+            ..GeneralRules::default()
+        };
+        let rules = TreeRules::General(base.clone());
+        // Seats 0 UTG, 1 HJ, 2 CO, 3 BU, 4 SB, 5 BB; 100 big blinds of 10 000.
+        let setup = HandSetup::new(vec![1_000_000; 6], 10_000, 5_000, 0);
+        let start = Position::new(&setup);
+        let open = start.raise_to(30_000);
+        // 3x an open of 3 is 9 with nobody in between ...
+        let bu_alone = open.fold().fold();
+        assert_eq!(rules.raise_sizes(&bu_alone), [90_000]);
+        // ... and 15 over two callers (9 + 3 + 3); the small blind, out of position, 4x: 18.
+        let two_callers = open.call().call();
+        assert_eq!(rules.raise_sizes(&two_callers), [150_000]);
+        assert_eq!(rules.raise_sizes(&two_callers.fold()), [180_000]);
+        // Off (HRC's tree): 9 over the callers too; HRC's notation "3x + 1x" adds a raise per caller.
+        let off = TreeRules::General(GeneralRules { caller_extra: 0.0, ..base.clone() });
+        assert_eq!(off.raise_sizes(&two_callers), [90_000]);
+        let notation = TreeRules::General(GeneralRules { caller_extra: 0.0, threebet_ip: s("3x + 1x"), ..base.clone() });
+        assert_eq!(notation.raise_sizes(&two_callers), [150_000]);
+        // A call all-in for less counts for what it put in (the notation counts a whole raise).
+        let mut stacks = vec![1_000_000; 6];
+        stacks[2] = 20_000;
+        let short = HandSetup::new(stacks, 10_000, 5_000, 0);
+        let short_call = Position::new(&short).raise_to(30_000).call().call();
+        assert_eq!(rules.raise_sizes(&short_call), [90_000 + 30_000 + 20_000]);
+        assert_eq!(notation.raise_sizes(&short_call), [150_000]);
+        // Limpers who did not call the raise are not callers: UTG limps, HJ opens, BU 3-bets.
+        let limp_open = start.call().raise_to(40_000).fold();
+        assert_eq!(rules.raise_sizes(&limp_open), [120_000]);
+        // 4-bets over callers of a 3-bet: UTG opens, BU 3-bets to 9, SB calls 9; UTG (out of
+        // position to the BU) 4-bets 2.5x + the SB's 9 = 31.5.
+        let four = open.fold().fold().raise_to(90_000).call().fold();
+        assert_eq!(rules.raise_sizes(&four), [225_000 + 90_000]);
+        // A seat's own sizes win in and out of position: the CO opens 2, the SB 3-bets 5x.
+        let own = TreeRules::General(GeneralRules {
+            seat_sizes: vec![
+                SeatSizes { seat: 2, open: Some(s("2bb")), threebet: None, fourbet: None },
+                SeatSizes { seat: 4, open: None, threebet: Some(s("5x")), fourbet: None },
+            ],
+            ..base.clone()
+        });
+        assert_eq!(own.raise_sizes(&start.fold().fold()), [20_000]);
+        assert_eq!(own.raise_sizes(&start.fold()), [30_000], "the HJ keeps the default");
+        assert_eq!(own.raise_sizes(&two_callers.fold()), [150_000 + 60_000]);
+        assert_eq!(own.raise_sizes(&two_callers), [150_000], "the BU keeps 3x");
     }
 }

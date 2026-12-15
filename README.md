@@ -60,6 +60,7 @@ available to agents with the same arguments. Guides: [docs/USAGE.md](docs/USAGE.
 | Ranges | HRC and Pio syntax, weights per class or combo; GTO Wizard text, combo arrays and saved trees |
 | Study | equity graph, equity buckets and hand categories with strategy per group, range and nut advantage, trainer (quiz with EV loss), flop reports by texture or hand class with best-size sweeps, side-by-side and per-combo grids, blockers |
 | Exploits | best response to the current strategies (no re-solve), "trust the read" (restricted Nash response) with a sweep of EV against the read vs worst case, WHY a bet gains (value, bluff, denial, draw: exact split), lock chips with undo / redo |
+| Player models | opponent profiles with evidence (measured from VAULT, estimated, or equilibrium) on preflop seats or locked onto a postflop player, with trust the read |
 | My hands | hand histories checked against theta's solves: mistakes worst first in bb, leaks, your stats vs the solve, trend, replay |
 | Files | theta's `.theta` saves (preflop, heads-up and multiway postflop: about a quarter of a `.hrcz`, exact; the GUI's default), HRC `.hrcz` saves and Pio `.cfr` files read and written, hand histories (most sites), PokerStars history export, JSON and HTML exports |
 

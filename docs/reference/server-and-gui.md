@@ -44,6 +44,14 @@ for the first run, else the index of the `iterate` step of `steps` that is runni
 reported and stopped like the first run), and a cancelled run returns the result of the
 iterations it did.
 
+Flop reports have a queue of their own beside the jobs (`report_queue`, `crates/theta-api/src/report_queue.rs`): one
+worker thread runs the queued `postflop_report`s one at a time under a `Control` whose cancel flag only `stop` sets, so
+STOP ends the running report (it returns its flops so far) and the worker takes the next. The GUI polls `list` once a
+second while the report dialog is open and `result` for the rows of the running report and the finished ones it
+queued (their ids are kept in the browser, `theta.report.watching`). The waiting reports and the paces of finished ones
+(seconds per solved flop, by spot) are written to `report_queue.json` in the solve cache's directory on every change and
+read back on the first call after a restart; a report answered from the cache leaves no pace.
+
 A hand of the enumerated engine can stay in the server's memory as a live session
 (`theta_api::live`, `crates/theta-server/src/live.rs`), so that a run can be looked into while it
 goes and a lock, a best response or more iterations are one step on the solved hand instead of

@@ -11,6 +11,7 @@ const PAGES = {
   ranges: { title: 'Ranges', key: 'r', load: () => import('./editor.js').then((m) => m.editorPage()) },
   play: { title: 'Play', key: 'g', load: () => import('./play.js').then((m) => m.playPage()) },
   hands: { title: 'My hands', key: 'm', load: () => import('./myhands.js').then((m) => m.myHandsPage()) },
+  models: { title: 'Models', key: 'o', load: () => import('./models.js').then((m) => m.modelsPage()) },
 };
 
 // ---------- theme ----------
@@ -56,7 +57,7 @@ checkServer();
  * the server started, or the page (THETA_WEB_DIR) needs operations this server does not have.
  * Either way a note asks for a restart.
  */
-const NEEDS_OPERATIONS = ['postflop_exploit', 'postflop_why', 'postflop_trust', 'postflop_resolve', 'my_hands', 'postflop_best_size'];
+const NEEDS_OPERATIONS = ['postflop_exploit', 'postflop_why', 'postflop_trust', 'postflop_resolve', 'my_hands', 'postflop_best_size', 'model_list', 'postflop_play_as_model', 'preflop_trust'];
 async function checkServer() {
   try {
     const base = new URL('../../api/', import.meta.url);
@@ -155,7 +156,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 export const SHORTCUTS = [
-  ['Everywhere', [['P', 'Preflop'], ['F', 'Postflop'], ['R', 'Ranges (editor)'], ['G', 'Play vs theta'], ['M', 'My hands: review your hand histories'], ['T', 'Theme: system, light, dark'], ['?', 'This list']]],
+  ['Everywhere', [['P', 'Preflop'], ['F', 'Postflop'], ['R', 'Ranges (editor)'], ['G', 'Play vs theta'], ['M', 'My hands: review your hand histories'], ['O', 'Player models: manage the opponent profiles'], ['T', 'Theme: system, light, dark'], ['?', 'This list']]],
   ['Spot and solve', [['⌘/Ctrl + Enter', 'Solve the spot'], ['Esc', 'Stop the solve (while it runs)']]],
   ['Strategy browser', [['1 – 9', 'Take action 1–9 of the decision'], ['Backspace', 'One step back on the line'], ['Home', 'Back to the first decision'], ['L', 'Lock this node (postflop)'], ['Q', 'Quiz: deal a hand from this range and choose'], ['V', 'Side by side: another player\'s range beside the grid'], ['B / W', 'Best response / Why view of the grid (postflop; again for the solved strategy)'], ['⌘/Ctrl + Z, ⇧ + ⌘/Ctrl + Z', 'Undo / redo a lock edit (postflop)'], ['← →', 'Previous / next turn or river card (postflop, at a card)']]],
   ['Hand grid (focused)', [['Arrows', 'Move between hands'], ['Enter', 'Pin the hand'], ['1 – 9 / 0', 'Show one action / all'], ['H', 'Cell height by weight'], ['E', 'EV in the cells (big grids)'], ['C', 'Copy the range'], ['Esc', 'Unpin, show all']]],

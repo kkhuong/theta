@@ -800,6 +800,18 @@ struct ReportArgs {
     /// after a check), added up by kind of hand over the flops.
     #[serde(default)]
     why: bool,
+    /// Use the shared report bet menu ([`STANDARD_SIZES`]) instead of the spot's bets.
+    #[serde(default)]
+    standard_sizes: bool,
+    /// Against a player model (`crate::postflop::model::for_report`): {model, player, aggressor, trust, dir}.
+    #[serde(default)]
+    villain_model: Option<Value>,
+}
+
+/// The shared report bet menu ("Standard report sizes"): flop b33 and b75, turn and river b75, no
+/// raises. Every report run with `standard_sizes` uses it, so reports of different spots compare.
+pub(crate) fn standard_sizes() -> Value {
+    json!({"flop": {"bet": "33,75", "raise": ""}, "turn": {"bet": "75", "raise": ""}, "river": {"bet": "75", "raise": ""}})
 }
 
 pub(crate) fn report_schema() -> Value {
@@ -813,6 +825,14 @@ pub(crate) fn report_schema() -> Value {
             "refresh": {"type": "boolean", "default": false, "description": "Solve again even if this report is in the cache (the server keeps reports in memory)."},
             "why": {"type": "boolean", "default": false, "description": "Also explain the bets (postflop_why) at OOP's first decision and IP's after a check on every flop, and add them up by kind of hand (made hand or draw) over the flops (why.oop, why.ip_after_check): each kind's share, how often it bets and what the bet gains per betting combo (value, bluff, denial, draw and the costs). A flop where the player checks or bets under 5 % is left out (its split would be guesses). Adds a split per flop (seconds on a small tree)."},
             "threads": {"type": "integer", "description": "Threads for each solve (0 = all)."},
+            "villain_model": {"type": "object", "additionalProperties": false, "required": ["model"],
+                              "description": "Against a player model: on every flop the model's postflop tendencies are locked onto one player (postflop_play_as_model) and the spot is solved again, so the report shows how to play against that player (the other player adapts). trust below 1: the other player trusts the read that much (postflop_trust); each flop's villain_model holds the readout.",
+                              "properties": {"model": {"type": ["string", "object"], "description": "A model name or profile."},
+                                             "player": {"type": "string", "enum": ["oop", "ip"], "default": "ip", "description": "Who plays as the model."},
+                                             "aggressor": {"type": "string", "enum": ["oop", "ip", "none"], "default": "none", "description": "The preflop raiser."},
+                                             "trust": {"type": "number", "minimum": 0, "maximum": 1},
+                                             "dir": {"type": "string"}}},
+            "standard_sizes": {"type": "boolean", "default": false, "description": "Standard report sizes: replace the spot's bets (and cap) with the shared report bet menu (flop b33 and b75, turn and river b75, no raises; returned as standard_sizes), so reports of different spots use one menu. false: the spot's own sizes (the same menu when the spot gives none)."},
         }
     })
 }
@@ -893,18 +913,35 @@ fn report_defaults(spot: &Value) -> Result<Value, String> {
     }
     m.entry("accuracy").or_insert(json!(1.5));
     m.entry("max_iterations").or_insert(json!(300));
-    m.entry("bets").or_insert(json!({"flop": {"bet": "33,75", "raise": ""}, "turn": {"bet": "75", "raise": ""}, "river": {"bet": "75", "raise": ""}}));
+    m.entry("bets").or_insert(standard_sizes());
     m.remove("handle");
     m.remove("save");
     m.remove("hands");
     Ok(s)
 }
 
+/// The spot a report solves (defaults and standard sizes applied) and how many flops it asks for:
+/// the report queue's time estimate goes by these.
+pub(crate) fn report_plan(args: &Value) -> Result<(Value, usize), String> {
+    let a: ReportArgs = crate::parse(args)?;
+    let spot = report_spot(&a)?;
+    Ok((json!({"spot": spot, "why": a.why}), flop_list(&a)?.len()))
+}
+
+fn report_spot(a: &ReportArgs) -> Result<Value, String> {
+    let mut spot = report_defaults(&a.spot)?;
+    if a.standard_sizes {
+        spot["bets"] = standard_sizes();
+        spot["cap"] = json!(2);
+    }
+    Ok(spot)
+}
+
 pub(crate) fn report(args: &Value) -> Result<Output, String> {
     let a: ReportArgs = crate::parse(args)?;
-    let spot = report_defaults(&a.spot)?;
+    let spot = report_spot(&a)?;
     let flops = flop_list(&a)?;
-    let key = serde_json::to_string(&json!({"spot": spot, "flops": flops, "why": a.why})).unwrap_or_default();
+    let key = serde_json::to_string(&json!({"spot": spot, "flops": flops, "why": a.why, "villain_model": a.villain_model})).unwrap_or_default();
     let threads = a.threads.unwrap_or(0);
     let solve_args = |flop: &str, handle: &str| -> Value {
         let mut s = spot.clone();
@@ -991,6 +1028,26 @@ pub(crate) fn report(args: &Value) -> Result<Output, String> {
             cancelled = true;
             break;
         }
+        // Against a player model: lock it on, solve again, read the new root.
+        let r = match a.villain_model.as_ref().filter(|v| !v.is_null()) {
+            Some(vm) => {
+                let applied = crate::postflop::model::for_report(&handle, vm, acc, max_it as u64)
+                    .and_then(|m| crate::postflop::node(&json!({"handle": handle, "line": ""})).map(|n| (m, n.json)));
+                match applied {
+                    Ok((m, root)) => {
+                        let mut r = r;
+                        r["root"] = root;
+                        r["villain_model"] = m;
+                        r
+                    }
+                    Err(e) => {
+                        let _ = crate::postflop::close(&json!({"handle": handle}));
+                        return Err(format!("{flop}: villain_model: {e}"));
+                    }
+                }
+            }
+            None => r,
+        };
         let root = &r["root"];
         let after_check = crate::postflop::node(&json!({"handle": handle, "line": "c"})).map(|o| o.json).ok();
         // OOP's first action and IP's reply to a check by coarse hand class (categories::GROUPS).
@@ -1058,6 +1115,7 @@ pub(crate) fn report(args: &Value) -> Result<Output, String> {
                    "actions_after_check": after_check.as_ref().filter(|n| n["type"] == "decision").map(freqs).unwrap_or(Value::Null),
                    "by_class_after_check": ip_class, "why_after_check": ip_why},
             "exploitability_pct": r["exploitability_pct"], "iterations": r["iterations"],
+            "villain_model": r.get("villain_model").cloned().unwrap_or(Value::Null),
         });
         rows.lock().unwrap().push(row);
         if let Some(p) = &progress {
@@ -1071,6 +1129,13 @@ pub(crate) fn report(args: &Value) -> Result<Output, String> {
     let rows = rows.lock().unwrap().clone();
     let mut out = aggregate(&rows);
     out["spot"] = spot.clone();
+    out["in_short"] = crate::report_summary::in_short(&out);
+    if a.standard_sizes {
+        out["standard_sizes"] = standard_sizes();
+    }
+    if let Some(vm) = a.villain_model.as_ref().filter(|v| !v.is_null()) {
+        out["villain_model"] = json!({"model": vm["model"]["name"].clone(), "player": vm.get("player").cloned().unwrap_or(json!("ip")), "trust": vm.get("trust").cloned()});
+    }
     out["flops_asked"] = json!(n);
     out["seconds"] = round(started.elapsed().as_secs_f64(), 1);
     out["cancelled"] = json!(cancelled);
@@ -1223,6 +1288,9 @@ pub(crate) fn aggregate(rows: &[Value]) -> Value {
 
 fn report_text(v: &Value) -> String {
     let mut s = String::new();
+    if v["in_short"].is_object() {
+        s.push_str(&crate::report_summary::text(&v["in_short"]));
+    }
     let o = &v["overall"];
     let labels = |k: &str| -> Vec<String> { v[k].as_array().into_iter().flatten().map(|a| a["label"].as_str().unwrap_or("").to_string()).collect() };
     let (lo, li) = (labels("oop_actions"), labels("ip_actions"));

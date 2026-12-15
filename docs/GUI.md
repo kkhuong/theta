@@ -68,6 +68,16 @@ Studio, Lab and the first postflop page. How to use the app: [USAGE.md §14](USA
   solve" line with Re-solve when locks changed without a solve. Trust the read sits under the lock box in the hand
   panel: a 5 % slider, Solve, Sweep, and a small chart (EV against the read solid in the accent colour, worst case
   dashed in text-2; points clickable, a title on each).
+- **Player models** (2026-12-15, `app/js/models.js`; ideas from GTOpen's Manage models, evidence badges and Play as
+  model): a Models page (`O`, `#/models`): the presets and saved profiles on the left (kind, measured / estimated
+  counts), the editor on the right (preflop table: position × spot × fold / call / raise / all-in % and sizes;
+  postflop table: street × tendencies), every number with its evidence badge (teal `n 412` measured, grey `est`,
+  dashed `EQ` equilibrium; typing over a measured number makes it estimated), Copy, Delete, and "From VAULT…" (filters,
+  read-only, as a job). The Preflop setup has a Player models section (a model per seat, the hero, trust the read on /
+  off with a 5 % slider); the side panel shows the decision's model numbers against what the seat plays and the
+  equilibrium, and with trust the trust panel (Sweep runs `preflop_trust`). The Postflop side panel has a Play as model
+  box (model, player, preflop raiser, Lock and solve, Off); the model is the first chip of the locks bar (accent
+  border) and a click drops trust the read down over the grid (× or Esc close it).
 - **Restart note** (top of the app): when the program on disk is newer than the running server (`binary_newer` in
   `/api/server`) or the page needs operations the server lacks, a quiet amber line asks for a restart (dismissable).
 - **Files** (2026-12-14, `app/js/files.js`): Open… and Save… in the spot header of Preflop and Postflop. Save is a
@@ -158,3 +168,14 @@ mistakes, replay with →, Leaks, You vs the solve, Trend, Open in Postflop) and
 spot on 13 flops twice: By hand class, Compare, Best size). Not seen on screen yet: the WHY bars and
 reason colours, the trust chart, the lock chips bar and older-solve line, the restart note, the Blockers grid, the
 combo columns, the breadcrumb ▾ branch menus, the report's Group by / Compare / Best size tables and the My hands page.
+
+Reports and preflop pass (2026-12-15, stream W28 "reports", after GTOpen): the flop report dialog runs reports through
+the server's queue (`report_queue`): Run reads "Add to queue" while a report runs, waiting reports are listed with ×,
+STOP stops the running one only; "Takes about / roughly" under the form; Standard report sizes (a tick box, on by
+default) replaces the Tree select; "In short" (a folding block on top of an open report; flops in it are links). The
+Postflop page has **Turn cards…** at the turn card after the flop and at a turn decision (dialog: kinds of turn card,
+click a kind for its cards, a card to go there; `turncards.js`). The Preflop page shows the memory check under the
+form (RAM needed of total and free, GPU memory: none, solves on the CPU; red when it does not fit), "Reached" beside
+the decision, and on a decision reached under 0.1 % a note with the action that led off the solution and **How to study
+this line** (its "Open player models" raises the `theta:player-model` window event for the player-model flow). Cash
+Advanced tree: Re-raises add the callers' money, Opens / 3-bets / 4-bets by seat.

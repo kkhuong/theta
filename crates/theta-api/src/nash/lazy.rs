@@ -223,6 +223,10 @@ pub(super) fn view(mut file: Lazy, a: &McOptions) -> Result<Output, String> {
             "street": street, "visits": d.visits(), "actions": actions,
         });
         stored_node(&tree, at, &detail, true, Shown::Editor, &mut value)?;
+        if *street == 0 {
+            let old_id: BTreeMap<usize, usize> = new_id.iter().map(|(&o, &n)| (n, o)).collect();
+            super::rare::mark_saved(&save, at, &mut value, &seats, &|n| old_id.get(&n).map(|&o| file.label(o)).unwrap_or_default());
+        }
         nodes.push(value);
     }
     let mut value = json!({

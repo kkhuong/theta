@@ -1097,6 +1097,60 @@ played out, solved, instead of the Malmuth-Harville formula:
   $1M pool; jam/call frequencies change 15.9 % vs 14.1 %). On 3-handed final-table spots, evaluated in the full
   model, the continuation policy loses less than ICM's and FGS's (tables in the results).
 
+## Preflop trees: sizes that follow the action
+
+theta's `general` tree is HRC's general configuration (`crates/theta-core/src/tree.rs`). It already had sizes per
+caller in HRC's notation (`"2.3bb + 1bb"`: one big blind more per limper or caller; `"2.5x + 1x"`: a whole raise
+more per caller), out-of-position 3-bets (`sizes_3bet_oop`, and the blinds' own `sizes_3bet_sb_vs_*` /
+`sizes_3bet_bb_vs_*`), 4-bets and 5-bets (`sizes_4bet_oop`, `sizes_5bet_oop`), and own sizes for the button, the
+small blind and the big blind's opens. Two settings that are not in HRC extend it (after GTOpen's "sizes that follow
+the action", github.com/MatthewPDingle/GTOpen, Apache-2.0):
+
+- `caller_extra` (`GeneralRules::caller_extra`, default 0): a 3-bet or later raise adds this share of what the callers
+  of the raise it faces have put in on the street (`callers_money`: the bets of the seats that called after the last
+  raise). 3x an open of 3 is 9; over two callers and 1 here 9 + 3 + 3 = 15; the small blind's 4x out of position
+  over the same two callers is 12 + 6 = 18. A call all-in for less counts for what it put in (a 2 bb all-in call adds
+  2, where `"3x + 1x"` adds a whole 3); limpers who did not call the raise are not callers; a 4-bet over the callers
+  of a 3-bet works the same way. The size is added before the clamps (legal range, all-in threshold, all-in added
+  by SPR), so the tree keeps its number of sizes; a bigger raise can only reach the all-in threshold sooner.
+- `seat_sizes` (`SeatSizes`): a seat's own opens, 3-bets and 4-bets (also 5-bets), which win over every setting above
+  in and out of position (seat 0 acts first preflop; the big blind is the last seat). A missing entry keeps the
+  defaults.
+
+Tests: `tree::tests::sizes_follow_the_action` (the raise amounts, card by card through the betting) and
+`crates/theta-api/tests/reports.rs` (`tree_preview`: the 9 / 15 / 18 lines and equal node counts with and without).
+
+## Preflop: lines the solution never plays
+
+Every preflop decision of a `nash` result (enumerated engine, and the Monte Carlo engine's preflop decisions by hand
+class) has `reached`: how often the hand gets there, the product over the players of the share of their hands (169
+classes weighted by combos) that take each of their actions on the way; card removal between the players is left
+out. Under 0.1 % (`reached_text` `"<0.1%"`) the decision is `not_a_strategy`: CFR and fictitious play work on a spot
+in proportion to how often it is reached, so its ranges are noise and two solves can disagree completely. `led_off`
+is the step where the line fell under 0.1 %: the seat, the action (as the edge prints, `R2500`), the decision it was
+taken at (`at`, a path) and how often the hands that got there took it. `study` says how to study the line: give that
+seat a player model that takes the action and solve again (the result is how to play against that player, not the
+equilibrium of the game); `study.hook` (`{"flow": "player_model", "seat", "seat_name", "action", "path"}`) is what the
+player-model flow takes. `crates/theta-api/src/nash/rare.rs`; the GUI raises a `theta:player-model` window event with
+the hook (cancelable: a handler that takes it calls `preventDefault`).
+
+## Preflop: memory before a build
+
+`preflop_memory` (`crates/theta-api/src/preflop_memory.rs`) answers before anything is built: the RAM the game needs
+(`ram.needed_bytes` = tree + tables + program), the machine's RAM, the memory limit and `fits`; the GPU and its memory;
+and `solve_on`. The Monte Carlo tree is counted exactly (`estimate_only`, above: `memory.own` + `memory.tables`). The
+enumerated tree is counted with `tree_preview` (decisions, actions, ends) and priced per node: 4 rows of 169 doubles
+per action (strategy, CFR+ regrets, the action's EV and weight), per end the reach row of each player in it and, at a
+showdown, the outcome rows (2 players: 3 outcomes; 3 players: 7), plus 2wh (and 3wh with three or more seats). The
+prices were checked against the peak resident memory of real builds (`results/reports_2026-12-15/README.md`).
+
+**GPU.** theta's Metal path is the postflop DCFR kernel (`theta-postflop` `gpu`, `postflop_solve device`); neither
+preflop engine has one. So `solve_on` is always `"cpu"`, `gpu.needed_bytes` 0 and `gpu.large_game_mode` false, and
+`why_cpu` says why. GTOpen's large-game mode (a game too big for the GPU solved on it a part at a time, with the same
+answer) needs a GPU preflop solver to split; building one is a project of its own, and by the rule for GPU work it
+could ship only with agreement tests against the CPU and a measured speed-up. On Apple silicon the GPU has no memory of
+its own (`gpu.unified_memory`: it shares the RAM, `gpu.memory_bytes`).
+
 ## Not ported
 
 The upload of the JSON export to the Pairrd

@@ -16,13 +16,14 @@ import { decorate } from './actions.js';
 import { createRangeViewer } from './rangeviewer.js';
 import { CLASS_NAMES, combosIn, rangeText, expandClasses, comboIndexes as expandIdx } from './range.js';
 import { openRangeEditor } from './editor.js';
-import { h, clear, fmt, field, num, text, select, segmented, button, progressBar, toast, dialog, store, handoff, icon, ICONS } from './ui.js';
+import { h, clear, fmt, field, num, text, select, segmented, button, progressBar, toast, dialog, store, handoff, icon, ICONS, runJob } from './ui.js';
 import { setStatus } from './main.js';
 import { openTrainer, preflopDeal } from './trainer.js';
 import { sideBySide } from './sidebyside.js';
 import { saveDialog, openDialog, routeOpen, pendingOpen, recent } from './files.js';
 import { openFile } from '../../studio/js/files.js';
 import { run as call } from '../../js/api.js';
+import { seatModelsSection, modelsArg, preflopModelsPanel } from './models.js';
 
 const MODELS = [['chip', 'Chip EV'], ['icm', 'ICM'], ['fgs', 'FGS'], ['satellite', 'Satellite']];
 
@@ -33,7 +34,7 @@ export function preflopPage() {
   let kind = store.get('preflop.kind', 'tournament');
   let tForm = { ...defaultForm(), ...store.get('preflop.tForm', {}) };
   let cForm = { ...defaultCashForm(), ...store.get('preflop.cForm', {}) };
-  const saveForms = () => { store.set('preflop.kind', kind); store.set('preflop.tForm', tForm); store.set('preflop.cForm', cForm); };
+  const saveForms = () => { store.set('preflop.kind', kind); store.set('preflop.tForm', tForm); store.set('preflop.cForm', cForm); memCheck(); };
 
   const formBody = h('div', { class: 'pane-body' });
   const formErr = h('p', { class: 'err', hidden: true });
@@ -42,7 +43,27 @@ export function preflopPage() {
   const stopBtn = button('Stop', () => solver.cancel(), { ico: 'stop' });
   stopBtn.hidden = true;
   pb.el.hidden = true;
-  const solveBar = h('div', { class: 'solve-bar' }, formErr, pb.el, h('div', { class: 'row' }, solveBtn, stopBtn));
+  // Before the build: the RAM and GPU memory the game needs and where it solves (preflop_memory).
+  const memEl = h('p', { class: 'small muted pf-mem', 'aria-live': 'polite' });
+  let memTimer = null;
+  let memSeq = 0;
+  function memCheck() {
+    clearTimeout(memTimer);
+    memTimer = setTimeout(async () => {
+      const seq = ++memSeq;
+      try {
+        let args;
+        if (kind === 'cash') { caps ??= await capSettings().catch(() => ({})); args = await cashArgsOf(cForm, caps || {}); if (cForm.engine === 'full') args = { ...args, engine: 'monte_carlo' }; } else { const sp = await spotOf(tForm); args = sp.engine === 'monte_carlo' ? { ...sp.args, engine: 'monte_carlo' } : sp.args; }
+        const m = await call('preflop_memory', { nash: args });
+        if (seq !== memSeq) return;
+        const gb = (b) => (b >= 1e9 ? `${fmt.num(b / 1e9, 1)} GB` : `${fmt.num(b / 1e6, 0)} MB`);
+        memEl.className = `small pf-mem${m.ram.fits ? ' muted' : ' bad'}`;
+        memEl.textContent = `Memory: needs about ${gb(m.ram.needed_bytes)} of RAM${m.ram.total_bytes ? ` (of ${gb(m.ram.total_bytes)}${m.ram.available_bytes ? `, ${gb(m.ram.available_bytes)} free` : ''})` : ''}${m.ram.fits ? '' : ': does NOT fit'} · GPU memory: none (solves on the CPU)`;
+        memEl.title = `${m.why_cpu}. GPU: ${m.gpu.name || 'none'}${m.gpu.unified_memory ? ' (unified memory: shares the RAM)' : ''}.`;
+      } catch (e) { if (seq === memSeq) { memEl.textContent = ''; memEl.title = ''; } }
+    }, 400);
+  }
+  const solveBar = h('div', { class: 'solve-bar' }, formErr, memEl, pb.el, h('div', { class: 'row' }, solveBtn, stopBtn));
   const kindSeg = segmented([['tournament', 'Tournament'], ['cash', 'Cash']], kind, (v) => { kind = v; saveForms(); drawForm(); }, { label: 'Game' });
   const spotPane = h('aside', { class: 'pane pane-l', 'aria-label': 'Spot' },
     h('div', { class: 'pane-head' }, h('h2', null, 'Spot'), h('span', { class: 'row', style: { gap: '2px' } },
@@ -53,7 +74,12 @@ export function preflopPage() {
   function drawForm() {
     if (kind === 'cash') drawCash();
     else drawTournament();
+    // Player models on seats (models.js; nash models): appended to either form.
+    const f = kind === 'cash' ? cForm : tForm;
+    formBody.append(seatModelsSection(seatModels, seatLabels(f.players), () => store.set('preflop.models', seatModels)));
   }
+  const seatModels = { seats: {}, hero: null, trust: null, ...store.get('preflop.models', {}) };
+  let trustPoints = [];
 
   function seatsTable(form, { bounties = false, unit = 'bb' } = {}) {
     const labels = seatLabels(form.players);
@@ -161,6 +187,13 @@ export function preflopPage() {
         spot = await spotOf(tForm);
       }
       spot.summary = summaryOf(spot);
+      const models = modelsArg(seatModels);
+      if (models) {
+        if (spot.engine === 'monte_carlo') throw new Error('Player models need the push/fold (exact) tree; clear the seats\' models for a full tree.');
+        spot.args = { ...spot.args, models };
+        spot.summary += `, models on ${Object.keys(models.seats).length} seat(s)${models.trust != null ? `, trust ${fmt.pct(models.trust)}` : ''}`;
+      }
+      trustPoints = [];
       if (spot.engine === 'monte_carlo' && !(await askBigTree(spot))) return;
       store.set('preflop.lastSpot', { name: spot.name, summary: spot.summary });
       path = null;
@@ -259,6 +292,35 @@ export function preflopPage() {
   }
 
   const offs = [];
+  /** Trust the read from the side panel: a level re-solves with it, Sweep runs preflop_trust as a job. */
+  async function preflopTrust(level) {
+    if (level !== 'sweep') {
+      seatModels.trust = level;
+      store.set('preflop.models', seatModels);
+      drawForm();
+      startSolve();
+      return;
+    }
+    const spot = solver.current?.spot;
+    if (!spot?.args?.models) return;
+    pb.el.hidden = false;
+    try {
+      const job = runJob('preflop_trust', { hand: spot.args, sweep: true }, (p) => pb.set(p.fraction, p.status || 'Sweeping…'));
+      const r = await job.promise;
+      trustPoints = r.points || [];
+      draw();
+    } catch (e) { toast(e.message, 'error'); } finally { pb.el.hidden = true; }
+  }
+  // "How to study this line" asks for a player model: point at the seats' models in the setup.
+  const onModelHook = (e) => {
+    e.preventDefault();
+    const sec = formBody.querySelector('.md-seats');
+    sec?.scrollIntoView({ block: 'center' });
+    sec?.querySelector('select')?.focus();
+    toast('Give that seat a model below (Manage for new ones), then solve again');
+  };
+  window.addEventListener('theta:player-model', onModelHook);
+  offs.push(() => window.removeEventListener('theta:player-model', onModelHook));
   offs.push(solver.on((what) => {
     onSolverState();
     if (what === 'result' && solver.current?.state === 'idle') { show(path || null, { fresh: true }); }
@@ -293,6 +355,27 @@ export function preflopPage() {
     return { spot, node, tree, acts, deco };
   }
 
+  // Lines the solution never plays (GTOpen's idea): reached under 0.1 %, the ranges here are not a strategy.
+  function rareNote(node, seats) {
+    if (!node.not_a_strategy) return null;
+    const l = node.led_off || {};
+    const study = () => dialog({
+      title: 'How to study this line',
+      body: [h('p', null, node.study?.note || ''), h('ol', null, (node.study?.steps || []).map((x) => h('li', null, x)))],
+      buttons: [['Close', null], ['Open player models', 'model', 'primary']],
+    }).then((v) => {
+      if (v !== 'model') return;
+      // The player-model flow picks the seat, action and decision up from this event (stream W27).
+      const ev = new CustomEvent('theta:player-model', { detail: { ...node.study?.hook }, cancelable: true });
+      if (window.dispatchEvent(ev)) toast(`Player models: give ${l.seat || 'that seat'} a model that takes ${l.action || 'the action'}, then solve again`);
+    });
+    return h('div', { class: 'pf-rare small', role: 'note' },
+      h('b', null, `Not a strategy: reached ${node.reached_text}. `),
+      l.seat ? `The solution leaves this line when ${l.seat} takes ${l.action} (${fmt.pct1(l.frequency)} of the hands that get there). ` : '',
+      'Two solves can disagree completely here. ',
+      h('button', { type: 'button', class: 'btn ghost sm', onclick: study }, 'How to study this line'));
+  }
+
   function draw() {
     const { spot, node, tree, acts, deco } = decisionData();
     const unit = last.result.unit?.symbol || (spot.kind === 'cash' ? '$' : 'bb');
@@ -323,7 +406,8 @@ export function preflopPage() {
       state ? h('span', null, 'Pot ', h('b', null, fmtAmt(state.pot))) : null,
       state ? h('span', null, 'Behind ', h('b', null, fmtAmt(state.stacks[node.player]))) : null,
       h('span', null, 'Iterations ', h('b', null, fmt.num(solver.current.iterations ?? last.result.iterations, 0))),
-      lockedPaths().has(path) ? h('span', { class: 'pill lock' }, 'locked') : null);
+      lockedPaths().has(path) ? h('span', { class: 'pill lock' }, 'locked') : null,
+      node.reached_text ? h('span', { title: 'How often the hand gets here (every player\'s share of hands that take the actions on the way)' }, 'Reached ', h('b', null, node.reached_text)) : null);
     clear(actsEl, deco.map((a, i) => {
       const next = childPath(path, a.token);
       const goes = last.nodes.has(next) || tree.entryOf(path, a.index)?.next;
@@ -359,7 +443,7 @@ export function preflopPage() {
       const list = weights.map((w, i) => ({ id: seats[i], label: seats[i], weights: w, i })).filter((x) => x.i !== node.player && !folded[x.i]);
       pair.set(list, list.find((x) => !Array.from(x.weights).every((v) => v >= 0.9995))?.id);
     }
-    clear(centerBody, h('div', { class: 'rv' }, nodeHead, actsEl, pair.el));
+    clear(centerBody, h('div', { class: 'rv' }, nodeHead, rareNote(node, seats), actsEl, pair.el));
     // the side: hand panel, ranges, locks, summary
     drawSide({ spot, steps, seats, deco, node });
     publishRanges({ spot, steps, seats });
@@ -441,6 +525,7 @@ export function preflopPage() {
     const locks = solver.current.locks || [];
     clear(sideBody,
       h('div', { class: 'sec' }, rv.detailEl),
+      preflopModelsPanel(last.result, path, { unit: last.result.unit?.symbol || 'bb', points: trustPoints, sweep: (lv) => preflopTrust(lv) }),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Lock this decision', lockedPaths().has(path) ? h('span', { class: 'pill lock' }, 'locked') : null),
         h('p', { class: 'small muted' }, 'Fix a strategy here and solve again: the other players adapt.'),
         h('div', { class: 'rin-btns' },
@@ -649,6 +734,7 @@ export function preflopPage() {
   }
 
   drawForm();
+  memCheck();
   onSolverState();
   (async () => {
     const asked = pendingOpen('preflop');

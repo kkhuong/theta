@@ -24,6 +24,7 @@ mod detail;
 mod selection;
 mod plots;
 mod realize;
+mod rare;
 pub mod live;
 mod session;
 pub use detail::{load_schema, schema};
@@ -389,6 +390,9 @@ pub struct NashArgs {
     /// Monte Carlo: nodes whose overall action frequencies are steered to targets.
     #[serde(default)]
     frequency_locks: Vec<FrequencyLockArgs>,
+    /// Player models on seats (`crate::models::preflop`): {seats, hero, trust}.
+    #[serde(default)]
+    models: Option<Value>,
     /// Iterations to run before the locks are applied.
     #[serde(default)]
     lock_after: usize,
@@ -578,7 +582,26 @@ enum TreeArgs {
         bet_increment: Option<f64>,
         #[serde(default)]
         min_bet: Option<f64>,
+        /// Sizes that follow the action (not in HRC): [`theta_core::tree::GeneralRules::caller_extra`].
+        #[serde(default)]
+        caller_extra: f64,
+        /// A seat's own sizes (not in HRC): [`theta_core::tree::SeatSizes`].
+        #[serde(default)]
+        seat_sizes: Vec<SeatSizesArg>,
     },
+}
+
+/// A seat's own preflop sizes in the `general` tree (`seat_sizes`).
+#[derive(Deserialize, Clone)]
+#[serde(deny_unknown_fields)]
+struct SeatSizesArg {
+    seat: usize,
+    #[serde(default)]
+    open: Option<String>,
+    #[serde(default)]
+    threebet: Option<String>,
+    #[serde(default)]
+    fourbet: Option<String>,
 }
 
 fn d_realize_flops() -> usize {
@@ -725,6 +748,8 @@ impl TreeArgs {
                 allow_cold_calls,
                 allow_flats_closing_action,
                 allow_sb_complete,
+                caller_extra,
+                seat_sizes,
                 ..
             } => TreeRules::General(GeneralRules {
                 open_others: required(sizes_open_others)?,
@@ -748,6 +773,11 @@ impl TreeArgs {
                 cold_calls: allow_cold_calls,
                 flats_closing_action: allow_flats_closing_action,
                 sb_complete: allow_sb_complete,
+                caller_extra: if caller_extra.is_finite() && caller_extra >= 0.0 { caller_extra } else { return Err("tree: caller_extra is a share, 0 or more".into()) },
+                seat_sizes: seat_sizes
+                    .into_iter()
+                    .map(|s| Ok(theta_core::tree::SeatSizes { seat: s.seat, open: optional(s.open)?, threebet: optional(s.threebet)?, fourbet: optional(s.fourbet)? }))
+                    .collect::<Result<_, String>>()?,
             }),
         })
     }
@@ -1339,7 +1369,14 @@ fn tree_schema() -> Value {
                     "allowed_flats_per_raise": {"type": "array", "minItems": 5, "maxItems": 5, "items": {"type": "integer", "minimum": 0, "maximum": 9}, "default": [0, 1, 1, 1, 0], "title": "Allowed Flats", "description": "Calls allowed against limps, opens, 3-bets, 4-bets, 5-bets (HRC offers 0 to 9 each)."},
                     "allow_cold_calls": {"type": "boolean", "default": false, "title": "Cold calls", "description": "A cold call is a call of a 3-bet or more by a player who has not entered the pot before."},
                     "allow_flats_closing_action": {"type": "boolean", "default": true, "title": "Closing flats", "description": "Flat calls are always allowed if they close the action."},
-                    "allow_sb_complete": {"type": "boolean", "default": true, "title": "Add SB complete", "description": "Always allow the SB to complete, even if the limp limit has been reached."}
+                    "allow_sb_complete": {"type": "boolean", "default": true, "title": "Add SB complete", "description": "Always allow the SB to complete, even if the limp limit has been reached."},
+                    "caller_extra": {"type": "number", "default": 0, "minimum": 0, "title": "Re-raises add the callers' money", "description": "Not in HRC (GTOpen's caller_extra). A 3-bet or later raise adds this share of what the callers of the raise it faces have put in: 3x an open of 3 is 9, over two callers and 1 here 15. A call all-in for less counts for what it put in; limpers who did not call the raise are not callers. Unlike \"3x + 1x\" (a whole raise per caller) it counts what each caller really put in. 0: HRC's tree."},
+                    "seat_sizes": {"type": "array", "default": [], "title": "Sizes by seat", "description": "Not in HRC. A seat's own sizes, which win over the settings above in and out of position (null or missing: the defaults). seat 0 acts first before the flop; the big blind is the last seat.",
+                        "items": {"type": "object", "additionalProperties": false, "required": ["seat"], "properties": {
+                            "seat": {"type": "integer", "minimum": 0},
+                            "open": {"type": ["string", "null"], "description": "Opens (sizing notation)."},
+                            "threebet": {"type": ["string", "null"], "description": "3-bets."},
+                            "fourbet": {"type": ["string", "null"], "description": "4-bets and 5-bets."}}}}
                 }
             }
         ]
@@ -1547,6 +1584,21 @@ fn nash_schema() -> Value {
                                                                    flop; after the flop as many as the abstraction has on that street), \
                                                                    instead of range."}
                     }
+                }
+            },
+            "models": {
+                "type": "object", "additionalProperties": false,
+                "description": "Player models on seats (enumerated engine; model_list, model_get): each modelled seat plays its model, the frequencies \
+                                filled by least EV loss from a first solve without models, and the equilibrium where the model has no number. \
+                                Without trust the reads are locked and the others adapt (the maximal exploit); with trust the seats play their \
+                                model with that probability and adapt otherwise (restricted Nash response; preflop_trust sweeps it). The \
+                                result gets models: what each decision used, its evidence, and with trust and a hero the readout.",
+                "properties": {
+                    "seats": {"type": "object", "additionalProperties": {"type": ["string", "object", "null"]}, "description": "Seat (as in the result's seats, BTN = BU) -> model name or profile."},
+                    "hero": {"type": "string", "description": "The seat that exploits the models (needed for the trust readout)."},
+                    "trust": {"type": "number", "minimum": 0, "maximum": 1, "description": "Trust the read; leave out for the locked solve."},
+                    "dir": {"type": "string", "description": "The models folder."},
+                    "equilibrium_iterations": {"type": "integer", "description": "Iterations of the solve without models that ranks the hands (default: iterations)."}
                 }
             },
             "lock_after": {
@@ -2926,6 +2978,9 @@ fn report_monte_carlo(
         text.push_str(&part);
         nodes.extend(value);
     }
+    if view.is_none() {
+        rare::mark_mc(solver, &mut nodes, &seats);
+    }
     let mut value = json!({
         "seats": seats, "start_equity": start, "ev": ev, "engine": "monte_carlo",
         "iterations": solver.iterations, "nodes": nodes,
@@ -3222,6 +3277,9 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
         };
         return run_monte_carlo(&options, setup, model, &rules, &postflop, script.as_deref()).map(Prepared::Done);
     }
+    if a.models.as_ref().is_some_and(|m| !m.is_null()) && a.engine == EngineArg::MonteCarlo {
+        return Err("player models (models) need the enumerated engine".into());
+    }
     if a.save.is_some() {
         return Err("save needs the monte_carlo engine; HRC keeps no results of enumerated hands either".into());
     }
@@ -3262,6 +3320,10 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
         }
         solver.restart();
         solver.iterations = 0;
+    }
+    // Player models on seats: locked reads, or trust the read (crate::models::preflop).
+    if let Some(m) = a.models.as_ref().filter(|m| !m.is_null()) {
+        crate::models::preflop::apply(&mut solver, m, iterations)?;
     }
 
     let mut trace = Vec::new();
@@ -3360,6 +3422,7 @@ pub(crate) fn report(solver: &mut Solver, a: &ReportArgs, trace: &[Value], json_
             NodeKind::End(_) => {}
         }
     }
+    rare::mark_exact(solver, &mut nodes, &seats);
     let mut value = json!({
         "seats": seats, "start_equity": start, "ev": ev, "exploitability": exploit,
         "iterations": solver.iterations, "nodes": nodes,
@@ -3371,6 +3434,7 @@ pub(crate) fn report(solver: &mut Solver, a: &ReportArgs, trace: &[Value], json_
         value["cancelled"] = json!(true);
     }
     detail.describe(&solver.setup, &mut value);
+    crate::models::preflop::describe(solver, &|v: &mut [f64]| detail.convert(v), &mut value);
     if a.full {
         value["end_states"] = json!(solver.end_state_count());
     }

@@ -467,6 +467,11 @@ enum Command {
         #[command(subcommand)]
         action: CacheAction,
     },
+    /// Player models (docs/reference/models.md): list, show, copy, delete, or build one from VAULT.
+    Models {
+        #[command(subcommand)]
+        action: ModelsAction,
+    },
     /// Measure the speed settings of this machine and save them (docs/USAGE.md §15, "Auto-tuning").
     Tune {
         /// The short profile (~15 s; what runs before the first solve).
@@ -537,6 +542,51 @@ enum Command {
     Update {
         #[command(subcommand)]
         action: UpdateAction,
+    },
+}
+
+#[derive(Subcommand)]
+enum ModelsAction {
+    /// The presets and the saved models, with how many numbers are measured or estimated.
+    List,
+    /// One model: every number with its evidence.
+    Show { name: String },
+    /// Copy a model (a preset too) under a new name, to edit it.
+    Copy { from: String, to: String },
+    /// Delete a saved model.
+    Delete { name: String },
+    /// Save a profile from a JSON file (model_save; --overwrite to edit an existing one).
+    Save {
+        name: String,
+        /// The profile, as JSON (see docs/reference/models.md).
+        file: String,
+        #[arg(long)]
+        overwrite: bool,
+    },
+    /// Build a model from VAULT (read-only): one player, or every opponent when --player is left out.
+    Vault {
+        #[arg(long)]
+        player: Option<String>,
+        #[arg(long)]
+        site: Option<String>,
+        /// mtt or cash.
+        #[arg(long)]
+        format: Option<String>,
+        /// NORMAL, SAT, PKO ... (VAULT's tournament type).
+        #[arg(long)]
+        tour_type: Option<String>,
+        /// Hands on or after this date (YYYY-MM-DD).
+        #[arg(long)]
+        since: Option<String>,
+        /// Leave out numbers seen fewer times (default 20).
+        #[arg(long)]
+        min_n: Option<u64>,
+        /// Save it as a model of this name.
+        #[arg(long)]
+        save: Option<String>,
+        /// VAULT's database file (default: VAULT_DB or VAULT's own place).
+        #[arg(long)]
+        db: Option<String>,
     },
 }
 
@@ -1601,6 +1651,32 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
                 .collect();
             Ok(theta_api::Output { json: json!({"operations": list}), text })
         }
+        Command::Models { action } => match action {
+            ModelsAction::List => theta_api::call("model_list", &json!({})),
+            ModelsAction::Show { name } => theta_api::call("model_get", &json!({"name": name})),
+            ModelsAction::Copy { from, to } => theta_api::call("model_copy", &json!({"from": from, "to": to})),
+            ModelsAction::Delete { name } => theta_api::call("model_delete", &json!({"name": name})),
+            ModelsAction::Save { name, file, overwrite } => {
+                let text = std::fs::read_to_string(file).map_err(|e| format!("{file}: {e}"))?;
+                let profile: Value = serde_json::from_str(&text).map_err(|e| format!("{file}: {e}"))?;
+                theta_api::call("model_save", &json!({"name": name, "profile": profile, "overwrite": overwrite}))
+            }
+            ModelsAction::Vault { player, site, format, tour_type, since, min_n, save, db } => {
+                let mut a = json!({});
+                for (k, v) in [("player", player), ("site", site), ("format", format), ("tour_type", tour_type), ("since", since), ("save", save), ("db", db)] {
+                    if let Some(v) = v {
+                        a[k] = json!(v);
+                    }
+                }
+                if let Some(n) = min_n {
+                    a["min_n"] = json!(n);
+                }
+                if save.is_some() {
+                    a["overwrite"] = json!(true);
+                }
+                theta_api::call("model_from_vault", &a)
+            }
+        },
         Command::Cache { action } => {
             let cache = theta_api::cache::Cache::from_env()
                 .ok_or("the solve cache is off (THETA_CACHE) or has no directory (set THETA_CACHE_DIR)")?;

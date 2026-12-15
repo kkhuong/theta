@@ -46,6 +46,8 @@ macro_rules! ensure {
     };
 }
 
+pub mod rnr;
+
 /// One number per hand class.
 pub type Hands = Vec<f64>;
 type Reach = Option<Arc<Hands>>;
@@ -640,6 +642,8 @@ pub struct Decision {
     fp_active: Option<f64>,
     /// CFR+: accumulated positive regrets.
     regrets: Option<Vec<Hands>>,
+    /// Trust the read: this decision's read and free type (`rnr`), when its player is ruled.
+    rnr: Option<Box<rnr::NodeRnr>>,
 }
 
 #[derive(Debug, Clone)]
@@ -1531,6 +1535,10 @@ pub struct Solver {
     algorithm: Algorithm,
     tasks: Vec<Task>,
     pub iterations: usize,
+    /// Trust the read (`rnr`): the ruled seats and the trust level, when it is on.
+    rnr: Option<rnr::Rnr>,
+    /// Free text a front end keeps with the hand (theta-api: the player models of the solve, as JSON).
+    pub note: Option<String>,
 }
 
 /// The first child holds everything not going to the other children
@@ -1660,7 +1668,7 @@ impl Solver {
             preflop3::table()?;
         }
         let mut solver =
-            Solver { setup, valuation, nodes, algorithm: Algorithm::new(algorithm), tasks: Vec::new(), iterations: 0 };
+            Solver { setup, valuation, nodes, algorithm: Algorithm::new(algorithm), tasks: Vec::new(), iterations: 0, rnr: None, note: None };
         let ones: Vec<Hands> = vec![vec![1.0; N]; n];
         solver.initialise(0, &ones)?;
         Ok(solver)
@@ -1772,10 +1780,10 @@ impl Solver {
     /// An error means the engine's bookkeeping broke down, which HRC reports
     /// as an exception too; the solver should not be used afterwards.
     pub fn iterate(&mut self, count: usize) -> Result<(), String> {
-        let n = self.setup.players();
+        let (slots, reach_slots) = (self.ev_slots(), self.reach_slots());
         for _ in 0..count {
-            self.compute_evs(0, &vec![false; n])?;
-            self.update(0, &vec![None; n])?;
+            self.compute_evs(0, &vec![false; slots])?;
+            self.update(0, &vec![None; reach_slots])?;
             self.algorithm.advance();
             self.flush()?;
             self.iterations += 1;
@@ -1789,14 +1797,23 @@ impl Solver {
         let (actor, children) = match &self.nodes[index].kind {
             NodeKind::End(end) => {
                 let node = &self.nodes[index];
+                // A ruled seat's free type (an extra slot, `rnr`) reads the seat's own values.
                 return Ok((0..wanted.len())
-                    .map(|p| wanted[p].then(|| end.hand_evs(p, node.local(p))))
+                    .map(|p| {
+                        let q = self.slot_seat(p);
+                        wanted[p].then(|| end.hand_evs(q, node.local(q)))
+                    })
                     .collect());
             }
             NodeKind::Decision(d) => (d.actor, d.children.clone()),
         };
         let mut below = wanted.to_vec();
         below[actor] = true;
+        let free = self.free_slot(actor);
+        if let Some(s) = free {
+            below[s] = true;
+        }
+        let seats: Vec<usize> = (0..wanted.len()).map(|p| self.slot_seat(p)).collect();
         let mut results = Vec::with_capacity(children.len());
         for &child in &children {
             results.push(self.compute_evs(child, &below)?);
@@ -1804,6 +1821,9 @@ impl Solver {
         let path = self.nodes[index].path_string();
         let NodeKind::Decision(d) = &mut self.nodes[index].kind else { unreachable!() };
         d.child_evs = results.iter().map(|r| r[actor].clone()).collect();
+        if let (Some(s), Some(r)) = (free, d.rnr.as_mut()) {
+            r.free_evs = results.iter().map(|x| x[s].clone()).collect();
+        }
         let mut out = Vec::with_capacity(wanted.len());
         for p in 0..wanted.len() {
             if !wanted[p] {
@@ -1811,7 +1831,14 @@ impl Solver {
                 continue;
             }
             let evs: Vec<&HandEvs> = results.iter().map(|r| r[p].as_ref().unwrap()).collect();
-            out.push(Some(if p == actor { own_evs(d, &evs) } else { combine_for_other_player(&evs, true, &path)? }));
+            out.push(Some(if p == actor {
+                own_evs(d, &evs)
+            } else if seats[p] == actor {
+                // The free type's own continuation values.
+                own_evs_of(d.rnr.as_ref().map_or(&d.strategy, |r| &r.free), &evs)
+            } else {
+                combine_for_other_player(&evs, true, &path)?
+            }));
         }
         Ok(out)
     }
@@ -1819,12 +1846,37 @@ impl Solver {
     /// Top-down pass (`qZ.a(double[][], qX, rc)`): adjusts strategies and
     /// brings the end nodes up to date with the new reach of every player.
     fn update(&mut self, index: usize, reach: &[Reach]) -> Result<(), String> {
+        let ruled = match &self.nodes[index].kind {
+            NodeKind::Decision(d) => self.rnr_of(d.actor),
+            NodeKind::End(_) => None,
+        };
+        let players = self.setup.players();
         let node = &mut self.nodes[index];
         match &mut node.kind {
             NodeKind::Decision(d) => {
                 let n = d.children.len();
                 let locked = d.locked.iter().filter(|&&l| l).count();
-                if locked + 1 < n {
+                if let (Some((p, k)), true) = (ruled, d.rnr.is_some()) {
+                    let mut r = d.rnr.take().expect("checked");
+                    // Trust the read: the free type learns on its own strategy, then the decision
+                    // plays the mixture of the two types.
+                    r.swap_into(d);
+                    let adjusted = if locked + 1 < n { self.algorithm.adjust(d) } else { Ok(Vec::new()) };
+                    let applied = adjusted.and_then(|adj| {
+                        for i in 0..adj.len() {
+                            for h in 0..N {
+                                let v = d.strategy[i][h] + adj[i][h];
+                                ensure!((-EPS..=1.0 + EPS).contains(&v), "strategy out of range: {v}");
+                                d.strategy[i][h] = v.clamp(0.0, 1.0);
+                            }
+                        }
+                        Ok(())
+                    });
+                    r.swap_into(d);
+                    applied?;
+                    d.strategy = r.mixture(p, reach[players + 2 * k].as_deref(), reach[players + 2 * k + 1].as_deref());
+                    d.rnr = Some(r);
+                } else if locked + 1 < n {
                     let adj = self.algorithm.adjust(d)?;
                     for i in 0..n {
                         for h in 0..N {
@@ -1840,6 +1892,22 @@ impl Solver {
                     .map(|i| {
                         (0..reach.len())
                             .map(|p| {
+                                if p >= players {
+                                    // A ruled seat's read / free reach: the true product, child 0 too.
+                                    return match (&d.rnr, ruled) {
+                                        (Some(r), Some((_, k))) if (p - players) / 2 == k => {
+                                            let row = if (p - players) % 2 == 0 { &r.read[i] } else { &r.free[i] };
+                                            let mut x = row.clone();
+                                            if let Some(above) = &reach[p] {
+                                                for h in 0..N {
+                                                    x[h] *= above[h];
+                                                }
+                                            }
+                                            Some(Arc::new(x))
+                                        }
+                                        _ => reach[p].clone(),
+                                    };
+                                }
                                 if p == actor {
                                     if i == 0 {
                                         return reach[p].clone();
@@ -2240,11 +2308,15 @@ impl Solver {
 
 /// EVs of the acting player: each class's EV under its current mix (`qY.a(int)`).
 fn own_evs(d: &Decision, children: &[&HandEvs]) -> HandEvs {
+    own_evs_of(&d.strategy, children)
+}
+
+fn own_evs_of(strategy: &[Hands], children: &[&HandEvs]) -> HandEvs {
     let mut ev = vec![0.0; N];
     for h in 0..N {
         for (i, child) in children.iter().enumerate() {
-            if d.strategy[i][h] > 0.0 {
-                ev[h] += child.ev[h] * d.strategy[i][h];
+            if strategy[i][h] > 0.0 {
+                ev[h] += child.ev[h] * strategy[i][h];
             }
         }
     }
@@ -2378,6 +2450,7 @@ fn build(
             child_evs: Vec::new(),
             fp_active: None,
             regrets: None,
+            rnr: None,
         }),
     });
     let mut child_indices = Vec::with_capacity(kids.len());

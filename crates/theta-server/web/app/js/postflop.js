@@ -20,8 +20,10 @@ import { createStudy } from './study.js';
 import { sideBySide } from './sidebyside.js';
 import { openTrainer, postflopDeal } from './trainer.js';
 import { openReport } from './report.js';
+import { openTurnCards } from './turncards.js';
 import { saveDialog, openDialog, routeOpen, pendingOpen, recent } from './files.js';
 import { bestResponseView, whyView, whyPanel, createLocks, trustPanel } from './exploit.js';
+import { playAsModelSection } from './models.js';
 
 const SUITS = ['s', 'h', 'd', 'c'];
 const SUIT_GLYPH = { s: '♠', h: '♥', d: '♦', c: '♣' };
@@ -343,8 +345,17 @@ export function postflopPage() {
   const pair = sideBySide(rv);
   let studyPath = null;
   const centerBody = h('div', { class: 'center-body' });
-  const locks = createLocks({ handle: () => handle, go: (p) => goLine(p), resolve: () => resolveAgain(), onChange: () => { solveTick++; go(path); }, onBest: () => setView('best') });
-  const center = h('section', { class: 'center', 'aria-label': 'Strategy' }, lineEl, locks.el, centerBody);
+  const locks = createLocks({ handle: () => handle, go: (p) => goLine(p), resolve: () => resolveAgain(), onChange: () => { solveTick++; go(path); }, onBest: () => setView('best'), onModel: () => toggleTrustDrop() });
+  // Trust the read drops down over the grid from the model's chip (GTOpen's Play as model); the chip, × or Esc close it.
+  const trustDrop = h('div', { class: 'trust-drop', hidden: true });
+  function toggleTrustDrop(open = trustDrop.hidden) {
+    trustDrop.hidden = !open;
+    if (!open) return;
+    clear(trustDrop, h('div', { class: 'row', style: { justifyContent: 'flex-end' } }, h('button', { type: 'button', class: 'btn ghost sm', 'aria-label': 'Close trust the read', onclick: () => toggleTrustDrop(false) }, '×')),
+      trustPanel({ ...trustState, unit: unitOf() }, (lv) => runTrust(lv)));
+    trustDrop.querySelector('input[type=range]')?.focus();
+  }
+  const center = h('section', { class: 'center', 'aria-label': 'Strategy' }, lineEl, locks.el, trustDrop, centerBody);
   const sideBody = h('div', { class: 'pane-body' });
   const side = h('aside', { class: 'pane pane-r', 'aria-label': 'Details' }, h('div', { class: 'pane-head' }, h('h2', null, 'Hand'), h('span', { class: 'small faint' }, 'hover the grid')), sideBody);
   const el = h('div', { class: 'study' }, spotPane, center, side);
@@ -457,6 +468,7 @@ export function postflopPage() {
     rv.set({ actions: study.filter ? deco.map((a) => ({ ...a, frequency: undefined, ev: undefined })) : deco, cells, combos, unit: node.ev_units === 'payout' ? '$' : 'bb' });
     const viewSeg = segmented([['solved', 'Solved', 'The solved strategy'], ['best', 'Best response', 'Each hand\'s best reply to the other player as he plays now, locks included, without solving again (B)'], ['why', 'Why', 'Why hands bet: the gain over the check split into value, bluff, denial and draw (W)']], view, (v) => setView(v), { label: 'Grid view', small: true });
     actsEl.append(viewSeg, button('Quiz', () => quiz(), { kind: 'ghost', title: 'Trainer: a hand from this range, you choose, the solver grades (Q)', keys: 'Q' }));
+    if (String(node.board || '').replace(/[\s,]/g, '').length === 8) actsEl.append(button('Turn cards…', () => openTurnCards({ handle, path, onPick: (p) => go(p) }), { kind: 'ghost', title: 'This turn decision by what the turn card did to the flop: overcard, pairs, flush card, straight card, blank' }));
     const alt = altView(deco);
     const opp = node.player === 'OOP' ? 'ip' : 'oop';
     const ow = new Float64Array(169);
@@ -537,6 +549,16 @@ export function postflopPage() {
     } catch (e) { toast(e.message, 'error'); } finally { job = null; setBusy(false); }
   }
 
+  /** Play as model (models.js) as a job with the page's progress. */
+  async function runModel(op, args) {
+    if (!handle || job) return null;
+    const started = Date.now();
+    setBusy(true);
+    pb.set(null, args.off ? 'Removing the model…' : 'Locking the model and solving…');
+    job = runJob(op, { ...args, accuracy: Number(f.accuracy) || 0.5, max_iterations: Math.round(f.maxIterations) || 1000 }, (p) => progress(p, started));
+    try { return await job.promise; } finally { job = null; setBusy(false); }
+  }
+
   async function runTrust(level) {
     if (!handle || job) return;
     const started = Date.now();
@@ -576,7 +598,8 @@ export function postflopPage() {
     clear(nodeHead, h('span', null, 'Board ', h('span', { class: 'ln-board' }, boardCards(node.board))), h('span', null, `${cards.length} cards can come`));
     if (studyPath !== `${handle}|${path}`) { studyPath = `${handle}|${path}`; study.load(handle, path, []); }
     clear(centerBody, h('div', { class: 'rv', style: { maxWidth: '640px' } }, nodeHead, h('h2', null, node.board && node.board.length >= 8 ? 'Pick the river' : 'Pick the turn'), deck,
-      h('p', { class: 'small muted' }, 'Then ← → step through the cards and compare.')), study.el);
+      h('p', { class: 'small muted' }, 'Then ← → step through the cards and compare.'),
+      node.board && node.board.replace(/[\s,]/g, '').length === 6 ? button('Turn cards…', () => openTurnCards({ handle, path, isChance: true, onPick: (p) => go(p) }), { kind: 'ghost', title: 'The first turn decision by what the turn card does to the flop: overcard, pairs, flush card, straight card, blank' }) : null), study.el);
     drawSide(null);
   }
 
@@ -631,6 +654,7 @@ export function postflopPage() {
     }
     parts.push(h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Ranges here'), rangesRow));
     if (deco) parts.push(lockSection(deco));
+    if (deco && handle) parts.push(playAsModelSection({ handle: () => handle, busy: () => !!job, runJobFn: (op, args) => runModel(op, args), onDone: async () => { solveTick++; locks.solved(); await locks.refresh(); await go(path); } }));
     if (deco && locks.count) parts.push(h('div', { class: 'sec' }, trustPanel({ ...trustState, unit: unitOf() }, (lv) => runTrust(lv))));
     if (solveInfo) {
       const r = node.results || solveInfo;
@@ -870,6 +894,7 @@ export function postflopPage() {
 
   function onKey(e) {
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { startSolve(); return true; }
+    if (e.key === 'Escape' && !trustDrop.hidden) { toggleTrustDrop(false); return true; }
     const tg = e.target;
     const typing = tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.tagName === 'SELECT');
     if ((e.metaKey || e.ctrlKey) && !e.altKey && (e.key === 'z' || e.key === 'Z') && !typing && handle) {

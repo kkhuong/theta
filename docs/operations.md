@@ -64,6 +64,9 @@ How to call them, the conventions (chips, seat order, range notation, decision p
 | [`postflop_report`](#postflop_report) | Aggregate flop report (Pio's aggregate reports, GTO Wizard's flop reports): solve a spot on a set of flops (44 weighted flops standing for all 22100, a quick 13, or a list) with a small tree and low accuracy, then OOP's first action and IP's reply to a check (c-bet frequency and size) per flop, overall and by texture (high card, paired, suits, connected). |
 | [`my_hands`](#my_hands) | Review the hero's decisions in hand histories against theta's solves (My Hands): preflop push / call decisions of short stacks against the push/fold Nash ranges (ICM with payouts), and heads-up postflop decisions against exact flop solves (solve cache; ranges assumed from the preflop line). |
 | [`postflop_best_size`](#postflop_best_size) | Best size sweep over a set of flops: every flop solved once per candidate size of one flop bet (OOP's first bet, or IP's after a check; default 25, 33, 50, 75, 125% of the pot), each candidate a cached flop report. |
+| [`report_queue`](#report_queue) | Flop reports one at a time (GTOpen's report queue): add queues a postflop_report (it starts by itself when the ones before it are done), remove takes a waiting one out, stop stops the running one only (the next then starts), list shows running / waiting / finished, result returns a finished report. estimate: "Takes about" (the pace of the newest report of the same spot times the flops asked for) or "Takes roughly" (any spot's pace); nothing before the first report. |
+| [`preflop_memory`](#preflop_memory) | Before a preflop build: the RAM and GPU memory the game (nash's arguments) needs and whether it will solve on the GPU or the CPU. |
+| [`postflop_turn_cards`](#postflop_turn_cards) | A turn decision read by what the turn card did to the flop (GTOpen's Turn cards view): every turn card is an overcard, pairs the top card, pairs a lower card, a flush card (3rd or 4th of a suit), a straight card (a straight becomes possible) or a blank (a card can be in two groups); per group the actor's action frequencies (weighted by the actor's combos after each card), EV and equity, and every card's own numbers. line: the flop actions up to the turn card; after: turn actions after the card. |
 | [`tune`](#tune) | Measure theta's speed-only settings on this machine (threads of each part, Monte Carlo deal batch, FGS chunk, ICM and DE-ICM lanes, the postflop kernel's thread split, CPU or GPU per postflop tree class) and save the fastest values that give the same answers to the tuning file, which every later call uses when a setting is not given or is auto (an explicit argument or environment variable wins). |
 | [`postflop_exploit`](#postflop_exploit) | Exploit view of a solved heads-up postflop spot (theta's kernel): at a decision, each hand's best response to the opponent's current strategy (with his node locks), without solving again. |
 | [`postflop_trust`](#postflop_trust) | "Trust the read" (Restricted Nash Response, Johanson, Zinkevich & Bowling 2007) on a solved heads-up postflop spot: the villain's node locks are the read; the hero solves against a villain who plays the read with probability trust (0 to 1) and adapts freely otherwise. 1 is the maximal exploit, 0 the equilibrium. |
@@ -74,6 +77,14 @@ How to call them, the conventions (chips, seat order, range notation, decision p
 | [`play_state`](#play_state) | Play vs theta: the table and session stats of a session, without acting. |
 | [`play_review`](#play_review) | Play vs theta: review a hand (each of your decisions: theta's strategy for your combo, the EV of every action from theta's solve at that node, your EV loss and a verdict; the range grid by class; theta's decisions; the hand history in PokerStars format) or, without hand, the session: bb/100 with a 95% interval, all-in-adjusted EV, total EV loss, biggest mistakes, theta's thinking times. |
 | [`play_end`](#play_end) | Play vs theta: end a session (final stats); delete removes its file. |
+| [`model_list`](#model_list) | Player models: list the presets (station, nit, maniac, reg) and the saved profiles, each with its kind (preset, custom, vault), description and how many of its numbers are measured (with their sample sizes) or estimated. |
+| [`model_get`](#model_get) | Player models: one profile (a preset or a saved one) with every number and its evidence (measured with its sample size n, estimated, or missing: the seat plays theta's equilibrium there), and the lists of positions, spots, actions and postflop tendencies a profile can hold. |
+| [`model_save`](#model_save) | Player models: create or edit a profile (JSON in the models folder). profile: {description, preflop: {position: {spot: {fold, call, raise, allin, raise_to_bb, raise_x}}}, postflop: {street: {cbet, lead, stab, fold_to_bet, raise_vs_bet, fold_to_raise, reraise, bet_size_pct, raise_size_pct}}}; a number is a frequency 0..1 (sizes in bb, x or % of the pot) or {value, evidence: measured\|estimated, n}. |
+| [`model_copy`](#model_copy) | Player models: copy a profile (a preset too) under a new name, to edit it. |
+| [`model_delete`](#model_delete) | Player models: delete a saved profile (presets cannot be deleted). |
+| [`model_from_vault`](#model_from_vault) | Player models: build a profile from VAULT (Kevin's hand database, hand-vault; opened read-only, never written) for one player or a population (every opponent), optionally by site, format, tournament type, table size, stack depth and date: preflop frequencies by position and spot and postflop tendencies by street, each measured with its sample size n (numbers seen fewer than min_n times are left out: equilibrium). |
+| [`preflop_trust`](#preflop_trust) | Trust the read before the flop (restricted Nash response, after GTOpen's preflop hero mode): solve a hand of the enumerated engine (nash arguments under hand, with models on seats) where each modelled seat other than the hero plays its model with probability trust and otherwise adapts freely. sweep solves the levels 1, .9, .8, .7, .5, .25, 0 (or a list), each warm-started from the last, and gives the hero's EV against the reads, the mixture and adapting seats (and the worst case heads-up in chip EV) at each. |
+| [`postflop_play_as_model`](#postflop_play_as_model) | Play as model on a solved heads-up postflop spot (theta's kernel): lock a player model's postflop tendencies (c-bet, lead, stab, fold / raise facing a bet, fold / re-raise facing a raise, usual size) onto every decision of one player, each node fitted from the solved strategy (the bet share scaled to the model's number, on the size nearest its usual size), then solve again. |
 
 ## range
 
@@ -146,6 +157,7 @@ Solve a hand for a Nash equilibrium. By default push or fold with the exact enum
 | `tree` | object |  | `{"type":"push_fold"}` | Which actions the tree offers. Default: push or fold. simple / general are HRC's preflop tree configurations; script is a tree-building script as HRC loads them (JavaScript, see "Tree scripts" in the README), which decides the postflop betting as well. A hand that is not all-in at the end is valued as if checked down. Sizings, comma separated: "2.5bb", "3x" (of the previous raise), "90%" (of the pot), "all-in"; "2.5bb + 1bb" adds 1bb per caller. More sizes make much larger trees. |
 | `postflop` | object |  | `{"type":"off"}` | Monte Carlo engine only: betting after the flop. off (default): a hand that is not all-in is checked down (HRC's "Off - Postflop is checked down"). basic is HRC's "Simple - Basic settings to control Postflop betting", general its "Advanced - Detailed settings to control Postflop betting"; their settings carry the names of HRC's script variables in lower case, most of them a pair [heads-up, multiway]. Which hands share a strategy after the flop is set by abstraction. |
 | `locks` | array of object |  |  | Ranges fixed before solving; the other players adapt to them. |
+| `models` | object |  |  | Player models on seats (enumerated engine; model_list, model_get): each modelled seat plays its model, the frequencies filled by least EV loss from a first solve without models, and the equilibrium where the model has no number. Without trust the reads are locked and the others adapt (the maximal exploit); with trust the seats play their model with that probability and adapt otherwise (restricted Nash response; preflop_trust sweeps it). The result gets models: what each decision used, its evidence, and with trust and a hero the readout. |
 | `lock_after` | integer |  | `0` | Solve this many iterations first, then apply the locks and run `iterations` more. With 0 the locks apply from the start. |
 | `engine` | "enumerated" \| "monte_carlo" |  | `"enumerated"` | enumerated: exact all-in equities between hand classes, at most three players per pot, deterministic, reports exploitability. monte_carlo: regret minimisation on dealt cards (MCCFR), any number of players per pot; results carry sampling noise that shrinks with more iterations. Locks and trace need the enumerated engine. |
 | `iterations` | integer |  |  | Enumerated: solver iterations (default 300). Monte Carlo: dealt hands (default 1000000). |
@@ -307,6 +319,8 @@ Future Game Simulation: ICM after playing out the next hands with approximate st
 | `allow_cold_calls` | boolean |  | `false` | *Cold calls.* A cold call is a call of a 3-bet or more by a player who has not entered the pot before. |
 | `allow_flats_closing_action` | boolean |  | `true` | *Closing flats.* Flat calls are always allowed if they close the action. |
 | `allow_sb_complete` | boolean |  | `true` | *Add SB complete.* Always allow the SB to complete, even if the limp limit has been reached. |
+| `caller_extra` | number |  | `0` | *Re-raises add the callers' money.* Not in HRC (GTOpen's caller_extra). A 3-bet or later raise adds this share of what the callers of the raise it faces have put in: 3x an open of 3 is 9, over two callers and 1 here 15. A call all-in for less counts for what it put in; limpers who did not call the raise are not callers. Unlike "3x + 1x" (a whole raise per caller) it counts what each caller really put in. 0: HRC's tree. |
+| `seat_sizes` | array of object |  | `[]` | *Sizes by seat.* Not in HRC. A seat's own sizes, which win over the settings above in and out of position (null or missing: the defaults). seat 0 acts first before the flop; the big blind is the last seat. |
 | `max_bet` | number \| null |  | `null` | *Max bet (raise by).* Port only, not in HRC: the largest single bet before the flop, in chips; a raise adds at most this much to the largest bet so far (a $300 cap: bet 300, raise to 600, re-raise to 900). Larger sizes become this one, and all-in is offered only when the stack is within it. null: no cap. |
 | `max_bet_total` | number \| null |  | `null` | *Max bet (raise to).* Port only, not in HRC: the most a player may put in on one street before the flop, in chips (preflop with the blinds posted). With max_bet too, the tighter one applies. null: no cap. |
 | `max_raises_per_street` | integer \| null |  | `null` | *Max raises per street.* Port only, not in HRC: raises allowed after the opening bet before the flop; then only calls and folds. Preflop the blinds (and a straddle) are the opening bet, so 3 allows open, 3-bet and 4-bet (Washington's "bet and three raises"). Every raise counts, an all-in for less too. null: no limit. |
@@ -404,6 +418,16 @@ As realization, but each heads-up pot that sees a flop with chips behind is valu
 | `range` | string |  |  | How often each hand takes the action, in HRC range notation. Monte Carlo: "current" locks it as it is played after lock_after deals. A decision after the flop of a whole hand keeps a strategy per bucket of the card abstraction: give board too (the range, per combo or per class, is mapped onto the buckets through that board), or buckets. A decision of a postflop calculation keeps one per hand: the range (per combo or per class) applies on the calculation's board as it is, a decision on a later street needs board. |
 | `board` | string |  |  | Monte Carlo, a decision after the flop of a whole hand: the board (cards up to the decision's street) through which range is mapped onto the buckets. Each bucket that combos of this board fall into is locked at the mean of their weights; the other buckets at the action's current frequency. A bucket holds combos of other boards too, and the lock holds there as well. A decision of a postflop calculation: its own board (the default), that board with the later cards up to the decision's street (needed after its first street), or only those later cards. |
 | `buckets` | array of number |  |  | Monte Carlo: the action's frequency per bucket of the decision, as it keeps them (169 hand classes before the flop; after the flop as many as the abstraction has on that street), instead of range. |
+
+#### `models`: fields
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `seats` | object |  |  | Seat (as in the result's seats, BTN = BU) -> model name or profile. |
+| `hero` | string |  |  | The seat that exploits the models (needed for the trust readout). |
+| `trust` | number |  |  | Trust the read; leave out for the locked solve. |
+| `dir` | string |  |  | The models folder. |
+| `equilibrium_iterations` | integer |  |  | Iterations of the solve without models that ranks the hands (default: iterations). |
 
 #### `frequency_locks` (each item): fields
 
@@ -819,6 +843,8 @@ HRC's "Create Postflop Calculation": take a decision after the flop of a saved h
 | `allow_cold_calls` | boolean |  | `false` | *Cold calls.* A cold call is a call of a 3-bet or more by a player who has not entered the pot before. |
 | `allow_flats_closing_action` | boolean |  | `true` | *Closing flats.* Flat calls are always allowed if they close the action. |
 | `allow_sb_complete` | boolean |  | `true` | *Add SB complete.* Always allow the SB to complete, even if the limp limit has been reached. |
+| `caller_extra` | number |  | `0` | *Re-raises add the callers' money.* Not in HRC (GTOpen's caller_extra). A 3-bet or later raise adds this share of what the callers of the raise it faces have put in: 3x an open of 3 is 9, over two callers and 1 here 15. A call all-in for less counts for what it put in; limpers who did not call the raise are not callers. Unlike "3x + 1x" (a whole raise per caller) it counts what each caller really put in. 0: HRC's tree. |
+| `seat_sizes` | array of object |  | `[]` | *Sizes by seat.* Not in HRC. A seat's own sizes, which win over the settings above in and out of position (null or missing: the defaults). seat 0 acts first before the flop; the big blind is the last seat. |
 | `max_bet` | number \| null |  | `null` | *Max bet (raise by).* Port only, not in HRC: the largest single bet before the flop, in chips; a raise adds at most this much to the largest bet so far (a $300 cap: bet 300, raise to 600, re-raise to 900). Larger sizes become this one, and all-in is offered only when the stack is within it. null: no cap. |
 | `max_bet_total` | number \| null |  | `null` | *Max bet (raise to).* Port only, not in HRC: the most a player may put in on one street before the flop, in chips (preflop with the blinds posted). With max_bet too, the tighter one applies. null: no cap. |
 | `max_raises_per_street` | integer \| null |  | `null` | *Max raises per street.* Port only, not in HRC: raises allowed after the opening bet before the flop; then only calls and folds. Preflop the blinds (and a straddle) are the opening bet, so 3 allows open, 3-bet and 4-bet (Washington's "bet and three raises"). Every raise counts, an all-in for less too. null: no limit. |
@@ -1876,7 +1902,19 @@ Aggregate flop report (Pio's aggregate reports, GTO Wizard's flop reports): solv
 | `refresh` | boolean |  | `false` | Solve again even if this report is in the cache (the server keeps reports in memory). |
 | `why` | boolean |  | `false` | Also explain the bets (postflop_why) at OOP's first decision and IP's after a check on every flop, and add them up by kind of hand (made hand or draw) over the flops (why.oop, why.ip_after_check): each kind's share, how often it bets and what the bet gains per betting combo (value, bluff, denial, draw and the costs). A flop where the player checks or bets under 5 % is left out (its split would be guesses). Adds a split per flop (seconds on a small tree). |
 | `threads` | integer |  |  | Threads for each solve (0 = all). |
+| `villain_model` | object |  |  | Against a player model: on every flop the model's postflop tendencies are locked onto one player (postflop_play_as_model) and the spot is solved again, so the report shows how to play against that player (the other player adapts). trust below 1: the other player trusts the read that much (postflop_trust); each flop's villain_model holds the readout. |
+| `standard_sizes` | boolean |  | `false` | Standard report sizes: replace the spot's bets (and cap) with the shared report bet menu (flop b33 and b75, turn and river b75, no raises; returned as standard_sizes), so reports of different spots use one menu. false: the spot's own sizes (the same menu when the spot gives none). |
 | `cache` | boolean |  | `true` | Answer from the solve cache on disk if this question was solved before (the result then has cached: true and cache {solved_at, solve_seconds, provenance}); false solves again. Monte Carlo: the seed is part of the question (docs/USAGE.md, "Solve cache"). |
+
+#### `villain_model`: fields
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `model` | string \| object | yes |  | A model name or profile. |
+| `player` | "oop" \| "ip" |  | `"ip"` | Who plays as the model. |
+| `aggressor` | "oop" \| "ip" \| "none" |  | `"none"` | The preflop raiser. |
+| `trust` | number |  |  |  |
+| `dir` | string |  |  |  |
 
 
 ## my_hands
@@ -1914,6 +1952,46 @@ Best size sweep over a set of flops: every flop solved once per candidate size o
 | `player` | "oop" \| "ip" |  | `"oop"` | Whose flop bet: OOP's first bet, or IP's bet after a check. |
 | `refine` | boolean |  | `false` | Per flop, also solve halfway between the best size and each neighbour. |
 | `threads` | integer |  |  |  |
+
+
+## report_queue
+
+Flop reports one at a time (GTOpen's report queue): add queues a postflop_report (it starts by itself when the ones before it are done), remove takes a waiting one out, stop stops the running one only (the next then starts), list shows running / waiting / finished, result returns a finished report. estimate: "Takes about" (the pace of the newest report of the same spot times the flops asked for) or "Takes roughly" (any spot's pace); nothing before the first report. The waiting reports and the paces are kept in report_queue.json in the solve cache's directory.
+
+`theta --json call report_queue '{..}'` · `POST /api/report_queue` · MCP tool `report_queue`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `action` | "add" \| "list" \| "remove" \| "stop" \| "result" \| "estimate" | yes |  | add: queue a report (args); list: the running, waiting and finished reports; remove: take a waiting report out (id); stop: stop the running report (the next one starts); result: a finished report, or the running one's progress (id); estimate: how long a report would take (args). |
+| `args` | object |  |  | add, estimate: postflop_report's arguments (spot, flops, standard_sizes, why, ...). |
+| `id` | integer |  |  | remove, result: the report's number (from add or list). |
+| `label` | string |  |  | add: a name for the list (default: pot, stack and flops). |
+| `summary` | boolean |  | `false` | result: leave out the per-flop rows. |
+
+
+## preflop_memory
+
+Before a preflop build: the RAM and GPU memory the game (nash's arguments) needs and whether it will solve on the GPU or the CPU. Monte Carlo trees are counted, not built; enumerated trees are counted (tree_preview) and priced per node. theta's preflop engines solve on the CPU (the Metal path is the postflop kernel only), so solve_on is "cpu" with the reason; fits says whether the RAM is enough.
+
+`theta --json call preflop_memory '{..}'` · `POST /api/preflop_memory` · MCP tool `preflop_memory`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `nash` | object | yes |  | The nash operation's arguments (the game to build). Nothing is solved. |
+
+
+## postflop_turn_cards
+
+A turn decision read by what the turn card did to the flop (GTOpen's Turn cards view): every turn card is an overcard, pairs the top card, pairs a lower card, a flush card (3rd or 4th of a suit), a straight card (a straight becomes possible) or a blank (a card can be in two groups); per group the actor's action frequencies (weighted by the actor's combos after each card), EV and equity, and every card's own numbers. line: the flop actions up to the turn card; after: turn actions after the card.
+
+`theta --json call postflop_turn_cards '{..}'` · `POST /api/postflop_turn_cards` · MCP tool `postflop_turn_cards`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `handle` | string |  |  | A flop spot solved by postflop_solve (or loaded). |
+| `file` | string |  |  | Instead of handle: a saved .cfr file. |
+| `line` | string | yes |  | The flop actions up to the turn card, as postflop_node's line ("check, check", "bet 33, call") or a Pio path ("r:0:c:c"). |
+| `after` | string |  | `""` | Turn actions after the card ("": the first turn decision; "bet 75": the reply to that bet; with a Pio path, Pio tokens: "b56", "b56:c"). |
 
 
 ## tune
@@ -2080,3 +2158,126 @@ Play vs theta: end a session (final stats); delete removes its file.
 | `session` | string |  |  | Session id from play_new. |
 | `state` | object |  |  | The whole session (stateless use): the state returned by the previous call. |
 | `delete` | boolean |  | `false` | Also remove the stored session file. |
+
+
+## model_list
+
+Player models: list the presets (station, nit, maniac, reg) and the saved profiles, each with its kind (preset, custom, vault), description and how many of its numbers are measured (with their sample sizes) or estimated.
+
+`theta --json call model_list '{..}'` · `POST /api/model_list` · MCP tool `model_list`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `dir` | string |  |  | The models folder (default: THETA_MODELS_DIR, else models/ in theta's user data dir). |
+
+
+## model_get
+
+Player models: one profile (a preset or a saved one) with every number and its evidence (measured with its sample size n, estimated, or missing: the seat plays theta's equilibrium there), and the lists of positions, spots, actions and postflop tendencies a profile can hold.
+
+`theta --json call model_get '{..}'` · `POST /api/model_get` · MCP tool `model_get`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `name` | string | yes |  |  |
+| `dir` | string |  |  | The models folder (default: THETA_MODELS_DIR, else models/ in theta's user data dir). |
+
+
+## model_save
+
+Player models: create or edit a profile (JSON in the models folder). profile: {description, preflop: {position: {spot: {fold, call, raise, allin, raise_to_bb, raise_x}}}, postflop: {street: {cbet, lead, stab, fold_to_bet, raise_vs_bet, fold_to_raise, reraise, bet_size_pct, raise_size_pct}}}; a number is a frequency 0..1 (sizes in bb, x or % of the pot) or {value, evidence: measured|estimated, n}. A bare number is estimated. A preset's name cannot be used; copy it (model_copy) to edit.
+
+`theta --json call model_save '{..}'` · `POST /api/model_save` · MCP tool `model_save`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `name` | string | yes |  |  |
+| `profile` | object | yes |  |  |
+| `overwrite` | boolean |  | `false` | Replace a saved profile of that name (edit). |
+| `dir` | string |  |  | The models folder (default: THETA_MODELS_DIR, else models/ in theta's user data dir). |
+
+
+## model_copy
+
+Player models: copy a profile (a preset too) under a new name, to edit it.
+
+`theta --json call model_copy '{..}'` · `POST /api/model_copy` · MCP tool `model_copy`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `from` | string | yes |  |  |
+| `to` | string | yes |  |  |
+| `overwrite` | boolean |  | `false` |  |
+| `dir` | string |  |  | The models folder (default: THETA_MODELS_DIR, else models/ in theta's user data dir). |
+
+
+## model_delete
+
+Player models: delete a saved profile (presets cannot be deleted).
+
+`theta --json call model_delete '{..}'` · `POST /api/model_delete` · MCP tool `model_delete`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `name` | string | yes |  |  |
+| `dir` | string |  |  | The models folder (default: THETA_MODELS_DIR, else models/ in theta's user data dir). |
+
+
+## model_from_vault
+
+Player models: build a profile from VAULT (Kevin's hand database, hand-vault; opened read-only, never written) for one player or a population (every opponent), optionally by site, format, tournament type, table size, stack depth and date: preflop frequencies by position and spot and postflop tendencies by street, each measured with its sample size n (numbers seen fewer than min_n times are left out: equilibrium). Study only: no HUD, no live use. save stores it as a model.
+
+`theta --json call model_from_vault '{..}'` · `POST /api/model_from_vault` · MCP tool `model_from_vault`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `db` | string |  |  | VAULT's database (default: VAULT_DB, else ~/Library/Application Support/Hand Vault/hand-vault.db). |
+| `player` | string |  |  | One player's name as the site writes it. Leave out for the population. |
+| `include_hero` | boolean |  | `false` | Population: count the hero (Kevin) too. |
+| `site` | string |  |  | acr, gg, ... (the hand's site). |
+| `format` | string |  |  | mtt or cash. |
+| `tour_type` | string |  |  | NORMAL, SAT, PKO, MBPKO ... (VAULT's tournament type). |
+| `min_players` | integer |  |  | Players dealt, at least. |
+| `max_players` | integer |  |  | Players dealt, at most. |
+| `min_bb` | number |  |  | The player's stack at the start of the hand, at least this many big blinds. |
+| `max_bb` | number |  |  | ... at most this many. |
+| `since` | string |  |  | Hands played on or after this date (YYYY-MM-DD). |
+| `until` | string |  |  | Hands played before this date. |
+| `min_n` | integer |  | `20` | Leave out a number seen fewer times (equilibrium instead). |
+| `save` | string |  |  | Save the profile as a model of this name. |
+| `overwrite` | boolean |  | `false` |  |
+| `description` | string |  |  |  |
+| `dir` | string |  |  | The models folder. |
+
+
+## preflop_trust
+
+Trust the read before the flop (restricted Nash response, after GTOpen's preflop hero mode): solve a hand of the enumerated engine (nash arguments under hand, with models on seats) where each modelled seat other than the hero plays its model with probability trust and otherwise adapts freely. sweep solves the levels 1, .9, .8, .7, .5, .25, 0 (or a list), each warm-started from the last, and gives the hero's EV against the reads, the mixture and adapting seats (and the worst case heads-up in chip EV) at each. Returns the points and the last level's solve as nash returns it. Run it as a job.
+
+`theta --json call preflop_trust '{..}'` · `POST /api/preflop_trust` · MCP tool `preflop_trust`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `hand` | object | yes |  | nash's arguments (enumerated engine) with models: {seats: {seat: model}, hero: seat}. |
+| `trust` | number |  |  | One level (default: hand.models.trust, else 1). |
+| `sweep` | boolean \| array of number |  |  | true: the levels 1, .9, .8, .7, .5, .25, 0; or a list of levels. Each is warm-started from the last. |
+
+
+## postflop_play_as_model
+
+Play as model on a solved heads-up postflop spot (theta's kernel): lock a player model's postflop tendencies (c-bet, lead, stab, fold / raise facing a bet, fold / re-raise facing a raise, usual size) onto every decision of one player, each node fitted from the solved strategy (the bet share scaled to the model's number, on the size nearest its usual size), then solve again. The model is one entry in postflop_locks (model) and is the read of postflop_trust. off removes it.
+
+`theta --json call postflop_play_as_model '{..}'` · `POST /api/postflop_play_as_model` · MCP tool `postflop_play_as_model`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `handle` | string | yes |  | A spot from postflop_solve or postflop_load (theta's kernel). |
+| `model` | string \| object |  |  | A model name (model_list) or a profile. |
+| `player` | "oop" \| "ip" |  |  | Who plays as the model. |
+| `aggressor` | "oop" \| "ip" \| "none" |  | `"none"` | Who made the last raise before the spot's first street (the preflop raiser): his first bet there is a c-bet, the other's a lead. none: every first bet is a stab. |
+| `streets` | array of ("flop" \| "turn" \| "river") |  |  | Only these streets (default: all). |
+| `off` | boolean |  | `false` | Remove the model's locks (the player's own node locks stay). |
+| `accuracy` | number |  | `0.5` | Solve again until exploitability is at most this % of the pot. |
+| `max_iterations` | integer |  | `1000` | 0: lock only, solve later (postflop_resolve). |
+| `check_every` | integer |  |  |  |
+| `dir` | string |  |  | The models folder. |

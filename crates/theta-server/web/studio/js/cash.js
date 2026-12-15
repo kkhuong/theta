@@ -72,6 +72,10 @@ export const ADVANCED_FIELDS = {
     ['flatsOpen', 'Calls of an open', '', 'How many players may just call an open (0 to 9). Blank: 1.'],
     ['flats3', 'Calls of a 3-bet', '', 'How many may call a 3-bet. Blank: 1.'],
     ['flats4', 'Calls of a 4-bet', '', 'How many may call a 4-bet. Blank: 1.'],
+    ['callers', 'Re-raises add the callers\u2019 money', '1', 'A 3-bet or 4-bet adds this share of what the callers of the raise put in: 3x an open of 3 is 9, over two callers 15 with 1 here. Blank: 0 (no).'],
+    ['seatOpen', 'Opens by seat (BB)', 'UTG 2.5, BU 2.2', 'A seat\u2019s own open sizes (each adds 1 BB per limper); they win over Opens.'],
+    ['seat3', '3-bets by seat (x)', 'SB 4, BB 4.5', 'A seat\u2019s own 3-bet sizes, in and out of position.'],
+    ['seat4', '4-bets by seat (x)', 'BU 2.2', 'A seat\u2019s own 4-bet (and 5-bet) sizes.'],
   ],
   postflop: [
     ['flopBet', 'Flop bets (% pot)', '33, 75', ''],
@@ -113,6 +117,31 @@ function applyAdvanced(args, form) {
   }
   if ((v = pre('four', '4-bets'))) t.sizes_4bet_ip = t.sizes_4bet_oop = sizeList(v.text, 'x', v.name);
   if ((v = pre('five', '5-bets'))) t.sizes_5bet_ip = t.sizes_5bet_oop = sizeList(v.text, 'x', v.name);
+  const callers = String(a.callers ?? '').trim();
+  if (callers !== '') {
+    const c = Number(callers);
+    if (!(c >= 0)) throw new Error('Re-raises add the callers\u2019 money: a share, 0 or more (1: all of it).');
+    t.caller_extra = c;
+  }
+  // Sizes by seat: "UTG 2.5, BU 2.2" (several sizes of one seat: "UTG 2.5 3").
+  const labels = seatLabels(form.players);
+  const bySeat = (key, field, unit, name, opts) => {
+    const text = String(a[key] || '').trim();
+    if (!text) return;
+    for (const part of text.split(',').map((x) => x.trim()).filter(Boolean)) {
+      const [who, ...sizes] = part.split(/\s+/);
+      const seat = labels.findIndex((l) => l.toLowerCase() === who.toLowerCase());
+      if (seat < 0) throw new Error(`${name}: "${who}" is not a seat (${labels.join(', ')}).`);
+      if (!sizes.length) throw new Error(`${name}: give ${who} a size.`);
+      t.seat_sizes ??= [];
+      let row = t.seat_sizes.find((x) => x.seat === seat);
+      if (!row) { row = { seat }; t.seat_sizes.push(row); }
+      row[field] = sizeList(sizes.join(', '), unit, name, opts);
+    }
+  };
+  bySeat('seatOpen', 'open', 'bb', 'Opens by seat', { limper: true });
+  bySeat('seat3', 'threebet', 'x', '3-bets by seat');
+  bySeat('seat4', 'fourbet', 'x', '4-bets by seat');
   const flats = ['flatsOpen', 'flats3', 'flats4'].map((k) => String(a[k] ?? '').trim());
   if (flats.some((x) => x !== '')) {
     const n = (x, name) => {

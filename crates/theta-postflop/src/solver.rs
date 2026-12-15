@@ -40,6 +40,9 @@ mod rnr;
 pub use rnr::TrustReadout;
 #[path = "why.rs"]
 pub mod why;
+// Play as model (theta-api player models): lock every decision of one player at once.
+#[path = "model_lock.rs"]
+pub mod model_lock;
 
 use crate::cards::{all_combos, combo_cards, combo_index, mask_of, Card, NUM_CARDS, NUM_COMBOS};
 use crate::eval::{river_published_order, river_removal_on, river_strength_pos};

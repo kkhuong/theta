@@ -30,6 +30,7 @@ Sections marked *(in progress)* describe features being built; their arguments m
 16. [Versions and updates](#16-versions-and-updates)
 17. [Troubleshooting](#17-troubleshooting)
 18. [Play vs theta](#18-play-vs-theta)
+19. [Player models](#19-player-models)
 
 ## 1. Start
 
@@ -103,6 +104,26 @@ Operations: `icm`, `bubble_factors`, `bubble_export` (CSV/JSON of the bubble gri
   - **Postflop**, you enter the pot and the stacks behind directly, so the ante is simply part of the starting pot, in
     either convention (section 10 has a worked example).
   - Always say which convention a solve used when you share it: the same "100bb" means different spots.
+- **Sizes that follow the action** (general tree, not in HRC; after GTOpen): `caller_extra` (a share, default 0) makes a
+  3-bet or later raise add that share of what the callers of the raise it faces have put in: 3x an open of 3 is 9,
+  over two callers with `caller_extra: 1` it is 15 (9 + 3 + 3). A call all-in for less counts for what it put in;
+  limpers who did not call the raise are not callers. (HRC's notation `"3x + 1x"` adds a whole raise per caller
+  instead; per-limper opens are `"2.5bb + 1bb"`.) Out-of-position multipliers are `sizes_3bet_oop`, `sizes_4bet_oop`
+  and `sizes_5bet_oop`. `seat_sizes: [{"seat": 0, "open": "2.5bb", "threebet": "4x", "fourbet": "2.2x"}]` gives a seat
+  its own sizes (seat 0 acts first preflop, the big blind is last), which win in and out of position. Each spot keeps
+  its number of sizes, so the tree does not grow. GUI: Cash, Advanced tree.
+- **Memory before a build:** `preflop_memory` (`{"nash": {...}}`) gives the RAM the game needs (`ram.needed_bytes`, the
+  tree, the tables and the program; `fits` against the memory limit), the GPU and its memory, and `solve_on`. theta's
+  preflop engines solve on the CPU (the Metal path is the postflop kernel only; `why_cpu` says so), so there is no
+  GPU or large-game GPU mode for a preflop game. Monte Carlo trees are counted, not built (`estimate_only`);
+  enumerated trees are counted with `tree_preview` and priced per node. The Preflop page shows it under the form.
+- **Lines the solution never plays:** every preflop decision has `reached` (how often the hand gets there: the
+  product over the players of the share of their hands that take their actions on the way; card removal between
+  players left out) and `reached_text`. Under 0.1 % (`"<0.1%"`) it is `not_a_strategy`: the solver hardly works on
+  it and two solves can disagree completely. `led_off` names the seat and action that left the solution (and that
+  action's frequency there), and `study` says how to study the line: give that seat a player model that takes the
+  action, then solve again (`study.hook`: seat, action and decision for the player-model flow). The Preflop page
+  shows "Reached" beside the decision, a note on such spots and a "How to study this line" button.
 - **Locks:** `steps: [{"lock": {"node": "", "action": "R1200", "range": "22+, A2s+"}}, {"iterate": {...}}]` locks a
   range and re-solves.
 - **Results:** each player's EV and, for every decision, each action's frequency and range. Keep results small with
@@ -447,7 +468,35 @@ at the node, before and after):
   the result's `by_class` averages them over the flops. `why: true` also runs `postflop_why` at OOP's first decision
   and IP's after a check on every flop (where the player both checks and bets 5 %+) and adds the lines up by kind of
   hand over the flops (`why.oop`, `why.ip_after_check`: share, how often it bets, `bet_parts` per betting combo in
-  shares of the pot).
+  shares of the pot). `in_short` says the report's main points in plain words per decision (`oop`,
+  `ip_after_check`), from the report's own numbers (no solve, no language model): how often the player acts and with
+  which size ("bets b75 42% of the time"; sizes bNN, raises rNN), the kinds of flop where the biggest size and the
+  check are used most and least, the hand classes they come from, where the EV share of the pot is best and worst,
+  and the flops furthest from the average play; a kind of flop is named only with at least 3 flops of it (`lines`,
+  and the numbers behind them). `standard_sizes: true` replaces the spot's bets with the shared report bet menu (flop
+  b33 and b75, turn and river b75, no raises, cap 2), so reports of different spots compare.
+- `report_queue`: flop reports one at a time. `{"action": "add", "args": {postflop_report's arguments}}` queues one
+  (it starts by itself when the ones before it are done; returns `id`, `ahead` and the estimate); `list` (running with
+  its progress, waiting, finished: the last 20); `remove` a waiting one (`id`); `stop` stops the running one only, and
+  the next then starts (the stopped report keeps its flops); `result` (`id`) returns a finished report, or the running
+  one's progress with the flops so far (`summary: true` leaves the flop rows out); `estimate` (`args`): "Takes about N
+  min" (`kind: "about"`: the pace, seconds per flop, of the newest report of the same spot times the flops asked for)
+  or "Takes roughly" (`"roughly"`: the newest report of any spot); nothing (`kind: null`) before the first report.
+  Reports answered from the cache do not count. The waiting reports and the paces are kept in `report_queue.json` in
+  the solve cache's directory (`THETA_REPORT_QUEUE`: another file or `off`), so a restart picks the queue up again.
+
+    theta --json call report_queue '{"action":"add","args":{"spot":{"pot":6,"stack":97,"oop_range":"...","ip_range":"..."},"flops":"quick","standard_sizes":true}}'
+    theta --json call report_queue '{"action":"list"}'
+
+- `postflop_turn_cards`: a turn decision read by what the turn card did to the flop. `handle`, `line` (the flop
+  actions up to the turn card: `"check, check"` or a Pio path `"r:0:c:c"`) and `after` (turn actions after the card,
+  `""` for the first turn decision, `"bet 75"` for the reply). Every turn card is in one or more groups: `overcard`
+  (above every flop card), `pairs_top`, `pairs_lower`, `flush` (the 3rd or 4th card of a suit on the board),
+  `straight` (it makes a straight possible that was not: a five-rank window, ace low too, holds three different board
+  ranks with the turn card and held fewer before) or `blank`; a card can be in two (an overcard that is also a flush
+  card). Per group: the number of cards, the actor's action frequencies weighted by the combos the actor holds after
+  each card, EV and equity; `cards` has every card's own numbers. The GUI's **Turn cards…** button (Postflop, at the
+  turn card or a turn decision) shows it; click a group for its cards and a card to go there.
 - `postflop_best_size`: a best size sweep. `spot` and `flops` as `postflop_report` (default `"quick"`); `sizes` (%
   of the pot, default 25, 33, 50, 75, 125) of OOP's first flop bet or, with `player: "ip"`, IP's bet after a check;
   each size is one cached flop report with that single size. Per flop the best size (highest EV of the betting
@@ -836,7 +885,15 @@ on to see how the other player adapted.
   the flops); Compare with another report of this visit (bet frequencies and OOP's EV
   share flop by flop); Best size… (a best size sweep of OOP's first bet: the best size per flop, ≈ where the solves
   cannot separate sizes, the best-size mix and the cost of always using one size); click a flop to put it on the
-  board; CSV export. Reports are cached by the server.
+  board; CSV export. Reports are cached by the server. **In short** on top of an open report says its main points in
+  words (fold it away by its heading; a flop named in it is a link). **Standard report sizes** (on by default) uses the
+  shared report bet menu; off, the Setup sizes. Under the form, "Takes about N min" (the pace of your newest report of
+  this spot) or "Takes roughly" (another spot's), nothing before the first report. One report runs at a time: while one
+  runs, Run reads **Add to queue**; waiting reports are listed with a × to take one out; STOP stops the running report
+  only and the next one starts. The queue is the server's (`report_queue`): it outlives the dialog and a restart.
+- **Turn cards…** (Postflop, at the turn card after the flop, or at a turn decision): the decision by kind of turn
+  card (overcard, pairs the top card, pairs a lower card, flush card, straight card, blank), with the frequencies, EV
+  and equity per kind; click a kind for its cards, a card to go there (`postflop_turn_cards`).
 - **Grid filters** (Hand categories tab): click rows to show only those combos (several rows: any of them),
   shift-click to leave a row out, hover to preview; suit buttons (♠ ♥ ♦ ♣: combos holding that suit). The pills above
   the tabs list the filters (× removes one, Clear all).
@@ -1139,3 +1196,67 @@ re-solves what follows with the resolve gadget, so the new size gains you nothin
 (`resolve: "refined"` adds a refinement, `"unsafe"` re-solves the street with your size added, as the turn does).
 
 Reference: [play.md](reference/play.md) (rules, theta's policy, safe re-solving, tournament mode, review grading, latency and results).
+
+## 19. Player models
+
+A player model is a saved opponent: preflop frequencies by position and spot, and postflop tendencies by street.
+Every number carries its evidence: **measured** (counted in hand histories, with the sample size `n`), **estimated**
+(typed in, a preset, or worked out from other numbers), or **equilibrium** (no number: the seat plays theta's
+equilibrium there). Study only: no HUD, overlays or site connectors. After GTOpen's player models (ideas only).
+
+**Manage models** (`model_list`, `model_get`, `model_save`, `model_copy`, `model_delete`; the GUI's Models page, `O`).
+Profiles are JSON files in the models folder (`THETA_MODELS_DIR`, else `models/` in theta's user data dir:
+`~/Library/Application Support/theta/models` on macOS). Four presets are built in and read-only: `station`, `nit`,
+`maniac`, `reg` (estimated, typical values).
+
+    theta models list
+    theta models show nit
+    theta models copy nit "my nit"                    # copy a preset to edit it
+    theta models save villain1 villain1.json --overwrite
+    theta models delete "my nit"
+    theta --json call model_save '{"name": "villain1", "profile": {"preflop": {"BTN": {"rfi": {"raise": 0.55, "call": 0.05}}}, "postflop": {"any": {"cbet": 0.8, "fold_to_bet": 0.3, "bet_size_pct": 66}}}}'
+
+**From VAULT** (`model_from_vault`): one player, or the population (every opponent), optionally by site, format,
+tournament type, table size, stack depth and date. VAULT's database is opened read-only (sqlite3 `mode=ro`,
+`query_only`), never written. Spots seen fewer than `min_n` times (default 20) are left out.
+
+    theta models vault --save "acr pop" --site acr --format mtt
+    theta models vault --player SomeName --save "SomeName" --min-n 10
+    theta --json call model_from_vault '{"tour_type": "PKO", "min_bb": 15, "max_bb": 40, "save": "pko 15-40"}'
+
+**Models on seats before the flop** (`nash` `models`, enumerated engine; the Preflop page's Player models section).
+A first solve without models ranks the hands; each modelled seat's decisions then take the model's frequencies,
+filled by least EV loss; decisions the model has nothing for play the equilibrium. Without `trust` the models are
+locked and everyone else adapts (the maximal exploit). Seats by name as in the result's `seats` (BTN = BU) or index.
+
+    theta --json call nash '{"stacks": [20, 20], "big_blind": 1, "small_blind": 0.5, "ante": 1, "ante_type": "bb_ante_first", "equity": {"model": "chip_ev"}, "tree": {"type": "simple", "preflop_sizes": ["2.5bb", "all-in"], "allowed_flats_per_raise": [1, 1, 0]}, "models": {"seats": {"SB": "nit"}, "hero": "BB"}}'
+
+The example: heads-up 20bb, BB ante 1bb posted by the big blind before the blind, from the stack. The result's
+`models` says, per decision of a modelled seat, the spot, the model's numbers with their evidence, what the seat
+plays and what the equilibrium played.
+
+**Trust the read before the flop** (`models.trust`, `preflop_trust`): each modelled seat plays its model with
+probability `trust` and adapts freely otherwise; the hero solves against both (restricted Nash response). 1 is the
+locked solve, 0 the equilibrium. `preflop_trust` sweeps the levels 1, .9, .8, .7, .5, .25, 0 and reports the hero's EV
+against the reads, against the mixture, against adapting seats, and (heads-up, chip EV) the worst case.
+
+    theta --json call nash '{..., "models": {"seats": {"SB": "nit"}, "hero": "BB", "trust": 0.5}}'
+    theta --json call preflop_trust '{"hand": {..., "models": {"seats": {"SB": "nit"}, "hero": "BB"}}, "sweep": true}'
+
+**Play as model after the flop** (`postflop_play_as_model`; Postflop page, Play as model box). A model's postflop
+tendencies are locked onto every decision of one player of a solved spot (theta's kernel), fitted from the solved
+strategy, and the spot is solved again. The model is the first chip in the locks list; a click on it opens trust the
+read, and `postflop_trust` takes it as the read. `off: true` removes it.
+
+    theta --json call postflop_play_as_model '{"handle": "pf1", "model": "station", "player": "ip", "aggressor": "ip"}'
+    theta --json call postflop_trust '{"handle": "pf1", "sweep": true}'
+    theta --json call postflop_play_as_model '{"handle": "pf1", "off": true}'
+
+**Reports against a player model** (`postflop_report` `villain_model`): every flop is solved with the model on one
+player, optionally with trust.
+
+    theta --json call postflop_report '{"spot": {...}, "flops": "quick", "villain_model": {"model": "station", "player": "ip", "aggressor": "ip"}}'
+
+Reference: [models.md](reference/models.md) (the profile format, spots and tendencies, the fits, the trust engine,
+VAULT, limits).
+

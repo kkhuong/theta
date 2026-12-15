@@ -16,6 +16,8 @@
 mod engine;
 mod exploit;
 mod icm;
+// Play as model (player models, crate::models): every decision of one player locked to a model.
+pub(crate) mod model;
 pub(crate) use exploit::{call as exploit_call, operations as exploit_operations};
 
 use crate::Output;
@@ -1972,7 +1974,7 @@ pub(crate) fn locks(args: &Value) -> Result<Output, String> {
         details.push(json!({"path": path, "player": if player == 0 { "OOP" } else { "IP" }, "board": board, "actions": actions}));
     }
     let trust = if spot.fast { spot.engine.trust().ok().flatten().map(|(h, p)| json!({"hero": if h == 0 { "OOP" } else { "IP" }, "trust": p})) } else { None };
-    Ok(Output { text: if list.is_empty() { "no locked nodes".into() } else { list.join("\n") }, json: json!({"handle": a.handle, "locked": list, "details": details, "trust": trust}) })
+    Ok(Output { text: if list.is_empty() { "no locked nodes".into() } else { list.join("\n") }, json: json!({"handle": a.handle, "locked": list, "details": details, "trust": trust, "model": model::chip(&a.handle)}) })
 }
 
 // ---------------------------------------------------------------- save, load, close
@@ -2178,6 +2180,7 @@ pub(crate) fn close(args: &Value) -> Result<Output, String> {
         vec![]
     } else {
         spots().lock().unwrap().remove(&a.handle).ok_or_else(|| format!("no postflop spot \"{}\" is open", a.handle))?;
+        model::forget(&a.handle);
         vec![a.handle.clone()]
     };
     let open = open_handles();

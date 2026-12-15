@@ -5,30 +5,43 @@
 // stands for. Estimate first, then Run (progress per flop, the table fills as flops finish);
 // reports are cached by the server; Export CSV; click a flop to put it on the board.
 //
+// After GTOpen's reports (github.com/MatthewPDingle/GTOpen, Apache-2.0; theta's own code): "In
+// short" on top of an open report (the server's in_short, from the report's numbers); "Takes
+// about / roughly" from the pace of earlier reports (report_queue estimate); one report runs at a
+// time and Run reads "Add to queue" while one runs (report_queue on the server: the queue
+// outlives this dialog and a restart); Standard report sizes (the shared report bet menu).
+//
 //   openReport({ spot, onPick(flop) })
 
 import { decorate } from './actions.js';
 import { h, clear, fmt, field, num, select, segmented, icon, ICONS, progressBar, runJob, store, toast } from './ui.js';
+import { run as call } from '../../js/api.js';
 import { REASONS, COSTS } from './exploit.js';
 
 /** Finished reports of this page visit, for Compare (newest first). */
 const DONE = [];
 
-const SMALL_TREE = { flop: { bet: '33,75', raise: '' }, turn: { bet: '75', raise: '' }, river: { bet: '75', raise: '' } };
-
 export function openReport({ spot, onPick }) {
-  const pref = store.get('report.settings', { flops: 'quick', tree: 'small', accuracy: 1.5, iterations: 300 });
+  const pref = store.get('report.settings', { flops: 'quick', standard: true, accuracy: 1.5, iterations: 300 });
+  if (pref.standard == null) pref.standard = pref.tree !== 'form';
   const d = h('dialog', { class: 'dlg', style: { width: 'min(1080px, calc(100vw - 32px))' } });
   const bodyEl = h('div', { class: 'dlg-body rp' });
   let job = null;
-  const close = () => { job?.cancel(); d.close(); d.remove(); };
+  let poll = null;
+  // The reports this page queued (report_queue ids), shown when they finish.
+  const watching = new Set(store.get('report.watching', []));
+  let shownId = null;
+  let busy = false;
+  const close = () => { job?.cancel(); clearInterval(poll); d.close(); d.remove(); };
   d.append(h('header', null, h('h2', null, 'Flop report'), h('button', { type: 'button', class: 'btn ghost icon-only', 'aria-label': 'Close', onclick: close }, icon(ICONS.close))), bodyEl);
   d.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
   document.body.append(d);
   d.showModal();
 
   const flopsSel = select([['quick', 'Quick: 13 flops, one per texture'], ['flops44', '44 flops standing for all 22100'], ['subset47', '47 flops (a subset of the 1755)'], ['subset95', '95 flops'], ['subset184', '184 flops'], ['flops1755', 'All 1755 distinct flops (long)']], pref.flops, (v) => { pref.flops = v; saveP(); });
-  const treeSel = select([['small', 'Small tree: flop 33/75%, turn and river 75%, no raises'], ['form', 'The bet sizes of the form']], pref.tree, (v) => { pref.tree = v; saveP(); });
+  const stdBox = h('input', { type: 'checkbox', checked: !!pref.standard });
+  stdBox.addEventListener('change', () => { pref.standard = stdBox.checked; saveP(); });
+  const treeSel = h('label', { class: 'chk small', title: 'On: the shared report bet menu (flop b33 and b75, turn and river b75, no raises), the same for every report so they compare. Off: the bet sizes of the Setup form.' }, stdBox, ' Standard report sizes');
   const accIn = num(pref.accuracy, { min: 0.1, step: 0.5, onInput: (v) => { pref.accuracy = v; saveP(); } });
   const itIn = num(pref.iterations, { min: 10, step: 50, onInput: (v) => { pref.iterations = v; saveP(); } });
   const estEl = h('p', { class: 'small muted' });
@@ -36,7 +49,9 @@ export function openReport({ spot, onPick }) {
   pb.el.hidden = true;
   const results = h('div', { class: 'rp-results' });
   const runBtn = h('button', { type: 'button', class: 'btn primary' }, 'Run report');
-  const stopBtn = h('button', { type: 'button', class: 'btn', hidden: true }, 'Stop');
+  const stopBtn = h('button', { type: 'button', class: 'btn', hidden: true, title: 'Stop the running report only; the next one in the queue then starts' }, 'STOP');
+  const queueEl = h('div', { class: 'rp-queue small' });
+  const takesEl = h('span', { class: 'small muted' });
   const estBtn = h('button', { type: 'button', class: 'btn' }, 'Estimate time');
   const whyBox = h('input', { type: 'checkbox', checked: !!pref.why });
   whyBox.addEventListener('change', () => { pref.why = whyBox.checked; saveP(); });
@@ -45,23 +60,34 @@ export function openReport({ spot, onPick }) {
   let groupBy = store.get('report.groupBy', 'texture');
   let compareWith = null;
   runBtn.addEventListener('click', () => start());
-  stopBtn.addEventListener('click', () => job?.cancel());
   estBtn.addEventListener('click', () => estimate());
-  function saveP() { store.set('report.settings', pref); }
+  function saveP() { store.set('report.settings', pref); takes(); }
 
   function args() {
     const s = { ...spot, accuracy: Number(pref.accuracy) || 1.5, max_iterations: Math.round(pref.iterations) || 300 };
-    if (pref.tree === 'small') { s.bets = SMALL_TREE; s.cap = 2; }
     delete s.threads;
-    return { spot: s, flops: pref.flops, ...(pref.why ? { why: true } : {}) };
+    return { spot: s, flops: pref.flops, ...(pref.standard ? { standard_sizes: true } : {}), ...(pref.why ? { why: true } : {}) };
+  }
+
+  // "Takes about" (the pace of the newest report of this spot) or "Takes roughly" (any spot); nothing before the first report.
+  let takesSeq = 0;
+  async function takes() {
+    const seq = ++takesSeq;
+    try {
+      const e = await call('report_queue', { action: 'estimate', args: args() });
+      if (seq === takesSeq) takesEl.textContent = e.text ? `${e.text}${e.kind === 'roughly' ? ' (from another spot: a rough guide)' : ''}` : '';
+    } catch { if (seq === takesSeq) takesEl.textContent = ''; }
   }
 
   clear(bodyEl,
     h('p', { class: 'small muted' }, `Pot ${fmt.bb(spot.pot)} bb, stack ${fmt.bb(spot.stack)} bb, the ranges and model of the postflop form. Each flop is solved in turn with all threads; one tree in memory at a time.`),
     h('div', { class: 'grid4 rp-form' }, field('Flops', flopsSel), field('Tree', treeSel), field('Accuracy (% pot)', accIn), field('Max iterations', itIn)),
     h('label', { class: 'chk small', title: 'On every flop, also split why each kind of hand bets (value, bluff, denial, draw) at OOP\'s first decision and IP\'s after a check; adds a split per flop' }, whyBox, ' Explain the bets (WHY)'),
+    h('p', { class: 'small muted' }, `New report: pot ${fmt.bb(spot.pot)} bb, stack ${fmt.bb(spot.stack)} bb (the Setup spot). `, takesEl),
     h('div', { class: 'row', style: { alignItems: 'center' } }, estBtn, runBtn, sizeBtn, stopBtn, estEl),
-    pb.el, results);
+    pb.el, queueEl, results);
+  takes();
+  watchQueue();
 
   async function estimate() {
     estEl.textContent = 'Building the first flop\'s tree and timing a few iterations…';
@@ -71,24 +97,55 @@ export function openReport({ spot, onPick }) {
     } catch (e) { estEl.textContent = e.message; }
   }
 
+  // ---------- the queue (report_queue on the server) ----------
+  const saveWatch = () => store.set('report.watching', [...watching].slice(-20));
   async function start() {
     if (job) return;
-    runBtn.disabled = true; estBtn.disabled = true; stopBtn.hidden = false; pb.el.hidden = false;
-    pb.set(0, 'Starting…');
-    job = runJob('postflop_report', args(), (p) => {
-      pb.set(p.fraction ?? null, `${p.status || ''}${p.elapsed_s != null ? ` · ${fmtSec(p.elapsed_s)}` : ''}${Number.isFinite(p.remaining_s) ? ` · ~${fmtSec(p.remaining_s)} left` : ''}`);
-      if (p.partial?.length) drawResults({ flops: p.partial, partial: true });
-    });
     try {
-      const r = await job.promise;
-      if (!r.cancelled) { DONE.unshift({ label: `${new Date().toLocaleTimeString()} · ${r.flops?.length} flops · pot ${fmt.bb(r.spot?.pot)} stack ${fmt.bb(r.spot?.stack)}`, report: r }); DONE.length = Math.min(DONE.length, 8); }
-      drawResults(r);
-      if (r.cancelled) toast('Stopped: the flops done so far');
-      else toast(r.cached ? 'From the cache' : `Report done in ${fmtSec(r.seconds)}`);
-    } catch (e) { toast(e.message, 'error'); } finally {
-      job = null; runBtn.disabled = false; estBtn.disabled = false; stopBtn.hidden = true; pb.el.hidden = true;
-    }
+      const r = await call('report_queue', { action: 'add', args: args() });
+      watching.add(r.id); saveWatch();
+      toast(r.ahead ? `Added to the queue (${r.ahead} ahead)` : 'Report started');
+      refresh();
+    } catch (e) { toast(e.message, 'error'); }
   }
+  function watchQueue() { refresh(); poll = setInterval(refresh, 1000); }
+  async function refresh() {
+    if (busy) return;
+    busy = true;
+    try {
+      const q = await call('report_queue', { action: 'list' });
+      const running = q.running;
+      runBtn.textContent = running ? 'Add to queue' : 'Run report';
+      if (!job) { stopBtn.hidden = !running; pb.el.hidden = !running; }
+      if (running && !job) {
+        const p = running.progress || {};
+        pb.set(p.fraction ?? null, `${running.stopping ? 'Stopping… ' : ''}${running.label}: ${p.status || 'starting'}${p.elapsed_s != null ? ` · ${fmtSec(p.elapsed_s)}` : ''}${Number.isFinite(p.remaining_s) ? ` · ~${fmtSec(p.remaining_s)} left` : ''}`);
+        if (watching.has(running.id) && shownId == null) {
+          const st = await call('report_queue', { action: 'result', id: running.id });
+          if (st.progress?.partial?.length) drawResults({ flops: st.progress.partial, partial: true });
+        }
+      }
+      clear(queueEl, (q.waiting || []).length ? [h('b', null, 'Waiting'), h('ul', { class: 'rp-wait' }, q.waiting.map((w) => h('li', null, w.label, ' ',
+        h('button', { type: 'button', class: 'btn ghost sm icon-only', 'aria-label': `Take report ${w.id} out of the queue`, title: 'Take it out of the queue', onclick: async () => { try { await call('report_queue', { action: 'remove', id: w.id }); refresh(); } catch (e) { toast(e.message, 'error'); } } }, '×'))))] : null);
+      // A report of this page finished: show it (the newest), keep it for Compare.
+      for (const dn of [...(q.done || [])].reverse()) { // oldest first: the newest is drawn last
+        if (!watching.has(dn.id)) continue;
+        watching.delete(dn.id); saveWatch();
+        if (!dn.ok) { toast(`Report failed: ${dn.error}`, 'error'); continue; }
+        const r = await call('report_queue', { action: 'result', id: dn.id });
+        if (!r.cancelled) { DONE.unshift({ label: `${new Date().toLocaleTimeString()} · ${r.flops?.length} flops · pot ${fmt.bb(r.spot?.pot)} stack ${fmt.bb(r.spot?.stack)}`, report: r }); DONE.length = Math.min(DONE.length, 8); }
+        shownId = dn.id;
+        drawResults(r);
+        toast(r.cancelled ? 'Stopped: the flops done so far' : r.cached ? 'From the cache' : `Report done in ${fmtSec(r.seconds)}`);
+        takes();
+        shownId = null;
+      }
+    } catch { /* the server may be busy or restarting: try again next second */ } finally { busy = false; }
+  }
+  stopBtn.addEventListener('click', async () => {
+    if (job) { job.cancel(); return; } // Best size runs as a job of its own.
+    try { await call('report_queue', { action: 'stop' }); refresh(); } catch (e) { toast(e.message, 'error'); }
+  });
 
   async function bestSize() {
     if (job) return;
@@ -178,6 +235,7 @@ export function openReport({ spot, onPick }) {
     const csvBtn = h('button', { type: 'button', class: 'btn sm ghost' }, icon(ICONS.download), h('span', null, 'CSV'));
     csvBtn.addEventListener('click', () => exportCsv(rows, oopKeys, ipKeys, freq));
     clear(results,
+      agg?.in_short ? inShort(agg.in_short, (flop) => { onPick?.(flop); close(); }) : null,
       h('div', { class: 'row', style: { alignItems: 'center', justifyContent: 'space-between' } }, h('div', null, legend(dOop, 'OOP'), legend(dIp, 'IP after a check')), csvBtn),
       agg ? h('div', { class: 'row', style: { alignItems: 'center', gap: '8px' } },
         segmented([['texture', 'By texture'], ['class', 'By hand class'], ...(agg.why?.oop || agg.why?.ip_after_check ? [['why', 'Why']] : [])], groupBy, (v) => { groupBy = v; store.set('report.groupBy', v); drawResults(last); }, { label: 'Group by', small: true }),
@@ -187,6 +245,22 @@ export function openReport({ spot, onPick }) {
       h('h3', { class: 'sec-t' }, `Every flop (${rows.length})`), h('div', { class: 'rp-scroll' }, flopTable),
       r.partial ? null : h('p', { class: 'small faint' }, `Accuracy ${fmt.num(r.spot?.accuracy, 1)}% of the pot, at most ${r.spot?.max_iterations} iterations per flop; ${r.cached ? 'from the cache' : `${fmtSec(r.seconds)}`}. Small trees and low accuracy: frequencies within a few points of a full solve; solve a flop for its details.`));
   }
+}
+
+/** "In short": the report's main points in words, per decision (the server's in_short); a flop named in it picks that flop. */
+function inShort(v, onFlop) {
+  const open = store.get('report.inShortOpen', true);
+  const d = h('details', { class: 'rp-short', open });
+  d.addEventListener('toggle', () => store.set('report.inShortOpen', d.open));
+  const line = (text) => {
+    // Flops in the text ("Kh7d2c") become links.
+    const parts = String(text).split(/\b([2-9TJQKA][cdhs][2-9TJQKA][cdhs][2-9TJQKA][cdhs])\b/);
+    return h('li', null, parts.map((p, i) => (i % 2 ? h('a', { href: '#', onclick: (e) => { e.preventDefault(); onFlop(p); } }, p) : p)));
+  };
+  d.append(h('summary', null, h('b', null, 'In short')),
+    ...['oop', 'ip_after_check'].map((k) => (v[k]?.lines?.length ? h('div', null, h('h4', { class: 'sec-t' }, k === 'oop' ? 'OOP, first to act' : 'IP, after a check'), h('ul', null, v[k].lines.map(line))) : '')),
+    h('p', { class: 'small faint' }, `From the report's own numbers, each flop weighted by how often it comes; a kind of flop is named when the report has at least ${v.min_flops_per_kind ?? 3} flops of it.`));
+  return d;
 }
 
 /** WHY over the flops: per kind of hand, its share, how often it bets and what a bet gains per betting combo. */

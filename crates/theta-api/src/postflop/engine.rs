@@ -176,6 +176,11 @@ pub(crate) use tp::payoff::{OutcomeValues, Terminal, TerminalKind};
 pub(crate) use tp::tree::StreetCaps;
 
 impl Engine {
+    /// The built game, for code beside the engine (play as model, `postflop::model`).
+    pub fn with_game<R>(&self, f: impl FnOnce(&mut Game) -> R) -> Result<R, String> {
+        self.game(f)
+    }
+
     fn game<R>(&self, f: impl FnOnce(&mut Game) -> R) -> Result<R, String> {
         self.session.with_game(f).ok_or_else(|| "no postflop tree is built (or the solver is running)".to_string())
     }

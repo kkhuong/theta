@@ -171,6 +171,7 @@ static ASSETS: &[Asset] = &[
     asset!("app/js/home.js", "text/javascript; charset=utf-8"),
     asset!("app/js/main.js", "text/javascript; charset=utf-8"),
     asset!("app/js/myhands.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/models.js", "text/javascript; charset=utf-8"),
     asset!("app/js/postflop.js", "text/javascript; charset=utf-8"),
     asset!("app/js/play.js", "text/javascript; charset=utf-8"),
     asset!("app/js/preflop.js", "text/javascript; charset=utf-8"),
@@ -180,6 +181,7 @@ static ASSETS: &[Asset] = &[
     asset!("app/js/sidebyside.js", "text/javascript; charset=utf-8"),
     asset!("app/js/study.js", "text/javascript; charset=utf-8"),
     asset!("app/js/trainer.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/turncards.js", "text/javascript; charset=utf-8"),
     asset!("app/js/ui.js", "text/javascript; charset=utf-8"),
     // theta Postflop: heads-up postflop solving (postflop_solve, postflop_node).
     asset!("postflop/index.html", "text/html; charset=utf-8"),
