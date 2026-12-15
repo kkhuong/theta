@@ -291,6 +291,9 @@ thread from a fixed generator state, and the text must be equal for every player
 
 ## Bunching
 
+(For the bunching effect inside postflop solves, see `postflop_solve`'s `bunching` argument: docs/USAGE.md section 9
+and crates/theta-postflop/README.md.)
+
 `theta bunching hand.hrcz --node DECISION [--action N]` (operation `bunching`) is the "Bunching" tab of
 HRC's node dialog (`BunchingPanel`, `S`): what the actions before the flop say about the cards
 left in the deck. For the line of actions that leads to a node, hands are dealt to the players in

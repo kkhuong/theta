@@ -10,6 +10,7 @@
 //! `cards`, `eval`, `range` are copied from theta-postflop (hiros-rs) so this crate does not depend on
 //! the HU engine at build time.
 
+pub mod bunching;
 pub mod cards;
 pub mod eval;
 pub mod json;
@@ -19,5 +20,5 @@ pub mod showdown;
 pub mod solver;
 pub mod tree;
 
-pub use json::{schema, solve};
+pub use json::{schema, solve, solve_with};
 pub use solver::Game;

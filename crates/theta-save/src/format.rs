@@ -80,7 +80,7 @@ fn err<T>(message: impl Into<String>) -> Result<T, String> {
 
 /// `pX`: kind in the low byte, then street (3 bits), all-in (1 bit) and
 /// player (4 bits), then the amount in 48 bits.
-fn encode_action(action: &Action) -> u64 {
+pub(crate) fn encode_action(action: &Action) -> u64 {
     let kind = match action.kind {
         ActionKind::Fold => 0,
         ActionKind::Check => 1,
@@ -91,7 +91,7 @@ fn encode_action(action: &Action) -> u64 {
     kind | (who << 8) | ((action.amount as u64) << 16)
 }
 
-fn decode_action(code: u64) -> Result<Action, String> {
+pub(crate) fn decode_action(code: u64) -> Result<Action, String> {
     let kind = match code & 0xff {
         0 => ActionKind::Fold,
         1 => ActionKind::Check,
@@ -260,9 +260,17 @@ fn parse_data(bytes: &[u8], nodes: &mut [SavedNode]) -> Result<(), String> {
 }
 
 impl Save {
-    /// Reads a `.hrcz` (or `.hrcv`) file.
-    pub fn read<R: Read + Seek>(reader: R) -> Result<Save, String> {
+    /// Reads a `.hrcz` (or `.hrcv`) file, or theta's `.theta` ([`crate::native`]), told apart by
+    /// their first bytes.
+    pub fn read<R: Read + Seek>(mut reader: R) -> Result<Save, String> {
         theta_core::interrupt::phase("loading")?;
+        let mut head = [0u8; 8];
+        let start = reader.stream_position().map_err(|e| e.to_string())?;
+        let theta = reader.read_exact(&mut head).is_ok() && crate::native::is_theta(&head);
+        reader.seek(std::io::SeekFrom::Start(start)).map_err(|e| e.to_string())?;
+        if theta {
+            return Save::read_theta(reader);
+        }
         let mut zip = zip::ZipArchive::new(reader).map_err(|e| format!("not a save file: {e}"))?;
         let mut entry = |name: &str| -> Result<Vec<u8>, String> {
             let mut file = zip.by_name(name).map_err(|e| format!("{name}: {e}"))?;
@@ -384,9 +392,14 @@ impl Save {
         Ok(())
     }
 
-    /// Writes to a temporary file next to `path` and moves it into place.
+    /// Writes to a temporary file next to `path` and moves it into place: theta's `.theta` format
+    /// for a path ending in `.theta` or without an extension ([`crate::native::wants_theta`]),
+    /// HRC's `.hrcz` otherwise.
     pub fn write_file(&self, path: impl AsRef<std::path::Path>) -> Result<(), String> {
         let path = path.as_ref();
+        if crate::native::wants_theta(path) {
+            return self.write_theta_file(path, crate::native::Options::default());
+        }
         let failed = |e: std::io::Error| format!("{}: {e}", path.display());
         let mut temporary = path.as_os_str().to_owned();
         temporary.push(".tmp");
@@ -396,7 +409,7 @@ impl Save {
     }
 }
 
-fn node_data_len(node: &SavedNode) -> usize {
+pub(crate) fn node_data_len(node: &SavedNode) -> usize {
     match &node.body {
         Body::Decision { data: Some(d), .. } => 4 * (d.values.len() + d.locked.iter().map(|(_, f)| 1 + f.len()).sum::<usize>()),
         Body::End { data: Some(d) } => 4 * d.values.len(),

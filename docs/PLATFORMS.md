@@ -28,13 +28,13 @@ The programs land in `target/release/` (`.exe` on Windows):
 | `theta` | the CLI: preflop, ICM, ranges, Monte Carlo, postflop, `theta call <operation>` (docs/USAGE.md) |
 | `theta-server` | MCP + HTTP API + web GUI |
 | `theta-upi` | Pio-style UPI command interpreter (heads-up postflop) |
-| `theta-data` | builds and inspects the preflop all-in tables (`2wh.dat`, `3wh.dat`) |
+| `theta-data` | builds and inspects the preflop all-in tables (`2wh.dat`, `3wh.dat`) and converts data files to theta's `.tdat` |
 | `theta-release` | the release tool (`scripts/ship.sh`) |
 
-**Data files.** The programs read their tables (`3wh.dat`, abstractions, HRC data files) from `THETA_DATA_DIR`,
-and otherwise from `crates/theta-core/data` of the source tree they were built from (the path is compiled in). A
-binary moved to another directory or machine needs `THETA_DATA_DIR` pointing at a copy of
-`crates/theta-core/data`. Some tables are compiled into the binary and need nothing.
+**Data files.** A normal build carries its tables inside (theta's `3wh.tdat`, `2wh.tdat` and the abstractions'
+`.tdat` files). The programs also look in `THETA_DATA_DIR` and in `crates/theta-core/data` of the source tree they
+were built from (theta's `.tdat` first, then HRC's `3wh.dat` / `.dat.br`), so a slim build
+(`--no-default-features`) moved elsewhere needs `THETA_DATA_DIR` pointing at a copy of `crates/theta-core/data`.
 
 **CPU-tuned build** (optional, for the machine it is built on): `scripts/build-native.sh` (macOS, Linux, BSD) or
 `powershell -ExecutionPolicy Bypass -File scripts\build-native.ps1` (Windows). It builds `theta`, `theta-upi` and

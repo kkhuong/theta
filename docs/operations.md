@@ -18,7 +18,8 @@ How to call them, the conventions (chips, seat order, range notation, decision p
 | [`icm`](#icm) | Malmuth-Harville ICM equity of each stack for the given prizes. |
 | [`eval`](#eval) | Strength of a seven-card hand, 1 (worst) to 7462 (royal flush). |
 | [`nash`](#nash) | Solve a hand for a Nash equilibrium. |
-| [`load`](#load) | Open a .hrcz file, HRC's save of a hand solved with the Monte Carlo engine: show its strategies, optionally sample more deals and save it again. |
+| [`convert`](#convert) | Convert a saved hand between HRC's .hrcz and theta's .theta (by the output's extension). .theta holds the same settings, tree and numbers, zstd-compressed in chunks with an index, so it is smaller and a large hand opens without reading all of it; precision strategy16 keeps only each bucket's average strategy in 16 bits (for viewing). load and every operation that reads a save open both formats. |
+| [`load`](#load) | Open a .hrcz file, HRC's save of a hand solved with the Monte Carlo engine, or the same in theta's .theta format: show its strategies, optionally sample more deals and save it again. |
 | [`subtree_from`](#subtree_from) | HRC's "Create Postflop Calculation": take a decision after the flop of a saved hand (.hrcz) and a board, and solve the hand from that street on in more detail. |
 | [`filter_by_edge`](#filter_by_edge) | "Filter by Edge" of HRC's range editor: from the per-hand EVs of an action (nash or load with detail ["evs"]), the range of the hands whose EV is at least an edge, and the limits of the dialog's slider. |
 | [`ev_graph`](#ev_graph) | HRC's Quick Graph of a range: the hands in order of EV, each with the share of all hands up to it (x), its EV (y) and the cumulative EV of the hands so far, from the per-hand EVs of an action (nash or load with detail ["evs"]). hrc_shows is false where HRC's own view stays empty (no value above zero). |
@@ -56,6 +57,10 @@ How to call them, the conventions (chips, seat order, range notation, decision p
 | [`mtt_stacks`](#mtt_stacks) | The wizard page "MTT Stacks" for MTT ICM: HRC's "Generate MTT Stacks" (the stacks of the players at the other tables from the total chips or chip average, the number of remaining players and the shape of a log-normal distribution), the page's summary of other tables, active table and total, and its warning when the average stack or bounty of the tournament is far from the active table's. |
 | [`sizing_notation`](#sizing_notation) | Check bet sizing texts as HRC's betting setup pages do and return the notation the pages keep for them ("2.5 + 1, ai" becomes "2.5bb + 1.0bb, all-in"); null and valid false for a text that is not a sizing. |
 | [`tree_preview`](#tree_preview) | The "Preview" tab and tree statistics of HRC's betting setup: the tree that nash arguments build, without solving anything. |
+| [`hand_categories`](#hand_categories) | Hand categories on a board (3 to 5 cards), Pio / GTO Wizard style: every combo's made hand (set, two pair, overpair, top pair by kicker, middle and weak pairs, ace high, ...) and draws (flush draw, nut flush draw, open-ended, gutshot, combo draw, backdoor flush, overcards); with a range, its breakdown by category (combos and share). |
+| [`postflop_study`](#postflop_study) | Study a node of a solved postflop spot (GTO Wizard's equity graph, buckets and hand categories): both players' equity distribution (every combo sorted by equity, with its EV and category), equity buckets (strong/good/weak/trash, thresholds configurable) and hand categories with each one's share, equity and EV and how often the player to act takes each action there, range and nut advantage, and a short summary in words. |
+| [`postflop_quiz`](#postflop_quiz) | Trainer: deal a hand from the range of the player to act at a decision of a solved postflop spot (by its weight; seed to repeat), and with action grade the choice: the solver's frequency for it, its EV loss against the best action, the whole mix, and a verdict (best, good, ok, close, mistake). |
+| [`postflop_report`](#postflop_report) | Aggregate flop report (Pio's aggregate reports, GTO Wizard's flop reports): solve a spot on a set of flops (44 weighted flops standing for all 22100, a quick 13, or a list) with a small tree and low accuracy, then OOP's first action and IP's reply to a check (c-bet frequency and size) per flop, overall and by texture (high card, paired, suits, connected). |
 
 ## range
 
@@ -143,7 +148,7 @@ Solve a hand for a Nash equilibrium. By default push or fold with the exact enum
 | `frequency_locks` | array of object |  | `[]` | Monte Carlo engine: HRC's "frequency lock". Makes a player take the actions of one decision with given overall frequencies (over all hands), choosing the hands itself. Applied after lock_after deals, like locks; the node starts learning anew. |
 | `subtree` | object |  |  | Monte Carlo engine with postflop betting: HRC's "postflop calculation". Solves the hand from the flop, turn or river on, on a given board, each player holding a given range. The hand is the one of the other arguments (stacks before the hand, blinds, equity model) after the actions in start, so pot and remaining stacks follow from them: for a 6 bb pot with 97 bb behind heads-up give stacks of 100 bb and start "R3, C". Decisions on the board's street are returned per hand; those of later streets as overall frequencies unless runout names the cards. |
 | `lock_reset` | "none" \| "sums" \| "all" |  | `"none"` | Monte Carlo, after the locks are applied: keep everything learned so far (none, as HRC does on locking), forget the average strategies (sums) or those and the regrets (all); the last two are HRC's reset commands. |
-| `save` | string |  |  | Monte Carlo: write the solved hand to this .hrcz file, which HRC and the load operation open. |
+| `save` | string |  |  | Monte Carlo: write the solved hand to this file: .hrcz (HRC's format, which HRC and load open) or .theta / no extension (theta's smaller, indexed format, which load opens; see convert). |
 | `full` | boolean |  | `false` | Also return the frequency of every hand class for every action, and the end nodes with final stacks and equities. |
 | `trace` | integer |  | `0` | With full: strategies after each of the first N iterations. |
 | `export` | object |  |  | Also export a decision's range as HRC's range view does ("Export" there). With the Monte Carlo engine the EV is the one the node has sampled for the action, against its first action, and n/a for a hand never dealt there. A decision after the flop (of a whole hand with board, or of a postflop calculation) is exported in this port's own layout, HRC's export being broken there: csv has a line per combo on the board (Hand,Class,Reach,Strategy,Played,EV), html the 13x13 table as a summary per hand class, each combo weighted by how often the player arrives with it. |
@@ -543,22 +548,37 @@ HRC's "Range vs Hand Equities": the range of node/action is rebuilt from nothing
 | `hands` | array of string | yes |  | Hand classes, like "AKs"; HRC allows 20. |
 
 
+## convert
+
+Convert a saved hand between HRC's .hrcz and theta's .theta (by the output's extension). .theta holds the same settings, tree and numbers, zstd-compressed in chunks with an index, so it is smaller and a large hand opens without reading all of it; precision strategy16 keeps only each bucket's average strategy in 16 bits (for viewing). load and every operation that reads a save open both formats.
+
+`theta --json call convert '{..}'` · `POST /api/convert` · MCP tool `convert`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `input` | string | yes |  | A saved hand: .hrcz, .hrcv or .theta (told apart by content). |
+| `output` | string | yes |  | The file to write: .theta (or no extension) for theta's format, .hrcz for HRC's. |
+| `precision` | "f32" \| "strategy16" |  |  | For .theta: f32 (default) keeps every number of the .hrcz, lossless and solvable further; strategy16 keeps each bucket's average strategy in 16 bits, for viewing (several times smaller; cannot be converted back to .hrcz). |
+| `level` | integer |  |  | For .theta: zstd level of the node chunks (default 3; higher is smaller and slower to write, as fast to read). |
+| `threads` | integer |  |  | Threads for compressing and decompressing chunks; 0 = THETA_THREADS or every core. |
+
+
 ## load
 
-Open a .hrcz file, HRC's save of a hand solved with the Monte Carlo engine: show its strategies, optionally sample more deals and save it again. A viewer save (.hrcv) is shown as HRC's viewer shows it (detail, display and export work for the decisions it has strategies for) and cannot be sampled or changed.
+Open a .hrcz file, HRC's save of a hand solved with the Monte Carlo engine, or the same in theta's .theta format: show its strategies, optionally sample more deals and save it again. A viewer save (.hrcv) is shown as HRC's viewer shows it (detail, display and export work for the decisions it has strategies for) and cannot be sampled or changed.
 
 `theta --json call load '{..}'` · `POST /api/load` · MCP tool `load`
 
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `path` | string | yes |  | A .hrcz file (HRC's "complete save" of a Monte Carlo hand) or a .hrcv file (its "viewer save", which can be shown but not sampled). |
+| `path` | string | yes |  | A .hrcz file (HRC's "complete save" of a Monte Carlo hand), a .theta file (the same in theta's format) or a .hrcv file (its "viewer save", which can be shown but not sampled). |
 | `iterations` | integer |  | `0` | Deals to sample on top of what the file has. |
 | `threads` | integer |  | `0` | 1 gives a repeatable run, 0 uses every core. |
 | `sampling` | "plain" \| "explore" \| "pruned" |  | `"pruned"` |  |
 | `rng_state` | array of integer |  |  |  |
 | `seed` | integer |  | `1` |  |
 | `full` | boolean |  | `false` | As for nash. |
-| `save` | string |  |  | Write the hand, with the added deals, to this .hrcz file. |
+| `save` | string |  |  | Write the hand, with the added deals, to this file: .hrcz, or .theta / no extension for theta's format. |
 | `raw` | boolean |  | `false` | Return the file's settings, state and nodes with their stored numbers, unprocessed. |
 | `runout` | string |  |  | For a postflop calculation: later board cards ("2c" or "2c 5d") to show the decisions of later streets on, as nash's subtree.runout. |
 | `node` | integer |  |  | Return only the node with this id (0 = root), read through the file's index without loading the rest, as HRC's viewer does. |
@@ -697,7 +717,7 @@ HRC's "Create Postflop Calculation": take a decision after the flop of a saved h
 | `rng_state` | array of integer |  |  | Monte Carlo with threads = 1: the exact xoshiro256** state to start from, to reproduce a run. |
 | `seed` | integer |  | `1` | For the random partial updates of cfr_plus. |
 | `full` | boolean |  | `false` | Also return the frequency of every hand class for every action, and the end nodes with final stacks and equities. |
-| `save` | string |  |  | Monte Carlo: write the solved hand to this .hrcz file, which HRC and the load operation open. |
+| `save` | string |  |  | Monte Carlo: write the solved hand to this file: .hrcz (HRC's format, which HRC and load open) or .theta / no extension (theta's smaller, indexed format, which load opens; see convert). |
 | `target_ci` | number |  |  | Monte Carlo: HRC's "Until CI value is reached". Stop sampling when its convergence indicator, which measures how much the strategies still moved lately, is below this (HRC suggests 1 to 10); iterations is then the most that is sampled. The indicator is returned as ci. |
 | `ci_interval` | integer |  | `0` | With target_ci: deals between two estimates of the indicator. 0 does as HRC: an estimate every 15 seconds. |
 | `save_viewer` | string |  |  | Monte Carlo: also write HRC's viewer save (.hrcv) to this file: the strategies of the first street and the tree one street further. |
@@ -1168,6 +1188,7 @@ Solve a heads-up postflop spot exactly (theta's Pio-style DCFR engine): board (f
 | `allin_threshold` | number |  |  | A bet that leaves less than this fraction of the pot behind becomes all-in (Pio's add-all-in threshold; default 0). |
 | `rake` | object |  |  | Rake as nash's equity.rake: a share of the final pot taken from the winner, up to cap chips. Every type rakes a postflop pot (the flop was dealt). |
 | `caps` | object |  |  | Betting limits of a live cash game, as nash's trees take them (theta-core's caps semantics): sizes above a cap become the cap, an all-in is offered only within it. |
+| `bunching` | object |  |  | The bunching effect: the cards of the players who folded before the flop are not random. Give the folded players' folding ranges one of three ways: folded (explicit), default (theta's 8-max table from GTO Wizard ChipEV trees, BB ante 1bb, 10-100bb) or from_gtow (a saved GTO Wizard tree and the preflop line). Every terminal is weighted by the folded players' chance of holding none of its cards. Theta kernel only (not the Pio algorithms). Also from_preflop: a solved preflop hand's line. |
 | `cash` | string |  |  | A live cash game preset (cash.rs; as nash --cash): fills rake and caps where not given. Presets: wa-1-3, wa-3-5-10 (Washington: $300 max bet, bet + 3 raises, 10% rake capped). |
 | `accuracy` | number |  | `0.5` | Stop when exploitability is at most this % of the pot. |
 | `max_iterations` | integer |  | `1000` | Stop after this many iterations. |
@@ -1176,7 +1197,8 @@ Solve a heads-up postflop spot exactly (theta's Pio-style DCFR engine): board (f
 | `memory_mb` | number |  |  | Memory limit: refuse a tree that needs more than this many MB (default: THETA_MEMORY_MB, else half the memory available when the tree is built). |
 | `estimate_only` | boolean |  | `false` | Do not solve: build the tree, time a few iterations and return estimate {memory_bytes, available_memory, memory_limit, fits_in_memory, est_seconds, est_seconds_range, est_iterations, threads, method}. A normal solve has the same estimate in its progress (after the first iterations) and in run.estimate. |
 | `algorithm` | "theta" \| "auto" \| "original_pio" \| "pio_cfr" \| "v4_large" \| "v4_small" |  | `"theta"` | theta: theta's fast DCFR kernel (the default; tournament payoffs and strategy locks work with it). The others: PioSOLVER's algorithms as theta-upi emulates them (set_algorithm, solved with go): what the theta-upi program computes. |
-| `save` | string |  |  | Also save the solved tree to this .cfr file (and its settings to <file>.theta.json). |
+| `isomorphic` | boolean |  | `true` | With algorithm theta: build the suit-isomorphic tree (a turn or river card whose suit is interchangeable with a lower one, same board ranks and symmetric ranges, is not built; it is read through its twin with the suits swapped). Same results as the full tree; a monotone flop needs about a third of the memory, a two-tone flop about 60 %, a rainbow flop the same. Node queries keep the reduced tree; a lock on one runout or one that treats suits differently, save and upi build the full tree first. false: the full tree from the start. |
+| `save` | string |  |  | Also save the solved tree to this file: .theta (or no extension) for theta's exact native save, .cfr for Pio's format (settings to <file>.theta.json). |
 | `handle` | string |  |  | Name to keep the solved spot under (default pf1, pf2, ...); an open spot with that name is replaced. |
 | `hands` | boolean |  | `false` | Include every hand's strategy and EV at the root. |
 | `equity` | object |  | `{"model":"chip_ev"}` | How final stacks are valued: the same JSON as nash's equity (chip_ev with rake; icm, mtt_icm, fgs, satellite; bounty knockout or progressive), with the stacks in table. Every terminal's end state is valued by theta-core and the engine solves the general-sum game (algorithm theta); values are then in payout units. |
@@ -1223,6 +1245,19 @@ Solve a heads-up postflop spot exactly (theta's Pio-style DCFR engine): board (f
 | `max_raises_per_street` | integer |  |  | Raises after the opening bet on each street. |
 | `bet_increment` | number |  |  | Bet and raise totals are multiples of this, in chips. |
 | `min_bet` | number |  |  | Smallest bet and raise increment, in chips. |
+
+#### `bunching`: fields
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `folded` | array of object |  |  | Each folded player: {seat (a name, for the report), range}. range: range text ("22-55,A2o-A8o", weights as "AKo:0.5"), {"combos": [1326 weights]}, {"classes": [169 weights, grid order AA AKs .. 22]} or {"gtow": {..}}. Ranges must be suit-symmetric (the same weight for every combo of a class). |
+| `default` | "8max" |  |  | theta's default folding ranges (with in_pot and depth_bb): seats before the opener (the first seat in in_pot) folded when folded to; seats after it not in the pot folded facing its open. |
+| `in_pot` | array of string |  |  | With default: the seats that saw the flop, our names (U8 U7 LJ HJ CO BTN SB BB). |
+| `depth_bb` | number |  |  | With default: effective stack in big blinds (the nearest table: 10 15 20 25 30 40 50 60 80 100). |
+| `from_gtow` | object |  |  |  |
+| `from_preflop` | object |  |  | The line of a solved preflop hand to the flop: every player who folded on it, with the range that folds there (the product of his strategies along the line). |
+| `method` | "separable" \| "marginal" \| "exact" |  |  | separable (default): pairwise card model, about 5x the time per iteration, error ~0.5% of the effect; marginal: no cross terms between the live hands, ~1.3x the time, ~5% of the effect (multiway always uses it); exact: a weight per hand pair and board, O(hands^2), river and turn roots. |
+| `counting` | any |  |  | "auto" (default: exact up to 3 folded players, 4 M sampled deals beyond), "exact" (exact groups of 3, independent of each other), {"groups": 1..3} or {"samples": n}. |
 
 #### `equity`: one of
 
@@ -1351,7 +1386,8 @@ Save a solved postflop spot as Pio's .cfr file (strategies stored in 16 bits) wi
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `handle` | string | yes |  |  |
-| `save` | string | yes |  | The .cfr file to write (Pio's format, 16-bit strategies); the settings go to <file>.theta.json. |
+| `save` | string | yes |  | The file to write: .theta (or no extension) for theta's own format (settings, every regret and strategy sum, locks; compressed, exact on load), or .cfr for Pio's format (16-bit strategies; the settings go to <file>.theta.json). |
+| `precision` | "f32" \| "strategy16" |  |  | For .theta: f32 (default, exact) or strategy16 (average strategies in 16 bits, smaller, for viewing). |
 
 
 ## postflop_load
@@ -1362,9 +1398,9 @@ Open a saved postflop tree (.cfr) for postflop_node and the others; with resolve
 
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `file` | string | yes |  | A .cfr file (saved by theta or Pio-compatible). |
+| `file` | string | yes |  | A .theta file (theta's postflop save) or a .cfr file (saved by theta or Pio-compatible). |
 | `handle` | string |  |  | Name to keep it under (default pf1, pf2, ...). |
-| `resolve` | boolean |  | `false` | Instead of reading the 16-bit strategies, solve the spot again from the settings in <file>.theta.json for the same number of iterations: the exact tree that was saved. |
+| `resolve` | boolean |  | `false` | Instead of reading the saved strategies, solve the spot again from the saved settings (in a .theta file, or <file>.theta.json beside a .cfr) for the same number of iterations. |
 | `hands` | boolean |  | `false` |  |
 
 
@@ -1396,6 +1432,7 @@ Solve a 3-way (up to 4-way) postflop spot with exact cards (theta-multiway, DCFR
 | `caps` | object |  |  | max_bet, max_bet_total, max_raises_per_street, bet_increment, min_bet. |
 | `rake` | object |  |  | {fraction, cap} |
 | `cash` | string |  |  | A cash preset (wa-1-3, wa-3-5-10): fills rake and caps. |
+| `bunching` | object |  |  | The bunching effect, as postflop_solve's bunching (folded \| default with in_pot and depth_bb \| from_gtow; counting). Always the marginal model (each hand's weight; no cross terms between the live hands). |
 | `equity` | object |  |  | As nash's equity: chip_ev, icm, mtt_icm, fgs, with bounty. |
 | `others` | array of number |  |  | Stacks of the other seats (ICM). |
 | `iterations` | integer |  | `1000` |  |
@@ -1665,3 +1702,64 @@ The "Preview" tab and tree statistics of HRC's betting setup: the tree that nash
 | `nash` | object | yes |  | Arguments of the nash operation. The hand (stacks, blinds, antes, straddle), equity (for the bounty rule of check_nodes), engine, max_active, check_nodes, tree and postflop decide the tree; everything else is checked and ignored. |
 | `limit` | integer |  | `200000` | Give up above this many decisions. |
 | `lines` | boolean |  | `false` | Also return every decision as one line, "<actions so far>\|<seat to act>\|<action>;<action>;..". |
+
+
+## hand_categories
+
+Hand categories on a board (3 to 5 cards), Pio / GTO Wizard style: every combo's made hand (set, two pair, overpair, top pair by kicker, middle and weak pairs, ace high, ...) and draws (flush draw, nut flush draw, open-ended, gutshot, combo draw, backdoor flush, overcards); with a range, its breakdown by category (combos and share).
+
+`theta --json call hand_categories '{..}'` · `POST /api/hand_categories` · MCP tool `hand_categories`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `board` | string | yes |  | 3 to 5 cards, e.g. "Kh7d2c". |
+| `range` | string |  |  | A range (HRC or Pio notation, or combos "AhKh:0.5,..."): its breakdown by category. |
+| `combos` | boolean |  | `false` | Also every combo not on the board, in Pio's 1326 order, with its made category and draws. |
+
+
+## postflop_study
+
+Study a node of a solved postflop spot (GTO Wizard's equity graph, buckets and hand categories): both players' equity distribution (every combo sorted by equity, with its EV and category), equity buckets (strong/good/weak/trash, thresholds configurable) and hand categories with each one's share, equity and EV and how often the player to act takes each action there, range and nut advantage, and a short summary in words.
+
+`theta --json call postflop_study '{..}'` · `POST /api/postflop_study` · MCP tool `postflop_study`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `handle` | string |  |  | A spot solved by postflop_solve (or loaded). |
+| `file` | string |  |  | Instead of handle: a saved .cfr file. |
+| `line` | string | yes |  | The node, as postflop_node takes it ("" the root, "check, bet 33", or a Pio path). |
+| `buckets` | array of number |  |  | Equity thresholds of the buckets, high to low (default [0.75, 0.5, 0.25]: strong, good, weak, trash). |
+| `nut_equity` | number |  | `0.9` | Equity from which a hand counts as nutted for the nut advantage. |
+| `curve` | boolean |  | `true` | Include the equity graph's points (every combo, sorted by equity). |
+
+
+## postflop_quiz
+
+Trainer: deal a hand from the range of the player to act at a decision of a solved postflop spot (by its weight; seed to repeat), and with action grade the choice: the solver's frequency for it, its EV loss against the best action, the whole mix, and a verdict (best, good, ok, close, mistake).
+
+`theta --json call postflop_quiz '{..}'` · `POST /api/postflop_quiz` · MCP tool `postflop_quiz`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `handle` | string |  |  |  |
+| `file` | string |  |  | Instead of handle: a saved .cfr file. |
+| `line` | string | yes |  | A decision node, as postflop_node takes it. |
+| `hand` | string |  |  | The hand to play ("AhKh"); default: one dealt at random from the range of the player to act, by its weight. |
+| `action` | any |  |  | The action chosen: its index in postflop_node's order, its label ("Check", "Bet 2 (33%)") or token ("c", "b6"). Without it the hand is only dealt. |
+| `seed` | integer |  |  | Seed of the deal (repeatable). |
+
+
+## postflop_report
+
+Aggregate flop report (Pio's aggregate reports, GTO Wizard's flop reports): solve a spot on a set of flops (44 weighted flops standing for all 22100, a quick 13, or a list) with a small tree and low accuracy, then OOP's first action and IP's reply to a check (c-bet frequency and size) per flop, overall and by texture (high card, paired, suits, connected). Run it as a job (progress per flop with the partial table); estimate_only first gives the time; reports are cached in memory.
+
+`theta --json call postflop_report '{..}'` · `POST /api/postflop_report` · MCP tool `postflop_report`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `spot` | object | yes |  | postflop_solve's arguments without board: pot, stack, oop_range, ip_range, bets, cap, accuracy (default 1.5 here), max_iterations (default 300 here), equity, rake ... Small trees and low accuracy keep a report quick. |
+| `flops` | any |  |  | "flops44" (default: 44 flops weighted to stand for all 22100), "quick" (13 of them), or a list of flops ["Kh7d2c", ...] (weight 1 each) or [[flop, weight], ...]. |
+| `limit` | integer |  |  | Only the first N flops (the heaviest first for flops44). |
+| `estimate_only` | boolean |  | `false` | Build the first flop's tree, time a few iterations, and estimate the whole report's time and memory. |
+| `refresh` | boolean |  | `false` | Solve again even if this report is in the cache (the server keeps reports in memory). |
+| `threads` | integer |  |  | Threads for each solve (0 = all). |

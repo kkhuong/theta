@@ -16,6 +16,10 @@ import { CLASS_NAMES, CLASS_INDEX, cellClass, combosIn, classMeans, comboRangeTe
 import { openRangeEditor } from './editor.js';
 import { h, clear, fmt, field, num, text, select, segmented, button, progressBar, toast, dialog, store, handoff, runJob, icon, ICONS } from './ui.js';
 import { setStatus } from './main.js';
+import { createStudy } from './study.js';
+import { sideBySide } from './sidebyside.js';
+import { openTrainer, postflopDeal } from './trainer.js';
+import { openReport } from './report.js';
 
 const SUITS = ['s', 'h', 'd', 'c'];
 const SUIT_GLYPH = { s: '♠', h: '♥', d: '♦', c: '♣' };
@@ -65,7 +69,9 @@ export function postflopPage() {
   const stopBtn = button('Stop', () => job?.cancel(), { ico: 'stop' });
   stopBtn.hidden = true;
   const spotPane = h('aside', { class: 'pane pane-l', 'aria-label': 'Spot' },
-    h('div', { class: 'pane-head' }, h('h2', null, 'Spot'), h('button', { type: 'button', class: 'btn ghost sm', title: 'Open a saved tree (.cfr) from the theta folder', onclick: () => openSaved() }, 'Open…')),
+    h('div', { class: 'pane-head' }, h('h2', null, 'Spot'), h('span', { class: 'row', style: { gap: '2px' } },
+      h('button', { type: 'button', class: 'btn ghost sm', title: 'Solve this spot on many flops with a small tree: c-bet frequency and size by flop texture', onclick: () => flopReport() }, 'Flop report…'),
+      h('button', { type: 'button', class: 'btn ghost sm', title: 'Open a saved tree (.cfr) from the theta folder', onclick: () => openSaved() }, 'Open…'))),
     formBody,
     h('div', { class: 'solve-bar' }, formErr, h('div', { class: 'row', style: { alignItems: 'center', justifyContent: 'space-between' } }, memEl, estBtn), estEl, pb.el, h('div', { class: 'row' }, solveBtn, stopBtn)));
 
@@ -175,8 +181,8 @@ export function postflopPage() {
         h('div', { class: 'grid3' }, field('% of pot', num(f.accuracy, { min: 0.01, step: 0.1, onInput: (v) => { f.accuracy = v; save(); } })), field('Max iterations', num(f.maxIterations, { min: 1, step: 50, onInput: (v) => { f.maxIterations = v; save(); } })), field('Threads', num(f.threads, { min: 0, step: 1, onInput: (v) => { f.threads = v; save(); } }), '0 = all'))));
   }
 
-  function argsOf() {
-    const board = f.board.replace(/\s+/g, '');
+  function argsOf({ noBoard = false } = {}) {
+    const board = noBoard ? 'AcKdQh' : f.board.replace(/\s+/g, '');
     if (!/^([2-9TJQKA][shdc]){3,5}$/i.test(board)) throw new Error('Pick 3 to 5 board cards.');
     if (!(f.pot > 0) || !(f.stack > 0)) throw new Error('Enter the pot and the effective stack.');
     const n = board.length / 2;
@@ -318,6 +324,9 @@ export function postflopPage() {
   const nodeHead = h('div', { class: 'node-info' });
   const actsEl = h('div', { class: 'acts', role: 'toolbar', 'aria-label': 'Actions' });
   const rv = createRangeViewer({ title: '' });
+  const study = createStudy({ onFilter: () => draw() });
+  const pair = sideBySide(rv);
+  let studyPath = null;
   const centerBody = h('div', { class: 'center-body' });
   const center = h('section', { class: 'center', 'aria-label': 'Strategy' }, lineEl, centerBody);
   const sideBody = h('div', { class: 'pane-body' });
@@ -339,7 +348,7 @@ export function postflopPage() {
   async function go(p) {
     if (!handle) return;
     try {
-      const n = await run('postflop_node', { handle, line: p, hands: true });
+      const n = enrichNode(await run('postflop_node', { handle, line: p, hands: true }));
       node = n;
       path = p;
       // keep the history as the line from the root
@@ -402,22 +411,33 @@ export function postflopPage() {
       b.addEventListener('click', () => go(`${path}:${a.token}`));
       return b;
     }));
-    const cells = new Array(169).fill(null);
-    for (const [name, c] of Object.entries(node.grid || {})) {
-      const k = CLASS_INDEX.get(name);
-      if (k == null) continue;
-      cells[k] = { w: c.combos / combosIn(k), s: c.strategy, ev: c.ev, eq: c.equity, aev: c.action_ev };
+    studyPass = (x) => study.matches(x.hand);
+    const cells = study.filter ? filteredCells(node.hands || [], node.actions.length) : new Array(169).fill(null);
+    if (!study.filter) {
+      for (const [name, c] of Object.entries(node.grid || {})) {
+        const k = CLASS_INDEX.get(name);
+        if (k == null) continue;
+        cells[k] = { w: c.combos / combosIn(k), s: c.strategy, ev: c.ev, eq: c.equity, aev: c.action_ev };
+      }
     }
     const combos = new Map();
     for (const x of node.hands || []) {
+      if (!study.matches(x.hand)) continue;
       const k = classOfHand(x.hand);
       const name = CLASS_NAMES[k];
       if (!combos.has(name)) combos.set(name, []);
       combos.get(name).push({ hand: canonCombo(x.hand), w: x.weight, s: x.strategy, ev: x.ev, eq: x.equity, aev: x.action_ev });
     }
-    rv.setTitle(`${node.player} strategy`);
-    rv.set({ actions: deco, cells, combos, unit: 'bb' });
-    clear(centerBody, h('div', { class: 'rv' }, nodeHead, actsEl, rv.el), comboTable(deco));
+    rv.setTitle(`${node.player} strategy${study.filter ? ` · ${study.filter.label}` : ''}`);
+    // Under a study filter the legend gives the filtered combos' frequencies, not the node's.
+    rv.set({ actions: study.filter ? deco.map((a) => ({ ...a, frequency: undefined, ev: undefined })) : deco, cells, combos, unit: node.ev_units === 'payout' ? '$' : 'bb' });
+    actsEl.append(button('Quiz', () => quiz(), { kind: 'ghost', title: 'Trainer: a hand from this range, you choose, the solver grades (Q)', keys: 'Q' }));
+    const opp = node.player === 'OOP' ? 'ip' : 'oop';
+    const ow = new Float64Array(169);
+    for (const [name, c] of Object.entries(node.players?.[opp]?.grid || {})) { const k = CLASS_INDEX.get(name); if (k != null) ow[k] = c / combosIn(k); }
+    pair.set([{ id: opp, label: opp.toUpperCase(), weights: ow }], opp);
+    clear(centerBody, h('div', { class: 'rv' }, nodeHead, actsEl, pair.el), study.el, comboTable(deco));
+    if (studyPath !== `${handle}|${path}`) { studyPath = `${handle}|${path}`; study.load(handle, path, deco); }
     drawSide(deco);
     publishRanges();
   }
@@ -435,8 +455,9 @@ export function postflopPage() {
       }
     }
     clear(nodeHead, h('span', null, 'Board ', h('span', { class: 'ln-board' }, boardCards(node.board))), h('span', null, `${cards.length} cards can come`));
+    if (studyPath !== `${handle}|${path}`) { studyPath = `${handle}|${path}`; study.load(handle, path, []); }
     clear(centerBody, h('div', { class: 'rv', style: { maxWidth: '640px' } }, nodeHead, h('h2', null, node.board && node.board.length >= 8 ? 'Pick the river' : 'Pick the turn'), deck,
-      h('p', { class: 'small muted' }, 'Then ← → step through the cards and compare.')));
+      h('p', { class: 'small muted' }, 'Then ← → step through the cards and compare.')), study.el);
     drawSide(null);
   }
 
@@ -447,7 +468,7 @@ export function postflopPage() {
   function comboTable(deco) {
     const hands = (node.hands || []).filter((x) => x.weight > 0.0005);
     const sel = rv.selected;
-    const rows = hands.filter((x) => (sel == null ? true : classOfHand(x.hand) === sel));
+    const rows = hands.filter((x) => (sel == null ? true : classOfHand(x.hand) === sel) && study.matches(x.hand));
     const val = (x) => (sortKey === 'ev' ? x.ev : sortKey === 'eq' ? x.equity : sortKey === 'w' ? x.weight : sortKey === 'hand' ? 0 : x.strategy?.[Number(sortKey.slice(1))]) ?? -Infinity;
     rows.sort((a, b) => (sortKey === 'hand' ? sortDir * a.hand.localeCompare(b.hand) : sortDir * (val(a) - val(b))));
     const th = (key, label, cls = 'num') => {
@@ -466,7 +487,9 @@ export function postflopPage() {
       h('td', { class: 'num' }, fmt.num(x.ev, 2)),
       deco.map((a) => h('td', { class: 'num' }, fmt.pct(x.strategy?.[a.index])))));
     return h('div', { class: 'sec' },
-      h('div', { class: 'sec-t' }, sel == null ? `Every combo (${rows.length})` : `${CLASS_NAMES[sel]} combos`, h('span', { class: 'faint' }, sel == null ? 'click a hand on the grid to narrow' : 'click the hand again for all')),
+      h('div', { class: 'sec-t' }, sel == null ? `${study.filter ? study.filter.label : 'Every combo'} (${rows.length})` : `${CLASS_NAMES[sel]} combos`,
+        h('span', { class: 'row', style: { alignItems: 'center' } }, h('span', { class: 'faint' }, sel == null ? 'click a hand on the grid to narrow' : 'click the hand again for all'),
+          button('CSV', () => exportCsv(rows, deco), { kind: 'ghost sm', ico: 'download', title: 'Download these combos as a CSV file' }))),
       h('div', { style: { overflow: 'auto', maxHeight: '420px' } }, h('table', { class: 'tbl' }, h('thead', null, head), h('tbody', null, body))),
       rows.length > shown.length ? h('p', { class: 'small faint' }, `First ${shown.length} of ${rows.length}, sorted`) : null);
   }
@@ -652,6 +675,31 @@ export function postflopPage() {
 
   function back() { if (history.length > 1) go(history[history.length - 2].path); }
 
+  /** Trainer at this decision: hands dealt from the range of the player to act. */
+  function quiz() {
+    if (!node || node.type !== 'decision') { toast('Go to a decision to quiz yourself.'); return; }
+    const deco = decoOf(node);
+    const where = `${node.player} on ${node.board}${history.length > 1 ? ` after ${history.slice(1).map((x) => x.path.split(':').pop()).join(' ')}` : ''}`;
+    openTrainer({ title: `Quiz: ${where}`, deal: () => postflopDeal(node, deco, (hand) => study.matches(hand)), unit: node.ev_units === 'payout' ? '$' : 'bb', board: node.board });
+  }
+
+  function flopReport() {
+    let args;
+    try { args = argsOf(); } catch (e) { if (!/board/i.test(e.message)) { toast(e.message, 'error'); return; } args = argsOf({ noBoard: true }); }
+    const { board, ...spot } = args;
+    void board;
+    openReport({ spot, onPick: (flop) => { f.board = flop; save(); drawForm(); toast(`Board ${flop}: solve it for the full tree`); } });
+  }
+
+  function exportCsv(rows, deco) {
+    const head = ['hand', 'weight', 'equity', 'ev', ...deco.map((a) => a.label)];
+    const lines = [head.join(',')].concat(rows.map((x) => [x.hand, x.weight, x.equity, x.ev, ...deco.map((a) => x.strategy?.[a.index])].map((v) => (v == null ? '' : typeof v === 'number' ? Number(v.toFixed(5)) : `"${String(v).replace(/"/g, '""')}"`)).join(',')));
+    const blob = new Blob([lines.join('\n') + '\n'], { type: 'text/csv' });
+    const a = h('a', { href: URL.createObjectURL(blob), download: `theta-${(node.board || 'node').replace(/\s+/g, '')}-${path.replace(/:/g, '_')}.csv` });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
   function stepCard(dir) {
     // At a node right after a card: the previous/next card at the same chance node.
     const i = history.length - 1;
@@ -680,6 +728,8 @@ export function postflopPage() {
     if (e.key === 'Backspace') { back(); return true; }
     if (e.key === 'Home') { go('r:0'); return true; }
     if (e.key === 'l' && node.type === 'decision') { doLock({}); return true; }
+    if (e.key === 'q' && node.type === 'decision') { quiz(); return true; }
+    if (e.key === 'v' && node.type === 'decision') { pair.toggle(); return true; }
     if (e.key === 'ArrowLeft') return stepCard(-1);
     if (e.key === 'ArrowRight') return stepCard(1);
     return false;
@@ -712,6 +762,65 @@ function classOfHand(hand) {
   if (a === b) return 14 * a;
   return c[1] === c[3] ? 13 * a + b : 13 * b + a;
 }
+
+/** Pio's 1326 index of a hand "AhKd" (card = rank * 4 + suit, suits c d h s; higher card first). */
+function pioIndex(hand) {
+  const card = (c) => '23456789TJQKA'.indexOf(c[0].toUpperCase()) * 4 + 'cdhs'.indexOf(c[1].toLowerCase());
+  let a = card(hand.slice(0, 2));
+  let b = card(hand.slice(2, 4));
+  if (b > a) [a, b] = [b, a];
+  return (a * (a - 1)) / 2 + b;
+}
+
+/**
+ * Fills each hand's and each grid cell's EV and equity from the players' 1326 rows when the node
+ * report left them out (the server drops a row that has a hand without a value, e.g. blocked).
+ */
+function enrichNode(n) {
+  if (n.type !== 'decision') return n;
+  const me = n.player === 'OOP' ? n.players?.oop : n.players?.ip;
+  const ev = me?.hand_ev;
+  const eq = me?.hand_equity;
+  if (!Array.isArray(ev) && !Array.isArray(eq)) return n;
+  const sums = new Map();
+  for (const x of n.hands || []) {
+    const i = pioIndex(x.hand);
+    if (x.ev == null && ev?.[i] != null) x.ev = ev[i];
+    if (x.equity == null && eq?.[i] != null) x.equity = eq[i];
+    const k = CLASS_NAMES[classOfHand(x.hand)];
+    const s = sums.get(k) || { w: 0, ev: 0, evw: 0, eq: 0, eqw: 0 };
+    if (x.ev != null) { s.ev += x.weight * x.ev; s.evw += x.weight; }
+    if (x.equity != null) { s.eq += x.weight * x.equity; s.eqw += x.weight; }
+    sums.set(k, s);
+  }
+  for (const [k, c] of Object.entries(n.grid || {})) {
+    const s = sums.get(k);
+    if (!s) continue;
+    if (c.ev == null && s.evw > 0) c.ev = s.ev / s.evw;
+    if (c.equity == null && s.eqw > 0) c.equity = s.eq / s.eqw;
+  }
+  return n;
+}
+
+/** 169 grid cells from a subset of combos (a study filter): weight, mean strategy, EV, equity. */
+function filteredCells(hands, nact) {
+  const acc = new Array(169).fill(null);
+  for (const x of hands) {
+    if (!(x.weight > 0) || !studyPass(x)) continue;
+    const k = classOfHand(x.hand);
+    const a = acc[k] ??= { w: 0, s: new Array(nact).fill(0), ev: 0, evw: 0, eq: 0, eqw: 0, aev: new Array(nact).fill(0), aevw: new Array(nact).fill(0) };
+    a.w += x.weight;
+    for (let i = 0; i < nact; i++) {
+      const f = x.strategy?.[i] ?? 0;
+      a.s[i] += x.weight * f;
+      if (x.action_ev?.[i] != null && f > 0) { a.aev[i] += x.weight * f * x.action_ev[i]; a.aevw[i] += x.weight * f; }
+    }
+    if (x.ev != null) { a.ev += x.weight * x.ev; a.evw += x.weight; }
+    if (x.equity != null) { a.eq += x.weight * x.equity; a.eqw += x.weight; }
+  }
+  return acc.map((a, k) => (a ? { w: a.w / combosIn(k), s: a.s.map((v) => v / a.w), ev: a.evw ? a.ev / a.evw : null, eq: a.eqw ? a.eq / a.eqw : null, aev: a.aev.map((v, i) => (a.aevw[i] ? v / a.aevw[i] : null)) } : null));
+}
+let studyPass = () => true;
 
 function shortLabel(l) { return l.replace(/\s*\(\d+%\)/, ''); }
 

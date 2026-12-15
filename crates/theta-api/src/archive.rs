@@ -10,7 +10,7 @@ use theta_core::mc::{Rng, Sampling};
 use theta_library::archive::{self, ExportTree, Hand, Scope};
 use serde::Deserialize;
 use serde_json::{json, Value};
-use std::io::{Read, Write};
+use std::io::Write;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -282,12 +282,7 @@ pub fn json_export(a: ExportArgs) -> Result<Output, String> {
     let settings = if let Some(hand) = &live {
         hand.settings_text()
     } else {
-        let file = std::fs::File::open(&a.path).map_err(|e| format!("{}: {e}", a.path))?;
-        let mut zip = zip::ZipArchive::new(std::io::BufReader::new(file)).map_err(|e| format!("{}: {e}", a.path))?;
-        let mut text = String::new();
-        let mut entry = zip.by_name("settings.json").map_err(|e| format!("settings.json: {e}"))?;
-        entry.read_to_string(&mut text).map_err(|e| format!("settings.json: {e}"))?;
-        text
+        theta_save::native::settings_text_of_file(&a.path)?
     };
     let mut buckets = saved_buckets(&save.settings);
     if !save.is_complete() {

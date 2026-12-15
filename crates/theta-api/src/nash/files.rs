@@ -154,7 +154,11 @@ fn write(save: &Save, path: &str) -> Result<(), String> {
     let target = Path::new(path);
     let temporary = target.with_file_name(format!("{}.tmp", target.file_name().map(|n| n.to_string_lossy()).unwrap_or_default()));
     let file = std::fs::File::create(&temporary).map_err(|e| format!("{}: {e}", temporary.display()))?;
-    save.write(std::io::BufWriter::new(file))?;
+    if theta_save::native::wants_theta(target) {
+        save.write_theta(std::io::BufWriter::new(file), theta_save::native::Options::default())?;
+    } else {
+        save.write(std::io::BufWriter::new(file))?;
+    }
     std::fs::rename(&temporary, target).map_err(|e| format!("{path}: {e}"))
 }
 

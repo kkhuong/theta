@@ -759,7 +759,7 @@ impl Game {
     pub fn exploitability(&self) -> (f64, [f64; 2]) {
         // A 16-bit tree has no f32 strategy sums, and with fast isomorphism the skipped
         // runouts are stale until `sync_isomorphic`: answer on the fast walk.
-        if self.is_compressed() || self.t.fast_iso {
+        if self.is_compressed() || self.t.fast_iso || self.t.bunching.is_some() {
             return self.exploitability_fast();
         }
         let n = self.pair_weight();
@@ -903,7 +903,9 @@ impl Game {
             return ((gap[0] + gap[1]) / 2.0, br);
         }
         // Unraked trees sum to the pot. Rake leaves the average-EV sum short by the rake.
-        let base = if self.rake_fraction == 0.0 && self.rake_cap == 0.0 {
+        // With bunching the per-street weights are approximate (separable model, sampled or grouped
+        // counting), so the payoffs need not sum to exactly the pot: measure against the EV sum.
+        let base = if self.rake_fraction == 0.0 && self.rake_cap == 0.0 && self.t.bunching.is_none() {
             self.cfg.pot
         } else {
             let ev = self.ev_fast();

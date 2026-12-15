@@ -17,6 +17,11 @@
 //! The files are read compressed, as shipped (61 MB in all; uncompressed
 //! they would be 3 GB), from `$THETA_DATA_DIR/abstractions/` or this crate's
 //! `data/abstractions/`. Loading checks the digest, as HRC does.
+//!
+//! theta's own files hold the same buckets (`<name>.<buckets>.<street>.<sha256>.tdat`,
+//! [`crate::native::buckets`]): bit-packed and zstd-compressed, smaller and several times faster
+//! to load. Where both exist for one id, the theta file is read. The program has the theta files
+//! built in (feature `embedded-data`).
 
 use super::iso;
 use super::sha256::Sha256;
@@ -51,6 +56,11 @@ impl Precomputed {
         }
         let buckets = table.iter().copied().max().unwrap_or(-1).max(0) as i32 + 1;
         Ok(Precomputed { street, buckets, table, id })
+    }
+
+    /// `[canonical board index * 1326 + combo]`, -1 for a blocked combo.
+    pub fn table(&self) -> &[i16] {
+        &self.table
     }
 
     /// The table row of a board and the suit permutation leading to it.
@@ -139,6 +149,37 @@ pub fn load_precomputed(mut data: impl Read, street: usize, expected_id: Option<
     Precomputed::new(street, table, Some(id))
 }
 
+/// SHA-256 of a table in HRC's uncompressed layout: the abstraction's id.
+pub fn hrc_digest(street: usize, table: &[i16]) -> String {
+    let combo_cards = &combos().cards;
+    let mut digest = Sha256::new();
+    let mut chunk = Vec::with_capacity(2 * NUM_COMBOS);
+    for (&board, row) in iso::canonical_boards(street).iter().zip(table.chunks_exact(NUM_COMBOS)) {
+        chunk.clear();
+        for (combo, &b) in row.iter().enumerate() {
+            if combo_cards[combo] & board == 0 {
+                chunk.extend(b.to_le_bytes());
+            }
+        }
+        digest.update(&chunk);
+    }
+    digest.finish_hex()
+}
+
+/// Whether a path names a theta abstraction file (`.tdat`).
+fn is_theta(path: &Path) -> bool {
+    path.to_string_lossy().ends_with(".tdat")
+}
+
+/// A theta abstraction file ([`crate::native::buckets`]); its id must be the descriptor's.
+fn load_theta(bytes: &[u8], descriptor: &Descriptor) -> Result<Precomputed, String> {
+    let (info, table) = crate::native::buckets::table(bytes)?;
+    if info.id != descriptor.id || info.street != descriptor.street {
+        return Err(format!("the file holds abstraction {} of street {}, its name says {}", info.id, info.street, descriptor.id));
+    }
+    Precomputed::new(info.street, table, Some(info.id))
+}
+
 /// The `path` of an abstraction built into the program: this prefix and its file name.
 pub const EMBEDDED_PREFIX: &str = "embedded:";
 
@@ -153,18 +194,20 @@ pub struct Descriptor {
     pub buckets: i32,
     /// SHA-256 of the uncompressed data; the `"id"` used in settings.
     pub id: String,
-    /// The Brotli-compressed file.
+    /// The file: HRC's Brotli-compressed one (`.dat.br`) or theta's (`.tdat`).
     pub path: PathBuf,
 }
 
 impl Descriptor {
     /// From a file name `<name>.<buckets>.<street>.<sha256>.dat.br`
-    /// (`pg.a(URL)`). The street is `1`, `2`, `3` or starts with `f`, `t`,
-    /// `r`. `None` for any other name.
+    /// (`pg.a(URL)`), or theta's `<name>.<buckets>.<street>.<sha256>.tdat`. The street is `1`, `2`,
+    /// `3` or starts with `f`, `t`, `r`. `None` for any other name.
     pub fn from_path(path: &Path) -> Option<Descriptor> {
         let file = path.file_name()?.to_str()?;
         let parts: Vec<&str> = file.split('.').collect();
-        if parts.len() != 6 || parts[4] != "dat" || parts[5] != "br" {
+        let hrc = parts.len() == 6 && parts[4] == "dat" && parts[5] == "br";
+        let theta = parts.len() == 5 && parts[4] == "tdat";
+        if !hrc && !theta {
             return None;
         }
         let buckets = parts[1].parse().ok()?;
@@ -200,6 +243,7 @@ impl Registry {
     /// The abstraction files in the given directories and their
     /// subdirectories. A directory that does not exist is skipped; of two
     /// files with one id the first found counts.
+    /// A theta file (`.tdat`) is preferred to HRC's for the same id.
     pub fn from_dirs(dirs: &[PathBuf]) -> Self {
         let mut registry = Registry { searched: dirs.to_vec(), ..Registry::default() };
         for dir in dirs {
@@ -218,7 +262,17 @@ impl Registry {
                     self.scan(&path, depth + 1);
                 }
             } else if let Some(d) = Descriptor::from_path(&path) {
-                self.by_id.entry(d.id.clone()).or_insert(d);
+                self.insert_found(d);
+            }
+        }
+    }
+
+    /// The first file found for an id counts, except that a theta file replaces an HRC one.
+    fn insert_found(&mut self, d: Descriptor) {
+        match self.by_id.get(&d.id) {
+            Some(old) if is_theta(&old.path) || !is_theta(&d.path) => {}
+            _ => {
+                self.by_id.insert(d.id.clone(), d);
             }
         }
     }
@@ -238,7 +292,9 @@ impl Registry {
             for (name, _) in crate::embedded::ABSTRACTIONS {
                 let path = PathBuf::from(format!("{EMBEDDED_PREFIX}{name}"));
                 if let Some(d) = Descriptor::from_path(&path) {
-                    registry.by_id.entry(d.id.clone()).or_insert(d);
+                    if registry.by_id.get(&d.id).is_none_or(|old| !is_theta(&old.path) && is_theta(&d.path)) {
+                        registry.by_id.insert(d.id.clone(), d);
+                    }
                 }
             }
             registry
@@ -292,7 +348,7 @@ impl Registry {
         }
         let dirs: Vec<String> = self.searched.iter().map(|d| d.display().to_string()).collect();
         format!(
-            "{what} (looked for <name>.<buckets>.<street>.<sha256>.dat.br in {}); \
+            "{what} (looked for <name>.<buckets>.<street>.<sha256>.tdat or .dat.br in {}); \
              set THETA_DATA_DIR to the directory that holds abstractions/",
             dirs.join(", ")
         )
@@ -324,9 +380,13 @@ impl Registry {
         let embedded = path.to_str().and_then(|p| p.strip_prefix(EMBEDDED_PREFIX)).and_then(|name| {
             crate::embedded::ABSTRACTIONS.iter().find(|(n, _)| *n == name).map(|(_, bytes)| *bytes)
         });
-        let a = match embedded {
-            Some(bytes) => load_precomputed(brotli_decompressor::Decompressor::new(bytes, 1 << 16), descriptor.street, Some(&descriptor.id)),
-            None => {
+        let a = match (embedded, is_theta(path)) {
+            (Some(bytes), true) => load_theta(bytes, descriptor),
+            (Some(bytes), false) => {
+                load_precomputed(brotli_decompressor::Decompressor::new(bytes, 1 << 16), descriptor.street, Some(&descriptor.id))
+            }
+            (None, true) => load_theta(&std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?, descriptor),
+            (None, false) => {
                 let file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
                 load_precomputed(brotli_decompressor::Decompressor::new(file, 1 << 16), descriptor.street, Some(&descriptor.id))
             }
@@ -444,28 +504,29 @@ mod tests {
 mod embedded_tests {
     use super::*;
 
-    /// Every abstraction built into the program loads and matches the SHA-256 in its name.
+    /// Every abstraction built into the program loads and matches the SHA-256 in its name: for a
+    /// theta file, the digest of HRC's layout of the buckets it holds.
     #[test]
     fn embedded_abstractions_load() {
         if crate::embedded::ABSTRACTIONS.is_empty() {
             return; // built without `embedded-data`
         }
         let registry = Registry::default();
-        for (name, _) in crate::embedded::ABSTRACTIONS.iter().filter(|(n, _)| n.contains(".128.") || n.contains(".256.")).take(2) {
+        for (name, _) in crate::embedded::ABSTRACTIONS.iter().filter(|(n, _)| n.contains(".128.") || n.contains(".256.")).take(3) {
             let d = Descriptor::from_path(&PathBuf::from(format!("{EMBEDDED_PREFIX}{name}"))).expect("a valid name");
-            registry.load(&d).unwrap_or_else(|e| panic!("{name}: {e}"));
+            let a = registry.load(&d).unwrap_or_else(|e| panic!("{name}: {e}"));
+            assert_eq!(hrc_digest(a.street, a.table()), d.id, "{name}");
         }
     }
 
-    /// The three-way table built into the program is the file, byte for byte.
+    /// The three-way table built into the program gives HRC's `3wh.dat` bit for bit in HRC mode.
     #[test]
     fn embedded_three_way_table_is_the_file() {
-        use std::io::Read;
-        let (Some(br), Ok(file)) = (crate::embedded::THREE_WAY_BR, std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/data/3wh.dat"))) else {
+        let (Some(native), Ok(file)) = (crate::embedded::THREE_WAY, std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/data/3wh.dat"))) else {
             return;
         };
-        let mut bytes = Vec::new();
-        brotli_decompressor::Decompressor::new(br, 1 << 16).read_to_end(&mut bytes).unwrap();
-        assert!(bytes == file, "the embedded 3wh.dat differs from data/3wh.dat");
+        let doubles = crate::native::equity::Counts::from_bytes(native).unwrap().doubles(true);
+        assert_eq!(doubles.len() * 8, file.len());
+        assert!(doubles.iter().zip(file.chunks_exact(8)).all(|(d, b)| d.to_bits() == u64::from_le_bytes(b.try_into().unwrap())));
     }
 }

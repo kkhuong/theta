@@ -156,11 +156,7 @@ pub(super) fn walk(
             invested,
             ..
         } => {
-            let u = pay.fold(trav, *folder, *pot, *invested);
-            match g.bunching.as_deref() {
-                None => fold_into(g, trav, reach_o, u, out),
-                Some(b) => crate::bunching::fold_into(&g.hands, &g.same, b.at(pay.board), trav, reach_o, u, out),
-            }
+            fold_terminal(g, trav, reach_o, pay.fold(trav, *folder, *pot, *invested), pay.board, out)
         }
         Node::Showdown {
             pot,
@@ -169,10 +165,7 @@ pub(super) fn walk(
             ..
         } => {
             let (cw, cl, cm) = pay.showdown(trav, *pot, *invested);
-            match g.bunching.as_deref() {
-                None => showdown_into(g, table, trav, reach_o, cw, cl, cm, out),
-                Some(b) => crate::bunching::showdown_into(&g.hands, &g.same, b.at(pay.board), table, trav, reach_o, cw, cl, cm, out),
-            }
+            showdown_terminal(g, table, trav, reach_o, (cw, cl, cm), pay.board, out)
         }
         Node::Chance(ch) => {
             let n = out.len();
@@ -359,11 +352,7 @@ pub(super) fn br_walk(g: &Tables, node: &Node, trav: usize, reach_o: &[f32], pay
             invested,
             ..
         } => {
-            let u = pay.fold(trav, *folder, *pot, *invested);
-            match g.bunching.as_deref() {
-                None => fold_into(g, trav, reach_o, u, out),
-                Some(b) => crate::bunching::fold_into(&g.hands, &g.same, b.at(pay.board), trav, reach_o, u, out),
-            }
+            fold_terminal(g, trav, reach_o, pay.fold(trav, *folder, *pot, *invested), pay.board, out)
         }
         Node::Showdown {
             pot,
@@ -372,10 +361,7 @@ pub(super) fn br_walk(g: &Tables, node: &Node, trav: usize, reach_o: &[f32], pay
             ..
         } => {
             let (cw, cl, cm) = pay.showdown(trav, *pot, *invested);
-            match g.bunching.as_deref() {
-                None => showdown_into(g, table, trav, reach_o, cw, cl, cm, out),
-                Some(b) => crate::bunching::showdown_into(&g.hands, &g.same, b.at(pay.board), table, trav, reach_o, cw, cl, cm, out),
-            }
+            showdown_terminal(g, table, trav, reach_o, (cw, cl, cm), pay.board, out)
         }
         Node::Chance(ch) => {
             let n = out.len();
@@ -797,6 +783,52 @@ fn deal(g: &Tables, trav: usize, c: Card, rt: &[f32], ro: &[f32]) -> (Buf, Buf) 
         ro[h as usize] = 0.0;
     }
     (rt, ro)
+}
+
+/// A fold terminal: `fold_into`, or with the bunching weights of `board` (`Tables::bunching`).
+#[inline]
+fn fold_terminal(g: &Tables, trav: usize, reach_o: &[f32], u: f64, board: u64, out: &mut [f32]) {
+    let Some(w) = g.bunching.as_deref().map(|b| b.at(board)) else {
+        return fold_into(g, trav, reach_o, u, out);
+    };
+    match w.marginal() {
+        Some((rb, q)) => {
+            fold_into(g, trav, &marginal_reach(reach_o, &q[1 - trav]), u, out);
+            marginal_scale(out, rb, &q[trav]);
+        }
+        None => crate::bunching::fold_into(&g.hands, &g.same, w, trav, reach_o, u, out),
+    }
+}
+
+/// A showdown terminal: `showdown_into`, or with the bunching weights of `board`.
+#[inline]
+fn showdown_terminal(g: &Tables, t: &Showdown, trav: usize, reach_o: &[f32], (cw, cl, cm): (f64, f64, f64), board: u64, out: &mut [f32]) {
+    let Some(w) = g.bunching.as_deref().map(|b| b.at(board)) else {
+        return showdown_into(g, t, trav, reach_o, cw, cl, cm, out);
+    };
+    match w.marginal() {
+        Some((rb, q)) => {
+            showdown_into(g, t, trav, &marginal_reach(reach_o, &q[1 - trav]), cw, cl, cm, out);
+            marginal_scale(out, rb, &q[trav]);
+        }
+        None => crate::bunching::showdown_into(&g.hands, &g.same, w, t, trav, reach_o, cw, cl, cm, out),
+    }
+}
+
+/// Bunching, `Marginal` weights: the opponent's reach times its hands' weights.
+fn marginal_reach(reach_o: &[f32], q: &[f32]) -> Buf {
+    let mut ro = Buf::copy_of(reach_o);
+    for (r, &w) in ro.iter_mut().zip(q) {
+        *r *= w;
+    }
+    ro
+}
+
+/// Bunching, `Marginal` weights: our values times the board's and our hands' weights.
+fn marginal_scale(out: &mut [f32], rb: f64, q: &[f32]) {
+    for (o, &w) in out.iter_mut().zip(q) {
+        *o = (*o as f64 * rb * w as f64) as f32;
+    }
 }
 
 /// `u` times the opponent reach that shares no card with each of our hands.

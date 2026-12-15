@@ -9,3 +9,6 @@ theta-core = { path = "../theta-core" }
 serde_json = { version = "1", features = ["preserve_order"] }
 # HRC stores the entries uncompressed; deflate is for files somebody re-packed.
 zip = { version = "9", default-features = false, features = ["deflate"] }
+# theta's own format (src/native.rs): zstd chunks, compressed and read side by side.
+zstd = "0.12"
+rayon = "1"

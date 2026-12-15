@@ -722,10 +722,8 @@ fn read_settings(path: &str) -> Result<Value, String> {
         let text = std::fs::read_to_string(path).map_err(read)?;
         return serde_json::from_str(&text).map_err(|e| format!("{path}: {e}"));
     }
-    let file = std::fs::File::open(path).map_err(read)?;
-    let mut zip = zip::ZipArchive::new(std::io::BufReader::new(file)).map_err(|e| format!("{path}: not a save file: {e}"))?;
-    let entry = zip.by_name("settings.json").map_err(|e| format!("{path}: settings.json: {e}"))?;
-    serde_json::from_reader(entry).map_err(|e| format!("{path}: settings.json: {e}"))
+    // A .hrcz's settings.json, or a .theta file's settings.
+    theta_save::native::settings_of_file(path).map_err(|e| if e.starts_with(path) { e } else { format!("{path}: {e}") })
 }
 
 /// The settings as HRC writes a hand config (`SaveFiles.a(McHandEditorInput, Path)`): pretty-printed JSON.

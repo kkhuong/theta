@@ -30,6 +30,7 @@ pub mod satellite;
 pub mod embedded {
     include!(concat!(env!("OUT_DIR"), "/embedded_data.rs"));
 }
+pub mod native;
 pub mod resources;
 pub mod categories;
 pub mod sysinfo;

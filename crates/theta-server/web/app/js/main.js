@@ -132,8 +132,8 @@ document.addEventListener('keydown', (e) => {
 export const SHORTCUTS = [
   ['Everywhere', [['P', 'Preflop'], ['F', 'Postflop'], ['R', 'Ranges (editor)'], ['T', 'Theme: system, light, dark'], ['?', 'This list']]],
   ['Spot and solve', [['⌘/Ctrl + Enter', 'Solve the spot'], ['Esc', 'Stop the solve (while it runs)']]],
-  ['Strategy browser', [['1 – 9', 'Take action 1–9 of the decision'], ['Backspace', 'One step back on the line'], ['Home', 'Back to the first decision'], ['L', 'Lock this node (postflop)'], ['← →', 'Previous / next turn or river card (postflop, at a card)']]],
-  ['Hand grid (focused)', [['Arrows', 'Move between hands'], ['Enter', 'Pin the hand'], ['1 – 9 / 0', 'Show one action / all'], ['H', 'Cell height by weight'], ['C', 'Copy the range'], ['Esc', 'Unpin, show all']]],
+  ['Strategy browser', [['1 – 9', 'Take action 1–9 of the decision'], ['Backspace', 'One step back on the line'], ['Home', 'Back to the first decision'], ['L', 'Lock this node (postflop)'], ['Q', 'Quiz: deal a hand from this range and choose'], ['V', 'Side by side: another player\'s range beside the grid'], ['← →', 'Previous / next turn or river card (postflop, at a card)']]],
+  ['Hand grid (focused)', [['Arrows', 'Move between hands'], ['Enter', 'Pin the hand'], ['1 – 9 / 0', 'Show one action / all'], ['H', 'Cell height by weight'], ['E', 'EV in the cells (big grids)'], ['C', 'Copy the range'], ['Esc', 'Unpin, show all']]],
   ['Range editor', [['B', 'Brush'], ['E', 'Eraser'], ['⌘/Ctrl + Z', 'Undo'], ['⇧ + ⌘/Ctrl + Z', 'Redo'], ['1 – 4', 'Brush 100%, 75%, 50%, 25%']]],
 ];
 

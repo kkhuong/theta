@@ -610,7 +610,8 @@ fn isomorphic_two_tone_turn_matches_the_full_tree_and_saves() {
     let l = call("postflop_load", json!({"file": file.to_string_lossy(), "handle": "tt-loaded"}));
     assert_eq!(l["board"], "Ks7s2h5h");
     // The same file as saving the full-tree solve: the runouts read the same. (A loaded .cfr
-    // does not reproduce the solved strategies in either case; see results/iso_api_2026-12-14.md.)
+    // gives the solved strategies within its 16-bit precision since the fix of 2026-12-14,
+    // tests/native_saves.rs; theta's own .theta save is exact.)
     let file_full = dir.join("turn_full.cfr");
     call("postflop_save", json!({"handle": "tt-full", "save": file_full.to_string_lossy()}));
     call("postflop_load", json!({"file": file_full.to_string_lossy(), "handle": "tt-loaded-full"}));

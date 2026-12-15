@@ -12,6 +12,7 @@ use serde_json::{json, Value};
 
 mod archive;
 mod bunching;
+mod convert;
 pub mod cash;
 pub mod control;
 mod gui;
@@ -21,6 +22,8 @@ mod library;
 mod linestats;
 mod nash;
 pub mod postflop;
+mod postflop_bunching;
+mod postflop_study;
 mod rangeev;
 mod review;
 mod selfplay;
@@ -108,8 +111,18 @@ pub fn operations() -> Vec<Operation> {
             input_schema: nash::schema(),
         },
         Operation {
+            name: "convert",
+            description: "Convert a saved hand between HRC's .hrcz and theta's .theta (by the output's extension). \
+                          .theta holds the same settings, tree and numbers, zstd-compressed in chunks with an index, \
+                          so it is smaller and a large hand opens without reading all of it; precision strategy16 \
+                          keeps only each bucket's average strategy in 16 bits (for viewing). load and every \
+                          operation that reads a save open both formats.",
+            input_schema: convert::schema(),
+        },
+        Operation {
             name: "load",
-            description: "Open a .hrcz file, HRC's save of a hand solved with the Monte Carlo engine: show its \
+            description: "Open a .hrcz file, HRC's save of a hand solved with the Monte Carlo engine, or the same in \
+                          theta's .theta format: show its \
                           strategies, optionally sample more deals and save it again. A viewer save (.hrcv) is shown \
                           as HRC's viewer shows it (detail, display and export work for the decisions it has \
                           strategies for) and cannot be sampled or changed.",
@@ -318,7 +331,49 @@ pub fn operations() -> Vec<Operation> {
         },
     ];
     list.extend(gui::operations());
+    list.extend(postflop_study_operations());
     list
+}
+
+/// The study tools on solved postflop spots (postflop_study.rs).
+fn postflop_study_operations() -> Vec<Operation> {
+    vec![
+        Operation {
+            name: "hand_categories",
+            description: "Hand categories on a board (3 to 5 cards), Pio / GTO Wizard style: every combo's made hand (set, \
+                          two pair, overpair, top pair by kicker, middle and weak pairs, ace high, ...) and draws (flush \
+                          draw, nut flush draw, open-ended, gutshot, combo draw, backdoor flush, overcards); with a range, \
+                          its breakdown by category (combos and share).",
+            input_schema: postflop_study::categories_schema(),
+        },
+        Operation {
+            name: "postflop_study",
+            description: "Study a node of a solved postflop spot (GTO Wizard's equity graph, buckets and hand categories): \
+                          both players' equity distribution (every combo sorted by equity, with its EV and category), \
+                          equity buckets (strong/good/weak/trash, thresholds configurable) and hand categories with each \
+                          one's share, equity and EV and how often the player to act takes each action there, range and \
+                          nut advantage, and a short summary in words.",
+            input_schema: postflop_study::study_schema(),
+        },
+        Operation {
+            name: "postflop_quiz",
+            description: "Trainer: deal a hand from the range of the player to act at a decision of a solved postflop \
+                          spot (by its weight; seed to repeat), and with action grade the choice: the solver's frequency \
+                          for it, its EV loss against the best action, the whole mix, and a verdict (best, good, ok, \
+                          close, mistake).",
+            input_schema: postflop_study::quiz_schema(),
+        },
+        Operation {
+            name: "postflop_report",
+            description: "Aggregate flop report (Pio's aggregate reports, GTO Wizard's flop reports): solve a spot on a set \
+                          of flops (44 weighted flops standing for all 22100, a quick 13, or a list) with a small tree and \
+                          low accuracy, then OOP's first action and IP's reply to a check (c-bet frequency and size) per \
+                          flop, overall and by texture (high card, paired, suits, connected). Run it as a job (progress \
+                          per flop with the partial table); estimate_only first gives the time; reports are cached in \
+                          memory.",
+            input_schema: postflop_study::report_schema(),
+        },
+    ]
 }
 
 /// The text of a hand-history file (UTF-8, UTF-16 with a byte order mark, else Windows-1252),
@@ -362,6 +417,7 @@ fn call_op(name: &str, args: &Value) -> Result<Output, String> {
         "eval" => eval_op(parse(args)?),
         "nash" => nash::run(parse(args)?),
         "load" => nash::load(parse(args)?),
+        "convert" => convert::run(parse(args)?),
         "subtree_from" => nash::subtree_from(parse(args)?),
         "filter_by_edge" => rangeev::filter_by_edge(parse(args)?),
         "ev_graph" => rangeev::ev_graph(parse(args)?),
@@ -388,6 +444,10 @@ fn call_op(name: &str, args: &Value) -> Result<Output, String> {
         "upi" => postflop::upi(args),
         "gtow_range" => gtow::run(args),
         "postflop_solve_multiway" => postflop::multiway(args),
+        "hand_categories" => postflop_study::hand_categories(args),
+        "postflop_study" => postflop_study::study(args),
+        "postflop_quiz" => postflop_study::quiz(args),
+        "postflop_report" => postflop_study::report(args),
         _ => gui::call(name, args).unwrap_or_else(|| Err(format!(
             "unknown operation \"{name}\"; available: {}",
             operations().iter().map(|o| o.name).collect::<Vec<_>>().join(", ")

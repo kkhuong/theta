@@ -184,6 +184,24 @@ impl Tree {
         Ok(out)
     }
 
+    /// The players who folded on `line` (codes joined by `-`), each with its folding range: the
+    /// weight per class of reaching its fold and folding there (`range` up to and including the
+    /// `F`), in the order they folded. For the bunching effect of a postflop spot reached by the
+    /// line (e.g. `F-F-F-F-F-R2-F-C`: BTN opens, SB folds, BB calls).
+    pub fn folded_on_line(&self, line: &str) -> Result<Vec<(String, Range)>, String> {
+        let codes: Vec<&str> = if line.trim().is_empty() { vec![] } else { line.trim().split('-').collect() };
+        let mut out = vec![];
+        for k in 0..codes.len() {
+            if codes[k] != "F" {
+                continue;
+            }
+            let prefix = codes[..k].join("-");
+            let spot = self.spot_at(&prefix).ok_or(format!("the tree has no spot at {prefix:?} (line {line:?})"))?;
+            out.push((spot.actor.clone(), self.range(&codes[..=k].join("-"), &spot.actor)?));
+        }
+        Ok(out)
+    }
+
     fn spot_at(&self, line: &str) -> Option<&Spot> {
         self.spots.iter().find(|s| s.line == line)
     }
@@ -271,6 +289,21 @@ mod tests {
             }
         });
         Tree::parse(&j.to_string()).unwrap()
+    }
+
+    #[test]
+    fn folded_players_on_a_line() {
+        let t = tiny_tree();
+        let f = t.folded_on_line("R2-F").unwrap();
+        assert_eq!(f.len(), 1);
+        assert_eq!(f[0].0, "BB");
+        // BB folds AA 80 % of the time facing the open, 72o never (always calls).
+        assert!((f[0].1[class_index("AA").unwrap()] - 0.8).abs() < 1e-6);
+        assert_eq!(f[0].1[class_index("72o").unwrap()], 0.0);
+        let g = t.folded_on_line("F").unwrap();
+        assert_eq!(g[0].0, "UTG");
+        assert_eq!(g[0].1[class_index("AA").unwrap()], 0.0);
+        assert_eq!(g[0].1[class_index("72o").unwrap()], 1.0);
     }
 
     #[test]

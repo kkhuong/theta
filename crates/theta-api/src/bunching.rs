@@ -123,6 +123,43 @@ fn viewer_line(save: &theta_save::Save, a: &Args) -> Result<(Bunching, String), 
     Ok((Bunching::from_line(setup.players(), steps), theta_core::betting::format_path(&path)))
 }
 
+/// The preflop line to a node of a solved hand (`path` a file or "live:<id>", `node` a decision,
+/// `action` one of its actions): per action the player, what he did, how often each hand class
+/// does it (`Step::strategy`, theta-core's class order), the players' seat names and the line as
+/// text. For `postflop_solve`'s `bunching.from_preflop`: the folded players' ranges.
+pub(crate) fn line_steps(path: &str, node: &str, action: Option<usize>) -> Result<(Bunching, Vec<String>, String), String> {
+    let a = Args { path: path.to_string(), node: node.to_string(), action, samples: 1, seed: 1, rng_state: None, threads: 1 };
+    let live = crate::live::live_hand(&a.path)?;
+    let save = match &live {
+        Some(hand) => hand.header(),
+        None => theta_save::Save::read_file(&a.path)?,
+    };
+    let (setup, _) = theta_save::settings::hand_of(&save.settings)?;
+    let (bunching, line) = if save.is_complete() {
+        let solver = crate::live::Solved::of(live.as_ref(), || {
+            let (abstraction, _) = crate::nash::abstraction_of(&save.settings)?;
+            save.solver(abstraction, Sampling::default(), Rng::new([1, 2, 3, 4]))
+        })?;
+        let decision = crate::nash::decision_named(&solver, &a.node)?;
+        let node = match a.action {
+            None => decision,
+            Some(action) => {
+                let children = &solver.nodes[decision].decision().expect("a decision").children;
+                *children.get(action).ok_or_else(|| format!("action: the decision has actions 0 to {}", children.len() - 1))?
+            }
+        };
+        (Bunching::new(&solver, node)?, solver.nodes[node].path_string())
+    } else {
+        viewer_line(&save, &a)?
+    };
+    let n = setup.players();
+    let names: Vec<String> = match theta_library::units::position_names(n, setup.skip_sb) {
+        Some(names) => names.into_iter().map(str::to_string).collect(),
+        None => (0..n).map(|p| format!("P{p}")).collect(),
+    };
+    Ok((bunching, names, line))
+}
+
 pub fn run(a: Args) -> Result<Output, String> {
     if a.samples == 0 {
         return Err("samples: at least 1".into());

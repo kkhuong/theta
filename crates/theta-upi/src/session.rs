@@ -14623,9 +14623,9 @@ mod tests {
                 .iter()
                 .position(|&c| c == theta_postflop::cards::combo_index(a, b))
                 .unwrap();
-            // A uniform 0.5 ties on action 0. The stored word is `0x7ff0`
-            // for the other action, and action 0 is rebuilt as the complement.
-            let tie = 1.0 - 32752.0f32 / 64800.0;
+            // A uniform 0.5 ties on action 0. The other action is stored as
+            // 32400/64800 and action 0 is rebuilt as the complement: 0.5.
+            let tie = 1.0 - 32400.0f32 / 64800.0;
             assert!((strat[slot] - tie).abs() < 1e-6, "{name} {}", strat[slot]);
         }
 

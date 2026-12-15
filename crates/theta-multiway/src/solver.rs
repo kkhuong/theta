@@ -37,6 +37,8 @@ pub struct Ctx {
     /// `[player][swap][hand]` -> the hand with the suits swapped (u32::MAX if it can't be dealt); empty
     /// for swaps the ranges don't allow.
     pub perm: Vec<Vec<Vec<u32>>>,
+    /// Bunching weights (`Game::set_bunching`); `None` = folded cards random.
+    pub bunching: Option<std::sync::Arc<crate::bunching::Weights>>,
 }
 
 /// Size and cost of a solve, known before allocating it.
@@ -426,6 +428,7 @@ impl Game {
                 zero_strength: vec![0; 1326],
                 natural,
                 perm,
+                bunching: None,
             },
             root,
             iterations: 0,
@@ -440,6 +443,7 @@ impl Game {
     /// External-sampling MCCFR: `samples` sampled deals per player (opponents' actions and chance
     /// cards sampled, every action of the traverser explored). Single-threaded.
     pub fn mccfr(&mut self, samples: usize, rng: &mut u64) {
+        assert!(self.ctx.bunching.is_none(), "MCCFR does not model bunching (use iterate)");
         assert!(!self.ctx.cfg.iso_swaps.iter().any(|&x| x), "MCCFR needs a tree without suit isomorphism");
         let n = self.ctx.n;
         let cc = combo_cards_table();
@@ -509,6 +513,24 @@ impl Game {
         }
     }
 
+    /// Model the bunching effect: `rho(dead)` is the folded players' weight of holding none of the
+    /// cards in the mask `dead` (board and hole cards) relative to random folded hands
+    /// (theta-postflop's `bunching::Bunching::rho_mask`), `folded` how many players folded.
+    /// Weights every terminal by the marginal model (`crate::bunching`). Keep calling `iterate`.
+    pub fn set_bunching(&mut self, folded: usize, rho: &(dyn Fn(u64) -> f64 + Sync)) {
+        if folded == 0 {
+            self.ctx.bunching = None;
+            return;
+        }
+        let w = crate::bunching::Weights::build(&self.ctx.hands, self.ctx.board_mask, folded, rho);
+        self.ctx.bunching = Some(std::sync::Arc::new(w));
+    }
+
+    /// Remove the bunching weights.
+    pub fn clear_bunching(&mut self) {
+        self.ctx.bunching = None;
+    }
+
     /// Total weight of compatible starting deals and each hand's share (for normalisation).
     pub fn norm(&self, p: usize) -> Vec<f64> {
         let ctx = &self.ctx;
@@ -528,7 +550,7 @@ impl Game {
             order: Some(&ctx.natural),
         };
         let mut out = vec![0f32; ctx.hands[p].len()];
-        term.eval(if ctx.kind == Kind::Brute { Kind::Brute } else { Kind::Fast }, &mut out);
+        crate::bunching::eval(ctx.bunching.as_deref(), &term, if ctx.kind == Kind::Brute { Kind::Brute } else { Kind::Fast }, &mut out);
         out.iter().map(|&x| x as f64).collect()
     }
 
@@ -633,7 +655,7 @@ impl Game {
             order: Some(&ctx.natural),
         };
         let mut norm = vec![0f32; ctx.hands[p].len()];
-        term.eval(if ctx.kind == Kind::Brute { Kind::Brute } else { Kind::Fast }, &mut norm);
+        crate::bunching::eval(ctx.bunching.as_deref(), &term, if ctx.kind == Kind::Brute { Kind::Brute } else { Kind::Fast }, &mut norm);
         let evs: Vec<f64> = v.iter().zip(&norm).map(|(&x, &d)| if d > 0.0 && reach[p].len() > 0 { x as f64 / d as f64 } else { 0.0 }).collect();
         let (mut num, mut den) = (0.0, 0.0);
         for h in 0..v.len() {
@@ -732,7 +754,7 @@ fn terminal(ctx: &Ctx, t: &crate::tree::TerminalNode, trav: usize, reach: &[Vec<
         board,
         order,
     };
-    term.eval(ctx.kind, out);
+    crate::bunching::eval(ctx.bunching.as_deref(), &term, ctx.kind, out);
 }
 
 fn terminal_refs(ctx: &Ctx, t: &crate::tree::TerminalNode, trav: usize, reach: &[&[f32]], out: &mut [f32], board: u64) {
@@ -753,7 +775,7 @@ fn terminal_refs(ctx: &Ctx, t: &crate::tree::TerminalNode, trav: usize, reach: &
         board,
         order,
     };
-    term.eval(ctx.kind, out);
+    crate::bunching::eval(ctx.bunching.as_deref(), &term, ctx.kind, out);
 }
 
 fn opponents_empty(reach: &[Vec<f32>], trav: usize) -> bool {

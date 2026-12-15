@@ -4,9 +4,13 @@
 //!
 //! [`format`] is the container, [`settings`] the description of the hand
 //! inside it, and this module moves a solver in and out of a [`Save`].
+//! [`native`] is theta's own format for the same content (`.theta`: zstd-compressed chunks
+//! with an index); reading tells the two apart by their first bytes, writing goes by the
+//! file's extension.
 
 pub mod edit;
 pub mod format;
+pub mod native;
 pub mod settings;
 pub mod viewer;
 

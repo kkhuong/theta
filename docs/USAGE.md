@@ -150,7 +150,8 @@ simple postflop bet rules.
 - `iterations` is dealt hands (100M takes a few minutes on all cores), `threads` (0 = all cores), `seed` for repeatable
   single-thread runs, `estimate_only: true` to see the memory needed first.
 - Results vary by about one point per action at 100M hands.
-- `save` writes a `.hrcz`; `load`, `subtree_from`, `line_stats`, `bunching` and the exports read it (section 12).
+- `save` writes a `.hrcz` (HRC's format), or theta's `.theta` when the path ends in `.theta` or has no extension;
+  `load`, `subtree_from`, `line_stats`, `bunching` and the exports read both (section 12, "Save formats").
 
 **Exact postflop values instead of buckets** (`postflop: {"type": "realization"}`, CLI `--postflop realization`):
 **Experimental:** on the 8-max 20bb ChipEV benchmark it is still further from Octopi than the bucket model (mean
@@ -266,6 +267,29 @@ when to stop. The result has a `handle`: the solved tree stays in memory (server
   `caps: {max_bet, max_bet_total, max_raises_per_street, bet_increment, min_bet}` (theta-core's semantics: sizes above
   a cap become the cap, all-in only within it) and `cash: "wa-1-3"` / `"wa-3-5-10"` as in section 7.
 
+- **Bunching** (`bunching`): the cards of the players who folded before the flop are not random (folded hands are
+  weaker, so high cards stay in the deck a little more often). Name the folded players' folding ranges and every
+  terminal is weighted by their chance of holding none of its cards (theta kernel only):
+
+      theta --json call postflop_solve '{"board":"Kh7d2c5s9h","pot":550,"stack":1800,"oop_range":"...","ip_range":"...",
+        "bunching":{"default":"8max","in_pot":["BTN","BB"],"depth_bb":20}}'
+      "bunching":{"folded":[{"seat":"U8","range":"22-55,A2s-A8s,..."},{"seat":"SB","range":{"classes":[169 weights]}}]}
+      "bunching":{"from_gtow":{"file":"full_8max_20bb.json","line":"F-F-F-F-F-R2-F-C"},"method":"exact"}
+      "bunching":{"from_preflop":{"file":"hand.hrcz","node":"3","action":1}}
+
+  `default: "8max"` takes theta's table (GTO Wizard custom trees, 8-max ChipEV, equal stacks, BB ante 1bb, 10-100bb):
+  seats before the opener (the first of `in_pot`) folded when folded to, seats after it folded facing the open.
+  `from_gtow` reads every `F` of a saved GTO Wizard line with the range that folds there; `from_preflop` every fold on
+  the line of a solved preflop hand (`nash`'s save or a viewer save, `node` / `action` as the `bunching` operation),
+  each folding range the product of that player's strategies along the line. `method`: `separable`
+  (default; about 5x the time per iteration, error ~0.5% of the effect), `marginal` (~1-1.5x, ~5% of the effect on
+  the weights, within 0.002bb of separable in every solve measured: the choice for flop roots), `exact` (a weight
+  per hand pair and board, river and turn roots; refused over 2 GB). `counting`: `auto` (exact up to three folded
+  players, 4 M sampled deals beyond), `exact` (groups of three), `{"groups": g}`, `{"samples": n}`. The estimate and
+  the run report `bunching` (folded seats, method, counting, memory, build time). BTN vs BB at 20bb moves the BB's EV
+  by about +0.04bb on a K-high river (`results/bunching_2026-12-14.md`). `postflop_solve_multiway` takes the same
+  `bunching` (always the marginal model). Details: [theta-postflop's README](../crates/theta-postflop/README.md#bunching).
+
 **Read any node** (`postflop_node`): by action line or Pio path.
 
     theta --json call postflop_node '{"handle":"pf1","line":"check, bet 50, call, Ah"}'
@@ -335,9 +359,20 @@ at the node, before and after):
   `fraction`, `remaining_s` and `partial` (the rows so far); a cancelled job returns the flops done. Reports are cached
   in the server's memory by spot and flops (`cached: true`; `refresh` solves again).
 
-**Save and load:** `save` on `postflop_solve`, or `postflop_save`, writes Pio's `.cfr` (strategies in 16 bits) and
-`<file>.theta.json` (the settings); an isomorphic spot is expanded to the full tree first. `postflop_load` reads it (`resolve: true` solves it again from the settings for
-the exact tree); `postflop_node` takes `file` instead of `handle`.
+**Save and load:** `save` on `postflop_solve`, or `postflop_save`, writes by the file's extension:
+- `.theta` (or no extension): theta's own save. The settings (board, ranges, sizes, rake, caps, payoffs) are inside
+  the file, and every regret and strategy sum and strategy lock of the (isomorphic) tree, compressed: `postflop_load`
+  gives back exactly the solved spot (same strategies, same game values) and can solve on. `"precision":
+  "strategy16"` keeps only the average strategies in 16 bits (several times smaller; for looking).
+- `.cfr`: Pio's format (strategies in 16 bits) and `<file>.theta.json` (the settings); an isomorphic spot is expanded
+  to the full tree first. Loading gives the strategies within 16/64800 per action (before 2026-12-14 a loaded `.cfr`
+  played every non-argmax action at about 50%; fixed).
+
+`postflop_load` reads either (`resolve: true` solves it again from the saved settings for the exact tree);
+`postflop_node` takes `file` instead of `handle`.
+
+    theta call postflop_save '{"handle":"pf1","save":"turn.theta"}'
+    theta call postflop_load '{"file":"turn.theta"}' 
 
 **Any Pio command** (`upi`): theta-upi's interpreter, in a new session or an open spot's (`handle`); `keep: true` keeps
 a new session open for later calls and `postflop_node`.
@@ -359,7 +394,7 @@ Accuracy: solves stop at a target exploitability: % of the pot under chip EV (ze
 equity under a tournament model (general-sum; each player's `gain` too). Known limits: Pio's own `set_icm` / `set_icm_point` UPI commands are not ported (use `equity`); saved `.cfr` files
 store 16-bit strategies and load only with the settings they were built with (theta's `.theta.json`, or the same UPI
 settings before `load_tree`); a `.cfr` does not record tournament payoffs or strategy locks (`resolve: true` rebuilds
-from the settings, payoffs included, not locks).
+from the settings, payoffs included, not locks). A `.theta` save records both.
 
 **Engine knobs** (theta-postflop, details in [crates/theta-postflop/README.md](../crates/theta-postflop/README.md)):
 threads (results do not depend on the count); 16-bit compression (half the memory, same speed and convergence); the
@@ -389,6 +424,10 @@ Operation `postflop_solve_multiway` takes that JSON (plus `cash`, a preset that 
     theta --json call postflop_solve_multiway @spot.json
     theta --json call postflop_solve_multiway '{"board":"Kc Qd 7h 4s 2c","pot":30,"players":[{"name":"A","stack":40,"range":"KK,QQ,AK,65s"},{"name":"B","stack":100,"range":"AA,KK,AK,KQ"},{"name":"C","stack":70,"range":"QQ,TT,AQ,KJ"}],"bets":{"bet":[50],"raise":[],"allin":true},"estimate_only":true}'
     cargo run --release -p theta-multiway --example solve -- spot.json        # the crate's own runner
+
+`bunching` takes section 9's forms (e.g. `{"default":"8max","in_pot":["CO","BTN","BB"],"depth_bb":100}`); multiway
+always uses the marginal model (each live hand weighted by the folded players' card removal; the interactions between
+the live hands' cards are left out, about 5-10 % of the effect), and the result reports `bunching`.
 
 A 3-way single-raised pot on the river (100bb, CO opens 2.5, BTN and BB call, SB folds; BB ante 1bb posted on top of
 the stack, so the pot is 9bb and everyone has 97.5bb behind; every player's full preflop range; file
@@ -476,6 +515,7 @@ same source as a range (`{"gtow": {...}}`, section 9):
 | Task | Operation (CLI) |
 |---|---|
 | Open a saved hand, sample more | `load` (`theta load`) |
+| Convert between `.hrcz` and `.theta` | `convert` (`theta convert`) |
 | Solve from a postflop decision of a saved hand | `subtree_from` (`theta subtree-from`) |
 | Hands filtered by EV edge, EV graph | `filter_by_edge`, `ev_graph` |
 | Line statistics (VPIP, c-bet, ...) by playing the solution | `line_stats` (`theta line-stats`), `line_stats_control` |
@@ -487,7 +527,20 @@ same source as a range (`{"gtow": {...}}`, section 9):
 | Rename, duplicate | `rename_hand`, `duplicate_hand` |
 | More postflop strategy data, other abstraction | `add_postflop_data`, `change_abstraction` |
 
-Reference: [solver reference](reference/solver.md) ("Save files", "Hand views and node commands") and
+**Save formats.** Every operation that reads a saved hand opens HRC's `.hrcz` / `.hrcv` and theta's `.theta` (told
+apart by content). Writing goes by the extension: `.hrcz` for HRC's format (HRC opens it), `.theta` or none for
+theta's. A `.theta` holds the same settings, tree and numbers, zstd-compressed in chunks with an index: about a
+quarter of the size (a 6-max 20bb Monte Carlo hand: 75 MB `.hrcz`, 18 MB `.theta`), read as fast, and a node is
+read without the rest (`load --node`, lazy views). `theta convert` converts either way; `.hrcz -> .theta -> .hrcz`
+gives back the identical file. `--precision strategy16` keeps only each bucket's average strategy in 16 bits (7 MB
+for that hand): for viewing; it cannot become a `.hrcz` again, and sampling more from it starts the regrets anew.
+
+    theta convert spot.hrcz spot.theta                      # operation `convert`
+    theta convert spot.theta spot.hrcz                      # back, for HRC
+    theta convert spot.hrcz spot-view.theta --precision strategy16
+    theta load spot.theta --node 120
+
+Reference: [solver reference](reference/solver.md) ("Save files", "theta's save format", "Hand views and node commands") and
 [structures, ranges and exports](reference/structures-ranges-exports.md).
 
 ## 13. Hand histories
@@ -658,7 +711,7 @@ Reference: [updates](reference/updates.md).
 
 | Message | Fix |
 |---|---|
-| `3wh.dat not found (looked in ...)` | only in a slim build (`--no-default-features`): set `THETA_DATA_DIR` to `crates/theta-core/data` of your checkout. Normal builds carry the data inside the program |
+| `3wh.tdat or 3wh.dat not found (looked in ...)` | only in a slim build (`--no-default-features`): set `THETA_DATA_DIR` to `crates/theta-core/data` of your checkout. Normal builds carry the data inside the program |
 | `invalid arguments: missing field ...` | check the operation in [operations.md](operations.md) |
 | `unknown operation` | `theta ops` lists the names |
 | a decision path is in `selection.missing` | use the action labels exactly as a result prints them |

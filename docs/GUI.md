@@ -46,6 +46,18 @@ Studio, Lab and the first postflop page. How to use the app: [USAGE.md §14](USA
   with per-combo data, a sortable per-combo table (weight, equity, EV, each action) narrowed by the pinned hand,
   both ranges, the solve's game values. Node lock: as is, overall frequencies (filled per combo by EV gain), one
   hand class's mix, unlock; then before/after game values.
+- **Study tools** (2026-12-14 evening): under the postflop grid a "Study this node" section with tabs (Summary,
+  Equity graph, Buckets, Hand categories; operation `postflop_study`); a click on a bucket, category or draw filters
+  the grid, the hand panel and the combo table to those combos (rebuilt per class from the combos). Quiz (`Q`) on
+  both pages: a dialog that deals hands, grades the choice and keeps a session score. Flop report dialog
+  (`postflop_report` as a job: estimate, progress per flop with the partial table, averages by texture as stacked
+  bars, click a flop to use it). Side by side (`V`): a second grid with another player's range, hover synchronised.
+  Combos display: each cell divided into its 4/6/12 combos, each with its own split. EV in cells: the hand's EV in
+  the bottom-right corner on a translucent chip of the page colour (readable on any action fill), only in big grids
+  (cells ≥ 46 px) and the Strategy display; it is skipped where it would touch the isolate-action % at the bottom
+  left. Study charts use two player colours (OOP blue `#2459c9` / dark `#5b8ae6`, IP orange `#c26a12` / dark
+  `#c97f2e`; checked for colour-blind separation and contrast), never the action colours; text stays in text
+  colours; the graph has a legend, direct labels, a crosshair and a tooltip.
 - **Ranges (range editor)**: paint and erase with a brush (100/75/50/25/custom), right-click a hand for its 4/6/12
   combos, suit filters (only ♠, no ♥, ♦♦ suited) on a hand or the range, rules (pairs, suited, offsuit,
   broadways, connectors, gappers, Ax, invert), top X% by the server's ranking with % and combos live, a text box
@@ -64,6 +76,10 @@ Studio, Lab and the first postflop page. How to use the app: [USAGE.md §14](USA
 - **GTO Wizard** (public help pages): the line as a horizontal breadcrumb; action totals that filter the grid
   when clicked (isolate); cell height by range weight; hover a hand for its combos; sortable combo table narrowed by
   the selected hand; numbers keys for actions; overall-frequency locks filled by EV order.
+- **GTO Wizard** (public pages, again): the equity graph (equity against share of range), equity buckets, hand
+  categories with strategy per category, range and nut advantage, the trainer's verdicts and EV loss, side-by-side
+  ranges, combo-level cells, flop reports by texture.
+- **PioSOLVER aggregate reports**: one tree solved on a weighted set of flops, first actions by texture.
 - **Deepsolver / Poker Academy**: one-click default trees (our size presets); before/after EV table after a lock.
 
 ## Testing, and what is not yet seen on screen
@@ -84,3 +100,11 @@ postflop spot column no longer breaks inside a hand ("KJo+"); help text uses "th
 bottom because focus moved to its text box: dialogs now focus without scrolling and open at the top), the
 frequency-lock dialog (fine), 1100 px (the 13-card deck overflowed the 260 px spot column: columns may shrink and the
 labels get smaller under 1200 px) and 820 px (the columns stack; fine). Not checked: the desktop app (Tauri).
+
+Study tools pass (2026-12-14 evening; `results/gui_study_2026-12-14/`, settings in its NOTES.md): EV in cells, the
+study tabs (summary, equity graph with hover, buckets and hand categories filtering the grid), the combos display,
+side by side (postflop, and preflop at a decision after an all-in), the quiz (postflop and preflop) and the flop
+report (in progress and done), light and dark at 1440 px. Found and fixed then: `postflop_node` leaves out per-hand
+and per-class EV and equity whenever a hand of the 1326 has no value (blocked by the board): the app now fills them
+from the players' 1326 rows (`enrichNode` in postflop.js); bucket names were blank; `[hidden]` lost to `display`
+rules (now `!important`); the legend under a study filter gives the filtered combos' frequencies.

@@ -985,13 +985,16 @@ dependencies = [
  "regex",
  "serde_json",
  "sha2",
+ "zstd",
 ]
 
 [[package]]
 name = "theta-data"
 version = "0.1.0"
 dependencies = [
+ "brotli-decompressor",
  "theta-core",
+ "zstd",
 ]
 
 [[package]]
@@ -1020,6 +1023,8 @@ dependencies = [
  "objc2-foundation",
  "objc2-metal",
  "rayon",
+ "serde_json",
+ "zstd",
 ]
 
 [[package]]
@@ -1037,9 +1042,11 @@ dependencies = [
 name = "theta-save"
 version = "0.1.0"
 dependencies = [
+ "rayon",
  "serde_json",
  "theta-core",
  "zip",
+ "zstd",
 ]
 
 [[package]]

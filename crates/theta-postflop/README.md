@@ -201,6 +201,70 @@ smallest legal raise rounded up, at most the cap rounded down); `min_bet` is the
 Sizes above the cap become the cap and equal sizes merge; an all-in stays (for the exact stack) only when the stack
 is within the cap.
 
+## Bunching
+
+The cards of the players who folded before the flop are not random (folded hands are weaker, so high cards stay in
+the deck a little more often). `src/bunching.rs` weights every terminal by the folded players' chance of holding
+none of its cards; `results/bunching_2026-12-14.md` has the measurements.
+
+```rust
+use theta_postflop::bunching::{default_folded, Bunching, BunchingMethod, Counting};
+// Folding ranges: 1326 weights each (suit-symmetric), in any order; or the default 8-max table (GTO Wizard
+// ChipEV trees, BB ante 1bb): BTN vs BB at 20bb -> U8 U7 LJ HJ CO (folded to them) and SB (facing the BTN open).
+let (folded, depth) = default_folded("8max", &["BTN", "BB"], 20.0)?;
+let ranges: Vec<Range> = folded.into_iter().map(|(_seat, r)| r).collect();
+let b = Bunching::new(&ranges, &game.cfg.board, BunchingMethod::Separable)?; // per flop; reusable
+game.set_bunching(&b)?;            // then iterate as usual; clear_bunching() removes it
+```
+
+- **Counting** (`Counting`): `W(D)`, the weighted number of ways the folded players hold pairwise-disjoint hands
+  that avoid the dead cards `D`, as postflop-solver's `BunchingData` (inclusion-exclusion over the folded cards,
+  combinatorial-number-system tables; copied with credit, AGPL), filled by deterministic "pull" loops. Exact up to
+  three folded players (1 s, 0.2 GB peak). More: `Sampled(n)` (default for the separable and marginal models,
+  `DEFAULT_SAMPLES` = 4 M accepted deals, about 1 s): every folded player is dealt a hand from its range and the
+  deal is kept when the hands are disjoint (HRC's method), and the frequencies of every set of up to four folded
+  cards are counted (64 fixed random streams: the same bits on every run); or `Groups(g)`: exact groups of at most
+  `g` players treated as independent (they may share a card). Against Monte Carlo with 6 folded players (BTN vs
+  BB, 400 six-card dead sets): sampling 0.0013 mean error, groups of three 0.0095, groups of one 0.015, for a
+  mean effect `|rho - 1|` of 0.137.
+- **Weights in the solver** (`BunchingMethod`), with `rho(D) = W(D) / W` of random folded hands (1 when the folding
+  ranges are random; chance nodes keep `1 / cards left`):
+  - `Separable` (default): `rho(B + h + g) ~ rho(B) q(h) q(g) (1 + sum K_xy)` over the cards `x` of one hand and
+    `y` of the other, from the weights of up to four dead cards. The terminal sweep keeps per-card accumulators
+    (`3 x 52` multiply-adds per opponent hand): about 5x the time per iteration of no bunching (river 5-7x, turn 5x), 2 tables of
+    hands + a 52 x 52 table per board (25 MB on a flop).
+  - `Marginal`: the same without the cross terms (`K = 0`): the ordinary sweep on reweighted reaches, about 1.2-1.5x
+    the time (flop ~1x). Within 0.002bb of `Separable` in every BTN vs BB solve measured: the choice for flop roots
+    and many-flop runs. What theta-multiway uses.
+  - `Exact`: a weight per hand pair and board from the 4-, 5- and 6-card tables: `O(hands^2)` per terminal (river
+    and turn about 100x the time of no bunching; river boards are stored strength-sorted, three contiguous dot
+    products per row) and `4 n_oop n_ip` bytes per board; refused over
+    `THETA_BUNCHING_EXACT_MB` (default 2048: river and turn roots fit, a flop root with full ranges does not).
+- **Checks**: `bunching::tests` (tables against brute-force enumeration up to six dead cards and three players;
+  river check-down EV against the definition; random folding ranges give the unbunched solve; separable against
+  exact), `theta-check --bin bunching_check` against postflop-solver's `BunchingData` on its river and turn spots:
+  with no bets (the weights alone) theta's `Exact` gives postflop-solver's per-hand EVs to 0.000 % of the pot,
+  `Separable` to 0.001 %, `Marginal` to 0.015 % (effect: 0.03-0.21 % of the pot for 1-3 folded players); solved
+  with bets, every method is within both exploitabilities.
+- Default (no bunching): the fast walk is unchanged (one board mask carried in `Pay`), same bits. With bunching
+  `ev`, `hand_evs` and `exploitability` answer on the fast walk, and `exploitability` measures against the EV sum
+  (the per-street weights of the approximate models need not sum to exactly the pot). The Pio walks and
+  `iterate_reference` ignore bunching; the GPU prototype does not support it.
+- `bunching::estimate_game(folded, method, hands, board_len)` gives tables, weight bytes, the time factor and an
+  `Exact` refusal before building; `Bunching::estimate` the tables alone. The default 8-max table is
+  `data/bunching_8max.txt` (10-100bb; regenerate with theta-library's example `bunching_folds`).
+
+## Saving
+
+`save::save(game, settings_json, writer, options)` writes theta's native save (`.theta`, header flag 1): the
+caller's settings (what rebuilds the same `Game`), then every decision in depth-first order with its path and its
+regrets and strategy sums (or the 16-bit packed storage of a compressed game; `Precision::Strategy16` keeps only the
+average strategies), the lock flag and any strategy lock, zstd-compressed in chunks with an index.
+`save::install(game, reader)` puts a file's numbers into a game built from those settings with the same
+isomorphism (every decision's shape is checked); `save::Index` reads single decisions without the rest. An
+isomorphic tree is stored as built. theta-api's `postflop_save` / `postflop_load` use it for `.theta` paths; Pio's
+`.cfr` (theta-upi `dump_tree` / `load_tree`) stays for Pio. Format: docs/reference/solver.md, "theta's save format".
+
 ## Accuracy and limits
 
 - Exploitability is in chips per hand pair (`exploitability().0`; divide by `cfg.pot` for % of pot): the mean gain

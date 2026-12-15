@@ -10,6 +10,13 @@
 //!     theta-data convert 2wh.dat out.npy   HRC's doubles to counts
 //!     theta-data compare a.npy b.npy       are two count tables equal?
 //!     theta-data info file.npy             shape and totals
+//!     theta-data native in out.tdat [hrc.dat] [level]
+//!                                          theta's table file (counts + HRC's corrections): `in` is HRC's
+//!                                          .dat or a .npy of counts; with a .npy, `hrc.dat` gives the corrections
+//!     theta-data verify file.tdat hrc.dat  every entry bit for bit, both modes
+//!     theta-data native-abs in.dat.br out_dir [level]
+//!                                          an HRC abstraction as a theta file (same name, .tdat)
+//!     theta-data verify-abs a.tdat b.dat.br every bucket equal
 //!
 //! Files are NumPy `.npy` arrays of unsigned 32-bit integers, shape
 //! `(records, outcomes)`: `numpy.load("2wh.npy")` reads them directly.
@@ -19,7 +26,9 @@ mod eval;
 mod npy;
 
 use eval::Evaluator;
+use theta_core::abstraction::{load_precomputed, Descriptor};
 use theta_core::hands::{class_of_cards, class_weight, NUM_CLASSES};
+use theta_core::native::{self, equity::Counts};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
@@ -311,6 +320,202 @@ fn run(args: &[String]) -> Result<(), String> {
             println!("{} records of {outcomes} outcomes; sum of counts {total}", table.len() / outcomes);
             println!("all (deal, board) combinations for {} players: {all}", if outcomes == 3 { 2 } else { 3 });
             Ok(())
+        }
+        "native" => {
+            let input = arg(1)?;
+            let level: i32 = args.get(4).map_or(Ok(19), |l| l.parse()).map_err(|_| "level: a number")?;
+            let table = if input.ends_with(".npy") {
+                let counts = npy::read(input)?;
+                let outcomes = outcomes_of(counts.len())?;
+                let ulps = match args.get(3) {
+                    Some(hrc) => {
+                        let hrc = Counts::from_hrc(&std::fs::read(hrc).map_err(|e| format!("{hrc}: {e}"))?)?;
+                        if hrc.counts != counts {
+                            return Err("the counts differ from the HRC file's".into());
+                        }
+                        Some(hrc.ulps)
+                    }
+                    None => None,
+                };
+                Counts::from_counts(outcomes, counts, ulps)?
+            } else {
+                Counts::from_hrc(&std::fs::read(input).map_err(|e| format!("{input}: {e}"))?)?
+            };
+            let started = std::time::Instant::now();
+            let bytes = table.to_bytes(level);
+            let ms = started.elapsed().as_millis();
+            std::fs::write(arg(2)?, &bytes).map_err(|e| format!("{}: {e}", arg(2).unwrap()))?;
+            let off = table.ulps.iter().filter(|&&u| u != 0).count();
+            println!("wrote {}: {} bytes (zstd level {level}, {ms} ms); {off} of {} entries differ from HRC by one ulp", arg(2)?, bytes.len(), table.counts.len());
+            for (tag, stored, raw, filter) in native::equity::section_sizes(&bytes)? {
+                println!("  {tag}: {stored} bytes stored, {raw} raw, filter {filter}");
+            }
+            Ok(())
+        }
+        "verify" => {
+            let started = std::time::Instant::now();
+            let table = Counts::from_bytes(&std::fs::read(arg(1)?).map_err(|e| format!("{}: {e}", arg(1).unwrap()))?)?;
+            let decoded = started.elapsed();
+            let hrc_bytes = std::fs::read(arg(2)?).map_err(|e| format!("{}: {e}", arg(2).unwrap()))?;
+            let hrc = table.doubles(true);
+            let own = table.doubles(false);
+            let mut differ = 0usize;
+            for (i, b) in hrc_bytes.chunks_exact(8).enumerate() {
+                if hrc.get(i).map(|d| d.to_bits()) != Some(u64::from_le_bytes(b.try_into().unwrap())) {
+                    differ += 1;
+                }
+            }
+            let t = table.total as f64;
+            let own_ok = own.iter().zip(&table.counts).all(|(&d, &c)| d == c as f64 / t);
+            println!("{} entries; decoded in {:.1} ms; HRC mode: {differ} differ from {}; theta mode: count / total {}",
+                     hrc.len(), decoded.as_secs_f64() * 1e3, arg(2)?, if own_ok { "exact" } else { "WRONG" });
+            if differ == 0 && own_ok && hrc.len() * 8 == hrc_bytes.len() { Ok(()) } else { Err("not bit-exact".into()) }
+        }
+        "native-abs" => {
+            let input = arg(1)?;
+            let level: i32 = args.get(3).map_or(Ok(19), |l| l.parse()).map_err(|_| "level: a number")?;
+            let d = Descriptor::from_path(std::path::Path::new(input)).ok_or("not an abstraction file name")?;
+            let file = std::fs::File::open(input).map_err(|e| format!("{input}: {e}"))?;
+            let started = std::time::Instant::now();
+            let a = load_precomputed(brotli_decompressor::Decompressor::new(file, 1 << 16), d.street, Some(&d.id))?;
+            let read_ms = started.elapsed().as_millis();
+            let info = native::buckets::BucketsInfo { name: d.name.clone(), street: d.street, buckets: d.buckets, id: d.id.clone() };
+            let started = std::time::Instant::now();
+            let bytes = native::buckets::to_bytes(&info, a.table(), level)?;
+            let out = std::path::Path::new(arg(2)?).join(format!("{}.{}.{}.{}.tdat", d.name, d.buckets, d.street, d.id));
+            std::fs::write(&out, &bytes).map_err(|e| format!("{}: {e}", out.display()))?;
+            let s = native::Container::parse(&bytes)?;
+            let sec = s.section(b"BKTS")?;
+            println!("{}: {} -> {} bytes (filter {}, width {}; brotli read {read_ms} ms, zstd {level} write {} ms)",
+                     out.display(), std::fs::metadata(input).map(|m| m.len()).unwrap_or(0), bytes.len(), sec.filter, sec.width,
+                     started.elapsed().as_millis());
+            Ok(())
+        }
+        "load-old" | "load-new" => {
+            // One load as the program does it, for timing and peak memory (/usr/bin/time -l):
+            // load-old 3wh.dat.br (HRC's doubles, brotli), load-new 3wh.tdat (theta's counts, zstd).
+            let t = std::time::Instant::now();
+            let bytes = std::fs::read(arg(1)?).map_err(|e| e.to_string())?;
+            let doubles: Vec<f64> = if arg(0)? == "load-old" {
+                use std::io::Read;
+                let mut out = Vec::new();
+                brotli_decompressor::Decompressor::new(&bytes[..], 1 << 16).read_to_end(&mut out).map_err(|e| e.to_string())?;
+                out.chunks_exact(8).map(|b| f64::from_le_bytes(b.try_into().unwrap())).collect()
+            } else {
+                Counts::from_bytes(&bytes)?.doubles(args.get(2).is_some_and(|m| m == "hrc"))
+            };
+            println!("{}: {} doubles in {:.1} ms", arg(0)?, doubles.len(), t.elapsed().as_secs_f64() * 1e3);
+            Ok(())
+        }
+        "bench" => {
+            // theta-data bench 3wh.tdat 3wh.dat.br: load times of the two forms.
+            let t = std::time::Instant::now();
+            let bytes = std::fs::read(arg(1)?).map_err(|e| e.to_string())?;
+            let read = t.elapsed();
+            let t = std::time::Instant::now();
+            let file = native::Container::parse(&bytes)?;
+            let raw = file.section(b"CNTS")?.raw()?;
+            let zstd_ms = t.elapsed();
+            if let Ok(dump) = std::env::var("THETA_DATA_DUMP") {
+                std::fs::write(dump, &raw).map_err(|e| e.to_string())?;
+            }
+            let t = std::time::Instant::now();
+            let _ = native::from_planes(&raw, 4);
+            let planes_ms = t.elapsed();
+            let t = std::time::Instant::now();
+            let table = Counts::from_bytes(&bytes)?;
+            let all = t.elapsed();
+            let t = std::time::Instant::now();
+            let d = table.doubles(true);
+            let dbl = t.elapsed();
+            println!("theta: read {read:?}, zstd CNTS {zstd_ms:?}, planes {planes_ms:?}, whole decode {all:?}, doubles {dbl:?} ({})", d.len());
+            if let Some(br) = args.get(2) {
+                use std::io::Read;
+                let t = std::time::Instant::now();
+                let compressed = std::fs::read(br).map_err(|e| e.to_string())?;
+                let mut out = Vec::new();
+                brotli_decompressor::Decompressor::new(&compressed[..], 1 << 16).read_to_end(&mut out).map_err(|e| e.to_string())?;
+                let v: Vec<f64> = out.chunks_exact(8).map(|b| f64::from_le_bytes(b.try_into().unwrap())).collect();
+                println!("hrc brotli: {:?} ({} doubles)", t.elapsed(), v.len());
+            }
+            if let Some(level) = args.get(3) {
+                // Layout experiments at a given level: per-outcome columns, then byte planes.
+                let level: i32 = level.parse().unwrap();
+                let o = table.outcomes;
+                let n = table.counts.len() / o;
+                let mut cols = Vec::with_capacity(table.counts.len());
+                for k in 0..o { for r in 0..n { cols.push(table.counts[r * o + k]); } }
+                let le = |v: &[u32]| -> Vec<u8> { v.iter().flat_map(|x| x.to_le_bytes()).collect() };
+                for (name, raw) in [("rows+planes", native::to_planes(&le(&table.counts), 4)), ("columns+planes", native::to_planes(&le(&cols), 4)), ("rows", le(&table.counts)), ("columns", le(&cols))] {
+                    let t = std::time::Instant::now();
+                    let c = native::compress(&raw, level);
+                    let ct = t.elapsed();
+                    let t = std::time::Instant::now();
+                    let _ = zstd::bulk::decompress(&c, raw.len()).unwrap();
+                    println!("{name}: zstd {level}: {} bytes, compress {ct:?}, decompress {:?}", c.len(), t.elapsed());
+                }
+            }
+            Ok(())
+        }
+        "abs-bench" => {
+            // theta-data abs-bench file.dat.br level: sizes of layouts of one abstraction.
+            let input = arg(1)?;
+            let level: i32 = arg(2)?.parse().map_err(|_| "level")?;
+            let d = Descriptor::from_path(std::path::Path::new(input)).ok_or("not an abstraction file name")?;
+            let file = std::fs::File::open(input).map_err(|e| format!("{input}: {e}"))?;
+            let a = load_precomputed(brotli_decompressor::Decompressor::new(file, 1 << 16), d.street, Some(&d.id))?;
+            let table = a.table();
+            let boards = theta_core::abstraction::iso::canonical_boards(d.street);
+            let cards = &theta_core::hands::combos().cards;
+            let mut plain = Vec::new();
+            let mut prev_board = Vec::new();
+            let mut prev_combo = Vec::new();
+            let mut full_xor = Vec::new();
+            for (bi, (&board, row)) in boards.iter().zip(table.chunks_exact(1326)).enumerate() {
+                let mut last = 0i32;
+                for (c, &b) in row.iter().enumerate() {
+                    let up = if bi > 0 { table[(bi - 1) * 1326 + c] } else { -1 };
+                    full_xor.push((b as u16) ^ (up as u16));
+                    if cards[c] & board == 0 {
+                        plain.push(b as u16);
+                        prev_board.push(((b as i32 - up.max(0) as i32) as i16) as u16);
+                        prev_combo.push(((b as i32 - last) as i16) as u16);
+                        last = b as i32;
+                    }
+                }
+            }
+            let le = |v: &[u16]| -> Vec<u8> { v.iter().flat_map(|x| x.to_le_bytes()).collect() };
+            let bits = 32 - (d.buckets as u32 - 1).leading_zeros();
+            for (name, raw) in [
+                ("u16", le(&plain)),
+                ("u16 planes", native::to_planes(&le(&plain), 2)),
+                ("bits", native::pack_bits(plain.iter().map(|&v| v as u32), bits)),
+                ("delta prev board", le(&prev_board)),
+                ("delta prev board planes", native::to_planes(&le(&prev_board), 2)),
+                ("delta prev combo planes", native::to_planes(&le(&prev_combo), 2)),
+                ("full xor prev board planes", native::to_planes(&le(&full_xor), 2)),
+            ] {
+                let t = std::time::Instant::now();
+                let c = native::compress(&raw, level);
+                let ct = t.elapsed();
+                let t = std::time::Instant::now();
+                let _ = zstd::bulk::decompress(&c, raw.len()).unwrap();
+                println!("{name}: {} bytes (brotli {}), compress {ct:?}, decompress {:?}", c.len(), std::fs::metadata(input).unwrap().len(), t.elapsed());
+            }
+            Ok(())
+        }
+        "verify-abs" => {
+            let started = std::time::Instant::now();
+            let (info, table) = native::buckets::table(&std::fs::read(arg(1)?).map_err(|e| format!("{}: {e}", arg(1).unwrap()))?)?;
+            let native_ms = started.elapsed().as_secs_f64() * 1e3;
+            let started = std::time::Instant::now();
+            let file = std::fs::File::open(arg(2)?).map_err(|e| format!("{}: {e}", arg(2).unwrap()))?;
+            let a = load_precomputed(brotli_decompressor::Decompressor::new(file, 1 << 16), info.street, Some(&info.id))?;
+            let hrc_ms = started.elapsed().as_secs_f64() * 1e3;
+            let same = a.table() == &table[..];
+            println!("{}: street {} buckets {}: {} (load: theta {native_ms:.0} ms, HRC brotli + SHA-256 {hrc_ms:.0} ms)",
+                     arg(1)?, info.street, info.buckets, if same { "identical" } else { "DIFFERENT" });
+            if same { Ok(()) } else { Err("the tables differ".into()) }
         }
         other => Err(format!("unknown command {other}; see the top of main.rs")),
     }

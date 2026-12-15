@@ -4,8 +4,9 @@
 //! The engine is theta-postflop's DCFR solver behind theta-upi's Pio command interpreter
 //! (`engine.rs`, the only file that talks to it). A solved spot stays in memory under a
 //! handle (`"pf1"`, or a name given to `postflop_solve`) until `postflop_close`, so an agent
-//! or the GUI can solve once and ask many questions; `save` writes Pio's `.cfr` file plus a
-//! `<file>.theta.json` with the settings, which `postflop_load` reads back.
+//! or the GUI can solve once and ask many questions; `save` writes theta's `.theta` file (settings
+//! and every number, theta_postflop::save) or Pio's `.cfr` file plus a `<file>.theta.json` with the
+//! settings, which `postflop_load` reads back.
 //!
 //! Players: 0 = OOP (acts first on every street), 1 = IP. Amounts are chips. A hand's EV is
 //! Pio's `calc_ev`: the chips it ends the hand with from the pot, minus the chips it puts in
@@ -384,6 +385,10 @@ fn bet_commands(bets: &Option<Value>, board_cards: usize) -> Result<Vec<String>,
 #[derive(Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 struct SolveArgs {
+    /// Build the tree (with payoffs, rake, caps) and stop before solving: `postflop_load` of a
+    /// native save installs the file's numbers into it.
+    #[serde(skip)]
+    build_only: bool,
     board: String,
     pot: f64,
     stack: f64,
@@ -427,6 +432,9 @@ struct SolveArgs {
     equity: Option<Value>,
     #[serde(default)]
     table: Option<icm::TableArgs>,
+    /// The bunching effect (`postflop_bunching`): folded players' ranges and the model.
+    #[serde(default)]
+    bunching: Option<Value>,
 }
 
 /// Rake as `nash` takes it (`equity.rake`): a share of the pot up to a cap per hand. In a postflop
@@ -508,6 +516,7 @@ pub(crate) fn solve_schema() -> Value {
                                     "max_raises_per_street": {"type": "integer", "description": "Raises after the opening bet on each street."},
                                     "bet_increment": {"type": "number", "description": "Bet and raise totals are multiples of this, in chips."},
                                     "min_bet": {"type": "number", "description": "Smallest bet and raise increment, in chips."}}},
+            "bunching": crate::postflop_bunching::schema(),
             "cash": {"type": "string", "description": "A live cash game preset (cash.rs; as nash --cash): fills rake and caps where not given. Presets: wa-1-3, wa-3-5-10 (Washington: $300 max bet, bet + 3 raises, 10% rake capped)."},
             "accuracy": {"type": "number", "default": 0.5, "description": "Stop when exploitability is at most this % of the pot."},
             "max_iterations": {"type": "integer", "default": 1000, "description": "Stop after this many iterations."},
@@ -519,7 +528,7 @@ pub(crate) fn solve_schema() -> Value {
                           "description": "theta: theta's fast DCFR kernel (the default; tournament payoffs and strategy locks work with it). The others: PioSOLVER's algorithms as theta-upi emulates them (set_algorithm, solved with go): what the theta-upi program computes."},
             "isomorphic": {"type": "boolean", "default": true,
                            "description": "With algorithm theta: build the suit-isomorphic tree (a turn or river card whose suit is interchangeable with a lower one, same board ranks and symmetric ranges, is not built; it is read through its twin with the suits swapped). Same results as the full tree; a monotone flop needs about a third of the memory, a two-tone flop about 60 %, a rainbow flop the same. Node queries keep the reduced tree; a lock on one runout or one that treats suits differently, save and upi build the full tree first. false: the full tree from the start."},
-            "save": {"type": "string", "description": "Also save the solved tree to this .cfr file (and its settings to <file>.theta.json)."},
+            "save": {"type": "string", "description": "Also save the solved tree to this file: .theta (or no extension) for theta's exact native save, .cfr for Pio's format (settings to <file>.theta.json)."},
             "handle": {"type": "string", "description": "Name to keep the solved spot under (default pf1, pf2, ...); an open spot with that name is replaced."},
             "hands": {"type": "boolean", "default": false, "description": "Include every hand's strategy and EV at the root."},
             "equity": icm::schema(),
@@ -568,6 +577,10 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     if payoffs.is_some() && !fast {
         return Err("tournament payoffs (icm, mtt_icm, fgs, bounties, satellites) need algorithm \"theta\" (the default)".into());
     }
+    let bunching = a.bunching.as_ref().filter(|b| !b.is_null());
+    if bunching.is_some() && !fast {
+        return Err("bunching needs algorithm \"theta\" (the default): the Pio walks do not model it".into());
+    }
     let threads = a.threads.unwrap_or(0) as usize;
     let accuracy = a.accuracy.unwrap_or(0.5);
     let mut e = Engine::new();
@@ -607,7 +620,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     let need_mb = need_bytes as f64 / 1e6;
     let max_iterations = a.max_iterations.unwrap_or(1000);
     let iterations = (est.iterations as u64).min(max_iterations).max(1);
-    let estimate = json!({
+    let mut estimate = json!({
         "memory_bytes": need_bytes, "memory_bytes_compressed": if isomorphic { est.bytes_isomorphic_compressed } else { est.bytes_compressed },
         "isomorphic": isomorphic, "memory_bytes_full_tree": est.bytes_uncompressed,
         "available_memory": available_mb.map(|m| (m * 1048576.0) as u64), "ram_bytes": est.ram_bytes,
@@ -622,6 +635,10 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
                    iterations to the target from the theta-check spots (river 80, turn 120, flop 240 at 0.3% of the pot); \
                    +-50% on time, more on a loaded machine",
     });
+    if let Some(b) = bunching {
+        let cards = board.split_whitespace().collect::<String>().len() / 2;
+        estimate["bunching"] = crate::postflop_bunching::estimate(b, est.hands, cards)?;
+    }
     if a.estimate_only {
         return Ok((Spot { engine: e, pot: a.pot, stack: a.stack, board, hands, classes, spec: spec_of(a), results: Results::default(),
                           iterations: 0, locked: vec![], fast, threads, general: false, gaps: [0.0; 2], scale: a.pot },
@@ -670,6 +687,16 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
             return Err(format!("equity: {err}"));
         }
     }
+    if let Some(b) = bunching {
+        let (tables, mut info) = crate::postflop_bunching::build(b, &a.board, false)?;
+        e.set_bunching(&tables)?;
+        if let (Some(i), Some(m)) = (info.as_object_mut(), estimate["bunching"].as_object()) {
+            for (k, v) in m {
+                i.entry(k.clone()).or_insert(v.clone());
+            }
+        }
+        estimate["bunching"] = info;
+    }
     drop(_building);
     crate::control::building_done();
     let mut spot = Spot {
@@ -692,6 +719,9 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
             None => a.pot,
         },
     };
+    if a.build_only {
+        return Ok((spot, json!({"estimate": estimate})));
+    }
     let run = run_solver_with(&mut spot, accuracy, max_iterations, a.check_every, handle_hint, Some(estimate))?;
     let tree = json!({"nodes": nodes, "memory_mb": memory_mb, "isomorphic": spot.engine.is_isomorphic().unwrap_or(false)});
     Ok((spot, json!({"tree": tree, "run": run, "warnings": Vec::<String>::new()})))
@@ -755,6 +785,7 @@ fn spec_of(a: &SolveArgs) -> Value {
     opt(m, "isomorphic", json!(a.isomorphic));
     opt(m, "equity", json!(a.equity));
     opt(m, "table", json!(a.table));
+    opt(m, "bunching", json!(a.bunching));
     v
 }
 
@@ -884,7 +915,7 @@ pub(crate) fn solve(args: &Value) -> Result<Output, String> {
     }
     let mut saved = Value::Null;
     if let Some(path) = &a.save {
-        saved = save_spot(&mut spot, path)?;
+        saved = save_spot(&mut spot, path, false)?;
     }
     let root = node_report(&mut spot, "r:0", vec![], a.hands)?;
     let mut out = results_json(&spot);
@@ -1146,8 +1177,10 @@ fn node_report(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: boo
                 return Err(format!("show_strategy {path}: {} rows for {} actions", strat.len(), children.len()));
             }
             let range: Vec<f64> = serde_json::from_value(players[p]["range"].clone()).unwrap_or_default();
-            let ev: Option<Vec<f64>> = serde_json::from_value(players[p]["hand_ev"].clone()).ok().flatten();
-            let eq: Option<Vec<f64>> = serde_json::from_value(players[p]["hand_equity"].clone()).ok().flatten();
+            // Rows hold null for combos the board blocks: read those as NaN (mean() skips them).
+            let nums = |v: &Value| -> Option<Vec<f64>> { v.as_array().map(|a| a.iter().map(|x| x.as_f64().unwrap_or(f64::NAN)).collect()) };
+            let ev: Option<Vec<f64>> = nums(&players[p]["hand_ev"]);
+            let eq: Option<Vec<f64>> = nums(&players[p]["hand_equity"]);
             // EV of each hand after each action: calc_ev of the player to act at the child.
             let action_ev: Vec<Option<Vec<f64>>> = children
                 .iter()
@@ -1670,13 +1703,30 @@ fn sidecar(path: &str) -> String {
     format!("{path}.theta.json")
 }
 
-fn save_spot(spot: &mut Spot, path: &str) -> Result<Value, String> {
-    spot.engine.cmd(&format!("dump_tree {path}")).map_err(|e| format!("saving {path}: {e}"))?;
+/// Whether a save path asks for theta's native format: `.theta` or no extension (Pio's `.cfr` otherwise).
+fn native_path(path: &str) -> bool {
+    theta_save::native::wants_theta(path)
+}
+
+fn save_spot(spot: &mut Spot, path: &str, strategy16: bool) -> Result<Value, String> {
     let meta = json!({
         "format": "theta postflop 1", "spot": spot.spec, "pot": spot.pot, "stack": spot.stack, "board": spot.board,
         "iterations": spot.iterations, "results": {"ev": spot.results.ev, "mes": spot.results.mes, "exploitability": spot.results.exploitability},
         "locked": spot.locked,
     });
+    if native_path(path) {
+        // The settings travel inside the file; no sidecar.
+        if !spot.spec.is_object() {
+            return Err("only a spot solved by theta (postflop_solve) can be saved as .theta; save it as .cfr".into());
+        }
+        spot.engine.save_native(path, &meta.to_string(), strategy16).map_err(|e| format!("saving {path}: {e}"))?;
+        let bytes = std::fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+        return Ok(json!({"file": path, "format": "theta", "precision": if strategy16 { "strategy16" } else { "f32" }, "bytes": bytes}));
+    }
+    if strategy16 {
+        return Err("precision applies to .theta files; a .cfr always has 16-bit strategies".into());
+    }
+    spot.engine.cmd(&format!("dump_tree {path}")).map_err(|e| format!("saving {path}: {e}"))?;
     std::fs::write(sidecar(path), serde_json::to_string_pretty(&meta).unwrap()).map_err(|e| format!("writing {}: {e}", sidecar(path)))?;
     Ok(json!({"file": path, "settings": sidecar(path)}))
 }
@@ -1697,7 +1747,34 @@ fn read_params(e: &mut Engine) -> Result<(f64, f64, String), String> {
     Ok((pot, stack, board))
 }
 
+/// A native save (`.theta`): the tree is built from the settings in the file, then the file's
+/// numbers are put in (exact with precision f32), or with `resolve_again` solved anew.
+fn load_native(path: &str, resolve_again: bool) -> Result<Spot, String> {
+    let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| format!("{path}: {e}"))?);
+    let index = theta_upi::theta_postflop::save::Index::read(&mut file).map_err(|e| format!("{path}: {e}"))?;
+    let meta = index.settings().clone();
+    let mut spec = meta["spot"].clone();
+    if resolve_again {
+        spec["max_iterations"] = meta["iterations"].clone();
+        spec["accuracy"] = json!(0);
+        let a: SolveArgs = crate::parse(&spec)?;
+        return Ok(build_and_solve(&a, None)?.0);
+    }
+    let mut a: SolveArgs = crate::parse(&spec)?;
+    a.build_only = true;
+    a.isomorphic = Some(index.meta["isomorphic"].as_bool().unwrap_or(true));
+    let (mut spot, _) = build_and_solve(&a, None)?;
+    spot.engine.load_native(path).map_err(|e| format!("loading {path}: {e}"))?;
+    spot.iterations = meta["iterations"].as_u64().unwrap_or(0);
+    spot.locked = serde_json::from_value(meta["locked"].clone()).unwrap_or_default();
+    spot.results = spot_results(&mut spot)?;
+    Ok(spot)
+}
+
 fn load_spot(path: &str, resolve_again: bool) -> Result<Spot, String> {
+    if theta_save::native::is_theta_file(path) {
+        return load_native(path, resolve_again);
+    }
     let meta: Option<Value> = std::fs::read_to_string(sidecar(path)).ok().and_then(|t| serde_json::from_str(&t).ok());
     if resolve_again {
         let meta = meta.ok_or_else(|| format!("{} is missing: only a tree saved by theta can be solved again", sidecar(path)))?;
@@ -1735,12 +1812,15 @@ fn load_spot(path: &str, resolve_again: bool) -> Result<Spot, String> {
 struct SaveArgs {
     handle: String,
     save: String,
+    #[serde(default)]
+    precision: Option<String>,
 }
 
 pub(crate) fn save_schema() -> Value {
     json!({"type": "object", "additionalProperties": false, "required": ["handle", "save"], "properties": {
         "handle": {"type": "string"},
-        "save": {"type": "string", "description": "The .cfr file to write (Pio's format, 16-bit strategies); the settings go to <file>.theta.json."},
+        "save": {"type": "string", "description": "The file to write: .theta (or no extension) for theta's own format (settings, every regret and strategy sum, locks; compressed, exact on load), or .cfr for Pio's format (16-bit strategies; the settings go to <file>.theta.json)."},
+        "precision": {"type": "string", "enum": ["f32", "strategy16"], "description": "For .theta: f32 (default, exact) or strategy16 (average strategies in 16 bits, smaller, for viewing)."},
     }})
 }
 
@@ -1748,7 +1828,12 @@ pub(crate) fn save(args: &Value) -> Result<Output, String> {
     let a: SaveArgs = crate::parse(args)?;
     let spot = get(&a.handle)?;
     let mut spot = spot.lock().unwrap();
-    let saved = save_spot(&mut spot, &a.save)?;
+    let strategy16 = match a.precision.as_deref() {
+        None | Some("f32") => false,
+        Some("strategy16") => true,
+        Some(other) => return Err(format!("precision {other:?}: f32 or strategy16")),
+    };
+    let saved = save_spot(&mut spot, &a.save, strategy16)?;
     Ok(Output { text: format!("saved {} to {}", a.handle, a.save), json: saved })
 }
 
@@ -1766,9 +1851,9 @@ struct LoadArgs {
 
 pub(crate) fn load_schema() -> Value {
     json!({"type": "object", "additionalProperties": false, "required": ["file"], "properties": {
-        "file": {"type": "string", "description": "A .cfr file (saved by theta or Pio-compatible)."},
+        "file": {"type": "string", "description": "A .theta file (theta's postflop save) or a .cfr file (saved by theta or Pio-compatible)."},
         "handle": {"type": "string", "description": "Name to keep it under (default pf1, pf2, ...)."},
-        "resolve": {"type": "boolean", "default": false, "description": "Instead of reading the 16-bit strategies, solve the spot again from the settings in <file>.theta.json for the same number of iterations: the exact tree that was saved."},
+        "resolve": {"type": "boolean", "default": false, "description": "Instead of reading the saved strategies, solve the spot again from the saved settings (in a .theta file, or <file>.theta.json beside a .cfr) for the same number of iterations."},
         "hands": {"type": "boolean", "default": false},
     }})
 }
@@ -1961,6 +2046,7 @@ pub(crate) fn multiway_schema() -> Value {
             "caps": {"type": "object", "description": "max_bet, max_bet_total, max_raises_per_street, bet_increment, min_bet."},
             "rake": {"type": "object", "description": "{fraction, cap}"},
             "cash": {"type": "string", "description": "A cash preset (wa-1-3, wa-3-5-10): fills rake and caps."},
+            "bunching": {"type": "object", "description": "The bunching effect, as postflop_solve's bunching (folded | default with in_pot and depth_bb | from_gtow; counting). Always the marginal model (each hand's weight; no cross terms between the live hands)."},
             "equity": {"type": "object", "description": "As nash's equity: chip_ev, icm, mtt_icm, fgs, with bounty."},
             "others": {"type": "array", "items": {"type": "number"}, "description": "Stacks of the other seats (ICM)."},
             "iterations": {"type": "integer", "default": 1000}, "target_exploitability": {"type": "number", "default": 0.3},
@@ -1983,7 +2069,22 @@ pub(crate) fn multiway(args: &Value) -> Result<Output, String> {
     }
     let mut a = with_cash(args)?;
     a.as_object_mut().unwrap().remove("cash");
-    let out = theta_multiway::solve(a)?;
+    let bunching = a.as_object_mut().unwrap().remove("bunching").filter(|b| !b.is_null());
+    let out = match bunching {
+        None => theta_multiway::solve(a)?,
+        Some(b) => {
+            let board = a["board"].as_str().ok_or("board: a string")?.to_string();
+            let (tables, info) = crate::postflop_bunching::build(&b, &board, true)?;
+            let k = tables.folded();
+            let setup = move |g: &mut theta_multiway::Game| -> Result<(), String> {
+                g.set_bunching(k, &|m| tables.rho_mask(m));
+                Ok(())
+            };
+            let mut out = theta_multiway::solve_with(a, Some(&setup))?;
+            out["bunching"] = info;
+            out
+        }
+    };
     let text = serde_json::to_string_pretty(&out).unwrap_or_default();
     Ok(Output { json: out, text })
 }

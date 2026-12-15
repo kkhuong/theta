@@ -99,12 +99,7 @@ fn read_back(solver: &mut McSolver) -> Result<(), String> {
 
 /// The text of `settings.json` in a save file.
 fn settings_text_of(path: &str) -> Option<String> {
-    use std::io::Read;
-    let file = std::fs::File::open(path).ok()?;
-    let mut zip = zip::ZipArchive::new(std::io::BufReader::new(file)).ok()?;
-    let mut text = String::new();
-    zip.by_name("settings.json").ok()?.read_to_string(&mut text).ok()?;
-    Some(text)
+    theta_save::native::settings_text_of_file(path).ok()
 }
 
 /// Reads a complete save into a hand.

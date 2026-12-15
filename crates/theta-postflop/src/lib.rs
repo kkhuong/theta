@@ -3,6 +3,7 @@
 
 mod avx_approx;
 
+pub mod bunching;
 pub mod cards;
 pub mod equity;
 pub mod estimate;
@@ -14,6 +15,7 @@ pub mod gpu;
 pub mod iso;
 pub mod pio_mem;
 pub mod range;
+pub mod save;
 pub mod solver;
 pub mod tree;
 

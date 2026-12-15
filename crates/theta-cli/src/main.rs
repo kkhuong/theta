@@ -102,7 +102,7 @@ enum Command {
         #[arg(long, num_args = 2, value_names = ["NAME", "RANGE"])]
         add: Vec<String>,
     },
-    /// Open a .hrcz file saved by HRC or by `nash --save`.
+    /// Open a .hrcz or .theta file saved by HRC or by `nash --save`.
     Load {
         file: String,
         /// Deals to sample on top of what the file has.
@@ -135,6 +135,17 @@ enum Command {
         node: Option<usize>,
         #[command(flatten)]
         more: MoreArgs,
+    },
+    /// Convert a saved hand between HRC's .hrcz and theta's .theta (the output's extension decides).
+    Convert {
+        input: String,
+        output: String,
+        /// For .theta: f32 (lossless, default) or strategy16 (average strategies in 16 bits, for viewing).
+        #[arg(long, value_parser = ["f32", "strategy16"])]
+        precision: Option<String>,
+        /// For .theta: zstd level of the node chunks (default 3).
+        #[arg(long)]
+        level: Option<i32>,
     },
     /// Create a postflop calculation from a decision of a saved hand.
     SubtreeFrom {
@@ -1247,6 +1258,9 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
                 args["output"] = json!(out);
             }
             theta_api::call("pio_export", &args)
+        }
+        Command::Convert { input, output, precision, level } => {
+            theta_api::call("convert", &json!({"input": input, "output": output, "precision": precision, "level": level}))
         }
         Command::Icm { stacks, payouts } => theta_api::call("icm", &json!({"stacks": stacks, "payouts": payouts})),
         Command::Eval { cards } => theta_api::call("eval", &json!({"cards": cards})),

@@ -1600,7 +1600,7 @@ fn nash_schema() -> Value {
             },
             "save": {
                 "type": "string",
-                "description": "Monte Carlo: write the solved hand to this .hrcz file, which HRC and the load operation open."
+                "description": "Monte Carlo: write the solved hand to this file: .hrcz (HRC's format, which HRC and load open) or .theta / no extension (theta's smaller, indexed format, which load opens; see convert)."
             },
             "full": {
                 "type": "boolean", "default": false,
@@ -2064,14 +2064,14 @@ fn saved_schema() -> Value {
         "required": ["path"],
         "additionalProperties": false,
         "properties": {
-            "path": {"type": "string", "description": "A .hrcz file (HRC's \"complete save\" of a Monte Carlo hand) or a .hrcv file (its \"viewer save\", which can be shown but not sampled)."},
+            "path": {"type": "string", "description": "A .hrcz file (HRC's \"complete save\" of a Monte Carlo hand), a .theta file (the same in theta's format) or a .hrcv file (its \"viewer save\", which can be shown but not sampled)."},
             "iterations": {"type": "integer", "default": 0, "description": "Deals to sample on top of what the file has."},
             "threads": {"type": "integer", "default": 0, "description": "1 gives a repeatable run, 0 uses every core."},
             "sampling": {"enum": ["plain", "explore", "pruned"], "default": "pruned"},
             "rng_state": {"type": "array", "items": {"type": "integer"}, "minItems": 4, "maxItems": 4},
             "seed": {"type": "integer", "default": 1},
             "full": {"type": "boolean", "default": false, "description": "As for nash."},
-            "save": {"type": "string", "description": "Write the hand, with the added deals, to this .hrcz file."},
+            "save": {"type": "string", "description": "Write the hand, with the added deals, to this file: .hrcz, or .theta / no extension for theta's format."},
             "raw": {
                 "type": "boolean", "default": false,
                 "description": "Return the file's settings, state and nodes with their stored numbers, unprocessed."

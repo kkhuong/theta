@@ -35,7 +35,7 @@ pub mod sha256;
 
 pub use config::{build, build_subtree, AbstractionConfig, PlayerConfig, RiverSuits, StreetConfig, SubtreeConfig, SubtreeSpec};
 pub use perfect::{PerfectFixed, PerfectNext};
-pub use precomputed::{load_precomputed, Descriptor, Precomputed, Registry};
+pub use precomputed::{hrc_digest, load_precomputed, Descriptor, Precomputed, Registry};
 pub use restrict::{FixedBoard, Restricted};
 pub use rules::{Rule, RuleAbstraction};
 

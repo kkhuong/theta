@@ -211,6 +211,18 @@ first, side pots by investment, odd chip to the smallest investment among tied w
 bounties), then valued by theta-core's `Valuation::end` (ICM, MTT ICM, FGS, KO, PKO), each distinct
 end state once.
 
+## Bunching
+
+`Game::set_bunching(folded, &rho)` weights every terminal by the folded players' chance of holding none of its
+cards (`src/bunching.rs`): `rho(dead mask)` comes from theta-postflop's `bunching::Bunching::rho_mask` (exact
+counting up to three folded players, sampled beyond; the dev-dependency keeps this crate free of the HU engine at
+build time), and the model is theta-postflop's `Marginal`: per board `B` the weight `rho(B)`, per player and hand
+`q(h) = rho(B + h) / rho(B)`; a terminal scales the opponents' reaches by `q` and the traverser's values by
+`rho(B) q(h)` (time about 1.2x). The interactions between the cards of different live hands are left out:
+heads-up that moves per-hand EVs by about 5 % of the bunching effect, 3-way (test `tests/bunching.rs`: river
+check-down, one folded player) A's EV change is 0.0109 chips vs 0.0123 by the definition (pot 30). The JSON
+interface takes it through `solve_with(args, Some(&|g| ...))` (theta-api). MCCFR refuses bunching.
+
 ## Assumptions and simplifications
 
 - The starting pot is one pot contested by everyone in the hand (no preflop side pots).

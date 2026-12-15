@@ -41,8 +41,9 @@
 //! A river row is the 1081 combos that miss the board, in combo-index order.
 //! The record flags stay the flag-0 layout. The `r12d == 0` byte count depends
 //! on bits 15, 30, and 31. The hiros reader rebuilds front-row floats from the proved bits. That
-//! is not the file loader. `0xFFF0` comes back as `32752/64800` on action 0,
-//! not as `0.25`. Chip shorts at `+0x2e` and `+0x30` are the line builder's
+//! is not the file loader. Each stored word holds the frequency floored to
+//! 16/64800, so a load gives back the saved strategy within 2.5e-4 (0.25 comes back
+//! as 16192/64800). Chip shorts at `+0x2e` and `+0x30` are the line builder's
 //! invested-chip fields.
 
 use theta_postflop::cards::{all_combos, combo_index, mask_of, Card, NUM_COMBOS};
@@ -401,9 +402,9 @@ fn live_combos(board: &[Card]) -> Vec<usize> {
 /// words. `s` is 1, 2, 3, or 4 for `n` of 2, 3..=4, 5..=8, and above 8.
 /// Row `r` carries action `r` when the argmax is greater than `r`, otherwise
 /// action `r + 1`. The argmax is the lowest index, and it moves only on a
-/// strict greater. The low 15 bits are `0x7ff0` when
-/// `floor(min(f, 0.5) * 64800 / 16) * 16` is positive, else 0. Bit 15 is
-/// argmax bit `(s - 1 - r)`. The step-add does not change the 0.25/0.75 word.
+/// strict greater. The low 15 bits are `floor(min(f, 0.5) * 64800 / 16) * 16`.
+/// Bit 15 is argmax bit `(s - 1 - r)` for the first `s` rows; rows `s..n - 1`
+/// carry the remaining actions the same way, without argmax bits. The step-add does not change the 0.25/0.75 word.
 /// Around the words: u32 `sourceLength + 10`, frame `28 B5 2F FD 60` plus
 /// u16 `sourceLength - 0x100`, raw header `1 | (sourceLength << 3)`.
 fn write_strategy(
@@ -438,16 +439,13 @@ fn write_strategy(
             probs[stored] = 1.0;
         }
         let arg = strict_argmax(&probs);
-        for row in 0..s {
+        // Every action but the argmax, in order, one per row; the first `s` rows also carry
+        // the argmax's bits. (Writing a constant 0x7ff0 for any positive frequency, as this did
+        // before 2026-12-14, made a loaded file play every non-argmax action at about 0.505.)
+        for row in 0..stored {
             let action = if arg > row { row } else { row + 1 };
-            let mag = if floor_quantum_positive(probs[action]) {
-                0x7ff0
-            } else {
-                0
-            };
-            let shift = (s - 1) - row;
-            let bit = ((arg >> shift) & 1) as u16;
-            words[row * width + hand] = mag | (bit << 15);
+            let bit = if row < s { ((arg >> ((s - 1) - row)) & 1) as u16 } else { 0 };
+            words[row * width + hand] = floor_quantum(probs[action]) | (bit << 15);
         }
     }
     write_raw_block(out, &words);
@@ -475,13 +473,13 @@ fn strict_argmax(probs: &[f32]) -> usize {
     best
 }
 
-/// The floor quantum the saturate sees when the step-add leaves a 0 alone.
-fn floor_quantum_positive(p: f32) -> bool {
+/// A frequency as stored: `floor(min(p, 0.5) * 64800 / 16) * 16` (at most 0x7e90; an action that is
+/// not the argmax never has more than half).
+fn floor_quantum(p: f32) -> u16 {
     if !p.is_finite() || p <= 0.0 {
-        return false;
+        return 0;
     }
-    let clamped = (p as f64).min(0.5);
-    (clamped * 64800.0 / 16.0).floor() >= 1.0
+    (((p as f64).min(0.5) * 64800.0 / 16.0).floor() * 16.0) as u16
 }
 
 fn write_raw_block(out: &mut Vec<u8>, words: &[u16]) {
@@ -756,6 +754,10 @@ fn decode_decision_rows(bytes: &[u8], nchildren: usize, width: usize) -> Result<
             argmax |= usize::from((word >> 15) & 1) << shift;
             packed.push(word);
         }
+        for row in s..rows {
+            let off = (row * width + hand) * 2;
+            packed.push(u16::from_le_bytes([word_bytes[off], word_bytes[off + 1]]));
+        }
         let mut sum = 0.0f32;
         for (row, &word) in packed.iter().enumerate() {
             let p = f32::from(word & 0x7fff) / 64800.0;
@@ -960,9 +962,8 @@ mod tests {
             panic!("root");
         };
         assert_eq!(back.strat_sum.len(), want.len());
-        // The image word for 0.25/0.75 is `0xFFF0`. The round-trip is the
-        // saturated magnitude, not the planted 0.25.
-        let action0 = 32752.0f32 / 64800.0;
+        // 0.25 is stored floored to 16/64800 (word 0xBF40: argmax bit and 16192).
+        let action0 = 16192.0f32 / 64800.0;
         let action1 = 1.0 - action0;
         let n = back.strat_sum.len() / back.actions.len();
         for h in 0..n {
@@ -984,7 +985,7 @@ mod tests {
         assert_eq!(&head[11..14], &[0x91, 0x43, 0x00]);
         let word_at = payload + 14 + at * 2;
         let word = u16::from_le_bytes(read[word_at..word_at + 2].try_into().unwrap());
-        assert_eq!(word, 0xFFF0);
+        assert_eq!(word, 0xBF40);
         let absent = u16::from_le_bytes(read[payload + 14..payload + 16].try_into().unwrap());
         assert_eq!(absent, 0x8000);
     }
@@ -1418,5 +1419,66 @@ mod tests {
                 f32::from_le_bytes(bytes[off..off + 4].try_into().unwrap())
             })
             .collect()
+    }
+
+    /// A solved turn written with `encode` and read back with `decode` + `install_strategy`
+    /// plays the solved strategy (within the 16/64800 quantum) and has its game value.
+    #[test]
+    fn a_saved_solve_loads_as_solved() {
+        for iso in [false, true] {
+            let board = parse_board("Qh Jd 7h 2c").unwrap();
+            let mut cfg = TreeConfig { board, pot: 100.0, eff_stack: 200.0, cap: 2, ..Default::default() };
+            for p in 0..2 {
+                for st in 0..3 {
+                    cfg.sizes[p][st].bet = vec![33.0, 75.0];
+                    cfg.sizes[p][st].raise = vec![100.0];
+                    cfg.sizes[p][st].allin = true;
+                }
+            }
+            let oop = Range::parse("AA,KK,QQ,JJ,TT,AK,AQ,AJ,KQ,QJ,JT,T9s,98s,A5s").unwrap();
+            let ip = Range::parse("QQ-22,AK,AQ,AJ,KQ,KJ,QJ,JT,T9s,87s").unwrap();
+            let opts = theta_postflop::solver::BuildOptions { isomorphic: iso, ..Default::default() };
+            let mut game = Game::with_options(cfg.clone(), [&oop, &ip], opts).unwrap();
+            for _ in 0..80 {
+                game.iterate();
+            }
+            if game.is_isomorphic() {
+                game.expand_isomorphic();
+            }
+            let bytes = encode(&game, [&oop.0, &ip.0], 5, true).unwrap();
+            let saved = decode(&bytes, LoadMode::Full).unwrap();
+            let mut loaded = Game::new(cfg, [&oop, &ip]).unwrap();
+            assert!(same_tree(&saved, &loaded.root));
+            install_strategy(&saved, &mut loaded);
+            fn compare(a: &Node, b: &Node, worst: &mut f32) {
+                match (a, b) {
+                    (Node::Action(x), Node::Action(y)) => {
+                        let n = x.actions.len();
+                        if n >= 2 {
+                            let h = x.strat_sum.len() / n;
+                            let (p, q) = (average(&x.strat_sum, n, h), average(&y.strat_sum, n, h));
+                            for (u, v) in p.iter().zip(&q) {
+                                *worst = worst.max((u - v).abs());
+                            }
+                        }
+                        for (c, d) in x.children.iter().zip(&y.children) {
+                            compare(c, d, worst);
+                        }
+                    }
+                    (Node::Chance(x), Node::Chance(y)) => {
+                        for (c, d) in x.children.iter().zip(&y.children) {
+                            compare(c, d, worst);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            let mut worst = 0.0f32;
+            compare(&game.root, &loaded.root, &mut worst);
+            // Each stored action is floored to 16/64800; the argmax takes what is left.
+            assert!(worst < 8.0 * 16.0 / 64800.0, "iso {iso}: strategies differ by {worst}");
+            let (a, b) = (game.ev(), loaded.ev());
+            assert!((a[0] - b[0]).abs() < 0.05 && (a[1] - b[1]).abs() < 0.05, "iso {iso}: {a:?} vs {b:?}");
+        }
     }
 }

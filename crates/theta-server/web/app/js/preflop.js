@@ -18,6 +18,8 @@ import { CLASS_NAMES, combosIn, rangeText, expandClasses, comboIndexes as expand
 import { openRangeEditor } from './editor.js';
 import { h, clear, fmt, field, num, text, select, segmented, button, progressBar, toast, dialog, store, handoff, icon, ICONS } from './ui.js';
 import { setStatus } from './main.js';
+import { openTrainer, preflopDeal } from './trainer.js';
+import { sideBySide } from './sidebyside.js';
 
 const MODELS = [['chip', 'Chip EV'], ['icm', 'ICM'], ['fgs', 'FGS'], ['satellite', 'Satellite']];
 
@@ -201,6 +203,7 @@ export function preflopPage() {
   const nodeHead = h('div', { class: 'node-info' });
   const actsEl = h('div', { class: 'acts', role: 'toolbar', 'aria-label': 'Actions of this decision' });
   const rv = createRangeViewer({ title: '' });
+  const pair = sideBySide(rv);
   const centerBody = h('div', { class: 'center-body' });
   const center = h('section', { class: 'center', 'aria-label': 'Strategy' }, lineEl, centerBody);
   const sideBody = h('div', { class: 'pane-body' });
@@ -340,9 +343,17 @@ export function preflopPage() {
       if (aev.some((x) => x != null)) { ev = 0; acts.forEach((a, i) => { ev += s[i] * (aev[i] ?? 0); }); }
       return { w, s, aev, ev };
     });
+    quizData = { cells, deco, who: seats[node.player], unit };
+    if (cells.some((c) => c && c.aev?.some((v) => v != null))) actsEl.append(button('Quiz', () => quiz(), { kind: 'ghost', title: 'Trainer: a hand from this range, you choose, the solver grades (Q)', keys: 'Q' }));
     rv.setTitle(`${seats[node.player]} strategy`);
     rv.set({ actions: deco, cells, unit: `${unit} vs ${acts[0]?.word?.toLowerCase() === 'fold' ? 'fold' : acts[0]?.label?.toLowerCase() || 'first'}` });
-    clear(centerBody, h('div', { class: 'rv' }, nodeHead, actsEl, rv.el));
+    {
+      // Beside the grid: any other player who still holds a range (not folded, not every hand).
+      const { weights, folded } = rangesAt(spot, steps);
+      const list = weights.map((w, i) => ({ id: seats[i], label: seats[i], weights: w, i })).filter((x) => x.i !== node.player && !folded[x.i]);
+      pair.set(list, list.find((x) => !Array.from(x.weights).every((v) => v >= 0.9995))?.id);
+    }
+    clear(centerBody, h('div', { class: 'rv' }, nodeHead, actsEl, pair.el));
     // the side: hand panel, ranges, locks, summary
     drawSide({ spot, steps, seats, deco, node });
     publishRanges({ spot, steps, seats });
@@ -564,6 +575,13 @@ export function preflopPage() {
     return dialog({ title: 'Lock', body: h('p', null, question), buttons: [...deco.map((a) => [a.label, a.index, '']), ['Cancel', null]] });
   }
 
+  let quizData = null;
+  function quiz() {
+    if (!quizData) return;
+    const { cells, deco, who, unit: u } = quizData;
+    openTrainer({ title: `Quiz: ${who} at ${lineWhere() || 'the first decision'}`, deal: () => preflopDeal(cells, deco, combosIn, CLASS_NAMES), unit: u });
+  }
+
   // ---------- keys ----------
   function onKey(e) {
     const t = e.target;
@@ -578,6 +596,8 @@ export function preflopPage() {
     }
     if (e.key === 'Backspace') { back(); return true; }
     if (e.key === 'Home') { show(last.root); return true; }
+    if (e.key === 'q' && quizData) { quiz(); return true; }
+    if (e.key === 'v' && quizData) { pair.toggle(); return true; }
     return false;
   }
 

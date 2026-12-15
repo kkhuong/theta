@@ -6,6 +6,9 @@ license = "AGPL-3.0-or-later"
 
 [dependencies]
 rayon = "1"
+# The native save (src/save.rs): zstd chunks and a JSON description.
+zstd = "0.12"
+serde_json = "1"
 
 [features]
 # Metal (Apple GPU) prototype of the DCFR loop (`gpu` module, macOS only). Off by default:

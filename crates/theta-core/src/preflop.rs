@@ -1,7 +1,7 @@
 //! Heads-up preflop all-in equities between hand classes.
 //!
 //! Ported from the unobfuscated `HandEval2Way` and `EvalResultHandler`
-//! classes of HRC's preflop data plugin. The table (`2wh.dat`) stores, for
+//! classes of HRC's preflop data plugin. The table (HRC's `2wh.dat`, theta's `2wh.tdat`) stores, for
 //! every unordered pair of hand classes, three numbers: how often the
 //! matchup ties, how often the higher-indexed class wins, and how often the
 //! lower-indexed class wins. Their sum is the number of ways the two classes
@@ -11,18 +11,24 @@ use crate::hands::NUM_CLASSES;
 use crate::range::Range;
 use std::sync::OnceLock;
 
-static DATA: &[u8; 344_760] = include_bytes!("../data/2wh.dat");
+/// theta's two-way table (`data/2wh.tdat`, [`crate::native::equity`]): the counts theta enumerated
+/// (`theta-data gen2`) and the corrections that give HRC's doubles.
+static DATA: &[u8] = include_bytes!("../data/2wh.tdat");
 
-static TABLE: OnceLock<Vec<f64>> = OnceLock::new();
+static TABLES: [OnceLock<Vec<f64>>; 2] = [OnceLock::new(), OnceLock::new()];
 
+/// HRC's doubles in HRC mode ([`crate::compat`]), theta's `count / total` otherwise.
 fn table() -> &'static [f64] {
-    TABLE.get_or_init(|| DATA.chunks_exact(8).map(|b| f64::from_le_bytes(b.try_into().unwrap())).collect())
+    let hrc = crate::compat::hrc();
+    TABLES[usize::from(hrc)].get_or_init(|| {
+        crate::native::equity::Counts::from_bytes(DATA).expect("the two-way table built into the program").doubles(hrc)
+    })
 }
 
-/// Bytes of the two-way table (`2wh.dat`): the file inside the program and,
-/// once a matchup was asked for, its numbers.
+/// Bytes of the two-way table: the file inside the program and, once a
+/// matchup was asked for, its numbers.
 pub fn loaded_bytes() -> usize {
-    DATA.len() + TABLE.get().map_or(0, |t| t.capacity() * std::mem::size_of::<f64>())
+    DATA.len() + TABLES.iter().map(|t| t.get().map_or(0, |t| t.capacity() * std::mem::size_of::<f64>())).sum::<usize>()
 }
 
 /// Outcome weights of one class against another.

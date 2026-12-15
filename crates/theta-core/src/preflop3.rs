@@ -7,8 +7,9 @@
 //! [`crate::betting::OUTCOMES_3WAY`]). Their sum is the probability of the
 //! three classes being dealt together, so card removal is built in.
 //!
-//! The file is too large to embed. It is read on first use from
-//! `$THETA_DATA_DIR/3wh.dat`, falling back to this crate's `data/` directory.
+//! theta keeps it as exact counts (`3wh.tdat`, 24 MB, [`crate::native::equity`]), built into the
+//! program; `$THETA_DATA_DIR` or this crate's `data/` may hold `3wh.tdat` or HRC's `3wh.dat`
+//! instead. It is read on first use.
 
 use std::sync::OnceLock;
 
@@ -113,54 +114,67 @@ impl Table {
     }
 }
 
-fn load() -> Result<Table, String> {
-    let mut dirs = Vec::new();
-    if let Ok(dir) = std::env::var("THETA_DATA_DIR") {
-        dirs.push(std::path::PathBuf::from(dir));
-    }
-    dirs.push(std::path::PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/data")));
-    let expected = block(crate::hands::NUM_CLASSES) * 8;
+/// The table in one of two forms: `hrc` for HRC's own doubles, else theta's `count / total`
+/// (see [`crate::native::equity`]). Looked for in each data directory as theta's `3wh.tdat`, then
+/// HRC's `3wh.dat`; then the theta file built into the program.
+fn load(hrc: bool) -> Result<Table, String> {
+    let dirs = crate::native::data_dirs();
+    let expected = block(crate::hands::NUM_CLASSES);
+    let checked = |results: Vec<f64>, what: &str| {
+        if results.len() == expected {
+            Ok(Table { results })
+        } else {
+            Err(format!("{what} has {} entries, expected {expected}", results.len()))
+        }
+    };
+    let counts = |bytes: &[u8], what: &str| {
+        crate::native::equity::Counts::from_bytes(bytes).map_err(|e| format!("{what}: {e}")).and_then(|c| checked(c.doubles(hrc), what))
+    };
     for dir in &dirs {
+        let path = dir.join("3wh.tdat");
+        if let Ok(bytes) = std::fs::read(&path) {
+            return counts(&bytes, &path.display().to_string());
+        }
         let path = dir.join("3wh.dat");
         if let Ok(bytes) = std::fs::read(&path) {
-            if bytes.len() != expected {
-                return Err(format!("{} has {} bytes, expected {expected}", path.display(), bytes.len()));
+            if bytes.len() != expected * 8 {
+                return Err(format!("{} has {} bytes, expected {}", path.display(), bytes.len(), expected * 8));
             }
-            let results = bytes.chunks_exact(8).map(|b| f64::from_le_bytes(b.try_into().unwrap())).collect();
-            return Ok(Table { results });
+            let what = path.display().to_string();
+            if hrc {
+                return checked(bytes.chunks_exact(8).map(|b| f64::from_le_bytes(b.try_into().unwrap())).collect(), &what);
+            }
+            let c = crate::native::equity::Counts::from_hrc(&bytes).map_err(|e| format!("{what}: {e}"))?;
+            return checked(c.doubles(false), &what);
         }
     }
-    if let Some(br) = crate::embedded::THREE_WAY_BR {
-        use std::io::Read;
-        let mut bytes = Vec::with_capacity(expected);
-        brotli_decompressor::Decompressor::new(br, 1 << 16)
-            .read_to_end(&mut bytes)
-            .map_err(|e| format!("the 3wh.dat built into the program: {e}"))?;
-        if bytes.len() != expected {
-            return Err(format!("the 3wh.dat built into the program has {} bytes, expected {expected}", bytes.len()));
-        }
-        let results = bytes.chunks_exact(8).map(|b| f64::from_le_bytes(b.try_into().unwrap())).collect();
-        return Ok(Table { results });
+    if let Some(bytes) = crate::embedded::THREE_WAY {
+        return counts(bytes, "the 3wh.tdat built into the program");
     }
     Err(format!(
-        "3wh.dat not found (looked in {}); set THETA_DATA_DIR to the directory that holds it",
+        "3wh.tdat or 3wh.dat not found (looked in {}); set THETA_DATA_DIR to the directory that holds it",
         dirs.iter().map(|d| d.display().to_string()).collect::<Vec<_>>().join(", ")
     ))
 }
 
-/// The three-way table, loaded on first use.
+/// The three-way table, loaded on first use: HRC's numbers in HRC mode ([`crate::compat`]), theta's
+/// own otherwise. The two differ by one unit in the last place in 42% of the entries.
 pub fn table() -> Result<&'static Table, String> {
-    TABLE.get_or_init(load).as_ref().map_err(Clone::clone)
+    let hrc = crate::compat::hrc();
+    TABLES[usize::from(hrc)].get_or_init(|| load(hrc)).as_ref().map_err(Clone::clone)
 }
 
-static TABLE: OnceLock<Result<Table, String>> = OnceLock::new();
+static TABLES: [OnceLock<Result<Table, String>>; 2] = [OnceLock::new(), OnceLock::new()];
 
-/// Bytes of the three-way table (`3wh.dat`), 0 while it is not loaded.
+/// Bytes of the three-way table, 0 while it is not loaded.
 pub fn loaded_bytes() -> usize {
-    match TABLE.get() {
-        Some(Ok(table)) => table.results.capacity() * std::mem::size_of::<f64>(),
-        _ => 0,
-    }
+    TABLES
+        .iter()
+        .map(|t| match t.get() {
+            Some(Ok(table)) => table.results.capacity() * std::mem::size_of::<f64>(),
+            _ => 0,
+        })
+        .sum()
 }
 
 #[cfg(test)]

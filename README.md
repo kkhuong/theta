@@ -54,7 +54,8 @@ available to agents with the same arguments. Guides: [docs/USAGE.md](docs/USAGE.
 | Preflop | push/fold, raise/call trees, tree scripts, any number of players (Monte Carlo) |
 | Postflop | exact heads-up and 3-way solving with Pio-style trees and node locking; any number of players with card abstraction (Monte Carlo) |
 | Ranges | HRC and Pio syntax, weights per class or combo; GTO Wizard text, combo arrays and saved trees |
-| Files | HRC `.hrcz` saves, hand histories (most sites), PokerStars history export, JSON and HTML exports |
+| Study | equity graph, equity buckets and hand categories with strategy per group, range and nut advantage, trainer (quiz with EV loss), flop reports by texture, side-by-side and per-combo grids |
+| Files | theta's `.theta` saves (preflop and postflop: about a quarter of a `.hrcz`, exact), HRC `.hrcz` saves and Pio `.cfr` files read and written, hand histories (most sites), PokerStars history export, JSON and HTML exports |
 
 ## Trade-offs and assumptions
 
@@ -71,11 +72,14 @@ available to agents with the same arguments. Guides: [docs/USAGE.md](docs/USAGE.
 - **Monte Carlo results vary slightly run to run** (about 1 point per action at 100M hands) unless run on one thread.
 - **HRC compatibility:** theta reproduces HRC's results, including some of its quirks, when `THETA_COMPAT=hrc` is set
   (the tests use it); otherwise the quirks are fixed. See `crates/theta-core/src/compat.rs`.
-- **Data files** (preflop equity tables, card abstractions) come from HRC and Pio and are compiled into the programs,
-  so each binary is one file (about 125 MB; `--no-default-features` on theta-core builds a slim one that reads them
-  from `THETA_DATA_DIR`). The seven-card evaluator table is generated at build time.
+- **Data files** (preflop equity tables, card abstractions) come from HRC and Pio and are compiled into the programs
+  in theta's own format (`.tdat`: exact counts and buckets, zstd), so each binary is one file (about 107 MB;
+  `--no-default-features` on theta-core builds a slim one that reads them from `THETA_DATA_DIR`). By default the
+  equity tables give exact `count / total` values; `THETA_COMPAT=hrc` gives HRC's doubles bit for bit (they differ
+  in the last bit for 42 % of the three-way entries). The seven-card evaluator table is generated at build time.
 - **Speed and memory:** all cores by default (`THETA_THREADS` or `threads` per call to use fewer); postflop and Monte Carlo solves bigger than
   half the free memory are refused before they start (`THETA_MEMORY_MB` or `memory_mb` to change). See docs/USAGE.md §15.
+  Heads-up postflop builds the suit-isomorphic tree (a monotone flop in about a third of the memory, same results).
 
 ## Repository
 

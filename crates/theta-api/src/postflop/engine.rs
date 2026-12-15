@@ -177,6 +177,25 @@ impl Engine {
         self.session.with_game(f).ok_or_else(|| "no postflop tree is built (or the solver is running)".to_string())
     }
 
+    /// Writes the built game as theta's native postflop save (`.theta`, theta_postflop::save)
+    /// with `settings` (JSON text) to rebuild it from; `strategy16` keeps only the average strategies.
+    pub fn save_native(&self, path: &str, settings: &str, strategy16: bool) -> Result<(), String> {
+        let options = tp::save::Options {
+            precision: if strategy16 { tp::save::Precision::Strategy16 } else { tp::save::Precision::F32 },
+            ..Default::default()
+        };
+        let temporary = format!("{path}.tmp");
+        let file = std::fs::File::create(&temporary).map_err(|e| format!("{temporary}: {e}"))?;
+        self.game(|g| tp::save::save(g, settings, std::io::BufWriter::new(file), options))??;
+        std::fs::rename(&temporary, path).map_err(|e| format!("{path}: {e}"))
+    }
+
+    /// Puts a native save's numbers into the built game (built from the file's settings).
+    pub fn load_native(&self, path: &str) -> Result<(), String> {
+        let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| format!("{path}: {e}"))?);
+        self.game(|g| tp::save::install(g, &mut file).map(|_| ()))?
+    }
+
     /// Memory and time of the tree the current settings would build, without building it.
     pub fn estimate(&mut self, threads: usize, target_pct: f64) -> Result<Estimate, String> {
         let cfg = self.session.tree_config_mut().clone();
@@ -230,6 +249,11 @@ impl Engine {
 
     pub fn rake_folds(&self, on: bool) -> Result<(), String> {
         self.game(|g| g.rake_folds = on)
+    }
+
+    /// The bunching weights (theta-postflop's `bunching`) on the built game (fast kernel).
+    pub fn set_bunching(&self, b: &tp::bunching::Bunching) -> Result<(), String> {
+        self.game(|g| g.set_bunching(b))?
     }
 
     /// Locks the decision at `path` for the fast kernel: `rows` are the action-major strategy

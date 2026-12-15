@@ -317,6 +317,15 @@ fn locks(args: &Value, names: &[String]) -> Result<Vec<LockArg>, String> {
 }
 
 pub fn solve(args: Value) -> Result<Value, String> {
+    solve_with(args, None)
+}
+
+/// A step run on the built game before solving (e.g. `Game::set_bunching` from theta-api, which
+/// builds the folded players' weights with theta-postflop).
+pub type Setup<'a> = &'a (dyn Fn(&mut Game) -> Result<(), String> + Sync);
+
+/// `solve` with `setup` applied to the game after it is built (and before locks and solving).
+pub fn solve_with(args: Value, setup: Option<Setup>) -> Result<Value, String> {
     let t0 = std::time::Instant::now();
     let parsed = parse(&args)?;
     let kind = match args.get("evaluator").and_then(Value::as_str).unwrap_or("fast") {
@@ -382,6 +391,9 @@ pub fn solve(args: Value) -> Result<Value, String> {
             return Err("MCCFR needs f32 storage: set \"compress\": false and a larger memory_limit_mb".into());
         }
         g.algorithm = algorithm;
+        if let Some(f) = setup {
+            f(&mut g)?;
+        }
         let mut unlock_at: Vec<(u32, String)> = vec![];
         for l in locks(&args, &parsed.names)? {
             let a = crate::tree::find_mut(&mut g.root, &l.line)?;

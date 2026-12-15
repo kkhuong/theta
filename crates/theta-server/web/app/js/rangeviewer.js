@@ -14,7 +14,8 @@
 //   rv.setRange(weights169, { label }) a plain range (one colour), e.g. a player's range at a node
 //
 // Keyboard (grid focused): arrows move, Enter selects, Esc clears, 1-9 isolate an action, 0 shows all,
-// h toggles height by weight, c copies the range.
+// h toggles height by weight, e toggles each hand's EV in the bottom-right corner of its cell (Strategy display,
+// cells of 46 px or more, never in compact grids), c copies the range.
 
 import { decorate } from './actions.js';
 import { CLASS_NAMES, CLASS_INDEX, cellClass, cellOf, combosIn, combosOf, canonCombo, rangeText, rangeCombos, classMeans } from './range.js';
@@ -28,6 +29,7 @@ function cssVar(el, name) {
 }
 
 export function createRangeViewer({ title = '', compact = false, onSelect, onHover, onImport, showDetail = true } = {}) {
+  let hoverCb = onHover;
   const canvas = h('canvas', { class: 'rv-canvas', tabindex: 0, role: 'img', 'aria-roledescription': 'hand grid' });
   const live = h('div', { class: 'sr-only', 'aria-live': 'polite' });
   const titleEl = h('span', { class: 'rv-title' }, title);
@@ -43,6 +45,8 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
   let isolated = new Set(); // action indexes shown alone
   let heightByWeight = store.get('rv.height', true);
   let display = 'strategy'; // strategy | ev | eq
+  let evInCells = store.get('rv.evcells', true);
+  const EV_CELL_MIN = 46; // px: below this the corner number would crowd the label
   let cursor = null; // keyboard/mouse hover class index
   let selected = null;
   let size = 0;
@@ -54,7 +58,15 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
   heightBtn.addEventListener('click', () => toggleHeight());
   const copyBtn = h('button', { type: 'button', class: 'btn ghost sm', title: 'Copy the range as text (C)' }, icon(ICONS.copy), h('span', null, 'Copy'));
   copyBtn.addEventListener('click', () => copyMenu(copyBtn));
-  tools.append(displaySel, heightBtn, copyBtn);
+  const evBtn = h('button', { type: 'button', class: 'btn ghost sm', title: 'Each hand\'s EV in the corner of its cell (E); shown when the cells are big enough', 'aria-pressed': String(evInCells) }, 'EV in cells');
+  evBtn.addEventListener('click', () => toggleEvCells());
+  tools.append(displaySel, heightBtn, evBtn, copyBtn);
+  function toggleEvCells() {
+    evInCells = !evInCells;
+    store.set('rv.evcells', evInCells);
+    evBtn.setAttribute('aria-pressed', String(evInCells));
+    draw();
+  }
   if (onImport) {
     const pasteBtn = h('button', { type: 'button', class: 'btn ghost sm', title: 'Paste or import a range' }, icon(ICONS.paste), h('span', null, 'Paste'));
     pasteBtn.addEventListener('click', () => importDialog());
@@ -72,11 +84,14 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
     const hasEv = data.cells.some((c) => c && c.ev != null);
     const hasEq = data.cells.some((c) => c && c.eq != null);
     const opts = [['strategy', data.actions.length > 1 || data.plain ? (data.plain ? 'Range' : 'Strategy') : 'Range']];
+    // Each cell split into its combos (4 suited, 6 pairs, 12 offsuit), each drawn with its own strategy.
+    if (!data.plain && !compact) opts.push(['combos', 'Combos']);
     if (hasEv) opts.push(['ev', 'EV']);
     if (hasEq) opts.push(['eq', 'Equity']);
     if (!opts.some(([v]) => v === display)) display = 'strategy';
     clear(displaySel, opts.map(([v, t]) => h('option', { value: v, selected: v === display }, t)));
     displaySel.hidden = opts.length < 2;
+    evBtn.hidden = compact || !hasEv || !!data.plain;
   }
 
   // ---------- data ----------
@@ -237,7 +252,10 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
         if (w > 0) {
           const ht = heightByWeight ? Math.max(1.5, cell * Math.min(1, w)) : cell;
           const y0 = y + cell - ht;
-          if (display === 'strategy') {
+          if (display === 'combos') {
+            drawCombos(ctx, k, x, y, cell, c, empty);
+            topInk = text;
+          } else if (display === 'strategy') {
             let xx = x;
             let firstColor = null;
             for (const a of data.actions) {
@@ -260,8 +278,16 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
             if (y0 <= y + 3 + fontPx * 0.5) topInk = '#16181b';
           }
         }
-        ctx.fillStyle = topInk;
         ctx.font = `600 ${fontPx}px ${cssVar(el, '--font') || 'system-ui'}`;
+        if (display === 'combos' && w > 0) {
+          // The label on a chip: the sub-cells below it have many colours.
+          const tw = ctx.measureText(CLASS_NAMES[k]).width;
+          ctx.globalAlpha = 0.8;
+          ctx.fillStyle = cssVar(el, '--surface') || '#fff';
+          ctx.fillRect(x + 1, y + 1, tw + 4, fontPx + 3);
+          ctx.globalAlpha = 1;
+        }
+        ctx.fillStyle = topInk;
         ctx.fillText(CLASS_NAMES[k], x + 3, y + 3);
         if (!compact && w > 0 && cell > 34) {
           let v = null;
@@ -272,12 +298,34 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
             for (const idx of isolated) f += c.s?.[idx] ?? 0;
             v = fmt.pct(f);
           }
+          let leftW = 0;
           if (v) {
             ctx.font = `500 ${smallPx}px ${cssVar(el, '--font') || 'system-ui'}`;
             ctx.fillStyle = heightByWeight && w < 0.45 ? text : '#16181b';
             if (display === 'strategy') ctx.fillStyle = text;
             ctx.textBaseline = 'bottom';
             ctx.fillText(v, x + 3, y + cell - 2);
+            ctx.textBaseline = 'top';
+            leftW = ctx.measureText(v).width + 3;
+          }
+          // The hand's EV in the bottom-right corner (Strategy display, big cells only), on a
+          // translucent chip of the page colour so it reads on any action fill.
+          if (display === 'strategy' && evInCells && !data.plain && cell >= EV_CELL_MIN && c.ev != null && Number.isFinite(c.ev)) {
+            const t = fmt.num(c.ev, Math.abs(c.ev) < 10 ? 2 : 1);
+            ctx.font = `500 ${smallPx}px ${cssVar(el, '--font') || 'system-ui'}`;
+            ctx.textAlign = 'right';
+            ctx.textBaseline = 'bottom';
+            const tw = ctx.measureText(t).width;
+            if (3 + leftW + 4 + tw + 3 <= cell) {
+              const ch = smallPx + 2;
+              ctx.globalAlpha = 0.78;
+              ctx.fillStyle = cssVar(el, '--surface') || '#fff';
+              ctx.fillRect(x + cell - 3 - tw - 2, y + cell - 2 - ch + 1, tw + 4, ch);
+              ctx.globalAlpha = 1;
+              ctx.fillStyle = text;
+              ctx.fillText(t, x + cell - 3, y + cell - 2);
+            }
+            ctx.textAlign = 'left';
             ctx.textBaseline = 'top';
           }
         }
@@ -294,6 +342,40 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
     if (cursor != null && cursor !== selected) outline(cursor, text, 1.5);
   }
 
+  /** A cell in Combos display: one sub-cell per combo (2x2 suited, 3x2 pairs, 4x3 offsuit), each split
+   * by its own strategy, its height by the combo's weight (H); combos not in the range stay empty.
+   * Without suit-level data (preflop) every combo shows the class's strategy. */
+  function drawCombos(ctx, k, x, y, cell, c, empty) {
+    const list = combosOf(k);
+    const [cols, rows] = list.length === 4 ? [2, 2] : list.length === 6 ? [3, 2] : [4, 3];
+    const per = data.combos?.get(CLASS_NAMES[k]);
+    const byHand = per ? new Map(per.map((x2) => [canonCombo(x2.hand), x2])) : null;
+    const g = 1;
+    const sw = (cell - g * (cols - 1)) / cols;
+    const sh = (cell - g * (rows - 1)) / rows;
+    ctx.fillStyle = cssVar(el, '--rv-gap') || '#ddd';
+    ctx.fillRect(x, y, cell, cell);
+    list.forEach((hand, n) => {
+      const sx = x + (n % cols) * (sw + g);
+      const sy = y + Math.floor(n / cols) * (sh + g);
+      ctx.fillStyle = empty;
+      ctx.fillRect(sx, sy, sw, sh);
+      const it = byHand ? byHand.get(hand) : { w: c.w, s: c.s };
+      if (!it || !(it.w > 0)) return;
+      const ht = heightByWeight ? Math.max(1, sh * Math.min(1, it.w)) : sh;
+      let xx = sx;
+      for (const a of data.actions) {
+        const f = it.s?.[a.index] ?? 0;
+        if (f <= 0) continue;
+        if (!isolated.size || isolated.has(a.index)) {
+          ctx.fillStyle = a.color;
+          ctx.fillRect(xx, sy + sh - ht, Math.min(sw * f + 0.5, sx + sw - xx), ht);
+        }
+        xx += sw * f;
+      }
+    });
+  }
+
   // ---------- pointer and keyboard ----------
   function classAt(ev) {
     const r = canvas.getBoundingClientRect();
@@ -305,9 +387,9 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
   }
   canvas.addEventListener('mousemove', (e) => {
     const k = classAt(e);
-    if (k !== cursor) { cursor = k; draw(); detail(); onHover?.(k); }
+    if (k !== cursor) { cursor = k; draw(); detail(); hoverCb?.(k); }
   });
-  canvas.addEventListener('mouseleave', () => { cursor = null; draw(); detail(); onHover?.(null); });
+  canvas.addEventListener('mouseleave', () => { cursor = null; draw(); detail(); hoverCb?.(null); });
   canvas.addEventListener('click', (e) => {
     const k = classAt(e);
     select(k === selected ? null : k);
@@ -327,6 +409,7 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
     else if (/^[1-9]$/.test(key)) { const a = data.actions[Number(key) - 1]; if (a && !data.plain) toggleIsolate(a.index); e.preventDefault(); return; }
     else if (key === '0') { isolated.clear(); legend(); draw(); e.preventDefault(); return; }
     else if (key === 'h') { toggleHeight(); e.preventDefault(); return; }
+    else if (key === 'e' && !compact) { toggleEvCells(); e.preventDefault(); return; }
     else if (key === 'c') { copyMenu(copyBtn); e.preventDefault(); return; }
     else return;
     e.preventDefault();
@@ -334,7 +417,7 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
     draw();
     detail();
     announce();
-    onHover?.(cursor);
+    hoverCb?.(cursor);
   });
 
   function select(k) {
@@ -397,10 +480,11 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
       }
       return h('div', { class: `cb${x && x.w > 0 ? '' : ' out'}`, title: x && x.w > 0 ? comboTitle(hand, x) : `${hand}: not in range` },
         cardsText(hand), bar,
-        h('span', { class: 'cb-v num' }, x && x.w > 0 ? (x.ev != null ? fmt.num(x.ev, 2) : fmt.pct(x.w)) : '–'));
+        h('span', { class: 'cb-v num' }, x && x.w > 0 ? fmt.pct(x.w) : '–'),
+        h('span', { class: 'cb-e num' }, x && x.w > 0 && x.ev != null ? fmt.num(x.ev, 2) : ''));
     });
     clear(detailEl, head, table,
-      h('div', { class: 'hd-sec' }, perCombo ? 'Combos' : 'Combos', perCombo ? null : h('span', { class: 'muted' }, ' · same strategy for every combo of a class')),
+      h('div', { class: 'hd-sec' }, 'Combos', h('span', { class: 'muted' }, perCombo ? ' · weight and EV of each' : ' · preflop: every combo of a class plays alike')),
       h('div', { class: `cbs cbs-${n}` }, combos));
   }
 
@@ -472,6 +556,10 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
   return {
     el, detailEl, set, setRange, select,
     get selected() { return selected; },
+    /** Hover a hand from outside (a grid shown beside this one); null clears. Does not call onHover. */
+    setCursor(k) { if (k === cursor) return; cursor = k; draw(); detail(); },
+    /** Replace the hover callback. */
+    onHover(fn) { hoverCb = fn; },
     setTitle(t) { titleEl.textContent = t; },
     redraw: draw,
     focus: () => canvas.focus(),

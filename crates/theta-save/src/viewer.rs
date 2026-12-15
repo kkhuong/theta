@@ -28,6 +28,10 @@
 //! header). [`Viewer`] reads both layouts. HRC 4.1.0 can read `index.dat` but
 //! no longer writes it, so nothing says what such a file holds for a node
 //! without data; here a node has data when the record at its offset names it.
+//!
+//! [`Viewer`] also opens theta's `.theta` files ([`crate::native`]): it reads their directory
+//! (settings, state and the whole tree, small) and decompresses a chunk of nodes when one of
+//! them is asked for.
 
 use crate::format::{bare_nan_to_null, node_from_records};
 use crate::{Body, Save, SavedNode};
@@ -112,6 +116,8 @@ pub struct Viewer<R> {
     count: usize,
     pub settings: Value,
     pub state: Value,
+    /// A `.theta` file: its directory, which reads the nodes (the zip fields are unused).
+    native: Option<crate::native::Index>,
 }
 
 impl Viewer<std::fs::File> {
@@ -123,8 +129,21 @@ impl Viewer<std::fs::File> {
 }
 
 impl<R: Read + Seek> Viewer<R> {
-    /// Reads the settings, the state and where the three binary entries are.
-    pub fn new(reader: R) -> Result<Self, String> {
+    /// Reads the settings, the state and where the three binary entries are; for a `.theta`
+    /// file its directory.
+    pub fn new(mut reader: R) -> Result<Self, String> {
+        let mut head = [0u8; 8];
+        let theta = reader.read_exact(&mut head).is_ok() && crate::native::is_theta(&head);
+        reader.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
+        if theta {
+            let mut index = crate::native::Index::read(&mut reader)?;
+            let (settings, state) = (std::mem::take(&mut index.settings), std::mem::take(&mut index.state));
+            let count = index.len();
+            return Ok(Viewer {
+                reader, index: 0, tree: 0, data: 0, tree_size: 0, data_size: 0, legacy: false, count, settings, state,
+                native: Some(index),
+            });
+        }
         let mut zip = zip::ZipArchive::new(reader).map_err(|e| format!("not a save file: {e}"))?;
         let mut json = |name: &str| -> Result<Value, String> {
             let mut text = String::new();
@@ -156,7 +175,7 @@ impl<R: Read + Seek> Viewer<R> {
         let (data, data_size) = place("nodedata.dat")?;
         let reader = zip.into_inner();
         let count = (index_size / if legacy { 16 } else { 24 }) as usize;
-        Ok(Viewer { reader, index, tree, data, tree_size, data_size, legacy, count, settings, state })
+        Ok(Viewer { reader, index, tree, data, tree_size, data_size, legacy, count, settings, state, native: None })
     }
 
     /// Whether the file has the older `index.dat` layout.
@@ -232,6 +251,9 @@ impl<R: Read + Seek> Viewer<R> {
     fn read_node(&mut self, id: usize, with_data: bool) -> Result<SavedNode, String> {
         if id >= self.count {
             return Err(format!("the file has {} nodes, no node {id}", self.count));
+        }
+        if let Some(index) = &mut self.native {
+            return index.node(&mut self.reader, id, with_data);
         }
         if self.legacy {
             return self.legacy_node(id);
