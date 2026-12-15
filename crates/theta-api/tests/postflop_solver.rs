@@ -659,3 +659,46 @@ fn kernel_options_solve_the_same_spot() {
     assert!(theta_api::call("postflop_solve", &json!({"board": "KcQd7h4s2c", "pot": 100, "stack": 100, "oop_range": "KK,65s", "ip_range": "QQ",
         "cfr_variant": "vanilla"})).is_err());
 }
+
+/// Experiment E2 / E3 options: the new CFR variants and low-memory solving (no strategy sums,
+/// the last iterate) solve the same spot; node reads, a lock and a native save work in low memory.
+#[test]
+fn e2_variants_and_low_memory_solve_the_same_spot() {
+    let args = |extra: Value| {
+        let mut a = json!({"board": "KcQd7h4s2c", "pot": 100, "stack": 100, "oop_range": "KK,65s,AQ", "ip_range": "QQ,AK,JTs",
+            "bets": {"river": {"bet": "100", "raise": ""}}, "threads": 2, "accuracy": 0.2, "max_iterations": 3000});
+        for (k, v) in extra.as_object().unwrap() {
+            a[k] = v.clone();
+        }
+        a
+    };
+    let reference = call("postflop_solve", args(json!({"handle": "e3-ref"})));
+    let value = f(&reference["game_value"]["oop"]);
+    for v in ["sapcfr+", "apcfr+", "apdcfr+", "sapdcfr+", "iro-prm+"] {
+        let r = call("postflop_solve", args(json!({"cfr_variant": v})));
+        assert!(f(&r["exploitability_pct"]) <= 0.2, "{v}: {r}");
+        assert!((f(&r["game_value"]["oop"]) - value).abs() < 0.6, "{v}: {r}");
+        call("postflop_close", json!({"handle": r["handle"]}));
+    }
+    let low = call("postflop_solve", args(json!({"low_memory": true, "handle": "e3-low"})));
+    assert!(f(&low["exploitability_pct"]) <= 0.2, "{low}");
+    assert_eq!(low["run"]["estimate"]["low_memory"], true, "{low}");
+    assert!((f(&low["game_value"]["oop"]) - value).abs() < 0.6, "{low}");
+    // The node readers see the last iterate, close to DCFR's average strategy.
+    let a = call("postflop_node", json!({"handle": "e3-low", "line": ""}));
+    let b = call("postflop_node", json!({"handle": "e3-ref", "line": ""}));
+    assert_eq!(a["actions"].as_array().unwrap().len(), b["actions"].as_array().unwrap().len());
+    // A native save and load of a low-memory spot.
+    let dir = std::env::temp_dir().join(format!("theta-e3-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("low.theta");
+    call("postflop_save", json!({"handle": "e3-low", "save": file.to_string_lossy()}));
+    let l = call("postflop_load", json!({"file": file.to_string_lossy(), "handle": "e3-loaded"}));
+    assert_eq!(l["board"], "KcQd7h4s2c");
+    // Non-clipping variants are refused with low memory.
+    assert!(theta_api::call("postflop_solve", &args(json!({"low_memory": true, "cfr_variant": "dcfr"}))).is_err());
+    for h in ["e3-ref", "e3-low", "e3-loaded"] {
+        call("postflop_close", json!({"handle": h}));
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

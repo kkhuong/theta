@@ -227,6 +227,9 @@ impl Engine {
                 for _ in 0..n {
                     g.iterate();
                 }
+                // Low-memory mode: the regrets stand in for the strategy sums of every reader
+                // until the next iteration (no-op otherwise).
+                g.park_last_iterate();
             })
         })
     }
@@ -240,6 +243,14 @@ impl Engine {
         self.game(|g| {
             pool.install(|| {
                 let ev = g.ev_fast();
+                // "Trust the read" (postflop/exploit.rs): convergence is the trust game's gap.
+                if let Some(t) = g.trust_readout() {
+                    let (_, br) = g.exploitability_fast();
+                    let mut gaps = [0.0; 2];
+                    gaps[t.hero] = t.gap_hero;
+                    gaps[1 - t.hero] = t.gap_read;
+                    return (Results { ev, mes: br, exploitability: t.exploitability }, gaps);
+                }
                 let (e, br) = g.exploitability_fast();
                 let gaps = if g.payoff.is_some() { g.exploitability_per_player() } else { [br[0] - ev[0], br[1] - ev[1]] };
                 (Results { ev, mes: br, exploitability: e }, gaps)
@@ -424,6 +435,74 @@ impl Engine {
         })?
     }
 
+    /// Per-action incentives at `path` (theta-postflop `Game::set_incentives`), or none.
+    pub fn set_incentives(&self, path: &str, incentives: Option<Vec<f32>>) -> Result<(), String> {
+        self.game(|g| g.set_incentives(path, incentives))?
+    }
+
+    /// "Trust the read" on (`hero` 0/1, level `p`) or off (`None`): theta-postflop's RNR.
+    pub fn set_trust(&self, trust: Option<(usize, f64)>) -> Result<(), String> {
+        self.game(|g| match trust {
+            Some((hero, p)) => g.set_trust(hero, p),
+            None => {
+                g.clear_trust();
+                Ok(())
+            }
+        })?
+    }
+
+    pub fn trust(&self) -> Result<Option<(usize, f64)>, String> {
+        self.game(|g| g.trust())
+    }
+
+    pub fn trust_readout(&self, threads: usize) -> Result<Option<tp::solver::TrustReadout>, String> {
+        let threads = theta_core::resources::resolve_threads_for(theta_core::tuning::Workload::Postflop, threads);
+        let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?;
+        self.game(|g| pool.install(|| g.trust_readout()))
+    }
+
+    /// The exploit view at `path` for `player` (who acts there): each action's best-response
+    /// value per hand (rows of 1326, NaN where the hand is not in the range or meets no
+    /// opponent hand) and the hand's weight (reach x matchups).
+    pub fn node_best_response(&self, path: &str, player: usize, threads: usize) -> Result<(Vec<Vec<f64>>, Vec<f64>), String> {
+        let threads = theta_core::resources::resolve_threads_for(theta_core::tuning::Workload::Postflop, threads);
+        let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?;
+        self.game(|g| {
+            pool.install(|| {
+                let (rows, w) = g.node_best_response(path, player)?;
+                let mut out = (vec![vec![f64::NAN; NUM_COMBOS]; rows.len()], vec![0.0; NUM_COMBOS]);
+                for (h, &(c1, c2)) in g.t.hands[player].iter().enumerate() {
+                    let i = tp::cards::combo_index(c1, c2);
+                    for (k, r) in rows.iter().enumerate() {
+                        out.0[k][i] = r[h];
+                    }
+                    out.1[i] = w[h];
+                }
+                Ok(out)
+            })
+        })?
+    }
+
+    /// The WHY split at `path` (theta-postflop `why`): `groups` labels the opponent's hands in
+    /// Pio's 1326 order. Returns the view (per hand of the acting player, the game's order) and
+    /// each of those hands' 1326 index.
+    pub fn why(&self, path: &str, base: Option<usize>, target: Option<usize>, groups: &[u16], threads: usize) -> Result<(tp::solver::why::WhyView, Vec<usize>), String> {
+        let threads = theta_core::resources::resolve_threads_for(theta_core::tuning::Workload::Postflop, threads);
+        let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?;
+        self.game(|g| {
+            pool.install(|| {
+                let p = match g.walk_path(path)?.node {
+                    tp::Node::Action(a) => a.player,
+                    _ => return Err("nobody acts here".to_string()),
+                };
+                let opp: Vec<u16> = g.t.hands[1 - p].iter().map(|&(a, b)| groups[tp::cards::combo_index(a, b)]).collect();
+                let view = g.why(path, base, target, &opp)?;
+                let index = g.t.hands[p].iter().map(|&(a, b)| tp::cards::combo_index(a, b)).collect();
+                Ok((view, index))
+            })
+        })?
+    }
+
     /// `calc_eq_node <player> <path>`: equity per hand and its weight (1326 each).
     pub fn game_equity(&self, player: usize, path: &str) -> Result<Vec<Vec<f64>>, String> {
         let mask = self.session.ranges()[player].0.clone();
@@ -470,7 +549,10 @@ impl Engine {
     /// it cannot run there (payoff tables, locks, bunching, 16-bit storage, no Metal device).
     #[cfg(all(feature = "gpu", target_os = "macos"))]
     pub fn gpu_start(&self) -> Result<Gpu, String> {
-        self.game(tp::gpu::GpuSolver::new)?
+        self.game(|g| {
+            g.settle();
+            tp::gpu::GpuSolver::new(g)
+        })?
     }
     #[cfg(not(all(feature = "gpu", target_os = "macos")))]
     pub fn gpu_start(&self) -> Result<Gpu, String> {

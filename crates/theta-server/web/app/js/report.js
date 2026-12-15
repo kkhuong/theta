@@ -8,7 +8,11 @@
 //   openReport({ spot, onPick(flop) })
 
 import { decorate } from './actions.js';
-import { h, clear, fmt, field, num, select, icon, ICONS, progressBar, runJob, store, toast } from './ui.js';
+import { h, clear, fmt, field, num, select, segmented, icon, ICONS, progressBar, runJob, store, toast } from './ui.js';
+import { REASONS, COSTS } from './exploit.js';
+
+/** Finished reports of this page visit, for Compare (newest first). */
+const DONE = [];
 
 const SMALL_TREE = { flop: { bet: '33,75', raise: '' }, turn: { bet: '75', raise: '' }, river: { bet: '75', raise: '' } };
 
@@ -23,7 +27,7 @@ export function openReport({ spot, onPick }) {
   document.body.append(d);
   d.showModal();
 
-  const flopsSel = select([['quick', 'Quick: 13 flops, one per texture'], ['flops44', 'Full: 44 flops standing for all 22100']], pref.flops, (v) => { pref.flops = v; saveP(); });
+  const flopsSel = select([['quick', 'Quick: 13 flops, one per texture'], ['flops44', '44 flops standing for all 22100'], ['subset47', '47 flops (a subset of the 1755)'], ['subset95', '95 flops'], ['subset184', '184 flops'], ['flops1755', 'All 1755 distinct flops (long)']], pref.flops, (v) => { pref.flops = v; saveP(); });
   const treeSel = select([['small', 'Small tree: flop 33/75%, turn and river 75%, no raises'], ['form', 'The bet sizes of the form']], pref.tree, (v) => { pref.tree = v; saveP(); });
   const accIn = num(pref.accuracy, { min: 0.1, step: 0.5, onInput: (v) => { pref.accuracy = v; saveP(); } });
   const itIn = num(pref.iterations, { min: 10, step: 50, onInput: (v) => { pref.iterations = v; saveP(); } });
@@ -34,6 +38,12 @@ export function openReport({ spot, onPick }) {
   const runBtn = h('button', { type: 'button', class: 'btn primary' }, 'Run report');
   const stopBtn = h('button', { type: 'button', class: 'btn', hidden: true }, 'Stop');
   const estBtn = h('button', { type: 'button', class: 'btn' }, 'Estimate time');
+  const whyBox = h('input', { type: 'checkbox', checked: !!pref.why });
+  whyBox.addEventListener('change', () => { pref.why = whyBox.checked; saveP(); });
+  const sizeBtn = h('button', { type: 'button', class: 'btn', title: 'Solve every flop once per candidate size of OOP\'s first bet (25, 33, 50, 75, 125%): the best size per flop and the sizes the solves cannot separate' }, 'Best size…');
+  sizeBtn.addEventListener('click', () => bestSize());
+  let groupBy = store.get('report.groupBy', 'texture');
+  let compareWith = null;
   runBtn.addEventListener('click', () => start());
   stopBtn.addEventListener('click', () => job?.cancel());
   estBtn.addEventListener('click', () => estimate());
@@ -43,13 +53,14 @@ export function openReport({ spot, onPick }) {
     const s = { ...spot, accuracy: Number(pref.accuracy) || 1.5, max_iterations: Math.round(pref.iterations) || 300 };
     if (pref.tree === 'small') { s.bets = SMALL_TREE; s.cap = 2; }
     delete s.threads;
-    return { spot: s, flops: pref.flops };
+    return { spot: s, flops: pref.flops, ...(pref.why ? { why: true } : {}) };
   }
 
   clear(bodyEl,
     h('p', { class: 'small muted' }, `Pot ${fmt.bb(spot.pot)} bb, stack ${fmt.bb(spot.stack)} bb, the ranges and model of the postflop form. Each flop is solved in turn with all threads; one tree in memory at a time.`),
     h('div', { class: 'grid4 rp-form' }, field('Flops', flopsSel), field('Tree', treeSel), field('Accuracy (% pot)', accIn), field('Max iterations', itIn)),
-    h('div', { class: 'row', style: { alignItems: 'center' } }, estBtn, runBtn, stopBtn, estEl),
+    h('label', { class: 'chk small', title: 'On every flop, also split why each kind of hand bets (value, bluff, denial, draw) at OOP\'s first decision and IP\'s after a check; adds a split per flop' }, whyBox, ' Explain the bets (WHY)'),
+    h('div', { class: 'row', style: { alignItems: 'center' } }, estBtn, runBtn, sizeBtn, stopBtn, estEl),
     pb.el, results);
 
   async function estimate() {
@@ -70,11 +81,36 @@ export function openReport({ spot, onPick }) {
     });
     try {
       const r = await job.promise;
+      if (!r.cancelled) { DONE.unshift({ label: `${new Date().toLocaleTimeString()} · ${r.flops?.length} flops · pot ${fmt.bb(r.spot?.pot)} stack ${fmt.bb(r.spot?.stack)}`, report: r }); DONE.length = Math.min(DONE.length, 8); }
       drawResults(r);
       if (r.cancelled) toast('Stopped: the flops done so far');
       else toast(r.cached ? 'From the cache' : `Report done in ${fmtSec(r.seconds)}`);
     } catch (e) { toast(e.message, 'error'); } finally {
       job = null; runBtn.disabled = false; estBtn.disabled = false; stopBtn.hidden = true; pb.el.hidden = true;
+    }
+  }
+
+  async function bestSize() {
+    if (job) return;
+    const a = args();
+    runBtn.disabled = true; estBtn.disabled = true; sizeBtn.disabled = true; stopBtn.hidden = false; pb.el.hidden = false;
+    pb.set(0, 'Best size: starting…');
+    job = runJob('postflop_best_size', { spot: a.spot, flops: a.flops }, (p) => pb.set(p.fraction ?? null, p.status || ''));
+    try {
+      const r = await job.promise;
+      const sizes = r.sizes || [];
+      clear(results,
+        h('h3', { class: 'sec-t' }, `Best size of ${String(r.player).toUpperCase()}'s first flop bet`),
+        h('div', { class: 'row', style: { gap: '16px', flexWrap: 'wrap' } },
+          h('dl', { class: 'kv' }, (r.best_mix || []).flatMap((m) => [h('dt', null, `${m.size}% best on`), h('dd', null, fmt.pct1(m.share))])),
+          h('dl', { class: 'kv' }, (r.one_size || []).flatMap((m) => [h('dt', null, `Always ${m.size}% loses`), h('dd', null, `${fmt.num(m.ev_loss, 3)} bb a hand`)]))),
+        h('p', { class: 'small muted' }, `${r.unseparable} of ${r.flops?.length} flops: two or more sizes within the solves' combined exploitability (marked ≈): the solves cannot separate them.`),
+        h('div', { class: 'rp-scroll' }, h('table', { class: 'tbl rp-tbl' },
+          h('thead', null, h('tr', null, h('th', null, 'Flop'), h('th', { class: 'num' }, 'Best'), sizes.map((sz) => h('th', { class: 'num' }, `${sz}%`)))),
+          h('tbody', null, (r.flops || []).map((x) => h('tr', null, h('td', { class: 'mono' }, x.flop), h('td', { class: 'num' }, `${x.best}%`),
+            sizes.map((sz) => { const e = x.sizes.find((y) => y.size === sz); const tie = x.tie.includes(sz); return h('td', { class: `num${sz === x.best ? ' rp-best' : ''}`, title: e ? `EV ${fmt.num(e.ev, 3)} (±${fmt.num(e.exploitability, 3)})` : '' }, e ? `${tie && sz !== x.best ? '≈ ' : ''}${fmt.signed(e.ev - x.best_ev, 2)}` : '–'); })))))));
+    } catch (e) { toast(e.message, 'error'); } finally {
+      job = null; runBtn.disabled = false; estBtn.disabled = false; sizeBtn.disabled = false; stopBtn.hidden = true; pb.el.hidden = true;
     }
   }
 
@@ -100,10 +136,18 @@ export function openReport({ spot, onPick }) {
     const groupRows = [];
     if (agg?.overall) groupRows.push(['All flops', agg.overall]);
     const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
-    for (const g of agg?.groups || []) groupRows.push([g.by === 'high' ? (g.value === '9 or lower' ? 'Low (9 or lower)' : `${g.value}-high`) : g.by === 'connected' ? `Unpaired, ${g.value}` : cap(g.value), g.summary]);
+    if (groupBy === 'class') {
+      // By hand class: each class's share of the range and its actions, over the flops.
+      const lo = agg?.by_class?.oop || [];
+      const li = agg?.by_class?.ip_after_check || [];
+      for (const c of lo) {
+        const ic = li.find((x) => x.group === c.group);
+        groupRows.push([c.group, { flops: agg.overall?.flops, weight: (agg.overall?.weight || 1) * c.share, oop_equity: null, oop: c.actions, ip_after_check: ic?.actions }]);
+      }
+    } else for (const g of agg?.groups || []) groupRows.push([g.by === 'high' ? (g.value === '9 or lower' ? 'Low (9 or lower)' : `${g.value}-high`) : g.by === 'connected' ? `Unpaired, ${g.value}` : cap(g.value), g.summary]);
     const asList = (vals, keys) => keys.map((k, i) => ({ key: k.key, frequency: vals?.[i] ?? 0 }));
     const sumTable = agg ? h('table', { class: 'tbl rp-tbl' },
-      h('thead', null, h('tr', null, h('th', null, 'Texture'), h('th', { class: 'num' }, 'Flops'), h('th', { class: 'num' }, 'Weight'), h('th', { class: 'num' }, 'OOP eq'), h('th', null, 'OOP first action'), dOop.map((a) => h('th', { class: 'num', title: a.label }, h('span', { class: 'sw', style: { background: a.color } }))), h('th', null, 'IP after check'), dIp.map((a) => h('th', { class: 'num', title: a.label }, h('span', { class: 'sw', style: { background: a.color } }))))),
+      h('thead', null, h('tr', null, h('th', null, groupBy === 'class' ? 'Hand class' : 'Texture'), h('th', { class: 'num' }, 'Flops'), h('th', { class: 'num' }, groupBy === 'class' ? 'Share' : 'Weight'), h('th', { class: 'num' }, 'OOP eq'), h('th', null, 'OOP first action'), dOop.map((a) => h('th', { class: 'num', title: a.label }, h('span', { class: 'sw', style: { background: a.color } }))), h('th', null, 'IP after check'), dIp.map((a) => h('th', { class: 'num', title: a.label }, h('span', { class: 'sw', style: { background: a.color } }))))),
       h('tbody', null, groupRows.map(([name, s]) => {
         const lo = asList(s.oop, agg.oop_actions); const li = asList(s.ip_after_check, agg.ip_actions);
         return h('tr', null, h('td', null, name), h('td', { class: 'num' }, s.flops), h('td', { class: 'num' }, fmt.pct(s.weight / (agg.overall?.weight || 1))), h('td', { class: 'num' }, fmt.pct1(s.oop_equity)),
@@ -135,10 +179,58 @@ export function openReport({ spot, onPick }) {
     csvBtn.addEventListener('click', () => exportCsv(rows, oopKeys, ipKeys, freq));
     clear(results,
       h('div', { class: 'row', style: { alignItems: 'center', justifyContent: 'space-between' } }, h('div', null, legend(dOop, 'OOP'), legend(dIp, 'IP after a check')), csvBtn),
-      sumTable ? [h('h3', { class: 'sec-t' }, 'By texture (weighted)'), h('div', { class: 'rp-scroll' }, sumTable)] : h('p', { class: 'small muted' }, `${rows.length} flops done…`),
+      agg ? h('div', { class: 'row', style: { alignItems: 'center', gap: '8px' } },
+        segmented([['texture', 'By texture'], ['class', 'By hand class'], ...(agg.why?.oop || agg.why?.ip_after_check ? [['why', 'Why']] : [])], groupBy, (v) => { groupBy = v; store.set('report.groupBy', v); drawResults(last); }, { label: 'Group by', small: true }),
+        DONE.filter((d) => d.report !== r).length ? h('label', { class: 'small muted row', style: { alignItems: 'center', gap: '4px' } }, 'Compare with', select([['', 'none'], ...DONE.filter((d) => d.report !== r).map((d, i) => [String(i), d.label])], compareWith == null ? '' : String(compareWith), (v) => { compareWith = v === '' ? null : Number(v); drawResults(last); })) : null) : null,
+      groupBy === 'why' && agg?.why ? whyTables(agg.why) : sumTable ? [h('h3', { class: 'sec-t' }, groupBy === 'class' ? 'By hand class (weighted over the flops)' : 'By texture (weighted)'), h('div', { class: 'rp-scroll' }, sumTable)] : h('p', { class: 'small muted' }, `${rows.length} flops done…`),
+      agg && compareWith != null ? compareTable(r, DONE.filter((d) => d.report !== r)[compareWith]?.report) : null,
       h('h3', { class: 'sec-t' }, `Every flop (${rows.length})`), h('div', { class: 'rp-scroll' }, flopTable),
       r.partial ? null : h('p', { class: 'small faint' }, `Accuracy ${fmt.num(r.spot?.accuracy, 1)}% of the pot, at most ${r.spot?.max_iterations} iterations per flop; ${r.cached ? 'from the cache' : `${fmtSec(r.seconds)}`}. Small trees and low accuracy: frequencies within a few points of a full solve; solve a flop for its details.`));
   }
+}
+
+/** WHY over the flops: per kind of hand, its share, how often it bets and what a bet gains per betting combo. */
+function whyTables(why) {
+  const table = (w, who) => {
+    if (!w) return null;
+    const lines = w.lines || [];
+    let max = 1e-9;
+    for (const l of lines) { const p = l.bet_parts || {}; max = Math.max(max, REASONS.reduce((s, q) => s + Math.max(0, p[q.key] ?? 0), 0), COSTS.reduce((s, q) => s - Math.min(0, p[q.key] ?? 0), 0)); }
+    return [h('h3', { class: 'sec-t' }, `Why ${who} bets (${w.flops} flops; per betting combo, % of the pot)`),
+      h('div', { class: 'why-key small' }, REASONS.map((q) => h('span', { title: q.tip }, h('span', { class: 'sw', style: { background: q.color } }), q.label)), h('span', null, h('span', { class: 'sw', style: { background: 'var(--text-3)' } }), 'Costs')),
+      h('div', { class: 'why-lines' }, lines.map((l) => {
+        const p = l.bet_parts || {};
+        const gain = h('span', { class: 'why-gain' }, REASONS.map((q) => (p[q.key] > 0 ? h('span', { style: { width: `${(p[q.key] / max) * 100}%`, background: q.color }, title: `${q.label} ${fmt.signed(p[q.key] * 100, 1)}%` }) : null)));
+        const cost = h('span', { class: 'why-cost' }, COSTS.map((q) => (p[q.key] < 0 ? h('span', { style: { width: `${(-p[q.key] / max) * 100}%`, background: 'var(--text-3)' }, title: `${q.label} ${fmt.signed(p[q.key] * 100, 1)}%` }) : null)));
+        const net = Object.values(p).reduce((a, b) => a + (b ?? 0), 0);
+        return h('div', { class: 'why-line', title: `${l.kind}: ${fmt.pct1(l.share)} of the range, bets ${fmt.pct1(l.frequency)} (on ${l.flops} flops)` },
+          h('span', { class: 'why-k' }, l.kind), h('span', { class: 'why-f num' }, fmt.pct(l.frequency)), h('span', { class: 'why-bar' }, cost, h('span', { class: 'why-zero' }), gain), h('span', { class: 'why-n num' }, fmt.signed(net * 100, 1)));
+      }))];
+  };
+  return [table(why.oop, 'OOP'), table(why.ip_after_check, 'IP after a check')];
+}
+
+/** Two reports on the flops both have: OOP's bet frequency (all sizes) and EV share of the pot, and IP's after a check. */
+function compareTable(a, b) {
+  if (!b) return null;
+  const betShare = (list) => (list || []).filter((x) => /^(bet|raise|allin)/.test(x.key)).reduce((s, x) => s + (x.frequency ?? 0), 0);
+  const both = (a.flops || []).map((x) => [x, (b.flops || []).find((y) => y.flop === x.flop)]).filter(([, y]) => y);
+  if (!both.length) return h('p', { class: 'small muted' }, 'The two reports have no flop in common.');
+  const potA = a.spot?.pot || 1;
+  const potB = b.spot?.pot || 1;
+  let wsum = 0; let d1 = 0; let d2 = 0;
+  const rows = both.map(([x, y]) => {
+    const o = betShare(y.oop.actions) - betShare(x.oop.actions);
+    const i = betShare(y.ip.actions_after_check) - betShare(x.ip.actions_after_check);
+    const ev = (y.oop.ev ?? 0) / potB - (x.oop.ev ?? 0) / potA;
+    wsum += x.weight; d1 += x.weight * o; d2 += x.weight * i;
+    return h('tr', null, h('td', { class: 'mono' }, x.flop), h('td', { class: 'num' }, fmt.pct(betShare(x.oop.actions))), h('td', { class: 'num' }, fmt.pct(betShare(y.oop.actions))), h('td', { class: 'num' }, fmt.signed(o * 100, 1)),
+      h('td', { class: 'num' }, fmt.pct(betShare(x.ip.actions_after_check))), h('td', { class: 'num' }, fmt.pct(betShare(y.ip.actions_after_check))), h('td', { class: 'num' }, fmt.signed(i * 100, 1)), h('td', { class: 'num' }, fmt.signed(ev * 100, 2)));
+  });
+  return [h('h3', { class: 'sec-t' }, `Compared with the other report (${both.length} flops in common; on average OOP bets ${fmt.signed((d1 / wsum) * 100, 1)} points, IP after a check ${fmt.signed((d2 / wsum) * 100, 1)})`),
+    h('div', { class: 'rp-scroll' }, h('table', { class: 'tbl rp-tbl' },
+      h('thead', null, h('tr', null, h('th', null, 'Flop'), h('th', { class: 'num' }, 'OOP bets'), h('th', { class: 'num' }, 'other'), h('th', { class: 'num' }, 'pts'), h('th', { class: 'num' }, 'IP bets'), h('th', { class: 'num' }, 'other'), h('th', { class: 'num' }, 'pts'), h('th', { class: 'num', title: 'OOP\'s EV as a share of the pot, other minus this' }, 'OOP EV % pot'))),
+      h('tbody', null, rows)))];
 }
 
 function textureText(t) {

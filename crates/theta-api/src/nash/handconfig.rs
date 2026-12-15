@@ -405,6 +405,15 @@ fn equity_arguments(model: &EquityModel) -> Value {
             out.insert("extra".into(), json!(extra));
             out.insert("milestone".into(), json!({"target": target}));
         }
+        EquityModel::Continuation { payouts, options, .. } => {
+            out.insert("model".into(), json!("continuation"));
+            out.insert("payouts".into(), json!(payouts));
+            for (k, v) in [("players", options.players), ("steps", options.steps), ("max_active", options.max_active)] {
+                if v != 0 {
+                    out.insert(k.into(), json!(v));
+                }
+            }
+        }
         EquityModel::Icm { payouts, bounty } => {
             out.insert("model".into(), json!("icm"));
             out.insert("payouts".into(), json!(payouts));

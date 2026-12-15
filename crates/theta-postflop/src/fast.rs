@@ -26,6 +26,9 @@ use super::{Discount, Rake, Tables};
 /// `Game::iterate_with` / `solve_with` (CFR variants, pruning: `crate::kernel`).
 #[path = "variants.rs"]
 pub(super) mod variants;
+/// The walks of Restricted Nash Response (`Game::set_trust`).
+#[path = "rnr_walk.rs"]
+pub(super) mod rnr_walk;
 use crate::payoff::TerminalTable;
 use crate::cards::{Card, NUM_CARDS};
 use crate::tree::{Mirror, Node, ShowItem, Showdown};
@@ -247,6 +250,20 @@ pub(super) fn walk(
                     .for_each(run);
             }
             if p == trav {
+                // Incentives (Pio's `set_incentives_node`; theta's least-exploitable frequency fit):
+                // each action's value gains incentive x the hand's matchup, before the regret
+                // update. The readers (EVs, best responses) never see them.
+                if let Some(inc) = a.incentives.as_deref().filter(|v| v.len() == n_act && v.iter().any(|&x| x != 0.0)) {
+                    let mut m = Buf::new(n);
+                    fold_terminal(g, trav, reach_o, 1.0, pay.board, &mut m);
+                    for (row, &b) in cfv.chunks_exact_mut(n).zip(inc) {
+                        if b != 0.0 {
+                            for (c, &x) in row.iter_mut().zip(m.iter()) {
+                                *c += b * x;
+                            }
+                        }
+                    }
+                }
                 // Node value: strategy-weighted sum of the action values.
                 out.copy_from_slice(&cfv[..n]);
                 for (o, s) in out.iter_mut().zip(&strat[..n]) {
@@ -480,6 +497,8 @@ pub(super) fn average_of(a: &crate::tree::ActionNode, n: usize, out: &mut [f32])
             pk.load_strat(&mut ss);
             average_into(&ss, n, out);
         }
+        // Low-memory mode (`KernelOptions::last_iterate`): no sums, the current strategy.
+        None if a.strat_sum.is_empty() && !a.regrets.is_empty() => regret_match_into(&a.regrets, n, out),
         None => average_into(&a.strat_sum, n, out),
     }
 }

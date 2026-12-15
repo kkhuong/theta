@@ -101,9 +101,10 @@ pub(crate) fn prepare(a: &McOptions, r: &RealizeOptions, solver: &mut McSolver) 
             }
         }
         text.push_str(&format!(
-            "realization round {round}: {} heads-up ends solved exactly ({:.1}% of the flops seen), {} postflop solves, \
+            "realization round {round}: {} heads-up ends {} ({:.1}% of the flops seen), {} postflop solves, \
              sampling {:.1} s, tables {:.1} s{}{}\n",
             report.solved,
+            if r.settings.leafnet { "valued by the leaf net" } else { "solved exactly" },
             report.solved_share * 100.0,
             report.postflop_solves,
             sampled,

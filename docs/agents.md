@@ -175,6 +175,12 @@ question from disk (`"cached": true`, with `cache.solve_seconds` the original ti
 another `seed` (or `cache: false`) for an independent sample, and always when timing or comparing runs. A cached
 `postflop_solve` is reopened as a session under a handle as usual. Details: USAGE.md, "Solve cache".
 
+**Speed settings.** theta measures its speed-only settings (threads per part, batch sizes, CPU or GPU) once per
+machine and theta version and saves them (`tune`; USAGE.md §15, "Auto-tuning"). The first solve on a new machine
+first runs a ~15 s measurement (a progress event `{"phase": "tuning"}` on a job). Leave `threads` and `device` out (or
+`auto`) to use the measured values; an explicit value always wins. `tune` with `{"show": true}` lists them. For
+benchmarks, `THETA_TUNE=off` gives the built-in defaults.
+
 **Heads-up postflop.** Solve with `postflop_solve` (board, `pot`, `stack`, `oop_range`, `ip_range`, `bets`), keep
 the `handle` it returns, then read nodes with `postflop_node` (`line`: `"check, bet 33, call, Ah"` or a Pio path),
 lock with `postflop_lock` (results compare before and after), and `postflop_close` when done (each open spot holds
@@ -188,6 +194,20 @@ values are in payout units and each player's `gain` is reported. 3-way pots: `po
     theta --json call postflop_solve '{"board":"KcQd7h4s2c","pot":100,"stack":100,"oop_range":"KK,65s","ip_range":"QQ","bets":{"river":{"bet":"100","raise":""}}}'
     theta --json call postflop_node '{"handle":"pf1","line":"bet"}'
     theta --json call postflop_lock '{"handle":"pf1","line":"","frequency":{"action":"bet","frequency":0.3}}'
+
+**Exploits and reviews.** On an open spot: `postflop_exploit` (each hand's best response at a decision, no re-solve),
+`postflop_trust` (trust the read: the villain's locks are the read; `trust` 0-1 or `sweep: true`; a job),
+`postflop_why` (why hands bet: the exact split of each hand's gain over the check), `postflop_resolve` (solve further
+after lock edits made with `max_iterations: 0`); `postflop_lock` takes `fit` (`ev`, `scale`, `exploit`) and
+`freeze_line`. Hand histories: `my_hands` (every hero decision graded against theta's solves, mistakes in bb, leaks,
+stats, trend; a job). Reports: `postflop_report` (`flops`: `subset47`, `flops1755`, ...; `by_class`) and
+`postflop_best_size`. docs/USAGE.md §9 "Exploit tools", §13.
+
+**Play vs theta.** `play_new` starts a heads-up game against theta (study and sparring only), `play_act` makes the
+human's move (`action`, `to` / `to_bb`; `deal` for the next hand) and returns the table after theta's answers,
+`play_review` grades the human's decisions (theta's frequency and EV per action for the combo held, EV loss) or the
+session. A session is a file (`session`) or the whole JSON passed in and out (`state`, stateless). The grading
+function is `theta_api::play::review::grade` for any hand review. docs/reference/play.md.
 
 ## 6. Keep results small
 

@@ -21,6 +21,7 @@ import { sideBySide } from './sidebyside.js';
 import { openTrainer, postflopDeal } from './trainer.js';
 import { openReport } from './report.js';
 import { saveDialog, openDialog, routeOpen, pendingOpen, recent } from './files.js';
+import { bestResponseView, whyView, whyPanel, createLocks, trustPanel } from './exploit.js';
 
 const SUITS = ['s', 'h', 'd', 'c'];
 const SUIT_GLYPH = { s: '♠', h: '♥', d: '♦', c: '♣' };
@@ -243,6 +244,15 @@ export function postflopPage() {
   let node = null;
   let solveInfo = null; // the solve's result (game values, exploitability)
   let lockCompare = null;
+  // Grid views beside the solved strategy (exploit.js): best response, WHY.
+  let view = store.get('postflop.view', 'solved');
+  const viewCache = new Map();
+  let solveTick = 0; // bumped by every solve and lock edit: cached views are stale after it
+  let whyPin = null;
+  let whyPreview = null;
+  let whyTarget = null;
+  let trustState = { level: 1, points: [], on: false, hero: null };
+  const lockOpts = store.get('postflop.lockOpts', { solve: true, freeze: false, fit: 'ev' });
 
   async function startSolve() {
     if (job) return;
@@ -272,6 +282,9 @@ export function postflopPage() {
     node = null;
     path = 'r:0';
     lockCompare = null;
+    solveTick++;
+    trustState = { level: 1, points: [], on: false, hero: null };
+    locks.reset();
     const started = Date.now();
     setBusy(true);
     pb.set(null, 'Building the tree…');
@@ -281,6 +294,7 @@ export function postflopPage() {
       handle = r.handle;
       solveInfo = r;
       store.set('postflop.handle', handle);
+      locks.refresh();
       toast(r.run?.cancelled ? 'Stopped: showing the strategy so far' : `Solved: ${fmt.num(r.exploitability_pct, 2)}% of the pot exploitable`);
       await go('r:0');
     } catch (e) {
@@ -329,7 +343,8 @@ export function postflopPage() {
   const pair = sideBySide(rv);
   let studyPath = null;
   const centerBody = h('div', { class: 'center-body' });
-  const center = h('section', { class: 'center', 'aria-label': 'Strategy' }, lineEl, centerBody);
+  const locks = createLocks({ handle: () => handle, go: (p) => goLine(p), resolve: () => resolveAgain(), onChange: () => { solveTick++; go(path); }, onBest: () => setView('best') });
+  const center = h('section', { class: 'center', 'aria-label': 'Strategy' }, lineEl, locks.el, centerBody);
   const sideBody = h('div', { class: 'pane-body' });
   const side = h('aside', { class: 'pane pane-r', 'aria-label': 'Details' }, h('div', { class: 'pane-head' }, h('h2', null, 'Hand'), h('span', { class: 'small faint' }, 'hover the grid')), sideBody);
   const el = h('div', { class: 'study' }, spotPane, center, side);
@@ -388,6 +403,14 @@ export function postflopPage() {
         const a = decoOf(st.node).find((x) => x.token === tok);
         lineEl.append(h('button', { type: 'button', class: 'ln-step', onclick: () => go(st.path), title: `Back to ${st.node.player}'s decision` },
           h('b', null, st.node.player), h('span', { class: 'ln-act' }, h('span', { class: 'sw', style: { background: a?.color } }), a?.label || tok), st.node.locked ? icon(ICONS.lock, 12) : null));
+        // Branch: take another action at this past decision (the line from there on is dropped).
+        const others = decoOf(st.node).filter((x) => x.token !== tok);
+        if (others.length) {
+          const sel = h('select', { class: 'ln-branch', 'aria-label': `Another action for ${st.node.player} here`, title: 'Take another action here' },
+            h('option', { value: '' }, '▾'), others.map((x) => h('option', { value: x.token }, x.label)));
+          sel.addEventListener('change', () => { if (!sel.value) return; history.length = i + 1; go(`${st.path}:${sel.value}`); });
+          lineEl.append(sel);
+        }
       }
     });
 
@@ -432,15 +455,110 @@ export function postflopPage() {
     rv.setTitle(`${node.player} strategy${study.filter ? ` · ${study.filter.label}` : ''}`);
     // Under a study filter the legend gives the filtered combos' frequencies, not the node's.
     rv.set({ actions: study.filter ? deco.map((a) => ({ ...a, frequency: undefined, ev: undefined })) : deco, cells, combos, unit: node.ev_units === 'payout' ? '$' : 'bb' });
-    actsEl.append(button('Quiz', () => quiz(), { kind: 'ghost', title: 'Trainer: a hand from this range, you choose, the solver grades (Q)', keys: 'Q' }));
+    const viewSeg = segmented([['solved', 'Solved', 'The solved strategy'], ['best', 'Best response', 'Each hand\'s best reply to the other player as he plays now, locks included, without solving again (B)'], ['why', 'Why', 'Why hands bet: the gain over the check split into value, bluff, denial and draw (W)']], view, (v) => setView(v), { label: 'Grid view', small: true });
+    actsEl.append(viewSeg, button('Quiz', () => quiz(), { kind: 'ghost', title: 'Trainer: a hand from this range, you choose, the solver grades (Q)', keys: 'Q' }));
+    const alt = altView(deco);
     const opp = node.player === 'OOP' ? 'ip' : 'oop';
     const ow = new Float64Array(169);
     for (const [name, c] of Object.entries(node.players?.[opp]?.grid || {})) { const k = CLASS_INDEX.get(name); if (k != null) ow[k] = c / combosIn(k); }
     pair.set([{ id: opp, label: opp.toUpperCase(), weights: ow }], opp);
-    clear(centerBody, h('div', { class: 'rv' }, nodeHead, actsEl, pair.el), study.el, comboTable(deco));
-    if (studyPath !== `${handle}|${path}`) { studyPath = `${handle}|${path}`; study.load(handle, path, deco); }
+    clear(centerBody, h('div', { class: 'rv' }, nodeHead, actsEl, pair.el), alt?.panel, study.el, comboTable(deco));
+    if (studyPath !== `${handle}|${path}`) { studyPath = `${handle}|${path}`; study.load(handle, path, deco).then(() => study.setNode(node)); }
+    study.setNode(node);
     drawSide(deco);
     publishRanges();
+  }
+
+  // ---------- best response and WHY views ----------
+  function setView(v) {
+    view = v;
+    store.set('postflop.view', v);
+    whyPreview = null;
+    draw();
+  }
+  function viewKey() { return `${view}|${handle}|${path}|${solveTick}|${view === 'why' ? whyTarget ?? '' : ''}`; }
+  const unitOf = () => (node.ev_units === 'payout' ? '$' : 'bb');
+  function altView(deco) {
+    if (view === 'solved' || node.type !== 'decision') return null;
+    const key = viewKey();
+    const r = viewCache.get(key);
+    if (!r) {
+      viewCache.set(key, { loading: true });
+      const op = view === 'best' ? 'postflop_exploit' : 'postflop_why';
+      const args = { handle, line: path };
+      if (view === 'why' && whyTarget) args.target = whyTarget;
+      run(op, args).then((x) => viewCache.set(key, x), (e) => viewCache.set(key, { error: e.message })).then(() => { if (viewKey() === key && node) draw(); });
+    }
+    if (!r || r.loading) return { panel: h('p', { class: 'small muted' }, view === 'best' ? 'Working out the best response…' : 'Splitting each hand\'s gain over the opponent\'s range (a flop takes a while)…') };
+    if (r.error) return { panel: h('p', { class: 'small err' }, r.error) };
+    if (view === 'best') {
+      const bv = bestResponseView(r, node, deco);
+      rv.setTitle(`${node.player} best response`);
+      rv.set({ ...bv, unit: unitOf() });
+      const t = r.totals || {};
+      return { panel: h('div', { class: 'sec' },
+        h('div', { class: 'sec-t' }, h('span', null, 'Best response'), h('span', { class: 'faint' }, 'no re-solve')),
+        h('p', { class: 'small muted' }, `Each hand's best reply from here on to ${node.player === 'OOP' ? 'IP' : 'OOP'} as he plays now (his locks included), pure per combo. Cell weights are the solved reach.`),
+        h('dl', { class: 'kv' },
+          h('dt', null, 'Solved EV'), h('dd', null, `${fmt.num(t.ev, 2)} ${unitOf()}`),
+          h('dt', null, 'Best response EV'), h('dd', null, `${fmt.num(t.best_ev, 2)} ${unitOf()}`),
+          h('dt', null, 'Gain a hand'), h('dd', null, `${fmt.signed(t.gain, 3)} ${unitOf()}`))) };
+    }
+    const filterKind = whyPreview ?? whyPin;
+    rv.setTitle(`${node.player}: why ${r.target?.label || 'bet'}${filterKind ? ` · ${filterKind}` : ''}`);
+    rv.set({ ...whyView(r, filterKind), unit: unitOf() });
+    const targets = deco.filter((a) => a.kind === 'bet' || a.kind === 'raise' || a.kind === 'allin').map((a) => ({ index: a.index, label: a.label, token: a.token }));
+    return { panel: whyPanel(r, {
+      pinned: whyPin,
+      targets,
+      onTarget: (t) => { whyTarget = t.token; draw(); },
+      onPreview: (k) => { whyPreview = k; const c = viewCache.get(viewKey()); if (c && !c.loading && !c.error) { rv.setTitle(`${node.player}: why ${c.target?.label || 'bet'}${(k ?? whyPin) ? ` · ${k ?? whyPin}` : ''}`); rv.set({ ...whyView(c, whyPreview ?? whyPin), unit: unitOf() }); } },
+      onPin: (k) => { whyPin = k; whyPreview = null; draw(); },
+    }) };
+  }
+
+  async function goLine(p) {
+    const toks = p.split(':');
+    for (let i = 2; i <= toks.length; i++) await go(toks.slice(0, i).join(':'));
+  }
+
+  async function resolveAgain() {
+    if (!handle || job) return;
+    const started = Date.now();
+    setBusy(true);
+    pb.set(null, 'Solving again with the locks…');
+    job = runJob('postflop_resolve', { handle, accuracy: Number(f.accuracy) || 0.5, max_iterations: Math.round(f.maxIterations) || 1000 }, (p) => progress(p, started));
+    try {
+      await job.promise;
+      solveTick++;
+      locks.solved();
+      toast('Solved again');
+      await go(path);
+    } catch (e) { toast(e.message, 'error'); } finally { job = null; setBusy(false); }
+  }
+
+  async function runTrust(level) {
+    if (!handle || job) return;
+    const started = Date.now();
+    setBusy(true);
+    pb.set(null, level === 'sweep' ? 'Sweeping trust levels…' : level == null ? 'Turning trust off…' : `Solving at trust ${Math.round(level * 100)}%…`);
+    const args = { handle, accuracy: Number(f.accuracy) || 0.5, max_iterations: Math.round(f.maxIterations) || 1000 };
+    if (level === 'sweep') args.sweep = true;
+    else args.trust = level;
+    job = runJob('postflop_trust', args, (p) => progress(p, started));
+    try {
+      const r = await job.promise;
+      solveTick++;
+      locks.solved();
+      if (level === 'sweep') trustState.points = r.points || [];
+      else if (level != null) { const pt = (r.points || [])[0]; if (pt) trustState.points = [...trustState.points.filter((x) => Math.abs(x.trust - pt.trust) > 1e-9), pt]; }
+      trustState.on = r.trust != null;
+      trustState.level = r.trust ?? 1;
+      trustState.hero = r.hero || trustState.hero;
+      await locks.refresh();
+      toast(level == null ? 'Trust the read: off' : `Trust ${Math.round((r.trust ?? 0) * 100)}%: ${r.hero} plays this level now`);
+      await go(path);
+    } catch (e) { toast(e.message, 'error'); } finally { job = null; setBusy(false); }
   }
 
   function drawChance() {
@@ -513,6 +631,7 @@ export function postflopPage() {
     }
     parts.push(h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Ranges here'), rangesRow));
     if (deco) parts.push(lockSection(deco));
+    if (deco && locks.count) parts.push(h('div', { class: 'sec' }, trustPanel({ ...trustState, unit: unitOf() }, (lv) => runTrust(lv))));
     if (solveInfo) {
       const r = node.results || solveInfo;
       parts.push(h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Solve'),
@@ -530,7 +649,15 @@ export function postflopPage() {
   function lockSection(deco) {
     const sel = rv.selected;
     const s = h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Lock this decision', node.locked ? h('span', { class: 'pill lock' }, 'locked') : null));
+    const opt = (key, label, title) => {
+      const cb = h('input', { type: 'checkbox', checked: !!lockOpts[key] });
+      cb.addEventListener('change', () => { lockOpts[key] = cb.checked; store.set('postflop.lockOpts', lockOpts); });
+      return h('label', { class: 'chk small', title }, cb, ` ${label}`);
+    };
     s.append(h('p', { class: 'small muted' }, 'Fix this strategy and solve again: the rest of the tree adapts.'),
+      h('div', { class: 'row', style: { gap: '12px', flexWrap: 'wrap' } },
+        opt('solve', 'Solve after locking', 'Off: lock now and Re-solve later (the strategies shown stay the old solve\'s until then)'),
+        opt('freeze', 'Freeze earlier decisions', 'Also lock every decision on the way here at its current strategy, so both ranges arrive as solved')),
       h('div', { class: 'rin-btns' },
         button('Lock as is', () => doLock({}), { kind: 'sm', keys: 'L' }),
         button('Set frequencies…', () => lockFrequencies(deco), { kind: 'sm', title: 'e.g. c-bet 80%: hands chosen by EV' }),
@@ -556,6 +683,9 @@ export function postflopPage() {
 
   async function doLock(extra) {
     if (!handle) return;
+    const solveNow = lockOpts.solve !== false;
+    const beforeLock = await locks.capture(path).catch(() => null);
+    extra = { ...extra, ...(lockOpts.freeze && !extra.unlock ? { freeze_line: true } : {}), ...(solveNow ? {} : { max_iterations: 0 }) };
     pb.el.hidden = false;
     pb.set(null, extra.unlock ? 'Unlocking and solving again…' : 'Locking and solving again…');
     solveBtn.disabled = true;
@@ -568,7 +698,11 @@ export function postflopPage() {
       const r = await job.promise;
       const after = await responses(lockedPath).catch(() => []);
       lockCompare = { ...r, path: lockedPath, replies: before.map((b) => ({ ...b, after: after.find((x) => x.token === b.token)?.actions || [] })) };
-      toast(extra.unlock ? 'Unlocked; solved again' : 'Locked; solved again');
+      solveTick++;
+      for (const fp of r.frozen || []) await locks.record(fp, null, solveNow);
+      await locks.record(lockedPath, beforeLock, solveNow);
+      if (solveNow) locks.solved();
+      toast(extra.unlock ? (solveNow ? 'Unlocked; solved again' : 'Unlocked: Re-solve when ready') : solveNow ? 'Locked; solved again' : 'Locked: Re-solve when ready');
       await go(path);
     } catch (e) { toast(e.message, 'error'); } finally { job = null; setBusy(false); }
   }
@@ -612,10 +746,14 @@ export function postflopPage() {
 
   async function lockFrequencies(deco) {
     const inputs = deco.map((a) => h('input', { type: 'number', min: 0, max: 100, step: 1, value: Math.round((a.frequency ?? 0) * 100), style: { width: '80px' } }));
+    let fit = lockOpts.fit || 'ev';
+    const FITS = { ev: 'The hands that lose least by switching switch, in EV order; the last hand in part (GTO Wizard\'s way). Instant, but a perfect counter can punish it.', scale: 'Every hand\'s frequency of the action changes by the same factor (the other actions in proportion): the solution keeps its shape; a hand that never took the action still does not when it goes down.', exploit: 'The solve finds the way to your number that gives the other player the least (a price per action tuned while solving), then locks it. Takes a solve.' };
+    const fitText = h('p', { class: 'small muted' }, FITS[fit]);
+    const fitSeg = segmented([['ev', 'Least EV loss'], ['scale', 'Scale'], ['exploit', 'Least exploitable']], fit, (v) => { fit = v; lockOpts.fit = v; store.set('postflop.lockOpts', lockOpts); fitText.textContent = FITS[v]; }, { label: 'Which hands change', small: true });
     const ok = await dialog({
       title: 'Lock overall frequencies',
       body: [h('div', { class: 'kv' }, deco.map((a, i) => [h('dt', null, h('span', { class: 'sw', style: { background: a.color } }), a.label), h('dd', null, inputs[i], ' %')])),
-        h('p', { class: 'small muted' }, 'Each hand is given the action where its EV gain over its other actions is largest, in order, until each action has its share; the last hand of an action plays it in part (the way GTO Wizard fills a frequency). The result is locked per combo, then the spot is solved again.')],
+        h('div', { class: 'row', style: { alignItems: 'center', gap: '8px' } }, h('span', { class: 'small muted' }, 'Which hands change'), fitSeg), fitText],
       buttons: [['Cancel', null], ['Lock and solve', true, 'primary']],
     });
     if (!ok) return;
@@ -623,6 +761,13 @@ export function postflopPage() {
     const sum = target.reduce((a, b) => a + b, 0);
     if (!(sum > 0)) return;
     const shares = target.map((x) => x / sum);
+    if (fit !== 'ev') {
+      // The server fits one action's share (the others keep their proportions): the one changed most.
+      let j = 0;
+      deco.forEach((a, i) => { if (Math.abs(shares[i] - (a.frequency ?? 0)) > Math.abs(shares[j] - (deco[j].frequency ?? 0))) j = i; });
+      await doLock({ frequency: { action: deco[j].token, frequency: shares[j] }, fit });
+      return;
+    }
     const strategy = fillByEv(node.hands || [], deco, shares);
     await doLock({ strategy });
   }
@@ -671,6 +816,9 @@ export function postflopPage() {
       handle = r.handle;
       solveInfo = r;
       store.set('postflop.handle', handle);
+      solveTick++;
+      locks.reset();
+      locks.refresh();
       recent.add({ path, kind: 'postflop', format: path.split('.').pop() });
       if (r.spot) { f = { ...f, board: r.spot.board ?? f.board, pot: r.spot.pot ?? f.pot, stack: r.spot.stack ?? f.stack }; store.set('postflop.form', f); drawForm(); }
       history.length = 0;
@@ -722,6 +870,12 @@ export function postflopPage() {
 
   function onKey(e) {
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { startSolve(); return true; }
+    const tg = e.target;
+    const typing = tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.tagName === 'SELECT');
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && (e.key === 'z' || e.key === 'Z') && !typing && handle) {
+      if (e.shiftKey) locks.redo(); else locks.undo();
+      return true;
+    }
     if (e.key === 'Escape' && job) { job.cancel(); return true; }
     const t = e.target;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.tagName === 'CANVAS')) return false;
@@ -735,6 +889,8 @@ export function postflopPage() {
     if (e.key === 'l' && node.type === 'decision') { doLock({}); return true; }
     if (e.key === 'q' && node.type === 'decision') { quiz(); return true; }
     if (e.key === 'v' && node.type === 'decision') { pair.toggle(); return true; }
+    if (e.key === 'b' && node.type === 'decision') { setView(view === 'best' ? 'solved' : 'best'); return true; }
+    if (e.key === 'w' && node.type === 'decision') { setView(view === 'why' ? 'solved' : 'why'); return true; }
     if (e.key === 'ArrowLeft') return stepCard(-1);
     if (e.key === 'ArrowRight') return stepCard(1);
     return false;
@@ -748,7 +904,7 @@ export function postflopPage() {
   if (asked) openTree(asked);
   else if (saved) {
     handle = saved;
-    run('postflop_node', { handle, line: 'r:0' }).then((n) => { solveInfo = { ...n.results, board: n.board }; return go('r:0'); }).catch(() => { handle = null; emptyState(); });
+    run('postflop_node', { handle, line: 'r:0' }).then((n) => { solveInfo = { ...n.results, board: n.board }; locks.refresh(); return go('r:0'); }).catch(() => { handle = null; emptyState(); });
   } else emptyState();
 
   return { el, onKey, dispose: () => { setStatus(); } };

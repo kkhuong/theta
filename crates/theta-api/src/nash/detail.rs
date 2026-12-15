@@ -154,7 +154,10 @@ impl Detail {
         }
         let unit = match model {
             EquityModel::ChipEv { rake } => Unit::for_chip_ev(big_blind, rake.is_some()),
-            EquityModel::Icm { payouts, .. } | EquityModel::MttIcm { payouts, .. } | EquityModel::Fgs { payouts, .. } => {
+            EquityModel::Icm { payouts, .. }
+            | EquityModel::MttIcm { payouts, .. }
+            | EquityModel::Fgs { payouts, .. }
+            | EquityModel::Continuation { payouts, .. } => {
                 if display == "regular_prizes" {
                     Unit::for_regular_prizes(payouts)
                 } else {

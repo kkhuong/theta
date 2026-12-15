@@ -1,0 +1,42 @@
+Kh7d2c5s9h (river) human bets 50% of 500 (off-tree; menu 33/75%):
+    translation (no re-solve)                       4.254% of the pot       0 ms
+    unsafe (nearest size's range)                   6.003% of the pot    1891 ms
+    resolve gadget                                  0.054% of the pot    1579 ms
+    resolve gadget, refined                         0.058% of the pot    1428 ms
+    max-margin gadget                               0.053% of the pot    6901 ms
+    full re-solve of the street (exact here)        0.054% of the pot       0 ms
+Kh7d2c5s9h (river) human bets 125% of 500 (off-tree; menu 33/75%):
+    translation (no re-solve)                       2.441% of the pot       0 ms
+    unsafe (nearest size's range)                   7.337% of the pot     217 ms
+    resolve gadget                                  0.067% of the pot      50 ms
+    resolve gadget, refined                         0.052% of the pot    2054 ms
+    max-margin gadget                               0.052% of the pot    1267 ms
+    full re-solve of the street (exact here)        0.052% of the pot       0 ms
+Ah9s6s3d2c (river) human bets 50% of 500 (off-tree; menu 33/75%):
+    translation (no re-solve)                       3.913% of the pot       0 ms
+    unsafe (nearest size's range)                   6.793% of the pot     254 ms
+    resolve gadget                                  0.097% of the pot     265 ms
+    resolve gadget, refined                         0.085% of the pot     341 ms
+    max-margin gadget                               0.090% of the pot    4572 ms
+    full re-solve of the street (exact here)        0.111% of the pot       0 ms
+Ah9s6s3d2c (river) human bets 125% of 500 (off-tree; menu 33/75%):
+    translation (no re-solve)                       3.741% of the pot       0 ms
+    unsafe (nearest size's range)                   5.911% of the pot    1720 ms
+    resolve gadget                                  0.113% of the pot     591 ms
+    resolve gadget, refined                         0.061% of the pot   11539 ms
+    max-margin gadget                               0.053% of the pot    9041 ms
+    full re-solve of the street (exact here)        0.066% of the pot       0 ms
+Kh7d2c5s (turn, river checked down) human bets 50% of 500 (off-tree; menu 33/75%):
+    translation (no re-solve)                       4.546% of the pot       0 ms
+    unsafe (nearest size's range)                   5.482% of the pot    1802 ms
+    resolve gadget                                  0.061% of the pot     791 ms
+    resolve gadget, refined                         0.050% of the pot     879 ms
+    max-margin gadget                               0.045% of the pot    2375 ms
+    full re-solve of the street (exact here)        0.052% of the pot       0 ms
+9s8s3dQh (turn, river checked down) human bets 50% of 500 (off-tree; menu 33/75%):
+    translation (no re-solve)                       3.630% of the pot       0 ms
+    unsafe (nearest size's range)                   2.817% of the pot      88 ms
+    resolve gadget                                  0.051% of the pot     189 ms
+    resolve gadget, refined                         0.048% of the pot     301 ms
+    max-margin gadget                               0.042% of the pot    1609 ms
+    full re-solve of the street (exact here)        0.048% of the pot       0 ms

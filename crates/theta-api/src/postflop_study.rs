@@ -796,6 +796,10 @@ struct ReportArgs {
     refresh: bool,
     #[serde(default)]
     threads: Option<u64>,
+    /// Also explain the bets on every flop (`postflop_why` at OOP's first decision and IP's
+    /// after a check), added up by kind of hand over the flops.
+    #[serde(default)]
+    why: bool,
 }
 
 pub(crate) fn report_schema() -> Value {
@@ -803,10 +807,11 @@ pub(crate) fn report_schema() -> Value {
         "type": "object", "additionalProperties": false, "required": ["spot"],
         "properties": {
             "spot": {"type": "object", "description": "postflop_solve's arguments without board: pot, stack, oop_range, ip_range, bets, cap, accuracy (default 1.5 here), max_iterations (default 300 here), equity, rake ... Small trees and low accuracy keep a report quick."},
-            "flops": {"description": "\"flops44\" (default: 44 flops weighted to stand for all 22100), \"quick\" (13 of them), or a list of flops [\"Kh7d2c\", ...] (weight 1 each) or [[flop, weight], ...]."},
+            "flops": {"description": "\"flops44\" (default: 44 flops weighted to stand for all 22100), \"quick\" (13 of them), \"flops1755\" (every strategically different flop, weighted), \"subsetN\" (N flops drawn from the 1755 in proportion to weight in texture order, e.g. \"subset47\", \"subset95\", \"subset184\": theta's own subsets), or a list of flops [\"Kh7d2c\", ...] (weight 1 each) or [[flop, weight], ...]."},
             "limit": {"type": "integer", "description": "Only the first N flops (the heaviest first for flops44)."},
             "estimate_only": {"type": "boolean", "default": false, "description": "Build the first flop's tree, time a few iterations, and estimate the whole report's time and memory."},
             "refresh": {"type": "boolean", "default": false, "description": "Solve again even if this report is in the cache (the server keeps reports in memory)."},
+            "why": {"type": "boolean", "default": false, "description": "Also explain the bets (postflop_why) at OOP's first decision and IP's after a check on every flop, and add them up by kind of hand (made hand or draw) over the flops (why.oop, why.ip_after_check): each kind's share, how often it bets and what the bet gains per betting combo (value, bluff, denial, draw and the costs). A flop where the player checks or bets under 5 % is left out (its split would be guesses). Adds a split per flop (seconds on a small tree)."},
             "threads": {"type": "integer", "description": "Threads for each solve (0 = all)."},
         }
     })
@@ -825,6 +830,8 @@ fn flop_list(a: &ReportArgs) -> Result<Vec<(String, f64)>, String> {
             .iter()
             .map(|q| (q.to_string(), FLOPS44.iter().find(|(f, _)| f == q).map_or(1.0, |x| x.1 as f64)))
             .collect(),
+        Some(Value::String(s)) if s == "flops1755" || s == "all" => crate::flopsets::all_flops().iter().map(|(f, w)| (f.clone(), *w as f64)).collect(),
+        Some(Value::String(s)) if s.starts_with("subset") && s[6..].parse::<usize>().is_ok_and(|n| n >= 3) => crate::flopsets::subset(s[6..].parse().unwrap()),
         Some(Value::Array(v)) => v
             .iter()
             .map(|x| match x {
@@ -833,7 +840,7 @@ fn flop_list(a: &ReportArgs) -> Result<Vec<(String, f64)>, String> {
                 _ => Err("flops: a list of flops or [flop, weight] pairs".to_string()),
             })
             .collect::<Result<_, _>>()?,
-        Some(other) => return Err(format!("flops: \"flops44\", \"quick\" or a list, not {other}")),
+        Some(other) => return Err(format!("flops: \"flops44\", \"quick\", \"flops1755\", \"subset47\" (any size) or a list, not {other}")),
     };
     for (f, _) in &list {
         let b = parse_board(f)?;
@@ -897,7 +904,7 @@ pub(crate) fn report(args: &Value) -> Result<Output, String> {
     let a: ReportArgs = crate::parse(args)?;
     let spot = report_defaults(&a.spot)?;
     let flops = flop_list(&a)?;
-    let key = serde_json::to_string(&json!({"spot": spot, "flops": flops})).unwrap_or_default();
+    let key = serde_json::to_string(&json!({"spot": spot, "flops": flops, "why": a.why})).unwrap_or_default();
     let threads = a.threads.unwrap_or(0);
     let solve_args = |flop: &str, handle: &str| -> Value {
         let mut s = spot.clone();
@@ -984,6 +991,59 @@ pub(crate) fn report(args: &Value) -> Result<Output, String> {
         }
         let root = &r["root"];
         let after_check = crate::postflop::node(&json!({"handle": handle, "line": "c"})).map(|o| o.json).ok();
+        // OOP's first action and IP's reply to a check by coarse hand class (categories::GROUPS).
+        let by_class = |line: &str| -> Value {
+            let Ok(n) = crate::postflop::node(&json!({"handle": handle, "line": line, "hands": true})).map(|o| o.json) else { return Value::Null };
+            if n["type"] != "decision" {
+                return Value::Null;
+            }
+            let Ok(board) = parse_board(n["board"].as_str().unwrap_or("")) else { return Value::Null };
+            let cats = categories::categorise_all(&board);
+            let keys: Vec<String> = action_freqs(&n).into_iter().map(|x| x.0).collect();
+            let mut w = vec![0.0; GROUPS.len()];
+            let mut f = vec![vec![0.0; keys.len()]; GROUPS.len()];
+            for hnd in n["hands"].as_array().into_iter().flatten() {
+                let Some(i) = combo_of_name(hnd["hand"].as_str().unwrap_or("")) else { continue };
+                let Some(c) = cats[i] else { continue };
+                let x = hnd["weight"].as_f64().unwrap_or(0.0);
+                let g = c.group();
+                w[g] += x;
+                for (k, v) in hnd["strategy"].as_array().into_iter().flatten().enumerate().take(keys.len()) {
+                    f[g][k] += x * v.as_f64().unwrap_or(0.0);
+                }
+            }
+            let total: f64 = w.iter().sum();
+            json!((0..GROUPS.len()).filter(|&g| w[g] > 0.0).map(|g| json!({"group": GROUPS[g], "share": round(w[g] / total.max(1e-12), 4),
+                "actions": keys.iter().enumerate().map(|(k, key)| json!({"key": key, "frequency": round(f[g][k] / w[g], 4)})).collect::<Vec<_>>()})).collect::<Vec<_>>())
+        };
+        let oop_class = by_class("");
+        let ip_class = by_class("c");
+        // WHY at both first decisions, when the player both checks and bets there.
+        let why_at = |line: &str| -> Value {
+            if !a.why {
+                return Value::Null;
+            }
+            match crate::call("postflop_why", &json!({"handle": handle, "line": line, "hands": false, "aside": false})) {
+                Ok(o) if o.json["base"]["solved"] == true && o.json["target"]["solved"] == true => {
+                    // Parts as shares of the starting pot, so flops (and reports) add up.
+                    let pot = spot["pot"].as_f64().unwrap_or(1.0).max(1e-9);
+                    let mut lines = o.json["lines"].clone();
+                    for l in lines.as_array_mut().into_iter().flatten() {
+                        for key in ["parts", "bet_parts"] {
+                            if let Some(m) = l[key].as_object_mut() {
+                                for v in m.values_mut() {
+                                    *v = v.as_f64().map_or(Value::Null, |x| round(x / pot, 5));
+                                }
+                            }
+                        }
+                    }
+                    json!({"target": o.json["target"]["label"], "lines": lines})
+                }
+                _ => Value::Null,
+            }
+        };
+        let oop_why = why_at("");
+        let ip_why = why_at("c");
         let _ = crate::postflop::close(&json!({"handle": handle}));
         let board = parse_board(flop)?;
         let freqs = |node: &Value| -> Value {
@@ -991,9 +1051,10 @@ pub(crate) fn report(args: &Value) -> Result<Output, String> {
         };
         let row = json!({
             "flop": flop, "weight": weight, "texture": texture(&board),
-            "oop": {"equity": root["players"]["oop"]["equity"], "ev": root["players"]["oop"]["ev"], "actions": freqs(root)},
+            "oop": {"equity": root["players"]["oop"]["equity"], "ev": root["players"]["oop"]["ev"], "actions": freqs(root), "by_class": oop_class, "why": oop_why},
             "ip": {"equity": root["players"]["ip"]["equity"], "ev": root["players"]["ip"]["ev"],
-                   "actions_after_check": after_check.as_ref().filter(|n| n["type"] == "decision").map(freqs).unwrap_or(Value::Null)},
+                   "actions_after_check": after_check.as_ref().filter(|n| n["type"] == "decision").map(freqs).unwrap_or(Value::Null),
+                   "by_class_after_check": ip_class, "why_after_check": ip_why},
             "exploitability_pct": r["exploitability_pct"], "iterations": r["iterations"],
         });
         rows.lock().unwrap().push(row);
@@ -1084,7 +1145,72 @@ pub(crate) fn aggregate(rows: &[Value]) -> Value {
             groups.push(json!({"by": "connected", "value": v, "summary": s}));
         }
     }
+    // By coarse hand class (categories::GROUPS), over the flops: each class's share of the range and
+    // how often it takes each action (weighted by flop weight x the class's share).
+    let by_class = |side: &str, keys: &[(String, String)]| -> Value {
+        let mut out = Vec::new();
+        for g in GROUPS {
+            let (mut w, mut wf) = (0.0, 0.0);
+            let mut f = vec![0.0; keys.len()];
+            for r in rows {
+                let x = r["weight"].as_f64().unwrap_or(1.0);
+                wf += x;
+                let Some(c) = r[side.split('.').next().unwrap()][side.split('.').nth(1).unwrap()].as_array().and_then(|l| l.iter().find(|c| c["group"] == g)) else { continue };
+                let sh = c["share"].as_f64().unwrap_or(0.0);
+                w += x * sh;
+                for (k, (key, _)) in keys.iter().enumerate() {
+                    f[k] += x * sh * freq_of(&c["actions"], key);
+                }
+            }
+            if w > 0.0 {
+                out.push(json!({"group": g, "share": round(w / wf.max(1e-12), 4), "actions": f.iter().map(|x| round(x / w, 4)).collect::<Vec<_>>()}));
+            }
+        }
+        json!(out)
+    };
+    // WHY by kind of hand over the flops that have it: weights flop weight x the kind's combos.
+    let why = |side: &str, key: &str| -> Value {
+        let mut kinds: Vec<String> = Vec::new();
+        let mut acc: HashMap<String, (f64, f64, HashMap<String, f64>, usize)> = HashMap::new();
+        let mut flops = 0;
+        for r in rows {
+            let Some(lines) = r[side][key]["lines"].as_array() else { continue };
+            flops += 1;
+            let x = r["weight"].as_f64().unwrap_or(1.0);
+            for l in lines {
+                let kind = l["kind"].as_str().unwrap_or("").to_string();
+                let combos = l["combos"].as_f64().unwrap_or(0.0);
+                let f = l["frequency"].as_f64().unwrap_or(0.0);
+                if !kinds.contains(&kind) {
+                    kinds.push(kind.clone());
+                }
+                let e = acc.entry(kind).or_insert((0.0, 0.0, HashMap::new(), 0));
+                e.0 += x * combos;
+                e.1 += x * combos * f;
+                e.3 += 1;
+                for (part, v) in l["bet_parts"].as_object().into_iter().flatten() {
+                    *e.2.entry(part.clone()).or_default() += x * combos * f * v.as_f64().unwrap_or(0.0);
+                }
+            }
+        }
+        if flops == 0 {
+            return Value::Null;
+        }
+        let total: f64 = acc.values().map(|v| v.0).sum::<f64>().max(1e-12);
+        let mut out: Vec<Value> = kinds
+            .iter()
+            .map(|k| {
+                let (w, b, parts, n) = &acc[k];
+                json!({"kind": k, "share": round(w / total, 4), "frequency": round(b / w.max(1e-12), 4), "flops": n,
+                       "bet_parts": parts.iter().map(|(p, v)| (p.clone(), round(v / b.max(1e-12), 4))).collect::<Map<String, Value>>()})
+            })
+            .collect();
+        out.sort_by(|x, y| (y["share"].as_f64().unwrap_or(0.0) * y["frequency"].as_f64().unwrap_or(0.0)).total_cmp(&(x["share"].as_f64().unwrap_or(0.0) * x["frequency"].as_f64().unwrap_or(0.0))));
+        json!({"flops": flops, "lines": out})
+    };
     json!({
+        "why": {"oop": why("oop", "why"), "ip_after_check": why("ip", "why_after_check")},
+        "by_class": {"oop": by_class("oop.by_class", &keys_oop), "ip_after_check": by_class("ip.by_class_after_check", &keys_ip)},
         "oop_actions": keys_oop.iter().map(|(k, l)| json!({"key": k, "label": l})).collect::<Vec<_>>(),
         "ip_actions": keys_ip.iter().map(|(k, l)| json!({"key": k, "label": l})).collect::<Vec<_>>(),
         "overall": summarise(&|_| true),

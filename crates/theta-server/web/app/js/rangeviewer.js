@@ -43,7 +43,11 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
 
   let data = { actions: [], cells: new Array(169).fill(null), combos: null, unit: 'bb' };
   let isolated = new Set(); // action indexes shown alone
-  let heightByWeight = store.get('rv.height', true);
+  // Cell height: 'range' (the hand's weight), 'normalized' (weight over the grid's largest, so a thin
+  // range still reads), 'full' (every cell full height).
+  let heightMode = store.get('rv.heightMode', store.get('rv.height', true) ? 'range' : 'full');
+  let heightByWeight = heightMode !== 'full';
+  let maxWeight = 1;
   let display = 'strategy'; // strategy | ev | eq
   let evInCells = store.get('rv.evcells', true);
   const EV_CELL_MIN = 46; // px: below this the corner number would crowd the label
@@ -54,7 +58,8 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
   // ---------- tools ----------
   const displaySel = h('select', { class: 'rv-display', 'aria-label': 'Grid shows' });
   displaySel.addEventListener('change', () => { display = displaySel.value; draw(); });
-  const heightBtn = h('button', { type: 'button', class: 'btn ghost sm', title: 'Cell height by the hand\'s weight in the range (H)', 'aria-pressed': String(heightByWeight) }, 'Weight');
+  const HEIGHT_LABEL = { range: 'Weight', normalized: 'Normalized', full: 'Full' };
+  const heightBtn = h('button', { type: 'button', class: 'btn ghost sm', title: 'Cell height (H): the hand\'s weight in the range, its weight relative to the heaviest hand, or full', 'aria-pressed': String(heightByWeight) }, HEIGHT_LABEL[heightMode] || 'Weight');
   heightBtn.addEventListener('click', () => toggleHeight());
   const copyBtn = h('button', { type: 'button', class: 'btn ghost sm', title: 'Copy the range as text (C)' }, icon(ICONS.copy), h('span', null, 'Copy'));
   copyBtn.addEventListener('click', () => copyMenu(copyBtn));
@@ -74,18 +79,23 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
   }
 
   function toggleHeight() {
-    heightByWeight = !heightByWeight;
+    heightMode = heightMode === 'range' ? 'normalized' : heightMode === 'normalized' ? 'full' : 'range';
+    heightByWeight = heightMode !== 'full';
+    store.set('rv.heightMode', heightMode);
     store.set('rv.height', heightByWeight);
     heightBtn.setAttribute('aria-pressed', String(heightByWeight));
+    heightBtn.textContent = HEIGHT_LABEL[heightMode];
     draw();
   }
+  /** A weight as the cell's height share under the height mode. */
+  const heightShare = (w) => (heightMode === 'normalized' ? Math.min(1, w / maxWeight) : Math.min(1, w));
 
   function updateDisplayOptions() {
     const hasEv = data.cells.some((c) => c && c.ev != null);
     const hasEq = data.cells.some((c) => c && c.eq != null);
     const opts = [['strategy', data.actions.length > 1 || data.plain ? (data.plain ? 'Range' : 'Strategy') : 'Range']];
     // Each cell split into its combos (4 suited, 6 pairs, 12 offsuit), each drawn with its own strategy.
-    if (!data.plain && !compact) opts.push(['combos', 'Combos']);
+    if (!data.plain && !compact) opts.push(['combos', 'Combos'], ['columns', 'Combo columns']);
     if (hasEv) opts.push(['ev', 'EV']);
     if (hasEq) opts.push(['eq', 'Equity']);
     if (!opts.some(([v]) => v === display)) display = 'strategy';
@@ -228,6 +238,9 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
     const smallPx = Math.max(7, fontPx * 0.78);
     ctx.textBaseline = 'top';
 
+    maxWeight = 1e-9;
+    for (const c of data.cells) if (c && c.w > maxWeight) maxWeight = c.w;
+    if (data.combos) for (const list of data.combos.values()) for (const x of list) if (x.w > maxWeight) maxWeight = x.w;
     let lo = 0;
     let hi = 0;
     if (display === 'ev' || display === 'eq') {
@@ -250,10 +263,10 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
         ctx.fillRect(x, y, cell, cell);
         let topInk = w > 0 ? text : muted;
         if (w > 0) {
-          const ht = heightByWeight ? Math.max(1.5, cell * Math.min(1, w)) : cell;
+          const ht = heightByWeight ? Math.max(1.5, cell * heightShare(w)) : cell;
           const y0 = y + cell - ht;
-          if (display === 'combos') {
-            drawCombos(ctx, k, x, y, cell, c, empty);
+          if (display === 'combos' || display === 'columns') {
+            drawCombos(ctx, k, x, y, cell, c, empty, display === 'columns');
             topInk = text;
           } else if (display === 'strategy') {
             let xx = x;
@@ -279,7 +292,7 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
           }
         }
         ctx.font = `600 ${fontPx}px ${cssVar(el, '--font') || 'system-ui'}`;
-        if (display === 'combos' && w > 0) {
+        if ((display === 'combos' || display === 'columns') && w > 0) {
           // The label on a chip: the sub-cells below it have many colours.
           const tw = ctx.measureText(CLASS_NAMES[k]).width;
           ctx.globalAlpha = 0.8;
@@ -345,9 +358,11 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
   /** A cell in Combos display: one sub-cell per combo (2x2 suited, 3x2 pairs, 4x3 offsuit), each split
    * by its own strategy, its height by the combo's weight (H); combos not in the range stay empty.
    * Without suit-level data (preflop) every combo shows the class's strategy. */
-  function drawCombos(ctx, k, x, y, cell, c, empty) {
+  function drawCombos(ctx, k, x, y, cell, c, empty, columns = false) {
     const list = combosOf(k);
-    const [cols, rows] = list.length === 4 ? [2, 2] : list.length === 6 ? [3, 2] : [4, 3];
+    // Columns: one vertical bar per combo, its height by weight, its actions stacked (most
+    // aggressive on top), so suits read left to right.
+    const [cols, rows] = columns ? [list.length, 1] : list.length === 4 ? [2, 2] : list.length === 6 ? [3, 2] : [4, 3];
     const per = data.combos?.get(CLASS_NAMES[k]);
     const byHand = per ? new Map(per.map((x2) => [canonCombo(x2.hand), x2])) : null;
     const g = 1;
@@ -362,7 +377,20 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
       ctx.fillRect(sx, sy, sw, sh);
       const it = byHand ? byHand.get(hand) : { w: c.w, s: c.s };
       if (!it || !(it.w > 0)) return;
-      const ht = heightByWeight ? Math.max(1, sh * Math.min(1, it.w)) : sh;
+      const ht = heightByWeight ? Math.max(1, sh * heightShare(it.w)) : sh;
+      if (columns) {
+        let yy = sy + sh - ht;
+        for (const a of data.actions) {
+          const f = it.s?.[a.index] ?? 0;
+          if (f <= 0) continue;
+          if (!isolated.size || isolated.has(a.index)) {
+            ctx.fillStyle = a.color;
+            ctx.fillRect(sx, yy, sw, Math.min(ht * f + 0.5, sy + sh - yy));
+          }
+          yy += ht * f;
+        }
+        return;
+      }
       let xx = sx;
       for (const a of data.actions) {
         const f = it.s?.[a.index] ?? 0;

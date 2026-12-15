@@ -35,6 +35,11 @@ use rayon::prelude::*;
 
 #[path = "fast.rs"]
 mod fast;
+#[path = "rnr.rs"]
+mod rnr;
+pub use rnr::TrustReadout;
+#[path = "why.rs"]
+pub mod why;
 
 use crate::cards::{all_combos, combo_cards, combo_index, mask_of, Card, NUM_CARDS, NUM_COMBOS};
 use crate::eval::{river_published_order, river_removal_on, river_strength_pos};
@@ -70,6 +75,16 @@ pub struct Game {
     /// Options and state of the fast kernel (`set_cfr_variant`, `set_pruning`; default DCFR, no
     /// pruning: `iterate` is the plain kernel).
     kernel: crate::kernel::Kernel,
+    /// Low-memory mode (`KernelOptions::last_iterate`, variants.rs): the strategy sums are freed.
+    last_iterate: bool,
+    /// Low-memory mode, regrets parked in the sums (`park_last_iterate`).
+    parked: bool,
+    /// "Trust the read" (`set_trust`, `rnr.rs`): the hero and level, and the free villain's arenas.
+    trust: Option<Box<rnr::Trust>>,
+    /// A lock, unlock or trust level changed the game: the averages start again at the next
+    /// `iterate` (`restart_averaging(10)`), so until then the readers show the strategies as
+    /// they were solved (a "stale" view a front end can still browse).
+    restart_pending: bool,
 }
 
 /// How `Game::with_options` builds the tree.
@@ -237,6 +252,10 @@ impl Game {
             rake_folds: true,
             reduced,
             kernel: Default::default(),
+            last_iterate: false,
+            parked: false,
+            trust: None,
+            restart_pending: false,
         })
     }
 
@@ -259,6 +278,7 @@ impl Game {
         fast::expand(&self.t, &mut self.root, &mut full);
         self.root = full;
         self.reduced = false;
+        self.rebuild_trust();
     }
 
     /// Advance `iteration` and return its DCFR discounts.
@@ -285,6 +305,11 @@ impl Game {
     /// One iteration of the fast kernel (`fast.rs`): DCFR, OOP updated then IP, unless
     /// `set_cfr_variant` / `set_pruning` chose other options (`crate::kernel`).
     pub fn iterate(&mut self) {
+        self.unpark_last_iterate();
+        self.settle();
+        if self.trust.is_some() {
+            return self.iterate_rnr();
+        }
         if self.kernel.opts != crate::kernel::KernelOptions::default() {
             let mut k = std::mem::take(&mut self.kernel);
             self.iterate_with(&mut k);
@@ -292,6 +317,16 @@ impl Game {
             return;
         }
         self.iterate_dcfr();
+    }
+
+    /// Apply a restart of the averages a lock change left pending (`restart_pending`); `iterate`
+    /// does it first, other solvers (the GPU) call it before they take the game's sums.
+    pub fn settle(&mut self) {
+        if self.restart_pending {
+            self.restart_pending = false;
+            self.restart_averaging(10);
+            self.clear_trust_sums();
+        }
     }
 
     /// The plain DCFR iteration (`KernelOptions::default()`).
@@ -1147,7 +1182,7 @@ impl Game {
         }
         a.lock = Some(Box::new(crate::tree::NodeLock { strategy: st, mask }));
         if self.iteration > 0 {
-            self.restart_averaging(10);
+            self.restart_pending = true;
         }
         Ok(())
     }
@@ -1249,7 +1284,7 @@ impl Game {
         };
         let had = a.lock.take().is_some();
         if had && self.iteration > 0 {
-            self.restart_averaging(10);
+            self.restart_pending = true;
         }
         Ok(had)
     }

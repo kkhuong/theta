@@ -9,6 +9,8 @@ const PAGES = {
   preflop: { title: 'Preflop', key: 'p', load: () => import('./preflop.js').then((m) => m.preflopPage()) },
   postflop: { title: 'Postflop', key: 'f', load: () => import('./postflop.js').then((m) => m.postflopPage()) },
   ranges: { title: 'Ranges', key: 'r', load: () => import('./editor.js').then((m) => m.editorPage()) },
+  play: { title: 'Play', key: 'g', load: () => import('./play.js').then((m) => m.playPage()) },
+  hands: { title: 'My hands', key: 'm', load: () => import('./myhands.js').then((m) => m.myHandsPage()) },
 };
 
 // ---------- theme ----------
@@ -45,7 +47,30 @@ helpBtn.addEventListener('click', shortcuts);
 const brand = h('a', { class: 'brand', href: '#/' }, logo(), 'theta');
 const bar = h('header', { class: 'bar' }, brand, nav, h('div', { class: 'bar-spacer' }), statusEl, otherBtn, helpBtn, themeBtn);
 const main = h('main', { class: 'main', id: 'main' });
-document.body.append(h('div', { class: 'app' }, bar, main));
+const restartEl = h('div', { class: 'restart-note', role: 'status', hidden: true });
+document.body.append(h('div', { class: 'app' }, bar, restartEl, main));
+checkServer();
+
+/**
+ * The page and the server program can differ: the program on disk was rebuilt or updated after
+ * the server started, or the page (THETA_WEB_DIR) needs operations this server does not have.
+ * Either way a note asks for a restart.
+ */
+const NEEDS_OPERATIONS = ['postflop_exploit', 'postflop_why', 'postflop_trust', 'postflop_resolve', 'my_hands', 'postflop_best_size'];
+async function checkServer() {
+  try {
+    const base = new URL('../../api/', import.meta.url);
+    const [info, ops] = await Promise.all([fetch(new URL('server', base)).then((r) => r.json()), fetch(new URL('operations', base)).then((r) => r.json())]);
+    const names = new Set((Array.isArray(ops) ? ops : ops.operations || []).map((o) => o.name));
+    const missing = NEEDS_OPERATIONS.filter((n) => !names.has(n));
+    if (!info?.binary_newer && !missing.length) return;
+    clear(restartEl,
+      h('span', null, info?.binary_newer ? 'theta was rebuilt or updated after this server started.' : 'This page is newer than the theta-server that is running.',
+        ' Save your work and restart theta-server, then reload the page.'),
+      h('button', { type: 'button', class: 'btn ghost sm', onclick: () => { restartEl.hidden = true; } }, 'Dismiss'));
+    restartEl.hidden = false;
+  } catch { /* an older server: nothing to compare */ }
+}
 // ?theme=light|dark in the address (screenshots, links) sets the theme for this visit.
 const asked = new URLSearchParams(location.search).get('theme');
 applyTheme(asked && THEMES.includes(asked) ? asked : readTheme());
@@ -130,10 +155,11 @@ document.addEventListener('keydown', (e) => {
 });
 
 export const SHORTCUTS = [
-  ['Everywhere', [['P', 'Preflop'], ['F', 'Postflop'], ['R', 'Ranges (editor)'], ['T', 'Theme: system, light, dark'], ['?', 'This list']]],
+  ['Everywhere', [['P', 'Preflop'], ['F', 'Postflop'], ['R', 'Ranges (editor)'], ['G', 'Play vs theta'], ['M', 'My hands: review your hand histories'], ['T', 'Theme: system, light, dark'], ['?', 'This list']]],
   ['Spot and solve', [['⌘/Ctrl + Enter', 'Solve the spot'], ['Esc', 'Stop the solve (while it runs)']]],
-  ['Strategy browser', [['1 – 9', 'Take action 1–9 of the decision'], ['Backspace', 'One step back on the line'], ['Home', 'Back to the first decision'], ['L', 'Lock this node (postflop)'], ['Q', 'Quiz: deal a hand from this range and choose'], ['V', 'Side by side: another player\'s range beside the grid'], ['← →', 'Previous / next turn or river card (postflop, at a card)']]],
+  ['Strategy browser', [['1 – 9', 'Take action 1–9 of the decision'], ['Backspace', 'One step back on the line'], ['Home', 'Back to the first decision'], ['L', 'Lock this node (postflop)'], ['Q', 'Quiz: deal a hand from this range and choose'], ['V', 'Side by side: another player\'s range beside the grid'], ['B / W', 'Best response / Why view of the grid (postflop; again for the solved strategy)'], ['⌘/Ctrl + Z, ⇧ + ⌘/Ctrl + Z', 'Undo / redo a lock edit (postflop)'], ['← →', 'Previous / next turn or river card (postflop, at a card)']]],
   ['Hand grid (focused)', [['Arrows', 'Move between hands'], ['Enter', 'Pin the hand'], ['1 – 9 / 0', 'Show one action / all'], ['H', 'Cell height by weight'], ['E', 'EV in the cells (big grids)'], ['C', 'Copy the range'], ['Esc', 'Unpin, show all']]],
+  ['Play vs theta (your turn)', [['F', 'Fold'], ['C', 'Check or call'], ['B', 'Bet or raise: the size box'], ['1 – 6', 'A size preset'], ['A', 'All-in'], ['N / Space', 'Next hand (after a hand)']]],
   ['Range editor', [['B', 'Brush'], ['E', 'Eraser'], ['⌘/Ctrl + Z', 'Undo'], ['⇧ + ⌘/Ctrl + Z', 'Redo'], ['1 – 4', 'Brush 100%, 75%, 50%, 25%']]],
 ];
 

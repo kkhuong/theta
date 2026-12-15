@@ -1,0 +1,195 @@
+//! `postflop_best_size`: the best single size for one flop bet over a set of flops (a "best size
+//! sweep", after GTOpen's report of that name; reimplemented on `postflop_report`).
+//!
+//! Every flop is solved once per candidate size (the player's flop bet is that one size, the rest
+//! of the tree as the spot says), each candidate as an ordinary flop report (so it is cached and can
+//! be read alone). Per flop the size with the highest EV for the betting player is the best; the
+//! sizes whose EV is within the two solves' combined exploitability of it form the tie band: the
+//! solves cannot tell them apart. With `refine`, each flop is solved again at the sizes halfway to
+//! the best size's neighbours.
+
+use crate::control::{self, Control};
+use crate::Output;
+use serde::Deserialize;
+use serde_json::{json, Value};
+use std::sync::Arc;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Args {
+    spot: Value,
+    #[serde(default)]
+    flops: Option<Value>,
+    #[serde(default)]
+    limit: Option<usize>,
+    #[serde(default)]
+    sizes: Option<Vec<f64>>,
+    #[serde(default)]
+    player: Option<String>,
+    #[serde(default)]
+    refine: bool,
+    #[serde(default)]
+    threads: Option<u64>,
+}
+
+pub(crate) fn schema() -> Value {
+    json!({
+        "type": "object", "additionalProperties": false, "required": ["spot"],
+        "properties": {
+            "spot": {"type": "object", "description": "As postflop_report's spot (postflop_solve's arguments without board)."},
+            "flops": {"description": "As postflop_report's flops (default \"quick\" here)."},
+            "limit": {"type": "integer"},
+            "sizes": {"type": "array", "items": {"type": "number"}, "description": "Candidate sizes, % of the pot (default 25, 33, 50, 75, 125)."},
+            "player": {"type": "string", "enum": ["oop", "ip"], "default": "oop", "description": "Whose flop bet: OOP's first bet, or IP's bet after a check."},
+            "refine": {"type": "boolean", "default": false, "description": "Per flop, also solve halfway between the best size and each neighbour."},
+            "threads": {"type": "integer"},
+        }
+    })
+}
+
+fn r3(x: f64) -> Value {
+    if x.is_finite() {
+        json!((x * 1000.0).round() / 1000.0)
+    } else {
+        Value::Null
+    }
+}
+
+/// One report with the player's flop bet set to `size`: per flop (EV of the player, exploitability in chips).
+fn run_size(a: &Args, flops: &Value, size: f64, label: &str) -> Result<Vec<(String, f64, f64, f64)>, String> {
+    let player = a.player.as_deref().unwrap_or("oop");
+    let mut spot = a.spot.clone();
+    let pot = spot["pot"].as_f64().ok_or("spot: pot")?;
+    let bets = spot.as_object_mut().ok_or("spot: an object")?.entry("bets").or_insert(json!({}));
+    let flop_raise = bets["flop"]["raise"].clone();
+    bets[player] = json!({"flop": {"bet": format!("{size}"), "raise": if flop_raise.is_null() { json!("") } else { flop_raise }}});
+    let mut args = json!({"spot": spot, "flops": flops});
+    if let Some(n) = a.limit {
+        args["limit"] = json!(n);
+    }
+    if let Some(t) = a.threads {
+        args["threads"] = json!(t);
+    }
+    let outer = control::current();
+    let inner = outer.clone().map(|c| Control {
+        cancel: c.cancel.clone(),
+        progress: c.progress.clone().map(|p| {
+            let label = label.to_string();
+            let f: control::ProgressFn = Arc::new(move |v: &Value| {
+                let mut v = v.clone();
+                v["status"] = json!(format!("{label}: {}", v["status"].as_str().unwrap_or("")));
+                v.as_object_mut().map(|m| m.remove("partial"));
+                p(&v)
+            });
+            f
+        }),
+    });
+    let r = match inner {
+        Some(c) => control::under(c, || crate::postflop_study::report(&args))?,
+        None => crate::postflop_study::report(&args)?,
+    };
+    let side = if player == "oop" { "oop" } else { "ip" };
+    Ok(r.json["flops"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|row| {
+            (
+                row["flop"].as_str().unwrap_or("").to_string(),
+                row["weight"].as_f64().unwrap_or(1.0),
+                row[side]["ev"].as_f64().unwrap_or(f64::NAN),
+                row["exploitability_pct"].as_f64().unwrap_or(0.0) / 100.0 * pot,
+            )
+        })
+        .collect())
+}
+
+pub(crate) fn run(args: &Value) -> Result<Output, String> {
+    let a: Args = crate::parse(args)?;
+    let mut sizes = a.sizes.clone().unwrap_or_else(|| vec![25.0, 33.0, 50.0, 75.0, 125.0]);
+    sizes.retain(|s| *s > 0.0);
+    sizes.sort_by(|x, y| x.total_cmp(y));
+    sizes.dedup();
+    if sizes.len() < 2 {
+        return Err("give at least two sizes".into());
+    }
+    if !matches!(a.player.as_deref(), None | Some("oop") | Some("ip")) {
+        return Err("player: oop or ip".into());
+    }
+    let flops = a.flops.clone().unwrap_or(json!("quick"));
+    // flop -> (weight, [(size, ev, exploitability)])
+    let mut table: Vec<(String, f64, Vec<(f64, f64, f64)>)> = Vec::new();
+    for (i, &s) in sizes.iter().enumerate() {
+        for (flop, w, ev, ex) in run_size(&a, &flops, s, &format!("size {s}% ({} of {})", i + 1, sizes.len()))? {
+            match table.iter_mut().find(|r| r.0 == flop) {
+                Some(r) => r.2.push((s, ev, ex)),
+                None => table.push((flop, w, vec![(s, ev, ex)])),
+            }
+        }
+        if control::current().is_some_and(|c| c.cancel.load(std::sync::atomic::Ordering::Relaxed)) {
+            break;
+        }
+    }
+    if a.refine {
+        for k in 0..table.len() {
+            let row = &table[k].2;
+            let Some(bi) = (0..row.len()).max_by(|&x, &y| row[x].1.total_cmp(&row[y].1)) else { continue };
+            let b = row[bi].0;
+            let pos = sizes.iter().position(|&x| x == b).unwrap_or(0);
+            let mut extra = Vec::new();
+            if pos > 0 {
+                extra.push(((b + sizes[pos - 1]) / 2.0).round());
+            }
+            if pos + 1 < sizes.len() {
+                extra.push(((b + sizes[pos + 1]) / 2.0).round());
+            }
+            let flop = table[k].0.clone();
+            for s in extra {
+                if table[k].2.iter().any(|x| x.0 == s) {
+                    continue;
+                }
+                if let Some((_, _, ev, ex)) = run_size(&a, &json!([[flop.clone(), table[k].1]]), s, &format!("{flop} at {s}%"))?.into_iter().next() {
+                    table[k].2.push((s, ev, ex));
+                }
+            }
+            table[k].2.sort_by(|x, y| x.0.total_cmp(&y.0));
+        }
+    }
+    let total_w: f64 = table.iter().map(|r| r.1).sum::<f64>().max(1e-12);
+    let mut best_share: Vec<(f64, f64)> = Vec::new();
+    let mut loss: Vec<(f64, f64)> = sizes.iter().map(|&s| (s, 0.0)).collect();
+    let mut rows = Vec::new();
+    for (flop, w, evs) in &table {
+        let Some(bi) = (0..evs.len()).filter(|&i| evs[i].1.is_finite()).max_by(|&x, &y| evs[x].1.total_cmp(&evs[y].1)) else { continue };
+        let (bs, bev, bex) = evs[bi];
+        let tie: Vec<f64> = evs.iter().filter(|e| e.1.is_finite() && bev - e.1 <= bex + e.2).map(|e| e.0).collect();
+        match best_share.iter_mut().find(|x| x.0 == bs) {
+            Some(x) => x.1 += w,
+            None => best_share.push((bs, *w)),
+        }
+        for l in loss.iter_mut() {
+            if let Some(e) = evs.iter().find(|e| e.0 == l.0) {
+                l.1 += w * (bev - e.1);
+            }
+        }
+        rows.push(json!({"flop": flop, "weight": w, "best": bs, "best_ev": r3(bev), "tie": tie, "separable": tie.len() == 1,
+                         "sizes": evs.iter().map(|e| json!({"size": e.0, "ev": r3(e.1), "exploitability": r3(e.2)})).collect::<Vec<_>>()}));
+    }
+    best_share.sort_by(|x, y| x.0.total_cmp(&y.0));
+    let one: Vec<Value> = loss.iter().map(|(s, l)| json!({"size": s, "ev_loss": r3(l / total_w)})).collect();
+    let mut text = format!("best {} flop size over {} flops:\n", a.player.as_deref().unwrap_or("oop").to_uppercase(), rows.len());
+    for (s, w) in &best_share {
+        text.push_str(&format!("  {s:>5}%: best on {:.1}% of flops\n", w / total_w * 100.0));
+    }
+    for o in &one {
+        text.push_str(&format!("  always {:>5}%: loses {:.3} a hand\n", o["size"], o["ev_loss"].as_f64().unwrap_or(0.0)));
+    }
+    let unsep = rows.iter().filter(|r| r["separable"] == false).count();
+    text.push_str(&format!("  {unsep} of {} flops: two or more sizes within the solves' accuracy (the tie band)\n", rows.len()));
+    Ok(Output {
+        json: json!({"player": a.player.as_deref().unwrap_or("oop"), "sizes": sizes, "flops": rows,
+                     "best_mix": best_share.iter().map(|(s, w)| json!({"size": s, "share": r3(w / total_w)})).collect::<Vec<_>>(),
+                     "one_size": one, "unseparable": unsep}),
+        text,
+    })
+}

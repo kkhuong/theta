@@ -131,6 +131,8 @@ pub struct ActionNode {
     pub packed: Option<Box<Packed>>,
     /// Predictive CFR+: the last instantaneous regrets (empty otherwise).
     pub pred: Vec<f32>,
+    /// APCFR+ / APDCFR+: per hand, the sum of |r_t - r_t-1|^2, then of |R_t+1 - R_t|^2 (2 x hands).
+    pub acc: Vec<f32>,
 }
 
 /// Regrets as i16 and strategy sums as u16, each with one scale per node (as postflop-solver does).
@@ -232,9 +234,45 @@ impl ActionNode {
         s
     }
 
+    /// The strategy an iteration plays: regret matching of `hat x R + w x m` with the
+    /// prediction's step `w` fixed (`pred_step`) or adaptive per hand (`adaptive = Some(alpha_max)`:
+    /// `w = 1 / (1 + min(sqrt(acc_r / acc_R), alpha_max))`, APCFR+). No prediction stored: the
+    /// regret match of `R`.
+    pub fn played_strategy(&self, nh: usize, hat: f32, pred_step: f32, adaptive: Option<f32>) -> Vec<f32> {
+        if self.pred.is_empty() || (hat == 1.0 && pred_step == 1.0 && adaptive.is_none()) {
+            return self.current_strategy(nh);
+        }
+        let r: std::borrow::Cow<'_, [f32]> = match &self.packed {
+            Some(p) => p.regrets().into(),
+            None => (&self.regrets[..]).into(),
+        };
+        let w: Vec<f32> = (0..nh)
+            .map(|h| match adaptive {
+                Some(amax) if self.acc.len() == 2 * nh => {
+                    let (num, den) = (self.acc[h], self.acc[nh + h]);
+                    1.0 / (1.0 + if den > 0.0 { (num / den).sqrt().min(amax) } else { amax })
+                }
+                Some(amax) => 1.0 / (1.0 + amax),
+                None => pred_step,
+            })
+            .collect();
+        let rp: Vec<f32> = r.iter().zip(&self.pred).enumerate().map(|(i, (a, b))| a * hat + b * w[i % nh]).collect();
+        let mut s = vec![0f32; r.len()];
+        crate::solver::regret_match(&rp, self.actions.len(), nh, &mut s);
+        self.apply_lock(&mut s);
+        s
+    }
+
     /// Average strategy with the lock applied.
     pub fn average_strategy(&self, nh: usize) -> Vec<f32> {
-        let (_, sum) = self.state();
+        let (r, sum) = self.state();
+        // Low-memory mode (`Game::set_last_iterate`): no sums, the current strategy.
+        if sum.is_empty() && !r.is_empty() {
+            let mut s = vec![0f32; r.len()];
+            crate::solver::regret_match(&r, self.actions.len(), nh, &mut s);
+            self.apply_lock(&mut s);
+            return s;
+        }
         let mut s = crate::solver::average(&sum, self.actions.len(), nh);
         self.apply_lock(&mut s);
         s
@@ -574,6 +612,7 @@ impl<'a> Builder<'a> {
             lock: None,
             packed: None,
             pred: vec![],
+            acc: vec![],
         })))
     }
 

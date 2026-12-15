@@ -26,6 +26,7 @@ pub mod rangetools;
 pub mod spot;
 pub mod bubble;
 pub mod satellite;
+pub mod continuation;
 /// The data files compiled into the program (see build.rs, `write_embedded_data`).
 pub mod embedded {
     include!(concat!(env!("OUT_DIR"), "/embedded_data.rs"));

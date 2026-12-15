@@ -25,6 +25,13 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use theta_core::tuning::{self, Workload};
 
+/// One-thread references of the M3 Pro (5P + 6E, 2026-12-14) the time estimates were fitted on:
+/// seconds for 200k Monte Carlo deals of [`monte_carlo`], and seconds per iteration of the turn
+/// spot (theta-check's turn_srp, 20 iterations, the exploitability check included). A machine's
+/// `*_estimate_scale` is its time over these.
+const REF_MC_200K_1T: f64 = 0.31;
+const REF_PF_TURN_1T: f64 = 0.0245;
+
 /// A candidate must beat the default's median by this fraction to replace it.
 pub const MARGIN: f64 = 0.03;
 
@@ -150,7 +157,10 @@ pub fn run(args: &Value) -> Result<Output, String> {
         let text = show_text(&shown);
         return Ok(Output { json: shown, text });
     }
-    let profile = Profile::parse(args.get("profile").and_then(Value::as_str).unwrap_or("default"))?;
+    // Measuring takes a minute or more: only when asked for by name.
+    let profile = Profile::parse(
+        args.get("profile").and_then(Value::as_str).ok_or("missing field `profile` (quick, default or thorough), or `show` / `reset`")?,
+    )?;
     let save = args.get("save").and_then(Value::as_bool).unwrap_or(true);
     let _lock = if save { Some(tuning::lock().ok_or("another theta is measuring the speed settings now; try again when it is done")?) } else { None };
     let cancel = control::current().map(|c| c.cancel);
@@ -424,7 +434,7 @@ const BTN_OPEN: &str = "22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+
 /// A final table (ft6 / ft9 of results/batch_2026-12-14.md, in chips: BB 100, SB 50, no ante).
 fn table(players: usize) -> Value {
     let stacks = [1800, 1150, 2500, 1400, 950, 2100, 1650, 1200, 2300];
-    json!({"stacks": &stacks[..players], "big_blind": 100, "small_blind": 50, "cache": false})
+    json!({"stacks": &stacks[..players], "big_blind": 100, "small_blind": 50})
 }
 
 fn payouts(players: usize) -> Value {
@@ -435,7 +445,7 @@ fn payouts(players: usize) -> Value {
 /// ("regular"), chip EV, at most 3 players in a pot.
 fn monte_carlo(deals: u64) -> Value {
     json!({"stacks": [10, 10, 10, 10, 10, 10], "big_blind": 1, "small_blind": 0.5, "ante": 0.125, "ante_type": "regular",
-           "equity": {"model": "chip_ev"}, "max_active": 3, "engine": "monte_carlo", "iterations": deals, "seed": 1, "cache": false})
+           "equity": {"model": "chip_ev"}, "max_active": 3, "engine": "monte_carlo", "iterations": deals, "seed": 1})
 }
 
 /// theta-check's spots (BB defend vs BTN open, pot 1000, stack 2000, bets 33/75 % and all-in,
@@ -446,7 +456,7 @@ const HANDLE: &str = "theta-tune";
 fn postflop_spot(board: &str, iterations: u64, stack: u64) -> Value {
     json!({"handle": HANDLE, "board": board, "pot": 1000, "stack": stack, "oop_range": BB_DEFEND, "ip_range": BTN_OPEN,
            "bets": {"flop": {"bet": "33,75", "raise": "a"}, "turn": {"bet": "33,75,a", "raise": "a"}, "river": {"bet": "33,75,a", "raise": "a"}},
-           "cap": 2, "accuracy": 0, "max_iterations": iterations, "check_every": iterations, "cache": false})
+           "cap": 2, "accuracy": 0, "max_iterations": iterations, "check_every": iterations})
 }
 
 fn multiway_spot(iterations: u64) -> Value {
@@ -454,7 +464,7 @@ fn multiway_spot(iterations: u64) -> Value {
            "players": [{"name": "BB", "stack": 100, "range": "KK,QQ,77,AK,AQ,KQ,QJs,JTs,65s,A5s,K7s,T9s"},
                        {"name": "CO", "stack": 100, "range": "AA,KK,44,AK,KQ,KJ,QT,98s,87s,A2s,Q7s"},
                        {"name": "BTN", "stack": 100, "range": "QQ,TT,22,AQ,KJ,QJ,JT,76s,54s,A4s,K4s,AJo"}],
-           "bets": {"bet": [50], "raise": [], "allin": true}, "iterations": iterations, "check_every": 100000, "cache": false})
+           "bets": {"bet": [50], "raise": [], "allin": true}, "iterations": iterations, "check_every": 100000})
 }
 
 /// Others for MTT ICM: `n` stacks, a different set per repeat (DE-ICM keeps fields it worked out).
@@ -504,20 +514,6 @@ fn calibrate_inner(profile: Profile, cancel: Option<&AtomicBool>) -> Result<Valu
     } else {
         s.skip("mc.deal_batch", "not measured by the quick profile (theta tune measures it)");
     }
-    // The Monte Carlo time estimate against this machine.
-    if let Ok((secs, _)) = s.with_chosen(|| timed("nash", &monte_carlo(deals))) {
-        let mut est_args = monte_carlo(deals);
-        est_args["estimate_only"] = json!(true);
-        if let Ok(out) = s.with_chosen(|| crate::call_uncached("nash", &est_args)) {
-            let e = &out.json["estimate"];
-            if let (Some(est), Some(old)) = (e["est_seconds"].as_f64(), e["speed_scale"].as_f64()) {
-                if est > 0.0 {
-                    s.speeds.insert("mc_estimate_scale".into(), json!(secs / (est / old)));
-                }
-            }
-        }
-    }
-
     // Enumerated nash (ICM ends) and ICM lanes.
     let n_players = if thorough { 9 } else { 6 };
     let icm_nash = {
@@ -574,29 +570,12 @@ fn calibrate_inner(profile: Profile, cancel: Option<&AtomicBool>) -> Result<Valu
         a
     };
     let turn_cpu = cpu(&turn);
-    let picked = s.measure(Workload::Postflop.knob(), &threads, w, &|_| postflop(turn_cpu.clone()))?;
+    s.measure(Workload::Postflop.knob(), &threads, w, &|_| postflop(turn_cpu.clone()))?;
     if !quick {
         s.measure("postflop.split", &[json!(5), json!(4), json!(6)], w, &|_| postflop(turn_cpu.clone()))?;
     } else {
         s.skip("postflop.split", "not measured by the quick profile");
     }
-    // The postflop time estimate against this machine (the threads chosen).
-    if picked.is_some() || s.knobs.contains_key(Workload::Postflop.knob()) {
-        let mut est_args = turn_cpu.clone();
-        est_args["estimate_only"] = json!(true);
-        let measured = s.with_chosen(|| crate::call_uncached("postflop_solve", &turn_cpu));
-        let est = s.with_chosen(|| crate::call_uncached("postflop_solve", &est_args));
-        if let (Ok(m), Ok(e)) = (measured, est) {
-            let its = m.json["run"]["iterations"].as_f64().unwrap_or(0.0);
-            let ms = m.json["run"]["elapsed_ms"].as_f64().unwrap_or(0.0);
-            let e = &e.json["estimate"];
-            let per = e["seconds_per_iteration"].as_f64().unwrap_or(0.0) / e["speed_scale"].as_f64().unwrap_or(1.0);
-            if its > 0.0 && per > 0.0 {
-                s.speeds.insert("postflop_estimate_scale".into(), json!(ms / 1000.0 / its / per));
-            }
-        }
-    }
-
     // Pio's algorithms and the multiway solver.
     if !quick {
         let mut pio = postflop_spot("Kh7d2c5s", scale(10, 20, 40), 2000);
@@ -615,6 +594,27 @@ fn calibrate_inner(profile: Profile, cancel: Option<&AtomicBool>) -> Result<Valu
 
     // The postflop device per tree class.
     device_classes(&mut s)?;
+
+    // One-thread speed against the M3 Pro the time estimates were fitted on (their thread
+    // scaling stays theirs): Monte Carlo deals and the postflop kernel's turn iterations.
+    s.check()?;
+    let mut mc_runs = Vec::new();
+    let mut pf_runs = Vec::new();
+    for _ in 0..3 {
+        let mut mc = monte_carlo(200_000);
+        mc["threads"] = json!(1);
+        mc_runs.push(timed("nash", &mc)?.0);
+        let mut pf = postflop_spot("Kh7d2c5s", 20, 2000);
+        pf["threads"] = json!(1);
+        pf["device"] = json!("cpu");
+        let (_, out) = timed("postflop_solve", &pf)?;
+        pf_runs.push(out["run"]["elapsed_ms"].as_f64().unwrap_or(f64::NAN) / 1000.0 / 20.0);
+    }
+    let (mc1, pf1) = (median(&mut mc_runs), median(&mut pf_runs));
+    s.speeds.insert("mc_seconds_200k_deals_1_thread".into(), json!(mc1));
+    s.speeds.insert("mc_estimate_scale".into(), json!(mc1 / REF_MC_200K_1T));
+    s.speeds.insert("postflop_turn_seconds_per_iteration_1_thread".into(), json!(pf1));
+    s.speeds.insert("postflop_estimate_scale".into(), json!(pf1 / REF_PF_TURN_1T));
 
     let mut fp = tuning::fingerprint_full();
     fp["gpu_path"] = json!(crate::postflop::gpu_ready());
@@ -847,8 +847,8 @@ pub fn schema() -> Value {
     json!({
         "type": "object",
         "properties": {
-            "profile": {"type": "string", "enum": ["quick", "default", "thorough"], "default": "default",
-                        "description": "quick (~15 s: thread counts of the main parts, river GPU classes; what runs on first use), default (~60-90 s: every knob, river and turn GPU classes), thorough (several minutes: more candidates and repeats, larger workloads, a flop GPU class)."},
+            "profile": {"type": "string", "enum": ["quick", "default", "thorough"],
+                        "description": "Required to measure (theta tune passes default). quick (~15 s: thread counts of the main parts, river GPU classes; what runs on first use), default (~60-90 s: every knob, river and turn GPU classes), thorough (several minutes: more candidates and repeats, larger workloads, a flop GPU class)."},
             "show": {"type": "boolean", "default": false, "description": "Print the tuning file and every knob's value now and where it comes from (argument, environment, tuning file, default); measures nothing."},
             "reset": {"type": "boolean", "default": false, "description": "Delete the tuning file (the next solve measures again unless THETA_TUNE=off)."},
             "save": {"type": "boolean", "default": true, "description": "Write the result to the tuning file (false: measure and report only)."},

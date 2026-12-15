@@ -85,6 +85,15 @@ terminal tables, bunching, locks (a locked node is never pruned). Measured in `r
   - `pcfr+` (predictive CFR+), `pdcfr+` (predictive DCFR+, alpha 2.3, gamma 5): about twice DCFR's iterations on
     every real spot (as theta-multiway found); excellent only on tiny toys (polarised river: 25 vs 2615 iterations
     to 0.01 %).
+  - Experiment E2 (`results/experiments_2026-12-14.md`): `sapcfr+` / `apcfr+` (PCFR+ with an asymmetric step on the
+    prediction: fixed 1/3, or adaptive per hand, Meng et al. 2025), `apdcfr+` (their DCFR form, appendix C) and
+    `sapdcfr+` (`pdcfr+` with the 1/3 step): 30-40 % fewer iterations than `pcfr+` / `pdcfr+`, still more than
+    `dcfr` on every real spot. `iro-prm+` / `ireg-prm+` (scale-invariant predictive RM+, `walk_si`): converge in
+    their last iterate on small spots, slower everywhere else; `ireg-prm+` (extra-gradient prediction, two value
+    passes in one walk) does not converge on turns. All options, none the default.
+- `KernelOptions::last_iterate` (experiment E3): no strategy sums (half the solver state; `tree::build_without_sums`
+  builds without them); every reader uses the regret match of the regrets, `Game::park_last_iterate` moves them
+  into the sums slot for the `strat_sum` readers (UPI, saves) and `iterate` moves them back. Best with `dcfr+`.
 - `Pruning { threshold, unreached, revisit, warmup }` (regret-based pruning, Brown & Sandholm; the Libratus /
   Pluribus practice): at the traverser's decisions, an action no hand plays (regret-matched probability 0, regret
   at most `-threshold x` the hand's best) is not walked; with `unreached` (default) hands of ours that do not reach
@@ -102,6 +111,16 @@ terminal tables, bunching, locks (a locked node is never pruned). Measured in `r
   storage (half-precision regrets and sums with a scale per node, emulated by `Game::emulate_f16_storage`): same
   2 bytes as the 16-bit storage, equal at 0.3 % pot and slightly closer to f32 below 0.1 %; no memory gain, so not
   built.
+- Stochastic rounding of the 16-bit storage (`tree::set_stochastic_rounding`, `THETA_STOCHASTIC_ROUNDING=1`; off by
+  default): each stored regret and strategy sum is rounded up or down at random (reproducibly: a hash of the entry and
+  its row) instead of to the nearest step. Round-to-nearest stalls near 0.05 % of the pot and then diverges on a turn
+  spot (0.13 % at 600 iterations); stochastic follows f32 to 0.01 %, for about +30 % time per iteration
+  (`results/stochastic_rounding_2026-12-14/README.md`, `examples/stochastic_eval.rs`). Recommended for 16-bit
+  solves aimed below ~0.1 % of the pot.
+- RNR ("trust the read", `Game::set_trust`, `src/rnr.rs`, `src/rnr_walk.rs`), the exploit view
+  (`Game::node_best_response`), WHY (`Game::why`, `src/why.rs`) and incentives in the fast DCFR (`Game::set_incentives`,
+  Pio's semantics: value + incentive x matchup in the regret update; used by theta-api's least-exploitable frequency
+  locks): docs/USAGE.md §9 "Exploit tools".
 
 ## Suit isomorphism
 

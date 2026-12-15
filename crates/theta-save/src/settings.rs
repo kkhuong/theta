@@ -165,7 +165,7 @@ pub fn hand_of(settings: &Value) -> Result<(HandSetup, EquityModel), String> {
                 None
             },
         },
-        "icm" | "mtticm" | "fgs" => {
+        "icm" | "mtticm" | "fgs" | "thetacontinuation" => {
             let structure = field(eq, "structure", "eqmodel")?;
             let prizes = field(structure, "prizes", "the structure")?.as_object().ok_or("prizes is not an object")?;
             let payouts = payouts_of(prizes)?;
@@ -179,6 +179,14 @@ pub fn hand_of(settings: &Value) -> Result<(HandSetup, EquityModel), String> {
             };
             match id {
                 "icm" => EquityModel::Icm { payouts, bounty },
+                "thetacontinuation" => {
+                    let n = |k: &str| eq[k].as_u64().unwrap_or(0) as usize;
+                    EquityModel::Continuation {
+                        payouts,
+                        options: theta_core::continuation::Options { players: n("players"), steps: n("steps"), max_active: n("maxActive") },
+                        table: Default::default(),
+                    }
+                }
                 "mtticm" => EquityModel::MttIcm {
                     payouts,
                     other_stacks: numbers(field(eq, "otherstacks", "eqmodel")?, "otherstacks")?,
@@ -379,7 +387,7 @@ pub fn hand_settings(setup: &HandSetup, model: &EquityModel) -> (Value, Value) {
     hand.insert("skipSb".into(), json!(setup.skip_sb));
     hand.insert("movingBu".into(), json!(setup.moving_button));
     let bounty = match model {
-        EquityModel::ChipEv { .. } | EquityModel::Milestone { .. } => &None,
+        EquityModel::ChipEv { .. } | EquityModel::Milestone { .. } | EquityModel::Continuation { .. } => &None,
         EquityModel::Icm { bounty, .. } | EquityModel::MttIcm { bounty, .. } | EquityModel::Fgs { bounty, .. } => bounty,
     };
     if let Some(Bounty::Progressive { bounties, .. }) = bounty {
@@ -408,6 +416,11 @@ pub fn hand_settings(setup: &HandSetup, model: &EquityModel) -> (Value, Value) {
             "structure": structure(payouts, bounty),
             "otherstacks": other_stacks,
             "otheravgbounty": other_bounty,
+        }),
+        // theta only (experiment E1): HRC does not know this model and will not open the file.
+        EquityModel::Continuation { payouts, options, .. } => json!({
+            "id": "thetacontinuation", "structure": structure(payouts, &None),
+            "players": options.players, "steps": options.steps, "maxActive": options.max_active,
         }),
         EquityModel::Fgs { payouts, bounty, depth, depth_3way, next_level } => {
             let mut eq = json!({

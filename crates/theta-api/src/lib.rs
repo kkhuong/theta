@@ -14,6 +14,9 @@ mod archive;
 mod bunching;
 pub mod cache;
 mod convert;
+mod flopsets;
+mod myhands;
+mod best_size;
 pub mod cash;
 pub mod control;
 mod gui;
@@ -22,6 +25,7 @@ mod history;
 mod library;
 mod linestats;
 mod nash;
+pub mod play;
 pub mod postflop;
 mod postflop_bunching;
 mod postflop_study;
@@ -341,8 +345,56 @@ pub fn operations() -> Vec<Operation> {
     ];
     list.extend(gui::operations());
     list.extend(postflop_study_operations());
+    list.extend(postflop::exploit_operations());
+    list.extend(play_operations());
     cache::document(&mut list);
     list
+}
+
+/// Play vs theta (play/): a human plays heads-up no-limit hold'em against theta.
+fn play_operations() -> Vec<Operation> {
+    vec![
+        Operation {
+            name: "play_new",
+            description: "Play vs theta: start a heads-up no-limit hold'em session against theta (study and sparring; no \
+                          site connectors, no live assistance). Settings: effective stack 10-200bb, ante (regular or BB, \
+                          from the stack or on top), chip EV, theta's thinking time per decision (default 3 s) or fixed \
+                          iterations, seed (reproducible deals); or tournament (a heads-up freezeout: presets turbo, \
+                          hyper, live or your levels; stacks carry over, blinds rise by minutes or hands); resolve (safe \
+                          re-solving of off-tree sizes, default). Deals hand 1 (theta acts first if it is its turn) and \
+                          returns the table: cards, pot, stacks, legal actions with size presets, session stats, and the \
+                          session id (or the whole state with stateless). docs/reference/play.md.",
+            input_schema: play::new_schema(),
+        },
+        Operation {
+            name: "play_act",
+            description: "Play vs theta: your move (fold, check, call, bet/raise with to or to_bb = the street total, \
+                          allin), deal (the next hand), or pause / resume (a tournament's clock). theta then answers until it is your turn: preflop from its \
+                          solved blueprint (off-tree sizes mapped to the nearest), after the flop by re-solving the street \
+                          with both ranges updated along the line (flop depth-limited, turn and river exact) and sampling \
+                          its mixed strategy. Returns the table as play_new.",
+            input_schema: play::act_schema(),
+        },
+        Operation {
+            name: "play_state",
+            description: "Play vs theta: the table and session stats of a session, without acting.",
+            input_schema: play::session_schema(serde_json::json!({})),
+        },
+        Operation {
+            name: "play_review",
+            description: "Play vs theta: review a hand (each of your decisions: theta's strategy for your combo, the EV \
+                          of every action from theta's solve at that node, your EV loss and a verdict; the range grid by \
+                          class; theta's decisions; the hand history in PokerStars format) or, without hand, the session: \
+                          bb/100 with a 95% interval, all-in-adjusted EV, total EV loss, biggest mistakes, theta's \
+                          thinking times.",
+            input_schema: play::review_schema(),
+        },
+        Operation {
+            name: "play_end",
+            description: "Play vs theta: end a session (final stats); delete removes its file.",
+            input_schema: play::end_schema(),
+        },
+    ]
 }
 
 /// The study tools on solved postflop spots (postflop_study.rs).
@@ -382,6 +434,25 @@ fn postflop_study_operations() -> Vec<Operation> {
                           per flop with the partial table); estimate_only first gives the time; reports are cached in \
                           memory.",
             input_schema: postflop_study::report_schema(),
+        },
+        Operation {
+            name: "my_hands",
+            description: "Review the hero's decisions in hand histories against theta's solves (My Hands): preflop push / call \
+                          decisions of short stacks against the push/fold Nash ranges (ICM with payouts), and heads-up \
+                          postflop decisions against exact flop solves (solve cache; ranges assumed from the preflop line). \
+                          Returns every graded decision, the mistakes worst first with their bb cost, leaks by street, spot, \
+                          line, hand class and position, the hero's stats beside the solve's on the same decisions, the \
+                          loss by day and each hand's replay data. Run it as a job.",
+            input_schema: myhands::schema(),
+        },
+        Operation {
+            name: "postflop_best_size",
+            description: "Best size sweep over a set of flops: every flop solved once per candidate size of one flop bet (OOP's \
+                          first bet, or IP's after a check; default 25, 33, 50, 75, 125% of the pot), each candidate a cached \
+                          flop report. Per flop the best size and the tie band (sizes within the two solves' combined \
+                          exploitability: the solves cannot separate them); the best-size mix and the EV lost by always \
+                          using one size. refine adds the sizes halfway to the best size's neighbours. Run it as a job.",
+            input_schema: best_size::schema(),
         },
         Operation {
             name: "tune",
@@ -480,8 +551,15 @@ fn call_op(name: &str, args: &Value) -> Result<Output, String> {
         "postflop_study" => postflop_study::study(args),
         "postflop_quiz" => postflop_study::quiz(args),
         "postflop_report" => postflop_study::report(args),
+        "postflop_best_size" => best_size::run(args),
+        "my_hands" => myhands::run(args),
         "tune" => tune::run(args),
-        _ => gui::call(name, args).unwrap_or_else(|| Err(format!(
+        "play_new" => play::play_new(args),
+        "play_act" => play::play_act(args),
+        "play_state" => play::play_state(args),
+        "play_review" => play::play_review(args),
+        "play_end" => play::play_end(args),
+        _ => postflop::exploit_call(name, args).or_else(|| gui::call(name, args)).unwrap_or_else(|| Err(format!(
             "unknown operation \"{name}\"; available: {}",
             operations().iter().map(|o| o.name).collect::<Vec<_>>().join(", ")
         ))),

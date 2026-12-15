@@ -463,9 +463,14 @@ mod tests {
         let others: Vec<f64> = (0..333).map(|i| 8_000.0 + 613.0 * (i % 37) as f64).collect();
         let payouts: Vec<f64> = (0..60).map(|i| 1000.0 / (1.0 + i as f64)).collect();
         let nodes = nodes(step(342));
-        let a = Field::on_with(&payouts, &others, 40_000.0, nodes.clone(), false);
-        let b = Field::on_with(&payouts, &others, 40_000.0, nodes, true);
-        assert!(a.w.iter().zip(&b.w).all(|(x, y)| x.to_bits() == y.to_bits()));
+        let b = Field::on_with(&payouts, &others, 40_000.0, nodes.clone(), true);
+        // Every lane width and thread count of the tuning knobs (deicm.lanes, threads.icm).
+        for (knob, value) in [("deicm.lanes", 4), ("deicm.lanes", 2), ("deicm.lanes", 8), ("threads.icm", 1), ("threads.icm", 3)] {
+            let a = crate::tuning::with_override(knob, serde_json::json!(value), || {
+                Field::on_with(&payouts, &others, 40_000.0, nodes.clone(), false)
+            });
+            assert!(a.w.iter().zip(&b.w).all(|(x, y)| x.to_bits() == y.to_bits()), "{knob} {value}");
+        }
     }
 
     /// Many tables at once give each table's own numbers to the last bit.
@@ -476,10 +481,12 @@ mod tests {
         let tables: Vec<Vec<f64>> = (0..23)
             .map(|t| (0..2 + t % 9).map(|i| 5_000.0 + 1_700.0 * i as f64 + 31.0 * ((t * (i + 5)) % 53) as f64).collect())
             .collect();
-        let many = equities_many(&payouts, &tables, &others).unwrap();
-        for (table, m) in tables.iter().zip(&many) {
-            let one = equities(&payouts, table, &others).unwrap();
-            assert_eq!(one.iter().map(|x| x.to_bits()).collect::<Vec<_>>(), m.iter().map(|x| x.to_bits()).collect::<Vec<_>>());
+        for lanes in [4, 2, 8] {
+            let many = crate::tuning::with_override("deicm.lanes", serde_json::json!(lanes), || equities_many(&payouts, &tables, &others).unwrap());
+            for (table, m) in tables.iter().zip(&many) {
+                let one = equities(&payouts, table, &others).unwrap();
+                assert_eq!(one.iter().map(|x| x.to_bits()).collect::<Vec<_>>(), m.iter().map(|x| x.to_bits()).collect::<Vec<_>>(), "{lanes} lanes");
+            }
         }
     }
 

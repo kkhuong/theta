@@ -1,0 +1,30 @@
+realization round 1: 381 heads-up ends valued by the leaf net
+realization round 1: 381 heads-up ends valued by the leaf net (59.4% of the flops seen), 0 postflop solves, sampling 166.9 s, tables 6.5 s
+realization round 2: 381 heads-up ends valued by the leaf net
+realization round 2: 381 heads-up ends valued by the leaf net (68.7% of the flops seen), 0 postflop solves, sampling 147.9 s, tables 7.9 s, tables moved 0.0407 of the pot (rms), flop-end frequencies moved 18.55% of deals
+realization round 3: 381 heads-up ends valued by the leaf net
+realization round 3: 381 heads-up ends valued by the leaf net (77.7% of the flops seen), 0 postflop solves, sampling 135.2 s, tables 5.1 s, tables moved 0.0569 of the pot (rms), flop-end frequencies moved 13.75% of deals
+realization round 4: 381 heads-up ends valued by the leaf net
+realization round 4: 381 heads-up ends valued by the leaf net (83.1% of the flops seen), 0 postflop solves, sampling 122.9 s, tables 5.5 s, tables moved 0.0468 of the pot (rms), flop-end frequencies moved 8.46% of deals
+realization round 5: 381 heads-up ends valued by the leaf net
+realization round 5: 381 heads-up ends valued by the leaf net (85.7% of the flops seen), 0 postflop solves, sampling 85.2 s, tables 3.5 s, tables moved 0.0364 of the pot (rms), flop-end frequencies moved 5.78% of deals
+realization round 6: 381 heads-up ends valued by the leaf net
+realization round 6: 381 heads-up ends valued by the leaf net (86.3% of the flops seen), 0 postflop solves, sampling 78.2 s, tables 3.3 s, tables moved 0.0349 of the pot (rms), flop-end frequencies moved 4.48% of deals
+     1097.58 real      2158.08 user        14.08 sys
+           285147136  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              155520  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                  10  voluntary context switches
+             2126631  involuntary context switches
+      11856736437929  instructions retired
+       5710137235285  cycles elapsed
+           281592504  peak memory footprint

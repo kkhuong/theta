@@ -374,7 +374,10 @@ pub fn export_schema() -> Value {
 fn unit_of(solver: &Solver, display: &str) -> Result<Unit, String> {
     let payouts = match &solver.valuation.model {
         EquityModel::ChipEv { rake } => return Ok(Unit::for_chip_ev(solver.setup.big_blind, rake.is_some())),
-        EquityModel::Icm { payouts, .. } | EquityModel::MttIcm { payouts, .. } | EquityModel::Fgs { payouts, .. } => payouts.clone(),
+        EquityModel::Icm { payouts, .. }
+        | EquityModel::MttIcm { payouts, .. }
+        | EquityModel::Fgs { payouts, .. }
+        | EquityModel::Continuation { payouts, .. } => payouts.clone(),
         EquityModel::Milestone { seats, seat_value, extra, .. } => theta_core::satellite::payouts(*seats, *seat_value, extra),
     };
     match display {
@@ -446,7 +449,10 @@ pub(crate) fn export_unit(
 ) -> Result<Unit, String> {
     let payouts = match model {
         EquityModel::ChipEv { rake } => return Ok(Unit::for_chip_ev(big_blind, rake.is_some())),
-        EquityModel::Icm { payouts, .. } | EquityModel::MttIcm { payouts, .. } | EquityModel::Fgs { payouts, .. } => payouts.clone(),
+        EquityModel::Icm { payouts, .. }
+        | EquityModel::MttIcm { payouts, .. }
+        | EquityModel::Fgs { payouts, .. }
+        | EquityModel::Continuation { payouts, .. } => payouts.clone(),
         EquityModel::Milestone { seats, seat_value, extra, .. } => theta_core::satellite::payouts(*seats, *seat_value, extra),
     };
     match display {

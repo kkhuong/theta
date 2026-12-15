@@ -789,6 +789,18 @@ enum PostflopArgs {
         #[serde(default)]
         average: bool,
     },
+    /// As `Realization`, with the heads-up flops valued by the learned flop values
+    /// (theta-realize's leaf net) instead of solves: instant; every heads-up end is valued.
+    Leafnet {
+        #[serde(default = "d_realize_rounds")]
+        rounds: usize,
+        #[serde(default)]
+        round_iterations: Option<u64>,
+        #[serde(default)]
+        cache_dir: Option<String>,
+        #[serde(default)]
+        average: bool,
+    },
     Basic {
         #[serde(default, deserialize_with = "not_null")]
         postflop_geo: Option<[Vec<f64>; 2]>,
@@ -894,19 +906,26 @@ impl PostflopArgs {
                         max_spots: *max_spots,
                         smooth: *smooth,
                         average: *average,
+                        leafnet: false,
                     },
                     rounds: *rounds,
                     round_iterations: *round_iterations,
                     cache_dir: cache_dir.clone(),
                 })
             }
+            PostflopArgs::Leafnet { rounds, round_iterations, cache_dir, average } => Some(realize::RealizeOptions {
+                settings: theta_realize::Settings { leafnet: true, average: *average, ..Default::default() },
+                rounds: *rounds,
+                round_iterations: *round_iterations,
+                cache_dir: cache_dir.clone(),
+            }),
             _ => None,
         }
     }
 
     fn into_rules(self) -> Result<PostflopRules, String> {
         Ok(match self {
-            PostflopArgs::Off | PostflopArgs::Realization { .. } => PostflopRules::Off,
+            PostflopArgs::Off | PostflopArgs::Realization { .. } | PostflopArgs::Leafnet { .. } => PostflopRules::Off,
             PostflopArgs::Basic {
                 postflop_geo,
                 postflop_add_flop_bet_pot,
@@ -1083,6 +1102,16 @@ pub(crate) enum EquityArgs {
         #[serde(default)]
         depth_rules: Option<String>,
     },
+    /// Tournament continuation values (experiment E1, theta_core::continuation).
+    Continuation {
+        payouts: Vec<f64>,
+        #[serde(default)]
+        players: usize,
+        #[serde(default)]
+        steps: usize,
+        #[serde(default)]
+        max_active: usize,
+    },
 }
 
 /// How tournament ICM is computed (`method` of `mtt_icm`).
@@ -1186,6 +1215,14 @@ impl EquityArgs {
                     ante: units(l.ante),
                 });
                 EquityModel::Fgs { payouts, bounty: bounty.map(Into::into), depth, depth_3way, next_level }
+            }
+            EquityArgs::Continuation { payouts, players, steps, max_active } => {
+                check_payouts(&payouts)?;
+                EquityModel::Continuation {
+                    payouts,
+                    options: theta_core::continuation::Options { players, steps, max_active },
+                    table: Default::default(),
+                }
             }
             EquityArgs::ChipEv { rake } => EquityModel::ChipEv {
                 rake: rake
@@ -1420,6 +1457,22 @@ fn nash_schema() -> Value {
                             "bounty": bounty,
                             "other_bounty": {"type": "number", "default": 0, "description": "With a progressive bounty: average bounty on the players at the other tables."},
                             "method": {"enum": ["auto", "hrc", "de"], "default": "auto", "description": "\"auto\": DE-ICM where HRC would approximate (100 or more players at other tables), HRC's exact integral below that; HRC's computation throughout in HRC mode (THETA_COMPAT=hrc). \"hrc\": HRC's computation (exact integral up to 99 players at other tables, a skewed normal approximation from 100), which reproduces HRC. \"de\": DE-ICM (Inariba 2026, arXiv:2610.06028) at any size: accurate to about 1e-11 of the prize pool and about ten times faster per value in large fields, but not HRC's numbers. HRC save files cannot record the method: a saved hand reloads as \"auto\"."}
+                        }
+                    },
+                    {
+                        "type": "object", "additionalProperties": false, "required": ["model", "payouts"],
+                        "description": "Tournament continuation values (experiment E1, results/experiments_2026-12-14.md): \
+                                        the stacks after the hand are valued by solving the rest of the tournament \
+                                        (push/fold at these blinds and ante, value iteration over a grid of stacks) for \
+                                        the last 2 to 4 players instead of the ICM formula; with more players left, ICM. \
+                                        The table is solved when the hand is (about a minute for 3 players on 11 cores) \
+                                        and kept for this process. Better than ICM and FGS when evaluated in that model.",
+                        "properties": {
+                            "model": {"const": "continuation"},
+                            "payouts": {"type": "array", "items": {"type": "number"}, "description": "Prizes from first place down."},
+                            "players": {"type": "integer", "minimum": 2, "maximum": 4, "description": "Most players solved (default: the players at the table, at most 3; 4 takes much longer)."},
+                            "steps": {"type": "integer", "minimum": 6, "maximum": 400, "default": 60, "description": "Grid steps of the chips in play with 3 players (heads-up 8/3 as many, 4 players 24); stacks between grid points are interpolated."},
+                            "max_active": {"type": "integer", "minimum": 2, "maximum": 3, "default": 2, "description": "Players in a pot in the solved future hands (2: about 10x faster, a third player folds after a jam and a call)."}
                         }
                     },
                     {
@@ -3109,7 +3162,7 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
     let script = a.tree.script_rules()?;
     let (rules, postflop) = match &script {
         Some(script) => {
-            if !matches!(a.postflop, PostflopArgs::Off | PostflopArgs::Realization { .. }) {
+            if !matches!(a.postflop, PostflopArgs::Off | PostflopArgs::Realization { .. } | PostflopArgs::Leafnet { .. }) {
                 return Err("a tree script supplies the postflop rules too: leave \"postflop\" out (or give the realization model)".into());
             }
             // The enumerated engine stops at the flop and uses the preflop functions only; so does the

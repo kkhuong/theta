@@ -15,6 +15,28 @@
 //!   (gamma 2). Keeps `m`: one more f32 per regret entry.
 //! - `PdcfrPlus`: predictive DCFR+ (Xu et al. 2024): DCFR+ with alpha 2.3, gamma 5 and the
 //!   prediction of `PcfrPlus`. Same extra memory.
+//! - `SapcfrPlus`: SAPCFR+ (Meng et al. 2025, arXiv 2503.12770): PCFR+ whose prediction enters
+//!   the strategy with step 1/3 (`R_hat = [R + r_prev / (1 + 2)]+`), the update with step 1.
+//! - `ApcfrPlus`: APCFR+ (same paper): the prediction's step is `1 / (1 + alpha_I)` with the
+//!   adaptive `alpha_I = min(sqrt(sum |r_t - r_t-1|^2 / sum |R_t+1 - R_t|^2), 5)` per infoset
+//!   (decision x hand). Keeps two more f32 per hand of each decision.
+//! - `ApdcfrPlus`: APDCFR+ (same paper, appendix C): `R_hat = [d_t R + r_prev / (1 + alpha_I)]+`,
+//!   `R <- [R + d_t r]+`, `d_t = 20 t^1.5 / (500 + t^1.5)`, alpha_max 9, averaging gamma 2.5.
+//! - `SapdcfrPlus`: theta's `PdcfrPlus` (alpha 2.3, gamma 5) with the prediction's step fixed at
+//!   1/3 (the SAPCFR+ asymmetry on DCFR+).
+//! - `IroPrmPlus`: scale-invariant predictive RM+ with the last utilities as prediction
+//!   (IRO-PRM+, Li & Huang, arXiv 2611.36410; after IREG-PRM+ of Zhang, Anagnostides & Sandholm,
+//!   2510.04407): per infoset `v = q + m - gamma 1` with `|[v]+|_2 = |q|_2`, play `[v]+`
+//!   normalised (`z`), then `q <- [v + (u - m) - <u - m, z>]+`, `m <- u` (u: the actions'
+//!   counterfactual values).
+//! - `IregPrmPlus`: the same with the extra-gradient prediction (IREG-PRM+): `m` is the actions'
+//!   values when the traverser plays `normalise(q)` below, computed in the same walk (two value
+//!   vectors per node); it is stored for the opponent's walk, where this player plays its `z`.
+//!   Always solves for the last iterate (`last_iterate`: the strategy below a decision is only
+//!   known after its children).
+//!
+//! `KernelOptions::last_iterate` (experiment E3, results/experiments_2026-12-14.md): no strategy
+//! sums; the answer is the current strategy `normalise([R]+)`, which every reader then uses.
 //!
 //! Pruning (`Pruning`, off by default): regret-based pruning (Brown & Sandholm 2015/2017; the
 //! Libratus / Pluribus practice of skipping actions with very negative regret and revisiting
@@ -54,11 +76,38 @@ pub enum CfrVariant {
     DcfrPlus,
     PcfrPlus,
     PdcfrPlus,
+    SapcfrPlus,
+    ApcfrPlus,
+    ApdcfrPlus,
+    SapdcfrPlus,
+    IroPrmPlus,
+    IregPrmPlus,
+}
+
+/// How a scale-invariant variant predicts (`CfrVariant::IroPrmPlus`, `IregPrmPlus`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Si {
+    /// The last utilities (stored).
+    Iro,
+    /// The utilities of `normalise(q)` (extra gradient, computed in the walk).
+    Ireg,
 }
 
 impl CfrVariant {
-    pub const ALL: [CfrVariant; 6] =
-        [CfrVariant::Dcfr, CfrVariant::DcfrPf, CfrVariant::Linear, CfrVariant::DcfrPlus, CfrVariant::PcfrPlus, CfrVariant::PdcfrPlus];
+    pub const ALL: [CfrVariant; 12] = [
+        CfrVariant::Dcfr,
+        CfrVariant::DcfrPf,
+        CfrVariant::Linear,
+        CfrVariant::DcfrPlus,
+        CfrVariant::PcfrPlus,
+        CfrVariant::PdcfrPlus,
+        CfrVariant::SapcfrPlus,
+        CfrVariant::ApcfrPlus,
+        CfrVariant::ApdcfrPlus,
+        CfrVariant::SapdcfrPlus,
+        CfrVariant::IroPrmPlus,
+        CfrVariant::IregPrmPlus,
+    ];
 
     /// Name as the API and CLI spell it.
     pub fn name(self) -> &'static str {
@@ -69,6 +118,12 @@ impl CfrVariant {
             CfrVariant::DcfrPlus => "dcfr+",
             CfrVariant::PcfrPlus => "pcfr+",
             CfrVariant::PdcfrPlus => "pdcfr+",
+            CfrVariant::SapcfrPlus => "sapcfr+",
+            CfrVariant::ApcfrPlus => "apcfr+",
+            CfrVariant::ApdcfrPlus => "apdcfr+",
+            CfrVariant::SapdcfrPlus => "sapdcfr+",
+            CfrVariant::IroPrmPlus => "iro-prm+",
+            CfrVariant::IregPrmPlus => "ireg-prm+",
         }
     }
 
@@ -79,12 +134,44 @@ impl CfrVariant {
         CfrVariant::ALL
             .into_iter()
             .find(|v| v.name() == k || (k == "lcfr" && *v == CfrVariant::Linear))
-            .ok_or_else(|| format!("unknown cfr variant '{s}' (dcfr, dcfr-pf, linear, dcfr+, pcfr+, pdcfr+)"))
+            .ok_or_else(|| {
+                let names: Vec<&str> = CfrVariant::ALL.iter().map(|v| v.name()).collect();
+                format!("unknown cfr variant '{s}' ({})", names.join(", "))
+            })
     }
 
-    /// Whether the variant keeps a prediction (one more f32 per regret entry).
+    /// Whether the variant stores a prediction (one more f32 per regret entry).
     pub fn predictive(self) -> bool {
-        matches!(self, CfrVariant::PcfrPlus | CfrVariant::PdcfrPlus)
+        matches!(
+            self,
+            CfrVariant::PcfrPlus
+                | CfrVariant::PdcfrPlus
+                | CfrVariant::SapcfrPlus
+                | CfrVariant::ApcfrPlus
+                | CfrVariant::ApdcfrPlus
+                | CfrVariant::SapdcfrPlus
+                | CfrVariant::IroPrmPlus
+                | CfrVariant::IregPrmPlus
+        )
+    }
+
+    /// Whether the variant has only a last iterate (no strategy sums: `IregPrmPlus`).
+    pub fn last_iterate_only(self) -> bool {
+        self == CfrVariant::IregPrmPlus
+    }
+
+    /// The scale-invariant update, if any.
+    pub(crate) fn si(self) -> Option<Si> {
+        match self {
+            CfrVariant::IroPrmPlus => Some(Si::Iro),
+            CfrVariant::IregPrmPlus => Some(Si::Ireg),
+            _ => None,
+        }
+    }
+
+    /// Whether the prediction step is adaptive (APCFR+, APDCFR+: two f32 per decision hand).
+    pub fn adaptive(self) -> bool {
+        matches!(self, CfrVariant::ApcfrPlus | CfrVariant::ApdcfrPlus)
     }
 
     /// Discounts of 1-based iteration `t`.
@@ -103,28 +190,51 @@ impl CfrVariant {
         let pow = |r: f64, g: i32| -> f32 { (0..g).fold(1.0f64, |x, _| x * r) as f32 };
         let gamma = |g: i32| -> f32 { pow(prev / t, g) };
         let dcfr_neg = if prev > 0.0 { 0.5 } else { 0.0 };
+        let base = Step { pos: 1.0, neg: 0.0, strat: 1.0, clip: false, predictive: false, hat: 1.0, pred: 1.0, inst: 1.0, adaptive: None };
         match self {
-            CfrVariant::Dcfr => Step { pos: alpha(1.5), neg: dcfr_neg, strat: gamma(2), clip: false, predictive: false },
+            CfrVariant::Dcfr => Step { pos: alpha(1.5), neg: dcfr_neg, strat: gamma(2), ..base },
             CfrVariant::DcfrPf => {
                 // postflop-solver counts from 0: its iteration `it = t - 1`.
                 let it = t as u32 - 1;
                 let p4 = if it == 0 { 0 } else { 1u32 << ((it.leading_zeros() ^ 31) & !1) };
                 let tg = (it - p4) as f64;
-                Step { pos: alpha(1.5), neg: dcfr_neg, strat: pow(tg / (tg + 1.0), 3), clip: false, predictive: false }
+                Step { pos: alpha(1.5), neg: dcfr_neg, strat: pow(tg / (tg + 1.0), 3), ..base }
             }
             CfrVariant::Linear => {
                 let l = alpha(1.0);
-                Step { pos: l, neg: l, strat: gamma(1), clip: false, predictive: false }
+                Step { pos: l, neg: l, strat: gamma(1), ..base }
             }
-            CfrVariant::DcfrPlus => Step { pos: alpha(1.5), neg: 0.0, strat: gamma(4), clip: true, predictive: false },
-            CfrVariant::PcfrPlus => Step { pos: 1.0, neg: 0.0, strat: gamma(2), clip: true, predictive: true },
-            CfrVariant::PdcfrPlus => Step { pos: alpha(2.3), neg: 0.0, strat: gamma(5), clip: true, predictive: true },
+            CfrVariant::DcfrPlus => Step { pos: alpha(1.5), strat: gamma(4), clip: true, ..base },
+            CfrVariant::PcfrPlus => Step { strat: gamma(2), clip: true, predictive: true, ..base },
+            CfrVariant::PdcfrPlus => {
+                let a = alpha(2.3);
+                Step { pos: a, hat: a, strat: gamma(5), clip: true, predictive: true, ..base }
+            }
+            // Meng et al. 2025: alpha fixed at 2, the prediction's step 1 / (1 + 2); quadratic
+            // averaging (their experiments).
+            CfrVariant::SapcfrPlus => Step { strat: gamma(2), clip: true, predictive: true, pred: 1.0 / 3.0, ..base },
+            CfrVariant::ApcfrPlus => Step { strat: gamma(2), clip: true, predictive: true, adaptive: Some(5.0), ..base },
+            CfrVariant::ApdcfrPlus => {
+                // d_t = lambda t^beta / (kappa + t^beta), lambda 20, kappa 500, beta 1.5;
+                // average weights ((t-1)/t)^2.5.
+                let tb = t * t.sqrt();
+                let d = (20.0 * tb / (500.0 + tb)) as f32;
+                let r = prev / t;
+                Step { hat: d, inst: d, strat: (r * r * r.sqrt()) as f32, clip: true, predictive: true, adaptive: Some(9.0), ..base }
+            }
+            CfrVariant::SapdcfrPlus => {
+                let a = alpha(2.3);
+                Step { pos: a, hat: a, strat: gamma(5), clip: true, predictive: true, pred: 1.0 / 3.0, ..base }
+            }
+            // Scale-invariant: no discount; quadratic averaging when sums are kept.
+            CfrVariant::IroPrmPlus | CfrVariant::IregPrmPlus => Step { strat: gamma(2), clip: true, predictive: self.predictive(), ..base },
         }
     }
 }
 
-/// One iteration's update rule: `R <- R * (R > 0 ? pos : neg) + r` (then `max(R, 0)` with
-/// `clip`), `S <- S * strat + reach * sigma`; `predictive` regret-matches `R * pos + m`.
+/// One iteration's update rule: `R <- R * (R > 0 ? pos : neg) + inst * r` (then `max(R, 0)`
+/// with `clip`), `S <- S * strat + reach * sigma`; `predictive` regret-matches
+/// `R * hat + m * pred` (`pred = 1 / (1 + alpha_I)` when `adaptive = Some(alpha_max)`).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Step {
     pub pos: f32,
@@ -132,6 +242,14 @@ pub(crate) struct Step {
     pub strat: f32,
     pub clip: bool,
     pub predictive: bool,
+    /// Multiplier of `R` in the predicted regrets.
+    pub hat: f32,
+    /// Fixed step of the prediction.
+    pub pred: f32,
+    /// Weight of this iteration's instantaneous regret in the update.
+    pub inst: f32,
+    /// Adaptive prediction step (APCFR+): `Some(alpha_max)`.
+    pub adaptive: Option<f32>,
 }
 
 /// Regret-based pruning (`KernelOptions::prune`).
@@ -163,6 +281,10 @@ pub struct KernelOptions {
     pub variant: CfrVariant,
     /// `Some`: regret-based pruning in the update walk (never in best responses).
     pub prune: Option<Pruning>,
+    /// Low-memory solving (experiment E3): no strategy sums (`Game::set_kernel_options` frees
+    /// them); the answer is the last iterate, the regret match of the regrets, which every
+    /// reader then uses. Forced by `CfrVariant::IregPrmPlus`.
+    pub last_iterate: bool,
 }
 
 /// What `Game::solve_with` did.
@@ -212,7 +334,7 @@ impl Kernel {
     /// Bytes held beyond the game's own storage (predictions).
     pub fn extra_bytes(&self) -> usize {
         fn go(a: &Aux) -> usize {
-            a.pred.len() * 4 + a.kids.iter().map(go).sum::<usize>()
+            (a.pred.len() + a.acc.len()) * 4 + a.kids.iter().map(go).sum::<usize>()
         }
         self.aux.as_ref().map_or(0, go)
     }
@@ -223,6 +345,9 @@ impl Kernel {
 #[derive(Default)]
 pub(crate) struct Aux {
     pub pred: Vec<f32>,
+    /// Adaptive steps (APCFR+): per hand, the sum of `|r_t - r_t-1|^2`, then (second half) the
+    /// sum of `|R_t+1 - R_t|^2`.
+    pub acc: Vec<f32>,
     pub kids: Vec<Aux>,
 }
 

@@ -146,6 +146,125 @@ if (which === 'turn') {
   await sleep(1000);
   console.log('after ⌫ :', text('.line'));
 }
+if (which === 'exploit') {
+  // The exploit tools (js/exploit.js): best response and WHY views, lock chips with undo / redo,
+  // lock without solving and the older-solve banner, Re-solve, trust the read with a sweep.
+  localStorage.setItem('theta.postflop.form', JSON.stringify({ board: 'Ks9d5c2h2d', pot: 20, stack: 40, preset: null, bets: { flop: ['50', 'a'], turn: ['75', 'a'], river: ['50,100', '100'] }, cap: 2, oop: 'AA-22,AK-A8,KQ-K9,QJ,JT,T9s,98s', ip: 'AA-22,AK-A8,KQ-KT,QJ,JT,T9s,87s', maxIterations: 300, threads: 2, accuracy: 0.3 }));
+  localStorage.setItem('theta.postflop.handle', 'null');
+  localStorage.setItem('theta.postflop.view', JSON.stringify('solved'));
+  localStorage.setItem('theta.postflop.lockOpts', JSON.stringify({ solve: true, freeze: false }));
+  await go('#/postflop');
+  await sleep(800);
+  $$('button').find((b) => b.textContent.startsWith('Solve')).click();
+  await until(() => $$('.act-btn').length > 0, 60000);
+  const seg = (label) => $$('.acts .seg button').find((b) => b.textContent === label);
+  seg('Best response').click();
+  await until(() => /Best response EV/.test(text('.center')), 20000);
+  console.log('best response:', text('.center .kv'), '| title:', text('.rv-title'), '| legend:', $$('.rv-act').map((r) => r.textContent.replace(/\s+/g, ' ')).slice(1, 4).join(' / '));
+  seg('Why').click();
+  await until(() => $$('.why-line').length > 0, 30000);
+  console.log('why lines:', $$('.why-line').length, '| first:', $$('.why-line')[0].textContent.replace(/\s+/g, ' '), '| head:', text('.why .sec-t'));
+  $$('.why-line')[0].dispatchEvent(new w.MouseEvent('mouseenter')); await sleep(200);
+  console.log('why preview title:', text('.rv-title'));
+  $$('.why-line')[0].click(); await sleep(400);
+  console.log('why pinned:', $$('.why-line.on').length, '| legend:', $$('.rv-act').map((r) => r.textContent.replace(/\s+/g, ' ')).slice(1, 5).join(' / '));
+  seg('Solved').click(); await sleep(300);
+  // IP after a check: lock as is, without solving.
+  $$('.act-btn').find((b) => b.textContent.startsWith('Check')).click();
+  await until(() => /IP/.test(text('.line .current')), 10000);
+  const solveBox = $$('.chk').find((l) => /Solve after locking/.test(l.textContent)).querySelector('input');
+  solveBox.checked = false; solveBox.dispatchEvent(new w.Event('change'));
+  $$('button').find((b) => b.textContent.startsWith('Lock as is')).click();
+  await until(() => $$('.lk-chip').length > 0, 20000);
+  console.log('chips:', $$('.lk-chip').map((c) => c.textContent.replace(/\s+/g, ' ')).join(' | '), '| stale banner:', !$('.lk-stale').hidden);
+  $$('.lk-bar button').find((b) => b.textContent === 'Undo').click();
+  await until(() => $$('.lk-chip').length === 0, 10000);
+  console.log('after undo chips:', $$('.lk-chip').length);
+  document.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'z', ctrlKey: true, shiftKey: true, bubbles: true }));
+  await until(() => $$('.lk-chip').length > 0, 10000);
+  console.log('after ctrl+shift+z chips:', $$('.lk-chip').length);
+  $$('.lk-stale button').find((b) => b.textContent === 'Re-solve').click();
+  await until(() => $('.lk-stale').hidden, 60000);
+  console.log('after re-solve banner hidden:', $('.lk-stale').hidden);
+  // Back to the root: OOP trusts the read.
+  document.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+  await until(() => $('.trust'), 10000);
+  console.log('trust panel:', text('.trust .sec-t'));
+  $$('.trust button').find((b) => b.textContent === 'Sweep').click();
+  await until(() => $$('.trust-chart circle').length > 0, 120000);
+  console.log('sweep points:', $$('.trust-chart circle').length, '| chips:', $$('.lk-chips .pill').map((x) => x.textContent).join(','));
+  $$('.lk-chip .lk-go')[0].click(); await sleep(1500);
+  console.log('chip go line:', text('.line'));
+  $$('.lk-x')[0].click();
+  await until(() => $$('.lk-chip').length === 0, 10000);
+  console.log('after x chips:', $$('.lk-chip').length, '| banner:', !$('.lk-stale').hidden);
+  // Grid filters and blockers (study.js), height modes (rangeviewer.js).
+  $$('.st .seg button').find((b) => b.textContent === 'Blockers').click(); await sleep(300);
+  console.log('blocker cells:', $$('.st-blk-c').length, '| first:', $$('.st-blk-c')[0]?.title.slice(0, 90));
+  $$('.st .seg button').find((b) => b.textContent === 'Hand categories').click();
+  await until(() => $$('.st-row').length > 0, 10000);
+  const rows = $$('.st-row').filter((r) => !r.classList.contains('zero'));
+  rows[0].dispatchEvent(new w.MouseEvent('mouseenter')); await sleep(300);
+  console.log('preview title:', text('.rv-title'));
+  rows[0].dispatchEvent(new w.MouseEvent('mouseleave')); await sleep(200);
+  rows[0].click(); await sleep(300);
+  $$('.st-row').filter((r) => !r.classList.contains('zero'))[1].dispatchEvent(new w.MouseEvent('click', { shiftKey: true, bubbles: true })); await sleep(300);
+  $$('.st .btn.s-h')[0].click(); await sleep(300);
+  console.log('filter pills:', $$('.st-filter .pill').map((p) => p.textContent).join(' | '), '| title:', text('.rv-title'));
+  $$('.st-filter .pill').find((p) => p.textContent === 'Clear')?.click(); await sleep(300);
+  console.log('after clear:', $$('.st-filter .pill').length);
+  const hb = $$('.rv-tools button').find((b) => /Weight|Normalized|Full/.test(b.textContent));
+  const seen = [hb.textContent]; hb.click(); seen.push(hb.textContent); hb.click(); seen.push(hb.textContent); hb.click(); seen.push(hb.textContent);
+  console.log('height modes:', seen.join(' > '));
+}
+if (which === 'hands') {
+  // My hands (js/myhands.js): paste histories, review, mistakes worst first, leaks, stats, trend, replay.
+  const fs = await import('node:fs');
+  const hh = fs.readFileSync('/Users/kkhuong/Code/theta/crates/theta-api/tests/data/my_hands.txt', 'utf8');
+  localStorage.setItem('theta.myhands.settings', JSON.stringify({ payouts: '', maxPush: 15, postflop: true, maxPost: 2 }));
+  await go('#/hands');
+  await sleep(300);
+  const ta = $('textarea'); ta.value = hh; ta.dispatchEvent(new w.Event('input'));
+  $$('button').find((b) => b.textContent === 'Review').click();
+  await until(() => $$('.center .tbl tbody tr').length > 0 || text('.err'), 240000);
+  console.log('hands err:', text('.err'), '| head:', text('.mh-head .kv'));
+  console.log('mistakes:', $$('.center .tbl tbody tr').map((r) => r.textContent.replace(/\s+/g, ' ')).slice(0, 3).join(' || '));
+  $$('.center .tbl tbody tr')[0]?.click(); await sleep(300);
+  console.log('replay:', text('.pane-r .sec-t'), '| acts:', $$('.mh-acts li').length, '| grades:', $$('.mh-grade').length);
+  document.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })); await sleep(100);
+  console.log('after →:', $$('.mh-acts li.mh-now').length);
+  for (const t of ['Leaks', 'You vs the solve', 'Trend']) {
+    $$('.mh-head .seg button').find((b) => b.textContent === t).click(); await sleep(200);
+    console.log(`${t}:`, ($('.center .tbl') || $('.mh-trend'))?.textContent.replace(/\s+/g, ' ').slice(0, 160));
+  }
+  const open = $$('.mh-grade button').find((b) => b.textContent === 'Open in Postflop');
+  console.log('open in postflop button:', !!open);
+}
+if (which === 'report') {
+  // The flop report dialog (js/report.js): run, group by hand class, compare two reports, best size.
+  localStorage.setItem('theta.postflop.form', JSON.stringify({ board: 'Kh7d2c', pot: 10, stack: 12, preset: 'simple', bets: { flop: ['50', ''], turn: ['', ''], river: ['', ''] }, cap: 1, oop: 'AA-TT,AK,AQ,KQs', ip: 'AA-99,AK,AQs,KQs,QJs', maxIterations: 60, threads: 2, accuracy: 3 }));
+  localStorage.setItem('theta.report.settings', JSON.stringify({ flops: 'quick', tree: 'form', accuracy: 3, iterations: 40 }));
+  localStorage.setItem('theta.postflop.handle', 'null');
+  await go('#/postflop');
+  await sleep(500);
+  $$('button').find((b) => b.textContent.startsWith('Flop report')).click();
+  await sleep(300);
+  const runBtn = () => $$('dialog button').find((b) => b.textContent === 'Run report');
+  runBtn().click();
+  await until(() => /By texture/.test(text('dialog .rp-results')) && !runBtn().disabled, 240000);
+  console.log('report 1:', text('dialog .rp-results h3'));
+  // A second report (other accuracy) for Compare.
+  const acc = $$('dialog input[type=number]')[0]; acc.value = '2'; acc.dispatchEvent(new w.Event('input'));
+  runBtn().click();
+  await until(() => $$('dialog .rp-results select').length > 0 && !runBtn().disabled, 240000);
+  $$('dialog .seg button').find((b) => b.textContent === 'By hand class').click(); await sleep(200);
+  console.log('by class:', $$('dialog .rp-tbl')[0]?.textContent.replace(/\s+/g, ' ').slice(0, 200));
+  const sel = $$('dialog .rp-results select')[0]; sel.value = '0'; sel.dispatchEvent(new w.Event('change')); await sleep(200);
+  console.log('compare:', $$('dialog h3').map((x) => x.textContent).find((t) => /Compared/.test(t)));
+  $$('dialog button').find((b) => b.textContent === 'Best size…').click();
+  await until(() => /Best size of/.test(text('dialog .rp-results')), 400000);
+  console.log('best size:', text('dialog .rp-results .kv'), '|', $$('dialog .rp-tbl tbody tr').length, 'flops');
+}
 console.log('canvas calls', JSON.stringify(ctxCalls));
 console.log('ERRORS:', errors.length ? errors.join('\n') : 'none');
 process.exit(0);

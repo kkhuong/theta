@@ -63,7 +63,7 @@ fn parse(c: &str) -> KernelOptions {
         }
         pr
     });
-    KernelOptions { variant, prune }
+    KernelOptions { variant, prune, last_iterate: false }
 }
 
 /// (iterations, iterate seconds) at the first check at or below 0.5 % and 0.3 %, pruned share.

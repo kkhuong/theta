@@ -14,7 +14,9 @@
 //! game values add up to the pot.
 
 mod engine;
+mod exploit;
 mod icm;
+pub(crate) use exploit::{call as exploit_call, operations as exploit_operations};
 
 use crate::Output;
 use engine::{Engine, NodeKind, Results, NUM_COMBOS};
@@ -517,15 +519,34 @@ struct SolveArgs {
     /// theta's kernel: regret-based pruning (default false).
     #[serde(default)]
     prune: Option<bool>,
+    /// theta's kernel: no strategy sums, the last iterate is the answer (experiment E3).
+    #[serde(default)]
+    low_memory: Option<bool>,
 }
+
+use theta_postflop::tree::build_without_sums as tp_build_without_sums;
 
 /// `cfr_variant` / `prune` of a solve (CPU kernel only).
 fn kernel_options(a: &SolveArgs) -> Result<theta_postflop::kernel::KernelOptions, String> {
+    use theta_postflop::kernel::CfrVariant;
+    let low = a.low_memory.unwrap_or(false);
     let variant = match a.cfr_variant.as_deref() {
-        Some(v) => theta_postflop::kernel::CfrVariant::parse(v)?,
+        Some(v) => CfrVariant::parse(v)?,
+        // Low memory: DCFR+ has the best last iterate (results/experiments_2026-12-14.md, E3).
+        None if low => CfrVariant::DcfrPlus,
         None => Default::default(),
     };
-    Ok(theta_postflop::kernel::KernelOptions { variant, prune: a.prune.unwrap_or(false).then(Default::default) })
+    if variant == CfrVariant::IregPrmPlus {
+        return Err("cfr_variant ireg-prm+ is not offered: it does not converge on turns (results/experiments_2026-12-14.md, E2); iro-prm+ is the scale-invariant variant".into());
+    }
+    if low && matches!(variant, CfrVariant::Dcfr | CfrVariant::DcfrPf | CfrVariant::Linear) {
+        return Err(format!("low_memory needs a variant that keeps regrets at or above 0 (dcfr+, the default with low_memory; pcfr+, sapcfr+, ...), not {}", variant.name()));
+    }
+    Ok(theta_postflop::kernel::KernelOptions {
+        variant,
+        prune: a.prune.unwrap_or(false).then(Default::default),
+        last_iterate: low || variant.last_iterate_only(),
+    })
 }
 
 /// Rake as `nash` takes it (`equity.rake`): a share of the pot up to a cap per hand. In a postflop
@@ -609,7 +630,7 @@ pub(crate) fn solve_schema() -> Value {
                                     "min_bet": {"type": "number", "description": "Smallest bet and raise increment, in chips."}}},
             "bunching": crate::postflop_bunching::schema(),
             "device": {"type": "string", "enum": ["auto", "cpu", "gpu"], "default": "auto",
-                       "description": "Where theta's kernel iterates. gpu: the Apple GPU (Metal; a theta built with --features gpu, macOS) for trees without locks (bunching only with method exact), chip EV or tournament payoffs (the full tree, about 3x its memory); anything else falls back to the CPU with a note (run.device_note). auto: the GPU only where it measured faster than the CPU, i.e. with exact bunching (4-8x); plain chip EV and tournament payoffs stay on the CPU (as fast or faster there)."},
+                       "description": "Where theta's kernel iterates. gpu: the Apple GPU (Metal; a theta built with --features gpu, macOS) for trees without locks (bunching only with method exact), chip EV or tournament payoffs (the full tree, about 3x its memory); anything else falls back to the CPU with a note (run.device_note). auto (or THETA_DEVICE): the device measured faster on this machine for the tree's class (street, size, chip EV / payoffs / exact bunching; theta tune, docs/USAGE.md 15); a class not measured: the GPU only with exact bunching (4-8x on an M3 Pro), chip EV and tournament payoffs on the CPU."},
             "cash": {"type": "string", "description": "A live cash game preset (cash.rs; as nash --cash): fills rake and caps where not given. Presets: wa-1-3, wa-3-5-10 (Washington: $300 max bet, bet + 3 raises, 10% rake capped)."},
             "accuracy": {"type": "number", "default": 0.5, "description": "Stop when exploitability is at most this % of the pot."},
             "max_iterations": {"type": "integer", "default": 1000, "description": "Stop after this many iterations."},
@@ -617,8 +638,10 @@ pub(crate) fn solve_schema() -> Value {
             "threads": {"type": "integer", "description": "Solver threads; 0 or absent: THETA_THREADS, else every core."},
             "memory_mb": {"type": "number", "description": "Memory limit: refuse a tree that needs more than this many MB (default: THETA_MEMORY_MB, else half the memory available when the tree is built)."},
             "estimate_only": {"type": "boolean", "default": false, "description": "Do not solve: build the tree, time a few iterations and return estimate {memory_bytes, available_memory, memory_limit, fits_in_memory, est_seconds, est_seconds_range, est_iterations, threads, method}. A normal solve has the same estimate in its progress (after the first iterations) and in run.estimate."},
-            "cfr_variant": {"type": "string", "enum": ["dcfr", "dcfr-pf", "linear", "dcfr+", "pcfr+", "pdcfr+"], "default": "dcfr",
-                            "description": "With algorithm theta (CPU): the CFR variant. dcfr (alpha 1.5, beta 0, gamma 2) is the default and the best across spots; dcfr-pf (postflop-solver's schedule) needs ~10 % fewer iterations to 0.3-0.5 % pot but more below 0.1 % and can stall on tiny spots; linear, dcfr+ no better; pcfr+ / pdcfr+ about twice the iterations (results/kernel_2026-12-14.md)."},
+            "low_memory": {"type": "boolean", "default": false,
+                           "description": "With algorithm theta (CPU, f32 storage): keep no strategy sums, half the solver state; the answer is the last iterate (the regret match of the regrets), with cfr_variant dcfr+ unless another regret-clipping variant is given. About 1.2-1.5x the iterations of the default to 0.3 % pot (results/experiments_2026-12-14.md, E3)."},
+            "cfr_variant": {"type": "string", "enum": ["dcfr", "dcfr-pf", "linear", "dcfr+", "pcfr+", "pdcfr+", "sapcfr+", "apcfr+", "apdcfr+", "sapdcfr+", "iro-prm+"], "default": "dcfr",
+                            "description": "With algorithm theta (CPU): the CFR variant. dcfr (alpha 1.5, beta 0, gamma 2) is the default and the best across spots; dcfr-pf (postflop-solver's schedule) needs ~10 % fewer iterations to 0.3-0.5 % pot but more below 0.1 % and can stall on tiny spots; linear, dcfr+ no better; pcfr+ / pdcfr+ about twice the iterations (results/kernel_2026-12-14.md). Experiment E2 (results/experiments_2026-12-14.md): sapcfr+ / sapdcfr+ (asymmetric prediction steps, SAPCFR+) and apcfr+ / apdcfr+ (adaptive, APCFR+ / APDCFR+) need 30-40 % fewer iterations than pcfr+ / pdcfr+ but still more than dcfr; iro-prm+ (scale-invariant predictive RM+, last-iterate convergent) is slower per iteration and overall. These excel only on tiny spots at very deep targets."},
             "prune": {"type": "boolean", "default": false,
                       "description": "With algorithm theta (CPU): regret-based pruning (skip actions no hand plays at the traverser's decisions, revisit everything every 10th iteration): 8-16 % less work per iteration on a turn, slower below 0.1 % pot. Exploitability is still measured exactly."},
             "algorithm": {"type": "string", "enum": ["theta", "auto", "original_pio", "pio_cfr", "v4_large", "v4_small"], "default": "theta",
@@ -713,11 +736,16 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     let limit_mb = a.memory_mb.unwrap_or_else(|| {
         theta_core::resources::default_memory_limit().map_or(available_mb.map_or(f64::INFINITY, |m| m * 0.5), |b| b as f64 / 1e6)
     });
-    let (need_bytes, nodes, seconds_per_iteration) = if isomorphic {
+    let (mut need_bytes, nodes, seconds_per_iteration) = if isomorphic {
         (est.bytes_isomorphic, est.count_isomorphic.nodes(), est.seconds_per_iteration_isomorphic)
     } else {
         (est.bytes_uncompressed, est.count.nodes(), est.seconds_per_iteration)
     };
+    // Low memory: regrets only, 4 bytes per entry, as much as 16-bit regrets and sums.
+    let low_memory = a.low_memory.unwrap_or(false) && fast;
+    if low_memory {
+        need_bytes = if isomorphic { est.bytes_isomorphic_compressed } else { est.bytes_compressed };
+    }
     // This machine's measured speed against the model's (theta tune): measured / predicted
     // seconds per iteration on the calibration's turn, kept within 4x either way.
     let speed_scale = theta_core::tuning::speed("postflop_estimate_scale").map(|x| x.clamp(0.25, 4.0));
@@ -727,7 +755,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     let iterations = (est.iterations as u64).min(max_iterations).max(1);
     let mut estimate = json!({
         "memory_bytes": need_bytes, "memory_bytes_compressed": if isomorphic { est.bytes_isomorphic_compressed } else { est.bytes_compressed },
-        "isomorphic": isomorphic, "memory_bytes_full_tree": est.bytes_uncompressed,
+        "isomorphic": isomorphic, "memory_bytes_full_tree": est.bytes_uncompressed, "low_memory": low_memory,
         "available_memory": available_mb.map(|m| (m * 1048576.0) as u64), "ram_bytes": est.ram_bytes,
         "memory_limit": if limit_mb.is_finite() { json!((limit_mb * 1e6) as u64) } else { Value::Null },
         "fits_in_memory": need_mb <= limit_mb, "threads": est.threads,
@@ -779,7 +807,8 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     }
     estimate["device"] = json!(if device.gpu { "gpu" } else { "cpu" });
     let _building = crate::control::building();
-    let built = e.cmd("build_tree")?;
+    // Low memory: no strategy sums are ever allocated.
+    let built = if kernel.last_iterate && !device.gpu { tp_build_without_sums(|| e.cmd("build_tree"))? } else { e.cmd("build_tree")? };
     // "build_tree ok! nodes N memory X MB"
     let words: Vec<&str> = built.split_whitespace().collect();
     let after = |key: &str| words.iter().position(|w| *w == key).and_then(|i| words.get(i + 1)).and_then(|w| w.parse::<f64>().ok());
@@ -917,6 +946,7 @@ fn spec_of(a: &SolveArgs) -> Value {
     opt(m, "device", json!(a.device));
     opt(m, "cfr_variant", json!(a.cfr_variant));
     opt(m, "prune", json!(a.prune));
+    opt(m, "low_memory", json!(a.low_memory));
     v
 }
 
@@ -1555,6 +1585,12 @@ struct LockArgs {
     check_every: Option<u64>,
     #[serde(default)]
     hands: bool,
+    /// Also lock every decision on the way to this one at its current strategy (both players).
+    #[serde(default)]
+    freeze_line: bool,
+    /// How a frequency lock picks the hands that change: "ev" (default) or "scale".
+    #[serde(default)]
+    fit: Option<String>,
 }
 
 pub(crate) fn lock_schema() -> Value {
@@ -1576,6 +1612,8 @@ pub(crate) fn lock_schema() -> Value {
             "max_iterations": {"type": "integer", "default": 1000, "description": "Iterations of the new solve at most (0: lock only)."},
             "check_every": {"type": "integer"},
             "hands": {"type": "boolean", "default": false},
+            "freeze_line": {"type": "boolean", "default": false, "description": "Also lock every decision on the line to this one (both players) at its current strategy, unless it is locked already, so the ranges arrive as solved."},
+            "fit": {"type": "string", "enum": ["ev", "scale", "exploit"], "default": "ev", "description": "How a frequency lock reaches its number: \"ev\" (least EV loss: the hands that lose least by switching switch, GTO Wizard's way), \"scale\" (every hand's frequency of the action scaled by one factor, its other actions in proportion; a hand that never took the action still does not when the frequency goes down) or \"exploit\" (least exploitable: the solve itself finds the way to the number that gives the other player least, a price per action tuned while solving (dual ascent on incentives), then the node is locked at the result; theta's kernel only)."},
         }
     })
 }
@@ -1707,6 +1745,26 @@ fn lock_rows(spot: &mut Spot, path: &str, a: &LockArgs, labels: &[String]) -> Re
             return Err("frequency: between 0 and 1".into());
         }
         let k = action_index(&actions, &fl.action)?;
+        if a.fit.as_deref() == Some("scale") {
+            // One factor for every hand: the action's share scaled toward the target from below,
+            // the rest's share from above; the other actions keep their proportions.
+            let range = row(&spot.range(if report["player"] == "OOP" { 0 } else { 1 }, path), 0).unwrap_or_default();
+            let total: f64 = range.iter().sum();
+            let now: f64 = (0..NUM_COMBOS).map(|i| range.get(i).copied().unwrap_or(0.0) * strat[k][i].max(0.0)).sum::<f64>() / total.max(1e-12);
+            for i in 0..NUM_COMBOS {
+                if !(range.get(i).copied().unwrap_or(0.0) > 0.0) {
+                    continue;
+                }
+                let old = strat[k][i].clamp(0.0, 1.0);
+                let new = if fl.frequency <= now { if now > 0.0 { old * fl.frequency / now } else { 0.0 } } else { 1.0 - (1.0 - old) * (1.0 - fl.frequency) / (1.0 - now).max(1e-12) };
+                let others: f64 = (0..n).filter(|&j| j != k).map(|j| strat[j][i].max(0.0)).sum();
+                for j in 0..n {
+                    strat[j][i] = if j == k { new } else if others > 0.0 { (1.0 - new) * strat[j][i].max(0.0) / others } else { (1.0 - new) / (n - 1).max(1) as f64 };
+                }
+                named[i] = true;
+            }
+            return Ok((strat, named));
+        }
         // Per hand: weight, and the EV of the action over the best other one.
         let hands = report["hands"].as_array().cloned().unwrap_or_default();
         let mut order: Vec<(usize, f64, f64)> = Vec::new();
@@ -1752,6 +1810,7 @@ pub(crate) fn lock(args: &Value) -> Result<Output, String> {
     };
     let before = results_json(&spot);
     let node_before = node_report(&mut spot, &path, labels.clone(), false)?;
+    let mut frozen = Vec::new();
     let mut kind = "all";
     if a.unlock {
         if spot.fast {
@@ -1761,7 +1820,14 @@ pub(crate) fn lock(args: &Value) -> Result<Output, String> {
         }
         spot.locked.retain(|l| l != &path);
     } else if spot.fast {
-        let (strat, named) = lock_rows(&mut spot, &path, &a, &labels)?;
+        let (strat, named) = if a.fit.as_deref() == Some("exploit") {
+            exploit::least_exploitable(&mut spot, &path, &a, &labels)?
+        } else {
+            lock_rows(&mut spot, &path, &a, &labels)?
+        };
+        if a.freeze_line {
+            frozen = freeze_line(&mut spot, &path)?;
+        }
         if a.partial && !named.iter().any(|x| *x) {
             return Err("partial: name the hands to lock (strategy or ranges)".into());
         }
@@ -1774,6 +1840,9 @@ pub(crate) fn lock(args: &Value) -> Result<Output, String> {
         }
     } else {
         let (strat, named) = lock_rows(&mut spot, &path, &a, &labels)?;
+        if a.freeze_line {
+            frozen = freeze_line(&mut spot, &path)?;
+        }
         let numbers: Vec<String> = strat.iter().flat_map(|r| r.iter().map(|x| if x.is_finite() { format!("{x}") } else { "0".into() })).collect();
         spot.engine.cmd(&format!("set_strategy {path} {}", numbers.join(" ")))?;
         if a.partial {
@@ -1804,10 +1873,37 @@ pub(crate) fn lock(args: &Value) -> Result<Output, String> {
         node_text(&node)
     );
     Ok(Output {
-        json: json!({"handle": a.handle, "path": path, "lock": if a.unlock { "none" } else { kind }, "locked": spot.locked,
+        json: json!({"handle": a.handle, "path": path, "lock": if a.unlock { "none" } else { kind }, "locked": spot.locked, "frozen": frozen,
                      "before": before, "after": after, "compare": compare, "run": run, "node": node}),
         text,
     })
+}
+
+/// `freeze_line`: lock every decision before `path` on its line at its current strategy (unless
+/// locked already). Returns the paths it locked.
+fn freeze_line(spot: &mut Spot, path: &str) -> Result<Vec<String>, String> {
+    let tokens: Vec<&str> = path.split(':').collect();
+    let mut out = Vec::new();
+    for end in 2..tokens.len() {
+        let prefix = tokens[..end].join(":");
+        if spot.locked.contains(&prefix) {
+            continue;
+        }
+        if !matches!(spot.node(&prefix)?, NodeKind::Decision { .. }) {
+            continue;
+        }
+        let strat = spot.strategy(&prefix)?;
+        if spot.fast {
+            spot.engine.fast_lock(&prefix, &strat, None)?;
+        } else {
+            let numbers: Vec<String> = strat.iter().flat_map(|r| r.iter().map(|x| if x.is_finite() { format!("{x}") } else { "0".into() })).collect();
+            spot.engine.cmd(&format!("set_strategy {prefix} {}", numbers.join(" ")))?;
+            spot.engine.cmd(&format!("lock_node {prefix}"))?;
+        }
+        spot.locked.push(prefix.clone());
+        out.push(prefix);
+    }
+    Ok(out)
 }
 
 /// Before and after a lock: game values, and at the node each action's frequency and EV, and
@@ -1854,8 +1950,29 @@ pub(crate) fn locks(args: &Value) -> Result<Output, String> {
     let a: LocksArgs = crate::parse(args)?;
     let spot = get(&a.handle)?;
     let spot = spot.lock().unwrap();
+    let mut spot = spot;
     let list = spot.locked.clone();
-    Ok(Output { text: if list.is_empty() { "no locked nodes".into() } else { list.join("\n") }, json: json!({"handle": a.handle, "locked": list}) })
+    // What each lock is: who, where (the line in words) and the locked mix of the range.
+    let mut details = Vec::new();
+    for path in &list {
+        let Ok(NodeKind::Decision { player, board, pot, invested }) = spot.node(path) else { continue };
+        let children = spot.children(path).unwrap_or_default();
+        let range = row(&spot.range(player, path), 0).unwrap_or_default();
+        let strat = spot.strategy(path).unwrap_or_default();
+        let all: Vec<usize> = (0..NUM_COMBOS).collect();
+        let actions: Vec<Value> = children
+            .iter()
+            .enumerate()
+            .map(|(k, c)| {
+                let mut d = describe_action(c, player, pot, invested, spot.stack);
+                d["frequency"] = strat.get(k).and_then(|r| mean(r, &range, &all)).map(finite).unwrap_or(Value::Null);
+                d
+            })
+            .collect();
+        details.push(json!({"path": path, "player": if player == 0 { "OOP" } else { "IP" }, "board": board, "actions": actions}));
+    }
+    let trust = if spot.fast { spot.engine.trust().ok().flatten().map(|(h, p)| json!({"hero": if h == 0 { "OOP" } else { "IP" }, "trust": p})) } else { None };
+    Ok(Output { text: if list.is_empty() { "no locked nodes".into() } else { list.join("\n") }, json: json!({"handle": a.handle, "locked": list, "details": details, "trust": trust}) })
 }
 
 // ---------------------------------------------------------------- save, load, close

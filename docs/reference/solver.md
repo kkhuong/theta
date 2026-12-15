@@ -21,6 +21,7 @@ from a script, as in HRC: see "Tree scripts".
 | bounties | knockout or progressive, on top of ICM, MTT ICM or FGS | `lj`, `lk`, `ll`, `kB` |
 | MTT ICM | one table of a larger field, given the other stacks | `lg`, `lh`, `li` |
 | FGS | ICM after simulating the next hands; optional blind level change | `kX`, `kP`, `qG`, `qI`, `rK`, `rL` |
+| continuation | the stacks valued by solving the rest of the tournament for the last 2-4 players (theta only; see "Continuation values") | - |
 
 **Also**: all three ante types, dead small blind, moving button, straddles (single, double,
 button), and locking a range at a decision so the other players adapt (`Solver::lock`).
@@ -1069,6 +1070,32 @@ whose classes are editor inputs and do not load without the workbench.
   strategies, end equities, start equity, reach, EVs, lock and frequency-lock displays
   identical, and the session at the end as `load` reads HRC's last file. `run_all.sh` runs
   `--live --fuzz 12 7` as `mc-session-live`.
+
+## Continuation values (`equity.model` `continuation`)
+
+theta only (experiment E1, `results/experiments_2026-12-14.md`), after "ICM Out!" (Li & Huang, arXiv 2608.09586).
+`theta_core::continuation` values a stack vector by what the players win when the rest of the tournament is
+played out, solved, instead of the Malmuth-Harville formula:
+
+- **Model:** the last `players` (2-4) play push/fold hands at the current blinds and ante for ever, until one is
+  left; positions rotate as in `equity::next_hand`. A state is the stacks in next-hand seat order; its value is the
+  equilibrium value of its hand whose ends pay the busted players their prizes plus the value of the next state.
+- **Solve:** value iteration from ICM, each state's hand solved by `nash::Solver` (Fictitious Play, warm-started:
+  `Solver::revalue` puts the new end values in, `Solver::reheat` lets it move again), then policy evaluation with
+  the strategies fixed until the values move by less than the tolerance (modified policy iteration; 10-12 outer
+  sweeps). Fewer players first; one player left takes the first prize. Tolerances 1e-4 of the prize pool for the
+  values, 2.5e-4 for each hand's exploitability.
+- **Grid:** states are the stack vectors in multiples of `total / steps` (each at least one step): `steps` 60 for 3
+  players by default (1,711 states), 8/3 as many heads-up, 24 for 4 players. End stacks off the grid are
+  interpolated linearly on Kuhn's triangulation of the simplex; stacks under one step count as one step.
+- **`max_active`:** players in a pot in the solved future hands, 2 by default (a third player folds after a jam
+  and a call; about 10x faster) or 3. The hand being solved always allows 3.
+- **Cost:** a 3-player table at 60 steps takes about 15 s on 4 threads with `max_active` 2; tables are kept per
+  spec (payouts, chips in play, blinds, ante, options) for the process.
+- **Postflop:** `postflop_solve` takes the same `equity`; its seat order is [OOP, IP, others], like FGS.
+- **Measured** (E1): reproduces the paper's 3-player experiment (ICM's mean value error $8,924 vs their $9,036 on a
+  $1M pool; jam/call frequencies change 15.9 % vs 14.1 %). On 3-handed final-table spots, evaluated in the full
+  model, the continuation policy loses less than ICM's and FGS's (tables in the results).
 
 ## Not ported
 

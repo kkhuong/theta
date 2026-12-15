@@ -485,6 +485,52 @@ enum Command {
         #[arg(long)]
         no_save: bool,
     },
+    /// Play heads-up no-limit hold'em against theta in the terminal (Play vs theta; docs/reference/play.md).
+    /// Moves: f (fold), x (check), c (call), b <bb> (bet or raise to that total), a (all-in), d (deal the
+    /// next hand), r [hand] (review), s (session stats), p / u (pause / resume a tournament), q (quit).
+    /// Study and sparring only.
+    Play {
+        /// Effective stack in big blinds (10 to 200).
+        #[arg(long, default_value_t = 100.0)]
+        stack: f64,
+        /// Ante: none (blinds 0.5/1bb), online (0.125bb from each player), live (1bb big-blind ante,
+        /// posted before the blind); always from the stack. --ante-bb sets a custom one instead.
+        #[arg(long, default_value = "none")]
+        ante: String,
+        /// Custom ante per poster in big blinds (with --ante-type and --ante-mode).
+        #[arg(long)]
+        ante_bb: Option<f64>,
+        /// Custom ante: regular (both post) or bb (BB ante).
+        #[arg(long, default_value = "regular")]
+        ante_type: String,
+        /// Custom ante: from_stack or on_top.
+        #[arg(long, default_value = "from_stack")]
+        ante_mode: String,
+        /// theta's thinking time per decision, ms.
+        #[arg(long, default_value_t = 3000)]
+        time_ms: u64,
+        #[arg(long)]
+        seed: Option<u64>,
+        /// Continue a stored session by its id.
+        #[arg(long)]
+        resume: Option<String>,
+        /// Tournament mode (heads-up freezeout): a preset (turbo, hyper, live) or a file with the
+        /// levels (.json: play_new's tournament object or a list of levels; .csv: sb,bb,ante,ante_type).
+        #[arg(long)]
+        structure: Option<String>,
+        /// Tournament: starting stack in chips (default: the preset's).
+        #[arg(long)]
+        starting_stack: Option<i64>,
+        /// Tournament: level length in minutes (wall clock).
+        #[arg(long)]
+        level_minutes: Option<f64>,
+        /// Tournament: level length in hands.
+        #[arg(long)]
+        level_hands: Option<u32>,
+        /// How theta answers bet sizes its solve lacks: resolve (safe, default), refined, unsafe.
+        #[arg(long)]
+        resolve: Option<String>,
+    },
     /// Print the program's version: the number in version.txt when it was built (README, "Updates").
     Version,
     /// Check for a newer version of the program, or install it.
@@ -917,8 +963,9 @@ struct NashArgs {
     tree_script: Option<String>,
     /// With --engine mc: betting after the flop, HRC's "basic" or "general" configuration; or
     /// "realization": no betting after the flop, the flop valued by exact heads-up postflop solves
-    /// (settings e.g. '{"flops":8,"rounds":2}', docs/USAGE.md section 8).
-    #[arg(long, value_parser = ["off", "basic", "general", "realization"], default_value = "off")]
+    /// (settings e.g. '{"flops":8,"rounds":2}', docs/USAGE.md section 8); "leafnet": the same with
+    /// the learned flop values (experimental, docs/reference/leafnet.md).
+    #[arg(long, value_parser = ["off", "basic", "general", "realization", "leafnet"], default_value = "off")]
     postflop: String,
     /// With --postflop: its settings as a JSON object, e.g. '{"postflop_geo":[[66],[66]]}'.
     #[arg(long)]
@@ -1582,6 +1629,36 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
             }
             theta_api::call("tune", &json!({"profile": profile, "show": show, "reset": reset, "save": !no_save}))
         }
+        Command::Play { stack, ante, ante_bb, ante_type, ante_mode, time_ms, seed, resume, structure, starting_stack, level_minutes, level_hands, resolve } => {
+            let mut extra = json!({});
+            if let Some(r) = resolve {
+                extra["resolve"] = json!(r);
+            }
+            if let Some(st) = structure {
+                let mut t = if matches!(st.as_str(), "turbo" | "hyper" | "live") {
+                    json!({"preset": st})
+                } else {
+                    let text = std::fs::read_to_string(st).map_err(|e| format!("{st}: {e}"))?;
+                    if st.to_ascii_lowercase().ends_with(".csv") {
+                        json!({"csv": text})
+                    } else {
+                        let v: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("{st}: {e}"))?;
+                        if v.is_array() { json!({"levels": v}) } else { v }
+                    }
+                };
+                if let Some(x) = starting_stack {
+                    t["starting_stack"] = json!(x);
+                }
+                if let Some(x) = level_minutes {
+                    t["level_minutes"] = json!(x);
+                }
+                if let Some(x) = level_hands {
+                    t["level_hands"] = json!(x);
+                }
+                extra["tournament"] = t;
+            }
+            play_terminal(*stack, ante, *ante_bb, ante_type, ante_mode, *time_ms, *seed, resume.as_deref(), extra)
+        }
         Command::Version => {
             let version = theta_update::built_version().ok_or("this program was built without a version")?;
             let compat = theta_core::compat::name();
@@ -1723,6 +1800,113 @@ fn upi(commands: Option<String>, as_json: bool) -> Result<theta_api::Output, Str
         let _ = theta_api::call("postflop_close", &json!({"handle": h}));
     }
     std::process::exit(0);
+}
+
+/// `theta play`: the interactive terminal game over the play_* operations.
+#[allow(clippy::too_many_arguments)]
+fn play_terminal(
+    stack: f64,
+    ante: &str,
+    ante_bb: Option<f64>,
+    ante_type: &str,
+    ante_mode: &str,
+    time_ms: u64,
+    seed: Option<u64>,
+    resume: Option<&str>,
+    extra: serde_json::Value,
+) -> Result<theta_api::Output, String> {
+    use std::io::BufRead;
+    let first = match resume {
+        Some(id) => theta_api::call("play_state", &json!({"session": id}))?,
+        None => {
+            let mut args = json!({"stack_bb": stack, "ante": ante, "time_ms": time_ms});
+            if let Some(a) = ante_bb {
+                args = json!({"stack_bb": stack, "ante": "custom", "ante_bb": a, "ante_type": ante_type, "ante_mode": ante_mode, "time_ms": time_ms});
+            }
+            if let Some(s) = seed {
+                args["seed"] = json!(s);
+            }
+            for (k, v) in extra.as_object().into_iter().flatten() {
+                args[k] = v.clone();
+            }
+            eprintln!("theta is getting its preflop strategy ready...");
+            theta_api::call("play_new", &args)?
+        }
+    };
+    let id = first.json["session"].as_str().unwrap_or("").to_string();
+    println!("Session {id} (resume with: theta play --resume {id})\n");
+    let mut seen = 0usize;
+    let show = |out: &theta_api::Output, seen: &mut usize| {
+        let h = &out.json["hand"];
+        if let Some(log) = h["log"].as_array() {
+            for a in log.iter().skip(*seen) {
+                let kind = a["kind"].as_str().unwrap_or("");
+                if !matches!(kind, "ante" | "small_blind" | "big_blind") {
+                    let who = a["who"].as_str().unwrap_or("");
+                    let amount = match kind {
+                        "call" => format!(" {}bb", a["amount_bb"]),
+                        "bet" | "raise" => format!(" to {}bb", a["to_bb"]),
+                        _ => String::new(),
+                    };
+                    println!("  [{}] {who} {kind}{amount}{}", a["street"].as_str().unwrap_or(""), if a["allin"].as_bool() == Some(true) { " (all-in)" } else { "" });
+                }
+            }
+            *seen = log.len();
+        }
+        println!("{}", out.text);
+    };
+    show(&first, &mut seen);
+    let stdin = std::io::stdin();
+    for line in stdin.lock().lines() {
+        let line = line.map_err(|e| e.to_string())?;
+        let words: Vec<&str> = line.split_whitespace().collect();
+        let Some(&cmd) = words.first() else { continue };
+        let result = match cmd {
+            "q" | "quit" => break,
+            "s" => theta_api::call("play_review", &json!({"session": id})).map(|o| {
+                println!("{}", o.text);
+                None
+            }),
+            "r" => {
+                let mut args = json!({"session": id});
+                let n = words.get(1).and_then(|w| w.parse::<u64>().ok()).or_else(|| {
+                    theta_api::call("play_state", &json!({"session": id})).ok().and_then(|o| o.json["hand"]["number"].as_u64())
+                });
+                if let Some(n) = n {
+                    args["hand"] = json!(n);
+                }
+                theta_api::call("play_review", &args).map(|o| {
+                    println!("{}", o.text);
+                    None
+                })
+            }
+            "p" | "u" => theta_api::call("play_act", &json!({"session": id, "action": if cmd == "p" { "pause" } else { "resume" }})).map(Some),
+            "d" => {
+                seen = 0;
+                theta_api::call("play_act", &json!({"session": id, "action": "deal"})).map(Some)
+            }
+            "f" | "x" | "c" | "a" => theta_api::call("play_act", &json!({"session": id, "action": cmd})).map(Some),
+            "b" => match words.get(1).and_then(|w| w.trim_end_matches("bb").parse::<f64>().ok()) {
+                Some(to) => theta_api::call("play_act", &json!({"session": id, "action": "bet", "to_bb": to})).map(Some),
+                None => Err("b needs the total in big blinds, e.g. b 7.5".into()),
+            },
+            _ => Err("moves: f x c b <bb> a; d deal; r [hand] review; s stats; p pause, u resume (tournament); q quit".into()),
+        };
+        match result {
+            Ok(Some(out)) => {
+                if out.json["hand"]["number"].as_u64().is_some() && seen > out.json["hand"]["log"].as_array().map_or(0, |a| a.len()) {
+                    seen = 0;
+                }
+                show(&out, &mut seen);
+                if out.json["hand"]["finished"].as_bool() == Some(true) {
+                    println!("(d: next hand, r: review this hand)");
+                }
+            }
+            Ok(None) => {}
+            Err(e) => println!("{e}"),
+        }
+    }
+    theta_api::call("play_end", &json!({"session": id}))
 }
 
 fn main() {

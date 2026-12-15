@@ -56,6 +56,7 @@ fn confine(dir: Option<&str>, announce: bool) -> Result<(), String> {
 }
 
 fn main() -> ExitCode {
+    theta_server::system::mark_started();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let result = match args.as_slice() {

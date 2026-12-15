@@ -140,6 +140,7 @@ pub(crate) fn postflop_schema() -> Value {
             {"type": "object", "additionalProperties": false, "required": ["type"], "title": "Simple", "properties": basic},
             {"type": "object", "additionalProperties": false, "required": ["type"], "title": "Advanced", "properties": general},
             realization_schema(),
+            leafnet_schema(),
         ]
     })
 }
@@ -181,6 +182,24 @@ mod tests {
             assert_eq!(spelled.into_rules().unwrap(), plain.into_rules().unwrap(), "{kind}");
         }
     }
+}
+
+/// `postflop: {"type": "leafnet"}`: learned flop values (theta-realize's leaf net).
+fn leafnet_schema() -> Value {
+    json!({
+        "type": "object", "additionalProperties": false, "required": ["type"], "title": "Leaf net (learned flop values, experimental)",
+        "description": "As realization, but each heads-up pot that sees a flop with chips behind is valued by theta's leaf net \
+                        (a small neural net trained on theta's own exact single-flop solves of random spots; \
+                        docs/reference/leafnet.md) instead of solves: instant, every heads-up end is valued; pots of three or \
+                        more take the mean of the heads-up ends of their kind. Opt-in: the bucket model (basic) stays the default.",
+        "properties": {
+            "type": {"const": "leafnet"},
+            "rounds": {"type": "integer", "minimum": 0, "default": 2, "description": "Times the tables are computed from the current preflop ranges."},
+            "round_iterations": {"type": "integer", "minimum": 0, "description": "Deals sampled before each table computation (default: iterations)."},
+            "cache_dir": {"type": "string", "description": "Where round tables are cached (\"\" for none)."},
+            "average": {"type": "boolean", "default": false, "description": "Each round's table is the average of the rounds so far (round r weighted r)."},
+        }
+    })
 }
 
 /// `postflop: {"type": "realization"}`: exact postflop values at the flop (theta-realize).

@@ -232,6 +232,22 @@ pub struct NodeLock {
     pub mask: Vec<bool>,
 }
 
+thread_local! {
+    /// Set by [`build_without_sums`]: trees built on this thread get no strategy sums.
+    static NO_SUMS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Run `f` (which builds a game, e.g. a UPI `build_tree`) with f32 trees built without strategy
+/// sums: the low-memory mode (`KernelOptions::last_iterate`) then never allocates them, so the
+/// peak memory is half the solver state from the start. Call `Game::set_kernel_options` with
+/// `last_iterate` on the game before iterating.
+pub fn build_without_sums<R>(f: impl FnOnce() -> R) -> R {
+    let before = NO_SUMS.with(|x| x.replace(true));
+    let r = f();
+    NO_SUMS.with(|x| x.set(before));
+    r
+}
+
 /// postflop-solver's compressed storage: regrets as i16 and strategy sums as u16, each
 /// scaled so the node's largest magnitude maps to the type's maximum.
 #[derive(Clone, Debug)]
@@ -267,8 +283,16 @@ impl Packed {
     pub fn store_regrets(&mut self, src: &[f32]) {
         let scale = src.iter().fold(0.0f32, |m, x| m.max(x.abs()));
         let enc = if scale > 0.0 { i16::MAX as f32 / scale } else { 0.0 };
-        for (d, &x) in self.regrets.iter_mut().zip(src) {
-            *d = (x * enc).round() as i16;
+        if stochastic_rounding() {
+            let seed = dither_seed(scale, src);
+            for (i, (d, &x)) in self.regrets.iter_mut().zip(src).enumerate() {
+                let y = x * enc;
+                *d = (y + dither(seed, i)).floor().clamp(i16::MIN as f32, i16::MAX as f32) as i16;
+            }
+        } else {
+            for (d, &x) in self.regrets.iter_mut().zip(src) {
+                *d = (x * enc).round() as i16;
+            }
         }
         self.regret_scale = scale;
     }
@@ -276,8 +300,16 @@ impl Packed {
     pub fn store_strat(&mut self, src: &[f32]) {
         let scale = src.iter().fold(0.0f32, |m, &x| m.max(x));
         let enc = if scale > 0.0 { u16::MAX as f32 / scale } else { 0.0 };
-        for (d, &x) in self.strat.iter_mut().zip(src) {
-            *d = (x * enc).round() as u16;
+        if stochastic_strategy() {
+            let seed = dither_seed(scale, src);
+            for (i, (d, &x)) in self.strat.iter_mut().zip(src).enumerate() {
+                let y = x * enc;
+                *d = (y + dither(seed, i)).floor().clamp(0.0, u16::MAX as f32) as u16;
+            }
+        } else {
+            for (d, &x) in self.strat.iter_mut().zip(src) {
+                *d = (x * enc).round() as u16;
+            }
         }
         self.strat_scale = scale;
     }
@@ -295,6 +327,65 @@ impl Packed {
             *d = x as f32 * dec;
         }
     }
+}
+
+/// 0 off, 1 regrets and strategy sums, 2 strategy sums only, 255 not set yet (read
+/// `THETA_STOCHASTIC_ROUNDING`: "1" / "on" for 1, "strategy" for 2).
+static STOCHASTIC: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(255);
+
+fn stochastic_mode() -> u8 {
+    let m = STOCHASTIC.load(std::sync::atomic::Ordering::Relaxed);
+    if m != 255 {
+        return m;
+    }
+    let m = match std::env::var("THETA_STOCHASTIC_ROUNDING").as_deref() {
+        Ok("1") | Ok("on") | Ok("true") => 1,
+        Ok("strategy") => 2,
+        _ => 0,
+    };
+    STOCHASTIC.store(m, std::sync::atomic::Ordering::Relaxed);
+    m
+}
+
+/// 16-bit storage rounds stochastically (reproducibly: the dither is a hash of the entry's index
+/// and of its row's state, so a run gives the same bits on any thread count) instead of to the
+/// nearest step.
+/// Off by default (also `THETA_STOCHASTIC_ROUNDING=1`): measured in
+/// results/stochastic_rounding_2026-12-14/README.md (16-bit with round-to-nearest stalls, then
+/// diverges, below ~0.05 % of the pot on a turn spot; with stochastic rounding it follows f32).
+pub fn set_stochastic_rounding(on: bool) {
+    STOCHASTIC.store(on as u8, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Stochastic rounding of the strategy sums only (the regrets round to the nearest step).
+pub fn set_stochastic_rounding_strategy_only(on: bool) {
+    STOCHASTIC.store(if on { 2 } else { 0 }, std::sync::atomic::Ordering::Relaxed);
+}
+
+fn stochastic_rounding() -> bool {
+    stochastic_mode() == 1
+}
+
+fn stochastic_strategy() -> bool {
+    stochastic_mode() != 0
+}
+
+/// A row's dither seed: from its scale and first and last values, which change every iteration,
+/// so the same state always draws the same numbers (reproducible on any thread count).
+#[inline]
+fn dither_seed(scale: f32, src: &[f32]) -> u64 {
+    let a = src.first().map_or(0, |x| x.to_bits()) as u64;
+    let b = src.last().map_or(0, |x| x.to_bits()) as u64;
+    let mut z = (scale.to_bits() as u64) << 32 ^ a ^ b.rotate_left(17) ^ 0x9E37_79B9_7F4A_7C15;
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z ^ (z >> 27)
+}
+
+/// A uniform number in [0, 1) for entry `i` of a row (one multiply: Weyl sequence + mix).
+#[inline]
+fn dither(seed: u64, i: usize) -> f32 {
+    let z = seed.wrapping_add((i as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15)).wrapping_mul(0xD1B5_4A32_D192_ED03);
+    (z >> 40) as f32 * (1.0 / (1u64 << 24) as f32)
 }
 
 /// Packed row used by `iterate_v4_small` for two through sixteen actions.
@@ -572,7 +663,7 @@ impl<'a> Builder<'a> {
             actions,
             children,
             regrets: if self.compressed { Vec::new() } else { vec![0.0; n] },
-            strat_sum: if self.compressed { Vec::new() } else { vec![0.0; n] },
+            strat_sum: if self.compressed || NO_SUMS.with(|f| f.get()) { Vec::new() } else { vec![0.0; n] },
             pot: self.cfg.pot,
             invested: s.invested,
             board: s.board.clone(),

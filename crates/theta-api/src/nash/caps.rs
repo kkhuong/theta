@@ -78,7 +78,7 @@ pub(crate) fn of_arguments(tree: &TreeArgs, postflop: &PostflopArgs) -> Result<B
         }
     }
     let common = match postflop {
-        PostflopArgs::Off | PostflopArgs::Realization { .. } => None,
+        PostflopArgs::Off | PostflopArgs::Realization { .. } | PostflopArgs::Leafnet { .. } => None,
         PostflopArgs::Basic { common, .. } | PostflopArgs::General { common, .. } => Some(common),
     };
     if let Some(c) = common {

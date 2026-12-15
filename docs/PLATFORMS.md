@@ -223,6 +223,18 @@ cgroup parsers are unit-tested on every OS; the OS calls themselves have not run
   have no estimate and no limit yet. Splitting work into jobs is still by hand (CLAUDE.md: jobs x threads, 16-bit
   storage), now with `THETA_THREADS` / `THETA_MEMORY_MB` per job.
 
+### Speed settings per machine (`theta tune`)
+
+Thread counts per part, batch and lane sizes, the postflop kernel's thread split and the CPU/GPU crossover are
+measured on each machine (`theta tune`; the quick profile runs by itself before the first solve) and saved in
+`tuning.json`: `~/Library/Application Support/theta/` (macOS), `$XDG_CONFIG_HOME/theta/` or `~/.config/theta/`
+(Linux, BSD), `%APPDATA%\theta\` (Windows), or `THETA_TUNING_FILE`. The file records the machine (CPU model,
+cores, performance cores, memory, OS, architecture, GPU) and theta's version; another machine or version measures
+again. Thread candidates: on Apple silicon every core, the performance cores and between; on other systems every
+core, a half and three quarters (`available_parallelism`, so a container's CPU quota counts). Without a GPU path
+(Linux, Windows, a macOS build without `--features gpu`) the device knob is not measured and solves stay on the CPU.
+Measured on the M3 Pro: `results/tune_2026-12-14.md`. `THETA_TUNE=off` uses the built-in defaults.
+
 ### GPU
 
 A Metal path of the heads-up DCFR loop (theta-postflop, feature `gpu`, off by default; `objc2-metal` is a
@@ -238,8 +250,10 @@ section 9):
 
 - **When it pays** (measured 2026-12-14, `results/finish_2026-12-14.md`, medians of 3, 11 CPU threads): exact
   bunching 8.3x faster on a river and 4.7x on a turn; chip EV and ICM no faster (river 0.15 vs 0.08 ms, turn 3.9 vs
-  3.1-3.7 ms, small flop 94 vs 83 ms per iteration). `device: "auto"` therefore uses the GPU only for exact
-  bunching; `"gpu"` forces it. On a machine whose cores are busy with other work the GPU also wins plain turns
+  3.1-3.7 ms, small flop 94 vs 83 ms per iteration). `device: "auto"` uses the crossover measured on the machine
+  itself (`theta tune`: CPU vs GPU per tree class `street/size/feature`, saved in the tuning file; USAGE.md §15,
+  "Auto-tuning"); a class not measured, or no tuning file, falls back to the rule above: the GPU only for exact
+  bunching. `"gpu"` forces it. On a machine whose cores are busy with other work the GPU also wins plain turns
   (7-21 ms on the loaded CPU, below).
 - **Design**: the tree is flattened breadth-first into shared-memory buffers (unified memory: no copies, the CPU
   reads the results in place). Per iteration and traverser: regret matching (only the decisions of the player

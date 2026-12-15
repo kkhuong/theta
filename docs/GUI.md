@@ -58,6 +58,18 @@ Studio, Lab and the first postflop page. How to use the app: [USAGE.md §14](USA
   left. Study charts use two player colours (OOP blue `#2459c9` / dark `#5b8ae6`, IP orange `#c26a12` / dark
   `#c97f2e`; checked for colour-blind separation and contrast), never the action colours; text stays in text
   colours; the graph has a legend, direct labels, a crosshair and a tooltip.
+- **Exploit tools** (2026-12-14 night, `app/js/exploit.js`; ideas from GTOpen's Browse, reimplemented): a *Grid view*
+  switch above the actions (Solved / Best response / Why: tabs inside the panel, no new page). Best response draws each
+  hand's best reply (pure per combo) with the action colours; Why draws how often a hand bets with four reason colours
+  (value teal `#2f8f83`, bluff `#c0703f`, denial `#7b68b5`, draw / block `#c9a33a`, costs in the text-3 grey; a view of
+  its own with its own legend, never mixed with the action scale) and lists one line per kind of hand: gains to the
+  right of a zero line, costs to the left, hover to preview the hands on the grid, click to keep them. The locks bar
+  under the line: one chip per lock (who, where, mix; click to go, × to remove), Undo / Redo, and an amber "older
+  solve" line with Re-solve when locks changed without a solve. Trust the read sits under the lock box in the hand
+  panel: a 5 % slider, Solve, Sweep, and a small chart (EV against the read solid in the accent colour, worst case
+  dashed in text-2; points clickable, a title on each).
+- **Restart note** (top of the app): when the program on disk is newer than the running server (`binary_newer` in
+  `/api/server`) or the page needs operations the server lacks, a quiet amber line asks for a restart (dismissable).
 - **Files** (2026-12-14, `app/js/files.js`): Open… and Save… in the spot header of Preflop and Postflop. Save is a
   dialog with the format as a segmented control (theta `.theta` first and default; HRC `.hrcz` on Preflop, Pio `.cfr`
   on Postflop), a one-line description of the chosen format, the file name (a bare name is in the theta folder; the
@@ -67,6 +79,23 @@ Studio, Lab and the first postflop page. How to use the app: [USAGE.md §14](USA
   over to it (`app.pendingOpen`) and opens there. Recent files (`app.recent`, this browser, 12) also appear on the
   start page under Continue. The chosen format and precision are remembered. Classic's Save As lists "theta Save
   (.theta)" first (and "theta Strategies (.theta, 16-bit)"), Studio's save dialog proposes `name.theta`.
+- **Play** (`G`, `app/js/play.js`): Play vs theta. A new-game form (stack; ante as one click: No ante, Online
+  0.125bb each, Live 1bb BB ante, Custom; theta's thinking time 1/3/6/10 s; seed). The table: theta's seat on top
+  (cards face down until a showdown), the board and pot (with the starting pot and the ante setting), your seat; the
+  button marker, the seat to act outlined in the accent colour; bets under each seat. Actions: Fold / Check / Call,
+  size presets (preflop 2x-3x; postflop 33%, 50%, 75%, pot; Min, Pot vs a bet; All-in) and a size box in bb. While
+  theta thinks, a pulsing dot with the elapsed time. Keys on your turn: F, C, B (size box), 1-6 presets, A all-in;
+  N or Space for the next hand (the page takes F and C before the page keys while it is open). Side panel tabs:
+  Review (a hand's decisions with verdict and counted EV loss; the chosen one shows every action's frequency for your
+  combo as a bar and its EV, and the range grid of theta's strategy for your seat there, your class selected), History
+  (the PokerStars hand history, copy), Session (bb/100 ± 95%, all-in EV, EV loss, biggest mistakes that open their
+  hand, theta's thinking times, new session, copy all histories). The session id is remembered: the page resumes it.
+  Tournament mode (2026-12-15): the form's Mode switch (Cash-style session / Tournament); a structure in one click
+  (HU turbo, HU hyper, Live with a BB ante, Custom), starting stack, level length in minutes or hands, whether theta's
+  thinking counts toward the clock, the levels as an editable table (add, remove, edit SB/BB/ante/who posts) and
+  "Paste JSON or CSV". At the table a bar above theta's seat: level n/N, blinds and ante, time or hands to the next
+  level, both stacks in chips and bb, Pause/Resume (`P`); a paused match shows only Resume; the end of the match a
+  banner and New match. Session adds the results by level and by effective stack.
 - **Ranges (range editor)**: paint and erase with a brush (100/75/50/25/custom), right-click a hand for its 4/6/12
   combos, suit filters (only ♠, no ♥, ♦♦ suited) on a hand or the range, rules (pairs, suited, offsuit,
   broadways, connectors, gappers, Ax, invert), top X% by the server's ranking with % and combos live, a text box
@@ -89,6 +118,9 @@ Studio, Lab and the first postflop page. How to use the app: [USAGE.md §14](USA
   categories with strategy per category, range and nut advantage, the trainer's verdicts and EV loss, side-by-side
   ranges, combo-level cells, flop reports by texture.
 - **PioSOLVER aggregate reports**: one tree solved on a weighted set of flops, first actions by texture.
+- **GTOpen** (github.com/MatthewPDingle/GTOpen, Apache-2.0; its docs and web code read, nothing copied): best response
+  without a re-solve, trust the read (restricted Nash response) with its sweep chart, the WHY split of a bet's gain,
+  lock chips with undo / redo and the older-solve banner, freezing the line, scaled frequency locks, the restart note.
 - **Deepsolver / Poker Academy**: one-click default trees (our size presets); before/after EV table after a lock.
 
 ## Testing, and what is not yet seen on screen
@@ -117,3 +149,12 @@ report (in progress and done), light and dark at 1440 px. Found and fixed then: 
 and per-class EV and equity whenever a hand of the 1326 has no value (blocked by the board): the app now fills them
 from the players' 1326 rows (`enrichNode` in postflop.js); bucket names were blank; `[hidden]` lost to `display`
 rules (now `!important`); the legend under a study filter gives the filtered combos' frequencies.
+
+GTOpen-inspired tools pass (2026-12-14 night, stream W23; jsdom only, no browser): `node smoke.mjs exploit` (a river
+spot: Best response and Why views, a WHY line previewed and pinned, lock as is without solving, the chip, Undo,
+Ctrl+Shift+Z, Re-solve, trust the read Sweep with its chart points, a chip's go and ×, the Blockers tab, grid filters
+with include / exclude / suits and Clear, the three height modes) and `node smoke.mjs hands` (My hands: paste, Review,
+mistakes, replay with →, Leaks, You vs the solve, Trend, Open in Postflop) and `node smoke.mjs report` (a tiny
+spot on 13 flops twice: By hand class, Compare, Best size). Not seen on screen yet: the WHY bars and
+reason colours, the trust chart, the lock chips bar and older-solve line, the restart note, the Blockers grid, the
+combo columns, the breadcrumb ▾ branch menus, the report's Group by / Compare / Best size tables and the My hands page.

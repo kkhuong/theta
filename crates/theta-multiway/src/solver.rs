@@ -206,6 +206,8 @@ pub struct Game {
     pub memory_bytes: usize,
     /// 16-bit regrets and strategy sums.
     pub packed: bool,
+    /// Low-memory mode (`set_last_iterate`): no strategy sums; the answer is the last iterate.
+    pub last_iterate: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -217,6 +219,14 @@ struct Disc {
     plus: bool,
     /// Predictive: keep the instantaneous regrets for the next strategy.
     pred: bool,
+    /// Multiplier of R in the predicted regrets, the prediction's fixed step, the adaptive
+    /// step's cap (APCFR+), the weight of this iteration's regret in the update.
+    hat: f32,
+    pred_step: f32,
+    adaptive: Option<f32>,
+    inst: f32,
+    /// Keep strategy sums (false in low-memory mode).
+    sums: bool,
 }
 
 /// Regret / averaging schedule.
@@ -239,6 +249,38 @@ pub enum Algorithm {
     /// Predictive CFR+ (Farina, Kroer & Sandholm 2021): regret matching on regrets + the last instantaneous
     /// regrets, regrets floored at 0, quadratic averaging.
     PcfrPlus,
+    /// DCFR+ (Xu et al. 2024): positive regrets discounted with alpha 1.5, floored at 0, gamma 4.
+    DcfrPlus,
+    /// SAPCFR+ (Meng et al. 2025, arXiv 2503.12770): PCFR+ with the prediction's step 1/3.
+    SapcfrPlus,
+    /// APCFR+ (same paper): the prediction's step 1 / (1 + alpha) per hand, alpha adaptive, cap 5.
+    ApcfrPlus,
+    /// APDCFR+ (same paper, appendix C): d_t = 20 t^1.5 / (500 + t^1.5) on R in the prediction
+    /// and on the new regret, adaptive step (cap 9), averaging gamma 2.5.
+    ApdcfrPlus,
+}
+
+impl Algorithm {
+    /// Parse the API's name.
+    pub fn parse(s: &str) -> Result<Algorithm, String> {
+        Ok(match s {
+            "dcfr" => Algorithm::Dcfr,
+            "dcfr-pf" | "dcfr_pf" => Algorithm::DcfrPf,
+            "cfr+" | "cfr_plus" => Algorithm::CfrPlus,
+            "linear" => Algorithm::Linear,
+            "vanilla" => Algorithm::Vanilla,
+            "mccfr" => Algorithm::Mccfr,
+            "pcfr+" | "pcfr_plus" => Algorithm::PcfrPlus,
+            "dcfr+" | "dcfr_plus" => Algorithm::DcfrPlus,
+            "sapcfr+" | "sapcfr_plus" => Algorithm::SapcfrPlus,
+            "apcfr+" | "apcfr_plus" => Algorithm::ApcfrPlus,
+            "apdcfr+" | "apdcfr_plus" => Algorithm::ApdcfrPlus,
+            a => return Err(format!("unknown algorithm '{a}' (dcfr, dcfr-pf, cfr+, dcfr+, pcfr+, sapcfr+, apcfr+, apdcfr+, linear, vanilla, mccfr)")),
+        })
+    }
+
+    /// The API's names.
+    pub const NAMES: [&'static str; 11] = ["dcfr", "dcfr-pf", "cfr+", "dcfr+", "pcfr+", "sapcfr+", "apcfr+", "apdcfr+", "linear", "vanilla", "mccfr"];
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -437,6 +479,7 @@ impl Game {
             terminals: built.terminals,
             memory_bytes: mem,
             packed,
+            last_iterate: false,
         })
     }
 
@@ -484,26 +527,56 @@ impl Game {
         }
     }
 
+    /// Low-memory mode (experiment E3, results/experiments_2026-12-14.md): free every strategy
+    /// sum (f32 or 16-bit) and stop accumulating them; every reader (`average_strategy`) then
+    /// uses the current strategy, the regret match of the regrets. Not undone.
+    pub fn set_last_iterate(&mut self) {
+        fn go(n: &mut Node) {
+            match n {
+                Node::Action(a) => {
+                    a.strat_sum = Vec::new();
+                    if let Some(p) = a.packed.as_deref_mut() {
+                        p.strat = Vec::new();
+                    }
+                    a.children.iter_mut().for_each(go);
+                }
+                Node::Chance(c) => c.children.iter_mut().for_each(go),
+                Node::Terminal(_) => {}
+            }
+        }
+        go(&mut self.root);
+        self.last_iterate = true;
+    }
+
     /// One DCFR iteration (every player updates once).
     pub fn iterate(&mut self) {
         self.iterations += 1;
         let t = self.iterations as f32;
         let ta = (t - 1.0).max(0.0).powf(1.5);
         let lin = (t - 1.0) / t;
+        let base = Disc { pos: 1.0, neg: 1.0, strat: 1.0, plus: false, pred: false, hat: 1.0, pred_step: 1.0, adaptive: None, inst: 1.0, sums: !self.last_iterate };
         let d = match self.algorithm {
-            Algorithm::Dcfr => Disc { pos: ta / (ta + 1.0), neg: 0.5, strat: lin * lin, plus: false, pred: false },
+            Algorithm::Dcfr => Disc { pos: ta / (ta + 1.0), neg: 0.5, strat: lin * lin, ..base },
             Algorithm::DcfrPf => {
                 // Iteration t (1-based) as postflop-solver's 0-based count c = t - 1.
                 let c = self.iterations - 1;
-                let base = if c == 0 { 0 } else { 1u32 << ((31 - c.leading_zeros()) & !1) };
-                let tg = (c - base) as f32;
+                let base4 = if c == 0 { 0 } else { 1u32 << ((31 - c.leading_zeros()) & !1) };
+                let tg = (c - base4) as f32;
                 let g = tg / (tg + 1.0);
-                Disc { pos: ta / (ta + 1.0), neg: 0.5, strat: g * g * g, plus: false, pred: false }
+                Disc { pos: ta / (ta + 1.0), neg: 0.5, strat: g * g * g, ..base }
             }
-            Algorithm::CfrPlus => Disc { pos: 1.0, neg: 1.0, strat: lin, plus: true, pred: false },
-            Algorithm::Linear => Disc { pos: lin, neg: lin, strat: lin, plus: false, pred: false },
-            Algorithm::Vanilla | Algorithm::Mccfr => Disc { pos: 1.0, neg: 1.0, strat: 1.0, plus: false, pred: false },
-            Algorithm::PcfrPlus => Disc { pos: 1.0, neg: 1.0, strat: lin * lin, plus: true, pred: true },
+            Algorithm::CfrPlus => Disc { strat: lin, plus: true, ..base },
+            Algorithm::Linear => Disc { pos: lin, neg: lin, strat: lin, ..base },
+            Algorithm::Vanilla | Algorithm::Mccfr => base,
+            Algorithm::PcfrPlus => Disc { strat: lin * lin, plus: true, pred: true, ..base },
+            Algorithm::DcfrPlus => Disc { pos: ta / (ta + 1.0), neg: 0.0, strat: lin * lin * lin * lin, plus: true, ..base },
+            Algorithm::SapcfrPlus => Disc { strat: lin * lin, plus: true, pred: true, pred_step: 1.0 / 3.0, ..base },
+            Algorithm::ApcfrPlus => Disc { strat: lin * lin, plus: true, pred: true, adaptive: Some(5.0), ..base },
+            Algorithm::ApdcfrPlus => {
+                let tb = t * t.sqrt();
+                let dt = 20.0 * tb / (500.0 + tb);
+                Disc { neg: 0.0, strat: lin * lin * lin.sqrt(), plus: true, pred: true, hat: dt, inst: dt, adaptive: Some(9.0), ..base }
+            }
         };
         let init = self.ctx.init.clone();
         let reach: Vec<&[f32]> = init.iter().map(|v| v.as_slice()).collect();
@@ -673,16 +746,35 @@ impl Game {
     }
 }
 
+thread_local! {
+    /// Set by [`build_without_sums`]: games built on this thread get no strategy sums.
+    static NO_SUMS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Run `f` (which builds a `Game`) with the strategy sums never allocated: the low-memory mode
+/// (`Game::set_last_iterate`, called on the game afterwards) without the build's peak.
+pub fn build_without_sums<R>(f: impl FnOnce() -> R) -> R {
+    let before = NO_SUMS.with(|x| x.replace(true));
+    let r = f();
+    NO_SUMS.with(|x| x.set(before));
+    r
+}
+
 fn alloc(node: &mut Node, hands: &[Vec<u16>], packed: bool) -> u64 {
     let all: u64 = hands.iter().map(|h| h.len() as u64).sum();
+    let sums = !NO_SUMS.with(|x| x.get());
     match node {
         Node::Action(a) => {
             let m = a.actions.len() * hands[a.player].len();
             if packed {
-                a.packed = Some(Box::new(crate::tree::Packed::new(m)));
+                let mut p = crate::tree::Packed::new(m);
+                if !sums {
+                    p.strat = Vec::new();
+                }
+                a.packed = Some(Box::new(p));
             } else {
                 a.regrets = vec![0.0; m];
-                a.strat_sum = vec![0.0; m];
+                a.strat_sum = if sums { vec![0.0; m] } else { Vec::new() };
             }
             let mut w = m as u64;
             for c in &mut a.children {
@@ -844,7 +936,7 @@ fn cfr(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]], out: &mut [f32
             let p = a.player;
             let nh = ctx.hands[p].len();
             let na = a.actions.len();
-            let strat = a.current_strategy(nh);
+            let strat = if d.pred { a.played_strategy(nh, d.hat, d.pred_step, d.adaptive) } else { a.current_strategy(nh) };
             let nt = out.len();
             let mut rows = vec![0f32; na * nt];
             // Only the acting player's reach changes below an action.
@@ -868,6 +960,12 @@ fn cfr(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]], out: &mut [f32
                     }
                 }
                 let outv: &[f32] = out;
+                // APCFR+: the old prediction for |r_t - r_t-1|^2.
+                let mut acc = std::mem::take(&mut a.acc);
+                let old_pred = if d.adaptive.is_some() && a.pred.len() == na * nh { Some(a.pred.clone()) } else { None };
+                if d.adaptive.is_some() && acc.len() != 2 * nh {
+                    acc = vec![0.0; 2 * nh];
+                }
                 if d.pred {
                     if a.pred.len() != na * nh {
                         a.pred = vec![0.0; na * nh];
@@ -879,24 +977,54 @@ fn cfr(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]], out: &mut [f32
                     }
                 }
                 let own = reach[p];
+                let plain = d.inst == 1.0 && d.adaptive.is_none() && d.sums;
                 a.update(|regrets, strat_sum| {
-                    for (((rrow, srow), v), st) in regrets
-                        .chunks_exact_mut(nh)
-                        .zip(strat_sum.chunks_exact_mut(nh))
-                        .zip(rows.chunks_exact(nt))
-                        .zip(strat.chunks_exact(nh))
-                    {
+                    if plain {
+                        for (((rrow, srow), v), st) in regrets
+                            .chunks_exact_mut(nh)
+                            .zip(strat_sum.chunks_exact_mut(nh))
+                            .zip(rows.chunks_exact(nt))
+                            .zip(strat.chunks_exact(nh))
+                        {
+                            for h in 0..nh {
+                                let r = &mut rrow[h];
+                                let disc = if *r > 0.0 { d.pos } else { d.neg };
+                                *r = *r * disc + (v[h] - outv[h]);
+                                if d.plus && *r < 0.0 {
+                                    *r = 0.0;
+                                }
+                                srow[h] = srow[h] * d.strat + own[h] * st[h];
+                            }
+                        }
+                        return;
+                    }
+                    for (i, (rrow, v)) in regrets.chunks_exact_mut(nh).zip(rows.chunks_exact(nt)).enumerate() {
                         for h in 0..nh {
                             let r = &mut rrow[h];
+                            let old = *r;
                             let disc = if *r > 0.0 { d.pos } else { d.neg };
-                            *r = *r * disc + (v[h] - outv[h]);
+                            let inst = v[h] - outv[h];
+                            *r = *r * disc + d.inst * inst;
                             if d.plus && *r < 0.0 {
                                 *r = 0.0;
                             }
-                            srow[h] = srow[h] * d.strat + own[h] * st[h];
+                            if let Some(op) = old_pred.as_deref() {
+                                let dr = inst - op[i * nh + h];
+                                let dq = *r - old;
+                                acc[h] += dr * dr;
+                                acc[nh + h] += dq * dq;
+                            }
+                        }
+                    }
+                    if d.sums && !strat_sum.is_empty() {
+                        for (srow, st) in strat_sum.chunks_exact_mut(nh).zip(strat.chunks_exact(nh)) {
+                            for h in 0..nh {
+                                srow[h] = srow[h] * d.strat + own[h] * st[h];
+                            }
                         }
                     }
                 });
+                a.acc = acc;
             } else {
                 out.copy_from_slice(&rows[..nt]);
                 for v in rows[nt..].chunks_exact(nt) {

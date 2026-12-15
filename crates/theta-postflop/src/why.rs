@@ -1,0 +1,425 @@
+//! Why a hand bets: what one action gains over another (a bet over a check, a raise over a
+//! call) at a decision, split by what the opponent holds and how he answers.
+//!
+//! The idea is GTOpen's WHY view (github.com/MatthewPDingle/GTOpen, Apache-2.0,
+//! `crates/solver/src/reasons.rs`), reimplemented on theta's walks. With both strategies fixed,
+//! a hand's counterfactual value is linear in the opponent's reach. So the opponent's range is
+//! cut into pieces and the values are walked once per piece: the pieces add back up to the EV
+//! difference of the two actions exactly, later streets included; nothing is estimated.
+//!
+//! Unlike GTOpen, the play after each action is the AVERAGE strategy (the EVs theta shows for
+//! each action), not a best reply held fixed; so the gain is exactly the difference of the two
+//! action EVs on the grid. Where the range takes one of the two actions under `PLAYED` of the
+//! time, that line was hardly solved and hand by hand the numbers are not solved play
+//! (`base_solved` / `target_solved` say so).
+//!
+//! A piece is one opponent combo, or on a suit-isomorphic tree (`BuildOptions::isomorphic`, or
+//! the fast isomorphism) its orbit under the suit swaps both ranges are symmetric under, so
+//! that the reach stays symmetric where the walks mirror runouts.
+//!
+//! For every (hand, piece, reply) the gain over the base action falls in one of eight parts by
+//! the reply, the sign of the gain and who is ahead on raw all-in equity against the piece:
+//!
+//! | reply | gains                        | costs                           |
+//! |-------|------------------------------|---------------------------------|
+//! | fold  | ahead: denial, behind: bluff | lost (it pays more after a check) |
+//! | call  | ahead: value, behind: draw   | behind: pays, ahead: bloat      |
+//! | raise | ahead: value, behind: draw (river: bluff) | raised             |
+
+use rayon::prelude::*;
+
+use super::fast;
+use super::{permute_in, Game, Node};
+use crate::cards::Card;
+use crate::tree::Action;
+
+/// The parts of a gain, in the order every `parts` array uses.
+pub const PARTS: [&str; 8] = ["value", "denial", "bluff", "draw", "lost", "pays", "bloat", "raised"];
+const VALUE: usize = 0;
+const DENIAL: usize = 1;
+const BLUFF: usize = 2;
+const DRAW: usize = 3;
+const LOST: usize = 4;
+const PAYS: usize = 5;
+const BLOAT: usize = 6;
+const RAISED: usize = 7;
+const NP: usize = 8;
+
+/// Share of the range that must take an action for the line after it to count as solved.
+pub const PLAYED: f64 = 0.05;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Reply {
+    Fold,
+    Call,
+    Raise,
+}
+
+/// The split at one decision, per hand of the acting player in this game's hand order.
+#[derive(Clone, Debug, Default)]
+pub struct WhyView {
+    pub player: usize,
+    pub base: usize,
+    pub target: usize,
+    pub river: bool,
+    pub pieces: usize,
+    /// The acting player's reach to the decision (own strategy only).
+    pub reach: Vec<f64>,
+    /// How often each hand takes the target and the base action.
+    pub freq: Vec<f64>,
+    pub base_freq: Vec<f64>,
+    /// EV of the target minus EV of the base action (per unit of the opponent's compatible
+    /// reach, as `node_hand_evs`); NaN where no opponent hand is compatible.
+    pub gain: Vec<f64>,
+    /// The gain in `PARTS`; adds up to `gain`.
+    pub parts: Vec<[f64; NP]>,
+    /// Per hand and part, the opponent groups (the caller's labels) it comes from.
+    pub who: Vec<Vec<Vec<(u16, f64)>>>,
+    pub base_share: f64,
+    pub target_share: f64,
+}
+
+impl WhyView {
+    pub fn base_solved(&self) -> bool {
+        self.base_share >= PLAYED
+    }
+    pub fn target_solved(&self) -> bool {
+        self.target_share >= PLAYED
+    }
+}
+
+/// Each hand's strength on every runout of `board` (5 cards in all), `u32::MAX` for a hand
+/// that meets the runout's cards.
+fn strengths(hands: &[(Card, Card)], board: &[Card]) -> Vec<Vec<u32>> {
+    let used = board.iter().fold(0u64, |m, &c| m | 1 << c);
+    let free: Vec<Card> = (0..52u8).filter(|c| used & 1 << c == 0).collect();
+    let mut runs: Vec<Vec<Card>> = Vec::new();
+    match board.len() {
+        5 => runs.push(board.to_vec()),
+        4 => runs.extend(free.iter().map(|&c| [board, &[c]].concat())),
+        _ => {
+            for (i, &a) in free.iter().enumerate() {
+                for &b in &free[i + 1..] {
+                    runs.push([board, &[a, b]].concat());
+                }
+            }
+        }
+    }
+    runs.par_iter()
+        .map(|run| {
+            let m = run.iter().fold(0u64, |m, &c| m | 1 << c);
+            hands
+                .iter()
+                .map(|&(a, b)| {
+                    if m & (1 << a | 1 << b) != 0 {
+                        u32::MAX
+                    } else {
+                        let mut seven = run.clone();
+                        seven.push(a);
+                        seven.push(b);
+                        crate::eval::eval(&seven)
+                    }
+                })
+                .collect()
+        })
+        .collect()
+}
+
+impl Game {
+    /// The split of the gain of action `target` over action `base` at the decision `path`
+    /// (defaults: the first check or call; the bet or raise the range uses most). `groups`
+    /// labels every opponent hand (this game's order) for `who`.
+    pub fn why(&self, path: &str, base: Option<usize>, target: Option<usize>, groups: &[u16]) -> Result<WhyView, String> {
+        let v = self.walk_path(path)?;
+        let Node::Action(a) = v.node else {
+            return Err("nobody acts here".into());
+        };
+        let p = a.player;
+        let o = 1 - p;
+        let (np, no) = (self.t.hands[p].len(), self.t.hands[o].len());
+        if groups.len() != no {
+            return Err(format!("{} groups for {no} opponent hands", groups.len()));
+        }
+        let na = a.actions.len();
+        let aggressive = |x: &Action| matches!(x, Action::Bet(_));
+        let passive = |x: &Action| matches!(x, Action::Check | Action::Call);
+        // Into the node's frame (below a card the isomorphic build left out, hands relabelled).
+        let to_frame = |x: &[f32], who: usize| match &v.perm {
+            Some(q) => permute_in(x, &q[who]),
+            None => x.to_vec(),
+        };
+        let at = |who: usize, h: usize| v.perm.as_ref().map_or(h, |q| q[who][h] as usize);
+        let reach_p = to_frame(&v.reach[p], p);
+        let reach_o = to_frame(&v.reach[o], o);
+        let mut sigma = vec![0f32; na * np];
+        fast::average_of(a, np, &mut sigma);
+        let base = match base {
+            Some(b) if b < na && passive(&a.actions[b]) => b,
+            Some(_) => return Err("the action to compare with must be a check or a call".into()),
+            None => a.actions.iter().position(passive).ok_or("no check or call here to compare a bet with")?,
+        };
+        let mass = |k: usize| (0..np).map(|h| reach_p[h] as f64 * sigma[k * np + h] as f64).sum::<f64>();
+        let target = match target {
+            Some(t) if t < na && aggressive(&a.actions[t]) => t,
+            Some(_) => return Err("the action to explain must be a bet or a raise".into()),
+            None => (0..na)
+                .filter(|&k| aggressive(&a.actions[k]))
+                .max_by(|&x, &y| mass(x).total_cmp(&mass(y)).then(y.cmp(&x)))
+                .ok_or("no bet or raise at this decision")?,
+        };
+        let Node::Action(t) = &a.children[target] else {
+            return Err("the other player has no reply to this action".into());
+        };
+        if t.player != o {
+            return Err("the other player has no reply to this action".into());
+        }
+        let replies: Vec<Reply> = t
+            .actions
+            .iter()
+            .map(|x| match x {
+                Action::Fold => Reply::Fold,
+                Action::Check | Action::Call => Reply::Call,
+                _ => Reply::Raise,
+            })
+            .collect();
+        let nr = replies.len();
+        let mut sigma_o = vec![0f32; nr * no];
+        fast::average_of(t, no, &mut sigma_o);
+        let total: f64 = (0..na).map(mass).sum();
+        let share = |k: usize| if total > 0.0 { mass(k) / total } else { 0.0 };
+        let tree_board: Vec<Card> = v.board.iter().map(|&c| v.map[c as usize]).collect();
+        let pay = self.pay_at(&tree_board);
+        // Pieces: opponent hands with reach, each with its suit twins when the walks mirror.
+        let mut parent: Vec<usize> = (0..no).collect();
+        fn root(parent: &mut [usize], mut x: usize) -> usize {
+            while parent[x] != x {
+                parent[x] = parent[parent[x]];
+                x = parent[x];
+            }
+            x
+        }
+        if self.reduced || self.t.fast_iso {
+            let sym = self.t.sym_pairs();
+            for (k, on) in sym.iter().enumerate() {
+                if !on {
+                    continue;
+                }
+                let q = self.t.suit_perm[o][k].as_ref().unwrap();
+                for j in 0..no {
+                    let (x, y) = (root(&mut parent, j), root(&mut parent, q[j] as usize));
+                    if x != y {
+                        parent[x.max(y)] = x.min(y);
+                    }
+                }
+            }
+        }
+        let mut orbits: Vec<Vec<usize>> = Vec::new();
+        let mut index = vec![usize::MAX; no];
+        for j in 0..no {
+            if reach_o[j] <= 0.0 {
+                continue;
+            }
+            let r = root(&mut parent, j);
+            if index[r] == usize::MAX {
+                index[r] = orbits.len();
+                orbits.push(Vec::new());
+            }
+            orbits[index[r]].push(j);
+        }
+        let hs = strengths(&self.t.hands[p], &tree_board);
+        let os = strengths(&self.t.hands[o], &tree_board);
+        struct Piece {
+            eq: Vec<f32>,
+            base: Vec<f32>,
+            replies: Vec<Vec<f32>>,
+        }
+        let pieces: Vec<Piece> = orbits
+            .par_iter()
+            .map(|members| {
+                let mut r = vec![0f32; no];
+                for &j in members {
+                    r[j] = reach_o[j];
+                }
+                // Raw equity of each hand against the piece.
+                let eq = (0..np)
+                    .map(|h| {
+                        let (mut num, mut den) = (0f64, 0f64);
+                        for &j in members {
+                            for (hr, or) in hs.iter().zip(&os) {
+                                let (x, y) = (hr[h], or[j]);
+                                if x == u32::MAX || y == u32::MAX {
+                                    continue;
+                                }
+                                let (a1, a2) = self.t.hands[p][h];
+                                let (b1, b2) = self.t.hands[o][j];
+                                if a1 == b1 || a1 == b2 || a2 == b1 || a2 == b2 {
+                                    continue;
+                                }
+                                den += r[j] as f64;
+                                num += r[j] as f64 * if x > y { 1.0 } else if x == y { 0.5 } else { 0.0 };
+                            }
+                        }
+                        if den > 0.0 {
+                            (num / den) as f32
+                        } else {
+                            f32::NAN
+                        }
+                    })
+                    .collect();
+                let mut b = vec![0f32; np];
+                fast::br_walk(&self.t, &a.children[base], p, &r, pay, true, &mut b);
+                let replies = (0..nr)
+                    .map(|k| {
+                        let mut rk = vec![0f32; no];
+                        for &j in members {
+                            rk[j] = r[j] * sigma_o[k * no + j];
+                        }
+                        let mut out = vec![0f32; np];
+                        fast::br_walk(&self.t, &t.children[k], p, &rk, pay, true, &mut out);
+                        out
+                    })
+                    .collect();
+                Piece { eq, base: b, replies }
+            })
+            .collect();
+        let ng = groups.iter().copied().max().map_or(1, |g| g as usize + 1);
+        let mut parts = vec![[0f64; NP]; np];
+        let mut who = vec![vec![vec![0f64; ng]; NP]; np];
+        let (mut cfv_b, mut cfv_t) = (vec![0f64; np], vec![0f64; np]);
+        for (members, piece) in orbits.iter().zip(&pieces) {
+            // Labels are given in this game's order; the piece's members are frame hands.
+            let j0 = members[0];
+            let game_j = match &v.perm {
+                Some(q) => q[o].iter().position(|&x| x as usize == j0).unwrap_or(j0),
+                None => j0,
+            };
+            let group = groups[game_j] as usize;
+            for h in 0..np {
+                if piece.eq[h].is_nan() {
+                    continue;
+                }
+                let ahead = piece.eq[h] > 0.5;
+                let base = piece.base[h] as f64;
+                cfv_b[h] += base;
+                for k in 0..nr {
+                    let val = piece.replies[k][h] as f64;
+                    cfv_t[h] += val;
+                    let g = val - sigma_o[k * no + j0] as f64 * base;
+                    if g == 0.0 {
+                        continue;
+                    }
+                    let part = match (replies[k], g > 0.0, ahead) {
+                        (Reply::Fold, true, true) => DENIAL,
+                        (Reply::Fold, true, false) => BLUFF,
+                        (Reply::Fold, false, _) => LOST,
+                        (Reply::Call | Reply::Raise, true, true) => VALUE,
+                        (Reply::Call, true, false) => DRAW,
+                        (Reply::Raise, true, false) => {
+                            if tree_board.len() == 5 {
+                                BLUFF
+                            } else {
+                                DRAW
+                            }
+                        }
+                        (Reply::Call, false, true) => BLOAT,
+                        (Reply::Call, false, false) => PAYS,
+                        (Reply::Raise, false, _) => RAISED,
+                    };
+                    parts[h][part] += g;
+                    who[h][part][group] += g;
+                }
+            }
+        }
+        let m = self.match_weights(p, &reach_o, &tree_board);
+        let mut view = WhyView {
+            player: p,
+            base,
+            target,
+            river: tree_board.len() == 5,
+            pieces: orbits.len(),
+            base_share: share(base),
+            target_share: share(target),
+            ..Default::default()
+        };
+        for h in 0..np {
+            let f = at(p, h);
+            let d = m[f];
+            let live = d > 1e-12;
+            view.reach.push(reach_p[f] as f64);
+            view.freq.push(sigma[target * np + f] as f64);
+            view.base_freq.push(sigma[base * np + f] as f64);
+            view.gain.push(if live { (cfv_t[f] - cfv_b[f]) / d } else { f64::NAN });
+            view.parts.push(if live { parts[f].map(|x| x / d) } else { [0.0; NP] });
+            view.who.push(
+                who[f]
+                    .iter()
+                    .map(|row| row.iter().enumerate().filter(|(_, &x)| live && x != 0.0).map(|(g, &x)| (g as u16, x / d)).collect())
+                    .collect(),
+            );
+        }
+        Ok(view)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::cards::parse_board;
+    use crate::range::Range;
+    use crate::tree::TreeConfig;
+    use crate::Game;
+
+    fn game(board: &str) -> Game {
+        let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 20.0, eff_stack: 40.0, cap: 2, ..Default::default() };
+        for p in 0..2 {
+            for st in 0..3 {
+                cfg.sizes[p][st].bet = vec![50.0];
+                cfg.sizes[p][st].raise = vec![100.0];
+            }
+        }
+        let oop = Range::parse("AA-22,AK-A8,KQ-K9,QJ,JT,T9s,98s").unwrap();
+        let ip = Range::parse("AA-22,AK-A8,KQ-KT,QJ,JT,T9s,87s").unwrap();
+        Game::new(cfg, [&oop, &ip]).unwrap()
+    }
+
+    /// The parts add up to the difference of the two actions' EVs (`node_hand_evs` on the
+    /// children), hand by hand.
+    fn adds_up(mut g: Game, iters: usize) {
+        for _ in 0..iters {
+            g.iterate();
+        }
+        let no = g.t.hands[1].len();
+        let groups: Vec<u16> = (0..no).map(|j| (j % 3) as u16).collect();
+        let w = g.why("r:0", None, None, &groups).unwrap();
+        let (ev_b, _) = g.node_hand_evs(&format!("r:0:{}", "c"), 0).unwrap();
+        let tok = g.children_at("r:0").unwrap()[w.target].clone();
+        let (ev_t, _) = g.node_hand_evs(&format!("r:0:{tok}"), 0).unwrap();
+        let mut checked = 0;
+        for h in 0..w.gain.len() {
+            if !w.gain[h].is_finite() || !ev_b[h].is_finite() {
+                continue;
+            }
+            let sum: f64 = w.parts[h].iter().sum();
+            assert!((sum - w.gain[h]).abs() < 1e-3, "hand {h}: parts {sum} vs gain {}", w.gain[h]);
+            assert!((w.gain[h] - (ev_t[h] - ev_b[h])).abs() < 2e-3, "hand {h}: gain {} vs EVs {}", w.gain[h], ev_t[h] - ev_b[h]);
+            let by_who: f64 = w.who[h].iter().flatten().map(|x| x.1).sum();
+            assert!((by_who - sum).abs() < 1e-3);
+            checked += 1;
+        }
+        assert!(checked > 100, "{checked}");
+    }
+
+    #[test]
+    fn river_parts_add_up() {
+        adds_up(game("Ks9d5c2h2d"), 100);
+    }
+
+    #[test]
+    fn turn_parts_add_up_on_a_reduced_tree() {
+        let cfg = game("Ks9s5s2h").cfg.clone();
+        let oop = Range::parse("AA-22,AK-A8,KQ-K9,QJ,JT,T9s,98s").unwrap();
+        let ip = Range::parse("AA-22,AK-A8,KQ-KT,QJ,JT,T9s,87s").unwrap();
+        let g = Game::with_options(cfg, [&oop, &ip], Default::default()).unwrap();
+        assert!(g.is_isomorphic());
+        adds_up(g, 60);
+    }
+}

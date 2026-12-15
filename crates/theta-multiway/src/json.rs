@@ -353,16 +353,7 @@ pub fn solve_with(args: Value, setup: Option<Setup>) -> Result<Value, String> {
         Some(Value::String(x)) if x == "auto" => None,
         _ => return Err("compress: true, false or \"auto\"".into()),
     };
-    let algorithm = match args.get("algorithm").and_then(Value::as_str).unwrap_or("dcfr") {
-        "dcfr" => Algorithm::Dcfr,
-        "dcfr-pf" | "dcfr_pf" => Algorithm::DcfrPf,
-        "cfr+" | "cfr_plus" => Algorithm::CfrPlus,
-        "linear" => Algorithm::Linear,
-        "vanilla" => Algorithm::Vanilla,
-        "mccfr" => Algorithm::Mccfr,
-        "pcfr+" | "pcfr_plus" => Algorithm::PcfrPlus,
-        a => return Err(format!("unknown algorithm '{a}' (dcfr, dcfr-pf, cfr+, pcfr+, linear, vanilla, mccfr)")),
-    };
+    let algorithm = Algorithm::parse(args.get("algorithm").and_then(Value::as_str).unwrap_or("dcfr"))?;
     if args.get("estimate_only").and_then(Value::as_bool).unwrap_or(false) {
         let e = crate::solver::estimate(&parsed.cfg, &parsed.ranges, &parsed.payoff)?;
         let cores = threads as f64;
@@ -386,11 +377,19 @@ pub fn solve_with(args: Value, setup: Option<Setup>) -> Result<Value, String> {
         }));
     }
     let run = || -> Result<Value, String> {
-        let mut g = Game::new_with(parsed.cfg.clone(), &parsed.ranges, &parsed.payoff, kind, max_mem, compress)?;
+        let low_memory = args.get("low_memory").and_then(Value::as_bool).unwrap_or(false);
+        let build = || Game::new_with(parsed.cfg.clone(), &parsed.ranges, &parsed.payoff, kind, max_mem, compress);
+        let mut g = if low_memory && algorithm != Algorithm::Mccfr { crate::solver::build_without_sums(build)? } else { build()? };
         if g.packed && algorithm == Algorithm::Mccfr {
             return Err("MCCFR needs f32 storage: set \"compress\": false and a larger memory_limit_mb".into());
         }
         g.algorithm = algorithm;
+        if low_memory {
+            if algorithm == Algorithm::Mccfr {
+                return Err("low_memory needs a full-width algorithm (not mccfr)".into());
+            }
+            g.set_last_iterate();
+        }
         if let Some(f) = setup {
             f(&mut g)?;
         }
@@ -769,7 +768,8 @@ pub fn schema() -> Value {
             "iterations": {"type": "integer", "default": 1000},
             "target_exploitability": {"type": "number", "default": 0.3, "description": "stop when every player's gain is below this % of the pot (chip EV)"},
             "check_every": {"type": "integer", "default": 25},
-            "algorithm": {"enum": ["dcfr", "dcfr-pf", "cfr+", "pcfr+", "linear", "vanilla", "mccfr"], "default": "dcfr"},
+            "algorithm": {"enum": Algorithm::NAMES, "default": "dcfr", "description": "dcfr is the default and the best measured (results/multiway_2026-12-14.md, results/experiments_2026-12-14.md); dcfr+, sapcfr+, apcfr+, apdcfr+ (E2) are opt-in variants"},
+            "low_memory": {"type": "boolean", "default": false, "description": "keep no strategy sums (about half the solver state): the answer is the last iterate, the regret match of the regrets (experiment E3, results/experiments_2026-12-14.md); best with dcfr+"},
             "mccfr_samples": {"type": "integer", "default": 10000},
             "evaluator": {"enum": ["fast", "general", "brute"], "default": "fast"},
             "memory_limit_mb": {"type": "number", "description": "default: THETA_MEMORY_MB, else half the memory available"},

@@ -1,0 +1,399 @@
+//! "Trust the read": Restricted Nash Response (Johanson, Zinkevich & Bowling, "Computing Robust
+//! Counter-Strategies", NIPS 2007), and the exploit view (a player's best response at a node).
+//!
+//! The villain's node locks are the read. With trust `p`, the villain plays the read with
+//! probability `p` and is otherwise a free player who keeps learning against the hero; the hero
+//! does not know which, and solves against both. `p = 1` is the locked solve (the hero's
+//! maximal exploit, the read's open nodes re-adapting), `p = 0` the unlocked equilibrium; in
+//! between, the hero gives up some of the exploit for a better worst case. The idea and the
+//! readout follow GTOpen's `Solver::set_trust` (github.com/MatthewPDingle/GTOpen, Apache-2.0;
+//! docs/technical_reference.md "Trust the read"), reimplemented on theta's kernel: the free
+//! villain's regrets and strategy sums live in an `Alt` tree beside the game's (the read keeps
+//! the game's arenas), the walks are in `rnr_walk.rs`.
+
+use super::fast::{self, rnr_walk};
+use super::{Game, Node};
+
+/// The free villain's arenas: a tree of the game's shape holding his regrets and strategy sums
+/// at his decisions (empty at the hero's).
+pub(super) enum Alt {
+    Action { regrets: Vec<f32>, strat_sum: Vec<f32>, children: Vec<Alt> },
+    Chance(Vec<Alt>),
+    Leaf,
+}
+
+impl Alt {
+    /// A copy of the villain's arenas of `node` (the free villain starts where the read is).
+    fn of(node: &Node, villain: usize) -> Alt {
+        match node {
+            Node::Action(a) => Alt::Action {
+                regrets: if a.player == villain { a.regrets.clone() } else { Vec::new() },
+                strat_sum: if a.player == villain { a.strat_sum.clone() } else { Vec::new() },
+                children: a.children.iter().map(|c| Alt::of(c, villain)).collect(),
+            },
+            Node::Chance(c) => Alt::Chance(c.children.iter().map(|c| Alt::of(c, villain)).collect()),
+            _ => Alt::Leaf,
+        }
+    }
+
+    fn clear_sums(&mut self) {
+        match self {
+            Alt::Action { strat_sum, children, .. } => {
+                strat_sum.fill(0.0);
+                children.iter_mut().for_each(Alt::clear_sums);
+            }
+            Alt::Chance(c) => c.iter_mut().for_each(Alt::clear_sums),
+            Alt::Leaf => {}
+        }
+    }
+
+    fn bytes(&self) -> usize {
+        match self {
+            Alt::Action { regrets, strat_sum, children } => {
+                4 * (regrets.len() + strat_sum.len()) + children.iter().map(Alt::bytes).sum::<usize>()
+            }
+            Alt::Chance(c) => c.iter().map(Alt::bytes).sum(),
+            Alt::Leaf => 0,
+        }
+    }
+}
+
+/// The trust dial of a game (`Game::set_trust`).
+pub(super) struct Trust {
+    hero: usize,
+    p: f32,
+    alt: Alt,
+}
+
+/// What a trust level buys and costs (per hand pair, the game's units: chips, or the payoff
+/// table's).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct TrustReadout {
+    pub hero: usize,
+    pub trust: f64,
+    /// The hero's EV against the read (the villain as locked).
+    pub ev_vs_read: f64,
+    /// Against the free villain as he has learned to play.
+    pub ev_vs_free: f64,
+    /// Against the mixture the hero solved for: `trust * read + (1 - trust) * free`.
+    pub ev_vs_mix: f64,
+    /// The free villain's best-response value against the hero (the villain unlocked everywhere).
+    pub villain_best: f64,
+    /// The hero's EV when the villain best-responds (chip EV without rake: the pot minus
+    /// `villain_best`); `None` where the game is not constant-sum (rake, payoff tables).
+    pub worst_case: Option<f64>,
+    /// Best-response gains: the hero's against the mixture, the read's (his open nodes), the
+    /// free villain's; and the trust game's exploitability, `(hero + p * read + (1 - p) * free) / 2`.
+    pub gap_hero: f64,
+    pub gap_read: f64,
+    pub gap_free: f64,
+    pub exploitability: f64,
+}
+
+impl Game {
+    /// Turn the trust dial on (or move it): `hero` (0 OOP, 1 IP) solves against a villain who
+    /// plays his locks (the read) with probability `p` and plays freely otherwise. Keep calling
+    /// `iterate`. The free villain starts from the villain's current arenas; a new level restarts
+    /// the averages (`restart_averaging(10)`), as a lock does, so a sweep warm-starts from the
+    /// last level. 16-bit storage is refused; the fast isomorphism is synced and turned off.
+    pub fn set_trust(&mut self, hero: usize, p: f64) -> Result<(), String> {
+        if hero > 1 {
+            return Err("hero: 0 (OOP) or 1 (IP)".into());
+        }
+        if !(0.0..=1.0).contains(&p) || !p.is_finite() {
+            return Err(format!("trust {p}: between 0 and 1"));
+        }
+        if self.is_compressed() {
+            return Err("trust the read needs f32 storage: turn compression off first".into());
+        }
+        if self.t.fast_iso {
+            self.sync_isomorphic();
+            self.t.fast_iso = false;
+        }
+        let same_hero = self.trust.as_ref().is_some_and(|t| t.hero == hero);
+        if !same_hero {
+            let alt = Alt::of(&self.root, 1 - hero);
+            self.trust = Some(Box::new(Trust { hero, p: p as f32, alt }));
+        } else if let Some(t) = self.trust.as_mut() {
+            t.p = p as f32;
+        }
+        if self.iteration > 0 {
+            self.restart_pending = true;
+        }
+        Ok(())
+    }
+
+    /// Turn the dial off: the game is the plain locked game again (the free villain is dropped).
+    pub fn clear_trust(&mut self) {
+        if self.trust.take().is_some() && self.iteration > 0 {
+            self.restart_pending = true;
+        }
+    }
+
+    /// The free villain's strategy sums start again (with the game's, `restart_pending`).
+    pub(super) fn clear_trust_sums(&mut self) {
+        if let Some(t) = self.trust.as_mut() {
+            t.alt.clear_sums();
+        }
+    }
+
+    /// `(hero, trust)` while the dial is on.
+    pub fn trust(&self) -> Option<(usize, f64)> {
+        self.trust.as_ref().map(|t| (t.hero, t.p as f64))
+    }
+
+    /// Bytes the free villain's arenas take.
+    pub fn trust_bytes(&self) -> usize {
+        self.trust.as_ref().map_or(0, |t| t.alt.bytes())
+    }
+
+    /// The tree changed shape (`expand_isomorphic`): the free villain starts again from the read.
+    pub(super) fn rebuild_trust(&mut self) {
+        if let Some(t) = self.trust.as_mut() {
+            t.alt = Alt::of(&self.root, 1 - t.hero);
+        }
+    }
+
+    /// One RNR iteration: in the alternating order of `iterate`, the hero's pass against both
+    /// villain types, then (at the villain's turn) the read's ordinary pass and the free one's.
+    pub(super) fn iterate_rnr(&mut self) {
+        let d = self.next_discount();
+        let rake = super::Rake { fraction: self.rake_fraction, cap: self.rake_cap };
+        let table = self.payoff.clone();
+        let kind = match table.as_deref() {
+            Some(t) => fast::PayKind::Table(t),
+            None => fast::PayKind::Chips(rake, self.rake_folds),
+        };
+        let pay = fast::Pay::new(kind, &self.cfg.board);
+        let mut trust = self.trust.take().expect("trust");
+        let (hero, villain, p) = (trust.hero, 1 - trust.hero, trust.p);
+        for trav in 0..2 {
+            let mut out = vec![0.0f32; self.t.hands[trav].len()];
+            if trav == hero {
+                let w = &self.t.weights[villain];
+                let mut ro = Vec::with_capacity(2 * w.len());
+                ro.extend(w.iter().map(|&x| x * p));
+                ro.extend(w.iter().map(|&x| x * (1.0 - p)));
+                rnr_walk::hero_walk(&self.t, &mut self.root, &trust.alt, hero, &self.t.weights[hero], &ro, d, pay, &mut out);
+            } else {
+                fast::walk(&self.t, &mut self.root, villain, &self.t.weights[villain], &self.t.weights[hero], d, pay, &mut out);
+                rnr_walk::free_walk(&self.t, &self.root, &mut trust.alt, villain, &self.t.weights[villain], &self.t.weights[hero], d, pay, &mut out);
+            }
+        }
+        self.trust = Some(trust);
+    }
+
+    /// The trust level's numbers (`TrustReadout`); `None` while the dial is off.
+    pub fn trust_readout(&self) -> Option<TrustReadout> {
+        let t = self.trust.as_deref()?;
+        let (hero, villain, p) = (t.hero, 1 - t.hero, t.p as f64);
+        let pay = self.pay();
+        let w = &self.t.weights[villain];
+        let hero_at = |a: f32, b: f32, br: bool| {
+            let mut ro = Vec::with_capacity(2 * w.len());
+            ro.extend(w.iter().map(|&x| x * a));
+            ro.extend(w.iter().map(|&x| x * b));
+            let mut out = vec![0.0f32; self.t.hands[hero].len()];
+            rnr_walk::hero_values(&self.t, &self.root, &t.alt, hero, &ro, pay, br, &mut out);
+            self.per_pair(hero, &out)
+        };
+        let villain_at = |br: bool| {
+            let mut out = vec![0.0f32; self.t.hands[villain].len()];
+            rnr_walk::villain_values(&self.t, &self.root, &t.alt, villain, &self.t.weights[hero], pay, br, &mut out);
+            self.per_pair(villain, &out)
+        };
+        let ev_vs_read = hero_at(1.0, 0.0, false);
+        let ev_vs_free = hero_at(0.0, 1.0, false);
+        let ev_vs_mix = p * ev_vs_read + (1.0 - p) * ev_vs_free;
+        let br_mix = hero_at(t.p, 1.0 - t.p, true);
+        let gap_hero = br_mix - ev_vs_mix;
+        // The read's gain: a best response where his strategy is not locked (br_walk keeps locks).
+        let read_br = self.per_pair(villain, &self.fast_values(villain, true));
+        let read_ev = self.per_pair(villain, &self.fast_values(villain, false));
+        let gap_read = read_br - read_ev;
+        let villain_best = villain_at(true);
+        let gap_free = villain_best - villain_at(false);
+        let constant_sum = self.payoff.is_none() && self.rake_fraction == 0.0 && self.t.bunching.is_none();
+        Some(TrustReadout {
+            hero,
+            trust: p,
+            ev_vs_read,
+            ev_vs_free,
+            ev_vs_mix,
+            villain_best,
+            worst_case: constant_sum.then(|| self.cfg.pot - villain_best),
+            gap_hero,
+            gap_read,
+            gap_free,
+            exploitability: (gap_hero + p * gap_read + (1.0 - p) * gap_free) / 2.0,
+        })
+    }
+
+    /// Per-action incentives at the decision `path` (Pio's `set_incentives_node`: each action's
+    /// value gains incentive x matchup in the fast DCFR's regret update; `None` clears them). The
+    /// full tree is built first on an isomorphic build when the node stands for left-out cards.
+    pub fn set_incentives(&mut self, path: &str, incentives: Option<Vec<f32>>) -> Result<(), String> {
+        if self.reduced && self.walk_path(path)?.perm.is_some() {
+            self.expand_isomorphic();
+        }
+        if self.t.fast_iso {
+            self.sync_isomorphic();
+            self.t.fast_iso = false;
+        }
+        let node = crate::tree::find_mut(&mut self.root, path)?;
+        let Node::Action(a) = node else {
+            return Err(format!("{path} is not a decision"));
+        };
+        if incentives.as_ref().is_some_and(|v| v.len() != a.actions.len()) {
+            return Err(format!("{} incentives for {} actions", incentives.map_or(0, |v| v.len()), a.actions.len()));
+        }
+        a.incentives = incentives;
+        Ok(())
+    }
+
+    /// The exploit view: at the decision `path` of `player`, each hand's best-response value of
+    /// every action (the player best-responds from there on to the opponent's average strategy,
+    /// locks included; his own locked hands keep their lock below) and the matchup weight, in
+    /// this game's hand order, as `node_hand_evs` (value per unit of the opponent's compatible
+    /// reach, NaN where that is 0). The opponent reaches the node by his average strategy.
+    pub fn node_best_response(&self, path: &str, player: usize) -> Result<(Vec<Vec<f64>>, Vec<f64>), String> {
+        let v = self.walk_path(path)?;
+        let Node::Action(a) = v.node else {
+            return Err(format!("{path} is not a decision"));
+        };
+        if a.player != player {
+            return Err(format!("{path} is the other player's decision"));
+        }
+        let opp = &v.reach[1 - player];
+        let tree_board: Vec<_> = v.board.iter().map(|&c| v.map[c as usize]).collect();
+        let pay = self.pay_at(&tree_board);
+        let n = self.t.hands[player].len();
+        let m = self.match_weights(player, opp, &v.board);
+        let mut rows = Vec::with_capacity(a.children.len());
+        for child in &a.children {
+            let mut out = vec![0.0f32; n];
+            match &v.perm {
+                None => fast::br_walk(&self.t, child, player, opp, pay, false, &mut out),
+                Some(q) => {
+                    let o = super::permute_in(opp, &q[1 - player]);
+                    let mut w = vec![0.0f32; n];
+                    fast::br_walk(&self.t, child, player, &o, pay, false, &mut w);
+                    for (h, x) in out.iter_mut().enumerate() {
+                        *x = w[q[player][h] as usize];
+                    }
+                }
+            }
+            rows.push(out.iter().zip(&m).map(|(&x, &d)| x as f64 / d).collect());
+        }
+        let w = m.iter().zip(&v.reach[player]).map(|(&d, &r)| d * r as f64).collect();
+        Ok((rows, w))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::cards::parse_board;
+    use crate::range::Range;
+    use crate::tree::TreeConfig;
+    use crate::Game;
+
+    fn river() -> Game {
+        let mut cfg = TreeConfig { board: parse_board("Ks9d5c2h2d").unwrap(), pot: 20.0, eff_stack: 40.0, cap: 2, ..Default::default() };
+        for p in 0..2 {
+            cfg.sizes[p][2].bet = vec![50.0, 100.0];
+            cfg.sizes[p][2].raise = vec![100.0];
+        }
+        let oop = Range::parse("AA-22,AK-A2,KQ-K9,QJ,JT,T9,98").unwrap();
+        let ip = Range::parse("AA-22,AK-A8,KQ-KT,QJ,JT,T9,87s").unwrap();
+        Game::new(cfg, [&oop, &ip]).unwrap()
+    }
+
+    /// The villain (IP) locked to always check back / call: a station.
+    fn lock_station(g: &mut Game) {
+        // IP's decision after OOP checks.
+        let (player, avg) = g.strategy_at("r:0:c").unwrap();
+        let n = g.t.hands[player].len();
+        let n_act = avg.len() / n;
+        let mut st = vec![0.0f32; n_act * n];
+        st[..n].fill(1.0); // check
+        g.lock_strategy("r:0:c", &st, None).unwrap();
+    }
+
+    fn strategies(g: &Game) -> Vec<f32> {
+        let (_, a) = g.strategy_at("r:0").unwrap();
+        let (_, b) = g.strategy_at("r:0:c").unwrap();
+        a.into_iter().chain(b).collect()
+    }
+
+    #[test]
+    fn trust_one_is_the_locked_solve_and_zero_the_unlocked() {
+        // p = 1: the hero (OOP) solves against the read only: the same as the plain locked solve.
+        let mut a = river();
+        lock_station(&mut a);
+        let mut b = river();
+        lock_station(&mut b);
+        b.set_trust(0, 1.0).unwrap();
+        for _ in 0..60 {
+            a.iterate();
+            b.iterate();
+        }
+        let (sa, sb) = (strategies(&a), strategies(&b));
+        let diff = sa.iter().zip(&sb).map(|(x, y)| (x - y).abs()).fold(0.0f32, f32::max);
+        assert!(diff < 1e-5, "p = 1 differs from the locked solve by {diff}");
+        // p = 0: the hero's strategy is the unlocked solve's.
+        let mut c = river();
+        let mut d = river();
+        lock_station(&mut d);
+        d.set_trust(0, 0.0).unwrap();
+        for _ in 0..60 {
+            c.iterate();
+            d.iterate();
+        }
+        let (_, sc) = c.strategy_at("r:0").unwrap();
+        let (_, sd) = d.strategy_at("r:0").unwrap();
+        let diff = sc.iter().zip(&sd).map(|(x, y)| (x - y).abs()).fold(0.0f32, f32::max);
+        assert!(diff < 1e-5, "p = 0 differs from the unlocked solve by {diff}");
+    }
+
+    #[test]
+    fn sweep_trades_exploit_for_safety() {
+        let mut g = river();
+        lock_station(&mut g);
+        let mut points = Vec::new();
+        for p in [1.0, 0.5, 0.0] {
+            g.set_trust(0, p).unwrap();
+            for _ in 0..300 {
+                g.iterate();
+            }
+            let r = g.trust_readout().unwrap();
+            println!("{p}: {r:?}");
+            assert!(r.exploitability < 0.02 * 20.0, "trust {p}: gap {}", r.exploitability);
+            points.push(r);
+        }
+        // Against the read, more trust earns more; in the worst case, less.
+        assert!(points[0].ev_vs_read >= points[1].ev_vs_read - 0.05 && points[1].ev_vs_read >= points[2].ev_vs_read - 0.05, "{points:?}");
+        let wc: Vec<f64> = points.iter().map(|r| r.worst_case.unwrap()).collect();
+        assert!(wc[0] <= wc[1] + 0.05 && wc[1] <= wc[2] + 0.05, "{wc:?}");
+        // Trust 0 is the equilibrium: its worst case is the game value.
+        assert!((wc[2] - points[2].ev_vs_free).abs() < 0.3, "{wc:?}");
+    }
+
+    #[test]
+    fn best_response_view_dominates_average() {
+        let mut g = river();
+        lock_station(&mut g);
+        for _ in 0..100 {
+            g.iterate();
+        }
+        // OOP at the root: the best value of each hand is at least its average EV.
+        let (rows, w) = g.node_best_response("r:0", 0).unwrap();
+        let (ev, _) = g.node_hand_evs("r:0", 0).unwrap();
+        for h in 0..w.len() {
+            if w[h] <= 0.0 || !ev[h].is_finite() {
+                continue;
+            }
+            let best = rows.iter().map(|r| r[h]).fold(f64::NEG_INFINITY, f64::max);
+            assert!(best >= ev[h] - 1e-3, "hand {h}: best {best} < average {}", ev[h]);
+        }
+    }
+}

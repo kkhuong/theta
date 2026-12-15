@@ -38,6 +38,7 @@ On a Mac, `cargo build --release -p theta-cli -p theta-server --features gpu` ad
     theta range "22+, A2s+, KTo+"                                  # range size and notation
     theta postflop --help                                          # heads-up postflop (exact)
     theta-upi < script.upi                                         # the same through Pio's commands
+    theta play --stack 100 --ante live                             # play heads-up against theta (study, sparring)
     theta-server                                                   # web GUI + HTTP API + MCP server
 
 Add `--json` to any `theta` command for machine-readable output. `theta ops` lists every operation and its JSON schema;
@@ -57,7 +58,9 @@ available to agents with the same arguments. Guides: [docs/USAGE.md](docs/USAGE.
 | Preflop | push/fold, raise/call trees, tree scripts, any number of players (Monte Carlo) |
 | Postflop | exact heads-up and 3-way solving with Pio-style trees and node locking; any number of players with card abstraction (Monte Carlo) |
 | Ranges | HRC and Pio syntax, weights per class or combo; GTO Wizard text, combo arrays and saved trees |
-| Study | equity graph, equity buckets and hand categories with strategy per group, range and nut advantage, trainer (quiz with EV loss), flop reports by texture, side-by-side and per-combo grids |
+| Study | equity graph, equity buckets and hand categories with strategy per group, range and nut advantage, trainer (quiz with EV loss), flop reports by texture or hand class with best-size sweeps, side-by-side and per-combo grids, blockers |
+| Exploits | best response to the current strategies (no re-solve), "trust the read" (restricted Nash response) with a sweep of EV against the read vs worst case, WHY a bet gains (value, bluff, denial, draw: exact split), lock chips with undo / redo |
+| My hands | hand histories checked against theta's solves: mistakes worst first in bb, leaks, your stats vs the solve, trend, replay |
 | Files | theta's `.theta` saves (preflop, heads-up and multiway postflop: about a quarter of a `.hrcz`, exact; the GUI's default), HRC `.hrcz` saves and Pio `.cfr` files read and written, hand histories (most sites), PokerStars history export, JSON and HTML exports |
 
 ## Trade-offs and assumptions
@@ -80,7 +83,9 @@ available to agents with the same arguments. Guides: [docs/USAGE.md](docs/USAGE.
   `--no-default-features` on theta-core builds a slim one that reads them from `THETA_DATA_DIR`). By default the
   equity tables give exact `count / total` values; `THETA_COMPAT=hrc` gives HRC's doubles bit for bit (they differ
   in the last bit for 42 % of the three-way entries). The seven-card evaluator table is generated at build time.
-- **Speed and memory:** all cores by default (`THETA_THREADS` or `threads` per call to use fewer); postflop and Monte Carlo solves bigger than
+- **Speed and memory:** speed settings (threads per part, batch sizes, CPU or GPU) are measured per machine: `theta tune`
+  (~1 min; a ~15 s quick run happens by itself before the first solve; `THETA_TUNE=off` to skip). Otherwise
+  all cores by default (`THETA_THREADS` or `threads` per call to use fewer); postflop and Monte Carlo solves bigger than
   half the free memory are refused before they start (`THETA_MEMORY_MB` or `memory_mb` to change). See docs/USAGE.md §15.
   Heads-up postflop builds the suit-isomorphic tree (a monotone flop in about a third of the memory, same results).
 

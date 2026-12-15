@@ -1,0 +1,38 @@
+# Markdown tables of iterations to targets for the E2/E3 runs (exp_bench TSVs).
+#   snake tables.sn TARGET FILE.tsv...      (TARGET % pot; prints one row per config, a column per spot)
+import sys, csv
+from collections import defaultdict, OrderedDict
+t = float(sys.argv[1])
+files = sys.argv[2:]
+cols = []
+cells = defaultdict(dict)
+order = []
+for f in files:
+    rows = [r for r in csv.DictReader(open(f), delimiter='\t') if r.get('iter', '').isdigit()]
+    if not rows:
+        continue
+    spot = rows[0]['spot']
+    cols.append(spot)
+    runs = OrderedDict()
+    for r in rows:
+        if r['rep'] != '0':
+            continue
+        runs.setdefault(r['config'], []).append(r)
+    for cfg, rs in runs.items():
+        if cfg not in order:
+            order.append(cfg)
+        hit = next((r for r in rs if float(r['gap_pct']) <= t), None)
+        cells[cfg][spot] = (int(hit['iter']), float(rs[-1]['storage_mb'])) if hit else (None, float(rs[-1]['storage_mb']), int(rs[-1]['iter']))
+print('| config | ' + ' | '.join(cols) + ' |')
+print('|---|' + '---|' * len(cols))
+for cfg in order:
+    out = []
+    for c in cols:
+        v = cells[cfg].get(c)
+        if v is None:
+            out.append('')
+        elif v[0] is None:
+            out.append(f'>{v[2]}')
+        else:
+            out.append(str(v[0]))
+    print(f'| {cfg} | ' + ' | '.join(out) + ' |')

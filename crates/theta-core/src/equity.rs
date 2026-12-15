@@ -387,10 +387,13 @@ mod tests {
             let payouts: Vec<f64> = (0..places).map(|p| 100.0 / (1.0 + p as f64)).collect();
             let states: Vec<Vec<f64>> =
                 (0..77).map(|k| (0..2 + k % 9).map(|_| 0.01 * (1 + next() % 3_000_000) as f64).collect()).collect();
-            let many = icm_many(&states, &payouts);
-            for (s, m) in states.iter().zip(&many) {
-                let one = icm(s, &payouts);
-                assert_eq!(one.iter().map(|x| x.to_bits()).collect::<Vec<_>>(), m.iter().map(|x| x.to_bits()).collect::<Vec<_>>(), "{s:?}");
+            // Every lane count of the tuning knob icm.lanes.
+            for lanes in [8, 4, 16] {
+                let many = crate::tuning::with_override("icm.lanes", serde_json::json!(lanes), || icm_many(&states, &payouts));
+                for (s, m) in states.iter().zip(&many) {
+                    let one = icm(s, &payouts);
+                    assert_eq!(one.iter().map(|x| x.to_bits()).collect::<Vec<_>>(), m.iter().map(|x| x.to_bits()).collect::<Vec<_>>(), "{s:?} {lanes} lanes");
+                }
             }
         }
     }

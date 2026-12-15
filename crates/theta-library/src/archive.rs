@@ -509,6 +509,7 @@ fn equity_document(hand: &Hand, factor: f64) -> Result<Option<Gson>, String> {
         EquityModel::ChipEv { .. } => return Ok(None),
         EquityModel::Milestone { .. } => return Err("HRC's JSON export has no milestone satellites".into()),
         EquityModel::Icm { payouts, .. } | EquityModel::MttIcm { payouts, .. } | EquityModel::Fgs { payouts, .. } => payouts,
+        EquityModel::Continuation { .. } => return Err("HRC's JSON export has no continuation model".into()),
     };
     let n = tree.setup().players();
     if hand.pre_hand.len() < n {

@@ -111,7 +111,8 @@ fn hands_of(a: &crate::tree::ActionNode) -> usize {
     let n = a.actions.len().max(1);
     let len = match &a.packed {
         Some(p) => p.regrets.len(),
-        None => a.regrets.len(),
+        // Low-memory mode, parked (`Game::park_last_iterate`): the regrets are in `strat_sum`.
+        None => a.regrets.len().max(a.strat_sum.len()),
     };
     len / n
 }
@@ -178,8 +179,18 @@ fn record(a: &crate::tree::ActionNode, precision: Precision, out: &mut Vec<u8>) 
     put(out, u32::from(a.locked) | u32::from(a.lock.is_some()) << 1);
     match kind {
         KIND_F32 => {
-            put_f32s(out, &a.regrets);
-            put_f32s(out, &a.strat_sum);
+            // Low memory: one array is held (the regrets, or parked in `strat_sum`); it is both
+            // the regrets and the sums of its last iterate. A normal save of that.
+            let r = if a.regrets.is_empty() { &a.strat_sum } else { &a.regrets };
+            let clipped: Vec<f32>;
+            let s = if a.strat_sum.is_empty() {
+                clipped = a.regrets.iter().map(|x| x.max(0.0)).collect();
+                &clipped
+            } else {
+                &a.strat_sum
+            };
+            put_f32s(out, r);
+            put_f32s(out, s);
         }
         KIND_PACKED => {
             let p = a.packed.as_ref().unwrap();

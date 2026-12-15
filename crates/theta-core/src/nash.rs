@@ -132,6 +132,11 @@ pub enum EquityModel {
         depth_3way: usize,
         next_level: Option<fgs::NextLevel>,
     },
+    /// Tournament continuation values (experiment E1, [`crate::continuation`]): the stacks are
+    /// valued by solving the rest of the tournament (push/fold at these blinds) for the last 2
+    /// to 4 players instead of the ICM formula; more players left: ICM. The table is solved
+    /// when the valuation is made (`table` None) and cached per spec.
+    Continuation { payouts: Vec<f64>, options: crate::continuation::Options, table: crate::continuation::Handle },
 }
 
 /// ICM equity for the stacks at the start of a hand; bounties still in play
@@ -225,6 +230,11 @@ impl EquityModel {
                 Ok(out)
             }
             EquityModel::Fgs { .. } => Err("FGS equities need a Valuation".into()),
+            EquityModel::Continuation { payouts, table, .. } => Ok(table
+                .0
+                .as_ref()
+                .and_then(|t| t.value(stacks))
+                .unwrap_or_else(|| equity::icm(&equity::to_chips(stacks), payouts))),
         }
     }
 
@@ -248,7 +258,7 @@ impl EquityModel {
 
     fn bounty(&self) -> Option<&Bounty> {
         match self {
-            EquityModel::ChipEv { .. } | EquityModel::Milestone { .. } => None,
+            EquityModel::ChipEv { .. } | EquityModel::Milestone { .. } | EquityModel::Continuation { .. } => None,
             EquityModel::Icm { bounty, .. } | EquityModel::MttIcm { bounty, .. } | EquityModel::Fgs { bounty, .. } => {
                 bounty.as_ref()
             }
@@ -267,7 +277,11 @@ impl EquityModel {
             ensure!(bounties.len() == setup.players(), "one bounty per player is required");
             ensure!((0.0..=1.0).contains(factor), "the progressive factor must be between 0 and 1");
         }
-        if let EquityModel::Icm { payouts, .. } | EquityModel::MttIcm { payouts, .. } | EquityModel::Fgs { payouts, .. } = self {
+        if let EquityModel::Icm { payouts, .. }
+        | EquityModel::MttIcm { payouts, .. }
+        | EquityModel::Fgs { payouts, .. }
+        | EquityModel::Continuation { payouts, .. } = self
+        {
             ensure!(!payouts.is_empty(), "at least one prize is required");
         }
         if let EquityModel::Milestone { seats, seat_value, target, .. } = self {
@@ -298,8 +312,16 @@ pub struct Valuation {
 }
 
 impl Valuation {
-    pub fn new(model: EquityModel, setup: &HandSetup) -> Result<Self, String> {
+    pub fn new(mut model: EquityModel, setup: &HandSetup) -> Result<Self, String> {
         model.validate(setup)?;
+        if let EquityModel::Continuation { payouts, options, table } = &mut model {
+            if table.0.is_none() {
+                let total: i64 = setup.stacks.iter().sum();
+                let spec = options.spec(payouts, total, setup)?;
+                let threads = crate::resources::threads_for(crate::tuning::Workload::Nash);
+                table.0 = Some(crate::continuation::cached(&spec, threads)?);
+            }
+        }
         let fgs = match &model {
             EquityModel::Fgs { payouts, depth, depth_3way, next_level, .. } => {
                 Some(Arc::new(fgs::Calculator::new(setup, payouts.clone(), *depth, *depth_3way, next_level.clone())?))
@@ -325,6 +347,9 @@ impl Valuation {
         let payouts = match &self.model {
             EquityModel::ChipEv { .. } => return self.model.value(&end.stacks, None),
             EquityModel::Fgs { .. } => return self.fgs.as_ref().expect("FGS calculator").end(setup, 0, end, bounty),
+            EquityModel::Continuation { payouts, .. } => {
+                return settle_hand(payouts, setup, end, None, &mut |next, _| self.model.value(&next.stacks, None));
+            }
             EquityModel::Icm { payouts, .. } => &payouts[..],
             EquityModel::Milestone { seats, seat_value, extra, .. } => {
                 let payouts = crate::satellite::payouts(*seats, *seat_value, extra);
@@ -422,7 +447,10 @@ impl EndSet {
         if INLINE_ENDS.with(|f| f.get()) {
             return false;
         }
-        matches!(valuation.model, EquityModel::Icm { .. } | EquityModel::MttIcm { .. } | EquityModel::Fgs { .. })
+        matches!(
+            valuation.model,
+            EquityModel::Icm { .. } | EquityModel::MttIcm { .. } | EquityModel::Fgs { .. } | EquityModel::Continuation { .. }
+        )
     }
 
     /// The number of `state` among the different results, adding it if it is new.
@@ -986,6 +1014,16 @@ impl Algorithm {
                 *iteration = 0;
                 *decay = 1e-5;
             }
+        }
+    }
+
+    /// Fictitious Play: steps of `1 / divisor` again (at most), without the full steps of the
+    /// first iterations: a warm start keeps its strategy and can still move.
+    fn reheat(&mut self, divisor: f64) {
+        if let Algorithm::FictitiousPlay { iteration, divisor: d, step } = self {
+            *iteration = (*iteration).max(21);
+            *d = d.min(divisor);
+            *step = 1.0 / *d;
         }
     }
 
@@ -1562,7 +1600,7 @@ impl EquityModel {
     /// Whether knocking a player out pays a bounty.
     pub fn has_bounty(&self) -> bool {
         match self {
-            EquityModel::ChipEv { .. } | EquityModel::Milestone { .. } => false,
+            EquityModel::ChipEv { .. } | EquityModel::Milestone { .. } | EquityModel::Continuation { .. } => false,
             EquityModel::Icm { bounty, .. } | EquityModel::MttIcm { bounty, .. } | EquityModel::Fgs { bounty, .. } => {
                 bounty.is_some()
             }
@@ -1985,6 +2023,19 @@ impl Solver {
                 combine_totals(&children?)
             }
         }
+    }
+
+    /// Value the end states with `model` instead (same tree, same strategies): a warm start for
+    /// a solve under new payoffs (the continuation tables' value iteration).
+    pub fn revalue(&mut self, model: EquityModel) -> Result<(), String> {
+        self.valuation = Valuation::new(model, &self.setup)?;
+        fill_end_equities(&mut self.nodes, &self.setup, &self.valuation)
+    }
+
+    /// Fictitious Play: steps of at most `1 / divisor` from now on, keeping the strategies (a warm
+    /// start after `revalue`; `restart` would jump to best responses first).
+    pub fn reheat(&mut self, divisor: f64) {
+        self.algorithm.reheat(divisor);
     }
 
     /// Equity of each player before the hand.

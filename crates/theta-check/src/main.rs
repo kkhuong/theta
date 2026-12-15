@@ -121,6 +121,7 @@ fn run_hiros(s: &Spot) -> Out {
     let opts = theta_postflop::kernel::KernelOptions {
         variant: std::env::var("THETA_CHECK_VARIANT").map_or(Default::default(), |v| theta_postflop::kernel::CfrVariant::parse(&v).unwrap()),
         prune: std::env::var("THETA_CHECK_PRUNE").is_ok_and(|v| v == "1").then(Default::default),
+        last_iterate: std::env::var("THETA_CHECK_LAST_ITERATE").is_ok_and(|v| v == "1"),
     };
     if opts != Default::default() {
         println!("  theta kernel: {} {}", opts.variant.name(), if opts.prune.is_some() { "with pruning" } else { "" });

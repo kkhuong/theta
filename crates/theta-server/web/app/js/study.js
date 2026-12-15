@@ -25,13 +25,18 @@ export function createStudy({ onFilter } = {}) {
   let curveKind = 'equity';
   let data = null;
   let deco = [];
-  let filter = null; // { kind: 'bucket'|'made'|'draw'|'group', name, label, lo?, hi? }
+  // The grid filter: clauses { kind: 'bucket'|'made'|'draw'|'suit', name, label, lo?, hi?, exclude? };
+  // a combo shows when it matches one of the included clauses (or there are none) and none of the
+  // excluded ones. `preview` is a clause under the pointer, shown on the grid until it leaves.
+  let clauses = [];
+  let preview = null;
+  let filter = null; // the summary the page reads: { label } or null
   let byHand = new Map(); // hand -> curve point of the player to act
   let thresholds = store.get('study.buckets', [0.75, 0.5, 0.25]);
   let req = 0;
 
   const body = h('div', { class: 'st-body' });
-  const tabs = segmented([['summary', 'Summary'], ['equity', 'Equity graph'], ['buckets', 'Buckets'], ['hands', 'Hand categories']], tab, (v) => { tab = v; store.set('study.tab', v); draw(); }, { label: 'Study view', small: true });
+  const tabs = segmented([['summary', 'Summary'], ['equity', 'Equity graph'], ['buckets', 'Buckets'], ['hands', 'Hand categories'], ['blockers', 'Blockers']], tab, (v) => { tab = v; store.set('study.tab', v); draw(); }, { label: 'Study view', small: true });
   const filterEl = h('span', { class: 'st-filter' });
   const el = h('div', { class: 'sec st' }, h('div', { class: 'sec-t' }, h('span', null, 'Study this node'), filterEl), tabs, body);
 
@@ -55,25 +60,54 @@ export function createStudy({ onFilter } = {}) {
     }
   }
 
-  function setFilter(f) {
-    filter = f && filter && f.kind === filter.kind && f.name === filter.name ? null : f;
+  const same = (a, b) => a && b && a.kind === b.kind && a.name === b.name;
+  function summary() {
+    const all = preview && !clauses.some((c) => same(c, preview)) ? [...clauses, preview] : clauses;
+    if (!all.length) return null;
+    return { label: all.map((c) => `${c.exclude ? 'not ' : ''}${c.label}`).join(', '), clauses: all };
+  }
+  /** Toggle a clause (exclude: shift / alt click); null clears every clause. */
+  function setFilter(f, exclude = false) {
+    if (!f) clauses = [];
+    else {
+      const i = clauses.findIndex((c) => same(c, f));
+      if (i >= 0 && !!clauses[i].exclude === exclude) clauses.splice(i, 1);
+      else if (i >= 0) clauses[i] = { ...f, exclude };
+      else clauses.push({ ...f, exclude });
+    }
+    preview = null;
+    filter = summary();
     drawFilter();
     draw();
     onFilter?.(filter);
   }
+  function setPreview(f) {
+    if (same(f, preview) || (!f && !preview)) return;
+    preview = f;
+    filter = summary();
+    onFilter?.(filter);
+  }
   function drawFilter() {
-    clear(filterEl, filter ? h('button', { type: 'button', class: 'pill accent', title: 'Show every combo again', onclick: () => setFilter(null) }, `Grid: ${filter.label} ×`) : null);
+    clear(filterEl, clauses.map((c) => h('button', { type: 'button', class: `pill ${c.exclude ? 'lock' : 'accent'}`, title: 'Remove this filter', onclick: () => setFilter(c, !!c.exclude) }, `${c.exclude ? 'not ' : ''}${c.label} ×`)),
+      clauses.length > 1 ? h('button', { type: 'button', class: 'pill', title: 'Show every combo again', onclick: () => setFilter(null) }, 'Clear') : null);
   }
 
+  function one(c, hand, p) {
+    if (c.kind === 'suit') return hand.includes(c.name);
+    if (!p) return false;
+    if (c.kind === 'made') return p.made === c.name;
+    if (c.kind === 'draw') return (p.draws || []).includes(c.name);
+    if (c.kind === 'bucket') return p.equity != null && p.equity >= c.lo && (c.hi >= 1 ? true : p.equity < c.hi);
+    return true;
+  }
   /** Does a combo (Pio name "AhKh") pass the active filter? */
   function matches(hand) {
     if (!filter) return true;
     const p = byHand.get(hand) || byHand.get(hand.slice(2) + hand.slice(0, 2));
-    if (!p) return false;
-    if (filter.kind === 'made') return p.made === filter.name;
-    if (filter.kind === 'draw') return (p.draws || []).includes(filter.name);
-    if (filter.kind === 'bucket') return p.equity != null && p.equity >= filter.lo && (filter.hi >= 1 ? true : p.equity < filter.hi);
-    return true;
+    const all = filter.clauses || [];
+    const inc = all.filter((c) => !c.exclude);
+    if (inc.length && !inc.some((c) => one(c, hand, p))) return false;
+    return !all.some((c) => c.exclude && one(c, hand, p));
   }
 
   const actorKey = () => (data?.player === 'OOP' ? 'oop' : data?.player === 'IP' ? 'ip' : null);
@@ -83,6 +117,7 @@ export function createStudy({ onFilter } = {}) {
     if (tab === 'equity') return drawGraph();
     if (tab === 'buckets') return drawBuckets();
     if (tab === 'hands') return drawHands();
+    if (tab === 'blockers') return drawBlockers();
     return drawSummary();
   }
 
@@ -212,18 +247,22 @@ export function createStudy({ onFilter } = {}) {
       actor ? deco.map((a) => h('th', { class: 'num', title: a.label }, h('span', { class: 'sw', style: { background: a.color } }))) : null,
       h('th', { class: 'num' }, 'Equity'));
     const trs = rows.map((r) => {
-      const on = filter && filter.kind === kind && filter.name === r.name;
+      const cl = clauses.find((c) => c.kind === kind && c.name === r.name);
+      const on = !!cl;
       const mine = r[actor];
-      const tr = h('tr', { class: `st-row${on ? ' on' : ''}${!(mine?.combos > 0) && actor ? ' zero' : ''}`, tabindex: 0, title: actor ? `Show only these ${data.player} combos on the grid` : '' },
+      const tr = h('tr', { class: `st-row${on ? (cl.exclude ? ' off' : ' on') : ''}${!(mine?.combos > 0) && actor ? ' zero' : ''}`, tabindex: 0, title: actor ? `Click: show these ${data.player} combos on the grid (with other rows: any of them). Shift-click: leave them out. Hover: preview.` : '' },
         h('td', null, r.label),
         h('td', { class: 'num' }, r.oop ? fmt.pct1(r.oop.share) : '–'),
         h('td', { class: 'num' }, r.ip ? fmt.pct1(r.ip.share) : '–'),
         actor ? h('td', { class: 'st-stratcell' }, stratBar(mine?.strategy)) : null,
         actor ? deco.map((a) => h('td', { class: 'num' }, mine?.strategy ? fmt.pct(mine.strategy[a.index]) : '')) : null,
         h('td', { class: 'num' }, fmt.pct1(mine?.equity ?? r.oop?.equity)));
-      const act = () => { if (actor && mine?.combos > 0) setFilter({ kind, name: r.name, label: r.label, lo: r.lo, hi: r.hi }); };
-      tr.addEventListener('click', act);
-      tr.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act(); } });
+      const clause = { kind, name: r.name, label: r.label, lo: r.lo, hi: r.hi };
+      const act = (ex) => { if (actor && mine?.combos > 0) setFilter(clause, ex); };
+      tr.addEventListener('click', (e) => act(e.shiftKey || e.altKey));
+      tr.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act(e.shiftKey || e.altKey); } });
+      tr.addEventListener('mouseenter', () => { if (actor && mine?.combos > 0) setPreview(clause); });
+      tr.addEventListener('mouseleave', () => setPreview(null));
       return tr;
     });
     return h('div', { class: 'st-tblwrap' }, h('table', { class: 'tbl st-tbl' }, h('thead', null, head), h('tbody', null, trs)), extra);
@@ -248,7 +287,7 @@ export function createStudy({ onFilter } = {}) {
       const t = input.value.split(/[,\s]+/).map(Number).filter((x) => x > 0 && x < 100).map((x) => x / 100).sort((a, b) => b - a);
       if (!t.length) { toast('Enter thresholds such as 75,50,25', 'error'); return; }
       thresholds = t; store.set('study.buckets', t);
-      if (filter?.kind === 'bucket') setFilter(null);
+      if (clauses.some((c) => c.kind === 'bucket')) { clauses = clauses.filter((c) => c.kind !== 'bucket'); filter = summary(); drawFilter(); onFilter?.(filter); }
       reload?.();
     });
     clear(body, table(rows, 'bucket'),
@@ -259,14 +298,75 @@ export function createStudy({ onFilter } = {}) {
   function drawHands() {
     const made = merge((p) => p.categories?.made);
     const draws = merge((p) => p.categories?.draws);
+    const suitBtn = (sc, glyph) => {
+      const c = clauses.find((x) => x.kind === 'suit' && x.name === sc);
+      const clause = { kind: 'suit', name: sc, label: `holds ${glyph}` };
+      const b = h('button', { type: 'button', class: `btn sm s-${sc}`, 'aria-pressed': String(!!c), title: `Combos holding a ${glyph}: click to show, shift-click to leave out` }, c?.exclude ? `no ${glyph}` : glyph);
+      b.addEventListener('click', (e) => setFilter(clause, e.shiftKey || e.altKey));
+      b.addEventListener('mouseenter', () => setPreview(clause));
+      b.addEventListener('mouseleave', () => setPreview(null));
+      return b;
+    };
     clear(body,
+      h('div', { class: 'row', style: { alignItems: 'center', gap: '4px', marginBottom: '6px' } }, h('span', { class: 'small muted' }, 'Suits'), [['s', '♠'], ['h', '♥'], ['d', '♦'], ['c', '♣']].map(([sc, g]) => suitBtn(sc, g))),
       h('div', { class: 'small muted' }, 'Made hands (what the hole cards add)'), table(made, 'made'),
       draws.length ? [h('div', { class: 'small muted', style: { marginTop: '8px' } }, 'Draws (a hand can have several)'), table(draws, 'draw')] : null,
-      h('p', { class: 'small faint' }, 'Click a row to see only those combos on the grid. Top pair kickers: top = the best unseen rank, good = the 2nd or 3rd best.'));
+      h('p', { class: 'small faint' }, 'Click rows to see only those combos on the grid (any of them), shift-click to leave rows out, hover to preview. Top pair kickers: top = the best unseen rank, good = the 2nd or 3rd best.'));
+  }
+
+  // ---------- blockers ----------
+  // For each card the player to act could hold: how much of the other range it removes, and how the
+  // player's hands holding it play against the whole range (aggressive share), from the node's
+  // per-combo data (postflop_node with hands).
+  let node = null;
+  function drawBlockers() {
+    const hands = (node?.hands || []).filter((x) => x.weight > 0);
+    const opp = node?.player === 'OOP' ? 'ip' : 'oop';
+    const oppRange = node?.players?.[opp]?.range;
+    if (!hands.length || !Array.isArray(oppRange)) { clear(body, h('p', { class: 'small muted' }, 'Blockers need a decision of a solved spot.')); return; }
+    const aggr = deco.filter((a) => a.kind === 'bet' || a.kind === 'raise' || a.kind === 'allin').map((a) => a.index);
+    const passive = deco.filter((a) => a.kind === 'check' || a.kind === 'call').map((a) => a.index);
+    const fold = deco.filter((a) => a.kind === 'fold').map((a) => a.index);
+    const share = (list) => { let w = 0; const f = [0, 0, 0]; for (const x of list) { w += x.weight; for (const [k, idx] of [[0, aggr], [1, passive], [2, fold]]) for (const i of idx) f[k] += x.weight * (x.strategy?.[i] ?? 0); } return w > 0 ? f.map((v) => v / w) : null; };
+    const base = share(hands);
+    let oppTotal = 0;
+    const oppByCard = new Array(52).fill(0);
+    for (let hi = 1; hi < 52; hi++) for (let lo = 0; lo < hi; lo++) { const r = Number(oppRange[(hi * (hi - 1)) / 2 + lo]) || 0; if (!r) continue; oppTotal += r; oppByCard[hi] += r; oppByCard[lo] += r; }
+    const board = String(node.board || '').match(/[2-9TJQKA][shdc]/gi) || [];
+    const RANKS = 'AKQJT98765432';
+    const cardIdx = (r, sc) => '23456789TJQKA'.indexOf(r) * 4 + 'cdhs'.indexOf(sc);
+    let maxD = 1e-9;
+    const cells = [];
+    for (const r of RANKS) {
+      for (const sc of ['s', 'h', 'd', 'c']) {
+        const card = r + sc;
+        const onBoard = board.some((b) => b[0].toUpperCase() === r && b[1].toLowerCase() === sc);
+        const mine = onBoard ? [] : hands.filter((x) => x.hand.slice(0, 2) === card || x.hand.slice(2, 4) === card);
+        const sh = share(mine);
+        const d = sh && base ? sh[0] - base[0] : null;
+        if (d != null) maxD = Math.max(maxD, Math.abs(d));
+        cells.push({ card, onBoard, sh, d, combos: mine.reduce((a, x) => a + x.weight, 0), removed: oppTotal > 0 ? oppByCard[cardIdx(r, sc)] / oppTotal : 0 });
+      }
+    }
+    const color = (d) => {
+      if (d == null) return null;
+      const t = Math.min(1, Math.abs(d) / maxD);
+      return d >= 0 ? `rgba(176, 87, 74, ${(0.12 + 0.55 * t).toFixed(2)})` : `rgba(165, 201, 162, ${(0.15 + 0.6 * t).toFixed(2)})`;
+    };
+    const grid = h('div', { class: 'st-blk', role: 'table', 'aria-label': 'Blockers by card' },
+      h('span', { class: 'st-blk-h' }), ['♠', '♥', '♦', '♣'].map((g, i) => h('span', { class: `st-blk-h s-${'shdc'[i]}` }, g)),
+      [...RANKS].flatMap((r, ri) => [h('span', { class: 'st-blk-h' }, r), cells.slice(ri * 4, ri * 4 + 4).map((c) => h('span', {
+        class: `st-blk-c${c.onBoard ? ' board' : ''}`, style: c.d != null ? { background: color(c.d) } : null,
+        title: c.onBoard ? `${c.card} is on the board` : c.sh ? `Holding ${c.card} (${fmt.combos(c.combos)} combos): bets or raises ${fmt.pct1(c.sh[0])} (range ${fmt.pct1(base[0])}), checks or calls ${fmt.pct1(c.sh[1])}${fold.length ? `, folds ${fmt.pct1(c.sh[2])}` : ''}. It removes ${fmt.pct1(c.removed)} of ${opp.toUpperCase()}'s range.` : `No ${node.player} combo holds ${c.card}`,
+      }, c.onBoard ? '·' : c.d == null ? '' : fmt.signed(c.d * 100, 0), h('small', null, c.onBoard ? '' : fmt.pct(c.removed))))]));
+    clear(body, grid,
+      h('p', { class: 'small faint' }, `Each card ${node.player} could hold: the big number is how much more (red) or less (green) often its combos bet or raise than the whole range, in points; the small one is the share of ${opp.toUpperCase()}'s range the card removes. Hover for the full mix.`));
   }
 
   let reload = null;
   return {
+    /** The node with its hands (postflop_node hands: true), for the Blockers tab. */
+    setNode(n) { node = n; if (tab === 'blockers' && data) drawBlockers(); },
     el,
     load: (handle, path, d) => { reload = () => load(handle, path, d); return load(handle, path, d); },
     matches,

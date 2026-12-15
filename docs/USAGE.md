@@ -29,6 +29,7 @@ Sections marked *(in progress)* describe features being built; their arguments m
 15. [Speed: threads and memory](#15-speed-threads-and-memory)
 16. [Versions and updates](#16-versions-and-updates)
 17. [Troubleshooting](#17-troubleshooting)
+18. [Play vs theta](#18-play-vs-theta)
 
 ## 1. Start
 
@@ -95,7 +96,13 @@ Operations: `icm`, `bubble_factors`, `bubble_export` (CSV/JSON of the bubble gri
   [solver reference](reference/solver.md), "Tree scripts"). `tree_preview` shows the tree without solving;
   `sizing_notation` checks size texts.
 - **Antes:** `ante`, with `ante_type` `regular` (everyone), `bb-ante-first` or `bb-blind-first` (BB ante; which is
-  posted first matters when the BB is short).
+  posted first matters when the BB is short). CLI: `--ante`.
+  - **From the stack, not on top.** Preflop, the ante (like the blinds) is taken out of the stacks you enter. For an
+    "on top" structure, add the ante to the stacks yourself. For example, GTO Wizard's 100bb with a 1bb BB ante on top
+    becomes a stack of 101bb for the BB (every seat, for a regular ante).
+  - **Postflop**, you enter the pot and the stacks behind directly, so the ante is simply part of the starting pot, in
+    either convention (section 10 has a worked example).
+  - Always say which convention a solve used when you share it: the same "100bb" means different spots.
 - **Locks:** `steps: [{"lock": {"node": "", "action": "R1200", "range": "22+, A2s+"}}, {"iterate": {...}}]` locks a
   range and re-solves.
 - **Results:** each player's EV and, for every decision, each action's frequency and range. Keep results small with
@@ -113,6 +120,7 @@ Every solver (preflop, Monte Carlo, postflop) values the end of a hand with the 
 | ICM | `{"model": "icm", "payouts": [50, 30, 20]}` | one table, final tables, sit and gos |
 | MTT ICM | `{"model": "mtt_icm", "payouts": [...], "other_stacks": [...]}` | one table of a bigger field |
 | FGS | `{"model": "fgs", "payouts": [...], "depth": 2}` | ICM after simulating the next hands (blinds moving) |
+| Continuation | `{"model": "continuation", "payouts": [...]}`, optional `"players"` (2-4, default the table's players, at most 3), `"steps"` (grid, default 60), `"max_active"` (2 default, or 3) | the last 2-4 players of a tournament: the stacks are valued by solving the rest of the tournament (push/fold at these blinds, value iteration over a grid of stacks, `theta_core::continuation`) instead of the ICM formula; ICM with more players left. Experiment E1 (`results/experiments_2026-12-14.md`): better than ICM and FGS when evaluated in that model. The table is solved when the hand is (seconds for 3 players) and kept for the process |
 | Knockout bounty | add `"bounty": {"type": "knockout", "amount": 5}` | flat bounties |
 | Progressive knockout | add `"bounty": {"type": "progressive", "bounties": [...], "factor": 0.5}` (factor defaults to 0.5) | PKOs: half paid, half added to the winner's bounty |
 | Satellite | `{"model": "satellite", "seats": N, "seat_value": X, "extra": [bubble cash...]}`: ICM with flat payouts (`theta_core::satellite::payouts`); with `other_stacks` (and `other_bounty`) the whole field as `mtt_icm`; `bounty` as above | satellites |
@@ -178,6 +186,16 @@ with a tree script too (its postflop functions are then not used).
     theta nash --engine mc --tree-script octopi.js --postflop realization --postflop-settings '{"flops":8}' ...
     # best settings so far (results/realize2_2026-12-14, about 50 min at 20bb on the M3 Pro):
     #   {"flops":8,"rounds":6,"average":true,"smooth":0.5,"max_spots":8,"round_iterations":30000000}
+
+**Learned flop values** (`postflop: {"type": "leafnet"}`, CLI `--postflop leafnet`; experimental, opt-in): the same
+rounds, with every heads-up end valued by theta's leaf net (a small neural net trained on theta-realize's own exact
+single-flop solves of random spots; [reference](reference/leafnet.md)) instead of solves: instant, so every heads-up
+end is valued every round; settings `rounds`, `round_iterations`, `average`, `cache_dir`; `THETA_LEAFNET=file.tdat`
+uses another net. Against Octopi at 20bb 8-max (results/leafnet_2026-12-14/README.md): mean gap 2.33 points per action
+(realization 2.66, buckets 1.43); the BB defends early opens as Octopi does but only 30 % against a BTN open, so it
+stays opt-in; the net was trained on only 204 spots this night (more are being generated).
+
+    theta nash --engine mc --tree-script octopi.js --postflop leafnet --postflop-settings '{"rounds":6,"average":true}' ...
 
 - Settings: `flops` per spot (default 8, drawn by weight from 44 flop classes; 44 = all), `rounds` (2),
   `round_iterations` (deals before each table computation; default `iterations`), `bets` (postflop tree of the
@@ -329,6 +347,60 @@ at the node, before and after):
   hands with the highest EV of that action over their best alternative take it first).
 - `partial: true` locks only the hands named (Pio's `combo_lock_node`); otherwise the whole node is locked and hands
   not named keep their solved strategy.
+- `freeze_line: true` also locks every decision on the way to this one (both players) at its current strategy, so
+  both ranges arrive as solved (`frozen` in the result lists them); `fit` chooses how a `frequency` lock reaches its
+  number: `"ev"` (default: least EV loss), `"scale"` (every hand's frequency of the action scaled by one factor,
+  the other actions in proportion; a hand that never took the action still does not when the frequency goes down)
+  or `"exploit"` (least exploitable: the solve finds the way to the number that gives the other player the least: a
+  price per action, added as an incentive (value + price x matchup, Pio's `set_incentives_node` semantics, never in the
+  reported EVs), tuned between chunks of 10 iterations until the range takes the action as asked; then the node is
+  locked at its average strategy and solved on; theta's kernel only).
+- `max_iterations: 0` locks (or unlocks) without solving: the strategies stay as solved until `postflop_resolve`
+  solves further (a lock change restarts the averages at the next iteration, not before).
+- `postflop_locks` lists the locked paths and under `details` who acts at each, the board and each action's
+  frequency there (the lock chips of the GUI), and `trust` when "trust the read" is on.
+
+**Exploit tools** (theta's kernel only; ideas from GTOpen, reimplemented; operations in
+`crates/theta-api/src/postflop/exploit.rs`, engine in `crates/theta-postflop/src/rnr.rs`, `rnr_walk.rs`, `why.rs`):
+
+    theta --json call postflop_exploit '{"handle":"pf1","line":"check"}'           # best response at a decision
+    theta --json call postflop_trust '{"handle":"pf1","trust":0.7}'                # trust the read at 70%
+    theta --json call postflop_trust '{"handle":"pf1","sweep":true}'               # 1, .9, .8, .7, .5, .25, 0
+    theta --json call postflop_trust '{"handle":"pf1","trust":null}'               # off
+    theta --json call postflop_why '{"handle":"pf1","line":"","target":"bet 75"}'  # why hands bet
+    theta --json call postflop_resolve '{"handle":"pf1","accuracy":0.3}'           # solve further as it stands
+
+- `postflop_exploit`: at a decision, each hand's best response from there on to the opponent's current strategy (his
+  locks included), without solving again: `hands[]` (`best` action index, `values` per action, `ev` solved,
+  `best_ev`, `gain`), `grid` per hand class (the best-response mix, pure per combo, `gain`, `best_ev`), `actions`
+  (`solved_frequency`, `best_frequency`) and `totals` (`ev`, `best_ev`, `gain` per hand). Weights are the solved reach.
+- `postflop_trust` (Restricted Nash Response, Johanson, Zinkevich & Bowling 2007): the villain's node locks are the
+  read; the hero (`hero`, default the player without locks) solves against a villain who plays the read with
+  probability `trust` and keeps learning freely otherwise (his own regrets and strategy sums beside the tree's). 1 is
+  the locked solve (the maximal exploit), 0 the equilibrium. `sweep` solves the levels in turn, each warm-started from
+  the last (the averages restart at each level). Per level `points[]`: `ev_vs_read`, `ev_vs_adapting` (the free
+  villain as learned), `ev_vs_mix`, `worst_case` (the hero's EV when the villain best-responds with no locks; chip EV
+  without rake only), `villain_best_response`, `exploitability_pct` (of the trust game: the hero's gain against the
+  mixture plus trust x the read's and (1 - trust) x the free villain's, halved) and `gaps`. The spot keeps the last
+  level: `postflop_node` shows the hero's trusting strategy; later solves of the spot (locks, `postflop_resolve`) stay
+  at that level until `trust: null`. Not on the GPU (locks run on the CPU); f32 storage only. A river example
+  (`crates/theta-api/tests/exploit.rs`): IP locked to never bet after a check; OOP's EV against the read 10.28 at
+  100%, 10.00 at 50%, 9.59 at 0%; worst case 3.59, 8.40, 8.67 (pot 20): half trust keeps most of the exploit and
+  almost all the safety.
+- `postflop_why`: for a bet or raise (`target`, default the one the range uses most) against the check or call
+  (`base`), each hand's EV gain split by the opponent's holding and reply: `value` (called by worse), `bluff` (folds
+  out better; a river raise-back too), `denial` (folds out worse that had equity), `draw` (called by better and still
+  ahead of the check: a draw's bigger pot or a made hand's cheaper showdown, a block bet), and the costs `pays`
+  (called by better), `bloat`, `raised`, `lost` (folds out hands that would have paid). Exact: the opponent's range is
+  cut into pieces (a combo, or its suit-isomorphic orbit on a reduced tree) and the values walked once per piece; the
+  parts add up to `gain` = EV(target) - EV(base) of the node's own action EVs (`check.max_parts_minus_gain`). Per hand
+  (`parts`, `who`: the opponent's kinds of hand each part comes from, `bet`: value bet / bluff / semi-bluff / equity
+  denial / block bet / draw), per kind of hand (`lines`: made hand, else best draw; `parts` per combo, `bet_parts` per
+  betting combo, `from`). The play after each action is the solved (average) strategy; where the range takes an
+  action under 5 % of the time its line was hardly solved, so by default (`aside`) the split is made on a private
+  copy that plays that action half the time (the same locks, the line held as solved, solved to the spot's accuracy;
+  `aside: true` in the result, the spot's own frequencies shown; one extra solve); `aside: false` only warns. A river takes well under a
+  second; a flop runs one walk of the turn and river per opponent piece (minutes on a big tree).
 
 **Study tools** (GTO Wizard / Pio style; on any open spot, `handle` or `file`):
 
@@ -366,6 +438,25 @@ at the node, before and after):
   `estimate_only` times the first flop and multiplies; as a job the progress has `status` ("flop 3/13 Kc9d5h"),
   `fraction`, `remaining_s` and `partial` (the rows so far); a cancelled job returns the flops done. Reports are cached
   in the server's memory by spot and flops (`cached: true`; `refresh` solves again).
+  More flop sets: `"flops1755"` (every strategically different flop, each weighted by how many of the 22100 it
+  stands for) and `"subsetN"` (`"subset47"`, `"subset95"`, `"subset184"`, any N ≥ 3: N flops drawn from the 1755 in
+  proportion to weight, in texture order, each standing for 22100 / N flops; theta's own subsets, deterministic, not
+  Pio's or GTO Wizard's published lists; `crates/theta-api/src/flopsets.rs`). Every row also has `by_class` (OOP's
+  first action) and `by_class_after_check` (IP's reply) per coarse hand class (two pair or better, overpair / top
+  pair, middle and weak pairs, draws, overcards / high card, air): each class's share of the range and its actions;
+  the result's `by_class` averages them over the flops. `why: true` also runs `postflop_why` at OOP's first decision
+  and IP's after a check on every flop (where the player both checks and bets 5 %+) and adds the lines up by kind of
+  hand over the flops (`why.oop`, `why.ip_after_check`: share, how often it bets, `bet_parts` per betting combo in
+  shares of the pot).
+- `postflop_best_size`: a best size sweep. `spot` and `flops` as `postflop_report` (default `"quick"`); `sizes` (%
+  of the pot, default 25, 33, 50, 75, 125) of OOP's first flop bet or, with `player: "ip"`, IP's bet after a check;
+  each size is one cached flop report with that single size. Per flop the best size (highest EV of the betting
+  player), every size's EV and exploitability, and `tie`: the sizes whose EV is within the two solves' combined
+  exploitability of the best (the solves cannot separate them; `separable` false); `best_mix` (share of flops each
+  size wins), `one_size` (EV lost a hand by always using one size), `unseparable`. `refine` solves each flop again
+  halfway to the best size's neighbours. A sweep costs (sizes + 2 with refine) solves per flop.
+
+    theta --json call postflop_best_size '{"spot":{"pot":6,"stack":97,"oop_range":"...","ip_range":"..."},"flops":"quick","sizes":[33,50,75]}'
 
 **Save and load:** `save` on `postflop_solve`, or `postflop_save`, writes by the file's extension:
 - `.theta` (or no extension): theta's own save. The settings (board, ranges, sizes, rake, caps, payoffs) are inside
@@ -428,10 +519,28 @@ actions no hand plays at the traverser's decisions, revisit everything every 10t
 work per iteration on a turn but slows convergence below 0.1 %; off by default. Exploitability is always measured
 by an exact, unpruned best response, so a reported target is met. Tables: `results/kernel_2026-12-14.md`.
 
+**More CFR variants and low memory** (experiments E2 / E3, `results/experiments_2026-12-14.md`): `cfr_variant` also
+takes `sapcfr+` / `apcfr+` (predictive CFR+ with an asymmetric step on the prediction, fixed 1/3 or adaptive per
+infoset; Meng et al. 2025, arXiv 2503.12770), `apdcfr+` (the same paper's DCFR form) and `sapdcfr+` (theta's `pdcfr+`
+with the 1/3 step), and `iro-prm+` (scale-invariant predictive regret matching, whose last iterate converges;
+arXiv 2611.36410). They need 30-40 % fewer iterations than `pcfr+` / `pdcfr+` but still more than `dcfr` on every
+real spot of the suite (river, turn, flop, ICM river and turn), and more memory (one more f32 per regret, two per
+hand for the adaptive ones), so the default stays `dcfr`; they win only on tiny spots at very deep targets.
+`"low_memory": true` keeps no strategy sums: half the solver state, never allocated (the tree is built without
+them), and the answer is the last iterate (the regret match of the regrets), with `cfr_variant` `dcfr+` unless
+another variant that keeps regrets at or above zero is given (`dcfr`, `dcfr-pf`, `linear` are refused). It needs
+1.1-1.5x DCFR's iterations to 0.3 % pot on heads-up spots (flop 1.08x) at less time per iteration; on tiny polarised
+toys the last iterate may not converge (exploitability is measured on the answer, so a solve says so). A `.theta`
+save of a low-memory solve is a normal save (the last iterate as the strategy sums). theta-postflop:
+`KernelOptions::last_iterate`, `tree::build_without_sums`, `Game::park_last_iterate`.
+
 **GPU** (`device`, macOS, a theta built with the GPU: `cargo build --release -p theta-cli -p theta-server --features
-gpu`): `"device": "auto"` (default) solves on the GPU only where it measured faster than the 11 CPU cores, which is
-exact bunching (`"bunching": {..., "method": "exact"}`: 8x faster on a river, 4.7x on a turn); chip EV and tournament
-payoffs stay on the CPU, which is as fast or faster for them (`results/finish_2026-12-14.md`). `"gpu"` forces the GPU
+gpu`): `"device": "auto"` (default; `THETA_DEVICE` sets another default) solves on the device measured faster on
+this machine for the tree's class (street, size, chip EV / payoffs / exact bunching; `theta tune`, §15
+"Auto-tuning"; `run.device_note` names the class). Classes not measured follow the built-in rule: the GPU only for
+exact bunching (`"bunching": {..., "method": "exact"}`: 8x faster on a river, 4.7x on a turn on an M3 Pro); chip EV
+and tournament payoffs on the CPU, which is as fast or faster for them (`results/finish_2026-12-14.md`,
+`results/tune_2026-12-14.md`). `"gpu"` forces the GPU
 for any tree it supports (chip EV with rake, ICM / bounty payoffs, exact bunching; the full tree, about 3x its CPU
 memory); locks, separable or marginal bunching, Pio's algorithms, or a theta built without the feature fall back to the
 CPU, and `run.device_note` says why. `"cpu"` never uses it. `run.device` reports where the solve ran; a lock after a
@@ -497,7 +606,10 @@ player's best-response gain 0.14 / 0.20 / 0.29 % of the pot.
   continues.
 - **Stopping and resources:** `iterations`, `target_exploitability` (% of the pot, chip EV), `check_every`,
   `threads`, `algorithm` (`dcfr` default, `dcfr-pf` (postflop-solver's schedule: ~25% fewer iterations on the turn
-  benchmark, but it can stall on small spots), `cfr+`, `pcfr+`, `linear`, `vanilla`, `mccfr`), `memory_limit_mb` (default: a quarter of the
+  benchmark, but it can stall on small spots), `cfr+`, `dcfr+`, `pcfr+`, `sapcfr+`, `apcfr+`, `apdcfr+` (experiment E2: no
+  better than `dcfr` on the 3-way spots; `results/experiments_2026-12-14.md`), `linear`, `vanilla`, `mccfr`),
+  `low_memory` (no strategy sums: about half the solver state, the last iterate is the answer; about 1.3x the
+  iterations of `dcfr` to 0.3 % pot on the 3-way river, experiment E3), `memory_limit_mb` (default: a quarter of the
   RAM on macOS, half the available memory on Linux; a solve over it is refused before allocating, with the estimate),
   `compress` (16-bit regrets and strategy sums, half the memory, same speed: on by default; `false` for f32, `"auto"`
   for f32 unless only 16-bit fits, the default with `mccfr`).
@@ -598,6 +710,29 @@ Reference: [solver reference](reference/solver.md) ("Save files", "theta's save 
 Operations: `import_hands` (each hand with the `nash` arguments to solve it), `review_hands`, `tracker_import`
 (HM2/PT4 queries). Reference: [hand histories](reference/hand-histories.md).
 
+**My hands** (`my_hands`; the GUI's My hands page, `M`): the hero's decisions checked against theta's solves.
+
+    theta --json call my_hands '{"path":"hands.txt","max_postflop":12}'
+    theta --json call my_hands '{"path":"hands.txt","payouts":[50,30,20],"max_push_bb":12,"postflop":false}'
+
+- Preflop: the push, call and overcall decisions of stacks up to `max_push_bb` (default 15) against push/fold Nash at
+  the hand's stacks, blinds and antes (`review_hands`), chip EV, or ICM with `payouts` (losses then in prize units).
+  Deeper preflop decisions are counted in the stats (VPIP, PFR, 3-bet) but not graded.
+- Postflop: heads-up pots that reach the flop with chips behind (at most `max_postflop`, the most recent first).
+  The flop is solved exactly through the solve cache with a small tree (flop 50 %, turn 70 %, river 70 %, raises
+  all-in; over the memory limit, one flop size and check or all-in after; `accuracy` default 1.5, `max_iterations`
+  200 as the time budget) with ranges ASSUMED from the preflop line
+  (top shares by role: open by position, call, BB defend, 3-bet, call a 3-bet, 4-bet, limp; `ranges` overrides a share
+  or gives a range text), the hero's own combo always included. The hero's line is followed (each bet to the nearest
+  size in chips, the turn and river as dealt) and every hero decision graded with Play's grading
+  (`play::review::grade`): the EV of the best action minus the action taken for his exact combo; an action theta plays
+  10 %+ of the time with it is part of its mix and costs 0. The walk stops where the line leaves the tree.
+- Result: `decisions` (street, spot (c-bet or check, facing a c-bet, bet or check, facing a bet, push or fold, call a
+  push), position, line, action, theta's best, verdict, `loss_bb`, theta's mix for the combo, `open`: the spot and
+  path to open in Postflop), `mistakes` worst first, `leaks` grouped by street, spot, line, hand class and position,
+  `stats` (you and theta on the same decisions: VPIP, PFR, 3-bet, short-stack pushes and calls, flop c-bet, fold to a
+  c-bet), `trend` (loss by day, per 100 hands), `replays` (players, actions, board per hand), `notes`.
+
 ## 14. GUI, HTTP API and MCP server
 
     theta-server                       # web GUI + HTTP API at http://127.0.0.1:8787/
@@ -668,6 +803,21 @@ Lock a node (`L` locks it as it is; Set frequencies fills the overall frequencie
 gives one hand class a mix; Unlock): the spot is solved again and the game values before and after are shown; step
 on to see how the other player adapted.
 
+**Exploit tools** (Postflop):
+- **Grid view** switch above the actions: *Solved*, *Best response* (`B`: each hand's best reply to the other
+  player as he plays now, locks included, without a re-solve; the panel gives the solved EV, the best-response EV and
+  the gain a hand) and *Why* (`W`: how often each hand bets, coloured by what the bet gains over the check: value,
+  bluff, equity denial, draw / block; hover a hand for its parts and the kind of bet). The WHY lines under the grid,
+  one per kind of hand, show the gains (right) and costs (left) per betting combo; hover a line to see only those
+  hands, click to keep them; with several sizes, pick the size to explain.
+- **Locks bar** under the line: a chip per locked node (who, where, its mix; click to go there, × to remove), Undo /
+  Redo of lock edits (`⌘/Ctrl+Z`, `⇧⌘/Ctrl+Z`). Lock options: *Solve after locking* (off: lock now, an amber line
+  says the strategies are the older solve's until *Re-solve*) and *Freeze earlier decisions* (locks the line to this
+  node as solved). Set frequencies offers *Least EV loss*, *Scale* or *Least exploitable* (which hands change).
+- **Trust the read** (hand panel, when there are locks): the villain's locks are the read; a slider (5 % steps),
+  *Solve at N%*, *Sweep* (100 to 0 %) and a chart of the hero's EV against the read (solid) and in the worst case
+  (dashed) by trust; click a point to solve at that level.
+
 **Study tools** (Postflop and Preflop):
 - *Study this node* (under the postflop grid): **Summary** (the node in words; range and nut advantage of OOP and IP),
   **Equity graph** (each player's combos sorted by equity, x = share of the range; EV view; hover for the combo,
@@ -679,9 +829,24 @@ on to see how the other player adapted.
   `1`–`9`); the solver's mix, each action's EV, your EV loss and a verdict, `Space` for the next; the session score
   is kept in this browser (Reset score). Postflop it deals combos (and respects a study filter: quiz yourself on
   flush draws only); preflop it deals hand classes (every combo of a class plays alike).
-- **Flop report…** (Postflop, spot header): the spot of the form on 13 or 44 flops with a small tree; Estimate time
-  first, then Run: progress per flop, the table fills as flops finish; averages by texture with stacked bars; click
-  a flop to put it on the board; CSV export. Reports are cached by the server.
+- **Flop report…** (Postflop, spot header): the spot of the form on 13, 44, 47, 95, 184 or all 1755 flops with a small
+  tree; Estimate time first, then Run: progress per flop, the table fills as flops finish; averages by texture or by
+  hand class (Group by) with stacked bars, or Why (with Explain the bets: what each kind of hand's bet gains, over
+  the flops); Compare with another report of this visit (bet frequencies and OOP's EV
+  share flop by flop); Best size… (a best size sweep of OOP's first bet: the best size per flop, ≈ where the solves
+  cannot separate sizes, the best-size mix and the cost of always using one size); click a flop to put it on the
+  board; CSV export. Reports are cached by the server.
+- **Grid filters** (Hand categories tab): click rows to show only those combos (several rows: any of them),
+  shift-click to leave a row out, hover to preview; suit buttons (♠ ♥ ♦ ♣: combos holding that suit). The pills above
+  the tabs list the filters (× removes one, Clear all).
+- **Blockers** tab: for each card the player to act could hold, how much more or less often his combos with it bet or
+  raise than the whole range (red more, green less, in points) and the share of the other range it removes.
+- **Cell height** (`H`, toolbar): Weight (the hand's weight), Normalized (relative to the heaviest hand, for thin
+  ranges) or Full.
+- **Combo columns** display (grid menu): each cell split into one vertical bar per combo (suits left to right), its
+  height by the combo's weight and its actions stacked (most aggressive on top).
+- **Breadcrumb branching** (Postflop): the ▾ after a past step lists the other actions of that decision; picking one
+  takes that line instead.
 - **Side by side** (`V`, in the grid toolbar): another player's range beside the strategy grid (the opponent
   heads-up; preflop multiway, pick the player), hover synchronised between the two grids.
 - **Combos** display (grid menu): each cell split into its combos (2x2 suited, 3x2 pairs, 4x3 offsuit), each drawn
@@ -723,7 +888,7 @@ hand histories and line statistics, the heads-up postflop kernels, theta-upi and
 |---|---|---|
 | `threads` (any operation) / `--threads` (CLI) | per call | the thread budget of the whole call: nothing inside starts more threads (a `nash` with `threads: 4` and FGS uses 4 threads for FGS too). 0 or absent = the default below. 1 = repeatable single-thread Monte Carlo. |
 | `THETA_THREADS` | environment of `theta`, `theta-server`, `theta-upi`, `theta-data` | the default when a call gives 0 or nothing (e.g. `THETA_THREADS=5` to leave the efficiency cores of an M3 Pro free, or to run two jobs side by side) |
-| neither | | every core (`available_parallelism`: all P and E cores on Apple silicon; the cgroup quota in a container) |
+| neither | | the value measured for that part on this machine (`theta tune`, "Auto-tuning" below), else every core (`available_parallelism`: all P and E cores on Apple silicon; the cgroup quota in a container) |
 
 theta-upi's `set_threads N` overrides it for its session, as in Pio. Monte Carlo hands out deals in batches of 1024
 from a shared counter, so performance and efficiency cores both stay busy until the end.
@@ -767,6 +932,88 @@ counts container limits on Linux).
   setting up DE-ICM's field); a little more memory (up to ~35 MB at 9 players depth 2) (`results/batch_2026-12-14.md`). No GPU path: Metal has no double precision, and single precision changed solved
   strategies beyond the 4th decimal in tests.
 - CPU-tuned builds: `scripts/build-native.sh` (`.ps1` on Windows). Platform notes: [PLATFORMS.md](PLATFORMS.md).
+
+### Auto-tuning: speed settings measured for this machine
+
+theta's speed-only settings ("knobs": they never change an answer beyond what is already accepted) are measured on
+each machine and saved in a tuning file; every later call uses them when the setting is not given or is `auto`.
+
+    theta tune                 # measure every knob (~60-90 s) and save the file
+    theta tune --quick         # the short profile (~15 s; what runs before the first solve)
+    theta tune --thorough      # several minutes: more candidates and repeats, larger workloads, a flop GPU class
+    theta tune --show          # the file, and each knob's value now and where it comes from
+    theta tune --reset         # delete the file
+    theta tune --no-save       # measure and report only
+    theta call tune '{"profile": "quick"}'     # the same as an operation (HTTP, MCP): `tune` {profile, show, reset, save}
+
+**Where a value comes from**, first match wins: (1) an explicit argument of the call (`threads`, `device`; 0 or
+`"auto"` is not explicit); (2) the knob's environment variable (below; `auto` is not a value); (3) the tuning file,
+when it was written for this machine and this theta; (4) the built-in default (what theta did before tuning). The
+whole-call `threads` budget still wins everywhere inside the call. Code: `crates/theta-core/src/tuning.rs` (registry,
+file, accessor), `crates/theta-api/src/tune.rs` (calibration).
+
+| knob | environment | default | what |
+|---|---|---|---|
+| `threads.mc` | `THETA_THREADS_MC`, `THETA_THREADS` | every core | Monte Carlo preflop sampling |
+| `threads.nash` | `THETA_THREADS_NASH`, `THETA_THREADS` | every core | enumerated nash: end valuation and tasks |
+| `threads.fgs` | `THETA_THREADS_FGS`, `THETA_THREADS` | every core | FGS batches and end equities |
+| `threads.icm` | `THETA_THREADS_ICM`, `THETA_THREADS` | every core | DE-ICM (MTT ICM) fields |
+| `threads.postflop` | `THETA_THREADS_POSTFLOP`, `THETA_THREADS` | every core | theta's postflop kernel (`postflop_solve`, reports) |
+| `threads.pio` | `THETA_THREADS_PIO`, `THETA_THREADS` | every core | `postflop_solve` with Pio's algorithms |
+| `threads.multiway` | `THETA_THREADS_MULTIWAY`, `THETA_THREADS` | every core | 3-way postflop solver |
+| `threads.realize` | `THETA_THREADS_REALIZE`, `THETA_THREADS` | every core | equity realization's flop solves (not measured: minutes per round; independent flops) |
+| `mc.deal_batch` | `THETA_MC_DEAL_BATCH` | 1024 | deals a Monte Carlo thread takes at a time |
+| `fgs.chunk` | `THETA_FGS_CHUNK` | 64 | most FGS hands a thread takes at a time |
+| `icm.lanes` | `THETA_ICM_LANES` | 8 | ICM states side by side (4, 8, 16) |
+| `deicm.lanes` | `THETA_DEICM_LANES` | 4 | DE-ICM tables and field nodes side by side (2, 4, 8) |
+| `postflop.split` | `THETA_POSTFLOP_SPLIT` | 5 | the kernel splits action nodes across threads while the board has fewer cards (4 flop only, 5 flop+turn, 6 all) |
+| `postflop.device` | `THETA_DEVICE` (`cpu`/`gpu`) | GPU only with exact bunching | `device: auto`: CPU or GPU per tree class `street/size/feature` (size: small < 64 MB, medium < 1 GB, large; feature: `chipev`, `payoffs` (ICM, bounties), `exact` bunching); an unmeasured class takes the same street and feature at the nearest measured size, else the built-in rule |
+
+Why each is answer-neutral: thread counts, chunks and splits only change who computes which independent piece (each
+written to its own slot, combined in a fixed order: the same bits; multi-thread Monte Carlo was never repeatable,
+`threads: 1` still is, at any deal batch); lanes do each lane's scalar operations in the same order (the same bits);
+the GPU runs the same DCFR in f32 (agreement within the bounds of `theta-api/tests/gpu.rs`). **Not tuned**, because
+they change results and stay your choice: `cfr_variant`, `prune`, `runouts`, iterations / accuracy / seed, the
+bunching method, 16-bit storage and save precision, the card abstraction, `THETA_COMPAT`; also not: `isomorphic`
+(a memory setting), `memory_mb`, the solve cache, the `THETA_FGS/ICM/ENDS=classic` comparison switches (batched
+measured faster everywhere), the allocator (mimalloc, compiled in, no run-time setting). `theta tune --show` lists
+them with the reason.
+
+**How it measures.** Small representative workloads through the real operations: Monte Carlo push/fold (6 players,
+10 bb, SB 0.5 / BB 1, ante 0.125 bb from every stack, "regular", chip EV), enumerated ICM and FGS (a 6- or 9-player
+final table, BB 100 / SB 50, no ante), MTT ICM with 300-1000 players at other tables, theta-check's turn_srp and
+river_srp (pot 1000, stack 2000, no ante) on the CPU and the GPU (chip EV, ICM 50/30/20, exact bunching), Pio's
+pio_cfr, a 3-way turn. Each candidate value is run after a warm-up, interleaved with the others and repeated (3 times,
+5 with `--thorough`); the median wall time counts. A value is accepted only if its answers agree with the default's on
+the same inputs (bit for bit for the deterministic parts; Monte Carlo frequencies within 3x the spread of two default
+runs; the GPU within the GPU tests' bounds) and it is at least 3 % faster; otherwise the default stays. Knobs are
+measured one after another with the values already chosen in force. Thread candidates on Apple silicon: every core,
+the performance cores, and between (plus half the P cores and all but one with `--thorough`); elsewhere every core,
+a half and three quarters. The calibration also measures one-thread speed against the M3 Pro the time estimates were
+fitted on (`speeds`: `mc_estimate_scale`, `postflop_estimate_scale`); `estimate_only` of Monte Carlo `nash` and of
+`postflop_solve` multiplies its time by them (`estimate.speed_scale`), so estimates follow the machine.
+
+**The file.** `THETA_TUNING_FILE`, else `~/Library/Application Support/theta/tuning.json` (macOS),
+`$XDG_CONFIG_HOME/theta/tuning.json` or `~/.config/theta/tuning.json` (Linux, BSD), `%APPDATA%\theta\tuning.json`
+(Windows). JSON: `format`, `fingerprint` {`cpu`, `cores`, `performance_cores`, `memory_gb`, `os`, `arch`,
+`theta_version` (crate version and release number), `knobs` (a hash of the knob names), and, recorded but not
+compared, `gpu`, `build` (the executable that tuned; theta, theta-server and theta-upi share the file), `gpu_path`},
+`tuned_at` (Unix seconds), `profile`, `seconds`, `knobs` {name: {`value`, `default`, `workload`, `repeats`,
+`speedup`, `candidates` {value: {`median_ms`, `runs_ms`, `agrees`}}}}, `speeds`, `excluded`. A file that is not JSON,
+has another `format`, or whose compared fingerprint differs (another machine, another theta version, a theta with
+other knobs) is ignored and measured again.
+
+**First use.** Before the first solve (`nash`, `subtree_from`, `postflop_solve`, `postflop_solve_multiway`,
+`postflop_report`, `postflop_study`, `review_hands`, `hand_histories`, `line_stats`, `bunching`; not `estimate_only`,
+not a cache hit) with no valid file, theta runs the quick profile (~10-15 s on an M3 Pro), saves the file, then does
+the requested work. It says so first: a line on stderr ("first run on this machine: measuring speed settings (~15 s,
+saved to ...)...") and, for API, MCP and GUI jobs, a progress event `{"phase": "tuning", "status": ...}`. If the
+measurement fails or the job is cancelled, nothing is written, the call runs on the built-in defaults, and the next
+solve tries again. A lock file beside it (`tuning.json.lock`) keeps two theta processes from measuring at once: the
+second waits up to a minute for the file, else runs on the defaults (a lock older than 10 minutes is taken over). The
+quick profile measures the main thread counts and the river GPU classes; run `theta tune` (or `--thorough`) once for
+the rest. `THETA_TUNE=off` skips the measurement and ignores the file (built-in defaults; `cargo test` sets it in
+`.cargo/config.toml`); `theta --no-tune ...` skips the measurement for that run but uses a valid file.
 
 ### Solve cache
 
@@ -826,3 +1073,68 @@ Reference: [updates](reference/updates.md).
 | a result comes back instantly with `cached: true` | the solve cache (section 15) answered; `cache: false` or another `seed` to solve again |
 
 Differences from HRC and known gaps: [hrc-differences.md](reference/hrc-differences.md).
+
+## 18. Play vs theta
+
+Play heads-up no-limit hold'em against theta, for study and sparring (no site connectors, no live assistance).
+
+    theta play                                   # 100bb, no ante, theta thinks up to 3 s per decision
+    theta play --stack 40 --ante live --time-ms 6000 --seed 7
+    theta play --ante online                     # 0.125bb from each player (0.25bb dead)
+    theta play --stack 60 --ante-bb 0.2 --ante-type bb --ante-mode on_top   # a custom ante
+    theta play --resume p1a2b3c4d5e6             # continue a stored session
+    theta play --structure turbo                 # a heads-up tournament (below)
+
+Moves at the prompt: `f` fold, `x` check, `c` call, `b 7.5` bet or raise *to* 7.5bb (the street total), `a` all-in,
+`d` deal the next hand, `r [hand]` review a hand, `s` session stats, `q` quit. In the GUI: the **Play** tab (`G`).
+
+- **Settings** (`play_new`): `stack_bb` (10-200, every hand starts with it; the big blind is 200 chips), `ante`
+  presets, always from the stack: `none` (blinds 0.5/1bb, pot 1.5bb), `online` (0.125bb from each player, pot
+  1.75bb), `live` (a 1bb big-blind ante that the big blind posts before its blind, so it moves with the big blind
+  every hand; pot 2.5bb; a big blind too short for both pays the ante first), or `custom` with `ante_bb`, `ante_type`
+  (`regular`, `bb`) and `ante_mode` (`from_stack`, `on_top`). The table, the review and the hand log state the ante
+  setting; the starting pot is shown every hand. Chip EV (heads-up ICM gives the same strategy). `time_ms`
+  (theta's budget per decision, default 3000, at most 10000) or `iterations` (fixed solver work: reproducible
+  games), `seed` (the same seed deals the same cards), `first_button`, `duplicate` (each deck twice, cards
+  swapped).
+- **theta's play**: preflop, a strategy solved for that stack and ante (once, about a second, then cached per ante
+  setting and stack in `<play dir>/preflop-*.json`); a raise size it does not know is mapped to its nearest. After the
+  flop it solves each street when it starts, and again when you bet a size its tree does not have, with both players'
+  ranges updated along the hand: the flop depth-limited (turn and river valued by equity), the turn and river exactly.
+  It then samples its mixed strategy.
+- **Operations**: `play_new` (settings; returns the table and `session`), `play_act` (`action`: fold, check, call,
+  bet / raise with `to` in chips or `to_bb`, allin, or deal for the next hand; theta answers until it is your turn),
+  `play_state`, `play_review` (with `hand`: each of your decisions with theta's frequency and EV of every action for
+  your combo, your EV loss and a verdict, the range grid, the PokerStars hand history; without: bb/100 with a 95%
+  interval, all-in-adjusted EV, total EV loss, biggest mistakes, theta's thinking times), `play_end` (`delete` removes
+  the file).
+- **Sessions**: stored as JSON in `THETA_PLAY_DIR` (default `play/sessions` in the cache directory), or passed whole
+  (`stateless: true` on `play_new`, then `state` on each call) so a server keeps nothing.
+
+    theta --json call play_new '{"stack_bb": 50, "ante": "online", "seed": 1}'
+    theta --json call play_act '{"session": "p…", "action": "raise", "to_bb": 2.5}'
+    theta --json call play_review '{"session": "p…", "hand": 1}'
+
+**Tournament mode** (a heads-up freezeout, chip EV): stacks carry over, blinds and antes rise by level, the match ends
+when a player is out.
+
+    theta play --structure turbo                 # HU SNG turbo: 1,500 chips, 5-minute levels
+    theta play --structure hyper --level-hands 10   # hyper blinds, a level every 10 hands
+    theta play --structure live                  # 20,000 chips, BB ante, 20-minute levels
+    theta play --structure levels.csv --starting-stack 3000 --level-minutes 8   # your own levels
+    theta --json call play_new '{"tournament": {"preset": "turbo", "count_thinking": false}}'
+
+- `tournament`: `preset` (turbo, hyper, live), `starting_stack` (chips, at most 32,767), `levels`
+  `[{sb, bb, ante, ante_type: none|regular|bb}]` or `csv` ("sb,bb,ante,ante_type" lines), `level_minutes` or
+  `level_hands`, `count_thinking` (theta's thinking counts toward the level clock; default true). In the GUI: Mode
+  "Tournament", a preset in one click, the levels as an editable table, "Paste JSON or CSV".
+- `play_act` `pause` / `resume` stop and restart the level clock (terminal `p` / `u`, GUI `P`). The table shows the
+  level, blinds and ante, the time or hands to the next level, both stacks in chips and bb; hand histories carry the
+  level; `stats.tournament` has the results by level and by effective stack, with all-in-adjusted results.
+- theta's preflop uses a strategy solved per effective stack (every bb under 25bb, coarser above) and ante, cached.
+
+**Safe re-solving** (`resolve`): when you bet or raise a size theta's solve does not have on the flop or river, theta
+re-solves what follows with the resolve gadget, so the new size gains you nothing over the sizes it knew
+(`resolve: "refined"` adds a refinement, `"unsafe"` re-solves the street with your size added, as the turn does).
+
+Reference: [play.md](reference/play.md) (rules, theta's policy, safe re-solving, tournament mode, review grading, latency and results).

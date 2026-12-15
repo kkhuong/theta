@@ -40,13 +40,19 @@ fn one_thread_is_the_sequential_run() {
     let mut again = push_fold(Rng::new([1, 2, 3, 4]));
     again.run_parallel(deals, 1, seed);
     assert_eq!(bits(&parallel), bits(&again));
+    // Any deal batch (the tuning knob mc.deal_batch): one thread deals the same sequence.
+    for batch in [1u64, 64, 4096, 100_000] {
+        let mut tuned = push_fold(Rng::new([1, 2, 3, 4]));
+        theta_core::tuning::with_override("mc.deal_batch", serde_json::json!(batch), || tuned.run_parallel(deals, 1, seed));
+        assert_eq!(bits(&tuned), bits(&sequential), "deal batch {batch}");
+    }
 }
 
 #[test]
 fn several_threads_deal_every_hand_once() {
-    for (deals, threads) in [(0, 4), (10, 4), (1_024, 3), (50_000 + 7, 4), (3_000, 64)] {
+    for (deals, threads, batch) in [(0, 4, 1024u64), (10, 4, 1024), (1_024, 3, 1024), (50_000 + 7, 4, 1024), (3_000, 64, 1024), (50_000 + 7, 4, 256), (50_000 + 7, 3, 4096)] {
         let mut mc = push_fold(Rng::new([1, 2, 3, 4]));
-        mc.run_parallel(deals, threads, 7);
+        theta_core::tuning::with_override("mc.deal_batch", serde_json::json!(batch), || mc.run_parallel(deals, threads, 7));
         assert_eq!(mc.iterations, deals);
         // Chip EV is zero-sum: every dealt hand adds the same total (the stacks) to the EV sums.
         let mut one = push_fold(Rng::new([1, 2, 3, 4]));

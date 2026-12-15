@@ -51,7 +51,8 @@ tree config, ranges, payoff model), `Game::new` / `iterate` / `mccfr` / `exploit
   "table_stacks": null,                   // or: every seat's stack, with "seat" on each player
   "blinds": {"big_blind": 1, "small_blind": 0.5, "ante": 0},   // FGS only (next hands)
   "iterations": 1000, "target_exploitability": 0.3, "check_every": 25,
-  "algorithm": "dcfr",                    // dcfr (default), dcfr-pf, cfr+, pcfr+, linear, vanilla, mccfr
+  "algorithm": "dcfr",                    // dcfr (default), dcfr-pf, cfr+, dcfr+, pcfr+, sapcfr+, apcfr+, apdcfr+, linear, vanilla, mccfr
+  "low_memory": false,                    // true: no strategy sums, the last iterate is the answer (E3)
   "mccfr_samples": 10000,                 // mccfr: deals per player per "iteration"
   "evaluator": "fast",                    // fast (default), general, brute
   "memory_limit_mb": null,                // refuse above this (default: 1/4 of RAM on macOS, 1/2 of available on Linux)
@@ -178,7 +179,10 @@ benchmarked against it:
 - `algorithm` also offers CFR+, predictive CFR+ (`pcfr+`, Farina, Kroer & Sandholm 2021), linear and vanilla CFR.
   On the tiny 3-way test spot (3 hand classes each) after 4000 iterations the largest gain was DCFR 1.17%,
   CFR+ 1.24%, PCFR+ 1.67%, linear CFR 6.3%, vanilla CFR 4.8% of the pot; on the river benchmark after 250
-  iterations DCFR 0.29%, PCFR+ 0.57%. DCFR stays the default.
+  iterations DCFR 0.29%, PCFR+ 0.57%. DCFR stays the default. Experiment E2 (`results/experiments_2026-12-14.md`)
+  added `dcfr+`, `sapcfr+`, `apcfr+`, `apdcfr+`: on the river benchmark 225 / 300 / 300 / never (stalls at 2.7 %)
+  iterations to 0.3 % against DCFR's 200. `low_memory` (E3) keeps no strategy sums (never allocated): DCFR's last
+  iterate reaches 0.3 % in 250 iterations there.
 - `dcfr-pf`: postflop-solver's schedule (alpha 1.5, beta 0.5, gamma 3 counted from the last power of 4, i.e. the
   strategy sums restart at iterations 4, 16, 64, 256, ...). On turn_srp3 it needs ~25% fewer iterations (max gain
   0.90% vs 1.16% of the pot at 120 iterations; river_srp3 0.47% vs 0.63% at 150, equal at 250), but on the heads-up

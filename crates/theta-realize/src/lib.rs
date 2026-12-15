@@ -22,6 +22,8 @@
 //! (documented fallback: theta-multiway's 3-way flop trees are too large to solve per preflop spot
 //! in this budget). Without any solved end of that kind, the end keeps the check-down value.
 
+pub mod leafnet;
+
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -165,11 +167,15 @@ pub struct Settings {
     /// then solves a different draw of flops ([`flops_for_round`]), so the average covers more.
     #[serde(default)]
     pub average: bool,
+    /// Value the heads-up ends with the learned flop values ([`leafnet`]) instead of solving them:
+    /// instant, so every heads-up end is valued (`max_spots` and `min_frequency` do not apply).
+    #[serde(default)]
+    pub leafnet: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { flops: 8, bets: Bets::default(), target_pct: 2.0, max_iterations: 60, min_frequency: 0.002, floor: 0.002, damping: 0.0, max_spots: d_max_spots(), smooth: 0.0, average: false }
+        Settings { flops: 8, bets: Bets::default(), target_pct: 2.0, max_iterations: 60, min_frequency: 0.002, floor: 0.002, damping: 0.0, max_spots: d_max_spots(), smooth: 0.0, average: false, leafnet: false }
     }
 }
 
@@ -699,10 +705,24 @@ pub fn compute(
     let mut solved: Vec<Option<(Solved, bool)>> = vec![None; spots.len()];
     let mut postflop_solves = 0;
     // The most frequent heads-up ends first, at most `max_spots` of them.
-    let mut wanted: Vec<usize> =
-        (0..spots.len()).filter(|&i| spots[i].players.len() == 2 && spots[i].frequency >= settings.min_frequency).collect();
+    let mut wanted: Vec<usize> = (0..spots.len())
+        .filter(|&i| spots[i].players.len() == 2 && (settings.leafnet || spots[i].frequency >= settings.min_frequency))
+        .collect();
     wanted.sort_by(|&a, &b| spots[b].frequency.total_cmp(&spots[a].frequency));
-    wanted.truncate(settings.max_spots);
+    if !settings.leafnet {
+        wanted.truncate(settings.max_spots);
+    }
+    if settings.leafnet {
+        let net = leafnet::shipped()?;
+        for &i in &wanted {
+            let t = Instant::now();
+            let mut s = net.predict(&spots[i]);
+            s.seconds = t.elapsed().as_secs_f64();
+            solved[i] = Some((s, false));
+        }
+        progress(&format!("realization round {round}: {} heads-up ends valued by the leaf net", wanted.len()));
+        wanted.clear();
+    }
     let total = wanted.len();
     for (done, &i) in wanted.iter().enumerate() {
         let spot = &spots[i];

@@ -1,0 +1,20 @@
+load at start { 13.27 11.54 12.04 }
+river_srp dcfr rep 0: 600 it, 0.06s, max rss 2 MB
+river_srp dcfr-pf rep 0: 600 it, 0.06s, max rss 2 MB
+river_srp pcfr+ rep 0: 600 it, 0.07s, max rss 3 MB
+river_srp sapcfr+ rep 0: 600 it, 0.06s, max rss 3 MB
+river_srp apcfr+ rep 0: 600 it, 0.08s, max rss 3 MB
+river_srp apdcfr+ rep 0: 600 it, 0.10s, max rss 3 MB
+river_srp sapdcfr+ rep 0: 600 it, 0.06s, max rss 3 MB
+river_srp pdcfr+ rep 0: 600 it, 0.06s, max rss 3 MB
+river_srp iro-prm+ rep 0: 600 it, 0.20s, max rss 3 MB
+river_srp ireg-prm+ rep 0: 600 it, 0.31s, max rss 3 MB
+river_srp dcfr/li rep 0: 600 it, 0.07s, max rss 3 MB
+river_srp dcfr+/li rep 0: 600 it, 0.08s, max rss 3 MB
+river_srp pcfr+/li rep 0: 600 it, 0.08s, max rss 3 MB
+river_srp sapcfr+/li rep 0: 600 it, 0.08s, max rss 3 MB
+river_srp sapdcfr+/li rep 0: 600 it, 0.13s, max rss 3 MB
+river_srp apdcfr+/li rep 0: 600 it, 0.11s, max rss 3 MB
+river_srp iro-prm+/li rep 0: 600 it, 0.24s, max rss 3 MB
+river_srp linear/li rep 0: 600 it, 0.07s, max rss 3 MB
+load at end { 13.27 11.54 12.04 }

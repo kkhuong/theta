@@ -22,7 +22,30 @@ pub fn status() -> Value {
         "cores": std::thread::available_parallelism().map(|n| n.get()).ok(),
         "memory": {"process": process_memory(), "total": total, "available": available},
         "live": live_sessions(),
+        "started": started_unix(),
+        // The program on disk was rebuilt or updated after this server started: the GUI asks for
+        // a restart (its pages may need what only the new program has).
+        "binary_newer": binary_newer(),
     })
+}
+
+fn start_time() -> std::time::SystemTime {
+    static STARTED: std::sync::OnceLock<std::time::SystemTime> = std::sync::OnceLock::new();
+    *STARTED.get_or_init(std::time::SystemTime::now)
+}
+
+/// Note when the server started (call early in `main`; else the first status call does).
+pub fn mark_started() {
+    start_time();
+}
+
+fn started_unix() -> Option<u64> {
+    start_time().duration_since(std::time::UNIX_EPOCH).ok().map(|d| d.as_secs())
+}
+
+fn binary_newer() -> bool {
+    let modified = std::env::current_exe().and_then(std::fs::metadata).and_then(|m| m.modified());
+    modified.is_ok_and(|m| m > start_time())
 }
 
 /// The hands the server keeps in memory (`/api/live`): how many, the memory of their trees
