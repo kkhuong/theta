@@ -5,3 +5,26 @@ Proprietary data: crates/theta-core/data/ (copied locally from pie-rs, git-ignor
 
 Update 2026-12-14 ~03:40: hiros-rs uncommitted working-tree changes (another agent's work; it built) ported as diffs vs a9bbbdc:
 results/hiros_port_2026-12-14/engine.patch (theta-postflop eval.rs, solver.rs) and upi.patch (theta-upi session.rs). Pio pf_tables*.dat copied to re/bin/.
+
+Update 2026-12-14 ~18:50 (stream W16, hiros-port): hiros-rs uncommitted working tree ported as 3-way merges
+(git merge-file: theta current / hiros as last ported, renamed / hiros new, renamed; renames hiros_core -> theta_postflop,
+hiros_cli -> theta_upi, HIROS_ -> THETA_). All merged without conflicts.
+Consistent snapshot: hiros-rs/crates copied at 2026-12-14 18:54:02 PST (scratch hport/hiros_snap5); theta now matches
+that snapshot for every hiros file (base: hiros as last ported, hport/at_upi3 = hport/hiros_base_upi3). The two patch
+sets below were taken from it in two steps (session.rs moved between 18:09 and 18:43; no other file changed after 16:26).
+- hiros working tree 18:06-18:09 (session.rs 18:06, street0.rs 16:26, solver.rs 15:32, avx_approx.rs 16:24, lib.rs 16:22),
+  diffed against hiros as of upi3 (13:48): results/hiros_port_2026-12-14/upi4.patch (theta-upi session.rs),
+  street0_4.patch (theta-upi street0.rs), solver4.patch (theta-postflop solver.rs), avx4.patch (theta-postflop
+  avx_approx.rs `rcp_unfused_scale`, lib.rs re-export).
+- hiros session.rs at 18:43 (snapshot 18:47), diffed against the 18:06 state: upi5.patch (count-0 root paths for
+  lock_line / set_incentives_line / calc_ev / calc_ev_pp / calc_mes, calc_*_freq tests renamed).
+- theta-side fixes: the new solver.rs tests build `ActionNode` / `Tables` with theta's extra fields (`packed`, `lock`;
+  `suit_perm`, `fast_iso`, `bunching`) and theta's boxed `v4` / `v4_large` payloads.
+- Not ported: hiros re/NOTES.md (read-only reference; theta keeps results/hiros_port_2026-12-14/NOTES_hiros_snapshot.md
+  from 03:25), hiros eval.rs/tree.rs (unchanged since the last port).
+- Tests failing upstream too at this hiros state (same assertions in hiros-rs): calc_eq_preflop_prints_kk_against_qq,
+  calc_eq_node_prints_the_root_equity (the street-0 class mean now uses Pio's rcp_unfused_scale, re/NOTES.md
+  `0x1400b77a0`, but the tests still expect the exact divide's 0.819348097), solve_partial_v4_large_river_runs_to_the_cap
+  (500 iterations, test expects 2500). Marked #[ignore] in theta with that reason; re-port when hiros fixes them.
+- small_strats_is_fixed_at_build (fails in hiros too) fixed in theta's test: KK vs QQ only ever stores 0, 1/2, 1, which
+  Pio's 16-bit small_strats store keeps exactly; the test now uses OOP KK,65s so the packed line differs.

@@ -112,6 +112,19 @@ pub(crate) fn rcp_newton(x: f32) -> f32 {
     r.mul_add(-diff, r)
 }
 
+/// `sum * (y + y - y * (denom * y))` with `y = vrcpps(denom)`.
+///
+/// The order is `vrcpps`, `vaddps`, `vmulps`, `vmulps`, `vsubps`, `vmulps`
+/// at `0x1400b7919`. Lane 168 of that function is a separate `vdivss`.
+pub fn rcp_unfused_scale(sum: f32, denom: f32) -> f32 {
+    let y = rcp_raw(denom);
+    let two_y = y + y;
+    let cy = denom * y;
+    let ycy = y * cy;
+    let newton = two_y - ycy;
+    sum * newton
+}
+
 /// `q * (1 + ((bits of ratio, as i32) * 2^-23 - 127) * (ln2/200))`.
 /// Both the vector `vfmsub` / `vfmadd` chain and the scalar `vfmadd132ss`
 /// chain round this way. `2^-23` is `0x34000000`, `-127` is `0xc2fe0000`,
@@ -175,5 +188,17 @@ mod tests {
             }
         }
         assert!(differed);
+    }
+
+    #[test]
+    fn unfused_scale_follows_the_class_mean_order() {
+        let sum = 1.0f32;
+        let denom = 6.0f32;
+        let y = rcp_raw(denom);
+        let newton = (y + y) - (y * (denom * y));
+        let scaled = sum * newton;
+        assert_eq!(rcp_unfused_scale(sum, denom).to_bits(), scaled.to_bits());
+        assert_ne!(scaled.to_bits(), (sum / denom).to_bits());
+        assert_ne!(scaled.to_bits(), (sum * y).to_bits());
     }
 }

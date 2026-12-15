@@ -19,5 +19,6 @@ pub mod save;
 pub mod solver;
 pub mod tree;
 
+pub use avx_approx::rcp_unfused_scale;
 pub use solver::Game;
 pub use tree::{Action, Node, StreetSizes, TreeConfig, IP, OOP};
