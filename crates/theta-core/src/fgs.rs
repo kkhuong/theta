@@ -130,9 +130,63 @@ impl TripleTable {
         14 * (a * (a + 1) * (a + 2) / 6) + (b * (b + 1) / 2 + c) * 14
     }
 
+    /// A three-dimensional running sum over the ranking, by inclusion and exclusion, of each of the
+    /// 13 outcomes; then each row's total, outcome by outcome.
+    ///
+    /// Done in two steps so that the large three-way table is read only once per triple of
+    /// ranks, in parallel: (1) every sorted triple's outcomes, in ranking order, are gathered into
+    /// the table itself (one plane of triples per task); (2) the running sums go over every
+    /// ordered triple and read those rows, renumbered for the seat order, then overwrite each row
+    /// with its sum. A row is only read before it is overwritten: the row of the sorted triple
+    /// `x >= y >= z` is read at the triples whose largest rank is `x`, which come at plane `x`
+    /// with `(y, z)` (the write) or `(z, y)` (`z < y`, earlier), or at an earlier plane. The
+    /// additions are those of a single pass over the classes, in the same order, so the numbers
+    /// are the same to the last bit (`triple_table_matches_one_pass`).
     fn build(results: &preflop3::Table) -> Self {
+        Self::build_on(results, crate::resources::threads())
+    }
+
+    fn build_on(results: &preflop3::Table, threads: usize) -> Self {
         let order = ranking();
-        let mut data = vec![0.0; Self::index(N, 0, 0)];
+        let mut data = vec![0.0f64; Self::index(N, 0, 0)];
+        // (1) Plane `a`: the triples `a >= b >= c`, each the outcomes of `(order[a], order[b], order[c])`.
+        {
+            let mut planes: Vec<(usize, &mut [f64])> = Vec::with_capacity(N);
+            let mut rest = &mut data[..];
+            for a in 0..N {
+                let (plane, tail) = rest.split_at_mut(Self::index(a + 1, 0, 0) - Self::index(a, 0, 0));
+                planes.push((a, plane));
+                rest = tail;
+            }
+            // Largest planes first, taken as threads come free.
+            planes.reverse();
+            let gather = |(a, plane): &mut (usize, &mut [f64])| {
+                let a = *a;
+                for b in 0..=a {
+                    for c in 0..=b {
+                        let r = results.results(order[a], order[b], order[c]);
+                        let at = Self::index(a, b, c) - Self::index(a, 0, 0);
+                        plane[at..at + 13].copy_from_slice(&r);
+                    }
+                }
+            };
+            let threads = threads.clamp(1, N);
+            if threads == 1 {
+                planes.iter_mut().for_each(gather);
+            } else {
+                let next = std::sync::atomic::AtomicUsize::new(0);
+                let slots: Vec<Mutex<&mut (usize, &mut [f64])>> = planes.iter_mut().map(Mutex::new).collect();
+                std::thread::scope(|scope| {
+                    for _ in 0..threads {
+                        scope.spawn(|| loop {
+                            let Some(slot) = slots.get(next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)) else { break };
+                            gather(&mut slot.lock().unwrap());
+                        });
+                    }
+                });
+            }
+        }
+        // (2) The running sums, in place.
         let mut current = vec![[0.0f64; 13]; N * N];
         let mut previous = vec![[0.0f64; 13]; N * N];
         for a in 0..N {
@@ -140,41 +194,48 @@ impl TripleTable {
             for b in 0..N {
                 let mut run = [0.0f64; 13];
                 for c in 0..N {
-                    let r = results.results(order[a], order[b], order[c]);
+                    let ([x, y, z], perm) = preflop3::sorted_id(a, b, c);
+                    let i = Self::index(x, y, z);
+                    let map = &preflop3::PERMS[perm];
+                    let row: &[f64; 14] = data[i..i + 14].try_into().unwrap();
+                    let r: [f64; 13] = std::array::from_fn(|k| row[map[k]]);
                     for k in 0..13 {
                         if !r[k].is_nan() {
                             run[k] += r[k];
                         }
                     }
-                    // Three-dimensional running sum by inclusion and exclusion.
                     let mut cell = run;
                     if a > 0 {
+                        let p = &previous[b * N + c];
                         for k in 0..13 {
-                            cell[k] += previous[b * N + c][k];
+                            cell[k] += p[k];
                         }
                     }
                     if b > 0 {
+                        let q = &current[(b - 1) * N + c];
                         for k in 0..13 {
-                            cell[k] += current[(b - 1) * N + c][k];
+                            cell[k] += q[k];
                         }
                     }
                     if a > 0 && b > 0 {
+                        let p = &previous[(b - 1) * N + c];
                         for k in 0..13 {
-                            cell[k] -= previous[(b - 1) * N + c][k];
+                            cell[k] -= p[k];
                         }
                     }
                     current[b * N + c] = cell;
                     if a >= b && b >= c {
-                        let i = Self::index(a, b, c);
-                        let mut total = 0.0;
-                        for k in 0..13 {
-                            data[i + k] = cell[k];
-                            total += data[i + k];
-                        }
-                        data[i + 13] = total;
+                        data[i..i + 13].copy_from_slice(&cell);
                     }
                 }
             }
+        }
+        for row in data.chunks_exact_mut(14) {
+            let mut total = 0.0;
+            for k in 0..13 {
+                total += row[k];
+            }
+            row[13] = total;
         }
         TripleTable { data }
     }
@@ -219,14 +280,78 @@ pub fn tables_bytes(load: bool) -> Result<usize, String> {
 }
 
 /// Equities of the end states of a hand in which up to three players are
-/// all-in (`qS`): `[player][outcome]` for each set of players.
+/// all-in (`qS`): for each set of players, `[player][outcome]`.
+///
+/// One flat array: each set is a block of `players x outcomes` numbers, player by player, so the
+/// solver reads one player's outcomes of a set as one short run of memory.
 struct EndEquities {
-    /// `one[i]`: only seat `i` is in.
-    one: Vec<Vec<Vec<f64>>>,
-    /// `two[i][j - i - 1]`.
-    two: Vec<Vec<Vec<Vec<f64>>>>,
-    /// `three[i][j - i - 1][k - j - 1]`.
-    three: Vec<Vec<Vec<Vec<Vec<f64>>>>>,
+    n: usize,
+    data: Vec<f64>,
+    /// `(offset, outcomes)` of the block of each set: `one[i]` (only seat `i` is in),
+    /// `two[i * n + j - i - 1]`, `three[(i * n + j - i - 1) * n + k - j - 1]`.
+    one: Vec<(usize, usize)>,
+    two: Vec<(usize, usize)>,
+    three: Vec<(usize, usize)>,
+}
+
+/// The equities of one set of all-in players: `player(p)[outcome]`.
+#[derive(Clone, Copy)]
+struct EndBlock<'a> {
+    data: &'a [f64],
+    outcomes: usize,
+}
+
+impl<'a> EndBlock<'a> {
+    #[inline]
+    fn player(&self, p: usize) -> &'a [f64] {
+        &self.data[p * self.outcomes..(p + 1) * self.outcomes]
+    }
+}
+
+impl EndEquities {
+    fn new(n: usize) -> Self {
+        let none = (usize::MAX, 0);
+        EndEquities { n, data: Vec::new(), one: vec![none; n], two: vec![none; n * n], three: vec![none; n * n * n] }
+    }
+
+    /// A zeroed block for the set of all-in players `set` (seats in increasing order) with
+    /// `outcomes` end states, to be filled at `[player * outcomes + outcome]`.
+    fn add(&mut self, set: &[usize], outcomes: usize) -> &mut [f64] {
+        let n = self.n;
+        let at = self.data.len();
+        let slot = match *set {
+            [i] => &mut self.one[i],
+            [i, j] => &mut self.two[i * n + j - i - 1],
+            [i, j, k] => &mut self.three[(i * n + j - i - 1) * n + k - j - 1],
+            _ => unreachable!(),
+        };
+        *slot = (at, outcomes);
+        self.data.resize(at + n * outcomes, 0.0);
+        &mut self.data[at..]
+    }
+
+    #[inline]
+    fn block(&self, (at, outcomes): (usize, usize)) -> EndBlock<'_> {
+        EndBlock { data: &self.data[at..at + self.n * outcomes], outcomes }
+    }
+
+    fn one(&self, i: usize) -> EndBlock<'_> {
+        self.block(self.one[i])
+    }
+
+    fn two(&self, i: usize, jj: usize) -> EndBlock<'_> {
+        self.block(self.two[i * self.n + jj])
+    }
+
+    fn three(&self, i: usize, jj: usize, kk: usize) -> EndBlock<'_> {
+        self.block(self.three[(i * self.n + jj) * self.n + kk])
+    }
+
+    /// `player`'s equities of the first `len` outcomes of a set's block (the solver's hot path).
+    #[inline]
+    fn outcomes_of(&self, (at, outcomes): (usize, usize), player: usize, len: usize) -> &[f64] {
+        &self.data[at + player * outcomes..][..len]
+    }
 }
 
 /// Threshold solver for one future hand (`qG` + `qI`).
@@ -263,11 +388,30 @@ struct ThresholdSolver<'a> {
     over_version: Vec<u32>,
     /// The fast order of work ([`Self::with_memo`]).
     fast: bool,
-    /// `end.two[i][jj][player][0..3]` at `((i * n + jj) * n + player) * 3`.
-    two_flat: Vec<f64>,
-    /// `end.three[i][jj][kk][player][0..13]` at `three_base[(i * n + jj) * n + kk] + player * 13`.
-    three_flat: Vec<f64>,
-    three_base: Vec<usize>,
+}
+
+/// `sum over m of row[PERMS[perm][m]] * e[m]`, added up in the order of `m` (the three-way
+/// equity's numerator, [`TripleTable::equity`]). One copy per renumbering, so the offsets are
+/// constants and no bounds are checked inside: the same operations in the same order.
+#[inline(always)]
+fn three_way_sum(row: &[f64; 14], perm: usize, e: &[f64; 13]) -> f64 {
+    #[inline(always)]
+    fn sum<const P: usize>(row: &[f64; 14], e: &[f64; 13]) -> f64 {
+        let map = &preflop3::PERMS[P];
+        let mut sum = 0.0;
+        for m in 0..13 {
+            sum += row[map[m]] * e[m];
+        }
+        sum
+    }
+    match perm {
+        0 => sum::<0>(row, e),
+        1 => sum::<1>(row, e),
+        2 => sum::<2>(row, e),
+        3 => sum::<3>(row, e),
+        4 => sum::<4>(row, e),
+        _ => sum::<5>(row, e),
+    }
 }
 
 /// `Math.round(float)`: half up.
@@ -308,9 +452,6 @@ impl<'a> ThresholdSolver<'a> {
             call_memo: Vec::new(),
             over_version: vec![0; n * n],
             fast: false,
-            two_flat: Vec::new(),
-            three_flat: Vec::new(),
-            three_base: Vec::new(),
         };
 
         // A blind that is all-in has no choice: it "calls" with everything,
@@ -372,15 +513,15 @@ impl<'a> ThresholdSolver<'a> {
 
     /// Everyone folds to `seat`, who takes the pot (`qG.b(int,int)`).
     fn uncontested(&self, player: usize, seat: usize) -> f64 {
-        self.end.one[seat][player][0]
+        self.end.one(seat).player(player)[0]
     }
 
     fn two_way(&self, player: usize, i: usize, jj: usize) -> f64 {
-        self.tables.pair.equity(self.push[i], self.call[i][jj], &self.end.two[i][jj][player])
+        self.tables.pair.equity(self.push[i], self.call[i][jj], self.end.two(i, jj).player(player))
     }
 
     fn three_way(&self, player: usize, i: usize, jj: usize, kk: usize) -> f64 {
-        self.tables.triple.equity(self.push[i], self.call[i][jj], self.over[i][jj][kk], &self.end.three[i][jj][kk][player])
+        self.tables.triple.equity(self.push[i], self.call[i][jj], self.over[i][jj][kk], self.end.three(i, jj, kk).player(player))
     }
 
     fn push_frequency(&self, seat: usize) -> f64 {
@@ -418,30 +559,11 @@ impl<'a> ThresholdSolver<'a> {
     /// to the last bit: values of the action after a push or a call are remembered while the
     /// thresholds they depend on stay the same (`push_memo`, `call_memo`), the chains of
     /// "this player calls with probability q, else the next one" are walked from their end in a
-    /// loop instead of a recursion (the same operations on the same numbers), and the equities
-    /// of the end states sit in flat arrays (`two_flat`, `three_flat`).
+    /// loop instead of a recursion (the same operations on the same numbers).
     fn with_memo(mut self) -> Self {
         let n = self.n;
         self.push_memo = vec![std::cell::Cell::new((0, 0.0)); n * n * 169];
         self.call_memo = vec![std::cell::Cell::new((0, 0.0)); n * n * n * CALL_SLOTS];
-        self.two_flat = vec![0.0; n * n * n * 3];
-        self.three_base = vec![usize::MAX; n * n * n];
-        let mut three = Vec::new();
-        for i in 0..n {
-            for jj in 0..self.end.two[i].len() {
-                for player in 0..n {
-                    let e = &self.end.two[i][jj][player];
-                    self.two_flat[((i * n + jj) * n + player) * 3..][..3].copy_from_slice(&e[..3]);
-                }
-                for kk in 0..self.end.three[i][jj].len() {
-                    self.three_base[(i * n + jj) * n + kk] = three.len();
-                    for player in 0..n {
-                        three.extend_from_slice(&self.end.three[i][jj][kk][player][..13]);
-                    }
-                }
-            }
-        }
-        self.three_flat = three;
         self.fast = true;
         self
     }
@@ -455,7 +577,7 @@ impl<'a> ThresholdSolver<'a> {
         // `two_way`.
         let (a, b) = (push as usize, call as usize);
         let (row, map) = if a < b { (PairTable::index(b, a), [0, 2, 1]) } else { (PairTable::index(a, b), [0, 1, 2]) };
-        let e = &self.two_flat[((i * n + jj) * n + player) * 3..][..3];
+        let e = self.end.outcomes_of(self.end.two[i * n + jj], player, 3);
         let mut sum = 0.0;
         for k in 0..3 {
             sum += pair.data[row + map[k]] * e[k];
@@ -463,21 +585,19 @@ impl<'a> ThresholdSolver<'a> {
         let mut acc = sum / pair.data[row + 3];
         let both = pair.data[row + 3];
         let triple = &self.tables.triple.data;
+        let over = &self.over[i][jj];
+        let ends = &self.end.three[(i * n + jj) * n..];
         for k in (j + skip + 1..n).rev() {
             let kk = k - j - 1;
-            let ([x, y, z], map) = preflop3::sorted(a, b, self.over[i][jj][kk] as usize);
-            let row = TripleTable::index(x, y, z);
-            let total = triple[row + 13];
+            let ([x, y, z], perm) = preflop3::sorted_id(a, b, over[kk] as usize);
+            let row: &[f64; 14] = triple[TripleTable::index(x, y, z)..][..14].try_into().unwrap();
+            let total = row[13];
             // `overcall_frequency`.
             let q = total / both;
             if q > 0.0 {
                 // `three_way`.
-                let e = &self.three_flat[self.three_base[(i * n + jj) * n + kk] + player * 13..][..13];
-                let mut sum = 0.0;
-                for m in 0..13 {
-                    sum += triple[row + map[m]] * e[m];
-                }
-                acc = sum / total * q + acc * (1.0 - q);
+                let e = self.end.outcomes_of(ends[kk], player, 13).try_into().unwrap();
+                acc = three_way_sum(row, perm, e) / total * q + acc * (1.0 - q);
             }
         }
         acc
@@ -490,17 +610,13 @@ impl<'a> ThresholdSolver<'a> {
         let (a, b) = (self.push[i] as usize, self.call[i][jj] as usize);
         let both = self.tables.pair.data[if a < b { PairTable::index(b, a) } else { PairTable::index(a, b) } + 3];
         let triple = &self.tables.triple.data;
-        let ([x, y, z], map) = preflop3::sorted(a, b, self.over[i][jj][kk] as usize);
-        let row = TripleTable::index(x, y, z);
-        let total = triple[row + 13];
+        let ([x, y, z], perm) = preflop3::sorted_id(a, b, self.over[i][jj][kk] as usize);
+        let row: &[f64; 14] = triple[TripleTable::index(x, y, z)..][..14].try_into().unwrap();
+        let total = row[13];
         let q = total / both;
         if q > 0.0 {
-            let e = &self.three_flat[self.three_base[(i * n + jj) * n + kk] + player * 13..][..13];
-            let mut sum = 0.0;
-            for m in 0..13 {
-                sum += triple[row + map[m]] * e[m];
-            }
-            sum / total * q + folded * (1.0 - q)
+            let e = self.end.outcomes_of(self.end.three[(i * n + jj) * n + kk], player, 13).try_into().unwrap();
+            three_way_sum(row, perm, e) / total * q + folded * (1.0 - q)
         } else {
             folded
         }
@@ -900,13 +1016,10 @@ impl Calculator {
         for (values, (stacks, bounty)) in icm.iter_mut().zip(&icm_pools) {
             add_bounty_pool(values, stacks, bounty.as_ref());
         }
-        let mut end = EndEquities {
-            one: Vec::new(),
-            two: (0..n).map(|_| Vec::new()).collect(),
-            three: (0..n).map(|i| (i + 1..n).map(|_| Vec::new()).collect()).collect(),
-        };
+        let mut end = EndEquities::new(n);
         for (set, row) in sets.iter().zip(settled) {
-            let mut by_player = vec![vec![0.0; row.len()]; n];
+            let outcomes = row.len();
+            let block = end.add(set, outcomes);
             for (outcome, (mut out, next, value)) in row.into_iter().enumerate() {
                 let survivors = match &value {
                     Next::Value(v) => v,
@@ -914,14 +1027,8 @@ impl Calculator {
                 };
                 settle_finish(&mut out, &next, survivors);
                 for (p, e) in out.into_iter().enumerate() {
-                    by_player[p][outcome] = e;
+                    block[p * outcomes + outcome] = e;
                 }
-            }
-            match set[..] {
-                [_] => end.one.push(by_player),
-                [i, _] => end.two[i].push(by_player),
-                [i, j, _] => end.three[i][j - i - 1].push(by_player),
-                _ => unreachable!(),
             }
         }
         Ok(end)
@@ -966,18 +1073,13 @@ impl Calculator {
             });
             results.extend(slots.into_iter().map(|slot| slot.into_inner().unwrap()));
         }
-        let mut end = EndEquities {
-            one: Vec::new(),
-            two: (0..n).map(|_| Vec::new()).collect(),
-            three: (0..n).map(|i| (i + 1..n).map(|_| Vec::new()).collect()).collect(),
-        };
+        let mut end = EndEquities::new(n);
         for (set, result) in sets.iter().zip(results) {
             let equity = result.expect("every set was computed")?;
-            match set[..] {
-                [_] => end.one.push(equity),
-                [i, _] => end.two[i].push(equity),
-                [i, j, _] => end.three[i][j - i - 1].push(equity),
-                _ => unreachable!(),
+            let outcomes = equity.first().map_or(0, Vec::len);
+            let block = end.add(set, outcomes);
+            for (p, row) in equity.iter().enumerate() {
+                block[p * outcomes..(p + 1) * outcomes].copy_from_slice(row);
             }
         }
         Ok(end)
@@ -1290,6 +1392,75 @@ mod tests {
         // Symmetric ranges split three ways.
         let third = t.triple.equity(40, 40, 40, &[1.0 / 3.0, 0.5, 0.5, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]);
         assert!((third - 1.0 / 3.0).abs() < 1e-9, "{third}");
+    }
+
+    /// The table as it was built before the outcomes were split over threads: one pass, all 13
+    /// outcomes of a cell together.
+    fn triple_reference(results: &preflop3::Table) -> Vec<f64> {
+        let order = ranking();
+        let mut data = vec![0.0; TripleTable::index(N, 0, 0)];
+        let mut current = vec![[0.0f64; 13]; N * N];
+        let mut previous = vec![[0.0f64; 13]; N * N];
+        for a in 0..N {
+            std::mem::swap(&mut current, &mut previous);
+            for b in 0..N {
+                let mut run = [0.0f64; 13];
+                for c in 0..N {
+                    let r = results.results(order[a], order[b], order[c]);
+                    for k in 0..13 {
+                        if !r[k].is_nan() {
+                            run[k] += r[k];
+                        }
+                    }
+                    let mut cell = run;
+                    if a > 0 {
+                        for k in 0..13 {
+                            cell[k] += previous[b * N + c][k];
+                        }
+                    }
+                    if b > 0 {
+                        for k in 0..13 {
+                            cell[k] += current[(b - 1) * N + c][k];
+                        }
+                    }
+                    if a > 0 && b > 0 {
+                        for k in 0..13 {
+                            cell[k] -= previous[(b - 1) * N + c][k];
+                        }
+                    }
+                    current[b * N + c] = cell;
+                    if a >= b && b >= c {
+                        let i = TripleTable::index(a, b, c);
+                        let mut total = 0.0;
+                        for k in 0..13 {
+                            data[i + k] = cell[k];
+                            total += data[i + k];
+                        }
+                        data[i + 13] = total;
+                    }
+                }
+            }
+        }
+        data
+    }
+
+    /// The triple table built in two steps, on any number of threads, is the one-pass table, bit
+    /// for bit, from HRC's numbers and from theta's own (every entry of both).
+    #[test]
+    fn triple_table_matches_one_pass() {
+        for hrc in [true, false] {
+            let Ok(results) = preflop3::load(hrc) else {
+                eprintln!("3wh.dat not available; skipping");
+                return;
+            };
+            let reference = triple_reference(&results);
+            for threads in [1, 3, 11] {
+                let built = TripleTable::build_on(&results, threads);
+                assert_eq!(built.data.len(), reference.len());
+                let same = built.data.iter().zip(&reference).all(|(a, b)| a.to_bits() == b.to_bits());
+                assert!(same, "hrc {hrc}, {threads} threads");
+            }
+        }
     }
 
     /// A stopped calculator gives up instead of simulating the next hands.
