@@ -24,6 +24,10 @@ The master solver project (README.md). Part of the ~/Code monorepo: commit only 
   cores (rayon threads per job = cores / jobs) and the RAM (budget per job; compress or shrink rather than swap).
   Release builds only. Measure before and after any speed change and log it in results/. theta's own engine: parallel
   (rayon) from the start, memory budgeted, and a GPU (Metal) path for the heavy CFR loops is a goal, not an afterthought.
+- **Share memory between CPU and GPU whenever possible** (Kevin's rule 2026-12-14): Apple silicon has unified memory, so
+  GPU paths use shared-storage buffers over the CPU's data (no duplicated solver state); copy only where the API forces it.
+- **GPU or batching changes ship only when they are correct and measurably better** (Kevin 2026-12-14): agreement tests vs
+  the CPU path, before/after medians; `auto` picks the GPU only where it measured faster.
 
 ## Documentation (Kevin's rule 2026-12-14)
 
