@@ -127,6 +127,14 @@ impl Table {
         (&self.results[idx..idx + OUTCOMES], perm)
     }
 
+    /// [`Self::row`] with the renumbering by its number in [`PERMS`].
+    #[inline]
+    pub fn row_id(&self, h1: usize, h2: usize, h3: usize) -> (&[f64; 13], usize) {
+        let ([a, b, c], id) = sorted_id(h1, h2, h3);
+        let idx = block(a) + pair(b, c);
+        (self.results[idx..idx + OUTCOMES].try_into().unwrap(), id)
+    }
+
     /// Probability that the three classes are dealt together.
     pub fn frequency(&self, h1: usize, h2: usize, h3: usize) -> f64 {
         let (idx, _) = Self::locate(h1, h2, h3);

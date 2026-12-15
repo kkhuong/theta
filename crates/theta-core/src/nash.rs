@@ -1253,48 +1253,103 @@ enum Task {
     Triple(TripleTask),
 }
 
-impl Task {
-    fn compute(&mut self, table: &preflop3::Table) {
-        match self {
-            Task::Table(t) => {
-                let changed: Vec<usize> = (0..N).filter(|&h| t.delta[h] != 0.0).collect();
-                let present: Vec<usize> = (0..N).filter(|&h| t.other[h] != 0.0).collect();
-                t.out = vec![[0.0; 13]; N];
-                for (x, out) in t.out.iter_mut().enumerate() {
-                    for &a in &changed {
-                        for &b in &present {
-                            table.add_results(a, x, b, out, t.delta[a] * t.other[b]);
-                        }
+/// Rows `x0..x0 + out.len()` of a [`TableTask`]: `out[x][outcome]` = sum over the changing
+/// player's classes `a` (outer) and the other player's classes `b` (inner) of
+/// `delta[a] * other[b] * results(a, x, b)[outcome]`: the additions of
+/// `preflop3::Table::add_results` in the same order, with the 13 sums kept in registers and the
+/// renumbering of each triple's outcomes a constant of the code (one copy per renumbering).
+fn table_rows(delta: &[f64], other: &[f64], x0: usize, out: &mut [[f64; 13]], table: &preflop3::Table) {
+    let changed: Vec<(usize, f64)> = (0..N).filter(|&h| delta[h] != 0.0).map(|h| (h, delta[h])).collect();
+    let present: Vec<(usize, f64)> = (0..N).filter(|&h| other[h] != 0.0).map(|h| (h, other[h])).collect();
+    #[inline(always)]
+    fn add<const P: usize>(acc: &mut [f64; 13], row: &[f64; 13], w: f64) {
+        let map = &preflop3::PERMS[P];
+        for i in 0..13 {
+            acc[i] += w * row[map[i]];
+        }
+    }
+    for (dx, out) in out.iter_mut().enumerate() {
+        let x = x0 + dx;
+        let mut acc = [0.0f64; 13];
+        for &(a, da) in &changed {
+            for &(b, ob) in &present {
+                let w = da * ob;
+                if w != 0.0 {
+                    let (row, perm) = table.row_id(a, x, b);
+                    match perm {
+                        0 => add::<0>(&mut acc, row, w),
+                        1 => add::<1>(&mut acc, row, w),
+                        2 => add::<2>(&mut acc, row, w),
+                        3 => add::<3>(&mut acc, row, w),
+                        4 => add::<4>(&mut acc, row, w),
+                        _ => add::<5>(&mut acc, row, w),
                     }
                 }
             }
-            Task::Triple(t) => {
-                let frequency = three_way_frequency().expect("three-way table was loaded when the task was created");
-                t.weight_c = vec![0.0; N];
-                t.weight_d = vec![0.0; N];
-                t.total = 0.0;
-                triple_changes(&t.delta, &t.reach_c, &t.reach_d, &mut t.weight_c, &mut t.weight_d, &mut t.total, frequency);
-            }
         }
+        *out = acc;
     }
 }
 
-/// Computes the tasks on [`crate::resources::threads`] threads; each task is independent, so the result
-/// does not depend on the number of threads.
+impl TripleTask {
+    fn compute(&mut self) {
+        let frequency = three_way_frequency().expect("three-way table was loaded when the task was created");
+        self.weight_c = vec![0.0; N];
+        self.weight_d = vec![0.0; N];
+        self.total = 0.0;
+        triple_changes(&self.delta, &self.reach_c, &self.reach_d, &mut self.weight_c, &mut self.weight_d, &mut self.total, frequency);
+    }
+}
+
+/// Rows of a table task given out per piece of work.
+const TABLE_ROWS: usize = 13;
+
+/// Computes the tasks on [`crate::resources::threads`] threads. Each task is independent, and so
+/// is each row of a table task, which is cut into pieces of [`TABLE_ROWS`] rows so that the
+/// threads finish together; every number is computed by the same code from the same inputs, so
+/// the result does not depend on the number of threads.
 fn run_tasks(tasks: &mut [Task], table: &preflop3::Table) {
-    let threads = crate::resources::threads_for(crate::tuning::Workload::Nash).min(tasks.len());
+    enum Work<'a> {
+        Rows { delta: &'a [f64], other: &'a [f64], x0: usize, out: &'a mut [[f64; 13]] },
+        Triple(&'a mut TripleTask),
+    }
+    impl Work<'_> {
+        fn run(&mut self, table: &preflop3::Table) {
+            match self {
+                Work::Rows { delta, other, x0, out } => table_rows(delta, other, *x0, out, table),
+                Work::Triple(t) => t.compute(),
+            }
+        }
+    }
+    // The triple tasks (one long sequential sum each) first, then the rows.
+    let mut work: Vec<Work> = Vec::new();
+    let mut rows: Vec<Work> = Vec::new();
+    for task in tasks.iter_mut() {
+        match task {
+            Task::Table(t) => {
+                t.out = vec![[0.0; 13]; N];
+                let TableTask { delta, other, out, .. } = t;
+                for (c, chunk) in out.chunks_mut(TABLE_ROWS).enumerate() {
+                    rows.push(Work::Rows { delta, other, x0: c * TABLE_ROWS, out: chunk });
+                }
+            }
+            Task::Triple(t) => work.push(Work::Triple(t)),
+        }
+    }
+    work.append(&mut rows);
+    let threads = crate::resources::threads_for(crate::tuning::Workload::Nash).min(work.len());
     if threads <= 1 {
-        tasks.iter_mut().for_each(|t| t.compute(table));
+        work.iter_mut().for_each(|w| w.run(table));
         return;
     }
     let next = AtomicUsize::new(0);
-    let slots: Vec<Mutex<&mut Task>> = tasks.iter_mut().map(Mutex::new).collect();
+    let slots: Vec<Mutex<Work>> = work.into_iter().map(Mutex::new).collect();
     std::thread::scope(|scope| {
         for _ in 0..threads {
             scope.spawn(|| {
                 crate::resources::as_worker(|| loop {
                     let Some(slot) = slots.get(next.fetch_add(1, Ordering::Relaxed)) else { break };
-                    slot.lock().unwrap().compute(table);
+                    slot.lock().unwrap().run(table);
                 })
             });
         }
