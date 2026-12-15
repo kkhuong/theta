@@ -23,6 +23,30 @@ const P231: [usize; 13] = [0, 2, 10, 7, 9, 12, 3, 6, 5, 11, 1, 4, 8];
 const P312: [usize; 13] = [0, 10, 1, 6, 11, 8, 7, 3, 12, 4, 2, 9, 5];
 const P321: [usize; 13] = [0, 10, 2, 7, 12, 9, 6, 3, 11, 5, 1, 8, 4];
 
+/// The six renumberings by number, for [`sorted_id`].
+pub const PERMS: [[usize; 13]; 6] = [P123, P132, P213, P231, P312, P321];
+
+/// [`sorted`] with the renumbering given by its number in [`PERMS`], so that a caller can pick
+/// code specialised to each renumbering (constant offsets instead of a table of them).
+#[inline]
+pub fn sorted_id(h1: usize, h2: usize, h3: usize) -> ([usize; 3], usize) {
+    if h1 >= h2 {
+        if h2 >= h3 {
+            ([h1, h2, h3], 0)
+        } else if h1 >= h3 {
+            ([h1, h3, h2], 1)
+        } else {
+            ([h3, h1, h2], 4)
+        }
+    } else if h2 < h3 {
+        ([h3, h2, h1], 5)
+    } else if h1 < h3 {
+        ([h2, h3, h1], 3)
+    } else {
+        ([h2, h1, h3], 2)
+    }
+}
+
 /// Seat orders used by the solver when it reorders a result.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Order {
@@ -95,6 +119,22 @@ impl Table {
         std::array::from_fn(|i| self.results[idx + perm[i]])
     }
 
+    /// The 13 stored numbers of a triple (in its sorted order) and the renumbering for the seat
+    /// order given: `results(h1, h2, h3)[i] == row[perm[i]]`.
+    #[inline]
+    pub fn row(&self, h1: usize, h2: usize, h3: usize) -> (&[f64], &'static [usize; 13]) {
+        let (idx, perm) = Self::locate(h1, h2, h3);
+        (&self.results[idx..idx + OUTCOMES], perm)
+    }
+
+    /// [`Self::row`] with the renumbering by its number in [`PERMS`].
+    #[inline]
+    pub fn row_id(&self, h1: usize, h2: usize, h3: usize) -> (&[f64; 13], usize) {
+        let ([a, b, c], id) = sorted_id(h1, h2, h3);
+        let idx = block(a) + pair(b, c);
+        (self.results[idx..idx + OUTCOMES].try_into().unwrap(), id)
+    }
+
     /// Probability that the three classes are dealt together.
     pub fn frequency(&self, h1: usize, h2: usize, h3: usize) -> f64 {
         let (idx, _) = Self::locate(h1, h2, h3);
@@ -117,7 +157,7 @@ impl Table {
 /// The table in one of two forms: `hrc` for HRC's own doubles, else theta's `count / total`
 /// (see [`crate::native::equity`]). Looked for in each data directory as theta's `3wh.tdat`, then
 /// HRC's `3wh.dat`; then the theta file built into the program.
-fn load(hrc: bool) -> Result<Table, String> {
+pub(crate) fn load(hrc: bool) -> Result<Table, String> {
     let dirs = crate::native::data_dirs();
     let expected = block(crate::hands::NUM_CLASSES);
     let checked = |results: Vec<f64>, what: &str| {
@@ -128,7 +168,7 @@ fn load(hrc: bool) -> Result<Table, String> {
         }
     };
     let counts = |bytes: &[u8], what: &str| {
-        crate::native::equity::Counts::from_bytes(bytes).map_err(|e| format!("{what}: {e}")).and_then(|c| checked(c.doubles(hrc), what))
+        crate::native::equity::table_doubles(bytes, hrc).map_err(|e| format!("{what}: {e}")).and_then(|d| checked(d, what))
     };
     for dir in &dirs {
         let path = dir.join("3wh.tdat");
@@ -181,6 +221,20 @@ pub fn loaded_bytes() -> usize {
 mod tests {
     use super::*;
     use crate::hands::class_index;
+
+    #[test]
+    fn sorted_id_is_sorted() {
+        for a in 0..6 {
+            for b in 0..6 {
+                for c in 0..6 {
+                    let (s, map) = sorted(a, b, c);
+                    let (t, id) = sorted_id(a, b, c);
+                    assert_eq!(s, t);
+                    assert_eq!(map, &PERMS[id]);
+                }
+            }
+        }
+    }
 
     #[test]
     fn frequencies_and_symmetry() {

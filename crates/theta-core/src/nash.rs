@@ -711,6 +711,63 @@ fn triple_changes(
     total: &mut f64,
     frequency: &[Vec<f64>],
 ) {
+    // For each `a` and each pair `x >= y`: `w = delta[a] * frequency(a, x, y)`, then
+    //   weight_c[x] += w * reach_d[y]; weight_d[y] += w * reach_c[x]; total += w * reach_c[x] * reach_d[y];
+    // and for `x != y` the same with `x` and `y` swapped. Each entry and the total get their
+    // additions in that order; `weight_c[x]` and `weight_d[x]` are kept in registers while `x` is
+    // the first of the pair (no other update of them comes in between), so the only chain of
+    // dependent additions left is the total's.
+    let (reach_c, reach_d) = (&reach_c[..N], &reach_d[..N]);
+    let (weight_c, weight_d) = (&mut weight_c[..N], &mut weight_d[..N]);
+    let mut sum = *total;
+    for a in 0..N {
+        let da = delta[a];
+        if da == 0.0 {
+            continue;
+        }
+        let row = &frequency[a][..N * (N + 1) / 2];
+        let mut i = 0;
+        for x in 0..N {
+            let (rcx, rdx) = (reach_c[x], reach_d[x]);
+            let (mut wcx, mut wdx) = (weight_c[x], weight_d[x]);
+            for y in 0..x {
+                let (rcy, rdy) = (reach_c[y], reach_d[y]);
+                if rcx > 0.0 || rdy > 0.0 || rcy > 0.0 || rdx > 0.0 {
+                    let w = da * row[i + y];
+                    wcx += w * rdy;
+                    weight_d[y] += w * rcx;
+                    sum += w * rcx * rdy;
+                    weight_c[y] += w * rdx;
+                    wdx += w * rcy;
+                    sum += w * rcy * rdx;
+                }
+            }
+            i += x;
+            if rcx > 0.0 || rdx > 0.0 {
+                let w = da * row[i];
+                wcx += w * rdx;
+                wdx += w * rcx;
+                sum += w * rcx * rdx;
+            }
+            i += 1;
+            weight_c[x] = wcx;
+            weight_d[x] = wdx;
+        }
+    }
+    *total = sum;
+}
+
+/// [`triple_changes`] as it was written first (`rd.a(ru)`), for the tests.
+#[cfg(test)]
+fn triple_changes_reference(
+    delta: &[f64],
+    reach_c: &[f64],
+    reach_d: &[f64],
+    weight_c: &mut [f64],
+    weight_d: &mut [f64],
+    total: &mut f64,
+    frequency: &[Vec<f64>],
+) {
     for a in 0..N {
         if delta[a] == 0.0 {
             continue;
@@ -1253,48 +1310,104 @@ enum Task {
     Triple(TripleTask),
 }
 
-impl Task {
-    fn compute(&mut self, table: &preflop3::Table) {
-        match self {
-            Task::Table(t) => {
-                let changed: Vec<usize> = (0..N).filter(|&h| t.delta[h] != 0.0).collect();
-                let present: Vec<usize> = (0..N).filter(|&h| t.other[h] != 0.0).collect();
-                t.out = vec![[0.0; 13]; N];
-                for (x, out) in t.out.iter_mut().enumerate() {
-                    for &a in &changed {
-                        for &b in &present {
-                            table.add_results(a, x, b, out, t.delta[a] * t.other[b]);
-                        }
+/// Rows `x0..x0 + out.len()` of a [`TableTask`]: `out[x][outcome]` = sum over the changing
+/// player's classes `a` (outer) and the other player's classes `b` (inner) of
+/// `delta[a] * other[b] * results(a, x, b)[outcome]`: the additions of
+/// `preflop3::Table::add_results` in the same order, with the 13 sums kept in registers and the
+/// renumbering of each triple's outcomes a constant of the code (one copy per renumbering).
+fn table_rows(delta: &[f64], other: &[f64], x0: usize, out: &mut [[f64; 13]], table: &preflop3::Table) {
+    let changed: Vec<(usize, f64)> = (0..N).filter(|&h| delta[h] != 0.0).map(|h| (h, delta[h])).collect();
+    let present: Vec<(usize, f64)> = (0..N).filter(|&h| other[h] != 0.0).map(|h| (h, other[h])).collect();
+    #[inline(always)]
+    fn add<const P: usize>(acc: &mut [f64; 13], row: &[f64; 13], w: f64) {
+        let map = &preflop3::PERMS[P];
+        for i in 0..13 {
+            acc[i] += w * row[map[i]];
+        }
+    }
+    for (dx, out) in out.iter_mut().enumerate() {
+        let x = x0 + dx;
+        let mut acc = [0.0f64; 13];
+        for &(a, da) in &changed {
+            for &(b, ob) in &present {
+                let w = da * ob;
+                if w != 0.0 {
+                    let (row, perm) = table.row_id(a, x, b);
+                    match perm {
+                        0 => add::<0>(&mut acc, row, w),
+                        1 => add::<1>(&mut acc, row, w),
+                        2 => add::<2>(&mut acc, row, w),
+                        3 => add::<3>(&mut acc, row, w),
+                        4 => add::<4>(&mut acc, row, w),
+                        _ => add::<5>(&mut acc, row, w),
                     }
                 }
             }
-            Task::Triple(t) => {
-                let frequency = three_way_frequency().expect("three-way table was loaded when the task was created");
-                t.weight_c = vec![0.0; N];
-                t.weight_d = vec![0.0; N];
-                t.total = 0.0;
-                triple_changes(&t.delta, &t.reach_c, &t.reach_d, &mut t.weight_c, &mut t.weight_d, &mut t.total, frequency);
-            }
         }
+        *out = acc;
     }
 }
 
-/// Computes the tasks on [`crate::resources::threads`] threads; each task is independent, so the result
-/// does not depend on the number of threads.
+impl TripleTask {
+    fn compute(&mut self) {
+        let frequency = three_way_frequency().expect("three-way table was loaded when the task was created");
+        self.weight_c = vec![0.0; N];
+        self.weight_d = vec![0.0; N];
+        self.total = 0.0;
+        triple_changes(&self.delta, &self.reach_c, &self.reach_d, &mut self.weight_c, &mut self.weight_d, &mut self.total, frequency);
+    }
+}
+
+/// Rows of a table task given out per piece of work: the whole task. Pieces of 13 rows (so that
+/// the threads would finish together) were measured on the 6-max nash benchmark and were not
+/// faster (results/pre_perf_2026-12-15/README.md).
+const TABLE_ROWS: usize = N;
+
+/// Computes the tasks on [`crate::resources::threads`] threads. Each task is independent (and so
+/// is each row of a table task); every number is computed by the same code from the same inputs,
+/// so the result does not depend on the number of threads.
 fn run_tasks(tasks: &mut [Task], table: &preflop3::Table) {
-    let threads = crate::resources::threads_for(crate::tuning::Workload::Nash).min(tasks.len());
+    enum Work<'a> {
+        Rows { delta: &'a [f64], other: &'a [f64], x0: usize, out: &'a mut [[f64; 13]] },
+        Triple(&'a mut TripleTask),
+    }
+    impl Work<'_> {
+        fn run(&mut self, table: &preflop3::Table) {
+            match self {
+                Work::Rows { delta, other, x0, out } => table_rows(delta, other, *x0, out, table),
+                Work::Triple(t) => t.compute(),
+            }
+        }
+    }
+    // The triple tasks (one long sequential sum each) first, then the rows.
+    let mut work: Vec<Work> = Vec::new();
+    let mut rows: Vec<Work> = Vec::new();
+    for task in tasks.iter_mut() {
+        match task {
+            Task::Table(t) => {
+                t.out = vec![[0.0; 13]; N];
+                let TableTask { delta, other, out, .. } = t;
+                for (c, chunk) in out.chunks_mut(TABLE_ROWS).enumerate() {
+                    rows.push(Work::Rows { delta, other, x0: c * TABLE_ROWS, out: chunk });
+                }
+            }
+            Task::Triple(t) => work.push(Work::Triple(t)),
+        }
+    }
+    work.append(&mut rows);
+    let threads = crate::resources::threads_for(crate::tuning::Workload::Nash).min(work.len());
     if threads <= 1 {
-        tasks.iter_mut().for_each(|t| t.compute(table));
+        work.iter_mut().for_each(|w| w.run(table));
         return;
     }
     let next = AtomicUsize::new(0);
-    let slots: Vec<Mutex<&mut Task>> = tasks.iter_mut().map(Mutex::new).collect();
+    let slots: Vec<Mutex<Work>> = work.into_iter().map(Mutex::new).collect();
     std::thread::scope(|scope| {
         for _ in 0..threads {
             scope.spawn(|| {
                 crate::resources::as_worker(|| loop {
                     let Some(slot) = slots.get(next.fetch_add(1, Ordering::Relaxed)) else { break };
-                    slot.lock().unwrap().compute(table);
+                    slot.lock().unwrap().run(table);
                 })
             });
         }
@@ -2461,4 +2574,77 @@ fn build(
     let NodeKind::Decision(d) = &mut nodes[index].kind else { unreachable!() };
     d.children = child_indices;
     Ok(index)
+}
+
+#[cfg(test)]
+mod kernel_tests {
+    use super::*;
+
+    /// A small deterministic generator for the test inputs.
+    fn numbers(seed: u64, len: usize, zeros: f64) -> Vec<f64> {
+        let mut state = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
+        (0..len)
+            .map(|_| {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                let u = (state >> 11) as f64 / (1u64 << 53) as f64;
+                if u < zeros {
+                    0.0
+                } else {
+                    u
+                }
+            })
+            .collect()
+    }
+
+    /// [`triple_changes`] gives the first version's numbers to the last bit: sparse and dense
+    /// reaches, deltas of both signs, weights that start non-zero.
+    #[test]
+    fn triple_changes_match_reference() {
+        let Ok(frequency) = three_way_frequency() else {
+            eprintln!("3wh.dat not available; skipping");
+            return;
+        };
+        for (case, zeros) in [0.0, 0.3, 0.9, 0.99].into_iter().enumerate() {
+            let seed = case as u64 * 10;
+            let delta: Vec<f64> = numbers(seed + 1, N, zeros).iter().enumerate().map(|(i, v)| if i % 3 == 0 { -v } else { *v }).collect();
+            let reach_c = numbers(seed + 2, N, zeros);
+            let reach_d = numbers(seed + 3, N, zeros);
+            let start_c = numbers(seed + 4, N, 0.0);
+            let start_d = numbers(seed + 5, N, 0.0);
+            let (mut wc, mut wd, mut total) = (start_c.clone(), start_d.clone(), 0.25);
+            triple_changes(&delta, &reach_c, &reach_d, &mut wc, &mut wd, &mut total, frequency);
+            let (mut rc, mut rd, mut rtotal) = (start_c, start_d, 0.25);
+            triple_changes_reference(&delta, &reach_c, &reach_d, &mut rc, &mut rd, &mut rtotal, frequency);
+            assert_eq!(total.to_bits(), rtotal.to_bits(), "total, zeros {zeros}");
+            assert!(wc.iter().zip(&rc).all(|(a, b)| a.to_bits() == b.to_bits()), "weight_c, zeros {zeros}");
+            assert!(wd.iter().zip(&rd).all(|(a, b)| a.to_bits() == b.to_bits()), "weight_d, zeros {zeros}");
+        }
+    }
+
+    /// The rows of a table task as `preflop3::Table::add_results` adds them up, to the last bit.
+    #[test]
+    fn table_rows_match_add_results() {
+        let Ok(table) = preflop3::table() else {
+            eprintln!("3wh.dat not available; skipping");
+            return;
+        };
+        for (case, zeros) in [0.0, 0.5, 0.95].into_iter().enumerate() {
+            let seed = 100 + case as u64 * 10;
+            let delta: Vec<f64> = numbers(seed + 1, N, zeros).iter().enumerate().map(|(i, v)| if i % 2 == 0 { -v } else { *v }).collect();
+            let other = numbers(seed + 2, N, zeros);
+            let mut got = vec![[0.0f64; 13]; N];
+            table_rows(&delta, &other, 0, &mut got, table);
+            for x in 0..N {
+                let mut want = [0.0f64; 13];
+                for a in (0..N).filter(|&a| delta[a] != 0.0) {
+                    for b in (0..N).filter(|&b| other[b] != 0.0) {
+                        table.add_results(a, x, b, &mut want, delta[a] * other[b]);
+                    }
+                }
+                assert!(want.iter().zip(&got[x]).all(|(a, b)| a.to_bits() == b.to_bits()), "row {x}, zeros {zeros}");
+            }
+        }
+    }
 }

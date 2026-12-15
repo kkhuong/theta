@@ -195,15 +195,26 @@ fn lanes_knob() -> usize {
 }
 
 /// `L` nodes of a field side by side (see [`Field::on_with`]).
+///
+/// Only the coefficients `O_b` with a prize at some place `a + b + 1` (`a < MAX_TABLE`) are
+/// worked out: `b` below the last paid place. Each step of the product makes coefficient `r` from
+/// coefficients `r` and `r - 1` only, so the lower ones come out exactly as with the whole
+/// polynomial, and the ones left out would only add `0 * O_b` (= +0) at the end of each `W[a]`'s
+/// sum, which changes no sum. With 1000 players at other tables and 27 places paid that is
+/// 27 coefficients per player instead of up to 1000: the same numbers to the last bit
+/// (`field_lanes_match_one_node_at_a_time` compares with the whole polynomial).
 fn field_lanes<const L: usize>(norm: &[f64], payouts: &[f64], part: &[(f64, f64)], out: &mut [f64]) {
     let prize = |place0: usize| payouts.get(place0).copied().unwrap_or(0.0);
     let t: [f64; L] = std::array::from_fn(|l| part.get(l).unwrap_or(&part[0]).0);
-    let mut o = vec![[0.0f64; L]; norm.len() + 1];
+    // Coefficients up to the last paid place (0-based) are needed.
+    let paid = payouts.iter().rposition(|&v| v != 0.0).map_or(1, |last| last + 1);
+    let kept = (norm.len() + 1).min(paid);
+    let mut o = vec![[0.0f64; L]; kept];
     o[0] = [1.0; L];
     for (len, &s) in norm.iter().enumerate() {
         let q: [f64; L] = std::array::from_fn(|l| (-s * t[l]).exp());
         let p: [f64; L] = std::array::from_fn(|l| -(-s * t[l]).exp_m1());
-        for r in (1..=len + 1).rev() {
+        for r in (1..=(len + 1).min(kept - 1)).rev() {
             let (lower, upper) = o.split_at_mut(r);
             let (down, cell) = (&lower[r - 1], &mut upper[0]);
             for l in 0..L {
@@ -461,15 +472,21 @@ mod tests {
     #[test]
     fn field_lanes_match_one_node_at_a_time() {
         let others: Vec<f64> = (0..333).map(|i| 8_000.0 + 613.0 * (i % 37) as f64).collect();
-        let payouts: Vec<f64> = (0..60).map(|i| 1000.0 / (1.0 + i as f64)).collect();
         let nodes = nodes(step(342));
-        let b = Field::on_with(&payouts, &others, 40_000.0, nodes.clone(), true);
-        // Every lane width and thread count of the tuning knobs (deicm.lanes, threads.icm).
-        for (knob, value) in [("deicm.lanes", 4), ("deicm.lanes", 2), ("deicm.lanes", 8), ("threads.icm", 1), ("threads.icm", 3)] {
-            let a = crate::tuning::with_override(knob, serde_json::json!(value), || {
-                Field::on_with(&payouts, &others, 40_000.0, nodes.clone(), false)
-            });
-            assert!(a.w.iter().zip(&b.w).all(|(x, y)| x.to_bits() == y.to_bits()), "{knob} {value}");
+        // Paid places: fewer than the field (the lanes then keep only the paid coefficients),
+        // with zeros after and between them, and more places than players.
+        let few: Vec<f64> = (0..342).map(|i| if i < 27 { 2_000.0 / (1.0 + 0.3 * i as f64) } else { 0.0 }).collect();
+        let gap: Vec<f64> = vec![100.0, 50.0, 0.0, 20.0, 0.0, 0.0];
+        let many: Vec<f64> = (0..400).map(|i| 1000.0 / (1.0 + i as f64)).collect();
+        for payouts in [(0..60).map(|i| 1000.0 / (1.0 + i as f64)).collect::<Vec<f64>>(), few, gap, many, vec![0.0; 3]] {
+            let b = Field::on_with(&payouts, &others, 40_000.0, nodes.clone(), true);
+            // Every lane width and thread count of the tuning knobs (deicm.lanes, threads.icm).
+            for (knob, value) in [("deicm.lanes", 4), ("deicm.lanes", 2), ("deicm.lanes", 8), ("threads.icm", 1), ("threads.icm", 3)] {
+                let a = crate::tuning::with_override(knob, serde_json::json!(value), || {
+                    Field::on_with(&payouts, &others, 40_000.0, nodes.clone(), false)
+                });
+                assert!(a.w.iter().zip(&b.w).all(|(x, y)| x.to_bits() == y.to_bits()), "{knob} {value}, {} places", payouts.len());
+            }
         }
     }
 

@@ -324,14 +324,14 @@ impl ThresholdSolver<'_> {
         loop {
             let k = j + skip + 1;
             if k >= self.n {
-                return self.tables.pair.class_first_equity(class, call, &self.end.two[i][jj][player]);
+                return self.tables.pair.class_first_equity(class, call, self.end.two(i, jj).player(player));
             }
             let over = self.over[i][jj][skip];
             let both = self.tables.pair.class_first_frequency(class, call);
             let all = self.tables.triple.class_first_frequency(class, call, over);
             if all > 0.0 {
                 let three_way =
-                    self.tables.triple.class_first_equity(class, call, over, &self.end.three[i][jj][skip][player]);
+                    self.tables.triple.class_first_equity(class, call, over, self.end.three(i, jj, skip).player(player));
                 return all / both * three_way
                     + (1.0 - all / both) * self.class_push_called(player, class, i, j, skip + 1);
             }
@@ -347,14 +347,14 @@ impl ThresholdSolver<'_> {
         loop {
             let k = j + skip + 1;
             if k >= self.n {
-                return self.tables.pair.class_second_equity(push, class, &self.end.two[i][jj][player]);
+                return self.tables.pair.class_second_equity(push, class, self.end.two(i, jj).player(player));
             }
             let over = self.over[i][jj][skip];
             let both = self.tables.pair.class_second_frequency(push, class);
             let all = self.tables.triple.class_second_frequency(push, class, over);
             if all > 0.0 {
                 let three_way =
-                    self.tables.triple.class_second_equity(push, class, over, &self.end.three[i][jj][skip][player]);
+                    self.tables.triple.class_second_equity(push, class, over, self.end.three(i, jj, skip).player(player));
                 return all / both * three_way + (1.0 - all / both) * self.class_call(player, class, i, j, skip + 1);
             }
             skip += 1;
@@ -364,7 +364,7 @@ impl ThresholdSolver<'_> {
     /// EV of `player` when seat `k` overcalls holding `class` (`qG.d(int,int,int,int,int)`).
     fn class_overcall(&self, player: usize, class: usize, i: usize, j: usize, k: usize) -> f64 {
         let (jj, kk) = (j - i - 1, k - j - 1);
-        self.tables.triple.class_third_equity(self.push[i], self.call[i][jj], class, &self.end.three[i][jj][kk][player])
+        self.tables.triple.class_third_equity(self.push[i], self.call[i][jj], class, self.end.three(i, jj, kk).player(player))
     }
 
     /// Seat `i`'s push decision (`qG.b(int)`).
@@ -414,7 +414,7 @@ struct Node<'a> {
     /// How often each class takes the action.
     range: [f64; N],
     /// `[player][outcome]` equities of the all-in that follows if nobody else joins.
-    end: &'a [Vec<f64>],
+    end: super::EndBlock<'a>,
     /// Probability that play reaches the node and the action is taken.
     reach: f64,
     /// Outcome weights of the showdown; `None` for a push, which has none.
@@ -425,11 +425,11 @@ impl Node<'_> {
     /// Equity of `player` at the node's showdown (`qO.a(int)`).
     fn value(&self, player: usize) -> f64 {
         match &self.outcomes {
-            None => self.end[player][0],
+            None => self.end.player(player)[0],
             Some(outcomes) => {
                 let mut sum = 0.0;
                 for (k, w) in outcomes.iter().enumerate() {
-                    sum += w * self.end[player][k];
+                    sum += w * self.end.player(player)[k];
                 }
                 sum / self.reach
             }
@@ -440,7 +440,7 @@ impl Node<'_> {
     fn value_of(&self, player: usize, outcomes: &[f64]) -> f64 {
         let (mut sum, mut total) = (0.0, 0.0);
         for (k, w) in outcomes.iter().enumerate() {
-            sum += w * self.end[player][k];
+            sum += w * self.end.player(player)[k];
             total += w;
         }
         sum / total
@@ -524,7 +524,7 @@ impl<'a> Refined<'a> {
         let push = (0..n)
             .map(|i| Node {
                 range: top(solver.push[i]),
-                end: &solver.end.one[i],
+                end: solver.end.one(i),
                 reach: pair.cumulative[solver.push[i] as usize],
                 outcomes: None,
             })
@@ -536,7 +536,7 @@ impl<'a> Refined<'a> {
                         let (p, c) = (solver.push[i], solver.call[i][jj]);
                         Node {
                             range: top(c),
-                            end: &solver.end.two[i][jj],
+                            end: solver.end.two(i, jj),
                             reach: pair.frequency(p, c),
                             outcomes: Some(pair.results(p, c).to_vec()),
                         }
@@ -553,7 +553,7 @@ impl<'a> Refined<'a> {
                                 let (p, c, o) = (solver.push[i], solver.call[i][jj], solver.over[i][jj][kk]);
                                 Node {
                                     range: top(o),
-                                    end: &solver.end.three[i][jj][kk],
+                                    end: solver.end.three(i, jj, kk),
                                     reach: triple.frequency(p, c, o),
                                     outcomes: Some(triple.results(p, c, o).to_vec()),
                                 }

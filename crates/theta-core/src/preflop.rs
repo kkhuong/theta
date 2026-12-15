@@ -21,7 +21,7 @@ static TABLES: [OnceLock<Vec<f64>>; 2] = [OnceLock::new(), OnceLock::new()];
 fn table() -> &'static [f64] {
     let hrc = crate::compat::hrc();
     TABLES[usize::from(hrc)].get_or_init(|| {
-        crate::native::equity::Counts::from_bytes(DATA).expect("the two-way table built into the program").doubles(hrc)
+        crate::native::equity::table_doubles(DATA, hrc).expect("the two-way table built into the program")
     })
 }
 

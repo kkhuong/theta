@@ -989,6 +989,13 @@ counts container limits on Linux).
   depth 1 3-3.7x faster, depth 2 1.8-2.5x, depth 3 1.75x; MTT ICM with 1000 players at other tables 2x (most of it
   setting up DE-ICM's field); a little more memory (up to ~35 MB at 9 players depth 2) (`results/batch_2026-12-14.md`). No GPU path: Metal has no double precision, and single precision changed solved
   strategies beyond the 4th decimal in tests.
+- **Preflop internals (2026-12-15).** The same numbers to the last bit, faster and smaller
+  (`results/pre_perf_2026-12-15/README.md`): the preflop equity tables load without intermediate copies (about 95 MB
+  less peak memory in every preflop run) and FGS's range table is built from one parallel gather (table load
+  0.34 -> 0.25 s); the enumerated engine's three-way showdown updates keep their sums in registers (6-max 25bb raise
+  tree 1.5x, 230 -> 154 MB); DE-ICM works out only the coefficients of paid places (1000 players at other tables
+  2.8x); FGS's threshold solver reads flat arrays and reuses its memo per thread (depth 2-3 about 10%). Plain Rust,
+  no platform-specific code; thread counts come from the tuned `threads.*` knobs.
 - CPU-tuned builds: `scripts/build-native.sh` (`.ps1` on Windows). Platform notes: [PLATFORMS.md](PLATFORMS.md).
 
 ### Auto-tuning: speed settings measured for this machine

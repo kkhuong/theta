@@ -4,6 +4,7 @@
 //!        cargo run --release --example fgs_bench -- icm <players> [repeats]     (THETA_FGS=many: icm_many)
 //!        cargo run --release --example fgs_bench -- mtt <others> [repeats]     (THETA_FGS=hrc|de|demany)
 //!        cargo run --release --example fgs_bench -- mtt<others> 0 [repeats]   (MTT ICM Nash tree, DE-ICM)
+//!        cargo run --release --example fgs_bench -- tables                     (load time of the equity tables)
 //!
 //! Spots: `ft9` (9 handed, 10-25bb, BB ante 1bb from the stack posted first), `ft6` (6 handed,
 //! 12-25bb, BB ante), `ft6ko` (ft6 with knockout bounties), `ft8nl` (8 handed, next blind level
@@ -67,6 +68,26 @@ fn main() {
     let mut times = Vec::new();
     let mut checksum = 0.0f64;
     let mut detail = String::new();
+    if what == "tables" {
+        // Load time of the preflop equity tables (two-way, three-way, FGS's range tables) in a
+        // fresh process; peak RSS is read from outside (`/usr/bin/time -l`).
+        let start = Instant::now();
+        let _ = theta_core::preflop::matchup(0, 1);
+        let three = theta_core::preflop3::table().unwrap();
+        let t3 = start.elapsed().as_secs_f64();
+        let fgs = theta_core::fgs::tables_bytes(true).unwrap();
+        let total = start.elapsed().as_secs_f64();
+        println!(
+            "tables three-way {:.3}s total {:.3}s bytes 2wh {} 3wh {} fgs {} checksum {:.12e}",
+            t3,
+            total,
+            theta_core::preflop::loaded_bytes(),
+            theta_core::preflop3::loaded_bytes(),
+            fgs,
+            three.frequency(5, 77, 120) + three.results(168, 3, 90)[4]
+        );
+        return;
+    }
     // Load the tables outside the timing.
     theta_core::fgs::tables_bytes(true).unwrap();
     for _ in 0..repeats {

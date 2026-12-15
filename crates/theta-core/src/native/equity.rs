@@ -162,6 +162,95 @@ impl Counts {
     }
 }
 
+/// [`Counts::from_bytes`] followed by [`Counts::doubles`], the same numbers to the last bit, without
+/// the intermediate tables: the counts are read straight out of the decompressed section into the
+/// doubles (record by record), and the corrections are applied in place. Loading the three-way
+/// table this way holds the decompressed section (43 MB) and the doubles (85 MB) at most, instead
+/// of the section, its byte planes, two copies of the counts, the corrections and the doubles.
+pub fn table_doubles(bytes: &[u8], hrc: bool) -> Result<Vec<f64>, String> {
+    use super::{CODEC_RAW, FILTER_NONE, FILTER_PLANES};
+    let file = Container::parse(bytes)?;
+    if file.kind != KIND_EQUITY {
+        return Err(format!("a theta data file of kind {}, not an equity table", file.kind));
+    }
+    let outcomes = file.meta["outcomes"].as_u64().ok_or("the file does not say its number of outcomes")? as usize;
+    let total = match outcomes {
+        3 => TOTAL_2,
+        13 => TOTAL_3,
+        n => return Err(format!("{n} outcomes is neither the two-way nor the three-way table")),
+    };
+    let stated: u64 = file.meta["total"].as_str().and_then(|t| t.parse().ok()).unwrap_or(0);
+    if stated != total {
+        return Err(format!("the file's total {stated} is not the {}-way total {total}", if outcomes == 3 { 2 } else { 3 }));
+    }
+    let section = file.section(b"CNTS")?;
+    let count = usize::try_from(section.count).map_err(|_| "section too large")?;
+    if count % outcomes != 0 {
+        return Err("the counts do not fill whole records".into());
+    }
+    let records = count / outcomes;
+    let t = total as f64;
+    let width = usize::from(section.width);
+    let fast = matches!(section.filter, FILTER_NONE | FILTER_PLANES) && matches!(width, 1 | 2 | 4);
+    let mut out = vec![0.0f64; count];
+    if fast {
+        let raw = if section.codec == CODEC_RAW { std::borrow::Cow::Borrowed(&section.stored[..]) } else { section.raw()?.into() };
+        if raw.len() != count * width {
+            return Err("a section's length does not match its count".into());
+        }
+        // Element `i` of the section is outcome `i / records` of record `i % records`.
+        let value = |i: usize| -> u32 {
+            let mut v = 0u32;
+            for b in 0..width {
+                let byte = if section.filter == FILTER_PLANES { raw[b * count + i] } else { raw[i * width + b] };
+                v |= u32::from(byte) << (8 * b);
+            }
+            v
+        };
+        for k in 0..outcomes {
+            for r in 0..records {
+                out[r * outcomes + k] = value(k * records + r) as f64 / t;
+            }
+        }
+    } else {
+        let values = section.values()?;
+        if values.len() != count {
+            return Err("a section's length does not match its count".into());
+        }
+        for (i, &v) in values.iter().enumerate() {
+            out[(i % records) * outcomes + i / records] = v as f64 / t;
+        }
+    }
+    if hrc {
+        // HRC's double is the quotient's bits plus the correction.
+        let shift = |d: &mut f64, v: u32| -> Result<(), String> {
+            if v > 2 {
+                return Err("a correction is out of range".into());
+            }
+            *d = f64::from_bits((d.to_bits() as i64 + i64::from(v as i8 - 1)) as u64);
+            Ok(())
+        };
+        if let Ok(dense) = file.section(b"ULPS") {
+            if dense.count != count as u64 {
+                return Err("the corrections do not match the counts".into());
+            }
+            let mut at = 0usize;
+            dense.visit_values(|v| {
+                shift(&mut out[at], v)?;
+                at += 1;
+                Ok(())
+            })?;
+        } else if let (Ok(gaps), Ok(signs)) = (file.section(b"ULPG"), file.section(b"ULPV")) {
+            let mut at = 0usize;
+            for (g, s) in gaps.values()?.into_iter().zip(signs.values()?) {
+                at += g as usize;
+                shift(out.get_mut(at).ok_or("a correction is past the end of the table")?, s)?;
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// The counts outcome by outcome (all records' first outcome, then all second ones, ...): numbers
 /// of one outcome are alike, and zstd finds more to share.
 fn columns(counts: &[u32], outcomes: usize) -> Vec<u32> {
@@ -194,5 +283,32 @@ mod tests {
         // theta's own numbers are the quotients.
         let own = back.doubles(false);
         assert!(own.iter().zip(&back.counts).all(|(&d, &c)| d == c as f64 / TOTAL_2 as f64));
+    }
+
+    /// [`table_doubles`] gives [`Counts::doubles`] bit for bit, both sets of numbers, for the
+    /// files theta ships (dense corrections in 3wh, sparse in 2wh) and the other filters.
+    #[test]
+    fn direct_doubles_match_counts() {
+        let two = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/data/2wh.tdat")).unwrap();
+        let three = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/data/3wh.tdat")).unwrap();
+        let small = Counts::from_bytes(&two).unwrap();
+        // Re-encoded without compression and with the other layouts best_section may pick.
+        let raw_file = small.to_bytes(0);
+        for bytes in [&two[..], &three[..], &raw_file[..]] {
+            let counts = Counts::from_bytes(bytes).unwrap();
+            for hrc in [false, true] {
+                let want = counts.doubles(hrc);
+                let got = table_doubles(bytes, hrc).unwrap();
+                assert_eq!(want.len(), got.len());
+                assert!(want.iter().zip(&got).all(|(a, b)| a.to_bits() == b.to_bits()), "hrc {hrc}");
+            }
+        }
+        let bits = Counts::from_counts(3, small.counts.iter().map(|&c| c & 0x7f).collect(), Some(small.ulps.clone())).unwrap();
+        let file = Container { kind: KIND_EQUITY, meta: serde_json::json!({"outcomes": 3, "total": TOTAL_2.to_string()}), sections: vec![
+            Section::build(b"CNTS", super::super::FILTER_BITS, 7, bits.counts.len() as u64, &super::super::pack_bits(columns(&bits.counts, 3), 7), 3),
+        ] };
+        let bytes = file.to_bytes();
+        let got = table_doubles(&bytes, false).unwrap();
+        assert!(bits.doubles(false).iter().zip(&got).all(|(a, b)| a.to_bits() == b.to_bits()));
     }
 }

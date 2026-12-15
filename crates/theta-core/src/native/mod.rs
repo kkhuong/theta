@@ -253,6 +253,38 @@ impl Section<'_> {
     }
 }
 
+impl Section<'_> {
+    /// [`Self::values`] one at a time, in order, without collecting them; returns how many.
+    pub fn visit_values(&self, mut f: impl FnMut(u32) -> Result<(), String>) -> Result<usize, String> {
+        let count = usize::try_from(self.count).map_err(|_| "section too large")?;
+        if self.filter != FILTER_BITS {
+            let values = self.values()?;
+            for &v in &values {
+                f(v)?;
+            }
+            return Ok(values.len());
+        }
+        let raw = self.raw()?;
+        let bits = u32::from(self.width);
+        if (count as u64 * u64::from(bits)).div_ceil(8) > raw.len() as u64 {
+            return Err("bit-packed section too short".into());
+        }
+        let mask = if bits == 32 { u32::MAX as u64 } else { (1u64 << bits) - 1 };
+        let (mut acc, mut have, mut at) = (0u64, 0u32, 0usize);
+        for _ in 0..count {
+            while have < bits {
+                acc |= u64::from(raw[at]) << have;
+                at += 1;
+                have += 8;
+            }
+            f((acc & mask) as u32)?;
+            acc >>= bits;
+            have -= bits;
+        }
+        Ok(count)
+    }
+}
+
 /// Encodes `values` (each below 2^`bits`) every way the format allows and keeps the smallest:
 /// bit-packed, or byte-aligned with and without byte planes.
 pub fn best_section(tag: &[u8; 4], values: &[u32], level: i32) -> Section<'static> {
