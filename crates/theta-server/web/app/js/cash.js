@@ -2,6 +2,7 @@
 // straddle), and the bet caps of a capped game when the server has them.
 
 import { capSettings, seatLabels, setCap } from './spot.js';
+import { betArgs, defaultBet } from './treeform.js';
 
 export const CASH_PRESETS = {
   wa13: {
@@ -16,7 +17,7 @@ export const CASH_PRESETS = {
 
 export function defaultCashForm() {
   const f = CASH_PRESETS.wa13.form;
-  return { preset: 'wa13', ...f, stacks: Array(f.players).fill(f.stack), rakeType: 'no_flop_no_drop', engine: 'preflop', iterations: 150, samples: 10_000_000, geo: 66, name: CASH_PRESETS.wa13.title };
+  return { preset: 'wa13', ...f, stacks: Array(f.players).fill(f.stack), rakeType: 'no_flop_no_drop', engine: 'preflop', iterations: 150, samples: 10_000_000, geo: 66, targetCi: '', name: CASH_PRESETS.wa13.title, adv: {}, bet: defaultBet() };
 }
 
 function applyCashPreset(id) {
@@ -36,7 +37,10 @@ export async function argsOf(form, caps) {
   // A third blind of 2 BB is the server's single straddle; the optional straddle on top of it
   // (2 big blinds of the game: $20 in 3-5-10) its double straddle. Without a third blind the
   // optional straddle is a single straddle ($6 in 1-3).
-  if (form.thirdBlind) args.straddle = form.straddle ? 'double' : 'single';
+  if (form.straddle === 'button') {
+    if (form.thirdBlind) throw new Error('A button straddle cannot go with a third blind.');
+    args.straddle = 'button';
+  } else if (form.thirdBlind) args.straddle = form.straddle ? 'double' : 'single';
   else if (form.straddle) args.straddle = 'single';
   if (form.rake > 0) args.equity.rake = { fraction: form.rake / 100, cap: Number(form.rakeCap) || 0, type: form.rakeType };
   const open = Number(form.openSize) || 3;
@@ -46,8 +50,14 @@ export async function argsOf(form, caps) {
     sizes_open_others: `${open}bb + 1.0bb`, sizes_open_bu: `${open}bb + 1.0bb`, sizes_open_sb: `${open + 0.5}bb + 1.0bb`, sizes_open_bb: `${open + 0.5}bb + 1.0bb`,
     sizes_3bet_ip: `${three}x`, sizes_3bet_bb_vs_other: `${three + 0.5}x`, sizes_3bet_sb_vs_other: `${three + 0.5}x`,
   };
-  if (form.engine === 'full') args.postflop = { type: 'basic', postflop_geo: [[Number(form.geo) || 66], [Number(form.geo) || 66]] };
-  applyAdvanced(args, form);
+  const mc = form.engine === 'full';
+  if (mc) args.postflop = { type: 'basic', postflop_geo: [[Number(form.geo) || 66], [Number(form.geo) || 66]] };
+  // A tree chosen under "Betting tree" replaces the quick sizes and the advanced box above it.
+  const b = form.bet ? await betArgs(form.bet, { mc }) : {};
+  if (!b.tree) applyAdvanced(args, form, { postflop: !b.postflop });
+  else { args.tree = b.tree; if (b.tree.type === 'script') delete args.postflop; }
+  if (b.postflop) args.postflop = b.postflop;
+  for (const k of ['abstraction', 'max_active', 'check_nodes']) if (b[k] !== undefined && !(k === 'check_nodes' && b[k] === 'auto')) args[k] = b[k];
   if (caps.max_bet) setCap(args, caps.max_bet, Number(form.maxBet));
   if (caps.max_raises) setCap(args, caps.max_raises, Math.round(Number(form.maxRaises)));
   if (caps.bet_increment) setCap(args, caps.bet_increment, Number(form.increment));
@@ -101,7 +111,7 @@ function sizeList(text, unit, name, { limper = false } = {}) {
   }).join(', ');
 }
 
-function applyAdvanced(args, form) {
+function applyAdvanced(args, form, { postflop: withPostflop = true } = {}) {
   const a = form.adv || {};
   const t = args.tree;
   const pre = (key, name) => (a[key] || '').trim() ? { text: a[key], name } : null;
@@ -153,7 +163,7 @@ function applyAdvanced(args, form) {
     // [limps, opens, 3-bets, 4-bets, 5-bets]; the blanks keep the solver's own values.
     t.allowed_flats_per_raise = [0, opens ?? 1, threes ?? 1, fours ?? 1, 0];
   }
-  if (!args.postflop) return;
+  if (!args.postflop || !withPostflop) return;
   const post = ['flopBet', 'flopRaise', 'turnBet', 'turnRaise', 'riverBet', 'riverRaise'].some((k) => (a[k] || '').trim());
   const spr = String(a.allinSpr ?? '').trim();
   if (!post && !spr && !a.donk) return;

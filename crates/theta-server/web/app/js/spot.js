@@ -2,6 +2,8 @@
 // Stacks are entered in big blinds; the server gets chips at 100 a big blind.
 
 import { run, schemaOf } from './api.js';
+import { settings } from './settings.js';
+import { betArgs, defaultBet } from './treeform.js';
 
 /** "50, 30, 20" or one per line -> [50, 30, 20]. */
 export function parseList(text, name) {
@@ -21,6 +23,9 @@ export const seatLabels = (n) => {
   const extra = Array.from({ length: Math.max(0, n - 9) }, (_, i) => `U${n - i}`);
   return [...extra, ...OUR_SEATS.slice(Math.max(0, 9 - n))];
 };
+
+/** The seat labels of a form: a dead small blind (skip_sb) leaves the SB out. */
+export const formLabels = (form) => (form.skipSb ? seatLabels(form.players + 1).filter((l) => l !== 'SB') : seatLabels(form.players));
 
 /** A typical MTT payout curve (for a quick start; the real payouts are in the lobby). */
 export function typicalPayouts(paid, pool) {
@@ -54,6 +59,9 @@ export function defaultForm() {
     model: 'icm', left: 9, payouts: typicalPayouts(9, 100000).join(', '), satSeats: 10, satValue: 215, avgStack: 25,
     bountyMode: 'none', koAmount: 25, mysteryPool: 50000, mysteryEnvelopes: 200, otherBounty: 50, engine: 'pushfold', iterations: 300,
     openSize: 2.2, threeBet: 3, postflop: true, geo: 66, samples: 10_000_000, targetCi: '', name: '',
+    bbAnteOrder: 'ante_first', straddle: 'off', skipSb: false, movingButton: false, chipBB: '',
+    fgsAuto: true, fgsDepth: 2, fgsDepth3: '', nextLevel: { on: false, at: 2, sb: 1, bb: 2, ante: 0 }, satFgs: false,
+    pkoFactor: 50, chips: null, mttMode: 'average', mttText: '', solver: 'auto', bet: defaultBet(),
   };
 }
 
@@ -86,18 +94,53 @@ export function bubbleOf(form) {
   return { paid, left, away, text };
 }
 
+/** The engine a form solves with: the choice in Engine, else exact for push/fold and Monte Carlo for a full tree. */
+export const engineOf = (form) => (form.solver === 'monte_carlo' || form.solver === 'enumerated' ? form.solver : form.engine === 'full' ? 'monte_carlo' : 'enumerated');
+
+/** The other tables' stacks typed in the MTT stacks section (bb), or null when the field is generated. */
+export function typedOthers(form) {
+  if (form.model === 'chip' || form.model === 'fgs' || form.mttMode !== 'typed') return null;
+  return parseList(form.mttText || '', 'Stacks at the other tables').filter((x) => x > 0);
+}
+
+/** FGS depth arguments: Auto takes HRC's depth rules (Settings), else the depth of the form. */
+export function fgsDepthOf(form) {
+  const out = {};
+  if (form.fgsAuto !== false) {
+    if (settings.get('fgsRulesEnabled') !== false) out.depth_rules = settings.get('fgsRules') || 'auto';
+    else out.depth = Math.max(1, Math.round(Number(settings.get('fgsDepth')) || 1));
+  } else {
+    const d = Math.round(Number(form.fgsDepth));
+    if (!(d >= 1 && d <= 19)) throw new Error('FGS depth: a whole number from 1 to 19.');
+    out.depth = d;
+  }
+  const d3 = String(form.fgsDepth3 ?? '').trim() !== '' ? Number(form.fgsDepth3) : Number(settings.get('fgsDepth3way'));
+  if (Number.isFinite(d3) && d3 > 0) out.depth_3way = Math.round(d3);
+  const nl = form.nextLevel;
+  if (nl?.on) {
+    if (!(nl.bb > 0) || !(nl.sb >= 0) || !(nl.at >= 1)) throw new Error('FGS, blinds go up: enter the depth and the new blinds.');
+    out.next_level = { at_depth: Math.round(nl.at), big_blind: Math.round(nl.bb * CHIPS), small_blind: Math.round(nl.sb * CHIPS), ante: Math.round((Number(nl.ante) || 0) * CHIPS) };
+  }
+  return out;
+}
+
 /** The nash arguments of a tournament form; throws a readable error. Async: MTT stacks come from the server. */
 export async function argsOf(form) {
   const n = form.players;
+  const labels = formLabels(form);
   if (form.stacks.length !== n) throw new Error('Every seat needs a stack.');
-  form.stacks.forEach((s, i) => { if (!(s > 0)) throw new Error(`${seatLabels(n)[i]}: enter a stack above 0.`); });
+  form.stacks.forEach((s, i) => { if (!(s > 0)) throw new Error(`${labels[i]}: enter a stack above 0.`); });
   const stacks = form.stacks.map((s) => Math.round(s * CHIPS));
   const args = { stacks, big_blind: CHIPS, small_blind: Math.round(form.sb * CHIPS) };
   if (form.anteMode !== 'none' && form.ante > 0) {
     args.ante = Math.round(form.ante * CHIPS);
-    args.ante_type = form.anteMode === 'bb' ? 'bb_ante_first' : 'regular';
+    args.ante_type = form.anteMode === 'bb' ? (form.bbAnteOrder === 'blind_first' ? 'bb_blind_first' : 'bb_ante_first') : 'regular';
   }
-  const left = Math.round(form.left);
+  if (form.straddle && form.straddle !== 'off') args.straddle = form.straddle;
+  if (form.skipSb) args.skip_sb = true;
+  if (form.movingButton) args.moving_button = true;
+  const others = typedOthers(form);
+  const left = others ? n + others.length : Math.round(form.left);
   if (form.model !== 'chip' && left < n) throw new Error(`Players left (${left}) cannot be fewer than the players at this table (${n}).`);
   let equity;
   if (form.model === 'chip') {
@@ -110,7 +153,9 @@ export async function argsOf(form) {
     if (form.bountyMode === 'pko') {
       const b = form.bounties.slice(0, n);
       if (b.length !== n || b.some((x) => !(x >= 0))) throw new Error('PKO: enter the bounty of every seat.');
-      bounty = { type: 'progressive', bounties: b, factor: 0.5 };
+      const factor = (Number(form.pkoFactor ?? 50)) / 100;
+      if (!(factor > 0 && factor <= 1)) throw new Error('PKO: the share paid out at once is a percentage above 0, at most 100.');
+      bounty = { type: 'progressive', bounties: b, factor };
     } else if (form.bountyMode === 'ko') {
       bounty = { type: 'knockout', amount: Number(form.koAmount) || 0 };
     } else if (form.bountyMode === 'mystery') {
@@ -123,25 +168,40 @@ export async function argsOf(form) {
     }
     if (form.model === 'fgs' || (form.model === 'satellite' && form.satFgs)) {
       if (left !== n) throw new Error('FGS plays the next hands at this table, so it needs the whole field here: set players left to the players at the table.');
-      equity = { model: 'fgs', payouts: payouts.slice(0, n), depth_rules: 'auto' };
+      equity = { model: 'fgs', payouts: payouts.slice(0, n), ...fgsDepthOf(form) };
     } else if (left === n) {
       equity = { model: 'icm', payouts: payouts.slice(0, n) };
     } else {
-      if (!(form.avgStack > 0)) throw new Error('Enter the average stack of the field.');
-      const gen = await run('mtt_stacks', { stacks, big_blind: CHIPS, players: left, average: form.avgStack * CHIPS });
-      equity = { model: 'mtt_icm', payouts: payouts.slice(0, left), other_stacks: gen.other_stacks.map((x) => Math.round(x)) };
+      let other;
+      if (others) other = others.map((x) => Math.round(x * CHIPS));
+      else {
+        if (!(form.avgStack > 0)) throw new Error('Enter the average stack of the field.');
+        const gen = await run('mtt_stacks', { stacks, big_blind: CHIPS, players: left, average: form.avgStack * CHIPS });
+        other = gen.other_stacks.map((x) => Math.round(x));
+      }
+      equity = { model: 'mtt_icm', payouts: payouts.slice(0, left), other_stacks: other };
       if (bounty?.type === 'progressive') equity.other_bounty = Number(form.otherBounty) || 0;
     }
     if (bounty) equity.bounty = bounty;
   }
   args.equity = equity;
+  const mc = engineOf(form) === 'monte_carlo';
   if (form.engine === 'full') {
     args.tree = {
       type: 'general',
       sizes_open_others: `${form.openSize}bb`, sizes_open_bu: `${form.openSize}bb`,
       sizes_3bet_ip: `${form.threeBet}x`, sizes_3bet_bb_vs_other: `${form.threeBet + 0.5}x`, sizes_3bet_sb_vs_other: `${form.threeBet + 0.5}x`,
     };
-    args.postflop = form.postflop ? { type: 'basic', postflop_geo: [[Number(form.geo) || 66], [Number(form.geo) || 66]] } : { type: 'off' };
+    if (mc) args.postflop = form.postflop ? { type: 'basic', postflop_geo: [[Number(form.geo) || 66], [Number(form.geo) || 66]] } : { type: 'off' };
+    if (form.bet) {
+      const b = await betArgs(form.bet, { mc });
+      if (b.tree) { args.tree = b.tree; if (b.tree.type === 'script') delete args.postflop; }
+      if (b.postflop) args.postflop = b.postflop;
+      for (const k of ['abstraction', 'max_active', 'check_nodes']) if (b[k] !== undefined && !(k === 'check_nodes' && b[k] === 'auto')) args[k] = b[k];
+    }
+  } else if (form.bet?.maxActive !== '' && form.bet?.maxActive != null) {
+    const m = Number(form.bet.maxActive);
+    if (Number.isInteger(m) && m >= 2) args.max_active = mc ? m : Math.min(3, m);
   }
   return args;
 }
@@ -152,11 +212,12 @@ export async function spotOf(form, kind = 'tournament') {
   const n = form.players;
   return {
     kind, name: form.name || PRESETS[form.preset]?.title || 'Tournament spot', form: structuredClone(form), args,
-    engine: form.engine === 'full' ? 'monte_carlo' : 'enumerated',
-    iterations: form.engine === 'full' ? Math.round(form.samples) : 300,
-    targetCi: form.engine === 'full' && Number(form.targetCi) > 0 ? Number(form.targetCi) : null,
-    seats: seatLabels(n), bb: CHIPS,
-    prizePool: form.model === 'chip' ? null : payoutsOf(form).slice(0, Math.round(form.left)).reduce((a, b) => a + b, 0) + (form.bountyMode === 'pko' ? form.bounties.reduce((a, b) => a + (b || 0), 0) : form.bountyMode === 'mystery' ? Number(form.mysteryPool) || 0 : form.bountyMode === 'ko' ? (Number(form.koAmount) || 0) * Math.round(form.left) : 0),
+    engine: engineOf(form),
+    iterations: engineOf(form) === 'monte_carlo' ? Math.round(form.samples) || 1_000_000 : Math.round(form.iterations) || 300,
+    targetCi: engineOf(form) === 'monte_carlo' && Number(form.targetCi) > 0 ? Number(form.targetCi) : null,
+    seats: formLabels(form), bb: CHIPS,
+    prizePool: form.model === 'chip' ? null : payoutsOf(form).slice(0, args.equity?.other_stacks ? n + args.equity.other_stacks.length : Math.round(form.left)).reduce((a, b) => a + b, 0) + (form.bountyMode === 'pko' ? form.bounties.reduce((a, b) => a + (b || 0), 0) : form.bountyMode === 'mystery' ? Number(form.mysteryPool) || 0 : form.bountyMode === 'ko' ? (Number(form.koAmount) || 0) * Math.round(form.left) : 0),
+    straddle: args.straddle || null,
     model: form.model,
   };
 }

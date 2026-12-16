@@ -1,0 +1,82 @@
+// theta app: board shorthand (moved from Lab's board.js). parseBoard accepts, in any case and with
+// or without spaces or commas:
+//   "Jh9d3d"           every card with its suit
+//   "J84dcs"           the ranks first, then their suits in the same order (Jd 8c 4s)
+//   "Jh93dd"           some cards with suits, the others' suits at the end, in order (Jh 9d 3d)
+//   "K72r"  rainbow    "K72tt" two-tone    "K72m" monotone   (also "rainbow", "twotone", "mono")
+// A texture picks one board of that kind, always the same one: the ranks high to low, with the
+// first suits in the order spades, hearts, diamonds, clubs that give the texture (K72r = Ks7h2d,
+// K72tt = Ks7s2h, K72m = Ks7s2s). Text only: which cards a texture means, nothing about play.
+
+const RANKS = 'AKQJT98765432';
+const SUITS = 'shdc';
+const TEXTURES = [['rainbow', 'r'], ['twotones', 'tt'], ['twotone', 'tt'], ['monotone', 'm'], ['mono', 'm'], ['tt', 'tt'], ['r', 'r'], ['m', 'm']];
+
+const isRank = (c) => RANKS.includes(c.toUpperCase());
+const isSuit = (c) => SUITS.includes(c);
+const card = (rank, suit) => rank.toUpperCase() + suit;
+
+/** A typed board as cards: { cards: ["Ks", "7h", "2d"] } or { error }. `need` is how many cards are wanted (3-5), or null. */
+export function parseBoard(text, need = null) {
+  const s = String(text || '').toLowerCase().replace(/[\s,;-]+/g, '');
+  if (!s) return { error: 'Enter a board.' };
+  for (const [word, kind] of TEXTURES) {
+    if (!s.endsWith(word)) continue;
+    const ranks = s.slice(0, -word.length);
+    if (!ranks.length || ![...ranks].every(isRank)) continue;
+    if (need != null && ranks.length !== need) continue;
+    return textured(ranks, kind);
+  }
+  // A run of suits at the end belongs to the cards written without one, in order.
+  let end = s.length;
+  while (end > 0 && isSuit(s[end - 1])) end -= 1;
+  const tail = s.slice(end);
+  const body = s.slice(0, end);
+  const items = [];
+  for (let i = 0; i < body.length; i++) {
+    const c = body[i];
+    if (!isRank(c)) return { error: `${c.toUpperCase()} is not a rank.` };
+    const next = body[i + 1];
+    if (next && isSuit(next)) { items.push(card(c, next)); i += 1; } else items.push(c);
+  }
+  const bare = items.filter((x) => x.length === 1).length;
+  const suits = [...tail];
+  // "Ks7h2d": the body is "Ks7h2" and the tail "d", the last card's own suit.
+  if (bare !== suits.length) return { error: bare > suits.length ? 'Give every card a suit, or end with r, tt or m (rainbow, two-tone, monotone).' : 'More suits than cards.' };
+  const cards = items.map((x) => (x.length === 1 ? card(x, suits.shift()) : x));
+  return check(cards, need);
+}
+
+function check(cards, need) {
+  if (new Set(cards).size !== cards.length) return { error: 'A card appears twice.' };
+  if (need != null && cards.length !== need) return { error: `Enter ${need} cards.` };
+  if (cards.length < 3 || cards.length > 5) return { error: 'A board has 3 to 5 cards.' };
+  return { cards };
+}
+
+/** The first board, in the canonical order, with these ranks and this texture. */
+function textured(ranksText, kind) {
+  const ranks = [...ranksText].map((r) => r.toUpperCase()).sort((a, b) => RANKS.indexOf(a) - RANKS.indexOf(b));
+  const n = ranks.length;
+  const ok = (suits) => {
+    const counts = {};
+    for (const x of suits) counts[x] = (counts[x] || 0) + 1;
+    const distinct = Object.keys(counts).length;
+    if (kind === 'r') return distinct === n;
+    if (kind === 'm') return distinct === 1;
+    return distinct === 2 && Math.max(...Object.values(counts)) <= 2;
+  };
+  const suits = new Array(n);
+  let found = null;
+  (function walk(i) {
+    if (found) return;
+    if (i === n) {
+      const cards = ranks.map((r, k) => card(r, suits[k]));
+      if (new Set(cards).size === n && ok(suits)) found = cards;
+      return;
+    }
+    for (const x of SUITS) { suits[i] = x; walk(i + 1); if (found) return; }
+  })(0);
+  if (!found) return { error: `There is no ${kind === 'r' ? 'rainbow' : kind === 'm' ? 'monotone' : 'two-tone'} board with ${ranks.join('')}.` };
+  return check(found, null);
+}

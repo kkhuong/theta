@@ -24,6 +24,7 @@ import { openTurnCards } from './turncards.js';
 import { saveDialog, openDialog, routeOpen, pendingOpen, recent, openFile } from './files.js';
 import { bestResponseView, whyView, whyPanel, createLocks, trustPanel } from './exploit.js';
 import { playAsModelSection } from './models.js';
+import { parseBoard } from './boardtext.js';
 
 const SUITS = ['s', 'h', 'd', 'c'];
 const SUIT_GLYPH = { s: '♠', h: '♥', d: '♦', c: '♣' };
@@ -43,7 +44,7 @@ const DEFAULT_FORM = {
   oop: 'AA-22,AKs-A2s,KQs-K9s,QJs-Q9s,JTs-J9s,T9s,98s,87s,76s,65s,AKo-ATo,KQo-KJo,QJo',
   ip: 'QQ-22,AQs-A2s,KQs-K9s,QJs-Q9s,JTs-J9s,T9s,98s,87s,76s,AQo-ATo,KQo-KJo',
   bets: SIZE_PRESETS.srp.bets, cap: 2, cash: '', rake: '', rakeCap: '', model: 'chip', payouts: '', others: '',
-  accuracy: 0.5, maxIterations: 1000, threads: 0,
+  accuracy: 0.5, maxIterations: 1000, threads: 0, maxBet: '', maxRaises: '',
 };
 
 export function postflopPage() {
@@ -105,9 +106,26 @@ export function postflopPage() {
         deck.append(b);
       }
     }
-    input.addEventListener('input', () => { f.board = input.value.replace(/\s+/g, ''); save(); sync(); });
+    const hint = h('small', { class: 'fld-h', 'aria-live': 'polite' }, 'Cards (Kh7d2c) or shorthand: J84dcs, K72r, K72tt, K72m');
+    input.setAttribute('aria-describedby', hint.id = 'pf-board-hint');
+    input.addEventListener('input', () => {
+      const t = input.value.replace(/\s+/g, '');
+      if (/^([2-9TJQKA][shdc]){0,5}$/i.test(t)) { f.board = t; save(); sync(); hint.classList.remove('err'); }
+    });
+    input.addEventListener('change', () => {
+      const t = input.value.trim();
+      if (!t || /^([2-9TJQKA][shdc]){1,5}$/i.test(t.replace(/\s+/g, ''))) return;
+      const r = parseBoard(t);
+      if (r.error) { hint.textContent = r.error; hint.classList.add('err'); input.setAttribute('aria-invalid', 'true'); return; }
+      input.removeAttribute('aria-invalid');
+      hint.classList.remove('err');
+      hint.textContent = `${t} = ${r.cards.join(' ')}`;
+      f.board = r.cards.join('');
+      save(); sync();
+    });
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.dispatchEvent(new Event('change')); });
     sync();
-    return h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Board', h('button', { type: 'button', class: 'btn ghost sm', onclick: () => { f.board = randomFlop(); save(); sync(); } }, 'Random flop')), shown, deck, input);
+    return h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Board', h('button', { type: 'button', class: 'btn ghost sm', onclick: () => { f.board = randomFlop(); save(); sync(); } }, 'Random flop')), shown, deck, input, hint);
   }
 
   function rangeInput(who) {
@@ -163,7 +181,9 @@ export function postflopPage() {
       for (const i of [0, 1]) rows.push(text(f.bets[st][i], { mono: true, label: `${st} ${i ? 'raise' : 'bet'} sizes`, onInput: (v) => { f.bets[st][i] = v; f.preset = null; save(); } }));
     }
     return h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Bet sizes'), presets, h('div', { class: 'sizes' }, rows),
-      h('div', { class: 'grid2' }, field('Bets + raises a street', num(f.cap, { min: 1, step: 1, onInput: (v) => { f.cap = v; save(); } })), h('span')),
+      h('div', { class: 'grid3' }, field('Bets + raises a street', num(f.cap, { min: 1, step: 1, onInput: (v) => { f.cap = v; save(); } })),
+        field('Max bet (bb)', num(f.maxBet, { min: 0, step: 1, onInput: (v) => { f.maxBet = v ?? ''; save(); } }), 'live cap; blank: none'),
+        field('Raises a street', num(f.maxRaises, { min: 0, step: 1, onInput: (v) => { f.maxRaises = v ?? ''; save(); } }), 'after the bet; blank: none')),
       h('p', { class: 'small faint' }, 'Comma separated, e.g. 33,75; "a" is all-in. Every size multiplies the tree.'));
   }
 
@@ -195,6 +215,10 @@ export function postflopPage() {
     const args = { board, pot: Number(f.pot), stack: Number(f.stack), oop_range: f.oop, ip_range: f.ip, bets, cap: Math.round(f.cap) || 3, accuracy: Number(f.accuracy) || 0.5, max_iterations: Math.round(f.maxIterations) || 1000 };
     if (f.threads > 0) args.threads = Math.round(f.threads);
     if (f.cash) args.cash = f.cash;
+    const caps = {};
+    if (f.maxBet !== '' && f.maxBet != null && Number(f.maxBet) > 0) caps.max_bet = Number(f.maxBet);
+    if (f.maxRaises !== '' && f.maxRaises != null && Number(f.maxRaises) >= 0) caps.max_raises_per_street = Math.round(Number(f.maxRaises));
+    if (Object.keys(caps).length) args.caps = caps;
     if (f.rake !== '' && f.rake != null && Number(f.rake) > 0) args.rake = { fraction: Number(f.rake) / 100, ...(Number(f.rakeCap) > 0 ? { cap: Number(f.rakeCap) } : {}) };
     if (f.model === 'icm') {
       const payouts = String(f.payouts).split(/[,\s]+/).filter(Boolean).map(Number);
@@ -894,6 +918,8 @@ export function postflopPage() {
 
   function onKey(e) {
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { startSolve(); return true; }
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && (e.key === 's' || e.key === 'S')) { saveTree(); return true; }
+    if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (e.key === 'o' || e.key === 'O')) { openSaved(); return true; }
     if (e.key === 'Escape' && !trustDrop.hidden) { toggleTrustDrop(false); return true; }
     const tg = e.target;
     const typing = tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.tagName === 'SELECT');
