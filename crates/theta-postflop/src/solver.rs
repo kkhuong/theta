@@ -1900,7 +1900,7 @@ pub fn v4_set_strategy_hand(row: &mut [f32]) {
 /// Bit 31 is stored on this node. `set_strategy` packs both copies and
 /// writes the float round-trip into `strat_sum`.
 pub fn v4_small_held(a: &crate::tree::ActionNode) -> bool {
-    a.v4.is_some()
+    a.pio.as_ref().is_some_and(|p| p.v4.is_some())
 }
 
 /// `0x14017f350`, the bit-31 tail of `set_strategy`.
@@ -1941,7 +1941,7 @@ pub fn v4_set_strategy_pack(
         return;
     }
     let n_word = n_act - 1;
-    let Some(v4) = a.v4.as_mut() else {
+    let Some(v4) = a.pio.as_mut().and_then(|p| p.v4.as_mut()) else {
         return;
     };
     let pair = n_act == 2
@@ -1982,11 +1982,11 @@ pub fn v4_install_build_payload(node: &mut Node, hands: &[Vec<(Card, Card)>; 2])
             let n = hands[a.player].len();
             if (2..=16).contains(&n_act)
                 && !a.locked
-                && a.v4.is_none()
+                && a.pio.as_ref().is_none_or(|p| p.v4.is_none())
                 && n > 0
                 && a.strat_sum.len() == n_act * n
             {
-                a.v4 = Some(Box::new(v4_fresh(n, n_act)));
+                a.pio.get_or_insert_with(Default::default).v4 = Some(Box::new(v4_fresh(n, n_act)));
                 v4_equal_action(a, &hands[a.player]);
             }
             for child in &mut a.children {
@@ -2018,7 +2018,7 @@ pub fn v4_diff_lane_count(a: &crate::tree::ActionNode) -> Option<u32> {
         return None;
     }
     let width = width as u32;
-    let v4 = a.v4.as_ref()?;
+    let v4 = a.pio.as_ref().and_then(|p| p.v4.as_ref())?;
     let n = v4.front_byte.len();
     if n == 0 || n > width as usize {
         return None;
@@ -2072,7 +2072,7 @@ pub fn v4_river_line_quotient(
         return None;
     }
     let width = width as usize;
-    let v4 = a.v4.as_ref()?;
+    let v4 = a.pio.as_ref().and_then(|p| p.v4.as_ref())?;
     if a.player > 1 {
         return None;
     }
@@ -2186,7 +2186,7 @@ pub fn v4_flop_turn_line_quotient(
         return None;
     }
     let width = width as usize;
-    let v4 = a.v4.as_ref()?;
+    let v4 = a.pio.as_ref().and_then(|p| p.v4.as_ref())?;
     if a.player > 1 {
         return None;
     }
@@ -2698,7 +2698,7 @@ pub fn v4_action0_class_lanes(
         return None;
     }
     let width = width as usize;
-    let v4 = a.v4.as_ref()?;
+    let v4 = a.pio.as_ref().and_then(|p| p.v4.as_ref())?;
     if a.player > 1 {
         return None;
     }
@@ -2794,7 +2794,9 @@ fn v4_equal_action(a: &mut crate::tree::ActionNode, hands: &[(Card, Card)]) {
         return;
     }
     let width = hand_width(&a.board) as usize;
-    let mask = a.combo_lock.as_deref();
+    // Held apart from the v4 rows written below (both are in `a.pio`).
+    let mask_owned = a.pio.as_ref().and_then(|p| p.combo_lock.clone());
+    let mask = mask_owned.as_deref();
     let strength = (a.board.len() == 5).then(|| river_strength_pos(&a.board));
     let mut row = vec![1.0 / n_act as f32; n_act];
     v4_set_strategy_hand(&mut row);
@@ -2821,7 +2823,7 @@ fn v4_equal_action(a: &mut crate::tree::ActionNode, hands: &[(Card, Card)]) {
         for k in 0..n_act {
             a.strat_sum[k * n + h] = row[k];
         }
-        let Some(v4) = a.v4.as_mut() else {
+        let Some(v4) = a.pio.as_mut().and_then(|p| p.v4.as_mut()) else {
             continue;
         };
         if n_act == 2
@@ -2932,7 +2934,7 @@ pub fn v4l_set_strategy_pack(
     let n_front = n_act - 1;
     let mut sum = 0.0f32;
     {
-        let Some(row) = a.v4_large.as_mut() else {
+        let Some(row) = a.pio.as_mut().and_then(|p| p.v4_large.as_mut()) else {
             return false;
         };
         if row.planes.len() != expect {
@@ -2975,7 +2977,7 @@ pub fn v4l_action0_class_lanes(
     if a.player > 1 {
         return None;
     }
-    let row = a.v4_large.as_ref()?;
+    let row = a.pio.as_ref().and_then(|p| p.v4_large.as_ref())?;
     let mine = &hands[a.player];
     let n = mine.len();
     let n_planes = 3 * n_act - 2;
@@ -3014,7 +3016,7 @@ pub fn v4l_anchors_finite(a: &crate::tree::ActionNode) -> bool {
     if !(2..=16).contains(&n_act) {
         return false;
     }
-    let Some(row) = a.v4_large.as_ref() else {
+    let Some(row) = a.pio.as_ref().and_then(|p| p.v4_large.as_ref()) else {
         return false;
     };
     let n_planes = 3 * n_act - 2;
@@ -3057,7 +3059,7 @@ pub fn v4l_line_quotient(
     if a.player > 1 || !v4l_anchors_finite(a) {
         return None;
     }
-    let row = a.v4_large.as_ref()?;
+    let row = a.pio.as_ref().and_then(|p| p.v4_large.as_ref())?;
     let mine = &hands[a.player];
     let n = mine.len();
     let n_planes = 3 * n_act - 2;
@@ -3179,7 +3181,7 @@ pub fn v4l_diff_lane_count(
         return None;
     }
     let width = width_i as usize;
-    let row = a.v4_large.as_ref()?;
+    let row = a.pio.as_ref().and_then(|p| p.v4_large.as_ref())?;
     let mine = &hands[a.player];
     let n = mine.len();
     if n == 0 || row.planes.len() != (3 * n_act - 2) * n {
@@ -3223,7 +3225,9 @@ fn v4l_equal_action(a: &mut crate::tree::ActionNode, hands: &[(Card, Card)]) {
         return;
     }
     let share = 1.0 / n_act as f32;
-    let mask = a.combo_lock.as_deref();
+    // Held apart from the v4 rows written below (both are in `a.pio`).
+    let mask_owned = a.pio.as_ref().and_then(|p| p.combo_lock.clone());
+    let mask = mask_owned.as_deref();
     let strength = (a.board.len() == 5).then(|| river_strength_pos(&a.board));
     // Lane 0..width-1. A river lane is the strength position, not the
     // combo index, so a live king past 1080 is still inside the width.
@@ -3242,7 +3246,7 @@ fn v4l_equal_action(a: &mut crate::tree::ActionNode, hands: &[(Card, Card)]) {
     };
     if a.locked {
         if (2..=16).contains(&n_act) {
-            if let Some(row) = a.v4_large.as_mut() {
+            if let Some(row) = a.pio.as_mut().and_then(|p| p.v4_large.as_mut()) {
                 if row.planes.len() == (3 * n_act - 2) * n {
                     for (h, &(c1, c2)) in hands.iter().enumerate() {
                         if lane(combo_index(c1, c2)).is_some() {
@@ -3254,11 +3258,11 @@ fn v4l_equal_action(a: &mut crate::tree::ActionNode, hands: &[(Card, Card)]) {
         }
         return;
     }
-    if (2..=16).contains(&n_act) && a.v4_large.is_none() {
-        a.v4_large = Some(Box::new(v4l_fresh(n, n_act)));
+    if (2..=16).contains(&n_act) && a.pio.as_ref().is_none_or(|p| p.v4_large.is_none()) {
+        a.pio.get_or_insert_with(Default::default).v4_large = Some(Box::new(v4l_fresh(n, n_act)));
     }
     if (2..=16).contains(&n_act) {
-        if let Some(row) = a.v4_large.as_mut() {
+        if let Some(row) = a.pio.as_mut().and_then(|p| p.v4_large.as_mut()) {
             if row.planes.len() == (3 * n_act - 2) * n {
                 for (h, &(c1, c2)) in hands.iter().enumerate() {
                     let Some(at) = lane(combo_index(c1, c2)) else {
@@ -3462,7 +3466,9 @@ fn pio_cfr_equal_action(
         return;
     }
     let width = hand_width(&a.board) as usize;
-    let mask = a.combo_lock.as_deref();
+    // Held apart from the v4 rows written below (both are in `a.pio`).
+    let mask_owned = a.pio.as_ref().and_then(|p| p.combo_lock.clone());
+    let mask = mask_owned.as_deref();
     let share = 1.0 / n_act as f32;
     for (h, &(c1, c2)) in hands.iter().enumerate() {
         let idx = combo_index(c1, c2);
@@ -3578,7 +3584,9 @@ fn original_pio_equal_action(
         return;
     }
     let width = hand_width(&a.board) as usize;
-    let mask = a.combo_lock.as_deref();
+    // Held apart from the v4 rows written below (both are in `a.pio`).
+    let mask_owned = a.pio.as_ref().and_then(|p| p.combo_lock.clone());
+    let mask = mask_owned.as_deref();
     let share = 1.0 / n_act as f32;
     for (h, &(c1, c2)) in hands.iter().enumerate() {
         let idx = combo_index(c1, c2);
@@ -3679,7 +3687,9 @@ fn pio_cfr_river_mask(a: &mut crate::tree::ActionNode, hands: &[Vec<(Card, Card)
     if n == 0 || a.strat_sum.len() != n_act * n || a.regrets.len() != n_act * n {
         return;
     }
-    let mask = a.combo_lock.as_deref();
+    // Held apart from the v4 rows written below (both are in `a.pio`).
+    let mask_owned = a.pio.as_ref().and_then(|p| p.combo_lock.clone());
+    let mask = mask_owned.as_deref();
     let (pos, counters) = river_mask_counters(a, hands);
     let share_n = 1.0 / n_act as f32;
     let share_nm1 = 1.0 / (n_act - 1) as f32;
@@ -3734,7 +3744,9 @@ fn original_pio_river_mask(
     if n == 0 || a.strat_sum.len() != n_act * n {
         return;
     }
-    let mask = a.combo_lock.as_deref();
+    // Held apart from the v4 rows written below (both are in `a.pio`).
+    let mask_owned = a.pio.as_ref().and_then(|p| p.combo_lock.clone());
+    let mask = mask_owned.as_deref();
     let (pos, counters) = river_mask_counters(a, hands);
     let share_n = 1.0 / n_act as f32;
     let share_nm1 = 1.0 / (n_act - 1) as f32;
@@ -4013,7 +4025,7 @@ fn pio_cfr_walk(
                 // the buffer is that same matchup on a check node too. The
                 // add is incentive[a] * matchup, in f32, before the regret
                 // update.
-                if let Some(inc) = a.incentives.as_ref().filter(|v| v.len() == n_act) {
+                if let Some(inc) = a.pio.as_ref().and_then(|p| p.incentives.as_ref()).filter(|v| v.len() == n_act) {
                     for (i, va) in vals.iter_mut().enumerate() {
                         let b = inc[i];
                         if b == 0.0 {
@@ -4682,7 +4694,7 @@ fn original_pio_walk(
                 // Same buffer as `pio_cfr`: a check child leaves the sum of
                 // the line matchups, and the played weights sum to 1, so
                 // that sum is matchup(arg4). The add runs before the blend.
-                if let Some(inc) = a.incentives.as_ref().filter(|v| v.len() == n_act) {
+                if let Some(inc) = a.pio.as_ref().and_then(|p| p.incentives.as_ref()).filter(|v| v.len() == n_act) {
                     for (i, va) in vals.iter_mut().enumerate() {
                         let b = inc[i];
                         if b == 0.0 {
@@ -5495,8 +5507,8 @@ fn v4_walk(
             let p = a.player;
             let n_act = a.actions.len();
             let n = g.hands[p].len();
-            if a.v4.is_none() && (2..=16).contains(&n_act) {
-                a.v4 = Some(Box::new(v4_fresh(n, n_act)));
+            if a.pio.as_ref().is_none_or(|p| p.v4.is_none()) && (2..=16).contains(&n_act) {
+                a.pio.get_or_insert_with(Default::default).v4 = Some(Box::new(v4_fresh(n, n_act)));
             }
             let strat = v4_strategy(a, n_act, n);
             // Children before the river on all cores; every result is combined in child order
@@ -5518,7 +5530,7 @@ fn v4_walk(
                     // Suit class average runs before `0x14031b5a0`. The incentive
                     // add is inside that body: f32 `child + matchup * incentive`.
                     average_suit_class_rows(iso, &a.board, &g.hands[p], &mut vals, &mut mass);
-                    if let Some(inc) = a.incentives.as_ref().filter(|v| v.len() == n_act) {
+                    if let Some(inc) = a.pio.as_ref().and_then(|p| p.incentives.as_ref()).filter(|v| v.len() == n_act) {
                         for (i, va) in vals.iter_mut().enumerate() {
                             let b = inc[i];
                             if b == 0.0 {
@@ -5565,7 +5577,7 @@ fn v4_walk(
 
 fn v4_strategy(a: &crate::tree::ActionNode, n_act: usize, n: usize) -> Vec<f32> {
     let mut s = vec![1.0 / n_act as f32; n_act * n];
-    let Some(row) = a.v4.as_ref() else {
+    let Some(row) = a.pio.as_ref().and_then(|p| p.v4.as_ref()) else {
         return s;
     };
     if n_act == 2 && row.front_word.len() == n && row.front_byte.len() == n {
@@ -5667,6 +5679,8 @@ fn v4_update(
     gate: &[f64],
     t: f32,
 ) {
+    // The combo lock, held apart from the v4 row this walk writes (both are in `a.pio`).
+    let frozen_mask = a.pio.as_ref().and_then(|p| p.combo_lock.clone());
     let n = g.hands[a.player].len();
     if vals.len() != 2
         || vals[0].len() != n
@@ -5676,8 +5690,8 @@ fn v4_update(
     {
         return;
     }
-    if a.v4.is_none() {
-        a.v4 = Some(Box::new(v4_fresh(n, 2)));
+    if a.pio.as_ref().is_none_or(|p| p.v4.is_none()) {
+        a.pio.get_or_insert_with(Default::default).v4 = Some(Box::new(v4_fresh(n, 2)));
     }
     let (mix, scale) = v4_slots(t);
     // Street byte 5 stores ~1e-6 into the rsqrt addend. Every other street stores 0.01.
@@ -5702,13 +5716,13 @@ fn v4_update(
     };
 
     let shown = {
-        let row = a.v4.as_mut().unwrap();
+        let row = a.pio.as_mut().and_then(|p| p.v4.as_mut()).unwrap();
         let mut sum_sq = 0.0f64;
         let mut count = 0u32;
         let mut saved: Vec<(f32, f32, f32, f32)> = vec![(0.0, 0.0, 0.0, 0.0); n];
         for h in 0..n {
             if !(gate[h] > 0.0)
-                || v4_hand_frozen(a.combo_lock.as_deref(), &g.hands[a.player], h, strength.as_ref())
+                || v4_hand_frozen(frozen_mask.as_deref(), &g.hands[a.player], h, strength.as_ref())
                 || lane_of(h) >= width
             {
                 continue;
@@ -5728,7 +5742,7 @@ fn v4_update(
         let mut shown = vec![None; n];
         for h in 0..n {
             if !(gate[h] > 0.0)
-                || v4_hand_frozen(a.combo_lock.as_deref(), &g.hands[a.player], h, strength.as_ref())
+                || v4_hand_frozen(frozen_mask.as_deref(), &g.hands[a.player], h, strength.as_ref())
                 || lane_of(h) >= width
             {
                 continue;
@@ -5835,6 +5849,8 @@ fn v4_update_wide(
     t: f32,
     n_act: usize,
 ) {
+    // The combo lock, held apart from the v4 row this walk writes (both are in `a.pio`).
+    let frozen_mask = a.pio.as_ref().and_then(|p| p.combo_lock.clone());
     let n = g.hands[a.player].len();
     if !(3..=16).contains(&n_act)
         || vals.len() != n_act
@@ -5844,8 +5860,8 @@ fn v4_update_wide(
     {
         return;
     }
-    if a.v4.is_none() {
-        a.v4 = Some(Box::new(v4_fresh(n, n_act)));
+    if a.pio.as_ref().is_none_or(|p| p.v4.is_none()) {
+        a.pio.get_or_insert_with(Default::default).v4 = Some(Box::new(v4_fresh(n, n_act)));
     }
     let (mix, scale) = v4_slots(t);
     let c_street = if a.board.len() == 5 {
@@ -5875,7 +5891,7 @@ fn v4_update_wide(
     };
 
     let shown = {
-        let Some(row) = a.v4.as_mut() else {
+        let Some(row) = a.pio.as_mut().and_then(|p| p.v4.as_mut()) else {
             return;
         };
         if row.front_word.len() != n_word * n
@@ -5891,7 +5907,7 @@ fn v4_update_wide(
         let mut saved: Vec<Option<([f32; 16], [f32; 16])>> = vec![None; n];
         for h in 0..n {
             if !(gate[h] > 0.0)
-                || v4_hand_frozen(a.combo_lock.as_deref(), &g.hands[a.player], h, strength.as_ref())
+                || v4_hand_frozen(frozen_mask.as_deref(), &g.hands[a.player], h, strength.as_ref())
                 || lane_of(h) >= width
             {
                 continue;
@@ -6299,12 +6315,12 @@ fn v4l_walk(
             // `t < 6` with a per-action incentive vector is the inline body.
             // `t >= 6` keeps the callees, which do not read `+0x530`.
             let incentive = if t < 6.0 {
-                a.incentives.clone().filter(|v| v.len() == n_act)
+                a.pio.as_ref().and_then(|p| p.incentives.clone()).filter(|v| v.len() == n_act)
             } else {
                 None
             };
-            if n_act >= 2 && a.v4_large.is_none() {
-                a.v4_large = Some(Box::new(v4l_fresh(n, n_act)));
+            if n_act >= 2 && a.pio.as_ref().is_none_or(|p| p.v4_large.is_none()) {
+                a.pio.get_or_insert_with(Default::default).v4_large = Some(Box::new(v4l_fresh(n, n_act)));
             }
             // The acting callee's vector body uses `1 - sum` with no floor.
             // The non-acting reach split stores 0 once that sum passes 1.
@@ -6380,7 +6396,7 @@ fn v4l_walk(
                     // falls into the same body: `jbe` at `0x14032f86c`
                     // compares `6/t` with `1.0` and is not taken. `t >= 6`
                     // never sets `incentive`.
-                    if a.combo_lock.is_some() || n_act > 16 || incentive.is_some() {
+                    if a.pio.as_ref().is_some_and(|p| p.combo_lock.is_some()) || n_act > 16 || incentive.is_some() {
                         v4l_update_over(a, &vals, g, reach_o, t, &gate);
                     } else if n_act <= 4 {
                         v4l_update(a, &vals, g, reach_o, t, &gate);
@@ -6437,7 +6453,7 @@ fn v4l_strategy(
     if n_act < 2 {
         return s;
     }
-    let Some(row) = a.v4_large.as_ref() else {
+    let Some(row) = a.pio.as_ref().and_then(|p| p.v4_large.as_ref()) else {
         return s;
     };
     if row.planes.len() != (3 * n_act - 2) * n {
@@ -6482,6 +6498,8 @@ fn v4l_update(
     t: f32,
     gate: &[f64],
 ) {
+    // The combo lock, held apart from the v4 row this walk writes (both are in `a.pio`).
+    let frozen_mask = a.pio.as_ref().and_then(|p| p.combo_lock.clone());
     let n_act = vals.len();
     let n = g.hands[a.player].len();
     if !(2..=4).contains(&n_act)
@@ -6494,7 +6512,7 @@ fn v4l_update(
     }
     let strength = (a.board.len() == 5).then(|| river_strength_pos(&a.board));
     let width = hand_width(&a.board) as usize;
-    let Some(row) = a.v4_large.as_mut() else {
+    let Some(row) = a.pio.as_mut().and_then(|p| p.v4_large.as_mut()) else {
         return;
     };
     let n_planes = 3 * n_act - 2;
@@ -6517,7 +6535,7 @@ fn v4l_update(
         _ => 0.5,
     };
     for h in 0..n {
-        if !(gate[h] > 0.0) || v4_hand_frozen(a.combo_lock.as_deref(), &g.hands[a.player], h, strength.as_ref()) {
+        if !(gate[h] > 0.0) || v4_hand_frozen(frozen_mask.as_deref(), &g.hands[a.player], h, strength.as_ref()) {
             continue;
         }
         let (c1, c2) = g.hands[a.player][h];
@@ -6629,6 +6647,8 @@ fn v4l_update_wide(
     t: f32,
     gate: &[f64],
 ) {
+    // The combo lock, held apart from the v4 row this walk writes (both are in `a.pio`).
+    let frozen_mask = a.pio.as_ref().and_then(|p| p.combo_lock.clone());
     let n_act = vals.len();
     let n = g.hands[a.player].len();
     if !(5..=16).contains(&n_act)
@@ -6640,7 +6660,7 @@ fn v4l_update_wide(
         return;
     }
     let strength = (a.board.len() == 5).then(|| river_strength_pos(&a.board));
-    let Some(row) = a.v4_large.as_mut() else {
+    let Some(row) = a.pio.as_mut().and_then(|p| p.v4_large.as_mut()) else {
         return;
     };
     let n_planes = 3 * n_act - 2;
@@ -6664,7 +6684,7 @@ fn v4l_update_wide(
     let mut anchor = [0.0f32; 16];
     let mut adj = [0.0f32; 16];
     for h in 0..n {
-        if !(gate[h] > 0.0) || v4_hand_frozen(a.combo_lock.as_deref(), &g.hands[a.player], h, strength.as_ref()) {
+        if !(gate[h] > 0.0) || v4_hand_frozen(frozen_mask.as_deref(), &g.hands[a.player], h, strength.as_ref()) {
             continue;
         }
         let (c1, c2) = g.hands[a.player][h];
@@ -6908,6 +6928,8 @@ fn v4l_update_over(
     t: f32,
     gate: &[f64],
 ) {
+    // The combo lock, held apart from the v4 row this walk writes (both are in `a.pio`).
+    let frozen_mask = a.pio.as_ref().and_then(|p| p.combo_lock.clone());
     let n_act = vals.len();
     let n = g.hands[a.player].len();
     if n_act < 2
@@ -6919,7 +6941,7 @@ fn v4l_update_over(
         return;
     }
     let strength = (a.board.len() == 5).then(|| river_strength_pos(&a.board));
-    let Some(row) = a.v4_large.as_mut() else {
+    let Some(row) = a.pio.as_mut().and_then(|p| p.v4_large.as_mut()) else {
         return;
     };
     let n_planes = 3 * n_act - 2;
@@ -6939,7 +6961,7 @@ fn v4l_update_over(
     let mut anchor = vec![0.0f32; n_act];
     let mut adj = vec![0.0f32; n_act];
     for h in 0..n {
-        if !(gate[h] > 0.0) || v4_hand_frozen(a.combo_lock.as_deref(), &g.hands[a.player], h, strength.as_ref()) {
+        if !(gate[h] > 0.0) || v4_hand_frozen(frozen_mask.as_deref(), &g.hands[a.player], h, strength.as_ref()) {
             continue;
         }
         let mut acc = 0.0;
@@ -7126,7 +7148,7 @@ fn decode_wide(words: &[u16], byte: u8, out: &mut [f32]) {
 /// `x`, `bf`, and `g` stay. A river lane is the strength position.
 pub fn v4_lock_copy(a: &mut crate::tree::ActionNode, hands: &[(Card, Card)], flags: u64) {
     let n_act = a.actions.len();
-    if n_act <= 1 || (!a.locked && a.combo_lock.is_none()) {
+    if n_act <= 1 || (!a.locked && a.pio.as_ref().is_none_or(|p| p.combo_lock.is_none())) {
         return;
     }
     let width = hand_width(&a.board) as usize;
@@ -7154,7 +7176,7 @@ pub fn v4_lock_copy(a: &mut crate::tree::ActionNode, hands: &[(Card, Card)], fla
             continue;
         }
         take[h] = a.locked
-            || a.combo_lock
+            || a.pio.as_ref().and_then(|p| p.combo_lock.as_ref())
                 .as_deref()
                 .is_some_and(|mask| mask.get(lane).is_some_and(|b| *b != 0));
     }
@@ -7172,7 +7194,7 @@ fn snap_v4_large(a: &mut crate::tree::ActionNode, n_act: usize, n: usize, take: 
     let mut sums = vec![0.0f32; n];
     let mut did = vec![false; n];
     {
-        let Some(row) = a.v4_large.as_mut() else {
+        let Some(row) = a.pio.as_mut().and_then(|p| p.v4_large.as_mut()) else {
             return;
         };
         if row.planes.len() != expect {
@@ -7213,7 +7235,7 @@ fn snap_v4_small(a: &mut crate::tree::ActionNode, n_act: usize, n: usize, take: 
     }
     let mut decoded = vec![None; n];
     {
-        let Some(v4) = a.v4.as_mut() else {
+        let Some(v4) = a.pio.as_mut().and_then(|p| p.v4.as_mut()) else {
             return;
         };
         let ok = if pair {
@@ -7405,25 +7427,22 @@ mod tests {
             board: flop.clone().into(),
             id: 0,
             locked: false,
-            combo_lock: None,
-            incentives: None,
-            marked: false,
-            dead_branch: false,
-            v4: Some(Box::new(crate::tree::V4Small {
+            pio: Some(Box::new(crate::tree::PioNode { v4: Some(Box::new(crate::tree::V4Small {
                 front_word: vec![7, 8],
                 front_byte: vec![9, 9],
                 anchor_word: vec![3, 4],
                 anchor_byte: vec![5, 5],
                 bf: vec![1, 2, 3, 4],
                 g: 6.0,
-            })),
-            v4_large: None,
+            })), ..Default::default() })),
+            marked: false,
+            dead_branch: false,
             packed: None,
             lock: None,
         };
         v4_set_strategy_pack(&mut node, &hands, 0, &[0.0, 1.0]);
         v4_set_strategy_pack(&mut node, &hands, 1, &[1.0, 0.0]);
-        let v4 = node.v4.as_ref().unwrap();
+        let v4 = node.pio.as_ref().and_then(|p| p.v4.as_ref()).unwrap();
         assert_eq!(v4.front_word, vec![0, 0]);
         assert_eq!(v4.anchor_word, vec![0, 0]);
         assert_eq!(v4.front_byte, vec![1, 0]);
@@ -7442,19 +7461,16 @@ mod tests {
             board: flop.into(),
             id: 0,
             locked: false,
-            combo_lock: None,
-            incentives: None,
-            marked: false,
-            dead_branch: false,
-            v4: Some(Box::new(crate::tree::V4Small {
+            pio: Some(Box::new(crate::tree::PioNode { v4: Some(Box::new(crate::tree::V4Small {
                 front_word: vec![1; 4],
                 front_byte: vec![9, 9],
                 anchor_word: vec![2; 4],
                 anchor_byte: vec![8, 8],
                 bf: vec![9; 6],
                 g: 3.0,
-            })),
-            v4_large: None,
+            })), ..Default::default() })),
+            marked: false,
+            dead_branch: false,
             packed: None,
             lock: None,
         };
@@ -7463,7 +7479,7 @@ mod tests {
         let w02 = pack_prob(0.2);
         let w01 = pack_prob(0.1);
         let w04 = pack_prob(0.4);
-        let v4 = three.v4.as_ref().unwrap();
+        let v4 = three.pio.as_ref().and_then(|p| p.v4.as_ref()).unwrap();
         assert_eq!(v4.front_word[0], w02);
         assert_eq!(v4.front_word[2], w01);
         assert_eq!(v4.anchor_word[0], w02);
@@ -7501,25 +7517,22 @@ mod tests {
             board: river.into(),
             id: 0,
             locked: false,
-            combo_lock: None,
-            incentives: None,
-            marked: false,
-            dead_branch: false,
-            v4: Some(Box::new(crate::tree::V4Small {
+            pio: Some(Box::new(crate::tree::PioNode { v4: Some(Box::new(crate::tree::V4Small {
                 front_word: vec![7, 8],
                 front_byte: vec![9, 9],
                 anchor_word: vec![3, 4],
                 anchor_byte: vec![5, 5],
                 bf: vec![1, 2, 3, 4],
                 g: 1.5,
-            })),
-            v4_large: None,
+            })), ..Default::default() })),
+            marked: false,
+            dead_branch: false,
             packed: None,
             lock: None,
         };
         v4_set_strategy_pack(&mut river_node, &river_hands, 0, &[0.0, 1.0]);
         v4_set_strategy_pack(&mut river_node, &river_hands, 1, &[0.0, 1.0]);
-        let v4 = river_node.v4.as_ref().unwrap();
+        let v4 = river_node.pio.as_ref().and_then(|p| p.v4.as_ref()).unwrap();
         assert_eq!(v4.front_word[0], 0);
         assert_eq!(v4.anchor_word[0], 0);
         assert_eq!(v4.front_byte[0], 1);
@@ -7532,12 +7545,14 @@ mod tests {
 
         node.actions.truncate(1);
         node.strat_sum.truncate(2);
-        let before = node.v4.as_ref().unwrap().front_word.clone();
+        let before = node.pio.as_ref().and_then(|p| p.v4.as_ref()).unwrap().front_word.clone();
         v4_set_strategy_pack(&mut node, &hands, 0, &[1.0]);
-        assert_eq!(node.v4.as_ref().unwrap().front_word, before);
-        node.v4 = None;
+        assert_eq!(node.pio.as_ref().and_then(|p| p.v4.as_ref()).unwrap().front_word, before);
+        if let Some(p) = node.pio.as_mut() {
+            p.v4 = None;
+        }
         v4_set_strategy_pack(&mut node, &hands, 0, &[0.0, 1.0]);
-        assert!(node.v4.is_none());
+        assert!(node.pio.as_ref().is_none_or(|p| p.v4.is_none()));
     }
 
     /// `0x1401960c0`. Front and anchor get the source floats for every
@@ -7561,12 +7576,9 @@ mod tests {
             board: flop.clone().into(),
             id: 0,
             locked: false,
-            combo_lock: None,
-            incentives: None,
+            pio: Some(Box::new(crate::tree::PioNode { v4_large: Some(Box::new(crate::tree::V4Large { planes })), ..Default::default() })),
             marked: false,
             dead_branch: false,
-            v4: None,
-            v4_large: Some(Box::new(crate::tree::V4Large { planes })),
             packed: None,
             lock: None,
         };
@@ -7577,7 +7589,7 @@ mod tests {
             1,
             &[0.8]
         ));
-        let planes = &node.v4_large.as_ref().unwrap().planes;
+        let planes = &node.pio.as_ref().and_then(|p| p.v4_large.as_ref()).unwrap().planes;
         assert_eq!(planes[0].to_bits(), 0.2f32.to_bits());
         assert_eq!(planes[1].to_bits(), 9.0f32.to_bits());
         assert_eq!(planes[2].to_bits(), 3.5f32.to_bits());
@@ -7600,12 +7612,9 @@ mod tests {
             board: flop.into(),
             id: 0,
             locked: false,
-            combo_lock: None,
-            incentives: None,
+            pio: Some(Box::new(crate::tree::PioNode { v4_large: Some(Box::new(crate::tree::V4Large { planes: planes3 })), ..Default::default() })),
             marked: false,
             dead_branch: false,
-            v4: None,
-            v4_large: Some(Box::new(crate::tree::V4Large { planes: planes3 })),
             packed: None,
             lock: None,
         };
@@ -7615,7 +7624,7 @@ mod tests {
             0,
             &[0.6, 0.6, 0.1]
         ));
-        let planes3 = &three.v4_large.as_ref().unwrap().planes;
+        let planes3 = &three.pio.as_ref().and_then(|p| p.v4_large.as_ref()).unwrap().planes;
         assert_eq!(planes3[0].to_bits(), 0.6f32.to_bits());
         assert_eq!(planes3[5].to_bits(), 0.6f32.to_bits());
         assert_eq!(planes3[1].to_bits(), 0.6f32.to_bits());
@@ -7647,14 +7656,11 @@ mod tests {
             board: river.into(),
             id: 0,
             locked: false,
-            combo_lock: None,
-            incentives: None,
+            pio: Some(Box::new(crate::tree::PioNode { v4_large: Some(Box::new(crate::tree::V4Large {
+                planes: river_planes,
+            })), ..Default::default() })),
             marked: false,
             dead_branch: false,
-            v4: None,
-            v4_large: Some(Box::new(crate::tree::V4Large {
-                planes: river_planes,
-            })),
             packed: None,
             lock: None,
         };
@@ -7670,14 +7676,16 @@ mod tests {
             1,
             &[0.25, 0.5]
         ));
-        let river_planes = &river_node.v4_large.as_ref().unwrap().planes;
+        let river_planes = &river_node.pio.as_ref().and_then(|p| p.v4_large.as_ref()).unwrap().planes;
         assert_eq!(river_planes[0].to_bits(), 0.25f32.to_bits());
         assert_eq!(river_planes[1].to_bits(), 1.0f32.to_bits());
         assert_eq!(river_planes[6].to_bits(), 0.25f32.to_bits());
         assert_eq!(river_planes[7].to_bits(), 1.0f32.to_bits());
         assert_eq!(river_planes[2].to_bits(), 1.0f32.to_bits());
         assert_eq!(river_node.strat_sum[1].to_bits(), 0.5f32.to_bits());
-        river_node.v4_large = None;
+        if let Some(p) = river_node.pio.as_mut() {
+            p.v4_large = None;
+        }
         assert!(!v4l_set_strategy_pack(
             &mut river_node,
             &river_hands,
@@ -7711,24 +7719,21 @@ mod tests {
             board: flop.clone().into(),
             id: 0,
             locked: false,
-            combo_lock: Some(mask.clone()),
-            incentives: None,
             marked: false,
             dead_branch: false,
-            v4: Some(Box::new(crate::tree::V4Small {
+            packed: None,
+            lock: None,
+            pio: Some(Box::new(crate::tree::PioNode { combo_lock: Some(mask.clone()), v4: Some(Box::new(crate::tree::V4Small {
                 front_word: vec![0, 0],
                 front_byte: vec![0, 1],
                 anchor_word: vec![65535, 100],
                 anchor_byte: vec![0, 1],
                 bf: vec![9, 8, 7, 6],
                 g: 4.0,
-            })),
-            v4_large: None,
-            packed: None,
-            lock: None,
+            })), ..Default::default() })),
         };
         v4_lock_copy(&mut pair, &hands, 0x8000_0000);
-        let v4 = pair.v4.as_ref().unwrap();
+        let v4 = pair.pio.as_ref().and_then(|p| p.v4.as_ref()).unwrap();
         assert_eq!(v4.front_word[0], 65535);
         assert_eq!(v4.front_byte[0], 0);
         assert_eq!(v4.front_word[1], 0);
@@ -7742,9 +7747,9 @@ mod tests {
         assert_eq!(pair.strat_sum[3].to_bits(), 0.25f32.to_bits());
 
         pair.locked = true;
-        pair.combo_lock = Some(vec![0; 1326]);
+        pair.pio.get_or_insert_with(Default::default).combo_lock = Some(vec![0; 1326]);
         v4_lock_copy(&mut pair, &hands, 0x8000_0000);
-        let v4 = pair.v4.as_ref().unwrap();
+        let v4 = pair.pio.as_ref().and_then(|p| p.v4.as_ref()).unwrap();
         assert_eq!(v4.front_word, vec![65535, 100]);
         assert_eq!(v4.front_byte, vec![0, 1]);
         let (a0, a1) = decode_pair(100, 1);
@@ -7762,25 +7767,22 @@ mod tests {
             board: flop.into(),
             id: 0,
             locked: false,
-            combo_lock: Some(mask),
-            incentives: None,
             marked: false,
             dead_branch: false,
-            v4: Some(Box::new(crate::tree::V4Small {
+            packed: None,
+            lock: None,
+            pio: Some(Box::new(crate::tree::PioNode { combo_lock: Some(mask), v4: Some(Box::new(crate::tree::V4Small {
                 front_word: vec![1, 2, 3, 4],
                 front_byte: vec![1, 2],
                 anchor_word: vec![100, 200, 300, 400],
                 anchor_byte: vec![0, 1],
                 bf: vec![9; 6],
                 g: 4.0,
-            })),
-            v4_large: None,
-            packed: None,
-            lock: None,
+            })), ..Default::default() })),
         };
         // front is action-major: k * n + h. Anchor the same.
         v4_lock_copy(&mut three, &hands, 0x8000_0000);
-        let v4 = three.v4.as_ref().unwrap();
+        let v4 = three.pio.as_ref().and_then(|p| p.v4.as_ref()).unwrap();
         assert_eq!(v4.front_word[0], 100);
         assert_eq!(v4.front_word[1], 2);
         assert_eq!(v4.front_word[2], 300);
@@ -7814,24 +7816,21 @@ mod tests {
             board: parse_board("KcQd7h").unwrap().into(),
             id: 0,
             locked: true,
-            combo_lock: Some(vec![0; 1326]),
-            incentives: None,
             marked: false,
             dead_branch: false,
-            v4: Some(Box::new(crate::tree::V4Small {
+            packed: None,
+            lock: None,
+            pio: Some(Box::new(crate::tree::PioNode { combo_lock: Some(vec![0; 1326]), v4: Some(Box::new(crate::tree::V4Small {
                 front_word: vec![1, 1],
                 front_byte: vec![0, 0],
                 anchor_word: vec![65535, 65535],
                 anchor_byte: vec![0, 0],
                 bf: vec![0; 4],
                 g: 0.0,
-            })),
-            v4_large: Some(Box::new(crate::tree::V4Large { planes })),
-            packed: None,
-            lock: None,
+            })), v4_large: Some(Box::new(crate::tree::V4Large { planes })), ..Default::default() })),
         };
         v4_lock_copy(&mut large, &hands, 0x4000_0000 | 0x8000_0000);
-        let planes = &large.v4_large.as_ref().unwrap().planes;
+        let planes = &large.pio.as_ref().and_then(|p| p.v4_large.as_ref()).unwrap().planes;
         assert_eq!(planes[0].to_bits(), 1.2f32.to_bits());
         assert_eq!(planes[1].to_bits(), 0.3f32.to_bits());
         assert_eq!(planes[2].to_bits(), 3.0f32.to_bits());
@@ -7842,7 +7841,7 @@ mod tests {
         assert_eq!(large.strat_sum[2].to_bits(), (1.0f32 - 1.2).to_bits());
         assert_eq!(large.strat_sum[1].to_bits(), 0.3f32.to_bits());
         assert_eq!(large.strat_sum[3].to_bits(), (1.0f32 - 0.3).to_bits());
-        assert_eq!(large.v4.as_ref().unwrap().front_word, vec![1, 1]);
+        assert_eq!(large.pio.as_ref().and_then(|p| p.v4.as_ref()).unwrap().front_word, vec![1, 1]);
 
         let mut planes3 = vec![0.0f32; 7];
         planes3[0] = 0.9;
@@ -7863,17 +7862,14 @@ mod tests {
             board: parse_board("KcQd7h").unwrap().into(),
             id: 0,
             locked: true,
-            combo_lock: None,
-            incentives: None,
+            pio: Some(Box::new(crate::tree::PioNode { v4_large: Some(Box::new(crate::tree::V4Large { planes: planes3 })), ..Default::default() })),
             marked: false,
             dead_branch: false,
-            v4: None,
-            v4_large: Some(Box::new(crate::tree::V4Large { planes: planes3 })),
             packed: None,
             lock: None,
         };
         v4_lock_copy(&mut large3, &hands[..1], 0x4000_0000);
-        let planes3 = &large3.v4_large.as_ref().unwrap().planes;
+        let planes3 = &large3.pio.as_ref().and_then(|p| p.v4_large.as_ref()).unwrap().planes;
         assert_eq!(planes3[0].to_bits(), 0.2f32.to_bits());
         assert_eq!(planes3[1].to_bits(), 0.4f32.to_bits());
         assert_eq!(planes3[2].to_bits(), 7.0f32.to_bits());
@@ -7883,24 +7879,32 @@ mod tests {
         assert_eq!(large3.strat_sum[1].to_bits(), 0.4f32.to_bits());
         assert_eq!(large3.strat_sum[2].to_bits(), (1.0f32 - (0.2 + 0.4)).to_bits());
 
-        large.v4 = None;
+        if let Some(p) = large.pio.as_mut() {
+
+            p.v4 = None;
+
+        }
         large.locked = true;
         large.strat_sum = vec![0.25; 2].into();
         large.actions.truncate(1);
-        let before = large.v4_large.as_ref().unwrap().planes.clone();
+        let before = large.pio.as_ref().and_then(|p| p.v4_large.as_ref()).unwrap().planes.clone();
         v4_lock_copy(&mut large, &hands[..1], 0x4000_0000);
-        assert_eq!(large.v4_large.as_ref().unwrap().planes, before);
+        assert_eq!(large.pio.as_ref().and_then(|p| p.v4_large.as_ref()).unwrap().planes, before);
         assert_eq!(large.strat_sum, vec![0.25; 2]);
 
-        let front = three.v4.as_ref().unwrap().front_word.clone();
+        let front = three.pio.as_ref().and_then(|p| p.v4.as_ref()).unwrap().front_word.clone();
         three.locked = true;
-        three.combo_lock = None;
+        if let Some(p) = three.pio.as_mut() {
+            p.combo_lock = None;
+        }
         v4_lock_copy(&mut three, &hands, 0x0100_0000);
-        assert_eq!(three.v4.as_ref().unwrap().front_word, front);
-        three.v4 = None;
+        assert_eq!(three.pio.as_ref().and_then(|p| p.v4.as_ref()).unwrap().front_word, front);
+        if let Some(p) = three.pio.as_mut() {
+            p.v4 = None;
+        }
         three.strat_sum = vec![0.25; 6].into();
         v4_lock_copy(&mut three, &hands, 0x8000_0000);
-        assert!(three.v4.is_none());
+        assert!(three.pio.as_ref().is_none_or(|p| p.v4.is_none()));
         assert_eq!(three.strat_sum, vec![0.25; 6]);
 
         let river = parse_board("KcQd7h4s2c").unwrap();
@@ -7927,24 +7931,21 @@ mod tests {
             board: river.into(),
             id: 0,
             locked: false,
-            combo_lock: Some(river_mask),
-            incentives: None,
             marked: false,
             dead_branch: false,
-            v4: Some(Box::new(crate::tree::V4Small {
+            packed: None,
+            lock: None,
+            pio: Some(Box::new(crate::tree::PioNode { combo_lock: Some(river_mask), v4: Some(Box::new(crate::tree::V4Small {
                 front_word: vec![0, 0],
                 front_byte: vec![0, 0],
                 anchor_word: vec![65535, 50],
                 anchor_byte: vec![1, 0],
                 bf: vec![1, 2, 3, 4],
                 g: 1.5,
-            })),
-            v4_large: None,
-            packed: None,
-            lock: None,
+            })), ..Default::default() })),
         };
         v4_lock_copy(&mut river_node, &river_hands, 0x8000_0000);
-        let v4 = river_node.v4.as_ref().unwrap();
+        let v4 = river_node.pio.as_ref().and_then(|p| p.v4.as_ref()).unwrap();
         assert_eq!(v4.front_word[0], 65535);
         assert_eq!(v4.front_byte[0], 1);
         assert_eq!(v4.front_word[1], 0);
@@ -8170,7 +8171,7 @@ mod tests {
             v4.anchor_word.fill(1);
             v4.anchor_byte.fill(1);
             v4.bf.fill(7);
-            a.v4 = Some(Box::new(v4));
+            a.pio.get_or_insert_with(Default::default).v4 = Some(Box::new(v4));
         }
         {
             let Node::Action(root) = &mut g.root else {
@@ -8195,7 +8196,7 @@ mod tests {
         let Node::Action(a) = &g.root else {
             panic!("root");
         };
-        let v4 = a.v4.as_ref().unwrap();
+        let v4 = a.pio.as_ref().and_then(|p| p.v4.as_ref()).unwrap();
         assert!(v4.bf.iter().all(|&x| x == 7));
         let find = |c1: u8, c2: u8| {
             g.t.hands[0]
@@ -8235,7 +8236,7 @@ mod tests {
             let mut mask = vec![1u8; NUM_COMBOS];
             let pos = river_strength_pos(&root.board);
             mask[pos[combo_index(45, 46)] as usize] = 0;
-            root.combo_lock = Some(mask);
+            root.pio.get_or_insert_with(Default::default).combo_lock = Some(mask);
             root.strat_sum.fill(0.25);
             let mut v4 = v4_fresh(n, n_act);
             v4.front_word.fill(1);
@@ -8243,13 +8244,13 @@ mod tests {
             v4.anchor_word.fill(1);
             v4.anchor_byte.fill(1);
             v4.bf.fill(7);
-            root.v4 = Some(Box::new(v4));
+            root.pio.get_or_insert_with(Default::default).v4 = Some(Box::new(v4));
         }
         v4_set_equal_tree(&mut g.root, &g.t.hands);
         let Node::Action(a) = &g.root else {
             panic!("root");
         };
-        let v4 = a.v4.as_ref().unwrap();
+        let v4 = a.pio.as_ref().and_then(|p| p.v4.as_ref()).unwrap();
         for k in 0..n_act {
             assert_eq!(a.strat_sum[k * n + kd_kh].to_bits(), row[k].to_bits());
             assert_eq!(a.strat_sum[k * n + kd_ks].to_bits(), 0.25f32.to_bits());
@@ -8296,7 +8297,7 @@ mod tests {
             assert_eq!(root.board.len(), 3);
             let mut mask = vec![1u8; NUM_COMBOS];
             mask[combo_index(45, 46)] = 0;
-            root.combo_lock = Some(mask);
+            root.pio.get_or_insert_with(Default::default).combo_lock = Some(mask);
             root.strat_sum.fill(0.25);
             let mut v4 = v4_fresh(flop_n, n_act);
             v4.front_word.fill(1);
@@ -8304,13 +8305,13 @@ mod tests {
             v4.anchor_word.fill(1);
             v4.anchor_byte.fill(1);
             v4.bf.fill(7);
-            root.v4 = Some(Box::new(v4));
+            root.pio.get_or_insert_with(Default::default).v4 = Some(Box::new(v4));
         }
         v4_set_equal_tree(&mut fg.root, &fg.t.hands);
         let Node::Action(a) = &fg.root else {
             panic!("flop");
         };
-        let v4 = a.v4.as_ref().unwrap();
+        let v4 = a.pio.as_ref().and_then(|p| p.v4.as_ref()).unwrap();
         for k in 0..n_act {
             assert_eq!(a.strat_sum[k * flop_n + f_kh].to_bits(), row[k].to_bits());
             assert_eq!(a.strat_sum[k * flop_n + f_ks].to_bits(), 0.25f32.to_bits());
@@ -8346,7 +8347,7 @@ mod tests {
         let Node::Action(before) = &g.root else {
             panic!("root");
         };
-        assert!(before.v4.is_none());
+        assert!(before.pio.as_ref().is_none_or(|p| p.v4.is_none()));
         v4_install_build_payload(&mut g.root, &g.t.hands);
         let n = g.t.hands[0].len();
         let n_act = 3;
@@ -8363,7 +8364,7 @@ mod tests {
         };
         assert_eq!(a.actions.len(), n_act);
         assert!(a.regrets.iter().all(|&x| x == 0.0));
-        let v4 = a.v4.as_ref().unwrap();
+        let v4 = a.pio.as_ref().and_then(|p| p.v4.as_ref()).unwrap();
         assert!(v4.bf.iter().all(|&x| x == 0));
         assert_eq!(v4.g.to_bits(), 0.0f32.to_bits());
         let kd_kh = find(&g.t.hands[0], 45, 46);
@@ -8386,12 +8387,12 @@ mod tests {
             panic!("check");
         };
         assert_eq!(check.actions.len(), 1);
-        assert!(check.v4.is_none());
+        assert!(check.pio.as_ref().is_none_or(|p| p.v4.is_none()));
         let Node::Action(face) = &a.children[1] else {
             panic!("bet");
         };
         assert_eq!(face.actions.len(), 2);
-        let face_v4 = face.v4.as_ref().unwrap();
+        let face_v4 = face.pio.as_ref().and_then(|p| p.v4.as_ref()).unwrap();
         let qh = find(&g.t.hands[1], 42, 43);
         assert_eq!(face_v4.front_word[qh], 65535);
         assert_eq!(face_v4.anchor_word[qh], 65535);
@@ -8755,7 +8756,7 @@ mod tests {
             panic!("root");
         };
         let n = g.t.hands[0].len();
-        a.v4_large.as_mut().unwrap().planes[(2 * 2 - 1) * n] = f32::NAN;
+        a.pio.as_mut().and_then(|p| p.v4_large.as_mut()).unwrap().planes[(2 * 2 - 1) * n] = f32::NAN;
         assert!(v4l_line_quotient(a, &g.t.hands).is_none());
     }
 
@@ -8783,7 +8784,7 @@ mod tests {
         let n = g.t.hands[0].len();
         let n_act = a.actions.len();
         assert!(n_act >= 3);
-        let planes = &mut a.v4_large.as_mut().unwrap().planes;
+        let planes = &mut a.pio.as_mut().and_then(|p| p.v4_large.as_mut()).unwrap().planes;
         planes[(2 * n_act - 1) * n] = 0.0;
         planes[2 * n_act * n] = 0.0;
         assert_eq!(v4l_diff_lane_count(a, &g.t.hands), Some(width - 1));
@@ -8819,7 +8820,7 @@ mod tests {
         // KK is near the strong end. Weakest-first puts it outside 0..168,
         // so clearing it must not move a class lane.
         assert!(at >= 169, "strength lane {at}");
-        let v4 = a.v4.as_mut().unwrap();
+        let v4 = a.pio.as_mut().and_then(|p| p.v4.as_mut()).unwrap();
         v4.front_word[0] = 0;
         v4.front_byte[0] = 0;
         let lanes = v4_action0_class_lanes(a, &g.t.hands).unwrap();
@@ -8846,7 +8847,7 @@ mod tests {
             .expect("a weak 35");
         let (x, y) = g.t.hands[0][h];
         let at = pos[combo_index(x, y)] as usize;
-        let v4 = a.v4.as_mut().unwrap();
+        let v4 = a.pio.as_mut().and_then(|p| p.v4.as_mut()).unwrap();
         v4.front_word[h] = 0;
         v4.front_byte[h] = 0;
         let lanes = v4_action0_class_lanes(a, &g.t.hands).unwrap();
@@ -8873,7 +8874,7 @@ mod tests {
             .iter()
             .position(|&(x, y)| combo_index(x, y) == 0)
             .unwrap();
-        let v4 = a.v4.as_mut().unwrap();
+        let v4 = a.pio.as_mut().and_then(|p| p.v4.as_mut()).unwrap();
         v4.front_word[h] = 0;
         v4.front_byte[h] = 0;
         let lanes = v4_action0_class_lanes(a, &g.t.hands).unwrap();
@@ -8921,7 +8922,7 @@ mod tests {
             for h in 0..n {
                 a.strat_sum[n + h] = 1.0;
             }
-            a.v4_large = Some(Box::new(dirty_v4l(n, n_act)));
+            a.pio.get_or_insert_with(Default::default).v4_large = Some(Box::new(dirty_v4l(n, n_act)));
         }
         let ip_before = {
             let Node::Action(root) = &mut g.root else {
@@ -8932,7 +8933,7 @@ mod tests {
             };
             assert!(ipn.actions.len() >= 2);
             ipn.strat_sum.fill(0.2);
-            ipn.v4_large = Some(Box::new(dirty_v4l(g.t.hands[1].len(), ipn.actions.len())));
+            ipn.pio.get_or_insert_with(Default::default).v4_large = Some(Box::new(dirty_v4l(g.t.hands[1].len(), ipn.actions.len())));
             ipn.strat_sum.clone()
         };
         v4l_set_equal_tree(&mut g.root, &g.t.hands);
@@ -8940,7 +8941,7 @@ mod tests {
             let Node::Action(a) = &g.root else {
                 panic!("root");
             };
-            let planes = &a.v4_large.as_ref().unwrap().planes;
+            let planes = &a.pio.as_ref().and_then(|p| p.v4_large.as_ref()).unwrap().planes;
             assert_hand_filled(planes, &a.strat_sum, n_act, n, kd_kh, share);
             assert_hand_filled(planes, &a.strat_sum, n_act, n, kd_ks, share);
             let Node::Action(ipn) = &a.children[1] else {
@@ -8951,7 +8952,7 @@ mod tests {
             let ip_share = 1.0f32 / ip_act as f32;
             let qh_qs = find(&g.t.hands[1], 42, 43);
             assert_hand_filled(
-                &ipn.v4_large.as_ref().unwrap().planes,
+                &ipn.pio.as_ref().and_then(|p| p.v4_large.as_ref()).unwrap().planes,
                 &ipn.strat_sum,
                 ip_act,
                 ip_n,
@@ -8967,16 +8968,16 @@ mod tests {
                 panic!("root");
             };
             a.locked = true;
-            a.combo_lock = Some(vec![0; NUM_COMBOS]);
+            a.pio.get_or_insert_with(Default::default).combo_lock = Some(vec![0; NUM_COMBOS]);
             a.strat_sum.fill(0.25);
-            a.v4_large = Some(Box::new(dirty_v4l(n, n_act)));
+            a.pio.get_or_insert_with(Default::default).v4_large = Some(Box::new(dirty_v4l(n, n_act)));
         }
         v4l_set_equal_tree(&mut g.root, &g.t.hands);
         {
             let Node::Action(a) = &g.root else {
                 panic!("root");
             };
-            let planes = &a.v4_large.as_ref().unwrap().planes;
+            let planes = &a.pio.as_ref().and_then(|p| p.v4_large.as_ref()).unwrap().planes;
             assert!(a.strat_sum.iter().all(|&x| x == 0.25));
             assert_eq!(planes[kd_kh].to_bits(), 0.9f32.to_bits());
             assert_eq!(
@@ -9002,16 +9003,16 @@ mod tests {
             let mut mask = vec![0u8; NUM_COMBOS];
             let pos = river_strength_pos(&a.board);
             mask[pos[combo_index(45, 46)] as usize] = 1;
-            a.combo_lock = Some(mask);
+            a.pio.get_or_insert_with(Default::default).combo_lock = Some(mask);
             a.strat_sum.fill(0.25);
-            a.v4_large = Some(Box::new(dirty_v4l(n, n_act)));
+            a.pio.get_or_insert_with(Default::default).v4_large = Some(Box::new(dirty_v4l(n, n_act)));
         }
         v4l_set_equal_tree(&mut g.root, &g.t.hands);
         {
             let Node::Action(a) = &g.root else {
                 panic!("root");
             };
-            let planes = &a.v4_large.as_ref().unwrap().planes;
+            let planes = &a.pio.as_ref().and_then(|p| p.v4_large.as_ref()).unwrap().planes;
             assert_eq!(planes[kd_kh].to_bits(), 0.9f32.to_bits());
             assert_eq!(
                 planes[(2 * n_act - 1) * n + kd_kh].to_bits(),
@@ -9036,9 +9037,9 @@ mod tests {
             let pos = river_strength_pos(&ipn.board);
             mask[pos[combo_index(42, 43)] as usize] = 0;
             ipn.locked = false;
-            ipn.combo_lock = Some(mask);
+            ipn.pio.get_or_insert_with(Default::default).combo_lock = Some(mask);
             ipn.strat_sum.fill(0.2);
-            ipn.v4_large = Some(Box::new(dirty_v4l(ip_n, ip_act)));
+            ipn.pio.get_or_insert_with(Default::default).v4_large = Some(Box::new(dirty_v4l(ip_n, ip_act)));
         }
         v4l_set_equal_tree(&mut g.root, &g.t.hands);
         {
@@ -9052,7 +9053,7 @@ mod tests {
             let ip_act = ipn.actions.len();
             let qh_qs = find(&g.t.hands[1], 42, 43);
             let qc_qh = find(&g.t.hands[1], 40, 42);
-            let planes = &ipn.v4_large.as_ref().unwrap().planes;
+            let planes = &ipn.pio.as_ref().and_then(|p| p.v4_large.as_ref()).unwrap().planes;
             assert_hand_filled(
                 planes,
                 &ipn.strat_sum,
@@ -9082,18 +9083,15 @@ mod tests {
             board: board.clone().into(),
             id: 0,
             locked: false,
-            combo_lock: None,
-            incentives: None,
+            pio: None,
             marked: false,
             dead_branch: false,
-            v4: None,
-            v4_large: None,
             packed: None,
             lock: None,
         };
         let wide_hands = [(45u8, 46u8), (45, 47)];
         v4l_equal_action(&mut wide, &wide_hands);
-        assert!(wide.v4_large.is_none());
+        assert!(wide.pio.as_ref().is_none_or(|p| p.v4_large.is_none()));
         let wide_share = 1.0f32 / 17.0;
         for k in 0..17 {
             assert_eq!(wide.strat_sum[k * 2].to_bits(), wide_share.to_bits());
@@ -9230,7 +9228,7 @@ mod tests {
             a.locked = false;
             let mut mask = vec![1u8; NUM_COMBOS];
             mask[combo_index(45, 46)] = 0;
-            a.combo_lock = Some(mask);
+            a.pio.get_or_insert_with(Default::default).combo_lock = Some(mask);
             a.strat_sum.fill(0.2);
             a.regrets.fill(4.0);
             a.regrets[kd_kh] = 0.5;
@@ -9530,7 +9528,7 @@ mod tests {
             a.locked = false;
             let mut mask = vec![1u8; NUM_COMBOS];
             mask[combo_index(45, 46)] = 0;
-            a.combo_lock = Some(mask);
+            a.pio.get_or_insert_with(Default::default).combo_lock = Some(mask);
             a.strat_sum.fill(0.2);
         }
         original_pio_set_equal_tree(&mut g.root, &g.t.hands, false);
@@ -9827,7 +9825,7 @@ mod tests {
             ipn.regrets.fill(9.0);
             let mut mask = vec![1u8; NUM_COMBOS];
             mask[at_kh] = 0;
-            ipn.combo_lock = Some(mask);
+            ipn.pio.get_or_insert_with(Default::default).combo_lock = Some(mask);
         }
         pio_cfr_set_equal_tree(&mut river.root, &river.t.hands, false);
         let Node::Action(a) = &river.root else {
@@ -10028,7 +10026,7 @@ mod tests {
             let Node::Action(ipn) = &root.children[1] else {
                 panic!("ip")
             };
-            ipn.v4.as_ref().unwrap().bf.clone()
+            ipn.pio.as_ref().and_then(|p| p.v4.as_ref()).unwrap().bf.clone()
         };
         for _ in 0..4 {
             g.iterate_v4_small();
@@ -10040,7 +10038,7 @@ mod tests {
         let Node::Action(ipn) = &root.children[1] else {
             panic!("ip")
         };
-        assert_ne!(ipn.v4.as_ref().unwrap().bf, ip_before);
+        assert_ne!(ipn.pio.as_ref().and_then(|p| p.v4.as_ref()).unwrap().bf, ip_before);
         let fold = mean_row(&ipn.strat_sum, 0, ipn.actions.len());
         assert!(fold > 0.8, "fold after 21 {fold}");
     }
@@ -10073,7 +10071,7 @@ mod tests {
             let Node::Action(root) = &mut g.root else {
                 panic!("root")
             };
-            root.incentives = Some(vec![10_000.0, 0.0]);
+            root.pio.get_or_insert_with(Default::default).incentives = Some(vec![10_000.0, 0.0]);
         }
         g.iterate_v4_small();
         let Node::Action(root) = &g.root else {
@@ -10454,14 +10452,14 @@ mod tests {
                     panic!("root")
                 };
                 if let Some(b) = root_bonus {
-                    root.incentives = Some(vec![0.0, b]);
+                    root.pio.get_or_insert_with(Default::default).incentives = Some(vec![0.0, b]);
                 }
                 let Node::Action(ipn) = &mut root.children[1] else {
                     panic!("bet child")
                 };
                 assert!(matches!(ipn.actions.first(), Some(crate::tree::Action::Fold)));
                 if let Some(b) = call_bonus {
-                    ipn.incentives = Some(vec![0.0, b]);
+                    ipn.pio.get_or_insert_with(Default::default).incentives = Some(vec![0.0, b]);
                 }
             }
             g.iterate_pio_cfr();
@@ -10496,7 +10494,7 @@ mod tests {
             let Node::Action(root) = &mut gcheck.root else {
                 panic!("root")
             };
-            root.incentives = Some(vec![10_000.0, 0.0]);
+            root.pio.get_or_insert_with(Default::default).incentives = Some(vec![10_000.0, 0.0]);
         }
         gcheck.iterate_pio_cfr();
         let Node::Action(root) = &gcheck.root else {
@@ -10512,7 +10510,7 @@ mod tests {
             let Node::Action(ipn) = &mut root.children[1] else {
                 panic!("bet child")
             };
-            ipn.incentives = Some(vec![0.0, 120.0]);
+            ipn.pio.get_or_insert_with(Default::default).incentives = Some(vec![0.0, 120.0]);
         }
         g.iterate_pio_cfr();
         g.iterate_pio_cfr();
@@ -11020,14 +11018,14 @@ mod tests {
                     panic!("root")
                 };
                 if let Some(b) = root_bonus {
-                    root.incentives = Some(vec![0.0, b]);
+                    root.pio.get_or_insert_with(Default::default).incentives = Some(vec![0.0, b]);
                 }
                 let Node::Action(ipn) = &mut root.children[1] else {
                     panic!("bet child")
                 };
                 assert!(matches!(ipn.actions.first(), Some(crate::tree::Action::Fold)));
                 if let Some(b) = call_bonus {
-                    ipn.incentives = Some(vec![0.0, b]);
+                    ipn.pio.get_or_insert_with(Default::default).incentives = Some(vec![0.0, b]);
                 }
             }
             g.iterate_original_pio();
@@ -11065,7 +11063,7 @@ mod tests {
                     panic!("bet child")
                 };
                 ipn.strat_sum.fill(0.5);
-                ipn.incentives = Some(vec![0.0, bonus]);
+                ipn.pio.get_or_insert_with(Default::default).incentives = Some(vec![0.0, bonus]);
             }
             g.iterate_original_pio();
             let Node::Action(root) = &g.root else {
@@ -11087,7 +11085,7 @@ mod tests {
             let Node::Action(root) = &mut gcheck.root else {
                 panic!("root")
             };
-            root.incentives = Some(vec![10_000.0, 0.0]);
+            root.pio.get_or_insert_with(Default::default).incentives = Some(vec![10_000.0, 0.0]);
         }
         gcheck.iterate_original_pio();
         let Node::Action(root) = &gcheck.root else {
@@ -11223,7 +11221,7 @@ mod tests {
                 };
                 let mut inc = vec![0.0f32; root.actions.len()];
                 inc[0] = 10_000.0;
-                root.incentives = Some(inc);
+                root.pio.get_or_insert_with(Default::default).incentives = Some(inc);
             }
             if walk == 0 {
                 g.iterate_pio_cfr();
@@ -11367,7 +11365,7 @@ mod tests {
             panic!("root")
         };
         assert_eq!(root.actions.len(), 3);
-        assert!(root.v4.is_some());
+        assert!(root.pio.as_ref().is_some_and(|p| p.v4.is_some()));
         assert!(root.regrets.iter().all(|&r| r == 0.0));
         let check = mean_row(&root.strat_sum, 0, 3);
         let pot_bet = mean_row(&root.strat_sum, 2, 3);
@@ -11407,7 +11405,7 @@ mod tests {
             panic!("root")
         };
         assert_eq!(root.actions.len(), 4);
-        assert!(root.v4.is_some());
+        assert!(root.pio.as_ref().is_some_and(|p| p.v4.is_some()));
         assert!(root.regrets.iter().all(|&r| r == 0.0));
         let means: Vec<f32> = (0..4).map(|i| mean_row(&root.strat_sum, i, 4)).collect();
         assert!(means[0] < 0.25, "check {means:?}");
@@ -11446,7 +11444,7 @@ mod tests {
             panic!("root")
         };
         assert_eq!(root.actions.len(), 5);
-        assert!(root.v4.is_some());
+        assert!(root.pio.as_ref().is_some_and(|p| p.v4.is_some()));
         assert!(root.regrets.iter().all(|&r| r == 0.0));
         let means: Vec<f32> = (0..5).map(|i| mean_row(&root.strat_sum, i, 5)).collect();
         assert!(means[0] < 0.25, "check {means:?}");
@@ -11515,12 +11513,9 @@ mod tests {
                 board: board.to_vec().into(),
                 id: 0,
                 locked: false,
-                combo_lock: None,
-                incentives: None,
+                pio: None,
                 marked: false,
                 dead_branch: false,
-                v4: None,
-                v4_large: None,
                 packed: None,
                 lock: None,
             };
@@ -11624,7 +11619,7 @@ mod tests {
             panic!("root")
         };
         assert_eq!(root.actions.len(), 8);
-        assert!(root.v4.is_some());
+        assert!(root.pio.as_ref().is_some_and(|p| p.v4.is_some()));
         assert!(root.regrets.iter().all(|&r| r == 0.0));
         let means: Vec<f32> = (0..8).map(|i| mean_row(&root.strat_sum, i, 8)).collect();
         assert!(means[0] < 0.25, "check {means:?}");
@@ -11668,7 +11663,7 @@ mod tests {
             panic!("root")
         };
         assert_eq!(root.actions.len(), 16);
-        assert!(root.v4.is_some());
+        assert!(root.pio.as_ref().is_some_and(|p| p.v4.is_some()));
         assert!(root.regrets.iter().all(|&r| r == 0.0));
         let means: Vec<f32> = (0..16).map(|i| mean_row(&root.strat_sum, i, 16)).collect();
         assert!(means[0] < 0.2, "check {means:?}");
@@ -11711,7 +11706,7 @@ mod tests {
             panic!("root")
         };
         assert_eq!(root.actions.len(), 2);
-        assert!(root.v4.is_some());
+        assert!(root.pio.as_ref().is_some_and(|p| p.v4.is_some()));
         assert!(root.regrets.iter().all(|&r| r == 0.0));
         let bet = mean_row(&root.strat_sum, 1, 2);
         assert!(bet > 0.6, "bet {bet} ex0 {ex0} ex {ex}");
@@ -11742,7 +11737,7 @@ mod tests {
                 panic!("root")
             };
             assert!(root.regrets.iter().all(|&r| r == 0.0));
-            assert!(root.v4_large.is_some());
+            assert!(root.pio.as_ref().is_some_and(|p| p.v4_large.is_some()));
             let bet = mean_row(&root.strat_sum, 1, root.actions.len());
             let Node::Action(ipn) = &root.children[1] else {
                 panic!("bet child")
@@ -11855,10 +11850,10 @@ mod tests {
         };
         let n_act = root.actions.len();
         assert_eq!(n_act, 17, "{:?}", root.actions);
-        assert!(root.v4_large.is_some());
+        assert!(root.pio.as_ref().is_some_and(|p| p.v4_large.is_some()));
         assert!(root.regrets.iter().all(|&r| r == 0.0));
         let n = g.t.hands[0].len();
-        let planes = &root.v4_large.as_ref().unwrap().planes;
+        let planes = &root.pio.as_ref().and_then(|p| p.v4_large.as_ref()).unwrap().planes;
         let share = 1.0f32 / 17.0;
         let mut moved = false;
         for h in 0..n {
@@ -11901,7 +11896,7 @@ mod tests {
             };
             let mut mask = vec![0u8; NUM_COMBOS];
             mask[frozen] = 1;
-            root.combo_lock = Some(mask);
+            root.pio.get_or_insert_with(Default::default).combo_lock = Some(mask);
             root.locked = false;
         }
         g.iterate_v4_large();
@@ -11911,7 +11906,7 @@ mod tests {
         assert!(!root.locked);
         assert_eq!(root.actions.len(), 2);
         let n = g.t.hands[0].len();
-        let planes = &root.v4_large.as_ref().unwrap().planes;
+        let planes = &root.pio.as_ref().and_then(|p| p.v4_large.as_ref()).unwrap().planes;
         let share = 0.5f32;
         assert_eq!(planes[0].to_bits(), share.to_bits(), "frozen front");
         assert_eq!(planes[n].to_bits(), 0, "frozen x");
@@ -11930,13 +11925,13 @@ mod tests {
             };
             let mut mask = vec![0u8; NUM_COMBOS];
             mask[frozen] = 1;
-            root.combo_lock = Some(mask);
+            root.pio.get_or_insert_with(Default::default).combo_lock = Some(mask);
         }
         small.iterate_v4_small();
         let Node::Action(root) = &small.root else {
             panic!("root")
         };
-        let row = root.v4.as_ref().unwrap();
+        let row = root.pio.as_ref().and_then(|p| p.v4.as_ref()).unwrap();
         assert_eq!(row.front_word[0], 65535);
         assert_eq!(row.front_byte[0], 0);
         assert_eq!(row.bf[0], 0);
@@ -11972,7 +11967,7 @@ mod tests {
                 };
                 let mut mask = vec![0u8; NUM_COMBOS];
                 mask[frozen] = 1;
-                root.combo_lock = Some(mask);
+                root.pio.get_or_insert_with(Default::default).combo_lock = Some(mask);
                 root.locked = false;
             }
             g.iterate_v4_large();
@@ -11983,7 +11978,7 @@ mod tests {
             assert!(root.regrets.iter().all(|&r| r == 0.0));
             let n = g.t.hands[0].len();
             assert!(n > 1, "hand count {n}");
-            let planes = &root.v4_large.as_ref().unwrap().planes;
+            let planes = &root.pio.as_ref().and_then(|p| p.v4_large.as_ref()).unwrap().planes;
             if lock {
                 let share = 1.0 / root.actions.len() as f32;
                 assert_eq!(planes[0].to_bits(), share.to_bits(), "frozen front");
@@ -12046,9 +12041,9 @@ mod tests {
             (1.0, 4.0, 1.0),
             (0.0, 100.0, f32::from_bits(0x4b000000)),
         ] {
-            root.v4_large = Some(Box::new(v4l_fresh(n, 2)));
-            root.v4_large.as_mut().unwrap().planes[n] = old_x;
-            root.v4_large.as_mut().unwrap().planes[2 * n] = old_x;
+            root.pio.get_or_insert_with(Default::default).v4_large = Some(Box::new(v4l_fresh(n, 2)));
+            root.pio.as_mut().and_then(|p| p.v4_large.as_mut()).unwrap().planes[n] = old_x;
+            root.pio.as_mut().and_then(|p| p.v4_large.as_mut()).unwrap().planes[2 * n] = old_x;
             let vals = vec![vec![f64::from(c0); n], vec![f64::from(c1); n]];
             v4l_update_over(root, &vals, &g.t, &reach, 1.0, &gate);
             let dot = share * c0 + share * c1;
@@ -12091,7 +12086,7 @@ mod tests {
             // of the adjusted weight at `0x1403325ce`.
             let p = adj0 * (1.0 / sum);
             let p_exact = exact0 * (1.0 / exact_sum);
-            let planes = &root.v4_large.as_ref().unwrap().planes;
+            let planes = &root.pio.as_ref().and_then(|p| p.v4_large.as_ref()).unwrap().planes;
             assert_eq!(planes[0].to_bits(), p.to_bits(), "{c0} {c1} {old_x}");
             assert_eq!(root.strat_sum[0].to_bits(), p.to_bits());
             assert_eq!(planes[(4 - 1) * n].to_bits(), share.to_bits());
@@ -12148,12 +12143,9 @@ mod tests {
                 board: board.to_vec().into(),
                 id: 0,
                 locked: false,
-                combo_lock: None,
-                incentives: None,
+                pio: Some(Box::new(crate::tree::PioNode { v4_large: Some(Box::new(v4l_fresh(1, 2))), ..Default::default() })),
                 marked: false,
                 dead_branch: false,
-                v4: None,
-                v4_large: Some(Box::new(v4l_fresh(1, 2))),
                 packed: None,
                 lock: None,
             };
@@ -12271,12 +12263,9 @@ mod tests {
                 board: board.to_vec().into(),
                 id: 0,
                 locked: false,
-                combo_lock: None,
-                incentives: None,
+                pio: Some(Box::new(crate::tree::PioNode { v4_large: Some(Box::new(v4l_fresh(1, 5))), ..Default::default() })),
                 marked: false,
                 dead_branch: false,
-                v4: None,
-                v4_large: Some(Box::new(v4l_fresh(1, 5))),
                 packed: None,
                 lock: None,
             };
@@ -12342,7 +12331,7 @@ mod tests {
                 let Node::Action(root) = &mut g.root else {
                     panic!("root")
                 };
-                root.incentives = Some(vec![0.0, b]);
+                root.pio.get_or_insert_with(Default::default).incentives = Some(vec![0.0, b]);
             }
             g.iterate_v4_large();
             let Node::Action(root) = &g.root else {
@@ -12357,7 +12346,7 @@ mod tests {
                 let Node::Action(root) = &mut g.root else {
                     panic!("root")
                 };
-                root.incentives = Some(vec![0.0, b]);
+                root.pio.get_or_insert_with(Default::default).incentives = Some(vec![0.0, b]);
             }
             g.iterate_v4_large();
             let hands = g.t.hands[0].clone();
@@ -12410,7 +12399,7 @@ mod tests {
                 };
                 ipn.locked = lock;
                 if let Some(b) = bonus {
-                    ipn.incentives = Some(vec![0.0, b]);
+                    ipn.pio.get_or_insert_with(Default::default).incentives = Some(vec![0.0, b]);
                 }
             }
             g.iterate_v4_large();
@@ -12467,7 +12456,7 @@ mod tests {
             };
             assert_eq!(root.actions.len(), 3);
             let n = root.strat_sum.len() / 3;
-            let row = root.v4_large.as_ref().unwrap();
+            let row = root.pio.as_ref().and_then(|p| p.v4_large.as_ref()).unwrap();
             assert_eq!(row.planes.len(), 7 * n);
             let third = f32::from_bits(0x3eaaaaab);
             assert!(row.planes[5 * n..].iter().all(|&x| x.to_bits() == third.to_bits()));
@@ -12478,7 +12467,7 @@ mod tests {
                 panic!("root")
             };
             let n = root.strat_sum.len() / 3;
-            let row = root.v4_large.as_ref().unwrap();
+            let row = root.pio.as_ref().and_then(|p| p.v4_large.as_ref()).unwrap();
             let third = f32::from_bits(0x3eaaaaab);
             assert!(row.planes[5 * n..]
                 .iter()
@@ -12535,7 +12524,7 @@ mod tests {
             };
             assert_eq!(root.actions.len(), 4);
             let n = root.strat_sum.len() / 4;
-            let row = root.v4_large.as_ref().unwrap();
+            let row = root.pio.as_ref().and_then(|p| p.v4_large.as_ref()).unwrap();
             assert_eq!(row.planes.len(), 10 * n);
             let quarter = 0.25f32;
             assert!(row.planes[7 * n..].iter().all(|&x| x.to_bits() == quarter.to_bits()));
@@ -12626,7 +12615,7 @@ mod tests {
             };
             assert_eq!(root.actions.len(), 5);
             let n = root.strat_sum.len() / 5;
-            let row = root.v4_large.as_ref().unwrap();
+            let row = root.pio.as_ref().and_then(|p| p.v4_large.as_ref()).unwrap();
             assert_eq!(row.planes.len(), 13 * n);
             let share = 1.0f32 / 5.0;
             assert!(row.planes[9 * n..].iter().all(|&x| x.to_bits() == share.to_bits()));
@@ -12637,7 +12626,7 @@ mod tests {
                 panic!("root")
             };
             let n = root.strat_sum.len() / 5;
-            let row = root.v4_large.as_ref().unwrap();
+            let row = root.pio.as_ref().and_then(|p| p.v4_large.as_ref()).unwrap();
             let share = 1.0f32 / 5.0;
             assert!(row.planes[9 * n..]
                 .iter()
@@ -12693,7 +12682,7 @@ mod tests {
             };
             assert_eq!(root.actions.len(), 8);
             let n = root.strat_sum.len() / 8;
-            let row = root.v4_large.as_ref().unwrap();
+            let row = root.pio.as_ref().and_then(|p| p.v4_large.as_ref()).unwrap();
             assert_eq!(row.planes.len(), 22 * n);
             let share = 0.125f32;
             assert!(row.planes[15 * n..]
@@ -12740,7 +12729,7 @@ mod tests {
             panic!("root")
         };
         assert_eq!(root.actions.len(), 2);
-        assert!(root.v4_large.is_some());
+        assert!(root.pio.as_ref().is_some_and(|p| p.v4_large.is_some()));
         assert!(root.regrets.iter().all(|&r| r == 0.0));
         assert!((ev[0] + ev[1] - 100.0).abs() < 1e-4, "{ev:?}");
     }

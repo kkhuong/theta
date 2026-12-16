@@ -311,6 +311,26 @@ pub struct ActionNode {
     /// `regrets` and `strat_sum` as they were and keeps playing the regret-match.
     /// Flag bit 0. It wins over `combo_lock` in `show_locked_combos`.
     pub locked: bool,
+    /// Pio compatibility's state of the decision (combo lock, incentives, the v4 walks' rows):
+    /// `None` until a UPI command or a Pio walk sets one (theta's own solves never do), so a
+    /// decision pays one pointer for it. The fields are as before, one level down.
+    pub pio: Option<Box<PioNode>>,
+    /// `mark_node` sets node-flag bit `0x20000`. Nothing in DCFR reads it.
+    pub marked: bool,
+    /// `kill_branch` sets flag bit `0x10000` (`DEAD_BRANCH`). DCFR does not read it.
+    pub dead_branch: bool,
+    /// 16-bit regrets and strategy sums while `Game::set_compression(true)` is on; `regrets` and
+    /// `strat_sum` are then empty. Only the fast DCFR and the `*_fast` readers accept it.
+    pub(crate) packed: Option<Box<Packed>>,
+    /// Per-combo strategy lock of the fast DCFR (`Game::lock_strategy`).
+    pub(crate) lock: Option<Box<NodeLock>>,
+}
+
+/// A decision's Pio-compatibility state (`ActionNode::pio`), kept out of line: theta's kernels never
+/// read it. Phase 3 of the refactor (docs/REFACTOR_2026-12.md) moves it into the Pio crate, keyed
+/// by `ActionNode::id`.
+#[derive(Default)]
+pub struct PioNode {
     /// Combo mask (`combo_lock_node`) when flag bit 7 is set and bit 0 is
     /// clear. `None` is bit 7 clear. 1326 low bytes. DCFR does not read it.
     /// A v4 walk skips a hand whose byte is nonzero and still plays it.
@@ -318,10 +338,6 @@ pub struct ActionNode {
     /// Per-action incentive floats (`set_incentives_node` / `set_incentives_line`).
     /// `None` is the clear bit: `show_incentives` says they are not used.
     pub incentives: Option<Vec<f32>>,
-    /// `mark_node` sets node-flag bit `0x20000`. Nothing in DCFR reads it.
-    pub marked: bool,
-    /// `kill_branch` sets flag bit `0x10000` (`DEAD_BRANCH`). DCFR does not read it.
-    pub dead_branch: bool,
     /// Packed `v4_small` row for two through sixteen actions. `auto` and
     /// `v4_small` build store the equal pack. A later visit stores it when
     /// build did not. DCFR does not read it. One child, and seventeen or
@@ -330,11 +346,6 @@ pub struct ActionNode {
     /// f32 planes for `iterate_v4_large`. `None` until that walk visits a
     /// node with two through sixteen actions. DCFR does not read it.
     pub(crate) v4_large: Option<Box<V4Large>>,
-    /// 16-bit regrets and strategy sums while `Game::set_compression(true)` is on; `regrets` and
-    /// `strat_sum` are then empty. Only the fast DCFR and the `*_fast` readers accept it.
-    pub(crate) packed: Option<Box<Packed>>,
-    /// Per-combo strategy lock of the fast DCFR (`Game::lock_strategy`).
-    pub(crate) lock: Option<Box<NodeLock>>,
 }
 
 /// A strategy lock on one decision: hands with `mask[h]` play `strategy` (action-major,
@@ -616,9 +627,9 @@ impl Node {
             return true;
         };
         if flags & 0x8000_0000 != 0 {
-            a.v4.is_none()
+            a.pio.as_ref().is_none_or(|p| p.v4.is_none())
         } else if flags & 0x4000_0000 != 0 {
-            a.v4_large.is_none()
+            a.pio.as_ref().is_none_or(|p| p.v4_large.is_none())
         } else {
             false
         }
@@ -849,12 +860,9 @@ impl<'a> Builder<'a> {
             board: s.board,
             id,
             locked: false,
-            combo_lock: None,
-            incentives: None,
+            pio: None,
             marked: false,
             dead_branch: false,
-            v4: None,
-            v4_large: None,
             packed,
             lock: None,
         }))

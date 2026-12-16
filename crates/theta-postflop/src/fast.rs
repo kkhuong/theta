@@ -339,7 +339,7 @@ fn action_up(g: &Tables, a: &mut crate::tree::ActionNode, trav: usize, reach_o: 
         // Incentives (Pio's `set_incentives_node`; theta's least-exploitable frequency fit):
         // each action's value gains incentive x the hand's matchup, before the regret
         // update. The readers (EVs, best responses) never see them.
-        if let Some(inc) = a.incentives.as_deref().filter(|v| v.len() == n_act && v.iter().any(|&x| x != 0.0)) {
+        if let Some(inc) = a.pio.as_ref().and_then(|p| p.incentives.as_deref()).filter(|v| v.len() == n_act && v.iter().any(|&x| x != 0.0)) {
             let mut m = Buf::new(n);
             fold_terminal(g, trav, reach_o, 1.0, pay.board, &mut m);
             for (row, &b) in cfv.chunks_exact_mut(n).zip(inc) {
@@ -370,7 +370,7 @@ fn action_up(g: &Tables, a: &mut crate::tree::ActionNode, trav: usize, reach_o: 
             // Hands that do not learn: a `lock_strategy` mask, else the Pio-style
             // `combo_lock` bytes (theta-upi's `combo_lock_node`: a nonzero byte freezes
             // the combo, which keeps playing its regret match).
-            let combo_mask = match (&a.lock, &a.combo_lock) {
+            let combo_mask = match (&a.lock, a.pio.as_ref().and_then(|p| p.combo_lock.as_ref())) {
                 (None, Some(cl)) => Some(combo_lock_mask(&a.board, &g.hands[p], cl)),
                 _ => None,
             };
@@ -1526,7 +1526,7 @@ mod tests {
             let (c1, c2) = g.t.hands[0][0];
             let mut bytes = vec![0u8; crate::cards::NUM_COMBOS];
             bytes[crate::cards::combo_index(c1, c2)] = 1;
-            a.combo_lock = Some(bytes);
+            a.pio.get_or_insert_with(Default::default).combo_lock = Some(bytes);
             (n, 0)
         };
         for _ in 0..5 {
