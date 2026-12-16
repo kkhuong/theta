@@ -33,7 +33,7 @@ pub(crate) struct BoardWeights {
 impl Weights {
     /// Weights of every board from `root` (card mask) down: the root, every turn and river card.
     pub fn build(hands: &[Vec<u16>], root: u64, folded: usize, rho: &(dyn Fn(u64) -> f64 + Sync)) -> Weights {
-        let cc = crate::showdown::combo_cards_table();
+        let cc = crate::multiway::showdown::combo_cards_table();
         let free: Vec<u8> = (0..52u8).filter(|c| root & 1 << c == 0).collect();
         let mut boards = vec![root];
         let n = root.count_ones();
@@ -83,7 +83,7 @@ impl Weights {
 }
 
 /// `term.eval` with the bunching weights of `term.board` (when set).
-pub(crate) fn eval(w: Option<&Weights>, term: &crate::showdown::Terminal, kind: crate::showdown::Kind, out: &mut [f32]) {
+pub(crate) fn eval(w: Option<&Weights>, term: &crate::multiway::showdown::Terminal, kind: crate::multiway::showdown::Kind, out: &mut [f32]) {
     let Some(w) = w else {
         term.eval(kind, out);
         return;
@@ -96,7 +96,7 @@ pub(crate) fn eval(w: Option<&Weights>, term: &crate::showdown::Terminal, kind: 
         .map(|(p, r)| if p == term.trav { r.to_vec() } else { r.iter().zip(&b.q[p]).map(|(&x, &q)| x * q).collect() })
         .collect();
     let refs: Vec<&[f32]> = scaled.iter().map(|v| v.as_slice()).collect();
-    let t2 = crate::showdown::Terminal {
+    let t2 = crate::multiway::showdown::Terminal {
         trav: term.trav,
         hands: term.hands,
         strength: term.strength,

@@ -1,14 +1,36 @@
-//! JSON interface: `solve(args) -> Result<Value, String>`. Schema in README.md.
+//! `postflop_solve_multiway`'s JSON: arguments -> theta-postflop's 3-player mode (`theta_postflop::multiway`)
+//! -> result. `solve(args) -> Result<Value, String>`; the arguments are documented in
+//! docs/reference/multiway.md. Was theta-multiway's `json.rs` (refactor phase 2). The hand-end valuation
+//! (chip EV, ICM, MTT ICM, satellites, FGS, bounties) is theta-preflop's `Valuation`, handed to the engine as
+//! an `EndValue` ([`PreflopValue`]).
 
-use crate::cards::{combo_cards, combo_str, parse_board};
-use crate::payoff::{PayoffModel, RakeRule};
-use crate::range::Range;
-use crate::showdown::Kind;
-use crate::solver::{Algorithm, Game};
-use crate::tree::{fmt_units, walk, Caps, StreetMenu, TreeConfig, UNIT};
 use serde_json::{json, Map, Value};
-use theta_preflop::betting::HandSetup;
+use std::sync::Arc;
+use theta_postflop::cards::{combo_cards, combo_str, parse_board};
+use theta_postflop::multiway::payoff::{EndValue, HandEnd, PayoffModel, RakeRule};
+use theta_postflop::multiway::run;
+use theta_postflop::multiway::showdown::Kind;
+use theta_postflop::multiway::solver::{Algorithm, Game};
+use theta_postflop::multiway::tree::{fmt_units, walk, Caps, StreetMenu, TreeConfig, UNIT};
+use theta_postflop::range::Range;
+use theta_preflop::betting::{EndState, HandSetup};
 use theta_preflop::nash::{Bounty, EquityModel, Valuation};
+
+/// theta-preflop's hand-end valuation as the postflop engine's [`EndValue`].
+pub struct PreflopValue {
+    pub setup: HandSetup,
+    pub valuation: Valuation,
+}
+
+impl EndValue for PreflopValue {
+    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, String> {
+        let state = EndState { stacks: end.stacks.clone(), split: end.split, busted_by: end.busted_by.clone(), contestants: end.contestants };
+        self.valuation.end(&self.setup, &state)
+    }
+    fn chip_ev(&self) -> bool {
+        matches!(self.valuation.model, EquityModel::ChipEv { .. })
+    }
+}
 
 fn units(x: f64) -> i64 {
     (x * UNIT as f64).round() as i64
@@ -268,7 +290,7 @@ pub fn parse(args: &Value) -> Result<Parsed, String> {
     let setup = HandSetup::new(start, bb, sb, ante);
     let valuation = Valuation::new(model, &setup)?;
     let baseline = if chip_ev { (0..n).map(|p| behind[seat[p]] as f64 / UNIT as f64).collect() } else { vec![0.0; n] };
-    let payoff = PayoffModel { setup, valuation, seat, behind, pot: units(pot), rake, baseline };
+    let payoff = PayoffModel { value: Arc::new(PreflopValue { setup, valuation }), seat, behind, pot: units(pot), rake, baseline };
     Ok(Parsed { cfg, ranges, names, payoff, chip_ev })
 }
 
@@ -336,7 +358,7 @@ pub fn solve_with(args: Value, setup: Option<Setup>) -> Result<Value, String> {
     };
     let max_mem = match num(&args, "memory_limit_mb")?.or(num(&args, "max_memory_mb")?) {
         Some(mb) => (mb * 1048576.0) as usize,
-        None => crate::solver::default_memory_limit(),
+        None => theta_postflop::multiway::solver::default_memory_limit(),
     };
     let iterations = num(&args, "iterations")?.unwrap_or(1000.0) as u32;
     let target = num(&args, "target_exploitability")?.unwrap_or(0.3);
@@ -355,7 +377,7 @@ pub fn solve_with(args: Value, setup: Option<Setup>) -> Result<Value, String> {
     };
     let algorithm = Algorithm::parse(args.get("algorithm").and_then(Value::as_str).unwrap_or("dcfr"))?;
     if args.get("estimate_only").and_then(Value::as_bool).unwrap_or(false) {
-        let e = crate::solver::estimate(&parsed.cfg, &parsed.ranges, &parsed.payoff)?;
+        let e = theta_postflop::multiway::solver::estimate(&parsed.cfg, &parsed.ranges, &parsed.payoff)?;
         let cores = threads as f64;
         // Each exploitability check costs about two iterations.
         let iters = iterations as f64 * (1.0 + 2.0 / every as f64);
@@ -379,7 +401,7 @@ pub fn solve_with(args: Value, setup: Option<Setup>) -> Result<Value, String> {
     let run = || -> Result<Value, String> {
         let low_memory = args.get("low_memory").and_then(Value::as_bool).unwrap_or(false);
         let build = || Game::new_with(parsed.cfg.clone(), &parsed.ranges, &parsed.payoff, kind, max_mem, compress);
-        let mut g = if low_memory && algorithm != Algorithm::Mccfr { crate::solver::build_without_sums(build)? } else { build()? };
+        let mut g = if low_memory && algorithm != Algorithm::Mccfr { theta_postflop::multiway::solver::build_without_sums(build)? } else { build()? };
         if g.packed && algorithm == Algorithm::Mccfr {
             return Err("MCCFR needs f32 storage: set \"compress\": false and a larger memory_limit_mb".into());
         }
@@ -395,7 +417,7 @@ pub fn solve_with(args: Value, setup: Option<Setup>) -> Result<Value, String> {
         }
         let mut unlock_at: Vec<(u32, String)> = vec![];
         for l in locks(&args, &parsed.names)? {
-            let a = crate::tree::find_mut(&mut g.root, &l.line)?;
+            let a = theta_postflop::multiway::tree::find_mut(&mut g.root, &l.line)?;
             let tokens: Vec<String> = a.actions.iter().map(|x| x.token()).collect();
             let mut strategy = vec![vec![0f32; 1326]; tokens.len()];
             for (tok, w) in &l.strategy {
@@ -413,54 +435,36 @@ pub fn solve_with(args: Value, setup: Option<Setup>) -> Result<Value, String> {
         }
         // A save of this game (`save::save`): its regrets, strategy sums, locks and iteration count.
         let loaded = match args.get("load").and_then(Value::as_str) {
-            Some(path) => Some(crate::save::install_file(&mut g, path)?),
+            Some(path) => Some(theta_postflop::multiway::save::install_file(&mut g, path)?),
             None => None,
         };
         let build_s = t0.elapsed().as_secs_f64();
         let pot = parsed.cfg.pot as f64 / UNIT as f64;
         let mut log = vec![];
-        let (mut ev, mut gain) = (vec![], vec![]);
-        let samples = num(&args, "mccfr_samples")?.unwrap_or(10000.0) as usize;
-        let mut rng = 0x2545F4914F6CDD1Du64;
-        while g.iterations < iterations {
-            for (u, line) in &unlock_at {
-                if g.iterations == *u {
-                    g.unlock(line)?;
-                }
+        let plan = run::Plan {
+            iterations,
+            every,
+            target_pct: target,
+            stop_at_target: parsed.chip_ev,
+            pot,
+            mccfr_samples: num(&args, "mccfr_samples")?.unwrap_or(10000.0) as usize,
+            unlock_at,
+        };
+        let run::Outcome { ev, gain } = run::run(&mut g, &plan, &mut |c| {
+            let mut entry = json!({"iteration": c.iteration, "seconds": t0.elapsed().as_secs_f64(), "max_gain": c.max_gain});
+            if parsed.chip_ev {
+                entry["max_gain_pct_pot"] = json!(c.max_gain_pct_pot);
             }
-            if algorithm == Algorithm::Mccfr {
-                // One "iteration" = `mccfr_samples` sampled deals per player.
-                let done = g.iterations;
-                g.mccfr(samples, &mut rng);
-                g.iterations = done + 1;
-            } else {
-                g.iterate();
-            }
-            if g.iterations % every == 0 || g.iterations == iterations {
-                (ev, gain) = g.exploitability();
-                let worst = gain.iter().cloned().fold(0.0, f64::max);
-                let pct = 100.0 * worst / pot;
-                let mut entry = json!({"iteration": g.iterations, "seconds": t0.elapsed().as_secs_f64(), "max_gain": worst});
-                if parsed.chip_ev {
-                    entry["max_gain_pct_pot"] = json!(pct);
-                }
-                entry["cpu_seconds"] = json!(cpu_seconds());
-                log.push(entry);
-                if parsed.chip_ev && pct <= target {
-                    break;
-                }
-            }
-        }
-        if ev.is_empty() {
-            (ev, gain) = g.exploitability();
-        }
+            entry["cpu_seconds"] = json!(theta_runtime::sysinfo::process_cpu_seconds());
+            log.push(entry);
+        })?;
         let saved = match args.get("save").and_then(Value::as_str) {
             Some(path) => {
-                let precision = crate::save::Precision::parse(args.get("save_precision").and_then(Value::as_str).unwrap_or("f32"))?;
+                let precision = theta_postflop::multiway::save::Precision::parse(args.get("save_precision").and_then(Value::as_str).unwrap_or("f32"))?;
                 let settings = settings_of(&args);
-                let options = crate::save::Options { precision, ..Default::default() };
+                let options = theta_postflop::multiway::save::Options { precision, ..Default::default() };
                 let started = std::time::Instant::now();
-                let bytes = crate::save::save_file(&g, &settings, path, options)?;
+                let bytes = theta_postflop::multiway::save::save_file(&g, &settings, path, options)?;
                 json!({"file": path, "format": "theta", "kind": "multiway", "precision": precision.name(), "bytes": bytes,
                        "ms": started.elapsed().as_millis() as u64})
             }
@@ -520,7 +524,7 @@ pub fn solve_with(args: Value, setup: Option<Setup>) -> Result<Value, String> {
             "terminals": g.terminals,
             "evaluator": format!("{kind:?}").to_lowercase(),
             "algorithm": format!("{algorithm:?}").to_lowercase(),
-            "cpu_seconds": cpu_seconds(),
+            "cpu_seconds": theta_runtime::sysinfo::process_cpu_seconds(),
             "convergence": log,
             "nodes": nodes,
             "lines": lines,
@@ -554,7 +558,7 @@ pub fn settings_of(args: &Value) -> Value {
 /// One decision: who acts, the actions, frequencies weighted by the acting player's reach (its range
 /// at this node), each player's range size here, and with `full` the per-combo and per-class strategy.
 pub fn report(g: &Game, names: &[String], line: &str, full: bool) -> Result<Value, String> {
-    use crate::tree::Node;
+    use theta_postflop::multiway::tree::Node;
     let n = g.ctx.n;
     let mut reach: Vec<Vec<f64>> = g.ctx.init.iter().map(|v| v.iter().map(|&x| x as f64).collect()).collect();
     let mut node = &g.root;
@@ -574,7 +578,7 @@ pub fn report(g: &Game, names: &[String], line: &str, full: bool) -> Result<Valu
             }
             Node::Chance(c) => {
                 let card = tok.trim_start_matches('/');
-                let i = c.cards.iter().position(|&x| crate::cards::card_str(x) == card).ok_or_else(|| crate::tree::iso_error(c, card, line))?;
+                let i = c.cards.iter().position(|&x| theta_postflop::cards::card_str(x) == card).ok_or_else(|| theta_postflop::multiway::tree::iso_error(c, card, line))?;
                 for p in 0..n {
                     for &h in &g.ctx.card_hands[p][c.cards[i] as usize] {
                         reach[p][h as usize] = 0.0;
@@ -589,7 +593,7 @@ pub fn report(g: &Game, names: &[String], line: &str, full: bool) -> Result<Valu
     // Each player's EV at this node (average strategies from here on).
     let mut board_mask = g.ctx.board_mask;
     for c in &board {
-        board_mask |= 1u64 << crate::cards::parse_card(c).unwrap_or(0);
+        board_mask |= 1u64 << theta_postflop::cards::parse_card(c).unwrap_or(0);
     }
     let reach32: Vec<Vec<f32>> = reach.iter().map(|v| v.iter().map(|&x| x as f32).collect()).collect();
     // Costs a traversal of the subtree per player: only for full reports.
@@ -601,7 +605,7 @@ pub fn report(g: &Game, names: &[String], line: &str, full: bool) -> Result<Valu
     let a = match node {
         Node::Action(a) => a,
         Node::Chance(c) => {
-            return Ok(json!({"path": line, "chance": true, "cards": c.cards.iter().map(|&x| crate::cards::card_str(x)).collect::<Vec<_>>()}))
+            return Ok(json!({"path": line, "chance": true, "cards": c.cards.iter().map(|&x| theta_postflop::cards::card_str(x)).collect::<Vec<_>>()}))
         }
         Node::Terminal(_) => return Ok(json!({"path": line, "terminal": true})),
     };
@@ -648,7 +652,7 @@ pub fn report(g: &Game, names: &[String], line: &str, full: bool) -> Result<Valu
         let mut grid = vec![(0f64, vec![0f64; na]); 169];
         for h in 0..nh {
             let c = g.ctx.hands[p][h] as usize;
-            let gi = crate::range::grid_index(combo_cards(c));
+            let gi = theta_postflop::range::grid_index(combo_cards(c));
             let r = reach[p][h];
             grid[gi].0 += r;
             if !hev.is_empty() {
@@ -664,7 +668,7 @@ pub fn report(g: &Game, names: &[String], line: &str, full: bool) -> Result<Valu
             .filter(|(_, (w, _))| *w > 0.0)
             .map(|(gi, (w, f))| {
                 (
-                    crate::range::grid_class_name(gi / 13, gi % 13),
+                    theta_postflop::range::grid_class_name(gi / 13, gi % 13),
                     json!({"combos": (w * 1e3).round() / 1e3, "strategy": f.iter().map(|x| (x / w * 1e4).round() / 1e4).collect::<Vec<_>>(),
                            "ev": (grid_ev[gi] / w * 1e4).round() / 1e4}),
                 )
@@ -675,43 +679,8 @@ pub fn report(g: &Game, names: &[String], line: &str, full: bool) -> Result<Valu
     Ok(o)
 }
 
-/// CPU time of this process (user + system), seconds; 0 where unavailable.
-pub fn cpu_seconds() -> f64 {
-    #[cfg(unix)]
-    {
-        #[repr(C)]
-        struct Timeval {
-            sec: i64,
-            // suseconds_t: 32-bit on macOS (padded to 8 bytes), 64-bit on Linux.
-            #[cfg(target_os = "macos")]
-            usec: i32,
-            #[cfg(target_os = "macos")]
-            _pad: i32,
-            #[cfg(not(target_os = "macos"))]
-            usec: i64,
-        }
-        #[repr(C)]
-        struct Rusage {
-            utime: Timeval,
-            stime: Timeval,
-            rest: [i64; 14],
-        }
-        extern "C" {
-            fn getrusage(who: i32, usage: *mut Rusage) -> i32;
-        }
-        let mut r: Rusage = unsafe { std::mem::zeroed() };
-        if unsafe { getrusage(0, &mut r) } == 0 {
-            return r.utime.sec as f64 + r.utime.usec as f64 * 1e-6 + r.stime.sec as f64 + r.stime.usec as f64 * 1e-6;
-        }
-        0.0
-    }
-    #[cfg(not(unix))]
-    {
-        0.0
-    }
-}
 
-/// JSON Schema of `solve`'s arguments (for MCP / HTTP tool definitions). README.md has the prose.
+/// JSON Schema of `solve`'s arguments (for MCP / HTTP tool definitions). docs/reference/multiway.md has the prose.
 pub fn schema() -> Value {
     let menu = json!({
         "type": "object",

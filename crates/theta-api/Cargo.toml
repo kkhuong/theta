@@ -12,10 +12,11 @@ theta-library = { path = "../theta-library" }
 # Heads-up postflop: through theta-upi's Pio command interpreter only (src/postflop/engine.rs).
 theta-upi = { path = "../theta-upi" }
 # The same theta-postflop theta-upi uses; named here for its `gpu` feature (src/postflop/engine.rs) and as
-# the flop solver of equity realization (src/nash/realize.rs: theta-preflop `realize` + theta-postflop `realize`).
+# the flop solver of equity realization (src/nash/realize.rs: theta-preflop `realize` + theta-postflop `realize`)
+# and its 3-player mode (`multiway`: postflop_solve_multiway, src/postflop/multiway.rs).
 theta-postflop = { path = "../theta-postflop" }
-# Multiway (3-4 player) exact postflop: theta_multiway::solve(JSON), as postflop_solve_multiway.
-theta-multiway = { path = "../theta-multiway" }
+# The CPU time of the process in postflop_solve_multiway's log (src/postflop/multiway.rs).
+theta-runtime = { path = "../theta-runtime" }
 serde = { version = "1", features = ["derive"] }
 # preserve_order: schemas and results keep the order they are written in.
 serde_json = { version = "1", features = ["preserve_order"] }

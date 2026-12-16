@@ -24,7 +24,7 @@
 //!   four cards, comes from the same prefix tables (inclusion-exclusion over 4 cards and their 6 pairs):
 //!   O(n^2) per terminal.
 
-use crate::payoff::code_of;
+use crate::multiway::payoff::code_of;
 
 /// Everything a terminal evaluation needs.
 pub struct Terminal<'a> {
@@ -980,7 +980,7 @@ impl Terminal<'_> {
         let order3: Option<Vec<Vec<u32>>> = self.order.map(|o| view.iter().map(|&p| o[p].clone()).collect());
         // Three tables for the 3-player view (players 0 = traverser, 1, 2), d weaker / tied / stronger than h.
         let n4 = 4;
-        let mut tables = vec![vec![0f32; crate::payoff::codes(3) * 3]; 3];
+        let mut tables = vec![vec![0f32; crate::multiway::payoff::codes(3) * 3]; 3];
         let reps: [Option<u32>; 4] = [None, Some(1), Some(2), Some(3)];
         for (cls, table) in tables.iter_mut().enumerate() {
             for &a in &reps {

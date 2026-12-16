@@ -1,10 +1,10 @@
 //! Bunching in 3-way pots (`Game::set_bunching`, marginal model) against the definition.
 
 use serde_json::json;
-use theta_multiway::cards::{combo_cards, parse_board};
-use theta_multiway::json::parse;
-use theta_multiway::showdown::Kind;
-use theta_multiway::solver::Game;
+use theta_postflop::cards::{combo_cards, parse_board};
+use theta_api::postflop::multiway::parse;
+use theta_postflop::multiway::showdown::Kind;
+use theta_postflop::multiway::solver::Game;
 use theta_postflop::bunching::{Bunching, BunchingMethod};
 use theta_postflop::range::Range;
 
@@ -52,7 +52,7 @@ fn river_checkdown_matches_the_definition() {
                     (m & bm == 0).then(|| {
                         let mut seven = board.clone();
                         seven.extend([a, b]);
-                        (i, m, theta_multiway::eval::eval(&seven))
+                        (i, m, theta_postflop::eval::eval(&seven))
                     })
                 })
                 .collect()

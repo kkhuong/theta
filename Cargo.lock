@@ -966,9 +966,9 @@ dependencies = [
  "serde_json",
  "sha2",
  "theta-library",
- "theta-multiway",
  "theta-postflop",
  "theta-preflop",
+ "theta-runtime",
  "theta-save",
  "theta-script",
  "theta-upi",
@@ -1023,18 +1023,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "theta-multiway"
-version = "0.1.0"
-dependencies = [
- "rayon",
- "serde_json",
- "theta-cards",
- "theta-postflop",
- "theta-preflop",
- "zstd",
-]
-
-[[package]]
 name = "theta-payout"
 version = "0.1.0"
 dependencies = [
@@ -1055,6 +1043,7 @@ dependencies = [
  "serde_json",
  "theta-cards",
  "theta-payout",
+ "theta-runtime",
  "zstd",
 ]
 

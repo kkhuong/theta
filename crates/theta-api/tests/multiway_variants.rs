@@ -3,9 +3,9 @@
 //! convergence; low memory keeps no strategy sums.
 
 use serde_json::json;
-use theta_multiway::json::parse;
-use theta_multiway::showdown::Kind;
-use theta_multiway::solver::{Algorithm, Game};
+use theta_api::postflop::multiway::parse;
+use theta_postflop::multiway::showdown::Kind;
+use theta_postflop::multiway::solver::{Algorithm, Game};
 
 fn heads_up() -> Game {
     let args = json!({
@@ -32,8 +32,8 @@ fn solve(alg: Algorithm, low_memory: bool, iters: u32) -> (Vec<f64>, Vec<f64>, u
     (ev, gain, bytes)
 }
 
-fn storage(n: &theta_multiway::tree::Node) -> usize {
-    use theta_multiway::tree::Node;
+fn storage(n: &theta_postflop::multiway::tree::Node) -> usize {
+    use theta_postflop::multiway::tree::Node;
     match n {
         Node::Action(a) => 4 * (a.regrets.len() + a.strat_sum.len()) + a.children.iter().map(storage).sum::<usize>(),
         Node::Chance(c) => c.children.iter().map(storage).sum(),
@@ -82,7 +82,7 @@ fn low_memory_json_on_16_bit_storage() {
             "bets": {"bet": [50], "raise": [100], "allin": true}, "cap": 3,
             "iterations": 1500, "check_every": 1500, "low_memory": low, "threads": 2,
         });
-        theta_multiway::solve(args).unwrap()
+        theta_api::postflop::multiway::solve(args).unwrap()
     };
     let (a, b) = (run(false), run(true));
     let ev = |v: &serde_json::Value, p: usize| v["players"][p]["ev"].as_f64().unwrap();

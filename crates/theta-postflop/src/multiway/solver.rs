@@ -5,9 +5,11 @@
 //! against the others' average strategies (`exploitability`), computed exactly.
 
 use crate::cards::Card;
-use crate::payoff::PayoffModel;
-use crate::showdown::{combo_cards_table, Kind, Terminal};
-use crate::tree::{build, ActionNode, Node, TreeConfig};
+use crate::multiway::payoff::PayoffModel;
+use crate::multiway::showdown::{combo_cards_table, Kind, Terminal};
+use super::scratch::Buf;
+use crate::arena::{Arena, NodeArena, Row};
+use crate::multiway::tree::{build, ActionNode, Node, Packed, TreeConfig};
 use rayon::prelude::*;
 
 pub struct River {
@@ -38,7 +40,7 @@ pub struct Ctx {
     /// for swaps the ranges don't allow.
     pub perm: Vec<Vec<Vec<u32>>>,
     /// Bunching weights (`Game::set_bunching`); `None` = folded cards random.
-    pub bunching: Option<std::sync::Arc<crate::bunching::Weights>>,
+    pub bunching: Option<std::sync::Arc<crate::multiway::bunching::Weights>>,
 }
 
 /// Size and cost of a solve, known before allocating it.
@@ -63,20 +65,20 @@ pub const UNIT_SECONDS: f64 = 7.5e-9;
 /// The suit swaps allowed by `cfg.iso_swaps` under which every range is invariant.
 pub fn range_swaps(cfg: &TreeConfig, ranges: &[Vec<f32>]) -> [bool; 6] {
     let cc = combo_cards_table();
-    let ct = crate::showdown::combo_table();
+    let ct = crate::multiway::showdown::combo_table();
     std::array::from_fn(|sw| {
         cfg.iso_swaps[sw]
             && ranges.iter().all(|r| {
                 (0..1326).all(|c| {
                     let (a, b) = cc[c];
-                    let d = ct[crate::tree::swap_card(a, sw) as usize][crate::tree::swap_card(b, sw) as usize] as usize;
+                    let d = ct[crate::multiway::tree::swap_card(a, sw) as usize][crate::multiway::tree::swap_card(b, sw) as usize] as usize;
                     r[c] == r[d]
                 })
             })
     })
 }
 
-fn prepare(cfg: &TreeConfig, ranges: &[Vec<f32>]) -> Result<(u64, Vec<Vec<u16>>, Vec<Vec<f32>>, crate::tree::Built), String> {
+fn prepare(cfg: &TreeConfig, ranges: &[Vec<f32>]) -> Result<(u64, Vec<Vec<u16>>, Vec<Vec<f32>>, crate::multiway::tree::Built), String> {
     let n = cfg.players();
     if ranges.len() != n {
         return Err("one range per player".into());
@@ -122,9 +124,9 @@ pub fn estimate(cfg: &TreeConfig, ranges: &[Vec<f32>], payoff: &PayoffModel) -> 
     Ok(estimate_built(&built, &hands, payoff))
 }
 
-fn estimate_built(built: &crate::tree::Built, hands: &[Vec<u16>], payoff: &PayoffModel) -> Estimate {
+fn estimate_built(built: &crate::multiway::tree::Built, hands: &[Vec<u16>], payoff: &PayoffModel) -> Estimate {
     let n = hands.len();
-    let chip = matches!(payoff.valuation.model, theta_preflop::nash::EquityModel::ChipEv { .. });
+    let chip = payoff.value.chip_ev();
     let nh: Vec<f64> = hands.iter().map(|h| h.len() as f64).collect();
     let total: f64 = nh.iter().sum();
     fn rec(node: &Node, f: &mut dyn FnMut(&Node)) {
@@ -177,7 +179,7 @@ fn estimate_built(built: &crate::tree::Built, hands: &[Vec<u16>], payoff: &Payof
             }
         }
     });
-    let tables = built.ends.len() * crate::payoff::codes(n) * n * 4;
+    let tables = built.ends.len() * crate::multiway::payoff::codes(n) * n * 4;
     let rivers = built.rivers.len() * (1326 * 2 + 64);
     Estimate {
         action_nodes: built.action_nodes,
@@ -191,9 +193,9 @@ fn estimate_built(built: &crate::tree::Built, hands: &[Vec<u16>], payoff: &Payof
 }
 
 /// The default memory limit of one solve: theta's memory setting (`THETA_MEMORY_MB`, else half the
-/// memory available now, [`theta_preflop::resources::default_memory_limit`]), 4 GB where unknown.
+/// memory available now, [`theta_runtime::resources::default_memory_limit`]), 4 GB where unknown.
 pub fn default_memory_limit() -> usize {
-    theta_preflop::resources::default_memory_limit().map_or(4 << 30, |b| b as usize)
+    theta_runtime::resources::default_memory_limit().map_or(4 << 30, |b| b as usize)
 }
 
 pub struct Game {
@@ -385,7 +387,7 @@ impl Game {
         }
         let cc = combo_cards_table();
         let mut root = built.root;
-        let _ = alloc(&mut root, &hands, packed);
+        alloc_tree(&mut root, &hands, packed);
         let card_hands = (0..n)
             .map(|p| {
                 let mut v = vec![vec![]; 52];
@@ -431,7 +433,7 @@ impl Game {
         let folded = built.ends.iter().map(|k| k.folded.clone()).collect();
         let natural = hands.iter().map(|h| (0..h.len() as u32).collect()).collect();
         let swaps = range_swaps(&cfg, ranges);
-        let ctab = crate::showdown::combo_table();
+        let ctab = crate::multiway::showdown::combo_table();
         let perm = hands
             .iter()
             .map(|h| {
@@ -447,7 +449,7 @@ impl Game {
                         h.iter()
                             .map(|&c| {
                                 let (a, b) = cc[c as usize];
-                                let d = ctab[crate::tree::swap_card(a, sw) as usize][crate::tree::swap_card(b, sw) as usize];
+                                let d = ctab[crate::multiway::tree::swap_card(a, sw) as usize][crate::multiway::tree::swap_card(b, sw) as usize];
                                 index[d as usize]
                             })
                             .collect()
@@ -534,9 +536,9 @@ impl Game {
         fn go(n: &mut Node) {
             match n {
                 Node::Action(a) => {
-                    a.strat_sum = Vec::new();
-                    if let Some(p) = a.packed.as_deref_mut() {
-                        p.strat = Vec::new();
+                    a.strat_sum = Row::new();
+                    if let Some(p) = a.packed.as_mut() {
+                        p.strat = Row::new();
                     }
                     a.children.iter_mut().for_each(go);
                 }
@@ -595,7 +597,7 @@ impl Game {
             self.ctx.bunching = None;
             return;
         }
-        let w = crate::bunching::Weights::build(&self.ctx.hands, self.ctx.board_mask, folded, rho);
+        let w = crate::multiway::bunching::Weights::build(&self.ctx.hands, self.ctx.board_mask, folded, rho);
         self.ctx.bunching = Some(std::sync::Arc::new(w));
     }
 
@@ -608,7 +610,7 @@ impl Game {
     pub fn norm(&self, p: usize) -> Vec<f64> {
         let ctx = &self.ctx;
         let n = ctx.n;
-        let table = vec![1f32; crate::payoff::codes(n) * n];
+        let table = vec![1f32; crate::multiway::payoff::codes(n) * n];
         let folded = vec![true; n];
         let refs: Vec<&[f32]> = ctx.init.iter().map(|v| v.as_slice()).collect();
         let term = Terminal {
@@ -623,7 +625,7 @@ impl Game {
             order: Some(&ctx.natural),
         };
         let mut out = vec![0f32; ctx.hands[p].len()];
-        crate::bunching::eval(ctx.bunching.as_deref(), &term, if ctx.kind == Kind::Brute { Kind::Brute } else { Kind::Fast }, &mut out);
+        crate::multiway::bunching::eval(ctx.bunching.as_deref(), &term, if ctx.kind == Kind::Brute { Kind::Brute } else { Kind::Fast }, &mut out);
         out.iter().map(|&x| x as f64).collect()
     }
 
@@ -670,7 +672,7 @@ impl Game {
     /// (per action, per combo index 0..1326: weights, normalised per combo). Replaces an earlier lock.
     pub fn lock(&mut self, line: &str, player: usize, strategy: &[Vec<f32>], mask: &[bool]) -> Result<(), String> {
         let hands = self.ctx.hands[player].clone();
-        let a = crate::tree::find_mut(&mut self.root, line)?;
+        let a = crate::multiway::tree::find_mut(&mut self.root, line)?;
         if a.player != player {
             return Err(format!("line '{line}' is player {}'s decision, not player {player}'s", a.player));
         }
@@ -694,13 +696,13 @@ impl Game {
                 st[i * nh + h] = strategy[i][c as usize] / total;
             }
         }
-        a.lock = Some(Box::new(crate::tree::Lock { mask: m, strategy: st }));
+        a.lock = Some(Box::new(crate::multiway::tree::Lock { mask: m, strategy: st }));
         Ok(())
     }
 
     /// Remove the lock at `line`: its hands learn again from where the regrets are.
     pub fn unlock(&mut self, line: &str) -> Result<(), String> {
-        crate::tree::find_mut(&mut self.root, line)?.lock = None;
+        crate::multiway::tree::find_mut(&mut self.root, line)?.lock = None;
         Ok(())
     }
 
@@ -713,7 +715,7 @@ impl Game {
         let mut v = vec![0f32; ctx.hands[p].len()];
         values(ctx, node, p, reach, &mut v, Mode::Avg, board);
         let n = ctx.n;
-        let table = vec![1f32; crate::payoff::codes(n) * n];
+        let table = vec![1f32; crate::multiway::payoff::codes(n) * n];
         let folded = vec![true; n];
         let refs: Vec<&[f32]> = reach.iter().map(|v| v.as_slice()).collect();
         let term = Terminal {
@@ -728,7 +730,7 @@ impl Game {
             order: Some(&ctx.natural),
         };
         let mut norm = vec![0f32; ctx.hands[p].len()];
-        crate::bunching::eval(ctx.bunching.as_deref(), &term, if ctx.kind == Kind::Brute { Kind::Brute } else { Kind::Fast }, &mut norm);
+        crate::multiway::bunching::eval(ctx.bunching.as_deref(), &term, if ctx.kind == Kind::Brute { Kind::Brute } else { Kind::Fast }, &mut norm);
         let evs: Vec<f64> = v.iter().zip(&norm).map(|(&x, &d)| if d > 0.0 && reach[p].len() > 0 { x as f64 / d as f64 } else { 0.0 }).collect();
         let (mut num, mut den) = (0.0, 0.0);
         for h in 0..v.len() {
@@ -760,33 +762,71 @@ pub fn build_without_sums<R>(f: impl FnOnce() -> R) -> R {
     r
 }
 
-fn alloc(node: &mut Node, hands: &[Vec<u16>], packed: bool) -> u64 {
-    let all: u64 = hands.iter().map(|h| h.len() as u64).sum();
+/// The solver state's arenas of one tree (`crate::arena`): f32 regrets and strategy sums, or 16-bit ones
+/// with each decision's `Packed` body in a node arena. Strategy sums have arenas of their own, so dropping
+/// them all (`Game::set_last_iterate`) gives their memory back.
+struct Store {
+    r32: Arena<f32>,
+    s32: Option<Arena<f32>>,
+    r16: Arena<i16>,
+    s16: Option<Arena<u16>>,
+    bodies: NodeArena,
+}
+
+/// (decisions, `actions x hands` entries) of the tree.
+fn count(node: &Node, hands: &[Vec<u16>]) -> (usize, usize) {
+    match node {
+        Node::Action(a) => a.children.iter().fold((1, a.actions.len() * hands[a.player].len()), |(d, e), c| {
+            let (cd, ce) = count(c, hands);
+            (d + cd, e + ce)
+        }),
+        Node::Chance(c) => c.children.iter().fold((0, 0), |(d, e), c| {
+            let (cd, ce) = count(c, hands);
+            (d + cd, e + ce)
+        }),
+        Node::Terminal(_) => (0, 0),
+    }
+}
+
+/// Give every decision its rows (depth-first pre-order, so a subtree's rows are one region of each
+/// arena) and set the work estimates that decide parallelism.
+fn alloc_tree(root: &mut Node, hands: &[Vec<u16>], packed: bool) {
     let sums = !NO_SUMS.with(|x| x.get());
+    let (decisions, entries) = count(root, hands);
+    let (n32, n16) = if packed { (0, entries) } else { (entries, 0) };
+    let mut st = Store {
+        r32: Arena::with_capacity(n32),
+        s32: sums.then(|| Arena::with_capacity(n32)),
+        r16: Arena::with_capacity(n16),
+        s16: sums.then(|| Arena::with_capacity(n16)),
+        bodies: NodeArena::with_capacity(if packed { decisions * std::mem::size_of::<Packed>() } else { 0 }),
+    };
+    let _ = alloc(root, hands, packed, &mut st);
+}
+
+fn alloc(node: &mut Node, hands: &[Vec<u16>], packed: bool, st: &mut Store) -> u64 {
+    let all: u64 = hands.iter().map(|h| h.len() as u64).sum();
     match node {
         Node::Action(a) => {
             let m = a.actions.len() * hands[a.player].len();
             if packed {
-                let mut p = crate::tree::Packed::new(m);
-                if !sums {
-                    p.strat = Vec::new();
-                }
-                a.packed = Some(Box::new(p));
+                let p = Packed::new_in(m, &mut st.r16, st.s16.as_mut());
+                a.packed = Some(st.bodies.boxed(p));
             } else {
-                a.regrets = vec![0.0; m];
-                a.strat_sum = if sums { vec![0.0; m] } else { Vec::new() };
+                a.regrets = st.r32.row(m);
+                a.strat_sum = st.s32.as_mut().map_or_else(Row::new, |s| s.row(m));
             }
             let mut w = m as u64;
-            for c in &mut a.children {
-                w += alloc(c, hands, packed);
+            for c in a.children.iter_mut() {
+                w += alloc(c, hands, packed, st);
             }
             a.work = w;
             w
         }
         Node::Chance(c) => {
             let mut w = 0;
-            for ch in &mut c.children {
-                w += alloc(ch, hands, packed);
+            for ch in c.children.iter_mut() {
+                w += alloc(ch, hands, packed, st);
             }
             c.work = w;
             w
@@ -795,13 +835,14 @@ fn alloc(node: &mut Node, hands: &[Vec<u16>], packed: bool) -> u64 {
     }
 }
 
+
 /// Below this much work a subtree runs on one thread (rayon task overhead dominates).
 const PAR_WORK: u64 = 200_000;
 
 /// Regret matching: `[action * n + hand]`.
 pub fn regret_match(regrets: &[f32], acts: usize, n: usize, out: &mut [f32]) {
     // Row-wise (action-major) so the loops vectorise.
-    let mut denom = vec![0f32; n];
+    let mut denom = Buf::zeroed(n);
     for (orow, rrow) in out.chunks_exact_mut(n).zip(regrets.chunks_exact(n)).take(acts) {
         for ((o, &r), dn) in orow.iter_mut().zip(rrow).zip(denom.iter_mut()) {
             *o = r.max(0.0);
@@ -810,7 +851,7 @@ pub fn regret_match(regrets: &[f32], acts: usize, n: usize, out: &mut [f32]) {
     }
     let uniform = 1.0 / acts as f32;
     for orow in out.chunks_exact_mut(n).take(acts) {
-        for (o, &dn) in orow.iter_mut().zip(&denom) {
+        for (o, &dn) in orow.iter_mut().zip(denom.iter()) {
             *o = if dn > 0.0 { *o / dn } else { uniform };
         }
     }
@@ -827,7 +868,7 @@ pub fn average(sum: &[f32], acts: usize, n: usize) -> Vec<f32> {
     out
 }
 
-fn terminal(ctx: &Ctx, t: &crate::tree::TerminalNode, trav: usize, reach: &[Vec<f32>], out: &mut [f32], board: u64) {
+fn terminal(ctx: &Ctx, t: &crate::multiway::tree::TerminalNode, trav: usize, reach: &[Vec<f32>], out: &mut [f32], board: u64) {
     let refs: Vec<&[f32]> = reach.iter().map(|v| v.as_slice()).collect();
     let (strength, ns, order) = if t.river == u32::MAX {
         (&ctx.zero_strength[..], 1, Some(&ctx.natural[..]))
@@ -846,10 +887,10 @@ fn terminal(ctx: &Ctx, t: &crate::tree::TerminalNode, trav: usize, reach: &[Vec<
         board,
         order,
     };
-    crate::bunching::eval(ctx.bunching.as_deref(), &term, ctx.kind, out);
+    crate::multiway::bunching::eval(ctx.bunching.as_deref(), &term, ctx.kind, out);
 }
 
-fn terminal_refs(ctx: &Ctx, t: &crate::tree::TerminalNode, trav: usize, reach: &[&[f32]], out: &mut [f32], board: u64) {
+fn terminal_refs(ctx: &Ctx, t: &crate::multiway::tree::TerminalNode, trav: usize, reach: &[&[f32]], out: &mut [f32], board: u64) {
     let (strength, ns, order) = if t.river == u32::MAX {
         (&ctx.zero_strength[..], 1, Some(&ctx.natural[..]))
     } else {
@@ -867,7 +908,7 @@ fn terminal_refs(ctx: &Ctx, t: &crate::tree::TerminalNode, trav: usize, reach: &
         board,
         order,
     };
-    crate::bunching::eval(ctx.bunching.as_deref(), &term, ctx.kind, out);
+    crate::multiway::bunching::eval(ctx.bunching.as_deref(), &term, ctx.kind, out);
 }
 
 fn opponents_empty(reach: &[Vec<f32>], trav: usize) -> bool {
@@ -898,24 +939,31 @@ fn cfr(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]], out: &mut [f32
     match node {
         Node::Terminal(t) => terminal_refs(ctx, t, trav, reach, out, board),
         Node::Chance(c) => {
+            let c: &mut crate::multiway::tree::ChanceNode = c;
             let f = chance_factor(ctx, board);
             let par = c.work > PAR_WORK;
             let nt = out.len();
             // One buffer for the children's values (rows of nt), no vector per child.
-            let mut rows = vec![0f32; c.children.len() * nt];
+            let mut rows = Buf::zeroed(c.children.len() * nt);
             let one = |(row, (child, &card)): (&mut [f32], (&mut Node, &Card))| {
-                let dealt: Vec<Vec<f32>> = (0..n)
-                    .map(|p| {
-                        let mut r = reach[p].to_vec();
-                        for &h in &ctx.card_hands[p][card as usize] {
-                            r[h as usize] = 0.0;
-                        }
-                        r
-                    })
-                    .collect();
+                // Every player's reach with the card's hands removed, in one pooled buffer.
+                let total: usize = reach[..n].iter().map(|r| r.len()).sum();
+                let mut dealt = Buf::uninit(total);
+                let mut at = 0;
+                for p in 0..n {
+                    let r = &mut dealt[at..at + reach[p].len()];
+                    r.copy_from_slice(reach[p]);
+                    for &h in &ctx.card_hands[p][card as usize] {
+                        r[h as usize] = 0.0;
+                    }
+                    at += reach[p].len();
+                }
                 let mut refs: [&[f32]; 4] = [&[]; 4];
-                for (p, r) in dealt.iter().enumerate() {
-                    refs[p] = r;
+                let mut rest: &[f32] = &dealt;
+                for r in refs.iter_mut().take(n).zip(reach) {
+                    let (a, b) = rest.split_at(r.1.len());
+                    *r.0 = a;
+                    rest = b;
                 }
                 cfr(ctx, child, trav, &refs[..n], row, d, board | 1 << card);
                 for &h in &ctx.card_hands[trav][card as usize] {
@@ -938,10 +986,13 @@ fn cfr(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]], out: &mut [f32
             let na = a.actions.len();
             let strat = if d.pred { a.played_strategy(nh, d.hat, d.pred_step, d.adaptive) } else { a.current_strategy(nh) };
             let nt = out.len();
-            let mut rows = vec![0f32; na * nt];
+            let mut rows = Buf::zeroed(na * nt);
             // Only the acting player's reach changes below an action.
             let run = |(row, (child, srow)): (&mut [f32], (&mut Node, &[f32]))| {
-                let rp: Vec<f32> = reach[p].iter().zip(srow).map(|(&r, &s)| r * s).collect();
+                let mut rp = Buf::uninit(reach[p].len());
+                for ((o, &r), &s) in rp.iter_mut().zip(reach[p]).zip(srow) {
+                    *o = r * s;
+                }
                 let mut refs: [&[f32]; 4] = [&[]; 4];
                 refs[..n].copy_from_slice(reach);
                 refs[p] = &rp;
@@ -1103,6 +1154,7 @@ fn install_br(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[Vec<f32>], out: 
     match node {
         Node::Terminal(t) => terminal(ctx, t, trav, reach, out, board),
         Node::Chance(c) => {
+            let c: &mut crate::multiway::tree::ChanceNode = c;
             let f = chance_factor(ctx, board);
             let mut results = vec![];
             for (child, &card) in c.children.iter_mut().zip(&c.cards) {
@@ -1184,7 +1236,7 @@ fn es(ctx: &Ctx, node: &mut Node, trav: usize, deal: &[usize], used: u64, rng: &
                     st[p] = Some(if t.river == u32::MAX { 0 } else { ctx.rivers[t.river as usize].strength[c] as u32 });
                 }
             }
-            ctx.payoffs[t.pay as usize][crate::payoff::code_of(&st[..n]) * n + trav]
+            ctx.payoffs[t.pay as usize][crate::multiway::payoff::code_of(&st[..n]) * n + trav]
         }
         Node::Chance(c) => {
             let free: Vec<usize> = (0..c.cards.len()).filter(|&i| used >> c.cards[i] & 1 == 0).collect();
@@ -1244,7 +1296,7 @@ fn es(ctx: &Ctx, node: &mut Node, trav: usize, deal: &[usize], used: u64, rng: &
 }
 
 /// `chance_sum` of rows in one buffer (row i = child i).
-fn chance_sum_rows(ctx: &Ctx, c: &crate::tree::ChanceNode, trav: usize, rows: &[f32], out: &mut [f32]) {
+fn chance_sum_rows(ctx: &Ctx, c: &crate::multiway::tree::ChanceNode, trav: usize, rows: &[f32], out: &mut [f32]) {
     let nt = out.len();
     out.copy_from_slice(&rows[..nt]);
     for v in rows[nt..].chunks_exact(nt) {
@@ -1265,7 +1317,7 @@ fn chance_sum_rows(ctx: &Ctx, c: &crate::tree::ChanceNode, trav: usize, rows: &[
 
 /// Sum of a chance node's children for the traverser, adding each isomorphic card's value: the value of its
 /// representative at the hand with the suits swapped (the subtrees are mirror images).
-fn chance_sum(ctx: &Ctx, c: &crate::tree::ChanceNode, trav: usize, results: &[Vec<f32>], out: &mut [f32]) {
+fn chance_sum(ctx: &Ctx, c: &crate::multiway::tree::ChanceNode, trav: usize, results: &[Vec<f32>], out: &mut [f32]) {
     out.fill(0.0);
     for v in results {
         for (o, x) in out.iter_mut().zip(v) {

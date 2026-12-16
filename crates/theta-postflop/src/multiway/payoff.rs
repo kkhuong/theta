@@ -1,5 +1,6 @@
-//! Terminal payoffs: side pots, rake, and the hand-end valuation of theta-preflop
-//! (`Valuation::end`: chip EV, ICM, MTT ICM, FGS, knockout and progressive bounties).
+//! Terminal payoffs: side pots, rake, and the hand-end valuation (chip EV, ICM, MTT ICM, FGS, knockout and
+//! progressive bounties), which the caller passes in as an [`EndValue`] (theta-api wraps theta-preflop's
+//! `Valuation::end`; the postflop engine does not depend on the preflop engine, docs/ARCHITECTURE.md).
 //!
 //! Each terminal is a pair (postflop investment per player, who folded). For every weak order of the
 //! players still in (who beats whom, ties included) the pots are distributed exactly as theta-preflop's
@@ -8,12 +9,31 @@
 //! cap shared between them (so the total rake is fraction x the contested pot, at most the cap, up to
 //! rounding), and an odd chip goes to the tied winner with the smallest investment. A pot that reached
 //! the flop is always raked, uncontested or not ("no flop no drop" never applies postflop).
-//! The resulting `EndState` (final stacks of the whole table and who busted whom) is valued once per
-//! distinct state by theta-preflop.
+//! The resulting [`HandEnd`] (final stacks of the whole table and who busted whom) is valued once per
+//! distinct state by the [`EndValue`].
 
-use crate::tree::EndKey;
-use theta_preflop::betting::{EndState, HandSetup};
-use theta_preflop::nash::Valuation;
+use crate::multiway::tree::EndKey;
+use std::sync::Arc;
+
+/// The end of a hand, as theta-preflop's `betting::EndState` (same fields, same meaning).
+#[derive(Clone, Debug)]
+pub struct HandEnd {
+    /// Final stack of every seat of the table.
+    pub stacks: Vec<i64>,
+    /// Whether any pot was split between tied hands.
+    pub split: bool,
+    /// For each seat that busted, the seats that won its last chips.
+    pub busted_by: Vec<Option<Vec<usize>>>,
+    /// Number of players who had not folded.
+    pub contestants: usize,
+}
+
+/// The value of a hand's end for every seat of the table (chips for chip EV, $ for ICM and the other models).
+pub trait EndValue: Send + Sync {
+    fn value(&self, end: &HandEnd) -> Result<Vec<f64>, String>;
+    /// Chip EV (the separable showdown evaluators apply).
+    fn chip_ev(&self) -> bool;
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RakeRule {
@@ -23,8 +43,8 @@ pub struct RakeRule {
 }
 
 pub struct PayoffModel {
-    pub setup: HandSetup,
-    pub valuation: Valuation,
+    /// The hand-end valuation (chip EV, ICM, ...).
+    pub value: Arc<dyn EndValue>,
     /// Table seat of each player in the hand (action order).
     pub seat: Vec<usize>,
     /// Chips behind at the start of the flop, every seat (units).
@@ -67,7 +87,7 @@ pub fn code_of(strength: &[Option<u32>]) -> usize {
 
 impl PayoffModel {
     /// Pots of one end: final stacks of every seat and who busted whom.
-    pub fn end_state(&self, key: &EndKey, strength: &[Option<u32>]) -> (EndState, i64) {
+    pub fn end_state(&self, key: &EndKey, strength: &[Option<u32>]) -> (HandEnd, i64) {
         let seats = self.behind.len();
         let mut invested = vec![0i64; seats];
         let mut unfolded = vec![];
@@ -152,7 +172,7 @@ impl PayoffModel {
         for list in busted_by.iter_mut().flatten() {
             list.sort_unstable();
         }
-        (EndState { stacks, split, busted_by, contestants: unfolded.len() }, raked)
+        (HandEnd { stacks, split, busted_by, contestants: unfolded.len() }, raked)
     }
 
     /// Value of each hand player (minus baseline) for every weak-order code: `[code * n + player]`.
@@ -195,7 +215,7 @@ impl PayoffModel {
             let vals = match cache.get(&ck) {
                 Some(v) => v.clone(),
                 None => {
-                    let v = self.valuation.end(&self.setup, &end)?;
+                    let v = self.value.value(&end)?;
                     cache.insert(ck, v.clone());
                     v
                 }
@@ -211,6 +231,6 @@ impl PayoffModel {
     /// ICM = prize pool (+ bounties).
     pub fn total_value(&self, key: &EndKey, strength: &[Option<u32>]) -> Result<f64, String> {
         let (end, _) = self.end_state(key, strength);
-        Ok(self.valuation.end(&self.setup, &end)?.iter().sum())
+        Ok(self.value.value(&end)?.iter().sum())
     }
 }

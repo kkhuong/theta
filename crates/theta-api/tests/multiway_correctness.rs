@@ -2,12 +2,12 @@
 //! bounties, rake and caps.
 
 use serde_json::{json, Value};
-use theta_multiway::cards::{combo_cards, parse_board};
-use theta_multiway::json::parse;
-use theta_multiway::payoff::code_of;
-use theta_multiway::showdown::{Kind, Terminal};
-use theta_multiway::solver::{river_strengths, Game};
-use theta_multiway::tree::{EndKey, UNIT};
+use theta_postflop::cards::{combo_cards, parse_board};
+use theta_api::postflop::multiway::parse;
+use theta_postflop::multiway::payoff::code_of;
+use theta_postflop::multiway::showdown::{Kind, Terminal};
+use theta_postflop::multiway::solver::{river_strengths, Game};
+use theta_postflop::multiway::tree::{EndKey, UNIT};
 
 /// Small deterministic generator.
 struct Rng(u64);
@@ -328,13 +328,13 @@ fn pko_covering_player_calls_wider() {
             g.iterate();
         }
         // Node: C folds, A all-in, B to act.
-        let theta_multiway::tree::Node::Action(root) = &g.root else { panic!() };
-        let theta_multiway::tree::Node::Action(a) = &root.children[0] else { panic!() };
-        let allin = a.actions.iter().position(|x| matches!(x, theta_multiway::tree::Act::Bet(_))).unwrap();
-        let theta_multiway::tree::Node::Action(b) = &a.children[allin] else { panic!() };
+        let theta_postflop::multiway::tree::Node::Action(root) = &g.root else { panic!() };
+        let theta_postflop::multiway::tree::Node::Action(a) = &root.children[0] else { panic!() };
+        let allin = a.actions.iter().position(|x| matches!(x, theta_postflop::multiway::tree::Act::Bet(_))).unwrap();
+        let theta_postflop::multiway::tree::Node::Action(b) = &a.children[allin] else { panic!() };
         let nh = g.ctx.hands[2].len();
         let avg = b.average_strategy(nh);
-        let call = b.actions.iter().position(|x| *x == theta_multiway::tree::Act::Call).unwrap();
+        let call = b.actions.iter().position(|x| *x == theta_postflop::multiway::tree::Act::Call).unwrap();
         (0..nh).map(|h| avg[call * nh + h] as f64).sum::<f64>() / nh as f64
     };
     let icm = call_freq(json!({"model": "icm", "payouts": [50, 30, 20]}));
@@ -358,9 +358,9 @@ fn washington_caps() {
         "caps": {"max_bet": 300, "max_raises_per_street": 3, "bet_increment": 1},
     });
     let p = parse(&args).unwrap();
-    let built = theta_multiway::tree::build(&p.cfg, 10_000_000).unwrap();
-    fn check(n: &theta_multiway::tree::Node, max_bet: i64, raises: u32) {
-        use theta_multiway::tree::{Act, Node};
+    let built = theta_postflop::multiway::tree::build(&p.cfg, 10_000_000).unwrap();
+    fn check(n: &theta_postflop::multiway::tree::Node, max_bet: i64, raises: u32) {
+        use theta_postflop::multiway::tree::{Act, Node};
         match n {
             Node::Action(a) => {
                 let mut prev_top = None;
@@ -383,8 +383,8 @@ fn washington_caps() {
     check(&built.root, 300 * UNIT, 0);
     // Increments: every bet is at most 300 over the street's largest bet.
     let mut worst = 0;
-    fn incs(n: &theta_multiway::tree::Node, top: i64, worst: &mut i64) {
-        use theta_multiway::tree::{Act, Node};
+    fn incs(n: &theta_postflop::multiway::tree::Node, top: i64, worst: &mut i64) {
+        use theta_postflop::multiway::tree::{Act, Node};
         match n {
             Node::Action(a) => {
                 for (act, c) in a.actions.iter().zip(&a.children) {
@@ -428,8 +428,8 @@ fn lock_check_equals_no_bets() {
         }
         v
     };
-    let a = theta_multiway::solve(base(true)).unwrap();
-    let b = theta_multiway::solve(base(false)).unwrap();
+    let a = theta_api::postflop::multiway::solve(base(true)).unwrap();
+    let b = theta_api::postflop::multiway::solve(base(false)).unwrap();
     for p in 0..3 {
         let (x, y) = (a["players"][p]["ev"].as_f64().unwrap(), b["players"][p]["ev"].as_f64().unwrap());
         assert!((x - y).abs() < 1e-3, "player {p}: locked {x} vs no bets {y}");
@@ -440,10 +440,10 @@ fn lock_check_equals_no_bets() {
     v["players"][0].as_object_mut().unwrap().remove("bets");
     v["locks"] = json!([{"line": "", "player": "BB", "strategy": {"x": "KK"}, "until_iteration": 100}]);
     v["detail_depth"] = json!(1);
-    let c = theta_multiway::solve(v.clone()).unwrap();
+    let c = theta_api::postflop::multiway::solve(v.clone()).unwrap();
     assert_eq!(c["iterations"], 300);
     v["locks"][0].as_object_mut().unwrap().remove("until_iteration");
-    let d = theta_multiway::solve(v).unwrap();
+    let d = theta_api::postflop::multiway::solve(v).unwrap();
     let kk = d["nodes"][0]["strategy"]["KhKd"][0].as_f64().unwrap();
     assert_eq!(kk, 1.0, "KK locked to check");
     let other = d["nodes"][0]["strategy"]["AhKh"][0].as_f64().unwrap();
@@ -455,12 +455,12 @@ fn lock_check_equals_no_bets() {
 fn estimate_and_memory_limit() {
     let mut args = spot(json!({"model": "chip_ev"}), [40.0, 100.0, 70.0], [R1, R2, R3]);
     args["estimate_only"] = json!(true);
-    let e = theta_multiway::solve(args.clone()).unwrap();
+    let e = theta_api::postflop::multiway::solve(args.clone()).unwrap();
     assert!(e["fits_in_memory"].as_bool().unwrap());
     assert!(e["bytes"].as_u64().unwrap() > 0 && e["est_seconds"].as_f64().unwrap() > 0.0);
     args["estimate_only"] = json!(false);
     args["memory_limit_mb"] = json!(0.001);
-    let err = theta_multiway::solve(args).unwrap_err();
+    let err = theta_api::postflop::multiway::solve(args).unwrap_err();
     assert!(err.contains("over the") && err.contains("MB"), "{err}");
 }
 
@@ -478,7 +478,7 @@ fn four_way_river() {
         "bets": {"bet": [50], "raise": [], "allin": true},
         "iterations": 300, "check_every": 300,
     });
-    let r = theta_multiway::solve(args).unwrap();
+    let r = theta_api::postflop::multiway::solve(args).unwrap();
     let ev: f64 = (0..4).map(|p| r["players"][p]["ev"].as_f64().unwrap()).sum();
     assert!((ev - 40.0).abs() < 1e-3, "values add up to the pot: {ev}");
     for p in 0..4 {
@@ -501,7 +501,7 @@ fn line_reports() {
         "cap": 1, "iterations": 30, "check_every": 30,
         "lines": ["x-x-x-/2c", "x-x-x-/2c-x", "x-x-x"],
     });
-    let r = theta_multiway::solve(args).unwrap();
+    let r = theta_api::postflop::multiway::solve(args).unwrap();
     let l = &r["lines"];
     assert_eq!(l[0]["player"], "A");
     assert_eq!(l[0]["cards_dealt"][0], "2c");
@@ -518,14 +518,14 @@ fn line_reports() {
         assert!((a - b).abs() < 1e-3, "root ev {a} vs {b}");
     }
     assert!(l[2]["chance"].as_bool().unwrap());
-    assert!(theta_multiway::solve(json!({"board": "Kc Qd 7h 4s", "pot": 30, "players": [
+    assert!(theta_api::postflop::multiway::solve(json!({"board": "Kc Qd 7h 4s", "pot": 30, "players": [
         {"stack": 50, "range": "KK"}, {"stack": 50, "range": "QQ"}, {"stack": 50, "range": "AA"}],
         "iterations": 1, "lines": ["x-x-x-/Kc"]})).is_err(), "Kc is on the board");
 }
 
 #[test]
 fn schema_lists_every_top_level_key() {
-    let s = theta_multiway::schema();
+    let s = theta_api::postflop::multiway::schema();
     for k in ["board", "pot", "players", "bets", "caps", "rake", "equity", "locks", "estimate_only", "lines", "memory_limit_mb"] {
         assert!(s["properties"].get(k).is_some(), "{k}");
     }
@@ -538,9 +538,9 @@ fn compressed_storage_close_to_f32() {
     args["iterations"] = json!(200);
     args["check_every"] = json!(200);
     args["compress"] = json!(false);
-    let a = theta_multiway::solve(args.clone()).unwrap();
+    let a = theta_api::postflop::multiway::solve(args.clone()).unwrap();
     args["compress"] = json!(true);
-    let b = theta_multiway::solve(args).unwrap();
+    let b = theta_api::postflop::multiway::solve(args).unwrap();
     assert_eq!(b["compressed"], true);
     assert!(b["memory_mb"].as_f64().unwrap() < a["memory_mb"].as_f64().unwrap());
     for p in 0..3 {
@@ -604,9 +604,9 @@ fn isomorphism_same_values() {
         // f32: 16-bit rounding (the default) would differ between the two trees by more than 1e-3.
         "compress": false,
     });
-    let on = theta_multiway::solve(args.clone()).unwrap();
+    let on = theta_api::postflop::multiway::solve(args.clone()).unwrap();
     // The heart river is solved as the club one.
-    let err = theta_multiway::solve({
+    let err = theta_api::postflop::multiway::solve({
         let mut a = args.clone();
         a["iterations"] = json!(1);
         a["lines"] = json!(["x-x-x-/Ah"]);
@@ -615,7 +615,7 @@ fn isomorphism_same_values() {
     let msg = err.err().unwrap_or_default();
     assert!(msg.contains("isomorphic") && msg.contains("Ac"), "{msg}");
     args["isomorphism"] = json!(false);
-    let off = theta_multiway::solve(args).unwrap();
+    let off = theta_api::postflop::multiway::solve(args).unwrap();
     assert!(on["action_nodes"].as_u64().unwrap() < off["action_nodes"].as_u64().unwrap());
     for p in 0..3 {
         let (x, y) = (on["players"][p]["ev"].as_f64().unwrap(), off["players"][p]["ev"].as_f64().unwrap());
@@ -673,7 +673,7 @@ fn all_in_preflop_player() {
         "bets": {"bet": [50], "raise": [], "allin": true},
         "iterations": 100, "check_every": 100,
     });
-    let r = theta_multiway::solve(args).unwrap();
+    let r = theta_api::postflop::multiway::solve(args).unwrap();
     assert_eq!(r["nodes"][0]["player"], "B", "A has no chips and never acts");
     let total: f64 = (0..3).map(|p| r["players"][p]["ev"].as_f64().unwrap()).sum();
     assert!(total > 0.0 && total < 100.0, "{total}");

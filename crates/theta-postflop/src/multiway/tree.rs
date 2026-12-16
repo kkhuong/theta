@@ -7,9 +7,16 @@
 //! On top of that, live-game caps (`Caps`, theta-preflop `tree/caps.rs` semantics): max bet / raise
 //! increment, max street total, raises after the opening bet, bet increment, min bet.
 //!
-//! Simplifications (documented in README): any raise reopens the action (an all-in for less than a
+//! Storage (refactor phase 2): node bodies, action and child lists are in the tree's [`NodeArena`]
+//! (`Built::nodes`), the regrets and strategy sums (f32 or 16-bit) are rows of per-tree [`Arena`]s, as in the
+//! heads-up mode (`crate::arena`), instead of a heap allocation per node and per vector.
+//!
+//! Simplifications (documented in docs/reference/multiway.md): any raise reopens the action (an all-in for less than a
 //! full raise does too); a raise is never larger than what the deepest opponent still in can call.
 
+use super::scratch::Buf;
+use crate::arena::{Arena, NodeArena, NodeBox, Row, Seq};
+use std::ops::Deref;
 use crate::cards::Card;
 
 pub const UNIT: i64 = 100;
@@ -116,19 +123,19 @@ pub fn fmt_units(u: i64) -> String {
 
 pub struct ActionNode {
     pub player: usize,
-    pub actions: Vec<Act>,
-    pub children: Vec<Node>,
-    /// `[action * hands + hand]`.
-    pub regrets: Vec<f32>,
-    pub strat_sum: Vec<f32>,
+    pub actions: Seq<Act>,
+    pub children: Seq<Node>,
+    /// `[action * hands + hand]`: rows of the tree's arenas (empty with 16-bit storage).
+    pub regrets: Row<f32>,
+    pub strat_sum: Row<f32>,
     /// Pot (units) when the decision is made, for display.
     pub pot: i64,
     /// Work below this node (terminal evaluations x hands), set by the solver: decides parallelism.
     pub work: u64,
     /// Node lock: these hands play this fixed strategy (current and average); the others learn.
     pub lock: Option<Box<Lock>>,
-    /// 16-bit storage (then `regrets` and `strat_sum` are empty).
-    pub packed: Option<Box<Packed>>,
+    /// 16-bit storage (then `regrets` and `strat_sum` are empty), in the tree's node arena.
+    pub packed: Option<NodeBox<Packed>>,
     /// Predictive CFR+: the last instantaneous regrets (empty otherwise).
     pub pred: Vec<f32>,
     /// APCFR+ / APDCFR+: per hand, the sum of |r_t - r_t-1|^2, then of |R_t+1 - R_t|^2 (2 x hands).
@@ -138,15 +145,21 @@ pub struct ActionNode {
 /// Regrets as i16 and strategy sums as u16, each with one scale per node (as postflop-solver does).
 #[derive(Clone, Debug, Default)]
 pub struct Packed {
-    pub regrets: Vec<i16>,
+    pub regrets: Row<i16>,
     pub rscale: f32,
-    pub strat: Vec<u16>,
+    pub strat: Row<u16>,
     pub sscale: f32,
 }
 
 impl Packed {
+    /// Zero rows of `m` entries from the tree's arenas (`sums: None`: no strategy sums).
+    pub fn new_in(m: usize, regrets: &mut Arena<i16>, sums: Option<&mut Arena<u16>>) -> Packed {
+        Packed { regrets: regrets.row(m), rscale: 0.0, strat: sums.map_or_else(Row::new, |a| a.row(m)), sscale: 0.0 }
+    }
+
+    /// Zero rows of `m` entries of their own.
     pub fn new(m: usize) -> Packed {
-        Packed { regrets: vec![0; m], rscale: 0.0, strat: vec![0; m], sscale: 0.0 }
+        Packed { regrets: Row::zeros(m), rscale: 0.0, strat: Row::zeros(m), sscale: 0.0 }
     }
 
     pub fn regrets(&self) -> Vec<f32> {
@@ -155,6 +168,24 @@ impl Packed {
 
     pub fn strat(&self) -> Vec<f32> {
         self.strat.iter().map(|&x| x as f32 * self.sscale).collect()
+    }
+
+    /// The regrets decoded into a pooled buffer (no allocation in the walks).
+    pub fn regrets_buf(&self) -> Buf {
+        let mut b = Buf::uninit(self.regrets.len());
+        for (o, &x) in b.iter_mut().zip(self.regrets.iter()) {
+            *o = x as f32 * self.rscale;
+        }
+        b
+    }
+
+    /// The strategy sums decoded into a pooled buffer.
+    pub fn strat_buf(&self) -> Buf {
+        let mut b = Buf::uninit(self.strat.len());
+        for (o, &x) in b.iter_mut().zip(self.strat.iter()) {
+            *o = x as f32 * self.sscale;
+        }
+        b
     }
 
     pub fn store(&mut self, regrets: &[f32], strat: &[f32]) {
@@ -181,6 +212,22 @@ pub struct Lock {
     pub strategy: Vec<f32>,
 }
 
+/// A slice of regrets: the f32 row itself, or the 16-bit row decoded into a pooled buffer.
+enum Decoded<'a> {
+    Row(&'a [f32]),
+    Buf(Buf),
+}
+
+impl Deref for Decoded<'_> {
+    type Target = [f32];
+    fn deref(&self) -> &[f32] {
+        match self {
+            Decoded::Row(r) => r,
+            Decoded::Buf(b) => b,
+        }
+    }
+}
+
 impl ActionNode {
     /// Regrets and strategy sums as f32 (decoded when packed).
     pub fn state(&self) -> (std::borrow::Cow<'_, [f32]>, std::borrow::Cow<'_, [f32]>) {
@@ -190,11 +237,18 @@ impl ActionNode {
         }
     }
 
+    fn regrets_f32(&self) -> Decoded<'_> {
+        match &self.packed {
+            Some(p) => Decoded::Buf(p.regrets_buf()),
+            None => Decoded::Row(&self.regrets),
+        }
+    }
+
     /// Update regrets and strategy sums in place (decode, `f`, encode when packed).
     pub fn update(&mut self, f: impl FnOnce(&mut [f32], &mut [f32])) {
         match &mut self.packed {
             Some(p) => {
-                let (mut r, mut s) = (p.regrets(), p.strat());
+                let (mut r, mut s) = (p.regrets_buf(), p.strat_buf());
                 f(&mut r, &mut s);
                 p.store(&r, &s);
             }
@@ -216,19 +270,19 @@ impl ActionNode {
     }
 
     /// Current (regret-matching) strategy with the lock applied.
-    pub fn current_strategy(&self, nh: usize) -> Vec<f32> {
+    pub fn current_strategy(&self, nh: usize) -> Buf {
         // Only the regrets (decoded when packed).
-        let r: std::borrow::Cow<'_, [f32]> = match &self.packed {
-            Some(p) => p.regrets().into(),
-            None => (&self.regrets[..]).into(),
-        };
-        let mut s = vec![0f32; r.len()];
+        let r = self.regrets_f32();
+        let mut s = Buf::zeroed(r.len());
         if self.pred.is_empty() {
-            crate::solver::regret_match(&r, self.actions.len(), nh, &mut s);
+            crate::multiway::solver::regret_match(&r, self.actions.len(), nh, &mut s);
         } else {
             // Predictive CFR+: regret-match the regrets plus the last instantaneous regrets.
-            let rp: Vec<f32> = r.iter().zip(&self.pred).map(|(a, b)| a + b).collect();
-            crate::solver::regret_match(&rp, self.actions.len(), nh, &mut s);
+            let mut rp = Buf::uninit(r.len());
+            for ((o, a), b) in rp.iter_mut().zip(r.iter()).zip(&self.pred) {
+                *o = a + b;
+            }
+            crate::multiway::solver::regret_match(&rp, self.actions.len(), nh, &mut s);
         }
         self.apply_lock(&mut s);
         s
@@ -238,14 +292,11 @@ impl ActionNode {
     /// prediction's step `w` fixed (`pred_step`) or adaptive per hand (`adaptive = Some(alpha_max)`:
     /// `w = 1 / (1 + min(sqrt(acc_r / acc_R), alpha_max))`, APCFR+). No prediction stored: the
     /// regret match of `R`.
-    pub fn played_strategy(&self, nh: usize, hat: f32, pred_step: f32, adaptive: Option<f32>) -> Vec<f32> {
+    pub fn played_strategy(&self, nh: usize, hat: f32, pred_step: f32, adaptive: Option<f32>) -> Buf {
         if self.pred.is_empty() || (hat == 1.0 && pred_step == 1.0 && adaptive.is_none()) {
             return self.current_strategy(nh);
         }
-        let r: std::borrow::Cow<'_, [f32]> = match &self.packed {
-            Some(p) => p.regrets().into(),
-            None => (&self.regrets[..]).into(),
-        };
+        let r = self.regrets_f32();
         let w: Vec<f32> = (0..nh)
             .map(|h| match adaptive {
                 Some(amax) if self.acc.len() == 2 * nh => {
@@ -257,8 +308,8 @@ impl ActionNode {
             })
             .collect();
         let rp: Vec<f32> = r.iter().zip(&self.pred).enumerate().map(|(i, (a, b))| a * hat + b * w[i % nh]).collect();
-        let mut s = vec![0f32; r.len()];
-        crate::solver::regret_match(&rp, self.actions.len(), nh, &mut s);
+        let mut s = Buf::zeroed(r.len());
+        crate::multiway::solver::regret_match(&rp, self.actions.len(), nh, &mut s);
         self.apply_lock(&mut s);
         s
     }
@@ -269,11 +320,11 @@ impl ActionNode {
         // Low-memory mode (`Game::set_last_iterate`): no sums, the current strategy.
         if sum.is_empty() && !r.is_empty() {
             let mut s = vec![0f32; r.len()];
-            crate::solver::regret_match(&r, self.actions.len(), nh, &mut s);
+            crate::multiway::solver::regret_match(&r, self.actions.len(), nh, &mut s);
             self.apply_lock(&mut s);
             return s;
         }
-        let mut s = crate::solver::average(&sum, self.actions.len(), nh);
+        let mut s = crate::multiway::solver::average(&sum, self.actions.len(), nh);
         self.apply_lock(&mut s);
         s
     }
@@ -309,10 +360,10 @@ pub fn find_mut<'n>(node: &'n mut Node, line: &str) -> Result<&'n mut ActionNode
 
 pub struct ChanceNode {
     /// Cards dealt (one child each), in order.
-    pub cards: Vec<Card>,
-    pub children: Vec<Node>,
+    pub cards: Seq<Card>,
+    pub children: Seq<Node>,
     /// Isomorphic cards not solved: (card, index of its representative in `cards`, suit swap).
-    pub iso: Vec<(Card, u32, u8)>,
+    pub iso: Seq<(Card, u32, u8)>,
     pub work: u64,
 }
 
@@ -326,9 +377,9 @@ pub struct TerminalNode {
 }
 
 pub enum Node {
-    /// Boxed: terminals and chance nodes (most of a tree) stay small.
-    Action(Box<ActionNode>),
-    Chance(ChanceNode),
+    /// Bodies in the tree's node arena (`crate::arena::NodeBox`): terminals (most of a tree) stay small.
+    Action(NodeBox<ActionNode>),
+    Chance(NodeBox<ChanceNode>),
     Terminal(TerminalNode),
 }
 
@@ -373,6 +424,8 @@ pub struct Builder<'a> {
     action_nodes: usize,
     terminals: usize,
     limit: usize,
+    /// Node bodies, action and child lists, depth-first (a body before its subtree).
+    nodes: NodeArena,
 }
 
 pub fn build(cfg: &TreeConfig, node_limit: usize) -> Result<Built, String> {
@@ -393,6 +446,7 @@ pub fn build(cfg: &TreeConfig, node_limit: usize) -> Result<Built, String> {
         action_nodes: 0,
         terminals: 0,
         limit: node_limit,
+        nodes: NodeArena::with_capacity(0),
     };
     let s = State {
         board: cfg.board.clone(),
@@ -478,6 +532,7 @@ impl<'a> Builder<'a> {
     }
 
     fn chance(&mut self, s: State) -> Result<Node, String> {
+        let body = self.nodes.reserve::<ChanceNode>();
         let mut used = 0u64;
         for &c in &s.board {
             used |= 1 << c;
@@ -500,7 +555,8 @@ impl<'a> Builder<'a> {
             t.board.push(c);
             children.push(self.street_start(t)?);
         }
-        Ok(Node::Chance(ChanceNode { cards, children, iso, work: 0 }))
+        let (cards, children, iso) = (self.nodes.seq(cards), self.nodes.seq(children), self.nodes.seq(iso));
+        Ok(Node::Chance(body.init(ChanceNode { cards, children, iso, work: 0 })))
     }
 
     /// After an action: next player, or the street / hand ends.
@@ -597,16 +653,18 @@ impl<'a> Builder<'a> {
                 }
             }
         }
+        let body = self.nodes.reserve::<ActionNode>();
         let mut children = Vec::with_capacity(actions.len());
         for &a in &actions {
             children.push(self.after(&s, a)?);
         }
-        Ok(Node::Action(Box::new(ActionNode {
+        let (actions, children) = (self.nodes.seq(actions), self.nodes.seq(children));
+        Ok(Node::Action(body.init(ActionNode {
             player: p,
             actions,
             children,
-            regrets: vec![],
-            strat_sum: vec![],
+            regrets: Row::new(),
+            strat_sum: Row::new(),
             pot: pot_now,
             work: 0,
             lock: None,

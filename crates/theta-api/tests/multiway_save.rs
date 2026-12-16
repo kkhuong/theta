@@ -3,8 +3,8 @@
 //! within its quantization, and a loaded game solves on.
 
 use serde_json::{json, Value};
-use theta_multiway::save::{file_kind, Index};
-use theta_multiway::solve;
+use theta_postflop::multiway::save::{file_kind, Index};
+use theta_api::postflop::multiway::solve;
 
 const R1: &str = "KK,QQ,77,AK,AQ,KQ,QJs,JTs,65s,A5s,K7s,T9s";
 const R2: &str = "AA,KK,44,AK,KQ,KJ,QT,98s,87s,A2s,Q7s";

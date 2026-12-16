@@ -1,9 +1,9 @@
 //! Times the three showdown evaluators on one 3-way showdown terminal of a spot (JSON file, river).
-//! `cargo run --release -p theta-multiway --example bench_eval -- spot.json`
+//! `cargo run --release -p theta-api --example multiway_bench_eval -- spot.json`
 use std::time::Instant;
-use theta_multiway::json::parse;
-use theta_multiway::showdown::{Kind, Terminal};
-use theta_multiway::solver::{river_strengths, Game};
+use theta_api::postflop::multiway::parse;
+use theta_postflop::multiway::showdown::{Kind, Terminal};
+use theta_postflop::multiway::solver::{river_strengths, Game};
 
 fn main() {
     let path = std::env::args().nth(1).expect("spot.json");

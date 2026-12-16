@@ -134,7 +134,7 @@ fn outputs(s: &str) -> Option<String> {
             let _ = write!(o, "pio=err {e};");
         }
     }
-    match theta_multiway::range::Range::parse(s) {
+    match theta_postflop::range::Range::parse(s) {
         Ok(r) => {
             let _ = write!(o, "mw={}|{};", f32_bits(&r.0), hash(&r.to_text()));
         }
@@ -208,8 +208,8 @@ fn card_texts_parse_as_before() {
         let core_board = theta_preflop::cards::Board::parse(s).map(|b| b.streets);
         let pf_card = theta_postflop::cards::parse_card(s);
         let pf_board = theta_postflop::cards::parse_board(s);
-        let mw_card = theta_multiway::cards::parse_card(s);
-        let mw_board = theta_multiway::cards::parse_board(s);
+        let mw_card = theta_postflop::cards::parse_card(s);
+        let mw_board = theta_postflop::cards::parse_board(s);
         let _ = writeln!(
             out,
             "{}\tcore {:?} {:?} {:?}\tpostflop {:?} {:?}\tmultiway {:?} {:?}",

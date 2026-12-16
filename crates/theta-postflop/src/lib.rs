@@ -9,6 +9,8 @@ pub mod estimate;
 /// Exploit view, trust levels, the WHY split by kind of hand, the least-exploitable fit (was in theta-api).
 pub mod exploit;
 pub mod payoff;
+/// The 3-player mode (2 to 4 players; was theta-multiway, refactor phase 2).
+pub mod multiway;
 /// One heads-up flop with postflop and check-down EVs per hand, for theta-preflop's equity realization.
 pub mod realize;
 pub mod pf_tables;

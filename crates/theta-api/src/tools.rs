@@ -102,7 +102,7 @@ pub(crate) fn fill_schema() -> Value {
             "exact: HRC's percent field; the best hands in full and one hand class in part, the given range is ignored. \
              slider: HRC's slider; whole hand classes are added to the given range from the top of the ranking, or removed from the bottom."},
         "ranking": {"type": "array", "items": {"type": ["number", "null"]}, "description":
-            "A value per hand class (169, in class index order; theta_preflop::hands), higher is better: HRC ranks by the EV of each hand \
+            "A value per hand class (169, in class index order; theta_core::hands), higher is better: HRC ranks by the EV of each hand \
              in the range being edited. Classes with null come last, in the order of HRC's sklansky.range, which is the ranking without this."},
     })
 }

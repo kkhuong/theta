@@ -63,6 +63,43 @@ pub fn performance_cores() -> Option<usize> {
     }
 }
 
+/// CPU time of this process (user + system), seconds; 0 where unavailable (`getrusage` on Unix).
+/// Was theta-multiway's `json::cpu_seconds` (refactor phase 2).
+pub fn process_cpu_seconds() -> f64 {
+    #[cfg(unix)]
+    {
+        #[repr(C)]
+        struct Timeval {
+            sec: i64,
+            // suseconds_t: 32-bit on macOS (padded to 8 bytes), 64-bit on Linux.
+            #[cfg(target_os = "macos")]
+            usec: i32,
+            #[cfg(target_os = "macos")]
+            _pad: i32,
+            #[cfg(not(target_os = "macos"))]
+            usec: i64,
+        }
+        #[repr(C)]
+        struct Rusage {
+            utime: Timeval,
+            stime: Timeval,
+            rest: [i64; 14],
+        }
+        extern "C" {
+            fn getrusage(who: i32, usage: *mut Rusage) -> i32;
+        }
+        let mut r: Rusage = unsafe { std::mem::zeroed() };
+        if unsafe { getrusage(0, &mut r) } == 0 {
+            return r.utime.sec as f64 + r.utime.usec as f64 * 1e-6 + r.stime.sec as f64 + r.stime.usec as f64 * 1e-6;
+        }
+        0.0
+    }
+    #[cfg(not(unix))]
+    {
+        0.0
+    }
+}
+
 /// The processor's name (`machdep.cpu.brand_string` on macOS, `model name` of `/proc/cpuinfo` on
 /// Linux, `PROCESSOR_IDENTIFIER` on Windows). None where the OS does not say.
 pub fn cpu_model() -> Option<String> {

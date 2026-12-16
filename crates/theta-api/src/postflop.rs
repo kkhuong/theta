@@ -16,6 +16,8 @@
 mod engine;
 mod exploit;
 mod icm;
+/// `postflop_solve_multiway`'s JSON over theta-postflop's 3-player mode (was theta-multiway's `json.rs`).
+pub mod multiway;
 // Play as model (player models, crate::models): every decision of one player locked to a model.
 pub(crate) mod model;
 pub(crate) use exploit::{call as exploit_call, operations as exploit_operations};
@@ -625,6 +627,7 @@ pub(crate) fn solve_schema() -> Value {
                                     "cap": {"type": "number", "description": "Largest rake per hand, in chips (default none)."},
                                     "type": {"enum": ["no_flop_no_drop", "gg_network", "full"], "default": "full"}}},
             "caps": {"type": "object", "additionalProperties": false,
+                     // Pinned text (golden_cli ops_json): theta-core is theta-preflop since refactor phase 2.
                      "description": "Betting limits of a live cash game, as nash's trees take them (theta-core's caps semantics): sizes above a cap become the cap, an all-in is offered only within it.",
                      "properties": {"max_bet": {"type": "number", "description": "Largest bet, and largest raise increment over the street's largest bet, in chips."},
                                     "max_bet_total": {"type": "number", "description": "Largest total a player may bet on a street."},
@@ -2053,7 +2056,7 @@ fn load_native(path: &str, resolve_again: bool) -> Result<Spot, String> {
 }
 
 fn load_spot(path: &str, resolve_again: bool) -> Result<Spot, String> {
-    if theta_multiway::save::file_kind(path) == Some(theta_multiway::save::FLAG_MULTIWAY) {
+    if theta_postflop::multiway::save::file_kind(path) == Some(theta_postflop::multiway::save::FLAG_MULTIWAY) {
         return Err(format!("{path} is a multiway game: open it with postflop_load_multiway"));
     }
     if theta_save::native::is_theta_file(path) {
@@ -2321,6 +2324,8 @@ mod tests {
 pub(crate) fn multiway_schema() -> Value {
     json!({
         "type": "object", "required": ["board", "pot", "players"],
+        // Pinned text (golden_cli ops_json, docs/operations.md): the crate is theta-postflop's `multiway` and the
+        // schema is docs/reference/multiway.md since refactor phase 2; changing the text is an external change.
         "description": "theta-multiway's JSON (crates/theta-multiway/README.md, \"Input\"); the keys below are the main ones.",
         "properties": {
             "board": {"type": "string", "description": "3 to 5 cards."},
@@ -2389,7 +2394,7 @@ pub(crate) fn multiway_load_schema() -> Value {
 /// numbers, optionally solve on, and report as `postflop_solve_multiway`.
 pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
     let a: MultiwayLoadArgs = crate::parse(args)?;
-    let index = theta_multiway::save::Index::read_file(&a.file)?;
+    let index = theta_postflop::multiway::save::Index::read_file(&a.file)?;
     let mut spot = index.settings().clone();
     if !spot.is_object() {
         return Err(format!("{}: the file has no settings", a.file));
@@ -2442,16 +2447,16 @@ pub(crate) fn multiway(args: &Value) -> Result<Output, String> {
     a.as_object_mut().unwrap().remove("cash");
     let bunching = a.as_object_mut().unwrap().remove("bunching").filter(|b| !b.is_null());
     let out = match bunching {
-        None => theta_multiway::solve(a)?,
+        None => multiway::solve(a)?,
         Some(b) => {
             let board = a["board"].as_str().ok_or("board: a string")?.to_string();
             let (tables, info) = crate::postflop_bunching::build(&b, &board, true)?;
             let k = tables.folded();
-            let setup = move |g: &mut theta_multiway::Game| -> Result<(), String> {
+            let setup = move |g: &mut theta_postflop::multiway::Game| -> Result<(), String> {
                 g.set_bunching(k, &|m| tables.rho_mask(m));
                 Ok(())
             };
-            let mut out = theta_multiway::solve_with(a, Some(&setup))?;
+            let mut out = multiway::solve_with(a, Some(&setup))?;
             out["bunching"] = info;
             out
         }

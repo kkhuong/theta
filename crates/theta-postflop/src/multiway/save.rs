@@ -27,8 +27,8 @@
 //! then (bit 2) the predictive regrets as floats, and (bit 1) the lock: `actions x hands` floats
 //! and a mask of `hands` bits.
 
-use crate::solver::Game;
-use crate::tree::{ActionNode, Lock, Node, Packed};
+use crate::multiway::solver::Game;
+use crate::multiway::tree::{ActionNode, Lock, Node};
 use serde_json::{json, Value};
 use std::io::{Read, Seek, SeekFrom, Write};
 
@@ -92,7 +92,7 @@ pub fn file_kind(path: impl AsRef<std::path::Path>) -> Option<u16> {
 fn decisions(root: &Node) -> Vec<(String, &ActionNode)> {
     let mut out = Vec::new();
     let mut path = Vec::new();
-    crate::tree::walk(root, &mut path, &mut |p, a| out.push((p.join("-"), a)));
+    crate::multiway::tree::walk(root, &mut path, &mut |p, a| out.push((p.join("-"), a)));
     out
 }
 
@@ -186,7 +186,7 @@ fn record(a: &ActionNode, precision: Precision, out: &mut Vec<u8>) {
         _ => {
             // The average strategy without the lock (the lock is stored on its own).
             let (_, sums) = a.state();
-            put_u16s(out, quantize(&crate::solver::average(&sums, actions, hands), actions, hands));
+            put_u16s(out, quantize(&crate::multiway::solver::average(&sums, actions, hands), actions, hands));
         }
     }
     if pred {
@@ -539,22 +539,27 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
         let m = d.actions * d.hands;
         match (&mut a.packed, d.packed, d.regrets, d.strat_sum, d.strategy) {
             // Same storage: bit for bit.
-            (Some(p), Some((rs, ss, r, s)), ..) => **p = Packed { regrets: r, rscale: rs, strat: s, sscale: ss },
+            (Some(p), Some((rs, ss, r, s)), ..) => {
+                p.regrets.assign(&r);
+                p.strat.assign(&s);
+                p.rscale = rs;
+                p.sscale = ss;
+            }
             (None, _, Some(r), Some(s), _) => {
-                a.regrets = r;
-                a.strat_sum = s;
+                a.regrets.assign(&r);
+                a.strat_sum.assign(&s);
             }
             // Other storage: through f32.
             (Some(p), None, Some(r), Some(s), _) => p.store(&r, &s),
             (None, Some((rs, ss, r, s)), ..) => {
-                a.regrets = r.iter().map(|&x| x as f32 * rs).collect();
-                a.strat_sum = s.iter().map(|&x| x as f32 * ss).collect();
+                a.regrets.assign(&r.iter().map(|&x| x as f32 * rs).collect::<Vec<f32>>());
+                a.strat_sum.assign(&s.iter().map(|&x| x as f32 * ss).collect::<Vec<f32>>());
             }
             (packed, None, _, _, Some(strategy)) => match packed {
                 Some(p) => p.store(&vec![0.0; m], &strategy),
                 None => {
-                    a.regrets = vec![0.0; m];
-                    a.strat_sum = strategy;
+                    a.regrets.assign(&vec![0.0; m]);
+                    a.strat_sum.assign(&strategy);
                 }
             },
             _ => return Err(format!("decision '{path}': an incomplete record")),
