@@ -50,7 +50,7 @@ rs_files() {
 #   theta-preflop      theta-preflop      1      MIXED today: the preflop engine and theta-history (2); it
 #                                             re-exports the foundations under their old paths; edges are
 #                                             judged as theta-preflop
-#   theta-realize   theta-preflop      1      merged into theta-preflop
+#   (theta-realize was merged into theta-preflop as `realize` in phase 2)
 #   theta-postflop  theta-postflop     1
 #   theta-multiway  theta-postflop     1      second postflop engine, removed in phase 2
 #   theta-upi       theta-pio          2
@@ -69,7 +69,6 @@ map_crate() { # prints "target layer kind"
   case $1 in
     theta-runtime|theta-cards|theta-payout) echo "$1 0 found" ;;
     theta-preflop) echo "theta-preflop 1 pre" ;;
-    theta-realize) echo "theta-preflop 1 pre" ;;
     theta-postflop|theta-multiway) echo "theta-postflop 1 post" ;;
     theta-upi) echo "theta-pio 2 compat" ;;
     theta-save|theta-script) echo "theta-hrc 2 compat" ;;
@@ -118,7 +117,6 @@ done
 {
   echo "  [ ] theta-preflop mixes layers: the preflop engine and hand histories (theta-history) in one crate"
   echo "  [ ] theta-multiway is a second postflop engine (own tree, solver, showdown, saves): merge into theta-postflop"
-  echo "  [ ] theta-realize is a separate crate: merge into theta-preflop"
   for t in theta-cards theta-payout theta-runtime theta-preflop theta-pio theta-hrc theta-history theta-study theta-play; do
     [ -d "crates/$t" ] || echo "  [ ] target crate $t does not exist yet"
   done
@@ -177,15 +175,15 @@ for f in $(grep -rlE '\b(regrets?|hand_regret|strategy_sums?|ssum|strat_sum)\b' 
   [ "$c" -gt 0 ] && echo "$f|solver state (regrets / strategy sums), $c lines" >> "$TMPL"
 done
 # (b) Algorithm modules named by the 2026-12-15 audit (docs/REFACTOR_2026-12.md), while they exist.
+# Moved in phase 2: play/matrix.rs (theta-preflop `play_matrix`), nash/rare.rs (theta-preflop `rare`; its JSON in
+# nash/detail.rs), preflop_memory.rs (theta-preflop `memory`; the operation in nash/preview.rs), the Monte Carlo part
+# of nash/live/mc.rs (theta-preflop `mc::live`; the session, channels, files and JSON stay), the maths of
+# postflop/exploit.rs (theta-postflop `exploit`; the operations and JSON stay), and theta-realize (theta-preflop
+# `realize`, its flop solve theta-postflop `realize`). Phase 4 moves the rest.
 for spec in \
-  "crates/theta-api/src/play/matrix.rs|Play's preflop / flop matrix DCFR" \
-  "crates/theta-api/src/nash/live/mc.rs|live Monte Carlo preflop sessions" \
-  "crates/theta-api/src/postflop/exploit.rs|exploit / trust / why maths" \
   "crates/theta-api/src/postflop/model.rs|play-as-model fitting" \
   "crates/theta-api/src/models/preflop.rs|preflop model locks and preflop trust (RNR)" \
   "crates/theta-api/src/models/corrections.rs|raise-correction fitting" \
-  "crates/theta-api/src/nash/rare.rs|rare-line marking" \
-  "crates/theta-api/src/preflop_memory.rs|preflop memory estimates" \
   "crates/theta-api/src/play/exact.rs|Play's exact street re-solve driver"; do
   f=${spec%%|*}
   [ -f "$f" ] && echo "$f|${spec#*|} ($(wc -l < "$f" | tr -d ' ') lines)" >> "$TMPL"
