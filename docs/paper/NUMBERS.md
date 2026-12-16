@@ -111,7 +111,7 @@ Paths are relative to `theta/`. "exp" = `results/experiments_2026-12-14.md`.
 
 ## §7 Limitations
 - 0.5-2 GB, ~6-20 min, ~11 GB: `README.md`, `results/engine2_2026-12-14.md`; ~3 CPU-minutes per iteration (183 CPU s): `results/realize2_2026-12-14/README.md` §3.
-- 204 training spots: `results/leafnet_2026-12-14/README.md`.
+- 204 training spots: `results/leafnet_2026-12-14/README.md` (204 spot lines, 172 distinct positions: the 8 cost-benchmark spots were solved 5 times each; no held-out position was trained on, `results/leafnet_heldout_2026-12-15/README.md`).
 - 4-11 % flop loss: `docs/reference/play.md` (Measured).
 - `.cfr` load bug: `results/iso_api_2026-12-14.md` ("Found, not fixed").
 

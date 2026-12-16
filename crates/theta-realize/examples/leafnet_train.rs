@@ -6,14 +6,15 @@
 //! Rows: every player and hand class of every spot (inputs `leafnet::rows`, target the class's
 //! postflop minus check-down value, share of the pot), weighted by the class's weight on the board
 //! plus 0.02 (classes outside a range carry the floor weight of the solves: their values decide
-//! whether a preflop solve brings them in). One spot in ten is held out (by its number) to measure
-//! the error; the report compares it with the check-down model (a delta of 0) and with a weighted
+//! whether a preflop solve brings them in). Held-out positions (`leafnet::split`: a position is
+//! the pair of ranges; it is held out when any of its spots has `n % 10 == 9`; exact repeats count
+//! once; no switch turns this off) measure the error; the report compares it with the check-down model (a delta of 0) and with a weighted
 //! least-squares fit on the same inputs. Adam, minibatches of 512, each net from its own seed.
 
 use rayon::prelude::*;
 use std::io::BufRead;
 use theta_core::hands::NUM_CLASSES;
-use theta_realize::leafnet::{rows, LeafNet, Mlp, INPUTS};
+use theta_realize::leafnet::{rows, split, LeafNet, Mlp, INPUTS};
 
 struct Row {
     x: Vec<f32>,
@@ -37,15 +38,18 @@ fn main() {
         lines.extend(file.lines().map_while(Result::ok).filter_map(|l| serde_json::from_str::<serde_json::Value>(&l).ok()));
     }
     let fraction: f64 = std::env::var("LEAFNET_FRACTION").ok().and_then(|v| v.parse().ok()).unwrap_or(1.0);
-    if fraction < 1.0 {
-        let keep = |n: u64| n % 10 == 9 || ((n.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 11) as f64 / (1u64 << 53) as f64) < fraction;
-        lines.retain(|l| keep(l["n"].as_u64().unwrap_or(0)));
-    }
+    let keep = |n: u64| fraction >= 1.0 || ((n.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 11) as f64 / (1u64 << 53) as f64) < fraction;
+    let split = split(&lines, keep);
+    eprintln!(
+        "split: {} spots read, {} exact repeats dropped, {} positions, {} held out ({} spots; {} moved there because their position was held out), {} left out by LEAFNET_FRACTION",
+        split.read, split.duplicates_dropped, split.positions, split.heldout_positions, split.heldout_spots, split.moved_to_heldout, split.subsampled_out
+    );
+    let lines: Vec<(serde_json::Value, bool)> = split.spots.iter().map(|&(i, h)| (lines[i].clone(), h)).collect();
     let f64s = |v: &serde_json::Value| -> Vec<f64> { v.as_array().map(|a| a.iter().map(|x| x.as_f64().unwrap_or(0.0)).collect()).unwrap_or_default() };
     let mut all: Vec<Row> = lines
         .par_iter()
-        .flat_map_iter(|l| {
-            let n = l["n"].as_u64().unwrap_or(0);
+        .flat_map_iter(|(l, holdout)| {
+            let holdout = *holdout;
             let spr = l["spr"].as_f64().unwrap_or(1.0);
             let ranges = [f64s(&l["oop"]), f64s(&l["ip"])];
             let mut out = Vec::new();
@@ -60,7 +64,7 @@ fn main() {
                     if !delta[c].is_finite() {
                         continue;
                     }
-                    out.push(Row { x, y: delta[c] as f32, w: w as f32, holdout: n % 10 == 9 });
+                    out.push(Row { x, y: delta[c] as f32, w: w as f32, holdout });
                 }
             }
             out
@@ -209,6 +213,7 @@ fn main() {
         "description": "theta's leaf net: per hand class, postflop minus check-down value (share of the pot) of a heads-up flop, from theta-realize's exact single-flop solves of random spots",
         "data": data, "spots": spots, "rows": all.len(), "epochs": epochs, "hidden": hidden,
         "solver": "theta-realize defaults: flop 33%, turn 75%, river check / all-in, all-in the only raise, cap 2, 2% pot or 60 iterations, 16-bit, floor 0.002",
+        "split": split.report(),
         "holdout_rms": held, "training_rms": trained, "checkdown_rms": zero, "linear_rms": linear,
     });
     let net = LeafNet { mean, std, nets, meta };
