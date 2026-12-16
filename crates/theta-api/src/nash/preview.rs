@@ -246,3 +246,111 @@ pub fn run(a: PreviewArgs) -> Result<Output, String> {
     }
     Ok(Output { json: value, text: text.trim_end().to_string() })
 }
+
+// ---------------------------------------------------------------- preflop_memory
+
+/// `preflop_memory`: before a preflop build, the RAM and GPU memory the game needs and where it
+/// will solve (GPU or CPU). The tree is counted here (Monte Carlo: `nash` with `estimate_only`;
+/// enumerated: `tree_preview`) and priced by theta-preflop's `memory` module.
+///
+/// Where it solves: on the CPU. theta's Metal path is the postflop DCFR kernel only
+/// (theta-postflop `gpu`); the preflop engines (enumerated and Monte Carlo) have no GPU path, so a
+/// large game cannot be solved on the GPU a part at a time either ("large-game mode" in GTOpen).
+/// The GPU part of the answer says so, with the GPU and its memory (Apple silicon: the RAM,
+/// shared), so the GUI can show it before the build.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MemoryArgs {
+    nash: Value,
+}
+
+pub(crate) fn memory_schema() -> Value {
+    json!({
+        "type": "object", "additionalProperties": false, "required": ["nash"],
+        "properties": {
+            "nash": {"type": "object", "description": "The nash operation's arguments (the game to build). Nothing is solved."},
+        }
+    })
+}
+
+fn gb(b: u64) -> String {
+    if b >= 1 << 30 { format!("{:.1} GB", b as f64 / (1u64 << 30) as f64) } else { format!("{:.0} MB", b as f64 / (1u64 << 20) as f64) }
+}
+
+pub(crate) fn memory_run(args: &Value) -> Result<Output, String> {
+    use theta_preflop::memory::{exact_tree, mc_tables_peak, needed_bytes, BASE_BYTES};
+    let a: MemoryArgs = crate::parse(args)?;
+    let mut nash = a.nash.clone();
+    let m = nash.as_object_mut().ok_or("nash: an object of the nash operation's arguments")?;
+    for k in ["save", "estimate_only", "plots", "export", "pio_export", "json_export"] {
+        m.remove(k);
+    }
+    let engine = m.get("engine").and_then(Value::as_str).unwrap_or("enumerated").to_string();
+    let (tree_bytes, tables_bytes, detail) = if engine == "monte_carlo" {
+        let mut q = nash.clone();
+        q["estimate_only"] = json!(true);
+        let e = crate::call("nash", &q)?.json;
+        let tree = e["memory"]["own"]["bytes"].as_u64().unwrap_or(0);
+        let counted = e["memory"]["tables"]["bytes"].as_u64().unwrap_or(0);
+        (tree, mc_tables_peak(counted), json!({"decisions": e["memory"]["decisions"], "ends": e["memory"]["ends"]["nodes"], "method": "the tree is counted, not built (nash estimate_only): bytes as this program holds them, and the run's lookup tables"}))
+    } else {
+        let p = crate::call("tree_preview", &json!({"nash": nash, "limit": 2_000_000}))?.json;
+        let actions: u64 = p["decisions"].as_array().into_iter().flatten().map(|d| d["actions"].as_array().map_or(0, |a| a.len() as u64)).sum();
+        let ends = p["counts"]["ends"].as_u64().unwrap_or(0);
+        let players = p["seats"].as_array().map_or(2, |s| s.len());
+        let (tree, tables) = exact_tree(actions, ends, players);
+        (tree, tables, json!({"decisions": p["counts"]["decisions"], "actions": actions, "ends": ends,
+            "method": "decisions, actions and end nodes counted (tree_preview), priced per node: 4 rows of 169 doubles per action, reach and outcome rows per end; plus the equity tables"}))
+    };
+    let needed = needed_bytes(tree_bytes, tables_bytes);
+    let total = theta_preflop::sysinfo::total_memory();
+    let available = theta_preflop::sysinfo::available_memory();
+    let limit = theta_preflop::resources::memory_limit(None);
+    let fits = limit.or(total).is_none_or(|l| needed <= l);
+    let gpu_name = theta_preflop::sysinfo::gpu();
+    let apple = cfg!(all(target_os = "macos", target_arch = "aarch64"));
+    let why_cpu = "theta's GPU (Metal) path is the postflop DCFR kernel only; the preflop engines (enumerated and Monte Carlo) solve on the CPU, so there is no GPU mode for a preflop game, whole or a part at a time";
+    let value = json!({
+        "engine": engine,
+        "ram": {"needed_bytes": needed, "needed": gb(needed), "tree_bytes": tree_bytes, "tables_bytes": tables_bytes, "program_bytes": BASE_BYTES,
+                "total_bytes": total, "available_bytes": available, "limit_bytes": limit, "fits": fits},
+        "gpu": {"name": gpu_name, "unified_memory": apple, "memory_bytes": if apple { total } else { None },
+                "needed_bytes": 0, "used": false, "large_game_mode": false},
+        "solve_on": "cpu",
+        "why_cpu": why_cpu,
+        "tree": detail,
+    });
+    let text = format!(
+        "Needs about {} of RAM ({} tree, {} tables, {} program){}; solves on the CPU: {}{}.",
+        gb(needed),
+        gb(tree_bytes),
+        gb(tables_bytes),
+        gb(BASE_BYTES),
+        match (total, available) {
+            (Some(t), Some(av)) => format!(" of {} ({} free)", gb(t), gb(av)),
+            (Some(t), None) => format!(" of {}", gb(t)),
+            _ => String::new(),
+        },
+        why_cpu,
+        if fits { "" } else { ". It does NOT fit in memory" }
+    );
+    Ok(Output { json: value, text })
+}
+
+#[cfg(test)]
+mod memory_tests {
+    use super::*;
+    use theta_preflop::memory::{BASE_BYTES, TABLE_2WH};
+
+    #[test]
+    fn preflop_memory_both_engines() {
+        let pf = memory_run(&json!({"nash": {"stacks": [10, 10], "big_blind": 1, "small_blind": 0.5}})).unwrap().json;
+        assert_eq!(pf["solve_on"], "cpu");
+        assert_eq!(pf["gpu"]["used"], false);
+        assert!(pf["ram"]["needed_bytes"].as_u64().unwrap() >= BASE_BYTES + TABLE_2WH);
+        assert_eq!(pf["ram"]["fits"], true);
+        let mc = memory_run(&json!({"nash": {"stacks": [20, 20, 20], "big_blind": 1, "small_blind": 0.5, "engine": "monte_carlo", "iterations": 1000}})).unwrap().json;
+        assert_eq!(mc["engine"], "monte_carlo");
+        assert!(mc["ram"]["tree_bytes"].as_u64().unwrap() > 0);
+    }
+}

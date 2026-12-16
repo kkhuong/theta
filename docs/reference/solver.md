@@ -1225,7 +1225,7 @@ the hook (cancelable: a handler that takes it calls `preventDefault`).
 
 ## Preflop: memory before a build
 
-`preflop_memory` (`crates/theta-api/src/preflop_memory.rs`) answers before anything is built: the RAM the game needs
+`preflop_memory` (prices in `crates/theta-preflop/src/memory.rs`, the operation in `crates/theta-api/src/nash/preview.rs`) answers before anything is built: the RAM the game needs
 (`ram.needed_bytes` = tree + tables + program), the machine's RAM, the memory limit and `fits`; the GPU and its memory;
 and `solve_on`. The Monte Carlo tree is counted exactly (`estimate_only`, above: `memory.own` + `memory.tables`). The
 enumerated tree is counted with `tree_preview` (decisions, actions, ends) and priced per node: 4 rows of 169 doubles

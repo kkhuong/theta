@@ -30,7 +30,6 @@ pub mod play;
 pub mod postflop;
 mod postflop_bunching;
 mod postflop_study;
-mod preflop_memory;
 mod rangeev;
 mod report_queue;
 mod report_summary;
@@ -476,7 +475,7 @@ fn postflop_study_operations() -> Vec<Operation> {
                           solve on the GPU or the CPU. Monte Carlo trees are counted, not built; enumerated trees are counted \
                           (tree_preview) and priced per node. theta's preflop engines solve on the CPU (the Metal path is the \
                           postflop kernel only), so solve_on is \"cpu\" with the reason; fits says whether the RAM is enough.",
-            input_schema: preflop_memory::schema(),
+            input_schema: nash::preview::memory_schema(),
         },
         Operation {
             name: "postflop_turn_cards",
@@ -589,7 +588,7 @@ fn call_op(name: &str, args: &Value) -> Result<Output, String> {
         "postflop_best_size" => best_size::run(args),
         "report_queue" => report_queue::run(args),
         "postflop_turn_cards" => turn_cards::run(args),
-        "preflop_memory" => preflop_memory::run(args),
+        "preflop_memory" => nash::preview::memory_run(args),
         "my_hands" => myhands::run(args),
         "tune" => tune::run(args),
         "play_new" => play::play_new(args),

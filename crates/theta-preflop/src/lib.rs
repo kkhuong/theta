@@ -37,3 +37,5 @@ pub mod embedded {
 pub mod native;
 /// Play vs theta's one-street matrix DCFR (preflop blueprint, depth-limited flop; was theta-api `play/matrix.rs`).
 pub mod play_matrix;
+/// Memory estimates before a preflop build: per-node prices (was theta-api `preflop_memory.rs`).
+pub mod memory;
