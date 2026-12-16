@@ -54,8 +54,8 @@ hiros-rs's notes on Pio internals (`../hiros-rs/re/NOTES.md`) are a read-only re
      moving them into a Pio compatibility crate is the next refactor (Kevin, 2026-12-15).
    - **One engine for 2 and 3 players (2026-12-16, refactor phase 2).** The 3-way solver (crate theta-multiway, its
      own tree, solver, showdown and saves) is theta-postflop's 3-player mode `multiway`, on the engine's arenas
-     (node bodies and lists in the node arena, regrets and strategy sums as arena rows) with the walks' scratch
-     vectors pooled; same results bit for bit, faster and smaller
+     (node bodies and lists in the node arena, regrets and strategy sums as arena rows);
+     same results bit for bit, smaller (flop: -25 % peak memory), as fast
      (`results/refactor_phase2_2026-12-16`). theta-core is `theta-preflop`.
 4. **One API.** Postflop operations (solve, node lock, export, UPI) in theta-api, so the CLI, MCP, HTTP and GUI expose
    them like pie's preflop ones. `theta` and `theta-upi` binaries both stay.

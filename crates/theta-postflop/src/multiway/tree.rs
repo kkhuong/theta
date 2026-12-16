@@ -170,7 +170,7 @@ impl Packed {
         self.strat.iter().map(|&x| x as f32 * self.sscale).collect()
     }
 
-    /// The regrets decoded into a pooled buffer (no allocation in the walks).
+    /// The regrets decoded into a scratch buffer.
     pub fn regrets_buf(&self) -> Buf {
         let mut b = Buf::uninit(self.regrets.len());
         for (o, &x) in b.iter_mut().zip(self.regrets.iter()) {
@@ -179,7 +179,7 @@ impl Packed {
         b
     }
 
-    /// The strategy sums decoded into a pooled buffer.
+    /// The strategy sums decoded into a scratch buffer.
     pub fn strat_buf(&self) -> Buf {
         let mut b = Buf::uninit(self.strat.len());
         for (o, &x) in b.iter_mut().zip(self.strat.iter()) {
@@ -212,7 +212,7 @@ pub struct Lock {
     pub strategy: Vec<f32>,
 }
 
-/// A slice of regrets: the f32 row itself, or the 16-bit row decoded into a pooled buffer.
+/// A slice of regrets: the f32 row itself, or the 16-bit row decoded into a scratch buffer.
 enum Decoded<'a> {
     Row(&'a [f32]),
     Buf(Buf),

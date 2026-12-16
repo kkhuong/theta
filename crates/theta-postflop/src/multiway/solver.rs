@@ -946,7 +946,7 @@ fn cfr(ctx: &Ctx, node: &mut Node, trav: usize, reach: &[&[f32]], out: &mut [f32
             // One buffer for the children's values (rows of nt), no vector per child.
             let mut rows = Buf::zeroed(c.children.len() * nt);
             let one = |(row, (child, &card)): (&mut [f32], (&mut Node, &Card))| {
-                // Every player's reach with the card's hands removed, in one pooled buffer.
+                // Every player's reach with the card's hands removed, in one buffer.
                 let total: usize = reach[..n].iter().map(|r| r.len()).sum();
                 let mut dealt = Buf::uninit(total);
                 let mut at = 0;
