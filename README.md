@@ -139,6 +139,9 @@ Not scheduled yet:
   - A value net for ICM spots.
   - Safe re-solving on the turn in Play vs theta.
   - Raise `min_n` for VAULT player models if small cells prove noisy.
+  - More hand data: bought tournament hand histories (leaning Poker Pro Hands) and the free PHH dataset, for player
+    models, Play's opponents and real folding ranges in bunching
+    ([docs/research/hand_history_sources_2026-12-16.md](docs/research/hand_history_sources_2026-12-16.md)).
 - **Research ideas.** Details, sources and experiment designs:
   [docs/research/methods_2026-12-15.md](docs/research/methods_2026-12-15.md). Top 5 by value for effort:
   1. HS-DCFR schedules: α, β, γ that change during the run (E10, about half a day).
