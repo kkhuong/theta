@@ -286,6 +286,7 @@ fn walk_k(
             showdown_terminal(g, table, trav, reach_o, c, pay.board, out)
         }
         Node::Chance(ch) => {
+            let ch = &mut **ch;
             let n = out.len();
             let k = ch.children.len();
             let mut cfv = Buf::new(k * n);
@@ -310,6 +311,7 @@ fn walk_k(
             }
         }
         Node::Action(a) => {
+            let a = &mut **a;
             let p = a.player;
             let n_act = a.actions.len();
             let n = g.hands[p].len();
@@ -383,7 +385,7 @@ fn walk_k(
             // Pruning: the traverser's actions played by no hand and far enough below the
             // hand's best regret. Never at locked nodes.
             let mut skip = vec![false; n_act];
-            let learns = !a.locked && a.lock.is_none() && a.combo_lock.is_none();
+            let learns = !a.locked && a.lock.is_none() && a.pio.as_ref().is_none_or(|p| p.combo_lock.is_none());
             if p == trav && learns {
                 if let Some(pr) = ctx.prune {
                     let th = pr.threshold;
@@ -473,7 +475,7 @@ fn walk_k(
                 }
             }
             let (pos, neg, clip, inst) = (step.pos, step.neg, step.clip, step.inst);
-            let combo_mask = match (&a.lock, &a.combo_lock) {
+            let combo_mask = match (&a.lock, a.pio.as_ref().and_then(|p| p.combo_lock.as_ref())) {
                 (None, Some(cl)) => Some(combo_lock_mask(&a.board, &g.hands[p], cl)),
                 _ => None,
             };
@@ -709,6 +711,7 @@ fn walk_si(
             }
         }
         Node::Chance(ch) => {
+            let ch = &mut **ch;
             let n = out.len();
             let k = ch.children.len();
             let dual = tl.is_some();
@@ -759,6 +762,7 @@ fn walk_si(
             }
         }
         Node::Action(a) => {
+            let a = &mut **a;
             let p = a.player;
             let n_act = a.actions.len();
             let n = g.hands[p].len();
@@ -889,7 +893,7 @@ fn walk_si(
             if a.locked {
                 return;
             }
-            let combo_mask = match (&a.lock, &a.combo_lock) {
+            let combo_mask = match (&a.lock, a.pio.as_ref().and_then(|p| p.combo_lock.as_ref())) {
                 (None, Some(cl)) => Some(combo_lock_mask(&a.board, &g.hands[p], cl)),
                 _ => None,
             };

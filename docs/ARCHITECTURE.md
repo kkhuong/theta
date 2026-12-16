@@ -57,5 +57,7 @@ re-implements solver rules.
   `theta-api` (no regret / strategy-sum state, no CFR loops), file-size warning above 3,000 lines.
 - Golden tests: every API operation (fixture inputs → normalised JSON), CLI commands, UPI scripts, file formats
   (`.theta`, `.cfr`, `.hrcz`, model and library files).
-- `unsafe` only in `theta-postflop`'s arena, SIMD and GPU modules, each with tests that run under Miri.
+- `unsafe` only in `theta-postflop`'s arena, SIMD and GPU modules and the preflop engine's table mapping
+  (`native/mapped.rs`: the file mapping itself, which Miri cannot run; its view as `f64`s is checked), each with tests
+  that run under Miri where Miri can.
 - Docs rule (CLAUDE.md) unchanged: every feature updates USAGE / reference docs in the same change.

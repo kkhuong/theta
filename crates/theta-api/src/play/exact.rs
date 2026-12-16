@@ -116,7 +116,7 @@ impl ExactGame {
 
     pub fn actions(&self, path: &str) -> Vec<Action> {
         match self.game.walk_path(path).map(|v| v.node) {
-            Ok(Node::Action(a)) => a.actions.clone(),
+            Ok(Node::Action(a)) => a.actions.to_vec(),
             _ => vec![],
         }
     }

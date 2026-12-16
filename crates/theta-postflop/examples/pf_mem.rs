@@ -2,13 +2,15 @@
 //! solver storage, and the bytes the allocator actually gives each part (`malloc_size` on macOS,
 //! the requested size elsewhere). Regrets and strategy sums are rows of the tree's arenas
 //! (stream W31, `theta_postflop::arena`): their held bytes are the arenas' blocks (whole pages),
-//! each counted once.
+//! each counted once. Node bodies, child lists, action lists and chance cards are in the tree's
+//! node arena (stream W33, `NodeArena`): each part shows its requested bytes, and the arena's
+//! chunks are held once ("node arena"); a node's board is inline in its body.
 //!
 //!   cargo run --release -p theta-postflop --example pf_mem -- [flop_srp20|turn_srp|flop_small]
 
 use std::collections::HashMap;
 
-use theta_postflop::arena::Row;
+use theta_postflop::arena::{NodeBox, Row, Seq};
 use theta_postflop::cards::parse_board;
 use theta_postflop::range::Range;
 use theta_postflop::solver::BuildOptions;
@@ -50,12 +52,30 @@ struct Tally {
     strat_sum: [usize; 2],
     /// Arena blocks seen (base address -> allocated bytes), per part.
     blocks: [HashMap<usize, usize>; 2],
+    /// Node-arena chunks seen (base address -> allocated bytes).
+    chunks: HashMap<usize, usize>,
 }
 
-fn vec_part<T>(v: &Vec<T>, part: &mut [usize; 2]) {
-    let want = v.capacity() * std::mem::size_of::<T>();
+/// A list's requested bytes; held: its chunk once (in the node arena) or its own heap block.
+fn seq_part<T>(v: &Seq<T>, part: &mut [usize; 2], chunks: &mut HashMap<usize, usize>) {
+    let want = v.len() * std::mem::size_of::<T>();
     part[0] += want;
-    part[1] += held(v.as_ptr() as *const u8, want);
+    match (v.placement(), v.chunk_bytes()) {
+        (Some((base, _)), Some(bytes)) => {
+            chunks.insert(base, bytes);
+        }
+        _ => part[1] += held(v.as_ptr() as *const u8, want),
+    }
+}
+
+fn box_part<T>(b: &NodeBox<T>, part: &mut [usize; 2], chunks: &mut HashMap<usize, usize>) {
+    part[0] += std::mem::size_of::<T>();
+    match (b.placement(), b.chunk_bytes()) {
+        (Some((base, _)), Some(bytes)) => {
+            chunks.insert(base, bytes);
+        }
+        _ => part[1] += held(&**b as *const T as *const u8, std::mem::size_of::<T>()),
+    }
 }
 
 fn row_part(r: &Row<f32>, part: &mut [usize; 2], blocks: &mut HashMap<usize, usize>) {
@@ -72,12 +92,9 @@ fn walk(n: &Node, t: &mut Tally) {
     match n {
         Node::Action(a) => {
             t.action += 1;
-            let b: &ActionNode = a;
-            t.node_box[0] += std::mem::size_of::<ActionNode>();
-            t.node_box[1] += held(b as *const ActionNode as *const u8, std::mem::size_of::<ActionNode>());
-            vec_part(&a.children, &mut t.children);
-            vec_part(&a.actions, &mut t.actions);
-            vec_part(&a.board, &mut t.board);
+            box_part::<ActionNode>(a, &mut t.node_box, &mut t.chunks);
+            seq_part(&a.children, &mut t.children, &mut t.chunks);
+            seq_part(&a.actions, &mut t.actions, &mut t.chunks);
             let [b0, b1] = &mut t.blocks;
             row_part(&a.regrets, &mut t.regrets, b0);
             row_part(&a.strat_sum, &mut t.strat_sum, b1);
@@ -85,11 +102,10 @@ fn walk(n: &Node, t: &mut Tally) {
         }
         Node::Chance(c) => {
             t.chance += 1;
-            let b: &ChanceNode = c;
-            t.node_box[0] += std::mem::size_of::<ChanceNode>();
-            t.node_box[1] += held(b as *const ChanceNode as *const u8, std::mem::size_of::<ChanceNode>());
-            vec_part(&c.children, &mut t.children);
-            vec_part(&c.board, &mut t.board);
+            box_part::<ChanceNode>(c, &mut t.node_box, &mut t.chunks);
+            seq_part(&c.children, &mut t.children, &mut t.chunks);
+            seq_part(&c.cards, &mut t.board, &mut t.chunks);
+            seq_part(&c.mirrors, &mut t.board, &mut t.chunks);
             c.children.iter().for_each(|x| walk(x, t));
         }
         _ => t.terminal += 1,
@@ -122,10 +138,13 @@ fn main() {
     walk(&g.root, &mut t);
     let mb = |x: usize| x as f64 / (1 << 20) as f64;
     println!("{name}: {} decisions, {} chance, {} terminals; size_of ActionNode {} B, ChanceNode {} B, Node {} B", t.action, t.chance, t.terminal, std::mem::size_of::<ActionNode>(), std::mem::size_of::<ChanceNode>(), std::mem::size_of::<Node>());
-    for (part, [want, got]) in [("node boxes", t.node_box), ("children", t.children), ("actions", t.actions), ("board", t.board), ("regrets", t.regrets), ("strat_sum", t.strat_sum)] {
-        println!("  {part:10} requested {:8.1} MB, held {:8.1} MB (+{:.1} %)", mb(want), mb(got), 100.0 * (got as f64 / want.max(1) as f64 - 1.0));
+    for (part, [want, got]) in [("node bodies", t.node_box), ("children", t.children), ("actions", t.actions), ("chance cards", t.board), ("regrets", t.regrets), ("strat_sum", t.strat_sum)] {
+        println!("  {part:12} requested {:8.1} MB, held outside the node arena {:8.1} MB", mb(want), mb(got));
     }
+    let arena: usize = t.chunks.values().sum();
+    let meta_want = t.node_box[0] + t.children[0] + t.actions[0] + t.board[0];
+    println!("  node arena: {} chunk(s), {:.1} MB held for {:.1} MB of node metadata (+{:.1} %)", t.chunks.len(), mb(arena), mb(meta_want), 100.0 * (arena as f64 / meta_want.max(1) as f64 - 1.0));
     println!("  arena blocks: regrets {}, strategy sums {}", t.blocks[0].len(), t.blocks[1].len());
-    let total: usize = [t.node_box, t.children, t.actions, t.board, t.regrets, t.strat_sum].iter().map(|x| x[1]).sum();
-    println!("  total held {:.1} MB, of which regrets + strategy sums {:.1} MB", mb(total), mb(t.regrets[1] + t.strat_sum[1]));
+    let total: usize = arena + [t.node_box, t.children, t.actions, t.board, t.regrets, t.strat_sum].iter().map(|x| x[1]).sum::<usize>();
+    println!("  total held {:.1} MB, of which regrets + strategy sums {:.1} MB, node metadata {:.1} MB", mb(total), mb(t.regrets[1] + t.strat_sum[1]), mb(total - t.regrets[1] - t.strat_sum[1]));
 }

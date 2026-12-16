@@ -1,14 +1,16 @@
 //! Memory and time of a solve before it runs (`estimate`).
 //!
-//! Memory is exact for the strategy storage (the tree is counted, not built) plus a per-node
-//! overhead measured on the M3 Pro: peak resident bytes = 8 per regret entry (f32 regret + f32
-//! strategy sum, in the tree's arenas: no allocator rounding) + 320 per node (40-byte node, boxed
-//! decision, child and action vectors, scratch), or 4 per entry + 370 per node with 16-bit
-//! storage (`Game::new_compressed`), + 8 MB for the process. Checked against peak RSS
-//! (results/layout_2026-12-15, `examples/bench_iso`, 20 iterations): K72r flop with bets
-//! 75 %/all-in 1.06 GiB estimated vs 1.01 GiB measured (0.60 vs 0.58 GiB compressed); the K72r
-//! benchmark tree (33/75 % + all-in) 4.58 vs 4.40 GiB. Before the arena layout (2026-12-14) the
-//! terms were 730 and 510: the per-vector allocator rounding was in them.
+//! Memory is exact for the strategy storage and the node metadata (the tree is counted, not
+//! built) plus a per-node overhead measured on the M3 Pro: peak resident bytes = 8 per regret
+//! entry (f32 regret + f32 strategy sum, in the tree's arenas: no allocator rounding) + the node
+//! metadata (`TreeCount::meta_bytes`: node bodies, child slots, action lists, in the node arena)
+//! + 150 per node (the solver's scratch, showdown tables, hand tables), or 4 per entry + the
+//! metadata + 190 per node with 16-bit storage (`Game::new_compressed`), + 8 MB for the process.
+//! Checked against peak RSS (results/memory2_2026-12-15, `examples/bench_iso`, 20 iterations):
+//! K72r flop with bets 75 %/all-in (373 k nodes, 40.4 MiB of metadata) 1015 MiB estimated vs
+//! 1014 MiB measured (573 vs 572 MiB compressed). Before the node arena (W33) the terms were 320 and
+//! 370 per node with the metadata in them, and before the row arenas (2026-12-14) 730 and 510: the
+//! per-vector allocator rounding was in them.
 //!
 //! Time per iteration (one thread) = `NS_PER_UNIT` x (regret entries + terminals x hands of
 //! both players): 3.0 ns per unit, fitted on single-thread runs of the fast DCFR (flop tree
@@ -25,9 +27,10 @@ use crate::tree::{Builder, TreeConfig, TreeCount};
 
 /// Seconds per work unit, one thread (see the module comment).
 pub const NS_PER_UNIT: f64 = 3.0;
-/// Resident bytes per tree node on top of the strategy storage (f32 / 16-bit storage).
-pub const BYTES_PER_NODE: u64 = 320;
-pub const BYTES_PER_NODE_COMPRESSED: u64 = 370;
+/// Resident bytes per tree node on top of the strategy storage and the node metadata (f32 /
+/// 16-bit storage).
+pub const BYTES_PER_NODE: u64 = 150;
+pub const BYTES_PER_NODE_COMPRESSED: u64 = 190;
 /// Process baseline.
 pub const BYTES_BASE: u64 = 8 << 20;
 
@@ -101,11 +104,12 @@ pub fn estimate(cfg: &TreeConfig, ranges: [&Range; 2], threads: usize, target_pc
         _ => 80.0,
     };
     let iterations = (base * 0.3 / target_pct.max(1e-3)).ceil() as u32;
-    let bytes_uncompressed = 8 * count.entries + BYTES_PER_NODE * nodes + BYTES_BASE;
-    let bytes_compressed = 4 * count.entries + BYTES_PER_NODE_COMPRESSED * nodes + BYTES_BASE;
+    let bytes_uncompressed = 8 * count.entries + count.meta_bytes + BYTES_PER_NODE * nodes + BYTES_BASE;
+    let bytes_compressed = 4 * count.entries + count.meta_bytes + BYTES_PER_NODE_COMPRESSED * nodes + BYTES_BASE;
     let iso_nodes = count_isomorphic.nodes();
-    let bytes_isomorphic = 8 * count_isomorphic.entries + BYTES_PER_NODE * iso_nodes + BYTES_BASE;
-    let bytes_isomorphic_compressed = 4 * count_isomorphic.entries + BYTES_PER_NODE_COMPRESSED * iso_nodes + BYTES_BASE;
+    let iso_meta = count_isomorphic.meta_bytes;
+    let bytes_isomorphic = 8 * count_isomorphic.entries + iso_meta + BYTES_PER_NODE * iso_nodes + BYTES_BASE;
+    let bytes_isomorphic_compressed = 4 * count_isomorphic.entries + iso_meta + BYTES_PER_NODE_COMPRESSED * iso_nodes + BYTES_BASE;
     let ram_bytes = physical_memory();
     let fits = |b: u64| ram_bytes.map(|r| (b as f64) < 0.8 * r as f64);
     Ok(Estimate {
@@ -153,15 +157,21 @@ mod tests {
     use crate::cards::parse_board;
     use crate::tree::{Node, StreetSizes};
 
+    /// The built tree's counts, its node metadata as laid out in the node arena (so the count's
+    /// `meta_bytes`, which sizes the arena, is checked exact too).
     fn walk(n: &Node, c: &mut TreeCount) {
+        use crate::tree::{Action, ActionNode, ChanceNode, Mirror};
+        use std::mem::size_of;
         match n {
             Node::Action(a) => {
                 c.action[a.board.len() - 3] += 1;
                 c.entries += a.regrets.len() as u64;
+                c.meta_bytes += (size_of::<ActionNode>() + a.actions.len() * (size_of::<Action>() + size_of::<Node>())) as u64;
                 a.children.iter().for_each(|x| walk(x, c));
             }
             Node::Chance(ch) => {
                 c.chance += 1;
+                c.meta_bytes += (size_of::<ChanceNode>() + ch.cards.len().next_multiple_of(8) + ch.mirrors.len() * size_of::<Mirror>() + ch.children.len() * size_of::<Node>()) as u64;
                 ch.children.iter().for_each(|x| walk(x, c));
             }
             Node::Fold { .. } => c.fold += 1,

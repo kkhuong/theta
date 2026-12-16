@@ -121,9 +121,14 @@ impl PairTable {
 }
 
 /// The same for three ranges (`rL`): 13 outcomes and their sum for `first >= second >= third`.
+/// Kept in theta's table cache (`fgs3-hrc` / `fgs3-theta`, [`crate::native::mapped`]): mapped and
+/// shared between processes.
 struct TripleTable {
-    data: Vec<f64>,
+    data: crate::native::mapped::Doubles,
 }
+
+/// Version of [`TripleTable::build`]'s numbers: part of the cache key, raised when they change.
+const TRIPLE_TABLE_VERSION: u32 = 1;
 
 impl TripleTable {
     fn index(a: usize, b: usize, c: usize) -> usize {
@@ -237,7 +242,29 @@ impl TripleTable {
             }
             row[13] = total;
         }
-        TripleTable { data }
+        TripleTable { data: crate::native::mapped::Doubles::heap(data) }
+    }
+
+    /// The table for the three-way table of the current mode ([`crate::compat`]): mapped from
+    /// theta's table cache, built (and cached) on a miss.
+    fn load() -> Result<Self, String> {
+        let hrc = crate::compat::hrc();
+        let source = preflop3::key(hrc)?;
+        let key = crate::native::mapped::key(&[
+            b"fgs3",
+            &source.to_le_bytes(),
+            include_str!("../data/necombined.range").as_bytes(),
+            &TRIPLE_TABLE_VERSION.to_le_bytes(),
+        ]);
+        let name = if hrc { "fgs3-hrc" } else { "fgs3-theta" };
+        let data = crate::native::mapped::cached(name, key, Self::index(N, 0, 0), || {
+            let results = preflop3::table()?;
+            match TripleTable::build(results).data.into_heap() {
+                Some(v) => Ok(v),
+                None => Err("the range table was not built in the heap".into()),
+            }
+        })?;
+        Ok(TripleTable { data })
     }
 
     fn frequency(&self, a: i32, b: i32, c: i32) -> f64 {
@@ -262,11 +289,20 @@ struct Tables {
 }
 
 fn tables() -> Result<&'static Tables, String> {
-    let results = preflop3::table()?;
-    Ok(TABLES.get_or_init(|| Tables { pair: PairTable::build(), triple: TripleTable::build(results) }))
+    if let Some(t) = TABLES.get() {
+        return Ok(t);
+    }
+    // One thread loads them (a cache miss builds the range table); the others wait for it.
+    let _one = TABLES_INIT.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(t) = TABLES.get() {
+        return Ok(t);
+    }
+    let triple = TripleTable::load()?;
+    Ok(TABLES.get_or_init(|| Tables { pair: PairTable::build(), triple }))
 }
 
 static TABLES: OnceLock<Tables> = OnceLock::new();
+static TABLES_INIT: Mutex<()> = Mutex::new(());
 
 /// Bytes of the tables of results between top ranges that Future Game
 /// Simulation works with, 0 while they are not made. `load` makes them, as
@@ -276,7 +312,13 @@ pub fn tables_bytes(load: bool) -> Result<usize, String> {
         tables()?;
     }
     let double = std::mem::size_of::<f64>();
-    Ok(TABLES.get().map_or(0, |t| (t.pair.data.capacity() + t.pair.cumulative.capacity() + t.triple.data.capacity()) * double))
+    Ok(TABLES.get().map_or(0, |t| (t.pair.data.capacity() + t.pair.cumulative.capacity()) * double + t.triple.data.heap_bytes() + t.triple.data.mapped_bytes()))
+}
+
+/// Bytes of FGS's range table mapped from theta's table cache (shared with other processes), 0
+/// when it is in the heap or not made.
+pub fn mapped_bytes() -> usize {
+    TABLES.get().map_or(0, |t| t.triple.data.mapped_bytes())
 }
 
 /// Equities of the end states of a hand in which up to three players are
@@ -1531,6 +1573,23 @@ mod tests {
             }
         }
         data
+    }
+
+    /// The range table from theta's table cache (mapped; built and written on a miss) is the one
+    /// built here, bit for bit, in the current mode.
+    #[test]
+    fn cached_triple_table_is_bit_identical() {
+        let Ok(results) = preflop3::table() else {
+            eprintln!("3wh.dat not available; skipping");
+            return;
+        };
+        let built = TripleTable::build(results);
+        for _ in 0..2 {
+            let cached = TripleTable::load().unwrap();
+            assert_eq!(cached.data.is_mapped(), crate::native::mapped::tables_dir().is_some());
+            assert_eq!(cached.data.len(), built.data.len());
+            assert!(cached.data.iter().zip(built.data.iter()).all(|(a, b)| a.to_bits() == b.to_bits()));
+        }
     }
 
     /// The triple table built in two steps, on any number of threads, is the one-pass table, bit

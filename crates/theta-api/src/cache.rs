@@ -82,21 +82,11 @@ pub struct Cache {
     pub build: String,
 }
 
-/// The directory the cache uses on this system (see the module documentation).
+/// The directory the cache uses on this system (see the module documentation): theta's cache
+/// directory, shared with the preflop table cache (`tables/` in it, theta-core's
+/// `native::mapped`), whose files this cache neither counts nor removes.
 pub fn default_dir() -> Option<PathBuf> {
-    if let Some(d) = std::env::var_os("THETA_CACHE_DIR").filter(|d| !d.is_empty()) {
-        return Some(PathBuf::from(d));
-    }
-    if cfg!(target_os = "macos") {
-        return std::env::var_os("HOME").map(|h| PathBuf::from(h).join("Library/Caches/theta"));
-    }
-    if cfg!(windows) {
-        return std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("theta").join("cache"));
-    }
-    if let Some(x) = std::env::var_os("XDG_CACHE_HOME").filter(|d| !d.is_empty()) {
-        return Some(PathBuf::from(x).join("theta"));
-    }
-    std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache/theta"))
+    theta_core::native::mapped::cache_dir()
 }
 
 /// Whether `THETA_CACHE` turns the cache off (`off`, `0`, `false`, `no`).

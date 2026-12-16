@@ -217,6 +217,7 @@ pub(super) fn walk(
             showdown_terminal(g, table, trav, reach_o, (cw, cl, cm), pay.board, out)
         }
         Node::Chance(ch) => {
+            let ch = &mut **ch;
             let n = out.len();
             let k = ch.children.len();
             let mut cfv = Buf::new(k * n);
@@ -338,7 +339,7 @@ fn action_up(g: &Tables, a: &mut crate::tree::ActionNode, trav: usize, reach_o: 
         // Incentives (Pio's `set_incentives_node`; theta's least-exploitable frequency fit):
         // each action's value gains incentive x the hand's matchup, before the regret
         // update. The readers (EVs, best responses) never see them.
-        if let Some(inc) = a.incentives.as_deref().filter(|v| v.len() == n_act && v.iter().any(|&x| x != 0.0)) {
+        if let Some(inc) = a.pio.as_ref().and_then(|p| p.incentives.as_deref()).filter(|v| v.len() == n_act && v.iter().any(|&x| x != 0.0)) {
             let mut m = Buf::new(n);
             fold_terminal(g, trav, reach_o, 1.0, pay.board, &mut m);
             for (row, &b) in cfv.chunks_exact_mut(n).zip(inc) {
@@ -369,7 +370,7 @@ fn action_up(g: &Tables, a: &mut crate::tree::ActionNode, trav: usize, reach_o: 
             // Hands that do not learn: a `lock_strategy` mask, else the Pio-style
             // `combo_lock` bytes (theta-upi's `combo_lock_node`: a nonzero byte freezes
             // the combo, which keeps playing its regret match).
-            let combo_mask = match (&a.lock, &a.combo_lock) {
+            let combo_mask = match (&a.lock, a.pio.as_ref().and_then(|p| p.combo_lock.as_ref())) {
                 (None, Some(cl)) => Some(combo_lock_mask(&a.board, &g.hands[p], cl)),
                 _ => None,
             };
@@ -768,6 +769,8 @@ pub(super) fn expand(g: &Tables, src: &mut Node, dst: &mut Node) {
             s.children.par_iter_mut().zip(d.children.par_iter_mut()).for_each(|(sc, dc)| expand(g, sc, dc));
         }
         (Node::Chance(s), Node::Chance(d)) => {
+            let s = &mut **s;
+            let d = &mut **d;
             // Mirrored cards (suits swapped), then the built ones.
             {
                 let s: &crate::tree::ChanceNode = s;
@@ -817,6 +820,7 @@ fn copy_framed(g: &Tables, src: &Node, dst: &mut Node, f: &Frame) {
             }
         }
         (Node::Chance(s), Node::Chance(d)) => {
+            let d = &mut **d;
             for (dc, &card) in d.children.iter_mut().zip(&d.cards) {
                 let x = f.cards[card as usize];
                 if let Some(k) = s.cards.iter().position(|&c| c == x) {
@@ -891,6 +895,7 @@ fn copy_swapped(g: &Tables, src: &Node, dst: &mut Node, pair: usize) {
             }
         }
         (Node::Chance(s), Node::Chance(d)) => {
+            let d = &mut **d;
             let sp = SUIT_PAIRS[pair];
             for (dc, &card) in d.children.iter_mut().zip(&d.cards) {
                 let twin = swap_suits(card, sp);
@@ -1521,7 +1526,7 @@ mod tests {
             let (c1, c2) = g.t.hands[0][0];
             let mut bytes = vec![0u8; crate::cards::NUM_COMBOS];
             bytes[crate::cards::combo_index(c1, c2)] = 1;
-            a.combo_lock = Some(bytes);
+            a.pio.get_or_insert_with(Default::default).combo_lock = Some(bytes);
             (n, 0)
         };
         for _ in 0..5 {

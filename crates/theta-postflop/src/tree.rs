@@ -8,12 +8,113 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use crate::arena::{Arena, Row};
+use crate::arena::{Arena, NodeArena, NodeBox, Row, Seq};
 use crate::cards::{board_str, card_str, mask_of, Card};
 use crate::eval::eval;
 
 pub const OOP: usize = 0;
 pub const IP: usize = 1;
+
+/// A node's board: up to five cards, stored inline (stream W33: it was a vector of its own per
+/// node). Derefs to `[Card]`.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub struct Board {
+    cards: [Card; 5],
+    len: u8,
+}
+
+impl Board {
+    /// The board of `cards` (at most five).
+    pub fn new(cards: &[Card]) -> Board {
+        assert!(cards.len() <= 5, "a board has at most five cards");
+        let mut b = Board::default();
+        b.cards[..cards.len()].copy_from_slice(cards);
+        b.len = cards.len() as u8;
+        b
+    }
+
+    /// Deal `c` (a sixth card panics).
+    pub fn push(&mut self, c: Card) {
+        assert!(self.len < 5, "a board has at most five cards");
+        self.cards[self.len as usize] = c;
+        self.len += 1;
+    }
+
+    pub fn as_slice(&self) -> &[Card] {
+        self
+    }
+}
+
+impl PartialEq<Board> for Vec<Card> {
+    fn eq(&self, o: &Board) -> bool {
+        self[..] == **o
+    }
+}
+
+impl std::ops::Deref for Board {
+    type Target = [Card];
+    #[inline]
+    fn deref(&self) -> &[Card] {
+        &self.cards[..self.len as usize]
+    }
+}
+
+impl std::ops::DerefMut for Board {
+    #[inline]
+    fn deref_mut(&mut self) -> &mut [Card] {
+        &mut self.cards[..self.len as usize]
+    }
+}
+
+impl std::fmt::Debug for Board {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        (**self).fmt(f)
+    }
+}
+
+impl From<&[Card]> for Board {
+    fn from(c: &[Card]) -> Board {
+        Board::new(c)
+    }
+}
+
+impl From<Vec<Card>> for Board {
+    fn from(c: Vec<Card>) -> Board {
+        Board::new(&c)
+    }
+}
+
+impl From<&Vec<Card>> for Board {
+    fn from(c: &Vec<Card>) -> Board {
+        Board::new(c)
+    }
+}
+
+impl From<Board> for Vec<Card> {
+    fn from(b: Board) -> Vec<Card> {
+        b.to_vec()
+    }
+}
+
+impl PartialEq<Vec<Card>> for Board {
+    fn eq(&self, o: &Vec<Card>) -> bool {
+        **self == o[..]
+    }
+}
+
+impl PartialEq<[Card]> for Board {
+    fn eq(&self, o: &[Card]) -> bool {
+        **self == *o
+    }
+}
+
+impl<'a> IntoIterator for &'a Board {
+    type Item = &'a Card;
+    type IntoIter = std::slice::Iter<'a, Card>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
 
 /// Bet menu for one player on one street. Sizes are % of the pot.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -136,6 +237,9 @@ pub struct TreeCount {
     pub showdown: u64,
     /// Regret (and strategy-sum) entries: actions x hands of the acting player, summed.
     pub entries: u64,
+    /// Bytes of node metadata (`crate::arena::NodeArena`): node bodies, child slots, action
+    /// lists and chance cards, alignment included.
+    pub meta_bytes: u64,
 }
 
 impl TreeCount {
@@ -149,6 +253,7 @@ impl TreeCount {
             fold: self.fold * k,
             showdown: self.showdown * k,
             entries: self.entries * k,
+            meta_bytes: self.meta_bytes * k,
         }
     }
 }
@@ -162,6 +267,7 @@ impl std::ops::AddAssign for TreeCount {
         self.fold += o.fold;
         self.showdown += o.showdown;
         self.entries += o.entries;
+        self.meta_bytes += o.meta_bytes;
     }
 }
 
@@ -187,19 +293,44 @@ pub struct ShowItem {
 
 pub struct ActionNode {
     pub player: usize,
-    pub actions: Vec<Action>,
-    pub children: Vec<Node>,
+    /// The node's actions and its children (one per action), in the tree's node arena
+    /// (`crate::arena::NodeArena`, depth-first order).
+    pub actions: Seq<Action>,
+    pub children: Seq<Node>,
     /// `actions.len() * hands[player]`, action-major: rows of the tree's arenas
     /// (`crate::arena`, depth-first order).
     pub regrets: Row<f32>,
     pub strat_sum: Row<f32>,
     pub pot: f64,
     pub invested: [f64; 2],
-    pub board: Vec<Card>,
+    pub board: Board,
+    /// The decision's number: depth-first pre-order of the built tree, from 0 at the root (a
+    /// stable key for state kept beside the tree, e.g. Pio compatibility's).
+    pub id: u32,
     /// Whole-node lock (`lock_node` / `lock_line` / `lock_up_to`). DCFR leaves
     /// `regrets` and `strat_sum` as they were and keeps playing the regret-match.
     /// Flag bit 0. It wins over `combo_lock` in `show_locked_combos`.
     pub locked: bool,
+    /// Pio compatibility's state of the decision (combo lock, incentives, the v4 walks' rows):
+    /// `None` until a UPI command or a Pio walk sets one (theta's own solves never do), so a
+    /// decision pays one pointer for it. The fields are as before, one level down.
+    pub pio: Option<Box<PioNode>>,
+    /// `mark_node` sets node-flag bit `0x20000`. Nothing in DCFR reads it.
+    pub marked: bool,
+    /// `kill_branch` sets flag bit `0x10000` (`DEAD_BRANCH`). DCFR does not read it.
+    pub dead_branch: bool,
+    /// 16-bit regrets and strategy sums while `Game::set_compression(true)` is on; `regrets` and
+    /// `strat_sum` are then empty. Only the fast DCFR and the `*_fast` readers accept it.
+    pub(crate) packed: Option<Box<Packed>>,
+    /// Per-combo strategy lock of the fast DCFR (`Game::lock_strategy`).
+    pub(crate) lock: Option<Box<NodeLock>>,
+}
+
+/// A decision's Pio-compatibility state (`ActionNode::pio`), kept out of line: theta's kernels never
+/// read it. Phase 3 of the refactor (docs/REFACTOR_2026-12.md) moves it into the Pio crate, keyed
+/// by `ActionNode::id`.
+#[derive(Default)]
+pub struct PioNode {
     /// Combo mask (`combo_lock_node`) when flag bit 7 is set and bit 0 is
     /// clear. `None` is bit 7 clear. 1326 low bytes. DCFR does not read it.
     /// A v4 walk skips a hand whose byte is nonzero and still plays it.
@@ -207,10 +338,6 @@ pub struct ActionNode {
     /// Per-action incentive floats (`set_incentives_node` / `set_incentives_line`).
     /// `None` is the clear bit: `show_incentives` says they are not used.
     pub incentives: Option<Vec<f32>>,
-    /// `mark_node` sets node-flag bit `0x20000`. Nothing in DCFR reads it.
-    pub marked: bool,
-    /// `kill_branch` sets flag bit `0x10000` (`DEAD_BRANCH`). DCFR does not read it.
-    pub dead_branch: bool,
     /// Packed `v4_small` row for two through sixteen actions. `auto` and
     /// `v4_small` build store the equal pack. A later visit stores it when
     /// build did not. DCFR does not read it. One child, and seventeen or
@@ -219,11 +346,6 @@ pub struct ActionNode {
     /// f32 planes for `iterate_v4_large`. `None` until that walk visits a
     /// node with two through sixteen actions. DCFR does not read it.
     pub(crate) v4_large: Option<Box<V4Large>>,
-    /// 16-bit regrets and strategy sums while `Game::set_compression(true)` is on; `regrets` and
-    /// `strat_sum` are then empty. Only the fast DCFR and the `*_fast` readers accept it.
-    pub(crate) packed: Option<Box<Packed>>,
-    /// Per-combo strategy lock of the fast DCFR (`Game::lock_strategy`).
-    pub(crate) lock: Option<Box<NodeLock>>,
 }
 
 /// A strategy lock on one decision: hands with `mask[h]` play `strategy` (action-major,
@@ -414,15 +536,15 @@ pub(crate) struct V4Large {
 }
 
 pub struct ChanceNode {
-    pub cards: Vec<Card>,
-    pub children: Vec<Node>,
+    pub cards: Seq<Card>,
+    pub children: Seq<Node>,
     /// Cards dealt here that are not built (`BuildOptions::isomorphic`, postflop-solver's suit
     /// isomorphism): each is a suit swap of a built card, whose subtree stands for it with the
     /// hands' suits swapped. Empty in a full tree (`Game::new`). Not in `cards` / `children`.
-    pub mirrors: Vec<Mirror>,
+    pub mirrors: Seq<Mirror>,
     /// 1 / number of cards that can come for a fixed pair of hands.
     pub weight: f64,
-    pub board: Vec<Card>,
+    pub board: Board,
     /// `mark_node` sets node-flag bit `0x20000` on whatever node the path finds.
     pub marked: bool,
     /// `kill_branch` sets flag bit `0x10000` (`DEAD_BRANCH`). DCFR does not read it.
@@ -476,8 +598,9 @@ pub fn iso_mirrors(board: &[Card], cards: &[Card], sym: &[bool; 6]) -> Vec<Optio
 }
 
 pub enum Node {
-    Action(Box<ActionNode>),
-    Chance(Box<ChanceNode>),
+    /// Bodies in the tree's node arena (`crate::arena::NodeBox`, owned like a `Box`).
+    Action(NodeBox<ActionNode>),
+    Chance(NodeBox<ChanceNode>),
     Fold {
         folder: usize,
         pot: f64,
@@ -504,9 +627,9 @@ impl Node {
             return true;
         };
         if flags & 0x8000_0000 != 0 {
-            a.v4.is_none()
+            a.pio.as_ref().is_none_or(|p| p.v4.is_none())
         } else if flags & 0x4000_0000 != 0 {
-            a.v4_large.is_none()
+            a.pio.as_ref().is_none_or(|p| p.v4_large.is_none())
         } else {
             false
         }
@@ -530,7 +653,7 @@ impl Node {
 
 #[derive(Clone)]
 struct State {
-    board: Vec<Card>,
+    board: Board,
     invested: [f64; 2],
     street_bet: [f64; 2],
     to_act: usize,
@@ -552,6 +675,10 @@ pub struct Builder<'a> {
     iso: Option<[bool; 6]>,
     /// The tree's storage while `build` runs (`crate::arena`).
     store: Option<Store>,
+    /// The tree's node metadata while `build` runs (`crate::arena::NodeArena`).
+    nodes: Option<NodeArena>,
+    /// The next decision's `ActionNode::id`.
+    next_id: u32,
 }
 
 /// The arenas `Builder::build` hands rows out of: regrets and strategy sums (f32), or the 16-bit
@@ -570,6 +697,8 @@ impl<'a> Builder<'a> {
             compressed: false,
             iso: None,
             store: None,
+            nodes: None,
+            next_id: 0,
         }
     }
 
@@ -615,21 +744,47 @@ impl<'a> Builder<'a> {
     pub fn build(&mut self) -> Node {
         // One allocation per arena for the whole tree: `count` is exact (a short count only
         // costs a further block, `Arena::SPILL`).
-        let entries = self.count().entries as usize;
+        // The node metadata too: one chunk, depth-first (`crate::arena::NodeArena`).
+        let count = self.count();
+        let entries = count.entries as usize;
         self.store = Some(if self.compressed {
             Store::Packed { regrets: Arena::with_capacity(entries), sums: Arena::with_capacity(entries) }
         } else {
             let sums = (!NO_SUMS.with(|f| f.get())).then(|| Arena::with_capacity(entries));
             Store::F32 { regrets: Arena::with_capacity(entries), sums }
         });
+        self.nodes = Some(NodeArena::with_capacity(count.meta_bytes as usize));
+        self.next_id = 0;
         let root = self.build_root();
+        debug_assert_eq!(self.nodes.as_ref().map(|n| n.used() as u64), Some(count.meta_bytes), "meta_bytes is exact");
         self.store = None;
+        self.nodes = None;
         root
+    }
+
+    /// The tree's node arena while `build` runs.
+    fn nodes(&mut self) -> &mut NodeArena {
+        self.nodes.as_mut().expect("build sets the node arena")
+    }
+
+    /// Node-metadata bytes of a decision with `actions` actions (`TreeCount::meta_bytes`): its
+    /// body, its actions and its children's slots, in that order (all 8-byte aligned).
+    fn decision_bytes(actions: usize) -> u64 {
+        (std::mem::size_of::<ActionNode>() + actions * (std::mem::size_of::<Action>() + std::mem::size_of::<Node>())) as u64
+    }
+
+    /// The same for a chance node: body, cards (padded to 8 bytes), mirrors, children's slots.
+    fn chance_bytes(cards: usize, mirrors: usize) -> u64 {
+        let pad = std::mem::align_of::<Mirror>().max(std::mem::align_of::<Node>());
+        (std::mem::size_of::<ChanceNode>()
+            + cards.next_multiple_of(pad)
+            + mirrors * std::mem::size_of::<Mirror>()
+            + cards * std::mem::size_of::<Node>()) as u64
     }
 
     fn build_root(&mut self) -> Node {
         let s = State {
-            board: self.cfg.board.clone(),
+            board: Board::new(&self.cfg.board),
             invested: [0.0; 2],
             street_bet: [0.0; 2],
             to_act: OOP,
@@ -684,23 +839,30 @@ impl<'a> Builder<'a> {
                 Some(Box::new(Packed { regrets: regrets.row(n), strat: sums.row(n), regret_scale: 0.0, strat_scale: 0.0 })),
             ),
         };
-        let children = actions.iter().map(|&a| self.after(&s, a)).collect();
-        Node::Action(Box::new(ActionNode {
+        // Then the body, its actions and its children's slots, then each child's subtree.
+        let id = self.next_id;
+        self.next_id += 1;
+        let body = self.nodes().reserve::<ActionNode>();
+        let acts = self.nodes().seq(actions.iter().copied());
+        let mut children = self.nodes().reserve_seq::<Node>(actions.len());
+        for &a in &actions {
+            let c = self.after(&s, a);
+            children.push(c);
+        }
+        Node::Action(body.init(ActionNode {
             player: p,
-            actions,
-            children,
+            actions: acts,
+            children: children.finish(),
             regrets,
             strat_sum,
             pot: self.cfg.pot,
             invested: s.invested,
-            board: s.board.clone(),
+            board: s.board,
+            id,
             locked: false,
-            combo_lock: None,
-            incentives: None,
+            pio: None,
             marked: false,
             dead_branch: false,
-            v4: None,
-            v4_large: None,
             packed,
             lock: None,
         }))
@@ -710,7 +872,7 @@ impl<'a> Builder<'a> {
     /// street's subtree is counted once and multiplied by the cards that can come).
     pub fn count(&self) -> TreeCount {
         let s = State {
-            board: self.cfg.board.clone(),
+            board: Board::new(&self.cfg.board),
             invested: [0.0; 2],
             street_bet: [0.0; 2],
             to_act: OOP,
@@ -729,6 +891,7 @@ impl<'a> Builder<'a> {
         let mut c = TreeCount::default();
         c.action[Self::street(&s.board)] += 1;
         c.entries += (actions.len() * self.hands[p].len()) as u64;
+        c.meta_bytes += Self::decision_bytes(actions.len());
         for &a in &actions {
             let o = 1 - p;
             let mut n = s.clone();
@@ -782,11 +945,13 @@ impl<'a> Builder<'a> {
             let used = mask_of(&s.board);
             let cards = 52 - s.board.len() as u64;
             let card = (0..52u8).find(|c| used & (1u64 << c) == 0).unwrap();
-            next(card).times(cards)
+            let mut c = next(card).times(cards);
+            c.meta_bytes += Self::chance_bytes(cards as usize, 0);
+            c
         } else {
             // Built cards only; below a turn card the river's classes depend on that card.
-            let (built, _) = self.deal_cards(&s.board);
-            let mut c = TreeCount::default();
+            let (built, mirrors) = self.deal_cards(&s.board);
+            let mut c = TreeCount { meta_bytes: Self::chance_bytes(built.len(), mirrors.len()), ..Default::default() };
             if s.board.len() == 4 {
                 let k = built.len() as u64;
                 c += next(built[0]).times(k);
@@ -985,7 +1150,11 @@ impl<'a> Builder<'a> {
         let allin = self.remaining(&s, 0) <= 0.0 || self.remaining(&s, 1) <= 0.0;
         let (cards, mirrors) = self.deal_cards(&s.board);
         let weight = 1.0 / (52 - s.board.len() - 4) as f64;
-        let mut children = Vec::with_capacity(cards.len());
+        // Body, cards, mirrors and the children's slots first (pre-order), then each subtree.
+        let body = self.nodes().reserve::<ChanceNode>();
+        let card_seq = self.nodes().seq(cards.iter().copied());
+        let mirror_seq = self.nodes().seq(mirrors);
+        let mut children = self.nodes().reserve_seq::<Node>(cards.len());
         for &c in &cards {
             let mut n = s.clone();
             n.board.push(c);
@@ -1002,12 +1171,12 @@ impl<'a> Builder<'a> {
                 self.action(n)
             });
         }
-        Node::Chance(Box::new(ChanceNode {
-            cards,
-            children,
-            mirrors,
+        Node::Chance(body.init(ChanceNode {
+            cards: card_seq,
+            children: children.finish(),
+            mirrors: mirror_seq,
             weight,
-            board: s.board.clone(),
+            board: s.board,
             marked: false,
             dead_branch: false,
         }))

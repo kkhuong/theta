@@ -117,7 +117,9 @@ classes being dealt together, so card removal is built in. `preflop3.rs` reads i
 
 - Needed for: any pot with three players, the card-removal bookkeeping when a third player put
   chips in and folded, and FGS. Heads-up push/fold works without it.
-- Loaded on first use (about 0.12 s and 85 MB). If it cannot be found (a slim build without
+- Loaded on first use (85 MB of doubles): memory-mapped from theta's table cache and shared with
+  every other theta process, or, the first time, decoded (about 0.1 s) and written there (see
+  "Preflop tables shared between processes"). If it cannot be found (a slim build without
   `THETA_DATA_DIR`), a solve that needs it fails with an error naming the places it looked.
 - Optional, in `crates/theta-core/data/abstractions/`: the precomputed postflop abstractions
   (see "Card abstractions").
@@ -209,6 +211,39 @@ zstd (level 19, long window) beat brotli on the counts once they are in columns 
     theta-data verify 3wh.tdat crates/theta-core/data/3wh.dat           # every entry, both modes
     theta-data native-abs abstractions/<file>.dat.br abstractions/      # same name, .tdat
     theta-data verify-abs <file>.tdat <file>.dat.br
+
+## Preflop tables shared between processes
+
+The two big preflop tables are decoded once and then memory-mapped (stream W33,
+`results/memory2_2026-12-15/README.md`): the three-way table's doubles (85 MB, `preflop3.rs`) and FGS's
+range table (92 MB, `fgs.rs`, the running sums over the ranking). Before, every process decoded the
+counts (zstd) into its own heap and built the FGS table (about 0.2 s and 250 MB per process).
+
+- **Where:** `tables/` in theta's cache directory (`THETA_CACHE_DIR`, else `~/Library/Caches/theta`,
+  `$XDG_CACHE_HOME/theta` or `~/.cache/theta`, `%LOCALAPPDATA%\theta\cache`), or `THETA_TABLE_CACHE_DIR`.
+  Files `3wh-theta.tmap`, `3wh-hrc.tmap` (HRC mode's doubles), `fgs3-theta.tmap`, `fgs3-hrc.tmap`.
+  `THETA_TABLE_CACHE=off` keeps the old behaviour (decode into the heap).
+- **Format** (`theta_core::native::mapped`): magic `THETAMAP`, format version, a byte-order tag, the value
+  size, the count, a 64-bit key, the CRC-32 of the values and the table's name, padded to 4096 bytes;
+  then the doubles in the machine's byte order, aligned for `f64` in the mapping.
+- **Key:** what the numbers were made from: for the three-way table the source (a data-directory file
+  by path, size and time; the data built into the program by its CRC-32) and the mode (HRC's or
+  theta's numbers); for FGS's table that key, the ranking (`necombined.range`) and the version of its
+  construction. A file whose magic, format, byte order, size, key or checksum does not match is
+  rebuilt; the checksum is verified on every open (about 10 ms for both tables).
+- **Writing:** a temporary file in the same directory, renamed over the old one, so no process
+  ever maps a half-written file and processes that map the old one keep it. Two processes that both
+  find the file missing both build it, and the last rename wins (the contents are the same). Any
+  failure to write or map (read-only or full disk, no cache directory) keeps the decoded numbers in
+  the heap.
+- **Same numbers:** the file holds the bits the decoder produced; tests
+  `preflop3::tests::mapped_tables_are_bit_identical` (both modes) and
+  `fgs::tests::cached_triple_table_is_bit_identical`, and the preflop benchmarks' outputs are identical.
+- **Effect** (M3 Pro, 4 processes at once): FGS depth 2 on a 9-handed final table 276 -> 32 MB private
+  memory per process (one 177 MB copy of the tables shared by all), 9 % less wall time; enumerated
+  6-max 25bb 158 -> 35 MB per process, 30 % less (no decoding, and the four read one copy of the
+  table instead of four, which most likely helps the CPU's shared cache); loading the tables
+  0.20 s -> 0.03 s.
 
 ## Monte Carlo engine
 
@@ -741,6 +776,19 @@ like HRC or Pio, just that we need compatibility").
   CFR variants use it unchanged. Operations that replace storage (16-bit on and off, expanding an
   isomorphic tree, installing a save, low-memory mode) refill or rebuild whole arenas in the same
   order.
+- **Node metadata in an arena too** (stream W33, `results/memory2_2026-12-15/README.md`). The
+  nodes themselves, their child lists, action lists and a chance node's cards are in one more
+  allocation per tree (`arena::NodeArena`, mapped from the OS like the row arenas), sized from the
+  builder's exact count (`TreeCount::meta_bytes`) and filled in depth-first order: a decision's
+  body, its actions, its children's slots, then each child's subtree, so a subtree is one
+  contiguous stretch here too. A node's board is inline (five cards and a length), and a
+  decision's Pio-compatibility state (combo lock, incentives, the v4 walks' rows) is one pointer,
+  `ActionNode::pio`, empty for theta's own solves. Decisions carry an id, `ActionNode::id`, their
+  depth-first number (a key for state kept beside the tree). The node types keep their shape
+  (`Node::Action(a)`, `a.children`, `a.actions` deref to the same values and slices: `NodeBox`
+  owns like a `Box`, `Seq` like a `Vec`), so every reader works unchanged. K72r: 1.58 M nodes'
+  metadata 241.5 MB in 2.2 M allocations -> 172.1 MB in one; the tree builds in about half the
+  time.
 - **GPU.** On unified memory (Apple silicon) the Metal path wraps the two arenas as its regret and
   strategy-sum buffers without copying (the arena blocks are page-aligned and whole pages); a tree
   whose rows are not in one block each falls back to copies, with the same results.
@@ -757,8 +805,9 @@ like HRC or Pio, just that we need compatibility").
   runs fixed scripts with solve, show_node, show_strategy, print_all_strats, calc_ev, calc_eq,
   locks, show_regrets and `.cfr` dump / load under all five algorithms). HRC's `.hrcz` likewise
   converts at its edge (`theta_save`). Still to move out of the engine: the Pio walks' own
-  per-decision state (`ActionNode::v4`, `v4_large`) and their code in `solver.rs`, into a Pio
-  compatibility crate.
+  per-decision state (`ActionNode::pio`: `v4`, `v4_large`, the combo lock and incentives, already
+  one pointer out of line; the crate can keep it beside the tree keyed by `ActionNode::id`) and
+  their code in `solver.rs`, into a Pio compatibility crate.
 
 ## Card abstractions
 

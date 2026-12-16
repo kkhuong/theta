@@ -1081,7 +1081,7 @@ impl Session {
         if a.locked {
             bits |= 1;
         }
-        if a.combo_lock.is_some() {
+        if a.pio.as_ref().is_some_and(|p| p.combo_lock.is_some()) {
             bits |= 1 << 7;
         }
         if a.dead_branch {
@@ -1090,7 +1090,7 @@ impl Session {
         if a.marked {
             bits |= 1 << 17;
         }
-        if a.incentives.is_some() {
+        if a.pio.as_ref().is_some_and(|p| p.incentives.is_some()) {
             bits |= 1 << 26;
         }
         // `auto` is built as `v4_small`. Chance nodes do not take this OR.
@@ -1493,7 +1493,9 @@ impl Session {
         };
         a.locked = lock;
         // `lock_node` clears bit 7, then `0x14013ed30`. `unlock_node` does not.
-        a.combo_lock = None;
+        if let Some(p) = a.pio.as_mut() {
+            p.combo_lock = None;
+        }
         if lock {
             v4_lock_copy(a, &hands, flags);
         }
@@ -1584,19 +1586,21 @@ impl Session {
         };
         if covered {
             a.locked = true;
-            a.combo_lock = None;
+            if let Some(p) = a.pio.as_mut() {
+                p.combo_lock = None;
+            }
             v4_lock_copy(a, &hands, flags);
             return Ok("combo_lock_node ok!".into());
         }
         if a.board.len() == 5 {
             a.locked = false;
-            a.combo_lock = Some(river_lock_scatter(&a.board, &scattered).to_vec());
+            a.pio.get_or_insert_with(Default::default).combo_lock = Some(river_lock_scatter(&a.board, &scattered).to_vec());
             v4_lock_copy(a, &hands, flags);
             return Ok("combo_lock_node ok!".into());
         }
         if a.board.len() == 3 || a.board.len() == 4 {
             a.locked = false;
-            a.combo_lock = Some(scattered.to_vec());
+            a.pio.get_or_insert_with(Default::default).combo_lock = Some(scattered.to_vec());
             v4_lock_copy(a, &hands, flags);
         }
         Ok("combo_lock_node ok!".into())
@@ -1641,6 +1645,7 @@ impl Session {
         let Node::Action(a) = n else {
             return Err("incorrect node".into());
         };
+        let a = &mut **a;
         let n_act = a.actions.len();
         let need = n_act.saturating_mul(NUM_COMBOS);
         if args.len() - 1 < need {
@@ -3892,7 +3897,7 @@ impl Session {
             return Err("incorrect node".into());
         };
         if !a.locked {
-            if let Some(mask) = &a.combo_lock {
+            if let Some(mask) = a.pio.as_ref().and_then(|p| p.combo_lock.as_ref()) {
                 let mut raw = [0u8; NUM_COMBOS];
                 for (i, &b) in mask.iter().take(NUM_COMBOS).enumerate() {
                     raw[i] = b;
@@ -3992,7 +3997,9 @@ impl Session {
             a.locked = lock;
             // `andb $0x7f` on lock, `andb $0x7e` on unlock. Only lock calls
             // `0x14013ed30`, and it does so after the flag store.
-            a.combo_lock = None;
+            if let Some(p) = a.pio.as_mut() {
+                p.combo_lock = None;
+            }
             if lock {
                 v4_lock_copy(a, &hands[a.player], flags);
             }
@@ -4111,7 +4118,7 @@ impl Session {
         let Node::Action(a) = n else {
             return Err("incorrect node".into());
         };
-        a.incentives = Some(parse_incentives(&args[1..], a.actions.len())?);
+        a.pio.get_or_insert_with(Default::default).incentives = Some(parse_incentives(&args[1..], a.actions.len())?);
         Ok("set_incentives_node ok!".into())
     }
 
@@ -4138,7 +4145,7 @@ impl Session {
         }
         let values = parse_incentives(&args[1..], n_act)?;
         line_apply(&mut g.root, &steps, &mut |a| {
-            a.incentives = Some(values.clone())
+            a.pio.get_or_insert_with(Default::default).incentives = Some(values.clone())
         });
         Ok("set_incentives_line ok!".into())
     }
@@ -4153,7 +4160,7 @@ impl Session {
         };
         let n = locate_node(&g.root, path)?;
         let Some(vals) = (match n {
-            Node::Action(a) => a.incentives.as_deref(),
+            Node::Action(a) => a.pio.as_ref().and_then(|p| p.incentives.as_deref()),
             _ => None,
         }) else {
             return Ok("Incentives are not used in this node!".into());
@@ -9653,7 +9660,7 @@ fn line_freq_walk(root: &Node, path: &str) -> LineFreqWalk {
     let mut rest = steps.as_slice();
     loop {
         match n {
-            Node::Action(a) if a.children.len() == 1 && a.combo_lock.is_none() => {
+            Node::Action(a) if a.children.len() == 1 && a.pio.as_ref().is_none_or(|p| p.combo_lock.is_none()) => {
                 let Some((t, tail)) = rest.split_first() else {
                     return LineFreqWalk::Single;
                 };
@@ -9663,7 +9670,7 @@ fn line_freq_walk(root: &Node, path: &str) -> LineFreqWalk {
                 n = c;
                 rest = tail;
             }
-            Node::Action(a) if a.children.len() > 1 && a.combo_lock.is_none() => {
+            Node::Action(a) if a.children.len() > 1 && a.pio.as_ref().is_none_or(|p| p.combo_lock.is_none()) => {
                 return LineFreqWalk::Wide;
             }
             Node::Fold { .. } | Node::Showdown { .. } => return LineFreqWalk::Exit,
@@ -9947,7 +9954,9 @@ fn lock_street(node: &mut Node, limit: u8, hands: &[Vec<(Card, Card)>; 2], flags
             // `0x1400319c0`: street byte above the limit returns. A type of
             // 0 or 1 clears bit 7, sets bit 0, then calls `0x14013ed30`.
             a.locked = true;
-            a.combo_lock = None;
+            if let Some(p) = a.pio.as_mut() {
+                p.combo_lock = None;
+            }
             let player = a.player;
             v4_lock_copy(a, &hands[player], flags);
             for c in &mut a.children {
@@ -9970,7 +9979,9 @@ fn clear_locks(node: &mut Node) {
     match node {
         Node::Action(a) => {
             a.locked = false;
-            a.combo_lock = None;
+            if let Some(p) = a.pio.as_mut() {
+                p.combo_lock = None;
+            }
             for c in &mut a.children {
                 clear_locks(c);
             }
@@ -9987,7 +9998,9 @@ fn clear_locks(node: &mut Node) {
 fn clear_incentive_flags(node: &mut Node) {
     match node {
         Node::Action(a) => {
-            a.incentives = None;
+            if let Some(p) = a.pio.as_mut() {
+                p.incentives = None;
+            }
             for c in &mut a.children {
                 clear_incentive_flags(c);
             }
@@ -10107,8 +10120,8 @@ fn path_range(
     let mut planes = [built[0].0.clone(), built[1].0.clone()];
     let mut n = root;
     let mut parent_board = match root {
-        Node::Action(a) => a.board.clone(),
-        Node::Chance(c) => c.board.clone(),
+        Node::Action(a) => a.board.to_vec(),
+        Node::Chance(c) => c.board.to_vec(),
         _ => Vec::new(),
     };
     let mut sels = [0i32; 2];
@@ -10121,11 +10134,11 @@ fn path_range(
                 for (lane, w) in planes[a.player].iter_mut().zip(row) {
                     *lane *= w;
                 }
-                parent_board.clone_from(&a.board);
+                parent_board = a.board.to_vec();
                 n = a.children.get(i).ok_or("incorrect path")?;
             }
             Node::Chance(c) => {
-                let mut runout = c.board.clone();
+                let mut runout = c.board.to_vec();
                 if let Some(&card) = c.cards.get(i) {
                     runout.push(card);
                 }
@@ -10136,8 +10149,8 @@ fn path_range(
         }
     }
     let mut board = match n {
-        Node::Action(a) => a.board.clone(),
-        Node::Chance(c) => c.board.clone(),
+        Node::Action(a) => a.board.to_vec(),
+        Node::Chance(c) => c.board.to_vec(),
         _ => parent_board,
     };
     let street = board.len();
@@ -10179,8 +10192,8 @@ fn path_reaches(
     let mut planes = [built[0].0.clone(), built[1].0.clone()];
     let mut n = root;
     let mut parent_board = match root {
-        Node::Action(a) => a.board.clone(),
-        Node::Chance(c) => c.board.clone(),
+        Node::Action(a) => a.board.to_vec(),
+        Node::Chance(c) => c.board.to_vec(),
         _ => Vec::new(),
     };
     let mut sels = [0i32; 2];
@@ -10193,11 +10206,11 @@ fn path_reaches(
                 for (lane, w) in planes[a.player].iter_mut().zip(row) {
                     *lane *= w;
                 }
-                parent_board.clone_from(&a.board);
+                parent_board = a.board.to_vec();
                 n = a.children.get(i).ok_or("incorrect path")?;
             }
             Node::Chance(c) => {
-                let mut runout = c.board.clone();
+                let mut runout = c.board.to_vec();
                 if let Some(&card) = c.cards.get(i) {
                     runout.push(card);
                 }
@@ -10208,8 +10221,8 @@ fn path_reaches(
         }
     }
     let mut board = match n {
-        Node::Action(a) => a.board.clone(),
-        Node::Chance(c) => c.board.clone(),
+        Node::Action(a) => a.board.to_vec(),
+        Node::Chance(c) => c.board.to_vec(),
         _ => parent_board,
     };
     let street = board.len();
@@ -10541,13 +10554,13 @@ fn round_up_showdown(root: &Node) -> bool {
     let Node::Action(root_a) = root else {
         return false;
     };
-    if root_a.board.len() != 5 || root_a.children.len() != 1 || root_a.combo_lock.is_some() {
+    if root_a.board.len() != 5 || root_a.children.len() != 1 || root_a.pio.as_ref().is_some_and(|p| p.combo_lock.is_some()) {
         return false;
     }
     let Node::Action(child) = &root_a.children[0] else {
         return false;
     };
-    if child.children.len() != 1 || child.combo_lock.is_some() {
+    if child.children.len() != 1 || child.pio.as_ref().is_some_and(|p| p.combo_lock.is_some()) {
         return false;
     }
     let Node::Showdown { invested, .. } = &child.children[0] else {
@@ -10582,13 +10595,13 @@ fn one_child_chance(root: &Node) -> Option<&theta_postflop::tree::ChanceNode> {
     let Node::Action(root_a) = root else {
         return None;
     };
-    if root_a.children.len() != 1 || root_a.combo_lock.is_some() {
+    if root_a.children.len() != 1 || root_a.pio.as_ref().is_some_and(|p| p.combo_lock.is_some()) {
         return None;
     }
     let Node::Action(child) = &root_a.children[0] else {
         return None;
     };
-    if child.children.len() != 1 || child.combo_lock.is_some() {
+    if child.children.len() != 1 || child.pio.as_ref().is_some_and(|p| p.combo_lock.is_some()) {
         return None;
     }
     match &child.children[0] {
@@ -11843,7 +11856,7 @@ fn node_flag_bits(n: &Node) -> u32 {
         if a.locked {
             bits |= 1;
         }
-        if a.incentives.is_some() {
+        if a.pio.as_ref().is_some_and(|p| p.incentives.is_some()) {
             bits |= 1 << 26;
         }
     }
@@ -18929,8 +18942,8 @@ TOTAL: 6
             let Node::Action(cl) = locate_node(&g.root, "r:0:c:c:2c").unwrap() else {
                 panic!("club");
             };
-            assert!(sp.combo_lock.is_some());
-            assert!(cl.combo_lock.is_none());
+            assert!(sp.pio.as_ref().is_some_and(|p| p.combo_lock.is_some()));
+            assert!(cl.pio.as_ref().is_none_or(|p| p.combo_lock.is_none()));
             assert!(!cl.locked);
         }
         assert!(text(s.execute("unlock_node r:0:c:c:2c")).starts_with("unlock_node ok!"));

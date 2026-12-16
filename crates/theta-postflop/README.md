@@ -200,12 +200,29 @@ hand-built node, a format conversion) gets a block of its own. Portable: the onl
 Test: `arena::tests::a_built_tree_is_one_arena_in_depth_first_order` (every build option, after expansion and
 compression), `a_loaded_game_keeps_its_arena_and_bits`.
 
+**Node metadata** (`arena::NodeArena`, stream W33, `results/memory2_2026-12-15`). The nodes themselves are in one more
+arena per tree: decision and chance bodies, child lists (the `Node` values), action lists and a chance node's cards
+and mirrors, in one allocation sized from the builder's exact count (`TreeCount::meta_bytes`) and mapped from the OS
+like the row arenas. Filled in depth-first order: a decision's body, its actions, its children's slots, then each
+child's subtree; so a subtree is one contiguous stretch, as in the row arenas. `Node::Action` / `Node::Chance` hold an
+`arena::NodeBox` (owns its value like a `Box`, derefs to it), `children` / `actions` / `cards` / `mirrors` are
+`arena::Seq` (owns its values like a `Vec`, derefs to a slice; `From<Vec<T>>`, `collect`, `clone`, `to_vec`,
+`truncate` work, outside an arena in a heap block of its own), a node's `board` is an inline `tree::Board` (up to five
+cards, derefs to `[Card]`). Readers keep their code; the one difference from `Box` is that two fields of a node cannot
+be borrowed apart through the box (`let a = &mut **a;` first). `ActionNode::id` numbers decisions depth-first (0 at
+the root), a key for state kept beside the tree. A decision's Pio-compatibility state (combo lock, incentives, the
+v4 walks' rows) is one pointer, `ActionNode::pio: Option<Box<PioNode>>`, `None` unless UPI or a Pio walk set it.
+`ActionNode` 240 -> 168 bytes. Tests: `arena::tests::node_lists_and_boxes_own_their_values`,
+`a_built_tree_is_one_arena_in_depth_first_order` (the metadata is one chunk in depth-first order with ids 0, 1, 2,
+...), `estimate::tests::*` (the count's `meta_bytes` equals the built tree's).
+
 **The Pio boundary.** The Pio compatibility layer (theta-upi's commands, `.cfr` read and write, the Pio walks) reads
 and writes a decision's numbers through the same row, whose action-major shape is Pio's per-node layout, so nothing
 is materialised or translated in memory and its output is byte-identical (golden test
 `crates/theta-upi/tests/golden.rs`: fixed UPI scripts under all five algorithms, compared byte for byte with the
-output recorded before the arena). The Pio walks' own per-decision state (`ActionNode::v4`, `v4_large`) is still in
-the node type; it moves to a Pio compatibility crate in the next refactor.
+output recorded before the arena). The Pio walks' own per-decision state (`ActionNode::pio`: `v4`, `v4_large`, the
+combo lock, incentives) is one pointer in the node type; it moves to a Pio compatibility crate in the next refactor
+(kept beside the tree by `ActionNode::id`).
 
 `Game::new_compressed` (or `set_compression(true)` on a built game) stores them as i16 / u16 with one scale per node
 (postflop-solver's scheme): half the storage, convergence unchanged within noise (test
@@ -213,11 +230,14 @@ the node type; it moves to a Pio compatibility crate in the next refactor.
 touches the f32 arenas first, so its peak is higher. While compressed, only `iterate`
 and the `*_fast` readers work; call `set_compression(false)` before reading `strat_sum` / `regrets`, `ev`,
 `hand_evs` or running a Pio walk (`ev`, `hand_evs` and `exploitability` answer on the fast walk while compressed).
-On top come the nodes: `Node` is 40 bytes (decisions and chance nodes are boxed). The K72r benchmark tree (1.58 M
-nodes, 550 M entries), measured with `examples/pf_mem.rs` (macOS system allocator, 2026-12-15): 558,024 decisions,
-3,000 chance nodes, 1,020,876 terminals; regrets and strategy sums 4,196 MB in one block each (before the arena the
-allocator held 4,612 MB for them: +9.9 %, one block per vector rounded to its size class), node boxes 137 MB, child
-arrays 62 MB, action lists 34 MB, boards 9 MB. Peak RSS of the K72r solve: 4.73 GB (5.43 GB before the arena).
+On top come the nodes: `Node` is 40 bytes, `ActionNode` 168, `ChanceNode` 88, an action 16, all in the node arena.
+The K72r benchmark tree (1.58 M nodes, 550 M entries), measured with `examples/pf_mem.rs` (2026-12-15): 558,024
+decisions, 3,000 chance nodes, 1,020,876 terminals; regrets and strategy sums 4,196 MB in one block each (before
+the row arenas the allocator held 4,612 MB for them: +9.9 %, one block per vector rounded to its size class); node
+metadata 172.1 MB in one chunk (bodies 89.7, children 60.3, actions 21.9, chance cards 0.1), where the per-node boxes
+and vectors held 241.5 MB in 2.2 M allocations (bodies 136.6, children 62.2, actions 34.1, boards 8.6). Building the
+tree alone: 0.29 -> 0.17 s, peak RSS 275 -> 200 MB. Peak RSS of the K72r solve: 4.65 GB (4.73 GB with per-node
+metadata, 5.43 GB before the row arenas).
 
 ## Estimating before solving
 
@@ -230,9 +250,11 @@ showdown, regret entries), `hands`, `bytes_uncompressed` / `bytes_compressed` (p
 `seconds_per_iteration`, `iterations`, `seconds`, and `ram_bytes` / `fits_*` (80 % of physical memory; macOS and
 Linux). Model (calibrated on the M3 Pro, `src/estimate.rs`):
 
-- memory = 8 bytes per regret entry + 320 per node (compressed: 4 + 370) + 8 MB (with the arena layout; before
-  it 730 and 510, which held the allocator's rounding); measured: K72r 75 %/all-in 1.06 GiB estimated vs 1.01 GiB
-  peak RSS (compressed 0.60 vs 0.58 GiB), the K72r benchmark tree 4.58 vs 4.40 GiB;
+- memory = 8 bytes per regret entry + the node metadata (`TreeCount::meta_bytes`, exact) + 150 per node
+  (compressed: 4 + the metadata + 190) + 8 MB (with the node arena; before it 320 / 370 per node with the metadata
+  in them, before the row arenas 730 and 510, which held the allocator's rounding); measured
+  (results/memory2_2026-12-15): K72r 75 %/all-in 1016 MiB estimated vs 1014 MiB peak RSS (compressed 573 vs 572
+  MiB), the K72r benchmark tree 4.49 vs 4.33 GiB;
 - time per iteration = 3.0 ns x (regret entries + terminals x hands of both players) / speed-up, speed-up
   `1 + (threads - 1) x 0.5 x units / (units + 2e7)` (~6x on 11 cores for a flop tree);
 - iterations to `target_pct` = 240 (flop), 120 (turn), 80 (river) x 0.3 / `target_pct` (theta-check spots).

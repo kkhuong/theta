@@ -864,6 +864,7 @@ pub fn install_strategy(saved: &SavedNode, game: &mut Game) {
 fn install_node(saved: &SavedNode, node: &mut Node, hands: &[Vec<(Card, Card)>; 2]) {
     match node {
         Node::Action(a) => {
+            let a = &mut **a;
             if a.actions.len() >= 2 && !saved.strategy.is_empty() {
                 apply_rows(a, &saved.strategy, &hands[a.player]);
             }
