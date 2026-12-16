@@ -6,8 +6,8 @@
 //! root: `auto` and `v4_small` are `0x80000000`, not the 0 that `set_algorithm auto`
 //! stores.
 
-use crate::cards::Card;
-use crate::tree::Node;
+use theta_postflop::cards::Card;
+use theta_postflop::tree::Node;
 
 /// Memory-target flag for an algorithm id. `auto` is 0 and `v4_small` is 4.
 pub fn rebuild_flag(algorithm_id: i32) -> u64 {

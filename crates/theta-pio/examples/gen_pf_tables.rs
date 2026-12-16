@@ -9,8 +9,8 @@
 //! same shape on ranks six through ace; its win/tie split also treats
 //! A-6-7-8-9 as a straight, so only the totals are compared here.
 //!
-//! `cargo run --release -p theta-postflop --example gen_pf_tables -- check <6plus.dat>`
-//! `cargo run --release -p theta-postflop --example gen_pf_tables -- write <pf_tables.dat>`
+//! `cargo run --release -p theta-pio --example gen_pf_tables -- check <6plus.dat>`
+//! `cargo run --release -p theta-pio --example gen_pf_tables -- write <pf_tables.dat>`
 
 use std::env;
 use std::fs::File;

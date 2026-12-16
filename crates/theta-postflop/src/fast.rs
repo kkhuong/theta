@@ -1504,14 +1504,14 @@ mod tests {
         let run = |threads: usize| {
             let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap();
             pool.install(|| {
-                let (mut a, mut b) = (turn_game(), turn_game());
+                // (The Pio walks' twin of this test is theta-pio's `walk::tests`.)
+                let mut a = turn_game();
                 for _ in 0..4 {
                     a.iterate();
-                    b.iterate_v4_small();
                 }
-                let (Node::Action(x), Node::Action(y)) = (&a.root, &b.root) else { panic!() };
+                let Node::Action(x) = &a.root else { panic!() };
                 let bits = |v: &[f32]| v.iter().map(|f| f.to_bits()).collect::<Vec<_>>();
-                (bits(&x.regrets), bits(&x.strat_sum), bits(&y.strat_sum), a.exploitability().0.to_bits(), b.ev()[0].to_bits())
+                (bits(&x.regrets), bits(&x.strat_sum), a.exploitability().0.to_bits())
             })
         };
         assert!(run(1) == run(4));
@@ -1642,8 +1642,7 @@ mod tests {
             assert!(worst < if compressed { 2e-2 } else { 2e-3 }, "{board}: strategies differ by {worst}");
             let (xf, xi) = (full.exploitability().0, iso.exploitability().0);
             assert!((xf - xi).abs() < tol, "{board} expanded: {xf} vs {xi}");
-            // The Pio walks run on the expanded tree.
-            iso.iterate_v4_small();
+            // (theta-pio's `walk::tests` runs the Pio walks on an expanded isomorphic tree.)
         }
     }
 

@@ -10,8 +10,8 @@ use std::path::Path;
 
 use rayon::prelude::*;
 
-use crate::cards::{rank, suit, Card, NUM_COMBOS};
-use crate::eval::eval;
+use theta_postflop::cards::{rank, suit, Card, NUM_COMBOS};
+use theta_postflop::eval::eval;
 
 const N: usize = 169;
 

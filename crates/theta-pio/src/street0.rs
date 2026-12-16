@@ -75,7 +75,7 @@ pub fn fold_class_mean(src: &[f32]) -> [f32; CLASSES] {
         counts[class] += 1.0;
     }
     for i in 0..CLASSES - 1 {
-        sums[i] = theta_postflop::rcp_unfused_scale(sums[i], counts[i]);
+        sums[i] = crate::avx_approx::rcp_unfused_scale(sums[i], counts[i]);
     }
     let last = CLASSES - 1;
     sums[last] /= counts[last];
@@ -860,7 +860,7 @@ struct Groups {
 fn scale_type4_return(g1: &mut [f32; CLASSES], g2: &mut [f32; CLASSES], player_mean: &[f32; CLASSES]) {
     let orig = *g2;
     for i in 0..CLASSES - 1 {
-        g1[i] = theta_postflop::rcp_unfused_scale(g1[i], orig[i]);
+        g1[i] = crate::avx_approx::rcp_unfused_scale(g1[i], orig[i]);
         g2[i] = orig[i] * player_mean[i];
     }
     let last = CLASSES - 1;
@@ -1092,7 +1092,7 @@ mod tests {
         let mut src = vec![0f32; NUM_COMBOS];
         src[hand("AsAh")] = 1.0;
         let mean = fold_class_mean(&src);
-        let scaled = theta_postflop::rcp_unfused_scale(1.0, 6.0);
+        let scaled = crate::avx_approx::rcp_unfused_scale(1.0, 6.0);
         assert_eq!(mean[0].to_bits(), scaled.to_bits());
         assert_ne!(mean[0].to_bits(), (1.0f32 / 6.0).to_bits());
         assert!(mean[1..].iter().all(|&v| v == 0.0));
@@ -1116,7 +1116,7 @@ mod tests {
         g2[168] = 6.0;
         mean[168] = 0.5;
         scale_type4_return(&mut g1, &mut g2, &mean);
-        assert_eq!(g1[0].to_bits(), theta_postflop::rcp_unfused_scale(3.0, 6.0).to_bits());
+        assert_eq!(g1[0].to_bits(), crate::avx_approx::rcp_unfused_scale(3.0, 6.0).to_bits());
         assert_ne!(g1[0].to_bits(), (3.0f32 / 6.0).to_bits());
         assert_eq!(g2[0], 3.0);
         assert_eq!(g1[168].to_bits(), (3.0f32 / 6.0).to_bits());
@@ -1151,7 +1151,7 @@ mod tests {
         assert_eq!(ret.g2[0].to_bits(), (arg4[0] * player_mean[0]).to_bits());
         assert_eq!(
             ret.g1[0].to_bits(),
-            theta_postflop::rcp_unfused_scale(g1_before[0], arg4[0]).to_bits()
+            crate::avx_approx::rcp_unfused_scale(g1_before[0], arg4[0]).to_bits()
         );
         assert_eq!(ret.g1[168].to_bits(), (g1_before[168] / arg4[168]).to_bits());
         assert_eq!(ret.g2[168].to_bits(), (arg4[168] * player_mean[168]).to_bits());
@@ -1360,7 +1360,7 @@ mod tests {
         let plane = derived_plane(&raw).unwrap();
         let ones_range = vec![1f32; NUM_COMBOS];
         let mean = fold_class_mean(&ones_range);
-        assert_eq!(mean[0].to_bits(), theta_postflop::rcp_unfused_scale(6.0, 6.0).to_bits());
+        assert_eq!(mean[0].to_bits(), crate::avx_approx::rcp_unfused_scale(6.0, 6.0).to_bits());
         assert_ne!(mean[0].to_bits(), 1.0f32.to_bits());
         assert_eq!(mean[168], 1.0);
         let ones = [1f32; CLASSES];
@@ -1457,7 +1457,7 @@ mod tests {
         let plane = derived_plane(&raw).unwrap();
         let ones_range = vec![1f32; NUM_COMBOS];
         let mean = fold_class_mean(&ones_range);
-        assert_eq!(mean[0].to_bits(), theta_postflop::rcp_unfused_scale(6.0, 6.0).to_bits());
+        assert_eq!(mean[0].to_bits(), crate::avx_approx::rcp_unfused_scale(6.0, 6.0).to_bits());
         assert_ne!(mean[0].to_bits(), 1.0f32.to_bits());
         assert_eq!(mean[168], 1.0);
         let ones = [1f32; CLASSES];

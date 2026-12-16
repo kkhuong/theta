@@ -33,11 +33,12 @@ use theta_postflop::equity::equity_vs;
 use theta_postflop::eval::{river_lock_scatter, river_strength_pos};
 use theta_postflop::iso::{dealt_card, image_card, iso_profile, scatter_lock_bytes, scatter_range};
 #[cfg(test)]
-use theta_postflop::pio_mem::decision_bytes;
-use theta_postflop::pio_mem::{hand_width, rebuild_extra, rebuild_flag, root_bytes, tree_bytes};
+use crate::pio_mem::decision_bytes;
+use crate::pio_mem::{hand_width, rebuild_extra, rebuild_flag, root_bytes, tree_bytes};
 use theta_postflop::range::Range;
-use theta_postflop::solver::{
-    average, original_pio_diff_lane_count, original_pio_line_quotient,
+use theta_postflop::solver::{average, Game};
+use crate::walk::{
+    original_pio_diff_lane_count, original_pio_line_quotient,
     original_pio_set_equal_tree, original_pio_strategy_pp, pio_cfr_diff_lane_count,
     pio_cfr_line_quotient, pio_cfr_strategy_pp, StrategyPpStop,
     original_pio_set_strategy_hand,
@@ -48,8 +49,7 @@ use theta_postflop::solver::{
     v4_small_held,
     v4l_action0_class_lanes, v4l_anchors_finite, v4l_diff_lane_count, v4l_line_quotient,
     v4l_set_equal_tree,
-    v4l_set_strategy_pack,
-    Game,
+    v4l_set_strategy_pack, PioWalks,
 };
 use theta_postflop::tree::{
     child_id, child_tokens, describe, effective_stack_word, find, Node, StreetSizes, TreeConfig,
@@ -5211,7 +5211,7 @@ impl Session {
         let Some(path) = args.first() else {
             return Err(BAD_ARG.into());
         };
-        if let Err(e) = theta_postflop::pf_tables::write_holdem(std::path::Path::new(path)) {
+        if let Err(e) = crate::pf_tables::write_holdem(std::path::Path::new(path)) {
             self.script_abort = true;
             return Ok(format!(
                 "ERROR: Couldn't open {path}: {}\n",
@@ -5220,7 +5220,7 @@ impl Session {
         }
         let mut out = String::new();
         let mut index = 0u32;
-        while index < theta_postflop::pf_tables::HOLDEM_BOARDS {
+        while index < crate::pf_tables::HOLDEM_BOARDS {
             out.push_str(&format!("{index} boards done!\n"));
             index += 1000;
         }
@@ -20783,7 +20783,7 @@ r:0:As\n"
                 if class == street0::CLASSES - 1 {
                     sum / count
                 } else {
-                    theta_postflop::rcp_unfused_scale(sum, count)
+                    crate::avx_approx::rcp_unfused_scale(sum, count)
                 }
             })
             .collect();
@@ -20827,7 +20827,7 @@ r:0:As\n"
                 if class == street0::CLASSES - 1 {
                     sum / count
                 } else {
-                    theta_postflop::rcp_unfused_scale(sum, count)
+                    crate::avx_approx::rcp_unfused_scale(sum, count)
                 }
             })
             .collect();

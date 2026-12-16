@@ -47,7 +47,7 @@
 //! invested-chip fields.
 
 use theta_postflop::cards::{all_combos, combo_index, mask_of, Card, NUM_COMBOS};
-use theta_postflop::pio_mem::hand_width;
+use crate::pio_mem::hand_width;
 use theta_postflop::solver::{average, Game};
 use theta_postflop::tree::Node;
 

@@ -228,6 +228,39 @@ pub struct ActionNode {
     pub(crate) lock: Option<Box<NodeLock>>,
 }
 
+impl ActionNode {
+    /// A decision outside a built tree (tests, tools): unlocked, f32 storage, id 0.
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        player: usize,
+        actions: Seq<Action>,
+        children: Seq<Node>,
+        regrets: Row<f32>,
+        strat_sum: Row<f32>,
+        pot: f64,
+        invested: [f64; 2],
+        board: Board,
+    ) -> ActionNode {
+        ActionNode {
+            player,
+            actions,
+            children,
+            regrets,
+            strat_sum,
+            pot,
+            invested,
+            board,
+            id: 0,
+            locked: false,
+            pio: None,
+            marked: false,
+            dead_branch: false,
+            packed: None,
+            lock: None,
+        }
+    }
+}
+
 /// A decision's Pio-compatibility state (`ActionNode::pio`), kept out of line: theta's kernels never
 /// read it. Phase 3 of the refactor (docs/REFACTOR_2026-12.md) moves it into the Pio crate, keyed
 /// by `ActionNode::id`.
@@ -244,10 +277,10 @@ pub struct PioNode {
     /// `v4_small` build store the equal pack. A later visit stores it when
     /// build did not. DCFR does not read it. One child, and seventeen or
     /// more actions, stay `None`.
-    pub(crate) v4: Option<Box<V4Small>>,
+    pub v4: Option<Box<V4Small>>,
     /// f32 planes for `iterate_v4_large`. `None` until that walk visits a
     /// node with two through sixteen actions. DCFR does not read it.
-    pub(crate) v4_large: Option<Box<V4Large>>,
+    pub v4_large: Option<Box<V4Large>>,
 }
 
 /// A strategy lock on one decision: hands with `mask[h]` play `strategy` (action-major,
@@ -416,7 +449,7 @@ fn dither(seed: u64, i: usize) -> f32 {
 /// `bf` is one halfword per action per hand, action-major, and starts at 0.
 /// `g` starts at 0.
 #[derive(Clone, Debug)]
-pub(crate) struct V4Small {
+pub struct V4Small {
     pub front_word: Vec<u16>,
     pub front_byte: Vec<u8>,
     pub anchor_word: Vec<u16>,
@@ -433,7 +466,7 @@ pub(crate) struct V4Small {
 /// `max(1 - sum, 0)` and is not stored. A fresh row is front = anchor =
 /// `1/A` and `x` = 0, the fill of `0x1401977f0`.
 #[derive(Clone, Debug)]
-pub(crate) struct V4Large {
+pub struct V4Large {
     pub planes: Vec<f32>,
 }
 
