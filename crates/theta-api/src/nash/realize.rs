@@ -19,7 +19,9 @@ pub(crate) struct RealizeOptions {
     pub cache_dir: Option<String>,
 }
 
-fn cache_dir(given: &Option<String>) -> Option<PathBuf> {
+/// The realization tables' directory: `cache_dir` as given, else `~/.cache/theta/realize` (not theta's cache directory,
+/// `theta_runtime::cache::cache_dir`, on macOS and Windows: kept as it was, see the refactor phase 1 report).
+fn realize_tables_dir(given: &Option<String>) -> Option<PathBuf> {
     match given.as_deref() {
         Some("") => None,
         Some(dir) => Some(PathBuf::from(dir)),
@@ -58,7 +60,7 @@ fn cache_key(solver: &McSolver, r: &RealizeOptions, a: &McOptions) -> String {
 /// Returns the report of every round.
 pub(crate) fn prepare(a: &McOptions, r: &RealizeOptions, solver: &mut McSolver) -> Result<Value, String> {
     let deals = r.round_iterations.unwrap_or(a.iterations);
-    let dir = cache_dir(&r.cache_dir);
+    let dir = realize_tables_dir(&r.cache_dir);
     let key = cache_key(solver, r, a);
     let threads = match a.threads {
         0 => std::thread::available_parallelism().map_or(1, |t| t.get()),

@@ -151,71 +151,10 @@ pub fn straight_high(mask: u16) -> Option<u8> {
 }
 
 /// A comparable value of the best five-card hand among 5 to 7 cards: category in the high
-/// bits (8 straight flush .. 0 high card), then the ranks that decide ties.
+/// bits (8 straight flush .. 0 high card), then the ranks that decide ties. theta-cards' evaluator
+/// ([`crate::eval::eval`], the packed value); five, six and seven cards share one scale.
 pub fn hand_value(cards: &[u8]) -> u32 {
-    let mut counts = [0u8; 13];
-    let mut suits = [0u16; 4];
-    for &c in cards {
-        counts[rank(c) as usize] += 1;
-        suits[suit(c) as usize] |= 1 << rank(c);
-    }
-    let pack = |cat: u32, ranks: &[u8]| -> u32 {
-        let mut v = cat;
-        for i in 0..5 {
-            v = v * 16 + ranks.get(i).map(|&r| r as u32 + 1).unwrap_or(0);
-        }
-        v
-    };
-    let top_of = |mask: u16, n: usize| -> Vec<u8> { (0..13u8).rev().filter(|r| mask & (1 << r) != 0).take(n).collect() };
-    for &m in &suits {
-        if m.count_ones() >= 5 {
-            if let Some(hi) = straight_high(m) {
-                return pack(8, &[hi]);
-            }
-        }
-    }
-    let mut mask = 0u16;
-    for r in 0..13 {
-        if counts[r] > 0 {
-            mask |= 1 << r;
-        }
-    }
-    let by = |n: u8| -> Vec<u8> { (0..13u8).rev().filter(|&r| counts[r as usize] == n).collect() };
-    let (quads, trips, pairs) = (by(4), by(3), by(2));
-    if let Some(&q) = quads.first() {
-        let kick = top_of(mask & !(1 << q), 1);
-        return pack(7, &[q, kick[0]]);
-    }
-    if let Some(&t) = trips.first() {
-        // The best pair among another trips or the pairs.
-        let mut second: Vec<u8> = trips[1..].iter().chain(pairs.iter()).copied().collect();
-        second.sort_unstable_by(|a, b| b.cmp(a));
-        if let Some(&p) = second.first() {
-            return pack(6, &[t, p]);
-        }
-    }
-    for &m in &suits {
-        if m.count_ones() >= 5 {
-            return pack(5, &top_of(m, 5));
-        }
-    }
-    if let Some(hi) = straight_high(mask) {
-        return pack(4, &[hi]);
-    }
-    if let Some(&t) = trips.first() {
-        let k = top_of(mask & !(1 << t), 2);
-        return pack(3, &[t, k[0], k[1]]);
-    }
-    if pairs.len() >= 2 {
-        let (a, b) = (pairs[0], pairs[1]);
-        let k = top_of(mask & !(1 << a) & !(1 << b), 1);
-        return pack(2, &[a, b, k[0]]);
-    }
-    if let Some(&p) = pairs.first() {
-        let k = top_of(mask & !(1 << p), 3);
-        return pack(1, &[p, k[0], k[1], k[2]]);
-    }
-    pack(0, &top_of(mask, 5))
+    crate::eval::eval(cards)
 }
 
 /// The category part of [`hand_value`] (8 straight flush .. 0 high card).

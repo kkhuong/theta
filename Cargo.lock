@@ -977,6 +977,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "theta-cards"
+version = "0.1.0"
+dependencies = [
+ "rayon",
+ "sha2",
+ "theta-runtime",
+]
+
+[[package]]
 name = "theta-check"
 version = "0.1.0"
 dependencies = [
@@ -1008,6 +1017,7 @@ dependencies = [
  "regex",
  "serde_json",
  "sha2",
+ "theta-cards",
  "theta-payout",
  "theta-runtime",
  "zstd",
@@ -1036,6 +1046,7 @@ version = "0.1.0"
 dependencies = [
  "rayon",
  "serde_json",
+ "theta-cards",
  "theta-core",
  "theta-postflop",
  "zstd",
@@ -1060,6 +1071,7 @@ dependencies = [
  "objc2-metal",
  "rayon",
  "serde_json",
+ "theta-cards",
  "theta-payout",
  "zstd",
 ]

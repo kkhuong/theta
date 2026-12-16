@@ -23,7 +23,7 @@
 //! other children". For a normal node the first child is the fold.
 
 use crate::betting::{end_states, format_path, Action, ActionKind, EndState, HandSetup, Position, Rake};
-use crate::hands::{class_index, class_weight, NUM_CLASSES};
+use crate::hands::{class_weight, NUM_CLASSES};
 use crate::preflop3::{self, Order};
 use crate::tree::{CheckNode, CheckRules, PostflopRules, TreeRules};
 use crate::{equity, fgs, preflop};
@@ -491,15 +491,7 @@ fn two_way() -> &'static [f64] {
 
 /// Position of each class in HRC's `sklansky.range` ranking; breaks ties in Fictitious Play.
 fn sklansky_rank() -> &'static [usize] {
-    static R: OnceLock<Vec<usize>> = OnceLock::new();
-    R.get_or_init(|| {
-        let mut rank = vec![usize::MAX; N];
-        for (i, line) in include_str!("../data/sklansky.range").lines().take(N).enumerate() {
-            rank[class_index(line.trim()).expect("bad class in sklansky.range")] = i;
-        }
-        assert!(rank.iter().all(|&r| r != usize::MAX), "sklansky.range must list all 169 classes");
-        rank
-    })
+    theta_cards::ranked::sklansky_rank()
 }
 
 /// EV and weight of each hand class of one player at a node (`ra`).

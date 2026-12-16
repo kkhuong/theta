@@ -12,6 +12,7 @@ embedded-data = []
 
 [dependencies]
 theta-runtime = { path = "../theta-runtime" }
+theta-cards = { path = "../theta-cards" }
 theta-payout = { path = "../theta-payout" }
 # Pinned: jmath relies on these exact algorithms (see src/jmath.rs).
 libm = "=0.2.16"

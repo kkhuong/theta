@@ -8,6 +8,9 @@
 //! `set >> suit & SUIT0`. Two sets are isomorphic when one is the other with
 //! the suits renamed; every function here orders the suits by pattern.
 
+mod board;
+pub use board::*;
+
 use crate::cards::CardSet;
 use crate::hands::{combo_index, combos};
 use std::sync::OnceLock;

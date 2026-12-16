@@ -7,19 +7,22 @@
 //! - `solver`: Discounted CFR with vectors over hands; per-player best-response gain.
 //! - `json`: `solve(args) -> result`, the JSON interface (schema in README.md).
 //!
-//! `cards`, `eval`, `range` are copied from theta-postflop (hiros-rs) so this crate does not depend on
-//! the HU engine at build time.
+//! `cards`, `eval`, `range` are theta-cards' (refactor phase 1; they were copies of theta-postflop's).
 
 pub mod bunching;
-pub mod cards;
-pub mod eval;
 pub mod json;
 pub mod payoff;
-pub mod range;
 pub mod save;
 pub mod showdown;
 pub mod solver;
 pub mod tree;
+
+pub use theta_cards::{cards, eval};
+/// Ranges: theta-cards' combo range (`ComboRange`, here `Range`).
+pub mod range {
+    pub use theta_cards::combo_range::*;
+    pub use theta_cards::combo_range::ComboRange as Range;
+}
 
 pub use json::{schema, solve, solve_with};
 pub use solver::Game;

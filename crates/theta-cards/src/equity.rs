@@ -147,7 +147,7 @@ fn add_river(num: &mut [f64], den: &mut [f64], villain: &[f32], board: &[Card]) 
 mod tests {
     use super::*;
     use crate::cards::{combo_index, parse_board, rank};
-    use crate::range::Range;
+    use crate::combo_range::ComboRange as Range;
 
     fn aa_kk(board: &str) -> (Vec<f32>, Vec<f32>, Vec<f32>) {
         let villain = Range::parse("KK").unwrap();

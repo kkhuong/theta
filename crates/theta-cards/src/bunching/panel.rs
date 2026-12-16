@@ -11,7 +11,7 @@
 //! The panel is offered for a node below a decision before the flop, and
 //! every strategy on the line is read per hand class.
 //!
-//! In HRC mode ([`crate::compat`]) a player's hand is dealt when he first
+//! In HRC mode (`theta_runtime::compat`) a player's hand is dealt when he first
 //! acts on the line, so players who have not acted yet hold no cards and the
 //! "unknown cards" are those not held by a player who has acted (HRC's
 //! panel); and the sample counter ends one above the samples drawn. Fixed,
@@ -21,16 +21,26 @@
 //! the players who have not acted yet random; and the counter counts the
 //! samples drawn.
 
-use super::{McSolver, Rng};
-use crate::betting::Action;
-use crate::compat;
 use crate::hands::{class_weight, combos, NUM_CLASSES, NUM_COMBOS};
-use crate::jmath;
+use theta_runtime::{compat, jmath};
+
+/// An action of the line: who takes it (the preflop engine's `betting::Action`).
+pub trait Seat {
+    fn seat(&self) -> u8;
+}
+
+/// The random numbers the sampling draws (the preflop Monte Carlo's generator).
+pub trait Draw: Clone + Send {
+    /// Uniform in `0..n`.
+    fn below(&mut self, n: u32) -> u32;
+    /// Uniform in `[0, 1)`.
+    fn next_double(&mut self) -> f64;
+}
 
 /// One action of the line, with the counters of the samples that got to it (`BunchingRow`, `BunchingCounters`).
 #[derive(Debug, Clone, PartialEq)]
-pub struct Step {
-    pub action: Action,
+pub struct Step<A> {
+    pub action: A,
     /// How often each hand class takes the action at its decision.
     pub strategy: Vec<f64>,
     /// The share of all hands with which the player is in the line after
@@ -48,7 +58,7 @@ pub struct Step {
     pub rank_count: [[u64; 5]; 13],
 }
 
-impl Step {
+impl<A> Step<A> {
     /// Average number of unknown cards of each rank (deuce first) after
     /// this action; all 0 before any sample passed.
     pub fn remaining(&self) -> [f64; 13] {
@@ -77,9 +87,9 @@ impl Step {
 
 /// The panel's state for one node.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Bunching {
+pub struct Panel<A> {
     players: usize,
-    pub steps: Vec<Step>,
+    pub steps: Vec<Step<A>>,
     /// The sample counter: in HRC mode one more than the samples drawn after a first run.
     pub samples: u64,
     /// Samples drawn so far.
@@ -120,42 +130,17 @@ pub fn baseline_density(unknown: u32) -> [f64; 5] {
     out
 }
 
-impl Bunching {
-    /// The line that leads to `node` (`BunchingPanel`'s constructor). The
-    /// node must be below a decision before the flop, as in HRC's dialog.
-    pub fn new(solver: &McSolver, node: usize) -> Result<Self, String> {
-        if node >= solver.nodes.len() {
-            return Err(format!("there is no node {node}"));
-        }
-        let line = solver.line_to(node);
-        let Some(&(parent, _)) = line.last() else {
-            return Err("select a node below the root: the panel shows the line of actions that leads to it".into());
-        };
-        if solver.nodes[parent].decision().expect("a parent is a decision").street != 0 {
-            return Err("bunching is shown for an action of a decision before the flop".into());
-        }
-        let mut steps = Vec::with_capacity(line.len());
-        for (i, &(decision, action)) in line.iter().enumerate() {
-            let d = solver.nodes[decision].decision().expect("a parent is a decision");
-            if d.buckets() != NUM_CLASSES {
-                return Err("a preflop decision without hand classes".into());
-            }
-            let child = line.get(i + 1).map_or(node, |&(next, _)| next);
-            steps.push((solver.nodes[child].edge[0], solver.action_strategy(decision, action), solver.reach_classes(child, d.actor)));
-        }
-        Ok(Self::from_line(solver.setup.players(), steps))
-    }
-
+impl<A: Seat + Clone + Send + Sync> Panel<A> {
     /// The panel for a line given as it is: per action, the action, how
     /// often each hand class takes it, and the weight of each class in the
     /// player's range after it. For a hand that is not in a solver (a
     /// viewer save, whose nodes HRC's panel reads the same way).
-    pub fn from_line(players: usize, line: Vec<(Action, Vec<f64>, Vec<f64>)>) -> Self {
+    pub fn from_line(players: usize, line: Vec<(A, Vec<f64>, Vec<f64>)>) -> Self {
         let mut seen: Vec<u8> = Vec::new();
         let mut steps = Vec::with_capacity(line.len());
         for (action, strategy, reach) in line {
-            if !seen.contains(&action.player) {
-                seen.push(action.player);
+            if !seen.contains(&action.seat()) {
+                seen.push(action.seat());
             }
             // `HandClasses.m1656_a` of the reach, in single precision.
             let range = (0..NUM_CLASSES).map(|c| reach[c] as f32 * class_weight(c)).sum::<f32>() / 1326.0;
@@ -170,13 +155,13 @@ impl Bunching {
                 rank_count: [[0; 5]; 13],
             });
         }
-        Bunching { players, steps, samples: 0, drawn: 0 }
+        Panel { players, steps, samples: 0, drawn: 0 }
     }
 
     /// One press of "Run sampling" for `count` samples (`BunchingPanel.m25_a`;
     /// HRC's button draws 9,999,999). The counter goes up by one more than
     /// the samples drawn, as HRC's does.
-    pub fn sample(&mut self, rng: &mut Rng, count: u64) {
+    pub fn sample<R: Draw>(&mut self, rng: &mut R, count: u64) {
         sample_steps(self.players, &mut self.steps, rng, count);
         self.drawn += count;
         self.samples += count + u64::from(compat::hrc());
@@ -186,7 +171,7 @@ impl Bunching {
     /// stream: sample `i` (counted over all calls) belongs to stream
     /// `i % streams`, and the counters are summed. With one generator this
     /// is [`Self::sample`].
-    pub fn sample_parallel(&mut self, rngs: &mut [Rng], count: u64) {
+    pub fn sample_parallel<R: Draw>(&mut self, rngs: &mut [R], count: u64) {
         if let [rng] = rngs {
             return self.sample(rng, count);
         }
@@ -194,12 +179,12 @@ impl Bunching {
         let share = |x: u64, t: u64| (x + streams - 1 - t) / streams;
         let (from, to) = (self.drawn, self.drawn + count);
         let players = self.players;
-        let blank: Vec<Step> = self
+        let blank: Vec<Step<A>> = self
             .steps
             .iter()
             .map(|s| Step { tested: 0, passed: 0, rank_sum: [0; 13], rank_count: [[0; 5]; 13], ..s.clone() })
             .collect();
-        let counted: Vec<Vec<Step>> = std::thread::scope(|scope| {
+        let counted: Vec<Vec<Step<A>>> = std::thread::scope(|scope| {
             let handles: Vec<_> = rngs
                 .iter_mut()
                 .enumerate()
@@ -237,11 +222,11 @@ impl Bunching {
 }
 
 /// `count` samples of one generator, counted into `steps`.
-fn sample_steps(players: usize, steps: &mut [Step], rng: &mut Rng, count: u64) {
+fn sample_steps<A: Seat, R: Draw>(players: usize, steps: &mut [Step<A>], rng: &mut R, count: u64) {
     let table = combos();
     let mut hands = vec![usize::MAX; players];
     // `Dealer.m1771_a`.
-    let deal = |rng: &mut Rng, dead: &mut u64| {
+    let deal = |rng: &mut R, dead: &mut u64| {
         let combo = loop {
             let c = rng.below(NUM_COMBOS as u32) as usize;
             if table.cards[c] & *dead == 0 {
@@ -258,7 +243,7 @@ fn sample_steps(players: usize, steps: &mut [Step], rng: &mut Rng, count: u64) {
         if !hrc {
             // Everybody holds cards: those who act on the line in the order they act, then the rest.
             for step in steps.iter() {
-                let seat = usize::from(step.action.player);
+                let seat = usize::from(step.action.seat());
                 if hands[seat] == usize::MAX {
                     hands[seat] = deal(rng, &mut dead);
                 }
@@ -270,7 +255,7 @@ fn sample_steps(players: usize, steps: &mut [Step], rng: &mut Rng, count: u64) {
             }
         }
         for step in steps.iter_mut() {
-            let seat = usize::from(step.action.player);
+            let seat = usize::from(step.action.seat());
             if hands[seat] == usize::MAX {
                 hands[seat] = deal(rng, &mut dead);
             }

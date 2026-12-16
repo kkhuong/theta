@@ -86,7 +86,7 @@ pub fn parse_range(input: &str) -> Option<Range> {
             } else if share <= 0.0 {
                 [0.0; NUM_CLASSES]
             } else {
-                crate::rangetools::RankedFiller::sklansky().top(share as f32).expect("a share below 1")
+                crate::ranked::RankedFiller::sklansky().top(share as f32).expect("a share below 1")
             });
         }
     }

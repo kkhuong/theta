@@ -8,17 +8,10 @@
 //! `low * 13 + high`.
 
 use crate::cards::{rank_index, CardSet, RANK_CHARS};
+pub use crate::cards::{combo_index, NUM_COMBOS};
 use std::sync::OnceLock;
 
-pub const NUM_COMBOS: usize = 1326;
 pub const NUM_CLASSES: usize = 169;
-
-/// Index of the combo made of two distinct cards.
-#[inline]
-pub fn combo_index(card_a: u8, card_b: u8) -> usize {
-    let (hi, lo) = if card_a > card_b { (card_a, card_b) } else { (card_b, card_a) };
-    hi as usize * (hi as usize - 1) / 2 + lo as usize
-}
 
 /// Hand class of two distinct cards.
 #[inline]

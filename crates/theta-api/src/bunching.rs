@@ -148,7 +148,7 @@ pub(crate) fn line_steps(path: &str, node: &str, action: Option<usize>) -> Resul
                 *children.get(action).ok_or_else(|| format!("action: the decision has actions 0 to {}", children.len() - 1))?
             }
         };
-        (Bunching::new(&solver, node)?, solver.nodes[node].path_string())
+        (theta_core::mc::bunching::new(&solver, node)?, solver.nodes[node].path_string())
     } else {
         viewer_line(&save, &a)?
     };
@@ -184,7 +184,7 @@ pub fn run(a: Args) -> Result<Output, String> {
                 *children.get(action).ok_or_else(|| format!("action: the decision has actions 0 to {}", children.len() - 1))?
             }
         };
-        (Bunching::new(&solver, node)?, solver.nodes[node].path_string())
+        (theta_core::mc::bunching::new(&solver, node)?, solver.nodes[node].path_string())
     } else {
         // A viewer save: HRC's dialog has the tab there too, read from the file's records.
         viewer_line(&save, &a)?

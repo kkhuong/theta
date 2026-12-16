@@ -22,10 +22,9 @@
 //! `(records, outcomes)`: `numpy.load("2wh.npy")` reads them directly.
 //! Record and outcome order are those of HRC's files (see the README).
 
-mod eval;
 mod npy;
 
-use eval::Evaluator;
+use theta_core::eval::evaluate;
 use theta_core::abstraction::{load_precomputed, Descriptor};
 use theta_core::hands::{class_of_cards, class_weight, NUM_CLASSES};
 use theta_core::native::{self, equity::Counts};
@@ -61,28 +60,19 @@ fn canonical_combo(class: usize) -> (u8, u8) {
     }
 }
 
-#[inline]
-fn add(suits: &mut [u16; 4], card: u8) {
-    suits[(card % 4) as usize] |= 1 << (card / 4);
-}
-
-/// Calls `visit` with every five-card board from `deck`, as a card mask and suit masks.
-fn for_each_board(deck: &[u8], mut visit: impl FnMut(u64, [u16; 4])) {
+/// Calls `visit` with every five-card board from `deck`, as a card mask.
+fn for_each_board(deck: &[u8], mut visit: impl FnMut(u64)) {
     let n = deck.len();
     for a in 0..n {
         for b in a + 1..n {
             for c in b + 1..n {
                 for d in c + 1..n {
-                    let mut four = [0u16; 4];
                     let mut mask = 0u64;
                     for &i in &[a, b, c, d] {
-                        add(&mut four, deck[i]);
                         mask |= 1 << deck[i];
                     }
                     for &card in &deck[d + 1..] {
-                        let mut suits = four;
-                        add(&mut suits, card);
-                        visit(mask | 1 << card, suits);
+                        visit(mask | 1 << card);
                     }
                 }
             }
@@ -91,7 +81,6 @@ fn for_each_board(deck: &[u8], mut visit: impl FnMut(u64, [u16; 4])) {
 }
 
 struct Combo {
-    cards: (u8, u8),
     mask: u64,
     class: usize,
 }
@@ -103,7 +92,7 @@ fn combos(deck: &[u8], limit: usize) -> Vec<Combo> {
         for &b in &deck[i + 1..] {
             let class = class_of_cards(a, b);
             if class <= limit {
-                out.push(Combo { cards: (a, b), mask: 1 << a | 1 << b, class });
+                out.push(Combo { mask: 1 << a | 1 << b, class });
             }
         }
     }
@@ -132,7 +121,6 @@ fn for_each_class(classes: &[usize], work: impl Fn(usize) + Sync) {
 /// Two-way table: for each pair of classes `i >= j`, in how many
 /// (deal, board) combinations they tie, `i` wins, `j` wins.
 fn generate_two_way() -> Vec<u32> {
-    let evaluator = Evaluator::new();
     let table = Mutex::new(vec![0u32; pair_index(N, 0) * 3]);
     let classes: Vec<usize> = (0..N).rev().collect();
     for_each_class(&classes, |i| {
@@ -140,19 +128,13 @@ fn generate_two_way() -> Vec<u32> {
         let deck: Vec<u8> = (0..52).filter(|&c| c != hero.0 && c != hero.1).collect();
         let opponents = combos(&deck, i);
         let mut counts = vec![[0u64; 3]; i + 1];
-        for_each_board(&deck, |board, suits| {
-            let mut mine = suits;
-            add(&mut mine, hero.0);
-            add(&mut mine, hero.1);
-            let mine = evaluator.evaluate(mine);
+        for_each_board(&deck, |board| {
+            let mine = evaluate(board | 1 << hero.0 | 1 << hero.1);
             for o in &opponents {
                 if o.mask & board != 0 {
                     continue;
                 }
-                let mut theirs = suits;
-                add(&mut theirs, o.cards.0);
-                add(&mut theirs, o.cards.1);
-                let theirs = evaluator.evaluate(theirs);
+                let theirs = evaluate(board | o.mask);
                 let outcome = if mine == theirs { 0 } else if mine > theirs { 1 } else { 2 };
                 counts[o.class][outcome] += 1;
             }
@@ -170,7 +152,7 @@ fn generate_two_way() -> Vec<u32> {
 
 /// Index of a three-way outcome in HRC's order, from the three hand values.
 #[inline]
-fn outcome_3(a: u32, b: u32, c: u32) -> usize {
+fn outcome_3(a: i16, b: i16, c: i16) -> usize {
     use std::cmp::Ordering::*;
     // Each player's finishing rank is 1 + the number of players ahead of them.
     match (a.cmp(&b), a.cmp(&c), b.cmp(&c)) {
@@ -193,7 +175,6 @@ fn outcome_3(a: u32, b: u32, c: u32) -> usize {
 /// Three-way table for the given first-seat classes (all records whose
 /// largest class is one of them); the rest of the table stays zero.
 fn generate_three_way(classes: &[usize]) -> Vec<u32> {
-    let evaluator = Evaluator::new();
     let table = Mutex::new(vec![0u32; triple_index(N, 0, 0) * 13]);
     for_each_class(classes, |i| {
         let hero = canonical_combo(i);
@@ -201,19 +182,13 @@ fn generate_three_way(classes: &[usize]) -> Vec<u32> {
         let opponents = combos(&deck, i);
         // counts[(j, k)][outcome] for j >= k, both at most i.
         let mut counts = vec![[0u64; 13]; pair_index(i + 1, 0)];
-        let mut live: Vec<(usize, u64, u32)> = Vec::with_capacity(opponents.len());
-        for_each_board(&deck, |board, suits| {
-            let mut mine = suits;
-            add(&mut mine, hero.0);
-            add(&mut mine, hero.1);
-            let mine = evaluator.evaluate(mine);
+        let mut live: Vec<(usize, u64, i16)> = Vec::with_capacity(opponents.len());
+        for_each_board(&deck, |board| {
+            let mine = evaluate(board | 1 << hero.0 | 1 << hero.1);
             live.clear();
             for o in &opponents {
                 if o.mask & board == 0 {
-                    let mut theirs = suits;
-                    add(&mut theirs, o.cards.0);
-                    add(&mut theirs, o.cards.1);
-                    live.push((o.class, o.mask, evaluator.evaluate(theirs)));
+                    live.push((o.class, o.mask, evaluate(board | o.mask)));
                 }
             }
             // Every ordered pair of opponents that do not share a card, the
@@ -538,7 +513,7 @@ mod tests {
         use theta_core::betting::OUTCOMES_3WAY;
         // Hand values 3 > 2 > 1; an outcome lists each player's finishing rank.
         for (index, ranks) in OUTCOMES_3WAY.iter().enumerate() {
-            let value = |rank: u8| 4 - rank as u32;
+            let value = |rank: u8| 4 - rank as i16;
             assert_eq!(outcome_3(value(ranks[0]), value(ranks[1]), value(ranks[2])), index, "{ranks:?}");
         }
     }

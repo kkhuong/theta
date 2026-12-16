@@ -30,12 +30,12 @@ pub(crate) const GROUPS: [(&str, &str); 6] = [
 ];
 
 #[cfg(test)]
-fn parse_card(t: &str) -> Option<u8> {
+fn card_of(t: &str) -> Option<u8> {
     let c: Vec<char> = t.chars().collect();
     if c.len() != 2 {
         return None;
     }
-    Some(RANKS.find(c[0].to_ascii_uppercase())? as u8 * 4 + SUITS.find(c[1].to_ascii_lowercase())? as u8)
+    crate::postflop_study::card_index(c[0], c[1])
 }
 
 fn card_name(c: u8) -> String {
@@ -143,7 +143,7 @@ pub(crate) fn run(args: &Value) -> Result<Output, String> {
         return Err(format!("the line \"{}\" does not end where the turn is dealt (it is a {} node)", a.line, chance["type"].as_str().unwrap_or("?")));
     }
     let board_text = chance["board"].as_str().unwrap_or("").to_string();
-    let flop = crate::postflop_study::parse_board(&board_text)?;
+    let flop = crate::postflop_study::board_arg(&board_text)?;
     if flop.len() != 3 {
         return Err(format!("the turn-card view reads the turn: the board here is {board_text}"));
     }
@@ -245,13 +245,13 @@ fn action_key(x: &Value) -> String {
 /// The groups of every turn card of a flop, by name.
 #[cfg(test)]
 fn classify_all(flop: &str) -> Result<Vec<(String, Vec<&'static str>)>, String> {
-    let f = crate::postflop_study::parse_board(flop)?;
+    let f = crate::postflop_study::board_arg(flop)?;
     Ok((0u8..52).filter(|c| !f.contains(c)).map(|c| (card_name(c), classify(&f, c))).collect())
 }
 
 #[cfg(test)]
 fn card(t: &str) -> u8 {
-    parse_card(t).expect("a card")
+    card_of(t).expect("a card")
 }
 
 #[cfg(test)]
@@ -259,7 +259,7 @@ mod tests {
     use super::*;
 
     fn groups(flop: &str, turn: &str) -> Vec<&'static str> {
-        let f = crate::postflop_study::parse_board(flop).unwrap();
+        let f = crate::postflop_study::board_arg(flop).unwrap();
         classify(&f, card(turn))
     }
 

@@ -10,11 +10,11 @@ use crate::cards::{
 };
 
 #[derive(Clone, Debug, PartialEq)]
-pub struct Range(pub Vec<f32>);
+pub struct ComboRange(pub Vec<f32>);
 
-impl Default for Range {
+impl Default for ComboRange {
     fn default() -> Self {
-        Range(vec![0.0; NUM_COMBOS])
+        ComboRange(vec![0.0; NUM_COMBOS])
     }
 }
 
@@ -25,8 +25,8 @@ enum Kind {
     Any,
 }
 
-impl Range {
-    pub fn parse(text: &str) -> Result<Range, String> {
+impl ComboRange {
+    pub fn parse(text: &str) -> Result<ComboRange, String> {
         let nums: Vec<&str> = text
             .split(|c: char| c.is_whitespace() || c == ',')
             .filter(|s| !s.is_empty())
@@ -36,9 +36,9 @@ impl Range {
             if w.iter().any(|x| !(0.0..=1.0).contains(x)) {
                 return Err("weights must be in [0, 1]".into());
             }
-            return Ok(Range(w));
+            return Ok(ComboRange(w));
         }
-        let mut r = Range::default();
+        let mut r = ComboRange::default();
         for term in text.split(',').map(str::trim).filter(|s| !s.is_empty()) {
             let (body, w) = match term.split_once(':') {
                 Some((b, w)) => (
@@ -208,7 +208,7 @@ mod tests {
     use super::*;
 
     fn n(s: &str) -> f64 {
-        Range::parse(s).unwrap().combos()
+        ComboRange::parse(s).unwrap().combos()
     }
 
     #[test]
@@ -228,7 +228,7 @@ mod tests {
     #[test]
     fn weights_list() {
         let text = vec!["0.5"; NUM_COMBOS].join(" ");
-        assert_eq!(Range::parse(&text).unwrap().combos(), 663.0);
+        assert_eq!(ComboRange::parse(&text).unwrap().combos(), 663.0);
     }
 
     #[test]

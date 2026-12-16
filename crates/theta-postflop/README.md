@@ -133,6 +133,10 @@ terminal tables, bunching, locks (a locked node is never pruned). Measured in `r
 
 ## Suit isomorphism
 
+The board's suit classes and combo maps (`iso`), the cards, ranges and the evaluator (`cards`, `range`, `eval`) are
+theta-cards' since refactor phase 1, re-exported under these module names; `eval` adds Pio's river showdown order
+(`river_strength_pos`, `river_live_order`, ...; `src/river_order.rs`).
+
 **Isomorphic build** (`Game::with_options(cfg, ranges, BuildOptions::default())`, the default for new code;
 `BuildOptions { compressed, isomorphic }`): at a turn or river deal, a card whose suit is interchangeable with a lower
 suit (same board ranks in both suits, both ranges symmetric under the swap) is not built at all
@@ -312,6 +316,8 @@ learn).
 
 ## Payoffs
 
+ICM (`set_icm`) is theta-payout's (`icm_with_busted`: Malmuth-Harville, busted players share the bottom places).
+
 - **Chip EV** (default). Rake: `rake_fraction`, `rake_cap` (chips) — `min((2 * min(invested) + pot) * fraction, cap)`,
   uncalled chips are not raked. `rake_folds` (default true): a postflop pot has seen the flop, so "no flop, no drop"
   rakes folds too; false rakes showdowns only. The Pio walks always rake folds.
@@ -344,8 +350,9 @@ is within the cap.
 ## Bunching
 
 The cards of the players who folded before the flop are not random (folded hands are weaker, so high cards stay in
-the deck a little more often). `src/bunching.rs` weights every terminal by the folded players' chance of holding
-none of its cards; `results/bunching_2026-12-14.md` has the measurements.
+the deck a little more often). theta-cards' `bunching` counts the folded players' chance of holding none of a set of
+cards (`Bunching`, `default_folded`; re-exported here), and `src/bunching.rs` weights every terminal with it;
+`results/bunching_2026-12-14.md` has the measurements.
 
 ```rust
 use theta_postflop::bunching::{default_folded, Bunching, BunchingMethod, Counting};
