@@ -39,16 +39,23 @@ clean_workspace_crates() { # checkout target
   done
 }
 
-verify() { # slot: test binaries and theta executables must only name this slot's checkout
-  local path target bad=0 f other
+verify() { # slot: the current test binaries (fast-test, as nextest builds them) must only name this slot's checkout
+  local path target bad=0 other mine
   path=$(slot_path "$1"); target=$(slot_target "$1")
-  [ -d "$target" ] || { echo "no build folder yet: $target"; return 0; }
-  for f in $(find "$target"/*/deps "$target"/fast-test "$target"/release -maxdepth 1 -type f -perm +111 \
-              ! -name '*.dylib' ! -name '*.so' 2>/dev/null); do
-    other=$(LC_ALL=C grep -aoE '/[A-Za-z0-9._/-]*/theta/crates/' "$f" | sort -u | grep -v "^$path/theta/crates/$" || true)
-    if [ -n "$other" ]; then echo "stale path in $f: $(echo "$other" | head -1)"; bad=1; fi
-  done
-  [ $bad = 0 ] && echo "verify $1: no other checkout's path in $target" || {
+  [ -d "$target/fast-test" ] || { echo "no fast-test build yet in $target"; return 0; }
+  # A path string can sit right after other text in the binary, so only the end of each match is compared.
+  mine=$(printf '%s' "$path/theta/crates/" | sed 's/[.]/\\./g')
+  local list; list=$(mktemp)
+  (cd "$path/theta" && CARGO_TARGET_DIR="$target" cargo nextest list --cargo-profile fast-test --workspace \
+     --list-type binaries-only --message-format json 2>/dev/null) | snake -c '
+import json, sys
+for b in json.load(sys.stdin)["rust-binaries"].values():
+    print(b["binary-path"])' > "$list"
+  other=$(MINE="$mine" xargs -P 8 -n 1 sh -c 'LC_ALL=C grep -aoE "/[A-Za-z0-9._/-]*/theta/crates/" "$1" | sort -u \
+            | grep -v "${MINE}\$" | sed "s|^|$1: |" | head -1' _ < "$list")
+  rm -f "$list"
+  if [ -n "$other" ]; then echo "$other" | sed 's/^/stale path in /'; bad=1; fi
+  [ $bad = 0 ] && echo "verify $1: the test binaries name only $path" || {
     echo "fix: scripts/slot.sh clean $1 (theta's crates only; registry crates stay warm)" >&2; return 1; }
 }
 
