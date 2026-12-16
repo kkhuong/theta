@@ -63,13 +63,13 @@ from now on; `scripts/check-arch.sh` enforces them (report-only until the refact
 |---|---|---|
 | 0 Foundations | `theta-cards` | Card, CardSet, Board, combo index (1326), hand classes (169) and grid order, Range (HRC and Pio syntax, weights), 5–7-card evaluator, suit isomorphism (board and preflop), hand categories (made hands, draws), equity (exact and Monte Carlo), card removal / bunching |
 | 0 | `theta-payout` | Payout structures, ICM (Malmuth–Harville, by place), DE-ICM / MTT field, bounties (PKO, KO, mystery), satellite seats, chip / $ units |
-| 0 | `theta-runtime` | Tuning (`tuning.json`), threads, memory budget, cancel tokens, progress, system info, HRC mode (`compat`), Java-exact maths (`jmath`), the cache directory |
+| 0 | `theta-runtime` | Tuning (`tuning.json`), threads, memory budget, cancel tokens, progress (`control`), the resource manager (`registry`), system info, HRC mode (`compat`), Java-exact maths (`jmath`), the cache directory |
 | 1 Engines | `theta-preflop` | Preflop trees and betting rules, equity tables, Nash solvers (enumerated and Monte Carlo), FGS, MTT / satellite / bubble spots, preflop restricted Nash response, realization / continuation (was `theta-realize`), rare-line marking, memory estimates, Play's preflop blueprint solver |
 | 1 | `theta-postflop` | The exact postflop engine for 2 and 3 players: trees, arena storage, solve kernels, CFR variants, best response and exploitability, locks, player-model locks, trust (RNR), why-decomposition, exploit views, GPU path, value-net hooks, theta's own saves (was `theta-postflop` + `theta-multiway`) |
 | 2 Compatibility | `theta-pio` | UPI interpreter, `.cfr` read/write, Pio tree walks and rounding, Pio preflop tables (was `theta-upi` + Pio code in the engine) |
 | 2 | `theta-hrc` | `.hrcz` read/write, HRC-exact behaviour (`THETA_COMPAT=hrc`), HRC data loading |
-| 2 | `theta-history` | Hand-history parsing, tracker import, VAULT reader |
-| 3 Services | `theta-study` | Flop reports (sets, by class, compare, best size, turn cards, In short, queue runner), My Hands review, line stats, quizzes, the range library, player models (profiles, VAULT builder) |
+| 2 | `theta-history` | Hand-history parsing, tracker import, VAULT reader (a PHH reader is designed in its README) |
+| 3 Services | `theta-study` | Flop reports (sets, by class, compare, best size, turn cards, In short, queue runner), My Hands review, line stats, quizzes, the range library (`theta-library`, for now its own crate), player models (profiles, VAULT builder), the review of imported hands |
 | 3 | `theta-play` | Play vs theta: rules, sessions, the bot (blueprint, safe re-solving), tournaments, hand grading. Usable alone (website) |
 | 4 Interfaces | `theta-api` | Operation registry: names, schemas, docs, validation, sessions, cache, JSON |
 | 4 | `theta-cli`, `theta-server`, `theta-desktop`, `theta-script` | The `theta` command, HTTP server + the one web GUI + MCP, the desktop shell, batch scripts |
@@ -100,8 +100,22 @@ per-decision state (combo-lock bytes, the v4 walks' rows) is kept beside the tre
 `ActionNode::id` and stamped with `Game::tree_stamp`; `MARKED` / `DEAD_BRANCH` by node path. What theta's kernels honour
 is engine state with engine names (`ActionNode::frozen`, `incentives`, `locked`), set by theta-pio when a UPI command
 sets the Pio flag. The walks read and write the engine's arena rows directly (action-major is Pio's layout) and use
-its f64 terminal values. theta-hrc and theta-history are later steps of phase 3. The other target crates are later
-phases.
+its f64 terminal values. theta-hrc is a later step of phase 3 (theta-history came with phase 4).
+
+The services and the thin API exist (refactor phase 4, 2026-12-16): `crates/theta-history` (hand-history parsing, was
+theta-preflop's `history`; tracker rows; the VAULT reader; the import view), `crates/theta-study` (flop reports, My
+Hands, line stats, quizzes, player models, the review of imported hands; theta-library is its library part) and
+`crates/theta-play` (Play vs theta, built and tested without theta-api). theta-api lists the operations (names,
+descriptions, schemas), parses arguments, dispatches, and keeps the sessions (open postflop spots, live preflop
+sessions, jobs), the solve cache and the JSON of the operations whose work is an engine's. A service keeps an
+operation's argument type and schema beside its work where it has one. The study services solve on the API's postflop
+sessions through `theta_study::host` (theta-api installs itself); theta-preflop's FGS review takes a `ReviewHand`
+that theta-study builds from a parsed hand, and decision grading is `theta_preflop::grade` (Play and My Hands, which
+may not use each other). **One resource manager** (`theta_runtime::registry`) owns every in-memory registry: open
+postflop spots under a memory budget (idle ones spill to a `.theta` file and come back on use), LRU limits on the
+report cache and Play's blueprints and solves, expiry for idle per-session locks and finished jobs
+([crates/theta-runtime/README.md](../crates/theta-runtime/README.md)). The cancel flag and progress function of a
+running operation are `theta_runtime::control`. The HRC split (theta-hrc) is a later phase.
 
 Allowed dependencies: a crate may use any crate in a lower layer. Within layer 0, `theta-cards` and
 `theta-payout` may use `theta-runtime`, and nothing else in the layer. Same-layer edges allowed: `theta-preflop` →

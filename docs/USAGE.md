@@ -259,7 +259,9 @@ has it: operations `postflop_solve`, `postflop_node`, `postflop_lock`, `postflop
 `postflop_load`, `postflop_close` and `upi` (CLI `theta postflop ...` and `theta upi`, HTTP, MCP).
 
 **Solve** (`postflop_solve`): board (flop, turn or river), `pot`, effective `stack`, the two ranges, bet sizes, and
-when to stop. The result has a `handle`: the solved tree stays in memory (server, MCP) until `postflop_close`.
+when to stop. The result has a `handle`: the solved tree stays open (server, MCP) until `postflop_close`. Open trees
+share a memory budget (`THETA_OPEN_SOLVES_MB`, §15): over it, the ones used longest ago are moved to a file and read
+back, with the same numbers, the next time their handle is used.
 
     theta postflop solve --board Kh7d2c5s --pot 100 --stack 150 \
       --oop "AA,KK,AK,KQs,QJs,JTs,T9s,98s,76s" --ip "QQ-88,AQ,KQ,KJs,QJs,JTs" \
@@ -1048,6 +1050,21 @@ counts container limits on Linux).
 
     THETA_THREADS=5 THETA_MEMORY_MB=4000 theta nash ... --engine mc --iterations 100000000
     theta nash ... --engine mc --threads 4 --memory-mb 2000
+
+**What a long-running theta keeps in memory** (server, GUI, MCP, an agent's session; refactor phase 4). Everything a
+process keeps between calls is in theta-runtime's resource manager and has a limit, so memory goes back down once
+the work is done (`scripts/soak.sh` measures it). The limits: an environment variable, else the tuning file's
+`limits` object (e.g. `"limits": {"open_solves_mb": 4096}` in `tuning.json`), else the default. They decide what stays
+in memory, never an answer.
+
+| What | Setting (default) | Over the limit |
+|---|---|---|
+| Open postflop spots (`postflop_solve`, `postflop_load`, reports' solves while they run) | `THETA_OPEN_SOLVES_MB` (a quarter of the machine's memory, at least 1 GB) | the spots used longest ago and not in use are written to `spill/<process>/` in theta's cache directory (`.theta`, exact) and freed; the next call on a handle reads it back. Spots solved with Pio's algorithms, loaded from a `.cfr` without settings, on the GPU, with trust set or touched by `upi` stay in memory. Handles are never closed for you |
+| Finished flop reports (repeat questions answered from memory) | `THETA_REPORT_CACHE` (64 reports), `THETA_REPORT_CACHE_MB` (256) | the least recently used report is dropped (asked again, it is solved again) |
+| Play vs theta's preflop blueprints | `THETA_PLAY_BLUEPRINTS` (8) | dropped, read back from its file when needed |
+| Play vs theta's per-session locks | `THETA_PLAY_LOCK_IDLE_S` (600 s) | forgotten when idle (the session itself is a file) |
+| Background jobs (the server's jobs, `theta_api::control::start`) | `THETA_JOBS_KEEP_S` (3,600 s) | a finished job nobody asked about for that long is forgotten with its result |
+| Live preflop sessions | `THETA_LIVE_SESSIONS`, `THETA_LIVE_IDLE_SECONDS`, `THETA_LIVE_MAX_BYTES` (§14) | as before |
 
 - **Estimate first.** `estimate_only: true` reports what a solve needs before it runs.
   - `postflop_solve`: `estimate` {`memory_bytes` (and `memory_bytes_compressed`), `available_memory`, `memory_limit`,

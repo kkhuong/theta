@@ -184,7 +184,8 @@ benchmarks, `THETA_TUNE=off` gives the built-in defaults.
 **Heads-up postflop.** Solve with `postflop_solve` (board, `pot`, `stack`, `oop_range`, `ip_range`, `bets`), keep
 the `handle` it returns, then read nodes with `postflop_node` (`line`: `"check, bet 33, call, Ah"` or a Pio path),
 lock with `postflop_lock` (results compare before and after), and `postflop_close` when done (each open spot holds
-its tree in memory). Player 0 is OOP. A hand's EV is Pio's (chips won from the pot minus chips put in after the
+its tree in memory, or on disk once the open spots pass their budget `THETA_OPEN_SOLVES_MB`: a handle stays valid and is
+read back on use; USAGE.md §15). Player 0 is OOP. A hand's EV is Pio's (chips won from the pot minus chips put in after the
 start of the spot); at the root the two game values add up to the pot. Anything else Pio can do: `upi`. Ranges in
 Pio or HRC notation, `{"gtow": {...}}` or `{"combos": [1326]}`; 1326-number arrays are in Pio's hand order
 (cards rank*4+suit, suits c d h s; `upi` `show_hand_order` lists it). Payouts: `equity` is the same JSON as
@@ -395,7 +396,10 @@ not depend on the machine.
     alternately on the two builds under one lock (which side goes first alternates), writes `OUT_DIR/base` and
     `OUT_DIR/new`, and prints the `--tol` comparison. A side needs only the programs its cases run (e.g. `theta`
     and `fgs_bench` for the preflop cases). `scripts/soak.sh` measures memory
-  growth of a long-running process; `scripts/check-arch.sh` lists where the code breaks ARCHITECTURE.md.
+  growth of a long-running process (since phase 4 under an open-solves budget, `SOAK_OPEN_SOLVES_MB`, default 32,
+  so it spills and reloads solves; its summary lists every registry of the resource manager, and
+  `SOAK_MAX_GROWTH_MB` fails the run when memory after closing stays above the reference by more);
+  `scripts/check-arch.sh` lists where the code breaks ARCHITECTURE.md.
   The 3-way postflop solves (`postflop_solve_multiway`) are not in the suite; their answer and speed check is
   `results/refactor_phase2_2026-12-16/3way/run.sh THETA_BIN OUT_DIR [reps]` then `3way/compare.sn BEFORE AFTER`
   (every number of the answers but the timing and memory fields).

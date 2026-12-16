@@ -63,6 +63,11 @@ hiros-rs's notes on Pio internals (`../hiros-rs/re/NOTES.md`) are a read-only re
      (`results/refactor_phase2_2026-12-16`). theta-core is `theta-preflop`.
 4. **One API.** Postflop operations (solve, node lock, export, UPI) in theta-api, so the CLI, MCP, HTTP and GUI expose
    them like pie's preflop ones. `theta` and `theta-upi` binaries both stay.
+   **Services out of the API (2026-12-16, refactor phase 4).** pie-api's feature code is split by layer: hand
+   histories (pie-core's `history`, pie-api's import and tracker views, the VAULT reader) are theta-history; flop
+   reports, My Hands, line stats, quizzes and player models theta-study; Play vs theta theta-play (no theta-api).
+   theta-api is the operation registry. A port of a pie-api change to one of those features goes into the service
+   crate, its schema into theta-api's operation list (`results/refactor_phase4_2026-12-16`).
 5. **Exact postflop in preflop.** Realisation table from many exact solves; pie's Monte Carlo preflop uses it instead
    of the 1024/256/256 bucket abstraction (README plan, steps 3–4).
    - First version (2026-12-14, stream W7): crate `theta-realize` (since refactor phase 2 theta-preflop's `realize`) and `nash` `postflop: {"type": "realization"}`: per
