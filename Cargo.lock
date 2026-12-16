@@ -1008,6 +1008,7 @@ dependencies = [
  "regex",
  "serde_json",
  "sha2",
+ "theta-runtime",
  "zstd",
 ]
 
@@ -1061,6 +1062,14 @@ dependencies = [
  "serde_json",
  "theta-core",
  "theta-postflop",
+]
+
+[[package]]
+name = "theta-runtime"
+version = "0.1.0"
+dependencies = [
+ "libm",
+ "serde_json",
 ]
 
 [[package]]

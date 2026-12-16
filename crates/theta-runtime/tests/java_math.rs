@@ -1,6 +1,6 @@
 //! `jmath` must reproduce `java.lang.Math` bit for bit; see the module docs.
 
-use theta_core::jmath;
+use theta_runtime::jmath;
 
 #[test]
 fn matches_recorded_jvm_results() {
