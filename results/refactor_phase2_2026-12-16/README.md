@@ -11,7 +11,7 @@ Branch `worktree-agent-afbecfe5b2956c7f0` on main 055da91 (phase 1 merged). Mach
 |---|---|---|
 | crate `theta-core` | crate `theta-preflop` | crate and identifiers only (`theta_core::` -> `theta_preflop::`, `crates/theta-core/data` -> `crates/theta-preflop/data`); hand-history parsing (`history`) stays inside behind its module boundary for phase 3's theta-history (moving it now would be churn: 7,848 lines used by 7 theta-api and 2 theta-library files and 8 of theta-preflop's test files, and theta-preflop's own `fgs/review.rs` reads its hand types, so the split also needs the review to move up a layer (theta-history is layer 2, above the engine)) |
 | crate `theta-realize` | `theta_preflop::realize` (+ `realize::leafnet`) | its flop solve (two theta-postflop games per flop) is `theta_postflop::realize::solve_flop_evs`, handed in by theta-api (`nash/realize.rs`) as a `FlopSolver`: no engine depends on the other. Results bit-identical (three `nash` realization runs compared with timings masked) |
-| crate `theta-multiway` (tree, solver, showdown, payoff, bunching, save) | `theta_postflop::multiway` | the engine's 3-player mode; node bodies, action and child lists in a `NodeArena`, regrets and strategy sums as arena `Row`s (strategy sums in arenas of their own), 16-bit headers in the node arena, the CFR walk's scratch vectors from a per-thread pool (`multiway::scratch`); the hand-end valuation injected (`payoff::EndValue`) |
+| crate `theta-multiway` (tree, solver, showdown, payoff, bunching, save) | `theta_postflop::multiway` | the engine's 3-player mode; node bodies, action and child lists in a `NodeArena`, regrets and strategy sums as arena `Row`s (an f32 decision's two rows side by side), 16-bit headers in the node arena, one scratch allocation per walk step instead of one per player and vector (`multiway::scratch`); the hand-end valuation injected (`payoff::EndValue`) |
 | theta-multiway `json.rs` | theta-api `postflop::multiway` | the operation's JSON (parse, report, schema); its solve loop is the engine's `multiway::run` |
 | theta-multiway tests and examples | theta-api `tests/multiway_{correctness,bunching,save,variants}.rs`, `examples/multiway_bench_eval.rs` | they build spots from the operation's JSON; the `solve` example is `theta --json call postflop_solve_multiway` |
 | theta-multiway `README.md` | `docs/reference/multiway.md` | |
@@ -47,11 +47,59 @@ TBD_3WAY
 
 ## Gates
 
-TBD_GATES
+| Gate | Result |
+|---|---|
+| Full suite | `cargo nextest run --profile fast-test --cargo-profile fast-test --workspace --no-fail-fast`: **1,107 passed, 0 failed, 14 skipped** (124 binaries; phase 1: 1,100 / 0 / 14) ([nextest.log](nextest.log)); `cargo test --profile fast-test --doc --workspace`: 12 binaries, 0 run, 1 ignored (two crates fewer) |
+| Goldens | golden_api, golden_cli, golden_formats, golden_ranges, theta-upi `golden`: pass; one re-record (below) |
+| 3-way answers | identical bit for bit on all ten standard spots (below) and the multiway tests (`multiway_correctness` 20, `multiway_bunching` 2, `multiway_save` 2, `multiway_variants` 1) |
+| Preflop bit-identical | the preflop goldens and the benchmark fingerprints (tables, FGS, MTT, nash6, mc6_det, play100) unchanged (below); realization: three `nash` realization runs identical with timings masked (heads-up with smoothing, 4-handed averaged rounds, leafnet) |
+| theta-check | river_polar, river_srp, turn_srp **PASS** (value diff 0.001 / 0.070 / 0.010 % pot, as in phase 1) ([theta_check.log](theta_check.log)) |
+| check-docs | `scripts/check-docs.sh`: docs cover every operation and command |
+| cross-check | `scripts/cross-check.sh`: all seven targets ok, 0 warnings ([cross_check.txt](cross_check.txt)) |
+| check-arch | 32 -> 20, no new violation (below) |
 
 ## Benchmarks
 
-TBD_BENCH
+**Full run** (`scripts/bench.sh run <release> bench --reps 3`, every case including the long ones, 10:33-11:40
+under the benchmark lock; [bench/](bench/summary.md)), compared with the phase-0 baseline
+([compare_vs_phase0.txt](compare_vs_phase0.txt)): **no fingerprint changed** (mc6 excepted, never compared). 20
+cases are flagged, nearly all for time (k72r +20.6 %, FGS +6 to +29 %, nash6 +15 %), as in phase 1: the baseline
+was measured on a quiet machine the night before, and other agents kept the load at 10-180 (swap 5-8 GB) through
+the day. Memory flags: the tiny processes' RSS (river, river2k, play_river 2.7 -> 3.0 MB, phase 1's evaluator
+table pages, shared and read-only) and conc_turn4 RSS +2.3 % (as in phase 1), all equal in private memory
+(footprint: river -5.6 %, conc_turn4 +0.2 %); fgs_ft8nl_3 footprint +16 % and fgs_ft9_3 -17 % against the baseline,
+the FGS depth-3 peak moving with thread timing (the preflop engine's code is unchanged: rename and moves only).
+
+**A/B against 055da91** (built the same way, release, `bench.sh run` of each build alternately in one window:
+old, new, old, new, 19 cases x 3 repeats, 12:00-12:56; [ab/](ab/pooled.md)). Medians of the 6 processes of each
+build; the answers (fingerprints) are the same for every case:
+
+| case | 055da91 | phase 2 | time | footprint |
+|---|---|---|---|---|
+| k72r | 118.31 s | 119.09 s | +0.7 % | +0.0 % |
+| turn | 0.305 | 0.350 | +14.8 % (10 x 2 re-run: +1.7 %) | -0.8 % |
+| river2k | 0.120 | 0.120 | 0 | +0.5 % |
+| report | 64.99 | 65.07 | +0.1 % | +1.5 % |
+| play_turn | 1.090 | 1.105 | +1.4 % (re-run: -1.8 %) | -0.2 % |
+| play_river | 0.040 | 0.040 | 0 | +0.9 % |
+| save | 0.275 | 0.270 | -1.8 % | -1.9 % |
+| conc_turn4 | 1.305 | 1.296 | -0.7 % | 0.0 % |
+| treebuild | 0.145 | 0.140 | -3.4 % | 0.0 % |
+| tables_warm | 0.030 | 0.020 | -33 % | -0.4 % |
+| fgs_ft9_1 | 0.460 | 0.495 | +7.6 % (re-run: -3.2 %) | -2.8 % |
+| fgs_ft9_2 | 16.48 | 16.23 | -1.5 % | -1.8 % |
+| fgs_ft6_3 | 11.04 | 10.15 | -8.1 % | -0.6 % |
+| mtt150 | 0.060 | 0.050 | -17 % (re-run: -17 %) | -0.4 % |
+| nash6 | 1.760 | 1.635 | -7.1 % | -0.6 % |
+| mc6_det | 3.170 | 3.110 | -1.9 % | -0.5 % |
+| play100 | 0.100 | 0.100 | 0 | -0.4 % |
+| conc_nash6_4 | 4.742 | 4.642 | -2.1 % | +0.1 % |
+
+The short cases that moved by more than 3 % in the window (turn, play_turn, fgs_ft9_1, plus fgs_ft6_2 and mtt150)
+were run again, 10 repeats x 2 rounds each, alternately ([ab/short_pooled.md](ab/short_pooled.md)): turn +1.7 %
+(0.300 vs 0.305 s: one 10 ms clock tick), play_turn -1.8 %, fgs_ft9_1 -3.2 %, fgs_ft6_2 -5.6 %, mtt150 -17 % (0.06 vs
+0.05 s). **No case is slower beyond the noise; private memory is equal or lower everywhere.** RSS of the preflop
+processes is 10-16 % lower in the new build (shared table pages; footprint equal).
 
 ## Architecture checklist
 
@@ -70,7 +118,19 @@ theta-multiway entries noted as merged.
 
 ## Lines
 
-TBD_LINES
+Source lines (`src/**/*.rs`, tests and examples not counted):
+
+| crate | 055da91 | phase 2 | |
+|---|---|---|---|
+| theta-api | 35,269 | 35,142 | -885 of solver code moved out, +758 of the 3-player JSON moved in (was theta-multiway `json.rs`) |
+| theta-core -> theta-preflop | 27,502 | 29,951 | + theta-realize (1,457) + `play_matrix`, `memory`, `rare`, `mc::live` |
+| theta-realize | 1,457 | - | merged |
+| theta-postflop | 24,933 | 29,724 | + `multiway` (4,326) + `exploit`, `realize` |
+| theta-multiway | 4,833 | - | 4,326 in theta-postflop + 758 in theta-api (+251: `run`, `scratch`, `EndValue`, the arena build) |
+| theta-runtime | 1,496 | 1,533 | `process_cpu_seconds` |
+
+`git diff -M --shortstat 055da91` over the sources: theta-api 1,530+ / 1,657-; theta-postflop + theta-multiway
+913+ / 955-; theta-preflop + theta-core + theta-realize 1,151+ / 159- (the rename's identifier changes included).
 
 ## Golden re-records
 
@@ -81,4 +141,24 @@ are computed from the node types' sizes (`multiway::solver::estimate`), which th
 
 ## Decisions for Kevin
 
-TBD_DECISIONS
+1. **Stale crate names in pinned operation texts.** Four texts users and agents see still name the old crates,
+   because `theta ops` output is pinned (golden_cli `ops_json`, docs/operations.md, `tune.json`): `range`'s
+   `ranking` ("theta_core::hands"), the cash-game `caps` ("theta-core's caps semantics"), `postflop_icm`
+   ("valued by theta-core"), `postflop_solve_multiway`'s schema ("theta-multiway's JSON
+   (crates/theta-multiway/README.md ...)", now docs/reference/multiway.md) and the tuning text "(theta-realize)".
+   Updating them is a deliberate text-only change of the operation docs (re-record `ops_json`, `tune.json` and
+   regenerate operations.md). Kept for now; say if they should change.
+2. **The heads-up engine's last per-decision heap block.** In compressed (16-bit) trees each decision has a
+   `Box<Packed>` (row handles and two scales, 56 B + the allocator's header). Moving it into the node arena makes
+   every `ActionNode` 8 B larger (also uncompressed trees) and changes `treebuild`'s fingerprint (it prints the node
+   sizes), which this phase may not do. Kept; it can go with phase 3's Pio-field move, which reshapes
+   `ActionNode` anyway.
+3. **3-way speed.** The move made the 3-player mode smaller (flop: -25 % peak footprint) and removed the walks'
+   allocations, but its time is the showdown kernel's (`Terminal::fast` is 87 % of a turn solve's samples), which
+   is unchanged because the answers had to stay bit-identical. A faster 3-way needs a new kernel (and then
+   tolerance-level, not bit-level, agreement) and a Metal path does not apply yet (the GPU kernel is the heads-up
+   DCFR loop). Worth a stream of its own?
+4. **Hand histories in phase 3.** theta-preflop's `fgs/review.rs` (the FGS review of a hand) reads the hand-history
+   types, so moving `history` to theta-history (layer 2) needs the review to move up too (to theta-study or
+   theta-history itself).
+5. Still open from phase 1: the realization table directory (`~/.cache/theta/realize` on every system).

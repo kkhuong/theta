@@ -763,11 +763,15 @@ pub fn build_without_sums<R>(f: impl FnOnce() -> R) -> R {
 }
 
 /// The solver state's arenas of one tree (`crate::arena`): f32 regrets and strategy sums, or 16-bit ones
-/// with each decision's `Packed` body in a node arena. Strategy sums have arenas of their own, so dropping
-/// them all (`Game::set_last_iterate`) gives their memory back.
+/// with each decision's `Packed` body in a node arena. An f32 decision's strategy-sum row comes right after
+/// its regret row in one arena: MCCFR's sampled walks touch both rows of a decision, and two arenas cost it
+/// 7 % CPU (results/refactor_phase2_2026-12-16). Low-memory solves never allocate the sums
+/// (`build_without_sums`); `Game::set_last_iterate` on a game built with them drops the rows but keeps the
+/// arena's block.
 struct Store {
     r32: Arena<f32>,
-    s32: Option<Arena<f32>>,
+    /// f32 strategy sums are allocated (else `Row::new()`): in `r32`, each right after its regrets row.
+    sums: bool,
     r16: Arena<i16>,
     s16: Option<Arena<u16>>,
     bodies: NodeArena,
@@ -795,8 +799,8 @@ fn alloc_tree(root: &mut Node, hands: &[Vec<u16>], packed: bool) {
     let (decisions, entries) = count(root, hands);
     let (n32, n16) = if packed { (0, entries) } else { (entries, 0) };
     let mut st = Store {
-        r32: Arena::with_capacity(n32),
-        s32: sums.then(|| Arena::with_capacity(n32)),
+        r32: Arena::with_capacity(if sums { 2 * n32 } else { n32 }),
+        sums,
         r16: Arena::with_capacity(n16),
         s16: sums.then(|| Arena::with_capacity(n16)),
         bodies: NodeArena::with_capacity(if packed { decisions * std::mem::size_of::<Packed>() } else { 0 }),
@@ -814,7 +818,7 @@ fn alloc(node: &mut Node, hands: &[Vec<u16>], packed: bool, st: &mut Store) -> u
                 a.packed = Some(st.bodies.boxed(p));
             } else {
                 a.regrets = st.r32.row(m);
-                a.strat_sum = st.s32.as_mut().map_or_else(Row::new, |s| s.row(m));
+                a.strat_sum = if st.sums { st.r32.row(m) } else { Row::new() };
             }
             let mut w = m as u64;
             for c in a.children.iter_mut() {

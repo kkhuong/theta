@@ -447,7 +447,7 @@ satellites, FGS, bounties), so this crate does not depend on the preflop engine.
 
 - `tree`: the multiway bet tree; node bodies, action and child lists in the tree's `NodeArena`, regrets and strategy
   sums (f32, or 16-bit with each decision's scales in the node arena) as rows of per-tree `Arena`s, depth-first, with
-  the strategy sums in arenas of their own (low-memory mode frees them).
+  an f32 decision's strategy-sum row right after its regret row (low-memory mode never allocates the sums).
 - `solver`: DCFR and the CFR variants (`Algorithm`), exact best responses, locks, MCCFR; one scratch allocation per chance
   child or action child (`scratch`; a per-thread free list measured <= 1 % faster and 2-3 MB larger: not kept).
 - `showdown`: the O(n * 52) separable evaluator (chip EV), the semi-separable and O(n^2) general ones (ICM, bounties),

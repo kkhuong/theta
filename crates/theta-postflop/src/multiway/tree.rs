@@ -549,14 +549,16 @@ impl<'a> Builder<'a> {
                 None => cards.push(c),
             }
         }
-        let mut children = Vec::with_capacity(cards.len());
+        // The lists right after the body, then each child's subtree (depth-first pre-order, as the heads-up builder).
+        let (cards_s, iso) = (self.nodes.seq(cards.iter().copied()), self.nodes.seq(iso));
+        let mut children = self.nodes.reserve_seq::<Node>(cards.len());
         for &c in &cards {
             let mut t = s.clone();
             t.board.push(c);
             children.push(self.street_start(t)?);
         }
-        let (cards, children, iso) = (self.nodes.seq(cards), self.nodes.seq(children), self.nodes.seq(iso));
-        Ok(Node::Chance(body.init(ChanceNode { cards, children, iso, work: 0 })))
+        let children = children.finish();
+        Ok(Node::Chance(body.init(ChanceNode { cards: cards_s, children, iso, work: 0 })))
     }
 
     /// After an action: next player, or the street / hand ends.
@@ -654,11 +656,12 @@ impl<'a> Builder<'a> {
             }
         }
         let body = self.nodes.reserve::<ActionNode>();
-        let mut children = Vec::with_capacity(actions.len());
+        let acts = self.nodes.seq(actions.iter().copied());
+        let mut children = self.nodes.reserve_seq::<Node>(actions.len());
         for &a in &actions {
             children.push(self.after(&s, a)?);
         }
-        let (actions, children) = (self.nodes.seq(actions), self.nodes.seq(children));
+        let (actions, children) = (acts, children.finish());
         Ok(Node::Action(body.init(ActionNode {
             player: p,
             actions,
