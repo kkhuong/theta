@@ -1,8 +1,13 @@
-// theta app: the shell (top bar, navigation, theme), the router (#/preflop, #/postflop,
-// #/ranges, #/), the global keys and the shortcuts dialog. Each page is a module whose
-// `xxxPage()` returns { el, dispose?, onKey?(event) -> handled }.
+// theta app: the shell (top bar, navigation, theme, the ⋯ menu: settings, help, updates, about),
+// the router (#/preflop, #/postflop, #/ranges, #/), the global keys, the shortcuts dialog, the
+// restart and update lines, and the guards before leaving the page or closing the desktop window.
+// Each page is a module whose `xxxPage()` returns { el, dispose?, onKey?(event) -> handled }.
 
-import { h, clear, icon, ICONS, dialog, store } from './ui.js';
+import { h, clear, icon, ICONS, dialog, store, toast } from './ui.js';
+import { menuButton } from './menu.js';
+import { settings } from './settings.js';
+import * as solver from './solve.js';
+import { installUpdates, checkForUpdates, leavingForUpdate } from './update.js';
 
 const PAGES = {
   '': { title: 'Start', load: () => import('./home.js').then((m) => m.homePage()) },
@@ -15,6 +20,7 @@ const PAGES = {
   tools: { title: 'Tools', key: 'k', load: () => import('./tools.js').then((m) => m.toolsPage()) },
   files: { title: 'Files', key: 'd', load: () => import('./library.js').then((m) => m.libraryPage()) },
   import: { title: 'Import', key: 'i', load: () => import('./importer.js').then((m) => m.importPage()) },
+  help: { title: 'Help', nav: false, load: () => import('./help.js').then((m) => m.helpPage()) },
 };
 
 // ---------- theme ----------
@@ -38,21 +44,32 @@ window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () 
 const nav = h('nav', { class: 'nav', 'aria-label': 'Main' });
 const links = {};
 for (const [id, p] of Object.entries(PAGES)) {
-  if (!id) continue;
+  if (!id || p.nav === false) continue;
   links[id] = h('a', { href: `#/${id}`, title: `${p.title} (${p.key.toUpperCase()})` }, p.title);
   nav.append(links[id]);
 }
 const statusEl = h('div', { class: 'bar-status' });
-const otherBtn = h('button', { type: 'button', class: 'btn ghost sm', title: 'The other interfaces of theta' }, 'Other views');
-otherBtn.addEventListener('click', otherInterfaces);
+const moreBtn = menuButton('⋯', () => [
+  { label: 'Settings…', keys: '⌘,', run: () => openSettings() },
+  { label: 'Help', run: () => { location.hash = '#/help'; } },
+  { label: 'Keyboard shortcuts', keys: '?', run: () => shortcuts() },
+  { sep: true },
+  { label: 'Check for updates…', run: () => checkForUpdates() },
+  { label: 'About theta', run: () => import('./about.js').then((x) => x.openAbout()) },
+], { kind: 'ghost sm', title: 'Settings, help, updates, about' });
+moreBtn.setAttribute('aria-label', 'More: settings, help, updates, about');
+moreBtn.classList.add('sh-more');
+moreBtn.querySelector('span').textContent = '⋯';
+const openSettings = (section) => import('./settingsdialog.js').then((x) => x.openSettings(section));
 const helpBtn = h('button', { type: 'button', class: 'btn ghost icon-only', 'aria-label': 'Keyboard shortcuts', title: 'Keyboard shortcuts (?)' }, icon(ICONS.keyboard));
 helpBtn.addEventListener('click', shortcuts);
 
 const brand = h('a', { class: 'brand', href: '#/' }, logo(), 'theta');
-const bar = h('header', { class: 'bar' }, brand, nav, h('div', { class: 'bar-spacer' }), statusEl, otherBtn, helpBtn, themeBtn);
+const bar = h('header', { class: 'bar' }, brand, nav, h('div', { class: 'bar-spacer' }), statusEl, helpBtn, themeBtn, moreBtn);
 const main = h('main', { class: 'main', id: 'main' });
 const restartEl = h('div', { class: 'restart-note', role: 'status', hidden: true });
-document.body.append(h('div', { class: 'app' }, bar, restartEl, main));
+const updateEl = h('div', { class: 'up-line', role: 'status', 'aria-live': 'polite', hidden: true });
+document.body.append(h('div', { class: 'app' }, bar, restartEl, updateEl, main));
 checkServer();
 
 /**
@@ -149,6 +166,7 @@ route();
 const typing = (t) => t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
 document.addEventListener('keydown', (e) => {
   if (e.defaultPrevented || document.querySelector('dialog[open]')) return;
+  if ((e.metaKey || e.ctrlKey) && e.key === ',') { openSettings(); e.preventDefault(); return; }
   if (current?.onKey?.(e)) { e.preventDefault(); return; }
   if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target)) return;
   const k = e.key.toLowerCase();
@@ -159,7 +177,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 export const SHORTCUTS = [
-  ['Everywhere', [['P', 'Preflop'], ['F', 'Postflop'], ['R', 'Ranges (editor)'], ['G', 'Play vs theta'], ['M', 'My hands: review your hand histories'], ['O', 'Player models: manage the opponent profiles'], ['T', 'Theme: system, light, dark'], ['?', 'This list']]],
+  ['Everywhere', [['P', 'Preflop'], ['F', 'Postflop'], ['R', 'Ranges (editor)'], ['G', 'Play vs theta'], ['M', 'My hands: review your hand histories'], ['O', 'Player models: manage the opponent profiles'], ['K', 'Tools: ICM, bubble factors, equity, structures'], ['D', 'Files in the theta folder'], ['I', 'Import hand histories'], ['⌘/Ctrl + ,', 'Settings'], ['T', 'Theme: system, light, dark'], ['?', 'This list']]],
   ['Spot and solve', [['⌘/Ctrl + Enter', 'Solve the spot'], ['Esc', 'Stop the solve (while it runs)']]],
   ['Strategy browser', [['1 – 9', 'Take action 1–9 of the decision'], ['Backspace', 'One step back on the line'], ['Home', 'Back to the first decision'], ['L', 'Lock this node (postflop)'], ['Q', 'Quiz: deal a hand from this range and choose'], ['V', 'Side by side: another player\'s range beside the grid'], ['B / W', 'Best response / Why view of the grid (postflop; again for the solved strategy)'], ['⌘/Ctrl + Z, ⇧ + ⌘/Ctrl + Z', 'Undo / redo a lock edit (postflop)'], ['← →', 'Previous / next turn or river card (postflop, at a card)']]],
   ['Hand grid (focused)', [['Arrows', 'Move between hands'], ['Enter', 'Pin the hand'], ['1 – 9 / 0', 'Show one action / all'], ['H', 'Cell height by weight'], ['E', 'EV in the cells (big grids)'], ['C', 'Copy the range'], ['Esc', 'Unpin, show all']]],
@@ -175,20 +193,42 @@ function shortcuts() {
   dialog({ title: 'Keyboard shortcuts', body, width: 560 });
 }
 
-function otherInterfaces() {
-  const go = (choice, url) => () => { try { localStorage.setItem('pie.ui', JSON.stringify(choice)); } catch { /* refused */ } location.href = url; };
-  const row = (title, text, fn) => h('button', { type: 'button', class: 'mn-item', onclick: fn }, h('span', null, h('b', null, title), h('br'), h('span', { class: 'muted small' }, text)));
-  dialog({
-    title: 'Other interfaces',
-    body: [
-      h('p', { class: 'muted' }, 'theta also has the interfaces it inherited. They share the server, the files and the solves. Your choice is remembered in this browser.'),
-      row('Classic', 'Every function, with menus, docks and the hand wizard (HRC-style).', go('classic', '../?classic')),
-      row('Studio', 'Forms for tournament and cash spots, ICM and hand review.', go('studio', '../studio/')),
-      row('Lab', 'A study-site layout with the solution viewer.', go('lab', '../lab/')),
-      row('Postflop (simple)', 'The first postflop page: one form and a grid.', () => { location.href = '../postflop/'; }),
-    ],
-  });
+
+// ---------- busy, leaving, the desktop window ----------
+
+/** A solve or a job runs on this page: the preflop solver, or a progress bar on screen. */
+export function busy() {
+  if (solver.busy()) return true;
+  if (statusEl.childElementCount) return true;
+  return [...main.querySelectorAll('.pb')].some((p) => !p.hidden && !p.closest('[hidden]'));
 }
 
-// This interface is the default: remember it so the start page brings the user back here.
-try { if (!localStorage.getItem('pie.ui')) localStorage.setItem('pie.ui', JSON.stringify('app')); } catch { /* refused */ }
+const askBeforeLeaving = () => settings.get('confirmLeave') !== false && !leavingForUpdate() && busy();
+window.addEventListener('beforeunload', (e) => {
+  if (!askBeforeLeaving()) return;
+  e.preventDefault();
+  e.returnValue = '';
+});
+
+// The desktop shell (crates/theta-desktop) closes its window through the page and reports downloads.
+window.addEventListener('theta-desktop-download', (event) => {
+  const { name, path, success } = event.detail || {};
+  if (success) toast(path ? `Saved ${path}` : `Saved ${name || 'the file'} to the Downloads folder`);
+  else toast(`${name || 'The file'} could not be saved to the Downloads folder.`, 'error');
+});
+let askingClose = false;
+window.pieDesktop = {
+  /** The window is being closed: asks while a solve runs, then tells the shell to go on. */
+  async requestClose() {
+    if (askingClose) return;
+    const close = () => { window.location.href = 'theta-desktop://close'; };
+    if (!askBeforeLeaving()) { close(); return; }
+    askingClose = true;
+    try {
+      const ok = await dialog({ title: 'Close theta?', body: h('p', null, 'A solve is running. Closing the program stops it; what is not saved is lost.'), buttons: [['Keep working', null], ['Close the program', true, 'danger']] });
+      if (ok) close();
+    } finally { askingClose = false; }
+  },
+};
+
+installUpdates(updateEl, { busy });
