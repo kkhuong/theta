@@ -1,0 +1,34 @@
+// The flop report dialog: a quick report on 13 flops, group by hand class; Turn cards on a
+// turn spot.
+export function before() {
+  localStorage.setItem('theta.postflop.form', JSON.stringify({ board: 'Kh7d2c', pot: 10, stack: 12, preset: 'simple', bets: { flop: ['50', ''], turn: ['', ''], river: ['', ''] }, cap: 1, oop: 'AA-TT,AK,AQ,KQs', ip: 'AA-99,AK,AQs,KQs,QJs', maxIterations: 60, threads: 2, accuracy: 3 }));
+  localStorage.setItem('theta.report.settings', JSON.stringify({ flops: 'quick', standard: false, accuracy: 3, iterations: 40 }));
+  localStorage.setItem('theta.postflop.handle', 'null');
+}
+export default async function (t) {
+  const { $, $$, text, go, until, check, click, dialog, closeDialogs, sleep } = t;
+  await go('#/postflop');
+  await sleep(500);
+  click('Flop report');
+  await sleep(500);
+  const runBtn = () => $$('dialog button').find((b) => /Run report|Add to queue/.test(b.textContent));
+  check('report dialog', runBtn());
+  runBtn()?.click();
+  check('report done', await until(() => /By texture/.test(text('dialog .rp-results')) && runBtn()?.textContent === 'Run report', 300000), text('dialog .rp-results').slice(0, 100));
+  $$('dialog .seg button').find((b) => b.textContent === 'By hand class')?.click();
+  await sleep(300);
+  check('by hand class', $$('dialog .rp-tbl').length > 0);
+  closeDialogs();
+
+  localStorage.setItem('theta.postflop.form', JSON.stringify({ board: '9h8h4c', pot: 10, stack: 20, preset: 'simple', bets: { flop: ['50', ''], turn: ['75', ''], river: ['75', ''] }, cap: 1, oop: 'AA,KK,99,88,44,AhKh,QhJh,T7s,65s', ip: 'AA,QQ,TT,AK,JTs,76s', maxIterations: 30, threads: 2, accuracy: 5 }));
+  await go('#/');
+  await go('#/postflop');
+  await sleep(500);
+  click(/^Solve/);
+  check('turn spot solve', await until(() => $$('.act-btn').length > 0, 120000));
+  $$('.act-btn')[0]?.click(); await sleep(1000);
+  $$('.act-btn')[0]?.click(); await sleep(1500);
+  click('Turn cards…');
+  check('turn cards groups', await until(() => $$('dialog .rp-tbl tbody tr').length > 0, 60000));
+  closeDialogs();
+}
