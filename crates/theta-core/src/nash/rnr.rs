@@ -164,9 +164,22 @@ impl Solver {
         let reach = self.reach_by(node, actor, |d| &d.strategy);
         let NodeKind::Decision(d) = &mut self.nodes[node].kind else { unreachable!() };
         let old = std::mem::replace(&mut d.strategy, rows.to_vec());
-        // The first child carries the player's whole reach and needs no update.
+        // The first child carries the player's whole reach and needs no update. A two-way showdown
+        // reached by a closing check (the big blind's check after a limp) starts the checker, on a
+        // fresh tree, with every hand (`initialise`) rather than his reach times the strategy, so
+        // the delta there is taken from what the end node holds (stream W32: a big-blind model in
+        // a tree where the small blind can limp failed with "children outweigh the node").
         for i in 1..n {
-            let delta: Hands = (0..N).map(|h| (rows[i][h] - old[i][h]) * reach[h]).collect();
+            let child = &self.nodes[children[i]];
+            let closing_check = child.edge.first().is_some_and(|a| a.kind == ActionKind::Check || (a.kind == ActionKind::Call && a.amount == 0));
+            let held = match (&child.kind, child.local(actor)) {
+                (NodeKind::End(e), Some(local)) if closing_check && e.kind == EndKind::Showdown2 => Some(e.reach[local].clone()),
+                _ => None,
+            };
+            let delta: Hands = match held {
+                Some(held) => (0..N).map(|h| rows[i][h] * reach[h] - held[h]).collect(),
+                None => (0..N).map(|h| (rows[i][h] - old[i][h]) * reach[h]).collect(),
+            };
             if delta.iter().any(|&x| x != 0.0) {
                 self.push_reach(children[i], actor, &delta)?;
             }
