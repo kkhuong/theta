@@ -15,7 +15,7 @@ use serde_json::{json, Map, Value};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-pub(crate) fn schema() -> Value {
+pub fn schema() -> Value {
     json!({
         "type": "object", "additionalProperties": false,
         "properties": {
@@ -384,7 +384,7 @@ fn corrections_of(c: &Counts, min_n: u64) -> Value {
     Value::Object(out)
 }
 
-pub(crate) fn run(args: &Value) -> Result<Output, String> {
+pub fn run(args: &Value) -> Result<Output, String> {
     let keys = ["db", "player", "include_hero", "site", "format", "tour_type", "min_players", "max_players", "min_bb", "max_bb", "since", "until", "min_n", "corrections", "save", "overwrite", "description", "dir"];
     super::only(args, &keys)?;
     let s = |k: &str| args.get(k).and_then(Value::as_str).map(str::to_string);
@@ -484,7 +484,7 @@ mod tests {
             return;
         };
         let modified = std::fs::metadata(&db).and_then(|m| m.modified()).ok();
-        let r = crate::call("model_from_vault", &json!({"db": db, "min_n": 1})).unwrap().json;
+        let r = run(&json!({"db": db, "min_n": 1})).unwrap().json;
         let rfi = &r["profile"]["preflop"]["BTN"]["rfi"];
         let n = rfi["raise"]["n"].as_u64().unwrap();
         let raise = rfi["raise"]["value"].as_f64().unwrap() + rfi["allin"]["value"].as_f64().unwrap();
@@ -551,7 +551,7 @@ mod tests {
             return;
         };
         let modified = std::fs::metadata(&db).and_then(|m| m.modified()).ok();
-        let r = crate::call("model_from_vault", &json!({"db": db, "min_n": 1})).unwrap().json;
+        let r = run(&json!({"db": db, "min_n": 1})).unwrap().json;
         let table = &r["profile"]["corrections"]["BB"]["vs_open"];
         assert!(table["cells"].as_array().is_some_and(|c| !c.is_empty()), "{table}");
         let rows = query(

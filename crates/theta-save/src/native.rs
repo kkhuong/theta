@@ -511,7 +511,7 @@ impl Index {
         }
         match u16::from_le_bytes([header[10], header[11]]) {
             0 => {}
-            2 => return Err("a multiway postflop game saved by theta (theta_multiway::save); open it with postflop_load_multiway".into()),
+            2 => return Err("a multiway postflop game saved by theta (the 3-player mode's save); open it with postflop_load_multiway".into()),
             _ => return Err("a postflop game saved by theta (theta_postflop::save); open it with postflop_load".into()),
         }
         let at = u64::from_le_bytes(header[16..24].try_into().unwrap());

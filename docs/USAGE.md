@@ -232,8 +232,10 @@ stays opt-in; the net was trained on only 204 spots this night (more are being g
   shrink each solved table toward a least-squares fit on hand features, equity against the opponent's range, pair,
   suited, ranks and gap, which removes part of the flop sample's per-class noise); `bets.donk` (leads of the player
   out of position on the turn and river; default the street's sizes); `floor` (0.002: every combo gets a postflop
-  value), `cache_dir` (default `~/.cache/theta/realize`; a repeat run with the same hand, tree, model and settings
-  reads the solves and skips them; with `average` or `smooth` it still samples each round, about 20 s; `rounds` is
+  value), `cache_dir` (default `realize` in theta's cache directory: `THETA_CACHE_DIR`, else `~/Library/Caches/theta` on
+  macOS, `%LOCALAPPDATA%\theta\cache` on Windows, `$XDG_CACHE_HOME/theta` or `~/.cache/theta` on Linux; until December 2026
+  the tables were in `~/.cache/theta/realize` on every system, and theta moves them on first use); a repeat run with
+  the same hand, tree, model and settings reads the solves and skips them; with `average` or `smooth` it still samples each round, about 20 s; `rounds` is
   not part of the key, so a run with more rounds reuses the earlier rounds and solves only the new ones; `""` for no
   cache).
 - Convergence: each round's line (and `realization.rounds[].change`, `frequency_moved`) says how far the tables moved

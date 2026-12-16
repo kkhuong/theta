@@ -288,7 +288,7 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &Value, mut w: W, options: O
         "players": game.ctx.n, "isomorphic": game.ctx.cfg.iso_swaps.iter().any(|&s| s),
         "compressed": game.packed, "iteration": game.iterations,
         "algorithm": format!("{:?}", game.algorithm).to_lowercase(),
-        "writer": concat!("theta-multiway ", env!("CARGO_PKG_VERSION")),
+        "writer": concat!("theta multiway ", env!("CARGO_PKG_VERSION")),
         "settings": settings,
     });
     let meta = serde_json::to_vec(&meta).map_err(|e| e.to_string())?;

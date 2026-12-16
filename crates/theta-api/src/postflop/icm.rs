@@ -58,7 +58,7 @@ pub(crate) fn schema() -> Value {
     let mut s = crate::nash::schema()["properties"]["equity"].clone();
     s["description"] = json!(
         "How final stacks are valued: the same JSON as nash's equity (chip_ev with rake; icm, mtt_icm, fgs, satellite; bounty \
-         knockout or progressive), with the stacks in table. Every terminal's end state is valued by theta-core and the engine \
+         knockout or progressive), with the stacks in table. Every terminal's end state is valued by the preflop engine's equity models and the postflop engine \
          solves the general-sum game (algorithm theta); values are then in payout units."
     );
     s

@@ -1841,29 +1841,7 @@ fn units(chips: f64) -> i64 {
 }
 
 /// Position names in action order.
-pub fn seat_names(players: usize, skip_sb: bool) -> Vec<String> {
-    let blinds = if skip_sb || players == 2 { 1 } else { 2 };
-    let mut names: Vec<String> = Vec::with_capacity(players);
-    for i in 0..players {
-        let from_end = players - 1 - i;
-        let name = if from_end == 0 {
-            "BB".to_string()
-        } else if players == 2 || (from_end == 1 && !skip_sb) {
-            "SB".to_string()
-        } else {
-            match from_end - blinds {
-                0 => "BU".to_string(),
-                1 => "CO".to_string(),
-                2 => "HJ".to_string(),
-                3 => "LJ".to_string(),
-                _ if i == 0 => "UTG".to_string(),
-                _ => format!("UTG+{i}"),
-            }
-        };
-        names.push(name);
-    }
-    names
-}
+pub use theta_study::models::preflop::seat_names;
 
 /// One action of a decision: label, how often it is taken, the range and
 /// (with `full`) the frequency of every hand class. Appends a line to `text`.
@@ -3330,7 +3308,7 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
     }
     // Player models on seats: locked reads, or trust the read (crate::models::preflop).
     if let Some(m) = a.models.as_ref().filter(|m| !m.is_null()) {
-        crate::models::preflop::apply(&mut solver, m, iterations)?;
+        theta_study::models::preflop::apply(&mut solver, m, iterations)?;
     }
 
     let mut trace = Vec::new();
@@ -3441,7 +3419,7 @@ pub(crate) fn report(solver: &mut Solver, a: &ReportArgs, trace: &[Value], json_
         value["cancelled"] = json!(true);
     }
     detail.describe(&solver.setup, &mut value);
-    crate::models::preflop::describe(solver, &|v: &mut [f64]| detail.convert(v), &mut value);
+    theta_study::models::preflop::describe(solver, &|v: &mut [f64]| detail.convert(v), &mut value);
     if a.full {
         value["end_states"] = json!(solver.end_state_count());
     }

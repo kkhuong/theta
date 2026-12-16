@@ -19,16 +19,16 @@ mod icm;
 /// `postflop_solve_multiway`'s JSON over theta-postflop's 3-player mode (was theta-multiway's `json.rs`).
 pub mod multiway;
 // Play as model (player models, crate::models): every decision of one player locked to a model.
-pub(crate) mod model;
+pub(crate) mod as_model;
 pub(crate) use exploit::{call as exploit_call, operations as exploit_operations};
 
 use crate::Output;
 use engine::{Engine, NodeKind, Results, NUM_COMBOS};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
-use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+use theta_runtime::registry::{self, Limits, Registry};
 use std::time::Instant;
 
 /// A solved (or loaded) spot.
@@ -61,6 +61,11 @@ struct Spot {
     scale: f64,
     /// Where theta's kernel iterates (`device`).
     device: Device,
+    /// Moved out of memory to this `.theta` file by the resource manager (open solves over their budget):
+    /// the engine is empty until the spot is used again ([`Spot::reload`]).
+    spilled: Option<std::path::PathBuf>,
+    /// `upi` commands ran on the spot: its state may hold more than a `.theta` file keeps, so it stays in memory.
+    upi_touched: bool,
 }
 
 /// The device of a fast-kernel spot: the GPU (feature `gpu`, macOS) or the CPU, and why not the
@@ -190,16 +195,97 @@ impl Spot {
     }
 }
 
-fn spots() -> &'static Mutex<HashMap<String, Arc<Mutex<Spot>>>> {
-    static SPOTS: OnceLock<Mutex<HashMap<String, Arc<Mutex<Spot>>>>> = OnceLock::new();
-    SPOTS.get_or_init(Default::default)
+type Spots = Registry<String, Arc<Mutex<Spot>>>;
+
+/// The open spots (the resource manager's registry `postflop.spots`), under a memory budget:
+/// `THETA_OPEN_SOLVES_MB`, else the tuning file's `limits.open_solves_mb`, else a quarter of this machine's
+/// memory (at least 1 GB). Over it, the spots used longest ago that nobody is using are written to a `.theta`
+/// file in theta's cache directory (`spill/`) and their memory freed; one is read back when it is used again,
+/// with the same numbers (`.theta` keeps every regret and strategy sum, f32, and the locks). A spot that
+/// cannot go through a `.theta` file (Pio's algorithms, a `.cfr` without settings, the GPU, trust or `upi`
+/// state) stays in memory. Spots are never dropped: only `postflop_close` closes them.
+fn spots() -> &'static Spots {
+    static SPOTS: OnceLock<&'static Spots> = OnceLock::new();
+    SPOTS.get_or_init(|| {
+        let mb = registry::setting("OPEN_SOLVES_MB", registry::memory_share_mb(0.25, 1024));
+        Registry::spilling("postflop.spots", Limits { max_bytes: mb << 20, ..Default::default() }).in_use(|s| Arc::strong_count(s) > 1).global()
+    })
+}
+
+/// The spill folder of this process.
+fn spill_dir() -> std::path::PathBuf {
+    theta_runtime::cache::cache_dir().unwrap_or_else(std::env::temp_dir).join("spill").join(std::process::id().to_string())
+}
+
+impl Spot {
+    /// Bytes the spot's tree holds in memory (0 when spilled).
+    fn resident_bytes(&self) -> u64 {
+        if self.spilled.is_some() {
+            return 0;
+        }
+        self.engine.with_game(|g| g.memory_bytes() as u64).unwrap_or(0)
+    }
+
+    /// Whether the spot can go through a `.theta` file and come back the same.
+    fn spillable(&self) -> bool {
+        self.spilled.is_none()
+            && self.fast
+            && self.spec.is_object()
+            && !self.device.gpu
+            && !self.upi_touched
+            && self.engine.trust().is_ok_and(|t| t.is_none())
+    }
+
+    /// Writes the spot to `file` (`.theta`, f32: exact) and frees its tree.
+    fn spill(&mut self, file: std::path::PathBuf) -> Result<(), String> {
+        if !self.spillable() {
+            return Err("this spot stays in memory".into());
+        }
+        if let Some(d) = file.parent() {
+            std::fs::create_dir_all(d).map_err(|e| format!("{}: {e}", d.display()))?;
+        }
+        let path = file.to_string_lossy().into_owned();
+        save_spot(self, &path, false)?;
+        self.engine = Engine::new();
+        self.spilled = Some(file);
+        Ok(())
+    }
+
+    /// Reads a spilled spot back: the tree is built from its settings and the file's numbers put in.
+    fn reload(&mut self) -> Result<(), String> {
+        let Some(file) = self.spilled.clone() else { return Ok(()) };
+        let mut loaded = load_native(&file.to_string_lossy(), false)?;
+        self.engine = std::mem::replace(&mut loaded.engine, Engine::new());
+        self.spilled = None;
+        let _ = std::fs::remove_file(&file);
+        Ok(())
+    }
+}
+
+impl Drop for Spot {
+    fn drop(&mut self) {
+        if let Some(f) = self.spilled.take() {
+            let _ = std::fs::remove_file(f);
+        }
+    }
+}
+
+/// Spills the spots over the budget (not `keep`, none in use).
+fn make_room(keep: Option<&str>) {
+    for (handle, spot) in spots().over_budget(keep) {
+        let Ok(mut s) = spot.try_lock() else { continue };
+        let file = spill_dir().join(format!("{}.theta", handle.replace(|c: char| !c.is_ascii_alphanumeric() && c != '-' && c != '_', "_")));
+        if s.spill(file).is_ok() {
+            spots().set_bytes(handle.as_str(), 0);
+        }
+    }
 }
 
 fn new_handle() -> String {
     static NEXT: AtomicU64 = AtomicU64::new(1);
     loop {
         let h = format!("pf{}", NEXT.fetch_add(1, Ordering::Relaxed));
-        if !spots().lock().unwrap().contains_key(&h) {
+        if !spots().contains(h.as_str()) {
             return h;
         }
     }
@@ -207,18 +293,31 @@ fn new_handle() -> String {
 
 fn register(handle: Option<String>, spot: Spot) -> String {
     let handle = handle.filter(|h| !h.trim().is_empty()).unwrap_or_else(new_handle);
-    spots().lock().unwrap().insert(handle.clone(), Arc::new(Mutex::new(spot)));
+    let bytes = spot.resident_bytes();
+    spots().insert(handle.clone(), Arc::new(Mutex::new(spot)), bytes);
+    make_room(Some(&handle));
     handle
 }
 
 fn open_handles() -> Vec<String> {
-    let mut v: Vec<String> = spots().lock().unwrap().keys().cloned().collect();
+    let mut v: Vec<String> = spots().keys();
     v.sort();
     v
 }
 
 fn get(handle: &str) -> Result<Arc<Mutex<Spot>>, String> {
-    let found = spots().lock().unwrap().get(handle).cloned();
+    let found = spots().get(handle);
+    if let Some(spot) = &found {
+        // A spilled spot is read back first; then the others make room for it.
+        let mut s = spot.lock().unwrap();
+        if s.spilled.is_some() {
+            s.reload()?;
+            let bytes = s.resident_bytes();
+            drop(s);
+            spots().set_bytes(handle, bytes);
+            make_room(Some(handle));
+        }
+    }
     found.ok_or_else(|| {
         let open = open_handles();
         format!(
@@ -628,7 +727,7 @@ pub(crate) fn solve_schema() -> Value {
                                     "type": {"enum": ["no_flop_no_drop", "gg_network", "full"], "default": "full"}}},
             "caps": {"type": "object", "additionalProperties": false,
                      // Pinned text (golden_cli ops_json): theta-core is theta-preflop since refactor phase 2.
-                     "description": "Betting limits of a live cash game, as nash's trees take them (theta-core's caps semantics): sizes above a cap become the cap, an all-in is offered only within it.",
+                     "description": "Betting limits of a live cash game, as nash's trees take them (the preflop engine's caps semantics): sizes above a cap become the cap, an all-in is offered only within it.",
                      "properties": {"max_bet": {"type": "number", "description": "Largest bet, and largest raise increment over the street's largest bet, in chips."},
                                     "max_bet_total": {"type": "number", "description": "Largest total a player may bet on a street."},
                                     "max_raises_per_street": {"type": "integer", "description": "Raises after the opening bet on each street."},
@@ -784,7 +883,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     }
     if a.estimate_only {
         return Ok((Spot { engine: e, pot: a.pot, stack: a.stack, board, hands, classes, spec: spec_of(a), results: Results::default(),
-                          iterations: 0, locked: vec![], fast, threads, general: false, gaps: [0.0; 2], scale: a.pot, device: Device::default() },
+                          iterations: 0, locked: vec![], fast, threads, general: false, gaps: [0.0; 2], scale: a.pot, device: Device::default(), spilled: None, upi_touched: false },
                    json!({"estimate": estimate})));
     }
     if need_mb > limit_mb {
@@ -881,6 +980,8 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
             None => a.pot,
         },
         device,
+        spilled: None,
+        upi_touched: false,
     };
     if a.build_only {
         return Ok((spot, json!({"estimate": estimate})));
@@ -1978,7 +2079,7 @@ pub(crate) fn locks(args: &Value) -> Result<Output, String> {
         details.push(json!({"path": path, "player": if player == 0 { "OOP" } else { "IP" }, "board": board, "actions": actions}));
     }
     let trust = if spot.fast { spot.engine.trust().ok().flatten().map(|(h, p)| json!({"hero": if h == 0 { "OOP" } else { "IP" }, "trust": p})) } else { None };
-    Ok(Output { text: if list.is_empty() { "no locked nodes".into() } else { list.join("\n") }, json: json!({"handle": a.handle, "locked": list, "details": details, "trust": trust, "model": model::chip(&a.handle)}) })
+    Ok(Output { text: if list.is_empty() { "no locked nodes".into() } else { list.join("\n") }, json: json!({"handle": a.handle, "locked": list, "details": details, "trust": trust, "model": as_model::chip(&a.handle)}) })
 }
 
 // ---------------------------------------------------------------- save, load, close
@@ -2091,7 +2192,7 @@ fn load_spot(path: &str, resolve_again: bool) -> Result<Spot, String> {
     let results = e.results()?;
     let iterations = meta.as_ref().and_then(|m| m["iterations"].as_u64()).unwrap_or(0);
     let locked = meta.as_ref().and_then(|m| serde_json::from_value(m["locked"].clone()).ok()).unwrap_or_default();
-    Ok(Spot { engine: e, pot, stack, board, hands, classes, spec: meta.map(|m| m["spot"].clone()).unwrap_or(Value::Null), results, iterations, locked, fast: true, threads: 0, general: false, gaps: [0.0; 2], scale: pot, device: Device::default() })
+    Ok(Spot { engine: e, pot, stack, board, hands, classes, spec: meta.map(|m| m["spot"].clone()).unwrap_or(Value::Null), results, iterations, locked, fast: true, threads: 0, general: false, gaps: [0.0; 2], scale: pot, device: Device::default(), spilled: None, upi_touched: false })
 }
 
 #[derive(Deserialize)]
@@ -2178,13 +2279,14 @@ pub(crate) fn close(args: &Value) -> Result<Output, String> {
     let a: CloseArgs = crate::parse(args)?;
     let closed: Vec<String> = if a.handle == "all" {
         let all = open_handles();
-        spots().lock().unwrap().clear();
+        spots().clear();
+        as_model::forget_all();
         all
     } else if a.handle.is_empty() {
         vec![]
     } else {
-        spots().lock().unwrap().remove(&a.handle).ok_or_else(|| format!("no postflop spot \"{}\" is open", a.handle))?;
-        model::forget(&a.handle);
+        spots().remove(a.handle.as_str()).ok_or_else(|| format!("no postflop spot \"{}\" is open", a.handle))?;
+        as_model::forget(&a.handle);
         vec![a.handle.clone()]
     };
     let open = open_handles();
@@ -2256,6 +2358,7 @@ pub(crate) fn upi(args: &Value) -> Result<Output, String> {
         Some(h) => {
             let spot = get(h)?;
             let mut spot = spot.lock().unwrap();
+            spot.upi_touched = true;
             let r = run(&mut spot.engine);
             // The commands may have built, solved or loaded a tree: refresh what the node reports use.
             if let Ok((pot, stack, board)) = read_params(&mut spot.engine) {
@@ -2280,7 +2383,7 @@ pub(crate) fn upi(args: &Value) -> Result<Output, String> {
                 let (pot, stack, board) = read_params(&mut e).unwrap_or((0.0, 0.0, String::new()));
                 let results = e.results().unwrap_or_default();
                 let iterations = e.iterations().unwrap_or(0);
-                let spot = Spot { engine: e, pot, stack, board, hands, classes, spec: Value::Null, results, iterations, locked: vec![], fast: false, threads: 0, general: false, gaps: [0.0; 2], scale: pot, device: Device::default() };
+                let spot = Spot { engine: e, pot, stack, board, hands, classes, spec: Value::Null, results, iterations, locked: vec![], fast: false, threads: 0, general: false, gaps: [0.0; 2], scale: pot, device: Device::default(), spilled: None, upi_touched: false };
                 (r, Some(register(None, spot)))
             } else {
                 (r, None)
@@ -2324,9 +2427,8 @@ mod tests {
 pub(crate) fn multiway_schema() -> Value {
     json!({
         "type": "object", "required": ["board", "pot", "players"],
-        // Pinned text (golden_cli ops_json, docs/operations.md): the crate is theta-postflop's `multiway` and the
-        // schema is docs/reference/multiway.md since refactor phase 2; changing the text is an external change.
-        "description": "theta-multiway's JSON (crates/theta-multiway/README.md, \"Input\"); the keys below are the main ones.",
+        // Pinned text (golden_cli ops_json, docs/operations.md); updated in refactor phase 4 with Kevin's OK.
+        "description": "The 3-player mode's JSON (docs/reference/multiway.md, \"Input\"); the keys below are the main ones.",
         "properties": {
             "board": {"type": "string", "description": "3 to 5 cards."},
             "pot": {"type": "number", "description": "Chips in the pot at the start."},

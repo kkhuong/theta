@@ -207,7 +207,7 @@ fn write(a: Args) -> Result<Output, String> {
     let mut returned = String::new();
     // Every file has its own generator and its hand numbers follow from its position, so files
     // can be played and written on several threads; they go into the archive in their order.
-    let threads = crate::linestats::thread_count(a.threads) as u64;
+    let threads = theta_study::linestats::thread_count(a.threads) as u64;
     let first = SelfPlay::from_node(&solver, Rng::new([1, 2, 3, 4]), start, board.as_deref(), &mut buckets)?;
     let first_hand = writer.next_hand;
     let hands_of = |file: u64| if file == files && a.hands % a.batch_size != 0 { a.hands % a.batch_size } else { a.batch_size };

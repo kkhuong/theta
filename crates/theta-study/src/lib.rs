@@ -1,7 +1,39 @@
 //! theta-study: the study services (layer 3, docs/ARCHITECTURE.md; refactor phase 4 moved them out of
-//! theta-api). They depend on the engines, the compatibility crates and theta-runtime, never on theta-api or
-//! theta-play; theta-api's operations name them, give the schemas and wrap their results.
+//! theta-api). They depend on the engines, the compatibility crates, theta-library and theta-runtime, never on
+//! theta-api or theta-play; theta-api's operations name them, list their schemas and wrap their results. The
+//! postflop solves they study run on the API's postflop sessions, through [`host`].
 //!
+//! - [`postflop`]: hand categories, the node study, the quiz and flop reports (sets, by class, compare,
+//!   standard sizes, villain model); [`report_summary`] (In short), [`flopsets`] (the flop subsets),
+//!   [`best_size`], [`turn_cards`], [`report_queue`] (the queue runner);
+//! - [`myhands`]: My Hands, the review of the hero's imported hands;
+//! - [`linestats`]: line stats of a saved Monte Carlo hand (the sampling, its sessions and text);
+//! - [`models`]: player models (profiles, presets, raise corrections, the VAULT builder, models on preflop
+//!   seats, play as model postflop);
 //! - [`review`]: the review of imported hands against push/fold Nash ranges (HRC's Quick Analyze).
 
+pub mod best_size;
+pub mod flopsets;
+pub mod host;
+pub mod linestats;
+pub mod models;
+pub mod myhands;
+pub mod postflop;
+pub mod report_queue;
+pub mod report_summary;
 pub mod review;
+pub mod turn_cards;
+
+use serde_json::Value;
+
+/// What a study service returns for an operation: the JSON for programs and a rendering for people.
+#[derive(Debug, Clone)]
+pub struct Output {
+    pub json: Value,
+    pub text: String,
+}
+
+/// An operation's arguments into their type (`invalid arguments: ...` as theta-api says it).
+pub(crate) fn parse<T: serde::de::DeserializeOwned>(args: &Value) -> Result<T, String> {
+    T::deserialize(args).map_err(|e| format!("invalid arguments: {e}"))
+}

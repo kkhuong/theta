@@ -64,7 +64,8 @@ equity-realization ("EQR") preflop models work:
    covers more of the 44; `smooth` shrinks each solved table toward a least-squares fit on hand features (`smooth`,
    `features`: equity against the opponent's range, pair, suited, ranks, gap); the round line reports how far the
    tables and the ends' frequencies still move (convergence). Each round's solved spots are cached (`cache_dir`,
-   default `~/.cache/theta/realize`, keyed by the hand, tree, equity model and settings: `key_of`, `cache_path`): a
+   default `realize` in theta's cache directory (`theta_runtime::cache::realize_dir`, which moves the tables of the
+   older `~/.cache/theta/realize` there on first use), keyed by the hand, tree, equity model and settings: `key_of`, `cache_path`): a
    repeat run reads them and samples only the final round.
 6. `realize::leafnet`: learned flop values (`postflop: {"type": "leafnet"}`), a small MLP ensemble trained on exact
    single-flop solves that values every heads-up end instantly ([docs/reference/leafnet.md](../../docs/reference/leafnet.md);

@@ -67,7 +67,7 @@ pub const KNOBS: &[Knob] = &[
     Knob { name: "threads.multiway", env: &["THETA_THREADS_MULTIWAY", "THETA_THREADS"], default: "every core",
            what: "rayon threads of the 3-way postflop solver", neutral: DETERMINISTIC_THREADS },
     Knob { name: "threads.realize", env: &["THETA_THREADS_REALIZE", "THETA_THREADS"], default: "every core",
-           what: "threads of the flop solves of equity realization (theta-realize)",
+           what: "threads of the flop solves of equity realization",
            neutral: "each flop is solved on its own and collected in order" },
     Knob { name: "mc.deal_batch", env: &["THETA_MC_DEAL_BATCH"], default: "1024",
            what: "deals a Monte Carlo thread takes from the shared counter at a time",

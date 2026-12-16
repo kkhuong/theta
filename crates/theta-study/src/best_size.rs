@@ -8,7 +8,7 @@
 //! solves cannot tell them apart. With `refine`, each flop is solved again at the sizes halfway to
 //! the best size's neighbours.
 
-use crate::control::{self, Control};
+use theta_runtime::control::{self, Control};
 use crate::Output;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -32,7 +32,7 @@ struct Args {
     threads: Option<u64>,
 }
 
-pub(crate) fn schema() -> Value {
+pub fn schema() -> Value {
     json!({
         "type": "object", "additionalProperties": false, "required": ["spot"],
         "properties": {
@@ -85,8 +85,8 @@ fn run_size(a: &Args, flops: &Value, size: f64, label: &str) -> Result<Vec<(Stri
         }),
     });
     let r = match inner {
-        Some(c) => control::under(c, || crate::postflop_study::report(&args))?,
-        None => crate::postflop_study::report(&args)?,
+        Some(c) => control::under(c, || crate::postflop::report(&args))?,
+        None => crate::postflop::report(&args)?,
     };
     let side = if player == "oop" { "oop" } else { "ip" };
     Ok(r.json["flops"]
@@ -104,7 +104,7 @@ fn run_size(a: &Args, flops: &Value, size: f64, label: &str) -> Result<Vec<(Stri
         .collect())
 }
 
-pub(crate) fn run(args: &Value) -> Result<Output, String> {
+pub fn run(args: &Value) -> Result<Output, String> {
     let a: Args = crate::parse(args)?;
     let mut sizes = a.sizes.clone().unwrap_or_else(|| vec![25.0, 33.0, 50.0, 75.0, 125.0]);
     sizes.retain(|s| *s > 0.0);

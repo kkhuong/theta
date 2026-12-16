@@ -91,7 +91,7 @@ pub fn default_dir() -> Option<PathBuf> {
 
 /// Whether `THETA_CACHE` turns the cache off (`off`, `0`, `false`, `no`).
 pub fn disabled_by_env() -> bool {
-    std::env::var("THETA_CACHE").is_ok_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "off" | "0" | "false" | "no"))
+    theta_runtime::cache::disabled_by_env()
 }
 
 /// The running program: its size and modification time (nanoseconds), once per process.

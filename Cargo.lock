@@ -1150,6 +1150,7 @@ dependencies = [
  "serde",
  "serde_json",
  "theta-history",
+ "theta-library",
  "theta-postflop",
  "theta-preflop",
  "theta-runtime",

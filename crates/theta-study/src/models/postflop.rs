@@ -1,4 +1,4 @@
-//! Play as model: a player model's postflop tendencies locked onto every decision of one player
+//! Play as model (the fitting; theta-api's `postflop_play_as_model` runs it on an open spot): a player model's postflop tendencies locked onto every decision of one player
 //! of a solved heads-up spot (theta's kernel), after GTOpen's "Play as model"
 //! (github.com/MatthewPDingle/GTOpen, Apache-2.0; docs/using_gtopen.md; ideas only).
 //!
@@ -16,52 +16,13 @@
 //! does not raise likewise. A decision the model has no number for stays free (it adapts).
 //! The hands of the solved strategy keep their order, and the locks are suit-symmetric.
 
-use super::{get, results_json, run_solver};
-use crate::models::{resolve, value};
+use super::value;
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
-use std::sync::{Mutex, OnceLock};
+use theta_postflop::Game;
 
-/// What is on each spot: handle -> the model lock.
-fn registry() -> &'static Mutex<HashMap<String, Value>> {
-    static R: OnceLock<Mutex<HashMap<String, Value>>> = OnceLock::new();
-    R.get_or_init(Default::default)
-}
-
-/// The model chip of a spot for `postflop_locks` (null when none).
-pub(crate) fn chip(handle: &str) -> Value {
-    registry().lock().unwrap().get(handle).cloned().unwrap_or(Value::Null)
-}
-
-/// The player (0 OOP, 1 IP) a model is locked onto, if any.
-pub(crate) fn player(handle: &str) -> Option<usize> {
-    registry().lock().unwrap().get(handle).and_then(|v| v["player_index"].as_u64()).map(|p| p as usize)
-}
-
-pub(crate) fn forget(handle: &str) {
-    registry().lock().unwrap().remove(handle);
-}
-
-pub(crate) fn schema() -> Value {
-    json!({
-        "type": "object", "additionalProperties": false, "required": ["handle"],
-        "properties": {
-            "handle": {"type": "string", "description": "A spot from postflop_solve or postflop_load (theta's kernel)."},
-            "model": {"type": ["string", "object"], "description": "A model name (model_list) or a profile."},
-            "player": {"type": "string", "enum": ["oop", "ip"], "description": "Who plays as the model."},
-            "aggressor": {"type": "string", "enum": ["oop", "ip", "none"], "default": "none",
-                          "description": "Who made the last raise before the spot's first street (the preflop raiser): his first bet there is a c-bet, the other's a lead. none: every first bet is a stab."},
-            "streets": {"type": "array", "items": {"type": "string", "enum": ["flop", "turn", "river"]}, "description": "Only these streets (default: all)."},
-            "off": {"type": "boolean", "default": false, "description": "Remove the model's locks (the player's own node locks stay)."},
-            "accuracy": {"type": "number", "default": 0.5, "description": "Solve again until exploitability is at most this % of the pot."},
-            "max_iterations": {"type": "integer", "default": 1000, "description": "0: lock only, solve later (postflop_resolve)."},
-            "check_every": {"type": "integer"},
-            "dir": {"type": "string", "description": "The models folder."},
-        }
-    })
-}
-
-fn player_index(s: &str) -> Result<usize, String> {
+/// "oop" -> 0, "ip" -> 1.
+pub fn player_index(s: &str) -> Result<usize, String> {
     match s.to_ascii_lowercase().as_str() {
         "oop" | "0" => Ok(0),
         "ip" | "1" => Ok(1),
@@ -180,39 +141,19 @@ fn fit(avg: &[f32], reach: &[f32], nh: usize, groups: &[u8], t_agg: Option<f64>,
     out
 }
 
-pub(crate) fn run(args: &Value) -> Result<Output, String> {
-    crate::models::only(args, &["handle", "model", "player", "aggressor", "streets", "off", "accuracy", "max_iterations", "check_every", "dir"])?;
-    let handle = args["handle"].as_str().ok_or("missing field `handle`")?.to_string();
-    let spot = get(&handle)?;
-    let mut spot = spot.lock().unwrap();
-    if !spot.fast {
-        return Err("play as model needs a spot solved with theta's kernel (algorithm \"theta\", the default)".into());
-    }
-    let max_iterations = args.get("max_iterations").and_then(Value::as_u64).unwrap_or(1000);
-    let accuracy = args.get("accuracy").and_then(Value::as_f64).unwrap_or(0.5);
-    let check_every = args.get("check_every").and_then(Value::as_u64);
-    let user_locks = spot.locked.clone();
-    if args.get("off").and_then(Value::as_bool).unwrap_or(false) {
-        let p = match args.get("player").and_then(Value::as_str) {
-            Some(s) => player_index(s)?,
-            None => player(&handle).ok_or("no model is on this spot")?,
-        };
-        let removed = spot.engine.with_game(|g| g.unlock_player(p, &|path: &str| user_locks.iter().any(|l| l == path)))?;
-        forget(&handle);
-        let run = run_solver(&mut spot, accuracy, max_iterations, check_every, Some(&handle))?;
-        return Ok(Output { text: format!("model off: {removed} decisions unlocked"), json: json!({"handle": handle, "removed": removed, "run": run, "results": results_json(&spot)}) });
-    }
-    let profile = resolve(args.get("model").ok_or("model: a name or a profile")?, args.get("dir").and_then(Value::as_str))?;
-    let p = player_index(args.get("player").and_then(Value::as_str).ok_or("player: oop or ip")?)?;
-    let aggressor = match args.get("aggressor").and_then(Value::as_str).unwrap_or("none") {
-        "none" => None,
-        s => Some(player_index(s)?),
-    };
-    let streets: Option<Vec<String>> = args.get("streets").and_then(|v| serde_json::from_value(v.clone()).ok());
-    if let Some(old) = player(&handle) {
-        spot.engine.with_game(|g| g.unlock_player(old, &|path: &str| user_locks.iter().any(|l| l == path)))?;
-    }
-    let first_street = spot.board.len() / 2;
+/// Locks `profile`'s postflop tendencies onto every decision of player `p` (0 OOP, 1 IP) of `game` (theta's
+/// kernel), each node fitted from the solved strategy, except the paths `keep` names (the user's own locks).
+/// `aggressor`: who made the last raise before the spot's first street (`first_street`: the board's cards
+/// at the root); `streets`: only these. Returns the model's description (`postflop_locks`' `model`).
+pub fn lock_model(
+    game: &mut Game,
+    p: usize,
+    profile: &Value,
+    aggressor: Option<usize>,
+    streets: Option<&[String]>,
+    first_street: usize,
+    keep: &dyn Fn(&str) -> bool,
+) -> Result<Value, String> {
     let post = profile["postflop"].clone();
     let mut by_kind: HashMap<&'static str, usize> = HashMap::new();
     let mut free = 0usize;
@@ -220,7 +161,7 @@ pub(crate) fn run(args: &Value) -> Result<Output, String> {
     let locked = {
         let mut f = |n: &theta_postflop::solver::model_lock::ModelNode, avg: &[f32], reach: &[f32]| -> Option<Vec<f32>> {
             let street = street_name(n.board_len);
-            if streets.as_ref().is_some_and(|s| !s.iter().any(|x| x == street)) {
+            if streets.is_some_and(|s| !s.iter().any(|x| x == street)) {
                 return None;
             }
             let kind = kind_of(n.player, n.board_len, n.line, first_street, aggressor);
@@ -254,37 +195,17 @@ pub(crate) fn run(args: &Value) -> Result<Output, String> {
             *by_kind.entry(match kind { "vs_bet" => "facing a bet", "vs_raise" => "facing a raise", k => k }).or_default() += 1;
             Some(fit(avg, reach, nh, &groups, t_agg.map(|x| x.0), t_fold.map(|x| x.0), size))
         };
-        spot.engine.with_game(|g| g.lock_player_with(p, &|path: &str| user_locks.iter().any(|l| l == path), &mut f))??
+        game.lock_player_with(p, keep, &mut f)?
     };
     let who = if p == 0 { "OOP" } else { "IP" };
     let info = json!({"player": who, "player_index": p, "model": profile["name"], "kind": profile["kind"], "decisions": locked.len(), "free": free,
                       "aggressor": aggressor.map(|a| if a == 0 { "OOP" } else { "IP" }), "by_kind": by_kind, "evidence": evidence});
-    registry().lock().unwrap().insert(handle.clone(), info.clone());
-    let run = if max_iterations > 0 { run_solver(&mut spot, accuracy, max_iterations, check_every, Some(&handle))? } else { Value::Null };
-    let text = format!("{who} plays as {}: {} decisions locked, {} left free (no number){}", profile["name"].as_str().unwrap_or("model"), locked.len(), free,
-                       if max_iterations > 0 { "; solved again" } else { "; not solved yet (postflop_resolve)" });
-    Ok(Output { json: json!({"handle": handle, "model": info, "run": run, "results": results_json(&spot)}), text })
+    Ok(info)
 }
 
-use crate::Output;
-
-/// For the reports' `villain_model` ({model, player, aggressor, trust, dir}): the model on the
-/// flop's solved spot, solved again, and at trust below 1 trust the read for the other player.
-pub(crate) fn for_report(handle: &str, v: &Value, accuracy: f64, max_iterations: u64) -> Result<Value, String> {
-    let mut a = json!({"handle": handle, "model": v.get("model").cloned().ok_or("villain_model.model")?,
-                       "player": v.get("player").cloned().unwrap_or(json!("ip")), "aggressor": v.get("aggressor").cloned().unwrap_or(json!("none")),
-                       "accuracy": accuracy, "max_iterations": max_iterations});
-    if let Some(d) = v.get("dir") {
-        a["dir"] = d.clone();
-    }
-    let r = run(&a)?.json;
-    let mut out = json!({"model": r["model"]});
-    if let Some(t) = v.get("trust").and_then(Value::as_f64).filter(|t| *t < 1.0) {
-        let hero = if r["model"]["player_index"] == 0 { "ip" } else { "oop" };
-        let tr = crate::call("postflop_trust", &json!({"handle": handle, "trust": t, "hero": hero, "accuracy": accuracy, "max_iterations": max_iterations}))?.json;
-        out["trust"] = tr["points"].get(0).cloned().unwrap_or(Value::Null);
-    }
-    Ok(out)
+/// Removes the model's locks of player `p` (the paths `keep` names stay); how many decisions were unlocked.
+pub fn unlock_model(game: &mut Game, p: usize, keep: &dyn Fn(&str) -> bool) -> usize {
+    game.unlock_player(p, keep)
 }
 
 #[cfg(test)]
@@ -326,55 +247,5 @@ mod tests {
         for h in 0..nh {
             assert!(((0..3).map(|i| out[i * nh + h]).sum::<f32>() - 1.0).abs() < 1e-5);
         }
-    }
-
-    #[test]
-    fn report_against_a_player_model() {
-        let spot = json!({"pot": 10, "stack": 10, "oop_range": "AA,KK,76s", "ip_range": "QQ,JJ,AK",
-                          "bets": {"flop": {"bet": "50", "raise": ""}, "turn": {"bet": "", "raise": ""}, "river": {"bet": "", "raise": ""}},
-                          "accuracy": 5, "max_iterations": 60, "threads": 2});
-        let model = json!({"name": "always bets", "postflop": {"any": {"stab": 1.0, "cbet": 1.0, "lead": 1.0}}});
-        let plain = crate::call("postflop_report", &json!({"spot": spot, "flops": ["Kh7d2c"]})).unwrap().json;
-        let r = crate::call("postflop_report", &json!({"spot": spot, "flops": ["Kh7d2c"], "villain_model": {"model": model, "player": "ip"}})).unwrap().json;
-        let row = &r["flops"][0];
-        assert_eq!(row["villain_model"]["model"]["player"], "IP");
-        let bet = |row: &Value| row["ip"]["actions_after_check"].as_array().unwrap().iter().filter(|a| a["key"].as_str().unwrap().starts_with("bet") || a["key"] == "allin").map(|a| a["frequency"].as_f64().unwrap()).sum::<f64>();
-        assert!((bet(row) - 1.0).abs() < 1e-3, "IP bets always after a check: {}", row["ip"]);
-        assert!(bet(&plain["flops"][0]) < 0.999, "the plain report is not the model");
-        assert_eq!(r["villain_model"]["player"], "ip");
-    }
-
-    fn river_spot(handle: &str) {
-        crate::call("postflop_solve", &json!({
-            "handle": handle, "board": "Ks9d5c2h2d", "pot": 20, "stack": 40,
-            "oop_range": "AA-22,AK-A8,KQ-K9,QJ,JT,T9,98", "ip_range": "AA-22,AK-A8,KQ-KT,QJ,JT,T9,87s",
-            "bets": {"river": {"bet": "50,100", "raise": "100"}}, "cap": 2, "accuracy": 0.2, "max_iterations": 400,
-        })).unwrap();
-    }
-
-    #[test]
-    fn play_as_model_locks_and_trust_reads_it() {
-        let h = "model-test-river";
-        river_spot(h);
-        let profile = json!({"postflop": {"any": {"stab": 0.9, "cbet": 0.9, "lead": 0.9, "fold_to_bet": 0.2, "raise_vs_bet": 0.0, "bet_size_pct": 100}}});
-        let r = crate::call("postflop_play_as_model", &json!({"handle": h, "model": profile, "player": "ip", "max_iterations": 400, "accuracy": 0.2})).unwrap().json;
-        assert!(r["model"]["decisions"].as_u64().unwrap() >= 2, "{r}");
-        // IP's decision after a check: bets 90 % of his range, all on the pot-size bet.
-        let n = crate::call("postflop_node", &json!({"handle": h, "line": "c"})).unwrap().json;
-        let freq = |label: &str| n["actions"].as_array().unwrap().iter().find(|a| a["label"].as_str().unwrap().starts_with(label)).map(|a| a["frequency"].as_f64().unwrap()).unwrap_or(0.0);
-        assert!((freq("Bet 20") - 0.9).abs() < 0.01, "{n}");
-        assert!(freq("Bet 10") < 1e-6);
-        // The locks list carries the model; trust the read takes it as the read.
-        let l = crate::call("postflop_locks", &json!({"handle": h})).unwrap().json;
-        assert_eq!(l["model"]["player"], "IP");
-        let locked_ev = r["results"]["game_value"]["oop"].as_f64().unwrap();
-        let t1 = crate::call("postflop_trust", &json!({"handle": h, "trust": 1.0, "max_iterations": 400, "accuracy": 0.2})).unwrap().json;
-        assert_eq!(t1["hero"], "OOP");
-        let p1 = &t1["points"][0];
-        assert!((p1["ev_vs_read"].as_f64().unwrap() - locked_ev).abs() < 0.05, "trust 1 = the locked solve: {p1} vs {locked_ev}");
-        // Off: the spot is free again.
-        crate::call("postflop_play_as_model", &json!({"handle": h, "off": true, "max_iterations": 0})).unwrap();
-        assert!(crate::call("postflop_locks", &json!({"handle": h})).unwrap().json["model"].is_null());
-        crate::call("postflop_close", &json!({"handle": h})).unwrap();
     }
 }

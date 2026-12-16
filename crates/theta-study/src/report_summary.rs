@@ -18,10 +18,10 @@
 use serde_json::{json, Value};
 
 /// A kind of flop needs this many flops in the report to be named.
-pub(crate) const MIN_FLOPS: usize = 3;
+pub const MIN_FLOPS: usize = 3;
 
 /// "bet 75" -> "b75", "raise 100" -> "r100", "allin" -> "all-in", others as they are.
-pub(crate) fn size_name(key: &str) -> String {
+pub fn size_name(key: &str) -> String {
     if let Some(x) = key.strip_prefix("bet ") {
         format!("b{x}")
     } else if let Some(x) = key.strip_prefix("raise ") {
@@ -271,7 +271,7 @@ fn noun(key: &str) -> String {
 }
 
 /// The "In short" block of a report (the aggregate of `postflop_report`, with `spot`).
-pub(crate) fn in_short(report: &Value) -> Value {
+pub fn in_short(report: &Value) -> Value {
     json!({
         "oop": side_summary(report, "oop"),
         "ip_after_check": side_summary(report, "ip_after_check"),
@@ -280,7 +280,7 @@ pub(crate) fn in_short(report: &Value) -> Value {
 }
 
 /// The block as text, one line each.
-pub(crate) fn text(v: &Value) -> String {
+pub fn text(v: &Value) -> String {
     let mut s = String::from("In short:\n");
     for side in ["oop", "ip_after_check"] {
         for l in v[side]["lines"].as_array().into_iter().flatten() {

@@ -20,7 +20,7 @@ const RANKS: &str = "23456789TJQKA";
 const SUITS: &str = "cdhs";
 
 /// The groups, in display order.
-pub(crate) const GROUPS: [(&str, &str); 6] = [
+pub const GROUPS: [(&str, &str); 6] = [
     ("overcard", "Overcard"),
     ("pairs_top", "Pairs the top card"),
     ("pairs_lower", "Pairs a lower card"),
@@ -35,7 +35,7 @@ fn card_of(t: &str) -> Option<u8> {
     if c.len() != 2 {
         return None;
     }
-    crate::postflop_study::card_index(c[0], c[1])
+    crate::postflop::card_index(c[0], c[1])
 }
 
 fn card_name(c: u8) -> String {
@@ -56,7 +56,7 @@ fn windows(ranks: &[u8]) -> Vec<u8> {
 
 /// The groups of a turn card on a flop (cards as 4 * rank + suit). Never empty: a card in no
 /// other group is a blank.
-pub(crate) fn classify(flop: &[u8], turn: u8) -> Vec<&'static str> {
+pub fn classify(flop: &[u8], turn: u8) -> Vec<&'static str> {
     let rank = turn / 4;
     let ranks: Vec<u8> = flop.iter().map(|c| c / 4).collect();
     let top = *ranks.iter().max().unwrap();
@@ -102,7 +102,7 @@ struct Args {
     after: String,
 }
 
-pub(crate) fn schema() -> Value {
+pub fn schema() -> Value {
     json!({
         "type": "object", "additionalProperties": false, "required": ["line"],
         "properties": {
@@ -122,7 +122,7 @@ fn node(a: &Args, line: &str) -> Result<Value, String> {
     if let Some(f) = &a.file {
         q["file"] = json!(f);
     }
-    crate::postflop::node(&q).map(|o| o.json)
+    crate::host::postflop("postflop_node", &q).map(|o| o.json)
 }
 
 fn join(parts: &[&str]) -> String {
@@ -133,7 +133,7 @@ fn r4(x: f64) -> Value {
     if x.is_finite() { json!((x * 1e4).round() / 1e4) } else { Value::Null }
 }
 
-pub(crate) fn run(args: &Value) -> Result<Output, String> {
+pub fn run(args: &Value) -> Result<Output, String> {
     let a: Args = crate::parse(args)?;
     if a.handle.is_none() && a.file.is_none() {
         return Err("give handle (a solved spot) or file".into());
@@ -143,7 +143,7 @@ pub(crate) fn run(args: &Value) -> Result<Output, String> {
         return Err(format!("the line \"{}\" does not end where the turn is dealt (it is a {} node)", a.line, chance["type"].as_str().unwrap_or("?")));
     }
     let board_text = chance["board"].as_str().unwrap_or("").to_string();
-    let flop = crate::postflop_study::board_arg(&board_text)?;
+    let flop = crate::postflop::board_arg(&board_text)?;
     if flop.len() != 3 {
         return Err(format!("the turn-card view reads the turn: the board here is {board_text}"));
     }
@@ -245,7 +245,7 @@ fn action_key(x: &Value) -> String {
 /// The groups of every turn card of a flop, by name.
 #[cfg(test)]
 fn classify_all(flop: &str) -> Result<Vec<(String, Vec<&'static str>)>, String> {
-    let f = crate::postflop_study::board_arg(flop)?;
+    let f = crate::postflop::board_arg(flop)?;
     Ok((0u8..52).filter(|c| !f.contains(c)).map(|c| (card_name(c), classify(&f, c))).collect())
 }
 
@@ -259,7 +259,7 @@ mod tests {
     use super::*;
 
     fn groups(flop: &str, turn: &str) -> Vec<&'static str> {
-        let f = crate::postflop_study::board_arg(flop).unwrap();
+        let f = crate::postflop::board_arg(flop).unwrap();
         classify(&f, card(turn))
     }
 
@@ -354,35 +354,5 @@ mod tests {
         assert_eq!(groups("KsQdJc", "Th"), vec!["straight"]);
         assert_eq!(groups("KsQdJc", "Ah"), vec!["overcard"], "no new window: TJQKA held three already");
         assert_eq!(groups("KsQdJc", "9h"), vec!["straight"], "8..Q holds 9 J Q: new");
-    }
-
-    #[test]
-    fn operation_groups_a_solved_flop() {
-        let r = crate::call(
-            "postflop_solve",
-            &json!({"board": "9h8h4c", "pot": 10, "stack": 20, "oop_range": "AA,KK,99,88,44,AhKh,QhJh,T7s,65s", "ip_range": "AA,QQ,TT,AK,JTs,76s",
-                    "bets": {"flop": {"bet": "50", "raise": ""}, "turn": {"bet": "75", "raise": ""}, "river": {"bet": "75", "raise": ""}},
-                    "accuracy": 5, "max_iterations": 30}),
-        )
-        .unwrap();
-        let h = r.json["handle"].as_str().unwrap().to_string();
-        let v = crate::call("postflop_turn_cards", &json!({"handle": h, "line": "check, check"})).unwrap().json;
-        assert_eq!(v["player"], "OOP");
-        let cards = v["cards"].as_array().unwrap();
-        assert_eq!(cards.len(), 49);
-        assert!(cards.iter().all(|c| c.get("actions").is_some()), "every turn card is read (isomorphic twins too)");
-        let g = |name: &str| v["groups"].as_array().unwrap().iter().find(|x| x["group"] == name).cloned().unwrap();
-        assert_eq!(g("flush")["cards"], 11);
-        assert_eq!(g("overcard")["cards"], 20);
-        assert_eq!(g("straight")["cards"], 24);
-        for grp in v["groups"].as_array().unwrap() {
-            let t: f64 = grp["actions"].as_array().unwrap().iter().map(|a| a["frequency"].as_f64().unwrap()).sum();
-            assert!((t - 1.0).abs() < 1e-3, "{grp}");
-        }
-        // The reply to a turn bet: IP acts.
-        let v2 = crate::call("postflop_turn_cards", &json!({"handle": h, "line": "check, check", "after": "bet 75"})).unwrap().json;
-        assert_eq!(v2["player"], "IP");
-        assert!(crate::call("postflop_turn_cards", &json!({"handle": h, "line": "check"})).is_err(), "not where the turn is dealt");
-        crate::call("postflop_close", &json!({"handle": h})).unwrap();
     }
 }

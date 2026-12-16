@@ -14,10 +14,8 @@ mod archive;
 mod bunching;
 pub mod cache;
 mod convert;
-mod flopsets;
-mod myhands;
 pub mod models;
-mod best_size;
+mod study_host;
 pub mod cash;
 pub mod control;
 mod gui;
@@ -29,17 +27,13 @@ mod nash;
 pub mod play;
 pub mod postflop;
 mod postflop_bunching;
-mod postflop_study;
 mod rangeev;
-mod report_queue;
-mod report_summary;
 mod review;
 mod selfplay;
 pub mod reference;
 mod tools;
 mod tracker;
 pub mod tune;
-mod turn_cards;
 mod viewed;
 
 pub use nash::live;
@@ -52,6 +46,18 @@ pub use nash::realize_solve_flop;
 pub struct Output {
     pub json: Value,
     pub text: String,
+}
+
+impl From<theta_study::Output> for Output {
+    fn from(o: theta_study::Output) -> Self {
+        Output { json: o.json, text: o.text }
+    }
+}
+
+impl From<Output> for theta_study::Output {
+    fn from(o: Output) -> Self {
+        theta_study::Output { json: o.json, text: o.text }
+    }
 }
 
 /// Description of one operation, enough to list it as a tool.
@@ -224,14 +230,14 @@ pub fn operations() -> Vec<Operation> {
                           is taken, every player's result after it (mean, extremes, deviation), and statistics of the \
                           lines played: PFR, VPIP, WTSD, aggression, c-bet, fold to c-bet, check-raise, donk and probe \
                           frequencies per street, as HRC defines them.",
-            input_schema: linestats::schema(),
+            input_schema: theta_study::linestats::schema(),
         },
         Operation {
             name: "line_stats_control",
             description: "Pauses, resumes or stops a running line_stats that was started with a session name: paused, it \
                           keeps everything sampled and shows it; resumed, it goes on adding hands (HRC's \"Pause Sampling\" \
                           and \"Resume Sampling\").",
-            input_schema: linestats::control_schema(),
+            input_schema: theta_study::linestats::control_schema(),
         },
         Operation {
             name: "bunching",
@@ -320,7 +326,7 @@ pub fn operations() -> Vec<Operation> {
         },
         Operation {
             name: "postflop_solve_multiway",
-            description: "Solve a 3-way (up to 4-way) postflop spot with exact cards (theta-multiway, DCFR): side pots, \
+            description: "Solve a 3-way (up to 4-way) postflop spot with exact cards (theta's 3-player postflop mode, DCFR): side pots, \
                           rake, live bet caps (or a cash preset), chip EV or nash's equity models (ICM, MTT ICM, FGS, \
                           bounties), node locks, estimate_only first. Returns each player's EV and best-response gain \
                           and the first street's strategies. Multiplayer CFR has no equilibrium guarantee: the gains say \
@@ -414,7 +420,7 @@ fn postflop_study_operations() -> Vec<Operation> {
                           two pair, overpair, top pair by kicker, middle and weak pairs, ace high, ...) and draws (flush \
                           draw, nut flush draw, open-ended, gutshot, combo draw, backdoor flush, overcards); with a range, \
                           its breakdown by category (combos and share).",
-            input_schema: postflop_study::categories_schema(),
+            input_schema: theta_study::postflop::categories_schema(),
         },
         Operation {
             name: "postflop_study",
@@ -423,7 +429,7 @@ fn postflop_study_operations() -> Vec<Operation> {
                           equity buckets (strong/good/weak/trash, thresholds configurable) and hand categories with each \
                           one's share, equity and EV and how often the player to act takes each action there, range and \
                           nut advantage, and a short summary in words.",
-            input_schema: postflop_study::study_schema(),
+            input_schema: theta_study::postflop::study_schema(),
         },
         Operation {
             name: "postflop_quiz",
@@ -431,7 +437,7 @@ fn postflop_study_operations() -> Vec<Operation> {
                           spot (by its weight; seed to repeat), and with action grade the choice: the solver's frequency \
                           for it, its EV loss against the best action, the whole mix, and a verdict (best, good, ok, \
                           close, mistake).",
-            input_schema: postflop_study::quiz_schema(),
+            input_schema: theta_study::postflop::quiz_schema(),
         },
         Operation {
             name: "postflop_report",
@@ -441,7 +447,7 @@ fn postflop_study_operations() -> Vec<Operation> {
                           flop, overall and by texture (high card, paired, suits, connected). Run it as a job (progress \
                           per flop with the partial table); estimate_only first gives the time; reports are cached in \
                           memory.",
-            input_schema: postflop_study::report_schema(),
+            input_schema: theta_study::postflop::report_schema(),
         },
         Operation {
             name: "my_hands",
@@ -451,7 +457,7 @@ fn postflop_study_operations() -> Vec<Operation> {
                           Returns every graded decision, the mistakes worst first with their bb cost, leaks by street, spot, \
                           line, hand class and position, the hero's stats beside the solve's on the same decisions, the \
                           loss by day and each hand's replay data. Run it as a job.",
-            input_schema: myhands::schema(),
+            input_schema: theta_study::myhands::schema(),
         },
         Operation {
             name: "postflop_best_size",
@@ -460,7 +466,7 @@ fn postflop_study_operations() -> Vec<Operation> {
                           flop report. Per flop the best size and the tie band (sizes within the two solves' combined \
                           exploitability: the solves cannot separate them); the best-size mix and the EV lost by always \
                           using one size. refine adds the sizes halfway to the best size's neighbours. Run it as a job.",
-            input_schema: best_size::schema(),
+            input_schema: theta_study::best_size::schema(),
         },
         Operation {
             name: "report_queue",
@@ -470,7 +476,7 @@ fn postflop_study_operations() -> Vec<Operation> {
                           estimate: \"Takes about\" (the pace of the newest report of the same spot times the flops asked for) \
                           or \"Takes roughly\" (any spot's pace); nothing before the first report. The waiting reports and the \
                           paces are kept in report_queue.json in the solve cache's directory.",
-            input_schema: report_queue::schema(),
+            input_schema: theta_study::report_queue::schema(),
         },
         Operation {
             name: "preflop_memory",
@@ -487,7 +493,7 @@ fn postflop_study_operations() -> Vec<Operation> {
                           straight card (a straight becomes possible) or a blank (a card can be in two groups); per group the \
                           actor's action frequencies (weighted by the actor's combos after each card), EV and equity, and every \
                           card's own numbers. line: the flop actions up to the turn card; after: turn actions after the card.",
-            input_schema: turn_cards::schema(),
+            input_schema: theta_study::turn_cards::schema(),
         },
         Operation {
             name: "tune",
@@ -523,6 +529,7 @@ pub fn decode_hand_history(bytes: &[u8]) -> String {
 /// The solving operations go through the solve cache on disk ([`cache`]): a repeated question
 /// is answered from it (`cached: true`); `cache: false` solves again.
 pub fn call(name: &str, args: &Value) -> Result<Output, String> {
+    study_host::install();
     // Player models named in the arguments become their profiles first: an edited model is a new question.
     let args = &models::inline(name, args)?;
     cache::through(name, args, |args| call_uncached(name, args))
@@ -530,6 +537,7 @@ pub fn call(name: &str, args: &Value) -> Result<Output, String> {
 
 /// [`call`] without the solve cache.
 pub fn call_uncached(name: &str, args: &Value) -> Result<Output, String> {
+    study_host::install();
     // First use on this machine (or a new theta): measure the speed settings first.
     tune::ensure(name, args);
     let threads = args.get("threads").and_then(Value::as_u64).unwrap_or(0) as usize;
@@ -567,7 +575,7 @@ fn call_op(name: &str, args: &Value) -> Result<Output, String> {
         "review_hands" => review::run(parse(args)?),
         "hand_histories" => selfplay::run(parse(args)?),
         "line_stats" => linestats::run(parse(args)?),
-        "line_stats_control" => linestats::control(parse(args)?),
+        "line_stats_control" => parse(args).and_then(theta_study::linestats::control).map(Output::from),
         "tracker_import" => tracker::run(parse(args)?),
         "pio_export" => tools::pio_export(parse(args)?),
         "bunching" => bunching::run(parse(args)?),
@@ -584,15 +592,15 @@ fn call_op(name: &str, args: &Value) -> Result<Output, String> {
         "gtow_range" => gtow::run(args),
         "postflop_solve_multiway" => postflop::multiway(args),
         "postflop_load_multiway" => postflop::multiway_load(args),
-        "hand_categories" => postflop_study::hand_categories(args),
-        "postflop_study" => postflop_study::study(args),
-        "postflop_quiz" => postflop_study::quiz(args),
-        "postflop_report" => postflop_study::report(args),
-        "postflop_best_size" => best_size::run(args),
-        "report_queue" => report_queue::run(args),
-        "postflop_turn_cards" => turn_cards::run(args),
+        "hand_categories" => theta_study::postflop::hand_categories(args).map(Output::from),
+        "postflop_study" => theta_study::postflop::study(args).map(Output::from),
+        "postflop_quiz" => theta_study::postflop::quiz(args).map(Output::from),
+        "postflop_report" => theta_study::postflop::report(args).map(Output::from),
+        "postflop_best_size" => theta_study::best_size::run(args).map(Output::from),
+        "report_queue" => theta_study::report_queue::run(args).map(Output::from),
+        "postflop_turn_cards" => theta_study::turn_cards::run(args).map(Output::from),
         "preflop_memory" => nash::preview::memory_run(args),
-        "my_hands" => myhands::run(args),
+        "my_hands" => theta_study::myhands::run(args).map(Output::from),
         "tune" => tune::run(args),
         "play_new" => play::play_new(args),
         "play_act" => play::play_act(args),

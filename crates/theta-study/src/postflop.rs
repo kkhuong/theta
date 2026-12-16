@@ -14,13 +14,14 @@
 //!   first actions' frequencies by flop texture. A job with progress; results are cached in
 //!   memory for the server's life.
 
-use crate::control::{self, Control};
+use theta_runtime::control::{self, Control};
 use crate::Output;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, OnceLock};
+use theta_runtime::registry::{self, Limits, Registry};
 use theta_preflop::categories::{self, Category, DRAWS, DRAW_LABELS, GROUPS, MADE, MADE_LABELS};
 
 const N: usize = 1326;
@@ -30,13 +31,13 @@ const SUITS: &str = "cdhs";
 // ---------------------------------------------------------------- helpers
 
 /// A card from its rank and suit characters, either case (theta-cards' rank and suit readers).
-pub(crate) fn card_index(r: char, s: char) -> Option<u8> {
+pub fn card_index(r: char, s: char) -> Option<u8> {
     use theta_preflop::cards::{rank_index, suit_index};
     Some(rank_index(r)? * 4 + suit_index(s.to_ascii_lowercase())?)
 }
 
 /// Cards of a board text ("Kh7d2c", "Kh 7d 2c").
-pub(crate) fn board_arg(text: &str) -> Result<Vec<u8>, String> {
+pub fn board_arg(text: &str) -> Result<Vec<u8>, String> {
     let c: Vec<char> = text.chars().filter(|c| !c.is_whitespace() && *c != ',').collect();
     if c.len() % 2 != 0 || !(6..=10).contains(&c.len()) {
         return Err(format!("a board has 3 to 5 cards: \"{text}\""));
@@ -179,7 +180,7 @@ struct CategoriesArgs {
     combos: bool,
 }
 
-pub(crate) fn categories_schema() -> Value {
+pub fn categories_schema() -> Value {
     json!({
         "type": "object", "additionalProperties": false, "required": ["board"],
         "properties": {
@@ -198,7 +199,7 @@ fn legend() -> Value {
     })
 }
 
-pub(crate) fn hand_categories(args: &Value) -> Result<Output, String> {
+pub fn hand_categories(args: &Value) -> Result<Output, String> {
     let a: CategoriesArgs = crate::parse(args)?;
     let board = board_arg(&a.board)?;
     let cats = categories::categorise_all(&board);
@@ -297,7 +298,7 @@ fn yes() -> bool {
     true
 }
 
-pub(crate) fn study_schema() -> Value {
+pub fn study_schema() -> Value {
     json!({
         "type": "object", "additionalProperties": false, "required": ["line"],
         "properties": {
@@ -344,7 +345,7 @@ fn bucket_names(th: &[f64]) -> Vec<(String, f64, f64)> {
 }
 
 /// Everything study needs from `postflop_node` (with every hand).
-pub(crate) struct NodeData {
+pub struct NodeData {
     pub node: Value,
     pub board: Vec<u8>,
     /// Per action: 1326 frequencies of the player to act (decision nodes).
@@ -353,7 +354,7 @@ pub(crate) struct NodeData {
     pub action_ev: Vec<Vec<f64>>,
 }
 
-pub(crate) fn node_data(handle: &Option<String>, file: &Option<String>, line: &str) -> Result<NodeData, String> {
+pub fn node_data(handle: &Option<String>, file: &Option<String>, line: &str) -> Result<NodeData, String> {
     let mut args = json!({"line": line, "hands": true});
     if let Some(h) = handle {
         args["handle"] = json!(h);
@@ -361,7 +362,7 @@ pub(crate) fn node_data(handle: &Option<String>, file: &Option<String>, line: &s
     if let Some(f) = file {
         args["file"] = json!(f);
     }
-    let node = crate::postflop::node(&args)?.json;
+    let node = crate::host::postflop("postflop_node", &args)?.json;
     if node["type"] == "end" {
         return Err("the hand ends at this node: pick a decision or a card".into());
     }
@@ -383,7 +384,7 @@ fn is_aggressive(a: &Value) -> bool {
     matches!(a["action"].as_str(), Some("bet" | "raise"))
 }
 
-pub(crate) fn study(args: &Value) -> Result<Output, String> {
+pub fn study(args: &Value) -> Result<Output, String> {
     let a: StudyArgs = crate::parse(args)?;
     if a.handle.is_none() && a.file.is_none() {
         return Err("postflop_study needs handle or file".into());
@@ -604,7 +605,7 @@ struct QuizArgs {
     seed: Option<u64>,
 }
 
-pub(crate) fn quiz_schema() -> Value {
+pub fn quiz_schema() -> Value {
     json!({
         "type": "object", "additionalProperties": false, "required": ["line"],
         "properties": {
@@ -655,7 +656,7 @@ fn action_index(actions: &[Value], v: &Value) -> Result<usize, String> {
         .ok_or_else(|| format!("no action \"{s}\" here; the actions: {}", actions.iter().filter_map(|a| a["label"].as_str()).collect::<Vec<_>>().join(", ")))
 }
 
-pub(crate) fn quiz(args: &Value) -> Result<Output, String> {
+pub fn quiz(args: &Value) -> Result<Output, String> {
     let a: QuizArgs = crate::parse(args)?;
     let d = node_data(&a.handle, &a.file, &a.line)?;
     let n = &d.node;
@@ -732,7 +733,7 @@ pub(crate) fn quiz(args: &Value) -> Result<Output, String> {
 
 /// 44 flops standing for all 22100 (weights: how many flops each stands for), by high card,
 /// pairing, suits and connectedness (results/referee_bb_vs_co_20bb/flops44.json).
-pub(crate) const FLOPS44: [(&str, u32); 44] = [
+pub const FLOPS44: [(&str, u32); 44] = [
     ("AcTc6d", 1944), ("Kc9d5c", 1764), ("Qc8d6c", 1404), ("AcTd6h", 1296), ("Kc9d5h", 1176), ("Jc7c6d", 1080),
     ("8c5c4d", 1008), ("9c5c4d", 1008), ("Qc8d6h", 936), ("Tc7c2d", 792), ("Jc7d6h", 720), ("9c5d5h", 672),
     ("9c5c5d", 672), ("8c5d4h", 672), ("9c5d4h", 672), ("Tc7d2h", 528), ("Ac5c4d", 432), ("AcKdKh", 288),
@@ -747,7 +748,7 @@ pub(crate) const FLOPS44: [(&str, u32); 44] = [
 const QUICK: [&str; 13] = ["AcTd6h", "AcTc6d", "Kc9d5h", "Qc8d6c", "Jc7d6h", "Tc7c2d", "8c5c4d", "9c5d5h", "AcKdKh", "Kc9c5c", "KcJdTh", "Tc8c7d", "Ac5d4h"];
 
 /// Texture of a flop: high card, pairing, suits, connectedness.
-pub(crate) fn texture(board: &[u8]) -> Value {
+pub fn texture(board: &[u8]) -> Value {
     let mut ranks: Vec<u8> = board.iter().map(|c| c / 4).collect();
     ranks.sort_unstable_by(|a, b| b.cmp(a));
     let mut distinct = ranks.clone();
@@ -812,11 +813,11 @@ struct ReportArgs {
 
 /// The shared report bet menu ("Standard report sizes"): flop b33 and b75, turn and river b75, no
 /// raises. Every report run with `standard_sizes` uses it, so reports of different spots compare.
-pub(crate) fn standard_sizes() -> Value {
+pub fn standard_sizes() -> Value {
     json!({"flop": {"bet": "33,75", "raise": ""}, "turn": {"bet": "75", "raise": ""}, "river": {"bet": "75", "raise": ""}})
 }
 
-pub(crate) fn report_schema() -> Value {
+pub fn report_schema() -> Value {
     json!({
         "type": "object", "additionalProperties": false, "required": ["spot"],
         "properties": {
@@ -839,9 +840,17 @@ pub(crate) fn report_schema() -> Value {
     })
 }
 
-fn cache() -> &'static Mutex<HashMap<String, Value>> {
-    static C: OnceLock<Mutex<HashMap<String, Value>>> = OnceLock::new();
-    C.get_or_init(|| Mutex::new(HashMap::new()))
+type Reports = Registry<String, Value>;
+
+/// Finished reports by their question (the resource manager's registry `study.reports`): the
+/// `THETA_REPORT_CACHE` (default 64) used last, within `THETA_REPORT_CACHE_MB` (default 256) of JSON.
+fn cache() -> &'static Reports {
+    static C: OnceLock<&'static Reports> = OnceLock::new();
+    C.get_or_init(|| {
+        let entries = registry::setting("REPORT_CACHE", 64).max(1) as usize;
+        let mb = registry::setting("REPORT_CACHE_MB", 256);
+        Registry::new("study.reports", Limits { max_entries: entries, max_bytes: mb << 20, idle: None }).global()
+    })
 }
 
 fn flop_list(a: &ReportArgs) -> Result<Vec<(String, f64)>, String> {
@@ -924,7 +933,7 @@ fn report_defaults(spot: &Value) -> Result<Value, String> {
 
 /// The spot a report solves (defaults and standard sizes applied) and how many flops it asks for:
 /// the report queue's time estimate goes by these.
-pub(crate) fn report_plan(args: &Value) -> Result<(Value, usize), String> {
+pub fn report_plan(args: &Value) -> Result<(Value, usize), String> {
     let a: ReportArgs = crate::parse(args)?;
     let spot = report_spot(&a)?;
     Ok((json!({"spot": spot, "why": a.why}), flop_list(&a)?.len()))
@@ -939,7 +948,7 @@ fn report_spot(a: &ReportArgs) -> Result<Value, String> {
     Ok(spot)
 }
 
-pub(crate) fn report(args: &Value) -> Result<Output, String> {
+pub fn report(args: &Value) -> Result<Output, String> {
     let a: ReportArgs = crate::parse(args)?;
     let spot = report_spot(&a)?;
     let flops = flop_list(&a)?;
@@ -958,20 +967,20 @@ pub(crate) fn report(args: &Value) -> Result<Output, String> {
     if a.estimate_only {
         let mut s = solve_args(&flops[0].0, "study-report-estimate");
         s["estimate_only"] = json!(true);
-        let e = crate::postflop::solve(&s)?.json;
+        let e = crate::host::postflop("postflop_solve", &s)?.json;
         let est = &e["estimate"];
         let per = est["est_seconds"].as_f64().unwrap_or(f64::NAN);
         // Monotone and paired flops differ; flops44 is mostly two-tone and rainbow: the first flop stands for all.
         let total = per * flops.len() as f64;
         let out = json!({"estimate_only": true, "flops": flops.len(), "per_flop_seconds": round(per, 1),
             "total_seconds": round(total, 0), "memory_bytes": est["memory_bytes"], "fits_in_memory": est["fits_in_memory"],
-            "threads": est["threads"], "cached": cache().lock().unwrap().contains_key(&key), "estimate": est});
+            "threads": est["threads"], "cached": cache().contains(key.as_str()), "estimate": est});
         let text = format!("{} flops, about {:.0} s each: {:.0} min in all; {:.0} MB per tree (one at a time)", flops.len(), per, total / 60.0, est["memory_bytes"].as_f64().unwrap_or(0.0) / 1e6);
         return Ok(Output { json: out, text });
     }
     if !a.refresh {
-        if let Some(v) = cache().lock().unwrap().get(&key) {
-            let mut v = v.clone();
+        if let Some(v) = cache().get(key.as_str()) {
+            let mut v = v;
             v["cached"] = json!(true);
             let text = report_text(&v);
             return Ok(Output { json: v, text });
@@ -1017,24 +1026,24 @@ pub(crate) fn report(args: &Value) -> Result<Output, String> {
         // Unique per call: two reports running at once (two GUI tabs, parallel tests) must not share or close each other's solves.
         static REPORT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let handle = format!("study-report-{}-{k}", REPORT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
-        let r = control::under(inner, || crate::postflop::solve(&solve_args(flop, &handle)));
+        let r = control::under(inner, || crate::host::postflop("postflop_solve", &solve_args(flop, &handle)));
         let r = match r {
             Ok(o) => o.json,
             Err(e) => {
-                let _ = crate::postflop::close(&json!({"handle": handle}));
+                let _ = crate::host::postflop("postflop_close", &json!({"handle": handle}));
                 return Err(format!("{flop}: {e}"));
             }
         };
         if r["run"]["cancelled"] == true || cancel.load(Ordering::Relaxed) {
-            let _ = crate::postflop::close(&json!({"handle": handle}));
+            let _ = crate::host::postflop("postflop_close", &json!({"handle": handle}));
             cancelled = true;
             break;
         }
         // Against a player model: lock it on, solve again, read the new root.
         let r = match a.villain_model.as_ref().filter(|v| !v.is_null()) {
             Some(vm) => {
-                let applied = crate::postflop::model::for_report(&handle, vm, acc, max_it as u64)
-                    .and_then(|m| crate::postflop::node(&json!({"handle": handle, "line": ""})).map(|n| (m, n.json)));
+                let applied = crate::host::villain_model(&handle, vm, acc, max_it as u64)
+                    .and_then(|m| crate::host::postflop("postflop_node", &json!({"handle": handle, "line": ""})).map(|n| (m, n.json)));
                 match applied {
                     Ok((m, root)) => {
                         let mut r = r;
@@ -1043,7 +1052,7 @@ pub(crate) fn report(args: &Value) -> Result<Output, String> {
                         r
                     }
                     Err(e) => {
-                        let _ = crate::postflop::close(&json!({"handle": handle}));
+                        let _ = crate::host::postflop("postflop_close", &json!({"handle": handle}));
                         return Err(format!("{flop}: villain_model: {e}"));
                     }
                 }
@@ -1051,10 +1060,10 @@ pub(crate) fn report(args: &Value) -> Result<Output, String> {
             None => r,
         };
         let root = &r["root"];
-        let after_check = crate::postflop::node(&json!({"handle": handle, "line": "c"})).map(|o| o.json).ok();
+        let after_check = crate::host::postflop("postflop_node", &json!({"handle": handle, "line": "c"})).map(|o| o.json).ok();
         // OOP's first action and IP's reply to a check by coarse hand class (categories::GROUPS).
         let by_class = |line: &str| -> Value {
-            let Ok(n) = crate::postflop::node(&json!({"handle": handle, "line": line, "hands": true})).map(|o| o.json) else { return Value::Null };
+            let Ok(n) = crate::host::postflop("postflop_node", &json!({"handle": handle, "line": line, "hands": true})).map(|o| o.json) else { return Value::Null };
             if n["type"] != "decision" {
                 return Value::Null;
             }
@@ -1084,7 +1093,7 @@ pub(crate) fn report(args: &Value) -> Result<Output, String> {
             if !a.why {
                 return Value::Null;
             }
-            match crate::call("postflop_why", &json!({"handle": handle, "line": line, "hands": false, "aside": false})) {
+            match crate::host::call("postflop_why", &json!({"handle": handle, "line": line, "hands": false, "aside": false})) {
                 Ok(o) if o.json["base"]["solved"] == true && o.json["target"]["solved"] == true => {
                     // Parts as shares of the starting pot, so flops (and reports) add up.
                     let pot = spot["pot"].as_f64().unwrap_or(1.0).max(1e-9);
@@ -1105,7 +1114,7 @@ pub(crate) fn report(args: &Value) -> Result<Output, String> {
         };
         let oop_why = why_at("");
         let ip_why = why_at("c");
-        let _ = crate::postflop::close(&json!({"handle": handle}));
+        let _ = crate::host::postflop("postflop_close", &json!({"handle": handle}));
         let board = board_arg(flop)?;
         let freqs = |node: &Value| -> Value {
             json!(action_freqs(node).into_iter().map(|(key, label, f, ev)| json!({"key": key, "label": label, "frequency": round(f, 4), "ev": round(ev, 3)})).collect::<Vec<_>>())
@@ -1143,7 +1152,8 @@ pub(crate) fn report(args: &Value) -> Result<Output, String> {
     out["cancelled"] = json!(cancelled);
     out["cached"] = json!(false);
     if !cancelled && !rows.is_empty() {
-        cache().lock().unwrap().insert(key, out.clone());
+        let bytes = serde_json::to_vec(&out).map_or(0, |b| b.len() as u64);
+        cache().insert(key, out.clone(), bytes);
     }
     let text = report_text(&out);
     Ok(Output { json: out, text })
@@ -1151,7 +1161,7 @@ pub(crate) fn report(args: &Value) -> Result<Output, String> {
 
 /// Weighted averages of every action's frequency (and equities) over the flops, overall and by
 /// texture group.
-pub(crate) fn aggregate(rows: &[Value]) -> Value {
+pub fn aggregate(rows: &[Value]) -> Value {
     let mut keys_oop: Vec<(String, String)> = Vec::new();
     let mut keys_ip: Vec<(String, String)> = Vec::new();
     for r in rows {
@@ -1316,76 +1326,6 @@ fn report_text(v: &Value) -> String {
 mod tests {
     use super::*;
 
-    fn river_spot() -> String {
-        let r = crate::call(
-            "postflop_solve",
-            &json!({"board": "KcQd7h4s2c", "pot": 100, "stack": 100, "oop_range": "KK,QQ,AK,65s,A5s", "ip_range": "QQ,AQ,KJ,T9s",
-                    "bets": {"river": {"bet": "50,100", "raise": ""}}, "accuracy": 0.5, "max_iterations": 300}),
-        )
-        .unwrap();
-        r.json["handle"].as_str().unwrap().to_string()
-    }
-
-    #[test]
-    fn categories_operation_and_range_breakdown() {
-        let r = crate::call("hand_categories", &json!({"board": "Kh7d2c", "range": "KK,AK,QQ,87s", "combos": true})).unwrap().json;
-        assert_eq!(r["combos"].as_array().unwrap().len(), 49 * 48 / 2);
-        let made = r["range"]["made"].as_array().unwrap();
-        let get = |n: &str| made.iter().find(|x| x["name"] == n).map(|x| x["combos"].as_f64().unwrap()).unwrap_or(0.0);
-        assert_eq!(get("set"), 3.0);
-        assert_eq!(get("top_pair_top_kicker"), 12.0);
-        assert_eq!(get("pocket_below_top"), 6.0);
-        assert_eq!(get("middle_pair"), 3.0, "87s without the 7d");
-        let total: f64 = made.iter().map(|x| x["combos"].as_f64().unwrap()).sum();
-        assert_eq!(total, r["range"]["combos"].as_f64().unwrap());
-        assert!(crate::call("hand_categories", &json!({"board": "Kh7d"})).is_err());
-    }
-
-    #[test]
-    fn study_node_quiz() {
-        let h = river_spot();
-        let s = crate::call("postflop_study", &json!({"handle": h, "line": ""})).unwrap().json;
-        assert_eq!(s["player"], "OOP");
-        for who in ["oop", "ip"] {
-            let p = &s["players"][who];
-            let share: f64 = p["buckets"].as_array().unwrap().iter().map(|b| b["share"].as_f64().unwrap()).sum();
-            assert!((share - 1.0).abs() < 1e-3, "{who} buckets add to {share}");
-            let curve = p["curve"].as_array().unwrap();
-            assert!(curve.windows(2).all(|w| w[0]["equity"].as_f64() >= w[1]["equity"].as_f64()));
-            assert!(curve.last().unwrap()["x"].as_f64().unwrap() < 1.0);
-            let made: f64 = p["categories"]["made"].as_array().unwrap().iter().map(|b| b["share"].as_f64().unwrap()).sum();
-            assert!((made - 1.0).abs() < 1e-3);
-        }
-        // The actor's strategy per bucket is a distribution; the other player's has none.
-        for b in s["players"]["oop"]["buckets"].as_array().unwrap() {
-            if b["combos"].as_f64().unwrap() > 0.0 {
-                let t: f64 = b["strategy"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).sum();
-                assert!((t - 1.0).abs() < 1e-3);
-            }
-        }
-        assert!(s["players"]["ip"]["buckets"][0].get("strategy").is_none());
-        // KK on KcQd7h4s2c: a set, the top of OOP's range.
-        assert!(s["players"]["oop"]["categories"]["made"].as_array().unwrap().iter().any(|x| x["name"] == "set"));
-        assert!(!s["summary"].as_array().unwrap().is_empty());
-        // At IP's decision after a check.
-        let s2 = crate::call("postflop_study", &json!({"handle": h, "line": "check", "buckets": [0.8, 0.2]})).unwrap().json;
-        assert_eq!(s2["player"], "IP");
-        assert_eq!(s2["players"]["ip"]["buckets"].as_array().unwrap().len(), 3);
-
-        // Quiz: deal (repeatable with a seed), then grade the solver's favourite action as best.
-        let q = crate::call("postflop_quiz", &json!({"handle": h, "line": "", "seed": 42})).unwrap().json;
-        let q2 = crate::call("postflop_quiz", &json!({"handle": h, "line": "", "seed": 42})).unwrap().json;
-        assert_eq!(q["hand"], q2["hand"]);
-        let g = crate::call("postflop_quiz", &json!({"handle": h, "line": "", "hand": "KdKh", "action": 0})).unwrap().json;
-        let st: Vec<f64> = g["strategy"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect();
-        let top = (0..st.len()).max_by(|&a, &b| st[a].partial_cmp(&st[b]).unwrap()).unwrap();
-        let g2 = crate::call("postflop_quiz", &json!({"handle": h, "line": "", "hand": "KdKh", "action": top})).unwrap().json;
-        assert!(matches!(g2["grade"]["verdict"].as_str(), Some("best" | "good")), "{g2}");
-        assert!(g2["grade"]["ev_loss"].as_f64().unwrap() < 1.0);
-        assert!(crate::call("postflop_quiz", &json!({"handle": h, "line": "", "hand": "2h3h"})).is_err());
-        crate::call("postflop_close", &json!({"handle": h})).unwrap();
-    }
-
     #[test]
     fn grading_rules() {
         let g = grade(&[0.0, 1.0], &[1.0, 3.0], 0, 10.0);
@@ -1409,24 +1349,5 @@ mod tests {
         assert_eq!(t("Kc9d5h")["connected"], false);
         assert_eq!(t("Tc7d2h")["high"], "T");
         assert_eq!(FLOPS44.iter().map(|x| x.1).sum::<u32>(), 22100);
-    }
-
-    /// A tiny report over two river-like... flops with narrow ranges: rows, aggregates, cache.
-    #[test]
-    fn report_over_two_flops() {
-        let spot = json!({"pot": 10, "stack": 10, "oop_range": "AA,KK,76s", "ip_range": "QQ,JJ,AK",
-                          "bets": {"flop": {"bet": "50", "raise": ""}, "turn": {"bet": "", "raise": ""}, "river": {"bet": "", "raise": ""}},
-                          "accuracy": 5, "max_iterations": 30, "threads": 2});
-        let e = crate::call("postflop_report", &json!({"spot": spot, "flops": ["Kh7d2c", "9c8c7c"], "estimate_only": true})).unwrap().json;
-        assert_eq!(e["flops"], 2);
-        let r = crate::call("postflop_report", &json!({"spot": spot, "flops": [["Kh7d2c", 3], "9c8c7c"]})).unwrap().json;
-        assert_eq!(r["flops"].as_array().unwrap().len(), 2);
-        assert_eq!(r["overall"]["weight"], 4.0);
-        let oop: f64 = r["overall"]["oop"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).sum();
-        assert!((oop - 1.0).abs() < 1e-3, "{oop}");
-        assert!(r["groups"].as_array().unwrap().iter().any(|g| g["value"] == "monotone"));
-        let again = crate::call("postflop_report", &json!({"spot": spot, "flops": [["Kh7d2c", 3], "9c8c7c"]})).unwrap().json;
-        assert_eq!(again["cached"], true);
-        assert!(crate::call("postflop_report", &json!({"spot": {"board": "Kh7d2c"}})).is_err());
     }
 }

@@ -268,7 +268,7 @@ fn realization_schema() -> Value {
             "cache_dir": {"type": "string",
                           "description": "Where the tables of each round are kept, keyed by the hand, tree, model and \
                                           these settings; a run with the same ones reads them instead of solving \
-                                          (default ~/.cache/theta/realize; \"\" for none)."}
+                                          (default realize in theta's cache directory, THETA_CACHE_DIR or the system's cache folder; \"\" for none)."}
         }
     })
 }

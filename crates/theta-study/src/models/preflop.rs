@@ -19,7 +19,6 @@
 //! with `trust` below 1 as a restricted Nash response (theta-preflop `nash::rnr`).
 
 use super::{resolve, value};
-use crate::Output;
 use serde_json::{json, Map, Value};
 use theta_preflop::betting::{Action, ActionKind};
 use theta_preflop::hands::{class_weight, NUM_CLASSES as N};
@@ -124,10 +123,10 @@ fn targets(mut given: [Option<f64>; 4], present: &[bool; 4], eq_share: &[f64; 4]
 /// The context of a decision facing a raise (for raise corrections): the last raiser's position
 /// group, the raise-to (at most the player's stack) and the effective stack (the player's stack
 /// and the largest other stack not folded), in big blinds, stacks before blinds and antes.
-pub(crate) fn situation(eq: &Solver, path: &[Action], actor: usize) -> Option<super::corrections::Situation> {
+pub fn situation(eq: &Solver, path: &[Action], actor: usize) -> Option<super::corrections::Situation> {
     let pre: Vec<&Action> = path.iter().filter(|a| a.street == 0).collect();
     let last = pre.iter().rev().find(|a| a.kind == ActionKind::Raise)?;
-    let names = crate::nash::seat_names(eq.setup.players(), eq.setup.skip_sb);
+    let names = seat_names(eq.setup.players(), eq.setup.skip_sb);
     let stacks = &eq.setup.stacks;
     let bb = eq.setup.big_blind as f64;
     let own = stacks[actor] as f64;
@@ -195,8 +194,8 @@ fn assignment(m: &Value, names: &[String]) -> Result<Assignment, String> {
 
 /// Puts the models of `m` on the solver's seats (see the module): locks the reads, or turns
 /// trust the read on. `iterations`: the equilibrium pre-solve's (the call's own by default).
-pub(crate) fn apply(solver: &mut Solver, m: &Value, iterations: usize) -> Result<(), String> {
-    let names = crate::nash::seat_names(solver.setup.players(), solver.setup.skip_sb);
+pub fn apply(solver: &mut Solver, m: &Value, iterations: usize) -> Result<(), String> {
+    let names = seat_names(solver.setup.players(), solver.setup.skip_sb);
     let a = assignment(m, &names)?;
     if a.seats.is_empty() {
         return Ok(());
@@ -476,11 +475,11 @@ fn read_rows(eq: &Solver, node: usize, seat_name: &str, profile: &Value, reach: 
 
 /// The models block of a `nash` result: the seats, what each decision used and, with trust the
 /// read on and a hero, the readout (in the result's units via `convert`).
-pub(crate) fn describe(solver: &Solver, convert: &dyn Fn(&mut [f64]), out: &mut Value) {
+pub fn describe(solver: &Solver, convert: &dyn Fn(&mut [f64]), out: &mut Value) {
     let Some(note) = solver.note.as_deref().and_then(|n| serde_json::from_str::<Value>(n).ok()) else { return };
     let mut m = note;
     if let (Some((p, seats)), Some(hero)) = (solver.trust(), m["hero"].as_str()) {
-        let names = crate::nash::seat_names(solver.setup.players(), solver.setup.skip_sb);
+        let names = seat_names(solver.setup.players(), solver.setup.skip_sb);
         if let Some(h) = names.iter().position(|n| n == hero) {
             if let Ok(r) = solver.trust_readout(h) {
                 let heads_up_chip = solver.setup.players() == 2 && matches!(solver.valuation.model, EquityModel::ChipEv { rake: None }) && seats.len() == 1;
@@ -497,118 +496,35 @@ pub(crate) fn describe(solver: &Solver, convert: &dyn Fn(&mut [f64]), out: &mut 
     out["models"] = m;
 }
 
-// ---------------------------------------------------------------- preflop_trust
-
-pub(crate) fn trust_schema() -> Value {
-    json!({
-        "type": "object", "additionalProperties": false, "required": ["hand"],
-        "properties": {
-            "hand": {"type": "object", "description": "nash's arguments (enumerated engine) with models: {seats: {seat: model}, hero: seat}."},
-            "trust": {"type": "number", "minimum": 0, "maximum": 1, "description": "One level (default: hand.models.trust, else 1)."},
-            "sweep": {"description": "true: the levels 1, .9, .8, .7, .5, .25, 0; or a list of levels. Each is warm-started from the last.", "type": ["boolean", "array"], "items": {"type": "number"}},
-        }
-    })
-}
-
-const SWEEP: [f64; 7] = [1.0, 0.9, 0.8, 0.7, 0.5, 0.25, 0.0];
-
-pub(crate) fn trust_op(args: &Value) -> Result<Output, String> {
-    super::only(args, &["hand", "trust", "sweep"])?;
-    let mut hand = args.get("hand").cloned().ok_or("missing field `hand` (nash's arguments)")?;
-    let levels: Vec<f64> = match args.get("sweep") {
-        None | Some(Value::Null) | Some(Value::Bool(false)) => {
-            vec![args.get("trust").and_then(Value::as_f64).or_else(|| hand["models"]["trust"].as_f64()).unwrap_or(1.0)]
-        }
-        Some(Value::Bool(true)) => SWEEP.to_vec(),
-        Some(v) => serde_json::from_value(v.clone()).map_err(|_| "sweep: true or a list of levels".to_string())?,
-    };
-    if levels.is_empty() || levels.iter().any(|p| !(0.0..=1.0).contains(p)) {
-        return Err("trust levels are between 0 and 1".into());
-    }
-    if !hand["models"].is_object() || hand["models"]["hero"].as_str().is_none() {
-        return Err("hand.models needs seats and a hero (the seat that exploits the models)".into());
-    }
-    hand["models"]["trust"] = json!(levels[0]);
-    let a: crate::nash::NashArgs = crate::parse(&hand)?;
-    let crate::nash::Prepared::Enumerated(mut prepared) = crate::nash::prepare(a)? else {
-        return Err("preflop_trust needs the enumerated engine".into());
-    };
-    let iterations = prepared.first + prepared.traced;
-    let control = crate::control::current();
-    let started = std::time::Instant::now();
-    let mut points = Vec::new();
-    let mut last = Value::Null;
-    let mut cancelled = false;
-    for (i, &p) in levels.iter().enumerate() {
-        if i > 0 {
-            prepared.solver.set_trust_level(p)?;
-            prepared.solver.restart();
-        }
-        let t0 = std::time::Instant::now();
-        let chunk = 10usize;
-        let mut done = 0;
-        while done < iterations {
-            if control.as_ref().is_some_and(|c| c.cancel.load(std::sync::atomic::Ordering::Relaxed)) {
-                cancelled = true;
-                break;
+/// The seat names of theta's tables for `players` players (BB last; SB before it unless `skip_sb`; then BU,
+/// CO, HJ, LJ, UTG+n): the names `nash` gives seats and model assignments use (was theta-api's `nash`).
+pub fn seat_names(players: usize, skip_sb: bool) -> Vec<String> {
+    let blinds = if skip_sb || players == 2 { 1 } else { 2 };
+    let mut names: Vec<String> = Vec::with_capacity(players);
+    for i in 0..players {
+        let from_end = players - 1 - i;
+        let name = if from_end == 0 {
+            "BB".to_string()
+        } else if players == 2 || (from_end == 1 && !skip_sb) {
+            "SB".to_string()
+        } else {
+            match from_end - blinds {
+                0 => "BU".to_string(),
+                1 => "CO".to_string(),
+                2 => "HJ".to_string(),
+                3 => "LJ".to_string(),
+                _ if i == 0 => "UTG".to_string(),
+                _ => format!("UTG+{i}"),
             }
-            let n = chunk.min(iterations - done);
-            prepared.solver.iterate(n)?;
-            done += n;
-            if let Some(f) = control.as_ref().and_then(|c| c.progress.clone()) {
-                f(&json!({"status": format!("Trust {:.0}% ({} of {}): iteration {done}/{iterations}", p * 100.0, i + 1, levels.len()),
-                          "fraction": (i as f64 + done as f64 / iterations as f64) / levels.len() as f64, "trust": p, "level": i, "levels": levels.len(),
-                          "elapsed_ms": started.elapsed().as_millis() as u64, "points": points.clone()}));
-            }
-        }
-        let out = crate::nash::report(&mut prepared.solver, &prepared.view, &prepared.trace, &prepared.json_settings, cancelled)?;
-        let mut pt = out.json["models"]["trust_readout"].clone();
-        if pt.is_object() {
-            pt["iterations"] = json!(done);
-            pt["seconds"] = json!((t0.elapsed().as_secs_f64() * 10.0).round() / 10.0);
-            points.push(pt);
-        }
-        last = out.json;
-        if cancelled {
-            break;
-        }
+        };
+        names.push(name);
     }
-    let hero = hand["models"]["hero"].clone();
-    let mut text = format!("preflop trust the read: {} exploits the models\n  trust  vs read  vs mix  vs adapting  worst case\n", hero.as_str().unwrap_or(""));
-    for p in &points {
-        text.push_str(&format!(
-            "  {:>4.0}%  {:>7.4}  {:>7.4}  {:>11.4}  {:>10}\n",
-            p["trust"].as_f64().unwrap_or(0.0) * 100.0,
-            p["ev_vs_read"].as_f64().unwrap_or(0.0),
-            p["ev_vs_mix"].as_f64().unwrap_or(0.0),
-            p["ev_vs_adapting"].as_f64().unwrap_or(0.0),
-            p["worst_case"].as_f64().map(|x| format!("{x:.4}")).unwrap_or("-".into())
-        ));
-    }
-    Ok(Output {
-        json: json!({"hero": hero, "points": points, "trust": levels.get(points.len().saturating_sub(1)), "cancelled": cancelled,
-                     "seconds": (started.elapsed().as_secs_f64() * 10.0).round() / 10.0, "result": last,
-                     "unit": last["unit"].clone(),
-                     "note": "EVs are the hero's in the result's unit (ev, start equity included); the last level's solve is under result"}),
-        text: text.trim_end().into(),
-    })
+    names
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn hu() -> Value {
-        // Heads-up, 20 bb, 1 bb ante paid by the big blind from his stack (bb_ante_first), chip EV,
-        // a simple tree (2.5 bb opens, all-in re-raises, flats allowed).
-        json!({"stacks": [20, 20], "big_blind": 1, "small_blind": 0.5, "ante": 1, "ante_type": "bb_ante_first",
-               "equity": {"model": "chip_ev"}, "iterations": 300,
-               "tree": {"type": "simple", "preflop_sizes": ["2.5bb", "all-in"], "allowed_flats_per_raise": [1, 1, 0]}})
-    }
-
-    fn strategies(r: &Value) -> Vec<Value> {
-        r["nodes"].as_array().unwrap().iter().map(|n| n["actions"].clone()).collect()
-    }
 
     #[test]
     fn classify_spots() {
@@ -624,174 +540,5 @@ mod tests {
         assert_eq!(classify(&[act(0, ActionKind::Raise, false), act(1, ActionKind::Call, false), act(2, ActionKind::Raise, false)], 1), "call_vs_raise");
         assert_eq!(position_keys("UTG+1"), ["UTG+1", "EP", "any"]);
         assert_eq!(position_keys("BU"), ["BU", "BTN", "any"]);
-    }
-
-    #[test]
-    fn models_lock_the_seat_and_hit_the_numbers() {
-        let mut a = hu();
-        a["models"] = json!({"seats": {"SB": {"preflop": {"SB": {"rfi": {"raise": 0.3, "call": 0.2}}}}}});
-        let r = crate::call("nash", &a).unwrap().json;
-        let m = &r["models"];
-        assert_eq!(m["seats"]["SB"]["model"], "inline");
-        let rfi = m["nodes"].as_array().unwrap().iter().find(|n| n["spot"] == "rfi").unwrap();
-        // The model's numbers as the seat's range takes them (the rest folds).
-        assert!((rfi["frequencies"]["raise"].as_f64().unwrap() - 0.3).abs() < 1e-3, "{rfi}");
-        assert!((rfi["frequencies"]["call"].as_f64().unwrap() - 0.2).abs() < 1e-3, "{rfi}");
-        assert!((rfi["frequencies"]["fold"].as_f64().unwrap() - 0.5).abs() < 1e-3, "{rfi}");
-        assert_eq!(rfi["targets"]["fold"]["evidence"], "estimated");
-        // Decisions the model has nothing for play the equilibrium.
-        assert!(m["nodes"].as_array().unwrap().iter().any(|n| n["evidence"] == "equilibrium"));
-        // The node's strategy in the result is the model's.
-        let first = &r["nodes"][0];
-        assert_eq!(first["seat"], "SB");
-    }
-
-    #[test]
-    fn trust_one_is_the_locked_solve_and_zero_the_unlocked() {
-        let model = json!({"preflop": {"any": {"rfi": {"raise": 0.15, "call": 0.0}, "limp_vs_raise": {"fold": 0.8}, "vs_3bet": {"fold": 0.7}}}});
-        let mut locked = hu();
-        locked["models"] = json!({"seats": {"SB": model}, "hero": "BB"});
-        let locked_r = crate::call("nash", &locked).unwrap().json;
-        let mut one = locked.clone();
-        one["models"]["trust"] = json!(1.0);
-        let one_r = crate::call("nash", &one).unwrap().json;
-        assert_eq!(strategies(&locked_r), strategies(&one_r), "trust 1 = the locked solve");
-        assert_eq!(locked_r["ev"], one_r["ev"]);
-
-        let plain = crate::call("nash", &hu()).unwrap().json;
-        let mut zero = locked.clone();
-        zero["models"]["trust"] = json!(0.0);
-        let zero_r = crate::call("nash", &zero).unwrap().json;
-        assert_eq!(strategies(&plain), strategies(&zero_r), "trust 0 = the unlocked solve");
-        assert_eq!(plain["ev"], zero_r["ev"]);
-
-        let ro = &one_r["models"]["trust_readout"];
-        let rz = &zero_r["models"]["trust_readout"];
-        assert!(ro["ev_vs_read"].as_f64().unwrap() > rz["ev_vs_read"].as_f64().unwrap(), "the exploit earns more against the read: {ro} {rz}");
-        assert!(rz["worst_case"].as_f64().unwrap() >= ro["worst_case"].as_f64().unwrap() - 1e-9, "and risks more: {ro} {rz}");
-    }
-
-    /// Models without raise corrections play exactly as before corrections existed: the results of
-    /// the build before them (commit 8849f60, `results/models_raise_2026-12-15/golden.py`), presets,
-    /// a VAULT model of version 1, locked and with trust, every class's strategy to the last bit.
-    #[test]
-    fn models_without_corrections_are_bit_identical() {
-        let text = include_str!("../../tests/data/models_v1.json");
-        let cases: Value = serde_json::from_str(text).unwrap();
-        for (name, case) in cases.as_object().unwrap() {
-            let r = crate::call_uncached("nash", &case["args"]).unwrap().json;
-            // Both sides through the same parser (the fixture was written by Python's shortest repr).
-            let now: Value = serde_json::from_str(&serde_json::to_string(&json!({"nodes": r["nodes"], "ev": r["ev"], "models": r["models"]})).unwrap()).unwrap();
-            assert_eq!(now["ev"], case["ev"], "{name}: ev");
-            assert_eq!(now["nodes"], case["nodes"], "{name}: strategies");
-            assert_eq!(now["models"], case["models"], "{name}: models block");
-        }
-    }
-
-    /// A BB model facing the SB's 2.5bb open, 20bb deep (raise to 2.5bb = 12.5 % of 20bb: size
-    /// 10-20 %, stack 20-35bb), with a correction table of one cell.
-    fn corrected_model(cell: Value, hands: Option<Value>) -> Value {
-        let n = |x: f64, n: u64| json!({"value": x, "evidence": "measured", "n": n});
-        let mut table = json!({"base": {"fold": n(0.5, 400), "call": n(0.3, 400), "raise": n(0.0, 400), "allin": n(0.2, 400)}, "cells": [cell]});
-        if let Some(h) = hands {
-            table["hands"] = h;
-            table["hands_base"] = json!({"fold": n(0.5, 300), "call": n(0.3, 300), "raise": n(0.0, 300), "allin": n(0.2, 300)});
-        }
-        json!({"version": 2, "preflop": {"BB": {"vs_open": {"fold": n(0.5, 400), "call": n(0.3, 400), "raise": n(0.0, 400), "allin": n(0.2, 400)}}},
-               "corrections": {"BB": {"vs_open": table}}})
-    }
-
-    /// The BB's decision facing the 2.5bb open (`full`: every class's strategy).
-    fn bb_vs_open(model: &Value) -> (Value, Value) {
-        let mut a = hu();
-        a["models"] = json!({"seats": {"BB": model}});
-        a["full"] = json!(true);
-        let r = crate::call("nash", &a).unwrap().json;
-        let info = r["models"]["nodes"].as_array().unwrap().iter().find(|n| n["spot"] == "vs_open" && n["path"].as_str().unwrap().contains("R2.5")).unwrap().clone();
-        let node = r["nodes"].as_array().unwrap().iter().find(|x| x["seat"] == "BB" && x["path"].as_str().unwrap_or("") == info["path"].as_str().unwrap()).unwrap().clone();
-        (info, node)
-    }
-
-    #[test]
-    fn corrections_move_the_answer_the_measured_way() {
-        let n = |x: f64| json!({"value": x, "evidence": "measured", "n": 60});
-        let f = |x: &Value, a: &str| x["frequencies"][a].as_f64().unwrap();
-        let (plain, _) = bb_vs_open(&corrected_model(json!({"stack": "<12bb", "fold": n(0.9), "call": n(0.1)}), None));
-        assert_eq!(plain["correction"]["applied"], false, "{plain}");
-        assert_eq!(plain["correction"]["evidence"], "fallback");
-        assert!((f(&plain, "fold") - 0.5).abs() < 1e-3, "{plain}");
-        // Facing this raise at this depth the player folds more, calls less and jams less.
-        let cell = json!({"stack": "20-35bb", "fold": n(0.7), "call": n(0.22), "raise": n(0.0), "allin": n(0.08)});
-        let (corr, _) = bb_vs_open(&corrected_model(cell, None));
-        let c = &corr["correction"];
-        assert_eq!(c["applied"], true, "{corr}");
-        assert_eq!(c["note"], "Corrected for this raise");
-        assert_eq!(c["situation"]["raiser"], "SB");
-        assert_eq!(c["situation"]["size"], "10-20%");
-        assert_eq!(c["situation"]["stack"], "20-35bb");
-        assert_eq!(c["evidence"], "measured");
-        assert_eq!(c["n"], 60);
-        assert!((f(&corr, "fold") - 0.7).abs() < 1e-3 && f(&corr, "fold") > f(&plain, "fold"), "fold up: {corr}");
-        assert!((f(&corr, "call") - 0.22).abs() < 1e-3 && f(&corr, "call") < f(&plain, "call"), "call down: {corr}");
-        assert!((f(&corr, "allin") - 0.08).abs() < 1e-3 && f(&corr, "allin") < f(&plain, "allin"), "jam down: {corr}");
-        assert_eq!(corr["targets"]["fold"]["uncorrected"], 0.5);
-        // The other way: this raiser at this size, more defence and more jams.
-        let cell = json!({"raiser": "SB", "size": "10-20%", "fold": n(0.3), "call": n(0.4), "raise": n(0.0), "allin": n(0.3)});
-        let (up, _) = bb_vs_open(&corrected_model(cell, None));
-        assert_eq!(up["correction"]["cell"]["raiser"], "SB");
-        assert!(f(&up, "fold") < f(&plain, "fold") && f(&up, "call") > f(&plain, "call") && f(&up, "allin") > f(&plain, "allin"), "{up}");
-        // An edited model (estimated numbers) is corrected on top of the edit, the same way.
-        let mut edited = corrected_model(json!({"stack": "20-35bb", "fold": n(0.7), "call": n(0.22), "raise": n(0.0), "allin": n(0.08)}), None);
-        edited["preflop"]["BB"]["vs_open"] = json!({"fold": 0.4, "call": 0.4, "allin": 0.2});
-        let (e, _) = bb_vs_open(&edited);
-        assert!(f(&e, "fold") > 0.4 && f(&e, "call") < 0.4 && f(&e, "allin") < 0.2, "{e}");
-    }
-
-    #[test]
-    fn hand_rows_pick_which_hands_take_each_action() {
-        let n = |x: f64| json!({"value": x, "evidence": "measured", "n": 40});
-        let cell = json!({"stack": "20-35bb", "fold": n(0.5), "call": n(0.3), "raise": n(0.0), "allin": n(0.2)});
-        // Measured: offsuit trash jams far more than the base, pairs always call.
-        let hands = json!([{"hand": "offsuit_other", "fold": n(0.3), "call": n(0.0), "raise": n(0.0), "allin": n(0.7)},
-                           {"hand": "pair", "fold": n(0.0), "call": n(1.0), "raise": n(0.0), "allin": n(0.0)}]);
-        let (without, plain) = bb_vs_open(&corrected_model(cell.clone(), None));
-        let (with, node) = bb_vs_open(&corrected_model(cell, Some(hands)));
-        for a in ["fold", "call", "allin"] {
-            assert!((with["frequencies"][a].as_f64().unwrap() - without["frequencies"][a].as_f64().unwrap()).abs() < 2e-3, "totals kept, {a}: {with}");
-        }
-        assert_eq!(with["correction"]["hands"]["groups"].as_array().unwrap().len(), 2);
-        let share = |node: &Value, start: &str, class: &str| -> f64 {
-            node["actions"].as_array().unwrap().iter().filter(|x| x["action"].as_str().unwrap_or("").starts_with(start))
-                .map(|x| x["strategy"][theta_preflop::hands::class_index(class).unwrap()].as_f64().unwrap_or(0.0)).sum()
-        };
-        // The group's share (all combos; the read reaches every hand here): offsuit trash jams far
-        // more, its best hands first (least EV loss inside the group); every pair calls.
-        let group = |node: &Value, start: &str, g: &str| -> f64 {
-            let (mut s, mut w) = (0.0, 0.0);
-            for c in (0..N).filter(|&c| super::super::corrections::class_group(c) == g) {
-                let name = theta_preflop::hands::class_name(c);
-                s += class_weight(c) as f64 * share(node, start, &name);
-                w += class_weight(c) as f64;
-            }
-            s / w
-        };
-        assert!(group(&node, "R", "offsuit_other") > group(&plain, "R", "offsuit_other") + 0.3, "offsuit trash jams: {node}");
-        assert!(share(&node, "R", "K9o") >= share(&node, "R", "72o"), "the best of the group first");
-        assert!(group(&node, "C", "pair") > 0.99, "pairs call: {node}");
-    }
-
-    #[test]
-    fn sweep_trades_exploit_for_safety() {
-        let model = json!({"preflop": {"any": {"rfi": {"raise": 0.15, "call": 0.0}, "vs_3bet": {"fold": 0.8}}}});
-        let mut hand = hu();
-        hand["models"] = json!({"seats": {"SB": model}, "hero": "BB"});
-        let r = crate::call("preflop_trust", &json!({"hand": hand, "sweep": [1.0, 0.5, 0.0]})).unwrap().json;
-        let pts = r["points"].as_array().unwrap();
-        assert_eq!(pts.len(), 3);
-        let read: Vec<f64> = pts.iter().map(|p| p["ev_vs_read"].as_f64().unwrap()).collect();
-        let worst: Vec<f64> = pts.iter().map(|p| p["worst_case"].as_f64().unwrap()).collect();
-        assert!(read[0] >= read[1] - 1e-6 && read[1] >= read[2] - 1e-6, "{read:?}");
-        assert!(worst[2] >= worst[1] - 1e-6 && worst[1] >= worst[0] - 1e-6, "{worst:?}");
-        assert!(r["result"]["nodes"].is_array());
     }
 }

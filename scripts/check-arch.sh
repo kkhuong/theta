@@ -47,16 +47,18 @@ rs_files() {
 #   theta-runtime   theta-runtime      0      foundation (phase 1); uses no other theta crate
 #   theta-cards     theta-cards        0      foundation (phase 1); may use theta-runtime only
 #   theta-payout    theta-payout       0      foundation (phase 1); may use theta-runtime only
-#   theta-preflop   theta-preflop      1      MIXED today: the preflop engine and theta-history (2); it
-#                                             re-exports the foundations under their old paths; edges are
-#                                             judged as theta-preflop
+#   theta-preflop   theta-preflop      1      the preflop engine (hand histories moved to theta-history in
+#                                             phase 4); it re-exports the foundations under their old paths
 #   (theta-realize was merged into theta-preflop as `realize` in phase 2)
 #   theta-postflop  theta-postflop     1
 #   (theta-multiway became theta-postflop's 3-player mode `multiway` in phase 2)
 #   theta-pio       theta-pio          2      was theta-upi (renamed in phase 3; the program is still `theta-upi`)
 #   theta-save      theta-hrc          2      HRC's .hrcz save
 #   theta-script    theta-hrc          2      HRC's tree-building scripts (HRC-exact behaviour)
+#   theta-history   theta-history      2      hand histories, tracker rows, the VAULT reader (phase 4)
 #   theta-library   theta-study        3      range library, structures, units, exports
+#   theta-study     theta-study        3      study services (phase 4)
+#   theta-play      theta-play         3      Play vs theta (phase 4); must not use theta-api
 #   theta-api       theta-api          4
 #   theta-cli       theta-cli          4
 #   theta-server    theta-server       4
@@ -72,7 +74,9 @@ map_crate() { # prints "target layer kind"
     theta-postflop) echo "theta-postflop 1 post" ;;
     theta-pio) echo "theta-pio 2 compat" ;;
     theta-save|theta-script) echo "theta-hrc 2 compat" ;;
-    theta-library) echo "theta-study 3 study" ;;
+    theta-history) echo "theta-history 2 compat" ;;
+    theta-library|theta-study) echo "theta-study 3 study" ;;
+    theta-play) echo "theta-play 3 play" ;;
     theta-api|theta-cli|theta-server|theta-desktop|theta-tracker) echo "$1 4 iface" ;;
     theta-update) echo "theta-update 0 tool" ;;
     theta-check|theta-data) echo "$1 5 tool" ;;
@@ -112,7 +116,7 @@ for toml in crates/*/Cargo.toml; do
 done
 # Structure: today's crates that the target splits or merges.
 {
-  echo "  [ ] theta-preflop mixes layers: the preflop engine and hand histories (theta-history) in one crate"
+  [ -d crates/theta-preflop/src/history ] && echo "  [ ] theta-preflop mixes layers: the preflop engine and hand histories (theta-history) in one crate"
   [ -d crates/theta-multiway ] && echo "  [ ] theta-multiway is a second postflop engine (own tree, solver, showdown, saves): merge into theta-postflop"
   for t in theta-cards theta-payout theta-runtime theta-preflop theta-pio theta-hrc theta-history theta-study theta-play; do
     [ -d "crates/$t" ] || echo "  [ ] target crate $t does not exist yet"
@@ -185,7 +189,9 @@ done
 # nash/detail.rs), preflop_memory.rs (theta-preflop `memory`; the operation in nash/preview.rs), the Monte Carlo part
 # of nash/live/mc.rs (theta-preflop `mc::live`; the session, channels, files and JSON stay), the maths of
 # postflop/exploit.rs (theta-postflop `exploit`; the operations and JSON stay), and theta-realize (theta-preflop
-# `realize`, its flop solve theta-postflop `realize`). Phase 4 moves the rest.
+# `realize`, its flop solve theta-postflop `realize`). Moved in phase 4: play/ (theta-play, with play/exact.rs),
+# models/corrections.rs, models/preflop.rs (theta-study `models`; the preflop_trust operation stays in models.rs),
+# the fitting of postflop/model.rs (theta-study `models::postflop`; the operation is postflop/as_model.rs).
 for spec in \
   "crates/theta-api/src/postflop/model.rs|play-as-model fitting" \
   "crates/theta-api/src/models/preflop.rs|preflop model locks and preflop trust (RNR)" \
@@ -193,6 +199,17 @@ for spec in \
   "crates/theta-api/src/play/exact.rs|Play's exact street re-solve driver"; do
   f=${spec%%|*}
   [ -f "$f" ] && echo "$f|${spec#*|} ($(wc -l < "$f" | tr -d ' ') lines)" >> "$TMPL"
+done
+# (c) The moved algorithms must not come back under another name: their defining functions in theta-api.
+for spec in \
+  "fn fit(|a model fit (theta-study models)" \
+  "fn tilt(|raise corrections (theta-study models::corrections)" \
+  "lock_player_with|play-as-model locking (theta-study models::postflop)" \
+  "struct ExactGame|Play's exact re-solve (theta-play)"; do
+  pat=${spec%%|*}
+  for f in $(grep -rlF "$pat" crates/theta-api/src --include='*.rs' 2>/dev/null | sort); do
+    echo "$f|${spec#*|}" >> "$TMPL"
+  done
 done
 # One line per file.
 sort "$TMPL" | awk -F'|' '{if ($1 == last) {line = line "; " $2} else {if (last != "") print line; last = $1; line = "  [ ] " $1 ": " $2}} END {if (last != "") print line}' > "$TMPL.api"

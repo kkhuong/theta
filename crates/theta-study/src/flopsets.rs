@@ -19,7 +19,7 @@ fn name(c: u8) -> String {
 
 /// The 1,755 flops (highest card first, suits relabelled c, d, h in order of first use) and the
 /// number of the 22,100 flops each stands for.
-pub(crate) fn all_flops() -> &'static [(String, u32)] {
+pub fn all_flops() -> &'static [(String, u32)] {
     static ALL: OnceLock<Vec<(String, u32)>> = OnceLock::new();
     ALL.get_or_init(|| {
         let mut map: std::collections::BTreeMap<Vec<u8>, u32> = Default::default();
@@ -70,7 +70,7 @@ fn order_key(cards: &[u8]) -> (u8, u8, u8, u8, u8, u8) {
 }
 
 /// `n` flops standing for all 22,100, each with weight 22100 / n (see the module notes).
-pub(crate) fn subset(n: usize) -> Vec<(String, f64)> {
+pub fn subset(n: usize) -> Vec<(String, f64)> {
     let all = all_flops();
     let total: f64 = all.iter().map(|x| x.1 as f64).sum();
     let n = n.clamp(1, all.len());

@@ -32,17 +32,18 @@ pub(crate) struct RealizeOptions {
     pub rounds: usize,
     /// Deals before each table computation (default: `iterations`).
     pub round_iterations: Option<u64>,
-    /// Where tables are cached; default `~/.cache/theta/realize`, `""` for none.
+    /// Where tables are cached; default `realize` in theta's cache directory, `""` for none.
     pub cache_dir: Option<String>,
 }
 
-/// The realization tables' directory: `cache_dir` as given, else `~/.cache/theta/realize` (not theta's cache directory,
-/// `theta_runtime::cache::cache_dir`, on macOS and Windows: kept as it was, see the refactor phase 1 report).
+/// The realization tables' directory: `cache_dir` as given, else `realize` in theta's cache directory
+/// (`theta_runtime::cache::realize_dir`; until refactor phase 4 `~/.cache/theta/realize` on every system, whose
+/// tables move there on first use).
 fn realize_tables_dir(given: &Option<String>) -> Option<PathBuf> {
     match given.as_deref() {
         Some("") => None,
         Some(dir) => Some(PathBuf::from(dir)),
-        None => std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache/theta/realize")),
+        None => theta_runtime::cache::realize_dir(),
     }
 }
 

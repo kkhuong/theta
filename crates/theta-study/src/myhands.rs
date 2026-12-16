@@ -49,7 +49,7 @@ struct Args {
     threads: Option<u64>,
 }
 
-pub(crate) fn schema() -> Value {
+pub fn schema() -> Value {
     json!({
         "type": "object", "additionalProperties": false,
         "properties": {
@@ -89,7 +89,7 @@ fn role_range(a: &Args, role: &str) -> Result<String, String> {
         return Ok(t.clone());
     }
     let share = given.and_then(Value::as_f64).or_else(|| ROLES.iter().find(|r| r.0 == role).map(|r| r.1)).unwrap_or(0.3);
-    let r = crate::call("range", &json!({"range": "", "fill": share}))?;
+    let r = crate::host::call("range", &json!({"range": "", "fill": share}))?;
     r.json["notation"].as_str().map(str::to_string).ok_or_else(|| "range".into())
 }
 
@@ -201,17 +201,17 @@ fn preflop(h: &Value) -> Preflop {
     p
 }
 
-pub(crate) fn run(args: &Value) -> Result<Output, String> {
+pub fn run(args: &Value) -> Result<Output, String> {
     let a: Args = crate::parse(args)?;
     let text = theta_history::view::source(a.text.clone(), a.path.as_deref())?;
-    let imported = crate::call("import_hands", &json!({"text": text}))?.json;
+    let imported = crate::host::call("import_hands", &json!({"text": text}))?.json;
     let hands: Vec<Value> = imported["hands"].as_array().cloned().unwrap_or_default();
     if hands.is_empty() {
         return Err("no hand could be read from the text (import_hands reads most sites)".into());
     }
     // Preflop push/fold decisions (review_hands), chip EV unless payouts.
     let icm = a.payouts.as_ref().is_some_and(|p| p.len() > 1);
-    let review = crate::call(
+    let review = crate::host::call(
         "review_hands",
         &json!({"text": text, "payouts": a.payouts.clone().unwrap_or(vec![1.0]), "max_effective_bb": a.max_push_bb.unwrap_or(15.0), "strict": false, "normalize": false}),
     )?
@@ -437,17 +437,17 @@ fn postflop_review(
     }
     // A deep spot with wide ranges can be over the memory limit: then a smaller tree (one flop size,
     // check or all-in on the turn and river), noted in the decisions.
-    let solved = match crate::call("postflop_solve", &spot) {
+    let solved = match crate::host::call("postflop_solve", &spot) {
         Err(e) if e.contains("memory limit") => {
             spot["bets"] = json!({"flop": {"bet": "50", "raise": ""}, "turn": {"bet": "a", "raise": ""}, "river": {"bet": "a", "raise": ""}});
             spot["cap"] = json!(1);
-            crate::call("postflop_solve", &spot)?
+            crate::host::call("postflop_solve", &spot)?
         }
         other => other?,
     };
     let handle = solved.json["handle"].as_str().ok_or("no handle")?.to_string();
     let close = || {
-        let _ = crate::call("postflop_close", &json!({"handle": handle}));
+        let _ = crate::host::call("postflop_close", &json!({"handle": handle}));
     };
     let mut out = Vec::new();
     let mut path = "r:0".to_string();
@@ -469,7 +469,7 @@ fn postflop_review(
                 street_inv.clear();
             }
             let p = act["player"].as_u64().unwrap_or(0) as usize;
-            let node = crate::call("postflop_node", &json!({"handle": handle, "line": path, "hands": p == hero}))?.json;
+            let node = crate::host::call("postflop_node", &json!({"handle": handle, "line": path, "hands": p == hero}))?.json;
             if node["type"] != "decision" {
                 return Err(format!("the tree ends before the hand did at {path}"));
             }

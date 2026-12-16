@@ -18,7 +18,7 @@
 //! The behaviour (queue, "Takes about" / "Takes roughly") follows GTOpen's reports
 //! (github.com/MatthewPDingle/GTOpen, Apache-2.0, docs/using_gtopen.md); this is theta's own code.
 
-use crate::control::{self, Control};
+use theta_runtime::control::{self, Control};
 use crate::Output;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -60,6 +60,22 @@ struct Queue {
     loaded: bool,
 }
 
+/// The queue has nothing running, nothing waiting and no worker (for tests and front ends that wait).
+pub fn is_idle() -> bool {
+    let q = queue().lock().unwrap();
+    q.running.is_none() && q.waiting.is_empty() && !q.worker
+}
+
+/// The number of the report running now.
+pub fn running_id() -> Option<u64> {
+    queue().lock().unwrap().running.as_ref().map(|r| r.id)
+}
+
+/// Whether the queue knows the pace (seconds per flop) of any spot yet.
+pub fn knows_paces() -> bool {
+    !queue().lock().unwrap().paces.is_empty()
+}
+
 fn queue() -> &'static Mutex<Queue> {
     static Q: OnceLock<Mutex<Queue>> = OnceLock::new();
     Q.get_or_init(|| Mutex::new(Queue { next_id: 1, ..Default::default() }))
@@ -73,8 +89,8 @@ fn store_path() -> Option<std::path::PathBuf> {
     match std::env::var("THETA_REPORT_QUEUE") {
         Ok(v) if v.eq_ignore_ascii_case("off") => None,
         Ok(v) if !v.trim().is_empty() => Some(v.into()),
-        _ if crate::cache::disabled_by_env() => None,
-        _ => crate::cache::default_dir().map(|d| d.join("report_queue.json")),
+        _ if theta_runtime::cache::disabled_by_env() => None,
+        _ => theta_runtime::cache::cache_dir().map(|d| d.join("report_queue.json")),
     }
 }
 
@@ -119,7 +135,7 @@ fn load(q: &mut Queue) {
 }
 
 fn spot_key(args: &Value) -> Result<(String, usize), String> {
-    let (spot, flops) = crate::postflop_study::report_plan(args)?;
+    let (spot, flops) = crate::postflop::report_plan(args)?;
     Ok((serde_json::to_string(&spot).unwrap_or_default(), flops))
 }
 
@@ -137,7 +153,7 @@ fn estimate_for(q: &Queue, args: &Value) -> Result<Value, String> {
     Ok(json!({"kind": kind, "flops": flops, "seconds": secs, "seconds_per_flop": pace.1, "from_flops": pace.2, "text": text}))
 }
 
-pub(crate) fn duration(secs: f64) -> String {
+pub fn duration(secs: f64) -> String {
     if secs < 90.0 {
         format!("{:.0} s", secs.max(1.0))
     } else if secs < 5400.0 {
@@ -192,7 +208,7 @@ fn worker() {
             })),
         };
         let t0 = std::time::Instant::now();
-        let result = control::under(control, || crate::call("postflop_report", &args)).map(|o| o.json);
+        let result = control::under(control, || crate::host::call("postflop_report", &args)).map(|o| o.json);
         let seconds = t0.elapsed().as_secs_f64();
         let mut q = queue().lock().unwrap();
         let item = q.running.take().expect("the running report");
@@ -230,7 +246,7 @@ struct Args {
     summary: bool,
 }
 
-pub(crate) fn schema() -> Value {
+pub fn schema() -> Value {
     json!({
         "type": "object", "additionalProperties": false, "required": ["action"],
         "properties": {
@@ -256,7 +272,7 @@ fn item_json(i: &Item, with_progress: bool) -> Value {
     v
 }
 
-pub(crate) fn run(args: &Value) -> Result<Output, String> {
+pub fn run(args: &Value) -> Result<Output, String> {
     let a: Args = crate::parse(args)?;
     let mut q = queue().lock().unwrap();
     load(&mut q);
@@ -363,91 +379,6 @@ pub(crate) fn run(args: &Value) -> Result<Output, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn spot() -> Value {
-        json!({"pot": 10, "stack": 20, "oop_range": "AA,KK,QQ,AK,72o", "ip_range": "AA,KK,QQ,AK,JTs", "accuracy": 20, "max_iterations": 10})
-    }
-
-    fn wait_idle() {
-        for _ in 0..600 {
-            {
-                let q = queue().lock().unwrap();
-                if q.running.is_none() && q.waiting.is_empty() && !q.worker {
-                    return;
-                }
-            }
-            std::thread::sleep(std::time::Duration::from_millis(50));
-        }
-        panic!("the queue did not finish");
-    }
-
-    #[test]
-    fn one_at_a_time_remove_stop_and_estimate() {
-        // In memory only: the tests run with THETA_CACHE off (.cargo/config.toml).
-        let call = |v: Value| run(&v).map(|o| o.json);
-        let estimate = |flops: Value, standard: bool| call(json!({"action": "estimate", "args": {"spot": spot(), "flops": flops, "standard_sizes": standard}})).unwrap();
-        // Nothing before the first report.
-        {
-            let q = queue().lock().unwrap();
-            assert!(q.paces.is_empty());
-        }
-        assert!(estimate(json!(["Kh7d2c"]), false)["kind"].is_null());
-
-        // Three reports: the first runs, the other two wait; the third is taken out.
-        let a = call(json!({"action": "add", "args": {"spot": spot(), "flops": ["Kh7d2c", "9c8c7c"], "refresh": true}})).unwrap();
-        let b = call(json!({"action": "add", "args": {"spot": spot(), "flops": ["AsKd3c"], "refresh": true}})).unwrap();
-        let c = call(json!({"action": "add", "args": {"spot": spot(), "flops": ["Qs8d3c"], "refresh": true}})).unwrap();
-        assert_eq!(b["ahead"].as_u64().unwrap(), 1, "{b}");
-        let l = call(json!({"action": "list"})).unwrap();
-        let in_queue = l["waiting"].as_array().unwrap().len() + usize::from(!l["running"].is_null());
-        assert!(in_queue >= 2, "{l}");
-        call(json!({"action": "remove", "id": c["id"]})).unwrap();
-        assert!(call(json!({"action": "remove", "id": c["id"]})).is_err(), "removed twice");
-        wait_idle();
-        let l = call(json!({"action": "list"})).unwrap();
-        let done = l["done"].as_array().unwrap();
-        assert!(done.iter().any(|d| d["id"] == a["id"] && d["ok"] == true && d["flops"] == 2), "{l}");
-        assert!(done.iter().any(|d| d["id"] == b["id"] && d["ok"] == true), "{l}");
-        assert!(!done.iter().any(|d| d["id"] == c["id"]), "the removed report never ran");
-        // a finished before b started: one at a time.
-        let fin = |id: &Value| done.iter().find(|d| d["id"] == *id).unwrap()["finished"].as_f64().unwrap();
-        assert!(fin(&a["id"]) <= fin(&b["id"]));
-        let r = call(json!({"action": "result", "id": a["id"]})).unwrap();
-        assert_eq!(r["flops"].as_array().unwrap().len(), 2);
-        assert!(r["in_short"]["oop"]["lines"].as_array().is_some_and(|l| !l.is_empty()), "{}", r["in_short"]);
-
-        // Same spot: "about" its pace times the flops; another spot (standard sizes): "roughly".
-        let same = estimate(json!(["Kh7d2c", "9c8c7c", "AsKd3c", "Qs8d3c"]), false);
-        assert_eq!(same["kind"], "about", "{same}");
-        assert!((same["seconds"].as_f64().unwrap() - 4.0 * same["seconds_per_flop"].as_f64().unwrap()).abs() < 1e-9);
-        assert_eq!(estimate(json!(["Kh7d2c"]), true)["kind"], "roughly");
-
-        // STOP stops only the running report; the next one starts and finishes.
-        // Small in memory (one size a street, no raises) but asked for a tiny exploitability: it runs until stopped.
-        let slow = json!({"spot": {"pot": 10, "stack": 100, "oop_range": "22+,A2s+,KTs+,QTs+,JTs,ATo+,KJo+", "ip_range": "22+,A2s+,K9s+,Q9s+,J9s+,T9s,ATo+,KJo+", "accuracy": 0.0001, "max_iterations": 1000000, "threads": 2,
-                          "bets": {"flop": {"bet": "50", "raise": ""}, "turn": {"bet": "75", "raise": ""}, "river": {"bet": "75", "raise": ""}}},
-                          "flops": ["Kh7d2c", "9c8c7c", "AsKd3c"], "refresh": true});
-        let s1 = call(json!({"action": "add", "args": slow})).unwrap();
-        let s2 = call(json!({"action": "add", "args": {"spot": spot(), "flops": ["Jh5d2c"], "refresh": true}})).unwrap();
-        for _ in 0..200 {
-            if queue().lock().unwrap().running.as_ref().is_some_and(|r| r.id == s1["id"].as_u64().unwrap()) {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(25));
-        }
-        std::thread::sleep(std::time::Duration::from_millis(300));
-        let st = call(json!({"action": "stop"})).unwrap();
-        assert_eq!(st["stopped"], s1["id"], "{}", call(json!({"action": "list"})).unwrap());
-        assert_eq!(st["next"], s2["id"]);
-        wait_idle();
-        let l = call(json!({"action": "list"})).unwrap();
-        let done = l["done"].as_array().unwrap();
-        let d1 = done.iter().find(|d| d["id"] == s1["id"]).unwrap();
-        assert_eq!(d1["stopped"], true, "{d1}");
-        let d2 = done.iter().find(|d| d["id"] == s2["id"]).unwrap();
-        assert_eq!((d2["ok"].clone(), d2["stopped"].clone()), (json!(true), json!(false)), "{d2}");
-        assert!(call(json!({"action": "nope"})).is_err());
-    }
 
     #[test]
     fn durations() {

@@ -191,7 +191,7 @@ pub fn run(a: Args) -> Result<Output, String> {
         // A viewer save: HRC's dialog has the tab there too, read from the file's records.
         viewer_line(&save, &a)?
     };
-    let threads = crate::linestats::thread_count(a.threads);
+    let threads = theta_study::linestats::thread_count(a.threads);
     if a.rng_state.is_some() && threads != 1 {
         return Err("rng_state needs threads = 1".into());
     }
@@ -269,7 +269,7 @@ pub fn run(a: Args) -> Result<Output, String> {
         let began = std::time::Instant::now();
         bunching.sample_parallel(&mut rngs, part);
         if part == per_thread * threads as u64 {
-            per_thread = crate::linestats::next_part(per_thread, began.elapsed().as_secs_f64(), 20_000, threads);
+            per_thread = theta_study::linestats::next_part(per_thread, began.elapsed().as_secs_f64(), 20_000, threads);
         }
         done += part;
         bunching.samples = done + u64::from(theta_preflop::compat::hrc());
