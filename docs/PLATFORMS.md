@@ -279,9 +279,11 @@ section 9):
   terminal coefficients), exact bunching (kernel `term_bx`: a dense matrix-vector product per terminal over the
   board's pair weights), theta-api's `postflop_solve` (`device`), and unified memory without staging copies (the
   shared buffers are filled straight from the nodes: a small flop's peak 3.13 -> 2.15 GB).
-- **Not yet**: big flops (the GPU still keeps its own regrets, strategy sums and current strategy, 12 bytes per
-  entry, next to the `Game`'s, plus reaches and a value row per node; aliasing the `Game`'s arrays needs a flat
-  storage in the tree), locks, 16-bit storage, separable / marginal bunching, and theta-multiway. wgpu was not used:
+- **Covered since** (2026-12-15, stream W31): the GPU's regret and strategy-sum buffers are the `Game`'s own arenas
+  (theta's flat storage, `theta_postflop::arena`), wrapped without a copy: a small flop's peak 2.05 -> 1.03 GB, same
+  speed, the same bits as the copied path (`results/layout_2026-12-15`).
+- **Not yet**: big flops (the GPU still keeps the current strategy, 4 bytes per entry, plus reaches and a value row
+  per node), locks, 16-bit storage, separable / marginal bunching, and theta-multiway. wgpu was not used:
   it would add a large dependency tree for portability the CUDA/Vulkan machines do not need yet (their CPUs have more
   cores).
 - **CUDA / Vulkan (Linux, Windows)**: the same kernels through `wgpu` (Metal, Vulkan, DX12) or CUDA would cover

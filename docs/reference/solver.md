@@ -719,6 +719,46 @@ compressed game, or `strategy16`), the whole-node lock flag and any strategy loc
 tree is stored as built (only the representative cards); loading builds the game from the
 settings with the same isomorphism, checks every decision's shape and installs the numbers, so
 `postflop_load` gives back exactly the solved spot. Pio's `.cfr` stays available for Pio.
+The format did not change with the arena layout below (the version stays 1): a decision's record is
+its row, written from and installed into the tree's arenas, so files from before load as they were.
+
+## Postflop storage layout and the Pio boundary
+
+theta's postflop engine (`theta_postflop`) has its own memory layout (stream W31, 2026-12-15,
+`results/layout_2026-12-15/README.md`; Kevin: "theta is a separate product and should not look
+like HRC or Pio, just that we need compatibility").
+
+- **One arena per tree.** All regrets live in one allocation and all strategy sums in another (with
+  16-bit storage: one `i16` and one `u16` allocation), sized from the exact count of the tree
+  before it is built. Each decision owns a row of `actions x hands` of the acting player,
+  action-major. Rows are handed out in depth-first pre-order: a decision, then its subtree, so the
+  subtree a rayon task walks is one contiguous stretch of each arena, and a decision's regret row
+  and sum row sit at the same offset of the two. The allocator's per-vector rounding (+9.9 % of the
+  storage on macOS for K72r) and per-node allocation are gone; peak memory of the K72r benchmark
+  4.73 GB instead of 5.43 GB, same speed, the same bits.
+- **Rows as slices.** A row (`arena::Row`) is a slice handle into its arena that keeps the arena
+  alive; every reader sees `&[f32]`, so the solve loop, best response, EVs, saves, locks and the
+  CFR variants use it unchanged. Operations that replace storage (16-bit on and off, expanding an
+  isomorphic tree, installing a save, low-memory mode) refill or rebuild whole arenas in the same
+  order.
+- **GPU.** On unified memory (Apple silicon) the Metal path wraps the two arenas as its regret and
+  strategy-sum buffers without copying (the arena blocks are page-aligned and whole pages); a tree
+  whose rows are not in one block each falls back to copies, with the same results.
+- **Memory back to the OS.** An arena is mapped from the OS (`mmap` on Unix, the system heap on
+  Windows) and unmapped when its tree is dropped, so a run of solves (a flop report, many sims)
+  never holds a finished tree's memory: allocators keep freed large blocks, and the next tree's
+  arena, of another size, could not reuse them (a 13-flop report peaked at 1.49 GB with mimalloc
+  and 2.8 GB with macOS's malloc before this, vs 1.21 GB with the old per-node vectors). The same
+  on x86_64 and aarch64, Linux, Windows and macOS; no dependence on any allocator's behaviour.
+- **The Pio boundary.** PioSOLVER compatibility (theta-upi's UPI commands, `.cfr` read and write,
+  the Pio walks ported from hiros) reads and writes each decision through the same row. A row's
+  action-major shape is Pio's per-node layout, so the boundary needs no materialised copy: UPI
+  replies are byte-identical to the engine before the arena (`crates/theta-upi/tests/golden.rs`
+  runs fixed scripts with solve, show_node, show_strategy, print_all_strats, calc_ev, calc_eq,
+  locks, show_regrets and `.cfr` dump / load under all five algorithms). HRC's `.hrcz` likewise
+  converts at its edge (`theta_save`). Still to move out of the engine: the Pio walks' own
+  per-decision state (`ActionNode::v4`, `v4_large`) and their code in `solver.rs`, into a Pio
+  compatibility crate.
 
 ## Card abstractions
 

@@ -174,23 +174,50 @@ copies every walked runout into its twins. `ev`, `hand_evs`, `exploitability` an
 without the sync; anything reading `strat_sum` / `regrets` of a node under a turn or river card needs it first.
 Test `fast_isomorphism_matches_the_full_walk`.
 
-## Memory
+## Memory and storage layout
 
 Regrets and strategy sums: 2 x 4 bytes per (decision node, action, hand). `storage_bytes()` reports them.
+
+**Layout** (`src/arena.rs`, stream W31, `results/layout_2026-12-15`). They live in one arena per tree, not in a heap
+vector per decision: `Builder::build` counts the tree first (`Builder::count`, exact) and allocates two blocks, one of
+regrets and one of strategy sums (with 16-bit storage an `i16` and a `u16` block), then hands each decision its rows in
+depth-first pre-order as it builds: a decision's row comes right before its subtree's, a rayon task walking one
+subtree streams one contiguous region, and a decision's regret row and sum row sit at the same offset of their two
+blocks. Within a row the numbers are action-major (`actions x hands` of the acting player), as before. A row is an
+`arena::Row<T>`: a slice handle that derefs to `[T]` and keeps its block alive, so every reader and walk works on
+`&[f32]` / `&mut [f32]` unchanged and the arithmetic order (hence every bit of a solve) is the same. A block of 1 MiB
+or more is mapped from the OS (`mmap` on Unix, the system heap elsewhere) and returned to it when the tree is
+dropped: zero pages, untouched until used, page-aligned whole pages (the GPU wraps them). Not the allocator, because
+allocators keep a freed large block for reuse, and the next tree's arena, of another size, cannot reuse it: a 13-flop
+report then held every freed arena too (peak 1.49 GB with mimalloc, 2.8 GB with macOS's malloc, vs 1.21 GB with
+per-node vectors and 1.15 GB mapped; `results/layout_2026-12-15`). Smaller blocks come from the global allocator.
+Everything that
+replaces storage keeps the layout: `set_compression` both ways, `expand_isomorphic` (copies into the full tree's own
+rows), `.theta` installs (`save::install` writes into the built rows), the low-memory mode's sums (freed as a block,
+reallocated as one arena). `Row::assign` copies in place when the length matches; a row of another length (rare: a
+hand-built node, a format conversion) gets a block of its own. Portable: the only platform code is the `mmap` /
+`munmap` pair (`libc`, every Unix), with the system heap on Windows; no allocator assumptions.
+Test: `arena::tests::a_built_tree_is_one_arena_in_depth_first_order` (every build option, after expansion and
+compression), `a_loaded_game_keeps_its_arena_and_bits`.
+
+**The Pio boundary.** The Pio compatibility layer (theta-upi's commands, `.cfr` read and write, the Pio walks) reads
+and writes a decision's numbers through the same row, whose action-major shape is Pio's per-node layout, so nothing
+is materialised or translated in memory and its output is byte-identical (golden test
+`crates/theta-upi/tests/golden.rs`: fixed UPI scripts under all five algorithms, compared byte for byte with the
+output recorded before the arena). The Pio walks' own per-decision state (`ActionNode::v4`, `v4_large`) is still in
+the node type; it moves to a Pio compatibility crate in the next refactor.
+
 `Game::new_compressed` (or `set_compression(true)` on a built game) stores them as i16 / u16 with one scale per node
 (postflop-solver's scheme): half the storage, convergence unchanged within noise (test
 `compressed_storage_converges_like_f32`), same speed. Build compressed from the start: converting a built game
-touches the f32 vectors first, so its peak is higher. While compressed, only `iterate`
+touches the f32 arenas first, so its peak is higher. While compressed, only `iterate`
 and the `*_fast` readers work; call `set_compression(false)` before reading `strat_sum` / `regrets`, `ev`,
 `hand_evs` or running a Pio walk (`ev`, `hand_evs` and `exploitability` answer on the fast walk while compressed).
-On top come the nodes: `Node` is 40 bytes (decisions and chance nodes are boxed), about 730 bytes per node in all
-with their vectors and allocator rounding. The K72r benchmark tree (1.58 M nodes, 550 M entries): 4.4 GB of storage,
-about 5.4 GB resident (2.2 GB + ~0.8 GB compressed). Measured breakdown (`examples/pf_mem.rs`, macOS system
-allocator, 2026-12-15): 558,024 decisions, 3,000 chance nodes, 1,020,876 terminals; regrets and strategy sums request
-4,196 MB and the allocator holds 4,612 MB (+9.9 %: one block per vector, rounded to its size class), node boxes 137 MB,
-child arrays 62 MB, action lists 34 MB, boards 9 MB; the rest of the 5.16 GiB peak is the showdown tables, scratch
-pools and the runtime. The rounding is the largest overhead: one storage arena per tree would remove it (not done:
-`results/pf_perf_2026-12-15/README.md`).
+On top come the nodes: `Node` is 40 bytes (decisions and chance nodes are boxed). The K72r benchmark tree (1.58 M
+nodes, 550 M entries), measured with `examples/pf_mem.rs` (macOS system allocator, 2026-12-15): 558,024 decisions,
+3,000 chance nodes, 1,020,876 terminals; regrets and strategy sums 4,196 MB in one block each (before the arena the
+allocator held 4,612 MB for them: +9.9 %, one block per vector rounded to its size class), node boxes 137 MB, child
+arrays 62 MB, action lists 34 MB, boards 9 MB. Peak RSS of the K72r solve: 4.73 GB (5.43 GB before the arena).
 
 ## Estimating before solving
 
@@ -203,8 +230,9 @@ showdown, regret entries), `hands`, `bytes_uncompressed` / `bytes_compressed` (p
 `seconds_per_iteration`, `iterations`, `seconds`, and `ram_bytes` / `fits_*` (80 % of physical memory; macOS and
 Linux). Model (calibrated on the M3 Pro, `src/estimate.rs`):
 
-- memory = 8 bytes per regret entry + 730 per node (compressed: 4 + 510) + 8 MB; measured: K72r 75 %/all-in
-  1.24 GB estimated vs 1.23 GB peak RSS (compressed 0.68 vs 0.67 GB);
+- memory = 8 bytes per regret entry + 320 per node (compressed: 4 + 370) + 8 MB (with the arena layout; before
+  it 730 and 510, which held the allocator's rounding); measured: K72r 75 %/all-in 1.06 GiB estimated vs 1.01 GiB
+  peak RSS (compressed 0.60 vs 0.58 GiB), the K72r benchmark tree 4.58 vs 4.40 GiB;
 - time per iteration = 3.0 ns x (regret entries + terminals x hands of both players) / speed-up, speed-up
   `1 + (threads - 1) x 0.5 x units / (units + 2e7)` (~6x on 11 cores for a flop tree);
 - iterations to `target_pct` = 240 (flop), 120 (turn), 80 (river) x 0.3 / `target_pct` (theta-check spots).
@@ -214,20 +242,24 @@ Expect about +-50 % on time (machine load dominates); memory within ~10 %.
 ## GPU (Metal)
 
 Feature `gpu` (off by default; macOS only: `objc2-metal`, so Linux and Windows builds never see it), module `gpu`:
-`GpuSolver::new(&mut game)` flattens a game breadth-first into shared (unified-memory) Metal buffers, filled straight
-from the nodes; `iterate(n)` runs n DCFR iterations in one command buffer (regret matching, reaches down one dispatch
-per depth, terminal values, values and regret / strategy-sum update up one dispatch per depth; the same algorithm as
-`Game::iterate`, f32 throughout); `sync_strategy_sums(&mut game)` copies the strategy sums and iteration count back
-(for the readers between batches), `write_back` the regrets too, and `finish(self, &mut game)` releases the GPU's
-working buffers before writing back.
+`GpuSolver::new(&mut game)` flattens a game breadth-first into shared (unified-memory) Metal buffers; the regret and
+strategy-sum buffers are the game's own arenas, wrapped without a copy (`newBufferWithBytesNoCopy`; each decision's
+offset is its row's offset in the arena) whenever every row is in one page-aligned block per arena, the case after any
+build (`is_shared()`; else, e.g. a tree under 16 KiB, they are copied as before: `new_with_copies` forces that, and
+gives the same bits, test `shared_arenas_match_copies_bit_for_bit`). `iterate(n)` runs n DCFR iterations in one
+command buffer (regret matching, reaches down one dispatch per depth, terminal values, values and regret /
+strategy-sum update up one dispatch per depth; the same algorithm as `Game::iterate`, f32 throughout);
+`sync_strategy_sums(&mut game)` makes the strategy sums and iteration count the game's (a no-op copy when shared),
+`write_back` the regrets too, and `finish(self, &mut game)` releases the GPU's working buffers first. Shared buffers
+mean the GPU writes the game while it iterates: theta-api runs `iterate` under the game's lock.
 
 Supported: chip EV with rake, payoff tables (`set_icm`, `set_utility`, `set_terminal_values`: ICM, bounties; the
 per-terminal win / lose / split values enter the terminal coefficients exactly as in fast.rs), exact bunching
 (`BunchingMethod::Exact`: kernel `term_bx`, a dense matrix-vector product per terminal over the board's pair
 weights). Not supported (an error, the caller stays on the CPU): locks, separable / marginal bunching, 16-bit storage.
-An isomorphic game is expanded first. Memory: the GPU keeps regrets, strategy sums and the current strategy (12
-bytes per entry), reaches and a value row per node, besides the game: about 3x the full tree (a small flop: 0.72 GB
-on the CPU, 2.15 GB peak on the GPU).
+An isomorphic game is expanded first. Memory: besides the game, the GPU keeps the current strategy (4 bytes per
+entry; 12 with copied regrets and sums), reaches and a value row per node: the small flop of `gpu_bench` peaks at
+1.03 GB with shared arenas vs 2.05 GB copied, the same speed within 1 % (93.4 vs 92.5 ms per iteration; `results/layout_2026-12-15`).
 
 Measured (`cargo run --release -p theta-postflop --features gpu --example gpu_bench -- river|turn|flop N
 plain|icm|exact`, M3 Pro, 11 CPU threads, medians of 3; `results/finish_2026-12-14.md`): exact bunching **8.3x**
