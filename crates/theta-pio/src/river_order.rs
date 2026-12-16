@@ -1,9 +1,9 @@
 //! Pio's showdown order on a river: the live combos sorted by evaluator key with Pio's own partition (ties in
-//! its order), strength positions, card-removal counters and lock scatter. Pio-specific (phase 3 moves it to
-//! theta-pio); the evaluator underneath is theta-cards' (`eval`, the packed value).
+//! its order), strength positions, card-removal counters and lock scatter. Pio-specific (moved here from
+//! theta-postflop in refactor phase 3); the evaluator underneath is theta-cards' (`eval`, the packed value).
 
-use crate::cards::Card;
-use theta_cards::eval::eval;
+use theta_postflop::cards::Card;
+use theta_postflop::eval::eval;
 
 /// `0x1400057a0` on 1326 records of `(key, combo)`.
 ///
@@ -12,7 +12,7 @@ use theta_cards::eval::eval;
 /// The larger span is pushed when the two spans differ. Then the minimum
 /// of the first 16 keys, first index on a tie, is swapped to record 0, and
 /// insertion moves a record only while its key is strictly smaller.
-fn partition_1326(a: &mut [(u32, u16); crate::cards::NUM_COMBOS]) {
+fn partition_1326(a: &mut [(u32, u16); theta_postflop::cards::NUM_COMBOS]) {
     let mut stack_lo = [0i32; 32];
     let mut stack_hi = [0i32; 32];
     let mut sp = 0i32;
@@ -107,7 +107,7 @@ fn partition_1326(a: &mut [(u32, u16); crate::cards::NUM_COMBOS]) {
         }
     }
     a.swap(0, min_at);
-    for i in 1..crate::cards::NUM_COMBOS {
+    for i in 1..theta_postflop::cards::NUM_COMBOS {
         if a[i].0 >= a[i - 1].0 {
             continue;
         }
@@ -121,8 +121,8 @@ fn partition_1326(a: &mut [(u32, u16); crate::cards::NUM_COMBOS]) {
     }
 }
 
-fn river_keyed_order(board: &[Card], live: &[bool; crate::cards::NUM_COMBOS]) -> Vec<u16> {
-    use crate::cards::{combo_cards, mask_of, NUM_COMBOS};
+fn river_keyed_order(board: &[Card], live: &[bool; theta_postflop::cards::NUM_COMBOS]) -> Vec<u16> {
+    use theta_postflop::cards::{combo_cards, mask_of, NUM_COMBOS};
     if board.len() != 5 {
         return Vec::new();
     }
@@ -161,7 +161,7 @@ pub fn river_live_order(board: &[Card]) -> Vec<u16> {
 /// (the Pio walks ask for them at every river visit) and shared by every thread.
 struct RiverEntry {
     order: Vec<u16>,
-    pos: Box<[u16; crate::cards::NUM_COMBOS]>,
+    pos: Box<[u16; theta_postflop::cards::NUM_COMBOS]>,
 }
 
 fn river_cached(board: &[Card]) -> std::sync::Arc<RiverEntry> {
@@ -172,8 +172,8 @@ fn river_cached(board: &[Card]) -> std::sync::Arc<RiverEntry> {
     if let Some(e) = cache.read().unwrap_or_else(|e| e.into_inner()).get(board) {
         return e.clone();
     }
-    let order = river_keyed_order(board, &[true; crate::cards::NUM_COMBOS]);
-    let mut pos = Box::new([u16::MAX; crate::cards::NUM_COMBOS]);
+    let order = river_keyed_order(board, &[true; theta_postflop::cards::NUM_COMBOS]);
+    let mut pos = Box::new([u16::MAX; theta_postflop::cards::NUM_COMBOS]);
     for (k, &combo) in order.iter().enumerate() {
         pos[combo as usize] = k as u16;
     }
@@ -193,12 +193,12 @@ fn river_cached(board: &[Card]) -> std::sync::Arc<RiverEntry> {
 /// (`vcmpneqps` / `vorps` / `vandps`) and 0 otherwise. A blocked combo stays
 /// key 0. `0x1400053e0` writes `eval` only on a nonzero key, then
 /// `0x1400057a0` sorts. `live[combo]` is that stored 1.
-pub fn river_published_order(board: &[Card], live: &[bool; crate::cards::NUM_COMBOS]) -> Vec<u16> {
+pub fn river_published_order(board: &[Card], live: &[bool; theta_postflop::cards::NUM_COMBOS]) -> Vec<u16> {
     river_keyed_order(board, live)
 }
 
 /// Strength position of every combo. A blocked combo is `u16::MAX`.
-pub fn river_strength_pos(board: &[Card]) -> [u16; crate::cards::NUM_COMBOS] {
+pub fn river_strength_pos(board: &[Card]) -> [u16; theta_postflop::cards::NUM_COMBOS] {
     *river_cached(board).pos
 }
 
@@ -209,16 +209,16 @@ pub fn river_strength_pos(board: &[Card]) -> [u16; crate::cards::NUM_COMBOS] {
 /// `flushed_count - card0 - card1`. A set bit adds one to both cards and to
 /// the pending count. Ties do not count each other. A combo that is not
 /// live stays 0.
-pub fn river_removal_counters(board: &[Card], positive: &[bool; crate::cards::NUM_COMBOS]) -> [i32; crate::cards::NUM_COMBOS] {
+pub fn river_removal_counters(board: &[Card], positive: &[bool; theta_postflop::cards::NUM_COMBOS]) -> [i32; theta_postflop::cards::NUM_COMBOS] {
     river_removal_on(&river_cached(board).order, board, positive)
 }
 
 pub fn river_removal_on(
     order: &[u16],
     board: &[Card],
-    positive: &[bool; crate::cards::NUM_COMBOS],
-) -> [i32; crate::cards::NUM_COMBOS] {
-    use crate::cards::{combo_cards, NUM_COMBOS};
+    positive: &[bool; theta_postflop::cards::NUM_COMBOS],
+) -> [i32; theta_postflop::cards::NUM_COMBOS] {
+    use theta_postflop::cards::{combo_cards, NUM_COMBOS};
     let mut dest = [0i32; NUM_COMBOS];
     if order.is_empty() || board.len() < 5 {
         return dest;
@@ -265,8 +265,8 @@ pub fn river_removal_on(
 
 /// Kind 5. `dest[k]` is `src` at the live combo of strength `k`.
 /// The bytes past the live count stay 0.
-pub fn river_lock_scatter(board: &[Card], src: &[u8]) -> [u8; crate::cards::NUM_COMBOS] {
-    let mut dest = [0u8; crate::cards::NUM_COMBOS];
+pub fn river_lock_scatter(board: &[Card], src: &[u8]) -> [u8; theta_postflop::cards::NUM_COMBOS] {
+    let mut dest = [0u8; theta_postflop::cards::NUM_COMBOS];
     for (k, &combo) in river_live_order(board).iter().enumerate() {
         let i = combo as usize;
         if i < src.len() {
@@ -279,20 +279,20 @@ pub fn river_lock_scatter(board: &[Card], src: &[u8]) -> [u8; crate::cards::NUM_
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cards::parse_board;
+    use theta_postflop::cards::parse_board;
 
     /// KdKh and KdKs tie. KdQc shares Kd with both, so its counter is 0.
     /// KsQc shares Ks with KdKs only, so its counter is 1.
     #[test]
     fn river_removal_counts_the_shared_king() {
-        use crate::cards::{combo_cards, combo_index, parse_card};
+        use theta_postflop::cards::{combo_cards, combo_index, parse_card};
         let board = parse_board("Kc Qd 7h 4s 2c").unwrap();
         let idx = |name: &str| {
             let a = parse_card(&name[..2]).unwrap();
             let b = parse_card(&name[2..]).unwrap();
             combo_index(a, b)
         };
-        let mut positive = [false; crate::cards::NUM_COMBOS];
+        let mut positive = [false; theta_postflop::cards::NUM_COMBOS];
         for name in ["KdKh", "KdKs", "KdQc", "KsQc"] {
             positive[idx(name)] = true;
         }
@@ -349,7 +349,7 @@ mod tests {
         assert_eq!(k, weaker);
         let pos = river_strength_pos(&sf);
         assert_eq!(pos[js_ts] as usize, k);
-        let mut src = [0u8; crate::cards::NUM_COMBOS];
+        let mut src = [0u8; theta_postflop::cards::NUM_COMBOS];
         src[js_ts] = 1;
         let scattered = river_lock_scatter(&sf, &src);
         assert_eq!(scattered[k], 1);
@@ -360,7 +360,7 @@ mod tests {
     /// all-equal table is edi 663, edx 662, and insertion does not move.
     #[test]
     fn river_partition_orders_equal_keys() {
-        use crate::cards::NUM_COMBOS;
+        use theta_postflop::cards::NUM_COMBOS;
         let mut recs = [(1u32, 0u16); NUM_COMBOS];
         for i in 0..NUM_COMBOS {
             recs[i].1 = i as u16;
@@ -386,7 +386,7 @@ mod tests {
         let order = river_live_order(&board);
         assert_eq!(order.len(), 1081);
         let key_of = |combo: u16| {
-            let (hi, lo) = crate::cards::combo_cards(combo as usize);
+            let (hi, lo) = theta_postflop::cards::combo_cards(combo as usize);
             let mut cards = board.clone();
             cards.push(hi);
             cards.push(lo);
@@ -400,7 +400,7 @@ mod tests {
     /// both planes is key 0 and drops out. KdKh is then the seventh record.
     #[test]
     fn river_published_order_drops_a_zero_weight() {
-        use crate::cards::{combo_index, parse_card, NUM_COMBOS};
+        use theta_postflop::cards::{combo_index, parse_card, NUM_COMBOS};
         let board = parse_board("Kc Qd 7h 4s 2c").unwrap();
         let idx = |name: &str| {
             let a = parse_card(&name[..2]).unwrap();

@@ -30,7 +30,7 @@ use theta_postflop::cards::{
     rank, suit, Card, NUM_COMBOS,
 };
 use theta_postflop::equity::equity_vs;
-use theta_postflop::eval::{river_lock_scatter, river_strength_pos};
+use crate::river_order::{river_lock_scatter, river_strength_pos};
 use theta_postflop::iso::{dealt_card, image_card, iso_profile, scatter_lock_bytes, scatter_range};
 #[cfg(test)]
 use crate::pio_mem::decision_bytes;
@@ -49,7 +49,8 @@ use crate::walk::{
     v4_small_held,
     v4l_action0_class_lanes, v4l_anchors_finite, v4l_diff_lane_count, v4l_line_quotient,
     v4l_set_equal_tree,
-    v4l_set_strategy_pack, PioWalks, clear_combo_lock, set_combo_lock,
+    v4l_set_strategy_pack, clear_combo_lock,
+    FLAG_DEAD, FLAG_MARKED, set_combo_lock, payload_qword_is_null, PioGame, PioNodes,
 };
 use theta_postflop::tree::{
     child_id, child_tokens, describe, effective_stack_word, find, Node, StreetSizes, TreeConfig,
@@ -288,7 +289,7 @@ impl Drop for Running {
 pub struct Session {
     cfg: TreeConfig,
     ranges: [Range; 2],
-    game: Arc<Mutex<Option<Game>>>,
+    game: Arc<Mutex<Option<PioGame>>>,
     gate: Arc<Gate>,
     worker: Option<JoinHandle<()>>,
     accuracy: f32,
@@ -533,8 +534,8 @@ impl Session {
             // The payload build_tree leaves for the v4 walks (left out for theta's kernel). Only
             // on a tree not solved yet: it resets the strategy sums to the even row.
             if pending && matches!(algorithm, 0 | 4) && g.iteration == 0 {
-                let hands = g.t.hands.clone();
-                v4_install_build_payload(&mut g.root, &hands);
+                let (g, pio) = g.parts();
+                v4_install_build_payload(&mut g.root, pio, &g.t.hands);
             }
         }
     }
@@ -557,7 +558,7 @@ impl Session {
             return None;
         }
         let mut slot = self.game_lock();
-        slot.as_mut().map(f)
+        slot.as_mut().map(|g| f(&mut g.game))
     }
 
     /// True after `stdoutredi` until `stdoutback`. The reply text is already in that file.
@@ -913,12 +914,12 @@ impl Session {
                 if self.gate.state() == 1 {
                     return Err(RUNNING.into());
                 }
-                let mut g = if self.isomorphic_build {
+                let mut g = PioGame::new(if self.isomorphic_build {
                     let opts = theta_postflop::solver::BuildOptions { compressed: false, isomorphic: true };
                     Game::with_options(self.cfg.clone(), [&self.ranges[0], &self.ranges[1]], opts)?
                 } else {
                     Game::new(self.cfg.clone(), [&self.ranges[0], &self.ranges[1]])?
-                };
+                });
                 // One optional token. `mem_pessimistic` only changes the unread
                 // memory estimate, so both recognized tokens build the same tree.
                 if let Some(tok) = args.first().copied() {
@@ -956,8 +957,8 @@ impl Session {
                     if self.isomorphic_build || self.defer_payload {
                         self.payload_pending = true;
                     } else {
-                        let hands = g.t.hands.clone();
-                        v4_install_build_payload(&mut g.root, &hands);
+                        let (g, pio) = g.parts();
+                        v4_install_build_payload(&mut g.root, pio, &g.t.hands);
                     }
                 }
                 *self.game_lock() = Some(g);
@@ -1056,13 +1057,13 @@ impl Session {
         };
         if std::ptr::eq(n, &g.root) {
             if let Node::Action(a) = n {
-                return Ok(self.decision_root_show(path, a));
+                return Ok(self.decision_root_show(path, a, g));
             }
         }
         Ok(format!("{path}\n{}", describe(n)))
     }
 
-    fn decision_root_show(&self, path: &str, a: &theta_postflop::tree::ActionNode) -> String {
+    fn decision_root_show(&self, path: &str, a: &theta_postflop::tree::ActionNode, g: &PioGame) -> String {
         let mut out = String::new();
         out.push_str(path);
         out.push('\n');
@@ -1081,13 +1082,14 @@ impl Session {
         if a.locked {
             bits |= 1;
         }
-        if a.pio.as_ref().is_some_and(|p| p.combo_lock.is_some()) {
+        if g.nodes().has(a.id, |p| p.combo_lock.is_some()) {
             bits |= 1 << 7;
         }
-        if a.dead_branch {
+        // The root's Pio flags (path: no child index).
+        if g.flags(&[]) & FLAG_DEAD != 0 {
             bits |= 1 << 16;
         }
-        if a.marked {
+        if g.flags(&[]) & FLAG_MARKED != 0 {
             bits |= 1 << 17;
         }
         if a.incentives().is_some() {
@@ -1487,15 +1489,18 @@ impl Session {
             a.player
         };
         let hands = g.t.hands[player].clone();
+        let (g, pio) = g.parts();
         let n = node_at_mut(&mut g.root, &idx).ok_or_else(|| "incorrect path".to_string())?;
         let Node::Action(a) = n else {
             return Err("incorrect node".into());
         };
+        let mut a_slot = pio.slot(a.id);
+        let a_pio = &mut *a_slot;
         a.locked = lock;
         // `lock_node` clears bit 7, then `0x14013ed30`. `unlock_node` does not.
-        clear_combo_lock(a);
+        clear_combo_lock(a, a_pio);
         if lock {
-            v4_lock_copy(a, &hands, flags);
+            v4_lock_copy(a, a_pio, &hands, flags);
         }
         let name = if lock { "lock_node" } else { "unlock_node" };
         Ok(format!("{name} ok!"))
@@ -1578,27 +1583,30 @@ impl Session {
                 break;
             }
         }
+        let (g, pio) = g.parts();
         let n = node_at_mut(&mut g.root, &idx).ok_or_else(|| "incorrect path".to_string())?;
         let Node::Action(a) = n else {
             return Err("incorrect node".into());
         };
+        let mut a_slot = pio.slot(a.id);
+        let a_pio = &mut *a_slot;
         if covered {
             a.locked = true;
-            clear_combo_lock(a);
-            v4_lock_copy(a, &hands, flags);
+            clear_combo_lock(a, a_pio);
+            v4_lock_copy(a, a_pio, &hands, flags);
             return Ok("combo_lock_node ok!".into());
         }
         if a.board.len() == 5 {
             a.locked = false;
             let bytes = river_lock_scatter(&a.board, &scattered).to_vec();
-            set_combo_lock(a, &hands, Some(bytes));
-            v4_lock_copy(a, &hands, flags);
+            set_combo_lock(a, a_pio, &hands, Some(bytes));
+            v4_lock_copy(a, a_pio, &hands, flags);
             return Ok("combo_lock_node ok!".into());
         }
         if a.board.len() == 3 || a.board.len() == 4 {
             a.locked = false;
-            set_combo_lock(a, &hands, Some(scattered.to_vec()));
-            v4_lock_copy(a, &hands, flags);
+            set_combo_lock(a, a_pio, &hands, Some(scattered.to_vec()));
+            v4_lock_copy(a, a_pio, &hands, flags);
         }
         Ok("combo_lock_node ok!".into())
     }
@@ -1623,6 +1631,7 @@ impl Session {
         // `cmpl $-1` at `0x1400fe122` is `incorrect path`. Count 0 is the
         // root (`0x14002df60`). A type above 1 is `incorrect node`.
         let hands = g.t.hands.clone();
+        let (g, pio) = g.parts();
         let n = if bare_root_path(path) {
             &mut g.root
         } else {
@@ -1643,6 +1652,8 @@ impl Session {
             return Err("incorrect node".into());
         };
         let a = &mut **a;
+        let mut a_slot = pio.slot(a.id);
+        let a_pio = &mut *a_slot;
         let n_act = a.actions.len();
         let need = n_act.saturating_mul(NUM_COMBOS);
         if args.len() - 1 < need {
@@ -1666,11 +1677,11 @@ impl Session {
                 }
                 // Bit 30 stores the raw fronts on both ends. Bit 31 packs both
                 // halfword copies. Other algorithms keep the float round-trip.
-                if v4l_set_strategy_pack(a, list, h, &row) {
+                if v4l_set_strategy_pack(a, a_pio, list, h, &row) {
                     continue;
                 }
-                if v4_small_held(a) {
-                    v4_set_strategy_pack(a, list, h, &row);
+                if v4_small_held(a_pio) {
+                    v4_set_strategy_pack(a, a_pio, list, h, &row);
                     v4_set_strategy_hand(&mut row);
                 } else if self.built_algorithm == Some(1) {
                     if !strategy_lane_live(&a.board, idx) {
@@ -1950,7 +1961,7 @@ impl Session {
         let stop = {
             let slot = self.game_lock();
             let g = slot.as_ref().expect("tree checked");
-            splits_stop(&g.root, target, flags)
+            splits_stop(&g.root, g.nodes(), target, flags)
         };
         match stop {
             SplitsStop::NullPayload => {
@@ -2066,7 +2077,7 @@ impl Session {
                 actions,
                 width,
                 postflop,
-                g.root.payload_qword_is_null(flags),
+                payload_qword_is_null(&g.root, g.nodes(), flags),
                 older_finite,
             )
         };
@@ -2265,7 +2276,7 @@ impl Session {
                     let slot = self.game_lock();
                     let g = slot.as_ref().expect("tree checked");
                     let flags = rebuild_flag(self.built_algorithm.unwrap_or(0));
-                    v4_selector(flags) && !path_wide_payload_missing(&g.root, path, flags)
+                    v4_selector(flags) && !path_wide_payload_missing(&g.root, g.nodes(), path, flags)
                 };
                 if check {
                     if v4_returned {
@@ -2293,7 +2304,7 @@ impl Session {
                         let flags = rebuild_flag(self.built_algorithm.unwrap_or(0));
                         match &g.root {
                             Node::Action(a) if a.actions.len() > 1 => {
-                                g.root.payload_qword_is_null(flags)
+                                payload_qword_is_null(&g.root, g.nodes(), flags)
                             }
                             _ => false,
                         }
@@ -2344,23 +2355,23 @@ impl Session {
             && width != 0
             && flags & 0x8000_0000 != 0
             && flags & (0x8000 | 0x4000_0000 | (1u64 << 33) | 0x20_0000) == 0
-            && g.root.payload_qword_is_null(flags)
+            && payload_qword_is_null(&g.root, g.nodes(), flags)
         {
             panic!("print_all_strats loads null *(node) at 0x14018833f");
         }
         // Bit 30 walks every decision. Count above 1 loads `*(node)` at
         // `0x1401980b8`. Count at most 1 is the ones fill.
         if flags & 0x4000_0000 != 0 {
-            if strat_tree_has_wide_action(&g.root) && tree_wide_payload_missing(&g.root, flags) {
+            if strat_tree_has_wide_action(&g.root) && tree_wide_payload_missing(&g.root, g.nodes(), flags) {
                 // Pio faults here (`*(node)` at `0x1401980b8`); theta answers with an error.
                 return Err(V4L_NO_PLANE.into());
             }
-            return Ok(print_v4l_strats(&g.root, &g.t.hands));
+            return Ok(print_v4l_strats(&g.root, g.nodes(), &g.t.hands));
         }
         if actions <= 1 && width != 0 {
             if strat_tree_has_wide_action(&g.root) {
-                if v4_selector(flags) && !tree_wide_payload_missing(&g.root, flags) {
-                    return Ok(print_v4_strats(&g.root, &g.t.hands));
+                if v4_selector(flags) && !tree_wide_payload_missing(&g.root, g.nodes(), flags) {
+                    return Ok(print_v4_strats(&g.root, g.nodes(), &g.t.hands));
                 }
                 if flags & 0xc000_0000 == 0 {
                     return Ok(print_fresh_strats(&g.root, flags, &g.t.hands));
@@ -2369,8 +2380,8 @@ impl Session {
             }
             return Ok(print_check_strats(&g.root));
         }
-        if v4_selector(flags) && !g.root.payload_qword_is_null(flags) {
-            return Ok(print_v4_strats(&g.root, &g.t.hands));
+        if v4_selector(flags) && !payload_qword_is_null(&g.root, g.nodes(), flags) {
+            return Ok(print_v4_strats(&g.root, g.nodes(), &g.t.hands));
         }
         // Bit 15 is `0x140134660`. A zero sum stores `1/count` on every
         // lane below the width. Bit 30 and bit 31 are the other tails.
@@ -2408,25 +2419,25 @@ impl Session {
             && width != 0
             && flags & 0x8000_0000 != 0
             && flags & (0x8000 | 0x4000_0000 | (1u64 << 33) | 0x20_0000) == 0
-            && g.root.payload_qword_is_null(flags)
+            && payload_qword_is_null(&g.root, g.nodes(), flags)
         {
             panic!("show_diff_mult loads null *(node) at 0x14018833f");
         }
-        if v4_selector(flags) && !g.root.payload_qword_is_null(flags) {
+        if v4_selector(flags) && !payload_qword_is_null(&g.root, g.nodes(), flags) {
             if let Node::Action(a) = &g.root {
-                if let Some(lanes) = v4_diff_lane_count(a) {
+                if let Some(lanes) = v4_diff_lane_count(a, &g.nodes().get(a.id)) {
                     return Ok(printf_f(f64::from(diff_mult(lanes, diff_short_order(&g.root)))));
                 }
             }
             panic!("show_diff_mult calls 0x1400b75c0 and 0x14003ee90");
         }
         if flags & 0x4000_0000 != 0 {
-            if actions > 1 && width != 0 && g.root.payload_qword_is_null(flags) {
+            if actions > 1 && width != 0 && payload_qword_is_null(&g.root, g.nodes(), flags) {
                 // Pio faults here (`*(node)` at `0x1401980b8`); theta answers with an error.
                 return Err(V4L_NO_PLANE.into());
             }
             if let Node::Action(a) = &g.root {
-                if let Some(lanes) = v4l_diff_lane_count(a, &g.t.hands) {
+                if let Some(lanes) = v4l_diff_lane_count(a, &g.nodes().get(a.id), &g.t.hands) {
                     return Ok(printf_f(f64::from(diff_mult(lanes, diff_short_order(&g.root)))));
                 }
             }
@@ -2523,14 +2534,14 @@ impl Session {
             };
             let root_street = pio_street(&g.root);
             let line_q = match &g.root {
-                Node::Action(a) if root_street == 5 => v4_river_line_quotient(a, &g.t.hands),
+                Node::Action(a) if root_street == 5 => v4_river_line_quotient(a, &g.nodes().get(a.id), &g.t.hands),
                 Node::Action(a) if root_street == 3 || root_street == 4 => {
-                    v4_flop_turn_line_quotient(a, &g.t.hands)
+                    v4_flop_turn_line_quotient(a, &g.nodes().get(a.id), &g.t.hands)
                 }
                 _ => None,
             };
             let v4l_q = match &g.root {
-                Node::Action(a) => v4l_line_quotient(a, &g.t.hands),
+                Node::Action(a) => v4l_line_quotient(a, &g.nodes().get(a.id), &g.t.hands),
                 _ => None,
             };
             let op_q = if flags & (0x8000 | 0x4000_0000 | 0x8000_0000) == 0 {
@@ -2553,12 +2564,12 @@ impl Session {
                 pio_street(node),
                 actions,
                 width,
-                g.root.payload_qword_is_null(flags),
+                payload_qword_is_null(&g.root, g.nodes(), flags),
                 !path_has_wide_action(&g.root, path),
-                path_wide_payload_missing(&g.root, path, flags),
+                path_wide_payload_missing(&g.root, g.nodes(), path, flags),
                 line_q,
                 v4l_q,
-                path_v4l_expand_finite(&g.root, path),
+                path_v4l_expand_finite(&g.root, g.nodes(), path),
                 op_q,
                 cfr_q,
             )
@@ -2694,14 +2705,14 @@ impl Session {
                 _ => (0, 0, 0),
             };
             let line_q = match &g.root {
-                Node::Action(a) if street == 5 => v4_river_line_quotient(a, &g.t.hands),
+                Node::Action(a) if street == 5 => v4_river_line_quotient(a, &g.nodes().get(a.id), &g.t.hands),
                 Node::Action(a) if street == 3 || street == 4 => {
-                    v4_flop_turn_line_quotient(a, &g.t.hands)
+                    v4_flop_turn_line_quotient(a, &g.nodes().get(a.id), &g.t.hands)
                 }
                 _ => None,
             };
             let v4l_q = match &g.root {
-                Node::Action(a) => v4l_line_quotient(a, &g.t.hands),
+                Node::Action(a) => v4l_line_quotient(a, &g.nodes().get(a.id), &g.t.hands),
                 _ => None,
             };
             let op_q = if flags & (0x8000 | 0x4000_0000 | 0x8000_0000) == 0 {
@@ -2724,12 +2735,12 @@ impl Session {
                 actions,
                 width,
                 street,
-                g.root.payload_qword_is_null(flags),
+                payload_qword_is_null(&g.root, g.nodes(), flags),
                 line_freq_walk(&g.root, path),
-                path_wide_payload_missing(&g.root, path, flags),
+                path_wide_payload_missing(&g.root, g.nodes(), path, flags),
                 line_q,
                 v4l_q,
-                path_v4l_expand_finite(&g.root, path),
+                path_v4l_expand_finite(&g.root, g.nodes(), path),
                 op_q,
                 cfr_q,
             )
@@ -2856,10 +2867,10 @@ impl Session {
                 actions,
                 width,
                 street,
-                g.root.payload_qword_is_null(flags),
+                payload_qword_is_null(&g.root, g.nodes(), flags),
                 line_freq_walk(&g.root, path),
-                path_wide_payload_missing(&g.root, path, flags),
-                path_v4l_expand_finite(&g.root, path),
+                path_wide_payload_missing(&g.root, g.nodes(), path, flags),
+                path_v4l_expand_finite(&g.root, g.nodes(), path),
                 op_finite,
             )
         };
@@ -3034,7 +3045,7 @@ impl Session {
             && width != 0
             && flags & 0x8000_0000 != 0
             && flags & (0x8000 | 0x4000_0000 | (1u64 << 33) | 0x20_0000) == 0
-            && g.root.payload_qword_is_null(flags)
+            && payload_qword_is_null(&g.root, g.nodes(), flags)
         {
             panic!("show_strategy_pp loads null *(node) at 0x14018833f");
         }
@@ -3042,7 +3053,7 @@ impl Session {
             Node::Action(a) => (a.board.len(), a.actions.len()),
             _ => (0, 0),
         };
-        if v4_selector(flags) && !g.root.payload_qword_is_null(flags) {
+        if v4_selector(flags) && !payload_qword_is_null(&g.root, g.nodes(), flags) {
             // Two actions on street 3 or 4: action 0 is 0.5 below
             // the width, the second plane's high lanes are not +0,
             // and the copied sum is above 0. `ja` calls the printer.
@@ -3460,7 +3471,7 @@ impl Session {
         // `0x14002d740` starts at the root. Count above 1 with bit 31
         // loads null `*(node)` at `0x14018833f` on that action, before
         // `0x140044b10`.
-        if wide && width != 0 && v4_selector(flags) && path_wide_payload_missing(&g.root, path, flags)
+        if wide && width != 0 && v4_selector(flags) && path_wide_payload_missing(&g.root, g.nodes(), path, flags)
         {
             panic!("calc_card_probs loads null *(node) at 0x14018833f");
         }
@@ -3469,7 +3480,7 @@ impl Session {
         if wide
             && width != 0
             && flags & 0x4000_0000 != 0
-            && path_wide_payload_missing(&g.root, path, flags)
+            && path_wide_payload_missing(&g.root, g.nodes(), path, flags)
         {
             // Pio faults here (`*(node)` at `0x1401980b8`); theta answers with an error.
             return Err(V4L_NO_PLANE.into());
@@ -3499,7 +3510,7 @@ impl Session {
         // `*(node)`. Count above 1 copies the anchor. A finite anchor
         // keeps the memset reach at +0, and `1 - sum` of those lanes is
         // finite too. `0x14013ca50` returns after that one call.
-        let v4l = flags & 0x4000_0000 != 0 && path_v4l_expand_finite(&g.root, path);
+        let v4l = flags & 0x4000_0000 != 0 && path_v4l_expand_finite(&g.root, g.nodes(), path);
         if hands == 0
             && (!wide
                 || flat
@@ -3686,7 +3697,7 @@ impl Session {
         let older = flags & (0x8000 | 0x4000_0000 | 0x8000_0000) == 0
             || (flags & 0x8000 != 0 && flags & 0xc000_0000 == 0);
         if wide
-            && !wide_payload_missing(&g.root, flags)
+            && !wide_payload_missing(&g.root, g.nodes(), flags)
             && (v4_selector(flags) || older)
         {
             if unlocked && who_id == actor {
@@ -3766,7 +3777,7 @@ impl Session {
         };
         let flags = rebuild_flag(self.built_algorithm.unwrap_or(0));
         match node {
-            Node::Action(a) if a.children.len() > 1 && node.payload_qword_is_null(flags) => {
+            Node::Action(a) if a.children.len() > 1 && payload_qword_is_null(node, g.nodes(), flags) => {
                 return Err("incorrect node".into());
             }
             Node::Action(a) if a.children.len() > 1 => {}
@@ -3817,7 +3828,7 @@ impl Session {
         let flags = rebuild_flag(self.built_algorithm.unwrap_or(0));
         if v4_selector(flags)
             && matches!(&g.root, Node::Action(a) if a.children.len() > 1)
-            && !wide_payload_missing(&g.root, flags)
+            && !wide_payload_missing(&g.root, g.nodes(), flags)
         {
             panic!("compress_node calls malloc (0x140308bc8) from 0x1401f3410");
         }
@@ -3859,16 +3870,16 @@ impl Session {
         if slot.is_none() {
             return Err(NO_TREE.into());
         }
-        let g = slot.as_mut().expect("tree checked");
+        let (g, pio) = slot.as_mut().expect("tree checked").parts();
         let hands = g.t.hands.clone();
         if matches!(self.built_algorithm, Some(0) | Some(4)) {
-            v4_set_equal_tree(&mut g.root, &hands);
+            v4_set_equal_tree(&mut g.root, pio, &hands);
         } else if self.built_algorithm == Some(3) {
-            v4l_set_equal_tree(&mut g.root, &hands);
+            v4l_set_equal_tree(&mut g.root, pio, &hands);
         } else if self.built_algorithm == Some(2) {
-            pio_cfr_set_equal_tree(&mut g.root, &hands, self.built_small_strats);
+            pio_cfr_set_equal_tree(&mut g.root, pio, &hands, self.built_small_strats);
         } else if self.built_algorithm == Some(1) {
-            original_pio_set_equal_tree(&mut g.root, &hands, self.built_small_strats);
+            original_pio_set_equal_tree(&mut g.root, pio, &hands, self.built_small_strats);
         }
         Ok("set_equal_strats ok!".into())
     }
@@ -3894,7 +3905,7 @@ impl Session {
             return Err("incorrect node".into());
         };
         if !a.locked {
-            if let Some(mask) = a.pio.as_ref().and_then(|p| p.combo_lock.as_ref()) {
+            if let Some(mask) = g.nodes().get(a.id).as_ref().and_then(|p| p.combo_lock.as_ref()) {
                 let mut raw = [0u8; NUM_COMBOS];
                 for (i, &b) in mask.iter().take(NUM_COMBOS).enumerate() {
                     raw[i] = b;
@@ -3951,11 +3962,12 @@ impl Session {
             return Err(BAD_ARG.into());
         };
         let g = slot.as_mut().expect("tree checked");
-        let n = locate_node_mut(&mut g.root, path)?;
+        locate_node_mut(&mut g.root, path)?;
         if self.gate.state() == 1 {
             return Err(RUNNING.into());
         }
-        set_dead_branch(n);
+        let idx = node_slots(&g.root, path).expect("path checked");
+        g.set_flag(&idx, FLAG_DEAD);
         Ok("kill_branch ok!".into())
     }
 
@@ -3990,13 +4002,16 @@ impl Session {
             return Err("the line doesn't exist on every runout".into());
         }
         let hands = g.t.hands.clone();
+        let (g, pio) = g.parts();
         line_apply(&mut g.root, &steps, &mut |a| {
+            let mut a_slot = pio.slot(a.id);
+            let a_pio = &mut *a_slot;
             a.locked = lock;
             // `andb $0x7f` on lock, `andb $0x7e` on unlock. Only lock calls
             // `0x14013ed30`, and it does so after the flag store.
-            clear_combo_lock(a);
+            clear_combo_lock(a, a_pio);
             if lock {
-                v4_lock_copy(a, &hands[a.player], flags);
+                v4_lock_copy(a, a_pio, &hands[a.player], flags);
             }
         });
         let name = if lock { "lock_line" } else { "unlock_line" };
@@ -4050,8 +4065,9 @@ impl Session {
             Some("river") => 5,
             _ => return Err(BAD_ARG.into()),
         };
+        let (g, pio) = g.parts();
         let hands = g.t.hands.clone();
-        lock_street(&mut g.root, street, &hands, flags);
+        lock_street(&mut g.root, pio, street, &hands, flags);
         Ok("lock_up_to ok!".into())
     }
 
@@ -4083,8 +4099,8 @@ impl Session {
             return Err(NO_TREE.into());
         }
         let mut slot = self.idle_game()?;
-        let g = slot.as_mut().expect("tree checked");
-        clear_locks(&mut g.root);
+        let (g, pio) = slot.as_mut().expect("tree checked").parts();
+        clear_locks(&mut g.root, pio);
         Ok("unlock_all ok!".into())
     }
 
@@ -4204,8 +4220,8 @@ impl Session {
         }
         let mut slot = self.game_lock();
         let g = slot.as_mut().expect("tree checked");
-        let n = walk_node_mut(&mut g.root, path).expect("path checked");
-        set_marked(n);
+        let idx = node_slots(&g.root, path).expect("path checked");
+        g.set_flag(&idx, FLAG_MARKED);
         Ok("mark_node ok!".into())
     }
 
@@ -5894,7 +5910,7 @@ impl Session {
         crate::cfr::install_strategy(&saved, &mut game);
         self.cfg.board = game.cfg.board.clone();
         self.built_ranges = Some([self.ranges[0].clone(), self.ranges[1].clone()]);
-        *self.game_lock() = Some(game);
+        *self.game_lock() = Some(PioGame::new(game));
         Ok("load_tree ok!".into())
     }
 
@@ -6997,7 +7013,7 @@ impl Session {
             return Err(BAD_ARG.into());
         };
         let mut paths = Vec::new();
-        collect_flag_paths(&g.root, "r:0", mask, &mut paths);
+        collect_flag_paths(g, &g.root, "r:0", &mut Vec::new(), mask, &mut paths);
         let mut out = String::new();
         if n > 0 {
             for path in paths.iter().take(n as usize) {
@@ -7206,7 +7222,7 @@ impl Session {
     /// The tree. A panic while the tree was locked (a Pio crash path, or a bug, in the middle of an
     /// iteration or an edit) poisons the lock and may have left the tree half updated: it is then thrown
     /// away, so every later command answers "no tree" instead of reading a corrupt solve.
-    fn game_lock(&self) -> std::sync::MutexGuard<'_, Option<Game>> {
+    fn game_lock(&self) -> std::sync::MutexGuard<'_, Option<PioGame>> {
         match self.game.lock() {
             Ok(g) => g,
             Err(poisoned) => {
@@ -7219,7 +7235,7 @@ impl Session {
         }
     }
 
-    fn game_ref(&self) -> Result<std::sync::MutexGuard<'_, Option<Game>>, String> {
+    fn game_ref(&self) -> Result<std::sync::MutexGuard<'_, Option<PioGame>>, String> {
         let g = self.game_lock();
         if g.is_none() {
             return Err(NO_TREE.into());
@@ -7229,7 +7245,7 @@ impl Session {
 
     /// A built tree that is not solving. The first lock is dropped before the
     /// running check so this does not hold the tree across that test.
-    fn idle_game(&self) -> Result<std::sync::MutexGuard<'_, Option<Game>>, String> {
+    fn idle_game(&self) -> Result<std::sync::MutexGuard<'_, Option<PioGame>>, String> {
         if self.game_lock().is_none() {
             return Err(NO_TREE.into());
         }
@@ -7525,9 +7541,9 @@ fn class_line_from_lanes(lanes: &[f32; 169]) -> String {
 }
 
 /// Same walk as `print_v4_strats`. Action 0 is anchor row 0.
-fn print_v4l_strats(root: &Node, hands: &[Vec<(Card, Card)>; 2]) -> String {
+fn print_v4l_strats(root: &Node, pio: &PioNodes, hands: &[Vec<(Card, Card)>; 2]) -> String {
     let mut out = String::new();
-    append_v4l_strats(&mut out, root, "r", 0, hands);
+    append_v4l_strats(&mut out, root, pio, "r", 0, hands);
     out.push('\n');
     out
 }
@@ -7535,6 +7551,7 @@ fn print_v4l_strats(root: &Node, hands: &[Vec<(Card, Card)>; 2]) -> String {
 fn append_v4l_strats(
     out: &mut String,
     node: &Node,
+    pio: &PioNodes,
     path: &str,
     depth: i32,
     hands: &[Vec<(Card, Card)>; 2],
@@ -7554,7 +7571,7 @@ fn append_v4l_strats(
         }
         if a.actions.len() <= 1 {
             out.push_str(&ones_class_line());
-        } else if let Some(lanes) = v4l_action0_class_lanes(a, hands) {
+        } else if let Some(lanes) = v4l_action0_class_lanes(a, &pio.get(a.id), hands) {
             out.push_str(&class_line_from_lanes(&lanes));
         } else {
             panic!("print_all_strats calls 0x14013b4f0");
@@ -7569,15 +7586,15 @@ fn append_v4l_strats(
     let names = child_tokens(node);
     for (name, child) in names.iter().zip(children) {
         let next = format!("{path}:{name}");
-        append_v4l_strats(out, child, &next, depth + 1, hands);
+        append_v4l_strats(out, child, pio, &next, depth + 1, hands);
     }
 }
 
 /// Same walk as `print_check_strats`. A one-child action prints the ones
 /// line. A wider action prints action 0 from `0x1401881a0`.
-fn print_v4_strats(root: &Node, hands: &[Vec<(Card, Card)>; 2]) -> String {
+fn print_v4_strats(root: &Node, pio: &PioNodes, hands: &[Vec<(Card, Card)>; 2]) -> String {
     let mut out = String::new();
-    append_v4_strats(&mut out, root, "r", 0, hands);
+    append_v4_strats(&mut out, root, pio, "r", 0, hands);
     out.push('\n');
     out
 }
@@ -7585,6 +7602,7 @@ fn print_v4_strats(root: &Node, hands: &[Vec<(Card, Card)>; 2]) -> String {
 fn append_v4_strats(
     out: &mut String,
     node: &Node,
+    pio: &PioNodes,
     path: &str,
     depth: i32,
     hands: &[Vec<(Card, Card)>; 2],
@@ -7604,7 +7622,7 @@ fn append_v4_strats(
         }
         if a.actions.len() <= 1 {
             out.push_str(&ones_class_line());
-        } else if let Some(lanes) = v4_action0_class_lanes(a, hands) {
+        } else if let Some(lanes) = v4_action0_class_lanes(a, &pio.get(a.id), hands) {
             out.push_str(&class_line_from_lanes(&lanes));
         } else {
             panic!("print_all_strats calls 0x1401ef47c");
@@ -7619,7 +7637,7 @@ fn append_v4_strats(
     let names = child_tokens(node);
     for (name, child) in names.iter().zip(children) {
         let next = format!("{path}:{name}");
-        append_v4_strats(out, child, &next, depth + 1, hands);
+        append_v4_strats(out, child, pio, &next, depth + 1, hands);
     }
 }
 
@@ -9656,7 +9674,7 @@ fn line_freq_walk(root: &Node, path: &str) -> LineFreqWalk {
     let mut rest = steps.as_slice();
     loop {
         match n {
-            Node::Action(a) if a.children.len() == 1 && a.pio.as_ref().is_none_or(|p| p.combo_lock.is_none()) => {
+            Node::Action(a) if a.children.len() == 1 && a.frozen().is_none() => {
                 let Some((t, tail)) = rest.split_first() else {
                     return LineFreqWalk::Single;
                 };
@@ -9666,7 +9684,7 @@ fn line_freq_walk(root: &Node, path: &str) -> LineFreqWalk {
                 n = c;
                 rest = tail;
             }
-            Node::Action(a) if a.children.len() > 1 && a.pio.as_ref().is_none_or(|p| p.combo_lock.is_none()) => {
+            Node::Action(a) if a.children.len() > 1 && a.frozen().is_none() => {
                 return LineFreqWalk::Wide;
             }
             Node::Fold { .. } | Node::Showdown { .. } => return LineFreqWalk::Exit,
@@ -9692,51 +9710,27 @@ fn walk_node<'a>(root: &'a Node, path: &str) -> Result<&'a Node, NodeWalk> {
     Ok(n)
 }
 
-fn walk_node_mut<'a>(root: &'a mut Node, path: &str) -> Result<&'a mut Node, NodeWalk> {
+/// The child-index path of the node `path` names (`PioGame::flags`' key), as `walk_node_mut` / `locate_node_mut`
+/// find it (`None` where they fail).
+fn node_slots(root: &Node, path: &str) -> Option<Vec<u32>> {
     if bare_root_path(path) {
-        return Ok(root);
+        return Some(Vec::new());
     }
-    let Some(steps) = pio_path_steps(path) else {
-        return Err(NodeWalk::BadPath);
-    };
+    let steps = pio_path_steps(path)?;
     let mut n = root;
+    let mut idx = Vec::with_capacity(steps.len());
     for t in steps {
-        let i = match child_slot(n, t) {
-            Some(i) => i,
-            None => return Err(NodeWalk::Missing),
-        };
+        let i = child_slot(n, t)?;
         n = match n {
-            Node::Action(a) => a.children.get_mut(i),
-            Node::Chance(c) => c.children.get_mut(i),
+            Node::Action(a) => a.children.get(i),
+            Node::Chance(c) => c.children.get(i),
             _ => None,
-        }
-        .ok_or(NodeWalk::Missing)?;
+        }?;
+        idx.push(i as u32);
     }
-    Ok(n)
+    Some(idx)
 }
 
-fn set_marked(node: &mut Node) {
-    match node {
-        Node::Action(a) => a.marked = true,
-        Node::Chance(c) => c.marked = true,
-        Node::Fold { marked, .. } => *marked = true,
-        Node::Showdown { marked, .. } => *marked = true,
-    }
-}
-
-fn set_dead_branch(node: &mut Node) {
-    match node {
-        Node::Action(a) => a.dead_branch = true,
-        Node::Chance(c) => c.dead_branch = true,
-        Node::Fold { dead_branch, .. } => *dead_branch = true,
-        Node::Showdown { dead_branch, .. } => *dead_branch = true,
-    }
-}
-
-/// Child indices of `path`. With suit isomorphism on, a chance card is
-/// the card arm of `0x14002f7d0`: `?` stores nothing, and a two-byte
-/// `AKQJT98765432` / `shdc` token is rewritten by `dealt_card` before
-/// the child match. The selector is kept for the lock scatter.
 fn dealt_indices(root: &Node, path: &str, iso: bool) -> Result<(Vec<usize>, [i32; 2]), String> {
     let steps = pio_path_steps(path).ok_or("incorrect path")?;
     let mut n = root;
@@ -9941,20 +9935,22 @@ fn line_apply(
     }
 }
 
-fn lock_street(node: &mut Node, limit: u8, hands: &[Vec<(Card, Card)>; 2], flags: u64) {
+fn lock_street(node: &mut Node, pio: &PioNodes, limit: u8, hands: &[Vec<(Card, Card)>; 2], flags: u64) {
     match node {
         Node::Action(a) => {
+            let mut a_slot = pio.slot(a.id);
+            let a_pio = &mut *a_slot;
             if (a.board.len() as u8) > limit {
                 return;
             }
             // `0x1400319c0`: street byte above the limit returns. A type of
             // 0 or 1 clears bit 7, sets bit 0, then calls `0x14013ed30`.
             a.locked = true;
-            clear_combo_lock(a);
+            clear_combo_lock(a, a_pio);
             let player = a.player;
-            v4_lock_copy(a, &hands[player], flags);
+            v4_lock_copy(a, a_pio, &hands[player], flags);
             for c in &mut a.children {
-                lock_street(c, limit, hands, flags);
+                lock_street(c, pio, limit, hands, flags);
             }
         }
         Node::Chance(c) => {
@@ -9962,25 +9958,27 @@ fn lock_street(node: &mut Node, limit: u8, hands: &[Vec<(Card, Card)>; 2], flags
                 return;
             }
             for ch in &mut c.children {
-                lock_street(ch, limit, hands, flags);
+                lock_street(ch, pio, limit, hands, flags);
             }
         }
         Node::Fold { .. } | Node::Showdown { .. } => {}
     }
 }
 
-fn clear_locks(node: &mut Node) {
+fn clear_locks(node: &mut Node, pio: &PioNodes) {
     match node {
         Node::Action(a) => {
+            let mut a_slot = pio.slot(a.id);
+            let a_pio = &mut *a_slot;
             a.locked = false;
-            clear_combo_lock(a);
+            clear_combo_lock(a, a_pio);
             for c in &mut a.children {
-                clear_locks(c);
+                clear_locks(c, pio);
             }
         }
         Node::Chance(c) => {
             for ch in &mut c.children {
-                clear_locks(ch);
+                clear_locks(ch, pio);
             }
         }
         Node::Fold { .. } | Node::Showdown { .. } => {}
@@ -10382,22 +10380,22 @@ fn v4_selector(flags: u64) -> bool {
 }
 
 /// A decision with two or more children whose `*(node)` is still null.
-fn wide_payload_missing(n: &Node, flags: u64) -> bool {
+fn wide_payload_missing(n: &Node, pio: &PioNodes, flags: u64) -> bool {
     match n {
-        Node::Action(a) if a.children.len() > 1 => n.payload_qword_is_null(flags),
+        Node::Action(a) if a.children.len() > 1 => payload_qword_is_null(n, pio, flags),
         _ => false,
     }
 }
 
 /// Bit 30. Every decision the reach walk multiplies has a finite
 /// anchor, or has at most one child (the ones fill, no payload load).
-fn path_v4l_expand_finite(root: &Node, path: &str) -> bool {
-    fn finite(n: &Node) -> bool {
+fn path_v4l_expand_finite(root: &Node, pio: &PioNodes, path: &str) -> bool {
+    let finite = |n: &Node| -> bool {
         match n {
-            Node::Action(a) if a.children.len() > 1 => v4l_anchors_finite(a),
+            Node::Action(a) if a.children.len() > 1 => v4l_anchors_finite(a, &pio.get(a.id)),
             _ => true,
         }
-    }
+    };
     if !finite(root) {
         return false;
     }
@@ -10417,8 +10415,8 @@ fn path_v4l_expand_finite(root: &Node, path: &str) -> bool {
     true
 }
 
-fn path_wide_payload_missing(root: &Node, path: &str, flags: u64) -> bool {
-    if wide_payload_missing(root, flags) {
+fn path_wide_payload_missing(root: &Node, pio: &PioNodes, path: &str, flags: u64) -> bool {
+    if wide_payload_missing(root, pio, flags) {
         return true;
     }
     let Some(steps) = pio_path_steps(path) else {
@@ -10429,7 +10427,7 @@ fn path_wide_payload_missing(root: &Node, path: &str, flags: u64) -> bool {
         let Some(c) = child_by_token(n, t) else {
             return false;
         };
-        if wide_payload_missing(c, flags) {
+        if wide_payload_missing(c, pio, flags) {
             return true;
         }
         n = c;
@@ -10437,19 +10435,19 @@ fn path_wide_payload_missing(root: &Node, path: &str, flags: u64) -> bool {
     false
 }
 
-fn tree_wide_payload_missing(n: &Node, flags: u64) -> bool {
-    if wide_payload_missing(n, flags) {
+fn tree_wide_payload_missing(n: &Node, pio: &PioNodes, flags: u64) -> bool {
+    if wide_payload_missing(n, pio, flags) {
         return true;
     }
     match n {
         Node::Action(a) => a
             .children
             .iter()
-            .any(|c| tree_wide_payload_missing(c, flags)),
+            .any(|c| tree_wide_payload_missing(c, pio, flags)),
         Node::Chance(c) => c
             .children
             .iter()
-            .any(|c| tree_wide_payload_missing(c, flags)),
+            .any(|c| tree_wide_payload_missing(c, pio, flags)),
         _ => false,
     }
 }
@@ -10473,7 +10471,7 @@ enum SplitsStop {
     RareLine,
 }
 
-fn splits_stop(n: &Node, target: u8, flags: u64) -> SplitsStop {
+fn splits_stop(n: &Node, pio: &PioNodes, target: u8, flags: u64) -> SplitsStop {
     match n {
         Node::Action(a) => {
             if a.actions.len() > 1 {
@@ -10491,7 +10489,7 @@ fn splits_stop(n: &Node, target: u8, flags: u64) -> SplitsStop {
                 let older = flags & 0x8000 != 0
                     || flags & (0x8000 | 0x4000_0000 | 0x8000_0000) == 0;
                 if width != 0 && (v4 || older) {
-                    if v4 && n.payload_qword_is_null(flags) {
+                    if v4 && payload_qword_is_null(n, pio, flags) {
                         return SplitsStop::NullPayload;
                     }
                 } else {
@@ -10499,7 +10497,7 @@ fn splits_stop(n: &Node, target: u8, flags: u64) -> SplitsStop {
                 }
             }
             for child in &a.children {
-                let stop = splits_stop(child, target, flags);
+                let stop = splits_stop(child, pio, target, flags);
                 if !matches!(stop, SplitsStop::Ok) {
                     return stop;
                 }
@@ -10510,7 +10508,7 @@ fn splits_stop(n: &Node, target: u8, flags: u64) -> SplitsStop {
             let street = c.board.len() as u8;
             if street < target {
                 for child in &c.children {
-                    let stop = splits_stop(child, target, flags);
+                    let stop = splits_stop(child, pio, target, flags);
                     if !matches!(stop, SplitsStop::Ok) {
                         return stop;
                     }
@@ -10544,13 +10542,13 @@ fn round_up_showdown(root: &Node) -> bool {
     let Node::Action(root_a) = root else {
         return false;
     };
-    if root_a.board.len() != 5 || root_a.children.len() != 1 || root_a.pio.as_ref().is_some_and(|p| p.combo_lock.is_some()) {
+    if root_a.board.len() != 5 || root_a.children.len() != 1 || root_a.frozen().is_some() {
         return false;
     }
     let Node::Action(child) = &root_a.children[0] else {
         return false;
     };
-    if child.children.len() != 1 || child.pio.as_ref().is_some_and(|p| p.combo_lock.is_some()) {
+    if child.children.len() != 1 || child.frozen().is_some() {
         return false;
     }
     let Node::Showdown { invested, .. } = &child.children[0] else {
@@ -10585,13 +10583,13 @@ fn one_child_chance(root: &Node) -> Option<&theta_postflop::tree::ChanceNode> {
     let Node::Action(root_a) = root else {
         return None;
     };
-    if root_a.children.len() != 1 || root_a.pio.as_ref().is_some_and(|p| p.combo_lock.is_some()) {
+    if root_a.children.len() != 1 || root_a.frozen().is_some() {
         return None;
     }
     let Node::Action(child) = &root_a.children[0] else {
         return None;
     };
-    if child.children.len() != 1 || child.pio.as_ref().is_some_and(|p| p.combo_lock.is_some()) {
+    if child.children.len() != 1 || child.frozen().is_some() {
         return None;
     }
     match &child.children[0] {
@@ -11823,23 +11821,10 @@ fn flag_mask(name: &str) -> Option<u32> {
     Some(1u32 << index)
 }
 
-fn node_flag_bits(n: &Node) -> u32 {
-    let (marked, dead) = match n {
-        Node::Action(a) => (a.marked, a.dead_branch),
-        Node::Chance(c) => (c.marked, c.dead_branch),
-        Node::Fold {
-            marked,
-            dead_branch,
-            ..
-        } => (*marked, *dead_branch),
-        Node::Showdown {
-            marked,
-            dead_branch,
-            ..
-        } => (*marked, *dead_branch),
-    };
-    let mut bits = u32::from(marked) << 17;
-    if dead {
+/// The flag bits of node `n` that `list_nodes_with_flag_on` reads; `pio_flags` are its Pio flags (`PioGame::flags`).
+fn node_flag_bits(n: &Node, pio_flags: u8) -> u32 {
+    let mut bits = u32::from(pio_flags & FLAG_MARKED != 0) << 17;
+    if pio_flags & FLAG_DEAD != 0 {
         bits |= 1 << 16;
     }
     if let Node::Action(a) = n {
@@ -11853,24 +11838,24 @@ fn node_flag_bits(n: &Node) -> u32 {
     bits
 }
 
-fn collect_flag_paths(n: &Node, path: &str, mask: u32, out: &mut Vec<String>) {
-    if node_flag_bits(n) & mask != 0 {
+/// `idx` is the child-index path of `n` (`PioGame::flags`' key), kept in step with `path`.
+fn collect_flag_paths(g: &PioGame, n: &Node, path: &str, idx: &mut Vec<u32>, mask: u32, out: &mut Vec<String>) {
+    if node_flag_bits(n, g.flags(idx)) & mask != 0 {
         out.push(path.to_string());
     }
     match n {
         Node::Action(a) => {
-            for child in &a.children {
-                collect_flag_paths(
-                    child,
-                    &format!("{path}:{}", child_id(a.invested, child)),
-                    mask,
-                    out,
-                );
+            for (i, child) in a.children.iter().enumerate() {
+                idx.push(i as u32);
+                collect_flag_paths(g, child, &format!("{path}:{}", child_id(a.invested, child)), idx, mask, out);
+                idx.pop();
             }
         }
         Node::Chance(c) => {
-            for (child, card) in c.children.iter().zip(&c.cards) {
-                collect_flag_paths(child, &format!("{path}:{}", card_str(*card)), mask, out);
+            for (i, (child, card)) in c.children.iter().zip(&c.cards).enumerate() {
+                idx.push(i as u32);
+                collect_flag_paths(g, child, &format!("{path}:{}", card_str(*card)), idx, mask, out);
+                idx.pop();
             }
         }
         Node::Fold { .. } | Node::Showdown { .. } => {}
@@ -18870,7 +18855,7 @@ TOTAL: 6
         assert!(text(flush.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
         assert!(text(flush.execute("build_tree")).starts_with("build_tree ok!"));
         let sf = parse_board("9s8s7s2c3d").unwrap();
-        let order = theta_postflop::eval::river_live_order(&sf);
+        let order = crate::river_order::river_live_order(&sf);
         let js_ts = idx("JsTs") as u16;
         let k = order.iter().position(|&c| c == js_ts).unwrap();
         let key_of = |combo: u16| {
@@ -18932,8 +18917,8 @@ TOTAL: 6
             let Node::Action(cl) = locate_node(&g.root, "r:0:c:c:2c").unwrap() else {
                 panic!("club");
             };
-            assert!(sp.pio.as_ref().is_some_and(|p| p.combo_lock.is_some()));
-            assert!(cl.pio.as_ref().is_none_or(|p| p.combo_lock.is_none()));
+            assert!(sp.frozen().is_some() && g.nodes().has(sp.id, |p| p.combo_lock.is_some()));
+            assert!(cl.frozen().is_none() && !g.nodes().has(cl.id, |p| p.combo_lock.is_some()));
             assert!(!cl.locked);
         }
         assert!(text(s.execute("unlock_node r:0:c:c:2c")).starts_with("unlock_node ok!"));
@@ -19193,13 +19178,9 @@ TOTAL: 6
     fn marked_at(s: &Session, path: &str) -> bool {
         let slot = s.game_lock();
         let g = slot.as_ref().unwrap();
-        let n = walk_node(&g.root, path).unwrap();
-        match n {
-            Node::Action(a) => a.marked,
-            Node::Chance(c) => c.marked,
-            Node::Fold { marked, .. } => *marked,
-            Node::Showdown { marked, .. } => *marked,
-        }
+        walk_node(&g.root, path).unwrap();
+        let idx = node_slots(&g.root, path).unwrap();
+        g.flags(&idx) & FLAG_MARKED != 0
     }
 
     #[test]

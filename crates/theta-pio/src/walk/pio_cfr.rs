@@ -348,20 +348,22 @@ pub fn pio_cfr_set_strategy_hand(
 /// that unscaled source through `0x14014a630`. The played row is the
 /// expansion, and the last action is `max(0, 1 - sum)`.
 pub fn pio_cfr_set_equal_tree(
-    node: &mut Node,
+    node: &mut Node, pio: &PioNodes,
     hands: &[Vec<(Card, Card)>; 2],
     small: bool,
 ) {
     match node {
         Node::Action(a) => {
-            pio_cfr_equal_action(a, hands, small);
+            let mut a_slot = pio.slot(a.id);
+            let a_pio = &mut *a_slot;
+            pio_cfr_equal_action(a, a_pio, hands, small);
             for child in &mut a.children {
-                pio_cfr_set_equal_tree(child, hands, small);
+                pio_cfr_set_equal_tree(child, pio, hands, small);
             }
         }
         Node::Chance(c) => {
             for child in &mut c.children {
-                pio_cfr_set_equal_tree(child, hands, small);
+                pio_cfr_set_equal_tree(child, pio, hands, small);
             }
         }
         Node::Fold { .. } | Node::Showdown { .. } => {}
@@ -369,7 +371,7 @@ pub fn pio_cfr_set_equal_tree(
 }
 
 pub(crate) fn pio_cfr_equal_action(
-    a: &mut theta_postflop::tree::ActionNode,
+    a: &mut theta_postflop::tree::ActionNode, a_pio: &PioSlot,
     hands: &[Vec<(Card, Card)>; 2],
     small: bool,
 ) {
@@ -382,7 +384,7 @@ pub(crate) fn pio_cfr_equal_action(
         return;
     }
     if street == 5 && river_equal_uses_mask(a.player, &a.children) {
-        pio_cfr_river_mask(a, hands, small);
+        pio_cfr_river_mask(a, a_pio, hands, small);
         return;
     }
     let hands = &hands[a.player];
@@ -391,8 +393,8 @@ pub(crate) fn pio_cfr_equal_action(
         return;
     }
     let width = hand_width(&a.board) as usize;
-    // Held apart from the v4 rows written below (both are in `a.pio`).
-    let mask_owned = a.pio.as_ref().and_then(|p| p.combo_lock.clone());
+    // Held apart from the v4 rows written below (both are in `a_pio`).
+    let mask_owned = a_pio.as_ref().and_then(|p| p.combo_lock.clone());
     let mask = mask_owned.as_deref();
     let share = 1.0 / n_act as f32;
     for (h, &(c1, c2)) in hands.iter().enumerate() {
@@ -430,19 +432,21 @@ pub(crate) fn pio_cfr_equal_action(
 
 /// Build fill for an unlocked all-zero `pio_cfr` row. `0x140029d90` loads
 /// the row, then `0x140141050` stores it. A locked row stays zero.
-pub(crate) fn pio_cfr_init(node: &mut Node, hands: &[Vec<(Card, Card)>; 2], small: bool) {
+pub(crate) fn pio_cfr_init(node: &mut Node, pio: &PioNodes, hands: &[Vec<(Card, Card)>; 2], small: bool) {
     match node {
         Node::Action(a) => {
+            let mut a_slot = pio.slot(a.id);
+            let a_pio = &mut *a_slot;
             if a.actions.len() >= 2 && a.strat_sum.iter().all(|&s| s == 0.0) {
-                pio_cfr_equal_action(a, hands, small);
+                pio_cfr_equal_action(a, a_pio, hands, small);
             }
             for child in &mut a.children {
-                pio_cfr_init(child, hands, small);
+                pio_cfr_init(child, pio, hands, small);
             }
         }
         Node::Chance(ch) => {
             for child in &mut ch.children {
-                pio_cfr_init(child, hands, small);
+                pio_cfr_init(child, pio, hands, small);
             }
         }
         Node::Fold { .. } | Node::Showdown { .. } => {}
@@ -458,15 +462,15 @@ pub(crate) fn pio_cfr_init(node: &mut Node, hands: &[Vec<(Card, Card)>; 2], smal
 /// that lane is not `> 0`. The unscaled fronts are the strategy. A nonzero
 /// mask byte at the strength position keeps the stored row. A combo index
 /// past 1080 is still written.
-pub(crate) fn pio_cfr_river_mask(a: &mut theta_postflop::tree::ActionNode, hands: &[Vec<(Card, Card)>; 2], small: bool) {
+pub(crate) fn pio_cfr_river_mask(a: &mut theta_postflop::tree::ActionNode, a_pio: &PioSlot, hands: &[Vec<(Card, Card)>; 2], small: bool) {
     let mine = &hands[a.player];
     let n_act = a.actions.len();
     let n = mine.len();
     if n == 0 || a.strat_sum.len() != n_act * n || a.regrets.len() != n_act * n {
         return;
     }
-    // Held apart from the v4 rows written below (both are in `a.pio`).
-    let mask_owned = a.pio.as_ref().and_then(|p| p.combo_lock.clone());
+    // Held apart from the v4 rows written below (both are in `a_pio`).
+    let mask_owned = a_pio.as_ref().and_then(|p| p.combo_lock.clone());
     let mask = mask_owned.as_deref();
     let (pos, counters) = river_mask_counters(a, hands);
     let share_n = 1.0 / n_act as f32;

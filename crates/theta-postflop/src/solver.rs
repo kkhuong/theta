@@ -37,10 +37,6 @@ pub struct Game {
     /// `min((2 * min(invested) + pot) * fraction, cap)` out of the pot the winner takes.
     pub rake_fraction: f64,
     pub rake_cap: f64,
-    /// Flop and turn suit-class average inside `pio_cfr` and `original_pio`.
-    /// `build_tree` sets it from `set_isomorphism`. `Game::new` leaves it off,
-    /// so a direct tree does not average until the caller turns it on.
-    pub suit_iso: bool,
     /// General-sum terminal payoffs (`set_utility` / `set_icm`); `None` = chip EV. Only the
     /// fast DCFR (`iterate`) and the `*_fast` readers use it; the Pio walks and the f64 readers
     /// (`ev`, `exploitability`, `hand_evs`, ...) stay in chips.
@@ -52,6 +48,8 @@ pub struct Game {
     /// Built with `BuildOptions::isomorphic`: chance nodes hold one card per suit-isomorphic
     /// class (`ChanceNode::mirrors`) until `expand_isomorphic`.
     reduced: bool,
+    /// Which built tree `root` is (`tree_stamp`).
+    stamp: u64,
     /// Options and state of the fast kernel (`set_cfr_variant`, `set_pruning`; default DCFR, no
     /// pruning: `iterate` is the plain kernel).
     kernel: crate::kernel::Kernel,
@@ -65,6 +63,12 @@ pub struct Game {
     /// `iterate` (`restart_averaging(10)`), so until then the readers show the strategies as
     /// they were solved (a "stale" view a front end can still browse).
     restart_pending: bool,
+}
+
+/// A new `Game::tree_stamp`.
+fn next_stamp() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
 /// How `Game::with_options` builds the tree.
@@ -145,7 +149,7 @@ fn permute_in(x: &[f32], q: &[u32]) -> Vec<f32> {
 }
 
 impl Game {
-    /// The full tree (every turn and river card), f32 storage: what the Pio walks and theta-upi
+    /// The full tree (every turn and river card), f32 storage: what theta-pio (UPI, the Pio walks)
     /// use. `with_options(cfg, ranges, BuildOptions::default())` is the smaller isomorphic build.
     pub fn new(cfg: TreeConfig, ranges: [&Range; 2]) -> Result<Game, String> {
         Game::build(cfg, ranges, false, false)
@@ -226,7 +230,7 @@ impl Game {
             iteration: 0,
             rake_fraction: 0.0,
             rake_cap: 0.0,
-            suit_iso: false,
+            stamp: next_stamp(),
             payoff: None,
             rake_folds: true,
             reduced,
@@ -240,6 +244,13 @@ impl Game {
 
     /// Whether the tree leaves suit-isomorphic cards out (`BuildOptions::isomorphic` on a board
     /// with interchangeable suits, before `expand_isomorphic`).
+    /// A number that names the tree `root` is: new for every build and for `expand_isomorphic`
+    /// (which builds the full tree). State kept beside the tree, keyed by `ActionNode::id` (theta-pio's),
+    /// belongs to one stamp.
+    pub fn tree_stamp(&self) -> u64 {
+        self.stamp
+    }
+
     pub fn is_isomorphic(&self) -> bool {
         self.reduced
     }
@@ -256,6 +267,7 @@ impl Game {
         let mut full = Builder::new(&self.cfg, &self.t.hands).compressed(compressed).build();
         fast::expand(&self.t, &mut self.root, &mut full);
         self.root = full;
+        self.stamp = next_stamp();
         self.reduced = false;
         self.rebuild_trust();
     }

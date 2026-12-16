@@ -206,21 +206,13 @@ pub struct ActionNode {
     pub pot: f64,
     pub invested: [f64; 2],
     pub board: Board,
-    /// The decision's number: depth-first pre-order of the built tree, from 0 at the root (a
-    /// stable key for state kept beside the tree, e.g. Pio compatibility's).
+    /// The decision's number: depth-first pre-order of the built tree, from 0 at the root (the
+    /// key of state kept beside the tree: theta-pio's per-decision Pio state).
     pub id: u32,
     /// Whole-node lock (`lock_node` / `lock_line` / `lock_up_to`). DCFR leaves
     /// `regrets` and `strat_sum` as they were and keeps playing the regret-match.
-    /// Flag bit 0. It wins over `combo_lock` in `show_locked_combos`.
+    /// Pio's flag bit 0; it wins over theta-pio's combo lock in `show_locked_combos`.
     pub locked: bool,
-    /// Pio compatibility's state of the decision (combo lock, incentives, the v4 walks' rows):
-    /// `None` until a UPI command or a Pio walk sets one (theta's own solves never do), so a
-    /// decision pays one pointer for it. The fields are as before, one level down.
-    pub pio: Option<Box<PioNode>>,
-    /// `mark_node` sets node-flag bit `0x20000`. Nothing in DCFR reads it.
-    pub marked: bool,
-    /// `kill_branch` sets flag bit `0x10000` (`DEAD_BRANCH`). DCFR does not read it.
-    pub dead_branch: bool,
     /// 16-bit regrets and strategy sums while `Game::set_compression(true)` is on; `regrets` and
     /// `strat_sum` are then empty. Only the fast DCFR and the `*_fast` readers accept it.
     pub(crate) packed: Option<Box<Packed>>,
@@ -330,32 +322,10 @@ impl ActionNode {
             board,
             id: 0,
             locked: false,
-            pio: None,
-            marked: false,
-            dead_branch: false,
             packed: None,
             extra: None,
         }
     }
-}
-
-/// A decision's Pio-compatibility state (`ActionNode::pio`), kept out of line: theta's kernels never
-/// read it.
-#[derive(Default)]
-pub struct PioNode {
-    /// Combo mask (`combo_lock_node`) when flag bit 7 is set and bit 0 is
-    /// clear. `None` is bit 7 clear. 1326 low bytes. theta's kernels read the
-    /// same lock as `ActionNode::frozen` (theta-pio sets both).
-    /// A v4 walk skips a hand whose byte is nonzero and still plays it.
-    pub combo_lock: Option<Vec<u8>>,
-    /// Packed `v4_small` row for two through sixteen actions. `auto` and
-    /// `v4_small` build store the equal pack. A later visit stores it when
-    /// build did not. DCFR does not read it. One child, and seventeen or
-    /// more actions, stay `None`.
-    pub v4: Option<Box<V4Small>>,
-    /// f32 planes for `iterate_v4_large`. `None` until that walk visits a
-    /// node with two through sixteen actions. DCFR does not read it.
-    pub v4_large: Option<Box<V4Large>>,
 }
 
 /// A strategy lock on one decision: hands with `mask[h]` play `strategy` (action-major,
@@ -513,38 +483,6 @@ fn dither(seed: u64, i: usize) -> f32 {
     (z >> 40) as f32 * (1.0 / (1u64 << 24) as f32)
 }
 
-/// Packed row used by `iterate_v4_small` for two through sixteen actions.
-///
-/// `front_*` is the strategy the next iteration plays. `anchor_*` is the
-/// second copy. For two actions each hand is one u16 and a byte, and an
-/// even row is u16 `65535` with byte `0`. For three through sixteen actions
-/// each hand stores `n_act - 1` u16s (action-major) and a byte: the byte
-/// names the large action and the words are the other probabilities, in
-/// action order. An even row stores the pack of `1/n_act` with byte `0`.
-/// `bf` is one halfword per action per hand, action-major, and starts at 0.
-/// `g` starts at 0.
-#[derive(Clone, Debug)]
-pub struct V4Small {
-    pub front_word: Vec<u16>,
-    pub front_byte: Vec<u8>,
-    pub anchor_word: Vec<u16>,
-    pub anchor_byte: Vec<u8>,
-    pub bf: Vec<u16>,
-    pub g: f32,
-}
-
-/// Row for `iterate_v4_large`. Two through sixteen use the callees.
-/// Seventeen or more use the same plane layout in the inline body.
-///
-/// `(3A - 2)` planes of `n` floats: front actions `0..A-2`, running `x` for
-/// every action, then anchor actions `0..A-2`. The last action is
-/// `max(1 - sum, 0)` and is not stored. A fresh row is front = anchor =
-/// `1/A` and `x` = 0, the fill of `0x1401977f0`.
-#[derive(Clone, Debug)]
-pub struct V4Large {
-    pub planes: Vec<f32>,
-}
-
 pub struct ChanceNode {
     pub cards: Seq<Card>,
     pub children: Seq<Node>,
@@ -555,10 +493,6 @@ pub struct ChanceNode {
     /// 1 / number of cards that can come for a fixed pair of hands.
     pub weight: f64,
     pub board: Board,
-    /// `mark_node` sets node-flag bit `0x20000` on whatever node the path finds.
-    pub marked: bool,
-    /// `kill_branch` sets flag bit `0x10000` (`DEAD_BRANCH`). DCFR does not read it.
-    pub dead_branch: bool,
 }
 
 /// A card of a chance node that is not built: its subtree is `children[rep]`'s with the two
@@ -615,36 +549,15 @@ pub enum Node {
         folder: usize,
         pot: f64,
         invested: [f64; 2],
-        marked: bool,
-        dead_branch: bool,
     },
     Showdown {
         pot: f64,
         invested: [f64; 2],
         table: Arc<Showdown>,
-        marked: bool,
-        dead_branch: bool,
     },
 }
 
 impl Node {
-    /// Pio's qword at `node+0`. Bit 31 is the packed `v4` row and bit 30 is
-    /// `v4_large`. Bit 31 stays null until `auto` or `v4_small` build, or a
-    /// visit, stores the pack. Bit 30 stays null until a visit stores it.
-    /// Any other flag uses the float block allocated with the node.
-    pub fn payload_qword_is_null(&self, flags: u64) -> bool {
-        let Node::Action(a) = self else {
-            return true;
-        };
-        if flags & 0x8000_0000 != 0 {
-            a.pio.as_ref().is_none_or(|p| p.v4.is_none())
-        } else if flags & 0x4000_0000 != 0 {
-            a.pio.as_ref().is_none_or(|p| p.v4_large.is_none())
-        } else {
-            false
-        }
-    }
-
     pub fn count(&self) -> (usize, usize) {
         // (nodes, strategy entries)
         match self {
@@ -870,9 +783,6 @@ impl<'a> Builder<'a> {
             board: s.board,
             id,
             locked: false,
-            pio: None,
-            marked: false,
-            dead_branch: false,
             packed,
             extra: None,
         }))
@@ -1116,8 +1026,6 @@ impl<'a> Builder<'a> {
                 folder: p,
                 pot: self.cfg.pot,
                 invested: s.invested,
-                marked: false,
-                dead_branch: false,
             },
             Action::Check => {
                 if n.acted[o] {
@@ -1153,8 +1061,6 @@ impl<'a> Builder<'a> {
                 pot: self.cfg.pot,
                 invested: s.invested,
                 table,
-                marked: false,
-                dead_branch: false,
             };
         }
         let allin = self.remaining(&s, 0) <= 0.0 || self.remaining(&s, 1) <= 0.0;
@@ -1187,8 +1093,6 @@ impl<'a> Builder<'a> {
             mirrors: mirror_seq,
             weight,
             board: s.board,
-            marked: false,
-            dead_branch: false,
         }))
     }
 

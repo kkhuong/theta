@@ -17,8 +17,8 @@
 //! - every node before the river splits its children across rayon threads into disjoint rows
 //!   and sums them in order, so a result does not depend on the thread count.
 //!
-//! The Pio walks (`v4_walk`, `v4l_walk`, `pio_cfr_walk`, `original_pio_walk`) and the EV / MES
-//! readers keep the f64 helpers; nothing here changes their output.
+//! The f64 reference walk, the EV / MES readers and theta-pio's Pio walks keep the f64 helpers
+//! (`solver.rs`); nothing here changes their output.
 
 use std::cell::RefCell;
 use std::ops::{Deref, DerefMut};

@@ -1,5 +1,5 @@
-//! hiros engine: a heads-up postflop solver. See the README for the plan and `re/NOTES.md` for
-//! what has been learned about PioSOLVER's behaviour.
+//! theta's exact postflop engine for 2 and 3 players (see the README). Pio compatibility (UPI, `.cfr`,
+//! PioSOLVER's own walks) is theta-pio, on top of this crate.
 
 pub mod arena;
 pub mod bunching;
@@ -14,7 +14,6 @@ pub mod realize;
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 pub mod gpu;
 pub mod kernel;
-mod river_order;
 pub mod save;
 pub mod simd;
 pub mod solver;
@@ -22,9 +21,8 @@ pub mod tree;
 
 // The foundations, from theta-cards (refactor phase 1), under the paths this crate and its users had.
 pub use theta_cards::{cards, equity, iso};
-/// The evaluator (theta-cards) and Pio's river showdown order on top of it.
+/// The evaluator (theta-cards). Pio's river showdown order on top of it is theta-pio's (`river_order`).
 pub mod eval {
-    pub use crate::river_order::*;
     pub use theta_cards::eval::*;
 }
 /// Ranges: theta-cards' combo range (`ComboRange`, here `Range`) and the 13x13 grid order.

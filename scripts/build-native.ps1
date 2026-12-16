@@ -14,7 +14,7 @@ $Root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 Set-Location $Root
 if (-not $env:THETA_DATA_DIR) { $env:THETA_DATA_DIR = Join-Path $Root 'crates\theta-preflop\data' }
 if ($Fast) { $env:CARGO_PROFILE_RELEASE_LTO = 'thin' }
-$Packages = @('-p', 'theta-cli', '-p', 'theta-upi', '-p', 'theta-server')
+$Packages = @('-p', 'theta-cli', '-p', 'theta-pio', '-p', 'theta-server')
 
 function Invoke-Cargo([string[]]$CargoArgs) {
     # Cargo reports progress on stderr; Windows PowerShell would otherwise treat that as errors.

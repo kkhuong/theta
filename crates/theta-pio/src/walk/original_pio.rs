@@ -202,20 +202,22 @@ pub fn original_pio_strategy_pp(
 /// so the pack is `x * 65536` then `vcvtps2ph`. The last action stays
 /// `max(0, 1 - sum)` of those expanded fronts.
 pub fn original_pio_set_equal_tree(
-    node: &mut Node,
+    node: &mut Node, pio: &PioNodes,
     hands: &[Vec<(Card, Card)>; 2],
     small: bool,
 ) {
     match node {
         Node::Action(a) => {
-            original_pio_equal_action(a, hands, small);
+            let mut a_slot = pio.slot(a.id);
+            let a_pio = &mut *a_slot;
+            original_pio_equal_action(a, a_pio, hands, small);
             for child in &mut a.children {
-                original_pio_set_equal_tree(child, hands, small);
+                original_pio_set_equal_tree(child, pio, hands, small);
             }
         }
         Node::Chance(c) => {
             for child in &mut c.children {
-                original_pio_set_equal_tree(child, hands, small);
+                original_pio_set_equal_tree(child, pio, hands, small);
             }
         }
         Node::Fold { .. } | Node::Showdown { .. } => {}
@@ -223,7 +225,7 @@ pub fn original_pio_set_equal_tree(
 }
 
 pub(crate) fn original_pio_equal_action(
-    a: &mut theta_postflop::tree::ActionNode,
+    a: &mut theta_postflop::tree::ActionNode, a_pio: &PioSlot,
     hands: &[Vec<(Card, Card)>; 2],
     small: bool,
 ) {
@@ -236,7 +238,7 @@ pub(crate) fn original_pio_equal_action(
         return;
     }
     if street == 5 && river_equal_uses_mask(a.player, &a.children) {
-        original_pio_river_mask(a, hands, small);
+        original_pio_river_mask(a, a_pio, hands, small);
         return;
     }
     let hands = &hands[a.player];
@@ -245,8 +247,8 @@ pub(crate) fn original_pio_equal_action(
         return;
     }
     let width = hand_width(&a.board) as usize;
-    // Held apart from the v4 rows written below (both are in `a.pio`).
-    let mask_owned = a.pio.as_ref().and_then(|p| p.combo_lock.clone());
+    // Held apart from the v4 rows written below (both are in `a_pio`).
+    let mask_owned = a_pio.as_ref().and_then(|p| p.combo_lock.clone());
     let mask = mask_owned.as_deref();
     let share = 1.0 / n_act as f32;
     for (h, &(c1, c2)) in hands.iter().enumerate() {
@@ -283,7 +285,7 @@ pub(crate) fn original_pio_equal_action(
 /// residual. Regrets stay. A nonzero mask byte at the strength position
 /// keeps the stored row. A combo index past 1080 is still written.
 pub(crate) fn original_pio_river_mask(
-    a: &mut theta_postflop::tree::ActionNode,
+    a: &mut theta_postflop::tree::ActionNode, a_pio: &PioSlot,
     hands: &[Vec<(Card, Card)>; 2],
     small: bool,
 ) {
@@ -293,8 +295,8 @@ pub(crate) fn original_pio_river_mask(
     if n == 0 || a.strat_sum.len() != n_act * n {
         return;
     }
-    // Held apart from the v4 rows written below (both are in `a.pio`).
-    let mask_owned = a.pio.as_ref().and_then(|p| p.combo_lock.clone());
+    // Held apart from the v4 rows written below (both are in `a_pio`).
+    let mask_owned = a_pio.as_ref().and_then(|p| p.combo_lock.clone());
     let mask = mask_owned.as_deref();
     let (pos, counters) = river_mask_counters(a, hands);
     let share_n = 1.0 / n_act as f32;
@@ -648,20 +650,22 @@ pub(crate) fn quantize_original_pio_small(row: &mut [f32]) {
     row[front] = if rem > 0.0 { rem } else { 0.0 };
 }
 
-pub(crate) fn original_pio_init(node: &mut Node, hands: &[Vec<(Card, Card)>; 2], small: bool) {
+pub(crate) fn original_pio_init(node: &mut Node, pio: &PioNodes, hands: &[Vec<(Card, Card)>; 2], small: bool) {
     match node {
         Node::Action(a) => {
+            let mut a_slot = pio.slot(a.id);
+            let a_pio = &mut *a_slot;
             let n_act = a.actions.len();
             if n_act >= 2 && a.strat_sum.iter().all(|&s| s == 0.0) {
-                original_pio_equal_action(a, hands, small);
+                original_pio_equal_action(a, a_pio, hands, small);
             }
             for child in &mut a.children {
-                original_pio_init(child, hands, small);
+                original_pio_init(child, pio, hands, small);
             }
         }
         Node::Chance(ch) => {
             for child in &mut ch.children {
-                original_pio_init(child, hands, small);
+                original_pio_init(child, pio, hands, small);
             }
         }
         _ => {}

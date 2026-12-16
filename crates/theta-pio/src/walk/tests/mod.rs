@@ -1,0 +1,99 @@
+//! Tests of the Pio walks (moved from theta-postflop's solver in refactor phase 3).
+
+use super::*;
+use theta_postflop::cards::parse_board;
+use theta_postflop::range::Range;
+use theta_postflop::solver::Game;
+use theta_postflop::tree::TreeConfig;
+
+/// Lowest-index argmax in `byte`. The two words are the other actions, in order.
+pub(super) fn encode3(p: [f32; 3]) -> (u16, u16, u8) {
+    let mut words = [0u16; 2];
+    let byte = encode_wide(&p, &mut words);
+    (words[0], words[1], byte)
+}
+
+mod original_pio;
+mod pio_cfr;
+mod v4_large;
+mod v4_small;
+
+pub(super) fn decode3(w0: u16, w1: u16, byte: u8) -> [f32; 3] {
+    let mut w = [0.0; 3];
+    decode_wide(&[w0, w1], byte, &mut w);
+    w
+}
+
+/// The `v4_small` row of decision `id`, copied.
+pub(super) fn v4_of(nodes: &PioNodes, id: u32) -> Option<V4Small> {
+    nodes.get(id).as_ref().and_then(|p| p.v4.as_deref().cloned())
+}
+
+/// The `v4_large` planes of decision `id`, copied.
+pub(super) fn v4l_of(nodes: &PioNodes, id: u32) -> Option<V4Large> {
+    nodes.get(id).as_ref().and_then(|p| p.v4_large.as_deref().cloned())
+}
+
+pub(super) fn mean_row(strat: &[f32], action: usize, n_act: usize) -> f32 {
+    let n = strat.len() / n_act;
+    let row = &strat[action * n..(action + 1) * n];
+    row.iter().sum::<f32>() / n as f32
+}
+
+pub(super) fn dirty_v4l(n: usize, n_act: usize) -> V4Large {
+    let mut planes = vec![0.4f32; (3 * n_act - 2) * n];
+    for h in 0..n {
+        for k in 0..n_act - 1 {
+            planes[k * n + h] = 0.9;
+            planes[(2 * n_act - 1 + k) * n + h] = 0.7;
+        }
+    }
+    V4Large { planes }
+}
+
+pub(super) fn assert_hand_filled(
+    planes: &[f32],
+    strat: &[f32],
+    n_act: usize,
+    n: usize,
+    h: usize,
+    share: f32,
+) {
+    for k in 0..n_act - 1 {
+        assert_eq!(planes[k * n + h].to_bits(), share.to_bits());
+        assert_eq!(planes[(2 * n_act - 1 + k) * n + h].to_bits(), share.to_bits());
+    }
+    for k in 0..n_act {
+        assert_eq!(planes[(n_act - 1 + k) * n + h].to_bits(), 0);
+        assert_eq!(strat[k * n + h].to_bits(), share.to_bits());
+    }
+}
+
+pub(super) fn flop_game(bets: &[f64]) -> PioGame {
+    let board = parse_board("Kc Qd 7h").unwrap();
+    let mut cfg = TreeConfig {
+        board,
+        pot: 100.0,
+        eff_stack: 400.0,
+        ..Default::default()
+    };
+    cfg.sizes[0][0].bet = bets.to_vec();
+    cfg.sizes[1][0].bet = bets.to_vec();
+    let oop = Range::parse("KK").unwrap();
+    let ip = Range::parse("QQ").unwrap();
+    PioGame::new(Game::new(cfg, [&oop, &ip]).unwrap())
+}
+
+/// The turn spot of theta-postflop's kernel tests (`fast.rs`).
+pub(super) fn turn_game() -> PioGame {
+    let mut cfg = TreeConfig { board: parse_board("Kh 7d 2c 5s").unwrap(), pot: 1000.0, eff_stack: 2000.0, cap: 2, ..Default::default() };
+    for p in 0..2 {
+        for st in 1..3 {
+            cfg.sizes[p][st].bet = vec![33.0, 75.0];
+            cfg.sizes[p][st].allin = true;
+        }
+    }
+    let oop = Range::parse("99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,96s+,86s+,75s+,64s+,53s+,43s,A9o-A2o,K9o-K7o,Q8o+,J8o+,T8o+,98o,87o,76o").unwrap();
+    let ip = Range::parse("22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,QTo+,JTo").unwrap();
+    PioGame::new(Game::new(cfg, [&oop, &ip]).unwrap())
+}

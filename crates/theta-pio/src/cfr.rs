@@ -49,6 +49,8 @@
 use theta_postflop::cards::{all_combos, combo_index, mask_of, Card, NUM_COMBOS};
 use crate::pio_mem::hand_width;
 use theta_postflop::solver::{average, Game};
+
+use crate::game::{PioGame, FLAG_DEAD, FLAG_MARKED};
 use theta_postflop::tree::Node;
 
 const MAGIC: u32 = 0x4813_4ade;
@@ -115,7 +117,7 @@ impl SavedNode {
 }
 
 pub fn encode(
-    game: &Game,
+    game: &PioGame,
     ranges: [&[f32]; 2],
     limit: u8,
     compress: bool,
@@ -136,7 +138,7 @@ pub fn encode(
 
 fn write_root(
     out: &mut Vec<u8>,
-    game: &Game,
+    game: &PioGame,
     ranges: [&[f32]; 2],
     limit: u8,
     compress: bool,
@@ -161,6 +163,8 @@ fn write_root(
     out.extend(std::iter::repeat(0).take(ROOT_PAY));
     write_node(
         out,
+        game,
+        &mut Vec::new(),
         &game.root,
         &game.cfg.board,
         &game.t.hands,
@@ -211,8 +215,12 @@ fn root_record_flags(limit: u8, compress: bool) -> u64 {
     }
 }
 
+/// `idx` is the child-index path of `node` (the key of its Pio flags, `PioGame::flags`).
+#[allow(clippy::too_many_arguments)]
 fn write_node(
     out: &mut Vec<u8>,
+    pg: &PioGame,
+    idx: &mut Vec<u32>,
     node: &Node,
     board: &[Card],
     hands: &[Vec<(Card, Card)>; 2],
@@ -254,12 +262,15 @@ fn write_node(
             if has_strat {
                 write_strategy(out, a, hands, &cols);
             }
-            for child in &a.children {
-                write_node(out, child, &a.board, hands, depth + 1, limit, compress)?;
+            for (i, child) in a.children.iter().enumerate() {
+                idx.push(i as u32);
+                write_node(out, pg, idx, child, &a.board, hands, depth + 1, limit, compress)?;
+                idx.pop();
             }
             Ok(())
         }
         Node::Chance(c) => {
+            let live = pg.flags(idx);
             let n = c.children.len();
             if n > 52usize.saturating_sub(c.board.len()) {
                 return Err("saving couldn't be completed");
@@ -281,13 +292,15 @@ fn write_node(
                     false,
                     false,
                     if compress {
-                        chance_above_flags(c)
+                        chance_above_flags(live)
                     } else {
-                        chance_raw_flags(c)
+                        chance_raw_flags(live)
                     },
                 );
                 if let Some(child) = c.children.first() {
-                    write_node(out, child, &c.board, hands, depth + 1, limit, compress)?;
+                    idx.push(0);
+                    write_node(out, pg, idx, child, &c.board, hands, depth + 1, limit, compress)?;
+                    idx.pop();
                 }
                 return Ok(());
             }
@@ -315,9 +328,9 @@ fn write_node(
                     false,
                     true,
                     if on_limit {
-                        chance_raw_flags(c) | 6
+                        chance_raw_flags(live) | 6
                     } else {
-                        chance_raw_flags(c)
+                        chance_raw_flags(live)
                     },
                 );
                 let slot = out.len();
@@ -325,8 +338,10 @@ fn write_node(
                 let after_blob = (HEADER + slot + CHANCE_RAW) as u64;
                 out[slot + CHANCE_CURSOR_AFTER..slot + CHANCE_CURSOR_AFTER + 8]
                     .copy_from_slice(&after_blob.to_le_bytes());
-                for child in c.children.iter().take(stored_children) {
-                    write_node(out, child, &c.board, hands, depth + 1, child_limit, compress)?;
+                for (i, child) in c.children.iter().take(stored_children).enumerate() {
+                    idx.push(i as u32);
+                    write_node(out, pg, idx, child, &c.board, hands, depth + 1, child_limit, compress)?;
+                    idx.pop();
                 }
                 let after_children = (HEADER + out.len()) as u64;
                 out[slot + CHANCE_CURSOR_END..slot + CHANCE_CURSOR_END + 8]
@@ -343,9 +358,9 @@ fn write_node(
                 false,
                 true,
                 if on_limit {
-                    chance_equal_flags(c)
+                    chance_equal_flags(live)
                 } else {
-                    chance_below_flags(c)
+                    chance_below_flags(live)
                 },
             );
             let slot = out.len();
@@ -356,8 +371,10 @@ fn write_node(
             append_raw_frame_header(out, CHANCE_SOURCE);
             out.extend(std::iter::repeat(0).take(CHANCE_SOURCE));
             let after_payload = (HEADER + out.len()) as u64;
-            for child in c.children.iter().take(stored_children) {
-                write_node(out, child, &c.board, hands, depth + 1, child_limit, compress)?;
+            for (i, child) in c.children.iter().take(stored_children).enumerate() {
+                idx.push(i as u32);
+                write_node(out, pg, idx, child, &c.board, hands, depth + 1, child_limit, compress)?;
+                idx.pop();
             }
             let after_children = (HEADER + out.len()) as u64;
             out[slot..slot + 8].copy_from_slice(&after_payload.to_le_bytes());
@@ -514,12 +531,13 @@ fn strategy_span(kind: u8, nchildren: usize, width: usize) -> Result<usize, u8> 
     }
 }
 
-fn chance_live(c: &theta_postflop::tree::ChanceNode) -> u64 {
+/// A chance node's live flag bits from its Pio flags (`PioGame::flags`).
+fn chance_live(flags: u8) -> u64 {
     let mut live = 0u64;
-    if c.dead_branch {
+    if flags & FLAG_DEAD != 0 {
         live |= 0x10000;
     }
-    if c.marked {
+    if flags & FLAG_MARKED != 0 {
         live |= 0x20000;
     }
     live
@@ -530,29 +548,29 @@ fn chance_live(c: &theta_postflop::tree::ChanceNode) -> u64 {
 /// fall-through at `0x14006cf08`). Bit 33 is not set. The equal-street
 /// record then ORs 6. A hiros chance has no `node+0` pointer, so the
 /// `setne` at `0x14006d695` stores a zero first presence.
-fn chance_raw_flags(c: &theta_postflop::tree::ChanceNode) -> u64 {
+fn chance_raw_flags(live: u8) -> u64 {
     const MASK: u64 = 0xffff_fe7f_ffff_ffff;
-    chance_live(c) & MASK
+    chance_live(live) & MASK
 }
 
 /// Below the limit. `btsq $0x21` at `0x14006d5fa`, then the record AND at
 /// `0x14006cd0d` with `0xFFFFFE7FFFFFFFFF`.
-fn chance_below_flags(c: &theta_postflop::tree::ChanceNode) -> u64 {
+fn chance_below_flags(live: u8) -> u64 {
     const MASK: u64 = 0xffff_fe7f_ffff_ffff;
-    (chance_live(c) | 0x2_0000_0000) & MASK
+    (chance_live(live) | 0x2_0000_0000) & MASK
 }
 
 /// On the limit. The same bit 33, then `(flags & 0xFFFFFE7FFFFFFFFF) | 6`
 /// at `0x14006d6bb` and `0x14006d6be`.
-fn chance_equal_flags(c: &theta_postflop::tree::ChanceNode) -> u64 {
-    chance_below_flags(c) | 6
+fn chance_equal_flags(live: u8) -> u64 {
+    chance_below_flags(live) | 6
 }
 
 /// Flags of a chance node above the street limit. `0x14006ceb0` keeps
 /// `node+0x18 & 0x3fffffffff`. `0x14006d9e8` ORs bit 33. The record stores
 /// that qword after both masks at `0x14006cf8e` and `0x14006cfcd`.
-fn chance_above_flags(c: &theta_postflop::tree::ChanceNode) -> u64 {
-    let live = chance_live(c);
+fn chance_above_flags(live: u8) -> u64 {
+    let live = chance_live(live);
     const KEEP: u64 = 0x3f_ffff_ffff;
     const MASK_A: u64 = 0xffff_fffe_3eff_5fff;
     const MASK_B: u64 = 0xffff_fe7f_ffff_ffff;
@@ -917,6 +935,7 @@ mod tests {
     use theta_postflop::cards::parse_board;
     use theta_postflop::range::Range;
     use theta_postflop::solver::Game;
+    use crate::game::PioGame;
     use theta_postflop::tree::{Node, TreeConfig};
 
     #[test]
@@ -933,7 +952,7 @@ mod tests {
         cfg.sizes[1][2].bet = vec![100.0];
         let oop = Range::parse("KK").unwrap();
         let ip = Range::parse("QQ").unwrap();
-        let mut game = Game::new(cfg.clone(), [&oop, &ip]).unwrap();
+        let mut game = PioGame::new(Game::new(cfg.clone(), [&oop, &ip]).unwrap());
         let want = {
             let Node::Action(root) = &mut game.root else {
                 panic!("root");
@@ -957,7 +976,7 @@ mod tests {
         assert_eq!(u32::from_le_bytes(read[0x10..0x14].try_into().unwrap()), 0x1505);
         assert_eq!(u64::from_le_bytes(read[8..16].try_into().unwrap()), read.len() as u64);
         let saved = decode(&read, LoadMode::Full).unwrap();
-        let mut loaded = Game::new(cfg, [&oop, &ip]).unwrap();
+        let mut loaded = PioGame::new(Game::new(cfg, [&oop, &ip]).unwrap());
         install_strategy(&saved, &mut loaded);
         let Node::Action(back) = &loaded.root else {
             panic!("root");
@@ -1008,7 +1027,7 @@ mod tests {
         cfg.sizes[0][2].bet = vec![50.0];
         let oop = Range::parse("AA").unwrap();
         let ip = Range::parse("KK").unwrap();
-        let mut game = Game::new(cfg, [&oop, &ip]).unwrap();
+        let mut game = PioGame::new(Game::new(cfg, [&oop, &ip]).unwrap());
         {
             let Node::Action(root) = &mut game.root else {
                 panic!("root");
@@ -1060,7 +1079,7 @@ mod tests {
         cfg.sizes[0][2].bet = vec![50.0];
         let oop = Range::parse("AA").unwrap();
         let ip = Range::parse("KK").unwrap();
-        let game = Game::new(cfg, [&oop, &ip]).unwrap();
+        let game = PioGame::new(Game::new(cfg, [&oop, &ip]).unwrap());
         let full = encode(&game, [&oop.0, &ip.0], 5, true).unwrap();
         let cut = encode(&game, [&oop.0, &ip.0], 3, true).unwrap();
         assert!(cut.len() < full.len());
@@ -1188,7 +1207,7 @@ mod tests {
         };
         let oop = Range::parse("KK").unwrap();
         let ip = Range::parse("QQ").unwrap();
-        let game = Game::new(cfg, [&oop, &ip]).unwrap();
+        let game = PioGame::new(Game::new(cfg, [&oop, &ip]).unwrap());
         let full = encode(&game, [&oop.0, &ip.0], 5, true).unwrap();
         let planes = HEADER + RECORD;
         assert_eq!(plane(&full, planes), oop.0.as_slice());
@@ -1248,7 +1267,7 @@ mod tests {
         };
         let oop = Range::parse("KK").unwrap();
         let ip = Range::parse("QQ").unwrap();
-        let game = Game::new(cfg, [&oop, &ip]).unwrap();
+        let game = PioGame::new(Game::new(cfg, [&oop, &ip]).unwrap());
         let full = encode(&game, [&oop.0, &ip.0], 5, false).unwrap();
         let flags = u64::from_le_bytes(full[HEADER + 0x18..HEADER + 0x20].try_into().unwrap());
         assert_eq!(flags, 0);
@@ -1283,7 +1302,7 @@ mod tests {
         cfg.sizes[0][2].bet = vec![50.0];
         let oop = Range::parse("AA").unwrap();
         let ip = Range::parse("KK").unwrap();
-        let game = Game::new(cfg, [&oop, &ip]).unwrap();
+        let game = PioGame::new(Game::new(cfg, [&oop, &ip]).unwrap());
         let full = encode(&game, [&oop.0, &ip.0], 5, false).unwrap();
         let saved = decode(&full, LoadMode::Full).unwrap();
         assert!(same_tree(&saved, &game.root));
@@ -1439,7 +1458,7 @@ mod tests {
             let oop = Range::parse("AA,KK,QQ,JJ,TT,AK,AQ,AJ,KQ,QJ,JT,T9s,98s,A5s").unwrap();
             let ip = Range::parse("QQ-22,AK,AQ,AJ,KQ,KJ,QJ,JT,T9s,87s").unwrap();
             let opts = theta_postflop::solver::BuildOptions { isomorphic: iso, ..Default::default() };
-            let mut game = Game::with_options(cfg.clone(), [&oop, &ip], opts).unwrap();
+            let mut game = PioGame::new(Game::with_options(cfg.clone(), [&oop, &ip], opts).unwrap());
             for _ in 0..80 {
                 game.iterate();
             }
@@ -1448,7 +1467,7 @@ mod tests {
             }
             let bytes = encode(&game, [&oop.0, &ip.0], 5, true).unwrap();
             let saved = decode(&bytes, LoadMode::Full).unwrap();
-            let mut loaded = Game::new(cfg, [&oop, &ip]).unwrap();
+            let mut loaded = PioGame::new(Game::new(cfg, [&oop, &ip]).unwrap());
             assert!(same_tree(&saved, &loaded.root));
             install_strategy(&saved, &mut loaded);
             fn compare(a: &Node, b: &Node, worst: &mut f32) {

@@ -1,10 +1,17 @@
-//! UPI session for the `hiros` command.
+//! theta-pio: PioSOLVER compatibility on top of theta's postflop engine (see the README): the UPI
+//! interpreter (`Session`, the `theta-upi` program), `.cfr` files, PioSOLVER's walks (`walk`) and the
+//! state Pio keeps beside theta's tree (`game::PioGame`). Was theta-upi plus the Pio code of
+//! theta-postflop (refactor phase 3).
 //!
 //! Command behaviour that has been read from the named pseudocode lives in `session`. The
 //! decompiled text stays in git-ignored `re/build/` and is not included here.
 
 mod avx_approx;
 mod cfr;
+/// theta's `Game` with the Pio state beside it (`PioGame`).
+pub mod game;
+/// Pio's river showdown order (was theta-postflop's `river_order`).
+pub mod river_order;
 mod pio_cats;
 mod preflop;
 mod session;

@@ -42,10 +42,12 @@ use crate::avx_approx::{bitlog, rcp_newton, rcp_raw, rsqrt_newton, rsqrt_raw};
 use crate::pio_mem::hand_width;
 
 use theta_postflop::cards::{combo_cards, combo_index, Card, NUM_CARDS, NUM_COMBOS};
-use theta_postflop::eval::{river_published_order, river_removal_on, river_strength_pos};
+use crate::river_order::{river_published_order, river_removal_on, river_strength_pos};
 use theta_postflop::iso::{suit_iso, SuitIso};
-use theta_postflop::solver::{add, both_values, deal, fold_values, showdown_values, Game, Rake, Tables};
-use theta_postflop::tree::{ActionNode, Node, V4Large, V4Small};
+use theta_postflop::solver::{add, both_values, deal, fold_values, showdown_values, Rake, Tables};
+use theta_postflop::tree::{ActionNode, Node};
+
+pub use crate::game::{PioGame, PioNode, PioNodes, PioRef, PioSlot, FLAG_DEAD, FLAG_MARKED};
 
 mod original_pio;
 mod pio_cfr;
@@ -59,46 +61,33 @@ pub use pio_cfr::*;
 pub use v4_large::*;
 pub use v4_small::*;
 
-/// The Pio walks on theta's `Game` (they were `Game` methods in theta-postflop before refactor phase 3).
-pub trait PioWalks {
-    fn iterate_v4_small(&mut self);
-    fn v4_small_run_at(&mut self, steps: &[usize], reach_oop: &[f32], reach_ip: &[f32], start: u32, count: u32);
-    fn v4_large_run_at(&mut self, steps: &[usize], reach_oop: &[f32], reach_ip: &[f32], start: u32, count: u32);
-    #[allow(clippy::too_many_arguments)]
-    fn pio_cfr_partial_at(&mut self, steps: &[usize], reach_oop: &[f32], reach_ip: &[f32], start: u32, count: u32, ip_t: u32, small: bool);
-    fn original_pio_partial_at(&mut self, steps: &[usize], reach_oop: &[f32], reach_ip: &[f32], count: u32, step: f32, small: bool);
-    fn mes_gap_at(&self, steps: &[usize], reach: &[Vec<f32>; 2]) -> f64;
-    fn iterate_v4_large(&mut self);
-    fn iterate_pio_cfr(&mut self);
-    fn iterate_pio_cfr_mode(&mut self, small: bool);
-    fn iterate_original_pio(&mut self);
-    fn iterate_original_pio_mode(&mut self, small: bool);
-}
-
-impl PioWalks for Game {
+/// The Pio walks on a `PioGame` (they were `Game` methods in theta-postflop before refactor phase 3).
+impl PioGame {
     /// One `v4_small` iteration. OOP is updated, then IP, at the same `t`.
     ///
     /// `t` is the iteration count as f32, matching `float(edx + 1)` in
     /// `0x14018c8b0`. A node with two through sixteen actions is updated.
     /// Seventeen or more keep the even row. A locked node is played and not updated.
-    fn iterate_v4_small(&mut self) {
-        self.expand_isomorphic();
-        self.iteration += 1;
-        let t = self.iteration as f32;
+    pub fn iterate_v4_small(&mut self) {
+        let suit_iso = self.suit_iso;
+        self.game.expand_isomorphic();
+        let (game, pio) = self.parts();
+        game.iteration += 1;
+        let t = game.iteration as f32;
         let rake = Rake {
-            fraction: self.rake_fraction,
-            cap: self.rake_cap,
+            fraction: game.rake_fraction,
+            cap: game.rake_cap,
         };
         for trav in 0..2 {
             v4_walk(
-                &self.t,
-                &mut self.root,
+                &game.t,
+                &mut game.root, pio,
                 trav,
-                &self.t.weights[trav],
-                &self.t.weights[1 - trav],
+                &game.t.weights[trav],
+                &game.t.weights[1 - trav],
                 t,
                 rake,
-                self.suit_iso,
+                suit_iso,
             );
         }
     }
@@ -110,7 +99,7 @@ impl PioWalks for Game {
     /// `ebx` loaded from `edx`. `solve_partial` passes the running pass
     /// index as `start`, and that index begins at 0 on every call.
     /// Each step also advances `iteration`, which `show_iters` prints.
-    fn v4_small_run_at(
+    pub fn v4_small_run_at(
         &mut self,
         steps: &[usize],
         reach_oop: &[f32],
@@ -118,15 +107,17 @@ impl PioWalks for Game {
         start: u32,
         count: u32,
     ) {
-        self.expand_isomorphic();
+        let suit_iso = self.suit_iso;
+        self.game.expand_isomorphic();
+        let (game, pio) = self.parts();
         let rake = Rake {
-            fraction: self.rake_fraction,
-            cap: self.rake_cap,
+            fraction: game.rake_fraction,
+            cap: game.rake_cap,
         };
-        let iso = self.suit_iso;
+        let iso = suit_iso;
         for k in 0..count {
-            if self.iteration < u32::MAX {
-                self.iteration += 1;
+            if game.iteration < u32::MAX {
+                game.iteration += 1;
             }
             let t = start.saturating_add(k).saturating_add(1) as f32;
             for trav in 0..2 {
@@ -135,8 +126,8 @@ impl PioWalks for Game {
                 } else {
                     (reach_ip, reach_oop)
                 };
-                let node = node_steps_mut(&mut self.root, steps);
-                v4_walk(&self.t, node, trav, rt, ro, t, rake, iso);
+                let node = node_steps_mut(&mut game.root, steps);
+                v4_walk(&game.t, node, pio, trav, rt, ro, t, rake, iso);
             }
         }
     }
@@ -147,7 +138,7 @@ impl PioWalks for Game {
     /// `xmm1` the `vcvtsi2ss` of `ebx` after `addl $1`. `t` is `start + 1`
     /// through `start + count`. Each call runs player 0, then player 1.
     /// `0x14002f200` stores nothing on a type other than 2 or 4.
-    fn v4_large_run_at(
+    pub fn v4_large_run_at(
         &mut self,
         steps: &[usize],
         reach_oop: &[f32],
@@ -155,15 +146,17 @@ impl PioWalks for Game {
         start: u32,
         count: u32,
     ) {
-        self.expand_isomorphic();
+        let suit_iso = self.suit_iso;
+        self.game.expand_isomorphic();
+        let (game, pio) = self.parts();
         let rake = Rake {
-            fraction: self.rake_fraction,
-            cap: self.rake_cap,
+            fraction: game.rake_fraction,
+            cap: game.rake_cap,
         };
-        let iso = self.suit_iso;
+        let iso = suit_iso;
         for k in 0..count {
-            if self.iteration < u32::MAX {
-                self.iteration += 1;
+            if game.iteration < u32::MAX {
+                game.iteration += 1;
             }
             let t = start.saturating_add(k).saturating_add(1) as f32;
             for trav in 0..2 {
@@ -172,8 +165,8 @@ impl PioWalks for Game {
                 } else {
                     (reach_ip, reach_oop)
                 };
-                let node = node_steps_mut(&mut self.root, steps);
-                v4l_walk(&self.t, node, trav, rt, ro, t, rake, false, iso);
+                let node = node_steps_mut(&mut game.root, steps);
+                v4l_walk(&game.t, node, pio, trav, rt, ro, t, rake, false, iso);
             }
         }
     }
@@ -186,7 +179,7 @@ impl PioWalks for Game {
     /// `0x1000` is clear, so `ip_t` is the truncated step. A non-type-4
     /// node stores 0 at `0x1403951c0`, and the suit average is skipped.
     /// `small` selects `0x1400976e0` (bit `0x2000`) over `0x14009f0c0`.
-    fn pio_cfr_partial_at(
+    pub fn pio_cfr_partial_at(
         &mut self,
         steps: &[usize],
         reach_oop: &[f32],
@@ -196,14 +189,15 @@ impl PioWalks for Game {
         ip_t: u32,
         small: bool,
     ) {
-        self.expand_isomorphic();
+        self.game.expand_isomorphic();
+        let game = &mut self.game;
         let rake = Rake {
-            fraction: self.rake_fraction,
-            cap: self.rake_cap,
+            fraction: game.rake_fraction,
+            cap: game.rake_cap,
         };
         for k in 0..count {
-            if self.iteration < u32::MAX {
-                self.iteration += 1;
+            if game.iteration < u32::MAX {
+                game.iteration += 1;
             }
             let t_oop = start.saturating_add(k).saturating_add(1);
             for (trav, t) in [(0usize, t_oop), (1, ip_t)] {
@@ -212,9 +206,9 @@ impl PioWalks for Game {
                 } else {
                     (reach_ip, reach_oop)
                 };
-                let node = node_steps_mut(&mut self.root, steps);
+                let node = node_steps_mut(&mut game.root, steps);
                 pio_cfr_walk(
-                    &self.t, node, trav, rt, ro, t, rake, false, small, false,
+                    &game.t, node, trav, rt, ro, t, rake, false, small, false,
                 );
             }
         }
@@ -226,7 +220,7 @@ impl PioWalks for Game {
     /// floats from `0x14003e580` and `0x14003e8b0`. Both are `1.0` while
     /// flag `0x1000` is clear, so both players use `step`. `0x1403951c0`
     /// is 0 on a non-type-4 node. `small` is the `0x1400a70d0` tail.
-    fn original_pio_partial_at(
+    pub fn original_pio_partial_at(
         &mut self,
         steps: &[usize],
         reach_oop: &[f32],
@@ -235,14 +229,15 @@ impl PioWalks for Game {
         step: f32,
         small: bool,
     ) {
-        self.expand_isomorphic();
+        self.game.expand_isomorphic();
+        let game = &mut self.game;
         let rake = Rake {
-            fraction: self.rake_fraction,
-            cap: self.rake_cap,
+            fraction: game.rake_fraction,
+            cap: game.rake_cap,
         };
         for _ in 0..count {
-            if self.iteration < u32::MAX {
-                self.iteration += 1;
+            if game.iteration < u32::MAX {
+                game.iteration += 1;
             }
             for trav in 0..2 {
                 let (rt, ro): (&[f32], &[f32]) = if trav == 0 {
@@ -250,9 +245,9 @@ impl PioWalks for Game {
                 } else {
                     (reach_ip, reach_oop)
                 };
-                let node = node_steps_mut(&mut self.root, steps);
+                let node = node_steps_mut(&mut game.root, steps);
                 original_pio_walk(
-                    &self.t, node, trav, rt, ro, step, rake, false, small, false,
+                    &game.t, node, trav, rt, ro, step, rake, false, small, false,
                 );
             }
         }
@@ -263,7 +258,7 @@ impl PioWalks for Game {
     /// Reaches are this tree's hand lists. The divisor is the same pair
     /// weight `player_results` uses, taken on these reaches. A zero weight
     /// is `0`.
-    fn mes_gap_at(&self, steps: &[usize], reach: &[Vec<f32>; 2]) -> f64 {
+    pub fn mes_gap_at(&self, steps: &[usize], reach: &[Vec<f32>; 2]) -> f64 {
         let node = node_steps(&self.root, steps);
         let matched = fold_values(&self.t, 0, &reach[1], 1.0);
         let n: f64 = matched
@@ -299,27 +294,29 @@ impl PioWalks for Game {
     ///
     /// Two through sixteen actions use the callees. Seventeen or more use
     /// the inline body and store only part of the front row. Regrets stay
-    /// zero. `Game::iterate` is unchanged. `go` calls this when the built
+    /// zero. theta's own `Game::iterate` is not involved. `go` calls this when the built
     /// id is 3.
-    fn iterate_v4_large(&mut self) {
-        self.expand_isomorphic();
-        self.iteration += 1;
-        let t = self.iteration as f32;
+    pub fn iterate_v4_large(&mut self) {
+        let suit_iso = self.suit_iso;
+        self.game.expand_isomorphic();
+        let (game, pio) = self.parts();
+        game.iteration += 1;
+        let t = game.iteration as f32;
         let rake = Rake {
-            fraction: self.rake_fraction,
-            cap: self.rake_cap,
+            fraction: game.rake_fraction,
+            cap: game.rake_cap,
         };
         for trav in 0..2 {
             v4l_walk(
-                &self.t,
-                &mut self.root,
+                &game.t,
+                &mut game.root, pio,
                 trav,
-                &self.t.weights[trav],
-                &self.t.weights[1 - trav],
+                &game.t.weights[trav],
+                &game.t.weights[1 - trav],
                 t,
                 rake,
                 false,
-                self.suit_iso,
+                suit_iso,
             );
         }
     }
@@ -330,35 +327,37 @@ impl PioWalks for Game {
     /// `0x140141050` before the walk. A locked row is left alone, and the
     /// walk still puts the remainder on the last action, so that zero row
     /// plays the last action. The update runs when the node is locked.
-    /// `Game::iterate` is unchanged.
-    fn iterate_pio_cfr(&mut self) {
+    /// theta's own `Game::iterate` is not involved.
+    pub fn iterate_pio_cfr(&mut self) {
         self.iterate_pio_cfr_mode(false);
     }
 
     /// One `pio_cfr` iteration. `small` is `small_strats on` at build time.
     /// The regret step is unchanged. The stored strategy then round-trips
     /// through the u16 pack, and the next hand plays that expansion.
-    fn iterate_pio_cfr_mode(&mut self, small: bool) {
-        self.expand_isomorphic();
-        self.iteration += 1;
-        pio_cfr_init(&mut self.root, &self.t.hands, small);
-        let t = self.iteration;
+    pub fn iterate_pio_cfr_mode(&mut self, small: bool) {
+        let suit_iso = self.suit_iso;
+        self.game.expand_isomorphic();
+        let (game, pio) = self.parts();
+        game.iteration += 1;
+        pio_cfr_init(&mut game.root, pio, &game.t.hands, small);
+        let t = game.iteration;
         let rake = Rake {
-            fraction: self.rake_fraction,
-            cap: self.rake_cap,
+            fraction: game.rake_fraction,
+            cap: game.rake_cap,
         };
         for trav in 0..2 {
             pio_cfr_walk(
-                &self.t,
-                &mut self.root,
+                &game.t,
+                &mut game.root,
                 trav,
-                &self.t.weights[trav],
-                &self.t.weights[1 - trav],
+                &game.t.weights[trav],
+                &game.t.weights[1 - trav],
                 t,
                 rake,
                 true,
                 small,
-                self.suit_iso,
+                suit_iso,
             );
         }
     }
@@ -382,49 +381,67 @@ impl PioWalks for Game {
     /// `1.5` when that ratio is ordered and below `0.52`, and `1.0` otherwise.
     /// Each node then multiplies by `1.07` and by `1.44` on a river or `1.8`
     /// on any other street, and divides by `pot + max(child 0's two invested
-    /// amounts)`. `Game::iterate` is unchanged.
-    fn iterate_original_pio(&mut self) {
+    /// amounts)`. theta's own `Game::iterate` is not involved.
+    pub fn iterate_original_pio(&mut self) {
         self.iterate_original_pio_mode(false);
     }
 
     /// One `original_pio` iteration. `small` is `small_strats on` at build.
     /// A fresh uniform row is packed before the walk, and each acting store
     /// packs the first `n - 1` actions through the biased float16 map.
-    fn iterate_original_pio_mode(&mut self, small: bool) {
-        self.expand_isomorphic();
-        self.iteration += 1;
-        original_pio_init(&mut self.root, &self.t.hands, small);
-        let step = original_pio_root_step(self.cfg.board.len(), &self.root, &self.t.hands);
+    pub fn iterate_original_pio_mode(&mut self, small: bool) {
+        let suit_iso = self.suit_iso;
+        self.game.expand_isomorphic();
+        let (game, pio) = self.parts();
+        game.iteration += 1;
+        original_pio_init(&mut game.root, pio, &game.t.hands, small);
+        let step = original_pio_root_step(game.cfg.board.len(), &game.root, &game.t.hands);
         let rake = Rake {
-            fraction: self.rake_fraction,
-            cap: self.rake_cap,
+            fraction: game.rake_fraction,
+            cap: game.rake_cap,
         };
         for trav in 0..2 {
             original_pio_walk(
-                &self.t,
-                &mut self.root,
+                &game.t,
+                &mut game.root,
                 trav,
-                &self.t.weights[trav],
-                &self.t.weights[1 - trav],
+                &game.t.weights[trav],
+                &game.t.weights[1 - trav],
                 step,
                 rake,
                 true,
                 small,
-                self.suit_iso,
+                suit_iso,
             );
         }
+    }
+}
+
+/// Pio's qword at `node+0`. Bit 31 is the packed `v4` row and bit 30 is `v4_large`. Bit 31 stays null
+/// until `auto` or `v4_small` build, or a visit, stores the pack. Bit 30 stays null until a visit stores
+/// it. Any other flag uses the float block allocated with the node. (Was `Node::payload_qword_is_null`.)
+pub fn payload_qword_is_null(node: &Node, pio: &PioNodes, flags: u64) -> bool {
+    let Node::Action(a) = node else {
+        return true;
+    };
+    if flags & 0x8000_0000 != 0 {
+        !pio.has(a.id, |p| p.v4.is_some())
+    } else if flags & 0x4000_0000 != 0 {
+        !pio.has(a.id, |p| p.v4_large.is_some())
+    } else {
+        false
     }
 }
 
 /// Pio's combo lock of a decision (`combo_lock_node`): the 1326 bytes the UPI commands show and the v4 walks
 /// read, and the same lock as the engine's frozen hands (`ActionNode::frozen`, what theta's kernels read).
 /// `hands` is the acting player's hand list. `None` clears both.
-pub fn set_combo_lock(a: &mut ActionNode, hands: &[(Card, Card)], bytes: Option<Vec<u8>>) {
+pub fn set_combo_lock(a: &mut ActionNode, a_pio: &mut PioSlot, hands: &[(Card, Card)], bytes: Option<Vec<u8>>) {
     a.set_frozen(bytes.as_deref().map(|b| combo_lock_mask(&a.board, hands, b)));
     match bytes {
-        Some(b) => a.pio.get_or_insert_with(Default::default).combo_lock = Some(b),
+        Some(b) => a_pio.get_or_insert_with(Default::default).combo_lock = Some(b),
         None => {
-            if let Some(p) = a.pio.as_mut() {
+            if let Some(p) = a_pio.as_mut() {
                 p.combo_lock = None;
             }
         }
@@ -432,9 +449,9 @@ pub fn set_combo_lock(a: &mut ActionNode, hands: &[(Card, Card)], bytes: Option<
 }
 
 /// Clear a decision's combo lock (`set_combo_lock` with `None`; no hand list needed).
-pub fn clear_combo_lock(a: &mut ActionNode) {
+pub fn clear_combo_lock(a: &mut ActionNode, a_pio: &mut PioSlot) {
     a.set_frozen(None);
-    if let Some(p) = a.pio.as_mut() {
+    if let Some(p) = a_pio.as_mut() {
         p.combo_lock = None;
     }
 }
