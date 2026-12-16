@@ -92,7 +92,8 @@ export default async function (t) {
   await sleep(300);
   const left = $$('.pane-l input').find((x) => x.getAttribute('aria-label') === 'Players left');
   check('FGS locks players left', left?.disabled && Number(left.value) === 6, left?.value);
-  check('auto depth note', await until(() => /Auto depth: \d+ hand/.test(text('.pane-l')), 10000), text('.pane-l').match(/Auto depth[^.]*/)?.[0]);
+  check('help link to the FGS topic', $$('.pane-l a.help-q').some((a) => /#\/help\?topic=fgs$/.test(a.getAttribute('href'))), $$('.pane-l a.help-q').map((a) => a.getAttribute('href')).join(' '));
+  check('auto depth note',await until(() => /Auto depth: \d+ hand/.test(text('.pane-l')), 10000), text('.pane-l').match(/Auto depth[^.]*/)?.[0]);
   $$('.pane-l label.check').find((l) => /^Auto$/.test(l.textContent.trim())).querySelector('input').click();
   await sleep(300);
   input($$('.pane-l input').find((x) => x.getAttribute('aria-label') === 'FGS depth'), '1');
