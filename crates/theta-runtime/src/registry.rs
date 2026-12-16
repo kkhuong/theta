@@ -52,7 +52,7 @@ pub struct Stats {
     pub dropped: u64,
     /// Entries that expired (`idle`).
     pub expired: u64,
-    /// Entries named for spilling by [`Registry::over_budget`].
+    /// Entries a spilling registry's owner moved out of memory (`set_bytes` to 0).
     pub spilled: u64,
 }
 
@@ -275,8 +275,13 @@ impl<K: Eq + Hash + Clone + Send + 'static, V: Clone + Send + 'static> Registry<
     where
         K: Borrow<Q>,
     {
-        if let Some(e) = self.inner.lock().unwrap().map.get_mut(k) {
+        let mut inner = self.inner.lock().unwrap();
+        if let Some(e) = inner.map.get_mut(k) {
+            let spilled = self.spill && e.bytes > 0 && bytes == 0;
             e.bytes = bytes;
+            if spilled {
+                inner.spilled += 1;
+            }
         }
     }
 
@@ -322,8 +327,8 @@ impl<K: Eq + Hash + Clone + Send + 'static, V: Clone + Send + 'static> Registry<
     }
 
     /// A spilling registry over its `max_bytes`: the entries to move out of memory, least recently used
-    /// first, until the rest fits (never `keep`, an entry in use or one holding 0 bytes). They are counted
-    /// as spilled; the owner writes each out and calls [`Registry::set_bytes`] with 0.
+    /// first, until the rest fits (never `keep`, an entry in use or one holding 0 bytes). The owner writes each
+    /// out and calls [`Registry::set_bytes`] with 0, which counts it as spilled.
     pub fn over_budget<Q: ?Sized + Hash + Eq>(&self, keep: Option<&Q>) -> Vec<(K, V)>
     where
         K: Borrow<Q>,
@@ -332,7 +337,7 @@ impl<K: Eq + Hash + Clone + Send + 'static, V: Clone + Send + 'static> Registry<
         if max == 0 {
             return vec![];
         }
-        let mut inner = self.inner.lock().unwrap();
+        let inner = self.inner.lock().unwrap();
         let mut total: u64 = inner.map.values().map(|e| e.bytes).sum();
         if total <= max {
             return vec![];
@@ -352,7 +357,6 @@ impl<K: Eq + Hash + Clone + Send + 'static, V: Clone + Send + 'static> Registry<
             total -= e.bytes;
             out.push((k.clone(), e.value.clone()));
         }
-        inner.spilled += out.len() as u64;
         out
     }
 
@@ -451,6 +455,7 @@ mod tests {
         s.set_bytes(&2, 0);
         assert!(s.over_budget::<u32>(None).is_empty());
         assert_eq!(s.resident_bytes(), 60);
+        assert_eq!(s.stats().spilled, 2);
     }
 
     #[test]
