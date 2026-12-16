@@ -6,8 +6,9 @@
 # Prints every place where today's code breaks the target architecture, grouped by rule, as the
 # refactor's checklist:
 #   1 deps        dependency direction between crates (Cargo.toml, mapped to the TARGET layers)
-#   2 dup         a second definition of a foundation concept (cards, card parsing, range,
-#                 evaluator, suit isomorphism, card removal / bunching, ICM / payoff)
+#   2 dup         a second definition of a foundation concept outside its home crate (cards, card
+#                 parsing, range, evaluator, suit isomorphism, card removal / bunching, ICM, bounties,
+#                 runtime)
 #   3 api-solver  solver state or algorithm modules inside theta-api
 #   4 unsafe      `unsafe` outside the allowed modules
 #   5 size        source files over 3,000 lines
@@ -43,8 +44,12 @@ rs_files() {
 # rules: pre (theta-preflop), post (theta-postflop); services: study, play.
 #
 #   today's crate   target             layer  note
-#   theta-core      theta-preflop      1      MIXED today: also theta-cards, theta-payout, theta-runtime (0)
-#                                             and theta-history (2); edges are judged as theta-preflop
+#   theta-runtime   theta-runtime      0      foundation (phase 1); uses no other theta crate
+#   theta-cards     theta-cards        0      foundation (phase 1); may use theta-runtime only
+#   theta-payout    theta-payout       0      foundation (phase 1); may use theta-runtime only
+#   theta-core      theta-preflop      1      MIXED today: the preflop engine and theta-history (2); it
+#                                             re-exports the foundations under their old paths; edges are
+#                                             judged as theta-preflop
 #   theta-realize   theta-preflop      1      merged into theta-preflop
 #   theta-postflop  theta-postflop     1
 #   theta-multiway  theta-postflop     1      second postflop engine, removed in phase 2
@@ -62,6 +67,7 @@ rs_files() {
 #   theta-data      theta-data         5      tool (builds the preflop tables)
 map_crate() { # prints "target layer kind"
   case $1 in
+    theta-runtime|theta-cards|theta-payout) echo "$1 0 found" ;;
     theta-core) echo "theta-preflop 1 pre" ;;
     theta-realize) echo "theta-preflop 1 pre" ;;
     theta-postflop|theta-multiway) echo "theta-postflop 1 post" ;;
@@ -94,6 +100,8 @@ for toml in crates/*/Cargo.toml; do
     why=""
     if [ "$tl" -gt "$fl" ] && [ "$fk" != tool ]; then
       why="points up (layer $fl -> $tl)"
+    elif [ "$fk" = found ] && [ "$tk" = found ] && [ "$to" != theta-runtime ]; then
+      why="foundation -> foundation other than theta-runtime ($from -> $to)"
     elif [ "$tl" = "$fl" ] && [ "$ft" != "$tt" ]; then
       case "$fk>$tk" in
         pre\>post|post\>pre) why="engine -> engine ($ft -> $tt; preflop and postflop meet only in theta-study / theta-api)" ;;
@@ -108,7 +116,7 @@ for toml in crates/*/Cargo.toml; do
 done
 # Structure: today's crates that the target splits or merges.
 {
-  echo "  [ ] theta-core mixes layers: foundations (theta-cards / theta-payout / theta-runtime), the preflop engine and hand histories (theta-history) in one crate"
+  echo "  [ ] theta-core mixes layers: the preflop engine and hand histories (theta-history) in one crate"
   echo "  [ ] theta-multiway is a second postflop engine (own tree, solver, showdown, saves): merge into theta-postflop"
   echo "  [ ] theta-realize is a separate crate: merge into theta-preflop"
   for t in theta-cards theta-payout theta-runtime theta-preflop theta-pio theta-hrc theta-history theta-study theta-play; do
@@ -125,18 +133,20 @@ say "  count: $N_DEPS"
 say ""
 
 # ---------------------------------------------------------------------------------------------
-say "== 2 dup: foundation concepts defined outside their one home (theta-core today; theta-cards / theta-payout after phase 1) =="
+say "== 2 dup: foundation concepts defined outside their one home crate (theta-cards / theta-payout / theta-runtime) =="
 # Top-level definitions only (no indentation): methods and test functions are not concepts.
-# concept@regex (extended, on the line)@file-name pattern ("-" for none)
-CONCEPTS='card types (Card, CardSet, Board)@^(pub(\([a-z]+\))? )?(struct|type|enum) (Card|CardSet|Board)\b@-
-card parsing (parse_card / parse_cards / parse_board)@^(pub(\([a-z]+\))? )?fn (parse_card|parse_cards|parse_board)\b@-
-range type (Range)@^(pub(\([a-z]+\))? )?(struct|type|enum) Range\b@-
-hand evaluator@^(pub(\([a-z]+\))? )?fn (evaluate|eval|eval7|eval_hand|evaluate7)\((cards|hand|lanes|set|c):@/eval\.rs$
-suit isomorphism@^(pub(\([a-z]+\))? )?fn (suit_iso|iso_profile|canonical_board|canonical_flop)\b@/iso\.rs$
-card removal / bunching@-@/bunching\.rs$
-ICM / payoff maths@^(pub(\([a-z]+\))? )?fn (icm|icm_equity|icm_by_place[a-z_]*|icm_many|harville|malmuth[a-z_]*)\b@/payoff\.rs$'
+# concept@home crate@regex (extended, on the line)@file-name pattern ("-" for none)
+CONCEPTS='card types (Card, CardSet, Board)@theta-cards@^(pub(\([a-z]+\))? )?(struct|type|enum) (Card|CardSet|Board)\b@-
+card parsing (parse_card / parse_cards / parse_board)@theta-cards@^(pub(\([a-z]+\))? )?fn (parse_card|parse_cards|parse_board)\b@-
+range type (Range)@theta-cards@^(pub(\([a-z]+\))? )?(struct|type|enum) Range\b@-
+hand evaluator@theta-cards@^(pub(\([a-z]+\))? )?fn (evaluate|eval|eval5|eval6|eval7|eval_hand|evaluate7|hand_value)\((cards|hand|lanes|set|c|&self, suits):@/eval\.rs$
+suit isomorphism@theta-cards@^(pub(\([a-z]+\))? )?fn (suit_iso|iso_profile|canonical_board|canonical_flop|canonical_boards|suit_order)\b@/iso\.rs$
+card removal / bunching (the counting)@theta-cards@^(pub(\([a-z]+\))? )?(struct Bunching|fn rho_mask|fn baseline_density|fn baseline_remaining)\b@-
+ICM / payoff maths@theta-payout@^(pub(\([a-z]+\))? )?fn (icm|icm_equity|icm_by_place[a-z_]*|icm_many|harville|malmuth[a-z_]*|icm_with_busted)\b@-
+bounties@theta-payout@^(pub(\([a-z]+\))? )?(enum Bounty|fn mystery_knockout_value|fn add_bounty_pool)\b@-
+runtime (tuning, system info, cache directory)@theta-runtime@^(pub(\([a-z]+\))? )?(struct Knob|fn cache_dir|fn available_memory|fn total_memory|fn threads_for|fn with_override)\b@-'
 rs_files > "$TMPL.files"
-printf '%s\n' "$CONCEPTS" | while IFS='@' read -r name re fre; do
+printf '%s\n' "$CONCEPTS" | while IFS='@' read -r name homec re fre; do
   hits=""
   if [ "$re" != "-" ]; then
     hits=$(xargs grep -nE "$re" < "$TMPL.files" 2>/dev/null | sed 's/:\([0-9]*\):.*/:\1/')
@@ -145,13 +155,13 @@ printf '%s\n' "$CONCEPTS" | while IFS='@' read -r name re fre; do
     f=$(grep -E "$fre" "$TMPL.files" | grep -v -e '^crates/theta-api/' -e '/bin/')
     hits=$(printf '%s\n%s\n' "$hits" "$f" | grep -v '^$')
   fi
-  home=$(printf '%s\n' "$hits" | grep '^crates/theta-core/' | sed 's/:[0-9]*$//' | sort -u | tr '\n' ' ')
+  home=$(printf '%s\n' "$hits" | grep "^crates/$homec/" | sed 's/:[0-9]*$//' | sort -u | tr '\n' ' ')
   # One item per file, with the definition lines found in it.
-  others=$(printf '%s\n' "$hits" | grep -v '^$' | grep -v '^crates/theta-core/' | sort -t: -k1,1 -k2,2n |
+  others=$(printf '%s\n' "$hits" | grep -v '^$' | grep -v "^crates/$homec/" | sort -t: -k1,1 -k2,2n |
     awk -F: '{if ($1 != f) {if (f != "") print f (l == "" ? "" : " (line" l ")"); f = $1; l = ""} if ($2 != "") l = l " " $2}
              END {if (f != "") print f (l == "" ? "" : " (line" l ")")}')
   k=$(printf '%s\n' "$others" | grep -c .)
-  echo "  $name: home ${home:-(none in theta-core)}; $k files elsewhere"
+  echo "  $name: home ${home:-(none in $homec)}; $k files elsewhere"
   printf '%s\n' "$others" | grep . | sed 's/^/    [ ] /'
 done >> "$REPORT"
 N_DUP=$(grep -c '^    \[ \]' "$REPORT")
