@@ -11,7 +11,7 @@ import { handTree } from './hand.js';
 import { actionsOf, fakeHand, lineOf } from './handdata.js';
 import { decorate } from './actions.js';
 import { h, clear, field, select, button, toast, dialog, copyText, progressBar, fmt, icon, ICONS } from './ui.js';
-import { settings } from './settings.js';
+import { settings, displayArg } from './settings.js';
 import { fileIn } from './files.js';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -99,8 +99,8 @@ export function handPathOf(ctx) {
   return p;
 }
 
-/** The display unit of exports (tournaments: % of the table's equity or of the regular prizes). */
-export const displayOf = () => (settings.get('equityDisplay') === 'prizes' ? 'regular_prizes' : 'table_equity');
+/** The unit of exports (they take only table_equity or regular_prizes): the setting, prize money as table equity. */
+export const displayOf = () => (displayArg() === 'regular_prizes' ? 'regular_prizes' : 'table_equity');
 export const chipEv = (ctx) => (ctx.spot?.args?.equity?.model || 'chip_ev') === 'chip_ev';
 
 /**

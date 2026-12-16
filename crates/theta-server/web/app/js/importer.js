@@ -430,7 +430,7 @@ export function importPage() {
       field('Knockout bounty per player', bounty, 'In the prizes\' unit; empty or 0 for none (PKO is not supported here).'),
       h('div', { class: 'grid3' }, field('EQDiff% warning', warning, 'A play below this is a warning'), field('EQDiff% mistake', mistake, 'Below this, a mistake'), field('Max. effective BB', maxBb)),
       h('label', { class: 'chk' }, strict, ' Strict all-in filter (leave out hands whose action is not push or fold)'),
-      h('p', { class: 'small faint' }, `EQDiff in ${settings.get('equityDisplay') === 'prizes' ? 'percent of the total regular prizes' : 'percent of the prizes in play (table equity)'} (Settings).`),
+      h('p', { class: 'small faint' }, `EQDiff in ${settings.get('equityDisplay') === 'prizes' ? 'percent of the total regular prizes' : 'percent of the prizes in play (table equity)'} (Settings: Regular prizes % for the other).`),
       errEl,
     ];
     for (;;) {

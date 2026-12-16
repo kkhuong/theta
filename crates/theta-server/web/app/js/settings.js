@@ -6,14 +6,17 @@
 //
 // Keys (defaults below):
 //   autosaveMinutes   how often a Monte Carlo hand on the server is written to its work file
-//   equityDisplay     tournaments: 'table' (share of the table's prize money) or 'prizes' (in the
-//                     prizes' unit, $); chip EV games always show chips / big blinds
+//   equityDisplay     tournaments: 'base' (prize money, $), 'table' (% of the table's equity: the prizes
+//                     still in play as 100%) or 'prizes' (% of the regular prizes); chip EV games
+//                     always show chips / big blinds. displayArg() gives the API's `display` value
 //   confirmLeave      ask before closing or leaving the page while a solve runs or a solve is unsaved
 //   threads           worker threads for solves started from the app (0 = all cores)
-//   fgsDepth          FGS: hands looked ahead when depth rules are off (1-19)
-//   fgsDepth3way      FGS: three-way pots from this depth on (0 = never)
+//   fgsDepth          FGS: hands looked ahead when depth rules are off (1-19; HRC: 1)
+//   fgsDepth3way      FGS: three-way pots while the depth is below this (HRC: 1)
 //   fgsRulesEnabled   FGS: use the depth rules (by players left) instead of fgsDepth
-//   fgsRules          [{ players, depth }] the depth rules, most players first (HRC's defaults)
+//   fgsRules          the depth rules as HRC's text "min,max,depth;..." (fgs_depth and nash take it);
+//                     null = HRC's '2,4,3;5,7,2;2,10,1' (settingsdialog.js fgsSettings())
+//   tracker           the tracker database (settingsdialog.js trackerSettings())
 //   rangesLibrary     the saved-ranges file ('' = theta-ranges.json in the theta folder)
 //   structuresLibrary the tournament structures file ('' = theta-structures.json in the theta folder)
 
@@ -21,11 +24,11 @@ import { store } from './ui.js';
 
 export const DEFAULTS = {
   autosaveMinutes: 5,
-  equityDisplay: 'table',
+  equityDisplay: 'base',
   confirmLeave: true,
   threads: 0,
-  fgsDepth: 2,
-  fgsDepth3way: 0,
+  fgsDepth: 1,
+  fgsDepth3way: 1,
   fgsRulesEnabled: true,
   fgsRules: null,
   rangesLibrary: '',
@@ -33,6 +36,9 @@ export const DEFAULTS = {
 };
 
 const listeners = new Set();
+
+/** The API's `display` argument for a tournament under the chosen unit. */
+export const displayArg = () => ({ table: 'table_equity', prizes: 'regular_prizes' }[settings.get('equityDisplay')] || 'base');
 
 export const settings = {
   get(key) { const v = store.get(`settings.${key}`, undefined); return v === undefined ? DEFAULTS[key] : v; },

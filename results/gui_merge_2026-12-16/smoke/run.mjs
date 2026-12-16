@@ -34,6 +34,22 @@ if (args[0] === '--one') {
   process.exit(0);
 }
 
+// Files some pages open from the theta folder (the server's --root): copied in through the API.
+{
+  const server = (process.env.SMOKE_SERVER || 'http://127.0.0.1:8799/').replace(/\/?$/, '/');
+  const root = path.resolve(here, '../../..');
+  const hh = fs.readFileSync(path.join(root, 'crates/theta-api/tests/data/my_hands.txt'), 'utf8');
+  const rows = hh.split(/\n\s*\n\s*\n/).filter((s) => s.trim()).map((s) => ({ handhistory: s.trim(), pokersite_id: 2 }));
+  try {
+    const info = await fetch(`${server}api/fs/info`).then((r) => r.json());
+    const sep = info.separator || '/';
+    for (const [name, body] of [['my_hands.txt', hh], ['rows.json', JSON.stringify(rows)]]) {
+      const r = await fetch(`${server}api/fs/upload?path=${encodeURIComponent(`${info.workspace}${sep}${name}`)}&overwrite=true`, { method: 'POST', body });
+      if (!r.ok) console.log(`could not put ${name} in the theta folder: ${r.status}`);
+    }
+  } catch (e) { console.log(`no server at ${server}: ${e.message}`); process.exit(1); }
+}
+
 const all = fs.readdirSync(path.join(here, 'pages')).filter((f) => f.endsWith('.mjs')).map((f) => f.slice(0, -4)).sort();
 const names = args.length ? args : all;
 const results = [];

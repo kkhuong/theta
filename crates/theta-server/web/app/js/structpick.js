@@ -4,7 +4,7 @@
 // Custom structures live in the structures library file (Settings; default theta-structures.json in
 // the theta folder); the Tools page manages them.
 //
-//   pickStructure()                 a dialog; resolves to a structure or null
+//   pickStructure()                 a dialog; resolves to a structure or null (structures.js)
 //   loadStructureFile()             asks for a file; resolves to a structure or null
 //   saveStructureAs(args)           asks for a name; args as the structure operation takes them
 //   structureLibraryPath()
@@ -23,60 +23,8 @@ export async function structureLibraryPath() {
 
 const bountyText = (s) => ({ ko: 'KO', pko: 'PKO' }[s.bounty_type] || '');
 
-export async function pickStructure() {
-  const library = await structureLibraryPath();
-  const [builtin, custom] = await Promise.all([
-    run('structures', { library: 'builtin' }),
-    fs.stat(library).then((s) => (s.exists ? run('structures', { library }) : { structures: [] })).catch(() => ({ structures: [] })),
-  ]);
-  const all = [...builtin.structures, ...custom.structures.map((s) => ({ ...s, path: `Custom/${s.path}` }))];
-  const filter = h('input', { type: 'search', placeholder: 'Type to filter', 'aria-label': 'Filter structures' });
-  const list = h('div', { class: 'sp-list', role: 'listbox', 'aria-label': 'Structures' });
-  const detail = h('p', { class: 'small muted sp-detail', 'aria-live': 'polite' }, 'Select a structure.');
-  let chosen = null;
-  let resolveWith = null;
-
-  function draw() {
-    const t = filter.value.trim().toLowerCase();
-    const groups = new Map();
-    for (const s of all) {
-      if (t && !s.path.toLowerCase().includes(t)) continue;
-      const folder = s.path.endsWith(`/${s.name}`) ? s.path.slice(0, -s.name.length - 1) : '';
-      if (!groups.has(folder)) groups.set(folder, []);
-      groups.get(folder).push(s);
-    }
-    const options = [];
-    clear(list, [...groups].map(([folder, items]) => h('details', { open: !!t || groups.size <= 3 }, h('summary', null, folder || 'Structures', h('span', { class: 'faint' }, ` ${items.length}`)),
-      items.map((s) => {
-        const o = h('button', { type: 'button', class: 'sp-item', role: 'option', 'aria-selected': String(chosen === s), title: s.path },
-          h('span', null, s.name), h('span', { class: 'num faint' }, `${s.paid_places} paid`), h('span', { class: 'faint' }, bountyText(s)));
-        o.addEventListener('click', () => {
-          chosen = s;
-          for (const x of list.querySelectorAll('.sp-item')) x.setAttribute('aria-selected', String(x === o));
-          detail.textContent = `${s.path}: ${s.payouts.map((p) => fmt.num(p, 2)).join(' / ')}${s.problem ? ` (${s.problem})` : ''}`;
-        });
-        o.addEventListener('dblclick', () => { chosen = s; resolveWith?.(); });
-        o.addEventListener('keydown', (e) => {
-          const i = options.indexOf(o);
-          if (e.key === 'ArrowDown') { options[i + 1]?.focus(); e.preventDefault(); } else if (e.key === 'ArrowUp') { options[i - 1]?.focus(); e.preventDefault(); } else if (e.key === 'Enter') { o.click(); resolveWith?.(); e.preventDefault(); }
-        });
-        options.push(o);
-        return o;
-      }))));
-    if (!groups.size) list.append(h('p', { class: 'small faint' }, 'Nothing matches.'));
-  }
-  filter.addEventListener('input', draw);
-  draw();
-  const body = h('div', { class: 'sp' }, filter, list, detail,
-    h('p', { class: 'small faint' }, `${builtin.structures.length} built-in structures${custom.structures.length ? `, ${custom.structures.length} custom from ${library}` : `; saved ones go to ${library}`}.`));
-  const p = dialog({ title: 'Pick a structure', body, width: 620, buttons: [['Cancel', null], ['Use this structure', 'use', 'primary']] });
-  // Enter or a double-click picks: press the dialog's primary button.
-  resolveWith = () => [...document.querySelectorAll('dialog[open] footer button')].find((b) => b.textContent === 'Use this structure')?.click();
-  const v = await p;
-  if (v !== 'use') return null;
-  if (!chosen) { toast('Select a structure, not a folder.', 'error'); return null; }
-  return chosen;
-}
+/** The structure picker is the Tools page's (structures.js): one list for the form, ICM and bubble factors. */
+export { pickStructure } from './structures.js';
 
 export async function loadStructureFile() {
   const input = h('input', { type: 'text', class: 'mono', 'aria-label': 'File' });

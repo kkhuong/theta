@@ -415,6 +415,7 @@ export function preflopPage() {
 
   const mc = () => (solver.current?.spot?.engine || solver.current?.engine) === 'monte_carlo';
   const isPostflop = (node) => (node?.street ?? 0) > 0;
+  let warnedAverages = null;
   /** A full tree's postflop decision without per-class strategies: they need a board. */
   const needsBoard = (d) => mc() && isPostflop(d.node) && d.acts.every((a) => !a.strategy);
   const boardNeed = (node) => 2 + (node.street ?? 1);
@@ -534,6 +535,11 @@ export function preflopPage() {
       main = h('div', null, bdata ? h('div', { class: 'bv-head small muted row' }, `On ${bdata.board}: each cell averages the hand's combos, weighted by how often they get here.`, button('Change board', () => { boardData = null; draw(); }, { kind: 'ghost sm' })) : null, pair.el);
     }
     clear(centerBody, h('div', { class: 'rv' }, nodeHead, rareNote(node), actsEl, main, bdata && tab === 'grid' ? comboTable(bdata, deco, { unit }) : null));
+    // A whole Monte Carlo hand's postflop decisions without averaged strategies: HRC's warning (once per hand).
+    if (mc() && isPostflop(node) && warnedAverages !== solver.current) {
+      warnedAverages = solver.current;
+      import('./postflopcalc.js').then((m) => m.averagesWarning(ctx())).then((note) => { if (note && path === node.path) centerBody.querySelector('.rv')?.insertBefore(note, actsEl); }).catch(() => {});
+    }
     // the side: hand panel, locks, ranges, players, table, comparison, settings
     drawSide({ spot, steps, seats, deco, node, state, d });
     publishRanges({ spot, steps, seats });

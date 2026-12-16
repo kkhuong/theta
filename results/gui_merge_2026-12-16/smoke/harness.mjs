@@ -33,7 +33,7 @@ export async function setup() {
   const w = dom.window;
   const errors = [];
   w.addEventListener('error', (e) => errors.push(e.message));
-  for (const k of ['window', 'document', 'navigator', 'location', 'Node', 'HTMLElement', 'HTMLInputElement', 'Event', 'CustomEvent', 'KeyboardEvent', 'MouseEvent', 'getComputedStyle', 'localStorage', 'sessionStorage', 'requestAnimationFrame', 'cancelAnimationFrame', 'DOMParser', 'Blob', 'FileReader', 'File', 'FormData', 'DragEvent', 'ClipboardEvent', 'HashChangeEvent', 'DocumentFragment', 'SVGElement', 'Image', 'URLSearchParams', 'NodeFilter', 'XMLSerializer']) {
+  for (const k of ['window', 'document', 'navigator', 'location', 'Node', 'Element', 'HTMLElement', 'HTMLSelectElement', 'HTMLTextAreaElement', 'HTMLButtonElement', 'HTMLCanvasElement', 'SVGSVGElement', 'HTMLInputElement', 'Event', 'CustomEvent', 'KeyboardEvent', 'MouseEvent', 'getComputedStyle', 'localStorage', 'sessionStorage', 'requestAnimationFrame', 'cancelAnimationFrame', 'DOMParser', 'Blob', 'FileReader', 'File', 'FormData', 'DragEvent', 'ClipboardEvent', 'HashChangeEvent', 'DocumentFragment', 'SVGElement', 'Image', 'URLSearchParams', 'NodeFilter', 'XMLSerializer']) {
     if (!(k in w)) continue;
     try { globalThis[k] = w[k]; } catch { Object.defineProperty(globalThis, k, { value: w[k], configurable: true, writable: true }); }
   }

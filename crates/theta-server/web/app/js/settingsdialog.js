@@ -144,7 +144,7 @@ export async function openSettings(section = null) {
   const threads = num(settings.get('threads'), { min: 0, step: 1, label: 'Threads' });
   const autosave = num(settings.get('autosaveMinutes'), { min: 1, max: 120, step: 1, label: 'Write the working file every (minutes)' });
   let unit = settings.get('equityDisplay');
-  const unitSeg = segmented([['table', 'Table equity', 'Normalise the prizes still in play to 100%'], ['prizes', 'Regular prizes', 'In the prizes\' unit ($)']], unit, (v) => { unit = v; }, { label: 'Tournament equity as' });
+  const unitSeg = segmented([['base', 'Prize money', 'In the prizes\' unit ($)'], ['table', 'Table equity %', 'The prizes still in play as 100%'], ['prizes', 'Regular prizes %', 'Share of all the regular prizes']], unit, (v) => { unit = v; }, { label: 'Tournament equity as' });
   const leave = h('input', { type: 'checkbox', checked: settings.get('confirmLeave') !== false });
   const ranges = fileField('rangesLibrary', 'Saved ranges file', 'Empty: theta-ranges.json in the theta folder.', ['json']);
   const structures = fileField('structuresLibrary', 'Tournament structures file', 'Empty: theta-structures.json in the theta folder.', ['json']);

@@ -16,7 +16,7 @@
 //   setDisplay(d)      the display unit of the views (null: the default, displayOf)
 
 import { fs, joinPath, live, run as call } from './api.js';
-import { settings } from './settings.js';
+import { settings, displayArg } from './settings.js';
 
 /** How often a Monte Carlo hand on the server is written to its work file (Settings). */
 const autosave = () => Math.max(0, Math.round(Number(settings.get('autosaveMinutes')) * 60)) || 300;
@@ -39,9 +39,7 @@ export const displayChosen = () => displayChoice;
 export const displayOf = (args) => {
   if ((args.equity?.model || 'chip_ev') === 'chip_ev') return 'table_equity';
   if (displayChoice) return displayChoice;
-  let stored;
-  try { stored = localStorage.getItem('theta.settings.equityDisplay'); } catch { stored = null; }
-  return stored && settings.get('equityDisplay') === 'table' ? 'table_equity' : 'base';
+  return displayArg();
 };
 
 const RANKS = '23456789TJQKA';
@@ -468,7 +466,7 @@ export async function saveHand(path, { precision = null } = {}) {
   if (!run?.session && run?.file) {
     // Shown from its file and not changed: the file is the hand, copied or converted.
     if (path === run.file) return;
-    if (extOf(path) === extOf(run.file) && !small) await call('duplicate', { path: run.file, to: path, overwrite: true });
+    if (extOf(path) === extOf(run.file) && !small) await call('duplicate_hand', { path: run.file, to: path, overwrite: true });
     else await call('convert', { input: run.file, output: path, ...(small ? { precision } : {}) });
     run.spot.file = path;
     return;

@@ -238,9 +238,13 @@ export async function openFile(path, { openSpot, startSolve, entry }) {
       openSpot(entry.kind, entry.form);
       return;
     }
+    // A setup fills the form (to edit and solve again); a push/fold setup also solves at once
+    // (seconds), a full tree waits for Solve.
     const cfg = await run('hand_config', { path });
     const spot = spotFromArgs(cfg.nash, stem, path);
-    startSolve(spot);
+    openSpot(spot.kind, { nash: cfg.nash, name: stem });
+    if (spot.engine === 'monte_carlo') toast(`${stem}: the setup is in the form; press Solve`);
+    else startSolve(spot);
     return;
   }
   throw new Error('Open a solved hand (.theta, .hrcz, .hrcv) or a spot (.json).');

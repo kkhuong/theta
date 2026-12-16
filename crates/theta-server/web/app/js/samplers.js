@@ -13,7 +13,7 @@ import { run as call } from './api.js';
 import { h, clear, field, num, select, segmented, button, runJob, progressBar, fmt } from './ui.js';
 import { decisionOf, defaultAction, actionSelect, handPathOf, nodeRef, lineText, subtreeOf, boardField, cardsNeeded, STREET_NAMES, workDialog, chipEv } from './handkit.js';
 import { joinPath as childPath } from './hand.js';
-import { settings } from './settings.js';
+import { settings, displayArg } from './settings.js';
 
 let sessions = 0;
 
@@ -105,7 +105,7 @@ function lineStatsTab(ctx) {
   const nodeOf = () => ctx.last.nodes.get(node.value);
   const amount = select([['stopped', 'Until stopped'], ['hands', 'A number of hands']], 'hands', null, { label: 'How long' });
   const hands = num(100000, { min: 1, step: 1, label: 'Hands' });
-  const unit = select([['table_equity', 'Big blinds, or % of the table\'s equity'], ['regular_prizes', 'Big blinds, or % of the regular prizes'], ['base', 'Chips or prize money']], settings.get('equityDisplay') === 'prizes' ? 'regular_prizes' : 'table_equity', null, { label: 'Display unit' });
+  const unit = select([['table_equity', 'Big blinds, or % of the table\'s equity'], ['regular_prizes', 'Big blinds, or % of the regular prizes'], ['base', 'Chips or prize money']], displayArg(), null, { label: 'Display unit' });
   if (chipEv(ctx)) unit.value = 'table_equity';
   const player = select(seats.map((s, i) => [i, s]), d.node.player, null, { label: 'Player' });
   const scope = select([['', 'All actions']], '', null, { label: 'Stats scope' });

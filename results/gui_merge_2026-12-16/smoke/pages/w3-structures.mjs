@@ -19,15 +19,15 @@ export default async function (t) {
   const payouts = () => $$('.pane-l input').find((x) => x.getAttribute('aria-label') === 'Payouts');
   const menu = async (item) => { $$('.pane-l button').find((b) => /^Structure/.test(b.textContent)).click(); await sleep(100); click(item, $('.mn')); await sleep(300); };
   await menu('Pick a structure…');
-  check('picker opens', await until(() => dialog() && $$('.sp-item', dialog()).length > 0, 10000));
+  check('picker opens', await until(() => dialog() && $$('.lm-row', dialog()).length > 0, 10000));
   const filter = dialog().querySelector('input[type=search]');
   input(filter, '50/30/20');
   await sleep(200);
-  const item = $$('.sp-item', dialog()).find((b) => /50\/30\/20/.test(b.textContent));
-  check('filter finds 50/30/20', item, $$('.sp-item', dialog()).length);
+  const item = $$('.lm-row', dialog()).find((b) => /50\/30\/20/.test(b.textContent));
+  check('filter finds 50/30/20', item, $$('.lm-row', dialog()).length);
   item?.click();
   await sleep(100);
-  check('detail line', /50/.test(text('.sp-detail')), text('.sp-detail'));
+  check('detail line', /50/.test(text(dialog().querySelector('[role=status]'))), text(dialog().querySelector('[role=status]')));
   click('Use this structure', dialog().querySelector('footer'));
   check('payouts from the structure', await until(() => payouts()?.value === '50, 30, 20', 5000), payouts()?.value);
   check('structure named', /50\/30\/20/.test(text('.pane-l')));
@@ -39,10 +39,10 @@ export default async function (t) {
   const st = await fetch(`${SERVER}api/fs/stat?path=${encodeURIComponent(lib)}`).then((r) => r.json());
   check('saved to the library', st.exists, JSON.stringify(st).slice(0, 100));
   await menu('Pick a structure…');
-  await until(() => dialog() && $$('.sp-item', dialog()).length > 0, 10000);
+  await until(() => dialog() && $$('.lm-row', dialog()).length > 0, 10000);
   input(dialog().querySelector('input[type=search]'), 'Three paid');
   await sleep(200);
-  check('custom structure listed', $$('.sp-item', dialog()).some((b) => /Three paid/.test(b.title)), $$('.sp-item', dialog()).map((b) => b.title).join('|'));
+  check('custom structure listed', $$('.lm-row', dialog()).some((b) => /Three paid/.test(b.textContent)), $$('.lm-row', dialog()).map((b) => b.textContent).join('|'));
   click('Cancel', dialog().querySelector('footer'));
   await sleep(200);
   // load from a file
