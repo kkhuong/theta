@@ -38,8 +38,9 @@
 #   save, play_turn, play_river: sha256 of the program's JSON line without timing fields (*_s)
 #   report: sha256 of the report's flop count and overall numbers
 #   tables_cold, tables_warm, fgs_*, mtt*, conc_fgs4: fgs_bench's checksum of the tables / end equities
-#   nash6, mc6, play100, conc_nash6_4: sha256 of theta's JSON output without timing / session / thread fields
-#     (bench_util.py SKIP); mc6 is recorded but not compared (not repeatable across runs)
+#   nash6, mc6, mc6_det, play100, conc_nash6_4: sha256 of theta's JSON output without timing / session / thread
+#     fields (bench_util.py SKIP); mc6 (multi-threaded Monte Carlo) is recorded but not compared (not repeatable
+#     across runs); mc6_det is its repeatable twin (one thread, fixed seed) and is compared
 #   concurrent cases: every process of a round must print the same fingerprint (else MISMATCH)
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -49,13 +50,16 @@ MAX_LOAD=${BENCH_MAX_LOAD:-3}
 
 CASES="k72r turn river river2k report play_turn play_river save conc_turn4 treebuild \
 tables_cold tables_warm fgs_ft6_1 fgs_ft9_1 fgs_ft8nl_1 fgs_ft6ko_1 fgs_ft6_2 fgs_ft9_2 fgs_ft8nl_2 fgs_ft6ko_2 \
-fgs_ft6_3 fgs_ft9_3 fgs_ft8nl_3 fgs_ft6ko_3 mtt150 mtt1000 nash6 mc6 play100 conc_fgs4 conc_nash6_4"
+fgs_ft6_3 fgs_ft9_3 fgs_ft8nl_3 fgs_ft6ko_3 mtt150 mtt1000 nash6 mc6 mc6_det play100 conc_fgs4 conc_nash6_4"
 LONG="fgs_ft9_3 fgs_ft8nl_3"
 
 BB_DEF="99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,96s+,86s+,75s+,64s+,53s+,43s,A9o-A2o,K9o-K7o,Q8o+,J8o+,T8o+,98o,87o,76o"
 BTN_OPEN="22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,QTo+,JTo"
 NASH6='{"stacks":[2500,2500,2500,2500,2500,2500],"big_blind":100,"small_blind":50,"ante":100,"ante_type":"bb_ante_first","tree":{"type":"simple","preflop_sizes":["2.2bb","all-in"]},"iterations":300,"nodes":{"depth":1}}'
 MC6='{"stacks":[2500,2500,2500,2500,2500,2500],"big_blind":100,"small_blind":50,"ante":100,"ante_type":"bb_ante_first","tree":{"type":"simple","preflop_sizes":["2.2bb","3x","all-in"]},"engine":"monte_carlo","iterations":20000000,"nodes":{"depth":1}}'
+# mc6's spot on one thread with a fixed seed (2M deals): Monte Carlo is repeatable only single-threaded, so this is
+# the answer check for the Monte Carlo engine; mc6 stays the multi-threaded timing case.
+MC6_DET='{"stacks":[2500,2500,2500,2500,2500,2500],"big_blind":100,"small_blind":50,"ante":100,"ante_type":"bb_ante_first","tree":{"type":"simple","preflop_sizes":["2.2bb","3x","all-in"]},"engine":"monte_carlo","iterations":2000000,"threads":1,"seed":7,"nodes":{"depth":1}}'
 PLAY100='{"stack_bb":100,"ante":"live","seed":1,"stateless":true,"first_button":"theta"}'
 
 desc() {
@@ -75,7 +79,8 @@ desc() {
     fgs_*) local s=${1#fgs_}; echo "FGS depth ${s##*_}, ${s%_*} (fgs_bench; blinds 1000/2000)" ;;
     mtt150|mtt1000) echo "MTT ICM (DE-ICM) Nash tree, ft9 + ${1#mtt} others, 27 paid, 2.2bb open + one flat" ;;
     nash6) echo "enumerated 6-max 25bb, 2.2bb / all-in, 300 iterations, chip EV" ;;
-    mc6) echo "Monte Carlo 6-max 25bb, 2.2bb / 3x / all-in, 20M deals (fingerprint not compared)" ;;
+    mc6) echo "Monte Carlo 6-max 25bb, 2.2bb / 3x / all-in, 20M deals, every core (timing; fingerprint not compared)" ;;
+    mc6_det) echo "mc6's spot, one thread, seed 7, 2M deals (repeatable: the Monte Carlo answer check)" ;;
     play100) echo "Play preflop blueprint build (play_new 100bb, live ante, empty THETA_PLAY_DIR)" ;;
     conc_fgs4) echo "4 x fgs_bench ft9 2 at once, 2 threads each" ;;
     conc_nash6_4) echo "4 x nash6 at once, 2 threads each" ;;
@@ -142,6 +147,7 @@ launch() {
     mtt*) T "$FGS" "$c" 0 1 ;;
     nash6) T "$THETA" --json call nash "$NASH6" ;;
     mc6) T "$THETA" --json call nash "$MC6" ;;
+    mc6_det) T "$THETA" --json call nash "$MC6_DET" ;;
     play100)
       rm -rf "$W/play.$t"; mkdir -p "$W/play.$t"
       (export THETA_PLAY_DIR="$W/play.$t"; T "$THETA" --json call play_new "$PLAY100"); local s=$?; rm -rf "$W/play.$t"; return $s ;;
@@ -158,7 +164,7 @@ fingerprint() {
     save|play_turn|play_river) snake "$UTIL" fp-last-json "$W/$t.out" ;;
     report) snake "$UTIL" fp-json "$W/$t.out" --report ;;
     tables_*|fgs_*|mtt*) grep -o 'checksum [^ ]*' "$W/$t.out" | tail -1 | cut -d' ' -f2 ;;
-    nash6|mc6|play100) snake "$UTIL" fp-json "$W/$t.out" ;;
+    nash6|mc6|mc6_det|play100) snake "$UTIL" fp-json "$W/$t.out" ;;
   esac
 }
 
@@ -255,7 +261,8 @@ cmd_run() {
     echo "reps: $reps"
     echo "cases:$sel"
     echo "env: THETA_CACHE=off THETA_TUNE=off; preflop tables from $W/warm (tables_cold: an empty directory)"
-  } > "$OUT/meta.txt"
+  } > "$OUT/meta.new"
+  if [ -f "$OUT/meta.txt" ]; then { cat "$OUT/meta.txt"; echo "---"; cat "$OUT/meta.new"; } > "$OUT/meta.tmp" && mv "$OUT/meta.tmp" "$OUT/meta.txt"; rm -f "$OUT/meta.new"; else mv "$OUT/meta.new" "$OUT/meta.txt"; fi
   take_lock
   echo "load at start: $(sysctl -n vm.loadavg)" >> "$OUT/meta.txt"
   # One filled table cache for every preflop case but tables_cold (not timed).
