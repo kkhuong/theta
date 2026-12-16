@@ -21,6 +21,10 @@ target shape and `scripts/check-arch.sh` keeps it that way.
 - **theta-core mixes layers.** Foundations, preflop engine, ICM, tuning and hand-history parsing in one crate.
 - **Four GUIs.** The app (6,400 lines of JS), Classic (16,100), Studio (3,700), Lab (2,200) and a first postflop
   page.
+- **Unbounded in-memory registries in the API.** Open postflop solves (`postflop.rs` `spots()`, GBs each, kept
+  until closed; files opened by name too), the flop-report cache (`postflop_study.rs`), line-stats sessions, Play's
+  preflop blueprints and per-session locks, the model registry and finished jobs never shrink. A long-running
+  server or GUI grows until it swaps. (The disk solve cache already evicts.)
 - **Very large files.** `theta-upi/src/session.rs` 26,000+ lines, `theta-postflop/src/solver.rs` 12,000+,
   `theta-api/src/nash.rs` 3,500.
 
@@ -31,11 +35,11 @@ report to Kevin. Phases run in order because they move the same files; only the 
 
 | Phase | Work | Gate beyond the standard ones |
 |---|---|---|
-| **0 Safety net** (after the arena, stage 1, merges) | Golden tests for every API operation, the CLI, UPI scripts and file formats, recorded on the current code. Benchmark suite in one script with a stored baseline. `check-arch.sh` in report-only mode: today's violations become the refactor's checklist | Goldens pass on the unchanged code; baseline recorded |
+| **0 Safety net** (after the arena, stage 1, merges) | Golden tests for every API operation, the CLI, UPI scripts and file formats, recorded on the current code. Benchmark suite in one script with a stored baseline. `check-arch.sh` in report-only mode: today's violations become the refactor's checklist | Goldens pass on the unchanged code; baseline recorded; a soak test (hundreds of solves, reports, Play hands and model builds through the API in one process) records today's memory growth |
 | **1 Foundations** | Create `theta-cards`, `theta-payout`, `theta-runtime`. Move one implementation of each concept in (the fastest correct one), switch every crate to it, delete the copies | Exhaustive evaluator equivalence: all 133,784,560 7-card hands rank the same as each old evaluator; range parsing round-trips both syntaxes; ICM bit-identical |
-| **2 Engines** | `theta-postflop` gains 3-player mode on the arena and the fast kernels; theta-multiway's tests and results move over, then theta-multiway is removed. theta-core becomes `theta-preflop` (foundations moved out; theta-realize merged in). Solver code in theta-api moves into the engines | 3-way results match today's theta-multiway within its tolerance and run faster; preflop bit-identical; postflop agreement tests and theta-check pass |
+| **2 Engines** | `theta-postflop` gains 3-player mode on the arena and the fast kernels; theta-multiway's tests and results move over, then theta-multiway is removed. theta-core becomes `theta-preflop` (foundations moved out; theta-realize merged in). Solver code in theta-api moves into the engines. Tree node metadata moves into arenas too. The preflop equity tables are memory-mapped from a file and shared between processes | 3-way results match today's theta-multiway within its tolerance and run faster; preflop bit-identical; postflop agreement tests and theta-check pass |
 | **3 Compatibility** | `theta-pio`: theta-upi plus the Pio walks and Pio fields taken out of the engine (group by group, through the arena's translation boundary). `theta-hrc` and `theta-history` split out | UPI golden output byte-identical; `.cfr` and `.hrcz` round trips identical; engine node types contain no Pio fields |
-| **4 Services and thin API** | `theta-study` and `theta-play` created from theta-api's feature code; theta-api reduced to the operation registry | Every API golden identical; `theta-play` builds without `theta-api` |
+| **4 Services and thin API** | `theta-study` and `theta-play` created from theta-api's feature code; theta-api reduced to the operation registry. One resource manager (`theta-runtime`) owns every in-memory registry: open solves under a tuner-set memory budget (idle solves spill to a `.theta` file and reload on use), LRU limits on caches and blueprints, expiry for idle sessions, locks and finished jobs | Every API golden identical; `theta-play` builds without `theta-api`; the soak test's memory returns to its starting level |
 | **5 GUI** (alongside 2–4) | Inventory Classic / Studio / Lab features missing from the app, port them, remove the older views and their server routes | Every API call the GUI makes is covered by a golden; a scripted smoke run of every page |
 | **6 Lock-in** | `check-arch.sh` switched to failing and added to the test run; ARCHITECTURE / MERGE / CLAUDE / agents docs updated; split files above 3,000 lines where it is natural; Miri on `unsafe` modules; benchmark comparison against phase 0; portability check (`cargo check` for x86_64 Linux and Windows) | Zero arch violations; benchmarks equal or better; full suite green |
 
