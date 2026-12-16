@@ -4,12 +4,16 @@
 // (the solve cache keeps them). Left: the file and the settings. Middle: Mistakes (worst first, bb
 // cost), Leaks (by street, spot, line, hand, position), You vs the solve (stats on the same
 // decisions), Trend (loss by day). Right: the hand replay (← → step, N next mistake, Open in
-// Postflop for a postflop decision).
+// Postflop for a postflop decision, Solve in Preflop for a preflop one). Several files at once, from
+// this computer or the theta folder.
 //
 // Ideas from GTOpen's My Hands (github.com/MatthewPDingle/GTOpen, Apache-2.0); reimplemented.
 
 import { h, clear, fmt, field, num, segmented, button, progressBar, runJob, store, toast, handoff } from './ui.js';
 import { cardsText } from './rangeviewer.js';
+import { run, fs as files } from './api.js';
+import { pickServerFile } from './filebrowser.js';
+import { spotHandoff } from './importer.js';
 
 export function myHandsPage() {
   const pref = { payouts: '', maxPush: 15, postflop: true, maxPost: 12, ...store.get('myhands.settings', {}) };
@@ -24,22 +28,40 @@ export function myHandsPage() {
   let step = 0; // replay action step
 
   // ---------- left: file and settings ----------
-  const drop = h('label', { class: 'mh-drop', tabindex: 0 }, h('b', null, 'Drop a hand-history file'), h('span', { class: 'small muted' }, 'or click to choose one; most sites are read'));
-  const input = h('input', { type: 'file', accept: '.txt,.xml,.log', hidden: true });
+  const drop = h('label', { class: 'mh-drop', tabindex: 0 }, h('b', null, 'Drop hand-history files'), h('span', { class: 'small muted' }, 'or click to choose them (several at once); most sites are read'));
+  const input = h('input', { type: 'file', accept: '.txt,.xml,.log', hidden: true, multiple: true });
   drop.append(input);
   const fileInfo = h('p', { class: 'small muted' });
   const paste = h('textarea', { class: 'mono', rows: 4, placeholder: 'or paste hands here', spellcheck: 'false' });
-  paste.addEventListener('input', () => { textValue = paste.value; fileName = ''; fileInfo.textContent = textValue ? 'Pasted text' : ''; });
-  async function readFile(f) {
-    if (!f) return;
-    textValue = await f.text();
-    fileName = f.name;
-    fileInfo.textContent = `${f.name} · ${fmt.num(f.size / 1024, 0)} KB`;
+  paste.addEventListener('input', () => { textValue = paste.value; fileName = ''; nashById = null; fileInfo.textContent = textValue ? 'Pasted text' : ''; });
+  let nashById = null; // import_hands of the same text, for Solve in Preflop
+  async function readFiles(list) {
+    const fl = [...(list || [])];
+    if (!fl.length) return;
+    const texts = await Promise.all(fl.map((f) => f.text()));
+    textValue = texts.join('\n\n\n');
+    fileName = fl.map((f) => f.name).join(', ');
+    nashById = null;
+    const kb = fl.reduce((a, f) => a + (f.size || 0), 0) / 1024;
+    fileInfo.textContent = `${fl.length === 1 ? fl[0].name : `${fl.length} files`} · ${fmt.num(kb, 0)} KB`;
+    fileInfo.title = fileName;
   }
-  input.addEventListener('change', () => readFile(input.files?.[0]));
+  async function readServerFiles() {
+    const paths = await pickServerFile({ title: 'Hand histories in the theta folder', exts: ['txt', 'xml', 'log'], multiple: true });
+    if (!paths?.length) return;
+    try {
+      const texts = await Promise.all(paths.map((p) => files.readText(p)));
+      textValue = texts.join('\n\n\n');
+      fileName = paths.map((p) => p.split(/[\\/]/).pop()).join(', ');
+      nashById = null;
+      fileInfo.textContent = paths.length === 1 ? fileName : `${paths.length} files from the theta folder`;
+      fileInfo.title = fileName;
+    } catch (e) { toast(e.message, 'error'); }
+  }
+  input.addEventListener('change', () => readFiles(input.files));
   drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
   drop.addEventListener('dragleave', () => drop.classList.remove('over'));
-  drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); readFile(e.dataTransfer?.files?.[0]); });
+  drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); readFiles(e.dataTransfer?.files); });
   const pb = progressBar();
   pb.el.hidden = true;
   const err = h('p', { class: 'err', hidden: true });
@@ -51,7 +73,7 @@ export function myHandsPage() {
   const left = h('aside', { class: 'pane pane-l', 'aria-label': 'Hand histories' },
     h('div', { class: 'pane-head' }, h('h2', null, 'My hands')),
     h('div', { class: 'pane-body' },
-      h('div', { class: 'sec' }, drop, fileInfo, paste),
+      h('div', { class: 'sec' }, drop, h('div', { class: 'row' }, button('Theta folder…', () => readServerFiles(), { kind: 'sm', title: 'Hand histories already in the theta folder (several at once)' })), fileInfo, paste),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Check against'),
         field('Payouts (ICM), 1st first', h('input', { type: 'text', class: 'mono', value: pref.payouts, placeholder: 'empty: chip EV', oninput: (e) => { pref.payouts = e.target.value; save(); } })),
         h('div', { class: 'grid2' }, field('Push/fold up to (bb)', num(pref.maxPush, { min: 1, step: 1, onInput: (v) => { pref.maxPush = v; save(); } })), field('Postflop spots', num(pref.maxPost, { min: 0, step: 1, onInput: (v) => { pref.maxPost = v; save(); } }))),
@@ -198,7 +220,8 @@ export function myHandsPage() {
       h('div', null, h('b', null, `${d.street}: ${d.spot}`), d.line ? h('span', { class: 'small faint' }, ` · ${d.line}`) : null),
       h('div', { class: 'small' }, `Played ${d.action}; theta ${d.best}${d.frequency != null ? ` (it plays yours ${fmt.pct(d.frequency)})` : ''}; ${d.verdict}${(d.loss_bb || 0) > 0 ? `, ${fmt.num(d.loss_bb, 2)} bb` : ''}`),
       d.mix ? h('div', { class: 'small muted' }, d.mix.map((m) => `${m.label} ${fmt.pct(m.frequency)} (EV ${fmt.num(m.ev / r.big_blind, 2)})`).join(' · ')) : d.range ? h('div', { class: 'small muted mono' }, `Nash range: ${d.range}`) : null,
-      d.open ? button('Open in Postflop', () => openPostflop(d, r), { kind: 'sm', title: 'Put this spot on the Postflop page (board, pot, stack, the assumed ranges)' }) : null));
+      d.open ? button('Open in Postflop', () => openPostflop(d, r), { kind: 'sm', title: 'Put this spot on the Postflop page (board, pot, stack, the assumed ranges)' }) : null,
+      d.street === 'preflop' ? button('Solve in Preflop', () => solvePreflop(r), { kind: 'sm', title: 'This hand\'s stacks, blinds, antes and payouts in the Preflop spot form' }) : null));
     clear(sideBody,
       h('div', { class: 'sec' },
         h('div', { class: 'sec-t' }, `Hand ${r.hand}`, h('span', { class: 'faint' }, r.date || '')),
@@ -226,6 +249,22 @@ export function myHandsPage() {
     handoff.postflop = null;
     toast(`Spot of hand ${r.hand} on Postflop (pot and stack in bb; ranges assumed). Solve it to study it.`);
     location.hash = '#/postflop';
+  }
+
+  /** The hand's stacks and blinds (import_hands of the same text) into the Preflop spot form. */
+  async function solvePreflop(r) {
+    try {
+      if (!nashById) {
+        const got = await run('import_hands', { text: textValue, include_text: true });
+        nashById = new Map((got.hands || []).map((x) => [String(x.id), x]));
+      }
+      const x = nashById.get(String(r.hand));
+      if (!x?.nash) { toast('This hand has no stacks and blinds to set up.', 'error'); return; }
+      const payouts = String(pref.payouts).split(/[,\s]+/).filter(Boolean).map(Number).filter((v) => v >= 0);
+      handoff.spot = spotHandoff(x, payouts.length > 1 ? { payouts } : {});
+      toast(`Hand ${r.hand}: its stacks and blinds are in the Preflop spot form`);
+      location.hash = '#/preflop';
+    } catch (e) { toast(e.message, 'error'); }
   }
 
   function onKey(e) {
