@@ -1,0 +1,66 @@
+{
+ "about": "line_stats_control: pause, resume and stop a sampling without end (session)",
+ "steps": [
+  {
+   "op": "line_stats_control",
+   "args": {
+    "session": "nobody",
+    "action": "pause"
+   },
+   "error": true
+  },
+  {
+   "op": "line_stats",
+   "args": {
+    "path": "{FIX}/selfplay_3way_pko.hrcz",
+    "hands": 0,
+    "threads": 2,
+    "session": "golden-pause"
+   },
+   "background": "b"
+  },
+  {
+   "op": "line_stats_control",
+   "args": {
+    "session": "golden-pause",
+    "action": "pause"
+   },
+   "until": {
+    "pointer": "/state",
+    "equals": "paused"
+   },
+   "only": [
+    "/state"
+   ]
+  },
+  {
+   "op": "line_stats_control",
+   "args": {
+    "session": "golden-pause",
+    "action": "resume"
+   },
+   "only": [
+    "/state"
+   ]
+  },
+  {
+   "op": "line_stats_control",
+   "args": {
+    "session": "golden-pause",
+    "action": "stop"
+   },
+   "only": [
+    "/state"
+   ]
+  },
+  {
+   "op": "line_stats",
+   "args": {},
+   "join": "b",
+   "only": [
+    "/node",
+    "/players"
+   ]
+  }
+ ]
+}

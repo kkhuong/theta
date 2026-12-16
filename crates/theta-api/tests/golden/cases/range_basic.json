@@ -1,0 +1,33 @@
+{
+ "about": "range: parse, canonical notation, fill to a share",
+ "steps": [
+  {
+   "op": "range",
+   "args": {
+    "range": "22+, A2s+, KTo+, 76s:0.5"
+   }
+  },
+  {
+   "op": "range",
+   "args": {
+    "range": "",
+    "fill": 0.15
+   }
+  },
+  {
+   "op": "range",
+   "args": {
+    "range": "AA,KK",
+    "fill": 0.05,
+    "fill_mode": "slider"
+   }
+  },
+  {
+   "op": "range",
+   "args": {
+    "range": "ZZ+"
+   },
+   "error": true
+  }
+ ]
+}

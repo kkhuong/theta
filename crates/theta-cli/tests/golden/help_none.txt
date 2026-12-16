@@ -1,0 +1,47 @@
+$ theta 
+exit: 2
+--- stdout
+--- stderr
+theta, an open-source poker solver: preflop, ICM and FGS (an HRC 4.1 port) and exact heads-up postflop (Pio-style)
+
+Usage: theta [OPTIONS] <COMMAND>
+
+Commands:
+  range         Parse a range and show its size and canonical notation
+  equity        Preflop all-in equity of one range against another, or of three ranges
+  icm           Malmuth-Harville ICM equity for each stack
+  eval          Rank a seven-card hand (higher is stronger)
+  nash          Solve a hand for a Nash equilibrium: push/fold by default; raise/call trees, Monte Carlo and postflop with options
+  structures    List tournament structures: HRC's built-in ones, or those of a library file
+  structure     Check one tournament structure and show its payouts
+  ranges        List the ranges of a ranges library file (HRC's rangesdata/custom.json); --add saves one
+  load          Open a .hrcz or .theta file saved by HRC or by `nash --save`
+  convert       Convert a saved hand between HRC's .hrcz and theta's .theta (the output's extension decides)
+  subtree-from  Create a postflop calculation from a decision of a saved hand
+  import        Read a hand-history file: the hands with stacks in action order, blinds and the hero's cards
+  review        Review the hero's push-or-fold decisions in a hand-history file against Nash ranges (HRC's Quick Analyze)
+  pio-export    HRC's Pio export: a heads-up pot at the flop of a saved hand, as JSON for a postflop solver
+  histories     Play hands from a solved Monte Carlo hand and write them as PokerStars hand histories
+  line-stats    Sample the lines below a decision of a solved Monte Carlo hand: results per action, c-bet and probe frequencies
+  bunching      The cards left in the deck after the actions that lead to a node (HRC's "Bunching" tab)
+  bubble        HRC's bubble factors: what losing an all-in costs against what winning it gains, for every pair of players
+  json-export   HRC's "Export to JSON" of a saved Monte Carlo hand or a viewer save: settings, equity and one file per decision
+  postflop      Heads-up postflop, exact: solve a spot, read nodes, lock a node (operations postflop_*)
+  gtow-range    A range from GTO Wizard: --text, --combos (a file of 1326 numbers), or --file with --line and --actor
+  upi           Run PioSOLVER UPI commands read from stdin (or --commands), as theta-upi does, through the API
+  call          Run any operation with JSON arguments, as the HTTP API and MCP server do
+  ops           List the operations and the JSON schema of their arguments
+  cache         The solve cache on disk (docs/USAGE.md, "Solve cache"): its size and place, or empty it
+  models        Player models (docs/reference/models.md): list, show, copy, delete, or build one from VAULT
+  tune          Measure the speed settings of this machine and save them (docs/USAGE.md §15, "Auto-tuning")
+  play          Play heads-up no-limit hold'em against theta in the terminal (Play vs theta; docs/reference/play.md). Moves: f (fold), x (check), c (call), b <bb> (bet or raise to that total), a (all-in), d (deal the next hand), r [hand] (review), s (session stats), p / u (pause / resume a tournament), q (quit). Study and sparring only
+  version       Print the program's version: the number in version.txt when it was built (README, "Updates")
+  update        Check for a newer version of the program, or install it
+  help          Print this message or the help of the given subcommand(s)
+
+Options:
+      --json     Print a JSON object instead of text
+      --no-tune  Do not measure the speed settings before the first solve on this machine (the built-in defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file
+  -h, --help     Print help
+
+Environment: THETA_THREADS (default threads for --threads 0; unset: the tuned value, else every core), THETA_MEMORY_MB (default memory limit; unset: half the memory available), THETA_DATA_DIR (data tables), THETA_TUNE=off (no speed tuning), THETA_TUNING_FILE (where `theta tune` saves the speed settings), THETA_TABLE_CACHE=off / THETA_TABLE_CACHE_DIR (the decoded preflop tables shared between processes; default `tables/` in theta's cache directory).

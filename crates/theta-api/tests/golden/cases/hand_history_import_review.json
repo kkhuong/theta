@@ -1,0 +1,54 @@
+{
+ "about": "import_hands, review_hands (ICM 50/30/20) on a PokerStars file",
+ "steps": [
+  {
+   "op": "import_hands",
+   "args": {
+    "path": "{DATA}/my_hands.txt"
+   }
+  },
+  {
+   "op": "import_hands",
+   "args": {
+    "path": "{DATA}/my_hands.txt",
+    "include_text": true
+   }
+  },
+  {
+   "op": "review_hands",
+   "args": {
+    "path": "{DATA}/my_hands.txt",
+    "payouts": [
+     50,
+     30,
+     20
+    ]
+   }
+  },
+  {
+   "op": "review_hands",
+   "args": {
+    "path": "{DATA}/my_hands.txt",
+    "payouts": [
+     50,
+     30,
+     20
+    ],
+    "max_effective_bb": 40,
+    "strict": false,
+    "full": true
+   }
+  },
+  {
+   "op": "review_hands",
+   "args": {
+    "payouts": [
+     50,
+     30,
+     20
+    ]
+   },
+   "error": true
+  }
+ ]
+}

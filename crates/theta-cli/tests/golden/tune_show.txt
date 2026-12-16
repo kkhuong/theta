@@ -1,0 +1,22 @@
+$ theta tune --show
+exit: 0
+--- stdout
+tuning file: {BASE}/tuning.json (off (THETA_TUNE=off or no place))
+<masked line>
+threads.mc         4 (environment)
+threads.nash       4 (environment)
+threads.fgs        4 (environment)
+threads.icm        4 (environment)
+threads.postflop   4 (environment)
+threads.pio        4 (environment)
+threads.multiway   4 (environment)
+threads.realize    4 (environment)
+mc.deal_batch      1024 (default)
+fgs.chunk          64 (default)
+icm.lanes          8 (default)
+deicm.lanes        4 (default)
+<masked line>
+postflop.device    the GPU only with exact bunching (default)
+not tuned (they change answers): cfr_variant; prune; runouts; iterations / accuracy / seed; bunching method; 16-bit storage, save precision; abstraction (buckets); THETA_COMPAT; isomorphic; memory_mb; solve cache; THETA_FGS / THETA_ICM / THETA_ENDS = classic; allocator
+--- stderr
+

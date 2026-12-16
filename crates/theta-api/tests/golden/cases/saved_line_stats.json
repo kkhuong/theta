@@ -1,0 +1,53 @@
+{
+ "about": "line_stats: HRC's Line EV Sampling, fixed seed, one thread",
+ "steps": [
+  {
+   "op": "line_stats",
+   "args": {
+    "path": "{FIX}/subtree_hu_river.hrcz",
+    "hands": 300,
+    "threads": 1,
+    "rng_state": [
+     1,
+     2,
+     3,
+     4
+    ]
+   }
+  },
+  {
+   "op": "line_stats",
+   "args": {
+    "path": "{FIX}/selfplay_3way_pko.hrcz",
+    "node": "4",
+    "board": "Ks9c7h",
+    "hands": 200,
+    "threads": 1,
+    "rng_state": [
+     1,
+     2,
+     3,
+     4
+    ],
+    "player": 0,
+    "display": "regular_prizes"
+   }
+  },
+  {
+   "op": "line_stats",
+   "args": {
+    "path": "{FIX}/selfplay_3way_pko.hrcz",
+    "hands": 0
+   },
+   "error": true
+  },
+  {
+   "op": "line_stats",
+   "args": {
+    "path": "{FIX}/selfplay_hu_raked_postflop.hrcz",
+    "board": "AsKs"
+   },
+   "error": true
+  }
+ ]
+}
