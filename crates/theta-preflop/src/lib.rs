@@ -35,3 +35,5 @@ pub mod embedded {
     include!(concat!(env!("OUT_DIR"), "/embedded_data.rs"));
 }
 pub mod native;
+/// Play vs theta's one-street matrix DCFR (preflop blueprint, depth-limited flop; was theta-api `play/matrix.rs`).
+pub mod play_matrix;

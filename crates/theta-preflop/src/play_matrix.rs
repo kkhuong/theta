@@ -1,6 +1,6 @@
 //! A one-street betting game with matrix leaves, solved with Discounted CFR (alpha 1.5,
 //! beta 0, gamma 2; alternating updates), as Play vs theta's preflop blueprint and its
-//! depth-limited flop solver use it.
+//! depth-limited flop solver use it (theta-api `play`; moved here from theta-api in refactor phase 2).
 //!
 //! The game: one street of betting between player 0 and player 1 (either may act first),
 //! each holding one of its `n[p]` hands with a starting weight. A pair of hands `(h, v)` has a
@@ -541,6 +541,11 @@ impl MGame {
     /// The strategy sum of a decision (setting it to a strategy makes that the average).
     pub fn ssum_mut(&mut self, i: usize) -> &mut [f32] {
         &mut self.ssum[i]
+    }
+
+    /// Set a decision's average strategy (a stored blueprint).
+    pub fn set_average(&mut self, i: usize, s: &[f32]) {
+        self.ssum_mut(i).copy_from_slice(s);
     }
 
     /// Both players' reaches at node `i` along `path` (child positions from the root).

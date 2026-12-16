@@ -866,7 +866,7 @@ impl Session {
             [&reach[0], &reach[1]],
             tr,
             other(r_new.button),
-            super::matrix::GadgetKind::Resolve,
+            theta_preflop::play_matrix::GadgetKind::Resolve,
             HUMAN,
             &alt,
             tremble,

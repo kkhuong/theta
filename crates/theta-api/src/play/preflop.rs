@@ -8,7 +8,7 @@
 //! A human size that is not in the blueprint is mapped to the nearest one (log of the raise-to
 //! ratio); theta's own raises are scaled back to the table (`translate`).
 
-use super::matrix::{MGame, Matrix};
+use theta_preflop::play_matrix::{MGame, Matrix};
 use super::rules::{Move, Structure, Table};
 use super::tree::{self, StreetTree};
 use serde::{Deserialize, Serialize};
@@ -232,12 +232,5 @@ pub fn translate(b: &Blueprint, node: usize, mv: Move, t: &Table) -> Move {
             }
         }
         m => m,
-    }
-}
-
-impl MGame {
-    /// Set a decision's average strategy (a stored blueprint).
-    pub fn set_average(&mut self, i: usize, s: &[f32]) {
-        self.ssum_mut(i).copy_from_slice(s);
     }
 }

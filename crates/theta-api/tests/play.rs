@@ -482,7 +482,7 @@ fn flop_solve_speed() {
 mod safe {
     use super::*;
     use theta_api::play::flop::FlopGame;
-    use theta_api::play::matrix::{Gadget, GadgetKind, MGame};
+    use theta_preflop::play_matrix::{Gadget, GadgetKind, MGame};
     use theta_api::play::tree::{self, Menu, StreetTree};
 
     pub const HUMAN: usize = 1; // the big blind, out of position: acts first after the flop
@@ -601,11 +601,11 @@ mod safe {
                 None => {
                     // Unsafe: assume the human's range is its blueprint range for the nearest size.
                     init[HUMAN] = b.game.reach(&[near])[HUMAN].clone();
-                    MGame::new(s.game.nodes.clone(), theta_api::play::matrix::Matrix::new(s.hands[0].len(), s.hands[1].len(), w_of(&s), &e_of(&s)), init, HUMAN)
+                    MGame::new(s.game.nodes.clone(), theta_preflop::play_matrix::Matrix::new(s.hands[0].len(), s.hands[1].len(), w_of(&s), &e_of(&s)), init, HUMAN)
                 }
                 Some(k) => MGame::with_gadget(
                     s.game.nodes.clone(),
-                    theta_api::play::matrix::Matrix::new(s.hands[0].len(), s.hands[1].len(), w_of(&s), &e_of(&s)),
+                    theta_preflop::play_matrix::Matrix::new(s.hands[0].len(), s.hands[1].len(), w_of(&s), &e_of(&s)),
                     init,
                     HUMAN,
                     Gadget { kind: k, player: HUMAN, alt: alt.clone(), tremble },

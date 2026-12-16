@@ -1,8 +1,8 @@
-//! Betting trees of one street for the matrix solver (`matrix.rs`), built with the rules
+//! Betting trees of one street for the matrix solver (`theta_preflop::play_matrix`), built with the rules
 //! engine itself (`rules.rs`), so every action in a tree is legal at the table: bet menus,
 //! extra exact actions on the line actually played, and the leaf discount model.
 
-use super::matrix::{MNode, Term};
+use theta_preflop::play_matrix::{MNode, Term};
 use super::rules::{Kind, Move, Table};
 
 /// A street's tree: the solver's nodes and, per decision, the moves of its children.

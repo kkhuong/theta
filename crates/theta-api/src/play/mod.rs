@@ -11,7 +11,6 @@
 pub mod exact;
 pub mod flop;
 pub mod hh;
-pub mod matrix;
 pub mod preflop;
 pub mod review;
 pub mod rules;

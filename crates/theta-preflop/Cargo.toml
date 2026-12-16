@@ -30,6 +30,10 @@ regex = "1"
 memmap2 = "0.9"
 # Checksum of those cache files (hardware CRC-32 where the CPU has it).
 crc32fast = "1"
+# Play's matrix DCFR (src/play_matrix.rs) and realization's flop solves (src/realize.rs) run in parallel.
+rayon = "1"
+# Realization's settings and cache files (src/realize.rs), Play's gadget kinds (src/play_matrix.rs).
+serde = { version = "1", features = ["derive"] }
 
 [dev-dependencies]
 # float_roundtrip: fixtures hold HRC's doubles, which must be read back exactly.
