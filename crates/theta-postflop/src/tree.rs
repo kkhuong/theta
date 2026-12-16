@@ -224,8 +224,86 @@ pub struct ActionNode {
     /// 16-bit regrets and strategy sums while `Game::set_compression(true)` is on; `regrets` and
     /// `strat_sum` are then empty. Only the fast DCFR and the `*_fast` readers accept it.
     pub(crate) packed: Option<Box<Packed>>,
+    /// The rare per-decision settings (strategy lock, frozen hands, incentives): one pointer, `None`
+    /// on almost every decision.
+    pub(crate) extra: Option<Box<NodeExtra>>,
+}
+
+/// A decision's rare settings (`ActionNode::extra`), kept out of line.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct NodeExtra {
     /// Per-combo strategy lock of the fast DCFR (`Game::lock_strategy`).
-    pub(crate) lock: Option<Box<NodeLock>>,
+    pub(crate) lock: Option<NodeLock>,
+    /// Hands (of the acting player, in the game's hand order) that do not learn: they keep playing
+    /// their regret match and their regrets and strategy sums stay as they are. theta-pio sets it from
+    /// Pio's `combo_lock_node` bytes. A strategy lock wins over it.
+    pub(crate) frozen: Option<Vec<bool>>,
+    /// One number per action: the acting player's value of each action gains incentive x the hand's
+    /// matchup before the regret update (Pio's `set_incentives_node`, theta's least-exploitable
+    /// frequency fit). The readers (EVs, best responses) never see it.
+    pub(crate) incentives: Option<Vec<f32>>,
+}
+
+/// The hands of a decision that do not learn: its strategy lock's mask, else its frozen hands. On
+/// the `extra` field alone, so a kernel can hold it while it writes the node's rows.
+#[inline]
+pub(crate) fn learn_mask(extra: &Option<Box<NodeExtra>>) -> Option<&[bool]> {
+    let e = extra.as_deref()?;
+    e.lock.as_ref().map(|l| &l.mask[..]).or(e.frozen.as_deref())
+}
+
+/// A decision's strategy lock, on the `extra` field alone (see `learn_mask`).
+#[inline]
+pub(crate) fn lock_of(extra: &Option<Box<NodeExtra>>) -> Option<&NodeLock> {
+    extra.as_deref().and_then(|e| e.lock.as_ref())
+}
+
+impl ActionNode {
+    /// The per-combo strategy lock (`Game::lock_strategy`).
+    #[inline]
+    pub fn strategy_lock(&self) -> Option<&NodeLock> {
+        self.extra.as_deref().and_then(|e| e.lock.as_ref())
+    }
+
+    /// The hands that do not learn (`NodeExtra::frozen`).
+    #[inline]
+    pub fn frozen(&self) -> Option<&[bool]> {
+        self.extra.as_deref().and_then(|e| e.frozen.as_deref())
+    }
+
+    /// The per-action incentives (`NodeExtra::incentives`).
+    #[inline]
+    pub fn incentives(&self) -> Option<&[f32]> {
+        self.extra.as_deref().and_then(|e| e.incentives.as_deref())
+    }
+
+    /// Set or clear the hands that do not learn (one flag per hand of the acting player).
+    pub fn set_frozen(&mut self, frozen: Option<Vec<bool>>) {
+        self.edit_extra(|e| e.frozen = frozen);
+    }
+
+    /// Set or clear the per-action incentives (one per action; the caller checks the length).
+    pub fn set_incentives_row(&mut self, incentives: Option<Vec<f32>>) {
+        self.edit_extra(|e| e.incentives = incentives);
+    }
+
+    pub(crate) fn set_strategy_lock(&mut self, lock: Option<NodeLock>) {
+        self.edit_extra(|e| e.lock = lock);
+    }
+
+    pub(crate) fn take_strategy_lock(&mut self) -> Option<NodeLock> {
+        let mut lock = None;
+        self.edit_extra(|e| lock = e.lock.take());
+        lock
+    }
+
+    fn edit_extra(&mut self, f: impl FnOnce(&mut NodeExtra)) {
+        let e = self.extra.get_or_insert_with(Default::default);
+        f(e);
+        if **e == NodeExtra::default() {
+            self.extra = None;
+        }
+    }
 }
 
 impl ActionNode {
@@ -256,23 +334,20 @@ impl ActionNode {
             marked: false,
             dead_branch: false,
             packed: None,
-            lock: None,
+            extra: None,
         }
     }
 }
 
 /// A decision's Pio-compatibility state (`ActionNode::pio`), kept out of line: theta's kernels never
-/// read it. Phase 3 of the refactor (docs/REFACTOR_2026-12.md) moves it into the Pio crate, keyed
-/// by `ActionNode::id`.
+/// read it.
 #[derive(Default)]
 pub struct PioNode {
     /// Combo mask (`combo_lock_node`) when flag bit 7 is set and bit 0 is
-    /// clear. `None` is bit 7 clear. 1326 low bytes. DCFR does not read it.
+    /// clear. `None` is bit 7 clear. 1326 low bytes. theta's kernels read the
+    /// same lock as `ActionNode::frozen` (theta-pio sets both).
     /// A v4 walk skips a hand whose byte is nonzero and still plays it.
     pub combo_lock: Option<Vec<u8>>,
-    /// Per-action incentive floats (`set_incentives_node` / `set_incentives_line`).
-    /// `None` is the clear bit: `show_incentives` says they are not used.
-    pub incentives: Option<Vec<f32>>,
     /// Packed `v4_small` row for two through sixteen actions. `auto` and
     /// `v4_small` build store the equal pack. A later visit stores it when
     /// build did not. DCFR does not read it. One child, and seventeen or
@@ -799,7 +874,7 @@ impl<'a> Builder<'a> {
             marked: false,
             dead_branch: false,
             packed,
-            lock: None,
+            extra: None,
         }))
     }
 

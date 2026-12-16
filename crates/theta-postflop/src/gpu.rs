@@ -731,7 +731,7 @@ impl GpuSolver {
                     kind[v] = ACTION;
                     player[v] = a.player as u32;
                     nch[v] = a.children.len() as u32;
-                    if a.lock.is_some() || a.locked || a.pio.as_ref().is_some_and(|p| p.combo_lock.is_some()) {
+                    if a.strategy_lock().is_some() || a.locked || a.frozen().is_some() {
                         return Err("GPU prototype: no locks".into());
                     }
                     // Shared: the row's own offset in the arena; else packed breadth-first.

@@ -49,7 +49,7 @@ use crate::walk::{
     v4_small_held,
     v4l_action0_class_lanes, v4l_anchors_finite, v4l_diff_lane_count, v4l_line_quotient,
     v4l_set_equal_tree,
-    v4l_set_strategy_pack, PioWalks,
+    v4l_set_strategy_pack, PioWalks, clear_combo_lock, set_combo_lock,
 };
 use theta_postflop::tree::{
     child_id, child_tokens, describe, effective_stack_word, find, Node, StreetSizes, TreeConfig,
@@ -1090,7 +1090,7 @@ impl Session {
         if a.marked {
             bits |= 1 << 17;
         }
-        if a.pio.as_ref().is_some_and(|p| p.incentives.is_some()) {
+        if a.incentives().is_some() {
             bits |= 1 << 26;
         }
         // `auto` is built as `v4_small`. Chance nodes do not take this OR.
@@ -1493,9 +1493,7 @@ impl Session {
         };
         a.locked = lock;
         // `lock_node` clears bit 7, then `0x14013ed30`. `unlock_node` does not.
-        if let Some(p) = a.pio.as_mut() {
-            p.combo_lock = None;
-        }
+        clear_combo_lock(a);
         if lock {
             v4_lock_copy(a, &hands, flags);
         }
@@ -1586,21 +1584,20 @@ impl Session {
         };
         if covered {
             a.locked = true;
-            if let Some(p) = a.pio.as_mut() {
-                p.combo_lock = None;
-            }
+            clear_combo_lock(a);
             v4_lock_copy(a, &hands, flags);
             return Ok("combo_lock_node ok!".into());
         }
         if a.board.len() == 5 {
             a.locked = false;
-            a.pio.get_or_insert_with(Default::default).combo_lock = Some(river_lock_scatter(&a.board, &scattered).to_vec());
+            let bytes = river_lock_scatter(&a.board, &scattered).to_vec();
+            set_combo_lock(a, &hands, Some(bytes));
             v4_lock_copy(a, &hands, flags);
             return Ok("combo_lock_node ok!".into());
         }
         if a.board.len() == 3 || a.board.len() == 4 {
             a.locked = false;
-            a.pio.get_or_insert_with(Default::default).combo_lock = Some(scattered.to_vec());
+            set_combo_lock(a, &hands, Some(scattered.to_vec()));
             v4_lock_copy(a, &hands, flags);
         }
         Ok("combo_lock_node ok!".into())
@@ -3997,9 +3994,7 @@ impl Session {
             a.locked = lock;
             // `andb $0x7f` on lock, `andb $0x7e` on unlock. Only lock calls
             // `0x14013ed30`, and it does so after the flag store.
-            if let Some(p) = a.pio.as_mut() {
-                p.combo_lock = None;
-            }
+            clear_combo_lock(a);
             if lock {
                 v4_lock_copy(a, &hands[a.player], flags);
             }
@@ -4118,7 +4113,8 @@ impl Session {
         let Node::Action(a) = n else {
             return Err("incorrect node".into());
         };
-        a.pio.get_or_insert_with(Default::default).incentives = Some(parse_incentives(&args[1..], a.actions.len())?);
+        let values = parse_incentives(&args[1..], a.actions.len())?;
+        a.set_incentives_row(Some(values));
         Ok("set_incentives_node ok!".into())
     }
 
@@ -4145,7 +4141,7 @@ impl Session {
         }
         let values = parse_incentives(&args[1..], n_act)?;
         line_apply(&mut g.root, &steps, &mut |a| {
-            a.pio.get_or_insert_with(Default::default).incentives = Some(values.clone())
+            a.set_incentives_row(Some(values.clone()))
         });
         Ok("set_incentives_line ok!".into())
     }
@@ -4160,7 +4156,7 @@ impl Session {
         };
         let n = locate_node(&g.root, path)?;
         let Some(vals) = (match n {
-            Node::Action(a) => a.pio.as_ref().and_then(|p| p.incentives.as_deref()),
+            Node::Action(a) => a.incentives(),
             _ => None,
         }) else {
             return Ok("Incentives are not used in this node!".into());
@@ -9954,9 +9950,7 @@ fn lock_street(node: &mut Node, limit: u8, hands: &[Vec<(Card, Card)>; 2], flags
             // `0x1400319c0`: street byte above the limit returns. A type of
             // 0 or 1 clears bit 7, sets bit 0, then calls `0x14013ed30`.
             a.locked = true;
-            if let Some(p) = a.pio.as_mut() {
-                p.combo_lock = None;
-            }
+            clear_combo_lock(a);
             let player = a.player;
             v4_lock_copy(a, &hands[player], flags);
             for c in &mut a.children {
@@ -9979,9 +9973,7 @@ fn clear_locks(node: &mut Node) {
     match node {
         Node::Action(a) => {
             a.locked = false;
-            if let Some(p) = a.pio.as_mut() {
-                p.combo_lock = None;
-            }
+            clear_combo_lock(a);
             for c in &mut a.children {
                 clear_locks(c);
             }
@@ -9998,9 +9990,7 @@ fn clear_locks(node: &mut Node) {
 fn clear_incentive_flags(node: &mut Node) {
     match node {
         Node::Action(a) => {
-            if let Some(p) = a.pio.as_mut() {
-                p.incentives = None;
-            }
+            a.set_incentives_row(None);
             for c in &mut a.children {
                 clear_incentive_flags(c);
             }
@@ -11856,7 +11846,7 @@ fn node_flag_bits(n: &Node) -> u32 {
         if a.locked {
             bits |= 1;
         }
-        if a.pio.as_ref().is_some_and(|p| p.incentives.is_some()) {
+        if a.incentives().is_some() {
             bits |= 1 << 26;
         }
     }

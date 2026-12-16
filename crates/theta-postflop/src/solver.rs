@@ -854,7 +854,7 @@ impl Game {
                 a.strat_sum[i * n + h] = st[i * n + h];
             }
         }
-        a.lock = Some(Box::new(crate::tree::NodeLock { strategy: st, mask }));
+        a.set_strategy_lock(Some(crate::tree::NodeLock { strategy: st, mask }));
         if self.iteration > 0 {
             self.restart_pending = true;
         }
@@ -922,7 +922,7 @@ impl Game {
                 Node::Action(a) => {
                     let nh = if a.actions.is_empty() { 0 } else { a.strat_sum.len().max(a.packed.as_ref().map_or(0, |p| p.strat.len())) / a.actions.len() };
                     let mut fresh = vec![0.0f32; a.actions.len() * nh];
-                    if let Some(l) = a.lock.as_deref() {
+                    if let Some(l) = crate::tree::lock_of(&a.extra) {
                         for (i, row) in fresh.chunks_exact_mut(nh.max(1)).enumerate() {
                             for (h, x) in row.iter_mut().enumerate() {
                                 if l.mask[h] {
@@ -956,7 +956,7 @@ impl Game {
         let Node::Action(a) = node else {
             return Err(format!("{path} is not a decision"));
         };
-        let had = a.lock.take().is_some();
+        let had = a.take_strategy_lock().is_some();
         if had && self.iteration > 0 {
             self.restart_pending = true;
         }
@@ -968,8 +968,8 @@ impl Game {
         fn walk(n: &Node, path: &mut String, out: &mut Vec<(String, crate::tree::NodeLock)>) {
             match n {
                 Node::Action(a) => {
-                    if let Some(l) = &a.lock {
-                        out.push((path.clone(), (**l).clone()));
+                    if let Some(l) = a.strategy_lock() {
+                        out.push((path.clone(), l.clone()));
                     }
                     for c in &a.children {
                         let len = path.len();

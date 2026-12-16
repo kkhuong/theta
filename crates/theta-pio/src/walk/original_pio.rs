@@ -939,7 +939,7 @@ pub(crate) fn original_pio_walk(
                 // Same buffer as `pio_cfr`: a check child leaves the sum of
                 // the line matchups, and the played weights sum to 1, so
                 // that sum is matchup(arg4). The add runs before the blend.
-                if let Some(inc) = a.pio.as_ref().and_then(|p| p.incentives.as_ref()).filter(|v| v.len() == n_act) {
+                if let Some(inc) = a.incentives().filter(|v| v.len() == n_act) {
                     for (i, va) in vals.iter_mut().enumerate() {
                         let b = inc[i];
                         if b == 0.0 {

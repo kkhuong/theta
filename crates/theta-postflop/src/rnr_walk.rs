@@ -74,7 +74,7 @@ fn current(a: &crate::tree::ActionNode, n: usize, with_lock: bool) -> Buf {
     let mut strat = Buf::new(a.actions.len() * n);
     regret_match_into(&a.regrets, n, &mut strat);
     if with_lock {
-        if let Some(l) = a.lock.as_deref() {
+        if let Some(l) = a.strategy_lock() {
             for (srow, lrow) in strat.chunks_exact_mut(n).zip(l.strategy.chunks_exact(n)) {
                 for ((s, &x), &m) in srow.iter_mut().zip(lrow).zip(&l.mask) {
                     if m {
@@ -158,7 +158,7 @@ pub(in crate::solver) fn hero_walk(g: &Tables, node: &mut Node, alt: &Alt, hero:
                     }
                 }
                 if !a.locked {
-                    let mask = a.lock.as_deref().map(|l| l.mask.clone());
+                    let mask = a.strategy_lock().map(|l| l.mask.clone());
                     learn(&mut a.regrets, &mut a.strat_sum, mask.as_deref(), &cfv, out, &reach, n, d);
                 }
             } else {
@@ -487,7 +487,7 @@ fn combine_own(a: &crate::tree::ActionNode, cfv: &[f32], n: usize, nt: usize, br
             *o = o.max(c);
         }
     }
-    if let Some(l) = a.lock.as_deref() {
+    if let Some(l) = a.strategy_lock() {
         for h in 0..n {
             if l.mask[h] {
                 out[h] = (0..a.children.len()).map(|i| cfv[i * nt + h] * l.strategy[i * n + h]).sum();

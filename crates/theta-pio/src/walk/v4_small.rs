@@ -704,7 +704,7 @@ pub(crate) fn v4_walk(
                     // Suit class average runs before `0x14031b5a0`. The incentive
                     // add is inside that body: f32 `child + matchup * incentive`.
                     average_suit_class_rows(iso, &a.board, &g.hands[p], &mut vals, &mut mass);
-                    if let Some(inc) = a.pio.as_ref().and_then(|p| p.incentives.as_ref()).filter(|v| v.len() == n_act) {
+                    if let Some(inc) = a.incentives().filter(|v| v.len() == n_act) {
                         for (i, va) in vals.iter_mut().enumerate() {
                             let b = inc[i];
                             if b == 0.0 {

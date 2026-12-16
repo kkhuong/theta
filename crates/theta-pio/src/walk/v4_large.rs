@@ -576,7 +576,7 @@ pub(crate) fn v4l_walk(
             // `t < 6` with a per-action incentive vector is the inline body.
             // `t >= 6` keeps the callees, which do not read `+0x530`.
             let incentive = if t < 6.0 {
-                a.pio.as_ref().and_then(|p| p.incentives.clone()).filter(|v| v.len() == n_act)
+                a.incentives().map(|v| v.to_vec()).filter(|v| v.len() == n_act)
             } else {
                 None
             };

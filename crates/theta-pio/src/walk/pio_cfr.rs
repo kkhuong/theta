@@ -706,7 +706,7 @@ pub(crate) fn pio_cfr_walk(
                 // the buffer is that same matchup on a check node too. The
                 // add is incentive[a] * matchup, in f32, before the regret
                 // update.
-                if let Some(inc) = a.pio.as_ref().and_then(|p| p.incentives.as_ref()).filter(|v| v.len() == n_act) {
+                if let Some(inc) = a.incentives().filter(|v| v.len() == n_act) {
                     for (i, va) in vals.iter_mut().enumerate() {
                         let b = inc[i];
                         if b == 0.0 {

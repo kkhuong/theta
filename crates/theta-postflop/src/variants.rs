@@ -8,7 +8,7 @@ use std::sync::atomic::Ordering::Relaxed;
 use rayon::prelude::*;
 
 use super::super::{Discount, Game, Rake, Tables};
-use super::{chance_sum, combo_lock_mask, deal, fold_terminal, iso_reps, regret_match_into, showdown_terminal, Buf, Pay, PayKind};
+use super::{chance_sum, deal, fold_terminal, iso_reps, regret_match_into, showdown_terminal, Buf, Pay, PayKind};
 use crate::kernel::{Aux, Kernel, KernelOptions, SolveReport, Step};
 use crate::tree::Node;
 
@@ -366,7 +366,7 @@ fn walk_k(
                     None => regret_match_into(regrets, n, &mut strat),
                 }
             }
-            if let Some(l) = a.lock.as_deref() {
+            if let Some(l) = crate::tree::lock_of(&a.extra) {
                 for (srow, lrow) in strat.chunks_exact_mut(n).zip(l.strategy.chunks_exact(n)) {
                     for ((s, &x), &m) in srow.iter_mut().zip(lrow).zip(&l.mask) {
                         if m {
@@ -385,7 +385,7 @@ fn walk_k(
             // Pruning: the traverser's actions played by no hand and far enough below the
             // hand's best regret. Never at locked nodes.
             let mut skip = vec![false; n_act];
-            let learns = !a.locked && a.lock.is_none() && a.pio.as_ref().is_none_or(|p| p.combo_lock.is_none());
+            let learns = !a.locked && a.strategy_lock().is_none() && a.frozen().is_none();
             if p == trav && learns {
                 if let Some(pr) = ctx.prune {
                     let th = pr.threshold;
@@ -475,11 +475,7 @@ fn walk_k(
                 }
             }
             let (pos, neg, clip, inst) = (step.pos, step.neg, step.clip, step.inst);
-            let combo_mask = match (&a.lock, a.pio.as_ref().and_then(|p| p.combo_lock.as_ref())) {
-                (None, Some(cl)) => Some(combo_lock_mask(&a.board, &g.hands[p], cl)),
-                _ => None,
-            };
-            let mask = a.lock.as_deref().map(|l| &l.mask[..]).or(combo_mask.as_deref()).or(unknown.as_deref());
+            let mask = crate::tree::learn_mask(&a.extra).or(unknown.as_deref());
             let regrets: &mut [f32] = match unpacked.as_deref_mut() {
                 Some(b) => b,
                 None => &mut a.regrets,
@@ -781,7 +777,7 @@ fn walk_si(
                 b
             });
             let lock_rows = |s: &mut [f32]| {
-                if let Some(l) = a.lock.as_deref() {
+                if let Some(l) = crate::tree::lock_of(&a.extra) {
                     for (srow, lrow) in s.chunks_exact_mut(n).zip(l.strategy.chunks_exact(n)) {
                         for ((s, &x), &m) in srow.iter_mut().zip(lrow).zip(&l.mask) {
                             if m {
@@ -893,11 +889,7 @@ fn walk_si(
             if a.locked {
                 return;
             }
-            let combo_mask = match (&a.lock, a.pio.as_ref().and_then(|p| p.combo_lock.as_ref())) {
-                (None, Some(cl)) => Some(combo_lock_mask(&a.board, &g.hands[p], cl)),
-                _ => None,
-            };
-            let mask = a.lock.as_deref().map(|l| &l.mask[..]).or(combo_mask.as_deref());
+            let mask = crate::tree::learn_mask(&a.extra);
             let regrets: &mut [f32] = match unpacked.as_deref_mut() {
                 Some(b) => b,
                 None => &mut a.regrets,

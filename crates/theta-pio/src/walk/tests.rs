@@ -2380,7 +2380,7 @@ fn v4_small_check_incentive_moves_off_the_bet() {
         let Node::Action(root) = &mut g.root else {
             panic!("root")
         };
-        root.pio.get_or_insert_with(Default::default).incentives = Some(vec![10_000.0, 0.0]);
+        root.set_incentives_row(Some(vec![10_000.0, 0.0]));
     }
     g.iterate_v4_small();
     let Node::Action(root) = &g.root else {
@@ -2761,14 +2761,14 @@ fn pio_cfr_facing_incentive_moves_the_call() {
                 panic!("root")
             };
             if let Some(b) = root_bonus {
-                root.pio.get_or_insert_with(Default::default).incentives = Some(vec![0.0, b]);
+                root.set_incentives_row(Some(vec![0.0, b]));
             }
             let Node::Action(ipn) = &mut root.children[1] else {
                 panic!("bet child")
             };
             assert!(matches!(ipn.actions.first(), Some(theta_postflop::tree::Action::Fold)));
             if let Some(b) = call_bonus {
-                ipn.pio.get_or_insert_with(Default::default).incentives = Some(vec![0.0, b]);
+                ipn.set_incentives_row(Some(vec![0.0, b]));
             }
         }
         g.iterate_pio_cfr();
@@ -2803,7 +2803,7 @@ fn pio_cfr_facing_incentive_moves_the_call() {
         let Node::Action(root) = &mut gcheck.root else {
             panic!("root")
         };
-        root.pio.get_or_insert_with(Default::default).incentives = Some(vec![10_000.0, 0.0]);
+        root.set_incentives_row(Some(vec![10_000.0, 0.0]));
     }
     gcheck.iterate_pio_cfr();
     let Node::Action(root) = &gcheck.root else {
@@ -2819,7 +2819,7 @@ fn pio_cfr_facing_incentive_moves_the_call() {
         let Node::Action(ipn) = &mut root.children[1] else {
             panic!("bet child")
         };
-        ipn.pio.get_or_insert_with(Default::default).incentives = Some(vec![0.0, 120.0]);
+        ipn.set_incentives_row(Some(vec![0.0, 120.0]));
     }
     g.iterate_pio_cfr();
     g.iterate_pio_cfr();
@@ -3327,14 +3327,14 @@ fn original_pio_facing_incentive_moves_the_call() {
                 panic!("root")
             };
             if let Some(b) = root_bonus {
-                root.pio.get_or_insert_with(Default::default).incentives = Some(vec![0.0, b]);
+                root.set_incentives_row(Some(vec![0.0, b]));
             }
             let Node::Action(ipn) = &mut root.children[1] else {
                 panic!("bet child")
             };
             assert!(matches!(ipn.actions.first(), Some(theta_postflop::tree::Action::Fold)));
             if let Some(b) = call_bonus {
-                ipn.pio.get_or_insert_with(Default::default).incentives = Some(vec![0.0, b]);
+                ipn.set_incentives_row(Some(vec![0.0, b]));
             }
         }
         g.iterate_original_pio();
@@ -3372,7 +3372,7 @@ fn original_pio_facing_incentive_moves_the_call() {
                 panic!("bet child")
             };
             ipn.strat_sum.fill(0.5);
-            ipn.pio.get_or_insert_with(Default::default).incentives = Some(vec![0.0, bonus]);
+            ipn.set_incentives_row(Some(vec![0.0, bonus]));
         }
         g.iterate_original_pio();
         let Node::Action(root) = &g.root else {
@@ -3394,7 +3394,7 @@ fn original_pio_facing_incentive_moves_the_call() {
         let Node::Action(root) = &mut gcheck.root else {
             panic!("root")
         };
-        root.pio.get_or_insert_with(Default::default).incentives = Some(vec![10_000.0, 0.0]);
+        root.set_incentives_row(Some(vec![10_000.0, 0.0]));
     }
     gcheck.iterate_original_pio();
     let Node::Action(root) = &gcheck.root else {
@@ -3530,7 +3530,7 @@ fn pio_cfr_suit_iso_averages_a_monotone_flop() {
             };
             let mut inc = vec![0.0f32; root.actions.len()];
             inc[0] = 10_000.0;
-            root.pio.get_or_insert_with(Default::default).incentives = Some(inc);
+            root.set_incentives_row(Some(inc));
         }
         if walk == 0 {
             g.iterate_pio_cfr();
@@ -4600,7 +4600,7 @@ fn v4_large_incentive_shifts_the_first_bet() {
             let Node::Action(root) = &mut g.root else {
                 panic!("root")
             };
-            root.pio.get_or_insert_with(Default::default).incentives = Some(vec![0.0, b]);
+            root.set_incentives_row(Some(vec![0.0, b]));
         }
         g.iterate_v4_large();
         let Node::Action(root) = &g.root else {
@@ -4615,7 +4615,7 @@ fn v4_large_incentive_shifts_the_first_bet() {
             let Node::Action(root) = &mut g.root else {
                 panic!("root")
             };
-            root.pio.get_or_insert_with(Default::default).incentives = Some(vec![0.0, b]);
+            root.set_incentives_row(Some(vec![0.0, b]));
         }
         g.iterate_v4_large();
         let hands = g.t.hands[0].clone();
@@ -4668,7 +4668,7 @@ fn v4_large_incentive_shifts_the_first_bet() {
             };
             ipn.locked = lock;
             if let Some(b) = bonus {
-                ipn.pio.get_or_insert_with(Default::default).incentives = Some(vec![0.0, b]);
+                ipn.set_incentives_row(Some(vec![0.0, b]));
             }
         }
         g.iterate_v4_large();

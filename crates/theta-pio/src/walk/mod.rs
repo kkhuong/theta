@@ -45,7 +45,7 @@ use theta_postflop::cards::{combo_cards, combo_index, Card, NUM_CARDS, NUM_COMBO
 use theta_postflop::eval::{river_published_order, river_removal_on, river_strength_pos};
 use theta_postflop::iso::{suit_iso, SuitIso};
 use theta_postflop::solver::{add, both_values, deal, fold_values, showdown_values, Game, Rake, Tables};
-use theta_postflop::tree::{Node, V4Large, V4Small};
+use theta_postflop::tree::{ActionNode, Node, V4Large, V4Small};
 
 mod original_pio;
 mod pio_cfr;
@@ -414,6 +414,46 @@ impl PioWalks for Game {
             );
         }
     }
+}
+
+/// Pio's combo lock of a decision (`combo_lock_node`): the 1326 bytes the UPI commands show and the v4 walks
+/// read, and the same lock as the engine's frozen hands (`ActionNode::frozen`, what theta's kernels read).
+/// `hands` is the acting player's hand list. `None` clears both.
+pub fn set_combo_lock(a: &mut ActionNode, hands: &[(Card, Card)], bytes: Option<Vec<u8>>) {
+    a.set_frozen(bytes.as_deref().map(|b| combo_lock_mask(&a.board, hands, b)));
+    match bytes {
+        Some(b) => a.pio.get_or_insert_with(Default::default).combo_lock = Some(b),
+        None => {
+            if let Some(p) = a.pio.as_mut() {
+                p.combo_lock = None;
+            }
+        }
+    }
+}
+
+/// Clear a decision's combo lock (`set_combo_lock` with `None`; no hand list needed).
+pub fn clear_combo_lock(a: &mut ActionNode) {
+    a.set_frozen(None);
+    if let Some(p) = a.pio.as_mut() {
+        p.combo_lock = None;
+    }
+}
+
+/// The hands a combo lock freezes: a nonzero byte (1326 bytes in combo order; on the river in strength
+/// order, as `eval::river_lock_scatter` stores them). Was theta-postflop's `fast::combo_lock_mask`.
+pub fn combo_lock_mask(board: &[Card], hands: &[(Card, Card)], bytes: &[u8]) -> Vec<bool> {
+    let pos = (board.len() == 5).then(|| river_strength_pos(board));
+    hands
+        .iter()
+        .map(|&(a, b)| {
+            let i = combo_index(a, b);
+            let k = match &pos {
+                Some(pos) => pos[i] as usize,
+                None => i,
+            };
+            bytes.get(k).is_some_and(|&x| x != 0)
+        })
+        .collect()
 }
 
 /// Stop after `show_strategy_pp`'s fill on a flop or turn root.
