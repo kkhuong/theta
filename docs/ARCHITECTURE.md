@@ -56,7 +56,10 @@ re-implements solver rules.
   `struct Card`, `fn parse_card`, evaluator, `Range`, ICM, bunching outside their crate), no solver code in
   `theta-api` (no regret / strategy-sum state, no CFR loops), file-size warning above 3,000 lines.
 - Golden tests: every API operation (fixture inputs → normalised JSON), CLI commands, UPI scripts, file formats
-  (`.theta`, `.cfr`, `.hrcz`, model and library files).
+  (`.cfr`, `.hrcz`, model and library files). `.theta` is theta's own format and nobody has `.theta` files yet
+  (Kevin, 2026-12-15): until the first public release it may change freely, with no reader for older versions; tests
+  only check that a `.theta` written by the current build round-trips. Pio (`.cfr`) and HRC (`.hrcz`) files stay
+  compatible.
 - `unsafe` only in `theta-postflop`'s arena, SIMD and GPU modules and the preflop engine's table mapping
   (`native/mapped.rs`: the file mapping itself, which Miri cannot run; its view as `f64`s is checked), each with tests
   that run under Miri where Miri can.
