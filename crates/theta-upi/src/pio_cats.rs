@@ -1,9 +1,10 @@
 //! Made-hand and draw categories for `show_categories`, `show_cats`, and `show_cats_pp`.
 //!
-//! The rank-mask tables, the 5/6/7-card evaluators, the board evaluators, the
-//! classifier, and the draw counters follow the edge build. Hand order is
+//! The rank-mask tables, the board evaluators (3 and 4 cards), the classifier, and the draw
+//! counters follow the edge build; the 5/6/7-card words are theta-cards' evaluator in Pio's
+//! layout ([`pio_word`]). Hand order is
 //! `all_combos` (2d2c through AsAh). A category nibble lives at bit 24.
-//! This is not the hiros showdown evaluator.
+//! (theta-postflop's showdown uses the same evaluator's packed value.)
 
 use std::fmt::Write;
 use std::sync::OnceLock;
@@ -36,7 +37,6 @@ struct Tables {
     pop: Vec<u8>,
     top: Vec<u8>,
     pack: Vec<u32>,
-    straight: Vec<u32>,
 }
 
 fn tables() -> &'static Tables {
@@ -49,7 +49,6 @@ fn build_tables() -> Tables {
     let mut pop = vec![0u8; n];
     let mut top = vec![0u8; n];
     let mut pack = vec![0u32; n];
-    let mut straight = vec![0u32; n];
     for mask in 1..n {
         let mut count = 0u8;
         let mut packed = 0u32;
@@ -67,43 +66,7 @@ fn build_tables() -> Tables {
         pop[mask] = count;
         pack[mask] = packed;
     }
-    let mut s = 0x1f00u32;
-    for _ in 0..9 {
-        let value = (top[s as usize] as u32) << 16 | 0x400_0000;
-        let mut e1 = 0x1000u32;
-        for _ in 0..13 {
-            let base = s | e1;
-            let mut e2 = 0x1000u32;
-            for _ in 0..13 {
-                let idx = (base | e2) as usize;
-                if straight[idx] == 0 {
-                    straight[idx] = value;
-                }
-                e2 >>= 1;
-            }
-            e1 >>= 1;
-        }
-        s >>= 1;
-    }
-    let wheel = [
-        0x100f, 0x180f, 0x140f, 0x120f, 0x110f, 0x108f, 0x104f, 0x102f, 0x101f,
-    ];
-    let mut extra = 0x1000u32;
-    for _ in 0..13 {
-        for m in wheel {
-            let idx = (extra | m) as usize;
-            if straight[idx] == 0 {
-                straight[idx] = 0x403_0000;
-            }
-        }
-        extra >>= 1;
-    }
-    Tables {
-        pop,
-        top,
-        pack,
-        straight,
-    }
+    Tables { pop, top, pack }
 }
 
 #[inline]
@@ -155,247 +118,12 @@ fn pack_of(mask: u16) -> u32 {
     tables().pack[mask as usize]
 }
 
-fn straight_of(mask: u16) -> u32 {
-    tables().straight[mask as usize]
-}
-
-/// Continue while the running suit-popcount stays at or under `sparse`.
-/// The first suit whose own popcount is above 4 is the flush. A suit that
-/// pushes the sum past `sparse` with popcount 1..=4 means there is no flush.
-/// If the first three suits stay sparse, the flush is the fourth suit.
-fn flush_suit(lanes: u64, sparse: i32) -> Option<u16> {
-    let mut sum = 0i32;
-    for shift in [0u32, 16, 32] {
-        let suit = ((lanes >> shift) & 0xffff) as u16;
-        let p = pop_of(suit) as i32;
-        sum += p;
-        if sum <= sparse {
-            continue;
-        }
-        if p > 4 {
-            return Some(suit);
-        }
-        return None;
-    }
-    Some(((lanes >> 48) & 0xffff) as u16)
-}
-
-fn flush_value(suit: u16) -> u32 {
-    let s = straight_of(suit);
-    if s == 0 {
-        pack_of(suit) | 0x500_0000
-    } else {
-        s + 0x400_0000
-    }
-}
-
-fn eval5(lanes: u64) -> u32 {
-    let s = split(lanes);
-    let pc = pop_of(s.orr);
-    if pc == 4 {
-        let xor = s.l0 ^ s.l1 ^ s.l2 ^ s.l3;
-        return top_of(s.orr ^ xor) << 16 | pack_of(xor) << 4 | 0x100_0000;
-    }
-    if pc < 5 {
-        if pc == 2 {
-            let and01 = s.l0 & s.l1;
-            if s.l3 & s.l2 & and01 == 0 {
-                let xor = s.l0 ^ s.l1 ^ s.l2 ^ s.l3;
-                return top_of(s.orr ^ xor) << 12 | top_of(xor) << 16 | 0x600_0000;
-            }
-            return top_of(s.orr ^ and01) << 12 | top_of(and01) << 16 | 0x700_0000;
-        }
-        if pc != 3 {
-            return 0;
-        }
-        let xor = s.l0 ^ s.l1 ^ s.l2 ^ s.l3;
-        if xor != s.orr {
-            return pack_of(s.orr ^ xor) << 12 | top_of(xor) << 8 | 0x200_0000;
-        }
-        let trip = first_nonzero([s.l0 & s.l1, s.l0 & s.l2, s.l1 & s.l2]);
-        return pack_of(s.orr ^ trip) << 8 | top_of(trip) << 16 | 0x300_0000;
-    }
-    if pc != 5 {
-        return 0;
-    }
-    if let Some(suit) = flush_suit(lanes, 0) {
-        return flush_value(suit);
-    }
-    let st = straight_of(s.orr);
-    if st == 0 {
-        pack_of(s.orr)
-    } else {
-        st
-    }
-}
-
-fn eval6(lanes: u64) -> u32 {
-    let s = split(lanes);
-    let pc = pop_of(s.orr);
-    let xor = s.l0 ^ s.l1 ^ s.l2 ^ s.l3;
-    match pc {
-        0 | 1 => 0,
-        2 => {
-            if pop_of(xor) == 0 {
-                let quad = s.l0 & s.l1 & s.l2 & s.l3;
-                0x700_0000 | top_of(quad) << 16 | top_of(s.orr ^ quad) << 12
-            } else {
-                0x600_0000 | pack_of(xor) << 12
-            }
-        }
-        3 => {
-            if xor == 0 {
-                0x200_0000 | pack_of(s.orr) << 8
-            } else if s.l0 & s.l1 & s.l2 & s.l3 != 0 {
-                let quad = s.l0 & s.l1 & s.l2 & s.l3;
-                0x700_0000 | top_of(quad) << 16 | top_of(s.orr ^ quad) << 12
-            } else {
-                let trips = first_nonzero([
-                    s.l0 & s.l1 & s.l2,
-                    s.l0 & s.l1 & s.l3,
-                    if s.l0 & s.l2 & s.l3 != 0 {
-                        s.l0 & s.l2 & s.l3
-                    } else {
-                        s.l1 & s.l2 & s.l3
-                    },
-                ]);
-                let pair = xor ^ s.orr;
-                0x600_0000 | top_of(trips) << 16 | top_of(pair) << 12
-            }
-        }
-        4 => {
-            if xor == s.orr {
-                let trip = if s.l0 & s.l1 != 0 {
-                    s.l0 & s.l1
-                } else {
-                    s.l2 & s.l3
-                };
-                let kickers = (pack_of(s.orr ^ trip) << 4) & !0xff;
-                0x300_0000 | top_of(trip) << 16 | kickers
-            } else {
-                0x200_0000 | pack_of(s.orr ^ xor) << 12 | top_of(xor) << 8
-            }
-        }
-        5 => {
-            if let Some(suit) = flush_suit(lanes, 1) {
-                return flush_value(suit);
-            }
-            let st = straight_of(s.orr);
-            if st != 0 {
-                return st;
-            }
-            let kickers = pack_of(xor) & !0xf;
-            top_of(s.orr ^ xor) << 16 | kickers | 0x100_0000
-        }
-        6 => {
-            if let Some(suit) = flush_suit(lanes, 1) {
-                return flush_value(suit);
-            }
-            let st = straight_of(s.orr);
-            if st != 0 {
-                st
-            } else {
-                pack_of(s.orr)
-            }
-        }
-        _ => 0,
-    }
-}
-
-fn eval7(lanes: u64) -> u32 {
-    let s = split(lanes);
-    let pc = pop_of(s.orr);
-    if pc > 7 {
-        return 0;
-    }
-    let xor = s.l0 ^ s.l1 ^ s.l2 ^ s.l3;
-    match pc {
-        2 => {
-            let quad = s.l0 & s.l1 & s.l2 & s.l3;
-            0x700_0000 | top_of(quad) << 16 | top_of(s.orr ^ quad) << 12
-        }
-        3 => {
-            if pop_of(xor) == 3 {
-                let both = first_pop2([
-                    s.l0 & s.l1,
-                    s.l0 & s.l2,
-                    s.l0 & s.l3,
-                    s.l1 & s.l2,
-                    s.l1 & s.l3,
-                    s.l2 & s.l3,
-                ]);
-                0x600_0000 | pack_of(both) << 12
-            } else if (s.l0 & s.l1) & (s.l2 & s.l3) != 0 {
-                let quad = (s.l0 & s.l1) & (s.l2 & s.l3);
-                0x700_0000 | top_of(quad) << 16 | top_of(s.orr ^ quad) << 12
-            } else {
-                0x600_0000 | top_of(xor) << 16 | top_of(s.orr ^ xor) << 12
-            }
-        }
-        4 => {
-            if pop_of(xor) == 1 {
-                let pairs = s.orr ^ xor;
-                let packed = pack_of(pairs);
-                let low = packed & 0xf;
-                let mixed = xor | (1u16 << low);
-                let kicker = top_of(mixed);
-                let high = (packed & !0xf) | kicker;
-                0x200_0000 | high << 8
-            } else if (s.l0 & s.l1) & (s.l2 & s.l3) != 0 {
-                let quad = (s.l0 & s.l1) & (s.l2 & s.l3);
-                0x700_0000 | top_of(quad) << 16 | top_of(xor) << 12
-            } else {
-                let pair_bits = xor ^ s.orr;
-                let mut trips = (s.l0 & s.l1) & !pair_bits;
-                if trips == 0 {
-                    trips = (s.l2 & s.l3) & !pair_bits;
-                }
-                0x600_0000 | top_of(trips) << 16 | top_of(pair_bits) << 12
-            }
-        }
-        5 => {
-            if let Some(suit) = flush_suit(lanes, 2) {
-                return flush_value(suit);
-            }
-            let st = straight_of(s.orr);
-            if st != 0 {
-                return st;
-            }
-            if pop_of(xor) == 5 {
-                let mut trips = s.l0 & s.l1;
-                if trips == 0 {
-                    trips = s.l2 & s.l3;
-                }
-                let rest = xor ^ trips;
-                0x300_0000 | top_of(trips) << 16 | (pack_of(rest) & !0xff)
-            } else {
-                0x200_0000 | top_of(xor) << 8 | pack_of(s.orr ^ xor) << 12
-            }
-        }
-        6 => {
-            if let Some(suit) = flush_suit(lanes, 2) {
-                return flush_value(suit);
-            }
-            let st = straight_of(s.orr);
-            if st != 0 {
-                return st;
-            }
-            let kickers = ((pack_of(xor) as i32) >> 4) as u32 & !0xf;
-            0x100_0000 | top_of(s.orr ^ xor) << 16 | kickers
-        }
-        7 => {
-            if let Some(suit) = flush_suit(lanes, 2) {
-                return flush_value(suit);
-            }
-            let st = straight_of(s.orr);
-            if st != 0 {
-                st
-            } else {
-                pack_of(s.orr)
-            }
-        }
-        _ => 0,
-    }
+/// Pio's word of five to seven distinct cards: theta-cards' packed value with the category moved from bit 20 to
+/// bit 24 (the same bits as the edge build's 5/6/7-card evaluators for every hand: theta-cards'
+/// `tests/eval_exhaustive.rs`).
+fn pio_word(cards: &[Card]) -> u32 {
+    let v = theta_postflop::eval::eval(cards);
+    (v >> 20) << 24 | (v & 0xF_FFFF)
 }
 
 fn first_nonzero(masks: [u16; 3]) -> u16 {
@@ -405,15 +133,6 @@ fn first_nonzero(masks: [u16; 3]) -> u16 {
         }
     }
     0
-}
-
-fn first_pop2(masks: [u16; 6]) -> u16 {
-    for m in masks.iter().take(5) {
-        if pop_of(*m) == 2 {
-            return *m;
-        }
-    }
-    masks[5]
 }
 
 fn flop_board(lanes: u64) -> u32 {
@@ -463,7 +182,7 @@ fn board_eval(board: &[Card]) -> u32 {
     match board.len() {
         3 => flop_board(lanes),
         4 => turn_board(lanes),
-        5 => eval5(lanes),
+        5 => pio_word(board),
         _ => 0,
     }
 }
@@ -472,12 +191,14 @@ fn hand_eval(board: &[Card], hi: Card, lo: Card) -> u32 {
     if board.iter().any(|&c| c == hi || c == lo) {
         return 0;
     }
-    let mut lanes = lanes_of(board);
-    lanes |= bit(hi) | bit(lo);
     match board.len() {
-        3 => eval5(lanes),
-        4 => eval6(lanes),
-        5 => eval7(lanes),
+        3..=5 => {
+            let mut cards = [0u8; 7];
+            cards[..board.len()].copy_from_slice(board);
+            cards[board.len()] = hi;
+            cards[board.len() + 1] = lo;
+            pio_word(&cards[..board.len() + 2])
+        }
         _ => 0,
     }
 }
@@ -778,28 +499,6 @@ fn join_nums<T: std::fmt::Display>(vals: &[T]) -> String {
     s
 }
 
-/// `AKQJT98765432` + `shdc`, length 6, 8, or 10, no repeats. Case-sensitive.
-pub fn parse_board(token: &str) -> Option<Vec<Card>> {
-    let b = token.as_bytes();
-    if b.len() != 6 && b.len() != 8 && b.len() != 10 {
-        return None;
-    }
-    const RANKS: &[u8] = b"AKQJT98765432";
-    const SUITS: &[u8] = b"shdc";
-    let mut seen = [false; 52];
-    let mut out = Vec::with_capacity(b.len() / 2);
-    for i in (0..b.len()).step_by(2) {
-        let pr = RANKS.iter().position(|&c| c == b[i])?;
-        let ps = SUITS.iter().position(|&c| c == b[i + 1])?;
-        let card = ((12 - pr as u8) << 2) | (3 - ps as u8);
-        if seen[card as usize] {
-            return None;
-        }
-        seen[card as usize] = true;
-        out.push(card);
-    }
-    Some(out)
-}
 
 pub fn show_categories(board: &[Card]) -> String {
     let (evals, made) = evals_and_made(board);
@@ -868,10 +567,29 @@ pub fn show_cats_pp(board: &[Card]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use theta_postflop::cards::combo_index;
+    use theta_postflop::cards::{combo_index, parse_board_pio as parse_board};
 
     fn board(s: &str) -> Vec<Card> {
         parse_board(s).unwrap()
+    }
+
+    // The evaluators' checks below as they were written for the edge build's 5/6/7-card evaluators (on a
+    // card set here): Pio's words from theta-cards' evaluator.
+    fn lanes_of(cards: &[Card]) -> u64 {
+        theta_postflop::cards::mask_of(cards)
+    }
+    fn word(set: u64) -> u32 {
+        let cards: Vec<Card> = (0..52u8).filter(|c| set >> c & 1 != 0).collect();
+        pio_word(&cards)
+    }
+    fn eval5(set: u64) -> u32 {
+        word(set)
+    }
+    fn eval6(set: u64) -> u32 {
+        word(set)
+    }
+    fn eval7(set: u64) -> u32 {
+        word(set)
     }
 
     fn card(s: &str) -> Card {

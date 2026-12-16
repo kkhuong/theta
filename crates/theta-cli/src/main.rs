@@ -1091,17 +1091,14 @@ struct NashArgs {
     more: MoreArgs,
 }
 
-/// The value of a knockout in a mystery-bounty tournament: the average envelope still in the
-/// draw. Each knockout draws one envelope at random, so its expected value is the money left in
-/// the envelopes divided by their number, the same for every player busted.
-fn mystery_bounty(values: &[f64]) -> Result<f64, String> {
+/// The value of a knockout in a mystery-bounty tournament (theta-payout's `mystery_knockout_value`): the
+/// average envelope still in the draw.
+fn mystery_arg(values: &[f64]) -> Result<f64, String> {
     let [pool, envelopes] = values else {
         return Err("--mystery takes the money left in the envelopes and the number of envelopes: POOL,ENVELOPES".into());
     };
-    if !(pool.is_finite() && *pool >= 0.0) || !(envelopes.is_finite() && *envelopes >= 1.0) {
-        return Err("--mystery: the pool must be 0 or more and there must be at least one envelope".into());
-    }
-    Ok(pool / envelopes)
+    theta_core::bounty::mystery_knockout_value(*pool, *envelopes)
+        .ok_or_else(|| "--mystery: the pool must be 0 or more and there must be at least one envelope".to_string())
 }
 
 /// --max-bet, --max-bet-total, --max-raises, --bet-increment and --min-bet (for every street) and --cash, under what
@@ -1203,7 +1200,7 @@ fn nash_arguments(a: &NashArgs) -> Result<Value, String> {
         if !a.pko.is_empty() {
             equity["bounty"] = json!({"type": "progressive", "bounties": a.pko, "factor": a.pko_factor});
         } else if !a.mystery.is_empty() {
-            equity["bounty"] = json!({"type": "knockout", "amount": mystery_bounty(&a.mystery)?});
+            equity["bounty"] = json!({"type": "knockout", "amount": mystery_arg(&a.mystery)?});
         } else if let Some(amount) = a.bounty {
             equity["bounty"] = json!({"type": "knockout", "amount": amount});
         }

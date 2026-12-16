@@ -23,7 +23,7 @@
 //! other children". For a normal node the first child is the fold.
 
 use crate::betting::{end_states, format_path, Action, ActionKind, EndState, HandSetup, Position, Rake};
-use crate::hands::{class_index, class_weight, NUM_CLASSES};
+use crate::hands::{class_weight, NUM_CLASSES};
 use crate::preflop3::{self, Order};
 use crate::tree::{CheckNode, CheckRules, PostflopRules, TreeRules};
 use crate::{equity, fgs, preflop};
@@ -52,53 +52,8 @@ pub mod rnr;
 pub type Hands = Vec<f64>;
 type Reach = Option<Arc<Hands>>;
 
-/// Bounties on the players' heads (`lj`, `lk`, `kB`).
-#[derive(Debug, Clone, PartialEq)]
-pub enum Bounty {
-    /// Every player carries the same bounty, paid in full to whoever busts them.
-    Knockout(f64),
-    /// Progressive knockout: `factor` of a busted player's bounty is paid
-    /// out, the rest is added to the winner's own bounty.
-    Progressive { bounties: Vec<f64>, factor: f64 },
-}
-
-impl Bounty {
-    /// What the winners of each busted player's chips collect now, and what
-    /// is added to their own bounty (`kB`).
-    fn awards(&self, end: &EndState) -> (Vec<f64>, Vec<f64>) {
-        let n = end.stacks.len();
-        let (mut paid, mut kept) = (vec![0.0; n], vec![0.0; n]);
-        for (loser, winners) in end.busted_by.iter().enumerate() {
-            let Some(winners) = winners else { continue };
-            for &w in winners {
-                match self {
-                    Bounty::Knockout(amount) => paid[w] += amount / winners.len() as f64,
-                    Bounty::Progressive { bounties, factor } => {
-                        paid[w] += bounties[loser] * factor / winners.len() as f64;
-                        kept[w] += bounties[loser] * (1.0 - factor) / winners.len() as f64;
-                    }
-                }
-            }
-        }
-        (paid, kept)
-    }
-
-    /// The bounties after the hand, in next-hand seat order.
-    fn after(&self, kept: &[f64], next: &equity::NextHand) -> Bounty {
-        match self {
-            Bounty::Knockout(amount) => Bounty::Knockout(*amount),
-            Bounty::Progressive { bounties, factor } => {
-                let mut by_seat = vec![0.0; next.stacks.len()];
-                for (i, seat) in next.seat_map.iter().enumerate() {
-                    if let Some(s) = seat {
-                        by_seat[*s] = bounties[i] + kept[i];
-                    }
-                }
-                Bounty::Progressive { bounties: by_seat, factor: *factor }
-            }
-        }
-    }
-}
+/// Bounties on the players' heads (theta-payout).
+pub use theta_payout::bounty::{add_bounty_pool, Bounty};
 
 /// How final stacks are valued (`kT` and its calculators).
 #[derive(Debug, Clone, PartialEq)]
@@ -149,20 +104,6 @@ pub(crate) fn icm_value(payouts: &[f64], stacks: &[i64], bounty: Option<&Bounty>
     out
 }
 
-/// The second part of [`icm_value`]: the bounties still in play, shared out in proportion to
-/// chips, added to `out` (the ICM equities of `stacks`).
-pub(crate) fn add_bounty_pool(out: &mut [f64], stacks: &[i64], bounty: Option<&Bounty>) {
-    let pool = match bounty {
-        None => return,
-        Some(Bounty::Knockout(amount)) => stacks.len() as f64 * amount,
-        Some(Bounty::Progressive { bounties, .. }) => bounties.iter().sum(),
-    };
-    let total: i64 = stacks.iter().sum();
-    for (i, e) in out.iter_mut().enumerate() {
-        *e += pool * stacks[i] as f64 / total as f64;
-    }
-}
-
 /// Equity of each player once a hand has ended: prizes and bounties won in
 /// it, plus `next_value` of the survivors' stacks in next-hand seat order.
 pub(crate) fn settle_hand(
@@ -190,7 +131,7 @@ pub(crate) fn settle_start(
     let next = equity::next_hand(&end.stacks, setup.moving_button, setup.skip_sb);
     let mut next_bounty = None;
     if let Some(bounty) = bounty {
-        let (paid, kept) = bounty.awards(end);
+        let (paid, kept) = bounty.awards(&end.busted_by);
         for (o, p) in out.iter_mut().zip(&paid) {
             *o += p;
         }
@@ -550,15 +491,7 @@ fn two_way() -> &'static [f64] {
 
 /// Position of each class in HRC's `sklansky.range` ranking; breaks ties in Fictitious Play.
 fn sklansky_rank() -> &'static [usize] {
-    static R: OnceLock<Vec<usize>> = OnceLock::new();
-    R.get_or_init(|| {
-        let mut rank = vec![usize::MAX; N];
-        for (i, line) in include_str!("../data/sklansky.range").lines().take(N).enumerate() {
-            rank[class_index(line.trim()).expect("bad class in sklansky.range")] = i;
-        }
-        assert!(rank.iter().all(|&r| r != usize::MAX), "sklansky.range must list all 169 classes");
-        rank
-    })
+    theta_cards::ranked::sklansky_rank()
 }
 
 /// EV and weight of each hand class of one player at a node (`ra`).

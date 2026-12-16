@@ -26,7 +26,8 @@
 //! player's range, or no cards).
 
 mod config;
-pub mod iso;
+/// Suit isomorphism (theta-cards).
+pub use theta_cards::iso;
 mod perfect;
 mod precomputed;
 mod restrict;

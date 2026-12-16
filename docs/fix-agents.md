@@ -29,7 +29,7 @@ Working rules:
 
 ## HRC's bugs: the compatibility switch
 
-`theta_core::compat` (crates/theta-core/src/compat.rs): fixed behaviour by default, HRC's behaviour
+`theta_runtime::compat` (crates/theta-runtime/src/compat.rs; re-exported as `theta_core::compat`): fixed behaviour by default, HRC's behaviour
 exactly when `THETA_COMPAT=hrc` (or `compat::set(Compat::Hrc)`). The comparison scripts and
 `run_all.sh` set HRC mode, and `.cargo/config.toml` sets it for `cargo test`, because most tests
 compare with recorded HRC results. So when you fix one of HRC's bugs:

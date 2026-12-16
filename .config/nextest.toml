@@ -1,0 +1,30 @@
+# cargo-nextest settings (https://nexte.st). Each test runs in its own process, so process-wide settings
+# (HRC mode, tuning overrides) cannot leak between tests.
+#
+#   cargo nextest run --profile fast-test --cargo-profile fast-test --workspace --no-fail-fast
+#   cargo test --profile fast-test --doc --workspace          (doctests: nextest does not run them)
+#
+# `--profile` picks the nextest profile below, `--cargo-profile` the build profile (Cargo.toml's fast-test).
+
+[profile.default]
+slow-timeout = { period = "60s" }
+
+[profile.fast-test]
+# Many tests solve on every core themselves; a few at a time keep the machine busy without swapping (18 GB).
+test-threads = 4
+slow-timeout = { period = "120s" }
+failure-output = "final"
+status-level = "fail"
+
+# Tests that share a file in the crate directory: theta-upi's UPI scripts (show_regrets under pio_cfr appends to
+# ./output.txt, as Pio does) and the unit test that checks that file. One at a time.
+[test-groups]
+upi-output-txt = { max-threads = 1 }
+
+[[profile.default.overrides]]
+filter = 'package(theta-upi) & (binary(golden) | test(show_regrets))'
+test-group = 'upi-output-txt'
+
+[[profile.fast-test.overrides]]
+filter = 'package(theta-upi) & (binary(golden) | test(show_regrets))'
+test-group = 'upi-output-txt'

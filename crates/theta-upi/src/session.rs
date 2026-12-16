@@ -9379,7 +9379,7 @@ fn pio_board(args: &[&str]) -> Result<Vec<Card>, String> {
     let Some(token) = args.first() else {
         return Err(BAD_ARG.into());
     };
-    crate::pio_cats::parse_board(token).ok_or_else(|| BAD_ARG.into())
+    theta_postflop::cards::parse_board_pio(token).ok_or_else(|| BAD_ARG.into())
 }
 
 fn evals_board(token: &str) -> bool {

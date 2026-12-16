@@ -16,7 +16,7 @@
         "write_ms": "<masked>"
       },
       "text": [
-        "{FIX}/mc_hu_simple_tree.hrcz (0.0 MB) -> {TMP}/hand.theta (0.0 MB, theta f32): 17 nodes; read 0 ms, wrote 0 ms"
+        "{FIX}/mc_hu_simple_tree.hrcz (0.0 MB) -> {TMP}/hand.theta (0.0 MB, theta f32): 17 nodes; read <n> ms, wrote <n> ms"
       ]
     },
     {
@@ -33,7 +33,7 @@
         "write_ms": "<masked>"
       },
       "text": [
-        "{TMP}/hand.theta (0.0 MB) -> {TMP}/back.hrcz (0.0 MB, hrcz f32): 17 nodes; read 0 ms, wrote 0 ms"
+        "{TMP}/hand.theta (0.0 MB) -> {TMP}/back.hrcz (0.0 MB, hrcz f32): 17 nodes; read <n> ms, wrote <n> ms"
       ]
     },
     {
@@ -413,7 +413,7 @@
         "write_ms": "<masked>"
       },
       "text": [
-        "{FIX}/mc_hu_simple_tree.hrcz (0.0 MB) -> {TMP}/hand16.theta (0.0 MB, theta strategy16): 17 nodes; read 0 ms, wrote 0 ms"
+        "{FIX}/mc_hu_simple_tree.hrcz (0.0 MB) -> {TMP}/hand16.theta (0.0 MB, theta strategy16): 17 nodes; read <n> ms, wrote <n> ms"
       ]
     }
   ]

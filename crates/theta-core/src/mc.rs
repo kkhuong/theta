@@ -35,7 +35,59 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 pub mod boardlock;
 mod branch;
-pub mod bunching;
+/// The "Bunching" tab of HRC's node dialog: theta-cards' panel over this engine's actions and generator.
+pub mod bunching {
+    use super::{McSolver, Rng};
+    use crate::betting::Action;
+    use crate::hands::NUM_CLASSES;
+    use theta_cards::bunching::panel;
+    pub use theta_cards::bunching::panel::{baseline_density, baseline_remaining};
+
+    /// One action of the line with its counters.
+    pub type Step = panel::Step<Action>;
+    /// The panel's state for one node.
+    pub type Bunching = panel::Panel<Action>;
+
+    impl panel::Seat for Action {
+        fn seat(&self) -> u8 {
+            self.player
+        }
+    }
+
+    impl panel::Draw for Rng {
+        fn below(&mut self, n: u32) -> u32 {
+            Rng::below(self, n)
+        }
+        fn next_double(&mut self) -> f64 {
+            Rng::next_double(self)
+        }
+    }
+
+    /// The line that leads to `node` (`BunchingPanel`'s constructor). The
+    /// node must be below a decision before the flop, as in HRC's dialog.
+    pub fn new(solver: &McSolver, node: usize) -> Result<Bunching, String> {
+        if node >= solver.nodes.len() {
+            return Err(format!("there is no node {node}"));
+        }
+        let line = solver.line_to(node);
+        let Some(&(parent, _)) = line.last() else {
+            return Err("select a node below the root: the panel shows the line of actions that leads to it".into());
+        };
+        if solver.nodes[parent].decision().expect("a parent is a decision").street != 0 {
+            return Err("bunching is shown for an action of a decision before the flop".into());
+        }
+        let mut steps = Vec::with_capacity(line.len());
+        for (i, &(decision, action)) in line.iter().enumerate() {
+            let d = solver.nodes[decision].decision().expect("a parent is a decision");
+            if d.buckets() != NUM_CLASSES {
+                return Err("a preflop decision without hand classes".into());
+            }
+            let child = line.get(i + 1).map_or(node, |&(next, _)| next);
+            steps.push((solver.nodes[child].edge[0], solver.action_strategy(decision, action), solver.reach_classes(child, d.actor)));
+        }
+        Ok(Bunching::from_line(solver.setup.players(), steps))
+    }
+}
 mod convergence;
 pub mod memory;
 pub mod progress;

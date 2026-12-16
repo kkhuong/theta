@@ -230,7 +230,9 @@ fn normalise(v: &Value, ctx: &Ctx, extra: &[String], pointer: &str) -> Value {
             let mut m = Map::new();
             for (k, x) in o {
                 let p = format!("{pointer}/{k}");
-                if is_masked(k, extra) {
+                // The report queue's estimate ("Takes about 2 s") is its masked `seconds` as text: wall-clock.
+                let estimate = k == "text" && x.as_str().is_some_and(|s| s.starts_with("Takes about ") || s.starts_with("Takes roughly "));
+                if is_masked(k, extra) || estimate {
                     m.insert(k.clone(), json!("<masked>"));
                 } else {
                     m.insert(ctx.strip_paths(k), normalise(x, ctx, extra, &p));
@@ -260,6 +262,21 @@ fn summarise(v: &Value) -> Value {
     }
 }
 
+/// Wall-clock milliseconds inside a text line ("read 0 ms, wrote 1 ms") become `<n> ms`.
+fn mask_ms(line: &str) -> String {
+    let words: Vec<&str> = line.split(' ').collect();
+    let mut out: Vec<&str> = Vec::with_capacity(words.len());
+    for (i, w) in words.iter().enumerate() {
+        let next = words.get(i + 1).map(|n| n.trim_end_matches([',', ';', '.', ')']));
+        if next == Some("ms") && !w.is_empty() && w.bytes().all(|b| b.is_ascii_digit()) {
+            out.push("<n>");
+        } else {
+            out.push(w);
+        }
+    }
+    out.join(" ")
+}
+
 fn normalise_text(text: &str, ctx: &Ctx, text_mask: &[String], mask: &[String]) -> Value {
     // Operations whose text is their JSON: normalised as JSON (timings masked).
     let trimmed = text.trim_start();
@@ -271,7 +288,7 @@ fn normalise_text(text: &str, ctx: &Ctx, text_mask: &[String], mask: &[String]) 
     let t = ctx.strip_paths(text);
     let lines: Vec<String> = t
         .lines()
-        .map(|l| if text_mask.iter().any(|m| l.contains(m.as_str())) { "<masked line>".to_string() } else { l.to_string() })
+        .map(|l| if text_mask.iter().any(|m| l.contains(m.as_str())) { "<masked line>".to_string() } else { mask_ms(l) })
         .collect();
     let joined = lines.join("\n");
     if std::env::var_os("GOLDEN_FULL_TEXT").is_some() {

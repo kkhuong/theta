@@ -1,0 +1,16 @@
+//! theta-runtime: the runtime foundation (layer 0, docs/ARCHITECTURE.md). Depends on no other theta crate.
+//!
+//! - [`tuning`]: speed knobs and the tuning file (`tuning.json`);
+//! - [`resources`]: threads and the memory budget; [`sysinfo`]: cores, memory, CPU, GPU of this machine;
+//! - [`interrupt`]: cancel tokens and phases of a running calculation;
+//! - [`compat`]: HRC mode (`THETA_COMPAT=hrc`), read by every crate that reproduces HRC's behaviour;
+//! - [`jmath`]: `exp`, `ln`, `pow` with Java's exact results (the same bits on every platform);
+//! - [`cache`]: theta's cache directory.
+
+pub mod cache;
+pub mod compat;
+pub mod interrupt;
+pub mod jmath;
+pub mod resources;
+pub mod sysinfo;
+pub mod tuning;

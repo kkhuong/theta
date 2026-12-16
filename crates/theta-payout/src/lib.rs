@@ -1,0 +1,20 @@
+//! theta-payout: the payout foundation (layer 0, docs/ARCHITECTURE.md). Depends only on theta-runtime.
+//!
+//! - [`equity`]: chip EV and chip units (stacks in hundredths of a chip), Malmuth-Harville ICM by place
+//!   ([`equity::icm_by_place`], [`equity::icm`], the batched [`equity::icm_many`]), payouts of players busting in
+//!   a hand and the next hand's seating;
+//! - [`mtt`] (HRC's MTT ICM), [`mtt_de`] (DE-ICM, any field size), [`mttstacks`] (the stacks of the field), with
+//!   [`quad`] (the integrator and normal distribution they use);
+//! - [`bounty`]: knockout and progressive knockout bounties, mystery bounties;
+//! - [`satellite`]: satellite seats (regular and milestone).
+
+// The modules were written inside theta-core and name these as `crate::...`.
+use theta_runtime::{compat, jmath, resources, tuning};
+
+pub mod bounty;
+pub mod equity;
+pub mod mtt;
+pub mod mtt_de;
+pub mod mttstacks;
+pub mod quad;
+pub mod satellite;

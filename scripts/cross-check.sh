@@ -26,7 +26,9 @@ for t in "${TARGETS[@]}"; do
   low_t="$(echo "$t" | tr '-' '_')"
   extra=()
   if [ "$t" != "$HOST" ] && ! { [ "$(uname)" = Darwin ] && [[ "$t" == *-apple-darwin ]]; }; then
-    extra=("CC_$low_t=$STUB" "CXX_$low_t=$STUB" "AR_$low_t=$STUB" "CFLAGS_$low_t=" "CARGO_TARGET_${env_t}_LINKER=$STUB")
+    # No compiler cache in front of the stub: sccache (a rustc-wrapper in ~/.cargo/config.toml) makes cc-rs
+    # wrap the stub and take it for MSVC.
+    extra=("CC_$low_t=$STUB" "CXX_$low_t=$STUB" "AR_$low_t=$STUB" "CFLAGS_$low_t=" "CARGO_TARGET_${env_t}_LINKER=$STUB" "RUSTC_WRAPPER=" "CARGO_BUILD_RUSTC_WRAPPER=")
   fi
   # rquickjs-sys ships pre-generated bindings for a list of targets; the others need its `bindgen`
   # feature (libclang, theta-script/Cargo.toml). FreeBSD is not on the list. Without that target's
@@ -34,7 +36,7 @@ for t in "${TARGETS[@]}"; do
   if [[ "$t" == *-freebsd || "$t" == *-openbsd || "$t" == *-netbsd ]] && [ "$(uname)" = Darwin ]; then
     extra+=("BINDGEN_EXTRA_CLANG_ARGS_$low_t=-I$(xcrun --show-sdk-path)/usr/include")
   fi
-  if env "${extra[@]}" cargo check --release --workspace --target "$t" > "$LOGDIR/$t.log" 2>&1; then
+  if env ${extra[@]+"${extra[@]}"} cargo check --release --workspace --target "$t" > "$LOGDIR/$t.log" 2>&1; then
     echo "ok    $t ($(grep -c '^warning' "$LOGDIR/$t.log") warnings)"
   else
     echo "FAIL  $t (log: $LOGDIR/$t.log)"

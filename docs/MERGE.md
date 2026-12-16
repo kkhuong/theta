@@ -35,6 +35,11 @@ hiros-rs's notes on Pio internals (`../hiros-rs/re/NOTES.md`) are a read-only re
    card-set type, one 7-card evaluator (pie's table lookup; hiros's category view on top; exhaustive equivalence test
    of hand order), one range type with both syntaxes (HRC and Pio), one suit-isomorphism module, one equity module.
    theta-postflop then depends on theta-core only for these.
+   **Done (2026-12-16, refactor phase 1):** in the foundation crates theta-cards (cards, ranges in both syntaxes,
+   the 5-7-card table evaluator with its category and packed views, suit isomorphism, equity, categories, card
+   removal), theta-payout (ICM, MTT ICM / DE-ICM, bounties, satellites) and theta-runtime (tuning, threads, memory,
+   interrupts, HRC mode) instead of theta-core; theta-postflop depends on them and not on theta-core. The exhaustive
+   equivalence test is `scripts/eval-exhaustive.sh` ([REFACTOR_2026-12.md](REFACTOR_2026-12.md), phase 1).
 3. **One postflop engine, faster than both.** hiros's tree and Pio semantics, with postflop-solver's kernel techniques
    (sorted-strength O(n) showdown with card removal, isomorphic chance nodes, 16-bit compressed storage, bunching).
    Target: the K72r SRP benchmark below postflop-solver's 183 s (hiros today: 562 s), `theta-check` still passing.

@@ -19,12 +19,12 @@ use rayon::prelude::*;
 
 /// Per-board weights of a game (`Game::set_bunching`).
 pub struct Weights {
-    pub(crate) boards: HashMap<u64, Board>,
+    pub(crate) boards: HashMap<u64, BoardWeights>,
     /// Folded players modelled (for reports).
     pub folded: usize,
 }
 
-pub(crate) struct Board {
+pub(crate) struct BoardWeights {
     pub rb: f64,
     /// `[player][hand]`: `rho(B + h) / rho(B)` (0 for hands touching the board).
     pub q: Vec<Vec<f32>>,
@@ -47,7 +47,7 @@ impl Weights {
                 }
             }
         }
-        let built: Vec<(u64, Board)> = boards
+        let built: Vec<(u64, BoardWeights)> = boards
             .par_iter()
             .map(|&b| {
                 let rb = rho(b);
@@ -70,7 +70,7 @@ impl Weights {
                             .collect()
                     })
                     .collect();
-                (b, Board { rb, q })
+                (b, BoardWeights { rb, q })
             })
             .collect();
         Weights { boards: built.into_iter().collect(), folded }

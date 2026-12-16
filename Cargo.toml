@@ -2,6 +2,7 @@
 resolver = "2"
 # theta-desktop (Tauri) and theta-tracker (PostgreSQL feature) are built on their own, as in pie-rs.
 members = [
+  "crates/theta-runtime", "crates/theta-cards", "crates/theta-payout",
   "crates/theta-core", "crates/theta-postflop", "crates/theta-library", "crates/theta-save", "crates/theta-script",
   "crates/theta-api", "crates/theta-cli", "crates/theta-server", "crates/theta-data", "crates/theta-update",
   "crates/theta-upi", "crates/theta-check", "crates/theta-multiway", "crates/theta-realize",
@@ -19,6 +20,8 @@ codegen-units = 1
 opt-level = 3
 
 [profile.fast-test]
+# Correctness tests only (`cargo test --profile fast-test`): release optimisation with thin LTO and parallel
+# code generation, much faster to build. Benchmarks and timings use the full release profile above.
 inherits = "release"
 lto = "thin"
 codegen-units = 16

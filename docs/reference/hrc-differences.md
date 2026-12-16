@@ -370,7 +370,7 @@ These are HRC's own, kept so that results match.
 ## HRC bugs fixed
 
 HRC's own bugs that the port no longer has. Each was reproduced on purpose before; HRC mode
-(`THETA_COMPAT=hrc`, `theta_core::compat`) keeps HRC's behaviour exactly, so the comparisons with
+(`THETA_COMPAT=hrc`, `theta_runtime::compat`) keeps HRC's behaviour exactly, so the comparisons with
 HRC still hold, and each fix is tested in a file of its own that runs both modes on the same input
 (`crates/*/tests/fixed_*.rs` and `*_fixed.rs`).
 

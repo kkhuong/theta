@@ -239,7 +239,7 @@ end state once.
 ## Bunching
 
 `Game::set_bunching(folded, &rho)` weights every terminal by the folded players' chance of holding none of its
-cards (`src/bunching.rs`): `rho(dead mask)` comes from theta-postflop's `bunching::Bunching::rho_mask` (exact
+cards (`src/bunching.rs`): `rho(dead mask)` comes from theta-cards' `bunching::Bunching::rho_mask` (exact
 counting up to three folded players, sampled beyond; the dev-dependency keeps this crate free of the HU engine at
 build time), and the model is theta-postflop's `Marginal`: per board `B` the weight `rho(B)`, per player and hand
 `q(h) = rho(B + h) / rho(B)`; a terminal scales the opponents' reaches by `q` and the traverser's values by
@@ -313,6 +313,6 @@ interface takes it through `solve_with(args, Some(&|g| ...))` (theta-api). MCCFR
 
 ## Credits
 
-`cards.rs`, `range.rs`, `eval.rs` are copied from theta-postflop (hiros-rs). Algorithms: Discounted CFR
+Cards, ranges and the evaluator are theta-cards' (they were copies of theta-postflop's until refactor phase 1). Algorithms: Discounted CFR
 (Brown & Sandholm 2019), CFR+ (Tammelin 2014), Pluribus (Brown & Sandholm 2019) for the multiplayer
 discussion. AGPL-3.0-or-later.

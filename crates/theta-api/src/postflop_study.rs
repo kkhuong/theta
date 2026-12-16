@@ -29,12 +29,14 @@ const SUITS: &str = "cdhs";
 
 // ---------------------------------------------------------------- helpers
 
-fn card_index(r: char, s: char) -> Option<u8> {
-    Some(RANKS.find(r.to_ascii_uppercase())? as u8 * 4 + SUITS.find(s.to_ascii_lowercase())? as u8)
+/// A card from its rank and suit characters, either case (theta-cards' rank and suit readers).
+pub(crate) fn card_index(r: char, s: char) -> Option<u8> {
+    use theta_core::cards::{rank_index, suit_index};
+    Some(rank_index(r)? * 4 + suit_index(s.to_ascii_lowercase())?)
 }
 
 /// Cards of a board text ("Kh7d2c", "Kh 7d 2c").
-pub(crate) fn parse_board(text: &str) -> Result<Vec<u8>, String> {
+pub(crate) fn board_arg(text: &str) -> Result<Vec<u8>, String> {
     let c: Vec<char> = text.chars().filter(|c| !c.is_whitespace() && *c != ',').collect();
     if c.len() % 2 != 0 || !(6..=10).contains(&c.len()) {
         return Err(format!("a board has 3 to 5 cards: \"{text}\""));
@@ -198,7 +200,7 @@ fn legend() -> Value {
 
 pub(crate) fn hand_categories(args: &Value) -> Result<Output, String> {
     let a: CategoriesArgs = crate::parse(args)?;
-    let board = parse_board(&a.board)?;
+    let board = board_arg(&a.board)?;
     let cats = categories::categorise_all(&board);
     let mut out = json!({"board": board.iter().map(|&c| card_name(c)).collect::<String>(), "legend": legend()});
     let mut text = String::new();
@@ -363,7 +365,7 @@ pub(crate) fn node_data(handle: &Option<String>, file: &Option<String>, line: &s
     if node["type"] == "end" {
         return Err("the hand ends at this node: pick a decision or a card".into());
     }
-    let board = parse_board(node["board"].as_str().unwrap_or(""))?;
+    let board = board_arg(node["board"].as_str().unwrap_or(""))?;
     let nact = node["actions"].as_array().map_or(0, |a| a.len());
     let mut strategy = vec![vec![0.0; N]; nact];
     let mut action_ev = vec![vec![f64::NAN; N]; nact];
@@ -863,7 +865,7 @@ fn flop_list(a: &ReportArgs) -> Result<Vec<(String, f64)>, String> {
         Some(other) => return Err(format!("flops: \"flops44\", \"quick\", \"flops1755\", \"subset47\" (any size) or a list, not {other}")),
     };
     for (f, _) in &list {
-        let b = parse_board(f)?;
+        let b = board_arg(f)?;
         if b.len() != 3 {
             return Err(format!("{f} is not a flop"));
         }
@@ -1056,7 +1058,7 @@ pub(crate) fn report(args: &Value) -> Result<Output, String> {
             if n["type"] != "decision" {
                 return Value::Null;
             }
-            let Ok(board) = parse_board(n["board"].as_str().unwrap_or("")) else { return Value::Null };
+            let Ok(board) = board_arg(n["board"].as_str().unwrap_or("")) else { return Value::Null };
             let cats = categories::categorise_all(&board);
             let keys: Vec<String> = action_freqs(&n).into_iter().map(|x| x.0).collect();
             let mut w = vec![0.0; GROUPS.len()];
@@ -1104,7 +1106,7 @@ pub(crate) fn report(args: &Value) -> Result<Output, String> {
         let oop_why = why_at("");
         let ip_why = why_at("c");
         let _ = crate::postflop::close(&json!({"handle": handle}));
-        let board = parse_board(flop)?;
+        let board = board_arg(flop)?;
         let freqs = |node: &Value| -> Value {
             json!(action_freqs(node).into_iter().map(|(key, label, f, ev)| json!({"key": key, "label": label, "frequency": round(f, 4), "ev": round(ev, 3)})).collect::<Vec<_>>())
         };
@@ -1396,7 +1398,7 @@ mod tests {
 
     #[test]
     fn textures() {
-        let t = |f: &str| texture(&parse_board(f).unwrap());
+        let t = |f: &str| texture(&board_arg(f).unwrap());
         assert_eq!(t("AcTd6h")["suits"], "rainbow");
         assert_eq!(t("AcTc6d")["suits"], "two-tone");
         assert_eq!(t("Kc9c5c")["suits"], "monotone");

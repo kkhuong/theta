@@ -319,7 +319,7 @@ pie-rs claimed bit-identical results on every platform. What holds in theta:
   from the `libm` crate pinned at `=0.2.16`, `ln` ported in place. Those are bit-identical everywhere. But other
   code calls the platform's libm through `f64::exp`, `exp_m1`, `powf`, `ln`, `sin`/`cos`, which can differ in the
   last bit between macOS, glibc, musl, FreeBSD and the MSVC runtime:
-  - `theta-core/src/mtt_de.rs` (DE-ICM: `exp`, `exp_m1`, the default MTT ICM method for large fields). On the one
+  - `theta-payout/src/mtt_de.rs` (DE-ICM: `exp`, `exp_m1`, the default MTT ICM method for large fields). On the one
     fixture compared (120 players at other tables) aarch64 glibc and macOS gave the same 17 digits ("Linux test
     run"), but 9% of `exp` results differ in the last bit between Apple's libm and fdlibm, so this is luck, not a
     guarantee.
