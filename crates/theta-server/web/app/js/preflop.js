@@ -857,8 +857,17 @@ export function preflopPage() {
     lockFrequency: (p) => lockFrequency(p),
   };
 
-  function openNodeMenu(p, ai, at) {
-    if (!last || !decisionOf(p)) return;
+  async function openNodeMenu(p, ai, at) {
+    if (!last) return;
+    // A decision the view does not hold (a row of the tree): read it first, staying on the tab.
+    if (!decisionOf(p)) {
+      const v = await solver.view(p).catch(() => null);
+      if (!v?.nodes.has(p)) return;
+      last = v;
+      path = p;
+      boardData = null;
+      isolated = [];
+    }
     const items = [...nodeMenuItems(page, p, ai)];
     const extra = toolItems({ ...ctx(), path: p, node: last.nodes.get(p), nodeName: p.slice(1, -1), action: ai });
     if (extra?.length) items.push({ sep: true }, ...extra);

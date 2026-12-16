@@ -11,6 +11,12 @@ import { averageCombos } from './handdata.js';
 
 const RANKS = 'AKQJT98765432';
 const SUITS = [['s', '♠'], ['h', '♥'], ['d', '♦'], ['c', '♣']];
+/** "AhKd" -> "AKo" (the class name the grid uses). */
+function classOf(hand) {
+  const order = '23456789TJQKA';
+  const [a, b] = [hand.slice(0, 2), hand.slice(2, 4)].sort((x, y) => order.indexOf(y[0]) - order.indexOf(x[0]));
+  return a[0] === b[0] ? a[0] + b[0] : `${a[0]}${b[0]}${a[1] === b[1] ? 's' : 'o'}`;
+}
 const cardsOf = (t) => (String(t).replace(/\s+/g, '').match(/[2-9TJQKA][shdc]/gi) || []).map((c) => c[0].toUpperCase() + c[1].toLowerCase());
 
 /** A board field: typed ("Ks8d3c") or clicked on a deck; Show applies it. */
@@ -75,15 +81,9 @@ export async function loadBoard(solver, path, acts, board) {
   return { avg, combos: [...byHand.values()] };
 }
 
-function fromViewer(answer, n) {
-  // json_export answers { content | files } of per-decision JSON; take the first decision's combos.
-  const text = answer?.content || answer?.text || '';
-  let doc = null;
-  try { doc = typeof text === 'string' ? JSON.parse(text) : text; } catch { doc = null; }
-  const dec = Array.isArray(doc) ? doc[0] : doc?.decisions?.[0] || doc;
-  const hands = dec?.hands || dec?.combos || [];
-  const combos = hands.map((x) => ({ hand: x.hand || x.combo, cls: x.class, reach: x.reach ?? 1, s: (x.strategy || []).slice(0, n), ev: (x.ev || []).slice(0, n) }));
-  if (!combos.length) throw new Error('This viewer save has no per-combo strategies on that board.');
+/** A viewer save's combos (solve.js viewerCombos: [{ hand, reach, strategy[], ev[] }]) in the CSV's shape. */
+function fromViewer(list, n) {
+  const combos = list.map((x) => ({ hand: x.hand, cls: classOf(x.hand), reach: x.reach ?? 1, s: Array.from({ length: n }, (_, i) => x.strategy?.[i] ?? 0), ev: Array.from({ length: n }, (_, i) => x.ev?.[i] ?? null) }));
   const csvs = Array.from({ length: n }, (_, a) => ['Hand,Class,Reach,Strategy,Played,EV', ...combos.map((c) => `${c.hand},${c.cls},${c.reach},${c.s[a] ?? 0},0,${c.ev[a] ?? ''}`)].join('\n'));
   return { avg: averageCombos(csvs), combos };
 }

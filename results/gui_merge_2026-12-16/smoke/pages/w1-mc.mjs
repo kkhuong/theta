@@ -94,6 +94,29 @@ export default async function (t) {
   await sleep(500);
   check('unlock all', $$('.act-btn.locked').length === 0);
 
+  // Paste range (dialog), edit without locking (the editor opens), prune the all-in (Ctrl+D).
+  rightClick(raise());
+  await sleep(200);
+  pickMenu(/^Paste range/);
+  d = await until(() => dialog(), 3000);
+  check('paste range dialog', /Paste the range/.test(text(d)), text(d).slice(0, 50));
+  closeDialogs();
+  await sleep(200);
+  rightClick(raise());
+  await sleep(200);
+  pickMenu(/^Edit range without locking/);
+  d = await until(() => dialog(), 5000);
+  check('range editor opens', /Set: how often/.test(text(d)), text(d).slice(0, 50));
+  closeDialogs();
+  await sleep(300);
+  const nActs = $$('.act-btn').length;
+  key('d', { ctrlKey: true }, document.body);
+  d = await until(() => dialog(), 3000);
+  check('prune asks', /Prune action/.test(text(d)), text(d).slice(0, 50));
+  if (d) click(/^Prune$/, d.querySelector('footer'));
+  check('prune takes the action out', await until(() => $$('.act-btn').length === nActs - 1, 120000), `${nActs} -> ${$$('.act-btn').length}`);
+  await idle();
+
   // Grid modes and unit.
   const modes = [...$$('.rv-display')[0].options].map((o) => o.textContent);
   check('grid modes', ['Continuation'].every((m) => modes.includes(m)) && modes.some((m) => /EV vs/.test(m)), modes.join(','));
@@ -105,9 +128,9 @@ export default async function (t) {
 
   // The tree view.
   click('Tree', $('.node-info'));
-  check('tree rows', await until(() => $$('.pft-row').length > 2, 20000), $$('.pft-row').length);
+  check('tree rows', await until(() => $$('.pft-row').length >= 2, 20000), $$('.pft-row').length);
   const body = $('.pft-body');
-  key('ArrowDown', {}, body); key('ArrowRight', {}, body);
+  key('ArrowRight', {}, body);
   await until(() => $$('.pft-row').length > 3, 10000);
   check('tree opens a row', $$('.pft-row[aria-level="2"]').length > 0, $$('.pft-row').length);
   click('Expand all', $('.pft'));

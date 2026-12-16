@@ -86,6 +86,14 @@ export default async function (t) {
   seg?.click();
   await sleep(100);
   check('tree strategy column', $$('.pft-bar').length > 0);
+  rightClick($$('.pft-row')[0]);
+  check('node menu on a tree row', await until(() => $$('.mn .mn-item').length > 5, 5000), menuItems().join('|'));
+  document.body.dispatchEvent(new w.Event('pointerdown', { bubbles: true }));
+  const body = $('.pft-body');
+  key('F10', { shiftKey: true }, body);
+  check('Shift+F10 on the tree', await until(() => $$('.mn .mn-item').length > 5, 5000));
+  key('Escape', {}, $('.mn .mn-item'));
+  await sleep(100);
   click('Grid', $('.node-info'));
   await sleep(300);
 

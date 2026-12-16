@@ -655,5 +655,11 @@ export async function nodesView(open, depth = 1) {
 /** A viewer save (.hrcv) shown from its file: per-combo strategies of a decision on a board (json_export). */
 export async function viewerCombos(path, board) {
   const run = current;
-  return call('json_export', { path: run.file, scope: 'selected', nodes: [path.slice(1, -1)], board, format: 'json' });
+  const exported = await call('json_export', { path: run.file, scope: 'selected', nodes: [path.slice(1, -1)], board });
+  const textValue = exported.files?.['nodes/0.json'];
+  if (!textValue) throw new Error('The viewer save has no strategies for this decision.');
+  const node = JSON.parse(textValue);
+  const combos = Object.entries(node.hands || {}).filter(([n]) => n.length === 4);
+  if (!combos.length) throw new Error('The viewer save holds the tree here, but not the strategies (it keeps those of its first street). Open the complete save (.theta or .hrcz) to see this decision.');
+  return combos.map(([hand, v]) => ({ hand, reach: v.weight, strategy: v.played, ev: v.evs }));
 }
