@@ -1,0 +1,234 @@
+#!/bin/bash
+# theta architecture check (docs/ARCHITECTURE.md, docs/REFACTOR_2026-12.md).
+#
+#   scripts/check-arch.sh [--strict] [--out FILE]
+#
+# Prints every place where today's code breaks the target architecture, grouped by rule, as the
+# refactor's checklist:
+#   1 deps        dependency direction between crates (Cargo.toml, mapped to the TARGET layers)
+#   2 dup         a second definition of a foundation concept (cards, card parsing, range,
+#                 evaluator, suit isomorphism, card removal / bunching, ICM / payoff)
+#   3 api-solver  solver state or algorithm modules inside theta-api
+#   4 unsafe      `unsafe` outside the allowed modules
+#   5 size        source files over 3,000 lines
+# Report mode (default) exits 0. --strict exits 1 when there is any violation (phase 6 turns it
+# on in the test run). --out FILE also writes the report to FILE.
+# Plain bash 3.2 / grep / awk / sed (macOS and Linux); no cargo.
+set -u
+STRICT=0
+OUT=""
+while [ $# -gt 0 ]; do
+  case $1 in
+    --strict) STRICT=1 ;;
+    --out) OUT=$2; shift ;;
+    -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
+    *) echo "unknown argument $1" >&2; exit 2 ;;
+  esac
+  shift
+done
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+cd "$ROOT" || exit 2
+REPORT=$(mktemp "${TMPDIR:-/tmp}/check_arch.XXXXXX")
+trap 'rm -f "$REPORT"' EXIT
+say() { printf '%s\n' "$*" >> "$REPORT"; }
+
+# Source files of the crates (no tests, examples, benches or build output).
+rs_files() {
+  find crates/*/src -name '*.rs' -not -path '*/target*' 2>/dev/null | grep -v -e '_tests\.rs$' -e '/tests\.rs$' | sort
+}
+
+# ---------------------------------------------------------------------------------------------
+# Crate -> target crate and layer. Layers: 0 foundations, 1 engines, 2 compatibility, 3 services,
+# 4 interfaces, 5 tools (may use anything below interfaces). Engine "kind" for the same-layer
+# rules: pre (theta-preflop), post (theta-postflop); services: study, play.
+#
+#   today's crate   target             layer  note
+#   theta-core      theta-preflop      1      MIXED today: also theta-cards, theta-payout, theta-runtime (0)
+#                                             and theta-history (2); edges are judged as theta-preflop
+#   theta-realize   theta-preflop      1      merged into theta-preflop
+#   theta-postflop  theta-postflop     1
+#   theta-multiway  theta-postflop     1      second postflop engine, removed in phase 2
+#   theta-upi       theta-pio          2
+#   theta-save      theta-hrc          2      HRC's .hrcz save
+#   theta-script    theta-hrc          2      HRC's tree-building scripts (HRC-exact behaviour)
+#   theta-library   theta-study        3      range library, structures, units, exports
+#   theta-api       theta-api          4
+#   theta-cli       theta-cli          4
+#   theta-server    theta-server       4
+#   theta-desktop   theta-desktop      4
+#   theta-tracker   theta-tracker      4      HRC's tracker import program, on top of theta-api
+#   theta-update    theta-update       0*     tool, but a leaf used by the interfaces (no deps)
+#   theta-check     theta-check        5      tool
+#   theta-data      theta-data         5      tool (builds the preflop tables)
+map_crate() { # prints "target layer kind"
+  case $1 in
+    theta-core) echo "theta-preflop 1 pre" ;;
+    theta-realize) echo "theta-preflop 1 pre" ;;
+    theta-postflop|theta-multiway) echo "theta-postflop 1 post" ;;
+    theta-upi) echo "theta-pio 2 compat" ;;
+    theta-save|theta-script) echo "theta-hrc 2 compat" ;;
+    theta-library) echo "theta-study 3 study" ;;
+    theta-api|theta-cli|theta-server|theta-desktop|theta-tracker) echo "$1 4 iface" ;;
+    theta-update) echo "theta-update 0 tool" ;;
+    theta-check|theta-data) echo "$1 5 tool" ;;
+    *) echo "unknown 9 unknown" ;;
+  esac
+}
+
+N_DEPS=0 N_DUP=0 N_API=0 N_UNSAFE=0 N_SIZE=0
+TMPL=$(mktemp "${TMPDIR:-/tmp}/check_arch_l.XXXXXX")
+trap 'rm -f "$REPORT" "$TMPL"' EXIT
+
+# ---------------------------------------------------------------------------------------------
+say "theta architecture check ($(date +%Y-%m-%d), $(git rev-parse --short HEAD 2>/dev/null || echo no-git))"
+say "Rules: docs/ARCHITECTURE.md. Report only unless --strict."
+say ""
+say "== 1 deps: dependency direction (today's crates mapped to their target layer) =="
+: > "$TMPL"
+for toml in crates/*/Cargo.toml; do
+  from=$(basename "$(dirname "$toml")")
+  set -- $(map_crate "$from"); ft=$1 fl=$2 fk=$3
+  # Normal, build and target-specific dependencies; not dev-dependencies.
+  for to in $(awk '/^\[/{ok = ($0 ~ /dependencies\]$/ && $0 !~ /dev-dependencies/)} ok && /^theta-[a-z-]+ *=/{sub(/ *=.*/, ""); print}' "$toml"); do
+    set -- $(map_crate "$to"); tt=$1 tl=$2 tk=$3
+    why=""
+    if [ "$tl" -gt "$fl" ] && [ "$fk" != tool ]; then
+      why="points up (layer $fl -> $tl)"
+    elif [ "$tl" = "$fl" ] && [ "$ft" != "$tt" ]; then
+      case "$fk>$tk" in
+        pre\>post|post\>pre) why="engine -> engine ($ft -> $tt; preflop and postflop meet only in theta-study / theta-api)" ;;
+        study\>play|play\>study) why="theta-study <-> theta-play" ;;
+      esac
+    fi
+    if [ "$from" = theta-multiway ] && [ "$to" = theta-core ]; then
+      why="engine -> engine (theta-postflop -> theta-preflop: theta-core is the preflop engine today; fine once it uses only theta-cards / theta-payout after phase 1)"
+    fi
+    [ -n "$why" ] && echo "  [ ] $from -> $to: $why" >> "$TMPL"
+  done
+done
+# Structure: today's crates that the target splits or merges.
+{
+  echo "  [ ] theta-core mixes layers: foundations (theta-cards / theta-payout / theta-runtime), the preflop engine and hand histories (theta-history) in one crate"
+  echo "  [ ] theta-multiway is a second postflop engine (own tree, solver, showdown, saves): merge into theta-postflop"
+  echo "  [ ] theta-realize is a separate crate: merge into theta-preflop"
+  for t in theta-cards theta-payout theta-runtime theta-preflop theta-pio theta-hrc theta-history theta-study theta-play; do
+    [ -d "crates/$t" ] || echo "  [ ] target crate $t does not exist yet"
+  done
+} >> "$TMPL"
+n=$(wc -l < "$TMPL" | tr -d ' ')
+N_DEPS=$n
+cat "$TMPL" >> "$REPORT"
+pio_files=$(grep -rli 'pio' crates/theta-postflop/src --include='*.rs' 2>/dev/null | wc -l | tr -d ' ')
+pio_lines=$(grep -rhi 'pio' crates/theta-postflop/src --include='*.rs' 2>/dev/null | wc -l | tr -d ' ')
+say "  (info, phase 3: theta-postflop mentions Pio in $pio_files files, $pio_lines lines; theta-upi reads engine internals)"
+say "  count: $N_DEPS"
+say ""
+
+# ---------------------------------------------------------------------------------------------
+say "== 2 dup: foundation concepts defined outside their one home (theta-core today; theta-cards / theta-payout after phase 1) =="
+# Top-level definitions only (no indentation): methods and test functions are not concepts.
+# concept@regex (extended, on the line)@file-name pattern ("-" for none)
+CONCEPTS='card types (Card, CardSet, Board)@^(pub(\([a-z]+\))? )?(struct|type|enum) (Card|CardSet|Board)\b@-
+card parsing (parse_card / parse_cards / parse_board)@^(pub(\([a-z]+\))? )?fn (parse_card|parse_cards|parse_board)\b@-
+range type (Range)@^(pub(\([a-z]+\))? )?(struct|type|enum) Range\b@-
+hand evaluator@^(pub(\([a-z]+\))? )?fn (evaluate|eval|eval7|eval_hand|evaluate7)\((cards|hand|lanes|set|c):@/eval\.rs$
+suit isomorphism@^(pub(\([a-z]+\))? )?fn (suit_iso|iso_profile|canonical_board|canonical_flop)\b@/iso\.rs$
+card removal / bunching@-@/bunching\.rs$
+ICM / payoff maths@^(pub(\([a-z]+\))? )?fn (icm|icm_equity|icm_by_place[a-z_]*|icm_many|harville|malmuth[a-z_]*)\b@/payoff\.rs$'
+rs_files > "$TMPL.files"
+printf '%s\n' "$CONCEPTS" | while IFS='@' read -r name re fre; do
+  hits=""
+  if [ "$re" != "-" ]; then
+    hits=$(xargs grep -nE "$re" < "$TMPL.files" 2>/dev/null | sed 's/:\([0-9]*\):.*/:\1/')
+  fi
+  if [ "$fre" != "-" ]; then
+    f=$(grep -E "$fre" "$TMPL.files" | grep -v -e '^crates/theta-api/' -e '/bin/')
+    hits=$(printf '%s\n%s\n' "$hits" "$f" | grep -v '^$')
+  fi
+  home=$(printf '%s\n' "$hits" | grep '^crates/theta-core/' | sed 's/:[0-9]*$//' | sort -u | tr '\n' ' ')
+  # One item per file, with the definition lines found in it.
+  others=$(printf '%s\n' "$hits" | grep -v '^$' | grep -v '^crates/theta-core/' | sort -t: -k1,1 -k2,2n |
+    awk -F: '{if ($1 != f) {if (f != "") print f (l == "" ? "" : " (line" l ")"); f = $1; l = ""} if ($2 != "") l = l " " $2}
+             END {if (f != "") print f (l == "" ? "" : " (line" l ")")}')
+  k=$(printf '%s\n' "$others" | grep -c .)
+  echo "  $name: home ${home:-(none in theta-core)}; $k files elsewhere"
+  printf '%s\n' "$others" | grep . | sed 's/^/    [ ] /'
+done >> "$REPORT"
+N_DUP=$(grep -c '^    \[ \]' "$REPORT")
+say "  count: $N_DUP"
+say ""
+
+# ---------------------------------------------------------------------------------------------
+say "== 3 api-solver: solver state and algorithms inside theta-api (they move to an engine or service) =="
+: > "$TMPL"
+# (a) Solver state in code: regret / strategy-sum identifiers outside strings and comments.
+for f in $(grep -rlE '\b(regrets?|hand_regret|strategy_sums?|ssum|strat_sum)\b' crates/theta-api/src --include='*.rs' | sort); do
+  c=$(grep -E '\b(regrets?|hand_regret|strategy_sums?|ssum|strat_sum)\b *(:|=|\[|\.)' "$f" | grep -v -e '^ *//' -e '"' | wc -l | tr -d ' ')
+  [ "$c" -gt 0 ] && echo "$f|solver state (regrets / strategy sums), $c lines" >> "$TMPL"
+done
+# (b) Algorithm modules named by the 2026-12-15 audit (docs/REFACTOR_2026-12.md), while they exist.
+for spec in \
+  "crates/theta-api/src/play/matrix.rs|Play's preflop / flop matrix DCFR" \
+  "crates/theta-api/src/nash/live/mc.rs|live Monte Carlo preflop sessions" \
+  "crates/theta-api/src/postflop/exploit.rs|exploit / trust / why maths" \
+  "crates/theta-api/src/postflop/model.rs|play-as-model fitting" \
+  "crates/theta-api/src/models/preflop.rs|preflop model locks and preflop trust (RNR)" \
+  "crates/theta-api/src/models/corrections.rs|raise-correction fitting" \
+  "crates/theta-api/src/nash/rare.rs|rare-line marking" \
+  "crates/theta-api/src/preflop_memory.rs|preflop memory estimates" \
+  "crates/theta-api/src/play/exact.rs|Play's exact street re-solve driver"; do
+  f=${spec%%|*}
+  [ -f "$f" ] && echo "$f|${spec#*|} ($(wc -l < "$f" | tr -d ' ') lines)" >> "$TMPL"
+done
+# One line per file.
+sort "$TMPL" | awk -F'|' '{if ($1 == last) {line = line "; " $2} else {if (last != "") print line; last = $1; line = "  [ ] " $1 ": " $2}} END {if (last != "") print line}' > "$TMPL.api"
+N_API=$(wc -l < "$TMPL.api" | tr -d ' ')
+cat "$TMPL.api" >> "$REPORT"
+say "  count: $N_API"
+say ""
+
+# ---------------------------------------------------------------------------------------------
+say "== 4 unsafe: outside theta-postflop's arena / SIMD / GPU modules and theta-core native/mapped.rs =="
+ALLOWED='^crates/theta-postflop/src/(arena|simd|avx_[a-z_]*|gpu)\.rs$|^crates/theta-core/src/native/mapped\.rs$'
+: > "$TMPL"
+while read -r f; do
+  c=$(grep -vE '^\s*//' "$f" | grep -cE '\bunsafe\s*(\{|fn\b|impl\b|extern\b|trait\b|$)|unsafe\(')
+  [ "$c" -gt 0 ] || continue
+  if printf '%s' "$f" | grep -qE "$ALLOWED"; then
+    echo "  (allowed) $f: $c" >> "$TMPL.ok"
+  else
+    echo "  [ ] $f: $c unsafe" >> "$TMPL"
+  fi
+done < "$TMPL.files"
+N_UNSAFE=$(wc -l < "$TMPL" | tr -d ' ')
+cat "$TMPL" >> "$REPORT"
+[ -f "$TMPL.ok" ] && cat "$TMPL.ok" >> "$REPORT"
+say "  count: $N_UNSAFE"
+say ""
+
+# ---------------------------------------------------------------------------------------------
+say "== 5 size: source files over 3,000 lines (split where natural, phase 6) =="
+: > "$TMPL"
+find crates/*/src -name '*.rs' -not -path '*/target*' | xargs wc -l | awk '$2 != "total" && $1 > 3000 {print "  [ ] " $2 ": " $1 " lines"}' | sort -t: -k2 -rn >> "$TMPL"
+N_SIZE=$(wc -l < "$TMPL" | tr -d ' ')
+cat "$TMPL" >> "$REPORT"
+web=$(find crates/*/web crates/*/src -type f \( -name '*.js' -o -name '*.html' -o -name '*.css' \) -not -path '*/target*' -not -path '*/node_modules/*' 2>/dev/null | xargs wc -l 2>/dev/null | awk '$2 != "total" && $1 > 3000 {print "  [ ] " $2 ": " $1 " lines"}')
+if [ -n "$web" ]; then
+  printf '%s\n' "$web" >> "$REPORT"
+  N_SIZE=$((N_SIZE + $(printf '%s\n' "$web" | wc -l | tr -d ' ')))
+else
+  say "  (web assets .js / .html / .css: none over 3,000 lines)"
+fi
+say "  count: $N_SIZE"
+say ""
+
+TOTAL=$((N_DEPS + N_DUP + N_API + N_UNSAFE + N_SIZE))
+say "arch violations: $TOTAL (deps $N_DEPS, dup $N_DUP, api-solver $N_API, unsafe $N_UNSAFE, size $N_SIZE)"
+rm -f "$TMPL.files" "$TMPL.api" "$TMPL.ok"
+
+cat "$REPORT"
+[ -n "$OUT" ] && { mkdir -p "$(dirname "$OUT")"; cp "$REPORT" "$OUT"; }
+if [ "$STRICT" = 1 ] && [ "$TOTAL" -gt 0 ]; then
+  exit 1
+fi
+exit 0
