@@ -2,7 +2,7 @@
 
 # Solver
 
-`theta_core::nash::Solver` is a port of HRC's "enumerated" engine, the one behind its push/fold
+`theta_preflop::nash::Solver` is a port of HRC's "enumerated" engine, the one behind its push/fold
 calculations and its preflop-only trees: strategies per hand class (169), at most three players
 per pot, Fictitious Play (HRC's default) or CFR+.
 
@@ -61,9 +61,9 @@ cores, 60 iterations) three players take 2 s at depth 6, 16 s at depth 10 and 51
 two players under a second at depth 20; four players 232 s at depth 6 and over 15 minutes at
 depth 10. Nothing is capped: a job (or the GUI's run) is cancelled as any other, and the
 simulation stops at its next future hand on every thread (the hands after the first are valued
-in parallel; the cancel flag of the calculation reaches them, `theta_core::interrupt::flag`).
+in parallel; the cancel flag of the calculation reaches them, `theta_preflop::interrupt::flag`).
 
-**FGS order of work** (`theta_core::fgs::FgsMode`). HRC values a hand's end states by recursively solving the next
+**FGS order of work** (`theta_preflop::fgs::FgsMode`). HRC values a hand's end states by recursively solving the next
 hands, remembering each. By default theta works breadth first instead (`Calculator::prepare`): starting from the ends
 of the tree being built (or the hand asked about), it collects every different hand at depth 1, then every
 different hand those lead to at depth 2, and so on to the last depth; then it values the last depth as one batch on
@@ -78,7 +78,7 @@ states valued by ICM are valued 8 at a time with one lane per hand (`equity::icm
 operations of `equity::icm` in the same order). `equity::icm` itself visits each subset once in increasing order and
 sums the stacks outside a subset by a recursion over subsets that adds them in seat order, as the original summed
 them. `THETA_FGS=classic`, `THETA_ICM=classic` and `THETA_ENDS=classic` select the previous order of work;
-`crates/theta-core/tests/fgs_batch.rs` checks both give the same bits (3 to 9 players, depths 1 to 3, knockout and
+`crates/theta-preflop/tests/fgs_batch.rs` checks both give the same bits (3 to 9 players, depths 1 to 3, knockout and
 progressive bounties, next level, dead small blind, moving button), and the HRC fixtures pass in HRC mode.
 DE-ICM works out its field (the other tables) with 4 quadrature nodes side by side, and values the ends of a tree 4
 tables at a time (`mtt_de::equities_many`), again with each lane's operations in the original order.
@@ -89,7 +89,7 @@ hand classes (results/batch_2026-12-14.md), where Kevin's rule asks for identica
 
 ## Data files
 
-The engine's tables live in `crates/theta-core/data/` and ship with theta. A normal build compiles
+The engine's tables live in `crates/theta-preflop/data/` and ship with theta. A normal build compiles
 theta's own versions of them into the program (feature `embedded-data`, `build.rs`), so a binary
 needs no file beside it:
 
@@ -103,7 +103,7 @@ needs no file beside it:
 
 HRC's originals are kept beside them (`2wh.dat`, `3wh.dat.br`, `abstractions/*.dat.br`; `3wh.dat` is
 git-ignored) and are still read: the programs look in `$THETA_DATA_DIR`, then in
-`crates/theta-core/data/` of the source tree they were built from, for theta's file first
+`crates/theta-preflop/data/` of the source tree they were built from, for theta's file first
 (`3wh.tdat`, `<name>.<buckets>.<street>.<sha256>.tdat`) and then HRC's (`3wh.dat`, `.dat.br`), and
 then use what is built in. A slim build (`--no-default-features`) moved elsewhere needs
 `THETA_DATA_DIR`. The `.tdat` files are made from HRC's by `theta-data native` and
@@ -121,21 +121,21 @@ classes being dealt together, so card removal is built in. `preflop3.rs` reads i
   every other theta process, or, the first time, decoded (about 0.1 s) and written there (see
   "Preflop tables shared between processes"). If it cannot be found (a slim build without
   `THETA_DATA_DIR`), a solve that needs it fails with an error naming the places it looked.
-- Optional, in `crates/theta-core/data/abstractions/`: the precomputed postflop abstractions
+- Optional, in `crates/theta-preflop/data/abstractions/`: the precomputed postflop abstractions
   (see "Card abstractions").
-- Optional, read at run time from `$THETA_DATA_DIR` or `crates/theta-core/data/`: `structures.json`
+- Optional, read at run time from `$THETA_DATA_DIR` or `crates/theta-preflop/data/`: `structures.json`
   (HRC's built-in tournament structures; main jar, `net/holdemresources/calculator/structuredata/`)
   and `htmlexport.template` (the page of the HTML export; main jar, `net/holdemresources/misc/`).
   Without them `theta structures` and `--export-html` say where they looked; everything else works.
 
       unzip -j "/Applications/HoldemResources Calculator.app/Contents/Eclipse/plugins/net.holdemresources.calculator_"*.jar \
         net/holdemresources/calculator/structuredata/structures.json net/holdemresources/misc/htmlexport.template \
-        -d crates/theta-core/data/
+        -d crates/theta-preflop/data/
 
 To extract it:
 
     unzip -j "/Applications/HoldemResources Calculator.app/Contents/Eclipse/plugins/net.holdemresources.preflopdata.holdem_"*.jar \
-      'net/holdemresources/handevaluation/preflop/hands/data/3wh.dat' -d crates/theta-core/data/
+      'net/holdemresources/handevaluation/preflop/hands/data/3wh.dat' -d crates/theta-preflop/data/
 
 ## Rebuilding the equity tables
 
@@ -177,7 +177,7 @@ solver's results in their last digits.
 
 ## theta data files (`.tdat`)
 
-theta's format for the tables (`theta_core::native`): a header (magic `THETADAT`, version, kind,
+theta's format for the tables (`theta_preflop::native`): a header (magic `THETADAT`, version, kind,
 a JSON description) and sections, each a count of fixed-width numbers stored as one zstd frame
 after an optional filter (byte planes: all first bytes, then all second bytes, ...; or bit
 packing). Everything is little-endian.
@@ -206,9 +206,9 @@ zstd (level 19, long window) beat brotli on the counts once they are in columns 
 (brotli's own file of the raw doubles is twice the size); on the abstractions brotli's file is
 6 % smaller overall, but zstd decodes several times faster and needs no digest on load.
 
-    theta-data native crates/theta-data/tables/2wh.npy 2wh.tdat crates/theta-core/data/2wh.dat
-    theta-data native crates/theta-core/data/3wh.dat 3wh.tdat         # level 19: about a minute
-    theta-data verify 3wh.tdat crates/theta-core/data/3wh.dat           # every entry, both modes
+    theta-data native crates/theta-data/tables/2wh.npy 2wh.tdat crates/theta-preflop/data/2wh.dat
+    theta-data native crates/theta-preflop/data/3wh.dat 3wh.tdat         # level 19: about a minute
+    theta-data verify 3wh.tdat crates/theta-preflop/data/3wh.dat           # every entry, both modes
     theta-data native-abs abstractions/<file>.dat.br abstractions/      # same name, .tdat
     theta-data verify-abs <file>.tdat <file>.dat.br
 
@@ -223,7 +223,7 @@ counts (zstd) into its own heap and built the FGS table (about 0.2 s and 250 MB 
   `$XDG_CACHE_HOME/theta` or `~/.cache/theta`, `%LOCALAPPDATA%\theta\cache`), or `THETA_TABLE_CACHE_DIR`.
   Files `3wh-theta.tmap`, `3wh-hrc.tmap` (HRC mode's doubles), `fgs3-theta.tmap`, `fgs3-hrc.tmap`.
   `THETA_TABLE_CACHE=off` keeps the old behaviour (decode into the heap).
-- **Format** (`theta_core::native::mapped`): magic `THETAMAP`, format version, a byte-order tag, the value
+- **Format** (`theta_preflop::native::mapped`): magic `THETAMAP`, format version, a byte-order tag, the value
   size, the count, a 64-bit key, the CRC-32 of the values and the table's name, padded to 4096 bytes;
   then the doubles in the machine's byte order, aligned for `f64` in the mapping.
 - **Key:** what the numbers were made from: for the three-way table the source (a data-directory file
@@ -247,7 +247,7 @@ counts (zstd) into its own heap and built the FGS table (about 0.2 s and 250 MB 
 
 ## Monte Carlo engine
 
-`theta_core::mc::McSolver` (`theta nash --engine mc`, `"engine": "monte_carlo"`) is a port of HRC's
+`theta_preflop::mc::McSolver` (`theta nash --engine mc`, `"engine": "monte_carlo"`) is a port of HRC's
 second engine, MCCFR: every iteration deals hole cards and a board, walks the tree once and
 updates the regrets of the hand classes that were dealt. It takes the same hands, equity models
 and trees as the enumerated solver but is not limited to three players per pot (`--max-active`
@@ -276,7 +276,7 @@ abstractions, and `classes` is a stand-in that needs no data files: the bucket i
 hand class whatever the board, which is crude. Runs with HRC's abstractions are compared with
 HRC in the same way and are identical too.
 
-**Several runouts per showdown** (`runouts`, theta's own; `theta_core::mc::runouts`). A deal's value at a
+**Several runouts per showdown** (`runouts`, theta's own; `theta_preflop::mc::runouts`). A deal's value at a
 showdown depends on board cards that no decision on the way saw: all five after an all-in before the flop, the turn
 and river of a pot the tree checks down from the flop. Those cards are pure noise for every regret on the line (an
 all-in call swings by about half the pot on the board alone). With `runouts: k` such a showdown is valued at the
@@ -286,7 +286,7 @@ Rao-Blackwellised estimate of the showdown value with `k` samples instead of one
 variance divided by `k`. The extra boards come from a generator of their own, once per deal and street, and are
 shared by every showdown of that deal; a strength is evaluated only for the players of a showdown that needs it.
 The main generator deals what it dealt before, so `threads: 1` with a seed stays repeatable, and one thread of the
-parallel run is the sequential run (`crates/theta-core/tests/fixed_mc_runouts.rs`). HRC mode and postflop
+parallel run is the sequential run (`crates/theta-preflop/tests/fixed_mc_runouts.rs`). HRC mode and postflop
 calculations (a given board, ranges) always play one runout: HRC's sampler to the bit
 (`tests/mc_runouts_hrc.rs`). Default 8 outside HRC mode (`nash` `runouts`, CLI `--runouts`). Measured
 (`results/mc_cache_2026-12-14.md`): 6-max 10bb push/fold against the exact enumerated answer, 8 runouts at 3M deals
@@ -323,7 +323,7 @@ after the flop keeps one strategy per bucket of the card abstraction, and a lock
 - otherwise a range (per combo, per class or both: `"AA, KK:0.5, AhKh"`) needs a `"board"` (the
   cards up to the decision's street): every bucket that combos of that board fall into is locked
   at the mean of their weights, the buckets no combo of the board reaches at the action's
-  current frequency (`theta_core::mc::boardlock`). A bucket holds combos of other boards too, and
+  current frequency (`theta_preflop::mc::boardlock`). A bucket holds combos of other boards too, and
   the lock holds there as well.
 
 This works in `locks` of `nash` (`--lock 'DECISION|ACTION|RANGE|BOARD'`), in the steps `lock`,
@@ -811,7 +811,7 @@ like HRC or Pio, just that we need compatibility").
 
 ## Card abstractions
 
-`theta_core::abstraction` maps a player's hole cards on a board to a bucket index, per street,
+`theta_preflop::abstraction` maps a player's hole cards on a board to a bucket index, per street,
 as HRC's Monte Carlo engine needs it after the flop (HRC `oi`..`oC`, `og`, `lo`). The
 precomputed ones are what `McSolver` uses for a whole hand; the board-specific ones are for
 postflop calculations (see "Monte Carlo engine").
@@ -830,7 +830,7 @@ and the bucket of all 1326 combos on a board. `src/abstraction/config.rs` docume
 
 The precomputed tables are 27 Brotli-compressed files (61 MB) in HRC's plugin
 `net.holdemresources.postflopabstractions.holdem_*.jar`. theta keeps them in
-`crates/theta-core/data/abstractions/` both as shipped (`.dat.br`) and in its own format
+`crates/theta-preflop/data/abstractions/` both as shipped (`.dat.br`) and in its own format
 (`.tdat`, 68 MB, built into the program; "theta data files"). From `$THETA_DATA_DIR/abstractions/`
 or that directory, a `.tdat` is read in preference to a `.dat.br` of the same id; a `.dat.br` is
 read as shipped and its SHA-256 checked on loading, as in HRC. Decompressed they would take
@@ -839,15 +839,15 @@ of memory.
 To extract them:
 
     unzip -j "/Applications/HoldemResources Calculator.app/Contents/Eclipse/plugins/net.holdemresources.postflopabstractions.holdem_"*.jar \
-      'abstractions/*.dat.br' -d crates/theta-core/data/abstractions/
+      'abstractions/*.dat.br' -d crates/theta-preflop/data/abstractions/
 
 Checked against HRC: `re/harness/compare_abstraction.py` builds random configurations (every
 precomputed size, every subtree kind on random boards with random ranges), runs them through
 HRC's classes (`run_abstraction.sh`, `AbstractionHarness.java`) and through the port
-(`crates/theta-core/examples/abstraction_dump.rs`), and compares bucket counts, the buckets of
+(`crates/theta-preflop/examples/abstraction_dump.rs`), and compares bucket counts, the buckets of
 random deals and whole per-combo tables; all are equal. `--save` regenerates the sample in
 `re/harness/fixtures/abstraction/` that `cargo test` replays
-(`crates/theta-core/tests/abstraction_fixtures.rs`; the cases that need the data files are
+(`crates/theta-preflop/tests/abstraction_fixtures.rs`; the cases that need the data files are
 skipped without them).
 
 ## Tree scripts
@@ -939,7 +939,7 @@ what a player may bet: in Washington state no single bet or raise may be over $3
 round has a bet and at most three raises (WAC 230-15-135: "no more than four wagers in any
 betting round"), and chips go in whole steps. The port can build such trees, for either
 engine and for any tree rules (HRC's simple and general configurations or a tree script); the
-caps are applied after the rules have chosen their sizes (`crates/theta-core/src/tree/caps.rs`).
+caps are applied after the rules have chosen their sizes (`crates/theta-preflop/src/tree/caps.rs`).
 
 | setting (`tree`; `postflop` with `postflop_`) | meaning |
 |---|---|
@@ -1031,7 +1031,7 @@ after that many bets) still work alongside them.
 
 What HRC's hand editor shows of a decision besides the strategy, and what its context menu does
 to one, for both engines (`crates/theta-api/src/nash/detail.rs`, `session.rs`, `plots.rs`, `rangeev.rs`;
-`theta_core::nash::view`, `theta_core::mc::prune`).
+`theta_preflop::nash::view`, `theta_preflop::mc::prune`).
 
 **`detail`** (`nash`, `load`; a list, default empty, so results stay the size they were):
 
@@ -1163,7 +1163,7 @@ whose classes are editor inputs and do not load without the workbench.
 ## Continuation values (`equity.model` `continuation`)
 
 theta only (experiment E1, `results/experiments_2026-12-14.md`), after "ICM Out!" (Li & Huang, arXiv 2608.09586).
-`theta_core::continuation` values a stack vector by what the players win when the rest of the tournament is
+`theta_preflop::continuation` values a stack vector by what the players win when the rest of the tournament is
 played out, solved, instead of the Malmuth-Harville formula:
 
 - **Model:** the last `players` (2-4) play push/fold hands at the current blinds and ante for ever, until one is
@@ -1188,7 +1188,7 @@ played out, solved, instead of the Malmuth-Harville formula:
 
 ## Preflop trees: sizes that follow the action
 
-theta's `general` tree is HRC's general configuration (`crates/theta-core/src/tree.rs`). It already had sizes per
+theta's `general` tree is HRC's general configuration (`crates/theta-preflop/src/tree.rs`). It already had sizes per
 caller in HRC's notation (`"2.3bb + 1bb"`: one big blind more per limper or caller; `"2.5x + 1x"`: a whole raise
 more per caller), out-of-position 3-bets (`sizes_3bet_oop`, and the blinds' own `sizes_3bet_sb_vs_*` /
 `sizes_3bet_bb_vs_*`), 4-bets and 5-bets (`sizes_4bet_oop`, `sizes_5bet_oop`), and own sizes for the button, the
@@ -1253,7 +1253,7 @@ database. "What each remaining class does" at the end lists every class.
 The range parser is a faithful port and,
 like HRC's, ignores much of what it cannot read instead of rejecting it; what it ignored or
 misread comes back with every operation that reads a range as `range_warnings`
-(`[{"range", "warning"}]`, `theta_core::range_warn`; the text output has a line `warning: range
+(`[{"range", "warning"}]`, `theta_preflop::range_warn`; the text output has a line `warning: range
 ".."` each): a token that is not a hand, a weight outside 0..1 or not written `0.x`/`1`, a
 weight above 1 that is cut to 1, a hand given twice, a group whose closing weight differs, a
 percentage HRC reads as nothing (`"100%"`; outside HRC mode a text that is just a percentage is

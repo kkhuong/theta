@@ -1,6 +1,6 @@
 # theta-preflop
 
-theta's preflop engine (layer 1, [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md)); was theta-core, renamed in
+theta's preflop engine (layer 1, [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md)); was theta-preflop, renamed in
 refactor phase 2 ([docs/REFACTOR_2026-12.md](../../docs/REFACTOR_2026-12.md)). Depends on the foundations
 (theta-runtime, theta-cards, theta-payout) only: never on theta-postflop. Where preflop needs postflop solving
 (equity realization) it takes a solver from its caller; theta-api passes theta-postflop's.

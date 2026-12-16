@@ -158,7 +158,7 @@ while the enumerated engine makes its showdown tables, `"loading"` while a saved
 and `"results"` while the result of a call that calculated nothing is made (a hand that was only
 built or loaded: the EVs of every decision of a large tree take longer than reading it). A
 cancel in one of these phases ends the job as `"failed"` with the error `stopped before there
-was a result` (`theta_core::interrupt::STOPPED`; from the reading of a file with the file's name
+was a result` (`theta_preflop::interrupt::STOPPED`; from the reading of a file with the file's name
 before it): there is nothing to return. The GUI takes that error for the stop it is. (The
 sampling of a whole tree reports the phase `"tree"` too, without `building`.)
 

@@ -1,9 +1,9 @@
 # theta-payout
 
 The payout foundation of theta (layer 0, [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md)): what final stacks
-are worth. Depends only on theta-runtime. Moved out of theta-core in refactor phase 1
-([docs/REFACTOR_2026-12.md](../../docs/REFACTOR_2026-12.md)); theta-core re-exports the modules under their old
-paths (`theta_core::equity`, ...).
+are worth. Depends only on theta-runtime. Moved out of theta-core (now theta-preflop) in refactor phase 1
+([docs/REFACTOR_2026-12.md](../../docs/REFACTOR_2026-12.md)); theta-preflop re-exports the modules under their old
+paths (`theta_preflop::equity`, ...).
 
 | Module | What |
 |---|---|
@@ -14,4 +14,4 @@ paths (`theta_core::equity`, ...).
 
 Tests: `cargo test --profile fast-test -p theta-payout` (`icm_matches_classic_bit_for_bit`, `icm_many`, DE-ICM,
 and `tests/postflop_icm.rs`: theta-postflop's former ICM against `icm_with_busted`). The HRC fixtures and
-`fgs_batch` stay in theta-core's tests.
+`fgs_batch` stay in theta-preflop's tests.

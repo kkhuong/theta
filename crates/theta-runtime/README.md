@@ -1,8 +1,8 @@
 # theta-runtime
 
 The runtime foundation of theta (layer 0, [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md)). Depends on no other
-theta crate. Moved out of theta-core in refactor phase 1 ([docs/REFACTOR_2026-12.md](../../docs/REFACTOR_2026-12.md));
-theta-core re-exports the modules under their old paths (`theta_core::tuning`, ...).
+theta crate. Moved out of theta-core (now theta-preflop) in refactor phase 1 ([docs/REFACTOR_2026-12.md](../../docs/REFACTOR_2026-12.md));
+theta-preflop re-exports the modules under their old paths (`theta_preflop::tuning`, ...).
 
 | Module | What |
 |---|---|

@@ -5,7 +5,7 @@ position and spot, and his tendencies after the flop, by street. theta uses mode
 solve (locked, or with *trust the read*), locked onto one player of a postflop solve (*play as model*), and in
 postflop reports against a model. Task guide: [USAGE.md §19](../USAGE.md#19-player-models). Code:
 `crates/theta-api/src/models/` (profiles, VAULT, preflop), `crates/theta-api/src/postflop/model.rs` (play as model),
-`crates/theta-core/src/nash/rnr.rs` (preflop trust the read), `crates/theta-postflop/src/model_lock.rs` (locking every
+`crates/theta-preflop/src/nash/rnr.rs` (preflop trust the read), `crates/theta-postflop/src/model_lock.rs` (locking every
 decision of a player), GUI `crates/theta-server/web/app/js/models.js`.
 
 The behaviour follows GTOpen's player models, evidence labels and "Play as model" (github.com/MatthewPDingle/GTOpen,
@@ -182,7 +182,7 @@ spot, the entry used (`model_position`, `model_spot`), `targets` with evidence a
 ## Trust the read before the flop
 
 Restricted Nash response (Johanson, Zinkevich & Bowling 2007), after GTOpen's preflop hero mode, on theta's
-enumerated engine (`theta-core/src/nash/rnr.rs`). Each modelled seat is, for the whole hand, its read with probability
+enumerated engine (`theta-preflop/src/nash/rnr.rs`). Each modelled seat is, for the whole hand, its read with probability
 `trust` and otherwise a **free type** that keeps learning; independently per seat. Nobody else knows which, so the
 tree plays the mixture. At a decision the mixture is the two types weighted by how likely each is to have got there,
 
@@ -195,7 +195,7 @@ opponent's reach (heads-up pots, fold wins, the three-way tables; chip EV and IC
 - The free type learns with the solver's own algorithm (Fictitious Play or CFR+) on its own strategy, step state and
   regrets, from its own continuation values: the bottom-up pass keeps one extra EV slot per ruled seat, the top-down
   pass two extra reach slots (read, free).
-- **Anchors** (tests `trust_one_is_the_locked_solve_and_zero_the_unlocked`, in theta-core and theta-api): trust 1 gives
+- **Anchors** (tests `trust_one_is_the_locked_solve_and_zero_the_unlocked`, in theta-preflop and theta-api): trust 1 gives
   the locked solve's strategies to the last bit with Fictitious Play (the default); trust 0 the unlocked solve's, to
   the last bit, when trust is set on a fresh tree. With CFR+ the free type draws from the random generator of the
   first 25 iterations, so the anchors hold to convergence, not to the bit.

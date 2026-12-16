@@ -33,10 +33,10 @@ it.
     # {"strength":7462}
 
 The preflop engine needs its data files (`3wh.dat`, `2wh.dat`, `abstractions/`, ..), which ship in
-`crates/theta-core/data/` (the seven-card table is generated at build time). The binaries look for them in `crates/theta-core/data/` of the checkout they were built in. If you
+`crates/theta-preflop/data/` (the seven-card table is generated at build time). The binaries look for them in `crates/theta-preflop/data/` of the checkout they were built in. If you
 move the binaries, or the error says `3wh.dat not found (looked in ..)`, set
 `THETA_DATA_DIR=/path/to/data`. (A checkout that was moved or renamed after building has the old
-path compiled in: `cargo clean -p theta-core --release && cargo build --release` fixes it.)
+path compiled in: `cargo clean -p theta-preflop --release && cargo build --release` fixes it.)
 
 ## 2. MCP server
 
@@ -56,7 +56,7 @@ or in a project's `.mcp.json`:
     "theta": {
       "command": "/path/to/theta/target/release/theta-server",
       "args": ["mcp", "--root", "/Users/me/theta"],
-      "env": { "THETA_DATA_DIR": "/path/to/theta/crates/theta-core/data" }
+      "env": { "THETA_DATA_DIR": "/path/to/theta/crates/theta-preflop/data" }
     }
   }
 }

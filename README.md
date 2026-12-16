@@ -98,9 +98,9 @@ available to agents with the same arguments. Guides: [docs/USAGE.md](docs/USAGE.
 
 | Path | What |
 |---|---|
-| `crates/theta-core` | engine: cards, evaluator, ranges, ICM/FGS, trees, Nash and Monte Carlo solvers |
-| `crates/theta-postflop` | heads-up postflop solver (DCFR) |
-| `crates/theta-multiway` | 3-way postflop solver |
+| `crates/theta-cards`, `theta-payout`, `theta-runtime` | foundations: cards, evaluator, ranges, equity; ICM, bounties; tuning, threads, memory |
+| `crates/theta-preflop` | preflop engine: trees, Nash and Monte Carlo solvers, FGS, MTT, equity realization |
+| `crates/theta-postflop` | postflop engine (DCFR) for 2 and 3 players |
 | `crates/theta-upi` | Pio's command language (`theta-upi`) |
 | `crates/theta-api` | every operation as JSON in, JSON out |
 | `crates/theta-cli`, `theta-server` | the `theta` command; the web GUI, HTTP API and MCP server |

@@ -22,7 +22,7 @@ What theta does wrong or lacks. The rest of this section is differences from HRC
   about the node limit of HRC Classic. Its `counts` are HRC's "Tree Statistics", the nodes of
   the tree the engine builds; its `decisions` are the nodes of the preview, of which there can
   be more (`preview_decisions`): see "Operations behind the interface". Run as a job and cancelled, it stops a Future Game
-  Simulation that is under way (`theta_core::fgs::set_stop`) and fails with "the equity
+  Simulation that is under way (`theta_preflop::fgs::set_stop`) and fails with "the equity
   calculation was stopped"; HRC's "Calculating Equity Model" job is cancelled the same way.
   No other operation stops its equity model.
 - **`change_abstraction` and `add_postflop_data`** work on a file and report numbers of
@@ -517,7 +517,7 @@ postflop calculation the port made with it.
   tournament's dates as the query gives them (the hand's own date, read from its text, is shifted
   once in both modes); a hand is logged once, when no parser reads it.
 - **Tracker import of a hand without a date or tournament** (`history/tracker.rs`,
-  `tracker_blank_fixed.rs` in theta-core and theta-api). HRC: the import dies on a hand without a
+  `tracker_blank_fixed.rs` in theta-preflop and theta-api). HRC: the import dies on a hand without a
   date (HEM2 with a time offset, PT4 always) or without a tournament or its dates (HEM2); HRC
   mode returns an error. Now: the hand is imported with those fields empty, as a file import
   does; the import tab, Quick Analyze and Open Hand take it (no date, the tournament grouped by

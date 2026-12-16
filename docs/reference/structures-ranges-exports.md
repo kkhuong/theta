@@ -115,9 +115,9 @@ they are written is not checked.
 
 | What | HRC classes | Where |
 |---|---|---|
-| All-in equity of two or three ranges: frequency of each showdown outcome, each player's equity, and the equity of one hand class against the other ranges | `pk` (`RangeEquityCalculator`), shown by `dN` and `dp` | `theta_core::rangetools`, operation `equity` |
-| Filling a range to a share of hands by a ranking: the slider and the percent field of the range editor | `pK` (`RankedRangeFiller`), `pL`, `aq` | `theta_core::rangetools::RankedFiller`, operation `range` with `fill` |
-| "Pio export": a heads-up pot at the flop as JSON for a postflop solver | `PioexportHandler`, `eL` (`PioExportJob`) | `theta_core::spot`, `theta_library::spot`, operation `pio_export`, `pio_export` of `nash` |
+| All-in equity of two or three ranges: frequency of each showdown outcome, each player's equity, and the equity of one hand class against the other ranges | `pk` (`RangeEquityCalculator`), shown by `dN` and `dp` | `theta_preflop::rangetools`, operation `equity` |
+| Filling a range to a share of hands by a ranking: the slider and the percent field of the range editor | `pK` (`RankedRangeFiller`), `pL`, `aq` | `theta_preflop::rangetools::RankedFiller`, operation `range` with `fill` |
+| "Pio export": a heads-up pot at the flop as JSON for a postflop solver | `PioexportHandler`, `eL` (`PioExportJob`) | `theta_preflop::spot`, `theta_library::spot`, operation `pio_export`, `pio_export` of `nash` |
 
 **Equity.** `theta equity A B [C] [--by-hand]`: `equities` per range, `outcomes` by HRC's labels
 (`12`: the first range's hand is best, the second's is second; `11`: split; three-way `111` to
@@ -174,7 +174,7 @@ gives. `--pio --nash [count] [seed]` takes random hands of the enumerated engine
 exports up to 40 of its nodes (`theta nash --pio-export`), HRC's classes build the hand from the
 settings the port writes for it, solve it as `run.sh` does and export the same nodes from a
 `NashCalculation`: 60 hands over two seeds (3 that the engine gives up on), 186 files identical, 1,529 nodes refused by both, no difference.
-`crates/theta-core/tests/rangetools_fixtures.rs` and `crates/theta-api/tests/pio.rs`
+`crates/theta-preflop/tests/rangetools_fixtures.rs` and `crates/theta-api/tests/pio.rs`
 replay samples. `PioexportHandler` itself does not load without the Eclipse workspace, so the
 harness repeats its two methods line by line on HRC's own classes (node ranges, betting
 states, pot distribution, equity model, Gson); the dialog parts of the range editor (`aq`) are
@@ -193,7 +193,7 @@ with the equities of the first of the pair before the hand, after losing and aft
 The model is the hand's: ICM, ICM with knockout or progressive bounties, MTT ICM; a hand under
 Future Game Simulation is valued with plain ICM (and its bounties), as in HRC, and a chip-EV
 hand has no bubble factors (HRC's message). The diagonal is -1, as HRC stores it.
-`theta_core::bubble` holds the port.
+`theta_preflop::bubble` holds the port.
 
 **JSON export.** `theta json-export hand.hrcz [--out tree.zip]` (operation `json_export`) is HRC's
 "Export to JSON" (`JsonExportDialog`, `ac`, with its job `af`) of a Monte Carlo hand; a viewer

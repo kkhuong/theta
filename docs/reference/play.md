@@ -50,7 +50,7 @@ over the 169 hand classes with Discounted CFR (theta-preflop `play_matrix.rs`, 3
 - Tree: the button opens to 2.5bb (2bb at 25bb or less) or limps or folds; the big blind raises a limp to 3.5bb;
   3-bets to 3x and 4-bets to 2.3x the bet faced; then all-in only. All-in is offered at every raise; a size within
   15% of the stack behind becomes the all-in.
-- Terminal values: a fold is exact; an all-in by the hand classes' all-in equity (theta-core's two-way table, card
+- Terminal values: a fold is exact; an all-in by the hand classes' all-in equity (theta-preflop's two-way table, card
   removal included); a pot that sees the flop with chips behind by equity, except that the player out of position after
   the flop (the big blind) keeps only `1 - d` of its share, `d = 0.10 x min(1, SPR / 6)` (`PREFLOP_DISCOUNT`): a
   simple model of the positional edge in equity realization.
@@ -222,6 +222,6 @@ freezeout (`tournament.rs`). Still chip EV: with two players ICM is linear in ch
   or `seed` from anonymous users (a known seed reveals the deals), and theta's hole cards never in a response before
   showdown (the `state` blob holds both hands and the deck: a public server must keep it server-side or encrypt it).
 - **Licences**: theta is AGPL-3.0-or-later; serving it over a network obliges offering the running version's source to
-  its users (section 13), including changes. The preflop equity table (`crates/theta-core/data`, HRC-derived) ships
+  its users (section 13), including changes. The preflop equity table (`crates/theta-preflop/data`, HRC-derived) ships
   with theta by Kevin's decision; a public site distributing it should state that and check the terms again.
 

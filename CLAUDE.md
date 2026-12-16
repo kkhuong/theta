@@ -12,7 +12,7 @@ The master solver project (README.md). Part of the ~/Code monorepo: commit only 
 - Releases: `scripts/ship.sh < message.txt`, only when Kevin asks. It pushes the `theta/` subtree to the public mirror
   in `release.json` (`mirror-theta` → github.com/kkhuong/theta) and publishes theta's own version file. Never use
   pie-rs's mirror or key.
-- `crates/theta-core/data/` (HRC-derived data) is part of theta and ships with it (Kevin's decision 2026-12-14).
+- `crates/theta-preflop/data/` (HRC-derived data) is part of theta and ships with it (Kevin's decision 2026-12-14).
 - Build and test: `cargo build --release && cargo test --release --workspace` (theta-check needs network for its git
   dependency the first time). Correctness runs may use the `fast-test` profile (`cargo test --profile fast-test
   --workspace`: release optimisation, thin LTO, 16 codegen units; much faster to build); benchmarks and timings always

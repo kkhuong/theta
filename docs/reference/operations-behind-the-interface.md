@@ -34,7 +34,7 @@ script's default, HRC's label as `title` and the page's validation rule in the d
 `add_branch` and `subtree_from` share it.
 
 **MTT stacks.** HRC takes the quantiles of a log-normal distribution from Commons Math, which
-solves `cdf(x) = p` numerically (Brent's method, absolute accuracy 1e-9). `theta_core::mttstacks`
+solves `cdf(x) = p` numerically (Brent's method, absolute accuracy 1e-9). `theta_preflop::mttstacks`
 ports the distribution, `erf` through the regularised gamma function, and the solver, so that
 the same steps are taken.
 

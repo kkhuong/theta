@@ -32,9 +32,9 @@ The programs land in `target/release/` (`.exe` on Windows):
 | `theta-release` | the release tool (`scripts/ship.sh`) |
 
 **Data files.** A normal build carries its tables inside (theta's `3wh.tdat`, `2wh.tdat` and the abstractions'
-`.tdat` files). The programs also look in `THETA_DATA_DIR` and in `crates/theta-core/data` of the source tree they
+`.tdat` files). The programs also look in `THETA_DATA_DIR` and in `crates/theta-preflop/data` of the source tree they
 were built from (theta's `.tdat` first, then HRC's `3wh.dat` / `.dat.br`), so a slim build
-(`--no-default-features`) moved elsewhere needs `THETA_DATA_DIR` pointing at a copy of `crates/theta-core/data`.
+(`--no-default-features`) moved elsewhere needs `THETA_DATA_DIR` pointing at a copy of `crates/theta-preflop/data`.
 
 **CPU-tuned build** (optional, for the machine it is built on): `scripts/build-native.sh` (macOS, Linux, BSD) or
 `powershell -ExecutionPolicy Bypass -File scripts\build-native.ps1` (Windows). It builds `theta`, `theta-upi` and
@@ -97,14 +97,14 @@ copy:
   binary's summary line is missing from the log).
   That tree had no `.cargo/config.toml` yet, so the tests ran with `THETA_COMPAT` unset (fixed mode) instead of HRC
   mode, and `docs/operations.md` and `.githooks/pre-commit` were missing. Every failure is one of those:
-  - HRC-mode tests run in fixed mode (34): theta-core lib (4), `history_fixtures` (2), `mc_fixtures` (5),
+  - HRC-mode tests run in fixed mode (34): theta-preflop lib (4), `history_fixtures` (2), `mc_fixtures` (5),
     `nash_fixtures` (2), `review_fixtures`, theta-library (5), theta-script `context_api_values`, theta-api
     (branch, bunching, json_export, linestats, pio x3, postflop_export, selfplay x2, tracker, viewer,
     `library::tests::libraries_on_disk`), theta-server `refuses_api_requests_addressed_to_unknown_hosts` (asserts
     the compat name is `hrc`).
   - missing files (5): `operations_md_is_up_to_date`, four theta-update `publish` tests (`.githooks/pre-commit`).
   - stale after the rename (1): theta-update `reads_release_json` expected `pie-rs-version.txt` (fixed).
-- **Same bits as macOS.** The same theta-core tests run on the Mac with `THETA_COMPAT=fixed` fail with exactly
+- **Same bits as macOS.** The same theta-preflop tests run on the Mac with `THETA_COMPAT=fixed` fail with exactly
   the same numbers to the last printed digit: MC fixtures (`strategy checksum 441434.4538700781`, `stored values
   -44500894022.73926`, `convergence indicator 2195.990425619763`), DE-ICM over 120 players at other tables
   (`end equity 1.7787269313589473`, which uses the system `exp`: glibc and Apple agree on these arguments), and an
@@ -112,7 +112,7 @@ copy:
   on these paths.
 - The rerun in HRC mode was stopped half-way (the Mac ran out of memory with three streams building; Docker was
   shut down). With the root files now in place, `THETA_COMPAT=hrc scripts/linux-test.sh` is the check to repeat;
-  on the Mac the affected crates pass (theta-core lib 122/122, theta-update, theta-library, theta-script,
+  on the Mac the affected crates pass (theta-preflop lib 122/122, theta-update, theta-library, theta-script,
   theta-save, theta-data all green).
 - x86_64 Linux: compiled by `cargo check` only; Docker would emulate it with QEMU on this Mac (several times
   slower than the arm64 run, which already took about 45 minutes), so it is left to CI (`ubuntu-24.04`).
@@ -123,8 +123,8 @@ copy:
 
 theta has two kinds of parallel code:
 
-- **theta-core (preflop, ICM, FGS, Monte Carlo; from pie-rs)** uses `std::thread::scope`, not rayon. The thread
-  count is `theta_core::resources::threads()` (the call's `threads`, else `THETA_THREADS`, else
+- **theta-preflop (preflop, ICM, FGS, Monte Carlo; from pie-rs)** uses `std::thread::scope`, not rayon. The thread
+  count is `theta_preflop::resources::threads()` (the call's `threads`, else `THETA_THREADS`, else
   `available_parallelism()`). Workers take small batches from an atomic counter (FGS values, `nash.rs` end values,
   `fgs/review`, `theta-data`, and since 2026-12-14 `McSolver::run_parallel`: 1024 deals at a time, all threads
   updating the same regrets without locks, as HRC does), which balances itself across fast and slow cores.
@@ -132,8 +132,8 @@ theta has two kinds of parallel code:
   (`resources::as_worker`), so FGS inside an end valuation, or DE-ICM inside FGS, does not start threads of its own.
 - **theta-postflop (from hiros-rs)** uses rayon: `par_iter_mut` over the flop's turn cards (`solver.rs`, `fast.rs`)
   and `rayon::join` for the two players' results. theta-upi builds its own pool per `go` with `set_threads`
-  threads (default `THETA_THREADS`, else `available_parallelism()`); theta-api and theta-multiway build a pool of
-  `resources::threads()` per solve; other library callers use rayon's global pool (`RAYON_NUM_THREADS`).
+  threads (default `THETA_THREADS`, else `available_parallelism()`); theta-api builds a pool of
+  `resources::threads()` per solve (heads-up and the postflop engine's 3-player mode); other library callers use rayon's global pool (`RAYON_NUM_THREADS`).
 
 What `available_parallelism()` returns:
 
@@ -147,8 +147,8 @@ What `available_parallelism()` returns:
 
 **Apple silicon P/E cores.** An E core of the M3 Pro has lower clocks and much less L2 (4 MB shared by the 6 E cores, 16 MB by the 5 P
 cores: `sysctl hw.perflevel1.l2cachesize`), so it does perhaps half a P core's work on this code (not measured
-here). `theta_core::sysinfo::performance_cores()` reports the P cores.
-Work handed out from a shared counter (theta-core, including Monte Carlo since 2026-12-14) and rayon's work
+here). `theta_preflop::sysinfo::performance_cores()` reports the P cores.
+Work handed out from a shared counter (theta-preflop, including Monte Carlo since 2026-12-14) and rayon's work
 stealing (theta-postflop) use both kinds fully. Before, `McSolver::run_parallel` gave every thread 1/11 of the
 deals; measured on an idle M3 Pro that cost only ~3% (macOS moves threads between P and E cores, so equal shares
 finish within 0.2-0.3 s of each other), not the ~30% estimated earlier. The E cores add about 40-50% to the P cores'
@@ -180,7 +180,7 @@ Monte Carlo throughput (5 threads 9.5-11 s, 11 threads 6.8-7.3 s for 5M deals of
   (`libc`) on every Unix, the system heap (`VirtualAlloc` behind `HeapAlloc` for blocks this size) on Windows, and
   returned when the tree is dropped. Sizes are padded to 16 KiB, a multiple of every supported page size (4 KiB
   x86_64, 16 KiB Apple silicon, 4-64 KiB aarch64 Linux). No allocator behaviour is assumed.
-- **Preflop tables** (`theta_core::native::mapped`, stream W33): the decoded three-way and FGS tables are files in
+- **Preflop tables** (`theta_preflop::native::mapped`, stream W33): the decoded three-way and FGS tables are files in
   theta's cache directory (`~/Library/Caches/theta/tables` on macOS, `$XDG_CACHE_HOME/theta/tables` or
   `~/.cache/theta/tables` on Linux and other Unix, `%LOCALAPPDATA%\theta\cache\tables` on Windows;
   `THETA_TABLE_CACHE_DIR`), mapped read-only with `memmap2`: `mmap` on Unix, `CreateFileMappingW` / `MapViewOfFile`
@@ -194,7 +194,7 @@ Monte Carlo throughput (5 threads 9.5-11 s, 11 threads 6.8-7.3 s for 5M deals of
 
 ### Where threads and memory are set
 
-One setting since 2026-12-14 (`theta_core::resources`; user guide: docs/USAGE.md §15):
+One setting since 2026-12-14 (`theta_preflop::resources`; user guide: docs/USAGE.md §15):
 
 - **Threads**: a call's `threads` (JSON operations, `--threads` in the CLI; the JSON API applies it to the whole
   call, down to FGS and DE-ICM), else `THETA_THREADS`, else every core. A worker thread of a parallel part runs with
@@ -215,7 +215,7 @@ One setting since 2026-12-14 (`theta_core::resources`; user guide: docs/USAGE.md
 
 ### Memory budgeting
 
-**Machine memory, portable:** `theta_core::sysinfo` (2026-12-14): `total_memory()`, `available_memory()`,
+**Machine memory, portable:** `theta_preflop::sysinfo` (2026-12-14): `total_memory()`, `available_memory()`,
 `cores()`, `performance_cores()`, no dependencies, one implementation per OS:
 
 | OS | total | available now |
@@ -232,7 +232,7 @@ cgroup parsers are unit-tested on every OS; the OS calls themselves have not run
 (CI will). theta-server (`system.rs`) and theta-upi (`session.rs`) have their own older copies (macOS through
 `ps` / `vm_stat` subprocesses in theta-server); they can switch to `sysinfo`.
 
-- theta-core predicts the bytes of a preflop tree before building it (`mc/memory.rs`, `McSolver::tree_sizes`,
+- theta-preflop predicts the bytes of a preflop tree before building it (`mc/memory.rs`, `McSolver::tree_sizes`,
   exact to the allocation) and reports HRC's own estimate next to it.
 - theta-postflop reports nodes and bytes at `build_tree` / `estimate_tree` (Pio's formula, `pio_mem.rs`).
 - The process's own use (resident, peak) is read by theta-server and theta-upi: Linux `/proc/self/status`, macOS
@@ -302,7 +302,7 @@ section 9):
   (theta's flat storage, `theta_postflop::arena`), wrapped without a copy: a small flop's peak 2.05 -> 1.03 GB, same
   speed, the same bits as the copied path (`results/layout_2026-12-15`).
 - **Not yet**: big flops (the GPU still keeps the current strategy, 4 bytes per entry, plus reaches and a value row
-  per node), locks, 16-bit storage, separable / marginal bunching, and theta-multiway. wgpu was not used:
+  per node), locks, 16-bit storage, separable / marginal bunching, and the 3-player mode (`multiway`, was theta-multiway). wgpu was not used:
   it would add a large dependency tree for portability the CUDA/Vulkan machines do not need yet (their CPUs have more
   cores).
 - **CUDA / Vulkan (Linux, Windows)**: the same kernels through `wgpu` (Metal, Vulkan, DX12) or CUDA would cover
@@ -315,7 +315,7 @@ pie-rs claimed bit-identical results on every platform. What holds in theta:
 - **No implicit FMA, no reordering.** Rust never contracts `a * b + c` or reassociates float sums (there is no
   fast-math); `mul_add` is always fused, in hardware or in software. So the same code gives the same bits on
   arm64 and x86_64, portable or `target-cpu=native`, as long as the operations are the same.
-- **Transcendental functions.** HRC-derived code (theta-core `jmath.rs`) uses fdlibm algorithms: `exp` and `pow`
+- **Transcendental functions.** HRC-derived code (theta-preflop `jmath.rs`) uses fdlibm algorithms: `exp` and `pow`
   from the `libm` crate pinned at `=0.2.16`, `ln` ported in place. Those are bit-identical everywhere. But other
   code calls the platform's libm through `f64::exp`, `exp_m1`, `powf`, `ln`, `sin`/`cos`, which can differ in the
   last bit between macOS, glibc, musl, FreeBSD and the MSVC runtime:
@@ -335,7 +335,7 @@ pie-rs claimed bit-identical results on every platform. What holds in theta:
     can in principle depend on thread count and timing. Measured: a small Kh7d2c flop solve gave
     byte-identical output with `set_threads` 1, 4, 11 and 11 again (`results/platform_2026-12-14/NOTES.md`).
     `set_threads 1` is repeatable by construction.
-- **Hash order.** `HashMap` with the default random hasher is used in theta-core (18 places); where its
+- **Hash order.** `HashMap` with the default random hasher is used in theta-preflop (18 places); where its
   iteration order reaches output or float sums, two runs can differ. Not seen in tests.
 
 ## Possible improvements (not done tonight)
@@ -355,7 +355,7 @@ pie-rs claimed bit-identical results on every platform. What holds in theta:
    `#[target_feature(enable = "fma,avx2")]` copies of the hot postflop loop). The baseline build calls libc
    `fmaf` for every `mul_add`. The results are the same either way.
 4. ~~mimalloc in theta-upi~~ (done: `crates/theta-upi/src/main.rs`).
-5. ~~One `THETA_THREADS` / `THETA_MEMORY_MB` setting~~ (done 2026-12-14: `theta_core::resources`, table above).
+5. ~~One `THETA_THREADS` / `THETA_MEMORY_MB` setting~~ (done 2026-12-14: `theta_preflop::resources`, table above).
 6. **Metal** for the postflop DCFR loops: prototype done (GPU section, 2026-12-14); next: flop trees (reaches per
    depth), a threadgroup-parallel showdown, and an opt-in path in theta-api checked by theta-check.
 7. **Linux huge pages for big postflop trees.** `madvise(MADV_HUGEPAGE)` on the regret and strategy arrays (or
@@ -386,7 +386,7 @@ Found by the platform stream; the fixes belong to the streams that own the files
 3. ~~No mimalloc in theta-upi~~ (done).
 4. **System libm in hot or result-relevant code**: `theta-postflop/src/solver.rs` `powf` (engine stream),
    `theta-api/src/gui/mttstacks.rs` `ln`/`sin`/`cos` (api stream). See "Floating point". `mtt_de.rs` is
-   theta-core (platform stream) and left as is for speed (Possible improvements, 1).
+   theta-preflop (platform stream) and left as is for speed (Possible improvements, 1).
 5. **Root files** (main session, done 2026-12-14 04:10): `.cargo/config.toml` with `THETA_COMPAT = "hrc"` was
    missing, so 34 HRC-fixture tests failed on every platform; `docs/operations.md` (1 test) and
    `.githooks/pre-commit` (4 theta-update tests) were missing.

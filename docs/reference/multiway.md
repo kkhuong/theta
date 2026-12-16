@@ -1,22 +1,28 @@
-# theta-multiway
+# Multiway postflop (theta-postflop's 3-player mode)
 
-Exact-cards multiway postflop solver: 3 players (2 and 4 work too; 4-way ICM only for small ranges), any street
+Exact-cards multiway postflop solving: 3 players (2 and 4 work too; 4-way ICM only for small ranges), any street
 (flop, turn or river), unequal stacks with side pots, rake, live bet caps (Washington), and every
-tournament payoff theta-core has: chip EV, ICM, MTT ICM, satellites, FGS, knockout and progressive bounties.
+tournament payoff theta-preflop has: chip EV, ICM, MTT ICM, satellites, FGS, knockout and progressive bounties.
 
 No card abstraction: every combo of every player is its own hand, card removal between all players is
 exact (including the folded players' cards). Suit-isomorphic turn and river cards are solved once.
 
+This was the crate `theta-multiway` until refactor phase 2 (2026-12-16, docs/REFACTOR_2026-12.md); it is now the
+3-player mode of the one postflop engine, `theta_postflop::multiway`, on the engine's arena storage (node bodies,
+action and child lists in the tree's node arena, regrets and strategy sums as arena rows). The operation's
+arguments and results did not change.
+
 ## Use
 
-    cargo run --release -p theta-multiway --example solve -- spot.json      # or JSON text, or - for stdin
+    theta --json call postflop_solve_multiway @spot.json      # CLI (also HTTP and MCP: the operation postflop_solve_multiway)
 
-From Rust: `theta_multiway::solve(args: serde_json::Value) -> Result<Value, String>`, and
-`theta_multiway::schema()` for the JSON Schema of the arguments (MCP / HTTP tool definitions). theta-api exposes it as
-the operation `postflop_solve_multiway` (CLI `theta --json call postflop_solve_multiway @spot.json`, HTTP, MCP;
-`docs/USAGE.md` section 10). Lower level: `json::parse` (arguments ->
-tree config, ranges, payoff model), `Game::new` / `iterate` / `mccfr` / `exploitability` / `lock` / `unlock` /
-`node_ev`, `solver::estimate`.
+`docs/USAGE.md` section 10 has the task guide. From Rust: `theta_api::postflop::multiway::solve(args:
+serde_json::Value) -> Result<Value, String>` (the operation's JSON) and `schema()` for the JSON Schema of the
+arguments; `theta_api::postflop::multiway::parse` (arguments -> tree config, ranges, payoff model). The engine
+itself, without JSON: `theta_postflop::multiway::Game::new` / `iterate` / `mccfr` / `exploitability` / `lock` /
+`unlock` / `node_ev`, `solver::estimate`, `run::run` (the solve loop), `save`; the hand-end valuation is an
+`payoff::EndValue` (theta-api passes theta-preflop's `Valuation`). Tests: `crates/theta-api/tests/multiway_*.rs`;
+the showdown evaluators' timing: `cargo run --release -p theta-api --example multiway_bench_eval -- spot.json`.
 
 ## Input (JSON)
 
@@ -39,7 +45,7 @@ tree config, ranges, payoff model), `Game::new` / `iterate` / `mccfr` / `exploit
   "allin_threshold": 0.0,                 // a size leaving < this x pot behind becomes all-in
   "round_to": 1,                          // bet totals are rounded to this many chips (default 1)
   "caps": {"max_bet": 300, "max_bet_total": null, "max_raises_per_street": 3,
-           "bet_increment": 1, "min_bet": null},          // live caps (theta-core tree/caps.rs)
+           "bet_increment": 1, "min_bet": null},          // live caps (theta-preflop tree/caps.rs)
   "rake": {"fraction": 0.10, "cap": 5},   // or equity.rake with chip_ev
   "equity": {"model": "chip_ev"},         // identical to the `nash` operation's `equity`:
   //  {"model": "icm", "payouts": [50, 30, 20], "bounty": {"type": "knockout", "amount": 10}}
@@ -68,7 +74,7 @@ tree config, ranges, payoff model), `Game::new` / `iterate` / `mccfr` / `exploit
 }
 ```
 
-Amounts are chips; internally hundredths of a chip (as theta-core). Bounty lists and `others` are in
+Amounts are chips; internally hundredths of a chip (as theta-preflop). Bounty lists and `others` are in
 table order: the players in the hand (action order), then `others`, unless `table_stacks` + `seat`.
 
 ## Node locking
@@ -190,7 +196,7 @@ benchmarked against it:
   (`results/engine2_2026-12-14.md`), so it is an option, not the default.
 
 **Multiplayer CFR has no Nash guarantee.** Average strategies of CFR in a 3-player game converge to a
-coarse correlated equilibrium, not necessarily to a Nash equilibrium. theta-multiway therefore measures
+coarse correlated equilibrium, not necessarily to a Nash equilibrium. theta therefore measures
 and reports, for each player, the exact best-response gain against the other players' average
 strategies (a test checks that installing that best response really earns the gain). In practice the
 gains fall to a fraction of a percent of the pot on realistic spots, but small spots can plateau
@@ -231,9 +237,9 @@ O(n^3) if done directly. Exact faster paths (`src/showdown.rs`, all tested again
   O(n^3) per hand, small ranges only.
 
 **Payoffs** (`src/payoff.rs`): for each terminal (investments, folds) and each weak order of the hands
-still in, the pots are distributed exactly as theta-core's `betting::end_state` (uncalled bet returned
+still in, the pots are distributed exactly as theta-preflop's `betting::end_state` (uncalled bet returned
 first, side pots by investment, odd chip to the smallest investment among tied winners, `busted_by` for
-bounties), then valued by theta-core's `Valuation::end` (ICM, MTT ICM, FGS, KO, PKO), each distinct
+bounties), then valued by theta-preflop's `Valuation::end` (ICM, MTT ICM, FGS, KO, PKO), each distinct
 end state once.
 
 ## Bunching
@@ -252,7 +258,7 @@ interface takes it through `solve_with(args, Some(&|g| ...))` (theta-api). MCCFR
 
 - The starting pot is one pot contested by everyone in the hand (no preflop side pots).
 - Rake: each pot (main, side) is raked at `fraction`, with the per-hand cap shared, i.e. about
-  `fraction x` the whole contested pot up to the cap (as theta-core). A postflop pot is always raked,
+  `fraction x` the whole contested pot up to the cap (as theta-preflop). A postflop pot is always raked,
   uncontested too (no-flop-no-drop is moot after a flop). Uncalled chips are returned before raking.
 - Any raise reopens the betting, including an all-in for less than a full raise.
 - A bet or raise is capped at what the deepest opponent still in can put in (larger is the same game).
