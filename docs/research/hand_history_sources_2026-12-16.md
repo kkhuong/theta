@@ -21,16 +21,6 @@ bunching with real folding ranges, and tests of theta-history at scale. Nothing 
       player models.
 - [ ] Decide the volume and price; Kevin pays (Claude does not buy).
 
-## Risk
-
-Datamined hands (hands you were not dealt into) break most poker sites' terms; the risk is to accounts on those
-sites, highest when used in-game (HUDs), lower for offline study and model training. In New Jersey, using observed
-hand histories can also count as a breach of state gaming rules (Kevin is not in NJ). Use for theta stays study-only
-(Kevin's standing rule: no real-money bot use, no live overlays).
-Sources: [PokerListings](https://www.pokerlistings.com/blog/five-rules-of-safe-mining-usage-in-poker),
-[pokerfuse](https://pokerfuse.com/news/poker-room-news/bulk-purchase-hand-histories-briefly-available-for-partypoker-nj-16-05/),
-[Wikipedia: Hand history](https://en.wikipedia.org/wiki/Hand_history).
-
 ## Free baseline: the PHH dataset
 
 University of Toronto, [Zenodo v3 (2025-09-16)](https://zenodo.org/doi/10.5281/zenodo.10796885),
