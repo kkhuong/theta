@@ -77,7 +77,7 @@ fn post(addr: SocketAddr, path: &str, body: &Value) -> Reply {
     send(addr, "POST", path, &[("Content-Type", "application/json")], body.to_string().as_bytes())
 }
 
-/// Resolves the module path `spec` imported by the module at `from` ("/studio/js/app.js").
+/// Resolves the module path `spec` imported by the module at `from` ("/app/js/main.js").
 fn resolve(from: &str, spec: &str) -> String {
     let mut parts: Vec<&str> = from.split('/').filter(|p| !p.is_empty()).collect();
     parts.pop();
@@ -93,26 +93,59 @@ fn resolve(from: &str, spec: &str) -> String {
     format!("/{}", parts.join("/"))
 }
 
+/// The module paths a script imports: `import .. from './x.js'`, `} from './x.js'`,
+/// `export { .. } from './x.js'` and `import('./x.js')` (the pages load lazily).
+fn imports_of(script: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    for line in script.lines() {
+        let line = line.trim();
+        if let Some((_, rest)) = line.split_once(" from '") {
+            if line.starts_with("import ") || line.starts_with("} from ") || line.starts_with("export ") {
+                found.push(rest.split('\'').next().unwrap().to_string());
+            }
+        }
+        let mut rest = line;
+        while let Some(at) = rest.find("import('./") {
+            let tail = &rest[at + "import('".len()..];
+            let spec = tail.split('\'').next().unwrap();
+            if spec.ends_with(".js") {
+                found.push(spec.to_string());
+            }
+            rest = tail;
+        }
+    }
+    found
+}
+
 #[test]
-fn serves_studio_and_every_module_it_imports() {
+fn serves_the_app_and_every_module_it_imports() {
     let server = start();
     let addr = server.addr();
 
-    let page = get(addr, "/studio/");
+    let page = get(addr, "/app/");
     assert_eq!(page.status, 200);
     assert_eq!(page.header("Content-Type"), Some("text/html; charset=utf-8"));
     assert!(page.text().starts_with("<!doctype html>"));
-    assert!(page.text().contains("studio.css") && page.text().contains("js/app.js"));
-    assert_eq!(get(addr, "/studio/index.html").body, page.body);
-    assert_eq!(get(addr, "/studio/studio.css").status, 200);
-    assert_eq!(get(addr, "/studio/js/theme.js").status, 200);
-    // The classic page loads the script that sends a browser to the interface it chose.
-    assert!(get(addr, "/").text().contains("js/ui-choice.js"));
-    assert_eq!(get(addr, "/js/ui-choice.js").header("Content-Type"), Some("text/javascript; charset=utf-8"));
+    assert!(page.header("Content-Security-Policy").is_some());
+    assert_eq!(get(addr, "/app/index.html").body, page.body);
     assert_eq!(get(addr, "/no-such-dir/").status, 404);
 
-    // Every module reachable from app.js, including the shared ones of the classic interface.
-    let mut todo = vec!["/studio/js/app.js".to_string()];
+    // Every stylesheet and classic script the page links, and the favicon.
+    for piece in page.text().split(['"', '\'']) {
+        let wanted = if piece.ends_with(".css") || piece.ends_with(".js") || piece.ends_with(".svg") { resolve("/app/index.html", piece) } else { continue };
+        let reply = get(addr, &wanted);
+        assert_eq!(reply.status, 200, "{wanted}");
+        let expected = match wanted.rsplit('.').next().unwrap() {
+            "css" => "text/css; charset=utf-8",
+            "js" => "text/javascript; charset=utf-8",
+            _ => "image/svg+xml",
+        };
+        assert_eq!(reply.header("Content-Type"), Some(expected), "{wanted}");
+        assert!(!reply.body.is_empty(), "{wanted}");
+    }
+
+    // Every module reachable from main.js, the pages it loads lazily included.
+    let mut todo = vec!["/app/js/main.js".to_string()];
     let mut seen = std::collections::BTreeSet::new();
     while let Some(path) = todo.pop() {
         if !seen.insert(path.clone()) {
@@ -121,18 +154,15 @@ fn serves_studio_and_every_module_it_imports() {
         let reply = get(addr, &path);
         assert_eq!(reply.status, 200, "{path}");
         assert_eq!(reply.header("Content-Type"), Some("text/javascript; charset=utf-8"), "{path}");
-        for line in reply.text().lines() {
-            let line = line.trim();
-            let Some((_, rest)) = line.split_once(" from '") else { continue };
-            if !(line.starts_with("import ") || line.starts_with("} from ")) {
-                continue;
-            }
-            let spec = rest.split('\'').next().unwrap();
-            todo.push(resolve(&path, spec));
+        for spec in imports_of(reply.text()) {
+            todo.push(resolve(&path, &spec));
         }
     }
-    assert!(seen.len() > 12, "app.js reaches the Studio modules: {seen:?}");
-    assert!(seen.contains("/js/api.js"), "Studio shares the API module");
+    assert!(seen.len() > 40, "main.js reaches the app's modules: {seen:?}");
+    for page in ["preflop", "postflop", "editor", "play", "myhands", "models", "tools", "library", "importer", "help", "api"] {
+        assert!(seen.contains(&format!("/app/js/{page}.js")), "{page}.js is reached: {seen:?}");
+    }
+    assert!(seen.iter().all(|p| p.starts_with("/app/js/")), "the app uses only its own modules: {seen:?}");
 }
 
 #[test]
@@ -140,44 +170,36 @@ fn serves_the_gui() {
     let server = start();
     let addr = server.addr();
 
-    let page = get(addr, "/");
-    assert_eq!(page.status, 200);
-    assert_eq!(page.header("Content-Type"), Some("text/html; charset=utf-8"));
-    assert!(page.text().starts_with("<!doctype html>"));
-    assert!(page.header("Content-Security-Policy").is_some());
-
-    // Every script and stylesheet the page refers to is served, with a type browsers accept for it.
-    let mut wanted = vec!["/style.css".to_string(), "/js/main.js".to_string(), "/favicon.svg".to_string()];
-    let main = get(addr, "/js/main.js");
-    for line in main.text().lines().filter(|l| l.starts_with("import ")) {
-        let file = line.split('\'').nth(1).expect("import path").trim_start_matches("./");
-        wanted.push(format!("/js/{file}"));
-    }
-    assert!(wanted.len() > 5, "main.js imports the other modules");
-    for path in &wanted {
+    // "/" is the app; the pages of the interfaces it replaced lead to the matching page of the app.
+    for (path, to) in [
+        ("/", "/app/"),
+        ("/index.html", "/app/"),
+        ("/?classic", "/app/"),
+        ("/app", "/app/"),
+        ("/studio/", "/app/#/preflop"),
+        ("/studio/index.html", "/app/#/preflop"),
+        ("/lab/", "/app/"),
+        ("/postflop/", "/app/#/postflop"),
+    ] {
         let reply = get(addr, path);
-        assert_eq!(reply.status, 200, "{path}");
-        let expected = match path.rsplit('.').next().unwrap() {
-            "css" => "text/css; charset=utf-8",
-            "js" => "text/javascript; charset=utf-8",
-            "svg" => "image/svg+xml",
-            other => panic!("unexpected extension {other}"),
-        };
-        assert_eq!(reply.header("Content-Type"), Some(expected), "{path}");
-        assert!(!reply.body.is_empty(), "{path}");
+        assert_eq!(reply.status, 302, "{path}");
+        assert_eq!(reply.header("Location"), Some(to), "{path}");
     }
-
-    assert_eq!(get(addr, "/index.html").body, page.body);
-    assert_eq!(get(addr, "/?tab=1").status, 200);
     let head = send(addr, "HEAD", "/", &[], b"");
-    assert_eq!(head.status, 200);
+    assert_eq!(head.status, 302);
     assert!(head.body.is_empty());
+    assert_eq!(send(addr, "POST", "/", &[], b"").status, 405);
+
+    // The older interfaces' files are gone.
+    for path in ["/js/main.js", "/js/api.js", "/style.css", "/js/ui-choice.js"] {
+        assert_eq!(get(addr, path).status, 404, "{path}");
+    }
+    assert_eq!(get(addr, "/favicon.svg").header("Content-Type"), Some("image/svg+xml"));
 
     let missing = get(addr, "/no-such-file.js");
     assert_eq!(missing.status, 404);
     assert!(missing.json()["error"].is_string());
     assert_eq!(get(addr, "/../Cargo.toml").status, 404);
-    assert_eq!(send(addr, "POST", "/", &[], b"").status, 405);
 }
 
 #[test]
@@ -729,7 +751,7 @@ fn a_connection_serves_several_requests() {
         assert_eq!(status, 200);
         assert_eq!(serde_json::from_slice::<Value>(&reply).unwrap()["result"]["notation"], range);
     }
-    write!(stream, "GET /style.css HTTP/1.1\r\nHost: {addr}\r\n\r\n").unwrap();
+    write!(stream, "GET /app/app.css HTTP/1.1\r\nHost: {addr}\r\n\r\n").unwrap();
     assert_eq!(read_one(&mut stream).0, 200);
 }
 
@@ -748,7 +770,7 @@ fn simultaneous_connections_are_all_served() {
                         go.wait();
                         let mut stream = connect(addr);
                         stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
-                        write!(stream, "GET /js/main.js HTTP/1.1\r\nHost: {addr}\r\n\r\n").unwrap();
+                        write!(stream, "GET /app/js/main.js HTTP/1.1\r\nHost: {addr}\r\n\r\n").unwrap();
                         let status = read_one(&mut stream).0;
                         // Returned still open, so the connections of a round overlap.
                         (status, stream)
@@ -788,9 +810,9 @@ fn malformed_and_unsupported_requests() {
     long.extend(b"\r\n\r\n");
     assert_eq!(raw(addr, &long), "HTTP/1.1 431 Request Header Fields Too Large");
     // HTTP/1.0 gets its reply and the connection is closed without being asked.
-    assert_eq!(raw(addr, b"GET /style.css HTTP/1.0\r\n\r\n"), "HTTP/1.1 200 OK");
+    assert_eq!(raw(addr, b"GET /app/app.css HTTP/1.0\r\n\r\n"), "HTTP/1.1 200 OK");
     // The server is none the worse for any of it.
-    assert_eq!(get(addr, "/").status, 200);
+    assert_eq!(get(addr, "/app/").status, 200);
 }
 
 /// curl announces larger bodies with `Expect: 100-continue` and waits for the go-ahead.
@@ -903,7 +925,7 @@ fn refuses_api_requests_addressed_to_unknown_hosts() {
 
     // The page itself holds nothing private and is served under any name, so that the
     // refusal of its first API request can say what to do.
-    assert_eq!(send_to_host(addr, "GET", "/", Some(&evil), &[], b"").status, 200);
+    assert_eq!(send_to_host(addr, "GET", "/app/", Some(&evil), &[], b"").status, 200);
     let _ = std::fs::remove_dir_all(&dir);
 }
 

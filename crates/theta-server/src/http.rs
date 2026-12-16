@@ -59,153 +59,74 @@ macro_rules! asset {
     };
 }
 
-/// The GUI. `tests::every_web_file_is_embedded` fails if a file in `web/` is missing here.
+/// The GUI: the theta app (web/app/). `tests::every_web_file_is_embedded` fails if a file in
+/// `web/` is missing here.
 static ASSETS: &[Asset] = &[
-    asset!("index.html", "text/html; charset=utf-8"),
     asset!("favicon.svg", "image/svg+xml"),
-    asset!("handmenu.css", "text/css; charset=utf-8"),
-    asset!("style.css", "text/css; charset=utf-8"),
-    asset!("tools.css", "text/css; charset=utf-8"),
-    asset!("layout.css", "text/css; charset=utf-8"),
-    asset!("js/README.md", "text/markdown; charset=utf-8"),
-    asset!("js/api.js", "text/javascript; charset=utf-8"),
-    asset!("js/commands.js", "text/javascript; charset=utf-8"),
-    asset!("js/detail.js", "text/javascript; charset=utf-8"),
-    asset!("js/desktop.js", "text/javascript; charset=utf-8"),
-    asset!("js/dom.js", "text/javascript; charset=utf-8"),
-    asset!("js/files.js", "text/javascript; charset=utf-8"),
-    asset!("js/hand.js", "text/javascript; charset=utf-8"),
-    asset!("js/jobs.js", "text/javascript; charset=utf-8"),
-    asset!("js/live.js", "text/javascript; charset=utf-8"),
-    asset!("js/mclive.js", "text/javascript; charset=utf-8"),
-    asset!("js/visible.js", "text/javascript; charset=utf-8"),
-    asset!("js/main.js", "text/javascript; charset=utf-8"),
-    asset!("js/rangeview.js", "text/javascript; charset=utf-8"),
-    asset!("js/memory.js", "text/javascript; charset=utf-8"),
-    asset!("js/shell.js", "text/javascript; charset=utf-8"),
-    asset!("js/state.js", "text/javascript; charset=utf-8"),
-    asset!("js/update.js", "text/javascript; charset=utf-8"),
-    asset!("update.css", "text/css; charset=utf-8"),
-    asset!("js/views/hand-editor.js", "text/javascript; charset=utf-8"),
-    asset!("js/views/hand-dock.js", "text/javascript; charset=utf-8"),
-    asset!("js/views/hand-branch.js", "text/javascript; charset=utf-8"),
-    asset!("js/views/hand-exports.js", "text/javascript; charset=utf-8"),
-    asset!("js/views/hand-postflop.js", "text/javascript; charset=utf-8"),
-    asset!("js/views/hm-common.js", "text/javascript; charset=utf-8"),
-    asset!("js/views/node-details.js", "text/javascript; charset=utf-8"),
-    asset!("js/views/viewer.js", "text/javascript; charset=utf-8"),
-    asset!("js/views/hand-graph.js", "text/javascript; charset=utf-8"),
-    asset!("js/views/hand-history.js", "text/javascript; charset=utf-8"),
-    asset!("js/views/hand-panels.js", "text/javascript; charset=utf-8"),
-    asset!("js/views/hand-range.js", "text/javascript; charset=utf-8"),
-    asset!("js/views/hand-tree.js", "text/javascript; charset=utf-8"),
-    asset!("js/views/help.js", "text/javascript; charset=utf-8"),
-    asset!("js/views/home.js", "text/javascript; charset=utf-8"),
-    asset!("js/views/node-commands.js", "text/javascript; charset=utf-8"),
-    asset!("js/views/node-menu.js", "text/javascript; charset=utf-8"),
-    asset!("js/views/range-editor.js", "text/javascript; charset=utf-8"),
-    asset!("js/views/import.js", "text/javascript; charset=utf-8"),
-    asset!("js/views/library-manager.js", "text/javascript; charset=utf-8"),
-    asset!("js/views/preferences.js", "text/javascript; charset=utf-8"),
-    asset!("js/views/run-dialog.js", "text/javascript; charset=utf-8"),
-    asset!("js/views/tool-bubble.js", "text/javascript; charset=utf-8"),
-    asset!("js/views/tool-console.js", "text/javascript; charset=utf-8"),
-    asset!("js/views/tool-icm.js", "text/javascript; charset=utf-8"),
-    asset!("js/views/tool-ranges.js", "text/javascript; charset=utf-8"),
-    asset!("js/views/tools.js", "text/javascript; charset=utf-8"),
-    asset!("js/views/tracker-import.js", "text/javascript; charset=utf-8"),
-    asset!("js/views/wizard-basic.js", "text/javascript; charset=utf-8"),
-    asset!("js/views/wizard-betting.js", "text/javascript; charset=utf-8"),
-    asset!("js/views/wizard-mtt.js", "text/javascript; charset=utf-8"),
-    asset!("js/views/wizard-settings.js", "text/javascript; charset=utf-8"),
-    asset!("js/views/wizard.js", "text/javascript; charset=utf-8"),
-    asset!("js/widgets/cards.js", "text/javascript; charset=utf-8"),
-    asset!("js/widgets/chart.js", "text/javascript; charset=utf-8"),
-    asset!("js/widgets/filepicker.js", "text/javascript; charset=utf-8"),
-    asset!("js/widgets/grid.js", "text/javascript; charset=utf-8"),
-    asset!("js/widgets/gridcanvas.js", "text/javascript; charset=utf-8"),
-    asset!("js/widgets/menu.js", "text/javascript; charset=utf-8"),
-    asset!("js/widgets/modal.js", "text/javascript; charset=utf-8"),
-    asset!("js/widgets/schema-form.js", "text/javascript; charset=utf-8"),
-    asset!("js/widgets/tabs.js", "text/javascript; charset=utf-8"),
-    asset!("js/widgets/toast.js", "text/javascript; charset=utf-8"),
-    asset!("js/widgets/rangewarn.js", "text/javascript; charset=utf-8"),
-    asset!("js/widgets/tree.js", "text/javascript; charset=utf-8"),
-    asset!("js/workspace.js", "text/javascript; charset=utf-8"),
-    // theta Studio, the second interface (web/studio/), and the choice between the two.
-    asset!("studio/index.html", "text/html; charset=utf-8"),
-    asset!("studio/studio.css", "text/css; charset=utf-8"),
-    asset!("studio/js/theme.js", "text/javascript; charset=utf-8"),
-    asset!("studio/js/app.js", "text/javascript; charset=utf-8"),
-    asset!("studio/js/cash.js", "text/javascript; charset=utf-8"),
-    asset!("studio/js/files.js", "text/javascript; charset=utf-8"),
-    asset!("studio/js/hgrid.js", "text/javascript; charset=utf-8"),
-    asset!("studio/js/icm.js", "text/javascript; charset=utf-8"),
-    asset!("studio/js/learn.js", "text/javascript; charset=utf-8"),
-    asset!("studio/js/ranges.js", "text/javascript; charset=utf-8"),
-    asset!("studio/js/recent.js", "text/javascript; charset=utf-8"),
-    asset!("studio/js/results.js", "text/javascript; charset=utf-8"),
-    asset!("studio/js/review.js", "text/javascript; charset=utf-8"),
-    asset!("studio/js/solve.js", "text/javascript; charset=utf-8"),
-    asset!("studio/js/spot.js", "text/javascript; charset=utf-8"),
-    asset!("studio/js/ui.js", "text/javascript; charset=utf-8"),
-    // theta Lab, the third interface (web/lab/), built on Studio's modules.
-    asset!("lab/index.html", "text/html; charset=utf-8"),
-    asset!("lab/lab.css", "text/css; charset=utf-8"),
-    asset!("lab/js/app.js", "text/javascript; charset=utf-8"),
-    asset!("lab/js/board.js", "text/javascript; charset=utf-8"),
-    asset!("lab/js/dynamic.js", "text/javascript; charset=utf-8"),
-    asset!("lab/js/dynamicui.js", "text/javascript; charset=utf-8"),
-    asset!("lab/js/library.js", "text/javascript; charset=utf-8"),
-    asset!("lab/js/plan.js", "text/javascript; charset=utf-8"),
-    asset!("lab/js/icons.js", "text/javascript; charset=utf-8"),
-    asset!("lab/js/viewer.js", "text/javascript; charset=utf-8"),
-    asset!("js/ui-choice.js", "text/javascript; charset=utf-8"),
-    // theta app, the default interface (web/app/): preflop and postflop study, range editor.
     asset!("app/index.html", "text/html; charset=utf-8"),
     asset!("app/app.css", "text/css; charset=utf-8"),
-    asset!("app/browser.css", "text/css; charset=utf-8"),
-    asset!("app/handtools.css", "text/css; charset=utf-8"),
-    asset!("app/setup.css", "text/css; charset=utf-8"),
-    asset!("app/tools.css", "text/css; charset=utf-8"),
-    asset!("app/shell.css", "text/css; charset=utf-8"),
+    asset!("app/js/about.js", "text/javascript; charset=utf-8"),
     asset!("app/js/actions.js", "text/javascript; charset=utf-8"),
     asset!("app/js/api.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/apiconsole.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/ask.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/boardtext.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/boardview.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/branches.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/bubble.js", "text/javascript; charset=utf-8"),
     asset!("app/js/cash.js", "text/javascript; charset=utf-8"),
     asset!("app/js/editor.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/equitytool.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/exploit.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/exports.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/filebrowser.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/files.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/gridpng.js", "text/javascript; charset=utf-8"),
     asset!("app/js/hand.js", "text/javascript; charset=utf-8"),
     asset!("app/js/handdata.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/handkit.js", "text/javascript; charset=utf-8"),
     asset!("app/js/handtools.js", "text/javascript; charset=utf-8"),
-    asset!("app/js/importer.js", "text/javascript; charset=utf-8"),
-    asset!("app/js/library.js", "text/javascript; charset=utf-8"),
-    asset!("app/js/menu.js", "text/javascript; charset=utf-8"),
-    asset!("app/js/settings.js", "text/javascript; charset=utf-8"),
-    asset!("app/js/tools.js", "text/javascript; charset=utf-8"),
-    asset!("app/js/solve.js", "text/javascript; charset=utf-8"),
-    asset!("app/js/spot.js", "text/javascript; charset=utf-8"),
-    asset!("app/js/spotform.js", "text/javascript; charset=utf-8"),
-    asset!("app/js/theme.js", "text/javascript; charset=utf-8"),
-    asset!("app/js/exploit.js", "text/javascript; charset=utf-8"),
-    asset!("app/js/files.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/heat.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/help.js", "text/javascript; charset=utf-8"),
     asset!("app/js/home.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/icm.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/importer.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/libmanager.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/library.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/linechart.js", "text/javascript; charset=utf-8"),
     asset!("app/js/main.js", "text/javascript; charset=utf-8"),
-    asset!("app/js/myhands.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/menu.js", "text/javascript; charset=utf-8"),
     asset!("app/js/models.js", "text/javascript; charset=utf-8"),
-    asset!("app/js/postflop.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/mttstacks.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/myhands.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/nodecmds.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/pftree.js", "text/javascript; charset=utf-8"),
     asset!("app/js/play.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/plots.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/postflop.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/postflopcalc.js", "text/javascript; charset=utf-8"),
     asset!("app/js/preflop.js", "text/javascript; charset=utf-8"),
     asset!("app/js/range.js", "text/javascript; charset=utf-8"),
     asset!("app/js/rangeviewer.js", "text/javascript; charset=utf-8"),
     asset!("app/js/report.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/samplers.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/settings.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/settingsdialog.js", "text/javascript; charset=utf-8"),
     asset!("app/js/sidebyside.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/solve.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/spot.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/spotform.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/structpick.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/structures.js", "text/javascript; charset=utf-8"),
     asset!("app/js/study.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/theme.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/tools.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/tracker.js", "text/javascript; charset=utf-8"),
     asset!("app/js/trainer.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/treeform.js", "text/javascript; charset=utf-8"),
     asset!("app/js/turncards.js", "text/javascript; charset=utf-8"),
     asset!("app/js/ui.js", "text/javascript; charset=utf-8"),
-    // theta Postflop: heads-up postflop solving (postflop_solve, postflop_node).
-    asset!("postflop/index.html", "text/html; charset=utf-8"),
-    asset!("postflop/postflop.css", "text/css; charset=utf-8"),
-    asset!("postflop/js/postflop.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/update.js", "text/javascript; charset=utf-8"),
 ];
 
 /// How a server is started.
@@ -417,11 +338,13 @@ struct Reply {
     allow: Option<&'static str>,
     /// File name of a `Content-Disposition: attachment` header, for downloads.
     attachment: Option<String>,
+    /// Value of a `Location` header, for redirects.
+    location: Option<&'static str>,
 }
 
 impl Reply {
     fn json(status: u16, value: &Value) -> Reply {
-        Reply { status, content_type: "application/json", body: value.to_string().into_bytes(), allow: None, attachment: None }
+        Reply { status, content_type: "application/json", body: value.to_string().into_bytes(), allow: None, attachment: None, location: None }
     }
 
     fn error(status: u16, message: impl Into<String>) -> Reply {
@@ -430,6 +353,18 @@ impl Reply {
 
     fn method_not_allowed(allow: &'static str) -> Reply {
         Reply { allow: Some(allow), ..Reply::error(405, format!("method not allowed; use {allow}")) }
+    }
+
+    /// 302 to `to` (a path on this server). A browser keeps the address's #fragment.
+    fn redirect(to: &'static str) -> Reply {
+        Reply {
+            status: 302,
+            content_type: "text/plain; charset=utf-8",
+            body: format!("moved to {to}").into_bytes(),
+            allow: None,
+            attachment: None,
+            location: Some(to),
+        }
     }
 }
 
@@ -561,6 +496,7 @@ fn reason(status: u16) -> &'static str {
     match status {
         200 => "OK",
         202 => "Accepted",
+        302 => "Found",
         400 => "Bad Request",
         403 => "Forbidden",
         404 => "Not Found",
@@ -593,6 +529,9 @@ fn send(mut stream: &TcpStream, reply: &Reply, keep_alive: bool, head_only: bool
     .into_bytes();
     if let Some(allow) = reply.allow {
         message.extend_from_slice(format!("Allow: {allow}\r\n").as_bytes());
+    }
+    if let Some(location) = reply.location {
+        message.extend_from_slice(format!("Location: {location}\r\n").as_bytes());
     }
     if let Some(name) = &reply.attachment {
         // The plain name for old clients, the exact one (RFC 5987) for the rest.
@@ -675,7 +614,7 @@ fn route(request: &Request, hosts: &Hosts) -> Reply {
         return match crate::files::handle(&request.method, what, query, &request.body) {
             crate::files::Answer::Json(status, value) => Reply::json(status, &value),
             crate::files::Answer::File(name, body) => {
-                Reply { status: 200, content_type: "application/octet-stream", body, allow: None, attachment: Some(name) }
+                Reply { status: 200, content_type: "application/octet-stream", body, allow: None, attachment: Some(name), location: None }
             }
             crate::files::Answer::MethodNotAllowed(allow) => Reply::method_not_allowed(allow),
         };
@@ -706,7 +645,13 @@ fn route(request: &Request, hosts: &Hosts) -> Reply {
         };
     }
 
-    // A directory's page is its index.html: "/" the classic interface, "/studio/" Studio, "/lab/" Lab.
+    // The GUI is the app (/app/). "/" and the pages of the interfaces it replaced (Classic at "/",
+    // Studio, Lab, the first postflop page) send the browser to the matching page of the app.
+    if let Some(to) = legacy_page(path) {
+        return if reading { Reply::redirect(to) } else { Reply::method_not_allowed("GET, HEAD") };
+    }
+
+    // A directory's page is its index.html ("/app/" the app).
     let index;
     let file = if path.ends_with('/') {
         index = format!("{}index.html", path.trim_start_matches('/'));
@@ -719,8 +664,20 @@ fn route(request: &Request, hosts: &Hosts) -> Reply {
     }
     match ASSETS.iter().find(|asset| asset.path == file) {
         Some(_) if !reading => Reply::method_not_allowed("GET, HEAD"),
-        Some(asset) => Reply { status: 200, content_type: asset.content_type, body: asset.body.to_vec(), allow: None, attachment: None },
+        Some(asset) => Reply { status: 200, content_type: asset.content_type, body: asset.body.to_vec(), allow: None, attachment: None, location: None },
         None => Reply::error(404, format!("nothing at {path}")),
+    }
+}
+
+/// Where a page of the GUI that was removed in December 2026 now is in the app, or "/" -> the app.
+fn legacy_page(path: &str) -> Option<&'static str> {
+    match path {
+        "/" | "/index.html" => Some("/app/"),
+        "/app" => Some("/app/"),
+        _ if path == "/studio" || path.starts_with("/studio/") => Some("/app/#/preflop"),
+        _ if path == "/lab" || path.starts_with("/lab/") => Some("/app/"),
+        _ if path == "/postflop" || path.starts_with("/postflop/") => Some("/app/#/postflop"),
+        _ => None,
     }
 }
 
@@ -740,7 +697,7 @@ fn development_file(file: &str, reading: bool) -> Option<Reply> {
         _ => return None,
     };
     let body = std::fs::read(std::path::Path::new(&dir).join(file)).ok()?;
-    Some(if reading { Reply { status: 200, content_type, body, allow: None, attachment: None } } else { Reply::method_not_allowed("GET, HEAD") })
+    Some(if reading { Reply { status: 200, content_type, body, allow: None, attachment: None, location: None } } else { Reply::method_not_allowed("GET, HEAD") })
 }
 
 /// Operations that run in the background (`theta_api::control`), so that a

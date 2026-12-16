@@ -66,9 +66,9 @@ fn http_solve_as_a_job_then_read_nodes() {
     assert_eq!(status, 400, "{err}");
     send(addr, "POST", "/api/postflop_close", json!({"handle": "http-river"}).to_string().as_bytes());
 
-    // The GUI's page is served.
+    // The first postflop page is now the app's Postflop page.
     let (status, _) = send(addr, "GET", "/postflop/", b"");
-    assert_eq!(status, 200);
+    assert_eq!(status, 302);
 }
 
 #[test]
