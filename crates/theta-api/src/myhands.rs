@@ -10,7 +10,7 @@
 //!   `max_iterations` as the time budget) with ranges assumed from the preflop line (`ranges`:
 //!   top shares by position and pot type, overridable), and the hero's line is followed through the
 //!   tree (each bet mapped to the nearest size; the turn and river cards as dealt). Every hero
-//!   decision is graded with Play's grading (`play::review::grade`: the EV of the best action minus
+//!   decision is graded with Play's grading (`theta_preflop::grade`: the EV of the best action minus
 //!   that of the action taken for the hero's exact combo; an action theta plays at least 10% of the
 //!   time is part of its mix and counts 0). The walk stops where the line leaves the tree.
 //!
@@ -18,7 +18,7 @@
 //! by street, spot and hand class, the hero's stats beside the solve's on the same decisions
 //! (VPIP, PFR, 3-bet, c-bet, fold to a c-bet, ...), the loss by day, and each hand's replay data.
 
-use crate::play::review::grade;
+use theta_preflop::grade::grade;
 use crate::Output;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
@@ -203,7 +203,7 @@ fn preflop(h: &Value) -> Preflop {
 
 pub(crate) fn run(args: &Value) -> Result<Output, String> {
     let a: Args = crate::parse(args)?;
-    let text = crate::history::source(a.text.clone(), a.path.as_deref())?;
+    let text = theta_history::view::source(a.text.clone(), a.path.as_deref())?;
     let imported = crate::call("import_hands", &json!({"text": text}))?.json;
     let hands: Vec<Value> = imported["hands"].as_array().cloned().unwrap_or_default();
     if hands.is_empty() {

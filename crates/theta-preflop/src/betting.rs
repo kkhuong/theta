@@ -455,7 +455,7 @@ impl<'a> Position<'a> {
         Self::build(self.setup, self.state.next_street(), self.actions.clone(), self.last_raise, self.actions.len())
     }
 
-    pub(crate) fn apply(&self, action: Action) -> Position<'a> {
+    pub fn apply(&self, action: Action) -> Position<'a> {
         assert_eq!(Some(action.player as usize), self.actor, "action by a player who is not to act");
         let state = self.state.apply(action);
         let mut actions = self.actions.clone();
@@ -559,7 +559,7 @@ pub struct Rake {
 }
 
 impl Rake {
-    pub(crate) fn take(&self, pot: i64, taken: i64, showdown: bool, actions: &[Action]) -> i64 {
+    pub fn take(&self, pot: i64, taken: i64, showdown: bool, actions: &[Action]) -> i64 {
         if self.fraction <= 0.0 || self.cap - taken <= 0 {
             return 0;
         }

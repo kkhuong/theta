@@ -17,7 +17,7 @@ use crate::jfmt::{fixed, float_to_string, DecimalFormat};
 use crate::units::Unit;
 use theta_preflop::cards::{cards_to_string, CardSet};
 use theta_preflop::hands::{class_name, combos, NUM_CLASSES, NUM_COMBOS};
-use theta_preflop::history::jtext;
+use theta_history::jtext;
 use theta_preflop::jmath;
 use theta_preflop::mc::{Decision, McSolver};
 use theta_preflop::nash::{NodeKind, Solver};

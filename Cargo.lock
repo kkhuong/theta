@@ -965,13 +965,16 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "theta-history",
  "theta-library",
  "theta-pio",
+ "theta-play",
  "theta-postflop",
  "theta-preflop",
  "theta-runtime",
  "theta-save",
  "theta-script",
+ "theta-study",
  "zip",
 ]
 
@@ -1015,10 +1018,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "theta-history"
+version = "0.1.0"
+dependencies = [
+ "regex",
+ "serde",
+ "serde_json",
+ "theta-preflop",
+ "theta-runtime",
+]
+
+[[package]]
 name = "theta-library"
 version = "0.1.0"
 dependencies = [
  "serde_json",
+ "theta-history",
  "theta-preflop",
 ]
 
@@ -1038,6 +1053,19 @@ dependencies = [
  "mimalloc",
  "rayon",
  "theta-postflop",
+]
+
+[[package]]
+name = "theta-play"
+version = "0.1.0"
+dependencies = [
+ "rayon",
+ "serde",
+ "serde_json",
+ "sha2",
+ "theta-postflop",
+ "theta-preflop",
+ "theta-runtime",
 ]
 
 [[package]]
@@ -1066,7 +1094,6 @@ dependencies = [
  "libm",
  "memmap2",
  "rayon",
- "regex",
  "serde",
  "serde_json",
  "sha2",
@@ -1114,6 +1141,18 @@ dependencies = [
  "theta-api",
  "theta-preflop",
  "theta-update",
+]
+
+[[package]]
+name = "theta-study"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "theta-history",
+ "theta-postflop",
+ "theta-preflop",
+ "theta-runtime",
 ]
 
 [[package]]

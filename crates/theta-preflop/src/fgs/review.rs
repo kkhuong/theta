@@ -26,7 +26,6 @@
 use super::{round_half_up, ranking, Calculator, PairTable, ThresholdSolver, TripleTable, N};
 use crate::betting::{ActionKind, HandSetup};
 use crate::hands::class_weight;
-use crate::history::Hand;
 use crate::nash::{icm_value, Bounty};
 use crate::{preflop, preflop3};
 use std::cmp::Ordering;
@@ -806,30 +805,59 @@ fn verdict(eq_diff: f64, settings: &Settings) -> Verdict {
     }
 }
 
+/// What the review reads of an imported hand. theta-history parses the hand (`Hand`) and theta-study
+/// builds this from it (`theta_study::review::review_hand`); the engine does not know hand histories
+/// (refactor phase 4: was `review(&Hand, ..)`). Stacks and blinds are in hundredths of a chip.
+#[derive(Debug, Clone)]
+pub struct ReviewHand {
+    /// The hero's seat, if found.
+    pub hero: Option<usize>,
+    /// The kinds of the hero's preflop actions, in order.
+    pub hero_actions: Vec<ActionKind>,
+    /// Big blind, small blind, ante.
+    pub blinds: [i64; 3],
+    /// The hero's effective stack (`Hand::effective_stack`).
+    pub effective_stack: i64,
+    /// The hero's hole cards (`Seat::cards`; 0 if unknown).
+    pub hero_cards: u64,
+    /// Their hand class (`Seat::hand_class`).
+    pub hero_class: Option<usize>,
+    /// `Hand::is_push_fold` with the settings' `strict`.
+    pub push_fold: bool,
+    /// Every preflop action: (player, kind), in order.
+    pub preflop: Vec<(usize, ActionKind)>,
+    /// Players dealt in.
+    pub players: usize,
+    /// The hand as its history has it (`Hand::setup`), button included.
+    pub setup: HandSetup,
+    /// Stacks in seat order (`Hand::stacks`).
+    pub stacks: Vec<i64>,
+    pub skip_sb: bool,
+}
+
 /// Reviews one hand (`C_bW_.m305_a`).
 ///
 /// `Err` is returned when the three-way equity table (`3wh.dat`) is
 /// missing, and for the hands on which HRC's own review dies with an
 /// exception and leaves the hand unreviewed (see the text of the error).
-pub fn review(hand: &Hand, settings: &Settings) -> Result<Outcome, String> {
+pub fn review(hand: &ReviewHand, settings: &Settings) -> Result<Outcome, String> {
     let skipped = |reason: &str| Ok(Outcome::Skipped(reason.to_string()));
     let Some(hero) = hand.hero else { return skipped("Hero seat not found") };
-    let hero_actions = hand.hero_actions();
+    let hero_actions = &hand.hero_actions;
     if hero_actions.is_empty() {
         return skipped("Hero does not have any decisions in this hand.");
     }
-    let blinds = hand.blinds();
-    if hand.effective_stack() as f64 / blinds[0] as f64 > settings.max_effective_bb {
+    let blinds = hand.blinds;
+    if hand.effective_stack as f64 / blinds[0] as f64 > settings.max_effective_bb {
         return Ok(Outcome::Skipped(format!(
             "Effective stacks are deeper than {:.2}BB",
             settings.max_effective_bb
         )));
     }
-    let hero_seat = &hand.seats[hero];
-    if hero_seat.cards as i64 <= 0 {
+    if hand.hero_cards as i64 <= 0 {
         return skipped("Unknown holecards");
     }
-    if !hand.is_push_fold(settings.strict) {
+    if !hand.push_fold {
         return skipped("Hand action is not push-or-fold.");
     }
     // The players in before the hero, and the hero, in the order they acted.
@@ -837,23 +865,23 @@ pub fn review(hand: &Hand, settings: &Settings) -> Result<Outcome, String> {
     // acts again after him makes the list non-increasing and the review die
     // (below). Outside HRC mode ([`crate::compat`]) the list ends with the
     // hero's first action, the decision that is reviewed.
-    let preflop = hand.street_actions(0);
+    let preflop = &hand.preflop;
     let until = if crate::compat::hrc() {
         preflop.len()
     } else {
-        preflop.iter().position(|a| a.player == hero).map_or(preflop.len(), |p| p + 1)
+        preflop.iter().position(|a| a.0 == hero).map_or(preflop.len(), |p| p + 1)
     };
     let seats: Vec<usize> = preflop[..until]
         .iter()
-        .filter(|a| (a.kind != ActionKind::Fold && a.player < hero) || a.player == hero)
-        .map(|a| a.player)
+        .filter(|a| (a.1 != ActionKind::Fold && a.0 < hero) || a.0 == hero)
+        .map(|a| a.0)
         .collect();
     if seats.len() > 3 {
         return skipped("More than 3 active players");
     }
-    let n = hand.seats.len();
-    let hero_class = hero_seat.hand_class().ok_or("the hero's cards are not two cards (HRC fails on this hand)")?;
-    let played = hero_actions[0].kind != ActionKind::Fold;
+    let n = hand.players;
+    let hero_class = hand.hero_class.ok_or("the hero's cards are not two cards (HRC fails on this hand)")?;
+    let played = hero_actions[0] != ActionKind::Fold;
     if seats.is_empty() || seats == [n - 1] {
         return Ok(Outcome::Reviewed(Review {
             seats,
@@ -869,16 +897,16 @@ pub fn review(hand: &Hand, settings: &Settings) -> Result<Outcome, String> {
     let mut sign = if played { 1.0 } else { -1.0 };
     let (setup, bounty) = if settings.bounty > 0.0 && !crate::compat::hrc() {
         // The hand as its history has it, button included.
-        (hand.setup(), Some(Bounty::Knockout(settings.bounty)))
+        (hand.setup.clone(), Some(Bounty::Knockout(settings.bounty)))
     } else if settings.bounty > 0.0 {
         // HRC builds this hand from stacks and blinds alone: the button always
         // moves (HRC mode only, [`crate::compat`]).
-        let mut setup = HandSetup::new(hand.stacks(), blinds[0], blinds[1], blinds[2]);
+        let mut setup = HandSetup::new(hand.stacks.clone(), blinds[0], blinds[1], blinds[2]);
         setup.skip_sb = hand.skip_sb;
         setup.moving_button = true;
         (setup, Some(Bounty::Knockout(settings.bounty)))
     } else {
-        (hand.setup(), None)
+        (hand.setup.clone(), None)
     };
     let calculator = Calculator::new(&setup, settings.payouts.clone(), 0, 0, None)?;
     let end = calculator.end_equities(&setup, 0, bounty.as_ref(), false)?;
@@ -976,7 +1004,7 @@ pub fn review(hand: &Hand, settings: &Settings) -> Result<Outcome, String> {
 
 /// Reviews every hand, on [`crate::resources::threads`] threads (`C_cr` with "Use Multi-Threading"); the
 /// reviews are independent, so the results do not depend on the threads.
-pub fn review_all(hands: &[Hand], settings: &Settings) -> Vec<Result<Outcome, String>> {
+pub fn review_all(hands: &[ReviewHand], settings: &Settings) -> Vec<Result<Outcome, String>> {
     let threads = crate::resources::threads().min(hands.len());
     if threads <= 1 {
         return hands.iter().map(|h| review(h, settings)).collect();

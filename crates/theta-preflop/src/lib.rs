@@ -1,8 +1,8 @@
 //! theta-preflop: theta's preflop engine (was theta-core; refactor phase 2, docs/REFACTOR_2026-12.md), first
 //! ported from HoldemResources Calculator 4.1.0. Preflop trees and betting rules, equity tables, Nash solvers
 //! (enumerated and Monte Carlo), FGS, MTT / satellite / bubble spots, continuation and realization
-//! (`realize`, was theta-realize). Hand-history parsing (`history`) stays here behind its module boundary until
-//! phase 3 moves it to theta-history.
+//! (`realize`, was theta-realize), Play's matrix DCFR and decision grading. Hand-history parsing moved to theta-history
+//! (refactor phase 4); the FGS review of imported hands takes a [`fgs::review::ReviewHand`] built above.
 //!
 //! The foundations live in theta-runtime, theta-cards and theta-payout (refactor phase 1); this crate re-exports
 //! them under their old paths (`theta_preflop::tuning`, `crate::cards`, ...).
@@ -25,7 +25,6 @@ pub mod fgs;
 pub mod nash;
 pub mod mc;
 pub mod abstraction;
-pub mod history;
 pub mod rangetools;
 pub mod spot;
 pub mod bubble;
@@ -37,6 +36,9 @@ pub mod embedded {
 pub mod native;
 /// Play vs theta's one-street matrix DCFR (preflop blueprint, depth-limited flop; was theta-api `play/matrix.rs`).
 pub mod play_matrix;
+/// Grading a decision against a solve: EV loss, the equilibrium mix, verdicts (Play vs theta and My Hands; was
+/// theta-api `play/review.rs`; below both services, which may not use each other).
+pub mod grade;
 /// Memory estimates before a preflop build: per-node prices (was theta-api `preflop_memory.rs`).
 pub mod memory;
 /// Rare-line marking: how often a preflop decision is reached, the 0.1 % rule, the action that led off (was theta-api `nash/rare.rs`).

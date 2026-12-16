@@ -4,7 +4,7 @@
 //! hands. `crates/theta-tracker` runs the query against PostgreSQL.
 
 use crate::Output;
-use theta_preflop::history::tracker::{self, Filter, Hem2Row, Pt4Row};
+use theta_history::tracker::{self, Filter, Hem2Row, Pt4Row};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -187,7 +187,7 @@ pub fn run(a: Args) -> Result<Output, String> {
     let mut result = json!({"sql": sql});
     let mut lines = vec![sql];
     if let Some(converted) = converted {
-        let hands: Vec<Value> = converted.hands.iter().map(|h| crate::history::hand_json(h, a.include_text)).collect();
+        let hands: Vec<Value> = converted.hands.iter().map(|h| theta_history::view::hand_json(h, a.include_text)).collect();
         lines.push(format!("{} hands", hands.len()));
         if !converted.log.is_empty() {
             lines.push(converted.log.clone());

@@ -4,7 +4,7 @@
 //! pots of the summary, and what is collected is the pot less the rake.
 
 use theta_preflop::compat::{self, Compat};
-use theta_preflop::history::{self, Event};
+use theta_history::{self as history, Event};
 use serde_json::json;
 use std::collections::HashMap;
 use std::path::PathBuf;

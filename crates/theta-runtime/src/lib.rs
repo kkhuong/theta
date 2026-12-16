@@ -2,15 +2,20 @@
 //!
 //! - [`tuning`]: speed knobs and the tuning file (`tuning.json`);
 //! - [`resources`]: threads and the memory budget; [`sysinfo`]: cores, memory, CPU, GPU of this machine;
-//! - [`interrupt`]: cancel tokens and phases of a running calculation;
+//! - [`interrupt`]: cancel tokens and phases of a running calculation; [`control`]: the cancel flag and
+//!   progress function of the operation running on a thread;
+//! - [`registry`]: the resource manager, every in-memory registry with its limits (memory budget, LRU,
+//!   idle expiry);
 //! - [`compat`]: HRC mode (`THETA_COMPAT=hrc`), read by every crate that reproduces HRC's behaviour;
 //! - [`jmath`]: `exp`, `ln`, `pow` with Java's exact results (the same bits on every platform);
 //! - [`cache`]: theta's cache directory.
 
 pub mod cache;
 pub mod compat;
+pub mod control;
 pub mod interrupt;
 pub mod jmath;
+pub mod registry;
 pub mod resources;
 pub mod sysinfo;
 pub mod tuning;

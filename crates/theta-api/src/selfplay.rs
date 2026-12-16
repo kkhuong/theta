@@ -5,7 +5,7 @@
 //! "Board" (`SelfPlayExportSettings`).
 
 use crate::Output;
-use theta_preflop::history::writer::{header_date, Format, PlayedHand, Writer};
+use theta_history::writer::{header_date, Format, PlayedHand, Writer};
 use theta_preflop::mc::playout::SelfPlay;
 use theta_preflop::mc::{Rng, Sampling};
 use theta_preflop::nash::EquityModel;

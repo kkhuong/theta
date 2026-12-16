@@ -9,6 +9,12 @@ theta-preflop = { path = "../theta-preflop" }
 theta-save = { path = "../theta-save" }
 theta-script = { path = "../theta-script" }
 theta-library = { path = "../theta-library" }
+# Play vs theta (the play_* operations wrap it).
+theta-play = { path = "../theta-play" }
+# Hand histories, tracker rows and the VAULT reader (import_hands, tracker_import, model_from_vault).
+theta-history = { path = "../theta-history" }
+# Flop reports, My Hands, line stats, quizzes, player models, the review of imported hands.
+theta-study = { path = "../theta-study" }
 # Heads-up postflop: through theta-pio's Pio command interpreter only (src/postflop/engine.rs).
 theta-pio = { path = "../theta-pio" }
 # The same theta-postflop theta-pio uses; named here for its `gpu` feature (src/postflop/engine.rs) and as

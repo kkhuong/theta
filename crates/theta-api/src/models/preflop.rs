@@ -134,7 +134,7 @@ pub(crate) fn situation(eq: &Solver, path: &[Action], actor: usize) -> Option<su
     let folded: Vec<usize> = pre.iter().filter(|a| a.kind == ActionKind::Fold).map(|a| a.player as usize).collect();
     let other = (0..stacks.len()).filter(|&i| i != actor && !folded.contains(&i)).map(|i| stacks[i] as f64).fold(0.0, f64::max);
     Some(super::corrections::Situation {
-        raiser: super::vault::position_key(&names[last.player as usize]).to_string(),
+        raiser: theta_history::vault::position_key(&names[last.player as usize]).to_string(),
         faced_bb: (last.amount as f64).min(own) / bb,
         effective_bb: own.min(other) / bb,
     })

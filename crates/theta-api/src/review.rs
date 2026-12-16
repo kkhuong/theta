@@ -3,9 +3,10 @@
 //! the push/fold Nash range for it and what his play gained or lost.
 
 use crate::Output;
-use theta_preflop::fgs::review::{self, Outcome, Settings, Verdict};
+use theta_preflop::fgs::review::{Outcome, Settings, Verdict};
+use theta_study::review;
 use theta_preflop::hands::class_name;
-use theta_preflop::history;
+use theta_history as history;
 use theta_preflop::range::format_range;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -123,7 +124,7 @@ pub fn run(a: ReviewArgs) -> Result<Output, String> {
         mistake: a.mistake_percent / 100.0,
         warning: a.warning_percent / 100.0,
     };
-    let text = crate::history::source(a.text, a.path.as_deref())?;
+    let text = theta_history::view::source(a.text, a.path.as_deref())?;
     let mut import = history::import(&text)
         .map_err(|abort| format!("the import failed (HRC would import nothing from this text): {}", abort.0))?;
     import.merge_tournaments();

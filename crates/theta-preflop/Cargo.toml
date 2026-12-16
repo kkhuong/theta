@@ -23,8 +23,6 @@ zstd = "0.12"
 serde_json = "1"
 # SHA-256 of those files; uses the CPU's SHA instructions where it has them (Apple silicon, recent x86).
 sha2 = "0.10"
-# Hand-history parsers (src/history); their Java patterns are translated in history/jregex.rs.
-regex = "1"
 # The decoded preflop tables memory-mapped from theta's cache directory and shared between
 # processes (src/native/mapped.rs): mmap on Unix, the file-mapping API on Windows.
 memmap2 = "0.9"

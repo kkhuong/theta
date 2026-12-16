@@ -506,7 +506,7 @@ fn postflop_study_operations() -> Vec<Operation> {
 /// The text of a hand-history file (UTF-8, UTF-16 with a byte order mark, else Windows-1252),
 /// for front ends that read files; the operations themselves take text.
 pub fn decode_hand_history(bytes: &[u8]) -> String {
-    theta_preflop::history::decode(bytes)
+    theta_history::decode(bytes)
 }
 
 /// Runs the operation `name` with JSON arguments.

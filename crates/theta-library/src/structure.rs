@@ -15,7 +15,7 @@
 //! places; a last entry of 0 marks the first unpaid place.
 
 use crate::jfmt::{fixed, Gson};
-use theta_preflop::history::jtext;
+use theta_history::jtext;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

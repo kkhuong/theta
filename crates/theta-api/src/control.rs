@@ -11,32 +11,13 @@
 
 use crate::Output;
 use serde_json::{json, Value};
-use std::cell::RefCell;
-use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+use theta_runtime::registry::{self, Limits, Registry};
 
-/// Called with the progress of the sampling: see [`progress_json`].
-pub type ProgressFn = Arc<dyn Fn(&Value) + Send + Sync>;
-
-#[derive(Clone, Default)]
-pub struct Control {
-    /// Set it to stop the sampling at the next chunk of deals.
-    pub cancel: Arc<AtomicBool>,
-    pub progress: Option<ProgressFn>,
-}
-
-thread_local! {
-    static CURRENT: RefCell<Option<Control>> = const { RefCell::new(None) };
-}
-
-struct Installed(Option<Control>);
-
-impl Drop for Installed {
-    fn drop(&mut self) {
-        CURRENT.with(|c| *c.borrow_mut() = self.0.take());
-    }
-}
+/// The control of a running operation (a cancel flag and a progress function; see [`progress_json`]) lives in
+/// theta-runtime since refactor phase 4, so that the services (theta-study, theta-play) see it without the API.
+pub use theta_runtime::control::{current, under, Control, ProgressFn};
 
 /// [`crate::call`] under a [`Control`]. `nash`, `load` and `subtree_from`
 /// look at it while they build ([`building`]: a cancel is an error there) and
@@ -44,19 +25,7 @@ impl Drop for Installed {
 /// walk of `estimate_only`, and `line_stats` and `bunching`, whose progress
 /// carries what has been sampled so far as `partial` (the result in the making).
 pub fn call_with(name: &str, args: &Value, control: Control) -> Result<Output, String> {
-    let _restore = Installed(CURRENT.with(|c| c.borrow_mut().replace(control)));
-    crate::call(name, args)
-}
-
-/// Runs `f` on this thread under a [`Control`], as [`call_with`] runs an operation.
-pub(crate) fn under<R>(control: Control, f: impl FnOnce() -> R) -> R {
-    let _restore = Installed(CURRENT.with(|c| c.borrow_mut().replace(control)));
-    f()
-}
-
-/// The control of the operation running on this thread.
-pub(crate) fn current() -> Option<Control> {
-    CURRENT.with(|c| c.borrow().clone())
+    under(control, || crate::call(name, args))
 }
 
 type ChunkHook = dyn FnMut(&theta_preflop::mc::McSolver);
@@ -171,6 +140,7 @@ pub(crate) fn progress_json(p: &theta_preflop::mc::Progress, phase: &str) -> Val
     })
 }
 
+#[derive(Clone)]
 struct Job {
     operation: String,
     cancel: Arc<AtomicBool>,
@@ -179,9 +149,19 @@ struct Job {
     outcome: Arc<Mutex<Option<Result<Output, String>>>>,
 }
 
-fn jobs() -> &'static Mutex<HashMap<u64, Job>> {
-    static JOBS: OnceLock<Mutex<HashMap<u64, Job>>> = OnceLock::new();
-    JOBS.get_or_init(Default::default)
+type Jobs = Registry<u64, Job>;
+
+/// The jobs (the resource manager's registry `api.jobs`). A job that is over and nobody asked about
+/// ([`status`]) for `THETA_JOBS_KEEP_S` seconds (default 3,600) is forgotten with its result; a running one
+/// stays.
+fn jobs() -> &'static Jobs {
+    static JOBS: OnceLock<&'static Jobs> = OnceLock::new();
+    JOBS.get_or_init(|| {
+        let keep = std::time::Duration::from_secs(registry::setting("JOBS_KEEP_S", 3600));
+        Registry::new("api.jobs", Limits { idle: Some(keep), ..Default::default() })
+            .in_use(|job: &Job| job.outcome.lock().unwrap().is_none())
+            .global()
+    })
 }
 
 /// Starts an operation on a thread of its own and returns the job's number.
@@ -194,7 +174,7 @@ pub fn start(name: &str, args: Value) -> Result<u64, String> {
     let job =
         Job { operation: name.to_string(), cancel: Arc::default(), progress: Arc::default(), outcome: Arc::default() };
     let (cancel, progress, outcome) = (job.cancel.clone(), job.progress.clone(), job.outcome.clone());
-    jobs().lock().unwrap().insert(id, job);
+    jobs().insert(id, job, 0);
     let name = name.to_string();
     let spawned = std::thread::Builder::new().name(format!("theta-job-{id}")).spawn(move || {
         let control =
@@ -211,7 +191,7 @@ pub fn start(name: &str, args: Value) -> Result<u64, String> {
         *outcome.lock().unwrap() = Some(result);
     });
     if let Err(e) = spawned {
-        jobs().lock().unwrap().remove(&id);
+        jobs().remove(&id);
         return Err(format!("cannot start a thread: {e}"));
     }
     Ok(id)
@@ -223,8 +203,7 @@ pub fn start(name: &str, args: Value) -> Result<u64, String> {
 /// A job that was cancelled ends as `"done"`, with `"cancelled": true` in
 /// its result.
 pub fn status(id: u64) -> Option<Value> {
-    let jobs = jobs().lock().unwrap();
-    let job = jobs.get(&id)?;
+    let job = jobs().get(&id)?;
     let mut value = json!({
         "job": id,
         "operation": job.operation,
@@ -248,7 +227,7 @@ pub fn status(id: u64) -> Option<Value> {
 
 /// Asks a running job to stop; false for an unknown number.
 pub fn cancel(id: u64) -> bool {
-    match jobs().lock().unwrap().get(&id) {
+    match jobs().peek(&id) {
         Some(job) => {
             job.cancel.store(true, Ordering::Relaxed);
             true
@@ -260,12 +239,11 @@ pub fn cancel(id: u64) -> bool {
 /// Forgets a job that is over, with its result; a running one is only
 /// asked to stop. False for an unknown number.
 pub fn forget(id: u64) -> bool {
-    let mut jobs = jobs().lock().unwrap();
-    let Some(job) = jobs.get(&id) else { return false };
+    let Some(job) = jobs().peek(&id) else { return false };
     if job.outcome.lock().unwrap().is_none() {
         job.cancel.store(true, Ordering::Relaxed);
     } else {
-        jobs.remove(&id);
+        jobs().remove(&id);
     }
     true
 }

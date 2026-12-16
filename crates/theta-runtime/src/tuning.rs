@@ -444,6 +444,9 @@ pub fn state() -> State {
 struct Loaded {
     knobs: HashMap<String, Value>,
     speeds: HashMap<String, f64>,
+    /// Resource limits (`limits`: open solves' memory budget, cache sizes, idle times;
+    /// [`crate::registry::setting`]). Not knobs: they decide what stays in memory, not how fast.
+    limits: HashMap<String, u64>,
 }
 
 fn cell() -> &'static RwLock<Option<Arc<Loaded>>> {
@@ -481,7 +484,20 @@ fn parse(doc: &Value) -> Loaded {
             }
         }
     }
+    if let Some(limits) = doc.get("limits").and_then(Value::as_object) {
+        for (name, v) in limits {
+            if let Some(x) = v.as_u64() {
+                out.limits.insert(name.clone(), x);
+            }
+        }
+    }
     out
+}
+
+/// A resource limit from the tuning file's `limits` object (e.g. `open_solves_mb`), when the file is
+/// valid for this machine; see [`crate::registry::setting`].
+pub fn limit(name: &str) -> Option<u64> {
+    loaded().limits.get(name).copied()
 }
 
 /// Reads the file again (after a calibration wrote it, or a reset).
