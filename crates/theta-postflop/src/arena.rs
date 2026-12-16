@@ -369,6 +369,482 @@ impl<T: Copy + Default> Arena<T> {
     }
 }
 
+// -------------------------------------------------------------------------------------------------
+// Node metadata (stream W33, results/memory2_2026-12-15): the tree's node bodies, child lists,
+// action lists and chance cards live in one more arena per tree, in the builder's depth-first
+// order: a decision's body, its actions, its children's slots, then each child's subtree in turn.
+// A subtree is one contiguous stretch of it, like its rows in the regret and sum arenas.
+
+/// Page granularity of large metadata chunks (the same as [`Block`]'s).
+const META_PAGE: usize = 16 << 10;
+/// Metadata chunks from this size on are mapped from the OS (the same as [`Block`]'s).
+const META_OS: usize = 1 << 20;
+
+/// One raw allocation of node metadata. It holds bytes only: the values in it are owned, and
+/// dropped, by their handles ([`NodeBox`], [`Seq`]); the chunk is freed when the last handle into
+/// it is dropped. Mapped from the OS from 1 MiB up (as [`Block`]), else from the global allocator.
+struct Chunk {
+    ptr: NonNull<u8>,
+    layout: std::alloc::Layout,
+    os: bool,
+}
+
+// Bytes only; the handles carry the element types' Send / Sync.
+unsafe impl Send for Chunk {}
+unsafe impl Sync for Chunk {}
+
+impl Chunk {
+    /// Largest alignment a value in a chunk may need.
+    const ALIGN: usize = 64;
+
+    fn new(bytes: usize) -> Chunk {
+        use std::alloc::Layout;
+        let os = bytes >= META_OS;
+        let layout = if bytes >= META_PAGE {
+            Layout::from_size_align(bytes.div_ceil(META_PAGE) * META_PAGE, META_PAGE)
+        } else {
+            Layout::from_size_align(bytes.max(1), Self::ALIGN)
+        }
+        .expect("metadata chunk layout");
+        let p = unsafe { if os { os_map(layout.size()) } else { std::alloc::alloc(layout) } };
+        let ptr = NonNull::new(p).unwrap_or_else(|| std::alloc::handle_alloc_error(layout));
+        Chunk { ptr, layout, os }
+    }
+}
+
+impl Drop for Chunk {
+    fn drop(&mut self) {
+        // Every handle into the chunk is gone (each holds an `Arc` of it) and dropped its values.
+        unsafe {
+            if self.os {
+                os_unmap(self.ptr.as_ptr(), self.layout.size())
+            } else {
+                std::alloc::dealloc(self.ptr.as_ptr(), self.layout)
+            }
+        }
+    }
+}
+
+/// Bump allocator of node metadata: one chunk sized for the whole tree from the builder's exact
+/// count (`TreeCount::meta_bytes`), a further chunk only if that was short (at least
+/// [`NodeArena::SPILL`] bytes each). Values of any type up to 64-byte alignment, each at the
+/// next aligned offset.
+pub struct NodeArena {
+    chunk: Option<Arc<Chunk>>,
+    used: usize,
+    cap: usize,
+    chunks: usize,
+    /// Bytes handed out, alignment padding included.
+    bytes: usize,
+}
+
+impl NodeArena {
+    /// Bytes of a further chunk when the first one is full.
+    pub const SPILL: usize = 1 << 20;
+
+    /// An arena whose first chunk holds `bytes` (allocated now).
+    pub fn with_capacity(bytes: usize) -> NodeArena {
+        let mut a = NodeArena { chunk: None, used: 0, cap: 0, chunks: 0, bytes: 0 };
+        if bytes > 0 {
+            a.grow(bytes);
+        }
+        a
+    }
+
+    fn grow(&mut self, bytes: usize) {
+        self.chunk = Some(Arc::new(Chunk::new(bytes)));
+        self.used = 0;
+        self.cap = bytes;
+        self.chunks += 1;
+    }
+
+    /// Room for `n` values of `T` (uninitialised): its address and the chunk it is in (`None`
+    /// for zero bytes).
+    fn take<T>(&mut self, n: usize) -> (NonNull<T>, Option<Arc<Chunk>>) {
+        let size = std::mem::size_of::<T>().checked_mul(n).expect("metadata size");
+        if size == 0 {
+            return (NonNull::dangling(), None);
+        }
+        let align = std::mem::align_of::<T>();
+        assert!(align <= Chunk::ALIGN, "metadata alignment");
+        let mut at = self.used.next_multiple_of(align);
+        if self.chunk.is_none() || at + size > self.cap {
+            self.grow(size.max(Self::SPILL));
+            at = 0;
+        }
+        let c = self.chunk.as_ref().expect("chunk");
+        // In bounds: `at + size <= cap`, the chunk's size; `at` is aligned and so is the base.
+        let ptr = unsafe { NonNull::new_unchecked(c.ptr.as_ptr().add(at) as *mut T) };
+        self.bytes += at + size - self.used;
+        self.used = at + size;
+        (ptr, Some(c.clone()))
+    }
+
+    /// The place of one value, to be written later ([`Reserved::init`]): the builder reserves a
+    /// node's body before building its subtree, so the body comes first (pre-order).
+    pub fn reserve<T>(&mut self) -> Reserved<T> {
+        let (ptr, owner) = self.take::<T>(1);
+        Reserved { ptr, owner }
+    }
+
+    /// `v` in the arena.
+    pub fn boxed<T>(&mut self, v: T) -> NodeBox<T> {
+        self.reserve().init(v)
+    }
+
+    /// The places of `n` values, filled one by one ([`SeqBuilder::push`]).
+    pub fn reserve_seq<T>(&mut self, n: usize) -> SeqBuilder<T> {
+        assert!(n <= u32::MAX as usize, "a list of more than 2^32 values");
+        let (ptr, owner) = self.take::<T>(n);
+        SeqBuilder { ptr, cap: n, filled: 0, owner }
+    }
+
+    /// The values of `items` in the arena.
+    pub fn seq<T, I>(&mut self, items: I) -> Seq<T>
+    where
+        I: IntoIterator<Item = T>,
+        I::IntoIter: ExactSizeIterator,
+    {
+        let it = items.into_iter();
+        let mut s = self.reserve_seq(it.len());
+        for v in it {
+            s.push(v);
+        }
+        s.finish()
+    }
+
+    /// Chunks allocated so far (1 when the count was exact).
+    pub fn chunks(&self) -> usize {
+        self.chunks
+    }
+
+    /// Bytes handed out (alignment padding included).
+    pub fn used(&self) -> usize {
+        self.bytes
+    }
+}
+
+/// A reserved place for one `T` in a [`NodeArena`]; nothing is dropped if it is never written.
+pub struct Reserved<T> {
+    ptr: NonNull<T>,
+    owner: Option<Arc<Chunk>>,
+}
+
+impl<T> Reserved<T> {
+    /// Write the value: the handle that owns it.
+    pub fn init(self, v: T) -> NodeBox<T> {
+        // The place is unused, aligned and big enough (`NodeArena::take`).
+        unsafe { self.ptr.as_ptr().write(v) };
+        NodeBox { ptr: self.ptr, owner: self.owner }
+    }
+}
+
+/// `n` reserved places in a [`NodeArena`], filled in order; the values written are dropped if
+/// it is never finished.
+pub struct SeqBuilder<T> {
+    ptr: NonNull<T>,
+    cap: usize,
+    filled: usize,
+    owner: Option<Arc<Chunk>>,
+}
+
+impl<T> SeqBuilder<T> {
+    pub fn push(&mut self, v: T) {
+        assert!(self.filled < self.cap, "more values than reserved");
+        // Place `filled` is in the reserved range and unused.
+        unsafe { self.ptr.as_ptr().add(self.filled).write(v) };
+        self.filled += 1;
+    }
+
+    /// The list, once every place is written.
+    pub fn finish(mut self) -> Seq<T> {
+        assert_eq!(self.filled, self.cap, "fewer values than reserved");
+        let s = Seq { ptr: self.ptr, len: self.cap as u32, owner: self.owner.take() };
+        self.filled = 0;
+        s
+    }
+}
+
+impl<T> Drop for SeqBuilder<T> {
+    fn drop(&mut self) {
+        // Only on an unfinished list (a panic while building): drop what was written.
+        unsafe { std::ptr::drop_in_place(std::ptr::slice_from_raw_parts_mut(self.ptr.as_ptr(), self.filled)) };
+    }
+}
+
+/// A node's body (a decision or a chance node) in its tree's [`NodeArena`], or in a heap box of
+/// its own ([`NodeBox::new`]). Owns the value like a `Box`; derefs to it.
+pub struct NodeBox<T> {
+    ptr: NonNull<T>,
+    /// `None`: a heap box of its own.
+    owner: Option<Arc<Chunk>>,
+}
+
+// Unique owner of its value, like `Box<T>`.
+unsafe impl<T: Send> Send for NodeBox<T> {}
+unsafe impl<T: Sync> Sync for NodeBox<T> {}
+
+impl<T> NodeBox<T> {
+    /// `v` in a heap box of its own (not in an arena).
+    pub fn new(v: T) -> NodeBox<T> {
+        NodeBox { ptr: NonNull::from(Box::leak(Box::new(v))), owner: None }
+    }
+
+    /// Where the value sits: its chunk's address and its byte offset in it, `None` in a heap box.
+    pub fn placement(&self) -> Option<(usize, usize)> {
+        let c = self.owner.as_ref()?;
+        Some((c.ptr.as_ptr() as usize, self.ptr.as_ptr() as usize - c.ptr.as_ptr() as usize))
+    }
+
+    /// Allocated bytes of the chunk the value is in (`None` in a heap box), for memory reports.
+    pub fn chunk_bytes(&self) -> Option<usize> {
+        self.owner.as_ref().map(|c| c.layout.size())
+    }
+}
+
+impl<T> Drop for NodeBox<T> {
+    fn drop(&mut self) {
+        unsafe {
+            if self.owner.is_some() {
+                std::ptr::drop_in_place(self.ptr.as_ptr());
+            } else {
+                drop(Box::from_raw(self.ptr.as_ptr()));
+            }
+        }
+    }
+}
+
+impl<T> std::ops::Deref for NodeBox<T> {
+    type Target = T;
+    #[inline]
+    fn deref(&self) -> &T {
+        unsafe { self.ptr.as_ref() }
+    }
+}
+
+impl<T> std::ops::DerefMut for NodeBox<T> {
+    #[inline]
+    fn deref_mut(&mut self) -> &mut T {
+        unsafe { self.ptr.as_mut() }
+    }
+}
+
+impl<T> AsRef<T> for NodeBox<T> {
+    fn as_ref(&self) -> &T {
+        self
+    }
+}
+
+impl<T> AsMut<T> for NodeBox<T> {
+    fn as_mut(&mut self) -> &mut T {
+        self
+    }
+}
+
+impl<T: std::fmt::Debug> std::fmt::Debug for NodeBox<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        (**self).fmt(f)
+    }
+}
+
+/// A node's list (children, actions, a chance node's cards) in its tree's [`NodeArena`], or in a
+/// heap block of its own (`From<Vec<T>>`, `collect`, `clone`). Owns its values like a `Vec`;
+/// derefs to `[T]`. 24 bytes, like a `Vec`, but no allocation and no allocator rounding of its
+/// own in a built tree.
+pub struct Seq<T> {
+    ptr: NonNull<T>,
+    len: u32,
+    /// `None`: a heap block of its own (a boxed slice), or empty.
+    owner: Option<Arc<Chunk>>,
+}
+
+// Unique owner of its values, like `Vec<T>`.
+unsafe impl<T: Send> Send for Seq<T> {}
+unsafe impl<T: Sync> Sync for Seq<T> {}
+
+impl<T> Seq<T> {
+    /// An empty list.
+    pub const fn new() -> Seq<T> {
+        Seq { ptr: NonNull::dangling(), len: 0, owner: None }
+    }
+
+    /// Where the list sits: its chunk's address and its byte offset in it, `None` outside an
+    /// arena (a heap block or empty).
+    pub fn placement(&self) -> Option<(usize, usize)> {
+        let c = self.owner.as_ref()?;
+        Some((c.ptr.as_ptr() as usize, self.ptr.as_ptr() as usize - c.ptr.as_ptr() as usize))
+    }
+
+    /// Allocated bytes of the chunk the list is in (`None` outside an arena), for memory reports.
+    pub fn chunk_bytes(&self) -> Option<usize> {
+        self.owner.as_ref().map(|c| c.layout.size())
+    }
+
+    /// Shorten the list to `n` values, dropping the rest.
+    pub fn truncate(&mut self, n: usize) {
+        if n >= self.len as usize {
+            return;
+        }
+        if self.owner.is_some() {
+            // Drop the tail in place; its room stays in the chunk, unused.
+            let tail = std::ptr::slice_from_raw_parts_mut(unsafe { self.ptr.as_ptr().add(n) }, self.len as usize - n);
+            self.len = n as u32;
+            unsafe { std::ptr::drop_in_place(tail) };
+        } else {
+            // A boxed slice is freed with its own length: through a vector.
+            let mut v = std::mem::take(self).into_vec();
+            v.truncate(n);
+            *self = Seq::from(v);
+        }
+    }
+
+    /// The values as a vector (moved out; the list's room stays where it was).
+    pub fn into_vec(mut self) -> Vec<T> {
+        let len = self.len as usize;
+        let mut v = Vec::with_capacity(len);
+        unsafe {
+            std::ptr::copy_nonoverlapping(self.ptr.as_ptr(), v.as_mut_ptr(), len);
+            v.set_len(len);
+            if self.owner.is_none() && len > 0 {
+                // Free the boxed slice without dropping the values (moved into `v`).
+                drop(Box::from_raw(std::ptr::slice_from_raw_parts_mut(self.ptr.as_ptr() as *mut std::mem::ManuallyDrop<T>, len)));
+            }
+        }
+        // Nothing left to drop; the chunk reference (if any) goes with `self`.
+        self.len = 0;
+        self.ptr = NonNull::dangling();
+        v
+    }
+}
+
+impl<T> Drop for Seq<T> {
+    fn drop(&mut self) {
+        let s = std::ptr::slice_from_raw_parts_mut(self.ptr.as_ptr(), self.len as usize);
+        unsafe {
+            if self.owner.is_some() {
+                std::ptr::drop_in_place(s);
+            } else if self.len > 0 {
+                drop(Box::from_raw(s));
+            }
+        }
+    }
+}
+
+impl<T> Default for Seq<T> {
+    fn default() -> Seq<T> {
+        Seq::new()
+    }
+}
+
+impl<T> From<Vec<T>> for Seq<T> {
+    fn from(v: Vec<T>) -> Seq<T> {
+        if v.is_empty() {
+            return Seq::new();
+        }
+        assert!(v.len() <= u32::MAX as usize, "a list of more than 2^32 values");
+        let len = v.len() as u32;
+        let b: Box<[T]> = v.into_boxed_slice();
+        Seq { ptr: NonNull::new(Box::into_raw(b) as *mut T).expect("boxed slice"), len, owner: None }
+    }
+}
+
+impl<T: Clone> From<&[T]> for Seq<T> {
+    fn from(v: &[T]) -> Seq<T> {
+        Seq::from(v.to_vec())
+    }
+}
+
+impl<T> FromIterator<T> for Seq<T> {
+    fn from_iter<I: IntoIterator<Item = T>>(it: I) -> Seq<T> {
+        Seq::from(it.into_iter().collect::<Vec<T>>())
+    }
+}
+
+impl<T> std::ops::Deref for Seq<T> {
+    type Target = [T];
+    #[inline]
+    fn deref(&self) -> &[T] {
+        unsafe { std::slice::from_raw_parts(self.ptr.as_ptr(), self.len as usize) }
+    }
+}
+
+impl<T> std::ops::DerefMut for Seq<T> {
+    #[inline]
+    fn deref_mut(&mut self) -> &mut [T] {
+        unsafe { std::slice::from_raw_parts_mut(self.ptr.as_ptr(), self.len as usize) }
+    }
+}
+
+/// A copy of the values in a heap block of its own (not in the arena).
+impl<T: Clone> Clone for Seq<T> {
+    fn clone(&self) -> Seq<T> {
+        Seq::from(&self[..])
+    }
+}
+
+impl<T: std::fmt::Debug> std::fmt::Debug for Seq<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        (**self).fmt(f)
+    }
+}
+
+impl<T: PartialEq> PartialEq for Seq<T> {
+    fn eq(&self, o: &Seq<T>) -> bool {
+        **self == **o
+    }
+}
+
+impl<T: Eq> Eq for Seq<T> {}
+
+impl<T: PartialEq> PartialEq<Vec<T>> for Seq<T> {
+    fn eq(&self, o: &Vec<T>) -> bool {
+        **self == o[..]
+    }
+}
+
+impl<T: PartialEq> PartialEq<Seq<T>> for Vec<T> {
+    fn eq(&self, o: &Seq<T>) -> bool {
+        self[..] == **o
+    }
+}
+
+impl<T: PartialEq> PartialEq<[T]> for Seq<T> {
+    fn eq(&self, o: &[T]) -> bool {
+        **self == *o
+    }
+}
+
+impl<T: PartialEq, const N: usize> PartialEq<[T; N]> for Seq<T> {
+    fn eq(&self, o: &[T; N]) -> bool {
+        **self == o[..]
+    }
+}
+
+/// The values, moved out (through a vector).
+impl<T> IntoIterator for Seq<T> {
+    type Item = T;
+    type IntoIter = std::vec::IntoIter<T>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.into_vec().into_iter()
+    }
+}
+
+impl<'a, T> IntoIterator for &'a Seq<T> {
+    type Item = &'a T;
+    type IntoIter = std::slice::Iter<'a, T>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
+impl<'a, T> IntoIterator for &'a mut Seq<T> {
+    type Item = &'a mut T;
+    type IntoIter = std::slice::IterMut<'a, T>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter_mut()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -470,18 +946,94 @@ mod tests {
         crate::solver::Game::with_options(cfg, [&r, &r], opts).unwrap()
     }
 
+    /// The node metadata of a built tree: one chunk; in depth-first order a decision's body, its
+    /// actions, its children's slots, then each child's subtree (a chance node: body, cards,
+    /// mirrors, slots); decision ids 0, 1, 2, ... in the same order.
+    fn assert_meta_one_chunk(g: &crate::solver::Game) {
+        use crate::tree::Node;
+        fn walk(n: &Node, base: &mut Option<usize>, at: &mut usize, id: &mut u32) {
+            let mut next = |p: Option<(usize, usize)>, len: usize| {
+                let Some((b, off)) = p else {
+                    assert_eq!(len, 0, "a list outside the node arena");
+                    return;
+                };
+                assert_eq!(*base.get_or_insert(b), b, "node metadata in more than one chunk");
+                assert!(off >= *at, "not depth-first: {off} < {at}");
+                *at = off;
+            };
+            match n {
+                Node::Action(a) => {
+                    next(a.placement(), 1);
+                    assert_eq!(a.id, *id, "decision ids are depth-first");
+                    *id += 1;
+                    next(a.actions.placement(), a.actions.len());
+                    next(a.children.placement(), a.children.len());
+                    a.children.iter().for_each(|c| walk(c, base, at, id));
+                }
+                Node::Chance(c) => {
+                    next(c.placement(), 1);
+                    next(c.cards.placement(), c.cards.len());
+                    next(c.mirrors.placement(), c.mirrors.len());
+                    next(c.children.placement(), c.children.len());
+                    c.children.iter().for_each(|x| walk(x, base, at, id));
+                }
+                _ => {}
+            }
+        }
+        let (mut base, mut at, mut id) = (None, 0, 0);
+        walk(&g.root, &mut base, &mut at, &mut id);
+        assert!(id > 10);
+    }
+
+    #[test]
+    fn node_lists_and_boxes_own_their_values() {
+        use std::rc::Rc;
+        let probe = Rc::new(());
+        let mut a = NodeArena::with_capacity(32);
+        // In the arena, in a heap block, truncated, moved out, spilled past the capacity.
+        let mut s = a.seq((0..5).map(|_| probe.clone()));
+        let h: Seq<Rc<()>> = (0..3).map(|_| probe.clone()).collect();
+        let b = a.boxed(probe.clone());
+        assert_eq!(Rc::strong_count(&probe), 10);
+        assert_eq!(a.chunks(), 2, "a further chunk when the first is full");
+        s.truncate(2);
+        assert_eq!(Rc::strong_count(&probe), 7);
+        let mut h2 = h.clone();
+        h2.truncate(1);
+        assert_eq!(Rc::strong_count(&probe), 8);
+        let v = s.into_vec();
+        assert_eq!(v.len(), 2);
+        drop(a);
+        assert_eq!(Rc::strong_count(&probe), 8, "values outlive the arena handle");
+        drop((v, h, h2, b));
+        assert_eq!(Rc::strong_count(&probe), 1);
+        // An unfinished list drops what it holds.
+        let mut a = NodeArena::with_capacity(1 << 10);
+        let mut part = a.reserve_seq::<Rc<()>>(3);
+        part.push(probe.clone());
+        drop(part);
+        assert_eq!(Rc::strong_count(&probe), 1);
+        let nb = NodeBox::new(vec![1, 2]);
+        assert!(nb.placement().is_none() && nb.len() == 2);
+        let e: Seq<u8> = Seq::new();
+        assert!(e.is_empty() && e.placement().is_none());
+        assert_eq!(a.seq([1u8, 2, 3]), vec![1u8, 2, 3]);
+    }
+
     #[test]
     fn a_built_tree_is_one_arena_in_depth_first_order() {
         use crate::solver::BuildOptions;
         for (compressed, isomorphic) in [(false, false), (false, true), (true, false), (true, true)] {
             let mut g = turn_game(BuildOptions { compressed, isomorphic });
             assert_one_arena(&g, true);
+            assert_meta_one_chunk(&g);
             for _ in 0..3 {
                 g.iterate();
             }
             // Expanded, compressed or decompressed: fresh arenas in the same order.
             g.expand_isomorphic();
             assert_one_arena(&g, true);
+            assert_meta_one_chunk(&g);
             g.set_compression(!compressed);
             assert_one_arena(&g, true);
             g.set_compression(compressed);

@@ -217,6 +217,7 @@ pub(super) fn walk(
             showdown_terminal(g, table, trav, reach_o, (cw, cl, cm), pay.board, out)
         }
         Node::Chance(ch) => {
+            let ch = &mut **ch;
             let n = out.len();
             let k = ch.children.len();
             let mut cfv = Buf::new(k * n);
@@ -768,6 +769,8 @@ pub(super) fn expand(g: &Tables, src: &mut Node, dst: &mut Node) {
             s.children.par_iter_mut().zip(d.children.par_iter_mut()).for_each(|(sc, dc)| expand(g, sc, dc));
         }
         (Node::Chance(s), Node::Chance(d)) => {
+            let s = &mut **s;
+            let d = &mut **d;
             // Mirrored cards (suits swapped), then the built ones.
             {
                 let s: &crate::tree::ChanceNode = s;
@@ -817,6 +820,7 @@ fn copy_framed(g: &Tables, src: &Node, dst: &mut Node, f: &Frame) {
             }
         }
         (Node::Chance(s), Node::Chance(d)) => {
+            let d = &mut **d;
             for (dc, &card) in d.children.iter_mut().zip(&d.cards) {
                 let x = f.cards[card as usize];
                 if let Some(k) = s.cards.iter().position(|&c| c == x) {
@@ -891,6 +895,7 @@ fn copy_swapped(g: &Tables, src: &Node, dst: &mut Node, pair: usize) {
             }
         }
         (Node::Chance(s), Node::Chance(d)) => {
+            let d = &mut **d;
             let sp = SUIT_PAIRS[pair];
             for (dc, &card) in d.children.iter_mut().zip(&d.cards) {
                 let twin = swap_suits(card, sp);

@@ -153,15 +153,21 @@ mod tests {
     use crate::cards::parse_board;
     use crate::tree::{Node, StreetSizes};
 
+    /// The built tree's counts, its node metadata as laid out in the node arena (so the count's
+    /// `meta_bytes`, which sizes the arena, is checked exact too).
     fn walk(n: &Node, c: &mut TreeCount) {
+        use crate::tree::{Action, ActionNode, ChanceNode, Mirror};
+        use std::mem::size_of;
         match n {
             Node::Action(a) => {
                 c.action[a.board.len() - 3] += 1;
                 c.entries += a.regrets.len() as u64;
+                c.meta_bytes += (size_of::<ActionNode>() + a.actions.len() * (size_of::<Action>() + size_of::<Node>())) as u64;
                 a.children.iter().for_each(|x| walk(x, c));
             }
             Node::Chance(ch) => {
                 c.chance += 1;
+                c.meta_bytes += (size_of::<ChanceNode>() + ch.cards.len().next_multiple_of(8) + ch.mirrors.len() * size_of::<Mirror>() + ch.children.len() * size_of::<Node>()) as u64;
                 ch.children.iter().for_each(|x| walk(x, c));
             }
             Node::Fold { .. } => c.fold += 1,

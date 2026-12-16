@@ -286,6 +286,7 @@ fn walk_k(
             showdown_terminal(g, table, trav, reach_o, c, pay.board, out)
         }
         Node::Chance(ch) => {
+            let ch = &mut **ch;
             let n = out.len();
             let k = ch.children.len();
             let mut cfv = Buf::new(k * n);
@@ -310,6 +311,7 @@ fn walk_k(
             }
         }
         Node::Action(a) => {
+            let a = &mut **a;
             let p = a.player;
             let n_act = a.actions.len();
             let n = g.hands[p].len();
@@ -709,6 +711,7 @@ fn walk_si(
             }
         }
         Node::Chance(ch) => {
+            let ch = &mut **ch;
             let n = out.len();
             let k = ch.children.len();
             let dual = tl.is_some();
@@ -759,6 +762,7 @@ fn walk_si(
             }
         }
         Node::Action(a) => {
+            let a = &mut **a;
             let p = a.player;
             let n_act = a.actions.len();
             let n = g.hands[p].len();

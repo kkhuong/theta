@@ -20,7 +20,7 @@ fn strat(g: &Game, path: &str) -> (Vec<Action>, Vec<(String, Vec<f32>)>) {
             )
         })
         .collect();
-    (a.actions.clone(), rows)
+    (a.actions.to_vec(), rows)
 }
 
 /// Polar OOP (3 combos of the nuts, 4 of air) vs a pure bluff-catcher, one pot-size bet.

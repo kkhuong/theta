@@ -1420,8 +1420,8 @@ impl Game {
         // `map` takes the path's cards to the tree's, `perm` our hands to the tree's hands there.
         let mut reach = [self.t.weights[0].clone(), self.t.weights[1].clone()];
         let mut board = match &self.root {
-            Node::Action(a) => a.board.clone(),
-            Node::Chance(c) => c.board.clone(),
+            Node::Action(a) => a.board.to_vec(),
+            Node::Chance(c) => c.board.to_vec(),
             _ => self.cfg.board.clone(),
         };
         let mut map: [Card; 52] = std::array::from_fn(|c| c as Card);
@@ -1977,6 +1977,7 @@ pub fn v4_set_strategy_pack(
 pub fn v4_install_build_payload(node: &mut Node, hands: &[Vec<(Card, Card)>; 2]) {
     match node {
         Node::Action(a) => {
+            let a = &mut **a;
             let n_act = a.actions.len();
             let n = hands[a.player].len();
             if (2..=16).contains(&n_act)
@@ -2769,6 +2770,7 @@ pub fn v4_action0_class_lanes(
 pub fn v4_set_equal_tree(node: &mut Node, hands: &[Vec<(Card, Card)>; 2]) {
     match node {
         Node::Action(a) => {
+            let a = &mut **a;
             if a.actions.len() >= 2 && !a.locked {
                 v4_equal_action(a, &hands[a.player]);
             }
@@ -2863,6 +2865,7 @@ fn v4_equal_action(a: &mut crate::tree::ActionNode, hands: &[(Card, Card)]) {
 pub fn v4l_set_equal_tree(node: &mut Node, hands: &[Vec<(Card, Card)>; 2]) {
     match node {
         Node::Action(a) => {
+            let a = &mut **a;
             v4l_equal_action(a, &hands[a.player]);
             for child in &mut a.children {
                 v4l_set_equal_tree(child, hands);
@@ -5227,6 +5230,7 @@ fn install_mes(g: &Tables, node: &mut Node, player: usize, reach_o: &[f32], rake
             }
         }
         Node::Chance(c) => {
+            let c = &mut **c;
             for (child, &card) in c.children.iter_mut().zip(c.cards.iter()) {
                 let mut ro = reach_o.to_vec();
                 for &h in &g.card_hands[1 - player][card as usize] {
@@ -7392,13 +7396,14 @@ mod tests {
         let hands = [(1u8, 0u8), (3, 2)];
         let mut node = crate::tree::ActionNode {
             player: 0,
-            actions: vec![crate::tree::Action::Check; 2],
-            children: vec![],
+            actions: vec![crate::tree::Action::Check; 2].into(),
+            children: Default::default(),
             regrets: vec![0.0; 4].into(),
             strat_sum: vec![0.5; 4].into(),
             pot: 100.0,
             invested: [0.0, 0.0],
-            board: flop.clone(),
+            board: flop.clone().into(),
+            id: 0,
             locked: false,
             combo_lock: None,
             incentives: None,
@@ -7428,13 +7433,14 @@ mod tests {
 
         let mut three = crate::tree::ActionNode {
             player: 0,
-            actions: vec![crate::tree::Action::Check; 3],
-            children: vec![],
+            actions: vec![crate::tree::Action::Check; 3].into(),
+            children: Default::default(),
             regrets: vec![0.0; 6].into(),
             strat_sum: vec![0.25; 6].into(),
             pot: 100.0,
             invested: [0.0, 0.0],
-            board: flop,
+            board: flop.into(),
+            id: 0,
             locked: false,
             combo_lock: None,
             incentives: None,
@@ -7486,13 +7492,14 @@ mod tests {
         let river_hands = [(ks, kd), (kc, kd)];
         let mut river_node = crate::tree::ActionNode {
             player: 0,
-            actions: vec![crate::tree::Action::Check; 2],
-            children: vec![],
+            actions: vec![crate::tree::Action::Check; 2].into(),
+            children: Default::default(),
             regrets: vec![0.0; 4].into(),
             strat_sum: vec![0.5; 4].into(),
             pot: 100.0,
             invested: [0.0, 0.0],
-            board: river,
+            board: river.into(),
+            id: 0,
             locked: false,
             combo_lock: None,
             incentives: None,
@@ -7545,13 +7552,14 @@ mod tests {
         planes[4] = 4.5;
         let mut node = crate::tree::ActionNode {
             player: 0,
-            actions: vec![crate::tree::Action::Check; 2],
-            children: vec![],
+            actions: vec![crate::tree::Action::Check; 2].into(),
+            children: Default::default(),
             regrets: vec![0.0; 4].into(),
             strat_sum: vec![0.5; 4].into(),
             pot: 100.0,
             invested: [0.0, 0.0],
-            board: flop.clone(),
+            board: flop.clone().into(),
+            id: 0,
             locked: false,
             combo_lock: None,
             incentives: None,
@@ -7583,13 +7591,14 @@ mod tests {
         let planes3 = vec![8.0f32; 7];
         let mut three = crate::tree::ActionNode {
             player: 0,
-            actions: vec![crate::tree::Action::Check; 3],
-            children: vec![],
+            actions: vec![crate::tree::Action::Check; 3].into(),
+            children: Default::default(),
             regrets: vec![0.0; 3].into(),
             strat_sum: vec![0.25; 3].into(),
             pot: 100.0,
             invested: [0.0, 0.0],
-            board: flop,
+            board: flop.into(),
+            id: 0,
             locked: false,
             combo_lock: None,
             incentives: None,
@@ -7629,13 +7638,14 @@ mod tests {
         let river_planes = vec![1.0f32; 8];
         let mut river_node = crate::tree::ActionNode {
             player: 0,
-            actions: vec![crate::tree::Action::Check; 2],
-            children: vec![],
+            actions: vec![crate::tree::Action::Check; 2].into(),
+            children: Default::default(),
             regrets: vec![0.0; 4].into(),
             strat_sum: vec![0.5; 4].into(),
             pot: 100.0,
             invested: [0.0, 0.0],
-            board: river,
+            board: river.into(),
+            id: 0,
             locked: false,
             combo_lock: None,
             incentives: None,
@@ -7692,13 +7702,14 @@ mod tests {
 
         let mut pair = crate::tree::ActionNode {
             player: 0,
-            actions: vec![crate::tree::Action::Check; 2],
-            children: vec![],
+            actions: vec![crate::tree::Action::Check; 2].into(),
+            children: Default::default(),
             regrets: vec![0.0; 4].into(),
             strat_sum: vec![0.25; 4].into(),
             pot: 100.0,
             invested: [0.0, 0.0],
-            board: flop.clone(),
+            board: flop.clone().into(),
+            id: 0,
             locked: false,
             combo_lock: Some(mask.clone()),
             incentives: None,
@@ -7742,13 +7753,14 @@ mod tests {
 
         let mut three = crate::tree::ActionNode {
             player: 0,
-            actions: vec![crate::tree::Action::Check; 3],
-            children: vec![],
+            actions: vec![crate::tree::Action::Check; 3].into(),
+            children: Default::default(),
             regrets: vec![0.0; 6].into(),
             strat_sum: vec![0.25; 6].into(),
             pot: 100.0,
             invested: [0.0, 0.0],
-            board: flop,
+            board: flop.into(),
+            id: 0,
             locked: false,
             combo_lock: Some(mask),
             incentives: None,
@@ -7793,13 +7805,14 @@ mod tests {
         planes[7] = 0.3;
         let mut large = crate::tree::ActionNode {
             player: 0,
-            actions: vec![crate::tree::Action::Check; 2],
-            children: vec![],
+            actions: vec![crate::tree::Action::Check; 2].into(),
+            children: Default::default(),
             regrets: vec![0.0; 4].into(),
             strat_sum: vec![0.25; 4].into(),
             pot: 100.0,
             invested: [0.0, 0.0],
-            board: parse_board("KcQd7h").unwrap(),
+            board: parse_board("KcQd7h").unwrap().into(),
+            id: 0,
             locked: true,
             combo_lock: Some(vec![0; 1326]),
             incentives: None,
@@ -7841,13 +7854,14 @@ mod tests {
         planes3[6] = 0.4;
         let mut large3 = crate::tree::ActionNode {
             player: 0,
-            actions: vec![crate::tree::Action::Check; 3],
-            children: vec![],
+            actions: vec![crate::tree::Action::Check; 3].into(),
+            children: Default::default(),
             regrets: vec![0.0; 3].into(),
             strat_sum: vec![0.25; 3].into(),
             pot: 100.0,
             invested: [0.0, 0.0],
-            board: parse_board("KcQd7h").unwrap(),
+            board: parse_board("KcQd7h").unwrap().into(),
+            id: 0,
             locked: true,
             combo_lock: None,
             incentives: None,
@@ -7904,13 +7918,14 @@ mod tests {
         let river_hands = [(ks, kd), (kc, kd)];
         let mut river_node = crate::tree::ActionNode {
             player: 0,
-            actions: vec![crate::tree::Action::Check; 2],
-            children: vec![],
+            actions: vec![crate::tree::Action::Check; 2].into(),
+            children: Default::default(),
             regrets: vec![0.0; 4].into(),
             strat_sum: vec![0.25; 4].into(),
             pot: 100.0,
             invested: [0.0, 0.0],
-            board: river,
+            board: river.into(),
+            id: 0,
             locked: false,
             combo_lock: Some(river_mask),
             incentives: None,
@@ -9058,13 +9073,14 @@ mod tests {
         // Seventeen actions never allocate planes. A locked node stores nothing.
         let mut wide = crate::tree::ActionNode {
             player: 0,
-            actions: vec![crate::tree::Action::Check; 17],
-            children: vec![],
+            actions: vec![crate::tree::Action::Check; 17].into(),
+            children: Default::default(),
             regrets: vec![].into(),
             strat_sum: vec![0.25; 17 * 2].into(),
             pot: 0.0,
             invested: [0.0, 0.0],
-            board: board.clone(),
+            board: board.clone().into(),
+            id: 0,
             locked: false,
             combo_lock: None,
             incentives: None,
@@ -11490,13 +11506,14 @@ mod tests {
         let run = |board: &[u8], oop: (u8, u8)| -> u32 {
             let mut a = crate::tree::ActionNode {
                 player: 0,
-                actions: vec![crate::tree::Action::Check; 2],
-                children: vec![],
+                actions: vec![crate::tree::Action::Check; 2].into(),
+                children: Default::default(),
                 regrets: vec![0.0; 2].into(),
                 strat_sum: vec![0.25; 2].into(),
                 pot: 100.0,
                 invested: [0.0, 0.0],
-                board: board.to_vec(),
+                board: board.to_vec().into(),
+                id: 0,
                 locked: false,
                 combo_lock: None,
                 incentives: None,
@@ -12122,13 +12139,14 @@ mod tests {
         fn run(board: &[u8], oop: (u8, u8), ip: (u8, u8), v0: f32, v1: f32) -> u32 {
             let mut a = crate::tree::ActionNode {
                 player: 0,
-                actions: vec![crate::tree::Action::Check; 2],
-                children: vec![],
+                actions: vec![crate::tree::Action::Check; 2].into(),
+                children: Default::default(),
                 regrets: vec![0.0; 2].into(),
                 strat_sum: vec![0.25; 2].into(),
                 pot: 100.0,
                 invested: [0.0, 0.0],
-                board: board.to_vec(),
+                board: board.to_vec().into(),
+                id: 0,
                 locked: false,
                 combo_lock: None,
                 incentives: None,
@@ -12244,13 +12262,14 @@ mod tests {
         let run = |board: &[u8], oop: (u8, u8)| {
             let mut a = crate::tree::ActionNode {
                 player: 0,
-                actions: vec![crate::tree::Action::Check; 5],
-                children: vec![],
+                actions: vec![crate::tree::Action::Check; 5].into(),
+                children: Default::default(),
                 regrets: vec![0.0; 5].into(),
                 strat_sum: vec![0.25; 5].into(),
                 pot: 100.0,
                 invested: [0.0, 0.0],
-                board: board.to_vec(),
+                board: board.to_vec().into(),
+                id: 0,
                 locked: false,
                 combo_lock: None,
                 incentives: None,

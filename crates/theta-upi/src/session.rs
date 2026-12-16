@@ -1641,6 +1641,7 @@ impl Session {
         let Node::Action(a) = n else {
             return Err("incorrect node".into());
         };
+        let a = &mut **a;
         let n_act = a.actions.len();
         let need = n_act.saturating_mul(NUM_COMBOS);
         if args.len() - 1 < need {
@@ -10107,8 +10108,8 @@ fn path_range(
     let mut planes = [built[0].0.clone(), built[1].0.clone()];
     let mut n = root;
     let mut parent_board = match root {
-        Node::Action(a) => a.board.clone(),
-        Node::Chance(c) => c.board.clone(),
+        Node::Action(a) => a.board.to_vec(),
+        Node::Chance(c) => c.board.to_vec(),
         _ => Vec::new(),
     };
     let mut sels = [0i32; 2];
@@ -10121,11 +10122,11 @@ fn path_range(
                 for (lane, w) in planes[a.player].iter_mut().zip(row) {
                     *lane *= w;
                 }
-                parent_board.clone_from(&a.board);
+                parent_board = a.board.to_vec();
                 n = a.children.get(i).ok_or("incorrect path")?;
             }
             Node::Chance(c) => {
-                let mut runout = c.board.clone();
+                let mut runout = c.board.to_vec();
                 if let Some(&card) = c.cards.get(i) {
                     runout.push(card);
                 }
@@ -10136,8 +10137,8 @@ fn path_range(
         }
     }
     let mut board = match n {
-        Node::Action(a) => a.board.clone(),
-        Node::Chance(c) => c.board.clone(),
+        Node::Action(a) => a.board.to_vec(),
+        Node::Chance(c) => c.board.to_vec(),
         _ => parent_board,
     };
     let street = board.len();
@@ -10179,8 +10180,8 @@ fn path_reaches(
     let mut planes = [built[0].0.clone(), built[1].0.clone()];
     let mut n = root;
     let mut parent_board = match root {
-        Node::Action(a) => a.board.clone(),
-        Node::Chance(c) => c.board.clone(),
+        Node::Action(a) => a.board.to_vec(),
+        Node::Chance(c) => c.board.to_vec(),
         _ => Vec::new(),
     };
     let mut sels = [0i32; 2];
@@ -10193,11 +10194,11 @@ fn path_reaches(
                 for (lane, w) in planes[a.player].iter_mut().zip(row) {
                     *lane *= w;
                 }
-                parent_board.clone_from(&a.board);
+                parent_board = a.board.to_vec();
                 n = a.children.get(i).ok_or("incorrect path")?;
             }
             Node::Chance(c) => {
-                let mut runout = c.board.clone();
+                let mut runout = c.board.to_vec();
                 if let Some(&card) = c.cards.get(i) {
                     runout.push(card);
                 }
@@ -10208,8 +10209,8 @@ fn path_reaches(
         }
     }
     let mut board = match n {
-        Node::Action(a) => a.board.clone(),
-        Node::Chance(c) => c.board.clone(),
+        Node::Action(a) => a.board.to_vec(),
+        Node::Chance(c) => c.board.to_vec(),
         _ => parent_board,
     };
     let street = board.len();

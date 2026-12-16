@@ -101,6 +101,7 @@ pub(in crate::solver) fn hero_walk(g: &Tables, node: &mut Node, alt: &Alt, hero:
     }
     match node {
         Node::Chance(ch) => {
+            let ch = &mut **ch;
             let n = out.len();
             let mut cfv = Buf::new(ch.children.len() * n);
             let kids = chance_children(alt);
@@ -123,6 +124,7 @@ pub(in crate::solver) fn hero_walk(g: &Tables, node: &mut Node, alt: &Alt, hero:
             }
         }
         Node::Action(a) => {
+            let a = &mut **a;
             let Alt::Action { regrets: alt_regrets, children: alt_kids, .. } = alt else {
                 panic!("RNR: the free villain's tree does not match the game's");
             };
