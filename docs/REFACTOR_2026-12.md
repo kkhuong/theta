@@ -1,0 +1,61 @@
+# The one-time architecture refactor (December 2026)
+
+Goal: reach [ARCHITECTURE.md](ARCHITECTURE.md) in one planned pass, with nothing users or agents see changing
+(CLI, API operations and JSON, UPI output, file formats) and no loss of speed. After it, new features build on the
+target shape and `scripts/check-arch.sh` keeps it that way.
+
+## What is wrong today (2026-12-15 audit)
+
+- **Duplicated foundations.** Card types and `parse_card` in theta-core, theta-postflop and theta-multiway;
+  `parse_board` in theta-postflop, theta-multiway and theta-upi; `Range` in three crates; three evaluators; suit
+  symmetry in theta-core (`abstraction/iso.rs`) and theta-postflop (`iso.rs`); card removal in theta-core
+  (`mc/bunching.rs`), theta-postflop and theta-multiway; payoff code twice. `docs/MERGE.md` step 2 ("one set of
+  primitives") was never done.
+- **Two postflop engines.** theta-multiway (6,500 lines) has its own tree, solver, showdown and saves; it gets
+  none of the heads-up engine's speed work or fixes (the 2026-12-15 showdown precision fix, the arena).
+- **Pio's layout inside the engine.** About 15,000 of theta-postflop's 27,900 lines are Pio tree walks and Pio
+  storage fields (v4, v4_large, packed, original_pio, pio_cfr); theta-upi (26,400) reads engine internals directly.
+- **Algorithms in the API.** theta-api (39,900 lines) holds Play's preflop matrix DCFR, the live Monte Carlo
+  preflop, exploit / trust / why maths, model fitting, rare-line marking and memory estimates. They cannot be used
+  without the API (batch runner, website, other tools).
+- **theta-core mixes layers.** Foundations, preflop engine, ICM, tuning and hand-history parsing in one crate.
+- **Four GUIs.** The app (6,400 lines of JS), Classic (16,100), Studio (3,700), Lab (2,200) and a first postflop
+  page.
+- **Very large files.** `theta-upi/src/session.rs` 26,000+ lines, `theta-postflop/src/solver.rs` 12,000+,
+  `theta-api/src/nash.rs` 3,500.
+
+## Phases
+
+Each phase: its own worktree and branch, small commits, the gates below, then merge, full suite, push, and a
+report to Kevin. Phases run in order because they move the same files; only the GUI phase runs alongside.
+
+| Phase | Work | Gate beyond the standard ones |
+|---|---|---|
+| **0 Safety net** (after the arena, stage 1, merges) | Golden tests for every API operation, the CLI, UPI scripts and file formats, recorded on the current code. Benchmark suite in one script with a stored baseline. `check-arch.sh` in report-only mode: today's violations become the refactor's checklist | Goldens pass on the unchanged code; baseline recorded |
+| **1 Foundations** | Create `theta-cards`, `theta-payout`, `theta-runtime`. Move one implementation of each concept in (the fastest correct one), switch every crate to it, delete the copies | Exhaustive evaluator equivalence: all 133,784,560 7-card hands rank the same as each old evaluator; range parsing round-trips both syntaxes; ICM bit-identical |
+| **2 Engines** | `theta-postflop` gains 3-player mode on the arena and the fast kernels; theta-multiway's tests and results move over, then theta-multiway is removed. theta-core becomes `theta-preflop` (foundations moved out; theta-realize merged in). Solver code in theta-api moves into the engines | 3-way results match today's theta-multiway within its tolerance and run faster; preflop bit-identical; postflop agreement tests and theta-check pass |
+| **3 Compatibility** | `theta-pio`: theta-upi plus the Pio walks and Pio fields taken out of the engine (group by group, through the arena's translation boundary). `theta-hrc` and `theta-history` split out | UPI golden output byte-identical; `.cfr` and `.hrcz` round trips identical; engine node types contain no Pio fields |
+| **4 Services and thin API** | `theta-study` and `theta-play` created from theta-api's feature code; theta-api reduced to the operation registry | Every API golden identical; `theta-play` builds without `theta-api` |
+| **5 GUI** (alongside 2–4) | Inventory Classic / Studio / Lab features missing from the app, port them, remove the older views and their server routes | Every API call the GUI makes is covered by a golden; a scripted smoke run of every page |
+| **6 Lock-in** | `check-arch.sh` switched to failing and added to the test run; ARCHITECTURE / MERGE / CLAUDE / agents docs updated; split files above 3,000 lines where it is natural; Miri on `unsafe` modules; benchmark comparison against phase 0; portability check (`cargo check` for x86_64 Linux and Windows) | Zero arch violations; benchmarks equal or better; full suite green |
+
+Standard gates (every phase): full `cargo test --release --workspace`, `scripts/check-docs.sh`, theta-check
+(river_polar, river_srp, turn_srp), golden tests, before/after benchmarks for any engine change.
+
+## Decisions (Kevin, 2026-12-15)
+
+- One GUI: the app (`/app/`). Port what only Classic / Studio / Lab have, then delete those views.
+- Crates are split and renamed as in ARCHITECTURE.md (internal names only; the `theta` command, API and file
+  formats stay the same).
+- Portability check: install the x86_64 Linux and Windows Rust targets (rustup) for compile checks in phase 6.
+
+## Effort
+
+About 3–4 days of agent time in total; phase 2 and phase 3 are the largest. Each phase ends merged and pushed,
+so theta is usable throughout, and a phase can be paused at its boundary.
+
+## After the refactor
+
+New features (batch runner for many sims, LBR strength tests, multiway abstraction, Badugi) are built on this
+shape: foundations from `theta-cards`, solving in an engine, features in a service crate, a thin operation in
+`theta-api`, goldens and docs in the same change.

@@ -1,0 +1,61 @@
+# theta architecture (target, 2026-12-15)
+
+The refactor in [REFACTOR_2026-12.md](REFACTOR_2026-12.md) moves theta to this shape. New work follows these rules
+from now on; `scripts/check-arch.sh` enforces them (report-only until the refactor's last phase, then failing).
+
+## Principles
+
+1. **One implementation per concept.** Cards, card sets, ranges, the hand evaluator, suit symmetry, equity, card
+   removal (bunching) and payout maths (ICM, bounties, satellites) exist once, in the foundation crates.
+2. **theta's own internals; compatibility at the edges.** Engines use theta's own data layout. Pio (UPI, `.cfr`)
+   and HRC (`.hrcz`, HRC-exact behaviour) are separate crates that translate at input and output. Engines never
+   depend on them.
+3. **Algorithms live in engines; the API only orchestrates.** Anything that solves, searches, samples or computes
+   a strategy or EV is in an engine or service crate, callable without the API. `theta-api` holds operation
+   names, schemas, docs, validation, sessions, caching and JSON.
+4. **Dependencies point down.** A crate depends only on crates in lower layers (table below).
+5. **Externals are contracts.** CLI commands, API operations and their JSON, UPI output, and file formats are
+   pinned by golden tests. Changing one is a deliberate, documented change with a version bump where it applies.
+6. **Portable.** x86_64 and aarch64; Linux, Windows, macOS. No platform-specific code without a portable fallback;
+   machine-dependent knobs come from the tuner (`theta-runtime`), not constants.
+7. **Measured.** Engine changes keep or improve the benchmark suite (`scripts/bench.sh`); results are logged in
+   `results/`.
+
+## Layers and crates
+
+| Layer | Crate | Owns |
+|---|---|---|
+| 0 Foundations | `theta-cards` | Card, CardSet, Board, combo index (1326), hand classes (169) and grid order, Range (HRC and Pio syntax, weights), 5–7-card evaluator, suit isomorphism (board and preflop), hand categories (made hands, draws), equity (exact and Monte Carlo), card removal / bunching |
+| 0 | `theta-payout` | Payout structures, ICM (Malmuth–Harville, by place), DE-ICM / MTT field, bounties (PKO, KO, mystery), satellite seats, chip / $ units |
+| 0 | `theta-runtime` | Tuning (`tuning.json`), threads, memory budget, cancel tokens, progress, system info |
+| 1 Engines | `theta-preflop` | Preflop trees and betting rules, equity tables, Nash solvers (enumerated and Monte Carlo), FGS, MTT / satellite / bubble spots, preflop restricted Nash response, realization / continuation (was `theta-realize`), rare-line marking, memory estimates, Play's preflop blueprint solver |
+| 1 | `theta-postflop` | The exact postflop engine for 2 and 3 players: trees, arena storage, solve kernels, CFR variants, best response and exploitability, locks, player-model locks, trust (RNR), why-decomposition, exploit views, GPU path, value-net hooks, theta's own saves (was `theta-postflop` + `theta-multiway`) |
+| 2 Compatibility | `theta-pio` | UPI interpreter, `.cfr` read/write, Pio tree walks and rounding, Pio preflop tables (was `theta-upi` + Pio code in the engine) |
+| 2 | `theta-hrc` | `.hrcz` read/write, HRC-exact behaviour (`THETA_COMPAT=hrc`), HRC data loading |
+| 2 | `theta-history` | Hand-history parsing, tracker import, VAULT reader |
+| 3 Services | `theta-study` | Flop reports (sets, by class, compare, best size, turn cards, In short, queue runner), My Hands review, line stats, quizzes, the range library, player models (profiles, VAULT builder) |
+| 3 | `theta-play` | Play vs theta: rules, sessions, the bot (blueprint, safe re-solving), tournaments, hand grading. Usable alone (website) |
+| 4 Interfaces | `theta-api` | Operation registry: names, schemas, docs, validation, sessions, cache, JSON |
+| 4 | `theta-cli`, `theta-server`, `theta-desktop`, `theta-script` | The `theta` command, HTTP server + the one web GUI + MCP, the desktop shell, batch scripts |
+| tools | `theta-check`, `theta-update` | Checks against Pio's results and postflop-solver; updates |
+
+Allowed dependencies: a crate may use any crate in a lower layer. Same-layer edges allowed: `theta-preflop` →
+none; `theta-postflop` → none (preflop-in-postflop and postflop-in-preflop go through `theta-study` /
+`theta-api`); `theta-study` → `theta-play` not allowed (and the reverse not allowed). Interfaces may use services,
+engines, compatibility and foundations.
+
+## GUI
+
+One web app (`/app/`). Features the older views (Classic, Studio, Lab, first postflop page) have and the app does
+not are moved into the app; the older views are then removed. The GUI calls API operations only and never
+re-implements solver rules.
+
+## Guardrails
+
+- `scripts/check-arch.sh`: dependency direction, single ownership of the foundation concepts (no second
+  `struct Card`, `fn parse_card`, evaluator, `Range`, ICM, bunching outside their crate), no solver code in
+  `theta-api` (no regret / strategy-sum state, no CFR loops), file-size warning above 3,000 lines.
+- Golden tests: every API operation (fixture inputs → normalised JSON), CLI commands, UPI scripts, file formats
+  (`.theta`, `.cfr`, `.hrcz`, model and library files).
+- `unsafe` only in `theta-postflop`'s arena, SIMD and GPU modules, each with tests that run under Miri.
+- Docs rule (CLAUDE.md) unchanged: every feature updates USAGE / reference docs in the same change.
