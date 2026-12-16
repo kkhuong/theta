@@ -5,6 +5,7 @@ edition = "2021"
 license = "AGPL-3.0-or-later"
 
 [dependencies]
+theta-payout = { path = "../theta-payout" }
 rayon = "1"
 # The native save (src/save.rs): zstd chunks and a JSON description.
 zstd = "0.12"

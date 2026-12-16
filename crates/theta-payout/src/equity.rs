@@ -70,7 +70,7 @@ pub fn icm_by_place(stacks: &[f64], payouts: &[f64]) -> Vec<Vec<f64>> {
 }
 
 /// `THETA_ICM=classic`: [`icm`] with [`icm_by_place_classic`] (the same numbers, slower; for comparisons).
-pub(crate) fn classic_icm() -> bool {
+pub fn classic_icm() -> bool {
     static CLASSIC: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *CLASSIC.get_or_init(|| std::env::var("THETA_ICM").is_ok_and(|v| v == "classic"))
 }
@@ -110,6 +110,35 @@ pub fn icm_by_place_classic(stacks: &[f64], payouts: &[f64]) -> Vec<Vec<f64>> {
 pub fn icm(stacks: &[f64], payouts: &[f64]) -> Vec<f64> {
     let by_place = if classic_icm() { icm_by_place_classic(stacks, payouts) } else { icm_by_place(stacks, payouts) };
     (0..stacks.len()).map(|i| by_place.iter().map(|row| row[i]).sum()).collect()
+}
+
+/// [`icm`] where some stacks may be zero (players who busted in the hand): they finish below every live player
+/// and share those places' prizes equally; the live players are valued by [`icm`] over the places above.
+/// `payouts[k]` is the prize for place `k` (0 = first); missing places pay 0. (theta-postflop's terminal
+/// utility, `Game::set_icm`; its own subset recursion `icm_equity` gave the same numbers up to rounding in the
+/// last bits.)
+pub fn icm_with_busted(stacks: &[f64], payouts: &[f64]) -> Vec<f64> {
+    let n = stacks.len();
+    let prize = |k: usize| payouts.get(k).copied().unwrap_or(0.0);
+    let live: Vec<usize> = (0..n).filter(|&i| stacks[i] > 0.0).collect();
+    let m = live.len();
+    let mut eq = vec![0.0; n];
+    if m < n {
+        let share = (m..n).map(prize).sum::<f64>() / (n - m) as f64;
+        for i in 0..n {
+            if stacks[i] <= 0.0 {
+                eq[i] = share;
+            }
+        }
+    }
+    if m == 0 {
+        return eq;
+    }
+    let s: Vec<f64> = live.iter().map(|&i| stacks[i]).collect();
+    for (k, e) in icm(&s, payouts).into_iter().enumerate() {
+        eq[live[k]] = e;
+    }
+    eq
 }
 
 /// [`icm`] of many sets of stacks at once (each its own number of players), the same numbers to

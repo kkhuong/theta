@@ -12,6 +12,7 @@ embedded-data = []
 
 [dependencies]
 theta-runtime = { path = "../theta-runtime" }
+theta-payout = { path = "../theta-payout" }
 # Pinned: jmath relies on these exact algorithms (see src/jmath.rs).
 libm = "=0.2.16"
 # Reads the precomputed card abstractions as HRC ships them (see src/abstraction/precomputed.rs).

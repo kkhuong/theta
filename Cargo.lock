@@ -1008,6 +1008,7 @@ dependencies = [
  "regex",
  "serde_json",
  "sha2",
+ "theta-payout",
  "theta-runtime",
  "zstd",
 ]
@@ -1041,6 +1042,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "theta-payout"
+version = "0.1.0"
+dependencies = [
+ "libm",
+ "serde_json",
+ "theta-runtime",
+]
+
+[[package]]
 name = "theta-postflop"
 version = "0.1.0"
 dependencies = [
@@ -1050,6 +1060,7 @@ dependencies = [
  "objc2-metal",
  "rayon",
  "serde_json",
+ "theta-payout",
  "zstd",
 ]
 

@@ -16,7 +16,7 @@ use crate::jmath;
 use crate::quad::{integrate, normal_cdf, normal_density};
 
 /// `DoubleStream.sum()`: Java sums streams with Kahan compensation.
-pub(crate) fn stream_sum(values: &[f64]) -> f64 {
+pub fn stream_sum(values: &[f64]) -> f64 {
     let (mut sum, mut compensation) = (0.0f64, 0.0f64);
     for &v in values {
         let y = v - compensation;
