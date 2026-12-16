@@ -135,3 +135,28 @@ Not scheduled yet:
   - A value net for ICM spots.
   - Safe re-solving on the turn in Play vs theta.
   - Raise `min_n` for VAULT player models if small cells prove noisy.
+- **Research ideas.** Details, sources and experiment designs:
+  [docs/research/methods_2026-12-15.md](docs/research/methods_2026-12-15.md). Top 5 by value for effort:
+  1. HS-DCFR schedules: α, β, γ that change during the run (E10, about half a day).
+  2. Warm starts across related solves: size sweeps, stack variants, report flops (E11).
+  3. LBR plus AIVAT and anytime-valid stopping for Play vs theta (E6, extended).
+  4. 3-way flops in 18 GB: stochastic rounding plus 16-bit last-iterate storage (E13).
+  5. River-card (public chance) sampling in the postflop kernel (E12).
+
+  New ideas (no published version found):
+  - **N1** Warm starts across boards through rank-preserving card maps.
+  - **N2** River-card clustering, with the cost of the abstraction reported as exact exploitability.
+  - **N3** Bet-size gradient from one converged solve (envelope theorem) instead of sweeps. It would also help Play vs
+    theta size its bets.
+  - **N4** An ICM correction learned at 3–4 players and used at 5–9.
+  - **N5** Instant local re-solves for study edits, then a warm full re-solve.
+  - **N6** Player models as confidence intervals from hand counts, solved with constrained CFR.
+  - **N7** Report flop subsets chosen by weighted quadrature, with the subset's error measured.
+  - **N8** Judge preflop's postflop models by exploitability in an exact-flop game.
+  - **N9** Monte Carlo preflop control variates with a closed-form realization baseline.
+- **Neural methods (later).**
+  - Warm-start nets that predict starting strategies, so CFR stays exact.
+  - Fast FGS / ICM nets with exact fallback.
+  - Value nets for depth-limited and multiway solving, checked with LBR.
+  - Learned hand clustering for abstraction.
+  - Opponent nets built on the VAULT player models.
