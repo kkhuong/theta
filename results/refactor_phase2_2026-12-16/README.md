@@ -43,7 +43,40 @@ on this branch. Spots: `results/multiway_2026-12-14` inputs with a fixed iterati
 (`target_exploitability` 0) and per-hand EVs (`3way/inputs/`; no ante: the pot is dead money at the flop).
 `3way/compare.sn` compares every number of the two answers but the timing and memory fields.
 
-TBD_3WAY
+**Answers: identical.** Every number of every spot's answer (EVs, best-response gains, per-hand EVs, strategies,
+the convergence log's gains) is the same bit for bit before and after, on all ten spots, in each of the three
+repeats of the final window ([3way/compare.md](3way/compare.md)); so is every multiway test and the
+`postflop_multiway` golden case (memory fields aside, below). The arithmetic of the walks was kept in the same
+order on purpose, so the "within tolerance" gate holds with tolerance 0.
+
+**Time and memory** (final window, 13:45-13:55: 055da91 and this branch alternately, 3 processes each, medians;
+[3way/ab_pooled.md](3way/ab_pooled.md), raw times in [3way/ab/](3way/ab/)):
+
+| spot | 055da91 CPU s | phase 2 CPU s | CPU | wall | 055da91 footprint MB | phase 2 footprint MB | footprint |
+|---|---|---|---|---|---|---|---|
+| river_srp3 (200 it) | 8.3 | 8.4 | +1.3 % | +2.2 % | 12.0 | 12.3 | +2.6 % |
+| river_srp3_icm | 9.3 | 9.4 | +1.3 % | +2.9 % | 17.4 | 17.6 | +0.9 % |
+| river_srp3_pko | 9.1 | 9.2 | +1.1 % | +1.0 % | 18.0 | 17.6 | -2.5 % |
+| river_srp3_16bit | 10.1 | 10.2 | +1.3 % | +3.8 % | 11.8 | 11.8 | -0.4 % |
+| river_srp3_pcfr | 11.0 | 10.9 | -0.6 % | -5.7 % | 12.5 | 12.5 | +0.5 % |
+| river_srp3_mccfr | 7.4 | 7.4 | -0.7 % | -1.3 % | 11.7 | 11.5 | -1.6 % |
+| river_limp4 (4 players) | 164.8 | 165.2 | +0.2 % | -0.1 % | 11.5 | 11.4 | -0.3 % |
+| turn_srp3 (100 it) | 178.9 | 180.4 | +0.8 % | -0.2 % | 46.5 | 42.3 | **-8.9 %** |
+| turn_srp3_icm (50 it) | 227.7 | 229.0 | +0.6 % | +4.1 % | 64.1 | 57.8 | **-9.7 %** |
+| flop_srp3_small (4 it) | 82.8 | 82.0 | -0.9 % | +4.8 % | 707.9 | 527.5 | **-25.5 %** |
+
+So the 3-player mode is **as fast (CPU within +-1.3 %, wall within the window's noise) and smaller**: the node
+layout (`Node` 88 -> 24 bytes, bodies and lists in the node arena, no per-node vectors) saves a quarter of a flop
+solve's memory and 9-10 % on turns; the river trees are too small to show it (+0.3 MB on river_srp3, the node
+arena's first chunk). It is **not faster**: 87 % of a turn solve's samples are the showdown kernel
+(`Terminal::fast`), which had to stay as it was for bit-identical answers (decision 3 below). Two things were tried
+and measured on the way: a per-thread scratch-vector pool (<= 1 % less CPU, +2-3 MB on the rivers: dropped) and the
+strategy sums in an arena of their own (MCCFR's sampled walks 7 % slower: an f32 decision's two rows now sit side by
+side). The GPU path does not apply to the 3-player mode yet (the Metal kernel is the heads-up DCFR loop; the 3-way
+showdown evaluators have no GPU version).
+
+Earlier windows of the same comparison, with the intermediate builds, gave the same answers (identical) and are not
+kept separately.
 
 ## Gates
 
