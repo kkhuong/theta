@@ -367,6 +367,9 @@ not depend on the machine.
   peak RSS, answer fingerprints) and `scripts/bench.sh compare results/refactor_baseline_2026-12-16 OUT_DIR`
   flags regressions over 3 % time / 2 % memory and any changed answer. `scripts/soak.sh` measures memory
   growth of a long-running process; `scripts/check-arch.sh` lists where the code breaks ARCHITECTURE.md.
+  The 3-way postflop solves (`postflop_solve_multiway`) are not in the suite; their answer and speed check is
+  `results/refactor_phase2_2026-12-16/3way/run.sh THETA_BIN OUT_DIR [reps]` then `3way/compare.sn BEFORE AFTER`
+  (every number of the answers but the timing and memory fields).
 
 ## 10. More
 
