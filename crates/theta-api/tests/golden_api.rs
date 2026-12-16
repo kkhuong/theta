@@ -230,7 +230,9 @@ fn normalise(v: &Value, ctx: &Ctx, extra: &[String], pointer: &str) -> Value {
             let mut m = Map::new();
             for (k, x) in o {
                 let p = format!("{pointer}/{k}");
-                if is_masked(k, extra) {
+                // The report queue's estimate ("Takes about 2 s") is its masked `seconds` as text: wall-clock.
+                let estimate = k == "text" && x.as_str().is_some_and(|s| s.starts_with("Takes about ") || s.starts_with("Takes roughly "));
+                if is_masked(k, extra) || estimate {
                     m.insert(k.clone(), json!("<masked>"));
                 } else {
                     m.insert(ctx.strip_paths(k), normalise(x, ctx, extra, &p));
