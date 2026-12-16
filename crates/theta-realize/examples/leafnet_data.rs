@@ -20,7 +20,7 @@
 //! by 256 MB or more in a minute (Kevin's rule: never grow swap).
 
 use std::io::{BufRead, Write};
-use theta_core::hands::NUM_CLASSES;
+use theta_preflop::hands::NUM_CLASSES;
 use theta_realize::{aggregate, equity_vs, solve_flops, Settings, Spot, FLOPS44};
 
 struct Rng(u64);
@@ -48,7 +48,7 @@ fn tune_running() -> bool {
 fn range(rng: &mut Rng, order: &[usize], capped_chance: f64) -> Vec<f64> {
     let width = 0.06 + rng.next() * 0.59;
     let share: Vec<f64> = {
-        let t = theta_core::hands::combos();
+        let t = theta_preflop::hands::combos();
         (0..NUM_CLASSES).map(|c| t.class_combos[c].len() as f64 / 1326.0).collect()
     };
     let cap = if rng.next() < capped_chance { 0.02 + rng.next() * 0.08 } else { 0.0 };

@@ -18,9 +18,9 @@
 //!   `WGTS` section the f32 weights).
 
 use crate::{equity_vs, features, Solved, Spot};
-use theta_core::hands::{combos, NUM_CLASSES};
+use theta_preflop::hands::{combos, NUM_CLASSES};
 
-/// Kind of a leaf-net data file (theta-core `native`).
+/// Kind of a leaf-net data file (theta-preflop `native`).
 pub const KIND_LEAFNET: u16 = 3;
 
 /// Inputs per row.
@@ -206,11 +206,11 @@ impl LeafNet {
                 }
             }
         }
-        let mut c = theta_core::native::Container::new(KIND_LEAFNET, meta);
-        c.sections.push(theta_core::native::Section {
+        let mut c = theta_preflop::native::Container::new(KIND_LEAFNET, meta);
+        c.sections.push(theta_preflop::native::Section {
             tag: *b"WGTS",
-            codec: theta_core::native::CODEC_RAW,
-            filter: theta_core::native::FILTER_NONE,
+            codec: theta_preflop::native::CODEC_RAW,
+            filter: theta_preflop::native::FILTER_NONE,
             width: 4,
             count,
             raw_len: weights.len() as u64,
@@ -220,7 +220,7 @@ impl LeafNet {
     }
 
     pub fn from_bytes(bytes: &[u8]) -> Result<LeafNet, String> {
-        let c = theta_core::native::Container::parse(bytes)?;
+        let c = theta_preflop::native::Container::parse(bytes)?;
         if c.kind != KIND_LEAFNET {
             return Err("not a leaf-net file".into());
         }
@@ -231,7 +231,7 @@ impl LeafNet {
             return Err(format!("the leaf net has {} inputs; this theta builds {INPUTS}", mean.len()));
         }
         let s = c.section(b"WGTS")?;
-        if s.codec != theta_core::native::CODEC_RAW {
+        if s.codec != theta_preflop::native::CODEC_RAW {
             return Err("leaf-net weights must be stored raw".into());
         }
         let w: Vec<f32> = s.stored.chunks_exact(4).map(|b| f32::from_le_bytes(b.try_into().unwrap())).collect();

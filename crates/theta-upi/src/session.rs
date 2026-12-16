@@ -428,7 +428,7 @@ const TREE_FREE: &[&str] = &[
 
 impl Session {
     pub fn new() -> Self {
-        // theta's thread setting (THETA_THREADS, as theta_core::resources reads it), else every core.
+        // theta's thread setting (THETA_THREADS, as theta_preflop::resources reads it), else every core.
         let threads = std::env::var("THETA_THREADS")
             .ok()
             .and_then(|v| v.trim().parse::<i32>().ok())

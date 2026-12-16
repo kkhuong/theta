@@ -24,8 +24,8 @@ use super::super::{
     ResetArg, SubtreeView,
 };
 use super::{find_session, register, registry, Command, Error, Shared, State};
-use theta_core::abstraction::AbstractionSet;
-use theta_core::mc::{McSolver, NodeKind, Rng, Sampling};
+use theta_preflop::abstraction::AbstractionSet;
+use theta_preflop::mc::{McSolver, NodeKind, Rng, Sampling};
 use theta_save::Save;
 use serde_json::{json, Value};
 use std::collections::VecDeque;
@@ -624,7 +624,7 @@ impl Worker {
             match command {
                 Command::Mc(McCommand::Run(args, reply)) => {
                     self.changed = false;
-                    let (mut outcome, warnings) = theta_core::range_warn::collect(|| self.run_command(*args));
+                    let (mut outcome, warnings) = theta_preflop::range_warn::collect(|| self.run_command(*args));
                     if let (Ok(answer), false) = (&mut outcome, warnings.is_empty()) {
                         answer["result"]["range_warnings"] =
                             warnings.iter().map(|w| json!({"range": w.range, "warning": w.message})).collect();

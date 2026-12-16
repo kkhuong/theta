@@ -1,19 +1,19 @@
-//! Terminal payoffs: side pots, rake, and the hand-end valuation of theta-core
+//! Terminal payoffs: side pots, rake, and the hand-end valuation of theta-preflop
 //! (`Valuation::end`: chip EV, ICM, MTT ICM, FGS, knockout and progressive bounties).
 //!
 //! Each terminal is a pair (postflop investment per player, who folded). For every weak order of the
-//! players still in (who beats whom, ties included) the pots are distributed exactly as theta-core's
+//! players still in (who beats whom, ties included) the pots are distributed exactly as theta-preflop's
 //! `betting::end_state` does outside HRC mode: the uncalled part of the largest investment goes back
 //! first, side pots are built from the amounts invested, each pot is raked separately with the per-hand
 //! cap shared between them (so the total rake is fraction x the contested pot, at most the cap, up to
 //! rounding), and an odd chip goes to the tied winner with the smallest investment. A pot that reached
 //! the flop is always raked, uncontested or not ("no flop no drop" never applies postflop).
 //! The resulting `EndState` (final stacks of the whole table and who busted whom) is valued once per
-//! distinct state by theta-core.
+//! distinct state by theta-preflop.
 
 use crate::tree::EndKey;
-use theta_core::betting::{EndState, HandSetup};
-use theta_core::nash::Valuation;
+use theta_preflop::betting::{EndState, HandSetup};
+use theta_preflop::nash::Valuation;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct RakeRule {

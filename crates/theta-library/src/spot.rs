@@ -1,13 +1,13 @@
 //! The file of HRC's "Pio export" (`PioexportHandler`, `PioExportJob`): the
-//! text for a spot computed by `theta_core::spot`.
+//! text for a spot computed by `theta_preflop::spot`.
 //!
 //! The file is one JSON object, pretty-printed by Gson: format name and
 //! version, the pot, the two players (name of the seat, stacks, range per
 //! hand class) and the utilities (final stacks `s` and their values `u`).
 //! Chips are written in chips, not hundredths.
 
-use theta_core::hands::class_name;
-use theta_core::spot::Spot;
+use theta_preflop::hands::class_name;
+use theta_preflop::spot::Spot;
 
 use crate::jfmt::Gson;
 use crate::units::position_names;

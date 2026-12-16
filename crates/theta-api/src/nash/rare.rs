@@ -17,8 +17,8 @@
 
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use theta_core::betting::format_path;
-use theta_core::hands::{class_weight, NUM_CLASSES};
+use theta_preflop::betting::format_path;
+use theta_preflop::hands::{class_weight, NUM_CLASSES};
 
 /// A decision reached less often than this is not a strategy.
 pub(crate) const RARE: f64 = 0.001;
@@ -91,7 +91,7 @@ fn mark_one(node: &mut Value, steps: &[Step], seats: &[String], players: usize, 
 }
 
 /// The decisions of the enumerated engine's result (`nodes`, by `path`).
-pub(crate) fn mark_exact(solver: &theta_core::nash::Solver, nodes: &mut [Value], seats: &[String]) {
+pub(crate) fn mark_exact(solver: &theta_preflop::nash::Solver, nodes: &mut [Value], seats: &[String]) {
     let mut by_path: HashMap<String, usize> = HashMap::new();
     for (i, n) in solver.nodes.iter().enumerate() {
         if n.decision().is_some() {
@@ -117,8 +117,8 @@ pub(crate) fn mark_exact(solver: &theta_core::nash::Solver, nodes: &mut [Value],
 
 /// The preflop decisions of the Monte Carlo engine's result, when they are by hand class (a
 /// whole hand; a postflop calculation has no preflop decision).
-pub(crate) fn mark_mc(solver: &theta_core::mc::McSolver, nodes: &mut [Value], seats: &[String]) {
-    use theta_core::mc::NodeKind as McNode;
+pub(crate) fn mark_mc(solver: &theta_preflop::mc::McSolver, nodes: &mut [Value], seats: &[String]) {
+    use theta_preflop::mc::NodeKind as McNode;
     if solver.subtree().is_some() || !solver.buckets_are_classes(0) {
         return;
     }
@@ -180,7 +180,7 @@ mod tests {
         // further raise by the first player that AA takes 10 % of the time: 0.023 %: not a strategy.
         let only_aa = |w: f64| {
             let mut s = vec![0.0; NUM_CLASSES];
-            s[theta_core::hands::class_index("AA").unwrap()] = w;
+            s[theta_preflop::hands::class_index("AA").unwrap()] = w;
             s
         };
         let seats = vec!["SB".to_string(), "BB".to_string()];

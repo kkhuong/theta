@@ -2,10 +2,10 @@
 //! the saved ranges library, and the export of a range of a solved hand.
 
 use crate::Output;
-use theta_core::cards::Board;
-use theta_core::hands;
-use theta_core::nash::{EquityModel, NodeKind, Solver};
-use theta_core::range;
+use theta_preflop::cards::Board;
+use theta_preflop::hands;
+use theta_preflop::nash::{EquityModel, NodeKind, Solver};
+use theta_preflop::range;
 use theta_library::export::{self, RangeEv};
 use theta_library::ranges::{self, SavedRange};
 use theta_library::structure::{self, BountyType, StructureEditor, StructureFolder, TournamentStructure};
@@ -378,7 +378,7 @@ fn unit_of(solver: &Solver, display: &str) -> Result<Unit, String> {
         | EquityModel::MttIcm { payouts, .. }
         | EquityModel::Fgs { payouts, .. }
         | EquityModel::Continuation { payouts, .. } => payouts.clone(),
-        EquityModel::Milestone { seats, seat_value, extra, .. } => theta_core::satellite::payouts(*seats, *seat_value, extra),
+        EquityModel::Milestone { seats, seat_value, extra, .. } => theta_preflop::satellite::payouts(*seats, *seat_value, extra),
     };
     match display {
         "table_equity" => Ok(Unit::for_table_equity(&solver.start_equity()?)),
@@ -397,7 +397,7 @@ pub fn export(solver: &Solver, a: &ExportArgs) -> Result<Value, String> {
     let NodeKind::Decision(d) = &node.kind else { unreachable!() };
     let unit = unit_of(solver, &a.display)?;
     let label = |action: usize| {
-        let edge = theta_core::betting::format_path(&solver.nodes[d.children[action]].edge);
+        let edge = theta_preflop::betting::format_path(&solver.nodes[d.children[action]].edge);
         format!("{} {}", node.path_string(), edge).trim().to_string()
     };
     let content = match a.format.as_str() {
@@ -435,7 +435,7 @@ pub fn export(solver: &Solver, a: &ExportArgs) -> Result<Value, String> {
 }
 
 /// The unit HRC shows a Monte Carlo hand's results in (`bH.c`, the same choice as for the other engine).
-pub(crate) fn mc_unit_of(solver: &theta_core::mc::McSolver, display: &str) -> Result<Unit, String> {
+pub(crate) fn mc_unit_of(solver: &theta_preflop::mc::McSolver, display: &str) -> Result<Unit, String> {
     export_unit(&solver.valuation.model, solver.setup.big_blind, display, || solver.start_equity())
 }
 
@@ -453,7 +453,7 @@ pub(crate) fn export_unit(
         | EquityModel::MttIcm { payouts, .. }
         | EquityModel::Fgs { payouts, .. }
         | EquityModel::Continuation { payouts, .. } => payouts.clone(),
-        EquityModel::Milestone { seats, seat_value, extra, .. } => theta_core::satellite::payouts(*seats, *seat_value, extra),
+        EquityModel::Milestone { seats, seat_value, extra, .. } => theta_preflop::satellite::payouts(*seats, *seat_value, extra),
     };
     match display {
         "table_equity" => Ok(Unit::for_table_equity(&start()?)),
@@ -472,7 +472,7 @@ pub(crate) struct RangeNodes<'a> {
     pub edge: Box<dyn Fn(usize, usize) -> String + 'a>,
     pub unit: Unit,
     /// The board of a postflop calculation.
-    pub own: Option<Vec<theta_core::cards::CardSet>>,
+    pub own: Option<Vec<theta_preflop::cards::CardSet>>,
 }
 
 /// Runs the `export` argument on a hand of the Monte Carlo engine (HRC's
@@ -483,7 +483,7 @@ pub(crate) struct RangeNodes<'a> {
 /// A decision after the flop is exported per combo on the board
 /// (`theta_library::export::ComboRange`, this port's own design); `settings`
 /// are the hand's, which name its abstraction.
-pub fn export_mc(solver: &theta_core::mc::McSolver, a: &ExportArgs, settings: &Value) -> Result<Value, String> {
+pub fn export_mc(solver: &theta_preflop::mc::McSolver, a: &ExportArgs, settings: &Value) -> Result<Value, String> {
     let source = RangeNodes {
         tree: solver,
         decisions: (0..solver.nodes.len())
@@ -492,7 +492,7 @@ pub fn export_mc(solver: &theta_core::mc::McSolver, a: &ExportArgs, settings: &V
             .collect(),
         edge: Box::new(|node, action| {
             let d = solver.nodes[node].decision().expect("a decision");
-            theta_core::betting::format_path(&solver.nodes[d.children[action]].edge)
+            theta_preflop::betting::format_path(&solver.nodes[d.children[action]].edge)
         }),
         unit: mc_unit_of(solver, &a.display)?,
         own: solver.subtree().map(|s| s.boards.clone()),
@@ -535,13 +535,13 @@ pub(crate) fn export_ranges(source: &RangeNodes, a: &ExportArgs, settings: &Valu
     if d.street > 0 && boards.len() <= d.street {
         return Err(format!("export.board: the decision is on street {}, give a board of {} cards", d.street, d.street + 2));
     }
-    let mut source: Option<Option<theta_core::abstraction::AbstractionSet>> = None;
+    let mut source: Option<Option<theta_preflop::abstraction::AbstractionSet>> = None;
     let mut buckets = |street: usize, player: usize| -> Result<Vec<i32>, String> {
         if source.is_none() {
             source = Some(crate::nash::bucket_source(settings)?);
         }
         match source.as_ref().and_then(Option::as_ref) {
-            None => Ok(theta_core::hands::combos().class.iter().map(|&c| i32::from(c)).collect()),
+            None => Ok(theta_preflop::hands::combos().class.iter().map(|&c| i32::from(c)).collect()),
             Some(set) => set
                 .combo_buckets(street, &boards[..=street], player)?
                 .ok_or_else(|| format!("the abstraction has no buckets on street {street}")),

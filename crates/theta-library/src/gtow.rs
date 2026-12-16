@@ -3,10 +3,10 @@
 //! Three sources, all turned into theta's ranges:
 //!
 //! - **Text** GTO Wizard copies ("AA,AKs:0.5,AsKd:0.25"): weights per class or per combo.
-//!   theta-core's parser reads it ([`range_from_text`]).
+//!   theta-preflop's parser reads it ([`range_from_text`]).
 //! - **Per-combo arrays** from GTO Wizard's solution data (`strategy`, `range` of a spot): 1326
 //!   numbers in GTO Wizard's combo order. That order is theta's own
-//!   ([`theta_core::hands::combo_index`]: cards `rank * 4 + suit`, combo `hi * (hi - 1) / 2 + lo`,
+//!   ([`theta_preflop::hands::combo_index`]: cards `rank * 4 + suit`, combo `hi * (hi - 1) / 2 + lo`,
 //!   checked in the tests), so the array is used as it is ([`range_from_combos`]).
 //! - **Saved trees** in the `kk/1` format (what the poker-coach GTOW crawler writes: `meta` with
 //!   `order` = the 169 class names, and `nodes` keyed by spot name, each with the action `line`,
@@ -15,10 +15,10 @@
 //!   decisions on the line, of how often each class took the action played.
 
 use serde_json::Value;
-use theta_core::hands::{class_index, class_name, NUM_CLASSES, NUM_COMBOS};
-use theta_core::cards::parse_card;
-use theta_core::hands::combo_index;
-use theta_core::range::{format_range, parse_range, Range};
+use theta_preflop::hands::{class_index, class_name, NUM_CLASSES, NUM_COMBOS};
+use theta_preflop::cards::parse_card;
+use theta_preflop::hands::combo_index;
+use theta_preflop::range::{format_range, parse_range, Range};
 
 /// Per-combo weights (0..1) from GTO Wizard's range text: comma-separated items, each a combo
 /// ("AsKd") or anything theta's class parser reads ("AA", "AKs", "KQo+", "22-55"), with an
@@ -217,7 +217,7 @@ pub fn combos_of(range: &Range) -> Vec<f64> {
     let mut out = vec![0.0; NUM_COMBOS];
     for a in 0..52u8 {
         for b in 0..a {
-            out[combo_index(a, b)] = range[theta_core::hands::class_of_cards(a, b)] as f64;
+            out[combo_index(a, b)] = range[theta_preflop::hands::class_of_cards(a, b)] as f64;
         }
     }
     out

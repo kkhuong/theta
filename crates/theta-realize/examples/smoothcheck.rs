@@ -7,7 +7,7 @@
 //! exists), then reports the realization of both players on all of them ("truth"), and the
 //! root-mean-square error of n-flop draws (raw and smoothed) against the truth.
 //! Env: BETS (theta_realize::Bets as JSON), TARGET (% pot), MAXIT.
-use theta_core::hands::{class_name, NUM_CLASSES};
+use theta_preflop::hands::{class_name, NUM_CLASSES};
 use theta_realize::*;
 
 fn main() {
@@ -18,7 +18,7 @@ fn main() {
     let nflops: usize = args.get(4).and_then(|s| s.parse().ok()).unwrap_or(44);
     let parse = |key: &str| -> Vec<f64> {
         let text = ranges[who.as_str()][key].as_str().unwrap();
-        theta_core::range::parse_range(text).unwrap().iter().map(|&x| x as f64).collect()
+        theta_preflop::range::parse_range(text).unwrap().iter().map(|&x| x as f64).collect()
     };
     let (co, bb) = (parse("co"), parse("bb"));
     let spot = Spot {
@@ -86,7 +86,7 @@ fn main() {
     }
     println!("BB calls that lose (true equity + table): {}", losers.join(", "));
     // Hands (share of all 1326) whose call beats folding, and Octopi's calls (+ the same for any range given).
-    let share: Vec<f64> = (0..NUM_CLASSES).map(|c| theta_core::hands::class_weight(c) as f64 / 1326.0).collect();
+    let share: Vec<f64> = (0..NUM_CLASSES).map(|c| theta_preflop::hands::class_weight(c) as f64 / 1326.0).collect();
     let profitable: f64 = (0..NUM_CLASSES).filter(|&c| (eq_bb[c] + truth.delta[1][c]) * spot.pot > 1.0).map(|c| share[c]).sum();
     let called: f64 = (0..NUM_CLASSES).map(|c| bb[c] * share[c]).sum();
     println!("BB: calling beats folding for {:.1}% of hands; the range calls {:.1}%", profitable * 100.0, called * 100.0);
@@ -94,7 +94,7 @@ fn main() {
     let cells: Vec<String> = names
         .iter()
         .map(|n| {
-            let c = theta_core::hands::class_index(n).unwrap();
+            let c = theta_preflop::hands::class_index(n).unwrap();
             format!("{n} {:.2}", (eq_bb[c] + truth.delta[1][c]) / eq_bb[c])
         })
         .collect();
@@ -111,7 +111,7 @@ fn main() {
         seed ^= seed << 17;
         (seed >> 11) as f64 / (1u64 << 53) as f64
     };
-    let share: Vec<f64> = (0..NUM_CLASSES).map(|c| theta_core::hands::class_weight(c) as f64 / 1326.0).collect();
+    let share: Vec<f64> = (0..NUM_CLASSES).map(|c| theta_preflop::hands::class_weight(c) as f64 / 1326.0).collect();
     let rms = |a: &[f64], b: &[f64], own: &[f64]| -> f64 {
         let (mut s, mut w) = (0.0, 0.0);
         for c in 0..NUM_CLASSES {

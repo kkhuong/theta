@@ -2,7 +2,7 @@
 //! "save") for the hand of the fixture `mc_hu_simple_tree.json`, which has
 //! what HRC's solver held when it was saved.
 
-use theta_core::mc::{ClassBuckets, NodeKind, Rng, Sampling};
+use theta_preflop::mc::{ClassBuckets, NodeKind, Rng, Sampling};
 use theta_save::Save;
 use serde_json::Value;
 
@@ -16,7 +16,7 @@ fn fixture(name: &str) -> String {
 /// dealing with the same generator state, must end with the same numbers.
 #[test]
 fn continues_a_postflop_calculation_hrc_saved() {
-    use theta_core::abstraction::{build, Registry};
+    use theta_preflop::abstraction::{build, Registry};
     let save = Save::read_file(fixture("subtree_hu_river.hrcz")).unwrap();
     let expected: Value =
         serde_json::from_str(&std::fs::read_to_string(fixture("subtree_hu_river_continued.json")).unwrap()).unwrap();

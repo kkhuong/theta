@@ -7,7 +7,7 @@ use super::McOptions;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::Arc;
-use theta_core::mc::{McSolver, NodeKind};
+use theta_preflop::mc::{McSolver, NodeKind};
 
 #[derive(Clone)]
 pub(crate) struct RealizeOptions {

@@ -12,8 +12,8 @@
 //!   targets, frequencies and edges of a frequency lock (`ActionTreeLabelProvider`).
 
 use super::*;
-use theta_core::hands::{class_weight, combos, NUM_COMBOS};
-use theta_core::mc::McSolver;
+use theta_preflop::hands::{class_weight, combos, NUM_COMBOS};
+use theta_preflop::mc::McSolver;
 use theta_library::export::RangeTree;
 use theta_library::structure::stream_sum;
 use theta_library::units::{Unit, UnitKind};
@@ -166,7 +166,7 @@ impl Detail {
             }
             EquityModel::Milestone { seats, seat_value, extra, .. } => {
                 if display == "regular_prizes" {
-                    Unit::for_regular_prizes(&theta_core::satellite::payouts(*seats, *seat_value, extra))
+                    Unit::for_regular_prizes(&theta_preflop::satellite::payouts(*seats, *seat_value, extra))
                 } else {
                     Unit::for_table_equity(start)
                 }
@@ -271,7 +271,7 @@ fn reached(action: &mut Value, reach: &[f64], strategy: &[f64]) {
         played[h] = (reach[h] * strategy[h]) as f32;
     }
     action["range_reached"] = json!(format_range(&played));
-    action["frequency_reached"] = json!(theta_core::range::fraction(&played));
+    action["frequency_reached"] = json!(theta_preflop::range::fraction(&played));
     // The "Range" column of HRC's tree (`ClassRange.toString`).
     action["range_text"] = json!(theta_library::export::threshold_text(&played, true));
 }
@@ -375,7 +375,7 @@ pub(crate) fn stored_node(
 /// column 3): the frequency wanted of each action (null: none), the
 /// frequency played over all hands, and the edge as HRC prints it (the
 /// stored edge negated, in the display unit).
-fn frequency_lock(d: &theta_core::mc::Decision, detail: &Detail, node: &mut Value) {
+fn frequency_lock(d: &theta_preflop::mc::Decision, detail: &Detail, node: &mut Value) {
     // The frequencies first: reading them brings the stored edges up to date, as in HRC.
     let actual = d.node_average();
     let Some(targets) = d.targets() else { return };
@@ -410,7 +410,7 @@ pub(crate) fn combo_node(
     let dead = boards[street];
     let table = combos();
     let live: Vec<usize> = (0..NUM_COMBOS).filter(|&c| table.cards[c] & dead == 0 && bucket[c] >= 0).collect();
-    node["hands"] = json!(live.iter().map(|&c| theta_core::cards::cards_to_string(table.cards[c])).collect::<Vec<_>>());
+    node["hands"] = json!(live.iter().map(|&c| theta_preflop::cards::cards_to_string(table.cards[c])).collect::<Vec<_>>());
     let per_bucket: Vec<Vec<f64>> = (0..d.buckets()).map(|b| d.average(b)).collect();
     let values: Option<Vec<Vec<f64>>> = if detail.evs { (0..d.buckets()).map(|b| d.action_values(b)).collect() } else { None };
     let evs: Option<Vec<Vec<f64>>> =

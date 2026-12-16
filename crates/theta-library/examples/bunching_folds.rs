@@ -9,7 +9,7 @@
 //! them folded (`vs <opener> <seat>`, the opener's most frequent non-all-in open size). Seats in
 //! our names (U8 U7 LJ HJ CO BTN SB BB; GTO Wizard's UTG = U8, UTG+1 = U7).
 
-use theta_core::hands::{class_name, NUM_CLASSES};
+use theta_preflop::hands::{class_name, NUM_CLASSES};
 use theta_library::gtow::Tree;
 
 const GTOW: [&str; 8] = ["UTG", "UTG+1", "LJ", "HJ", "CO", "BTN", "SB", "BB"];

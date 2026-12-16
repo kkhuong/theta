@@ -1,6 +1,6 @@
 //! Equity realization for the Monte Carlo preflop solver, from exact postflop solves.
 //!
-//! theta's Monte Carlo solver (theta-core `mc`) can play after the flop with a card abstraction
+//! theta's Monte Carlo solver (theta-preflop `mc`) can play after the flop with a card abstraction
 //! and simple bet rules. This crate replaces that with exact postflop solving, the way equity
 //! realization ("EQR") preflop models work:
 //!
@@ -10,7 +10,7 @@
 //!    ranges that reach it are read from the current preflop solution, and theta-postflop solves
 //!    the spot exactly on a weighted set of flops ([`flops`]) with a small bet tree ([`Bets`]).
 //! 3. Each hand class's postflop EV minus its check-down EV, as a share of the pot, becomes the
-//!    end's table ([`theta_core::mc::realization`]); the solver adds it to the showdown value
+//!    end's table ([`theta_preflop::mc::realization`]); the solver adds it to the showdown value
 //!    of every deal that ends there. The realization factor of a class is
 //!    `R = postflop EV / check-down EV`; `R = 1` everywhere reproduces the check-down model.
 //! 4. The preflop solve runs again with the tables; the tables are computed again from the new
@@ -28,10 +28,10 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
-use theta_core::betting::Position;
-use theta_core::hands::{class_name, combos, NUM_CLASSES};
-use theta_core::mc::realization::{EndRealization, Realization};
-use theta_core::mc::{McSolver, NodeKind};
+use theta_preflop::betting::Position;
+use theta_preflop::hands::{class_name, combos, NUM_CLASSES};
+use theta_preflop::mc::realization::{EndRealization, Realization};
+use theta_preflop::mc::{McSolver, NodeKind};
 use theta_postflop::range::Range;
 use theta_postflop::solver::BuildOptions;
 use theta_postflop::{Game, StreetSizes, TreeConfig};
@@ -402,7 +402,7 @@ pub fn solve_flops(spot: &Spot, flops: &[(String, f64)], settings: &Settings) ->
     let mut results = Vec::with_capacity(flops.len());
     // theta's thread setting for this part (a call's budget, THETA_THREADS_REALIZE / THETA_THREADS,
     // the tuned value, else every core).
-    let threads = theta_core::resources::threads_for(theta_core::tuning::Workload::Realize);
+    let threads = theta_preflop::resources::threads_for(theta_preflop::tuning::Workload::Realize);
     let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?;
     for chunk in flops.chunks(FLOPS_AT_ONCE) {
         for r in pool.install(|| chunk.par_iter().map(solve_flop).collect::<Vec<_>>()) {
@@ -483,7 +483,7 @@ pub fn solve_heads_up(spot: &Spot, flops: &[(String, f64)], settings: &Settings)
 }
 
 /// Preflop all-in equity of each hand class against a range (per class weights 0-1), with card
-/// removal between the two hands (theta-core's two-way table). Classes that cannot meet the range
+/// removal between the two hands (theta-preflop's two-way table). Classes that cannot meet the range
 /// get 0.5.
 pub fn equity_vs(range: &[f64]) -> Vec<f64> {
     (0..NUM_CLASSES)
@@ -491,7 +491,7 @@ pub fn equity_vs(range: &[f64]) -> Vec<f64> {
             let (mut win, mut all) = (0.0, 0.0);
             for (v, &w) in range.iter().enumerate() {
                 if w > 0.0 {
-                    let m = theta_core::preflop::matchup(h, v);
+                    let m = theta_preflop::preflop::matchup(h, v);
                     win += w * (m.win + 0.5 * m.tie);
                     all += w * m.frequency();
                 }
@@ -732,7 +732,7 @@ pub fn compute(
                 continue;
             }
         }
-        theta_core::interrupt::check()?;
+        theta_preflop::interrupt::check()?;
         let s = solve_heads_up(spot, &flop_set, settings)?;
         postflop_solves += flop_set.len();
         progress(&format!(
@@ -895,7 +895,7 @@ pub fn class_names() -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use theta_core::hands::class_index;
+    use theta_preflop::hands::class_index;
 
     fn spot(ip: &[&str], oop: &[&str], pot: f64, behind: f64) -> Spot {
         let reach = |names: &[&str]| {

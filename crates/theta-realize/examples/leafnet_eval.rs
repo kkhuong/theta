@@ -9,7 +9,7 @@
 //! the 44-flop truth (share of the pot; classes weighted by their range weight on the boards), the
 //! check-down model's (a table of zeros) and the mean bias (net minus truth over the range: below
 //! zero, the net values the player's flop too low and a preflop solve would call / open less).
-use theta_core::hands::{class_name, NUM_CLASSES};
+use theta_preflop::hands::{class_name, NUM_CLASSES};
 use theta_realize::*;
 
 fn main() {
@@ -22,7 +22,7 @@ fn main() {
     }
     let parse = |key: &str| -> Vec<f64> {
         let text = ranges[who.as_str()][key].as_str().unwrap();
-        theta_core::range::parse_range(text).unwrap().iter().map(|&x| x as f64).collect()
+        theta_preflop::range::parse_range(text).unwrap().iter().map(|&x| x as f64).collect()
     };
     let (co, bb) = (parse("co"), parse("bb"));
     let spot = Spot { node: 0, path: "CO vs BB".into(), players: vec![5, 7], order: vec![1, 0], pot: 5.5, behind: vec![17.875, 17.875], reach: vec![co, bb], frequency: 1.0 };

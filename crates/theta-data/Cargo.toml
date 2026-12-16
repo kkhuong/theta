@@ -10,6 +10,6 @@ name = "theta-data"
 path = "src/main.rs"
 
 [dependencies]
-theta-core = { path = "../theta-core" }
+theta-preflop = { path = "../theta-preflop" }
 brotli-decompressor = "6"
 zstd = "0.12"

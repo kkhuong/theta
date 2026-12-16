@@ -56,7 +56,7 @@ pub(super) struct Lazy {
     /// Nodes read for their place in the tree only.
     bare: BTreeMap<usize, SavedNode>,
     /// All actions from the start of the hand, per node read.
-    paths: BTreeMap<usize, Vec<theta_core::betting::Action>>,
+    paths: BTreeMap<usize, Vec<theta_preflop::betting::Action>>,
 }
 
 impl Lazy {
@@ -97,7 +97,7 @@ impl Lazy {
     }
 
     fn label(&self, id: usize) -> String {
-        theta_core::betting::format_path(&self.paths[&id])
+        theta_preflop::betting::format_path(&self.paths[&id])
     }
 
     /// The decision at a path and the nodes on the way to it, as `selection` finds it.
@@ -196,7 +196,7 @@ pub(super) fn view(mut file: Lazy, a: &McOptions) -> Result<Output, String> {
     let mut nodes = Vec::new();
     let mut deals = 0;
     for &id in &shown {
-        theta_core::interrupt::check()?;
+        theta_preflop::interrupt::check()?;
         let at = new_id[&id];
         let Body::Decision { street, player, children, .. } = &save.nodes[at].body else { continue };
         let d = tree.stored(at).ok_or_else(|| format!("the file has no strategies for the decision {}", file.label(id)))?;

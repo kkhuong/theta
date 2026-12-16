@@ -5,7 +5,7 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-theta-core = { path = "../theta-core" }
+theta-preflop = { path = "../theta-preflop" }
 # preserve_order: files keep the order of their keys. float_roundtrip: numbers are read as
 # Java's Double.parseDouble reads them (correctly rounded), since they are written back.
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }

@@ -1,5 +1,5 @@
 //! What the range parser ignored comes back as `range_warnings` with every operation that
-//! reads a range (`theta_api::call` gathers them from `theta_core::range_warn`).
+//! reads a range (`theta_api::call` gathers them from `theta_preflop::range_warn`).
 
 use serde_json::{json, Value};
 

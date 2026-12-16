@@ -1,10 +1,10 @@
 //! Multiway postflop betting tree (2 to 4 players).
 //!
-//! Amounts are integers in hundredths of a chip ("units"), as in theta-core. Players are numbered in
+//! Amounts are integers in hundredths of a chip ("units"), as in theta-preflop. Players are numbered in
 //! postflop action order (0 acts first on every street). The tree follows the HU engine's sizing
 //! (theta-postflop `tree.rs`): a bet is a % of the pot, a raise a % of the pot after calling, a size
 //! leaving less than `allin_threshold` x the pot behind becomes all-in, `cap` bets and raises per street.
-//! On top of that, live-game caps (`Caps`, theta-core `tree/caps.rs` semantics): max bet / raise
+//! On top of that, live-game caps (`Caps`, theta-preflop `tree/caps.rs` semantics): max bet / raise
 //! increment, max street total, raises after the opening bet, bet increment, min bet.
 //!
 //! Simplifications (documented in README): any raise reopens the action (an all-in for less than a
@@ -24,7 +24,7 @@ pub struct StreetMenu {
     pub allin: bool,
 }
 
-/// Live-game caps, in units (see theta-core `tree/caps.rs`).
+/// Live-game caps, in units (see theta-preflop `tree/caps.rs`).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Caps {
     /// Largest bet, and largest raise increment over the street's largest bet.
@@ -616,7 +616,7 @@ impl<'a> Builder<'a> {
         })))
     }
 
-    /// theta-core `BetCaps::apply` on the totals offered (units): `top` is the largest legal total
+    /// theta-preflop `BetCaps::apply` on the totals offered (units): `top` is the largest legal total
     /// (all-in, or what the deepest opponent can match), `min_to` the smallest legal raise total.
     fn apply_caps(&self, s: &State, p: usize, sizes: Vec<i64>, top_legal: i64, min_to: i64, max_bet: i64) -> Vec<i64> {
         let caps = &self.cfg.caps;

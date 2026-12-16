@@ -10,7 +10,7 @@
 
 use super::EquityArgs;
 use crate::Output;
-use theta_core::nash::EquityModel;
+use theta_preflop::nash::EquityModel;
 use serde::Deserialize;
 use serde_json::{json, Value};
 

@@ -6,7 +6,7 @@
 mod common;
 
 use common::{lines, script_tree, setup};
-use theta_core::tree::custom;
+use theta_preflop::tree::custom;
 use theta_script::Script;
 use serde_json::Value;
 
@@ -49,7 +49,7 @@ fn context_api_values() {
         let prober = Script::load("").unwrap();
         let function = input["probeEach"].as_str().unwrap();
         let mut probes = Vec::new();
-        let mut visit = |pos: &theta_core::betting::Position| probes.push(prober.eval_with_context(pos, function).unwrap());
+        let mut visit = |pos: &theta_preflop::betting::Position| probes.push(prober.eval_with_context(pos, function).unwrap());
         let tree = custom::decisions_with(
             &setup,
             common::max_active(input, &setup),

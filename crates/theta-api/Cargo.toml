@@ -5,7 +5,7 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-theta-core = { path = "../theta-core" }
+theta-preflop = { path = "../theta-preflop" }
 theta-save = { path = "../theta-save" }
 theta-script = { path = "../theta-script" }
 theta-library = { path = "../theta-library" }
@@ -22,7 +22,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 # The archive of hand histories (HRC writes deflated text files); theta-save already depends on it.
 rayon = "1"
-# Pinned as in theta-core (jmath): the same results on every platform.
+# Pinned as in theta-preflop (jmath): the same results on every platform.
 libm = "=0.2.16"
 # The solve cache's keys (src/cache.rs).
 sha2 = "0.10"

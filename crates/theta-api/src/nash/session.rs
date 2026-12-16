@@ -15,7 +15,7 @@
 //! * `prune`, `prune_children` — Monte Carlo (`PruneactionHandler`, `PrunechildrenHandler`).
 
 use super::*;
-use theta_core::mc::McSolver;
+use theta_preflop::mc::McSolver;
 
 #[cfg(test)]
 #[path = "session_tests.rs"]
@@ -182,7 +182,7 @@ pub(crate) fn steps_schema() -> Value {
 
 /// A range text as single-precision frequencies per class.
 fn parse(range: &str) -> Result<[f32; NUM_CLASSES], String> {
-    theta_core::range::parse_range(range).ok_or_else(|| format!("\"{range}\" is not a valid range"))
+    theta_preflop::range::parse_range(range).ok_or_else(|| format!("\"{range}\" is not a valid range"))
 }
 
 /// `PasteHandler.m592_a`: a range that counts the reach, as a strategy.
@@ -374,7 +374,7 @@ fn mc_action(solver: &McSolver, node: usize, selector: &Selector) -> Result<usiz
 }
 
 fn mc_lock(solver: &mut McSolver, node: usize, action: usize, range: &[f32; NUM_CLASSES]) -> Result<(), String> {
-    let theta_core::mc::NodeKind::Decision(decision) = &mut solver.nodes[node].kind else { unreachable!() };
+    let theta_preflop::mc::NodeKind::Decision(decision) = &mut solver.nodes[node].kind else { unreachable!() };
     if decision.street > 0 {
         return Err("after the flop an action can only be locked as it is played now (\"current\")".into());
     }
@@ -385,7 +385,7 @@ fn mc_lock(solver: &mut McSolver, node: usize, action: usize, range: &[f32; NUM_
 /// [`mc_lock`] from a range text, also after the flop ([`mc_lock_frequencies`]).
 fn mc_lock_text(solver: &mut McSolver, node: usize, action: usize, range: &str, board: Option<&str>) -> Result<(), String> {
     let target = mc_lock_frequencies(solver, node, action, range, board)?;
-    let theta_core::mc::NodeKind::Decision(decision) = &mut solver.nodes[node].kind else { unreachable!() };
+    let theta_preflop::mc::NodeKind::Decision(decision) = &mut solver.nodes[node].kind else { unreachable!() };
     decision.lock(action, &target)
 }
 
@@ -395,7 +395,7 @@ pub(crate) fn reset_all(solver: &mut McSolver, reset: ResetArg) {
         return;
     }
     for node in &mut solver.nodes {
-        if let theta_core::mc::NodeKind::Decision(decision) = &mut node.kind {
+        if let theta_preflop::mc::NodeKind::Decision(decision) = &mut node.kind {
             decision.reset(reset == ResetArg::All);
         }
     }
@@ -408,7 +408,7 @@ pub(crate) fn reset_below(solver: &mut McSolver, node: usize, reset: ResetArg) {
     }
     let mut stack = vec![node];
     while let Some(index) = stack.pop() {
-        if let theta_core::mc::NodeKind::Decision(decision) = &mut solver.nodes[index].kind {
+        if let theta_preflop::mc::NodeKind::Decision(decision) = &mut solver.nodes[index].kind {
             decision.reset(reset == ResetArg::All);
             stack.extend(decision.children.iter().copied());
         }
@@ -452,7 +452,7 @@ pub(crate) fn run_mc(steps: &[Step], solver: &mut McSolver, sample: &dyn Fn(&mut
             Step::Unlock(s) => {
                 let node = mc_decision(solver, &s.node)?;
                 let action = mc_action(solver, node, &s.action)?;
-                let theta_core::mc::NodeKind::Decision(decision) = &mut solver.nodes[node].kind else { unreachable!() };
+                let theta_preflop::mc::NodeKind::Decision(decision) = &mut solver.nodes[node].kind else { unreachable!() };
                 decision.unlock(action);
             }
             Step::SetStrategy(s) => {
@@ -469,7 +469,7 @@ pub(crate) fn run_mc(steps: &[Step], solver: &mut McSolver, sample: &dyn Fn(&mut
                     }
                 }
                 if !s.lock {
-                    let theta_core::mc::NodeKind::Decision(decision) = &mut solver.nodes[node].kind else { unreachable!() };
+                    let theta_preflop::mc::NodeKind::Decision(decision) = &mut solver.nodes[node].kind else { unreachable!() };
                     for (action, range) in s.ranges.iter().enumerate() {
                         if range.is_some() && !before[action] {
                             decision.unlock(action);

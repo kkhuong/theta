@@ -13,7 +13,7 @@
 
 use rayon::prelude::*;
 use std::io::BufRead;
-use theta_core::hands::NUM_CLASSES;
+use theta_preflop::hands::NUM_CLASSES;
 use theta_realize::leafnet::{rows, split, LeafNet, Mlp, INPUTS};
 
 struct Row {

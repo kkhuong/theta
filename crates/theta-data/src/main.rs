@@ -24,10 +24,10 @@
 
 mod npy;
 
-use theta_core::eval::evaluate;
-use theta_core::abstraction::{load_precomputed, Descriptor};
-use theta_core::hands::{class_of_cards, class_weight, NUM_CLASSES};
-use theta_core::native::{self, equity::Counts};
+use theta_preflop::eval::evaluate;
+use theta_preflop::abstraction::{load_precomputed, Descriptor};
+use theta_preflop::hands::{class_of_cards, class_weight, NUM_CLASSES};
+use theta_preflop::native::{self, equity::Counts};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
@@ -103,7 +103,7 @@ fn combos(deck: &[u8], limit: usize) -> Vec<Combo> {
 fn for_each_class(classes: &[usize], work: impl Fn(usize) + Sync) {
     let next = AtomicUsize::new(0);
     let done = AtomicUsize::new(0);
-    let threads = theta_core::resources::threads();
+    let threads = theta_preflop::resources::threads();
     std::thread::scope(|scope| {
         for _ in 0..threads {
             scope.spawn(|| loop {
@@ -440,8 +440,8 @@ fn run(args: &[String]) -> Result<(), String> {
             let file = std::fs::File::open(input).map_err(|e| format!("{input}: {e}"))?;
             let a = load_precomputed(brotli_decompressor::Decompressor::new(file, 1 << 16), d.street, Some(&d.id))?;
             let table = a.table();
-            let boards = theta_core::abstraction::iso::canonical_boards(d.street);
-            let cards = &theta_core::hands::combos().cards;
+            let boards = theta_preflop::abstraction::iso::canonical_boards(d.street);
+            let cards = &theta_preflop::hands::combos().cards;
             let mut plain = Vec::new();
             let mut prev_board = Vec::new();
             let mut prev_combo = Vec::new();
@@ -510,7 +510,7 @@ mod tests {
 
     #[test]
     fn three_way_outcomes_follow_hrc_order() {
-        use theta_core::betting::OUTCOMES_3WAY;
+        use theta_preflop::betting::OUTCOMES_3WAY;
         // Hand values 3 > 2 > 1; an outcome lists each player's finishing rank.
         for (index, ranks) in OUTCOMES_3WAY.iter().enumerate() {
             let value = |rank: u8| 4 - rank as i16;

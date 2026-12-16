@@ -15,9 +15,9 @@
 
 use super::{rules_error, seat_names, EngineArg, NashArgs, PostflopArgs};
 use crate::Output;
-use theta_core::betting::{format_path, Action, ActionKind};
-use theta_core::tree::preview::{preview, Decision};
-use theta_core::tree::PostflopRules;
+use theta_preflop::betting::{format_path, Action, ActionKind};
+use theta_preflop::tree::preview::{preview, Decision};
+use theta_preflop::tree::PostflopRules;
 use theta_library::jfmt::{fixed, DecimalFormat};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -143,7 +143,7 @@ pub fn run(a: PreviewArgs) -> Result<Output, String> {
     }
     let check = args.check_nodes.rules(model.has_bounty());
     // Each player's equity before the hand (the wizard's "Calculating Equity Model" step).
-    let start_equity = theta_core::nash::Valuation::new(model.clone(), &setup)?.start(&setup)?;
+    let start_equity = theta_preflop::nash::Valuation::new(model.clone(), &setup)?.start(&setup)?;
     let max_active = args.max_active.unwrap_or(if monte_carlo { players } else { 3 });
     let built = preview(&setup, max_active, &rules, &postflop, &check, a.limit);
     rules_error(script.as_deref())?;

@@ -90,7 +90,7 @@ impl Save {
             }
             let mut values = Vec::with_capacity(store_len(NODE_AND_BUCKET_SUMS, n, buckets).unwrap_or(0));
             // The counter restarts from the rounded value (`mB.b()`), which is what gets written.
-            values.push(theta_core::jmath::round(f64::from(data.values[0])) as f32);
+            values.push(theta_preflop::jmath::round(f64::from(data.values[0])) as f32);
             values.extend_from_slice(&data.values[1..1 + n]);
             for bucket in 0..buckets {
                 let regrets = &data.values[1 + n + bucket * n..1 + n + (bucket + 1) * n];

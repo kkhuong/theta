@@ -3,10 +3,10 @@
 //! the push/fold Nash range for it and what his play gained or lost.
 
 use crate::Output;
-use theta_core::fgs::review::{self, Outcome, Settings, Verdict};
-use theta_core::hands::class_name;
-use theta_core::history;
-use theta_core::range::format_range;
+use theta_preflop::fgs::review::{self, Outcome, Settings, Verdict};
+use theta_preflop::hands::class_name;
+use theta_preflop::history;
+use theta_preflop::range::format_range;
 use serde::Deserialize;
 use serde_json::{json, Value};
 

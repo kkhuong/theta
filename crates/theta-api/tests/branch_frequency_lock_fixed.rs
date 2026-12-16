@@ -3,7 +3,7 @@
 //! inserted one). HRC rebuilds such a node without its targets and fails at the next deal, so HRC
 //! mode refuses.
 
-use theta_core::compat::{self, Compat};
+use theta_preflop::compat::{self, Compat};
 use serde_json::{json, Value};
 
 fn hand(more: Value) -> Result<Value, String> {

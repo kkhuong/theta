@@ -95,11 +95,11 @@ pub(crate) fn run(args: &Value) -> Result<Output, String> {
             "method": "decisions, actions and end nodes counted (tree_preview), priced per node: 4 rows of 169 doubles per action, reach and outcome rows per end; plus the equity tables"}))
     };
     let needed = BASE_BYTES + tree_bytes + tables_bytes;
-    let total = theta_core::sysinfo::total_memory();
-    let available = theta_core::sysinfo::available_memory();
-    let limit = theta_core::resources::memory_limit(None);
+    let total = theta_preflop::sysinfo::total_memory();
+    let available = theta_preflop::sysinfo::available_memory();
+    let limit = theta_preflop::resources::memory_limit(None);
     let fits = limit.or(total).is_none_or(|l| needed <= l);
-    let gpu_name = theta_core::sysinfo::gpu();
+    let gpu_name = theta_preflop::sysinfo::gpu();
     let apple = cfg!(all(target_os = "macos", target_arch = "aarch64"));
     let why_cpu = "theta's GPU (Metal) path is the postflop DCFR kernel only; the preflop engines (enumerated and Monte Carlo) solve on the CPU, so there is no GPU mode for a preflop game, whole or a part at a time";
     let value = json!({

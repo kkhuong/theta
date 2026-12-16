@@ -2,7 +2,7 @@
 //! kicker, ...) and what it draws to (flush draw, open-ended straight draw, ...), in the
 //! spirit of PioSOLVER's and GTO Wizard's hand-class filters (theta's own rules, below).
 //!
-//! Cards are theta-core's indexes (`rank * 4 + suit`). A hand's made category counts only
+//! Cards are theta-preflop's indexes (`rank * 4 + suit`). A hand's made category counts only
 //! what its hole cards add: on K77 a hand K5 is top pair (not two pair) and 98 is ace-high's
 //! poorer cousin "nothing"; a hand that only plays the board's straight or flush is
 //! "nothing" (or ace/king high) too.
@@ -384,7 +384,7 @@ mod tests {
     }
 
     /// The category of hand_value equals the best naive five-card category over every subset,
-    /// and hand_value orders seven-card hands as theta-core's evaluator does.
+    /// and hand_value orders seven-card hands as theta-preflop's evaluator does.
     #[test]
     fn hand_value_matches_brute_force_and_the_evaluator() {
         let mut rng = Rng(0x9e3779b97f4a7c15);

@@ -12,7 +12,7 @@
 
 use crate::ranges::{parse_ranges, save_ranges, RangeFolder, SavedRange};
 use crate::structure::{parse_structures, sanitize_name, save_structures, StructureFolder, TournamentStructure};
-use theta_core::compat;
+use theta_preflop::compat;
 
 /// A folder of either library.
 pub trait Folder: Sized + Clone {

@@ -48,7 +48,7 @@ pub(crate) fn schema() -> Value {
     })
 }
 
-/// Weights per class in theta-core's class order (theta-library, saved hands) as a range.
+/// Weights per class in theta-preflop's class order (theta-library, saved hands) as a range.
 fn classes_to_range(c: &[f64]) -> Result<Range, String> {
     let mut grid = vec![0.0; 169];
     for (k, &w) in c.iter().enumerate() {
@@ -99,7 +99,7 @@ fn folded(v: &Value) -> Result<(Vec<(String, Range)>, Value), String> {
         let (b, names, line) = crate::bunching::line_steps(file, &node, action)?;
         let mut out = vec![];
         for (k, step) in b.steps.iter().enumerate() {
-            if step.action.kind != theta_core::betting::ActionKind::Fold {
+            if step.action.kind != theta_preflop::betting::ActionKind::Fold {
                 continue;
             }
             let player = step.action.player;

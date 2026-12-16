@@ -15,13 +15,13 @@ pub mod units;
 use std::path::PathBuf;
 
 /// Directories searched for HRC's data files: `$THETA_DATA_DIR`, then
-/// `theta-core`'s `data` directory in the source tree.
+/// `theta-preflop`'s `data` directory in the source tree.
 pub fn data_dirs() -> Vec<PathBuf> {
     let mut dirs = Vec::new();
     if let Ok(dir) = std::env::var("THETA_DATA_DIR") {
         dirs.push(PathBuf::from(dir));
     }
-    dirs.push(PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../theta-core/data")));
+    dirs.push(PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../theta-preflop/data")));
     dirs
 }
 
@@ -37,8 +37,8 @@ pub fn data_file(name: &str) -> Result<String, String> {
     }
     // The copies built into the program.
     match name {
-        "structures.json" => return Ok(include_str!("../../theta-core/data/structures.json").to_string()),
-        "htmlexport.template" => return Ok(include_str!("../../theta-core/data/htmlexport.template").to_string()),
+        "structures.json" => return Ok(include_str!("../../theta-preflop/data/structures.json").to_string()),
+        "htmlexport.template" => return Ok(include_str!("../../theta-preflop/data/htmlexport.template").to_string()),
         _ => {}
     }
     Err(format!(

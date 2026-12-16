@@ -19,13 +19,13 @@
 //! sets the decision's strategy hand by hand and puts it back at the end.
 
 use super::*;
-use theta_core::hands::{class_index, class_name};
+use theta_preflop::hands::{class_index, class_name};
 
 #[cfg(test)]
 #[path = "plots_tests.rs"]
 mod tests;
 
-use theta_core::range::fraction;
+use theta_preflop::range::fraction;
 
 #[derive(Deserialize, Clone)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
@@ -183,7 +183,7 @@ fn hot_cold(solver: &Solver, node: usize, action: usize, seats: &[String]) -> Re
         let mut hands: Vec<(f64, f64)> = Vec::new();
         for h in 0..NUM_CLASSES {
             if f64::from(ranges[i][h]) > 0.0 {
-                if let Some(equity) = theta_core::rangetools::class_equity(h, first, second)? {
+                if let Some(equity) = theta_preflop::rangetools::class_equity(h, first, second)? {
                     hands.push((equity, f64::from(class_weight(h) / 1326.0f32)));
                 }
             }

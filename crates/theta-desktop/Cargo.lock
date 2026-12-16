@@ -3881,7 +3881,7 @@ dependencies = [
  "rayon",
  "serde",
  "serde_json",
- "theta-core",
+ "theta-preflop",
  "theta-library",
  "theta-multiway",
  "theta-realize",
@@ -3892,7 +3892,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "theta-core"
+name = "theta-preflop"
 version = "0.1.0"
 dependencies = [
  "brotli-decompressor",
@@ -3918,7 +3918,7 @@ name = "theta-library"
 version = "0.1.0"
 dependencies = [
  "serde_json",
- "theta-core",
+ "theta-preflop",
 ]
 
 [[package]]
@@ -3927,7 +3927,7 @@ version = "0.1.0"
 dependencies = [
  "rayon",
  "serde_json",
- "theta-core",
+ "theta-preflop",
 ]
 
 [[package]]
@@ -3946,7 +3946,7 @@ dependencies = [
  "rayon",
  "serde",
  "serde_json",
- "theta-core",
+ "theta-preflop",
  "theta-postflop",
 ]
 
@@ -3956,7 +3956,7 @@ version = "0.1.0"
 dependencies = [
  "rayon",
  "serde_json",
- "theta-core",
+ "theta-preflop",
  "zip",
  "zstd",
 ]
@@ -3966,7 +3966,7 @@ name = "theta-script"
 version = "0.1.0"
 dependencies = [
  "rquickjs",
- "theta-core",
+ "theta-preflop",
 ]
 
 [[package]]
@@ -3977,7 +3977,7 @@ dependencies = [
  "mimalloc",
  "serde_json",
  "theta-api",
- "theta-core",
+ "theta-preflop",
  "theta-update",
 ]
 

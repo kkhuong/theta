@@ -1,4 +1,4 @@
-//! Bounties on the players' heads (HRC `lj`, `lk`, `kB`; moved from theta-core's `nash.rs`): knockout,
+//! Bounties on the players' heads (HRC `lj`, `lk`, `kB`; moved from theta-preflop's `nash.rs`): knockout,
 //! progressive knockout (PKO) and mystery bounties.
 
 use crate::equity::NextHand;

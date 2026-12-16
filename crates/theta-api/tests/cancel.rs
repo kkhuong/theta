@@ -1,5 +1,5 @@
 //! Stopping an operation before it has a result: while it builds its tree, the equity tables of
-//! the enumerated engine, or loads a file (`theta_api::control`, `theta_core::interrupt`).
+//! the enumerated engine, or loads a file (`theta_api::control`, `theta_preflop::interrupt`).
 //!
 //! The progress function runs on the thread of the operation, so a test can set the cancel flag
 //! at the very moment a phase is reported and the outcome does not depend on timing.

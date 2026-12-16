@@ -4,7 +4,7 @@
 //! some satellites pay cash to the next places (the "bubble" prize, or the leftover of the
 //! prize pool). That is plain ICM with flat payouts, which is how GTO Wizard's satellite mode
 //! and HRC model it, so it needs nothing new: [`payouts`] builds the prize list for
-//! theta-core's `nash::EquityModel::Icm` (one table) or `MttIcm` (the whole field), and the
+//! theta-preflop's `nash::EquityModel::Icm` (one table) or `MttIcm` (the whole field), and the
 //! preflop, Monte Carlo and postflop solvers all use it through `nash::Valuation`.
 //!
 //! **Milestone ("American") satellite.** A player whose stack reaches `target` chips wins a

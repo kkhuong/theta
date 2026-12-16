@@ -93,8 +93,8 @@ fn f64_bits(w: &[f64]) -> String {
 
 /// Everything each parser makes of `s`, as one text; `None` when no parser accepts it.
 fn outputs(s: &str) -> Option<String> {
-    use theta_core::compat::{set, Compat};
-    use theta_core::range::{format_combo_range, format_range, parse_combo_range_checked, parse_range};
+    use theta_preflop::compat::{set, Compat};
+    use theta_preflop::range::{format_combo_range, format_range, parse_combo_range_checked, parse_range};
     let mut o = String::new();
     let mut any = false;
     for mode in [Compat::Hrc, Compat::Fixed] {
@@ -104,11 +104,11 @@ fn outputs(s: &str) -> Option<String> {
                 any = true;
                 let text = format_range(&r);
                 let back = parse_range(&text).map(|b| f32_bits(&b));
-                let _ = write!(o, "hrc[{}]={}|{}|{:?};", theta_core::compat::name(), f32_bits(&r), text, back == Some(f32_bits(&r)));
+                let _ = write!(o, "hrc[{}]={}|{}|{:?};", theta_preflop::compat::name(), f32_bits(&r), text, back == Some(f32_bits(&r)));
             }
             None => o.push_str("hrc=none;"),
         }
-        let _ = write!(o, "warn={:?};", theta_core::range_warn::warnings(s));
+        let _ = write!(o, "warn={:?};", theta_preflop::range_warn::warnings(s));
         match parse_combo_range_checked(s) {
             Ok(Some(w)) => {
                 any = true;
@@ -203,9 +203,9 @@ fn card_texts_parse_as_before() {
     ];
     let mut out = String::new();
     for s in cases {
-        let core_card = theta_core::cards::parse_card(s);
-        let core_set = theta_core::cards::parse_cards(s);
-        let core_board = theta_core::cards::Board::parse(s).map(|b| b.streets);
+        let core_card = theta_preflop::cards::parse_card(s);
+        let core_set = theta_preflop::cards::parse_cards(s);
+        let core_board = theta_preflop::cards::Board::parse(s).map(|b| b.streets);
         let pf_card = theta_postflop::cards::parse_card(s);
         let pf_board = theta_postflop::cards::parse_board(s);
         let mw_card = theta_multiway::cards::parse_card(s);
@@ -224,7 +224,7 @@ fn card_texts_parse_as_before() {
         );
     }
     for c in 0..52u8 {
-        let _ = writeln!(out, "{c}\t{} {}", theta_core::cards::card_name(c), theta_postflop::cards::card_str(c));
+        let _ = writeln!(out, "{c}\t{} {}", theta_preflop::cards::card_name(c), theta_postflop::cards::card_str(c));
     }
     check("cards.tsv", &out);
 }

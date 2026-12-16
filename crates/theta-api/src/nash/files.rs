@@ -279,7 +279,7 @@ pub fn abstraction_schema() -> Value {
 /// "Manage Postflop Abstractions": another bucket count for some streets.
 /// The nodes of a street whose abstraction changes are reset.
 pub fn change_abstraction(a: AbstractionArgs) -> Result<Output, String> {
-    use theta_core::abstraction::Registry;
+    use theta_preflop::abstraction::Registry;
     let mut save = complete(&a.path)?;
     if save.settings.get("subtree").is_some_and(|s| !s.is_null()) {
         return Err("Changing abstractions is not yet possiblle for postflop calculations, coming soon.".into());

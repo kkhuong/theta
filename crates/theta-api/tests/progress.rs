@@ -386,7 +386,7 @@ fn the_estimate_has_a_limit_that_can_be_moved() {
         }
     }
     // Without a limit the walk ends when its job is cancelled: the flag is looked at every 4096
-    // nodes (the_walk_fails_where_the_build_fails in theta-core).
+    // nodes (the_walk_fails_where_the_build_fails in theta-preflop).
 }
 
 /// The statistics of `tree_preview` are those of HRC's tree page, which counts the nodes the

@@ -7,9 +7,9 @@
 #   scripts/bench.sh compare BASELINE_DIR NEW_DIR
 #
 # BIN_DIR holds release builds of `theta` (theta-cli) and the examples `pf_perf`, `pf_mem` (theta-postflop),
-# `pf_perf_play` (theta-api), `fgs_bench` (theta-core); a cargo `target/release` directory works too (the
+# `pf_perf_play` (theta-api), `fgs_bench` (theta-preflop); a cargo `target/release` directory works too (the
 # examples are then found in its examples/ folder). Build them with:
-#   cargo build --release -p theta-postflop -p theta-api -p theta-core -p theta-cli \
+#   cargo build --release -p theta-postflop -p theta-api -p theta-preflop -p theta-cli \
 #       --example pf_perf --example pf_mem --example pf_perf_play --example fgs_bench --bin theta
 #
 # run: waits for a quiet machine (no rustc / cargo, 1-minute load under 3) and takes the shared benchmark lock

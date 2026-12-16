@@ -553,7 +553,7 @@ impl Updater {
         let version = local_version(&self.root);
         step("Building…");
         let mut tell = |line: &str| {
-            // cargo's own progress: "   Compiling theta-core v0.1.0 (/path)".
+            // cargo's own progress: "   Compiling theta-preflop v0.1.0 (/path)".
             if let Some(what) = line.trim().strip_prefix("Compiling ") {
                 step(&format!("Building… {}", what.split(" (").next().unwrap_or(what)));
             }

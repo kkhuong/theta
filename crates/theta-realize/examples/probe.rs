@@ -1,6 +1,6 @@
 //! Times one heads-up realization solve: a 20bb single-raised pot, BB (wide) vs CO (30 %).
 //! `probe [flops]`; env BETS (theta_realize::Bets as JSON), FLOOR, TARGET (% pot).
-use theta_core::hands::NUM_CLASSES;
+use theta_preflop::hands::NUM_CLASSES;
 use theta_realize::*;
 
 fn main() {

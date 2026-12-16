@@ -75,7 +75,7 @@ fn main() -> ExitCode {
             Some(options) => {
                 // Before anything asks for the mode.
                 if let Some(mode) = options.compat {
-                    theta_core::compat::set(mode);
+                    theta_preflop::compat::set(mode);
                 }
                 if let Err(message) = confine(options.workspace, true) {
                     eprintln!("theta-server: {message}");
@@ -116,7 +116,7 @@ struct HttpOptions<'a> {
     addr: &'a str,
     workspace: Option<&'a str>,
     allow_hosts: Vec<String>,
-    compat: Option<theta_core::compat::Compat>,
+    compat: Option<theta_preflop::compat::Compat>,
 }
 
 /// `--addr ADDR`, `--root DIR` (or its old name `--workspace`), `--compat fixed|hrc` and any number of `--allow-host NAME`,
@@ -129,8 +129,8 @@ fn http_options<'a>(mut options: &[&'a str]) -> Option<HttpOptions<'a>> {
             "--root" | "--workspace" => parsed.workspace = Some(*value),
             "--compat" => {
                 parsed.compat = Some(match value.to_ascii_lowercase().as_str() {
-                    "hrc" => theta_core::compat::Compat::Hrc,
-                    "fixed" => theta_core::compat::Compat::Fixed,
+                    "hrc" => theta_preflop::compat::Compat::Hrc,
+                    "fixed" => theta_preflop::compat::Compat::Fixed,
                     _ => return None,
                 })
             }
@@ -160,7 +160,7 @@ fn bind_patiently(addr: &str, options: Options) -> std::io::Result<HttpServer> {
     }
 }
 
-fn http(addr: &str, workspace: Option<&str>, allow_hosts: Vec<String>, compat: Option<theta_core::compat::Compat>) -> Result<(), String> {
+fn http(addr: &str, workspace: Option<&str>, allow_hosts: Vec<String>, compat: Option<theta_preflop::compat::Compat>) -> Result<(), String> {
     // Asked for now: once an update has replaced the file, its path can no longer be asked for.
     let exe = theta_server::update::own_exe();
     let server = bind_patiently(addr, Options { log_requests: true, allow_hosts: allow_hosts.clone() })
@@ -176,7 +176,7 @@ fn http(addr: &str, workspace: Option<&str>, allow_hosts: Vec<String>, compat: O
         }
         // The restarted server keeps the mode it was given (THETA_COMPAT is inherited anyway).
         if compat.is_some() {
-            args.extend(["--compat".into(), theta_core::compat::name().into()]);
+            args.extend(["--compat".into(), theta_preflop::compat::name().into()]);
         }
         theta_server::update::configure(Box::new(move || theta_server::update::reexec(&exe, &args, &[])));
     }
@@ -216,8 +216,8 @@ mod tests {
         assert!(http_options(&["--allow-host", "not a host"]).is_none());
         assert!(http_options(&["--allow-host"]).is_none());
         assert!(http_options(&["--port", "1"]).is_none());
-        assert_eq!(http_options(&["--compat", "HRC"]).unwrap().compat, Some(theta_core::compat::Compat::Hrc));
-        assert_eq!(http_options(&["--compat", "fixed"]).unwrap().compat, Some(theta_core::compat::Compat::Fixed));
+        assert_eq!(http_options(&["--compat", "HRC"]).unwrap().compat, Some(theta_preflop::compat::Compat::Hrc));
+        assert_eq!(http_options(&["--compat", "fixed"]).unwrap().compat, Some(theta_preflop::compat::Compat::Fixed));
         assert_eq!(http_options(&[]).unwrap().compat, None);
         assert!(http_options(&["--compat", "java"]).is_none());
     }

@@ -4,14 +4,14 @@
 //! (`re/harness/compare_script.py`). See `ScriptHarness.java` for the input.
 //!
 //! `"bundled:<name>"` scripts are HRC's own, read from `re/extracted`. With
-//! `--native` the tree is built by `theta-core`'s ports of those scripts instead
+//! `--native` the tree is built by `theta-preflop`'s ports of those scripts instead
 //! (`compare_script.py --native`).
 
 use std::io::BufRead;
 use std::rc::Rc;
 
-use theta_core::betting::{AnteType, HandSetup, Position, Straddle};
-use theta_core::tree::custom;
+use theta_preflop::betting::{AnteType, HandSetup, Position, Straddle};
+use theta_preflop::tree::custom;
 use theta_script::{decisions, with_settings, Script, ScriptRules};
 use serde_json::{json, Value};
 
@@ -93,7 +93,7 @@ fn run(line: &str, native_rules: bool) -> Result<Value, String> {
         let max_active = input["maxActive"].as_u64().map_or(setup.players(), |m| m as usize);
         let limit = input["limit"].as_u64().unwrap_or(200_000) as usize;
         let (rules, postflop) = (native::tree_rules(&input), native::postflop_rules(&input));
-        let (lines, ends) = theta_core::tree::custom::decisions(&setup, max_active, &rules, &postflop, limit)?;
+        let (lines, ends) = theta_preflop::tree::custom::decisions(&setup, max_active, &rules, &postflop, limit)?;
         return Ok(json!({ "decisions": lines, "ends": ends }));
     }
     if input.get("probe").is_some() {
@@ -125,7 +125,7 @@ fn run(line: &str, native_rules: bool) -> Result<Value, String> {
 }
 
 fn main() {
-    // `--native`: build the tree with theta-core's ports of HRC's own scripts instead.
+    // `--native`: build the tree with theta-preflop's ports of HRC's own scripts instead.
     let args: Vec<String> = std::env::args().skip(1).collect();
     let native_rules = args.iter().any(|a| a == "--native");
     let print = |line: &str| println!("{}", run(line, native_rules).unwrap_or_else(|message| json!({ "error": message })));

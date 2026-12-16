@@ -18,7 +18,7 @@ fn hrc_fixtures() {
             let entry: Value = serde_json::from_str(line).unwrap();
             let case = &entry["case"];
             // Three-way pots need 3wh.dat, which is not in the repository.
-            if case["op"] == "hand" && case["stacks"].as_array().unwrap().len() > 2 && theta_core::preflop3::table().is_err() {
+            if case["op"] == "hand" && case["stacks"].as_array().unwrap().len() > 2 && theta_preflop::preflop3::table().is_err() {
                 skipped += 1;
                 continue;
             }

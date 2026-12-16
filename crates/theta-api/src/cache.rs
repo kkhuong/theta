@@ -83,10 +83,10 @@ pub struct Cache {
 }
 
 /// The directory the cache uses on this system (see the module documentation): theta's cache
-/// directory, shared with the preflop table cache (`tables/` in it, theta-core's
+/// directory, shared with the preflop table cache (`tables/` in it, theta-preflop's
 /// `native::mapped`), whose files this cache neither counts nor removes.
 pub fn default_dir() -> Option<PathBuf> {
-    theta_core::native::mapped::cache_dir()
+    theta_preflop::native::mapped::cache_dir()
 }
 
 /// Whether `THETA_CACHE` turns the cache off (`off`, `0`, `false`, `no`).
@@ -135,7 +135,7 @@ impl Cache {
             "theta solve cache {FORMAT}\n{}\n{}\n{}\n{name}\n{}",
             self.version,
             self.build,
-            theta_core::compat::name(),
+            theta_preflop::compat::name(),
             serde_json::to_string(&canon).unwrap_or_default()
         );
         let digest = Sha256::digest(text.as_bytes());
@@ -208,7 +208,7 @@ impl Cache {
         let same = entry["format"] == FORMAT
             && entry["version"] == self.version.as_str()
             && entry["build"] == self.build.as_str()
-            && entry["compat"] == theta_core::compat::name()
+            && entry["compat"] == theta_preflop::compat::name()
             && entry["operation"] == name
             && entry["json"].is_object();
         if !same {
@@ -303,7 +303,7 @@ impl Cache {
         }
         let stored_at = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
         let entry = json!({
-            "format": FORMAT, "version": self.version, "build": self.build, "compat": theta_core::compat::name(),
+            "format": FORMAT, "version": self.version, "build": self.build, "compat": theta_preflop::compat::name(),
             "operation": name, "stored_at": stored_at, "solve_seconds": seconds, "provenance": plan.provenance,
             "artifact": ext_stored, "json": json, "text": text,
         });
@@ -381,7 +381,7 @@ impl Cache {
         let bytes: u64 = list.iter().map(|e| e.1).sum();
         json!({"dir": self.dir, "entries": list.len(), "bytes": bytes, "limit_bytes": self.limit_bytes,
                "effective_limit_bytes": self.effective_limit(bytes), "free_disk_bytes": free_disk_bytes(&self.dir),
-               "version": self.version, "compat": theta_core::compat::name()})
+               "version": self.version, "compat": theta_preflop::compat::name()})
     }
 
     /// Removes every entry; returns how many there were.
@@ -457,7 +457,7 @@ impl Plan {
             json!({
                 "seed": obj.get("seed").and_then(Value::as_u64).unwrap_or(1),
                 "deals": obj.get("iterations").and_then(Value::as_u64).unwrap_or(1_000_000),
-                "runouts": if theta_core::compat::hrc() { json!(1) } else { obj.get("runouts").cloned().unwrap_or(json!(crate::nash::DEFAULT_RUNOUTS)) },
+                "runouts": if theta_preflop::compat::hrc() { json!(1) } else { obj.get("runouts").cloned().unwrap_or(json!(crate::nash::DEFAULT_RUNOUTS)) },
                 "threads": threads,
                 "repeatable": threads == 1,
             })

@@ -47,7 +47,7 @@ rs_files() {
 #   theta-runtime   theta-runtime      0      foundation (phase 1); uses no other theta crate
 #   theta-cards     theta-cards        0      foundation (phase 1); may use theta-runtime only
 #   theta-payout    theta-payout       0      foundation (phase 1); may use theta-runtime only
-#   theta-core      theta-preflop      1      MIXED today: the preflop engine and theta-history (2); it
+#   theta-preflop      theta-preflop      1      MIXED today: the preflop engine and theta-history (2); it
 #                                             re-exports the foundations under their old paths; edges are
 #                                             judged as theta-preflop
 #   theta-realize   theta-preflop      1      merged into theta-preflop
@@ -68,7 +68,7 @@ rs_files() {
 map_crate() { # prints "target layer kind"
   case $1 in
     theta-runtime|theta-cards|theta-payout) echo "$1 0 found" ;;
-    theta-core) echo "theta-preflop 1 pre" ;;
+    theta-preflop) echo "theta-preflop 1 pre" ;;
     theta-realize) echo "theta-preflop 1 pre" ;;
     theta-postflop|theta-multiway) echo "theta-postflop 1 post" ;;
     theta-upi) echo "theta-pio 2 compat" ;;
@@ -108,15 +108,15 @@ for toml in crates/*/Cargo.toml; do
         study\>play|play\>study) why="theta-study <-> theta-play" ;;
       esac
     fi
-    if [ "$from" = theta-multiway ] && [ "$to" = theta-core ]; then
-      why="engine -> engine (theta-postflop -> theta-preflop: theta-core is the preflop engine today; fine once it uses only theta-cards / theta-payout after phase 1)"
+    if [ "$from" = theta-multiway ] && [ "$to" = theta-preflop ]; then
+      why="engine -> engine (theta-postflop -> theta-preflop: theta-preflop is the preflop engine today; fine once it uses only theta-cards / theta-payout after phase 1)"
     fi
     [ -n "$why" ] && echo "  [ ] $from -> $to: $why" >> "$TMPL"
   done
 done
 # Structure: today's crates that the target splits or merges.
 {
-  echo "  [ ] theta-core mixes layers: the preflop engine and hand histories (theta-history) in one crate"
+  echo "  [ ] theta-preflop mixes layers: the preflop engine and hand histories (theta-history) in one crate"
   echo "  [ ] theta-multiway is a second postflop engine (own tree, solver, showdown, saves): merge into theta-postflop"
   echo "  [ ] theta-realize is a separate crate: merge into theta-preflop"
   for t in theta-cards theta-payout theta-runtime theta-preflop theta-pio theta-hrc theta-history theta-study theta-play; do
@@ -198,8 +198,8 @@ say "  count: $N_API"
 say ""
 
 # ---------------------------------------------------------------------------------------------
-say "== 4 unsafe: outside theta-postflop's arena / SIMD / GPU modules and theta-core native/mapped.rs =="
-ALLOWED='^crates/theta-postflop/src/(arena|simd|avx_[a-z_]*|gpu)\.rs$|^crates/theta-core/src/native/mapped\.rs$'
+say "== 4 unsafe: outside theta-postflop's arena / SIMD / GPU modules and theta-preflop native/mapped.rs =="
+ALLOWED='^crates/theta-postflop/src/(arena|simd|avx_[a-z_]*|gpu)\.rs$|^crates/theta-preflop/src/native/mapped\.rs$'
 : > "$TMPL"
 while read -r f; do
   c=$(grep -vE '^\s*//' "$f" | grep -cE '\bunsafe\s*(\{|fn\b|impl\b|extern\b|trait\b|$)|unsafe\(')

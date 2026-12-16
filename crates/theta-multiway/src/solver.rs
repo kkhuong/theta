@@ -124,7 +124,7 @@ pub fn estimate(cfg: &TreeConfig, ranges: &[Vec<f32>], payoff: &PayoffModel) -> 
 
 fn estimate_built(built: &crate::tree::Built, hands: &[Vec<u16>], payoff: &PayoffModel) -> Estimate {
     let n = hands.len();
-    let chip = matches!(payoff.valuation.model, theta_core::nash::EquityModel::ChipEv { .. });
+    let chip = matches!(payoff.valuation.model, theta_preflop::nash::EquityModel::ChipEv { .. });
     let nh: Vec<f64> = hands.iter().map(|h| h.len() as f64).collect();
     let total: f64 = nh.iter().sum();
     fn rec(node: &Node, f: &mut dyn FnMut(&Node)) {
@@ -191,9 +191,9 @@ fn estimate_built(built: &crate::tree::Built, hands: &[Vec<u16>], payoff: &Payof
 }
 
 /// The default memory limit of one solve: theta's memory setting (`THETA_MEMORY_MB`, else half the
-/// memory available now, [`theta_core::resources::default_memory_limit`]), 4 GB where unknown.
+/// memory available now, [`theta_preflop::resources::default_memory_limit`]), 4 GB where unknown.
 pub fn default_memory_limit() -> usize {
-    theta_core::resources::default_memory_limit().map_or(4 << 30, |b| b as usize)
+    theta_preflop::resources::default_memory_limit().map_or(4 << 30, |b| b as usize)
 }
 
 pub struct Game {

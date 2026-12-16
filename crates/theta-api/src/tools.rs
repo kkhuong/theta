@@ -2,12 +2,12 @@
 //! equity for two or three ranges (HRC's equity view), filling a range by a
 //! ranking (the range editor's slider and percent field), and the "Pio
 //! export" of a heads-up pot at the flop. The arithmetic is in
-//! `theta_core::rangetools` and `theta_core::spot`.
+//! `theta_preflop::rangetools` and `theta_preflop::spot`.
 
-use theta_core::hands::{class_name, NUM_CLASSES};
-use theta_core::rangetools::{self, RankedFiller, OUTCOMES_2, OUTCOMES_3};
-use theta_core::spot::{self, SpotTree};
-use theta_core::range;
+use theta_preflop::hands::{class_name, NUM_CLASSES};
+use theta_preflop::rangetools::{self, RankedFiller, OUTCOMES_2, OUTCOMES_3};
+use theta_preflop::spot::{self, SpotTree};
+use theta_preflop::range;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
@@ -102,7 +102,7 @@ pub(crate) fn fill_schema() -> Value {
             "exact: HRC's percent field; the best hands in full and one hand class in part, the given range is ignored. \
              slider: HRC's slider; whole hand classes are added to the given range from the top of the ranking, or removed from the bottom."},
         "ranking": {"type": "array", "items": {"type": ["number", "null"]}, "description":
-            "A value per hand class (169, in class index order; theta_core::hands), higher is better: HRC ranks by the EV of each hand \
+            "A value per hand class (169, in class index order; theta_preflop::hands), higher is better: HRC ranks by the EV of each hand \
              in the range being edited. Classes with null come last, in the order of HRC's sklansky.range, which is the ranking without this."},
     })
 }
@@ -165,7 +165,7 @@ fn find_node(tree: &dyn SpotTree, selector: &Value) -> Result<usize, String> {
         Value::String(text) => {
             let wanted = normal(text);
             (0..tree.node_count())
-                .find(|&i| normal(&theta_core::betting::format_path(tree.path(i))) == wanted)
+                .find(|&i| normal(&theta_preflop::betting::format_path(tree.path(i))) == wanted)
                 .ok_or_else(|| format!("node: no node is reached by \"{text}\""))
         }
         _ => Err("node: a path of actions or an index".into()),
@@ -180,9 +180,9 @@ fn pio_one(tree: &dyn SpotTree, selected: usize) -> Result<Value, String> {
     let text = theta_library::spot::to_json(&spot, setup.players(), setup.skip_sb)?;
     let mut value = json!({
         "node": selected,
-        "path": theta_core::betting::format_path(tree.path(selected)),
+        "path": theta_preflop::betting::format_path(tree.path(selected)),
         "export_node": node,
-        "export_path": theta_core::betting::format_path(tree.path(node)),
+        "export_path": theta_preflop::betting::format_path(tree.path(node)),
         "text": text,
     });
     if let Some(model) = spot.replaced_model {
@@ -199,7 +199,7 @@ fn write_out(output: &Option<String>, value: &Value) -> Result<(), String> {
 }
 
 /// `pio_export` of the `nash` operation.
-pub(crate) fn pio_of_nash(solver: &theta_core::nash::Solver, a: &PioNashArgs) -> Result<Value, String> {
+pub(crate) fn pio_of_nash(solver: &theta_preflop::nash::Solver, a: &PioNashArgs) -> Result<Value, String> {
     let value = pio_one(solver, find_node(solver, &a.node)?)?;
     write_out(&a.output, &value)?;
     Ok(value)
@@ -207,7 +207,7 @@ pub(crate) fn pio_of_nash(solver: &theta_core::nash::Solver, a: &PioNashArgs) ->
 
 /// The `pio_export` operation, for a saved Monte Carlo hand.
 pub(crate) fn pio_export(a: PioArgs) -> Result<Output, String> {
-    use theta_core::mc::{Rng, Sampling};
+    use theta_preflop::mc::{Rng, Sampling};
     // "live:<id>": the hand of a live session, read where it is.
     if let Some(hand) = crate::live::live_hand(&a.path)? {
         return pio_of_tree(&hand.solver, &a);
@@ -248,7 +248,7 @@ fn pio_of_tree(tree: &dyn SpotTree, a: &PioArgs) -> Result<Output, String> {
     let mut text = String::new();
     for node in 1..solver.node_count() {
         let mut row = pio_one(solver, node).unwrap_or_else(|error| {
-            json!({"node": node, "path": theta_core::betting::format_path(solver.path(node)), "error": error})
+            json!({"node": node, "path": theta_preflop::betting::format_path(solver.path(node)), "error": error})
         });
         row["children"] = json!(steps[node]);
         if row.get("error").is_none() {
@@ -269,7 +269,7 @@ mod tests {
 
     #[test]
     fn equity_of_three() {
-        if theta_core::preflop3::table().is_err() {
+        if theta_preflop::preflop3::table().is_err() {
             eprintln!("3wh.dat not available; skipping");
             return;
         }

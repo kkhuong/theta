@@ -1,0 +1,37 @@
+//! theta-preflop: theta's preflop engine (was theta-core; refactor phase 2, docs/REFACTOR_2026-12.md), first
+//! ported from HoldemResources Calculator 4.1.0. Preflop trees and betting rules, equity tables, Nash solvers
+//! (enumerated and Monte Carlo), FGS, MTT / satellite / bubble spots, continuation and realization
+//! (`realize`, was theta-realize). Hand-history parsing (`history`) stays here behind its module boundary until
+//! phase 3 moves it to theta-history.
+//!
+//! The foundations live in theta-runtime, theta-cards and theta-payout (refactor phase 1); this crate re-exports
+//! them under their old paths (`theta_preflop::tuning`, `crate::cards`, ...).
+
+pub use theta_cards::{categories, eval, hands, range, range_warn};
+/// Cards (theta-cards). `parse_card` here is HRC's reading (the suit in lower case), as theta-core's was;
+/// theta-cards' own `parse_card` is the hiros-rs reading (refactor phase 1 report).
+pub mod cards {
+    pub use theta_cards::cards::*;
+    pub use theta_cards::cards::parse_card_hrc as parse_card;
+}
+pub use theta_payout::{bounty, equity, mtt, mtt_de, mttstacks, quad, satellite};
+pub use theta_runtime::{compat, interrupt, jmath, resources, sysinfo, tuning};
+
+pub mod preflop;
+pub mod preflop3;
+pub mod betting;
+pub mod tree;
+pub mod fgs;
+pub mod nash;
+pub mod mc;
+pub mod abstraction;
+pub mod history;
+pub mod rangetools;
+pub mod spot;
+pub mod bubble;
+pub mod continuation;
+/// The data files compiled into the program (see build.rs, `write_embedded_data`).
+pub mod embedded {
+    include!(concat!(env!("OUT_DIR"), "/embedded_data.rs"));
+}
+pub mod native;

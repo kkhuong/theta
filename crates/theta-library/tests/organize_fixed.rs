@@ -4,7 +4,7 @@
 //! as they are, and "New Category" with a structure selected goes at the end of its folder.
 //! The tests take turns ([`mode`]) because the setting is process-wide.
 
-use theta_core::compat::{self, Compat};
+use theta_preflop::compat::{self, Compat};
 use theta_library::organize::{import_ranges, import_structures, move_nodes, new_folder, Address, Position};
 use theta_library::ranges::{parse_ranges, RangeFolder};
 use theta_library::structure::{parse_structures, StructureFolder};

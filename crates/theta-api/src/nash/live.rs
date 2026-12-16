@@ -285,10 +285,10 @@ fn register(shared: Arc<Shared>, hand: Option<mc::HandCell>, work: impl FnOnce(S
     registry.make_room()?;
     let thread_id = id.clone();
     // The session keeps the thread budget of the call that started it.
-    let threads = theta_core::resources::budget();
+    let threads = theta_preflop::resources::budget();
     std::thread::Builder::new()
         .name(format!("theta-live-{id}"))
-        .spawn(move || theta_core::resources::with_threads(threads, || work(thread_id, inbox)))
+        .spawn(move || theta_preflop::resources::with_threads(threads, || work(thread_id, inbox)))
         .map_err(|e| format!("cannot start a thread: {e}"))?;
     registry.sessions.insert(id.clone(), Session { shared, commands, hand });
     Ok(id)
@@ -637,7 +637,7 @@ impl Worker {
     /// [`Self::steps_inner`], with what the range parser ignored in the steps' ranges as
     /// `"range_warnings"` of the outcome (as [`crate::call`] adds them).
     fn steps(&mut self, steps: &[session::Step]) -> Result<(Value, bool), Broken> {
-        let (outcome, warnings) = theta_core::range_warn::collect(|| self.steps_inner(steps));
+        let (outcome, warnings) = theta_preflop::range_warn::collect(|| self.steps_inner(steps));
         let (mut last, changed) = outcome?;
         if !warnings.is_empty() {
             last["range_warnings"] = warnings.iter().map(|w| json!({"range": w.range, "warning": w.message})).collect();

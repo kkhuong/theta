@@ -4,11 +4,11 @@
 //!
 //! The mode is process-wide, so the whole check runs in one test that sets it itself.
 
-use theta_core::compat::{self, Compat};
+use theta_preflop::compat::{self, Compat};
 use serde_json::{json, Value};
 
 fn undated_888() -> String {
-    let path = format!("{}/../theta-core/tests/data/history/samples/888.txt", env!("CARGO_MANIFEST_DIR"));
+    let path = format!("{}/../theta-preflop/tests/data/history/samples/888.txt", env!("CARGO_MANIFEST_DIR"));
     let text = std::fs::read_to_string(path).unwrap();
     let hand = text.split("\n\n\n").next().unwrap().trim();
     let hand = hand.split_once('\n').unwrap().1;

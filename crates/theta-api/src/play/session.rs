@@ -382,7 +382,7 @@ pub fn combo_name(c: [Card; 2]) -> String {
 }
 
 pub fn class_name(c: [Card; 2]) -> String {
-    theta_core::hands::class_name(theta_core::hands::class_of_cards(c[0], c[1]))
+    theta_preflop::hands::class_name(theta_preflop::hands::class_of_cards(c[0], c[1]))
 }
 
 // ---------------------------------------------------------------- labels
@@ -957,8 +957,8 @@ impl Session {
                 return Ok((mv, rec));
             }
             let s = b.strategy(&path);
-            let class = theta_core::hands::class_of_cards(t.hole[THETA][0], t.hole[THETA][1]);
-            let n = theta_core::hands::NUM_CLASSES;
+            let class = theta_preflop::hands::class_of_cards(t.hole[THETA][0], t.hole[THETA][1]);
+            let n = theta_preflop::hands::NUM_CLASSES;
             let moves: Vec<Move> = b.tree.moves[node].iter().map(|&m| preflop::translate(&b, node, m, &t)).collect();
             let row: Vec<f32> = (0..moves.len()).map(|a| s[a * n + class]).collect();
             (moves, row, None)
@@ -1044,8 +1044,8 @@ impl Session {
             let (a, m) = map_after[map_after.len() - 1];
             let node = b.game.node_at(&path);
             let s = b.strategy(&path);
-            let n = theta_core::hands::NUM_CLASSES;
-            let class = theta_core::hands::class_of_cards(hole[0], hole[1]);
+            let n = theta_preflop::hands::NUM_CLASSES;
+            let class = theta_preflop::hands::class_of_cards(hole[0], hole[1]);
             let ev = b.game.action_evs(&path);
             let k = b.tree.moves[node].len();
             moves_out = b.tree.moves[node].iter().map(|&x| preflop::translate(&b, node, x, &t)).collect();
@@ -1059,7 +1059,7 @@ impl Session {
             let me = Blueprint::seat(&t, HUMAN);
             grid = (0..n)
                 .map(|c| ClassCell {
-                    class: theta_core::hands::class_name(c),
+                    class: theta_preflop::hands::class_name(c),
                     weight: r3(reach[me][c] as f64),
                     strategy: (0..k).map(|x| r3(s[x * n + c] as f64)).collect(),
                 })
@@ -1143,7 +1143,7 @@ impl Session {
             let mut cnt = vec![0.0f64; 169];
             let mut acc = vec![vec![0.0f64; k]; 169];
             for (j, &(a, b)) in hands.iter().enumerate() {
-                let c = theta_core::hands::class_of_cards(a, b);
+                let c = theta_preflop::hands::class_of_cards(a, b);
                 w[c] += reach[j] as f64;
                 cnt[c] += 1.0;
                 for x in 0..k {
@@ -1152,7 +1152,7 @@ impl Session {
             }
             (0..169)
                 .map(|c| ClassCell {
-                    class: theta_core::hands::class_name(c),
+                    class: theta_preflop::hands::class_name(c),
                     weight: r3(if cnt[c] > 0.0 { w[c] / cnt[c] } else { 0.0 }),
                     strategy: acc[c].iter().map(|x| r3(if w[c] > 0.0 { x / w[c] } else { 0.0 })).collect(),
                 })

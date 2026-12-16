@@ -1,6 +1,6 @@
 //! HRC bug fixed: the "relaxed" river of a postflop calculation from the
 //! flop now names the river card's suit in canonical suits
-//! (`theta_core::abstraction::Rule::RiverRelaxedCanonical`). A saved
+//! (`theta_preflop::abstraction::Rule::RiverRelaxedCanonical`). A saved
 //! calculation records the bucket count of every node, so the rule a file
 //! was solved with must stay the rule it is continued with: the port marks
 //! its own files (`"pieRiverSuits": "canonical"` in the subtree settings,
@@ -11,7 +11,7 @@
 //! as HRC would.
 
 use theta_api::call;
-use theta_core::compat::{self, Compat};
+use theta_preflop::compat::{self, Compat};
 use theta_save::settings::RIVER_SUITS_KEY;
 use theta_save::Save;
 use serde_json::{json, Value};
@@ -79,7 +79,7 @@ fn files_keep_the_river_rule_they_were_solved_with() {
     let mut as_hrc_reads = fixed.settings.clone();
     as_hrc_reads["subtree"].as_object_mut().unwrap().remove(RIVER_SUITS_KEY);
     let config = theta_save::settings::abstraction_config(&as_hrc_reads).unwrap().unwrap();
-    let error = theta_core::abstraction::build(&config, theta_core::abstraction::Registry::global()).err().unwrap();
+    let error = theta_preflop::abstraction::build(&config, theta_preflop::abstraction::Registry::global()).err().unwrap();
     assert!(error.contains("Unexpected number of buckets"), "{error}");
 
     // A board where the rules do not differ in bucket counts: no mark, HRC can open it.

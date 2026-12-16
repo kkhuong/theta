@@ -13,7 +13,7 @@
 //! - [`bunching`]: card removal by the players who folded (exact counting and sampling), and HRC's bunching
 //!   panel.
 
-// Modules written inside theta-core name these as `crate::...`.
+// Modules written inside theta-preflop name these as `crate::...`.
 use theta_runtime::compat;
 
 pub mod bunching;

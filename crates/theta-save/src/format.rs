@@ -14,7 +14,7 @@
 //! Everything is little-endian. Numbers that the solver keeps as doubles are
 //! saved as floats, so a saved hand is not exactly the hand that was solved.
 
-use theta_core::betting::{Action, ActionKind};
+use theta_preflop::betting::{Action, ActionKind};
 use serde_json::Value;
 use std::io::{Read, Seek, Write};
 
@@ -22,7 +22,7 @@ use std::io::{Read, Seek, Write};
 #[derive(Debug, Clone, PartialEq)]
 pub struct DecisionData {
     /// Layout of `values` (`NodeStrategyStore.c()`): 23 and 25 are the ones
-    /// the solver of whole hands uses, see `theta_core::mc`.
+    /// the solver of whole hands uses, see `theta_preflop::mc`.
     pub kind: u32,
     pub buckets: usize,
     /// Actions locked to a fixed frequency per bucket.
@@ -229,7 +229,7 @@ fn parse_tree(bytes: &[u8]) -> Result<Vec<SavedNode>, String> {
     nodes.resize_with(count, || None);
     for record in 0..count {
         if record % 4096 == 0 {
-            theta_core::interrupt::check()?;
+            theta_preflop::interrupt::check()?;
         }
         let (id, node) = tree_record(&mut c)?;
         match nodes.get_mut(id) {
@@ -253,7 +253,7 @@ fn parse_data(bytes: &[u8], nodes: &mut [SavedNode]) -> Result<(), String> {
         data_record(&mut c, |id| nodes.get_mut(id))?;
         records += 1;
         if records % 1024 == 0 {
-            theta_core::interrupt::check()?;
+            theta_preflop::interrupt::check()?;
         }
     }
     Ok(())
@@ -263,7 +263,7 @@ impl Save {
     /// Reads a `.hrcz` (or `.hrcv`) file, or theta's `.theta` ([`crate::native`]), told apart by
     /// their first bytes.
     pub fn read<R: Read + Seek>(mut reader: R) -> Result<Save, String> {
-        theta_core::interrupt::phase("loading")?;
+        theta_preflop::interrupt::phase("loading")?;
         let mut head = [0u8; 8];
         let start = reader.stream_position().map_err(|e| e.to_string())?;
         let theta = reader.read_exact(&mut head).is_ok() && crate::native::is_theta(&head);
@@ -275,9 +275,9 @@ impl Save {
         let mut entry = |name: &str| -> Result<Vec<u8>, String> {
             let mut file = zip.by_name(name).map_err(|e| format!("{name}: {e}"))?;
             let mut bytes = Vec::with_capacity(file.size().min(1 << 30) as usize);
-            // In pieces, so that the reading of a large file can be stopped (`theta_core::interrupt`).
+            // In pieces, so that the reading of a large file can be stopped (`theta_preflop::interrupt`).
             loop {
-                theta_core::interrupt::check()?;
+                theta_preflop::interrupt::check()?;
                 let read = (&mut file).take(4 << 20).read_to_end(&mut bytes).map_err(|e| format!("{name}: {e}"))?;
                 if read == 0 {
                     break;

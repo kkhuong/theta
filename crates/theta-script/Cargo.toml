@@ -5,7 +5,7 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-theta-core = { path = "../theta-core" }
+theta-preflop = { path = "../theta-preflop" }
 # QuickJS, compiled from C by the build script (needs a C compiler, no other tools).
 # No default features: the engine gets no module loader and no file access.
 rquickjs = { version = "0.14", default-features = false, features = ["std"] }

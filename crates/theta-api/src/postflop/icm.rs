@@ -1,6 +1,6 @@
 //! The equity model of a postflop spot: how final stacks are paid. Exactly `nash`'s `equity`
 //! argument (`chip_ev` with rake, `icm`, `mtt_icm`, `fgs`, each with `bounty`: knockout or
-//! progressive), valued by theta-core's own `Valuation` (no payout maths here), so an agent uses
+//! progressive), valued by theta-preflop's own `Valuation` (no payout maths here), so an agent uses
 //! one vocabulary preflop and postflop.
 //!
 //! The table: OOP and IP (the two players in the pot) and `other_stacks`, the players not in
@@ -19,8 +19,8 @@
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::Mutex;
-use theta_core::betting::{EndState, HandSetup};
-use theta_core::nash::{EquityModel, Valuation};
+use theta_preflop::betting::{EndState, HandSetup};
+use theta_preflop::nash::{EquityModel, Valuation};
 
 /// The table around the spot, for the equity models (`postflop_solve`'s `table`).
 #[derive(serde::Deserialize, serde::Serialize, Clone, Debug, Default)]

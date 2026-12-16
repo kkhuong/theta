@@ -398,7 +398,7 @@ mod tests {
         assert_eq!(stack_bucket(11.9), "<12bb");
         assert_eq!(stack_bucket(12.0), "12-20bb");
         assert_eq!(stack_bucket(100.0), "60bb+");
-        let c = |s: &str| class_group(theta_core::hands::class_index(s).unwrap());
+        let c = |s: &str| class_group(theta_preflop::hands::class_index(s).unwrap());
         assert_eq!(c("22"), "pair");
         assert_eq!(c("A5s"), "suited_ace");
         assert_eq!(c("AKo"), "offsuit_ace");

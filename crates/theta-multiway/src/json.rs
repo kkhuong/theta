@@ -7,8 +7,8 @@ use crate::showdown::Kind;
 use crate::solver::{Algorithm, Game};
 use crate::tree::{fmt_units, walk, Caps, StreetMenu, TreeConfig, UNIT};
 use serde_json::{json, Map, Value};
-use theta_core::betting::HandSetup;
-use theta_core::nash::{Bounty, EquityModel, Valuation};
+use theta_preflop::betting::HandSetup;
+use theta_preflop::nash::{Bounty, EquityModel, Valuation};
 
 fn units(x: f64) -> i64 {
     (x * UNIT as f64).round() as i64
@@ -88,9 +88,9 @@ fn equity_model(v: Option<&Value>) -> Result<(EquityModel, Option<(f64, f64)>), 
         Some("icm") => (EquityModel::Icm { payouts: payouts()?, bounty: bounty(v.get("bounty"))? }, None),
         Some("mtt_icm") => {
             let method = match v.get("method").and_then(Value::as_str).unwrap_or("auto") {
-                "auto" => theta_core::mtt_de::MttMethod::Auto,
-                "hrc" => theta_core::mtt_de::MttMethod::Hrc,
-                "de" => theta_core::mtt_de::MttMethod::De,
+                "auto" => theta_preflop::mtt_de::MttMethod::Auto,
+                "hrc" => theta_preflop::mtt_de::MttMethod::Hrc,
+                "de" => theta_preflop::mtt_de::MttMethod::De,
                 m => return Err(format!("unknown mtt_icm method '{m}'")),
             };
             (
@@ -114,7 +114,7 @@ fn equity_model(v: Option<&Value>) -> Result<(EquityModel, Option<(f64, f64)>), 
             if seats == 0 || !(seat_value.is_finite() && seat_value > 0.0) {
                 return Err("a satellite needs at least one seat and a positive seat_value".into());
             }
-            let payouts = theta_core::satellite::payouts(seats, seat_value, &nums(v, "extra")?);
+            let payouts = theta_preflop::satellite::payouts(seats, seat_value, &nums(v, "extra")?);
             let other_stacks = nums(v, "other_stacks")?;
             let bounty = bounty(v.get("bounty"))?;
             if other_stacks.is_empty() {
@@ -129,7 +129,7 @@ fn equity_model(v: Option<&Value>) -> Result<(EquityModel, Option<(f64, f64)>), 
                         other_stacks,
                         bounty,
                         other_bounty: num(v, "other_bounty")?.unwrap_or(0.0),
-                        method: theta_core::mtt_de::MttMethod::Auto,
+                        method: theta_preflop::mtt_de::MttMethod::Auto,
                     },
                     None,
                 )
@@ -137,7 +137,7 @@ fn equity_model(v: Option<&Value>) -> Result<(EquityModel, Option<(f64, f64)>), 
         }
         Some("fgs") => {
             let next_level = match v.get("next_level").filter(|x| !x.is_null()) {
-                Some(l) => Some(theta_core::fgs::NextLevel {
+                Some(l) => Some(theta_preflop::fgs::NextLevel {
                     at_depth: num(l, "at_depth")?.ok_or("next_level.at_depth")? as usize,
                     big_blind: units(num(l, "big_blind")?.ok_or("next_level.big_blind")?),
                     small_blind: units(num(l, "small_blind")?.ok_or("next_level.small_blind")?),
@@ -343,7 +343,7 @@ pub fn solve_with(args: Value, setup: Option<Setup>) -> Result<Value, String> {
     let every = (num(&args, "check_every")?.unwrap_or(25.0) as u32).max(1);
     let detail = num(&args, "detail_depth")?.unwrap_or(1.0) as usize;
     // 0 or absent: theta's thread setting (THETA_THREADS, else every core).
-    let threads = theta_core::resources::resolve_threads_for(theta_core::tuning::Workload::Multiway, num(&args, "threads")?.unwrap_or(0.0).max(0.0) as usize);
+    let threads = theta_preflop::resources::resolve_threads_for(theta_preflop::tuning::Workload::Multiway, num(&args, "threads")?.unwrap_or(0.0).max(0.0) as usize);
     // 16-bit storage by default (half the memory, same convergence on the benchmarks); MCCFR
     // needs f32, so it keeps "auto" (f32 unless only 16-bit fits).
     let mccfr = args.get("algorithm").and_then(Value::as_str) == Some("mccfr");
