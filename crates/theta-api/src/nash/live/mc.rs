@@ -25,11 +25,11 @@ use super::super::{
 };
 use super::{find_session, register, registry, Command, Error, Shared, State};
 use theta_preflop::abstraction::AbstractionSet;
-use theta_preflop::mc::{McSolver, NodeKind, Rng, Sampling};
+use theta_preflop::mc::live::{deals, look, read_back};
+use theta_preflop::mc::{McSolver, Rng, Sampling};
 use theta_save::Save;
 use serde_json::{json, Value};
 use std::collections::VecDeque;
-use std::mem::ManuallyDrop;
 use std::ops::Deref;
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender, TryRecvError};
@@ -75,26 +75,6 @@ fn state_of(solver: &McSolver) -> Result<Value, String> {
     let sampled: Vec<Value> =
         if solver.iterations > 0 { solver.ev().into_iter().map(|v| json!(v)).collect() } else { vec![Value::Null; solver.setup.players()] };
     Ok(json!({"eqpre": solver.start_equity()?, "eqpost": sampled}))
-}
-
-/// The hand as it is read back from the file it was just written to (`Save::of_solver`, then
-/// `Save::solver`), without the file: every number in single precision, locks put back in their
-/// order, and no deals counted.
-fn read_back(solver: &mut McSolver) -> Result<(), String> {
-    solver.round_as_saved()?;
-    // The flags the builder gives a decision (which a pruned decision may have kept) are not in
-    // the file; nor is the room a changed tree kept for nodes and actions.
-    solver.relink();
-    solver.nodes.shrink_to_fit();
-    for node in &mut solver.nodes {
-        node.edge.shrink_to_fit();
-        node.path.shrink_to_fit();
-        if let NodeKind::Decision(d) = &mut node.kind {
-            d.children.shrink_to_fit();
-        }
-    }
-    solver.restart_count();
-    Ok(())
 }
 
 /// The text of `settings.json` in a save file.
@@ -163,11 +143,6 @@ impl Drop for Writing {
 /// How many files sessions are writing at this moment.
 pub(super) fn writing() -> usize {
     WRITING.load(Ordering::SeqCst)
-}
-
-/// The deals the hand has seen: those through its first decision.
-fn deals(solver: &McSolver) -> u64 {
-    solver.nodes.iter().find_map(|n| n.decision()).map_or(0, |d| d.visits())
 }
 
 pub(super) type HandCell = Arc<RwLock<Option<McHand>>>;
@@ -421,24 +396,44 @@ fn view_of(
     Ok(json!({"result": out.json, "text": out.text}))
 }
 
-/// A Monte Carlo session's hand, read by an operation (`"path": "live:<id>"`). Runs wait while it is read.
-pub(crate) struct McRead {
-    guard: ManuallyDrop<RwLockReadGuard<'static, Option<McHand>>>,
-    _cell: HandCell,
+/// A Monte Carlo session's hand for an operation that reads it (`"path": "live:<id>"`): found by
+/// [`live_hand`], held by [`LiveHand::read`].
+pub(crate) struct LiveHand {
+    cell: HandCell,
     shared: Arc<Shared>,
 }
 
-impl Deref for McRead {
-    type Target = McHand;
-    fn deref(&self) -> &McHand {
-        self.guard.as_ref().expect("a built hand")
+impl LiveHand {
+    /// Holds the hand while the returned value lives: runs wait while it is read.
+    pub(crate) fn read(&self) -> Result<McRead<'_>, String> {
+        let guard = self.cell.read().unwrap();
+        if guard.is_none() {
+            return Err(Error::Failed("the hand is gone".into()).to_string());
+        }
+        if let Some(mc) = &mut self.shared.status.lock().unwrap().mc {
+            mc.readers += 1;
+        }
+        Ok(McRead { guard: Some(guard), shared: &self.shared })
     }
 }
 
-impl Drop for McRead {
+/// A Monte Carlo session's hand, read by an operation. Runs wait while it is read.
+pub(crate) struct McRead<'a> {
+    /// `Some` until dropped (taken out first in `drop`, before the count of readers goes down).
+    guard: Option<RwLockReadGuard<'a, Option<McHand>>>,
+    shared: &'a Shared,
+}
+
+impl Deref for McRead<'_> {
+    type Target = McHand;
+    fn deref(&self) -> &McHand {
+        self.guard.as_ref().and_then(|g| g.as_ref()).expect("a built hand")
+    }
+}
+
+impl Drop for McRead<'_> {
     fn drop(&mut self) {
-        // SAFETY: dropped once, before the cell it borrows from.
-        unsafe { ManuallyDrop::drop(&mut self.guard) };
+        drop(self.guard.take());
         let mut status = self.shared.status.lock().unwrap();
         if let Some(mc) = &mut status.mc {
             mc.readers = mc.readers.saturating_sub(1);
@@ -448,9 +443,9 @@ impl Drop for McRead {
 }
 
 /// For the operations that read a saved hand: `"live:<id>"` names the hand of a live session,
-/// which is then read where it is (`None` for any other path). Waits while the session builds
-/// its hand or runs.
-pub(crate) fn live_hand(path: &str) -> Result<Option<McRead>, String> {
+/// which is then read where it is ([`LiveHand::read`]; `None` for any other path). Waits while
+/// the session builds its hand or runs.
+pub(crate) fn live_hand(path: &str) -> Result<Option<LiveHand>, String> {
     let Some(id) = path.strip_prefix("live:") else { return Ok(None) };
     let (shared, _, cell) = find_session(id).map_err(|e| e.to_string())?;
     let cell = cell.ok_or("this live session holds a hand of the enumerated engine, not a saved hand")?;
@@ -463,16 +458,7 @@ pub(crate) fn live_hand(path: &str) -> Result<Option<McRead>, String> {
             return Err(Error::Failed(status.error.clone().unwrap_or_default()).to_string());
         }
     }
-    let guard = cell.read().unwrap();
-    if guard.is_none() {
-        return Err(Error::Failed("the hand is gone".into()).to_string());
-    }
-    // SAFETY: the guard borrows from the cell, which `McRead` holds and drops after it.
-    let guard: RwLockReadGuard<'static, Option<McHand>> = unsafe { std::mem::transmute(guard) };
-    if let Some(mc) = &mut shared.status.lock().unwrap().mc {
-        mc.readers += 1;
-    }
-    Ok(Some(McRead { guard: ManuallyDrop::new(guard), _cell: cell, shared }))
+    Ok(Some(LiveHand { cell, shared }))
 }
 
 /// A solver an operation works on: read from a file, or the hand of a live session.
@@ -483,7 +469,7 @@ pub(crate) enum Solved<'a> {
 
 impl<'a> Solved<'a> {
     /// The live hand's solver, or `owned()`.
-    pub(crate) fn of(live: Option<&'a McRead>, owned: impl FnOnce() -> Result<McSolver, String>) -> Result<Solved<'a>, String> {
+    pub(crate) fn of(live: Option<&'a McRead<'_>>, owned: impl FnOnce() -> Result<McSolver, String>) -> Result<Solved<'a>, String> {
         Ok(match live {
             Some(hand) => Solved::Live(&hand.solver),
             None => Solved::Owned(owned()?),
@@ -765,9 +751,7 @@ impl Worker {
             loop {
                 match self.inbox.try_recv() {
                     Ok(Command::Mc(McCommand::View(args, check, reply))) => {
-                        let kept = solver.counters();
-                        let answer = view_of(solver, settings, state_now, set_now, *args, check, u64::MAX);
-                        solver.put_counters(&kept);
+                        let answer = look(solver, |solver| view_of(solver, settings, state_now, set_now, *args, check, u64::MAX));
                         let _ = reply.send(answer);
                     }
                     Ok(Command::Mc(McCommand::Save(path, viewer, strategy16, reply))) => {
@@ -775,9 +759,7 @@ impl Worker {
                         let answer = match target {
                             None => Err("the session has no working file: give a path".to_string()),
                             Some(target) => {
-                                let kept = solver.counters();
-                                let answer = write(solver, settings, None, &target, viewer, strategy16);
-                                solver.put_counters(&kept);
+                                let answer = look(solver, |solver| write(solver, settings, None, &target, viewer, strategy16));
                                 if answer.is_ok() && !viewer && self.work.as_deref() == Some(target.as_str()) {
                                     self.since = Instant::now();
                                     if let Some(mc) = &mut self.shared.status.lock().unwrap().mc {
@@ -801,9 +783,7 @@ impl Worker {
             // During a long run the working file is written too: the hand as it is between two chunks.
             if !self.autosave.is_zero() && self.since.elapsed() >= self.autosave {
                 if let Some(work) = self.work.clone() {
-                    let kept = solver.counters();
-                    let _ = write(solver, settings, None, &work, false, false);
-                    solver.put_counters(&kept);
+                    let _ = look(solver, |solver| write(solver, settings, None, &work, false, false));
                     self.since = Instant::now();
                     if let Some(mc) = &mut self.shared.status.lock().unwrap().mc {
                         mc.written = Some(Instant::now());

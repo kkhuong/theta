@@ -209,7 +209,8 @@ pub(crate) fn pio_of_nash(solver: &theta_preflop::nash::Solver, a: &PioNashArgs)
 pub(crate) fn pio_export(a: PioArgs) -> Result<Output, String> {
     use theta_preflop::mc::{Rng, Sampling};
     // "live:<id>": the hand of a live session, read where it is.
-    if let Some(hand) = crate::live::live_hand(&a.path)? {
+    if let Some(held) = crate::live::live_hand(&a.path)? {
+        let hand = held.read()?;
         return pio_of_tree(&hand.solver, &a);
     }
     let save = theta_save::Save::read_file(&a.path)?;

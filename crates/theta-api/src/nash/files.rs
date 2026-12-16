@@ -191,7 +191,8 @@ pub fn convert_schema() -> Value {
 /// the node only, and what HRC shows per hand there is the current strategy.
 pub fn convert(a: ConvertArgs) -> Result<Output, String> {
     // "live:<id>": the hand of a live session, which is checked where it is (and converted in its working file).
-    if let Some(hand) = crate::live::live_hand(&a.path)? {
+    if let Some(held) = crate::live::live_hand(&a.path)? {
+        let hand = held.read()?;
         if !a.check {
             return Err("a live session's hand is converted in its working file: write it there (/save) and convert that".into());
         }

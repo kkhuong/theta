@@ -92,6 +92,7 @@ mod convergence;
 pub mod memory;
 pub mod progress;
 pub mod linestats;
+pub mod live;
 pub mod playout;
 mod prune;
 pub mod realization;

@@ -129,7 +129,8 @@ fn viewer_line(save: &theta_save::Save, a: &Args) -> Result<(Bunching, String), 
 /// text. For `postflop_solve`'s `bunching.from_preflop`: the folded players' ranges.
 pub(crate) fn line_steps(path: &str, node: &str, action: Option<usize>) -> Result<(Bunching, Vec<String>, String), String> {
     let a = Args { path: path.to_string(), node: node.to_string(), action, samples: 1, seed: 1, rng_state: None, threads: 1 };
-    let live = crate::live::live_hand(&a.path)?;
+    let held = crate::live::live_hand(&a.path)?;
+    let live = held.as_ref().map(|h| h.read()).transpose()?;
     let save = match &live {
         Some(hand) => hand.header(),
         None => theta_save::Save::read_file(&a.path)?,
@@ -165,7 +166,8 @@ pub fn run(a: Args) -> Result<Output, String> {
         return Err("samples: at least 1".into());
     }
     // "live:<id>": the hand of a live session, read where it is.
-    let live = crate::live::live_hand(&a.path)?;
+    let held = crate::live::live_hand(&a.path)?;
+    let live = held.as_ref().map(|h| h.read()).transpose()?;
     let save = match &live {
         Some(hand) => hand.header(),
         None => theta_save::Save::read_file(&a.path)?,

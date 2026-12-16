@@ -408,7 +408,8 @@ fn working_file_and_limits() {
     assert!(matches!(save(&id, &json!({})), Err(Error::Rejected(_))), "no working file");
     assert!(matches!(super::super::apply(&id, &json!([])), Err(Error::Rejected(_))));
     // A reader holds the hand: no runs meanwhile.
-    let reading = super::live_hand(&format!("live:{id}")).unwrap().unwrap();
+    let held = super::live_hand(&format!("live:{id}")).unwrap().unwrap();
+    let reading = held.read().unwrap();
     assert_eq!(status(&id).unwrap()["readers"], 1);
     assert!(matches!(run(&id, &json!({"iterations": 5}), false), Err(Error::Rejected(_))));
     drop(reading);

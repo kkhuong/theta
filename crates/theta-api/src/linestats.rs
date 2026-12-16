@@ -303,7 +303,8 @@ pub fn run(a: Args) -> Result<Output, String> {
     };
     let session = session.as_ref().map(|(s, _)| &**s);
     // "live:<id>": the hand of a live session, read where it is.
-    let live = crate::live::live_hand(&a.path)?;
+    let held = crate::live::live_hand(&a.path)?;
+    let live = held.as_ref().map(|h| h.read()).transpose()?;
     let save = match &live {
         Some(hand) => hand.header(),
         None => theta_save::Save::read_file(&a.path)?,
