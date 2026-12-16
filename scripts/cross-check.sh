@@ -26,7 +26,9 @@ for t in "${TARGETS[@]}"; do
   low_t="$(echo "$t" | tr '-' '_')"
   extra=()
   if [ "$t" != "$HOST" ] && ! { [ "$(uname)" = Darwin ] && [[ "$t" == *-apple-darwin ]]; }; then
-    extra=("CC_$low_t=$STUB" "CXX_$low_t=$STUB" "AR_$low_t=$STUB" "CFLAGS_$low_t=" "CARGO_TARGET_${env_t}_LINKER=$STUB")
+    # No compiler cache in front of the stub: sccache (a rustc-wrapper in ~/.cargo/config.toml) makes cc-rs
+    # wrap the stub and take it for MSVC.
+    extra=("CC_$low_t=$STUB" "CXX_$low_t=$STUB" "AR_$low_t=$STUB" "CFLAGS_$low_t=" "CARGO_TARGET_${env_t}_LINKER=$STUB" "RUSTC_WRAPPER=" "CARGO_BUILD_RUSTC_WRAPPER=")
   fi
   # rquickjs-sys ships pre-generated bindings for a list of targets; the others need its `bindgen`
   # feature (libclang, theta-script/Cargo.toml). FreeBSD is not on the list. Without that target's
