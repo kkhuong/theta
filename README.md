@@ -112,4 +112,26 @@ available to agents with the same arguments. Guides: [docs/USAGE.md](docs/USAGE.
     cargo test --release --workspace --exclude theta-check
 
 Tests compare against results recorded from HRC (`fixtures/`) and against postflop-solver (`theta-check`). Releases:
-`scripts/ship.sh` (maintainer only). Design history: [docs/DESIGN.md](docs/DESIGN.md).
+`scripts/ship.sh` (maintainer only). Design history: [docs/DESIGN.md](docs/DESIGN.md). Architecture and the
+refactor in progress: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/REFACTOR_2026-12.md](docs/REFACTOR_2026-12.md).
+
+## To do
+
+Not scheduled yet:
+
+- **Linux.**
+  - aarch64 Linux (Graviton, Ampere, Raspberry Pi): fix theta-upi's `c_char` type so it compiles (docs/PLATFORMS.md, Issues 1).
+  - Run `scripts/linux-test.sh` on both architectures.
+- **x86_64 speed.** One binary that picks AVX2 + FMA at run time. The portable build sends fused multiply-adds to the C
+  library, which slows the postflop solver; today the workaround is `scripts/build-native.sh`.
+- **GPU off macOS.** The GPU path is Metal only, so Linux and Windows solve on the CPU. A CUDA or Vulkan port is worth
+  it only on a GPU machine, and only where it measures faster.
+- **Big Linux servers.** Measure transparent huge pages for the solver arenas, and NUMA-aware threads on multi-socket
+  machines.
+- **After the refactor.**
+  - A batch runner for many solves.
+  - LBR (local best response) strength tests of Play vs theta and the preflop solvers.
+  - Multiway abstraction.
+  - A value net for ICM spots.
+  - Safe re-solving on the turn in Play vs theta.
+  - Raise `min_n` for VAULT player models if small cells prove noisy.
