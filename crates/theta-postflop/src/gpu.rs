@@ -14,7 +14,12 @@
 //! win / lose / split values, which enter the terminal coefficients exactly as in fast.rs).
 //! Limits: no locks, no bunching, f32 storage, the
 //! full tree (an isomorphic game is expanded first). Unified memory: every buffer is shared
-//! (`StorageModeShared`), so uploads and the write-back are plain memory copies.
+//! (`StorageModeShared`). The regrets and strategy sums are not copied at all when the game's
+//! arenas allow it (`crate::arena`: one block each, page-aligned, the usual case after a build):
+//! the GPU's two buffers then wrap the game's own arenas (`newBufferWithBytesNoCopy`), each
+//! decision's offset is its row's offset in the arena, and the GPU's updates are the game's.
+//! Otherwise (a tree whose rows were replaced piecemeal, or one too small for a page) they are
+//! copied in and out as before. `GpuSolver::is_shared` says which.
 
 use std::ffi::c_void;
 use std::ptr::NonNull;
@@ -27,6 +32,7 @@ use objc2_metal::{
     MTLCreateSystemDefaultDevice, MTLDevice, MTLLibrary, MTLResourceOptions, MTLSize,
 };
 
+use crate::arena::BlockRef;
 use crate::tree::Node;
 use crate::Game;
 
@@ -523,6 +529,12 @@ pub struct GpuSolver {
     slots: u32,
     /// Entries of regrets / strategy sums.
     entries: usize,
+    /// The regret and strategy-sum buffers wrap the game's arenas (kept allocated by these
+    /// handles even if the game drops its rows); `None`: the GPU has copies.
+    shared: Option<[BlockRef<f32>; 2]>,
+    /// Each decision's offset into the regret / sum buffers, breadth-first (the write-back's
+    /// order).
+    act_soff: Vec<u32>,
 }
 
 struct Bufs {
@@ -579,6 +591,37 @@ fn zeros(dev: &ProtocolObject<dyn MTLDevice>, bytes: usize) -> Result<Buffer, St
     Ok(b)
 }
 
+/// A shared buffer over an arena block (no copy). The block is page-aligned and a whole number of
+/// pages (`arena::Block`); the caller keeps it allocated while the buffer lives.
+fn wrap(dev: &ProtocolObject<dyn MTLDevice>, block: &BlockRef<f32>) -> Option<Buffer> {
+    let ptr = NonNull::new(block.ptr() as *mut c_void)?;
+    unsafe { dev.newBufferWithBytesNoCopy_length_options_deallocator(ptr, block.bytes(), MTLResourceOptions::StorageModeShared, None) }
+}
+
+/// The game's regret and sum arenas, when the GPU can use them in place: every decision's rows
+/// in one block each, at the same offset in both, blocks page-aligned and whole pages. `None`:
+/// copy.
+fn shareable(order: &[(&Node, u32, u32, u32)]) -> Option<[BlockRef<f32>; 2]> {
+    const PAGE: usize = 16 << 10;
+    let mut blocks: Option<(usize, usize)> = None;
+    let mut first = None;
+    for &(node, ..) in order {
+        let Node::Action(a) = node else { continue };
+        let (Some((rb, ro)), Some((sb, so))) = (a.regrets.placement(), a.strat_sum.placement()) else {
+            return None;
+        };
+        if ro != so || a.regrets.len() != a.strat_sum.len() || *blocks.get_or_insert((rb, sb)) != (rb, sb) {
+            return None;
+        }
+        if first.is_none() {
+            first = Some([a.regrets.block_ref()?, a.strat_sum.block_ref()?]);
+        }
+    }
+    let f = first?;
+    let ok = |b: &BlockRef<f32>| b.ptr() as usize % PAGE == 0 && b.bytes() % PAGE == 0 && b.bytes() >= PAGE;
+    (ok(&f[0]) && ok(&f[1]) && f[0].len() == f[1].len()).then_some(f)
+}
+
 fn slice<T>(b: &Buffer, len: usize) -> &mut [T] {
     unsafe { std::slice::from_raw_parts_mut(b.contents().as_ptr() as *mut T, len) }
 }
@@ -597,10 +640,16 @@ impl GpuSolver {
     /// Flatten `game` (chip EV, no locks) onto the GPU, starting from its current regrets and
     /// strategy sums and iteration count. An isomorphic build is expanded first.
     pub fn new(game: &mut Game) -> Result<GpuSolver, String> {
-        Self::build(game)
+        Self::build(game, true)
     }
 
-    fn build(game: &mut Game) -> Result<GpuSolver, String> {
+    /// `new` with copies of the regrets and sums even where the arenas could be shared (the old
+    /// path, for tests, which check the two give the same bits, and for measuring the difference).
+    pub fn new_with_copies(game: &mut Game) -> Result<GpuSolver, String> {
+        Self::build(game, false)
+    }
+
+    fn build(game: &mut Game, share: bool) -> Result<GpuSolver, String> {
         if game.is_compressed() {
             return Err("GPU prototype: f32 storage only".into());
         }
@@ -666,6 +715,8 @@ impl GpuSolver {
         // Entries of regrets / strategy sums so far (the numbers are copied below, straight into
         // the shared buffers).
         let mut entries = 0usize;
+        let shared = if share { shareable(&order) } else { None };
+        let mut act_soff = vec![];
         let mut boards: Vec<u64> = vec![];
         let mut items: Vec<[u32; 4]> = vec![];
         let mut item_off: Vec<u32> = vec![];
@@ -680,10 +731,15 @@ impl GpuSolver {
                     kind[v] = ACTION;
                     player[v] = a.player as u32;
                     nch[v] = a.children.len() as u32;
-                    soff[v] = entries as u32;
                     if a.lock.is_some() || a.locked || a.combo_lock.is_some() {
                         return Err("GPU prototype: no locks".into());
                     }
+                    // Shared: the row's own offset in the arena; else packed breadth-first.
+                    soff[v] = match &shared {
+                        Some(_) => a.regrets.placement().map_or(0, |(_, o)| o) as u32,
+                        None => entries as u32,
+                    };
+                    act_soff.push(soff[v]);
                     entries += a.strat_sum.len();
                     act.push(v as u32);
                 }
@@ -816,6 +872,10 @@ impl GpuSolver {
                 slots += 1;
             }
         }
+        if let Some([r, _]) = &shared {
+            // Indexed by arena offsets: the whole block.
+            entries = r.len();
+        }
         let reach = zeros(&dev, slots as usize * rs * 4)?;
         slice::<f32>(&reach, rs).copy_from_slice(&reach0);
         // cfv: one row of maxh per node.
@@ -841,8 +901,14 @@ impl GpuSolver {
             hands: buffer(&dev, &hands)?,
             same: buffer(&dev, &same)?,
             strat: zeros(&dev, entries * 4)?,
-            regrets: zeros(&dev, entries * 4)?,
-            ssum: zeros(&dev, entries * 4)?,
+            regrets: match &shared {
+                Some([r, _]) => wrap(&dev, r).ok_or("Metal: no-copy buffer failed")?,
+                None => zeros(&dev, entries * 4)?,
+            },
+            ssum: match &shared {
+                Some([_, s]) => wrap(&dev, s).ok_or("Metal: no-copy buffer failed")?,
+                None => zeros(&dev, entries * 4)?,
+            },
             reach,
             cfv,
             rslot: buffer(&dev, &rslot)?,
@@ -850,9 +916,9 @@ impl GpuSolver {
             bmat: buffer(&dev, &bmat)?,
             boff: buffer(&dev, &boff)?,
         };
-        // The regrets and strategy sums, decision by decision in the flattened (breadth-first)
-        // order, into the shared buffers.
-        {
+        // Copied: the regrets and strategy sums, decision by decision in the flattened
+        // (breadth-first) order, into the buffers. Shared: already there.
+        if shared.is_none() {
             let (r, ss): (&mut [f32], &mut [f32]) = (slice(&b.regrets, entries), slice(&b.ssum, entries));
             let mut queue: std::collections::VecDeque<&mut Node> = std::collections::VecDeque::new();
             queue.push_back(&mut game.root);
@@ -896,7 +962,14 @@ impl GpuSolver {
             dev,
             slots,
             entries,
+            shared,
+            act_soff,
         })
+    }
+
+    /// Whether the regret and strategy-sum buffers are the game's own arenas (no copies).
+    pub fn is_shared(&self) -> bool {
+        self.shared.is_some()
     }
 
     /// Terminal kernel: `false` (default) the CPU's sequential sweep, 8 threads per terminal;
@@ -916,10 +989,11 @@ impl GpuSolver {
         }
     }
 
-    /// Bytes held on the GPU (shared memory).
+    /// Bytes held on the GPU (shared memory) beyond the game's own: the current strategy, and
+    /// copies of the regrets and sums unless they are shared.
     pub fn bytes(&self) -> usize {
         let nn = self.nodes as usize;
-        self.entries * 12 + self.slots as usize * (self.n[0] + self.n[1]) as usize * 4 + nn * self.maxh as usize * 4 + nn * 48
+        self.entries * if self.shared.is_some() { 4 } else { 12 } + self.slots as usize * (self.n[0] + self.n[1]) as usize * 4 + nn * self.maxh as usize * 4 + nn * 48
             + self.b.scratch.length()
             + self.b.bmat.length()
     }
@@ -1071,24 +1145,39 @@ impl GpuSolver {
     }
 
     fn copy_back(&self, game: &mut Game, regrets_too: bool) {
-        let regrets: &[f32] = slice(&self.b.regrets, self.entries);
-        let ssum: &[f32] = slice(&self.b.ssum, self.entries);
+        // Raw pointers, not slices over the whole buffers: shared buffers are the game's own
+        // rows, which `game` may borrow; only rows outside them are read here.
+        let regrets = self.b.regrets.contents().as_ptr() as *const f32;
+        let ssum = self.b.ssum.contents().as_ptr() as *const f32;
+        let row = |base: *const f32, off: usize, m: usize| -> &[f32] {
+            assert!(off + m <= self.entries, "GPU row out of range");
+            unsafe { std::slice::from_raw_parts(base.add(off), m) }
+        };
+        let (rb, sb) = match &self.shared {
+            Some([r, s]) => (r.ptr() as usize, s.ptr() as usize),
+            None => (0, 0),
+        };
         let mut queue: std::collections::VecDeque<&mut Node> = std::collections::VecDeque::new();
         queue.push_back(&mut game.root);
-        let mut off = 0usize;
+        let mut k = 0usize;
         while let Some(node) = queue.pop_front() {
             match node {
                 Node::Action(a) => {
                     let m = a.strat_sum.len();
-                    if regrets_too {
+                    let off = self.act_soff[k] as usize;
+                    k += 1;
+                    // Shared rows are the GPU's numbers already; a row the game replaced since
+                    // (or every row, when copied) gets them copied.
+                    if regrets_too && a.regrets.placement() != Some((rb, off)) {
                         if a.regrets.len() == m {
-                            a.regrets.copy_from_slice(&regrets[off..off + m]);
+                            a.regrets.copy_from_slice(row(regrets, off, m));
                         } else {
-                            a.regrets = regrets[off..off + m].to_vec();
+                            a.regrets = row(regrets, off, m).into();
                         }
                     }
-                    a.strat_sum.copy_from_slice(&ssum[off..off + m]);
-                    off += m;
+                    if a.strat_sum.placement() != Some((sb, off)) {
+                        a.strat_sum.copy_from_slice(row(ssum, off, m));
+                    }
                     queue.extend(a.children.iter_mut());
                 }
                 Node::Chance(c) => queue.extend(c.children.iter_mut()),
@@ -1105,6 +1194,56 @@ mod tests {
     use crate::cards::parse_board;
     use crate::range::Range;
     use crate::tree::TreeConfig;
+
+    /// The GPU over the game's own arenas (no copies) gives the same bits as over copies, and the
+    /// game's rows are the GPU's without a write-back of the regrets.
+    #[test]
+    fn shared_arenas_match_copies_bit_for_bit() {
+        if !GpuSolver::available() {
+            eprintln!("no Metal device: skipped");
+            return;
+        }
+        let game = || {
+            let mut cfg = TreeConfig { board: parse_board("Ks 7d 2c 5h").unwrap(), pot: 100.0, eff_stack: 150.0, cap: 2, ..Default::default() };
+            for p in 0..2 {
+                for st in 0..3 {
+                    cfg.sizes[p][st].bet = vec![50.0];
+                    cfg.sizes[p][st].allin = true;
+                }
+            }
+            let r = Range::parse("AA,KK,77,22,AK,KQ,KJ,QJ,JT,T9s,98s,A5s,76s,65s").unwrap();
+            Game::with_options(cfg, [&r, &r], crate::solver::BuildOptions::default()).unwrap()
+        };
+        fn bits(n: &Node, out: &mut Vec<u32>) {
+            match n {
+                Node::Action(a) => {
+                    out.extend(a.regrets.iter().chain(a.strat_sum.iter()).map(|x| x.to_bits()));
+                    a.children.iter().for_each(|c| bits(c, out));
+                }
+                Node::Chance(c) => c.children.iter().for_each(|c| bits(c, out)),
+                _ => {}
+            }
+        }
+        let (mut a, mut b) = (game(), game());
+        let mut sa = GpuSolver::new(&mut a).unwrap();
+        let mut sb = GpuSolver::new_with_copies(&mut b).unwrap();
+        assert!(sa.is_shared() && !sb.is_shared());
+        sa.iterate(30);
+        sb.iterate(30);
+        // Shared: the game already holds the GPU's numbers (only the iteration count is copied).
+        let mut before = vec![];
+        bits(&a.root, &mut before);
+        sa.finish(&mut a);
+        let mut after = vec![];
+        bits(&a.root, &mut after);
+        assert_eq!(before, after);
+        sb.finish(&mut b);
+        let mut copied = vec![];
+        bits(&b.root, &mut copied);
+        assert_eq!(after, copied);
+        assert_eq!(a.exploitability_fast().0.to_bits(), b.exploitability_fast().0.to_bits());
+        assert!(after.iter().any(|&x| x != 0));
+    }
 
     /// The GPU loop tracks the CPU's fast DCFR: same exploitability and EV to float noise, on a
     /// turn tree (chance node, all-in runouts) with rake.

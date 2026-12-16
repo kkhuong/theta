@@ -8,6 +8,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use crate::arena::{Arena, Row};
 use crate::cards::{board_str, card_str, mask_of, Card};
 use crate::eval::eval;
 
@@ -188,9 +189,10 @@ pub struct ActionNode {
     pub player: usize,
     pub actions: Vec<Action>,
     pub children: Vec<Node>,
-    /// `actions.len() * hands[player]`, action-major.
-    pub regrets: Vec<f32>,
-    pub strat_sum: Vec<f32>,
+    /// `actions.len() * hands[player]`, action-major: rows of the tree's arenas
+    /// (`crate::arena`, depth-first order).
+    pub regrets: Row<f32>,
+    pub strat_sum: Row<f32>,
     pub pot: f64,
     pub invested: [f64; 2],
     pub board: Vec<Card>,
@@ -252,32 +254,23 @@ pub fn build_without_sums<R>(f: impl FnOnce() -> R) -> R {
 /// scaled so the node's largest magnitude maps to the type's maximum.
 #[derive(Clone, Debug)]
 pub(crate) struct Packed {
-    pub regrets: Vec<i16>,
-    pub strat: Vec<u16>,
+    pub regrets: Row<i16>,
+    pub strat: Row<u16>,
     pub regret_scale: f32,
     pub strat_scale: f32,
 }
 
 impl Packed {
-    pub fn zeros(n: usize) -> Packed {
-        Packed {
-            regrets: vec![0; n],
-            strat: vec![0; n],
-            regret_scale: 0.0,
-            strat_scale: 0.0,
+    /// Encode `regrets` and `strat` into this node's rows (in place when the lengths agree).
+    pub fn store(&mut self, regrets: &[f32], strat: &[f32]) {
+        if self.regrets.len() != regrets.len() {
+            self.regrets = Row::zeros(regrets.len());
         }
-    }
-
-    pub fn pack(regrets: &[f32], strat: &[f32]) -> Packed {
-        let mut p = Packed {
-            regrets: vec![0; regrets.len()],
-            strat: vec![0; strat.len()],
-            regret_scale: 0.0,
-            strat_scale: 0.0,
-        };
-        p.store_regrets(regrets);
-        p.store_strat(strat);
-        p
+        if self.strat.len() != strat.len() {
+            self.strat = Row::zeros(strat.len());
+        }
+        self.store_regrets(regrets);
+        self.store_strat(strat);
     }
 
     pub fn store_regrets(&mut self, src: &[f32]) {
@@ -557,6 +550,15 @@ pub struct Builder<'a> {
     compressed: bool,
     /// Suit pairs both ranges are symmetric under: build only one card of each isomorphic class.
     iso: Option<[bool; 6]>,
+    /// The tree's storage while `build` runs (`crate::arena`).
+    store: Option<Store>,
+}
+
+/// The arenas `Builder::build` hands rows out of: regrets and strategy sums (f32), or the 16-bit
+/// pair. Each decision's two rows sit at the same offset of their two arenas.
+enum Store {
+    F32 { regrets: Arena<f32>, sums: Option<Arena<f32>> },
+    Packed { regrets: Arena<i16>, sums: Arena<u16> },
 }
 
 impl<'a> Builder<'a> {
@@ -567,6 +569,7 @@ impl<'a> Builder<'a> {
             showdowns: HashMap::new(),
             compressed: false,
             iso: None,
+            store: None,
         }
     }
 
@@ -610,6 +613,21 @@ impl<'a> Builder<'a> {
     }
 
     pub fn build(&mut self) -> Node {
+        // One allocation per arena for the whole tree: `count` is exact (a short count only
+        // costs a further block, `Arena::SPILL`).
+        let entries = self.count().entries as usize;
+        self.store = Some(if self.compressed {
+            Store::Packed { regrets: Arena::with_capacity(entries), sums: Arena::with_capacity(entries) }
+        } else {
+            let sums = (!NO_SUMS.with(|f| f.get())).then(|| Arena::with_capacity(entries));
+            Store::F32 { regrets: Arena::with_capacity(entries), sums }
+        });
+        let root = self.build_root();
+        self.store = None;
+        root
+    }
+
+    fn build_root(&mut self) -> Node {
         let s = State {
             board: self.cfg.board.clone(),
             invested: [0.0; 2],
@@ -656,14 +674,23 @@ impl<'a> Builder<'a> {
     fn action(&mut self, s: State) -> Node {
         let p = s.to_act;
         let actions = self.menu(&s);
-        let children = actions.iter().map(|&a| self.after(&s, a)).collect();
         let n = actions.len() * self.hands[p].len();
+        // The node's rows before its children's: depth-first pre-order in the arenas.
+        let (regrets, strat_sum, packed) = match self.store.as_mut().expect("build sets the store") {
+            Store::F32 { regrets, sums } => (regrets.row(n), sums.as_mut().map_or_else(Row::new, |a| a.row(n)), None),
+            Store::Packed { regrets, sums } => (
+                Row::new(),
+                Row::new(),
+                Some(Box::new(Packed { regrets: regrets.row(n), strat: sums.row(n), regret_scale: 0.0, strat_scale: 0.0 })),
+            ),
+        };
+        let children = actions.iter().map(|&a| self.after(&s, a)).collect();
         Node::Action(Box::new(ActionNode {
             player: p,
             actions,
             children,
-            regrets: if self.compressed { Vec::new() } else { vec![0.0; n] },
-            strat_sum: if self.compressed || NO_SUMS.with(|f| f.get()) { Vec::new() } else { vec![0.0; n] },
+            regrets,
+            strat_sum,
             pot: self.cfg.pot,
             invested: s.invested,
             board: s.board.clone(),
@@ -674,7 +701,7 @@ impl<'a> Builder<'a> {
             dead_branch: false,
             v4: None,
             v4_large: None,
-            packed: self.compressed.then(|| Box::new(Packed::zeros(n))),
+            packed,
             lock: None,
         }))
     }

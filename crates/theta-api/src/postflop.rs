@@ -96,10 +96,11 @@ fn choose_device(
     if requested == "cpu" {
         return Ok(Device::default());
     }
-    // The GPU keeps the full tree and its own regrets, strategy sums and current strategy
-    // (12 bytes per entry), reaches and a value row per node, besides the game: about 3 times
-    // the full tree in all (measured: a flop of 0.72 GB solves in 2.15 GB peak on the GPU).
-    let gpu_mb = full_tree_bytes as f64 * 3.0 / 1e6;
+    // The GPU uses the game's own regret and strategy-sum arenas (no copies) and keeps the
+    // current strategy (4 bytes per entry), reaches and a value row per node: about 1.5 times the
+    // full tree in all (measured: a flop of 0.72 GB solves in 1.03 GB peak on the GPU, 2.05 GB
+    // when the regrets and sums were copied; results/layout_2026-12-15).
+    let gpu_mb = full_tree_bytes as f64 * 1.5 / 1e6;
     let why_not = if !engine::gpu_built() {
         Some("this theta was built without the GPU (cargo build --release --features gpu, macOS)".to_string())
     } else if !engine::gpu_available() {
@@ -766,7 +767,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         "est_seconds": seconds_per_iteration * iterations as f64,
         "est_seconds_range": [seconds_per_iteration * iterations as f64 * 0.5, seconds_per_iteration * iterations as f64 * 1.5],
         "method": "theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when isomorphic); memory = 8 bytes \
-                   per regret entry + 730 per node + 8 MB (checked against peak RSS); time = 3.3 ns per work unit on one M3 Pro thread, threads' speed-up by tree size, \
+                   per regret entry + 320 per node + 8 MB (checked against peak RSS); time = 3.3 ns per work unit on one M3 Pro thread, threads' speed-up by tree size, \
                    iterations to the target from the theta-check spots (river 80, turn 120, flop 240 at 0.3% of the pot); \
                    +-50% on time, more on a loaded machine",
     });

@@ -5,6 +5,7 @@
 //! (flop: Kh7d2c, one 75 % bet per street, no raises, cap 1; icm: 50/30/20 with a third stack of
 //! 2000 chips; exact: exact bunching of two folded players (U8 and U7 opens of an 8-max 20bb table,
 //! roughly). `ONLY=cpu` or `ONLY=gpu` runs one side (for /usr/bin/time -l's peak memory).
+//! `GPU_COPY=1`: the GPU gets copies of the regrets and sums instead of the game's own arenas.
 
 use std::time::Instant;
 use theta_postflop::cards::parse_board;
@@ -73,7 +74,11 @@ fn main() {
         if only != "cpu" {
             let mut g = game(board, payoff);
             let t0 = Instant::now();
-            let mut gpu = GpuSolver::new(&mut g).unwrap();
+            let mut gpu = if std::env::var("GPU_COPY").is_ok_and(|v| v == "1") {
+                GpuSolver::new_with_copies(&mut g).unwrap()
+            } else {
+                GpuSolver::new(&mut g).unwrap()
+            };
             gpu.set_direct_terminals(std::env::var("GPU_DIRECT").is_ok_and(|v| v == "1"));
             gpu.set_threadgroup_terminals(std::env::var("GPU_SWEEP8").map_or(true, |v| v != "1"));
             tb = t0.elapsed().as_secs_f64();

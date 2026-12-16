@@ -39,6 +39,14 @@ hiros-rs's notes on Pio internals (`../hiros-rs/re/NOTES.md`) are a read-only re
    (sorted-strength O(n) showdown with card removal, isomorphic chance nodes, 16-bit compressed storage, bunching).
    Target: the K72r SRP benchmark below postflop-solver's 183 s (hiros today: 562 s), `theta-check` still passing.
    Then a Metal path for the regret/strategy loops.
+   - **theta's own storage layout (2026-12-15, stream W31, `results/layout_2026-12-15`).** The engine no longer
+     stores the solver state as hiros (and Pio's emulation) did, one heap vector per decision: regrets and strategy
+     sums (and the 16-bit pair) are rows of one arena per tree (`theta_postflop::arena`), depth-first, allocated once
+     from the exact node count; the GPU wraps the same arenas without a copy. The Pio compatibility layer (theta-upi,
+     `.cfr`, the Pio walks) reads each decision's row through the same action-major slice, which is Pio's per-node
+     shape, so its output is byte-identical (golden test `crates/theta-upi/tests/golden.rs`). Still in the engine's
+     node type: the Pio walks' own per-decision state (`ActionNode::v4`, `v4_large`) and their code in solver.rs;
+     moving them into a Pio compatibility crate is the next refactor (Kevin, 2026-12-15).
 4. **One API.** Postflop operations (solve, node lock, export, UPI) in theta-api, so the CLI, MCP, HTTP and GUI expose
    them like pie's preflop ones. `theta` and `theta-upi` binaries both stay.
 5. **Exact postflop in preflop.** Realisation table from many exact solves; pie's Monte Carlo preflop uses it instead

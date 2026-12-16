@@ -27,8 +27,8 @@ impl Alt {
     fn of(node: &Node, villain: usize) -> Alt {
         match node {
             Node::Action(a) => Alt::Action {
-                regrets: if a.player == villain { a.regrets.clone() } else { Vec::new() },
-                strat_sum: if a.player == villain { a.strat_sum.clone() } else { Vec::new() },
+                regrets: if a.player == villain { a.regrets.to_vec() } else { Vec::new() },
+                strat_sum: if a.player == villain { a.strat_sum.to_vec() } else { Vec::new() },
                 children: a.children.iter().map(|c| Alt::of(c, villain)).collect(),
             },
             Node::Chance(c) => Alt::Chance(c.children.iter().map(|c| Alt::of(c, villain)).collect()),

@@ -525,9 +525,9 @@ impl Engine {
 // for trees without locks or 16-bit storage (chip EV or payoff tables, exact bunching);
 // `gpu_iterate` runs n iterations there and writes the strategy sums back into the `Game`, so
 // every reader (exploitability, nodes, save) sees them; `gpu_finish` puts the regrets back. The
-// GPU's buffers are shared (unified) memory filled straight from the game's nodes, with no
-// intermediate copy (results/finish_2026-12-14.md: freeing the game's regrets while the GPU
-// holds them was tried and gave no lower RSS, so the game keeps them).
+// GPU's regret and strategy-sum buffers wrap the game's own arenas (unified memory, no copy:
+// results/layout_2026-12-15) whenever the layout allows, which makes both steps no-ops; else they
+// are shared-memory copies filled straight from the game's nodes.
 
 /// The GPU solver of a run (a stand-in without the feature: never constructed).
 #[cfg(all(feature = "gpu", target_os = "macos"))]
@@ -568,8 +568,12 @@ impl Engine {
     /// `n` iterations on the GPU, then the strategy sums into the game (for the readers).
     #[cfg(all(feature = "gpu", target_os = "macos"))]
     pub fn gpu_iterate(&self, gpu: &mut Gpu, n: u64) -> Result<(), String> {
-        gpu.iterate(n as u32);
-        self.game(|g| gpu.sync_strategy_sums(g))
+        // Under the game's lock: the GPU may write the game's own arenas (`GpuSolver::is_shared`),
+        // so no reader sees a half-updated state.
+        self.game(|g| {
+            gpu.iterate(n as u32);
+            gpu.sync_strategy_sums(g)
+        })
     }
     #[cfg(not(all(feature = "gpu", target_os = "macos")))]
     pub fn gpu_iterate(&self, gpu: &mut Gpu, _n: u64) -> Result<(), String> {
