@@ -61,8 +61,21 @@ from now on; `scripts/check-arch.sh` enforces them (report-only until the refact
 
 **Status:** the three foundation crates exist (refactor phase 1, 2026-12-16): `crates/theta-cards`,
 `crates/theta-payout`, `crates/theta-runtime`, each with a README. Every crate uses their one implementation of
-each concept; theta-core re-exports them under their old module paths (`theta_core::cards`, `theta_core::equity`,
-`theta_core::tuning`, ...) until phase 2 turns it into theta-preflop. The other target crates are later phases.
+each concept; theta-preflop re-exports them under their old module paths (`theta_preflop::cards`,
+`theta_preflop::equity`, `theta_preflop::tuning`, ...).
+
+The two engines exist (refactor phase 2, 2026-12-16): `crates/theta-preflop` (was theta-core, with theta-realize
+merged in as `realize`; hand-history parsing, `history`, stays inside it behind its module boundary until phase 3's
+theta-history) and `crates/theta-postflop`, whose 3-player mode `multiway` replaced the crate theta-multiway (on the
+engine's arena storage; the operation's JSON is theta-api's `postflop::multiway`). Neither engine depends on the
+other: equity realization's flop solve is a function of theta-postflop (`realize::solve_flop_evs`) that theta-api
+hands to theta-preflop's `realize::compute`, and the 3-player mode values hand ends through a
+`multiway::payoff::EndValue` that theta-api builds from theta-preflop's `Valuation`. Solver code moved out of
+theta-api in phase 2: Play's matrix DCFR (`theta_preflop::play_matrix`), rare-line marking (`theta_preflop::rare`),
+preflop memory prices (`theta_preflop::memory`), the live Monte Carlo sessions' sampling part
+(`theta_preflop::mc::live`), and the exploit / trust / why maths (`theta_postflop::exploit`). Model fitting, Play's
+exact re-solve driver and the preflop model locks stay in theta-api until phase 4 (theta-study, theta-play).
+The other target crates are later phases.
 
 Allowed dependencies: a crate may use any crate in a lower layer. Within layer 0, `theta-cards` and
 `theta-payout` may use `theta-runtime`, and nothing else in the layer. Same-layer edges allowed: `theta-preflop` →

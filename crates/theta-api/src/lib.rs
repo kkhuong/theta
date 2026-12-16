@@ -6,7 +6,7 @@
 
 #![recursion_limit = "256"]
 
-use theta_core::{cards, equity, eval, hands, range};
+use theta_preflop::{cards, equity, eval, hands, range};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -30,7 +30,6 @@ pub mod play;
 pub mod postflop;
 mod postflop_bunching;
 mod postflop_study;
-mod preflop_memory;
 mod rangeev;
 mod report_queue;
 mod report_summary;
@@ -44,6 +43,9 @@ mod turn_cards;
 mod viewed;
 
 pub use nash::live;
+/// The flop solver theta-api gives theta-preflop's equity realization (`theta_preflop::realize`):
+/// theta-postflop's `realize::solve_flop_evs`. For tools and tests that run realization themselves.
+pub use nash::realize_solve_flop;
 
 /// Result of an operation: the JSON value and a rendering for people.
 #[derive(Debug, Clone)]
@@ -476,7 +478,7 @@ fn postflop_study_operations() -> Vec<Operation> {
                           solve on the GPU or the CPU. Monte Carlo trees are counted, not built; enumerated trees are counted \
                           (tree_preview) and priced per node. theta's preflop engines solve on the CPU (the Metal path is the \
                           postflop kernel only), so solve_on is \"cpu\" with the reason; fits says whether the RAM is enough.",
-            input_schema: preflop_memory::schema(),
+            input_schema: nash::preview::memory_schema(),
         },
         Operation {
             name: "postflop_turn_cards",
@@ -504,19 +506,19 @@ fn postflop_study_operations() -> Vec<Operation> {
 /// The text of a hand-history file (UTF-8, UTF-16 with a byte order mark, else Windows-1252),
 /// for front ends that read files; the operations themselves take text.
 pub fn decode_hand_history(bytes: &[u8]) -> String {
-    theta_core::history::decode(bytes)
+    theta_preflop::history::decode(bytes)
 }
 
 /// Runs the operation `name` with JSON arguments.
 ///
 /// What the range parser ignored or misread in any range the operation read
-/// ([`theta_core::range_warn`]) comes back as `"range_warnings"`: `[{"range", "warning"}]` in
+/// ([`theta_preflop::range_warn`]) comes back as `"range_warnings"`: `[{"range", "warning"}]` in
 /// the result (when it is an object and there is something to say; `"warnings"` is taken by
 /// other remarks of some operations) and a line each in the text.
 ///
 /// An argument `"threads"` (a number; 0: the default) is the thread budget of the whole call:
 /// every parallel part inside, down to FGS and DE-ICM, stays within it
-/// ([`theta_core::resources::with_threads`]). Without it, `THETA_THREADS` or every core.
+/// ([`theta_preflop::resources::with_threads`]). Without it, `THETA_THREADS` or every core.
 ///
 /// The solving operations go through the solve cache on disk ([`cache`]): a repeated question
 /// is answered from it (`cached: true`); `cache: false` solves again.
@@ -532,7 +534,7 @@ pub fn call_uncached(name: &str, args: &Value) -> Result<Output, String> {
     tune::ensure(name, args);
     let threads = args.get("threads").and_then(Value::as_u64).unwrap_or(0) as usize;
     let (result, warnings) =
-        theta_core::resources::with_threads(threads, || theta_core::range_warn::collect(|| call_op(name, args)));
+        theta_preflop::resources::with_threads(threads, || theta_preflop::range_warn::collect(|| call_op(name, args)));
     let mut out = result?;
     if !warnings.is_empty() {
         let list: Vec<Value> = warnings.iter().map(|w| json!({"range": w.range, "warning": w.message})).collect();
@@ -589,7 +591,7 @@ fn call_op(name: &str, args: &Value) -> Result<Output, String> {
         "postflop_best_size" => best_size::run(args),
         "report_queue" => report_queue::run(args),
         "postflop_turn_cards" => turn_cards::run(args),
-        "preflop_memory" => preflop_memory::run(args),
+        "preflop_memory" => nash::preview::memory_run(args),
         "my_hands" => myhands::run(args),
         "tune" => tune::run(args),
         "play_new" => play::play_new(args),
@@ -738,7 +740,7 @@ mod tests {
         assert!((total(&with(json!({"equity": pko})).unwrap()) - 135.0).abs() < 1e-6);
         let mtt = json!({"model": "mtt_icm", "payouts": [50, 30, 20, 10], "other_stacks": [900, 2500, 1800]});
         assert!(total(&with(json!({"equity": mtt})).unwrap()) < 110.0);
-        if theta_core::preflop3::table().is_ok() {
+        if theta_preflop::preflop3::table().is_ok() {
             let fgs = json!({"model": "fgs", "payouts": [50, 30, 20], "depth": 1});
             assert!((total(&with(json!({"equity": fgs})).unwrap()) - 100.0).abs() < 1e-6);
         }

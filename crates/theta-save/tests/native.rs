@@ -83,8 +83,8 @@ fn strategy16_keeps_the_strategies() {
                 let (xv, yv): (Vec<f64>, Vec<f64>) =
                     (x.values.iter().map(|&v| v as f64).collect(), y.values.iter().map(|&v| v as f64).collect());
                 for bucket in 0..x.buckets {
-                    let p = theta_core::mc::average_of(x.kind, n, &xv, bucket).unwrap();
-                    let q = theta_core::mc::average_of(y.kind, n, &yv, bucket).unwrap();
+                    let p = theta_preflop::mc::average_of(x.kind, n, &xv, bucket).unwrap();
+                    let q = theta_preflop::mc::average_of(y.kind, n, &yv, bucket).unwrap();
                     for (p, q) in p.iter().zip(&q) {
                         assert!((p - q).abs() <= 2.0 / 65535.0, "{name}: {p} vs {q}");
                     }

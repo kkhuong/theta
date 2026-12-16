@@ -18,7 +18,7 @@ everything each of them does.
 code. Releases go through `scripts/ship.sh` to the public mirror named in `release.json`.
 
 **Data files and provenance (Kevin, 2026-12-14).** theta ships the data files it took from pie-rs
-(`crates/theta-core/data/`: preflop tables, card abstractions, range orders, export template) and the code derived from
+(`crates/theta-preflop/data/`, `crates/theta-core/data/` before refactor phase 2: preflop tables, card abstractions, range orders, export template) and the code derived from
 reading HRC and Pio; Kevin accepts the risk of claims. Where theta can generate a file itself it does (the seven-card
 evaluator table comes from `build.rs`, byte-identical to HRC's), but replacing the rest is not a release blocker.
 Pio's preflop count tables (`re/bin/pf_tables*.dat`, from hiros-rs) ship too (same decision); Pio's executables never do.
@@ -52,11 +52,16 @@ hiros-rs's notes on Pio internals (`../hiros-rs/re/NOTES.md`) are a read-only re
      shape, so its output is byte-identical (golden test `crates/theta-upi/tests/golden.rs`). Still in the engine's
      node type: the Pio walks' own per-decision state (`ActionNode::v4`, `v4_large`) and their code in solver.rs;
      moving them into a Pio compatibility crate is the next refactor (Kevin, 2026-12-15).
+   - **One engine for 2 and 3 players (2026-12-16, refactor phase 2).** The 3-way solver (crate theta-multiway, its
+     own tree, solver, showdown and saves) is theta-postflop's 3-player mode `multiway`, on the engine's arenas
+     (node bodies and lists in the node arena, regrets and strategy sums as arena rows);
+     same results bit for bit, smaller (flop: -25 % peak memory), as fast
+     (`results/refactor_phase2_2026-12-16`). theta-core is `theta-preflop`.
 4. **One API.** Postflop operations (solve, node lock, export, UPI) in theta-api, so the CLI, MCP, HTTP and GUI expose
    them like pie's preflop ones. `theta` and `theta-upi` binaries both stay.
 5. **Exact postflop in preflop.** Realisation table from many exact solves; pie's Monte Carlo preflop uses it instead
    of the 1024/256/256 bucket abstraction (README plan, steps 3–4).
-   - First version (2026-12-14, stream W7): crate `theta-realize` and `nash` `postflop: {"type": "realization"}`: per
+   - First version (2026-12-14, stream W7): crate `theta-realize` (since refactor phase 2 theta-preflop's `realize`) and `nash` `postflop: {"type": "realization"}`: per
      heads-up flop-seeing end, exact theta-postflop solves on weighted flops with the preflop ranges give each hand
      class its postflop minus check-down EV; the Monte Carlo solver (`mc::realization` hook) adds it per deal; 2
      rounds. 3-way pots: heads-up kind means. Validation: `results/realize_2026-12-14`.

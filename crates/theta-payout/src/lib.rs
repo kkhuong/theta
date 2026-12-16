@@ -8,7 +8,7 @@
 //! - [`bounty`]: knockout and progressive knockout bounties, mystery bounties;
 //! - [`satellite`]: satellite seats (regular and milestone).
 
-// The modules were written inside theta-core and name these as `crate::...`.
+// The modules were written inside theta-preflop and name these as `crate::...`.
 use theta_runtime::{compat, jmath, resources, tuning};
 
 pub mod bounty;

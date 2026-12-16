@@ -8,8 +8,8 @@
 //!   decision of a solved hand (`PostflopSetupWizard`, `kq`, `lq`).
 
 use super::*;
-use theta_core::betting::ActionKind;
-use theta_core::mc::McSolver;
+use theta_preflop::betting::ActionKind;
+use theta_preflop::mc::McSolver;
 use std::rc::Rc;
 
 #[derive(Deserialize, Clone)]
@@ -218,12 +218,12 @@ fn sample_until(
     step: &dyn Fn(&mut McSolver, u64, u64),
 ) -> (f64, bool) {
     let control = crate::control::current();
-    let mut tell = |p: &theta_core::mc::Progress| {
+    let mut tell = |p: &theta_preflop::mc::Progress| {
         if let Some(progress) = control.as_ref().and_then(|c| c.progress.as_ref()) {
             progress(&crate::control::progress_json(p, phase));
         }
     };
-    let mut run = theta_core::mc::RunControl::default();
+    let mut run = theta_preflop::mc::RunControl::default();
     if let Some(control) = &control {
         run.cancel = Some(&control.cancel);
         if control.progress.is_some() {
@@ -246,7 +246,7 @@ pub(super) fn sample_more(
 ) -> Result<(Option<f64>, bool, Vec<Value>), String> {
     let mut warnings = Vec::new();
     let more = &a.more;
-    let threads = |t| theta_core::resources::resolve_threads_for(theta_core::tuning::Workload::MonteCarlo, t);
+    let threads = |t| theta_preflop::resources::resolve_threads_for(theta_preflop::tuning::Workload::MonteCarlo, t);
     // Each chunk of a run on several threads needs random numbers of its own.
     let chunk_seed = |chunk: u64| a.seed.wrapping_add(chunk.wrapping_mul(0x9E37_79B9_7F4A_7C15));
     let watched = crate::control::current().is_some();
@@ -288,7 +288,7 @@ pub(super) fn sample_more(
         if more.target_ci.is_none() {
             // HRC's runner on a branch takes its first snapshot when it is set up, target or
             // not, and that brings the nodes' update counters up to date.
-            theta_core::mc::Convergence::new(solver, node);
+            theta_preflop::mc::Convergence::new(solver, node);
         }
         let (found, cancelled) =
             sample_until(solver, node, branch.iterations, more.target_ci, more.ci_interval, "branch", &step);
@@ -371,9 +371,9 @@ fn java_fixed(value: f64, decimals: usize) -> String {
 /// calculation (`lz.a(double[], int)`): weights that round to nothing are
 /// left out, those that round to 1 have no number.
 fn format_combo_range_java(weights: &[f64], decimals: usize) -> String {
-    use theta_core::cards::cards_to_string;
+    use theta_preflop::cards::cards_to_string;
     let eps = 0.5 * 10f64.powi(-(decimals as i32));
-    let table = theta_core::hands::combos();
+    let table = theta_preflop::hands::combos();
     (0..weights.len())
         .filter(|&i| weights[i] >= eps)
         .map(|i| {
@@ -479,10 +479,10 @@ pub fn subtree_from_schema() -> Value {
 /// The abstraction of a saved hand, in the form that tells the bucket of
 /// every combo on a board; `None` for the stand-in (the hand class).
 pub(crate) fn bucket_source(settings: &Value) -> Result<Option<AbstractionSet>, String> {
-    use theta_core::abstraction::Registry;
+    use theta_preflop::abstraction::Registry;
     if settings.get("subtree").is_some_and(|s| !s.is_null()) {
         let config = theta_save::settings::abstraction_config(settings)?.ok_or("the file does not name its abstractions")?;
-        return Ok(Some(theta_core::abstraction::build(&config, Registry::global())?));
+        return Ok(Some(theta_preflop::abstraction::build(&config, Registry::global())?));
     }
     let Some(list) = settings["engine"]["configuration"]["abstractions"].as_array() else {
         return Ok(None);
@@ -503,10 +503,11 @@ pub(crate) fn bucket_source(settings: &Value) -> Result<Option<AbstractionSet>, 
 /// (`lq`), rounded.
 pub fn subtree_from(a: SubtreeFromArgs) -> Result<Output, String> {
     let _building = crate::control::building();
-    use theta_core::betting::Position;
-    use theta_core::mc::{ClassBuckets, Rng, Sampling};
+    use theta_preflop::betting::Position;
+    use theta_preflop::mc::{ClassBuckets, Rng, Sampling};
     // "live:<id>": the hand of a live session, read where it is.
-    let live = crate::live::live_hand(&a.path)?;
+    let held = crate::live::live_hand(&a.path)?;
+    let live = held.as_ref().map(|h| h.read()).transpose()?;
     let save = match &live {
         Some(hand) => hand.header(),
         None => theta_save::Save::read_file(&a.path)?,
@@ -538,7 +539,7 @@ pub fn subtree_from(a: SubtreeFromArgs) -> Result<Output, String> {
         }
         Ok(board)
     };
-    let class = &theta_core::hands::combos().class;
+    let class = &theta_preflop::hands::combos().class;
     let buckets_on = |board: &Board, street: usize, player: usize| -> Result<Vec<i32>, String> {
         match &set {
             None => Ok(class.iter().map(|&c| i32::from(c)).collect()),
@@ -548,8 +549,8 @@ pub fn subtree_from(a: SubtreeFromArgs) -> Result<Output, String> {
         }
     };
     // The decision, its board, the actions that lead to it and each player's range there.
-    let (street, board, path, reach): (usize, Board, Vec<theta_core::betting::Action>, Vec<Vec<f64>>) = if save.is_complete() {
-        let abstraction: Box<dyn theta_core::mc::Buckets> = match &set {
+    let (street, board, path, reach): (usize, Board, Vec<theta_preflop::betting::Action>, Vec<Vec<f64>>) = if save.is_complete() {
+        let abstraction: Box<dyn theta_preflop::mc::Buckets> = match &set {
             Some(set) => Box::new(set.clone()),
             None => Box::new(ClassBuckets),
         };
@@ -573,7 +574,7 @@ pub fn subtree_from(a: SubtreeFromArgs) -> Result<Output, String> {
             .collect::<Result<_, _>>()?;
         (decision.street, board, decision.path.clone(), reach)
     };
-    let start: Vec<theta_core::betting::Action> = path.iter().copied().filter(|action| usize::from(action.street) < street).collect();
+    let start: Vec<theta_preflop::betting::Action> = path.iter().copied().filter(|action| usize::from(action.street) < street).collect();
     let mut before = Position::new(&setup);
     for &action in &start {
         before = before.replay(action)?;
@@ -582,7 +583,7 @@ pub fn subtree_from(a: SubtreeFromArgs) -> Result<Output, String> {
     for (p, range) in reach.iter().enumerate() {
         let text = format_combo_range_java(range, a.round);
         // The wizard's check (`PostflopBoardPage`): the rounded range must have a hand on this board.
-        let left = theta_core::range::parse_combo_range(&text).map(|r| theta_core::mc::mask_range(&r, board.cards()));
+        let left = theta_preflop::range::parse_combo_range(&text).map(|r| theta_preflop::mc::mask_range(&r, board.cards()));
         if !left.is_some_and(|r| r.iter().sum::<f64>() > 0.0) {
             return Err(format!("this node is never reached: check the ranges of player {p} ({})", seats[p]));
         }
@@ -692,7 +693,7 @@ pub(super) fn view(save: &theta_save::Save, a: &McOptions) -> Result<Output, Str
             nodes.push(value);
             continue;
         }
-        let edges: Vec<&[theta_core::betting::Action]> =
+        let edges: Vec<&[theta_preflop::betting::Action]> =
             children.iter().map(|c| save.nodes.get(c.unwrap()).map_or(&[][..], |n| &n.actions[..])).collect();
         let mut actions = Vec::new();
         match data {
@@ -702,7 +703,7 @@ pub(super) fn view(save: &theta_save::Save, a: &McOptions) -> Result<Output, Str
                     data.locked.iter().map(|(action, f)| (*action, f.iter().map(|&x| f64::from(x)).collect())).collect();
                 let per_bucket: Vec<Vec<f64>> = (0..data.buckets)
                     .map(|bucket| {
-                        theta_core::mc::saved_strategy(data.kind, children.len(), &values, &locked, bucket)
+                        theta_preflop::mc::saved_strategy(data.kind, children.len(), &values, &locked, bucket)
                             .ok_or_else(|| format!("the node after {label} has data of the unsupported type {}", data.kind))
                     })
                     .collect::<Result<_, _>>()?;
@@ -712,7 +713,7 @@ pub(super) fn view(save: &theta_save::Save, a: &McOptions) -> Result<Output, Str
                     let strategy: Vec<f64> = per_bucket.iter().map(|row| row[i]).collect();
                     actions.push(describe(edge, &strategy, classes, a.full, &mut text));
                 }
-                value["visits"] = json!(values.get(theta_core::mc::saved_prefix(data.kind, children.len())).copied().unwrap_or(0.0) as u64);
+                value["visits"] = json!(values.get(theta_preflop::mc::saved_prefix(data.kind, children.len())).copied().unwrap_or(0.0) as u64);
             }
             None => {
                 for edge in &edges {

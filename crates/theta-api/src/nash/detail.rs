@@ -12,8 +12,8 @@
 //!   targets, frequencies and edges of a frequency lock (`ActionTreeLabelProvider`).
 
 use super::*;
-use theta_core::hands::{class_weight, combos, NUM_COMBOS};
-use theta_core::mc::McSolver;
+use theta_preflop::hands::{class_weight, combos, NUM_COMBOS};
+use theta_preflop::mc::McSolver;
 use theta_library::export::RangeTree;
 use theta_library::structure::stream_sum;
 use theta_library::units::{Unit, UnitKind};
@@ -166,7 +166,7 @@ impl Detail {
             }
             EquityModel::Milestone { seats, seat_value, extra, .. } => {
                 if display == "regular_prizes" {
-                    Unit::for_regular_prizes(&theta_core::satellite::payouts(*seats, *seat_value, extra))
+                    Unit::for_regular_prizes(&theta_preflop::satellite::payouts(*seats, *seat_value, extra))
                 } else {
                     Unit::for_table_equity(start)
                 }
@@ -271,7 +271,7 @@ fn reached(action: &mut Value, reach: &[f64], strategy: &[f64]) {
         played[h] = (reach[h] * strategy[h]) as f32;
     }
     action["range_reached"] = json!(format_range(&played));
-    action["frequency_reached"] = json!(theta_core::range::fraction(&played));
+    action["frequency_reached"] = json!(theta_preflop::range::fraction(&played));
     // The "Range" column of HRC's tree (`ClassRange.toString`).
     action["range_text"] = json!(theta_library::export::threshold_text(&played, true));
 }
@@ -375,7 +375,7 @@ pub(crate) fn stored_node(
 /// column 3): the frequency wanted of each action (null: none), the
 /// frequency played over all hands, and the edge as HRC prints it (the
 /// stored edge negated, in the display unit).
-fn frequency_lock(d: &theta_core::mc::Decision, detail: &Detail, node: &mut Value) {
+fn frequency_lock(d: &theta_preflop::mc::Decision, detail: &Detail, node: &mut Value) {
     // The frequencies first: reading them brings the stored edges up to date, as in HRC.
     let actual = d.node_average();
     let Some(targets) = d.targets() else { return };
@@ -410,7 +410,7 @@ pub(crate) fn combo_node(
     let dead = boards[street];
     let table = combos();
     let live: Vec<usize> = (0..NUM_COMBOS).filter(|&c| table.cards[c] & dead == 0 && bucket[c] >= 0).collect();
-    node["hands"] = json!(live.iter().map(|&c| theta_core::cards::cards_to_string(table.cards[c])).collect::<Vec<_>>());
+    node["hands"] = json!(live.iter().map(|&c| theta_preflop::cards::cards_to_string(table.cards[c])).collect::<Vec<_>>());
     let per_bucket: Vec<Vec<f64>> = (0..d.buckets()).map(|b| d.average(b)).collect();
     let values: Option<Vec<Vec<f64>>> = if detail.evs { (0..d.buckets()).map(|b| d.action_values(b)).collect() } else { None };
     let evs: Option<Vec<Vec<f64>>> =
@@ -440,4 +440,139 @@ pub(crate) fn combo_node(
         node["reached"] = json!(total > 0.0);
     }
     Ok(())
+}
+
+// ---------------------------------------------------------------- rare lines
+
+// Lines the solution never plays: every preflop decision of a `nash` result gets how often the
+// hand reaches it (`reached`), and a decision reached less than 0.1 % of the time is marked as not
+// a strategy (`not_a_strategy`, shown as `<0.1%`), with the action that led off the solution
+// (`led_off`) and how to study the line (`study`). The maths is theta-preflop's `rare` module.
+//
+// To study such a line, give the seat that left the solution a player model that takes the action,
+// then solve again: the result is how to play against that player, not the equilibrium of the
+// original game. `study.hook` names that seat, action and decision for the player-model flow
+// (`player_model` in the GUI, stream W27), which picks it up from there.
+
+use theta_preflop::rare::{line_reach, reached_text, Step};
+
+/// Fills `reached`, `reached_text` and (rare decisions) `not_a_strategy`, `led_off` and `study`.
+fn mark_rare(node: &mut Value, steps: &[Step], seats: &[String], players: usize, path_of: &dyn Fn(usize) -> String) {
+    let line = line_reach(steps, players);
+    let p = line.reached;
+    let led = line.led_off.as_ref().map(|l| {
+        json!({
+            "seat": seats[l.actor], "player": l.actor, "action": l.label, "at": path_of(l.at),
+            "frequency": l.frequency,
+        })
+    });
+    node["reached"] = json!(p);
+    node["reached_text"] = json!(reached_text(p));
+    if line.rare() {
+        node["not_a_strategy"] = json!(true);
+        if let Some(l) = led {
+            let note = format!(
+                "Reached {} of the time: the solution leaves this line when {} takes {} ({} of the hands that get there). \
+                 The ranges here are not a strategy; two solves can disagree completely. To study this line, give {} a player \
+                 model that takes {} at that decision, then solve again: the result is how to play against that player, not \
+                 the equilibrium of this game.",
+                reached_text(p),
+                l["seat"].as_str().unwrap_or(""),
+                l["action"].as_str().unwrap_or(""),
+                reached_text(l["frequency"].as_f64().unwrap_or(0.0)),
+                l["seat"].as_str().unwrap_or(""),
+                l["action"].as_str().unwrap_or("")
+            );
+            node["study"] = json!({
+                "note": note,
+                "steps": [
+                    format!("Open player models for {} (the seat that left the solution).", l["seat"].as_str().unwrap_or("")),
+                    format!("Make the model take {} at {} (as often as you think the player does).", l["action"].as_str().unwrap_or(""), if l["at"] == "[]" { "the first decision".to_string() } else { l["at"].as_str().unwrap_or("").to_string() }),
+                    "Solve again (RE-SOLVE): the other seats then answer that player.".to_string(),
+                ],
+                "hook": {"flow": "player_model", "seat": l["player"], "seat_name": l["seat"], "action": l["action"], "path": l["at"]},
+            });
+            node["led_off"] = l;
+        }
+    }
+}
+
+/// Rare-line marks on the decisions of the enumerated engine's result (`nodes`, by `path`).
+pub(crate) fn mark_rare_exact(solver: &theta_preflop::nash::Solver, nodes: &mut [Value], seats: &[String]) {
+    let by_path = theta_preflop::rare::exact_decisions(solver);
+    let players = solver.setup.players();
+    let path_of = |i: usize| solver.nodes[i].path_string();
+    for node in nodes.iter_mut().filter(|n| n["type"] == "decision") {
+        let Some(&at) = node["path"].as_str().and_then(|p| by_path.get(p)) else { continue };
+        let steps = theta_preflop::rare::exact_line(solver, at);
+        mark_rare(node, &steps, seats, players, &path_of);
+    }
+}
+
+/// Rare-line marks on the preflop decisions of the Monte Carlo engine's result, when they are by
+/// hand class (a whole hand; a postflop calculation has no preflop decision).
+pub(crate) fn mark_rare_mc(solver: &McSolver, nodes: &mut [Value], seats: &[String]) {
+    let Some(lines) = theta_preflop::rare::McLines::new(solver) else { return };
+    let players = solver.setup.players();
+    let path_of = |i: usize| solver.nodes[i].path_string();
+    for node in nodes.iter_mut().filter(|n| n["type"] == "decision") {
+        let Some(&at) = node["path"].as_str().and_then(|p| lines.decisions.get(p)) else { continue };
+        let Some(steps) = lines.line(at) else { return };
+        mark_rare(node, &steps, seats, players, &path_of);
+    }
+}
+
+/// Rare-line marks on one preflop decision of a saved hand read lazily (`load` with `lazy`): the
+/// same marks from the file's strategies along the line.
+pub(crate) fn mark_rare_saved(save: &theta_save::Save, at: usize, node: &mut Value, seats: &[String], path_of: &dyn Fn(usize) -> String) {
+    let Ok(line) = super::saved_line::line_to(save, at) else { return };
+    let mut steps = Vec::new();
+    for (parent, k) in line {
+        let theta_save::Body::Decision { player, children, .. } = &save.nodes[parent].body else { return };
+        let Ok(strategy) = super::saved_line::action_strategy(save, parent, k) else { return };
+        if strategy.len() != NUM_CLASSES {
+            return;
+        }
+        let Some(child) = children[k] else { return };
+        steps.push(Step { parent, actor: usize::from(*player), label: theta_preflop::rare::step_label(&save.nodes[child].actions), strategy });
+    }
+    mark_rare(node, &steps, seats, seats.len(), path_of);
+}
+
+#[cfg(test)]
+mod rare_tests {
+    use super::*;
+
+    #[test]
+    fn rare_line_marks() {
+        // As theta-preflop's rare test: AA raises (0.45 %), the other player calls half: reached; a
+        // further raise AA takes 10 % of the time: not a strategy, led off by SB's R2500 at [2].
+        let only_aa = |w: f64| {
+            let mut s = vec![0.0; NUM_CLASSES];
+            s[theta_preflop::hands::class_index("AA").unwrap()] = w;
+            s
+        };
+        let seats = vec!["SB".to_string(), "BB".to_string()];
+        let steps = vec![
+            Step { parent: 0, actor: 0, label: "R300".into(), strategy: only_aa(1.0) },
+            Step { parent: 1, actor: 1, label: "R900".into(), strategy: vec![0.5; NUM_CLASSES] },
+        ];
+        let mut node = json!({"type": "decision"});
+        mark_rare(&mut node, &steps, &seats, 2, &|i| format!("[{i}]"));
+        assert_eq!(node["reached_text"], "0.2%");
+        assert!(node.get("not_a_strategy").is_none());
+        let mut deeper = steps;
+        deeper.push(Step { parent: 2, actor: 0, label: "R2500".into(), strategy: only_aa(0.1) });
+        let mut node = json!({"type": "decision"});
+        mark_rare(&mut node, &deeper, &seats, 2, &|i| format!("[{i}]"));
+        assert_eq!(node["not_a_strategy"], true);
+        assert_eq!(node["reached_text"], "<0.1%");
+        assert_eq!(node["led_off"]["seat"], "SB");
+        assert_eq!(node["led_off"]["action"], "R2500");
+        assert_eq!(node["led_off"]["at"], "[2]");
+        assert!((node["led_off"]["frequency"].as_f64().unwrap() - 0.1).abs() < 1e-12);
+        assert_eq!(node["study"]["hook"]["flow"], "player_model");
+        assert_eq!(node["study"]["hook"]["seat"], 0);
+        assert!(node["study"]["note"].as_str().unwrap().contains("player model"));
+    }
 }

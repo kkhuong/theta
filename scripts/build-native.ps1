@@ -12,7 +12,7 @@ param([switch]$Fast)
 $ErrorActionPreference = 'Stop'
 $Root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 Set-Location $Root
-if (-not $env:THETA_DATA_DIR) { $env:THETA_DATA_DIR = Join-Path $Root 'crates\theta-core\data' }
+if (-not $env:THETA_DATA_DIR) { $env:THETA_DATA_DIR = Join-Path $Root 'crates\theta-preflop\data' }
 if ($Fast) { $env:CARGO_PROFILE_RELEASE_LTO = 'thin' }
 $Packages = @('-p', 'theta-cli', '-p', 'theta-upi', '-p', 'theta-server')
 

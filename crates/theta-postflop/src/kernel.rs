@@ -52,7 +52,7 @@
 /// threads while its board has fewer cards than this (4: flop nodes only, 5: flop and turn, the
 /// default, 6: every street; chance nodes, all before the river, always split). Answer-neutral:
 /// each child writes its own row and the rows are summed in order. theta-api sets it from the
-/// knob `postflop.split` (theta_core::tuning).
+/// knob `postflop.split` (theta_preflop::tuning).
 static SPLIT_BELOW: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(5);
 
 /// See [`SPLIT_BELOW`]: the board size below which action nodes split (clamped to 3..=6).

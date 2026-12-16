@@ -194,9 +194,9 @@ impl DecimalFormat {
         // single 5 right after the last kept digit (0.0005 to three places)
         // is treated as an exact tie and goes to zero, though the double is
         // above it. Everything else is rounded on its exact value. HRC mode
-        // only ([`theta_core::compat`]); fixed, that number is rounded on its
+        // only ([`theta_preflop::compat`]); fixed, that number is rounded on its
         // exact value too.
-        let lone_five = theta_core::compat::hrc() && x != 0.0 && x.abs() < 1e-3 && {
+        let lone_five = theta_preflop::compat::hrc() && x != 0.0 && x.abs() < 1e-3 && {
             let (d, exp) = digits(x.abs());
             d == [5] && -exp == self.max_frac as i32
         };

@@ -3,7 +3,7 @@
 
 use std::time::{Duration, Instant};
 
-use theta_core::betting::{HandSetup, Position};
+use theta_preflop::betting::{HandSetup, Position};
 use theta_script::{decisions, Limits, Script, ScriptRules};
 
 const REST: &str = "
@@ -81,7 +81,7 @@ fn the_first_error_is_kept() {
     let rules = ScriptRules::new(&source).unwrap();
     assert!(rules.check().is_ok());
     let setup = setup();
-    let tree = theta_core::tree::custom::decisions(&setup, 2, &rules.tree_rules(), &rules.postflop_rules(), 10_000);
+    let tree = theta_preflop::tree::custom::decisions(&setup, 2, &rules.tree_rules(), &rules.postflop_rules(), 10_000);
     assert!(tree.is_ok(), "the builder itself does not fail");
     assert!(rules.check().unwrap_err().starts_with("tree script: getSizingsPreflop: Error: call 3"));
 }

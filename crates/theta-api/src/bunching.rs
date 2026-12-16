@@ -1,12 +1,12 @@
 //! The `bunching` operation: the "Bunching" tab of HRC's node dialog
-//! (`BunchingPanel`; `theta_core::mc::bunching`). For the line of actions that
+//! (`BunchingPanel`; `theta_preflop::mc::bunching`). For the line of actions that
 //! leads to a node of a solved hand it samples which cards are left in the
 //! deck once every player on the line has acted as the strategies say.
 
 use crate::Output;
-use theta_core::betting::{Action, ActionKind};
-use theta_core::mc::bunching::{baseline_density, baseline_remaining, Bunching};
-use theta_core::mc::{Rng, Sampling};
+use theta_preflop::betting::{Action, ActionKind};
+use theta_preflop::mc::bunching::{baseline_density, baseline_remaining, Bunching};
+use theta_preflop::mc::{Rng, Sampling};
 use theta_library::jfmt::fixed;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -113,23 +113,24 @@ fn viewer_line(save: &theta_save::Save, a: &Args) -> Result<(Bunching, String), 
         let child = line.get(i + 1).map_or(node, |&(next, _)| next);
         let taken = *save.nodes[child].actions.first().ok_or("a node without an action")?;
         let strategy = saved_line::action_strategy(save, parent, action)?;
-        if strategy.len() != theta_core::hands::NUM_CLASSES {
+        if strategy.len() != theta_preflop::hands::NUM_CLASSES {
             return Err("a decision before the flop without hand classes".into());
         }
         let reach = saved_line::reach_classes(save, &line[..=i], usize::from(*player))?;
         steps.push((taken, strategy, reach));
     }
     let (setup, _) = theta_save::settings::hand_of(&save.settings)?;
-    Ok((Bunching::from_line(setup.players(), steps), theta_core::betting::format_path(&path)))
+    Ok((Bunching::from_line(setup.players(), steps), theta_preflop::betting::format_path(&path)))
 }
 
 /// The preflop line to a node of a solved hand (`path` a file or "live:<id>", `node` a decision,
 /// `action` one of its actions): per action the player, what he did, how often each hand class
-/// does it (`Step::strategy`, theta-core's class order), the players' seat names and the line as
+/// does it (`Step::strategy`, theta-preflop's class order), the players' seat names and the line as
 /// text. For `postflop_solve`'s `bunching.from_preflop`: the folded players' ranges.
 pub(crate) fn line_steps(path: &str, node: &str, action: Option<usize>) -> Result<(Bunching, Vec<String>, String), String> {
     let a = Args { path: path.to_string(), node: node.to_string(), action, samples: 1, seed: 1, rng_state: None, threads: 1 };
-    let live = crate::live::live_hand(&a.path)?;
+    let held = crate::live::live_hand(&a.path)?;
+    let live = held.as_ref().map(|h| h.read()).transpose()?;
     let save = match &live {
         Some(hand) => hand.header(),
         None => theta_save::Save::read_file(&a.path)?,
@@ -148,7 +149,7 @@ pub(crate) fn line_steps(path: &str, node: &str, action: Option<usize>) -> Resul
                 *children.get(action).ok_or_else(|| format!("action: the decision has actions 0 to {}", children.len() - 1))?
             }
         };
-        (theta_core::mc::bunching::new(&solver, node)?, solver.nodes[node].path_string())
+        (theta_preflop::mc::bunching::new(&solver, node)?, solver.nodes[node].path_string())
     } else {
         viewer_line(&save, &a)?
     };
@@ -165,7 +166,8 @@ pub fn run(a: Args) -> Result<Output, String> {
         return Err("samples: at least 1".into());
     }
     // "live:<id>": the hand of a live session, read where it is.
-    let live = crate::live::live_hand(&a.path)?;
+    let held = crate::live::live_hand(&a.path)?;
+    let live = held.as_ref().map(|h| h.read()).transpose()?;
     let save = match &live {
         Some(hand) => hand.header(),
         None => theta_save::Save::read_file(&a.path)?,
@@ -184,7 +186,7 @@ pub fn run(a: Args) -> Result<Output, String> {
                 *children.get(action).ok_or_else(|| format!("action: the decision has actions 0 to {}", children.len() - 1))?
             }
         };
-        (theta_core::mc::bunching::new(&solver, node)?, solver.nodes[node].path_string())
+        (theta_preflop::mc::bunching::new(&solver, node)?, solver.nodes[node].path_string())
     } else {
         // A viewer save: HRC's dialog has the tab there too, read from the file's records.
         viewer_line(&save, &a)?
@@ -270,7 +272,7 @@ pub fn run(a: Args) -> Result<Output, String> {
             per_thread = crate::linestats::next_part(per_thread, began.elapsed().as_secs_f64(), 20_000, threads);
         }
         done += part;
-        bunching.samples = done + u64::from(theta_core::compat::hrc());
+        bunching.samples = done + u64::from(theta_preflop::compat::hrc());
         let Some(control) = &control else { continue };
         if done < a.samples && control.cancel.load(std::sync::atomic::Ordering::Relaxed) {
             cancelled = true;

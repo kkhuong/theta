@@ -54,7 +54,7 @@ pub(crate) trait Shape {
     fn path_of(&self, index: usize) -> String;
 }
 
-impl Shape for theta_core::mc::McSolver {
+impl Shape for theta_preflop::mc::McSolver {
     fn len(&self) -> usize {
         self.nodes.len()
     }

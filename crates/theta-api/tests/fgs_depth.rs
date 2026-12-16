@@ -8,7 +8,7 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 fn have_tables() -> bool {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../theta-core/data/3wh.dat").exists()
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../theta-preflop/data/3wh.dat").exists()
 }
 
 fn nash(stacks: &[i64], equity: Value) -> Result<Value, String> {

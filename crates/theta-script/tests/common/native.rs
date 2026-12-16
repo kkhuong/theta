@@ -1,7 +1,7 @@
-//! The native rules of `theta-core` for a case of `re/harness/compare_script.py`
+//! The native rules of `theta-preflop` for a case of `re/harness/compare_script.py`
 //! that uses HRC's own scripts: the settings carry the scripts' names.
 
-use theta_core::tree::{
+use theta_preflop::tree::{
     BasicPostflop, GeneralPostflop, GeneralRules, PostflopRules, PostflopSizings, SimpleRules, Sizings, TreeRules,
 };
 use serde_json::Value;

@@ -15,7 +15,7 @@
 //! places; a last entry of 0 marks the first unpaid place.
 
 use crate::jfmt::{fixed, Gson};
-use theta_core::history::jtext;
+use theta_preflop::history::jtext;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -240,11 +240,11 @@ pub fn simplify_prizes(prizes: &mut BTreeMap<i32, f64>) {
 /// every character that is not a letter, digit or one of `_+- ()[]&%;:`, but
 /// its pattern has a stray `]`, so only such a character directly followed by
 /// one or more `]` is dropped, together with them. Reproduced in HRC mode
-/// ([`theta_core::compat`]); fixed, every character outside the set is dropped.
+/// ([`theta_preflop::compat`]); fixed, every character outside the set is dropped.
 pub fn sanitize_name(name: &str) -> String {
     let s = name.replace('$', "USD").replace('€', "EUR").replace('£', "GBP");
     let allowed = |c: char| c.is_ascii_alphanumeric() || "_+- ()[]&%;:".contains(c);
-    if !theta_core::compat::hrc() {
+    if !theta_preflop::compat::hrc() {
         return s.chars().filter(|&c| allowed(c)).collect();
     }
     let chars: Vec<char> = s.chars().collect();
@@ -269,7 +269,7 @@ pub fn sanitize_name(name: &str) -> String {
 /// name is shown with only the currency signs spelled out: HRC's own structures have names
 /// such as `60/40` that the full cleaning would turn into `6040`.
 pub fn shown_name(name: &str) -> String {
-    if theta_core::compat::hrc() {
+    if theta_preflop::compat::hrc() {
         sanitize_name(name)
     } else {
         name.replace('$', "USD").replace('€', "EUR").replace('£', "GBP")
@@ -446,7 +446,7 @@ impl StructureEditor {
             Some(BountyType::Ko) => match self.raw_bounty {
                 Some(b) => format!("\n\t{}$ bounty (KO)", fixed(b, 2, false)),
                 // "%.2f" of null: Java prints "null" cut to the precision (HRC mode).
-                None if theta_core::compat::hrc() => "\n\tnu$ bounty (KO)".to_string(),
+                None if theta_preflop::compat::hrc() => "\n\tnu$ bounty (KO)".to_string(),
                 None => "\n\tKO, bounty not set".to_string(),
             },
             Some(BountyType::Pko) => {
@@ -762,7 +762,7 @@ pub const BUILTIN_FILE: &str = "structures.json";
 /// The structures HRC ships (`getDefaultStructures`): folders "STT Short",
 /// "STT Full", "MTSNG", "MTT" and "Bounty". The file is HRC's
 /// `net/holdemresources/calculator/structuredata/structures.json`, looked for
-/// in `$THETA_DATA_DIR` and then in `theta-core`'s `data` directory.
+/// in `$THETA_DATA_DIR` and then in `theta-preflop`'s `data` directory.
 pub fn builtin() -> Result<StructureFolder, String> {
     let text = crate::data_file(BUILTIN_FILE)?;
     parse_structures(&text)

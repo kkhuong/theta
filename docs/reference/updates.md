@@ -15,7 +15,7 @@ machine it runs on:
     git clone <address of the repository> theta
     cd theta
     # HRC's data files are proprietary and not in the repository: copy them into
-    # crates/theta-core/data/ (lookup7card.dat, 2wh.dat, 3wh.dat, necombined.range,
+    # crates/theta-preflop/data/ (lookup7card.dat, 2wh.dat, 3wh.dat, necombined.range,
     # sklansky.range, structures.json, htmlexport.template, abstractions/). See "Data files".
     cargo build --release
     target/release/theta-server http

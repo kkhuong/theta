@@ -10,7 +10,7 @@ all actions and boards, and under `nash` the arguments for the `nash` operation.
 
     theta import hands.txt --json | jq '.hands[0].nash'      # {"stacks":[..],"big_blind":..,..}
 
-`theta_core::history` is a port of HRC's parsers, one per format, tried in HRC's order:
+`theta_preflop::history` is a port of HRC's parsers, one per format, tried in HRC's order:
 
 | Format | HRC class | | Format | HRC class |
 |---|---|---|---|---|
@@ -37,7 +37,7 @@ same pieces).
 
 **How it is checked.** `re/harness/history.sh` runs HRC's own import (`C_kk`, the wizard's
 worker, with its parsers) headlessly and prints everything it extracts as JSON.
-`crates/theta-core/tests/data/history/samples/` holds one file per format (hand-written:
+`crates/theta-preflop/tests/data/history/samples/` holds one file per format (hand-written:
 antes, all-ins, side pots, heads-up, dead small blind, bounties, other currencies, rejected
 hands) plus 40 damaged copies; `tests/history_fixtures.rs` compares every field of every hand,
 which parser took each piece of text and which hands were rejected, and 246 date strings
@@ -64,7 +64,7 @@ fixtures are compared in; see "HRC bugs fixed"):
   import of the whole file; `import_hands` then returns an error. Fixed: that hand is rejected
   with the reason (`unexpected hand, skipped: ..`) and the rest of the file is read.
 
-`crates/theta-core/tests/history_fixed.rs` checks the fixed readers on the samples, with
+`crates/theta-preflop/tests/history_fixed.rs` checks the fixed readers on the samples, with
 expectations read off the hand histories' text, next to HRC mode's output.
 
 Where the port differs from HRC:
@@ -115,21 +115,21 @@ what the hero did minus the equity of the alternative, so a negative number is a
   exact card removal (`qJ`, `qK`). Tolerances: 0.15%, 0.4% and 0.8% for push, call and overcall.
 - `--json --full` adds the range and the equity difference of all 169 hand classes.
 
-`theta_core::fgs::review` holds the port. Checked with `re/harness/compare_review.py`, which runs
+`theta_preflop::fgs::review` holds the port. Checked with `re/harness/compare_review.py`, which runs
 HRC's `bW` on the same files (`review.sh`, `ReviewHarness.java`) and compares bit for bit:
 whether each hand is reviewed and the message if not, EQDiff, the verdict, and the range and the
 value of every hand class. Identical for the parser samples (48 hands reviewed, 115 skipped)
 and for 900 random short-stacked hands (`gen_review_hands.py`: 2 to 9 players, antes, blinds
 all-in, all three decisions and all three stages) under plain ICM, with a knockout bounty, with
 the strict filter off, in absolute units and with other limits: about 600 hands reviewed per
-setting, no difference. `crates/theta-core/tests/review_fixtures.rs` replays a sample.
+setting, no difference. `crates/theta-preflop/tests/review_fixtures.rs` replays a sample.
 
 ## Tracker databases
 
 HRC also imports hands from the PostgreSQL databases of Hold'em Manager 2 (`pQ`) and PokerTracker 4
 (`pR`): one query selects the stored hand histories, each is parsed with the parsers that belong
 to the tracker's site number, and a tournament record is attached. The port has this in two
-halves that need no database (`theta_core::history::tracker`, operation `tracker_import`):
+halves that need no database (`theta_preflop::history::tracker`, operation `tracker_import`):
 
     theta call tracker_import '{"tracker":"pt4","since":"2024-01-01","limit":500,"range":"22+, ATs+"}'   # the SQL
     theta call tracker_import '{"tracker":"hem2","rows":[{"handhistory":"PokerStars Hand #..","pokersite_id":2}]}'
@@ -231,7 +231,7 @@ a random eligible decision, a random board or none): 165 calculations, 33,000 ha
 in 10 more both sides refuse (a board too short for the decision, a seat that never acts).
 The same for hands with HRC's precomputed abstractions, with frequency-locked decisions and
 with 8 and 9 players. `crates/theta-api/tests/selfplay.rs` replays six samples, two from files
-HRC saved. `crates/theta-core/tests/writer_fixed.rs` writes one made-up hand per fixed slip in both
+HRC saved. `crates/theta-preflop/tests/writer_fixed.rs` writes one made-up hand per fixed slip in both
 modes, and `crates/theta-api/tests/selfplay_fixed.rs` reads 900 fixed-mode hands back with the
 port's PokerStars reader (stacks and actions) and checks their books: what each player puts in
 adds up to the pot, the pots of the showdown are those of the summary, and what is collected is
@@ -287,7 +287,7 @@ set-up, worker loop and text on HRC's own counters, range sampler, `ReachRanges`
 thread from a fixed generator state, and the text must be equal for every player and every scope.
 60 random cases (`--fuzz`: whole hands with 2 to 4 players and postflop calculations from flop, turn and river, chip EV with and without rake, ICM and knockouts, a random decision anywhere in the tree, with and without board cards, both display units), 1500 hands each, 569 texts: all equal. So are hands with HRC's precomputed abstractions and with frequency-locked decisions.
 `crates/theta-api/tests/linestats.rs` replays two samples, one on a file HRC saved;
-`crates/theta-core/tests/linestats_fixed.rs` checks the fixed definitions on made-up lines.
+`crates/theta-preflop/tests/linestats_fixed.rs` checks the fixed definitions on made-up lines.
 
 ## Bunching
 

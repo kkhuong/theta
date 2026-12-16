@@ -7,7 +7,7 @@
 //!
 //! Card text: theta has three readers that disagree on edge cases, kept as they were (refactor phase 1 report;
 //! pinned by theta-api's `golden_ranges` test):
-//! - [`parse_card_hrc`] (HRC, theta-core's former `parse_card`): rank in either case, suit lower-case only;
+//! - [`parse_card_hrc`] (HRC, theta-preflop's former `parse_card`): rank in either case, suit lower-case only;
 //! - [`parse_card`] (hiros-rs, theta-postflop's / theta-multiway's): rank and suit in either case; a non-ASCII
 //!   character is cut to its low byte first (so `Ł` reads as `A`);
 //! - [`parse_board_pio`] (Pio's `set_board` token): upper-case rank, lower-case suit, 3 to 5 cards, no repeats.

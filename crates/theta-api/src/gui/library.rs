@@ -242,7 +242,7 @@ pub fn run(a: LibraryArgs) -> Result<Output, String> {
                     Done {
                         changed: true,
                         // HRC names "Custom/Imported" whatever the folder is called.
-                        note: if theta_core::compat::hrc() {
+                        note: if theta_preflop::compat::hrc() {
                             format!("{count} ranges were successfully imported into the Custom/Imported category.")
                         } else {
                             let folder = root.folders.last().and_then(|f| f.name.clone()).unwrap_or_default();
@@ -252,17 +252,17 @@ pub fn run(a: LibraryArgs) -> Result<Output, String> {
                     }
                 }
                 // A range on the clipboard is pasted as "Copied Range" (`aE.e()` tries that first).
-                "paste" if a.text.as_deref().is_some_and(|t| theta_core::range::parse_range(t).is_some()) => {
-                    let range = theta_core::range::parse_range(a.text.as_deref().unwrap_or_default()).expect("just parsed");
+                "paste" if a.text.as_deref().is_some_and(|t| theta_preflop::range::parse_range(t).is_some()) => {
+                    let range = theta_preflop::range::parse_range(a.text.as_deref().unwrap_or_default()).expect("just parsed");
                     let selected = a.selected.as_deref().map(Address::parse).transpose()?;
-                    let item = SavedRange { name: Some("Copied Range".into()), range: Some(theta_core::range::format_range(&range)) };
+                    let item = SavedRange { name: Some("Copied Range".into()), range: Some(theta_preflop::range::format_range(&range)) };
                     let at = organize::add_item(&mut root, selected.as_ref(), item, false)?;
                     Done { changed: true, note: String::new(), extra: vec![("created", json!(at.text())), ("pasted", json!(1))] }
                 }
                 _ => act(&mut root, &a, false, &|a| {
                     let text = a.range.as_deref().ok_or("add needs `range`")?;
-                    let range = theta_core::range::parse_range(text).ok_or("not a valid range")?;
-                    Ok(SavedRange { name: Some(a.name.clone().unwrap_or_else(|| "New Range".into())), range: Some(theta_core::range::format_range(&range)) })
+                    let range = theta_preflop::range::parse_range(text).ok_or("not a valid range")?;
+                    Ok(SavedRange { name: Some(a.name.clone().unwrap_or_else(|| "New Range".into())), range: Some(theta_preflop::range::format_range(&range)) })
                 })?,
             };
             if done.changed {

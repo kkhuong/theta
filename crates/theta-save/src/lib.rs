@@ -16,7 +16,7 @@ pub mod viewer;
 
 pub use format::{Body, DecisionData, EndData, Save, SavedNode};
 
-use theta_core::mc::{buckets_of, Buckets, McSolver, NodeKind, Rng, Sampling, TreeNode};
+use theta_preflop::mc::{buckets_of, Buckets, McSolver, NodeKind, Rng, Sampling, TreeNode};
 use serde_json::{json, Value};
 
 impl Save {
@@ -99,7 +99,7 @@ impl Save {
         let (mut solver, map) = McSolver::from_tree(setup, model, &self.tree()?, abstraction, sampling, rng)?;
         for (id, saved) in self.nodes.iter().enumerate() {
             if id % 1024 == 0 {
-                theta_core::interrupt::check()?;
+                theta_preflop::interrupt::check()?;
             }
             let Some(index) = map[id] else {
                 return Err(format!("node {id} of the file is not part of its tree"));

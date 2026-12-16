@@ -1,11 +1,11 @@
-//! Speed knobs (theta_core::tuning) do not change answers: every deterministic part gives the
+//! Speed knobs (theta_preflop::tuning) do not change answers: every deterministic part gives the
 //! same bits with any tuned value (threads, lanes, chunks, the postflop kernel's split, the Monte
-//! Carlo deal batch on one thread: crates/theta-core/tests/mc_threads.rs); the GPU chosen by a tuned device table agrees with the CPU
+//! Carlo deal batch on one thread: crates/theta-preflop/tests/mc_threads.rs); the GPU chosen by a tuned device table agrees with the CPU
 //! within the GPU tests' bound. The values are forced with calibration overrides, as `theta tune`
 //! tries them (the test environment has THETA_TUNE=off, so no tuning file is read).
 
 use serde_json::{json, Value};
-use theta_core::tuning::with_override;
+use theta_preflop::tuning::with_override;
 
 fn call(op: &str, args: &Value) -> Value {
     theta_api::call(op, args).unwrap_or_else(|e| panic!("{op}: {e}")).json
@@ -54,7 +54,7 @@ fn fgs_is_the_same_with_any_threads_and_chunk() {
 }
 
 /// DE-ICM's ends of a tree (tables side by side): its field and lanes are tested bit for bit
-/// in theta-core (mtt_de::tests); here the whole nash with the knobs in force.
+/// in theta-preflop (mtt_de::tests); here the whole nash with the knobs in force.
 #[test]
 fn de_icm_nash_is_the_same_with_any_lanes() {
     let others: Vec<u32> = (0..200).map(|i| 1000 + (i * 37) % 3000).collect();

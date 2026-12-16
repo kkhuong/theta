@@ -1,8 +1,8 @@
 //! The wizard page "MTT Stacks": the stack generator, the summary table and
-//! the discrepancy warnings (`theta_core::mttstacks`).
+//! the discrepancy warnings (`theta_preflop::mttstacks`).
 
 use crate::Output;
-use theta_core::mttstacks::{discrepancy, summary, Generator};
+use theta_preflop::mttstacks::{discrepancy, summary, Generator};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -155,7 +155,7 @@ pub fn run(a: MttStacksArgs) -> Result<Output, String> {
             return Err(format!("{} bounties for {n} players", bounties.len()));
         }
         // `jG`: the average bounty of the table, and of the others unless one is given.
-        let own = theta_core::mttstacks::stream_average(bounties);
+        let own = theta_preflop::mttstacks::stream_average(bounties);
         let other = a.other_bounty.unwrap_or(own);
         let other_pool = if m > 0 { m as f64 * other } else { 0.0 };
         table["other"]["bounty_pool"] = json!(other_pool);

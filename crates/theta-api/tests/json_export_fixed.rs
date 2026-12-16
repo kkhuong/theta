@@ -1,7 +1,7 @@
 //! "Export to JSON" with HRC's bugs fixed (`compat::Fixed`), next to what HRC mode writes for
 //! the same hand. The tests take turns ([`mode`]) because the setting is process-wide.
 
-use theta_core::compat::{self, Compat};
+use theta_preflop::compat::{self, Compat};
 use serde_json::{json, Value};
 use std::sync::{Mutex, MutexGuard};
 

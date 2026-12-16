@@ -1,16 +1,16 @@
 //! The `nash` operation: request parsing, solving and presentation.
 
 use crate::Output;
-use theta_core::betting::{format_path, AnteType, HandSetup, Rake, RakeType, Straddle};
-use theta_core::hands::{class_weight, NUM_CLASSES};
-use theta_core::nash::{AlgorithmKind, Bounty, EndKind, EquityModel, NodeKind, Solver};
-use theta_core::range::format_range;
-use theta_core::tree::{CheckNode, CheckRules, 
+use theta_preflop::betting::{format_path, AnteType, HandSetup, Rake, RakeType, Straddle};
+use theta_preflop::hands::{class_weight, NUM_CLASSES};
+use theta_preflop::nash::{AlgorithmKind, Bounty, EndKind, EquityModel, NodeKind, Solver};
+use theta_preflop::range::format_range;
+use theta_preflop::tree::{CheckNode, CheckRules, 
     BasicPostflop, GeneralPostflop, GeneralRules, PostflopCommon, PostflopRules, PostflopSizings, SimpleRules, Sizings,
     TreeRules,
 };
-use theta_core::abstraction::{AbstractionSet, StreetConfig};
-use theta_core::cards::{Board, CardSet};
+use theta_preflop::abstraction::{AbstractionSet, StreetConfig};
+use theta_preflop::cards::{Board, CardSet};
 use serde::Deserialize;
 
 mod branch;
@@ -24,7 +24,7 @@ mod detail;
 mod selection;
 mod plots;
 mod realize;
-mod rare;
+pub use realize::solve_flop as realize_solve_flop;
 pub mod live;
 mod session;
 pub use detail::{load_schema, schema};
@@ -86,7 +86,7 @@ fn subtree_streets(arg: &AbstractionArg, street: usize) -> Result<Vec<StreetConf
             if at == 1 || street != 1 {
                 return Err("the ir abstraction is for the turn and river of a calculation that starts on the flop".into());
             }
-            let found = theta_core::abstraction::Registry::global().larger_than(at, 16000).map_err(|e| {
+            let found = theta_preflop::abstraction::Registry::global().larger_than(at, 16000).map_err(|e| {
                 format!("{e}; without HRC's abstraction files use \"abstraction\": \"strict\", balanced or relaxed")
             })?;
             StreetConfig::new(IR_BUCKETS, &found.id)
@@ -103,7 +103,7 @@ fn subtree_streets(arg: &AbstractionArg, street: usize) -> Result<Vec<StreetConf
 /// combo notation (`"AsKs, AhKh:0.5"`, the two cards in either order) and,
 /// mixed with it, the class notation of the other operations (`"TT+, AKs:0.5"`).
 fn combo_weights(text: &str) -> Result<Vec<f64>, String> {
-    use theta_core::hands::{combo_index, combos, NUM_COMBOS};
+    use theta_preflop::hands::{combo_index, combos, NUM_COMBOS};
     let mut out = vec![0.0; NUM_COMBOS];
     let mut classes = Vec::new();
     for part in text.split(',').map(str::trim).filter(|p| !p.is_empty()) {
@@ -112,7 +112,7 @@ fn combo_weights(text: &str) -> Result<Vec<f64>, String> {
             None => (part, Some(1.0)),
         };
         let cards = match (hand.len(), hand.is_ascii()) {
-            (4, true) => theta_core::cards::parse_card(&hand[..2]).zip(theta_core::cards::parse_card(&hand[2..])),
+            (4, true) => theta_preflop::cards::parse_card(&hand[..2]).zip(theta_preflop::cards::parse_card(&hand[2..])),
             _ => None,
         };
         match (cards, weight) {
@@ -122,7 +122,7 @@ fn combo_weights(text: &str) -> Result<Vec<f64>, String> {
     }
     if !classes.is_empty() {
         let text = classes.join(", ");
-        let range = theta_core::range::parse_range(&text).ok_or_else(|| format!("\"{text}\" is not a valid range"))?;
+        let range = theta_preflop::range::parse_range(&text).ok_or_else(|| format!("\"{text}\" is not a valid range"))?;
         let table = combos();
         for (combo, weight) in out.iter_mut().enumerate() {
             *weight += f64::from(range[table.class[combo] as usize]);
@@ -138,8 +138,8 @@ fn combo_weights(text: &str) -> Result<Vec<f64>, String> {
 /// `"[R250, C150, X, X]"`: `F`, `X`, `C` and `R` with the total raised to, in
 /// chips, each by whoever is to act. Streets change by themselves, and so
 /// does the forced call of a player who is all-in.
-fn start_actions(setup: &HandSetup, text: &str) -> Result<Vec<theta_core::betting::Action>, String> {
-    use theta_core::betting::Position;
+fn start_actions(setup: &HandSetup, text: &str) -> Result<Vec<theta_preflop::betting::Action>, String> {
+    use theta_preflop::betting::Position;
     let mut pos = Position::new(setup);
     for token in strip(text).split(|c: char| c == ',' || c == '|' || c.is_whitespace()).filter(|t| !t.is_empty()) {
         loop {
@@ -177,7 +177,7 @@ struct SubtreeView {
 impl SubtreeView {
     /// `runout` adds cards to the calculation's board, so that decisions on
     /// later streets can be shown too.
-    fn new(set: AbstractionSet, subtree: &theta_core::mc::Subtree, runout: Option<&str>) -> Result<Self, String> {
+    fn new(set: AbstractionSet, subtree: &theta_preflop::mc::Subtree, runout: Option<&str>) -> Result<Self, String> {
         let mut boards = subtree.boards.clone();
         if let Some(runout) = runout.filter(|r| !r.trim().is_empty()) {
             let cards = runout.chars().filter(|c| !c.is_whitespace() && *c != ',').collect::<String>();
@@ -186,7 +186,7 @@ impl SubtreeView {
                 return Err(bad());
             }
             for i in (0..cards.len()).step_by(2) {
-                let card = 1u64 << theta_core::cards::parse_card(&cards[i..i + 2]).ok_or_else(bad)?;
+                let card = 1u64 << theta_preflop::cards::parse_card(&cards[i..i + 2]).ok_or_else(bad)?;
                 let last = *boards.last().unwrap();
                 if boards.len() >= 4 || last & card != 0 {
                     return Err(format!("the runout \"{runout}\" does not fit the board"));
@@ -227,11 +227,11 @@ enum AbstractionArg {
 
 /// The abstraction to solve with and, for HRC's own, the
 /// `engine.configuration` that names it in a save file.
-fn abstraction_for(arg: &AbstractionArg) -> Result<(Box<dyn theta_core::mc::Buckets>, Option<Value>), String> {
-    use theta_core::abstraction::Registry;
+fn abstraction_for(arg: &AbstractionArg) -> Result<(Box<dyn theta_preflop::mc::Buckets>, Option<Value>), String> {
+    use theta_preflop::abstraction::Registry;
     let registry = Registry::global();
     let sizes = match arg {
-        AbstractionArg::Named(name) if name == "classes" => return Ok((Box::new(theta_core::mc::ClassBuckets), None)),
+        AbstractionArg::Named(name) if name == "classes" => return Ok((Box::new(theta_preflop::mc::ClassBuckets), None)),
         AbstractionArg::Named(name) if name == "default" => None,
         AbstractionArg::Named(name) => {
             // "1024" or "1024,256,256", as a text field or command line gives it.
@@ -275,21 +275,21 @@ fn abstraction_for(arg: &AbstractionArg) -> Result<(Box<dyn theta_core::mc::Buck
 /// The abstraction a saved hand was solved with. For a postflop calculation
 /// it is rebuilt from the board and ranges in the settings, and returned a
 /// second time for showing the hands behind the buckets.
-pub(crate) fn abstraction_of(settings: &Value) -> Result<(Box<dyn theta_core::mc::Buckets>, Option<AbstractionSet>), String> {
-    use theta_core::abstraction::Registry;
+pub(crate) fn abstraction_of(settings: &Value) -> Result<(Box<dyn theta_preflop::mc::Buckets>, Option<AbstractionSet>), String> {
+    use theta_preflop::abstraction::Registry;
     if settings.get("subtree").is_some_and(|s| !s.is_null()) {
         let config = theta_save::settings::abstraction_config(settings)?.ok_or("the file does not name its abstractions")?;
-        let set = theta_core::abstraction::build(&config, Registry::global())?;
+        let set = theta_preflop::abstraction::build(&config, Registry::global())?;
         return Ok((Box::new(set.clone()), Some(set)));
     }
     let set = whole_hand_abstraction_of(settings)?;
     Ok((set, None))
 }
 
-fn whole_hand_abstraction_of(settings: &Value) -> Result<Box<dyn theta_core::mc::Buckets>, String> {
-    use theta_core::abstraction::Registry;
+fn whole_hand_abstraction_of(settings: &Value) -> Result<Box<dyn theta_preflop::mc::Buckets>, String> {
+    use theta_preflop::abstraction::Registry;
     let Some(list) = settings["engine"]["configuration"]["abstractions"].as_array() else {
-        return Ok(Box::new(theta_core::mc::ClassBuckets));
+        return Ok(Box::new(theta_preflop::mc::ClassBuckets));
     };
     let registry = Registry::global();
     let mut chosen = Vec::new();
@@ -357,7 +357,7 @@ pub struct NashArgs {
     memory_mb: Option<u64>,
     #[serde(default)]
     sampling: SamplingArg,
-    /// Monte Carlo: boards each showdown is valued over (`theta_core::mc::runouts`).
+    /// Monte Carlo: boards each showdown is valued over (`theta_preflop::mc::runouts`).
     #[serde(default)]
     runouts: Option<u32>,
     /// Monte Carlo: start the generator from this exact state (needs threads = 1).
@@ -485,7 +485,7 @@ enum TreeArgs {
         source: String,
         #[serde(default)]
         settings: serde_json::Map<String, Value>,
-        /// Bet caps (port only, not in HRC): see [`theta_core::tree::caps`].
+        /// Bet caps (port only, not in HRC): see [`theta_preflop::tree::caps`].
         #[serde(default)]
         max_bet: Option<f64>,
         #[serde(default)]
@@ -516,7 +516,7 @@ enum TreeArgs {
         allowed_flats_per_raise: Vec<u32>,
         #[serde(default)]
         allow_sb_complete: bool,
-        /// Bet caps (port only, not in HRC): see [`theta_core::tree::caps`].
+        /// Bet caps (port only, not in HRC): see [`theta_preflop::tree::caps`].
         #[serde(default)]
         max_bet: Option<f64>,
         #[serde(default)]
@@ -571,7 +571,7 @@ enum TreeArgs {
         allow_flats_closing_action: bool,
         #[serde(default = "d_true")]
         allow_sb_complete: bool,
-        /// Bet caps (port only, not in HRC): see [`theta_core::tree::caps`].
+        /// Bet caps (port only, not in HRC): see [`theta_preflop::tree::caps`].
         #[serde(default)]
         max_bet: Option<f64>,
         #[serde(default)]
@@ -582,10 +582,10 @@ enum TreeArgs {
         bet_increment: Option<f64>,
         #[serde(default)]
         min_bet: Option<f64>,
-        /// Sizes that follow the action (not in HRC): [`theta_core::tree::GeneralRules::caller_extra`].
+        /// Sizes that follow the action (not in HRC): [`theta_preflop::tree::GeneralRules::caller_extra`].
         #[serde(default)]
         caller_extra: f64,
-        /// A seat's own sizes (not in HRC): [`theta_core::tree::SeatSizes`].
+        /// A seat's own sizes (not in HRC): [`theta_preflop::tree::SeatSizes`].
         #[serde(default)]
         seat_sizes: Vec<SeatSizesArg>,
     },
@@ -710,7 +710,7 @@ fn not_null<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(d: D) -> Resu
 /// that a decision needed).
 fn rules_error(script: Option<&theta_script::ScriptRules>) -> Result<(), String> {
     script.map_or(Ok(()), |s| s.check())?;
-    theta_core::tree::take_error().map_or(Ok(()), Err)
+    theta_preflop::tree::take_error().map_or(Ok(()), Err)
 }
 
 impl TreeArgs {
@@ -776,7 +776,7 @@ impl TreeArgs {
                 caller_extra: if caller_extra.is_finite() && caller_extra >= 0.0 { caller_extra } else { return Err("tree: caller_extra is a share, 0 or more".into()) },
                 seat_sizes: seat_sizes
                     .into_iter()
-                    .map(|s| Ok(theta_core::tree::SeatSizes { seat: s.seat, open: optional(s.open)?, threebet: optional(s.threebet)?, fourbet: optional(s.fourbet)? }))
+                    .map(|s| Ok(theta_preflop::tree::SeatSizes { seat: s.seat, open: optional(s.open)?, threebet: optional(s.threebet)?, fourbet: optional(s.fourbet)? }))
                     .collect::<Result<_, String>>()?,
             }),
         })
@@ -790,14 +790,14 @@ enum PostflopArgs {
     #[default]
     Off,
     /// No betting after the flop in the tree; a pot that sees a flop is valued by exact postflop
-    /// solves (theta-realize), recomputed from the preflop ranges for `rounds` rounds.
+    /// solves (theta-preflop `realize`), recomputed from the preflop ranges for `rounds` rounds.
     Realization {
         #[serde(default = "d_realize_flops")]
         flops: usize,
         #[serde(default = "d_realize_rounds")]
         rounds: usize,
         #[serde(default)]
-        bets: Option<theta_realize::Bets>,
+        bets: Option<theta_preflop::realize::Bets>,
         #[serde(default = "d_realize_target")]
         target_pct: f64,
         #[serde(default = "d_realize_max_iterations")]
@@ -820,7 +820,7 @@ enum PostflopArgs {
         average: bool,
     },
     /// As `Realization`, with the heads-up flops valued by the learned flop values
-    /// (theta-realize's leaf net) instead of solves: instant; every heads-up end is valued.
+    /// (theta-preflop `realize::leafnet`) instead of solves: instant; every heads-up end is valued.
     Leafnet {
         #[serde(default = "d_realize_rounds")]
         rounds: usize,
@@ -887,7 +887,7 @@ struct PostflopCommonArgs {
     postflop_force_checkdown_after: Option<Vec<u8>>,
     #[serde(default, deserialize_with = "not_null")]
     postflop_max_bets_per_street: Option<[i32; 2]>,
-    /// Bet caps after the flop (port only, not in HRC): see [`theta_core::tree::caps`].
+    /// Bet caps after the flop (port only, not in HRC): see [`theta_preflop::tree::caps`].
     #[serde(default)]
     postflop_max_bet: Option<f64>,
     #[serde(default)]
@@ -925,7 +925,7 @@ impl PostflopArgs {
         match self {
             PostflopArgs::Realization { flops, rounds, bets, target_pct, max_iterations, min_frequency, floor, damping, max_spots, round_iterations, cache_dir, smooth, average } => {
                 Some(realize::RealizeOptions {
-                    settings: theta_realize::Settings {
+                    settings: theta_preflop::realize::Settings {
                         flops: *flops,
                         bets: bets.clone().unwrap_or_default(),
                         target_pct: *target_pct,
@@ -944,7 +944,7 @@ impl PostflopArgs {
                 })
             }
             PostflopArgs::Leafnet { rounds, round_iterations, cache_dir, average } => Some(realize::RealizeOptions {
-                settings: theta_realize::Settings { leafnet: true, average: *average, ..Default::default() },
+                settings: theta_preflop::realize::Settings { leafnet: true, average: *average, ..Default::default() },
                 rounds: *rounds,
                 round_iterations: *round_iterations,
                 cache_dir: cache_dir.clone(),
@@ -1103,7 +1103,7 @@ pub(crate) enum EquityArgs {
         #[serde(default)]
         method: MttMethodArg,
     },
-    /// A satellite: flat seat prizes (theta_core::satellite::payouts), ICM of the table or the field.
+    /// A satellite: flat seat prizes (theta_preflop::satellite::payouts), ICM of the table or the field.
     Satellite {
         seats: usize,
         seat_value: f64,
@@ -1132,7 +1132,7 @@ pub(crate) enum EquityArgs {
         #[serde(default)]
         depth_rules: Option<String>,
     },
-    /// Tournament continuation values (experiment E1, theta_core::continuation).
+    /// Tournament continuation values (experiment E1, theta_preflop::continuation).
     Continuation {
         payouts: Vec<f64>,
         #[serde(default)]
@@ -1199,9 +1199,9 @@ impl EquityArgs {
                     return Err("other_stacks must be positive numbers".into());
                 }
                 let method = match method {
-                    MttMethodArg::Auto => theta_core::mtt_de::MttMethod::Auto,
-                    MttMethodArg::Hrc => theta_core::mtt_de::MttMethod::Hrc,
-                    MttMethodArg::De => theta_core::mtt_de::MttMethod::De,
+                    MttMethodArg::Auto => theta_preflop::mtt_de::MttMethod::Auto,
+                    MttMethodArg::Hrc => theta_preflop::mtt_de::MttMethod::Hrc,
+                    MttMethodArg::De => theta_preflop::mtt_de::MttMethod::De,
                 };
                 EquityModel::MttIcm { payouts, other_stacks, bounty: bounty.map(Into::into), other_bounty, method }
             }
@@ -1218,7 +1218,7 @@ impl EquityArgs {
                     }
                     return Ok(EquityModel::Milestone { seats, seat_value, extra, target });
                 }
-                let payouts = theta_core::satellite::payouts(seats, seat_value, &extra);
+                let payouts = theta_preflop::satellite::payouts(seats, seat_value, &extra);
                 check_payouts(&payouts)?;
                 match other_stacks {
                     Some(other_stacks) => {
@@ -1230,7 +1230,7 @@ impl EquityArgs {
                             other_stacks,
                             bounty: bounty.map(Into::into),
                             other_bounty,
-                            method: theta_core::mtt_de::MttMethod::Auto,
+                            method: theta_preflop::mtt_de::MttMethod::Auto,
                         }
                     }
                     None => EquityModel::Icm { payouts, bounty: bounty.map(Into::into) },
@@ -1238,7 +1238,7 @@ impl EquityArgs {
             }
             EquityArgs::Fgs { payouts, depth, depth_3way, next_level, bounty, depth_rules: _ } => {
                 check_payouts(&payouts)?;
-                let next_level = next_level.map(|l| theta_core::fgs::NextLevel {
+                let next_level = next_level.map(|l| theta_preflop::fgs::NextLevel {
                     at_depth: l.at_depth,
                     big_blind: units(l.big_blind),
                     small_blind: units(l.small_blind),
@@ -1250,7 +1250,7 @@ impl EquityArgs {
                 check_payouts(&payouts)?;
                 EquityModel::Continuation {
                     payouts,
-                    options: theta_core::continuation::Options { players, steps, max_active },
+                    options: theta_preflop::continuation::Options { players, steps, max_active },
                     table: Default::default(),
                 }
             }
@@ -1810,7 +1810,7 @@ fn apply_lock(solver: &mut Solver, lock: &LockArgs) -> Result<(), String> {
                 .ok_or_else(|| format!("the decision has no action \"{label}\""))?
         }
     };
-    let range = theta_core::range::parse_range(&lock.range).ok_or("a locked range is not a valid range")?;
+    let range = theta_preflop::range::parse_range(&lock.range).ok_or("a locked range is not a valid range")?;
     let target: Vec<f64> = range.iter().map(|&x| x as f64).collect();
     solver.lock(node, action, &target)
 }
@@ -1863,14 +1863,14 @@ pub fn seat_names(players: usize, skip_sb: bool) -> Vec<String> {
 
 /// One action of a decision: label, how often it is taken, the range and
 /// (with `full`) the frequency of every hand class. Appends a line to `text`.
-fn describe_action(edge: &[theta_core::betting::Action], strategy: &[f64], full: bool, text: &mut String) -> Value {
+fn describe_action(edge: &[theta_preflop::betting::Action], strategy: &[f64], full: bool, text: &mut String) -> Value {
     describe(edge, strategy, true, full, text)
 }
 
 /// As [`describe_action`]; without `classes` the strategy is per bucket of a
 /// card abstraction, which has no range notation, and the frequency is the
 /// plain mean over the buckets.
-fn describe(edge: &[theta_core::betting::Action], strategy: &[f64], classes: bool, full: bool, text: &mut String) -> Value {
+fn describe(edge: &[theta_preflop::betting::Action], strategy: &[f64], classes: bool, full: bool, text: &mut String) -> Value {
     let label = format_path(edge);
     let label = label.trim_start_matches('[').trim_end_matches(']').to_string();
     if !classes {
@@ -1899,7 +1899,7 @@ fn describe(edge: &[theta_core::betting::Action], strategy: &[f64], classes: boo
 struct McOptions {
     iterations: u64,
     threads: usize,
-    /// Refuse a tree above this many MB ([`theta_core::resources::check_memory`]).
+    /// Refuse a tree above this many MB ([`theta_preflop::resources::check_memory`]).
     memory_mb: Option<u64>,
     sampling: SamplingArg,
     /// Boards a showdown is valued over; `None`: [`default_runouts`].
@@ -1928,12 +1928,12 @@ struct McOptions {
     estimate_only: Option<u64>,
     /// What else to show of the decisions, and in which unit.
     view: detail::ViewOptions,
-    /// `postflop: realization`: exact postflop values at the flop (theta-realize).
+    /// `postflop: realization`: exact postflop values at the flop (theta-preflop `realize`).
     realize: Option<realize::RealizeOptions>,
 }
 
 /// Puts a frequency lock on a decision of the Monte Carlo solver.
-fn apply_frequency_lock(solver: &mut theta_core::mc::McSolver, lock: &FrequencyLockArgs) -> Result<(), String> {
+fn apply_frequency_lock(solver: &mut theta_preflop::mc::McSolver, lock: &FrequencyLockArgs) -> Result<(), String> {
     let decisions: Vec<usize> = (0..solver.nodes.len()).filter(|&i| solver.nodes[i].decision().is_some()).collect();
     let node = match &lock.node {
         Selector::Index(i) => *decisions.get(*i).ok_or_else(|| format!("there are only {} decisions", decisions.len()))?,
@@ -1945,7 +1945,7 @@ fn apply_frequency_lock(solver: &mut theta_core::mc::McSolver, lock: &FrequencyL
                 .ok_or_else(|| format!("no decision is reached by \"{label}\""))?
         }
     };
-    let theta_core::mc::NodeKind::Decision(decision) = &mut solver.nodes[node].kind else { unreachable!() };
+    let theta_preflop::mc::NodeKind::Decision(decision) = &mut solver.nodes[node].kind else { unreachable!() };
     let actions = decision.children.len();
     if lock.targets.len() != actions || !(lock.edge.is_empty() || lock.edge.len() == actions) {
         return Err(format!("the decision has {actions} actions; a frequency lock needs a target for each (negative for none)"));
@@ -1960,7 +1960,7 @@ fn apply_frequency_lock(solver: &mut theta_core::mc::McSolver, lock: &FrequencyL
 
 /// Locks an action of the Monte Carlo solver. Unlike the enumerated engine's
 /// workflow, nothing is reset: the regrets learned so far stay, as in HRC.
-fn apply_mc_lock(solver: &mut theta_core::mc::McSolver, lock: &LockArgs) -> Result<(), String> {
+fn apply_mc_lock(solver: &mut theta_preflop::mc::McSolver, lock: &LockArgs) -> Result<(), String> {
     let decisions: Vec<usize> = (0..solver.nodes.len()).filter(|&i| solver.nodes[i].decision().is_some()).collect();
     let node = match &lock.node {
         Selector::Index(i) => *decisions.get(*i).ok_or_else(|| format!("there are only {} decisions", decisions.len()))?,
@@ -1992,12 +1992,12 @@ fn apply_mc_lock(solver: &mut theta_core::mc::McSolver, lock: &LockArgs) -> Resu
         }
         Some(buckets) => buckets.clone(),
         None if lock.range.trim() == "current" => {
-            let theta_core::mc::NodeKind::Decision(decision) = &mut solver.nodes[node].kind else { unreachable!() };
+            let theta_preflop::mc::NodeKind::Decision(decision) = &mut solver.nodes[node].kind else { unreachable!() };
             return decision.lock_current(action);
         }
         None => mc_lock_frequencies(solver, node, action, &lock.range, lock.board.as_deref())?,
     };
-    let theta_core::mc::NodeKind::Decision(decision) = &mut solver.nodes[node].kind else { unreachable!() };
+    let theta_preflop::mc::NodeKind::Decision(decision) = &mut solver.nodes[node].kind else { unreachable!() };
     decision.lock(action, &target)
 }
 
@@ -2005,13 +2005,13 @@ fn apply_mc_lock(solver: &mut theta_core::mc::McSolver, lock: &LockArgs) -> Resu
 /// Before the flop, and after it with the stand-in abstraction whose buckets are the hand
 /// classes, a bucket is a class of the range. After the flop of a whole hand with a card
 /// abstraction the range (per combo, per class or both) is mapped onto the buckets through
-/// `board` (`theta_core::mc::boardlock`): a bucket that combos of the board fall into takes the
+/// `board` (`theta_preflop::mc::boardlock`): a bucket that combos of the board fall into takes the
 /// mean of their weights, the others keep the action's current frequency. A postflop
 /// calculation's nodes are per hand: the same mapping through its own board (which `board` may
 /// extend to the decision's street, and must for a decision on a later street) gives each hand
 /// in the range its weight ([`subtree_lock_board`]).
 pub(crate) fn mc_lock_frequencies(
-    solver: &theta_core::mc::McSolver,
+    solver: &theta_preflop::mc::McSolver,
     node: usize,
     action: usize,
     range: &str,
@@ -2027,7 +2027,7 @@ pub(crate) fn mc_lock_frequencies(
     };
     let board = subtree_board.as_deref().or(board);
     let by_class = |range: &str| -> Result<Vec<f64>, String> {
-        let range = theta_core::range::parse_range(range).ok_or("a locked range is not a valid range")?;
+        let range = theta_preflop::range::parse_range(range).ok_or("a locked range is not a valid range")?;
         Ok(range.iter().map(|&x| x as f64).collect())
     };
     let Some(board) = board.map(str::trim).filter(|b| !b.is_empty()) else {
@@ -2043,11 +2043,11 @@ pub(crate) fn mc_lock_frequencies(
     if d.street == 0 {
         return Err("a board is for decisions after the flop".into());
     }
-    let cards = theta_core::cards::Board::parse(board).filter(|b| b.streets.len() > 1).ok_or("board: three to five cards, like As9c7h")?;
+    let cards = theta_preflop::cards::Board::parse(board).filter(|b| b.streets.len() > 1).ok_or("board: three to five cards, like As9c7h")?;
     let buckets = solver.board_buckets(node, &cards.streets)?;
     let per_combo = combo_weights(range)?;
     let keep: Vec<f64> = (0..d.buckets()).map(|b| d.average(b)[action]).collect();
-    let (target, reached) = theta_core::mc::boardlock::frequencies_on_board(&buckets, &per_combo, &keep);
+    let (target, reached) = theta_preflop::mc::boardlock::frequencies_on_board(&buckets, &per_combo, &keep);
     if reached == 0 {
         return Err("no combo of this board has a bucket at this decision".into());
     }
@@ -2058,8 +2058,8 @@ pub(crate) fn mc_lock_frequencies(
 /// calculation's own board, or `board` when given: the whole board, starting with the
 /// calculation's own street by street, or only the cards after it (`"7h"`, `"7h 2c"`). A
 /// decision on a later street needs those cards.
-fn subtree_lock_board(subtree: &theta_core::mc::Subtree, street: usize, board: Option<&str>) -> Result<String, String> {
-    use theta_core::cards::{parse_cards, Board};
+fn subtree_lock_board(subtree: &theta_preflop::mc::Subtree, street: usize, board: Option<&str>) -> Result<String, String> {
+    use theta_preflop::cards::{parse_cards, Board};
     let own = Board { streets: subtree.boards.clone() };
     let own_text = own.to_string_by_street();
     let text = match board.map(str::trim).filter(|b| !b.is_empty()) {
@@ -2091,8 +2091,8 @@ fn subtree_lock_board(subtree: &theta_core::mc::Subtree, street: usize, board: O
     Ok(text)
 }
 
-fn mc_sampling(sampling: SamplingArg) -> theta_core::mc::Sampling {
-    use theta_core::mc::Sampling;
+fn mc_sampling(sampling: SamplingArg) -> theta_preflop::mc::Sampling {
+    use theta_preflop::mc::Sampling;
     match sampling {
         SamplingArg::Plain => Sampling::Plain,
         SamplingArg::Explore => Sampling::Explore,
@@ -2100,8 +2100,8 @@ fn mc_sampling(sampling: SamplingArg) -> theta_core::mc::Sampling {
     }
 }
 
-fn mc_rng(a: &McOptions) -> Result<theta_core::mc::Rng, String> {
-    use theta_core::mc::Rng;
+fn mc_rng(a: &McOptions) -> Result<theta_preflop::mc::Rng, String> {
+    use theta_preflop::mc::Rng;
     match a.rng_state {
         Some(_) if a.threads != 1 => Err("rng_state needs threads = 1".into()),
         Some(state) => Ok(Rng::new(state)),
@@ -2369,13 +2369,13 @@ fn run_monte_carlo(
     postflop: &PostflopRules,
     script: Option<&theta_script::ScriptRules>,
 ) -> Result<Output, String> {
-    use theta_core::mc::{ClassBuckets, McSolver};
+    use theta_preflop::mc::{ClassBuckets, McSolver};
     let max_active = a.max_active.unwrap_or(setup.players());
     if let Some(subtree) = &a.subtree {
         return run_subtree(a, subtree, setup, model, max_active, rules, postflop, script);
     }
     // Without betting after the flop no abstraction is consulted.
-    let (abstraction, configuration): (Box<dyn theta_core::mc::Buckets>, Option<Value>) =
+    let (abstraction, configuration): (Box<dyn theta_preflop::mc::Buckets>, Option<Value>) =
         if *postflop == PostflopRules::Off { (Box::new(ClassBuckets), None) } else { abstraction_for(&a.abstraction)? };
     let (handdata, eqmodel) = theta_save::settings::hand_settings(&setup, &model);
     // The settings of HRC's betting setup pages where they can describe the tree; "scripted" otherwise.
@@ -2394,9 +2394,9 @@ fn run_monte_carlo(
     if a.estimate_only.is_some() {
         rules_error(script)?;
         let (size, own) = sizes?;
-        return Ok(with_time_estimate(a, setup.players(), size_output(&size, &own, &theta_core::mc::memory::tables(&model, &*abstraction)?)));
+        return Ok(with_time_estimate(a, setup.players(), size_output(&size, &own, &theta_preflop::mc::memory::tables(&model, &*abstraction)?)));
     }
-    check_mc_memory(a, sizes, &theta_core::mc::memory::tables(&model, &*abstraction)?)?;
+    check_mc_memory(a, sizes, &theta_preflop::mc::memory::tables(&model, &*abstraction)?)?;
     let solver =
         McSolver::with_postflop(setup, model, max_active, rules, postflop, a.check, abstraction, mc_sampling(a.sampling), rng);
     // A tree built with an error is some other tree: the error comes first.
@@ -2426,7 +2426,7 @@ fn run_subtree(
     postflop: &PostflopRules,
     script: Option<&theta_script::ScriptRules>,
 ) -> Result<Output, String> {
-    use theta_core::betting::Position;
+    use theta_preflop::betting::Position;
     let n = setup.players();
     if *postflop == PostflopRules::Off {
         return Err("a subtree needs betting after the flop: give \"postflop\" (or a tree script)".into());
@@ -2448,9 +2448,9 @@ fn run_subtree(
             let active = !before.state.is_folded(p) && !before.state.is_all_in(p);
             // HRC gives every player a range; an empty one here means any two cards.
             let text = args.ranges[p].as_deref().map(str::trim).filter(|t| !t.is_empty()).unwrap_or("100.0%");
-            let weights = theta_core::mc::mask_range(&combo_weights(text)?, board.cards());
+            let weights = theta_preflop::mc::mask_range(&combo_weights(text)?, board.cards());
             // The settings carry the ranges as text, and the solver reads them from there.
-            let text = theta_core::range::format_combo_range(&weights, 5);
+            let text = theta_preflop::range::format_combo_range(&weights, 5);
             if text.is_empty() {
                 return Err(format!("the range of player {p} ({}) has no hand left on this board", seat_names(n, setup.skip_sb)[p]));
             }
@@ -2467,7 +2467,7 @@ fn run_subtree(
 fn run_subtree_given(
     a: &McOptions,
     board: Board,
-    start: Vec<theta_core::betting::Action>,
+    start: Vec<theta_preflop::betting::Action>,
     players: Vec<(bool, String)>,
     runout: Option<&str>,
     setup: HandSetup,
@@ -2477,7 +2477,7 @@ fn run_subtree_given(
     postflop: &PostflopRules,
     script: Option<&theta_script::ScriptRules>,
 ) -> Result<Output, String> {
-    use theta_core::mc::McSolver;
+    use theta_preflop::mc::McSolver;
     use theta_save::settings;
     let n = setup.players();
     let street = board.streets.len() - 1;
@@ -2503,7 +2503,7 @@ fn run_subtree_given(
     let policy = |at: usize| if streets[at].buckets.is_some_and(|b| b < 0) { a.check.0[0] } else { CheckNode::Plain };
     let check = CheckRules([a.check.0[0], policy(1), policy(2), policy(3)]);
     let config = settings::abstraction_config(&settings)?.ok_or("no abstractions")?;
-    let set = theta_core::abstraction::build(&config, theta_core::abstraction::Registry::global())?;
+    let set = theta_preflop::abstraction::build(&config, theta_preflop::abstraction::Registry::global())?;
     settings::write_bucket_counts(&mut settings, &set, n);
     let stores = McSolver::subtree_stores([169, set.num_buckets(1), set.num_buckets(2), set.num_buckets(3)]);
     let subtree = settings::subtree_of(&settings, n)?.ok_or("no subtree")?;
@@ -2511,9 +2511,9 @@ fn run_subtree_given(
     if a.estimate_only.is_some() {
         rules_error(script)?;
         let (size, own) = sizes?;
-        return Ok(with_time_estimate(a, setup.players(), size_output(&size, &own, &theta_core::mc::memory::tables(&model, &set)?)));
+        return Ok(with_time_estimate(a, setup.players(), size_output(&size, &own, &theta_preflop::mc::memory::tables(&model, &set)?)));
     }
-    check_mc_memory(a, sizes, &theta_core::mc::memory::tables(&model, &set)?)?;
+    check_mc_memory(a, sizes, &theta_preflop::mc::memory::tables(&model, &set)?)?;
     let view = SubtreeView::new(set.clone(), &subtree, runout)?;
     let solver = McSolver::with_subtree(
         setup,
@@ -2543,7 +2543,7 @@ fn run_subtree_given(
 /// the way (`lq.a(DecisionNode, oj, long[], int)`).
 #[allow(clippy::too_many_arguments)]
 fn subtree_nodes(
-    solver: &theta_core::mc::McSolver,
+    solver: &theta_preflop::mc::McSolver,
     view: &SubtreeView,
     seats: &[String],
     full: bool,
@@ -2554,9 +2554,9 @@ fn subtree_nodes(
     nodes: &mut Vec<Value>,
     text: &mut String,
 ) -> Result<(), String> {
-    use theta_core::mc::NodeKind as McNode;
-    use theta_core::range::format_combo_range;
-    theta_core::interrupt::check()?;
+    use theta_preflop::mc::NodeKind as McNode;
+    use theta_preflop::range::format_combo_range;
+    theta_preflop::interrupt::check()?;
     // A part of the tree: what is not on the way to a node shown is not looked at; the
     // decisions on the way are worked out for the ranges they pass on, and not shown.
     if chosen.is_some_and(|c| !c.on_way.contains(&index)) {
@@ -2649,7 +2649,7 @@ fn subtree_nodes(
 /// by this path, as far as its size goes: [`apply_frequency_lock`] and
 /// [`apply_mc_lock`] before they happen. Two locks naming one action in
 /// different ways (by number and by label) count as two.
-fn planned_locks(a: &McOptions, index: usize, path: &[theta_core::betting::Action]) -> theta_core::mc::PlannedLocks {
+fn planned_locks(a: &McOptions, index: usize, path: &[theta_preflop::betting::Action]) -> theta_preflop::mc::PlannedLocks {
     let mut label = None;
     let mut here = |node: &Selector| match node {
         Selector::Index(i) => *i == index,
@@ -2676,24 +2676,24 @@ fn planned_locks(a: &McOptions, index: usize, path: &[theta_core::betting::Actio
             frequency_lock = lock.targets.iter().any(|&t| t >= 0.0) || lock.edge.iter().any(|&e| e != 0.0);
         }
     }
-    theta_core::mc::PlannedLocks { locked_actions: actions.len(), frequency_lock }
+    theta_preflop::mc::PlannedLocks { locked_actions: actions.len(), frequency_lock }
 }
 
 /// Refuses a Monte Carlo tree whose predicted size (tree and lookup tables, exact to the
-/// allocation) is above the memory limit ([`theta_core::resources::check_memory`]), before it is
+/// allocation) is above the memory limit ([`theta_preflop::resources::check_memory`]), before it is
 /// built. A tree that could not be sized is left to the build, which reports the problem itself.
 fn check_mc_memory(
     a: &McOptions,
-    sizes: Result<(theta_core::mc::TreeSize, theta_core::mc::OwnSize), String>,
-    tables: &[theta_core::mc::memory::Table],
+    sizes: Result<(theta_preflop::mc::TreeSize, theta_preflop::mc::OwnSize), String>,
+    tables: &[theta_preflop::mc::memory::Table],
 ) -> Result<(), String> {
     let Ok((_, own)) = sizes else { return Ok(()) };
     let bytes = own.total_bytes() + tables.iter().map(|t| t.bytes).sum::<u64>();
-    theta_core::resources::check_memory("this Monte Carlo tree", bytes, a.memory_mb)
+    theta_preflop::resources::check_memory("this Monte Carlo tree", bytes, a.memory_mb)
         .map_err(|e| format!("{e} (estimate_only: true shows the size by street)"))
 }
 
-/// [`theta_core::mc::McSolver::tree_sizes`] with the caller's cancel flag and
+/// [`theta_preflop::mc::McSolver::tree_sizes`] with the caller's cancel flag and
 /// the locks of the run, for trees of at most `estimate_limit` nodes (a
 /// hundred million unless the caller says otherwise; 0: of any size).
 #[allow(clippy::too_many_arguments)]
@@ -2704,16 +2704,16 @@ fn tree_sizes(
     rules: &TreeRules,
     postflop: &PostflopRules,
     check: CheckRules,
-    abstraction: &dyn theta_core::mc::Buckets,
-    start: &[theta_core::betting::Action],
-    stores: [theta_core::mc::StoreKind; 4],
-) -> Result<(theta_core::mc::TreeSize, theta_core::mc::OwnSize), String> {
-    use theta_core::mc::McSolver;
+    abstraction: &dyn theta_preflop::mc::Buckets,
+    start: &[theta_preflop::betting::Action],
+    stores: [theta_preflop::mc::StoreKind; 4],
+) -> Result<(theta_preflop::mc::TreeSize, theta_preflop::mc::OwnSize), String> {
+    use theta_preflop::mc::McSolver;
     let control = crate::control::current();
     let cancel = control.as_ref().map(|c| &*c.cancel);
     let limit = a.estimate_only.unwrap_or_else(default_estimate_limit);
-    let plan = |index: usize, path: &[theta_core::betting::Action]| planned_locks(a, index, path);
-    let locks: Option<theta_core::mc::LockPlan> = if a.locks.is_empty() && a.frequency_locks.is_empty() { None } else { Some(&plan) };
+    let plan = |index: usize, path: &[theta_preflop::betting::Action]| planned_locks(a, index, path);
+    let locks: Option<theta_preflop::mc::LockPlan> = if a.locks.is_empty() && a.frequency_locks.is_empty() { None } else { Some(&plan) };
     McSolver::tree_sizes(setup, max_active, rules, postflop, check, abstraction, start, stores, limit, cancel, locks)
 }
 
@@ -2722,8 +2722,8 @@ fn tree_sizes(
 /// tree: `measured` on a tree that was built, predicted otherwise (the two
 /// agree to the byte for a tree as it is built). Under `tables` the lookup
 /// tables of the run, measured, and under `total` the two together.
-fn memory_json(size: &theta_core::mc::TreeSize, own: &theta_core::mc::OwnSize, measured: bool, tables: &[theta_core::mc::memory::Table]) -> Value {
-    use theta_core::mc::memory::{own_size_text, size_text};
+fn memory_json(size: &theta_preflop::mc::TreeSize, own: &theta_preflop::mc::OwnSize, measured: bool, tables: &[theta_preflop::mc::memory::Table]) -> Value {
+    use theta_preflop::mc::memory::{own_size_text, size_text};
     let sized = |bytes: u64| json!({"bytes": bytes, "size": own_size_text(bytes)});
     let own_streets: serde_json::Map<String, Value> = ["preflop", "flop", "turn", "river"]
         .iter()
@@ -2771,12 +2771,12 @@ fn with_time_estimate(a: &McOptions, players: usize, mut out: Output) -> Output 
     let bytes = out.json["memory"]["total"]["bytes"].as_u64().unwrap_or(0);
     let ram = theta_upi::theta_postflop::estimate::physical_memory();
     // The limit a run enforces ([`check_mc_memory`]).
-    let limit = theta_core::resources::memory_limit(a.memory_mb);
-    let threads = theta_core::resources::resolve_threads_for(theta_core::tuning::Workload::MonteCarlo, a.threads);
+    let limit = theta_preflop::resources::memory_limit(a.memory_mb);
+    let threads = theta_preflop::resources::resolve_threads_for(theta_preflop::tuning::Workload::MonteCarlo, a.threads);
     let speedup = 1.0 + (threads.min(11).max(1) - 1) as f64 * 0.55;
     let cpu = a.iterations as f64 / 175_000.0 * (players.max(2) as f64 / 2.0);
     // This machine's measured speed against the model's (theta tune), within 4x either way.
-    let scale = theta_core::tuning::speed("mc_estimate_scale").map_or(1.0, |x| x.clamp(0.25, 4.0));
+    let scale = theta_preflop::tuning::speed("mc_estimate_scale").map_or(1.0, |x| x.clamp(0.25, 4.0));
     let secs = cpu / speedup * scale;
     out.json["estimate"] = json!({
         "memory_bytes": bytes, "ram_bytes": ram, "memory_limit": limit, "fits_in_memory": limit.is_none_or(|l| bytes <= l),
@@ -2793,8 +2793,8 @@ fn with_time_estimate(a: &McOptions, players: usize, mut out: Output) -> Output 
 /// The result of `estimate_only`: first what this program will use, the
 /// tree and then the lookup tables, then for reference the text of HRC's
 /// tree page and its tooltip.
-fn size_output(size: &theta_core::mc::TreeSize, own: &theta_core::mc::OwnSize, tables: &[theta_core::mc::memory::Table]) -> Output {
-    use theta_core::mc::memory::{own_size_text, size_text};
+fn size_output(size: &theta_preflop::mc::TreeSize, own: &theta_preflop::mc::OwnSize, tables: &[theta_preflop::mc::memory::Table]) -> Output {
+    use theta_preflop::mc::memory::{own_size_text, size_text};
     let table_bytes: u64 = tables.iter().map(|t| t.bytes).sum();
     let mut text = format!(
         "Memory this program needs: {} ({} tree + {} lookup tables)\n",
@@ -2823,7 +2823,7 @@ fn size_output(size: &theta_core::mc::TreeSize, own: &theta_core::mc::OwnSize, t
 /// Samples, saves if asked to, and reports.
 fn finish_monte_carlo(
     a: &McOptions,
-    mut solver: theta_core::mc::McSolver,
+    mut solver: theta_preflop::mc::McSolver,
     settings: Value,
     earlier_ev: Option<Vec<f64>>,
     view: Option<&SubtreeView>,
@@ -2852,13 +2852,13 @@ impl McOptions {
 /// (`results/mc_cache_2026-12-14.md`); HRC mode always plays one.
 pub(crate) const DEFAULT_RUNOUTS: u32 = 8;
 
-fn sample_monte_carlo(a: &McOptions, solver: &mut theta_core::mc::McSolver, settings: &Value) -> Result<Sampled, String> {
-    use theta_core::mc::NodeKind as McNode;
+fn sample_monte_carlo(a: &McOptions, solver: &mut theta_preflop::mc::McSolver, settings: &Value) -> Result<Sampled, String> {
+    use theta_preflop::mc::NodeKind as McNode;
     solver.set_runouts(a.runouts.unwrap_or(DEFAULT_RUNOUTS));
-    let sample = |solver: &mut theta_core::mc::McSolver, deals: u64| match a.threads {
+    let sample = |solver: &mut theta_preflop::mc::McSolver, deals: u64| match a.threads {
         _ if deals == 0 => {}
         1 => solver.run(deals),
-        t => solver.run_parallel(deals, theta_core::resources::resolve_threads_for(theta_core::tuning::Workload::MonteCarlo, t), a.seed),
+        t => solver.run_parallel(deals, theta_preflop::resources::resolve_threads_for(theta_preflop::tuning::Workload::MonteCarlo, t), a.seed),
     };
     if !a.locks.is_empty() || !a.frequency_locks.is_empty() {
         sample(&mut *solver, a.lock_after);
@@ -2892,14 +2892,14 @@ fn sample_monte_carlo(a: &McOptions, solver: &mut theta_core::mc::McSolver, sett
 /// deals before the sampling.
 fn report_monte_carlo(
     a: &McOptions,
-    solver: &theta_core::mc::McSolver,
+    solver: &theta_preflop::mc::McSolver,
     settings: &Value,
     earlier_ev: Option<Vec<f64>>,
     view: Option<&SubtreeView>,
     iterations_before: u64,
     (ci, cancelled, warnings): Sampled,
 ) -> Result<Output, String> {
-    use theta_core::mc::NodeKind as McNode;
+    use theta_preflop::mc::NodeKind as McNode;
     let n = solver.setup.players();
 
     // A call that sampled nothing (a hand built or loaded) can be given up while its result is
@@ -2923,7 +2923,7 @@ fn report_monte_carlo(
     if let Some(view) = view {
         let reach: Vec<Vec<f64>> = view.ranges.iter().map(|r| r.clone().unwrap_or_else(|| vec![1.0; 1326])).collect();
         let dead = *view.boards.last().unwrap();
-        let reach: Vec<Vec<f64>> = reach.iter().map(|r| theta_core::mc::mask_range(r, dead)).collect();
+        let reach: Vec<Vec<f64>> = reach.iter().map(|r| theta_preflop::mc::mask_range(r, dead)).collect();
         subtree_nodes(&solver, view, &seats, a.full, &detail, 0, &reach, chosen.as_ref(), &mut nodes, &mut text)?;
     }
     let every: Box<dyn Iterator<Item = usize>> = match &chosen {
@@ -2933,11 +2933,11 @@ fn report_monte_carlo(
     // Each node's entry is made on its own, on every core, and the entries are put together
     // in tree order: the same result as making them one after another.
     let indices: Vec<usize> = every.filter(|_| view.is_none()).collect();
-    let stop = theta_core::interrupt::flag();
+    let stop = theta_preflop::interrupt::flag();
     let full = a.full;
     let entry = |index: usize| -> Result<(Option<Value>, String), String> {
         if stop.as_ref().is_some_and(|f| f.load(std::sync::atomic::Ordering::Relaxed)) {
-            return Err(theta_core::interrupt::STOPPED.to_string());
+            return Err(theta_preflop::interrupt::STOPPED.to_string());
         }
         let mut text = String::new();
         let node = &solver.nodes[index];
@@ -2973,13 +2973,13 @@ fn report_monte_carlo(
         Ok((value, text))
     };
     for made in in_order_on_every_core(&indices, entry) {
-        theta_core::interrupt::check()?;
+        theta_preflop::interrupt::check()?;
         let (value, part) = made?;
         text.push_str(&part);
         nodes.extend(value);
     }
     if view.is_none() {
-        rare::mark_mc(solver, &mut nodes, &seats);
+        detail::mark_rare_mc(solver, &mut nodes, &seats);
     }
     let mut value = json!({
         "seats": seats, "start_equity": start, "ev": ev, "engine": "monte_carlo",
@@ -3021,7 +3021,7 @@ where
     R: Send,
 {
     use std::sync::atomic::{AtomicUsize, Ordering};
-    let threads = theta_core::resources::threads().min(items.len() / 64).max(1);
+    let threads = theta_preflop::resources::threads().min(items.len() / 64).max(1);
     if threads <= 1 {
         return items.iter().map(|&item| make(item)).collect();
     }
@@ -3422,7 +3422,7 @@ pub(crate) fn report(solver: &mut Solver, a: &ReportArgs, trace: &[Value], json_
             NodeKind::End(_) => {}
         }
     }
-    rare::mark_exact(solver, &mut nodes, &seats);
+    detail::mark_rare_exact(solver, &mut nodes, &seats);
     let mut value = json!({
         "seats": seats, "start_equity": start, "ev": ev, "exploitability": exploit,
         "iterations": solver.iterations, "nodes": nodes,

@@ -10,8 +10,8 @@
 //! `detail: ["evs"]`.
 
 use crate::Output;
-use theta_core::hands::{class_name, class_weight, NUM_CLASSES};
-use theta_core::range::{format_range, fraction};
+use theta_preflop::hands::{class_name, class_weight, NUM_CLASSES};
+use theta_preflop::range::{format_range, fraction};
 use serde::Deserialize;
 use serde_json::{json, Value};
 

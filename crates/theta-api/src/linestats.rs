@@ -2,13 +2,13 @@
 //! solved Monte Carlo hand (the panel `C_V_`). Hands that reach the decision
 //! are dealt and played out; the result is, per action of the decision, how
 //! often it is taken and what every player ends with, and the statistics of
-//! the lines played (`theta_core::mc::linestats`). `text` is the panel's text.
+//! the lines played (`theta_preflop::mc::linestats`). `text` is the panel's text.
 
 use crate::Output;
-use theta_core::betting::{Action, ActionKind};
-use theta_core::cards::Board;
-use theta_core::mc::linestats::{Frequency, LineSampler, PlayerStats, Summary};
-use theta_core::mc::{Rng, Sampling};
+use theta_preflop::betting::{Action, ActionKind};
+use theta_preflop::cards::Board;
+use theta_preflop::mc::linestats::{Frequency, LineSampler, PlayerStats, Summary};
+use theta_preflop::mc::{Rng, Sampling};
 use theta_library::jfmt::fixed;
 use theta_library::units::Unit;
 use serde::Deserialize;
@@ -62,9 +62,9 @@ pub(crate) fn next_part(per_thread: u64, seconds: f64, least: u64, threads: usiz
 }
 
 /// The number of threads an argument `threads` stands for: 0 is theta's thread setting
-/// ([`theta_core::resources::threads`]: THETA_THREADS, else every core).
+/// ([`theta_preflop::resources::threads`]: THETA_THREADS, else every core).
 pub(crate) fn thread_count(threads: usize) -> usize {
-    theta_core::resources::resolve_threads(threads).min(256)
+    theta_preflop::resources::resolve_threads(threads).min(256)
 }
 
 /// A sampling that can be paused: found under the name its caller gave it.
@@ -303,7 +303,8 @@ pub fn run(a: Args) -> Result<Output, String> {
     };
     let session = session.as_ref().map(|(s, _)| &**s);
     // "live:<id>": the hand of a live session, read where it is.
-    let live = crate::live::live_hand(&a.path)?;
+    let held = crate::live::live_hand(&a.path)?;
+    let live = held.as_ref().map(|h| h.read()).transpose()?;
     let save = match &live {
         Some(hand) => hand.header(),
         None => theta_save::Save::read_file(&a.path)?,
@@ -323,8 +324,8 @@ pub fn run(a: Args) -> Result<Output, String> {
         None => None,
     };
     let given = board.clone().or_else(|| solver.subtree().map(|s| s.boards.clone())).unwrap_or_default();
-    let mut source: Option<Option<theta_core::abstraction::AbstractionSet>> = None;
-    let class = &theta_core::hands::combos().class;
+    let mut source: Option<Option<theta_preflop::abstraction::AbstractionSet>> = None;
+    let class = &theta_preflop::hands::combos().class;
     let mut buckets = |street: usize, player: usize| -> Result<Vec<i32>, String> {
         if source.is_none() {
             source = Some(crate::nash::bucket_source(&save.settings)?);
@@ -397,7 +398,7 @@ pub fn run(a: Args) -> Result<Output, String> {
         .map(|action| {
             let count = sampler.result(Some(action), 0).n;
             json!({
-                "action": theta_core::betting::format_path(&solver.nodes[d.children[action]].edge).trim_start_matches('[').trim_end_matches(']'),
+                "action": theta_preflop::betting::format_path(&solver.nodes[d.children[action]].edge).trim_start_matches('[').trim_end_matches(']'),
                 "label": labels[action],
                 "hands": count,
                 "share": count as f64 / all.n as f64,

@@ -77,6 +77,16 @@ net"):
   remaining checklist (32 violations, duplicate foundations 0):
   [results/refactor_phase1_2026-12-16/](../results/refactor_phase1_2026-12-16/README.md).
 
+- **Phase 2 (engines): done** (2026-12-16). theta-core is [theta-preflop](../crates/theta-preflop/README.md)
+  (theta-realize merged in as `realize`; hand histories stay inside until phase 3); theta-multiway is
+  theta-postflop's 3-player mode `multiway` on the engine's arenas, with the same answers bit for bit on the standard
+  3-way spots, CPU time equal and up to 25 % less memory; the operation's JSON is theta-api's `postflop::multiway`. Neither engine depends on the other (the
+  realization flop solve and the 3-player hand-end valuation are handed in by theta-api). Play's matrix DCFR,
+  rare-line marking, preflop memory prices, the live Monte Carlo sampling part and the exploit / trust / why maths
+  moved from theta-api into the engines. check-arch 32 -> 20 violations (deps 11 -> 6, api-solver 9 -> 4, unsafe
+  9 -> 7). One golden re-recorded (the 3-player memory estimate). Gates, the 3-way comparison, benchmarks with an
+  A/B against 055da91: [results/refactor_phase2_2026-12-16/](../results/refactor_phase2_2026-12-16/README.md).
+
 ## Decisions (Kevin, 2026-12-15)
 
 - One GUI: the app (`/app/`). Port what only Classic / Studio / Lab have, then delete those views.

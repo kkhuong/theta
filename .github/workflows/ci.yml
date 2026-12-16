@@ -24,7 +24,7 @@ env:
   # fast; neither changes floating-point results.
   CARGO_PROFILE_RELEASE_LTO: thin
   RUST_BACKTRACE: "1"
-  # Tests compare with recorded HRC results (crates/theta-core/src/compat.rs). The same setting as
+  # Tests compare with recorded HRC results (crates/theta-preflop/src/compat.rs). The same setting as
   # .cargo/config.toml, set here as well so CI does not depend on that file.
   THETA_COMPAT: hrc
 

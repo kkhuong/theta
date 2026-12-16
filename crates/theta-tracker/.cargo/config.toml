@@ -1,6 +1,6 @@
 # For `cargo test` and `cargo run` only (not for the built programs, which read the
 # environment they are started in): most tests compare with recorded HRC results, so they
-# reproduce HRC's bugs (crates/theta-core/src/compat.rs). Tests of the fixed behaviour set
+# reproduce HRC's bugs (crates/theta-preflop/src/compat.rs). Tests of the fixed behaviour set
 # Compat::Fixed themselves.
 [env]
 THETA_COMPAT = "hrc"

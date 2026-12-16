@@ -1097,7 +1097,7 @@ fn mystery_arg(values: &[f64]) -> Result<f64, String> {
     let [pool, envelopes] = values else {
         return Err("--mystery takes the money left in the envelopes and the number of envelopes: POOL,ENVELOPES".into());
     };
-    theta_core::bounty::mystery_knockout_value(*pool, *envelopes)
+    theta_preflop::bounty::mystery_knockout_value(*pool, *envelopes)
         .ok_or_else(|| "--mystery: the pool must be 0 or more and there must be at least one envelope".to_string())
 }
 
@@ -1741,7 +1741,7 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
         }
         Command::Version => {
             let version = theta_update::built_version().ok_or("this program was built without a version")?;
-            let compat = theta_core::compat::name();
+            let compat = theta_preflop::compat::name();
             // The fixed behaviour is the default and goes unsaid in the text.
             let text = if compat == "hrc" { format!("{version} (compatibility mode: hrc)") } else { version.to_string() };
             Ok(theta_api::Output { json: json!({"version": version, "compat": compat}), text })

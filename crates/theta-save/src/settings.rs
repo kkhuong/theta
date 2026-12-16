@@ -23,15 +23,15 @@
 //!
 //! and in `engine.configuration.abstractions` the abstraction of each street
 //! by kind, with the bucket counts HRC found (see
-//! [`theta_core::abstraction::build`]).
+//! [`theta_preflop::abstraction::build`]).
 
-use theta_core::abstraction::{AbstractionConfig, AbstractionSet, PlayerConfig, RiverSuits, StreetConfig, SubtreeConfig};
-use theta_core::betting::{Action, ActionKind, AnteType, HandSetup, Rake, RakeType, Straddle};
-use theta_core::cards::Board;
-use theta_core::mc::{mask_range, Subtree};
-use theta_core::range::parse_combo_range_checked;
-use theta_core::fgs::NextLevel;
-use theta_core::nash::{Bounty, EquityModel};
+use theta_preflop::abstraction::{AbstractionConfig, AbstractionSet, PlayerConfig, RiverSuits, StreetConfig, SubtreeConfig};
+use theta_preflop::betting::{Action, ActionKind, AnteType, HandSetup, Rake, RakeType, Straddle};
+use theta_preflop::cards::Board;
+use theta_preflop::mc::{mask_range, Subtree};
+use theta_preflop::range::parse_combo_range_checked;
+use theta_preflop::fgs::NextLevel;
+use theta_preflop::nash::{Bounty, EquityModel};
 use serde_json::{json, Map, Value};
 
 const ANTE_TYPES: [(&str, AnteType); 3] = [
@@ -91,8 +91,8 @@ pub fn payouts_of(prizes: &Map<String, Value>) -> Result<Vec<f64>, String> {
 /// settings of the betting setup pages: `MAX_BET`, `MAX_BET_TOTAL`,
 /// `MAX_RAISES_PER_STREET`, `BET_INCREMENT`, `MIN_BET` in chips and counts, the same with `POSTFLOP_`
 /// in the postflop settings.
-fn caps_of(settings: &Value) -> Result<theta_core::tree::caps::BetCaps, String> {
-    use theta_core::tree::caps::{BetCaps, StreetCaps};
+fn caps_of(settings: &Value) -> Result<theta_preflop::tree::caps::BetCaps, String> {
+    use theta_preflop::tree::caps::{BetCaps, StreetCaps};
     let street = |part: &str, prefix: &str| -> Result<StreetCaps, String> {
         let given = &settings["treeconfig"][part]["settings"];
         let amount = |name: &str| -> Result<Option<i64>, String> {
@@ -183,7 +183,7 @@ pub fn hand_of(settings: &Value) -> Result<(HandSetup, EquityModel), String> {
                     let n = |k: &str| eq[k].as_u64().unwrap_or(0) as usize;
                     EquityModel::Continuation {
                         payouts,
-                        options: theta_core::continuation::Options { players: n("players"), steps: n("steps"), max_active: n("maxActive") },
+                        options: theta_preflop::continuation::Options { players: n("players"), steps: n("steps"), max_active: n("maxActive") },
                         table: Default::default(),
                     }
                 }
@@ -223,7 +223,7 @@ pub fn hand_of(settings: &Value) -> Result<(HandSetup, EquityModel), String> {
 
 /// The part of the settings that says which card abstractions the hand was
 /// solved with (`engine.configuration.abstractions` and `subtree`), as
-/// [`theta_core::abstraction::build`] takes it. `None` when the settings name
+/// [`theta_preflop::abstraction::build`] takes it. `None` when the settings name
 /// no abstractions.
 pub fn abstraction_config(settings: &Value) -> Result<Option<AbstractionConfig>, String> {
     let Some(list) = settings["engine"]["configuration"]["abstractions"].as_array() else {
@@ -312,7 +312,7 @@ pub fn subtree_settings(board: &Board, start: &[Action], players: &[(bool, Strin
         "sequence": sequence,
         "players": players,
     });
-    if !theta_core::compat::hrc() {
+    if !theta_preflop::compat::hrc() {
         // Decided when the abstractions are built; see `write_bucket_counts`.
         subtree[RIVER_SUITS_KEY] = json!(FEWER);
     }
@@ -321,7 +321,7 @@ pub fn subtree_settings(board: &Board, start: &[Action], players: &[(bool, Strin
 
 /// Port-only key of `subtree`: `"canonical"` when the "relaxed" river
 /// abstraction names the river card's suit in canonical suits (HRC bug
-/// fixed, [`theta_core::abstraction::Rule::RiverRelaxedCanonical`]). HRC reads
+/// fixed, [`theta_preflop::abstraction::Rule::RiverRelaxedCanonical`]). HRC reads
 /// the subtree by key and ignores it. A file without it (every file of HRC,
 /// and the port's in HRC mode) is solved and continued with HRC's rule,
 /// whatever the mode, so that its bucket counts still match. Outside HRC

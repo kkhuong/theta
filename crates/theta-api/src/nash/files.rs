@@ -191,7 +191,8 @@ pub fn convert_schema() -> Value {
 /// the node only, and what HRC shows per hand there is the current strategy.
 pub fn convert(a: ConvertArgs) -> Result<Output, String> {
     // "live:<id>": the hand of a live session, which is checked where it is (and converted in its working file).
-    if let Some(hand) = crate::live::live_hand(&a.path)? {
+    if let Some(held) = crate::live::live_hand(&a.path)? {
+        let hand = held.read()?;
         if !a.check {
             return Err("a live session's hand is converted in its working file: write it there (/save) and convert that".into());
         }
@@ -279,7 +280,7 @@ pub fn abstraction_schema() -> Value {
 /// "Manage Postflop Abstractions": another bucket count for some streets.
 /// The nodes of a street whose abstraction changes are reset.
 pub fn change_abstraction(a: AbstractionArgs) -> Result<Output, String> {
-    use theta_core::abstraction::Registry;
+    use theta_preflop::abstraction::Registry;
     let mut save = complete(&a.path)?;
     if save.settings.get("subtree").is_some_and(|s| !s.is_null()) {
         return Err("Changing abstractions is not yet possiblle for postflop calculations, coming soon.".into());

@@ -59,7 +59,7 @@ pub(crate) fn current() -> Option<Control> {
     CURRENT.with(|c| c.borrow().clone())
 }
 
-type ChunkHook = dyn FnMut(&theta_core::mc::McSolver);
+type ChunkHook = dyn FnMut(&theta_preflop::mc::McSolver);
 
 thread_local! {
     static BETWEEN: std::cell::Cell<Option<*mut ChunkHook>> = const { std::cell::Cell::new(None) };
@@ -67,7 +67,7 @@ thread_local! {
 
 /// Runs `f` with `hook` called between two chunks of a Monte Carlo sampling ([`chunk_done`]):
 /// a live session answers there those who want to see the hand while it is sampled.
-pub(crate) fn between_chunks<R>(hook: &mut (dyn FnMut(&theta_core::mc::McSolver) + '_), f: impl FnOnce() -> R) -> R {
+pub(crate) fn between_chunks<R>(hook: &mut (dyn FnMut(&theta_preflop::mc::McSolver) + '_), f: impl FnOnce() -> R) -> R {
     struct Restore(Option<*mut ChunkHook>);
     impl Drop for Restore {
         fn drop(&mut self) {
@@ -76,13 +76,13 @@ pub(crate) fn between_chunks<R>(hook: &mut (dyn FnMut(&theta_core::mc::McSolver)
     }
     // SAFETY: the pointer is only used by `chunk_done` on this thread while `f` runs, and the
     // hook outlives that call.
-    let hook: *mut ChunkHook = unsafe { std::mem::transmute::<*mut (dyn FnMut(&theta_core::mc::McSolver) + '_), *mut ChunkHook>(hook) };
+    let hook: *mut ChunkHook = unsafe { std::mem::transmute::<*mut (dyn FnMut(&theta_preflop::mc::McSolver) + '_), *mut ChunkHook>(hook) };
     let _restore = Restore(BETWEEN.with(|b| b.replace(Some(hook))));
     f()
 }
 
 /// Called by the sampling after each chunk of deals; see [`between_chunks`].
-pub(crate) fn chunk_done(solver: &theta_core::mc::McSolver) {
+pub(crate) fn chunk_done(solver: &theta_preflop::mc::McSolver) {
     // Taken out while it runs: a hook that samples does not call itself.
     if let Some(hook) = BETWEEN.with(|b| b.take()) {
         // SAFETY: see `between_chunks`.
@@ -95,16 +95,16 @@ pub(crate) fn chunk_done(solver: &theta_core::mc::McSolver) {
 /// (`"tree"`), the equity tables of the enumerated engine (`"equities"`), or
 /// reads a saved hand and its tables (`"loading"`). While the value returned
 /// lives, or until [`building_done`], the control of this thread reaches that
-/// work (`theta_core::interrupt`; a Future Game Simulation looks at it too):
+/// work (`theta_preflop::interrupt`; a Future Game Simulation looks at it too):
 /// its phases are reported as progress `{"phase", "status", "building": true}`
 /// (with the counters of a sampling at 0), and a cancel ends the operation
-/// with the error [`theta_core::interrupt::STOPPED`], since there is no result
+/// with the error [`theta_preflop::interrupt::STOPPED`], since there is no result
 /// yet to return.
 pub(crate) fn building() -> Building {
     let Some(control) = current() else { return Building(None) };
     let started = std::time::Instant::now();
     let progress = control.progress.clone();
-    let phase: Option<theta_core::interrupt::PhaseFn> = progress.map(|progress| {
+    let phase: Option<theta_preflop::interrupt::PhaseFn> = progress.map(|progress| {
         Arc::new(move |name: &'static str| {
             let status = match name {
                 "tree" => "Building the tree",
@@ -117,10 +117,10 @@ pub(crate) fn building() -> Building {
                 "phase": name, "status": status, "building": true, "deals": 0, "total": 0, "fraction": 0.0,
                 "elapsed_ms": started.elapsed().as_millis() as u64, "deals_per_second": 0.0, "done": false, "cancelled": false,
             }));
-        }) as theta_core::interrupt::PhaseFn
+        }) as theta_preflop::interrupt::PhaseFn
     });
-    let watch = theta_core::interrupt::Watch { stop: control.cancel.clone(), phase };
-    Building(Some(theta_core::interrupt::set(Some(watch))))
+    let watch = theta_preflop::interrupt::Watch { stop: control.cancel.clone(), phase };
+    Building(Some(theta_preflop::interrupt::set(Some(watch))))
 }
 
 /// [`building`] for the making of the result of an operation that calculated
@@ -129,17 +129,17 @@ pub(crate) fn building() -> Building {
 pub(crate) fn results() -> Building {
     let watch = building();
     // A cancel that came before is found by the first check of the work itself.
-    let _ = theta_core::interrupt::phase("results");
+    let _ = theta_preflop::interrupt::phase("results");
     watch
 }
 
 /// Holds the watch that was there before [`building`], and puts it back.
-pub(crate) struct Building(Option<Option<theta_core::interrupt::Watch>>);
+pub(crate) struct Building(Option<Option<theta_preflop::interrupt::Watch>>);
 
 impl Drop for Building {
     fn drop(&mut self) {
         if let Some(before) = self.0.take() {
-            theta_core::interrupt::set(before);
+            theta_preflop::interrupt::set(before);
         }
     }
 }
@@ -147,13 +147,13 @@ impl Drop for Building {
 /// The building is over and something can be shown from here on: a cancel
 /// now stops the sampling, which returns what it has.
 pub(crate) fn building_done() {
-    theta_core::interrupt::set(None);
+    theta_preflop::interrupt::set(None);
 }
 
-/// A [`theta_core::mc::Progress`] as the progress function receives it.
+/// A [`theta_preflop::mc::Progress`] as the progress function receives it.
 /// `phase` is `"tree"` for the sampling of the whole tree and `"branch"`
 /// for that below one decision (`solve_branch`).
-pub(crate) fn progress_json(p: &theta_core::mc::Progress, phase: &str) -> Value {
+pub(crate) fn progress_json(p: &theta_preflop::mc::Progress, phase: &str) -> Value {
     json!({
         "phase": phase,
         "deals": p.deals,

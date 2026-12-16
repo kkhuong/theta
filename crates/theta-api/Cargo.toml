@@ -5,24 +5,24 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-theta-core = { path = "../theta-core" }
+theta-preflop = { path = "../theta-preflop" }
 theta-save = { path = "../theta-save" }
 theta-script = { path = "../theta-script" }
 theta-library = { path = "../theta-library" }
 # Heads-up postflop: through theta-upi's Pio command interpreter only (src/postflop/engine.rs).
 theta-upi = { path = "../theta-upi" }
-# The same theta-postflop theta-upi uses; named here for its `gpu` feature (src/postflop/engine.rs).
+# The same theta-postflop theta-upi uses; named here for its `gpu` feature (src/postflop/engine.rs) and as
+# the flop solver of equity realization (src/nash/realize.rs: theta-preflop `realize` + theta-postflop `realize`)
+# and its 3-player mode (`multiway`: postflop_solve_multiway, src/postflop/multiway.rs).
 theta-postflop = { path = "../theta-postflop" }
-# Multiway (3-4 player) exact postflop: theta_multiway::solve(JSON), as postflop_solve_multiway.
-theta-multiway = { path = "../theta-multiway" }
-# Equity realization from exact postflop solves: nash with postflop {"type": "realization"}.
-theta-realize = { path = "../theta-realize" }
+# The CPU time of the process in postflop_solve_multiway's log (src/postflop/multiway.rs).
+theta-runtime = { path = "../theta-runtime" }
 serde = { version = "1", features = ["derive"] }
 # preserve_order: schemas and results keep the order they are written in.
 serde_json = { version = "1", features = ["preserve_order"] }
 # The archive of hand histories (HRC writes deflated text files); theta-save already depends on it.
 rayon = "1"
-# Pinned as in theta-core (jmath): the same results on every platform.
+# Pinned as in theta-preflop (jmath): the same results on every platform.
 libm = "=0.2.16"
 # The solve cache's keys (src/cache.rs).
 sha2 = "0.10"

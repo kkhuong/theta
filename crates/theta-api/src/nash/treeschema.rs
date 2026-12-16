@@ -184,7 +184,7 @@ mod tests {
     }
 }
 
-/// `postflop: {"type": "leafnet"}`: learned flop values (theta-realize's leaf net).
+/// `postflop: {"type": "leafnet"}`: learned flop values (theta-preflop `realize::leafnet`).
 fn leafnet_schema() -> Value {
     json!({
         "type": "object", "additionalProperties": false, "required": ["type"], "title": "Leaf net (learned flop values, experimental)",
@@ -202,7 +202,7 @@ fn leafnet_schema() -> Value {
     })
 }
 
-/// `postflop: {"type": "realization"}`: exact postflop values at the flop (theta-realize).
+/// `postflop: {"type": "realization"}`: exact postflop values at the flop (theta-preflop `realize`).
 fn realization_schema() -> Value {
     json!({
         "type": "object", "additionalProperties": false, "required": ["type"], "title": "Realization (exact postflop)",

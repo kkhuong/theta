@@ -5,10 +5,10 @@
 //! - `settings.json`: the hand's settings as the save file has them;
 //! - `equity.json` (not for chip EV): the unit of the EVs, which is percent
 //!   of the table's equity before the hand (in fixed mode, see
-//!   [`theta_core::compat`], percent of the regular prizes when that is the
+//!   [`theta_preflop::compat`], percent of the regular prizes when that is the
 //!   display asked for), the factors that turn it into prize money and
 //!   percent of the regular prizes, each player's equity before the hand
-//!   and the bubble factors ([`theta_core::bubble`]);
+//!   and the bubble factors ([`theta_preflop::bubble`]);
 //! - `nodes/N.json` per exported decision: player, street, the actions that
 //!   lead to it, its actions (with the number of the exported node each
 //!   leads to) and per hand the weight with which the player gets here,
@@ -32,14 +32,14 @@
 use crate::jfmt::{double_to_string, float_to_string, Gson};
 use crate::structure::stream_sum;
 use crate::units::position_names;
-use theta_core::betting::{Action, ActionKind, HandSetup};
-use theta_core::cards::{cards_to_string, CardSet};
-use theta_core::compat;
-use theta_core::hands::{class_name, combos, NUM_CLASSES, NUM_COMBOS};
-use theta_core::jmath;
-use theta_core::mc::McSolver;
-use theta_core::nash::{EquityModel, Solver};
-use theta_core::range::{format_range, fraction, Range};
+use theta_preflop::betting::{Action, ActionKind, HandSetup};
+use theta_preflop::cards::{cards_to_string, CardSet};
+use theta_preflop::compat;
+use theta_preflop::hands::{class_name, combos, NUM_CLASSES, NUM_COMBOS};
+use theta_preflop::jmath;
+use theta_preflop::mc::McSolver;
+use theta_preflop::nash::{EquityModel, Solver};
+use theta_preflop::range::{format_range, fraction, Range};
 
 /// The bucket of every combo on a street's board for a player (-1: none).
 pub type BucketsOf<'a> = dyn FnMut(usize, usize) -> Result<Vec<i32>, String> + 'a;
@@ -531,7 +531,7 @@ fn equity_document(hand: &Hand, factor: f64) -> Result<Option<Gson>, String> {
         ),
         member("preHandEquity", Gson::Arr(hand.pre_hand[..n].iter().map(|&x| rounded(x * factor, 100000.0)).collect())),
     ];
-    let bubble = theta_core::bubble::bubble_factors(tree.setup(), tree.model())?;
+    let bubble = theta_preflop::bubble::bubble_factors(tree.setup(), tree.model())?;
     let rows = bubble.iter().map(|row| Gson::Arr(row.iter().map(|&x| Gson::Double(jmath::round(1000.0 * x) as f64 / 1000.0)).collect()));
     out.push(member("bubbleFactors", Gson::Arr(rows.collect())));
     Ok(Some(Gson::Obj(out)))
@@ -558,7 +558,7 @@ pub fn files(hand: &Hand, nodes: &[usize], pretty: bool, buckets: &mut BucketsOf
                 if street > 0 && hand.boards.len() <= street {
                     return Err(format!(
                         "decision {} is on the {} and needs board cards up to that street (board)",
-                        theta_core::betting::format_path(hand.tree.path(node)),
+                        theta_preflop::betting::format_path(hand.tree.path(node)),
                         ["preflop", "flop", "turn", "river"][street.min(3)]
                     ));
                 }

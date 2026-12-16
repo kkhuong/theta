@@ -2,7 +2,7 @@
 //! accepts such a lock but fails when it shows the node). Such a decision keeps a strategy per
 //! bucket of the card abstraction; a lock is per bucket (`buckets`), by hand class with the
 //! stand-in abstraction whose buckets are the classes, `"current"`, or a range mapped onto the
-//! buckets through a board (`theta_core::mc::boardlock`).
+//! buckets through a board (`theta_preflop::mc::boardlock`).
 
 use theta_api::call;
 use serde_json::{json, Value};
@@ -54,7 +54,7 @@ fn a_lock_by_class_holds_through_sampling_and_unlock_restores_it() {
     .unwrap()
     .json;
     assert_eq!(decisions(&locked)[FLOP]["street"], 1);
-    let wanted: Vec<f64> = theta_core::range::parse_range(range).unwrap().iter().map(|&x| f64::from(x)).collect();
+    let wanted: Vec<f64> = theta_preflop::range::parse_range(range).unwrap().iter().map(|&x| f64::from(x)).collect();
     // The strategy shown is what was locked, after 6000 more deals.
     assert_eq!(strategy(&locked, FLOP, 1), wanted);
     let fold: Vec<f64> = strategy(&locked, FLOP, 0);
@@ -97,7 +97,7 @@ fn a_lock_by_class_holds_through_sampling_and_unlock_restores_it() {
     })))
     .unwrap()
     .json;
-    let aces_kings: Vec<f64> = theta_core::range::parse_range("AA, KK").unwrap().iter().map(|&x| f64::from(x)).collect();
+    let aces_kings: Vec<f64> = theta_preflop::range::parse_range("AA, KK").unwrap().iter().map(|&x| f64::from(x)).collect();
     assert_eq!(strategy(&set, FLOP, 1), aces_kings);
 }
 
@@ -111,7 +111,7 @@ fn locks_after_the_flop_are_saved_and_loaded() {
     })))
     .unwrap()
     .json;
-    let wanted: Vec<f64> = theta_core::range::parse_range(range).unwrap().iter().map(|&x| f64::from(x)).collect();
+    let wanted: Vec<f64> = theta_preflop::range::parse_range(range).unwrap().iter().map(|&x| f64::from(x)).collect();
     // The file holds the lock records.
     let raw = call("load", &json!({"path": path, "raw": true})).unwrap().json;
     let locks: Vec<&Value> =
@@ -147,17 +147,17 @@ fn a_range_is_mapped_onto_the_buckets_through_a_board() {
     let shown = strategy(&locked, FLOP, 1);
     assert_eq!(shown.len(), 1024);
     // What the lock should be: the mean of the combos of the board in each bucket, the current frequency elsewhere.
-    let combos = theta_core::hands::combos();
+    let combos = theta_preflop::hands::combos();
     let weights: Vec<f64> = (0..1326)
         .map(|c| {
-            let name = theta_core::cards::cards_to_string(combos.cards[c]);
-            let class = theta_core::range::parse_range("AA, KK, 72o:0.5").unwrap()[combos.class[c] as usize] as f64;
+            let name = theta_preflop::cards::cards_to_string(combos.cards[c]);
+            let class = theta_preflop::range::parse_range("AA, KK, 72o:0.5").unwrap()[combos.class[c] as usize] as f64;
             class + if name == "Ah5h" { 1.0 } else { 0.0 }
         })
         .collect();
     // The buckets of the board, from a solver of the same hand.
     let solver_buckets = board_buckets_of(&base, board);
-    let (expected, reached) = theta_core::mc::boardlock::frequencies_on_board(&solver_buckets, &weights, &strategy(&before, FLOP, 1));
+    let (expected, reached) = theta_preflop::mc::boardlock::frequencies_on_board(&solver_buckets, &weights, &strategy(&before, FLOP, 1));
     assert!(reached > 50, "{reached}");
     for (b, (s, e)) in shown.iter().zip(&expected).enumerate() {
         assert!((s - e).abs() < 1e-12, "bucket {b}: {s} vs {e}");
@@ -180,12 +180,12 @@ fn board_buckets_of(base: &Value, board: &str) -> Vec<Option<usize>> {
     let raw = call("load", &json!({"path": path, "raw": true})).unwrap().json;
     let _ = std::fs::remove_file(&path);
     let list = &raw["settings"]["engine"]["configuration"]["abstractions"];
-    let registry = theta_core::abstraction::Registry::global();
+    let registry = theta_preflop::abstraction::Registry::global();
     let chosen: Vec<_> = (1..=3).map(|s| registry.require(list[s]["id"].as_str().unwrap()).unwrap()).collect();
     let set = registry.set(chosen[0], chosen[1], chosen[2]).unwrap();
-    let streets = theta_core::cards::Board::parse(board).unwrap().streets;
+    let streets = theta_preflop::cards::Board::parse(board).unwrap().streets;
     let buckets = set.combo_buckets(1, &streets[..=1], 0).unwrap().unwrap();
-    let combos = theta_core::hands::combos();
+    let combos = theta_preflop::hands::combos();
     (0..1326).map(|c| (combos.cards[c] & streets[1] == 0 && buckets[c] >= 0).then(|| buckets[c] as usize)).collect()
 }
 

@@ -1040,7 +1040,7 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
- "theta-core",
+ "theta-preflop",
  "theta-library",
  "theta-save",
  "theta-script",
@@ -1049,7 +1049,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "theta-core"
+name = "theta-preflop"
 version = "0.1.0"
 dependencies = [
  "brotli-decompressor",
@@ -1063,7 +1063,7 @@ name = "theta-library"
 version = "0.1.0"
 dependencies = [
  "serde_json",
- "theta-core",
+ "theta-preflop",
 ]
 
 [[package]]
@@ -1078,7 +1078,7 @@ name = "theta-save"
 version = "0.1.0"
 dependencies = [
  "serde_json",
- "theta-core",
+ "theta-preflop",
  "zip",
 ]
 
@@ -1087,7 +1087,7 @@ name = "theta-script"
 version = "0.1.0"
 dependencies = [
  "rquickjs",
- "theta-core",
+ "theta-preflop",
 ]
 
 [[package]]

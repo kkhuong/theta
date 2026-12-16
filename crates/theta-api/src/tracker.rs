@@ -4,7 +4,7 @@
 //! hands. `crates/theta-tracker` runs the query against PostgreSQL.
 
 use crate::Output;
-use theta_core::history::tracker::{self, Filter, Hem2Row, Pt4Row};
+use theta_preflop::history::tracker::{self, Filter, Hem2Row, Pt4Row};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -124,7 +124,7 @@ pub fn run(a: Args) -> Result<Output, String> {
     });
     let range = match &a.range {
         None => None,
-        Some(text) => Some(theta_core::range::parse_range(text).ok_or("range: not a valid range")?),
+        Some(text) => Some(theta_preflop::range::parse_range(text).ok_or("range: not a valid range")?),
     };
     let filter = Filter {
         since: a.since.as_deref().map(|s| day(s, "since")).transpose()?,

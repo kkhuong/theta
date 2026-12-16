@@ -1,7 +1,7 @@
 //! Structures and number formats with HRC's bugs fixed (`compat::Fixed`), next to HRC mode.
 //! The tests take turns ([`mode`]) because the setting is process-wide.
 
-use theta_core::compat::{self, Compat};
+use theta_preflop::compat::{self, Compat};
 use theta_library::jfmt::DecimalFormat;
 use theta_library::structure::{sanitize_name, StructureEditor, StructureFolder, TournamentStructure};
 use serde_json::json;

@@ -1,7 +1,7 @@
 //! Refactor phase 1 gate: theta-cards' evaluator against every evaluator theta had before (docs/REFACTOR_2026-12.md).
 //! The old evaluators are frozen copies below, unchanged but for their module wrappers.
 
-/// theta-core `eval.rs` before phase 1 (HRC class `lv`), reading the seven-card table, whose bytes are checked against the old build.
+/// theta-preflop `eval.rs` before phase 1 (HRC class `lv`), reading the seven-card table, whose bytes are checked against the old build.
 #[allow(dead_code, clippy::all)]
 mod old_core {
     use std::primitive::u64;
@@ -373,7 +373,7 @@ mod old_data {
     }
 }
 
-/// theta-core `categories.rs` `hand_value` before phase 1.
+/// theta-preflop `categories.rs` `hand_value` before phase 1.
 #[allow(dead_code, clippy::all)]
 mod old_categories {
     fn rank(c: u8) -> u8 { c / 4 }
@@ -865,12 +865,12 @@ mod old_pio {
 // For every hand (all 2,598,960 five-card, 20,358,520 six-card and 133,784,560 seven-card hands in the
 // exhaustive run; a random sample in the normal suite) theta-cards' evaluator gives a strength. Each old
 // evaluator must agree with it:
-// - theta-core's (seven cards): the same strength, bit for bit (the same code over a table whose bytes are
+// - theta-preflop's (seven cards): the same strength, bit for bit (the same code over a table whose bytes are
 //   checked against the table the old build generated);
 // - theta-postflop's and theta-multiway's (five to seven cards): the same packed value, bit for bit;
 // - Pio's category words of theta-upi's `pio_cats` (five to seven cards): the packed value with the category
 //   moved from bit 20 to bit 24, bit for bit;
-// - theta-data's (seven cards), theta-core's `categories::hand_value` (five to seven cards on one scale) and
+// - theta-data's (seven cards), theta-preflop's `categories::hand_value` (five to seven cards on one scale) and
 //   Pio's category words of theta-upi's `pio_cats` (per number of cards): one value per strength (no two hands
 //   of one strength differ), values strictly increasing with the strength (the same order, ties included),
 //   and the same category.
@@ -881,7 +881,7 @@ mod old_pio {
 use std::sync::atomic::{AtomicUsize, Ordering};
 use theta_cards::eval::{evaluate, evaluate_n, packed, strength_category};
 
-/// SHA-256 of `lookup7card.dat` as theta-core's build script generated it before phase 1 (origin/main e6332ce).
+/// SHA-256 of `lookup7card.dat` as theta-preflop's build script generated it before phase 1 (origin/main e6332ce).
 const OLD_TABLE_SHA256: &str = "98cdcde01f39f77432c3f4dfaba842c31d6592d200218439a01ce77fde381a8e";
 
 const NONE: u64 = u64::MAX;
@@ -991,7 +991,7 @@ impl State {
             let fast = evaluate(set);
             let old = old_core::evaluate(set);
             if fast != s || old != s {
-                self.fail(format!("{cards:?}: evaluate {fast}, evaluate_n {s}, old theta-core {old}"));
+                self.fail(format!("{cards:?}: evaluate {fast}, evaluate_n {s}, old theta-preflop {old}"));
             }
             let mut suits = [0u16; 4];
             for &c in cards {
@@ -1192,7 +1192,7 @@ fn speed_of_each_evaluator() {
         };
         if n == 7 {
             time("theta-cards evaluate (CardSet)", &|s, _| evaluate(s) as u64);
-            time("old theta-core evaluate (CardSet)", &|s, _| old_core::evaluate(s) as u64);
+            time("old theta-preflop evaluate (CardSet)", &|s, _| old_core::evaluate(s) as u64);
             time("old theta-data Evaluator (suit masks)", &|_, c| {
                 let mut suits = [0u16; 4];
                 for &x in c {

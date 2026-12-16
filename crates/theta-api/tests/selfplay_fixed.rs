@@ -3,8 +3,8 @@
 //! balance: what every player put in adds up to the pot, the pots of the showdown are the
 //! pots of the summary, and what is collected is the pot less the rake.
 
-use theta_core::compat::{self, Compat};
-use theta_core::history::{self, Event};
+use theta_preflop::compat::{self, Compat};
+use theta_preflop::history::{self, Event};
 use serde_json::json;
 use std::collections::HashMap;
 use std::path::PathBuf;

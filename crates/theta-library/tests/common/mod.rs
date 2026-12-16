@@ -2,8 +2,8 @@
 //! same JSON in, the same JSON out. Used by the fixture test and by the
 //! `lib_cases` example, which `re/harness/compare_lib.py` runs next to HRC.
 
-use theta_core::betting::HandSetup;
-use theta_core::nash::{AlgorithmKind, Bounty, EquityModel, NodeKind, Solver};
+use theta_preflop::betting::HandSetup;
+use theta_preflop::nash::{AlgorithmKind, Bounty, EquityModel, NodeKind, Solver};
 use theta_library::export::{self, RangeEv};
 use theta_library::jfmt::{self, DecimalFormat};
 use theta_library::ranges::{self, SavedRange};

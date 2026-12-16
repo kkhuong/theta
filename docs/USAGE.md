@@ -141,10 +141,10 @@ Every solver (preflop, Monte Carlo, postflop) values the end of a hand with the 
 | ICM | `{"model": "icm", "payouts": [50, 30, 20]}` | one table, final tables, sit and gos |
 | MTT ICM | `{"model": "mtt_icm", "payouts": [...], "other_stacks": [...]}` | one table of a bigger field |
 | FGS | `{"model": "fgs", "payouts": [...], "depth": 2}` | ICM after simulating the next hands (blinds moving) |
-| Continuation | `{"model": "continuation", "payouts": [...]}`, optional `"players"` (2-4, default the table's players, at most 3), `"steps"` (grid, default 60), `"max_active"` (2 default, or 3) | the last 2-4 players of a tournament: the stacks are valued by solving the rest of the tournament (push/fold at these blinds, value iteration over a grid of stacks, `theta_core::continuation`) instead of the ICM formula; ICM with more players left. Experiment E1 (`results/experiments_2026-12-14.md`): better than ICM and FGS when evaluated in that model. The table is solved when the hand is (seconds for 3 players) and kept for the process |
+| Continuation | `{"model": "continuation", "payouts": [...]}`, optional `"players"` (2-4, default the table's players, at most 3), `"steps"` (grid, default 60), `"max_active"` (2 default, or 3) | the last 2-4 players of a tournament: the stacks are valued by solving the rest of the tournament (push/fold at these blinds, value iteration over a grid of stacks, `theta_preflop::continuation`) instead of the ICM formula; ICM with more players left. Experiment E1 (`results/experiments_2026-12-14.md`): better than ICM and FGS when evaluated in that model. The table is solved when the hand is (seconds for 3 players) and kept for the process |
 | Knockout bounty | add `"bounty": {"type": "knockout", "amount": 5}` | flat bounties |
 | Progressive knockout | add `"bounty": {"type": "progressive", "bounties": [...], "factor": 0.5}` (factor defaults to 0.5) | PKOs: half paid, half added to the winner's bounty |
-| Satellite | `{"model": "satellite", "seats": N, "seat_value": X, "extra": [bubble cash...]}`: ICM with flat payouts (`theta_core::satellite::payouts`); with `other_stacks` (and `other_bounty`) the whole field as `mtt_icm`; `bounty` as above | satellites |
+| Satellite | `{"model": "satellite", "seats": N, "seat_value": X, "extra": [bubble cash...]}`: ICM with flat payouts (`theta_preflop::satellite::payouts`); with `other_stacks` (and `other_bounty`) the whole field as `mtt_icm`; `bounty` as above | satellites |
 | Milestone satellite | `{"model": "satellite", "seats": N, "seat_value": X, "extra": [...], "milestone": {"target": chips}}`: a stack that reaches the target (in chips) wins a seat at once and leaves; the remaining seats go to the others under ICM. One table only for now (no `other_stacks` or `bounty`); saved hands store it in theta's own format, which HRC cannot open | a seat for reaching a chip target |
 
 CLI: `--icm 50,30,20`, `--satellite SEATS,SEAT_VALUE[,EXTRA...]` (e.g. `theta nash --stacks 1500,1200,490 --blinds 100,50 --satellite 2,100,10`), `--bounty 5`, `--pko 10,20,5 --pko-factor 0.5`, `--mtt-others ...`, `--fgs 2`, `--fgs-next-level depth,bb,sb[,ante]`, `--moving-button`; see `theta nash --help`.
@@ -209,7 +209,7 @@ with a tree script too (its postflop functions are then not used).
     #   {"flops":8,"rounds":6,"average":true,"smooth":0.5,"max_spots":8,"round_iterations":30000000}
 
 **Learned flop values** (`postflop: {"type": "leafnet"}`, CLI `--postflop leafnet`; experimental, opt-in): the same
-rounds, with every heads-up end valued by theta's leaf net (a small neural net trained on theta-realize's own exact
+rounds, with every heads-up end valued by theta's leaf net (a small neural net trained on realization's own exact
 single-flop solves of random spots; [reference](reference/leafnet.md)) instead of solves: instant, so every heads-up
 end is valued every round; settings `rounds`, `round_iterations`, `average`, `cache_dir`; `THETA_LEAFNET=file.tdat`
 uses another net. Against Octopi at 20bb 8-max (results/leafnet_2026-12-14/README.md): mean gap 2.33 points per action
@@ -243,7 +243,7 @@ stays opt-in; the net was trained on only 204 spots this night (more are being g
   by stack-to-pot ratio). Chip EV is exact; with ICM or bounties the pot share is applied in the model's units.
 - Cost: one exact solve per flop per solved end, about 8-13 s per flop at 20bb on the M3 Pro (two flops at a time, about 0.7 GB each,
   each on every core): 8 ends x 8 flops is about 18 minutes per round; the check-down sampling itself is fast
-  (50M deals in about 30 s). Results: `results/realize_2026-12-14`. Details: `crates/theta-realize/README.md`.
+  (50M deals in about 30 s). Results: `results/realize_2026-12-14`. Details: `crates/theta-preflop/README.md`, "Equity realization".
 
 Reference: [solver reference](reference/solver.md), "Monte Carlo engine" and "Card abstractions".
 
@@ -294,7 +294,7 @@ when to stop. The result has a `handle`: the solved tree stays in memory (server
   `fgs`, `satellite`, each with `bounty` (`knockout`, `progressive`). `table` gives the stacks: `stacks` (OOP's and
   IP's chips behind, default `stack` each), `other_stacks` (players not in the hand; they keep their stacks), and
   `big_blind` / `small_blind` / `ante` for FGS. Seat order for a progressive bounty's `bounties`: OOP, IP, others.
-  Every terminal's end state is valued once by theta-core (the same valuation as preflop) and the engine solves the
+  Every terminal's end state is valued once by theta-preflop (the same valuation as preflop) and the engine solves the
   general-sum game; values are then in payout units (`units: "payouts"`), and `gain` gives each player's
   best-response gain. Assumption: each of the two players starts the hand with its chips behind plus half the pot.
 
@@ -311,7 +311,7 @@ when to stop. The result has a `handle`: the solved tree stays in memory (server
   (small pots in bb, e.g. 75% of a pot of 10) it builds the tree in hundredths of a chip, so the bet is 7.50 and its
   token `b7.50`.
 - **Rake and live caps:** `rake: {fraction, cap, type}` (a postflop pot is always raked, fold or showdown),
-  `caps: {max_bet, max_bet_total, max_raises_per_street, bet_increment, min_bet}` (theta-core's semantics: sizes above
+  `caps: {max_bet, max_bet_total, max_raises_per_street, bet_increment, min_bet}` (theta-preflop's semantics: sizes above
   a cap become the cap, all-in only within it) and `cash: "wa-1-3"` / `"wa-3-5-10"` as in section 7.
 
 - **Bunching** (`bunching`): the cards of the players who folded before the flop are not random (folded hands are
@@ -382,7 +382,7 @@ at the node, before and after):
   frequency there (the lock chips of the GUI), and `trust` when "trust the read" is on.
 
 **Exploit tools** (theta's kernel only; ideas from GTOpen, reimplemented; operations in
-`crates/theta-api/src/postflop/exploit.rs`, engine in `crates/theta-postflop/src/rnr.rs`, `rnr_walk.rs`, `why.rs`):
+`crates/theta-api/src/postflop/exploit.rs`, engine in `crates/theta-postflop/src/exploit.rs`, `rnr.rs`, `rnr_walk.rs`, `why.rs`):
 
     theta --json call postflop_exploit '{"handle":"pf1","line":"check"}'           # best response at a decision
     theta --json call postflop_trust '{"handle":"pf1","trust":0.7}'                # trust the read at 70%
@@ -436,7 +436,7 @@ at the node, before and after):
   rank) / weak kicker, pocket pair below top pair, middle pair, weak pair, ace high, king high, nothing) and its
   draws on the flop and turn (flush draw, nut flush draw, open-ended = 2+ ranks complete a straight, gutshot, combo
   draw = flush + straight draw, backdoor flush on the flop, overcards); with `range`, the range's breakdown (combos,
-  share) by category, draw and coarse group. The categoriser is theta-core's `categories` (checked by brute force:
+  share) by category, draw and coarse group. The categoriser is theta-preflop's `categories` (checked by brute force:
   every next card dealt).
 - `postflop_study`: at a node, for both players: the equity graph (`curve`: every combo sorted by equity, with `x` the
   share of the range up to its middle, its equity, EV, class, category and draws), equity buckets (`buckets`
@@ -601,11 +601,12 @@ GPU solve re-solves on the CPU. Same results as the CPU to float noise (tests `c
 
 ## 10. Multiway postflop solving
 
-Exact-cards postflop solving for 3-way pots (2-way and 4-way work too; 4-way ICM only with small ranges): crate
-`theta-multiway` ([its README](../crates/theta-multiway/README.md) has the full schema, algorithm and limits). No card
+Exact-cards postflop solving for 3-way pots (2-way and 4-way work too; 4-way ICM only with small ranges): the postflop
+engine's 3-player mode, `theta_postflop::multiway` ([reference/multiway.md](reference/multiway.md) has the full
+schema, algorithm and limits; it was the crate theta-multiway until refactor phase 2). No card
 abstraction: every combo is its own hand and card removal between all players (folded ones included) is exact.
 Unequal stacks with side pots, rake, live bet caps, node locks, and every payout model of section 6 (ChipEV, ICM, MTT
-ICM, FGS, knockout and progressive bounties) through theta-core's hand-end valuation. Algorithm: Discounted CFR over
+ICM, FGS, knockout and progressive bounties) through theta-preflop's hand-end valuation. Algorithm: Discounted CFR over
 vectors of hands (as the heads-up engine), with an exact three-way showdown evaluation; external-sampling MCCFR is
 available for comparison (`"algorithm": "mccfr"`).
 
@@ -614,7 +615,7 @@ Operation `postflop_solve_multiway` takes that JSON (plus `cash`, a preset that 
 
     theta --json call postflop_solve_multiway @spot.json
     theta --json call postflop_solve_multiway '{"board":"Kc Qd 7h 4s 2c","pot":30,"players":[{"name":"A","stack":40,"range":"KK,QQ,AK,65s"},{"name":"B","stack":100,"range":"AA,KK,AK,KQ"},{"name":"C","stack":70,"range":"QQ,TT,AQ,KJ"}],"bets":{"bet":[50],"raise":[],"allin":true},"estimate_only":true}'
-    cargo run --release -p theta-multiway --example solve -- spot.json        # the crate's own runner
+    cargo run --release -p theta-api --example multiway_bench_eval -- spot.json   # times the showdown evaluators
 
 `bunching` takes section 9's forms (e.g. `{"default":"8max","in_pot":["CO","BTN","BB"],"depth_bb":100}`); multiway
 always uses the marginal model (each live hand weighted by the folded players' card removal; the interactions between
@@ -1022,7 +1023,7 @@ Reference: [agents.md](agents.md) and [server and GUI](reference/server-and-gui.
 ## 15. Speed: threads and memory
 
 **One thread setting.** Every parallel part of theta takes its thread count from one place
-(`theta_core::resources`): the enumerated and Monte Carlo preflop solvers, end valuation, FGS, DE-ICM, hand reviews,
+(`theta_preflop::resources`): the enumerated and Monte Carlo preflop solvers, end valuation, FGS, DE-ICM, hand reviews,
 hand histories and line statistics, the heads-up postflop kernels, theta-upi and the multiway solver.
 
 | Setting | Where | Meaning |
@@ -1037,7 +1038,7 @@ from a shared counter, so performance and efficiency cores both stay busy until 
 **One memory setting.** `memory_mb` (`postflop_solve`, Monte Carlo `nash`), `memory_limit_mb`
 (`postflop_solve_multiway`), `--memory-mb` (CLI `nash`, `postflop solve`): refuse a solve whose predicted memory is
 above this many MB, before anything is allocated, with the estimate in the message. Default: `THETA_MEMORY_MB`
-(environment), else half the memory available when the solve starts (`theta_core::sysinfo::available_memory`, which
+(environment), else half the memory available when the solve starts (`theta_preflop::sysinfo::available_memory`, which
 counts container limits on Linux).
 
     THETA_THREADS=5 THETA_MEMORY_MB=4000 theta nash ... --engine mc --iterations 100000000
@@ -1208,7 +1209,7 @@ GUI). A hit returns the stored result with `"cached": true` and `"cache": {"key"
   (other data, another format) or damaged (checksum) is rebuilt by the next process that needs it. `THETA_TABLE_CACHE=off`
   keeps the tables in each process's own memory as before; `THETA_TABLE_CACHE_DIR` puts the files elsewhere. The
   solve cache's limit, `theta cache stats` and `theta cache clear` do not count or remove them; deleting the folder is
-  safe at any time. The numbers are the same bits either way. Code: `crates/theta-core/src/native/mapped.rs`;
+  safe at any time. The numbers are the same bits either way. Code: `crates/theta-preflop/src/native/mapped.rs`;
   details in [the solver reference](reference/solver.md#preflop-tables-shared-between-processes).
 
 ## 16. Versions and updates
@@ -1223,7 +1224,7 @@ Reference: [updates](reference/updates.md).
 
 | Message | Fix |
 |---|---|
-| `3wh.tdat or 3wh.dat not found (looked in ...)` | only in a slim build (`--no-default-features`): set `THETA_DATA_DIR` to `crates/theta-core/data` of your checkout. Normal builds carry the data inside the program |
+| `3wh.tdat or 3wh.dat not found (looked in ...)` | only in a slim build (`--no-default-features`): set `THETA_DATA_DIR` to `crates/theta-preflop/data` of your checkout. Normal builds carry the data inside the program |
 | `invalid arguments: missing field ...` | check the operation in [operations.md](operations.md) |
 | `unknown operation` | `theta ops` lists the names |
 | a decision path is in `selection.missing` | use the action labels exactly as a result prints them |

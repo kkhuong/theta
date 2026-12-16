@@ -71,7 +71,7 @@ fn viewer_save() {
 
 /// The options of `nash`: a new branch, sampling below a node, a target for
 /// the indicator, a viewer save. (That they do what HRC does is checked in
-/// `theta-core/tests/mc_fixtures.rs`.)
+/// `theta-preflop/tests/mc_fixtures.rs`.)
 #[test]
 fn branch_options() {
     let dir = std::env::temp_dir().join(format!("pie-branch-{}", std::process::id()));

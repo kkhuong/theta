@@ -145,7 +145,7 @@ fn put_f32s(out: &mut Vec<u8>, values: &[f32]) {
 fn strategy_rows(record: &DecisionData, actions: usize) -> (Option<Vec<f64>>, Vec<Vec<f64>>) {
     let values: Vec<f64> = record.values.iter().map(|&v| f64::from(v)).collect();
     let rows = (0..record.buckets)
-        .map(|b| theta_core::mc::average_of(record.kind, actions, &values, b).unwrap_or_else(|| vec![1.0 / actions as f64; actions]))
+        .map(|b| theta_preflop::mc::average_of(record.kind, actions, &values, b).unwrap_or_else(|| vec![1.0 / actions as f64; actions]))
         .collect();
     // Node-level sums: kinds 25, 27, 31 and 63 keep them right after the update count.
     let node = match record.kind {
@@ -205,7 +205,7 @@ fn node_record(node: &SavedNode, precision: Precision, out: &mut Vec<u8>) {
                 }
             };
             let actions = children.len();
-            let known = theta_core::mc::buckets_of(d.kind, actions, d.values.len()) == Some(d.buckets);
+            let known = theta_preflop::mc::buckets_of(d.kind, actions, d.values.len()) == Some(d.buckets);
             if precision == Precision::Strategy16 && known && actions > 0 {
                 let (node_row, rows) = strategy_rows(d, actions);
                 put(out, STRATEGY16);
@@ -361,7 +361,7 @@ impl Save {
     /// Writes the hand as a `.theta` file. Chunks are compressed in parallel.
     pub fn write_theta<W: Write + Seek>(&self, mut writer: W, options: Options) -> Result<(), String> {
         use rayon::prelude::*;
-        theta_core::interrupt::check()?;
+        theta_preflop::interrupt::check()?;
         // Records, grouped into chunks of consecutive nodes.
         let mut groups: Vec<(usize, usize)> = Vec::new();
         let mut size = 0usize;
@@ -446,7 +446,7 @@ impl Save {
         let failed = |e: std::io::Error| format!("the file ends early: {e}");
         let mut stored = Vec::with_capacity(index.chunks.len());
         for &(offset, len, _) in &index.chunks {
-            theta_core::interrupt::check()?;
+            theta_preflop::interrupt::check()?;
             let mut bytes = vec![0u8; len as usize];
             reader.seek(SeekFrom::Start(offset)).map_err(failed)?;
             reader.read_exact(&mut bytes).map_err(failed)?;
@@ -497,7 +497,7 @@ pub struct Index {
 impl Index {
     /// Reads the header and the directory.
     pub fn read<R: Read + Seek>(reader: &mut R) -> Result<Index, String> {
-        theta_core::interrupt::phase("loading")?;
+        theta_preflop::interrupt::phase("loading")?;
         let failed = |e: std::io::Error| format!("the file ends early: {e}");
         let mut header = [0u8; HEADER as usize];
         reader.seek(SeekFrom::Start(0)).map_err(failed)?;

@@ -8,13 +8,13 @@
 //! A human size that is not in the blueprint is mapped to the nearest one (log of the raise-to
 //! ratio); theta's own raises are scaled back to the table (`translate`).
 
-use super::matrix::{MGame, Matrix};
+use theta_preflop::play_matrix::{MGame, Matrix};
 use super::rules::{Move, Structure, Table};
 use super::tree::{self, StreetTree};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
-use theta_core::hands::{class_of_cards, NUM_CLASSES};
+use theta_preflop::hands::{class_of_cards, NUM_CLASSES};
 
 /// The out-of-position player's lost share of its equity when the flop comes (deep stacks).
 pub const PREFLOP_DISCOUNT: f64 = 0.10;
@@ -67,7 +67,7 @@ fn build(s: &Structure) -> (Table, StreetTree, MGame) {
     let mut e = vec![0.0f32; n * n];
     for h in 0..n {
         for v in 0..n {
-            let m = theta_core::preflop::matchup(h, v);
+            let m = theta_preflop::preflop::matchup(h, v);
             w[h * n + v] = m.frequency() as f32;
             e[h * n + v] = m.equity().unwrap_or(0.5) as f32;
         }
@@ -232,12 +232,5 @@ pub fn translate(b: &Blueprint, node: usize, mv: Move, t: &Table) -> Move {
             }
         }
         m => m,
-    }
-}
-
-impl MGame {
-    /// Set a decision's average strategy (a stored blueprint).
-    pub fn set_average(&mut self, i: usize, s: &[f32]) {
-        self.ssum_mut(i).copy_from_slice(s);
     }
 }

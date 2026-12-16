@@ -1,5 +1,5 @@
 //! theta's cache directory, shared by the solve cache (theta-api) and the preflop table cache
-//! (theta-core `native::mapped`).
+//! (theta-preflop `native::mapped`).
 
 use std::path::PathBuf;
 

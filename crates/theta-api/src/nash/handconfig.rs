@@ -14,11 +14,11 @@
 use super::treeschema::{postflop_schema, variant};
 use super::{tree_schema, NashArgs};
 use crate::Output;
-use theta_core::betting::{ActionKind, AnteType, HandSetup, Position, RakeType, Straddle};
-use theta_core::jmath;
-use theta_core::nash::{Bounty, EquityModel};
-use theta_core::tree::notation::Unit;
-use theta_core::tree::{BasicPostflop, GeneralPostflop, GeneralRules, PostflopCommon, PostflopRules, PostflopSizings, SimpleRules, Sizings, TreeRules};
+use theta_preflop::betting::{ActionKind, AnteType, HandSetup, Position, RakeType, Straddle};
+use theta_preflop::jmath;
+use theta_preflop::nash::{Bounty, EquityModel};
+use theta_preflop::tree::notation::Unit;
+use theta_preflop::tree::{BasicPostflop, GeneralPostflop, GeneralRules, PostflopCommon, PostflopRules, PostflopSizings, SimpleRules, Sizings, TreeRules};
 use theta_library::jfmt::{double_to_string, DecimalFormat};
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
@@ -422,11 +422,11 @@ fn equity_arguments(model: &EquityModel) -> Value {
         EquityModel::MttIcm { payouts, other_stacks, bounty, other_bounty, method } => {
             out.insert("model".into(), json!("mtt_icm"));
             match method {
-                theta_core::mtt_de::MttMethod::Auto => {}
-                theta_core::mtt_de::MttMethod::Hrc => {
+                theta_preflop::mtt_de::MttMethod::Auto => {}
+                theta_preflop::mtt_de::MttMethod::Hrc => {
                     out.insert("method".into(), json!("hrc"));
                 }
-                theta_core::mtt_de::MttMethod::De => {
+                theta_preflop::mtt_de::MttMethod::De => {
                     out.insert("method".into(), json!("de"));
                 }
             }
@@ -634,7 +634,7 @@ pub(crate) fn settings_of(arguments: &Value) -> Result<Value, String> {
     let monte_carlo = a.engine == super::EngineArg::MonteCarlo;
     let (rules, postflop) = if matches!(a.tree, super::TreeArgs::Script { .. }) {
         // Only that a script built the tree is kept (HRC keeps the script's path in memory, not in the file).
-        (TreeRules::Custom(theta_core::tree::custom::Custom::new(std::rc::Rc::new(NoRules))), PostflopRules::Off)
+        (TreeRules::Custom(theta_preflop::tree::custom::Custom::new(std::rc::Rc::new(NoRules))), PostflopRules::Off)
     } else {
         (a.tree.into_rules()?, a.postflop.into_rules()?)
     };
@@ -665,7 +665,7 @@ pub(crate) fn settings_of(arguments: &Value) -> Result<Value, String> {
 /// Stands for a script whose text the settings do not keep.
 struct NoRules;
 
-impl theta_core::tree::custom::CustomRules for NoRules {
+impl theta_preflop::tree::custom::CustomRules for NoRules {
     fn sizings_preflop(&self, _: &Position) -> Vec<i64> {
         Vec::new()
     }

@@ -8,10 +8,10 @@
 //! fails there (a null array) and this returns an error.
 
 use super::Selector;
-use theta_core::betting::{format_path, Action};
-use theta_core::cards::CardSet;
-use theta_core::hands::{combos, NUM_CLASSES, NUM_COMBOS};
-use theta_core::mc::{mask_range, saved_strategy, Subtree};
+use theta_preflop::betting::{format_path, Action};
+use theta_preflop::cards::CardSet;
+use theta_preflop::hands::{combos, NUM_CLASSES, NUM_COMBOS};
+use theta_preflop::mc::{mask_range, saved_strategy, Subtree};
 use theta_save::{Body, Save};
 
 /// A decision of the file: its id, the actions from the start of the hand and its street.
@@ -118,7 +118,7 @@ pub(crate) fn reach_classes(save: &Save, line: &[(usize, usize)], player: usize)
 /// `boards` (`ReachRanges.m1739_a`), as `McSolver::reach_combos` has it for
 /// a complete hand. `own` is the board and ranges of a postflop calculation.
 /// Outside HRC mode every card of the board at the node is removed
-/// ([`theta_core::mc::remove_known_board`]).
+/// ([`theta_preflop::mc::remove_known_board`]).
 pub(crate) fn reach_combos(
     save: &Save,
     line: &[(usize, usize)],
@@ -129,7 +129,7 @@ pub(crate) fn reach_combos(
     buckets: &mut dyn FnMut(usize, usize) -> Result<Vec<i32>, String>,
 ) -> Result<Vec<f64>, String> {
     let range = reach_combos_as_hrc(save, line, node, player, boards, own, buckets)?;
-    Ok(theta_core::mc::remove_known_board(range, decision_of(save, node).0, boards))
+    Ok(theta_preflop::mc::remove_known_board(range, decision_of(save, node).0, boards))
 }
 
 fn reach_combos_as_hrc(

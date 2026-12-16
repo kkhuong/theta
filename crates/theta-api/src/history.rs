@@ -2,9 +2,9 @@
 //! with the arguments for `nash`.
 
 use crate::Output;
-use theta_core::betting::ActionKind;
-use theta_core::hands::class_name;
-use theta_core::history::{self, jdate, jtext, Event, Hand, Site};
+use theta_preflop::betting::ActionKind;
+use theta_preflop::hands::class_name;
+use theta_preflop::history::{self, jdate, jtext, Event, Hand, Site};
 use serde::Deserialize;
 use serde_json::{json, Value};
 

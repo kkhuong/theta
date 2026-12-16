@@ -16,14 +16,14 @@
 //!    model has nothing for plays the equilibrium (evidence `equilibrium`).
 //!
 //! Then the hand is solved with the reads locked (everyone else adapts: the maximal exploit), or
-//! with `trust` below 1 as a restricted Nash response (theta-core `nash::rnr`).
+//! with `trust` below 1 as a restricted Nash response (theta-preflop `nash::rnr`).
 
 use super::{resolve, value};
 use crate::Output;
 use serde_json::{json, Map, Value};
-use theta_core::betting::{Action, ActionKind};
-use theta_core::hands::{class_weight, NUM_CLASSES as N};
-use theta_core::nash::{EquityModel, Hands, NodeKind, Solver};
+use theta_preflop::betting::{Action, ActionKind};
+use theta_preflop::hands::{class_weight, NUM_CLASSES as N};
+use theta_preflop::nash::{EquityModel, Hands, NodeKind, Solver};
 
 const GROUPS: [&str; 4] = ["allin", "raise", "call", "fold"];
 
@@ -612,7 +612,7 @@ mod tests {
 
     #[test]
     fn classify_spots() {
-        use theta_core::betting::Action as A;
+        use theta_preflop::betting::Action as A;
         let act = |player: u8, kind: ActionKind, all_in: bool| A { street: 0, player, kind, amount: 0, all_in };
         assert_eq!(classify(&[], 0), "rfi");
         assert_eq!(classify(&[act(0, ActionKind::Fold, false), act(1, ActionKind::Call, false)], 2), "vs_limp");
@@ -762,14 +762,14 @@ mod tests {
         assert_eq!(with["correction"]["hands"]["groups"].as_array().unwrap().len(), 2);
         let share = |node: &Value, start: &str, class: &str| -> f64 {
             node["actions"].as_array().unwrap().iter().filter(|x| x["action"].as_str().unwrap_or("").starts_with(start))
-                .map(|x| x["strategy"][theta_core::hands::class_index(class).unwrap()].as_f64().unwrap_or(0.0)).sum()
+                .map(|x| x["strategy"][theta_preflop::hands::class_index(class).unwrap()].as_f64().unwrap_or(0.0)).sum()
         };
         // The group's share (all combos; the read reaches every hand here): offsuit trash jams far
         // more, its best hands first (least EV loss inside the group); every pair calls.
         let group = |node: &Value, start: &str, g: &str| -> f64 {
             let (mut s, mut w) = (0.0, 0.0);
             for c in (0..N).filter(|&c| super::super::corrections::class_group(c) == g) {
-                let name = theta_core::hands::class_name(c);
+                let name = theta_preflop::hands::class_name(c);
                 s += class_weight(c) as f64 * share(node, start, &name);
                 w += class_weight(c) as f64;
             }

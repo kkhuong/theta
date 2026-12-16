@@ -116,9 +116,9 @@ pub(crate) fn call(name: &str, args: &Value) -> Option<Result<Output, String>> {
             // The GUI runs this as a job to check a hand's equity model before the tree is set up,
             // and may give it up: a deep FGS model then stops instead of being simulated to the end.
             let stop = crate::control::current().map(|control| control.cancel);
-            let before = theta_core::fgs::set_stop(stop);
+            let before = theta_preflop::fgs::set_stop(stop);
             let result = parse(args).and_then(nash::preview::run);
-            theta_core::fgs::set_stop(before);
+            theta_preflop::fgs::set_stop(before);
             result
         }
         _ => return None,

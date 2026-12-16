@@ -1,7 +1,10 @@
 # theta-postflop
 
-Exact heads-up postflop solver (no card abstraction): flop, turn or river roots, Pio-style bet trees, chip EV or any
-per-terminal payoff (ICM, bounties, ...), rake, live-game bet caps. It holds two families of solvers:
+theta's exact postflop engine (no card abstraction) for 2 and 3 players: flop, turn or river roots, Pio-style bet
+trees, chip EV or any per-terminal payoff (ICM, bounties, ...), rake, live-game bet caps. The heads-up mode is `Game`
+(this README); the 3-player mode (2 to 4 players, side pots, any hand-end valuation) is `multiway` (section "3-player
+mode" below and [docs/reference/multiway.md](../../docs/reference/multiway.md)). The heads-up mode holds two families
+of solvers:
 
 - **The fast DCFR** (`Game::iterate`, `src/fast.rs`): theta's own solve loop. Used by `theta-check` and the theta
   API. Structure after postflop-solver (Wataru Inariba, AGPL-3.0-or-later), credited in the file header.
@@ -92,7 +95,7 @@ terminal tables, bunching, locks (a locked node is never pruned). Measured in `r
   - `linear` (linear CFR), `dcfr+` (DCFR+, regrets clipped at 0, gamma 4): no better than DCFR at 0.3-0.5 %
     (`dcfr+` about equal at 0.05 %).
   - `pcfr+` (predictive CFR+), `pdcfr+` (predictive DCFR+, alpha 2.3, gamma 5): about twice DCFR's iterations on
-    every real spot (as theta-multiway found); excellent only on tiny toys (polarised river: 25 vs 2615 iterations
+    every real spot (as the 3-player mode, then theta-multiway, found); excellent only on tiny toys (polarised river: 25 vs 2615 iterations
     to 0.01 %).
   - Experiment E2 (`results/experiments_2026-12-14.md`): `sapcfr+` / `apcfr+` (PCFR+ with an asymmetric step on the
     prediction: fixed 1/3, or adaptive per hand, Meng et al. 2025), `apdcfr+` (their DCFR form, appendix C) and
@@ -340,7 +343,7 @@ payoff's units, with reaches following the average strategies from the root.
 ## Live-game bet caps
 
 `TreeConfig::caps: StreetCaps { max_bet, max_bet_total, max_raises, bet_increment, min_bet }` (chips; all `None` =
-off), the same semantics as theta-core's `tree::caps` so preflop and postflop agree: `max_bet` caps a bet and each
+off), the same semantics as theta-preflop's `tree::caps` so preflop and postflop agree: `max_bet` caps a bet and each
 raise increment over the street's largest bet; `max_bet_total` caps a player's street total; `max_raises` raises
 after the opening bet (Washington: bet + 3 raises); sizes are rounded to the nearest `bet_increment` (at least the
 smallest legal raise rounded up, at most the cap rounded down); `min_bet` is the smallest bet / raise increment.
@@ -382,7 +385,7 @@ game.set_bunching(&b)?;            // then iterate as usual; clear_bunching() re
     hands + a 52 x 52 table per board (25 MB on a flop).
   - `Marginal`: the same without the cross terms (`K = 0`): the ordinary sweep on reweighted reaches, about 1.2-1.5x
     the time (flop ~1x). Within 0.002bb of `Separable` in every BTN vs BB solve measured: the choice for flop roots
-    and many-flop runs. What theta-multiway uses.
+    and many-flop runs. What the 3-player mode (`multiway`) uses.
   - `Exact`: a weight per hand pair and board from the 4-, 5- and 6-card tables: `O(hands^2)` per terminal (river
     and turn about 100x the time of no bunching; river boards are stored strength-sorted, three contiguous dot
     products per row) and `4 n_oop n_ip` bytes per board; refused over
@@ -412,10 +415,52 @@ isomorphism (every decision's shape is checked); `save::Index` reads single deci
 isomorphic tree is stored as built. theta-api's `postflop_save` / `postflop_load` use it for `.theta` paths; Pio's
 `.cfr` (theta-upi `dump_tree` / `load_tree`) stays for Pio. Format: docs/reference/solver.md, "theta's save format".
 
+## Exploit tools and equity realization
+
+Two small modules for callers above the engine (moved here from theta-api / theta-realize in refactor phase 2):
+
+- `exploit`: the maths of theta-api's `postflop_exploit`, `postflop_trust`, `postflop_why` and `postflop_lock` with
+  `fit: "exploit"`. `exploit_view(br, ev, range, classes)`: each hand's best action from the per-action
+  best-response values (`Game::node_best_response`), the gain over the solved play, sums per hand class and over the
+  range. `TRUST_SWEEP` and `trust_hero(locked, hero)`: the levels and who exploits in "trust the read" (Restricted
+  Nash Response, `rnr.rs`). `why_kind` / `why_kinds` / `why_kind_label`, `bet_kind` and `why_by_kind(view, index,
+  kinds)`: the WHY split (`solver::why`) summed by kind of hand and by the opponent's kind; `play_sometimes`: a
+  decision's strategy with a hardly played action mixed in (the private copy the split uses). `range_frequencies`,
+  `fit_target` and `fit_frequencies(target, node_pot, max, play)`: the least-exploitable frequency fit (a price per
+  action, Pio's incentives, tuned by dual ascent between chunks of 10 iterations; `play` sets the incentives,
+  iterates and returns the range's frequencies).
+- `realize::solve_flop_evs(board, pot, eff_stack, bets, ranges, target_pct, max_iterations)`: one heads-up flop for
+  theta-preflop's equity realization, with plain arguments (theta-preflop does not depend on this crate; theta-api
+  passes it as the flop solver). Builds the flop with `bets` (`FlopBets`), 16-bit and suit-isomorphic
+  (`BuildOptions { compressed: true, isomorphic: true }`) with the fast isomorphism, iterates 20 at a time until the
+  exploitability is at most `target_pct` % of the pot or `max_iterations`, then builds the same game without bets;
+  returns per player every hand's (combo, postflop EV, check-down EV) in the game's hand order, the exploitability
+  and the iterations.
+
+## 3-player mode (`multiway`)
+
+`theta_postflop::multiway` is the engine's mode for 3-way pots (2 and 4 players work too): the crate theta-multiway
+until refactor phase 2 (2026-12-16), with the same algorithms and results. Every player's combos are exact, card
+removal between all players (folded ones included) is exact, unequal stacks make side pots, and a hand's end is
+valued by a `payoff::EndValue` the caller passes (theta-api wraps theta-preflop's `Valuation`: chip EV, ICM, MTT ICM,
+satellites, FGS, bounties), so this crate does not depend on the preflop engine.
+
+- `tree`: the multiway bet tree; node bodies, action and child lists in the tree's `NodeArena`, regrets and strategy
+  sums (f32, or 16-bit with each decision's scales in the node arena) as rows of per-tree `Arena`s, depth-first, with
+  an f32 decision's strategy-sum row right after its regret row (low-memory mode never allocates the sums).
+- `solver`: DCFR and the CFR variants (`Algorithm`), exact best responses, locks, MCCFR; one scratch allocation per chance
+  child or action child (`scratch`; a per-thread free list measured <= 1 % faster and 2-3 MB larger: not kept).
+- `showdown`: the O(n * 52) separable evaluator (chip EV), the semi-separable and O(n^2) general ones (ICM, bounties),
+  brute force for tests; sums in f64.
+- `run`: the solve loop (iterations, checks, timed unlocks); `save`: its `.theta` save; `bunching`.
+
+The JSON interface (`postflop_solve_multiway`, `postflop_load_multiway`) is theta-api's `postflop::multiway`;
+tests are `crates/theta-api/tests/multiway_*.rs`. Before / after numbers of the move: `results/refactor_phase2_2026-12-16`.
+
 ## Accuracy and limits
 
 - Exploitability is in chips per hand pair (`exploitability().0`; divide by `cfg.pot` for % of pot): the mean gain
   of the two best responses against the average strategies.
-- Heads-up only (multiway: `theta-multiway`). Node locks: a locked node keeps playing its regret-matched strategy (as in `iterate_reference`).
+- `Game` is the heads-up mode; 3 players (2 to 4): `multiway::Game` (section "3-player mode" below). Node locks: a locked node keeps playing its regret-matched strategy (as in `iterate_reference`).
 - Verification: `cargo test --release -p theta-postflop` and `cargo run --release -p theta-check` (same spots in
   postflop-solver: values and per-hand EVs agree within both exploitabilities).

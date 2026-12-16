@@ -4,7 +4,7 @@
 use crate::Output;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
-use theta_core::hands::{class_name, NUM_CLASSES, NUM_COMBOS};
+use theta_preflop::hands::{class_name, NUM_CLASSES, NUM_COMBOS};
 use theta_library::gtow;
 
 /// Where a GTO Wizard range comes from: its range text, a 1326-number combo array (GTO Wizard's
@@ -69,8 +69,8 @@ pub(crate) fn run(args: &Value) -> Result<Output, String> {
     let mut count = [0usize; NUM_CLASSES];
     for x in 0..52u8 {
         for y in 0..x {
-            let c = theta_core::hands::class_of_cards(x, y);
-            sum[c] += w[theta_core::hands::combo_index(x, y)];
+            let c = theta_preflop::hands::class_of_cards(x, y);
+            sum[c] += w[theta_preflop::hands::combo_index(x, y)];
             count[c] += 1;
         }
     }
@@ -83,8 +83,8 @@ pub(crate) fn run(args: &Value) -> Result<Output, String> {
             class_range[c] = mean as f32;
         }
     }
-    let notation = theta_core::range::format_range(&class_range);
-    let combo_text = theta_core::range::format_combo_range(&w, 4);
+    let notation = theta_preflop::range::format_range(&class_range);
+    let combo_text = theta_preflop::range::format_combo_range(&w, 4);
     debug_assert_eq!(w.len(), NUM_COMBOS);
     Ok(Output {
         text: format!("{combos:.1} combos\n{notation}"),

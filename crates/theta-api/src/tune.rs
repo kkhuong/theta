@@ -1,5 +1,5 @@
 //! `tune`: measures theta's speed-only settings on this machine and saves the best ones
-//! (theta_core::tuning, docs/USAGE.md §15 "Auto-tuning").
+//! (theta_preflop::tuning, docs/USAGE.md §15 "Auto-tuning").
 //!
 //! Every knob is tried on a small representative workload, run through the same operations a
 //! user calls (`nash`, `postflop_solve`, `postflop_solve_multiway`): each candidate value in turn,
@@ -23,7 +23,7 @@ use crate::Output;
 use serde_json::{json, Map, Value};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
-use theta_core::tuning::{self, Workload};
+use theta_preflop::tuning::{self, Workload};
 
 /// One-thread references of the M3 Pro (5P + 6E, 2026-12-14) the time estimates were fitted on:
 /// seconds for 200k Monte Carlo deals of [`monte_carlo`], and seconds per iteration of the turn
@@ -412,8 +412,8 @@ fn label(v: &Value) -> String {
 /// Thread counts to try: every core first (the default), then the performance cores and the
 /// counts between (Apple silicon), or a half and three quarters of the cores elsewhere.
 fn thread_candidates(profile: Profile) -> Vec<Value> {
-    let all = theta_core::sysinfo::cores();
-    let p = theta_core::sysinfo::performance_cores();
+    let all = theta_preflop::sysinfo::cores();
+    let p = theta_preflop::sysinfo::performance_cores();
     let mut v = vec![all];
     match (profile, p) {
         (Profile::Quick, Some(p)) => v.push(p),
@@ -486,7 +486,7 @@ pub fn calibrate(profile: Profile, cancel: Option<&AtomicBool>) -> Result<Value,
     let _running = Running;
     // The inner operations report no progress to the caller's job and see no thread budget.
     // An outer budget (a call's `threads`) would hide every thread candidate.
-    let out = control::under(Control::default(), || theta_core::resources::without_budget(|| calibrate_inner(profile, cancel)));
+    let out = control::under(Control::default(), || theta_preflop::resources::without_budget(|| calibrate_inner(profile, cancel)));
     // The solved spots stay open under one handle: close them.
     let _ = crate::call_uncached("postflop_close", &json!({"handle": HANDLE}));
     out

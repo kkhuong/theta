@@ -5,10 +5,10 @@
 //! "Board" (`SelfPlayExportSettings`).
 
 use crate::Output;
-use theta_core::history::writer::{header_date, Format, PlayedHand, Writer};
-use theta_core::mc::playout::SelfPlay;
-use theta_core::mc::{Rng, Sampling};
-use theta_core::nash::EquityModel;
+use theta_preflop::history::writer::{header_date, Format, PlayedHand, Writer};
+use theta_preflop::mc::playout::SelfPlay;
+use theta_preflop::mc::{Rng, Sampling};
+use theta_preflop::nash::EquityModel;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::io::Write as _;
@@ -129,7 +129,8 @@ fn write(a: Args) -> Result<Output, String> {
         }
     }
     // "live:<id>": the hand of a live session, read where it is.
-    let live = crate::live::live_hand(&a.path)?;
+    let held = crate::live::live_hand(&a.path)?;
+    let live = held.as_ref().map(|h| h.read()).transpose()?;
     let save = match &live {
         Some(hand) => hand.header(),
         None => theta_save::Save::read_file(&a.path)?,
@@ -160,15 +161,15 @@ fn write(a: Args) -> Result<Output, String> {
     }
     let board = match &a.board {
         Some(text) => {
-            let board = theta_core::cards::Board::parse(text).filter(|b| b.streets.len() > 1).ok_or("board: three to five cards, like As9c7h")?;
+            let board = theta_preflop::cards::Board::parse(text).filter(|b| b.streets.len() > 1).ok_or("board: three to five cards, like As9c7h")?;
             Some(board.streets)
         }
         None => None,
     };
     // The buckets of every combo on the board, for the ranges that reach a decision after the flop.
     let given = board.clone().or_else(|| solver.subtree().map(|s| s.boards.clone())).unwrap_or_default();
-    let mut source: Option<Option<theta_core::abstraction::AbstractionSet>> = None;
-    let class = &theta_core::hands::combos().class;
+    let mut source: Option<Option<theta_preflop::abstraction::AbstractionSet>> = None;
+    let class = &theta_preflop::hands::combos().class;
     let mut buckets = |street: usize, player: usize| -> Result<Vec<i32>, String> {
         if source.is_none() {
             source = Some(crate::nash::bucket_source(&save.settings)?);

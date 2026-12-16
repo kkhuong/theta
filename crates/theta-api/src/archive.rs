@@ -4,9 +4,9 @@
 //! as `json_export` of `nash` of a hand of the enumerated engine.
 
 use crate::Output;
-use theta_core::betting::HandSetup;
-use theta_core::cards::{Board, CardSet};
-use theta_core::mc::{Rng, Sampling};
+use theta_preflop::betting::HandSetup;
+use theta_preflop::cards::{Board, CardSet};
+use theta_preflop::mc::{Rng, Sampling};
 use theta_library::archive::{self, ExportTree, Hand, Scope};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -107,7 +107,7 @@ pub fn bubble_factors(a: BubbleArgs) -> Result<Output, String> {
             (setup, a.equity.ok_or("missing field `equity`: bubble factors need ICM, MTT ICM or FGS")?.into_model()?)
         }
     };
-    let factors = theta_core::bubble::bubble_factors(&setup, &model)?;
+    let factors = theta_preflop::bubble::bubble_factors(&setup, &model)?;
     let n = setup.players();
     let names: Vec<String> = match theta_library::units::position_names(n, setup.skip_sb) {
         Some(names) => names.into_iter().map(str::to_string).collect(),
@@ -244,13 +244,13 @@ struct Source<'a> {
 
 /// The buckets of a saved hand's own abstraction, read when first needed.
 fn saved_buckets(settings: &Value) -> impl FnMut(&[CardSet], usize, usize) -> Result<Vec<i32>, String> + '_ {
-    let mut source: Option<Option<theta_core::abstraction::AbstractionSet>> = None;
+    let mut source: Option<Option<theta_preflop::abstraction::AbstractionSet>> = None;
     move |boards: &[CardSet], street: usize, player: usize| {
         if source.is_none() {
             source = Some(crate::nash::bucket_source(settings)?);
         }
         match source.as_ref().and_then(Option::as_ref) {
-            None => Ok(theta_core::hands::combos().class.iter().map(|&c| i32::from(c)).collect()),
+            None => Ok(theta_preflop::hands::combos().class.iter().map(|&c| i32::from(c)).collect()),
             Some(set) => {
                 let boards = boards.get(..=street).ok_or_else(|| format!("the board has no cards for street {street}"))?;
                 set.combo_buckets(street, boards, player)?.ok_or_else(|| format!("the abstraction has no buckets on street {street}"))
@@ -273,7 +273,8 @@ pub fn json_export(a: ExportArgs) -> Result<Output, String> {
         display: a.display,
     };
     // "live:<id>": the hand of a live session, read where it is.
-    let live = crate::live::live_hand(&a.path)?;
+    let held = crate::live::live_hand(&a.path)?;
+    let live = held.as_ref().map(|h| h.read()).transpose()?;
     let save = match &live {
         Some(hand) => hand.header(),
         None => theta_save::Save::read_file(&a.path)?,
@@ -315,7 +316,7 @@ pub fn json_export(a: ExportArgs) -> Result<Output, String> {
 /// HRC's dialog exports a `NashCalculation`. `settings` is what HRC keeps as
 /// the hand's settings (`HandSetupWizard`: `handdata`, `eqmodel`,
 /// `treeconfig` and `engine`).
-pub(crate) fn json_export_of_nash(solver: &theta_core::nash::Solver, settings: &Value, a: &ExportOptions) -> Result<Value, String> {
+pub(crate) fn json_export_of_nash(solver: &theta_preflop::nash::Solver, settings: &Value, a: &ExportOptions) -> Result<Value, String> {
     let settings = serde_json::to_string(settings).map_err(|e| e.to_string())?;
     let pre_hand = solver.start_equity()?;
     let decisions: Vec<usize> = (0..solver.nodes.len()).filter(|&i| solver.nodes[i].decision().is_some()).collect();
@@ -390,7 +391,7 @@ fn export_of(source: Source, a: &ExportOptions) -> Result<Output, String> {
     let listed: Vec<Value> = nodes
         .iter()
         .enumerate()
-        .map(|(i, &n)| json!({"file": format!("nodes/{i}.json"), "node": theta_core::betting::format_path(tree.path(n))}))
+        .map(|(i, &n)| json!({"file": format!("nodes/{i}.json"), "node": theta_preflop::betting::format_path(tree.path(n))}))
         .collect();
     let text = format!("{} decisions exported", nodes.len());
     match &a.output {

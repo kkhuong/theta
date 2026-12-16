@@ -9,14 +9,14 @@ behind by a small neural net instead of exact flop solves (`postflop: {"type": "
 
 For a heads-up end of the preflop tree (the two ranges that reach it, the stack-to-pot ratio, who is out of position)
 it predicts, per player and hand class, the class's postflop value minus its check-down value as a share of the pot:
-exactly the table an exact realization solve gives (`theta_realize::Solved::delta`), which the Monte Carlo solver adds
-to the showdown value of every deal ending there (crate theta-realize, `docs/USAGE.md` §8). The rest of the
+exactly the table an exact realization solve gives (`theta_preflop::realize::Solved::delta`), which the Monte Carlo solver adds
+to the showdown value of every deal ending there (theta-preflop's `realize`, `docs/USAGE.md` §8). The rest of the
 realization machinery is shared: rounds, averaging, the zero-sum correction of each end, kind means for pots of three
 or more.
 
-## Model (`crates/theta-realize/src/leafnet.rs`)
+## Model (`crates/theta-preflop/src/realize/leafnet.rs`)
 
-- One row per player and hand class: the smoothing features of `theta_realize::features` (a cubic in the class's all-in
+- One row per player and hand class: the smoothing features of `theta_preflop::realize::features` (a cubic in the class's all-in
   equity against the other range, pair, suited, ranks, gaps, ace) plus the class's own weight, both ranges' widths
   (share of hands) and mean strength (equity against a random hand), where the class sits in its own range by equity
   against the other range, the range's equity, ln(SPR), 1 / (1 + SPR), out of position, and equity x ln(SPR):
@@ -25,7 +25,7 @@ or more.
   linear output), averaged. Predictions are clamped to ±1 pot.
 - Pure Rust: forward and backward passes, Adam, minibatches of 512 split over threads
   (`examples/leafnet_train.rs`). No Python at run time or training time.
-- Stored as a theta data file (`crates/theta-realize/data/leafnet.tdat`, `.tdat` kind 3, compiled into the program):
+- Stored as a theta data file (`crates/theta-preflop/data/leafnet.tdat`, `.tdat` kind 3, compiled into the program):
   the meta JSON holds the architecture, the normalisation, the training data's size and errors and the solver
   settings; the `WGTS` section the f32 weights (little-endian). `THETA_LEAFNET=file.tdat` uses another file.
 
@@ -37,7 +37,7 @@ solves); theta's bias is measured below the same way (mean net minus truth over 
 
 ## Training data (`examples/leafnet_data.rs`)
 
-Random heads-up spots, each solved exactly on ONE flop (drawn from the 44 flop classes by weight) with theta-realize's
+Random heads-up spots, each solved exactly on ONE flop (drawn from the 44 flop classes by weight) with realization's
 default tree and accuracy (flop 33 %, turn 75 %, river check / all-in, all-in the only raise, cap 2, 2 % of the pot or
 60 iterations, 16-bit, floor 0.002): both ranges the top 6-65 % of hands by all-in equity, sometimes capped (the top
 2-10 % removed: a caller's range), with noisy weights and a mixed edge; SPR log-uniform from 0.6 to 15. One flop per
@@ -53,9 +53,9 @@ speed (measured in results/leafnet_2026-12-14/README.md), `LEAFNET_WORKER(S)` sp
 `LEAFNET_FRACTION` for a learning curve:
 
     THETA_THREADS=6 LEAFNET_TARGET=3 LEAFNET_MAXIT=40 LEAFNET_SPR_MAX=8 LEAFNET_OFFSET=1000000 \
-      cargo run --release -p theta-realize --example leafnet_data -- results/leafnet_2026-12-14/data_v2.jsonl 20000
-    cargo run --release -p theta-realize --example leafnet_train -- results/leafnet_2026-12-14/data.jsonl,results/leafnet_2026-12-14/data_bench.jsonl crates/theta-realize/data/leafnet.tdat 40 5 48   # the shipped file's settings
-    cargo run --release -p theta-realize --example leafnet_eval -- results/referee_bb_vs_co_20bb/ranges.json octopi results/realize2_2026-12-14/perflop_octopi_default.json
+      cargo run --release -p theta-api --example leafnet_data -- results/leafnet_2026-12-14/data_v2.jsonl 20000
+    cargo run --release -p theta-preflop --example leafnet_train -- results/leafnet_2026-12-14/data.jsonl,results/leafnet_2026-12-14/data_bench.jsonl crates/theta-preflop/data/leafnet.tdat 40 5 48   # the shipped file's settings
+    cargo run --release -p theta-preflop --example leafnet_eval -- results/referee_bb_vs_co_20bb/ranges.json octopi results/realize2_2026-12-14/perflop_octopi_default.json
 
 ## Held-out positions
 

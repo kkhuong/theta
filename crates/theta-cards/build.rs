@@ -2,7 +2,7 @@
 //!
 //! A strength is the standard rank of the best five-card hand, 1 (7-5-4-3-2 offsuit) to 7462 (a royal flush).
 //!
-//! - `lookup7card.dat`: seven cards (moved unchanged from theta-core; byte-identical to HRC's). Indexed by the
+//! - `lookup7card.dat`: seven cards (moved unchanged from theta-preflop; byte-identical to HRC's). Indexed by the
 //!   perfect hash `src/eval.rs` computes: a flush by its 13-bit rank mask (xor 111,541), anything else by a
 //!   24-bit rank-count signature xor a per-bucket offset. This file walks every rank multiset of 7 cards (the hash
 //!   is perfect only for seven) and every flush rank mask, scores each with a plain evaluator, and stores the rank

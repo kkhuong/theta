@@ -15,13 +15,13 @@
 
 use crate::jfmt::{fixed, float_to_string, DecimalFormat};
 use crate::units::Unit;
-use theta_core::cards::{cards_to_string, CardSet};
-use theta_core::hands::{class_name, combos, NUM_CLASSES, NUM_COMBOS};
-use theta_core::history::jtext;
-use theta_core::jmath;
-use theta_core::mc::{Decision, McSolver};
-use theta_core::nash::{NodeKind, Solver};
-use theta_core::range;
+use theta_preflop::cards::{cards_to_string, CardSet};
+use theta_preflop::hands::{class_name, combos, NUM_CLASSES, NUM_COMBOS};
+use theta_preflop::history::jtext;
+use theta_preflop::jmath;
+use theta_preflop::mc::{Decision, McSolver};
+use theta_preflop::nash::{NodeKind, Solver};
+use theta_preflop::range;
 
 /// A tree of Monte Carlo decisions whose ranges HRC's range view shows: a
 /// hand of the Monte Carlo engine (`McActionRange` on `McDecisionNode`), or
@@ -171,7 +171,7 @@ impl RangeEv {
 /// One combo of a range after the flop.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ComboRow {
-    /// Index of the combo (`theta_core::hands::combos`).
+    /// Index of the combo (`theta_preflop::hands::combos`).
     pub combo: usize,
     /// The weight with which the player gets to the decision holding it.
     pub reach: f64,
@@ -467,7 +467,7 @@ pub fn range_table(r: &RangeEv, unit: &Unit) -> String {
 pub fn section(r: &RangeEv, unit: &Unit, title: &str) -> String {
     // HRC puts the title in as typed (kept in HRC mode); otherwise `<`, `>` and `&` are escaped,
     // so a title like "<20bb & 3-bet" shows as written instead of breaking the page.
-    let title = if theta_core::compat::hrc() { title.to_string() } else { escape_html(title) };
+    let title = if theta_preflop::compat::hrc() { title.to_string() } else { escape_html(title) };
     format!("<h2>{title}</h2>\n\n<p>{}</p>{}", threshold_text(&r.played, true), range_table(r, unit))
 }
 

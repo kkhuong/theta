@@ -2,7 +2,7 @@
 
 The card foundation of theta (layer 0, [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md)): one implementation of
 each card concept, used by every engine and tool. Depends only on theta-runtime. Made in refactor phase 1 from
-theta-core, theta-postflop, theta-multiway, theta-upi and theta-data ([docs/REFACTOR_2026-12.md](../../docs/REFACTOR_2026-12.md)).
+theta-core (now theta-preflop), theta-postflop, theta-multiway (now theta-postflop's `multiway`), theta-upi and theta-data ([docs/REFACTOR_2026-12.md](../../docs/REFACTOR_2026-12.md)).
 
 | Module | What |
 |---|---|

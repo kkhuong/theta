@@ -1,7 +1,7 @@
 //! Range locks on the decisions of a postflop calculation (the port's own: HRC's range editor
 //! works by hand class, which these per-hand nodes do not have). A range per combo, per class or
 //! both is mapped onto the decision's buckets through the calculation's board, or that board with
-//! the later cards for a decision on a later street (as `theta_core::mc::boardlock` does for a whole
+//! the later cards for a decision on a later street (as `theta_preflop::mc::boardlock` does for a whole
 //! hand): each hand in the range takes its weight.
 
 use theta_api::call;

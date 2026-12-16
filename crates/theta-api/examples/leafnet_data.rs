@@ -1,0 +1,180 @@
+//! Training data for the learned flop values (`theta_preflop::realize::leafnet`): random heads-up flop
+//! spots solved exactly, one flop each, written as JSON lines. Resumable: it counts the lines
+//! already in the file and goes on from there (the spot of line n depends only on n).
+//!
+//!   THETA_THREADS=4 cargo run --release -p theta-api --example leafnet_data -- OUT.jsonl COUNT
+//!
+//! Env: LEAFNET_TARGET (% pot, default 2), LEAFNET_MAXIT (60), LEAFNET_SPR_MAX (15), LEAFNET_WORKER /
+//! LEAFNET_WORKERS (independent processes, each its own OUT file; COUNT is per worker),
+//! LEAFNET_STOP_AT (unix seconds), LEAFNET_OFFSET (first spot number, so runs with other settings
+//! draw other spots). While a file PAUSE sits beside OUT, it finishes the example
+//! and sleeps (checking every 10 s).
+//!
+//! Each spot: both players' preflop ranges (169 class weights: the top share of hands by all-in
+//! equity, 6-65 % wide, sometimes capped (the top 2-10 % taken out), with noisy weights and a
+//! mixed edge), a stack-to-pot ratio from 0.6 to 15 (log-uniform), one flop drawn from the 44
+//! flop classes by weight, solved with realization's default tree and accuracy (flop 33 %, turn
+//! 75 %, river check / all-in, 2 % of the pot or 60 iterations). The line holds the inputs and,
+//! per player (out of position first) and class, the postflop minus check-down value (share of the
+//! pot) and the class's weight on the board. It waits while `theta tune` runs or while swap grows
+//! by 256 MB or more in a minute (Kevin's rule: never grow swap).
+
+use std::io::{BufRead, Write};
+use theta_preflop::hands::NUM_CLASSES;
+use theta_api::realize_solve_flop;
+use theta_preflop::realize::{aggregate, equity_vs, solve_flops, Settings, Spot, FLOPS44};
+
+struct Rng(u64);
+impl Rng {
+    fn next(&mut self) -> f64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        (self.0 >> 11) as f64 / (1u64 << 53) as f64
+    }
+}
+
+fn swap_used_mb() -> f64 {
+    let out = std::process::Command::new("sysctl").arg("vm.swapusage").output().ok();
+    let text = out.map(|o| String::from_utf8_lossy(&o.stdout).to_string()).unwrap_or_default();
+    // "vm.swapusage: total = 4096.00M  used = 2932.19M  free = ..."
+    text.split("used = ").nth(1).and_then(|s| s.split('M').next()).and_then(|s| s.trim().parse().ok()).unwrap_or(0.0)
+}
+
+fn tune_running() -> bool {
+    std::process::Command::new("pgrep").args(["-f", "(^|/)theta tune"]).output().map(|o| !o.stdout.is_empty()).unwrap_or(false)
+}
+
+/// A random preflop range: 169 weights.
+fn range(rng: &mut Rng, order: &[usize], capped_chance: f64) -> Vec<f64> {
+    let width = 0.06 + rng.next() * 0.59;
+    let share: Vec<f64> = {
+        let t = theta_preflop::hands::combos();
+        (0..NUM_CLASSES).map(|c| t.class_combos[c].len() as f64 / 1326.0).collect()
+    };
+    let cap = if rng.next() < capped_chance { 0.02 + rng.next() * 0.08 } else { 0.0 };
+    let mut w = vec![0.0; NUM_CLASSES];
+    let mut cum = 0.0;
+    for &c in order {
+        let mid = cum + share[c] / 2.0;
+        cum += share[c];
+        if mid < cap || mid > width {
+            continue;
+        }
+        // The last tenth of the range is mixed.
+        w[c] = if mid > width * 0.9 { 0.5 } else { 1.0 };
+        if rng.next() < 0.3 {
+            w[c] *= 0.5 + 0.5 * rng.next();
+        }
+    }
+    w
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let out_path = args.first().expect("OUT.jsonl").clone();
+    let count: usize = args.get(1).and_then(|x| x.parse().ok()).unwrap_or(1000);
+    let done = std::fs::File::open(&out_path).map(|f| std::io::BufReader::new(f).lines().count()).unwrap_or(0);
+    let mut file = std::fs::OpenOptions::new().create(true).append(true).open(&out_path).expect("open output");
+    let strength = equity_vs(&vec![1.0; NUM_CLASSES]);
+    let mut order: Vec<usize> = (0..NUM_CLASSES).collect();
+    order.sort_by(|&a, &b| strength[b].total_cmp(&strength[a]));
+    // Cost knobs (measured in results/leafnet_2026-12-14/README.md): accuracy, iterations, SPR cap.
+    let envf = |k: &str, d: f64| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
+    let mut settings = Settings { flops: 1, ..Default::default() };
+    settings.target_pct = envf("LEAFNET_TARGET", settings.target_pct);
+    settings.max_iterations = envf("LEAFNET_MAXIT", settings.max_iterations as f64) as u32;
+    let spr_max = envf("LEAFNET_SPR_MAX", 15.0);
+    // Independent workers: worker k of n makes the examples whose number is k mod n.
+    let worker = envf("LEAFNET_WORKER", 0.0) as usize;
+    let workers = envf("LEAFNET_WORKERS", 1.0).max(1.0) as usize;
+    // Stop at this time (unix seconds), e.g. 8am.
+    let stop_at = envf("LEAFNET_STOP_AT", f64::INFINITY);
+    let pause = std::path::Path::new(&out_path).parent().map(|d| d.join("PAUSE")).unwrap_or_else(|| "PAUSE".into());
+    let total_weight: f64 = FLOPS44.iter().map(|f| f.1 as f64).sum();
+    let swap0 = swap_used_mb();
+    let mut last_swap = swap0;
+    eprintln!("{done} examples in {out_path}; making {} more (swap at start {swap0:.0} MB)", count.saturating_sub(done));
+    // Resume: this worker's next number after the lines it already wrote.
+    let offset = envf("LEAFNET_OFFSET", 0.0) as usize;
+    let start = offset + worker + done * workers;
+    for n in (start..offset + count * workers).step_by(workers) {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);
+        if now >= stop_at {
+            eprintln!("stop time reached: stopping");
+            break;
+        }
+        // While PAUSE exists (another job is timing benchmarks): sleep, checking every 10 s.
+        let mut said = false;
+        while pause.exists() {
+            if !said {
+                eprintln!("{} exists: paused", pause.display());
+                said = true;
+            }
+            std::thread::sleep(std::time::Duration::from_secs(10));
+        }
+        loop {
+            if tune_running() {
+                eprintln!("theta tune is running: waiting");
+                std::thread::sleep(std::time::Duration::from_secs(60));
+                continue;
+            }
+            // Swap rarely shrinks on macOS: wait while it is growing (by 256 MB since the last look).
+            let s = swap_used_mb();
+            if s > last_swap + 256.0 {
+                eprintln!("swap grew to {s:.0} MB: waiting");
+                last_swap = s;
+                std::thread::sleep(std::time::Duration::from_secs(60));
+                continue;
+            }
+            last_swap = s;
+            break;
+        }
+        let mut rng = Rng(0x9E37_79B9_7F4A_7C15 ^ (n as u64 + 1).wrapping_mul(0xD1B5_4A32_D192_ED03));
+        for _ in 0..4 {
+            rng.next();
+        }
+        // Out of position: often the wider caller (BB defence), in position the raiser; both ways.
+        let oop = range(&mut rng, &order, 0.4);
+        let ip = range(&mut rng, &order, 0.15);
+        let spr = (0.6f64.ln() + rng.next() * (spr_max.max(0.7).ln() - 0.6f64.ln())).exp();
+        let pot = 10.0;
+        let mut x = rng.next() * total_weight;
+        let mut flop = FLOPS44[0].0;
+        for (f, w) in FLOPS44 {
+            if x < w as f64 {
+                flop = f;
+                break;
+            }
+            x -= w as f64;
+        }
+        let spot = Spot {
+            node: 0,
+            path: format!("leafnet-{n}"),
+            players: vec![0, 1],
+            order: vec![0, 1],
+            pot,
+            behind: vec![spr * pot, spr * pot],
+            reach: vec![oop.clone(), ip.clone()],
+            frequency: 1.0,
+        };
+        let t = std::time::Instant::now();
+        let flops = vec![(flop.to_string(), 1.0)];
+        let solves = match solve_flops(&spot, &flops, &settings, &realize_solve_flop) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("{n}: {e}");
+                continue;
+            }
+        };
+        let solved = aggregate(&spot, &solves, &[1.0], t.elapsed().as_secs_f64());
+        let line = serde_json::json!({
+            "n": n, "flop": flop, "spr": spr, "pot": pot, "oop": oop, "ip": ip,
+            "delta": solved.delta, "weight": [solves[0].weight[0].clone(), solves[0].weight[1].clone()],
+            "checkdown": solved.checkdown_class, "exploitability_pct": solved.exploitability_pct, "seconds": solved.seconds,
+        });
+        writeln!(file, "{line}").expect("write");
+        file.flush().ok();
+        eprintln!("{n}: {flop} spr {spr:.2} {:.1}s {:.2}% pot", solved.seconds, solved.exploitability_pct);
+    }
+}

@@ -1,7 +1,7 @@
 //! Study tools on solved heads-up postflop spots (GTO Wizard / PioSOLVER style), built on the
 //! public reports of `postflop_node` and `postflop_solve` (no access to the engine itself):
 //!
-//! - `hand_categories`: every combo's made hand and draws on a board (theta-core's
+//! - `hand_categories`: every combo's made hand and draws on a board (theta-preflop's
 //!   `categories`), and a range's breakdown by category;
 //! - `postflop_study`: at a node, both players' equity distribution (the "equity graph": equity
 //!   against the share of the range, with the EV of each hand), equity buckets and hand
@@ -21,7 +21,7 @@ use serde_json::{json, Map, Value};
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, OnceLock};
-use theta_core::categories::{self, Category, DRAWS, DRAW_LABELS, GROUPS, MADE, MADE_LABELS};
+use theta_preflop::categories::{self, Category, DRAWS, DRAW_LABELS, GROUPS, MADE, MADE_LABELS};
 
 const N: usize = 1326;
 const RANKS: &str = "23456789TJQKA";
@@ -31,7 +31,7 @@ const SUITS: &str = "cdhs";
 
 /// A card from its rank and suit characters, either case (theta-cards' rank and suit readers).
 pub(crate) fn card_index(r: char, s: char) -> Option<u8> {
-    use theta_core::cards::{rank_index, suit_index};
+    use theta_preflop::cards::{rank_index, suit_index};
     Some(rank_index(r)? * 4 + suit_index(s.to_ascii_lowercase())?)
 }
 
@@ -60,7 +60,7 @@ fn card_name(c: u8) -> String {
 
 /// Pio's name of combo i ("AsAh": higher card first).
 fn combo_name(i: usize) -> String {
-    let t = theta_core::hands::combos();
+    let t = theta_preflop::hands::combos();
     format!("{}{}", card_name(t.high[i]), card_name(t.low[i]))
 }
 
@@ -70,12 +70,12 @@ fn combo_of_name(name: &str) -> Option<usize> {
         return None;
     }
     let (a, b) = (card_index(c[0], c[1])?, card_index(c[2], c[3])?);
-    (a != b).then(|| theta_core::hands::combo_index(a, b))
+    (a != b).then(|| theta_preflop::hands::combo_index(a, b))
 }
 
 /// Hand class name of a combo ("AKs").
 fn class_name(i: usize) -> String {
-    theta_core::hands::class_name(theta_core::hands::combos().class[i] as usize)
+    theta_preflop::hands::class_name(theta_preflop::hands::combos().class[i] as usize)
 }
 
 fn f64s(v: &Value) -> Option<Vec<f64>> {
@@ -98,10 +98,10 @@ fn range_weights(text: &str) -> Result<Vec<f64>, String> {
         h.len() == 4 && combo_of_name(h).is_some()
     });
     if explicit {
-        if let Some(w) = theta_core::range::parse_combo_range_checked(text)? {
+        if let Some(w) = theta_preflop::range::parse_combo_range_checked(text)? {
             // A mix of combos and classes: the class parts on top.
-            if let Some(r) = theta_core::range::parse_range(text) {
-                let t = theta_core::hands::combos();
+            if let Some(r) = theta_preflop::range::parse_range(text) {
+                let t = theta_preflop::hands::combos();
                 let mut w = w;
                 for i in 0..N {
                     if w[i] == 0.0 {
@@ -113,8 +113,8 @@ fn range_weights(text: &str) -> Result<Vec<f64>, String> {
             return Ok(w);
         }
     }
-    let r = theta_core::range::parse_range(text).ok_or_else(|| format!("not a range: \"{text}\""))?;
-    let t = theta_core::hands::combos();
+    let r = theta_preflop::range::parse_range(text).ok_or_else(|| format!("not a range: \"{text}\""))?;
+    let t = theta_preflop::hands::combos();
     Ok((0..N).map(|i| r[t.class[i] as usize] as f64).collect())
 }
 
@@ -665,7 +665,7 @@ pub(crate) fn quiz(args: &Value) -> Result<Output, String> {
     let p = if n["player"] == "OOP" { "oop" } else { "ip" };
     let side = side_of(&n["players"][p]);
     let board = d.board.iter().fold(0u64, |s, &c| s | 1u64 << c);
-    let t = theta_core::hands::combos();
+    let t = theta_preflop::hands::combos();
     let live: Vec<usize> = (0..N).filter(|&i| side.range[i] > 0.0 && t.cards[i] & board == 0).collect();
     if live.is_empty() {
         return Err("the player to act has no hands here".into());

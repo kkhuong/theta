@@ -2,7 +2,7 @@
 //! "Copy BF as CSV", "Copy RP as CSV", "Copy as JSON" and "Export Grid".
 
 use crate::Output;
-use theta_core::jmath;
+use theta_preflop::jmath;
 use theta_library::jfmt::{double_to_string, Gson};
 use serde_json::{json, Value};
 

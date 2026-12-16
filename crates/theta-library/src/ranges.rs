@@ -5,7 +5,7 @@
 //!
 //! File form: `{"name": "Custom", "folders": [..], "ranges": [{"name": "UTG
 //! open", "range": "22+, ATs+"}]}`. A range is kept as the text the user
-//! entered; [`theta_core::range::parse_range`] reads it.
+//! entered; [`theta_preflop::range::parse_range`] reads it.
 
 use crate::jfmt::Gson;
 use crate::structure::{descend, name_parts};

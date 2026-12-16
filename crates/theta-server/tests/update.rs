@@ -116,7 +116,7 @@ fn the_update_endpoints() {
     updater.build = Box::new({
         let fails = Arc::clone(&build_fails);
         move |_, line| {
-            line("   Compiling theta-core v0.1.0 (/somewhere)");
+            line("   Compiling theta-preflop v0.1.0 (/somewhere)");
             std::thread::sleep(Duration::from_millis(60));
             fails.lock().unwrap().clone().map_or(Ok(()), Err)
         }
@@ -218,7 +218,7 @@ fn the_update_endpoints() {
     assert_eq!(code, 409, "{refused}");
     let (status, steps) = settled(addr);
     assert_eq!(status["state"], "updated", "{status}");
-    assert_eq!(steps.last().map(String::as_str), Some("Building… theta-core v0.1.0"));
+    assert_eq!(steps.last().map(String::as_str), Some("Building… theta-preflop v0.1.0"));
     assert_eq!(status["boot"], boot);
 
     // With a restart configured, the update ends in it.

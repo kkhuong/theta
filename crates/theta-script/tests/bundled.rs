@@ -1,5 +1,5 @@
 //! HRC's own four scripts, run by this crate's engine, against the native
-//! ports of them in `theta_core::tree`: for random hands and settings
+//! ports of them in `theta_preflop::tree`: for random hands and settings
 //! (`re/harness/compare_script.py --random N --native --cases ..` wrote the
 //! inputs) both must build the same tree. The scripts are HRC's and not in
 //! the repository; without `re/extracted` the test does nothing.
@@ -7,7 +7,7 @@
 mod common;
 
 use common::{lines, native, script_tree, setup};
-use theta_core::tree::custom;
+use theta_preflop::tree::custom;
 
 #[test]
 fn scripts_and_native_ports_build_the_same_trees() {

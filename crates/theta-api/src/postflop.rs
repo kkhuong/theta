@@ -16,6 +16,8 @@
 mod engine;
 mod exploit;
 mod icm;
+/// `postflop_solve_multiway`'s JSON over theta-postflop's 3-player mode (was theta-multiway's `json.rs`).
+pub mod multiway;
 // Play as model (player models, crate::models): every decision of one player locked to a model.
 pub(crate) mod model;
 pub(crate) use exploit::{call as exploit_call, operations as exploit_operations};
@@ -71,7 +73,7 @@ struct Device {
 
 /// `device`: "cpu", "gpu" or "auto" (the argument, else `THETA_DEVICE`, else auto). auto uses
 /// this machine's measurement for the tree's class (street x size x chip EV / payoffs / exact
-/// bunching; `theta tune`, theta_core::tuning::tuned_device) when there is one; otherwise the
+/// bunching; `theta tune`, theta_preflop::tuning::tuned_device) when there is one; otherwise the
 /// built-in rule from results/finish_2026-12-14.md (M3 Pro, 11 CPU threads): the GPU only for
 /// exact bunching (river 8x, turn 4.7x); plain chip EV and payoff tables run as fast or faster
 /// on the CPU (river 0.08 vs 0.12-0.17 ms, turn 3.1 vs 3.9 ms, flop 83 vs 94 ms per iteration).
@@ -84,8 +86,8 @@ fn choose_device(
     board_cards: usize,
     payoffs: bool,
 ) -> Result<Device, String> {
-    let env = theta_core::tuning::value("postflop.device").and_then(|(v, src)| {
-        (src == theta_core::tuning::Source::Environment).then(|| v.as_str().map(str::to_string)).flatten()
+    let env = theta_preflop::tuning::value("postflop.device").and_then(|(v, src)| {
+        (src == theta_preflop::tuning::Source::Environment).then(|| v.as_str().map(str::to_string)).flatten()
     });
     let requested = requested.filter(|r| *r != "auto").map(str::to_string).or(env).unwrap_or_else(|| "auto".into());
     let requested = requested.as_str();
@@ -120,7 +122,7 @@ fn choose_device(
         (_, Some(why)) => Device { gpu: false, note: engine::gpu_built().then(|| format!("auto chose the CPU: {why}")) },
         (_, None) => {
             let feature = if exact { "exact" } else if payoffs { "payoffs" } else { "chipev" };
-            match theta_core::tuning::tuned_device(board_cards, full_tree_bytes, feature) {
+            match theta_preflop::tuning::tuned_device(board_cards, full_tree_bytes, feature) {
                 Some((gpu, class)) => Device { gpu, note: Some(format!("auto chose the {} as measured on this machine for {class} (theta tune)", if gpu { "GPU" } else { "CPU" })) },
                 None => Device { gpu: exact, note: None },
             }
@@ -316,7 +318,7 @@ pub(crate) fn grid_classes() -> Vec<String> {
 }
 
 /// Sets a player's range: Pio syntax ("AA,KK:0.5,AhKh", or 1326 weights) first, then HRC's
-/// notation ("22+, A2s+, KTo+, 76s:0.5", [50]...[/50] blocks) through theta-core's parser.
+/// notation ("22+, A2s+, KTo+, 76s:0.5", [50]...[/50] blocks) through theta-preflop's parser.
 /// A range as postflop_solve takes it: text, or `{"gtow": {...}}` (GTO Wizard: text, combos or a
 /// saved tree), or `{"combos": [1326 weights]}` in theta's (= Pio's) combo order.
 fn set_range(e: &mut Engine, who: &str, range: &Value) -> Result<(), String> {
@@ -335,7 +337,7 @@ fn set_range(e: &mut Engine, who: &str, range: &Value) -> Result<(), String> {
     if w.len() != NUM_COMBOS || w.iter().any(|x| !(x.is_finite() && *x >= 0.0)) {
         return Err(format!("the {who} range: 1326 weights, each at least 0"));
     }
-    // theta-core's combo order (cards rank * 4 + suit, suits c d h s) is Pio's, which set_range takes.
+    // theta-preflop's combo order (cards rank * 4 + suit, suits c d h s) is Pio's, which set_range takes.
     let numbers: Vec<String> = w.iter().map(|x| format!("{x}")).collect();
     e.cmd(&format!("set_range {who} {}", numbers.join(" "))).map(|_| ())
 }
@@ -349,15 +351,15 @@ fn set_range_text(e: &mut Engine, who: &str, text: &str) -> Result<(), String> {
     if pio.is_ok() {
         return Ok(());
     }
-    if let Some(r) = theta_core::range::parse_range(t) {
-        let terms: Vec<String> = (0..theta_core::hands::NUM_CLASSES)
+    if let Some(r) = theta_preflop::range::parse_range(t) {
+        let terms: Vec<String> = (0..theta_preflop::hands::NUM_CLASSES)
             .filter(|&c| r[c] > 0.0)
             .map(|c| {
                 let w = r[c].min(1.0);
                 if (w - 1.0).abs() < 1e-7 {
-                    theta_core::hands::class_name(c)
+                    theta_preflop::hands::class_name(c)
                 } else {
-                    format!("{}:{}", theta_core::hands::class_name(c), w)
+                    format!("{}:{}", theta_preflop::hands::class_name(c), w)
                 }
             })
             .collect();
@@ -625,6 +627,7 @@ pub(crate) fn solve_schema() -> Value {
                                     "cap": {"type": "number", "description": "Largest rake per hand, in chips (default none)."},
                                     "type": {"enum": ["no_flop_no_drop", "gg_network", "full"], "default": "full"}}},
             "caps": {"type": "object", "additionalProperties": false,
+                     // Pinned text (golden_cli ops_json): theta-core is theta-preflop since refactor phase 2.
                      "description": "Betting limits of a live cash game, as nash's trees take them (theta-core's caps semantics): sizes above a cap become the cap, an all-in is offered only within it.",
                      "properties": {"max_bet": {"type": "number", "description": "Largest bet, and largest raise increment over the street's largest bet, in chips."},
                                     "max_bet_total": {"type": "number", "description": "Largest total a player may bet on a street."},
@@ -665,8 +668,8 @@ fn configure(e: &mut Engine, a: &SolveArgs) -> Result<String, String> {
     // Pio's walks run on UPI's threads; theta's kernel on its own pool (engine.rs), each with the
     // threads tuned for it unless the call gives `threads`.
     let fast = a.algorithm.as_deref().is_none_or(|x| x == "theta");
-    let w = if fast { theta_core::tuning::Workload::Postflop } else { theta_core::tuning::Workload::Pio };
-    let threads = theta_core::resources::resolve_threads_for(w, a.threads.unwrap_or(0) as usize);
+    let w = if fast { theta_preflop::tuning::Workload::Postflop } else { theta_preflop::tuning::Workload::Pio };
+    let threads = theta_preflop::resources::resolve_threads_for(w, a.threads.unwrap_or(0) as usize);
     e.cmd(&format!("set_threads {threads}"))?;
     let board: String = a.board.split_whitespace().collect::<Vec<_>>().join("");
     e.cmd(&format!("set_board {board}")).map_err(|m| format!("board \"{}\": {m}", a.board))?;
@@ -737,7 +740,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     let available_mb = available_memory_mb(&mut e);
     // memory_mb, else theta's memory setting (THETA_MEMORY_MB, else half the memory available).
     let limit_mb = a.memory_mb.unwrap_or_else(|| {
-        theta_core::resources::default_memory_limit().map_or(available_mb.map_or(f64::INFINITY, |m| m * 0.5), |b| b as f64 / 1e6)
+        theta_preflop::resources::default_memory_limit().map_or(available_mb.map_or(f64::INFINITY, |m| m * 0.5), |b| b as f64 / 1e6)
     });
     let (mut need_bytes, nodes, seconds_per_iteration) = if isomorphic {
         (est.bytes_isomorphic, est.count_isomorphic.nodes(), est.seconds_per_iteration_isomorphic)
@@ -751,7 +754,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     }
     // This machine's measured speed against the model's (theta tune): measured / predicted
     // seconds per iteration on the calibration's turn, kept within 4x either way.
-    let speed_scale = theta_core::tuning::speed("postflop_estimate_scale").map(|x| x.clamp(0.25, 4.0));
+    let speed_scale = theta_preflop::tuning::speed("postflop_estimate_scale").map(|x| x.clamp(0.25, 4.0));
     let seconds_per_iteration = seconds_per_iteration * speed_scale.unwrap_or(1.0);
     let need_mb = need_bytes as f64 / 1e6;
     let max_iterations = a.max_iterations.unwrap_or(1000);
@@ -2053,7 +2056,7 @@ fn load_native(path: &str, resolve_again: bool) -> Result<Spot, String> {
 }
 
 fn load_spot(path: &str, resolve_again: bool) -> Result<Spot, String> {
-    if theta_multiway::save::file_kind(path) == Some(theta_multiway::save::FLAG_MULTIWAY) {
+    if theta_postflop::multiway::save::file_kind(path) == Some(theta_postflop::multiway::save::FLAG_MULTIWAY) {
         return Err(format!("{path} is a multiway game: open it with postflop_load_multiway"));
     }
     if theta_save::native::is_theta_file(path) {
@@ -2321,6 +2324,8 @@ mod tests {
 pub(crate) fn multiway_schema() -> Value {
     json!({
         "type": "object", "required": ["board", "pot", "players"],
+        // Pinned text (golden_cli ops_json, docs/operations.md): the crate is theta-postflop's `multiway` and the
+        // schema is docs/reference/multiway.md since refactor phase 2; changing the text is an external change.
         "description": "theta-multiway's JSON (crates/theta-multiway/README.md, \"Input\"); the keys below are the main ones.",
         "properties": {
             "board": {"type": "string", "description": "3 to 5 cards."},
@@ -2389,7 +2394,7 @@ pub(crate) fn multiway_load_schema() -> Value {
 /// numbers, optionally solve on, and report as `postflop_solve_multiway`.
 pub(crate) fn multiway_load(args: &Value) -> Result<Output, String> {
     let a: MultiwayLoadArgs = crate::parse(args)?;
-    let index = theta_multiway::save::Index::read_file(&a.file)?;
+    let index = theta_postflop::multiway::save::Index::read_file(&a.file)?;
     let mut spot = index.settings().clone();
     if !spot.is_object() {
         return Err(format!("{}: the file has no settings", a.file));
@@ -2442,16 +2447,16 @@ pub(crate) fn multiway(args: &Value) -> Result<Output, String> {
     a.as_object_mut().unwrap().remove("cash");
     let bunching = a.as_object_mut().unwrap().remove("bunching").filter(|b| !b.is_null());
     let out = match bunching {
-        None => theta_multiway::solve(a)?,
+        None => multiway::solve(a)?,
         Some(b) => {
             let board = a["board"].as_str().ok_or("board: a string")?.to_string();
             let (tables, info) = crate::postflop_bunching::build(&b, &board, true)?;
             let k = tables.folded();
-            let setup = move |g: &mut theta_multiway::Game| -> Result<(), String> {
+            let setup = move |g: &mut theta_postflop::multiway::Game| -> Result<(), String> {
                 g.set_bunching(k, &|m| tables.rho_mask(m));
                 Ok(())
             };
-            let mut out = theta_multiway::solve_with(a, Some(&setup))?;
+            let mut out = multiway::solve_with(a, Some(&setup))?;
             out["bunching"] = info;
             out
         }

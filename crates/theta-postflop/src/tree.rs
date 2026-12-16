@@ -50,7 +50,7 @@ pub struct TreeConfig {
     pub chip_unit: f64,
 }
 
-/// Bet caps of live cash games, the postflop half of theta-core's `tree::caps::StreetCaps`
+/// Bet caps of live cash games, the postflop half of theta-preflop's `tree::caps::StreetCaps`
 /// with the same semantics, in chips:
 ///
 /// - `max_bet`: the largest bet, and the largest raise *increment* over the street's largest

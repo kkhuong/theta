@@ -15,7 +15,7 @@
 //! and asks `ctx` about the position (HRC's `IDecisionContext`, `IPotState`,
 //! `IPlayerAction`; the README lists the methods). Amounts are integers in
 //! hundredths of a chip. This crate runs such a script and hands the result
-//! to the tree builder of `theta-core` as [`theta_core::tree::custom::CustomRules`].
+//! to the tree builder of `theta-preflop` as [`theta_preflop::tree::custom::CustomRules`].
 //!
 //! Ported from HRC's `ScriptSizing` (`qq`), `ScriptDecisionContext` (`qp`),
 //! `ScriptPotState` (`qt`) and `ScriptPlayerAction` (`qr`). The conversions
@@ -52,10 +52,10 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use theta_core::betting::{ActionKind, HandSetup, Position};
-use theta_core::jmath;
-use theta_core::tree::custom::{self, Custom, CustomRules};
-use theta_core::tree::{PostflopRules, TreeRules};
+use theta_preflop::betting::{ActionKind, HandSetup, Position};
+use theta_preflop::jmath;
+use theta_preflop::tree::custom::{self, Custom, CustomRules};
+use theta_preflop::tree::{PostflopRules, TreeRules};
 use rquickjs::context::EvalOptions;
 use rquickjs::{Array, Context, Ctx, Exception, Function, IntoJs, Object, Persistent, Runtime, Value};
 
@@ -390,7 +390,7 @@ fn number<'js>(ctx: &Ctx<'js>, value: i64) -> rquickjs::Result<Value<'js>> {
 }
 
 /// `[player, street, amount, type, ..]` for a list of actions.
-fn flat_actions<'a>(actions: impl Iterator<Item = &'a theta_core::betting::Action>) -> Vec<f64> {
+fn flat_actions<'a>(actions: impl Iterator<Item = &'a theta_preflop::betting::Action>) -> Vec<f64> {
     let mut flat = Vec::new();
     for action in actions {
         let kind = match action.kind {
@@ -587,7 +587,7 @@ impl CustomRules for ScriptRules {
 }
 
 /// The decisions of the tree a script builds, without solving anything; see
-/// [`theta_core::tree::custom::decisions`]. Fails with the script's error.
+/// [`theta_preflop::tree::custom::decisions`]. Fails with the script's error.
 pub fn decisions(
     setup: &HandSetup,
     max_active: usize,

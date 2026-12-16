@@ -7,7 +7,7 @@ pub mod native;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use theta_core::betting::{AnteType, HandSetup, Straddle};
+use theta_preflop::betting::{AnteType, HandSetup, Straddle};
 use theta_script::{decisions, with_settings, ScriptRules};
 use serde_json::Value;
 

@@ -1,10 +1,10 @@
 //! Depth-limited flop solving for Play vs theta: the flop's betting is solved with the matrix
-//! solver (`matrix.rs`) and every line that sees the turn with chips behind ends in a leaf
+//! solver (`theta_preflop::play_matrix`) and every line that sees the turn with chips behind ends in a leaf
 //! valued by the hands' equity over all turn and river cards, with the out-of-position
 //! player's realization discount (`FLOP_DISCOUNT`, scaled by the stack-to-pot ratio). The
 //! turn and river are solved exactly when they come (`exact.rs`).
 
-use super::matrix::{MGame, Matrix};
+use theta_preflop::play_matrix::{MGame, Matrix};
 use rayon::prelude::*;
 use theta_postflop::cards::{all_combos, Card};
 
@@ -146,14 +146,14 @@ pub struct FlopGame {
 }
 
 impl FlopGame {
-    /// A safe re-solve (`matrix::Gadget`): `alt` is the gadget player's alternative value per
+    /// A safe re-solve (`theta_preflop::play_matrix::Gadget`): `alt` is the gadget player's alternative value per
     /// combo (1326, chips in this subgame's frame).
     pub fn with_gadget(
         board: &[Card],
         ranges: [&[f32]; 2],
         tree: super::tree::StreetTree,
         oop_seat: usize,
-        kind: super::matrix::GadgetKind,
+        kind: theta_preflop::play_matrix::GadgetKind,
         player: usize,
         alt: &[f32],
         tremble: f32,
@@ -166,7 +166,7 @@ impl FlopGame {
         }
         let (w, e) = cached_equity(board, &h0, &h1);
         let idx = if player == 0 { &i0 } else { &i1 };
-        let g = super::matrix::Gadget { kind, player, alt: idx.iter().map(|&c| alt[c]).collect(), tremble };
+        let g = theta_preflop::play_matrix::Gadget { kind, player, alt: idx.iter().map(|&c| alt[c]).collect(), tremble };
         let game = MGame::with_gadget(tree.nodes.clone(), Matrix::new(h0.len(), h1.len(), w, &e), [w0, w1], oop_seat, g);
         Ok(FlopGame { board: board.to_vec(), hands: [h0, h1], combo: [i0, i1], tree, game, prefix })
     }

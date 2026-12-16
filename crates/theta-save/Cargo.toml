@@ -5,7 +5,7 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-theta-core = { path = "../theta-core" }
+theta-preflop = { path = "../theta-preflop" }
 serde_json = { version = "1", features = ["preserve_order"] }
 # HRC stores the entries uncompressed; deflate is for files somebody re-packed.
 zip = { version = "9", default-features = false, features = ["deflate"] }

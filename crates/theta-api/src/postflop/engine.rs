@@ -207,7 +207,7 @@ impl Engine {
     /// Memory and time of the tree the current settings would build, without building it.
     pub fn estimate(&mut self, threads: usize, target_pct: f64) -> Result<Estimate, String> {
         let cfg = self.session.tree_config_mut().clone();
-        tp::estimate::estimate(&cfg, self.session.ranges(), theta_core::resources::resolve_threads_for(theta_core::tuning::Workload::Postflop, threads), target_pct)
+        tp::estimate::estimate(&cfg, self.session.ranges(), theta_preflop::resources::resolve_threads_for(theta_preflop::tuning::Workload::Postflop, threads), target_pct)
     }
 
     /// The smallest chip amount bets are rounded to for the next `build_tree` (1: whole chips,
@@ -222,9 +222,9 @@ impl Engine {
     }
 
     /// `n` iterations of theta's fast DCFR kernel on `threads` threads (0: theta's thread setting,
-    /// [`theta_core::resources::threads`]).
+    /// [`theta_preflop::resources::threads`]).
     pub fn fast_iterate(&self, n: u64, threads: usize) -> Result<(), String> {
-        let threads = theta_core::resources::resolve_threads_for(theta_core::tuning::Workload::Postflop, threads);
+        let threads = theta_preflop::resources::resolve_threads_for(theta_preflop::tuning::Workload::Postflop, threads);
         let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?;
         apply_split();
         self.game(|g| {
@@ -242,7 +242,7 @@ impl Engine {
     /// Game values, best-response values and exploitability on the fast walk (chips, or the
     /// payoff's units), and each player's own gap.
     pub fn fast_results(&self, threads: usize) -> Result<(Results, [f64; 2]), String> {
-        let threads = theta_core::resources::resolve_threads_for(theta_core::tuning::Workload::Postflop, threads);
+        let threads = theta_preflop::resources::resolve_threads_for(theta_preflop::tuning::Workload::Postflop, threads);
         let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?;
         apply_split();
         self.game(|g| {
@@ -461,7 +461,7 @@ impl Engine {
     }
 
     pub fn trust_readout(&self, threads: usize) -> Result<Option<tp::solver::TrustReadout>, String> {
-        let threads = theta_core::resources::resolve_threads_for(theta_core::tuning::Workload::Postflop, threads);
+        let threads = theta_preflop::resources::resolve_threads_for(theta_preflop::tuning::Workload::Postflop, threads);
         let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?;
         self.game(|g| pool.install(|| g.trust_readout()))
     }
@@ -470,7 +470,7 @@ impl Engine {
     /// value per hand (rows of 1326, NaN where the hand is not in the range or meets no
     /// opponent hand) and the hand's weight (reach x matchups).
     pub fn node_best_response(&self, path: &str, player: usize, threads: usize) -> Result<(Vec<Vec<f64>>, Vec<f64>), String> {
-        let threads = theta_core::resources::resolve_threads_for(theta_core::tuning::Workload::Postflop, threads);
+        let threads = theta_preflop::resources::resolve_threads_for(theta_preflop::tuning::Workload::Postflop, threads);
         let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?;
         self.game(|g| {
             pool.install(|| {
@@ -492,7 +492,7 @@ impl Engine {
     /// Pio's 1326 order. Returns the view (per hand of the acting player, the game's order) and
     /// each of those hands' 1326 index.
     pub fn why(&self, path: &str, base: Option<usize>, target: Option<usize>, groups: &[u16], threads: usize) -> Result<(tp::solver::why::WhyView, Vec<usize>), String> {
-        let threads = theta_core::resources::resolve_threads_for(theta_core::tuning::Workload::Postflop, threads);
+        let threads = theta_preflop::resources::resolve_threads_for(theta_preflop::tuning::Workload::Postflop, threads);
         let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?;
         self.game(|g| {
             pool.install(|| {
@@ -592,8 +592,8 @@ impl Engine {
     }
 }
 
-/// Sets the fast kernel's thread split (knob `postflop.split`, theta_core::tuning; default 5:
+/// Sets the fast kernel's thread split (knob `postflop.split`, theta_preflop::tuning; default 5:
 /// flop and turn action nodes split, the same bits either way).
 pub(crate) fn apply_split() {
-    tp::kernel::set_split_below(theta_core::tuning::number("postflop.split", None, 5));
+    tp::kernel::set_split_below(theta_preflop::tuning::number("postflop.split", None, 5));
 }

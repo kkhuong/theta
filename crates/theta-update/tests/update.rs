@@ -69,7 +69,7 @@ impl World {
         });
         let (ran, fails) = (Arc::clone(&self.ran), Arc::clone(&self.build_fails));
         updater.build = Box::new(move |_root, line| {
-            line("   Compiling theta-core v0.1.0 (/somewhere)");
+            line("   Compiling theta-preflop v0.1.0 (/somewhere)");
             ran.lock().unwrap().push("build".into());
             fails.lock().unwrap().clone().map_or(Ok(()), Err)
         });
@@ -163,7 +163,7 @@ fn pulls_the_update_and_rebuilds_and_leaves_untracked_files_alone() {
     assert_eq!(read(&world.install.join("3wh.dat")), "proprietary");
     assert_eq!(world.ran(), ["build"]);
     assert!(steps[0].contains("Downloading"), "{steps:?}");
-    assert_eq!(steps[1..], ["Building…", "Building… theta-core v0.1.0"]);
+    assert_eq!(steps[1..], ["Building…", "Building… theta-preflop v0.1.0"]);
     assert_eq!(world.updater().check().unwrap().state, State::None);
 }
 

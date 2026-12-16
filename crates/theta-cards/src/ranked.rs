@@ -1,6 +1,6 @@
 //! Filling a range to a share of hands by a ranking: the slider and the percent field of HRC's range editor
 //! (`RankedRangeFiller`, `pK`, with its comparator `pL`; the percent field's arithmetic is in the dialog's key
-//! listener `aq`), and HRC's `sklansky.range` ranking. Moved from theta-core's `rangetools` (refactor phase 1).
+//! listener `aq`), and HRC's `sklansky.range` ranking. Moved from theta-preflop's `rangetools` (refactor phase 1).
 //! The fill adds combos up in single precision, as HRC does.
 
 use std::cmp::Ordering;
@@ -15,7 +15,7 @@ pub fn sklansky_rank() -> &'static [usize; NUM_CLASSES] {
     static R: OnceLock<[usize; NUM_CLASSES]> = OnceLock::new();
     R.get_or_init(|| {
         let mut rank = [usize::MAX; NUM_CLASSES];
-        for (i, line) in include_str!("../../theta-core/data/sklansky.range").lines().take(NUM_CLASSES).enumerate() {
+        for (i, line) in include_str!("../../theta-preflop/data/sklansky.range").lines().take(NUM_CLASSES).enumerate() {
             rank[class_index(line.trim()).expect("bad class in sklansky.range")] = i;
         }
         assert!(rank.iter().all(|&r| r != usize::MAX), "sklansky.range must list all 169 classes");

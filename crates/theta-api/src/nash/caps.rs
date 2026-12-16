@@ -1,5 +1,5 @@
 //! Bet caps of live cash games as arguments (port only, not in HRC; see
-//! [`theta_core::tree::caps`]): `max_bet`, `max_bet_total`,
+//! [`theta_preflop::tree::caps`]): `max_bet`, `max_bet_total`,
 //! `max_raises_per_street`, `bet_increment` and `min_bet` in `tree`
 //! (preflop), the same with a `postflop_`
 //! prefix in `postflop` (or in a `script` tree, which has no `postflop`).
@@ -12,7 +12,7 @@
 //! own settings: HRC opens such a file without the caps.
 
 use super::{units, PostflopArgs, TreeArgs};
-use theta_core::tree::caps::{BetCaps, StreetCaps};
+use theta_preflop::tree::caps::{BetCaps, StreetCaps};
 use serde_json::{json, Value};
 
 /// The names of the settings, preflop and postflop.

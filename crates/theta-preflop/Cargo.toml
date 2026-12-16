@@ -1,0 +1,40 @@
+[package]
+name = "theta-preflop"
+license = "AGPL-3.0-or-later"
+version = "0.1.0"
+edition = "2021"
+
+[features]
+# The data files compiled into the program, so a binary needs no file beside it (about 110 MB).
+# `--no-default-features` builds a slim binary that reads them from THETA_DATA_DIR.
+default = ["embedded-data"]
+embedded-data = []
+
+[dependencies]
+theta-runtime = { path = "../theta-runtime" }
+theta-cards = { path = "../theta-cards" }
+theta-payout = { path = "../theta-payout" }
+# Pinned: jmath relies on these exact algorithms (see src/jmath.rs).
+libm = "=0.2.16"
+# Reads the precomputed card abstractions as HRC ships them (see src/abstraction/precomputed.rs).
+brotli-decompressor = "6"
+# theta's own data files (src/native): zstd frames, a JSON description.
+zstd = "0.12"
+serde_json = "1"
+# SHA-256 of those files; uses the CPU's SHA instructions where it has them (Apple silicon, recent x86).
+sha2 = "0.10"
+# Hand-history parsers (src/history); their Java patterns are translated in history/jregex.rs.
+regex = "1"
+# The decoded preflop tables memory-mapped from theta's cache directory and shared between
+# processes (src/native/mapped.rs): mmap on Unix, the file-mapping API on Windows.
+memmap2 = "0.9"
+# Checksum of those cache files (hardware CRC-32 where the CPU has it).
+crc32fast = "1"
+# Play's matrix DCFR (src/play_matrix.rs) and realization's flop solves (src/realize.rs) run in parallel.
+rayon = "1"
+# Realization's settings and cache files (src/realize.rs), Play's gadget kinds (src/play_matrix.rs).
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+# float_roundtrip: fixtures hold HRC's doubles, which must be read back exactly.
+serde_json = { version = "1", features = ["float_roundtrip"] }
