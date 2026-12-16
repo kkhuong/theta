@@ -1117,6 +1117,16 @@ GUI). A hit returns the stored result with `"cached": true` and `"cache": {"key"
   recently used entries go until the cache fits (a hit counts as a use). `THETA_CACHE=off` turns it off
   (`cargo test` does, in `.cargo/config.toml`). An entry that cannot be read or comes from another version, build or
   mode is ignored and removed. Code: `crates/theta-api/src/cache.rs`.
+- **Preflop tables (a separate cache in the same directory).** The three-way all-in table (85 MB) and FGS's range
+  table (92 MB) are decoded once into `tables/` in that directory (`3wh-theta.tmap`, `3wh-hrc.tmap`, `fgs3-*.tmap`,
+  up to 354 MB for both number sets) and then memory-mapped read-only: every theta process running preflop solves at
+  the same time shares one copy in RAM, and a start with the files present maps them instead of decoding (about
+  0.25 s saved per process). The first run after an install or a data change builds them; a file that is stale
+  (other data, another format) or damaged (checksum) is rebuilt by the next process that needs it. `THETA_TABLE_CACHE=off`
+  keeps the tables in each process's own memory as before; `THETA_TABLE_CACHE_DIR` puts the files elsewhere. The
+  solve cache's limit, `theta cache stats` and `theta cache clear` do not count or remove them; deleting the folder is
+  safe at any time. The numbers are the same bits either way. Code: `crates/theta-core/src/native/mapped.rs`;
+  details in [the solver reference](reference/solver.md#preflop-tables-shared-between-processes).
 
 ## 16. Versions and updates
 

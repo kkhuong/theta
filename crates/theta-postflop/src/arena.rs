@@ -20,6 +20,13 @@
 //! the handle: [`Row::clone`] copies the numbers into a row of its own), so `&mut Row` is the only
 //! way to the row's numbers, as with a `Vec`. The arena's block lives until its last row is
 //! dropped.
+//!
+//! The tree's node metadata (stream W33) is in one more arena, a [`NodeArena`]: node bodies
+//! ([`NodeBox`], owned like a `Box`), child lists, action lists and chance cards ([`Seq`], owned
+//! like a `Vec`), sized from the builder's exact count (`TreeCount::meta_bytes`) and filled in the
+//! same depth-first order (a decision's body, its actions, its children's slots, then each child's
+//! subtree). Its chunks hold bytes only: each value is dropped by its handle, and a chunk is freed
+//! (unmapped) when the last handle into it is gone, so a node moved out of its tree stays valid.
 
 use std::ptr::NonNull;
 use std::sync::Arc;

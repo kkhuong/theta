@@ -17,7 +17,8 @@ use serde_json::{json, Value};
     about = "theta, an open-source poker solver: preflop, ICM and FGS (an HRC 4.1 port) and exact heads-up postflop (Pio-style)",
     after_help = "Environment: THETA_THREADS (default threads for --threads 0; unset: the tuned value, else every core), THETA_MEMORY_MB (default memory \
                   limit; unset: half the memory available), THETA_DATA_DIR (data tables), THETA_TUNE=off (no speed tuning), \
-                  THETA_TUNING_FILE (where `theta tune` saves the speed settings)."
+                  THETA_TUNING_FILE (where `theta tune` saves the speed settings), THETA_TABLE_CACHE=off / THETA_TABLE_CACHE_DIR \
+                  (the decoded preflop tables shared between processes; default `tables/` in theta's cache directory)."
 )]
 struct Cli {
     /// Print a JSON object instead of text.

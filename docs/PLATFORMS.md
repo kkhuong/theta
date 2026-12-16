@@ -173,6 +173,25 @@ Monte Carlo throughput (5 threads 9.5-11 s, 11 threads 6.8-7.3 s for 5M deals of
 - `theta` (theta-cli), `theta-server` and `theta-upi` use mimalloc (`#[global_allocator]`, `default-features =
   false`), built from C by `libmimalloc-sys` on every platform (MSVC needs the C++ build tools).
 
+### Memory mapped from the OS, and files mapped between processes
+
+- **Postflop trees** (`theta_postflop::arena`, streams W31 and W33): the row arenas (regrets, strategy sums) and the
+  node arena (node bodies, child and action lists) are blocks of 1 MiB and up mapped from the OS, `mmap` / `munmap`
+  (`libc`) on every Unix, the system heap (`VirtualAlloc` behind `HeapAlloc` for blocks this size) on Windows, and
+  returned when the tree is dropped. Sizes are padded to 16 KiB, a multiple of every supported page size (4 KiB
+  x86_64, 16 KiB Apple silicon, 4-64 KiB aarch64 Linux). No allocator behaviour is assumed.
+- **Preflop tables** (`theta_core::native::mapped`, stream W33): the decoded three-way and FGS tables are files in
+  theta's cache directory (`~/Library/Caches/theta/tables` on macOS, `$XDG_CACHE_HOME/theta/tables` or
+  `~/.cache/theta/tables` on Linux and other Unix, `%LOCALAPPDATA%\theta\cache\tables` on Windows;
+  `THETA_TABLE_CACHE_DIR`), mapped read-only with `memmap2`: `mmap` on Unix, `CreateFileMappingW` / `MapViewOfFile`
+  on Windows, so concurrent processes share the pages. The values start at byte 4096 (aligned for `f64` on every
+  platform; checked at run time) and are stored in the machine's own byte order with a tag in the header: a file
+  from a machine of the other order (none of the supported targets, all little-endian, but checked) is rebuilt.
+  Replacing a file is a write to a temporary file and a rename: on Unix processes that still map the old file keep
+  it; on Windows a mapped file cannot be replaced, so a process that rebuilt the table while another maps the old
+  one keeps its numbers in its heap. Any failure to write or map falls back to the heap with the same numbers
+  (`THETA_TABLE_CACHE=off` forces that).
+
 ### Where threads and memory are set
 
 One setting since 2026-12-14 (`theta_core::resources`; user guide: docs/USAGE.md §15):
