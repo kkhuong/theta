@@ -1,0 +1,14 @@
+$ theta postflop solve --board Ks9d5c2h2d --pot 20 --stack 40 --oop AA-22,AK-A8,KQ-K9,QJ,JT,T9s,98s --ip AA-22,AK-A8,KQ-KT,QJ,JT,T9s,87s --bet 50,100 --accuracy 0.2 --max-iterations 400 --save {TMP}/river.cfr
+exit: 0
+--- stdout
+pf1: Ks9d5c2h2d pot 20 stack 40
+EV OOP 10.130  IP 9.870 chips  exploitable for 0.0337 chips (0.168% of the pot) after 96 iterations
+
+r:0
+OOP to act on Ks9d5c2h2d, pot 20, to call 0
+  Check                  67.7%   EV 8.636
+  Bet 10 (50%)           28.7%   EV 13.198
+  Bet 20 (100%)           3.5%   EV 13.388
+OOP 235.0 combos, EV 10.130, equity 0.528   IP 227.0 combos, EV 9.870, equity 0.472
+--- stderr
+

@@ -1,0 +1,467 @@
+{
+  "case": "structures",
+  "about": "structures (built-in) and structure",
+  "steps": [
+    {
+      "op": "structures",
+      "json": {
+        "name": "defaults",
+        "count": 15,
+        "structures": [
+          {
+            "name": "60/40",
+            "payouts": [
+              60.0,
+              40.0
+            ],
+            "paid_places": 2,
+            "bounty_type": "none",
+            "bounty": null,
+            "progressive_factor": null,
+            "chips": null,
+            "problem": null,
+            "path": "STT Short/60/40"
+          },
+          {
+            "name": "65/35",
+            "payouts": [
+              65.0,
+              35.0
+            ],
+            "paid_places": 2,
+            "bounty_type": "none",
+            "bounty": null,
+            "progressive_factor": null,
+            "chips": null,
+            "problem": null,
+            "path": "STT Short/65/35"
+          },
+          {
+            "name": "70/30",
+            "payouts": [
+              70.0,
+              30.0
+            ],
+            "paid_places": 2,
+            "bounty_type": "none",
+            "bounty": null,
+            "progressive_factor": null,
+            "chips": null,
+            "problem": null,
+            "path": "STT Short/70/30"
+          },
+          {
+            "name": "50/30/20",
+            "payouts": [
+              50.0,
+              30.0,
+              20.0
+            ],
+            "paid_places": 3,
+            "bounty_type": "none",
+            "bounty": null,
+            "progressive_factor": null,
+            "chips": null,
+            "problem": null,
+            "path": "STT Full/50/30/20"
+          },
+          {
+            "name": "Fifty50",
+            "payouts": [
+              60.0,
+              10.0,
+              10.0,
+              10.0,
+              10.0
+            ],
+            "paid_places": 5,
+            "bounty_type": "none",
+            "bounty": null,
+            "progressive_factor": null,
+            "chips": null,
+            "problem": null,
+            "path": "STT Full/Fifty50"
+          },
+          {
+            "name": "Double or Nothing",
+            "payouts": [
+              20.0,
+              20.0,
+              20.0,
+              20.0,
+              20.0
+            ],
+            "paid_places": 5,
+            "bounty_type": "none",
+            "bounty": null,
+            "progressive_factor": null,
+            "chips": null,
+            "problem": null,
+            "path": "STT Full/Double or Nothing"
+          },
+          {
+            "name": "18 Man",
+            "payouts": [
+              40.0,
+              30.0,
+              20.0,
+              10.0
+            ],
+            "paid_places": 4,
+            "bounty_type": "none",
+            "bounty": null,
+            "progressive_factor": null,
+            "chips": 27000.0,
+            "problem": null,
+            "path": "MTSNG/18 Man"
+          },
+          {
+            "name": "27 Man",
+            "payouts": [
+              37.04,
+              26.67,
+              17.78,
+              10.37,
+              8.14
+            ],
+            "paid_places": 5,
+            "bounty_type": "none",
+            "bounty": null,
+            "progressive_factor": null,
+            "chips": 40500.0,
+            "problem": null,
+            "path": "MTSNG/27 Man"
+          },
+          {
+            "name": "45 Man",
+            "payouts": [
+              31.0,
+              21.5,
+              16.5,
+              12.5,
+              9.0,
+              6.0,
+              3.5
+            ],
+            "paid_places": 7,
+            "bounty_type": "none",
+            "bounty": null,
+            "progressive_factor": null,
+            "chips": 67500.0,
+            "problem": null,
+            "path": "MTSNG/45 Man"
+          },
+          {
+            "name": "90 Man",
+            "payouts": [
+              27.5,
+              18.5,
+              14.0,
+              9.2,
+              6.7,
+              4.95,
+              4.0,
+              3.35,
+              2.76,
+              2.26,
+              2.26,
+              2.26,
+              2.26
+            ],
+            "paid_places": 13,
+            "bounty_type": "none",
+            "bounty": null,
+            "progressive_factor": null,
+            "chips": 135000.0,
+            "problem": null,
+            "path": "MTT/90 Man"
+          },
+          {
+            "name": "180 Man",
+            "payouts": [
+              30.0,
+              20.0,
+              11.4,
+              7.4,
+              5.8,
+              4.3,
+              3.0,
+              2.2,
+              1.5,
+              0.95,
+              0.95,
+              0.95,
+              0.95,
+              0.95,
+              0.95,
+              0.95,
+              0.95,
+              0.95,
+              0.65,
+              0.65,
+              0.65,
+              0.65,
+              0.65,
+              0.65,
+              0.65,
+              0.65,
+              0.65
+            ],
+            "paid_places": 27,
+            "bounty_type": "none",
+            "bounty": null,
+            "progressive_factor": null,
+            "chips": 270000.0,
+            "problem": null,
+            "path": "MTT/180 Man"
+          },
+          {
+            "name": "PS 6 Man Super KO (50/50 1P:1B)",
+            "payouts": [
+              50.0,
+              50.0
+            ],
+            "paid_places": 2,
+            "bounty_type": "ko",
+            "bounty": 16.67,
+            "progressive_factor": null,
+            "chips": null,
+            "problem": null,
+            "path": "Bounty/PS 6 Man Super KO (50/50 1P:1B)"
+          },
+          {
+            "name": "PS 9 Man Regular KO (50/30/20 3P:1B)",
+            "payouts": [
+              50.0,
+              30.0,
+              20.0
+            ],
+            "paid_places": 3,
+            "bounty_type": "ko",
+            "bounty": 3.7,
+            "progressive_factor": null,
+            "chips": null,
+            "problem": null,
+            "path": "Bounty/PS 9 Man Regular KO (50/30/20 3P:1B)"
+          },
+          {
+            "name": "PS 18 Man Super KO (37/37/26 1P:1B)",
+            "payouts": [
+              37.0,
+              37.0,
+              26.0
+            ],
+            "paid_places": 3,
+            "bounty_type": "ko",
+            "bounty": 5.556,
+            "progressive_factor": null,
+            "chips": 27000.0,
+            "problem": null,
+            "path": "Bounty/PS 18 Man Super KO (37/37/26 1P:1B)"
+          },
+          {
+            "name": "PS 24 Man Super KO (33/33/22/12 1P:1B)",
+            "payouts": [
+              33.0,
+              33.0,
+              22.0,
+              12.0
+            ],
+            "paid_places": 4,
+            "bounty_type": "ko",
+            "bounty": 4.167,
+            "progressive_factor": null,
+            "chips": 36000.0,
+            "problem": null,
+            "path": "Bounty/PS 24 Man Super KO (33/33/22/12 1P:1B)"
+          }
+        ]
+      },
+      "text": [
+        "STT Short/60/40                          60.0, 40.0",
+        "STT Short/65/35                          65.0, 35.0",
+        "STT Short/70/30                          70.0, 30.0",
+        "STT Full/50/30/20                        50.0, 30.0, 20.0",
+        "STT Full/Fifty50                         60.0, 10.0, 10.0, 10.0, 10.0",
+        "STT Full/Double or Nothing               20.0, 20.0, 20.0, 20.0, 20.0",
+        "MTSNG/18 Man                             40.0, 30.0, 20.0, 10.0",
+        "MTSNG/27 Man                             37.04, 26.67, 17.78, 10.37, 8.14",
+        "MTSNG/45 Man                             31.0, 21.5, 16.5, 12.5, 9.0, 6.0, 3.5",
+        "MTT/90 Man                               27.5, 18.5, 14.0, 9.2, 6.7, 4.95, 4.0, 3.35, 2.76, 2.26, 2.26, 2.26, 2.26",
+        "MTT/180 Man                              30.0, 20.0, 11.4, 7.4, 5.8, 4.3, 3.0, 2.2, 1.5, 0.95, 0.95, 0.95, 0.95, 0.95, 0.95, 0.95, 0.95, 0.95, 0.65, 0.65, 0.65, 0.65, 0.65, 0.65, 0.65, 0.65, 0.65",
+        "Bounty/PS 6 Man Super KO (50/50 1P:1B)   50.0, 50.0",
+        "Bounty/PS 9 Man Regular KO (50/30/20 3P:1B) 50.0, 30.0, 20.0",
+        "Bounty/PS 18 Man Super KO (37/37/26 1P:1B) 37.0, 37.0, 26.0",
+        "Bounty/PS 24 Man Super KO (33/33/22/12 1P:1B) 33.0, 33.0, 22.0, 12.0"
+      ]
+    },
+    {
+      "op": "structure",
+      "json": {
+        "name": "Unnamed",
+        "payouts": [
+          50.0,
+          30.0,
+          20.0
+        ],
+        "paid_places": 3,
+        "total": 100.0,
+        "bounty_type": "none",
+        "chips": null,
+        "problem": null,
+        "description": "Structure:\n\t3 spots paid\n\t100.00$ total regular prizes ",
+        "structure": {
+          "name": "Unnamed",
+          "prizes": {
+            "1": 50.0,
+            "2": 30.0,
+            "3": 20.0
+          }
+        },
+        "hrc_json": "{\n  \"name\": \"Unnamed\",\n  \"prizes\": {\n    \"1\": 50.0,\n    \"2\": 30.0,\n    \"3\": 20.0\n  }\n}",
+        "equity": {
+          "model": "icm",
+          "payouts": [
+            50.0,
+            30.0,
+            20.0
+          ]
+        }
+      },
+      "text": [
+        "Structure:",
+        "\t3 spots paid",
+        "\t100.00$ total regular prizes ",
+        "payouts: 50.0, 30.0, 20.0"
+      ]
+    },
+    {
+      "op": "structure",
+      "json": {
+        "name": "Unnamed",
+        "payouts": [
+          60.0,
+          10.0,
+          10.0,
+          10.0,
+          10.0
+        ],
+        "paid_places": 5,
+        "total": 100.0,
+        "bounty_type": "ko",
+        "chips": null,
+        "problem": null,
+        "description": "Structure:\n\t5 spots paid\n\t100.00$ total regular prizes \n\t5.00$ bounty (KO)",
+        "structure": {
+          "name": "Unnamed",
+          "bountyType": "KO",
+          "bounty": 5.0,
+          "prizes": {
+            "1": 60.0,
+            "2": 10.0,
+            "5": 10.0
+          }
+        },
+        "hrc_json": "{\n  \"name\": \"Unnamed\",\n  \"bountyType\": \"KO\",\n  \"bounty\": 5.0,\n  \"prizes\": {\n    \"1\": 60.0,\n    \"2\": 10.0,\n    \"5\": 10.0\n  }\n}",
+        "equity": {
+          "model": "icm",
+          "payouts": [
+            60.0,
+            10.0,
+            10.0,
+            10.0,
+            10.0
+          ],
+          "bounty": {
+            "type": "knockout",
+            "amount": 5.0
+          }
+        }
+      },
+      "text": [
+        "Structure:",
+        "\t5 spots paid",
+        "\t100.00$ total regular prizes ",
+        "\t5.00$ bounty (KO)",
+        "payouts: 60.0, 10.0, 10.0, 10.0, 10.0"
+      ]
+    },
+    {
+      "op": "structure",
+      "json": {
+        "name": "PKO test",
+        "payouts": [
+          50.0,
+          30.0,
+          20.0
+        ],
+        "paid_places": 3,
+        "total": 100.0,
+        "bounty_type": "pko",
+        "chips": null,
+        "problem": null,
+        "description": "Structure:\n\t3 spots paid\n\t100.00$ total regular prizes \n\tPKO bounties (50%)",
+        "structure": {
+          "name": "PKO test",
+          "bountyType": "PKO",
+          "progressiveFactor": 0.5,
+          "prizes": {
+            "1": 50.0,
+            "2": 30.0,
+            "3": 20.0
+          }
+        },
+        "hrc_json": "{\n  \"name\": \"PKO test\",\n  \"bountyType\": \"PKO\",\n  \"progressiveFactor\": 0.5,\n  \"prizes\": {\n    \"1\": 50.0,\n    \"2\": 30.0,\n    \"3\": 20.0\n  }\n}",
+        "equity": {
+          "model": "icm",
+          "payouts": [
+            50.0,
+            30.0,
+            20.0
+          ],
+          "bounty": {
+            "type": "progressive",
+            "factor": 0.5
+          }
+        },
+        "note": "progressive knockout: add \"bounties\", the bounty on each player in seat order, to equity.bounty",
+        "saved_to": "{TMP}/structs.json"
+      },
+      "text": [
+        "Structure:",
+        "\t3 spots paid",
+        "\t100.00$ total regular prizes ",
+        "\tPKO bounties (50%)",
+        "payouts: 50.0, 30.0, 20.0",
+        "saved to {TMP}/structs.json"
+      ]
+    },
+    {
+      "op": "structures",
+      "json": {
+        "name": "Custom",
+        "count": 1,
+        "structures": [
+          {
+            "name": "PKO test",
+            "payouts": [
+              50.0,
+              30.0,
+              20.0
+            ],
+            "paid_places": 3,
+            "bounty_type": "pko",
+            "bounty": null,
+            "progressive_factor": 0.5,
+            "chips": null,
+            "problem": null,
+            "path": "PKO test"
+          }
+        ]
+      },
+      "text": [
+        "PKO test                                 50.0, 30.0, 20.0"
+      ]
+    }
+  ]
+}

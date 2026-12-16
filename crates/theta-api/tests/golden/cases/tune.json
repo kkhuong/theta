@@ -1,0 +1,30 @@
+{
+ "about": "tune: show (the knobs and their sources, tuning file in a temporary folder) and reset; nothing measured",
+ "steps": [
+  {
+   "op": "tune",
+   "args": {
+    "show": true
+   }
+  },
+  {
+   "op": "tune",
+   "args": {
+    "reset": true
+   }
+  },
+  {
+   "op": "tune",
+   "args": {},
+   "error": true
+  }
+ ],
+ "mask": [
+  "fingerprint",
+  "/knobs/postflop.split"
+ ],
+ "text_mask": [
+  "machine:",
+  "postflop.split"
+ ]
+}

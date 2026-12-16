@@ -1,0 +1,18 @@
+$ theta nash --stacks 10,10 --blinds 1,0.5 --iterations 50
+exit: 0
+--- stdout
+SB    start    10.0000  ev     9.9546  (-0.0454)  exploitable by 0.000008
+BB    start    10.0000  ev    10.0454  (+0.0454)  exploitable by 0.000001
+
+[] SB to act
+  F         41.8%  Q6o-Q2o, J2s, J7o-J2o, T3s-T2s, T7o-T2o, 94s-92s, 96o-92o, 84s:0.162, 83s-82s, 86o-82o, 73s-72s, 75o-72o, 63s-62s, 62o+, 52s, 52o+, 43s:0.343, 42s, 42o+, 32s, 32o
+  R10       58.2%  22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q7o+, J3s+, J8o+, T4s+, T8o+, 95s+, 97o+, 85s+, 84s:0.838, 87o, 74s+, 76o, 64s+, 53s+, 43s:0.657
+
+[F] BB to act
+  X        100.0%  22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o
+
+[R10] BB to act
+  F         62.7%  K4o-K2o, Q6s:0.925, Q5s-Q2s, Q8o-Q2o, J7s-J2s, J9o-J2o, T8s-T2s, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o
+  C9        37.3%  22+, A2s+, A2o+, K2s+, K5o+, Q7s+, Q6s:0.075, Q9o+, J8s+, JTo, T9s
+--- stderr
+

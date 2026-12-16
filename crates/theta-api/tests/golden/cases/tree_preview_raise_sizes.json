@@ -1,0 +1,192 @@
+{
+ "about": "tree_preview: raise sizes caller_extra on/off and seat_sizes (6-max 1000bb, no ante)",
+ "steps": [
+  {
+   "op": "tree_preview",
+   "args": {
+    "nash": {
+     "stacks": [
+      1000,
+      1000,
+      1000,
+      1000,
+      1000,
+      1000
+     ],
+     "big_blind": 1,
+     "small_blind": 0.5,
+     "engine": "monte_carlo",
+     "tree": {
+      "type": "general",
+      "sizes_open_others": "3bb",
+      "sizes_open_bu": "3bb",
+      "sizes_open_sb": "3bb",
+      "sizes_open_bb": "3bb",
+      "sizes_3bet_ip": "3x",
+      "sizes_3bet_oop": "4x",
+      "sizes_3bet_bb_vs_sb": null,
+      "sizes_3bet_bb_vs_other": null,
+      "sizes_3bet_sb_vs_bb": null,
+      "sizes_3bet_sb_vs_other": null,
+      "sizes_4bet_ip": "2.2x",
+      "sizes_4bet_oop": "2.5x",
+      "sizes_5bet_ip": "all-in",
+      "sizes_5bet_oop": "all-in",
+      "preflop_add_allin_spr": 0,
+      "allowed_flats_per_raise": [
+       0,
+       2,
+       1,
+       0,
+       0
+      ],
+      "allow_sb_complete": false,
+      "caller_extra": 1.0
+     }
+    },
+    "lines": true
+   }
+  },
+  {
+   "op": "tree_preview",
+   "args": {
+    "nash": {
+     "stacks": [
+      1000,
+      1000,
+      1000,
+      1000,
+      1000,
+      1000
+     ],
+     "big_blind": 1,
+     "small_blind": 0.5,
+     "engine": "monte_carlo",
+     "tree": {
+      "type": "general",
+      "sizes_open_others": "3bb",
+      "sizes_open_bu": "3bb",
+      "sizes_open_sb": "3bb",
+      "sizes_open_bb": "3bb",
+      "sizes_3bet_ip": "3x",
+      "sizes_3bet_oop": "4x",
+      "sizes_3bet_bb_vs_sb": null,
+      "sizes_3bet_bb_vs_other": null,
+      "sizes_3bet_sb_vs_bb": null,
+      "sizes_3bet_sb_vs_other": null,
+      "sizes_4bet_ip": "2.2x",
+      "sizes_4bet_oop": "2.5x",
+      "sizes_5bet_ip": "all-in",
+      "sizes_5bet_oop": "all-in",
+      "preflop_add_allin_spr": 0,
+      "allowed_flats_per_raise": [
+       0,
+       2,
+       1,
+       0,
+       0
+      ],
+      "allow_sb_complete": false,
+      "caller_extra": 0
+     }
+    },
+    "lines": true
+   }
+  },
+  {
+   "op": "tree_preview",
+   "args": {
+    "nash": {
+     "stacks": [
+      1000,
+      1000,
+      1000,
+      1000,
+      1000,
+      1000
+     ],
+     "big_blind": 1,
+     "small_blind": 0.5,
+     "engine": "monte_carlo",
+     "tree": {
+      "type": "general",
+      "sizes_open_others": "3bb",
+      "sizes_open_bu": "3bb",
+      "sizes_open_sb": "3bb",
+      "sizes_open_bb": "3bb",
+      "sizes_3bet_ip": "3x",
+      "sizes_3bet_oop": "4x",
+      "sizes_3bet_bb_vs_sb": null,
+      "sizes_3bet_bb_vs_other": null,
+      "sizes_3bet_sb_vs_bb": null,
+      "sizes_3bet_sb_vs_other": null,
+      "sizes_4bet_ip": "2.2x",
+      "sizes_4bet_oop": "2.5x",
+      "sizes_5bet_ip": "all-in",
+      "sizes_5bet_oop": "all-in",
+      "preflop_add_allin_spr": 0,
+      "allowed_flats_per_raise": [
+       0,
+       2,
+       1,
+       0,
+       0
+      ],
+      "allow_sb_complete": false,
+      "caller_extra": 1.0,
+      "seat_sizes": [
+       {
+        "seat": 2,
+        "open": "2.5bb"
+       },
+       {
+        "seat": 4,
+        "threebet": "5x"
+       }
+      ]
+     }
+    },
+    "lines": true
+   }
+  },
+  {
+   "op": "tree_preview",
+   "args": {
+    "nash": {
+     "stacks": [
+      100,
+      100
+     ],
+     "big_blind": 1,
+     "small_blind": 0.5,
+     "tree": {
+      "type": "general",
+      "caller_extra": -1
+     }
+    }
+   },
+   "error": true
+  },
+  {
+   "op": "tree_preview",
+   "args": {
+    "nash": {
+     "stacks": [
+      30,
+      30
+     ],
+     "big_blind": 1,
+     "small_blind": 0.5,
+     "tree": {
+      "type": "simple",
+      "preflop_sizes": [
+       "2bb",
+       "3x",
+       "all-in"
+      ]
+     }
+    }
+   }
+  }
+ ]
+}

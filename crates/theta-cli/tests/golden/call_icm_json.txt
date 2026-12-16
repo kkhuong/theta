@@ -1,0 +1,12 @@
+$ theta --json call icm {"stacks": [5000, 3000, 2000], "payouts": [50, 30, 20]}
+exit: 0
+--- stdout
+{
+  "equities": [
+    38.3928571,
+    32.75,
+    28.8571429
+  ]
+}
+--- stderr
+

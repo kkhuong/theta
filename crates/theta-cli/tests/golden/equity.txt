@@ -1,0 +1,6 @@
+$ theta equity AKs,QQ+ 22+,A2s+,KTo+
+exit: 0
+--- stdout
+equity 72.47%  (win 71.68%, tie 1.60%, lose 26.73%)
+--- stderr
+

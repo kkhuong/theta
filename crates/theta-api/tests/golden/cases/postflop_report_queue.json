@@ -1,0 +1,196 @@
+{
+ "about": "report_queue: add, wait, list, result (full and summary), estimate, remove/stop with nothing",
+ "steps": [
+  {
+   "op": "report_queue",
+   "args": {
+    "action": "list"
+   }
+  },
+  {
+   "op": "report_queue",
+   "args": {
+    "action": "estimate",
+    "args": {
+     "spot": {
+      "pot": 11,
+      "stack": 10,
+      "oop_range": "AA,KK,AK,KQs,98s",
+      "ip_range": "QQ,JJ,AK,AQs,T9s",
+      "accuracy": 5,
+      "max_iterations": 25,
+      "bets": {
+       "flop": {
+        "bet": "50",
+        "raise": ""
+       },
+       "turn": {
+        "bet": "",
+        "raise": ""
+       },
+       "river": {
+        "bet": "",
+        "raise": ""
+       }
+      }
+     },
+     "flops": [
+      "Kh7d2c"
+     ]
+    }
+   }
+  },
+  {
+   "op": "report_queue",
+   "args": {
+    "action": "add",
+    "label": "golden",
+    "args": {
+     "spot": {
+      "pot": 11,
+      "stack": 10,
+      "oop_range": "AA,KK,AK,KQs,98s",
+      "ip_range": "QQ,JJ,AK,AQs,T9s",
+      "accuracy": 5,
+      "max_iterations": 25,
+      "bets": {
+       "flop": {
+        "bet": "50",
+        "raise": ""
+       },
+       "turn": {
+        "bet": "",
+        "raise": ""
+       },
+       "river": {
+        "bet": "",
+        "raise": ""
+       }
+      }
+     },
+     "flops": [
+      "Kh7d2c",
+      "As8s3d"
+     ]
+    }
+   },
+   "keep": {
+    "id": "/id"
+   }
+  },
+  {
+   "op": "report_queue",
+   "args": {
+    "action": "list"
+   },
+   "until": {
+    "pointer": "/done/0/ok",
+    "equals": true
+   }
+  },
+  {
+   "op": "report_queue",
+   "args": {
+    "action": "result",
+    "id": "{id}"
+   }
+  },
+  {
+   "op": "report_queue",
+   "args": {
+    "action": "result",
+    "id": "{id}",
+    "summary": true
+   }
+  },
+  {
+   "op": "report_queue",
+   "args": {
+    "action": "estimate",
+    "args": {
+     "spot": {
+      "pot": 11,
+      "stack": 10,
+      "oop_range": "AA,KK,AK,KQs,98s",
+      "ip_range": "QQ,JJ,AK,AQs,T9s",
+      "accuracy": 5,
+      "max_iterations": 25,
+      "bets": {
+       "flop": {
+        "bet": "50",
+        "raise": ""
+       },
+       "turn": {
+        "bet": "",
+        "raise": ""
+       },
+       "river": {
+        "bet": "",
+        "raise": ""
+       }
+      }
+     },
+     "flops": [
+      "Kh7d2c"
+     ]
+    }
+   }
+  },
+  {
+   "op": "report_queue",
+   "args": {
+    "action": "remove",
+    "id": 99
+   },
+   "error": true
+  },
+  {
+   "op": "report_queue",
+   "args": {
+    "action": "stop"
+   }
+  },
+  {
+   "op": "report_queue",
+   "args": {
+    "action": "add",
+    "args": {
+     "spot": {
+      "pot": 11,
+      "stack": 10,
+      "oop_range": "AA,KK,AK,KQs,98s",
+      "ip_range": "QQ,JJ,AK,AQs,T9s",
+      "accuracy": 5,
+      "max_iterations": 25,
+      "bets": {
+       "flop": {
+        "bet": "50",
+        "raise": ""
+       },
+       "turn": {
+        "bet": "",
+        "raise": ""
+       },
+       "river": {
+        "bet": "",
+        "raise": ""
+       }
+      }
+     },
+     "estimate_only": true
+    }
+   },
+   "error": true
+  }
+ ],
+ "mask": [
+  "finished",
+  "estimate",
+  "added"
+ ],
+ "text_mask": [
+  "Takes",
+  "done:",
+  "queued"
+ ]
+}

@@ -46,6 +46,24 @@ report to Kevin. Phases run in order because they move the same files; only the 
 Standard gates (every phase): full `cargo test --release --workspace`, `scripts/check-docs.sh`, theta-check
 (river_polar, river_srp, turn_srp), golden tests, before/after benchmarks for any engine change.
 
+The tools every phase uses (phase 0 made them; [agents.md](agents.md), "Golden tests and the refactor safety
+net"):
+
+- **Goldens** (in the normal suite): `golden_api` (theta-api; every operation of `theta ops`), `golden_cli`
+  (theta-cli), `golden_formats` (theta-api; `.cfr`, `.hrcz`, model and library files), theta-upi's `golden`.
+  They must pass unchanged; `GOLDEN_UPDATE=1` re-records only for a deliberate external change Kevin agreed to.
+- **Benchmarks:** `scripts/bench.sh run BIN_DIR OUT_DIR`, then
+  `scripts/bench.sh compare results/refactor_baseline_2026-12-16 OUT_DIR` (flags > 3 % time, > 2 % memory,
+  any changed fingerprint).
+- **Architecture:** `scripts/check-arch.sh` (report-only; `--strict` from phase 6). Its phase-0 output is the
+  refactor's checklist: `results/refactor_baseline_2026-12-16/arch_violations.txt`.
+- **Memory:** `scripts/soak.sh OUT_DIR` (phase 4: `SOAK_MAX_GROWTH_MB` must hold).
+
+## Status
+
+- **Phase 0 (safety net): done** (2026-12-16). Baseline, checklist and soak numbers:
+  [results/refactor_baseline_2026-12-16/](../results/refactor_baseline_2026-12-16/README.md).
+
 ## Decisions (Kevin, 2026-12-15)
 
 - One GUI: the app (`/app/`). Port what only Classic / Studio / Lab have, then delete those views.

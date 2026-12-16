@@ -54,9 +54,19 @@ re-implements solver rules.
 
 - `scripts/check-arch.sh`: dependency direction, single ownership of the foundation concepts (no second
   `struct Card`, `fn parse_card`, evaluator, `Range`, ICM, bunching outside their crate), no solver code in
-  `theta-api` (no regret / strategy-sum state, no CFR loops), file-size warning above 3,000 lines.
+  `theta-api` (no regret / strategy-sum state, no CFR loops), `unsafe` outside the allowed modules, file-size
+  warning above 3,000 lines. It maps today's crates to their target layer (table in the script's header).
+  Report mode (default) prints the violations as a checklist and exits 0; `--strict` exits 1 on any (phase 6
+  makes strict part of the test run); `--out FILE` also writes the list. Phase 0's list:
+  `results/refactor_baseline_2026-12-16/arch_violations.txt`.
+- `scripts/bench.sh`: the one benchmark entry point (`list`, `run BIN_DIR OUT_DIR`, `compare BASE NEW`):
+  postflop K72r / turn / river / report / Play / save / concurrent solves and preflop tables / FGS / MTT /
+  nash6 / Monte Carlo / Play blueprint / concurrent runs, medians of 3 under the shared benchmark lock, with
+  answer fingerprints. `compare` flags more than 3 % time, 2 % memory and any changed fingerprint against
+  `results/refactor_baseline_2026-12-16/`. `scripts/soak.sh`: memory of one long-running API process.
 - Golden tests: every API operation (fixture inputs → normalised JSON), CLI commands, UPI scripts, file formats
-  (`.cfr`, `.hrcz`, model and library files). `.theta` is theta's own format and nobody has `.theta` files yet
+  (`.cfr`, `.hrcz`, model and library files). How to run and when to re-record: [agents.md](agents.md),
+  "Golden tests and the refactor safety net". `.theta` is theta's own format and nobody has `.theta` files yet
   (Kevin, 2026-12-15): until the first public release it may change freely, with no reader for older versions; tests
   only check that a `.theta` written by the current build round-trips. Pio (`.cfr`) and HRC (`.hrcz`) files stay
   compatible.

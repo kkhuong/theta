@@ -324,7 +324,44 @@ a board), `hand_config` (the `nash` arguments that rebuild a saved hand).
 | HTTP 409 | a live session is still calculating; wait (`GET /api/live/<id>/wait`) |
 | `internal error in ".."` (HTTP 500) | a bug in theta, not in your call |
 
-## 9. More
+## 9. Golden tests and the refactor safety net
+
+Everything users and agents see is pinned by golden tests, recorded on the code before the December 2026
+refactor ([REFACTOR_2026-12.md](REFACTOR_2026-12.md), phase 0). A change that alters any of them changes an
+external contract (ARCHITECTURE.md, principle 5).
+
+| What | Test | Recorded output |
+|---|---|---|
+| every API operation (`theta ops`), fixture inputs -> normalised JSON and text | `cargo test --release -p theta-api --test golden_api` | `crates/theta-api/tests/golden/cases/*.json` -> `expected/*.json` |
+| the `theta` command: every subcommand's help, a solve, ops, models, tune, upi, call | `cargo test --release -p theta-cli --test golden_cli` | `crates/theta-cli/tests/golden/cases.json` -> `*.txt` |
+| UPI scripts under every algorithm, byte for byte | `cargo test --release -p theta-upi --test golden` | `crates/theta-upi/tests/golden/` |
+| file formats: `.cfr`, `.hrcz` / `.hrcv`, model files v1 and v2, HRC library files (`.theta` only round-trips) | `cargo test --release -p theta-api --test golden_formats` | `crates/theta-api/tests/golden/formats.json`, `files/` |
+
+They run in the normal suite (`cargo test --release --workspace`), together in about a minute. A case is a
+list of operation calls in one process (handles and sessions carry over; see the header of
+`tests/golden_api.rs` for the case format). Normalisation masks only what varies by nature: wall-clock times,
+memory readings of the machine, random session ids, temporary paths, hand numbers and dates Play takes from
+the clock; numbers are compared to 9 significant digits (so re-associated arithmetic passes and a real change
+does not); arrays over 48 items, objects over 64 keys and long strings are stored as a length, a hash and a
+few samples. The settings are fixed (`THETA_THREADS=4`, `THETA_CACHE=off`, `THETA_TUNE=off`,
+`THETA_MEMORY_MB=4096`; models, Play sessions and the tuning file in a temporary folder), so the results do
+not depend on the machine.
+
+- **One case or area:** `GOLDEN_FILTER=postflop cargo test --release -p theta-api --test golden_api -- --nocapture`.
+  A mismatch prints the first differing JSON path and writes the whole new output to the system's temporary
+  folder.
+- **Re-record** with `GOLDEN_UPDATE=1` (same commands; theta-upi: `THETA_GOLDEN_RECORD=1`). Only for a
+  deliberate change of what users or agents see (a new field, a fixed bug in an answer), with Kevin's OK,
+  and say in the commit which goldens changed and why. Never re-record to make a refactor pass: a refactor
+  phase must leave every golden identical.
+- **New operation or command:** add a case in the same change. `golden_api` fails when an operation of
+  `theta ops` has no case, `golden_cli` when a subcommand has no `help_<command>` case.
+- **Speed and memory:** `scripts/bench.sh run BIN_DIR OUT_DIR` measures the benchmark suite (medians of 3,
+  peak RSS, answer fingerprints) and `scripts/bench.sh compare results/refactor_baseline_2026-12-16 OUT_DIR`
+  flags regressions over 3 % time / 2 % memory and any changed answer. `scripts/soak.sh` measures memory
+  growth of a long-running process; `scripts/check-arch.sh` lists where the code breaks ARCHITECTURE.md.
+
+## 10. More
 
 - [operations.md](operations.md): every operation and its arguments (generated: `theta ops --markdown`).
 - `theta ops --json` / `GET /api/operations` / MCP `tools/list`: the full JSON Schemas, with every nested setting.

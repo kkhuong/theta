@@ -1,0 +1,537 @@
+//! API golden tests: every operation of `theta_api::operations()` on small fixture inputs, the
+//! output JSON (and text) normalised and compared with the recorded `tests/golden/expected/*.json`.
+//! The refactor's safety net (docs/REFACTOR_2026-12.md, phase 0): phases 1-6 must leave every
+//! one of them identical.
+//!
+//! Run:      cargo test --release -p theta-api --test golden_api
+//! One case: GOLDEN_FILTER=postflop cargo test --release -p theta-api --test golden_api -- --nocapture
+//! Record:   GOLDEN_UPDATE=1 cargo test --release -p theta-api --test golden_api
+//!           (only for a deliberate change of an operation's output, with Kevin's OK; see
+//!           docs/agents.md, "Golden tests and the refactor safety net").
+//!
+//! A case (`tests/golden/cases/<name>.json`) is a list of steps run in one process, in order:
+//!
+//!     {"about": "...", "steps": [
+//!         {"op": "postflop_solve", "args": {...}, "keep": {"h": "/handle"}},
+//!         {"op": "postflop_node", "args": {"handle": "{h}", "line": ""}},
+//!         {"op": "report_queue", "args": {...}, "until": {"pointer": "/state", "equals": "done"}},
+//!         {"op": "...", "args": {...}, "error": true}
+//!     ], "mask": ["key", "/json/pointer"]}
+//!
+//! In args, strings are substituted: `{TMP}` (a fresh directory per case), `{FIX}` (theta's
+//! `fixtures/`), `{DATA}` (`tests/data/`), `{GOLD}` (`tests/golden/`) and `{name}` for a value
+//! kept by an earlier step (`keep`: name -> JSON pointer into that step's output). A string that
+//! is exactly `"{name}"` is replaced by the kept value itself (any JSON). `until` repeats the step
+//! (every 50 ms, at most 120 s) until the pointer equals the value; only the last answer is
+//! recorded. `error: true` expects the call to fail and records the message.
+//! `"quiet": true` runs the step without recording its output (setup). `"background": "b"`
+//! starts the call on another thread (nothing recorded); a later step `{"op": .., "join": "b"}`
+//! waits for it and records its answer. `"only": ["/pointer", ..]` records only those parts
+//! (for answers whose rest depends on timing, such as a sampling stopped by another call).
+//!
+//! Normalisation (what is masked and why) is in [`normalise`]: timings, memory readings, paths
+//! and per-run ids are masked; numbers are rounded to 9 significant digits (so a phase that
+//! reorders an addition still passes, a real change does not); arrays longer than 48, objects
+//! with more than 64 keys and strings over 1500 characters are stored as their length, a hash of
+//! the normalised content and a few sampled values.
+//!
+//! Settings fixed for every case: THETA_THREADS=4 (results that depend on the thread count are
+//! the same on every machine), THETA_CACHE=off, THETA_TUNE=off, THETA_REPORT_QUEUE=off, and
+//! THETA_PLAY_DIR / THETA_MODELS_DIR / THETA_TUNING_FILE in a temporary directory.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use serde_json::{json, Map, Value};
+use sha2::{Digest, Sha256};
+
+const MAX_ARRAY: usize = 48;
+const MAX_KEYS: usize = 64;
+const MAX_STRING: usize = 1500;
+
+/// Keys whose values vary from run to run by nature: wall-clock times, memory readings of this
+/// process or machine, random per-run ids, dates and the machine's own capacities.
+const MASK_KEYS: &[&str] = &[
+    "elapsed", "elapsed_s", "elapsed_ms", "seconds", "secs", "ms", "time_ms_used", "solve_s", "build_s", "total_s",
+    "save_s", "load_s", "time_s", "seconds_per_flop", "est_seconds", "took", "took_s", "took_ms", "duration", "duration_s", "duration_ms", "wall",
+    "wall_s", "speed", "rate", "per_second", "iterations_per_second", "eta", "eta_s", "started", "finished_at",
+    "started_at", "created", "created_at", "modified", "modified_at", "updated", "updated_at",
+    "process_memory", "rss", "rss_mb", "peak_rss", "peak_rss_mb", "memory_now", "available_mb", "available_memory",
+    "machine", "cores", "cpu", "system", "think_ms", "thinking_ms", "session", "job", "job_id",
+];
+
+fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf()
+}
+
+fn golden_dir() -> PathBuf {
+    root().join("tests/golden")
+}
+
+fn fixtures() -> PathBuf {
+    root().join("../../fixtures").canonicalize().unwrap()
+}
+
+struct Ctx {
+    tmp: PathBuf,
+    kept: BTreeMap<String, Value>,
+    /// (text, placeholder) replaced in every string of the output.
+    paths: Vec<(String, String)>,
+    /// Hand and tournament numbers and dates taken from the clock (Play's hand histories).
+    scrub_clock: bool,
+}
+
+impl Ctx {
+    fn subst_str(&self, s: &str) -> Value {
+        if let Some(name) = s.strip_prefix('{').and_then(|x| x.strip_suffix('}')) {
+            if let Some(v) = self.kept.get(name) {
+                return v.clone();
+            }
+        }
+        let mut s = s.replace("{TMP}", &self.tmp.display().to_string());
+        s = s.replace("{FIX}", &fixtures().display().to_string());
+        s = s.replace("{DATA}", &root().join("tests/data").display().to_string());
+        s = s.replace("{GOLD}", &golden_dir().display().to_string());
+        for (k, v) in &self.kept {
+            let pat = format!("{{{k}}}");
+            if s.contains(&pat) {
+                let rep = match v {
+                    Value::String(x) => x.clone(),
+                    other => other.to_string(),
+                };
+                s = s.replace(&pat, &rep);
+            }
+        }
+        Value::String(s)
+    }
+
+    fn subst(&self, v: &Value) -> Value {
+        match v {
+            Value::String(s) => self.subst_str(s),
+            Value::Array(a) => Value::Array(a.iter().map(|x| self.subst(x)).collect()),
+            Value::Object(o) => Value::Object(o.iter().map(|(k, x)| (k.clone(), self.subst(x))).collect()),
+            other => other.clone(),
+        }
+    }
+
+    fn strip_paths(&self, s: &str) -> String {
+        let mut s = s.to_string();
+        for (from, to) in &self.paths {
+            if !from.is_empty() {
+                s = s.replace(from.as_str(), to);
+            }
+        }
+        if self.scrub_clock {
+            s = scrub_clock(&s);
+        }
+        s
+    }
+}
+
+/// Numbers after "Hand #", "Tournament #" and "Table '" become N, and dates
+/// (YYYY/MM/DD HH:MM:SS) become <date>: Play numbers its hands and tournaments from the clock.
+fn scrub_clock(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = String::with_capacity(s.len());
+    let mut i = 0;
+    let date_at = |i: usize| -> bool {
+        let pat = b"dddd/dd/dd dd:dd:dd";
+        i + pat.len() <= b.len()
+            && pat.iter().enumerate().all(|(k, &p)| if p == b'd' { b[i + k].is_ascii_digit() } else { b[i + k] == p })
+    };
+    while i < b.len() {
+        if date_at(i) {
+            out.push_str("<date>");
+            i += 19;
+            continue;
+        }
+        let mut matched = false;
+        for pre in ["Hand #", "Tournament #", "Table '"] {
+            if s[i..].starts_with(pre) {
+                out.push_str(pre);
+                i += pre.len();
+                let start = i;
+                while i < b.len() && b[i].is_ascii_digit() {
+                    i += 1;
+                }
+                if i > start {
+                    out.push('N');
+                }
+                matched = true;
+                break;
+            }
+        }
+        if !matched {
+            let ch = s[i..].chars().next().unwrap();
+            out.push(ch);
+            i += ch.len_utf8();
+        }
+    }
+    out
+}
+
+fn hash(v: &Value) -> String {
+    let mut h = Sha256::new();
+    h.update(serde_json::to_string(v).unwrap().as_bytes());
+    h.finalize().iter().take(8).map(|b| format!("{b:02x}")).collect()
+}
+
+/// 9 significant digits: the same for every bit-identical or merely re-associated result.
+fn round(x: f64) -> Value {
+    if !x.is_finite() {
+        return json!(format!("{x}"));
+    }
+    if x == 0.0 {
+        return json!(0.0);
+    }
+    let r: f64 = format!("{x:.8e}").parse().unwrap();
+    json!(r)
+}
+
+fn is_masked(key: &str, extra: &[String]) -> bool {
+    MASK_KEYS.contains(&key) || key.ends_with("_ms") || key.ends_with("_seconds") || extra.iter().any(|m| m == key)
+}
+
+fn normalise(v: &Value, ctx: &Ctx, extra: &[String], pointer: &str) -> Value {
+    if extra.iter().any(|m| m.starts_with('/') && m == pointer) {
+        return json!("<masked>");
+    }
+    match v {
+        Value::Number(n) => {
+            if n.is_f64() {
+                round(n.as_f64().unwrap())
+            } else {
+                v.clone()
+            }
+        }
+        Value::String(s) => {
+            let s = ctx.strip_paths(s);
+            if s.len() > MAX_STRING {
+                let head: String = s.chars().take(300).collect();
+                json!({"$string_len": s.len(), "$sha": hash(&json!(s)), "$head": head})
+            } else {
+                json!(s)
+            }
+        }
+        Value::Array(a) => {
+            let items: Vec<Value> =
+                a.iter().enumerate().map(|(i, x)| normalise(x, ctx, extra, &format!("{pointer}/{i}"))).collect();
+            if items.len() > MAX_ARRAY {
+                let n = items.len();
+                let picks = [0, 1, n / 2, n - 1];
+                let sample: Vec<Value> = picks.iter().map(|&i| json!({"i": i, "v": summarise(&items[i])})).collect();
+                json!({"$array_len": n, "$sha": hash(&Value::Array(items)), "$sample": sample})
+            } else {
+                Value::Array(items)
+            }
+        }
+        Value::Object(o) => {
+            let mut m = Map::new();
+            for (k, x) in o {
+                let p = format!("{pointer}/{k}");
+                if is_masked(k, extra) {
+                    m.insert(k.clone(), json!("<masked>"));
+                } else {
+                    m.insert(ctx.strip_paths(k), normalise(x, ctx, extra, &p));
+                }
+            }
+            if m.len() > MAX_KEYS {
+                let n = m.len();
+                let keys: Vec<&String> = m.keys().collect();
+                let sample: Map<String, Value> =
+                    [0, 1, n / 2, n - 1].iter().map(|&i| (keys[i].clone(), summarise(&m[keys[i].as_str()]))).collect();
+                json!({"$object_len": n, "$sha": hash(&Value::Object(m.clone())), "$sample": sample})
+            } else {
+                Value::Object(m)
+            }
+        }
+        other => other.clone(),
+    }
+}
+
+/// A sampled value, itself kept small.
+fn summarise(v: &Value) -> Value {
+    let s = serde_json::to_string(v).unwrap();
+    if s.len() > 400 {
+        json!({"$sha": hash(v), "$json_len": s.len()})
+    } else {
+        v.clone()
+    }
+}
+
+fn normalise_text(text: &str, ctx: &Ctx, text_mask: &[String], mask: &[String]) -> Value {
+    // Operations whose text is their JSON: normalised as JSON (timings masked).
+    let trimmed = text.trim_start();
+    if trimmed.starts_with('{') || trimmed.starts_with('[') {
+        if let Ok(v) = serde_json::from_str::<Value>(text) {
+            return json!({"$json_text": normalise(&v, ctx, mask, "")});
+        }
+    }
+    let t = ctx.strip_paths(text);
+    let lines: Vec<String> = t
+        .lines()
+        .map(|l| if text_mask.iter().any(|m| l.contains(m.as_str())) { "<masked line>".to_string() } else { l.to_string() })
+        .collect();
+    let joined = lines.join("\n");
+    if std::env::var_os("GOLDEN_FULL_TEXT").is_some() {
+        return Value::Array(lines.into_iter().map(Value::String).collect());
+    }
+    if lines.len() > 120 || joined.len() > 12000 {
+        let head: Vec<&String> = lines.iter().take(15).collect();
+        json!({"$text_lines": lines.len(), "$sha": hash(&json!(joined)), "$head": head})
+    } else {
+        Value::Array(lines.into_iter().map(Value::String).collect())
+    }
+}
+
+fn strings(v: Option<&Value>) -> Vec<String> {
+    v.and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default()
+}
+
+fn run_case(name: &str, case: &Value) -> (Value, Vec<String>) {
+    let tmp = std::env::temp_dir().join(format!("theta_golden_api_{}_{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&tmp);
+    std::fs::create_dir_all(&tmp).unwrap();
+    let tmp = tmp.canonicalize().unwrap();
+    let home = std::env::var("HOME").unwrap_or_default();
+    let mut paths = vec![
+        (tmp.display().to_string(), "{TMP}".to_string()),
+        (root().join("tests/golden").display().to_string(), "{GOLD}".to_string()),
+        (root().join("tests/data").display().to_string(), "{DATA}".to_string()),
+        (fixtures().display().to_string(), "{FIX}".to_string()),
+        (env_dir().display().to_string(), "{ENV}".to_string()),
+        (std::env::temp_dir().display().to_string().trim_end_matches('/').to_string(), "{SYSTMP}".to_string()),
+    ];
+    if home.len() > 1 {
+        paths.push((home, "{HOME}".to_string()));
+    }
+    let scrub_clock = case.get("scrub_clock").and_then(Value::as_bool).unwrap_or(false);
+    let mut ctx = Ctx { tmp: tmp.clone(), kept: BTreeMap::new(), paths, scrub_clock };
+    let mut mask = strings(case.get("mask"));
+    let text_mask = strings(case.get("text_mask"));
+    let mut out = vec![];
+    let mut used = vec![];
+    let mut background: BTreeMap<String, std::thread::JoinHandle<Result<theta_api::Output, String>>> = BTreeMap::new();
+    for (i, step) in case["steps"].as_array().expect("steps").iter().enumerate() {
+        let op = step["op"].as_str().expect("op");
+        let args = ctx.subst(step.get("args").unwrap_or(&json!({})));
+        // Setup steps of the runner itself, not operations: "$copy" {from, to} copies a file
+        // (operations that change a file work on a copy, never on a fixture), "$write" {path, text},
+        // "$sqlite" {db, sql}: a database made by the sqlite3 program from SQL text.
+        let a = |k: &str| args[k].as_str().unwrap_or_else(|| panic!("{name} step {i}: {op} needs {k}")).to_string();
+        match op {
+            "$copy" => {
+                std::fs::copy(a("from"), a("to")).unwrap_or_else(|e| panic!("{name}: $copy: {e}"));
+                continue;
+            }
+            "$write" => {
+                std::fs::write(a("path"), a("text")).unwrap();
+                continue;
+            }
+            "$sqlite" => {
+                use std::io::Write;
+                let mut child = std::process::Command::new("sqlite3")
+                    .arg(a("db"))
+                    .stdin(std::process::Stdio::piped())
+                    .spawn()
+                    .expect("the sqlite3 program");
+                child.stdin.take().unwrap().write_all(a("sql").as_bytes()).unwrap();
+                assert!(child.wait().unwrap().success(), "{name}: sqlite3 failed");
+                continue;
+            }
+            _ => used.push(op.to_string()),
+        }
+        let mut step_mask = mask.clone();
+        step_mask.extend(strings(step.get("mask")));
+        if let Some(name) = step.get("background").and_then(Value::as_str) {
+            let (op, args) = (op.to_string(), args.clone());
+            background.insert(name.to_string(), std::thread::spawn(move || theta_api::call(&op, &args)));
+            continue;
+        }
+        let until = step.get("until");
+        let start = Instant::now();
+        let joined = step.get("join").and_then(Value::as_str).map(|j| background.remove(j).expect("join: no such background step").join().unwrap());
+        let res = if let Some(r) = joined { r } else { loop {
+            let r = theta_api::call(op, &args);
+            let Some(u) = until else { break r };
+            let p = u["pointer"].as_str().unwrap();
+            if let Ok(o) = &r {
+                if o.json.pointer(p) == Some(&u["equals"]) {
+                    break r;
+                }
+            }
+            assert!(start.elapsed() < Duration::from_secs(120), "{name} step {i}: {op} never reached {u}");
+            std::thread::sleep(Duration::from_millis(50));
+        } };
+        if start.elapsed() > Duration::from_secs(2) {
+            eprintln!("  slow step: {name} step {i} ({op}) {:.1} s", start.elapsed().as_secs_f64());
+        }
+        let quiet = step.get("quiet").and_then(Value::as_bool).unwrap_or(false);
+        let want_error = step.get("error").and_then(Value::as_bool).unwrap_or(false);
+        match res {
+            Ok(o) => {
+                assert!(!want_error, "{name} step {i}: {op} should have failed");
+                if let Some(keep) = step.get("keep").and_then(Value::as_object) {
+                    for (k, p) in keep {
+                        let v = o.json.pointer(p.as_str().unwrap()).unwrap_or_else(|| panic!("{name} step {i}: no {p}")).clone();
+                        // Kept per-run values (session ids) are not part of the comparison.
+                        if let Value::String(s) = &v {
+                            if step.get("keep_mask").and_then(Value::as_bool).unwrap_or(false) && s.len() > 3 {
+                                ctx.paths.push((s.clone(), format!("{{{k}}}")));
+                            }
+                        }
+                        ctx.kept.insert(k.clone(), v);
+                    }
+                }
+                if quiet {
+                    continue;
+                }
+                let tm: Vec<String> = text_mask.iter().cloned().chain(strings(step.get("text_mask"))).collect();
+                if let Some(only) = step.get("only") {
+                    // Only these parts (the rest depends on timing, e.g. how many hands a stopped sampling took).
+                    let parts: Map<String, Value> = strings(Some(only))
+                        .iter()
+                        .map(|p| (p.clone(), normalise(o.json.pointer(p).unwrap_or(&Value::Null), &ctx, &step_mask, p)))
+                        .collect();
+                    out.push(json!({"op": op, "only": parts}));
+                    continue;
+                }
+                out.push(json!({
+                    "op": op,
+                    "json": normalise(&o.json, &ctx, &step_mask, ""),
+                    "text": normalise_text(&o.text, &ctx, &tm, &step_mask),
+                }));
+            }
+            Err(e) => {
+                assert!(want_error, "{name} step {i}: {op} failed: {e}");
+                if !quiet {
+                    out.push(json!({"op": op, "error": normalise(&json!(e), &ctx, &step_mask, "")}));
+                }
+            }
+        }
+        mask.extend(strings(step.get("mask_after")));
+    }
+    let _ = std::fs::remove_dir_all(&tmp);
+    (json!({"case": name, "about": case.get("about").cloned().unwrap_or(Value::Null), "steps": out}), used)
+}
+
+/// The first place where two values differ, as a JSON pointer, with both sides.
+fn first_diff(a: &Value, b: &Value, p: &str) -> Option<String> {
+    match (a, b) {
+        (Value::Object(x), Value::Object(y)) => {
+            for k in x.keys().chain(y.keys()) {
+                match (x.get(k), y.get(k)) {
+                    (Some(u), Some(v)) => {
+                        if let Some(d) = first_diff(u, v, &format!("{p}/{k}")) {
+                            return Some(d);
+                        }
+                    }
+                    (u, v) => return Some(format!("{p}/{k}: got {u:?}, want {v:?}")),
+                }
+            }
+            None
+        }
+        (Value::Array(x), Value::Array(y)) => {
+            for (i, (u, v)) in x.iter().zip(y).enumerate() {
+                if let Some(d) = first_diff(u, v, &format!("{p}/{i}")) {
+                    return Some(d);
+                }
+            }
+            (x.len() != y.len()).then(|| format!("{p}: got {} items, want {}", x.len(), y.len()))
+        }
+        _ => (a != b).then(|| {
+            let s = |v: &Value| v.to_string().chars().take(300).collect::<String>();
+            format!("{p}: got {}, want {}", s(a), s(b))
+        }),
+    }
+}
+
+/// The temporary folder of the settings files (play sessions, models, tuning) of this run.
+fn env_dir() -> PathBuf {
+    std::env::temp_dir().join(format!("theta_golden_api_env_{}", std::process::id()))
+}
+
+fn setup_env() -> PathBuf {
+    let base = env_dir();
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(&base).unwrap();
+    std::env::set_var("THETA_THREADS", "4");
+    std::env::set_var("THETA_CACHE", "off");
+    std::env::set_var("THETA_TUNE", "off");
+    // The default memory limit is half the memory available now: fixed here, so the answers that
+    // report it (estimates, multiway's memory_limit_mb) are the same on every run and machine.
+    std::env::set_var("THETA_MEMORY_MB", "4096");
+    std::env::set_var("THETA_REPORT_QUEUE", "off");
+    std::env::set_var("THETA_PLAY_DIR", base.join("play"));
+    std::env::set_var("THETA_MODELS_DIR", base.join("models"));
+    std::env::set_var("THETA_TUNING_FILE", base.join("tuning.json"));
+    std::env::set_var("THETA_CACHE_DIR", base.join("cache"));
+    for k in ["THETA_COMPAT", "THETA_FGS", "THETA_ICM", "THETA_ENDS", "RAYON_NUM_THREADS", "THETA_LIVE_MC_SEED"] {
+        std::env::remove_var(k);
+    }
+    base
+}
+
+#[test]
+fn api_golden() {
+    let base = setup_env();
+    let update = std::env::var_os("GOLDEN_UPDATE").is_some_and(|v| v == "1");
+    let filter = std::env::var("GOLDEN_FILTER").ok();
+    let cases_dir = golden_dir().join("cases");
+    let expected_dir = golden_dir().join("expected");
+    std::fs::create_dir_all(&expected_dir).unwrap();
+    let mut names: Vec<String> = std::fs::read_dir(&cases_dir)
+        .unwrap()
+        .filter_map(|e| e.ok()?.file_name().into_string().ok()?.strip_suffix(".json").map(str::to_string))
+        .collect();
+    names.sort();
+    let mut covered = std::collections::BTreeSet::new();
+    let mut bad = vec![];
+    let mut times = vec![];
+    for name in &names {
+        if filter.as_ref().is_some_and(|f| !name.contains(f.as_str())) {
+            continue;
+        }
+        let case: Value = serde_json::from_str(&std::fs::read_to_string(cases_dir.join(format!("{name}.json"))).unwrap())
+            .unwrap_or_else(|e| panic!("case {name}: {e}"));
+        let t = Instant::now();
+        let ran = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_case(name, &case)));
+        let Ok((got, used)) = ran else {
+            bad.push(format!("{name}: the case did not run (see the panic above)"));
+            continue;
+        };
+        times.push((t.elapsed().as_secs_f64(), name.clone()));
+        covered.extend(used);
+        let path = expected_dir.join(format!("{name}.json"));
+        let text = serde_json::to_string_pretty(&got).unwrap() + "\n";
+        if update {
+            std::fs::write(&path, &text).unwrap();
+            continue;
+        }
+        match std::fs::read_to_string(&path) {
+            Err(_) => bad.push(format!("{name}: no expected output (record with GOLDEN_UPDATE=1)")),
+            Ok(want) => {
+                let want: Value = serde_json::from_str(&want).unwrap();
+                if let Some(d) = first_diff(&got, &want, "") {
+                    let dump = std::env::temp_dir().join(format!("theta_golden_api_{name}.got.json"));
+                    let _ = std::fs::write(&dump, &text);
+                    bad.push(format!("{name}: {d}\n    (whole output: {})", dump.display()));
+                }
+            }
+        }
+    }
+    times.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let total: f64 = times.iter().map(|t| t.0).sum();
+    eprintln!("api golden: {} cases in {total:.1} s; slowest:", times.len());
+    for (s, n) in times.iter().take(8) {
+        eprintln!("  {s:7.2} s  {n}");
+    }
+    if filter.is_none() {
+        let missing: Vec<&str> =
+            theta_api::operations().iter().map(|o| o.name).filter(|n| !covered.contains(*n)).collect();
+        assert!(missing.is_empty(), "operations without a golden case: {missing:?}");
+    }
+    let _ = std::fs::remove_dir_all(&base);
+    assert!(bad.is_empty(), "{} golden case(s) differ:\n{}", bad.len(), bad.join("\n"));
+}

@@ -1,0 +1,125 @@
+{
+ "about": "saved_ranges and library_edit (ranges and structures) on files in a temporary folder",
+ "steps": [
+  {
+   "op": "saved_ranges",
+   "args": {
+    "file": "{TMP}/ranges.json",
+    "add_name": "6max/UTG open",
+    "add_range": "22+, ATs+"
+   }
+  },
+  {
+   "op": "saved_ranges",
+   "args": {
+    "file": "{TMP}/ranges.json",
+    "add_name": "6max/CO open",
+    "add_range": "22+, A2s+, KTo+"
+   }
+  },
+  {
+   "op": "saved_ranges",
+   "args": {
+    "file": "{TMP}/ranges.json"
+   }
+  },
+  {
+   "op": "saved_ranges",
+   "args": {
+    "file": "{TMP}/ranges.json",
+    "add_name": "x"
+   },
+   "error": true
+  },
+  {
+   "op": "library_edit",
+   "args": {
+    "file": "{TMP}/ranges.json",
+    "kind": "ranges"
+   }
+  },
+  {
+   "op": "library_edit",
+   "args": {
+    "file": "{TMP}/ranges.json",
+    "kind": "ranges",
+    "action": "new_category",
+    "name": "MTT"
+   }
+  },
+  {
+   "op": "library_edit",
+   "args": {
+    "file": "{TMP}/ranges.json",
+    "kind": "ranges",
+    "action": "add",
+    "selected": "0",
+    "name": "BB defend",
+    "range": "22+,A2+,K2s+"
+   }
+  },
+  {
+   "op": "library_edit",
+   "args": {
+    "file": "{TMP}/ranges.json",
+    "kind": "ranges",
+    "action": "copy",
+    "items": [
+     "0#0"
+    ]
+   }
+  },
+  {
+   "op": "library_edit",
+   "args": {
+    "file": "{TMP}/ranges.json",
+    "kind": "ranges",
+    "action": "export",
+    "to": "{TMP}/export.json"
+   }
+  },
+  {
+   "op": "library_edit",
+   "args": {
+    "file": "{TMP}/ranges.json",
+    "kind": "ranges",
+    "action": "delete",
+    "items": [
+     "0#0"
+    ]
+   }
+  },
+  {
+   "op": "library_edit",
+   "args": {
+    "file": "{TMP}/ranges.json",
+    "kind": "ranges",
+    "action": "list"
+   }
+  },
+  {
+   "op": "library_edit",
+   "args": {
+    "file": "{TMP}/structs.json",
+    "kind": "structures",
+    "action": "add",
+    "structure": {
+     "name": "Three",
+     "prizes": {
+      "1": 50,
+      "2": 30,
+      "3": 20
+     }
+    }
+   }
+  },
+  {
+   "op": "library_edit",
+   "args": {
+    "file": "{TMP}/structs.json",
+    "kind": "structures",
+    "action": "list"
+   }
+  }
+ ]
+}

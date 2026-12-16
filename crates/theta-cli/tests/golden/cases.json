@@ -1,0 +1,547 @@
+[
+ {
+  "name": "help_main",
+  "args": [
+   "--help"
+  ]
+ },
+ {
+  "name": "help_none",
+  "args": []
+ },
+ {
+  "name": "help_range",
+  "args": [
+   "range",
+   "--help"
+  ]
+ },
+ {
+  "name": "help_equity",
+  "args": [
+   "equity",
+   "--help"
+  ]
+ },
+ {
+  "name": "help_icm",
+  "args": [
+   "icm",
+   "--help"
+  ]
+ },
+ {
+  "name": "help_eval",
+  "args": [
+   "eval",
+   "--help"
+  ]
+ },
+ {
+  "name": "help_nash",
+  "args": [
+   "nash",
+   "--help"
+  ]
+ },
+ {
+  "name": "help_structures",
+  "args": [
+   "structures",
+   "--help"
+  ]
+ },
+ {
+  "name": "help_structure",
+  "args": [
+   "structure",
+   "--help"
+  ]
+ },
+ {
+  "name": "help_ranges",
+  "args": [
+   "ranges",
+   "--help"
+  ]
+ },
+ {
+  "name": "help_load",
+  "args": [
+   "load",
+   "--help"
+  ]
+ },
+ {
+  "name": "help_convert",
+  "args": [
+   "convert",
+   "--help"
+  ]
+ },
+ {
+  "name": "help_subtree-from",
+  "args": [
+   "subtree-from",
+   "--help"
+  ]
+ },
+ {
+  "name": "help_import",
+  "args": [
+   "import",
+   "--help"
+  ]
+ },
+ {
+  "name": "help_review",
+  "args": [
+   "review",
+   "--help"
+  ]
+ },
+ {
+  "name": "help_pio-export",
+  "args": [
+   "pio-export",
+   "--help"
+  ]
+ },
+ {
+  "name": "help_histories",
+  "args": [
+   "histories",
+   "--help"
+  ]
+ },
+ {
+  "name": "help_line-stats",
+  "args": [
+   "line-stats",
+   "--help"
+  ]
+ },
+ {
+  "name": "help_bunching",
+  "args": [
+   "bunching",
+   "--help"
+  ]
+ },
+ {
+  "name": "help_bubble",
+  "args": [
+   "bubble",
+   "--help"
+  ]
+ },
+ {
+  "name": "help_json-export",
+  "args": [
+   "json-export",
+   "--help"
+  ]
+ },
+ {
+  "name": "help_postflop",
+  "args": [
+   "postflop",
+   "--help"
+  ]
+ },
+ {
+  "name": "help_gtow-range",
+  "args": [
+   "gtow-range",
+   "--help"
+  ]
+ },
+ {
+  "name": "help_upi",
+  "args": [
+   "upi",
+   "--help"
+  ]
+ },
+ {
+  "name": "help_call",
+  "args": [
+   "call",
+   "--help"
+  ]
+ },
+ {
+  "name": "help_ops",
+  "args": [
+   "ops",
+   "--help"
+  ]
+ },
+ {
+  "name": "help_cache",
+  "args": [
+   "cache",
+   "--help"
+  ]
+ },
+ {
+  "name": "help_models",
+  "args": [
+   "models",
+   "--help"
+  ]
+ },
+ {
+  "name": "help_tune",
+  "args": [
+   "tune",
+   "--help"
+  ]
+ },
+ {
+  "name": "help_play",
+  "args": [
+   "play",
+   "--help"
+  ]
+ },
+ {
+  "name": "help_version",
+  "args": [
+   "version",
+   "--help"
+  ]
+ },
+ {
+  "name": "help_update",
+  "args": [
+   "update",
+   "--help"
+  ]
+ },
+ {
+  "name": "help_postflop_solve",
+  "args": [
+   "postflop",
+   "solve",
+   "--help"
+  ]
+ },
+ {
+  "name": "help_postflop_node",
+  "args": [
+   "postflop",
+   "node",
+   "--help"
+  ]
+ },
+ {
+  "name": "help_postflop_lock",
+  "args": [
+   "postflop",
+   "lock",
+   "--help"
+  ]
+ },
+ {
+  "name": "help_models_list",
+  "args": [
+   "models",
+   "list",
+   "--help"
+  ]
+ },
+ {
+  "name": "help_models_show",
+  "args": [
+   "models",
+   "show",
+   "--help"
+  ]
+ },
+ {
+  "name": "help_models_copy",
+  "args": [
+   "models",
+   "copy",
+   "--help"
+  ]
+ },
+ {
+  "name": "help_models_delete",
+  "args": [
+   "models",
+   "delete",
+   "--help"
+  ]
+ },
+ {
+  "name": "help_models_save",
+  "args": [
+   "models",
+   "save",
+   "--help"
+  ]
+ },
+ {
+  "name": "help_models_vault",
+  "args": [
+   "models",
+   "vault",
+   "--help"
+  ]
+ },
+ {
+  "name": "ops_list",
+  "args": [
+   "ops"
+  ]
+ },
+ {
+  "name": "ops_json",
+  "args": [
+   "ops",
+   "--json"
+  ]
+ },
+ {
+  "name": "range",
+  "args": [
+   "range",
+   "22+, A2s+, KTo+, 76s:0.5"
+  ]
+ },
+ {
+  "name": "range_fill_json",
+  "args": [
+   "--json",
+   "range",
+   "",
+   "--fill",
+   "0.15"
+  ]
+ },
+ {
+  "name": "range_bad",
+  "args": [
+   "range",
+   "ZZ+"
+  ]
+ },
+ {
+  "name": "equity",
+  "args": [
+   "equity",
+   "AKs,QQ+",
+   "22+,A2s+,KTo+"
+  ]
+ },
+ {
+  "name": "icm",
+  "args": [
+   "icm",
+   "--stacks",
+   "5000,3000,2000,1000",
+   "--payouts",
+   "50,30,20"
+  ]
+ },
+ {
+  "name": "eval",
+  "args": [
+   "eval",
+   "AsKsQsJsTs2c3d"
+  ]
+ },
+ {
+  "name": "nash_pushfold",
+  "args": [
+   "nash",
+   "--stacks",
+   "10,10",
+   "--blinds",
+   "1,0.5",
+   "--iterations",
+   "50"
+  ]
+ },
+ {
+  "name": "nash_pushfold_json",
+  "args": [
+   "--json",
+   "nash",
+   "--stacks",
+   "15,12,5",
+   "--blinds",
+   "1,0.5",
+   "--icm",
+   "50,30,20",
+   "--iterations",
+   "60"
+  ]
+ },
+ {
+  "name": "postflop_solve",
+  "args": [
+   "postflop",
+   "solve",
+   "--board",
+   "Ks9d5c2h2d",
+   "--pot",
+   "20",
+   "--stack",
+   "40",
+   "--oop",
+   "AA-22,AK-A8,KQ-K9,QJ,JT,T9s,98s",
+   "--ip",
+   "AA-22,AK-A8,KQ-KT,QJ,JT,T9s,87s",
+   "--bet",
+   "50,100",
+   "--accuracy",
+   "0.2",
+   "--max-iterations",
+   "400",
+   "--save",
+   "{TMP}/river.cfr"
+  ]
+ },
+ {
+  "name": "postflop_solve_json",
+  "args": [
+   "--json",
+   "postflop",
+   "solve",
+   "--board",
+   "Ks9d5c2h2d",
+   "--pot",
+   "20",
+   "--stack",
+   "40",
+   "--oop",
+   "AA,KK,AK",
+   "--ip",
+   "QQ,JJ,AQ",
+   "--accuracy",
+   "0.5",
+   "--max-iterations",
+   "200"
+  ]
+ },
+ {
+  "name": "call_icm_text",
+  "args": [
+   "call",
+   "icm",
+   "{\"stacks\": [5000, 3000, 2000], \"payouts\": [50, 30, 20]}"
+  ]
+ },
+ {
+  "name": "call_icm_json",
+  "args": [
+   "--json",
+   "call",
+   "icm",
+   "{\"stacks\": [5000, 3000, 2000], \"payouts\": [50, 30, 20]}"
+  ]
+ },
+ {
+  "name": "call_unknown",
+  "args": [
+   "call",
+   "nope",
+   "{}"
+  ]
+ },
+ {
+  "name": "call_bad_json",
+  "args": [
+   "call",
+   "icm",
+   "{not json"
+  ]
+ },
+ {
+  "name": "models_list",
+  "args": [
+   "models",
+   "list"
+  ]
+ },
+ {
+  "name": "models_show",
+  "args": [
+   "models",
+   "show",
+   "nit"
+  ]
+ },
+ {
+  "name": "models_list_json",
+  "args": [
+   "--json",
+   "models",
+   "list"
+  ]
+ },
+ {
+  "name": "tune_show",
+  "args": [
+   "tune",
+   "--show"
+  ]
+ },
+ {
+  "name": "upi_commands",
+  "args": [
+   "upi",
+   "--commands",
+   "set_range OOP KK,65s\nset_range IP QQ\nset_board KcQd7h4s2c\nset_pot 0 0 100\nset_eff_stack 100\nset_bet_sizes oop,river,bet,100\nbuild_tree\ngo 50 steps\nwait_for_solver\nshow_strategy r:0"
+  ]
+ },
+ {
+  "name": "upi_stdin",
+  "args": [
+   "upi"
+  ],
+  "stdin": "is_ready\nset_range OOP AA\nnot_a_command\n"
+ },
+ {
+  "name": "load_hrcz",
+  "args": [
+   "load",
+   "{FIX}/mc_hu_simple_tree.hrcz"
+  ]
+ },
+ {
+  "name": "structures_builtin",
+  "args": [
+   "structures"
+  ]
+ },
+ {
+  "name": "cache_stats_off",
+  "args": [
+   "cache",
+   "stats"
+  ]
+ },
+ {
+  "name": "unknown_command",
+  "args": [
+   "frobnicate"
+  ]
+ },
+ {
+  "name": "play_quit",
+  "args": [
+   "play",
+   "--stack",
+   "20",
+   "--seed",
+   "3",
+   "--time-ms",
+   "100"
+  ],
+  "stdin": "q\n"
+ }
+]

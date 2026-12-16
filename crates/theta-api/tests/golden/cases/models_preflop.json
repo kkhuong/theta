@@ -1,0 +1,195 @@
+{
+ "about": "nash with models on seats (preset, profile, raise corrections), preflop_trust sweep; BB ante 1bb first from the stack, 20bb HU",
+ "steps": [
+  {
+   "op": "nash",
+   "args": {
+    "stacks": [
+     20,
+     20
+    ],
+    "big_blind": 1,
+    "small_blind": 0.5,
+    "ante": 1,
+    "ante_type": "bb_ante_first",
+    "equity": {
+     "model": "chip_ev"
+    },
+    "iterations": 150,
+    "tree": {
+     "type": "simple",
+     "preflop_sizes": [
+      "2.5bb",
+      "all-in"
+     ],
+     "allowed_flats_per_raise": [
+      1,
+      1,
+      0
+     ]
+    },
+    "models": {
+     "seats": {
+      "SB": "nit"
+     }
+    }
+   }
+  },
+  {
+   "op": "nash",
+   "args": {
+    "stacks": [
+     20,
+     20
+    ],
+    "big_blind": 1,
+    "small_blind": 0.5,
+    "ante": 1,
+    "ante_type": "bb_ante_first",
+    "equity": {
+     "model": "chip_ev"
+    },
+    "iterations": 150,
+    "tree": {
+     "type": "simple",
+     "preflop_sizes": [
+      "2.5bb",
+      "all-in"
+     ],
+     "allowed_flats_per_raise": [
+      1,
+      1,
+      0
+     ]
+    },
+    "models": {
+     "seats": {
+      "BB": {
+       "version": 2,
+       "preflop": {
+        "BB": {
+         "vs_open": {
+          "fold": 0.3,
+          "call": 0.6,
+          "raise": 0.1
+         }
+        }
+       },
+       "corrections": {
+        "BB": {
+         "vs_open": {
+          "base": {
+           "fold": 0.3,
+           "call": 0.6,
+           "raise": 0.1
+          },
+          "cells": [
+           {
+            "raiser": "SB",
+            "fold": 0.6,
+            "call": 0.3,
+            "raise": 0.1
+           }
+          ]
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "preflop_trust",
+   "args": {
+    "hand": {
+     "stacks": [
+      20,
+      20
+     ],
+     "big_blind": 1,
+     "small_blind": 0.5,
+     "ante": 1,
+     "ante_type": "bb_ante_first",
+     "equity": {
+      "model": "chip_ev"
+     },
+     "iterations": 150,
+     "tree": {
+      "type": "simple",
+      "preflop_sizes": [
+       "2.5bb",
+       "all-in"
+      ],
+      "allowed_flats_per_raise": [
+       1,
+       1,
+       0
+      ]
+     },
+     "models": {
+      "seats": {
+       "SB": {
+        "preflop": {
+         "any": {
+          "rfi": {
+           "raise": 0.15,
+           "call": 0.0
+          },
+          "vs_3bet": {
+           "fold": 0.8
+          }
+         }
+        }
+       }
+      },
+      "hero": "BB"
+     }
+    },
+    "sweep": [
+     1.0,
+     0.5,
+     0.0
+    ]
+   }
+  },
+  {
+   "op": "preflop_trust",
+   "args": {
+    "hand": {
+     "stacks": [
+      20,
+      20
+     ],
+     "big_blind": 1,
+     "small_blind": 0.5,
+     "ante": 1,
+     "ante_type": "bb_ante_first",
+     "equity": {
+      "model": "chip_ev"
+     },
+     "iterations": 150,
+     "tree": {
+      "type": "simple",
+      "preflop_sizes": [
+       "2.5bb",
+       "all-in"
+      ],
+      "allowed_flats_per_raise": [
+       1,
+       1,
+       0
+      ]
+     },
+     "models": {
+      "seats": {
+       "SB": "maniac"
+      },
+      "hero": "BB"
+     }
+    },
+    "trust": 0.7
+   }
+  }
+ ]
+}
