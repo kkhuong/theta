@@ -306,12 +306,12 @@ pub fn begin(a: &Args, has_control: bool) -> Result<Started, String> {
     }
     let session = match &a.session {
         Some(name) => {
-            let all = sessions();
-            if all.contains(name.as_str()) {
+            let session = Arc::new(Session { paused: AtomicBool::new(false), stop: AtomicBool::new(false), heard: Mutex::new(Instant::now()) });
+            // Taken atomically: a second sampling under the same name finds the first one's.
+            let held = sessions().get_or_insert_with(name.clone(), || (session.clone(), 0));
+            if !Arc::ptr_eq(&held, &session) {
                 return Err(format!("session: a line_stats named \"{name}\" is already running"));
             }
-            let session = Arc::new(Session { paused: AtomicBool::new(false), stop: AtomicBool::new(false), heard: Mutex::new(Instant::now()) });
-            all.insert(name.clone(), session.clone(), 0);
             Some((session, Registered(name.clone())))
         }
         None => None,
