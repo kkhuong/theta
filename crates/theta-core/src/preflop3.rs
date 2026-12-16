@@ -9,7 +9,9 @@
 //!
 //! theta keeps it as exact counts (`3wh.tdat`, 24 MB, [`crate::native::equity`]), built into the
 //! program; `$THETA_DATA_DIR` or this crate's `data/` may hold `3wh.tdat` or HRC's `3wh.dat`
-//! instead. It is read on first use.
+//! instead. It is read on first use, from the decoded copy in theta's table cache when there is one
+//! (memory-mapped and shared with every other theta process: [`crate::native::mapped`]), else
+//! decoded and written there for the next process.
 
 use std::sync::OnceLock;
 
@@ -68,7 +70,7 @@ impl Order {
 }
 
 pub struct Table {
-    results: Vec<f64>,
+    results: crate::native::mapped::Doubles,
 }
 
 /// The three indices in descending order, and how the 13 outcomes are
@@ -154,15 +156,59 @@ impl Table {
     }
 }
 
-/// The table in one of two forms: `hrc` for HRC's own doubles, else theta's `count / total`
-/// (see [`crate::native::equity`]). Looked for in each data directory as theta's `3wh.tdat`, then
-/// HRC's `3wh.dat`; then the theta file built into the program.
-pub(crate) fn load(hrc: bool) -> Result<Table, String> {
+/// Where the table comes from: the first of each data directory's `3wh.tdat` and `3wh.dat`, then
+/// the theta file built into the program.
+enum Source {
+    File(std::path::PathBuf),
+    Embedded(&'static [u8]),
+}
+
+fn source() -> Result<Source, String> {
     let dirs = crate::native::data_dirs();
+    for dir in &dirs {
+        for name in ["3wh.tdat", "3wh.dat"] {
+            let path = dir.join(name);
+            if path.is_file() {
+                return Ok(Source::File(path));
+            }
+        }
+    }
+    if let Some(bytes) = crate::embedded::THREE_WAY {
+        return Ok(Source::Embedded(bytes));
+    }
+    Err(format!(
+        "3wh.tdat or 3wh.dat not found (looked in {}); set THETA_DATA_DIR to the directory that holds it",
+        dirs.iter().map(|d| d.display().to_string()).collect::<Vec<_>>().join(", ")
+    ))
+}
+
+/// The cache key of the table in mode `hrc` from `src`: a file by its path, size and time, the
+/// built-in data by its CRC-32 (a few ms; the bytes are in the program).
+fn source_key(src: &Source, hrc: bool) -> Result<u64, String> {
+    let mode: &[u8] = if hrc { b"hrc" } else { b"theta" };
+    Ok(match src {
+        Source::File(path) => {
+            let meta = std::fs::metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
+            let time = meta.modified().ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |d| d.as_nanos());
+            let path = path.to_string_lossy();
+            crate::native::mapped::key(&[b"3wh", mode, b"file", path.as_bytes(), &meta.len().to_le_bytes(), &time.to_le_bytes()])
+        }
+        Source::Embedded(bytes) => crate::native::mapped::key(&[b"3wh", mode, b"embedded", &(bytes.len() as u64).to_le_bytes(), &crc32fast::hash(bytes).to_le_bytes()]),
+    })
+}
+
+/// The cache key of the table in mode `hrc` without loading it (for tables derived from it).
+pub(crate) fn key(hrc: bool) -> Result<u64, String> {
+    source_key(&source()?, hrc)
+}
+
+/// The table's doubles decoded from `src`: `hrc` for HRC's own doubles, else theta's
+/// `count / total` (see [`crate::native::equity`]).
+fn decode(src: &Source, hrc: bool) -> Result<Vec<f64>, String> {
     let expected = block(crate::hands::NUM_CLASSES);
     let checked = |results: Vec<f64>, what: &str| {
         if results.len() == expected {
-            Ok(Table { results })
+            Ok(results)
         } else {
             Err(format!("{what} has {} entries, expected {expected}", results.len()))
         }
@@ -170,31 +216,42 @@ pub(crate) fn load(hrc: bool) -> Result<Table, String> {
     let counts = |bytes: &[u8], what: &str| {
         crate::native::equity::table_doubles(bytes, hrc).map_err(|e| format!("{what}: {e}")).and_then(|d| checked(d, what))
     };
-    for dir in &dirs {
-        let path = dir.join("3wh.tdat");
-        if let Ok(bytes) = std::fs::read(&path) {
-            return counts(&bytes, &path.display().to_string());
-        }
-        let path = dir.join("3wh.dat");
-        if let Ok(bytes) = std::fs::read(&path) {
-            if bytes.len() != expected * 8 {
-                return Err(format!("{} has {} bytes, expected {}", path.display(), bytes.len(), expected * 8));
-            }
+    match src {
+        Source::Embedded(bytes) => counts(bytes, "the 3wh.tdat built into the program"),
+        Source::File(path) => {
             let what = path.display().to_string();
+            let bytes = std::fs::read(path).map_err(|e| format!("{what}: {e}"))?;
+            if path.extension().is_some_and(|x| x == "tdat") {
+                return counts(&bytes, &what);
+            }
+            if bytes.len() != expected * 8 {
+                return Err(format!("{what} has {} bytes, expected {}", bytes.len(), expected * 8));
+            }
             if hrc {
                 return checked(bytes.chunks_exact(8).map(|b| f64::from_le_bytes(b.try_into().unwrap())).collect(), &what);
             }
             let c = crate::native::equity::Counts::from_hrc(&bytes).map_err(|e| format!("{what}: {e}"))?;
-            return checked(c.doubles(false), &what);
+            checked(c.doubles(false), &what)
         }
     }
-    if let Some(bytes) = crate::embedded::THREE_WAY {
-        return counts(bytes, "the 3wh.tdat built into the program");
-    }
-    Err(format!(
-        "3wh.tdat or 3wh.dat not found (looked in {}); set THETA_DATA_DIR to the directory that holds it",
-        dirs.iter().map(|d| d.display().to_string()).collect::<Vec<_>>().join(", ")
-    ))
+}
+
+/// The table in one of two forms: `hrc` for HRC's own doubles, else theta's `count / total`
+/// (see [`crate::native::equity`]). Looked for in each data directory as theta's `3wh.tdat`, then
+/// HRC's `3wh.dat`; then the theta file built into the program. Mapped from theta's table cache
+/// (`3wh-hrc` / `3wh-theta`), decoded and cached on a miss.
+pub(crate) fn load(hrc: bool) -> Result<Table, String> {
+    let src = source()?;
+    let key = source_key(&src, hrc)?;
+    let name = if hrc { "3wh-hrc" } else { "3wh-theta" };
+    let results = crate::native::mapped::cached(name, key, block(crate::hands::NUM_CLASSES), || decode(&src, hrc))?;
+    Ok(Table { results })
+}
+
+/// [`load`] without the cache: the decoded doubles in the heap (tests compare the two).
+#[cfg(test)]
+pub(crate) fn load_uncached(hrc: bool) -> Result<Table, String> {
+    Ok(Table { results: crate::native::mapped::Doubles::heap(decode(&source()?, hrc)?) })
 }
 
 /// The three-way table, loaded on first use: HRC's numbers in HRC mode ([`crate::compat`]), theta's
@@ -206,21 +263,52 @@ pub fn table() -> Result<&'static Table, String> {
 
 static TABLES: [OnceLock<Result<Table, String>>; 2] = [OnceLock::new(), OnceLock::new()];
 
-/// Bytes of the three-way table, 0 while it is not loaded.
+/// Bytes of the three-way table, 0 while it is not loaded (in the heap or mapped).
 pub fn loaded_bytes() -> usize {
     TABLES
         .iter()
         .map(|t| match t.get() {
-            Some(Ok(table)) => table.results.capacity() * std::mem::size_of::<f64>(),
+            Some(Ok(table)) => table.results.heap_bytes() + table.results.mapped_bytes(),
             _ => 0,
         })
         .sum()
 }
 
+/// Bytes of the three-way table mapped from theta's table cache (shared with other processes),
+/// 0 when it is in the heap or not loaded.
+pub fn mapped_bytes() -> usize {
+    TABLES
+        .iter()
+        .map(|t| match t.get() {
+            Some(Ok(table)) => table.results.mapped_bytes(),
+            _ => 0,
+        })
+        .sum()
+}
+
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::hands::class_index;
+
+    /// The table from theta's table cache (mapped) is the decoded table bit for bit, in both sets
+    /// of numbers.
+    #[test]
+    fn mapped_tables_are_bit_identical() {
+        for hrc in [false, true] {
+            let (Ok(cached), Ok(fresh)) = (load(hrc), load_uncached(hrc)) else {
+                eprintln!("3wh.dat not available; skipping");
+                return;
+            };
+            assert_eq!(cached.results.len(), fresh.results.len());
+            assert!(cached.results.iter().zip(fresh.results.iter()).all(|(a, b)| a.to_bits() == b.to_bits()), "hrc {hrc}");
+            // Loaded again: the same (mapped when the cache is on).
+            let again = load(hrc).unwrap();
+            assert_eq!(again.results.is_mapped(), crate::native::mapped::tables_dir().is_some());
+            assert!(again.results.iter().zip(fresh.results.iter()).all(|(a, b)| a.to_bits() == b.to_bits()));
+        }
+    }
 
     #[test]
     fn sorted_id_is_sorted() {

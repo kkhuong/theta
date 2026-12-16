@@ -19,6 +19,7 @@
 
 pub mod buckets;
 pub mod equity;
+pub mod mapped;
 
 pub const MAGIC: &[u8; 8] = b"THETADAT";
 pub const VERSION: u16 = 1;

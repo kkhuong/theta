@@ -78,12 +78,14 @@ fn main() {
         let fgs = theta_core::fgs::tables_bytes(true).unwrap();
         let total = start.elapsed().as_secs_f64();
         println!(
-            "tables three-way {:.3}s total {:.3}s bytes 2wh {} 3wh {} fgs {} checksum {:.12e}",
+            "tables three-way {:.3}s total {:.3}s bytes 2wh {} 3wh {} fgs {} mapped 3wh {} fgs {} checksum {:.12e}",
             t3,
             total,
             theta_core::preflop::loaded_bytes(),
             theta_core::preflop3::loaded_bytes(),
             fgs,
+            theta_core::preflop3::mapped_bytes(),
+            theta_core::fgs::mapped_bytes(),
             three.frequency(5, 77, 120) + three.results(168, 3, 90)[4]
         );
         return;
