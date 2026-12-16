@@ -101,6 +101,61 @@ untouched.
 - Checked against VAULT's own `actions` table (test `vault_model_matches_a_direct_count`): the population's first-in
   decisions on the button and its folds facing one flop bet, counted by SQL, equal the replay's counts and shares.
 
+## Raise corrections (profile version 2)
+
+A model's entry gives one answer per position and spot. Facing a raise, real players answer by context: who raised,
+how big, how deep, and with what. **Raise corrections** carry that context, measured, after GTOpen's measured raise
+corrections (PR #223, v1.43.0, docs/raise_corrections.md; ideas only). GTOpen fits 420 log-odds weights per situation;
+theta keeps counted tables, so every number keeps its evidence label and its `n`. Code:
+`crates/theta-api/src/models/corrections.rs` (moves to `theta-study` in the refactor).
+
+```json
+"version": 2,
+"corrections": {
+  "BB": {"vs_open": {
+    "base":  {"fold": {"value": 0.591, "evidence": "measured", "n": 4459}, "call": …, "raise": …, "allin": …},
+    "cells": [{"raiser": "BTN", "size": "<10%", "stack": "20-35bb", "fold": {…, "n": 212}, …},
+              {"raiser": "*", "size": "60%+", "stack": "*", "fold": {…}, …}, …],
+    "hands": [{"hand": "pair", "fold": …}, …], "hands_base": {…}
+  }}
+}
+```
+
+- **Where**: under the same position and spot keys as the preflop entry it corrects, only for spots that face a
+  raise (`vs_open`, `cold_vs_3bet`, `vs_3bet`, `vs_4bet`, `limp_vs_raise`, `call_vs_raise`).
+- **Context of a decision**: `raiser`, the last raiser's position group (EP, LJ, HJ, CO, BTN, SB, BB); `size`, the
+  raise faced (the total it is to, at most the player's stack) as a share of the effective stack: `<10%`, `10-20%`,
+  `20-35%`, `35-60%`, `60%+`; `stack`, the effective stack (the player's stack and the largest other stack not folded,
+  before blinds and antes) in bb: `<12bb`, `12-20bb`, `20-35bb`, `35-60bb`, `60bb+`. The size in bb is the share times
+  the stack, so the (size, stack) grid covers both of GTOpen's size measures.
+- **Cells** name one, two or three of the dimensions (`*` = any). The lookup takes the first cell that exists in this
+  order: raiser+size+stack, size+stack, raiser+size, size, raiser+stack, stack, raiser; none: the entry as it is.
+- **Applying**: each action of the entry is multiplied by `cell / base` and the result rescaled to the entry's total
+  (an action the base never saw keeps its share). On an unchanged VAULT model this is exactly the cell's shares; on an
+  edited entry the correction acts on top of the edit.
+- **Hand rows** (optional): the shares by hand group (`pair`, `suited_ace`, `offsuit_ace`, `suited_broadway`,
+  `offsuit_broadway`, `suited_connector`, `suited_other`, `offsuit_other`). The groups' shares are fitted
+  (iterative proportional fitting) so the decision's totals stay the corrected ones, then each group is filled by
+  least EV loss inside the group. `model_from_vault` counts them only when every counted decision's cards are known:
+  a model of the hero (`player` = Kevin's screen name). An opponent's cards show only at a showdown, never on a fold,
+  so a population hand table would be biased; it is left out and the result says why.
+- **Evidence** on the result's node (`nash` `models.nodes[].correction`): `applied`, `note` ("Corrected for this
+  raise"), `situation` (raiser, faced_bb, faced_pct, effective_bb, size, stack), `cell` used, `evidence` (`measured`
+  with the cell's `n`, `estimated` when a number of the cell was edited, or `fallback`: no cell, the entry's own
+  numbers), `before` and `after` the correction, and `hands` (the groups used). The node's `targets` hold the corrected
+  numbers with the cell's evidence and the entry's own number as `uncorrected`. GUI: the Preflop side panel's model
+  box says "Corrected for this raise" with the context and the cell's `n`; the Models page lists how many situations
+  and cells a model carries.
+- **Counting** (`model_from_vault`, on by default; `corrections: false` or `theta models vault --no-corrections` to
+  leave it out): every counted decision facing a raise adds to each of its seven cells and to the base; a cell needs
+  `min_n` decisions. Test `correction_counts_match_a_direct_sql_count` checks the BB's cells by raiser against VAULT's
+  `actions` table.
+- **Versions**: a profile without corrections is written exactly as before (no `version` field: version 1), and
+  version 1 files load unchanged. A profile with corrections is written as version 2; a version above 2 is refused
+  with "written by a newer theta". Models without corrections (presets, version 1 files) play to the last bit as
+  before corrections existed (test `models_without_corrections_are_bit_identical`, against the previous build's
+  results).
+
 ## Models on seats before the flop
 
 `nash` with `models: {seats, hero, trust, dir, equilibrium_iterations}` on the enumerated engine (push/fold and

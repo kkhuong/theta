@@ -2243,7 +2243,8 @@ Player models: build a profile from VAULT (Kevin's hand database, hand-vault; op
 | `max_bb` | number |  |  | ... at most this many. |
 | `since` | string |  |  | Hands played on or after this date (YYYY-MM-DD). |
 | `until` | string |  |  | Hands played before this date. |
-| `min_n` | integer |  | `20` | Leave out a number seen fewer times (equilibrium instead). |
+| `min_n` | integer |  | `20` | Leave out a number seen fewer times (equilibrium instead); raise-correction cells too. |
+| `corrections` | boolean |  | `true` | Count raise corrections (profile version 2): for each spot facing a raise, the shares by the raiser's position, the raise faced as % of the effective stack and the effective stack, and by hand group where the player's cards are always known (the hero's own hands). |
 | `save` | string |  |  | Save the profile as a model of this name. |
 | `overwrite` | boolean |  | `false` |  |
 | `description` | string |  |  |  |

@@ -1231,6 +1231,16 @@ tournament type, table size, stack depth and date. VAULT's database is opened re
     theta models vault --player SomeName --save "SomeName" --min-n 10
     theta --json call model_from_vault '{"tour_type": "PKO", "min_bb": 15, "max_bb": 40, "save": "pko 15-40"}'
 
+**Raise corrections** (profile version 2, after GTOpen's measured raise corrections). A VAULT model also counts, for
+every spot facing a raise, how the answer changes with the raiser's position, the raise size (as % of the effective
+stack) and the effective stack, and, for a model of the hero, with the hand group. When the model plays a seat facing a
+raise, the most specific measured cell corrects its numbers; the node says "Corrected for this raise" with the cell's
+`n`, or `fallback` when no cell fits. `--no-corrections` (`corrections: false`) leaves them out; models without them
+play exactly as before.
+
+    theta models vault --save "pop" --format mtt                  # corrections included
+    theta models vault --player <hero name> --save "me"           # + hand groups (the hero's cards are always known)
+
 **Models on seats before the flop** (`nash` `models`, enumerated engine; the Preflop page's Player models section).
 A first solve without models ranks the hands; each modelled seat's decisions then take the model's frequencies,
 filled by least EV loss; decisions the model has nothing for play the equilibrium. Without `trust` the models are
