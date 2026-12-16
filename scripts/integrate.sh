@@ -65,7 +65,7 @@ scripts/slot.sh verify main >>"$LOG" 2>&1 || fail "slot verify main (scripts/slo
 ok "no other checkout's path in the build"
 if [ $check = 1 ]; then
   step "theta-check"; wait_quiet
-  cargo run --profile fast-test -q -p theta-check -- river_polar river_srp turn_srp >>"$LOG" 2>&1 || fail "theta-check"
+  cargo run --profile fast-test -q -p theta-check --bin theta-check -- river_polar river_srp turn_srp >>"$LOG" 2>&1 || fail "theta-check"
   ok "theta-check river_polar river_srp turn_srp"
 fi
 step "check-docs"
