@@ -2,7 +2,8 @@
 //! drives the API the way a long-running server or GUI does, and its resident memory is sampled
 //! after every round.
 //!
-//! Each round: a small postflop solve opened and never closed (today's behaviour of the GUI and
+//! Each round: a small postflop solve (a river, or every other round a turn of about 8 MB) opened and
+//! never closed (today's behaviour of the GUI and
 //! of agents); every 5th round a Play hand (a new stored session, played to its end by theta's own
 //! policy) and a line_stats sampling under a new session name; every 10th round a player model
 //! built from a small VAULT database and saved, and a flop report of a new spot (the report cache).
@@ -12,7 +13,8 @@
 //!     SOAK_ROUNDS=300 SOAK_OUT=dir cargo test --release -p theta-api --test soak -- --ignored --nocapture
 //! It writes OUT/soak_rss.csv (round, seconds, rss MB, what ran) and OUT/soak_summary.txt and prints
 //! a verdict. SOAK_MAX_GROWTH_MB set: the test fails when memory at the end (after closing the
-//! solves) is more than that above the warm start (phase 4's gate: memory returns to its start).
+//! solves) is more than that above the reference (the memory after round min(rounds / 6, 50), when every
+//! kind of work has run and one-time loads are in; phase 4's gate: memory returns to it).
 //! Settings: THETA_THREADS=4, THETA_CACHE=off, THETA_TUNE=off; postflop spots have no ante; Play
 //! 30bb with a live ante (1bb BB ante before the blind, from the stack).
 
@@ -76,15 +78,24 @@ fn soak_memory_growth() {
     let start = Instant::now();
     let mut csv = String::from("round,seconds,rss_mb,ran\n");
     let mut warm = 0.0;
+    let mut first = 0.0;
+    let reference_round = (rounds / 6).clamp(1, 50);
     let mut peak: f64 = 0.0;
     let boards = ["Ks9d5c2h2d", "Ah8c4d3s2h", "QhJd7c6s3d", "Tc9c4h4d2s", "8s7s6d3c2h"];
     for r in 0..rounds {
         let mut ran = vec!["solve"];
-        // A small river solve, never closed.
-        call("postflop_solve", json!({"board": boards[r % boards.len()], "pot": 20 + (r % 7) as u32, "stack": 40,
-                                       "oop_range": "AA-22,AK-A8,KQ-K9,QJ,JT,T9s,98s", "ip_range": "AA-22,AK-A8,KQ-KT,QJ,JT,T9s,87s",
-                                       "bets": {"river": {"bet": "50,100", "raise": "100"}}, "accuracy": 0.5, "max_iterations": 200,
-                                       "handle": format!("soak-{r}")}));
+        // A small solve, never closed: a river (about 0.3 MB) and, every other round, a turn (about 8 MB).
+        if r % 2 == 0 {
+            call("postflop_solve", json!({"board": boards[r % boards.len()], "pot": 20 + (r % 7) as u32, "stack": 40,
+                                           "oop_range": "AA-22,AK-A8,KQ-K9,QJ,JT,T9s,98s", "ip_range": "AA-22,AK-A8,KQ-KT,QJ,JT,T9s,87s",
+                                           "bets": {"river": {"bet": "50,100", "raise": "100"}}, "accuracy": 0.5, "max_iterations": 200,
+                                           "handle": format!("soak-{r}")}));
+        } else {
+            call("postflop_solve", json!({"board": "Ks7s2h5h", "pot": 100 + r as u32, "stack": 200,
+                                           "oop_range": "AA,KK,QQ,AK,AQ,KQ,K7s,76s,55", "ip_range": "QQ-22,AQ,AJ,KJ,QJ,JT,98s",
+                                           "bets": {"turn": {"bet": [50]}, "river": {"bet": [75]}}, "max_iterations": 40, "accuracy": 0,
+                                           "handle": format!("soak-{r}")}));
+        }
         if r % 5 == 0 {
             ran.push("play");
             let s = call("play_new", json!({"stack_bb": 30, "seed": r, "iterations": 20, "ante": "live"}));
@@ -109,6 +120,11 @@ fn soak_memory_growth() {
         }
         let m = rss_mb();
         if r == 0 {
+            first = m;
+        }
+        // The reference: after every kind of work has run several times (one-time loads such as
+        // the preflop tables and Play's blueprint are in by then).
+        if r + 1 == reference_round {
             warm = m;
         }
         peak = peak.max(m);
@@ -126,27 +142,30 @@ fn soak_memory_growth() {
     std::fs::write(out_dir.join("soak_rss.csv"), &csv).unwrap();
     let grow = end - warm;
     let after = closed - warm;
+    let steady = (rounds - reference_round).max(1) as f64;
     let open_n = open["open"].as_array().map_or_else(|| open.to_string().matches("soak-").count(), |a| a.len());
     let verdict = if after <= 0.1 * warm.max(50.0) {
-        "RETURNS: memory goes back to its start once the solves are closed"
+        "RETURNS: memory goes back to the reference once the solves are closed"
     } else {
-        "GROWS: memory stays above its start (unbounded registries; phase 4 must bring it back)"
+        "GROWS: memory stays above the reference (unbounded registries; phase 4 must bring it back)"
     };
     let summary = format!(
         "soak: {rounds} rounds in {:.0} s (THETA_THREADS=4)\n\
-         rss after round 1 (warm start): {warm:.1} MB\n\
-         rss after round {rounds}: {end:.1} MB (+{grow:.1} MB, {:.2} MB per round)\n\
+         rss after round 1: {first:.1} MB\n\
+         rss after round {reference_round} (reference: every kind of work has run, one-time loads in): {warm:.1} MB\n\
+         rss after round {rounds}: {end:.1} MB (+{grow:.1} MB over the reference, {:.2} MB per round; +{:.1} MB over round 1)\n\
          peak rss: {peak:.1} MB\n\
          open postflop solves at the end: {open_n}\n\
-         rss after postflop_close all: {closed:.1} MB ({after:+.1} MB against the warm start)\n\
+         rss after postflop_close all: {closed:.1} MB ({after:+.1} MB against the reference)\n\
          verdict: {verdict}\n",
         start.elapsed().as_secs_f64(),
-        grow / rounds.max(1) as f64,
+        grow / steady,
+        end - first,
     );
     std::fs::write(out_dir.join("soak_summary.txt"), &summary).unwrap();
     eprintln!("{summary}");
     let _ = std::fs::remove_dir_all(&base);
     if let Some(max) = std::env::var("SOAK_MAX_GROWTH_MB").ok().and_then(|s| s.parse::<f64>().ok()) {
-        assert!(after <= max, "memory {after:.1} MB above the warm start after closing (limit {max} MB)");
+        assert!(after <= max, "memory {after:.1} MB above the reference after closing (limit {max} MB)");
     }
 }
