@@ -12,6 +12,9 @@ const PAGES = {
   play: { title: 'Play', key: 'g', load: () => import('./play.js').then((m) => m.playPage()) },
   hands: { title: 'My hands', key: 'm', load: () => import('./myhands.js').then((m) => m.myHandsPage()) },
   models: { title: 'Models', key: 'o', load: () => import('./models.js').then((m) => m.modelsPage()) },
+  tools: { title: 'Tools', key: 'k', load: () => import('./tools.js').then((m) => m.toolsPage()) },
+  files: { title: 'Files', key: 'd', load: () => import('./library.js').then((m) => m.libraryPage()) },
+  import: { title: 'Import', key: 'i', load: () => import('./importer.js').then((m) => m.importPage()) },
 };
 
 // ---------- theme ----------

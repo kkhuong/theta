@@ -228,6 +228,9 @@ input[type="range"] { accent-color: var(--accent); }
 .mn { position: fixed; z-index: 50; min-width: 180px; max-height: 70vh; overflow: auto; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-l); box-shadow: var(--shadow); padding: 4px; }
 .mn-group { font-size: var(--fs-xs); color: var(--text-3); font-weight: 600; padding: 6px 8px 2px; text-transform: uppercase; letter-spacing: 0.04em; }
 .mn-item { display: flex; width: 100%; border: 0; background: transparent; text-align: left; padding: 5px 8px; border-radius: 3px; cursor: pointer; gap: 8px; align-items: center; }
+.mn-sep { height: 1px; background: var(--line); margin: 4px 2px; }
+.mn-item .mn-l { flex: 1; }
+.mn-item:disabled { color: var(--text-3); cursor: default; }
 .mn-item:hover, .mn-item:focus { background: var(--surface-2); outline: none; }
 .dlg { border: 1px solid var(--line-strong); border-radius: var(--r-l); background: var(--surface); color: var(--text); padding: 0; box-shadow: var(--shadow); }
 .dlg::backdrop { background: rgba(10, 12, 16, 0.35); }

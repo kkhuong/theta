@@ -23,6 +23,8 @@ import { sideBySide } from './sidebyside.js';
 import { saveDialog, openDialog, routeOpen, pendingOpen, recent, openFile } from './files.js';
 import { run as call } from './api.js';
 import { seatModelsSection, modelsArg, preflopModelsPanel } from './models.js';
+import { menuButton } from './menu.js';
+import { handMenuItems } from './handtools.js';
 
 const MODELS = [['chip', 'Chip EV'], ['icm', 'ICM'], ['fgs', 'FGS'], ['satellite', 'Satellite']];
 
@@ -67,7 +69,8 @@ export function preflopPage() {
   const spotPane = h('aside', { class: 'pane pane-l', 'aria-label': 'Spot' },
     h('div', { class: 'pane-head' }, h('h2', null, 'Spot'), h('span', { class: 'row', style: { gap: '2px' } },
       h('button', { type: 'button', class: 'btn ghost sm', title: 'Open a saved hand: theta (.theta), HRC (.hrcz, .hrcv) or a hand config (.json); a postflop tree opens on the Postflop page', onclick: () => openSaved() }, 'Open…'),
-      h('button', { type: 'button', class: 'btn ghost sm', title: 'Save the solved hand: theta\'s .theta (default) or HRC\'s .hrcz', onclick: () => saveSolved() }, 'Save…'))),
+      h('button', { type: 'button', class: 'btn ghost sm', title: 'Save the solved hand: theta\'s .theta (default) or HRC\'s .hrcz', onclick: () => saveSolved() }, 'Save…'),
+      menuButton('Hand', () => handMenuItems(ctx()), { title: 'Tools on the solved hand and this decision' }))),
     h('div', { class: 'pane-sub' }, kindSeg), formBody, solveBar);
 
   function drawForm() {
@@ -467,6 +470,19 @@ export function preflopPage() {
       oop: rangeText(weights[oop], 'pio'), ip: rangeText(weights[ip], 'pio'),
       oopSeat: seats[oop], ipSeat: seats[ip], where: `${lineText(steps, seats)} (${spot.name || 'preflop'})`,
       rake: spot.kind === 'cash' && spot.args.equity?.rake ? spot.args.equity.rake : null,
+    };
+  }
+
+  /** What the hand tools (handtools.js) need to know about the page; see its header. */
+  function ctx() {
+    const run = solver.current;
+    const node = last && path ? last.nodes.get(path) : null;
+    return {
+      run, spot: run?.spot || null, path, node, nodeName: path ? nodeName(path) : null, last,
+      action: null, board: '',
+      seats: last?.result?.seats ? seatLabels(last.result.seats.length) : run?.spot?.seats || [],
+      handPath: () => (run?.session && (run.engine === 'monte_carlo' || run.spot?.engine === 'monte_carlo') ? `live:${run.session}` : run?.file || run?.spot?.open || null),
+      show: (p, o) => show(p, o), refresh: () => show(path, { fresh: true }),
     };
   }
 
