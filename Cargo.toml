@@ -17,3 +17,8 @@ edition = "2021"
 lto = "fat"
 codegen-units = 1
 opt-level = 3
+
+[profile.fast-test]
+inherits = "release"
+lto = "thin"
+codegen-units = 16
