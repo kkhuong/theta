@@ -24,7 +24,6 @@ mod detail;
 mod selection;
 mod plots;
 mod realize;
-mod rare;
 pub mod live;
 mod session;
 pub use detail::{load_schema, schema};
@@ -2979,7 +2978,7 @@ fn report_monte_carlo(
         nodes.extend(value);
     }
     if view.is_none() {
-        rare::mark_mc(solver, &mut nodes, &seats);
+        detail::mark_rare_mc(solver, &mut nodes, &seats);
     }
     let mut value = json!({
         "seats": seats, "start_equity": start, "ev": ev, "engine": "monte_carlo",
@@ -3422,7 +3421,7 @@ pub(crate) fn report(solver: &mut Solver, a: &ReportArgs, trace: &[Value], json_
             NodeKind::End(_) => {}
         }
     }
-    rare::mark_exact(solver, &mut nodes, &seats);
+    detail::mark_rare_exact(solver, &mut nodes, &seats);
     let mut value = json!({
         "seats": seats, "start_equity": start, "ev": ev, "exploitability": exploit,
         "iterations": solver.iterations, "nodes": nodes,

@@ -39,3 +39,5 @@ pub mod native;
 pub mod play_matrix;
 /// Memory estimates before a preflop build: per-node prices (was theta-api `preflop_memory.rs`).
 pub mod memory;
+/// Rare-line marking: how often a preflop decision is reached, the 0.1 % rule, the action that led off (was theta-api `nash/rare.rs`).
+pub mod rare;

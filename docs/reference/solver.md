@@ -1220,7 +1220,7 @@ is the step where the line fell under 0.1 %: the seat, the action (as the edge p
 taken at (`at`, a path) and how often the hands that got there took it. `study` says how to study the line: give that
 seat a player model that takes the action and solve again (the result is how to play against that player, not the
 equilibrium of the game); `study.hook` (`{"flow": "player_model", "seat", "seat_name", "action", "path"}`) is what the
-player-model flow takes. `crates/theta-api/src/nash/rare.rs`; the GUI raises a `theta:player-model` window event with
+player-model flow takes. `crates/theta-preflop/src/rare.rs` (the JSON in `crates/theta-api/src/nash/detail.rs`); the GUI raises a `theta:player-model` window event with
 the hook (cancelable: a handler that takes it calls `preventDefault`).
 
 ## Preflop: memory before a build
