@@ -121,4 +121,11 @@ export default async function (t) {
   click('Run');
   await sleep(200);
   check('bad json message', /not valid JSON/.test(text('.tl-right .err')), text('.tl-right .err'));
+
+  // ---- bubbleDialog (the Hand menu's): a hand's nash arguments
+  const { bubbleDialog } = await import(new URL('app/js/bubble.js', `file://${t.WEB}`).href);
+  const p = bubbleDialog({ args: { stacks: [1500, 3000, 2500, 2000], big_blind: 100, small_blind: 50, equity: { model: 'icm', payouts: [50, 30, 20] } } });
+  check('bubble dialog grid', await until(() => dialog() && dialog().querySelectorAll('.heat-tbl td.heat-c').length === 12, 10000));
+  click('Close', dialog().querySelector('footer'));
+  check('bubble dialog closes', await Promise.race([p.then(() => true), new Promise((r) => setTimeout(() => r(false), 3000))]));
 }

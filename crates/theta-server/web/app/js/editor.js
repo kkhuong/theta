@@ -4,24 +4,42 @@
 // from solved nodes, copy out, a saved-ranges library (theta-ranges.json), undo/redo, and
 // compare two ranges.
 //
-//   createRangeEditor({ initial (1326 or 169 weights), onChange }) -> { el, get() 1326, classes() 169, set(w) }
-//   openRangeEditor({ title, initial }) -> Promise<1326 weights | null>   (a dialog, for range inputs)
+//   createRangeEditor({ initial (1326 or 169 weights), onChange, ev, unit }) -> { el, get() 1326, classes() 169, set(w) }
+//   openRangeEditor({ title, initial, ev, unit }) -> Promise<1326 weights | null>   (a dialog, for range inputs)
 //   editorPage()                                                         (#/ranges)
+//
+// With `ev` (169 EVs, one per hand class, null where none; `unit` { symbol, factor } of the result
+// they come from) the editor also ranks the top-X% fill by EV (as HRC does), filters by an EV edge
+// (filter_by_edge, ⌘/Ctrl+E) and can show the grid as EVs (a diverging scale, not the action colours).
+// Shift+click paints a hand and every better hand of its kind (higher pairs; higher kickers).
+// ⌘/Ctrl+B goes to the saved ranges; "Manage…" opens the library manager (library_edit).
 //
 // The model is 1326 combo weights in theta's order (range.js); a cell shows its class's mean.
 
-import { run, fs, joinPath } from './api.js';
+import { run, fs } from './api.js';
 import {
   CLASS_NAMES, RANKS, cellClass, cellOf, combosIn, combosOf, comboIndexes, classMeans, expandClasses, comboRangeText, kindOf,
 } from './range.js';
 import { parseRangeFull, cardsText } from './rangeviewer.js';
-import { h, clear, fmt, icon, ICONS, copyText, dialog, toast, store, segmented, bus, handoff } from './ui.js';
+import { h, clear, fmt, icon, ICONS, copyText, dialog, toast, store, segmented, bus, handoff, button, field } from './ui.js';
+import { libraryManager, libraryFile, rangeWarnings } from './libmanager.js';
+import { heatLegend } from './heat.js';
 
 const cssVar = (el, n) => getComputedStyle(el).getPropertyValue(n).trim();
 const SUIT_NAMES = { s: '♠', h: '♥', d: '♦', c: '♣' };
 
-export function createRangeEditor({ initial = null, onChange, compactLibrary = false } = {}) {
+export function createRangeEditor({ initial = null, onChange, compactLibrary = false, ev = null, unit = null } = {}) {
   let w = toCombos(initial);
+  // EVs of the hand classes (169, null where none) when the editor edits an action's range.
+  const evs = Array.isArray(ev) && ev.length === 169 ? ev.map((v) => (v == null || !Number.isFinite(Number(v)) ? null : Number(v))) : null;
+  const ranking = evs ? evs.slice() : null;
+  let showEv = !!evs && store.get('re.showEv', false);
+  let evScale = 0;
+  if (evs) {
+    const s = evs.filter((v) => v != null).map(Math.abs).sort((a, b) => a - b);
+    evScale = s.length ? Math.max(s[Math.floor(s.length * 0.9)], s[s.length - 1] / 4) : 0;
+  }
+  const evText = (v) => (v == null ? '–' : `${fmt.signed(v, Math.abs(v) >= 100 ? 0 : 2)}${unit?.symbol ? ` ${unit.symbol}` : ''}`);
   let compare = null; // 1326 weights of a second range, or null
   let brush = 1;
   let erase = false;
@@ -43,6 +61,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
   // text box, in sync both ways
   const ta = h('textarea', { class: 'mono', rows: 4, spellcheck: 'false', 'aria-label': 'Range as text', placeholder: 'Type or paste: 22+, A2s+, KTo:0.5 (HRC) · AA,AKs:0.5,AsKd (Pio / GTO Wizard)' });
   const taStatus = h('span', { class: 'small faint' });
+  const warn = rangeWarnings();
   const fmtSeg = segmented([['hrc', 'HRC'], ['pio', 'Pio'], ['gtow', 'GTO Wizard']], textFormat, (v) => { textFormat = v; store.set('re.format', v); writeText(); }, { small: true, label: 'Text format' });
   let typingTimer = null;
   let lastWritten = '';
@@ -53,7 +72,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
   async function readText() {
     const t = ta.value.trim();
     if (t === lastWritten) return;
-    if (!t) { apply(() => new Float64Array(1326), { fromText: true }); taStatus.textContent = ''; return; }
+    if (!t) { apply(() => new Float64Array(1326), { fromText: true }); taStatus.textContent = ''; warn.clear(); return; }
     try {
       const r = await parseRangeFull(t);
       apply(() => r.combos || expandClasses(r.classes), { fromText: true });
@@ -63,6 +82,12 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
       taStatus.textContent = e.message;
       taStatus.className = 'small err';
     }
+    checkWarnings(t);
+  }
+  /** What HRC's parser ignores or misreads in the text (range_warnings), shown under the box. */
+  async function checkWarnings(t) {
+    if (/^\[?\s*[\d.]+(\s*[, ]\s*[\d.]+){100,}\s*\]?$/.test(t)) { warn.clear(); return; }
+    try { warn.show(await run('range', { range: t })); } catch { warn.clear(); }
   }
   async function writeText() {
     const pio = comboRangeText(w, textFormat === 'gtow' ? 'gtow' : 'pio');
@@ -74,6 +99,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
     }
     if (document.activeElement === ta) return; // never rewrite what the user is typing
     ta.value = t;
+    warn.clear();
     lastWritten = t.trim();
     taStatus.className = 'small faint';
     taStatus.textContent = '';
@@ -100,23 +126,40 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
     rule('Ax', (k) => kindOf(k) !== 'pair' && Math.max(Math.floor(k / 13), k % 13) === 12),
     h('button', { type: 'button', class: 'preset', title: 'Every hand in the range out, every hand out of it in (at the brush weight)', onclick: () => apply((x) => x.map((v) => (v > 0 ? 0 : brush))) }, 'Invert'));
 
-  // top X% by a ranking (the server's: HRC's range editor ranking)
+  // top X% by a ranking (the server's: HRC's range editor ranking, or the hands' EVs when known).
+  // The slider takes the best hands from the top (exact: whole classes, the last one in part) or,
+  // "grow / shrink", adds whole classes to this range from the top or removes them from the bottom
+  // (HRC's slider). The field takes an exact share.
+  let fillMode = store.get('re.fillMode', 'exact');
   const topSlider = h('input', { type: 'range', min: 0, max: 100, step: 0.5, value: 0, 'aria-label': 'Top percent of hands', style: { flex: 1 } });
   const topLabel = h('span', { class: 'num small', style: { minWidth: '120px' } }, '0% · 0 combos');
+  const topField = h('input', { type: 'number', min: 0, max: 100, step: 'any', placeholder: '%', 'aria-label': 'Exact percent of hands', title: 'Enter: the best hands in full and one hand class in part' });
+  const fillSeg = segmented([['exact', 'From the top'], ['slider', 'Grow / shrink this range']], fillMode, (v) => { fillMode = v; store.set('re.fillMode', v); }, { small: true, label: 'How the percent fills the range' });
+  const fillArgs = (fraction, mode) => ({ range: mode === 'slider' ? (comboRangeText(expandClasses(classMeans(w)), 'pio') || '') : '', fill: Math.max(0, Math.min(1, fraction)), fill_mode: mode, ...(ranking ? { ranking } : {}) });
+  async function fillTo(p, mode) {
+    try {
+      if (p === 0 && mode === 'exact') { apply(() => new Float64Array(1326), { group: 'top' }); return; }
+      const r = await run('range', fillArgs(p / 100, mode));
+      const cls = new Float64Array(169);
+      for (const [n, x] of Object.entries(r.hands || {})) { const k = CLASS_NAMES.indexOf(n); if (k >= 0) cls[k] = x; }
+      apply(() => expandClasses(cls), { group: 'top' });
+      topLabel.textContent = `${fmt.pct1(r.fraction ?? p / 100)} · ${fmt.combos(r.combos ?? p / 100 * 1326)} combos`;
+    } catch (e) { toast(e.message, 'error'); }
+  }
   let topTimer = null;
   topSlider.addEventListener('input', () => {
     const p = Number(topSlider.value);
     topLabel.textContent = `${p.toFixed(1)}% · ${fmt.combos(p / 100 * 1326)} combos`;
     clearTimeout(topTimer);
-    topTimer = setTimeout(async () => {
-      try {
-        if (p === 0) { apply(() => new Float64Array(1326), { group: 'top' }); return; }
-        const r = await run('range', { range: '', fill: p / 100 });
-        const cls = new Float64Array(169);
-        for (const [n, x] of Object.entries(r.hands || {})) { const k = CLASS_NAMES.indexOf(n); if (k >= 0) cls[k] = x; }
-        apply(() => expandClasses(cls), { group: 'top' });
-      } catch (e) { toast(e.message, 'error'); }
-    }, 120);
+    topTimer = setTimeout(() => fillTo(p, fillMode), 120);
+  });
+  topField.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const p = Number(topField.value);
+    if (topField.value === '' || !(p >= 0 && p <= 100)) { toast('A percent between 0 and 100.', 'error'); return; }
+    topSlider.value = p;
+    fillTo(p, 'exact');
   });
 
   // combos of one hand + suit filters
@@ -207,14 +250,28 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
   const libList = h('div', { class: 'lib', role: 'listbox', 'aria-label': 'Saved ranges' });
   let libRanges = [];
   libSearch.addEventListener('input', drawLib);
-  async function libFile() {
-    const info = await fs.info();
-    return joinPath(info.workspace, 'theta-ranges.json', info.separator);
+  const libFile = () => libraryFile('ranges');
+  const libWhere = h('p', { class: 'small faint' });
+  async function manageLib() {
+    const m = libraryManager('ranges', {
+      onChange: () => loadLib(),
+      onUse: async (r) => {
+        try { const p = await parseRangeFull(r.range); apply(() => p.combos || expandClasses(p.classes)); toast(`${r.name}: in the editor`); } catch (e) { toast(e.message, 'error'); }
+      },
+    });
+    const keys = (e) => { if (e.key === 'Escape') return; e.stopPropagation(); };
+    m.el.addEventListener('keydown', keys);
+    setTimeout(() => m.focus(), 50);
+    await dialog({ title: 'Saved ranges', body: m.el, width: 920 });
+    loadLib();
   }
   async function loadLib() {
+    let file = '';
     try {
-      const r = await run('saved_ranges', { file: await libFile() });
-      libRanges = r.ranges || [];
+      file = await libFile();
+      libWhere.textContent = file;
+      const st = await fs.stat(file).catch(() => ({ exists: true }));
+      libRanges = st.exists === false ? [] : ((await run('saved_ranges', { file })).ranges || []);
     } catch (e) { libRanges = []; }
     drawLib();
   }
@@ -228,7 +285,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
       byCat.get(cat).push(r);
     }
     clear(libList);
-    if (!items.length) libList.append(h('p', { class: 'small muted', style: { padding: '8px' } }, libRanges.length ? 'Nothing matches.' : 'No saved ranges yet. "Save as…" keeps this range in theta-ranges.json.'));
+    if (!items.length) libList.append(h('p', { class: 'small muted', style: { padding: '8px' } }, libRanges.length ? 'Nothing matches.' : 'No saved ranges yet. "Save as…" keeps this range in the library.'));
     for (const [cat, rs] of [...byCat.entries()].sort()) {
       if (cat) libList.append(h('div', { class: 'lib-cat' }, cat));
       for (const r of rs) {
@@ -243,7 +300,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
   }
   async function saveAs() {
     const name = h('input', { type: 'text', placeholder: 'Category/name, e.g. 6max/BTN/open' });
-    const ok = await dialog({ title: 'Save range as', body: [h('label', { class: 'fld' }, h('span', { class: 'fld-l' }, 'Name (folders with /)'), name), h('p', { class: 'small muted' }, 'Saved per hand class in theta-ranges.json (HRC\'s ranges library format) in the theta folder.')], buttons: [['Cancel', null], ['Save', true, 'primary']] });
+    const ok = await dialog({ title: 'Save range as', body: [h('label', { class: 'fld' }, h('span', { class: 'fld-l' }, 'Name (folders with /)'), name), h('p', { class: 'small muted' }, 'Saved per hand class in the saved-ranges library (HRC\'s format; the file is under the list, Manage… changes it).')], buttons: [['Cancel', null], ['Save', true, 'primary']] });
     if (!ok || !name.value.trim()) return;
     try {
       const pio = comboRangeText(expandClasses(classMeans(w)), 'pio');
@@ -302,17 +359,77 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
         h('dt', null, h('span', { class: 'sw', style: { background: '#d9a441' } }), 'Only the other'), h('dd', null, fmt.combos(b - both))));
   }
 
+  // ---------- EVs: the grid as EVs, filter by edge ----------
+  const evSeg = evs ? segmented([['w', 'Hand weight'], ['ev', 'EVs']], showEv ? 'ev' : 'w', (v) => { showEv = v === 'ev'; store.set('re.showEv', showEv); drawEvLegend(); draw(); }, { small: true, label: 'The grid shows' }) : null;
+  const evLegend = h('div');
+  function drawEvLegend() {
+    clear(evLegend, showEv && evs ? heatLegend(evText(-evScale), evText(evScale), { diverging: true, label: 'EV', mid: '0' }) : null);
+  }
+  async function filterByEdge() {
+    if (!evs) { toast('Filter by edge needs the hands\' EVs: open the editor from a decision.'); return; }
+    const factor = unit?.factor ?? 1;
+    let first;
+    try { first = await run('filter_by_edge', { ev: evs, edge: 0, factor }); } catch (e) { toast(e.message, 'error'); return; }
+    const sl = first.slider || null;
+    const slider = h('input', { type: 'range', min: 0, max: sl?.steps ?? 100, step: 1, value: Math.round(sl?.start ?? 0), 'aria-label': 'Edge', style: { width: '100%' } });
+    const edgeIn = h('input', { type: 'number', step: 'any', value: 0, 'aria-label': `Edge${unit?.symbol ? ` (${unit.symbol})` : ''}` });
+    const info = h('p', { class: 'small muted', role: 'status' });
+    const notation = h('p', { class: 'mono small' });
+    let latest = first;
+    let seq = 0;
+    async function refresh(edge) {
+      const mine = ++seq;
+      try {
+        const r = await run('filter_by_edge', { ev: evs, edge, factor });
+        if (mine !== seq) return;
+        latest = r;
+        info.textContent = `${fmt.pct1(r.fraction)} of hands · ${fmt.combos(r.combos)} combos`;
+        notation.textContent = r.notation || '(no hand)';
+      } catch (e) { if (mine === seq) info.textContent = e.message; }
+    }
+    const edgeOf = () => (sl ? sl.min + sl.step * Number(slider.value) : 0);
+    slider.addEventListener('input', () => { const e = edgeOf(); edgeIn.value = Number(e.toFixed(4)); refresh(e); });
+    let t = null;
+    edgeIn.addEventListener('input', () => {
+      clearTimeout(t);
+      t = setTimeout(() => {
+        const e = Number(edgeIn.value);
+        if (edgeIn.value.trim() === '' || !Number.isFinite(e)) return;
+        if (sl) slider.value = Math.round((e - sl.min) / sl.step);
+        refresh(e);
+      }, 150);
+    });
+    if (sl) edgeIn.value = Number(edgeOf().toFixed(4));
+    refresh(Number(edgeIn.value) || 0);
+    const ok = await dialog({
+      title: 'Filter by edge',
+      body: [h('p', { class: 'small muted' }, 'Keep the hands whose EV is at least the edge.'), slider, field(`Edge${unit?.symbol ? ` (${unit.symbol})` : ''}`, edgeIn), info, notation],
+      buttons: [['Cancel', null], ['Use these hands', true, 'primary']], width: 480,
+    });
+    if (!ok || !latest) return;
+    const cls = new Float64Array(169);
+    for (const [n, x] of Object.entries(latest.hands || {})) { const k = CLASS_NAMES.indexOf(n); if (k >= 0) cls[k] = x; }
+    apply(() => expandClasses(cls));
+  }
+  const evSec = evs ? h('div', { class: 'sec re-ev' }, h('div', { class: 'sec-t' }, 'EVs', h('span', { class: 'faint' }, '⌘/Ctrl+E')), evSeg,
+    h('div', { class: 'rin-btns' }, button('Filter by edge…', () => filterByEdge(), { kind: 'sm', title: 'The hands whose EV is at least an edge (⌘/Ctrl+E)' })),
+    evLegend, h('p', { class: 'small faint' }, 'Top % fills by the hands\' EVs here, best first.')) : null;
+  drawEvLegend();
+
   const tools = h('div', { class: 're-tools' },
-    h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Brush', h('span', { class: 'faint' }, 'B / E, 1–4')), h('div', { class: 'brush' }, modeSeg, brushSeg, custom), h('p', { class: 'small muted' }, 'Click or drag over hands. Painting a hand that has the brush weight already removes it.')),
+    h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Brush', h('span', { class: 'faint' }, 'B / E, 1–4')), h('div', { class: 'brush' }, modeSeg, brushSeg, custom), h('p', { class: 'small muted' }, 'Click or drag over hands; shift-click also paints every better hand of its kind (higher pairs, higher kickers). Painting a hand that has the brush weight already removes it.')),
+    evSec,
     h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Select by rule'), rules,
-      h('div', { class: 'row', style: { alignItems: 'center' } }, h('span', { class: 'small muted' }, 'Top'), topSlider, topLabel)),
+      fillSeg,
+      h('div', { class: 'row', style: { alignItems: 'center' } }, h('span', { class: 'small muted' }, 'Top'), topSlider, topLabel),
+      h('div', { class: 're-fill' }, h('span', { class: 'small muted' }, 'Exactly'), topField, h('span', { class: 'small faint' }, `% (Enter) · ranked by ${ranking ? 'EV' : 'HRC\'s order'}`))),
     comboPanel,
     h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Import and copy'), importRow, copyRow),
-    h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Saved ranges', h('button', { type: 'button', class: 'btn sm', onclick: saveAs }, 'Save as…')), libSearch, libList),
+    h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Saved ranges', h('span', { class: 'faint' }, '⌘/Ctrl+B'), h('span', { class: 'rin-btns' }, h('button', { type: 'button', class: 'btn sm', onclick: saveAs }, 'Save as…'), h('button', { type: 'button', class: 'btn sm', onclick: manageLib, title: 'Categories, rename, delete, move, import and export, another library file' }, 'Manage…'))), libSearch, libList, libWhere),
     h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Compare'), compareInfo, compareRow, equityEl));
 
   const left = h('div', { class: 'rv' }, title, gridWrap,
-    h('div', { class: 'row', style: { justifyContent: 'space-between', alignItems: 'center' } }, h('span', { class: 'fld-l' }, 'As text'), fmtSeg), ta, taStatus);
+    h('div', { class: 'row', style: { justifyContent: 'space-between', alignItems: 'center' } }, h('span', { class: 'fld-l' }, 'As text'), fmtSeg), ta, warn.el, taStatus);
   const el = h('div', { class: 're' }, left, tools);
 
   // ---------- model ----------
@@ -376,6 +493,9 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
     const text = cssVar(el, '--text');
     const muted = cssVar(el, '--text-3');
     const font = cssVar(el, '--font');
+    const heatLo = cssVar(el, '--heat-lo') || '#f3f3f0';
+    const heatPos = cssVar(el, '--heat-pos') || '#c26a12';
+    const heatNeg = cssVar(el, '--heat-neg') || '#2459c9';
     const fontPx = Math.max(8, Math.min(13, cell * 0.27));
     for (let i = 0; i < 13; i++) {
       for (let j = 0; j < 13; j++) {
@@ -386,7 +506,24 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
         ctx.fillRect(x, y, cell, cell);
         const m = means[k];
         let ink = m > 0 ? text : muted;
-        if (other) {
+        if (showEv && evs && !other) {
+          // EVs: blue below zero, orange above, darker further out; hands out of the range faded.
+          const v = evs[k];
+          if (v != null) {
+            const tt = evScale > 0 ? Math.max(-1, Math.min(1, v / evScale)) : 0;
+            const strength = Math.sqrt(Math.abs(tt)) * (m > 0 ? 1 : 0.3);
+            ctx.fillStyle = mixHex(heatLo, tt >= 0 ? heatPos : heatNeg, strength);
+            ctx.fillRect(x, y, cell, cell);
+            if (strength > 0.6) ink = '#ffffff';
+            if (cell > 34) {
+              ctx.fillStyle = ink;
+              ctx.font = `500 ${fontPx * 0.8}px ${font}`;
+              ctx.textBaseline = 'bottom';
+              ctx.fillText(fmt.signed(v, Math.abs(v) >= 10 ? 1 : 2), x + 3, y + cell - 2);
+            }
+          }
+          if (m > 0) { ctx.strokeStyle = text; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, cell - 1, cell - 1); }
+        } else if (other) {
           // overlay: both (range colour), only this (red), only the other (amber), side by side
           const both = Math.min(m, other[k]);
           const onlyA = m - both;
@@ -450,6 +587,14 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
     if (k == null) return;
     if (e.button === 2 || e.altKey) { openClass = k; drawCombos(); draw(); return; }
     if (e.button !== 0) return;
+    if (e.shiftKey) {
+      // Shift+click: this hand and every better one of its kind, at the brush weight (or out).
+      const m0 = classMeans(w)[k];
+      const target = erase ? 0 : Math.abs(m0 - brush) < 1e-9 ? 0 : brush;
+      const set = betterHands(k);
+      apply((v) => { const y = v.slice(); for (const c of set) for (const i of comboIndexes(c)) y[i] = target; return y; });
+      return;
+    }
     canvas.setPointerCapture(e.pointerId);
     dragging = true;
     painted.clear();
@@ -496,6 +641,9 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
   /** Keys the page passes on (when no text field has focus). */
   function onKey(e) {
     const mod = e.metaKey || e.ctrlKey;
+    if (e.target?.closest?.('.lm')) return false; // the library manager has its own keys
+    if (mod && !e.shiftKey && e.key.toLowerCase() === 'b') { libSearch.focus(); libSearch.select(); return true; }
+    if (mod && !e.shiftKey && e.key.toLowerCase() === 'e' && evs) { filterByEdge(); return true; }
     if (mod && e.key.toLowerCase() === 'z') { if (e.shiftKey) doRedo(); else doUndo(); return true; }
     if (mod && e.key.toLowerCase() === 'y') { doRedo(); return true; }
     if (mod || e.altKey) return false;
@@ -525,6 +673,25 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
   };
 }
 
+/** a..b at t (0..1), two #rrggbb colours. */
+function mixHex(a, b, t) {
+  const p = (c) => { const s = String(c).trim().replace('#', ''); const f = s.length === 3 ? s.split('').map((x) => x + x).join('') : s; return [0, 2, 4].map((i) => parseInt(f.slice(i, i + 2), 16) || 0); };
+  const [x, y] = [p(a), p(b)];
+  const k = Math.max(0, Math.min(1, t));
+  return `rgb(${x.map((v, i) => Math.round(v + (y[i] - v) * k)).join(',')})`;
+}
+
+/** The hands at least as good as `k` of its kind: higher pairs, or higher kickers with the same high card. */
+function betterHands(k) {
+  const a = Math.floor(k / 13);
+  const b = k % 13;
+  const out = [];
+  if (a === b) for (let r = a; r < 13; r++) out.push(r * 13 + r);
+  else if (a > b) for (let x = b; x < a; x++) out.push(a * 13 + x);
+  else for (let x = a; x < b; x++) out.push(x * 13 + b);
+  return out;
+}
+
 function toCombos(x) {
   if (!x) return new Float64Array(1326);
   if (x.length === 1326) return Float64Array.from(x);
@@ -541,8 +708,8 @@ function combosUniform(w) {
 }
 
 /** The editor in a dialog, for any range input. Resolves to 1326 weights or null. */
-export async function openRangeEditor({ title = 'Edit range', initial = null } = {}) {
-  const ed = createRangeEditor({ initial });
+export async function openRangeEditor({ title = 'Edit range', initial = null, ev = null, unit = null } = {}) {
+  const ed = createRangeEditor({ initial, ev, unit });
   const keys = (e) => { if (ed.onKey(e)) e.preventDefault(); };
   document.addEventListener('keydown', keys, true);
   const ok = await dialog({ title, body: ed.el, width: 1080, buttons: [['Cancel', null], ['Use this range', true, 'primary']] });
