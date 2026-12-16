@@ -134,4 +134,12 @@ export default async function (t) {
   press('Attach', att);
   check('history attached', await until(() => d.querySelector('.ht-hhtext') && /Hand #|PokerStars/.test(text(d.querySelector('.ht-hhtext'))), 15000), text(d).slice(0, 200));
   closeDialogs();
+
+  // The tools' keys on the page: Alt+Shift+E export strategies, Alt+Shift+A add or replace action.
+  t.key('E', { altKey: true, shiftKey: true, code: 'KeyE' }, document.body);
+  check('Alt+Shift+E opens Export strategies', await until(() => /Export strategies/.test(text(dialog()?.querySelector('h2') || document.createElement('i'))), 5000));
+  closeDialogs();
+  t.key('A', { altKey: true, shiftKey: true, code: 'KeyA' }, document.body);
+  check('Alt+Shift+A opens Add or replace action', await until(() => /Add or replace action/.test(text(dialog()?.querySelector('h2') || document.createElement('i'))), 5000));
+  closeDialogs();
 }

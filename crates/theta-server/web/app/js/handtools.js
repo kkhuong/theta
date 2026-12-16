@@ -111,10 +111,12 @@ export function handToolKey(e, ctx) {
 }
 
 function bubble(ctx) {
+  // The spot's settings are enough (and quicker than reading the hand); a hand without them is read from its file.
+  const args = ctx.spot?.args;
   let path = null;
-  try { path = ctx.handPath?.() || null; } catch { path = null; }
+  if (!(args?.stacks || []).length) { try { path = ctx.handPath?.() || null; } catch { path = null; } }
   import('./bubble.js')
-    .then((m) => m.bubbleDialog({ path, args: ctx.spot?.args }))
+    .then((m) => m.bubbleDialog(path ? { path } : { args }))
     .catch((e) => toast(/Failed to fetch|import|module/i.test(e.message) ? 'The bubble factors tool is not available in this build.' : e.message, 'error'));
 }
 

@@ -65,6 +65,11 @@ export default async function (t) {
   check('hot/cold equity', await until(() => d.querySelectorAll('svg.ht-svg path.ht-line').length >= 2, 30000), text(d).slice(-200));
   closeDialogs();
 
+  await menu();
+  item('Bubble factors…').click();
+  check('bubble factors dialog', await until(() => dialog() && dialog().querySelectorAll('td').length > 4, 20000), text(dialog() || document.body).slice(0, 160));
+  closeDialogs();
+
   d = await open('To Pio…');
   press('Export', d);
   check('pio dialog answers', await until(() => /HRC Spot Export/.test(d.querySelector('textarea.ht-text')?.value || '') || !d.querySelector('.err').hidden, 20000), text(d).slice(-160));
