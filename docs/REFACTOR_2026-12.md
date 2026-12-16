@@ -63,6 +63,13 @@ net"):
 
 - **Phase 0 (safety net): done** (2026-12-16). Baseline, checklist and soak numbers:
   [results/refactor_baseline_2026-12-16/](../results/refactor_baseline_2026-12-16/README.md).
+- **Phase 1 (foundations): done** (2026-12-16). [theta-cards](../crates/theta-cards/README.md),
+  [theta-payout](../crates/theta-payout/README.md) and [theta-runtime](../crates/theta-runtime/README.md) exist and
+  hold the one implementation of each foundation concept; theta-core, theta-postflop and theta-multiway re-export
+  them under their old paths. Exhaustive evaluator equivalence (`scripts/eval-exhaustive.sh`), the range / card-text
+  golden (`golden_ranges`), the suit-isomorphism agreement test, benchmarks, the disagreements found and the
+  remaining checklist (32 violations, duplicate foundations 0):
+  [results/refactor_phase1_2026-12-16/](../results/refactor_phase1_2026-12-16/README.md).
 
 ## Decisions (Kevin, 2026-12-15)
 

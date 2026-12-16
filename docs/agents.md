@@ -336,8 +336,15 @@ external contract (ARCHITECTURE.md, principle 5).
 | the `theta` command: every subcommand's help, a solve, ops, models, tune, upi, call | `cargo test --release -p theta-cli --test golden_cli` | `crates/theta-cli/tests/golden/cases.json` -> `*.txt` |
 | UPI scripts under every algorithm, byte for byte | `cargo test --release -p theta-upi --test golden` | `crates/theta-upi/tests/golden/` |
 | file formats: `.cfr`, `.hrcz` / `.hrcv`, model files v1 and v2, HRC library files (`.theta` only round-trips) | `cargo test --release -p theta-api --test golden_formats` | `crates/theta-api/tests/golden/formats.json`, `files/` |
+| range texts (every range string of the fixtures, test inputs and range libraries through each range parser, HRC mode and fixed) and card-text edge cases (refactor phase 1) | `cargo test --release -p theta-api --test golden_ranges` | `crates/theta-api/tests/golden/ranges_inputs.json` -> `ranges_roundtrip.tsv`, `cards.tsv` |
+| the hand evaluator against every evaluator theta had before (sample; all 157 million 5-7-card hands with `scripts/eval-exhaustive.sh`) | `cargo test --release -p theta-cards --test eval_exhaustive` | frozen copies of the old evaluators in the test |
 
-They run in the normal suite (`cargo test --release --workspace`), together in about a minute. A case is a
+They run in the normal suite (`cargo test --release --workspace`), together in about a minute. For correctness
+alone, `--profile fast-test` (thin LTO, 16 codegen units; `Cargo.toml`) builds much faster and gives the same
+goldens and benchmark fingerprints (checked in phase 1); timings use `--release`. The whole suite under cargo-nextest (each test in its own
+process, `.config/nextest.toml`): `cargo nextest run --profile fast-test --cargo-profile fast-test --workspace
+--no-fail-fast` (`--profile` is nextest's profile, `--cargo-profile` the build profile), then `cargo test --profile
+fast-test --doc --workspace` for the doctests. A case is a
 list of operation calls in one process (handles and sessions carry over; see the header of
 `tests/golden_api.rs` for the case format). Normalisation masks only what varies by nature: wall-clock times,
 memory readings of the machine, random session ids, temporary paths, hand numbers and dates Play takes from

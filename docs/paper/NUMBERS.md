@@ -46,10 +46,10 @@ Paths are relative to `theta/`. "exp" = `results/experiments_2026-12-14.md`.
 
 ## §4.3 Payoffs
 - ICM 9 players 38 µs → 2.5 µs per state: `results/batch_2026-12-14.md`.
-- MTT ICM HRC exact below 100 others; DE-ICM ~1e-13: `crates/theta-core/src/mtt_de.rs` header.
+- MTT ICM HRC exact below 100 others; DE-ICM ~1e-13: `crates/theta-payout/src/mtt_de.rs` header.
 - GPU FGS rejected, strategies moved up to 0.21: `results/batch_2026-12-14.md`.
 - Rake formula: `crates/theta-postflop/README.md` ("Payoffs").
-- Milestone satellite: `crates/theta-core/src/satellite.rs`, `docs/USAGE.md` §6.
+- Milestone satellite: `crates/theta-payout/src/satellite.rs`, `docs/USAGE.md` §6.
 - Table 5 (FGS batching, all times, stacks, payouts, blinds, BB ante): `results/batch_2026-12-14.md`.
 
 ## §4.4 Monte Carlo

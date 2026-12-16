@@ -78,7 +78,7 @@ available to agents with the same arguments. Guides: [docs/USAGE.md](docs/USAGE.
   player.
 - **Monte Carlo results vary slightly run to run** (about 1 point per action at 100M hands) unless run on one thread.
 - **HRC compatibility:** theta reproduces HRC's results, including some of its quirks, when `THETA_COMPAT=hrc` is set
-  (the tests use it); otherwise the quirks are fixed. See `crates/theta-core/src/compat.rs`.
+  (the tests use it); otherwise the quirks are fixed. See `crates/theta-runtime/src/compat.rs`.
 - **Data files** (preflop equity tables, card abstractions) come from HRC and Pio and are compiled into the programs
   in theta's own format (`.tdat`: exact counts and buckets, zstd), so each binary is one file (about 107 MB;
   `--no-default-features` on theta-core builds a slim one that reads them from `THETA_DATA_DIR`). By default the

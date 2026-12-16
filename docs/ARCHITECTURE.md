@@ -27,7 +27,7 @@ from now on; `scripts/check-arch.sh` enforces them (report-only until the refact
 |---|---|---|
 | 0 Foundations | `theta-cards` | Card, CardSet, Board, combo index (1326), hand classes (169) and grid order, Range (HRC and Pio syntax, weights), 5–7-card evaluator, suit isomorphism (board and preflop), hand categories (made hands, draws), equity (exact and Monte Carlo), card removal / bunching |
 | 0 | `theta-payout` | Payout structures, ICM (Malmuth–Harville, by place), DE-ICM / MTT field, bounties (PKO, KO, mystery), satellite seats, chip / $ units |
-| 0 | `theta-runtime` | Tuning (`tuning.json`), threads, memory budget, cancel tokens, progress, system info |
+| 0 | `theta-runtime` | Tuning (`tuning.json`), threads, memory budget, cancel tokens, progress, system info, HRC mode (`compat`), Java-exact maths (`jmath`), the cache directory |
 | 1 Engines | `theta-preflop` | Preflop trees and betting rules, equity tables, Nash solvers (enumerated and Monte Carlo), FGS, MTT / satellite / bubble spots, preflop restricted Nash response, realization / continuation (was `theta-realize`), rare-line marking, memory estimates, Play's preflop blueprint solver |
 | 1 | `theta-postflop` | The exact postflop engine for 2 and 3 players: trees, arena storage, solve kernels, CFR variants, best response and exploitability, locks, player-model locks, trust (RNR), why-decomposition, exploit views, GPU path, value-net hooks, theta's own saves (was `theta-postflop` + `theta-multiway`) |
 | 2 Compatibility | `theta-pio` | UPI interpreter, `.cfr` read/write, Pio tree walks and rounding, Pio preflop tables (was `theta-upi` + Pio code in the engine) |
@@ -39,7 +39,13 @@ from now on; `scripts/check-arch.sh` enforces them (report-only until the refact
 | 4 | `theta-cli`, `theta-server`, `theta-desktop`, `theta-script` | The `theta` command, HTTP server + the one web GUI + MCP, the desktop shell, batch scripts |
 | tools | `theta-check`, `theta-update` | Checks against Pio's results and postflop-solver; updates |
 
-Allowed dependencies: a crate may use any crate in a lower layer. Same-layer edges allowed: `theta-preflop` →
+**Status:** the three foundation crates exist (refactor phase 1, 2026-12-16): `crates/theta-cards`,
+`crates/theta-payout`, `crates/theta-runtime`, each with a README. Every crate uses their one implementation of
+each concept; theta-core re-exports them under their old module paths (`theta_core::cards`, `theta_core::equity`,
+`theta_core::tuning`, ...) until phase 2 turns it into theta-preflop. The other target crates are later phases.
+
+Allowed dependencies: a crate may use any crate in a lower layer. Within layer 0, `theta-cards` and
+`theta-payout` may use `theta-runtime`, and nothing else in the layer. Same-layer edges allowed: `theta-preflop` →
 none; `theta-postflop` → none (preflop-in-postflop and postflop-in-preflop go through `theta-study` /
 `theta-api`); `theta-study` → `theta-play` not allowed (and the reverse not allowed). Interfaces may use services,
 engines, compatibility and foundations.

@@ -148,7 +148,7 @@ Every solver (preflop, Monte Carlo, postflop) values the end of a hand with the 
 | Milestone satellite | `{"model": "satellite", "seats": N, "seat_value": X, "extra": [...], "milestone": {"target": chips}}`: a stack that reaches the target (in chips) wins a seat at once and leaves; the remaining seats go to the others under ICM. One table only for now (no `other_stacks` or `bounty`); saved hands store it in theta's own format, which HRC cannot open | a seat for reaching a chip target |
 
 CLI: `--icm 50,30,20`, `--satellite SEATS,SEAT_VALUE[,EXTRA...]` (e.g. `theta nash --stacks 1500,1200,490 --blinds 100,50 --satellite 2,100,10`), `--bounty 5`, `--pko 10,20,5 --pko-factor 0.5`, `--mtt-others ...`, `--fgs 2`, `--fgs-next-level depth,bb,sb[,ante]`, `--moving-button`; see `theta nash --help`.
-FGS depth rules: `fgs_depth`. FGS's order of work and speed: §15 ("FGS and ICM, batched"). Satellite assumptions: `crates/theta-core/src/satellite.rs`.
+FGS depth rules: `fgs_depth`. FGS's order of work and speed: §15 ("FGS and ICM, batched"). Satellite assumptions: `crates/theta-payout/src/satellite.rs`.
 
 ## 7. Cash games
 
@@ -982,7 +982,7 @@ counts container limits on Linux).
 - **FGS and ICM, batched.** FGS values the next hands breadth first: all the different hands at each depth are
   collected, then valued from the last depth up, each depth as one batch on every thread, with the threshold solver
   remembering values while the thresholds they depend on stay the same; the end states valued by ICM are valued 8 at
-  a time side by side (`theta_core::equity::icm_many`), and under ICM and DE-ICM (MTT ICM with 100+ players at other
+  a time side by side (`theta_payout::equity::icm_many`), and under ICM and DE-ICM (MTT ICM with 100+ players at other
   tables) the ends of a tree are too. The numbers are the same to the last bit as the classic order of work, which
   stays selectable for comparisons: `THETA_FGS=classic` (FGS recursion as HRC does it), `THETA_ICM=classic` (ICM and
   DE-ICM's field one at a time), `THETA_ENDS=classic` (tree ends one at a time). Measured on final tables (push/fold): FGS
@@ -1014,7 +1014,7 @@ each machine and saved in a tuning file; every later call uses them when the set
 **Where a value comes from**, first match wins: (1) an explicit argument of the call (`threads`, `device`; 0 or
 `"auto"` is not explicit); (2) the knob's environment variable (below; `auto` is not a value); (3) the tuning file,
 when it was written for this machine and this theta; (4) the built-in default (what theta did before tuning). The
-whole-call `threads` budget still wins everywhere inside the call. Code: `crates/theta-core/src/tuning.rs` (registry,
+whole-call `threads` budget still wins everywhere inside the call. Code: `crates/theta-runtime/src/tuning.rs` (registry,
 file, accessor), `crates/theta-api/src/tune.rs` (calibration).
 
 | knob | environment | default | what |
