@@ -122,6 +122,32 @@ impl<T> Row<T> {
     pub fn block_raw(&self) -> Option<(*mut T, usize)> {
         self.owner.as_ref().map(|b| (b.ptr.as_ptr(), b.bytes()))
     }
+
+    /// A handle that keeps the row's whole block allocated (even after every row in it is
+    /// dropped): what a GPU buffer wrapping the block without a copy holds on to.
+    pub fn block_ref(&self) -> Option<BlockRef<T>> {
+        self.owner.clone().map(BlockRef)
+    }
+}
+
+/// Keeps an arena block allocated ([`Row::block_ref`]); gives its base pointer and size.
+pub struct BlockRef<T>(Arc<Block<T>>);
+
+impl<T> BlockRef<T> {
+    pub fn ptr(&self) -> *mut T {
+        self.0.ptr.as_ptr()
+    }
+    /// Allocated bytes (whole 16 KiB pages for a block of 16 KiB or more).
+    pub fn bytes(&self) -> usize {
+        self.0.bytes()
+    }
+    /// Entries in the block.
+    pub fn len(&self) -> usize {
+        self.0.len
+    }
+    pub fn is_empty(&self) -> bool {
+        self.0.len == 0
+    }
 }
 
 impl<T: Copy + Default> Row<T> {
