@@ -34,7 +34,7 @@ for t in "${TARGETS[@]}"; do
   if [[ "$t" == *-freebsd || "$t" == *-openbsd || "$t" == *-netbsd ]] && [ "$(uname)" = Darwin ]; then
     extra+=("BINDGEN_EXTRA_CLANG_ARGS_$low_t=-I$(xcrun --show-sdk-path)/usr/include")
   fi
-  if env "${extra[@]}" cargo check --release --workspace --target "$t" > "$LOGDIR/$t.log" 2>&1; then
+  if env ${extra[@]+"${extra[@]}"} cargo check --release --workspace --target "$t" > "$LOGDIR/$t.log" 2>&1; then
     echo "ok    $t ($(grep -c '^warning' "$LOGDIR/$t.log") warnings)"
   else
     echo "FAIL  $t (log: $LOGDIR/$t.log)"
