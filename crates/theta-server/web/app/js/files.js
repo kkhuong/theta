@@ -11,6 +11,7 @@
 import { run, fs, joinPath, splitPath } from './api.js';
 import { h, clear, field, segmented, dialog, store, toast } from './ui.js';
 import { seatLabels } from './spot.js';
+import { fileBrowser, downloadWhenWritten } from './filebrowser.js';
 
 const FORMATS = {
   preflop: [
@@ -48,16 +49,26 @@ export async function fileIn(name) {
 const extOf = (path) => splitPath(path).ext.toLowerCase();
 
 /**
- * The Save dialog of a page (`kind` "preflop" or "postflop"): file name, format (.theta by
- * default) and, for .theta, the precision. Resolves to { path, format, precision } or null.
+ * The Save dialog of a page (`kind` "preflop" or "postflop"): format (.theta by default), the
+ * folder (a browser of the theta folder: New folder, Upload), the file name and, for .theta, the
+ * precision; asks before replacing a file; "Also download a copy" sends the file to this computer
+ * once the page has written it. Resolves to { path, format, precision, download } or null.
  */
 export async function saveDialog({ kind, name, title = 'Save', note = null }) {
   const formats = FORMATS[kind];
   let format = store.get(`app.saveFormat.${kind}`, 'theta');
   if (!formats.some(([id]) => id === format)) format = 'theta';
   let precision = store.get('app.savePrecision', 'f32');
-  const base = name.replace(/\.[A-Za-z0-9]+$/, '');
-  const input = h('input', { type: 'text', class: 'mono', value: `${base}.${format}`, spellcheck: 'false', autocomplete: 'off' });
+  const info = await fs.info();
+  // The default name may carry a folder ("hands/x"): start the browser there when it exists.
+  let base = name.replace(/\.[A-Za-z0-9]+$/, '');
+  let start = store.get('app.lastDir', null);
+  const sub = splitPath(base);
+  if (sub.dir && !/^(\/|[A-Za-z]:)/.test(base)) {
+    const d = joinPath(info.workspace, sub.dir, info.separator);
+    try { if ((await fs.stat(d)).exists) { start = d; base = sub.name; } } catch { /* keep the relative name */ }
+  }
+  const input = h('input', { type: 'text', class: 'mono', value: `${base}.${format}`, spellcheck: 'false', autocomplete: 'off', 'aria-label': 'File name' });
   const hint = h('p', { class: 'small muted' });
   const precRow = h('div');
   const precSeg = segmented([['f32', 'Exact (f32)', 'Every regret and strategy sum: exact, can be solved further'], ['strategy16', 'Small (strategy16)', 'The average strategies in 16 bits: about a third of the size, for viewing']], precision, (v) => { precision = v; sync(); }, { label: 'Precision' });
@@ -68,54 +79,85 @@ export async function saveDialog({ kind, name, title = 'Save', note = null }) {
     input.value = input.value.replace(/\.[A-Za-z0-9]+$/, '') + `.${v}`;
     sync();
   }, { label: 'Format' });
+  const fb = fileBrowser({ start, exts: formats.map(([id]) => id), onFile: (e) => { input.value = e.name; } });
+  const dl = h('input', { type: 'checkbox', checked: store.get('app.saveDownload', false) });
   function sync() {
     clear(hint, formats.find(([id]) => id === format)[2]);
     precRow.hidden = format !== 'theta';
     clear(precHint, precision === 'f32' ? 'Exact: continue solving after opening it.' : 'For viewing: strategies within 1/65535, about a third of the size; solving on starts from them.');
   }
   sync();
-  const ok = await dialog({
-    title,
-    body: [field('Format', fmtSeg), hint, field('File (a bare name is in the theta folder)', input), precRow, note ? h('p', { class: 'small muted' }, note) : null],
-    buttons: [['Cancel', null], ['Save', true, 'primary']],
-  });
-  if (!ok || !input.value.trim()) return null;
-  store.set(`app.saveFormat.${kind}`, format);
-  if (format === 'theta') store.set('app.savePrecision', precision);
-  let path = await fileIn(input.value.trim());
-  if (!extOf(path)) path += `.${format}`;
-  return { path, format: extOf(path), precision: extOf(path) === 'theta' ? precision : null };
+  for (;;) {
+    const ok = await dialog({
+      title,
+      width: 640,
+      body: [field('Format', fmtSeg), hint, h('div', { class: 'fld' }, h('span', { class: 'fld-l' }, 'Folder'), fb.el), field('File name (in the folder above, or a full path)', input), precRow,
+        h('label', { class: 'chk small' }, dl, ' Also download a copy to this computer'),
+        note ? h('p', { class: 'small muted' }, note) : null],
+      buttons: [['Cancel', null], ['Save', true, 'primary']],
+    });
+    if (!ok || !input.value.trim()) return null;
+    const typed = input.value.trim();
+    let path = /^(\/|[A-Za-z]:)/.test(typed) ? typed : joinPath(fb.dir || info.workspace, typed, info.separator);
+    if (!extOf(path)) path += `.${format}`;
+    let exists = false;
+    try { exists = !!(await fs.stat(path)).exists; } catch { /* outside the folder: the server says so when saving */ }
+    if (exists) {
+      const replace = await dialog({ title: 'Replace the file?', body: h('p', null, `${splitPath(path).name} is already in this folder. Replace it?`), buttons: [['Choose another name', null], ['Replace', true, 'danger']] });
+      if (!replace) continue;
+    }
+    store.set(`app.saveFormat.${kind}`, format);
+    if (format === 'theta') store.set('app.savePrecision', precision);
+    store.set('app.saveDownload', dl.checked);
+    if (dl.checked) downloadWhenWritten(path, Date.now() / 1000 - 1);
+    return { path, format: extOf(path), precision: extOf(path) === 'theta' ? precision : null, download: dl.checked };
+  }
+}
+
+/** A recent file as a row: pick it, or × to take it off the list. */
+function recentRow(e, onPick, onRemoved) {
+  const label = e.kind === 'postflop' ? 'Postflop' : e.kind === 'multiway' ? 'Multiway' : 'Preflop';
+  const remove = h('button', { type: 'button', class: 'btn ghost sm fr-x', 'aria-label': `Remove ${splitPath(e.path).name} from the recent files`, title: 'Remove from the list (the file stays)' }, '×');
+  remove.addEventListener('click', (ev) => { ev.stopPropagation(); ev.preventDefault(); recent.remove(e.path); onRemoved?.(); });
+  const pick = h('button', { type: 'button', class: 'recent-item', role: 'option', title: e.path, onclick: () => onPick(e) },
+    h('span', { class: 'recent-k' }, label), h('span', { class: 'recent-n mono' }, splitPath(e.path).name), h('span', { class: 'recent-f faint small' }, e.format || extOf(e.path)));
+  return h('div', { class: 'fr-row' }, pick, remove);
 }
 
 /**
- * The Open dialog: a path, or a recent file. Resolves to the path or null. Every format either
- * page reads is accepted here; open() sends it to its page.
+ * The Open dialog: browse the theta folder (Upload brings a file from this computer), type a path,
+ * or pick a recent file. Resolves to the path or null. Every format either page reads is accepted
+ * here; routeOpen() sends it to its page.
  */
 export async function openDialog({ kind }) {
-  const input = h('input', { type: 'text', class: 'mono', placeholder: kind === 'postflop' ? 'postflop/Kh7d2c.theta' : 'hands/final-table.theta', spellcheck: 'false', autocomplete: 'off' });
-  let chosen = null;
-  const list = recent.list();
-  const rows = list.length
-    ? h('div', { class: 'recent-list', role: 'listbox', 'aria-label': 'Recent files' }, list.map((e) => h('button', {
-      type: 'button', class: 'recent-item', role: 'option', title: e.path,
-      onclick: () => { input.value = e.path; chosen = e.path; input.focus(); },
-    }, h('span', { class: 'recent-k' }, e.kind === 'postflop' ? 'Postflop' : e.kind === 'multiway' ? 'Multiway' : 'Preflop'), h('span', { class: 'recent-n mono' }, splitPath(e.path).name), h('span', { class: 'recent-f faint small' }, e.format || extOf(e.path)))))
-    : h('p', { class: 'small muted' }, 'Files you save or open are listed here.');
-  const ok = await dialog({
+  const input = h('input', { type: 'text', class: 'mono', placeholder: kind === 'postflop' ? 'postflop/Kh7d2c.theta' : 'hands/final-table.theta', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'File' });
+  let clickOpen = null;
+  const fb = fileBrowser({ exts: OPEN_EXTS, onFile: (e) => { input.value = e.path; }, onOpen: (e) => { input.value = e.path; clickOpen?.(); } });
+  const recentEl = h('div', { class: 'recent-list', role: 'listbox', 'aria-label': 'Recent files' });
+  const drawRecent = () => {
+    const list = recent.list();
+    clear(recentEl, list.length ? list.map((e) => recentRow(e, (x) => { input.value = x.path; input.focus(); }, drawRecent)) : h('p', { class: 'small muted' }, 'Files you save or open are listed here.'));
+  };
+  drawRecent();
+  const p = dialog({
     title: 'Open',
+    width: 640,
     body: [
+      fb.el,
       field('File (a bare name is in the theta folder)', input),
-      h('p', { class: 'small muted' }, 'theta (.theta), HRC (.hrcz complete, .hrcv viewer) and Pio (.cfr) files; a preflop hand opens on the Preflop page, a postflop tree on the Postflop page.'),
-      h('div', { class: 'sec-t' }, 'Recent'), rows,
+      h('p', { class: 'small muted' }, 'theta (.theta), HRC (.hrcz complete, .hrcv viewer, .json setup) and Pio (.cfr) files; a preflop hand opens on the Preflop page, a postflop tree on the Postflop page.'),
+      h('div', { class: 'sec-t' }, 'Recent'), recentEl,
     ],
     buttons: [['Cancel', null], ['Open', true, 'primary']],
   });
+  setTimeout(() => { const d = [...document.querySelectorAll('dialog')].pop(); const b = d?.querySelector('footer .primary'); clickOpen = () => b?.click(); }, 0);
+  const ok = await p;
   if (!ok) return null;
-  const typed = input.value.trim() || chosen;
+  const typed = input.value.trim();
   if (!typed) return null;
   const path = await fileIn(typed);
   if (!OPEN_EXTS.includes(extOf(path))) {
-    toast(`Open a .theta, .hrcz, .hrcv or .cfr file (${splitPath(path).name})`, 'error');
+    toast(`Open a .theta, .hrcz, .hrcv, .json or .cfr file (${splitPath(path).name})`, 'error');
     return null;
   }
   return path;
