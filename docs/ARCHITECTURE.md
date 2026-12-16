@@ -20,6 +20,26 @@ from now on; `scripts/check-arch.sh` enforces them (report-only until the refact
    machine-dependent knobs come from the tuner (`theta-runtime`), not constants.
 7. **Measured.** Engine changes keep or improve the benchmark suite (`scripts/bench.sh`); results are logged in
    `results/`.
+8. **Accurate, not bit-identical (Kevin, 2026-12-16).** Outside the compatibility modes, a speed change may change
+   the last bits of an answer: summation order, fused multiply-add, per-CPU SIMD, a faster `exp`, f32 or 16-bit
+   storage where precision allows. It is judged by this contract instead of "same bits as before":
+   - **Deterministic:** the same inputs, build, machine and thread count give the same bits (tests and
+     reproducibility depend on it). Where a result depends on scheduling (lock-free Monte Carlo), say so in its
+     docs, and `threads: 1` with a seed stays repeatable.
+   - **Accurate:** against an f64 reference of the same calculation (the code before the change), preflop and ICM
+     EVs within 1e-9 relative (1e-12 of the prize pool for ICM), strategy frequencies within 1e-6, push / call
+     thresholds identical except where the two actions' EVs are within 1e-9, FGS results within 4 decimals;
+     postflop exploitability at the stopping point no worse, theta-check (river_polar, river_srp, turn_srp)
+     passing, and strategies within the solver's own convergence noise. Monte Carlo results within 3× the spread
+     of two default runs.
+   - **Precision where it matters:** sums that decide an answer stay f64 or compensated (the showdown sums, GTOpen
+     #219); reduced precision only for storage or where the measured error is inside the bars above.
+   - **Exact where promised:** HRC mode (`THETA_COMPAT=hrc`) stays bit-exact with HRC and keeps HRC's order of
+     operations; Pio / UPI output stays byte-identical; file formats are unchanged.
+   - **How it is checked:** golden tests compare to 9 significant digits; benchmark answers are compared within
+     these tolerances, not as hashes; each change logs its measured error and its before/after timings in
+     `results/`. Refactor moves (code moved, not changed) still keep the same bits: that is how a move proves it
+     changed nothing.
 
 ## Layers and crates
 
