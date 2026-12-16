@@ -1,11 +1,14 @@
 //! Memory and time of a solve before it runs (`estimate`).
 //!
 //! Memory is exact for the strategy storage (the tree is counted, not built) plus a per-node
-//! overhead measured on the M3 Pro (macOS allocator): peak resident bytes = 8 per regret entry
-//! (f32 regret + f32 strategy sum) + 730 per node (40-byte node, boxed decision, child and
-//! action vectors, allocator rounding), or 4 per entry + 510 per node with 16-bit storage
-//! (`Game::new_compressed`), + 8 MB for the process. Checked against peak RSS: K72r flop with
-//! bets 75 %/all-in 1.24 GB estimated vs 1.23 GB measured (0.68 vs 0.67 GB compressed).
+//! overhead measured on the M3 Pro: peak resident bytes = 8 per regret entry (f32 regret + f32
+//! strategy sum, in the tree's arenas: no allocator rounding) + 320 per node (40-byte node, boxed
+//! decision, child and action vectors, scratch), or 4 per entry + 370 per node with 16-bit
+//! storage (`Game::new_compressed`), + 8 MB for the process. Checked against peak RSS
+//! (results/layout_2026-12-15, `examples/bench_iso`, 20 iterations): K72r flop with bets
+//! 75 %/all-in 1.06 GiB estimated vs 1.01 GiB measured (0.60 vs 0.58 GiB compressed); the K72r
+//! benchmark tree (33/75 % + all-in) 4.58 vs 4.40 GiB. Before the arena layout (2026-12-14) the
+//! terms were 730 and 510: the per-vector allocator rounding was in them.
 //!
 //! Time per iteration (one thread) = `NS_PER_UNIT` x (regret entries + terminals x hands of
 //! both players): 3.0 ns per unit, fitted on single-thread runs of the fast DCFR (flop tree
@@ -23,8 +26,8 @@ use crate::tree::{Builder, TreeConfig, TreeCount};
 /// Seconds per work unit, one thread (see the module comment).
 pub const NS_PER_UNIT: f64 = 3.0;
 /// Resident bytes per tree node on top of the strategy storage (f32 / 16-bit storage).
-pub const BYTES_PER_NODE: u64 = 730;
-pub const BYTES_PER_NODE_COMPRESSED: u64 = 510;
+pub const BYTES_PER_NODE: u64 = 320;
+pub const BYTES_PER_NODE_COMPRESSED: u64 = 370;
 /// Process baseline.
 pub const BYTES_BASE: u64 = 8 << 20;
 
