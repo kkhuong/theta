@@ -6,6 +6,8 @@ mod avx_approx;
 pub mod arena;
 pub mod bunching;
 pub mod estimate;
+/// Exploit view, trust levels, the WHY split by kind of hand, the least-exploitable fit (was in theta-api).
+pub mod exploit;
 pub mod payoff;
 pub mod pf_tables;
 #[cfg(all(feature = "gpu", target_os = "macos"))]
