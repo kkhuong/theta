@@ -1,8 +1,8 @@
 //! Where a built tree's memory goes (stream W29, results/pf_perf_2026-12-15): node counts, the
 //! solver storage, and the bytes the allocator actually gives each part (`malloc_size` on macOS,
 //! the requested size elsewhere). Regrets and strategy sums are rows of the tree's arenas
-//! (stream W31, `theta_postflop::arena`): their held bytes are the arenas' blocks, each counted
-//! once.
+//! (stream W31, `theta_postflop::arena`): their held bytes are the arenas' blocks (whole pages),
+//! each counted once.
 //!
 //!   cargo run --release -p theta-postflop --example pf_mem -- [flop_srp20|turn_srp|flop_small]
 
@@ -61,10 +61,9 @@ fn vec_part<T>(v: &Vec<T>, part: &mut [usize; 2]) {
 fn row_part(r: &Row<f32>, part: &mut [usize; 2], blocks: &mut HashMap<usize, usize>) {
     part[0] += r.len() * 4;
     if let Some((ptr, bytes)) = r.block_raw() {
-        if blocks.insert(ptr as usize, 0).is_none() {
-            let got = held(ptr as *const u8, bytes);
-            blocks.insert(ptr as usize, got);
-            part[1] += got;
+        // An arena block is mapped from the OS (whole pages) or, when small, from the allocator.
+        if blocks.insert(ptr as usize, bytes).is_none() {
+            part[1] += bytes;
         }
     }
 }

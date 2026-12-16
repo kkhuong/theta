@@ -12,9 +12,9 @@
 //! vectors of a K72r flop up to its size class: +9.9 %, results/pf_perf_2026-12-15) and no
 //! per-node allocator header.
 //!
-//! Plain Rust: no platform code, no allocator assumptions. The zero fill comes from the
-//! allocator's zeroed allocation (`vec![0; n]`), which large allocations get from the OS's zero
-//! pages on every platform.
+//! Portable: a tree's arena is mapped from the OS (`mmap` on Unix, the system heap elsewhere) and
+//! returned to it when the tree is dropped, so no allocator's caching (or lack of it) matters; the
+//! OS's zero pages are the zero fill. Small blocks use the global allocator (see `Block`).
 //!
 //! Safety: an arena hands out disjoint rows and never a second handle to a row (no `Clone` of
 //! the handle: [`Row::clone`] copies the numbers into a row of its own), so `&mut Row` is the only
@@ -25,35 +25,80 @@ use std::ptr::NonNull;
 use std::sync::Arc;
 
 /// One zero-filled allocation of `len` entries, freed when the last row in it is dropped.
-/// Aligned to a cache line; a block of [`Block::PAGE`] bytes or more is aligned to and padded to
-/// whole `PAGE`s (16 KiB, a multiple of the page size of every supported OS and CPU), so a GPU
-/// API can wrap it without a copy (Metal's `newBufferWithBytesNoCopy` wants page-aligned memory).
+///
+/// A large block ([`Block::OS`] bytes or more: a tree's arena) is mapped from the OS and given
+/// back to it when dropped, whatever the program's global allocator is: `mmap` / `munmap`
+/// (anonymous, private) on Unix, the system heap on other platforms (Windows serves blocks of
+/// this size with `VirtualAlloc` / `VirtualFree`). The pages are the OS's zero pages, untouched
+/// until used, page-aligned, and the size is padded to whole [`Block::PAGE`]s (so a GPU API can
+/// wrap the block without a copy; `gpu.rs` checks the alignment and copies otherwise). Why not
+/// the allocator: allocators keep a freed large block for reuse (mimalloc, theta's binaries'
+/// global allocator, and macOS's malloc both did), and the next tree's arena, of another size,
+/// cannot reuse it, so a run of solves (a 13-flop report) held each freed arena as well: 1.49 GB
+/// peak with mimalloc and 2.8 GB with the system malloc, vs 1.21 GB with per-node vectors
+/// (results/layout_2026-12-15). A smaller block comes from the global allocator: from one `PAGE`
+/// up page-aligned whole pages, below that cache-line aligned.
 struct Block<T> {
     ptr: NonNull<T>,
     len: usize,
     layout: std::alloc::Layout,
+    /// Mapped from the OS (`Block::OS` and up).
+    os: bool,
 }
 
 // The block is only reached through rows, whose numbers are `T`s.
 unsafe impl<T: Send> Send for Block<T> {}
 unsafe impl<T: Sync> Sync for Block<T> {}
 
+/// Zeroed pages from the OS (null on failure).
+#[cfg(unix)]
+unsafe fn os_map(bytes: usize) -> *mut u8 {
+    let p = libc::mmap(std::ptr::null_mut(), bytes, libc::PROT_READ | libc::PROT_WRITE, libc::MAP_PRIVATE | libc::MAP_ANON, -1, 0);
+    if p == libc::MAP_FAILED {
+        std::ptr::null_mut()
+    } else {
+        p as *mut u8
+    }
+}
+
+#[cfg(unix)]
+unsafe fn os_unmap(p: *mut u8, bytes: usize) {
+    libc::munmap(p as *mut libc::c_void, bytes);
+}
+
+#[cfg(not(unix))]
+unsafe fn os_map(bytes: usize) -> *mut u8 {
+    use std::alloc::GlobalAlloc;
+    std::alloc::System.alloc_zeroed(std::alloc::Layout::from_size_align_unchecked(bytes, 16))
+}
+
+#[cfg(not(unix))]
+unsafe fn os_unmap(p: *mut u8, bytes: usize) {
+    use std::alloc::GlobalAlloc;
+    std::alloc::System.dealloc(p, std::alloc::Layout::from_size_align_unchecked(bytes, 16))
+}
+
 impl<T: Copy + Default> Block<T> {
+    /// Page granularity the sizes are padded to: a multiple of the page size of every supported OS
+    /// and CPU (4 KiB x86_64, 16 KiB Apple silicon, 4-64 KiB aarch64 Linux).
     const PAGE: usize = 16 << 10;
+    /// Blocks from this size on are mapped from the OS.
+    const OS: usize = 1 << 20;
 
     /// `len` zero entries (`T`'s all-zero bit pattern is its zero: f32, i16, u16).
     fn zeroed(len: usize) -> Block<T> {
+        use std::alloc::Layout;
         let bytes = len.max(1) * std::mem::size_of::<T>();
-        let (align, size) = if bytes >= Self::PAGE {
-            (Self::PAGE, bytes.div_ceil(Self::PAGE) * Self::PAGE)
+        let os = bytes >= Self::OS;
+        let layout = if bytes >= Self::PAGE {
+            Layout::from_size_align(bytes.div_ceil(Self::PAGE) * Self::PAGE, Self::PAGE)
         } else {
-            (64usize.max(std::mem::align_of::<T>()), bytes)
-        };
-        let layout = std::alloc::Layout::from_size_align(size, align).expect("arena layout");
-        // Zeroed by the allocator: fresh OS pages need no fill.
-        let p = unsafe { std::alloc::alloc_zeroed(layout) } as *mut T;
+            Layout::from_size_align(bytes, 64usize.max(std::mem::align_of::<T>()))
+        }
+        .expect("arena layout");
+        let p = unsafe { if os { os_map(layout.size()) } else { std::alloc::alloc_zeroed(layout) } } as *mut T;
         let ptr = NonNull::new(p).unwrap_or_else(|| std::alloc::handle_alloc_error(layout));
-        Block { ptr, len, layout }
+        Block { ptr, len, layout, os }
     }
 
     fn from_slice(v: &[T]) -> Block<T> {
@@ -72,8 +117,14 @@ impl<T> Block<T> {
 
 impl<T> Drop for Block<T> {
     fn drop(&mut self) {
-        // No row is alive any more (each holds an `Arc` of the block).
-        unsafe { std::alloc::dealloc(self.ptr.as_ptr() as *mut u8, self.layout) };
+        // No row is alive any more (each holds an `Arc` of the block). Freed where it came from.
+        unsafe {
+            if self.os {
+                os_unmap(self.ptr.as_ptr() as *mut u8, self.layout.size())
+            } else {
+                std::alloc::dealloc(self.ptr.as_ptr() as *mut u8, self.layout)
+            }
+        }
     }
 }
 
