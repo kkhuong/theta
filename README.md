@@ -154,6 +154,58 @@ Not scheduled yet:
   - **N7** Report flop subsets chosen by weighted quadrature, with the subset's error measured.
   - **N8** Judge preflop's postflop models by exploitability in an exact-flop game.
   - **N9** Monte Carlo preflop control variates with a closed-form realization baseline.
+- **Ideas, round 2:** practitioners, products and a brainstorm of 34 ideas.
+  [docs/research/ideas_round2_2026-12-15.md](docs/research/ideas_round2_2026-12-15.md). Top 10:
+  1. I1: simplify with a price tag. One size, pure or thresholded strategies, each with its exact EV loss.
+  2. I20: break-time ICM table packs, solved locally.
+  3. I8: range-painting trainer, graded by best response.
+  4. I9: spaced repetition of your own mistakes.
+  5. I13: empirical-Bayes shrinkage for VAULT models, replacing the hard `min_n`.
+  6. I15: ICM-vs-ChipEV twin view, with risk premiums.
+  7. I16: hand history to tournament spot, with payouts and field rebuilt.
+  8. I17: stack-off threshold cards.
+  9. I19: deal calculator (ICM, FGS, continuation).
+  10. I27: an explain-node operation for agents.
+
+  Others:
+  - Study tools:
+    - I2 rule extraction with its EV cost;
+    - I3 personal strategy book;
+    - I4 tree doctor;
+    - I5 turn and river aggregate reports;
+    - I6 multiway heuristics;
+    - I7 diff of two solves.
+  - Training:
+    - I10 study priority by EV at stake;
+    - I11 novelty spots;
+    - I12 puzzles.
+  - Player models: I14 confidence-gated exploits.
+  - ICM and MTT:
+    - I18 ICM model sensitivity band;
+    - I21 personal risk preference;
+    - I22 pool bots in Play;
+    - I23 3-handed ICM Play;
+    - I24 mystery-bounty tracker.
+  - Solver:
+    - I25 rare-line refinement;
+    - I26 PHH import and export.
+  - Agents and GUI:
+    - I28 trust panel;
+    - I29 mistake model;
+    - I30 overnight study agent.
+  - Bold, from other fields:
+    - I31 final-table endgame tablebases;
+    - I32 ensemble opponent forecast;
+    - I33 win-probability-added for tournaments;
+    - I34 exploit Sharpe ratio.
+
+  Also:
+  - An MTT opening book: pre-solved common spots, checked before solving.
+  - Push/fold tablebases under about 15bb.
+  - A blunder check ranked by EV lost.
+  - Satellite and bubble strategies that maximise EV with a floor on reaching the next pay jump.
+  - A combined stake across simultaneous tournaments.
+  - Opponent scouting reports from VAULT models.
 - **Neural methods (later).**
   - Warm-start nets that predict starting strategies, so CFR stays exact.
   - Fast FGS / ICM nets with exact fallback.
