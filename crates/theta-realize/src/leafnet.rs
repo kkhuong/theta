@@ -262,9 +262,150 @@ pub fn shipped() -> Result<&'static LeafNet, String> {
     .map_err(|e| e.clone())
 }
 
+/// The training / held-out split of the leaf net's spots (after GTOpen PR #222, "held-out
+/// positions never reach training"; theta's own rule). A **position** is the pair of ranges
+/// (`oop`, `ip`, the weights to 1e-6): the same ranges at another stack-to-pot ratio, on another
+/// flop or under other solver settings are the same position. Rules, with no switch to turn them
+/// off:
+///
+/// - exact repeats (same ranges, SPR and flop: the same spot solved again) are kept once;
+/// - a position is held out when any of its spots is (spot number `n % 10 == 9`), so a position
+///   is never on both sides;
+/// - `keep_training` (the learning curve's subsampling) only ever drops training spots.
+///
+/// The counts are printed by the trainer and stored in the net's meta (`split`).
+pub struct Split {
+    /// Index into the input lines and whether it is held out, for every spot kept.
+    pub spots: Vec<(usize, bool)>,
+    pub read: usize,
+    pub duplicates_dropped: usize,
+    pub positions: usize,
+    pub heldout_positions: usize,
+    pub heldout_spots: usize,
+    /// Training spots held out only because their position also has a held-out spot.
+    pub moved_to_heldout: usize,
+    pub subsampled_out: usize,
+}
+
+impl Split {
+    pub fn report(&self) -> serde_json::Value {
+        serde_json::json!({"rule": "a position (the two ranges) is held out when any of its spots has n % 10 == 9; exact repeats (ranges, SPR, flop) kept once",
+            "spots_read": self.read, "duplicates_dropped": self.duplicates_dropped, "positions": self.positions,
+            "heldout_positions": self.heldout_positions, "heldout_spots": self.heldout_spots,
+            "moved_to_heldout": self.moved_to_heldout, "subsampled_out": self.subsampled_out,
+            "training_spots": self.spots.iter().filter(|s| !s.1).count()})
+    }
+}
+
+/// The position key of a spot line (the two ranges, to 1e-6).
+pub fn position_key(line: &serde_json::Value) -> Vec<i64> {
+    let q = |v: &serde_json::Value| -> Vec<i64> { v.as_array().map(|a| a.iter().map(|x| (x.as_f64().unwrap_or(0.0) * 1e6).round() as i64).collect()).unwrap_or_default() };
+    let mut k = q(&line["oop"]);
+    k.push(i64::MIN);
+    k.extend(q(&line["ip"]));
+    k
+}
+
+/// Splits the spot lines (see [`Split`]). `keep_training(n)` says whether a training spot of
+/// number `n` is used (always true outside a learning curve).
+pub fn split(lines: &[serde_json::Value], keep_training: impl Fn(u64) -> bool) -> Split {
+    use std::collections::{HashMap, HashSet};
+    let mut seen: HashSet<(Vec<i64>, i64, String)> = HashSet::new();
+    let mut unique = Vec::new();
+    for (i, l) in lines.iter().enumerate() {
+        let spr = (l["spr"].as_f64().unwrap_or(0.0) * 1e6).round() as i64;
+        let flop = l["flop"].as_str().unwrap_or("").to_string();
+        if seen.insert((position_key(l), spr, flop)) {
+            unique.push(i);
+        }
+    }
+    let mut held: HashMap<Vec<i64>, bool> = HashMap::new();
+    for &i in &unique {
+        let h = lines[i]["n"].as_u64().unwrap_or(0) % 10 == 9;
+        *held.entry(position_key(&lines[i])).or_insert(false) |= h;
+    }
+    let (mut spots, mut moved, mut sub) = (Vec::new(), 0, 0);
+    for &i in &unique {
+        let n = lines[i]["n"].as_u64().unwrap_or(0);
+        let h = held[&position_key(&lines[i])];
+        if h && n % 10 != 9 {
+            moved += 1;
+        }
+        if !h && !keep_training(n) {
+            sub += 1;
+            continue;
+        }
+        spots.push((i, h));
+    }
+    Split {
+        read: lines.len(),
+        duplicates_dropped: lines.len() - unique.len(),
+        positions: held.len(),
+        heldout_positions: held.values().filter(|&&h| h).count(),
+        heldout_spots: spots.iter().filter(|s| s.1).count(),
+        moved_to_heldout: moved,
+        subsampled_out: sub,
+        spots,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn line(n: u64, oop: f64, ip: f64, spr: f64, flop: &str) -> serde_json::Value {
+        serde_json::json!({"n": n, "oop": vec![oop; NUM_CLASSES], "ip": vec![ip; NUM_CLASSES], "spr": spr, "flop": flop})
+    }
+
+    /// No position is ever on both sides: the same ranges solved again (another seed, another SPR,
+    /// another flop) follow a held-out spot, exact repeats are dropped, subsampling never touches
+    /// the held-out side.
+    #[test]
+    fn split_keeps_held_out_positions_out_of_training() {
+        let lines = vec![
+            line(0, 0.5, 0.4, 3.0, "Kc9d5c"),
+            line(1, 0.5, 0.4, 3.0, "Kc9d5c"),  // exact repeat of 0: dropped
+            line(9, 0.5, 0.4, 6.0, "2s2d7h"),  // held out, so the position of 0 is held out
+            line(2, 0.3, 0.3, 3.0, "Kc9d5c"),  // training
+            line(12, 0.3, 0.3, 5.0, "AhKd2c"), // same position, training
+            line(19, 0.2, 0.9, 1.0, "Qs8h3d"), // held out alone
+        ];
+        let s = split(&lines, |_| true);
+        assert_eq!(s.duplicates_dropped, 1);
+        assert_eq!(s.positions, 3);
+        assert_eq!(s.heldout_positions, 2);
+        assert_eq!(s.moved_to_heldout, 1);
+        assert_eq!(s.spots, vec![(0, true), (2, true), (3, false), (4, false), (5, true)]);
+        let side: std::collections::HashMap<Vec<i64>, bool> = s.spots.iter().map(|&(i, h)| (position_key(&lines[i]), h)).collect();
+        for &(i, h) in &s.spots {
+            assert_eq!(side[&position_key(&lines[i])], h, "spot {i} on both sides");
+        }
+        // A learning curve drops only training spots.
+        let s = split(&lines, |_| false);
+        assert_eq!(s.spots.iter().filter(|x| !x.1).count(), 0);
+        assert_eq!(s.heldout_spots, 3);
+    }
+
+    /// The shipped data (results/leafnet_2026-12-14): clean today, and the cost benchmark's spots,
+    /// solved five times each, count once.
+    #[test]
+    fn shipped_data_split_is_clean() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../results/leafnet_2026-12-14");
+        let mut lines = Vec::new();
+        for f in ["data.jsonl", "data_bench.jsonl"] {
+            let Ok(text) = std::fs::read_to_string(dir.join(f)) else { eprintln!("no {f}: skipped"); return };
+            lines.extend(text.lines().filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok()));
+        }
+        let s = split(&lines, |_| true);
+        assert_eq!(s.read, 204);
+        assert_eq!(s.duplicates_dropped, 24, "B-E of the benchmark are byte-identical solves");
+        assert_eq!(s.moved_to_heldout, 0, "no position had a spot on each side");
+        assert_eq!(s.heldout_spots, 16);
+        let mut side: std::collections::HashMap<Vec<i64>, bool> = Default::default();
+        for &(i, h) in &s.spots {
+            assert_eq!(*side.entry(position_key(&lines[i])).or_insert(h), h);
+        }
+    }
 
     #[test]
     fn gradient_matches_finite_differences() {

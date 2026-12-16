@@ -117,7 +117,12 @@ export function modelsPage() {
     const src = p.source?.vault;
     const source = src ? h('p', { class: 'small muted' }, `From VAULT (read-only): ${src.who}, ${fmt.num(src.hands, 0)} hands, ${fmt.num(src.decisions, 0)} decisions${Object.keys(src.filters || {}).length ? `, ${Object.entries(src.filters).map(([k, v]) => `${k} ${v}`).join(', ')}` : ''}; numbers seen under ${src.min_n} times left out.`)
       : preset ? h('p', { class: 'small muted' }, 'A preset: estimated, typical values for this type of player, not measured. Copy it to make your own.') : null;
-    clear(editEl, head, source, preTable(p, preset), postTable(p, preset));
+    const corr = p.corrections ? Object.entries(p.corrections).flatMap(([pos, spots]) => Object.entries(spots).map(([spot, t]) => ({ pos, spot, t }))) : [];
+    const corrNote = corr.length ? h('p', { class: 'small muted' }, `Raise corrections (file version ${p.version || 2}): ${corr.length} situations, `,
+      `${corr.reduce((a, x) => a + (x.t.cells?.length || 0), 0)} cells by raiser, size faced and stack`,
+      corr.some((x) => x.t.hands?.length) ? `, hand groups in ${corr.filter((x) => x.t.hands?.length).length}` : '',
+      '. Used when the model plays a seat facing a raise; an edited number above is corrected on top of the edit.') : null;
+    clear(editEl, head, source, corrNote, preTable(p, preset), postTable(p, preset));
   }
 
   function numCell(get, set, { pct = true, readOnly, label }) {
@@ -312,6 +317,17 @@ export function preflopModelsPanel(result, nodePath, opts = {}) {
           h('td', null, fmt.pct1(node.targets?.[g]?.value), ' ', evidenceBadge(node.targets?.[g])),
           h('td', null, fmt.pct1(node.frequencies[g])), h('td', { class: 'faint' }, fmt.pct1(node.equilibrium?.[g])))))));
       parts.push(h('p', { class: 'small faint' }, `From the model's ${node.model_position} · ${SPOT_LABELS[node.model_spot] || node.model_spot}.`));
+      const c = node.correction;
+      if (c) {
+        const s = c.situation || {};
+        const ctx = `${s.raiser} raised to ${fmt.num(s.faced_bb, 1)}bb (${fmt.num(s.faced_pct, 0)}% of ${fmt.num(s.effective_bb, 1)}bb effective)`;
+        const cell = c.cell ? [c.cell.raiser, c.cell.size, c.cell.stack].filter((x) => x && x !== '*').join(' · ') : '';
+        const before = Object.entries(c.before || {}).map(([a, v]) => `${a} ${fmt.pct1(v)}`).join(', ');
+        parts.push(h('p', { class: 'small' + (c.applied ? '' : ' faint') }, c.applied ? h('b', null, c.note || 'Corrected for this raise') : c.note, ': ', ctx,
+          cell ? ` · cell ${cell} ` : ' ', c.cell ? evidenceBadge({ value: 1, evidence: c.evidence, n: c.n }) : null,
+          c.hands?.groups?.length ? ` · by hand (${c.hands.groups.length} groups)` : '',
+          c.applied && before ? h('span', { class: 'faint' }, ` · before: ${before}`) : null));
+      }
     }
   }
   const r = m.trust_readout;

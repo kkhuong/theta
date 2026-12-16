@@ -54,8 +54,20 @@ speed (measured in results/leafnet_2026-12-14/README.md), `LEAFNET_WORKER(S)` sp
 
     THETA_THREADS=6 LEAFNET_TARGET=3 LEAFNET_MAXIT=40 LEAFNET_SPR_MAX=8 LEAFNET_OFFSET=1000000 \
       cargo run --release -p theta-realize --example leafnet_data -- results/leafnet_2026-12-14/data_v2.jsonl 20000
-    cargo run --release -p theta-realize --example leafnet_train -- results/leafnet_2026-12-14/data.jsonl crates/theta-realize/data/leafnet.tdat 40 3 48
+    cargo run --release -p theta-realize --example leafnet_train -- results/leafnet_2026-12-14/data.jsonl,results/leafnet_2026-12-14/data_bench.jsonl crates/theta-realize/data/leafnet.tdat 40 5 48   # the shipped file's settings
     cargo run --release -p theta-realize --example leafnet_eval -- results/referee_bb_vs_co_20bb/ranges.json octopi results/realize2_2026-12-14/perflop_octopi_default.json
+
+## Held-out positions
+
+The trainer measures its error on positions it never trains on (`leafnet::split`, after GTOpen PR #222). A
+**position** is the pair of ranges (weights to 1e-6): the same ranges at another SPR, on another flop or under other
+solver settings count as the same position. Exact repeats (same ranges, SPR and flop: the same spot solved again) are
+kept once. A position is held out when any of its spots has `n % 10 == 9`, so no position is ever on both sides, and
+`LEAFNET_FRACTION` drops training spots only. No option turns this off. The trainer prints the counts (spots read,
+repeats dropped, positions, held-out positions and spots, spots moved to the held-out side) and stores them in the
+net's meta (`split`). Tests: `split_keeps_held_out_positions_out_of_training`, `shipped_data_split_is_clean`. Audit
+and counts: `results/leafnet_heldout_2026-12-15/README.md` (no leak; the shipped file's 204 spot lines are 172
+positions).
 
 ## Validation
 

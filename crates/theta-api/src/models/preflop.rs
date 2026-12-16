@@ -83,6 +83,63 @@ fn group_of(a: &Action) -> usize {
     }
 }
 
+/// The model's numbers (GROUPS order, merged onto the groups the tree has) as the decision's
+/// target shares; groups the model leaves out share the remainder in the equilibrium's proportions
+/// (returned as `missing`).
+fn targets(mut given: [Option<f64>; 4], present: &[bool; 4], eq_share: &[f64; 4]) -> ([f64; 4], Vec<usize>) {
+    let mut merge = |from: usize, to: usize| {
+        if !present[from] {
+            if let Some(v) = given[from].take() {
+                given[to] = Some(given[to].unwrap_or(0.0) + v);
+            }
+        }
+    };
+    merge(0, 1);
+    merge(1, 0);
+    merge(2, 3);
+    merge(3, 2);
+    let mut target = [0.0; 4];
+    let given_sum: f64 = (0..4).filter(|&g| present[g]).filter_map(|g| given[g]).sum();
+    let missing: Vec<usize> = (0..4).filter(|&g| present[g] && given[g].is_none()).collect();
+    for g in 0..4 {
+        if present[g] {
+            target[g] = given[g].unwrap_or(0.0);
+        }
+    }
+    if given_sum > 1.0 || missing.is_empty() {
+        let s = given_sum.max(1e-12);
+        for t in target.iter_mut() {
+            *t /= s;
+        }
+    } else {
+        let rest = 1.0 - given_sum;
+        let eq_missing: f64 = missing.iter().map(|&g| eq_share[g]).sum();
+        for &g in &missing {
+            target[g] = if eq_missing > 1e-12 { rest * eq_share[g] / eq_missing } else { rest / missing.len() as f64 };
+        }
+    }
+    (target, missing)
+}
+
+/// The context of a decision facing a raise (for raise corrections): the last raiser's position
+/// group, the raise-to (at most the player's stack) and the effective stack (the player's stack
+/// and the largest other stack not folded), in big blinds, stacks before blinds and antes.
+pub(crate) fn situation(eq: &Solver, path: &[Action], actor: usize) -> Option<super::corrections::Situation> {
+    let pre: Vec<&Action> = path.iter().filter(|a| a.street == 0).collect();
+    let last = pre.iter().rev().find(|a| a.kind == ActionKind::Raise)?;
+    let names = crate::nash::seat_names(eq.setup.players(), eq.setup.skip_sb);
+    let stacks = &eq.setup.stacks;
+    let bb = eq.setup.big_blind as f64;
+    let own = stacks[actor] as f64;
+    let folded: Vec<usize> = pre.iter().filter(|a| a.kind == ActionKind::Fold).map(|a| a.player as usize).collect();
+    let other = (0..stacks.len()).filter(|&i| i != actor && !folded.contains(&i)).map(|i| stacks[i] as f64).fold(0.0, f64::max);
+    Some(super::corrections::Situation {
+        raiser: super::vault::position_key(&names[last.player as usize]).to_string(),
+        faced_bb: (last.amount as f64).min(own) / bb,
+        effective_bb: own.min(other) / bb,
+    })
+}
+
 /// The models argument of `nash`.
 struct Assignment {
     /// (seat index, seat name, profile)
@@ -239,37 +296,36 @@ fn read_rows(eq: &Solver, node: usize, seat_name: &str, profile: &Value, reach: 
             evidence.insert(name.to_string(), json!({"value": v, "evidence": e, "n": n}));
         }
     }
-    let mut merge = |from: usize, to: usize| {
-        if !present(from) {
-            if let Some(v) = given[from].take() {
-                given[to] = Some(given[to].unwrap_or(0.0) + v);
+    // Raise corrections (profile version 2): the entry's numbers moved by who raised, the size
+    // faced and the effective stack, and optionally shaped by hand group (`super::corrections`).
+    let mut correction: Option<Value> = None;
+    let mut hand_given: Option<Vec<[Option<f64>; 4]>> = None;
+    if let Some(table) = profile.get("corrections").and_then(|c| c.get(pos_key.as_str())).and_then(|t| t.get(spot_key)) {
+        if let Some(sit) = situation(eq, &n_path.path, actor) {
+            // `given` is in GROUPS order (allin, raise, call, fold); the table in (fold, call, raise, allin).
+            let flip = |x: [Option<f64>; 4]| [x[3], x[2], x[1], x[0]];
+            let applied = super::corrections::tilt(table, &sit, flip(given));
+            given = flip(applied.given);
+            hand_given = applied.hands.map(|v| v.into_iter().map(flip).collect());
+            if applied.info["applied"] == true {
+                for (g, name) in GROUPS.iter().enumerate() {
+                    if let (Some(x), Some(e)) = (given[g], evidence.get_mut(*name)) {
+                        e["uncorrected"] = e["value"].clone();
+                        e["value"] = json!(x);
+                        if applied.info.get("cell").is_some() {
+                            e["evidence"] = applied.info["evidence"].clone();
+                            e["n"] = applied.info["n"].clone();
+                        }
+                    }
+                }
             }
-        }
-    };
-    merge(0, 1);
-    merge(1, 0);
-    merge(2, 3);
-    merge(3, 2);
-    let mut target = [0.0; 4];
-    let given_sum: f64 = (0..4).filter(|&g| present(g)).filter_map(|g| given[g]).sum();
-    let missing: Vec<usize> = (0..4).filter(|&g| present(g) && given[g].is_none()).collect();
-    for g in 0..4 {
-        if present(g) {
-            target[g] = given[g].unwrap_or(0.0);
+            correction = Some(applied.info);
         }
     }
-    if given_sum > 1.0 || missing.is_empty() {
-        let s = given_sum.max(1e-12);
-        for t in target.iter_mut() {
-            *t /= s;
-        }
-    } else {
-        let rest = 1.0 - given_sum;
-        let eq_missing: f64 = missing.iter().map(|&g| eq_share[g]).sum();
-        for &g in &missing {
-            target[g] = if eq_missing > 1e-12 { rest * eq_share[g] / eq_missing } else { rest / missing.len() as f64 };
-            evidence.insert(GROUPS[g].to_string(), json!({"value": target[g], "evidence": "estimated", "note": "the remainder, in the equilibrium's proportions"}));
-        }
+    let present4 = [present(0), present(1), present(2), present(3)];
+    let (target, missing) = targets(given, &present4, &eq_share);
+    for &g in &missing {
+        evidence.insert(GROUPS[g].to_string(), json!({"value": target[g], "evidence": "estimated", "note": "the remainder, in the equilibrium's proportions"}));
     }
 
     // The EV of each action for each class, at equilibrium.
@@ -301,12 +357,16 @@ fn read_rows(eq: &Solver, node: usize, seat_name: &str, profile: &Value, reach: 
     };
 
     let order: Vec<usize> = (0..4).filter(|&g| present(g)).collect();
-    let mut rows = vec![vec![0.0; N]; k];
-    let mut left = vec![1.0f64; N];
+    // Fills the classes of `members` by least EV loss until each group's share `target` of the
+    // members' weight `total` is reached.
+    let fill = |members: &[bool], target: &[f64; 4], total_w: f64, rows: &mut [Hands], left: &mut [f64]| {
     for (step, &g) in order.iter().enumerate() {
         let last = step + 1 == order.len();
         if last {
             for h in 0..N {
+                if !members[h] {
+                    continue;
+                }
                 let a = best_in(g, h).expect("present");
                 rows[a][h] += left[h];
                 left[h] = 0.0;
@@ -320,7 +380,7 @@ fn read_rows(eq: &Solver, node: usize, seat_name: &str, profile: &Value, reach: 
             if mine == f64::NEG_INFINITY { f64::NEG_INFINITY } else if other == f64::NEG_INFINITY { f64::INFINITY } else { mine - other }
         };
         let scores: Vec<f64> = (0..N).map(score).collect();
-        let mut sorted: Vec<usize> = (0..N).collect();
+        let mut sorted: Vec<usize> = (0..N).filter(|&h| members[h]).collect();
         sorted.sort_by(|&x, &y| scores[y].total_cmp(&scores[x]).then(x.cmp(&y)));
         let mut need = target[g] * total_w;
         let mut cut = f64::NEG_INFINITY;
@@ -342,6 +402,9 @@ fn read_rows(eq: &Solver, node: usize, seat_name: &str, profile: &Value, reach: 
             }
         }
         for h in 0..N {
+            if !members[h] {
+                continue;
+            }
             if w[h] <= 0.0 {
                 // Classes the read never brings here: by the same cut, for a complete strategy.
                 share[h] = if scores[h] > cut { left[h] } else { 0.0 };
@@ -351,6 +414,34 @@ fn read_rows(eq: &Solver, node: usize, seat_name: &str, profile: &Value, reach: 
                 rows[a][h] += share[h];
                 left[h] -= share[h];
             }
+        }
+    }
+    };
+    let all = [true; N];
+    let mut rows = vec![vec![0.0; N]; k];
+    let mut left = vec![1.0f64; N];
+    fill(&all, &target, total_w, &mut rows, &mut left);
+    if let Some(hg) = &hand_given {
+        // Hand groups: each group's own shares (the hand table's), fitted so the totals stay the
+        // corrected ones, then filled inside the group by least EV loss. Groups the read never
+        // reaches keep the whole-range fill.
+        let groups: Vec<&str> = (0..N).map(super::corrections::class_group).collect();
+        let names: Vec<&str> = super::corrections::HANDS.iter().map(|x| x.0).collect();
+        let members: Vec<Vec<bool>> = names.iter().map(|g| (0..N).map(|h| groups[h] == *g).collect()).collect();
+        let weights: Vec<f64> = members.iter().map(|m| (0..N).filter(|&h| m[h]).map(|h| w[h]).sum()).collect();
+        let mut trows: Vec<[f64; 4]> = hg.iter().map(|x| targets(*x, &present4, &eq_share).0).collect();
+        super::corrections::fit(&mut trows, &weights, &target);
+        for (gi, m) in members.iter().enumerate() {
+            if weights[gi] <= 1e-12 {
+                continue;
+            }
+            for h in (0..N).filter(|&h| m[h]) {
+                for row in rows.iter_mut() {
+                    row[h] = 0.0;
+                }
+                left[h] = 1.0;
+            }
+            fill(m, &trows[gi], weights[gi], &mut rows, &mut left);
         }
     }
     // Rounding: every class adds up to exactly 1.
@@ -376,6 +467,9 @@ fn read_rows(eq: &Solver, node: usize, seat_name: &str, profile: &Value, reach: 
     v["model_spot"] = json!(spot_key);
     v["targets"] = Value::Object(evidence);
     v["frequencies"] = Value::Object(achieved);
+    if let Some(c) = correction {
+        v["correction"] = c;
+    }
     v["equilibrium"] = json!(order.iter().map(|&g| (GROUPS[g].to_string(), json!((eq_share[g] * 1e4).round() / 1e4))).collect::<Map<String, Value>>());
     Ok((rows, v))
 }
@@ -575,6 +669,115 @@ mod tests {
         let rz = &zero_r["models"]["trust_readout"];
         assert!(ro["ev_vs_read"].as_f64().unwrap() > rz["ev_vs_read"].as_f64().unwrap(), "the exploit earns more against the read: {ro} {rz}");
         assert!(rz["worst_case"].as_f64().unwrap() >= ro["worst_case"].as_f64().unwrap() - 1e-9, "and risks more: {ro} {rz}");
+    }
+
+    /// Models without raise corrections play exactly as before corrections existed: the results of
+    /// the build before them (commit 8849f60, `results/models_raise_2026-12-15/golden.py`), presets,
+    /// a VAULT model of version 1, locked and with trust, every class's strategy to the last bit.
+    #[test]
+    fn models_without_corrections_are_bit_identical() {
+        let text = include_str!("../../tests/data/models_v1.json");
+        let cases: Value = serde_json::from_str(text).unwrap();
+        for (name, case) in cases.as_object().unwrap() {
+            let r = crate::call_uncached("nash", &case["args"]).unwrap().json;
+            // Both sides through the same parser (the fixture was written by Python's shortest repr).
+            let now: Value = serde_json::from_str(&serde_json::to_string(&json!({"nodes": r["nodes"], "ev": r["ev"], "models": r["models"]})).unwrap()).unwrap();
+            assert_eq!(now["ev"], case["ev"], "{name}: ev");
+            assert_eq!(now["nodes"], case["nodes"], "{name}: strategies");
+            assert_eq!(now["models"], case["models"], "{name}: models block");
+        }
+    }
+
+    /// A BB model facing the SB's 2.5bb open, 20bb deep (raise to 2.5bb = 12.5 % of 20bb: size
+    /// 10-20 %, stack 20-35bb), with a correction table of one cell.
+    fn corrected_model(cell: Value, hands: Option<Value>) -> Value {
+        let n = |x: f64, n: u64| json!({"value": x, "evidence": "measured", "n": n});
+        let mut table = json!({"base": {"fold": n(0.5, 400), "call": n(0.3, 400), "raise": n(0.0, 400), "allin": n(0.2, 400)}, "cells": [cell]});
+        if let Some(h) = hands {
+            table["hands"] = h;
+            table["hands_base"] = json!({"fold": n(0.5, 300), "call": n(0.3, 300), "raise": n(0.0, 300), "allin": n(0.2, 300)});
+        }
+        json!({"version": 2, "preflop": {"BB": {"vs_open": {"fold": n(0.5, 400), "call": n(0.3, 400), "raise": n(0.0, 400), "allin": n(0.2, 400)}}},
+               "corrections": {"BB": {"vs_open": table}}})
+    }
+
+    /// The BB's decision facing the 2.5bb open (`full`: every class's strategy).
+    fn bb_vs_open(model: &Value) -> (Value, Value) {
+        let mut a = hu();
+        a["models"] = json!({"seats": {"BB": model}});
+        a["full"] = json!(true);
+        let r = crate::call("nash", &a).unwrap().json;
+        let info = r["models"]["nodes"].as_array().unwrap().iter().find(|n| n["spot"] == "vs_open" && n["path"].as_str().unwrap().contains("R2.5")).unwrap().clone();
+        let node = r["nodes"].as_array().unwrap().iter().find(|x| x["seat"] == "BB" && x["path"].as_str().unwrap_or("") == info["path"].as_str().unwrap()).unwrap().clone();
+        (info, node)
+    }
+
+    #[test]
+    fn corrections_move_the_answer_the_measured_way() {
+        let n = |x: f64| json!({"value": x, "evidence": "measured", "n": 60});
+        let f = |x: &Value, a: &str| x["frequencies"][a].as_f64().unwrap();
+        let (plain, _) = bb_vs_open(&corrected_model(json!({"stack": "<12bb", "fold": n(0.9), "call": n(0.1)}), None));
+        assert_eq!(plain["correction"]["applied"], false, "{plain}");
+        assert_eq!(plain["correction"]["evidence"], "fallback");
+        assert!((f(&plain, "fold") - 0.5).abs() < 1e-3, "{plain}");
+        // Facing this raise at this depth the player folds more, calls less and jams less.
+        let cell = json!({"stack": "20-35bb", "fold": n(0.7), "call": n(0.22), "raise": n(0.0), "allin": n(0.08)});
+        let (corr, _) = bb_vs_open(&corrected_model(cell, None));
+        let c = &corr["correction"];
+        assert_eq!(c["applied"], true, "{corr}");
+        assert_eq!(c["note"], "Corrected for this raise");
+        assert_eq!(c["situation"]["raiser"], "SB");
+        assert_eq!(c["situation"]["size"], "10-20%");
+        assert_eq!(c["situation"]["stack"], "20-35bb");
+        assert_eq!(c["evidence"], "measured");
+        assert_eq!(c["n"], 60);
+        assert!((f(&corr, "fold") - 0.7).abs() < 1e-3 && f(&corr, "fold") > f(&plain, "fold"), "fold up: {corr}");
+        assert!((f(&corr, "call") - 0.22).abs() < 1e-3 && f(&corr, "call") < f(&plain, "call"), "call down: {corr}");
+        assert!((f(&corr, "allin") - 0.08).abs() < 1e-3 && f(&corr, "allin") < f(&plain, "allin"), "jam down: {corr}");
+        assert_eq!(corr["targets"]["fold"]["uncorrected"], 0.5);
+        // The other way: this raiser at this size, more defence and more jams.
+        let cell = json!({"raiser": "SB", "size": "10-20%", "fold": n(0.3), "call": n(0.4), "raise": n(0.0), "allin": n(0.3)});
+        let (up, _) = bb_vs_open(&corrected_model(cell, None));
+        assert_eq!(up["correction"]["cell"]["raiser"], "SB");
+        assert!(f(&up, "fold") < f(&plain, "fold") && f(&up, "call") > f(&plain, "call") && f(&up, "allin") > f(&plain, "allin"), "{up}");
+        // An edited model (estimated numbers) is corrected on top of the edit, the same way.
+        let mut edited = corrected_model(json!({"stack": "20-35bb", "fold": n(0.7), "call": n(0.22), "raise": n(0.0), "allin": n(0.08)}), None);
+        edited["preflop"]["BB"]["vs_open"] = json!({"fold": 0.4, "call": 0.4, "allin": 0.2});
+        let (e, _) = bb_vs_open(&edited);
+        assert!(f(&e, "fold") > 0.4 && f(&e, "call") < 0.4 && f(&e, "allin") < 0.2, "{e}");
+    }
+
+    #[test]
+    fn hand_rows_pick_which_hands_take_each_action() {
+        let n = |x: f64| json!({"value": x, "evidence": "measured", "n": 40});
+        let cell = json!({"stack": "20-35bb", "fold": n(0.5), "call": n(0.3), "raise": n(0.0), "allin": n(0.2)});
+        // Measured: offsuit trash jams far more than the base, pairs always call.
+        let hands = json!([{"hand": "offsuit_other", "fold": n(0.3), "call": n(0.0), "raise": n(0.0), "allin": n(0.7)},
+                           {"hand": "pair", "fold": n(0.0), "call": n(1.0), "raise": n(0.0), "allin": n(0.0)}]);
+        let (without, plain) = bb_vs_open(&corrected_model(cell.clone(), None));
+        let (with, node) = bb_vs_open(&corrected_model(cell, Some(hands)));
+        for a in ["fold", "call", "allin"] {
+            assert!((with["frequencies"][a].as_f64().unwrap() - without["frequencies"][a].as_f64().unwrap()).abs() < 2e-3, "totals kept, {a}: {with}");
+        }
+        assert_eq!(with["correction"]["hands"]["groups"].as_array().unwrap().len(), 2);
+        let share = |node: &Value, start: &str, class: &str| -> f64 {
+            node["actions"].as_array().unwrap().iter().filter(|x| x["action"].as_str().unwrap_or("").starts_with(start))
+                .map(|x| x["strategy"][theta_core::hands::class_index(class).unwrap()].as_f64().unwrap_or(0.0)).sum()
+        };
+        // The group's share (all combos; the read reaches every hand here): offsuit trash jams far
+        // more, its best hands first (least EV loss inside the group); every pair calls.
+        let group = |node: &Value, start: &str, g: &str| -> f64 {
+            let (mut s, mut w) = (0.0, 0.0);
+            for c in (0..N).filter(|&c| super::super::corrections::class_group(c) == g) {
+                let name = theta_core::hands::class_name(c);
+                s += class_weight(c) as f64 * share(node, start, &name);
+                w += class_weight(c) as f64;
+            }
+            s / w
+        };
+        assert!(group(&node, "R", "offsuit_other") > group(&plain, "R", "offsuit_other") + 0.3, "offsuit trash jams: {node}");
+        assert!(share(&node, "R", "K9o") >= share(&node, "R", "72o"), "the best of the group first");
+        assert!(group(&node, "C", "pair") > 0.99, "pairs call: {node}");
     }
 
     #[test]

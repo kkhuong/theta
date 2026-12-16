@@ -587,6 +587,9 @@ enum ModelsAction {
         /// VAULT's database file (default: VAULT_DB or VAULT's own place).
         #[arg(long)]
         db: Option<String>,
+        /// Leave out the raise corrections (by raiser, size faced, stack and hand; profile version 2).
+        #[arg(long)]
+        no_corrections: bool,
     },
 }
 
@@ -1661,7 +1664,7 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
                 let profile: Value = serde_json::from_str(&text).map_err(|e| format!("{file}: {e}"))?;
                 theta_api::call("model_save", &json!({"name": name, "profile": profile, "overwrite": overwrite}))
             }
-            ModelsAction::Vault { player, site, format, tour_type, since, min_n, save, db } => {
+            ModelsAction::Vault { player, site, format, tour_type, since, min_n, save, db, no_corrections } => {
                 let mut a = json!({});
                 for (k, v) in [("player", player), ("site", site), ("format", format), ("tour_type", tour_type), ("since", since), ("save", save), ("db", db)] {
                     if let Some(v) = v {
@@ -1673,6 +1676,9 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
                 }
                 if save.is_some() {
                     a["overwrite"] = json!(true);
+                }
+                if *no_corrections {
+                    a["corrections"] = json!(false);
                 }
                 theta_api::call("model_from_vault", &a)
             }

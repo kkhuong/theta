@@ -16,6 +16,7 @@
 //! - `postflop`: play as model on a heads-up postflop spot (`postflop_play_as_model`) and the
 //!   reports' `villain_model`.
 
+pub(crate) mod corrections;
 pub(crate) mod postflop;
 pub(crate) mod preflop;
 pub(crate) mod vault;
@@ -58,6 +59,10 @@ pub const STATS: [(&str, &str); 9] = [
     ("raise_size_pct", "usual raise size, % of the pot after calling (default: bet_size_pct)"),
 ];
 pub const STREETS: [&str; 4] = ["flop", "turn", "river", "any"];
+
+/// The newest profile file version theta writes: 2 adds `corrections` (raise corrections); a file
+/// without a version is 1 and still loads.
+pub const PROFILE_VERSION: u64 = 2;
 
 pub const EVIDENCE: [&str; 3] = ["measured", "estimated", "equilibrium"];
 
@@ -148,7 +153,7 @@ pub fn resolve(v: &Value, dir_arg: Option<&str>) -> Result<Value, String> {
 // ------------------------------------------------------------------ the profile
 
 /// One number with its evidence: a bare number is `estimated`.
-fn number(v: &Value, what: &str, max: f64) -> Result<Value, String> {
+pub(crate) fn number(v: &Value, what: &str, max: f64) -> Result<Value, String> {
     let (value, evidence, n) = match v {
         Value::Number(x) => (x.as_f64().unwrap_or(f64::NAN), "estimated".to_string(), None),
         Value::Object(o) => {
@@ -180,9 +185,14 @@ fn number(v: &Value, what: &str, max: f64) -> Result<Value, String> {
 pub fn normalize(v: &Value, name: &str) -> Result<Value, String> {
     let o = v.as_object().ok_or("a profile is an object")?;
     for k in o.keys() {
-        if !["name", "description", "kind", "source", "preflop", "postflop", "created", "updated"].contains(&k.as_str()) {
+        if !["name", "description", "kind", "source", "preflop", "postflop", "created", "updated", "version", "corrections"].contains(&k.as_str()) {
             return Err(format!("profile: unknown field \"{k}\""));
         }
+    }
+    // The file version: 1 (no field) up to theta 2026-12-15; 2 adds raise corrections.
+    let version = o.get("version").map(|v| v.as_u64().ok_or("profile: version is a whole number")).transpose()?.unwrap_or(1);
+    if version > PROFILE_VERSION {
+        return Err(format!("profile: version {version} was written by a newer theta (this one reads up to {PROFILE_VERSION})"));
     }
     let mut pre = Map::new();
     if let Some(p) = o.get("preflop").filter(|p| !p.is_null()) {
@@ -266,6 +276,14 @@ pub fn normalize(v: &Value, name: &str) -> Result<Value, String> {
     for k in ["source", "created", "updated"] {
         if let Some(x) = o.get(k).filter(|x| !x.is_null()) {
             out[k] = x.clone();
+        }
+    }
+    // Raise corrections (version 2). A profile without them is written as before (no version field).
+    if let Some(c) = o.get("corrections").filter(|c| !c.is_null()) {
+        let c = corrections::normalize(c)?;
+        if c.as_object().is_some_and(|m| !m.is_empty()) {
+            out["version"] = json!(PROFILE_VERSION);
+            out["corrections"] = c;
         }
     }
     Ok(out)
@@ -522,7 +540,8 @@ fn summary(p: &Value) -> Value {
     json!({"name": p["name"], "kind": p["kind"], "description": p["description"], "evidence": evidence_counts(p),
            "positions": p["preflop"].as_object().map(|o| o.keys().cloned().collect::<Vec<_>>()).unwrap_or_default(),
            "streets": p["postflop"].as_object().map(|o| o.keys().cloned().collect::<Vec<_>>()).unwrap_or_default(),
-           "source": p.get("source").cloned().unwrap_or(Value::Null)})
+           "source": p.get("source").cloned().unwrap_or(Value::Null),
+           "corrections": if p.get("corrections").is_some() { corrections::counts(p) } else { Value::Null }})
 }
 
 fn list_op(args: &Value) -> Result<Output, String> {
@@ -553,6 +572,10 @@ fn vocabulary() -> Value {
         "evidence": {"measured": "counted in hand histories (n = how many times the decision was seen)",
                      "estimated": "typed in, a preset, or worked out from other numbers",
                      "equilibrium": "no number: the seat plays theta's equilibrium there"},
+        "corrections": {"spots": corrections::RAISE_SPOTS, "raiser": corrections::RAISERS, "size": corrections::SIZES,
+                        "stack": corrections::STACKS, "hands": corrections::HANDS.iter().map(|h| json!({"key": h.0, "meaning": h.1})).collect::<Vec<_>>(),
+                        "lookup": corrections::PATTERNS.iter().map(|p| format!("{}{}{}", if p[0] {"raiser "} else {""}, if p[1] {"size "} else {""}, if p[2] {"stack"} else {""}).trim().to_string()).collect::<Vec<_>>(),
+                        "meaning": "raise corrections (profile version 2): per position and spot facing a raise, shares by the raiser's position, the raise faced as % of the effective stack and the effective stack (bb); the most specific cell is used; each action is multiplied by cell / base"},
     })
 }
 
@@ -580,7 +603,12 @@ fn get_op(args: &Value) -> Result<Output, String> {
         }).collect();
         text.push_str(&format!("  {street:<5} {}\n", line.join(", ")));
     }
-    Ok(Output { json: json!({"profile": p, "evidence": evidence_counts(&p), "vocabulary": vocabulary()}), text: text.trim_end().into() })
+    if p.get("corrections").is_some() {
+        let c = corrections::counts(&p);
+        text.push_str(&format!("  raise corrections: {} situations, {} cells ({} measured), {} hand rows\n", c["tables"], c["cells"], c["measured_cells"], c["hand_rows"]));
+    }
+    let corr = if p.get("corrections").is_some() { corrections::counts(&p) } else { Value::Null };
+    Ok(Output { json: json!({"profile": p, "evidence": evidence_counts(&p), "corrections": corr, "vocabulary": vocabulary()}), text: text.trim_end().into() })
 }
 
 fn now() -> String {
@@ -709,6 +737,31 @@ mod tests {
             assert!(c("model_save", json!({"dir": d, "name": "bad", "profile": bad})).is_err(), "{bad}");
         }
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn file_versions() {
+        // A version 1 file (W27's VAULT model, no version field) loads and is written back unchanged in form.
+        let v1: Value = serde_json::from_str(include_str!("../../../../results/models_2026-12-15/e5_vault_population.json")).unwrap();
+        let p = normalize(&v1["profile"], "v1").unwrap();
+        assert!(p.get("version").is_none() && p.get("corrections").is_none());
+        // Version 2 with corrections round-trips; a newer version is refused with a clear message.
+        let n = |x: f64| json!({"value": x, "evidence": "measured", "n": 30});
+        let v2 = json!({"version": 2, "preflop": {"BB": {"vs_open": {"fold": n(0.6), "call": n(0.4)}}},
+                        "corrections": {"BB": {"vs_open": {"base": {"fold": n(0.6), "call": n(0.4)},
+                                                           "cells": [{"raiser": "BTN", "fold": n(0.5), "call": n(0.5)}]}}}});
+        let p = normalize(&v2, "v2").unwrap();
+        assert_eq!(p["version"], 2);
+        assert_eq!(p["corrections"]["BB"]["vs_open"]["cells"][0]["size"], "*");
+        assert_eq!(normalize(&p, "v2").unwrap(), p);
+        let mut v3 = v2.clone();
+        v3["version"] = json!(3);
+        assert!(normalize(&v3, "v3").unwrap_err().contains("newer theta"));
+        for bad in [json!({"BB": {"rfi": {"base": {"fold": 1.0}}}}), json!({"BB": {"vs_open": {"cells": []}}}),
+                    json!({"BB": {"vs_open": {"base": {"fold": 1.0}, "cells": [{"raiser": "XX", "fold": 1.0}]}}}),
+                    json!({"BB": {"vs_open": {"base": {"fold": 1.0}, "cells": [{"fold": 1.0}]}}})] {
+            assert!(normalize(&json!({"corrections": bad}), "bad").is_err(), "{bad}");
+        }
     }
 
     #[test]
