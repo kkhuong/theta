@@ -1,1 +1,68 @@
 /* theta app: styles of the browser work stream (merged into app.css when the port is done). */
+
+/* Preflop solve bar: convergence, the planner's note, run options. */
+.pf-conv { margin: 2px 0 0; font-variant-numeric: tabular-nums; }
+.pf-plan { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface-2); color: var(--text-2); }
+.pf-plan select { height: 24px; }
+
+/* The line: ▾ for another action of a past decision, the board of postflop decisions. */
+.ln-group { display: inline-flex; align-items: stretch; }
+.ln-more { border: 0; background: transparent; color: var(--text-3); cursor: pointer; padding: 0 3px; border-radius: 3px; font-size: var(--fs-xs); }
+.ln-more:hover, .ln-more:focus-visible { background: var(--surface-2); color: var(--text); }
+.ln-board { margin-left: 8px; padding: 1px 6px; border: 1px solid var(--line); border-radius: var(--r); color: var(--text-2); font-size: var(--fs-xs); }
+
+/* Node head: the unit switch and the Grid / Tree tabs. */
+.node-info .pf-unit select { height: 24px; font-size: var(--fs-xs); }
+.node-info .seg { margin-left: auto; }
+.act-btn.locked { box-shadow: inset 0 0 0 1px rgba(176, 87, 74, 0.45); }
+.act-btn .ab-l .ico { margin-left: 4px; vertical-align: -1px; color: #b0574a; }
+
+/* Side panel: players, table, settings, comparison. */
+.pf-players tr.acting td:first-child, .pf-table tr.acting td:first-child { font-weight: 600; }
+.pf-table tr.folded td { color: var(--text-3); }
+.pf-table summary, .pf-settings summary { cursor: pointer; list-style: none; display: flex; gap: 8px; align-items: baseline; }
+.pf-table summary::-webkit-details-marker, .pf-settings summary::-webkit-details-marker { display: none; }
+.pf-table summary::before, .pf-settings summary::before { content: '▸'; color: var(--text-3); font-size: var(--fs-xs); }
+.pf-table[open] summary::before, .pf-settings[open] summary::before { content: '▾'; }
+.pf-streets { margin: 6px 0 0; padding-left: 16px; color: var(--text-2); }
+.pf-args { max-height: 220px; overflow: auto; background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r); padding: 6px; white-space: pre-wrap; word-break: break-all; }
+.link-btn { border: 0; background: transparent; padding: 0; color: inherit; font: inherit; cursor: pointer; text-decoration: underline dotted var(--text-3); text-underline-offset: 3px; }
+.link-btn:hover, .link-btn:focus-visible { color: var(--accent); }
+.pf-cmp .ranges-row { margin-bottom: 6px; }
+
+/* Node menu dialogs. */
+.ns-row { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+.ns-row textarea { width: 100%; }
+
+/* The decision tree. */
+.pft { display: flex; flex-direction: column; gap: 6px; min-height: 0; }
+.pft-tools { gap: 6px; align-items: center; flex-wrap: wrap; }
+.pft-head, .pft-row { display: grid; grid-template-columns: minmax(150px, 1.6fr) 64px 52px 56px minmax(80px, 2fr) 110px; gap: 6px; align-items: center; padding: 2px 6px; }
+.pft-head { font-size: var(--fs-xs); color: var(--text-3); font-weight: 600; border-bottom: 1px solid var(--line); }
+.pft-body { max-height: 62vh; overflow: auto; border: 1px solid var(--line); border-radius: var(--r); outline: none; }
+.pft-body:focus-visible { box-shadow: 0 0 0 2px var(--accent-weak); }
+.pft-row { border-bottom: 1px solid var(--line); cursor: default; font-variant-numeric: tabular-nums; }
+.pft-row.focus { background: var(--surface-2); }
+.pft-body:focus .pft-row.focus { box-shadow: inset 2px 0 0 var(--accent); }
+.pft-row.here .pft-a { font-weight: 600; }
+.pft-row.unused { color: var(--text-3); }
+.pft-row.end .pft-tw { visibility: hidden; }
+.pft-a { display: flex; align-items: center; gap: 2px; white-space: nowrap; overflow: hidden; }
+.pft-tw { width: 14px; flex: none; color: var(--text-3); cursor: pointer; text-align: center; }
+.pft-r { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--fs-xs); color: var(--text-2); }
+.pft-bar { display: flex; height: 10px; width: 100%; border-radius: 2px; overflow: hidden; background: var(--surface-2); }
+.pft-bar span { display: block; height: 100%; }
+
+/* Postflop decisions of a full tree on a board. */
+.bv { padding: 8px 0; }
+.bv-pick { display: flex; flex-direction: column; gap: 8px; }
+.bv-in { width: 130px; }
+.bv-deck { display: flex; flex-direction: column; gap: 3px; }
+.bv-suit { display: flex; gap: 3px; flex-wrap: wrap; }
+.bv-card { width: 30px; height: 30px; border: 1px solid var(--line-strong); border-radius: var(--r); background: var(--surface); cursor: pointer; font-weight: 600; font-variant-numeric: tabular-nums; padding: 0; }
+.bv-card span { font-size: var(--fs-xs); margin-left: 1px; }
+.bv-card.s-h { color: #c0392b; } .bv-card.s-d { color: #2459c9; } .bv-card.s-c { color: #2f8f3e; }
+.bv-card.on { background: var(--accent-weak); border-color: var(--accent); }
+.bv-card:disabled { opacity: 0.35; cursor: default; }
+.bv-head { gap: 8px; align-items: center; margin: 2px 0 6px; }
+.bv-tblwrap { max-height: 320px; overflow: auto; margin-top: 6px; }

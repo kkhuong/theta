@@ -10,8 +10,16 @@
 //   view(path)         the decisions along `path` and below it: { nodes: Map, summary }
 //   compare            the same spot under chip EV, when asked for: { session, state, ... }
 //   on(fn)             fn(event) for 'state' | 'progress' | 'result' | 'compare'
+//   iterate(opts)      enumerated: more iterations { iterations, reset, algorithm, seed }
+//   applySteps(steps)  node commands (lock, unlock, set_strategy, ...): live steps on an
+//                      enumerated hand, a live run on a Monte Carlo one
+//   setDisplay(d)      the display unit of the views (null: the default, displayOf)
 
 import { fs, joinPath, live, run as call } from './api.js';
+import { settings } from './settings.js';
+
+/** How often a Monte Carlo hand on the server is written to its work file (Settings). */
+const autosave = () => Math.max(0, Math.round(Number(settings.get('autosaveMinutes')) * 60)) || 300;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const listeners = new Set();
@@ -20,8 +28,21 @@ const emit = (what) => { for (const fn of [...listeners]) { try { fn(what); } ca
 
 export let current = null;
 
-/** What a spot asks the server to show: big blinds for chip EV, prize money for tournaments. */
-export const displayOf = (args) => ((args.equity?.model || 'chip_ev') === 'chip_ev' ? 'table_equity' : 'base');
+/**
+ * What a spot asks the server to show: big blinds for chip EV; for tournaments the unit chosen on
+ * the page (setDisplay), else the Settings' equity display ('table': percent of the table's equity,
+ * 'prizes' or never set: the prizes' own unit, $).
+ */
+let displayChoice = null;
+export function setDisplay(d) { displayChoice = d || null; emit('result'); }
+export const displayChosen = () => displayChoice;
+export const displayOf = (args) => {
+  if ((args.equity?.model || 'chip_ev') === 'chip_ev') return 'table_equity';
+  if (displayChoice) return displayChoice;
+  let stored;
+  try { stored = localStorage.getItem('theta.settings.equityDisplay'); } catch { stored = null; }
+  return stored && settings.get('equityDisplay') === 'table' ? 'table_equity' : 'base';
+};
 
 const RANKS = '23456789TJQKA';
 /** Class index (the grid's: pairs r*13+r, suited hi*13+lo, offsuit lo*13+hi) of "AhKd". */
@@ -207,8 +228,8 @@ async function solveMc(run) {
   }
   const work = await workFile(spot);
   const create = spot.open
-    ? { path: spot.open, work, autosave_seconds: 300 }
-    : { ...spot.args, engine: 'monte_carlo', iterations: 0, work, autosave_seconds: 300 };
+    ? { path: spot.open, work, autosave_seconds: autosave() }
+    : { ...spot.args, engine: 'monte_carlo', iterations: 0, work, autosave_seconds: autosave() };
   run.session = await live.create(create);
   run.created = Date.now();
   run.state = 'building';
@@ -220,15 +241,22 @@ async function solveMc(run) {
     run.state = 'idle';
     return;
   }
-  await sample(run, spot.iterations || 1_000_000, spot.targetCi);
+  await sample(run, spot.iterations || 1_000_000, spot.targetCi, { threads: Number(settings.get('threads')) || 0 });
+  run.saved = false;
 }
 
-async function sample(run, iterations, targetCi) {
+async function sample(run, iterations, targetCi, { reset = null, sampling = null, threads = 0, branch = null } = {}) {
   run.state = 'running';
   run.cancelled = false;
   emit('state');
   let finished = false;
   const body = { iterations, wait: true, nodes: { open: [], depth: 0 } };
+  if (reset && reset !== 'none') body.reset = reset;
+  if (sampling) body.sampling = sampling;
+  if (threads) body.threads = threads;
+  // Selected subtree: only deals that reach the decision, from it down (HRC's Solve Selected Branch).
+  if (branch) { body.iterations = 0; body.solve_branch = { node: branch, iterations, reset: reset || 'none' }; delete body.reset; }
+  run.target = iterations;
   // The convergence indicator is only estimated towards a target: without one of the user's a
   // target that is never reached keeps it measured, about twenty times a run.
   body.target_ci = targetCi || 0.001;
@@ -283,7 +311,7 @@ async function ensureSession(run) {
   emit('state');
   try {
     const work = await workFile(run.spot);
-    run.session = await live.create({ path: run.file, work, autosave_seconds: 300 });
+    run.session = await live.create({ path: run.file, work, autosave_seconds: autosave() });
     run.created = Date.now();
     const opened = await waitIdle(run.session, run, { onTick: () => emit('progress') });
     run.deals = opened.deals;
@@ -295,8 +323,11 @@ async function ensureSession(run) {
   }
 }
 
-/** Monte Carlo: more samples on the hand on screen. */
-export async function cont(iterations, targetCi) {
+/**
+ * Monte Carlo: more samples on the hand on screen. opts: { reset: 'none' | 'sums' | 'all',
+ * sampling: 'pruned' | 'explore' | 'plain', threads, branch: a decision path (selected subtree) }.
+ */
+export async function cont(iterations, targetCi, opts = {}) {
   const run = current;
   if (!run || run.spot.engine !== 'monte_carlo' || run.state !== 'idle') return;
   try {
@@ -311,8 +342,9 @@ export async function cont(iterations, targetCi) {
       emit('state');
       return;
     }
-    await sample(run, iterations, targetCi);
+    await sample(run, iterations, targetCi, { threads: Number(settings.get('threads')) || 0, ...opts });
     run.state = 'idle';
+    run.saved = false;
   } catch (e) {
     run.state = 'failed';
     run.error = e.message;
@@ -348,7 +380,7 @@ export async function view(path, which = 'main', { fresh = false } = {}) {
   if (cache.has(key) && !fresh) return cache.get(key);
   const promise = (async () => {
     const open = prefixes(path);
-    const ask = { detail: ['evs', 'reach'], display, nodes: { open, selected: path, depth: 1 } };
+    const ask = { detail: ['evs', 'reach', 'locks'], display, nodes: { open, selected: path, depth: 1 } };
     const answer = fromFile ? { result: await call('load', { path: run.file, lazy: true, ...ask }) } : await live.result(run.session, ask);
     const result = answer.result;
     const nodes = new Map((result.nodes || []).filter((n) => n.type === 'decision').map((n) => [n.path, perClass(n)]));
@@ -444,6 +476,7 @@ export async function saveHand(path, { precision = null } = {}) {
   if (!run?.session) throw new Error('Nothing to save.');
   await live.save(run.session, { path, ...(small ? { precision } : {}) });
   run.spot.file = path;
+  run.saved = true;
 }
 
 /** Pio export of a decision: the file's text. */
@@ -517,4 +550,110 @@ export async function restore() {
     }
     return false;
   }
+}
+
+// ---------- more iterations and node commands ----------
+
+/** Waits until the session is idle again, keeping the run's progress up to date. */
+async function settle(run) {
+  run.state = 'running';
+  emit('state');
+  const status = await waitIdle(run.session, run, { onTick: () => emit('progress') });
+  run.revision = status.revision;
+  run.iterations = status.iterations;
+  if (status.deals != null) run.deals = status.deals;
+  run.cancelled = !!status.last?.cancelled;
+  if (status.last?.ci != null) run.ci = status.last.ci;
+  return status;
+}
+
+/** Enumerated: more iterations ({ iterations, reset: true | false, algorithm, seed }). */
+export async function iterate({ iterations = 300, reset = false, algorithm = null, seed = null } = {}) {
+  const run = current;
+  if (!run?.session || run.spot.engine === 'monte_carlo' || busy()) return;
+  const step = { iterations, reset };
+  if (algorithm) step.algorithm = algorithm;
+  if (seed != null && Number.isFinite(seed)) step.seed = seed;
+  try {
+    await live.steps(run.session, { steps: [{ iterate: step }] });
+    await settle(run);
+    run.state = 'idle';
+  } catch (e) {
+    run.state = 'failed';
+    run.error = e.message;
+  }
+  remember();
+  emit('state');
+  emit('result');
+}
+
+/**
+ * Node commands on the hand: steps of nash (lock, unlock, set_strategy, frequency_lock,
+ * best_response, prune, prune_children, reset). Enumerated: live steps, then `iterations` more
+ * (0: none). Monte Carlo: a live run with the steps (the hand is loaded first when it is shown from
+ * its file), then `iterations` more deals when asked. Resolves to the status, throws on refusal.
+ */
+export async function applySteps(steps, { iterations = 0 } = {}) {
+  const run = current;
+  if (!run) throw new Error('Solve or open a hand first.');
+  if (busy()) throw new Error('Wait for the solve to finish (or stop it).');
+  const mc = run.spot.engine === 'monte_carlo';
+  try {
+    if (mc) {
+      await ensureSession(run);
+      if (!run.session) throw new Error('The hand could not be loaded for changes.');
+      run.state = 'running';
+      emit('state');
+      const answer = await live.run(run.session, { steps, wait: true, nodes: { open: [], depth: 0 } });
+      run.revision = answer.revision;
+      if (answer.last?.error) throw new Error(answer.last.error);
+      if (iterations > 0) await sample(run, iterations, null, { threads: Number(settings.get('threads')) || 0 });
+    } else {
+      if (!run.session) throw new Error('Locks need a solve in this session (solve again).');
+      const all = iterations > 0 ? [...steps, { iterate: { iterations, reset: true } }] : steps;
+      await live.steps(run.session, { steps: all });
+      await settle(run);
+    }
+    run.state = 'idle';
+    run.saved = false;
+  } catch (e) {
+    run.state = 'idle';
+    emit('state');
+    throw new Error(e.body?.error || e.message);
+  }
+  remember();
+  emit('state');
+  emit('result');
+}
+
+/** The hand as operations take it: 'live:<id>' for a Monte Carlo session, else its file. */
+export function handPath() {
+  const run = current;
+  if (!run) return null;
+  if (run.session && run.spot.engine === 'monte_carlo') return `live:${run.session}`;
+  return run.file || run.spot.open || null;
+}
+
+/** True when a full tree was solved or changed since it was last saved. */
+export const unsaved = () => !!current && current.spot.engine === 'monte_carlo' && !!current.session && current.saved === false;
+
+/**
+ * Decisions for the tree view: each of `open` and the decisions `depth` levels below it, as the
+ * 169 classes ({ nodes: Map, result, root }). Not cached: the tree asks when it opens rows.
+ */
+export async function nodesView(open, depth = 1) {
+  const run = current;
+  const fromFile = !run?.session && run?.file;
+  if (!run?.session && !fromFile) throw new Error('Nothing is calculated yet.');
+  const ask = { detail: ['evs', 'reach', 'locks'], display: displayOf(run.spot.args), nodes: { open: open.length ? open : ['[]'], depth } };
+  const answer = fromFile ? { result: await call('load', { path: run.file, lazy: true, ...ask }) } : await live.result(run.session, ask);
+  const result = answer.result;
+  const nodes = new Map((result.nodes || []).filter((n) => n.type === 'decision').map((n) => [n.path, perClass(n)]));
+  return { result, nodes, root: result.selection?.root || '[]' };
+}
+
+/** A viewer save (.hrcv) shown from its file: per-combo strategies of a decision on a board (json_export). */
+export async function viewerCombos(path, board) {
+  const run = current;
+  return call('json_export', { path: run.file, scope: 'selected', nodes: [path.slice(1, -1)], board, format: 'json' });
 }

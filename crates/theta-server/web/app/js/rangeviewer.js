@@ -11,7 +11,13 @@
 //       cells:   169 entries (class index) of { w, s: [freq per action index], ev, eq, aev: [ev per action index] } or null
 //       combos:  optional Map(className -> [{ hand, w, s, ev, eq, aev }]) for suit-level data
 //       unit:    'bb' | '$' | 'chips' | '%' (EV unit label)
+//       evModes: optional [{ id, label, value(cell) -> number | null, note }]: more displays drawn as
+//                diverging EV heat (the preflop page's EV vs fold / EV vs best)
+//       continuation: true adds the Continuation display (every action but the fold, how often and how)
+//       aevBest per cell (optional): EV of each action minus the best other action ("vs best" column)
 //   rv.setRange(weights169, { label }) a plain range (one colour), e.g. a player's range at a node
+//   rv.isolated()    the action indexes shown alone (legend / 1-9); onIsolate(indexes) on a change
+//   onContextMenu(classIndex, event) right-click or Shift+F10 / the menu key on a hand
 //
 // Keyboard (grid focused): arrows move, Enter selects, Esc clears, 1-9 isolate an action, 0 shows all,
 // h toggles height by weight, e toggles each hand's EV in the bottom-right corner of its cell (Strategy display,
@@ -28,7 +34,7 @@ function cssVar(el, name) {
   return getComputedStyle(el).getPropertyValue(name).trim();
 }
 
-export function createRangeViewer({ title = '', compact = false, onSelect, onHover, onImport, showDetail = true } = {}) {
+export function createRangeViewer({ title = '', compact = false, onSelect, onHover, onImport, showDetail = true, onContextMenu, onIsolate } = {}) {
   let hoverCb = onHover;
   const canvas = h('canvas', { class: 'rv-canvas', tabindex: 0, role: 'img', 'aria-roledescription': 'hand grid' });
   const live = h('div', { class: 'sr-only', 'aria-live': 'polite' });
@@ -98,6 +104,8 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
     if (!data.plain && !compact) opts.push(['combos', 'Combos'], ['columns', 'Combo columns']);
     if (hasEv) opts.push(['ev', 'EV']);
     if (hasEq) opts.push(['eq', 'Equity']);
+    if (data.continuation && !data.plain) opts.push(['continue', 'Continuation']);
+    for (const m of data.evModes || []) if (data.cells.some((c) => c && m.value(c) != null)) opts.push([m.id, m.label]);
     if (!opts.some(([v]) => v === display)) display = 'strategy';
     clear(displaySel, opts.map(([v, t]) => h('option', { value: v, selected: v === display }, t)));
     displaySel.hidden = opts.length < 2;
@@ -191,6 +199,7 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
     if (isolated.size === data.actions.length) isolated.clear();
     legend();
     draw();
+    onIsolate?.([...isolated]);
   }
 
   // ---------- drawing ----------
@@ -216,6 +225,17 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
     const mix = neutral.map((n, i) => Math.round(n + (to[i] - n) * Math.sqrt(t)));
     return `rgb(${mix.join(',')})`;
   }
+
+  const evMode = () => (data.evModes || []).find((m) => m.id === display) || null;
+  /** The number a heat display draws for a cell (EV, equity over 50%, or an EV mode's value). */
+  function heatOf(c) {
+    if (!c) return null;
+    if (display === 'ev') return c.ev;
+    if (display === 'eq') return c.eq != null ? c.eq - 0.5 : null;
+    const m = evMode();
+    return m ? m.value(c) : null;
+  }
+  const isHeat = () => display === 'ev' || display === 'eq' || !!evMode();
 
   function draw() {
     if (!size) return;
@@ -243,9 +263,9 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
     if (data.combos) for (const list of data.combos.values()) for (const x of list) if (x.w > maxWeight) maxWeight = x.w;
     let lo = 0;
     let hi = 0;
-    if (display === 'ev' || display === 'eq') {
+    if (isHeat()) {
       for (const c of data.cells) {
-        const v = display === 'ev' ? c?.ev : c?.eq != null ? c.eq - 0.5 : null;
+        const v = heatOf(c);
         if (v == null || !(c.w > 0)) continue;
         lo = Math.min(lo, v);
         hi = Math.max(hi, v);
@@ -268,10 +288,11 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
           if (display === 'combos' || display === 'columns') {
             drawCombos(ctx, k, x, y, cell, c, empty, display === 'columns');
             topInk = text;
-          } else if (display === 'strategy') {
+          } else if (display === 'strategy' || display === 'continue') {
             let xx = x;
             let firstColor = null;
             for (const a of data.actions) {
+              if (display === 'continue' && a.kind === 'fold') continue;
               const f = c.s?.[a.index] ?? 0;
               if (f <= 0) continue;
               const ww = cell * f;
@@ -285,7 +306,7 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
             // The label sits at the top of the cell: use the fill's ink only where the fill reaches it.
             if (firstColor && y0 <= y + 3 + fontPx * 0.5) topInk = firstColor.ink;
           } else {
-            const v = display === 'ev' ? c.ev : c.eq != null ? c.eq - 0.5 : null;
+            const v = heatOf(c);
             ctx.fillStyle = evColor(v, lo, hi, empty);
             ctx.fillRect(x, y0, cell, ht);
             if (y0 <= y + 3 + fontPx * 0.5) topInk = '#16181b';
@@ -306,6 +327,12 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
           let v = null;
           if (display === 'ev' && c.ev != null) v = fmt.num(c.ev, Math.abs(c.ev) < 10 ? 2 : 1);
           else if (display === 'eq' && c.eq != null) v = fmt.pct(c.eq);
+          else if (evMode() && heatOf(c) != null) { const x = heatOf(c); v = fmt.num(x, Math.abs(x) < 10 ? 2 : 1); }
+          else if (display === 'continue') {
+            let f = 0;
+            for (const a of data.actions) if (a.kind !== 'fold') f += c.s?.[a.index] ?? 0;
+            v = f > 0.0005 ? fmt.pct(f) : null;
+          }
           else if (display === 'strategy' && isolated.size && !data.plain) {
             let f = 0;
             for (const idx of isolated) f += c.s?.[idx] ?? 0;
@@ -422,8 +449,25 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
     const k = classAt(e);
     select(k === selected ? null : k);
   });
+  canvas.addEventListener('contextmenu', (e) => {
+    if (!onContextMenu) return;
+    const k = classAt(e);
+    if (k == null) return;
+    e.preventDefault();
+    onContextMenu(k, e);
+  });
   canvas.addEventListener('focus', () => { if (cursor == null) { cursor = selected ?? 168; draw(); detail(); announce(); } });
   canvas.addEventListener('keydown', (e) => {
+    if (onContextMenu && ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu')) {
+      const k = cursor ?? selected ?? 168;
+      const { i, j } = cellOf(k);
+      const r = canvas.getBoundingClientRect();
+      const cw = r.width / 13;
+      e.preventDefault();
+      e.stopPropagation();
+      onContextMenu(k, { clientX: r.left + (j + 0.5) * cw, clientY: r.top + (i + 0.5) * cw });
+      return;
+    }
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const k = cursor ?? selected ?? 168;
     let { i, j } = cellOf(k);
@@ -482,17 +526,20 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
       c?.ev != null ? h('span', { class: 'hd-ev num' }, `EV ${fmt.signed(c.ev, 2)}${data.unit ? ` ${data.unit}` : ''}`) : null,
       k === selected ? h('span', { class: 'pill' }, 'pinned') : null);
     const rows = [];
+    const vsBest = !!c?.aevBest;
     if (c && c.w > 0 && !data.plain) {
       for (const a of data.actions) {
         const f = c.s?.[a.index] ?? 0;
         const ev = c.aev?.[a.index];
+        const vb = c.aevBest?.[a.index];
         rows.push(h('tr', { class: f < 0.0005 ? 'zero' : null },
           h('td', null, h('span', { class: 'sw', style: { background: a.color } }), a.label),
           h('td', { class: 'num' }, fmt.pct1(f)),
-          h('td', { class: 'num' }, ev == null ? '–' : fmt.signed(ev, 2))));
+          h('td', { class: 'num' }, ev == null ? '–' : fmt.signed(ev, 2)),
+          vsBest ? h('td', { class: 'num', title: 'EV minus the best other action' }, vb == null ? '–' : fmt.signed(vb, 2)) : null));
       }
     }
-    const table = rows.length ? h('table', { class: 'tbl hd-acts' }, h('thead', null, h('tr', null, h('th', null, 'Action'), h('th', { class: 'num' }, 'Freq'), h('th', { class: 'num' }, 'EV'))), h('tbody', null, rows)) : null;
+    const table = rows.length ? h('table', { class: 'tbl hd-acts' }, h('thead', null, h('tr', null, h('th', null, 'Action'), h('th', { class: 'num' }, 'Freq'), h('th', { class: 'num' }, data.evHead || 'EV'), vsBest ? h('th', { class: 'num' }, 'vs best') : null)), h('tbody', null, rows)) : null;
 
     // Combos: suit-level data when there is some, else the class's values on each combo.
     const perCombo = data.combos?.get(name);
@@ -592,6 +639,10 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
     redraw: draw,
     focus: () => canvas.focus(),
     weights: () => weightsOf(null),
+    isolated: () => [...isolated],
+    /** Shows only these action indexes (none: all), as the legend does. */
+    isolate(indexes) { isolated = new Set(indexes || []); legend(); draw(); onIsolate?.([...isolated]); },
+    get display() { return display; },
   };
 }
 
