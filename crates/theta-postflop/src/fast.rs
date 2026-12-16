@@ -746,20 +746,29 @@ impl Frame {
     }
 }
 
-/// `Game::expand_isomorphic`: move (or, for a card left out of `src`, copy with the suits
-/// swapped) the regrets and strategy sums of the reduced tree `src` into the full tree `dst`
-/// built from the same settings.
+/// `Game::expand_isomorphic`: copy (for a card left out of `src`, with the suits swapped) the
+/// regrets and strategy sums of the reduced tree `src` into the full tree `dst` built from the
+/// same settings. Copied into `dst`'s own rows, so the full tree keeps its arena layout and the
+/// reduced tree's arenas are freed with it.
 pub(super) fn expand(g: &Tables, src: &mut Node, dst: &mut Node) {
     match (src, dst) {
         (Node::Action(s), Node::Action(d)) => {
-            d.regrets = std::mem::take(&mut s.regrets);
-            d.strat_sum = std::mem::take(&mut s.strat_sum);
-            d.packed = s.packed.take();
+            d.regrets.assign(&s.regrets);
+            d.strat_sum.assign(&s.strat_sum);
+            match (s.packed.as_deref(), d.packed.as_deref_mut()) {
+                (Some(ps), Some(pd)) => {
+                    pd.regrets.assign(&ps.regrets);
+                    pd.strat.assign(&ps.strat);
+                    pd.regret_scale = ps.regret_scale;
+                    pd.strat_scale = ps.strat_scale;
+                }
+                _ => d.packed = s.packed.take(),
+            }
             d.lock = s.lock.take();
             s.children.par_iter_mut().zip(d.children.par_iter_mut()).for_each(|(sc, dc)| expand(g, sc, dc));
         }
         (Node::Chance(s), Node::Chance(d)) => {
-            // Mirrored cards first (copies), then the built ones (moved).
+            // Mirrored cards (suits swapped), then the built ones.
             {
                 let s: &crate::tree::ChanceNode = s;
                 d.children.par_iter_mut().zip(d.cards.par_iter()).for_each(|(dc, &card)| {

@@ -1,9 +1,14 @@
 //! Where a built tree's memory goes (stream W29, results/pf_perf_2026-12-15): node counts, the
 //! solver storage, and the bytes the allocator actually gives each part (`malloc_size` on macOS,
-//! the requested size elsewhere).
+//! the requested size elsewhere). Regrets and strategy sums are rows of the tree's arenas
+//! (stream W31, `theta_postflop::arena`): their held bytes are the arenas' blocks, each counted
+//! once.
 //!
 //!   cargo run --release -p theta-postflop --example pf_mem -- [flop_srp20|turn_srp|flop_small]
 
+use std::collections::HashMap;
+
+use theta_postflop::arena::Row;
 use theta_postflop::cards::parse_board;
 use theta_postflop::range::Range;
 use theta_postflop::solver::BuildOptions;
@@ -43,12 +48,25 @@ struct Tally {
     board: [usize; 2],
     regrets: [usize; 2],
     strat_sum: [usize; 2],
+    /// Arena blocks seen (base address -> allocated bytes), per part.
+    blocks: [HashMap<usize, usize>; 2],
 }
 
 fn vec_part<T>(v: &Vec<T>, part: &mut [usize; 2]) {
     let want = v.capacity() * std::mem::size_of::<T>();
     part[0] += want;
     part[1] += held(v.as_ptr() as *const u8, want);
+}
+
+fn row_part(r: &Row<f32>, part: &mut [usize; 2], blocks: &mut HashMap<usize, usize>) {
+    part[0] += r.len() * 4;
+    if let Some((ptr, bytes)) = r.block_raw() {
+        if blocks.insert(ptr as usize, 0).is_none() {
+            let got = held(ptr as *const u8, bytes);
+            blocks.insert(ptr as usize, got);
+            part[1] += got;
+        }
+    }
 }
 
 fn walk(n: &Node, t: &mut Tally) {
@@ -61,8 +79,9 @@ fn walk(n: &Node, t: &mut Tally) {
             vec_part(&a.children, &mut t.children);
             vec_part(&a.actions, &mut t.actions);
             vec_part(&a.board, &mut t.board);
-            vec_part(&a.regrets, &mut t.regrets);
-            vec_part(&a.strat_sum, &mut t.strat_sum);
+            let [b0, b1] = &mut t.blocks;
+            row_part(&a.regrets, &mut t.regrets, b0);
+            row_part(&a.strat_sum, &mut t.strat_sum, b1);
             a.children.iter().for_each(|c| walk(c, t));
         }
         Node::Chance(c) => {
@@ -107,6 +126,7 @@ fn main() {
     for (part, [want, got]) in [("node boxes", t.node_box), ("children", t.children), ("actions", t.actions), ("board", t.board), ("regrets", t.regrets), ("strat_sum", t.strat_sum)] {
         println!("  {part:10} requested {:8.1} MB, held {:8.1} MB (+{:.1} %)", mb(want), mb(got), 100.0 * (got as f64 / want.max(1) as f64 - 1.0));
     }
+    println!("  arena blocks: regrets {}, strategy sums {}", t.blocks[0].len(), t.blocks[1].len());
     let total: usize = [t.node_box, t.children, t.actions, t.board, t.regrets, t.strat_sum].iter().map(|x| x[1]).sum();
     println!("  total held {:.1} MB, of which regrets + strategy sums {:.1} MB", mb(total), mb(t.regrets[1] + t.strat_sum[1]));
 }

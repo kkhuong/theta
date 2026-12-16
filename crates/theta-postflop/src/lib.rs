@@ -3,6 +3,7 @@
 
 mod avx_approx;
 
+pub mod arena;
 pub mod bunching;
 pub mod cards;
 pub mod equity;

@@ -48,6 +48,7 @@ use crate::cards::{all_combos, combo_cards, combo_index, mask_of, Card, NUM_CARD
 use crate::eval::{river_published_order, river_removal_on, river_strength_pos};
 use crate::iso::{suit_iso, SuitIso};
 use crate::pio_mem::hand_width;
+use crate::arena::Row;
 use crate::range::Range;
 use crate::tree::{Builder, Node, Showdown, TreeConfig, V4Large, V4Small};
 
@@ -1073,34 +1074,67 @@ impl Game {
     /// on the tree (`regrets` / `strat_sum` are empty); turn it off before any other reader
     /// (`ev`, `hand_evs`, `average` of `strat_sum`, the Pio walks, UPI commands).
     pub fn set_compression(&mut self, on: bool) {
-        fn walk(n: &mut Node, on: bool) {
+        // The new storage goes into fresh arenas (depth-first, as `Builder` lays them out); the
+        // old arenas are freed when their last row is dropped.
+        fn entries(n: &Node, on: bool) -> usize {
+            match n {
+                Node::Action(a) => {
+                    let own = match (&a.packed, on) {
+                        (None, true) => a.regrets.len(),
+                        (Some(pk), false) => pk.regrets.len(),
+                        _ => 0,
+                    };
+                    own + a.children.iter().map(|c| entries(c, on)).sum::<usize>()
+                }
+                Node::Chance(c) => c.children.iter().map(|c| entries(c, on)).sum(),
+                _ => 0,
+            }
+        }
+        struct Arenas {
+            r16: crate::arena::Arena<i16>,
+            s16: crate::arena::Arena<u16>,
+            r32: crate::arena::Arena<f32>,
+            s32: crate::arena::Arena<f32>,
+        }
+        fn walk(n: &mut Node, on: bool, ar: &mut Arenas) {
             match n {
                 Node::Action(a) => {
                     if on && a.packed.is_none() {
-                        a.packed = Some(Box::new(crate::tree::Packed::pack(&a.regrets, &a.strat_sum)));
-                        a.regrets = Vec::new();
-                        a.strat_sum = Vec::new();
+                        let m = a.regrets.len();
+                        let mut pk = crate::tree::Packed { regrets: ar.r16.row(m), strat: ar.s16.row(m), regret_scale: 0.0, strat_scale: 0.0 };
+                        pk.store(&a.regrets, &a.strat_sum);
+                        a.packed = Some(Box::new(pk));
+                        a.regrets = Row::new();
+                        a.strat_sum = Row::new();
                     } else if !on {
                         if let Some(pk) = a.packed.take() {
-                            a.regrets = vec![0.0; pk.regrets.len()];
-                            a.strat_sum = vec![0.0; pk.strat.len()];
+                            a.regrets = ar.r32.row(pk.regrets.len());
+                            a.strat_sum = ar.s32.row(pk.strat.len());
                             pk.load_regrets(&mut a.regrets);
                             pk.load_strat(&mut a.strat_sum);
                         }
                     }
                     for c in &mut a.children {
-                        walk(c, on);
+                        walk(c, on, ar);
                     }
                 }
                 Node::Chance(c) => {
                     for ch in &mut c.children {
-                        walk(ch, on);
+                        walk(ch, on, ar);
                     }
                 }
                 _ => {}
             }
         }
-        walk(&mut self.root, on);
+        let e = entries(&self.root, on);
+        let (k16, k32) = if on { (e, 0) } else { (0, e) };
+        let mut ar = Arenas {
+            r16: crate::arena::Arena::with_capacity(k16),
+            s16: crate::arena::Arena::with_capacity(k16),
+            r32: crate::arena::Arena::with_capacity(k32),
+            s32: crate::arena::Arena::with_capacity(k32),
+        };
+        walk(&mut self.root, on, &mut ar);
     }
 
     /// Whether `set_compression(true)` is in effect.
@@ -7360,8 +7394,8 @@ mod tests {
             player: 0,
             actions: vec![crate::tree::Action::Check; 2],
             children: vec![],
-            regrets: vec![0.0; 4],
-            strat_sum: vec![0.5; 4],
+            regrets: vec![0.0; 4].into(),
+            strat_sum: vec![0.5; 4].into(),
             pot: 100.0,
             invested: [0.0, 0.0],
             board: flop.clone(),
@@ -7396,8 +7430,8 @@ mod tests {
             player: 0,
             actions: vec![crate::tree::Action::Check; 3],
             children: vec![],
-            regrets: vec![0.0; 6],
-            strat_sum: vec![0.25; 6],
+            regrets: vec![0.0; 6].into(),
+            strat_sum: vec![0.25; 6].into(),
             pot: 100.0,
             invested: [0.0, 0.0],
             board: flop,
@@ -7454,8 +7488,8 @@ mod tests {
             player: 0,
             actions: vec![crate::tree::Action::Check; 2],
             children: vec![],
-            regrets: vec![0.0; 4],
-            strat_sum: vec![0.5; 4],
+            regrets: vec![0.0; 4].into(),
+            strat_sum: vec![0.5; 4].into(),
             pot: 100.0,
             invested: [0.0, 0.0],
             board: river,
@@ -7513,8 +7547,8 @@ mod tests {
             player: 0,
             actions: vec![crate::tree::Action::Check; 2],
             children: vec![],
-            regrets: vec![0.0; 4],
-            strat_sum: vec![0.5; 4],
+            regrets: vec![0.0; 4].into(),
+            strat_sum: vec![0.5; 4].into(),
             pot: 100.0,
             invested: [0.0, 0.0],
             board: flop.clone(),
@@ -7551,8 +7585,8 @@ mod tests {
             player: 0,
             actions: vec![crate::tree::Action::Check; 3],
             children: vec![],
-            regrets: vec![0.0; 3],
-            strat_sum: vec![0.25; 3],
+            regrets: vec![0.0; 3].into(),
+            strat_sum: vec![0.25; 3].into(),
             pot: 100.0,
             invested: [0.0, 0.0],
             board: flop,
@@ -7597,8 +7631,8 @@ mod tests {
             player: 0,
             actions: vec![crate::tree::Action::Check; 2],
             children: vec![],
-            regrets: vec![0.0; 4],
-            strat_sum: vec![0.5; 4],
+            regrets: vec![0.0; 4].into(),
+            strat_sum: vec![0.5; 4].into(),
             pot: 100.0,
             invested: [0.0, 0.0],
             board: river,
@@ -7660,8 +7694,8 @@ mod tests {
             player: 0,
             actions: vec![crate::tree::Action::Check; 2],
             children: vec![],
-            regrets: vec![0.0; 4],
-            strat_sum: vec![0.25; 4],
+            regrets: vec![0.0; 4].into(),
+            strat_sum: vec![0.25; 4].into(),
             pot: 100.0,
             invested: [0.0, 0.0],
             board: flop.clone(),
@@ -7710,8 +7744,8 @@ mod tests {
             player: 0,
             actions: vec![crate::tree::Action::Check; 3],
             children: vec![],
-            regrets: vec![0.0; 6],
-            strat_sum: vec![0.25; 6],
+            regrets: vec![0.0; 6].into(),
+            strat_sum: vec![0.25; 6].into(),
             pot: 100.0,
             invested: [0.0, 0.0],
             board: flop,
@@ -7761,8 +7795,8 @@ mod tests {
             player: 0,
             actions: vec![crate::tree::Action::Check; 2],
             children: vec![],
-            regrets: vec![0.0; 4],
-            strat_sum: vec![0.25; 4],
+            regrets: vec![0.0; 4].into(),
+            strat_sum: vec![0.25; 4].into(),
             pot: 100.0,
             invested: [0.0, 0.0],
             board: parse_board("KcQd7h").unwrap(),
@@ -7809,8 +7843,8 @@ mod tests {
             player: 0,
             actions: vec![crate::tree::Action::Check; 3],
             children: vec![],
-            regrets: vec![0.0; 3],
-            strat_sum: vec![0.25; 3],
+            regrets: vec![0.0; 3].into(),
+            strat_sum: vec![0.25; 3].into(),
             pot: 100.0,
             invested: [0.0, 0.0],
             board: parse_board("KcQd7h").unwrap(),
@@ -7837,7 +7871,7 @@ mod tests {
 
         large.v4 = None;
         large.locked = true;
-        large.strat_sum = vec![0.25; 2];
+        large.strat_sum = vec![0.25; 2].into();
         large.actions.truncate(1);
         let before = large.v4_large.as_ref().unwrap().planes.clone();
         v4_lock_copy(&mut large, &hands[..1], 0x4000_0000);
@@ -7850,7 +7884,7 @@ mod tests {
         v4_lock_copy(&mut three, &hands, 0x0100_0000);
         assert_eq!(three.v4.as_ref().unwrap().front_word, front);
         three.v4 = None;
-        three.strat_sum = vec![0.25; 6];
+        three.strat_sum = vec![0.25; 6].into();
         v4_lock_copy(&mut three, &hands, 0x8000_0000);
         assert!(three.v4.is_none());
         assert_eq!(three.strat_sum, vec![0.25; 6]);
@@ -7872,8 +7906,8 @@ mod tests {
             player: 0,
             actions: vec![crate::tree::Action::Check; 2],
             children: vec![],
-            regrets: vec![0.0; 4],
-            strat_sum: vec![0.25; 4],
+            regrets: vec![0.0; 4].into(),
+            strat_sum: vec![0.25; 4].into(),
             pot: 100.0,
             invested: [0.0, 0.0],
             board: river,
@@ -9026,8 +9060,8 @@ mod tests {
             player: 0,
             actions: vec![crate::tree::Action::Check; 17],
             children: vec![],
-            regrets: vec![],
-            strat_sum: vec![0.25; 17 * 2],
+            regrets: vec![].into(),
+            strat_sum: vec![0.25; 17 * 2].into(),
             pot: 0.0,
             invested: [0.0, 0.0],
             board: board.clone(),
@@ -11458,8 +11492,8 @@ mod tests {
                 player: 0,
                 actions: vec![crate::tree::Action::Check; 2],
                 children: vec![],
-                regrets: vec![0.0; 2],
-                strat_sum: vec![0.25; 2],
+                regrets: vec![0.0; 2].into(),
+                strat_sum: vec![0.25; 2].into(),
                 pot: 100.0,
                 invested: [0.0, 0.0],
                 board: board.to_vec(),
@@ -11970,7 +12004,7 @@ mod tests {
         };
         assert_eq!(root.actions.len(), 2);
         if root.strat_sum.len() != n * 2 {
-            root.strat_sum = vec![0.0; n * 2];
+            root.strat_sum = vec![0.0; n * 2].into();
         }
         let gate = vec![1.0; n];
         let reach = vec![1.0; n_opp];
@@ -12090,8 +12124,8 @@ mod tests {
                 player: 0,
                 actions: vec![crate::tree::Action::Check; 2],
                 children: vec![],
-                regrets: vec![0.0; 2],
-                strat_sum: vec![0.25; 2],
+                regrets: vec![0.0; 2].into(),
+                strat_sum: vec![0.25; 2].into(),
                 pot: 100.0,
                 invested: [0.0, 0.0],
                 board: board.to_vec(),
@@ -12212,8 +12246,8 @@ mod tests {
                 player: 0,
                 actions: vec![crate::tree::Action::Check; 5],
                 children: vec![],
-                regrets: vec![0.0; 5],
-                strat_sum: vec![0.25; 5],
+                regrets: vec![0.0; 5].into(),
+                strat_sum: vec![0.25; 5].into(),
                 pot: 100.0,
                 invested: [0.0, 0.0],
                 board: board.to_vec(),

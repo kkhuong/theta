@@ -29,7 +29,7 @@
 //! and with flag bit 1 the lock: `actions x hands` floats and a mask of `hands` bits.
 
 use crate::solver::Game;
-use crate::tree::{Node, NodeLock, Packed};
+use crate::tree::{Node, NodeLock};
 use std::io::{Read, Seek, SeekFrom, Write};
 
 pub const MAGIC: &[u8; 8] = b"THETASAV";
@@ -187,7 +187,7 @@ fn record(a: &crate::tree::ActionNode, precision: Precision, out: &mut Vec<u8>) 
                 clipped = a.regrets.iter().map(|x| x.max(0.0)).collect();
                 &clipped
             } else {
-                &a.strat_sum
+                &a.strat_sum[..]
             };
             put_f32s(out, r);
             put_f32s(out, s);
@@ -201,7 +201,7 @@ fn record(a: &crate::tree::ActionNode, precision: Precision, out: &mut Vec<u8>) 
         _ => {
             let sums: Vec<f32> = match &a.packed {
                 Some(p) => p.strat.iter().map(|&s| f32::from(s)).collect(),
-                None => a.strat_sum.clone(),
+                None => a.strat_sum.to_vec(),
             };
             put_u16s(out, quantize(&average(&sums, actions, hands), actions, hands));
         }
@@ -540,23 +540,31 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
         let d = saved.next().expect("as many decisions as checked");
         a.locked = d.locked;
         a.lock = d.lock.map(Box::new);
+        // Into the game's own rows (its arenas), so a loaded game keeps the built layout.
         match (d.regrets, d.strat_sum, d.packed) {
-            (Some(r), Some(s), _) if a.packed.is_none() => {
-                a.regrets = r;
-                a.strat_sum = s;
-            }
-            (Some(r), Some(s), _) => a.packed = Some(Box::new(Packed::pack(&r, &s))),
+            (Some(r), Some(s), _) => match a.packed.as_deref_mut() {
+                None => {
+                    a.regrets.assign(&r);
+                    a.strat_sum.assign(&s);
+                }
+                Some(pk) => pk.store(&r, &s),
+            },
             (_, _, Some((rs, ss, r, s))) if a.packed.is_some() => {
-                a.packed = Some(Box::new(Packed { regrets: r, strat: s, regret_scale: rs, strat_scale: ss }));
+                let pk = a.packed.as_deref_mut().expect("checked");
+                pk.regrets.assign(&r);
+                pk.strat.assign(&s);
+                pk.regret_scale = rs;
+                pk.strat_scale = ss;
             }
             _ => {
                 // 16-bit strategies (or packed data into a plain game): the average strategy as sums, no regrets.
                 let zeros = vec![0f32; d.strategy.len()];
-                if a.packed.is_some() {
-                    a.packed = Some(Box::new(Packed::pack(&zeros, &d.strategy)));
-                } else {
-                    a.regrets = zeros;
-                    a.strat_sum = d.strategy;
+                match a.packed.as_deref_mut() {
+                    Some(pk) => pk.store(&zeros, &d.strategy),
+                    None => {
+                        a.regrets.assign(&zeros);
+                        a.strat_sum.assign(&d.strategy);
+                    }
                 }
             }
         }

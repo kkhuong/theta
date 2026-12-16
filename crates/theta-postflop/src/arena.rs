@@ -1,0 +1,434 @@
+//! theta's storage layout for the solver state: one arena per tree.
+//!
+//! Every decision's regrets and strategy sums (`actions x hands` of the acting player,
+//! action-major) are rows of two arenas, one for regrets and one for strategy sums (or, with
+//! 16-bit storage, one `i16` and one `u16` arena), allocated once from the tree's exact entry
+//! count (`Builder::count`). The builder hands the rows out in depth-first pre-order, so a
+//! decision's row comes right before its subtree's rows: a rayon task walking one subtree streams
+//! one contiguous region of each arena, and the regret row and the strategy-sum row of a decision
+//! sit at the same offset of their two arenas. A row is a [`Row`]: a slice handle (pointer,
+//! length) that keeps its arena alive, so node types read and write `&[f32]` / `&mut [f32]` as
+//! before, with no per-node allocation (the system allocator rounded each of the ~1.1 M per-node
+//! vectors of a K72r flop up to its size class: +9.9 %, results/pf_perf_2026-12-15) and no
+//! per-node allocator header.
+//!
+//! Plain Rust: no platform code, no allocator assumptions. The zero fill comes from the
+//! allocator's zeroed allocation (`vec![0; n]`), which large allocations get from the OS's zero
+//! pages on every platform.
+//!
+//! Safety: an arena hands out disjoint rows and never a second handle to a row (no `Clone` of
+//! the handle: [`Row::clone`] copies the numbers into a row of its own), so `&mut Row` is the only
+//! way to the row's numbers, as with a `Vec`. The arena's block lives until its last row is
+//! dropped.
+
+use std::ptr::NonNull;
+use std::sync::Arc;
+
+/// One zero-filled allocation of `len` entries, freed when the last row in it is dropped.
+/// Aligned to a cache line; a block of [`Block::PAGE`] bytes or more is aligned to and padded to
+/// whole `PAGE`s (16 KiB, a multiple of the page size of every supported OS and CPU), so a GPU
+/// API can wrap it without a copy (Metal's `newBufferWithBytesNoCopy` wants page-aligned memory).
+struct Block<T> {
+    ptr: NonNull<T>,
+    len: usize,
+    layout: std::alloc::Layout,
+}
+
+// The block is only reached through rows, whose numbers are `T`s.
+unsafe impl<T: Send> Send for Block<T> {}
+unsafe impl<T: Sync> Sync for Block<T> {}
+
+impl<T: Copy + Default> Block<T> {
+    const PAGE: usize = 16 << 10;
+
+    /// `len` zero entries (`T`'s all-zero bit pattern is its zero: f32, i16, u16).
+    fn zeroed(len: usize) -> Block<T> {
+        let bytes = len.max(1) * std::mem::size_of::<T>();
+        let (align, size) = if bytes >= Self::PAGE {
+            (Self::PAGE, bytes.div_ceil(Self::PAGE) * Self::PAGE)
+        } else {
+            (64usize.max(std::mem::align_of::<T>()), bytes)
+        };
+        let layout = std::alloc::Layout::from_size_align(size, align).expect("arena layout");
+        // Zeroed by the allocator: fresh OS pages need no fill.
+        let p = unsafe { std::alloc::alloc_zeroed(layout) } as *mut T;
+        let ptr = NonNull::new(p).unwrap_or_else(|| std::alloc::handle_alloc_error(layout));
+        Block { ptr, len, layout }
+    }
+
+    fn from_slice(v: &[T]) -> Block<T> {
+        let b = Block::zeroed(v.len());
+        unsafe { std::ptr::copy_nonoverlapping(v.as_ptr(), b.ptr.as_ptr(), v.len()) };
+        b
+    }
+}
+
+impl<T> Block<T> {
+    /// Bytes of the allocation (a whole number of `PAGE`s for a large block).
+    fn bytes(&self) -> usize {
+        self.layout.size()
+    }
+}
+
+impl<T> Drop for Block<T> {
+    fn drop(&mut self) {
+        // No row is alive any more (each holds an `Arc` of the block).
+        unsafe { std::alloc::dealloc(self.ptr.as_ptr() as *mut u8, self.layout) };
+    }
+}
+
+/// A decision's row of regrets, strategy sums or 16-bit storage: a slice in an arena (or in a
+/// block of its own: `From<Vec<T>>`, `Row::zeros`). Derefs to `[T]`.
+pub struct Row<T> {
+    ptr: NonNull<T>,
+    len: usize,
+    owner: Option<Arc<Block<T>>>,
+}
+
+// A row is the unique handle to its numbers (like a `Vec<T>`).
+unsafe impl<T: Send + Sync> Send for Row<T> {}
+unsafe impl<T: Send + Sync> Sync for Row<T> {}
+
+impl<T> Row<T> {
+    /// An empty row (no storage).
+    pub const fn new() -> Row<T> {
+        Row { ptr: NonNull::dangling(), len: 0, owner: None }
+    }
+
+    /// Shorten the row to `n` entries (the rest stays in the arena, unused).
+    pub fn truncate(&mut self, n: usize) {
+        self.len = self.len.min(n);
+        if self.len == 0 {
+            *self = Row::new();
+        }
+    }
+
+    /// Where the row sits: its arena block's address and its offset in entries, or `None`
+    /// for an empty row. Rows of one arena share the block address.
+    pub fn placement(&self) -> Option<(usize, usize)> {
+        let b = self.owner.as_ref()?;
+        let off = (self.ptr.as_ptr() as usize - b.ptr.as_ptr() as usize) / std::mem::size_of::<T>().max(1);
+        Some((b.ptr.as_ptr() as usize, off))
+    }
+
+    /// The block's entry count (the whole arena the row lives in), 0 for an empty row.
+    pub fn block_len(&self) -> usize {
+        self.owner.as_ref().map_or(0, |b| b.len)
+    }
+
+    /// The block the row lives in, as (base pointer, allocated bytes): for wrapping a whole
+    /// arena (e.g. as a GPU buffer). Writing through it while a row is borrowed is the caller's
+    /// responsibility.
+    pub fn block_raw(&self) -> Option<(*mut T, usize)> {
+        self.owner.as_ref().map(|b| (b.ptr.as_ptr(), b.bytes()))
+    }
+}
+
+impl<T: Copy + Default> Row<T> {
+    /// A zero row of `n` entries in a block of its own.
+    pub fn zeros(n: usize) -> Row<T> {
+        if n == 0 {
+            return Row::new();
+        }
+        let block = Arc::new(Block::zeroed(n));
+        Row { ptr: block.ptr, len: n, owner: Some(block) }
+    }
+}
+
+impl<T: Copy + Default> Row<T> {
+    /// Put `src` in the row: in place when the lengths agree (the row stays in its arena), else
+    /// as a row of its own.
+    pub fn assign(&mut self, src: &[T]) {
+        if self.len == src.len() {
+            self.copy_from_slice(src);
+        } else {
+            *self = Row::from(src);
+        }
+    }
+}
+
+impl<T> Default for Row<T> {
+    fn default() -> Row<T> {
+        Row::new()
+    }
+}
+
+impl<T: Copy + Default> From<Vec<T>> for Row<T> {
+    fn from(v: Vec<T>) -> Row<T> {
+        if v.is_empty() {
+            return Row::new();
+        }
+        let block = Arc::new(Block::from_slice(&v));
+        Row { ptr: block.ptr, len: block.len, owner: Some(block) }
+    }
+}
+
+impl<T: Copy + Default> From<&[T]> for Row<T> {
+    fn from(v: &[T]) -> Row<T> {
+        if v.is_empty() {
+            return Row::new();
+        }
+        let block = Arc::new(Block::from_slice(v));
+        Row { ptr: block.ptr, len: block.len, owner: Some(block) }
+    }
+}
+
+impl<T> std::ops::Deref for Row<T> {
+    type Target = [T];
+    #[inline]
+    fn deref(&self) -> &[T] {
+        unsafe { std::slice::from_raw_parts(self.ptr.as_ptr(), self.len) }
+    }
+}
+
+impl<T> std::ops::DerefMut for Row<T> {
+    #[inline]
+    fn deref_mut(&mut self) -> &mut [T] {
+        unsafe { std::slice::from_raw_parts_mut(self.ptr.as_ptr(), self.len) }
+    }
+}
+
+/// A copy of the numbers in a row of its own (not in the arena).
+impl<T: Copy + Default> Clone for Row<T> {
+    fn clone(&self) -> Row<T> {
+        Row::from(&self[..])
+    }
+}
+
+impl<T: std::fmt::Debug> std::fmt::Debug for Row<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        (**self).fmt(f)
+    }
+}
+
+impl<T: PartialEq> PartialEq for Row<T> {
+    fn eq(&self, o: &Row<T>) -> bool {
+        **self == **o
+    }
+}
+
+impl<T: PartialEq> PartialEq<Vec<T>> for Row<T> {
+    fn eq(&self, o: &Vec<T>) -> bool {
+        **self == o[..]
+    }
+}
+
+impl<T: PartialEq> PartialEq<[T]> for Row<T> {
+    fn eq(&self, o: &[T]) -> bool {
+        **self == *o
+    }
+}
+
+impl<'a, T> IntoIterator for &'a Row<T> {
+    type Item = &'a T;
+    type IntoIter = std::slice::Iter<'a, T>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
+impl<'a, T> IntoIterator for &'a mut Row<T> {
+    type Item = &'a mut T;
+    type IntoIter = std::slice::IterMut<'a, T>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter_mut()
+    }
+}
+
+/// Bump allocator of rows: one block sized for the whole tree, a further block only if the
+/// estimate was short (each further block is at least [`Arena::SPILL`] entries).
+pub struct Arena<T> {
+    block: Option<Arc<Block<T>>>,
+    used: usize,
+    /// Entries handed out in all blocks.
+    total: usize,
+    blocks: usize,
+}
+
+impl<T: Copy + Default> Arena<T> {
+    /// Entries of a further block when the first one is full.
+    pub const SPILL: usize = 1 << 20;
+
+    /// An arena whose first block holds `entries` (allocated now, zero-filled).
+    pub fn with_capacity(entries: usize) -> Arena<T> {
+        let mut a = Arena { block: None, used: 0, total: 0, blocks: 0 };
+        if entries > 0 {
+            a.grow(entries);
+        }
+        a
+    }
+
+    fn grow(&mut self, entries: usize) {
+        self.block = Some(Arc::new(Block::zeroed(entries)));
+        self.used = 0;
+        self.blocks += 1;
+    }
+
+    /// The next `n` entries (zero) as a row.
+    pub fn row(&mut self, n: usize) -> Row<T> {
+        if n == 0 {
+            return Row::new();
+        }
+        let room = self.block.as_ref().map_or(0, |b| b.len - self.used);
+        if room < n {
+            self.grow(n.max(Self::SPILL));
+        }
+        let b = self.block.as_ref().expect("block");
+        // In bounds: `used + n <= len` after the check above.
+        let ptr = unsafe { NonNull::new_unchecked(b.ptr.as_ptr().add(self.used)) };
+        self.used += n;
+        self.total += n;
+        Row { ptr, len: n, owner: Some(b.clone()) }
+    }
+
+    /// Blocks allocated so far (1 when the count was exact).
+    pub fn blocks(&self) -> usize {
+        self.blocks
+    }
+
+    /// Entries handed out.
+    pub fn used(&self) -> usize {
+        self.total
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rows_are_disjoint_contiguous_and_outlive_the_arena() {
+        let mut a = Arena::<f32>::with_capacity(10);
+        let mut r1 = a.row(4);
+        let mut r2 = a.row(6);
+        assert_eq!(a.blocks(), 1);
+        let (b1, o1) = r1.placement().unwrap();
+        let (b2, o2) = r2.placement().unwrap();
+        assert_eq!((b1, o1, o2), (b2, 0, 4));
+        r1.iter_mut().for_each(|x| *x = 1.0);
+        r2.iter_mut().for_each(|x| *x = 2.0);
+        drop(a);
+        assert_eq!(&r1[..], &[1.0; 4]);
+        assert_eq!(&r2[..], &[2.0; 6]);
+        // Past the capacity: a further block.
+        let mut a = Arena::<i16>::with_capacity(3);
+        let x = a.row(2);
+        let y = a.row(2);
+        assert_eq!(a.blocks(), 2);
+        assert_eq!(a.used(), 4);
+        assert!(x.iter().chain(y.iter()).all(|&v| v == 0));
+        assert_ne!(x.placement().unwrap().0, y.placement().unwrap().0);
+    }
+
+    #[test]
+    fn clone_copies_and_conversions_round_trip() {
+        let mut a = Arena::<f32>::with_capacity(8);
+        let mut r = a.row(3);
+        r.copy_from_slice(&[1.0, 2.0, 3.0]);
+        let mut c = r.clone();
+        c[0] = 9.0;
+        assert_eq!(r, vec![1.0, 2.0, 3.0]);
+        assert_ne!(c.placement().unwrap().0, r.placement().unwrap().0);
+        let v: Row<f32> = vec![4.0, 5.0].into();
+        assert_eq!(v.len(), 2);
+        let mut t = r;
+        t.truncate(1);
+        assert_eq!(&t[..], &[1.0]);
+        t.truncate(0);
+        assert!(t.is_empty() && t.placement().is_none());
+        assert!(Row::<u16>::zeros(5).iter().all(|&x| x == 0));
+        assert!(Row::<f32>::new().is_empty());
+    }
+
+    type Place = Option<(usize, usize)>;
+
+    /// Every decision's rows, depth-first pre-order: (regret placement, sum placement, length),
+    /// or the 16-bit pair's.
+    fn layout(n: &crate::tree::Node, out: &mut Vec<(Place, Place, usize)>) {
+        use crate::tree::Node;
+        match n {
+            Node::Action(a) => {
+                match a.packed.as_deref() {
+                    Some(pk) => out.push((pk.regrets.placement(), pk.strat.placement(), pk.regrets.len())),
+                    None => out.push((a.regrets.placement(), a.strat_sum.placement(), a.regrets.len())),
+                }
+                a.children.iter().for_each(|c| layout(c, out));
+            }
+            Node::Chance(c) => c.children.iter().for_each(|c| layout(c, out)),
+            _ => {}
+        }
+    }
+
+    /// One block per arena, rows back to back in depth-first pre-order, a decision's regret
+    /// and sum rows at the same offset.
+    fn assert_one_arena(g: &crate::solver::Game, sums: bool) {
+        let mut rows = vec![];
+        layout(&g.root, &mut rows);
+        assert!(rows.len() > 10);
+        let (rb, _) = rows[0].0.unwrap();
+        let sb = rows[0].1.map(|x| x.0);
+        let mut next = 0;
+        for &(r, s, len) in &rows {
+            let (b, off) = r.unwrap();
+            assert_eq!((b, off), (rb, next), "regret rows not contiguous in one block");
+            if sums {
+                assert_eq!(s, Some((sb.unwrap(), off)), "sum row not beside its regret row");
+            } else {
+                assert!(s.is_none());
+            }
+            next += len;
+        }
+    }
+
+    fn turn_game(opts: crate::solver::BuildOptions) -> crate::solver::Game {
+        use crate::tree::{StreetSizes, TreeConfig};
+        let board = crate::cards::parse_board("Qh Jh 2c 8d").unwrap();
+        let mut cfg = TreeConfig { board, pot: 100.0, eff_stack: 200.0, cap: 2, ..Default::default() };
+        for p in 0..2 {
+            for st in 0..3 {
+                cfg.sizes[p][st] = StreetSizes { bet: vec![50.0], raise: vec![100.0], donk: None, allin: true };
+            }
+        }
+        let r = crate::range::Range::parse("AA,KK,QQ,AK,AQ,KQ,JT,T9s,22").unwrap();
+        crate::solver::Game::with_options(cfg, [&r, &r], opts).unwrap()
+    }
+
+    #[test]
+    fn a_built_tree_is_one_arena_in_depth_first_order() {
+        use crate::solver::BuildOptions;
+        for (compressed, isomorphic) in [(false, false), (false, true), (true, false), (true, true)] {
+            let mut g = turn_game(BuildOptions { compressed, isomorphic });
+            assert_one_arena(&g, true);
+            for _ in 0..3 {
+                g.iterate();
+            }
+            // Expanded, compressed or decompressed: fresh arenas in the same order.
+            g.expand_isomorphic();
+            assert_one_arena(&g, true);
+            g.set_compression(!compressed);
+            assert_one_arena(&g, true);
+            g.set_compression(compressed);
+            assert_one_arena(&g, true);
+        }
+        let opts = BuildOptions { compressed: false, isomorphic: false };
+        let g = crate::tree::build_without_sums(|| turn_game(opts));
+        assert_one_arena(&g, false);
+    }
+
+    #[test]
+    fn a_loaded_game_keeps_its_arena_and_bits() {
+        use crate::solver::BuildOptions;
+        let opts = BuildOptions { compressed: false, isomorphic: true };
+        let mut g = turn_game(opts);
+        for _ in 0..20 {
+            g.iterate();
+        }
+        let mut file = std::io::Cursor::new(Vec::new());
+        crate::save::save(&g, "{}", &mut file, crate::save::Options::default()).unwrap();
+        let mut fresh = turn_game(opts);
+        file.set_position(0);
+        crate::save::install(&mut fresh, &mut file).unwrap();
+        assert_one_arena(&fresh, true);
+        assert_eq!(fresh.exploitability().0.to_bits(), g.exploitability().0.to_bits());
+    }
+}

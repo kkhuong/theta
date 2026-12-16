@@ -1084,7 +1084,7 @@ impl GpuSolver {
                         if a.regrets.len() == m {
                             a.regrets.copy_from_slice(&regrets[off..off + m]);
                         } else {
-                            a.regrets = regrets[off..off + m].to_vec();
+                            a.regrets = regrets[off..off + m].into();
                         }
                     }
                     a.strat_sum.copy_from_slice(&ssum[off..off + m]);

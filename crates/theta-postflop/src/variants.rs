@@ -112,23 +112,48 @@ impl Game {
             return;
         }
         self.last_iterate = on;
-        fn go(n: &mut Node, on: bool) {
+        if on {
+            // Every sum row dropped: the sums' arena goes with the last one.
+            fn free(n: &mut Node) {
+                match n {
+                    Node::Action(a) => {
+                        if a.packed.is_none() {
+                            a.strat_sum = crate::arena::Row::new();
+                        }
+                        a.children.par_iter_mut().for_each(free);
+                    }
+                    Node::Chance(c) => c.children.par_iter_mut().for_each(free),
+                    _ => {}
+                }
+            }
+            free(&mut self.root);
+            return;
+        }
+        // Zero sums again, in one new arena laid out depth-first (as `Builder` does).
+        fn need(n: &Node) -> usize {
             match n {
                 Node::Action(a) => {
-                    if a.packed.is_none() {
-                        if on {
-                            a.strat_sum = Vec::new();
-                        } else if a.strat_sum.len() != a.regrets.len() {
-                            a.strat_sum = vec![0.0; a.regrets.len()];
-                        }
-                    }
-                    a.children.par_iter_mut().for_each(|c| go(c, on));
+                    let own = if a.packed.is_none() && a.strat_sum.len() != a.regrets.len() { a.regrets.len() } else { 0 };
+                    own + a.children.iter().map(need).sum::<usize>()
                 }
-                Node::Chance(c) => c.children.par_iter_mut().for_each(|c| go(c, on)),
+                Node::Chance(c) => c.children.iter().map(need).sum(),
+                _ => 0,
+            }
+        }
+        fn give(n: &mut Node, arena: &mut crate::arena::Arena<f32>) {
+            match n {
+                Node::Action(a) => {
+                    if a.packed.is_none() && a.strat_sum.len() != a.regrets.len() {
+                        a.strat_sum = arena.row(a.regrets.len());
+                    }
+                    a.children.iter_mut().for_each(|c| give(c, arena));
+                }
+                Node::Chance(c) => c.children.iter_mut().for_each(|c| give(c, arena)),
                 _ => {}
             }
         }
-        go(&mut self.root, on);
+        let mut arena = crate::arena::Arena::with_capacity(need(&self.root));
+        give(&mut self.root, &mut arena);
     }
 
     /// Low-memory mode, after solving: move each decision's regrets, floored at 0, into its
