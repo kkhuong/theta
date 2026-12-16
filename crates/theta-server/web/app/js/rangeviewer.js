@@ -20,7 +20,7 @@
 import { decorate } from './actions.js';
 import { CLASS_NAMES, CLASS_INDEX, cellClass, cellOf, combosIn, combosOf, canonCombo, rangeText, rangeCombos, classMeans } from './range.js';
 import { h, clear, fmt, icon, ICONS, copyText, dialog, toast, store } from './ui.js';
-import { run } from '../../js/api.js';
+import { run } from './api.js';
 
 const RANGE_ACTION = decorate([{ kind: 'call', label: 'In range' }])[0];
 

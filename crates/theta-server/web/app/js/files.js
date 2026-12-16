@@ -8,8 +8,9 @@
 // opens there (open() routes it). Paths are on the machine that runs theta-server; a bare name is
 // in the theta folder.
 
-import { run, fs, joinPath, splitPath } from '../../js/api.js';
+import { run, fs, joinPath, splitPath } from './api.js';
 import { h, clear, field, segmented, dialog, store, toast } from './ui.js';
+import { seatLabels } from './spot.js';
 
 const FORMATS = {
   preflop: [
@@ -157,4 +158,48 @@ export function pendingOpen(kind) {
   if (!p || p.kind !== kind) return null;
   store.set('app.pendingOpen', null);
   return p.path;
+}
+
+// ---------- opening a preflop hand (moved from Studio) ----------
+
+/** A spot made from nash arguments alone (a file that is not one of ours). */
+export function spotFromArgs(args, name, path) {
+  const model = args.equity?.model || 'chip_ev';
+  const payouts = args.equity?.payouts || [];
+  const flat = payouts.length > 1 && payouts.every((p) => p === payouts[0]);
+  const bounties = args.equity?.bounty?.bounties || [];
+  return {
+    kind: model === 'chip_ev' ? 'cash' : 'tournament', name, args, file: path,
+    engine: args.engine === 'monte_carlo' ? 'monte_carlo' : 'enumerated',
+    iterations: args.engine === 'monte_carlo' ? 10_000_000 : 300,
+    seats: seatLabels(args.stacks.length), bb: args.big_blind,
+    model: model === 'chip_ev' ? 'chip' : model === 'fgs' ? 'fgs' : flat ? 'satellite' : 'icm',
+    form: flat ? { satValue: payouts[0] } : null,
+    prizePool: model === 'chip_ev' ? null : payouts.reduce((a, b) => a + b, 0) + bounties.reduce((a, b) => a + b, 0),
+  };
+}
+
+/** Opens a file: a solved hand shows its results, a spot setup opens in its form. */
+export async function openFile(path, { openSpot, startSolve, entry }) {
+  const { ext, stem } = splitPath(path);
+  if (ext === 'hrcz' || ext === 'theta' || ext === 'hrcv') {
+    const cfg = await run('hand_config', { path });
+    const spot = spotFromArgs(cfg.nash, entry?.name || stem, path);
+    spot.engine = 'monte_carlo';
+    spot.open = path;
+    if (entry?.form) spot.form = entry.form;
+    startSolve(spot);
+    return;
+  }
+  if (ext === 'json') {
+    if (entry?.form) {
+      openSpot(entry.kind, entry.form);
+      return;
+    }
+    const cfg = await run('hand_config', { path });
+    const spot = spotFromArgs(cfg.nash, stem, path);
+    startSolve(spot);
+    return;
+  }
+  throw new Error('Open a solved hand (.theta, .hrcz, .hrcv) or a spot (.json).');
 }

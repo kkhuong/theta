@@ -8,7 +8,7 @@ import { h, clear, fmt, button, toast, store, field, num, segmented, copyText, d
 import { decorate } from './actions.js';
 import { CLASS_INDEX } from './range.js';
 import { createRangeViewer } from './rangeviewer.js';
-import { run } from '../../js/api.js';
+import { run } from './api.js';
 
 const SUIT_GLYPH = { s: '♠', h: '♥', d: '♦', c: '♣' };
 const STREETS = ['preflop', 'flop', 'turn', 'river'];

@@ -9,7 +9,7 @@
 // "r:0:c:b33:Ah"), postflop_lock, postflop_close; memory check: postflop_solve with a tiny
 // memory_mb answers "the tree needs N MB" without building it.
 
-import { run, fs, joinPath } from '../../js/api.js';
+import { run, fs, joinPath } from './api.js';
 import { decorate } from './actions.js';
 import { createRangeViewer, cardsText, parseRangeFull, importRange } from './rangeviewer.js';
 import { CLASS_NAMES, CLASS_INDEX, cellClass, combosIn, classMeans, comboRangeText, expandClasses, canonCombo, comboIndex, RANKS } from './range.js';
@@ -21,7 +21,7 @@ import { sideBySide } from './sidebyside.js';
 import { openTrainer, postflopDeal } from './trainer.js';
 import { openReport } from './report.js';
 import { openTurnCards } from './turncards.js';
-import { saveDialog, openDialog, routeOpen, pendingOpen, recent } from './files.js';
+import { saveDialog, openDialog, routeOpen, pendingOpen, recent, openFile } from './files.js';
 import { bestResponseView, whyView, whyPanel, createLocks, trustPanel } from './exploit.js';
 import { playAsModelSection } from './models.js';
 
@@ -1050,7 +1050,7 @@ async function treeMemory(args) {
     mb = r.tree?.memory_mb ?? 0;
     run('postflop_close', { handle: r.handle }).catch(() => {});
   } catch (e) {
-    const m = /needs ([\d.]+) MB/.exec(e.message);
+    const m = /needs (?:about )?([\d.]+) MB/.exec(e.message);
     if (!m) throw e;
     mb = Number(m[1]);
   }

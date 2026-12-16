@@ -1,0 +1,153 @@
+// The HTTP API of theta-server. Every calculation in the GUI goes through call()
+// or, for the ones that take long, through jobs; files through fs.
+
+export class ApiError extends Error {
+  constructor(message, status) {
+    super(message);
+    this.status = status;
+  }
+}
+
+// The server's root, from where this module is served (/js/api.js): the same for a page at /
+// (the classic interface) and one at /studio/ (Studio), which share this module.
+const ROOT = new URL('../../', import.meta.url).href;
+
+async function request(path, init) {
+  let response;
+  try {
+    response = await fetch(ROOT + path, init);
+  } catch (e) {
+    if (e.name === 'AbortError') throw e;
+    throw new ApiError('Cannot reach the server. Is theta-server still running?', 0);
+  }
+  let body;
+  try {
+    body = await response.json();
+  } catch {
+    throw new ApiError(`The server answered ${response.status} without JSON.`, response.status);
+  }
+  if (!response.ok) throw Object.assign(new ApiError(body.error || `The server answered ${response.status}.`, response.status), { body });
+  return body;
+}
+
+const json = (value) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(value) });
+
+let operations;
+
+/** [{name, description, input_schema}], fetched once. */
+export function getOperations() {
+  operations ??= request('api/operations').then((body) => body.operations);
+  return operations;
+}
+
+/** The input schema of one operation. */
+export async function schemaOf(name) {
+  const op = (await getOperations()).find((o) => o.name === name);
+  if (!op) throw new ApiError(`This server has no "${name}" operation.`, 404);
+  return op.input_schema;
+}
+
+/** Runs an operation and resolves to {result, text}. Rejects with ApiError. */
+export function call(name, args, { signal } = {}) {
+  return request('api/' + encodeURIComponent(name), { ...json(args), signal });
+}
+
+/** The same, resolving to the result alone. */
+export const run = (name, args, options) => call(name, args, options).then((body) => body.result);
+
+/** Background jobs (theta_api::control): start one, ask where it stands, stop it, forget it. */
+export const jobs = {
+  start: (name, args) => request('api/jobs/' + encodeURIComponent(name), json(args)).then((body) => body.job),
+  status: (id) => request(`api/jobs/${id}`),
+  cancel: (id) => request(`api/jobs/${id}/cancel`, { method: 'POST' }),
+  forget: (id) => request(`api/jobs/${id}`, { method: 'DELETE' }).catch(() => {}),
+};
+
+/**
+ * Updates of the program (crates/theta-server/src/update.rs; update.js draws the banner).
+ * A refusal because calculations are running is an ApiError with status 409 and `body.running`.
+ */
+export const update = {
+  /** What the last check found and where an update stands; never waits for the network. */
+  status: () => request('api/update'),
+  /** Reads the public version file now. */
+  check: () => request('api/update/check', { method: 'POST' }),
+  /** Starts the update; `force` also while calculations run. */
+  apply: (force = false) => request('api/update/apply', json({ force })),
+};
+
+/**
+ * Live sessions (theta_api::live): hands the server keeps in memory. A session the server no
+ * longer has answers 404 (ApiError.status); live.js rebuilds an enumerated one, mclive.js reads
+ * a Monte Carlo hand again from its working file.
+ */
+export const live = {
+  /** Starts a session from `nash` arguments (or, Monte Carlo, from { path, work }); resolves to its id at once. */
+  create: (args) => request('api/live', json(args)).then((body) => body.session),
+  status: (id) => request(`api/live/${id}`),
+  /** { steps, wait, view }: with wait the answer is the status after the steps, with view also `result`. */
+  steps: (id, body) => request(`api/live/${id}/steps`, json(body)),
+  /** { result, text, state, revision, iterations, progress } of the hand as it is, also during a run. */
+  result: (id, view) => request(`api/live/${id}/result`, json(view)),
+  /** Monte Carlo: a run with load's arguments; with wait the answer has load's `result`. */
+  run: (id, body) => request(`api/live/${id}/run`, json(body)),
+  /** Monte Carlo: writes the hand ({ path, viewer }; nothing: the working file). */
+  save: (id, body = {}) => request(`api/live/${id}/save`, json(body)),
+  cancel: (id) => request(`api/live/${id}/cancel`, { method: 'POST' }),
+  close: (id) => request(`api/live/${id}`, { method: 'DELETE' }).catch(() => {}),
+};
+
+const query = (params) => Object.entries(params).filter(([, v]) => v != null && v !== false)
+  .map(([k, v]) => `${k}=${encodeURIComponent(v === true ? '1' : v)}`).join('&');
+
+let fsInfo;
+
+/** Files on the machine the server runs on (see crates/theta-server/src/files.rs). */
+export const fs = {
+  /** {workspace, home, work, separator}, fetched once. */
+  info() {
+    fsInfo ??= request('api/fs/info');
+    return fsInfo;
+  },
+  list: (path, hidden = false) => request('api/fs/list?' + query({ path, hidden })),
+  stat: (path) => request('api/fs/stat?' + query({ path })),
+  downloadUrl: (path) => ROOT + 'api/fs/download?' + query({ path }),
+  /** The text of a file. */
+  async readText(path) {
+    let response;
+    try {
+      response = await fetch(fs.downloadUrl(path));
+    } catch {
+      throw new ApiError('Cannot reach the server. Is theta-server still running?', 0);
+    }
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({}));
+      throw new ApiError(body.error || `The server answered ${response.status}.`, response.status);
+    }
+    return response.text();
+  },
+  /** Puts a File, Blob or string into the server's work directory under `name`; resolves to {path, size}. */
+  upload: (name, content) => request('api/fs/upload?' + query({ name }), { method: 'POST', body: content }),
+  /** Writes a file at `path`. Rejects with status 409 if it exists and `overwrite` is not set. */
+  write: (path, content, overwrite = false) => request('api/fs/upload?' + query({ path, overwrite }), { method: 'POST', body: content }),
+  mkdir: (path) => request('api/fs/mkdir', json({ path })),
+  /** Deletes a file of the work directory; never rejects. */
+  remove: (path) => request('api/fs/remove', json({ path })).catch(() => {}),
+};
+
+/** "dir/name.ext" -> {dir, name, stem, ext}. */
+export function splitPath(path) {
+  const at = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
+  const name = path.slice(at + 1);
+  const dot = name.lastIndexOf('.');
+  return {
+    dir: at > 0 ? path.slice(0, at) : at === 0 ? path[0] : '',
+    name,
+    stem: dot > 0 ? name.slice(0, dot) : name,
+    ext: dot > 0 ? name.slice(dot + 1).toLowerCase() : '',
+  };
+}
+
+export function joinPath(dir, name, separator = '/') {
+  return /[\\/]$/.test(dir) ? dir + name : dir + separator + name;
+}

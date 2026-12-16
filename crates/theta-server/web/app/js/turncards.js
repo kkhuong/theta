@@ -7,7 +7,7 @@
 //
 //   openTurnCards({ handle, path, onPick(path) })   path: a Pio path at or after the turn card's chance node
 
-import { run } from '../../js/api.js';
+import { run } from './api.js';
 import { decorate } from './actions.js';
 import { h, clear, fmt, icon, ICONS, toast } from './ui.js';
 

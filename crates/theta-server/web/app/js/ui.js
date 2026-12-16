@@ -1,7 +1,7 @@
 // theta app: small DOM helpers, number formats, toasts, a dialog, jobs with progress.
 // Plain ES module, no dependencies outside web/.
 
-import { jobs } from '../../js/api.js';
+import { jobs } from './api.js';
 
 /** h('div', {class, onclick, ...}, ...children): an element. Never innerHTML. */
 export function h(tag, attrs = {}, ...children) {

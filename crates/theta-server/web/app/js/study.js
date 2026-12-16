@@ -10,7 +10,7 @@
 //   const st = createStudy({ onFilter(filter | null) })
 //   st.el; st.load(handle, path, deco); st.matches(hand) -> bool for the active filter
 
-import { run } from '../../js/api.js';
+import { run } from './api.js';
 import { h, clear, fmt, segmented, store, toast } from './ui.js';
 
 const SVG = 'http://www.w3.org/2000/svg';

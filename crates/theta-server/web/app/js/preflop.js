@@ -3,15 +3,15 @@
 // the line as a breadcrumb, the decision's actions as buttons, the acting player's strategy on
 // the range viewer. Right: the hand panel, every player's range at the node, node locking.
 //
-// The solving is Studio's (../../studio/js/solve.js: a live session on the server, kept across
-// reloads); the spot arguments are Studio's too (spot.js, cash.js), so both interfaces agree.
+// The solving is solve.js (a live session on the server, kept across reloads); the spot arguments
+// come from spot.js and cash.js.
 
-import { live } from '../../js/api.js';
-import { handTree, joinPath as childPath } from '../../js/hand.js';
-import { PRESETS, defaultForm, applyPreset, spotOf, seatLabels, bubbleOf, capSettings } from '../../studio/js/spot.js';
-import { CASH_PRESETS, defaultCashForm, argsOf as cashArgsOf } from '../../studio/js/cash.js';
-import { actionsOf, fakeHand, lineOf, rangesAlong } from '../../studio/js/results.js';
-import * as solver from '../../studio/js/solve.js';
+import { live } from './api.js';
+import { handTree, joinPath as childPath } from './hand.js';
+import { PRESETS, defaultForm, applyPreset, spotOf, seatLabels, bubbleOf, capSettings } from './spot.js';
+import { CASH_PRESETS, defaultCashForm, argsOf as cashArgsOf } from './cash.js';
+import { actionsOf, fakeHand, lineOf, rangesAlong } from './handdata.js';
+import * as solver from './solve.js';
 import { decorate } from './actions.js';
 import { createRangeViewer } from './rangeviewer.js';
 import { CLASS_NAMES, combosIn, rangeText, expandClasses, comboIndexes as expandIdx } from './range.js';
@@ -20,9 +20,8 @@ import { h, clear, fmt, field, num, text, select, segmented, button, progressBar
 import { setStatus } from './main.js';
 import { openTrainer, preflopDeal } from './trainer.js';
 import { sideBySide } from './sidebyside.js';
-import { saveDialog, openDialog, routeOpen, pendingOpen, recent } from './files.js';
-import { openFile } from '../../studio/js/files.js';
-import { run as call } from '../../js/api.js';
+import { saveDialog, openDialog, routeOpen, pendingOpen, recent, openFile } from './files.js';
+import { run as call } from './api.js';
 import { seatModelsSection, modelsArg, preflopModelsPanel } from './models.js';
 
 const MODELS = [['chip', 'Chip EV'], ['icm', 'ICM'], ['fgs', 'FGS'], ['satellite', 'Satellite']];

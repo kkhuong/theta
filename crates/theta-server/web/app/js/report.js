@@ -15,7 +15,7 @@
 
 import { decorate } from './actions.js';
 import { h, clear, fmt, field, num, select, segmented, icon, ICONS, progressBar, runJob, store, toast } from './ui.js';
-import { run as call } from '../../js/api.js';
+import { run as call } from './api.js';
 import { REASONS, COSTS } from './exploit.js';
 
 /** Finished reports of this page visit, for Compare (newest first). */

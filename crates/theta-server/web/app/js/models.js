@@ -14,7 +14,7 @@
 // Ideas from GTOpen's Manage models, evidence badges and Play as model (github.com/MatthewPDingle/
 // GTOpen, Apache-2.0); reimplemented.
 
-import { run } from '../../js/api.js';
+import { run } from './api.js';
 import { h, clear, fmt, field, num, text, select, button, toast, dialog, progressBar, runJob, store } from './ui.js';
 import { trustPanel } from './exploit.js';
 

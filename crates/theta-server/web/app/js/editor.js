@@ -10,7 +10,7 @@
 //
 // The model is 1326 combo weights in theta's order (range.js); a cell shows its class's mean.
 
-import { run, fs, joinPath } from '../../js/api.js';
+import { run, fs, joinPath } from './api.js';
 import {
   CLASS_NAMES, RANKS, cellClass, cellOf, combosIn, combosOf, comboIndexes, classMeans, expandClasses, comboRangeText, kindOf,
 } from './range.js';
