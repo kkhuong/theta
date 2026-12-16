@@ -20,7 +20,7 @@
         "kind": null,
         "flops": 1,
         "seconds": "<masked>",
-        "text": null
+        "text": "<masked>"
       },
       "text": [
         "No estimate before the first report"
@@ -1315,7 +1315,7 @@
         "seconds": "<masked>",
         "seconds_per_flop": "<masked>",
         "from_flops": 2,
-        "text": "Takes about 2 s"
+        "text": "<masked>"
       },
       "text": [
         "<masked line>"

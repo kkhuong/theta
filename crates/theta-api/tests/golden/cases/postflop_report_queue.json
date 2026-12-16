@@ -38,7 +38,10 @@
       "Kh7d2c"
      ]
     }
-   }
+   },
+   "mask": [
+    "text"
+   ]
   },
   {
    "op": "report_queue",
@@ -134,7 +137,10 @@
       "Kh7d2c"
      ]
     }
-   }
+   },
+   "mask": [
+    "text"
+   ]
   },
   {
    "op": "report_queue",
