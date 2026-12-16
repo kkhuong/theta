@@ -53,7 +53,7 @@ rs_files() {
 #   (theta-realize was merged into theta-preflop as `realize` in phase 2)
 #   theta-postflop  theta-postflop     1
 #   (theta-multiway became theta-postflop's 3-player mode `multiway` in phase 2)
-#   theta-upi       theta-pio          2
+#   theta-pio       theta-pio          2      was theta-upi (renamed in phase 3; the program is still `theta-upi`)
 #   theta-save      theta-hrc          2      HRC's .hrcz save
 #   theta-script    theta-hrc          2      HRC's tree-building scripts (HRC-exact behaviour)
 #   theta-library   theta-study        3      range library, structures, units, exports
@@ -70,7 +70,7 @@ map_crate() { # prints "target layer kind"
     theta-runtime|theta-cards|theta-payout) echo "$1 0 found" ;;
     theta-preflop) echo "theta-preflop 1 pre" ;;
     theta-postflop) echo "theta-postflop 1 post" ;;
-    theta-upi) echo "theta-pio 2 compat" ;;
+    theta-pio) echo "theta-pio 2 compat" ;;
     theta-save|theta-script) echo "theta-hrc 2 compat" ;;
     theta-library) echo "theta-study 3 study" ;;
     theta-api|theta-cli|theta-server|theta-desktop|theta-tracker) echo "$1 4 iface" ;;

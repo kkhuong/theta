@@ -2,7 +2,7 @@
 //! solve in well under a second, checked against theta-upi run directly.
 
 use serde_json::{json, Value};
-use theta_upi::{Outcome, Session};
+use theta_pio::{Outcome, Session};
 
 /// The polar river of tools/upi-harness/scripts/river_polar.upi.
 fn river() -> Value {

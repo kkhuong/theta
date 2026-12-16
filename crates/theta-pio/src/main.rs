@@ -2,7 +2,7 @@
 
 use std::io::{self, BufRead, Write};
 
-use theta_upi::{Outcome, Session};
+use theta_pio::{Outcome, Session};
 
 #[global_allocator]
 static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;

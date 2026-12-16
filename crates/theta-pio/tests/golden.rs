@@ -3,12 +3,12 @@
 //!
 //! Recorded on the engine before the arena layout (stream W31, 2026-12-15); any change of
 //! storage or of the Pio compatibility layer must leave them identical. Record again (only for
-//! an intended output change) with `THETA_GOLDEN_RECORD=1 cargo test --release -p theta-upi
+//! an intended output change) with `THETA_GOLDEN_RECORD=1 cargo test --release -p theta-pio
 //! --test golden`.
 
 use std::path::{Path, PathBuf};
 
-use theta_upi::{Outcome, Session};
+use theta_pio::{Outcome, Session};
 
 const ALGORITHMS: [&str; 5] = ["auto", "v4_small", "v4_large", "pio_cfr", "original_pio"];
 

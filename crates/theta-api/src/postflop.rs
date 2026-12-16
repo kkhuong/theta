@@ -2035,7 +2035,7 @@ fn read_params(e: &mut Engine) -> Result<(f64, f64, String), String> {
 /// numbers are put in (exact with precision f32), or with `resolve_again` solved anew.
 fn load_native(path: &str, resolve_again: bool) -> Result<Spot, String> {
     let mut file = std::io::BufReader::new(std::fs::File::open(path).map_err(|e| format!("{path}: {e}"))?);
-    let index = theta_upi::theta_postflop::save::Index::read(&mut file).map_err(|e| format!("{path}: {e}"))?;
+    let index = theta_pio::theta_postflop::save::Index::read(&mut file).map_err(|e| format!("{path}: {e}"))?;
     let meta = index.settings().clone();
     let mut spec = meta["spot"].clone();
     if resolve_again {

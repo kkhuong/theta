@@ -10,9 +10,9 @@
 //! `"exact"` = groups of three, `{"groups": g}`, `{"samples": n}`).
 
 use serde_json::{json, Value};
-use theta_upi::theta_postflop::bunching::{default_folded, range_from_classes, Bunching, BunchingMethod, Counting};
-use theta_upi::theta_postflop::cards::parse_board;
-use theta_upi::theta_postflop::range::Range;
+use theta_pio::theta_postflop::bunching::{default_folded, range_from_classes, Bunching, BunchingMethod, Counting};
+use theta_pio::theta_postflop::cards::parse_board;
+use theta_pio::theta_postflop::range::Range;
 
 pub(crate) fn schema() -> Value {
     json!({
@@ -54,7 +54,7 @@ fn classes_to_range(c: &[f64]) -> Result<Range, String> {
     for (k, &w) in c.iter().enumerate() {
         let name = theta_library::gtow::class(k);
         let gi = (0..169)
-            .find(|&g| theta_upi::theta_postflop::range::grid_class_name(g / 13, g % 13) == name)
+            .find(|&g| theta_pio::theta_postflop::range::grid_class_name(g / 13, g % 13) == name)
             .ok_or(format!("class {name}"))?;
         grid[gi] = w.clamp(0.0, 1.0);
     }
@@ -153,7 +153,7 @@ pub(crate) fn estimate(v: &Value, hands: [usize; 2], board_len: usize) -> Result
         None => BunchingMethod::Separable,
         Some(s) => BunchingMethod::parse(s)?,
     };
-    let e = theta_upi::theta_postflop::bunching::estimate_game(f.len(), method, hands, board_len);
+    let e = theta_pio::theta_postflop::bunching::estimate_game(f.len(), method, hands, board_len);
     let seats: Vec<Value> = f.iter().map(|(s, r)| json!({"seat": s, "combos": (r.combos() * 10.0).round() / 10.0})).collect();
     Ok(json!({
         "folded": f.len(), "seats": seats, "method": format!("{method:?}").to_lowercase(),

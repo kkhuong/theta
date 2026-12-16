@@ -9,9 +9,9 @@ theta-preflop = { path = "../theta-preflop" }
 theta-save = { path = "../theta-save" }
 theta-script = { path = "../theta-script" }
 theta-library = { path = "../theta-library" }
-# Heads-up postflop: through theta-upi's Pio command interpreter only (src/postflop/engine.rs).
-theta-upi = { path = "../theta-upi" }
-# The same theta-postflop theta-upi uses; named here for its `gpu` feature (src/postflop/engine.rs) and as
+# Heads-up postflop: through theta-pio's Pio command interpreter only (src/postflop/engine.rs).
+theta-pio = { path = "../theta-pio" }
+# The same theta-postflop theta-pio uses; named here for its `gpu` feature (src/postflop/engine.rs) and as
 # the flop solver of equity realization (src/nash/realize.rs: theta-preflop `realize` + theta-postflop `realize`)
 # and its 3-player mode (`multiway`: postflop_solve_multiway, src/postflop/multiway.rs).
 theta-postflop = { path = "../theta-postflop" }

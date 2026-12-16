@@ -2769,7 +2769,7 @@ fn memory_json(size: &theta_preflop::mc::TreeSize, own: &theta_preflop::mc::OwnS
 /// a rough figure (range a third to three times).
 fn with_time_estimate(a: &McOptions, players: usize, mut out: Output) -> Output {
     let bytes = out.json["memory"]["total"]["bytes"].as_u64().unwrap_or(0);
-    let ram = theta_upi::theta_postflop::estimate::physical_memory();
+    let ram = theta_pio::theta_postflop::estimate::physical_memory();
     // The limit a run enforces ([`check_mc_memory`]).
     let limit = theta_preflop::resources::memory_limit(a.memory_mb);
     let threads = theta_preflop::resources::resolve_threads_for(theta_preflop::tuning::Workload::MonteCarlo, a.threads);

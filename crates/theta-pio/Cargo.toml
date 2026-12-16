@@ -1,14 +1,15 @@
 [package]
-name = "theta-upi"
+name = "theta-pio"
 version = "0.1.0"
 edition = "2021"
 license = "AGPL-3.0-or-later"
 
 [lib]
-name = "theta_upi"
+name = "theta_pio"
 path = "src/lib.rs"
 
 [[bin]]
+# The program keeps its name: `theta-upi`, as users know it (the crate was renamed theta-pio in refactor phase 3).
 name = "theta-upi"
 path = "src/main.rs"
 

@@ -23,7 +23,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 export THETA_DATA_DIR="${THETA_DATA_DIR:-$ROOT/crates/theta-preflop/data}"
 if [ "${1:-}" = "--fast" ]; then export CARGO_PROFILE_RELEASE_LTO=thin; fi
-PACKAGES=(-p theta-cli -p theta-upi -p theta-server)
+PACKAGES=(-p theta-cli -p theta-pio -p theta-server)
 PORTABLE_DIR="${CARGO_TARGET_DIR:-$ROOT/target}/release"
 NATIVE_DIR="$ROOT/target-native/release"
 
