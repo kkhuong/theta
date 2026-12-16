@@ -38,8 +38,8 @@ payoff layer: chip EV with rake and live bet caps, the Malmuth--Harville indepen
 large fields, Future Game Simulation, knockout and progressive-knockout bounties, satellites, and a value-iteration
 ``continuation'' model. Because tournament payoffs make the game general-sum, every solver reports each player's exact
 best-response gain rather than a single exploitability. We describe the system and its techniques and report measurements
-on an Apple M3 Pro. On postflop-solver's K72r flop benchmark theta reaches 0.3\pct{} of the pot in 224\,s against 328\,s
-for postflop-solver under the same load; exact three-way showdown evaluators with full card removal run in
+on an Apple M3 Pro. On postflop-solver's K72r flop benchmark theta reaches 0.3\pct{} of the pot in 113\,s against 164\,s
+for postflop-solver, run back to back on an idle machine; exact three-way showdown evaluators with full card removal run in
 $O(52n)$ (chip EV) and $O(100n)$ (ICM) per terminal; Rao--Blackwellised Monte Carlo runouts need 1.45--3$\times$ fewer
 deals for the same distance to a reference; and safe re-solving gadgets bring the full-game exploitability of answers to
 off-tree bets from 2.4--7.3\pct{} to 0.04--0.11\pct{} of the pot. We also report negative results: none of six recent
@@ -189,7 +189,7 @@ theta-save, -library, -script & \code{.theta}, \code{.hrcz} and \code{.cfr} file
 theta-check & cross-check of theta-postflop against postflop-solver on fixed spots \\
 \bottomrule
 \end{tabularx}
-\caption{Main crates. The test suite has 817 tests, including fixtures recorded from HRC and agreement tests against postflop-solver.}
+\caption{Main crates. The test suite has more than 1,000 tests, including fixtures recorded from HRC and agreement tests against postflop-solver.}
 \label{tab:crates}
 \end{table}
 
@@ -238,18 +238,30 @@ fractions per player and street, raise sizes, donk bets, all-in thresholds, a ca
 Its structure follows postflop-solver: counterfactual values in f32 written into caller buffers, terminal, chance and
 exploitability sums in f64, slice loops that auto-vectorise, a per-thread scratch pool, and a rayon split at every node
 before the river. A showdown sweeps a strength-sorted list of the opponent's hands with sentinels once, giving for each
-hand the reach it beats, ties and loses to; card removal uses 52 per-card sums. Exploitability is computed by best
+hand the reach it beats, ties and loses to; card removal uses 52 per-card sums. These sums and the payoff stay in f64
+until the final value: rounding the win and tie masses to f32 before forming the loss mass loses the result when the
+compatible opponent reach is tiny and nearly balanced (a cancellation also reported for GTOpen's evaluator); keeping f64
+is also 12\pct{} faster per showdown. Fold values accumulate in four banks so that consecutive hands sharing a card do not
+serialise on one per-card sum ($-30$\pct{} per fold), and a traverser's fold and call share one showdown sweep. Together
+these cut K72r's CPU time by 15\pct{} with values unchanged to 0.0014\pct{} of the pot. Exploitability is computed by best
 responses on the same walk (to $\sim10^{-6}$ of the pot of an f64 reference walk, 3--8$\times$ faster).
 
-\paragraph{Memory model.} Regrets and strategy sums take $2\times4$ bytes per (decision, action, hand); with nodes,
-the model is 8 bytes per regret entry plus 730 bytes per node (16-bit: 4 + 510). postflop-solver's K72r benchmark tree
-(Kh7d2c, bets 33/75\pct{} and all-in, 3500 behind a 1000 pot) has 1.58\,M nodes and 550\,M entries: 4.4\,GB of storage,
-about 5.4\,GB resident.
+\paragraph{Memory layout.} Regrets and strategy sums take $2\times4$ bytes per (decision, action, hand). They are not
+per-node vectors: each tree has one regret arena and one strategy-sum arena (an \code{i16}/\code{u16} pair with 16-bit
+storage), sized exactly from the tree's entry count, mapped from the operating system and returned to it when the tree is
+dropped. Rows are handed out in depth-first pre-order, so a subtree is one contiguous region of each arena and a decision's
+two rows share an offset; a row is a slice handle, so every walk and reader is unchanged and results are bit-identical.
+With nodes, the model is 8 bytes per regret entry plus 320 bytes per node (16-bit: 4 + 370). postflop-solver's K72r
+benchmark tree (Kh7d2c, bets 33/75\pct{} and all-in, 3500 behind a 1000 pot) has 1.58\,M nodes and 550\,M entries: 4.4\,GB
+of storage and 4.7\,GB resident, against 5.4\,GB with per-node vectors (the allocator rounded each of about 1.1\,M vectors up
+to its size class). Building the tree now peaks at 275\,MB, since arena pages are touched only when the solve writes them.
 
 \paragraph{Suit isomorphism.} At a turn or river deal, a card whose suit is interchangeable with a lower suit (same board
 ranks in both suits; both ranges symmetric under the swap) is not built: its values are its representative's with the
 hands' suits permuted. All readers, node locks and saves work on the reduced tree; a lock that breaks the symmetry
-expands it. Results equal the full tree's (Table~\ref{tab:iso}).
+expands it. Results equal the full tree's (Table~\ref{tab:iso}). The test compares the board ranks of two suits as sets,
+so paired and trips flops and paired turns keep their symmetries (7c7dAh: 37 turns and 1,476 runouts instead of 49 and
+2,352; 7c7d7h: 25 and 744), and suits made equivalent by the turn card are used on the river.
 
 \begin{table}[t]
 \centering\small
@@ -500,9 +512,10 @@ the tree's nodes and runs whole DCFR iterations per command buffer: regret match
 terminal values (a threadgroup of 64 threads per terminal with per-card prefix sums and a binary search per hand),
 values and updates up per depth, in f32. It supports chip EV with rake, payoff tables and exact bunching (a dense
 matrix--vector product per terminal). Agreement tests compare exploitability or per-player gains, game values and every
-hand's root EV with the CPU kernel. Table~\ref{tab:gpu} shows where it does and does not help. The GPU keeps its own
-regrets, strategy sums and current strategy (12 bytes per entry) plus reaches and values; a small flop needs 2.15\,GB peak on
-the GPU against 0.72\,GB on the CPU. On a loaded machine the GPU also wins plain turns (4.1\,ms vs 7--21\,ms on the CPU),
+hand's root EV with the CPU kernel. Table~\ref{tab:gpu} shows where it does and does not help. The GPU's regret and
+strategy-sum buffers wrap the game's own page-aligned arenas without a copy (decision offsets are arena offsets), with
+results bit-identical to a copied path; with its current strategy, reaches and values, a small flop peaks at 1.03\,GB
+(2.05\,GB with copies). On a loaded machine the GPU also wins plain turns (4.1\,ms vs 7--21\,ms on the CPU),
 but idle it does not. The solver's \code{auto} device therefore uses the GPU only for exact bunching.
 
 \begin{table}[t]
@@ -886,10 +899,10 @@ model assumes fixed blinds and push/fold play, it is opt-in.
 
 theta-check solves the same spots in theta and postflop-solver and requires game values within both exploitabilities and
 compares per-hand EVs. All spots pass (Table~\ref{tab:k72}). On the K72r benchmark both ran in the same process, back to back,
-on a machine under load 16--30, with 11 threads and the release build; theta was 1.46$\times$ faster to the target (0.97 vs 1.22\,s
-per iteration and 230 vs 270 iterations). This comparison is a single run on a loaded machine; postflop-solver's own time on the
-same benchmark was 182.5\,s in an earlier run, so load matters. On an idle machine theta's time on the same tree was 116.5\,s
-(Table~\ref{tab:e2time}). In a quiet window on flop\_small, theta took 0.144--0.152\,s per iteration vs 0.154--0.163\,s on 11 threads
+on an otherwise idle machine, with 11 threads and the release build, after the terminal and memory-layout changes of
+\S\ref{sec:kernel}: theta reached the target in 112.6\,s against 163.9\,s, 1.46$\times$ faster (0.49 vs 0.61\,s per
+iteration and 230 vs 270 iterations). An earlier pair on a machine under load 16--30 gave 224.2\,s against 328.2\,s, the same
+ratio. In a quiet window on flop\_small, theta took 0.144--0.152\,s per iteration vs 0.154--0.163\,s on 11 threads
 and 0.78 vs 0.92\,s on one thread; instruction counts per iteration were 10.0\,G vs 10.9\,G. postflop-solver used less memory
 (flop\_small 1.00\,GB vs 1.35\,GB peak, before theta's node boxing) and fewer iterations on the two-tone flop.
 
@@ -899,17 +912,25 @@ and 0.78 vs 0.92\,s on one thread; instruction counts per iteration were 10.0\,G
 \toprule
 Spot & theta it. / time & postflop-solver it. / time & Value diff. & Per-hand EV diff. (OOP/IP) & Result \\
 \midrule
-K72r (flop\_k72) & 230 / \textbf{224.2\,s} & 270 / 328.2\,s & 0.004\pct & 0.175 / 0.252\pct & pass \\
+K72r (flop\_k72), idle & 230 / \textbf{112.6\,s} & 270 / 163.9\,s & 0.006\pct & 0.183 / 0.323\pct & pass \\
+K72r, loaded & 230 / 224.2\,s & 270 / 328.2\,s & 0.004\pct & 0.175 / 0.252\pct & pass \\
 flop\_twotone Ks7s2h (75\pct, all-in) & 120 / 25.5\,s & 100 / 21.6\,s & 0.005\pct & 0.141 / 0.135\pct & pass \\
 flop\_mono Ks7s2s & 110 / 9.3\,s & 100 / 9.2\,s & 0.006\pct & -- & pass \\
 turn\_srp & 120 / 1.3\,s & 140 / 1.7\,s & -- & 0.549 / 0.170\pct & pass \\
 \bottomrule
 \end{tabular}
-\caption{theta vs postflop-solver to 0.3\pct{} of the pot (pot percentages). No ante. Loaded machine; one run each. Final exploitability
-on K72r: 0.288\pct{} vs 0.277\pct; OOP value 26.084\pct{} vs 26.089\pct{} of the pot. The river\_polar and river\_srp spots also pass, with every
+\caption{theta vs postflop-solver to 0.3\pct{} of the pot (pot percentages). No ante. One run each; rows other than ``idle'' on a
+loaded machine. Final exploitability on K72r (idle): 0.286\pct{} vs 0.277\pct; OOP value 26.083\pct{} vs 26.089\pct{} of the pot. The river\_polar and river\_srp spots also pass, with every
 CFR variant and with pruning (value differences 0.007--0.074\pct).}
 \label{tab:k72}
 \end{table}
+
+\paragraph{An exact oracle.} Because theta-check and theta's own best response share the tree and terminal code with the
+solver, a further test does not: it writes down the payoff matrix of a small polar river game (KK or 65s against QQ, pot
+100, one all-in bet), solves it exactly as a linear program (game value 75; OOP bets KK always and 65s half the time; QQ
+calls half the time), and checks all 12 CFR variants after 3,000 iterations: frequencies within 0.01, per-hand EVs and the
+value within tolerance, and theta's reported value and exploitability equal to the matrix's evaluation of theta's strategy
+within $10^{-3}$ chips.
 
 The same check validated theta's engine on a referee question (\S\ref{sec:octopi}): on AcTc6c with Octopi's 20\bb{} ranges, theta and
 postflop-solver gave the BB a pot share of 24.99\pct{} each and per-class call EVs within 0.008\bb{} on average (0.033\bb{} at most).

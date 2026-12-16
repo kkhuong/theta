@@ -3,7 +3,7 @@
 Paths are relative to `theta/`. "exp" = `results/experiments_2026-12-14.md`.
 
 ## Abstract and introduction
-- 224 s vs 328 s (K72r to 0.3 % pot), same load: `results/engine_2026-12-14.md` (K72r final table: 224.2 s / 328.2 s).
+- 113 s vs 164 s (K72r to 0.3 % pot), back to back, idle machine (2026-12-15 update): `results/pf_vs_psolver_2026-12-15/README.md` and `check_k72r_quiet.txt` (112.6 s / 163.9 s, 230 / 270 iterations, 0.286 / 0.277 %, OOP 26.083 / 26.089 %, value diff 0.006 %, per-hand 0.183 / 0.323 %). Earlier loaded pair 224.2 s / 328.2 s: `results/engine_2026-12-14.md`.
 - O(52n) chip EV, O(100n) ICM three-way evaluators: `crates/theta-multiway/README.md` ("Showdown with three-way card removal").
 - 1.45-3x fewer deals with runouts: `results/mc_cache_2026-12-14.md` (3x push/fold; 1.9x / 1.45x 8-max).
 - 2.4-7.3 % → 0.04-0.11 % of pot (safe re-solving): `results/play_2026-12-14.md`, `results/play_2026-12-14/safe_resolving.txt`.
@@ -11,7 +11,7 @@ Paths are relative to `theta/`. "exp" = `results/experiments_2026-12-14.md`.
 - GPU 4.7-8.3x with exact bunching: `results/finish_2026-12-14.md` §1.
 
 ## System overview (§3)
-- 817 tests: `README.md` (status).
+- "more than 1,000 tests": full suites of 2026-12-15 (1,073 on main 22e399b, 1,079 on the arena branch, 1,084 on the models branch): `results/layout_2026-12-15/README.md`, `results/models_raise_2026-12-15/README.md`.
 - Estimate accuracy: heads-up memory ~2 %: `results/engine_2026-12-14.md` (estimate paragraph); multiway CPU ±30 %: `crates/theta-multiway/README.md` ("Estimate before solving").
 - Memory limit default half of free memory: `README.md` ("Speed and memory").
 - `.theta` sizes 280.7 / 119.4 / 39.1 MB, 149,929 nodes; round trip exact: `docs/reference/solver.md` ("theta's save format").
@@ -24,7 +24,11 @@ Paths are relative to `theta/`. "exp" = `results/experiments_2026-12-14.md`.
 ## §4.1 Heads-up kernel
 - DCFR alpha 1.5, negative x 0.5, gamma 2 (strategy sum ((t-1)/t)^2): `crates/theta-postflop/README.md` ("The fast DCFR").
 - exploitability_fast within ~1e-6 pot, 3-8x faster: same README.
-- Memory model 8 B/entry + 730 B/node (16-bit 4 + 510); K72r 1.58 M nodes, 550 M entries, 4.4 GB, ~5.4 GB: same README ("Memory", "Estimating before solving").
+- Memory model 8 B/entry + 320 B/node (16-bit 4 + 370) after the arena layout; K72r 1.58 M nodes, 550 M entries, 4.4 GB storage; 4.7 GB resident vs 5.4 GB with per-node vectors (4,507 vs 5,177 MiB), ~1.1 M vectors rounded by the allocator, tree build peak 275 MB: `results/layout_2026-12-15/README.md`, commit 1008ce2 (estimate recalibration), `results/pf_perf_2026-12-15/README.md` (memory breakdown).
+- Terminal changes: f64 showdown to the final value, 12 % faster per showdown; four fold banks −30 % per fold; shared fold/call sweep; K72r CPU −15 %; values within 0.0014 % pot: `results/pf_perf_2026-12-15/README.md`. GTOpen's cancellation report: github.com/MatthewPDingle/GTOpen PR #219.
+- Paired / trips isomorphism counts (7c7dAh 37 / 1,476; 7c7d7h 25 / 744; full 49 / 2,352), turn-created symmetries: `crates/theta-postflop/tests/iso_paired.rs`, `results/pf_perf_2026-12-15/README.md`.
+- GPU on the game's arenas, bit-identical, small flop 1.03 vs 2.05 GB: commits 33add89 and 1008ce2, `results/layout_2026-12-15/README.md`.
+- LP oracle (KK/65s vs QQ, value 75, 12 variants, 3,000 iterations, 0.01, 1e-3 chips): `crates/theta-postflop/tests/oracle.rs`, `results/pf_perf_2026-12-15/README.md`.
 - Table 2 (isomorphism): `results/engine2_2026-12-14.md` §1 (all values).
 - flop_small peak 1.23 → 0.67 GB with 16-bit: `results/engine_2026-12-14.md` item 10.
 - Stochastic rounding: 150 iterations, 0.05 %, 0.13 % at 600, 0.0101 vs 0.0093 at 800, +30 % time, ~500 iterations (sums only), 2 % pot realize solves, recommended below ~0.1 %: `results/stochastic_rounding_2026-12-14/README.md`. Figure 2 data: `results/stochastic_rounding_2026-12-14/turn_srp_800.tsv`.
