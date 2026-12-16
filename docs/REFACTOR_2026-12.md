@@ -61,6 +61,12 @@ net"):
 
 ## Status
 
+- **Phase 5 (one GUI): done** (2026-12-16, alongside phases 1-4). Classic, Studio, Lab and the first postflop page
+  were inventoried function by function (`results/gui_merge_2026-12-16/inventory.md`: 42 in the app, 147 ported, 27
+  obsolete with reasons), the missing ones ported into the app, and the old views deleted with their assets (about
+  25,000 lines); their addresses redirect to the app. Gates: a jsdom smoke run of every page and dialog
+  (`results/gui_merge_2026-12-16/smoke/`) and golden cases for every API call shape the GUI makes
+  (`gui_nash_session`, `gui_load_session`, `gui_misc_args`).
 - **Phase 0 (safety net): done** (2026-12-16). Baseline, checklist and soak numbers:
   [results/refactor_baseline_2026-12-16/](../results/refactor_baseline_2026-12-16/README.md).
 

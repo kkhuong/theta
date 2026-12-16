@@ -313,3 +313,28 @@ Counts are at the end.
 | obsolete (with reason) | 27 |
 
 (Rows that are partly in the app are counted as missing: the missing part is ported. The 4 rows of section 13 are server routes, not features.)
+
+## Status after the port (2026-12-16)
+
+The tables above are the state before porting (the gate). After the five work streams:
+
+- **Ported:** every `missing` row, by its stream (W1 `preflop.js`, `solve.js`, `nodecmds.js`, `pftree.js`,
+  `boardview.js`, `rangeviewer.js`; W2 `handtools.js` and the Hand menu's modules; W3 `spotform.js`, `spot.js`,
+  `cash.js`, `treeform.js`, `mttstacks.js`, `structpick.js`, `boardtext.js`, `postflop.js`; W4 `tools.js`, `icm.js`,
+  `bubble.js`, `equitytool.js`, `structures.js`, `libmanager.js`, `apiconsole.js`, `editor.js`; W5 `main.js`,
+  `files.js`, `filebrowser.js`, `library.js`, `importer.js`, `tracker.js`, `myhands.js`, `help.js`,
+  `settingsdialog.js`, `about.js`, `update.js`), with these differences:
+  - **Viewer saves (.hrcv) after the flop:** a viewer save keeps no strategies past its first street (neither the
+    view nor `json_export` returns them); the board view says to open the complete save.
+  - **KO bounty in My hands:** `my_hands` has no bounty argument (an API change, not made here); Import's Quick
+    analyze takes the bounty through `review_hands`.
+  - **Add or replace action / Create postflop calculation:** the branch's tree is "as the hand", push/fold or the
+    nash `tree` / `postflop` JSON, and the calculation's postflop betting "as the hand" or one size a street, instead
+    of Classic's embedded betting wizard page.
+  - **Leaving with unsaved results:** the page asks before leaving or closing while a solve runs, and before a new
+    solve replaces an unsaved full tree; it does not track "unsaved" after a solve ends.
+  - **Classic's Ctrl+H chords** became Alt+Shift+A / B / E (Ctrl+H is the browser's history).
+- **Obsolete:** the 27 rows marked so above.
+- **Removed:** `web/index.html`, `web/js/` (Classic), `web/studio/`, `web/lab/`, `web/postflop/` and Classic's five
+  stylesheets: 100 files, 25,156 lines. `/`, `/index.html`, `/?classic`, `/studio/…`, `/lab/…` and `/postflop/…`
+  redirect to the app.

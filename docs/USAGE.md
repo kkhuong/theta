@@ -803,10 +803,13 @@ those systems (or CI).
 
 ### The GUI
 
-Start `theta-server` and open http://127.0.0.1:8787/: it opens the **theta app** (`/app/`). The top bar has
-the pages (Preflop, Postflop, Ranges), the shortcut list (`?`), the theme (system, light, dark: `T`) and
-"Other views" (Classic, Studio, Lab; your choice is remembered in this browser, `/?classic` forces Classic).
-Everything runs in the server on your machine; files are read and written in its folder (`--root`).
+Start `theta-server` and open http://127.0.0.1:8787/: it opens the **theta app** (`/app/`), theta's one GUI. The
+top bar has the pages (Preflop `P`, Postflop `F`, Ranges `R`, Play `G`, My hands `M`, Models `O`, Tools `K`,
+Files `D`, Import `I`), the shortcut list (`?`), the ⋯ menu (Settings `⌘/Ctrl+,`, Help, Check for updates, About)
+and the theme (system, light, dark: `T`). Everything runs in the server on your machine; files are read and
+written in its folder (`--root`). (The older interfaces, Classic, Studio, Lab and the first postflop page, were
+merged into the app on 2026-12-16; their addresses, `/?classic`, `/studio/`, `/lab/`, `/postflop/`, open the
+matching page of the app.)
 
 **Preflop** (`P`). Left: the spot. Pick a preset (final table, money bubble, satellite bubble, PKO late reg; cash:
 Washington 1-3, 3-5-10) or enter players, stacks in bb by seat, small blind, ante and who posts it (BB ante:
@@ -827,7 +830,54 @@ is big. While it runs: progress, elapsed and remaining time, Stop (`Esc`). Then:
 - on the right: node locking (Set a frequency: the hands with the largest EV gain take the action first, the last
   in part; Edit a range: paint the hands that take an action in the range editor; Unlock all), the ranges of the
   players who have acted (Edit opens one in the range editor), each player's equity before the hand and EV, and
-  after a lock the change. Locks work on push/fold solves; full trees are locked in the classic interface.
+  after a lock the change. Locks work on push/fold and full (Monte Carlo) trees alike.
+
+More on Preflop:
+- **The spot form** keeps the usual fields in view and the rest in folding sections: a name; up to 10 seats with ⋯
+  per seat (duplicate, delete, move up / down / to a seat), Add player, Button ← →, Clear stacks, a chips column and
+  a summary line; **From a hand history…** (paste a hand: stacks, blinds, antes, straddle and bounties are filled);
+  BB ante "blind first"; straddle (single, double, button); dead small blind; moving button. FGS: players left is the
+  table, the depth comes from the rules in Settings (shown in words), or set it by hand with the 3-way depth and
+  "blinds go up at depth N". A satellite can be valued by FGS. **Structure ▾**: pick a built-in or saved structure,
+  load one from a file (HRC JSON, SharkScope), save the payouts as a structure, a typical curve, clear. PKO: the share
+  paid at once and the paid (KO-P$) column. **MTT stacks** (ICM with players left): from the field average or typed
+  / pasted in bb, Generate… (total, players, average, randomize, shape), the server's summary and a distribution
+  chart. **Engine**: Monte Carlo or enumerated for either tree, samples, stop at a CI, iterations, play after the flop
+  and its bet size. **Betting tree** (full trees and cash): quick, HRC simple (open / 3-bet / 4-bet / 5-bet sizes,
+  flats per raise, all-in threshold, SB complete), HRC advanced by position, or a script with its settings; postflop
+  off / simple / advanced (per street, donk bets, final betting round); abstraction (buckets per street, or by hand
+  class); what a player who may check is offered; players per pot; HRC's settings files (load, save, reset) and all
+  settings as JSON; **Preview tree** (the actions, counts per street, the memory per street against free memory).
+  Every size is checked as you type. Cash adds one stack for every seat, a third blind, a button straddle, bet steps,
+  smallest bet and the engine. "?" beside a section opens its Help topic. Opening a `.json` setup fills the form
+  (a push/fold one also solves at once).
+- **Solving**: the progress shows the confidence interval (CI) of a full tree; afterwards a line gives the
+  iterations and largest exploitability, or samples, CI and whether it stopped early. **Run options…**: more samples
+  (+2M / +10M / +50M or any) to a CI target, reset strategies or regret, the sampling algorithm; on push/fold
+  continue, reset or start over with fictitious play or CFR+, iterations and seed. A full tree refreshes on screen
+  while it samples; a few seconds in, a long solve shows when it will end and lets you stop at a smaller sample
+  count. Starting a new solve over an unsaved full tree asks first. `⌘/Ctrl+S` saves, `⌘/Ctrl+Shift+S` saves as,
+  `⌘/Ctrl+O` opens.
+- **The browser**: Grid / **Tree** (the decision tree with amount, player, range text and a strategy column: off,
+  range, EVs, EVs vs best, all actions, continuation; arrows, Enter steps in); a ▾ on each past step of the line takes
+  another action there; the unit of a tournament (prize money, table equity %, regular prizes %; the default in
+  Settings); grid displays EV vs fold, EV vs best other action and Continuation, and "vs best" in the hand panel.
+- **Node menu** (right-click a cell, an action, a line step or a tree row; Shift+F10): copy range `⌘C`, paste range
+  `⌘V`, copy / paste strategy `⇧⌘C` / `⇧⌘V`, edit range `Alt+E` (lock it or not), lock / unlock as played
+  `Alt+L`, set strategy, frequency lock (target % or an edge), best response `Alt+B`, prune `⌘D`, prune children
+  `⇧⌘D`, reset strategies / regret, and the Hand tools of the decision.
+- **Postflop decisions of a full tree** are shown on a board you type or pick: each class averages its combos by how
+  often they get there, with a per-combo table and class / suit filters; locks there take the board.
+- **Side panel**: the players (exploitability, stack details, seat chance in a satellite; click a seat to go to its
+  decision), the table (stacks, bets, pot, the line by street), the hand's settings and **Compared with chip EV**
+  (the same spot under chip EV: two grids and the differences).
+- **Hand ▾** (Preflop's spot header): Save (viewer `.hrcv`, setup `.json`, download to this computer, rename);
+  Export (copy as CSV, the grid as PNG / HRC HTML / CSV, the range, every strategy as a zip, a flop to Pio, self-play
+  hand histories); Analyse (quick graph of EV by hand, the four node plots: hot/cold equity, range vs players, range
+  vs hands, range vs best response; line EV sampling with HRC's stats; bunching; bubble factors); Postflop (create a
+  postflop calculation from a flop or later street, change the abstraction, add postflop strategy data); Tree (add or
+  replace an action `Alt+Shift+A`, solve the selected branch); the hand's history. An item that does not apply is
+  greyed with the reason.
 
 **Open and Save** (Preflop and Postflop, buttons in the spot header). Save writes theta's own format (`.theta`) by
 default: the dialog offers the other format of the page (HRC's `.hrcz` for a preflop hand, Pio's `.cfr` for a
@@ -837,9 +887,37 @@ push/fold (enumerated) preflop solve is saved as its setup (`.json`), which solv
 `.theta`, `.hrcz`, `.hrcv` (HRC's viewer save) and `.cfr`, and a recent file from the list: a preflop hand opens on
 Preflop and a postflop tree on Postflop, whichever page you opened it from (a multiway `.theta` is refused with a
 pointer to `postflop_load_multiway`). The start page lists the recent files under Continue. The format and precision
-you chose are remembered in this browser. Classic and Studio save `.theta` by default too (Classic: "theta Save",
-"theta Strategies (16-bit)", HRC's "Complete Save" / "Viewer Save" / "Hand Config"; Studio: a name ending in `.hrcz`
-writes HRC's format) and open `.theta` everywhere they open `.hrcz`.
+you chose are remembered in this browser. Both dialogs browse the theta folder (Up, New folder, Upload from this
+computer, all files or only openable ones); Save asks before replacing a file and can also download a copy.
+
+**Files** (`D`): every file in the theta folder, newest first, with search and kinds (solved hands, spots, postflop,
+hand histories, other); Open goes to the right page, Download saves a copy on this computer, Import sends a hand
+history to the Import page, and files dropped on the page are uploaded.
+
+**Import** (`I`): hand-history files (several at once, from this computer or the theta folder) or pasted text, or
+the rows a tracker database returned (Import from tracker: the SQL for a filter, the `theta-tracker` command, then
+paste or load the rows). The tournaments and their hands (sort, filters: text, position, result, max bb, push/fold
+only), the import log, Show history (`H`). **Quick analyze** (`Alt+A`) checks the hero's push-or-fold decisions
+against Nash ranges (`review_hands`: prizes, KO bounty, warning and mistake thresholds, max effective bb, strict
+all-in): a verdict per hand, EQDiff, the Nash range grid. **Open in Preflop** (`Alt+O`, Enter) fills the spot form
+with the hand. My hands also takes several files and files of the theta folder, and opens a preflop decision in
+Preflop ("Solve in Preflop").
+
+**Tools** (`K`): **ICM** (stacks, payouts, a structure or a typical curve, satellites with seats and seat value;
+equities, bubble factors, what each bust is worth to a player "folding into a seat"; "Use my tournament spot"),
+**Bubble factors** (stacks, blinds, ICM or multi-table ICM, KO / PKO, dead SB, moving button, or a saved hand; the
+grid of bubble factors or risk premiums, copy as CSV / JSON, export to a file), **Equity** (two or three ranges,
+win / tie / lose, three-way finishing orders, the hero's equity by hand, copy report), **Structures** (built-in, and a
+custom library to edit, organise, import and export: `theta-structures.json` or the file in Settings) and the **API
+console** (any operation with JSON arguments, `⌘/Ctrl+Enter`).
+
+**Settings** (`⌘/Ctrl+,`): threads, how often a full tree's working file is written, the unit of tournament EVs,
+ask before leaving while a solve runs, FGS depth rules (HRC's by default), the saved-ranges and structures library
+files, and the tracker database. **Help** (`#/help`) explains the concepts (chip EV, ICM, FGS, satellites,
+bubbles, bounties, engines, Monte Carlo, exploits, abstraction, Pio, EVs, rake, caps, review) and lists the keys.
+**About** shows the version, the compatibility mode, the server and its memory. The update line says when a newer
+theta is released (Check for updates, Update now, Build and restart). In the desktop app, closing the window while a
+solve runs asks first, and downloads go to the Downloads folder.
 
 **Postflop** (`F`). Build the spot: board (click cards, type "Kh7d2c", or Random flop), pot and effective stack in bb,
 OOP and IP ranges (click the mini grid to edit, Paste HRC/Pio/GTO Wizard text, or From preflop: a player's range
@@ -925,6 +1003,11 @@ GTO Wizard saved tree (file in the theta folder, line, player) or from a solved 
 Wizard text; save to and load from `theta-ranges.json` (folders with "/", search); undo/redo (`⌘/Ctrl+Z`,
 `⇧⌘/Ctrl+Shift+Z`); compare with a second range (right-click a saved range, or paste one): both, only this, only the
 other. A link `#/ranges?range=<text>` opens a range. The same editor opens wherever a range is an input.
+Shift-click paints a hand and every better hand of its kind. The top-% fill is exact ("from the top") or grows /
+shrinks the range; given EVs (a lock's editor), it ranks by EV and adds Filter by edge (`⌘/Ctrl+E`) and an EV view
+of the grid. Range warnings show under the text. **Manage…** (`⌘/Ctrl+B` to the library) edits the saved-ranges
+library: new category, rename (`F2`), delete, copy / cut / paste, move, import and export HRC range files, another
+library file.
 
 ### HTTP and MCP
 

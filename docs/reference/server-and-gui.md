@@ -13,7 +13,7 @@
 unless `--root DIR` names another (`--workspace` is the old name of the option). It is created
 when the server starts, with `work` in it (hands not saved yet, uploads, exports on their way to
 the browser) and `tmp` (the process's temporary directory: `TMPDIR`, also for the programs it
-starts). The file dialogs of every interface start in the root and cannot leave it; a request
+starts). The GUI's file dialogs start in the root and cannot leave it; a request
 that names a file elsewhere is refused, in the operations (`/api/<operation>`, `/api/jobs`, MCP),
 the live sessions and `/api/fs` (403 there): the arguments `path`, `save`, `save_viewer`,
 `output`, `file`, `to`, `save_to`, `library` and `work`, at any depth (except `"builtin"` and a
@@ -143,7 +143,7 @@ lines only). Without `nodes` nothing changes: the whole tree, as always. On the 
 decision; without them they print the whole tree. On the 3-player hand with postflop play of 148,033
 decisions used to measure it, a look at the hand with detail is 87 MB and 5.6 s on the server
 whole, 0.27 MB and 0.08 s for what a tree with a few open rows shows, 4 KB and 0.02 s for the
-summary alone. The GUI asks for what is on screen (`web/js/visible.js`). Checked by
+summary alone. The GUI asks for what is on screen (`nodes` in `app/js/solve.js`). Checked by
 `crates/theta-api/src/nash/selection_tests.rs` (random selections on Monte Carlo hands with and
 without postflop play, a postflop calculation on a later card, the enumerated engine; `nash` and
 `load` with and without detail, full and a display unit: every node equal to the whole result's,
@@ -178,7 +178,7 @@ elsewhere is answered 403):
 | `POST /api/fs/remove` `{"path"}` | deletes a file inside `work`; 403 anywhere else |
 
 `GET /api/server` reports the server process: `version`, `compat` (`"fixed"` or `"hrc"`, the
-compatibility mode; Help > About shows it), `pid`, `cores`, `memory`
+compatibility mode; the app's About shows it), `pid`, `cores`, `memory`
 (`process`, `total`, `available` in bytes, null where the system does not tell; Linux, macOS,
 FreeBSD and Windows do) and `live` (`count` and `bytes` of the live sessions, whose trees are part of
 `memory.process`, and the limits `max_sessions` and `idle_seconds`). The GUI's memory monitor
@@ -195,253 +195,57 @@ pointed at the server by DNS rebinding. And requests that change something are r
 browser sends them from another site (`Origin`). A server bound to `0.0.0.0` has no address of
 its own: name the ones it is reached by with `--allow-host`. Each connection has its own thread.
 
-Four interfaces share the server. The **theta app** (`/app/`, files in `crates/theta-server/web/app/`) is the
-default since 2026-12-14 (`js/ui-choice.js` sends `/` there unless the browser chose another one under
-`pie.ui`): a preflop study page (Studio's forms and live sessions: `studio/js/spot.js`, `cash.js`, `solve.js`,
-`results.js`), a postflop study page (`postflop_solve` as a job, `postflop_node` with `hands`, `postflop_lock`,
-`postflop_close`; the tree's memory is read without building it from the error of `postflop_solve` with a tiny
-`memory_mb`) and the range editor (`gtow_range`, `range` with `fill`, `saved_ranges` on `theta-ranges.json`). Its
-modules: `main.js` (shell, router, keys), `ui.js` (DOM helpers, formats, dialog, jobs), `range.js` (classes and
-the 1326 combos in theta's order, texts), `actions.js` (the fixed action colours), `rangeviewer.js` (the grid
-component), `editor.js`, `preflop.js`, `postflop.js`, `home.js`; styles in `app.css` (tokens for both themes).
-Design: [GUI.md](../GUI.md). **theta Studio** (`/studio/`, files in
-`crates/theta-server/web/studio/`) is the earlier default: a smaller interface for a tournament and live
-cash player who knows GTO Wizard. Its pages are a tournament spot (stacks in big blinds by seat,
-blinds and BB ante, players left and payouts; ICM, FGS with auto depth, satellite seats valued by
-ICM or FGS, PKO, KO and mystery bounties; push or fold or a Monte Carlo full hand; presets for a
-final table, the money bubble, a satellite bubble and PKO late registration), the results (an
-action line of the hand to walk the decisions, the 13x13 grid with a bar per action, the action
-summary with frequencies, combos and EV, hand details on hover, every player's range at the
-decision, a side-by-side comparison with chip EV, per-board strategies after the flop, the
-Pio export), a cash game (chip EV with rake, Washington 1-3 and 3-5-10 presets, the bet caps when
-the nash schema has them), ICM and satellites (seat chances, bubble factors and risk premiums,
-what a bust-out elsewhere is worth), hand review (import and Quick Analyze with a verdict per
-hand), ranges and equity (two or three ranges, saved ranges), open and save, and short
-explanations on demand. Calculations run in the server's live sessions; the results page asks
-for the decisions on the line only (`nodes`). **theta Lab** (`/lab/`, files in
-`crates/theta-server/web/lab/`) is the same functions in a dark study-site layout: a sidebar of
-sections, and a solution viewer with the decisions of the hand as chips along the top, the action
-totals (share, combos, a button that copies the action's range) over a 13x13 matrix whose cells
-are split left to right in the action colours (fold blue, check and call green, raises salmon to
-dark red by size, all-in purple), Strategy, EV, Ranges and chip EV tabs, the table with the seats,
-their bets and the pot, action buttons that follow a line, and the hand details card. Its forms
-and tools are Studio's modules restyled by `lab.css`; the forms are shared with Studio.
-
-**Dynamic sizing** (Lab, `web/lab/js/dynamic.js`). From a decision on the flop of a solved hand, or
-from a preflop line that ends in a call, "Dynamic sizing" solves that flop as a postflop
-calculation (`subtree`: the line's preflop actions, each player's range at the end of preflop, the
-board) twice. First with many candidate sizes per street and kind (flop, turn and river bets and
-raises, in percent of the pot), as a background job. Then each size is valued: on the flop, whose
-decisions come back per hand with the EV of every action, by the EV the hands that use it would
-lose without it (each set of the sizes to keep is tried, the cheapest kept); on the turn and river,
-which come back as overall frequencies, by how often it is used and how far it is from the nearest
-kept size. Decisions count by how often sampling reached them. The second solve keeps the best 1, 2
-or 3 sizes of each kind and opens in the viewer, with a panel of what was kept, how often each size
-was used, the estimated cost on the flop and each player's EV against the solve with every size.
-The sizes are chosen per flop and per street and kind, not per decision, and the first solve needs
-the memory of the tree with every candidate size.
-
-**Memory and time** (Lab). Before a full-hand solve (and the first solve of dynamic sizing) the
-tree's memory is estimated (`estimate_only`) and compared with the machine's (`/api/server`).
-Above 70% of it Lab asks whether to run anyway, saying what to expect: the solver reads its whole
-tree in random order, so a tree larger than the memory spends most of its time waiting for swap.
-The solution on screen stays until the answer. A few seconds into the sampling, when the tree is
-built and the speed is known, a solve that has more than about 25 s left shows the time for its
-samples and for fewer (with the clock time it would end); the sampling goes on while the dialog is
-open, and choosing fewer stops it there (`stopAt` in `studio/js/solve.js`). The hooks are
-`setMemoryGuard` and `setPlanner`; Studio sets neither.
-
-**Opening a saved hand** (Lab and Studio). A whole-hand `.hrcz` opens at once, whatever its size:
-it is shown from the file, the decisions on screen read one by one through its index (`load` with
-`"lazy": true` and `nodes`, `crates/theta-api/src/nash/lazy.rs`; the same nodes, EVs, ranges and
-board exports as loading it whole, which `lazy_load_equals_load` checks). The whole hand is read
-into memory (a live session, as long as the file takes to read) only when it is sampled further
-with Continue; Stop during that read goes back to the file. A postflop calculation, and a file
-with the older `index.dat`, are loaded whole as before. Everything
-else of HRC is in the **classic interface** (`/`). Each has buttons that switch to the others; the
-choice is kept per browser
-(`theta.ui` in localStorage, read by `web/js/ui-choice.js` before the classic page starts; `/?classic`
-chooses the classic one, and a link with a hash stays there). A path ending in `/` is served its
+One interface uses the server: the **theta app** (`/app/`, files in `crates/theta-server/web/app/`). `/` sends
+the browser there (302). The older interfaces (Classic, the HRC-style application that was at `/`, Studio at
+`/studio/`, Lab at `/lab/` and the first postflop page at `/postflop/`) were merged into it and removed on
+2026-12-16 (refactor phase 5; the function-by-function inventory is
+`results/gui_merge_2026-12-16/inventory.md`). Their addresses send the browser to the matching page of the app:
+`/studio/…` to `#/preflop`, `/postflop/…` to `#/postflop`, `/lab/…`, `/index.html` and `/?classic` to the start
+page; a link's `#page` comes along (Classic's `#ranges` opens the range editor). A path ending in `/` is served its
 directory's `index.html`.
 
-GUI (the classic interface): open the address in a browser. It is an application of its own, laid out for the web
-rather than a copy of HRC's windows: a workspace of tabs (home, hands, hand setups, import
-results, tools, plots) under the menus File, Hand, Tools and Help, a toolbar, and a status
-line. `docs/gui-checklist.md` goes through HRC's interface function by function (185 rows:
-179 done, 5 partial, 1 not applicable) and says for each where it is here.
+The app's pages (hash routes; keys in brackets): Start (`#/`), Preflop (`#/preflop`, P), Postflop (`#/postflop`,
+F), Ranges (`#/ranges`, R), Play (`#/play`, G), My hands (`#/hands`, M), Models (`#/models`, O), Tools
+(`#/tools`, K), Files (`#/files`, D), Import (`#/import`, I) and Help (`#/help`). How to use them:
+[USAGE.md §14](../USAGE.md#14-gui-http-api-and-mcp-server); design and screens: [GUI.md](../GUI.md).
 
-- **Menus and keys**: File is new / open / import / save / recent / close. Hand follows HRC's
-  menu of a Monte Carlo hand (run; bubble factors, node details, self-play histories; exports;
-  rename and duplicate; postflop calculation and abstraction; solve a branch, add an action;
-  start a new calculation; board and display unit), with entries disabled when they do not
-  apply; on an import tab it is HRC's menu of an import result (Open Hand, Show History, Quick
-  Analyze). The context menu of an action has HRC's order too. HRC's keys are kept where a
-  browser lets a page have them (Alt+M, Alt+N, Ctrl+O and a few more stand in for Ctrl+W
-  chords, Ctrl+L and Ctrl+Shift+A). Help > Keyboard Shortcuts (F1) lists every key; the list is
-  generated from the commands and from the key tables of the parts of the page.
-- **Home**: start a Monte Carlo or enumerated hand, load or view a saved one, start from a save
-  file, import hand histories or the rows of a tracker database; open hands, recent files,
-  tools, help.
-- **Hand setup**: the pages Basic Hand Data (stacks, blinds, equity model with structures,
-  bounties, rake and FGS depth, fill from a hand history), MTT Stacks (typed, pasted or
-  generated, with summary and chart) and Betting Setup (push or fold, simple, advanced or
-  scripted preflop betting, postflop betting, abstraction; every sizing is checked while it is
-  typed; preview of the tree with its statistics, the memory the run will need (the tree as
-  this program holds it plus the lookup tables it loads) against the memory the server's machine
-  has free, and HRC's own estimate of the tree as a reference line).
-- **Hand**: the decision tree with HRC's Action / Amt [BB] / Player / Range columns, the
-  strategy table and 13x13 grid of the selected decision (per combo on a chosen board after
-  the flop), and the tabs Players, Table, Hand Settings, Quick Graph and Hand History. These
-  are dockable views: tree left, decision right, the others below, until a view is moved to
-  another of the three areas (its tab's menu, dragging the tab, or the Window menu), hidden
-  (Window > Show View brings it back) or resized with the splitters between the areas, which
-  also take the arrow keys. The layout is kept per browser; Window > Reset Layout restores it.
-  The status line shows the selected range as text and what there is to say about the selected
-  node. Run Nash Calculation runs as a job with a progress bar, HRC's status line and Cancel,
-  which keeps what was sampled; every run refreshes the hand every few seconds (towards a CI
-  target once a minute), and an enumerated run can continue the one before. Sampling a selected
-  subtree asks first when the line is rarely reached.
-- **Range view and node commands**: the grid shows the selected range, EVs against folding or
-  against the best other action, all actions as bars or pies, or the continuation, with the
-  hands removed earlier greyed and HRC's details of a hand as tooltip; the tree has a small
-  grid per row and an info popup. The context menu of an action (also the toolbar of the range
-  view and HRC's keys) copies and pastes ranges and strategies, opens the range editor (painting
-  with weights, percent field and slider, filter by edge, saved ranges with their library),
-  locks and unlocks, sets frequency locks and best responses, prunes, resets, adds or replaces
-  an action, draws the four node plots and exports the grid as PNG, HTML or CSV.
-- **Hand menu**: Node Details (Line EV Sampling, Bunching), Show Bubble Factors with its
-  exports, Export Range, Export Strategies, Export Selected Node to Pio, Generate Self-Play
-  Histories, Create Postflop Calculation (a wizard tab), Change Postflop Abstraction, Add
-  Postflop Strategy Data, Solve Selected Branch, Add or Replace Action. A hand opened with View
-  Hand offers what a viewer save can give (Hand > Viewer Mode says what).
-- **Files**: Save, Save As (complete save, viewer save, hand config), Rename, Duplicate. A
-  Monte Carlo hand is kept in memory by the server as a live session and written to a working
-  `.hrcz` in the server's work directory now and then (Preferences > General Performance,
-  "Write the working file every", default 5 minutes); the user's file changes only on Save. A browser on another machine can upload a file in the Open
-  dialog and download the hand's file.
-- **Import and Quick Analyze** (File > Import): hand-history files, picked on the server's
-  machine or sent up from the browser, become a tab with the tournaments, the hands (sortable,
-  with filters) and the import log; a hand opens in the hand setup (and keeps its history as
-  the hand's Hand History page) or shows its original text. Quick Analyze reviews the hero's
-  push-or-fold decisions of a tournament against Nash ranges: Diff% and a mark per hand, and
-  for the selected hand the decision, the Nash range and the EQDiff of every hand class.
-  "Import from Tracker Database" builds HRC's query for a filter and the `theta-tracker` command
-  for it, and imports what the database returned (rows as JSON); the page itself cannot
-  connect to a database.
-- **Tools**: Range Equity with two or three ranges, ICM Calculator, Bubble Factors for stacks
-  and a prize structure without a hand; Structure Manager (built-in structures, and a custom
-  library to edit, organise, import and export: `pie-structures.json` in the workspace
-  directory, in HRC's format), Saved Ranges (the same for `pie-ranges.json`) and the range
-  editor without a hand; Preferences; and a console that runs any operation with JSON
-  arguments.
-- **Preferences** (Tools > Preferences, Ctrl+,): General Performance (worker threads, only one
-  sampling job at a time), Future Game Sim. (depth rules), Display (theme, the info popup of
-  the tree, equity display, the question before leaving the page), Colors, Calculation
-  Defaults (default hand config), Directories (where dialogs start, the two library files)
-  and Tracker Database. Equity Display is the unit of every hand's equities and EVs (table
-  equity or regular prizes; a hand can also switch to the base unit). The colours reach every
-  grid: fold, check, call, all-in, eight bets and the unfilled part of a cell, the EV
-  colormap of the EV modes, the font colours. Preferences are kept in the browser
-  (localStorage), not on the server.
-- **Help**: HRC's links (changelog, documentation, Discord, support; they open
-  holdemresources.net in a new browser tab), Keyboard Shortcuts and About. The status line
-  shows the memory of the server process and what its machine has free.
+Its modules (plain ES modules, no build step, nothing from the network):
 
-The open tabs and hands come back after a reload. A Monte Carlo hand is read from the server's
-live session if it still has it, and otherwise (a restart of the server, an expired session)
-from its working file, once, with a word in the status line (or from the hand's own file, or
-built from its settings, if there is no working file yet). An enumerated hand has no file for its results: the server keeps its solver in
-memory as a live session (`/api/live`), on which a run goes on in one piece (a refresh of the
-views reads the hand between two iterations, nothing is repeated), a node command is one step
-and "Continue" adds iterations. The page keeps the hand's session besides (the first run and
-every step since): after a reload the hand is read from the live session if the server still
-has it, and otherwise, after a restart of the server or once the live session has expired, the
-session is calculated again, once, which repeats exactly and takes as long as the calculation
-took. The browser asks before the page is left only while a
-calculation runs or a hand has calculated results that are not saved.
+| Module | What |
+|---|---|
+| `main.js` | shell (top bar, ⋯ menu, update line, restart note), router, global keys, leave and desktop-close guards |
+| `ui.js`, `menu.js`, `settings.js`, `api.js` | DOM helpers, formats, dialog, jobs; popup menus; the settings (this browser); the HTTP API (operations, jobs, live sessions, files, update) |
+| `range.js`, `actions.js`, `rangeviewer.js`, `sidebyside.js`, `trainer.js` | hand classes and combos; the fixed action colours; the grid component (modes, EV heat, combos, copy); side by side; the quiz |
+| `preflop.js`, `spotform.js`, `spot.js`, `cash.js`, `treeform.js`, `mttstacks.js`, `structpick.js` | the Preflop page; its spot form; the nash arguments of a tournament / cash spot; the betting tree; MTT stacks; structures in the form |
+| `solve.js`, `hand.js`, `handdata.js`, `nodecmds.js`, `pftree.js`, `boardview.js` | preflop solving on live sessions (run options, continue, locks, compare with chip EV); the hand model; actions and ranges of a view; node commands and the node menu; the decision tree view; postflop decisions of a full tree on a board |
+| `handtools.js`, `handkit.js`, `exports.js`, `plots.js`, `linechart.js`, `gridpng.js`, `samplers.js`, `postflopcalc.js`, `branches.js` | the Hand ▾ menu: saves, exports, plots, line EV sampling and bunching, postflop calculations, branches |
+| `postflop.js`, `boardtext.js`, `study.js`, `exploit.js`, `report.js`, `turncards.js` | the Postflop page; board shorthand; study tabs; exploit tools; flop reports; turn cards |
+| `editor.js`, `libmanager.js` | the range editor; the saved-ranges and structures library manager (`library_edit`) |
+| `tools.js`, `icm.js`, `bubble.js`, `equitytool.js`, `structures.js`, `apiconsole.js`, `heat.js`, `ask.js` | the Tools page: ICM, bubble factors, range equity, structures, API console; heat scales; small path dialogs |
+| `files.js`, `filebrowser.js`, `library.js` | Open / Save with a browser of the theta folder (upload, new folder, download), recent files; the Files page |
+| `importer.js`, `tracker.js`, `myhands.js` | the Import page (hand histories, tracker rows, Quick analyze); My hands |
+| `play.js`, `models.js` | Play vs theta; player models |
+| `home.js`, `help.js`, `settingsdialog.js`, `about.js`, `update.js` | the start page; Help; Settings (⌘,); About; the update line and Check for updates |
 
-`crates/theta-server/web/js/README.md` describes the modules and how to add a view, a dialog or
-a command. No build step: the files in `crates/theta-server/web/` are compiled into the binary,
-and nothing is loaded from the network. With `THETA_WEB_DIR=crates/theta-server/web` they are read
-from disk on every request instead.
+The files in `crates/theta-server/web/` are compiled into the binary (`src/http.rs`, `ASSETS`; the test
+`every_web_file_is_embedded` fails when one is missing there). With `THETA_WEB_DIR=crates/theta-server/web` they
+are read from disk on every request instead, for work on the GUI.
 
-What was checked in a browser (Chrome on macOS, 1280 px wide, dark theme throughout and the
-hand view once in the light one; widths, themes and the desktop shell are listed after these
-flows), each on a server with a scratch workspace:
+A preflop hand is solved in a live session (`/api/live`): an enumerated (push/fold or exact) hand runs on it in one
+piece and takes node commands as steps (`/steps`); a Monte Carlo hand samples there (`/run`, with `steps` for node
+commands, `solve_branch` and `add_branch`) and is written to a working file in the server's work directory every few
+minutes (Settings, "Write the working file every", default 5; the user's file changes only on Save). The page reads
+only the decisions it shows (`nodes`). After a reload it finds the session again, or opens the working file. A saved
+hand is opened from the file (`load` with `lazy` and `nodes`) and read whole only when it is sampled further.
 
-- New Monte Carlo hand (3 players, chip EV, push or fold) through the wizard, 30 and 80 million
-  samples with progress, lock a range with Alt+L, 5 million more (the locked range unchanged),
-  Save As complete save, reload the page, close, Load Hand, Export Range (HRC's HTML chart).
-- A heads-up hand with betting after the flop, 15 million samples, Create Postflop Calculation
-  from a limped pot on Ks8d3c (three wizard pages), 3 million samples, Node Details > Line EV
-  Sampling on its first decision.
-- Import of two PokerStars files (9 hands, 3 tournaments), Quick Analyze, Open Hand for a
-  call-or-fold decision, the same hand solved with the enumerated engine, and the two compared:
-  both call with AKo; Quick Analyze's Nash range is 88+ ATs+ AJo+ and its EQDiff +1.98, the
-  solved hand's range 88+ ATs+ ATo+ and the call's EV +1.69. They are different calculations
-  (Quick Analyze is HRC's staged threshold solver), so this is expected, not a fault.
-- Viewer save of the heads-up hand, View Hand, and what is offered there: Node Details >
-  Bunching, Export Strategies, Export Selected Node to Pio (its explanation), Show Bubble
-  Factors (HRC's refusal for chip EV), Create Postflop Calculation up to the ranges page.
-- An FGS hand (Monte Carlo and enumerated) and an MTT ICM hand with eight stacks at other
-  tables in the hand views: equities in the three display units, EV mode, bubble factors,
-  plots of the enumerated one, Add or Replace Action and Solve Selected Branch (with the
-  "rarely reached" question and the "never reached" refusal) on the FGS one.
-- Preferences: equity display and info popup switching open hands; action, inactive and EV
-  colours in the range grid, the tree's small grids and the info popup, kept over a reload.
-- An enumerated hand with 300 iterations and a locked range coming back after a reload with
-  the same equities; a hand tab closed without ever being shown giving up its working file;
-  the leave-page question present with unsaved results and absent with only saved hands; the
-  time-left estimate of a fixed-sample run.
-- Keys with a real keyboard event: Alt+L, the chord Ctrl+H B. Others by events sent from a
-  script.
+**Checked** (2026-12-16): `results/gui_merge_2026-12-16/smoke/` loads the app's modules in jsdom (node, no browser)
+against a running `theta-server` and drives every page and dialog, one node process per page (29 pages: start,
+ranges, preflop push/fold and Monte Carlo with every node command and run option, cash, postflop, exploit tools,
+reports, My hands, Play, Models, Tools, the range editor and its library, structures, the spot form and betting tree,
+MTT stacks, the Hand menu's exports, plots, samplers, postflop calculations and branches, Files, Import, tracker
+import, settings, help and update); each counts its checks and fails on any runtime error. `node run.mjs` there,
+with the server started as its README says. Seen on screen: [GUI.md](../GUI.md), "Testing".
 
-Dockable views, widths and themes (a later pass, Chrome on macOS):
-
-- The dock of a hand: a view moved with its tab's menu (mouse and keyboard), with the Window
-  menu and by a drag (drag events sent from a script); views hidden and shown; all hidden and
-  the layout reset; the splitter between left and right dragged with the mouse and moved with
-  the arrow keys, the one above the lower area with the keys; the layout coming back after a
-  reload.
-- Widths: 1280, 1024, 800 and 500 px (Chrome does not make a window narrower), in each the
-  home page, a hand (3 players; a 6-player one too except at 500 px), the wizard, Range Equity, ICM, Bubble Factors,
-  Structure Manager, Saved Ranges, the API console and the dialogs Run, Node Details, Export
-  Range, Export Strategies, Self-Play Histories, Add or Replace Action, Solve Selected Branch,
-  Save As, the file dialog, Keyboard Shortcuts, About, Range Editor and Preferences: a script
-  looked for anything reaching past the window (nothing did), and a selection was looked at.
-  The import result at 1024 and 800 px. Below 1100 px the two upper dock areas stand one above the
-  other; below 640 px the menu bar is one "Menu" button, the toolbar scrolls sideways and the
-  status line wraps; a table wider than the window scrolls inside its panel. 400 px was only
-  approximated: the page squeezed into 400 px inside the 500 px window (nothing reached past
-  it), so the rules that start below 480 px (smaller grid text) were never seen at work.
-- Themes: the same screens in the light and the dark theme, with a script that computes the
-  contrast of every text against what is behind it (4.5 : 1, 3 : 1 for large text), and the
-  hand views by eye (action colours, the EV colormap, pies, the chart, the table view). What
-  it found is fixed: the ink on action colours and on the EV scale is now black or white by
-  contrast (white on the light theme's green, orange and pink was below 3 : 1), EV and
-  status colours used as text, muted text, links, disabled fields, folded seats, and a focus
-  ring that shows on a filled cell. "System" was seen only as dark (the machine's setting).
-  Not measured: text over a gradient or a theta (white with a dark edge), and the series
-  colours of charts beyond the two of the Quick Graph (3.1 and 4.7 : 1 on the light surface).
-
-The desktop shell (`crates/theta-desktop`, macOS, WKWebView), driven by a script the shell runs
-in its page (`THETA_DESKTOP_SCRIPT`): the page and its three style sheets load; Load Hand
-through the file dialog; the dock's move, hide and reset; a run of 5 million samples with its
-progress; a download of a text and of a PNG made in the page and of a file of the server, each
-arriving in the Downloads folder with the page saying where; closing the window with unsaved
-results asks, and after Save the window closes and the process ends. Not checked there: a
-real mouse or keyboard, so nothing that needs a user gesture (the clipboard refused a write
-that no gesture started, as a browser would; the system's file chooser for uploads; links to
-holdemresources.net, which the shell hands to the system's browser); the bundled `.app`
-(`cargo tauri build` needs the Tauri CLI, which is not installed here); Windows and Linux.
-
-Not checked: any browser other than Chrome; Windows and Linux; a window narrower than 500 px
-in a real browser; the real clipboard (the automated browser refuses it, so Copy was seen only
-up to that refusal); downloads landing on disk from a browser (in the desktop shell they
-were); drag and drop with a real mouse; uploading a file from the browser in this pass; a
-tracker database (none exists here); files written by HRC itself in the browser (the
-operations behind them are compared with HRC elsewhere in this README, not the screens); long
-runs, trees of gigabytes, and several hands sampling at once.
 
 MCP: one tool per operation; a call returns the operation's JSON as text and as
 `structuredContent`. Client configuration (for example `.mcp.json` of Claude Code):
@@ -462,9 +266,9 @@ has its own `Cargo.lock`), so the builds above do not compile Tauri.
 The page is the one a browser gets. What a webview leaves out, the shell does: a download
 (a webview has no download bar, and WKWebView drops a download nobody handles) goes to the
 Downloads folder under a name that is free there, and the page says where it went; a link to
-another site opens in the system's browser; closing the window while a calculation runs or
-results are unsaved asks first (a webview shows no "leave page?" question). The file dialogs
-are the page's own and list the files of the machine, as in a browser on the same machine.
+another site opens in the system's browser; closing the window while
+a solve runs asks first (a webview shows no "leave page?" question). The file dialogs
+are the page's own and list the files of the theta folder, as in a browser on the same machine.
 `THETA_DESKTOP_WORKSPACE=DIR` is where they start, `THETA_DESKTOP_LOG=1` prints the requests, and
 `THETA_DESKTOP_SCRIPT=FILE` runs a script in the page after it loaded, for automated checks:
 `crates/theta-desktop/check.js` is one (its head says how to run it and what it leaves behind).

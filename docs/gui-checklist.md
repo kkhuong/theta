@@ -1,5 +1,9 @@
 # GUI checklist: HRC 4.1.0 interface against the pie-rs web GUI
 
+> Historical (2026-12-16): the "Web GUI" column describes the Classic interface (`web/js/`), which was merged into
+> the theta app and removed in refactor phase 5. Where each of its functions is now, or why it was dropped, is in
+> `results/gui_merge_2026-12-16/inventory.md`.
+
 Every user-facing function of HoldemResources Calculator's Eclipse/SWT interface, with the
 `theta-api` operation that provides its engine side and what the web GUI
 (`crates/theta-server/web`) does with it today.

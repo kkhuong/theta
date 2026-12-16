@@ -1,8 +1,11 @@
 # theta GUI: design
 
-The default interface is the **theta app** (`/app/`, files in `crates/theta-server/web/app/`). The older
-interfaces stay one click away ("Other views"): Classic (every HRC-style function, menus and docks),
-Studio, Lab and the first postflop page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-server).
+theta has one GUI: the **theta app** (`/app/`, files in `crates/theta-server/web/app/`; `/` leads there). The
+older interfaces (Classic, the HRC-style application with menus and docks; Studio; Lab; the first postflop page) were
+merged into it and removed on 2026-12-16 (refactor phase 5): every function they had is in the app or listed as
+obsolete with its reason in `results/gui_merge_2026-12-16/inventory.md`, and their addresses lead to the matching
+page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-server); its modules:
+[server and GUI](reference/server-and-gui.md).
 
 ## Principles
 
@@ -16,8 +19,10 @@ Studio, Lab and the first postflop page. How to use the app: [USAGE.md §14](USA
   all-in `#6616bb`; bets and raises big→small `#b0574a #c9705f #da9083 #e4aba0`; call/check `#a5c9a2`;
   fold `#6da2c0`. A cell is split left→right from the most aggressive action to fold; a mixed hand is drawn as
   its mix, never as one colour. The cell's height shows the hand's weight in the range (reach), toggled with H.
-- **Keyboard first.** P / F / R switch pages, 1–9 take an action, Backspace steps back, Home goes to the root,
-  ← → step through turn/river cards, ⌘↵ solves, Esc stops, ? lists every key. Composite widgets take one tab
+- **Keyboard first.** P / F / R / G / M / O / K / D / I switch pages, 1–9 take an action, Backspace steps back, Home
+  goes to the root, ← → step through turn/river cards, ⌘↵ solves, Esc stops, ⌘S / ⌘O save and open, Shift+F10 or a
+  right-click opens the node menu (with HRC's node keys: ⌘C / ⌘V, Alt+E, Alt+L, Alt+B, ⌘D), ⌘, opens Settings, ? lists
+  every key. Composite widgets take one tab
   stop and move with the arrows; the grid announces the focused hand to screen readers.
 - **Numbers formatted one way:** big blinds with 1 decimal ("12.5 bb"), frequencies as "43%" (one decimal in
   tables), EVs signed with 2 decimals, combos whole when they are whole.
@@ -30,7 +35,10 @@ Studio, Lab and the first postflop page. How to use the app: [USAGE.md §14](USA
 
 ## Screens
 
-- **Start**: three ways in (Preflop, Postflop, Range editor), the last spots, the classic interface.
+- **Top bar**: the pages, the server's memory while something runs, ? (keys), the ⋯ menu (Settings, Help, keyboard
+  shortcuts, Check for updates, About) and the theme. Under it the restart note and the update line.
+- **Start**: three ways in (Preflop, Postflop, Range editor), Continue (recent files; × removes one), the tools,
+  the version, the theta folder and Help.
 - **Preflop**: spot on the left (tournament or cash; presets; stacks by seat; SB, ante and who posts it — BB ante
   or everyone, always from the stack; Chip EV / ICM / FGS / satellite; PKO, KO, mystery bounties; push/fold or a
   full tree), sticky Solve bar with progress and Stop. Middle: the line as a breadcrumb (click a step to go
@@ -38,7 +46,32 @@ Studio, Lab and the first postflop page. How to use the app: [USAGE.md §14](USA
   strategy grid with its legend. Right: the hand panel (actions, combos), node locking (set a frequency — filled
   by EV — or paint an action's hands with the range editor; locks listed, unlock all; EV change since the lock),
   the ranges of every player who has acted, the equity table, replies before/after a lock; "Flop after Call …" opens
-  Postflop with the pot, stack and both ranges of a line that reaches the flop heads-up. Solving reuses Studio's live sessions.
+  Postflop with the pot, stack and both ranges of a line that reaches the flop heads-up.
+  Since the merge (2026-12-16) the form also has what HRC's hand wizard had, in folding sections so the default form
+  stays short: a name, up to 10 seats with a ⋯ per seat (duplicate, delete, move) and button moves, a chips column and
+  a stack summary, "From a hand history…", BB ante blind-first, straddles, dead small blind, moving button, FGS depth
+  (auto from the Settings' rules, manual, 3-way, blinds up), satellite valued by FGS, structures (pick, load, save,
+  typical curve), the PKO share, MTT stacks (typed, pasted, generated, with the server's summary and a distribution
+  chart), the engine (Monte Carlo or enumerated for any tree, samples, stop at a CI, play after the flop) and the
+  betting tree (quick, HRC simple, advanced by position or scripted preflop; postflop off / simple / advanced;
+  abstraction; check nodes; players per pot; HRC settings files; Preview of the tree with counts and memory per
+  street). Sizes are checked as they are typed (`sizing_notation`); "?" beside a section opens its Help topic.
+  The browser has a **Grid / Tree** switch (the decision tree as a treegrid with a strategy column), a ▾ on each past
+  step of the line, the unit of a tournament (prize money, table equity, regular prizes), grid displays EV vs fold,
+  EV vs best and Continuation, run options (more samples to a CI, reset, sampling, CFR+ / fictitious play, seed),
+  the CI and convergence, a live refresh while sampling and a planner with a smaller sample target. Node commands
+  work on push/fold and full (Monte Carlo) trees alike, from the node menu (right-click a cell, an action, a line
+  step or a tree row): copy / paste range and strategy, edit range, lock / unlock as played, set strategy, frequency
+  lock, best response, prune, prune children, reset strategies / regret. A postflop decision of a full tree is shown
+  on a board (typed or picked; classes averaged by reach, a per-combo table). The side panel adds the players
+  (exploitability, stack details, seat chance; click a seat to go to its decision), the table, the hand's settings
+  and **Compared with chip EV**.
+- **Hand ▾ menu** (Preflop, `app/js/handtools.js`): Save (viewer `.hrcv`, setup `.json`, download, rename);
+  Export (CSV, grid as PNG / HRC HTML / CSV, range, strategies, to Pio, self-play hand histories); Analyse (quick
+  graph, the four node plots, line EV sampling, bunching, bubble factors); Postflop (create a postflop calculation,
+  change the abstraction, add postflop strategy data); Tree (add or replace an action, solve the selected branch);
+  the hand's history. Items that do not apply are greyed with the reason as their title. Charts use a categorical
+  scale of their own, never the action colours.
 - **Postflop**: builder (board picker, pot and stack in bb with SPR, OOP/IP ranges as mini grids that open the
   range editor, paste, or take a range from the preflop node; bet-size presets with their memory: SRP, SRP with a flop raise, SRP two sizes, 3-bet
   pot, simple; rake and Washington presets; Chip EV or ICM; accuracy). Browser like Pio's: board and line breadcrumb,
@@ -87,8 +120,23 @@ Studio, Lab and the first postflop page. How to use the app: [USAGE.md §14](USA
   means. A push/fold preflop solve saves its setup (`.json`) instead. Open is a path field with the formats it takes
   (`.theta`, `.hrcz`, `.hrcv`, `.cfr`) and the recent files (kind, name, format); a file of the other page is handed
   over to it (`app.pendingOpen`) and opens there. Recent files (`app.recent`, this browser, 12) also appear on the
-  start page under Continue. The chosen format and precision are remembered. Classic's Save As lists "theta Save
-  (.theta)" first (and "theta Strategies (.theta, 16-bit)"), Studio's save dialog proposes `name.theta`.
+  start page under Continue. The chosen format and precision are remembered. Both dialogs browse the theta folder
+  (folders with size and date, Up, New folder, Upload from this computer, all files or only openable ones); Save asks
+  before replacing a file and can also download a copy.
+- **Files** page (`D`, `app/js/library.js`): every file of the theta folder (four levels), newest first, search,
+  kinds (solved hands, spots, postflop, hand histories, other), Open (to the right page), Download, Import for hand
+  histories, and a drop zone that uploads.
+- **Import** page (`I`, `app/js/importer.js`): hand-history files (several, from this computer or the theta folder)
+  or pasted text, or a tracker database's rows (`tracker_import`: the SQL for a filter, then the rows); tournaments and
+  hands tables (sort, filters, pages of 400), the import log, Show history; **Quick analyze** (`review_hands`: prizes,
+  KO bounty, warning and mistake thresholds, strict all-in) with a verdict per hand and the Nash range grid; Open in
+  Preflop fills the spot form with the hand.
+- **Tools** page (`K`, `app/js/tools.js`): ICM (equities, satellites, folding into a seat), bubble factors (heat
+  grid of bubble factors / risk premiums, copies, export), range equity (two or three ranges, outcomes, equity by
+  hand), structures (built-in and custom library) and the API console. Heat grids use a sequential scale of their own.
+- **Settings, Help, About, updates** (the ⋯ menu): Settings (threads, working-file interval, tournament unit, ask
+  before leaving, FGS depth rules, library files, tracker database), Help (`#/help`: the topics and the keys),
+  About (version, compat mode, server, memory) and the update line (Check for updates, Update now, Build and restart).
 - **Play** (`G`, `app/js/play.js`): Play vs theta. A new-game form (stack; ante as one click: No ante, Online
   0.125bb each, Live 1bb BB ante, Custom; theta's thinking time 1/3/6/10 s; seed). The table: theta's seat on top
   (cards face down until a showdown), the board and pot (with the starting pot and the ante setting), your seat; the
@@ -111,7 +159,11 @@ Studio, Lab and the first postflop page. How to use the app: [USAGE.md §14](USA
   broadways, connectors, gappers, Ax, invert), top X% by the server's ranking with % and combos live, a text box
   in sync both ways (HRC, Pio, GTO Wizard), import from a GTO Wizard saved tree or a solved node, copy as HRC /
   Pio / GTO Wizard, saved ranges (`theta-ranges.json`: folders, search, save as), undo/redo, compare two ranges
-  (both / only this / only the other). The same editor opens as a dialog wherever a range is an input.
+  (both / only this / only the other). The same editor opens as a dialog wherever a range is an input. Since the
+  merge: shift-click paints a hand and every better one of its kind, the top-% fill can be exact or grow/shrink the
+  range (ranked by EV when the editor was given EVs, with Filter by edge ⌘E and an EV view of the grid), range
+  warnings, and Manage… for the saved-ranges library (categories, rename, copy / cut / paste, move, import, export,
+  another library file).
 
 ## Borrowed ideas (ideas only; no images, logos or CSS were copied)
 
@@ -134,6 +186,15 @@ Studio, Lab and the first postflop page. How to use the app: [USAGE.md §14](USA
 - **Deepsolver / Poker Academy**: one-click default trees (our size presets); before/after EV table after a lock.
 
 ## Testing, and what is not yet seen on screen
+
+GUI merge (2026-12-16, refactor phase 5; `results/gui_merge_2026-12-16/`): `smoke/run.mjs` loads the app's modules
+in jsdom against a running theta-server, one node process per page, and drives every page and dialog (29 pages,
+about 500 checks; any runtime error fails the page). All pass. Not seen on screen yet: everything the merge added (the
+spot form's folding sections, the tree view, the node menu, the board view, the side panel's new sections, the Hand
+menu's dialogs and charts, the Tools, Files and Import pages, Settings, Help, About and the update line, the file
+browser in Open / Save). The list of what to look at by eye is in that folder's README.
+
+Earlier passes:
 
 `results/gui_2026-12-14/smoke.mjs` loads the app's modules in jsdom (no browser) against a running theta-server
 (`node smoke.mjs all|ranges|preflop|postflop|turn`, with jsdom installed next to it) and drives the flows: the

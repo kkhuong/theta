@@ -46,9 +46,10 @@ engines, compatibility and foundations.
 
 ## GUI
 
-One web app (`/app/`). Features the older views (Classic, Studio, Lab, first postflop page) have and the app does
-not are moved into the app; the older views are then removed. The GUI calls API operations only and never
-re-implements solver rules.
+One web app (`/app/`; `/` leads there). The older views (Classic, Studio, Lab, first postflop page) were merged into
+it and removed in phase 5 (2026-12-16; inventory in `results/gui_merge_2026-12-16/inventory.md`). The GUI calls API
+operations only and never re-implements solver rules; every API call it makes is covered by `golden_api`
+(`results/gui_merge_2026-12-16/coverage.mjs` checks the operations and argument keys).
 
 ## Guardrails
 

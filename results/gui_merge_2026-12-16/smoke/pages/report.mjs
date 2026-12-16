@@ -26,8 +26,10 @@ export default async function (t) {
   await sleep(500);
   click(/^Solve/);
   check('turn spot solve', await until(() => $$('.act-btn').length > 0, 120000));
-  $$('.act-btn')[0]?.click(); await sleep(1000);
-  $$('.act-btn')[0]?.click(); await sleep(1500);
+  $$('.act-btn')[0]?.click();
+  await until(() => /IP/.test(text('.line .current')), 20000);
+  $$('.act-btn')[0]?.click();
+  check('turn card after the flop', await until(() => t.button('Turn cards…'), 30000), text('.line'));
   click('Turn cards…');
   check('turn cards groups', await until(() => $$('dialog .rp-tbl tbody tr').length > 0, 60000));
   closeDialogs();

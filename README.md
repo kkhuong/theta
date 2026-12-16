@@ -41,6 +41,10 @@ On a Mac, `cargo build --release -p theta-cli -p theta-server --features gpu` ad
     theta play --stack 100 --ante live                             # play heads-up against theta (study, sparring)
     theta-server                                                   # web GUI + HTTP API + MCP server
 
+The GUI is one web app at http://127.0.0.1:8787/ (also the desktop app): preflop and postflop study with node
+locking, the range editor, Play vs theta, My hands, player models, tools (ICM, bubble factors, equity, structures),
+files and hand-history import. [docs/GUI.md](docs/GUI.md) is its design, docs/USAGE.md §14 how to use it.
+
 Add `--json` to any `theta` command for machine-readable output. `theta ops` lists every operation and its JSON schema;
 `theta call <operation> @args.json` runs one. Solves are cached on disk: asking the same question again answers
 instantly (`cached: true`; `cache: false` to solve again, `theta cache stats|clear`; docs/USAGE.md, "Solve cache").
