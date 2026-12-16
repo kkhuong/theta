@@ -162,7 +162,7 @@ GTOpen~\cite{gtopen} (Apache-2.0). Figure~\ref{fig:arch} and Table~\ref{tab:crat
 \node[box, minimum width=2.6cm, right=0.3cm of cli] (upi) {\code{theta-upi}\\(UPI commands)};
 \node[box, minimum width=3.6cm, right=0.3cm of upi] (srv) {\code{theta-server}: web GUI,\\HTTP API, MCP (stdio)};
 \node[box, minimum width=11.5cm, below=0.45cm of upi] (api) {\code{theta-api}: every operation as JSON in / JSON out with a JSON Schema; solve cache; estimates; auto-tuning; Play};
-\node[box, minimum width=2.7cm, below left=0.45cm and -2.2cm of api] (core) {\code{theta-core}\\preflop (enumerated, MC),\\ICM, MTT ICM, FGS,\\continuation, bunching tables};
+\node[box, minimum width=2.7cm, below left=0.45cm and -2.2cm of api] (core) {\code{theta-core}\\preflop (enumerated, MC),\\FGS, continuation,\\bunching tables};
 \node[box, minimum width=2.6cm, right=0.25cm of core] (hu) {\code{theta-postflop}\\heads-up DCFR, CPU\\and Metal GPU; RNR, WHY};
 \node[box, minimum width=2.4cm, right=0.25cm of hu] (mw) {\code{theta-multiway}\\exact 3-way (and\\small 4-way) CFR};
 \node[box, minimum width=2.4cm, right=0.25cm of mw] (re) {\code{theta-realize}\\exact / learned flop\\values for preflop};
@@ -170,7 +170,7 @@ GTOpen~\cite{gtopen} (Apache-2.0). Figure~\ref{fig:arch} and Table~\ref{tab:crat
 \draw[->] (cli) -- (api); \draw[->] (upi) -- (api); \draw[->] (srv) -- (api);
 \foreach \n in {core,hu,mw,re} { \draw[->] (api.south -| \n.north) -- (\n.north); \draw[->] (\n.south) -- (fmt.north -| \n.south); }
 \end{tikzpicture}
-\caption{Architecture. All interfaces call the same operations; the engines share theta-core's cards, ranges, evaluator and payoff models.}
+\caption{Architecture. All interfaces call the same operations; the engines share three foundation crates (Table~\ref{tab:crates}): one implementation each of cards, ranges, the evaluator, suit isomorphism and equity (theta-cards), of the payoff models (theta-payout) and of tuning and resources (theta-runtime).}
 \label{fig:arch}
 \end{figure}
 
@@ -180,7 +180,9 @@ GTOpen~\cite{gtopen} (Apache-2.0). Figure~\ref{fig:arch} and Table~\ref{tab:crat
 \toprule
 Crate & Content \\
 \midrule
-theta-core & cards, 7-card evaluator (table generated at build time), ranges; enumerated push/fold and preflop-tree solver over 169 hand classes (Fictitious Play or CFR$^+$, at most three players per pot); Monte Carlo CFR over arbitrary trees with postflop betting and card abstraction; ICM, MTT ICM, FGS, bounties, satellites, continuation values \\
+theta-cards & cards, combos and the 169 hand classes, ranges (HRC and Pio syntax), one 5--7-card evaluator (tables generated at build time, 5--6\,ns per hand; it ranks all 156.7\,M five-, six- and seven-card hands exactly as every evaluator it replaced), suit isomorphism, hand categories, equity, card removal \\
+theta-payout, -runtime & chip EV, ICM, MTT ICM, satellites and bounties; tuning, threads, memory budgets, system information \\
+theta-core & enumerated push/fold and preflop-tree solver over 169 hand classes (Fictitious Play or CFR$^+$, at most three players per pot); Monte Carlo CFR over arbitrary trees with postflop betting and card abstraction; FGS, continuation values \\
 theta-postflop & exact heads-up postflop solver: fast DCFR kernel, CFR variants, 16-bit storage, suit isomorphism, bunching, node locks, payoff tables, RNR, WHY, Metal GPU path; Pio-compatible solving modes used by theta-upi \\
 theta-multiway & exact 3-way postflop CFR (and 4-way for small trees) with side pots, rake, caps and every payoff model \\
 theta-realize & exact flop solves (``realization'') and a learned value net for valuing flops inside the preflop solver \\
@@ -189,7 +191,7 @@ theta-save, -library, -script & \code{.theta}, \code{.hrcz} and \code{.cfr} file
 theta-check & cross-check of theta-postflop against postflop-solver on fixed spots \\
 \bottomrule
 \end{tabularx}
-\caption{Main crates. The test suite has more than 1,000 tests, including fixtures recorded from HRC and agreement tests against postflop-solver.}
+\caption{Main crates. The test suite has 1,100 tests, including fixtures recorded from HRC and agreement tests against postflop-solver.}
 \label{tab:crates}
 \end{table}
 
@@ -209,7 +211,10 @@ zstd-compressed chunks of byte planes with a per-node index, so a viewer reads o
 Monte Carlo hand (149,929 nodes) takes 280.7\,MB as \code{.hrcz}, 119.4\,MB as \code{.theta} with f32 regrets and
 39.1\,MB with 16-bit average strategies only; \code{.hrcz}$\to$\code{.theta}$\to$\code{.hrcz} round-trips exactly.
 Preflop equity tables compatible with HRC's are stored as exact outcome counts: for each of the 818,805 unordered triples of
-hand classes, 13 three-way all-in outcomes with card removal built in.
+hand classes, 13 three-way all-in outcomes with card removal built in. The decoded tables (two-way, three-way and FGS's range
+table, 177\,MB) are written once to a cache file and memory-mapped read-only by every process: a warm load takes 0.03\,s
+instead of 0.2\,s, four FGS processes at once hold 128\,MB of private memory instead of 1.1\,GB, and four enumerated
+6-max solves at once run 30\pct{} faster, most likely because they read one physical copy of the 85\,MB three-way table.
 
 \paragraph{Determinism.} Every parallel reduction in the postflop kernels writes per-child rows and sums them in child
 order, so results are bit-identical for any thread count; DCFR discounts avoid \code{powf} so they are identical across
@@ -251,10 +256,13 @@ per-node vectors: each tree has one regret arena and one strategy-sum arena (an 
 storage), sized exactly from the tree's entry count, mapped from the operating system and returned to it when the tree is
 dropped. Rows are handed out in depth-first pre-order, so a subtree is one contiguous region of each arena and a decision's
 two rows share an offset; a row is a slice handle, so every walk and reader is unchanged and results are bit-identical.
-With nodes, the model is 8 bytes per regret entry plus 320 bytes per node (16-bit: 4 + 370). postflop-solver's K72r
-benchmark tree (Kh7d2c, bets 33/75\pct{} and all-in, 3500 behind a 1000 pot) has 1.58\,M nodes and 550\,M entries: 4.4\,GB
-of storage and 4.7\,GB resident, against 5.4\,GB with per-node vectors (the allocator rounded each of about 1.1\,M vectors up
-to its size class). Building the tree now peaks at 275\,MB, since arena pages are touched only when the solve writes them.
+The nodes themselves (children, actions, boards inline) live in a third arena in the same order: on K72r 172\,MB in one
+block instead of 241.5\,MB in 2.2\,M allocations. The memory model is 8 bytes per regret entry, plus the exact node
+metadata, plus 150 bytes per node for scratch and hand tables (16-bit: 4 and 190); on a 372,568-node flop tree it predicts
+the measured peak to 0.2\pct. postflop-solver's K72r benchmark tree (Kh7d2c, bets 33/75\pct{} and all-in, 3500 behind a
+1000 pot) has 1.58\,M nodes and 550\,M entries: 4.4\,GB of storage and 4.7\,GB resident, against 5.4\,GB with per-node
+vectors (the allocator rounded each of about 1.1\,M vectors up to its size class). Building the tree takes 0.12\,s and peaks
+at 200\,MB, since arena pages are touched only when the solve writes them.
 
 \paragraph{Suit isomorphism.} At a turn or river deal, a card whose suit is interchangeable with a lower suit (same board
 ranks in both suits; both ranges symmetric under the swap) is not built: its values are its representative's with the
