@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# Merge a finished theta branch into main and run every gate in one go.
+#
+#   scripts/integrate.sh BRANCH [--push] [--skip-check]
+#   scripts/integrate.sh --gates-only [--push] [--skip-check]   (after fixing a failed gate on top of the merge)
+#
+# Run it in the main checkout (~/Code, on main). Steps, stopping at the first failure:
+#   1. theta/ has no uncommitted tracked changes (other projects' files are left alone);
+#   2. git merge --no-ff BRANCH ("theta: merge BRANCH"); a conflict stops here for a person to resolve;
+#   3. waits while the shared benchmark lock is held (someone is timing), then builds and runs the full suite:
+#      cargo nextest (fast-test) and the doctests, in main's own build folder (scripts/slot.sh target main);
+#   4. scripts/slot.sh verify main (no test binary built against another checkout's path);
+#   5. theta-check river_polar river_srp turn_srp (fast-test build), scripts/check-docs.sh,
+#      scripts/check-arch.sh (report: the counts by group are printed; strict from refactor phase 6);
+#   6. with --push: git push origin main.
+# A failed gate leaves the merge commit on local main, unpushed: fix on top and run the gates again with
+# `scripts/integrate.sh --gates-only [--push]`, or drop the merge with `git reset --hard ORIG_HEAD`.
+# --skip-check skips theta-check (it needs network the first time to fetch postflop-solver).
+# The log goes to $TMPDIR/theta-integrate-<time>.log; the summary is printed.
+set -euo pipefail
+
+CODE=/Users/kkhuong/Code
+THETA=$CODE/theta
+LOCK=${BENCH_LOCK:-$CODE/.bench_lock}
+push=0; check=1; gates_only=0; branch=
+for a in "$@"; do
+  case "$a" in
+    --push) push=1 ;; --skip-check) check=0 ;; --gates-only) gates_only=1 ;;
+    -*) echo "unknown option $a" >&2; exit 2 ;; *) branch=$a ;;
+  esac
+done
+[ $gates_only = 1 ] || [ -n "$branch" ] || { sed -n '2,/^set /p' "$0" | grep '^#'; exit 2; }
+
+cd "$CODE"
+[ "$(git branch --show-current)" = main ] || { echo "not on main in $CODE" >&2; exit 1; }
+LOG=${TMPDIR:-/tmp}/theta-integrate-$(date +%Y%m%d-%H%M%S).log
+export CARGO_TARGET_DIR=$("$THETA/scripts/slot.sh" target main)
+summary=()
+step() { echo "== $1" | tee -a "$LOG"; }
+ok() { summary+=("PASS  $1"); echo "   pass: $1"; }
+fail() { summary+=("FAIL  $1"); printf '%s\n' "${summary[@]}"; echo "log: $LOG" >&2; exit 1; }
+
+if [ $gates_only = 0 ]; then
+  step "clean tree"
+  [ -z "$(git status --porcelain --untracked-files=no -- theta)" ] || fail "theta/ has uncommitted changes"
+  step "merge $branch"
+  git merge --no-ff "$branch" -m "theta: merge $branch" >>"$LOG" 2>&1 \
+    || { git status --short | grep -E '^(UU|AA|DU|UD)' >&2 || true; fail "merge $branch (conflicts above; resolve, commit, then --gates-only)"; }
+  ok "merge $branch ($(git rev-parse --short HEAD))"
+fi
+
+wait_quiet() { local n=0; while [ -d "$LOCK" ]; do
+  [ $n = 0 ] && echo "   benchmark lock held by $(cat "$LOCK/owner" 2>/dev/null || echo '?'); waiting"; n=1; sleep 30; done; }
+
+cd "$THETA"
+step "suite (nextest, fast-test)"; wait_quiet
+cargo nextest run --profile fast-test --cargo-profile fast-test --workspace --no-fail-fast >>"$LOG" 2>&1 \
+  || fail "nextest ($(grep -E 'Summary' "$LOG" | tail -1 | sed 's/^ *//'))"
+ok "nextest: $(grep -E 'Summary' "$LOG" | tail -1 | sed 's/^ *//')"
+step "doctests"; wait_quiet
+cargo test --profile fast-test --doc --workspace >>"$LOG" 2>&1 || fail "doctests"
+ok "doctests"
+step "stale paths"
+scripts/slot.sh verify main >>"$LOG" 2>&1 || fail "slot verify main (scripts/slot.sh clean main, then --gates-only)"
+ok "no other checkout's path in the build"
+if [ $check = 1 ]; then
+  step "theta-check"; wait_quiet
+  cargo run --profile fast-test -q -p theta-check -- river_polar river_srp turn_srp >>"$LOG" 2>&1 || fail "theta-check"
+  ok "theta-check river_polar river_srp turn_srp"
+fi
+step "check-docs"
+scripts/check-docs.sh "$CARGO_TARGET_DIR/fast-test/theta" >>"$LOG" 2>&1 || fail "check-docs"
+ok "check-docs"
+step "check-arch (report)"
+arch=$(scripts/check-arch.sh 2>&1 | tee -a "$LOG" | grep "^arch violations" | sed "s/^arch violations: //" || true)
+ok "check-arch: ${arch:-see log}"
+
+if [ $push = 1 ]; then
+  step "push"; cd "$CODE"; git push origin main >>"$LOG" 2>&1 || fail "push"; ok "pushed $(git rev-parse --short HEAD)"
+fi
+printf '%s\n' "${summary[@]}"; echo "log: $LOG"

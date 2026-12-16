@@ -340,7 +340,7 @@ external contract (ARCHITECTURE.md, principle 5).
 | the hand evaluator against every evaluator theta had before (sample; all 157 million 5-7-card hands with `scripts/eval-exhaustive.sh`) | `cargo test --release -p theta-cards --test eval_exhaustive` | frozen copies of the old evaluators in the test |
 
 They run in the normal suite (`cargo test --release --workspace`), together in about a minute. For correctness
-alone, `--profile fast-test` (thin LTO, 16 codegen units; `Cargo.toml`) builds much faster and gives the same
+alone, `--profile fast-test` (no LTO, 16 codegen units; `Cargo.toml`) builds much faster and gives the same
 goldens and benchmark fingerprints (checked in phase 1); timings use `--release`. The whole suite under cargo-nextest (each test in its own
 process, `.config/nextest.toml`): `cargo nextest run --profile fast-test --cargo-profile fast-test --workspace
 --no-fail-fast` (`--profile` is nextest's profile, `--cargo-profile` the build profile), then `cargo test --profile
@@ -363,6 +363,21 @@ not depend on the machine.
   phase must leave every golden identical.
 - **New operation or command:** add a case in the same change. `golden_api` fails when an operation of
   `theta ops` has no case, `golden_cli` when a subcommand has no `help_<command>` case.
+- **Slots, quick tests and merging** (2026-12-16):
+  - `scripts/slot.sh start SLOT BRANCH [BASE]` creates or resets a permanent worktree `~/code-wt-theta-SLOT` on a new
+    branch from main, with its own build folder `~/Code/.theta-target-SLOT` (`scripts/slot.sh env SLOT` prints the
+    `CARGO_TARGET_DIR`). The path never changes, so the build folder stays warm from phase to phase. A new slot's
+    folder is a copy-on-write clone of main's with theta's own crates cleaned. Never use one build folder from two
+    checkouts: cargo does not rebuild theta's crates when only the checkout path changes, and
+    `env!("CARGO_MANIFEST_DIR")` (theta-update, the golden tests, theta-core's data folder) keeps the other path.
+    `scripts/slot.sh verify SLOT` finds such binaries; `scripts/slot.sh clean SLOT` fixes them.
+  - `scripts/test-affected.sh [BASE]` builds and tests only the crates changed since BASE (main) and every crate
+    that depends on them, plus their doctests and check-docs; a change to Cargo.toml, Cargo.lock or `.config/`
+    runs everything. Use it while working; merging always runs the full suite.
+  - `scripts/integrate.sh BRANCH [--push]`, in the main checkout on main: merge (`theta: merge BRANCH`), wait while
+    the benchmark lock is held, full nextest suite and doctests in main's build folder, the stale-path check,
+    theta-check (river_polar, river_srp, turn_srp), check-docs and check-arch (report), then push. A failed gate
+    leaves the merge unpushed; fix on top and run `scripts/integrate.sh --gates-only --push`.
 - **Speed and memory:** `scripts/bench.sh run BIN_DIR OUT_DIR` measures the benchmark suite (medians of 3,
   peak RSS, answer fingerprints) and `scripts/bench.sh compare results/refactor_baseline_2026-12-16 OUT_DIR`
   flags regressions over 3 % time / 2 % memory and any changed answer. `scripts/soak.sh` measures memory

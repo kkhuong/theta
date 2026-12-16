@@ -15,10 +15,15 @@ The master solver project (README.md). Part of the ~/Code monorepo: commit only 
 - `crates/theta-core/data/` (HRC-derived data) is part of theta and ships with it (Kevin's decision 2026-12-14).
 - Build and test: `cargo build --release && cargo test --release --workspace` (theta-check needs network for its git
   dependency the first time). Correctness runs may use the `fast-test` profile (`cargo test --profile fast-test
-  --workspace`: release optimisation, thin LTO, 16 codegen units; much faster to build); benchmarks and timings always
+  --workspace`: release optimisation, no LTO, 16 codegen units; much faster to build); benchmarks and timings always
   use `--release`. The full suite runs faster under cargo-nextest: `cargo nextest run --profile fast-test
   --cargo-profile fast-test --workspace --no-fail-fast` (settings in `.config/nextest.toml`), plus
   `cargo test --profile fast-test --doc --workspace` for the doctests nextest skips.
+- **Workflow scripts** (Kevin 2026-12-16; details in `docs/agents.md` §9): work in a permanent worktree slot
+  (`scripts/slot.sh start a BRANCH` gives `~/code-wt-theta-a` with its own warm build folder; never point one build
+  folder at two checkouts), test what you changed with `scripts/test-affected.sh` while working, and merge with
+  `scripts/integrate.sh BRANCH --push` (merge, full suite, doctests, stale-path check, theta-check, check-docs,
+  check-arch, push).
 - Save every result under `results/` with the exact settings, and log solver comparisons in
   `../poker-coach/player/sims.md` when they matter for play. Always state the ante structure.
 - Python: `snake` / `snakeip` only.

@@ -20,8 +20,9 @@ codegen-units = 1
 opt-level = 3
 
 [profile.fast-test]
-# Correctness tests only (`cargo test --profile fast-test`): release optimisation with thin LTO and parallel
-# code generation, much faster to build. Benchmarks and timings use the full release profile above.
+# Correctness tests only (`cargo test --profile fast-test`): release optimisation without LTO and with parallel
+# code generation, much faster to build and link (about 125 test binaries). Same answers as release (goldens and
+# benchmark fingerprints); benchmarks and timings use the full release profile above.
 inherits = "release"
-lto = "thin"
+lto = "off"
 codegen-units = 16
