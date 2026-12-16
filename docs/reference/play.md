@@ -2,7 +2,7 @@
 
 A human plays heads-up no-limit hold'em against theta: in the terminal (`theta play`), in the GUI (the **Play**
 tab), or through the operations `play_new`, `play_act`, `play_state`, `play_review`, `play_end` (CLI `theta call`,
-HTTP `POST /api/<operation>`, MCP). Code: `crates/theta-api/src/play/`. Task guide: [USAGE.md §18](../USAGE.md#18-play-vs-theta).
+HTTP `POST /api/<operation>`, MCP). Code: `crates/theta-play/` (a service crate without theta-api; the operations' schemas are theta-api's `play.rs`). Task guide: [USAGE.md §18](../USAGE.md#18-play-vs-theta).
 
 **Use.** Study and sparring. theta plays only inside theta: there are no site connectors, no screen reading and no
 "assist" overlay, and none will be added. A bot that plays or advises at real-money tables is out of scope.
@@ -142,7 +142,7 @@ blueprint preflop, the depth-limited flop solve, or the exact turn/river solve: 
 best action, the EV loss and a verdict; and `grid`, theta's strategy for the human's seat by hand class at that node
 (reach-weighted), for the range grid.
 
-Grading (`theta_api::play::review::grade(evs, freqs, chosen, small) -> Graded`, reusable by any hand review):
+Grading (`theta_preflop::grade::grade(evs, freqs, chosen, small) -> Graded`, re-exported as `theta_play::review`, reusable by any hand review):
 `ev_loss` = EV(best) - EV(chosen); `counted_loss` = 0 when theta itself plays the chosen action at least 10% of the
 time with that hand (part of its mix: the EV gap of mixed actions is solver noise), else `ev_loss`. Verdicts: best, in
 mix, small mistake (under 0.5 bb), mistake. A player who always takes theta's most frequent action loses exactly 0

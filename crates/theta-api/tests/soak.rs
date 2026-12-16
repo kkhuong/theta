@@ -16,7 +16,10 @@
 //! solves) is more than that above the reference (the memory after round min(rounds / 6, 50), when every
 //! kind of work has run and one-time loads are in; phase 4's gate: memory returns to it).
 //! Settings: THETA_THREADS=4, THETA_CACHE=off, THETA_TUNE=off; postflop spots have no ante; Play
-//! 30bb with a live ante (1bb BB ante before the blind, from the stack).
+//! 30bb with a live ante (1bb BB ante before the blind, from the stack). Since refactor phase 4 the open
+//! solves live under the resource manager's budget: `THETA_OPEN_SOLVES_MB` is set to SOAK_OPEN_SOLVES_MB
+//! (default 256) so that the run spills idle solves to disk and reads them back; the summary lists every
+//! registry of the resource manager (entries, resident bytes, dropped / expired / spilled).
 
 use std::io::Write;
 use std::time::Instant;
@@ -69,6 +72,9 @@ fn soak_memory_growth() {
     std::env::set_var("THETA_CACHE", "off");
     std::env::set_var("THETA_TUNE", "off");
     std::env::set_var("THETA_REPORT_QUEUE", "off");
+    let budget = std::env::var("SOAK_OPEN_SOLVES_MB").unwrap_or_else(|_| "256".into());
+    std::env::set_var("THETA_OPEN_SOLVES_MB", &budget);
+    std::env::set_var("THETA_CACHE_DIR", base.join("cache"));
     std::env::set_var("THETA_PLAY_DIR", base.join("play"));
     std::env::set_var("THETA_MODELS_DIR", base.join("models"));
     let db = base.join("vault.db");
@@ -134,6 +140,9 @@ fn soak_memory_growth() {
         }
     }
     let end = rss_mb();
+    let registries: String = theta_runtime::registry::report().iter().map(|r| format!("  {}\n", r.json())).collect();
+    // Every spot comes back once (the last rounds' are in memory, the others on disk).
+    let reread = (0..rounds).step_by((rounds / 10).max(1)).map(|r| call("postflop_node", json!({"handle": format!("soak-{r}"), "line": ""}))).count();
     let open = call("postflop_close", json!({"handle": ""}));
     call("postflop_close", json!({"handle": "all"}));
     std::thread::sleep(std::time::Duration::from_millis(500));
@@ -155,9 +164,10 @@ fn soak_memory_growth() {
          rss after round {reference_round} (reference: every kind of work has run, one-time loads in): {warm:.1} MB\n\
          rss after round {rounds}: {end:.1} MB (+{grow:.1} MB over the reference, {:.2} MB per round; +{:.1} MB over round 1)\n\
          peak rss: {peak:.1} MB\n\
-         open postflop solves at the end: {open_n}\n\
+         open postflop solves at the end: {open_n} (budget THETA_OPEN_SOLVES_MB={budget}; {reread} read back from disk or memory)\n\
          rss after postflop_close all: {closed:.1} MB ({after:+.1} MB against the reference)\n\
-         verdict: {verdict}\n",
+         verdict: {verdict}\n\
+         resource manager at the end, before closing:\n{registries}",
         start.elapsed().as_secs_f64(),
         grow / steady,
         end - first,

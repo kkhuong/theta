@@ -207,7 +207,7 @@ stats, trend; a job). Reports: `postflop_report` (`flops`: `subset47`, `flops175
 human's move (`action`, `to` / `to_bb`; `deal` for the next hand) and returns the table after theta's answers,
 `play_review` grades the human's decisions (theta's frequency and EV per action for the combo held, EV loss) or the
 session. A session is a file (`session`) or the whole JSON passed in and out (`state`, stateless). The grading
-function is `theta_api::play::review::grade` for any hand review. docs/reference/play.md.
+function is `theta_preflop::grade::grade` (re-exported as `theta_play::review`) for any hand review. docs/reference/play.md.
 
 ## 6. Keep results small
 

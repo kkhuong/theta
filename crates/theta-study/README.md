@@ -1,0 +1,36 @@
+# theta-study
+
+The study services (layer 3, [docs/ARCHITECTURE.md](../../docs/ARCHITECTURE.md)), moved out of theta-api in refactor
+phase 4. They depend on the engines (theta-preflop, theta-postflop), the compatibility crates (theta-history),
+theta-library and theta-runtime; never on theta-api or theta-play. theta-api's operations name them, list their
+schemas and wrap their `Output`.
+
+| Module | What (operations) |
+|---|---|
+| `postflop` | Hand categories (`hand_categories`), the node study (`postflop_study`), the quiz (`postflop_quiz`), flop reports (`postflop_report`: sets, by class, compare, standard sizes, villain model, cache) |
+| `report_summary` | A report's "In short" sentences |
+| `flopsets` | The 1,755 strategically different flops and their subsets |
+| `best_size` | `postflop_best_size`: reports of the same spot with each size |
+| `turn_cards` | `postflop_turn_cards`: the strategy by turn card, grouped by what the card does |
+| `report_queue` | `report_queue`: reports run one after another, kept across runs |
+| `myhands` | `my_hands`: the hero's imported hands graded against theta's solves |
+| `linestats` | `line_stats`, `line_stats_control`: HRC's Line EV Sampling of a saved Monte Carlo hand (the sampling, its sessions, the panel's text; theta-api opens the hand) |
+| `models` | Player models: profiles and presets (`model_*`), raise corrections, the VAULT builder (`model_from_vault`), models on preflop seats (`nash` `models`), play as model postflop (`postflop_play_as_model`'s fitting) |
+| `review` | The review of imported hands against push/fold Nash ranges (`review_hands`): what the FGS review needs of a parsed hand |
+| `host` | What a study service asks of the program it runs in (below) |
+
+**The host.** A flop report, the turn cards and My Hands solve heads-up postflop spots, and those solves are the
+API's postflop sessions (open spots under the resource manager's memory budget, theta-api `postflop.rs`). They reach
+them through `host`: `host::postflop` runs `postflop_solve`, `postflop_node`, `postflop_close` (and the reports'
+villain model) as the report did inside theta-api, `host::call` runs an operation as `theta_api::call` does (the solve
+cache, model names inlined). theta-api installs itself as the host before its first operation. A program without
+theta-api would provide its own host; moving the postflop sessions themselves into a service is a later step
+(decision for Kevin in `results/refactor_phase4_2026-12-16/README.md`).
+
+In-memory state is in the resource manager's registries (theta-runtime `registry`): `study.reports` (finished
+reports: the `THETA_REPORT_CACHE`, default 64, used last, within `THETA_REPORT_CACHE_MB`, default 256, of JSON) and
+`study.line_stats` (the running samplings by name).
+
+Tests: `cargo test --profile fast-test -p theta-study` (the parts that need no API: models, corrections, report
+maths, the review fixtures against HRC); the operations end to end are theta-api's `tests/models_ops.rs`,
+`tests/study_*.rs` and the goldens.

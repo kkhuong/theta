@@ -193,7 +193,33 @@ struct Registry {
 
 fn registry() -> &'static Mutex<Registry> {
     static REGISTRY: OnceLock<Mutex<Registry>> = OnceLock::new();
-    REGISTRY.get_or_init(|| Mutex::new(Registry { sessions: HashMap::new(), limits: Limits::from_environment() }))
+    REGISTRY.get_or_init(|| {
+        theta_runtime::registry::manage(&Managed);
+        Mutex::new(Registry { sessions: HashMap::new(), limits: Limits::from_environment() })
+    })
+}
+
+/// The live sessions as the resource manager lists them (`theta_runtime::registry::report`, `nash.live`):
+/// they keep their own limits (`THETA_LIVE_*`, above), since a session's thread and channels go with it.
+struct Managed;
+
+impl theta_runtime::registry::Managed for Managed {
+    fn stats(&self) -> theta_runtime::registry::Stats {
+        let r = registry().lock().unwrap();
+        theta_runtime::registry::Stats {
+            name: "nash.live",
+            entries: r.sessions.len(),
+            resident_bytes: r.sessions.values().map(|s| s.shared.status.lock().unwrap().bytes as u64).sum(),
+            limits: theta_runtime::registry::Limits { max_entries: r.limits.max_sessions, max_bytes: r.limits.max_bytes, idle: Some(r.limits.idle) },
+            dropped: 0,
+            expired: 0,
+            spilled: 0,
+        }
+    }
+
+    fn sweep(&self) {
+        registry().lock().unwrap().sweep();
+    }
 }
 
 /// Sets the limits and returns those before.

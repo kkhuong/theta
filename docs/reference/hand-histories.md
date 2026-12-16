@@ -10,7 +10,7 @@ all actions and boards, and under `nash` the arguments for the `nash` operation.
 
     theta import hands.txt --json | jq '.hands[0].nash'      # {"stacks":[..],"big_blind":..,..}
 
-`theta_preflop::history` is a port of HRC's parsers, one per format, tried in HRC's order:
+`theta_history` (crate theta-history, refactor phase 4; was `theta_preflop::history`) is a port of HRC's parsers, one per format, tried in HRC's order:
 
 | Format | HRC class | | Format | HRC class |
 |---|---|---|---|---|
@@ -129,7 +129,7 @@ setting, no difference. `crates/theta-preflop/tests/review_fixtures.rs` replays 
 HRC also imports hands from the PostgreSQL databases of Hold'em Manager 2 (`pQ`) and PokerTracker 4
 (`pR`): one query selects the stored hand histories, each is parsed with the parsers that belong
 to the tracker's site number, and a tournament record is attached. The port has this in two
-halves that need no database (`theta_preflop::history::tracker`, operation `tracker_import`):
+halves that need no database (`theta_history::tracker`, operation `tracker_import`):
 
     theta call tracker_import '{"tracker":"pt4","since":"2024-01-01","limit":500,"range":"22+, ATs+"}'   # the SQL
     theta call tracker_import '{"tracker":"hem2","rows":[{"handhistory":"PokerStars Hand #..","pokersite_id":2}]}'

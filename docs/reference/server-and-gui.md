@@ -44,7 +44,7 @@ for the first run, else the index of the `iterate` step of `steps` that is runni
 reported and stopped like the first run), and a cancelled run returns the result of the
 iterations it did.
 
-Flop reports have a queue of their own beside the jobs (`report_queue`, `crates/theta-api/src/report_queue.rs`): one
+Flop reports have a queue of their own beside the jobs (`report_queue`, `crates/theta-study/src/report_queue.rs`): one
 worker thread runs the queued `postflop_report`s one at a time under a `Control` whose cancel flag only `stop` sets, so
 STOP ends the running report (it returns its flops so far) and the worker takes the next. The GUI polls `list` once a
 second while the report dialog is open and `result` for the rows of the running report and the finished ones it
