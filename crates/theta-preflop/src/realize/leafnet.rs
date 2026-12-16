@@ -1,4 +1,4 @@
-//! Learned flop values ("leaf net"): a small neural net that predicts what theta-realize's exact
+//! Learned flop values ("leaf net"): a small neural net that predicts what realization's exact
 //! flop solves give, so a preflop solve can value heads-up flops without solving them.
 //!
 //! The idea is GTOpen's leaf net (github.com/MatthewPDingle/GTOpen, Apache-2.0: an ensemble of
@@ -6,19 +6,19 @@
 //! continuation model"); this is theta's own, smaller design (docs/reference/leafnet.md):
 //!
 //! - one row per player and hand class: the class's features against the other range (the
-//!   smoothing features of [`crate::features`]: a cubic in all-in equity, pair, suited, ranks, gaps),
+//!   smoothing features of [`super::features`]: a cubic in all-in equity, pair, suited, ranks, gaps),
 //!   where the class sits in its own range by that equity, both ranges' widths and strength, the
 //!   stack-to-pot ratio, and whether the player is out of position;
 //! - the target is the class's postflop minus check-down value, as a share of the pot (the
-//!   [`crate::Solved::delta`] an exact solve gives), learned from single-flop solves of random
-//!   spots (`examples/leafnet_data.rs`), so the net learns the mean over flops;
+//!   [`super::Solved::delta`] an exact solve gives), learned from single-flop solves of random
+//!   spots (theta-api's `examples/leafnet_data.rs`), so the net learns the mean over flops;
 //! - an ensemble of MLPs (inputs normalised, two tanh hidden layers, linear output), averaged;
-//!   pure Rust, trained by `examples/leafnet_train.rs`, stored as a theta data file (`.tdat`,
+//!   pure Rust, trained by theta-preflop's `examples/leafnet_train.rs`, stored as a theta data file (`.tdat`,
 //!   kind 3: the meta JSON holds the architecture, the normalisation and how it was trained; the
 //!   `WGTS` section the f32 weights).
 
-use crate::{equity_vs, features, Solved, Spot};
-use theta_preflop::hands::{combos, NUM_CLASSES};
+use super::{equity_vs, features, Solved, Spot};
+use crate::hands::{combos, NUM_CLASSES};
 
 /// Kind of a leaf-net data file (theta-preflop `native`).
 pub const KIND_LEAFNET: u16 = 3;
@@ -206,11 +206,11 @@ impl LeafNet {
                 }
             }
         }
-        let mut c = theta_preflop::native::Container::new(KIND_LEAFNET, meta);
-        c.sections.push(theta_preflop::native::Section {
+        let mut c = crate::native::Container::new(KIND_LEAFNET, meta);
+        c.sections.push(crate::native::Section {
             tag: *b"WGTS",
-            codec: theta_preflop::native::CODEC_RAW,
-            filter: theta_preflop::native::FILTER_NONE,
+            codec: crate::native::CODEC_RAW,
+            filter: crate::native::FILTER_NONE,
             width: 4,
             count,
             raw_len: weights.len() as u64,
@@ -220,7 +220,7 @@ impl LeafNet {
     }
 
     pub fn from_bytes(bytes: &[u8]) -> Result<LeafNet, String> {
-        let c = theta_preflop::native::Container::parse(bytes)?;
+        let c = crate::native::Container::parse(bytes)?;
         if c.kind != KIND_LEAFNET {
             return Err("not a leaf-net file".into());
         }
@@ -231,7 +231,7 @@ impl LeafNet {
             return Err(format!("the leaf net has {} inputs; this theta builds {INPUTS}", mean.len()));
         }
         let s = c.section(b"WGTS")?;
-        if s.codec != theta_preflop::native::CODEC_RAW {
+        if s.codec != crate::native::CODEC_RAW {
             return Err("leaf-net weights must be stored raw".into());
         }
         let w: Vec<f32> = s.stored.chunks_exact(4).map(|b| f32::from_le_bytes(b.try_into().unwrap())).collect();
@@ -256,7 +256,7 @@ pub fn shipped() -> Result<&'static LeafNet, String> {
     static NET: std::sync::OnceLock<Result<LeafNet, String>> = std::sync::OnceLock::new();
     NET.get_or_init(|| match std::env::var_os("THETA_LEAFNET") {
         Some(path) => std::fs::read(&path).map_err(|e| format!("THETA_LEAFNET: {e}")).and_then(|b| LeafNet::from_bytes(&b)),
-        None => LeafNet::from_bytes(include_bytes!("../data/leafnet.tdat")),
+        None => LeafNet::from_bytes(include_bytes!("../../data/leafnet.tdat")),
     })
     .as_ref()
     .map_err(|e| e.clone())

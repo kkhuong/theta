@@ -43,6 +43,9 @@ mod turn_cards;
 mod viewed;
 
 pub use nash::live;
+/// The flop solver theta-api gives theta-preflop's equity realization (`theta_preflop::realize`):
+/// theta-postflop's `realize::solve_flop_evs`. For tools and tests that run realization themselves.
+pub use nash::realize_solve_flop;
 
 /// Result of an operation: the JSON value and a rendering for people.
 #[derive(Debug, Clone)]

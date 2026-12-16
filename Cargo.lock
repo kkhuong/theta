@@ -969,7 +969,6 @@ dependencies = [
  "theta-multiway",
  "theta-postflop",
  "theta-preflop",
- "theta-realize",
  "theta-save",
  "theta-script",
  "theta-upi",
@@ -1076,17 +1075,6 @@ dependencies = [
  "theta-payout",
  "theta-runtime",
  "zstd",
-]
-
-[[package]]
-name = "theta-realize"
-version = "0.1.0"
-dependencies = [
- "rayon",
- "serde",
- "serde_json",
- "theta-postflop",
- "theta-preflop",
 ]
 
 [[package]]

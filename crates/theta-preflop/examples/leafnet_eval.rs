@@ -1,5 +1,5 @@
 //! Checks the leaf net against exact solves of a spot on all 44 flop classes (the truth of
-//! `smoothcheck`): the referee spot of results/realize2_2026-12-14 (8-max 20bb ChipEV, CO opens to
+//! theta-api's `realize_smoothcheck`): the referee spot of results/realize2_2026-12-14 (8-max 20bb ChipEV, CO opens to
 //! 2bb, BB calls, Octopi's ranges; pot 5.5bb, 17.875bb behind; per-flop solves in
 //! `perflop_octopi_default.json`).
 //!
@@ -10,7 +10,7 @@
 //! check-down model's (a table of zeros) and the mean bias (net minus truth over the range: below
 //! zero, the net values the player's flop too low and a preflop solve would call / open less).
 use theta_preflop::hands::{class_name, NUM_CLASSES};
-use theta_realize::*;
+use theta_preflop::realize::*;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();

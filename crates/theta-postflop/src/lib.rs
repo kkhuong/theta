@@ -9,6 +9,8 @@ pub mod estimate;
 /// Exploit view, trust levels, the WHY split by kind of hand, the least-exploitable fit (was in theta-api).
 pub mod exploit;
 pub mod payoff;
+/// One heads-up flop with postflop and check-down EVs per hand, for theta-preflop's equity realization.
+pub mod realize;
 pub mod pf_tables;
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 pub mod gpu;

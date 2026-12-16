@@ -24,6 +24,7 @@ mod detail;
 mod selection;
 mod plots;
 mod realize;
+pub use realize::solve_flop as realize_solve_flop;
 pub mod live;
 mod session;
 pub use detail::{load_schema, schema};
@@ -789,14 +790,14 @@ enum PostflopArgs {
     #[default]
     Off,
     /// No betting after the flop in the tree; a pot that sees a flop is valued by exact postflop
-    /// solves (theta-realize), recomputed from the preflop ranges for `rounds` rounds.
+    /// solves (theta-preflop `realize`), recomputed from the preflop ranges for `rounds` rounds.
     Realization {
         #[serde(default = "d_realize_flops")]
         flops: usize,
         #[serde(default = "d_realize_rounds")]
         rounds: usize,
         #[serde(default)]
-        bets: Option<theta_realize::Bets>,
+        bets: Option<theta_preflop::realize::Bets>,
         #[serde(default = "d_realize_target")]
         target_pct: f64,
         #[serde(default = "d_realize_max_iterations")]
@@ -819,7 +820,7 @@ enum PostflopArgs {
         average: bool,
     },
     /// As `Realization`, with the heads-up flops valued by the learned flop values
-    /// (theta-realize's leaf net) instead of solves: instant; every heads-up end is valued.
+    /// (theta-preflop `realize::leafnet`) instead of solves: instant; every heads-up end is valued.
     Leafnet {
         #[serde(default = "d_realize_rounds")]
         rounds: usize,
@@ -924,7 +925,7 @@ impl PostflopArgs {
         match self {
             PostflopArgs::Realization { flops, rounds, bets, target_pct, max_iterations, min_frequency, floor, damping, max_spots, round_iterations, cache_dir, smooth, average } => {
                 Some(realize::RealizeOptions {
-                    settings: theta_realize::Settings {
+                    settings: theta_preflop::realize::Settings {
                         flops: *flops,
                         bets: bets.clone().unwrap_or_default(),
                         target_pct: *target_pct,
@@ -943,7 +944,7 @@ impl PostflopArgs {
                 })
             }
             PostflopArgs::Leafnet { rounds, round_iterations, cache_dir, average } => Some(realize::RealizeOptions {
-                settings: theta_realize::Settings { leafnet: true, average: *average, ..Default::default() },
+                settings: theta_preflop::realize::Settings { leafnet: true, average: *average, ..Default::default() },
                 rounds: *rounds,
                 round_iterations: *round_iterations,
                 cache_dir: cache_dir.clone(),
@@ -1927,7 +1928,7 @@ struct McOptions {
     estimate_only: Option<u64>,
     /// What else to show of the decisions, and in which unit.
     view: detail::ViewOptions,
-    /// `postflop: realization`: exact postflop values at the flop (theta-realize).
+    /// `postflop: realization`: exact postflop values at the flop (theta-preflop `realize`).
     realize: Option<realize::RealizeOptions>,
 }
 

@@ -1,5 +1,5 @@
 //! Equity realization at the flop: the hook through which an exact postflop model replaces
-//! betting after the flop in the Monte Carlo solver (crate `theta-realize` computes the tables).
+//! betting after the flop in the Monte Carlo solver (`crate::realize` computes the tables).
 //!
 //! The tree is built without betting after the flop (`PostflopRules::Off`), so a pot that sees a
 //! flop ends in a showdown on the dealt board: every player gets its raw equity ("check-down").

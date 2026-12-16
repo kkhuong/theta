@@ -1,8 +1,8 @@
-//! Training data for the learned flop values (`theta_realize::leafnet`): random heads-up flop
+//! Training data for the learned flop values (`theta_preflop::realize::leafnet`): random heads-up flop
 //! spots solved exactly, one flop each, written as JSON lines. Resumable: it counts the lines
 //! already in the file and goes on from there (the spot of line n depends only on n).
 //!
-//!   THETA_THREADS=4 cargo run --release -p theta-realize --example leafnet_data -- OUT.jsonl COUNT
+//!   THETA_THREADS=4 cargo run --release -p theta-api --example leafnet_data -- OUT.jsonl COUNT
 //!
 //! Env: LEAFNET_TARGET (% pot, default 2), LEAFNET_MAXIT (60), LEAFNET_SPR_MAX (15), LEAFNET_WORKER /
 //! LEAFNET_WORKERS (independent processes, each its own OUT file; COUNT is per worker),
@@ -13,7 +13,7 @@
 //! Each spot: both players' preflop ranges (169 class weights: the top share of hands by all-in
 //! equity, 6-65 % wide, sometimes capped (the top 2-10 % taken out), with noisy weights and a
 //! mixed edge), a stack-to-pot ratio from 0.6 to 15 (log-uniform), one flop drawn from the 44
-//! flop classes by weight, solved with theta-realize's default tree and accuracy (flop 33 %, turn
+//! flop classes by weight, solved with realization's default tree and accuracy (flop 33 %, turn
 //! 75 %, river check / all-in, 2 % of the pot or 60 iterations). The line holds the inputs and,
 //! per player (out of position first) and class, the postflop minus check-down value (share of the
 //! pot) and the class's weight on the board. It waits while `theta tune` runs or while swap grows
@@ -21,7 +21,8 @@
 
 use std::io::{BufRead, Write};
 use theta_preflop::hands::NUM_CLASSES;
-use theta_realize::{aggregate, equity_vs, solve_flops, Settings, Spot, FLOPS44};
+use theta_api::realize_solve_flop;
+use theta_preflop::realize::{aggregate, equity_vs, solve_flops, Settings, Spot, FLOPS44};
 
 struct Rng(u64);
 impl Rng {
@@ -159,7 +160,7 @@ fn main() {
         };
         let t = std::time::Instant::now();
         let flops = vec![(flop.to_string(), 1.0)];
-        let solves = match solve_flops(&spot, &flops, &settings) {
+        let solves = match solve_flops(&spot, &flops, &settings, &realize_solve_flop) {
             Ok(s) => s,
             Err(e) => {
                 eprintln!("{n}: {e}");

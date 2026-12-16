@@ -1,16 +1,19 @@
-//! Equity realization for the Monte Carlo preflop solver, from exact postflop solves.
+//! Equity realization for the Monte Carlo preflop solver, from exact postflop solves (was the crate
+//! theta-realize; merged here in refactor phase 2).
 //!
-//! theta's Monte Carlo solver (theta-preflop `mc`) can play after the flop with a card abstraction
-//! and simple bet rules. This crate replaces that with exact postflop solving, the way equity
+//! theta's Monte Carlo solver ([`crate::mc`]) can play after the flop with a card abstraction and
+//! simple bet rules. This module replaces that with exact postflop solving, the way equity
 //! realization ("EQR") preflop models work:
 //!
 //! 1. The preflop tree is built without betting after the flop: a pot that sees a flop is a
 //!    showdown on the dealt board ("check-down").
 //! 2. For each end of the tree where two players see a flop with chips behind ([`spots`]), the
-//!    ranges that reach it are read from the current preflop solution, and theta-postflop solves
-//!    the spot exactly on a weighted set of flops ([`flops`]) with a small bet tree ([`Bets`]).
+//!    ranges that reach it are read from the current preflop solution, and the spot is solved
+//!    exactly on a weighted set of flops ([`flops`]) with a small bet tree ([`Bets`]). The flop
+//!    solves are not done here: the caller gives a [`FlopSolver`] (theta-api passes
+//!    theta-postflop's `realize::solve_flop_evs`; preflop and postflop meet only in theta-api).
 //! 3. Each hand class's postflop EV minus its check-down EV, as a share of the pot, becomes the
-//!    end's table ([`theta_preflop::mc::realization`]); the solver adds it to the showdown value
+//!    end's table ([`crate::mc::realization`]); the solver adds it to the showdown value
 //!    of every deal that ends there. The realization factor of a class is
 //!    `R = postflop EV / check-down EV`; `R = 1` everywhere reproduces the check-down model.
 //! 4. The preflop solve runs again with the tables; the tables are computed again from the new
@@ -24,17 +27,14 @@
 
 pub mod leafnet;
 
+use crate::betting::Position;
+use crate::hands::{class_name, combos, NUM_CLASSES};
+use crate::mc::realization::{EndRealization, Realization};
+use crate::mc::{McSolver, NodeKind};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
-use theta_preflop::betting::Position;
-use theta_preflop::hands::{class_name, combos, NUM_CLASSES};
-use theta_preflop::mc::realization::{EndRealization, Realization};
-use theta_preflop::mc::{McSolver, NodeKind};
-use theta_postflop::range::Range;
-use theta_postflop::solver::BuildOptions;
-use theta_postflop::{Game, StreetSizes, TreeConfig};
 
 /// The 44 strategically distinct flop classes with their numbers of flops (they add up to 22,100),
 /// the set used for theta's referee runs (`results/referee_bb_vs_co_20bb/flops44.json`).
@@ -291,30 +291,58 @@ pub struct Solved {
     pub seconds: f64,
 }
 
-/// For each theta-postflop combo (`hi * (hi - 1) / 2 + lo`), its hand class.
+/// For each combo of theta-cards' combo index (`hi * (hi - 1) / 2 + lo`, the postflop solvers'
+/// order), its hand class.
 fn pf_classes() -> Vec<usize> {
     let t = combos();
     let mut out = vec![0; 1326];
     for c in 0..1326 {
         let (hi, lo) = (t.high[c], t.low[c]);
-        out[theta_postflop::cards::combo_index(hi, lo)] = t.class[c] as usize;
+        out[crate::cards::combo_index(hi, lo)] = t.class[c] as usize;
     }
     out
 }
 
-fn sizes(bets: &Bets) -> [[StreetSizes; 3]; 2] {
-    let donk = if bets.donk.is_empty() { None } else { Some(bets.donk.clone()) };
-    let street = |bet: &Vec<f64>| StreetSizes { bet: bet.clone(), raise: bets.raise.clone(), donk: donk.clone(), allin: bets.allin };
-    let one = [street(&bets.flop), street(&bets.turn), street(&bets.river)];
-    [one.clone(), one]
+/// One flop of a heads-up spot to solve, in the postflop solver's player order (0 out of
+/// position).
+#[derive(Clone, Debug)]
+pub struct FlopRequest {
+    /// The flop as text (`"Kc9d5h"`).
+    pub board: String,
+    /// Pot and effective stack, in big blinds.
+    pub pot: f64,
+    pub eff_stack: f64,
+    pub bets: Bets,
+    /// Per player, the weight of each of the 1326 combos (theta-cards' combo index).
+    pub ranges: [Vec<f32>; 2],
+    /// Stop the solve at this exploitability (% of the pot) or after this many iterations.
+    pub target_pct: f64,
+    pub max_iterations: u32,
 }
+
+/// A solved flop: per player, every hand's postflop EV and its check-down EV (the same game
+/// without bets).
+#[derive(Clone, Debug)]
+pub struct FlopEvs {
+    /// Per player (0 out of position), per hand of its range on the board in the solver's order:
+    /// the combo (theta-cards' combo index), postflop EV and check-down EV, in chips.
+    pub hands: [Vec<(usize, f64, f64)>; 2],
+    /// Exploitability of the postflop solve when it stopped (chips), and its iterations.
+    pub exploitability: f64,
+    pub iterations: u32,
+}
+
+/// What solves a flop: theta-api passes theta-postflop's `realize::solve_flop_evs` (DCFR to the
+/// target, 16-bit suit-isomorphic games). Called on [`FLOPS_AT_ONCE`] threads of a rayon pool at a
+/// time; the solve may split its own work over that pool.
+pub type FlopSolver<'a> = &'a (dyn Fn(&FlopRequest) -> Result<FlopEvs, String> + Sync);
 
 /// Flops solved at the same time (each solve also splits its own work over every core). With the
 /// isomorphic 16-bit build a 20bb flop at full ranges takes about 0.7 GB; three at a time peaked at
 /// 4.0 GB in a whole 8-max 20bb run, two stay well under it.
 pub const FLOPS_AT_ONCE: usize = 2;
 
-/// One flop's solve of a heads-up spot, in theta-postflop's player order (0 out of position):
+/// One flop's solve of a heads-up spot, in the postflop solver's player order (0 out of position):
 /// per player and hand class, the range weight of its combos on the board and the
 /// weight-times-EV sums (postflop and check-down, chips).
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -331,21 +359,18 @@ pub struct FlopSolve {
     pub iterations: u32,
 }
 
-/// The two solved ranges of a heads-up spot (theta-postflop order: out of position first) and the
-/// index in `players` of each.
-fn solve_ranges(spot: &Spot, settings: &Settings) -> ([Range; 2], [usize; 2]) {
+/// The two solved ranges of a heads-up spot (the postflop solver's order: out of position first;
+/// 1326 combo weights each) and the index in `players` of each.
+fn solve_ranges(spot: &Spot, settings: &Settings) -> ([Vec<f32>; 2], [usize; 2]) {
     let classes = pf_classes();
     let seat_of = [spot.order[0], spot.order[1]];
-    let range = |i: usize| Range(classes.iter().map(|&c| (spot.reach[i][c].max(settings.floor)).min(1.0) as f32).collect());
+    let range = |i: usize| classes.iter().map(|&c| (spot.reach[i][c].max(settings.floor)).min(1.0) as f32).collect();
     ([range(seat_of[0]), range(seat_of[1])], seat_of)
 }
 
-/// How the flop games are built: 16-bit storage and only one turn / river card per suit-isomorphic
-/// class (theta-postflop's `BuildOptions`; exact, up to 3.4x less memory on a monotone flop).
-const SMALL: BuildOptions = BuildOptions { compressed: true, isomorphic: true };
-
-/// Solves a heads-up spot on each of `flops` (FLOPS_AT_ONCE at a time, each on every core).
-pub fn solve_flops(spot: &Spot, flops: &[(String, f64)], settings: &Settings) -> Result<Vec<FlopSolve>, String> {
+/// Solves a heads-up spot on each of `flops` with `solver` (FLOPS_AT_ONCE at a time, each on every
+/// core).
+pub fn solve_flops(spot: &Spot, flops: &[(String, f64)], settings: &Settings, solver: FlopSolver) -> Result<Vec<FlopSolve>, String> {
     if spot.players.len() != 2 {
         return Err("solve_heads_up needs two players".into());
     }
@@ -353,23 +378,16 @@ pub fn solve_flops(spot: &Spot, flops: &[(String, f64)], settings: &Settings) ->
     let (ranges, seat_of) = solve_ranges(spot, settings);
     let eff = spot.behind.iter().cloned().fold(f64::INFINITY, f64::min);
     let solve_flop = |(flop, _): &(String, f64)| -> Result<FlopSolve, String> {
-        let board = theta_postflop::cards::parse_board(flop)?;
-        let base = TreeConfig { board, pot: spot.pot, eff_stack: eff, cap: settings.bets.cap, chip_unit: 0.01, ..Default::default() };
-        let mut game = Game::with_options(TreeConfig { sizes: sizes(&settings.bets), ..base.clone() }, [&ranges[0], &ranges[1]], SMALL)?;
-        game.set_fast_isomorphism(true);
-        let target = settings.target_pct / 100.0 * spot.pot;
-        let mut expl = f64::INFINITY;
-        while game.iteration < settings.max_iterations {
-            for _ in 0..20 {
-                game.iterate();
-            }
-            expl = game.exploitability_fast().0;
-            if expl <= target {
-                break;
-            }
-        }
-        let mut check = Game::with_options(base, [&ranges[0], &ranges[1]], SMALL)?;
-        check.set_fast_isomorphism(true);
+        let request = FlopRequest {
+            board: flop.clone(),
+            pot: spot.pot,
+            eff_stack: eff,
+            bets: settings.bets.clone(),
+            ranges: ranges.clone(),
+            target_pct: settings.target_pct,
+            max_iterations: settings.max_iterations,
+        };
+        let evs = solver(&request)?;
         let mut out = FlopSolve {
             flop: flop.clone(),
             weight: [vec![0.0; NUM_CLASSES], vec![0.0; NUM_CLASSES]],
@@ -378,16 +396,13 @@ pub fn solve_flops(spot: &Spot, flops: &[(String, f64)], settings: &Settings) ->
             real: [0.0; 2],
             real_post: [0.0; 2],
             real_down: [0.0; 2],
-            exploitability: expl,
-            iterations: game.iteration,
+            exploitability: evs.exploitability,
+            iterations: evs.iterations,
         };
         for p in 0..2 {
-            let post = game.hand_evs_fast(p);
-            let down = check.hand_evs_fast(p);
-            for (&(a, b), (&x, &y)) in game.t.hands[p].iter().zip(post.iter().zip(&down)) {
-                let combo = theta_postflop::cards::combo_index(a, b);
+            for &(combo, x, y) in &evs.hands[p] {
                 let class = classes[combo];
-                let w = ranges[p].0[combo] as f64;
+                let w = ranges[p][combo] as f64;
                 out.weight[p][class] += w;
                 out.post[p][class] += w * x;
                 out.down[p][class] += w * y;
@@ -402,7 +417,7 @@ pub fn solve_flops(spot: &Spot, flops: &[(String, f64)], settings: &Settings) ->
     let mut results = Vec::with_capacity(flops.len());
     // theta's thread setting for this part (a call's budget, THETA_THREADS_REALIZE / THETA_THREADS,
     // the tuned value, else every core).
-    let threads = theta_preflop::resources::threads_for(theta_preflop::tuning::Workload::Realize);
+    let threads = crate::resources::threads_for(crate::tuning::Workload::Realize);
     let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?;
     for chunk in flops.chunks(FLOPS_AT_ONCE) {
         for r in pool.install(|| chunk.par_iter().map(solve_flop).collect::<Vec<_>>()) {
@@ -474,16 +489,16 @@ pub fn aggregate(spot: &Spot, solves: &[FlopSolve], weights: &[f64], seconds: f6
     Solved { delta, checkdown_class: share, noise, checkdown, postflop, exploitability_pct: expl_sum, iterations, seconds }
 }
 
-/// Solves a heads-up spot on `flops` and returns its per-class realization.
-pub fn solve_heads_up(spot: &Spot, flops: &[(String, f64)], settings: &Settings) -> Result<Solved, String> {
+/// Solves a heads-up spot on `flops` with `solver` and returns its per-class realization.
+pub fn solve_heads_up(spot: &Spot, flops: &[(String, f64)], settings: &Settings, solver: FlopSolver) -> Result<Solved, String> {
     let start = Instant::now();
-    let solves = solve_flops(spot, flops, settings)?;
+    let solves = solve_flops(spot, flops, settings, solver)?;
     let weights: Vec<f64> = flops.iter().map(|f| f.1).collect();
     Ok(aggregate(spot, &solves, &weights, start.elapsed().as_secs_f64()))
 }
 
 /// Preflop all-in equity of each hand class against a range (per class weights 0-1), with card
-/// removal between the two hands (theta-preflop's two-way table). Classes that cannot meet the range
+/// removal between the two hands (the two-way table, [`crate::preflop::matchup`]). Classes that cannot meet the range
 /// get 0.5.
 pub fn equity_vs(range: &[f64]) -> Vec<f64> {
     (0..NUM_CLASSES)
@@ -491,7 +506,7 @@ pub fn equity_vs(range: &[f64]) -> Vec<f64> {
             let (mut win, mut all) = (0.0, 0.0);
             for (v, &w) in range.iter().enumerate() {
                 if w > 0.0 {
-                    let m = theta_preflop::preflop::matchup(h, v);
+                    let m = crate::preflop::matchup(h, v);
                     win += w * (m.win + 0.5 * m.tie);
                     all += w * m.frequency();
                 }
@@ -678,15 +693,17 @@ fn kind(spot: &Spot, i: usize) -> (bool, usize) {
 /// Each end's per-player class tables (`delta`), by the end's path.
 pub type Tables = std::collections::BTreeMap<String, Vec<Vec<f64>>>;
 
-/// Computes the realization tables for `solver`'s current strategies. `cache` is a file for this
-/// round: solved spots are read from it when present (same settings) and written to it.
-/// `previous` are the last round's tables (for `damping`); the new ones are returned too.
+/// Computes the realization tables for `solver`'s current strategies, solving flops with
+/// `flop_solver`. `cache` is a file for this round: solved spots are read from it when present
+/// (same settings) and written to it. `previous` are the last round's tables (for `damping`); the
+/// new ones are returned too.
 pub fn compute(
     solver: &McSolver,
     settings: &Settings,
     round: usize,
     cache: Option<&Path>,
     previous: &Tables,
+    flop_solver: FlopSolver,
     progress: &mut dyn FnMut(&str),
 ) -> Result<(Realization, RoundReport, Tables), String> {
     let mut tables = Tables::new();
@@ -732,8 +749,8 @@ pub fn compute(
                 continue;
             }
         }
-        theta_preflop::interrupt::check()?;
-        let s = solve_heads_up(spot, &flop_set, settings)?;
+        crate::interrupt::check()?;
+        let s = solve_heads_up(spot, &flop_set, settings, flop_solver)?;
         postflop_solves += flop_set.len();
         progress(&format!(
             "realization round {round}: spot {}/{total} {} pot {:.2}bb spr {:.2} freq {:.4}: R {:.3}/{:.3} ({:.1}s, {:.2}% pot)",
@@ -895,7 +912,7 @@ pub fn class_names() -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use theta_preflop::hands::class_index;
+    use crate::hands::class_index;
 
     fn spot(ip: &[&str], oop: &[&str], pot: f64, behind: f64) -> Spot {
         let reach = |names: &[&str]| {
@@ -918,49 +935,39 @@ mod tests {
         }
     }
 
-    fn exact(max_iterations: u32) -> Settings {
-        Settings { flops: 1, target_pct: 0.05, max_iterations, floor: 0.0, ..Default::default() }
-    }
-
-    /// Without any bet postflop play is the check-down: R = 1 for every hand.
+    /// With a stub flop solver (every combo in the range: postflop = check-down + 1 chip for the
+    /// player out of position, - 1 for the other; check-down 2 chips each): the requests carry the
+    /// spot, the tables are the stub's values as shares of the pot, the flops' weights count.
+    /// (theta-api's tests/realize.rs solves real flops.)
     #[test]
-    fn no_bets_is_the_check_down() {
-        let s = spot(&["AKs", "QJo", "77"], &["T9s", "A5o", "KQo", "22"], 5.5, 17.0);
-        let settings = Settings {
-            bets: Bets { flop: vec![], turn: vec![], river: vec![], raise: vec![], donk: vec![], allin: false, cap: 1 },
-            ..exact(20)
+    fn solve_heads_up_with_a_stub_solver() {
+        let s = spot(&["AKs", "QJo"], &["T9s", "22"], 4.0, 10.0);
+        let settings = Settings { floor: 0.0, ..Default::default() };
+        let seen = std::sync::Mutex::new(Vec::new());
+        let stub = |r: &FlopRequest| -> Result<FlopEvs, String> {
+            seen.lock().unwrap().push((r.board.clone(), r.pot, r.eff_stack, r.bets.clone(), r.max_iterations));
+            let hands = |p: usize| -> Vec<(usize, f64, f64)> {
+                (0..1326).filter(|&c| r.ranges[p][c] > 0.0).map(|c| (c, 2.0 + if p == 0 { 1.0 } else { -1.0 }, 2.0)).collect()
+            };
+            Ok(FlopEvs { hands: [hands(0), hands(1)], exploitability: 0.04, iterations: 40 })
         };
-        let r = solve_heads_up(&s, &[("Kc9d5h".into(), 1.0)], &settings).unwrap();
-        for p in 0..2 {
-            assert!(r.delta[p].iter().all(|d| d.abs() < 1e-6), "{:?}", r.delta[p]);
-            assert!((r.postflop[p] - r.checkdown[p]).abs() < 1e-6);
-        }
-        // Means per own hand (card removal makes them add up to about 1, not exactly).
-    assert!((r.checkdown[0] + r.checkdown[1] - 1.0).abs() < 0.02, "{:?}", r.checkdown);
-    }
-
-    /// A river where the answer is known: IP holds the nuts (KK, a full house on Ks8d4c2h2c,
-    /// 3 combos) or air (76o, 12 combos), OOP a bluff catcher (33). Pot 10, all-in 10 behind.
-    /// IP bets every nut hand and bluffs n B/(P+B); OOP calls P/(P+B) of the time:
-    /// IP's EV = n P (1 + B/(P+B)) = 0.2 * 10 * 1.5 = 3 (check-down: 2). KK realizes 1.5 times its
-    /// equity, 76o nothing, 33 gives up a tenth of the pot.
-    #[test]
-    fn polarized_river_matches_the_known_solution() {
-        let s = spot(&["KK", "76o"], &["33"], 10.0, 10.0);
-        let settings = Settings {
-            bets: Bets { flop: vec![], turn: vec![], river: vec![], raise: vec![], donk: vec![], allin: true, cap: 2 },
-            ..exact(3000)
-        };
-        let r = solve_heads_up(&s, &[("Ks8d4c2h2c".into(), 1.0)], &settings).unwrap();
-        let kk = class_index("KK").unwrap();
-        let air = class_index("76o").unwrap();
-        let catcher = class_index("33").unwrap();
-        assert!((r.checkdown[0] - 0.2).abs() < 1e-6, "{:?}", r.checkdown);
-        assert!((r.postflop[0] - 0.3).abs() < 0.003, "{:?}", r.postflop);
-        assert!((r.postflop[1] - 0.7).abs() < 0.003, "{:?}", r.postflop);
-        assert!((r.delta[0][kk] - 0.5).abs() < 0.01, "{}", r.delta[0][kk]);
-        assert!(r.delta[0][air].abs() < 0.01, "{}", r.delta[0][air]);
-        assert!((r.delta[1][catcher] + 0.1).abs() < 0.003, "{}", r.delta[1][catcher]);
+        let r = solve_heads_up(&s, &[("Kc9d5h".into(), 3.0), ("8c5c4d".into(), 1.0)], &settings, &stub).unwrap();
+        let seen = seen.lock().unwrap().clone();
+        assert_eq!(seen.len(), 2);
+        assert!(seen.contains(&("Kc9d5h".to_string(), 4.0, 10.0, Bets::default(), 60)), "{seen:?}");
+        // Player 0 of the spot is in position (order [1, 0]): it gets the -1.
+        let (aks, t9s) = (class_index("AKs").unwrap(), class_index("T9s").unwrap());
+        assert!((r.delta[0][aks] + 0.25).abs() < 1e-12, "{}", r.delta[0][aks]);
+        assert!((r.delta[1][t9s] - 0.25).abs() < 1e-12, "{}", r.delta[1][t9s]);
+        assert_eq!(r.delta[0][t9s], 0.0, "not in the range");
+        assert!((r.checkdown[0] - 0.5).abs() < 1e-12 && (r.postflop[0] - 0.25).abs() < 1e-12, "{:?} {:?}", r.checkdown, r.postflop);
+        assert!((r.exploitability_pct - 1.0).abs() < 1e-12, "0.04 chips of a pot of 4");
+        assert_eq!(r.iterations, 80);
+        assert!(r.noise[0][aks].abs() < 1e-12, "the same value on every flop");
+        // Three players: not a heads-up spot.
+        let mut three = s.clone();
+        three.players.push(3);
+        assert!(solve_heads_up(&three, &[("Kc9d5h".into(), 1.0)], &settings, &stub).is_err());
     }
 
     /// A table that the features explain exactly is kept by the smoothing at any strength;

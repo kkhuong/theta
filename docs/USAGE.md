@@ -209,7 +209,7 @@ with a tree script too (its postflop functions are then not used).
     #   {"flops":8,"rounds":6,"average":true,"smooth":0.5,"max_spots":8,"round_iterations":30000000}
 
 **Learned flop values** (`postflop: {"type": "leafnet"}`, CLI `--postflop leafnet`; experimental, opt-in): the same
-rounds, with every heads-up end valued by theta's leaf net (a small neural net trained on theta-realize's own exact
+rounds, with every heads-up end valued by theta's leaf net (a small neural net trained on realization's own exact
 single-flop solves of random spots; [reference](reference/leafnet.md)) instead of solves: instant, so every heads-up
 end is valued every round; settings `rounds`, `round_iterations`, `average`, `cache_dir`; `THETA_LEAFNET=file.tdat`
 uses another net. Against Octopi at 20bb 8-max (results/leafnet_2026-12-14/README.md): mean gap 2.33 points per action
@@ -243,7 +243,7 @@ stays opt-in; the net was trained on only 204 spots this night (more are being g
   by stack-to-pot ratio). Chip EV is exact; with ICM or bounties the pot share is applied in the model's units.
 - Cost: one exact solve per flop per solved end, about 8-13 s per flop at 20bb on the M3 Pro (two flops at a time, about 0.7 GB each,
   each on every core): 8 ends x 8 flops is about 18 minutes per round; the check-down sampling itself is fast
-  (50M deals in about 30 s). Results: `results/realize_2026-12-14`. Details: `crates/theta-realize/README.md`.
+  (50M deals in about 30 s). Results: `results/realize_2026-12-14`. Details: `crates/theta-preflop/README.md`, "Equity realization".
 
 Reference: [solver reference](reference/solver.md), "Monte Carlo engine" and "Card abstractions".
 

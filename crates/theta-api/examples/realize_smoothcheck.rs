@@ -2,13 +2,15 @@
 //! referee spot (8-max 20bb ChipEV, CO opens to 2bb, BB calls; Octopi's or GTOW's ranges from
 //! results/referee_bb_vs_co_20bb/ranges.json; pot 5.5bb, 17.875bb behind).
 //!
-//! `smoothcheck <ranges.json> <octopi|gtow> <per-flop.json> [flops]`: solves the spot on each of
+//! `realize_smoothcheck <ranges.json> <octopi|gtow> <per-flop.json> [flops]`: solves the spot on each of
 //! the first `flops` (default 44) of the 44 weighted flops (or reads them from `per-flop.json` when it
 //! exists), then reports the realization of both players on all of them ("truth"), and the
 //! root-mean-square error of n-flop draws (raw and smoothed) against the truth.
-//! Env: BETS (theta_realize::Bets as JSON), TARGET (% pot), MAXIT.
+//! Env: BETS (theta_preflop::realize::Bets as JSON), TARGET (% pot), MAXIT. (Was theta-realize's
+//! `smoothcheck`.)
 use theta_preflop::hands::{class_name, NUM_CLASSES};
-use theta_realize::*;
+use theta_api::realize_solve_flop;
+use theta_preflop::realize::*;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -51,7 +53,7 @@ fn main() {
         let mut v = Vec::new();
         let at_once = std::env::var("AT_ONCE").ok().and_then(|s| s.parse().ok()).unwrap_or(FLOPS_AT_ONCE);
         for chunk in set.chunks(at_once) {
-            let s = solve_flops(&spot, chunk, &settings).unwrap();
+            let s = solve_flops(&spot, chunk, &settings, &realize_solve_flop).unwrap();
             for f in &s {
                 eprintln!("{} expl {:.3}% pot, {} its ({:.0}s)", f.flop, f.exploitability / spot.pot * 100.0, f.iterations, t.elapsed().as_secs_f64());
             }

@@ -412,6 +412,28 @@ isomorphism (every decision's shape is checked); `save::Index` reads single deci
 isomorphic tree is stored as built. theta-api's `postflop_save` / `postflop_load` use it for `.theta` paths; Pio's
 `.cfr` (theta-upi `dump_tree` / `load_tree`) stays for Pio. Format: docs/reference/solver.md, "theta's save format".
 
+## Exploit tools and equity realization
+
+Two small modules for callers above the engine (moved here from theta-api / theta-realize in refactor phase 2):
+
+- `exploit`: the maths of theta-api's `postflop_exploit`, `postflop_trust`, `postflop_why` and `postflop_lock` with
+  `fit: "exploit"`. `exploit_view(br, ev, range, classes)`: each hand's best action from the per-action
+  best-response values (`Game::node_best_response`), the gain over the solved play, sums per hand class and over the
+  range. `TRUST_SWEEP` and `trust_hero(locked, hero)`: the levels and who exploits in "trust the read" (Restricted
+  Nash Response, `rnr.rs`). `why_kind` / `why_kinds` / `why_kind_label`, `bet_kind` and `why_by_kind(view, index,
+  kinds)`: the WHY split (`solver::why`) summed by kind of hand and by the opponent's kind; `play_sometimes`: a
+  decision's strategy with a hardly played action mixed in (the private copy the split uses). `range_frequencies`,
+  `fit_target` and `fit_frequencies(target, node_pot, max, play)`: the least-exploitable frequency fit (a price per
+  action, Pio's incentives, tuned by dual ascent between chunks of 10 iterations; `play` sets the incentives,
+  iterates and returns the range's frequencies).
+- `realize::solve_flop_evs(board, pot, eff_stack, bets, ranges, target_pct, max_iterations)`: one heads-up flop for
+  theta-preflop's equity realization, with plain arguments (theta-preflop does not depend on this crate; theta-api
+  passes it as the flop solver). Builds the flop with `bets` (`FlopBets`), 16-bit and suit-isomorphic
+  (`BuildOptions { compressed: true, isomorphic: true }`) with the fast isomorphism, iterates 20 at a time until the
+  exploitability is at most `target_pct` % of the pot or `max_iterations`, then builds the same game without bets;
+  returns per player every hand's (combo, postflop EV, check-down EV) in the game's hand order, the exploitability
+  and the iterations.
+
 ## Accuracy and limits
 
 - Exploitability is in chips per hand pair (`exploitability().0`; divide by `cfg.pot` for % of pot): the mean gain

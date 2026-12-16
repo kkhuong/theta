@@ -71,7 +71,7 @@ available to agents with the same arguments. Guides: [docs/USAGE.md](docs/USAGE.
 ## Trade-offs and assumptions
 
 - **Exact postflop in preflop (experimental).** `nash` with `postflop: {"type": "realization"}` values the flop with
-  exact heads-up solves (equity realization, crate theta-realize). Validation on 8-max 20bb (results/realize2_2026-12-14):
+  exact heads-up solves (equity realization, theta-preflop's `realize`). Validation on 8-max 20bb (results/realize2_2026-12-14):
   closer to Octopi than the first attempt (mean gap 2.66-2.72 vs 3.62 points per action) but not as close as the bucket
   model (1.43): the BB defends 53-60 % vs Octopi's 66-69 %. The bucket model stays the default.
 - **Multiway postflop.** Exact 3-way solving works on the river and turn; flops fit with full ranges and one bet size
@@ -101,7 +101,6 @@ available to agents with the same arguments. Guides: [docs/USAGE.md](docs/USAGE.
 | `crates/theta-core` | engine: cards, evaluator, ranges, ICM/FGS, trees, Nash and Monte Carlo solvers |
 | `crates/theta-postflop` | heads-up postflop solver (DCFR) |
 | `crates/theta-multiway` | 3-way postflop solver |
-| `crates/theta-realize` | equity realization: exact postflop values for the Monte Carlo preflop solver |
 | `crates/theta-upi` | Pio's command language (`theta-upi`) |
 | `crates/theta-api` | every operation as JSON in, JSON out |
 | `crates/theta-cli`, `theta-server` | the `theta` command; the web GUI, HTTP API and MCP server |

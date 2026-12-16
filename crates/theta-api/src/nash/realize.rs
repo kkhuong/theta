@@ -1,5 +1,5 @@
 //! `nash` with `postflop: {"type": "realization"}`: the Monte Carlo solver with exact postflop
-//! values at the flop (theta-realize). The tree has no betting after the flop; before the final
+//! values at the flop (theta-preflop `realize`, flops solved by theta-postflop). The tree has no betting after the flop; before the final
 //! sampling, `rounds` times: sample, compute the realization tables from the ranges reached
 //! (exact heads-up postflop solves), give them to the solver and forget the strategy sums.
 
@@ -8,10 +8,27 @@ use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::Arc;
 use theta_preflop::mc::{McSolver, NodeKind};
+use theta_preflop::realize::{FlopEvs, FlopRequest};
+
+/// theta-preflop's flop solver for realization: theta-postflop's `realize::solve_flop_evs`.
+pub fn solve_flop(r: &FlopRequest) -> Result<FlopEvs, String> {
+    let b = &r.bets;
+    let bets = theta_postflop::realize::FlopBets {
+        flop: b.flop.clone(),
+        turn: b.turn.clone(),
+        river: b.river.clone(),
+        raise: b.raise.clone(),
+        donk: b.donk.clone(),
+        allin: b.allin,
+        cap: b.cap,
+    };
+    let e = theta_postflop::realize::solve_flop_evs(&r.board, r.pot, r.eff_stack, &bets, [&r.ranges[0], &r.ranges[1]], r.target_pct, r.max_iterations)?;
+    Ok(FlopEvs { hands: e.hands, exploitability: e.exploitability, iterations: e.iterations })
+}
 
 #[derive(Clone)]
 pub(crate) struct RealizeOptions {
-    pub settings: theta_realize::Settings,
+    pub settings: theta_preflop::realize::Settings,
     pub rounds: usize,
     /// Deals before each table computation (default: `iterations`).
     pub round_iterations: Option<u64>,
@@ -53,7 +70,7 @@ fn cache_key(solver: &McSolver, r: &RealizeOptions, a: &McOptions) -> String {
             }
         }
     }
-    theta_realize::key_of(&text)
+    theta_preflop::realize::key_of(&text)
 }
 
 /// Runs the rounds that set `solver`'s realization; the caller then samples the final round.
@@ -67,13 +84,13 @@ pub(crate) fn prepare(a: &McOptions, r: &RealizeOptions, solver: &mut McSolver) 
         t => t,
     };
     let mut rounds = Vec::new();
-    let mut previous = theta_realize::Tables::new();
+    let mut previous = theta_preflop::realize::Tables::new();
     // Each end's share of the deals in the previous round: how far the preflop ranges still move.
     let mut last_freq: std::collections::BTreeMap<String, f64> = Default::default();
     let mut text = String::new();
     for round in 1..=r.rounds {
         let started = std::time::Instant::now();
-        let cache = dir.as_ref().map(|d| theta_realize::cache_path(d, &key, round));
+        let cache = dir.as_ref().map(|d| theta_preflop::realize::cache_path(d, &key, round));
         // A round whose solves are cached needs no sampling, unless the tables also use the ranges
         // (smoothing weights them, averaged rounds go on from them): then the sampling is redone.
         let cached = cache.as_ref().is_some_and(|c| c.exists());
@@ -88,7 +105,7 @@ pub(crate) fn prepare(a: &McOptions, r: &RealizeOptions, solver: &mut McSolver) 
         let sampled = started.elapsed().as_secs_f64();
         let mut progress = |line: &str| eprintln!("{line}");
         let (table, report, tables) =
-            theta_realize::compute(solver, &r.settings, round, cache.as_deref(), &previous, &mut progress)?;
+            theta_preflop::realize::compute(solver, &r.settings, round, cache.as_deref(), &previous, &solve_flop, &mut progress)?;
         previous = tables;
         let moved: Option<f64> = (!last_freq.is_empty()).then(|| {
             report.ends.iter().map(|e| (e.frequency - last_freq.get(&e.path).copied().unwrap_or(0.0)).abs()).sum::<f64>()
@@ -125,7 +142,7 @@ pub(crate) fn prepare(a: &McOptions, r: &RealizeOptions, solver: &mut McSolver) 
     Ok(json!({
         "settings": r.settings,
         "rounds": rounds,
-        "cache": dir.map(|d| theta_realize::cache_path(&d, &key, 0).display().to_string().replace("-r0.json", "-r*.json")),
+        "cache": dir.map(|d| theta_preflop::realize::cache_path(&d, &key, 0).display().to_string().replace("-r0.json", "-r*.json")),
         "text": text,
     }))
 }

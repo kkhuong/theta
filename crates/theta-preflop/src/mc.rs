@@ -1337,7 +1337,7 @@ pub struct McSolver {
     /// Set for a calculation that starts after the flop: hands come from
     /// ranges and part of the board is given.
     dealer: Option<RangeDealer>,
-    /// Equity realization at the flop (theta-realize; `None`: check-down). See [`realization`].
+    /// Equity realization at the flop (`crate::realize`; `None`: check-down). See [`realization`].
     realization: Option<std::sync::Arc<realization::Realization>>,
     /// Boards a showdown is valued over ([`Self::set_runouts`]); 1 is HRC's sampler.
     runouts: u32,
@@ -1652,7 +1652,7 @@ impl McSolver {
         worker.runouts = deal.runouts.take();
     }
 
-    // ---- equity realization hook (theta-realize, `mc::realization`) ----
+    // ---- equity realization hook (`crate::realize`, `mc::realization`) ----
 
     /// What postflop play adds to `player`'s value at end `index` on this deal (0 without a
     /// [`realization::Realization`]).

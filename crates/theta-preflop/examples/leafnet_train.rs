@@ -1,7 +1,7 @@
-//! Trains the leaf net (`theta_realize::leafnet`) on the spots of `leafnet_data` and writes it as a
+//! Trains the leaf net (`theta_preflop::realize::leafnet`) on the spots of `leafnet_data` and writes it as a
 //! theta data file.
 //!
-//!   cargo run --release -p theta-realize --example leafnet_train -- DATA.jsonl OUT.tdat [EPOCHS] [NETS] [HIDDEN]
+//!   cargo run --release -p theta-preflop --example leafnet_train -- DATA.jsonl OUT.tdat [EPOCHS] [NETS] [HIDDEN]
 //!
 //! Rows: every player and hand class of every spot (inputs `leafnet::rows`, target the class's
 //! postflop minus check-down value, share of the pot), weighted by the class's weight on the board
@@ -14,7 +14,7 @@
 use rayon::prelude::*;
 use std::io::BufRead;
 use theta_preflop::hands::NUM_CLASSES;
-use theta_realize::leafnet::{rows, split, LeafNet, Mlp, INPUTS};
+use theta_preflop::realize::leafnet::{rows, split, LeafNet, Mlp, INPUTS};
 
 struct Row {
     x: Vec<f32>,

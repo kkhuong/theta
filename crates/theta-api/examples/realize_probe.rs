@@ -1,7 +1,9 @@
 //! Times one heads-up realization solve: a 20bb single-raised pot, BB (wide) vs CO (30 %).
-//! `probe [flops]`; env BETS (theta_realize::Bets as JSON), FLOOR, TARGET (% pot).
+//! `realize_probe [flops]`; env BETS (theta_preflop::realize::Bets as JSON), FLOOR, TARGET (% pot).
+//! (Was theta-realize's `probe`; the flops are solved by theta-api's `realize_solve_flop`.)
 use theta_preflop::hands::NUM_CLASSES;
-use theta_realize::*;
+use theta_api::realize_solve_flop;
+use theta_preflop::realize::*;
 
 fn main() {
     let n: usize = std::env::args().nth(1).and_then(|s| s.parse().ok()).unwrap_or(8);
@@ -20,7 +22,7 @@ fn main() {
     if let Ok(b) = std::env::var("BETS") { settings.bets = serde_json::from_str(&b).unwrap(); }
     if let Ok(f) = std::env::var("FLOOR") { settings.floor = f.parse().unwrap(); }
     if let Ok(f) = std::env::var("TARGET") { settings.target_pct = f.parse().unwrap(); }
-    let s = solve_heads_up(&spot, &flops(n), &settings).unwrap();
+    let s = solve_heads_up(&spot, &flops(n), &settings, &realize_solve_flop).unwrap();
     println!("{n} flops: {:.1}s, {} iterations, expl {:.2}% pot; IP cd {:.3} pf {:.3}; OOP cd {:.3} pf {:.3}",
         s.seconds, s.iterations, s.exploitability_pct, s.checkdown[0], s.postflop[0], s.checkdown[1], s.postflop[1]);
 }
