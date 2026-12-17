@@ -157,7 +157,7 @@ fn drive_before(solver: &mut McSolver, input: &Value) {
             let NodeKind::Decision(d) = &mut solver.nodes[node].kind else { unreachable!() };
             let wanted: Vec<Option<f64>> = target["wanted"].as_array().unwrap().iter().map(Value::as_f64).collect();
             let edge = target.get("edge").map_or_else(|| vec![0.0; wanted.len()], floats);
-            d.set_targets(&wanted, &edge).unwrap();
+            d.set_targets(&wanted, &edge, theta_preflop::compat::mode()).unwrap();
         }
         for lock in input["locks"].as_array().into_iter().flatten() {
             let node = decisions[lock["node"].as_u64().unwrap() as usize];
@@ -165,7 +165,7 @@ fn drive_before(solver: &mut McSolver, input: &Value) {
             let NodeKind::Decision(d) = &mut solver.nodes[node].kind else { unreachable!() };
             match lock["range"].as_str() {
                 Some(range) => {
-                    let range = theta_preflop::range::parse_range(range).unwrap();
+                    let range = theta_preflop::range::parse_range(range, theta_preflop::compat::mode()).unwrap();
                     d.lock(action, &range.iter().map(|&x| x as f64).collect::<Vec<_>>()).unwrap();
                 }
                 None => d.lock_current(action).unwrap(),
@@ -174,7 +174,7 @@ fn drive_before(solver: &mut McSolver, input: &Value) {
         if let Some(reset) = input["reset"].as_str() {
             for node in &mut solver.nodes {
                 if let NodeKind::Decision(d) = &mut node.kind {
-                    d.reset(reset == "all");
+                    d.reset(reset == "all", theta_preflop::compat::mode());
                 }
             }
         }

@@ -38,7 +38,7 @@ fn source(input: &Value, file: &str, settings: &str) -> Result<String, String> {
 fn setup(input: &Value) -> HandSetup {
     let ints = |v: &Value| -> Vec<i64> { v.as_array().unwrap().iter().map(|x| x.as_i64().unwrap()).collect() };
     let blinds = ints(&input["blinds"]);
-    let mut setup = HandSetup::new(ints(&input["stacks"]), blinds[0], blinds[1], blinds[2]);
+    let mut setup = HandSetup::new(ints(&input["stacks"]), blinds[0], blinds[1], blinds[2]).with_compat(theta_preflop::compat::mode());
     setup.skip_sb = input["skipSb"].as_bool().unwrap_or(false);
     setup.ante_type = match input["anteType"].as_i64().unwrap_or(0) {
         1 => AnteType::BigBlindAnteFirst,

@@ -27,7 +27,7 @@ const BASE_DEALS: u64 = 20_000;
 /// `BASE_DEALS` deals in HRC mode (the same hand for every run).
 fn base() -> McSolver {
     compat::set(Compat::Hrc);
-    let setup = HandSetup::new(vec![200_000, 200_000], 10_000, 5_000, 0);
+    let setup = HandSetup::new(vec![200_000, 200_000], 10_000, 5_000, 0).with_compat(theta_preflop::compat::mode());
     let sizes = vec![Some(Sizings::parse("2.5bb").unwrap()), Some(Sizings::parse("7bb").unwrap()), None, None];
     let rules = TreeRules::Simple(SimpleRules { sizes, sb_complete: true, flats: vec![1, 1, 0, 0, 0], ..SimpleRules::default() });
     let mut mc = McSolver::with_postflop(

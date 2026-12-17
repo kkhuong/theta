@@ -1,5 +1,7 @@
 # HRC-mode checks left outside theta-hrc (refactor phase 3, HRC part)
 
+**Superseded (refactor phase 6, 2026-12-17):** these checks now take HRC mode as an explicit option from their caller instead of the process-wide mode; where each takes it from: [results/refactor_phase6_hrc_option_2026-12-17](../refactor_phase6_hrc_option_2026-12-17/README.md).
+
 HRC mode (`THETA_COMPAT=hrc`) brings back HRC 4.1.0's own behaviour, bugs included, where theta fixes it by default
 ([docs/reference/hrc-differences.md](../../docs/reference/hrc-differences.md), "HRC bugs reproduced on purpose").
 Engines and foundations may not depend on theta-hrc (layer 2), so these checks stay where they are and read the mode

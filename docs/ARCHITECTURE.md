@@ -52,7 +52,8 @@ from now on; `scripts/check-arch.sh` enforces them (report-only until the refact
        only for a measured speed-up worth the churn (about 20 % or more on the affected solves).
    - **Precision where it matters:** sums that decide an answer stay f64 or compensated (the showdown sums, GTOpen
      #219); reduced precision only for storage or where the measured error is inside the bars above.
-   - **Exact where promised:** HRC mode (`THETA_COMPAT=hrc`) stays bit-exact with HRC and keeps HRC's order of
+   - **Exact where promised:** HRC mode (`THETA_COMPAT=hrc`; inside the engines the explicit option
+     `HandSetup::compat`) stays bit-exact with HRC and keeps HRC's order of
      operations; Pio / UPI output stays byte-identical; file formats are unchanged.
    - **How it is checked:** golden tests compare to 9 significant digits; benchmark answers are compared within
      these tolerances, not as hashes; each change logs its measured error and its before/after timings in
@@ -76,7 +77,7 @@ from now on; `scripts/check-arch.sh` enforces them (report-only until the refact
 |---|---|---|
 | 0 Foundations | `theta-cards` | Card, CardSet, Board, combo index (1326), hand classes (169) and grid order, Range (HRC and Pio syntax, weights), 5–7-card evaluator, suit isomorphism (HRC's canonical forms: preflop and boards), hand categories (made hands, draws), card removal / bunching |
 | 0 | `theta-payout` | Payout structures, ICM (Malmuth–Harville, by place), DE-ICM / MTT field, bounties (PKO, KO, mystery), satellite seats, chip / $ units |
-| 0 | `theta-runtime` | Tuning (`tuning.json`), threads, memory budget, cancel tokens, progress (`control`), the resource manager (`registry`), system info, HRC mode (`compat`), Java-exact maths (`jmath`), the cache directory |
+| 0 | `theta-runtime` | Tuning (`tuning.json`), threads, memory budget, cancel tokens, progress (`control`), the resource manager (`registry`), system info, HRC mode (`compat`: the `Compat` option engines take, and the process-wide mode only the edges read), Java-exact maths (`jmath`), the cache directory |
 | 1 Engines | `theta-preflop` | Preflop trees and betting rules, equity tables, Nash solvers (enumerated and Monte Carlo), FGS, MTT / satellite / bubble spots, preflop restricted Nash response, realization / continuation (was `theta-realize`), rare-line marking, memory estimates, Play's preflop blueprint solver |
 | 1 | `theta-postflop` | The exact postflop engine for 2 and 3 players: trees, arena storage, solve kernels, CFR variants, best response and exploitability, locks, player-model locks, trust (RNR), why-decomposition, exploit results, GPU path, value-net hooks, theta's own saves (was `theta-postflop` + `theta-multiway`) |
 | 1 | `theta-save` | theta's own save of a hand solved with the Monte Carlo engine: the save model (`Save`: settings, state, tree, what every node has learned; `Save::of_solver`) and the `.theta` format (`native`). Beside the preflop engine, as theta-postflop's own save is inside that engine; the model is also the content of HRC's `.hrcz`, but theta-save does not depend on theta-hrc |
@@ -146,10 +147,14 @@ the viewer, HRC's edits of a saved hand, a solver from a saved hand, HRC's data 
 `htmlexport.template`) and the port's side of the HRC comparisons (examples and replay tests). It builds on
 `crates/theta-save`, which is theta's own save of a Monte Carlo hand: the save model (`Save`) and the `.theta`
 format, beside the preflop engine (layer 1, as theta-postflop's own save is in that engine); theta-save does not
-depend on theta-hrc. HRC-exact behaviour inside the engines and foundations stays an engine option read through
-`theta_runtime::compat`, since engines may not depend on theta-hrc; the checks are listed in
-`results/refactor_phase3_hrc_2026-12-16`. theta-script (HRC's tree scripts, layer 2 beside theta-hrc) and theta-library
-(HRC's structure and range libraries, exports; layer 3, theta-study's library part) are still their own crates.
+depend on theta-hrc. HRC-exact behaviour inside the engines and foundations is an explicit engine option, since engines may not depend on
+theta-hrc: a `theta_runtime::compat::Compat` value on the hand (`HandSetup::compat`, copied into the betting state,
+the valuation, the FGS tables, the Monte Carlo dealers and line statistics) or an argument (range parsing, equity
+tables, the bunching panel, MTT ICM). Only the edges (programs, server, theta-api, services, compatibility crates,
+tests) read the process-wide mode (`compat::mode()`, `THETA_COMPAT`) and pass it in; check-arch rule 6 keeps the
+engines and foundations from reading it (refactor phase 6; the 34 checks and where each takes the mode from:
+`results/refactor_phase6_hrc_option_2026-12-17`). theta-script (HRC's tree scripts, layer 2 beside theta-hrc) and theta-library (HRC's structure and
+range libraries, exports; layer 3, theta-study's library part) are still their own crates.
 
 Allowed dependencies: a crate may use any crate in a lower layer. Within layer 0, `theta-cards` and
 `theta-payout` may use `theta-runtime`, and nothing else in the layer. Same-layer edges allowed: `theta-preflop` →
@@ -171,7 +176,8 @@ operations only and never re-implements solver rules; every API call it makes is
   `theta-api` (no regret / strategy-sum state, no CFR loops, and no source file over 1,000 lines outside a short
   documented list: operation glue is small, a big file is feature logic coming back), `unsafe` outside the allowed modules, file-size
   warning above 3,000 lines (documented exceptions in the script with their reason: `theta-pio/src/session.rs`, the Pio
-  command layer, stays one file). It maps today's crates to their target layer (table in the script's header).
+  command layer, stays one file), and no engine or foundation crate reading the process-wide HRC mode (HRC mode is
+  an explicit option there, refactor phase 6). It maps today's crates to their target layer (table in the script's header).
   Report mode (default) prints the violations as a checklist and exits 0; `--strict` exits 1 on any and is a
   gate of `scripts/integrate.sh`, `scripts/test-affected.sh` and CI since phase 6 (main reached 0 violations); `--out FILE` also writes the list. Phase 0's list:
   `results/refactor_baseline_2026-12-16/arch_violations.txt`.

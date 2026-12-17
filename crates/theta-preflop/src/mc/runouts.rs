@@ -129,7 +129,7 @@ impl McSolver {
 
     /// The runouts the sampling plays: 1 in HRC mode or a calculation from a given board.
     pub fn runouts(&self) -> u32 {
-        if crate::compat::hrc() || self.dealer.is_some() {
+        if self.setup.compat.is_hrc() || self.dealer.is_some() {
             1
         } else {
             self.runouts

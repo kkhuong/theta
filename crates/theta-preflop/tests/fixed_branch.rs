@@ -12,7 +12,7 @@ use theta_preflop::nash::EquityModel;
 use theta_preflop::tree::{CheckRules, PostflopRules, TreeRules};
 
 fn solver(deals: u64, lock_push: Option<f64>) -> McSolver {
-    let setup = HandSetup::new(vec![100_000, 100_000, 100_000], 10_000, 5_000, 0);
+    let setup = HandSetup::new(vec![100_000, 100_000, 100_000], 10_000, 5_000, 0).with_compat(theta_preflop::compat::mode());
     let mut mc = McSolver::new(setup, EquityModel::ChipEv { rake: None }, 3, &TreeRules::PushFold, Sampling::Pruned, Rng::new([5, 6, 7, 8]))
         .unwrap();
     if let Some(f) = lock_push {

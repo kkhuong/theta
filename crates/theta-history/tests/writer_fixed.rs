@@ -95,7 +95,7 @@ fn collected(text: &str) -> Vec<(String, String)> {
 fn pots_are_named_as_pokerstars_names_them() {
     // BU all-in for 300, SB all-in for 600, BB calls: a main pot of 900 that BU wins with aces
     // and a side pot of 600 that SB wins with kings.
-    let setup = HandSetup::new(vec![30_000, 60_000, 100_000], 10_000, 5_000, 0);
+    let setup = HandSetup::new(vec![30_000, 60_000, 100_000], 10_000, 5_000, 0).with_compat(theta_preflop::compat::mode());
     let actions = [
         act(0, 0, ActionKind::Raise, 30_000, true),
         act(0, 1, ActionKind::Raise, 60_000, true),
@@ -129,7 +129,7 @@ fn odd_chip_goes_where_the_stacks_put_it() {
     // An ante of 0.01 makes the pot 200.03; SB and BB split it with the board's royal flush.
     // The stacks give the odd chip to the first of the tied players in HRC's order (the best
     // hand, then the smaller investment, then the higher seat): BB.
-    let setup = HandSetup::new(vec![100_000, 100_000, 100_000], 10_000, 5_000, 1);
+    let setup = HandSetup::new(vec![100_000, 100_000, 100_000], 10_000, 5_000, 1).with_compat(theta_preflop::compat::mode());
     let mut actions = vec![act(0, 0, ActionKind::Fold, 0, false), act(0, 1, ActionKind::Call, 5_000, false), act(0, 2, ActionKind::Check, 0, false)];
     for street in 1..=3 {
         actions.push(act(street, 1, ActionKind::Check, 0, false));
@@ -154,7 +154,7 @@ fn odd_chip_goes_where_the_stacks_put_it() {
 fn short_ante_is_all_the_player_posts() {
     // SB has 0.50 for an ante of 1: all-in from the ante, he posts no blind. The tree gives
     // him a call of nothing, which is not written.
-    let setup = HandSetup::new(vec![100_000, 50, 100_000], 10_000, 5_000, 100);
+    let setup = HandSetup::new(vec![100_000, 50, 100_000], 10_000, 5_000, 100).with_compat(theta_preflop::compat::mode());
     let actions = [act(0, 0, ActionKind::Call, 10_000, false), act(0, 1, ActionKind::Call, 0, true), act(0, 2, ActionKind::Check, 0, false)]
         .into_iter()
         .chain((1..=3).flat_map(|s| [act(s, 2, ActionKind::Check, 0, false), act(s, 0, ActionKind::Check, 0, false)]))
@@ -182,7 +182,7 @@ fn short_ante_is_all_the_player_posts() {
 #[test]
 fn all_in_raise_follows_the_stacks() {
     // Heads-up, BU has 1000 and BB 500: the tree's all-in is a raise to 500, what BB can call.
-    let setup = HandSetup::new(vec![100_000, 50_000], 10_000, 5_000, 0);
+    let setup = HandSetup::new(vec![100_000, 50_000], 10_000, 5_000, 0).with_compat(theta_preflop::compat::mode());
     let actions = [act(0, 0, ActionKind::Raise, 50_000, true), act(0, 1, ActionKind::Call, 40_000, true)];
     let hands = ["AsAh", "KsKh"];
     let (fixed, ok) = write(Compat::Fixed, &setup, &hands, "3c4d8hTs9c", &actions, None);
@@ -197,7 +197,7 @@ fn all_in_raise_follows_the_stacks() {
 #[test]
 fn bounty_after_an_elimination() {
     // BU busts BB at a showdown: written in both modes.
-    let setup = HandSetup::new(vec![100_000, 100_000, 50_000], 10_000, 5_000, 0);
+    let setup = HandSetup::new(vec![100_000, 100_000, 50_000], 10_000, 5_000, 0).with_compat(theta_preflop::compat::mode());
     let actions = [act(0, 0, ActionKind::Raise, 50_000, true), act(0, 1, ActionKind::Fold, 0, false), act(0, 2, ActionKind::Call, 40_000, true)];
     let hands = ["AsAh", "7c2d", "KsKh"];
     for m in [Compat::Fixed, Compat::Hrc] {

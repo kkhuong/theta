@@ -115,9 +115,10 @@ pub(crate) fn prepare(a: &McOptions, r: &RealizeOptions, solver: &mut McSolver) 
         solver.set_realization(Some(Arc::new(table)));
         // The strategies learnt so far valued the flop otherwise: their averages start again,
         // the regrets carry on.
+        let compat = solver.setup.compat;
         for node in &mut solver.nodes {
             if let NodeKind::Decision(d) = &mut node.kind {
-                d.reset(false);
+                d.reset(false, compat);
             }
         }
         text.push_str(&format!(

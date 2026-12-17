@@ -601,11 +601,11 @@ fn geometric(pos: &Position, bets: i32) -> i64 {
 /// Only a positive pot fraction has a geometric bet. HRC computes one from
 /// any number, and a hint of 0 or less, or one that is not a number, comes
 /// out as the minimum raise (for -50% or less through Java's
-/// `Math.max(1.0, NaN)`). That stays so in HRC mode ([`crate::compat`]);
+/// `Math.max(1.0, NaN)`). That stays so in HRC mode (the hand's [`crate::betting::HandSetup::compat`]);
 /// otherwise such a hint is an error of the tree settings, which fails the
 /// tree build ([`take_error`]), and the all-in stands in for the size.
 fn geometric_hint(pos: &Position, hint: f64) -> i64 {
-    if !crate::compat::hrc() && !(hint > 0.0 && hint.is_finite()) {
+    if !pos.setup.compat.is_hrc() && !(hint > 0.0 && hint.is_finite()) {
         reject(format!(
             "tree settings: a geometric sizing hint must be a positive pot fraction, not {}%",
             hint * 100.0
@@ -982,7 +982,7 @@ mod tests {
     #[test]
     fn sizes_and_flats() {
         // Six players, 100 big blinds each.
-        let setup = HandSetup::new(vec![1_000_000; 6], 10_000, 5_000, 0);
+        let setup = HandSetup::new(vec![1_000_000; 6], 10_000, 5_000, 0).with_compat(crate::betting::Compat::Hrc);
         let rules = TreeRules::General(GeneralRules::default());
         let start = Position::new(&setup);
         // First seat opens to 2.3 big blinds and may not limp.
@@ -1021,7 +1021,7 @@ mod tests {
     /// A size setting that is null fails the build only when a decision needs it.
     #[test]
     fn null_sizes() {
-        let setup = HandSetup::new(vec![1_000_000; 3], 10_000, 5_000, 0);
+        let setup = HandSetup::new(vec![1_000_000; 3], 10_000, 5_000, 0).with_compat(crate::betting::Compat::Hrc);
         let start = Position::new(&setup);
         take_error();
         // Three-handed the first seat is the button: `open_others` is never asked.
@@ -1057,7 +1057,7 @@ mod tests {
         };
         let rules = TreeRules::General(base.clone());
         // Seats 0 UTG, 1 HJ, 2 CO, 3 BU, 4 SB, 5 BB; 100 big blinds of 10 000.
-        let setup = HandSetup::new(vec![1_000_000; 6], 10_000, 5_000, 0);
+        let setup = HandSetup::new(vec![1_000_000; 6], 10_000, 5_000, 0).with_compat(crate::betting::Compat::Hrc);
         let start = Position::new(&setup);
         let open = start.raise_to(30_000);
         // 3x an open of 3 is 9 with nobody in between ...
@@ -1075,7 +1075,7 @@ mod tests {
         // A call all-in for less counts for what it put in (the notation counts a whole raise).
         let mut stacks = vec![1_000_000; 6];
         stacks[2] = 20_000;
-        let short = HandSetup::new(stacks, 10_000, 5_000, 0);
+        let short = HandSetup::new(stacks, 10_000, 5_000, 0).with_compat(crate::betting::Compat::Hrc);
         let short_call = Position::new(&short).raise_to(30_000).call().call();
         assert_eq!(rules.raise_sizes(&short_call), [90_000 + 30_000 + 20_000]);
         assert_eq!(notation.raise_sizes(&short_call), [150_000]);

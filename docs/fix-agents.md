@@ -29,15 +29,20 @@ Working rules:
 
 ## HRC's bugs: the compatibility switch
 
-`theta_runtime::compat` (crates/theta-runtime/src/compat.rs; re-exported as `theta_core::compat`): fixed behaviour by default, HRC's behaviour
-exactly when `THETA_COMPAT=hrc` (or `compat::set(Compat::Hrc)`). The comparison scripts and
-`run_all.sh` set HRC mode, and `.cargo/config.toml` sets it for `cargo test`, because most tests
-compare with recorded HRC results. So when you fix one of HRC's bugs:
-- keep HRC's code path exactly as it is under `if compat::hrc() { .. }`, and put the fix in the
-  other branch; the comparisons and existing tests must still pass unchanged;
-- test the fixed behaviour in a test file of its own that calls
-  `theta_core::compat::set(theta_core::compat::Compat::Fixed)` first (the setting is process-wide,
-  shared by the tests of one binary);
+HRC mode is an explicit option of each calculation (refactor phase 6, `results/refactor_phase6_hrc_option_2026-12-17`): the
+engines and foundations take a `theta_runtime::compat::Compat` from their caller (the hand's `HandSetup::compat`,
+a field of the solver or table that came from it, or an argument such as `parse_range(text, compat)`) and never
+read the process-wide mode; `scripts/check-arch.sh` (rule 6) fails if they do. Fixed behaviour by default, HRC's
+behaviour exactly in `Compat::Hrc`. The edges (programs, server, theta-api, services, compatibility crates, tests)
+turn the process-wide mode into that value: `compat::mode()`, HRC mode when `THETA_COMPAT=hrc` (or after
+`compat::set(Compat::Hrc)`). The comparison scripts and `run_all.sh` set HRC mode, and `.cargo/config.toml` sets it
+for `cargo test`, because most tests compare with recorded HRC results. So when you fix one of HRC's bugs:
+- keep HRC's code path exactly as it is under `if setup.compat.is_hrc() { .. }` (or whatever `Compat` reaches
+  that code), and put the fix in the other branch; the comparisons and existing tests must still pass unchanged;
+  if the code has no `Compat` yet, thread it in from the caller, never read `compat::mode()` in an engine;
+- test the fixed behaviour in a test of its own that runs both modes on the same input, each with its own
+  explicit mode (`HandSetup::new(..).with_compat(Compat::Fixed)`; see
+  `crates/theta-preflop/tests/compat_one_process.rs`);
 - move the item in README from "HRC bugs reproduced on purpose" to a section "HRC bugs fixed"
   (create it after that list if it is not there yet), saying what HRC does, what the port does
   now, and that HRC mode keeps HRC's behaviour.

@@ -102,7 +102,7 @@ pub fn bubble_factors(a: BubbleArgs) -> Result<Output, String> {
             if [a.big_blind, a.small_blind, a.ante].iter().any(|x| !x.is_finite()) {
                 return Err("amounts must be finite numbers".into());
             }
-            let mut setup = HandSetup::new(a.stacks.iter().map(|&s| units(s)).collect(), units(a.big_blind), units(a.small_blind), units(a.ante));
+            let mut setup = HandSetup::new(a.stacks.iter().map(|&s| units(s)).collect(), units(a.big_blind), units(a.small_blind), units(a.ante)).with_compat(theta_preflop::compat::mode());
             setup.skip_sb = a.skip_sb;
             setup.moving_button = a.moving_button;
             (setup, a.equity.ok_or("missing field `equity`: bubble factors need ICM, MTT ICM or FGS")?.into_model()?)

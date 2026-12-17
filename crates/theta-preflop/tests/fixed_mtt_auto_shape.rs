@@ -15,17 +15,17 @@ fn auto_shape_stays_within_the_typed_limit() {
     assert!(estimate > 5.0, "{estimate}");
 
     compat::set(Compat::Hrc);
-    let g = Generator::new(&active, None, None, Some(1000.0), Some(10), None, false).unwrap();
+    let g = Generator::new(&active, None, None, Some(1000.0), Some(10), None, false, theta_preflop::compat::mode()).unwrap();
     assert_eq!((g.shape, g.auto_shape), (estimate, true));
 
     compat::set(Compat::Fixed);
-    let g = Generator::new(&active, None, None, Some(1000.0), Some(10), None, false).unwrap();
+    let g = Generator::new(&active, None, None, Some(1000.0), Some(10), None, false, theta_preflop::compat::mode()).unwrap();
     assert_eq!((g.shape, g.auto_shape), (2.0, true));
     let stacks = g.stacks(&active, &mut || 0.0).unwrap();
-    let typed = Generator::new(&active, None, None, Some(1000.0), Some(10), Some(2.0), false).unwrap();
+    let typed = Generator::new(&active, None, None, Some(1000.0), Some(10), Some(2.0), false, theta_preflop::compat::mode()).unwrap();
     assert_eq!(stacks, typed.stacks(&active, &mut || 0.0).unwrap());
     // An estimate below the limit is kept as it is.
     let table = [150_000, 90_000, 60_000];
-    let g = Generator::new(&table, None, None, None, None, None, false).unwrap();
+    let g = Generator::new(&table, None, None, None, None, None, false, theta_preflop::compat::mode()).unwrap();
     assert_eq!(g.shape, auto_shape(&table, 1000.0));
 }

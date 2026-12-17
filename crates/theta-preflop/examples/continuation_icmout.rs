@@ -57,7 +57,7 @@ fn main() {
     let payouts = vec![750_000.0, 250_000.0, 0.0];
     let chip = 100i64; // theta's units: hundredths of a chip
     let total = total_chips as i64 * chip;
-    let probe = HandSetup::new(vec![total / 3; 3], 2 * chip, chip, 0);
+    let probe = HandSetup::new(vec![total / 3; 3], 2 * chip, chip, 0).with_compat(theta_preflop::compat::mode());
     let mut spec = Spec::new(&payouts, total, &probe, 3);
     spec.steps = vec![total_chips, total_chips];
     // $100 of $1M: their acceptance levels were $250-500.

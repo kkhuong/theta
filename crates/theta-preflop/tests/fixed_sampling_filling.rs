@@ -21,7 +21,7 @@ fn draws(mode: Compat) -> Vec<usize> {
     compat::set(mode);
     let mut rng = Rng::new([11, 22, 33, 44]);
     let weights: Vec<f64> = (0..50).map(|i| (i % 7) as f64).collect();
-    (0..2_000).map(|_| sample_weighted(&weights, &mut rng).unwrap()).collect()
+    (0..2_000).map(|_| sample_weighted(&weights, &mut rng, theta_preflop::compat::mode()).unwrap()).collect()
 }
 
 #[test]
@@ -39,14 +39,14 @@ fn sampler_and_percent_field() {
     let noisy = |r: &[f32; 169]| r.iter().any(|&w| w > 0.0 && w < 1.0);
 
     compat::set(Compat::Hrc);
-    assert_eq!(sample_weighted(&weights, &mut zero_first()), Some(0), "HRC draws the hand without weight");
-    let hrc: Vec<_> = shares.iter().map(|&s| filler.top(s).unwrap()).collect();
+    assert_eq!(sample_weighted(&weights, &mut zero_first(), theta_preflop::compat::mode()), Some(0), "HRC draws the hand without weight");
+    let hrc: Vec<_> = shares.iter().map(|&s| filler.top(s, theta_preflop::compat::mode()).unwrap()).collect();
     assert!(hrc.iter().any(noisy), "HRC leaves float noise at the boundary");
 
     compat::set(Compat::Fixed);
-    assert_eq!(sample_weighted(&weights, &mut zero_first()), Some(1));
+    assert_eq!(sample_weighted(&weights, &mut zero_first(), theta_preflop::compat::mode()), Some(1));
     for (share, old) in shares.iter().zip(&hrc) {
-        let new = filler.top(*share).unwrap();
+        let new = filler.top(*share, theta_preflop::compat::mode()).unwrap();
         assert!(!noisy(&new), "{share}: {new:?}");
         let combos: f32 = (0..169).map(|c| new[c] * class_weight(c)).sum();
         assert!((combos - share * 1326.0).abs() < 1e-3, "{share}: {combos}");
@@ -56,7 +56,7 @@ fn sampler_and_percent_field() {
         }
     }
     // A share that is not a whole number of classes still gets its fraction.
-    let part = filler.top(7.0 / 1326.0).unwrap();
+    let part = filler.top(7.0 / 1326.0, theta_preflop::compat::mode()).unwrap();
     assert!(noisy(&part));
 
     // Every other draw is the same in both modes.

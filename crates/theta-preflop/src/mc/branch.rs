@@ -12,7 +12,7 @@
 
 use super::ranges::GuideTable;
 use super::{build, link, settle, Deal, EndQueue, McSolver, Node, NodeKind, Rng, Store, StoreKind, Tree, Worker, WHOLE_HAND};
-use crate::betting::{Action, ActionKind, Position};
+use crate::betting::{Action, ActionKind, Compat, Position};
 use crate::cards::CardSet;
 use crate::hands::{combos, NUM_CLASSES, NUM_COMBOS};
 use crate::tree::{CheckRules, PostflopRules, TreeRules};
@@ -30,6 +30,8 @@ pub struct Branch {
     pub ranges: Vec<Vec<f64>>,
     /// `None` for a player whose range is all hands with equal weight.
     samplers: Vec<Option<GuideTable>>,
+    /// The hand's mode, for the draws ([`GuideTable::sample`]).
+    compat: Compat,
 }
 
 impl Branch {
@@ -70,11 +72,11 @@ pub(super) fn deal_board(rng: &mut Rng, mut used: CardSet) -> [CardSet; 4] {
 /// (only the flop below a preflop decision, only the cards of the player's
 /// last decision's street below it), so the ranges of a postflop
 /// calculation started there could contain blocked hands. In HRC mode
-/// ([`crate::compat`]) the range is returned as it is. A preflop decision,
+/// (`compat`) the range is returned as it is. A preflop decision,
 /// or a board shorter than the street, leaves it as it is too.
-pub fn remove_known_board(range: Vec<f64>, street: usize, boards: &[CardSet]) -> Vec<f64> {
+pub fn remove_known_board(range: Vec<f64>, street: usize, boards: &[CardSet], compat: Compat) -> Vec<f64> {
     match boards.get(street) {
-        Some(&board) if street > 0 && !crate::compat::hrc() => super::mask_range(&range, board),
+        Some(&board) if street > 0 && !compat.is_hrc() => super::mask_range(&range, board),
         _ => range,
     }
 }
@@ -228,7 +230,7 @@ impl McSolver {
                 Some(GuideTable::new(&weights).ok_or("a range has a weight that is not a number")?)
             });
         }
-        Ok(Branch { node, actors, ranges, samplers })
+        Ok(Branch { node, actors, ranges, samplers, compat: self.setup.compat })
     }
 
     /// One attempt to draw the hands of the players with a sampler, except
@@ -238,7 +240,7 @@ impl McSolver {
         let mut used = dead;
         for (player, sampler) in branch.samplers.iter().enumerate() {
             if let (Some(sampler), true) = (sampler, Some(player) != skip) {
-                let combo = sampler.sample(rng);
+                let combo = sampler.sample(rng, branch.compat);
                 if cards[combo] & used != 0 {
                     return None;
                 }
@@ -294,7 +296,7 @@ impl McSolver {
             let boards = deal_board(&mut worker.rng, used);
             let mut deal = Self::branch_deal(worker, boards);
             let reach = branch.ranges[player][class[worker.hands[player]] as usize];
-            if crate::compat::hrc() {
+            if self.setup.compat.is_hrc() {
                 // HRC: pruned sampling skips the player's first decision half the time.
                 self.walk_one(worker, &mut deal, branch.node, player, 0, reach, 0);
             } else {
@@ -385,7 +387,7 @@ impl McSolver {
     /// below it; otherwise the new one is inserted where it belongs in the
     /// order fold, check, call, raises by size.
     ///
-    /// In HRC mode ([`crate::compat`]) the decision itself starts from
+    /// In HRC mode (the hand's [`crate::betting::HandSetup::compat`]) the decision itself starts from
     /// nothing again, as in HRC (its regrets, strategy sums and locked
     /// actions are dropped, since its number of actions may have changed).
     /// Otherwise only the new or rebuilt action starts from zero (its
@@ -419,7 +421,7 @@ impl McSolver {
         // A frequency lock: HRC builds the node anew without its targets and fails at the next
         // deal, so HRC mode refuses. Otherwise it is set again afterwards (see below).
         let targets = d.targets();
-        if targets.is_some() && crate::compat::hrc() {
+        if targets.is_some() && setup.compat.is_hrc() {
             return Err("the decision has a frequency lock; HRC cannot rebuild such a node (remove the lock first)".into());
         }
         let next = match kind {
@@ -524,7 +526,7 @@ impl McSolver {
         let NodeKind::Decision(d) = &mut self.nodes[node].kind else { unreachable!() };
         let old_store = std::mem::replace(&mut d.store, Store::new(buckets, actions, store_kind));
         let old_locks = std::mem::replace(&mut d.locks, vec![None; actions]);
-        if !crate::compat::hrc() {
+        if !setup.compat.is_hrc() {
             // Only the action whose tree was rebuilt (or that was added)
             // starts again; the others keep what they learned and their locks.
             let fresh: Vec<Option<usize>> = plan.iter().zip(&origin).map(|(kept, &was)| kept.and(was)).collect();
@@ -538,7 +540,7 @@ impl McSolver {
                 // it has not changed), the inserted one has neither.
                 let wanted: Vec<Option<f64>> = origin.iter().map(|was| was.and_then(|o| targets[o].0)).collect();
                 let edge: Vec<f64> = origin.iter().map(|was| was.map_or(0.0, |o| targets[o].1)).collect();
-                d.set_targets(&wanted, &edge)?;
+                d.set_targets(&wanted, &edge, setup.compat)?;
             }
         }
         link(&mut self.nodes, node, children);
@@ -558,7 +560,7 @@ impl McSolver {
     /// is every hand; for a postflop calculation it is the calculation's
     /// range.
     ///
-    /// Which board cards are removed: in HRC mode ([`crate::compat`]) HRC's
+    /// Which board cards are removed: in HRC mode (the hand's [`crate::betting::HandSetup::compat`]) HRC's
     /// choice, below a preflop decision only the flop's, below the player's
     /// own decision those of that decision's street, otherwise those of the
     /// node's street. Otherwise every card of the board at the node's
@@ -573,7 +575,7 @@ impl McSolver {
         let line = self.line_to(node);
         let range = self.reach_combos_on(&line, node, player, boards, buckets)?;
         let street = self.nodes[node].decision().ok_or("not a decision")?.street;
-        Ok(remove_known_board(range, street, boards))
+        Ok(remove_known_board(range, street, boards, self.setup.compat))
     }
 
     fn reach_combos_on(

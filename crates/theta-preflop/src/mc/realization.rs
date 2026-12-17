@@ -126,7 +126,7 @@ mod tests {
 
     fn solver() -> McSolver {
         // Four players at 20bb, HRC's general raise / call tree, no betting after the flop.
-        let setup = HandSetup::new(vec![200_000, 200_000, 200_000, 200_000], 10_000, 5_000, 1_250);
+        let setup = HandSetup::new(vec![200_000, 200_000, 200_000, 200_000], 10_000, 5_000, 1_250).with_compat(crate::betting::Compat::Hrc);
         let rules = TreeRules::General(Default::default());
         McSolver::new(setup, EquityModel::ChipEv { rake: None }, 4, &rules, Sampling::Pruned, Rng::new([1, 2, 3, 4])).unwrap()
     }

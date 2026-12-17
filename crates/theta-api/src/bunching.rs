@@ -121,7 +121,7 @@ fn viewer_line(save: &theta_save::Save, a: &Args) -> Result<(Bunching, String), 
         steps.push((taken, strategy, reach));
     }
     let (setup, _) = theta_hrc::settings::hand_of(&save.settings)?;
-    Ok((Bunching::from_line(setup.players(), steps), theta_preflop::betting::format_path(&path)))
+    Ok((Bunching::from_line(setup.players(), steps, setup.compat), theta_preflop::betting::format_path(&path)))
 }
 
 /// The preflop line to a node of a solved hand (`path` a file or "live:<id>", `node` a decision,

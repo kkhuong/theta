@@ -8,6 +8,7 @@
 
 use super::Rng;
 use crate::cards::CardSet;
+use crate::betting::Compat;
 use crate::hands::{combos, NUM_COMBOS};
 
 /// Draws an index with given probabilities (`GuideTableDiscreteSampler` with
@@ -55,16 +56,16 @@ impl GuideTable {
 
     /// One draw. Commons RNG returns index 0 when the generator gives
     /// exactly 0.0, whatever its weight, and so does HRC mode
-    /// ([`crate::compat`]); otherwise that draw gives the first index with
+    /// (`compat`); otherwise that draw gives the first index with
     /// a weight, which is what 0.0 stands for (no other number is used up,
     /// so every other draw is the same as HRC's).
-    pub(crate) fn sample(&self, rng: &mut Rng) -> usize {
+    pub(crate) fn sample(&self, rng: &mut Rng, compat: Compat) -> usize {
         let u = rng.next_double();
         let mut x = self.guide[(u * (self.guide.len() - 1) as f64) as usize] as usize;
         while x != 0 && u <= self.cumulative[x - 1] {
             x -= 1;
         }
-        if !crate::compat::hrc() {
+        if !compat.is_hrc() {
             while !self.has_weight(x) {
                 x += 1;
             }
@@ -82,9 +83,9 @@ impl GuideTable {
 /// One draw of an index with the given weights, as HRC's range sampler
 /// makes it (Commons RNG's guide table, see [`GuideTable::sample`]); `None`
 /// for weights the sampler refuses (negative, not finite, or adding up to
-/// nothing).
-pub fn sample_weighted(weights: &[f64], rng: &mut Rng) -> Option<usize> {
-    GuideTable::new(weights).map(|table| table.sample(rng))
+/// nothing). `compat`: the draw of HRC mode or the fixed one ([`GuideTable::sample`]).
+pub fn sample_weighted(weights: &[f64], rng: &mut Rng, compat: Compat) -> Option<usize> {
+    GuideTable::new(weights).map(|table| table.sample(rng, compat))
 }
 
 /// The board and ranges a calculation starts from (HRC keeps them as the
@@ -124,14 +125,16 @@ pub fn mask_range(range: &[f64], dead: CardSet) -> Vec<f64> {
 pub(crate) struct RangeDealer {
     pub(crate) subtree: Subtree,
     samplers: Vec<Option<GuideTable>>,
+    /// The hand's mode, for the draws ([`GuideTable::sample`]).
+    compat: Compat,
 }
 
 impl RangeDealer {
     /// `lw.a(double[][], long)`. HRC cannot deal when a range has no combo
     /// left on the board (it fails with an exception when the run starts).
-    pub(crate) fn new(subtree: Subtree, players: usize) -> Result<Self, String> {
+    pub(crate) fn new(subtree: Subtree, players: usize, compat: Compat) -> Result<Self, String> {
         let mask = subtree.dead();
-        Self::with_mask(subtree, players, mask)
+        Self::with_mask(subtree, players, mask, compat)
     }
 
     /// As [`Self::new`], but the hands that leave the ranges up front are
@@ -139,7 +142,7 @@ impl RangeDealer {
     /// another board than the dealing later avoids, as HRC's line
     /// statistics do: hands on the other given board cards stay in the
     /// sampler and are drawn again when they come up).
-    pub(crate) fn with_mask(subtree: Subtree, players: usize, mask: CardSet) -> Result<Self, String> {
+    pub(crate) fn with_mask(subtree: Subtree, players: usize, mask: CardSet, compat: Compat) -> Result<Self, String> {
         let count = subtree.boards.len();
         if !(2..=4).contains(&count) || subtree.boards[0] != 0 {
             return Err("a subtree needs the boards [0, flop], [0, flop, turn] or [0, flop, turn, river]".into());
@@ -167,7 +170,7 @@ impl RangeDealer {
                 ),
             });
         }
-        let dealer = RangeDealer { subtree, samplers };
+        let dealer = RangeDealer { subtree, samplers, compat };
         // HRC would try forever to deal ranges that never fit together.
         let mut rng = Rng::new([0x9E37_79B9_7F4A_7C15, 2, 3, 4]);
         let mut hands = vec![0; players];
@@ -183,7 +186,7 @@ impl RangeDealer {
         let mut used = self.subtree.dead();
         for (hand, sampler) in hands.iter_mut().zip(&self.samplers) {
             if let Some(sampler) = sampler {
-                let combo = sampler.sample(rng);
+                let combo = sampler.sample(rng, self.compat);
                 // A hand outside the range (see `has_weight`) makes HRC fail; here it is drawn again.
                 if cards[combo] & used != 0 || !sampler.has_weight(combo) {
                     return None;
@@ -259,7 +262,7 @@ mod tests {
         let weights = [0.0, 1.0, 0.25, 0.0, 3.0, 0.5, 0.0];
         let table = GuideTable::new(&weights).unwrap();
         let mut rng = Rng::new([1, 2, 3, 4]);
-        let drawn: Vec<usize> = (0..24).map(|_| table.sample(&mut rng)).collect();
+        let drawn: Vec<usize> = (0..24).map(|_| table.sample(&mut rng, Compat::Hrc)).collect();
         assert_eq!(drawn, EXPECTED);
         assert!(GuideTable::new(&[0.0, 0.0]).is_none());
         assert!(GuideTable::new(&[1.0, -1.0, 2.0]).is_none());

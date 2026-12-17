@@ -23,7 +23,7 @@ fn bits(mc: &McSolver) -> Vec<u64> {
 fn hrc_mode_ignores_runouts() {
     assert!(theta_preflop::compat::hrc(), "this test runs in HRC mode (.cargo/config.toml)");
     let solve = |runouts: u32| {
-        let setup = HandSetup::new(vec![100_000, 80_000, 120_000], 10_000, 5_000, 1_000);
+        let setup = HandSetup::new(vec![100_000, 80_000, 120_000], 10_000, 5_000, 1_000).with_compat(theta_preflop::compat::mode());
         let mut mc =
             McSolver::new(setup, EquityModel::ChipEv { rake: None }, 3, &TreeRules::PushFold, Sampling::Pruned, Rng::new([1, 2, 3, 4]))
                 .unwrap();

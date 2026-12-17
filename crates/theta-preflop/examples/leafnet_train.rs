@@ -74,7 +74,7 @@ fn main() {
                 }
                 let f = f64s(&l["icm"]["features"]);
                 let feat = if f.len() == 2 { [f[p], f[1 - p]] } else { [0.0, 0.0] };
-                let mut xs = rows_icm(&ranges[p], &ranges[1 - p], spr, p == 0, feat);
+                let mut xs = rows_icm(&ranges[p], &ranges[1 - p], spr, p == 0, feat, theta_preflop::compat::mode());
                 if !icm {
                     xs.iter_mut().for_each(|x| x.truncate(INPUTS));
                 }

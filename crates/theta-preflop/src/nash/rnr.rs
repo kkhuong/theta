@@ -306,7 +306,7 @@ mod tests {
 
     fn solver(algorithm: AlgorithmKind) -> Solver {
         // Heads-up 6bb: the small blind can complete, so he decides twice on a line.
-        let setup = HandSetup::new(vec![60_000, 60_000], 10_000, 5_000, 1_000);
+        let setup = HandSetup::new(vec![60_000, 60_000], 10_000, 5_000, 1_000).with_compat(crate::betting::Compat::Hrc);
         let rules = TreeRules::Simple(SimpleRules { sb_complete: true, ..SimpleRules::default() });
         Solver::with_rules(setup, EquityModel::ChipEv { rake: None }, 3, algorithm, &rules, CheckRules::default()).unwrap()
     }

@@ -12,6 +12,8 @@
 
 use std::fmt;
 
+pub use theta_runtime::compat::Compat;
+
 /// How antes are posted (`kz`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum AnteType {
@@ -53,6 +55,9 @@ pub struct HandSetup {
     pub moving_button: bool,
     /// Bet caps of a live cash game (not in HRC; none by default).
     pub caps: crate::tree::caps::BetCaps,
+    /// HRC mode for everything solved on this hand (fixed by default): the caller's explicit choice,
+    /// never the process-wide mode (`theta_runtime::compat`, refactor phase 6).
+    pub compat: Compat,
 }
 
 impl HandSetup {
@@ -67,7 +72,14 @@ impl HandSetup {
             skip_sb: false,
             moving_button: false,
             caps: Default::default(),
+            compat: Compat::Fixed,
         }
+    }
+
+    /// The same hand in mode `compat`.
+    pub fn with_compat(mut self, compat: Compat) -> Self {
+        self.compat = compat;
+        self
     }
 
     pub fn players(&self) -> usize {
@@ -168,6 +180,8 @@ pub struct BettingState {
     pub raises: u32,
     /// Calls since the last raise.
     pub calls: u32,
+    /// The hand's mode ([`HandSetup::compat`]), for the pots at its end ([`end_state`]).
+    pub compat: Compat,
 }
 
 impl BettingState {
@@ -222,7 +236,7 @@ impl BettingState {
             }
             Straddle::Button => straddle(setup.button(), 2 * setup.big_blind),
         }
-        BettingState { stacks, bets, committed, dead, acted: 0, folded: 0, street: 0, raises: 1, calls: 0 }
+        BettingState { stacks, bets, committed, dead, acted: 0, folded: 0, street: 0, raises: 1, calls: 0, compat: setup.compat }
     }
 
     pub fn players(&self) -> usize {
@@ -614,7 +628,7 @@ impl std::hash::Hash for EndState {
 /// pot is raked separately, and an odd chip goes to the tied winner with the
 /// smallest investment (the highest seat among equals).
 ///
-/// In HRC mode ([`crate::compat`]) a bet nobody called is part of the pot
+/// In HRC mode (the hand's [`BettingState::compat`]) a bet nobody called is part of the pot
 /// when rake is taken, as in HRC, so an uncontested pot (raked under `Full`,
 /// and under `GgNetwork` after a re-raise) and a pot won by the bigger stack
 /// pay rake on the uncalled chips too. Otherwise the chips that nobody
@@ -627,7 +641,7 @@ pub fn end_state(final_state: &BettingState, ranks: &[i32], rake: Option<&Rake>,
     // "invested above the top pot" rule at the end.
     let mut invested: Vec<i64> = (0..n).map(|i| final_state.committed[i] + final_state.bets[i]).collect();
     let mut start_stacks = final_state.stacks.clone();
-    if !crate::compat::hrc() {
+    if !final_state.compat.is_hrc() {
         // The uncalled part of the biggest investment goes back before the
         // pots are built, so that no rake is taken on it.
         if let Some(top) = (0..n).max_by_key(|&p| (invested[p], std::cmp::Reverse(p))) {
@@ -773,7 +787,7 @@ mod tests {
 
     #[test]
     fn heads_up_push_fold() {
-        let setup = HandSetup::new(vec![100_000, 100_000], 10_000, 5_000, 0);
+        let setup = HandSetup::new(vec![100_000, 100_000], 10_000, 5_000, 0).with_compat(crate::betting::Compat::Hrc);
         let start = Position::new(&setup);
         assert_eq!(start.actor, Some(0));
         assert_eq!((start.min_raise, start.max_raise), (20_000, 100_000));
@@ -799,7 +813,7 @@ mod tests {
     #[test]
     fn side_pots_and_uncalled_chips() {
         // BU 300, SB 1000, BB 600 in chips; blinds 50/100.
-        let setup = HandSetup::new(vec![30_000, 100_000, 60_000], 10_000, 5_000, 0);
+        let setup = HandSetup::new(vec![30_000, 100_000, 60_000], 10_000, 5_000, 0).with_compat(crate::betting::Compat::Hrc);
         let pos = play(&setup, "r r c");
         assert_eq!(format_path(&pos.actions), "[R300, R600, C500]");
         let ends = end_states(&pos, None);
@@ -817,7 +831,7 @@ mod tests {
 
     #[test]
     fn antes_and_rake() {
-        let mut setup = HandSetup::new(vec![50_000, 50_000, 50_000], 10_000, 5_000, 1_000);
+        let mut setup = HandSetup::new(vec![50_000, 50_000, 50_000], 10_000, 5_000, 1_000).with_compat(crate::betting::Compat::Hrc);
         let s = BettingState::new(&setup);
         assert_eq!(s.committed, [1_000; 3]);
         assert_eq!(s.bets, [0, 5_000, 10_000]);
@@ -828,7 +842,7 @@ mod tests {
         // A big blind with 1.5bb behind at a 1bb blind + 1bb ante (theta's default order since 2026-12-16 is
         // blind first, the API's bb_blind_first): blind first posts a live 1bb blind and 0.5bb of dead ante; ante
         // first posts the whole 1bb ante and 0.5bb of blind.
-        let mut short = HandSetup::new(vec![50_000, 50_000, 15_000], 10_000, 5_000, 10_000);
+        let mut short = HandSetup::new(vec![50_000, 50_000, 15_000], 10_000, 5_000, 10_000).with_compat(crate::betting::Compat::Hrc);
         short.ante_type = AnteType::BigBlindBlindFirst;
         let s = BettingState::new(&short);
         assert_eq!((s.bets[2], s.dead, s.stacks[2]), (10_000, 5_000, 0));
@@ -836,7 +850,7 @@ mod tests {
         let s = BettingState::new(&short);
         assert_eq!((s.bets[2], s.dead, s.stacks[2]), (5_000, 10_000, 0));
 
-        let setup = HandSetup::new(vec![100_000, 100_000], 10_000, 5_000, 0);
+        let setup = HandSetup::new(vec![100_000, 100_000], 10_000, 5_000, 0).with_compat(crate::betting::Compat::Hrc);
         let rake = Rake { fraction: 0.05, cap: 3_000, kind: RakeType::NoFlopNoDrop };
         // No showdown: no rake. Showdown: 5% of 2000 chips, capped at 30.
         assert_eq!(end_states(&play(&setup, "r f"), Some(&rake))[0].stacks, [110_000, 90_000]);

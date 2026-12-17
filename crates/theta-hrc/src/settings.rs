@@ -128,7 +128,7 @@ pub fn hand_of(settings: &Value) -> Result<(HandSetup, EquityModel), String> {
     let [big_blind, small_blind, ante] = blinds[..] else {
         return Err("blinds must be [big blind, small blind, ante]".into());
     };
-    let mut setup = HandSetup::new(integers(field(hand, "stacks", "handdata")?, "stacks")?, big_blind, small_blind, ante);
+    let mut setup = HandSetup::new(integers(field(hand, "stacks", "handdata")?, "stacks")?, big_blind, small_blind, ante).with_compat(theta_preflop::compat::mode());
     setup.skip_sb = hand["skipSb"].as_bool().unwrap_or(false);
     setup.moving_button = hand["movingBu"].as_bool().unwrap_or(false);
     setup.ante_type = named(&ANTE_TYPES, hand.get("anteType"), "ante type")?;
@@ -445,7 +445,7 @@ mod tests {
 
     #[test]
     fn hands_round_trip() {
-        let mut setup = HandSetup::new(vec![150_000, 90_000, 20_000], 10_000, 5_000, 1_000);
+        let mut setup = HandSetup::new(vec![150_000, 90_000, 20_000], 10_000, 5_000, 1_000).with_compat(theta_preflop::compat::mode());
         setup.ante_type = AnteType::BigBlindBlindFirst;
         setup.straddle = Straddle::Button;
         setup.moving_button = true;

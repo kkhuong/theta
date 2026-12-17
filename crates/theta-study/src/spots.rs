@@ -451,7 +451,7 @@ fn set_range_text(e: &mut Engine, who: &str, text: &str) -> Result<(), String> {
     if pio.is_ok() {
         return Ok(());
     }
-    if let Some(r) = theta_preflop::range::parse_range(t) {
+    if let Some(r) = theta_preflop::range::parse_range(t, theta_preflop::compat::mode()) {
         let terms: Vec<String> = (0..theta_preflop::hands::NUM_CLASSES)
             .filter(|&c| r[c] > 0.0)
             .map(|c| {

@@ -30,7 +30,7 @@ pub fn close(a: f64, b: f64) -> bool {
 /// The hand and equity model of a harness input.
 pub fn hand_for(input: &Value) -> (HandSetup, EquityModel) {
     let blinds = ints(&input["blinds"]);
-    let mut setup = HandSetup::new(ints(&input["stacks"]), blinds[0], blinds[1], blinds[2]);
+    let mut setup = HandSetup::new(ints(&input["stacks"]), blinds[0], blinds[1], blinds[2]).with_compat(theta_preflop::compat::mode());
     setup.skip_sb = input["skipSb"].as_bool().unwrap_or(false);
     setup.moving_button = input["movingBu"].as_bool().unwrap_or(false);
     setup.ante_type = match input["anteType"].as_i64().unwrap_or(0) {

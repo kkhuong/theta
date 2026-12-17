@@ -20,7 +20,7 @@ fn main() {
     let nflops: usize = args.get(4).and_then(|s| s.parse().ok()).unwrap_or(44);
     let parse = |key: &str| -> Vec<f64> {
         let text = ranges[who.as_str()][key].as_str().unwrap();
-        theta_preflop::range::parse_range(text).unwrap().iter().map(|&x| x as f64).collect()
+        theta_preflop::range::parse_range(text, theta_preflop::compat::mode()).unwrap().iter().map(|&x| x as f64).collect()
     };
     let (co, bb) = (parse("co"), parse("bb"));
     let spot = Spot {
@@ -77,7 +77,7 @@ fn main() {
         truth.exploitability_pct
     );
     // BB call EV against folding: pot share x pot - 1bb (posted blind already in).
-    let eq_bb = equity_vs(&co);
+    let eq_bb = equity_vs(&co, theta_preflop::compat::mode());
     let mut losers = Vec::new();
     for c in 0..NUM_CLASSES {
         let share = eq_bb[c] + truth.delta[1][c];
@@ -127,7 +127,7 @@ fn main() {
     let strengths = [0.0, 0.5, 0.75, 1.0, -0.5, -1.0, -1.5];
     for p in 0..2 {
         let (own, opp) = (&spot.reach[p], &spot.reach[1 - p]);
-        let fit_truth = smooth(&truth.delta[p], &[], own, opp, 1.0);
+        let fit_truth = smooth(&truth.delta[p], &[], own, opp, 1.0, theta_preflop::compat::mode());
         println!("player {} ({}): fit of the truth itself, rms {:.4}", p, if p == 0 { "CO" } else { "BB" }, rms(&fit_truth, &truth.delta[p], own));
     }
     for n in [8usize, 16, 25] {
@@ -148,7 +148,7 @@ fn main() {
             for p in 0..2 {
                 let (own, opp) = (&spot.reach[p], &spot.reach[1 - p]);
                 for (k, &s) in strengths.iter().enumerate() {
-                    let sm = if s >= 0.0 { smooth(&est.delta[p], &[], own, opp, s) } else { smooth(&est.delta[p], &est.noise[p], own, opp, -s) };
+                    let sm = if s >= 0.0 { smooth(&est.delta[p], &[], own, opp, s, theta_preflop::compat::mode()) } else { smooth(&est.delta[p], &est.noise[p], own, opp, -s, theta_preflop::compat::mode()) };
                     err[p][k] += rms(&sm, &truth.delta[p], own).powi(2) / draws as f64;
                 }
             }

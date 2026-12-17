@@ -17,7 +17,7 @@ fn caps(max_bet: Option<i64>, max_bet_total: Option<i64>, max_raises: Option<u32
 
 /// $1-$3, `players` seats with `big_blinds` each.
 fn setup(players: usize, big_blinds: i64, caps: BetCaps) -> HandSetup {
-    let mut setup = HandSetup::new(vec![big_blinds * 300; players], 300, 100, 0);
+    let mut setup = HandSetup::new(vec![big_blinds * 300; players], 300, 100, 0).with_compat(theta_preflop::compat::mode());
     setup.caps = caps;
     setup
 }
@@ -193,7 +193,7 @@ fn preset_games_bet_in_steps() {
             bet_increment: Some(step),
             min_bet: Some(minimum),
         };
-        let mut setup = HandSetup::new(vec![200 * big_blind; 3], big_blind, small_blind, 0);
+        let mut setup = HandSetup::new(vec![200 * big_blind; 3], big_blind, small_blind, 0).with_compat(theta_preflop::compat::mode());
         setup.straddle = straddle;
         setup.caps = BetCaps { preflop: street, postflop: street };
         let solver = solver(setup.clone());

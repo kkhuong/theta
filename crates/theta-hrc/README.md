@@ -24,9 +24,10 @@ theta-preflop's `abstraction_dump` example and `abstraction_fixtures` test (thei
 `mc_fixtures`), theta-library's `lib_cases` (theta-library sits above this crate) and theta-script's `script_tree`.
 
 **Not here, on purpose:** HRC mode inside the engines and foundations (`THETA_COMPAT=hrc`, HRC's own bugs reproduced):
-they read it through `theta_runtime::compat` (`compat::hrc()`), because engines may not depend on a compatibility
-crate. The list of those checks, file by file:
-[results/refactor_phase3_hrc_2026-12-16/hrc_mode_checks.md](../../results/refactor_phase3_hrc_2026-12-16/hrc_mode_checks.md).
+because engines may not depend on a compatibility crate, they take it as an explicit option
+(`theta_runtime::compat::Compat`, the hand's `HandSetup::compat` or an argument; refactor phase 6), which the
+programs and the API set from the process-wide mode. The 34 checks, file by file, and where each takes the mode from:
+[results/refactor_phase6_hrc_option_2026-12-17](../../results/refactor_phase6_hrc_option_2026-12-17/README.md).
 
 Tests: `cargo test --profile fast-test -p theta-hrc` (files written by HRC's own save code read into a solver that
 matches what HRC held and written back with the same nodes; `.hrcz -> .theta -> .hrcz` byte-identical; the viewer;

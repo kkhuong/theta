@@ -12,9 +12,11 @@ or reproduce it exactly (HRC mode, which the comparisons with HRC use). HRC mode
 it at the start, before anything reads it; `--compat fixed` turns it off whatever the
 environment says). `GET /api/server` reports the mode as `"compat"`, Help > About shows it and
 `theta version` adds "(compatibility mode: hrc)". The bugs that HRC mode keeps are under "HRC bugs
-reproduced on purpose"; `cargo test` and `re/harness` run in HRC mode. The engines and foundations read the mode
-through `theta_runtime::compat` (they may not depend on the compatibility crate theta-hrc); the places that check it
-are listed in `results/refactor_phase3_hrc_2026-12-16/hrc_mode_checks.md`.
+reproduced on purpose"; `cargo test` and `re/harness` run in HRC mode. Inside the engines and foundations the mode
+is an explicit option of each calculation (`theta_runtime::compat::Compat`: the hand's `HandSetup::compat`, or an
+argument), which the programs, the server and the API set from the process-wide mode above; two calculations in one
+process can so run in different modes (refactor phase 6). The 34 places that check it and where each takes the mode
+from: `results/refactor_phase6_hrc_option_2026-12-17/README.md`.
 
 ## Bugs and gaps in the port
 
@@ -372,7 +374,7 @@ These are HRC's own, kept so that results match.
 ## HRC bugs fixed
 
 HRC's own bugs that the port no longer has. Each was reproduced on purpose before; HRC mode
-(`THETA_COMPAT=hrc`, `theta_runtime::compat`) keeps HRC's behaviour exactly, so the comparisons with
+(`THETA_COMPAT=hrc`, passed to the engines as `theta_runtime::compat::Compat`) keeps HRC's behaviour exactly, so the comparisons with
 HRC still hold, and each fix is tested in a file of its own that runs both modes on the same input
 (`crates/*/tests/fixed_*.rs` and `*_fixed.rs`).
 

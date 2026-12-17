@@ -72,7 +72,7 @@ pub fn hot_cold(solver: &Solver, node: usize, action: usize, seats: &[String]) -
         let mut hands: Vec<(f64, f64)> = Vec::new();
         for h in 0..NUM_CLASSES {
             if f64::from(ranges[i][h]) > 0.0 {
-                if let Some(equity) = theta_preflop::rangetools::class_equity(h, first, second)? {
+                if let Some(equity) = theta_preflop::rangetools::class_equity(h, first, second, solver.setup.compat)? {
                     hands.push((equity, f64::from(class_weight(h) / 1326.0f32)));
                 }
             }

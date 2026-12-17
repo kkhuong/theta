@@ -76,7 +76,7 @@ fn apply_lock(solver: &mut Solver, lock: &LockArgs) -> Result<(), String> {
                 .ok_or_else(|| format!("the decision has no action \"{label}\""))?
         }
     };
-    let range = theta_preflop::range::parse_range(&lock.range).ok_or("a locked range is not a valid range")?;
+    let range = theta_preflop::range::parse_range(&lock.range, theta_preflop::compat::mode()).ok_or("a locked range is not a valid range")?;
     let target: Vec<f64> = range.iter().map(|&x| x as f64).collect();
     solver.lock(node, action, &target)
 }
@@ -255,7 +255,7 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
         return Err("amounts must be finite numbers".into());
     }
     let mut setup =
-        HandSetup::new(a.stacks.iter().map(|&s| units(s)).collect(), units(a.big_blind), units(a.small_blind), units(a.ante));
+        HandSetup::new(a.stacks.iter().map(|&s| units(s)).collect(), units(a.big_blind), units(a.small_blind), units(a.ante)).with_compat(theta_preflop::compat::mode());
     setup.skip_sb = a.skip_sb;
     setup.moving_button = a.moving_button;
     setup.ante_type = match a.ante_type {

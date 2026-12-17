@@ -48,7 +48,7 @@ fn main() {
     let count: usize = args.get(1).and_then(|x| x.parse().ok()).unwrap_or(1000);
     let done = std::fs::File::open(&out_path).map(|f| std::io::BufReader::new(f).lines().count()).unwrap_or(0);
     let mut file = std::fs::OpenOptions::new().create(true).append(true).open(&out_path).expect("open output");
-    let strength = equity_vs(&vec![1.0; NUM_CLASSES]);
+    let strength = equity_vs(&vec![1.0; NUM_CLASSES], theta_preflop::compat::mode());
     let mut order: Vec<usize> = (0..NUM_CLASSES).collect();
     order.sort_by(|&a, &b| strength[b].total_cmp(&strength[a]));
     // Cost knobs (measured in results/leafnet_2026-12-14/README.md): accuracy, iterations, SPR cap.

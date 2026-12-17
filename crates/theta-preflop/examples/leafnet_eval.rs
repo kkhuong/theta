@@ -22,7 +22,7 @@ fn main() {
     }
     let parse = |key: &str| -> Vec<f64> {
         let text = ranges[who.as_str()][key].as_str().unwrap();
-        theta_preflop::range::parse_range(text).unwrap().iter().map(|&x| x as f64).collect()
+        theta_preflop::range::parse_range(text, theta_preflop::compat::mode()).unwrap().iter().map(|&x| x as f64).collect()
     };
     let (co, bb) = (parse("co"), parse("bb"));
     let spot = Spot { node: 0, path: "CO vs BB".into(), players: vec![5, 7], order: vec![1, 0], pot: 5.5, behind: vec![17.875, 17.875], reach: vec![co, bb], frequency: 1.0 };
@@ -30,7 +30,7 @@ fn main() {
     let weights: Vec<f64> = solves.iter().map(|s| all.iter().find(|f| f.0 == s.flop).map_or(1.0, |f| f.1)).collect();
     let truth = aggregate(&spot, &solves, &weights, 0.0);
     let net = leafnet::shipped().expect("leaf net");
-    let pred = net.predict(&spot);
+    let pred = net.predict(&spot, theta_preflop::compat::mode());
     println!("leaf net {} (spots {}, held-out rms {})", args.get(4).map(String::as_str).unwrap_or("shipped"), net.meta["spots"], net.meta["holdout_rms"]);
     for (i, name) in [(0, "CO (in position)"), (1, "BB (out of position)")] {
         // Class weights on the boards (theta-postflop order: BB is out of position, index 0).

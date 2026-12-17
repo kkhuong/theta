@@ -129,7 +129,7 @@ pub(crate) fn reach_combos(
     buckets: &mut dyn FnMut(usize, usize) -> Result<Vec<i32>, String>,
 ) -> Result<Vec<f64>, String> {
     let range = reach_combos_as_hrc(save, line, node, player, boards, own, buckets)?;
-    Ok(theta_preflop::mc::remove_known_board(range, decision_of(save, node).0, boards))
+    Ok(theta_preflop::mc::remove_known_board(range, decision_of(save, node).0, boards, theta_preflop::compat::mode()))
 }
 
 fn reach_combos_as_hrc(

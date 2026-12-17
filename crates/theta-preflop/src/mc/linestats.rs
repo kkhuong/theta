@@ -53,9 +53,8 @@ use super::branch::Branch;
 use super::playout::play;
 use super::ranges::{deal_board_around, RangeDealer, Subtree};
 use super::{combos, Deal, McSolver, NodeKind, Rng};
-use crate::betting::{Action, ActionKind};
+use crate::betting::{Action, ActionKind, Compat};
 use crate::cards::CardSet;
-use crate::compat;
 use crate::hands::NUM_CLASSES;
 
 /// How often something happened out of the times it could (`FrequencyCounter`).
@@ -129,6 +128,8 @@ pub struct PlayerStats {
     pub check_raise: [Frequency; 3],
     pub donk: [Frequency; 3],
     pub probe: [Frequency; 3],
+    /// The hand's mode: HRC's counts or the fixed ones (fixed by default).
+    pub compat: Compat,
 }
 
 fn ratio(numerator: f64, denominator: f64) -> f64 {
@@ -157,7 +158,7 @@ impl PlayerStats {
         }
         let bit = 1u64 << player;
         let everybody = if players >= 64 { u64::MAX } else { (1u64 << players) - 1 };
-        let hrc = compat::hrc();
+        let hrc = self.compat.is_hrc();
         let showdown = if hrc {
             (acted & !folded).count_ones() >= 2 && folded & bit == 0
         } else {
@@ -228,7 +229,7 @@ impl PlayerStats {
     /// Hands PFR and VPIP are counted over: those in which the player acted (HRC), or had a
     /// decision before the flop (fixed).
     fn pf_hands(&self) -> u64 {
-        if compat::hrc() { self.hands } else { self.preflop_hands }
+        if self.compat.is_hrc() { self.hands } else { self.preflop_hands }
     }
 
     pub fn pfr_share(&self) -> f64 {
@@ -241,7 +242,7 @@ impl PlayerStats {
 
     /// Showdowns over hands that saw the flop.
     pub fn wtsd(&self) -> f64 {
-        let saw = if compat::hrc() { self.seen[0] } else { self.saw_flop };
+        let saw = if self.compat.is_hrc() { self.seen[0] } else { self.saw_flop };
         ratio(self.showdowns as f64, saw as f64)
     }
 
@@ -269,8 +270,9 @@ pub struct LineStats {
 }
 
 impl LineStats {
-    pub fn new(players: usize) -> Self {
-        LineStats { players: vec![PlayerStats::default(); players] }
+    /// Counters for `players` seats in mode `compat` (the hand's).
+    pub fn new(players: usize, compat: Compat) -> Self {
+        LineStats { players: vec![PlayerStats { compat, ..PlayerStats::default() }; players] }
     }
 
     /// Adds the counters of other hands (those of another thread).
@@ -463,7 +465,7 @@ mod tests {
             action(1, 1, Raise),
             action(1, 0, Fold),
         ];
-        let mut stats = LineStats::new(2);
+        let mut stats = LineStats::new(2, Compat::Hrc);
         stats.add(&hand);
         let (a, b) = (&stats.players[0], &stats.players[1]);
         // The bet is a continuation bet; once it is raised nobody is the aggressor any more.
@@ -526,11 +528,11 @@ struct Tally {
 }
 
 impl Tally {
-    fn new(players: usize, actions: usize) -> Self {
+    fn new(players: usize, actions: usize, compat: Compat) -> Self {
         Tally {
             values: vec![Summary::default(); (actions + 1) * players],
-            overall: LineStats::new(players),
-            by_action: vec![LineStats::new(players); actions],
+            overall: LineStats::new(players, compat),
+            by_action: vec![LineStats::new(players, compat); actions],
         }
     }
 
@@ -651,13 +653,13 @@ impl<'a> LineSampler<'a> {
                 ranges.push(Some(range));
             }
             let mask = boards[d.street];
-            let dealer = RangeDealer::with_mask(Subtree { boards: boards.clone(), ranges }, n, mask).map_err(|_| unreachable.to_string())?;
+            let dealer = RangeDealer::with_mask(Subtree { boards: boards.clone(), ranges }, n, mask, solver.setup.compat).map_err(|_| unreachable.to_string())?;
             // `ReachRanges.m1741_a`: the strategy of every combo that has a bucket.
             let strategy = buckets(d.street, d.actor)?.iter().map(|&b| (b >= 0).then(|| d.average(b as usize))).collect();
             (Dealing::Ranges(dealer), strategy)
         };
         let actions = d.children.len();
-        let tally = Tally::new(n, actions);
+        let tally = Tally::new(n, actions, solver.setup.compat);
         Ok(LineSampler {
             shared: Shared { solver, node, dealing, boards, strategy },
             values: tally.values.clone(),
@@ -672,7 +674,7 @@ impl<'a> LineSampler<'a> {
     /// To be called before the first hand is sampled.
     pub fn add_stream(&mut self, rng: Rng) {
         let n = self.shared.solver.setup.players();
-        self.streams.push(Stream { rng, hands: vec![0; n], tally: Tally::new(n, self.by_action.len()) });
+        self.streams.push(Stream { rng, hands: vec![0; n], tally: Tally::new(n, self.by_action.len(), self.shared.solver.setup.compat) });
     }
 
     /// The number of random streams, which is the number of threads [`Self::sample`] uses.
@@ -746,9 +748,9 @@ impl<'a> LineSampler<'a> {
 /// The action taken at the sampled decision for the random number `r`. HRC: the first action
 /// whose frequency exceeds what is left of `r` (the last if none), which is not the rule of every
 /// later decision ([`super::playout`]: the first at which the running sum reaches `r`), so the
-/// two differ when a frequency is hit exactly. Fixed: the running sum, as everywhere.
-pub fn sampled_action(strategy: &[f64], mut r: f64) -> usize {
-    if !compat::hrc() {
+/// two differ when a frequency is hit exactly (`compat`: HRC mode). Fixed: the running sum, as everywhere.
+pub fn sampled_action(strategy: &[f64], mut r: f64, compat: Compat) -> usize {
+    if !compat.is_hrc() {
         return super::playout::choose(strategy, r);
     }
     for (a, &p) in strategy.iter().enumerate() {
@@ -786,7 +788,7 @@ impl Shared<'_> {
             classes.extend(hands.iter().map(|&h| table.class[h] as usize));
             let key = if d.street == 0 { classes[d.actor] } else { hands[d.actor] };
             let strategy = self.strategy[key].as_ref().ok_or("a hand without a bucket was dealt (HRC fails here too)")?;
-            let action = sampled_action(strategy, rng.next_double());
+            let action = sampled_action(strategy, rng.next_double(), solver.setup.compat);
             deal.buckets = [Some(classes), None, None, None];
             deal.hands.clone_from(hands);
             deal.boards = boards;

@@ -22,7 +22,7 @@
 //! reach unscaled, and its weight is taken as "everything not going to the
 //! other children". For a normal node the first child is the fold.
 
-use crate::betting::{end_states, format_path, Action, ActionKind, EndState, HandSetup, Position, Rake};
+use crate::betting::{end_states, format_path, Action, ActionKind, Compat, EndState, HandSetup, Position, Rake};
 use crate::hands::{class_weight, NUM_CLASSES};
 use crate::preflop3::{self, Order};
 use crate::tree::{CheckNode, CheckRules, PostflopRules, TreeRules};
@@ -150,8 +150,8 @@ pub(crate) fn settle_finish(out: &mut [f64], next: &equity::NextHand, survivors:
 }
 
 impl EquityModel {
-    /// Equity of each player for the given stacks at the start of a hand.
-    fn value(&self, stacks: &[i64], bounty: Option<&Bounty>) -> Result<Vec<f64>, String> {
+    /// Equity of each player for the given stacks at the start of a hand (`compat`: the hand's mode).
+    fn value(&self, stacks: &[i64], bounty: Option<&Bounty>, compat: Compat) -> Result<Vec<f64>, String> {
         match self {
             EquityModel::ChipEv { .. } => Ok(equity::chip_ev(stacks)),
             EquityModel::Icm { payouts, .. } => Ok(icm_value(payouts, stacks, bounty)),
@@ -165,7 +165,7 @@ impl EquityModel {
             )),
             EquityModel::MttIcm { payouts, other_stacks, method, .. } => {
                 let chips = equity::to_chips(stacks);
-                let mut out = match method.resolve(other_stacks.len()) {
+                let mut out = match method.resolve(other_stacks.len(), compat) {
                     crate::mtt_de::MttMethod::De => crate::mtt_de::equities(payouts, &chips, other_stacks)?,
                     _ => crate::mtt::equities(payouts, &chips, other_stacks)?,
                 };
@@ -252,6 +252,8 @@ pub struct Valuation {
     pub model: EquityModel,
     /// Shared by the copies of a solver: it only remembers values it has computed.
     fgs: Option<Arc<fgs::Calculator>>,
+    /// The hand's mode ([`HandSetup::compat`]).
+    compat: Compat,
 }
 
 impl Valuation {
@@ -271,7 +273,7 @@ impl Valuation {
             }
             _ => None,
         };
-        Ok(Valuation { model, fgs })
+        Ok(Valuation { model, fgs, compat: setup.compat })
     }
 
     /// Equity of each player before the hand.
@@ -279,7 +281,7 @@ impl Valuation {
         match &self.fgs {
             // HRC reports the value of these stacks one hand on (`lc.a()`), not of the hand being solved.
             Some(fgs) => fgs.value(&setup.stacks, setup.skip_sb, 1, self.model.bounty()),
-            None => self.model.value(&setup.stacks, self.model.bounty()),
+            None => self.model.value(&setup.stacks, self.model.bounty(), self.compat),
         }
     }
 
@@ -288,20 +290,20 @@ impl Valuation {
     pub fn end(&self, setup: &HandSetup, end: &EndState) -> Result<Vec<f64>, String> {
         let bounty = self.model.bounty();
         let payouts = match &self.model {
-            EquityModel::ChipEv { .. } => return self.model.value(&end.stacks, None),
+            EquityModel::ChipEv { .. } => return self.model.value(&end.stacks, None, self.compat),
             EquityModel::Fgs { .. } => return self.fgs.as_ref().expect("FGS calculator").end(setup, 0, end, bounty),
             EquityModel::Continuation { payouts, .. } => {
-                return settle_hand(payouts, setup, end, None, &mut |next, _| self.model.value(&next.stacks, None));
+                return settle_hand(payouts, setup, end, None, &mut |next, _| self.model.value(&next.stacks, None, self.compat));
             }
             EquityModel::Icm { payouts, .. } => &payouts[..],
             EquityModel::Milestone { seats, seat_value, extra, .. } => {
                 let payouts = crate::satellite::payouts(*seats, *seat_value, extra);
-                return settle_hand(&payouts, setup, end, None, &mut |next, _| self.model.value(&next.stacks, None));
+                return settle_hand(&payouts, setup, end, None, &mut |next, _| self.model.value(&next.stacks, None, self.compat));
             }
             // The players at the other tables are assumed to outlast anyone busting here.
             EquityModel::MttIcm { payouts, other_stacks, .. } => payouts.get(other_stacks.len()..).unwrap_or(&[]),
         };
-        settle_hand(payouts, setup, end, bounty, &mut |next, bounty| self.model.value(&next.stacks, bounty))
+        settle_hand(payouts, setup, end, bounty, &mut |next, bounty| self.model.value(&next.stacks, bounty, self.compat))
     }
 }
 
@@ -327,7 +329,7 @@ impl Valuation {
             }
         }
         if let EquityModel::MttIcm { payouts, other_stacks, method, .. } = &self.model {
-            if method.resolve(other_stacks.len()) == crate::mtt_de::MttMethod::De && ends.len() > 1 && !classic_ends() {
+            if method.resolve(other_stacks.len(), self.compat) == crate::mtt_de::MttMethod::De && ends.len() > 1 && !classic_ends() {
                 let bounty = self.model.bounty();
                 let tail = payouts.get(other_stacks.len()..).unwrap_or(&[]);
                 let started: Vec<_> = ends.iter().map(|end| settle_start(tail, setup, end, bounty)).collect();
@@ -475,13 +477,14 @@ fn prior() -> &'static [f64] {
 }
 
 /// Heads-up results `[tie, first wins, second wins]`, indexed `(first * 169 + second) * 3`.
-fn two_way() -> &'static [f64] {
-    static T: OnceLock<Vec<f64>> = OnceLock::new();
-    T.get_or_init(|| {
+/// From the two-way table of mode `compat`.
+fn two_way(compat: Compat) -> &'static [f64] {
+    static T: [OnceLock<Vec<f64>>; 2] = [OnceLock::new(), OnceLock::new()];
+    T[usize::from(compat.is_hrc())].get_or_init(|| {
         let mut t = Vec::with_capacity(N * N * 3);
         for a in 0..N {
             for b in 0..N {
-                let m = preflop::matchup(a, b);
+                let m = preflop::matchup(a, b, compat);
                 t.extend([m.tie, m.win, m.lose]);
             }
         }
@@ -615,10 +618,11 @@ struct Triple {
 
 /// Probability of three classes being dealt together, as
 /// `table[first][second * (second + 1) / 2 + third]` with `third <= second` (`ri`).
-fn three_way_frequency() -> Result<&'static [Vec<f64>], String> {
-    static T: OnceLock<Vec<Vec<f64>>> = OnceLock::new();
-    let table = preflop3::table()?;
-    Ok(T.get_or_init(|| {
+/// From the three-way table of mode `compat`.
+fn three_way_frequency(compat: Compat) -> Result<&'static [Vec<f64>], String> {
+    static T: [OnceLock<Vec<Vec<f64>>>; 2] = [OnceLock::new(), OnceLock::new()];
+    let table = preflop3::table(compat)?;
+    Ok(T[usize::from(compat.is_hrc())].get_or_init(|| {
         (0..N)
             .map(|a| {
                 let mut row = Vec::with_capacity(N * (N + 1) / 2);
@@ -741,12 +745,12 @@ impl Triple {
     }
 
     /// `rt.a(int, double[])`: immediate update, used at setup.
-    fn update(&mut self, local: usize, delta: &[f64]) -> Result<(), String> {
+    fn update(&mut self, local: usize, delta: &[f64], compat: Compat) -> Result<(), String> {
         let (c, d, _) = OTHERS[local];
         add_checked(&mut self.reach[local], delta)?;
         let mut weight_c = std::mem::take(&mut self.weight[c]);
         let mut weight_d = std::mem::take(&mut self.weight[d]);
-        triple_changes(delta, &self.reach[c], &self.reach[d], &mut weight_c, &mut weight_d, &mut self.total, three_way_frequency()?);
+        triple_changes(delta, &self.reach[c], &self.reach[d], &mut weight_c, &mut weight_d, &mut self.total, three_way_frequency(compat)?);
         self.weight[c] = weight_c;
         self.weight[d] = weight_d;
         Ok(())
@@ -1282,8 +1286,8 @@ fn table_rows(delta: &[f64], other: &[f64], x0: usize, out: &mut [[f64; 13]], ta
 }
 
 impl TripleTask {
-    fn compute(&mut self) {
-        let frequency = three_way_frequency().expect("three-way table was loaded when the task was created");
+    fn compute(&mut self, compat: Compat) {
+        let frequency = three_way_frequency(compat).expect("three-way table was loaded when the task was created");
         self.weight_c = vec![0.0; N];
         self.weight_d = vec![0.0; N];
         self.total = 0.0;
@@ -1299,16 +1303,16 @@ const TABLE_ROWS: usize = N;
 /// Computes the tasks on [`crate::resources::threads`] threads. Each task is independent (and so
 /// is each row of a table task); every number is computed by the same code from the same inputs,
 /// so the result does not depend on the number of threads.
-fn run_tasks(tasks: &mut [Task], table: &preflop3::Table) {
+fn run_tasks(tasks: &mut [Task], table: &preflop3::Table, compat: Compat) {
     enum Work<'a> {
         Rows { delta: &'a [f64], other: &'a [f64], x0: usize, out: &'a mut [[f64; 13]] },
         Triple(&'a mut TripleTask),
     }
     impl Work<'_> {
-        fn run(&mut self, table: &preflop3::Table) {
+        fn run(&mut self, table: &preflop3::Table, compat: Compat) {
             match self {
                 Work::Rows { delta, other, x0, out } => table_rows(delta, other, *x0, out, table),
-                Work::Triple(t) => t.compute(),
+                Work::Triple(t) => t.compute(compat),
             }
         }
     }
@@ -1330,7 +1334,7 @@ fn run_tasks(tasks: &mut [Task], table: &preflop3::Table) {
     work.append(&mut rows);
     let threads = crate::resources::threads_for(crate::tuning::Workload::Nash).min(work.len());
     if threads <= 1 {
-        work.iter_mut().for_each(|w| w.run(table));
+        work.iter_mut().for_each(|w| w.run(table, compat));
         return;
     }
     let next = AtomicUsize::new(0);
@@ -1340,7 +1344,7 @@ fn run_tasks(tasks: &mut [Task], table: &preflop3::Table) {
             scope.spawn(|| {
                 crate::resources::as_worker(|| loop {
                     let Some(slot) = slots.get(next.fetch_add(1, Ordering::Relaxed)) else { break };
-                    slot.lock().unwrap().run(table);
+                    slot.lock().unwrap().run(table, compat);
                 })
             });
         }
@@ -1365,9 +1369,9 @@ impl End {
 
     /// `rs.a(int, double[])`: like [`Self::update_uncontested`], but the two
     /// players' ranges interact through card removal.
-    fn update_uncontested_pair(&mut self, local: usize, delta: &[f64]) {
+    fn update_uncontested_pair(&mut self, local: usize, delta: &[f64], compat: Compat) {
         let other = 1 - local;
-        let results = two_way();
+        let results = two_way(compat);
         for h in 0..N {
             if delta[h] == 0.0 {
                 continue;
@@ -1393,9 +1397,9 @@ impl End {
     }
 
     /// `rm.a(int, double[])`.
-    fn update_two_way(&mut self, local: usize, delta: &[f64]) -> Result<(), String> {
+    fn update_two_way(&mut self, local: usize, delta: &[f64], compat: Compat) -> Result<(), String> {
         let other = 1 - local;
-        let results = two_way();
+        let results = two_way(compat);
         let mut against = vec![[0.0f64; 3]; N];
         for h in 0..N {
             if delta[h] != 0.0 {
@@ -1711,7 +1715,7 @@ impl Solver {
         // The tables of the showdowns: the three-way equities, and every end node's starting reach.
         crate::interrupt::phase("equities")?;
         if needs_three_way {
-            preflop3::table()?;
+            preflop3::table(setup.compat)?;
         }
         let mut solver =
             Solver { setup, valuation, nodes, algorithm: Algorithm::new(algorithm), tasks: Vec::new(), iterations: 0, rnr: None, note: None };
@@ -1720,7 +1724,7 @@ impl Solver {
         Ok(solver)
     }
 
-    /// For a showdown outside HRC mode ([`crate::compat`]): the players who
+    /// For a showdown outside HRC mode (the hand's [`HandSetup::compat`]): the players who
     /// checked (or called nothing) by choice at a decision above the end
     /// node's parent.
     ///
@@ -1738,7 +1742,7 @@ impl Solver {
     fn checked_before(&self, index: usize) -> Vec<usize> {
         let showdown = matches!(&self.nodes[index].kind, NodeKind::End(e) if matches!(e.kind, EndKind::Showdown2 | EndKind::Showdown3));
         let mut players = Vec::new();
-        if !showdown || crate::compat::hrc() {
+        if !showdown || self.setup.compat.is_hrc() {
             return players;
         }
         let Some((mut at, _)) = self.nodes[index].parent else { return players };
@@ -1755,6 +1759,7 @@ impl Solver {
 
     /// Sets the starting reach of every end node (`rC.a(qZ)`).
     fn initialise(&mut self, index: usize, reach: &[Hands]) -> Result<(), String> {
+        let compat = self.setup.compat;
         let checked_before = self.checked_before(index);
         let node = &mut self.nodes[index];
         match &mut node.kind {
@@ -1805,13 +1810,13 @@ impl Solver {
                     for local in 0..node.players.len() {
                         if !chose.contains(&node.players[local]) {
                             if end.kind == EndKind::Showdown2 {
-                                end.update_two_way(local, &ones)?;
+                                end.update_two_way(local, &ones, compat)?;
                                 if let Some(triple) = &mut end.triple {
                                     let local = triple.players.iter().position(|&p| p == node.players[local]).unwrap();
-                                    triple.update(local, &ones)?;
+                                    triple.update(local, &ones, compat)?;
                                 }
                             } else {
-                                end.update_three_way(local, &ones, preflop3::table()?)?;
+                                end.update_three_way(local, &ones, preflop3::table(compat)?)?;
                             }
                         }
                     }
@@ -1892,6 +1897,7 @@ impl Solver {
     /// Top-down pass (`qZ.a(double[][], qX, rc)`): adjusts strategies and
     /// brings the end nodes up to date with the new reach of every player.
     fn update(&mut self, index: usize, reach: &[Reach]) -> Result<(), String> {
+        let compat = self.setup.compat;
         let ruled = match &self.nodes[index].kind {
             NodeKind::Decision(d) => self.rnr_of(d.actor),
             NodeKind::End(_) => None,
@@ -2008,9 +2014,9 @@ impl Solver {
                     let delta: Hands = (0..N).map(|h| new[h] - end.reach[local][h]).collect();
                     match end.kind {
                         EndKind::Uncontested => end.update_uncontested(local, &delta),
-                        EndKind::UncontestedPair => end.update_uncontested_pair(local, &delta),
+                        EndKind::UncontestedPair => end.update_uncontested_pair(local, &delta, compat),
                         EndKind::UncontestedTriple => unreachable!(),
-                        EndKind::Showdown2 => end.update_two_way(local, &delta)?,
+                        EndKind::Showdown2 => end.update_two_way(local, &delta, compat)?,
                         EndKind::Showdown3 => {
                             // The player's own reach changes now; what it does to
                             // the other two players' tables is computed in `flush`,
@@ -2047,7 +2053,7 @@ impl Solver {
             return Ok(());
         }
         let mut tasks = std::mem::take(&mut self.tasks);
-        run_tasks(&mut tasks, preflop3::table()?);
+        run_tasks(&mut tasks, preflop3::table(self.setup.compat)?, self.setup.compat);
         // HRC applies the showdown tables first, then the triples.
         for task in &tasks {
             if let Task::Table(t) = task {
@@ -2278,6 +2284,7 @@ impl Solver {
 
     /// Applies a change in `player`'s reach to everything below a node (`qZ.a(int, double[])`).
     fn push_reach(&mut self, index: usize, player: usize, delta: &[f64]) -> Result<(), String> {
+        let compat = self.setup.compat;
         let node = &mut self.nodes[index];
         let local = node.local(player);
         match &mut node.kind {
@@ -2300,15 +2307,15 @@ impl Solver {
                 if let Some(local) = local {
                     match end.kind {
                         EndKind::Uncontested => end.update_uncontested(local, delta),
-                        EndKind::UncontestedPair => end.update_uncontested_pair(local, delta),
-                        EndKind::Showdown2 => end.update_two_way(local, delta)?,
-                        EndKind::Showdown3 => end.update_three_way(local, delta, preflop3::table()?)?,
+                        EndKind::UncontestedPair => end.update_uncontested_pair(local, delta, compat),
+                        EndKind::Showdown2 => end.update_two_way(local, delta, compat)?,
+                        EndKind::Showdown3 => end.update_three_way(local, delta, preflop3::table(compat)?)?,
                         EndKind::UncontestedTriple => {}
                     }
                 }
                 if let Some(triple) = &mut end.triple {
                     if let Some(local) = triple.players.iter().position(|&p| p == player) {
-                        triple.update(local, delta)?;
+                        triple.update(local, delta, compat)?;
                     }
                 }
             }
@@ -2535,7 +2542,7 @@ mod kernel_tests {
     /// reaches, deltas of both signs, weights that start non-zero.
     #[test]
     fn triple_changes_match_reference() {
-        let Ok(frequency) = three_way_frequency() else {
+        let Ok(frequency) = three_way_frequency(Compat::Hrc) else {
             eprintln!("3wh.dat not available; skipping");
             return;
         };
@@ -2559,7 +2566,7 @@ mod kernel_tests {
     /// The rows of a table task as `preflop3::Table::add_results` adds them up, to the last bit.
     #[test]
     fn table_rows_match_add_results() {
-        let Ok(table) = preflop3::table() else {
+        let Ok(table) = preflop3::table(Compat::Hrc) else {
             eprintln!("3wh.dat not available; skipping");
             return;
         };

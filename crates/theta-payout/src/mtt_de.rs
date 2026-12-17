@@ -36,7 +36,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum MttMethod {
     /// [`Self::De`] where HRC would approximate (100 or more players at other tables),
-    /// [`Self::Hrc`] otherwise; [`Self::Hrc`] throughout in HRC mode.
+    /// [`Self::Hrc`] otherwise; [`Self::Hrc`] throughout in HRC mode ([`crate::Compat`]).
     #[default]
     Auto,
     /// HRC's: exact integral up to 99 other players, skewed normal approximation from 100.
@@ -49,10 +49,10 @@ pub enum MttMethod {
 pub const HRC_APPROXIMATES_FROM: usize = 100;
 
 impl MttMethod {
-    /// The method used for a field with `others` players at other tables.
-    pub fn resolve(self, others: usize) -> MttMethod {
+    /// The method used for a field with `others` players at other tables, in mode `compat`.
+    pub fn resolve(self, others: usize, compat: crate::Compat) -> MttMethod {
         match self {
-            MttMethod::Auto if others >= HRC_APPROXIMATES_FROM && !crate::compat::hrc() => MttMethod::De,
+            MttMethod::Auto if others >= HRC_APPROXIMATES_FROM && !compat.is_hrc() => MttMethod::De,
             MttMethod::Auto => MttMethod::Hrc,
             chosen => chosen,
         }
@@ -730,11 +730,15 @@ mod tests {
 
     #[test]
     fn auto_uses_de_where_hrc_approximates() {
-        // HRC mode is on in `cargo test`: Auto keeps HRC's computation there.
-        assert_eq!(MttMethod::Auto.resolve(500), if crate::compat::hrc() { MttMethod::Hrc } else { MttMethod::De });
-        assert_eq!(MttMethod::Auto.resolve(99), MttMethod::Hrc);
-        assert_eq!(MttMethod::Hrc.resolve(500), MttMethod::Hrc);
-        assert_eq!(MttMethod::De.resolve(5), MttMethod::De);
+        use crate::Compat::{Fixed, Hrc};
+        // HRC mode: Auto keeps HRC's computation.
+        assert_eq!(MttMethod::Auto.resolve(500, Hrc), MttMethod::Hrc);
+        assert_eq!(MttMethod::Auto.resolve(500, Fixed), MttMethod::De);
+        for compat in [Fixed, Hrc] {
+            assert_eq!(MttMethod::Auto.resolve(99, compat), MttMethod::Hrc);
+            assert_eq!(MttMethod::Hrc.resolve(500, compat), MttMethod::Hrc);
+            assert_eq!(MttMethod::De.resolve(5, compat), MttMethod::De);
+        }
     }
 
     #[test]

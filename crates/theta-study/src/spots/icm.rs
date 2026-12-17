@@ -91,7 +91,7 @@ impl Payoffs {
         let mut start = vec![units(behind[0] + pot / 2.0), units(behind[1] + pot / 2.0)];
         start.extend(table.other_stacks.iter().map(|&s| units(s)));
         let bb = table.big_blind.unwrap_or(pot / 10.0).max(0.01);
-        let setup = HandSetup::new(start, units(bb), units(table.small_blind.unwrap_or(bb / 2.0)), units(table.ante.unwrap_or(0.0)));
+        let setup = HandSetup::new(start, units(bb), units(table.small_blind.unwrap_or(bb / 2.0)), units(table.ante.unwrap_or(0.0))).with_compat(theta_preflop::compat::mode());
         let valuation = Valuation::new(model, &setup)?;
         Ok(Payoffs {
             valuation,

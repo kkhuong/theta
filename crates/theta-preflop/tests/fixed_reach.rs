@@ -3,11 +3,11 @@
 //! decision), so the turn card stays in a range at a turn decision that follows the player's own
 //! flop decision. The port removes every card of the node's board unless HRC mode is on.
 //!
-//! The mode is process-wide, so the whole check runs in one test that sets it itself.
+//! Both modes in one test: the mode is the hand's (`HandSetup::compat`), not the process's.
 
 use theta_preflop::betting::HandSetup;
 use theta_preflop::cards::{parse_cards, CardSet};
-use theta_preflop::compat::{self, Compat};
+use theta_preflop::compat::Compat;
 use theta_preflop::hands::combos;
 use theta_preflop::mc::{ClassBuckets, McSolver, Rng, Sampling};
 use theta_preflop::nash::EquityModel;
@@ -15,10 +15,10 @@ use theta_preflop::tree::{BasicPostflop, CheckRules, PostflopRules, SimpleRules,
 
 #[test]
 fn reach_ranges_never_hold_blocked_hands() {
-    let setup = HandSetup::new(vec![60_000, 60_000], 10_000, 5_000, 0);
+    let setup = HandSetup::new(vec![60_000, 60_000], 10_000, 5_000, 0).with_compat(Compat::Hrc);
     let rules = TreeRules::Simple(SimpleRules { sb_complete: true, ..SimpleRules::default() });
     let postflop = PostflopRules::Basic(BasicPostflop::default());
-    let mc = McSolver::with_postflop(
+    let mut mc = McSolver::with_postflop(
         setup,
         EquityModel::ChipEv { rake: None },
         2,
@@ -48,7 +48,7 @@ fn reach_ranges_never_hold_blocked_hands() {
         range.iter().enumerate().filter(|&(c, _)| table.cards[c] & cards != 0).map(|(_, w)| w).sum()
     };
 
-    compat::set(Compat::Hrc);
+    // HRC mode.
     let range = mc.reach_combos(node, player, &boards, &mut buckets).unwrap();
     assert_eq!(blocked(&range, flop), 0.0);
     assert!(blocked(&range, turn) > 0.0, "HRC keeps the turn card in this range");
@@ -56,7 +56,8 @@ fn reach_ranges_never_hold_blocked_hands() {
     let range = mc.reach_combos(node, other, &boards, &mut buckets).unwrap();
     assert_eq!(blocked(&range, flop | turn), 0.0);
 
-    compat::set(Compat::Fixed);
+    // Fixed: the same tree (nothing is learned yet) as a hand in fixed mode.
+    mc.setup.compat = Compat::Fixed;
     for p in [player, other] {
         let range = mc.reach_combos(node, p, &boards, &mut buckets).unwrap();
         assert_eq!(blocked(&range, flop | turn), 0.0);

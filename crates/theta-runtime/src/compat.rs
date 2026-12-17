@@ -5,29 +5,60 @@
 //! Those bugs are now fixed, and the fix is what runs by default. **HRC mode** brings back
 //! HRC's behaviour exactly, so that the comparisons with HRC keep working.
 //!
-//! HRC mode is on when the environment variable `THETA_COMPAT` is `hrc` when the mode is first
-//! asked for, or after [`set`]`(Compat::Hrc)`. The setting is process-wide: worker threads see
-//! what the thread that started them sees. The comparison scripts under `re/harness` set the
-//! variable for every program they start, and `.cargo/config.toml` sets it for `cargo test`
-//! and `cargo run`, since most tests compare with recorded HRC results. A test of a fixed
-//! behaviour calls `set(Compat::Fixed)` first and lives in a test file of its own, because the
-//! setting is shared by every test of one binary.
+//! **HRC mode is an explicit option of each calculation** (refactor phase 6): the engines and
+//! foundations (theta-preflop, theta-postflop, theta-cards, theta-payout, theta-save) take a
+//! [`Compat`] value from their caller (a field of the hand's setup, of a solver's settings, or
+//! an argument) and never read the process-wide mode; `scripts/check-arch.sh` enforces this.
+//! Two calculations in one process can so run in different modes, even at the same time.
 //!
-//! At each bug site:
+//! The process-wide mode below is what the **edges** turn into that value: the programs, the
+//! server, the API's operations, the services and compatibility crates. It is HRC mode when the
+//! environment variable `THETA_COMPAT` is `hrc` when the mode is first asked for, or after
+//! [`set`]`(Compat::Hrc)`. The comparison scripts under `re/harness` set the variable for every
+//! program they start, and `.cargo/config.toml` sets it for `cargo test` and `cargo run`, since
+//! most tests compare with recorded HRC results.
+//!
+//! At each bug site in an engine:
 //!
 //! ```ignore
-//! if compat::hrc() { /* HRC's behaviour, as before */ } else { /* the fix */ }
+//! if setup.compat.is_hrc() { /* HRC's behaviour, as before */ } else { /* the fix */ }
 //! ```
 
 use std::sync::atomic::{AtomicU8, Ordering};
 
 /// Which behaviour to follow where HRC has a bug.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum Compat {
     /// HRC's bugs fixed (the default).
+    #[default]
     Fixed,
     /// HRC's behaviour exactly, bugs included.
     Hrc,
+}
+
+impl Compat {
+    /// Whether HRC's bugs are reproduced.
+    #[inline]
+    pub fn is_hrc(self) -> bool {
+        self == Compat::Hrc
+    }
+
+    /// HRC mode when `hrc` is true.
+    pub fn from_hrc(hrc: bool) -> Self {
+        if hrc {
+            Compat::Hrc
+        } else {
+            Compat::Fixed
+        }
+    }
+
+    /// The mode's name, as reported by the programs: `"fixed"` or `"hrc"`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Compat::Fixed => "fixed",
+            Compat::Hrc => "hrc",
+        }
+    }
 }
 
 const UNSET: u8 = 0;
@@ -36,7 +67,7 @@ const HRC: u8 = 2;
 
 static MODE: AtomicU8 = AtomicU8::new(UNSET);
 
-/// The mode in force.
+/// The process-wide mode (for the edges only; engines take a [`Compat`] from their caller).
 pub fn mode() -> Compat {
     match MODE.load(Ordering::Relaxed) {
         FIXED => Compat::Fixed,
@@ -79,8 +110,5 @@ pub fn from_env() -> Compat {
 
 /// The mode's name, as reported by the programs: `"fixed"` or `"hrc"`.
 pub fn name() -> &'static str {
-    match mode() {
-        Compat::Fixed => "fixed",
-        Compat::Hrc => "hrc",
-    }
+    mode().name()
 }

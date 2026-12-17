@@ -9,7 +9,7 @@ use theta_preflop::nash::EquityModel;
 use theta_preflop::tree::TreeRules;
 
 fn push_fold(rng: Rng) -> McSolver {
-    let setup = HandSetup::new(vec![100_000, 80_000, 120_000], 10_000, 5_000, 1_000);
+    let setup = HandSetup::new(vec![100_000, 80_000, 120_000], 10_000, 5_000, 1_000).with_compat(theta_preflop::compat::mode());
     McSolver::new(setup, EquityModel::ChipEv { rake: None }, 3, &TreeRules::PushFold, Sampling::Pruned, rng).unwrap()
 }
 
