@@ -12,6 +12,9 @@
 //                (eq: equity 0..1, eqr: equity realisation 1 = 100%, chip: chip EV under a payout model; all from the API)
 //       combos:  optional Map(className -> [{ hand, w, s, ev, eq, eqr, aev }]) for suit-level data
 //       eqrNote: optional text: why EQR is blank or how it is taken (e.g. from chip EV under ICM)
+//       EQR is shown only where the view has it (some cell's eqr is a number): no EQR option, tooltip
+//       part or "–" in a view where it is not defined at all (preflop by default, ICM without chip EV);
+//       inside a view that has it, a hand without one (EQ 0) shows "–".
 //       detailExtra: optional (classIndex) -> element added to the hand panel under its head (e.g. the
 //                other player's numbers for the same class)
 //       unit:    'bb' | '$' | 'chips' | '%' (EV unit label)
@@ -101,10 +104,13 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
   /** A weight as the cell's height share under the height mode. */
   const heightShare = (w) => (heightMode === 'normalized' ? Math.min(1, w / maxWeight) : Math.min(1, w));
 
+  /** Whether this view has EQR at all (else every EQR part is left out, not shown as "–"). */
+  const viewHasEqr = () => data.cells.some((c) => c && c.eqr != null);
+
   function updateDisplayOptions() {
     const hasEv = data.cells.some((c) => c && c.ev != null);
     const hasEq = data.cells.some((c) => c && c.eq != null);
-    const hasEqr = data.cells.some((c) => c && c.eqr != null);
+    const hasEqr = viewHasEqr();
     const opts = [['strategy', data.actions.length > 1 || data.plain ? (data.plain ? 'Range' : 'Strategy') : 'Range']];
     // Each cell split into its combos (4 suited, 6 pairs, 12 offsuit), each drawn with its own strategy.
     if (!data.plain && !compact) opts.push(['combos', 'Combos'], ['columns', 'Combo columns']);
@@ -589,17 +595,18 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
 
   function comboTitle(hand, x) {
     const parts = data.actions.filter((a) => (x.s?.[a.index] ?? 0) > 0.0005).map((a) => `${a.label} ${fmt.pct1(x.s[a.index])}`);
-    return `${hand}: weight ${fmt.pct1(x.w)}${parts.length ? `; ${parts.join(', ')}` : ''}${x.ev != null ? `; EV ${fmt.num(x.ev, 2)}` : ''}${x.eq != null ? `; EQ ${fmt.pct1(x.eq)}` : ''}${x.eqr != null ? `; EQR ${fmt.pct(x.eqr)}` : ''}`;
+    return `${hand}: weight ${fmt.pct1(x.w)}${parts.length ? `; ${parts.join(', ')}` : ''}${x.ev != null ? `; EV ${fmt.num(x.ev, 2)}` : ''}${x.eq != null ? `; EQ ${fmt.pct1(x.eq)}` : ''}${x.eqr != null ? `; EQR ${fmt.pct(x.eqr)}` : viewHasEqr() ? '; EQR –' : ''}`;
   }
 
   /** EQ and EQR of a cell (and its chip EV under a payout model), as the API gives them. */
   function eqrLine(c) {
-    if (c.eq == null && c.eqr == null && c.chip == null) return null;
-    const tip = 'EQ: equity against the other range here (share of the pot at a check-down). EQR: EV as a share of the pot / (EQ x pot); 100% realises exactly its equity.';
-    return h('div', { class: 'hd-eq small', title: data.eqrNote ? `${tip} ${data.eqrNote}` : tip },
+    const withEqr = viewHasEqr();
+    if (c.eq == null && !(withEqr && c.eqr != null) && c.chip == null) return null;
+    const tip = `EQ: equity against the other range here (share of the pot at a check-down).${withEqr ? ' EQR: EV as a share of the pot / (EQ x P), P the pot as GTO Wizard counts it (facing a bet, without the bet still to call); 100% realises exactly its equity.' : ''}`;
+    return h('div', { class: 'hd-eq small', title: data.eqrNote && withEqr ? `${tip} ${data.eqrNote}` : tip },
       [c.chip != null ? h('span', { class: 'num' }, `chip EV ${fmt.signed(c.chip, 2)} bb`) : null,
         c.eq != null ? h('span', { class: 'num' }, `EQ ${fmt.pct1(c.eq)}`) : null,
-        h('span', { class: 'num' }, `EQR ${c.eqr != null ? fmt.pct(c.eqr) : '–'}`)].filter(Boolean).flatMap((x, i) => (i ? [' · ', x] : [x])));
+        withEqr ? h('span', { class: 'num' }, `EQR ${c.eqr != null ? fmt.pct(c.eqr) : '–'}`) : null].filter(Boolean).flatMap((x, i) => (i ? [' · ', x] : [x])));
   }
 
   // ---------- copy / paste ----------

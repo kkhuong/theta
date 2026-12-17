@@ -1,6 +1,6 @@
 // theta app: the Settings dialog (⌘/Ctrl + , or the ⋯ menu) over settings.js: performance (threads,
 // how often a full tree's working file is written), display (tournament equity unit, the question
-// before leaving), FGS depth rules (HRC's defaults, described by the server's fgs_depth), the
+// before leaving), advanced (theta's own preflop EQR, off by default), FGS depth rules (HRC's defaults, described by the server's fgs_depth), the
 // saved-ranges and structures library files, and the tracker database for the tracker import.
 //
 //   openSettings(section?)  section: 'general' | 'fgs' | 'files' | 'tracker' (scrolls there)
@@ -146,6 +146,7 @@ export async function openSettings(section = null) {
   let unit = settings.get('equityDisplay');
   const unitSeg = segmented([['base', 'Prize money', 'In the prizes\' unit ($)'], ['table', 'Table equity %', 'The prizes still in play as 100%'], ['prizes', 'Regular prizes %', 'Share of all the regular prizes']], unit, (v) => { unit = v; }, { label: 'Tournament equity as' });
   const leave = h('input', { type: 'checkbox', checked: settings.get('confirmLeave') !== false });
+  const pfEqr = h('input', { type: 'checkbox', checked: settings.get('preflopEqr') === true });
   const ranges = fileField('rangesLibrary', 'Saved ranges file', 'Empty: theta-ranges.json in the theta folder.', ['json']);
   const structures = fileField('structuresLibrary', 'Tournament structures file', 'Empty: theta-structures.json in the theta folder.', ['json']);
   saves.push(() => {
@@ -157,6 +158,7 @@ export async function openSettings(section = null) {
     settings.set('autosaveMinutes', a);
     settings.set('equityDisplay', unit);
     settings.set('confirmLeave', leave.checked);
+    settings.set('preflopEqr', pfEqr.checked);
     ranges.save();
     structures.save();
   });
@@ -167,7 +169,9 @@ export async function openSettings(section = null) {
       h('div', { class: 'grid2' }, field('Threads for solves', threads, '0: every core of the machine'), field('Working file every (min)', autosave, 'A full tree being solved is written to its working file this often')),
       h('h3', { class: 'sec-t' }, 'Display'),
       field('Tournament equity as', unitSeg, 'Chip EV games are always in chips or big blinds.'),
-      h('label', { class: 'chk' }, leave, ' Ask before closing or leaving the page while a solve runs')),
+      h('label', { class: 'chk' }, leave, ' Ask before closing or leaving the page while a solve runs'),
+      h('h3', { class: 'sec-t' }, 'Advanced'),
+      h('label', { class: 'chk', title: 'GTO Wizard shows no EQ or EQR before the flop. theta can show its own preflop EQR: EV against folding as a share of the pot / (EQ x pot).' }, pfEqr, ' Show EQR before the flop (theta\'s own; GTO Wizard has none)')),
     fgsSection(saves),
     h('section', { class: 'sh-sec', 'data-section': 'files' }, h('h3', { class: 'sec-t' }, 'Library files'), ranges.el, structures.el),
     trackerSection(saves),

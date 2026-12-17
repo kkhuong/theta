@@ -19,6 +19,8 @@
 //   tracker           the tracker database (settingsdialog.js trackerSettings())
 //   rangesLibrary     the saved-ranges file ('' = theta-ranges.json in the theta folder)
 //   structuresLibrary the tournament structures file ('' = theta-structures.json in the theta folder)
+//   preflopEqr        advanced: show theta's own preflop EQR (GTO Wizard has no preflop EQ / EQR; off by
+//                     default, so the preflop viewer shows EV and EQ only)
 
 import { store } from './ui.js';
 
@@ -33,6 +35,7 @@ export const DEFAULTS = {
   fgsRules: null,
   rangesLibrary: '',
   structuresLibrary: '',
+  preflopEqr: false,
 };
 
 const listeners = new Set();
