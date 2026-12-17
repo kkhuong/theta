@@ -61,9 +61,12 @@ from now on; `scripts/check-arch.sh` enforces them (report-only until the refact
    invariants checked where the data is built, debug assertions (on in the `fast-test` profile), and the checks below
    that apply; (2) then the fastest implementation, `unsafe` included, where an A/B shows it pays (about 2 % or more on
    the affected benchmark). `unsafe` lives only in named modules with a `SAFETY:` note per block, Miri tests where Miri
-   can run, and an AddressSanitizer run at phase ends. Prefer guarantees the compiler checks: index types that can
-   only hold valid values, array sizes that make an index impossible to overflow (e.g. `u8` into 256 entries), and
-   checked invariants at construction so the hot loop needs no checks.
+   can run, and an AddressSanitizer run at phase ends. **Speed wins over compiler-checked safety** (Kevin,
+   2026-12-17): use compile-time guarantees (index types, array sizes that make an index impossible to overflow,
+   invariants checked at construction) when they cost nothing; when a faster form exists, use it, and establish its
+   safety with our own tools instead of the compiler: Kani proofs of the `unsafe` blocks, Miri, sanitizers,
+   differential tests against the safe reference, custom invariant checkers, and AI review of every `SAFETY:` claim
+   against the code that builds the data.
 
 ## Layers and crates
 

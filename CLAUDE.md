@@ -28,6 +28,8 @@ The master solver project (README.md). Part of the ~/Code monorepo: commit only 
 - **Safety layer first, then speed** (Kevin 2026-12-17; ARCHITECTURE principle 9): new engine code and speed changes
   start with a safe reference, differential tests and checked invariants; only then the fastest version (`unsafe`
   allowed where an A/B shows ~2 %+, in named modules with `SAFETY:` notes, debug assertions, Miri and sanitizers).
+  Speed wins over compiler-checked safety: when a faster form exists, use it and prove it safe with our tools (Kani,
+  Miri, sanitizers, differential tests, custom checkers, AI review), not the type system.
 - **Workflow scripts** (Kevin 2026-12-16; details in `docs/agents.md` §9): work in a permanent worktree slot
   (`scripts/slot.sh start a BRANCH` gives `~/code-wt-theta-a` with its own warm build folder; never point one build
   folder at two checkouts), test what you changed with `scripts/test-affected.sh` while working, and merge with
