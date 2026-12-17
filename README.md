@@ -143,6 +143,17 @@ Not scheduled yet:
     postflop solves (`postflop_solve_multiway`) and hands opened in the preflop viewer.
   - **UI review pass:** every page against what GTO Wizard users expect, after EV / EQ / EQR and the light-only,
     no-scroll range changes.
+  - **Order after the refactor (Kevin, 2026-12-17):**
+    1. **Safety layer and tooling, first:** debug assertions on in tests; an AddressSanitizer run of the suite;
+       differential tests of every fast kernel against a safe reference (random boards, ranges, trees); index types
+       that can only hold valid card / combo / class indices; compile-time-checked layouts where possible; Kani
+       (model checking of `unsafe` blocks) and clippy's unsafe lints (`undocumented_unsafe_blocks`,
+       `multiple_unsafe_ops_per_block`) evaluated; a `checked-kernels` build switch. Applied to every existing
+       `unsafe` module.
+    2. **Micro-optimisation of the engines, profile-driven,** each change A/B-measured and behind the safety layer:
+       the range-table layout below; the 3-way showdown kernels (256-entry tables / index masks, then explicit SIMD as
+       an experiment); unchecked reads only where the A/B shows ~2 %+; then the rest of the hot paths by profile.
+    3. Multiway leaf net, then warm-start nets (below).
   - **First in the speed queue (Kevin, 2026-12-16): range-table layout for FGS and enumerated preflop.** Their time
     goes into scattered reads of the range tables; lay the tables out in the order the solvers read them, keeping the
     same additions in the same order (bit-identical answers), measured with `scripts/bench.sh ab`. Free summation

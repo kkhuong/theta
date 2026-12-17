@@ -56,6 +56,14 @@ from now on; `scripts/check-arch.sh` enforces them (report-only until the refact
      these tolerances, not as hashes; each change logs its measured error and its before/after timings in
      `results/`. Refactor moves (code moved, not changed) still keep the same bits: that is how a move proves it
      changed nothing.
+9. **Safety layer first, then the fastest code (Kevin, 2026-12-17).** Every new engine feature and every speed change
+   is built in this order: (1) its safety layer: a safe reference implementation, differential tests against it,
+   invariants checked where the data is built, debug assertions (on in the `fast-test` profile), and the checks below
+   that apply; (2) then the fastest implementation, `unsafe` included, where an A/B shows it pays (about 2 % or more on
+   the affected benchmark). `unsafe` lives only in named modules with a `SAFETY:` note per block, Miri tests where Miri
+   can run, and an AddressSanitizer run at phase ends. Prefer guarantees the compiler checks: index types that can
+   only hold valid values, array sizes that make an index impossible to overflow (e.g. `u8` into 256 entries), and
+   checked invariants at construction so the hot loop needs no checks.
 
 ## Layers and crates
 

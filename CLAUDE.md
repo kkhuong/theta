@@ -25,6 +25,9 @@ The master solver project (README.md). Part of the ~/Code monorepo: commit only 
   `cargo test --profile fast-test --doc --workspace` for the doctests nextest skips.
   theta-pio's UPI tests (the `theta-upi` program's crate, was theta-upi) append to the tracked
   `crates/theta-pio/output.txt`, as Pio does: restore it after a test run, never commit it.
+- **Safety layer first, then speed** (Kevin 2026-12-17; ARCHITECTURE principle 9): new engine code and speed changes
+  start with a safe reference, differential tests and checked invariants; only then the fastest version (`unsafe`
+  allowed where an A/B shows ~2 %+, in named modules with `SAFETY:` notes, debug assertions, Miri and sanitizers).
 - **Workflow scripts** (Kevin 2026-12-16; details in `docs/agents.md` §9): work in a permanent worktree slot
   (`scripts/slot.sh start a BRANCH` gives `~/code-wt-theta-a` with its own warm build folder; never point one build
   folder at two checkouts), test what you changed with `scripts/test-affected.sh` while working, and merge with
