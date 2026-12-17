@@ -21,6 +21,7 @@ Solving the same 8-max 20bb ChipEV spot (`poker-coach/reports/experiments/octopi
 | Postflop, heads-up, exact | theta-postflop (from hiros-rs, Pio-style DCFR) | full trees, Pio's commands | matches postflop-solver to 0.01–0.07% pot on 4 spots; 3x slower |
 | Reference | postflop-solver (`vendor/`, b-inary, AGPL-3.0, stopped 2023-10) | exact heads-up postflop, well tested | no preflop |
 | Ideas | robopoker (`vendor/`, MIT) | MCCFR + card abstraction research code | research grade |
+| Ideas | GTOpen (`vendor/`, Apache-2.0, MatthewPDingle) | 2–9-handed preflop lab with Leafnet, exact HU postflop, study views | own engine design; ideas re-implemented (CLAUDE.md, `NOTICE`) |
 
 TexasSolver's original repository is gone from GitHub (only forks remain, 2026-12-13), so it is not used.
 
@@ -46,7 +47,7 @@ crates (with credit in the file header).
 - `fixtures/`: reference outputs the tests compare against.
 - `tools/upi-harness/`: UPI scripts and the side-by-side runner.
 - `docs/`: MERGE.md (the merge plan), SOURCES (where the copy came from).
-- `vendor/` (ignored): `postflop-solver`, `robopoker` (`git clone --depth 1`).
+- `vendor/` (ignored): `postflop-solver`, `robopoker`, `GTOpen` (`git clone --depth 1`).
 - `results/`: saved outputs of every check and experiment.
 
 

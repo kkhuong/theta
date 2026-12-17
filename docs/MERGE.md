@@ -12,6 +12,7 @@ everything each of them does.
 | hiros-rs (`../hiros-rs`, Pio-style postflop) | same commit (HEAD; uncommitted work of other agents is not taken) | own code (Pio-derived) | DCFR postflop engine, tree builder, iso, UPI command interpreter (`theta-upi`), harness |
 | postflop-solver (`vendor/`, b-inary) | rev 9d1509f | **AGPL-3.0** | techniques and code for the postflop kernel: compressed storage, isomorphic chance nodes, bunching, sorted-strength showdown |
 | robopoker (`vendor/`) | clone | MIT | MCCFR / card-abstraction ideas |
+| GTOpen (`vendor/`, MatthewPDingle) | 59cee542f (v1.44.3) | Apache-2.0 | ideas, re-implemented in theta's design (`results/gtopen_2026-12-14`, `results/gtopen2_2026-12-16`); copied code only as listed in `NOTICE` |
 | papers | | | DCFR (Brown & Sandholm 2019), PCFR+/DCFR+ variants, Johanson 2013 abstractions (already in pie) |
 
 **Licence.** theta is open source under AGPL-3.0-or-later (`LICENSE`), which also lets it take postflop-solver's
