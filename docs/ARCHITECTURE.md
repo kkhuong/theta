@@ -32,6 +32,22 @@ from now on; `scripts/check-arch.sh` enforces them (report-only until the refact
      postflop exploitability at the stopping point no worse, theta-check (river_polar, river_srp, turn_srp)
      passing, and strategies within the solver's own convergence noise. Monte Carlo results within 3× the spread
      of two default runs.
+   - **Iterative solvers (Kevin, 2026-12-16):** fictitious play and CFR amplify a last-bit change into a different
+     point of the same convergence band: near-indifferent hand classes can change their mix, and EVs move by up to
+     the solver's own error. There the bars above (1e-6 strategies, 1e-9 EVs) are replaced by solution quality,
+     with accuracy kept high by checking more, not less:
+     - **Reference:** both the old and the new code are compared with a much longer solve of the same spot (at
+       least 10× the iterations, old code). The new result must be no further from it than the old one, in EVs
+       and in exploitability (best-response gain per player).
+     - **Exploitability** at the stopping point no worse than the old code's, on every benchmark and golden spot.
+     - **EVs** move by less than the measured convergence error (the old code's own distance from the reference),
+       and never more than 1e-4 relative.
+     - **Strategy differences** only at classes whose actions' EVs are within that error of each other, with the
+       list of moved classes and their EV gaps logged in `results/`. A moved class with a clear EV gap fails.
+     - **Robustness:** at least two other last-bit perturbations (thread count, seed or a reordered sum) land in
+       the same band; thresholds, FGS end equities and ICM values keep the deterministic bars above.
+     - Changed goldens are re-recorded deliberately, and the change is listed with its measured gain. A change ships
+       only for a measured speed-up worth the churn (about 20 % or more on the affected solves).
    - **Precision where it matters:** sums that decide an answer stay f64 or compensated (the showdown sums, GTOpen
      #219); reduced precision only for storage or where the measured error is inside the bars above.
    - **Exact where promised:** HRC mode (`THETA_COMPAT=hrc`) stays bit-exact with HRC and keeps HRC's order of
