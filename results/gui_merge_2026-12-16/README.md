@@ -43,7 +43,9 @@ Each page runs in its own node process (fresh jsdom and storage), counts its che
 (window errors, unhandled rejections, `console.error`). `run.mjs` first copies `my_hands.txt` and `rows.json` into the
 theta folder through the API. Settings of the run below: `THETA_THREADS=4` on the server, macOS 26 on the M3 Pro.
 
-Result (2026-12-16, after the old views were removed): **29 pages, 489 checks, all pass, 0 runtime errors.**
+Result (2026-12-16, after the old views were removed): **29 pages, 489 checks, all pass, 0 runtime errors.** After
+the one light theme and fitted grids (same day, `results/ui_light_ranges_2026-12-16/`): 29 pages, 502 checks, all pass,
+0 runtime errors; `layout.mjs`: 49 view/size lines, all pass.
 
 | Page | Checks | What |
 |---|---|---|
