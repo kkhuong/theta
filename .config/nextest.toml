@@ -28,3 +28,12 @@ test-group = 'upi-output-txt'
 [[profile.fast-test.overrides]]
 filter = 'package(theta-pio) & (binary(golden) | test(show_regrets))'
 test-group = 'upi-output-txt'
+
+# `theta tune` measures the machine (calibration must finish in 30 s): it runs alone, not beside other solves.
+[[profile.default.overrides]]
+filter = 'package(theta-cli) & binary(tune)'
+threads-required = 'num-test-threads'
+
+[[profile.fast-test.overrides]]
+filter = 'package(theta-cli) & binary(tune)'
+threads-required = 'num-test-threads'
