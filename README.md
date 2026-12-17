@@ -133,6 +133,12 @@ Not scheduled yet:
 - **Big Linux servers.** Measure transparent huge pages for the solver arenas, and NUMA-aware threads on multi-socket
   machines.
 - **After the refactor.**
+  - **First in the speed queue (Kevin, 2026-12-16): range-table layout for FGS and enumerated preflop.** Their time
+    goes into scattered reads of the range tables; lay the tables out in the order the solvers read them, keeping the
+    same additions in the same order (bit-identical answers), measured with `scripts/bench.sh ab`. Free summation
+    order (the same goal by reordering sums) gave only 3-8 % and moved fictitious-play results past the
+    iterative-solver bar, so it stays dropped unless SIMD on top of the new layout makes it worth 20 %+
+    ([results/speed_fgs_icm_2026-12-16/README.md](results/speed_fgs_icm_2026-12-16/README.md)).
   - A batch runner for many solves.
   - LBR (local best response) strength tests of Play vs theta and the preflop solvers.
   - Multiway abstraction.
