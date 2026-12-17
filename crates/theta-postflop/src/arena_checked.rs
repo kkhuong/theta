@@ -5,7 +5,8 @@
 //! replaced: +9.9 % on a K72r flop, results/pf_perf_2026-12-15). `arena_fast::tests::arenas_match_on_random_operations`
 //! runs random operation sequences on both and compares every value read.
 //!
-//! The accounting (`blocks`, `used`, `chunks`) follows the arena's rules, so memory reports read the same; nothing
+//! The accounting (`blocks`, `used`, `chunks`) follows the arena's rules and the handles have the arena's sizes
+//! (asserted in `arena_fast`'s tests), so memory reports read the same; nothing
 //! here has a place in a block (`placement`, `block_raw`, `block_ref` and `chunk_bytes` are `None`), so the GPU path
 //! copies instead of wrapping the arena.
 
@@ -293,12 +294,13 @@ impl<T> SeqBuilder<T> {
     }
 }
 
-/// A node's body in a box of its own.
-pub struct NodeBox<T>(Box<T>);
+/// A node's body in a box of its own. The padding word gives it the arena handle's size (16 bytes), so node sizes,
+/// and with them every memory figure, are the same as with the arena.
+pub struct NodeBox<T>(Box<T>, #[allow(dead_code)] usize);
 
 impl<T> NodeBox<T> {
     pub fn new(v: T) -> NodeBox<T> {
-        NodeBox(Box::new(v))
+        NodeBox(Box::new(v), 0)
     }
 
     pub fn placement(&self) -> Option<(usize, usize)> {

@@ -1596,7 +1596,7 @@ mod tests {
             let built = TripleTable::build(results);
             for _ in 0..2 {
                 let cached = TripleTable::load(compat).unwrap();
-                assert_eq!(cached.data.is_mapped(), crate::native::mapped::tables_dir().is_some());
+                assert_eq!(cached.data.is_mapped(), crate::native::mapped::tables_dir().is_some() && !cfg!(feature = "checked-kernels"));
                 assert_eq!(cached.data.len(), built.data.len());
                 assert!(cached.data.iter().zip(built.data.iter()).all(|(a, b)| a.to_bits() == b.to_bits()));
             }

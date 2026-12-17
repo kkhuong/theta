@@ -236,18 +236,19 @@ pub(super) fn showdown_into_checked(g: &Tables, t: &Showdown, trav: usize, reach
     }
 }
 
-/// Kani proof of the unchecked reads (safety/unsafe_sites.toml; `cargo kani -p theta-postflop --harness
-/// sweep_scans_stay_in_bounds`, results/unsafe_gate_2026-12-17): for every showdown table of up to `N` hands a
-/// side that satisfies `Showdown::items`' invariants (sentinel strengths 0 and u32::MAX around ascending real
-/// strengths, indices below the hand count, cards below 52, `same` -1 or an opponent index) and any reach, no
-/// read or write of `showdown_into` leaves its slice. Kani checks every pointer access, so an index one past the
-/// end fails the proof.
+/// Kani proofs of the unchecked reads (safety/unsafe_sites.toml; `cargo kani -p theta-postflop --harness NAME`,
+/// results/unsafe_gate_2026-12-17): for every showdown table that satisfies `Showdown::items`' invariants
+/// (sentinel strengths 0 and u32::MAX around ascending real strengths, indices below the hand count, cards below 52,
+/// `same` -1 or an opponent index), no read or write of `showdown_into` leaves its slice; Kani checks every pointer
+/// access, so an index one past the end fails the proof. Two harnesses keep the floating-point work small enough
+/// for the solver (one with every symbolic float took over 35 minutes without an answer): `sweep_scans_stay_in_bounds`
+/// takes symbolic strengths, indices, cards and `same` for up to 3 hands a side with every opponent reach 0 (the
+/// scans, `wu`, `same`, `out` and the card-sum reads), `sweep_card_sums_stay_in_bounds` takes symbolic cards and
+/// indices with a reach of 1 for 1-2 hands a side (the card-sum writes in `add`).
 #[cfg(kani)]
 mod proofs {
     use super::*;
     use crate::solver::Tables;
-
-    const N: usize = 3;
 
     fn side(n: usize) -> Vec<ShowItem> {
         let mut v = vec![ShowItem { strength: 0, index: 0, cards: [0, 0] }];
@@ -266,29 +267,45 @@ mod proofs {
         v
     }
 
-    #[kani::proof]
-    #[kani::unwind(6)]
-    fn sweep_scans_stay_in_bounds() {
+    fn run(max: usize, reach: f32) {
         let (n0, n1): (usize, usize) = (kani::any(), kani::any());
-        kani::assume(n0 >= 1 && n0 <= N && n1 >= 1 && n1 <= N);
+        kani::assume(n0 >= 1 && n0 <= max && n1 >= 1 && n1 <= max);
         let trav: usize = if kani::any() { 0 } else { 1 };
         let n = [n0, n1];
-        // Hands in `items` are a subset of the hand lists in the real tables; here all of them.
         let items = [side(n0), side(n1)];
-        let same = [(0..n0).map(|_| { let s: i32 = kani::any(); kani::assume(s >= -1 && (s as i64) < n1 as i64); s }).collect::<Vec<_>>(),
-                    (0..n1).map(|_| { let s: i32 = kani::any(); kani::assume(s >= -1 && (s as i64) < n0 as i64); s }).collect::<Vec<_>>()];
+        let same_of = |mine: usize, theirs: usize| -> Vec<i32> {
+            (0..mine)
+                .map(|_| {
+                    let s: i32 = kani::any();
+                    kani::assume(s >= -1 && (s as i64) < theirs as i64);
+                    s
+                })
+                .collect()
+        };
         let g = Tables {
             hands: [vec![(0, 1); n0], vec![(2, 3); n1]],
             weights: [vec![1.0; n0], vec![1.0; n1]],
-            same,
+            same: [same_of(n0, n1), same_of(n1, n0)],
             card_hands: [vec![], vec![]],
             suit_perm: [vec![], vec![]],
             fast_iso: false,
             bunching: None,
         };
         let t = Showdown { strength: [vec![], vec![]], order: [vec![], vec![]], items };
-        let reach_o: Vec<f32> = (0..n[1 - trav]).map(|k| if kani::any() { 0.0 } else { 0.5 + k as f32 }).collect();
+        let reach_o = vec![reach; n[1 - trav]];
         let mut out = vec![0.0f32; n[trav]];
         showdown_into(&g, &t, trav, &reach_o, 1.0, -1.0, 0.5, &mut out, None);
+    }
+
+    #[kani::proof]
+    #[kani::unwind(6)]
+    fn sweep_scans_stay_in_bounds() {
+        run(3, 0.0);
+    }
+
+    #[kani::proof]
+    #[kani::unwind(5)]
+    fn sweep_card_sums_stay_in_bounds() {
+        run(2, 1.0);
     }
 }

@@ -29,7 +29,7 @@ safety = "Every index is in range by the asserts at the top of showdown_into (re
 safe_variant = "sweep::showdown_into_checked (feature checked-kernels selects it in fast.rs): the same operations with checked indexing, the same bits"
 diff_test = ["sweep_matches_checked_on_random_inputs", "terminals_match_the_f64_helpers", "showdown_keeps_tiny_and_balanced_masses"]
 miri = ["sweep_matches_checked_on_random_inputs", "showdown_keeps_tiny_and_balanced_masses", "a_small_river_tree_is_one_arena"]
-kani = ["sweep_scans_stay_in_bounds"]
+kani = ["sweep_scans_stay_in_bounds", "sweep_card_sums_stay_in_bounds"]
 asan = ["sweep_matches_checked_on_random_inputs", "terminals_match_the_f64_helpers", "a_small_river_tree_is_one_arena"]
 
 # ------------------------------------------------------------------------------------------------------------------
@@ -137,7 +137,7 @@ item = ["os_map", "os_unmap", "Block::zeroed", "Block::from_slice", "<Block as D
 sites = 17
 safety = "A block / chunk is one allocation (an anonymous private mapping from 1 MiB, the global allocator below, and always the allocator under ASan and Kani) with a non-zero size, owned by an Arc that every row or handle into it holds; it is freed once, where it came from, when the last handle drops. Blocks hold `Zeroable` numbers (sealed: f32, f64, the integers), whose all-zero bit pattern is a valid value; chunks hold bytes only (each value is owned and dropped by its handle). Send / Sync as for Box<[T]>."
 safe_variant = "crate::arena_checked (feature checked-kernels makes it crate::arena): every row, body and list in a Vec / Box of its own, the same API and accounting, no unsafe"
-diff_test = ["arenas_match_on_random_operations", "rows_are_disjoint_contiguous_and_outlive_the_arena", "node_lists_and_boxes_own_their_values"]
+diff_test = ["arenas_match_on_random_operations", "checked_handles_have_the_arena_sizes", "rows_are_disjoint_contiguous_and_outlive_the_arena", "node_lists_and_boxes_own_their_values"]
 miri = ["arenas_match_on_random_operations", "rows_are_disjoint_contiguous_and_outlive_the_arena", "clone_copies_and_conversions_round_trip", "node_lists_and_boxes_own_their_values", "a_small_river_tree_is_one_arena"]
 kani = ["arena_rows_stay_in_their_block", "node_places_are_aligned_and_in_their_chunk"]
 asan = ["arenas_match_on_random_operations", "a_built_tree_is_one_arena_in_depth_first_order", "a_loaded_game_keeps_its_arena_and_bits", "a_small_river_tree_is_one_arena"]

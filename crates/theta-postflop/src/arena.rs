@@ -1071,6 +1071,16 @@ mod tests {
     /// lists and boxes (written, truncated, cloned, assigned, moved out, dropped in any order, arenas replaced while
     /// their rows live) on theta's arena and on its safe variant (`arena_checked`), every value read and every
     /// count compared. Under Miri (fewer steps) it also checks the arena's pointer use against the aliasing rules.
+    /// The safe variant's handles have the same sizes, so node sizes and memory figures match (the goldens pass on
+    /// `checked-kernels` too).
+    #[test]
+    fn checked_handles_have_the_arena_sizes() {
+        use std::mem::size_of;
+        assert_eq!(size_of::<Row<f32>>(), size_of::<crate::arena_checked::Row<f32>>());
+        assert_eq!(size_of::<Seq<u64>>(), size_of::<crate::arena_checked::Seq<u64>>());
+        assert_eq!(size_of::<NodeBox<[u64; 4]>>(), size_of::<crate::arena_checked::NodeBox<[u64; 4]>>());
+    }
+
     #[test]
     fn arenas_match_on_random_operations() {
         for seed in 1..=if cfg!(miri) { 3 } else { 40 } {
@@ -1181,6 +1191,7 @@ mod tests {
     /// metadata) and an iteration, compression and back, as `a_built_tree_is_one_arena_in_depth_first_order`
     /// checks them on a turn tree.
     #[test]
+    #[cfg_attr(feature = "checked-kernels", ignore = "checks where the arena puts rows; checked-kernels has no arena")]
     fn a_small_river_tree_is_one_arena() {
         use crate::solver::BuildOptions;
         use crate::tree::{StreetSizes, TreeConfig};
@@ -1277,6 +1288,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(feature = "checked-kernels", ignore = "checks where the arena puts rows; checked-kernels has no arena")]
     #[cfg_attr(miri, ignore = "builds and solves turn trees: hours under Miri (a_small_river_tree_is_one_arena runs the same build there)")]
     fn a_built_tree_is_one_arena_in_depth_first_order() {
         use crate::solver::BuildOptions;
@@ -1302,6 +1314,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(feature = "checked-kernels", ignore = "checks where the arena puts rows; checked-kernels has no arena")]
     #[cfg_attr(miri, ignore = "builds and solves turn trees: hours under Miri (a_small_river_tree_is_one_arena runs the same build there)")]
     fn a_loaded_game_keeps_its_arena_and_bits() {
         use crate::solver::BuildOptions;

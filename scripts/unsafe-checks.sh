@@ -67,7 +67,7 @@ for f in "${files[@]}"; do
     crates/theta-postflop/src/gpu.rs)
       todo+=("theta-postflop|gpu||gpu::") ;;
     crates/theta-postflop/src/*)
-      todo+=("theta-postflop|gpu-rt|arena:: simd:: gpu_rt:: fast::tests::showdown fast::tests::sweep|arena:: simd:: gpu_rt:: fast::") ;;
+      todo+=("theta-postflop|gpu-rt|arena simd:: gpu_rt:: fast::tests::showdown fast::tests::sweep|arena simd:: gpu_rt:: fast::") ;;
     crates/theta-preflop/src/native/mapped.rs)
       todo+=("theta-preflop||native::mapped::|native::mapped::") ;;
     crates/theta-runtime/src/*)

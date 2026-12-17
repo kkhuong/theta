@@ -62,6 +62,13 @@ Not scheduled yet:
        **Burn-down list — must reach 0, do not forget:** the ~85 older unsafe blocks (arena, simd, gpu, gpu_rt,
        mapped) that predate the gate sit in `safety/burndown.txt`; the gate allows them but the list may only
        shrink. Bringing it to 0 (and deleting the file) is part of this step, before the micro-optimisation pass.
+       **Done 2026-12-17** ([results/unsafe_gate_2026-12-17](results/unsafe_gate_2026-12-17/README.md)): the gate
+       (`safety/unsafe_sites.toml`, `scripts/check_unsafe.py` in check-arch group 7 and theta's pre-commit,
+       `scripts/unsafe-checks.sh` in integrate.sh), clippy's two unsafe lints denied in every unsafe module,
+       `checked-kernels`, Miri, Kani 0.68 (harnesses for the sweep and the arenas), an AddressSanitizer run of the
+       suite; burn-down 74 -> 0 (simd's 12 removed, 5 offsets and byte views made safe, the rest proven) and
+       `burndown.txt` deleted. Still open from this item: index types that can only hold valid card / combo / class
+       indices and compile-time-checked layouts (not part of the gate's work).
     2. **Micro-optimisation of the engines, profile-driven,** each change A/B-measured and behind the safety layer:
        the range-table layout below; the 3-way showdown kernels (256-entry tables / index masks, then explicit SIMD as
        an experiment); unchecked reads only where the A/B shows ~2 %+; then the rest of the hot paths by profile.
