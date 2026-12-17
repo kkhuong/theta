@@ -1,0 +1,345 @@
+\documentclass[10pt]{article}
+\usepackage[margin=0.9in]{geometry}
+\usepackage{times}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,tabularx}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit,calc,backgrounds}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage[hidelinks]{hyperref}
+\setlist{itemsep=1pt,topsep=3pt}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\pct}{\,\%}
+\renewcommand{\arraystretch}{1.12}
+
+\title{\textbf{The Architecture of theta}\\[2pt]\large Layers, crates, contracts and guardrails of an open-source poker solver}
+\author{Kevin Khuong}
+\date{December 17, 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+theta is an open-source (AGPL-3.0) solver for tournament and cash-game no-limit hold'em, written in Rust as one
+Cargo workspace. It combines an HRC-compatible preflop engine (enumerated fictitious play and CFR$^+$, Monte Carlo
+CFR, FGS, ICM and tournament ICM), an exact postflop engine for two and three players, Pio- and HRC-compatible
+file and command layers, study services, a play-against-the-bot mode, and one web application. This document
+describes the architecture reached by the December 2026 refactor: five layers of crates in which dependencies point
+down, one implementation of every foundation concept, engines that use theta's own data layout, compatibility
+translated at the edges, an operation registry as the only API, and the guardrails (golden tests, benchmarks, an
+architecture check, an accuracy contract) that keep the shape from eroding.
+\end{abstract}
+
+\section{Goals}
+
+theta is built for correctness first and speed second, as its own product: it must read and write the files and
+speak the command language of PioSOLVER and HoldemResources Calculator (HRC), but its internals are free to differ
+from both. The architecture follows from four goals.
+
+\begin{itemize}
+\item \textbf{Correct answers.} Every external behaviour is pinned by tests; every engine change is checked against
+  references (postflop-solver, recorded HRC results, brute-force evaluators, exact LP oracles).
+\item \textbf{Speed and memory.} Engines own their data layout (arena storage, f64 sums where they decide answers,
+  SIMD, a Metal GPU path) and are measured before and after every change.
+\item \textbf{Compatibility at the edges only.} Pio's and HRC's formats and quirks are translated at input and output,
+  never carried inside the engines.
+\item \textbf{Room to grow without technical debt.} New features land in a known place (foundations, engine,
+  service, interface), with their tests and docs in the same change, and an automated check rejects shortcuts.
+\end{itemize}
+
+\section{Principles}
+
+\begin{enumerate}
+\item \textbf{One implementation per concept.} Cards, ranges, the hand evaluator, suit symmetry, equity, card removal
+  (bunching) and payout maths exist once, in the foundation crates.
+\item \textbf{theta's own internals; compatibility at the edges.} Engines never depend on the Pio or HRC crates.
+\item \textbf{Algorithms live in engines; the API only orchestrates.} Anything that solves, searches, samples or
+  computes a strategy or an EV is callable without the API.
+\item \textbf{Dependencies point down.} A crate uses only crates of lower layers (Section~\ref{sec:layers}).
+\item \textbf{Externals are contracts.} CLI commands, API operations and their JSON, UPI output and file formats are
+  pinned by golden tests; changing one is a deliberate, documented change.
+\item \textbf{Portable.} x86\_64 and aarch64; macOS, Linux, Windows. Machine-dependent knobs come from the tuner.
+\item \textbf{Measured.} Engine changes keep or improve the benchmark suite; results are logged in \code{results/}.
+\item \textbf{Accurate, not bit-identical.} Outside the compatibility modes a speed change may move the last bits of
+  an answer, judged by an accuracy contract (Section~\ref{sec:contract}); compatibility modes stay exact.
+\end{enumerate}
+
+\section{Layers and crates}\label{sec:layers}
+
+Figure~\ref{fig:layers} shows the five layers; Table~\ref{tab:crates} lists each crate with what it owns and its size
+(Rust source lines, excluding tests, at commit \code{d8ab406}).
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\footnotesize,
+  box/.style={draw, rounded corners=2pt, align=center, minimum height=0.72cm, inner sep=2.5pt, fill=white, anchor=west},
+  lay/.style={draw=gray!60, fill=gray!8, rounded corners=3pt, inner sep=4pt},
+  lab/.style={font=\scriptsize\bfseries, text=gray!70!black, anchor=south west}]
+% every layer starts at x=0; rows 1.45cm apart
+\node[box, minimum width=2.2cm] (api) at (0,0) {\code{theta-api}\\operation registry};
+\node[box, minimum width=2.1cm] (cli) at (2.35,0) {\code{theta-cli}\\\code{theta} command};
+\node[box, minimum width=2.5cm] (srv) at (4.6,0) {\code{theta-server}\\HTTP, web app, MCP};
+\node[box, minimum width=2.3cm] (desk) at (7.25,0) {\code{theta-desktop}\\Tauri shell};
+\node[box, minimum width=2.1cm] (scr) at (9.75,0) {\code{theta-script}\\tree scripts};
+\node[box, minimum width=3.6cm] (study) at (0,-1.45) {\code{theta-study}\\reports, My Hands, models};
+\node[box, minimum width=3.6cm] (play) at (4.05,-1.45) {\code{theta-play}\\Play vs theta};
+\node[box, minimum width=3.6cm] (lib) at (8.25,-1.45) {\code{theta-library}\\ranges, structures};
+\node[box, minimum width=3.6cm] (pio) at (0,-2.9) {\code{theta-pio}\\UPI, \code{.cfr}, Pio walks};
+\node[box, minimum width=3.6cm] (hrc) at (4.05,-2.9) {\code{theta-hrc}\\\code{.hrcz}, HRC data};
+\node[box, minimum width=3.6cm] (hist) at (8.25,-2.9) {\code{theta-history}\\hand histories, VAULT};
+\node[box, minimum width=3.6cm] (pre) at (0,-4.35) {\code{theta-preflop}\\Nash, MC, FGS, EQR};
+\node[box, minimum width=3.6cm] (post) at (4.05,-4.35) {\code{theta-postflop}\\2- and 3-player CFR, GPU};
+\node[box, minimum width=3.6cm] (save) at (8.25,-4.35) {\code{theta-save}\\theta's \code{.theta}};
+\node[box, minimum width=3.6cm] (cards) at (0,-5.8) {\code{theta-cards}\\cards, ranges, evaluator};
+\node[box, minimum width=3.6cm] (pay) at (4.05,-5.8) {\code{theta-payout}\\ICM, DE-ICM, bounties};
+\node[box, minimum width=3.6cm] (rt) at (8.25,-5.8) {\code{theta-runtime}\\tuning, resources};
+\begin{scope}[on background layer]
+\node[lay, fit=(api)(scr)] (L4) {};
+\node[lay, fit=(study)(lib)(scr.east|-lib)] (L3) {};
+\node[lay, fit=(pio)(hist)(scr.east|-hist)] (L2) {};
+\node[lay, fit=(pre)(save)(scr.east|-save)] (L1) {};
+\node[lay, fit=(cards)(rt)(scr.east|-rt)] (L0) {};
+\end{scope}
+\node[lab] at ($(L4.north west)+(0,0.02)$) {4 Interfaces};
+\node[lab] at ($(L3.north west)+(0,0.02)$) {3 Services};
+\node[lab] at ($(L2.north west)+(0,0.02)$) {2 Compatibility};
+\node[lab] at ($(L1.north west)+(0,0.02)$) {1 Engines};
+\node[lab] at ($(L0.north west)+(0,0.02)$) {0 Foundations};
+\draw[-{Stealth[length=2.2mm]}, thick, gray] ($(L4.north east)+(0.45,-0.1)$) -- node[midway, right, font=\scriptsize, text=gray!70!black, align=left]{dependencies\\point down} ($(L0.south east)+(0.45,0.1)$);
+\end{tikzpicture}
+\caption{The five layers. A crate may use any crate in a lower layer; the only same-layer edges allowed are from
+\code{theta-cards} and \code{theta-payout} to \code{theta-runtime}. The two engines never use each other, and the two
+services never use each other.}
+\label{fig:layers}
+\end{figure}
+
+\begin{table}[t]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}llXr@{}}
+\toprule
+Layer & Crate & Owns & Lines \\
+\midrule
+0 & theta-cards & cards, combos (1,326), 169 classes, ranges (HRC and Pio syntax), one 5--7-card evaluator, suit isomorphism, categories, equity, card removal & 4,681 \\
+0 & theta-payout & ICM by place (Malmuth--Harville), tournament ICM for any field size (DE-ICM), bounties (KO, PKO, mystery), satellite seats & 2,571 \\
+0 & theta-runtime & tuning, threads, memory budget, cancel and progress (\code{control}), the resource manager (\code{registry}), system information, HRC mode (\code{compat}) & 2,204 \\
+1 & theta-preflop & preflop trees and betting rules, equity tables, enumerated and Monte Carlo Nash, FGS, MTT and satellite spots, equity realization (EQR) values, Play's blueprint solver, decision grading & 22,542 \\
+1 & theta-postflop & exact postflop engine for 2 and 3 players: trees, arena storage, kernels, CFR variants, best response, locks, trust (RNR), WHY, exploit views, Metal GPU path, value-net hooks & 20,294 \\
+1 & theta-save & theta's own save of a Monte Carlo hand (the \code{.theta} format) & 805 \\
+2 & theta-pio & UPI interpreter, \code{.cfr}, PioSOLVER's tree walks and rounding, Pio preflop tables & 38,053 \\
+2 & theta-hrc & \code{.hrcz}/\code{.hrcv}, HRC settings, conversions, the viewer, HRC data, harness replays & 1,616 \\
+2 & theta-history & hand-history parsing (sites, trackers), the VAULT reader & 8,046 \\
+3 & theta-study & flop reports, My Hands (with ICM), line stats, quizzes, player models & 6,489 \\
+3 & theta-library & range and structure libraries, exports & 4,046 \\
+3 & theta-play & Play vs theta: rules, sessions, the bot, tournaments; builds without the API & 3,956 \\
+4 & theta-api & operation names, schemas, validation, dispatch, sessions, solve cache, JSON & 24,574 \\
+4 & theta-cli, -server, -desktop, -script & the \code{theta} command; HTTP server, web app, MCP; desktop shell; tree scripts & 5,600 \\
+tools & theta-check, -update, -data & checks against postflop-solver; updates; table generation & 2,903 \\
+\bottomrule
+\end{tabularx}
+\caption{Crates by layer. theta-pio is large because it reproduces PioSOLVER's command language and walks byte for
+byte; it is compatibility code that changes rarely. The web application adds about 16,400 lines of JavaScript.}
+\label{tab:crates}
+\end{table}
+
+\section{Foundations (layer 0)}
+
+\paragraph{theta-cards.} One card and combo representation (\code{rank*4+suit}; combo index in the order GTO Wizard
+uses), one range type reading both HRC's 169-class syntax and Pio's combo syntax, and one evaluator. The evaluator
+keeps HRC's seven-card lookup table and adds direct five- and six-card tables; it answers in 5--6\,ns per hand and was
+checked to rank all 156,742,040 five-, six- and seven-card hands exactly as each of the evaluators it replaced. Suit
+isomorphism (preflop and board, refined street by street), hand categories, exact and Monte Carlo equity, and card
+removal for bunching live here.
+
+\paragraph{theta-payout.} ICM by place uses an exact subset recursion; tournament ICM against hundreds or thousands of
+players at other tables uses the exponential-clock integral representation of the Plackett--Luce model with
+double-exponential quadrature (about $10^{-13}$ of the prize pool), its window sized from the table's smallest stack.
+Bounties and satellite seats are payout models of the same interface.
+
+\paragraph{theta-runtime.} Machine knobs come from a tuner (\code{tuning.json}) instead of constants. The
+\code{registry} is the one resource manager: it owns every in-memory registry of the program --- open postflop spots
+under a memory budget (by default a quarter of the machine's memory; idle spots spill to a \code{.theta} file and come
+back on use), LRU limits on report caches and Play's blueprints, expiry for idle sessions, locks and finished jobs. A
+long-running server returns to its starting memory after hundreds of solves. \code{control} carries cancel flags and
+progress; \code{compat} holds the process-wide HRC mode that engines read where HRC-exact behaviour is required.
+
+\section{Engines (layer 1)}
+
+\paragraph{theta-preflop.} Enumerated preflop solving over the 169 hand classes (fictitious play or CFR$^+$, at most
+three players per pot), Monte Carlo CFR over arbitrary trees, future game simulation (FGS), tournament and satellite
+spots, and equity realization values for preflop trees, from exact flop solves or a learned leaf value net (chip EV
+and ICM versions). Preflop equity tables are decoded once to a cache file and memory-mapped read-only by every
+process, so concurrent solves share one physical copy.
+
+\paragraph{theta-postflop.} One exact engine for two and three players. The tree's regrets and strategy sums live in
+arenas (one regret arena and one strategy-sum arena per tree, OS-mapped, rows handed out in depth-first order) and the
+node metadata in a node arena; a node holds no Pio state. Showdown sums are kept in f64 to the final value; folds use
+per-card banks; the traverser's fold and call share one sweep. The three-player mode has its own semi-separable
+evaluators with card removal among all players and per-card sweeps, two to four and a half times faster than its
+first version with identical answers. A Metal path runs the heads-up DCFR loop on the GPU over the same arenas
+(shared, unified memory). Best response and exploitability, node locks, restricted Nash response (``trust''), the WHY
+decomposition (walking sixteen opponent pieces per pass) and exploit views are engine functions.
+
+\paragraph{Engines do not use each other.} Equity realization needs flop solves inside a preflop solve; the API passes
+theta-postflop's flop solver to theta-preflop as a function. The three-player mode values hand ends through an
+interface that the API fills from theta-preflop's payoff models. Either engine can be built and tested alone.
+
+\section{Compatibility (layer 2)}
+
+\paragraph{theta-pio.} PioSOLVER's UPI command language, the \code{.cfr} format, and Pio's own solving walks, which
+reproduce Pio's arithmetic and rounding. Pio's per-decision state (combo-lock bytes, its walks' rows) is kept beside
+the engine's tree, keyed by node id and stamped with the tree's identity, so the engine stays Pio-free; what theta's
+kernels honour (frozen hands, incentives, locks) is engine state with engine names. UPI output is pinned byte for byte.
+
+\paragraph{theta-hrc.} HRC's \code{.hrcz}/\code{.hrcv} containers and settings, conversions to and from theta's
+\code{.theta}, the viewer and HRC's edits. It builds on theta-save; theta-save does not depend on it. HRC-exact
+behaviour inside the engines (34 sites, such as HRC's order of operations and its tables' last bits) remains an engine
+option read through theta-runtime's \code{compat} setting, because engines may not depend on a compatibility crate.
+
+\paragraph{theta-history.} Hand-history parsing for the supported sites, tracker imports and the VAULT reader; a
+reader for the open PHH format is designed in its README.
+
+\section{Services (layer 3)}
+
+\paragraph{theta-study.} Flop reports (sets of flops, by class, best size, turn cards), My Hands review (graded under
+ICM by default when payouts are given), line statistics, quizzes and player models (profiles, a VAULT-based builder,
+raise corrections). It solves postflop spots through a host interface that the API installs, so it never depends on
+the API.
+
+\paragraph{theta-play.} Play vs theta: rules (including both big-blind-ante orders, blind first by default), sessions,
+the bot (a preflop blueprint and safe re-solving), tournaments and hand grading. It builds and tests without the API,
+so it can back a website.
+
+\section{Interfaces (layer 4)}
+
+\paragraph{theta-api.} Every capability is an \emph{operation}: a name, a description, a JSON Schema for its
+arguments, validation, dispatch to a service or engine, and the JSON of its answer. The API keeps sessions (open
+spots, live preflop sessions, jobs) and a disk solve cache keyed by the normalised arguments, theta's version and the
+compatibility mode. It holds no solver state; an automated check rejects regrets, strategy sums or CFR loops in it.
+
+\paragraph{One set of entry points.} The \code{theta} command, the HTTP API, a Model Context Protocol server and the
+web application all call the same operations, so every GUI action is scriptable. Figure~\ref{fig:flow} follows one
+request.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\footnotesize,
+  st/.style={draw, rounded corners=2pt, align=center, minimum height=0.9cm, inner sep=3pt, text width=2.7cm},
+  ar/.style={-{Stealth[length=2mm]}}]
+\node[st] (gui) at (0,0) {web app, CLI or MCP\\\code{postflop\_solve}};
+\node[st] (api) at (3.6,0) {theta-api\\validate, cache, session};
+\node[st] (svc) at (7.2,0) {a service, or the\\API's own glue};
+\node[st] (eng) at (10.8,0) {theta-postflop\\build tree, solve};
+\node[st] (fnd) at (10.8,-1.75) {foundations\\cards, ICM, budget};
+\node[st] (json) at (3.6,-1.75) {JSON answer\\EV, EQ, EQR, strategy};
+\draw[{Stealth[length=2mm]}-{Stealth[length=2mm]}] (gui) -- (api);
+\draw[{Stealth[length=2mm]}-{Stealth[length=2mm]}] (api) -- (svc);
+\draw[{Stealth[length=2mm]}-{Stealth[length=2mm]}] (svc) -- (eng);
+\draw[ar, dashed] (eng) -- node[right, font=\scriptsize]{uses} (fnd);
+\draw[ar] (api) -- (json);
+\draw[ar] (json.west) -| (gui.south);
+\end{tikzpicture}
+\caption{One operation call. Each step calls the next and gets its result back; the answer is computed in an engine (using the foundations) and the API returns it as JSON.}
+\label{fig:flow}
+\end{figure}
+
+\paragraph{The web application.} One application (the older Classic, Studio and Lab views were merged into it), light
+theme only, with range grids sized to the window so a range never needs scrolling to be read or edited. It calls API
+operations only and never re-implements solver rules; every call shape it makes has a golden case.
+
+\section{Data and contracts}
+
+\begin{itemize}
+\item \textbf{External contracts} --- CLI commands, API operations and their JSON, UPI output, \code{.cfr} and
+  \code{.hrcz} files --- are pinned by golden tests and change only deliberately.
+\item \textbf{theta's own \code{.theta} format} may change freely until the first public release; tests check that a
+  file written by the current build round-trips.
+\item \textbf{Stacks} are entered before blinds and antes are posted; antes come out of the stack.
+\end{itemize}
+
+\section{The accuracy contract}\label{sec:contract}
+
+A speed change outside the compatibility modes is judged by accuracy rather than identical bits:
+\begin{itemize}
+\item \textbf{Deterministic:} the same inputs, build, machine and thread count give the same bits.
+\item \textbf{Deterministic calculations} (equities, ICM, FGS end values, thresholds): EVs within $10^{-9}$ relative
+  ($10^{-12}$ of the prize pool for ICM), thresholds identical except at true ties, FGS results within four decimals.
+\item \textbf{Iterative solvers} (fictitious play, CFR), which turn a last-bit change into another point of the same
+  convergence band, are judged by solution quality: against a reference solve with at least ten times the
+  iterations, the new result must be no further away in EVs and exploitability; EVs move by less than the measured
+  convergence error (at most $10^{-4}$ relative); strategies may move only at classes whose actions are within that
+  error of each other, and the moved classes are logged; two further perturbations must land in the same band; and a
+  change ships only for a speed-up of about 20\pct{} or more.
+\item \textbf{Precision where it decides:} sums that decide an answer stay f64 or compensated.
+\item \textbf{Exact where promised:} HRC mode, UPI output and file formats.
+\end{itemize}
+Refactoring moves (code moved, not changed) keep the same bits; that is how a move proves it changed nothing.
+
+\section{Guardrails}
+
+\begin{table}[h]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+Guardrail & What it checks \\
+\midrule
+Golden tests & every API operation (fixture inputs to normalised JSON), every CLI command's help, UPI scripts byte for byte, file formats, range texts; wall-clock values masked; numbers compared to nine significant digits \\
+\code{scripts/check-arch.sh} & dependency direction; one home for each foundation concept; no solver code in the API; \code{unsafe} only in named modules; files above 3,000 lines (with documented exceptions); strict mode fails the merge \\
+\code{scripts/bench.sh} & the benchmark suite (postflop, reports, Play, saves, preflop tables, FGS, ICM, Monte Carlo, concurrent runs) with answer fingerprints; \code{compare} exact or within the contract's tolerances; \code{ab} runs base and new alternately under one lock \\
+\code{scripts/soak.sh} & memory of one long-running process over hundreds of solves, reports and Play hands \\
+theta-check & theta's postflop answers against postflop-solver on fixed spots \\
+\code{scripts/integrate.sh} & one merge command: merge, full test suite, doctests, a stale-build check, theta-check, the docs check, the architecture check, push \\
+\code{scripts/check-docs.sh} & every operation and command is documented \\
+\bottomrule
+\end{tabularx}
+\caption{Automated guardrails. Each change passes all of them before it reaches the main branch.}
+\end{table}
+
+Work happens in permanent worktree slots, each with its own build folder, so several streams run in parallel without
+sharing compiled state; a slot's changed crates are tested with their dependents while working, and the full suite
+runs at merge.
+
+\section{The December 2026 refactor}
+
+The architecture above was reached in one planned refactor of seven phases, each merged and pushed with all gates
+passing. Table~\ref{tab:phases} summarises them.
+
+\begin{table}[h]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lXl@{}}
+\toprule
+Phase & Work & Status \\
+\midrule
+0 Safety net & goldens for every operation, command, UPI script and format; benchmark baseline; architecture checklist (55 violations); soak test & done \\
+1 Foundations & theta-cards, theta-payout, theta-runtime; duplicates removed (20 to 0) & done \\
+2 Engines & one postflop engine for 2 and 3 players; theta-preflop; solver code out of the API & done \\
+3 Compatibility & theta-pio (Pio code out of the engine), theta-hrc, theta-history & done \\
+4 Services & theta-study, theta-play, the resource manager; no solver code left in the API & done \\
+5 One GUI & the older views merged into one application & done \\
+6 Lock-in & \code{unsafe} fenced with Miri tests; the API audit; HRC mode as an explicit engine option; portability checks; final benchmark; strict architecture check & in progress \\
+\bottomrule
+\end{tabularx}
+\caption{Phases of the refactor. Architecture violations fell from 55 to 9 by the end of phase 4 and the HRC split;
+the remaining nine (seven \code{unsafe} sites outside the allowed modules, two oversized files) are phase 6's.}
+\label{tab:phases}
+\end{table}
+
+Along the way the refactor kept every external answer identical, and several speed-ups landed under the same gates:
+the three-player kernels (2--4.5$\times$), the WHY decomposition (about 5$\times$), the leaf-net refresh (about
+10$\times$), and the tournament-ICM integration window (2.1--2.3$\times$ for the ICM step), all with identical answers.
+
+\section{Known limits and next steps}
+
+\begin{itemize}
+\item theta-pio's main session file (21k lines) stays whole for now under a documented exception; it will be split by
+  command group later.
+\item The API layer is still about 24.6k lines; phase 6 moves the postflop session layer into a service.
+\item HRC-exact checks are read from a process-wide mode; phase 6 passes them as explicit engine options.
+\item Planned after the refactor: a clippy gate, settings structures for long parameter lists, a coverage
+  measurement, type checks for the web application, a cache-friendly layout of the preflop range tables, a multiway
+  leaf value net and warm-start nets.
+\end{itemize}
+
+\end{document}
