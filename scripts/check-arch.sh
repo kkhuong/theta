@@ -14,10 +14,14 @@
 #   5 size        source files over 3,000 lines, except the documented exceptions (SIZE_EXCEPTIONS below)
 #   6 compat      an engine or foundation crate reading the process-wide HRC mode (`theta_runtime::compat`'s
 #                 hrc / mode / set / name / from_env): HRC mode is an explicit option there (refactor phase 6)
+#   7 unsafe-gate every `unsafe` site listed in safety/unsafe_sites.toml with its SAFETY note, safe variant,
+#                 differential test, Miri / Kani proof or reason and AddressSanitizer coverage, or still on the
+#                 burn-down list (safety/burndown.txt, which may only shrink): scripts/check_unsafe.py
 # Report mode (default) exits 0. --strict exits 1 when there is any violation: a gate of
 # scripts/integrate.sh, scripts/test-affected.sh and CI since refactor phase 6. --out FILE also writes the
 # report to FILE.
-# Plain bash 3.2 / grep / awk / sed (macOS and Linux); no cargo.
+# Plain bash 3.2 / grep / awk / sed (macOS and Linux); no cargo. Group 7 runs scripts/check_unsafe.py with snake
+# (python3 where snake is not installed: CI).
 set -u
 STRICT=0
 OUT=""
@@ -91,7 +95,7 @@ map_crate() { # prints "target layer kind"
   esac
 }
 
-N_DEPS=0 N_DUP=0 N_API=0 N_UNSAFE=0 N_SIZE=0
+N_DEPS=0 N_DUP=0 N_API=0 N_UNSAFE=0 N_SIZE=0 N_GATE=0
 TMPL=$(mktemp "${TMPDIR:-/tmp}/check_arch_l.XXXXXX")
 trap 'rm -f "$REPORT" "$TMPL"' EXIT
 
@@ -317,8 +321,28 @@ cat "$TMPL" >> "$REPORT"
 say "  count: $N_COMPAT"
 say ""
 
-TOTAL=$((N_DEPS + N_DUP + N_API + N_UNSAFE + N_SIZE + N_COMPAT))
-say "arch violations: $TOTAL (deps $N_DEPS, dup $N_DUP, api-solver $N_API, unsafe $N_UNSAFE, size $N_SIZE, compat $N_COMPAT)"
+# ---------------------------------------------------------------------------------------------
+say "== 7 unsafe-gate: every unsafe site listed with its proof (safety/unsafe_sites.toml; burn-down safety/burndown.txt) =="
+# Kevin 2026-12-17 (docs/ROADMAP.md, "Order after the refactor", item 1). The burn-down list may only shrink: it is
+# compared with the merge base of HEAD and origin/main (main where there is no origin).
+PY=$(command -v snake || command -v python3 || true)
+if [ -z "$PY" ]; then
+  echo "  [ ] scripts/check_unsafe.py not run: neither snake nor python3 found" >> "$REPORT"
+  N_GATE=1
+else
+  GBASE=$(git merge-base HEAD origin/main 2>/dev/null || git merge-base HEAD main 2>/dev/null || echo main)
+  gate_out=$("$PY" scripts/check_unsafe.py check --base "$GBASE" 2>&1)
+  printf '%s\n' "$gate_out" | sed 's/^unsafe gate:/  unsafe gate:/' >> "$REPORT"
+  N_GATE=$(printf '%s\n' "$gate_out" | grep -c '^  \[ \]' || true)
+  if ! printf '%s\n' "$gate_out" | grep -q '^unsafe gate:'; then
+    N_GATE=$((N_GATE + 1))
+  fi
+fi
+say "  count: $N_GATE"
+say ""
+
+TOTAL=$((N_DEPS + N_DUP + N_API + N_UNSAFE + N_SIZE + N_COMPAT + N_GATE))
+say "arch violations: $TOTAL (deps $N_DEPS, dup $N_DUP, api-solver $N_API, unsafe $N_UNSAFE, size $N_SIZE, compat $N_COMPAT, unsafe-gate $N_GATE)"
 rm -f "$TMPL.files" "$TMPL.api" "$TMPL.ok" "$TMPL.exc"
 
 cat "$REPORT"

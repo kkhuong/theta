@@ -410,24 +410,56 @@ not depend on the machine.
   The 3-way postflop solves (`postflop_solve_multiway`) are not in the suite; their answer and speed check is
   `results/refactor_phase2_2026-12-16/3way/run.sh THETA_BIN OUT_DIR [reps]` then `3way/compare.sn BEFORE AFTER`
   (every number of the answers but the timing and memory fields).
-- **`unsafe` and Miri** (refactor phase 6): `unsafe` is allowed only in the modules ARCHITECTURE.md lists under
-  "Guardrails" (`scripts/check-arch.sh` names the same files). Every new block gets a `// SAFETY:` note; every
-  module has tests. Their tests run under Miri, the Rust interpreter that catches undefined behaviour (needs the nightly
-  toolchain: `rustup toolchain install nightly --component miri`). Run it in your slot's build folder (Miri's
-  output goes to its own `miri/` subfolder):
+- **`unsafe`: the gate, Miri, Kani, AddressSanitizer** (refactor phase 6; the unsafe gate, Kevin 2026-12-17,
+  [results/unsafe_gate_2026-12-17](../results/unsafe_gate_2026-12-17/README.md)). `unsafe` is allowed only in the
+  modules ARCHITECTURE.md lists under "Guardrails" (`scripts/check-arch.sh` group 4 names the same files), and every
+  site is listed in `safety/unsafe_sites.toml` with its proof (check-arch group 7, `scripts/check_unsafe.py`). A site
+  is an `unsafe` block, `unsafe fn` / `impl` / `trait`, an `#[unsafe(..)]` attribute or an FFI declaration block
+  (`extern "C" { .. }`), in any `.rs` file under `crates/` (tests and examples too; they call safe wrappers such as
+  `theta_runtime::os::peak_rss_bytes` instead of their own FFI).
+  **Adding or changing an unsafe site** (it must pass at once; there is no grace list for new code):
+  1. Write the safe version first (principle 9) and a differential test against it on random inputs; keep the
+     unsafe one only where `scripts/bench.sh ab` shows about 2 % or more, and say so in the module.
+  2. One unsafe operation per block, each with a `// SAFETY:` comment right above it naming the invariant and where
+     it is established (an `unsafe fn`: a `# Safety` doc section; an `extern` block: which C header it matches). The
+     allowed modules deny clippy's `undocumented_unsafe_blocks` and `multiple_unsafe_ops_per_block`
+     (`cargo clippy -p CRATE --all-targets`); a `debug_assert!` of each index (debug assertions are on in `fast-test`).
+  3. The safe variant behind the `checked-kernels` feature where one exists (`theta-postflop`: the showdown sweep's
+     checked twin, `arena_checked`; `theta-preflop`: the table cache read into the heap). The whole suite runs on it:
+     `cargo nextest run --profile fast-test --cargo-profile fast-test --workspace --features
+     theta-postflop/checked-kernels,theta-preflop/checked-kernels`; answers must be the same bits.
+  4. An entry in `safety/unsafe_sites.toml`: file, item (`snake scripts/check_unsafe.py list` prints each site's item),
+     `sites` count, `safety`, `safe_variant`, `diff_test`, `miri`, `kani`, `asan` (lists of test names, or a reason
+     `"none: ..."`), and `validation` for a module that maps files (what is checked at load). The check fails on a
+     site missing from the file, a wrong count, a missing field, a test name that does not exist, a site without its
+     `SAFETY` comment, or a stale entry.
+  5. Run `scripts/unsafe-checks.sh FILE` (Miri and AddressSanitizer on that module) and the Kani harnesses you named
+     (`cargo kani -p theta-postflop --harness NAME`; Kani 0.68 installs with `cargo install --locked kani-verifier &&
+     cargo kani setup`, into ~/.kani). `scripts/integrate.sh` runs `unsafe-checks.sh --changed` itself when a merge
+     touches a module with unsafe sites; check-arch's group 7 runs in test-affected.sh, integrate.sh (before every
+     push) and CI, and theta's `.githooks/pre-commit` runs the static check on every commit it is handed (on any
+     branch; docs/reference/updates.md on how the monorepo's hook hands theta commits to it).
+  6. AI review of the changed `SAFETY:` claims against the code that builds the data (the reviewer reads the entry,
+     the comments and the constructors), as for any change to an allowed module.
+  **Burn-down list** `safety/burndown.txt`: the sites older than the gate that still lack their entry; the check
+  allows them, fails if the list grows (compared with origin/main) and fails when an item on it changes its site
+  count (it then needs its full entry). It must reach 0 and be deleted before the micro-optimisation pass.
+  **Miri** (the Rust interpreter that catches undefined behaviour; nightly: `rustup toolchain install nightly
+  --component miri`) runs each allowed module's tests; `scripts/unsafe-checks.sh --all --miri-only` runs these, in
+  `$CARGO_TARGET_DIR/miri`:
   ```
   cargo +nightly miri test -p theta-runtime --lib -- os:: scoped::
   cargo +nightly miri test -p theta-script --lib -- snapshot
   cargo +nightly miri test -p theta-pio --lib -- os::
-  cargo +nightly miri test -p theta-postflop --features gpu-rt --lib -- arena:: simd:: gpu_rt:: fast::tests::showdown
+  cargo +nightly miri test -p theta-postflop --features gpu-rt --lib -- arena:: simd:: gpu_rt:: fast::tests::showdown fast::tests::sweep
   cargo +nightly miri test -p theta-preflop --lib -- native::mapped::
   ```
   Miri cannot run foreign calls (sysctl, `/proc`, kernel32, signals, `strerror`), file mapping, inline assembly
   or the GPU: those tests are marked `#[cfg_attr(miri, ignore = "reason")]` and Miri lists them as ignored with
   the reason; the plain-Rust parts of the same modules run. Tests that only take too long under Miri (a whole
-  tree build) are marked the same way. A change to an allowed module runs its line above; a new `unsafe` block
-  goes into one of these modules, with its `SAFETY` note, a test, and a Miri run (results of the phase 6 run:
-  `results/refactor_phase6_unsafe_2026-12-17/`).
+  tree build) are marked the same way. **AddressSanitizer**: `scripts/unsafe-checks.sh --asan-only FILE` per module,
+  `--asan-suite` for the whole workspace (nightly, `-Zsanitizer=address`, and `--cfg theta_asan` so the arenas take
+  their blocks from the allocator, which ASan tracks, instead of mapping them; at phase ends).
 
 ## 10. More
 

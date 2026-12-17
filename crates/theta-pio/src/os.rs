@@ -8,6 +8,7 @@
 //! owns, or one instruction that reads a counter; each has its `SAFETY` note. The tests call each
 //! function once on this machine; Miri cannot run foreign calls or inline assembly, so they are
 //! skipped under Miri.
+#![deny(clippy::undocumented_unsafe_blocks, clippy::multiple_unsafe_ops_per_block)]
 
 /// Bytes of physical RAM and memory the OS can hand out.
 ///
@@ -85,6 +86,7 @@ pub(crate) fn process_memory() -> Option<(u64, u64, u64)> {
     #[cfg(target_os = "macos")]
     {
         #[link(name = "proc")]
+        // SAFETY: libproc's `proc_pid_rusage(int pid, int flavor, rusage_info_t *buffer) -> int` (libproc.h).
         extern "C" {
             fn proc_pid_rusage(pid: i32, flavor: i32, buffer: *mut std::ffi::c_void) -> i32;
         }
@@ -160,6 +162,7 @@ fn windows_memory_status() -> Option<(u64, u64)> {
         avail_extended_virtual: u64,
     }
     #[link(name = "kernel32")]
+    // SAFETY: kernel32's `GlobalMemoryStatusEx(LPMEMORYSTATUSEX) -> BOOL`; `MemoryStatusEx` is `MEMORYSTATUSEX` (size asserted).
     extern "system" {
         fn GlobalMemoryStatusEx(buf: *mut MemoryStatusEx) -> i32;
     }
@@ -202,6 +205,7 @@ fn windows_process_memory() -> Option<(u64, u64, u64)> {
         private_usage: usize,
     }
     #[link(name = "kernel32")]
+    // SAFETY: kernel32's `GetCurrentProcess() -> HANDLE` and `K32GetProcessMemoryInfo(HANDLE, PPROCESS_MEMORY_COUNTERS, DWORD) -> BOOL`.
     extern "system" {
         fn GetCurrentProcess() -> isize;
         fn K32GetProcessMemoryInfo(
@@ -226,9 +230,12 @@ fn windows_process_memory() -> Option<(u64, u64, u64)> {
         peak_pagefile_usage: 0,
         private_usage: 0,
     };
+    // SAFETY: `GetCurrentProcess` takes nothing and returns a pseudo-handle that needs no closing.
+    let process = unsafe { GetCurrentProcess() };
+    let cb = counters.cb;
     // SAFETY: `counters` is a `PROCESS_MEMORY_COUNTERS_EX` (size asserted above) and `cb` is its size, so the
-    // call writes inside it; `GetCurrentProcess` is a pseudo-handle that needs no closing.
-    let ok = unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut counters, counters.cb) };
+    // call writes inside it.
+    let ok = unsafe { K32GetProcessMemoryInfo(process, &mut counters, cb) };
     if ok == 0 {
         return None;
     }
@@ -240,6 +247,7 @@ fn windows_process_memory() -> Option<(u64, u64, u64)> {
 
 #[cfg(target_os = "macos")]
 fn sysctl_uint(name: &std::ffi::CStr) -> Option<u64> {
+    // SAFETY: the C library's `sysctlbyname` (sys/sysctl.h), argument for argument.
     extern "C" {
         fn sysctlbyname(
             name: *const std::ffi::c_char,
@@ -249,49 +257,27 @@ fn sysctl_uint(name: &std::ffi::CStr) -> Option<u64> {
             newlen: usize,
         ) -> i32;
     }
-    // SAFETY: `name` is NUL-terminated (a `CStr`). The first call only asks for the size (null buffer); the
-    // second passes a `u64` or `u32` with `len` equal to its size, so the kernel writes at most that many bytes.
-    unsafe {
-        let mut len = 0usize;
-        if sysctlbyname(
-            name.as_ptr(),
-            std::ptr::null_mut(),
-            &mut len,
-            std::ptr::null_mut(),
-            0,
-        ) != 0
-        {
+    let mut len = 0usize;
+    // SAFETY: `name` is NUL-terminated (a `CStr`); a null buffer only asks for the size, written to `len`.
+    if unsafe { sysctlbyname(name.as_ptr(), std::ptr::null_mut(), &mut len, std::ptr::null_mut(), 0) } != 0 {
+        return None;
+    }
+    if len == 8 {
+        let mut v = 0u64;
+        // SAFETY: as above; the buffer is a live `u64` and `len` is its size, so the kernel writes at most 8 bytes.
+        if unsafe { sysctlbyname(name.as_ptr(), &mut v as *mut u64 as *mut std::ffi::c_void, &mut len, std::ptr::null_mut(), 0) } != 0 {
             return None;
         }
-        if len == 8 {
-            let mut v = 0u64;
-            if sysctlbyname(
-                name.as_ptr(),
-                &mut v as *mut u64 as *mut std::ffi::c_void,
-                &mut len,
-                std::ptr::null_mut(),
-                0,
-            ) != 0
-            {
-                return None;
-            }
-            Some(v)
-        } else if len == 4 {
-            let mut v = 0u32;
-            if sysctlbyname(
-                name.as_ptr(),
-                &mut v as *mut u32 as *mut std::ffi::c_void,
-                &mut len,
-                std::ptr::null_mut(),
-                0,
-            ) != 0
-            {
-                return None;
-            }
-            Some(v as u64)
-        } else {
-            None
+        Some(v)
+    } else if len == 4 {
+        let mut v = 0u32;
+        // SAFETY: as above with a live `u32` and `len` = 4.
+        if unsafe { sysctlbyname(name.as_ptr(), &mut v as *mut u32 as *mut std::ffi::c_void, &mut len, std::ptr::null_mut(), 0) } != 0 {
+            return None;
         }
+        Some(v as u64)
+    } else {
+        None
     }
 }
 
@@ -317,6 +303,7 @@ pub(crate) fn c_strerror(err: &std::io::Error) -> String {
     let Some(code) = err.raw_os_error() else {
         return err.to_string();
     };
+    // SAFETY: the C library's `char *strerror(int)`.
     extern "C" {
         fn strerror(errnum: i32) -> *const std::ffi::c_char;
     }

@@ -36,10 +36,14 @@ pub(super) mod rnr_walk;
 /// The batched walk of `Game::why` (one walk for many opponent pieces).
 #[path = "why_walk.rs"]
 pub(super) mod why_walk;
-/// The showdown sweep (`showdown_into`), whose unchecked reads are measured faster (phase 6).
+/// The showdown sweep (`showdown_into`), whose unchecked reads are measured faster (phase 6). The
+/// `checked-kernels` feature selects its bounds-checked twin (same bits; safety/unsafe_sites.toml).
 #[path = "sweep.rs"]
 mod sweep;
+#[cfg(not(feature = "checked-kernels"))]
 use sweep::showdown_into;
+#[cfg(feature = "checked-kernels")]
+use sweep::showdown_into_checked as showdown_into;
 use crate::payoff::TerminalTable;
 use crate::cards::Card;
 use crate::tree::{Mirror, Node, Showdown};
@@ -97,6 +101,10 @@ struct Buf64(Vec<f64>, usize);
 
 impl Buf64 {
     fn new(len: usize) -> Buf64 {
+        // Kani (the unsafe gate's proofs, sweep.rs) cannot compile the thread-local pool: a plain vector there.
+        #[cfg(kani)]
+        return Buf64(vec![0.0; len], len);
+        #[cfg_attr(kani, allow(unreachable_code))]
         let mut v = POOL64.with(|p| p.borrow_mut().pop()).unwrap_or_default();
         if v.len() < len {
             v.resize(len, 0.0);
@@ -121,7 +129,10 @@ impl DerefMut for Buf64 {
 impl Drop for Buf64 {
     fn drop(&mut self) {
         let v = std::mem::take(&mut self.0);
+        #[cfg(not(kani))]
         POOL64.with(|p| p.borrow_mut().push(v));
+        #[cfg(kani)]
+        drop(v);
     }
 }
 
@@ -1832,6 +1843,76 @@ mod tests {
         for h in 0..out.len() {
             close(out[h], want[h], &format!("fold, hand {h}"));
         }
+    }
+
+    /// The unsafe gate's differential test of the showdown sweep (safety/unsafe_sites.toml): the unchecked
+    /// `sweep::showdown_into` against its checked twin, bit for bit, on random river boards, random ranges, every
+    /// showdown terminal, both travellers, random reaches with zeros, with and without the fold row. Under Miri one
+    /// board (the reads are checked there too).
+    #[test]
+    fn sweep_matches_checked_on_random_inputs() {
+        use super::sweep::{showdown_into as fast, showdown_into_checked as checked};
+        use crate::tree::{StreetSizes, TreeConfig};
+        let mut seed = 0x5eed_u64;
+        let mut next = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            seed >> 33
+        };
+        let classes = ["AA", "KK", "QQ", "JJ", "TT", "99", "55", "22", "AKs", "AKo", "AQs", "KQo", "QJs", "JTs", "T9s", "98s", "76s", "54s", "A5s", "K9o", "Q8o", "J7s", "65o", "43s"];
+        let boards = if cfg!(miri) { 1 } else { 12 };
+        let mut checked_tables = 0;
+        for _ in 0..boards {
+            let mut cards: Vec<u64> = Vec::new();
+            while cards.len() < 5 {
+                let c = next() % 52;
+                if !cards.contains(&c) {
+                    cards.push(c);
+                }
+            }
+            let text: Vec<String> = cards.iter().map(|&c| format!("{}{}", "23456789TJQKA".as_bytes()[(c / 4) as usize] as char, "cdhs".as_bytes()[(c % 4) as usize] as char)).collect();
+            let board = parse_board(&text.join(" ")).unwrap();
+            let mut cfg = TreeConfig { board, pot: 100.0 + (next() % 400) as f64, eff_stack: 300.0, cap: 1, ..Default::default() };
+            for p in 0..2 {
+                for st in 0..3 {
+                    cfg.sizes[p][st] = StreetSizes { bet: vec![50.0], raise: vec![], donk: None, allin: false };
+                }
+            }
+            let mut pick = || {
+                let v: Vec<&str> = classes.iter().copied().filter(|_| next() % 3 != 0).collect();
+                Range::parse(&if v.is_empty() { "AA".to_string() } else { v.join(",") }).unwrap()
+            };
+            let (r0, r1) = (pick(), pick());
+            let Ok(g) = Game::new(cfg, [&r0, &r1]) else { continue };
+            fn walk<'a>(n: &'a Node, out: &mut Vec<&'a Showdown>) {
+                match n {
+                    Node::Showdown { table, .. } => out.push(table),
+                    Node::Action(a) => a.children.iter().for_each(|c| walk(c, out)),
+                    Node::Chance(c) => c.children.iter().for_each(|c| walk(c, out)),
+                    Node::Fold { .. } => {}
+                }
+            }
+            let mut tables = Vec::new();
+            walk(&g.root, &mut tables);
+            for t in tables {
+                checked_tables += 1;
+                for trav in 0..2 {
+                    let reach: Vec<f32> = g.t.hands[1 - trav].iter().map(|_| if next() % 4 == 0 { 0.0 } else { (next() % 1000) as f32 / 997.0 }).collect();
+                    let n = g.t.hands[trav].len();
+                    let (cw, cm) = (50.0 + (next() % 100) as f64, 25.0 + (next() % 50) as f64);
+                    let bits = |v: &[f32]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+                    let (mut a, mut b) = (vec![1.0f32; n], vec![2.0f32; n]);
+                    let (mut fa, mut fb) = (vec![3.0f32; n], vec![4.0f32; n]);
+                    fast(&g.t, t, trav, &reach, cw, -cw, cm, &mut a, Some((-7.5, &mut fa)));
+                    checked(&g.t, t, trav, &reach, cw, -cw, cm, &mut b, Some((-7.5, &mut fb)));
+                    assert_eq!(bits(&a), bits(&b), "showdown rows differ");
+                    assert_eq!(bits(&fa), bits(&fb), "fold rows differ");
+                    fast(&g.t, t, trav, &reach, cw, -cw, cm, &mut a, None);
+                    checked(&g.t, t, trav, &reach, cw, -cw, cm, &mut b, None);
+                    assert_eq!(bits(&a), bits(&b));
+                }
+            }
+        }
+        assert!(checked_tables > 0);
     }
 
     #[test]

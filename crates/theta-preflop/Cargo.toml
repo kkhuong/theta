@@ -9,6 +9,10 @@ edition = "2021"
 # `--no-default-features` builds a slim binary that reads them from THETA_DATA_DIR.
 default = ["embedded-data"]
 embedded-data = []
+# The safe variant of every `unsafe` fast path (the unsafe gate, safety/unsafe_sites.toml): the table cache files are
+# read into the heap (safe reads, the same checks) instead of mapped. Same values, bit for bit; each process then holds
+# its own copy.
+checked-kernels = []
 
 [dependencies]
 theta-runtime = { path = "../theta-runtime" }

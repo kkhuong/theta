@@ -11,8 +11,11 @@
 #      cargo nextest (fast-test) and the doctests, in main's own build folder (scripts/slot.sh target main);
 #   4. scripts/slot.sh verify main (no test binary built against another checkout's path);
 #   5. theta-check river_polar river_srp turn_srp (fast-test build), scripts/check-docs.sh,
-#      scripts/check-arch.sh --strict (any architecture violation fails the gate; since refactor phase 6);
-#   6. with --push: git push origin main.
+#      scripts/check-arch.sh --strict (any architecture violation fails the gate; since refactor phase 6; group 7 is
+#      the unsafe gate's static check, safety/unsafe_sites.toml);
+#   6. the unsafe gate's heavy checks when the merge touches a module with `unsafe` sites: Miri and
+#      AddressSanitizer on those modules (scripts/unsafe-checks.sh --changed; needs nightly with Miri);
+#   7. with --push: git push origin main.
 # A failed gate leaves the merge commit on local main, unpushed: fix on top and run the gates again with
 # `scripts/integrate.sh --gates-only [--push]`, or drop the merge with `git reset --hard ORIG_HEAD`.
 # --skip-check skips theta-check (it needs network the first time to fetch postflop-solver).
@@ -88,6 +91,15 @@ if [ $arch_rc != 0 ]; then
   fail "check-arch --strict (${arch:-see log})"
 fi
 ok "check-arch: ${arch:-see log}"
+step "unsafe heavy checks"
+umods=$(snake scripts/check_unsafe.py modules --base origin/main)
+if [ -n "$umods" ]; then
+  wait_quiet
+  scripts/unsafe-checks.sh --changed origin/main >>"$LOG" 2>&1 || fail "unsafe heavy checks: Miri / ASan on $(echo $umods) (see log)"
+  ok "unsafe heavy checks (Miri, ASan): $(echo $umods)"
+else
+  ok "unsafe heavy checks: no module with unsafe sites changed"
+fi
 
 if [ $push = 1 ]; then
   step "push"; cd "$CODE"; git push origin main >>"$LOG" 2>&1 || fail "push"; ok "pushed $(git rev-parse --short HEAD)"

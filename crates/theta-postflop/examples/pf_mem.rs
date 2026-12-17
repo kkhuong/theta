@@ -17,25 +17,12 @@ use theta_postflop::solver::BuildOptions;
 use theta_postflop::tree::{ActionNode, ChanceNode, Node, StreetSizes, TreeConfig};
 use theta_postflop::Game;
 
-#[cfg(target_os = "macos")]
-extern "C" {
-    fn malloc_size(ptr: *const std::ffi::c_void) -> usize;
-}
-
-/// Bytes the allocator holds for a heap block of `want` bytes at `ptr`.
+/// Bytes the allocator holds for a heap block of `want` bytes at `ptr` (`malloc_size` on macOS, `want` elsewhere).
 fn held(ptr: *const u8, want: usize) -> usize {
     if want == 0 {
         return 0;
     }
-    #[cfg(target_os = "macos")]
-    unsafe {
-        malloc_size(ptr as *const std::ffi::c_void)
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = ptr;
-        want
-    }
+    theta_runtime::os::malloc_size(ptr).unwrap_or(want)
 }
 
 #[derive(Default, Debug)]

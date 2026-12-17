@@ -5,6 +5,7 @@
 //! `scripts/check-arch.sh`): a self-reference. [`Position`] borrows its [`HandSetup`]; the snapshot
 //! keeps the setup alive in an `Rc` beside the position that borrows it. The tests run under Miri
 //! (`cargo +nightly miri test -p theta-script --lib snapshot`; docs/agents.md §9).
+#![deny(clippy::undocumented_unsafe_blocks, clippy::multiple_unsafe_ops_per_block)]
 
 use std::rc::Rc;
 

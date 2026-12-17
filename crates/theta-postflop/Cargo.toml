@@ -26,6 +26,10 @@ gpu = ["dep:objc2", "dep:objc2-foundation", "dep:objc2-metal"]
 # the vendor libraries loaded at run time (no SDK needed to build). Off by default; untested on
 # real hardware (docs/PLATFORMS.md).
 gpu-rt = ["dep:libloading"]
+# The safe variant of every `unsafe` fast path (the unsafe gate, safety/unsafe_sites.toml): bounds-checked showdown
+# sweep, arena rows and node lists in their own heap blocks. Same answers, bit for bit; slower or bigger, which is
+# why the default build does not use it. `cargo test --features theta-postflop/checked-kernels` runs the suite on it.
+checked-kernels = []
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = { version = "0.6", optional = true }
@@ -35,3 +39,8 @@ objc2-metal = { version = "0.3.2", optional = true, default-features = false, fe
 [[example]]
 name = "gpu_bench"
 required-features = ["gpu"]
+
+[lints.rust]
+# Kani proof harnesses (`#[cfg(kani)]`, the unsafe gate: safety/unsafe_sites.toml).
+# `theta_asan`: AddressSanitizer builds (scripts/unsafe-checks.sh) take every arena block from the allocator.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)', 'cfg(theta_asan)'] }

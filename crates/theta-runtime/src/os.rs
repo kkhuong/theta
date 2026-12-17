@@ -7,35 +7,49 @@
 //! "Guardrails"; checked by `scripts/check-arch.sh`). Callers get safe functions. The tests run each
 //! call on this machine; Miri cannot run foreign calls, so those tests are skipped under Miri, and
 //! the plain-Rust parts (signal and event names) run there too.
+#![deny(clippy::undocumented_unsafe_blocks, clippy::multiple_unsafe_ops_per_block)]
+
+/// `getrusage(RUSAGE_SELF)` on Unix.
+#[cfg(unix)]
+mod rusage {
+    #[repr(C)]
+    pub(super) struct Timeval {
+        pub sec: i64,
+        // suseconds_t: 32-bit on macOS (padded to 8 bytes), 64-bit on Linux.
+        #[cfg(target_os = "macos")]
+        pub usec: i32,
+        #[cfg(target_os = "macos")]
+        _pad: i32,
+        #[cfg(not(target_os = "macos"))]
+        pub usec: i64,
+    }
+    #[repr(C)]
+    pub(super) struct Rusage {
+        pub utime: Timeval,
+        pub stime: Timeval,
+        /// `ru_maxrss` first (bytes on macOS, KiB on Linux and the BSDs), then the other thirteen longs.
+        pub rest: [i64; 14],
+    }
+    // SAFETY: the C library's `getrusage(int, struct rusage *)`; `Rusage` has `struct rusage`'s size and
+    // fields on 64-bit Unix.
+    extern "C" {
+        fn getrusage(who: i32, usage: *mut Rusage) -> i32;
+    }
+
+    pub(super) fn get() -> Option<Rusage> {
+        // SAFETY: `Rusage` is plain integers, so all-zero is a valid value.
+        let mut r: Rusage = unsafe { std::mem::zeroed() };
+        // SAFETY: `getrusage(RUSAGE_SELF)` writes a `struct rusage` (two timevals and fourteen longs, the size of
+        // `Rusage` on 64-bit Unix) into the live local `r`.
+        (unsafe { getrusage(0, &mut r) } == 0).then_some(r)
+    }
+}
 
 /// CPU time of this process (user + system), seconds; 0 where unavailable (`getrusage` on Unix).
 pub fn process_cpu_seconds() -> f64 {
     #[cfg(unix)]
     {
-        #[repr(C)]
-        struct Timeval {
-            sec: i64,
-            // suseconds_t: 32-bit on macOS (padded to 8 bytes), 64-bit on Linux.
-            #[cfg(target_os = "macos")]
-            usec: i32,
-            #[cfg(target_os = "macos")]
-            _pad: i32,
-            #[cfg(not(target_os = "macos"))]
-            usec: i64,
-        }
-        #[repr(C)]
-        struct Rusage {
-            utime: Timeval,
-            stime: Timeval,
-            rest: [i64; 14],
-        }
-        extern "C" {
-            fn getrusage(who: i32, usage: *mut Rusage) -> i32;
-        }
-        // SAFETY: `Rusage` is plain integers, so all-zero is a valid value; `getrusage(RUSAGE_SELF)` writes a
-        // `struct rusage` (two timevals and fourteen longs, the size of `Rusage` on 64-bit Unix) into it.
-        let mut r: Rusage = unsafe { std::mem::zeroed() };
-        if unsafe { getrusage(0, &mut r) } == 0 {
+        if let Some(r) = rusage::get() {
             return r.utime.sec as f64 + r.utime.usec as f64 * 1e-6 + r.stime.sec as f64 + r.stime.usec as f64 * 1e-6;
         }
         0.0
@@ -43,6 +57,68 @@ pub fn process_cpu_seconds() -> f64 {
     #[cfg(not(unix))]
     {
         0.0
+    }
+}
+
+/// Peak resident set size of this process, bytes (`getrusage`'s `ru_maxrss`: bytes on macOS, KiB on Linux and
+/// the BSDs); None elsewhere. For the benchmark examples.
+pub fn peak_rss_bytes() -> Option<u64> {
+    #[cfg(unix)]
+    {
+        let r = rusage::get()?;
+        let raw = r.rest[0].max(0) as u64;
+        Some(if cfg!(target_os = "macos") { raw } else { raw * 1024 })
+    }
+    #[cfg(not(unix))]
+    {
+        None
+    }
+}
+
+/// Bytes the system allocator holds for the heap block at `ptr` (macOS `malloc_size`: 0 for a pointer no malloc
+/// zone owns); None on other systems. For the memory examples (`pf_mem`).
+pub fn malloc_size(ptr: *const u8) -> Option<usize> {
+    #[cfg(target_os = "macos")]
+    {
+        // SAFETY: libmalloc's `size_t malloc_size(const void *)` (malloc/malloc.h).
+        extern "C" {
+            fn malloc_size(ptr: *const std::ffi::c_void) -> usize;
+        }
+        // SAFETY: `malloc_size` only looks the address up in the malloc zones (it never dereferences a pointer
+        // no zone owns) and returns 0 for one it does not know.
+        Some(unsafe { malloc_size(ptr.cast()) })
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = ptr;
+        None
+    }
+}
+
+/// This process's physical footprint, bytes, after asking every malloc zone to give its free pages back
+/// (`malloc_zone_pressure_relief`, then `proc_pid_rusage`'s `ri_phys_footprint`): what the process still holds,
+/// without the allocator's caches. macOS only (None elsewhere); the soak test's measure.
+pub fn footprint_after_relief() -> Option<u64> {
+    #[cfg(target_os = "macos")]
+    {
+        // SAFETY: libmalloc's `size_t malloc_zone_pressure_relief(malloc_zone_t *, size_t)` and libproc's
+        // `int proc_pid_rusage(int, int, rusage_info_t *)`.
+        extern "C" {
+            fn malloc_zone_pressure_relief(zone: *mut std::ffi::c_void, goal: usize) -> usize;
+            fn proc_pid_rusage(pid: i32, flavor: i32, buffer: *mut std::ffi::c_void) -> i32;
+        }
+        // SAFETY: a null zone means every zone, goal 0 as much as possible; it only returns free pages.
+        unsafe { malloc_zone_pressure_relief(std::ptr::null_mut(), 0) };
+        // rusage_info_v2: a 16-byte uuid, then u64 fields; ri_phys_footprint is the 8th (byte offset 72).
+        let mut info = [0u64; 64];
+        // SAFETY: flavor 2 (RUSAGE_INFO_V2) writes a `rusage_info_v2` (160 bytes) into the buffer, which has 512;
+        // the pid is this process's own.
+        let rc = unsafe { proc_pid_rusage(std::process::id() as i32, 2, info.as_mut_ptr().cast()) };
+        (rc == 0).then_some(info[9])
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        None
     }
 }
 
@@ -112,6 +188,7 @@ pub mod platform {
 pub mod platform {
     use std::ffi::{c_char, c_int, c_void, CString};
 
+    // SAFETY: the C library's `sysctlbyname` (sys/sysctl.h), argument for argument.
     extern "C" {
         fn sysctlbyname(name: *const c_char, oldp: *mut c_void, oldlenp: *mut usize, newp: *mut c_void, newlen: usize) -> c_int;
     }
@@ -166,6 +243,7 @@ pub mod platform {
         // `vm_statistics64` as 32-bit words (HOST_VM_INFO64_COUNT = 38): free_count at word 0
         // (includes speculative pages), purgeable_count at byte 88, external_page_count (file-backed
         // pages the kernel drops when memory is needed) at byte 136.
+        // SAFETY: Mach's `mach_host_self() -> mach_port_t` (u32) and `host_statistics64(host, flavor, info, count)` (mach/mach_host.h).
         extern "C" {
             fn mach_host_self() -> u32;
             fn host_statistics64(host: u32, flavor: c_int, info: *mut c_int, count: *mut u32) -> c_int;
@@ -176,7 +254,9 @@ pub mod platform {
         // SAFETY: `count` is the buffer's size in 32-bit words (38 = HOST_VM_INFO64_COUNT); the kernel writes at
         // most that many and returns how many it wrote. `mach_host_self` returns this host's port (a send right
         // we do not release, as every caller of it does).
-        let rc = unsafe { host_statistics64(mach_host_self(), HOST_VM_INFO64, words.as_mut_ptr().cast(), &mut count) };
+        let host = unsafe { mach_host_self() };
+        // SAFETY: as above.
+        let rc = unsafe { host_statistics64(host, HOST_VM_INFO64, words.as_mut_ptr().cast(), &mut count) };
         if rc != 0 || count < 36 {
             return None;
         }
@@ -212,6 +292,7 @@ pub mod platform {
     }
 
     #[link(name = "kernel32")]
+    // SAFETY: kernel32's `GlobalMemoryStatusEx(LPMEMORYSTATUSEX) -> BOOL`; `MemoryStatusEx` is `MEMORYSTATUSEX`, field for field.
     extern "system" {
         fn GlobalMemoryStatusEx(status: *mut MemoryStatusEx) -> i32;
     }
@@ -256,6 +337,7 @@ pub mod platform {
     }
 
     #[link(name = "kernel32")]
+    // SAFETY: kernel32's `GetCurrentProcess() -> HANDLE` and `K32GetProcessMemoryInfo(HANDLE, PPROCESS_MEMORY_COUNTERS, DWORD) -> BOOL`.
     extern "system" {
         fn GetCurrentProcess() -> isize;
         fn K32GetProcessMemoryInfo(process: isize, counters: *mut ProcessMemoryCounters, cb: u32) -> i32;
@@ -276,9 +358,10 @@ pub mod platform {
             pagefile_usage: 0,
             peak_pagefile_usage: 0,
         };
-        // SAFETY: `counters` is a `PROCESS_MEMORY_COUNTERS` and `cb` its size, so the call writes inside it;
-        // `GetCurrentProcess` is a pseudo-handle that needs no closing.
-        (unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut counters, cb) } != 0).then_some(counters.working_set_size as u64)
+        // SAFETY: `GetCurrentProcess` takes nothing and returns a pseudo-handle that needs no closing.
+        let process = unsafe { GetCurrentProcess() };
+        // SAFETY: `counters` is a `PROCESS_MEMORY_COUNTERS` and `cb` its size, so the call writes inside it.
+        (unsafe { K32GetProcessMemoryInfo(process, &mut counters, cb) } != 0).then_some(counters.working_set_size as u64)
     }
 
     pub fn available() -> Option<u64> {
@@ -372,17 +455,15 @@ mod stop {
         let (read, write) = (fds[0], fds[1]);
         // Not handed to the programs started from here (the restart after an update, builds).
         // SAFETY: both are descriptors just made by `pipe`; F_SETFD only sets their close-on-exec flag.
-        unsafe {
-            libc::fcntl(read, libc::F_SETFD, libc::FD_CLOEXEC);
-            libc::fcntl(write, libc::F_SETFD, libc::FD_CLOEXEC);
-        }
+        unsafe { libc::fcntl(read, libc::F_SETFD, libc::FD_CLOEXEC) };
+        // SAFETY: as above.
+        unsafe { libc::fcntl(write, libc::F_SETFD, libc::FD_CLOEXEC) };
         if PIPE.compare_exchange(-1, write, Ordering::SeqCst, Ordering::SeqCst).is_err() {
             // Installed already.
             // SAFETY: the two descriptors are ours, stored nowhere, and not used after this.
-            unsafe {
-                libc::close(read);
-                libc::close(write);
-            }
+            unsafe { libc::close(read) };
+            // SAFETY: as above.
+            unsafe { libc::close(write) };
             return Ok(());
         }
         let spawned = std::thread::Builder::new().name("theta-signals".into()).spawn(move || {
@@ -405,21 +486,23 @@ mod stop {
             return Err(format!("cannot catch signals: {error}"));
         }
         for signal in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP] {
-            // SAFETY: `sigaction` is plain data, so all-zero is a valid value to fill; the current action is
-            // read into a local; the new one runs `caught`, which does only async-signal-safe work (an
-            // atomic, `write`, `_exit`).
-            unsafe {
-                // A signal the program was started to ignore (nohup, a background job) stays ignored.
-                let mut before: libc::sigaction = std::mem::zeroed();
-                if libc::sigaction(signal, std::ptr::null(), &mut before) == 0 && before.sa_sigaction == libc::SIG_IGN {
-                    continue;
-                }
-                let mut action: libc::sigaction = std::mem::zeroed();
-                action.sa_sigaction = caught as extern "C" fn(libc::c_int) as libc::sighandler_t;
-                action.sa_flags = libc::SA_RESTART;
-                libc::sigemptyset(&mut action.sa_mask);
-                libc::sigaction(signal, &action, std::ptr::null_mut());
+            // A signal the program was started to ignore (nohup, a background job) stays ignored.
+            // SAFETY: `sigaction` is plain data (integers, a handler word and a signal set), so all-zero is a valid
+            // value to fill.
+            let mut before: libc::sigaction = unsafe { std::mem::zeroed() };
+            // SAFETY: a null new action only reads the current one into the local `before`.
+            if unsafe { libc::sigaction(signal, std::ptr::null(), &mut before) } == 0 && before.sa_sigaction == libc::SIG_IGN {
+                continue;
             }
+            // SAFETY: as for `before`.
+            let mut action: libc::sigaction = unsafe { std::mem::zeroed() };
+            action.sa_sigaction = caught as extern "C" fn(libc::c_int) as libc::sighandler_t;
+            action.sa_flags = libc::SA_RESTART;
+            // SAFETY: empties the local signal set.
+            unsafe { libc::sigemptyset(&mut action.sa_mask) };
+            // SAFETY: installs `caught`, which does only async-signal-safe work (an atomic, `write`, `_exit`); the
+            // old action is not asked for (null).
+            unsafe { libc::sigaction(signal, &action, std::ptr::null_mut()) };
         }
         Ok(())
     }
@@ -434,6 +517,7 @@ mod stop {
     type Handler = unsafe extern "system" fn(u32) -> Bool;
 
     #[link(name = "kernel32")]
+    // SAFETY: kernel32's `SetConsoleCtrlHandler(PHANDLER_ROUTINE, BOOL) -> BOOL`; `Handler` is `PHANDLER_ROUTINE`.
     extern "system" {
         fn SetConsoleCtrlHandler(handler: Option<Handler>, add: Bool) -> Bool;
     }
@@ -508,6 +592,18 @@ mod tests {
             assert!(process_cpu_seconds() > cpu);
         }
         assert_eq!(load_average().is_some(), cfg!(unix));
+        assert_eq!(peak_rss_bytes().is_some_and(|b| b > 1 << 20), cfg!(unix));
+        let block = vec![7u8; 1000];
+        assert_eq!(malloc_size(block.as_ptr()).is_some(), cfg!(target_os = "macos"));
+        #[cfg(target_os = "macos")]
+        {
+            // The test harness's global allocator is the system one: the block is malloc's, at least 1000 bytes;
+            // a stack address belongs to no zone.
+            assert!(malloc_size(block.as_ptr()).unwrap() >= 1000);
+            let local = 5u64;
+            assert_eq!(malloc_size((&local as *const u64).cast()), Some(0));
+            assert!(footprint_after_relief().unwrap() > 1 << 20);
+        }
         let supported = cfg!(any(target_os = "linux", target_os = "macos", target_os = "freebsd", windows));
         assert_eq!(platform::total().is_some(), supported);
         assert_eq!(platform::available().is_some(), supported);

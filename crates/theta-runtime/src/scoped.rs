@@ -11,6 +11,7 @@
 //!
 //! Used by theta-api's `control::between_chunks` (a live Monte Carlo session answers viewers between
 //! two chunks of deals).
+#![deny(clippy::undocumented_unsafe_blocks, clippy::multiple_unsafe_ops_per_block)]
 
 use std::cell::Cell;
 
