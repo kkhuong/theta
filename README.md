@@ -139,6 +139,13 @@ Not scheduled yet:
     order (the same goal by reordering sums) gave only 3-8 % and moved fictitious-play results past the
     iterative-solver bar, so it stays dropped unless SIMD on top of the new layout makes it worth 20 %+
     ([results/speed_fgs_icm_2026-12-16/README.md](results/speed_fgs_icm_2026-12-16/README.md)).
+  - **Next (Kevin approved, 2026-12-16), after the range-table layout:**
+    1. **Multiway leaf net:** EQR for pots that see a flop three-way (open + flat + BB, called squeezes). Today those
+       ends use averages ("kind means"); train on exact 3-way flop solves from theta-postflop's 3-player mode (now
+       2-4.5x faster), check against held-out exact solves and the 3-way benchmark spots.
+    2. **Warm-start nets:** predict a flop's starting strategy from texture and ranges, then let CFR finish (Brown &
+       Sandholm's strategy-based warm start), so answers stay exact and only iterations are saved; measured on the
+       flop report and K72r.
   - A batch runner for many solves.
   - LBR (local best response) strength tests of Play vs theta and the preflop solvers.
   - Multiway abstraction.
