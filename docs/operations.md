@@ -43,7 +43,7 @@ How to call them, the conventions (chips, seat order, range notation, decision p
 | [`postflop_save`](#postflop_save) | Save a solved postflop spot as Pio's .cfr file (strategies stored in 16 bits) with its settings in <file>.theta.json. |
 | [`postflop_load`](#postflop_load) | Open a saved heads-up postflop tree (.theta or .cfr) for postflop_node and the others; with resolve, solve it again from its settings for the exact tree. |
 | [`postflop_close`](#postflop_close) | Free an open postflop spot (or "all"); "" lists the open ones. |
-| [`postflop_solve_multiway`](#postflop_solve_multiway) | Solve a 3-way (up to 4-way) postflop spot with exact cards (theta-multiway, DCFR): side pots, rake, live bet caps (or a cash preset), chip EV or nash's equity models (ICM, MTT ICM, FGS, bounties), node locks, estimate_only first. |
+| [`postflop_solve_multiway`](#postflop_solve_multiway) | Solve a 3-way (up to 4-way) postflop spot with exact cards (theta's 3-player postflop mode, DCFR): side pots, rake, live bet caps (or a cash preset), chip EV or nash's equity models (ICM, MTT ICM, FGS, bounties), node locks, estimate_only first. |
 | [`postflop_load_multiway`](#postflop_load_multiway) | Open a multiway game saved by postflop_solve_multiway (save: a .theta file of kind multiway): the game is rebuilt from the arguments in the file and its regrets, strategy sums and locks are put back (exact), then optionally solved further; returns the same report as the solve. |
 | [`gtow_range`](#gtow_range) | A range from GTO Wizard as theta's per-combo weights: its range text, a 1326-number combo array (GTO Wizard's order is theta's), or a player's range at a line of a saved kk/1 tree. |
 | [`upi`](#upi) | Run PioSOLVER UPI commands in theta's interpreter (the theta-upi program) and return each reply: every Pio command, for what the postflop_* operations do not cover. |
@@ -97,7 +97,7 @@ Parse a preflop range in HRC notation (e.g. "22+, A2s+, KTo+, 76s:0.5") and retu
 | `range` | string | yes |  |  |
 | `fill` | number |  |  | Bring the range to this share of all hands (0 to 1) by a ranking, as HRC's range editor does. |
 | `fill_mode` | "exact" \| "slider" |  | `"exact"` | exact: HRC's percent field; the best hands in full and one hand class in part, the given range is ignored. slider: HRC's slider; whole hand classes are added to the given range from the top of the ranking, or removed from the bottom. |
-| `ranking` | array of (number \| null) |  |  | A value per hand class (169, in class index order; theta_core::hands), higher is better: HRC ranks by the EV of each hand in the range being edited. Classes with null come last, in the order of HRC's sklansky.range, which is the ranking without this. |
+| `ranking` | array of (number \| null) |  |  | A value per hand class (169, in theta's class index order: the order of the classes in range's hands), higher is better: HRC ranks by the EV of each hand in the range being edited. Classes with null come last, in the order of HRC's sklansky.range, which is the ranking without this. |
 
 
 ## equity
@@ -396,7 +396,7 @@ Monte Carlo engine, also with a tree script (its postflop functions are then not
 | `damping` | number |  | `0` | From the second round on, each end's table is (1 - damping) x the new one + damping x the previous round's: damps swings between rounds. |
 | `smooth` | number |  | `0` | Shrinks each solved table toward a least-squares fit on hand features (equity against the opponent's range, pair, suited, ranks, gap): 0 keeps the raw per-class values, 1 only the fit. Removes the flop sample's per-class noise. |
 | `average` | boolean |  | `false` | Each round's table is the average of all rounds' so far, round r weighted r (fictitious play over the tables; overrides damping). Each round solves another draw of flops, so the average covers more of the 44. The output reports each round's change (convergence). |
-| `cache_dir` | string |  |  | Where the tables of each round are kept, keyed by the hand, tree, model and these settings; a run with the same ones reads them instead of solving (default ~/.cache/theta/realize; "" for none). |
+| `cache_dir` | string |  |  | Where the tables of each round are kept, keyed by the hand, tree, model and these settings; a run with the same ones reads them instead of solving (default realize in theta's cache directory, THETA_CACHE_DIR or the system's cache folder; "" for none). |
 
 **`{"type": "leafnet"}`** (Leaf net (learned flop values, experimental))
 
@@ -921,7 +921,7 @@ Monte Carlo engine, also with a tree script (its postflop functions are then not
 | `damping` | number |  | `0` | From the second round on, each end's table is (1 - damping) x the new one + damping x the previous round's: damps swings between rounds. |
 | `smooth` | number |  | `0` | Shrinks each solved table toward a least-squares fit on hand features (equity against the opponent's range, pair, suited, ranks, gap): 0 keeps the raw per-class values, 1 only the fit. Removes the flop sample's per-class noise. |
 | `average` | boolean |  | `false` | Each round's table is the average of all rounds' so far, round r weighted r (fictitious play over the tables; overrides damping). Each round solves another draw of flops, so the average covers more of the 44. The output reports each round's change (convergence). |
-| `cache_dir` | string |  |  | Where the tables of each round are kept, keyed by the hand, tree, model and these settings; a run with the same ones reads them instead of solving (default ~/.cache/theta/realize; "" for none). |
+| `cache_dir` | string |  |  | Where the tables of each round are kept, keyed by the hand, tree, model and these settings; a run with the same ones reads them instead of solving (default realize in theta's cache directory, THETA_CACHE_DIR or the system's cache folder; "" for none). |
 
 **`{"type": "leafnet"}`** (Leaf net (learned flop values, experimental))
 
@@ -1274,7 +1274,7 @@ Solve a heads-up postflop spot exactly (theta's Pio-style DCFR engine): board (f
 | `cap` | integer |  |  | Bets and raises per street, the first bet included (engine default 4). |
 | `allin_threshold` | number |  |  | A bet that leaves less than this fraction of the pot behind becomes all-in (Pio's add-all-in threshold; default 0). |
 | `rake` | object |  |  | Rake as nash's equity.rake: a share of the final pot taken from the winner, up to cap chips. Every type rakes a postflop pot (the flop was dealt). |
-| `caps` | object |  |  | Betting limits of a live cash game, as nash's trees take them (theta-core's caps semantics): sizes above a cap become the cap, an all-in is offered only within it. |
+| `caps` | object |  |  | Betting limits of a live cash game, as nash's trees take them (the preflop engine's caps semantics): sizes above a cap become the cap, an all-in is offered only within it. |
 | `bunching` | object |  |  | The bunching effect: the cards of the players who folded before the flop are not random. Give the folded players' folding ranges one of three ways: folded (explicit), default (theta's 8-max table from GTO Wizard ChipEV trees, BB ante 1bb, 10-100bb) or from_gtow (a saved GTO Wizard tree and the preflop line). Every terminal is weighted by the folded players' chance of holding none of its cards. Theta kernel only (not the Pio algorithms). Also from_preflop: a solved preflop hand's line. |
 | `device` | "auto" \| "cpu" \| "gpu" |  | `"auto"` | Where theta's kernel iterates. gpu: the Apple GPU (Metal; a theta built with --features gpu, macOS) for trees without locks (bunching only with method exact), chip EV or tournament payoffs (the full tree, about 3x its memory); anything else falls back to the CPU with a note (run.device_note). auto (or THETA_DEVICE): the device measured faster on this machine for the tree's class (street, size, chip EV / payoffs / exact bunching; theta tune, docs/USAGE.md 15); a class not measured: the GPU only with exact bunching (4-8x on an M3 Pro), chip EV and tournament payoffs on the CPU. |
 | `cash` | string |  |  | A live cash game preset (cash.rs; as nash --cash): fills rake and caps where not given. Presets: wa-1-3, wa-3-5-10 (Washington: $300 max bet, bet + 3 raises, 10% rake capped). |
@@ -1292,7 +1292,7 @@ Solve a heads-up postflop spot exactly (theta's Pio-style DCFR engine): board (f
 | `save` | string |  |  | Also save the solved tree to this file: .theta (or no extension) for theta's exact native save, .cfr for Pio's format (settings to <file>.theta.json). |
 | `handle` | string |  |  | Name to keep the solved spot under (default pf1, pf2, ...); an open spot with that name is replaced. |
 | `hands` | boolean |  | `false` | Include every hand's strategy and EV at the root. |
-| `equity` | object |  | `{"model":"chip_ev"}` | How final stacks are valued: the same JSON as nash's equity (chip_ev with rake; icm, mtt_icm, fgs, satellite; bounty knockout or progressive), with the stacks in table. Every terminal's end state is valued by theta-core and the engine solves the general-sum game (algorithm theta); values are then in payout units. |
+| `equity` | object |  | `{"model":"chip_ev"}` | How final stacks are valued: the same JSON as nash's equity (chip_ev with rake; icm, mtt_icm, fgs, satellite; bounty knockout or progressive), with the stacks in table. Every terminal's end state is valued by the preflop engine's equity models and the postflop engine solves the general-sum game (algorithm theta); values are then in payout units. |
 | `table` | object |  |  | The table, for equity models other than chip_ev. Seat order [OOP, IP, others...] (also for a progressive bounty's bounties). Each of OOP and IP starts the hand with its chips behind plus half the pot. |
 | `cache` | boolean |  | `true` | Answer from the solve cache on disk if this question was solved before (the result then has cached: true and cache {solved_at, solve_seconds, provenance}); false solves again. Monte Carlo: the seed is part of the question (docs/USAGE.md, "Solve cache"). |
 
@@ -1522,7 +1522,7 @@ Free an open postflop spot (or "all"); "" lists the open ones.
 
 ## postflop_solve_multiway
 
-Solve a 3-way (up to 4-way) postflop spot with exact cards (theta-multiway, DCFR): side pots, rake, live bet caps (or a cash preset), chip EV or nash's equity models (ICM, MTT ICM, FGS, bounties), node locks, estimate_only first. Returns each player's EV and best-response gain and the first street's strategies. Multiplayer CFR has no equilibrium guarantee: the gains say how far from one it is.
+Solve a 3-way (up to 4-way) postflop spot with exact cards (theta's 3-player postflop mode, DCFR): side pots, rake, live bet caps (or a cash preset), chip EV or nash's equity models (ICM, MTT ICM, FGS, bounties), node locks, estimate_only first. Returns each player's EV and best-response gain and the first street's strategies. Multiplayer CFR has no equilibrium guarantee: the gains say how far from one it is.
 
 `theta --json call postflop_solve_multiway '{..}'` · `POST /api/postflop_solve_multiway` · MCP tool `postflop_solve_multiway`
 
