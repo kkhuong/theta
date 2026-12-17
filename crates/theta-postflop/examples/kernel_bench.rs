@@ -32,7 +32,7 @@ fn spot(name: &str) -> (TreeConfig, u32) {
         "flop_mono" => ("Ks7s2s", 3500.0, &[75.0], 600),
         _ => panic!("unknown spot {name}"),
     };
-    let sizes = StreetSizes { bet: bets.to_vec(), raise: vec![], donk: None, allin: true };
+    let sizes = StreetSizes { bet: bets.to_vec(), raise: vec![], reraise: vec![], donk: None, allin: true };
     let cfg = TreeConfig {
         board: parse_board(board).unwrap(),
         pot: if name == "river_polar" { 100.0 } else { 1000.0 },
@@ -42,6 +42,7 @@ fn spot(name: &str) -> (TreeConfig, u32) {
         allin_threshold: 0.0,
         caps: Default::default(),
         chip_unit: 1.0,
+        allin_commit: [0.0; 3],
     };
     (cfg, max)
 }

@@ -184,7 +184,7 @@ mod tests {
         let mut cfg = TreeConfig { board: parse_board("Kh 7d 2c 5s").unwrap(), pot: 100.0, eff_stack: 300.0, cap: 3, ..Default::default() };
         for p in 0..2 {
             for st in 0..3 {
-                cfg.sizes[p][st] = StreetSizes { bet: vec![50.0, 100.0], raise: vec![100.0], donk: None, allin: true };
+                cfg.sizes[p][st] = StreetSizes { bet: vec![50.0, 100.0], raise: vec![100.0], reraise: vec![], donk: None, allin: true };
             }
         }
         let r = Range::parse("22+,AK,AQ,KQ,JT,98s").unwrap();
@@ -203,7 +203,7 @@ mod tests {
         let mut cfg = TreeConfig { board: parse_board("Kh 7d 2c 5s").unwrap(), pot: 100.0, eff_stack: 300.0, cap: 3, ..Default::default() };
         for p in 0..2 {
             for st in 0..3 {
-                cfg.sizes[p][st] = StreetSizes { bet: vec![50.0, 100.0], raise: vec![100.0], donk: None, allin: true };
+                cfg.sizes[p][st] = StreetSizes { bet: vec![50.0, 100.0], raise: vec![100.0], reraise: vec![], donk: None, allin: true };
             }
         }
         let r = Range::parse("22+,AK,AQ,KQ,JT,98s").unwrap();
@@ -241,7 +241,7 @@ mod tests {
             let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: 200.0, cap: 2, ..Default::default() };
             for p in 0..2 {
                 for st in 0..3 {
-                    cfg.sizes[p][st] = StreetSizes { bet: vec![75.0], raise: vec![], donk: None, allin: true };
+                    cfg.sizes[p][st] = StreetSizes { bet: vec![75.0], raise: vec![], reraise: vec![], donk: None, allin: true };
                 }
             }
             let r = Range::parse("22+,AK,AQ,KQ,JT,98s").unwrap();

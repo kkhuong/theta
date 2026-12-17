@@ -62,7 +62,7 @@ use crate::street0::{self, Street0Tree};
 
 const HELP: &str = "\
 set_range OOP|IP <range>      set_board <cards>      set_pot <oop> <ip> <dead> | <pot>
-set_eff_stack <chips>         set_bet_sizes <oop|ip>,<flop|turn|river>,<bet|raise|donk>,<sizes|allin>...
+set_eff_stack <chips>         set_bet_sizes <oop|ip>,<flop|turn|river>,<bet|raise|raise2..|donk>,<sizes|allin>...
 set_cap <n>                   set_allin_threshold <fraction>
 build_tree                    estimate_tree          free_tree
 set_accuracy <n> [chips|fraction]    set_threads <n>    set_info_freq <n>
@@ -7188,7 +7188,7 @@ impl Session {
         let parts: Vec<&str> = rest.split(',').map(str::trim).collect();
         if parts.len() < 3 {
             return Err(
-                "set_bet_sizes <oop|ip>,<flop|turn|river>,<bet|raise|donk>,<sizes...>".into(),
+                "set_bet_sizes <oop|ip>,<flop|turn|river>,<bet|raise|raise2..raise16|donk>,<sizes...>".into(),
             );
         }
         let p = player(parts[0])?;
@@ -7212,7 +7212,13 @@ impl Session {
             "bet" => m.bet = sizes,
             "raise" => m.raise = sizes,
             "donk" => m.donk = Some(sizes),
-            k => return Err(format!("unknown kind '{k}'")),
+            // theta's raise levels (Pio's UPI has no equivalent: there a tree with other re-raise sizes is a
+            // list of add_line lines): raise2 = the re-raise, raise3 = the raise after it, ...; the deepest
+            // level set repeats below it.
+            k => match k.strip_prefix("raise").and_then(|n| n.parse::<u32>().ok()).filter(|n| (1..=16).contains(n)) {
+                Some(level) => m.set_raise_level(level, sizes),
+                None => return Err(format!("unknown kind '{k}' (bet, raise, raise2 ... raise16, donk)")),
+            },
         }
         if allin {
             m.allin = true;
@@ -11860,6 +11866,22 @@ mod tests {
         assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
         assert!(text(s.execute("set_bet_sizes oop,river,bet,100")).starts_with("set_bet_sizes ok!"));
         assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
+    }
+
+    #[test]
+    fn set_bet_sizes_raise_levels() {
+        let mut s = Session::new();
+        for c in ["set_bet_sizes oop,turn,raise,33,55", "set_bet_sizes oop,turn,raise2,a", "set_bet_sizes ip,river,raise3,25"] {
+            assert_eq!(text(s.execute(c)), "set_bet_sizes ok!\n", "{c}");
+        }
+        let t = &s.cfg.sizes[0][1];
+        assert_eq!((t.raise_sizes(1), t.raise_sizes(2), t.raise_sizes(5), t.allin), (&[33.0, 55.0][..], &[][..], &[][..], true));
+        // raise3 without raise2: level 2 keeps what it had (the default raise list), level 3 and deeper 25.
+        let r = &s.cfg.sizes[1][2];
+        assert_eq!((r.raise_sizes(2), r.raise_sizes(3), r.raise_sizes(4)), (&r.raise.clone()[..], &[25.0][..], &[25.0][..]));
+        for bad in ["set_bet_sizes oop,turn,raise0,50", "set_bet_sizes oop,turn,raise17,50", "set_bet_sizes oop,turn,raisex,50"] {
+            assert!(text(s.execute(bad)).contains("unknown kind"), "{bad}");
+        }
     }
 
     #[test]

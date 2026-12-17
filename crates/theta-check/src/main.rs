@@ -76,7 +76,7 @@ struct Out {
 }
 
 fn run_hiros(s: &Spot) -> Out {
-    let sizes = StreetSizes { bet: s.bets.to_vec(), raise: vec![], donk: None, allin: s.allin };
+    let sizes = StreetSizes { bet: s.bets.to_vec(), raise: vec![], reraise: vec![], donk: None, allin: s.allin };
     let cfg = TreeConfig {
         board: parse_board(s.board).unwrap(),
         pot: s.pot as f64,
@@ -86,6 +86,7 @@ fn run_hiros(s: &Spot) -> Out {
         allin_threshold: 0.0,
         caps: Default::default(),
         chip_unit: 1.0,
+        allin_commit: [0.0; 3],
     };
     let (ro, ri) = (Range::parse(s.oop).unwrap(), Range::parse(s.ip).unwrap());
     let t0 = Instant::now();

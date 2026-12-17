@@ -23,7 +23,7 @@ fn main() {
         s => panic!("{s}"),
     };
     let iters: u32 = args[1].parse().unwrap();
-    let sizes = StreetSizes { bet: bets.to_vec(), raise: vec![], donk: None, allin: true };
+    let sizes = StreetSizes { bet: bets.to_vec(), raise: vec![], reraise: vec![], donk: None, allin: true };
     let cfg = TreeConfig {
         board: parse_board(board).unwrap(),
         pot: 1000.0,

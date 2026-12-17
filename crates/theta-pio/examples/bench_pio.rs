@@ -36,7 +36,7 @@ fn main() {
     let board = a.first().map(String::as_str).unwrap_or("Kh7d2c5s");
     let mode = a.get(1).map(String::as_str).unwrap_or("v4");
     let iters: u32 = a.get(2).and_then(|x| x.parse().ok()).unwrap_or(10);
-    let sizes = StreetSizes { bet: vec![75.0], raise: vec![], donk: None, allin: true };
+    let sizes = StreetSizes { bet: vec![75.0], raise: vec![], reraise: vec![], donk: None, allin: true };
     let stack = if board.len() > 6 { 2000.0 } else { 3500.0 };
     let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 1000.0, eff_stack: stack, cap: 2, ..Default::default() };
     for p in 0..2 {

@@ -16,7 +16,7 @@ fn game(board: &str, isomorphic: bool, bets: bool) -> Game {
     let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: 200.0, ..Default::default() };
     if bets {
         for p in 0..2 {
-            cfg.sizes[p][2] = StreetSizes { bet: vec![50.0], raise: vec![], donk: None, allin: true };
+            cfg.sizes[p][2] = StreetSizes { bet: vec![50.0], raise: vec![], reraise: vec![], donk: None, allin: true };
         }
     }
     let r = Range::parse("AA,KK,QQ,AK,KQ,76s,65s").unwrap();

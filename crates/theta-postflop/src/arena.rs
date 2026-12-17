@@ -946,7 +946,7 @@ mod tests {
         let mut cfg = TreeConfig { board, pot: 100.0, eff_stack: 200.0, cap: 2, ..Default::default() };
         for p in 0..2 {
             for st in 0..3 {
-                cfg.sizes[p][st] = StreetSizes { bet: vec![50.0], raise: vec![100.0], donk: None, allin: true };
+                cfg.sizes[p][st] = StreetSizes { bet: vec![50.0], raise: vec![100.0], reraise: vec![], donk: None, allin: true };
             }
         }
         let r = crate::range::Range::parse("AA,KK,QQ,AK,AQ,KQ,JT,T9s,22").unwrap();
@@ -964,7 +964,7 @@ mod tests {
         let mut cfg = TreeConfig { board, pot: 100.0, eff_stack: 1000.0, cap: 3, ..Default::default() };
         for p in 0..2 {
             for st in 0..3 {
-                cfg.sizes[p][st] = StreetSizes { bet: vec![33.0, 75.0], raise: vec![50.0, 100.0], donk: None, allin: true };
+                cfg.sizes[p][st] = StreetSizes { bet: vec![33.0, 75.0], raise: vec![50.0, 100.0], reraise: vec![], donk: None, allin: true };
             }
         }
         let r = crate::range::Range::parse("AA,KK,AK").unwrap();

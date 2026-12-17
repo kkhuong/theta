@@ -300,6 +300,22 @@ back, with the same numbers, the next time their handle is used.
   previous street's aggressor); `"a"` adds an all-in, `""` none. Default `bet "33,75"`, `raise "60"`. Also `cap`
   (bets + raises per street), `allin_threshold` (Pio's add-all-in threshold). CLI: `--bet`, `--raise` for every
   street, `--bets JSON` for the rest.
+- **Raise sizes by raise level** (2026-12-17): one `raise` list serves every raise of the street unless it is split by
+  level with `|`: `"raise": "33,55 | a"` raises 33 % or 55 % the first time (level 1, facing the street's bet), and
+  the re-raise (level 2) and every later raise only all-in; `"60 | 40 | 25"` raises 60 %, re-raises 40 %, then 25 % at
+  every deeper level (the last level repeats). An array of lists works too: `[[33, 55], ["a"]]`. An empty level
+  (`"60 | | 25"`) offers no sized raise there. GTO Wizard's library trees use other sizes per level (turn: 33 / 55 %,
+  then all-in), so this builds them exactly (`results/raise_levels_2026-12-17/`). `"a"` in any level turns on the
+  street's all-in, as in a plain list. A plain list builds the same tree as before, bit for bit. Pio's UPI has no
+  such setting (its trees are `add_line` lists); theta's `set_bet_sizes` takes `raise2`, `raise3`, ... for levels 2,
+  3, ... (`set_bet_sizes oop,turn,raise2,a`; the deepest level set repeats below it). CLI: `--raise "33,55 | a"`. The
+  app's Raise % pot fields take the same text.
+- **GTO Wizard's all-in threshold** (`allin_commit`, 2026-12-17): a bet or raise that puts in at least this share of
+  the player's chips behind becomes all-in (kept once). A number for every street, or `{"flop": 0.65, "turn": 0.65}`;
+  off by default. GTO Wizard's library trees use 0.65 on the flop and turn (measured on its turns; its river menus keep
+  bigger raises). Not Pio's `allin_threshold` (which looks at the pot left behind). With raises by level and
+  `caps: {"min_bet": 1}` (no-limit's min-raise, which GTO Wizard enforces and Pio's trees do not), theta builds GTO
+  Wizard's library turn trees decision for decision.
 - **Stopping:** `accuracy` (exploitability in % of the pot, default 0.5), `max_iterations` (1000), `time_limit`
   (seconds; `run.stopped_by` says what stopped it). `mode: "fast"` is the fast study mode (1.5 % of the pot or 60 s,
   a simpler tree where needed, the accuracy reached in `accuracy`; §15 "Fast mode and Home mode"). `threads` (0 = every

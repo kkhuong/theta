@@ -571,7 +571,7 @@ mod tests {
     ];
 
     fn game(board: &str, bets: &[f64], oop: &str, ip: &str) -> Game {
-        let sizes = StreetSizes { bet: bets.to_vec(), raise: vec![], donk: None, allin: !bets.is_empty() };
+        let sizes = StreetSizes { bet: bets.to_vec(), raise: vec![], reraise: vec![], donk: None, allin: !bets.is_empty() };
         let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: 200.0, cap: 2, ..Default::default() };
         for p in 0..2 {
             for st in 0..3 {

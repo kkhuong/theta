@@ -1041,6 +1041,44 @@ raise (most rooms do not count those). The opening bet after the flop may be any
 whole hand; HRC's own tree settings (`postflop_max_bets_per_street`, which allows only all-in
 after that many bets) still work alongside them.
 
+## Postflop trees: raise sizes by raise level
+
+theta's heads-up postflop tree (`theta_postflop::tree`, the `postflop_solve` operation, `theta postflop solve`, UPI's
+`set_bet_sizes`) takes per player and street a bet list, a donk list and raise sizes **by raise level** (2026-12-17).
+Level 1 is the first raise of the street (facing its opening bet), level 2 the re-raise, level 3 the raise after
+that, ...; the deepest level given repeats for every level below it in the tree. One list (the only form before) is
+every level.
+
+| Where | Form | Example |
+|---|---|---|
+| `bets` (API, `--bets`, `--raise`, the app's Raise % pot fields) | levels split by `\|`, or an array of lists | `"raise": "33,55 \| a"`, `[[33, 55], ["a"]]` |
+| UPI `set_bet_sizes` (theta's extension; Pio's UPI has none) | `raise` = level 1, `raise2` ... `raise16` | `set_bet_sizes oop,turn,raise2,a` |
+| engine `StreetSizes` | `raise` (level 1) + `reraise: Vec<Vec<f64>>` (levels 2, 3, ...; empty = `raise` everywhere) | `raise_sizes(level)`, `set_raise_level(level, sizes)` |
+
+- Sizes are % of the pot after calling, at every level, as a plain raise list. The level of a decision facing a bet is
+  the number of bets and raises made on the street so far (the same count `cap` limits).
+- An empty level (`"60 | | 25"`, `set_bet_sizes ip,river,raise2,`) has no sized raise; the all-in is still offered
+  where the street's `allin` is on. `"a"` in any level turns that street's all-in on for bets and every level, as a
+  plain list does.
+- UPI: a level set without the ones above it (`raise3` before `raise2`) gives the skipped levels the sizes they had
+  at that moment; set the levels in order. The API always sends them in order.
+- **Unchanged trees.** A plain list, or the same list at every level, builds exactly the tree of before (tests
+  `tree::raise_level_tests`, golden `postflop_raise_levels`); every existing golden and benchmark answer is unchanged
+  (`results/raise_levels_2026-12-17/`).
+- Pio has no per-level setting: a Pio tree with other re-raise sizes is a list of `add_line` lines, which theta-upi
+  reads as Pio does. The `.cfr` theta writes stores the tree itself, so a per-level tree saves and loads like any
+  other.
+- The 3-player mode (`postflop_solve_multiway`) still has one raise list per street.
+- `allin_commit` (`TreeConfig::allin_commit`, per street; API number or `{"flop", "turn", "river"}`): a bet or raise
+  that puts in at least that share of the actor's chips behind becomes all-in, kept once, last. GTO Wizard's
+  all-in threshold (its trees' `allin_threshold` 65): on the six library turns of `fixtures/gtow/` every size GTOW kept
+  puts in at most 63.6 % of the stack behind and every one it dropped at least 65.5 %; its river menus keep a 90 %
+  re-raise, so the comparison leaves the river at 0. Off (0) builds the tree of before; it is applied after the caps,
+  and not where `max_bet` / `max_bet_total` keep the all-in out of the menu.
+- GTO Wizard builds its trees with no-limit's min-raise (a raise is at least the bet or raise it faces); theta's plain
+  trees, like Pio's, do not enforce it. `caps: {"min_bet": 1}` (one chip) turns it on: that, with raises by level
+  and `allin_commit` 0.65 on the turn, rebuilds GTO Wizard's library turn trees exactly (`results/raise_levels_2026-12-17/`).
+
 ## Hand views and node commands
 
 What HRC's hand editor shows of a decision besides the strategy, and what its context menu does

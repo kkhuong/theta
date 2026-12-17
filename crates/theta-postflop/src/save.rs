@@ -583,7 +583,7 @@ mod tests {
         let mut cfg = TreeConfig { board: crate::cards::parse_board("Qh Jh 2h 8h").unwrap(), pot: 100.0, eff_stack: 200.0, cap: 2, ..Default::default() };
         for p in 0..2 {
             for st in 0..3 {
-                cfg.sizes[p][st] = StreetSizes { bet: vec![50.0], raise: vec![100.0], donk: None, allin: true };
+                cfg.sizes[p][st] = StreetSizes { bet: vec![50.0], raise: vec![100.0], reraise: vec![], donk: None, allin: true };
             }
         }
         let r = Range::parse("AA,KK,QQ,AK,AQ,KQ,JT,T9s,22").unwrap();

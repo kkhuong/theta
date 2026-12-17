@@ -18,7 +18,7 @@ showdown_values, deal, add, both_values, Rake}`); the node types hold no Pio fie
 
 ```rust
 let mut cfg = TreeConfig { board: parse_board("Kh7d2c")?, pot: 1000.0, eff_stack: 3500.0, cap: 2, ..Default::default() };
-for p in 0..2 { for st in 0..3 { cfg.sizes[p][st] = StreetSizes { bet: vec![33.0, 75.0], raise: vec![], donk: None, allin: true }; } }
+for p in 0..2 { for st in 0..3 { cfg.sizes[p][st] = StreetSizes { bet: vec![33.0, 75.0], allin: true, ..Default::default() }; } }
 // Isomorphic build (turn / river cards of interchangeable suits built once); Game::new builds the full tree.
 let mut g = Game::with_options(cfg, [&Range::parse(oop)?, &Range::parse(ip)?], BuildOptions::default())?;
 while g.exploitability_fast().0 > 0.003 * g.cfg.pot { for _ in 0..10 { g.iterate(); } }
@@ -28,7 +28,10 @@ Money model: `pot` is dead money at the root, `invested[p]` what each player put
 is the change of the player's stack, so the two payoffs of a terminal sum to the pot (minus rake).
 
 Tree options (`TreeConfig`): per player and street `StreetSizes` (bets as % of pot, raises as % of the pot after
-calling, OOP donk sizes, all-in), `cap` (bets + raises per street), `allin_threshold`, `caps` (below) and
+calling, OOP donk sizes, all-in; raises by raise level: `raise` is level 1 and every level when `reraise` is empty,
+`reraise[k]` level k + 2, the last one repeating; `raise_sizes(level)`, `set_raise_level`; docs/reference/solver.md
+"Postflop trees: raise sizes by raise level"), `allin_commit` (per street: a bet or raise putting in at least that
+share of the stack behind becomes all-in, GTO Wizard's all-in threshold; 0 = off), `cap` (bets + raises per street), `allin_threshold`, `caps` (below) and
 `chip_unit` (bet totals are rounded to multiples of it; default 1 = whole chips as Pio; 0.01 for exact sizes in small
 pots, e.g. 75 % of 10 = 7.5; a fractional size's path token has two decimals, `b7.50`).
 

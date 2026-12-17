@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Compare theta with a GTO Wizard reference fixture (fixtures/gtow/, README there).
 //   node scripts/compare_gtow.js <fixture.json>... [--theta BIN] [--out DIR] [--turn] [--flop] [--no-river] [--force]
-//        [--accuracy PCT] [--light] [--estimate] [--cap N] [--lighter] [--memory-mb MB] [--reuse]
+//        [--accuracy PCT] [--light] [--estimate] [--cap N] [--lighter] [--memory-mb MB] [--reuse] [--old-tree] [--solve-only]
 // --flop solves each postflop fixture's flop root from GTOW's ranges (GTOW's flop menus; below them the turn sizes
 // of the saved turn street and the saved river's sizes, the same % on every runout; --light keeps one turn and one
 // river size per player plus all-in, to keep the tree small) and compares the flop root, IP after the check and OOP
@@ -30,6 +30,10 @@ const files = args.filter((a, i) => !a.startsWith('--') && !['--theta', '--out',
 const THETA = opt('--theta', process.env.THETA || 'theta');
 const OUT = opt('--out', null);
 const FORCE = flag('--force');
+// --old-tree: the trees of before 2026-12-17 (one raise list for every raise level, no min-raise rule, no GTOW all-in
+// threshold), to reproduce
+// the first comparison (results/gtow_reference_2026-12-17/).
+const OLD_TREE = flag('--old-tree');
 const SCALE_PF = 1000; // preflop chips per bb (0.125bb antes are whole chips)
 const SCALE_POST = 100; // postflop chips per bb (GTOW sizes are multiples of 0.05bb)
 const TOL_BB = 0.05, TOL_REL = 0.02; // a size is "the same after rounding" within 0.05bb or 2%
@@ -131,10 +135,11 @@ function pushfold(fx, name) {
 
 // ---------------- postflop: river (and turn) root subtrees ----------------
 function deriveBets(tree, prefix) {
-  // Per player: bet % (facing nothing), raise % (facing a bet; % of the pot after calling) and all-in, as theta's
-  // per-street, per-player lists; cap = bets + raises per street. theta has ONE raise list per player and street for
-  // every raise level; GTOW's library trees can use other sizes at deeper levels (river: OOP raises 33% first, 75%
-  // later), so the raise list is taken from each player's FIRST raise level and the tree diff reports deeper ones.
+  // Per player: bet % (facing nothing), raise % (facing a bet; % of the pot after calling) by raise level, and
+  // all-in, as theta's per-street, per-player lists; cap = bets + raises per street. GTOW's library trees use other
+  // raise sizes at deeper levels (turn: 33% / 55% first, then only all-in; river: OOP raises 33% first, 75% later),
+  // so the raise list is given by level (theta's "L1 | L2 | ...", 2026-12-17; the last level repeats). --old-tree:
+  // one list for every level (each player's first level), as theta could only build before raise levels.
   const P = { OOP: { bet: new Set(), raise: new Map(), a: false }, IP: { bet: new Set(), raise: new Map(), a: false } };
   let cap = 0;
   for (const [k, m] of Object.entries(tree)) {
@@ -143,12 +148,14 @@ function deriveBets(tree, prefix) {
     const level = line.split('-').filter((c) => c && c[0] === 'R').length;
     const who = m.actor === 'BB' ? 'OOP' : 'IP';
     const facing = m.actions.some((a) => a.code === 'F');
+    // A level exists where the player may raise (sized or all-in); a level with only an all-in has no sizes.
+    if (facing && m.actions.some((a) => a.code[0] === 'R') && !P[who].raise.has(level)) P[who].raise.set(level, new Set());
     for (const a of m.actions) {
       if (['X', 'C', 'F'].includes(a.code)) continue;
       if (a.allin) { P[who].a = true; continue; }
       const pct = +(100 * a.pct).toFixed(2);
       if (!facing) P[who].bet.add(pct);
-      else { if (!P[who].raise.has(level)) P[who].raise.set(level, new Set()); P[who].raise.get(level).add(pct); }
+      else P[who].raise.get(level).add(pct);
     }
     cap = Math.max(cap, level + (m.actions.some((a) => a.code[0] === 'R') ? 1 : 0));
   }
@@ -158,8 +165,17 @@ function deriveBets(tree, prefix) {
     for (const x of v) { if (g.length && x - g[0] > 3) { out.push(g[Math.floor(g.length / 2)]); g = []; } g.push(x); }
     if (g.length) out.push(g[Math.floor(g.length / 2)]); return out; };
   const list = (set, a) => { const c = cluster(set); return c.join(',') + (a ? (c.length ? ',a' : 'a') : ''); };
-  const first = (p) => { const lv = [...P[p].raise.keys()].sort((x, y) => x - y)[0]; return lv == null ? new Set() : P[p].raise.get(lv); };
-  return { oop: { bet: list(P.OOP.bet, P.OOP.a), raise: list(first('OOP'), P.OOP.a) }, ip: { bet: list(P.IP.bet, P.IP.a), raise: list(first('IP'), P.IP.a) }, cap };
+  const raises = (p) => {
+    const lv = [...P[p].raise.keys()].sort((x, y) => x - y);
+    if (!lv.length) return list(new Set(), P[p].a);
+    if (OLD_TREE) return list(P[p].raise.get(lv[0]), P[p].a);
+    // Levels 1..deepest; a level GTOW never shows for this player repeats the one before it.
+    const out = [];
+    for (let l = 1; l <= lv[lv.length - 1]; l++) out.push(P[p].raise.has(l) ? list(P[p].raise.get(l), P[p].a) : out.length ? out[out.length - 1] : list(P[p].raise.get(lv[0]), P[p].a));
+    while (out.length > 1 && out[out.length - 1] === out[out.length - 2]) out.pop(); // the last level repeats anyway
+    return out.join(' | ');
+  };
+  return { oop: { bet: list(P.OOP.bet, P.OOP.a), raise: raises('OOP') }, ip: { bet: list(P.IP.bet, P.IP.a), raise: raises('IP') }, cap };
 }
 
 function postflop(fx, name, street) {
@@ -172,7 +188,7 @@ function postflop(fx, name, street) {
   const oop = root.range.find((r) => r.oop_ip === 'OOP'), ip = root.range.find((r) => r.oop_ip === 'IP');
   let rvCap = 0;
   // --light: the first bet size and the first raise size of each list, plus all-in (turn and river below a flop).
-  const light = (x) => { if (!flag('--light')) return x; const one = (l) => { const v = l.split(',').filter((t) => t && t !== 'a'); return (v.length ? v.slice(0, 1) : []).concat(l.split(',').includes('a') ? ['a'] : []).join(','); }; return { ...x, bet: one(x.bet), raise: one(x.raise) }; };
+  const light = (x) => { if (!flag('--light')) return x; const one = (l) => { const v = l.split(',').filter((t) => t && t !== 'a'); return (v.length ? v.slice(0, 1) : []).concat(l.split(',').includes('a') ? ['a'] : []).join(','); }; return { ...x, bet: one(x.bet), raise: x.raise.split('|').map((l) => one(l.trim())).join(' | ') }; };
   const bets = street === 'river' ? { oop: { river: b.oop }, ip: { river: b.ip } }
     : street === 'flop' ? (() => {
       const tr = fx.nodes['turn root'], rr = fx.nodes['river root'];
@@ -197,17 +213,28 @@ function postflop(fx, name, street) {
     : (() => { const rr = fx.nodes['river root']; const rv = deriveBets(fx.tree, `${rr.board.replace(/\s/g, '')} ${rr.flop}|${rr.turn}|`); rvCap = rv.cap;
       say('note: the river below each turn line uses the sizes of the saved river (same % of the pot); GTOW\'s river menus there were not read');
       return { oop: { turn: { ...b.oop, donk: b.oop.bet }, river: { ...rv.oop, donk: rv.oop.bet } }, ip: { turn: b.ip, river: rv.ip } }; })();
-  const cfr = path.join(OUT || '.', `${name.replace(/\.json$/, '')}_${street}.cfr`);
+  // theta's own save (.theta): a .cfr of a tree with caps (the min-raise rule) does not load back (2026-12-17: the
+  // .cfr reader rebuilds the tree without the caps); --old-tree keeps the .cfr of the first comparison.
+  const cfr = path.join(OUT || '.', `${name.replace(/\.json$/, '')}_${street}.${OLD_TREE ? 'cfr' : 'theta'}`);
   const req = { board, pot: Math.round(root.pot * SCALE_POST), stack: Math.round(stackBB * SCALE_POST), oop_range: { combos: oop.range }, ip_range: { combos: ip.range }, bets, cap: opt('--cap', null) != null ? +opt('--cap') : Math.max(b.cap, rvCap, 1),
-    accuracy: +opt('--accuracy', street === 'river' ? 0.05 : street === 'turn' ? 0.2 : 0.3), max_iterations: 5000, save: cfr, cache: false,
+    accuracy: +opt('--accuracy', street === 'river' ? 0.05 : street === 'turn' ? 0.2 : 0.3), max_iterations: 5000, ...(flag('--solve-only') ? {} : { save: cfr }), cache: false,
+    // No-limit's min-raise (a raise is at least the bet or raise it faces), as GTOW builds it: theta's plain trees
+    // (Pio's) do not enforce it; the caps' min_bet of one chip turns it on (BB facing b10.6 raises to 21.2, not 20.5).
+    ...(OLD_TREE ? {} : { caps: { min_bet: 1 } }),
+    // GTOW's all-in threshold (its trees' allin_threshold 65): a bet or raise putting in at least 65% of the chips
+    // behind becomes all-in. Measured on the six library turns (kept up to 63.6%, dropped from 65.5%); the library's
+    // river menus keep bigger raises (a 90% re-raise on Ks7d2c), so the river has none.
+    ...(OLD_TREE || street === 'river' ? {} : { allin_commit: street === 'flop' ? { flop: 0.65, turn: 0.65 } : { turn: 0.65 } }),
     ...(opt('--memory-mb', null) != null ? { memory_mb: +opt('--memory-mb') } : {}) };
   say(`\n== ${name} ${street} root: board ${board}, pot ${root.pot}bb, ${stackBB}bb behind (chips: 1bb = ${SCALE_POST})`);
   say(`theta bets: ${JSON.stringify(bets)} cap ${req.cap}`);
   if (flag('--estimate')) { const e = theta('postflop_solve', { ...req, estimate_only: true }); say(`estimate: ${JSON.stringify(e).slice(0, 400)}`); return { fixture: name, street, estimate: e }; }
   const t0 = Date.now();
-  // --reuse: read an earlier solve's .cfr in --out instead of solving again (same settings).
+  // --reuse: read an earlier solve's save in --out instead of solving again (same settings).
   const res = flag('--reuse') && fs.existsSync(cfr) ? (say(`(--reuse: reading ${cfr})`), { iterations: NaN, exploitability_pct: NaN }) : theta('postflop_solve', req);
   say(`theta solved: ${res.iterations} iterations, exploitability ${res.exploitability_pct.toFixed(3)}% of the pot, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  // --solve-only: the solve's size and time, no node reads (measurements: results/raise_levels_2026-12-17/).
+  if (flag('--solve-only')) { const t = res.tree || {}, e = res.run?.estimate || {}; say(`size: ${t.nodes} nodes, estimate ${(e.memory_bytes / 2 ** 20).toFixed(0)} MB (isomorphic ${t.isomorphic}), theta's tree ${t.memory_mb} MB`); return { fixture: name, street, iterations: res.iterations, exploitability_pct: res.exploitability_pct, seconds: (Date.now() - t0) / 1000, nodes: t.nodes, estimate_mb: e.memory_bytes / 2 ** 20, tree_mb: t.memory_mb }; }
   // walk GTOW's saved nodes of this street, mapping GTOW codes to theta tokens
   const node = (toks, hands) => theta('postflop_node', { file: cfr, line: toks.join(', '), hands });
   const diffs = [], pairs = [], badLines = new Set();

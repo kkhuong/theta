@@ -58,7 +58,7 @@ impl ExactGame {
                 // Later streets of this tree get the coarse menu: they are solved again, with the full
                 // menu, when they come; a smaller tree converges within the time budget.
                 let (b, r) = menu(st, coarse || st > street);
-                let mut s = StreetSizes { bet: b, raise: r, donk: None, allin: true };
+                let mut s = StreetSizes { bet: b, raise: r, reraise: vec![], donk: None, allin: true };
                 if st == street {
                     for &(xs, raise, pct) in extras {
                         if xs == seat {
@@ -79,6 +79,7 @@ impl ExactGame {
             allin_threshold: 0.0,
             caps: Default::default(),
             chip_unit: 1.0,
+            allin_commit: [0.0; 3],
         };
         let r = [Range(ranges[oop_seat].to_vec()), Range(ranges[other(oop_seat)].to_vec())];
         let game = Game::with_options(cfg, [&r[0], &r[1]], Default::default())?;

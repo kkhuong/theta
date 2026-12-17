@@ -41,7 +41,7 @@ const SMALL: BuildOptions = BuildOptions { compressed: true, isomorphic: true };
 
 fn sizes(bets: &FlopBets) -> [[StreetSizes; 3]; 2] {
     let donk = if bets.donk.is_empty() { None } else { Some(bets.donk.clone()) };
-    let street = |bet: &Vec<f64>| StreetSizes { bet: bet.clone(), raise: bets.raise.clone(), donk: donk.clone(), allin: bets.allin };
+    let street = |bet: &Vec<f64>| StreetSizes { bet: bet.clone(), raise: bets.raise.clone(), reraise: vec![], donk: donk.clone(), allin: bets.allin };
     let one = [street(&bets.flop), street(&bets.turn), street(&bets.river)];
     [one.clone(), one]
 }

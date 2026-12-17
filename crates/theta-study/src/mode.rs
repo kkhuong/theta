@@ -308,6 +308,11 @@ pub const SIMPLIFY_LEVELS: [Simplify; 3] = [
 /// Keeps `keep` of the numeric sizes in a size list ("33,50,75,a" or a JSON array): one = the middle one,
 /// two = the smallest and the largest, more = all; an all-in ("a") is kept. Returns the new list as text.
 pub fn keep_sizes(list: &Value, keep: usize) -> Value {
+    // Raises by level ("33,55 | a", [[33, 55], ["a"]]): each level kept on its own.
+    if let Some(levels) = crate::spots::raise_levels(list) {
+        let kept: Vec<String> = levels.iter().map(|l| keep_sizes(l, keep).as_str().unwrap_or("").to_string()).collect();
+        return json!(kept.join(" | "));
+    }
     let tokens: Vec<String> = match list {
         Value::String(s) => s.split(',').map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).collect(),
         Value::Array(v) => v.iter().map(|x| x.as_str().map(String::from).unwrap_or_else(|| x.to_string())).collect(),

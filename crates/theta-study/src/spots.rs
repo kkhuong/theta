@@ -520,6 +520,24 @@ fn size_tokens(v: &Value, what: &str) -> Result<Vec<String>, String> {
         .collect()
 }
 
+/// A raise list given by raise level: "33,55 | a" (levels split by `|`) or `[[33, 55], ["a"]]` (an array of
+/// lists; a level may also be a string like "33,55"). Level 1 is the first raise, level 2 the re-raise, ...; the
+/// last level repeats. None for a plain list (one list for every level).
+pub fn raise_levels(v: &Value) -> Option<Vec<Value>> {
+    match v {
+        Value::String(s) if s.contains('|') => Some(s.split('|').map(|l| json!(l.trim())).collect()),
+        Value::Array(a) if a.iter().any(Value::is_array) => Some(
+            a.iter()
+                .map(|l| match l {
+                    Value::Array(_) => l.clone(),
+                    other => json!([other.clone()]),
+                })
+                .collect(),
+        ),
+        _ => None,
+    }
+}
+
 /// `set_bet_sizes` lines for the streets still to come. Player-specific settings
 /// (`bets.oop.flop.bet`) win over street ones (`bets.flop.bet`), which win over the defaults.
 fn bet_commands(bets: &Option<Value>, board_cards: usize) -> Result<Vec<String>, String> {
@@ -565,6 +583,18 @@ fn bet_commands(bets: &Option<Value>, board_cards: usize) -> Result<Vec<String>,
                     (None, "raise") => json!("60"),
                     (None, _) => continue,
                 };
+                // Raises by level: `raise` is level 1, then raise2, raise3, ... (the last repeats).
+                if let Some(levels) = raise_levels(&chosen).filter(|_| kind == "raise") {
+                    if levels.len() > 16 {
+                        return Err(format!("bets {player} {street} raise: at most 16 raise levels"));
+                    }
+                    for (i, level) in levels.iter().enumerate() {
+                        let toks = size_tokens(level, &format!("bets {player} {street} raise level {}", i + 1))?;
+                        let k = if i == 0 { "raise".to_string() } else { format!("raise{}", i + 1) };
+                        out.push(format!("set_bet_sizes {player},{street},{k},{}", toks.join(",")));
+                    }
+                    continue;
+                }
                 let toks = size_tokens(&chosen, &format!("bets {player} {street} {kind}"))?;
                 out.push(format!("set_bet_sizes {player},{street},{kind},{}", toks.join(",")));
             }
@@ -593,6 +623,9 @@ struct SolveArgs {
     cap: Option<u32>,
     #[serde(default)]
     allin_threshold: Option<f64>,
+    /// GTO Wizard's all-in threshold: a number for every street or {"flop", "turn", "river"}.
+    #[serde(default)]
+    allin_commit: Option<Value>,
     #[serde(default)]
     rake: Option<RakeArgs>,
     #[serde(default)]
@@ -713,7 +746,8 @@ fn sizes_schema(what: &str) -> Value {
 fn street_schema() -> Value {
     json!({"type": "object", "additionalProperties": false, "properties": {
         "bet": sizes_schema("Bets in % of the pot"),
-        "raise": sizes_schema("Raises in % of the pot after calling"),
+        "raise": {"type": ["string", "array"], "items": {"type": ["number", "string", "array"]},
+                  "description": "Raises in % of the pot after calling: comma-separated sizes, e.g. \"60,a\" (every raise level). By raise level: levels split by \"|\" (\"33,55 | a\": the first raise 33% or 55%, the re-raise and later only all-in) or an array of lists ([[33, 55], [\"a\"]]); level 1 is the first raise, level 2 the re-raise, ..., and the last level repeats. \"a\" adds an all-in on the street."},
         "donk": sizes_schema("OOP leads into the previous street's aggressor, % of the pot (default: as bet)"),
     }})
 }
@@ -738,11 +772,14 @@ pub fn solve_schema() -> Value {
                           "description": "OOP's range: Pio (\"AA,KK:0.5,AhKh\", or 1326 weights in Pio's hand order) or HRC notation (\"22+, A2s+, KTo+, 76s:0.5\") as a string; or {\"gtow\": {text | combos | file, line, actor}} (GTO Wizard, see gtow_range); or {\"combos\": [1326 weights]}."},
             "ip_range": {"description": "IP's range, as oop_range."},
             "bets": {"type": "object", "additionalProperties": false,
-                     "description": "Bet sizes like Pio's tree builder. Street keys apply to both players; oop / ip keys override them. Default on every street: bet \"33,75\", raise \"60\". Example: {\"flop\": {\"bet\": \"33\", \"raise\": \"a\"}, \"ip\": {\"flop\": {\"bet\": \"33,75\"}}, \"turn\": {\"bet\": \"66\"}, \"river\": {\"bet\": \"75,a\"}}.",
+                     "description": "Bet sizes like Pio's tree builder. Street keys apply to both players; oop / ip keys override them. Default on every street: bet \"33,75\", raise \"60\". Raises by raise level: \"raise\": \"33,55 | a\" (first raise, then re-raises; the last level repeats). Example: {\"flop\": {\"bet\": \"33\", \"raise\": \"a\"}, \"ip\": {\"flop\": {\"bet\": \"33,75\"}}, \"turn\": {\"bet\": \"66\"}, \"river\": {\"bet\": \"75,a\"}}.",
                      "properties": {"flop": street_schema(), "turn": street_schema(), "river": street_schema(),
                                     "oop": player_schema(), "ip": player_schema()}},
             "cap": {"type": "integer", "minimum": 1, "description": "Bets and raises per street, the first bet included (engine default 4)."},
             "allin_threshold": {"type": "number", "description": "A bet that leaves less than this fraction of the pot behind becomes all-in (Pio's add-all-in threshold; default 0)."},
+            "allin_commit": {"type": ["number", "object"], "additionalProperties": false,
+                             "properties": {"flop": {"type": "number"}, "turn": {"type": "number"}, "river": {"type": "number"}},
+                             "description": "GTO Wizard's all-in threshold: a bet or raise that puts in at least this share of the player's chips behind becomes all-in (GTO Wizard's library: 0.65 on the flop and turn). A number for every street, or per street {\"flop\": 0.65, \"turn\": 0.65}; default off."},
             "rake": {"type": "object", "additionalProperties": false, "required": ["fraction"],
                      "description": "Rake as nash's equity.rake: a share of the final pot taken from the winner, up to cap chips. Every type rakes a postflop pot (the flop was dealt).",
                      "properties": {"fraction": {"type": "number", "description": "e.g. 0.05"},
@@ -814,6 +851,7 @@ fn configure(e: &mut Engine, a: &SolveArgs) -> Result<String, String> {
     if let Some(t) = a.allin_threshold {
         e.cmd(&format!("set_allin_threshold {t}"))?;
     }
+    allin_commit(&a.allin_commit)?; // checked here; set with the caps (apply_caps)
     if let Some(alg) = a.algorithm.as_deref().filter(|x| *x != "theta") {
         e.cmd(&format!("set_algorithm {alg}"))?;
     }
@@ -1067,6 +1105,7 @@ fn spec_of(a: &SolveArgs) -> Value {
     opt(m, "bets", json!(a.bets));
     opt(m, "cap", json!(a.cap));
     opt(m, "allin_threshold", json!(a.allin_threshold));
+    opt(m, "allin_commit", json!(a.allin_commit));
     opt(m, "rake", json!(a.rake));
     opt(m, "caps", json!(a.caps));
     opt(m, "cash", json!(a.cash));
@@ -1103,8 +1142,34 @@ struct RunLimits {
     start_at: u64,
 }
 
+/// `allin_commit` as the engine's per-street shares: a number for every street, or an object with `flop`,
+/// `turn`, `river` (a street left out: off).
+fn allin_commit(v: &Option<Value>) -> Result<Option<[f64; 3]>, String> {
+    let share = |x: &Value, what: &str| -> Result<f64, String> {
+        match x.as_f64() {
+            Some(f) if (0.0..=1.0).contains(&f) => Ok(f),
+            _ => Err(format!("allin_commit{what}: a share of the stack behind from 0 to 1 (GTO Wizard's 65% is 0.65)")),
+        }
+    };
+    Ok(match v {
+        None | Some(Value::Null) => None,
+        Some(Value::Object(m)) => {
+            let mut out = [0.0; 3];
+            for (k, x) in m {
+                let i = STREETS.iter().position(|s| s == k).ok_or_else(|| format!("allin_commit: unknown street \"{k}\" (flop, turn, river)"))?;
+                out[i] = share(x, &format!(".{k}"))?;
+            }
+            Some(out)
+        }
+        Some(x) => Some([share(x, "")?; 3]),
+    })
+}
+
 /// The settings of the call's caps (`caps`) into the engine.
 fn apply_caps(e: &mut Engine, a: &SolveArgs) {
+    if let Ok(Some(share)) = allin_commit(&a.allin_commit) {
+        e.set_allin_commit(share);
+    }
     if let Some(c) = &a.caps {
         e.set_caps(engine::StreetCaps {
             max_bet: c.max_bet,
@@ -2501,6 +2566,12 @@ fn load_spot(path: &str, resolve_again: bool) -> Result<Spot, String> {
     if let Some(spec) = meta.as_ref().map(|m| m["spot"].clone()).filter(|s| s.is_object()) {
         let a: SolveArgs = crate::parse(&spec)?;
         configure(&mut e, &a)?;
+        // The rest of the tree settings the solve used (as build_and_solve): exact sizes, caps (min-raise),
+        // allin_commit. Without them a .cfr of such a tree did not load back (2026-12-17).
+        if !rounding_warnings(&a)?.is_empty() {
+            e.set_chip_unit(0.01);
+        }
+        apply_caps(&mut e, &a);
     }
     e.cmd(&format!("load_tree {path}")).map_err(|m| {
         if meta.is_none() {
@@ -2741,5 +2812,24 @@ mod tests {
         assert_eq!(lines.len(), 5);
         assert!(bet_commands(&Some(json!({"preflop": {}})), 3).is_err());
         assert!(bet_commands(&Some(json!({"flop": {"bet": "x"}})), 3).is_err());
+    }
+
+    #[test]
+    fn raise_level_lines() {
+        // Levels split by "|", or an array of lists: raise (level 1), then raise2, raise3, ...
+        for raise in [json!("33,55 | a"), json!([[33, 55], ["a"]]), json!([[33, 55], "a"])] {
+            let lines = bet_commands(&Some(json!({"river": {"bet": "50", "raise": raise}})), 5).unwrap();
+            assert!(lines.contains(&"set_bet_sizes oop,river,raise,33,55".to_string()), "{lines:?}");
+            assert!(lines.contains(&"set_bet_sizes oop,river,raise2,a".to_string()), "{lines:?}");
+            assert!(lines.contains(&"set_bet_sizes ip,river,raise2,a".to_string()), "{lines:?}");
+        }
+        // An empty level: no sized raise there.
+        let lines = bet_commands(&Some(json!({"ip": {"river": {"raise": "60 | | 25"}}})), 5).unwrap();
+        assert!(lines.ends_with(&["set_bet_sizes ip,river,raise,60".to_string(), "set_bet_sizes ip,river,raise2,".to_string(), "set_bet_sizes ip,river,raise3,25".to_string()]), "{lines:?}");
+        // A plain list stays one command (the old trees, byte for byte).
+        let lines = bet_commands(&Some(json!({"river": {"raise": [33, 55, "a"]}})), 5).unwrap();
+        assert!(lines.contains(&"set_bet_sizes oop,river,raise,33,55,a".to_string()) && !lines.iter().any(|l| l.contains("raise2")));
+        assert!(bet_commands(&Some(json!({"river": {"raise": "33 | x"}})), 5).is_err());
+        assert_eq!(crate::mode::keep_sizes(&json!("25,33,75 | 50,a"), 1), json!("33 | 50,a"));
     }
 }
