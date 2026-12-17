@@ -132,7 +132,9 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   both pages: a dialog that deals hands, grades the choice and keeps a session score. Flop report dialog
   (`postflop_report` as a job: estimate, progress per flop with the partial table, averages by texture as stacked
   bars, click a flop to use it). Side by side (`V`): a second grid with another player's range, hover synchronised.
-  Combos display: each cell divided into its 4/6/12 combos, each with its own split. EV in cells: the hand's EV in
+  Combos display: each cell divided into its 4/6/12 combos, each with its own split. In the hand panel each combo
+  card's colour blocks have a tip laid out like the app's other tips (the action's swatch and name, the combo, then
+  frequency, weight, the action's EV, the hand's EV and EQ in a small table; after GTOpen 1.48.5). EV in cells: the hand's EV in
   the bottom-right corner on a translucent chip of the page colour (readable on any action fill), only in big grids
   (cells ≥ 46 px) and the Strategy display; it is skipped where it would touch the isolate-action % at the bottom
   left. Study charts use two player colours (OOP blue `#2459c9`, IP orange `#c26a12`; checked for colour-blind separation and contrast), never the action colours; text stays in text
@@ -177,6 +179,17 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   hands tables (sort, filters, pages of 400), the import log, Show history; **Quick analyze** (`review_hands`: prizes,
   KO bounty, warning and mistake thresholds, strict all-in) with a verdict per hand and the Nash range grid; Open in
   Preflop fills the spot form with the hand.
+- **My hands** page (`M`, `app/js/myhands.js`; `my_hands`): hand-history files or pasted text (a hand read twice is
+  kept once, "N repeated hands skipped" under the drop area), Review, then Mistakes / Leaks / You vs the solve /
+  Trend. The Played column takes the action's colour (fold blue, check / call green, bet / raise red, all-in purple:
+  the chart colours, darkened for text). Opening a mistake outlines its rows all the way round and replays the hand
+  from the deal in the right pane: seats (players still in the hand outlined in the accent colour with card backs,
+  folded seats faded), the actions step by step, and a last Result step (showdown or end of the hand, who took what,
+  the cards shown, your result in bb, rake only where it can be rake). Each graded postflop decision shows theta's
+  mix and a WHY block (`decisions[].why`: gains and costs of the bet for your hand, with the kinds of hand they come
+  from). Open in Postflop fills the Postflop form, bet sizing included (the hand's sizes and common ones, the widest
+  set whose tree fits in 70 % of the free memory, `treeMemory` of postflop.js). After GTOpen 1.46-1.49
+  (results/gtopen3_2026-12-17).
 - **Tools** page (`K`, `app/js/tools.js`): ICM (equities, satellites, folding into a seat), bubble factors (heat
   grid of bubble factors / risk premiums, copies, export), range equity (two or three ranges, outcomes, equity by
   hand), structures (built-in and custom library) and the API console. Heat grids use a sequential scale of their own.

@@ -7,13 +7,35 @@
 // Postflop for a postflop decision, Solve in Preflop for a preflop one). Several files at once, from
 // this computer or the theta folder.
 //
-// Ideas from GTOpen's My Hands (github.com/MatthewPDingle/GTOpen, Apache-2.0); reimplemented.
+// Ideas from GTOpen's My Hands (github.com/MatthewPDingle/GTOpen, Apache-2.0); reimplemented. From
+// GTOpen 1.46.0-1.49.0 (results/gtopen3_2026-12-17): a hand read twice is kept once; an opened hand
+// replays from the deal with the players still in it standing out and ends with how the hand ended;
+// WHY at each postflop decision; Open in Postflop fills the bet sizing with the hand's sizes and
+// common ones, as wide as memory allows; the Played text takes the action's colour; the opened
+// hand's rows are outlined all the way round.
 
 import { h, clear, fmt, field, num, segmented, button, progressBar, runJob, store, toast, handoff } from './ui.js';
 import { cardsText } from './rangeviewer.js';
 import { run, fs as files } from './api.js';
 import { pickServerFile } from './filebrowser.js';
 import { spotHandoff } from './importer.js';
+import { REASONS, COSTS } from './exploit.js';
+
+/** The kind of an action's text, for its colour: fold, check or call, bet or raise, all-in. */
+function actionKind(text) {
+  const t = String(text || '').toLowerCase();
+  if (/all-?in|push|jam/.test(t)) return 'allin';
+  if (/^(bet|raise|open)/.test(t)) return 'raise';
+  if (/^(check|call|limp)/.test(t)) return 'call';
+  if (/^fold/.test(t)) return 'fold';
+  return '';
+}
+
+/** What the hero played, in the action's colour (the colours of the charts, darkened for text). */
+function played(text) {
+  const k = actionKind(text);
+  return h('span', { class: k ? `mh-act mh-act-${k}` : null }, text || '');
+}
 
 export function myHandsPage() {
   const pref = { payouts: '', maxPush: 15, postflop: true, postflopIcm: true, maxPost: 12, ...store.get('myhands.settings', {}) };
@@ -103,7 +125,8 @@ export function myHandsPage() {
       sel = null;
       store.set('myhands.last', fileName);
       draw();
-      toast(`${result.hands} hands · ${result.graded} decisions graded · ${fmt.num(result.loss_bb, 2)} bb lost`);
+      if (result.duplicates) fileInfo.textContent = `${fileInfo.textContent ? `${fileInfo.textContent} · ` : ''}${result.duplicates} repeated hand${result.duplicates === 1 ? '' : 's'} skipped`;
+      toast(`${result.hands} hands${result.duplicates ? ` (${result.duplicates} repeats skipped)` : ''} · ${result.graded} decisions graded · ${fmt.num(result.loss_bb, 2)} bb lost`);
     } catch (e) { err.textContent = e.message; err.hidden = false; } finally {
       job = null; runBtn.disabled = false; stopBtn.hidden = true; pb.el.hidden = true;
     }
@@ -147,12 +170,13 @@ export function myHandsPage() {
       h('div', { style: { overflow: 'auto', maxHeight: '560px' } }, h('table', { class: 'tbl' },
         h('thead', null, h('tr', null, h('th', null, 'Hand'), h('th', null, 'Street'), h('th', null, 'Spot'), h('th', null, 'Cards'), h('th', null, 'Played'), h('th', null, 'theta'), h('th', { class: 'num' }, 'Cost (bb)'))),
         h('tbody', null, list.map((m) => {
-          const tr = h('tr', { class: 'st-row', tabindex: 0, title: 'Replay this hand' },
+          const opened = sel != null && result.replays[sel]?.hand === m.hand;
+          const tr = h('tr', { class: `st-row${opened ? ' mh-open' : ''}`, tabindex: 0, title: 'Replay this hand', 'data-hand': m.hand },
             h('td', { class: 'small' }, `${m.hand}`, h('div', { class: 'faint' }, m.date || '')),
             h('td', null, m.street), h('td', null, m.spot, m.line ? h('div', { class: 'small faint' }, m.line) : null),
-            h('td', null, m.cards ? cardsText(m.cards) : ''), h('td', null, m.action), h('td', null, m.best),
+            h('td', null, m.cards ? cardsText(m.cards) : ''), h('td', null, played(m.action)), h('td', null, m.best),
             h('td', { class: 'num' }, fmt.num(m.loss_bb, 2)));
-          const open = () => { sel = result.replays.findIndex((r) => r.hand === m.hand); step = 0; drawReplay(); };
+          const open = () => { sel = result.replays.findIndex((r) => r.hand === m.hand); step = 0; markOpened(); drawReplay(); };
           tr.addEventListener('click', open);
           tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') open(); });
           return tr;
@@ -209,33 +233,112 @@ export function myHandsPage() {
   }
 
   // ---------- right: replay ----------
+  /** The rows of the opened hand get the outline (all the way round), the others lose it. */
+  function markOpened() {
+    const hand = sel == null ? null : result?.replays?.[sel]?.hand;
+    for (const tr of centerBody.querySelectorAll('tr[data-hand]')) tr.classList.toggle('mh-open', tr.dataset.hand === hand);
+  }
+
+  /** Who is still in the hand after the first `upTo` actions (folds so far). */
+  function liveAfter(r, upTo) {
+    const live = r.players.map(() => true);
+    (r.actions || []).slice(0, upTo).forEach((a) => { if (a.action === 'fold') live[a.player] = false; });
+    return live;
+  }
+
+  /** Chips in bb, one decimal (two under 10 bb). */
+  function bbs(r, chips) { const x = chips / (r.big_blind || 1); return `${fmt.num(x, Math.abs(x) < 10 ? 2 : 1)} bb`; }
+
   function drawReplay() {
     const r = sel == null ? null : result?.replays?.[sel];
     if (!r) { clear(sideBody, h('p', { class: 'small muted' }, 'Click a mistake to replay its hand.')); return; }
     const acts = r.actions || [];
-    step = Math.max(0, Math.min(step, acts.length));
-    const street = step > 0 ? acts[step - 1].street : 0;
+    // Step 0 is the deal; one step per action; a last step for how the hand ended.
+    const last = acts.length + (r.end ? 1 : 0);
+    step = Math.max(0, Math.min(step, last));
+    const atEnd = r.end && step === last;
+    const shownActs = Math.min(step, acts.length);
+    const street = atEnd ? (r.board || []).length : shownActs > 0 ? acts[shownActs - 1].street : 0;
     const boardParts = r.board || [];
     const shown = boardParts.slice(0, street).join('');
     const mine = (result.decisions || []).filter((d) => d.hand === r.hand);
+    const live = liveAfter(r, shownActs);
+    const seats = h('div', { class: 'mh-seats' }, r.players.map((p, i) => {
+      const cards = i === r.hero ? r.cards : atEnd ? r.end.shown?.[i] : null;
+      return h('div', { class: `mh-seat${live[i] ? ' live' : ' out'}${i === r.hero ? ' hero' : ''}`, title: live[i] ? 'In the hand' : 'Folded' },
+        h('span', { class: 'mh-pos' }, r.positions?.[i] || ''), h('span', { class: 'mh-name' }, i === r.hero ? 'You' : p.name || '?'),
+        h('span', { class: 'mh-cards' }, cards ? cardsText(cards) : live[i] ? h('span', { class: 'mh-back', 'aria-label': 'cards' }) : ''),
+        h('span', { class: 'num small muted' }, bbs(r, p.stack)));
+    }));
     const list = h('ol', { class: 'mh-acts' }, acts.map((a, i) => {
       const p = r.players[a.player];
-      return h('li', { class: `${i < step ? '' : 'faint'}${a.player === r.hero ? ' mh-hero' : ''}${i === step - 1 ? ' mh-now' : ''}` },
-        h('span', { class: 'small muted' }, ['pre', 'flop', 'turn', 'river'][a.street] || ''), ' ', h('b', null, p?.name || '?'), ` ${a.action}${a.amount != null ? ` ${fmt.num(a.amount / r.big_blind, 1)} bb` : ''}${a.all_in ? ' (all-in)' : ''}`);
+      return h('li', { class: `${i < shownActs ? '' : 'faint'}${a.player === r.hero ? ' mh-hero' : ''}${!atEnd && i === step - 1 ? ' mh-now' : ''}` },
+        h('span', { class: 'small muted' }, ['pre', 'flop', 'turn', 'river'][a.street] || ''), ' ', h('b', null, a.player === r.hero ? 'You' : p?.name || '?'), ` ${a.action}${a.amount != null ? ` ${fmt.num(a.amount / r.big_blind, 1)} bb` : ''}${a.all_in ? ' (all-in)' : ''}`);
     }));
     const grades = mine.map((d) => h('div', { class: `mh-grade${(d.loss_bb || 0) > 0 ? ' bad' : ''}` },
       h('div', null, h('b', null, `${d.street}: ${d.spot}`), d.line ? h('span', { class: 'small faint' }, ` · ${d.line}`) : null),
-      h('div', { class: 'small' }, `Played ${d.action}; theta ${d.best}${d.frequency != null ? ` (it plays yours ${fmt.pct(d.frequency)})` : ''}; ${d.verdict}${(d.loss_bb || 0) > 0 ? `, ${fmt.num(d.loss_bb, 2)} bb` : ''}`),
+      h('div', { class: 'small' }, 'Played ', played(d.action), `; theta ${d.best}${d.frequency != null ? ` (it plays yours ${fmt.pct(d.frequency)})` : ''}; ${d.verdict}${(d.loss_bb || 0) > 0 ? `, ${fmt.num(d.loss_bb, 2)} bb` : ''}`),
       d.mix ? h('div', { class: 'small muted' }, d.mix.map((m) => `${m.label} ${fmt.pct(m.frequency)} (EV ${fmt.num(m.ev / r.big_blind, 2)})`).join(' · ')) : d.range ? h('div', { class: 'small muted mono' }, `Nash range: ${d.range}`) : null,
-      d.open ? button('Open in Postflop', () => openPostflop(d, r), { kind: 'sm', title: 'Put this spot on the Postflop page (board, pot, stack, the assumed ranges)' }) : null,
+      d.why ? whyBlock(d) : null,
+      d.open ? button('Open in Postflop', () => openPostflop(d, r), { kind: 'sm', title: 'Put this spot on the Postflop page: board, pot, stack, the assumed ranges, and bet sizing with the hand\'s own sizes and common ones (as many as fit in memory)' }) : null,
       d.street === 'preflop' ? button('Solve in Preflop', () => solvePreflop(r), { kind: 'sm', title: 'This hand\'s stacks, blinds, antes and payouts in the Preflop spot form' }) : null));
+    const stepLabel = step === 0 ? 'The deal' : atEnd ? 'Result' : `Step ${step} of ${acts.length}`;
     clear(sideBody,
       h('div', { class: 'sec' },
         h('div', { class: 'sec-t' }, `Hand ${r.hand}`, h('span', { class: 'faint' }, r.date || '')),
         h('p', null, h('b', null, r.position), ' · ', r.cards ? cardsText(r.cards) : '', shown ? [' · board ', cardsText(shown)] : null),
-        h('div', { class: 'row' }, button('←', () => { step--; drawReplay(); }, { kind: 'sm', title: 'Step back (←)' }), button('→', () => { step++; drawReplay(); }, { kind: 'sm', title: 'Step on (→)' }), button('Next mistake', () => nextMistake(), { kind: 'sm', title: 'N' })),
+        h('div', { class: 'row' }, button('←', () => { step--; drawReplay(); }, { kind: 'sm', title: 'Step back (←)' }), button('→', () => { step++; drawReplay(); }, { kind: 'sm', title: 'Step on (→)' }), button('Next mistake', () => nextMistake(), { kind: 'sm', title: 'N' }), h('span', { class: 'small muted' }, stepLabel)),
+        seats,
+        atEnd ? endBlock(r) : null,
         list),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Graded decisions'), grades.length ? grades : h('p', { class: 'small muted' }, 'None in this hand.')));
+  }
+
+  /** The replay's last step: showdown or fold, who took what, the cards shown, your result, rake. */
+  function endBlock(r) {
+    const e = r.end;
+    const name = (i) => (i === r.hero ? 'You' : r.players[i]?.name || r.positions?.[i] || '?');
+    const won = e.won || null;
+    const winners = won ? won.map((x, i) => [i, x]).filter(([, x]) => x > 0).sort((a, b) => b[1] - a[1]) : [];
+    const title = !won ? 'Showdown (the file does not say who won)'
+      : winners.length === 1 ? `${name(winners[0][0])} ${winners[0][0] === r.hero ? 'win' : 'wins'} the pot, ${bbs(r, winners[0][1])}`
+        : winners.length ? `${winners.map(([i]) => name(i)).join(' and ')} share the pot` : 'The hand is over';
+    const net = e.hero_net;
+    const putIn = e.put_in?.[r.hero] || 0;
+    const showdown = e.how === 'showdown';
+    const rows = showdown ? r.players.map((p, i) => i).filter((i) => e.live[i] || e.shown?.[i]).map((i) => {
+      const cards = i === r.hero ? r.cards : e.shown?.[i];
+      return h('div', { class: 'mh-endrow' }, h('b', null, name(i)), ' ', cards ? cardsText(cards) : h('span', { class: 'faint' }, 'did not show'),
+        e.rank?.[i] ? h('span', { class: 'small muted' }, ` ${e.rank[i]}`) : null,
+        won && won[i] > 0 ? h('span', { class: 'num' }, ` +${bbs(r, won[i])}`) : null);
+    }) : [];
+    return h('div', { class: 'mh-end' },
+      h('div', { class: 'mh-end-h' }, h('b', null, showdown ? 'Showdown' : 'End of the hand'), ' · ', title),
+      rows,
+      net != null && (Math.abs(net) > 1e-9 || putIn > 0) ? h('div', { class: `mh-net ${net > 0 ? 'up' : net < 0 ? 'down' : ''}` }, `Your result · ${net > 0 ? '+' : net < 0 ? '−' : ''}${bbs(r, Math.abs(net))}`) : null,
+      h('div', { class: 'small muted' }, `Pot ${bbs(r, e.pot)}`,
+        e.rake != null ? ` · rake ${bbs(r, e.rake)}` : '',
+        e.unexplained != null ? ` · ${bbs(r, Math.abs(e.unexplained))} of the pot ${e.unexplained > 0 ? 'is not paid out' : 'more is paid out'} in the file (too much to be rake)` : '',
+        !e.from_text && won ? ' · from the actions (the file does not say who took the pot)' : ''));
+  }
+
+  /** WHY at a postflop decision: what the bet or raise gains over the check or call for your hand, in bb. */
+  function whyBlock(d) {
+    const w = d.why;
+    const parts = w.parts || {};
+    const from = (key) => (w.who?.[key] || []).slice().sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount)).slice(0, 2).map((o) => o.kind).join(', ');
+    const row = (x, sign) => {
+      const v = parts[x.key] || 0;
+      if (Math.abs(v) < 0.005) return null;
+      const f = from(x.key);
+      return h('div', { class: 'mh-why-row', title: x.tip }, h('span', { class: `sw${sign > 0 ? '' : ' cost'}`, style: sign > 0 ? { background: x.color } : null }), h('span', null, x.label), h('span', { class: 'num' }, fmt.signed(v, 2)), h('span', { class: 'faint' }, f ? `from ${f}` : ''));
+    };
+    const yours = /bet|raise|all-in/i.test(d.action || '');
+    return h('details', { class: 'mh-why', open: true },
+      h('summary', null, h('b', null, 'WHY '), `${w.target} over ${w.base}`, yours ? '' : ' (the bet the solve makes most here)', ': ',
+        h('span', { class: 'num' }, `${fmt.signed(w.gain_bb, 2)} bb`), ` for your hand · ${w.kind}${w.bet && w.bet !== 'none' ? `, ${w.bet}` : ''} · bets it ${fmt.pct(w.frequency || 0)}`),
+      h('div', { class: 'mh-why-rows small' }, REASONS.map((x) => row(x, 1)), COSTS.map((x) => row(x, -1))),
+      w.solved === false || (w.notes || []).length ? h('div', { class: 'small faint' }, (w.notes || []).join('; ') || 'One of the two actions is hardly played here: the split is rough.') : null);
   }
 
   function nextMistake() {
@@ -244,17 +347,70 @@ export function myHandsPage() {
     const cur = sel == null ? -1 : list.findIndex((m) => m.hand === result.replays[sel].hand);
     const m = list[(cur + 1) % list.length];
     sel = result.replays.findIndex((r) => r.hand === m.hand);
-    step = 0;
+    // Straight to the mistake: the hero's first action on its street is the step shown.
+    const r = result.replays[sel];
+    const st = ['preflop', 'flop', 'turn', 'river'].indexOf(m.street);
+    const at = (r?.actions || []).findIndex((a) => a.player === r.hero && a.street === st);
+    step = at >= 0 ? at + 1 : 0;
+    markOpened();
     drawReplay();
   }
 
-  function openPostflop(d, r) {
+  /**
+   * The bet sizing for Open in Postflop (after GTOpen 1.47.0): the hand's own sizes plus common ones (33 %, 75 %,
+   * 125 % bets and a 60 % raise each street); a real size close to a common one takes its place. The widest set
+   * that fits in memory (theta's tree-memory estimate against the free memory, as the Postflop page warns at 70 %)
+   * wins; it steps down by dropping the flop overbet, then the turn's common sizes, then the river's, then keeps
+   * only the hand's sizes, then the review's own tree.
+   */
+  function sizingLevels(d) {
+    const real = d.open.sizes || {};
+    const COMMON = { bet: [33, 75, 125], raise: [60] };
+    const merge = (st, kind, commons) => {
+      const mine = (real[st]?.[kind] || []).filter((x) => x !== 'a').map(Number);
+      const allIn = (real[st]?.[kind] || []).includes('a');
+      const out = commons.filter((c) => !mine.some((m) => Math.abs(m - c) <= 0.2 * c));
+      const all = [...new Set([...out, ...mine])].sort((a, b) => a - b).map(String);
+      if (allIn || kind === 'raise') all.push('a');
+      return all.join(',');
+    };
+    const level = (drop) => {
+      const bets = {};
+      for (const st of ['flop', 'turn', 'river']) {
+        const keep = !drop.includes(st);
+        const bet = keep ? COMMON.bet.filter((c) => !(st === 'flop' && drop.includes('flop-over') && c === 125)) : [];
+        bets[st] = [merge(st, 'bet', bet) || (d.open.spot.bets?.[st]?.bet ?? '50'), merge(st, 'raise', keep ? COMMON.raise : []) || 'a'];
+      }
+      return bets;
+    };
+    return [level([]), level(['flop-over']), level(['flop-over', 'turn']), level(['flop-over', 'turn', 'river']), level(['flop-over', 'turn', 'river', 'flop'])];
+  }
+
+  async function openPostflop(d, r) {
     const s = d.open.spot;
     const bb = r.big_blind || 1;
-    const form = { ...store.get('postflop.form', {}), board: s.board, pot: Math.round((s.pot / bb) * 100) / 100, stack: Math.round((s.stack / bb) * 100) / 100, oop: s.oop_range, ip: s.ip_range };
+    const base = store.get('postflop.form', {});
+    const own = Object.fromEntries(['flop', 'turn', 'river'].map((st) => [st, [String(s.bets?.[st]?.bet ?? ''), String(s.bets?.[st]?.raise ?? '')]]));
+    let bets = own;
+    let note = 'the review\'s own sizes (no room for more)';
+    try {
+      const { treeMemory } = await import('./postflop.js');
+      const levels = sizingLevels(d);
+      for (let k = 0; k < levels.length; k++) {
+        const args = { ...s, bets: Object.fromEntries(Object.entries(levels[k]).map(([st, [b, ra]]) => [st, { bet: b, raise: ra }])), cap: Math.max(2, s.cap || 2) };
+        delete args.handle;
+        const m = await treeMemory(args);
+        if (!m.availableMb || m.mb <= m.availableMb * 0.7) {
+          bets = levels[k];
+          note = ['the hand\'s sizes and the common ones', 'the hand\'s sizes and the common ones but the flop overbet', 'the hand\'s sizes, common ones on the flop and river', 'the hand\'s sizes, common ones on the flop', 'the hand\'s own sizes'][k];
+          break;
+        }
+      }
+    } catch { /* no estimate: the review's own sizes */ }
+    const form = { ...base, board: s.board, pot: Math.round((s.pot / bb) * 100) / 100, stack: Math.round((s.stack / bb) * 100) / 100, oop: s.oop_range, ip: s.ip_range, bets, cap: Math.max(2, s.cap || 2), preset: null };
     store.set('postflop.form', form);
     handoff.postflop = null;
-    toast(`Spot of hand ${r.hand} on Postflop (pot and stack in bb; ranges assumed). Solve it to study it.`);
+    toast(`Spot of hand ${r.hand} on Postflop (pot and stack in bb; ranges assumed; bet sizing: ${note}). Solve it to study it.`);
     location.hash = '#/postflop';
   }
 

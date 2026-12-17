@@ -84,6 +84,11 @@ Not scheduled yet:
        enough); sweep the rest for cheap wins (allocations and clones in loops, hashing, `Vec<Vec<_>>` → flat arrays,
        struct layout, inlining across crates); and try build-level gains that change no code: PGO
        (profile-guided optimisation) and `target-cpu` builds for this Mac.
+       **Experiment: GTOpen 1.45.0's sample share, mapped onto Monte Carlo runouts** (2026-12-17). Showdowns are valued
+       on fewer of the 8 runouts while the convergence indicator is high, and on all of them once it is low, following
+       each check both ways. Off must give the same bits. Gate 0 first: `mc6` with 2 vs 8 runouts must differ by more
+       than 20 %. The prediction is that it will not pay
+       ([docs/research/gtopen_sampling_2026-12-17.md](research/gtopen_sampling_2026-12-17.md)).
     3. Multiway leaf net, then warm-start nets (below).
   - **First in the speed queue (Kevin, 2026-12-16): range-table layout for FGS and enumerated preflop.** Their time
     goes into scattered reads of the range tables; lay the tables out in the order the solvers read them, keeping the

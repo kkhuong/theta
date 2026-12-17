@@ -29,10 +29,25 @@ export default async function (t) {
   check('review', await until(() => $$('.center .tbl tbody tr').length > 0, 120000), text('.err'));
   $$('.center .tbl tbody tr')[0]?.click();
   await sleep(200);
+  // GTOpen 1.46-1.48 ideas (results/gtopen3_2026-12-17): the opened hand's rows are outlined, the replay starts
+  // at the deal with the seats shown, and its last step tells how the hand ended.
+  check('opened hand outlined', $$('.center .tbl tbody tr.mh-open').length > 0);
+  check('replay starts at the deal', /The deal/.test(text('.pane-r')) && $$('.pane-r .mh-seat').length >= 2, text('.pane-r').slice(0, 160));
+  for (let i = 0; i < 40 && !$('.pane-r .mh-end'); i++) { click('→', $('.pane-r')); await sleep(20); }
+  check('replay ends with the result', /End of the hand|Showdown/.test(text('.pane-r .mh-end')) && /Your result|win/.test(text('.pane-r .mh-end')), text('.pane-r .mh-end').slice(0, 160));
+  check('played text coloured', $$('.center .mh-act').length > 0);
   const solve = await until(() => t.button('Solve in Preflop', $('.pane-r')), 3000);
   check('solve in preflop button', solve);
   const ui = await import(pathToFileURL(`${WEB}app/js/ui.js`).href);
   solve?.click();
   check('handoff.spot from My hands', await until(() => ui.handoff.spot?.nash?.stacks?.length >= 2 || /preflop/.test(location.hash), 10000));
   check('preflop handoff has payouts', !ui.handoff.spot || ui.handoff.spot.payouts?.length === 3, JSON.stringify(ui.handoff.spot)?.slice(0, 160));
+  // A hand read twice is kept once (GTOpen 1.46.0's idea).
+  await go('#/hands');
+  const inp2 = $('.mh-drop input[type=file]');
+  Object.defineProperty(inp2, 'files', { value: [new NodeFile([hh], 'a.txt'), new NodeFile([hh], 'a-again.txt')], configurable: true });
+  inp2.dispatchEvent(new w.Event('change'));
+  await until(() => /2 files/.test(text('.pane-l')), 5000);
+  click('Review');
+  check('repeated hands skipped', await until(() => /3 repeated hands skipped/.test(text('.pane-l')), 120000), text('.pane-l').slice(0, 200));
 }

@@ -6,6 +6,7 @@
       "op": "my_hands",
       "json": {
         "hands": 3,
+        "duplicates": 0,
         "graded": 2,
         "postflop_solved": 1,
         "loss_bb": 0.0,
@@ -85,7 +86,154 @@
                   ]
                 }
               },
-              "line": "r:0"
+              "line": "r:0",
+              "sizes": {
+                "flop": {
+                  "bet": [
+                    84.0
+                  ],
+                  "raise": []
+                }
+              }
+            },
+            "why": {
+              "target": "Bet 2375 (50%)",
+              "base": "Check",
+              "solved": true,
+              "gain_bb": 0.794,
+              "kind": "Nothing",
+              "bet": "bluff",
+              "frequency": 0.77272,
+              "parts": {
+                "value": 0.0,
+                "denial": 0.0,
+                "bluff": 3.243,
+                "draw": 0.891,
+                "lost": 0.0,
+                "pays": -0.74,
+                "bloat": 0.0,
+                "raised": -2.6
+              },
+              "who": {
+                "bluff": [
+                  {
+                    "kind": "Top pair, good kicker",
+                    "amount": 0.006
+                  },
+                  {
+                    "kind": "Top pair, weak kicker",
+                    "amount": 0.051
+                  },
+                  {
+                    "kind": "Pocket pair below top pair",
+                    "amount": 0.254
+                  },
+                  {
+                    "kind": "Middle pair",
+                    "amount": 0.738
+                  },
+                  {
+                    "kind": "Weak pair",
+                    "amount": 0.309
+                  },
+                  {
+                    "kind": "Gutshot",
+                    "amount": 0.505
+                  },
+                  {
+                    "kind": "King high",
+                    "amount": 0.86
+                  },
+                  {
+                    "kind": "Nothing",
+                    "amount": 0.519
+                  }
+                ],
+                "draw": [
+                  {
+                    "kind": "Set",
+                    "amount": 0.063
+                  },
+                  {
+                    "kind": "Two pair",
+                    "amount": 0.211
+                  },
+                  {
+                    "kind": "Top pair, top kicker",
+                    "amount": 0.136
+                  },
+                  {
+                    "kind": "Top pair, good kicker",
+                    "amount": 0.262
+                  },
+                  {
+                    "kind": "Top pair, weak kicker",
+                    "amount": 0.22
+                  }
+                ],
+                "pays": [
+                  {
+                    "kind": "Top pair, weak kicker",
+                    "amount": -0.121
+                  },
+                  {
+                    "kind": "Pocket pair below top pair",
+                    "amount": -0.064
+                  },
+                  {
+                    "kind": "Middle pair",
+                    "amount": -0.248
+                  },
+                  {
+                    "kind": "Weak pair",
+                    "amount": -0.066
+                  },
+                  {
+                    "kind": "Gutshot",
+                    "amount": -0.212
+                  },
+                  {
+                    "kind": "King high",
+                    "amount": -0.02
+                  },
+                  {
+                    "kind": "Nothing",
+                    "amount": -0.009
+                  }
+                ],
+                "raised": [
+                  {
+                    "kind": "Top pair, weak kicker",
+                    "amount": -0.001
+                  },
+                  {
+                    "kind": "Pocket pair below top pair",
+                    "amount": -0.252
+                  },
+                  {
+                    "kind": "Middle pair",
+                    "amount": -0.865
+                  },
+                  {
+                    "kind": "Weak pair",
+                    "amount": -0.202
+                  },
+                  {
+                    "kind": "Gutshot",
+                    "amount": -1.237
+                  },
+                  {
+                    "kind": "King high",
+                    "amount": -0.027
+                  },
+                  {
+                    "kind": "Nothing",
+                    "amount": -0.014
+                  }
+                ]
+              },
+              "notes": [],
+              "units": "bb"
             },
             "loss": 0.0,
             "ev_loss": 0.0,
@@ -303,6 +451,14 @@
                 "cards": "KhQd"
               }
             ],
+            "positions": [
+              "LJ",
+              "HJ",
+              "CO",
+              "BTN",
+              "SB",
+              "BB"
+            ],
             "hero": 5,
             "actions": [
               {
@@ -390,7 +546,63 @@
             "small_blind": 100.0,
             "ante": 25.0,
             "loss_bb": 0.0,
-            "decisions": 0
+            "decisions": 0,
+            "end": {
+              "how": "fold",
+              "pot": 2050.0,
+              "put_in": [
+                25.0,
+                25.0,
+                25.0,
+                925.0,
+                125.0,
+                2425.0
+              ],
+              "returned": [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                1500.0
+              ],
+              "won": [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                2050.0
+              ],
+              "live": [
+                false,
+                false,
+                false,
+                false,
+                false,
+                true
+              ],
+              "shown": [
+                null,
+                null,
+                null,
+                null,
+                null,
+                null
+              ],
+              "rank": [
+                null,
+                null,
+                null,
+                null,
+                null,
+                null
+              ],
+              "hero_net": 1125.0,
+              "rake": null,
+              "unexplained": null,
+              "from_text": true
+            }
           },
           {
             "hand": "300000000002",
@@ -430,6 +642,14 @@
                 "seat": 6,
                 "stack": 8000.0
               }
+            ],
+            "positions": [
+              "LJ",
+              "HJ",
+              "CO",
+              "BTN",
+              "SB",
+              "BB"
             ],
             "hero": 4,
             "actions": [
@@ -494,7 +714,63 @@
             "small_blind": 100.0,
             "ante": 25.0,
             "loss_bb": 0.0,
-            "decisions": 1
+            "decisions": 1,
+            "end": {
+              "how": "fold",
+              "pot": 4750.0,
+              "put_in": [
+                25.0,
+                25.0,
+                25.0,
+                2225.0,
+                6225.0,
+                225.0
+              ],
+              "returned": [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                4000.0,
+                0.0
+              ],
+              "won": [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                4750.0,
+                0.0
+              ],
+              "live": [
+                false,
+                false,
+                false,
+                false,
+                true,
+                false
+              ],
+              "shown": [
+                null,
+                null,
+                null,
+                null,
+                null,
+                null
+              ],
+              "rank": [
+                null,
+                null,
+                null,
+                null,
+                null,
+                null
+              ],
+              "hero_net": 2525.0,
+              "rake": null,
+              "unexplained": null,
+              "from_text": true
+            }
           },
           {
             "hand": "300000000003",
@@ -530,6 +806,13 @@
                 "stack": 9000.0
               }
             ],
+            "positions": [
+              "HJ",
+              "CO",
+              "BTN",
+              "SB",
+              "BB"
+            ],
             "hero": 2,
             "actions": [
               {
@@ -558,7 +841,57 @@
             "small_blind": 300.0,
             "ante": 75.0,
             "loss_bb": 0.0,
-            "decisions": 1
+            "decisions": 1,
+            "end": {
+              "how": "fold",
+              "pot": 975.0,
+              "put_in": [
+                75.0,
+                75.0,
+                75.0,
+                375.0,
+                675.0
+              ],
+              "returned": [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                300.0
+              ],
+              "won": [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                975.0
+              ],
+              "live": [
+                false,
+                false,
+                false,
+                false,
+                true
+              ],
+              "shown": [
+                null,
+                null,
+                null,
+                null,
+                null
+              ],
+              "rank": [
+                null,
+                null,
+                null,
+                null,
+                null
+              ],
+              "hero_net": -75.0,
+              "rake": null,
+              "unexplained": null,
+              "from_text": true
+            }
           }
         ],
         "notes": [],
@@ -578,6 +911,7 @@
       "op": "my_hands",
       "json": {
         "hands": 3,
+        "duplicates": 0,
         "graded": 1,
         "postflop_solved": 0,
         "loss_bb": 1.174,
@@ -749,6 +1083,14 @@
                 "cards": "KhQd"
               }
             ],
+            "positions": [
+              "LJ",
+              "HJ",
+              "CO",
+              "BTN",
+              "SB",
+              "BB"
+            ],
             "hero": 5,
             "actions": [
               {
@@ -836,7 +1178,63 @@
             "small_blind": 100.0,
             "ante": 25.0,
             "loss_bb": 0.0,
-            "decisions": 0
+            "decisions": 0,
+            "end": {
+              "how": "fold",
+              "pot": 2050.0,
+              "put_in": [
+                25.0,
+                25.0,
+                25.0,
+                925.0,
+                125.0,
+                2425.0
+              ],
+              "returned": [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                1500.0
+              ],
+              "won": [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                2050.0
+              ],
+              "live": [
+                false,
+                false,
+                false,
+                false,
+                false,
+                true
+              ],
+              "shown": [
+                null,
+                null,
+                null,
+                null,
+                null,
+                null
+              ],
+              "rank": [
+                null,
+                null,
+                null,
+                null,
+                null,
+                null
+              ],
+              "hero_net": 1125.0,
+              "rake": null,
+              "unexplained": null,
+              "from_text": true
+            }
           },
           {
             "hand": "300000000002",
@@ -876,6 +1274,14 @@
                 "seat": 6,
                 "stack": 8000.0
               }
+            ],
+            "positions": [
+              "LJ",
+              "HJ",
+              "CO",
+              "BTN",
+              "SB",
+              "BB"
             ],
             "hero": 4,
             "actions": [
@@ -940,7 +1346,63 @@
             "small_blind": 100.0,
             "ante": 25.0,
             "loss_bb": 0.0,
-            "decisions": 0
+            "decisions": 0,
+            "end": {
+              "how": "fold",
+              "pot": 4750.0,
+              "put_in": [
+                25.0,
+                25.0,
+                25.0,
+                2225.0,
+                6225.0,
+                225.0
+              ],
+              "returned": [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                4000.0,
+                0.0
+              ],
+              "won": [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                4750.0,
+                0.0
+              ],
+              "live": [
+                false,
+                false,
+                false,
+                false,
+                true,
+                false
+              ],
+              "shown": [
+                null,
+                null,
+                null,
+                null,
+                null,
+                null
+              ],
+              "rank": [
+                null,
+                null,
+                null,
+                null,
+                null,
+                null
+              ],
+              "hero_net": 2525.0,
+              "rake": null,
+              "unexplained": null,
+              "from_text": true
+            }
           },
           {
             "hand": "300000000003",
@@ -976,6 +1438,13 @@
                 "stack": 9000.0
               }
             ],
+            "positions": [
+              "HJ",
+              "CO",
+              "BTN",
+              "SB",
+              "BB"
+            ],
             "hero": 2,
             "actions": [
               {
@@ -1004,7 +1473,57 @@
             "small_blind": 300.0,
             "ante": 75.0,
             "loss_bb": 1.174,
-            "decisions": 1
+            "decisions": 1,
+            "end": {
+              "how": "fold",
+              "pot": 975.0,
+              "put_in": [
+                75.0,
+                75.0,
+                75.0,
+                375.0,
+                675.0
+              ],
+              "returned": [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                300.0
+              ],
+              "won": [
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                975.0
+              ],
+              "live": [
+                false,
+                false,
+                false,
+                false,
+                true
+              ],
+              "shown": [
+                null,
+                null,
+                null,
+                null,
+                null
+              ],
+              "rank": [
+                null,
+                null,
+                null,
+                null,
+                null
+              ],
+              "hero_net": -75.0,
+              "rake": null,
+              "unexplained": null,
+              "from_text": true
+            }
           }
         ],
         "notes": [],

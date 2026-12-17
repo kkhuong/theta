@@ -2,6 +2,8 @@
 // proportional splits (most aggressive action on the left, fold on the right), the height of a
 // cell by the hand's weight (reach), an action legend that isolates actions, a per-combo panel
 // for the hovered or selected hand, copy as text (Pio, GTO Wizard, HRC) and paste.
+// The colour blocks of a combo card have a formatted tip (action, hand, frequency, weight, EV), after
+// GTOpen 1.48.5's hand cards (github.com/MatthewPDingle/GTOpen, Apache-2.0; reimplemented).
 //
 //   const rv = createRangeViewer({ title, compact, onSelect, onImport })
 //   rv.el            toolbar + grid + legend (place it)
@@ -580,7 +582,12 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
       if (x && x.w > 0) {
         for (const a of data.actions) {
           const f = x.s?.[a.index] ?? 0;
-          if (f > 0) bar.append(h('span', { style: { width: `${f * 100}%`, background: a.color } }));
+          if (f > 0) {
+            const seg = h('span', { style: { width: `${f * 100}%`, background: a.color } });
+            seg.addEventListener('mouseenter', () => showBlockTip(seg, hand, a, f, x));
+            seg.addEventListener('mouseleave', hideBlockTip);
+            bar.append(seg);
+          }
         }
       }
       return h('div', { class: `cb${x && x.w > 0 ? '' : ' out'}`, title: x && x.w > 0 ? comboTitle(hand, x) : `${hand}: not in range` },
@@ -588,10 +595,35 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
         h('span', { class: 'cb-v num' }, x && x.w > 0 ? fmt.pct(x.w) : '–'),
         h('span', { class: 'cb-e num' }, x && x.w > 0 && x.ev != null ? fmt.num(x.ev, 2) : ''));
     });
+    hideBlockTip();
     clear(detailEl, head, eqLine, extra, table,
       h('div', { class: 'hd-sec' }, 'Combos', h('span', { class: 'muted' }, perCombo ? ' · weight and EV of each' : ' · preflop: every combo of a class plays alike')),
       h('div', { class: `cbs cbs-${n}` }, combos));
   }
+
+  /**
+   * The tip on a colour block of a combo card, laid out like the app's other tips (after GTOpen 1.48.5): the
+   * action with its colour, the hand, and its frequency, weight and EV in a small table. The card's own title
+   * (all actions in one line) stays for the rest of the card.
+   */
+  var blockTip = null; // eslint-disable-line no-var -- read before this line runs (a redraw during construction)
+  function showBlockTip(seg, hand, a, f, x) {
+    if (!blockTip) { blockTip = h('div', { class: 'cb-tip', role: 'status' }); document.body.append(blockTip); }
+    const rows = [['Frequency', fmt.pct1(f)], ['Weight', fmt.pct1(x.w)]];
+    const ev = x.aev?.[a.index] ?? null;
+    if (ev != null) rows.push([`EV of ${a.label}`, fmt.num(ev, 2)]);
+    if (x.ev != null) rows.push(['EV of the hand', fmt.num(x.ev, 2)]);
+    if (x.eq != null) rows.push(['EQ', fmt.pct1(x.eq)]);
+    clear(blockTip,
+      h('div', { class: 'cb-tip-h' }, h('span', { class: 'sw', style: { background: a.color } }), h('b', null, a.label), h('span', { class: 'muted' }, ' · '), cardsText(hand)),
+      h('table', null, h('tbody', null, rows.map(([k, v]) => h('tr', null, h('td', { class: 'muted' }, k), h('td', { class: 'num' }, v))))));
+    const rc = seg.getBoundingClientRect();
+    blockTip.hidden = false;
+    const w = blockTip.offsetWidth || 170;
+    blockTip.style.left = `${Math.max(8, Math.min(window.innerWidth - w - 8, rc.left + rc.width / 2 - w / 2))}px`;
+    blockTip.style.top = `${rc.bottom + 6}px`;
+  }
+  function hideBlockTip() { if (blockTip) blockTip.hidden = true; }
 
   function comboTitle(hand, x) {
     const parts = data.actions.filter((a) => (x.s?.[a.index] ?? 0) > 0.0005).map((a) => `${a.label} ${fmt.pct1(x.s[a.index])}`);

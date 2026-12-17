@@ -895,11 +895,24 @@ Operations: `import_hands` (each hand with the `nash` arguments to solve it), `r
   size in chips, the turn and river as dealt) and every hero decision graded with Play's grading
   (`play::review::grade`): the EV of the best action minus the action taken for his exact combo; an action theta plays
   10 %+ of the time with it is part of its mix and costs 0. The walk stops where the line leaves the tree.
+- WHY at each graded postflop decision but a fold (`why`, default true; after GTOpen 1.49.0): while the flop's solve
+  is open, `postflop_why` splits what the hero's bet or raise gains over the check or call for his own combo (after
+  a check or call: the bet or raise the solve makes most there, so you see what you passed up) into value, bluff,
+  equity denial, draw / block and the costs (pays, bloat, raised, lost), in bb, with the kinds of hand each part comes
+  from (`decisions[].why`: target, base, gain_bb, kind, bet, frequency, parts, who, notes). `why: false` skips it (one
+  best-response walk per decision; seconds on a wide flop).
+- A hand read twice (the same site and hand number: one file dropped twice, or a newer export of the same tables) is
+  kept once; `duplicates` counts the copies dropped, and a note says so.
 - Result: `decisions` (street, spot (c-bet or check, facing a c-bet, bet or check, facing a bet, push or fold, call a
   push), position, line, action, theta's best, verdict, `loss_bb`, theta's mix for the combo, `open`: the spot and
   path to open in Postflop), `mistakes` worst first, `leaks` grouped by street, spot, line, hand class and position,
   `stats` (you and theta on the same decisions: VPIP, PFR, 3-bet, short-stack pushes and calls, flop c-bet, fold to a
-  c-bet), `trend` (loss by day, per 100 hands), `replays` (players, actions, board per hand), `notes`.
+  c-bet), `trend` (loss by day, per 100 hands), `replays` (players, positions, actions, board per hand, and `end`: how the
+  hand ended — `how` showdown or fold, `pot`, `won` per player, what came back uncalled, the cards shown and the
+  site's words for them, the hero's net, and `rake`: the pot less what was paid out, only where it can be rake, at
+  most 15 % of the pot or 1 bb, else `unexplained`; read from the text by `theta_history::ending`, from the actions
+  alone when the text says nothing), `notes`. A postflop decision's `open.sizes` holds the hand's own bet and raise
+  sizes by street (% of the pot; raises % of the pot after calling; `a` all-in) for Open in Postflop.
 
 ## 14. GUI, HTTP API and MCP server
 
@@ -1020,8 +1033,13 @@ paste or load the rows). The tournaments and their hands (sort, filters: text, p
 only), the import log, Show history (`H`). **Quick analyze** (`Alt+A`) checks the hero's push-or-fold decisions
 against Nash ranges (`review_hands`: prizes, KO bounty, warning and mistake thresholds, max effective bb, strict
 all-in): a verdict per hand, EQDiff, the Nash range grid. **Open in Preflop** (`Alt+O`, Enter) fills the spot form
-with the hand. My hands also takes several files and files of the theta folder, and opens a preflop decision in
-Preflop ("Solve in Preflop").
+with the hand. My hands also takes several files and files of the theta folder (a hand read twice is kept once), and
+opens a preflop decision in Preflop ("Solve in Preflop"). An opened hand replays from the deal (`←` `→`; `N` jumps to
+the next mistake's decision): the seats still in the hand stand out, folded ones fade, and the last step tells how
+the hand ended (showdown or fold, who won what, your result, rake where it can be rake). Each postflop decision shows
+theta's mix and WHY for your hand; **Open in Postflop** fills the bet sizing with the hand's own sizes and common
+ones (33 / 75 / 125 % bets, 60 % raises), as many as fit in memory by theta's tree-memory estimate (the flop overbet
+goes first, then the turn's and the river's common sizes).
 
 **Tools** (`K`): **ICM** (stacks, payouts, a structure or a typical curve, satellites with seats and seat value;
 equities, bubble factors, what each bust is worth to a player "folding into a seat"; "Use my tournament spot"),
