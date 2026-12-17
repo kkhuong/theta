@@ -1,9 +1,9 @@
-# theta
+# Theta Solver
 
 An open-source poker solver for tournament and cash-game study: preflop and postflop, ChipEV, ICM, FGS, bounties,
 satellites and rake, from the command line, a web GUI, or AI agents (MCP).
 
-theta merges the code of three solvers into one program:
+Theta Solver merges the code of three solvers into one program:
 
 - **pie-rs**: a port of HoldemResources Calculator (HRC) 4.1. Preflop and multiway Monte Carlo, ICM, FGS, hand histories.
 - **hiros-rs**: a heads-up postflop solver modelled on PioSOLVER 3, with Pio's command language (UPI).
@@ -42,7 +42,7 @@ On a Mac, `cargo build --release -p theta-cli -p theta-server --features gpu` ad
     theta-server                                                   # web GUI + HTTP API + MCP server
 
 The GUI is one web app at http://127.0.0.1:8787/ (also the desktop app): preflop and postflop study with node
-locking, the range editor, Play vs theta, My hands, player models, tools (ICM, bubble factors, equity, structures),
+locking, the range editor, Play vs Theta Solver, My hands, player models, tools (ICM, bubble factors, equity, structures),
 files and hand-history import. [docs/GUI.md](docs/GUI.md) is its design, docs/USAGE.md §14 how to use it.
 
 Add `--json` to any `theta` command for machine-readable output. `theta ops` lists every operation and its JSON schema;
@@ -65,8 +65,8 @@ available to agents with the same arguments. Guides: [docs/USAGE.md](docs/USAGE.
 | Study | equity graph, equity buckets and hand categories with strategy per group, range and nut advantage, trainer (quiz with EV loss), flop reports by texture or hand class with best-size sweeps, side-by-side and per-combo grids, blockers |
 | Exploits | best response to the current strategies (no re-solve), "trust the read" (restricted Nash response) with a sweep of EV against the read vs worst case, WHY a bet gains (value, bluff, denial, draw: exact split), lock chips with undo / redo |
 | Player models | opponent profiles with evidence (measured from VAULT, estimated, or equilibrium) on preflop seats or locked onto a postflop player, with trust the read |
-| My hands | hand histories checked against theta's solves: mistakes worst first in bb, leaks, your stats vs the solve, trend, replay |
-| Files | theta's `.theta` saves (preflop, heads-up and multiway postflop: about a quarter of a `.hrcz`, exact; the GUI's default), HRC `.hrcz` saves and Pio `.cfr` files read and written, hand histories (most sites), PokerStars history export, JSON and HTML exports |
+| My hands | hand histories checked against Theta Solver's solves: mistakes worst first in bb, leaks, your stats vs the solve, trend, replay |
+| Files | Theta Solver's `.theta` saves (preflop, heads-up and multiway postflop: about a quarter of a `.hrcz`, exact; the GUI's default), HRC `.hrcz` saves and Pio `.cfr` files read and written, hand histories (most sites), PokerStars history export, JSON and HTML exports |
 
 ## Trade-offs and assumptions
 
@@ -77,14 +77,14 @@ available to agents with the same arguments. Guides: [docs/USAGE.md](docs/USAGE.
 - **Multiway postflop.** Exact 3-way solving works on the river and turn; flops fit with full ranges and one bet size
   (0.5-2 GB) and take ~6 (monotone) to ~20 minutes (rainbow) to a max gain under 1 % of the pot. For more
   players, the Monte Carlo solver groups hands into buckets (1024/256/256 per street) with simple bet rules.
-  Multiplayer CFR has no equilibrium guarantee, so theta reports how much each player could gain by deviating.
+  Multiplayer CFR has no equilibrium guarantee, so Theta Solver reports how much each player could gain by deviating.
 - **ICM postflop is not zero-sum.** Players outside the pot gain or lose value too, so "exploitability" is reported per
   player.
 - **Monte Carlo results vary slightly run to run** (about 1 point per action at 100M hands) unless run on one thread.
-- **HRC compatibility:** theta reproduces HRC's results, including some of its quirks, when `THETA_COMPAT=hrc` is set
+- **HRC compatibility:** Theta Solver reproduces HRC's results, including some of its quirks, when `THETA_COMPAT=hrc` is set
   (the tests use it); otherwise the quirks are fixed. See `crates/theta-runtime/src/compat.rs`.
 - **Data files** (preflop equity tables, card abstractions) come from HRC and Pio and are compiled into the programs
-  in theta's own format (`.tdat`: exact counts and buckets, zstd), so each binary is one file (about 107 MB;
+  in Theta Solver's own format (`.tdat`: exact counts and buckets, zstd), so each binary is one file (about 107 MB;
   `--no-default-features` on theta-core builds a slim one that reads them from `THETA_DATA_DIR`). By default the
   equity tables give exact `count / total` values; `THETA_COMPAT=hrc` gives HRC's doubles bit for bit (they differ
   in the last bit for 42 % of the three-way entries). The seven-card evaluator table is generated at build time.
@@ -104,7 +104,7 @@ available to agents with the same arguments. Guides: [docs/USAGE.md](docs/USAGE.
 | `crates/theta-pio` | Pio compatibility: the command language (program `theta-upi`), `.cfr` files, PioSOLVER's own walks |
 | `crates/theta-api` | every operation as JSON in, JSON out |
 | `crates/theta-cli`, `theta-server` | the `theta` command; the web GUI, HTTP API and MCP server |
-| `crates/theta-library`, `theta-save`, `theta-hrc`, `theta-script` | structures, saved ranges, GTO Wizard import; theta's `.theta` saves; HRC's `.hrcz` files; tree scripts |
+| `crates/theta-library`, `theta-save`, `theta-hrc`, `theta-script` | structures, saved ranges, GTO Wizard import; Theta Solver's `.theta` saves; HRC's `.hrcz` files; tree scripts |
 | `crates/theta-data`, `theta-update`, `theta-desktop`, `theta-tracker` | table builder, updater, desktop app, tracker import |
 | `crates/theta-check` | cross-check against postflop-solver |
 | `docs/` | design notes, platform notes, agent guides, the merge plan |
@@ -182,14 +182,14 @@ Not scheduled yet:
        Sandholm's strategy-based warm start), so answers stay exact and only iterations are saved; measured on the
        flop report and K72r.
   - A batch runner for many solves.
-  - LBR (local best response) strength tests of Play vs theta and the preflop solvers.
+  - LBR (local best response) strength tests of Play vs Theta Solver and the preflop solvers.
   - Multiway abstraction.
   - A value net for ICM spots: a first ICM leaf net exists (`postflop: leafnet` with `icm: true`, experimental, 100
     training spots; error vs exact ICM flop solves 5.9 % of the pot's prize swing against 16.6 % for the chip net).
     Next: a full data run (about 80 spots an hour on the whole Mac: 1,000 spots ~12 h, 5,000 ~2.6 days; training
     ~15 min) and a preflop check against reference charts. Skipped for now (Kevin, 2026-12-16); details in
     [results/gtopen2_2026-12-16/README.md](results/gtopen2_2026-12-16/README.md).
-  - Safe re-solving on the turn in Play vs theta.
+  - Safe re-solving on the turn in Play vs Theta Solver.
   - Raise `min_n` for VAULT player models if small cells prove noisy.
   - More hand data: bought tournament hand histories (leaning Poker Pro Hands) and the free PHH dataset, for player
     models, Play's opponents and real folding ranges in bunching
@@ -198,7 +198,7 @@ Not scheduled yet:
   [docs/research/methods_2026-12-15.md](docs/research/methods_2026-12-15.md). Top 5 by value for effort:
   1. HS-DCFR schedules: α, β, γ that change during the run (E10, about half a day).
   2. Warm starts across related solves: size sweeps, stack variants, report flops (E11).
-  3. LBR plus AIVAT and anytime-valid stopping for Play vs theta (E6, extended).
+  3. LBR plus AIVAT and anytime-valid stopping for Play vs Theta Solver (E6, extended).
   4. 3-way flops in 18 GB: stochastic rounding plus 16-bit last-iterate storage (E13).
   5. River-card (public chance) sampling in the postflop kernel (E12).
 
@@ -206,7 +206,7 @@ Not scheduled yet:
   - **N1** Warm starts across boards through rank-preserving card maps.
   - **N2** River-card clustering, with the cost of the abstraction reported as exact exploitability.
   - **N3** Bet-size gradient from one converged solve (envelope theorem) instead of sweeps. It would also help Play vs
-    theta size its bets.
+    Theta Solver size its bets.
   - **N4** An ICM correction learned at 3–4 players and used at 5–9.
   - **N5** Instant local re-solves for study edits, then a warm full re-solve.
   - **N6** Player models as confidence intervals from hand counts, solved with constrained CFR.

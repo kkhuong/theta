@@ -15,7 +15,7 @@
 \newcommand{\pct}{\,\%}
 \renewcommand{\arraystretch}{1.12}
 
-\title{\textbf{The Architecture of theta}\\[2pt]\large Layers, crates, contracts and guardrails of an open-source poker solver}
+\title{\textbf{The Architecture of Theta Solver}\\[2pt]\large Layers, crates, contracts and guardrails of an open-source poker solver}
 \author{Kevin Khuong}
 \date{December 17, 2026}
 
@@ -23,19 +23,19 @@
 \maketitle
 
 \begin{abstract}
-theta is an open-source (AGPL-3.0) solver for tournament and cash-game no-limit hold'em, written in Rust as one
+Theta Solver is an open-source (AGPL-3.0) solver for tournament and cash-game no-limit hold'em, written in Rust as one
 Cargo workspace. It combines an HRC-compatible preflop engine (enumerated fictitious play and CFR$^+$, Monte Carlo
 CFR, FGS, ICM and tournament ICM), an exact postflop engine for two and three players, Pio- and HRC-compatible
 file and command layers, study services, a play-against-the-bot mode, and one web application. This document
 describes the architecture reached by the December 2026 refactor: five layers of crates in which dependencies point
-down, one implementation of every foundation concept, engines that use theta's own data layout, compatibility
+down, one implementation of every foundation concept, engines that use Theta Solver's own data layout, compatibility
 translated at the edges, an operation registry as the only API, and the guardrails (golden tests, benchmarks, an
 architecture check, an accuracy contract) that keep the shape from eroding.
 \end{abstract}
 
 \section{Goals}
 
-theta is built for correctness first and speed second, as its own product: it must read and write the files and
+Theta Solver is built for correctness first and speed second, as its own product: it must read and write the files and
 speak the command language of PioSOLVER and HoldemResources Calculator (HRC), but its internals are free to differ
 from both. The architecture follows from four goals.
 
@@ -55,7 +55,7 @@ from both. The architecture follows from four goals.
 \begin{enumerate}
 \item \textbf{One implementation per concept.} Cards, ranges, the hand evaluator, suit symmetry, equity, card removal
   (bunching) and payout maths exist once, in the foundation crates.
-\item \textbf{theta's own internals; compatibility at the edges.} Engines never depend on the Pio or HRC crates.
+\item \textbf{Theta Solver's own internals; compatibility at the edges.} Engines never depend on the Pio or HRC crates.
 \item \textbf{Algorithms live in engines; the API only orchestrates.} Anything that solves, searches, samples or
   computes a strategy or an EV is callable without the API.
 \item \textbf{Dependencies point down.} A crate uses only crates of lower layers (Section~\ref{sec:layers}).
@@ -80,19 +80,19 @@ Figure~\ref{fig:layers} shows the five layers; Table~\ref{tab:crates} lists each
   lab/.style={font=\scriptsize\bfseries, text=gray!70!black, anchor=south west}]
 % every layer starts at x=0; rows 1.45cm apart
 \node[box, minimum width=2.2cm] (api) at (0,0) {\code{theta-api}\\operation registry};
-\node[box, minimum width=2.1cm] (cli) at (2.35,0) {\code{theta-cli}\\\code{theta} command};
-\node[box, minimum width=2.5cm] (srv) at (4.6,0) {\code{theta-server}\\HTTP, web app, MCP};
-\node[box, minimum width=2.3cm] (desk) at (7.25,0) {\code{theta-desktop}\\Tauri shell};
-\node[box, minimum width=2.1cm] (scr) at (9.75,0) {\code{theta-script}\\tree scripts};
+\node[box, minimum width=2.1cm] (cli) at ($(api.east)+(0.12,0)$) {\code{theta-cli}\\\code{theta} command};
+\node[box, minimum width=2.5cm] (srv) at ($(cli.east)+(0.12,0)$) {\code{theta-server}\\HTTP, web app, MCP};
+\node[box, minimum width=2.3cm] (desk) at ($(srv.east)+(0.12,0)$) {\code{theta-desktop}\\Tauri shell};
+\node[box, minimum width=2.1cm] (scr) at ($(desk.east)+(0.12,0)$) {\code{theta-script}\\tree scripts};
 \node[box, minimum width=3.6cm] (study) at (0,-1.45) {\code{theta-study}\\reports, My Hands, models};
-\node[box, minimum width=3.6cm] (play) at (4.05,-1.45) {\code{theta-play}\\Play vs theta};
+\node[box, minimum width=3.6cm] (play) at (4.05,-1.45) {\code{theta-play}\\Play vs Theta Solver};
 \node[box, minimum width=3.6cm] (lib) at (8.25,-1.45) {\code{theta-library}\\ranges, structures};
 \node[box, minimum width=3.6cm] (pio) at (0,-2.9) {\code{theta-pio}\\UPI, \code{.cfr}, Pio walks};
 \node[box, minimum width=3.6cm] (hrc) at (4.05,-2.9) {\code{theta-hrc}\\\code{.hrcz}, HRC data};
 \node[box, minimum width=3.6cm] (hist) at (8.25,-2.9) {\code{theta-history}\\hand histories, VAULT};
 \node[box, minimum width=3.6cm] (pre) at (0,-4.35) {\code{theta-preflop}\\Nash, MC, FGS, EQR};
 \node[box, minimum width=3.6cm] (post) at (4.05,-4.35) {\code{theta-postflop}\\2- and 3-player CFR, GPU};
-\node[box, minimum width=3.6cm] (save) at (8.25,-4.35) {\code{theta-save}\\theta's \code{.theta}};
+\node[box, minimum width=3.6cm] (save) at (8.25,-4.35) {\code{theta-save}\\Theta Solver's \code{.theta}};
 \node[box, minimum width=3.6cm] (cards) at (0,-5.8) {\code{theta-cards}\\cards, ranges, evaluator};
 \node[box, minimum width=3.6cm] (pay) at (4.05,-5.8) {\code{theta-payout}\\ICM, DE-ICM, bounties};
 \node[box, minimum width=3.6cm] (rt) at (8.25,-5.8) {\code{theta-runtime}\\tuning, resources};
@@ -127,13 +127,13 @@ Layer & Crate & Owns & Lines \\
 0 & theta-runtime & tuning, threads, memory budget, cancel and progress (\code{control}), the resource manager (\code{registry}), system information, HRC mode (\code{compat}) & 2,204 \\
 1 & theta-preflop & preflop trees and betting rules, equity tables, enumerated and Monte Carlo Nash, FGS, MTT and satellite spots, equity realization (EQR) values, Play's blueprint solver, decision grading & 22,542 \\
 1 & theta-postflop & exact postflop engine for 2 and 3 players: trees, arena storage, kernels, CFR variants, best response, locks, trust (RNR), WHY, exploit views, Metal GPU path, value-net hooks & 20,294 \\
-1 & theta-save & theta's own save of a Monte Carlo hand (the \code{.theta} format) & 805 \\
+1 & theta-save & Theta Solver's own save of a Monte Carlo hand (the \code{.theta} format) & 805 \\
 2 & theta-pio & UPI interpreter, \code{.cfr}, PioSOLVER's tree walks and rounding, Pio preflop tables & 38,053 \\
 2 & theta-hrc & \code{.hrcz}/\code{.hrcv}, HRC settings, conversions, the viewer, HRC data, harness replays & 1,616 \\
 2 & theta-history & hand-history parsing (sites, trackers), the VAULT reader & 8,046 \\
 3 & theta-study & flop reports, My Hands (with ICM), line stats, quizzes, player models & 6,489 \\
 3 & theta-library & range and structure libraries, exports & 4,046 \\
-3 & theta-play & Play vs theta: rules, sessions, the bot, tournaments; builds without the API & 3,956 \\
+3 & theta-play & Play vs Theta Solver: rules, sessions, the bot, tournaments; builds without the API & 3,956 \\
 4 & theta-api & operation names, schemas, validation, dispatch, sessions, solve cache, JSON & 24,574 \\
 4 & theta-cli, -server, -desktop, -script & the \code{theta} command; HTTP server, web app, MCP; desktop shell; tree scripts & 5,600 \\
 tools & theta-check, -update, -data & checks against postflop-solver; updates; table generation & 2,903 \\
@@ -190,10 +190,10 @@ interface that the API fills from theta-preflop's payoff models. Either engine c
 
 \paragraph{theta-pio.} PioSOLVER's UPI command language, the \code{.cfr} format, and Pio's own solving walks, which
 reproduce Pio's arithmetic and rounding. Pio's per-decision state (combo-lock bytes, its walks' rows) is kept beside
-the engine's tree, keyed by node id and stamped with the tree's identity, so the engine stays Pio-free; what theta's
+the engine's tree, keyed by node id and stamped with the tree's identity, so the engine stays Pio-free; what Theta Solver's
 kernels honour (frozen hands, incentives, locks) is engine state with engine names. UPI output is pinned byte for byte.
 
-\paragraph{theta-hrc.} HRC's \code{.hrcz}/\code{.hrcv} containers and settings, conversions to and from theta's
+\paragraph{theta-hrc.} HRC's \code{.hrcz}/\code{.hrcv} containers and settings, conversions to and from Theta Solver's
 \code{.theta}, the viewer and HRC's edits. It builds on theta-save; theta-save does not depend on it. HRC-exact
 behaviour inside the engines (34 sites, such as HRC's order of operations and its tables' last bits) remains an engine
 option read through theta-runtime's \code{compat} setting, because engines may not depend on a compatibility crate.
@@ -208,7 +208,7 @@ ICM by default when payouts are given), line statistics, quizzes and player mode
 raise corrections). It solves postflop spots through a host interface that the API installs, so it never depends on
 the API.
 
-\paragraph{theta-play.} Play vs theta: rules (including both big-blind-ante orders, blind first by default), sessions,
+\paragraph{theta-play.} Play vs Theta Solver: rules (including both big-blind-ante orders, blind first by default), sessions,
 the bot (a preflop blueprint and safe re-solving), tournaments and hand grading. It builds and tests without the API,
 so it can back a website.
 
@@ -216,7 +216,7 @@ so it can back a website.
 
 \paragraph{theta-api.} Every capability is an \emph{operation}: a name, a description, a JSON Schema for its
 arguments, validation, dispatch to a service or engine, and the JSON of its answer. The API keeps sessions (open
-spots, live preflop sessions, jobs) and a disk solve cache keyed by the normalised arguments, theta's version and the
+spots, live preflop sessions, jobs) and a disk solve cache keyed by the normalised arguments, Theta Solver's version and the
 compatibility mode. It holds no solver state; an automated check rejects regrets, strategy sums or CFR loops in it.
 
 \paragraph{One set of entry points.} The \code{theta} command, the HTTP API, a Model Context Protocol server and the
@@ -254,7 +254,7 @@ operations only and never re-implements solver rules; every call shape it makes 
 \begin{itemize}
 \item \textbf{External contracts} --- CLI commands, API operations and their JSON, UPI output, \code{.cfr} and
   \code{.hrcz} files --- are pinned by golden tests and change only deliberately.
-\item \textbf{theta's own \code{.theta} format} may change freely until the first public release; tests check that a
+\item \textbf{Theta Solver's own \code{.theta} format} may change freely until the first public release; tests check that a
   file written by the current build round-trips.
 \item \textbf{Stacks} are entered before blinds and antes are posted; antes come out of the stack.
 \end{itemize}
@@ -289,7 +289,7 @@ Golden tests & every API operation (fixture inputs to normalised JSON), every CL
 \code{scripts/check-arch.sh} & dependency direction; one home for each foundation concept; no solver code in the API; \code{unsafe} only in named modules, each block with a safety note and its tests run under Miri where Miri can; files above 3,000 lines (with documented exceptions); strict mode fails the merge \\
 \code{scripts/bench.sh} & the benchmark suite (postflop, reports, Play, saves, preflop tables, FGS, ICM, Monte Carlo, concurrent runs) with answer fingerprints; \code{compare} exact or within the contract's tolerances; \code{ab} runs base and new alternately under one lock \\
 \code{scripts/soak.sh} & memory of one long-running process over hundreds of solves, reports and Play hands \\
-theta-check & theta's postflop answers against postflop-solver on fixed spots \\
+theta-check & Theta Solver's postflop answers against postflop-solver on fixed spots \\
 \code{scripts/integrate.sh} & one merge command: merge, full test suite, doctests, a stale-build check, theta-check, the docs check, the architecture check, push \\
 \code{scripts/check-docs.sh} & every operation and command is documented \\
 \bottomrule
