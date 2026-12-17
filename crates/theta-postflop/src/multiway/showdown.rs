@@ -50,13 +50,22 @@ pub struct Terminal<'a> {
     pub order: Option<&'a [Vec<u32>]>,
 }
 
-/// Per-thread buffers of `two_way` (no allocation per terminal).
+/// Per-thread buffers of `two_way`, `heads_up` and `sweep_u` (no allocation per terminal); one struct for the three
+/// since refactor phase 6 (they were `Scratch` and `SweepScratch`, with the same reach vectors twice). Each caller
+/// takes it from `SCRATCH`, leaves `rj` / `rk` / `wt` zero again where it wrote them and puts it back; the dead rows
+/// are reset (`len`) by whoever fills them.
 struct Scratch {
+    /// Reach by combo of the first and second opponent (`two_way`: the live one `l` and the dead one `d`).
     rj: Vec<f64>,
     rk: Vec<f64>,
+    /// Live hands (indices) in strength order: the opponents' and the traverser's.
     tj: Vec<u32>,
+    tk: Vec<u32>,
     ti: Vec<u32>,
-    dead: Box<DeadRows>,
+    /// Hands by card: `sweep_u`'s j and k; `two_way`'s dead opponent is `jrow`.
+    jrow: Box<DeadRows>,
+    krow: Box<DeadRows>,
+    /// `two_way`: per entry of `jrow`, the live opponent's reach and strength of the same combo.
     same: Box<SameCombo>,
     /// `two_way`: per live hand (by combo) its reach times the dead player's mass touching it.
     wt: Vec<f64>,
@@ -68,8 +77,10 @@ impl Scratch {
             rj: vec![0.0; 1326],
             rk: vec![0.0; 1326],
             tj: vec![],
+            tk: vec![],
             ti: vec![],
-            dead: DeadRows::new(),
+            jrow: DeadRows::new(),
+            krow: DeadRows::new(),
             same: Box::new(SameCombo { r: [[0.0; 52]; 52], s: [[0; 52]; 52] }),
             wt: vec![0.0; 1326],
         }
@@ -95,27 +106,6 @@ impl DeadRows {
 struct SameCombo {
     r: [[f32; 52]; 52],
     s: [[u16; 52]; 52],
-}
-
-/// Per-thread buffers of `sweep_u`.
-struct SweepScratch {
-    rj: Vec<f64>,
-    rk: Vec<f64>,
-    tj: Vec<u32>,
-    tk: Vec<u32>,
-    ti: Vec<u32>,
-    jrow: Box<DeadRows>,
-    krow: Box<DeadRows>,
-}
-
-impl SweepScratch {
-    fn new() -> SweepScratch {
-        SweepScratch { rj: vec![0.0; 1326], rk: vec![0.0; 1326], tj: vec![], tk: vec![], ti: vec![], jrow: DeadRows::new(), krow: DeadRows::new() }
-    }
-}
-
-thread_local! {
-    static SWEEP: std::cell::RefCell<Option<Box<SweepScratch>>> = const { std::cell::RefCell::new(None) };
 }
 
 /// `semi` and `folded_showdown`: one merged sweep of the two opponents j and k in strength order. For
@@ -587,7 +577,7 @@ impl Terminal<'_> {
         let cc = combo_cards_table();
         let ct = combo_table();
         let mut scratch = SCRATCH.with(|t| t.borrow_mut().take()).unwrap_or_else(|| Box::new(Scratch::new()));
-        let Scratch { rj: rl, rk: rd, tj: tl, ti, dead, same, wt, .. } = &mut *scratch;
+        let Scratch { rj: rl, rk: rd, tj: tl, ti, jrow: dead, same, wt, .. } = &mut *scratch;
         // d: reach by combo, mass per card.
         let mut ad = [0f64; 53];
         for (&c, &r) in self.hands[d].iter().zip(self.reach[d]) {
@@ -739,8 +729,8 @@ impl Terminal<'_> {
         let opp = self.opponents();
         let w = self.weights(&opp);
         let j = opp[0];
-        let mut scratch = SWEEP.with(|t| t.borrow_mut().take()).unwrap_or_else(|| Box::new(SweepScratch::new()));
-        let SweepScratch { rj, tj, ti, .. } = &mut *scratch;
+        let mut scratch = SCRATCH.with(|t| t.borrow_mut().take()).unwrap_or_else(|| Box::new(Scratch::new()));
+        let Scratch { rj, tj, ti, .. } = &mut *scratch;
         for (&c, &r) in self.hands[j].iter().zip(self.reach[j]) {
             rj[c as usize] = r as f64;
         }
@@ -802,7 +792,7 @@ impl Terminal<'_> {
         for &c in self.hands[j].iter() {
             scratch.rj[c as usize] = 0.0;
         }
-        SWEEP.with(|t| *t.borrow_mut() = Some(scratch));
+        SCRATCH.with(|t| *t.borrow_mut() = Some(scratch));
     }
 
     /// `sum_{a,c} U[a][c] mass(b in a, c in c)` for every traverser hand h (`emit(hand, value)`): b and c
@@ -824,8 +814,8 @@ impl Terminal<'_> {
     fn sweep_u(&self, j: usize, k: usize, u: &[[f64; 3]; 3], mut emit: impl FnMut(usize, f64)) {
         let cc = combo_cards_table();
         let ct = combo_table();
-        let mut scratch = SWEEP.with(|t| t.borrow_mut().take()).unwrap_or_else(|| Box::new(SweepScratch::new()));
-        let SweepScratch { rj, rk, tj, tk, ti, jrow, krow } = &mut *scratch;
+        let mut scratch = SCRATCH.with(|t| t.borrow_mut().take()).unwrap_or_else(|| Box::new(Scratch::new()));
+        let Scratch { rj, rk, tj, tk, ti, jrow, krow, .. } = &mut *scratch;
         let st = |c: usize| self.strength[c];
         let sorted = |p: usize, v: &mut Vec<u32>| {
             v.clear();
@@ -1000,7 +990,7 @@ impl Terminal<'_> {
         for &c in self.hands[k].iter() {
             scratch.rk[c as usize] = 0.0;
         }
-        SWEEP.with(|t| *t.borrow_mut() = Some(scratch));
+        SCRATCH.with(|t| *t.borrow_mut() = Some(scratch));
     }
 
     /// Any payoff, three players: O(n_i * n_j) with prefix tables for the third player.
