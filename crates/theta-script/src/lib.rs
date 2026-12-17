@@ -66,29 +66,8 @@ pub const MEMORY_LIMIT: usize = 256 << 20;
 
 const PRELUDE: &str = include_str!("prelude.js");
 
-/// A position that owns its copy of the hand setup, so that a context object
-/// a script keeps beyond its call still answers, as in HRC.
-struct Snapshot {
-    // Declared before the setup it borrows: dropped first.
-    pos: Position<'static>,
-    _setup: Rc<HandSetup>,
-}
-
-impl Snapshot {
-    fn new(setup: &Rc<HandSetup>, pos: &Position) -> Self {
-        let setup = Rc::clone(setup);
-        // SAFETY: the reference points into the Rc's allocation, which does
-        // not move, is never mutated (nothing calls `Rc::get_mut`) and lives
-        // as long as this struct holds its clone. `pos()` only lends the
-        // position for the lifetime of `&self`, so the 'static never escapes.
-        let erased: &'static HandSetup = unsafe { &*Rc::as_ptr(&setup) };
-        Snapshot { pos: pos.with_setup(erased), _setup: setup }
-    }
-
-    fn pos(&self) -> &Position<'_> {
-        &self.pos
-    }
-}
+mod snapshot;
+use snapshot::Snapshot;
 
 /// Appends settings to a script: one `NAME = <json>;` line each, after the
 /// script text, so they overwrite its defaults. HRC builds the same lines
