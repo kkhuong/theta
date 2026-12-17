@@ -23,6 +23,7 @@
 //!
 //! Not ported: ICU's character-set detection ([`decode`]).
 
+pub mod ending;
 pub mod jdate;
 pub mod jregex;
 pub mod jtext;

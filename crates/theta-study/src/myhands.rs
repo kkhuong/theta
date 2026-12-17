@@ -19,6 +19,15 @@
 //!   EVs and losses are prize money; `loss_bb` is the loss in big blinds at the pot's prize value
 //!   per chip (`pot_value / pot`), and `loss` / `ev_loss` the prize amounts.
 //!
+//! - WHY at each graded postflop decision but a fold (`why`, on by default; GTOpen 1.49.0's idea): the hand's
+//!   solve explains the hero's bet or raise, or after a check or call the bet the solve makes most there
+//!   (`postflop_why` for the hero's combo, in bb).
+//! - A hand read twice (same site and number) is kept once (GTOpen 1.46.0's idea); `duplicates` counts the copies.
+//! - Each replay ends with how the hand ended (`end`, GTOpen 1.48.0's idea; the text is read by
+//!   `theta_history::ending`), and each postflop decision carries the hand's own sizes for Open in Postflop
+//!   (`open.sizes`, GTOpen 1.47.0's idea). Ideas from GTOpen (github.com/MatthewPDingle/GTOpen, Apache-2.0,
+//!   commits 68f96874f, 204b6ce5a, 08da2c338, d48bed2f9, ba1d116a6); theta's own code (results/gtopen3_2026-12-17).
+//!
 //! The result: every graded decision, the mistakes worst first with their bb cost, leaks grouped
 //! by street, spot and hand class, the hero's stats beside the solve's on the same decisions
 //! (VPIP, PFR, 3-bet, c-bet, fold to a c-bet, ...), the loss by day, and each hand's replay data.
@@ -54,6 +63,8 @@ struct Args {
     threads: Option<u64>,
     #[serde(default)]
     postflop_icm: Option<bool>,
+    #[serde(default)]
+    why: Option<bool>,
 }
 
 pub fn schema() -> Value {
@@ -70,6 +81,7 @@ pub fn schema() -> Value {
             "max_iterations": {"type": "integer", "default": 200, "description": "Postflop solves: iterations at most (the time budget)."},
             "ranges": {"type": "object", "description": "Assumed flop ranges, top shares of hands (0..1) by role: open_early, open_middle, open_late, open_sb, call_open, defend_bb, three_bet, call_three_bet, four_bet, limp; or a range text for any of them. Defaults: 0.15, 0.22, 0.42, 0.40, 0.14, 0.40, 0.08, 0.14, 0.03, 0.35."},
             "threads": {"type": "integer"},
+            "why": {"type": "boolean", "default": true, "description": "At each graded postflop decision but a fold, explain the bet (postflop_why on the hand's solve, for the hero's own combo): what the bet or raise gains over the check or call (value, bluff, equity denial, draw) and what it costs (pays, bloat, raised, lost), in bb, with the kinds of hand each part comes from. The hero's bet or raise is explained; after a check or call, the bet or raise the solve makes most there. Adds about one best-response walk per decision."},
             "postflop_icm": {"type": "boolean", "description": "Tournament hands: grade the postflop decisions under ICM too. Default: true when payouts (two prizes or more) are given, else false (true without payouts is refused); false grades postflop in chip EV. Each flop is solved with the payouts and the hand's stacks (the two players' chips behind, everyone else's stack at the table), so a mistake costs prize money: loss in prize units, and loss_bb its big-blind equivalent at what the pot's chips are worth in prizes (pot_value / pot)."},
         }
     })
@@ -221,11 +233,14 @@ fn preflop(h: &Value) -> Preflop {
 pub fn run(args: &Value) -> Result<Output, String> {
     let a: Args = crate::parse(args)?;
     let text = theta_history::view::source(a.text.clone(), a.path.as_deref())?;
-    let imported = crate::host::call("import_hands", &json!({"text": text}))?.json;
-    let hands: Vec<Value> = imported["hands"].as_array().cloned().unwrap_or_default();
+    let imported = crate::host::call("import_hands", &json!({"text": text, "include_text": true}))?.json;
+    let mut hands: Vec<Value> = imported["hands"].as_array().cloned().unwrap_or_default();
     if hands.is_empty() {
         return Err("no hand could be read from the text (import_hands reads most sites)".into());
     }
+    // A hand read twice (the same file dropped twice, or a newer export of the same tables) is kept once
+    // (after GTOpen 1.46.0): the first copy stays, so no flop is solved twice.
+    let duplicates = dedupe(&mut hands);
     // Preflop push/fold decisions (review_hands), chip EV unless payouts.
     let icm = a.payouts.as_ref().is_some_and(|p| p.len() > 1);
     if a.postflop_icm == Some(true) && !icm {
@@ -239,6 +254,9 @@ pub fn run(args: &Value) -> Result<Output, String> {
     let reviewed: Vec<Value> = review["hands"].as_array().cloned().unwrap_or_default();
     let mut decisions: Vec<Value> = Vec::new();
     let mut notes: Vec<String> = Vec::new();
+    if duplicates > 0 {
+        notes.push(format!("{duplicates} hand{} read more than once, each kept once", if duplicates == 1 { " was" } else { "s were" }));
+    }
     // Stats: hero's count and the solve's on the same graded decisions.
     let mut stats: BTreeMap<&str, (f64, f64)> = BTreeMap::new(); // name -> (hits, chances)
     let mut solve_stats: BTreeMap<&str, (f64, f64)> = BTreeMap::new();
@@ -311,10 +329,11 @@ pub fn run(args: &Value) -> Result<Output, String> {
             }
         }
         let loss: f64 = hand_decisions.iter().filter_map(|d| d["loss_bb"].as_f64()).sum();
+        let positions: Vec<&str> = (0..n).map(|i| position_name(i, n)).collect();
         replays.push(json!({"hand": id, "date": date, "cards": cards, "class": class, "position": position_name(hero, n),
-                            "players": h["players"], "hero": hero, "actions": h["actions"], "board": h["board"],
+                            "players": h["players"], "positions": positions, "hero": hero, "actions": h["actions"], "board": h["board"],
                             "big_blind": bb, "small_blind": h["small_blind"], "ante": h["ante"], "loss_bb": r3(loss),
-                            "decisions": hand_decisions.len()}));
+                            "decisions": hand_decisions.len(), "end": ending(h)}));
         decisions.extend(hand_decisions);
     }
     // Mistakes, worst first.
@@ -385,7 +404,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
         text.push_str(&format!("  {:<14} you {:>5.1}%  solve {}\n", s["stat"].as_str().unwrap_or(""), s["you"].as_f64().unwrap_or(0.0) * 100.0, s["solve"].as_f64().map(|x| format!("{:.1}%", x * 100.0)).unwrap_or("-".into())));
     }
     Ok(Output {
-        json: json!({"hands": hands.len(), "graded": decisions.len(), "postflop_solved": postflop_done, "loss_bb": r3(total_loss),
+        json: json!({"hands": hands.len(), "duplicates": duplicates, "graded": decisions.len(), "postflop_solved": postflop_done, "loss_bb": r3(total_loss),
                      "loss_per_100": r3(total_loss / hands.len() as f64 * 100.0), "decisions": decisions, "mistakes": mistakes,
                      "leaks": leaks, "stats": stat_rows, "trend": trend, "replays": replays, "notes": notes,
                      "ranges_note": "postflop ranges are assumed from the preflop line (ranges argument), not solved"}),
@@ -491,6 +510,8 @@ fn postflop_review(
     let close = || {
         let _ = crate::host::call("postflop_close", &json!({"handle": handle}));
     };
+    // The sizes the hand was played with, for "Open in Postflop" (its bet sizing: these and the common ones).
+    let sizes = hand_sizes(h, pot);
     let mut out = Vec::new();
     let mut path = "r:0".to_string();
     let mut street = 1;
@@ -583,8 +604,14 @@ fn postflop_review(
                             "verdict": g.verdict, "frequency": r3(freqs.get(i).copied().unwrap_or(0.0)),
                             "ev_loss_bb": r3(g.ev_loss / rate / bb), "loss_bb": r3(g.counted_loss / rate / bb), "units": "bb",
                             "mix": actions.iter().enumerate().map(|(j, x)| json!({"label": x["label"], "frequency": r3(freqs.get(j).copied().unwrap_or(0.0)), "ev": if icm { r6(evs[j]) } else { r3(evs[j]) }})).collect::<Vec<_>>(),
-                            "open": {"spot": spot, "line": path},
+                            "open": {"spot": spot, "line": path, "sizes": sizes},
                         });
+                        if a.why != Some(false) && kind != "fold" {
+                            let target = actions[i]["to"].is_number().then(|| actions[i]["token"].clone());
+                            if let Some(w) = why_for(&handle, &path, target, &hero_cards, rate * bb) {
+                                d["why"] = w;
+                            }
+                        }
                         if icm {
                             // Prize money, and loss_bb as its big blinds at this pot's prize value per chip.
                             d["units"] = json!("prizes");
@@ -626,5 +653,264 @@ fn short(a: &Value) -> String {
     match a["action"].as_str().unwrap_or("") {
         "bet" | "raise" => format!("{} {}", a["action"].as_str().unwrap_or(""), a["amount"].as_f64().map(|x| format!("{x:.1}")).unwrap_or_default()),
         x => x.to_string(),
+    }
+}
+
+/// Keeps the first copy of each hand (by site and hand number); returns how many copies were dropped. Hands
+/// without a number are all kept.
+fn dedupe(hands: &mut Vec<Value>) -> usize {
+    let before = hands.len();
+    let mut seen = std::collections::HashSet::new();
+    hands.retain(|h| match h["id"].as_str() {
+        Some(id) if !id.is_empty() => seen.insert(format!("{}|{id}", h["site"].as_str().unwrap_or(""))),
+        _ => true,
+    });
+    before - hands.len()
+}
+
+/// Chips each player put in over the whole hand (antes, blinds, every street; before anything came back), and
+/// who folded.
+fn put_in(h: &Value) -> (Vec<f64>, Vec<bool>) {
+    let n = h["players"].as_array().map_or(0, |p| p.len());
+    let ante = h["ante"].as_f64().unwrap_or(0.0);
+    let stack = |i: usize| h["players"][i]["stack"].as_f64().unwrap_or(0.0);
+    let mut total: Vec<f64> = (0..n).map(|i| ante.min(stack(i))).collect();
+    let mut street = vec![0.0; n];
+    if n >= 2 {
+        if !h["skip_sb"].as_bool().unwrap_or(false) {
+            street[n - 2] = h["small_blind"].as_f64().unwrap_or(0.0);
+        }
+        street[n - 1] = h["big_blind"].as_f64().unwrap_or(0.0);
+    }
+    let mut folded = vec![false; n];
+    let mut at = 0;
+    for act in h["actions"].as_array().into_iter().flatten() {
+        let st = act["street"].as_u64().unwrap_or(0);
+        if st != at {
+            for i in 0..n {
+                total[i] += street[i];
+                street[i] = 0.0;
+            }
+            at = st;
+        }
+        let i = act["player"].as_u64().unwrap_or(0) as usize;
+        if i >= n {
+            continue;
+        }
+        let amount = act["amount"].as_f64().unwrap_or(0.0);
+        match act["action"].as_str().unwrap_or("") {
+            "fold" => folded[i] = true,
+            "call" => street[i] += amount,
+            "raise" | "bet" => street[i] = amount,
+            _ => {}
+        }
+    }
+    for i in 0..n {
+        total[i] += street[i];
+    }
+    (total, folded)
+}
+
+/// How the hand ended, for the replay's last step (after GTOpen 1.48.0; theta's own reading,
+/// `theta_history::ending`): `how` (showdown or fold), the pot, what each player took (`won`, null when the text
+/// does not say and a showdown decided it), what came back uncalled, the cards turned over and the site's words for
+/// them, the hero's net in chips, and `rake`: the pot less what was paid out, only where it can be rake (more
+/// than nothing, at most 15 % of the pot or 1 bb); a larger gap is `unexplained`. Chips as the hand's.
+fn ending(h: &Value) -> Value {
+    let n = h["players"].as_array().map_or(0, |p| p.len());
+    let bb = h["big_blind"].as_f64().unwrap_or(1.0).max(1e-9);
+    let (total, folded) = put_in(h);
+    let names: Vec<&str> = (0..n).map(|i| h["players"][i]["name"].as_str().unwrap_or("")).collect();
+    let said = theta_history::ending::Ending::read_text(h["text"].as_str().unwrap_or(""), &names);
+    let live: Vec<bool> = folded.iter().map(|f| !f).collect();
+    let in_hand = live.iter().filter(|x| **x).count();
+    // The part of the largest bet nobody matched goes back (the text's own number where it gives one).
+    let returned: Vec<f64> = match &said {
+        Some(e) if e.returned.iter().any(|x| *x > 0.0) => e.returned.clone(),
+        _ => {
+            let mut sorted = total.clone();
+            sorted.sort_by(|x, y| y.total_cmp(x));
+            let cap = sorted.get(1).copied().unwrap_or(0.0);
+            total.iter().map(|x| (x - cap).max(0.0)).collect()
+        }
+    };
+    let pot: f64 = total.iter().sum::<f64>() - returned.iter().sum::<f64>();
+    let paid = said.as_ref().is_some_and(|e| e.won.iter().any(|x| *x > 0.0));
+    let showdown = in_hand >= 2 || said.as_ref().is_some_and(|e| e.showdown);
+    let won: Option<Vec<f64>> = if paid {
+        said.as_ref().map(|e| e.won.clone())
+    } else if in_hand == 1 {
+        Some(live.iter().map(|&l| if l { pot } else { 0.0 }).collect())
+    } else {
+        None
+    };
+    let (mut rake, mut unexplained) = (Value::Null, Value::Null);
+    if paid {
+        let gap = pot - won.as_ref().map_or(0.0, |w| w.iter().sum());
+        if gap > 0.005 * bb && gap <= (0.15 * pot).max(bb) {
+            rake = r3(gap);
+        } else if gap.abs() > 0.005 * bb {
+            unexplained = r3(gap);
+        }
+    }
+    let hero = h["hero"].as_u64().map(|x| x as usize);
+    let net = match (&won, hero) {
+        (Some(w), Some(p)) if p < n => r3(w[p] + returned[p] - total[p]),
+        _ => Value::Null,
+    };
+    let shown: Vec<Value> = (0..n).map(|i| said.as_ref().and_then(|e| e.shown[i].clone()).map_or(Value::Null, Value::from)).collect();
+    let rank: Vec<Value> = (0..n).map(|i| said.as_ref().and_then(|e| e.rank[i].clone()).map_or(Value::Null, Value::from)).collect();
+    json!({
+        "how": if showdown { "showdown" } else { "fold" },
+        "pot": r3(pot), "put_in": total.iter().map(|x| r3(*x)).collect::<Vec<_>>(),
+        "returned": returned.iter().map(|x| r3(*x)).collect::<Vec<_>>(),
+        "won": won.map(|w| w.iter().map(|x| r3(*x)).collect::<Vec<_>>()),
+        "live": live, "shown": shown, "rank": rank, "hero_net": net, "rake": rake, "unexplained": unexplained,
+        "from_text": paid,
+    })
+}
+
+/// The bet and raise sizes of the hand after the flop, by street, as postflop_solve's bets take them: a bet in %
+/// of the pot, a raise in % of the pot after calling, an all-in as "a" (after GTOpen 1.47.0's Open in Browse).
+fn hand_sizes(h: &Value, flop_pot: f64) -> Value {
+    let mut out = Map::new();
+    let mut pot = flop_pot;
+    let mut street: BTreeMap<usize, f64> = BTreeMap::new();
+    let mut at = 1;
+    let add = |st: usize, kind: &str, v: Value, out: &mut Map<String, Value>| {
+        let e = out.entry(STREETS[(st - 1).min(2)]).or_insert_with(|| json!({"bet": [], "raise": []}));
+        let list = e[kind].as_array_mut().expect("list");
+        if !list.contains(&v) {
+            list.push(v);
+        }
+    };
+    for act in h["actions"].as_array().into_iter().flatten().filter(|x| x["street"].as_u64().unwrap_or(0) >= 1) {
+        let st = act["street"].as_u64().unwrap_or(1) as usize;
+        if st != at {
+            street.clear();
+            at = st;
+        }
+        let p = act["player"].as_u64().unwrap_or(0) as usize;
+        let amount = act["amount"].as_f64().unwrap_or(0.0);
+        let mine = street.get(&p).copied().unwrap_or(0.0);
+        let top = street.values().copied().fold(0.0, f64::max);
+        match act["action"].as_str().unwrap_or("") {
+            "call" => {
+                pot += amount;
+                *street.entry(p).or_default() += amount;
+            }
+            "raise" | "bet" => {
+                let all_in = act["all_in"].as_bool().unwrap_or(false);
+                let (kind, pct) = if top <= 0.0 {
+                    ("bet", amount / pot.max(1e-9) * 100.0)
+                } else {
+                    ("raise", (amount - top) / (pot + top - mine).max(1e-9) * 100.0)
+                };
+                let v = if all_in { json!("a") } else { json!(pct.round().max(1.0)) };
+                add(st, kind, v, &mut out);
+                pot += amount - mine;
+                street.insert(p, amount);
+            }
+            _ => {}
+        }
+    }
+    Value::Object(out)
+}
+
+/// WHY at a graded decision (postflop_why on the hand's solve, for the hero's own combo; after GTOpen 1.49.0):
+/// the bet or raise `target` (default: the one the range uses most) against the check or call, its gain split
+/// into parts, in bb (`per_bb`: the EV units of one big blind). None where the spot has no bet to explain or the
+/// hero's combo is not in the split.
+fn why_for(handle: &str, path: &str, target: Option<Value>, hero_cards: &str, per_bb: f64) -> Option<Value> {
+    let mut args = json!({"handle": handle, "line": path, "hands": true, "aside": false});
+    if let Some(t) = target.filter(|t| t.as_str().is_some_and(|s| !s.is_empty())) {
+        args["target"] = t;
+    }
+    let w = crate::host::call("postflop_why", &args).ok()?.json;
+    let row = w["hands"].as_array()?.iter().find(|x| same_combo(x["hand"].as_str().unwrap_or(""), hero_cards))?.clone();
+    let bb = |x: &Value| r3(x.as_f64().unwrap_or(0.0) / per_bb);
+    let parts: Map<String, Value> = row["parts"].as_object()?.iter().map(|(k, v)| (k.clone(), bb(v))).collect();
+    let who: Map<String, Value> = row["who"]
+        .as_object()
+        .map(|m| {
+            m.iter()
+                .map(|(k, list)| (k.clone(), json!(list.as_array().into_iter().flatten().filter(|o| (o["amount"].as_f64().unwrap_or(0.0) / per_bb).abs() >= 5e-4).map(|o| json!({"kind": o["kind"], "amount": bb(&o["amount"])})).collect::<Vec<_>>())))
+                .collect()
+        })
+        .unwrap_or_default();
+    Some(json!({
+        "target": w["target"]["label"], "base": w["base"]["label"],
+        "solved": w["target"]["solved"].as_bool().unwrap_or(true) && w["base"]["solved"].as_bool().unwrap_or(true),
+        "gain_bb": bb(&row["gain"]), "kind": row["kind"], "bet": row["bet"], "frequency": row["frequency"],
+        "parts": parts, "who": who, "notes": w["notes"], "units": "bb",
+    }))
+}
+
+/// "AhKd" and "KdAh" are one combo.
+fn same_combo(a: &str, b: &str) -> bool {
+    a == b || (a.len() == 4 && b.len() == 4 && a[..2] == b[2..] && a[2..] == b[..2])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The first fixture hand of the golden tests (crates/theta-api/tests/data/my_hands.txt) as import_hands
+    /// gives it: antes 25, blinds 100/200, CO opens to 500, the hero (BB) calls; flop 400 called, turn checked,
+    /// the hero bets 1500 on the river and is not called.
+    fn hand() -> Value {
+        let players: Vec<Value> = ["alpha", "bravo", "charlie", "delta", "echo", "Hero"].iter().map(|n| json!({"name": n, "stack": 8000.0})).collect();
+        json!({
+            "site": "pokerstars", "id": "1", "players": players, "hero": 5, "big_blind": 200.0, "small_blind": 100.0, "ante": 25.0,
+            "actions": [
+                {"street": 0, "player": 0, "action": "fold"}, {"street": 0, "player": 1, "action": "fold"},
+                {"street": 0, "player": 2, "action": "raise", "amount": 500.0, "all_in": false},
+                {"street": 0, "player": 3, "action": "fold"}, {"street": 0, "player": 4, "action": "fold"},
+                {"street": 0, "player": 5, "action": "call", "amount": 300.0, "all_in": false},
+                {"street": 1, "player": 5, "action": "check"}, {"street": 1, "player": 2, "action": "raise", "amount": 400.0, "all_in": false},
+                {"street": 1, "player": 5, "action": "call", "amount": 400.0, "all_in": false},
+                {"street": 2, "player": 5, "action": "check"}, {"street": 2, "player": 2, "action": "check"},
+                {"street": 3, "player": 5, "action": "raise", "amount": 1500.0, "all_in": false}, {"street": 3, "player": 2, "action": "fold"},
+            ],
+            "text": "Hero: bets 1500\ncharlie: folds\nUncalled bet (1500) returned to Hero\nHero collected 2000 from pot\n*** SUMMARY ***\n",
+        })
+    }
+
+    #[test]
+    fn the_ending_pays_the_pot_and_calls_a_small_gap_rake() {
+        let e = ending(&hand());
+        assert_eq!(e["how"], "fold");
+        assert_eq!(e["pot"], json!(2050.0));
+        // 50 of 2050 not paid out: within what rake can be.
+        assert_eq!(e["rake"], json!(50.0));
+        assert_eq!(e["hero_net"], json!(2000.0 + 1500.0 - 2425.0));
+        // Half the pot missing is not rake.
+        let mut h = hand();
+        h["text"] = json!("Hero collected 1000 from pot\n");
+        let e = ending(&h);
+        assert_eq!(e["rake"], Value::Null);
+        assert_eq!(e["unexplained"], json!(1050.0));
+        // Nothing in the text: the one player left takes the pot, the rake is unknown.
+        h["text"] = json!("");
+        let e = ending(&h);
+        assert_eq!(e["won"][5], json!(2050.0));
+        assert_eq!(e["from_text"], false);
+        assert_eq!(e["rake"], Value::Null);
+    }
+
+    #[test]
+    fn the_sizes_are_in_percent_of_the_pot() {
+        // Flop pot 1250: a 400 bet is 32 %; the river pot 2050: 1500 is 73 %.
+        let s = hand_sizes(&hand(), 1250.0);
+        assert_eq!(s["flop"]["bet"], json!([32.0]));
+        assert_eq!(s["river"]["bet"], json!([73.0]));
+        assert!(s.get("turn").is_none());
+    }
+
+    #[test]
+    fn a_hand_read_twice_is_kept_once() {
+        let mut v = vec![hand(), hand(), json!({"site": "gg", "id": "1"}), json!({"id": null}), json!({"id": null})];
+        assert_eq!(dedupe(&mut v), 1);
+        assert_eq!(v.len(), 4);
     }
 }

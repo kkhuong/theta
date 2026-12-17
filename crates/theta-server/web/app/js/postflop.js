@@ -1233,7 +1233,7 @@ function drawMini(canvas, w) {
 }
 
 /** The tree's memory without building it: postflop_solve with a tiny memory_mb says what it needs. */
-async function treeMemory(args) {
+export async function treeMemory(args) {
   let mb = null;
   try {
     // A tree under the limit's rounding is built (tiny): read its size and free it.

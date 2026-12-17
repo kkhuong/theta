@@ -116,6 +116,8 @@ input[type="range"] { accent-color: var(--accent); }
   cursor: pointer;
   white-space: nowrap;
   font-weight: 500;
+  /* A button keeps the app's text colour wherever it sits (not the browser's button colour; GTOpen 1.48.6). */
+  color: var(--text);
 }
 .btn:hover { background: var(--surface-2); }
 .btn:active { background: var(--surface-3); }
@@ -299,6 +301,13 @@ input[type="range"] { accent-color: var(--accent); }
 .cb-bar { display: flex; height: 6px; border-radius: 1px; overflow: hidden; background: var(--rv-empty); }
 .cb-v { color: var(--text-3); min-width: 30px; }
 .cb-e { color: var(--text-2); min-width: 36px; }
+/* The tip on a colour block of a combo card, laid out like the app's other tips (GTOpen 1.48.5). */
+.cb-tip { position: fixed; z-index: 50; min-width: 150px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r); box-shadow: var(--shadow); padding: 6px 8px; font-size: var(--fs-s); pointer-events: none; display: flex; flex-direction: column; gap: 3px; }
+.cb-tip .cb-tip-h { display: flex; align-items: center; gap: 6px; }
+.cb-tip .sw { width: 10px; height: 10px; border-radius: 2px; }
+.cb-tip table { border-collapse: collapse; }
+.cb-tip td { padding: 0 8px 0 0; }
+.cb-tip td.num { text-align: right; font-variant-numeric: tabular-nums; }
 .cards { display: inline-flex; gap: 1px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .cd { display: inline-flex; align-items: baseline; }
 .cd-s { font-size: 0.85em; margin-left: 0.5px; }
@@ -647,6 +656,36 @@ input[type="range"] { accent-color: var(--accent); }
 .mh-acts li.mh-now { background: var(--accent-weak); border-radius: 2px; }
 .mh-grade { padding: 6px 0; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 3px; }
 .mh-grade.bad b { color: var(--danger); }
+/* The opened hand's rows: an outline all the way round (GTOpen 1.48.3). */
+.tbl tr.mh-open > td { background: var(--accent-weak); }
+.tbl tr.mh-open { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* What the hero played, in the action colours (actions.js) darkened for text on white (GTOpen 1.48.4). */
+.mh-act { font-weight: 500; }
+.mh-act-fold { color: #3f7fa6; }
+.mh-act-call { color: #3d8146; }
+.mh-act-raise { color: #a8483b; }
+.mh-act-allin { color: #6616bb; }
+/* Replay seats: players still in the hand stand out, folded seats fade (GTOpen 1.47.2). */
+.mh-seats { display: grid; grid-template-columns: 1fr; gap: 2px; margin: var(--s2) 0; }
+.mh-seat { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto auto; align-items: center; gap: var(--s2); padding: 2px 6px; border: 1px solid var(--line); border-radius: var(--r); font-size: var(--fs-s); background: var(--surface); }
+.mh-seat.live { border-color: var(--accent); background: var(--accent-weak); }
+.mh-seat.out { opacity: 0.4; background: var(--surface-2); }
+.mh-seat.hero .mh-name { font-weight: 600; }
+.mh-pos { color: var(--text-3); font-size: var(--fs-xs); }
+.mh-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mh-back { display: inline-block; width: 22px; height: 14px; border-radius: 2px; background: repeating-linear-gradient(45deg, #2459c9 0 3px, #4f79b8 3px 6px); vertical-align: middle; }
+/* The replay's last step: how the hand ended (GTOpen 1.48.0). */
+.mh-end { margin: var(--s2) 0; padding: 6px 8px; border: 1px solid var(--line-strong); border-radius: var(--r); background: var(--surface-2); display: flex; flex-direction: column; gap: 3px; font-size: var(--fs-s); }
+.mh-net { font-weight: 600; }
+.mh-net.up { color: var(--ok); }
+.mh-net.down { color: var(--danger); }
+/* WHY at a postflop decision (GTOpen 1.49.0). */
+.mh-why summary { cursor: pointer; font-size: var(--fs-s); }
+.mh-why-rows { display: grid; grid-template-columns: 10px auto auto minmax(0, 1fr); gap: 2px 6px; align-items: center; margin: 3px 0 0 4px; }
+.mh-why-row { display: contents; }
+.mh-why-row .sw { width: 10px; height: 10px; border-radius: 2px; }
+.mh-why-row .sw.cost { background: var(--text-3); }
+.mh-why-row .faint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .play-tbar { align-self: stretch; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); padding-bottom: var(--s2); border-bottom: 1px solid var(--line); font-size: var(--fs-s); }
 .play-tourney { display: flex; flex-direction: column; gap: var(--s3); }
 .play-lv { border-collapse: collapse; font-size: var(--fs-s); }
