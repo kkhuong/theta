@@ -491,7 +491,7 @@ impl Engine {
     /// The WHY split at `path` (theta-postflop `why`): `groups` labels the opponent's hands in
     /// Pio's 1326 order. Returns the view (per hand of the acting player, the game's order) and
     /// each of those hands' 1326 index.
-    pub fn why(&self, path: &str, base: Option<usize>, target: Option<usize>, groups: &[u16], threads: usize) -> Result<(tp::solver::why::WhyView, Vec<usize>), String> {
+    pub fn why(&self, path: &str, base: Option<usize>, target: Option<usize>, groups: &[u16], threads: usize) -> Result<(tp::solver::why::WhySplit, Vec<usize>), String> {
         let threads = theta_preflop::resources::resolve_threads_for(theta_preflop::tuning::Workload::Postflop, threads);
         let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?;
         self.game(|g| {

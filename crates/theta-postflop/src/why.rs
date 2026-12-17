@@ -62,7 +62,7 @@ enum Reply {
 
 /// The split at one decision, per hand of the acting player in this game's hand order.
 #[derive(Clone, Debug, Default)]
-pub struct WhyView {
+pub struct WhySplit {
     pub player: usize,
     pub base: usize,
     pub target: usize,
@@ -84,7 +84,7 @@ pub struct WhyView {
     pub target_share: f64,
 }
 
-impl WhyView {
+impl WhySplit {
     pub fn base_solved(&self) -> bool {
         self.base_share >= PLAYED
     }
@@ -134,7 +134,7 @@ impl Game {
     /// The split of the gain of action `target` over action `base` at the decision `path`
     /// (defaults: the first check or call; the bet or raise the range uses most). `groups`
     /// labels every opponent hand (this game's order) for `who`.
-    pub fn why(&self, path: &str, base: Option<usize>, target: Option<usize>, groups: &[u16]) -> Result<WhyView, String> {
+    pub fn why(&self, path: &str, base: Option<usize>, target: Option<usize>, groups: &[u16]) -> Result<WhySplit, String> {
         self.why_with(path, base, target, groups, true)
     }
 
@@ -142,11 +142,11 @@ impl Game {
     /// The same numbers (test `why_walk_matches_the_piece_walks`); kept as the reference for the
     /// test and `examples/why_bench.rs`.
     #[doc(hidden)]
-    pub fn why_by_pieces(&self, path: &str, base: Option<usize>, target: Option<usize>, groups: &[u16]) -> Result<WhyView, String> {
+    pub fn why_by_pieces(&self, path: &str, base: Option<usize>, target: Option<usize>, groups: &[u16]) -> Result<WhySplit, String> {
         self.why_with(path, base, target, groups, false)
     }
 
-    fn why_with(&self, path: &str, base: Option<usize>, target: Option<usize>, groups: &[u16], batched: bool) -> Result<WhyView, String> {
+    fn why_with(&self, path: &str, base: Option<usize>, target: Option<usize>, groups: &[u16], batched: bool) -> Result<WhySplit, String> {
         let v = self.walk_path(path)?;
         let Node::Action(a) = v.node else {
             return Err("nobody acts here".into());
@@ -386,7 +386,7 @@ impl Game {
             }
         }
         let m = self.match_weights(p, &reach_o, &tree_board);
-        let mut view = WhyView {
+        let mut view = WhySplit {
             player: p,
             base,
             target,
