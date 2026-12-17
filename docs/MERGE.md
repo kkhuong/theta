@@ -29,7 +29,8 @@ hiros-rs's notes on Pio internals (`../hiros-rs/re/NOTES.md`) are a read-only re
 1. **Move in (done 2026-12-14).** Every pie and hiros crate copied into `crates/theta-*`, renamed, one workspace, no
    path dependencies on `../pie-rs` or `../hiros-rs`. All their tests run here.
    - pie-core → theta-core · pie-api/cli/server/library/save/script/data/update/desktop/tracker → theta-*
-   - hiros-core → theta-postflop · hiros-cli → theta-upi (binary `theta-upi`, Pio's UPI commands)
+   - hiros-core → theta-postflop · hiros-cli → theta-upi (binary `theta-upi`, Pio's UPI commands; the crate is
+     `theta-pio` since refactor phase 3, with the Pio code of the engine)
    - binary `pie` → `theta`
 2. **One set of primitives.** Both cores already number cards `rank * 4 + suit`. Merge into theta-core: one card /
    card-set type, one 7-card evaluator (pie's table lookup; hiros's category view on top; exhaustive equivalence test
@@ -49,9 +50,11 @@ hiros-rs's notes on Pio internals (`../hiros-rs/re/NOTES.md`) are a read-only re
      sums (and the 16-bit pair) are rows of one arena per tree (`theta_postflop::arena`), depth-first, allocated once
      from the exact node count; the GPU wraps the same arenas without a copy. The Pio compatibility layer (theta-upi,
      `.cfr`, the Pio walks) reads each decision's row through the same action-major slice, which is Pio's per-node
-     shape, so its output is byte-identical (golden test `crates/theta-upi/tests/golden.rs`). Still in the engine's
-     node type: the Pio walks' own per-decision state (`ActionNode::v4`, `v4_large`) and their code in solver.rs;
-     moving them into a Pio compatibility crate is the next refactor (Kevin, 2026-12-15).
+     shape, so its output is byte-identical (golden test now `crates/theta-pio/tests/golden.rs`).
+   - **Pio out of the engine (2026-12-16, refactor phase 3).** theta-upi is the crate `theta-pio` (program still
+     `theta-upi`) and holds the Pio walks, Pio's river order, node sizes, preflop tables and AVX emulation that were in
+     theta-postflop; the engine's node types have no Pio fields (Pio's per-decision state is kept beside the tree,
+     keyed by `ActionNode::id`). UPI output byte-identical (`results/refactor_phase3_pio_2026-12-16`).
    - **One engine for 2 and 3 players (2026-12-16, refactor phase 2).** The 3-way solver (crate theta-multiway, its
      own tree, solver, showdown and saves) is theta-postflop's 3-player mode `multiway`, on the engine's arenas
      (node bodies and lists in the node arena, regrets and strategy sums as arena rows);

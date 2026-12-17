@@ -86,6 +86,16 @@ net"):
   moved from theta-api into the engines. check-arch 32 -> 20 violations (deps 11 -> 6, api-solver 9 -> 4, unsafe
   9 -> 7). One golden re-recorded (the 3-player memory estimate). Gates, the 3-way comparison, benchmarks with an
   A/B against 055da91: [results/refactor_phase2_2026-12-16/](../results/refactor_phase2_2026-12-16/README.md).
+- **Phase 3, Pio part (theta-pio): done** (2026-12-16). theta-upi is the crate [theta-pio](../crates/theta-pio/README.md)
+  (the program is still `theta-upi`) and holds the Pio code that was in the engine: PioSOLVER's walks (`walk`), Pio's
+  river order, node sizes, preflop tables and AVX emulation. The engine's node types hold no Pio fields: Pio's
+  per-decision state is kept beside the tree in `PioGame` (keyed by `ActionNode::id`, stamped with
+  `Game::tree_stamp`), what theta's kernels honour is engine state (`frozen`, `incentives`, `locked`). The 16-bit
+  storage body moved into the node arena (phase 2's open item). UPI output and `.cfr` byte-identical, no golden
+  re-recorded, theta-check unchanged, the postflop A/B against 909b398 within noise; check-arch 20 -> 18 (deps 6 -> 5,
+  size 3 -> 2), and a new check that the engine's node types hold no Pio field. Results:
+  [results/refactor_phase3_pio_2026-12-16/](../results/refactor_phase3_pio_2026-12-16/README.md). theta-hrc and
+  theta-history are the other parts of phase 3.
 
 ## Decisions (Kevin, 2026-12-15)
 

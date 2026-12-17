@@ -798,16 +798,16 @@ like HRC or Pio, just that we need compatibility").
   arena, of another size, could not reuse them (a 13-flop report peaked at 1.49 GB with mimalloc
   and 2.8 GB with macOS's malloc before this, vs 1.21 GB with the old per-node vectors). The same
   on x86_64 and aarch64, Linux, Windows and macOS; no dependence on any allocator's behaviour.
-- **The Pio boundary.** PioSOLVER compatibility (theta-upi's UPI commands, `.cfr` read and write,
-  the Pio walks ported from hiros) reads and writes each decision through the same row. A row's
-  action-major shape is Pio's per-node layout, so the boundary needs no materialised copy: UPI
-  replies are byte-identical to the engine before the arena (`crates/theta-upi/tests/golden.rs`
+- **The Pio boundary.** PioSOLVER compatibility is the crate theta-pio (UPI commands, `.cfr` read and
+  write, the Pio walks ported from hiros; refactor phase 3, 2026-12-16). It reads and writes each
+  decision through the same row: a row's action-major shape is Pio's per-node layout, so the boundary
+  needs no materialised copy, and UPI replies are byte-identical (`crates/theta-pio/tests/golden.rs`
   runs fixed scripts with solve, show_node, show_strategy, print_all_strats, calc_ev, calc_eq,
-  locks, show_regrets and `.cfr` dump / load under all five algorithms). HRC's `.hrcz` likewise
-  converts at its edge (`theta_save`). Still to move out of the engine: the Pio walks' own
-  per-decision state (`ActionNode::pio`: `v4`, `v4_large`, the combo lock and incentives, already
-  one pointer out of line; the crate can keep it beside the tree keyed by `ActionNode::id`) and
-  their code in `solver.rs`, into a Pio compatibility crate.
+  locks, show_regrets and `.cfr` dump / load under all five algorithms). The engine's node types hold
+  no Pio fields: theta-pio keeps Pio's per-decision state (combo-lock bytes, the v4 walks' rows) beside
+  the tree in `PioGame`, keyed by `ActionNode::id` and stamped with `Game::tree_stamp`, and sets the
+  engine's own frozen hands / incentives when a UPI command sets Pio's. HRC's `.hrcz` likewise
+  converts at its edge (`theta_save`).
 
 ## Card abstractions
 

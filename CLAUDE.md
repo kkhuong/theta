@@ -19,6 +19,8 @@ The master solver project (README.md). Part of the ~/Code monorepo: commit only 
   use `--release`. The full suite runs faster under cargo-nextest: `cargo nextest run --profile fast-test
   --cargo-profile fast-test --workspace --no-fail-fast` (settings in `.config/nextest.toml`), plus
   `cargo test --profile fast-test --doc --workspace` for the doctests nextest skips.
+  theta-pio's UPI tests (the `theta-upi` program's crate, was theta-upi) append to the tracked
+  `crates/theta-pio/output.txt`, as Pio does: restore it after a test run, never commit it.
 - **Workflow scripts** (Kevin 2026-12-16; details in `docs/agents.md` §9): work in a permanent worktree slot
   (`scripts/slot.sh start a BRANCH` gives `~/code-wt-theta-a` with its own warm build folder; never point one build
   folder at two checkouts), test what you changed with `scripts/test-affected.sh` while working, and merge with

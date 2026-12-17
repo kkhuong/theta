@@ -75,7 +75,17 @@ theta-api in phase 2: Play's matrix DCFR (`theta_preflop::play_matrix`), rare-li
 preflop memory prices (`theta_preflop::memory`), the live Monte Carlo sessions' sampling part
 (`theta_preflop::mc::live`), and the exploit / trust / why maths (`theta_postflop::exploit`). Model fitting, Play's
 exact re-solve driver and the preflop model locks stay in theta-api until phase 4 (theta-study, theta-play).
-The other target crates are later phases.
+
+`crates/theta-pio` exists (refactor phase 3, 2026-12-16; [README](../crates/theta-pio/README.md)): theta-upi renamed
+(the program is still `theta-upi`, the command `theta upi`) plus the Pio code that was in the engine: PioSOLVER's walks
+(`v4_small`, `v4_large`, `pio_cfr`, `original_pio`, their partial solves and per-node helpers; `walk`), Pio's river
+order, node sizes, preflop count tables and AVX emulation. The engine's node types hold no Pio fields: Pio's
+per-decision state (combo-lock bytes, the v4 walks' rows) is kept beside the tree in theta-pio's `PioGame`, keyed by
+`ActionNode::id` and stamped with `Game::tree_stamp`; `MARKED` / `DEAD_BRANCH` by node path. What theta's kernels honour
+is engine state with engine names (`ActionNode::frozen`, `incentives`, `locked`), set by theta-pio when a UPI command
+sets the Pio flag. The walks read and write the engine's arena rows directly (action-major is Pio's layout) and use
+its f64 terminal values. theta-hrc and theta-history are later steps of phase 3. The other target crates are later
+phases.
 
 Allowed dependencies: a crate may use any crate in a lower layer. Within layer 0, `theta-cards` and
 `theta-payout` may use `theta-runtime`, and nothing else in the layer. Same-layer edges allowed: `theta-preflop` →

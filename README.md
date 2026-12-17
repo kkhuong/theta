@@ -101,7 +101,7 @@ available to agents with the same arguments. Guides: [docs/USAGE.md](docs/USAGE.
 | `crates/theta-cards`, `theta-payout`, `theta-runtime` | foundations: cards, evaluator, ranges, equity; ICM, bounties; tuning, threads, memory |
 | `crates/theta-preflop` | preflop engine: trees, Nash and Monte Carlo solvers, FGS, MTT, equity realization |
 | `crates/theta-postflop` | postflop engine (DCFR) for 2 and 3 players |
-| `crates/theta-upi` | Pio's command language (`theta-upi`) |
+| `crates/theta-pio` | Pio compatibility: the command language (program `theta-upi`), `.cfr` files, PioSOLVER's own walks |
 | `crates/theta-api` | every operation as JSON in, JSON out |
 | `crates/theta-cli`, `theta-server` | the `theta` command; the web GUI, HTTP API and MCP server |
 | `crates/theta-library`, `theta-save`, `theta-script` | structures, saved ranges, GTO Wizard import, `.hrcz` files, tree scripts |
@@ -123,7 +123,7 @@ refactor in progress: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/REFACT
 Not scheduled yet:
 
 - **Linux.**
-  - aarch64 Linux (Graviton, Ampere, Raspberry Pi): fix theta-upi's `c_char` type so it compiles (docs/PLATFORMS.md, Issues 1).
+  - aarch64 Linux (Graviton, Ampere, Raspberry Pi): fix theta-pio's `c_char` type so it compiles (docs/PLATFORMS.md, Issues 1).
   - Run `scripts/linux-test.sh` on both architectures.
 - **x86_64 speed.** One binary that picks AVX2 + FMA at run time. The portable build sends fused multiply-adds to the C
   library, which slows the postflop solver; today the workaround is `scripts/build-native.sh`.
