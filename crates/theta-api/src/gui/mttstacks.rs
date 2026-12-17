@@ -2,7 +2,7 @@
 //! the discrepancy warnings (`theta_preflop::mttstacks`).
 
 use crate::Output;
-use theta_preflop::mttstacks::{discrepancy, summary, Generator};
+use theta_preflop::mttstacks::{discrepancy, summary, Generator, GeneratorSettings};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -125,13 +125,15 @@ pub fn run(a: MttStacksArgs) -> Result<Output, String> {
         None => {
             let generator = Generator::new(
                 &active,
-                a.structure_chips.map(units),
-                a.total_chips.map(units),
-                a.average,
-                a.players,
-                a.shape,
-                a.randomize,
-                theta_preflop::compat::mode(),
+                &GeneratorSettings {
+                    structure_chips: a.structure_chips.map(units),
+                    total_chips: a.total_chips.map(units),
+                    average: a.average,
+                    players: a.players,
+                    shape: a.shape,
+                    randomize: a.randomize,
+                    compat: theta_preflop::compat::mode(),
+                },
             )?;
             let mut gaussian = Gaussian::new(a.seed);
             let stacks = generator.stacks(&active, &mut || gaussian.next())?;

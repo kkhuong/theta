@@ -59,7 +59,7 @@ the one light theme and fitted grids (same day, `results/ui_light_ranges_2026-12
 | hands | 5 | My hands: paste, review, replay, leaks, stats, trend |
 | play | 9 | Play vs theta: two hands, history, session; tournament with pause / resume |
 | models | 4 | player models: list, editor, copy, delete |
-| w1-mc | 42 | 3-player Monte Carlo tree: run options, convergence, every node command on a full tree, node keys, grid modes, unit, panels, tree view, ▾ branch menu, board view, ⌘S and the unsaved question |
+| w1-mc | 44 | 3-player Monte Carlo tree: run options, convergence, every node command on a full tree, node keys, grid modes, unit, panels, tree view, ▾ branch menu, board view, ⌘S and the unsaved question |
 | w1-pushfold | 23 | CFR+ run options, exploit column, EV modes, paste strategy, best response, seat jump, tree column, node menu, compare with chip EV, ⌘O |
 | w2-mc | 37 | Hand menu on a full tree: CSV, grid PNG / HTML, range, strategies, Pio, histories, quick graph, line EV, bunching, bubble factors, viewer save, setup, download, rename, hand history, Alt+Shift keys |
 | w2-plots | 20 | push/fold: the four node plots, quick graph, grid PNG, bubble factors, Pio |

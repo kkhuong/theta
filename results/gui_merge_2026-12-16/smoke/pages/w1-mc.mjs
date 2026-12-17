@@ -80,19 +80,25 @@ export default async function (t) {
   pickMenu(/^Set strategy/);
   d = await until(() => dialog(), 3000);
   check('set strategy dialog', d && d.querySelectorAll('textarea').length >= 2);
+  let mark = t.toasts.length;
   if (d) click(/^Set$/, d.querySelector('footer'));
+  check('set strategy applied', await t.toastAfter(mark, /Set the strategy/), t.toasts.slice(mark).join('|'));
   await idle();
   rightClick(raise());
   await sleep(200);
   pickMenu(/^Reset strategies/);
   d = await until(() => dialog(), 3000);
+  mark = t.toasts.length;
   if (d) click(/^Reset$/, d.querySelector('footer'));
-  check('reset strategies', await until(() => /Strategies reset/.test(document.body.textContent), 60000));
+  check('reset strategies', await t.toastAfter(mark, /Strategies reset/), t.toasts.slice(mark).join('|'));
   await idle();
+  // A command goes on after its click (it reads the nodes, then runs): wait for its toast, not for idle.
+  mark = t.toasts.length;
   click('Unlock all', $('.pane-r'));
+  check('unlock all reported', await t.toastAfter(mark, /Unlocked everything|Nothing is locked/), t.toasts.slice(mark).join('|'));
+  // The toast comes first, then the page reads the decision again and draws it: wait for what the user sees.
+  check('unlock all', await until(() => $$('.act-btn.locked').length === 0, 60000));
   await idle();
-  await sleep(500);
-  check('unlock all', $$('.act-btn.locked').length === 0);
 
   // Paste range (dialog), edit without locking (the editor opens), prune the all-in (Ctrl+D).
   rightClick(raise());

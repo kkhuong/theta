@@ -17,6 +17,10 @@
 //   input(el, value)     set a field's value and fire input + change
 //   check(label, ok, detail)  record a check
 //   dialog()             the open <dialog>; closeDialogs() closes every open one
+//   toasts               every toast the app showed so far (text, in order; kept after it fades away)
+//   toastAfter(mark, re, ms)  wait for a toast matching re shown after `toasts.length` was `mark`: the
+//                        completion signal of a command (a button's work runs on after its click, and
+//                        "not solving" is also true before it starts: wait for its toast, not for idle)
 //   w                    the jsdom window; root the repository's theta/ folder
 import { JSDOM } from 'jsdom';
 import path from 'node:path';
@@ -83,6 +87,8 @@ export async function setup() {
   const origError = console.error;
   console.error = (...a) => { errors.push('console.error: ' + a.map((x) => (x?.stack || String(x))).join(' ').slice(0, 600)); origError(...a); };
 
+  const toasts = [];
+  new w.MutationObserver((list) => { for (const m of list) for (const n of m.addedNodes) if (n.classList?.contains('toast')) toasts.push(n.textContent); }).observe(w.document.body, { childList: true, subtree: true });
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const $ = (s, root = document) => root.querySelector(s);
   const $$ = (s, root = document) => [...root.querySelectorAll(s)];
@@ -103,7 +109,8 @@ export async function setup() {
   const input = (el, value) => { el.value = value; el.dispatchEvent(new w.Event('input', { bubbles: true })); el.dispatchEvent(new w.Event('change', { bubbles: true })); };
   const dialog = () => $$('dialog').filter((d) => d.open).pop() || null;
   const closeDialogs = () => { for (const d of $$('dialog').filter((x) => x.open)) d.close(); };
-  return { w, $, $$, text, go, until, sleep, button, click, key, input, check, checks, errors, dialog, closeDialogs, requests, clipboard, ROOT, WEB, SERVER };
+  const toastAfter = (mark, re, ms = 120000) => until(() => toasts.slice(mark).some((x) => re.test(x)), ms);
+  return { toasts, toastAfter, w, $, $$, text, go, until, sleep, button, click, key, input, check, checks, errors, dialog, closeDialogs, requests, clipboard, ROOT, WEB, SERVER };
 }
 
 export async function loadApp(t) {

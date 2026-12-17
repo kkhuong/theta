@@ -381,10 +381,18 @@ not depend on the machine.
   - `scripts/test-affected.sh [BASE]` builds and tests only the crates changed since BASE (main) and every crate
     that depends on them, plus their doctests, check-docs and `check-arch.sh --strict`; a change to Cargo.toml, Cargo.lock or `.config/`
     runs everything. Use it while working; merging always runs the full suite.
+  - `scripts/app-smoke.sh [THETA_SERVER_BIN]` (a gate of integrate.sh since 2026-12-17, 15-30 s; run it alone
+    after a change to the server or the web app): starts `theta-server http` on a free port with a scratch root,
+    checks `/app/`, `/app/js/main.js`, `/favicon.svg`, `/api/server`, `range` / `equity` / `icm` answers, that a
+    foreign Host header is refused, and loads the app's start page in jsdom (smoke page `home`, 20 checks; installs
+    jsdom with `npm install` the first time, skipped with a notice if that fails), then stops the server. The full
+    page smoke (`results/gui_merge_2026-12-16/smoke`, `node run.mjs`) stays a manual run: each page waits for a
+    command's own completion (its toast, then what it draws), never for "not solving", which is also true before the
+    command starts.
   - `scripts/integrate.sh BRANCH [--push]`, in the main checkout on main: merge (`theta: merge BRANCH`), wait while
     the benchmark lock is held, full nextest suite and doctests in main's build folder, the stale-path check,
-    theta-check (river_polar, river_srp, turn_srp), check-docs and check-arch (`--strict`: any architecture
-    violation fails the gate), then push. A failed gate
+    theta-check (river_polar, river_srp, turn_srp), check-docs, the app smoke (`scripts/app-smoke.sh`, below) and
+    check-arch (`--strict`: any architecture violation fails the gate), then push. A failed gate
     leaves the merge unpushed; fix on top and run `scripts/integrate.sh --gates-only --push`.
 - **Speed and memory:** `scripts/bench.sh run BIN_DIR OUT_DIR` measures the benchmark suite (medians of 3,
   peak RSS, answer fingerprints) and `scripts/bench.sh compare results/refactor_baseline_2026-12-16 OUT_DIR`

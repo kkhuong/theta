@@ -34,7 +34,7 @@ The master solver project (README.md). Part of the ~/Code monorepo: commit only 
   (`scripts/slot.sh start a BRANCH` gives `~/code-wt-theta-a` with its own warm build folder; never point one build
   folder at two checkouts), test what you changed with `scripts/test-affected.sh` while working, and merge with
   `scripts/integrate.sh BRANCH --push` (merge, full suite, doctests, stale-path check, theta-check, check-docs,
-  check-arch, push).
+  app smoke, check-arch, push).
 - Save every result under `results/` with the exact settings, and log solver comparisons in
   `../poker-coach/player/sims.md` when they matter for play. Always state the ante structure.
 - Python: `snake` / `snakeip` only.
