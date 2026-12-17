@@ -1,5 +1,5 @@
 {
- "about": "my_hands: tournament hands with postflop_icm (the flop solved under ICM 50/30/20 with the hand's stacks; losses in prize units and bb); refused without payouts",
+ "about": "my_hands: tournament hands, postflop graded under ICM 50/30/20 with the hand's stacks (postflop_icm, the default with payouts; losses in prize units and bb), the same with postflop_icm false (chip EV postflop), refused without payouts",
  "steps": [
   {
    "op": "my_hands",
@@ -11,6 +11,21 @@
      20
     ],
     "postflop_icm": true,
+    "max_iterations": 15,
+    "accuracy": 10,
+    "max_postflop": 1
+   }
+  },
+  {
+   "op": "my_hands",
+   "args": {
+    "path": "{DATA}/my_hands.txt",
+    "payouts": [
+     50,
+     30,
+     20
+    ],
+    "postflop_icm": false,
     "max_iterations": 15,
     "accuracy": 10,
     "max_postflop": 1

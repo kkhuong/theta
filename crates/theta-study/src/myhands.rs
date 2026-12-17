@@ -13,10 +13,11 @@
 //!   decision is graded with Play's grading (`theta_preflop::grade`: the EV of the best action minus
 //!   that of the action taken for the hero's exact combo; an action theta plays at least 10% of the
 //!   time is part of its mix and counts 0). The walk stops where the line leaves the tree.
-//! - Tournament hands under ICM (`postflop_icm`, with `payouts`; after GTOpen issue #216): the flop
-//!   is solved with the payouts and the hand's stacks (`postflop_solve`'s `equity` and `table`),
-//!   so the EVs and losses are prize money; `loss_bb` is the loss in big blinds at the pot's prize
-//!   value per chip (`pot_value / pot`), and `loss` / `ev_loss` the prize amounts.
+//! - Tournament hands under ICM (after GTOpen issue #216): with `payouts` (two prizes or more) the
+//!   flop is solved with the payouts and the hand's stacks (`postflop_solve`'s `equity` and
+//!   `table`; `postflop_icm`, on by default then, Kevin 2026-12-16; `false` for chip EV), so the
+//!   EVs and losses are prize money; `loss_bb` is the loss in big blinds at the pot's prize value
+//!   per chip (`pot_value / pot`), and `loss` / `ev_loss` the prize amounts.
 //!
 //! The result: every graded decision, the mistakes worst first with their bb cost, leaks grouped
 //! by street, spot and hand class, the hero's stats beside the solve's on the same decisions
@@ -69,7 +70,7 @@ pub fn schema() -> Value {
             "max_iterations": {"type": "integer", "default": 200, "description": "Postflop solves: iterations at most (the time budget)."},
             "ranges": {"type": "object", "description": "Assumed flop ranges, top shares of hands (0..1) by role: open_early, open_middle, open_late, open_sb, call_open, defend_bb, three_bet, call_three_bet, four_bet, limp; or a range text for any of them. Defaults: 0.15, 0.22, 0.42, 0.40, 0.14, 0.40, 0.08, 0.14, 0.03, 0.35."},
             "threads": {"type": "integer"},
-            "postflop_icm": {"type": "boolean", "default": false, "description": "Tournament hands: grade the postflop decisions under ICM too (needs payouts). Each flop is solved with the payouts and the hand's stacks (the two players' chips behind, everyone else's stack at the table), so a mistake costs prize money: loss in prize units, and loss_bb its big-blind equivalent at what the pot's chips are worth in prizes (pot_value / pot). Default: postflop in chip EV."},
+            "postflop_icm": {"type": "boolean", "description": "Tournament hands: grade the postflop decisions under ICM too. Default: true when payouts (two prizes or more) are given, else false (true without payouts is refused); false grades postflop in chip EV. Each flop is solved with the payouts and the hand's stacks (the two players' chips behind, everyone else's stack at the table), so a mistake costs prize money: loss in prize units, and loss_bb its big-blind equivalent at what the pot's chips are worth in prizes (pot_value / pot)."},
         }
     })
 }
@@ -453,7 +454,7 @@ fn postflop_review(
     });
     // Under ICM (`postflop_icm`): the payouts and the table as the flop starts: the two players'
     // chips behind, everyone else's stack less what they put in (antes, blinds).
-    let icm = a.postflop_icm == Some(true);
+    let icm = a.postflop_icm.unwrap_or(true) && a.payouts.as_ref().is_some_and(|p| p.len() > 1);
     if icm {
         let others: Vec<f64> = (0..n)
             .filter(|&i| i != oop && i != ip)

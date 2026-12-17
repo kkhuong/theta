@@ -166,19 +166,29 @@ that tournament hands be checked against an ICM game, and whether the losses use
 read; with `payouts` the preflop push / call decisions were graded under ICM (losses in prize units), but the
 postflop decisions were solved and graded in chip EV.
 
-**theta now** (re-implemented; an opt-in option, so existing outputs do not change): `postflop_icm: true` (needs
-`payouts`, refused otherwise). Each heads-up flop is solved through `postflop_solve` with `equity: {"model": "icm",
-"payouts"}` and `table: {"stacks": [OOP, IP chips behind], "other_stacks": [everyone else's stack less antes and
-blinds]}`, so the hero's action EVs are prize money. Each postflop decision then has `units: "prizes"`, `loss` and
-`ev_loss` in prize units, `prizes_per_bb` (what a big blind of this pot is worth: the solve's `pot_value / pot` per
-chip) and `loss_bb` in those big blinds, so totals and leaks stay in bb. The "small mistake" bar of the grading
-(half a big blind) is scaled the same way.
+**theta now** (re-implemented): with `payouts` (two prizes or more) the postflop decisions are graded under ICM too:
+`postflop_icm`, **on by default whenever payouts are given (Kevin's decision, 2026-12-16)**; `postflop_icm: false`
+switches back to chip EV; `true` without payouts is refused. Each heads-up flop is solved through `postflop_solve`
+with `equity: {"model": "icm", "payouts"}` and `table: {"stacks": [OOP, IP chips behind], "other_stacks":
+[everyone else's stack less antes and blinds]}` (own handle names, so other calls' `pfN` numbering is untouched), so
+the hero's action EVs are prize money. Each postflop decision then has `units: "prizes"`, `loss` and `ev_loss` in
+prize units, `prizes_per_bb` (what a big blind of this pot is worth: the solve's `pot_value / pot` per chip) and
+`loss_bb` in those big blinds, so totals and leaks stay in bb. The "small mistake" bar of the grading (half a big
+blind) is scaled the same way. App (My hands page): a "Postflop under ICM (with payouts)" box, checked by default;
+unchecked sends `postflop_icm: false`.
 
-**Checked**: golden case `my_hands_icm` (the fixture's tournament hands, 6-max, payouts 50/30/20; a flop c-bet graded
-in prizes: check 14.615, bet 50 % 14.885, all-in 13.803 prize units, 0.340 prizes per big blind; and the refusal
-without payouts). The existing `my_hands` case is unchanged (the chip-EV path computes the same numbers: the prize
-rate is exactly 1 there). The operation schema gains `postflop_icm` (CLI golden `ops_json`, docs/operations.md:
-that addition only). No hot path changed, so no A/B timing. Docs: docs/USAGE.md, My hands.
+**Checked**:
+- the chip path is unchanged when ICM is off or there are no payouts (the prize rate is exactly 1 there): golden
+  `my_hands_icm` step 2 (payouts, `postflop_icm: false`) is identical, JSON and text, to the old `my_hands` step 0
+  (payouts, chip EV postflop); `my_hands` steps 1-2 (no payouts) are unchanged;
+- golden `my_hands_icm` (the fixture's tournament hands, 6-max, payouts 50/30/20): a flop c-bet graded in prizes
+  (check 14.615, bet 50 % 14.885, all-in 13.803 prize units; 0.340 prizes per big blind), then off, then the refusal;
+- **re-recorded because of the new default** (a case with payouts and no explicit setting): `my_hands` step 0 only;
+  it now equals `my_hands_icm` step 1. No other case calls `my_hands` with payouts (`hand_history_import_review`
+  unchanged). The operation schema's `postflop_icm` text (CLI golden `ops_json`, docs/operations.md) re-recorded for
+  that property only. GUI coverage (`results/gui_merge_2026-12-16/coverage.mjs`): 0 operations or argument keys
+  without a golden case.
+- No hot path changed, so no A/B timing. Docs: docs/USAGE.md, My hands.
 
 ## 6. GPU runtime layer for Linux and Windows: CUDA and HIP (#220)
 
