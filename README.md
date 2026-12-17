@@ -137,7 +137,10 @@ Not scheduled yet:
   - LBR (local best response) strength tests of Play vs theta and the preflop solvers.
   - Multiway abstraction.
   - A value net for ICM spots: a first ICM leaf net exists (`postflop: leafnet` with `icm: true`, experimental, 100
-    training spots); it needs more data and a preflop check against reference charts.
+    training spots; error vs exact ICM flop solves 5.9 % of the pot's prize swing against 16.6 % for the chip net).
+    Next: a full data run (about 80 spots an hour on the whole Mac: 1,000 spots ~12 h, 5,000 ~2.6 days; training
+    ~15 min) and a preflop check against reference charts. Skipped for now (Kevin, 2026-12-16); details in
+    [results/gtopen2_2026-12-16/README.md](results/gtopen2_2026-12-16/README.md).
   - Safe re-solving on the turn in Play vs theta.
   - Raise `min_n` for VAULT player models if small cells prove noisy.
   - More hand data: bought tournament hand histories (leaning Poker Pro Hands) and the free PHH dataset, for player
