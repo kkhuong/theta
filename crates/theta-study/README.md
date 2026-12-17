@@ -17,6 +17,8 @@ schemas and wrap their `Output`.
 | `linestats` | `line_stats`, `line_stats_control`: HRC's Line EV Sampling of a saved Monte Carlo hand (the sampling, its sessions, the panel's text; theta-api opens the hand) |
 | `models` | Player models: profiles and presets (`model_*`), raise corrections, the VAULT builder (`model_from_vault`), models on preflop seats (`nash` `models`), play as model postflop (`postflop_play_as_model`'s fitting) |
 | `review` | The review of imported hands against push/fold Nash ranges (`review_hands`): what the FGS review needs of a parsed hand |
+| `plots` | HRC's node plots of a hand of the enumerated engine as data (`nash` `plots`: hot/cold equity, range vs hands, players and best response); theta-api finds the decisions and actions they name |
+| `rangeev` | `filter_by_edge` and `ev_graph`: HRC's Filter by Edge and Quick Graph on the per-hand EVs of one range |
 | `why` | The words of `postflop_why`'s lines: the names of the kinds of hand and of bet that theta-postflop's `exploit` returns as numbers and an enum |
 | `host` | What a study service asks of the program it runs in (below) |
 

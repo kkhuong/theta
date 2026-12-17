@@ -1044,7 +1044,7 @@ after that many bets) still work alongside them.
 ## Hand views and node commands
 
 What HRC's hand editor shows of a decision besides the strategy, and what its context menu does
-to one, for both engines (`crates/theta-api/src/nash/detail.rs`, `session.rs`, `plots.rs`, `rangeev.rs`;
+to one, for both engines (`crates/theta-api/src/nash/detail.rs`, `session.rs`, `plots.rs`; `theta_study::plots`, `theta_study::rangeev`;
 `theta_preflop::nash::view`, `theta_preflop::mc::prune`).
 
 **`detail`** (`nash`, `load`; a list, default empty, so results stay the size they were):

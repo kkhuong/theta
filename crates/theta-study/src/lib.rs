@@ -11,6 +11,7 @@
 //! - [`models`]: player models (profiles, presets, raise corrections, the VAULT builder, models on preflop
 //!   seats, play as model postflop);
 //! - [`review`]: the review of imported hands against push/fold Nash ranges (HRC's Quick Analyze);
+//! - [`plots`]: HRC's node plots of a preflop hand as data; [`rangeev`]: Filter by Edge and Quick Graph;
 //! - [`why`]: the words of the WHY lines (kinds of hand and of bet; the engine returns them as numbers).
 
 pub mod best_size;
@@ -19,7 +20,9 @@ pub mod host;
 pub mod linestats;
 pub mod models;
 pub mod myhands;
+pub mod plots;
 pub mod postflop;
+pub mod rangeev;
 pub mod report_queue;
 pub mod report_summary;
 pub mod review;

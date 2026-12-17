@@ -27,7 +27,6 @@ mod nash;
 pub mod play;
 pub mod postflop;
 mod postflop_bunching;
-mod rangeev;
 mod review;
 mod selfplay;
 pub mod reference;
@@ -161,7 +160,7 @@ pub fn operations() -> Vec<Operation> {
             description: "\"Filter by Edge\" of HRC's range editor: from the per-hand EVs of an action (nash or load with \
                           detail [\"evs\"]), the range of the hands whose EV is at least an edge, and the limits of the \
                           dialog's slider.",
-            input_schema: rangeev::filter_schema(),
+            input_schema: theta_study::rangeev::filter_schema(),
         },
         Operation {
             name: "ev_graph",
@@ -169,7 +168,7 @@ pub fn operations() -> Vec<Operation> {
                           (x), its EV (y) and the cumulative EV of the hands so far, from the per-hand EVs of an action \
                           (nash or load with detail [\"evs\"]). hrc_shows is false where HRC's own view stays empty \
                           (no value above zero).",
-            input_schema: rangeev::graph_schema(),
+            input_schema: theta_study::rangeev::graph_schema(),
         },
         Operation {
             name: "import_hands",
@@ -566,8 +565,8 @@ fn call_op(name: &str, args: &Value) -> Result<Output, String> {
         "load" => nash::load(parse(args)?),
         "convert" => convert::run(parse(args)?),
         "subtree_from" => nash::subtree_from(parse(args)?),
-        "filter_by_edge" => rangeev::filter_by_edge(parse(args)?),
-        "ev_graph" => rangeev::ev_graph(parse(args)?),
+        "filter_by_edge" => theta_study::rangeev::filter_by_edge(parse(args)?).map(Output::from),
+        "ev_graph" => theta_study::rangeev::ev_graph(parse(args)?).map(Output::from),
         "import_hands" => history::run(parse(args)?),
         "structures" => library::structures(parse(args)?),
         "structure" => library::structure_op(parse(args)?),
