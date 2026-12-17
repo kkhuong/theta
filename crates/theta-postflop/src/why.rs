@@ -4,8 +4,10 @@
 //! The idea is GTOpen's WHY view (github.com/MatthewPDingle/GTOpen, Apache-2.0,
 //! `crates/solver/src/reasons.rs`), reimplemented on theta's walks. With both strategies fixed,
 //! a hand's counterfactual value is linear in the opponent's reach. So the opponent's range is
-//! cut into pieces and the values are walked once per piece: the pieces add back up to the EV
-//! difference of the two actions exactly, later streets included; nothing is estimated.
+//! cut into pieces and the values are walked per piece: the pieces add back up to the EV
+//! difference of the two actions exactly, later streets included; nothing is estimated. The
+//! pieces are walked 16 at a time (`fast::why_walk`, GTOpen PR #229's idea of walking many at
+//! once), with the same numbers as one walk per piece (`why_by_pieces`, the reference).
 //!
 //! Unlike GTOpen, the play after each action is the AVERAGE strategy (the EVs theta shows for
 //! each action), not a best reply held fixed; so the gain is exactly the difference of the two
@@ -44,6 +46,9 @@ const PAYS: usize = 5;
 const BLOAT: usize = 6;
 const RAISED: usize = 7;
 const NP: usize = 8;
+
+/// Pieces per batched walk (`fast::why_walk`).
+const WHY_BATCH: usize = 16;
 
 /// Share of the range that must take an action for the line after it to count as solved.
 pub const PLAYED: f64 = 0.05;
@@ -130,6 +135,18 @@ impl Game {
     /// (defaults: the first check or call; the bet or raise the range uses most). `groups`
     /// labels every opponent hand (this game's order) for `who`.
     pub fn why(&self, path: &str, base: Option<usize>, target: Option<usize>, groups: &[u16]) -> Result<WhyView, String> {
+        self.why_with(path, base, target, groups, true)
+    }
+
+    /// `why` the way it was computed before the batched walk: one walk per piece and action.
+    /// The same numbers (test `why_walk_matches_the_piece_walks`); kept as the reference for the
+    /// test and `examples/why_bench.rs`.
+    #[doc(hidden)]
+    pub fn why_by_pieces(&self, path: &str, base: Option<usize>, target: Option<usize>, groups: &[u16]) -> Result<WhyView, String> {
+        self.why_with(path, base, target, groups, false)
+    }
+
+    fn why_with(&self, path: &str, base: Option<usize>, target: Option<usize>, groups: &[u16], batched: bool) -> Result<WhyView, String> {
         let v = self.walk_path(path)?;
         let Node::Action(a) = v.node else {
             return Err("nobody acts here".into());
@@ -228,23 +245,15 @@ impl Game {
         }
         let hs = strengths(&self.t.hands[p], &tree_board);
         let os = strengths(&self.t.hands[o], &tree_board);
-        struct Piece {
-            eq: Vec<f32>,
-            base: Vec<f32>,
-            replies: Vec<Vec<f32>>,
-        }
-        let pieces: Vec<Piece> = orbits
+        // Raw equity of each hand against each piece.
+        let eqs: Vec<Vec<f32>> = orbits
             .par_iter()
             .map(|members| {
-                let mut r = vec![0f32; no];
-                for &j in members {
-                    r[j] = reach_o[j];
-                }
-                // Raw equity of each hand against the piece.
-                let eq = (0..np)
+                (0..np)
                     .map(|h| {
                         let (mut num, mut den) = (0f64, 0f64);
                         for &j in members {
+                            let r = reach_o[j];
                             for (hr, or) in hs.iter().zip(&os) {
                                 let (x, y) = (hr[h], or[j]);
                                 if x == u32::MAX || y == u32::MAX {
@@ -255,8 +264,8 @@ impl Game {
                                 if a1 == b1 || a1 == b2 || a2 == b1 || a2 == b2 {
                                     continue;
                                 }
-                                den += r[j] as f64;
-                                num += r[j] as f64 * if x > y { 1.0 } else if x == y { 0.5 } else { 0.0 };
+                                den += r as f64;
+                                num += r as f64 * if x > y { 1.0 } else if x == y { 0.5 } else { 0.0 };
                             }
                         }
                         if den > 0.0 {
@@ -265,28 +274,74 @@ impl Game {
                             f32::NAN
                         }
                     })
-                    .collect();
-                let mut b = vec![0f32; np];
-                fast::br_walk(&self.t, &a.children[base], p, &r, pay, true, &mut b);
-                let replies = (0..nr)
-                    .map(|k| {
-                        let mut rk = vec![0f32; no];
-                        for &j in members {
-                            rk[j] = r[j] * sigma_o[k * no + j];
-                        }
-                        let mut out = vec![0f32; np];
-                        fast::br_walk(&self.t, &t.children[k], p, &rk, pay, true, &mut out);
-                        out
-                    })
-                    .collect();
-                Piece { eq, base: b, replies }
+                    .collect()
             })
             .collect();
+        // Each piece's values after the base action and after each reply to the target.
+        struct Piece {
+            base: Vec<f32>,
+            replies: Vec<Vec<f32>>,
+        }
+        let pieces: Vec<Piece> = if batched && self.t.bunching.is_none() {
+            // Many pieces per walk (`fast::why_walk`); the same numbers as the piece walks.
+            orbits
+                .par_chunks(WHY_BATCH)
+                .flat_map_iter(|batch| {
+                    let mut off = vec![0usize];
+                    let mut members: Vec<u32> = Vec::new();
+                    for m in batch {
+                        members.extend(m.iter().map(|&j| j as u32));
+                        off.push(members.len());
+                    }
+                    let (mmask, hmask) = fast::why_walk::masks(&self.t, p, &members);
+                    let cols = fast::why_walk::Cols { members: &members, off: &off, mmask: &mmask, hmask: &hmask };
+                    let k = batch.len();
+                    let r: Vec<f32> = members.iter().map(|&j| reach_o[j as usize]).collect();
+                    let mut b = vec![0f32; k * np];
+                    fast::why_walk::walk(&self.t, &a.children[base], p, &cols, &r, pay, &mut b);
+                    let rows: Vec<Vec<f32>> = (0..nr)
+                        .map(|q| {
+                            let rk: Vec<f32> = members.iter().map(|&j| reach_o[j as usize] * sigma_o[q * no + j as usize]).collect();
+                            let mut out = vec![0f32; k * np];
+                            fast::why_walk::walk(&self.t, &t.children[q], p, &cols, &rk, pay, &mut out);
+                            out
+                        })
+                        .collect();
+                    (0..k)
+                        .map(|c| Piece { base: b[c * np..(c + 1) * np].to_vec(), replies: rows.iter().map(|x| x[c * np..(c + 1) * np].to_vec()).collect() })
+                        .collect::<Vec<_>>()
+                })
+                .collect()
+        } else {
+            orbits
+                .par_iter()
+                .map(|members| {
+                    let mut r = vec![0f32; no];
+                    for &j in members {
+                        r[j] = reach_o[j];
+                    }
+                    let mut b = vec![0f32; np];
+                    fast::br_walk(&self.t, &a.children[base], p, &r, pay, true, &mut b);
+                    let replies = (0..nr)
+                        .map(|k| {
+                            let mut rk = vec![0f32; no];
+                            for &j in members {
+                                rk[j] = r[j] * sigma_o[k * no + j];
+                            }
+                            let mut out = vec![0f32; np];
+                            fast::br_walk(&self.t, &t.children[k], p, &rk, pay, true, &mut out);
+                            out
+                        })
+                        .collect();
+                    Piece { base: b, replies }
+                })
+                .collect()
+        };
         let ng = groups.iter().copied().max().map_or(1, |g| g as usize + 1);
         let mut parts = vec![[0f64; NP]; np];
         let mut who = vec![vec![vec![0f64; ng]; NP]; np];
         let (mut cfv_b, mut cfv_t) = (vec![0f64; np], vec![0f64; np]);
-        for (members, piece) in orbits.iter().zip(&pieces) {
+        for ((members, piece), eq) in orbits.iter().zip(&pieces).zip(&eqs) {
             // Labels are given in this game's order; the piece's members are frame hands.
             let j0 = members[0];
             let game_j = match &v.perm {
@@ -295,10 +350,10 @@ impl Game {
             };
             let group = groups[game_j] as usize;
             for h in 0..np {
-                if piece.eq[h].is_nan() {
+                if eq[h].is_nan() {
                     continue;
                 }
-                let ahead = piece.eq[h] > 0.5;
+                let ahead = eq[h] > 0.5;
                 let base = piece.base[h] as f64;
                 cfv_b[h] += base;
                 for k in 0..nr {
@@ -406,6 +461,45 @@ mod tests {
             checked += 1;
         }
         assert!(checked > 100, "{checked}");
+    }
+
+    /// The batched walk gives the piece walks' numbers bit for bit: river (one-combo pieces),
+    /// a reduced turn tree and an isomorphic flop (suit orbits, mirrored runouts).
+    #[test]
+    fn why_walk_matches_the_piece_walks() {
+        let oop = Range::parse("AA-22,AK-A8,KQ-K9,QJ,JT,T9s,98s").unwrap();
+        let ip = Range::parse("AA-22,AK-A8,KQ-KT,QJ,JT,T9s,87s").unwrap();
+        let games = [
+            (game("Ks9d5c2h2d"), 100),
+            (Game::with_options(game("Ks9s5s2h").cfg.clone(), [&oop, &ip], Default::default()).unwrap(), 30),
+            (Game::with_options(game("Ks9s5d").cfg.clone(), [&oop, &ip], crate::solver::BuildOptions { compressed: false, isomorphic: true }).unwrap(), 10),
+        ];
+        for (mut g, iters) in games {
+            for _ in 0..iters {
+                g.iterate();
+            }
+            for line in ["r:0", "r:0:c"] {
+                let opp = match g.walk_path(line).unwrap().node {
+                    crate::tree::Node::Action(a) => 1 - a.player,
+                    _ => unreachable!(),
+                };
+                let groups: Vec<u16> = (0..g.t.hands[opp].len()).map(|j| (j % 5) as u16).collect();
+                let a = g.why(line, None, None, &groups).unwrap();
+                let b = g.why_by_pieces(line, None, None, &groups).unwrap();
+                assert_eq!(a.pieces, b.pieces);
+                let same = |x: f64, y: f64| x.to_bits() == y.to_bits() || (x.is_nan() && y.is_nan());
+                for h in 0..a.gain.len() {
+                    assert!(same(a.gain[h], b.gain[h]), "{line} hand {h}: {} vs {}", a.gain[h], b.gain[h]);
+                    for k in 0..8 {
+                        assert!(same(a.parts[h][k], b.parts[h][k]), "{line} hand {h} part {k}");
+                        assert_eq!(a.who[h][k].len(), b.who[h][k].len());
+                        for (x, y) in a.who[h][k].iter().zip(&b.who[h][k]) {
+                            assert!(x.0 == y.0 && same(x.1, y.1));
+                        }
+                    }
+                }
+            }
+        }
     }
 
     #[test]

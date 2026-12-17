@@ -1,0 +1,58 @@
+# GTOpen improvements, second batch (2026-12-16, slot e, branch theta-gtopen-batch)
+
+GTOpen (github.com/MatthewPDingle/GTOpen, Apache-2.0) at 59cee542f (v1.44.3), read-only in `vendor/GTOpen`, and its
+PRs #216-#230. Kevin approved the batch on 2026-12-16. Policy (CLAUDE.md, `NOTICE`): GTOpen's ideas are re-implemented
+in theta's own design and credited; code is copied only where it fits theta's layout cleanly and a rewrite would
+merely duplicate it. **Nothing was copied in this batch** (each section says why), so the paper's credit line stays
+"ideas, not code, from GTOpen".
+
+Timings: M3 Pro (11 cores), release builds, under the shared benchmark lock but on a machine other agents kept busy
+(load average 9-16 during the runs, stated per table).
+
+## 1. WHY about 5x faster on flops and turns, the same bits (#229)
+
+**GTOpen** split the gain per hand of the acting player instead of one EV walk per piece of the other range: up to
+32 hands of the actor walked against every opponent hand at once (`traverse_reply_against`), a hand with a fixed
+best reply carried down its one line; 179 s -> 3.3 s on a wide flop, answers within 2e-7 bb.
+
+**theta before** (`crates/theta-postflop/src/why.rs`): per piece of the opponent's range (one combo, or its suit
+orbit on an isomorphic tree), one `br_walk` of the base action's subtree and one per reply to the target, each walk
+carrying a full-length opponent reach vector that is zero outside the piece; the pieces in parallel.
+
+**theta now** (`crates/theta-postflop/src/why_walk.rs`, re-implemented in theta's walk, not copied): one walk for 16
+pieces at once. Each column of the walk is a piece and carries only its few hands and their reach, so the tree,
+both average strategies, the chance nodes' twin / mirror bookkeeping and the parallel splits are read once per 16
+pieces, and nothing is spent on the opponent's other hands. A one-combo piece's showdown takes four values (win /
+lose / tie / blocked, each the same f64 expression as the sweep's) placed by a binary search in the strength order;
+its fold two. GTOpen's other half (a best reply carried down one line) does not apply: theta's split uses the
+average strategy after each action on both sides (the EVs the grid shows), which mixes.
+
+**Same answers, to the bit.** Per column the arithmetic is `br_walk`'s in the same order (f32 values, `o += c * s` at
+the traverser's decisions, copy + add in child order at the opponent's, `chance_sum`'s f64 sums with the same twins
+and mirrors, terminal values from f64 sums of the piece's reach). For a one-combo piece those sums hold one f32
+number, so they are exact; for a suit orbit (2-6 combos) the f64 sum of a few f32 numbers is exact in practice. Checked:
+
+- test `why_walk_matches_the_piece_walks`: every gain, part and "who" number bit-identical to the piece-by-piece
+  reference (`Game::why_by_pieces`, kept for the test and the bench) on a river, a reduced turn tree and an
+  isomorphic flop (suit orbits, mirrored runouts), at both decisions;
+- `examples/why_bench.rs` (both methods on the same solved game, every number compared): 0 numbers differing on all
+  spots below;
+- golden cases `postflop_exploit_trust_why` and `postflop_report` (WHY on a river and per flop) unchanged.
+
+**Measured** (`why_timing.txt`; `why_bench SPOT ITERS both`, AcJd6s / Kh7d2c5s / Kh7d2c5s9h, BB defend 432 combos
+vs BTN open 333, pot 1000, stack 3500, isomorphic build; seconds for one `Game::why`, best of 1-5; load 9-16):
+
+| spot | decision | hands / pieces | before (piece walks) | after (batched) | speed-up |
+|---|---|---|---|---|---|
+| flop AcJd6s, 75 % + all-in, 100 it. | OOP root | 417 / 309 | 16.88 s | 3.51 s | 4.8x |
+| same | IP after check | 309 / 417 | 14.28 s | 2.73 s | 5.2x |
+| turn Kh7d2c5s, 33/75 % + all-in, 200 it. | OOP root | 419 / 325 | 0.304 s | 0.064 s | 4.8x |
+| same | IP after check | 325 / 419 | 0.170 s | 0.035 s | 4.9x |
+| river Kh7d2c5s9h, 300 it. | OOP root | 391 / 313 | 3.2 ms | 2.8 ms | 1.1x |
+| same | IP after check | 313 / 391 | 2.7 ms | 2.4 ms | 1.1x |
+
+The first version of the batched walk (showdown values chosen per hand with comparisons) took 4.06 / 3.10 s on the
+flop; the strength-order placement made it 3.42 / 2.65 s (same run, before the reference). Batch sizes 4-64 timed the
+same within the noise of the loaded machine; 16 kept. The river is too small to gain (a few milliseconds either way).
+Where the time is now: the per-column work at every node (hero values times strategies, chance sums), which is
+`pieces x hands` per node in either design; terminals no longer dominate.

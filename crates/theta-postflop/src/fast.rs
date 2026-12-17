@@ -33,6 +33,9 @@ pub(super) mod variants;
 /// The walks of Restricted Nash Response (`Game::set_trust`).
 #[path = "rnr_walk.rs"]
 pub(super) mod rnr_walk;
+/// The batched walk of `Game::why` (one walk for many opponent pieces).
+#[path = "why_walk.rs"]
+pub(super) mod why_walk;
 use crate::payoff::TerminalTable;
 use crate::cards::Card;
 use crate::tree::{Mirror, Node, ShowItem, Showdown};
@@ -665,15 +668,30 @@ fn chance_sum(
     mirrors: &[Mirror],
 ) -> Vec<f64> {
     let mut sum = vec![0.0f64; n];
-    for (i, row) in cfv.chunks_exact(n).enumerate() {
+    chance_sum_into(g, trav, |i| &cfv[i * n..(i + 1) * n], cfv.len() / n, reps, mirrors, &mut sum);
+    sum
+}
+
+/// `chance_sum` into `sum` (overwritten), the child rows given by `row(i)` for `i < rows`.
+fn chance_sum_into<'r>(
+    g: &Tables,
+    trav: usize,
+    row: impl Fn(usize) -> &'r [f32],
+    rows: usize,
+    reps: Option<&[Option<(usize, usize)>]>,
+    mirrors: &[Mirror],
+    sum: &mut [f64],
+) {
+    sum.fill(0.0);
+    for i in 0..rows {
         match reps.and_then(|r| r[i]) {
             None => {
-                for (s, &v) in sum.iter_mut().zip(row) {
+                for (s, &v) in sum.iter_mut().zip(row(i)) {
                     *s += v as f64;
                 }
             }
             Some((j, pair)) => {
-                let twin = &cfv[j * n..(j + 1) * n];
+                let twin = row(j);
                 let perm = g.suit_perm[trav][pair].as_ref().unwrap();
                 for (s, &q) in sum.iter_mut().zip(perm) {
                     *s += twin[q as usize] as f64;
@@ -682,13 +700,12 @@ fn chance_sum(
         }
     }
     for m in mirrors {
-        let twin = &cfv[m.rep * n..(m.rep + 1) * n];
+        let twin = row(m.rep);
         let perm = g.suit_perm[trav][m.pair as usize].as_ref().expect("mirror of an asymmetric range");
         for (s, &q) in sum.iter_mut().zip(perm) {
             *s += twin[q as usize] as f64;
         }
     }
-    sum
 }
 
 /// A card relabelling from a full tree's frame to a reduced tree's frame (`expand`), and the
