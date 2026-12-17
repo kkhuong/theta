@@ -73,6 +73,10 @@
           "path": "r:0",
           "line": [],
           "ev_units": "chips",
+          "eqr_pot": {
+            "oop": 20.0,
+            "ip": 20.0
+          },
           "type": "decision",
           "player": "OOP",
           "board": "Ks9d5c2h2d",
@@ -889,7 +893,7 @@
         "  Bet 10 (50%)           21.3%   EV 13.153",
         "  Bet 20 (100%)           7.3%   EV 13.204",
         "OOP 253.0 combos, EV 10.033, equity 0.528   IP 236.0 combos, EV 9.967, equity 0.472",
-        "EQR (EV as a share of the pot / (equity x pot)): OOP 94.9%   IP 105.7%"
+        "EQR (EV as a share of the pot / (equity x P)): OOP 94.9% (P 20)   IP 105.7% (P 20)"
       ]
     },
     {
@@ -971,6 +975,10 @@
           "OOP Check"
         ],
         "ev_units": "chips",
+        "eqr_pot": {
+          "oop": 20.0,
+          "ip": 20.0
+        },
         "type": "decision",
         "player": "IP",
         "board": "Ks9d5c2h2d",
@@ -1757,7 +1765,7 @@
         "  Bet 10 (50%)            0.0%   EV -",
         "  Bet 20 (100%)          90.0%   EV 1.301",
         "OOP 190.9 combos, EV 19.143, equity 0.597   IP 236.0 combos, EV 1.412, equity 0.413",
-        "EQR (EV as a share of the pot / (equity x pot)): OOP 158.2%   IP 17.1%"
+        "EQR (EV as a share of the pot / (equity x P)): OOP 158.2% (P 20)   IP 17.1% (P 20)"
       ]
     },
     {
@@ -1815,8 +1823,8 @@
           "free": 0,
           "aggressor": "IP",
           "by_kind": {
-            "facing a raise": 2,
             "facing a bet": 2,
+            "facing a raise": 2,
             "lead": 1
           },
           "evidence": {

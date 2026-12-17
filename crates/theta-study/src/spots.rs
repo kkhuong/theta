@@ -1424,8 +1424,8 @@ fn values_json(v: &tp_eqr::Values, chip: Option<f64>, combos: Option<f64>) -> Va
     o
 }
 
-/// One player's range, EVs and equities at a node. `at`: at a decision, the node's whole pot and
-/// what this player has put in since the root (for EQR, theta_postflop::eqr). `per_class`: also the
+/// One player's range, EVs and equities at a node. `at`: at a decision, this player's EQR pot P
+/// (theta_postflop::eqr::eqr_pot) and what he has put in since the root. `per_class`: also the
 /// values per hand class (`class_values`).
 fn player_view(spot: &mut Spot, who: usize, path: &str, at: Option<(f64, f64)>, per_class: bool) -> Value {
     let range = row(&spot.range(who, path), 0).unwrap_or_else(|| vec![0.0; NUM_COMBOS]);
@@ -1493,20 +1493,55 @@ fn player_view(spot: &mut Spot, who: usize, path: &str, at: Option<(f64, f64)>, 
     v
 }
 
+/// The decision at `path`'s street (for theta_postflop::eqr::eqr_pot): what each player had put in
+/// since the root when the street began (equal for both: every bet was called; 0 on the spot's
+/// first street), and each player's chips on the street at his latest decision on it up to and
+/// including `path` (0 if he has not decided on it yet). Reads the decisions after the last dealt card.
+fn street_decisions(spot: &mut Spot, path: &str) -> Result<(f64, [f64; 2]), String> {
+    let tokens = theta_postflop::tree::path_tokens(path)?;
+    let is_card = |t: &str| {
+        let b = t.as_bytes();
+        b.len() == 2 && b"23456789TJQKA".contains(&b[0].to_ascii_uppercase()) && b"cdhs".contains(&b[1].to_ascii_lowercase())
+    };
+    let first = tokens.iter().rposition(|t| is_card(t)).map_or(0, |i| i + 1);
+    let prefix = |k: usize| if k == 0 { "r:0".to_string() } else { format!("r:0:{}", tokens[..k].join(":")) };
+    let (mut start, mut decided) = (None, [0.0; 2]);
+    for k in first..=tokens.len() {
+        let p = prefix(k);
+        match spot.node(&p)? {
+            NodeKind::Decision { player, invested, .. } => {
+                let s = *start.get_or_insert(invested[0].min(invested[1]));
+                decided[player] = invested[player] - s;
+            }
+            other => return Err(format!("{p}: a decision was expected on the street, found {other:?}")),
+        }
+    }
+    Ok((start.unwrap_or(0.0), decided))
+}
+
 /// Everything about one node. `with_hands` adds every hand of the player to act.
 fn node_report(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: bool) -> Result<Value, String> {
     let kind = spot.node(path)?;
-    // At a decision: the whole pot and what each player has put in since the root (for EQR).
+    // At a decision: each player's EQR pot P (GTO Wizard's, theta_postflop::eqr::eqr_pot: the
+    // street's starting pot + his chips on this street + his chips on it at his latest decision:
+    // facing a bet, those chips twice) and what he has put in since the root.
     let at = match &kind {
-        NodeKind::Decision { pot, invested, .. } => Some((pot + invested[0] + invested[1], *invested)),
+        NodeKind::Decision { pot, invested, .. } => {
+            let (start, decided) = street_decisions(spot, path)?;
+            let street_pot = pot + 2.0 * start;
+            Some(([0, 1].map(|who| tp_eqr::eqr_pot(street_pot, invested[who] - start, decided[who])), *invested))
+        }
         _ => None,
     };
     let actor = match &kind {
         NodeKind::Decision { player, .. } => Some(*player),
         _ => None,
     };
-    let mut players = [0, 1].map(|who| player_view(spot, who, path, at.map(|(pot, inv)| (pot, inv[who])), with_hands || actor == Some(who)));
+    let mut players = [0, 1].map(|who| player_view(spot, who, path, at.map(|(p, inv)| (p[who], inv[who])), with_hands || actor == Some(who)));
     let mut out = json!({"path": path, "line": labels, "ev_units": if spot.general { "payout" } else { "chips" }});
+    if let Some((p, _)) = at {
+        out["eqr_pot"] = json!({"oop": p[0], "ip": p[1]});
+    }
     if spot.general {
         out["ev_note"] = json!("node, action and hand EVs are in payout units, as the game values");
         out["eqr_note"] = json!("EQR is taken from the chip EV of the same strategies (chip_ev, in chips): under a payout model the EV in payout units has no pot share");
@@ -1700,10 +1735,11 @@ fn node_text(n: &Value) -> String {
         ev("ip", "ev"),
         ev("ip", "equity")
     ));
-    // EQR at a decision (theta_postflop::eqr): pot-share EV / (EQ x pot).
+    // EQR at a decision (theta_postflop::eqr): pot-share EV / (EQ x P), P GTO Wizard's pot.
     if n["type"] == "decision" {
         let r = |p: &str| n["players"][p]["values"]["eqr"].as_f64().map(|x| format!("{:.1}%", x * 100.0)).unwrap_or("-".into());
-        s.push_str(&format!("\nEQR (EV as a share of the pot / (equity x pot)): OOP {}   IP {}", r("oop"), r("ip")));
+        let pot = |p: &str| n["eqr_pot"][p].as_f64().map(fmt_num).unwrap_or("-".into());
+        s.push_str(&format!("\nEQR (EV as a share of the pot / (equity x P)): OOP {} (P {})   IP {} (P {})", r("oop"), pot("oop"), r("ip"), pot("ip")));
     }
     s
 }

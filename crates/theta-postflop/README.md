@@ -436,7 +436,11 @@ Two small modules for callers above the engine (moved here from theta-api / thet
   theta's EV (Pio's `calc_ev`: chips put in since the root count as spent), so `invested` (the player's chips since
   the root) turns it into the share of the node's whole `pot`. `hand_eqr` per hand; `values(ev, eqr_ev, eq, weight,
   hands, invested, pot)` averages a set of hands (a range, a hand class) with weights reach x matchups and gives its
-  EV, EQ and EQR (pot-share EV over EQ x pot; `eqr_ev` is the chip EV under a payout model). EQ itself is
+  EV, EQ and EQR (pot-share EV over EQ x pot; `eqr_ev` is the chip EV under a payout model). The `pot` passed is
+  GTO Wizard's P (2026-12-17): `eqr_pot(street_pot, chips, chips_when_last_decided)` = the street's starting pot +
+  the player's chips on the street + his chips on it at his latest decision (facing a bet: those chips once more; a
+  re-raiser: his chips before the re-raise; the whole pot where nobody faces a bet). theta-study's `postflop_node`
+  reads the street's decisions to fill it in and reports it as `eqr_pot`. EQ itself is
   `theta_cards::equity::equity_vs` (every runout), as before. Tests: the module's own and theta-api's
   `tests/eq_eqr.rs` (EQ against brute-force enumeration on a river and a turn, the definition per hand / class /
   range, a nuts-vs-air spot at exactly 100%, ICM from chip EV).
