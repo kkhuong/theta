@@ -21,9 +21,9 @@
 //   structuresLibrary the tournament structures file ('' = theta-structures.json in the theta folder)
 //   preflopEqr        advanced: show theta's own preflop EQR (GTO Wizard has no preflop EQ / EQR; off by
 //                     default, so the preflop viewer shows EV and EQ only)
-//   studyMode         'home' (exact solves, the default) or 'break' (fast answers for a tournament break: looser
+//   studyMode         'home' (exact solves, the default) or 'fast' (fast answers for a tournament break: looser
 //                     accuracy, a simpler tree where needed, the accuracy reached shown, an Exact button);
-//                     remembered per device (this browser). docs/GUI.md, "Break mode and Home mode"
+//                     remembered per device (this browser). docs/GUI.md, "Fast mode and Home mode"
 
 import { store } from './ui.js';
 
@@ -43,7 +43,7 @@ export const DEFAULTS = {
 };
 
 /** The study mode as the API takes it (`mode` of postflop_solve and nash). */
-export const studyMode = () => (settings.get('studyMode') === 'break' ? 'break' : 'home');
+export const studyMode = () => (settings.get('studyMode') === 'fast' ? 'fast' : 'home');
 
 const listeners = new Set();
 
@@ -51,7 +51,8 @@ const listeners = new Set();
 export const displayArg = () => ({ table: 'table_equity', prizes: 'regular_prizes' }[settings.get('equityDisplay')] || 'base');
 
 export const settings = {
-  get(key) { const v = store.get(`settings.${key}`, undefined); return v === undefined ? DEFAULTS[key] : v; },
+  // A device that stored studyMode "break" (Break mode, renamed Fast mode on 2026-12-17) reads it as "fast".
+  get(key) { const v = store.get(`settings.${key}`, undefined); if (key === 'studyMode' && v === 'break') return 'fast'; return v === undefined ? DEFAULTS[key] : v; },
   set(key, value) { store.set(`settings.${key}`, value); for (const fn of [...listeners]) { try { fn(key, value); } catch (e) { console.error(e); } } },
   reset(key) { try { localStorage.removeItem(`theta.settings.${key}`); } catch { /* refused */ } for (const fn of [...listeners]) fn(key, DEFAULTS[key]); },
   on(fn) { listeners.add(fn); return () => listeners.delete(fn); },

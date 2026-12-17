@@ -1,6 +1,6 @@
-//! Break packs (Kevin's spec, 2026-12-17; [`crate::mode`]): a list of spots solved ahead of time, overnight, in
+//! Fast packs (Kevin's spec, 2026-12-17; [`crate::mode`]): a list of spots solved ahead of time, overnight, in
 //! Home mode (the exact solve) into the solve cache, so that during a tournament break the same questions are
-//! answered at once, also when asked in Break mode (a Break question is answered by the Home answer the cache
+//! answered at once, also when asked in Fast mode (a Fast question is answered by the Home answer the cache
 //! has, theta-api's `mode`).
 //!
 //! A pack is JSON:
@@ -17,7 +17,7 @@
 //!
 //! An item is one call (`operation` with `args`), or one call per board: `boards` lists them, `flops: N` takes
 //! theta's N-flop subset of the 1,755 flops ([`crate::flopsets::subset`], texture-weighted). The spot asked during
-//! a break must be the same question (the same arguments; range texts may differ in spaces) for the cache to
+//! a fast question must be the same question (the same arguments; range texts may differ in spaces) for the cache to
 //! answer it: [`run`]'s `show` lists every spot's arguments, and the app opens a pack's spot directly.
 //!
 //! Built-in packs are in `data/packs/` (`mtt-40bb`: GTO Wizard's 40bb library ranges, BTN vs BB single-raised and
@@ -112,7 +112,7 @@ pub fn schema() -> Value {
         "properties": {
             "action": {"type": "string", "enum": ["list", "show", "status", "run", "clear"], "default": "list",
                        "description": "list: the built-in packs with how many spots are ready. show: a pack's spots (label, operation, arguments, ready). status: how many are ready and the disk they take. run: solve the spots not ready yet, exactly (home mode), into the solve cache, pinned (run it as a job: progress, cancel; a cancelled spot is not kept). clear: drop the pack's answers from the cache."},
-            "pack": {"type": ["string", "object"], "description": "A built-in pack's name (mtt-40bb), a .json file, or the pack itself (docs/USAGE.md, \"Break packs\"). Default: mtt-40bb."},
+            "pack": {"type": ["string", "object"], "description": "A built-in pack's name (mtt-40bb), a .json file, or the pack itself (docs/USAGE.md, \"Fast packs\"). Default: mtt-40bb."},
             "limit": {"type": "integer", "minimum": 1, "description": "run: at most this many spots (the first ones not ready)."},
         }
     })
@@ -136,7 +136,7 @@ fn pinned_args(pack: &str, s: &PackSpot) -> Value {
     a
 }
 
-/// The `break_pack` operation.
+/// The `fast_pack` operation.
 pub fn run(args: &Value) -> Result<Output, String> {
     let a: Args = crate::parse(args)?;
     let action = a.action.as_deref().unwrap_or("list");
@@ -196,7 +196,7 @@ fn run_pack(name: &str, spots: &[PackSpot], limit: Option<usize>) -> Result<Outp
         }
         let report = |inner: Option<&Value>, done: usize| {
             if let Some(p) = &outer {
-                p(&json!({"phase": "break_pack", "pack": name, "status": format!("{} of {}: {}", done + 1, todo.len(), s.label),
+                p(&json!({"phase": "fast_pack", "pack": name, "status": format!("{} of {}: {}", done + 1, todo.len(), s.label),
                           "done": done, "total": todo.len(), "fraction": (done as f64 + inner.and_then(|v| v["fraction"].as_f64()).unwrap_or(0.0).min(1.0)) / todo.len().max(1) as f64,
                           "elapsed_ms": started.elapsed().as_millis() as u64, "spot": inner.cloned()}));
             }
@@ -211,7 +211,7 @@ fn run_pack(name: &str, spots: &[PackSpot], limit: Option<usize>) -> Result<Outp
             Arc::new(move |v: &Value| {
                 if let Some(p) = &outer {
                     let inner = v["status"].as_str().map(|t| format!(": {t}")).unwrap_or_default();
-                    p(&json!({"phase": "break_pack", "pack": name, "status": format!("{} of {n}: {label}{inner}", i + 1),
+                    p(&json!({"phase": "fast_pack", "pack": name, "status": format!("{} of {n}: {label}{inner}", i + 1),
                               "done": i, "total": n, "fraction": (i as f64 + v["fraction"].as_f64().unwrap_or(0.0).min(1.0)) / n.max(1) as f64,
                               "elapsed_ms": started.elapsed().as_millis() as u64, "spot": v}));
                 }

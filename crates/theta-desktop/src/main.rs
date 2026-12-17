@@ -1,4 +1,4 @@
-//! Desktop shell for the web GUI: starts the HTTP server of `theta-server` inside
+//! Desktop shell for the web GUI: starts the HTTP server of `theta-website` inside
 //! this process on a free localhost port and opens a window on it. The page in
 //! the window is the same one a browser gets, talking to the same API; nothing
 //! is computed here and the window has no access to Tauri's own commands.
@@ -23,7 +23,7 @@
 //!
 //! * `THETA_DESKTOP_LOG=1` prints one line per request to stderr.
 //! * `THETA_DESKTOP_WORKSPACE=DIR` is where the file dialogs start (default: the home directory),
-//!   like `theta-server http --workspace DIR`.
+//!   like `theta-website http --workspace DIR`.
 //! * `THETA_DESKTOP_SCRIPT=FILE` runs the JavaScript in FILE in the page once it has loaded.
 //!   It exists for automated checks of the shell: the script drives the page as a user would.
 //! * `THETA_DESKTOP_ADDR=127.0.0.1:PORT` is the address of the server inside (default: any free
@@ -106,7 +106,7 @@ fn updates(exe: Option<PathBuf>, server: &HttpServer) {
 
 fn main() {
     let log_requests = std::env::var_os("THETA_DESKTOP_LOG").is_some();
-    // Every file in one directory, as for theta-server: ~/pie, or THETA_DESKTOP_WORKSPACE.
+    // Every file in one directory, as for theta-website: ~/pie, or THETA_DESKTOP_WORKSPACE.
     let root = std::env::var_os("THETA_DESKTOP_WORKSPACE").map_or_else(theta_server::files::default_root, PathBuf::from);
     if let Err(message) = theta_server::files::confine_to(root) {
         eprintln!("theta-desktop: {message}");

@@ -41,11 +41,11 @@
 //! that in `.cargo/config.toml`). An entry that cannot be read, or was written by another
 //! version, build or mode, is a miss and is removed. `theta cache stats|clear`.
 //!
-//! **Pinned entries** (break packs, theta-study's `packs`): a call with `cache_pin: "<pack>"` (not part of the
+//! **Pinned entries** (fast packs, theta-study's `packs`): a call with `cache_pin: "<pack>"` (not part of the
 //! key, never passed to the operation) stores its entry with a `<key>.pin` file naming the pack. Pinned entries
 //! are never evicted and do not count toward the size limit; a pinned `postflop_solve` keeps its tree with 16-bit
 //! strategies (`save_precision: strategy16`, about 4x smaller, EVs within about 1e-4 of the pot when reopened); `theta cache clear` removes them too, and
-//! [`Cache::unpin`] (`break_pack clear`) removes one pack's. They are still misses after theta is rebuilt or
+//! [`Cache::unpin`] (`fast_pack clear`) removes one pack's. They are still misses after theta is rebuilt or
 //! updated, like every entry: a pack is solved again after an update.
 
 use crate::Output;
@@ -173,7 +173,7 @@ impl Cache {
         if let Some(path) = &injected {
             let _ = std::fs::create_dir_all(&self.dir);
             run_args["save"] = json!(path.to_string_lossy());
-            // A break pack's trees: 16-bit strategies, a quarter of the disk.
+            // A fast pack's trees: 16-bit strategies, a quarter of the disk.
             if plan.pin.is_some() {
                 run_args["save_precision"] = json!("strategy16");
             }
@@ -415,7 +415,7 @@ impl Cache {
             .collect()
     }
 
-    /// Entries (key, bytes, last use) from the least recently used; pinned entries (break packs) are not listed:
+    /// Entries (key, bytes, last use) from the least recently used; pinned entries (fast packs) are not listed:
     /// they are neither counted nor evicted.
     fn entries(&self) -> Vec<(String, u64, SystemTime)> {
         let files = self.files();
@@ -466,7 +466,7 @@ impl Cache {
         let mut v = json!({"dir": self.dir, "entries": list.len(), "bytes": bytes, "limit_bytes": self.limit_bytes,
                "effective_limit_bytes": self.effective_limit(bytes), "free_disk_bytes": free_disk_bytes(&self.dir),
                "version": self.version, "compat": theta_preflop::compat::name()});
-        // Break packs' entries (not counted above), when there are any.
+        // Fast packs' entries (not counted above), when there are any.
         let pinned = self.pinned();
         if pinned.as_array().is_some_and(|p| !p.is_empty()) {
             v["pinned"] = pinned;
@@ -521,7 +521,7 @@ struct Plan {
     /// Extension of `save` ("" for none).
     save_ext: String,
     provenance: Value,
-    /// `cache_pin`: the break pack that keeps this entry.
+    /// `cache_pin`: the fast pack that keeps this entry.
     pin: Option<String>,
 }
 

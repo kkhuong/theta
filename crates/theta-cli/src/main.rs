@@ -463,9 +463,9 @@ enum Command {
         #[arg(long)]
         markdown: bool,
     },
-    /// Break packs (docs/USAGE.md, "Break packs"): spots solved ahead of time (overnight) into the solve cache, so
+    /// Fast packs (docs/USAGE.md, "Fast packs"): spots solved ahead of time (overnight) into the solve cache, so
     /// a tournament break's questions answer at once. ACTION: list, show, status, run, clear.
-    BreakPack {
+    FastPack {
         #[arg(default_value = "list", value_parser = ["list", "show", "status", "run", "clear"])]
         action: String,
         /// A built-in pack's name (mtt-40bb, the default) or a .json pack file.
@@ -669,16 +669,16 @@ enum PostflopAction {
         /// The table for --equity, JSON: '{"stacks":[1000,2000],"other_stacks":[1500]}'.
         #[arg(long)]
         table: Option<String>,
-        /// Target exploitability, % of the pot (default 0.5; --mode break: 1.5).
+        /// Target exploitability, % of the pot (default 0.5; --mode fast: 1.5).
         #[arg(long)]
         accuracy: Option<f64>,
         #[arg(long, default_value_t = 1000)]
         max_iterations: u64,
-        /// Study mode: home (exact, the default) or break (fast: 1.5 % of the pot or 60 s, a simpler tree when the
-        /// full one would not make it; the result says the accuracy reached). docs/USAGE.md, "Break mode and Home mode".
-        #[arg(long, value_parser = ["home", "break"])]
+        /// Study mode: home (exact, the default) or fast (1.5 % of the pot or 60 s, a simpler tree when the
+        /// full one would not make it; the result says the accuracy reached). docs/USAGE.md, "Fast mode and Home mode".
+        #[arg(long, value_parser = ["home", "fast"])]
         mode: Option<String>,
-        /// Stop after this many seconds even if --accuracy is not reached (--mode break: 60).
+        /// Stop after this many seconds even if --accuracy is not reached (--mode fast: 60).
         #[arg(long)]
         time_limit: Option<f64>,
         /// 0: THETA_THREADS, else every core.
@@ -968,9 +968,9 @@ struct NashArgs {
     /// Solver iterations (default 300), or dealt hands with --engine mc (default 1000000).
     #[arg(long)]
     iterations: Option<usize>,
-    /// Study mode: home (exact, the default) or break (fast: 150 iterations, 250000 deals with --engine mc;
-    /// the result says how exploitable it is). docs/USAGE.md, "Break mode and Home mode".
-    #[arg(long, value_parser = ["home", "break"])]
+    /// Study mode: home (exact, the default) or fast (150 iterations, 250000 deals with --engine mc;
+    /// the result says how exploitable it is). docs/USAGE.md, "Fast mode and Home mode".
+    #[arg(long, value_parser = ["home", "fast"])]
     mode: Option<String>,
     /// enumerated (exact, at most three players per pot) or mc (Monte Carlo CFR, any number).
     #[arg(long, value_parser = ["enumerated", "mc"], default_value = "enumerated")]
@@ -1711,12 +1711,12 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
                 theta_api::call("model_from_vault", &a)
             }
         },
-        Command::BreakPack { action, pack, limit, progress } => {
+        Command::FastPack { action, pack, limit, progress } => {
             let mut args = json!({"action": action, "limit": limit});
             if let Some(p) = pack {
                 args["pack"] = json!(p);
             }
-            call_watched(*progress, "break_pack", &args)
+            call_watched(*progress, "fast_pack", &args)
         }
         Command::Cache { action } => {
             let cache = theta_api::cache::Cache::from_env()
@@ -1792,7 +1792,7 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
             let version = applied.version.map_or("?".to_string(), |v| v.to_string());
             Ok(theta_api::Output {
                 json: json!({"version": applied.version, "from": applied.from, "to": applied.to}),
-                text: format!("Updated to version {version} and built. Restart theta-server (or the desktop window) if it is running."),
+                text: format!("Updated to version {version} and built. Restart {} (or the desktop window) if it is running.", theta_runtime::programs::WEBSITE),
             })
         }
     }

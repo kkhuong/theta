@@ -1,10 +1,10 @@
-//! Study mode: **Break** or **Home** (Kevin's spec, 2026-12-17; docs/ROADMAP.md "Study speed").
+//! Study mode: **Fast** or **Home** (Kevin's spec, 2026-12-17; docs/ROADMAP.md "Study speed").
 //!
 //! - **Home** is today's exact solve: nothing changes, the same arguments give the same answer as a call without
 //!   a mode (the solve cache answers both from one entry).
-//! - **Break** is for a tournament break (a few minutes at most): the solve stops at a looser accuracy, within a
+//! - **Fast** is for a tournament break (a few minutes at most): the solve stops at a looser accuracy, within a
 //!   time budget, on a simpler tree where the full one would not finish in time, and always says the accuracy it
-//!   reached ("accurate to 1.4 % of the pot"). A Break question that was solved before in Home mode (a break pack,
+//!   reached ("accurate to 1.4 % of the pot"). A Fast question that was solved before in Home mode (a fast pack,
 //!   [`crate::packs`]) is answered by that Home answer from the solve cache, at once.
 //!
 //! The defaults below are Kevin's call where his spec left a number open; each is listed in
@@ -13,13 +13,13 @@
 //!
 //! What a mode changes, per operation:
 //!
-//! - `postflop_solve` (theta-study's [`crate::spots`]): Break sets `accuracy` to [`BREAK_ACCURACY_PCT`] and
-//!   `time_limit` to [`BREAK_TIME_LIMIT_S`] where the call gives none, and simplifies the bet sizes
+//! - `postflop_solve` (theta-study's [`crate::spots`]): Fast sets `accuracy` to [`FAST_ACCURACY_PCT`] and
+//!   `time_limit` to [`FAST_TIME_LIMIT_S`] where the call gives none, and simplifies the bet sizes
 //!   ([`simplify_bets`]) when theta's own estimate says the tree would not reach the target within half the time
-//!   budget. "Exact" is the same call in Home mode on the same handle: when Break kept the tree, the Break solve
+//!   budget. "Exact" is the same call in Home mode on the same handle: when Fast kept the tree, the Fast solve
 //!   is continued (the same iterations a Home solve does from scratch, so the same answer, sooner).
-//! - `nash`: Break sets `iterations` where the call gives none: [`BREAK_ENUMERATED_ITERATIONS`] for the
-//!   enumerated engine, [`BREAK_MC_DEALS`] for Monte Carlo. The equity model (ICM, FGS depth, MTT) is not
+//! - `nash`: Fast sets `iterations` where the call gives none: [`FAST_ENUMERATED_ITERATIONS`] for the
+//!   enumerated engine, [`FAST_MC_DEALS`] for Monte Carlo. The equity model (ICM, FGS depth, MTT) is not
 //!   changed: the mode changes how far the solver runs, never the question.
 //!
 //! [`describe`] adds what every mode call returns: `mode` and `accuracy` (the exploitability reached, as a share
@@ -27,43 +27,43 @@
 
 use serde_json::{json, Map, Value};
 
-/// Break: stop when exploitability is at most this % of the pot (Kevin: "about 1-2 %").
-pub const BREAK_ACCURACY_PCT: f64 = 1.5;
+/// Fast: stop when exploitability is at most this % of the pot (Kevin: "about 1-2 %").
+pub const FAST_ACCURACY_PCT: f64 = 1.5;
 /// Home: postflop_solve's default accuracy (% of the pot), unchanged.
 pub const HOME_ACCURACY_PCT: f64 = 0.5;
-/// Break: a postflop solve stops after this many seconds even when the target is not reached yet, and says
+/// Fast: a postflop solve stops after this many seconds even when the target is not reached yet, and says
 /// the accuracy it reached.
-pub const BREAK_TIME_LIMIT_S: f64 = 60.0;
-/// Break: iterations of the enumerated preflop engine (Home: 300, the engine's default). Fictitious play is not
+pub const FAST_TIME_LIMIT_S: f64 = 60.0;
+/// Fast: iterations of the enumerated preflop engine (Home: 300, the engine's default). Fictitious play is not
 /// monotone; measured: 8-max MTT ICM 1.6 % of the pot at 150 (0.33 % at 300), 6-max 25bb chip EV 0.45 %
 /// (results/break_mode_2026-12-17).
-pub const BREAK_ENUMERATED_ITERATIONS: u64 = 150;
-/// Break: dealt hands of the Monte Carlo preflop engine (Home: 1,000,000, the engine's default).
-pub const BREAK_MC_DEALS: u64 = 250_000;
+pub const FAST_ENUMERATED_ITERATIONS: u64 = 150;
+/// Fast: dealt hands of the Monte Carlo preflop engine (Home: 1,000,000, the engine's default).
+pub const FAST_MC_DEALS: u64 = 250_000;
 
 /// The operations that take a mode.
 pub const OPERATIONS: [&str; 2] = ["postflop_solve", "nash"];
 
-/// Break or Home.
+/// Fast or Home.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
     Home,
-    Break,
+    Fast,
 }
 
 impl Mode {
     pub fn name(self) -> &'static str {
         match self {
             Mode::Home => "home",
-            Mode::Break => "break",
+            Mode::Fast => "fast",
         }
     }
 
     pub fn parse(text: &str) -> Result<Mode, String> {
         match text.trim().to_ascii_lowercase().as_str() {
             "home" | "exact" => Ok(Mode::Home),
-            "break" | "fast" => Ok(Mode::Break),
-            other => Err(format!("mode \"{other}\": break or home")),
+            "fast" => Ok(Mode::Fast),
+            other => Err(format!("mode \"{other}\": fast or home")),
         }
     }
 
@@ -75,30 +75,30 @@ impl Mode {
         match args.get("mode") {
             None | Some(Value::Null) => Ok(None),
             Some(Value::String(s)) => Mode::parse(s).map(Some),
-            Some(other) => Err(format!("mode must be \"break\" or \"home\", not {other}")),
+            Some(other) => Err(format!("mode must be \"fast\" or \"home\", not {other}")),
         }
     }
 }
 
 /// The `mode` argument's schema.
 pub fn schema() -> Value {
-    json!({"type": "string", "enum": ["home", "break"], "default": "home",
-           "description": "Study mode (docs/USAGE.md, \"Break mode and Home mode\"). home: the exact solve, as without a mode. \
-                           break: a fast answer for a tournament break: postflop stops at 1.5 % of the pot or after 60 s \
+    json!({"type": "string", "enum": ["home", "fast"], "default": "home",
+           "description": "Study mode (docs/USAGE.md, \"Fast mode and Home mode\"). home: the exact solve, as without a mode. \
+                           fast: a fast answer for a tournament break: postflop stops at 1.5 % of the pot or after 60 s \
                            (a simpler tree when the full one would not make it), preflop runs 150 iterations (Monte Carlo: \
                            250000 deals); the result \
-                           says the accuracy reached (accuracy). A break question solved before in home mode (a break pack) \
+                           says the accuracy reached (accuracy). A fast question solved before in home mode (a fast pack) \
                            is answered by that exact answer from the solve cache. Explicit accuracy / time_limit / iterations win.",
-           // Break's numbers for front ends (the app's progress and sample counts), from this one place.
-           "x-break": {"accuracy_pct": BREAK_ACCURACY_PCT, "time_limit_s": BREAK_TIME_LIMIT_S,
-                       "enumerated_iterations": BREAK_ENUMERATED_ITERATIONS, "mc_deals": BREAK_MC_DEALS}})
+           // Fast's numbers for front ends (the app's progress and sample counts), from this one place.
+           "x-fast": {"accuracy_pct": FAST_ACCURACY_PCT, "time_limit_s": FAST_TIME_LIMIT_S,
+                       "enumerated_iterations": FAST_ENUMERATED_ITERATIONS, "mc_deals": FAST_MC_DEALS}})
 }
 
 /// The `time_limit` argument's schema (postflop_solve).
 pub fn time_limit_schema() -> Value {
     json!({"type": "number", "minimum": 0,
            "description": "Stop after this many seconds even if accuracy is not reached (checked between chunks of iterations; \
-                           0 or absent: no limit; break mode: 60). A solve stopped by the clock depends on the machine's speed: \
+                           0 or absent: no limit; fast mode: 60). A solve stopped by the clock depends on the machine's speed: \
                            run.stopped_by says why it stopped."})
 }
 
@@ -112,10 +112,10 @@ pub fn home_args(args: &Value) -> Value {
     a
 }
 
-/// The arguments a Break call runs with. `nash`: the mode becomes its iterations (and is removed, so a Break
-/// preflop answer is the same question as "that many iterations"). `postflop_solve` keeps `mode: "break"`:
+/// The arguments a Fast call runs with. `nash`: the mode becomes its iterations (and is removed, so a Fast
+/// preflop answer is the same question as "that many iterations"). `postflop_solve` keeps `mode: "fast"`:
 /// [`crate::spots`] applies it, since the tree's simplification needs the tree's estimate.
-pub fn break_args(operation: &str, args: &Value) -> Result<Value, String> {
+pub fn fast_args(operation: &str, args: &Value) -> Result<Value, String> {
     let mut a = args.clone();
     let m = a.as_object_mut().ok_or("arguments must be an object")?;
     match operation {
@@ -123,11 +123,11 @@ pub fn break_args(operation: &str, args: &Value) -> Result<Value, String> {
             m.remove("mode");
             if m.get("iterations").is_none_or(Value::is_null) {
                 let mc = m.get("engine").and_then(Value::as_str) == Some("monte_carlo");
-                m.insert("iterations".into(), json!(if mc { BREAK_MC_DEALS } else { BREAK_ENUMERATED_ITERATIONS }));
+                m.insert("iterations".into(), json!(if mc { FAST_MC_DEALS } else { FAST_ENUMERATED_ITERATIONS }));
             }
         }
         _ => {
-            m.insert("mode".into(), json!("break"));
+            m.insert("mode".into(), json!("fast"));
         }
     }
     Ok(a)
@@ -138,7 +138,7 @@ pub fn break_args(operation: &str, args: &Value) -> Result<Value, String> {
 pub enum Source {
     /// Solved (or answered from the cache) in the mode asked.
     Asked,
-    /// A Break question answered by the Home answer of the same question from the solve cache.
+    /// A Fast question answered by the Home answer of the same question from the solve cache.
     HomeFromCache,
 }
 
@@ -168,14 +168,14 @@ pub fn describe(operation: &str, mode: Mode, source: Source, args: &Value, json:
     };
     let mut acc = acc;
     acc.insert("home_from_cache".into(), json!(source == Source::HomeFromCache));
-    // An exact answer is available when this one is a Break answer (Home re-solves or continues it).
-    acc.insert("exact_available".into(), json!(shown_mode == Mode::Break));
+    // An exact answer is available when this one is a Fast answer (Home re-solves or continues it).
+    acc.insert("exact_available".into(), json!(shown_mode == Mode::Fast));
     let sentence = acc.get("text").and_then(Value::as_str).unwrap_or("").to_string();
     out.insert("mode".into(), json!(shown_mode.name()));
     out.insert("accuracy".into(), Value::Object(acc));
     let head = match (mode, source) {
-        (Mode::Break, Source::HomeFromCache) => format!("Break mode: answered by the exact (home) solve from the cache, {sentence}"),
-        (Mode::Break, _) => format!("Break mode: {sentence}"),
+        (Mode::Fast, Source::HomeFromCache) => format!("Fast mode: answered by the exact (home) solve from the cache, {sentence}"),
+        (Mode::Fast, _) => format!("Fast mode: {sentence}"),
         (Mode::Home, _) => format!("Home mode: {sentence}"),
     };
     *text = format!("{head}\n{text}");
@@ -286,7 +286,7 @@ fn fmt_num(x: f64) -> String {
     }
 }
 
-/// One level of Break's tree simplification: at most `bets[street]` bet (and donk) sizes on the flop, turn and
+/// One level of Fast's tree simplification: at most `bets[street]` bet (and donk) sizes on the flop, turn and
 /// river and `raises` raise sizes per street and player (all-in kept where it was offered), and at most `cap`
 /// bets and raises per street.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -296,8 +296,8 @@ pub struct Simplify {
     pub cap: u32,
 }
 
-/// The levels Break tries in order, until theta's estimate fits a third of the time budget (the last one is
-/// used if none does: the time limit then stops it). The flop's sizes go last: they are what a break question is
+/// The levels Fast tries in order, until theta's estimate fits a third of the time budget (the last one is
+/// used if none does: the time limit then stops it). The flop's sizes go last: they are what a fast question is
 /// usually about.
 pub const SIMPLIFY_LEVELS: [Simplify; 3] = [
     Simplify { bets: [2, 2, 2], raises: 1, cap: 3 },
@@ -430,13 +430,13 @@ mod tests {
 
     #[test]
     fn modes() {
-        assert_eq!(Mode::of_call("nash", &json!({"mode": "break"})).unwrap(), Some(Mode::Break));
+        assert_eq!(Mode::of_call("nash", &json!({"mode": "fast"})).unwrap(), Some(Mode::Fast));
         assert_eq!(Mode::of_call("nash", &json!({})).unwrap(), None);
-        assert_eq!(Mode::of_call("range", &json!({"mode": "break"})).unwrap(), None);
+        assert_eq!(Mode::of_call("range", &json!({"mode": "fast"})).unwrap(), None);
         assert!(Mode::of_call("postflop_solve", &json!({"mode": "slow"})).is_err());
-        let a = break_args("nash", &json!({"mode": "break", "stacks": [1]})).unwrap();
-        assert_eq!(a, json!({"stacks": [1], "iterations": BREAK_ENUMERATED_ITERATIONS}));
-        let a = break_args("nash", &json!({"mode": "break", "engine": "monte_carlo", "iterations": 5})).unwrap();
+        let a = fast_args("nash", &json!({"mode": "fast", "stacks": [1]})).unwrap();
+        assert_eq!(a, json!({"stacks": [1], "iterations": FAST_ENUMERATED_ITERATIONS}));
+        let a = fast_args("nash", &json!({"mode": "fast", "engine": "monte_carlo", "iterations": 5})).unwrap();
         assert_eq!(a["iterations"], json!(5));
         assert_eq!(home_args(&json!({"mode": "home", "x": 1})), json!({"x": 1}));
     }

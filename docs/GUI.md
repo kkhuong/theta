@@ -59,8 +59,8 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
 - **Preflop**: spot on the left (tournament or cash; presets; stacks by seat; SB, ante and who posts it — BB ante
   (blind first by default, ante first one click away; the order matters only when the BB is short of blind + ante)
   or everyone, always from the stack; Chip EV / ICM / FGS / satellite; PKO, KO, mystery bounties; push/fold or a
-  full tree), sticky Solve bar with progress and Stop (in Break mode the solve runs the server's Break iterations or
-  samples, the convergence line starts "Break: accurate to … % of the pot", and Exact solves the hand again in Home
+  full tree), sticky Solve bar with progress and Stop (in Fast mode the solve runs the server's Fast iterations or
+  samples, the convergence line starts "Fast: accurate to … % of the pot", and Exact solves the hand again in Home
   mode). Middle: the line as a breadcrumb (click a step to go
   back), node info (who acts, pot, stack behind), the actions as colour-keyed buttons with frequency and EV, the
   strategy grid with its legend. Right: the hand panel (actions, combos), node locking (set a frequency — filled
@@ -100,11 +100,11 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   scale of their own, never the action colours.
 - **Postflop**: builder (board picker, pot and stack in bb with SPR, OOP/IP ranges as mini grids that open the
   range editor, paste, or take a range from the preflop node; bet-size presets with their memory: SRP, SRP with a flop raise, SRP two sizes, 3-bet
-  pot, simple; rake and Washington presets; Chip EV or ICM; accuracy with the **Break / Home** study-mode switch).
-  Under Solve the accuracy line: "Break · accurate to 1.4 % of the pot" (or Home), the simpler tree when Break used
-  one, and **Exact** after a Break answer (the same spot in Home mode on the same handle: the server continues the
-  Break solve when it kept the tree, so the answer is Home's). **Packs…** (break packs) in the pane head: the server's packs
-  (`break_pack`) with how many spots are ready and the disk they take, Run pack (overnight; a job with progress and
+  pot, simple; rake and Washington presets; Chip EV or ICM; accuracy with the **Fast / Home** study-mode switch).
+  Under Solve the accuracy line: "Fast · accurate to 1.4 % of the pot" (or Home), the simpler tree when Fast used
+  one, and **Exact** after a Fast answer (the same spot in Home mode on the same handle: the server continues the
+  Fast solve when it kept the tree, so the answer is Home's). **Packs…** (fast packs) in the pane head: the server's packs
+  (`fast_pack`) with how many spots are ready and the disk they take, Run pack (overnight; a job with progress and
   Stop), Clear, and Open on each spot (fills the form with exactly that spot and solves it: instant when ready).
   Browser like Pio's: board and line breadcrumb,
   actions, a deck to pick the turn/river at chance nodes (← → to compare cards), the matrix of the player to act
@@ -179,7 +179,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
 - **Tools** page (`K`, `app/js/tools.js`): ICM (equities, satellites, folding into a seat), bubble factors (heat
   grid of bubble factors / risk premiums, copies, export), range equity (two or three ranges, outcomes, equity by
   hand), structures (built-in and custom library) and the API console. Heat grids use a sequential scale of their own.
-- **Settings, Help, About, updates** (the ⋯ menu): Settings (study mode Home / Break, remembered on this device;
+- **Settings, Help, About, updates** (the ⋯ menu): Settings (study mode Home / Fast, remembered on this device;
   threads, working-file interval, tournament unit, ask before leaving, FGS depth rules, library files, tracker
   database), Help (`#/help`: the topics and the keys),
   About (version, compat mode, server, memory) and the update line (Check for updates, Update now, Build and restart).
@@ -245,7 +245,7 @@ no taller than its pane shows, that the document never scrolls, and that with th
 stays light with no dark rule, no switch, and a stored theme forgotten.
 
 GUI merge (2026-12-16, refactor phase 5; `results/gui_merge_2026-12-16/`): `smoke/run.mjs` loads the app's modules
-in jsdom against a running theta-server, one node process per page, and drives every page and dialog (29 pages,
+in jsdom against a running theta-website, one node process per page, and drives every page and dialog (29 pages,
 about 500 checks; any runtime error fails the page). All pass. Not seen on screen yet: everything the merge added (the
 spot form's folding sections, the tree view, the node menu, the board view, the side panel's new sections, the Hand
 menu's dialogs and charts, the Tools, Files and Import pages, Settings, Help, About and the update line, the file
@@ -253,7 +253,7 @@ browser in Open / Save). The list of what to look at by eye is in that folder's 
 
 Earlier passes:
 
-`results/gui_2026-12-14/smoke.mjs` loads the app's modules in jsdom (no browser) against a running theta-server
+`results/gui_2026-12-14/smoke.mjs` loads the app's modules in jsdom (no browser) against a running theta-website
 (`node smoke.mjs all|ranges|preflop|postflop|turn`, with jsdom installed next to it) and drives the flows: the
 range editor (link with a range, rules, undo, suit filter, top 10%), a preflop final-table solve (walk, lock a
 frequency, replies before/after), postflop river and turn spots (solve, walk, chance card, ← →, Backspace, lock at

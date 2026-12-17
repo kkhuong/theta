@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Headless smoke of the web app and theta-server (an integrate.sh gate; about 15-25 s):
-#   starts `theta-server http` on a free port with a scratch root, then
+# Headless smoke of the web app and theta-website (an integrate.sh gate; about 15-25 s):
+#   starts `theta-website http` on a free port with a scratch root, then
 #     - GET /app/ is the app page, GET /app/js/main.js its entry module, GET /favicon.svg and /api/server answer;
 #     - POST /api/range, /api/equity and /api/icm answer with the right numbers (the API the app calls);
 #     - a request for another host name is refused (the DNS-rebinding guard);
@@ -15,7 +15,7 @@ bin=${1:-}
 if [ -z "$bin" ]; then
   : "${CARGO_TARGET_DIR:=$THETA/target}"
   (cd "$THETA" && cargo build --profile fast-test -q -p theta-server)
-  bin=$CARGO_TARGET_DIR/fast-test/theta-server
+  bin=$CARGO_TARGET_DIR/fast-test/theta-website
 fi
 work=$(mktemp -d "${TMPDIR:-/tmp}/theta-app-smoke.XXXXXX")
 pid=

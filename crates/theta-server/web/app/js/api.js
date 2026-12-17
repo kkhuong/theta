@@ -1,4 +1,4 @@
-// The HTTP API of theta-server. Every calculation in the GUI goes through call()
+// The HTTP API of theta-website. Every calculation in the GUI goes through call()
 // or, for the ones that take long, through jobs; files through fs.
 
 export class ApiError extends Error {
@@ -18,7 +18,7 @@ async function request(path, init) {
     response = await fetch(ROOT + path, init);
   } catch (e) {
     if (e.name === 'AbortError') throw e;
-    throw new ApiError('Cannot reach the server. Is theta-server still running?', 0);
+    throw new ApiError('Cannot reach the server. Is theta-website still running?', 0);
   }
   let body;
   try {
@@ -118,7 +118,7 @@ export const fs = {
     try {
       response = await fetch(fs.downloadUrl(path));
     } catch {
-      throw new ApiError('Cannot reach the server. Is theta-server still running?', 0);
+      throw new ApiError('Cannot reach the server. Is theta-website still running?', 0);
     }
     if (!response.ok) {
       const body = await response.json().catch(() => ({}));

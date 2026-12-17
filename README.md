@@ -13,7 +13,7 @@ computer: a desktop app, a web app, the command line, or AI agents.
 | **Tournaments** | Regular antes and BB antes (blind or ante posted first), knockout and progressive bounties, satellites (equal seats, bubble prizes). |
 | **Cash games** | Rake with cap (no flop no drop, GG-style or always), straddles, bet caps and live presets. |
 | **Postflop** | Exact heads-up and 3-way solves with Pio-style trees and node locking. EV, EQ and EQR per combo, per class and per range, the way GTO Wizard shows them. |
-| **Break mode** | Fast answers on a tournament break (about 1.5 % of the pot within a minute, the accuracy always shown, Exact for the full solve), and break packs solved overnight that answer at once. |
+| **Fast mode** | Fast answers on a tournament break (about 1.5 % of the pot within a minute, the accuracy always shown, Exact for the full solve), and fast packs solved overnight that answer at once. |
 | **Study** | Flop reports by texture or hand class with bet-size sweeps, equity graphs and buckets, range and nut advantage, blockers, a trainer that grades your answers in EV lost. |
 | **Exploits** | Best response to a strategy, "trust the read" (how far to exploit against a read vs the worst case), and WHY a bet gains (value, bluff, denial, draw). |
 | **Your hands** | Import hand histories (most sites): mistakes ranked by bb lost, leaks, your stats against the solve, replay. Player models from your own data. |
@@ -57,7 +57,7 @@ The programs are in `target/release/`. On a Mac with Apple silicon, `cargo build
     theta range "22+, A2s+, KTo+"                                        # range size and notation
     theta postflop --help                                                # heads-up postflop solves
     theta play --stack 100 --ante live                                   # play heads-up against Theta Solver
-    theta-server                                                         # the web app at http://127.0.0.1:8787/
+    theta-website                                                         # the web app at http://127.0.0.1:8787/
 
 The app (desktop or web) has preflop and postflop study with node locking, a range editor, Play, My Hands, player
 models and tools (ICM, bubble factors, equity, structures). How to use it: [docs/USAGE.md](docs/USAGE.md).
@@ -68,7 +68,7 @@ uses all cores; it refuses a solve that would not fit in memory before starting 
 ## For PioSOLVER users and AI agents
 
 - `theta-upi` runs PioSOLVER's command language (UPI) line by line, with Pio's output.
-- `theta-server` is also an MCP server and an HTTP API: every operation the app uses is open to agents with the same
+- `theta-website` is also an MCP server and an HTTP API: every operation the app uses is open to agents with the same
   arguments. Add `--json` to any `theta` command for machine-readable output. Guides: [docs/agents.md](docs/agents.md),
   [docs/operations.md](docs/operations.md).
 

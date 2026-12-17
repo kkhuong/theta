@@ -1,5 +1,5 @@
 // theta app smoke harness: loads the app's modules in jsdom (no browser) against a running
-// theta-server and gives a page script the tools to drive it and record checks.
+// theta-website and gives a page script the tools to drive it and record checks.
 //
 //   SMOKE_SERVER  the server's address (default http://127.0.0.1:8799/)
 //   SMOKE_WEB     the web folder whose modules are loaded (default: this checkout's

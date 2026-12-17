@@ -336,11 +336,11 @@ fn new_id() -> String {
 /// With `"path"` (a complete save), or `"engine": "monte_carlo"` and the arguments of `nash`,
 /// the session holds a hand of the Monte Carlo engine instead ([`mc`]).
 pub fn create(args: &Value) -> Result<String, String> {
-    // A study mode (theta_study::mode): Break's iterations where none are given; the result says how accurate it is.
+    // A study mode (theta_study::mode): Fast's iterations where none are given; the result says how accurate it is.
     let mode = theta_study::mode::Mode::of_call("nash", args)?;
     let args = &match mode {
-        Some(theta_study::mode::Mode::Break) if args.get("path").is_none() && args.get("engine").and_then(Value::as_str) != Some("monte_carlo") => {
-            theta_study::mode::break_args("nash", args)?
+        Some(theta_study::mode::Mode::Fast) if args.get("path").is_none() && args.get("engine").and_then(Value::as_str) != Some("monte_carlo") => {
+            theta_study::mode::fast_args("nash", args)?
         }
         _ => theta_study::mode::home_args(args),
     };

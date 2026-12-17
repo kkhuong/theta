@@ -18,7 +18,7 @@ pub fn markdown() -> String {
          from every front end:\n\n\
          - command line: `theta --json call <operation> '<arguments>'` (or `@args.json`)\n\
          - HTTP: `POST /api/<operation>` with the arguments as the body (`POST /api/jobs/<operation>` in the background)\n\
-         - MCP: the tool `<operation>` of `theta-server mcp`\n\n\
+         - MCP: the tool `<operation>` of `theta-website mcp`\n\n\
          How to call them, the conventions (chips, seat order, range notation, decision paths) and worked \
          examples are in [agents.md](agents.md). This file lists the arguments one level deep; the complete \
          JSON Schema of an operation, with every nested setting, is in `theta ops --json` or `GET /api/operations`.\n\n\

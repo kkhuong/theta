@@ -6,7 +6,7 @@
 #   scripts/build-native.sh --fast     thin LTO (quicker to build; the shipped build is fat LTO)
 #   scripts/build-native.sh --check PORTABLE_DIR NATIVE_DIR    no builds: compare two existing builds
 #
-# The ordinary build (target/release/{theta,theta-upi,theta-server}) runs on any machine of its kind
+# The ordinary build (target/release/{theta,theta-upi,theta-website}) runs on any machine of its kind
 # and is what gets shipped. The tuned one (target-native/release/...) may use instructions only this
 # processor has (x86_64: AVX2, FMA, AVX-512 where present; arm64: the core's own extensions and
 # scheduling), so it is built on the machine that will run it and never copied to another.

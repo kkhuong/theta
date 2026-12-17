@@ -1,4 +1,4 @@
-// Loads the theta app's modules in jsdom (no browser) against a running theta-server and
+// Loads the theta app's modules in jsdom (no browser) against a running theta-website and
 // drives the pages: smoke tests for runtime errors and the main flows.
 import { JSDOM } from 'jsdom';
 const WEB = '/Users/kkhuong/Code/theta/crates/theta-server/web/';

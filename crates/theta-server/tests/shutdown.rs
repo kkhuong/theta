@@ -1,4 +1,4 @@
-//! Stopping `theta-server http` with a signal writes the live Monte Carlo hands with changes to
+//! Stopping `theta-website http` with a signal writes the live Monte Carlo hands with changes to
 //! their working files before it exits.
 #![cfg(unix)]
 
@@ -37,13 +37,13 @@ impl Drop for Server {
 
 fn start(name: &str) -> Server {
     let dir = theta_runtime::tempdir::TempDir::new(&format!("shutdown-{name}"));
-    let mut child = Command::new(env!("CARGO_BIN_EXE_theta-server"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_theta-website"))
         .args(["http", "--addr", "127.0.0.1:0", "--workspace", dir.to_str().unwrap()])
         .env("THETA_NO_UPDATE_CHECK", "1")
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .expect("start theta-server");
+        .expect("start theta-website");
     let mut line = String::new();
     BufReader::new(child.stdout.take().unwrap()).read_line(&mut line).unwrap();
     let url = line.trim().strip_prefix("listening on http://").unwrap_or_else(|| panic!("{line}")).trim_end_matches('/');

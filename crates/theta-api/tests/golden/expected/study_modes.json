@@ -1,6 +1,6 @@
 {
   "case": "study_modes",
-  "about": "Break mode and Home mode (theta_study::mode): postflop_solve and nash with mode break / home (accuracy, simplified tree, Exact continuing the Break solve), break_pack list / show / status (cache off: nothing is ready)",
+  "about": "Fast mode and Home mode (theta_study::mode): postflop_solve and nash with mode fast / home (accuracy, simplified tree, Exact continuing the Fast solve), fast_pack list / show / status (cache off: nothing is ready)",
   "steps": [
     {
       "op": "postflop_solve",
@@ -849,7 +849,7 @@
             }
           }
         },
-        "mode": "break",
+        "mode": "fast",
         "accuracy": {
           "exploitability_pct": 1.45989073,
           "target_pct": 1.5,
@@ -862,7 +862,7 @@
         }
       },
       "text": [
-        "Break mode: accurate to 1.5 % of the pot",
+        "Fast mode: accurate to 1.5 % of the pot",
         "g-b: Ks9d5c2h pot 20 stack 60",
         "EV OOP 10.006  IP 9.994 chips  exploitable for 0.2920 chips (1.460% of the pot) after 40 iterations",
         "",
@@ -1784,7 +1784,7 @@
           "est_seconds_full": 0.641713638,
           "est_seconds": "<masked>"
         },
-        "/mode": "break"
+        "/mode": "fast"
       }
     },
     {
@@ -1976,7 +1976,7 @@
             "reached_text": "11.7%"
           }
         ],
-        "mode": "break",
+        "mode": "fast",
         "accuracy": {
           "iterations": 150,
           "pot_value": 250.0,
@@ -1991,7 +1991,7 @@
         }
       },
       "text": [
-        "Break mode: accurate to 0.000 % of the pot (a player gains at most 0.00053 by deviating; 150 iterations)",
+        "Fast mode: accurate to 0.000 % of the pot (a player gains at most 0.00053 by deviating; 150 iterations)",
         "BU    start  1500.0000  ev  1551.5936  (+51.5936)  exploitable by 0.000000",
         "SB    start  1200.0000  ev  1234.1194  (+34.1194)  exploitable by 0.000527",
         "BB    start   900.0000  ev   814.2870  (-85.7130)  exploitable by 0.000043",
@@ -2234,7 +2234,7 @@
       ]
     },
     {
-      "op": "break_pack",
+      "op": "fast_pack",
       "json": {
         "packs": [
           {
@@ -2252,7 +2252,7 @@
       ]
     },
     {
-      "op": "break_pack",
+      "op": "fast_pack",
       "json": {
         "pack": "mtt-40bb",
         "title": "MTT 40bb: BTN vs BB, SRP and 3-bet pot; 8-max push/fold",
@@ -2267,7 +2267,7 @@
       ]
     },
     {
-      "op": "break_pack",
+      "op": "fast_pack",
       "json": {
         "pack": "g-pack",
         "title": "golden",
@@ -2313,7 +2313,7 @@
       ]
     },
     {
-      "op": "break_pack",
+      "op": "fast_pack",
       "error": "no pack \"nope\" (built in: mtt-40bb; or a .json file)"
     }
   ]

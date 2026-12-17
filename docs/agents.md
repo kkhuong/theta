@@ -14,9 +14,9 @@ it.
 
 | Front end | Use it when | Start |
 |---|---|---|
-| **MCP server** | You are an MCP client: Claude Code, Claude Desktop, any agent framework with MCP | `theta-server mcp --root DIR` |
+| **MCP server** | You are an MCP client: Claude Code, Claude Desktop, any agent framework with MCP | `theta-website mcp --root DIR` |
 | **Command line** | You can run shell commands, or you are a script | `theta --json call <operation> '<json>'` |
-| **HTTP API** | You need progress, cancelling, background jobs or a hand kept in memory between calls; or you are not on the same machine | `theta-server http` |
+| **HTTP API** | You need progress, cancelling, background jobs or a hand kept in memory between calls; or you are not on the same machine | `theta-website http` |
 
 | | MCP | CLI | HTTP |
 |---|---|---|---|
@@ -28,7 +28,7 @@ it.
 
 ## 1. Build and check
 
-    cargo build --release        # target/release/theta and target/release/theta-server
+    cargo build --release        # target/release/theta and target/release/theta-website
     target/release/theta --json call eval '{"cards":"AsKsQsJsTs2c3d"}'
     # {"strength":7462}
 
@@ -40,13 +40,13 @@ path compiled in: `cargo clean -p theta-preflop --release && cargo build --relea
 
 ## 2. MCP server
 
-`theta-server mcp` speaks MCP over stdin and stdout (JSON-RPC 2.0, one message per line; protocol
+`theta-website mcp` speaks MCP over stdin and stdout (JSON-RPC 2.0, one message per line; protocol
 revisions 2024-11-05 to 2025-11-25). Each operation is a tool with the same name, description and
 input schema. Use the absolute path of the binary.
 
 **Claude Code**
 
-    claude mcp add theta -- /path/to/theta/target/release/theta-server mcp --root ~/theta
+    claude mcp add theta -- /path/to/theta/target/release/theta-website mcp --root ~/theta
 
 or in a project's `.mcp.json`:
 
@@ -54,7 +54,7 @@ or in a project's `.mcp.json`:
 {
   "mcpServers": {
     "theta": {
-      "command": "/path/to/theta/target/release/theta-server",
+      "command": "/path/to/theta/target/release/theta-website",
       "args": ["mcp", "--root", "/Users/me/theta"],
       "env": { "THETA_DATA_DIR": "/path/to/theta/crates/theta-preflop/data" }
     }
@@ -98,8 +98,8 @@ What to know about the tools:
 
 ## 4. HTTP API
 
-    theta-server http                          # http://127.0.0.1:8787/, files in ~/theta
-    theta-server http --addr 127.0.0.1:0 --root DIR   # any free port (printed), another root
+    theta-website http                          # http://127.0.0.1:8787/, files in ~/theta
+    theta-website http --addr 127.0.0.1:0 --root DIR   # any free port (printed), another root
 
 | Request | Answer |
 |---|---|
@@ -382,7 +382,7 @@ not depend on the machine.
     that depends on them, plus their doctests, check-docs and `check-arch.sh --strict`; a change to Cargo.toml, Cargo.lock or `.config/`
     runs everything. Use it while working; merging always runs the full suite.
   - `scripts/app-smoke.sh [THETA_SERVER_BIN]` (a gate of integrate.sh since 2026-12-17, 15-30 s; run it alone
-    after a change to the server or the web app): starts `theta-server http` on a free port with a scratch root,
+    after a change to the server or the web app): starts `theta-website http` on a free port with a scratch root,
     checks `/app/`, `/app/js/main.js`, `/favicon.svg`, `/api/server`, `range` / `equity` / `icm` answers, that a
     foreign Host header is refused, and loads the app's start page in jsdom (smoke page `home`, 20 checks; installs
     jsdom with `npm install` the first time, skipped with a notice if that fails), then stops the server. The full
@@ -394,6 +394,12 @@ not depend on the machine.
     theta-check (river_polar, river_srp, turn_srp), check-docs, the app smoke (`scripts/app-smoke.sh`, below) and
     check-arch (`--strict`: any architecture violation fails the gate), then push. A failed gate
     leaves the merge unpushed; fix on top and run `scripts/integrate.sh --gates-only --push`.
+- **Program names** (2026-12-17): `programs.toml` holds the prefix and every program name (`theta`, `theta-website`, `theta-upi`,
+  `theta-desktop`, `theta-tracker`, `theta-data`, `theta-release`, `theta-check`); `crates/theta-runtime/src/programs.rs` is generated
+  from it (code prints `programs::WEBSITE` and so on). `scripts/rename-programs.sh` (after editing the prefix) rewrites every
+  literal name: the generated constants, the [[bin]] names, scripts, CI, docs, the desktop config and the golden files (it
+  re-records them), and keeps the old names in `retired`; `--check` is group 7 of check-arch.sh and fails when a name
+  disagrees. Crate names, `.theta`, `THETA_*` and data folders never change.
 - **Speed and memory:** `scripts/bench.sh run BIN_DIR OUT_DIR` measures the benchmark suite (medians of 3,
   peak RSS, answer fingerprints) and `scripts/bench.sh compare results/refactor_baseline_2026-12-16 OUT_DIR`
   flags regressions over 3 % time / 2 % memory and any changed answer. `compare` has two modes for the answers

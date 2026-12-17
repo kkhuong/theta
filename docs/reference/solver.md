@@ -1155,7 +1155,7 @@ whose classes are editor inputs and do not load without the workbench.
   equities, 28 best response) and 102 refused by both (a spot with one player, a first action,
   a best response at a decision that is neither above nor below the range's).
 - The same sessions done as live sessions of the server (`compare_session.py --live --fuzz 30 5`:
-  the hand is created with its first run on `theta-server`, every step is one request on the
+  the hand is created with its first run on `theta-website`, every step is one request on the
   solver the server keeps, the result is read after each step and at the end, with the plots
   asked twice): 116 live sessions with 467 steps, each equal to `nash` with the same steps value
   for value (a refused step or plot refused with the same message), and compared with HRC as

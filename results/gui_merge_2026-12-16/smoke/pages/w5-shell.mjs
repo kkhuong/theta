@@ -48,7 +48,7 @@ export default async function (t) {
   more.click(); await sleep(100);
   click('About theta', $('.mn'));
   check('about dialog', await until(() => /release/.test(text(dialog())) && /Operations/.test(text(dialog())), 8000), text(dialog()).slice(0, 120));
-  check('about memory and live', /used by theta-server/.test(text(dialog())) && /Live solves/.test(text(dialog())));
+  check('about memory and live', /used by theta-website/.test(text(dialog())) && /Live solves/.test(text(dialog())));
   closeDialogs();
 
   // Check for updates

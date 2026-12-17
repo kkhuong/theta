@@ -1080,13 +1080,13 @@ fn live_sessions_keep_the_hand() {
     }
 }
 
-/// `theta-server http --compat` sets the mode before anything reads it, whatever THETA_COMPAT says,
+/// `theta-website http --compat` sets the mode before anything reads it, whatever THETA_COMPAT says,
 /// and `/api/server` reports it.
 #[test]
 fn http_compat_option_sets_the_mode() {
     use std::io::BufRead;
     for (option, env, expected) in [(Some("hrc"), None, "hrc"), (Some("fixed"), Some("hrc"), "fixed"), (None, None, "fixed"), (None, Some("hrc"), "hrc")] {
-        let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_theta-server"));
+        let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_theta-website"));
         command.args(["http", "--addr", "127.0.0.1:0"]).env("THETA_NO_UPDATE_CHECK", "1").env_remove("THETA_COMPAT");
         if let Some(option) = option {
             command.args(["--compat", option]);

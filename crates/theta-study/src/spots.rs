@@ -67,14 +67,14 @@ struct Spot {
     spilled: Option<std::path::PathBuf>,
     /// `upi` commands ran on the spot: its state may hold more than a `.theta` file keeps, so it stays in memory.
     upi_touched: bool,
-    /// A Break-mode solve that a Home solve of the same question can continue (crate::mode, "Exact").
-    break_run: Option<BreakRun>,
+    /// A Fast-mode solve that a Home solve of the same question can continue (crate::mode, "Exact").
+    fast_run: Option<FastRun>,
 }
 
-/// What a Home solve needs to continue a Break solve as if it had run from the start: where the Break
+/// What a Home solve needs to continue a Fast solve as if it had run from the start: where the Fast
 /// solve stopped in the chunk schedule, and the tree and estimate it reported.
 #[derive(Clone, Debug)]
-struct BreakRun {
+struct FastRun {
     /// The spec without the mode's own settings (mode, accuracy, time_limit), as a Home call's would be.
     question: Value,
     done: u64,
@@ -640,13 +640,13 @@ struct SolveArgs {
     /// theta's kernel: no strategy sums, the last iterate is the answer (experiment E3).
     #[serde(default)]
     low_memory: Option<bool>,
-    /// Study mode (crate::mode): "break" or "home".
+    /// Study mode (crate::mode): "fast" or "home".
     #[serde(default)]
     mode: Option<String>,
-    /// Stop after this many seconds (Break mode: crate::mode::BREAK_TIME_LIMIT_S).
+    /// Stop after this many seconds (Fast mode: crate::mode::FAST_TIME_LIMIT_S).
     #[serde(default)]
     time_limit: Option<f64>,
-    /// `save` of a .theta file: "f32" (exact, the default) or "strategy16" (break packs: 4x smaller).
+    /// `save` of a .theta file: "f32" (exact, the default) or "strategy16" (fast packs: 4x smaller).
     #[serde(default)]
     save_precision: Option<String>,
 }
@@ -784,7 +784,7 @@ pub fn solve_schema() -> Value {
             "mode": crate::mode::schema(),
             "time_limit": crate::mode::time_limit_schema(),
             "save_precision": {"type": "string", "enum": ["f32", "strategy16"], "default": "f32",
-                               "description": "With save to a .theta file: f32 (every regret and strategy sum, exact) or strategy16 (average strategies in 16 bits, about 4x smaller; reopened, EVs within about 1e-4 of the pot; the solve cache keeps break packs this way)."},
+                               "description": "With save to a .theta file: f32 (every regret and strategy sum, exact) or strategy16 (average strategies in 16 bits, about 4x smaller; reopened, EVs within about 1e-4 of the pot; the solve cache keeps fast packs this way)."},
         }
     })
 }
@@ -838,9 +838,9 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         return Err("bunching needs algorithm \"theta\" (the default): the Pio walks do not model it".into());
     }
     let threads = a.threads.unwrap_or(0) as usize;
-    let brk = is_break(a)?;
-    let accuracy = a.accuracy.unwrap_or(if brk { crate::mode::BREAK_ACCURACY_PCT } else { crate::mode::HOME_ACCURACY_PCT });
-    let time_limit = a.time_limit.or(brk.then_some(crate::mode::BREAK_TIME_LIMIT_S)).filter(|t| *t > 0.0);
+    let quick = is_fast(a)?;
+    let accuracy = a.accuracy.unwrap_or(if quick { crate::mode::FAST_ACCURACY_PCT } else { crate::mode::HOME_ACCURACY_PCT });
+    let time_limit = a.time_limit.or(quick.then_some(crate::mode::FAST_TIME_LIMIT_S)).filter(|t| *t > 0.0);
     let mut e = Engine::new();
     let hands = e.hand_order()?;
     let classes = hands.iter().map(|h| class_of(h)).collect();
@@ -905,7 +905,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     if a.estimate_only {
         return Ok((Spot { engine: e, pot: a.pot, stack: a.stack, board, hands, classes, spec: spec_of(a), results: Results::default(),
                           iterations: 0, locked: vec![], fast, threads, general: false, gaps: [0.0; 2], scale: a.pot, device: Device::default(), spilled: None, upi_touched: false,
-                          break_run: None },
+                          fast_run: None },
                    json!({"estimate": estimate})));
     }
     if need_mb > limit_mb {
@@ -1004,7 +1004,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         device,
         spilled: None,
         upi_touched: false,
-        break_run: None,
+        fast_run: None,
     };
     if a.build_only {
         return Ok((spot, json!({"estimate": estimate})));
@@ -1012,8 +1012,8 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     let limits = RunLimits { accuracy, max: max_iterations, check_every: a.check_every, time_limit, start_at: 0 };
     let run = run_solver_with(&mut spot, &limits, handle_hint, Some(estimate))?;
     let tree = json!({"nodes": nodes, "memory_mb": memory_mb, "isomorphic": spot.engine.is_isomorphic().unwrap_or(false)});
-    if brk {
-        spot.break_run = Some(BreakRun { question: break_question(&spot.spec), done: run["iterations"].as_u64().unwrap_or(0), tree: tree.clone(), estimate: run.get("estimate").cloned() });
+    if quick {
+        spot.fast_run = Some(FastRun { question: fast_question(&spot.spec), done: run["iterations"].as_u64().unwrap_or(0), tree: tree.clone(), estimate: run.get("estimate").cloned() });
     }
     Ok((spot, json!({"tree": tree, "run": run, "warnings": Vec::<String>::new()})))
 }
@@ -1116,16 +1116,16 @@ fn apply_caps(e: &mut Engine, a: &SolveArgs) {
     }
 }
 
-/// Whether the call asks for Break mode (crate::mode).
-fn is_break(a: &SolveArgs) -> Result<bool, String> {
+/// Whether the call asks for Fast mode (crate::mode).
+fn is_fast(a: &SolveArgs) -> Result<bool, String> {
     Ok(match a.mode.as_deref() {
         None => false,
-        Some(m) => crate::mode::Mode::parse(m)? == crate::mode::Mode::Break,
+        Some(m) => crate::mode::Mode::parse(m)? == crate::mode::Mode::Fast,
     })
 }
 
 /// A spec without what only the mode decides: the question a Home call of the same spot asks.
-fn break_question(spec: &Value) -> Value {
+fn fast_question(spec: &Value) -> Value {
     let mut q = spec.clone();
     if let Some(m) = q.as_object_mut() {
         for k in ["mode", "accuracy", "time_limit"] {
@@ -1152,16 +1152,16 @@ fn estimated_seconds(a: &SolveArgs, accuracy: f64) -> Result<f64, String> {
     Ok(per * scale * est.iterations as f64)
 }
 
-/// Break mode's tree: the call's own when theta's estimate reaches the Break target within a third of the
+/// Fast mode's tree: the call's own when theta's estimate reaches the Fast target within a third of the
 /// time budget (the estimate is about 2x optimistic at 1-2 % of the pot, results/break_mode_2026-12-17), else
 /// the first of crate::mode::SIMPLIFY_LEVELS that does (the last one if none does). Returns the arguments to
 /// solve and what was simplified (null: nothing).
-fn break_tree(a: &SolveArgs) -> Result<(SolveArgs, Value), String> {
+fn fast_tree(a: &SolveArgs) -> Result<(SolveArgs, Value), String> {
     if a.bets.is_none() && a.algorithm.as_deref().is_some_and(|x| x != "theta") {
         return Ok((a.clone(), Value::Null));
     }
-    let accuracy = a.accuracy.unwrap_or(crate::mode::BREAK_ACCURACY_PCT);
-    let budget = a.time_limit.unwrap_or(crate::mode::BREAK_TIME_LIMIT_S);
+    let accuracy = a.accuracy.unwrap_or(crate::mode::FAST_ACCURACY_PCT);
+    let budget = a.time_limit.unwrap_or(crate::mode::FAST_TIME_LIMIT_S);
     let full = estimated_seconds(a, accuracy)?;
     if budget <= 0.0 || full <= budget / 3.0 {
         return Ok((a.clone(), Value::Null));
@@ -1341,14 +1341,14 @@ fn results_json(spot: &Spot) -> Value {
 pub fn solve(args: &Value) -> Result<Output, String> {
     let a: SolveArgs = crate::parse(&with_cash(args)?)?;
     let handle = a.handle.clone().filter(|h| !h.trim().is_empty()).unwrap_or_else(new_handle);
-    // Home on the handle of a Break solve of the same question: continue it ("Exact", crate::mode).
-    if !a.estimate_only && !is_break(&a)? {
-        if let Some(out) = continue_break(&a, &handle)? {
+    // Home on the handle of a Fast solve of the same question: continue it ("Exact", crate::mode).
+    if !a.estimate_only && !is_fast(&a)? {
+        if let Some(out) = continue_fast(&a, &handle)? {
             return Ok(out);
         }
     }
-    // Break: a simpler tree where the full one would not reach the target in time.
-    let (a, simplified) = if is_break(&a)? && !a.estimate_only { break_tree(&a)? } else { (a, Value::Null) };
+    // Fast: a simpler tree where the full one would not reach the target in time.
+    let (a, simplified) = if is_fast(&a)? && !a.estimate_only { fast_tree(&a)? } else { (a, Value::Null) };
     let (mut spot, mut info) = build_and_solve(&a, Some(&handle))?;
     if a.estimate_only {
         let e = &info["estimate"];
@@ -1365,7 +1365,7 @@ pub fn solve(args: &Value) -> Result<Output, String> {
     if !simplified.is_null() {
         info["run"]["simplified"] = simplified;
         // A simpler tree is another question: a Home solve cannot continue it.
-        spot.break_run = None;
+        spot.fast_run = None;
     }
     finish_solve(spot, &a, handle, &info)
 }
@@ -1406,16 +1406,16 @@ fn finish_solve(mut spot: Spot, a: &SolveArgs, handle: String, info: &Value) -> 
     Ok(Output { json: out, text })
 }
 
-/// "Exact" after Break (crate::mode): a Home solve whose handle holds a Break solve of the same question on the
+/// "Exact" after Fast (crate::mode): a Home solve whose handle holds a Fast solve of the same question on the
 /// same tree continues it from where it stopped. The chunks and the points where exploitability is measured are
-/// the ones a Home solve from scratch goes through, so the answer is the same (tests/break_mode.rs), sooner.
+/// the ones a Home solve from scratch goes through, so the answer is the same (tests/fast_mode.rs), sooner.
 /// None when there is nothing to continue (another question, a simpler tree, locks, the GPU, Pio's algorithms).
-fn continue_break(a: &SolveArgs, handle: &str) -> Result<Option<Output>, String> {
+fn continue_fast(a: &SolveArgs, handle: &str) -> Result<Option<Output>, String> {
     let Some(found) = spots().get(handle) else { return Ok(None) };
-    let question = break_question(&spec_of(a));
+    let question = fast_question(&spec_of(a));
     {
         let s = found.lock().unwrap();
-        let fits = s.break_run.as_ref().is_some_and(|b| b.question == question)
+        let fits = s.fast_run.as_ref().is_some_and(|b| b.question == question)
             && s.fast
             && s.locked.is_empty()
             && !s.upi_touched
@@ -1438,7 +1438,7 @@ fn continue_break(a: &SolveArgs, handle: &str) -> Result<Option<Output>, String>
     if spot.spilled.is_some() {
         spot.reload()?;
     }
-    let b = spot.break_run.take().expect("checked above");
+    let b = spot.fast_run.take().expect("checked above");
     let accuracy = a.accuracy.unwrap_or(crate::mode::HOME_ACCURACY_PCT);
     let limits = RunLimits { accuracy, max: a.max_iterations.unwrap_or(1000), check_every: a.check_every, time_limit: a.time_limit.filter(|t| *t > 0.0), start_at: b.done };
     let mut run = run_solver_with(&mut spot, &limits, Some(handle), b.estimate)?;
@@ -2514,7 +2514,7 @@ fn load_spot(path: &str, resolve_again: bool) -> Result<Spot, String> {
     let results = e.results()?;
     let iterations = meta.as_ref().and_then(|m| m["iterations"].as_u64()).unwrap_or(0);
     let locked = meta.as_ref().and_then(|m| serde_json::from_value(m["locked"].clone()).ok()).unwrap_or_default();
-    Ok(Spot { engine: e, pot, stack, board, hands, classes, spec: meta.map(|m| m["spot"].clone()).unwrap_or(Value::Null), results, iterations, locked, fast: true, threads: 0, general: false, gaps: [0.0; 2], scale: pot, device: Device::default(), spilled: None, upi_touched: false, break_run: None })
+    Ok(Spot { engine: e, pot, stack, board, hands, classes, spec: meta.map(|m| m["spot"].clone()).unwrap_or(Value::Null), results, iterations, locked, fast: true, threads: 0, general: false, gaps: [0.0; 2], scale: pot, device: Device::default(), spilled: None, upi_touched: false, fast_run: None })
 }
 
 #[derive(Deserialize)]
@@ -2705,7 +2705,7 @@ pub fn upi(args: &Value) -> Result<Output, String> {
                 let (pot, stack, board) = read_params(&mut e).unwrap_or((0.0, 0.0, String::new()));
                 let results = e.results().unwrap_or_default();
                 let iterations = e.iterations().unwrap_or(0);
-                let spot = Spot { engine: e, pot, stack, board, hands, classes, spec: Value::Null, results, iterations, locked: vec![], fast: false, threads: 0, general: false, gaps: [0.0; 2], scale: pot, device: Device::default(), spilled: None, upi_touched: false, break_run: None };
+                let spot = Spot { engine: e, pot, stack, board, hands, classes, spec: Value::Null, results, iterations, locked: vec![], fast: false, threads: 0, general: false, gaps: [0.0; 2], scale: pot, device: Device::default(), spilled: None, upi_touched: false, fast_run: None };
                 (r, Some(register(None, spot)))
             } else {
                 (r, None)

@@ -79,7 +79,7 @@ fn is_root(dir: &Path) -> bool {
 }
 
 /// The copy of the program this executable belongs to: `THETA_UPDATE_ROOT`, else the directory
-/// above the executable that holds `version.txt` (`<root>/target/release/theta-server`), else
+/// above the executable that holds `version.txt` (`<root>/target/release/theta-website`), else
 /// the directory it was built in, if that is still there.
 pub fn find_root() -> Option<PathBuf> {
     if let Some(dir) = std::env::var_os("THETA_UPDATE_ROOT").filter(|dir| !dir.is_empty()) {

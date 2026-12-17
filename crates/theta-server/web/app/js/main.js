@@ -76,8 +76,8 @@ async function checkServer() {
     const missing = NEEDS_OPERATIONS.filter((n) => !names.has(n));
     if (!info?.binary_newer && !missing.length) return;
     clear(restartEl,
-      h('span', null, info?.binary_newer ? 'theta was rebuilt or updated after this server started.' : 'This page is newer than the theta-server that is running.',
-        ' Save your work and restart theta-server, then reload the page.'),
+      h('span', null, info?.binary_newer ? 'theta was rebuilt or updated after this server started.' : 'This page is newer than the theta-website that is running.',
+        ' Save your work and restart theta-website, then reload the page.'),
       h('button', { type: 'button', class: 'btn ghost sm', onclick: () => { restartEl.hidden = true; } }, 'Dismiss'));
     restartEl.hidden = false;
   } catch { /* an older server: nothing to compare */ }
@@ -107,7 +107,7 @@ function logo() {
 }
 
 /** The page may show what runs (a solve) at the top right; the server's memory is added while it runs. */
-const memEl = h('span', { class: 'small faint num', title: 'Memory of theta-server and free memory of the machine' });
+const memEl = h('span', { class: 'small faint num', title: 'Memory of theta-website and free memory of the machine' });
 export function setStatus(...children) {
   clear(statusEl, ...children);
   if (children.length) statusEl.append(memEl);

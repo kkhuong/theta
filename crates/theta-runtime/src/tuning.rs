@@ -375,7 +375,7 @@ pub fn fingerprint() -> Value {
 }
 
 /// [`fingerprint`] with what is recorded but not compared: the GPU and the program's build
-/// (size and time of the executable that tuned; theta, theta-server and theta-upi share one file).
+/// (size and time of the executable that tuned; theta, theta-website and theta-upi share one file).
 pub fn fingerprint_full() -> Value {
     let mut f = fingerprint();
     f["gpu"] = json!(crate::sysinfo::gpu());

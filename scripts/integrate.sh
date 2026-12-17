@@ -11,7 +11,7 @@
 #      cargo nextest (fast-test) and the doctests, in main's own build folder (scripts/slot.sh target main);
 #   4. scripts/slot.sh verify main (no test binary built against another checkout's path);
 #   5. theta-check river_polar river_srp turn_srp (fast-test build), scripts/check-docs.sh,
-#      scripts/app-smoke.sh (headless: starts theta-server, loads the app page and a few API calls, stops it; ~20 s),
+#      scripts/app-smoke.sh (headless: starts theta-website, loads the app page and a few API calls, stops it; ~20 s),
 #      scripts/check-arch.sh --strict (any architecture violation fails the gate; since refactor phase 6);
 #   6. with --push: git push origin main.
 # A failed gate leaves the merge commit on local main, unpushed: fix on top and run the gates again with

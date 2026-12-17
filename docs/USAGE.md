@@ -4,7 +4,7 @@ The task guide: what you can do with theta and how, for people and for AI agents
 and, where it helps, the JSON an agent or the HTTP API sends. Details live in the reference pages linked from each
 section.
 
-- **People:** the `theta` command, or the GUI (`theta-server`, then open the address it prints).
+- **People:** the `theta` command, or the GUI (`theta-website`, then open the address it prints).
 - **AI agents and programs:** [agents.md](agents.md) (MCP, CLI, HTTP, conventions), then
   [operations.md](operations.md) (every operation and its arguments, generated from the code).
 
@@ -34,7 +34,7 @@ Sections marked *(in progress)* describe features being built; their arguments m
 
 ## 1. Start
 
-    cargo build --release                       # target/release/theta, theta-server, theta-upi, theta-data
+    cargo build --release                       # target/release/theta, theta-website, theta-upi, theta-data
     theta --help                                # commands for people
     theta ops                                   # every operation (what the API, MCP and GUI call)
     theta --json call eval '{"cards":"AsKsQsJsTs2c3d"}'      # -> {"strength":7462}
@@ -92,8 +92,8 @@ Operations: `icm`, `bubble_factors`, `bubble_export` (CSV/JSON of the bubble gri
     theta nash --stacks 2500,2500,2500,2500 --blinds 100,50,10 --help    # all options
 
 - **Push/fold** (default): the exact enumerated engine, up to three players per pot.
-- **Break mode** (`mode: "break"`, `--mode break`): 150 iterations instead of 300 (Monte Carlo 250,000 deals), and
-  the result says how exploitable it is (`accuracy`); §15 "Break mode and Home mode".
+- **Fast mode** (`mode: "fast"`, `--mode fast`): 150 iterations instead of 300 (Monte Carlo 250,000 deals), and
+  the result says how exploitable it is (`accuracy`); §15 "Fast mode and Home mode".
 - **Raise/call/limp trees:** `tree: {"type": "simple", "preflop_sizes": ["2.2bb", "3x", "all-in"]}`, HRC's general
   configuration, or a tree script (`tree: {"type": "script", "source": "..."}`; see
   [solver reference](reference/solver.md), "Tree scripts"). `tree_preview` shows the tree without solving;
@@ -301,8 +301,8 @@ back, with the same numbers, the next time their handle is used.
   (bets + raises per street), `allin_threshold` (Pio's add-all-in threshold). CLI: `--bet`, `--raise` for every
   street, `--bets JSON` for the rest.
 - **Stopping:** `accuracy` (exploitability in % of the pot, default 0.5), `max_iterations` (1000), `time_limit`
-  (seconds; `run.stopped_by` says what stopped it). `mode: "break"` is the fast study mode (1.5 % of the pot or 60 s,
-  a simpler tree where needed, the accuracy reached in `accuracy`; §15 "Break mode and Home mode"). `threads` (0 = every
+  (seconds; `run.stopped_by` says what stopped it). `mode: "fast"` is the fast study mode (1.5 % of the pot or 60 s,
+  a simpler tree where needed, the accuracy reached in `accuracy`; §15 "Fast mode and Home mode"). `threads` (0 = every
   core), `memory_mb` (refuse a tree that needs more). `save_precision: "strategy16"` writes a `.theta` save with
   16-bit strategies (about 4x smaller, for viewing). As an HTTP job (`POST /api/jobs/postflop_solve`) the progress has
   `iterations`, `exploitability_pct` and `ev` after every check; cancelling returns the tree as it is.
@@ -614,7 +614,7 @@ A UPI script sets the board, pot, stacks, ranges and bet sizes, builds the tree,
 directory, the file commands (`dump_tree`, `load_tree`, ...) are confined too and `load_script` / `stdoutredi` are
 refused.
 
-**GUI:** a postflop page at `/postflop/` of `theta-server` (spot form, solve with progress, strategy grid, node
+**GUI:** a postflop page at `/postflop/` of `theta-website` (spot form, solve with progress, strategy grid, node
 navigation; being reworked by the GUI stream).
 
 Accuracy: solves stop at a target exploitability: % of the pot under chip EV (zero-sum), % of the two players'
@@ -887,9 +887,9 @@ Operations: `import_hands` (each hand with the `nash` arguments to solve it), `r
 
 ## 14. GUI, HTTP API and MCP server
 
-    theta-server                       # web GUI + HTTP API at http://127.0.0.1:8787/
-    theta-server mcp --root DIR        # MCP server on stdin/stdout (Claude Code, Claude Desktop, ...)
-    theta-server http --root DIR       # HTTP API only
+    theta-website                       # web GUI + HTTP API at http://127.0.0.1:8787/
+    theta-website mcp --root DIR        # MCP server on stdin/stdout (Claude Code, Claude Desktop, ...)
+    theta-website http --root DIR       # HTTP API only
 
 ### Desktop app
 
@@ -905,7 +905,7 @@ those systems (or CI).
 
 ### The GUI
 
-Start `theta-server` and open http://127.0.0.1:8787/: it opens the **theta app** (`/app/`), theta's one GUI. The
+Start `theta-website` and open http://127.0.0.1:8787/: it opens the **theta app** (`/app/`), theta's one GUI. The
 top bar has the pages (Preflop `P`, Postflop `F`, Ranges `R`, Play `G`, My hands `M`, Models `O`, Tools `K`,
 Files `D`, Import `I`), the shortcut list (`?`) and the ⋯ menu (Settings `⌘/Ctrl+,`, Help, Check for updates,
 About). The app has one light theme. Every range grid fits the window: no scroll to see or edit a range. A dialog
@@ -1117,7 +1117,7 @@ library file.
 ### HTTP and MCP
 
 - MCP: every operation is a tool with the same name and schema. Add it to Claude Code with
-  `claude mcp add theta -- /path/to/theta-server mcp --root ~/theta`.
+  `claude mcp add theta -- /path/to/theta-website mcp --root ~/theta`.
 - HTTP: `POST /api/<operation>`; long solves as jobs (`POST /api/jobs/<operation>`, poll `GET /api/jobs/<n>`, cancel);
   hands kept in memory with `/api/live`.
 - The server has no authentication and listens on localhost only.
@@ -1133,7 +1133,7 @@ hand histories and line statistics, the heads-up postflop kernels, theta-upi and
 | Setting | Where | Meaning |
 |---|---|---|
 | `threads` (any operation) / `--threads` (CLI) | per call | the thread budget of the whole call: nothing inside starts more threads (a `nash` with `threads: 4` and FGS uses 4 threads for FGS too). 0 or absent = the default below. 1 = repeatable single-thread Monte Carlo. |
-| `THETA_THREADS` | environment of `theta`, `theta-server`, `theta-upi`, `theta-data` | the default when a call gives 0 or nothing (e.g. `THETA_THREADS=5` to leave the efficiency cores of an M3 Pro free, or to run two jobs side by side) |
+| `THETA_THREADS` | environment of `theta`, `theta-website`, `theta-upi`, `theta-data` | the default when a call gives 0 or nothing (e.g. `THETA_THREADS=5` to leave the efficiency cores of an M3 Pro free, or to run two jobs side by side) |
 | neither | | the value measured for that part on this machine (`theta tune`, "Auto-tuning" below), else every core (`available_parallelism`: all P and E cores on Apple silicon; the cgroup quota in a container) |
 
 theta-upi's `set_threads N` overrides it for its session, as in Pio. Monte Carlo hands out deals in batches of 1024
@@ -1287,7 +1287,7 @@ it is quiet for the best values.
 `$XDG_CONFIG_HOME/theta/tuning.json` or `~/.config/theta/tuning.json` (Linux, BSD), `%APPDATA%\theta\tuning.json`
 (Windows). JSON: `format`, `fingerprint` {`cpu`, `cores`, `performance_cores`, `memory_gb`, `os`, `arch`,
 `theta_version` (crate version and release number), `knobs` (a hash of the knob names), and, recorded but not
-compared, `gpu`, `build` (the executable that tuned; theta, theta-server and theta-upi share the file), `gpu_path`},
+compared, `gpu`, `build` (the executable that tuned; theta, theta-website and theta-upi share the file), `gpu_path`},
 `tuned_at` (Unix seconds), `profile`, `seconds`, `knobs` {name: {`value`, `default`, `workload`, `repeats`,
 `speedup`, `candidates` {value: {`median_ms`, `runs_ms`, `agrees`}}}}, `speeds`, `machine` (above), `excluded`. A file that is not JSON,
 has another `format`, or whose compared fingerprint differs (another machine, another theta version, a theta with
@@ -1305,66 +1305,66 @@ quick profile measures the main thread counts and the river GPU classes; run `th
 the rest. `THETA_TUNE=off` skips the measurement and ignores the file (built-in defaults; `cargo test` sets it in
 `.cargo/config.toml`); `theta --no-tune ...` skips the measurement for that run but uses a valid file.
 
-### Break mode and Home mode
+### Fast mode and Home mode
 
-Two study modes (Kevin's spec, 2026-12-17): **Home** for exact answers at home, **Break** for answers within a
-tournament break. The mode is an argument of `postflop_solve` and `nash` (`"mode": "break" | "home"`, default home),
-a CLI flag (`theta postflop solve --mode break`, `theta nash --mode break`) and an app setting (Settings → Study mode,
-or the Break / Home switch in the postflop spot form; remembered on the device). Code: `crates/theta-study/src/mode.rs`
+Two study modes (Kevin's spec, 2026-12-17): **Home** for exact answers at home, **Fast** for answers within a
+tournament break. The mode is an argument of `postflop_solve` and `nash` (`"mode": "fast" | "home"`, default home),
+a CLI flag (`theta postflop solve --mode fast`, `theta nash --mode fast`) and an app setting (Settings → Study mode,
+or the Fast / Home switch in the postflop spot form; remembered on the device). Code: `crates/theta-study/src/mode.rs`
 (what a mode means), `crates/theta-api/src/mode.rs` (the cache side). Measurements and the reasons for each number:
 [results/break_mode_2026-12-17](../results/break_mode_2026-12-17/README.md).
 
 - **Home** is the solve as without a mode: the same arguments give the same answer, bit for bit, and the solve cache
   answers both from one entry. The result only gains `mode` and `accuracy` (below).
-- **Break, postflop:** stops when exploitability is at most **1.5 % of the pot** (Kevin: "about 1-2 %"), or after
+- **Fast, postflop:** stops when exploitability is at most **1.5 % of the pot** (Kevin: "about 1-2 %"), or after
   **60 seconds** (`time_limit`) with the accuracy it reached. When theta's estimate says the tree would not reach the
   target within a third of that time (the estimate is about 2x optimistic at 1-2 %), it solves a **simpler tree**:
   first at most two bet sizes per street, one raise size and 3 bets + raises per street; then one size on the turn
   and river; then one size everywhere (the middle size; an all-in is kept). The flop's sizes go last. The result's
   `run.simplified` says what changed ("turn bet 66 (was 33,66,100)"). An explicit `accuracy` or `time_limit` wins
   over the mode's.
-- **Break, preflop (`nash`):** the enumerated engine runs **150 iterations** instead of 300, Monte Carlo **250,000
+- **Fast, preflop (`nash`):** the enumerated engine runs **150 iterations** instead of 300, Monte Carlo **250,000
   deals** instead of 1,000,000, unless `iterations` is given. The equity model (ICM, MTT ICM, FGS depth, bounties)
   is never changed: the mode changes how far the solver runs, not the question. Fictitious play does not converge
   evenly: measured 1.6 % of the pot on an 8-max MTT ICM spot (0.33 % at 300), 0.45 % on 6-max 25bb chip EV.
 - **The accuracy is always shown.** Every mode call returns `"mode"` and `"accuracy": {exploitability_pct, target_pct,
   reached, stopped_by (target / time / iterations / cancelled), simplified, text, exact_available, home_from_cache}`,
-  and the text answer starts with it: `Break mode: accurate to 1.4 % of the pot`. Postflop it is the solve's
+  and the text answer starts with it: `Fast mode: accurate to 1.4 % of the pot`. Postflop it is the solve's
   exploitability as a share of the pot (under ICM, of what the pot is worth). Preflop it is the largest gain a
   player has from deviating, as a share of the blinds and antes (under a tournament model valued at the table's
   average value of a chip: an approximation that says the size); Monte Carlo measures no exploitability and says so.
-- **Exact:** the same call in Home mode. On the handle of a Break postflop solve that kept the full tree, theta
+- **Exact:** the same call in Home mode. On the handle of a Fast postflop solve that kept the full tree, theta
   continues that solve instead of starting again: the iterations and the points where exploitability is measured are
   the ones a Home solve from scratch goes through, so the answer is the same as Home's, sooner (`run.continued_from`;
-  checked in `crates/theta-api/tests/break_mode.rs`). After a simplified tree, a lock, the GPU or Pio's algorithms it
+  checked in `crates/theta-api/tests/fast_mode.rs`). After a simplified tree, a lock, the GPU or Pio's algorithms it
   solves anew.
-- **A Break question already solved in Home mode** (a break pack below, or any earlier Home solve still in the cache)
+- **A Fast question already solved in Home mode** (a fast pack below, or any earlier Home solve still in the cache)
   is answered by that exact answer at once: `"cached": true, "mode": "home", "accuracy.home_from_cache": true`.
-- **Determinism:** a Break solve that stops on the clock depends on the machine's speed (`stopped_by: "time"`); one
+- **Determinism:** a Fast solve that stops on the clock depends on the machine's speed (`stopped_by: "time"`); one
   that stops at the target is repeatable like any solve.
 
-    theta postflop solve --board Ks7d2c --pot 6.1 --stack 37.7 --oop "..." --ip "..." --mode break
-    theta nash --stacks 3000,2500,2000,4000,1500,3500,2200,1800 --blinds 100,50,100 --mode break ...
-    theta --json call postflop_solve '{"board":"Ks7d2c", ..., "mode":"break"}'
+    theta postflop solve --board Ks7d2c --pot 6.1 --stack 37.7 --oop "..." --ip "..." --mode fast
+    theta nash --stacks 3000,2500,2000,4000,1500,3500,2200,1800 --blinds 100,50,100 --mode fast ...
+    theta --json call postflop_solve '{"board":"Ks7d2c", ..., "mode":"fast"}'
 
-### Break packs
+### Fast packs
 
-A break pack is a list of spots solved ahead of time, overnight, in Home mode into the solve cache, so that during a
-break the same questions answer at once (in Break mode too). Operation `break_pack` (CLI `theta break-pack`; the app's
+A fast pack is a list of spots solved ahead of time, overnight, in Home mode into the solve cache, so that during a
+break the same questions answer at once (in Fast mode too). Operation `fast_pack` (CLI `theta fast-pack`; the app's
 Postflop page → Packs…):
 
-    theta break-pack list                   # the built-in packs, how many spots are ready
-    theta break-pack show mtt-40bb          # every spot: label, operation, its arguments, ready or not
-    theta break-pack run mtt-40bb --progress   # solve the spots not ready yet (exactly; a job in the app)
-    theta break-pack status my-pack.json    # a pack of your own (a .json file)
-    theta break-pack clear mtt-40bb         # remove its answers from the cache
+    theta fast-pack list                   # the built-in packs, how many spots are ready
+    theta fast-pack show mtt-40bb          # every spot: label, operation, its arguments, ready or not
+    theta fast-pack run mtt-40bb --progress   # solve the spots not ready yet (exactly; a job in the app)
+    theta fast-pack status my-pack.json    # a pack of your own (a .json file)
+    theta fast-pack clear mtt-40bb         # remove its answers from the cache
 
 - **Built in: `mtt-40bb`.** GTO Wizard's 40bb library ranges (MTTGeneral 8-max ChipEV; `fixtures/gtow`): BTN opens to
   2.3bb and BB calls (SRP: pot 6.1bb, 37.7bb behind) or 3-bets to 9.2bb and BTN calls (3-bet pot: pot 19.9bb, 30.8bb
   behind), each on theta's 12-flop subset (`flopsets`, texture-weighted) with the app's "Single-raised pot" and
   "3-bet pot" sizes; and 8-max push/fold at 10 and 15bb (chip EV). **Ante:** postflop GTO Wizard's library structure,
   0.125bb from every player out of a 40.125bb stack (1bb in the pot); push/fold a 1bb BB ante, blind first, from the
-  stack. Measured on an M3 Pro: 26 spots in 8 minutes (SRP flops 17-76 s each), 4.3 GB on disk; a Break question
+  stack. Measured on an M3 Pro: 26 spots in 8 minutes (SRP flops 17-76 s each), 4.3 GB on disk; a Fast question
   about a ready spot then answers in about 3 s (reopening the tree).
 - **Your own pack:** JSON `{"name", "title", "description", "ante", "items": [{"label", "operation": "postflop_solve" |
   "nash", "args": {...}, "boards": [...] | "flops": N}]}`; `boards` or `flops` (theta's N-flop subset) make one call per

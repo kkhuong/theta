@@ -2,12 +2,12 @@
 
 # Server and GUI
 
-    target/release/theta-server http                       # GUI and JSON API on http://127.0.0.1:8787/
-    target/release/theta-server http --addr 127.0.0.1:0    # any free port; the address is printed
-    target/release/theta-server http --root ~/hands        # the one directory the server uses (default ~/theta)
-    target/release/theta-server http --addr 0.0.0.0:8787 --allow-host solver.lan   # for other machines: read the warning it prints
-    target/release/theta-server http --compat hrc          # HRC mode: HRC's own bugs reproduced ("Known bugs and differences")
-    target/release/theta-server mcp                        # MCP server on stdin/stdout (also confined to ~/theta, or --root DIR)
+    target/release/theta-website http                       # GUI and JSON API on http://127.0.0.1:8787/
+    target/release/theta-website http --addr 127.0.0.1:0    # any free port; the address is printed
+    target/release/theta-website http --root ~/hands        # the one directory the server uses (default ~/theta)
+    target/release/theta-website http --addr 0.0.0.0:8787 --allow-host solver.lan   # for other machines: read the warning it prints
+    target/release/theta-website http --compat hrc          # HRC mode: HRC's own bugs reproduced ("Known bugs and differences")
+    target/release/theta-website mcp                        # MCP server on stdin/stdout (also confined to ~/theta, or --root DIR)
 
 **One directory.** The server reads and writes files in one directory only, its root: `~/theta`
 unless `--root DIR` names another (`--workspace` is the old name of the option). It is created
@@ -239,7 +239,7 @@ only the decisions it shows (`nodes`). After a reload it finds the session again
 hand is opened from the file (`load` with `lazy` and `nodes`) and read whole only when it is sampled further.
 
 **Checked** (2026-12-16): `results/gui_merge_2026-12-16/smoke/` loads the app's modules in jsdom (node, no browser)
-against a running `theta-server` and drives every page and dialog, one node process per page (29 pages: start,
+against a running `theta-website` and drives every page and dialog, one node process per page (29 pages: start,
 ranges, preflop push/fold and Monte Carlo with every node command and run option, cash, postflop, exploit tools,
 reports, My hands, Play, Models, Tools, the range editor and its library, structures, the spot form and betting tree,
 MTT stacks, the Hand menu's exports, plots, samplers, postflop calculations and branches, Files, Import, tracker
@@ -251,7 +251,7 @@ grid fits the window at 1280x720 to 1920x1080, one light theme): `results/ui_lig
 MCP: one tool per operation; a call returns the operation's JSON as text and as
 `structuredContent`. Client configuration (for example `.mcp.json` of Claude Code):
 
-    {"mcpServers": {"hrc": {"command": "/path/to/theta/target/release/theta-server", "args": ["mcp"]}}}
+    {"mcpServers": {"hrc": {"command": "/path/to/theta/target/release/theta-website", "args": ["mcp"]}}}
 
 A binary moved out of the build tree needs `"env": {"THETA_DATA_DIR": "/path/to/data"}` there
 (or the variable set for `http`) to find `3wh.dat`.

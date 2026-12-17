@@ -14,6 +14,7 @@
 #   5 size        source files over 3,000 lines, except the documented exceptions (SIZE_EXCEPTIONS below)
 #   6 compat      an engine or foundation crate reading the process-wide HRC mode (`theta_runtime::compat`'s
 #                 hrc / mode / set / name / from_env): HRC mode is an explicit option there (refactor phase 6)
+#   7 programs    a program name that disagrees with programs.toml (scripts/rename-programs.sh --check)
 # Report mode (default) exits 0. --strict exits 1 when there is any violation: a gate of
 # scripts/integrate.sh, scripts/test-affected.sh and CI since refactor phase 6. --out FILE also writes the
 # report to FILE.
@@ -317,8 +318,19 @@ cat "$TMPL" >> "$REPORT"
 say "  count: $N_COMPAT"
 say ""
 
-TOTAL=$((N_DEPS + N_DUP + N_API + N_UNSAFE + N_SIZE + N_COMPAT))
-say "arch violations: $TOTAL (deps $N_DEPS, dup $N_DUP, api-solver $N_API, unsafe $N_UNSAFE, size $N_SIZE, compat $N_COMPAT)"
+# ---------------------------------------------------------------------------------------------
+say "== 7 programs: program names that disagree with programs.toml =="
+# programs.toml holds the prefix and every program name; scripts/rename-programs.sh --check compares the generated
+# constants, the [[bin]] names, the desktop config, the CLI golden command lines and the retired names.
+: > "$TMPL"
+scripts/rename-programs.sh --check 2>&1 | grep -vE "^program names agree|^[0-9]+ stale program names" | sed "s/^/  [ ] /" >> "$TMPL"
+N_PROG=$(wc -l < "$TMPL" | tr -d " ")
+cat "$TMPL" >> "$REPORT"
+say "  count: $N_PROG"
+say ""
+
+TOTAL=$((N_DEPS + N_DUP + N_API + N_UNSAFE + N_SIZE + N_COMPAT + N_PROG))
+say "arch violations: $TOTAL (deps $N_DEPS, dup $N_DUP, api-solver $N_API, unsafe $N_UNSAFE, size $N_SIZE, compat $N_COMPAT, programs $N_PROG)"
 rm -f "$TMPL.files" "$TMPL.api" "$TMPL.ok" "$TMPL.exc"
 
 cat "$REPORT"

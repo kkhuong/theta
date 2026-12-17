@@ -9,7 +9,7 @@ name = "theta_server"
 path = "src/lib.rs"
 
 [[bin]]
-name = "theta-server"
+name = "theta-website"
 path = "src/main.rs"
 
 [dependencies]

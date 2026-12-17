@@ -1,4 +1,4 @@
-//! A server confined to its root (`theta-server http --root DIR`, default `~/pie`): every file it
+//! A server confined to its root (`theta-website http --root DIR`, default `~/pie`): every file it
 //! reads or writes is inside. A test file of its own, since the root is set for the process.
 
 use theta_server::http::HttpServer;

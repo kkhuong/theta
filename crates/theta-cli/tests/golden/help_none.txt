@@ -31,7 +31,7 @@ Commands:
   upi           Run PioSOLVER UPI commands read from stdin (or --commands), as theta-upi does, through the API
   call          Run any operation with JSON arguments, as the HTTP API and MCP server do
   ops           List the operations and the JSON schema of their arguments
-  break-pack    Break packs (docs/USAGE.md, "Break packs"): spots solved ahead of time (overnight) into the solve cache, so a tournament break's questions answer at once. ACTION: list, show, status, run, clear
+  fast-pack     Fast packs (docs/USAGE.md, "Fast packs"): spots solved ahead of time (overnight) into the solve cache, so a tournament break's questions answer at once. ACTION: list, show, status, run, clear
   cache         The solve cache on disk (docs/USAGE.md, "Solve cache"): its size and place, or empty it
   models        Player models (docs/reference/models.md): list, show, copy, delete, or build one from VAULT
   tune          Measure the speed settings of this machine and save them (docs/USAGE.md §15, "Auto-tuning")

@@ -7,7 +7,7 @@ violations, final benchmark against the phase 0 baseline in
 [results/refactor_final_2026-12-17](../results/refactor_final_2026-12-17/README.md)
 ([REFACTOR_2026-12.md](REFACTOR_2026-12.md)).
 
-**Done: Break mode / Home mode and break packs** (2026-12-17; below, "Study speed";
+**Done: Fast mode / Home mode and fast packs** (2026-12-17; below, "Study speed";
 [results/break_mode_2026-12-17](../results/break_mode_2026-12-17/README.md)). **Next:** the code-quality items and the
 order after the refactor.
 
@@ -23,15 +23,15 @@ Not scheduled yet:
   worth it only on a GPU machine, and only where it measures faster.
 - **Big Linux servers.** Measure transparent huge pages for the solver arenas, and NUMA-aware threads on multi-socket
   machines.
-- **Study speed: Break mode and Home mode (Kevin, 2026-12-17).** On a tournament break he needs answers in seconds; at
+- **Study speed: Fast mode and Home mode (Kevin, 2026-12-17).** On a tournament break he needs answers in seconds; at
   home he can wait for exact ones.
-  1. **Done (2026-12-17): Break mode / Home mode** in the app, CLI and API (`mode`; docs/USAGE.md §15): Break stops at
+  1. **Done (2026-12-17): Fast mode / Home mode** in the app, CLI and API (`mode`; docs/USAGE.md §15): Fast stops at
      1.5 % of the pot or 60 s, simplifies the tree when theta's estimate says the full one would not make it, runs
      150 preflop iterations (Monte Carlo 250,000 deals), always shows the accuracy reached, and Exact continues the
-     Break solve to the Home answer (bit-identical) or re-solves; Home = today's exact solves, unchanged. Remembered
+     Fast solve to the Home answer (bit-identical) or re-solves; Home = today's exact solves, unchanged. Remembered
      per device (app setting). Open: warm start (no warm-start source exists yet).
-  2. **Done (2026-12-17), first version: break packs** (`break_pack`, `theta break-pack`, Postflop → Packs…):
-     spots solved overnight in Home mode into the solve cache, pinned, kept with 16-bit strategies; a Break question
+  2. **Done (2026-12-17), first version: fast packs** (`fast_pack`, `theta fast-pack`, Postflop → Packs…):
+     spots solved overnight in Home mode into the solve cache, pinned, kept with 16-bit strategies; a Fast question
      about a pack spot gets the exact answer at once. Built-in `mtt-40bb` (GTOW 40bb ranges, SRP and 3-bet pot on 12
      flops each, 8-max push/fold). Next: packs generated from a tournament's structure, payouts and stack ranges
      (push/fold, reshoves, ICM), and answers for suit-equivalent boards (a pack answers only the exact board text).
