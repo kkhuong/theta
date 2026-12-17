@@ -3,6 +3,7 @@
 //! leads to a node of a solved hand it samples which cards are left in the
 //! deck once every player on the line has acted as the strategies say.
 
+use theta_hrc::HrcSave;
 use crate::Output;
 use theta_preflop::betting::{Action, ActionKind};
 use theta_preflop::mc::bunching::{baseline_density, baseline_remaining, Bunching};
@@ -119,7 +120,7 @@ fn viewer_line(save: &theta_save::Save, a: &Args) -> Result<(Bunching, String), 
         let reach = saved_line::reach_classes(save, &line[..=i], usize::from(*player))?;
         steps.push((taken, strategy, reach));
     }
-    let (setup, _) = theta_save::settings::hand_of(&save.settings)?;
+    let (setup, _) = theta_hrc::settings::hand_of(&save.settings)?;
     Ok((Bunching::from_line(setup.players(), steps), theta_preflop::betting::format_path(&path)))
 }
 
@@ -135,7 +136,7 @@ pub(crate) fn line_steps(path: &str, node: &str, action: Option<usize>) -> Resul
         Some(hand) => hand.header(),
         None => theta_save::Save::read_file(&a.path)?,
     };
-    let (setup, _) = theta_save::settings::hand_of(&save.settings)?;
+    let (setup, _) = theta_hrc::settings::hand_of(&save.settings)?;
     let (bunching, line) = if save.is_complete() {
         let solver = crate::live::Solved::of(live.as_ref(), || {
             let (abstraction, _) = crate::nash::abstraction_of(&save.settings)?;
@@ -172,7 +173,7 @@ pub fn run(a: Args) -> Result<Output, String> {
         Some(hand) => hand.header(),
         None => theta_save::Save::read_file(&a.path)?,
     };
-    let (setup, _) = theta_save::settings::hand_of(&save.settings)?;
+    let (setup, _) = theta_hrc::settings::hand_of(&save.settings)?;
     let (mut bunching, path) = if save.is_complete() {
         let solver = crate::live::Solved::of(live.as_ref(), || {
             let (abstraction, _) = crate::nash::abstraction_of(&save.settings)?;

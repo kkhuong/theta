@@ -7,6 +7,7 @@
 //! * the `subtree_from` operation — its "Create Postflop Calculation" from a
 //!   decision of a solved hand (`PostflopSetupWizard`, `kq`, `lq`).
 
+use theta_hrc::HrcSave;
 use super::*;
 use theta_preflop::betting::ActionKind;
 use theta_preflop::mc::McSolver;
@@ -481,7 +482,7 @@ pub fn subtree_from_schema() -> Value {
 pub(crate) fn bucket_source(settings: &Value) -> Result<Option<AbstractionSet>, String> {
     use theta_preflop::abstraction::Registry;
     if settings.get("subtree").is_some_and(|s| !s.is_null()) {
-        let config = theta_save::settings::abstraction_config(settings)?.ok_or("the file does not name its abstractions")?;
+        let config = theta_hrc::settings::abstraction_config(settings)?.ok_or("the file does not name its abstractions")?;
         return Ok(Some(theta_preflop::abstraction::build(&config, Registry::global())?));
     }
     let Some(list) = settings["engine"]["configuration"]["abstractions"].as_array() else {
@@ -516,7 +517,7 @@ pub fn subtree_from(a: SubtreeFromArgs) -> Result<Output, String> {
         return Err("round is 1 to 5 decimals".into());
     }
     let set = bucket_source(&save.settings)?;
-    let (mut setup, model) = theta_save::settings::hand_of(&save.settings)?;
+    let (mut setup, model) = theta_hrc::settings::hand_of(&save.settings)?;
     // Bet caps given here replace the file's.
     let caps = super::caps::of_arguments(&a.tree, &a.postflop)?;
     if !caps.is_off() {
@@ -524,7 +525,7 @@ pub fn subtree_from(a: SubtreeFromArgs) -> Result<Output, String> {
     }
     let n = setup.players();
     let seats = seat_names(n, setup.skip_sb);
-    let own = theta_save::settings::subtree_of(&save.settings, n)?;
+    let own = theta_hrc::settings::subtree_of(&save.settings, n)?;
     let check_board = |street: usize| -> Result<Board, String> {
         if street == 0 {
             return Err("the decision is before the flop; choose one on the flop, turn or river".into());
@@ -652,7 +653,7 @@ pub(super) fn view(save: &theta_save::Save, a: &McOptions) -> Result<Output, Str
     if !a.view.steps.is_empty() {
         return Err("steps: this is a viewer save, which can be looked at but not changed (HRC's viewer is read-only too)".into());
     }
-    let (setup, model) = theta_save::settings::hand_of(&save.settings)?;
+    let (setup, model) = theta_hrc::settings::hand_of(&save.settings)?;
     let n = setup.players();
     let seats = seat_names(n, setup.skip_sb);
     let (mut start, mut ev) = (save.equities("eqpre"), save.equities("eqpost"));
@@ -756,7 +757,7 @@ pub(super) fn view(save: &theta_save::Save, a: &McOptions) -> Result<Output, Str
 /// index as HRC's viewer does, without loading the rest.
 pub(super) fn one_node(path: &str, id: usize) -> Result<Output, String> {
     use theta_save::Body;
-    let mut viewer = theta_save::viewer::Viewer::open(path)?;
+    let mut viewer = theta_hrc::viewer::Viewer::open(path)?;
     let node = viewer.node(id)?;
     let actions = format_path(&node.actions);
     let json = match &node.body {

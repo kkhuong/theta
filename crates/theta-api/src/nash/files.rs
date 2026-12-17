@@ -6,9 +6,10 @@
 //! HRC does these to the hand in the editor; a hand here lives in a file, so
 //! they read a save file and write one.
 
+use theta_hrc::HrcSave;
 use super::AbstractionArg;
 use crate::Output;
-use theta_save::edit::{NOTHING_TO_CONVERT, NO_AVERAGES};
+use theta_hrc::edit::{NOTHING_TO_CONVERT, NO_AVERAGES};
 use theta_save::{Body, Save};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -134,7 +135,7 @@ pub fn duplicate(a: DuplicateArgs) -> Result<Output, String> {
     }
     // A save file must be one: a damaged file is not worth a second copy.
     if extension(&from) != ".json" {
-        theta_save::viewer::Viewer::open(&from).map(|_| ())?;
+        theta_hrc::viewer::Viewer::open(&from).map(|_| ())?;
     }
     std::fs::copy(&from, &to).map_err(|e| format!("{}: {e}", to.display()))?;
     let value = json!({"path": to.to_string_lossy(), "name": format!("Copy of {}", hand_name(&from)), "original": a.path});
@@ -196,11 +197,11 @@ pub fn convert(a: ConvertArgs) -> Result<Output, String> {
         if !a.check {
             return Err("a live session's hand is converted in its working file: write it there (/save) and convert that".into());
         }
-        let mut before = theta_save::edit::PostflopData::default();
+        let mut before = theta_hrc::edit::PostflopData::default();
         for d in hand.solver.nodes.iter().filter_map(|n| n.decision()).filter(|d| d.street > 0) {
             before.decisions += 1;
             before.with_data += 1;
-            if d.store_kind() == theta_save::edit::NODE_SUMS {
+            if d.store_kind() == theta_hrc::edit::NODE_SUMS {
                 before.without_averages += 1;
                 before.added_values += d.buckets() * d.children.len();
             }

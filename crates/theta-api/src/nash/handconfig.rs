@@ -533,7 +533,7 @@ pub(crate) fn arguments_of(settings: &Value) -> Result<(Value, Vec<String>, bool
         // StartHandFromSaveFileCommand's test of a `.json`.
         return Err("The selected file is not a valid hand configuration.".into());
     }
-    let (setup, model) = theta_save::settings::hand_of(settings)?;
+    let (setup, model) = theta_hrc::settings::hand_of(settings)?;
     let mut out = Map::new();
     let mut notes = Vec::new();
     out.insert("stacks".into(), Value::Array(setup.stacks.iter().map(|&s| chips(s)).collect()));
@@ -641,7 +641,7 @@ pub(crate) fn settings_of(arguments: &Value) -> Result<Value, String> {
     if !monte_carlo && postflop != PostflopRules::Off {
         return Err("betting after the flop needs the monte_carlo engine".into());
     }
-    let (handdata, eqmodel) = theta_save::settings::hand_settings(&setup, &model);
+    let (handdata, eqmodel) = theta_hrc::settings::hand_settings(&setup, &model);
     let mut settings = json!({
         "handdata": handdata,
         "eqmodel": eqmodel,
@@ -732,7 +732,7 @@ fn read_settings(path: &str) -> Result<Value, String> {
         return serde_json::from_str(&text).map_err(|e| format!("{path}: {e}"));
     }
     // A .hrcz's settings.json, or a .theta file's settings.
-    theta_save::native::settings_of_file(path).map_err(|e| if e.starts_with(path) { e } else { format!("{path}: {e}") })
+    theta_hrc::files::settings_of_file(path).map_err(|e| if e.starts_with(path) { e } else { format!("{path}: {e}") })
 }
 
 /// The settings as HRC writes a hand config (`SaveFiles.a(McHandEditorInput, Path)`): pretty-printed JSON.

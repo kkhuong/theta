@@ -19,6 +19,7 @@
 //! `hand_histories`, `subtree_from`) take `"path": "live:<id>"` and read the session's hand where
 //! it is ([`live_hand`]); runs wait while they read.
 
+use theta_hrc::HrcSave;
 use super::super::{
     abstraction_of, branch, decision_named, mc_rng, mc_sampling, report_monte_carlo, sample_monte_carlo, session, LoadArgs,
     ResetArg, SubtreeView,
@@ -79,7 +80,7 @@ fn state_of(solver: &McSolver) -> Result<Value, String> {
 
 /// The text of `settings.json` in a save file.
 fn settings_text_of(path: &str) -> Option<String> {
-    theta_save::native::settings_text_of_file(path).ok()
+    theta_hrc::files::settings_text_of_file(path).ok()
 }
 
 /// Reads a complete save into a hand.

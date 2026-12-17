@@ -7,6 +7,7 @@ edition = "2021"
 [dependencies]
 theta-preflop = { path = "../theta-preflop" }
 theta-save = { path = "../theta-save" }
+theta-hrc = { path = "../theta-hrc" }
 theta-script = { path = "../theta-script" }
 theta-library = { path = "../theta-library" }
 # Play vs theta (the play_* operations wrap it).

@@ -4,6 +4,7 @@
 //! returned as text. `from` and `board` are the dialog's "Filter" and
 //! "Board" (`SelfPlayExportSettings`).
 
+use theta_hrc::HrcSave;
 use crate::Output;
 use theta_history::writer::{header_date, Format, PlayedHand, Writer};
 use theta_preflop::mc::playout::SelfPlay;
