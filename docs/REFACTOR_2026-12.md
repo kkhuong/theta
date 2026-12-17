@@ -55,7 +55,7 @@ net"):
 - **Benchmarks:** `scripts/bench.sh run BIN_DIR OUT_DIR`, then
   `scripts/bench.sh compare results/refactor_baseline_2026-12-16 OUT_DIR` (flags > 3 % time, > 2 % memory,
   any changed fingerprint).
-- **Architecture:** `scripts/check-arch.sh` (report-only; `--strict` from phase 6). Its phase-0 output is the
+- **Architecture:** `scripts/check-arch.sh` (`--strict` in integrate.sh, test-affected.sh and CI since phase 6). Its phase-0 output is the
   refactor's checklist: `results/refactor_baseline_2026-12-16/arch_violations.txt`.
 - **Memory:** `scripts/soak.sh OUT_DIR` (phase 4: `SOAK_MAX_GROWTH_MB` must hold).
 

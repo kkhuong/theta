@@ -57,6 +57,9 @@ jobs:
       - name: Docs cover every operation and command
         if: runner.os != 'Windows'
         run: sh scripts/check-docs.sh target/release/theta
+      - name: Architecture (scripts/check-arch.sh --strict)
+        if: runner.os != 'Windows'
+        run: bash scripts/check-arch.sh --strict
       - name: Test (all but theta-check)
         run: cargo test --release --locked --workspace --exclude theta-check --no-fail-fast
       - name: theta-check (postflop-solver cross-check)

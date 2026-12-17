@@ -170,8 +170,8 @@ operations only and never re-implements solver rules; every API call it makes is
   documented list: operation glue is small, a big file is feature logic coming back), `unsafe` outside the allowed modules, file-size
   warning above 3,000 lines (documented exceptions in the script with their reason: `theta-pio/src/session.rs`, the Pio
   command layer, stays one file). It maps today's crates to their target layer (table in the script's header).
-  Report mode (default) prints the violations as a checklist and exits 0; `--strict` exits 1 on any (phase 6
-  makes strict part of the test run); `--out FILE` also writes the list. Phase 0's list:
+  Report mode (default) prints the violations as a checklist and exits 0; `--strict` exits 1 on any and is a
+  gate of `scripts/integrate.sh`, `scripts/test-affected.sh` and CI since phase 6 (main reached 0 violations); `--out FILE` also writes the list. Phase 0's list:
   `results/refactor_baseline_2026-12-16/arch_violations.txt`.
 - `scripts/bench.sh`: the one benchmark entry point (`list`, `run BIN_DIR OUT_DIR`, `compare BASE NEW`):
   postflop K72r / turn / river / report / Play / save / concurrent solves and preflop tables / FGS / MTT /

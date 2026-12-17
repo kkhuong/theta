@@ -12,8 +12,9 @@
 #   3 api-solver  solver state or algorithm modules inside theta-api
 #   4 unsafe      `unsafe` outside the allowed modules (ALLOWED below; docs/ARCHITECTURE.md, "Guardrails")
 #   5 size        source files over 3,000 lines, except the documented exceptions (SIZE_EXCEPTIONS below)
-# Report mode (default) exits 0. --strict exits 1 when there is any violation (phase 6 turns it
-# on in the test run). --out FILE also writes the report to FILE.
+# Report mode (default) exits 0. --strict exits 1 when there is any violation: a gate of
+# scripts/integrate.sh, scripts/test-affected.sh and CI since refactor phase 6. --out FILE also writes the
+# report to FILE.
 # Plain bash 3.2 / grep / awk / sed (macOS and Linux); no cargo.
 set -u
 STRICT=0
