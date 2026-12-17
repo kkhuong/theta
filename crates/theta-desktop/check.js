@@ -35,8 +35,10 @@
 
     await step('page', () => ({
       pages: [...document.querySelectorAll('.nav a')].map((a) => a.textContent),
-      theme: document.documentElement.dataset.theme || 'system',
-      dark: matchMedia('(prefers-color-scheme: dark)').matches,
+      // One light theme: the window is forced light (prefersDark false even with macOS in dark mode).
+      colorScheme: getComputedStyle(document.documentElement).colorScheme,
+      background: getComputedStyle(document.body).backgroundColor,
+      prefersDark: matchMedia('(prefers-color-scheme: dark)').matches,
       stylesheets: [...document.styleSheets].map((s) => s.href && s.href.split('/').pop()),
       href: location.href,
     }));

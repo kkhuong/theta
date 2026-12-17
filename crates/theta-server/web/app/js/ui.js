@@ -53,9 +53,6 @@ export function icon(paths, size = 16) {
 export const ICONS = {
   copy: ['M5.5 5.5h7v7h-7z', 'M3.5 10.5v-7h7'],
   paste: ['M5 3.5H3.5v10h9v-10H11', 'M6 2.5h4v2H6z'],
-  sun: ['M8 5a3 3 0 1 0 0 6a3 3 0 1 0 0-6', 'M8 1v1.5M8 13.5V15M1 8h1.5M13.5 8H15M3 3l1 1M12 12l1 1M3 13l1-1M12 4l1-1'],
-  moon: ['M13 9.5A5.5 5.5 0 0 1 6.5 3a5.5 5.5 0 1 0 6.5 6.5z'],
-  auto: ['M8 2a6 6 0 1 0 0 12z', 'M8 2a6 6 0 1 1 0 12a6 6 0 1 1 0-12'],
   play: ['M5 3.5v9l7-4.5z'],
   stop: ['M4.5 4.5h7v7h-7z'],
   back: ['M10 3.5L5.5 8l4.5 4.5'],
@@ -176,9 +173,10 @@ export function toast(message, kind = 'info') {
 // ---------- dialog ----------
 
 /** A modal dialog built on <dialog>. Resolves with the value of the button pressed (null on Escape). */
-export function dialog({ title, body, buttons = [['Close', null, 'primary']], width = 520 }) {
+export function dialog({ title, body, buttons = [['Close', null, 'primary']], width = 520, tall = false }) {
   return new Promise((resolve) => {
-    const d = h('dialog', { class: 'dlg', style: { width: `min(${width}px, calc(100vw - 32px))` } });
+    // tall: the body may use the window's height (the range editor: its grid fits the window).
+    const d = h('dialog', { class: `dlg${tall ? ' dlg-tall' : ''}`, style: { width: `min(${width}px, calc(100vw - 32px))` } });
     const close = (v) => { d.close(); d.remove(); resolve(v); };
     d.append(
       h('header', null, h('h2', null, title), h('button', { type: 'button', class: 'btn ghost icon-only', 'aria-label': 'Close', onclick: () => close(null) }, icon(ICONS.close))),

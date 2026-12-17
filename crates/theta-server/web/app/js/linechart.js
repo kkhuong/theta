@@ -146,7 +146,7 @@ export function lineChart({ label = 'Chart', height = 300 } = {}) {
     }));
   }
 
-  /** The SVG with the theme's colours written in (for files: no stylesheet there). */
+  /** The SVG with the page's colours written in (for files: no stylesheet there). */
   function standalone() {
     const copy = svgEl.cloneNode(true);
     const live = svgEl.querySelectorAll('*');

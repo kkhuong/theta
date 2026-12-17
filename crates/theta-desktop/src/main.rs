@@ -142,6 +142,9 @@ fn main() {
                 .title("theta")
                 .inner_size(1400.0, 900.0)
                 .min_inner_size(720.0, 480.0)
+                // The app has one light theme: the window (title bar, and the webview's system colours) stays
+                // light when macOS is in dark mode.
+                .theme(Some(tauri::Theme::Light))
                 .on_navigation(move |target| {
                     if target.scheme() == CLOSE_SCHEME {
                         // The page agrees to close (see web/js/desktop.js).

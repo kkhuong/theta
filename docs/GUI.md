@@ -9,12 +9,18 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
 
 ## Principles
 
-- **Dense but calm.** A light neutral background (dark theme: near-black), hairline borders for structure, no
+- **Dense but calm.** One light theme (no dark theme since 2026-12-16; the page says `color-scheme: only light`,
+  so a Mac in dark mode leaves it, its form controls and scroll bars light): a light neutral background, hairline borders for structure, no
   shadows except on floating things (menus, dialogs, toasts), one accent colour (ink blue) for focus and the
   primary button. No gradients, no glass, no emoji, no hero banners, no filler copy. Text is left-aligned; numbers
   are tabular and right-aligned.
 - **The grid is the hub.** Every page centres on a 13x13 hand grid; the legend, the hand panel, the per-combo
   table and the ranges are views of the same selection (hover or pin a hand, isolate actions).
+- **A range never needs a scroll** (Kevin, 2026-12-16). Every 13x13 grid (`app/js/fit.js`) takes the smallest of
+  the width it is given, its largest size (640 px; 600 in the editor, 300 compact) and the height left under its top
+  in the pane, page or dialog body it is in, so its bottom edge is inside the window at any window size (cells stay
+  square; never under 240 px). A grid further down a list of ranges in a side panel keeps its size, never taller
+  than what the panel shows, so one scroll shows it whole. Where a grid leaves room the legend sits beside it.
 - **One action colour scale everywhere** (grid, legend, buttons, breadcrumb, tables), fixed and not themed:
   all-in `#6616bb`; bets and raises big→small `#b0574a #c9705f #da9083 #e4aba0`; call/check `#a5c9a2`;
   fold `#6da2c0`. A cell is split left→right from the most aggressive action to fold; a mixed hand is drawn as
@@ -36,7 +42,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
 ## Screens
 
 - **Top bar**: the pages, the server's memory while something runs, ? (keys), the ⋯ menu (Settings, Help, keyboard
-  shortcuts, Check for updates, About) and the theme. Under it the restart note and the update line.
+  shortcuts, Check for updates, About). Under it the restart note and the update line.
 - **Start**: three ways in (Preflop, Postflop, Range editor), Continue (recent files; × removes one), the tools,
   the version, the theta folder and Help.
 - **Preflop**: spot on the left (tournament or cash; presets; stacks by seat; SB, ante and who posts it — BB ante
@@ -89,8 +95,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   Combos display: each cell divided into its 4/6/12 combos, each with its own split. EV in cells: the hand's EV in
   the bottom-right corner on a translucent chip of the page colour (readable on any action fill), only in big grids
   (cells ≥ 46 px) and the Strategy display; it is skipped where it would touch the isolate-action % at the bottom
-  left. Study charts use two player colours (OOP blue `#2459c9` / dark `#5b8ae6`, IP orange `#c26a12` / dark
-  `#c97f2e`; checked for colour-blind separation and contrast), never the action colours; text stays in text
+  left. Study charts use two player colours (OOP blue `#2459c9`, IP orange `#c26a12`; checked for colour-blind separation and contrast), never the action colours; text stays in text
   colours; the graph has a legend, direct labels, a crosshair and a tooltip.
 - **Exploit tools** (2026-12-14 night, `app/js/exploit.js`; ideas from GTOpen's Browse, reimplemented): a *Grid view*
   switch above the actions (Solved / Best response / Why: tabs inside the panel, no new page). Best response draws each
@@ -155,7 +160,10 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   "Paste JSON or CSV". At the table a bar above theta's seat: level n/N, blinds and ante, time or hands to the next
   level, both stacks in chips and bb, Pause/Resume (`P`); a paused match shows only Resume; the end of the match a
   banner and New match. Session adds the results by level and by effective stack.
-- **Ranges (range editor)**: paint and erase with a brush (100/75/50/25/custom), right-click a hand for its 4/6/12
+- **Ranges (range editor)**: the grid on the left, sized to the window; beside it the brush and the tools in tabs
+  (Select: rules and top %; Text: the text box, import and copy; Combos; Saved; Compare; EVs when given), remembered
+  in this browser, so nothing that edits the range sits under the grid (a right-click on a hand opens Combos, ⌘B
+  Saved, a compare Compare). The dialog version uses the window's height. Paint and erase with a brush (100/75/50/25/custom), right-click a hand for its 4/6/12
   combos, suit filters (only ♠, no ♥, ♦♦ suited) on a hand or the range, rules (pairs, suited, offsuit,
   broadways, connectors, gappers, Ax, invert), top X% by the server's ranking with % and combos live, a text box
   in sync both ways (HRC, Pio, GTO Wizard), import from a GTO Wizard saved tree or a solved node, copy as HRC /
@@ -187,6 +195,14 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
 - **Deepsolver / Poker Academy**: one-click default trees (our size presets); before/after EV table after a lock.
 
 ## Testing, and what is not yet seen on screen
+
+One light theme and ranges that fit (2026-12-16, `results/ui_light_ranges_2026-12-16/`): `smoke/layout.mjs` (in
+the GUI merge folder) renders the app in headless Chrome over the DevTools protocol at 1280x720, 1280x800, 1440x900
+and 1920x1080 and checks that the main range grid of each view (Ranges page, the editor dialog from every opener,
+Preflop and Postflop with and without side by side, Tools equity, Play review, Import's Nash grid) and the
+editor's brush, tabs and every tab's panel show whole with every pane at the top, that every grid is square and
+no taller than its pane shows, that the document never scrolls, and that with the system in dark mode the page
+stays light with no dark rule, no switch, and a stored theme forgotten.
 
 GUI merge (2026-12-16, refactor phase 5; `results/gui_merge_2026-12-16/`): `smoke/run.mjs` loads the app's modules
 in jsdom against a running theta-server, one node process per page, and drives every page and dialog (29 pages,

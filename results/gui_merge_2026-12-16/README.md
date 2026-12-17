@@ -32,15 +32,24 @@ operation that does not exist (`duplicate`; it is `duplicate_hand`).
     node run.mjs                     # every page; or: node run.mjs preflop w1-mc
     SMOKE_SERVER=http://127.0.0.1:PORT/ node run.mjs ...
 
+Layout (2026-12-16): jsdom has no layout, so `layout.mjs` renders the app in headless Chrome over the DevTools
+protocol (no npm package) and checks that every range grid fits the window at 1280x720, 1280x800, 1440x900 and
+1920x1080, and that the page stays light with the system in dark mode; see its head and
+`results/ui_light_ranges_2026-12-16/README.md`.
+
+    SMOKE_SERVER=http://127.0.0.1:PORT/ node layout.mjs [view ...]      # LAYOUT_SHOTS=dir for screenshots
+
 Each page runs in its own node process (fresh jsdom and storage), counts its checks and fails on any runtime error
 (window errors, unhandled rejections, `console.error`). `run.mjs` first copies `my_hands.txt` and `rows.json` into the
 theta folder through the API. Settings of the run below: `THETA_THREADS=4` on the server, macOS 26 on the M3 Pro.
 
-Result (2026-12-16, after the old views were removed): **29 pages, 489 checks, all pass, 0 runtime errors.**
+Result (2026-12-16, after the old views were removed): **29 pages, 489 checks, all pass, 0 runtime errors.** After
+the one light theme and fitted grids (same day, `results/ui_light_ranges_2026-12-16/`): 29 pages, 502 checks, all pass,
+0 runtime errors; `layout.mjs`: 49 view/size lines, all pass.
 
 | Page | Checks | What |
 |---|---|---|
-| home | 13 | start page, nav, shortcuts dialog, theme, every route loads |
+| home | 20 | start page, nav, shortcuts dialog, one light theme (no dark rule in app.css, `only light`, no theme.js, no switch, a stored theme forgotten; 2026-12-16), every route loads |
 | ranges | 7 | range editor: link, rules, undo, suit filter, top 10% |
 | preflop | 9 | final-table push/fold ICM solve, walk, lock a frequency, replies, Backspace / Home, quiz |
 | cash | 4 | heads-up cash solve, open raise, Flop after Call → Postflop |

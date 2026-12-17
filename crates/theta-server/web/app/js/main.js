@@ -1,4 +1,4 @@
-// theta app: the shell (top bar, navigation, theme, the ⋯ menu: settings, help, updates, about),
+// theta app: the shell (top bar, navigation, the ⋯ menu: settings, help, updates, about),
 // the router (#/preflop, #/postflop, #/ranges, #/), the global keys, the shortcuts dialog, the
 // restart and update lines, and the guards before leaving the page or closing the desktop window.
 // Each page is a module whose `xxxPage()` returns { el, dispose?, onKey?(event) -> handled }.
@@ -23,21 +23,11 @@ const PAGES = {
   help: { title: 'Help', nav: false, load: () => import('./help.js').then((m) => m.helpPage()) },
 };
 
-// ---------- theme ----------
+// ---------- one light theme ----------
 
-const THEMES = ['system', 'light', 'dark'];
-const readTheme = () => { try { return JSON.parse(localStorage.getItem('pie.pref.theme') || '"system"'); } catch { return 'system'; } };
-function applyTheme(t) {
-  if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
-  else delete document.documentElement.dataset.theme;
-  try { localStorage.setItem('pie.pref.theme', JSON.stringify(t)); } catch { /* refused */ }
-  themeBtn.replaceChildren(icon(ICONS[t === 'system' ? 'auto' : t === 'light' ? 'sun' : 'moon']));
-  themeBtn.title = `Theme: ${t} (T)`;
-  window.dispatchEvent(new Event('themechange'));
-}
-const themeBtn = h('button', { type: 'button', class: 'btn ghost icon-only', 'aria-label': 'Theme' });
-themeBtn.addEventListener('click', () => applyTheme(THEMES[(THEMES.indexOf(readTheme()) + 1) % 3]));
-window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => window.dispatchEvent(new Event('themechange')));
+// The app has one light theme (Kevin, 2026-12-16): no switch. A theme an older version stored is
+// forgotten; the page never reads it.
+try { localStorage.removeItem('pie.pref.theme'); } catch { /* storage refused */ }
 
 // ---------- shell ----------
 
@@ -65,7 +55,7 @@ const helpBtn = h('button', { type: 'button', class: 'btn ghost icon-only', 'ari
 helpBtn.addEventListener('click', shortcuts);
 
 const brand = h('a', { class: 'brand', href: '#/' }, logo(), 'theta');
-const bar = h('header', { class: 'bar' }, brand, nav, h('div', { class: 'bar-spacer' }), statusEl, helpBtn, themeBtn, moreBtn);
+const bar = h('header', { class: 'bar' }, brand, nav, h('div', { class: 'bar-spacer' }), statusEl, helpBtn, moreBtn);
 const main = h('main', { class: 'main', id: 'main' });
 const restartEl = h('div', { class: 'restart-note', role: 'status', hidden: true });
 const updateEl = h('div', { class: 'up-line', role: 'status', 'aria-live': 'polite', hidden: true });
@@ -92,9 +82,6 @@ async function checkServer() {
     restartEl.hidden = false;
   } catch { /* an older server: nothing to compare */ }
 }
-// ?theme=light|dark in the address (screenshots, links) sets the theme for this visit.
-const asked = new URLSearchParams(location.search).get('theme');
-applyTheme(asked && THEMES.includes(asked) ? asked : readTheme());
 
 function logo() {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -172,12 +159,11 @@ document.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   const page = Object.entries(PAGES).find(([, p]) => p.key === k && !e.shiftKey);
   if (page) { location.hash = `#/${page[0]}`; e.preventDefault(); return; }
-  if (e.key === '?') { shortcuts(); e.preventDefault(); return; }
-  if (k === 't' && !e.shiftKey) { applyTheme(THEMES[(THEMES.indexOf(readTheme()) + 1) % 3]); e.preventDefault(); }
+  if (e.key === '?') { shortcuts(); e.preventDefault(); }
 });
 
 export const SHORTCUTS = [
-  ['Everywhere', [['P', 'Preflop'], ['F', 'Postflop'], ['R', 'Ranges (editor)'], ['G', 'Play vs theta'], ['M', 'My hands: review your hand histories'], ['O', 'Player models: manage the opponent profiles'], ['K', 'Tools: ICM, bubble factors, equity, structures'], ['D', 'Files in the theta folder'], ['I', 'Import hand histories'], ['⌘/Ctrl + ,', 'Settings'], ['T', 'Theme: system, light, dark'], ['?', 'This list']]],
+  ['Everywhere', [['P', 'Preflop'], ['F', 'Postflop'], ['R', 'Ranges (editor)'], ['G', 'Play vs theta'], ['M', 'My hands: review your hand histories'], ['O', 'Player models: manage the opponent profiles'], ['K', 'Tools: ICM, bubble factors, equity, structures'], ['D', 'Files in the theta folder'], ['I', 'Import hand histories'], ['⌘/Ctrl + ,', 'Settings'], ['?', 'This list']]],
   ['Spot and solve', [['⌘/Ctrl + Enter', 'Solve the spot'], ['Esc', 'Stop the solve (while it runs)']]],
   ['Strategy browser', [['1 – 9', 'Take action 1–9 of the decision'], ['Backspace', 'One step back on the line'], ['Home', 'Back to the first decision'], ['L', 'Lock this node (postflop)'], ['Q', 'Quiz: deal a hand from this range and choose'], ['V', 'Side by side: another player\'s range beside the grid'], ['B / W', 'Best response / Why view of the grid (postflop; again for the solved strategy)'], ['⌘/Ctrl + Z, ⇧ + ⌘/Ctrl + Z', 'Undo / redo a lock edit (postflop)'], ['← →', 'Previous / next turn or river card (postflop, at a card)']]],
   ['Hand grid (focused)', [['Arrows', 'Move between hands'], ['Enter', 'Pin the hand'], ['1 – 9 / 0', 'Show one action / all'], ['H', 'Cell height by weight'], ['E', 'EV in the cells (big grids)'], ['C', 'Copy the range'], ['Esc', 'Unpin, show all']]],

@@ -1,7 +1,7 @@
 // theta app: heat scales for numeric grids that are not strategies (bubble factors, risk
 // premiums, equity by hand, EVs in the range editor). Never the action colours: a sequential
 // scale (one hue, light to dark) for magnitudes, a diverging one (blue below zero... orange
-// above) only for signed values. Colours come from tools.css (--heat-*), themed light and dark.
+// above) only for signed values. Colours come from app.css (--heat-*).
 //
 //   heatFill(t)            t in 0..1 -> { background, color } for a cell (sequential)
 //   divergingFill(t)       t in -1..1 -> { background, color } (negative blue, positive orange)
