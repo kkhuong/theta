@@ -2,7 +2,7 @@
 
 Stream "3-way kernel" (Kevin approved 2026-12-16): make theta's 3-player postflop solves faster, mainly the showdown
 kernel (`theta_postflop::multiway::showdown`, 87 % of a turn solve's samples in refactor phase 2), inside
-ARCHITECTURE.md principle 8. Branch `theta-3way-kernel` (slot a) on main 6f53b7b. Machine: M3 Pro (5 P + 6 E cores),
+ARCHITECTURE.md principle 8. Branch `theta-3way-kernel` (slot a) on main 6f53b7b, rebased on 2081175. Machine: M3 Pro (5 P + 6 E cores),
 18 GB, shared with four other agents (load 15-80 most of the evening). Correctness with the `fast-test` profile,
 timings with `--release`. **Ante structure** (the spots of `results/multiway_2026-12-14`, inputs in
 `results/refactor_phase2_2026-12-16/3way/inputs`): the solver takes the pot at the flop as dead money; it is 9 bb =
@@ -79,11 +79,11 @@ kernels at 1e-6 of the largest value (on the brute-force trees and on river_srp3
 PKO); two players bit-identical. Goldens (golden_api with the `postflop_multiway` case, golden_cli,
 golden_formats, golden_ranges, theta-pio `golden`): pass, nothing re-recorded. theta-check: river_polar, river_srp,
 turn_srp **PASS**, value diff 0.001 / 0.070 / 0.010 % pot, as in phases 1-3 ([gates/theta_check.log](gates/theta_check.log)).
-Full suite (`cargo nextest run --profile fast-test --cargo-profile fast-test --workspace --no-fail-fast`, on commit
-4d96a62, machine load 40-88 from two other slots' suites): **1,110 passed, 1 failed, 14 skipped**; the failure is
-`report_queue::tests::one_at_a_time_remove_stop_and_estimate` ("the queue did not finish", the heads-up report queue's
-30 s wait, known to fail under load, results/gui_merge_2026-12-16), which passes alone
-([gates/nextest.log](gates/nextest.log)). Doctests, check-docs and `scripts/slot.sh verify a`: pass. Heads-up engine: not touched (K72r below).
+Full suite on the final branch (rebased on main 2081175; `cargo nextest run --profile fast-test --cargo-profile
+fast-test --workspace --no-fail-fast`): **1,116 passed, 0 failed, 14 skipped** ([gates/nextest.log](gates/nextest.log)).
+(An earlier run on 4d96a62 under load 40-88 had one failure, `report_queue::tests::one_at_a_time_remove_stop_and_estimate`
+"the queue did not finish", the heads-up report queue's 30 s wait, known to fail under load, results/gui_merge_2026-12-16;
+it passed alone.) Doctests, check-docs and `scripts/slot.sh verify a`: pass. Heads-up engine: not touched (K72r below).
 
 ## Speed
 

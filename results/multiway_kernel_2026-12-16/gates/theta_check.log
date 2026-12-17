@@ -15,7 +15,7 @@
 == turn_srp · Kh7d2c5s · pot 1000 · stack 2000 · bets [33.0, 75.0] + all-in
   theta tree: 18 MB of regrets and strategy sums
   theta             120 iters     0.5s  exploitability 0.281% pot  OOP value 32.125% pot  root: Check 95.9%, Bet(330.0) 4.0%, Bet(750.0) 0.0%, Bet(2000.0) 0.0%
-  postflop-solver   140 iters     0.6s  exploitability 0.260% pot  OOP value 32.135% pot  root: Check 95.8%, Bet(330) 4.2%, Bet(750) 0.0%, AllIn(2000) 0.0%
+  postflop-solver   140 iters     0.5s  exploitability 0.260% pot  OOP value 32.135% pot  root: Check 95.8%, Bet(330) 4.2%, Bet(750) 0.0%, AllIn(2000) 0.0%
   OOP: per-hand EV mean |diff| 0.581% pot over 419 combos
   IP: per-hand EV mean |diff| 0.118% pot over 325 combos
   value diff 0.010% pot (allowed 0.641: both exploitabilities + 0.1) -> PASS
