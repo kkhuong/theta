@@ -121,3 +121,40 @@ drop), `3way_icm_50_30_20` and `tree_hu_limp_check_down`, one number for `hu_equ
 
 Four tests that switched the process-wide mode in the middle (`fixed_pio`, `fixed_rake`, `fixed_reach`,
 `fixed_geometric_hint`) now build their hands in each mode instead.
+
+## Speed spot check
+
+A refactor move, so a short A/B only: `scripts/bench.sh ab` of release builds of main 48bd282 (base) and the branch
+(new), alternating, under the benchmark lock, 3 repeats, the preflop cases `nash6`, `mtt150`, `fgs_ft6_1`,
+`fgs_ft6_2`, `fgs_ft9_2`, `mc6_det`, `tables_warm` (settings and ante structure as in `scripts/bench.sh`: chip EV /
+ICM cases post a 1bb BB ante first, from the stack; `THETA_COMPAT` unset, so fixed mode). The machine went quiet
+right away (load 3.9 at 04:46). Medians ([spotcheck_ab.txt](spotcheck_ab.txt), [spotcheck_base.md](spotcheck_base.md),
+[spotcheck_new.md](spotcheck_new.md)):
+
+| case | base wall s | new wall s | time | RSS |
+|---|---|---|---|---|
+| tables_warm | 0.030 | 0.030 | +0.0 % | +0.0 % |
+| fgs_ft6_1 | 0.070 | 0.070 | +0.0 % | +0.1 % |
+| fgs_ft6_2 | 0.570 | 0.570 | +0.0 % | -0.2 % |
+| fgs_ft9_2 | 15.33 | 15.45 | +0.8 % | +1.9 % |
+| mtt150 | 0.050 | 0.050 | +0.0 % | +0.1 % |
+| nash6 | 1.70 | 1.60 | -5.9 % | +0.0 % |
+| mc6_det | 3.06 | 3.19 | +4.2 % | +0.0 % |
+| mc6_det, 7 repeats again | 3.09 | 3.06 | -1.0 % | +0.0 % |
+
+Every answer identical (same fingerprints). `mc6_det` was flagged at +4.2 % with 3 repeats (one new repeat at 3.44 s);
+7 repeats give -1.0 %: noise. CPU time of the same cases within 1 % (fgs_ft9_2 156.8 s both).
+
+## Gates
+
+On the branch, in slot b's build folder (`fast-test` profile):
+- full suite: `cargo nextest run --profile fast-test --cargo-profile fast-test --workspace`: 1,150 tests, all passed
+  (14 skipped as before); doctests (`cargo test --profile fast-test --doc --workspace`): 16 crates, no failure;
+- `theta-check river_polar river_srp turn_srp`: 3 PASS;
+- `scripts/check-docs.sh`: every operation and command documented;
+- `scripts/check-arch.sh --strict`: 0 violations (compat 0);
+- `scripts/slot.sh verify b`: the test binaries name only this slot's checkout.
+
+No golden test, fixture or theta-check expectation was changed. Test edits: the callers say their mode
+(`compat::mode()` at these edges, so each test runs in the mode it ran in before), the four tests above build their
+hands in each mode, and the in-crate unit tests of the engines name `Compat::Hrc` (what `cargo test` ran them in).
