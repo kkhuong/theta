@@ -14,6 +14,16 @@ Not scheduled yet:
   worth it only on a GPU machine, and only where it measures faster.
 - **Big Linux servers.** Measure transparent huge pages for the solver arenas, and NUMA-aware threads on multi-socket
   machines.
+- **Study speed: Break mode and Home mode (Kevin, 2026-12-17) — first after the refactor, before the safety layer's
+  long tail and the micro-optimisation pass.** On a tournament break he needs answers in seconds; at home he can wait
+  for exact ones.
+  1. **Break mode / Home mode** in the app and API: Break = looser accuracy (about 1-2 % of the pot), a simpler tree
+     (one or two sizes), warm start where available, with the reached accuracy shown and an "Exact" button that keeps
+     solving in the background; Home = today's exact solves (0.3 % of the pot or better). Remembered per device.
+  2. **Break packs:** pre-solve a tournament's likely spots overnight (structure, payouts, stack ranges: push/fold,
+     reshoves, ICM; common SRP and 3-bet-pot flops at those depths) into the solve cache, so break questions answer
+     instantly.
+  3. Later layers make both modes faster: warm-start nets, then value nets as an instant mode.
 - **After the refactor.**
   - **Code quality (Kevin, 2026-12-16):** `cargo clippy` as a merge gate (`-D warnings` in `scripts/integrate.sh`);
     named settings structs for the 36 functions with too many arguments; one coverage measurement (`cargo llvm-cov`)
