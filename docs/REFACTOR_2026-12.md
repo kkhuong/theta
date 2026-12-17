@@ -59,6 +59,29 @@ net"):
   refactor's checklist: `results/refactor_baseline_2026-12-16/arch_violations.txt`.
 - **Memory:** `scripts/soak.sh OUT_DIR` (phase 4: `SOAK_MAX_GROWTH_MB` must hold).
 
+## Phase 6 additions (Kevin, 2026-12-16)
+
+On top of the phase 6 row (strict check-arch, Miri on `unsafe`, file splits, Linux / Windows compile checks, final
+benchmark comparison):
+
+- **API audit:** classify theta-api's ~24.6k lines (operation glue vs feature logic), move remaining feature logic into
+  theta-study / theta-play, including the postflop session layer (`postflop.rs` + `postflop/engine.rs`, ~3k lines) so
+  theta-study runs without a host; extend check-arch to catch feature logic in theta-api.
+- **HRC mode as an explicit engine option:** the 34 engine sites that read `theta_runtime::compat`
+  (`results/refactor_phase3_hrc_2026-12-16/hrc_mode_checks.md`) take it from their settings instead of a global.
+- **Clippy gate:** run `cargo clippy --workspace --all-targets`, fix or justify every finding, then add
+  `-D warnings` to `scripts/integrate.sh`.
+- **Settings structs:** replace the 36 `#[allow(clippy::too_many_arguments)]` functions' parameter lists with named
+  settings structs (A/B on hot paths).
+- **Coverage:** measure once with `cargo llvm-cov`, list uncovered engine code by importance, add tests where it
+  matters (rare rake / ante / bounty / ICM paths, error paths).
+- **App type checks:** `// @ts-check` with JSDoc types in the app's JavaScript, starting with the range editor, node
+  views and API calls; a check step in the smoke run.
+- Smaller items found on the way: Pio helpers out of theta-cards into theta-pio; 3-way time estimate recalibrated
+  (`postflop_multiway` golden, estimate fields only); resource limits shown by `theta tune`; `bench.sh` takes its lock
+  first and then waits for a quiet machine; merge the two 3-way scratch structs; explain the 34 MB of the Pio-walk
+  footprint not yet accounted for (`results/refactor_phase3_pio_2026-12-16`).
+
 ## Status
 
 - **Phase 5 (one GUI): done** (2026-12-16, alongside phases 1-4). Classic, Studio, Lab and the first postflop page
