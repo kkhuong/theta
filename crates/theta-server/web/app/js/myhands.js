@@ -16,7 +16,7 @@ import { pickServerFile } from './filebrowser.js';
 import { spotHandoff } from './importer.js';
 
 export function myHandsPage() {
-  const pref = { payouts: '', maxPush: 15, postflop: true, maxPost: 12, ...store.get('myhands.settings', {}) };
+  const pref = { payouts: '', maxPush: 15, postflop: true, postflopIcm: true, maxPost: 12, ...store.get('myhands.settings', {}) };
   const save = () => store.set('myhands.settings', pref);
   let textValue = '';
   let fileName = '';
@@ -70,6 +70,9 @@ export function myHandsPage() {
   stopBtn.hidden = true;
   const postBox = h('input', { type: 'checkbox', checked: pref.postflop });
   postBox.addEventListener('change', () => { pref.postflop = postBox.checked; save(); });
+  // With payouts the server grades postflop under ICM (my_hands postflop_icm, on by default); off: chip EV.
+  const icmBox = h('input', { type: 'checkbox', checked: pref.postflopIcm !== false });
+  icmBox.addEventListener('change', () => { pref.postflopIcm = icmBox.checked; save(); });
   const left = h('aside', { class: 'pane pane-l', 'aria-label': 'Hand histories' },
     h('div', { class: 'pane-head' }, h('h2', null, 'My hands')),
     h('div', { class: 'pane-body' },
@@ -78,6 +81,7 @@ export function myHandsPage() {
         field('Payouts (ICM), 1st first', h('input', { type: 'text', class: 'mono', value: pref.payouts, placeholder: 'empty: chip EV', oninput: (e) => { pref.payouts = e.target.value; save(); } })),
         h('div', { class: 'grid2' }, field('Push/fold up to (bb)', num(pref.maxPush, { min: 1, step: 1, onInput: (v) => { pref.maxPush = v; save(); } })), field('Postflop spots', num(pref.maxPost, { min: 0, step: 1, onInput: (v) => { pref.maxPost = v; save(); } }))),
         h('label', { class: 'chk small' }, postBox, ' Solve heads-up flops (exact; cached)'),
+        h('label', { class: 'chk small', title: 'With payouts, each flop is solved under ICM with the hand\'s stacks, and postflop losses are prize money (shown in big blinds at what the pot is worth). Off: postflop in chip EV.' }, icmBox, ' Postflop under ICM (with payouts)'),
         h('p', { class: 'small faint' }, 'Preflop: push, call and overcall decisions of short stacks against push/fold Nash. Postflop: heads-up pots, each flop solved with a small tree; the ranges are assumed from the preflop line (top shares by position), not solved.'))),
     h('div', { class: 'solve-bar' }, err, pb.el, h('div', { class: 'row' }, runBtn, stopBtn)));
 
@@ -87,7 +91,10 @@ export function myHandsPage() {
     err.hidden = true;
     const payouts = String(pref.payouts).split(/[,\s]+/).filter(Boolean).map(Number).filter((x) => x >= 0);
     const args = { text: textValue, max_push_bb: Number(pref.maxPush) || 15, postflop: !!pref.postflop, max_postflop: Math.round(pref.maxPost) || 0 };
-    if (payouts.length > 1) args.payouts = payouts;
+    if (payouts.length > 1) {
+      args.payouts = payouts;
+      if (pref.postflopIcm === false) args.postflop_icm = false;
+    }
     runBtn.disabled = true; stopBtn.hidden = false; pb.el.hidden = false;
     pb.set(null, 'Reading the hands and solving…');
     job = runJob('my_hands', args, (p) => pb.set(p.fraction ?? null, p.status || 'Solving…'));

@@ -19,25 +19,25 @@
             "action": "Bet 2375 (50%)",
             "best": "Bet 2375 (50%)",
             "verdict": "best",
-            "frequency": 0.517,
+            "frequency": 0.773,
             "ev_loss_bb": 0.0,
             "loss_bb": 0.0,
-            "units": "bb",
+            "units": "prizes",
             "mix": [
               {
                 "label": "Check",
-                "frequency": 0.46,
-                "ev": 1128.75
+                "frequency": 0.21,
+                "ev": 14.615158
               },
               {
                 "label": "Bet 2375 (50%)",
-                "frequency": 0.517,
-                "ev": 1167.983
+                "frequency": 0.773,
+                "ev": 14.885039
               },
               {
                 "label": "All-in 5775",
-                "frequency": 0.023,
-                "ev": 476.962
+                "frequency": 0.017,
+                "ev": 13.802765
               }
             ],
             "open": {
@@ -63,10 +63,33 @@
                 },
                 "cap": 2,
                 "accuracy": 10.0,
-                "max_iterations": 15
+                "max_iterations": 15,
+                "equity": {
+                  "model": "icm",
+                  "payouts": [
+                    50.0,
+                    30.0,
+                    20.0
+                  ]
+                },
+                "table": {
+                  "stacks": [
+                    5775.0,
+                    5775.0
+                  ],
+                  "other_stacks": [
+                    7975.0,
+                    7975.0,
+                    7975.0,
+                    7775.0
+                  ]
+                }
               },
               "line": "r:0"
             },
+            "loss": 0.0,
+            "ev_loss": 0.0,
+            "prizes_per_bb": 0.34002,
             "hand": "300000000002",
             "date": "2026-12-11 19:07:12",
             "cards": "7c2h",
@@ -201,7 +224,7 @@
             "stat": "C-bet flop",
             "you": 1.0,
             "chances": 1.0,
-            "solve": 0.54,
+            "solve": 0.79,
             "solve_chances": 1.0
           },
           {
@@ -545,7 +568,7 @@
         "3 hands, 2 decisions graded (1 postflop spots solved), 1 mistakes, 0.00 bb lost in all (0.00 bb / 100 hands)",
         "  300000000003   preflop KJo   push or fold             fold instead of push: 0.00 bb",
         "  3-bet          you  50.0%  solve -",
-        "  C-bet flop     you 100.0%  solve 54.0%",
+        "  C-bet flop     you 100.0%  solve 79.0%",
         "  PFR            you  33.3%  solve -",
         "  Push (short)   you   0.0%  solve 100.0%",
         "  VPIP           you  66.7%  solve -"

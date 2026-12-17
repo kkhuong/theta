@@ -1,7 +1,7 @@
 # GTOpen improvements, second batch (2026-12-16, slot e, branch theta-gtopen-batch)
 
 GTOpen (github.com/MatthewPDingle/GTOpen, Apache-2.0) at 59cee542f (v1.44.3), read-only in `vendor/GTOpen`, and its
-PRs #216-#230. Kevin approved the batch on 2026-12-16. Policy (CLAUDE.md, `NOTICE`): GTOpen's ideas are re-implemented
+PRs and issues #216-#230. Kevin approved the batch on 2026-12-16. Policy (CLAUDE.md, `NOTICE`): GTOpen's ideas are re-implemented
 in theta's own design and credited; code is copied only where it fits theta's layout cleanly and a rewrite would
 merely duplicate it. **Nothing was copied in this batch** (each section says why), so the paper's credit line stays
 "ideas, not code, from GTOpen".
@@ -156,6 +156,39 @@ about 2.3 thread-minutes; on the whole machine (11 threads, ~3 workers) about 80
 days and 20,000 (GTOpen-sized pools are larger still) ~ 10 days; training itself is quick (40 s for 280 spots on 3
 threads; ~15 min for 5,000). A test spot (8 exact ICM flops) took 6.8 minutes on 3 threads, so 24 test spots ~ 3 h.
 Started here: 100 training spots (about 1 h) and 9 test spots (while the other items ran).
+
+## 5. My Hands checks tournament hands under ICM (#216, a GTOpen issue)
+
+**GTOpen** (#216, an open issue): My Hands marks every tournament hand "a tournament hand" and skips it; the user asks
+that tournament hands be checked against an ICM game, and whether the losses use the payouts.
+
+**theta before** (`crates/theta-study/src/myhands.rs`, moved there in refactor phase 4): tournament hands were already
+read; with `payouts` the preflop push / call decisions were graded under ICM (losses in prize units), but the
+postflop decisions were solved and graded in chip EV.
+
+**theta now** (re-implemented): with `payouts` (two prizes or more) the postflop decisions are graded under ICM too:
+`postflop_icm`, **on by default whenever payouts are given (Kevin's decision, 2026-12-16)**; `postflop_icm: false`
+switches back to chip EV; `true` without payouts is refused. Each heads-up flop is solved through `postflop_solve`
+with `equity: {"model": "icm", "payouts"}` and `table: {"stacks": [OOP, IP chips behind], "other_stacks":
+[everyone else's stack less antes and blinds]}` (own handle names, so other calls' `pfN` numbering is untouched), so
+the hero's action EVs are prize money. Each postflop decision then has `units: "prizes"`, `loss` and `ev_loss` in
+prize units, `prizes_per_bb` (what a big blind of this pot is worth: the solve's `pot_value / pot` per chip) and
+`loss_bb` in those big blinds, so totals and leaks stay in bb. The "small mistake" bar of the grading (half a big
+blind) is scaled the same way. App (My hands page): a "Postflop under ICM (with payouts)" box, checked by default;
+unchecked sends `postflop_icm: false`.
+
+**Checked**:
+- the chip path is unchanged when ICM is off or there are no payouts (the prize rate is exactly 1 there): golden
+  `my_hands_icm` step 2 (payouts, `postflop_icm: false`) is identical, JSON and text, to the old `my_hands` step 0
+  (payouts, chip EV postflop); `my_hands` steps 1-2 (no payouts) are unchanged;
+- golden `my_hands_icm` (the fixture's tournament hands, 6-max, payouts 50/30/20): a flop c-bet graded in prizes
+  (check 14.615, bet 50 % 14.885, all-in 13.803 prize units; 0.340 prizes per big blind), then off, then the refusal;
+- **re-recorded because of the new default** (a case with payouts and no explicit setting): `my_hands` step 0 only;
+  it now equals `my_hands_icm` step 1. No other case calls `my_hands` with payouts (`hand_history_import_review`
+  unchanged). The operation schema's `postflop_icm` text (CLI golden `ops_json`, docs/operations.md) re-recorded for
+  that property only. GUI coverage (`results/gui_merge_2026-12-16/coverage.mjs`): 0 operations or argument keys
+  without a golden case.
+- No hot path changed, so no A/B timing. Docs: docs/USAGE.md, My hands.
 
 ## 6. GPU runtime layer for Linux and Windows: CUDA and HIP (#220)
 

@@ -784,6 +784,18 @@ Operations: `import_hands` (each hand with the `nash` arguments to solve it), `r
 - Preflop: the push, call and overcall decisions of stacks up to `max_push_bb` (default 15) against push/fold Nash at
   the hand's stacks, blinds and antes (`review_hands`), chip EV, or ICM with `payouts` (losses then in prize units).
   Deeper preflop decisions are counted in the stats (VPIP, PFR, 3-bet) but not graded.
+- Tournament hands under ICM: with `payouts` (two prizes or more) the postflop decisions are graded under ICM too
+  (`postflop_icm`, on by default then; `postflop_icm: false` grades postflop in chip EV; `true` without payouts is
+  refused).
+  Each flop is solved with the payouts and the hand's stacks (`postflop_solve`'s `equity` and `table`: the two
+  players' chips behind, everyone else's stack at the table less antes and blinds), so the EVs are prize money; each
+  postflop decision gets `units: "prizes"`, `loss` and `ev_loss` in prize units, `prizes_per_bb` (what a big blind of
+  this pot is worth in prizes: `pot_value / pot` per chip) and `loss_bb`, the loss in those big blinds. Without
+  payouts, or with `postflop_icm: false`, postflop is chip EV (`units: "bb"`).
+
+      theta --json call my_hands '{"path":"hands.txt","payouts":[50,30,20]}'                          # postflop under ICM
+      theta --json call my_hands '{"path":"hands.txt","payouts":[50,30,20],"postflop_icm":false}'     # postflop in chip EV
+
 - Postflop: heads-up pots that reach the flop with chips behind (at most `max_postflop`, the most recent first).
   The flop is solved exactly through the solve cache with a small tree (flop 50 %, turn 70 %, river 70 %, raises
   all-in; over the memory limit, one flop size and check or all-in after; `accuracy` default 1.5, `max_iterations`
