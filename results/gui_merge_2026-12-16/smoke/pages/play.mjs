@@ -6,6 +6,8 @@ export default async function (t) {
   check('setup form', await until(() => $('.play-setup'), 20000));
   $('.play-setup input[type=number]').value = 30;
   $$('.play-setup .seg button').find((b) => b.textContent === 'Live (BB ante)')?.click();
+  check('live preset posts the BB ante after the blind', /posted after the blind/.test(text('.play-setup')), text('.play-setup').match(/1 bb big-blind ante[^;]*/)?.[0]);
+  check('custom ante offers ante first', $$('.play-setup .seg button').some((x) => x.textContent === 'BB ante, ante first'));
   $$('.play-setup .seg button').find((b) => b.textContent === '1 s')?.click();
   click(/^Start$/);
   check('table', await until(() => $('.play-board'), 90000));

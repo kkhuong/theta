@@ -59,7 +59,7 @@ export function defaultForm() {
     model: 'icm', left: 9, payouts: typicalPayouts(9, 100000).join(', '), satSeats: 10, satValue: 215, avgStack: 25,
     bountyMode: 'none', koAmount: 25, mysteryPool: 50000, mysteryEnvelopes: 200, otherBounty: 50, engine: 'pushfold', iterations: 300,
     openSize: 2.2, threeBet: 3, postflop: true, geo: 66, samples: 10_000_000, targetCi: '', name: '',
-    bbAnteOrder: 'ante_first', straddle: 'off', skipSb: false, movingButton: false, chipBB: '',
+    bbAnteOrder: 'blind_first', straddle: 'off', skipSb: false, movingButton: false, chipBB: '',
     fgsAuto: true, fgsDepth: 2, fgsDepth3: '', nextLevel: { on: false, at: 2, sb: 1, bb: 2, ante: 0 }, satFgs: false,
     pkoFactor: 50, chips: null, mttMode: 'average', mttText: '', solver: 'auto', bet: defaultBet(),
   };
@@ -134,7 +134,7 @@ export async function argsOf(form) {
   const args = { stacks, big_blind: CHIPS, small_blind: Math.round(form.sb * CHIPS) };
   if (form.anteMode !== 'none' && form.ante > 0) {
     args.ante = Math.round(form.ante * CHIPS);
-    args.ante_type = form.anteMode === 'bb' ? (form.bbAnteOrder === 'blind_first' ? 'bb_blind_first' : 'bb_ante_first') : 'regular';
+    args.ante_type = form.anteMode === 'bb' ? (form.bbAnteOrder === 'ante_first' ? 'bb_ante_first' : 'bb_blind_first') : 'regular';
   }
   if (form.straddle && form.straddle !== 'off') args.straddle = form.straddle;
   if (form.skipSb) args.skip_sb = true;

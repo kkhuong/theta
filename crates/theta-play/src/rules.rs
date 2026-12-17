@@ -16,8 +16,14 @@ pub enum AnteType {
     None,
     /// Both players post the ante.
     Regular,
-    /// The big blind posts the ante for the table (a "BB ante"; heads-up, one ante).
+    /// The big blind posts the ante for the table (a "BB ante"; heads-up, one ante), after the blind:
+    /// the blind first, then the ante from what is left (the 2024 TDA order and theta's default,
+    /// 2026-12-16). Also read as "bb_blind_first".
+    #[serde(alias = "bb_blind_first")]
     Bb,
+    /// A BB ante posted before the blind (HRC's "ante first"): a big blind short of blind + ante pays
+    /// the whole ante and is all-in for part of the blind.
+    BbAnteFirst,
 }
 
 /// The table's chip structure.
@@ -160,19 +166,15 @@ impl Table {
             showdown: false,
         };
         let bb = other(button);
-        let ante_posters: Vec<usize> = match structure.ante_type {
-            AnteType::None => vec![],
-            AnteType::Regular => vec![button, bb],
-            AnteType::Bb => vec![bb],
+        // Antes before the blinds, except a BB ante posted blind first (the default `Bb`), which the
+        // big blind pays after its blind from what is left.
+        let (antes_first, antes_after): (Vec<usize>, Vec<usize>) = match structure.ante_type {
+            AnteType::None => (vec![], vec![]),
+            AnteType::Regular => (vec![button, bb], vec![]),
+            AnteType::BbAnteFirst => (vec![bb], vec![]),
+            AnteType::Bb => (vec![], vec![bb]),
         };
-        if structure.ante > 0 {
-            for p in ante_posters {
-                let a = structure.ante.min(t.stacks[p]);
-                t.stacks[p] -= a;
-                t.dead += a;
-                t.log.push(Act { seat: p, street: 0, kind: Kind::Ante, amount: a, to: 0, over: 0, allin: t.stacks[p] == 0 });
-            }
-        }
+        t.post_antes(&antes_first);
         for (p, blind, kind) in [(button, structure.small_blind, Kind::SmallBlind), (bb, structure.big_blind, Kind::BigBlind)] {
             let a = blind.min(t.stacks[p]);
             t.stacks[p] -= a;
@@ -180,10 +182,27 @@ impl Table {
             t.committed[p] = a;
             t.log.push(Act { seat: p, street: 0, kind, amount: a, to: a, over: 0, allin: t.stacks[p] == 0 });
         }
+        t.post_antes(&antes_after);
         t.to_act = Some(button);
         // A player all-in from the blinds: nothing to decide beyond the other's call.
         t.settle_if_needed();
         t
+    }
+
+    /// Each poster pays the ante (dead money), at most what is left of the stack.
+    fn post_antes(&mut self, posters: &[usize]) {
+        if self.structure.ante <= 0 {
+            return;
+        }
+        for &p in posters {
+            if self.stacks[p] == 0 {
+                continue; // all-in from the blind: nothing left for the ante
+            }
+            let a = self.structure.ante.min(self.stacks[p]);
+            self.stacks[p] -= a;
+            self.dead += a;
+            self.log.push(Act { seat: p, street: 0, kind: Kind::Ante, amount: a, to: 0, over: 0, allin: self.stacks[p] == 0 });
+        }
     }
 
     pub fn board(&self) -> &[Card] {
@@ -509,8 +528,14 @@ mod tests {
         let t = table(10000, 100, AnteType::Bb, 0);
         assert_eq!(t.pot(), 250);
         assert_eq!(t.stacks, [9950, 9800]);
-        // A BB ante that takes more than the stack.
-        let s = Structure { stack: 150, small_blind: 50, big_blind: 100, ante: 100, ante_type: AnteType::Bb };
+        // Deep stacks: both BB orders post the same chips; only the log order differs.
+        let a = table(10000, 100, AnteType::BbAnteFirst, 0);
+        assert_eq!((a.pot(), a.stacks), (250, [9950, 9800]));
+        let kinds = |t: &Table| t.log.iter().map(|x| x.kind).collect::<Vec<_>>();
+        assert_eq!(kinds(&t), [Kind::SmallBlind, Kind::BigBlind, Kind::Ante]);
+        assert_eq!(kinds(&a), [Kind::Ante, Kind::SmallBlind, Kind::BigBlind]);
+        // A BB ante that takes more than the stack, posted ante first: the whole ante, half the blind.
+        let s = Structure { stack: 150, small_blind: 50, big_blind: 100, ante: 100, ante_type: AnteType::BbAnteFirst };
         let t = Table::new(s, 0, [[c("As"), c("Ks")], [c("Qh"), c("Qd")]], [c("2c"), c("7d"), c("9h"), c("Tc"), c("3s")]);
         assert_eq!(t.committed[1], 50);
         assert_eq!(t.pot(), 200);
@@ -518,6 +543,34 @@ mod tests {
         assert_eq!(t.net, [-50, 50]);
         // The small blind faces nothing more than a call of 0: blind covered, runs out.
         assert!(t.finished);
+    }
+
+    /// The default BB ante (`Bb`, the live preset) is posted blind first (Kevin 2026-12-16, the 2024 TDA
+    /// order): a big blind with 1.5bb at a 1bb blind + 1bb ante posts a live 1bb blind and 0.5bb of ante;
+    /// ante first (`BbAnteFirst`) it posts the whole 1bb ante and 0.5bb of blind.
+    #[test]
+    fn short_big_blind_blind_first_by_default() {
+        let short = |ante_type| {
+            let s = Structure { stack: 300, small_blind: 100, big_blind: 200, ante: 200, ante_type };
+            Table::new(s, 0, [[c("As"), c("Ks")], [c("Qh"), c("Qd")]], [c("2c"), c("7d"), c("9h"), c("Tc"), c("3s")])
+        };
+        // Blind first: a live big blind of 1bb, 0.5bb dead; the small blind decides (call 0.5bb or fold).
+        let t = short(AnteType::Bb);
+        assert_eq!((t.committed[1], t.street_bet[1], t.dead, t.stacks[1]), (200, 200, 100, 0));
+        assert_eq!(t.pot(), 400);
+        assert!(!t.finished);
+        let l = t.legal().unwrap();
+        assert_eq!((l.seat, l.call, l.raise), (0, Some(100), None));
+        let ante = t.log.iter().find(|a| a.kind == Kind::Ante).unwrap();
+        assert_eq!((ante.amount, ante.allin), (100, true));
+        // Ante first: the whole 1bb ante, 0.5bb of blind; the small blind's 0.5bb covers it and the hand runs out.
+        let t = short(AnteType::BbAnteFirst);
+        assert_eq!((t.committed[1], t.dead), (100, 200));
+        assert!(t.finished);
+        // "bb" (the default, also the live preset) and "bb_blind_first" both read as blind first.
+        assert_eq!(serde_json::from_str::<AnteType>("\"bb\"").unwrap(), AnteType::Bb);
+        assert_eq!(serde_json::from_str::<AnteType>("\"bb_blind_first\"").unwrap(), AnteType::Bb);
+        assert_eq!(serde_json::from_str::<AnteType>("\"bb_ante_first\"").unwrap(), AnteType::BbAnteFirst);
     }
 
     #[test]

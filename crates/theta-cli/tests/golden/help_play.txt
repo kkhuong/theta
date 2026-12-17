@@ -11,13 +11,13 @@ Options:
       --stack <STACK>
           Effective stack in big blinds (10 to 200) [default: 100]
       --ante <ANTE>
-          Ante: none (blinds 0.5/1bb), online (0.125bb from each player), live (1bb big-blind ante, posted before the blind); always from the stack. --ante-bb sets a custom one instead [default: none]
+          Ante: none (blinds 0.5/1bb), online (0.125bb from each player), live (1bb big-blind ante, posted after the blind); always from the stack. --ante-bb sets a custom one instead [default: none]
       --no-tune
           Do not measure the speed settings before the first solve on this machine (the built-in defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file
       --ante-bb <ANTE_BB>
           Custom ante per poster in big blinds (with --ante-type and --ante-mode)
       --ante-type <ANTE_TYPE>
-          Custom ante: regular (both post) or bb (BB ante) [default: regular]
+          Custom ante: regular (both post), bb (BB ante, posted after the blind) or bb-ante-first (BB ante before the blind; differs only when the big blind is short of blind + ante) [default: regular]
       --ante-mode <ANTE_MODE>
           Custom ante: from_stack or on_top [default: from_stack]
       --time-ms <TIME_MS>

@@ -12,7 +12,8 @@ pub struct Level {
     pub bb: i64,
     #[serde(default)]
     pub ante: i64,
-    /// "none", "regular" (each player) or "bb" (the big blind posts it, before the blind).
+    /// "none", "regular" (each player), "bb" (the big blind posts it, after the blind; also
+    /// "bb_blind_first") or "bb_ante_first" (the big blind posts it before the blind).
     #[serde(default)]
     pub ante_type: AnteType,
 }
@@ -122,8 +123,9 @@ pub fn parse_csv(text: &str) -> Result<Vec<Level>, String> {
             None | Some("") => if ante > 0 { AnteType::Regular } else { AnteType::None },
             Some("none") => AnteType::None,
             Some("regular" | "each" | "all") => AnteType::Regular,
-            Some("bb" | "bb_ante" | "bb-ante" | "bba") => AnteType::Bb,
-            Some(x) => return Err(format!("line {}: ante type \"{x}\" (none, regular, bb)", i + 1)),
+            Some("bb" | "bb_ante" | "bb-ante" | "bba" | "bb_blind_first" | "bb-blind-first") => AnteType::Bb,
+            Some("bb_ante_first" | "bb-ante-first") => AnteType::BbAnteFirst,
+            Some(x) => return Err(format!("line {}: ante type \"{x}\" (none, regular, bb, bb_ante_first)", i + 1)),
         };
         out.push(Level { sb, bb, ante, ante_type });
     }
@@ -285,6 +287,8 @@ mod tests {
         assert_eq!(l.len(), 3);
         assert_eq!(l[1], Level { sb: 15, bb: 30, ante: 5, ante_type: AnteType::Bb });
         assert_eq!(l[2].ante_type, AnteType::Regular);
+        let l = parse_csv("10,20,20,bb_ante_first\n10,20,20,bb-blind-first\n").unwrap();
+        assert_eq!((l[0].ante_type, l[1].ante_type), (AnteType::BbAnteFirst, AnteType::Bb));
         let t = Tournament { preset: Some("turbo".into()), level_hands: Some(10), ..Default::default() };
         let s = t.resolve().unwrap();
         assert_eq!((s.starting_stack, s.level_hands), (1500, Some(10)));

@@ -7,9 +7,19 @@ export default async function (t) {
   click('Final table', $('.presets'));
   await sleep(200);
   check('memory line', await until(() => /Memory/.test(text('.pf-mem')), 10000), text('.pf-mem'));
+  // BB ante order (2026-12-16): the preset's BB ante is posted blind first by default, ante first one click away.
+  const order = $('.pane-l .seg[aria-label="Big blind ante order"]');
+  const pressed = (seg) => [...(seg?.querySelectorAll('button') || [])].find((b) => b.getAttribute('aria-checked') === 'true')?.textContent;
+  check('BB ante order defaults to blind first', pressed(order) === 'Blind first' && /after the blind/.test(text('.pane-l')), `${pressed(order)} | ${text('.pane-l').match(/Big blind ante:[^.]*/)?.[0]}`);
+  check('ante first is an option', [...(order?.querySelectorAll('button') || [])].some((b) => b.textContent === 'Ante first'));
+  const bodies = [];
+  const fetch0 = globalThis.fetch;
+  globalThis.fetch = t.w.fetch = (u, init) => { if (init?.body) bodies.push(String(init.body)); return fetch0(u, init); };
   click('Solve');
   const ok = await until(() => $$('.act-btn').length > 0, 90000);
   check('solve shows actions', ok, text('.solve-bar .err') || text('.center'));
+  const solveBody = bodies.find((b) => /"stacks"/.test(b) && /"ante_type"/.test(b)) || '';
+  check('the default request posts the blind first', /"ante_type":"bb_blind_first"/.test(solveBody), solveBody.match(/"ante_type":"[a-z_]+"/)?.[0] || bodies.length);
   if (!ok) return;
   check('line', /to act/.test(text('.line')), text('.line'));
   check('legend', $$('.rv-act').length > 0);

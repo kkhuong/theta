@@ -29,7 +29,7 @@ Options:
       --max-raises <MAX_RAISES>
           Raises allowed per street after the opening bet (preflop the blinds are the opening bet; 3 = open, 3-bet, 4-bet). Then only calls and folds. Not in HRC
       --ante-type <ANTE_TYPE>
-          Who pays the ante: everyone, or the big blind before or after posting the blind [default: regular] [possible values: regular, bb-ante-first, bb-blind-first]
+          Who pays the ante: everyone, or the big blind before or after posting the blind (the two BB orders differ only when the big blind is short of blind + ante; live rooms post the blind first) [default: regular] [possible values: regular, bb-ante-first, bb-blind-first]
       --straddle <STRADDLE>
           Straddle: the first seat posts 2 big blinds (single), the second also 4 (double), or the button posts 2 [possible values: off, single, double, button]
       --skip-sb

@@ -16,9 +16,13 @@ HTTP `POST /api/<operation>`, MCP). Code: `crates/theta-play/` (a service crate 
   - `none`: blinds only, 0.5 / 1bb; starting pot 1.5bb.
   - `online`: 0.125bb (25 chips) from each player every hand (`regular`); 0.25bb dead, starting pot 1.75bb.
   - `live`: a 1bb big-blind ante (`bb`): the big blind posts it, so it moves with the big blind every hand; 1bb
-    dead, starting pot 2.5bb. Order: the ante goes in before the blind (HRC's `bb-ante-first`), so a big blind too
-    short for both pays the whole ante and is all-in for part of the blind (tested).
-  - `custom`: `ante_bb` per poster, `ante_type` `regular` or `bb`, `ante_mode` `from_stack` (theta's convention,
+    dead, starting pot 2.5bb. Order: the blind goes in first, then the ante from what is left (blind first, theta's
+    default since 2026-12-16, the 2024 TDA order), so a big blind short of blind + ante (but not of the blind) has
+    a live full blind and is all-in for part of the ante (tested). Before 2026-12-16 Play posted the ante first. The order matters only when
+    the big blind is short of blind + ante.
+  - `custom`: `ante_bb` per poster, `ante_type` `regular`, `bb` (BB ante, blind first; also `bb_blind_first`) or
+    `bb_ante_first` (BB ante before the blind: a short big blind pays the whole ante and is all-in for part of the
+    blind), `ante_mode` `from_stack` (theta's convention,
     USAGE §5) or `on_top` (added to the stack, GTO Wizard's convention).
   The antes are dead money in every pot (preflop and postflop); the table shows the starting pot each hand and the
   ante setting; the review and every hand history state it ("Ante setting: ..." in the summary). The preflop
@@ -159,8 +163,9 @@ five biggest mistakes, and theta's thinking time per street (each re-solve; each
 freezeout (`tournament.rs`). Still chip EV: with two players ICM is linear in chips.
 
 - **Structure**: `starting_stack` (chips, each player; at most 32,767 because theta-postflop names nodes by 16-bit
-  chip counts), `levels` `[{sb, bb, ante, ante_type: none|regular|bb}]` or `csv` (`sb,bb,ante,ante_type` per line, a
-  header skipped), the level length in `level_minutes` (wall clock) or `level_hands`, and `count_thinking` (whether
+  chip counts), `levels` `[{sb, bb, ante, ante_type: none|regular|bb|bb_ante_first}]` (`bb` is a BB ante posted after the
+  blind, also `bb_blind_first`; `bb_ante_first` before it) or `csv` (`sb,bb,ante,ante_type` per line, a header
+  skipped), the level length in `level_minutes` (wall clock) or `level_hands`, and `count_thinking` (whether
   theta's thinking time counts toward the clock; default true). Presets: `turbo` (1,500 chips, blinds 10/20 up to
   1000/2000, 5-minute levels), `hyper` (500 chips, the same blinds, 3-minute levels), `live` (20,000 chips, 100/200
   up to 5000/10000 with a big-blind ante equal to the big blind from level 1, 20-minute levels); any field given

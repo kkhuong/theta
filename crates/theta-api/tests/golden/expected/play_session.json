@@ -23,7 +23,7 @@
             "ante_bb": 1.0,
             "ante_type": "bb",
             "on_top": false,
-            "text": "live ante: 1bb big-blind ante (posted before the blind), from the stack"
+            "text": "live ante: 1bb big-blind ante (posted after the blind), from the stack"
           }
         },
         "hand": {
@@ -38,7 +38,7 @@
           "theta_cards": null,
           "pot_bb": 2.5,
           "start_pot_bb": 2.5,
-          "ante": "live ante: 1bb big-blind ante (posted before the blind), from the stack",
+          "ante": "live ante: 1bb big-blind ante (posted after the blind), from the stack",
           "stacks_bb": {
             "you": 29.5,
             "theta": 28.0
@@ -85,14 +85,6 @@
           },
           "log": [
             {
-              "who": "theta",
-              "street": "preflop",
-              "kind": "ante",
-              "amount_bb": 1.0,
-              "to_bb": 0.0,
-              "allin": false
-            },
-            {
               "who": "you",
               "street": "preflop",
               "kind": "small_blind",
@@ -106,6 +98,14 @@
               "kind": "big_blind",
               "amount_bb": 1.0,
               "to_bb": 1.0,
+              "allin": false
+            },
+            {
+              "who": "theta",
+              "street": "preflop",
+              "kind": "ante",
+              "amount_bb": 1.0,
+              "to_bb": 0.0,
               "allin": false
             }
           ],
@@ -182,7 +182,7 @@
       },
       "text": [
         "Hand 1 (you on the button), preflop  pot 2.5bb",
-        "Starting pot 2.5bb (live ante: 1bb big-blind ante (posted before the blind), from the stack)",
+        "Starting pot 2.5bb (live ante: 1bb big-blind ante (posted after the blind), from the stack)",
         "Board: -",
         "You: 2h 8c  stack 29.5bb  in 0.5bb   theta: ?? ??  stack 28.0bb  in 1.0bb",
         "Your move: f(old), c (call 0.5bb), b <bb> (raise to 2.0-29.0bb), a (all-in)",
@@ -210,7 +210,7 @@
             "ante_bb": 1.0,
             "ante_type": "bb",
             "on_top": false,
-            "text": "live ante: 1bb big-blind ante (posted before the blind), from the stack"
+            "text": "live ante: 1bb big-blind ante (posted after the blind), from the stack"
           }
         },
         "hand": {
@@ -229,7 +229,7 @@
           "theta_cards": null,
           "pot_bb": 4.0,
           "start_pot_bb": 2.5,
-          "ante": "live ante: 1bb big-blind ante (posted before the blind), from the stack",
+          "ante": "live ante: 1bb big-blind ante (posted after the blind), from the stack",
           "stacks_bb": {
             "you": 29.0,
             "theta": 27.0
@@ -271,14 +271,6 @@
           },
           "log": [
             {
-              "who": "theta",
-              "street": "preflop",
-              "kind": "ante",
-              "amount_bb": 1.0,
-              "to_bb": 0.0,
-              "allin": false
-            },
-            {
               "who": "you",
               "street": "preflop",
               "kind": "small_blind",
@@ -292,6 +284,14 @@
               "kind": "big_blind",
               "amount_bb": 1.0,
               "to_bb": 1.0,
+              "allin": false
+            },
+            {
+              "who": "theta",
+              "street": "preflop",
+              "kind": "ante",
+              "amount_bb": 1.0,
+              "to_bb": 0.0,
               "allin": false
             },
             {
@@ -403,7 +403,7 @@
       },
       "text": [
         "Hand 1 (you on the button), flop  pot 4.0bb",
-        "Starting pot 2.5bb (live ante: 1bb big-blind ante (posted before the blind), from the stack)",
+        "Starting pot 2.5bb (live ante: 1bb big-blind ante (posted after the blind), from the stack)",
         "Board: 6d Kd As",
         "You: 2h 8c  stack 29.0bb  in 0.0bb   theta: ?? ??  stack 27.0bb  in 1.0bb",
         "Your move: f(old), c (call 1bb), b <bb> (raise to 2.0-28.0bb), a (all-in)",
@@ -431,7 +431,7 @@
             "ante_bb": 1.0,
             "ante_type": "bb",
             "on_top": false,
-            "text": "live ante: 1bb big-blind ante (posted before the blind), from the stack"
+            "text": "live ante: 1bb big-blind ante (posted after the blind), from the stack"
           }
         },
         "hand": {
@@ -455,7 +455,7 @@
           ],
           "pot_bb": 10.0,
           "start_pot_bb": 2.5,
-          "ante": "live ante: 1bb big-blind ante (posted before the blind), from the stack",
+          "ante": "live ante: 1bb big-blind ante (posted after the blind), from the stack",
           "stacks_bb": {
             "you": 35.5,
             "theta": 24.5
@@ -467,14 +467,6 @@
           "to_act": null,
           "legal": null,
           "log": [
-            {
-              "who": "theta",
-              "street": "preflop",
-              "kind": "ante",
-              "amount_bb": 1.0,
-              "to_bb": 0.0,
-              "allin": false
-            },
             {
               "who": "you",
               "street": "preflop",
@@ -489,6 +481,14 @@
               "kind": "big_blind",
               "amount_bb": 1.0,
               "to_bb": 1.0,
+              "allin": false
+            },
+            {
+              "who": "theta",
+              "street": "preflop",
+              "kind": "ante",
+              "amount_bb": 1.0,
+              "to_bb": 0.0,
               "allin": false
             },
             {
@@ -674,7 +674,7 @@
       },
       "text": [
         "Hand 1 (you on the button), river  pot 10.0bb",
-        "Starting pot 2.5bb (live ante: 1bb big-blind ante (posted before the blind), from the stack)",
+        "Starting pot 2.5bb (live ante: 1bb big-blind ante (posted after the blind), from the stack)",
         "Board: 6d Kd As 9h 9s",
         "You: 2h 8c  stack 35.5bb  in 0.0bb   theta: 2c 5s  stack 24.5bb  in 0.0bb",
         "Hand over: you +5.50bb (all-in EV +5.50bb)",
@@ -702,7 +702,7 @@
             "ante_bb": 1.0,
             "ante_type": "bb",
             "on_top": false,
-            "text": "live ante: 1bb big-blind ante (posted before the blind), from the stack"
+            "text": "live ante: 1bb big-blind ante (posted after the blind), from the stack"
           }
         },
         "hand": {
@@ -717,7 +717,7 @@
           "theta_cards": null,
           "pot_bb": 31.0,
           "start_pot_bb": 2.5,
-          "ante": "live ante: 1bb big-blind ante (posted before the blind), from the stack",
+          "ante": "live ante: 1bb big-blind ante (posted after the blind), from the stack",
           "stacks_bb": {
             "you": 28.0,
             "theta": 1.0
@@ -737,14 +737,6 @@
           },
           "log": [
             {
-              "who": "you",
-              "street": "preflop",
-              "kind": "ante",
-              "amount_bb": 1.0,
-              "to_bb": 0.0,
-              "allin": false
-            },
-            {
               "who": "theta",
               "street": "preflop",
               "kind": "small_blind",
@@ -758,6 +750,14 @@
               "kind": "big_blind",
               "amount_bb": 1.0,
               "to_bb": 1.0,
+              "allin": false
+            },
+            {
+              "who": "you",
+              "street": "preflop",
+              "kind": "ante",
+              "amount_bb": 1.0,
+              "to_bb": 0.0,
               "allin": false
             },
             {
@@ -867,7 +867,7 @@
       },
       "text": [
         "Hand 2 (theta on the button), preflop  pot 31.0bb",
-        "Starting pot 2.5bb (live ante: 1bb big-blind ante (posted before the blind), from the stack)",
+        "Starting pot 2.5bb (live ante: 1bb big-blind ante (posted after the blind), from the stack)",
         "Board: -",
         "You: 3s Kh  stack 28.0bb  in 1.0bb   theta: ?? ??  stack 1.0bb  in 29.0bb",
         "Your move: f(old), c (call 28bb)",
@@ -895,7 +895,7 @@
             "ante_bb": 1.0,
             "ante_type": "bb",
             "on_top": false,
-            "text": "live ante: 1bb big-blind ante (posted before the blind), from the stack"
+            "text": "live ante: 1bb big-blind ante (posted after the blind), from the stack"
           }
         },
         "hand": {
@@ -919,7 +919,7 @@
           ],
           "pot_bb": 59.0,
           "start_pot_bb": 2.5,
-          "ante": "live ante: 1bb big-blind ante (posted before the blind), from the stack",
+          "ante": "live ante: 1bb big-blind ante (posted after the blind), from the stack",
           "stacks_bb": {
             "you": 0.0,
             "theta": 60.0
@@ -931,14 +931,6 @@
           "to_act": null,
           "legal": null,
           "log": [
-            {
-              "who": "you",
-              "street": "preflop",
-              "kind": "ante",
-              "amount_bb": 1.0,
-              "to_bb": 0.0,
-              "allin": false
-            },
             {
               "who": "theta",
               "street": "preflop",
@@ -953,6 +945,14 @@
               "kind": "big_blind",
               "amount_bb": 1.0,
               "to_bb": 1.0,
+              "allin": false
+            },
+            {
+              "who": "you",
+              "street": "preflop",
+              "kind": "ante",
+              "amount_bb": 1.0,
+              "to_bb": 0.0,
               "allin": false
             },
             {
@@ -1084,7 +1084,7 @@
       },
       "text": [
         "Hand 2 (theta on the button), river  pot 59.0bb",
-        "Starting pot 2.5bb (live ante: 1bb big-blind ante (posted before the blind), from the stack)",
+        "Starting pot 2.5bb (live ante: 1bb big-blind ante (posted after the blind), from the stack)",
         "Board: Ad 2d Qc 9h Ah",
         "You: 3s Kh  stack 0.0bb  in 0.0bb   theta: 9d Ac  stack 60.0bb  in 0.0bb",
         "Hand over: you -30.00bb (all-in EV -8.50bb)",
@@ -1112,7 +1112,7 @@
             "ante_bb": 1.0,
             "ante_type": "bb",
             "on_top": false,
-            "text": "live ante: 1bb big-blind ante (posted before the blind), from the stack"
+            "text": "live ante: 1bb big-blind ante (posted after the blind), from the stack"
           }
         },
         "hand": {
@@ -1127,7 +1127,7 @@
           "theta_cards": null,
           "pot_bb": 2.5,
           "start_pot_bb": 2.5,
-          "ante": "live ante: 1bb big-blind ante (posted before the blind), from the stack",
+          "ante": "live ante: 1bb big-blind ante (posted after the blind), from the stack",
           "stacks_bb": {
             "you": 29.5,
             "theta": 28.0
@@ -1174,14 +1174,6 @@
           },
           "log": [
             {
-              "who": "theta",
-              "street": "preflop",
-              "kind": "ante",
-              "amount_bb": 1.0,
-              "to_bb": 0.0,
-              "allin": false
-            },
-            {
               "who": "you",
               "street": "preflop",
               "kind": "small_blind",
@@ -1195,6 +1187,14 @@
               "kind": "big_blind",
               "amount_bb": 1.0,
               "to_bb": 1.0,
+              "allin": false
+            },
+            {
+              "who": "theta",
+              "street": "preflop",
+              "kind": "ante",
+              "amount_bb": 1.0,
+              "to_bb": 0.0,
               "allin": false
             }
           ],
@@ -1299,7 +1299,7 @@
       },
       "text": [
         "Hand 3 (you on the button), preflop  pot 2.5bb",
-        "Starting pot 2.5bb (live ante: 1bb big-blind ante (posted before the blind), from the stack)",
+        "Starting pot 2.5bb (live ante: 1bb big-blind ante (posted after the blind), from the stack)",
         "Board: -",
         "You: Qc 3h  stack 29.5bb  in 0.5bb   theta: ?? ??  stack 28.0bb  in 1.0bb",
         "Your move: f(old), c (call 0.5bb), b <bb> (raise to 2.0-29.0bb), a (all-in)",
@@ -1327,7 +1327,7 @@
             "ante_bb": 1.0,
             "ante_type": "bb",
             "on_top": false,
-            "text": "live ante: 1bb big-blind ante (posted before the blind), from the stack"
+            "text": "live ante: 1bb big-blind ante (posted after the blind), from the stack"
           }
         },
         "hand": {
@@ -1346,7 +1346,7 @@
           "theta_cards": null,
           "pot_bb": 6.4,
           "start_pot_bb": 2.5,
-          "ante": "live ante: 1bb big-blind ante (posted before the blind), from the stack",
+          "ante": "live ante: 1bb big-blind ante (posted after the blind), from the stack",
           "stacks_bb": {
             "you": 33.7,
             "theta": 26.3
@@ -1358,14 +1358,6 @@
           "to_act": null,
           "legal": null,
           "log": [
-            {
-              "who": "theta",
-              "street": "preflop",
-              "kind": "ante",
-              "amount_bb": 1.0,
-              "to_bb": 0.0,
-              "allin": false
-            },
             {
               "who": "you",
               "street": "preflop",
@@ -1380,6 +1372,14 @@
               "kind": "big_blind",
               "amount_bb": 1.0,
               "to_bb": 1.0,
+              "allin": false
+            },
+            {
+              "who": "theta",
+              "street": "preflop",
+              "kind": "ante",
+              "amount_bb": 1.0,
+              "to_bb": 0.0,
               "allin": false
             },
             {
@@ -1563,7 +1563,7 @@
       },
       "text": [
         "Hand 3 (you on the button), flop  pot 6.4bb",
-        "Starting pot 2.5bb (live ante: 1bb big-blind ante (posted before the blind), from the stack)",
+        "Starting pot 2.5bb (live ante: 1bb big-blind ante (posted after the blind), from the stack)",
         "Board: Td Ah 6c",
         "You: Qc 3h  stack 33.7bb  in 3.33bb   theta: ?? ??  stack 26.3bb  in 0.0bb",
         "Hand over: you +3.70bb (all-in EV +3.70bb)",
@@ -1591,7 +1591,7 @@
             "ante_bb": 1.0,
             "ante_type": "bb",
             "on_top": false,
-            "text": "live ante: 1bb big-blind ante (posted before the blind), from the stack"
+            "text": "live ante: 1bb big-blind ante (posted after the blind), from the stack"
           }
         },
         "hand": {
@@ -1610,7 +1610,7 @@
           "theta_cards": null,
           "pot_bb": 6.4,
           "start_pot_bb": 2.5,
-          "ante": "live ante: 1bb big-blind ante (posted before the blind), from the stack",
+          "ante": "live ante: 1bb big-blind ante (posted after the blind), from the stack",
           "stacks_bb": {
             "you": 33.7,
             "theta": 26.3
@@ -1622,14 +1622,6 @@
           "to_act": null,
           "legal": null,
           "log": [
-            {
-              "who": "theta",
-              "street": "preflop",
-              "kind": "ante",
-              "amount_bb": 1.0,
-              "to_bb": 0.0,
-              "allin": false
-            },
             {
               "who": "you",
               "street": "preflop",
@@ -1644,6 +1636,14 @@
               "kind": "big_blind",
               "amount_bb": 1.0,
               "to_bb": 1.0,
+              "allin": false
+            },
+            {
+              "who": "theta",
+              "street": "preflop",
+              "kind": "ante",
+              "amount_bb": 1.0,
+              "to_bb": 0.0,
               "allin": false
             },
             {
@@ -1827,7 +1827,7 @@
       },
       "text": [
         "Hand 3 (you on the button), flop  pot 6.4bb",
-        "Starting pot 2.5bb (live ante: 1bb big-blind ante (posted before the blind), from the stack)",
+        "Starting pot 2.5bb (live ante: 1bb big-blind ante (posted after the blind), from the stack)",
         "Board: Td Ah 6c",
         "You: Qc 3h  stack 33.7bb  in 3.33bb   theta: ?? ??  stack 26.3bb  in 0.0bb",
         "Hand over: you +3.70bb (all-in EV +3.70bb)",
@@ -1839,7 +1839,7 @@
       "json": {
         "session": "<masked>",
         "hand": 1,
-        "ante": "live ante: 1bb big-blind ante (posted before the blind), from the stack",
+        "ante": "live ante: 1bb big-blind ante (posted after the blind), from the stack",
         "level": 1,
         "finished": true,
         "your_cards": [
@@ -2401,10 +2401,10 @@
             "ms": "<masked>"
           }
         ],
-        "history": "PokerStars Hand #N: Tournament #N, $0+$0 USD Hold'em No Limit - Level I (100/200) - <date> UTC\nTable 'N 1' 2-max Seat #1 is the button\nSeat 1: Hero (6000 in chips)\nSeat 2: theta (6000 in chips)\ntheta: posts the ante 200\nHero: posts small blind 100\ntheta: posts big blind 200\n*** HOLE CARDS ***\nDealt to Hero [2h 8c]\nDealt to theta [2c 5s]\nHero: calls 100\ntheta: checks\n*** FLOP *** [6d Kd As]\ntheta: bets 200\nHero: calls 200\n*** TURN *** [6d Kd As] [9h]\ntheta: bets 500\nHero: calls 500\n*** RIVER *** [6d Kd As 9h] [9s]\ntheta: checks\nHero: checks\n*** SHOW DOWN ***\ntheta: shows [2c 5s]\nHero: shows [2h 8c]\nHero collected 2000 from pot\n*** SUMMARY ***\nTotal pot 2000 | Rake 0\nAnte setting: live ante: 1bb big-blind ante (posted before the blind), from the stack\nBoard [6d Kd As 9h 9s]\nSeat 1: Hero (button) (small blind) showed [2h 8c] and won (2000)\nSeat 2: theta (big blind) showed [2c 5s] and lost\n"
+        "history": "PokerStars Hand #N: Tournament #N, $0+$0 USD Hold'em No Limit - Level I (100/200) - <date> UTC\nTable 'N 1' 2-max Seat #1 is the button\nSeat 1: Hero (6000 in chips)\nSeat 2: theta (6000 in chips)\nHero: posts small blind 100\ntheta: posts big blind 200\ntheta: posts the ante 200\n*** HOLE CARDS ***\nDealt to Hero [2h 8c]\nDealt to theta [2c 5s]\nHero: calls 100\ntheta: checks\n*** FLOP *** [6d Kd As]\ntheta: bets 200\nHero: calls 200\n*** TURN *** [6d Kd As] [9h]\ntheta: bets 500\nHero: calls 500\n*** RIVER *** [6d Kd As 9h] [9s]\ntheta: checks\nHero: checks\n*** SHOW DOWN ***\ntheta: shows [2c 5s]\nHero: shows [2h 8c]\nHero collected 2000 from pot\n*** SUMMARY ***\nTotal pot 2000 | Rake 0\nAnte setting: live ante: 1bb big-blind ante (posted after the blind), from the stack\nBoard [6d Kd As 9h 9s]\nSeat 1: Hero (button) (small blind) showed [2h 8c] and won (2000)\nSeat 2: theta (big blind) showed [2c 5s] and lost\n"
       },
       "text": [
-        "Hand 1 (live ante: 1bb big-blind ante (posted before the blind), from the stack)",
+        "Hand 1 (live ante: 1bb big-blind ante (posted after the blind), from the stack)",
         "  preflop 8c2h [start]: you Call 0.5bb (best; EV loss 0.00bb)",
         "      Fold               theta   0.0%  EV -0.00bb",
         "      Call 0.5bb         theta 100.0%  EV +0.36bb",
@@ -2432,9 +2432,9 @@
         "Table 'N 1' 2-max Seat #1 is the button",
         "Seat 1: Hero (6000 in chips)",
         "Seat 2: theta (6000 in chips)",
-        "theta: posts the ante 200",
         "Hero: posts small blind 100",
         "theta: posts big blind 200",
+        "theta: posts the ante 200",
         "*** HOLE CARDS ***",
         "Dealt to Hero [2h 8c]",
         "Dealt to theta [2c 5s]",
@@ -2455,7 +2455,7 @@
         "Hero collected 2000 from pot",
         "*** SUMMARY ***",
         "Total pot 2000 | Rake 0",
-        "Ante setting: live ante: 1bb big-blind ante (posted before the blind), from the stack",
+        "Ante setting: live ante: 1bb big-blind ante (posted after the blind), from the stack",
         "Board [6d Kd As 9h 9s]",
         "Seat 1: Hero (button) (small blind) showed [2h 8c] and won (2000)",
         "Seat 2: theta (big blind) showed [2c 5s] and lost"
@@ -2465,7 +2465,7 @@
       "op": "play_review",
       "json": {
         "session": "<masked>",
-        "ante": "live ante: 1bb big-blind ante (posted before the blind), from the stack",
+        "ante": "live ante: 1bb big-blind ante (posted after the blind), from the stack",
         "stats": {
           "hands": 3,
           "net_bb": -20.8,
@@ -2602,9 +2602,9 @@
           }
         ],
         "history": {
-          "$string_len": 2492,
-          "$sha": "1102b8a1ef4b6ecc",
-          "$head": "PokerStars Hand #N: Tournament #N, $0+$0 USD Hold'em No Limit - Level I (100/200) - <date> UTC\nTable 'N 1' 2-max Seat #1 is the button\nSeat 1: Hero (6000 in chips)\nSeat 2: theta (6000 in chips)\ntheta: posts the ante 200\nHero: posts small blind 100\ntheta: posts big blind 200\n*** HOLE CARDS ***\nDealt "
+          "$string_len": 2489,
+          "$sha": "b7fccc14c52902c2",
+          "$head": "PokerStars Hand #N: Tournament #N, $0+$0 USD Hold'em No Limit - Level I (100/200) - <date> UTC\nTable 'N 1' 2-max Seat #1 is the button\nSeat 1: Hero (6000 in chips)\nSeat 2: theta (6000 in chips)\nHero: posts small blind 100\ntheta: posts big blind 200\ntheta: posts the ante 200\n*** HOLE CARDS ***\nDealt "
         }
       },
       "text": {

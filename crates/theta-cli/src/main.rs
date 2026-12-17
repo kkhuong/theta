@@ -500,13 +500,14 @@ enum Command {
         #[arg(long, default_value_t = 100.0)]
         stack: f64,
         /// Ante: none (blinds 0.5/1bb), online (0.125bb from each player), live (1bb big-blind ante,
-        /// posted before the blind); always from the stack. --ante-bb sets a custom one instead.
+        /// posted after the blind); always from the stack. --ante-bb sets a custom one instead.
         #[arg(long, default_value = "none")]
         ante: String,
         /// Custom ante per poster in big blinds (with --ante-type and --ante-mode).
         #[arg(long)]
         ante_bb: Option<f64>,
-        /// Custom ante: regular (both post) or bb (BB ante).
+        /// Custom ante: regular (both post), bb (BB ante, posted after the blind) or bb-ante-first (BB ante
+        /// before the blind; differs only when the big blind is short of blind + ante).
         #[arg(long, default_value = "regular")]
         ante_type: String,
         /// Custom ante: from_stack or on_top.
@@ -888,7 +889,8 @@ struct NashArgs {
     /// 3 = open, 3-bet, 4-bet). Then only calls and folds. Not in HRC.
     #[arg(long)]
     max_raises: Option<u32>,
-    /// Who pays the ante: everyone, or the big blind before or after posting the blind.
+    /// Who pays the ante: everyone, or the big blind before or after posting the blind (the two BB orders
+    /// differ only when the big blind is short of blind + ante; live rooms post the blind first).
     #[arg(long, value_parser = ["regular", "bb-ante-first", "bb-blind-first"], default_value = "regular")]
     ante_type: String,
     /// Straddle: the first seat posts 2 big blinds (single), the second also 4 (double), or the button posts 2.
@@ -1901,7 +1903,7 @@ fn play_terminal(
         None => {
             let mut args = json!({"stack_bb": stack, "ante": ante, "time_ms": time_ms});
             if let Some(a) = ante_bb {
-                args = json!({"stack_bb": stack, "ante": "custom", "ante_bb": a, "ante_type": ante_type, "ante_mode": ante_mode, "time_ms": time_ms});
+                args = json!({"stack_bb": stack, "ante": "custom", "ante_bb": a, "ante_type": ante_type.replace('-', "_"), "ante_mode": ante_mode, "time_ms": time_ms});
             }
             if let Some(s) = seed {
                 args["seed"] = json!(s);
