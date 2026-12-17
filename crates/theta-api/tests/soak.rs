@@ -35,25 +35,10 @@ use serde_json::{json, Value};
 /// (`malloc_zone_pressure_relief` on every zone). RSS keeps pages the allocator freed but did not return; the
 /// footprint does not count those, so it is what theta still holds. Elsewhere: RSS.
 fn held_mb() -> f64 {
-    #[cfg(target_os = "macos")]
-    {
-        extern "C" {
-            fn malloc_zone_pressure_relief(zone: *mut std::ffi::c_void, goal: usize) -> usize;
-            fn proc_pid_rusage(pid: i32, flavor: i32, buffer: *mut std::ffi::c_void) -> i32;
-        }
-        // rusage_info_v2: a 16-byte uuid, then u64 fields; ri_phys_footprint is the 8th (byte offset 72).
-        let mut info = [0u64; 64];
-        // SAFETY: a null zone means every zone, goal 0 as much as possible; the buffer is larger than
-        // rusage_info_v2 (flavor 2) and the call writes only into it.
-        let ok = unsafe {
-            malloc_zone_pressure_relief(std::ptr::null_mut(), 0);
-            proc_pid_rusage(std::process::id() as i32, 2, info.as_mut_ptr().cast())
-        };
-        if ok == 0 {
-            return info[9] as f64 / (1024.0 * 1024.0);
-        }
+    match theta_runtime::os::footprint_after_relief() {
+        Some(bytes) => bytes as f64 / (1024.0 * 1024.0),
+        None => rss_mb(),
     }
-    rss_mb()
 }
 
 fn rss_mb() -> f64 {

@@ -7,8 +7,18 @@
 # no branch, and the commit that concludes a merge leave the number alone; `scripts/ship.sh`
 # sets the number of a release itself (THETA_SKIP_VERSION_BUMP) and makes sure it is higher
 # than the last one.
-[ -n "$THETA_SKIP_VERSION_BUMP" ] && exit 0
 root=$(cd "$(dirname "$0")/.." && pwd) || exit 0  # the project folder (in ~/Code the git top level is ~/Code)
+# The unsafe gate's static check (safety/unsafe_sites.toml, scripts/check_unsafe.py; well under a second), on every
+# branch: every `unsafe` site listed with its proof (docs/agents.md section 9).
+py=$(command -v snake || command -v python3)
+if [ -n "$py" ] && [ -f "$root/scripts/check_unsafe.py" ]; then
+  "$py" "$root/scripts/check_unsafe.py" check || {
+    echo "theta: the unsafe gate failed (above): every unsafe site needs its entry in safety/unsafe_sites.toml and a" >&2
+    echo "// SAFETY: comment (docs/agents.md section 9)." >&2
+    exit 1
+  }
+fi
+[ -n "$THETA_SKIP_VERSION_BUMP" ] && exit 0
 [ "$(git symbolic-ref --quiet --short HEAD 2>/dev/null)" = main ] || exit 0
 [ -e "$(git rev-parse --git-dir)/MERGE_HEAD" ] && exit 0
 

@@ -112,21 +112,7 @@ fn build(name: &str) -> (Game, f64) {
 }
 
 fn rss_mb() -> f64 {
-    let mut u: libc_rusage = unsafe { std::mem::zeroed() };
-    unsafe { getrusage(0, &mut u) };
-    u.ru_maxrss as f64 / (1024.0 * 1024.0)
-}
-
-#[repr(C)]
-struct libc_rusage {
-    ru_utime: [i64; 2],
-    ru_stime: [i64; 2],
-    ru_maxrss: i64,
-    rest: [i64; 13],
-}
-
-extern "C" {
-    fn getrusage(who: i32, usage: *mut libc_rusage) -> i32;
+    theta_runtime::os::peak_rss_bytes().unwrap_or(0) as f64 / (1024.0 * 1024.0)
 }
 
 fn main() {

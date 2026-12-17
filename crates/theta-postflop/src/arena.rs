@@ -21,6 +21,15 @@
 //! way to the row's numbers, as with a `Vec`. The arena's block lives until its last row is
 //! dropped.
 //!
+//! The unsafe gate (safety/unsafe_sites.toml): every `unsafe` site here has its `SAFETY` note, one unsafe operation
+//! per block (clippy's `undocumented_unsafe_blocks` and `multiple_unsafe_ops_per_block`, denied below), a safe
+//! variant (`crate::arena_checked`: every row and list in a heap block of its own, the same API; the
+//! `checked-kernels` feature makes it `crate::arena`), a differential test on random operation sequences
+//! (`arenas_match_on_random_operations`, also under Miri), Kani proofs of the bump allocators' offsets
+//! (`proofs`), and AddressSanitizer runs: built with `--cfg theta_asan` (scripts/unsafe-checks.sh), every block
+//! comes from the global allocator, which ASan tracks, instead of being mapped from the OS.
+#![deny(clippy::undocumented_unsafe_blocks, clippy::multiple_unsafe_ops_per_block)]
+//!
 //! The tree's node metadata (stream W33) is in one more arena, a [`NodeArena`]: node bodies
 //! ([`NodeBox`], owned like a `Box`), child lists, action lists and chance cards ([`Seq`], owned
 //! like a `Vec`), sized from the builder's exact count (`TreeCount::meta_bytes`) and filled in the
@@ -30,6 +39,23 @@
 
 use std::ptr::NonNull;
 use std::sync::Arc;
+
+/// Element types an arena block may hold: plain numbers whose all-zero bit pattern is a valid value (the zero), as
+/// [`Block::zeroed`] hands them out from zeroed memory. Sealed: implemented here for exactly these types.
+pub trait Zeroable: Copy + Default + sealed::Sealed {}
+mod sealed {
+    pub trait Sealed {}
+}
+macro_rules! zeroable {
+    ($($t:ty),*) => {$(impl sealed::Sealed for $t {} impl Zeroable for $t {})*};
+}
+zeroable!(f32, f64, i16, u16, i32, u32, u8, i8, u64, i64);
+
+/// Blocks and chunks are mapped from the OS from this size on, except under AddressSanitizer (`--cfg theta_asan`)
+/// and Kani, where every block comes from the global allocator so the tool tracks it.
+const fn mapped_from_os(bytes: usize, threshold: usize) -> bool {
+    bytes >= threshold && !cfg!(any(theta_asan, kani))
+}
 
 /// One zero-filled allocation of `len` entries, freed when the last row in it is dropped.
 ///
@@ -53,14 +79,19 @@ struct Block<T> {
     os: bool,
 }
 
-// The block is only reached through rows, whose numbers are `T`s.
+// SAFETY: a `Block` owns its allocation (like a `Box<[T]>`): moving it to another thread moves the only owner, so it
+// is Send when `T` is.
 unsafe impl<T: Send> Send for Block<T> {}
+// SAFETY: `&Block` gives only the pointer, length and layout (no access to the `T`s; rows do that, under their own
+// rules), so sharing it is as safe as sharing `T`s.
 unsafe impl<T: Sync> Sync for Block<T> {}
 
 /// Zeroed pages from the OS (null on failure).
 #[cfg(unix)]
-unsafe fn os_map(bytes: usize) -> *mut u8 {
-    let p = libc::mmap(std::ptr::null_mut(), bytes, libc::PROT_READ | libc::PROT_WRITE, libc::MAP_PRIVATE | libc::MAP_ANON, -1, 0);
+fn os_map(bytes: usize) -> *mut u8 {
+    // SAFETY: a new private anonymous mapping (no file, no fixed address) touches no existing memory; the kernel
+    // returns fresh zero pages or MAP_FAILED.
+    let p = unsafe { libc::mmap(std::ptr::null_mut(), bytes, libc::PROT_READ | libc::PROT_WRITE, libc::MAP_PRIVATE | libc::MAP_ANON, -1, 0) };
     if p == libc::MAP_FAILED {
         std::ptr::null_mut()
     } else {
@@ -68,24 +99,38 @@ unsafe fn os_map(bytes: usize) -> *mut u8 {
     }
 }
 
+/// Unmaps a block of [`os_map`].
+///
+/// # Safety
+/// `p` and `bytes` are a mapping [`os_map`] returned (non-null), not unmapped before, and nothing reads or writes
+/// it afterwards.
 #[cfg(unix)]
 unsafe fn os_unmap(p: *mut u8, bytes: usize) {
-    libc::munmap(p as *mut libc::c_void, bytes);
+    // SAFETY: the caller's contract: `p` / `bytes` are exactly one live mapping of ours.
+    unsafe { libc::munmap(p as *mut libc::c_void, bytes) };
 }
 
 #[cfg(not(unix))]
-unsafe fn os_map(bytes: usize) -> *mut u8 {
+fn os_map(bytes: usize) -> *mut u8 {
     use std::alloc::GlobalAlloc;
-    std::alloc::System.alloc_zeroed(std::alloc::Layout::from_size_align_unchecked(bytes, 16))
+    let layout = std::alloc::Layout::from_size_align(bytes, 16).expect("arena block layout");
+    // SAFETY: `layout` has a non-zero size (blocks are at least one page; callers pass `bytes > 0`).
+    unsafe { std::alloc::System.alloc_zeroed(layout) }
 }
 
+/// Frees a block of [`os_map`].
+///
+/// # Safety
+/// As on Unix: `p` / `bytes` are one live block [`os_map`] returned, not used afterwards.
 #[cfg(not(unix))]
 unsafe fn os_unmap(p: *mut u8, bytes: usize) {
     use std::alloc::GlobalAlloc;
-    std::alloc::System.dealloc(p, std::alloc::Layout::from_size_align_unchecked(bytes, 16))
+    let layout = std::alloc::Layout::from_size_align(bytes, 16).expect("arena block layout");
+    // SAFETY: the caller's contract: `p` came from `System.alloc_zeroed` with this same layout.
+    unsafe { std::alloc::System.dealloc(p, layout) }
 }
 
-impl<T: Copy + Default> Block<T> {
+impl<T: Zeroable> Block<T> {
     /// Page granularity the sizes are padded to: a multiple of the page size of every supported OS
     /// and CPU (4 KiB x86_64, 16 KiB Apple silicon, 4-64 KiB aarch64 Linux).
     const PAGE: usize = 16 << 10;
@@ -95,21 +140,29 @@ impl<T: Copy + Default> Block<T> {
     /// `len` zero entries (`T`'s all-zero bit pattern is its zero: f32, i16, u16).
     fn zeroed(len: usize) -> Block<T> {
         use std::alloc::Layout;
-        let bytes = len.max(1) * std::mem::size_of::<T>();
-        let os = bytes >= Self::OS;
+        const { assert!(std::mem::size_of::<T>() > 0) };
+        let bytes = len.max(1).checked_mul(std::mem::size_of::<T>()).expect("arena block size");
+        let os = mapped_from_os(bytes, Self::OS);
         let layout = if bytes >= Self::PAGE {
             Layout::from_size_align(bytes.div_ceil(Self::PAGE) * Self::PAGE, Self::PAGE)
         } else {
             Layout::from_size_align(bytes, 64usize.max(std::mem::align_of::<T>()))
         }
         .expect("arena layout");
-        let p = unsafe { if os { os_map(layout.size()) } else { std::alloc::alloc_zeroed(layout) } } as *mut T;
+        let p = if os {
+            os_map(layout.size())
+        } else {
+            // SAFETY: `layout` has a non-zero size (`len.max(1)` entries of a non-zero-sized `T`).
+            unsafe { std::alloc::alloc_zeroed(layout) }
+        } as *mut T;
         let ptr = NonNull::new(p).unwrap_or_else(|| std::alloc::handle_alloc_error(layout));
         Block { ptr, len, layout, os }
     }
 
     fn from_slice(v: &[T]) -> Block<T> {
         let b = Block::zeroed(v.len());
+        // SAFETY: the new block holds `v.len()` entries (more when padded), is ours alone and cannot overlap `v`;
+        // `T: Copy`, so copying the bits is a copy of the values.
         unsafe { std::ptr::copy_nonoverlapping(v.as_ptr(), b.ptr.as_ptr(), v.len()) };
         b
     }
@@ -125,12 +178,12 @@ impl<T> Block<T> {
 impl<T> Drop for Block<T> {
     fn drop(&mut self) {
         // No row is alive any more (each holds an `Arc` of the block). Freed where it came from.
-        unsafe {
-            if self.os {
-                os_unmap(self.ptr.as_ptr() as *mut u8, self.layout.size())
-            } else {
-                std::alloc::dealloc(self.ptr.as_ptr() as *mut u8, self.layout)
-            }
+        if self.os {
+            // SAFETY: mapped by `os_map` with this size in `zeroed`, freed once (here), unused after.
+            unsafe { os_unmap(self.ptr.as_ptr() as *mut u8, self.layout.size()) }
+        } else {
+            // SAFETY: allocated by `alloc_zeroed` with this layout in `zeroed`, freed once (here), unused after.
+            unsafe { std::alloc::dealloc(self.ptr.as_ptr() as *mut u8, self.layout) }
         }
     }
 }
@@ -143,8 +196,11 @@ pub struct Row<T> {
     owner: Option<Arc<Block<T>>>,
 }
 
-// A row is the unique handle to its numbers (like a `Vec<T>`).
+// SAFETY: a row is the unique handle to its numbers (like a `Vec<T>`; the arena hands each range out once and
+// `Row::clone` copies), so moving it moves the only access; it also moves an `Arc<Block<T>>`, which needs `T: Send +
+// Sync` (the block is shared with the other rows).
 unsafe impl<T: Send + Sync> Send for Row<T> {}
+// SAFETY: `&Row` gives only `&[T]` (shared reads), as `&Vec<T>` does.
 unsafe impl<T: Send + Sync> Sync for Row<T> {}
 
 impl<T> Row<T> {
@@ -208,7 +264,7 @@ impl<T> BlockRef<T> {
     }
 }
 
-impl<T: Copy + Default> Row<T> {
+impl<T: Zeroable> Row<T> {
     /// A zero row of `n` entries in a block of its own.
     pub fn zeros(n: usize) -> Row<T> {
         if n == 0 {
@@ -219,7 +275,7 @@ impl<T: Copy + Default> Row<T> {
     }
 }
 
-impl<T: Copy + Default> Row<T> {
+impl<T: Zeroable> Row<T> {
     /// Put `src` in the row: in place when the lengths agree (the row stays in its arena), else
     /// as a row of its own.
     pub fn assign(&mut self, src: &[T]) {
@@ -237,7 +293,7 @@ impl<T> Default for Row<T> {
     }
 }
 
-impl<T: Copy + Default> From<Vec<T>> for Row<T> {
+impl<T: Zeroable> From<Vec<T>> for Row<T> {
     fn from(v: Vec<T>) -> Row<T> {
         if v.is_empty() {
             return Row::new();
@@ -247,7 +303,7 @@ impl<T: Copy + Default> From<Vec<T>> for Row<T> {
     }
 }
 
-impl<T: Copy + Default> From<&[T]> for Row<T> {
+impl<T: Zeroable> From<&[T]> for Row<T> {
     fn from(v: &[T]) -> Row<T> {
         if v.is_empty() {
             return Row::new();
@@ -261,6 +317,9 @@ impl<T> std::ops::Deref for Row<T> {
     type Target = [T];
     #[inline]
     fn deref(&self) -> &[T] {
+        // SAFETY: `ptr` is `len` initialised entries inside the block `owner` keeps alive (the arena checked
+        // `used + len <= block len`; zeroed `Zeroable`s or copied values), or dangling with `len` 0 (`Row::new`);
+        // no `&mut` to them exists while `&self` is borrowed (rows are disjoint and never cloned as handles).
         unsafe { std::slice::from_raw_parts(self.ptr.as_ptr(), self.len) }
     }
 }
@@ -268,12 +327,14 @@ impl<T> std::ops::Deref for Row<T> {
 impl<T> std::ops::DerefMut for Row<T> {
     #[inline]
     fn deref_mut(&mut self) -> &mut [T] {
+        // SAFETY: as in `deref`; `&mut self` is the only handle to these entries (no other row overlaps them), so
+        // this is the only reference.
         unsafe { std::slice::from_raw_parts_mut(self.ptr.as_ptr(), self.len) }
     }
 }
 
 /// A copy of the numbers in a row of its own (not in the arena).
-impl<T: Copy + Default> Clone for Row<T> {
+impl<T: Zeroable> Clone for Row<T> {
     fn clone(&self) -> Row<T> {
         Row::from(&self[..])
     }
@@ -329,7 +390,7 @@ pub struct Arena<T> {
     blocks: usize,
 }
 
-impl<T: Copy + Default> Arena<T> {
+impl<T: Zeroable> Arena<T> {
     /// Entries of a further block when the first one is full.
     pub const SPILL: usize = 1 << 20;
 
@@ -358,8 +419,10 @@ impl<T: Copy + Default> Arena<T> {
             self.grow(n.max(Self::SPILL));
         }
         let b = self.block.as_ref().expect("block");
-        // In bounds: `used + n <= len` after the check above.
-        let ptr = unsafe { NonNull::new_unchecked(b.ptr.as_ptr().add(self.used)) };
+        // In bounds: `used + n <= len` after the check above (safe code since the unsafe gate's burn-down: a
+        // wrapping offset and a null check, once per row at build time).
+        debug_assert!(self.used + n <= b.len);
+        let ptr = NonNull::new(b.ptr.as_ptr().wrapping_add(self.used)).expect("arena row");
         self.used += n;
         self.total += n;
         Row { ptr, len: n, owner: Some(b.clone()) }
@@ -396,8 +459,10 @@ struct Chunk {
     os: bool,
 }
 
-// Bytes only; the handles carry the element types' Send / Sync.
+// SAFETY: bytes only, owned like a `Box<[u8]>`; the handles into it (NodeBox, Seq) carry their element types' Send.
 unsafe impl Send for Chunk {}
+// SAFETY: `&Chunk` gives only its pointer and layout; access to the values goes through the handles, which carry
+// their element types' Sync.
 unsafe impl Sync for Chunk {}
 
 impl Chunk {
@@ -406,14 +471,19 @@ impl Chunk {
 
     fn new(bytes: usize) -> Chunk {
         use std::alloc::Layout;
-        let os = bytes >= META_OS;
+        let os = mapped_from_os(bytes, META_OS);
         let layout = if bytes >= META_PAGE {
             Layout::from_size_align(bytes.div_ceil(META_PAGE) * META_PAGE, META_PAGE)
         } else {
             Layout::from_size_align(bytes.max(1), Self::ALIGN)
         }
         .expect("metadata chunk layout");
-        let p = unsafe { if os { os_map(layout.size()) } else { std::alloc::alloc(layout) } };
+        let p = if os {
+            os_map(layout.size())
+        } else {
+            // SAFETY: `layout` has a non-zero size (`bytes.max(1)`, or whole pages).
+            unsafe { std::alloc::alloc(layout) }
+        };
         let ptr = NonNull::new(p).unwrap_or_else(|| std::alloc::handle_alloc_error(layout));
         Chunk { ptr, layout, os }
     }
@@ -422,12 +492,12 @@ impl Chunk {
 impl Drop for Chunk {
     fn drop(&mut self) {
         // Every handle into the chunk is gone (each holds an `Arc` of it) and dropped its values.
-        unsafe {
-            if self.os {
-                os_unmap(self.ptr.as_ptr(), self.layout.size())
-            } else {
-                std::alloc::dealloc(self.ptr.as_ptr(), self.layout)
-            }
+        if self.os {
+            // SAFETY: mapped by `os_map` with this size in `Chunk::new`, freed once (here), unused after.
+            unsafe { os_unmap(self.ptr.as_ptr(), self.layout.size()) }
+        } else {
+            // SAFETY: allocated by `alloc` with this layout in `Chunk::new`, freed once (here), unused after.
+            unsafe { std::alloc::dealloc(self.ptr.as_ptr(), self.layout) }
         }
     }
 }
@@ -480,8 +550,10 @@ impl NodeArena {
             at = 0;
         }
         let c = self.chunk.as_ref().expect("chunk");
-        // In bounds: `at + size <= cap`, the chunk's size; `at` is aligned and so is the base.
-        let ptr = unsafe { NonNull::new_unchecked(c.ptr.as_ptr().add(at) as *mut T) };
+        // In bounds: `at + size <= cap`, the chunk's size; `at` is aligned and so is the base (64 bytes or whole
+        // pages). Safe code since the unsafe gate's burn-down (a wrapping offset and a null check, at build time).
+        debug_assert!(at + size <= c.layout.size() && (c.ptr.as_ptr() as usize + at) % align == 0);
+        let ptr = NonNull::new(c.ptr.as_ptr().wrapping_add(at) as *mut T).expect("arena place");
         self.bytes += at + size - self.used;
         self.used = at + size;
         (ptr, Some(c.clone()))
@@ -540,7 +612,9 @@ pub struct Reserved<T> {
 impl<T> Reserved<T> {
     /// Write the value: the handle that owns it.
     pub fn init(self, v: T) -> NodeBox<T> {
-        // The place is unused, aligned and big enough (`NodeArena::take`).
+        // SAFETY: the place is unused, aligned for `T` and big enough (`NodeArena::take`), inside a chunk `owner`
+        // keeps alive (or dangling for a zero-sized `T`, where a write touches no memory); `self` is consumed, so it
+        // is written once.
         unsafe { self.ptr.as_ptr().write(v) };
         NodeBox { ptr: self.ptr, owner: self.owner }
     }
@@ -558,8 +632,10 @@ pub struct SeqBuilder<T> {
 impl<T> SeqBuilder<T> {
     pub fn push(&mut self, v: T) {
         assert!(self.filled < self.cap, "more values than reserved");
-        // Place `filled` is in the reserved range and unused.
-        unsafe { self.ptr.as_ptr().add(self.filled).write(v) };
+        let place = self.ptr.as_ptr().wrapping_add(self.filled);
+        // SAFETY: place `filled` < `cap` is in the reserved range (aligned, inside the chunk `owner` keeps alive) and
+        // not written yet (`filled` only grows).
+        unsafe { place.write(v) };
         self.filled += 1;
     }
 
@@ -575,6 +651,8 @@ impl<T> SeqBuilder<T> {
 impl<T> Drop for SeqBuilder<T> {
     fn drop(&mut self) {
         // Only on an unfinished list (a panic while building): drop what was written.
+        // SAFETY: the first `filled` places hold values written by `push` and owned by nobody else (`finish` sets
+        // `filled` to 0 when it hands them to the `Seq`); each is dropped once.
         unsafe { std::ptr::drop_in_place(std::ptr::slice_from_raw_parts_mut(self.ptr.as_ptr(), self.filled)) };
     }
 }
@@ -587,8 +665,9 @@ pub struct NodeBox<T> {
     owner: Option<Arc<Chunk>>,
 }
 
-// Unique owner of its value, like `Box<T>`.
+// SAFETY: the unique owner of its value, like `Box<T>` (the chunk it may sit in holds bytes only, `Chunk` is Send).
 unsafe impl<T: Send> Send for NodeBox<T> {}
+// SAFETY: `&NodeBox` gives only `&T`, like `&Box<T>`.
 unsafe impl<T: Sync> Sync for NodeBox<T> {}
 
 impl<T> NodeBox<T> {
@@ -611,12 +690,13 @@ impl<T> NodeBox<T> {
 
 impl<T> Drop for NodeBox<T> {
     fn drop(&mut self) {
-        unsafe {
-            if self.owner.is_some() {
-                std::ptr::drop_in_place(self.ptr.as_ptr());
-            } else {
-                drop(Box::from_raw(self.ptr.as_ptr()));
-            }
+        if self.owner.is_some() {
+            // SAFETY: the value was written by `Reserved::init` and is owned by this handle alone; dropped once. The
+            // chunk's memory is freed later, with the last handle into it.
+            unsafe { std::ptr::drop_in_place(self.ptr.as_ptr()) };
+        } else {
+            // SAFETY: a heap box of its own: `ptr` came from `Box::leak` in `NodeBox::new`, freed once (here).
+            drop(unsafe { Box::from_raw(self.ptr.as_ptr()) });
         }
     }
 }
@@ -625,6 +705,8 @@ impl<T> std::ops::Deref for NodeBox<T> {
     type Target = T;
     #[inline]
     fn deref(&self) -> &T {
+        // SAFETY: `ptr` is an initialised `T` owned by this handle (in a chunk `owner` keeps alive, or its own
+        // box); no `&mut` to it exists while `&self` is borrowed.
         unsafe { self.ptr.as_ref() }
     }
 }
@@ -632,6 +714,7 @@ impl<T> std::ops::Deref for NodeBox<T> {
 impl<T> std::ops::DerefMut for NodeBox<T> {
     #[inline]
     fn deref_mut(&mut self) -> &mut T {
+        // SAFETY: as in `deref`; `&mut self` is the only way to the value.
         unsafe { self.ptr.as_mut() }
     }
 }
@@ -665,8 +748,9 @@ pub struct Seq<T> {
     owner: Option<Arc<Chunk>>,
 }
 
-// Unique owner of its values, like `Vec<T>`.
+// SAFETY: the unique owner of its values, like `Vec<T>` (the chunk it may sit in holds bytes only).
 unsafe impl<T: Send> Send for Seq<T> {}
+// SAFETY: `&Seq` gives only `&[T]`, like `&Vec<T>`.
 unsafe impl<T: Sync> Sync for Seq<T> {}
 
 impl<T> Seq<T> {
@@ -694,8 +778,10 @@ impl<T> Seq<T> {
         }
         if self.owner.is_some() {
             // Drop the tail in place; its room stays in the chunk, unused.
-            let tail = std::ptr::slice_from_raw_parts_mut(unsafe { self.ptr.as_ptr().add(n) }, self.len as usize - n);
+            let tail = std::ptr::slice_from_raw_parts_mut(self.ptr.as_ptr().wrapping_add(n), self.len as usize - n);
             self.len = n as u32;
+            // SAFETY: `n < len`, so the tail is the list's last `len - n` initialised values, owned by this handle
+            // alone; `len` is shortened first, so they are dropped once, also if a drop panics.
             unsafe { std::ptr::drop_in_place(tail) };
         } else {
             // A boxed slice is freed with its own length: through a vector.
@@ -709,13 +795,17 @@ impl<T> Seq<T> {
     pub fn into_vec(mut self) -> Vec<T> {
         let len = self.len as usize;
         let mut v = Vec::with_capacity(len);
-        unsafe {
-            std::ptr::copy_nonoverlapping(self.ptr.as_ptr(), v.as_mut_ptr(), len);
-            v.set_len(len);
-            if self.owner.is_none() && len > 0 {
-                // Free the boxed slice without dropping the values (moved into `v`).
-                drop(Box::from_raw(std::ptr::slice_from_raw_parts_mut(self.ptr.as_ptr() as *mut std::mem::ManuallyDrop<T>, len)));
-            }
+        // SAFETY: the list's `len` initialised values move into `v`'s new buffer (room for `len`, cannot overlap);
+        // the list stops owning them below (`len = 0`), so each is dropped once, by `v`.
+        unsafe { std::ptr::copy_nonoverlapping(self.ptr.as_ptr(), v.as_mut_ptr(), len) };
+        // SAFETY: the first `len` entries of `v` were just initialised.
+        unsafe { v.set_len(len) };
+        if self.owner.is_none() && len > 0 {
+            // Free the boxed slice without dropping the values (moved into `v`).
+            let raw = std::ptr::slice_from_raw_parts_mut(self.ptr.as_ptr() as *mut std::mem::ManuallyDrop<T>, len);
+            // SAFETY: a heap block of its own: `ptr` / `len` came from `Box::into_raw` of a `Box<[T]>` (`From<Vec>`);
+            // `ManuallyDrop<T>` has `T`'s layout, so the box is freed with its layout and the values are not dropped.
+            drop(unsafe { Box::from_raw(raw) });
         }
         // Nothing left to drop; the chunk reference (if any) goes with `self`.
         self.len = 0;
@@ -727,12 +817,12 @@ impl<T> Seq<T> {
 impl<T> Drop for Seq<T> {
     fn drop(&mut self) {
         let s = std::ptr::slice_from_raw_parts_mut(self.ptr.as_ptr(), self.len as usize);
-        unsafe {
-            if self.owner.is_some() {
-                std::ptr::drop_in_place(s);
-            } else if self.len > 0 {
-                drop(Box::from_raw(s));
-            }
+        if self.owner.is_some() {
+            // SAFETY: the list's `len` initialised values in the chunk, owned by this handle alone; dropped once.
+            unsafe { std::ptr::drop_in_place(s) };
+        } else if self.len > 0 {
+            // SAFETY: a heap block of its own: `ptr` / `len` came from `Box::into_raw` of a `Box<[T]>`, freed once.
+            drop(unsafe { Box::from_raw(s) });
         }
     }
 }
@@ -771,6 +861,8 @@ impl<T> std::ops::Deref for Seq<T> {
     type Target = [T];
     #[inline]
     fn deref(&self) -> &[T] {
+        // SAFETY: `ptr` is `len` initialised values owned by this handle (in a chunk `owner` keeps alive, or a boxed
+        // slice), or dangling with `len` 0; no `&mut` to them exists while `&self` is borrowed.
         unsafe { std::slice::from_raw_parts(self.ptr.as_ptr(), self.len as usize) }
     }
 }
@@ -778,6 +870,7 @@ impl<T> std::ops::Deref for Seq<T> {
 impl<T> std::ops::DerefMut for Seq<T> {
     #[inline]
     fn deref_mut(&mut self) -> &mut [T] {
+        // SAFETY: as in `deref`; `&mut self` is the only way to the values.
         unsafe { std::slice::from_raw_parts_mut(self.ptr.as_ptr(), self.len as usize) }
     }
 }
@@ -855,6 +948,147 @@ impl<'a, T> IntoIterator for &'a mut Seq<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// One random operation sequence on an arena module (`arena_fast` or `arena_checked`), returning a log of every
+    /// value read and every count; the differential test compares the two logs.
+    macro_rules! scenario {
+        ($m:path, $seed:expr) => {{
+            use $m as m;
+            let mut seed: u64 = $seed;
+            let mut next = move |k: u64| {
+                seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                (seed >> 33) % k.max(1)
+            };
+            let mut log: Vec<String> = Vec::new();
+            let mut a = m::Arena::<f32>::with_capacity(next(64) as usize);
+            let mut b = m::Arena::<u16>::with_capacity(next(64) as usize);
+            let mut rows: Vec<m::Row<f32>> = Vec::new();
+            let mut shorts: Vec<m::Row<u16>> = Vec::new();
+            let mut nodes = m::NodeArena::with_capacity(next(512) as usize);
+            let mut lists: Vec<m::Seq<String>> = Vec::new();
+            let mut boxes: Vec<m::NodeBox<String>> = Vec::new();
+            let steps = if cfg!(miri) { 60 } else { 600 };
+            for step in 0..steps {
+                match next(11) {
+                    0 | 1 => {
+                        let n = next(40) as usize;
+                        let mut r = a.row(n);
+                        for (i, x) in r.iter_mut().enumerate() {
+                            *x = (step * 100 + i) as f32 * 0.5;
+                        }
+                        rows.push(r);
+                    }
+                    2 => {
+                        let mut r = b.row(next(20) as usize);
+                        r.iter_mut().for_each(|x| *x = step as u16);
+                        shorts.push(r);
+                    }
+                    3 if !rows.is_empty() => {
+                        let k = next(rows.len() as u64) as usize;
+                        let n = next(50) as usize;
+                        rows[k].truncate(n);
+                    }
+                    4 if !rows.is_empty() => {
+                        let k = next(rows.len() as u64) as usize;
+                        let c = rows[k].clone();
+                        let src: Vec<f32> = (0..next(30)).map(|i| i as f32 - 3.0).collect();
+                        rows[k].assign(&src);
+                        rows.push(c);
+                    }
+                    5 => {
+                        let v: Vec<String> = (0..next(6)).map(|i| format!("s{step}-{i}")).collect();
+                        lists.push(nodes.seq(v));
+                    }
+                    6 => {
+                        let n = next(5) as usize;
+                        let mut sb = nodes.reserve_seq::<String>(n);
+                        let fill = if next(4) == 0 { next(n as u64 + 1) as usize } else { n };
+                        for i in 0..fill {
+                            sb.push(format!("p{step}-{i}"));
+                        }
+                        // An unfinished builder drops what it holds.
+                        if fill == n {
+                            lists.push(sb.finish());
+                        }
+                    }
+                    7 => boxes.push(if next(2) == 0 { nodes.boxed(format!("b{step}")) } else { m::NodeBox::new(format!("h{step}")) }),
+                    8 if !lists.is_empty() => {
+                        let k = next(lists.len() as u64) as usize;
+                        let n = next(6) as usize;
+                        lists[k].truncate(n);
+                        if next(3) == 0 {
+                            let v = lists.swap_remove(k).into_vec();
+                            log.push(format!("into_vec {v:?}"));
+                            lists.push(m::Seq::from(v));
+                        }
+                    }
+                    9 if !lists.is_empty() => {
+                        let k = next(lists.len() as u64) as usize;
+                        let c = lists[k].clone();
+                        lists.push(c);
+                        if !boxes.is_empty() {
+                            let j = next(boxes.len() as u64) as usize;
+                            boxes[j].push('!');
+                        }
+                    }
+                    _ => {
+                        // Drop some handles (an arena's block outlives its handle until the last row goes).
+                        if next(2) == 0 && !rows.is_empty() {
+                            let k = next(rows.len() as u64) as usize;
+                            rows.swap_remove(k);
+                        }
+                        if next(2) == 0 && !lists.is_empty() {
+                            let k = next(lists.len() as u64) as usize;
+                            lists.swap_remove(k);
+                        }
+                        if next(8) == 0 {
+                            a = m::Arena::<f32>::with_capacity(next(64) as usize);
+                            nodes = m::NodeArena::with_capacity(next(512) as usize);
+                        }
+                    }
+                }
+                if step % 25 == 0 {
+                    log.push(format!("{step}: a {} {} b {} {} nodes {} {}", a.blocks(), a.used(), b.blocks(), b.used(), nodes.chunks(), nodes.used()));
+                }
+            }
+            for r in &rows {
+                log.push(format!("{:?}", r.iter().map(|x| x.to_bits()).collect::<Vec<_>>()));
+            }
+            for r in &shorts {
+                log.push(format!("{:?}", &r[..]));
+            }
+            for l in &lists {
+                log.push(format!("{:?}", &l[..]));
+            }
+            for x in &boxes {
+                log.push(format!("{:?}", &**x));
+            }
+            log
+        }};
+    }
+
+    /// The unsafe gate's differential test of the arena (safety/unsafe_sites.toml): random sequences of rows, node
+    /// lists and boxes (written, truncated, cloned, assigned, moved out, dropped in any order, arenas replaced while
+    /// their rows live) on theta's arena and on its safe variant (`arena_checked`), every value read and every
+    /// count compared. Under Miri (fewer steps) it also checks the arena's pointer use against the aliasing rules.
+    /// The safe variant's handles have the same sizes, so node sizes and memory figures match (the goldens pass on
+    /// `checked-kernels` too).
+    #[test]
+    fn checked_handles_have_the_arena_sizes() {
+        use std::mem::size_of;
+        assert_eq!(size_of::<Row<f32>>(), size_of::<crate::arena_checked::Row<f32>>());
+        assert_eq!(size_of::<Seq<u64>>(), size_of::<crate::arena_checked::Seq<u64>>());
+        assert_eq!(size_of::<NodeBox<[u64; 4]>>(), size_of::<crate::arena_checked::NodeBox<[u64; 4]>>());
+    }
+
+    #[test]
+    fn arenas_match_on_random_operations() {
+        for seed in 1..=if cfg!(miri) { 3 } else { 40 } {
+            let fast = scenario!(crate::arena_fast, seed);
+            let checked = scenario!(crate::arena_checked, seed);
+            assert_eq!(fast, checked, "seed {seed}");
+        }
+    }
 
     #[test]
     fn rows_are_disjoint_contiguous_and_outlive_the_arena() {
@@ -957,6 +1191,7 @@ mod tests {
     /// metadata) and an iteration, compression and back, as `a_built_tree_is_one_arena_in_depth_first_order`
     /// checks them on a turn tree.
     #[test]
+    #[cfg_attr(feature = "checked-kernels", ignore = "checks where the arena puts rows; checked-kernels has no arena")]
     fn a_small_river_tree_is_one_arena() {
         use crate::solver::BuildOptions;
         use crate::tree::{StreetSizes, TreeConfig};
@@ -1053,6 +1288,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(feature = "checked-kernels", ignore = "checks where the arena puts rows; checked-kernels has no arena")]
     #[cfg_attr(miri, ignore = "builds and solves turn trees: hours under Miri (a_small_river_tree_is_one_arena runs the same build there)")]
     fn a_built_tree_is_one_arena_in_depth_first_order() {
         use crate::solver::BuildOptions;
@@ -1078,6 +1314,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(feature = "checked-kernels", ignore = "checks where the arena puts rows; checked-kernels has no arena")]
     #[cfg_attr(miri, ignore = "builds and solves turn trees: hours under Miri (a_small_river_tree_is_one_arena runs the same build there)")]
     fn a_loaded_game_keeps_its_arena_and_bits() {
         use crate::solver::BuildOptions;
@@ -1093,5 +1330,63 @@ mod tests {
         crate::save::install(&mut fresh, &mut file).unwrap();
         assert_one_arena(&fresh, true);
         assert_eq!(fresh.exploitability().0.to_bits(), g.exploitability().0.to_bits());
+    }
+}
+
+/// Kani proofs of the bump allocators (safety/unsafe_sites.toml; `cargo kani -p theta-postflop --harness NAME`,
+/// results/unsafe_gate_2026-12-17). Under Kani every block comes from the global allocator (`mapped_from_os`), whose
+/// every byte Kani tracks: a row or a place outside its block, or two overlapping rows, fails the proof.
+#[cfg(kani)]
+mod proofs {
+    use super::*;
+
+    /// Any capacity and any three row lengths (spilling into further blocks included): each row is inside its block,
+    /// rows do not overlap, and writing every entry of every row and reading it back through `Deref` stays in
+    /// bounds.
+    #[kani::proof]
+    #[kani::unwind(9)]
+    fn arena_rows_stay_in_their_block() {
+        let cap: usize = kani::any();
+        kani::assume(cap <= 8);
+        let mut a = Arena::<u16>::with_capacity(cap);
+        let mut rows = Vec::new();
+        for k in 0..3u16 {
+            let n: usize = kani::any();
+            kani::assume(n <= 4);
+            let mut r = a.row(n);
+            r.iter_mut().for_each(|x| *x = k + 1);
+            rows.push(r);
+        }
+        for (k, r) in rows.iter().enumerate() {
+            assert!(r.iter().all(|&x| x == k as u16 + 1), "a row was overwritten by another");
+            if let Some((_, off)) = r.placement() {
+                assert!(off + r.len() <= r.block_len());
+            }
+        }
+    }
+
+    /// Any capacity and a mix of value types (alignments 1, 4, 8) and counts: every place is aligned for its type and
+    /// inside its chunk, and the values read back.
+    #[kani::proof]
+    #[kani::unwind(6)]
+    fn node_places_are_aligned_and_in_their_chunk() {
+        let cap: usize = kani::any();
+        kani::assume(cap <= 64);
+        let mut a = NodeArena::with_capacity(cap);
+        let x = a.boxed(kani::any::<u8>());
+        let n: usize = kani::any();
+        kani::assume(n <= 3);
+        let s = a.seq((0..n).map(|i| i as u64 * 3));
+        let y = a.boxed(7u32);
+        if let Some((base, off)) = s.placement() {
+            assert!((base + off) % std::mem::align_of::<u64>() == 0);
+            assert!(off + n * 8 <= s.chunk_bytes().unwrap());
+        }
+        if let Some((base, off)) = y.placement() {
+            assert!((base + off) % 4 == 0 && off + 4 <= y.chunk_bytes().unwrap());
+        }
+        assert!(s.iter().enumerate().all(|(i, &v)| v == i as u64 * 3));
+        assert!(*y == 7);
+        let _ = *x;
     }
 }

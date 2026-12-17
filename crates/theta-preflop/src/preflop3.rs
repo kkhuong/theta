@@ -305,7 +305,7 @@ mod tests {
             assert!(cached.results.iter().zip(fresh.results.iter()).all(|(a, b)| a.to_bits() == b.to_bits()), "hrc {hrc}");
             // Loaded again: the same (mapped when the cache is on).
             let again = load(hrc).unwrap();
-            assert_eq!(again.results.is_mapped(), crate::native::mapped::tables_dir().is_some());
+            assert_eq!(again.results.is_mapped(), crate::native::mapped::tables_dir().is_some() && !cfg!(feature = "checked-kernels"));
             assert!(again.results.iter().zip(fresh.results.iter()).all(|(a, b)| a.to_bits() == b.to_bits()));
         }
     }

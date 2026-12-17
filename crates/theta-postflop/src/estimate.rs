@@ -199,6 +199,7 @@ mod tests {
     /// A compressed (16-bit) build puts each decision's `Packed` body in the node arena right after
     /// the decision's own body: the count's `meta_bytes` covers it and the metadata is one chunk.
     #[test]
+    #[cfg_attr(feature = "checked-kernels", ignore = "checks the node arena's one chunk; checked-kernels has no arena")]
     fn compressed_count_matches_the_built_tree() {
         let mut cfg = TreeConfig { board: parse_board("Kh 7d 2c 5s").unwrap(), pot: 100.0, eff_stack: 300.0, cap: 3, ..Default::default() };
         for p in 0..2 {

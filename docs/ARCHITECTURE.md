@@ -195,12 +195,19 @@ operations only and never re-implements solver rules; every API call it makes is
   (Kevin, 2026-12-15): until the first public release it may change freely, with no reader for older versions; tests
   only check that a `.theta` written by the current build round-trips. Pio (`.cfr`) and HRC (`.hrcz`) files stay
   compatible.
-- `unsafe` only in these modules (refactor phase 6; `scripts/check-arch.sh` names exactly these files), every block
-  with a `// SAFETY:` note (the older modules, arena / SIMD / GPU / mapped, still explain most of theirs in module and
-  nearby comments without the label) and every module with tests, run under Miri where Miri can (how: [agents.md](agents.md) §9;
-  OS calls, file mapping, inline assembly and the GPU cannot run under Miri and are marked
-  `#[cfg_attr(miri, ignore = "...")]` with the reason):
-  - `theta-postflop`: `arena.rs`, `simd.rs`, `avx_*.rs`, `gpu.rs`, `gpu_rt.rs` (the solver's memory, SIMD kernels, GPU)
+- `unsafe` only in these modules (refactor phase 6; `scripts/check-arch.sh` group 4 names exactly these files), and
+  **every site behind the unsafe gate** (Kevin 2026-12-17; check-arch group 8, `scripts/check_unsafe.py`): listed in
+  `safety/unsafe_sites.toml` with its `SAFETY:` invariant, its safe variant (the `checked-kernels` feature of
+  theta-postflop and theta-preflop selects it; same answers, bit for bit), a random-input differential test against
+  it, Miri tests or Kani proofs (or a written reason why neither can run), and AddressSanitizer coverage; a module
+  that maps files also lists its validation at load. One unsafe operation per block with a `// SAFETY:` comment
+  (the modules deny clippy's `undocumented_unsafe_blocks` and `multiple_unsafe_ops_per_block`); the heavy checks
+  (Miri and ASan on the touched modules, `scripts/unsafe-checks.sh`) run in `scripts/integrate.sh` when a merge
+  touches one. Sites older than the gate wait on the burn-down list `safety/burndown.txt`, which may only shrink
+  (target 0). How to add a site: [agents.md](agents.md) §9. OS calls, file mapping, inline assembly and the GPU
+  cannot run under Miri and are marked `#[cfg_attr(miri, ignore = "...")]` with the reason. The modules:
+  - `theta-postflop`: `arena.rs`, `simd.rs`, `avx_*.rs`, `gpu.rs`, `gpu_rt.rs` (the solver's memory, SIMD kernels, GPU;
+    `simd.rs` has no `unsafe` since the gate's burn-down removed the unused intrinsics)
     and `sweep.rs`, the fast kernel's showdown sweep: a sanctioned exception for speed (Kevin, 2026-12-17). Its reads
     are unchecked as in postflop-solver because the bounds-checked version, with the same bits, cost K72r 2.9 % CPU
     (6.7 % wall); each read has a `SAFETY` note and a `debug_assert!` bounds check, which runs in every test run

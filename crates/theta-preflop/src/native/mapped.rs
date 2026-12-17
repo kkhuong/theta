@@ -32,7 +32,11 @@
 //! Portable: `memmap2` maps with `mmap` on Unix (Linux, macOS, the BSDs) and the file-mapping API
 //! (`CreateFileMappingW` / `MapViewOfFile`) on Windows; x86_64 and aarch64 alike. The `unsafe`
 //! here is the mapping (another process truncating the file while it is mapped would fault: the
-//! cache never writes a file in place) and the view of the mapped bytes as `f64`s (checked aligned).
+//! cache never writes a file in place) and the view of the values as `f64`s (checked aligned and sized
+//! at load), each site with its `SAFETY` note and its entry in safety/unsafe_sites.toml (the unsafe gate).
+//! The `checked-kernels` feature reads the file into the heap instead ([`read_heap`]: safe reads, the same
+//! checks, the same bits; `mapped_and_heap_reads_agree`).
+#![deny(clippy::undocumented_unsafe_blocks, clippy::multiple_unsafe_ops_per_block)]
 
 use std::path::{Path, PathBuf};
 
@@ -52,8 +56,10 @@ pub struct Doubles {
     inner: Inner,
 }
 
-// Read-only values owned by `inner` (a vector or a read-only mapping).
+// SAFETY: `ptr` only reads the values `inner` owns (a vector or a read-only mapping, both Send), never written
+// through and never freed before `inner`; moving the owner to another thread moves the values with it.
 unsafe impl Send for Doubles {}
+// SAFETY: shared access only reads (`Deref` to `[f64]`); nothing writes the values after construction.
 unsafe impl Sync for Doubles {}
 
 enum Inner {
@@ -71,7 +77,7 @@ impl Doubles {
 
     fn mapped(map: memmap2::Mmap, len: usize) -> Doubles {
         // `open` checked the size and the alignment of the values.
-        let ptr = std::ptr::NonNull::new(unsafe { map.as_ptr().add(HEADER) } as *mut f64).expect("mapping pointer");
+        let ptr = std::ptr::NonNull::new(map[HEADER..].as_ptr() as *mut f64).expect("mapping pointer");
         Doubles { ptr, len, inner: Inner::Mapped { _map: map, len } }
     }
 
@@ -109,9 +115,9 @@ impl std::ops::Deref for Doubles {
     type Target = [f64];
     #[inline]
     fn deref(&self) -> &[f64] {
-        // `ptr` points at `len` values owned by `inner` (a vector never changed after it was
-        // made, or a read-only mapping checked to hold them, aligned), which lives as long as
-        // `self`.
+        // SAFETY: `ptr` points at `len` values owned by `inner` (a vector never changed after it was
+        // made, or a read-only mapping checked at load to hold HEADER + 8 * len bytes with the values 8-aligned;
+        // any bit pattern is an f64), which lives as long as `self`.
         unsafe { std::slice::from_raw_parts(self.ptr.as_ptr(), self.len) }
     }
 }
@@ -194,16 +200,31 @@ fn header(name: &str, key: u64, values: &[f64]) -> Vec<u8> {
     h[16..20].copy_from_slice(&(std::mem::size_of::<f64>() as u32).to_ne_bytes());
     h[24..32].copy_from_slice(&(values.len() as u64).to_ne_bytes());
     h[32..40].copy_from_slice(&key.to_ne_bytes());
-    h[40..44].copy_from_slice(&crc32fast::hash(as_bytes(values)).to_ne_bytes());
+    h[40..44].copy_from_slice(&checksum(values).to_ne_bytes());
     let n = name.len().min(64);
     h[48..48 + n].copy_from_slice(&name.as_bytes()[..n]);
     h
 }
 
-/// The values' bytes in this machine's order.
-fn as_bytes(v: &[f64]) -> &[u8] {
-    // f64 has no padding and every byte pattern is a valid u8.
-    unsafe { std::slice::from_raw_parts(v.as_ptr() as *const u8, std::mem::size_of_val(v)) }
+/// The values' bytes in this machine's order, `CHUNK` values at a time (safe code: the unsafe gate's burn-down
+/// replaced a byte view of the slice; this runs only when a cache file is written).
+fn byte_chunks(v: &[f64], mut each: impl FnMut(&[u8])) {
+    const CHUNK: usize = 8192;
+    let mut buf = Vec::with_capacity(8 * CHUNK.min(v.len()));
+    for part in v.chunks(CHUNK) {
+        buf.clear();
+        for x in part {
+            buf.extend_from_slice(&x.to_ne_bytes());
+        }
+        each(&buf);
+    }
+}
+
+/// CRC-32 of the values' bytes (the header's checksum).
+fn checksum(v: &[f64]) -> u32 {
+    let mut h = crc32fast::Hasher::new();
+    byte_chunks(v, |b| h.update(b));
+    h.finalize()
 }
 
 /// Map `path` if it is a valid cache file of `len` values made from `key` (`verify`: and its
@@ -214,9 +235,27 @@ fn open(path: &Path, key: u64, len: usize, verify: bool) -> Result<Doubles, Stri
     if file.metadata().map_err(|e| e.to_string())?.len() != want as u64 {
         return Err("size".into());
     }
-    // Read-only, private to the cache: the file is only ever replaced (renamed over), never
-    // written in place.
-    let map = unsafe { memmap2::Mmap::map(&file) }.map_err(|e| e.to_string())?;
+    #[cfg(feature = "checked-kernels")]
+    {
+        drop(file);
+        read_heap(path, key, len, verify)
+    }
+    #[cfg(not(feature = "checked-kernels"))]
+    {
+        // SAFETY: read-only, private to the cache: the file is only ever replaced (renamed over), never written
+        // in place or truncated, so the mapped bytes do not change while mapped; everything below checks the
+        // mapping's size, header, alignment and (when asked) checksum before a value is read.
+        let map = unsafe { memmap2::Mmap::map(&file) }.map_err(|e| e.to_string())?;
+        check(&map, key, len, verify, true)?;
+        Ok(Doubles::mapped(map, len))
+    }
+}
+
+/// The checks at load (the mapped file's validation): size, magic, format, byte order, value size, length, key,
+/// the values' alignment in memory (`aligned`: the mapping is read in place as `f64`s), and the checksum when
+/// `verify`.
+fn check(map: &[u8], key: u64, len: usize, verify: bool, aligned: bool) -> Result<(), String> {
+    let want = HEADER + len * std::mem::size_of::<f64>();
     if map.len() != want {
         return Err("size".into());
     }
@@ -225,13 +264,24 @@ fn open(path: &Path, key: u64, len: usize, verify: bool) -> Result<Doubles, Stri
     if &map[..8] != MAGIC || word(8) != FORMAT || word(12) != ORDER_TAG || word(16) != 8 || qword(24) != len as u64 || qword(32) != key {
         return Err("stale".into());
     }
-    if (map.as_ptr() as usize + HEADER) % std::mem::align_of::<f64>() != 0 {
+    if aligned && (map.as_ptr() as usize + HEADER) % std::mem::align_of::<f64>() != 0 {
         return Err("alignment".into());
     }
     if verify && crc32fast::hash(&map[HEADER..]) != word(40) {
         return Err("checksum".into());
     }
-    Ok(Doubles::mapped(map, len))
+    Ok(())
+}
+
+/// The safe variant of the mapping (`checked-kernels`): the file read into the heap, the same checks, the same
+/// values.
+#[cfg_attr(not(feature = "checked-kernels"), allow(dead_code))]
+fn read_heap(path: &Path, key: u64, len: usize, verify: bool) -> Result<Doubles, String> {
+    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    // The values are decoded (copied), so their place in memory needs no alignment.
+    check(&bytes, key, len, verify, false)?;
+    let values = bytes[HEADER..].chunks_exact(8).map(|c| f64::from_ne_bytes(c.try_into().expect("8 bytes"))).collect();
+    Ok(Doubles::heap(values))
 }
 
 /// Write the cache file: a temporary file beside it, renamed over it. Old temporary files (a
@@ -244,7 +294,16 @@ fn write(dir: &Path, path: &Path, name: &str, key: u64, values: &[f64]) -> std::
     let result = (|| {
         let mut f = std::fs::File::create(&tmp)?;
         f.write_all(&header(name, key, values))?;
-        f.write_all(as_bytes(values))?;
+        let mut w = std::io::BufWriter::with_capacity(1 << 16, &mut f);
+        let mut res = Ok(());
+        byte_chunks(values, |b| {
+            if res.is_ok() {
+                res = w.write_all(b);
+            }
+        });
+        res?;
+        w.flush()?;
+        drop(w);
         drop(f);
         std::fs::rename(&tmp, path)
     })();
@@ -294,14 +353,16 @@ mod tests {
             Ok(want.clone())
         })
         .unwrap();
-        assert!(a.is_mapped() && a.heap_bytes() == 0 && a.mapped_bytes() == 80_000);
+        let mapped = !cfg!(feature = "checked-kernels");
+        assert_eq!(a.is_mapped(), mapped);
+        assert!(!mapped || (a.heap_bytes() == 0 && a.mapped_bytes() == 80_000));
         let b = cached_in(Some(&d), "t", 7, want.len(), || {
             builds += 1;
             Ok(vec![])
         })
         .unwrap();
         assert_eq!(builds, 1, "the second load maps the file");
-        assert!(b.is_mapped());
+        assert_eq!(b.is_mapped(), mapped);
         assert_eq!(bits(&a), bits(&want));
         assert_eq!(bits(&b), bits(&want));
         assert_eq!(b.as_ptr() as usize % 8, 0);
@@ -373,21 +434,59 @@ mod tests {
         assert!(cached_in(Some(&d), "t", 1, 5, || Err("no data".into())).is_err());
     }
 
-    /// The heap side under Miri: the `f64` view of the values and the byte view the checksum and the
-    /// file writer read (`as_bytes`), and `Doubles` shared between threads.
+    /// The heap side under Miri: the `f64` view of the values and the bytes the checksum and the
+    /// file writer read (`byte_chunks`), and `Doubles` shared between threads.
     #[test]
     fn heap_values_and_their_byte_view() {
         let want = values(257);
         let v = cached_in(None, "t", 3, want.len(), || Ok(want.clone())).unwrap();
         assert!(!v.is_mapped());
         assert_eq!(bits(&v), bits(&want));
-        let bytes = as_bytes(&v);
+        let mut bytes = Vec::new();
+        byte_chunks(&v, |b| bytes.extend_from_slice(b));
         assert_eq!(bytes.len(), 8 * want.len());
+        assert_eq!(checksum(&v), crc32fast::hash(&bytes));
         assert_eq!(f64::from_ne_bytes(bytes[8 * 13..8 * 14].try_into().unwrap()).to_bits(), want[13].to_bits());
         let v = std::sync::Arc::new(v);
         let w = std::sync::Arc::clone(&v);
         let sum = std::thread::spawn(move || w.iter().map(|x| x.to_bits() as u128).sum::<u128>()).join().unwrap();
         assert_eq!(sum, want.iter().map(|x| x.to_bits() as u128).sum::<u128>());
+    }
+
+    /// The unsafe gate's differential test of the mapping (safety/unsafe_sites.toml): random tables written to the
+    /// cache and loaded both ways, mapped (`open`, the fast path) and read into the heap (`read_heap`, the safe
+    /// variant the `checked-kernels` feature uses), bit for bit; and both reject the same corrupt files.
+    #[test]
+    #[cfg_attr(miri, ignore = "maps a file (memmap2) and writes the cache directory, which Miri cannot run")]
+    fn mapped_and_heap_reads_agree() {
+        let (_td, d) = dir("agree");
+        let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+        for (round, len) in [1usize, 7, 1000, 8193, 20_000].into_iter().enumerate() {
+            let want: Vec<f64> = (0..len)
+                .map(|_| {
+                    seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                    // Any bit pattern: NaNs, infinities, subnormals, negative zero.
+                    f64::from_bits(seed)
+                })
+                .collect();
+            let name = format!("t{round}");
+            let path = d.join(format!("{name}.tmap"));
+            std::fs::create_dir_all(&d).unwrap();
+            write(&d, &path, &name, 5, &want).unwrap();
+            let heap = read_heap(&path, 5, len, true).unwrap();
+            assert!(!heap.is_mapped());
+            assert_eq!(bits(&heap), bits(&want));
+            let fast = open(&path, 5, len, true).unwrap();
+            assert_eq!(fast.is_mapped(), !cfg!(feature = "checked-kernels"));
+            assert_eq!(bits(&fast), bits(&want));
+            // A wrong key, a wrong length and a flipped value bit are rejected by both.
+            assert!(read_heap(&path, 6, len, true).is_err() && open(&path, 6, len, true).is_err());
+            assert!(read_heap(&path, 5, len + 1, true).is_err() && open(&path, 5, len + 1, true).is_err());
+            let mut bytes = std::fs::read(&path).unwrap();
+            bytes[HEADER + 8 * (seed as usize % len)] ^= 1;
+            std::fs::write(&path, &bytes).unwrap();
+            assert!(read_heap(&path, 5, len, true).is_err() && open(&path, 5, len, true).is_err());
+        }
     }
 
     #[test]

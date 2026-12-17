@@ -1,0 +1,168 @@
+== miri theta-pio (os::): miri_run -p theta-pio --lib -- os::
+   Compiling libc v0.2.191
+   Compiling shlex v2.0.1
+   Compiling find-msvc-tools v0.1.18
+   Compiling crossbeam-utils v0.8.23
+   Compiling pkg-config v0.3.34
+   Compiling zmij v1.0.23
+   Compiling crossbeam-epoch v0.9.21
+   Compiling serde_core v1.0.230
+   Compiling libm v0.2.16
+   Compiling serde_json v1.0.157
+   Compiling crossbeam-deque v0.8.8
+   Compiling jobserver v0.1.35
+   Compiling cc v1.14.0
+   Compiling rayon-core v1.13.0
+   Compiling memchr v2.8.4
+   Compiling itoa v1.0.19
+   Compiling zstd-safe v6.0.6
+   Compiling theta-cards v0.1.0 (/Users/kkhuong/code-wt-theta-c/theta/crates/theta-cards)
+   Compiling either v1.19.0
+   Compiling rayon v1.12.0
+   Compiling zstd-sys v2.2.0+zstd.1.6.0
+   Compiling libmimalloc-sys v0.1.49
+   Compiling mimalloc v0.1.52
+   Compiling theta-runtime v0.1.0 (/Users/kkhuong/code-wt-theta-c/theta/crates/theta-runtime)
+   Compiling theta-payout v0.1.0 (/Users/kkhuong/code-wt-theta-c/theta/crates/theta-payout)
+   Compiling zstd v0.12.4
+   Compiling theta-postflop v0.1.0 (/Users/kkhuong/code-wt-theta-c/theta/crates/theta-postflop)
+   Compiling theta-pio v0.1.0 (/Users/kkhuong/code-wt-theta-c/theta/crates/theta-pio)
+    Finished `test` profile [unoptimized + partial debuginfo] target(s) in 55.23s
+     Running unittests src/lib.rs (/Users/kkhuong/Code/.theta-target-c/miri/miri/aarch64-apple-darwin/debug/build/theta-pio/7c0d527632c97fbd/out/theta_pio-7c0d527632c97fbd)
+
+running 3 tests
+test os::tests::cycle_counter_moves_forward ... ignored, inline assembly / rdtsc, which Miri cannot run
+test os::tests::error_text_is_the_c_library_s ... ignored, calls the C library's strerror, which Miri cannot run
+test os::tests::machine_and_process_memory ... ignored, calls into the OS (sysctl, /proc, kernel32), which Miri cannot run
+
+test result: ok. 0 passed; 0 failed; 3 ignored; 0 measured; 345 filtered out; finished in 0.20s
+
+== miri theta-postflop (arena:: simd:: gpu_rt:: fast::tests::showdown fast::tests::sweep): miri_run -p theta-postflop --features gpu-rt --lib -- arena:: simd:: gpu_rt:: fast::tests::showdown fast::tests::sweep
+   Compiling cfg-if v1.0.5
+   Compiling libloading v0.8.9
+   Compiling theta-postflop v0.1.0 (/Users/kkhuong/code-wt-theta-c/theta/crates/theta-postflop)
+    Finished `test` profile [unoptimized + partial debuginfo] target(s) in 0.45s
+     Running unittests src/lib.rs (/Users/kkhuong/Code/.theta-target-c/miri/miri/aarch64-apple-darwin/debug/build/theta-postflop/87cfe176c618ed1b/out/theta_postflop-87cfe176c618ed1b)
+
+running 10 tests
+test gpu_rt::tests::arguments_keep_their_bytes ... ok
+test gpu_rt::tests::backend_preference_parses_names ... ok
+test gpu_rt::tests::library_names_per_platform ... ok
+test gpu_rt::tests::open_without_a_driver_says_what_it_tried ... ignored, loads the CUDA / HIP libraries (dlopen), which Miri cannot run
+test gpu_rt::tests::smoke_kernels_match_the_cpu ... ignored, loads the CUDA / HIP libraries (dlopen), which Miri cannot run
+test gpu_rt::tests::source_marks_the_backend ... ok
+test simd::tests::f16_rounding ... ok
+test simd::tests::fused_matches_reference_bits ... ok
+test solver::fast::tests::showdown_keeps_tiny_and_balanced_masses ... ok
+test solver::fast::tests::sweep_matches_checked_on_random_inputs ... ok
+
+test result: ok. 8 passed; 0 failed; 2 ignored; 0 measured; 69 filtered out; finished in 46.26s
+
+== miri theta-preflop (native::mapped::): miri_run -p theta-preflop --lib -- native::mapped::
+   Compiling serde_core v1.0.230
+   Compiling version_check v0.9.5
+   Compiling proc-macro2 v1.0.107
+   Compiling serde_json v1.0.157
+   Compiling quote v1.0.47
+   Compiling generic-array v0.14.7
+   Compiling unicode-ident v1.0.27
+   Compiling typenum v1.20.1
+   Compiling crypto-common v0.1.7
+   Compiling block-buffer v0.10.4
+   Compiling crc32fast v1.5.6
+   Compiling alloc-no-stdlib v3.0.0
+   Compiling serde v1.0.230
+   Compiling syn v3.0.10
+   Compiling alloc-stdlib v0.3.0
+   Compiling serde_derive v1.0.230
+   Compiling digest v0.10.7
+   Compiling cpufeatures v0.2.17
+   Compiling theta-preflop v0.1.0 (/Users/kkhuong/code-wt-theta-c/theta/crates/theta-preflop)
+   Compiling theta-runtime v0.1.0 (/Users/kkhuong/code-wt-theta-c/theta/crates/theta-runtime)
+   Compiling theta-payout v0.1.0 (/Users/kkhuong/code-wt-theta-c/theta/crates/theta-payout)
+   Compiling theta-cards v0.1.0 (/Users/kkhuong/code-wt-theta-c/theta/crates/theta-cards)
+   Compiling sha2 v0.10.9
+   Compiling brotli-decompressor v6.4.2
+   Compiling memmap2 v0.9.11
+    Finished `test` profile [unoptimized + partial debuginfo] target(s) in 57.17s
+     Running unittests src/lib.rs (/Users/kkhuong/Code/.theta-target-c/miri/miri/aarch64-apple-darwin/debug/build/theta-preflop/81db28be7a4eb94f/out/theta_preflop-81db28be7a4eb94f)
+
+running 6 tests
+test native::mapped::tests::a_cache_that_cannot_be_written_falls_back_to_the_heap ... ignored, writes to the file system, which Miri cannot run
+test native::mapped::tests::built_once_then_mapped_with_the_same_bits ... ignored, maps a file (memmap2) and writes the cache directory, which Miri cannot run
+test native::mapped::tests::heap_values_and_their_byte_view ... ok
+test native::mapped::tests::keys_are_stable ... ok
+test native::mapped::tests::mapped_and_heap_reads_agree ... ignored, maps a file (memmap2) and writes the cache directory, which Miri cannot run
+test native::mapped::tests::stale_or_corrupt_files_are_rebuilt ... ignored, maps a file (memmap2) and writes the cache directory, which Miri cannot run
+
+test result: ok. 2 passed; 0 failed; 4 ignored; 0 measured; 85 filtered out; finished in 1.39s
+
+== miri theta-runtime (os:: scoped::): miri_run -p theta-runtime --lib -- os:: scoped::
+   Compiling theta-runtime v0.1.0 (/Users/kkhuong/code-wt-theta-c/theta/crates/theta-runtime)
+    Finished `test` profile [unoptimized + partial debuginfo] target(s) in 0.11s
+     Running unittests src/lib.rs (/Users/kkhuong/Code/.theta-target-c/miri/miri/aarch64-apple-darwin/debug/build/theta-runtime/089c3e2623c9ff2f/out/theta_runtime-089c3e2623c9ff2f)
+
+running 6 tests
+test os::tests::a_signal_reaches_the_handler ... ignored, pipe, sigaction and kill are foreign calls Miri cannot run
+test os::tests::machine_figures ... ignored, getrusage, sysctl, /proc and kernel32 are foreign calls Miri cannot run
+test os::tests::signal_names ... ok
+test scoped::tests::a_panic_leaves_the_slot_as_it_was ... ok
+test scoped::tests::lends_a_borrowed_closure_to_deeper_calls ... ok
+test scoped::tests::nests_and_does_not_call_itself ... ok
+
+test result: ok. 4 passed; 0 failed; 2 ignored; 0 measured; 19 filtered out; finished in 0.71s
+
+== miri theta-script (snapshot): miri_run -p theta-script --lib -- snapshot
+   Compiling serde_json v1.0.157
+   Compiling rquickjs-sys v0.14.0
+   Compiling foldhash v0.2.0
+   Compiling equivalent v1.0.3
+   Compiling allocator-api2 v0.2.22
+   Compiling hashbrown v0.17.2
+   Compiling theta-runtime v0.1.0 (/Users/kkhuong/code-wt-theta-c/theta/crates/theta-runtime)
+   Compiling theta-payout v0.1.0 (/Users/kkhuong/code-wt-theta-c/theta/crates/theta-payout)
+   Compiling theta-cards v0.1.0 (/Users/kkhuong/code-wt-theta-c/theta/crates/theta-cards)
+   Compiling theta-preflop v0.1.0 (/Users/kkhuong/code-wt-theta-c/theta/crates/theta-preflop)
+   Compiling rquickjs-core v0.14.0
+   Compiling rquickjs v0.14.0
+   Compiling theta-script v0.1.0 (/Users/kkhuong/code-wt-theta-c/theta/crates/theta-script)
+    Finished `test` profile [unoptimized + partial debuginfo] target(s) in 13.64s
+     Running unittests src/lib.rs (/Users/kkhuong/Code/.theta-target-c/miri/miri/aarch64-apple-darwin/debug/build/theta-script/2665202a3ae993b9/out/theta_script-2665202a3ae993b9)
+
+running 1 test
+test snapshot::tests::outlives_the_setup_and_position_it_was_taken_from ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
+
+PASS  miri theta-pio (os::)
+PASS  miri theta-postflop (arena:: simd:: gpu_rt:: fast::tests::showdown fast::tests::sweep)
+PASS  miri theta-preflop (native::mapped::)
+PASS  miri theta-runtime (os:: scoped::)
+PASS  miri theta-script (snapshot)
+== miri theta-postflop (arena simd:: gpu_rt:: fast::tests::showdown fast::tests::sweep): miri_run -p theta-postflop --features gpu-rt --lib -- arena simd:: gpu_rt:: fast::tests::showdown fast::tests::sweep
+    Finished `test` profile [unoptimized + partial debuginfo] target(s) in 0.06s
+     Running unittests src/lib.rs (/Users/kkhuong/Code/.theta-target-c/miri/miri/aarch64-apple-darwin/debug/build/theta-postflop/87cfe176c618ed1b/out/theta_postflop-87cfe176c618ed1b)
+
+running 18 tests
+test arena_fast::tests::a_built_tree_is_one_arena_in_depth_first_order ... ignored, builds and solves turn trees: hours under Miri (a_small_river_tree_is_one_arena runs the same build there)
+test arena_fast::tests::a_loaded_game_keeps_its_arena_and_bits ... ignored, builds and solves turn trees: hours under Miri (a_small_river_tree_is_one_arena runs the same build there)
+test arena_fast::tests::a_small_river_tree_is_one_arena ... ok
+test arena_fast::tests::arenas_match_on_random_operations ... ok
+test arena_fast::tests::checked_handles_have_the_arena_sizes ... ok
+test arena_fast::tests::clone_copies_and_conversions_round_trip ... ok
+test arena_fast::tests::node_lists_and_boxes_own_their_values ... ok
+test arena_fast::tests::rows_are_disjoint_contiguous_and_outlive_the_arena ... ok
+test gpu_rt::tests::arguments_keep_their_bytes ... ok
+test gpu_rt::tests::backend_preference_parses_names ... ok
+test gpu_rt::tests::library_names_per_platform ... ok
+test gpu_rt::tests::open_without_a_driver_says_what_it_tried ... ignored, loads the CUDA / HIP libraries (dlopen), which Miri cannot run
+test gpu_rt::tests::smoke_kernels_match_the_cpu ... ignored, loads the CUDA / HIP libraries (dlopen), which Miri cannot run
+test gpu_rt::tests::source_marks_the_backend ... ok
+test simd::tests::f16_rounding ... ok
+test simd::tests::fused_matches_reference_bits ... ok
+test solver::fast::tests::showdown_keeps_tiny_and_balanced_masses ... ok
+test solver::fast::tests::sweep_matches_checked_on_random_inputs ... ok
+
+test result: ok. 14 passed; 0 failed; 4 ignored; 0 measured; 61 filtered out; finished in 78.94s
+
+PASS  miri theta-postflop (arena simd:: gpu_rt:: fast::tests::showdown fast::tests::sweep)
