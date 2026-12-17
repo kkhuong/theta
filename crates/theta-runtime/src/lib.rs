@@ -11,6 +11,7 @@
 //! - [`cache`]: theta's cache directory;
 //! - [`os`]: every call into the OS (memory, CPU time, stop signals); [`scoped`]: a borrowed callback lent to
 //!   deeper calls on the same thread. The crate's only `unsafe` code is in these two (docs/ARCHITECTURE.md).
+//! - [`tempdir`]: temporary folders removed on drop, also on a panic (`theta-test-*`; what every test uses).
 
 pub mod cache;
 pub mod compat;
@@ -22,4 +23,5 @@ pub mod registry;
 pub mod resources;
 pub mod scoped;
 pub mod sysinfo;
+pub mod tempdir;
 pub mod tuning;

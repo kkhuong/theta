@@ -12,7 +12,7 @@ pub struct Temp(pub PathBuf);
 impl Temp {
     pub fn new(name: &str) -> Temp {
         static COUNT: AtomicUsize = AtomicUsize::new(0);
-        let dir = std::env::temp_dir().join(format!("theta-update-test-{}-{}-{name}", std::process::id(), COUNT.fetch_add(1, Ordering::SeqCst)));
+        let dir = std::env::temp_dir().join(format!("theta-test-update-{}-{}-{name}", std::process::id(), COUNT.fetch_add(1, Ordering::SeqCst)));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         // Symbolic links resolved (/tmp on macOS), as git prints paths.

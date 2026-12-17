@@ -3,6 +3,7 @@
 //! (`re/harness/compare_selfplay.py --save`), and the `hand_histories` operation must
 //! write the same text.
 
+use theta_runtime::tempdir::TempDir;
 use serde_json::json;
 use std::path::PathBuf;
 
@@ -113,8 +114,7 @@ fn where_hands_cannot_start() {
 
 #[test]
 fn archive() {
-    let dir = std::env::temp_dir().join(format!("pie-selfplay-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = TempDir::new("selfplay");
     let path = dir.join("hands.zip");
     let out = theta_api::call(
         "hand_histories",
@@ -134,5 +134,4 @@ fn archive() {
     assert_eq!(files, [("1.txt".to_string(), 10), ("2.txt".to_string(), 10), ("3.txt".to_string(), 5)]);
     let bytes = std::fs::read(&path).unwrap();
     assert_eq!(&bytes[..2], b"PK");
-    std::fs::remove_dir_all(&dir).unwrap();
 }

@@ -151,9 +151,7 @@ fn with(base: &Value, key: &str, value: Value) -> Value {
     args
 }
 
-fn scratch(name: &str) -> String {
-    let dir = std::env::temp_dir().join(format!("pie-selection-tests-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+fn scratch(dir: &theta_runtime::tempdir::TempDir, name: &str) -> String {
     dir.join(name).to_string_lossy().into_owned()
 }
 
@@ -174,9 +172,10 @@ fn hands() -> Vec<Value> {
 
 #[test]
 fn monte_carlo_parts_equal_the_whole() {
+    let td = theta_runtime::tempdir::TempDir::new("selection");
     let mut rng = Random(0x5eed_1234_9876);
     for (h, hand) in hands().into_iter().enumerate() {
-        let file = scratch(&format!("hand{h}.hrcz"));
+        let file = scratch(&td, &format!("hand{h}.hrcz"));
         let detail = json!(["evs", "reach", "locks"]);
         // nash: the result of the run that built the hand.
         let built = with(&with(&hand, "save", json!(file)), "detail", detail.clone());
@@ -247,9 +246,10 @@ fn names_that_reach_no_decision_are_reported() {
 /// the whole hand shows, and so is a range export on a board after the flop.
 #[test]
 fn lazy_load_equals_load() {
+    let td = theta_runtime::tempdir::TempDir::new("selection");
     let mut rng = Random(0x1a2b_0ad5);
     for (h, hand) in hands().into_iter().enumerate() {
-        let file = scratch(&format!("lazy{h}.hrcz"));
+        let file = scratch(&td, &format!("lazy{h}.hrcz"));
         call("nash", &with(&hand, "save", json!(file)));
         if hand.get("subtree").is_some() {
             // A postflop calculation is shown through its solver.
@@ -294,7 +294,7 @@ fn lazy_load_equals_load() {
         }
     }
     // Only for showing: sampling needs the whole hand.
-    let file = scratch("lazy0.hrcz");
+    let file = scratch(&td, "lazy0.hrcz");
     let error = crate::call("load", &json!({"path": file, "lazy": true, "iterations": 10, "nodes": {"open": []}})).err().unwrap();
     assert!(error.starts_with("lazy:"), "{error}");
 }

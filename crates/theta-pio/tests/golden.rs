@@ -47,10 +47,8 @@ fn check(name: &str) {
     let record = std::env::var_os("THETA_GOLDEN_RECORD").is_some();
     let mut bad = vec![];
     for alg in ALGORITHMS {
-        let tmp = std::env::temp_dir().join(format!("theta_golden_{name}_{alg}_{}", std::process::id()));
-        std::fs::create_dir_all(&tmp).unwrap();
+        let tmp = theta_runtime::tempdir::TempDir::new(&format!("golden-{name}-{alg}"));
         let got = run(&script, alg, &tmp);
-        let _ = std::fs::remove_dir_all(&tmp);
         let path = dir().join(format!("{name}_{alg}.out"));
         if record {
             std::fs::write(&path, &got).unwrap();

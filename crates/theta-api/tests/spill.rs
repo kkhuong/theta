@@ -3,6 +3,7 @@
 //! same numbers. Its own process (the budget is read once): nextest runs each test file's tests apart, and
 //! this file has one test.
 
+use theta_runtime::tempdir::TempDir;
 use serde_json::{json, Value};
 
 fn solve(handle: &str, pot: u32) -> Value {
@@ -28,7 +29,8 @@ fn idle_spots_spill_and_come_back_the_same() {
     std::env::set_var("THETA_OPEN_SOLVES_MB", "1");
     std::env::set_var("THETA_CACHE", "off");
     std::env::set_var("THETA_TUNE", "off");
-    std::env::set_var("THETA_CACHE_DIR", std::env::temp_dir().join(format!("theta-spill-test-{}", std::process::id())));
+    let cache = TempDir::new("spill");
+    std::env::set_var("THETA_CACHE_DIR", &*cache);
     solve("a", 100);
     let before = [node("a", ""), node("a", "check"), node("a", "bet 50")];
     // A second spot over the budget: "a" is idle, so it goes to disk.

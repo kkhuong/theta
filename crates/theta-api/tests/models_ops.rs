@@ -1,18 +1,18 @@
 //! Player models' operations through the API (refactor phase 4: were theta-api unit tests; the models are
 //! theta-study's `models` now).
 
+use theta_runtime::tempdir::TempDir;
 use serde_json::{json, Value};
 use theta_preflop::hands::{class_weight, NUM_CLASSES as N};
 
-fn tmp(tag: &str) -> String {
-    let d = std::env::temp_dir().join(format!("theta-models-test-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&d);
-    d.to_string_lossy().into_owned()
+fn tmp(dir: &TempDir) -> String {
+    dir.file("models")
 }
 
 #[test]
 fn create_edit_copy_delete() {
-    let d = tmp("crud");
+    let td = TempDir::new("models-crud");
+    let d = tmp(&td);
     let c = |op: &str, a: Value| theta_api::call(op, &a);
     let list = c("model_list", json!({"dir": d})).unwrap().json;
     assert_eq!(list["models"].as_array().unwrap().len(), 4, "the four presets");
@@ -42,7 +42,6 @@ fn create_edit_copy_delete() {
                 json!({"postflop": {"flop": {"cbet": 1.5}}}), json!({"postflop": {"flop": {"cbet": {"value": 0.5, "evidence": "measured"}}}})] {
         assert!(c("model_save", json!({"dir": d, "name": "bad", "profile": bad})).is_err(), "{bad}");
     }
-    let _ = std::fs::remove_dir_all(&d);
 }
 
 // ---- models on preflop seats, preflop trust

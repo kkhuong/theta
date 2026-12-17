@@ -8,15 +8,13 @@
 //! THETA_TUNE=off that `cargo test` sets.
 
 use serde_json::{json, Value};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Output};
 use std::time::Instant;
+use theta_runtime::tempdir::TempDir;
 
-fn dir(name: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("theta-tune-test-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&d);
-    std::fs::create_dir_all(&d).unwrap();
-    d
+fn dir(name: &str) -> TempDir {
+    TempDir::new(&format!("tune-{name}"))
 }
 
 fn theta(file: &Path, args: &[&str], env: &[(&str, &str)]) -> Output {
@@ -84,7 +82,6 @@ fn precedence_argument_environment_file_default() {
     let reset = json_of(&theta(&file, &["tune", "--reset", "--json"], &[]));
     assert_eq!(reset["removed"], true);
     assert!(!file.exists());
-    let _ = std::fs::remove_dir_all(&d);
 }
 
 #[test]
@@ -137,7 +134,6 @@ fn quick_profile_within_budget_and_invalid_files_are_measured_again() {
         let shown = json_of(&theta(&file, &["tune", "--show", "--json"], &[]));
         assert_eq!(shown["state"], "valid", "{what}");
     }
-    let _ = std::fs::remove_dir_all(&d);
 }
 
 #[test]
@@ -155,5 +151,4 @@ fn a_held_lock_waits_then_uses_the_defaults() {
     assert!(t.elapsed().as_secs() >= 55, "waited for the other process");
     assert!(String::from_utf8_lossy(&out.stderr).contains("built-in defaults"));
     assert!(!file.exists());
-    let _ = std::fs::remove_dir_all(&d);
 }

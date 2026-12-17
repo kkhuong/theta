@@ -328,8 +328,7 @@ mod tests {
 
     #[test]
     fn a_ranges_library_on_disk() {
-        let dir = std::env::temp_dir().join(format!("pie_library_edit_{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = theta_runtime::tempdir::TempDir::new("library-edit");
         let file = dir.join("custom.json").to_string_lossy().into_owned();
         let call = |extra: Value| -> Result<Output, String> {
             let mut a = json!({"file": file, "kind": "ranges"});
@@ -358,13 +357,11 @@ mod tests {
         assert!(cut.json["clipboard"].as_str().unwrap().contains("Copied Range"));
         assert_eq!(cut.json["tree"]["folders"].as_array().unwrap().len(), 1);
         assert!(call(json!({"action": "rename", "selected": "7", "name": "x"})).is_err());
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
     fn several_structures_are_exported_under_a_name() {
-        let dir = std::env::temp_dir().join(format!("pie_library_edit_structures_{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = theta_runtime::tempdir::TempDir::new("library-edit-structures");
         let file = dir.join("custom.json").to_string_lossy().into_owned();
         let call = |mut args: Value| {
             args["file"] = json!(file);
@@ -387,6 +384,5 @@ mod tests {
         let written: Value = serde_json::from_str(&std::fs::read_to_string(&out).unwrap()).unwrap();
         assert_eq!(written["name"], "Picked");
         assert_eq!(written["structures"].as_array().unwrap().len(), 2);
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

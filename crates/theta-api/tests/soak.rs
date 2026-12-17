@@ -24,6 +24,7 @@
 //! (default 32) so that the run spills idle solves to disk and reads them back; the summary lists every
 //! registry of the resource manager (entries, resident bytes, dropped / expired / spilled).
 
+use theta_runtime::tempdir::TempDir;
 use std::io::Write;
 use std::time::Instant;
 
@@ -94,9 +95,7 @@ fn soak_memory_growth() {
     let rounds: usize = std::env::var("SOAK_ROUNDS").ok().and_then(|s| s.parse().ok()).unwrap_or(300);
     let out_dir = std::path::PathBuf::from(std::env::var("SOAK_OUT").unwrap_or_else(|_| std::env::temp_dir().join("theta_soak").display().to_string()));
     std::fs::create_dir_all(&out_dir).unwrap();
-    let base = std::env::temp_dir().join(format!("theta_soak_{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&base);
-    std::fs::create_dir_all(&base).unwrap();
+    let base = TempDir::new("soak");
     std::env::set_var("THETA_THREADS", "4");
     std::env::set_var("THETA_CACHE", "off");
     std::env::set_var("THETA_TUNE", "off");
@@ -210,7 +209,6 @@ fn soak_memory_growth() {
     );
     std::fs::write(out_dir.join("soak_summary.txt"), &summary).unwrap();
     eprintln!("{summary}");
-    let _ = std::fs::remove_dir_all(&base);
     if let Some(max) = std::env::var("SOAK_MAX_GROWTH_MB").ok().and_then(|s| s.parse::<f64>().ok()) {
         assert!(after_held <= max, "memory {after_held:.1} MB above the reference after closing (held, limit {max} MB)");
     }

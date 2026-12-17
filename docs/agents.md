@@ -346,7 +346,11 @@ reads are checked in every test run; `Cargo.toml`) builds much faster and gives 
 goldens and benchmark fingerprints (checked in phase 1); timings use `--release`. The whole suite under cargo-nextest (each test in its own
 process, `.config/nextest.toml`): `cargo nextest run --profile fast-test --cargo-profile fast-test --workspace
 --no-fail-fast` (`--profile` is nextest's profile, `--cargo-profile` the build profile), then `cargo test --profile
-fast-test --doc --workspace` for the doctests. A case is a
+fast-test --doc --workspace` for the doctests. **Temporary folders in tests** (refactor phase 6): every test makes
+its folder or file with `theta_runtime::tempdir::TempDir::new("tag")` (`$TMPDIR/theta-test-<tag>-<pid>-<n>`),
+which removes it with its contents when it is dropped, also when the test panics; never a hand-made
+`std::env::temp_dir().join(...)` (a failed test left those behind: 33 GB by 2026-12-17). `scripts/integrate.sh`
+still prunes old `theta-test-*` folders as a backstop (a test killed by a timeout does not unwind). A case is a
 list of operation calls in one process (handles and sessions carry over; see the header of
 `tests/golden_api.rs` for the case format). Normalisation masks only what varies by nature: wall-clock times,
 memory readings of the machine, random session ids, temporary paths, hand numbers and dates Play takes from

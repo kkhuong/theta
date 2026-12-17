@@ -39,6 +39,7 @@
 //! the same on every machine), THETA_CACHE=off, THETA_TUNE=off, THETA_REPORT_QUEUE=off, and
 //! THETA_PLAY_DIR / THETA_MODELS_DIR / THETA_TUNING_FILE in a temporary directory.
 
+use theta_runtime::tempdir::TempDir;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -307,10 +308,8 @@ fn strings(v: Option<&Value>) -> Vec<String> {
 }
 
 fn run_case(name: &str, case: &Value) -> (Value, Vec<String>) {
-    let tmp = std::env::temp_dir().join(format!("theta_golden_api_{}_{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&tmp);
-    std::fs::create_dir_all(&tmp).unwrap();
-    let tmp = tmp.canonicalize().unwrap();
+    let guard = TempDir::new(&format!("golden-api-{name}"));
+    let tmp = guard.canonicalize().unwrap();
     let home = std::env::var("HOME").unwrap_or_default();
     let mut paths = vec![
         (tmp.display().to_string(), "{TMP}".to_string()),
@@ -429,7 +428,6 @@ fn run_case(name: &str, case: &Value) -> (Value, Vec<String>) {
         }
         mask.extend(strings(step.get("mask_after")));
     }
-    let _ = std::fs::remove_dir_all(&tmp);
     (json!({"case": name, "about": case.get("about").cloned().unwrap_or(Value::Null), "steps": out}), used)
 }
 
@@ -465,14 +463,15 @@ fn first_diff(a: &Value, b: &Value, p: &str) -> Option<String> {
 }
 
 /// The temporary folder of the settings files (play sessions, models, tuning) of this run.
+static ENV_DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
 fn env_dir() -> PathBuf {
-    std::env::temp_dir().join(format!("theta_golden_api_env_{}", std::process::id()))
+    ENV_DIR.get().expect("setup_env ran first").clone()
 }
 
-fn setup_env() -> PathBuf {
-    let base = env_dir();
-    let _ = std::fs::remove_dir_all(&base);
-    std::fs::create_dir_all(&base).unwrap();
+fn setup_env() -> TempDir {
+    let base = TempDir::new("golden-api-env");
+    ENV_DIR.set(base.to_path_buf()).expect("setup_env runs once");
     std::env::set_var("THETA_THREADS", "4");
     std::env::set_var("THETA_CACHE", "off");
     std::env::set_var("THETA_TUNE", "off");
@@ -492,7 +491,7 @@ fn setup_env() -> PathBuf {
 
 #[test]
 fn api_golden() {
-    let base = setup_env();
+    let _base = setup_env();
     let update = std::env::var_os("GOLDEN_UPDATE").is_some_and(|v| v == "1");
     let filter = std::env::var("GOLDEN_FILTER").ok();
     let cases_dir = golden_dir().join("cases");
@@ -549,6 +548,5 @@ fn api_golden() {
             theta_api::operations().iter().map(|o| o.name).filter(|n| !covered.contains(*n)).collect();
         assert!(missing.is_empty(), "operations without a golden case: {missing:?}");
     }
-    let _ = std::fs::remove_dir_all(&base);
     assert!(bad.is_empty(), "{} golden case(s) differ:\n{}", bad.len(), bad.join("\n"));
 }

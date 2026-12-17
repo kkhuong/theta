@@ -43,12 +43,12 @@ pub fn read(path: &str) -> Result<Vec<u32>, String> {
 mod tests {
     #[test]
     fn round_trip() {
-        let path = std::env::temp_dir().join(format!("theta-data-test-{}.npy", std::process::id()));
-        let path = path.to_str().unwrap();
+        let td = theta_runtime::tempdir::TempDir::new("npy");
+        let path = td.file("t.npy");
+        let path = path.as_str();
         let values: Vec<u32> = (0..14365 * 3).map(|i| i * 7919).collect();
         super::write(path, &values, 3).unwrap();
         assert_eq!(super::read(path).unwrap(), values);
         assert_eq!(std::fs::metadata(path).unwrap().len() % 4, 0);
-        std::fs::remove_file(path).unwrap();
     }
 }

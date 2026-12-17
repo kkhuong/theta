@@ -13,3 +13,6 @@ path = "src/main.rs"
 theta-preflop = { path = "../theta-preflop" }
 brotli-decompressor = "6"
 zstd = "0.12"
+
+[dev-dependencies]
+theta-runtime = { path = "../theta-runtime" }

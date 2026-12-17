@@ -2,6 +2,7 @@
 //! strategies and values identical (f32 and 16-bit storage, isomorphic turn, locks), strategy16
 //! within its quantization, and a loaded game solves on.
 
+use theta_runtime::tempdir::TempDir;
 use serde_json::{json, Value};
 use theta_postflop::multiway::save::{file_kind, Index};
 use theta_api::postflop::multiway::solve;
@@ -10,10 +11,8 @@ const R1: &str = "KK,QQ,77,AK,AQ,KQ,QJs,JTs,65s,A5s,K7s,T9s";
 const R2: &str = "AA,KK,44,AK,KQ,KJ,QT,98s,87s,A2s,Q7s";
 const R3: &str = "QQ,TT,22,AQ,KJ,QJ,JT,76s,54s,A4s,K4s,AJo";
 
-fn temp(name: &str) -> String {
-    let dir = std::env::temp_dir().join(format!("theta-multiway-save-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    dir.join(name).to_string_lossy().into_owned()
+fn temp(dir: &TempDir, name: &str) -> String {
+    dir.file(name)
 }
 
 fn river(extra: Value) -> Value {
@@ -44,7 +43,8 @@ fn reload(path: &str) -> Value {
 }
 
 fn round_trip(extra: Value, name: &str) {
-    let path = temp(name);
+    let dir = TempDir::new("multiway-save");
+    let path = temp(&dir, name);
     let mut args = river(extra);
     args["save"] = json!(path);
     let solved = solve(args).unwrap();
@@ -72,7 +72,8 @@ fn locked_river_reloads_identically() {
 
 #[test]
 fn isomorphic_turn_reloads_identically_and_solves_on() {
-    let path = temp("turn.theta");
+    let dir = TempDir::new("multiway-save");
+    let path = temp(&dir, "turn.theta");
     let args = json!({
         "board": "Ks 8d 4c 7h", "pot": 30,
         "players": [{"name": "A", "stack": 60, "range": "AA,KK,88,AK,KQ,T9s,65s"}, {"name": "B", "stack": 60, "range": "QQ,77,AK,KJ,98s,A5s"}, {"name": "C", "stack": 60, "range": "JJ,44,AQ,KT,87s"}],
@@ -96,7 +97,8 @@ fn isomorphic_turn_reloads_identically_and_solves_on() {
 
 #[test]
 fn strategy16_is_close() {
-    let path = temp("s16.theta");
+    let dir = TempDir::new("multiway-save");
+    let path = temp(&dir, "s16.theta");
     let mut args = river(json!({"compress": false, "save_precision": "strategy16"}));
     args["save"] = json!(path);
     let solved = solve(args).unwrap();
@@ -113,7 +115,8 @@ fn strategy16_is_close() {
 
 #[test]
 fn a_file_of_other_settings_is_refused() {
-    let path = temp("other.theta");
+    let dir = TempDir::new("multiway-save");
+    let path = temp(&dir, "other.theta");
     let mut args = river(json!({"compress": false}));
     args["save"] = json!(path);
     solve(args).unwrap();

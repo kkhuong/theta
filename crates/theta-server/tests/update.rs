@@ -8,7 +8,7 @@ use theta_update::{seal, Fetched, Release, Updater};
 use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -46,14 +46,6 @@ fn sh(dir: &Path, args: &[&str]) -> String {
     String::from_utf8_lossy(&output.stdout).trim().to_string()
 }
 
-struct Temp(PathBuf);
-
-impl Drop for Temp {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
-
 /// Waits until `GET /api/update` is no longer "updating"; returns what it says then, and the steps seen.
 fn settled(addr: SocketAddr) -> (Value, Vec<String>) {
     let started = Instant::now();
@@ -75,16 +67,14 @@ fn settled(addr: SocketAddr) -> (Value, Vec<String>) {
 
 #[test]
 fn the_update_endpoints() {
-    let dir = std::env::temp_dir().join(format!("theta-server-update-test-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let temp = Temp(dir.canonicalize().unwrap());
-    let (github, author, install) = (temp.0.join("github.git"), temp.0.join("author"), temp.0.join("install"));
+    let guard = theta_runtime::tempdir::TempDir::new("server-update");
+    let root = guard.canonicalize().unwrap();
+    let (github, author, install) = (root.join("github.git"), root.join("author"), root.join("install"));
     let text = |path: &Path| path.to_str().unwrap().to_string();
 
     // "GitHub", the author's copy with version 1 released, and an install of it.
-    sh(&temp.0, &["init", "--quiet", "--bare", "--initial-branch=main", &text(&github)]);
-    sh(&temp.0, &["clone", "--quiet", &text(&github), &text(&author)]);
+    sh(&root, &["init", "--quiet", "--bare", "--initial-branch=main", &text(&github)]);
+    sh(&root, &["clone", "--quiet", &text(&github), &text(&author)]);
     for (name, value) in [("user.email", "test@example.com"), ("user.name", "Test"), ("commit.gpgsign", "false")] {
         sh(&author, &["config", name, value]);
     }
@@ -97,7 +87,7 @@ fn the_update_endpoints() {
         *online.lock().unwrap() = Some(seal(&Release { version, at: "2026-11-14T15:00:00Z".into(), title: title.into() }, KEY).unwrap());
     };
     release(1, "First version");
-    sh(&temp.0, &["clone", "--quiet", &text(&github), &text(&install)]);
+    sh(&root, &["clone", "--quiet", &text(&github), &text(&install)]);
 
     // The program "running" was built from version 1; its build is a closure that can be made to fail.
     let build_fails: Arc<Mutex<Option<String>>> = Arc::default();

@@ -2,6 +2,7 @@
 //! `convert`) and a postflop spot saved as `.theta` (`postflop_save`) load back exactly; a `.cfr`
 //! loads back with the solved strategies (within its 16-bit precision).
 
+use theta_runtime::tempdir::TempDir;
 use serde_json::{json, Value};
 
 fn call(op: &str, args: Value) -> Value {
@@ -12,10 +13,8 @@ fn f(v: &Value) -> f64 {
     v.as_f64().unwrap_or_else(|| panic!("not a number: {v}"))
 }
 
-fn dir(name: &str) -> std::path::PathBuf {
-    let d = std::env::temp_dir().join(format!("theta-native-api-{name}-{}", std::process::id()));
-    std::fs::create_dir_all(&d).unwrap();
-    d
+fn dir(name: &str) -> TempDir {
+    TempDir::new(&format!("native-api-{name}"))
 }
 
 #[test]
@@ -47,7 +46,6 @@ fn monte_carlo_hand_as_theta() {
     assert!(theta_save::native::is_theta_file(&own));
     let more = call("load", json!({"path": own.to_string_lossy(), "iterations": 500, "threads": 1}));
     assert!(more["nodes"].as_array().is_some_and(|n| !n.is_empty()));
-    let _ = std::fs::remove_dir_all(&d);
 }
 
 fn turn() -> Value {
@@ -102,7 +100,6 @@ fn postflop_spot_as_theta_and_cfr() {
     for h in ["nat-solved", "nat-loaded", "nat-small", "nat-cfr"] {
         call("postflop_close", json!({"handle": h}));
     }
-    let _ = std::fs::remove_dir_all(&d);
 }
 
 /// A multiway game saved by postflop_solve_multiway (with bunching and a cash preset, which only

@@ -14,6 +14,7 @@ theta-preflop re-exports the modules under their old paths (`theta_preflop::tuni
 | `registry` | The resource manager: every in-memory registry of a long-running process with its limits (below) |
 | `compat` | HRC mode (`THETA_COMPAT=hrc`): reproduce HRC's behaviour exactly |
 | `jmath` | `exp`, `ln`, `pow` with Java's exact results (the same bits on every platform) |
+| `tempdir` | `TempDir`: a temporary folder `$TMPDIR/theta-test-<tag>-<pid>-<n>` removed with its contents on drop, also when a test panics (refactor phase 6: every test's temporary folder) |
 | `cache` | theta's cache directory (solve cache, table cache, `realize/` for equity realization's tables, `spill/` for open solves moved out of memory); `realize_dir` moves the tables of the older `~/.cache/theta/realize` there once |
 
 ## The resource manager (`registry`)

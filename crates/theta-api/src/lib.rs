@@ -792,7 +792,8 @@ mod tests {
     /// A postflop calculation: from the flop, with ranges, saved and loaded again.
     #[test]
     fn nash_subtree() {
-        let file = std::env::temp_dir().join(format!("pie_api_subtree_{}.hrcz", std::process::id()));
+        let td = theta_runtime::tempdir::TempDir::new("api-subtree");
+        let file = td.join("subtree.hrcz");
         let arguments = json!({
             "stacks": [3000, 3000], "big_blind": 100, "small_blind": 50,
             "engine": "monte_carlo", "threads": 1, "iterations": 3000, "rng_state": [9, 8, 7, 6],
@@ -835,7 +836,6 @@ mod tests {
         }
         let more = call("load", &json!({"path": file.to_str().unwrap(), "iterations": 500, "threads": 1})).unwrap();
         assert_eq!(more.json["iterations"], 500);
-        let _ = std::fs::remove_file(&file);
 
         // What cannot be solved is refused with a reason.
         let refuse = |change: &dyn Fn(&mut Value), expect: &str| {
@@ -884,7 +884,8 @@ mod tests {
         assert_eq!(none.json, json!({"hands": [], "rejected": [], "unrecognized": 0}));
 
         // The same from a file, for histories larger than a request may be; Latin-1 bytes are read.
-        let file = std::env::temp_dir().join(format!("theta-api-import-{}.txt", std::process::id()));
+        let td = theta_runtime::tempdir::TempDir::new("api-import");
+        let file = td.join("import.txt");
         let mut bytes = text.replace("bravo", "br\u{e4}vo").chars().map(|c| c as u8).collect::<Vec<u8>>();
         bytes.extend_from_slice(b"\n");
         std::fs::write(&file, &bytes).unwrap();

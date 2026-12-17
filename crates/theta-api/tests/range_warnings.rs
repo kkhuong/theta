@@ -1,6 +1,7 @@
 //! What the range parser ignored comes back as `range_warnings` with every operation that
 //! reads a range (`theta_api::call` gathers them from `theta_preflop::range_warn`).
 
+use theta_runtime::tempdir::TempDir;
 use serde_json::{json, Value};
 
 fn warned(out: &Value) -> Vec<(String, String)> {
@@ -43,8 +44,7 @@ fn operations_return_range_warnings() {
     assert_eq!(ranges, ["22+, J", "AA, AA", "KQx"]);
 
     // A saved range that is added.
-    let dir = std::env::temp_dir().join(format!("pie-range-warnings-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = TempDir::new("range-warnings");
     let file = dir.join("ranges.json");
     let out = theta_api::call(
         "saved_ranges",
@@ -52,5 +52,4 @@ fn operations_return_range_warnings() {
     )
     .unwrap();
     assert!(warned(&out.json).iter().any(|(_, m)| m.contains("AKs:2")));
-    let _ = std::fs::remove_dir_all(&dir);
 }

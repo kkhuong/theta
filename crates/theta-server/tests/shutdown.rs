@@ -5,7 +5,6 @@
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{SocketAddr, TcpStream};
-use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -26,21 +25,18 @@ fn send(addr: SocketAddr, method: &str, path: &str, body: &Value) -> (u16, Value
 struct Server {
     child: Child,
     addr: SocketAddr,
-    dir: PathBuf,
+    dir: theta_runtime::tempdir::TempDir,
 }
 
 impl Drop for Server {
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
-        let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
 
 fn start(name: &str) -> Server {
-    let dir = std::env::temp_dir().join(format!("pie-shutdown-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = theta_runtime::tempdir::TempDir::new(&format!("shutdown-{name}"));
     let mut child = Command::new(env!("CARGO_BIN_EXE_theta-server"))
         .args(["http", "--addr", "127.0.0.1:0", "--workspace", dir.to_str().unwrap()])
         .env("THETA_NO_UPDATE_CHECK", "1")
@@ -145,9 +141,7 @@ fn a_running_hand_is_written_too() {
 #[test]
 fn the_restart_after_an_update_writes_first() {
     use theta_api::live;
-    let dir = std::env::temp_dir().join(format!("pie-shutdown-reexec-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = theta_runtime::tempdir::TempDir::new("shutdown-reexec");
     let work = dir.join("work.hrcz").to_str().unwrap().to_string();
     let id = live::create(&json!({"stacks": [1500, 1200], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo",
                                   "iterations": 0, "work": work, "autosave_seconds": 300}))
@@ -162,5 +156,4 @@ fn the_restart_after_an_update_writes_first() {
     assert_eq!(live::status(&id).unwrap()["dirty"], false);
     // The restart did not happen: runs are taken again.
     live::run(&id, &run, true).unwrap();
-    let _ = std::fs::remove_dir_all(&dir);
 }

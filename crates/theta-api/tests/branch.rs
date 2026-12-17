@@ -3,6 +3,7 @@
 //! new branches, and the convergence indicator. HRC's side of the fixtures
 //! comes from `re/harness` (see `compare_branch.py`).
 
+use theta_runtime::tempdir::TempDir;
 use serde_json::{json, Value};
 
 fn fixture(name: &str) -> String {
@@ -74,8 +75,7 @@ fn viewer_save() {
 /// `theta-preflop/tests/mc_fixtures.rs`.)
 #[test]
 fn branch_options() {
-    let dir = std::env::temp_dir().join(format!("pie-branch-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = TempDir::new("branch");
     let viewer = dir.join("hand.hrcv");
     let hand = json!({
         "stacks": [2000, 2000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 1,
@@ -131,7 +131,6 @@ fn branch_options() {
     assert_eq!(out.json["iterations"], 3000);
     assert!(with(json!({"iterations": 10, "target_ci": 0.0})).is_err());
     assert!(with(json!({"engine": "enumerated", "target_ci": 5.0})).is_err());
-    std::fs::remove_dir_all(&dir).ok();
 }
 
 /// A viewer save keeps the records of its first street, so `load` shows there what it shows of
@@ -139,8 +138,7 @@ fn branch_options() {
 /// (That this is what HRC's viewer shows is checked by `re/harness/compare_viewer.py`.)
 #[test]
 fn viewer_save_views() {
-    let dir = std::env::temp_dir().join(format!("pie-viewer-views-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = TempDir::new("viewer-views");
     let (whole, viewer) = (dir.join("hand.hrcz"), dir.join("hand.hrcv"));
     let (whole, viewer) = (whole.to_str().unwrap(), viewer.to_str().unwrap());
     let hand = json!({
@@ -179,5 +177,4 @@ fn viewer_save_views() {
     // Read-only, as HRC's viewer.
     let steps = json!({"path": viewer, "steps": [{"reset": "sums"}]});
     assert!(theta_api::call("load", &steps).unwrap_err().contains("viewer save"));
-    std::fs::remove_dir_all(&dir).ok();
 }
