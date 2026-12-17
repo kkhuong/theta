@@ -101,6 +101,62 @@ they vectorise); the classes' combo shares and strengths computed once instead o
 text (every EV, strategy and realization table); tests `batched_rows_predict_the_same_bits` (300 spots' rows,
 batched vs one row) and the leaf-net tests. Load average 15-21 during these runs.
 
+## 4. A leaf net for ICM spots (#224; README to-do "a value net for ICM spots")
+
+**GTOpen** (#224) lets its chip-trained Leafnet price tournament games: the net's correction to a hand's share of
+the pot, in chips, goes through GTOpen's ICM conversion with its stack-off rule (0.4); on 24 pots (8 flops each) the
+whole-range error fell from 2.7 to 1.5 % of the pot against exact ICM flop solves.
+
+**theta before**: `postflop: leafnet` already ran under ICM, applying the chip net's share of the pot as a share of
+the pot's prize-money swing (`mc::realization`), i.e. as if ICM changed nothing after the flop.
+
+**theta now** (re-implemented in theta's design, not copied: GTOpen keeps a chip net and corrects it; theta trains a
+net on ICM solves): the **ICM leaf net**, opt-in `postflop: {"type": "leafnet", "icm": true}` with plain ICM payouts
+(refused otherwise). Design in docs/reference/leafnet.md, "The ICM net":
+- target: per player and class, postflop minus check-down prize money over what the pot is worth to that player,
+  from exact ICM flop solves (`theta_postflop::realize::solve_flop_evs_icm`, `Game::set_icm` on both trees);
+- inputs: the chip net's 31 plus two ICM features (`leafnet::icm_features`: for each player, the log of what winning
+  the stacks behind adds over what losing them costs; 0 in chips);
+- pipeline: `leafnet_data` with `LEAFNET_ICM=1` (final tables, bubbles, satellites, winner-take-all; 3-9 players;
+  covers up to 3x; others' stacks around 8-60bb), `leafnet_train` (trains the 33-input net when ICM lines are present,
+  chip spots alongside with features 0; reports held-out ICM spots against the chip net), `leafnet_icm_eval`
+  (accuracy against exact ICM solves on 8 flops per spot), all in `crates/theta-api/examples/` and
+  `crates/theta-preflop/examples/`;
+- in a solve: each end's features from its stacks and payouts (`realize::end_icm_features`), the net's shares put
+  into the Monte Carlo solver's units (`s_i / s_0`); shipped as `crates/theta-preflop/data/leafnet_icm.tdat` (83 KB);
+- golden case `nash_leafnet_icm` (3-handed ICM, general tree, BB ante 1bb posted first; and the refusal under chip EV);
+  the operation schemas gain the `icm` property (CLI golden `ops_json`, docs/operations.md re-recorded for that
+  addition only).
+
+**Small first model**: 100 ICM spots (`leafnet_icm/data_icm.jsonl`: 42 bubble, 31 final table, 20 satellite, 7
+winner-take-all; one flop each, 2 % pot / 60 iterations) plus the chip net's 204 spots; 5 nets x 48 hidden, 40 epochs
+(`leafnet_train` reports: held-out single-flop ICM rows, RMS share of the pot: **ICM net 0.202, chip net 0.249,
+check-down 0.264**; 10 held-out ICM spots).
+
+**Accuracy against exact ICM solves** (`leafnet_icm/truth_icm.jsonl`, `leafnet_icm_eval TRUTH 9 8 leafnet_icm.tdat`:
+9 test spots drawn as the training data but from other spot numbers (9,000,000 on), each solved with ICM on 8 flops;
+% of the pot's prize-money swing; per spot and player):
+
+| | check-down (0) | chip net (theta's values under ICM before) | **ICM net** |
+|---|---|---|---|
+| whole range, RMS over spots and players | 16.2 | 16.6 | **5.9** |
+| single class, mean absolute | 15.4 | 14.6 | **6.2** |
+| bubble (8 spot-players), whole range RMS | 13.5 | 14.7 | 7.7 |
+| final table (2) | 11.6 | 11.9 | 3.4 |
+| satellite (6) | 22.3 | 22.0 | 4.5 |
+| winner-take-all (2) | 1.7 | 1.1 | 0.2 |
+
+Under ICM both players lose value by playing the flop out rather than checking it down (risk costs prize money), most
+in satellites; the chip net does not see that and is no better than the check-down there. The test set is small (9
+spots; GTOpen used 24); the numbers are a first check, not a final validation, and the net is opt-in and
+experimental. The preflop effect against reference charts is not measured yet.
+
+**A full training run**: one ICM training spot took 37 s on average (median 31 s) on 4 threads of the loaded machine,
+about 2.3 thread-minutes; on the whole machine (11 threads, ~3 workers) about 80 spots an hour, so 5,000 spots ~ 2.6
+days and 20,000 (GTOpen-sized pools are larger still) ~ 10 days; training itself is quick (40 s for 280 spots on 3
+threads; ~15 min for 5,000). A test spot (8 exact ICM flops) took 6.8 minutes on 3 threads, so 24 test spots ~ 3 h.
+Started here: 100 training spots (about 1 h) and 9 test spots (while the other items ran).
+
 ## 6. GPU runtime layer for Linux and Windows: CUDA and HIP (#220)
 
 **GTOpen** (#220, a contributor's PR, closed without merging): `gpu_rt`, one runtime over CUDA (`cudarc`) and AMD HIP
@@ -132,3 +188,40 @@ theta's style. The PR is also unmerged contributor code, a weaker footing for co
   is found and skips here; `THETA_GPU_TEST=1` turns the skip into a failure for a GPU machine.
 
 Not done: the DCFR kernels on this layer (the next step, on a machine with such a GPU, shipping only where faster).
+
+## 7. Learning on a rotating share of the multiway samples: does not apply (#230, open PR)
+
+**GTOpen** prices pots of three or more players on 1,024 fixed sample deals held on the GPU; the PR (a test switch,
+not used by its app) lets a learning pass price them on a rotating window of those deals (whole batches, a different
+window per seat and round, every accuracy check still on all 1,024), measured 3.7x cheaper rounds at the same distance
+from a long reference solve.
+
+**theta**: no experiment, because theta's preflop learners have no fixed sample set to rotate:
+- the enumerated engine prices heads-up and three-way pots from exact class tables (HRC's two-way equities and the
+  3-way table `3wh.tdat`, `crates/theta-preflop/src/preflop3.rs`), so a learning pass reads exact values, at no
+  sampling cost that a window could cut;
+- the Monte Carlo engine draws fresh deals every iteration (outcome sampling): each update already sees a new random
+  deal, which is the rotation's point taken to its limit, and its accuracy is controlled by the number of deals;
+- theta has no preflop GPU learner (Metal is postflop only), which is where the PR's cost and its graph-preserving
+  table swap live.
+If theta ever prices multiway pots on a fixed sample set (a GPU preflop path), the idea and the PR's measurement are
+the place to start.
+
+## 8. A solve's progress freezing just after it starts: theta does not have the bug (#218, open PR)
+
+**GTOpen**: its pages polled one global `/status` with `setInterval` and no guard; a reply sent before a new solve
+started could arrive after it and, describing the old session, stop the new run's poller (progress frozen, or "done"
+at once). The fix: a generation per poller, a `setTimeout` chain with one read in flight.
+
+**theta** (`crates/theta-server/web/app/js`), checked:
+- every long calculation is a server job or a live session with its **own id** (`runJob` in `ui.js`, `waitIdle` /
+  `liveRun` in `solve.js` and `handkit.js`), so a reply can only describe the run it was asked about;
+- every poller is a sequential loop (`await status; await sleep`), never `setInterval`: at most one read in flight,
+  so replies cannot arrive out of order;
+- a live session is marked running **before** the request that starts it returns (`live::apply` sets
+  `State::Running` under the session's lock; `create` starts in `Building`), so no read sent after the start can
+  see the idle state from before;
+- the two `setInterval` timers left are not run pollers: the memory label (`main.js`, display only) and the flop
+  report queue (`report.js`, guarded by a `busy` flag; a late reply shows the queue one second stale and the next
+  tick corrects it; it never stops a run's polling).
+No change.

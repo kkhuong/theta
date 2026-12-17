@@ -74,3 +74,33 @@ positions).
 See `results/leafnet_2026-12-14/README.md` for the numbers of the shipped file: held-out error, error and bias against
 the 44-flop exact truth of the referee spot (8-max 20bb, CO opens, BB calls, Octopi's ranges), and the 20bb 8-max
 comparison with Octopi (`results/realize2_2026-12-14` method: bucket model 1.43 points per action, realization 2.66).
+
+## The ICM net
+
+Under tournament payouts a chip value does not price a flop: risk costs prize money, so both players lose by betting
+into each other compared with checking down, and the short or covered stack more. The chip net's values, taken as
+shares of the pot's prize-money swing (what theta does under ICM without this option), miss that. The ICM net
+(`postflop: {"type": "leafnet", "icm": true}` with `equity: {"model": "icm"}`, no bounties; experimental) learns it
+(after GTOpen PR #224's goal, re-implemented: GTOpen corrects the chip share through its ICM conversion with a
+stack-off rule; theta trains on ICM solves directly):
+
+- **Target**: per player and class, postflop minus check-down value in prize money divided by what the pot is worth to
+  that player (its ICM value if it wins the pot minus if it loses it), from exact flop solves with ICM payoffs
+  (`theta_postflop::realize::solve_flop_evs_icm`: `Game::set_icm` on the bet tree and the check-down tree).
+- **Inputs**: the chip net's 31 plus two ICM features, `realize::leafnet::icm_features`: for each player (own,
+  other) `ln((V(win pot + E) - V(win pot)) / (V(lose pot) - V(lose pot + E)))`, with `V` the player's ICM value and `E`
+  the effective stack behind: what winning the stacks behind adds over what losing them costs. 0 in a chip game and
+  winner-take-all, negative where ICM makes losing hurt more.
+- **Data**: `leafnet_data` with `LEAFNET_ICM=1`: the chip generator's spots (same ranges, SPR and flop for the same
+  spot number) under a tournament around the pot: 3-9 players left; a final table (all paid, top-heavy), its bubble
+  (one fewer paid), a satellite (equal seats) or winner-take-all; one player covering the other by up to 3x; the
+  others' stacks log-normal around an average of 8-60 big blinds. The line gains `icm` (features, kind, stacks,
+  payouts). The trainer trains the ICM net (33 inputs) whenever its data has such lines, the chip spots alongside
+  with features 0, and reports the held-out ICM spots' error against the chip net and the check-down.
+- **In a solve**: each heads-up end's features come from the stacks at the end and the payouts
+  (`realize::end_icm_features`); the net's shares are put into the units the Monte Carlo solver applies (it scales
+  every player of an end by the first player's swing, so player `i`'s values are scaled by `s_i / s_0`).
+- **Shipped model** (`data/leafnet_icm.tdat`): 100 ICM spots plus the chip net's 204, 5 nets x 48 hidden.
+- **Accuracy** (`examples/leafnet_icm_eval.rs`: 9 test spots solved exactly with ICM on 8 flops each): whole-range
+  error 5.9 % of the pot's prize-money swing (RMS) against 16.6 % for the chip net and 16.2 % for the check-down;
+  single class 6.2 vs 14.6 %. A first check on few spots: `results/gtopen2_2026-12-16/README.md`, section 4.

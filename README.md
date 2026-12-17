@@ -136,7 +136,8 @@ Not scheduled yet:
   - A batch runner for many solves.
   - LBR (local best response) strength tests of Play vs theta and the preflop solvers.
   - Multiway abstraction.
-  - A value net for ICM spots.
+  - A value net for ICM spots: a first ICM leaf net exists (`postflop: leafnet` with `icm: true`, experimental, 100
+    training spots); it needs more data and a preflop check against reference charts.
   - Safe re-solving on the turn in Play vs theta.
   - Raise `min_n` for VAULT player models if small cells prove noisy.
   - More hand data: bought tournament hand histories (leaning Poker Pro Hands) and the free PHH dataset, for player

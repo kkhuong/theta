@@ -830,6 +830,9 @@ enum PostflopArgs {
         cache_dir: Option<String>,
         #[serde(default)]
         average: bool,
+        /// Under ICM payouts: the ICM leaf net (theta-preflop `realize::leafnet::shipped_icm`).
+        #[serde(default)]
+        icm: bool,
     },
     Basic {
         #[serde(default, deserialize_with = "not_null")]
@@ -937,14 +940,15 @@ impl PostflopArgs {
                         smooth: *smooth,
                         average: *average,
                         leafnet: false,
+                        leafnet_icm: false,
                     },
                     rounds: *rounds,
                     round_iterations: *round_iterations,
                     cache_dir: cache_dir.clone(),
                 })
             }
-            PostflopArgs::Leafnet { rounds, round_iterations, cache_dir, average } => Some(realize::RealizeOptions {
-                settings: theta_preflop::realize::Settings { leafnet: true, average: *average, ..Default::default() },
+            PostflopArgs::Leafnet { rounds, round_iterations, cache_dir, average, icm } => Some(realize::RealizeOptions {
+                settings: theta_preflop::realize::Settings { leafnet: true, leafnet_icm: *icm, average: *average, ..Default::default() },
                 rounds: *rounds,
                 round_iterations: *round_iterations,
                 cache_dir: cache_dir.clone(),
@@ -3213,6 +3217,9 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
     let realization = a.postflop.realization();
     if realization.is_some() && a.engine != EngineArg::MonteCarlo {
         return Err("the realization postflop model needs the monte_carlo engine".into());
+    }
+    if realization.as_ref().is_some_and(|r| r.settings.leafnet_icm) && !matches!(model, EquityModel::Icm { bounty: None, .. }) {
+        return Err("the ICM leaf net (postflop leafnet icm: true) needs ICM payouts without bounties (equity model icm)".into());
     }
     let script = a.tree.script_rules()?;
     let (rules, postflop) = match &script {

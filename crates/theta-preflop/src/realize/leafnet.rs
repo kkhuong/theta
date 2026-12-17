@@ -26,6 +26,35 @@ pub const KIND_LEAFNET: u16 = 3;
 /// Inputs per row.
 pub const INPUTS: usize = 31;
 
+/// Inputs per row of the ICM net: [`INPUTS`] and the two players' [`icm_features`].
+pub const INPUTS_ICM: usize = INPUTS + 2;
+
+/// How tournament payouts bend a heads-up flop's risks, per player (out of position first):
+/// `ln((V(win pot + E) - V(win pot)) / (V(lose pot) - V(lose pot + E)))`, with `V` the player's
+/// ICM value, `E` the effective stack behind: what winning the stacks behind adds over what
+/// losing them costs, in log. 0 in a chip game (and with one payout); negative where losing
+/// hurts more than winning helps (the risk premium of ICM). `behind` and `others` in chips or
+/// big blinds, `payouts` in prize units.
+pub fn icm_features(pot: f64, behind: [f64; 2], others: &[f64], payouts: &[f64]) -> [f64; 2] {
+    let eff = behind[0].min(behind[1]);
+    let value = |p: usize, winner: usize, extra: f64| {
+        let mut stacks = vec![behind[0], behind[1]];
+        stacks[winner] += pot + extra;
+        stacks[1 - winner] -= extra;
+        stacks.extend_from_slice(others);
+        crate::equity::icm_with_busted(&stacks, payouts)[p]
+    };
+    [0, 1].map(|p| {
+        let gain = value(p, p, eff) - value(p, p, 0.0);
+        let loss = value(p, 1 - p, 0.0) - value(p, 1 - p, eff);
+        if eff <= 0.0 || gain <= 0.0 || loss <= 0.0 {
+            0.0
+        } else {
+            (gain / loss).ln().clamp(-5.0, 5.0)
+        }
+    })
+}
+
 /// One MLP: layer sizes and, per layer, the weights (out x in, row-major) then the biases.
 #[derive(Clone, Debug)]
 pub struct Mlp {
@@ -200,7 +229,37 @@ pub fn rows(own: &[f64], opp: &[f64], spr: f64, oop: bool) -> Vec<Vec<f32>> {
         .collect()
 }
 
+/// [`rows`] with the two [`icm_features`] (the player's, then the other's) at the end.
+pub fn rows_icm(own: &[f64], opp: &[f64], spr: f64, oop: bool, icm: [f64; 2]) -> Vec<Vec<f32>> {
+    let mut r = rows(own, opp, spr, oop);
+    for v in &mut r {
+        v.extend([icm[0] as f32, icm[1] as f32]);
+    }
+    r
+}
+
 impl LeafNet {
+    /// Inputs per row: [`INPUTS`] (chip net) or [`INPUTS_ICM`] (ICM net).
+    pub fn inputs(&self) -> usize {
+        self.mean.len()
+    }
+
+    /// [`Self::predict`] of the ICM net, with the spot's [`icm_features`] (out of position
+    /// first, in `spot.order`): per player and class, postflop minus check-down value as a share
+    /// of what the pot is worth to the player in prize money.
+    pub fn predict_icm(&self, spot: &Spot, icm: [f64; 2]) -> Solved {
+        let spr = spot.spr();
+        let mut delta = vec![vec![0.0; NUM_CLASSES]; 2];
+        for (k, &i) in spot.order.iter().enumerate().take(2) {
+            let own = &spot.reach[i];
+            let opp = &spot.reach[spot.order[1 - k]];
+            for (c, y) in self.predict_rows(&rows_icm(own, opp, spr, k == 0, [icm[k], icm[1 - k]])).into_iter().enumerate() {
+                delta[i][c] = (y as f64).clamp(-1.0, 1.0);
+            }
+        }
+        Solved { delta, checkdown_class: vec![], noise: vec![], checkdown: vec![0.0; 2], postflop: vec![0.0; 2], exploitability_pct: 0.0, iterations: 0, seconds: 0.0 }
+    }
+
     /// The ensemble's mean prediction for one row (already built by [`rows`]).
     pub fn predict_row(&self, x: &[f32]) -> f32 {
         let z: Vec<f32> = x.iter().zip(self.mean.iter().zip(&self.std)).map(|(v, (m, s))| (v - m) / s).collect();
@@ -261,7 +320,7 @@ impl LeafNet {
     /// The `.tdat` bytes: meta JSON (architecture, normalisation, provenance) and the weights.
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut meta = self.meta.clone();
-        meta["inputs"] = serde_json::json!(INPUTS);
+        meta["inputs"] = serde_json::json!(self.mean.len());
         meta["mean"] = serde_json::json!(self.mean);
         meta["std"] = serde_json::json!(self.std);
         meta["nets"] = serde_json::json!(self.nets.iter().map(|n| n.sizes.clone()).collect::<Vec<_>>());
@@ -296,8 +355,8 @@ impl LeafNet {
         let f32s = |v: &serde_json::Value| -> Vec<f32> { v.as_array().map(|a| a.iter().map(|x| x.as_f64().unwrap_or(0.0) as f32).collect()).unwrap_or_default() };
         let mean = f32s(&c.meta["mean"]);
         let std = f32s(&c.meta["std"]);
-        if mean.len() != INPUTS || std.len() != INPUTS {
-            return Err(format!("the leaf net has {} inputs; this theta builds {INPUTS}", mean.len()));
+        if !(mean.len() == INPUTS || mean.len() == INPUTS_ICM) || std.len() != mean.len() {
+            return Err(format!("the leaf net has {} inputs; this theta builds {INPUTS} (chips) or {INPUTS_ICM} (ICM)", mean.len()));
         }
         let s = c.section(b"WGTS")?;
         if s.codec != crate::native::CODEC_RAW {
@@ -326,8 +385,31 @@ impl LeafNet {
 pub fn shipped() -> Result<&'static LeafNet, String> {
     static NET: std::sync::OnceLock<Result<LeafNet, String>> = std::sync::OnceLock::new();
     NET.get_or_init(|| match std::env::var_os("THETA_LEAFNET") {
-        Some(path) => std::fs::read(&path).map_err(|e| format!("THETA_LEAFNET: {e}")).and_then(|b| LeafNet::from_bytes(&b)),
+        Some(path) => std::fs::read(&path)
+            .map_err(|e| format!("THETA_LEAFNET: {e}"))
+            .and_then(|b| LeafNet::from_bytes(&b))
+            .and_then(|n| if n.inputs() == INPUTS { Ok(n) } else { Err(format!("THETA_LEAFNET: a net of {} inputs, not the chip net's {INPUTS}", n.inputs())) }),
         None => LeafNet::from_bytes(include_bytes!("../../data/leafnet.tdat")),
+    })
+    .as_ref()
+    .map_err(|e| e.clone())
+}
+
+/// The ICM leaf net theta ships (`data/leafnet_icm.tdat`, [`INPUTS_ICM`] inputs), or the file named by
+/// `THETA_LEAFNET_ICM`: per class, postflop minus check-down value as a share of what the pot is worth to
+/// the player in prize money, learned from exact flop solves under tournament payouts
+/// (results/gtopen2_2026-12-16, section 4).
+pub fn shipped_icm() -> Result<&'static LeafNet, String> {
+    static NET: std::sync::OnceLock<Result<LeafNet, String>> = std::sync::OnceLock::new();
+    NET.get_or_init(|| {
+        let net = match std::env::var_os("THETA_LEAFNET_ICM") {
+            Some(path) => std::fs::read(&path).map_err(|e| format!("THETA_LEAFNET_ICM: {e}")).and_then(|b| LeafNet::from_bytes(&b)),
+            None => LeafNet::from_bytes(include_bytes!("../../data/leafnet_icm.tdat")),
+        }?;
+        if net.inputs() != INPUTS_ICM {
+            return Err(format!("the ICM leaf net has {} inputs, not {INPUTS_ICM}", net.inputs()));
+        }
+        Ok(net)
     })
     .as_ref()
     .map_err(|e| e.clone())
@@ -339,7 +421,8 @@ pub fn shipped() -> Result<&'static LeafNet, String> {
 /// flop or under other solver settings are the same position. Rules, with no switch to turn them
 /// off:
 ///
-/// - exact repeats (same ranges, SPR and flop: the same spot solved again) are kept once;
+/// - exact repeats (same ranges, SPR and flop, and the same tournament if any: the same spot solved
+///   again) are kept once;
 /// - a position is held out when any of its spots is (spot number `n % 10 == 9`), so a position
 ///   is never on both sides;
 /// - `keep_training` (the learning curve's subsampling) only ever drops training spots.
@@ -385,7 +468,12 @@ pub fn split(lines: &[serde_json::Value], keep_training: impl Fn(u64) -> bool) -
     let mut unique = Vec::new();
     for (i, l) in lines.iter().enumerate() {
         let spr = (l["spr"].as_f64().unwrap_or(0.0) * 1e6).round() as i64;
-        let flop = l["flop"].as_str().unwrap_or("").to_string();
+        // A spot under tournament payouts (the ICM net's data) is another spot than the chip game
+        // on the same ranges, SPR and flop.
+        let flop = match l.get("icm") {
+            Some(icm) => format!("{}|{icm}", l["flop"].as_str().unwrap_or("")),
+            None => l["flop"].as_str().unwrap_or("").to_string(),
+        };
         if seen.insert((position_key(l), spr, flop)) {
             unique.push(i);
         }

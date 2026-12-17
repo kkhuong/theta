@@ -3,6 +3,10 @@
 //!
 //!   cargo run --release -p theta-preflop --example leafnet_train -- DATA.jsonl OUT.tdat [EPOCHS] [NETS] [HIDDEN]
 //!
+//! With spots that carry tournament payouts (`icm` in the line, `leafnet_data` with LEAFNET_ICM=1)
+//! it trains the ICM net (`leafnet::INPUTS_ICM` inputs: the two players' `icm_features` added; chip
+//! spots among the data get features 0).
+//!
 //! Rows: every player and hand class of every spot (inputs `leafnet::rows`, target the class's
 //! postflop minus check-down value, share of the pot), weighted by the class's weight on the board
 //! plus 0.02 (classes outside a range carry the floor weight of the solves: their values decide
@@ -14,13 +18,17 @@
 use rayon::prelude::*;
 use std::io::BufRead;
 use theta_preflop::hands::NUM_CLASSES;
-use theta_preflop::realize::leafnet::{rows, split, LeafNet, Mlp, INPUTS};
+use theta_preflop::realize::leafnet::{rows_icm, split, LeafNet, Mlp, INPUTS, INPUTS_ICM};
 
 struct Row {
     x: Vec<f32>,
     y: f32,
     w: f32,
     holdout: bool,
+    /// The row of a spot under tournament payouts (ICM net data).
+    icm: bool,
+    /// The chip net's prediction for this row (ICM rows only: the baseline the ICM net must beat).
+    chip: f32,
 }
 
 fn main() {
@@ -44,8 +52,13 @@ fn main() {
         "split: {} spots read, {} exact repeats dropped, {} positions, {} held out ({} spots; {} moved there because their position was held out), {} left out by LEAFNET_FRACTION",
         split.read, split.duplicates_dropped, split.positions, split.heldout_positions, split.heldout_spots, split.moved_to_heldout, split.subsampled_out
     );
+    // The ICM net (`leafnet::INPUTS_ICM`) when any spot has tournament payouts (`icm`, from
+    // `leafnet_data` with LEAFNET_ICM=1); chip spots then train it too, with features 0.
+    let icm = lines.iter().any(|l| l.get("icm").is_some());
+    let inputs = if icm { INPUTS_ICM } else { INPUTS };
     let lines: Vec<(serde_json::Value, bool)> = split.spots.iter().map(|&(i, h)| (lines[i].clone(), h)).collect();
     let f64s = |v: &serde_json::Value| -> Vec<f64> { v.as_array().map(|a| a.iter().map(|x| x.as_f64().unwrap_or(0.0)).collect()).unwrap_or_default() };
+    let chip_net = theta_preflop::realize::leafnet::shipped().expect("the shipped chip net");
     let mut all: Vec<Row> = lines
         .par_iter()
         .flat_map_iter(|(l, holdout)| {
@@ -59,12 +72,20 @@ fn main() {
                 if delta.len() != NUM_CLASSES {
                     continue;
                 }
-                for (c, x) in rows(&ranges[p], &ranges[1 - p], spr, p == 0).into_iter().enumerate() {
+                let f = f64s(&l["icm"]["features"]);
+                let feat = if f.len() == 2 { [f[p], f[1 - p]] } else { [0.0, 0.0] };
+                let mut xs = rows_icm(&ranges[p], &ranges[1 - p], spr, p == 0, feat);
+                if !icm {
+                    xs.iter_mut().for_each(|x| x.truncate(INPUTS));
+                }
+                for (c, x) in xs.into_iter().enumerate() {
                     let w = weight.get(c).copied().unwrap_or(0.0) + 0.02;
                     if !delta[c].is_finite() {
                         continue;
                     }
-                    out.push(Row { x, y: delta[c] as f32, w: w as f32, holdout });
+                    let is_icm = l.get("icm").is_some();
+                    let chip = if is_icm { chip_net.predict_row(&x[..INPUTS]) } else { 0.0 };
+                    out.push(Row { x, y: delta[c] as f32, w: w as f32, holdout, icm: is_icm, chip });
                 }
             }
             out
@@ -74,8 +95,8 @@ fn main() {
     eprintln!("{spots} spots, {} rows ({} held out)", all.len(), all.iter().filter(|r| r.holdout).count());
     // Normalisation from the training rows.
     let train: Vec<usize> = (0..all.len()).filter(|&i| !all[i].holdout).collect();
-    let mut mean = vec![0.0f64; INPUTS];
-    let mut sq = vec![0.0f64; INPUTS];
+    let mut mean = vec![0.0f64; inputs];
+    let mut sq = vec![0.0f64; inputs];
     for &i in &train {
         for (k, &v) in all[i].x.iter().enumerate() {
             mean[k] += v as f64;
@@ -102,7 +123,7 @@ fn main() {
     let zero = err(&|_| 0.0, true);
     // Weighted least squares on the same (normalised) inputs, as the linear baseline.
     let lin = {
-        let k = INPUTS + 1;
+        let k = inputs + 1;
         let mut a = vec![vec![0.0f64; k + 1]; k];
         for &i in &train {
             let r = &all[i];
@@ -140,10 +161,10 @@ fn main() {
         }
         (0..k).map(|p| a[p][k]).collect::<Vec<f64>>()
     };
-    let linear = err(&|x: &[f32]| x.iter().zip(&lin).map(|(&v, &b)| v as f64 * b).sum::<f64>() as f32 + lin[INPUTS] as f32, true);
+    let linear = err(&|x: &[f32]| x.iter().zip(&lin).map(|(&v, &b)| v as f64 * b).sum::<f64>() as f32 + lin[inputs] as f32, true);
     eprintln!("held-out weighted RMS error (share of the pot): check-down {zero:.4}, linear fit {linear:.4}");
     // Train the ensemble.
-    let sizes = [INPUTS, hidden, hidden, 1];
+    let sizes = [inputs, hidden, hidden, 1];
     let nets: Vec<Mlp> = (0..n_nets)
         .map(|seed| {
             let mut net = Mlp::new(&sizes, 0xA5A5_0000 + seed as u64 * 7919);
@@ -209,12 +230,30 @@ fn main() {
     let held = err(&ens, true);
     let trained = err(&ens, false);
     eprintln!("ensemble of {n_nets}: held-out {held:.4}, training {trained:.4} (check-down {zero:.4}, linear {linear:.4})");
+    // Held-out spots under tournament payouts alone: the ICM net against the chip net (theta's
+    // values under ICM without it) and the check-down.
+    let icm_err = |pred: &dyn Fn(&Row) -> f32| -> f64 {
+        let (mut s, mut w) = (0.0, 0.0);
+        for r in all.iter().filter(|r| r.holdout && r.icm) {
+            let e = (pred(r) - r.y) as f64;
+            s += r.w as f64 * e * e;
+            w += r.w as f64;
+        }
+        (s / w.max(1e-12)).sqrt()
+    };
+    let icm_report = icm.then(|| {
+        let (n, c, z) = (icm_err(&|r: &Row| ens(&r.x)), icm_err(&|r: &Row| r.chip), icm_err(&|_| 0.0));
+        eprintln!("held-out ICM spots ({} rows): ICM net {n:.4}, chip net {c:.4}, check-down {z:.4}", all.iter().filter(|r| r.holdout && r.icm).count());
+        serde_json::json!({"icm_net": n, "chip_net": c, "checkdown": z})
+    });
     let meta = serde_json::json!({
-        "description": "theta's leaf net: per hand class, postflop minus check-down value (share of the pot) of a heads-up flop, from theta-realize's exact single-flop solves of random spots",
+        "description": if icm { "theta's ICM leaf net: per hand class, postflop minus check-down value (share of what the pot is worth to the player in prize money) of a heads-up flop under tournament payouts, from exact single-flop ICM solves of random spots (and chip spots, ICM features 0)" } else { "theta's leaf net: per hand class, postflop minus check-down value (share of the pot) of a heads-up flop, from theta-realize's exact single-flop solves of random spots" },
+        "icm": icm,
         "data": data, "spots": spots, "rows": all.len(), "epochs": epochs, "hidden": hidden,
         "solver": "theta-realize defaults: flop 33%, turn 75%, river check / all-in, all-in the only raise, cap 2, 2% pot or 60 iterations, 16-bit, floor 0.002",
         "split": split.report(),
         "holdout_rms": held, "training_rms": trained, "checkdown_rms": zero, "linear_rms": linear,
+        "holdout_icm_rms": icm_report,
     });
     let net = LeafNet { mean, std, nets, meta };
     std::fs::write(out, net.to_bytes()).expect("write");

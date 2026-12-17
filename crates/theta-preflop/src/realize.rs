@@ -171,11 +171,62 @@ pub struct Settings {
     /// instant, so every heads-up end is valued (`max_spots` and `min_frequency` do not apply).
     #[serde(default)]
     pub leafnet: bool,
+    /// With `leafnet` and plain ICM payouts (no bounties): value the heads-up ends with the ICM
+    /// leaf net ([`leafnet::shipped_icm`], fed each end's [`leafnet::icm_features`]) instead of
+    /// the chip net. Left out of the settings' JSON when off, so earlier caches stay valid.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub leafnet_icm: bool,
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
+}
+
+/// The tournament around a heads-up end for the ICM leaf net: its [`leafnet::icm_features`]
+/// (out of position first), from the stacks at the end and the payouts; `None` unless the
+/// equity model is plain ICM (no bounties).
+pub fn end_icm_features(solver: &McSolver, spot: &Spot) -> Result<Option<[f64; 2]>, String> {
+    let crate::nash::EquityModel::Icm { payouts, bounty: None } = &solver.valuation.model else {
+        return Ok(None);
+    };
+    if spot.players.len() != 2 {
+        return Ok(None);
+    }
+    let mut pos = Position::new(&solver.setup);
+    for &action in &solver.nodes[spot.node].path {
+        pos = pos.replay(action)?;
+    }
+    let state = &pos.state;
+    let seat = |k: usize| spot.players[spot.order[k]];
+    let behind = [state.stacks[seat(0)] as f64, state.stacks[seat(1)] as f64];
+    let others: Vec<f64> = (0..solver.setup.players()).filter(|p| !spot.players.contains(p)).map(|p| state.stacks[p] as f64).filter(|&s| s > 0.0).collect();
+    Ok(Some(leafnet::icm_features(state.pot() as f64, behind, &others, payouts)))
+}
+
+/// The ICM net's values in the units the Monte Carlo solver applies them in: the net gives each
+/// player's change as a share of what the pot is worth to that player (`s_i`, winning it over
+/// losing it), and [`crate::mc::realization`] multiplies every player's share by the end's first
+/// player's swing (`s_0`); so player `i`'s values are scaled by `s_i / s_0`.
+fn to_end_units(solver: &McSolver, spot: &Spot, solved: &mut Solved) {
+    let NodeKind::End(end) = &solver.nodes[spot.node].kind else { return };
+    let swing = |seat: usize| {
+        let values = (0..end.outcome_count()).map(|o| end.equity(o)[seat]);
+        let (lo, hi) = values.fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), v| (lo.min(v), hi.max(v)));
+        hi - lo
+    };
+    let first = swing(end.players[0]);
+    if first <= 0.0 {
+        return;
+    }
+    for (i, d) in solved.delta.iter_mut().enumerate() {
+        let k = swing(end.players[i]) / first;
+        d.iter_mut().for_each(|x| *x *= k);
+    }
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { flops: 8, bets: Bets::default(), target_pct: 2.0, max_iterations: 60, min_frequency: 0.002, floor: 0.002, damping: 0.0, max_spots: d_max_spots(), smooth: 0.0, average: false, leafnet: false }
+        Settings { flops: 8, bets: Bets::default(), target_pct: 2.0, max_iterations: 60, min_frequency: 0.002, floor: 0.002, damping: 0.0, max_spots: d_max_spots(), smooth: 0.0, average: false, leafnet: false, leafnet_icm: false }
     }
 }
 
@@ -732,6 +783,11 @@ pub fn compute(
     }
     if settings.leafnet {
         let net = leafnet::shipped()?;
+        let icm_net = if settings.leafnet_icm { Some(leafnet::shipped_icm()?) } else { None };
+        let icm: Vec<Option<[f64; 2]>> = match icm_net {
+            Some(_) => wanted.iter().map(|&i| end_icm_features(solver, &spots[i])).collect::<Result<_, _>>()?,
+            None => vec![None; wanted.len()],
+        };
         // The ends are independent: valued on the realization threads (GTOpen PR #228 timed its
         // refresh steps; here the net's rows were the time, one end after another).
         let threads = crate::resources::threads_for(crate::tuning::Workload::Realize);
@@ -740,9 +796,17 @@ pub fn compute(
         let valued: Vec<Solved> = pool.install(|| {
             wanted
                 .par_iter()
-                .map(|&i| {
+                .zip(&icm)
+                .map(|(&i, f)| {
                     let t = Instant::now();
-                    let mut s = net.predict(&spots[i]);
+                    let mut s = match (icm_net, f) {
+                        (Some(n), Some(f)) => {
+                            let mut s = n.predict_icm(&spots[i], *f);
+                            to_end_units(solver, &spots[i], &mut s);
+                            s
+                        }
+                        _ => net.predict(&spots[i]),
+                    };
                     s.seconds = t.elapsed().as_secs_f64();
                     s
                 })

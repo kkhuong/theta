@@ -408,6 +408,7 @@ As realization, but each heads-up pot that sees a flop with chips behind is valu
 | `round_iterations` | integer |  |  | Deals sampled before each table computation (default: iterations). |
 | `cache_dir` | string |  |  | Where round tables are cached ("" for none). |
 | `average` | boolean |  | `false` | Each round's table is the average of the rounds so far (round r weighted r). |
+| `icm` | boolean |  | `false` | Under ICM payouts (equity model icm, no bounties): value the heads-up ends with the ICM leaf net, trained on exact flop solves under tournament payouts and fed each end's ICM pressure (how much more losing the stacks behind costs each player than winning them gains), instead of the chip net's values taken as shares of the pot's prize-money swing. Experimental (docs/reference/leafnet.md, "ICM net"). |
 
 #### `locks` (each item): fields
 
@@ -932,6 +933,7 @@ As realization, but each heads-up pot that sees a flop with chips behind is valu
 | `round_iterations` | integer |  |  | Deals sampled before each table computation (default: iterations). |
 | `cache_dir` | string |  |  | Where round tables are cached ("" for none). |
 | `average` | boolean |  | `false` | Each round's table is the average of the rounds so far (round r weighted r). |
+| `icm` | boolean |  | `false` | Under ICM payouts (equity model icm, no bounties): value the heads-up ends with the ICM leaf net, trained on exact flop solves under tournament payouts and fed each end's ICM pressure (how much more losing the stacks behind costs each player than winning them gains), instead of the chip net's values taken as shares of the pot's prize-money swing. Experimental (docs/reference/leafnet.md, "ICM net"). |
 
 
 ## filter_by_edge

@@ -198,6 +198,7 @@ fn leafnet_schema() -> Value {
             "round_iterations": {"type": "integer", "minimum": 0, "description": "Deals sampled before each table computation (default: iterations)."},
             "cache_dir": {"type": "string", "description": "Where round tables are cached (\"\" for none)."},
             "average": {"type": "boolean", "default": false, "description": "Each round's table is the average of the rounds so far (round r weighted r)."},
+            "icm": {"type": "boolean", "default": false, "description": "Under ICM payouts (equity model icm, no bounties): value the heads-up ends with the ICM leaf net, trained on exact flop solves under tournament payouts and fed each end's ICM pressure (how much more losing the stacks behind costs each player than winning them gains), instead of the chip net's values taken as shares of the pot's prize-money swing. Experimental (docs/reference/leafnet.md, \"ICM net\")."},
         }
     })
 }

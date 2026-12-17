@@ -7,7 +7,10 @@
 //! Env: LEAFNET_TARGET (% pot, default 2), LEAFNET_MAXIT (60), LEAFNET_SPR_MAX (15), LEAFNET_WORKER /
 //! LEAFNET_WORKERS (independent processes, each its own OUT file; COUNT is per worker),
 //! LEAFNET_STOP_AT (unix seconds), LEAFNET_OFFSET (first spot number, so runs with other settings
-//! draw other spots). While a file PAUSE sits beside OUT, it finishes the example
+//! draw other spots), LEAFNET_ICM=1 (every spot under tournament payouts: a final table, its
+//! bubble, a satellite or winner-take-all around the pot; the line gains `icm` with the
+//! tournament and its `icm_features`, and `delta` is a share of what the pot is worth in prize
+//! money: the ICM net's data). While a file PAUSE sits beside OUT, it finishes the example
 //! and sleeps (checking every 10 s).
 //!
 //! Each spot: both players' preflop ranges (169 class weights: the top share of hands by all-in
@@ -20,19 +23,13 @@
 //! by 256 MB or more in a minute (Kevin's rule: never grow swap).
 
 use std::io::{BufRead, Write};
-use theta_preflop::hands::NUM_CLASSES;
 use theta_api::realize_solve_flop;
-use theta_preflop::realize::{aggregate, equity_vs, solve_flops, Settings, Spot, FLOPS44};
+use theta_preflop::hands::NUM_CLASSES;
+use theta_preflop::realize::{aggregate, equity_vs, solve_flops, FlopRequest, Settings, Spot, FLOPS44};
 
-struct Rng(u64);
-impl Rng {
-    fn next(&mut self) -> f64 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        (self.0 >> 11) as f64 / (1u64 << 53) as f64
-    }
-}
+#[path = "leafnet_spots/mod.rs"]
+mod spots;
+use spots::{range, solve_icm, tournament, Rng};
 
 fn swap_used_mb() -> f64 {
     let out = std::process::Command::new("sysctl").arg("vm.swapusage").output().ok();
@@ -43,31 +40,6 @@ fn swap_used_mb() -> f64 {
 
 fn tune_running() -> bool {
     std::process::Command::new("pgrep").args(["-f", "(^|/)theta tune"]).output().map(|o| !o.stdout.is_empty()).unwrap_or(false)
-}
-
-/// A random preflop range: 169 weights.
-fn range(rng: &mut Rng, order: &[usize], capped_chance: f64) -> Vec<f64> {
-    let width = 0.06 + rng.next() * 0.59;
-    let share: Vec<f64> = {
-        let t = theta_preflop::hands::combos();
-        (0..NUM_CLASSES).map(|c| t.class_combos[c].len() as f64 / 1326.0).collect()
-    };
-    let cap = if rng.next() < capped_chance { 0.02 + rng.next() * 0.08 } else { 0.0 };
-    let mut w = vec![0.0; NUM_CLASSES];
-    let mut cum = 0.0;
-    for &c in order {
-        let mid = cum + share[c] / 2.0;
-        cum += share[c];
-        if mid < cap || mid > width {
-            continue;
-        }
-        // The last tenth of the range is mixed.
-        w[c] = if mid > width * 0.9 { 0.5 } else { 1.0 };
-        if rng.next() < 0.3 {
-            w[c] *= 0.5 + 0.5 * rng.next();
-        }
-    }
-    w
 }
 
 fn main() {
@@ -85,6 +57,8 @@ fn main() {
     settings.target_pct = envf("LEAFNET_TARGET", settings.target_pct);
     settings.max_iterations = envf("LEAFNET_MAXIT", settings.max_iterations as f64) as u32;
     let spr_max = envf("LEAFNET_SPR_MAX", 15.0);
+    // LEAFNET_ICM=1: every spot under tournament payouts (`tournament`), for the ICM net.
+    let icm_mode = envf("LEAFNET_ICM", 0.0) > 0.0;
     // Independent workers: worker k of n makes the examples whose number is k mod n.
     let worker = envf("LEAFNET_WORKER", 0.0) as usize;
     let workers = envf("LEAFNET_WORKERS", 1.0).max(1.0) as usize;
@@ -160,7 +134,10 @@ fn main() {
         };
         let t = std::time::Instant::now();
         let flops = vec![(flop.to_string(), 1.0)];
-        let solves = match solve_flops(&spot, &flops, &settings, &realize_solve_flop) {
+        let tour = icm_mode.then(|| tournament(&mut rng, spr * pot));
+        let icm_solver = |r: &FlopRequest| solve_icm(r, &tour.as_ref().unwrap().0);
+        let solver: theta_preflop::realize::FlopSolver = if tour.is_some() { &icm_solver } else { &realize_solve_flop };
+        let solves = match solve_flops(&spot, &flops, &settings, solver) {
             Ok(s) => s,
             Err(e) => {
                 eprintln!("{n}: {e}");
@@ -168,11 +145,15 @@ fn main() {
             }
         };
         let solved = aggregate(&spot, &solves, &[1.0], t.elapsed().as_secs_f64());
-        let line = serde_json::json!({
+        let mut line = serde_json::json!({
             "n": n, "flop": flop, "spr": spr, "pot": pot, "oop": oop, "ip": ip,
             "delta": solved.delta, "weight": [solves[0].weight[0].clone(), solves[0].weight[1].clone()],
             "checkdown": solved.checkdown_class, "exploitability_pct": solved.exploitability_pct, "seconds": solved.seconds,
         });
+        if let Some((icm, kind)) = &tour {
+            let features = theta_preflop::realize::leafnet::icm_features(pot, icm.behind, &icm.others, &icm.payouts);
+            line["icm"] = serde_json::json!({"features": features, "kind": kind, "behind": icm.behind, "others": icm.others, "payouts": icm.payouts});
+        }
         writeln!(file, "{line}").expect("write");
         file.flush().ok();
         eprintln!("{n}: {flop} spr {spr:.2} {:.1}s {:.2}% pot", solved.seconds, solved.exploitability_pct);

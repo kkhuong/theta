@@ -61,12 +61,80 @@ pub fn solve_flop_evs(
     target_pct: f64,
     max_iterations: u32,
 ) -> Result<FlopEvs, String> {
+    solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target_pct, max_iterations, None)
+}
+
+/// Tournament payouts for [`solve_flop_evs_icm`]: the two players' stacks behind at the flop
+/// (out of position first; at least the effective stack), everyone else's stack and the payouts,
+/// all in big blinds / prize units.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FlopIcm {
+    pub behind: [f64; 2],
+    pub others: Vec<f64>,
+    pub payouts: Vec<f64>,
+}
+
+impl FlopIcm {
+    /// Player `p`'s ICM value when `winner` takes the pot and `extra` more chips from the other.
+    fn value(&self, pot: f64, p: usize, winner: usize, extra: f64) -> f64 {
+        let mut stacks = vec![self.behind[0], self.behind[1]];
+        stacks[winner] += pot + extra;
+        stacks[1 - winner] -= extra;
+        stacks.extend_from_slice(&self.others);
+        crate::payoff::icm_equity(&stacks, &self.payouts)[p]
+    }
+
+    /// What winning the pot is worth over losing it, per player ($).
+    pub fn swing(&self, pot: f64) -> [f64; 2] {
+        [0, 1].map(|p| self.value(pot, p, p, 0.0) - self.value(pot, p, 1 - p, 0.0))
+    }
+}
+
+/// [`solve_flop_evs`] with ICM payoffs (`Game::set_icm` on both games). Every EV is given in
+/// chips of a pot-sized swing: `pot * ($EV - $ if the player loses the pot) / swing`, so that
+/// (postflop - check-down) / pot is the player's gain as a share of what the pot is worth to him
+/// in prize money (the leaf net's ICM target, `theta_preflop::realize::leafnet`). The
+/// exploitability is scaled the same way (by the mean swing).
+#[allow(clippy::too_many_arguments)]
+pub fn solve_flop_evs_icm(
+    board: &str,
+    pot: f64,
+    eff_stack: f64,
+    bets: &FlopBets,
+    ranges: [&[f32]; 2],
+    target_pct: f64,
+    max_iterations: u32,
+    icm: &FlopIcm,
+) -> Result<FlopEvs, String> {
+    solve_flop_evs_with(board, pot, eff_stack, bets, ranges, target_pct, max_iterations, Some(icm))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn solve_flop_evs_with(
+    board: &str,
+    pot: f64,
+    eff_stack: f64,
+    bets: &FlopBets,
+    ranges: [&[f32]; 2],
+    target_pct: f64,
+    max_iterations: u32,
+    icm: Option<&FlopIcm>,
+) -> Result<FlopEvs, String> {
     let ranges = [Range(ranges[0].to_vec()), Range(ranges[1].to_vec())];
     let board = crate::cards::parse_board(board)?;
     let base = TreeConfig { board, pot, eff_stack, cap: bets.cap, chip_unit: 0.01, ..Default::default() };
     let mut game = Game::with_options(TreeConfig { sizes: sizes(bets), ..base.clone() }, [&ranges[0], &ranges[1]], SMALL)?;
     game.set_fast_isomorphism(true);
-    let target = target_pct / 100.0 * pot;
+    // Under ICM: $ per chip of the pot, from the mean swing.
+    let scale = match icm {
+        Some(i) => {
+            game.set_icm(i.behind, &i.others, &i.payouts)?;
+            let s = i.swing(pot);
+            (s[0] + s[1]) / 2.0 / pot
+        }
+        None => 1.0,
+    };
+    let target = target_pct / 100.0 * pot * scale;
     let mut expl = f64::INFINITY;
     while game.iteration < max_iterations {
         for _ in 0..20 {
@@ -79,11 +147,20 @@ pub fn solve_flop_evs(
     }
     let mut check = Game::with_options(base, [&ranges[0], &ranges[1]], SMALL)?;
     check.set_fast_isomorphism(true);
+    // Chips of a pot-sized swing (identity without ICM).
+    let mut to_chips = [(0.0, 1.0); 2];
+    if let Some(i) = icm {
+        check.set_icm(i.behind, &i.others, &i.payouts)?;
+        let s = i.swing(pot);
+        to_chips = [0, 1].map(|p| (i.value(pot, p, 1 - p, 0.0), pot / s[p]));
+    }
     let mut hands: [Vec<(usize, f64, f64)>; 2] = [Vec::new(), Vec::new()];
     for (p, out) in hands.iter_mut().enumerate() {
         let post = game.hand_evs_fast(p);
         let down = check.hand_evs_fast(p);
-        *out = game.t.hands[p].iter().zip(post.iter().zip(&down)).map(|(&(a, b), (&x, &y))| (crate::cards::combo_index(a, b), x, y)).collect();
+        let (lose, k) = to_chips[p];
+        let chips = |x: f64| if icm.is_some() { (x - lose) * k } else { x };
+        *out = game.t.hands[p].iter().zip(post.iter().zip(&down)).map(|(&(a, b), (&x, &y))| (crate::cards::combo_index(a, b), chips(x), chips(y))).collect();
     }
-    Ok(FlopEvs { hands, exploitability: expl, iterations: game.iteration })
+    Ok(FlopEvs { hands, exploitability: expl / scale, iterations: game.iteration })
 }
