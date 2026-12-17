@@ -20,7 +20,14 @@ pub trait Host: Send + Sync {
     /// `villain_model` ({handle, villain_model, accuracy, max_iterations}): a player model played on an open
     /// spot for a report (`postflop_report`'s `villain_model`), with trust the read below 1.
     fn postflop(&self, operation: &str, args: &Value) -> Result<Output, String>;
+    /// The preflop line to a node of a solved Monte Carlo hand (`file` a saved hand or `"live:<id>"`, `node` a
+    /// decision, `action` one of its actions), for `postflop_solve`'s `bunching.from_preflop`: the line's steps,
+    /// the players' seat names and the line as text.
+    fn preflop_line(&self, file: &str, node: &str, action: Option<usize>) -> Result<PreflopLine, String>;
 }
+
+/// See [`Host::preflop_line`].
+pub type PreflopLine = (theta_preflop::mc::bunching::Bunching, Vec<String>, String);
 
 static HOST: OnceLock<&'static dyn Host> = OnceLock::new();
 
@@ -47,4 +54,9 @@ pub fn postflop(operation: &str, args: &Value) -> Result<Output, String> {
 pub fn villain_model(handle: &str, v: &Value, accuracy: f64, max_iterations: u64) -> Result<Value, String> {
     let args = json!({"handle": handle, "villain_model": v, "accuracy": accuracy, "max_iterations": max_iterations});
     postflop("villain_model", &args).map(|o| o.json)
+}
+
+/// See [`Host::preflop_line`].
+pub fn preflop_line(file: &str, node: &str, action: Option<usize>) -> Result<PreflopLine, String> {
+    host()?.preflop_line(file, node, action)
 }

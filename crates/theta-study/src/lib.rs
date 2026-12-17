@@ -12,10 +12,15 @@
 //!   seats, play as model postflop);
 //! - [`review`]: the review of imported hands against push/fold Nash ranges (HRC's Quick Analyze);
 //! - [`plots`]: HRC's node plots of a preflop hand as data; [`rangeev`]: Filter by Edge and Quick Graph;
+//! - [`equity`]: the `equity` argument (nash and postflop), [`cash`]: the live cash-game presets, [`gtow`]: GTO Wizard
+//!   ranges as 1326 weights (`gtow_range`);
 //! - [`why`]: the words of the WHY lines (kinds of hand and of bet; the engine returns them as numbers).
 
 pub mod best_size;
+pub mod cash;
+pub mod equity;
 pub mod flopsets;
+pub mod gtow;
 pub mod host;
 pub mod linestats;
 pub mod models;
@@ -25,6 +30,7 @@ pub mod postflop;
 pub mod rangeev;
 pub mod report_queue;
 pub mod report_summary;
+pub mod spots;
 pub mod review;
 pub mod turn_cards;
 pub mod why;

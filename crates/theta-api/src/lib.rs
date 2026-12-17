@@ -16,17 +16,17 @@ pub mod cache;
 mod convert;
 pub mod models;
 mod study_host;
-pub mod cash;
+pub use theta_study::cash;
 pub mod control;
 mod gui;
-mod gtow;
+use theta_study::gtow;
 mod history;
 mod library;
 mod linestats;
 mod nash;
 pub mod play;
 pub mod postflop;
-mod postflop_bunching;
+use theta_study::spots::bunching as postflop_bunching;
 mod review;
 mod selfplay;
 pub mod reference;
@@ -588,7 +588,7 @@ fn call_op(name: &str, args: &Value) -> Result<Output, String> {
         "postflop_load" => postflop::load(args),
         "postflop_close" => postflop::close(args),
         "upi" => postflop::upi(args),
-        "gtow_range" => gtow::run(args),
+        "gtow_range" => gtow::run(args).map(Output::from),
         "postflop_solve_multiway" => postflop::multiway(args),
         "postflop_load_multiway" => postflop::multiway_load(args),
         "hand_categories" => theta_study::postflop::hand_categories(args).map(Output::from),

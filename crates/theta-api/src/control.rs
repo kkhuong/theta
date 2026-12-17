@@ -18,6 +18,8 @@ use theta_runtime::registry::{self, Limits, Registry};
 /// The control of a running operation (a cancel flag and a progress function; see [`progress_json`]) lives in
 /// theta-runtime since refactor phase 4, so that the services (theta-study, theta-play) see it without the API.
 pub use theta_runtime::control::{current, under, Control, ProgressFn};
+// The build hooks (refactor phase 6: theta-runtime's, so that the postflop sessions in theta-study use them too).
+pub(crate) use theta_runtime::control::{building, building_done, results};
 
 /// [`crate::call`] under a [`Control`]. `nash`, `load` and `subtree_from`
 /// look at it while they build ([`building`]: a cancel is an error there) and
@@ -58,65 +60,6 @@ pub(crate) fn chunk_done(solver: &theta_preflop::mc::McSolver) {
         unsafe { (*hook)(solver) };
         BETWEEN.with(|b| b.set(Some(hook)));
     }
-}
-
-/// What an operation does before it has anything to show: it builds a tree
-/// (`"tree"`), the equity tables of the enumerated engine (`"equities"`), or
-/// reads a saved hand and its tables (`"loading"`). While the value returned
-/// lives, or until [`building_done`], the control of this thread reaches that
-/// work (`theta_preflop::interrupt`; a Future Game Simulation looks at it too):
-/// its phases are reported as progress `{"phase", "status", "building": true}`
-/// (with the counters of a sampling at 0), and a cancel ends the operation
-/// with the error [`theta_preflop::interrupt::STOPPED`], since there is no result
-/// yet to return.
-pub(crate) fn building() -> Building {
-    let Some(control) = current() else { return Building(None) };
-    let started = std::time::Instant::now();
-    let progress = control.progress.clone();
-    let phase: Option<theta_preflop::interrupt::PhaseFn> = progress.map(|progress| {
-        Arc::new(move |name: &'static str| {
-            let status = match name {
-                "tree" => "Building the tree",
-                "equities" => "Calculating the equity tables",
-                "loading" => "Loading",
-                "results" => "Preparing the results",
-                other => other,
-            };
-            progress(&json!({
-                "phase": name, "status": status, "building": true, "deals": 0, "total": 0, "fraction": 0.0,
-                "elapsed_ms": started.elapsed().as_millis() as u64, "deals_per_second": 0.0, "done": false, "cancelled": false,
-            }));
-        }) as theta_preflop::interrupt::PhaseFn
-    });
-    let watch = theta_preflop::interrupt::Watch { stop: control.cancel.clone(), phase };
-    Building(Some(theta_preflop::interrupt::set(Some(watch))))
-}
-
-/// [`building`] for the making of the result of an operation that calculated
-/// nothing: a hand that was only built or loaded takes its time to show (the
-/// EVs of every decision), and giving that up loses nothing. Phase `"results"`.
-pub(crate) fn results() -> Building {
-    let watch = building();
-    // A cancel that came before is found by the first check of the work itself.
-    let _ = theta_preflop::interrupt::phase("results");
-    watch
-}
-
-/// Holds the watch that was there before [`building`], and puts it back.
-pub(crate) struct Building(Option<Option<theta_preflop::interrupt::Watch>>);
-
-impl Drop for Building {
-    fn drop(&mut self) {
-        if let Some(before) = self.0.take() {
-            theta_preflop::interrupt::set(before);
-        }
-    }
-}
-
-/// The building is over and something can be shown from here on: a cancel
-/// now stops the sampling, which returns what it has.
-pub(crate) fn building_done() {
-    theta_preflop::interrupt::set(None);
 }
 
 /// A [`theta_preflop::mc::Progress`] as the progress function receives it.

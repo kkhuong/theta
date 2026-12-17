@@ -2,9 +2,9 @@
 
 use theta_hrc::HrcSave;
 use crate::Output;
-use theta_preflop::betting::{format_path, AnteType, HandSetup, Rake, RakeType, Straddle};
+use theta_preflop::betting::{format_path, AnteType, HandSetup, Straddle};
 use theta_preflop::hands::{class_weight, NUM_CLASSES};
-use theta_preflop::nash::{AlgorithmKind, Bounty, EndKind, EquityModel, NodeKind, Solver};
+use theta_preflop::nash::{AlgorithmKind, EndKind, EquityModel, NodeKind, Solver};
 use theta_preflop::range::format_range;
 use theta_preflop::tree::{CheckNode, CheckRules, 
     BasicPostflop, GeneralPostflop, GeneralRules, PostflopCommon, PostflopRules, PostflopSizings, SimpleRules, Sizings,
@@ -29,6 +29,7 @@ pub use realize::solve_flop as realize_solve_flop;
 pub mod live;
 mod session;
 pub use detail::{load_schema, schema};
+use theta_study::equity::units;
 pub(crate) mod saved_line;
 mod lazy;
 pub use branch::{subtree_from, subtree_from_schema};
@@ -78,27 +79,6 @@ fn apply_lock(solver: &mut Solver, lock: &LockArgs) -> Result<(), String> {
     let range = theta_preflop::range::parse_range(&lock.range).ok_or("a locked range is not a valid range")?;
     let target: Vec<f64> = range.iter().map(|&x| x as f64).collect();
     solver.lock(node, action, &target)
-}
-
-fn check_payouts(payouts: &[f64]) -> Result<(), String> {
-    if payouts.is_empty() || payouts.iter().any(|p| !p.is_finite() || *p < 0.0) {
-        return Err("payouts must be non-negative numbers".into());
-    }
-    Ok(())
-}
-
-impl From<BountyArgs> for Bounty {
-    fn from(b: BountyArgs) -> Self {
-        match b {
-            BountyArgs::Knockout { amount } => Bounty::Knockout(amount),
-            BountyArgs::Progressive { bounties, factor } => Bounty::Progressive { bounties, factor },
-        }
-    }
-}
-
-/// Chips to the engine's integer hundredths.
-fn units(chips: f64) -> i64 {
-    (chips * 100.0).round() as i64
 }
 
 /// Position names in action order.

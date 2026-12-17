@@ -30,6 +30,10 @@ impl theta_study::host::Host for Api {
         };
         Ok(out.into())
     }
+
+    fn preflop_line(&self, file: &str, node: &str, action: Option<usize>) -> Result<theta_study::host::PreflopLine, String> {
+        crate::bunching::line_steps(file, node, action)
+    }
 }
 
 /// Installs theta-api as theta-study's host (once; every call does it first).

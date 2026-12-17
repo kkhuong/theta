@@ -96,26 +96,6 @@ pub(super) fn tree_schema() -> Value {
 
 pub(super) fn nash_schema() -> Value {
     let tree = tree_schema();
-    let bounty = json!({
-        "description": "Bounty tournament. Bounties are in the same unit as the payouts.",
-        "oneOf": [
-            {
-                "type": "object", "additionalProperties": false, "required": ["type", "amount"],
-                "properties": {
-                    "type": {"const": "knockout"},
-                    "amount": {"type": "number", "description": "Bounty on every player, paid in full to whoever busts them."}
-                }
-            },
-            {
-                "type": "object", "additionalProperties": false, "required": ["type", "bounties"],
-                "properties": {
-                    "type": {"const": "progressive"},
-                    "bounties": {"type": "array", "items": {"type": "number"}, "description": "Current bounty on each player, in seat order."},
-                    "factor": {"type": "number", "default": 0.5, "description": "Share of a busted player's bounty paid out; the rest goes onto the winner's bounty."}
-                }
-            }
-        ]
-    });
     json!({
         "type": "object",
         "additionalProperties": false,
@@ -144,110 +124,7 @@ pub(super) fn nash_schema() -> Value {
                 "type": "boolean", "default": false,
                 "description": "ICM: how the blinds move after a bust-out. false = dead button rule."
             },
-            "equity": {
-                "description": "How final stacks are valued. Default is chip EV without rake.",
-                "default": {"model": "chip_ev"},
-                "oneOf": [
-                    {
-                        "type": "object", "additionalProperties": false, "required": ["model"],
-                        "properties": {
-                            "model": {"const": "chip_ev"},
-                            "rake": {
-                                "type": "object", "additionalProperties": false, "required": ["fraction", "cap"],
-                                "properties": {
-                                    "fraction": {"type": "number", "description": "Share of the pot, e.g. 0.05."},
-                                    "cap": {"type": "number", "description": "Largest rake per hand, in chips."},
-                                    "type": {
-                                        "enum": ["no_flop_no_drop", "gg_network", "full"], "default": "full",
-                                        "description": "Which pots without a showdown are raked."
-                                    }
-                                }
-                            }
-                        }
-                    },
-                    {
-                        "type": "object", "additionalProperties": false, "required": ["model", "seats", "seat_value"],
-                        "description": "A satellite: the top seats places each win a seat worth seat_value, then extra \
-                                        (bubble cash, best first). ICM with those flat prizes: of this table, or with \
-                                        other_stacks of the whole field (as mtt_icm).",
-                        "properties": {
-                            "model": {"const": "satellite"},
-                            "seats": {"type": "integer", "minimum": 1},
-                            "seat_value": {"type": "number"},
-                            "extra": {"type": "array", "items": {"type": "number"}, "default": []},
-                            "other_stacks": {"type": "array", "items": {"type": "number"}, "description": "Stacks at the other tables: the whole field (mtt_icm)."},
-                            "bounty": bounty,
-                            "other_bounty": {"type": "number", "default": 0},
-                            "milestone": {"type": "object", "additionalProperties": false, "required": ["target"],
-                                          "description": "A milestone (American) satellite: a stack reaching target chips (in chips, like stacks) wins a seat at once and leaves; the seats left go to the others under ICM.",
-                                          "properties": {"target": {"type": "number"}}}
-                        }
-                    },
-                    {
-                        "type": "object", "additionalProperties": false, "required": ["model", "payouts", "other_stacks"],
-                        "description": "ICM for one table of a larger tournament.",
-                        "properties": {
-                            "model": {"const": "mtt_icm"},
-                            "payouts": {"type": "array", "items": {"type": "number"}, "description": "All prizes from first place down."},
-                            "other_stacks": {"type": "array", "items": {"type": "number"}, "description": "Stacks of the players at the other tables, in chips."},
-                            "bounty": bounty,
-                            "other_bounty": {"type": "number", "default": 0, "description": "With a progressive bounty: average bounty on the players at the other tables."},
-                            "method": {"enum": ["auto", "hrc", "de"], "default": "auto", "description": "\"auto\": DE-ICM where HRC would approximate (100 or more players at other tables), HRC's exact integral below that; HRC's computation throughout in HRC mode (THETA_COMPAT=hrc). \"hrc\": HRC's computation (exact integral up to 99 players at other tables, a skewed normal approximation from 100), which reproduces HRC. \"de\": DE-ICM (Inariba 2026, arXiv:2610.06028) at any size: accurate to about 1e-11 of the prize pool and about ten times faster per value in large fields, but not HRC's numbers. HRC save files cannot record the method: a saved hand reloads as \"auto\"."}
-                        }
-                    },
-                    {
-                        "type": "object", "additionalProperties": false, "required": ["model", "payouts"],
-                        "description": "Tournament continuation values (experiment E1, results/experiments_2026-12-14.md): \
-                                        the stacks after the hand are valued by solving the rest of the tournament \
-                                        (push/fold at these blinds and ante, value iteration over a grid of stacks) for \
-                                        the last 2 to 4 players instead of the ICM formula; with more players left, ICM. \
-                                        The table is solved when the hand is (about a minute for 3 players on 11 cores) \
-                                        and kept for this process. Better than ICM and FGS when evaluated in that model.",
-                        "properties": {
-                            "model": {"const": "continuation"},
-                            "payouts": {"type": "array", "items": {"type": "number"}, "description": "Prizes from first place down."},
-                            "players": {"type": "integer", "minimum": 2, "maximum": 4, "description": "Most players solved (default: the players at the table, at most 3; 4 takes much longer)."},
-                            "steps": {"type": "integer", "minimum": 6, "maximum": 400, "default": 60, "description": "Grid steps of the chips in play with 3 players (heads-up 8/3 as many, 4 players 24); stacks between grid points are interpolated."},
-                            "max_active": {"type": "integer", "minimum": 2, "maximum": 3, "default": 2, "description": "Players in a pot in the solved future hands (2: about 10x faster, a third player folds after a jam and a call)."}
-                        }
-                    },
-                    {
-                        "type": "object", "additionalProperties": false, "required": ["model", "payouts"],
-                        "description": "Future Game Simulation: ICM after playing out the next hands with approximate \
-                                        strategies, so that upcoming blinds are accounted for. Slower with each level of depth.",
-                        "properties": {
-                            "model": {"const": "fgs"},
-                            "payouts": {"type": "array", "items": {"type": "number"}, "description": "Prizes from first place down."},
-                            "depth": {"type": "integer", "default": 1, "minimum": 0, "maximum": 20, "description": "Number of future hands simulated, 0 to 20 as in HRC's depth rules (0: ICM on the end states). Each level multiplies the work: deep depths with many players can take very long; a job can be cancelled."},
-                            "depth_3way": {"type": "integer", "default": 1, "description": "Three-way pots are followed up only while the depth is below this."},
-                            "depth_rules": {
-                                "type": "string",
-                                "description": "HRC's \"Auto Depth\": take the depth from depth rules and the number of players \
-                                                instead of depth. \"auto\" uses HRC's default rules (2 to 4 players: 3, 5 to 7: 2, \
-                                                otherwise 1); or give rules as \"min players,max players,depth;..\", the first \
-                                                that matches counts (see the fgs_depth operation)."
-                            },
-                            "next_level": {
-                                "type": "object", "additionalProperties": false, "required": ["at_depth", "big_blind", "small_blind"],
-                                "description": "Blinds go up for the simulated hands from this depth on.",
-                                "properties": {
-                                    "at_depth": {"type": "integer", "minimum": 1},
-                                    "big_blind": {"type": "number"}, "small_blind": {"type": "number"}, "ante": {"type": "number", "default": 0}
-                                }
-                            },
-                            "bounty": bounty
-                        }
-                    },
-                    {
-                        "type": "object", "additionalProperties": false, "required": ["model", "payouts"],
-                        "properties": {
-                            "model": {"const": "icm"},
-                            "payouts": {"type": "array", "items": {"type": "number"}, "description": "Prizes from first place down."},
-                            "bounty": bounty
-                        }
-                    }
-                ]
-            },
+            "equity": theta_study::equity::schema(),
             "tree": tree,
             "postflop": treeschema::postflop_schema(),
             "locks": {

@@ -1,5 +1,6 @@
 //! `gtow_range`: ranges from GTO Wizard (theta_library::gtow) as 1326 per-combo weights, for
-//! postflop_solve's ranges and anything else that takes a range.
+//! postflop_solve's ranges and anything else that takes a range (moved from theta-api in refactor phase 6, with the
+//! postflop sessions that use it).
 
 use crate::Output;
 use serde::Deserialize;
@@ -11,7 +12,7 @@ use theta_library::gtow;
 /// order is theta's), or a saved `kk/1` tree with the action line and the player.
 #[derive(Deserialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct Source {
+pub struct Source {
     #[serde(default)]
     pub text: Option<String>,
     #[serde(default)]
@@ -24,7 +25,7 @@ pub(crate) struct Source {
     pub actor: Option<String>,
 }
 
-pub(crate) fn source_schema() -> Value {
+pub fn source_schema() -> Value {
     json!({"type": "object", "additionalProperties": false,
         "description": "A GTO Wizard range: text (\"AA,AKs:0.5,AsKd:0.25\"), combos (1326 weights in GTO Wizard's order, which is theta's), or file (a saved kk/1 tree) with line (action codes joined by '-', \"\" the first decision) and actor (the player whose range it is).",
         "properties": {
@@ -37,7 +38,7 @@ pub(crate) fn source_schema() -> Value {
 }
 
 /// The 1326 weights of a source.
-pub(crate) fn weights(s: &Source) -> Result<Vec<f64>, String> {
+pub fn weights(s: &Source) -> Result<Vec<f64>, String> {
     match (&s.text, &s.combos, &s.file) {
         (Some(t), None, None) => gtow::range_from_text(t),
         (None, Some(c), None) => gtow::range_from_combos(c),
@@ -56,11 +57,11 @@ struct Args {
     range: Source,
 }
 
-pub(crate) fn schema() -> Value {
+pub fn schema() -> Value {
     json!({"type": "object", "additionalProperties": false, "required": ["range"], "properties": {"range": source_schema()}})
 }
 
-pub(crate) fn run(args: &Value) -> Result<Output, String> {
+pub fn run(args: &Value) -> Result<Output, String> {
     let a: Args = crate::parse(args)?;
     let w = weights(&a.range)?;
     let combos: f64 = w.iter().sum();

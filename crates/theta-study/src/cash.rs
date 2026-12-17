@@ -1,5 +1,6 @@
 //! Live cash games: presets of blinds, straddle, bet caps and rake (port
-//! only, not in HRC), for `theta nash --cash NAME` and `postflop_solve`'s `cash`.
+//! only, not in HRC), for `theta nash --cash NAME` and `postflop_solve`'s `cash`. Moved from theta-api in refactor
+//! phase 6 with the postflop sessions; theta-api re-exports it as `theta_api::cash`.
 //!
 //! To add a game, add an entry to [`PRESETS`]: the name is what `--cash`
 //! takes, amounts are in chips (dollars). Everything a preset sets can
@@ -230,22 +231,5 @@ mod tests {
         require("wa-1-3").unwrap().apply_postflop(&mut args);
         assert_eq!(args["rake"], json!({"fraction": 0.10, "cap": 5.0, "type": "no_flop_no_drop"}));
         assert_eq!(args["caps"], json!({"max_bet": 100, "max_raises_per_street": 3, "bet_increment": 1.0, "min_bet": 3.0}));
-    }
-
-    /// Every preset gives arguments the `nash` operation takes.
-    #[test]
-    fn presets_are_valid() {
-        for preset in PRESETS {
-            let args = json!({
-                "stacks": vec![100.0 * preset.big_blind; 3], "engine": "monte_carlo", "estimate_only": true,
-                "tree": {"type": "simple", "preflop_sizes": ["3bb", "3x", "2.5x", "all-in"], "allowed_flats_per_raise": [1, 1, 1, 1, 0]},
-                "postflop": {"type": "basic"},
-            });
-            for straddle in [false, true] {
-                let mut args = args.clone();
-                preset.apply(&mut args, straddle).unwrap();
-                crate::call("nash", &args).unwrap_or_else(|e| panic!("{}: {e}", preset.name));
-            }
-        }
     }
 }

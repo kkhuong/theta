@@ -20,6 +20,9 @@ schemas and wrap their `Output`.
 | `plots` | HRC's node plots of a hand of the enumerated engine as data (`nash` `plots`: hot/cold equity, range vs hands, players and best response); theta-api finds the decisions and actions they name |
 | `rangeev` | `filter_by_edge` and `ev_graph`: HRC's Filter by Edge and Quick Graph on the per-hand EVs of one range |
 | `why` | The words of `postflop_why`'s lines: the names of the kinds of hand and of bet that theta-postflop's `exploit` returns as numbers and an enum |
+| `equity` | The `equity` argument of `nash` and `postflop_solve` (chip EV with rake, ICM, MTT ICM, satellites, FGS, bounties): type, schema, conversion to theta-preflop's `EquityModel` |
+| `cash` | Live cash-game presets (`theta nash --cash`, `postflop_solve`'s `cash`); theta-api re-exports it as `theta_api::cash` |
+| `gtow` | `gtow_range`: GTO Wizard ranges (text, combos, a saved tree) as 1326 weights, for `postflop_solve` and the folded ranges of `bunching` |
 | `host` | What a study service asks of the program it runs in (below) |
 
 **The host.** A flop report, the turn cards and My Hands solve heads-up postflop spots, and those solves are the
