@@ -12,9 +12,9 @@
 //! On demand only (ignored in the normal suite): `scripts/soak.sh [OUT_DIR]`, or
 //!     SOAK_ROUNDS=300 SOAK_OUT=dir cargo test --release -p theta-api --test soak -- --ignored --nocapture
 //! It writes OUT/soak_rss.csv (round, seconds, rss MB, what ran) and OUT/soak_summary.txt and prints
-//! a verdict. Since phase 4 every reading at the reference, the end and after closing is also taken after the
-//! allocator gave its free pages back (macOS `malloc_zone_pressure_relief`): "held", what theta still holds; the
-//! verdict and SOAK_MAX_GROWTH_MB use it (raw RSS swings by tens of MB with the allocator's caches).
+//! a verdict. Since phase 4 every reading at the reference, the end and after closing is also taken as "held":
+//! the physical footprint after the allocator gave its free pages back (macOS; `held_mb`), what theta still
+//! holds; the verdict and SOAK_MAX_GROWTH_MB use it (raw RSS swings by tens of MB with the allocator's caches).
 //! SOAK_MAX_GROWTH_MB set: the test fails when memory at the end (after closing the
 //! solves) is more than that above the reference (the memory after round min(rounds / 6, 50), when every
 //! kind of work has run and one-time loads are in; phase 4's gate: memory returns to it).
@@ -29,24 +29,29 @@ use std::time::Instant;
 
 use serde_json::{json, Value};
 
-/// Asks the allocator to give its free pages back to the system (macOS: `malloc_zone_pressure_relief` on every
-/// zone), so that what stays is memory theta holds, not pages the allocator keeps for later. Elsewhere nothing.
-fn relieve() {
+/// The process's physical footprint in MB (macOS `proc_pid_rusage` `ri_phys_footprint`: what Activity Monitor
+/// shows as Memory and the benchmarks' "footprint"), after asking the allocator to give its free pages back
+/// (`malloc_zone_pressure_relief` on every zone). RSS keeps pages the allocator freed but did not return; the
+/// footprint does not count those, so it is what theta still holds. Elsewhere: RSS.
+fn held_mb() -> f64 {
     #[cfg(target_os = "macos")]
     {
         extern "C" {
             fn malloc_zone_pressure_relief(zone: *mut std::ffi::c_void, goal: usize) -> usize;
+            fn proc_pid_rusage(pid: i32, flavor: i32, buffer: *mut std::ffi::c_void) -> i32;
         }
-        // SAFETY: a null zone means every zone; goal 0: as much as possible. No memory is touched by us.
-        unsafe {
+        // rusage_info_v2: a 16-byte uuid, then u64 fields; ri_phys_footprint is the 8th (byte offset 72).
+        let mut info = [0u64; 64];
+        // SAFETY: a null zone means every zone, goal 0 as much as possible; the buffer is larger than
+        // rusage_info_v2 (flavor 2) and the call writes only into it.
+        let ok = unsafe {
             malloc_zone_pressure_relief(std::ptr::null_mut(), 0);
+            proc_pid_rusage(std::process::id() as i32, 2, info.as_mut_ptr().cast())
+        };
+        if ok == 0 {
+            return info[9] as f64 / (1024.0 * 1024.0);
         }
     }
-}
-
-/// [`rss_mb`] after [`relieve`].
-fn held_mb() -> f64 {
-    relieve();
     rss_mb()
 }
 
@@ -196,7 +201,7 @@ fn soak_memory_growth() {
          peak rss: {peak:.1} MB\n\
          open postflop solves at the end: {open_n} (budget THETA_OPEN_SOLVES_MB={budget}; {reread} read back from disk or memory)\n\
          rss after postflop_close all: {closed:.1} MB ({after:+.1} MB against the reference)\n\
-         held (after the allocator gave its free pages back): reference {warm_held:.1} MB, round {rounds} {end_held:.1} MB, after closing {closed_held:.1} MB ({after_held:+.1} MB against the reference)\n\
+         held (physical footprint after the allocator gave its free pages back): reference {warm_held:.1} MB, round {rounds} {end_held:.1} MB, after closing {closed_held:.1} MB ({after_held:+.1} MB against the reference)\n\
          verdict: {verdict}\n\
          resource manager at the end, before closing:\n{registries}",
         start.elapsed().as_secs_f64(),
