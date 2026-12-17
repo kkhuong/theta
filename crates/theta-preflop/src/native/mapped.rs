@@ -284,6 +284,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(miri, ignore = "maps a file (memmap2) and writes the cache directory, which Miri cannot run")]
     fn built_once_then_mapped_with_the_same_bits() {
         let d = dir("once");
         let want = values(10_000);
@@ -312,6 +313,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(miri, ignore = "maps a file (memmap2) and writes the cache directory, which Miri cannot run")]
     fn stale_or_corrupt_files_are_rebuilt() {
         let d = dir("stale");
         let want = values(3000);
@@ -360,6 +362,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(miri, ignore = "writes to the file system, which Miri cannot run")]
     fn a_cache_that_cannot_be_written_falls_back_to_the_heap() {
         // A file where the directory should be.
         let d = dir("blocked");
@@ -371,6 +374,23 @@ mod tests {
         // A build error is the caller's error.
         assert!(cached_in(Some(&d), "t", 1, 5, || Err("no data".into())).is_err());
         let _ = std::fs::remove_file(&d);
+    }
+
+    /// The heap side under Miri: the `f64` view of the values and the byte view the checksum and the
+    /// file writer read (`as_bytes`), and `Doubles` shared between threads.
+    #[test]
+    fn heap_values_and_their_byte_view() {
+        let want = values(257);
+        let v = cached_in(None, "t", 3, want.len(), || Ok(want.clone())).unwrap();
+        assert!(!v.is_mapped());
+        assert_eq!(bits(&v), bits(&want));
+        let bytes = as_bytes(&v);
+        assert_eq!(bytes.len(), 8 * want.len());
+        assert_eq!(f64::from_ne_bytes(bytes[8 * 13..8 * 14].try_into().unwrap()).to_bits(), want[13].to_bits());
+        let v = std::sync::Arc::new(v);
+        let w = std::sync::Arc::clone(&v);
+        let sum = std::thread::spawn(move || w.iter().map(|x| x.to_bits() as u128).sum::<u128>()).join().unwrap();
+        assert_eq!(sum, want.iter().map(|x| x.to_bits() as u128).sum::<u128>());
     }
 
     #[test]

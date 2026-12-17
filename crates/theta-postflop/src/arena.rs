@@ -953,6 +953,31 @@ mod tests {
         crate::solver::Game::with_options(cfg, [&r, &r], opts).unwrap()
     }
 
+    /// A river tree small enough for Miri: the build's arenas (regrets, strategy sums, node
+    /// metadata) and an iteration, compression and back, as `a_built_tree_is_one_arena_in_depth_first_order`
+    /// checks them on a turn tree.
+    #[test]
+    fn a_small_river_tree_is_one_arena() {
+        use crate::solver::BuildOptions;
+        use crate::tree::{StreetSizes, TreeConfig};
+        let board = crate::cards::parse_board("Qh Jh 2c 8d 3s").unwrap();
+        let mut cfg = TreeConfig { board, pot: 100.0, eff_stack: 1000.0, cap: 3, ..Default::default() };
+        for p in 0..2 {
+            for st in 0..3 {
+                cfg.sizes[p][st] = StreetSizes { bet: vec![33.0, 75.0], raise: vec![50.0, 100.0], donk: None, allin: true };
+            }
+        }
+        let r = crate::range::Range::parse("AA,KK,AK").unwrap();
+        let mut g = crate::solver::Game::with_options(cfg, [&r, &r], BuildOptions { compressed: false, isomorphic: false }).unwrap();
+        assert_one_arena(&g, true);
+        assert_meta_one_chunk(&g);
+        g.iterate();
+        g.set_compression(true);
+        assert_one_arena(&g, true);
+        g.set_compression(false);
+        assert_one_arena(&g, true);
+    }
+
     /// The node metadata of a built tree: one chunk; in depth-first order a decision's body, its
     /// actions, its children's slots, then each child's subtree (a chance node: body, cards,
     /// mirrors, slots); decision ids 0, 1, 2, ... in the same order.
@@ -1028,6 +1053,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(miri, ignore = "builds and solves turn trees: hours under Miri (a_small_river_tree_is_one_arena runs the same build there)")]
     fn a_built_tree_is_one_arena_in_depth_first_order() {
         use crate::solver::BuildOptions;
         for (compressed, isomorphic) in [(false, false), (false, true), (true, false), (true, true)] {
@@ -1052,6 +1078,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(miri, ignore = "builds and solves turn trees: hours under Miri (a_small_river_tree_is_one_arena runs the same build there)")]
     fn a_loaded_game_keeps_its_arena_and_bits() {
         use crate::solver::BuildOptions;
         let opts = BuildOptions { compressed: false, isomorphic: true };

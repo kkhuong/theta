@@ -292,12 +292,15 @@ mod tests {
 
     #[test]
     fn f16_rounding() {
-        let u = 2f32.powi(-10);
+        // Exact powers of two as literals: Miri perturbs `powi` (its float non-determinism), so two
+        // `2f32.powi(-24)` need not be equal there.
+        let u = 1.0f32 / 1024.0;
         assert_eq!(round_to_f16(1.0), 1.0);
         assert_eq!(round_to_f16(1.0 + u / 2.0), 1.0);
         assert_eq!(round_to_f16(1.0 + 1.5 * u), 1.0 + 2.0 * u);
         assert_eq!(round_to_f16(-2.0e-8), -0.0);
-        assert_eq!(round_to_f16(2f32.powi(-24) * 3.0), 2f32.powi(-24) * 3.0);
+        let tiny = 1.0f32 / 16_777_216.0;
+        assert_eq!(round_to_f16(tiny * 3.0), tiny * 3.0);
         assert_eq!(round_to_f16(1e6), 65504.0);
         assert_eq!(round_to_f16(1000.3), 1000.5);
         let mut v = vec![123456.0, -0.001, 3.0];
