@@ -13,6 +13,7 @@ Builds on [theta-save](../theta-save/README.md) (the save model and theta's own 
 | `viewer` | viewer saves (`.hrcv`) and `Viewer`, reading one node at a time (HRC's `idx.dat` / older `index.dat`; a `.theta` through its index) |
 | `edit` | HRC's commands on a saved hand: Add Postflop Strategy Data, Change Postflop Abstraction |
 | `data` | HRC's small data files: `structures.json` (the built-in structure library), `htmlexport.template` (theta-library reads them through it) |
+| `fgsdepth` | The depth rules of HRC's "Future Game Sim." preferences: the rule text, parsing and the depth for a number of players ("Auto Depth"; theta-api's `fgs_depth` and `nash` `depth_rules`) |
 | `HrcSave` | the above as methods of a `theta_save::Save` (`use theta_hrc::HrcSave`): `Save::read_file`, `write_file`, `viewer`, `solver` (continue a saved hand), the edits |
 
 **The port's side of the HRC comparisons** (`re/harness` lives in pie-rs and needs HRC's jar): the examples
