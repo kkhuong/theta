@@ -209,11 +209,24 @@ for spec in \
   "fn fit(|a model fit (theta-study models)" \
   "fn tilt(|raise corrections (theta-study models::corrections)" \
   "lock_player_with|play-as-model locking (theta-study models::postflop)" \
-  "struct ExactGame|Play's exact re-solve (theta-play)"; do
+  "struct ExactGame|Play's exact re-solve (theta-play)" \
+  "fn range_vs_best_response(|nash's node plots (theta-study plots)" \
+  "fn filter_by_edge(|Filter by Edge (theta-study rangeev)"; do
   pat=${spec%%|*}
   for f in $(grep -rlF "$pat" crates/theta-api/src --include='*.rs' 2>/dev/null | sort); do
     echo "$f|${spec#*|}" >> "$TMPL"
   done
+done
+# (d) Feature logic creeping back (refactor phase 6, API audit): an operation's glue is small, so a theta-api source
+# file over API_MAX_LINES lines is feature logic to move to a service, engine or compatibility crate, unless it is
+# listed in API_LARGE with its reason (file@reason, one per line).
+API_MAX_LINES=1000
+API_LARGE='crates/theta-api/src/nash/args.rs@the request types of nash (HRC'"'"'s whole hand setup) and their conversion to engine settings'
+for f in $(find crates/theta-api/src -name '*.rs' | grep -v -e '_tests\.rs$' -e '/tests\.rs$' | sort); do
+  n=$(wc -l < "$f" | tr -d ' ')
+  [ "$n" -gt "$API_MAX_LINES" ] || continue
+  printf '%s\n' "$API_LARGE" | grep -q "^$f@" && continue
+  echo "$f|$n lines, over $API_MAX_LINES: operation glue is small; move the feature logic to a service, engine or compatibility crate (or list the file in API_LARGE with a reason)" >> "$TMPL"
 done
 # One line per file.
 sort "$TMPL" | awk -F'|' '{if ($1 == last) {line = line "; " $2} else {if (last != "") print line; last = $1; line = "  [ ] " $1 ": " $2}} END {if (last != "") print line}' > "$TMPL.api"
