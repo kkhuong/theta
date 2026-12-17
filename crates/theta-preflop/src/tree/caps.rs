@@ -135,7 +135,7 @@ mod tests {
 
     /// $1-$3 with $900 stacks (hundredths), $300 cap, three raises.
     fn setup() -> HandSetup {
-        let mut setup = HandSetup::new(vec![90_000; 3], 300, 100, 0);
+        let mut setup = HandSetup::new(vec![90_000; 3], 300, 100, 0).with_compat(crate::betting::Compat::Hrc);
         let caps = StreetCaps { max_bet: Some(30_000), max_bet_total: None, max_raises: Some(3), ..StreetCaps::default() };
         setup.caps = BetCaps { preflop: caps, postflop: caps };
         setup
@@ -161,12 +161,12 @@ mod tests {
 
     #[test]
     fn all_in_within_the_cap_and_total_cap() {
-        let mut setup = HandSetup::new(vec![20_000, 90_000], 300, 100, 0);
+        let mut setup = HandSetup::new(vec![20_000, 90_000], 300, 100, 0).with_compat(crate::betting::Compat::Hrc);
         setup.caps.preflop.max_bet = Some(30_000);
         let start = Position::new(&setup);
         // The small blind's whole stack is within the cap: all-in stays all-in.
         assert_eq!(setup.caps.apply(&start, vec![20_000]), [20_000]);
-        let mut setup = HandSetup::new(vec![90_000, 90_000], 300, 100, 0);
+        let mut setup = HandSetup::new(vec![90_000, 90_000], 300, 100, 0).with_compat(crate::betting::Compat::Hrc);
         setup.caps.preflop.max_bet_total = Some(10_000);
         let start = Position::new(&setup);
         assert_eq!(setup.caps.apply(&start, vec![900, 90_000]), [900, 10_000]);
@@ -178,7 +178,7 @@ mod tests {
     #[test]
     fn steps_and_minimum() {
         // $3-$5-$10: the $10 is the engine's single straddle; $5 steps, $10 minimum, $300 cap.
-        let mut setup = HandSetup::new(vec![100_000; 4], 500, 300, 0);
+        let mut setup = HandSetup::new(vec![100_000; 4], 500, 300, 0).with_compat(crate::betting::Compat::Hrc);
         setup.straddle = crate::betting::Straddle::Single;
         let street = StreetCaps { max_bet: Some(30_000), bet_increment: Some(500), min_bet: Some(1_000), ..StreetCaps::default() };
         setup.caps = BetCaps { preflop: street, postflop: street };

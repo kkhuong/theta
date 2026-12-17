@@ -15,7 +15,7 @@
 //! `depth` uses, for each of its end states, the value of the following hand
 //! at `depth + 1`; at the last depth plain ICM takes over.
 
-use crate::betting::{all_in_state, end_states_of, BettingState, EndState, HandSetup};
+use crate::betting::{all_in_state, end_states_of, BettingState, Compat, EndState, HandSetup};
 use crate::hands::{class_index, class_weight, NUM_CLASSES};
 use crate::nash::{add_bounty_pool, icm_value, settle_finish, settle_hand, settle_start, Bounty};
 use crate::{jmath, preflop, preflop3};
@@ -66,7 +66,7 @@ impl PairTable {
         4 * (a * (a + 1) / 2 + b)
     }
 
-    fn build() -> Self {
+    fn build(compat: Compat) -> Self {
         let order = ranking();
         let mut data = vec![0.0; Self::index(N, 0)];
         let mut cumulative = vec![0.0; N];
@@ -78,7 +78,7 @@ impl PairTable {
             cumulative[a] = (class_weight(class) / 1326.0f32) as f64 + if a > 0 { cumulative[a - 1] } else { 0.0 };
             let mut run = [0.0f64; 3];
             for b in 0..N {
-                let m = preflop::matchup(class, order[b]);
+                let m = preflop::matchup(class, order[b], compat);
                 for (k, r) in [m.tie, m.win, m.lose].into_iter().enumerate() {
                     run[k] += r;
                 }
@@ -245,10 +245,10 @@ impl TripleTable {
         TripleTable { data: crate::native::mapped::Doubles::heap(data) }
     }
 
-    /// The table for the three-way table of the current mode ([`crate::compat`]): mapped from
-    /// theta's table cache, built (and cached) on a miss.
-    fn load() -> Result<Self, String> {
-        let hrc = crate::compat::hrc();
+    /// The table for the three-way table of mode `compat`: mapped from theta's table cache, built
+    /// (and cached) on a miss.
+    fn load(compat: Compat) -> Result<Self, String> {
+        let hrc = compat.is_hrc();
         let source = preflop3::key(hrc)?;
         let key = crate::native::mapped::key(&[
             b"fgs3",
@@ -258,7 +258,7 @@ impl TripleTable {
         ]);
         let name = if hrc { "fgs3-hrc" } else { "fgs3-theta" };
         let data = crate::native::mapped::cached(name, key, Self::index(N, 0, 0), || {
-            let results = preflop3::table()?;
+            let results = preflop3::table(compat)?;
             match TripleTable::build(results).data.into_heap() {
                 Some(v) => Ok(v),
                 None => Err("the range table was not built in the heap".into()),
@@ -286,39 +286,48 @@ impl TripleTable {
 struct Tables {
     pair: PairTable,
     triple: TripleTable,
+    /// The mode they were built for (also the mode of the review's HRC slips, [`review`]).
+    compat: Compat,
 }
 
-fn tables() -> Result<&'static Tables, String> {
-    if let Some(t) = TABLES.get() {
+/// The tables of mode `compat` (built from that mode's two- and three-way tables).
+fn tables(compat: Compat) -> Result<&'static Tables, String> {
+    let slot = &TABLES[usize::from(compat.is_hrc())];
+    if let Some(t) = slot.get() {
         return Ok(t);
     }
     // One thread loads them (a cache miss builds the range table); the others wait for it.
     let _one = TABLES_INIT.lock().unwrap_or_else(|e| e.into_inner());
-    if let Some(t) = TABLES.get() {
+    if let Some(t) = slot.get() {
         return Ok(t);
     }
-    let triple = TripleTable::load()?;
-    Ok(TABLES.get_or_init(|| Tables { pair: PairTable::build(), triple }))
+    let triple = TripleTable::load(compat)?;
+    Ok(slot.get_or_init(|| Tables { pair: PairTable::build(compat), triple, compat }))
 }
 
-static TABLES: OnceLock<Tables> = OnceLock::new();
+/// Fixed mode's tables, then HRC mode's.
+static TABLES: [OnceLock<Tables>; 2] = [OnceLock::new(), OnceLock::new()];
 static TABLES_INIT: Mutex<()> = Mutex::new(());
 
 /// Bytes of the tables of results between top ranges that Future Game
-/// Simulation works with, 0 while they are not made. `load` makes them, as
-/// creating a [`Calculator`] does.
-pub fn tables_bytes(load: bool) -> Result<usize, String> {
-    if load {
-        tables()?;
+/// Simulation works with (of both modes), 0 while they are not made. `load` makes those of that
+/// mode, as creating a [`Calculator`] does.
+pub fn tables_bytes(load: Option<Compat>) -> Result<usize, String> {
+    if let Some(compat) = load {
+        tables(compat)?;
     }
     let double = std::mem::size_of::<f64>();
-    Ok(TABLES.get().map_or(0, |t| (t.pair.data.capacity() + t.pair.cumulative.capacity()) * double + t.triple.data.heap_bytes() + t.triple.data.mapped_bytes()))
+    Ok(TABLES
+        .iter()
+        .filter_map(OnceLock::get)
+        .map(|t| (t.pair.data.capacity() + t.pair.cumulative.capacity()) * double + t.triple.data.heap_bytes() + t.triple.data.mapped_bytes())
+        .sum())
 }
 
 /// Bytes of FGS's range table mapped from theta's table cache (shared with other processes), 0
 /// when it is in the heap or not made.
 pub fn mapped_bytes() -> usize {
-    TABLES.get().map_or(0, |t| t.triple.data.mapped_bytes())
+    TABLES.iter().filter_map(OnceLock::get).map(|t| t.triple.data.mapped_bytes()).sum()
 }
 
 /// Equities of the end states of a hand in which up to three players are
@@ -1072,7 +1081,7 @@ impl Calculator {
         depth_3way: usize,
         next_level: Option<NextLevel>,
     ) -> Result<Self, String> {
-        tables()?;
+        tables(template.compat)?;
         Ok(Calculator {
             payouts,
             depth,
@@ -1278,7 +1287,7 @@ impl Calculator {
         } else {
             self.end_equities(&setup, depth, bounty, parallel)?
         };
-        let mut solver = ThresholdSolver::new(&setup, end, tables()?);
+        let mut solver = ThresholdSolver::new(&setup, end, tables(self.template.compat)?);
         if self.mode == FgsMode::Batched {
             solver = solver.with_memo();
         }
@@ -1508,7 +1517,7 @@ mod tests {
 
     #[test]
     fn ranking_tables() {
-        let Ok(t) = tables() else {
+        let Ok(t) = tables(Compat::Hrc) else {
             eprintln!("3wh.dat not available; skipping");
             return;
         };
@@ -1576,19 +1585,21 @@ mod tests {
     }
 
     /// The range table from theta's table cache (mapped; built and written on a miss) is the one
-    /// built here, bit for bit, in the current mode.
+    /// built here, bit for bit, in either mode.
     #[test]
     fn cached_triple_table_is_bit_identical() {
-        let Ok(results) = preflop3::table() else {
-            eprintln!("3wh.dat not available; skipping");
-            return;
-        };
-        let built = TripleTable::build(results);
-        for _ in 0..2 {
-            let cached = TripleTable::load().unwrap();
-            assert_eq!(cached.data.is_mapped(), crate::native::mapped::tables_dir().is_some());
-            assert_eq!(cached.data.len(), built.data.len());
-            assert!(cached.data.iter().zip(built.data.iter()).all(|(a, b)| a.to_bits() == b.to_bits()));
+        for compat in [Compat::Hrc, Compat::Fixed] {
+            let Ok(results) = preflop3::table(compat) else {
+                eprintln!("3wh.dat not available; skipping");
+                return;
+            };
+            let built = TripleTable::build(results);
+            for _ in 0..2 {
+                let cached = TripleTable::load(compat).unwrap();
+                assert_eq!(cached.data.is_mapped(), crate::native::mapped::tables_dir().is_some());
+                assert_eq!(cached.data.len(), built.data.len());
+                assert!(cached.data.iter().zip(built.data.iter()).all(|(a, b)| a.to_bits() == b.to_bits()));
+            }
         }
     }
 
@@ -1614,11 +1625,11 @@ mod tests {
     /// A stopped calculator gives up instead of simulating the next hands.
     #[test]
     fn a_stopped_calculation_ends() {
-        if tables().is_err() {
+        if tables(Compat::Hrc).is_err() {
             eprintln!("3wh.dat not available; skipping");
             return;
         }
-        let setup = HandSetup::new(vec![150000, 150000, 150000], 10000, 5000, 0);
+        let setup = HandSetup::new(vec![150000, 150000, 150000], 10000, 5000, 0).with_compat(crate::betting::Compat::Hrc);
         let flag = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
         let before = set_stop(Some(flag.clone()));
         let calculator = Calculator::new(&setup, vec![50.0, 30.0, 20.0], 2, 1, None).unwrap();

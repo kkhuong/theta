@@ -12,6 +12,8 @@
 #   3 api-solver  solver state or algorithm modules inside theta-api
 #   4 unsafe      `unsafe` outside the allowed modules (ALLOWED below; docs/ARCHITECTURE.md, "Guardrails")
 #   5 size        source files over 3,000 lines, except the documented exceptions (SIZE_EXCEPTIONS below)
+#   6 compat      an engine or foundation crate reading the process-wide HRC mode (`theta_runtime::compat`'s
+#                 hrc / mode / set / name / from_env): HRC mode is an explicit option there (refactor phase 6)
 # Report mode (default) exits 0. --strict exits 1 when there is any violation: a gate of
 # scripts/integrate.sh, scripts/test-affected.sh and CI since refactor phase 6. --out FILE also writes the
 # report to FILE.
@@ -291,8 +293,29 @@ fi
 say "  count: $N_SIZE"
 say ""
 
-TOTAL=$((N_DEPS + N_DUP + N_API + N_UNSAFE + N_SIZE))
-say "arch violations: $TOTAL (deps $N_DEPS, dup $N_DUP, api-solver $N_API, unsafe $N_UNSAFE, size $N_SIZE)"
+# ---------------------------------------------------------------------------------------------
+say "== 6 compat: engines and foundations reading the process-wide HRC mode =="
+# HRC mode is an explicit option of the engines (refactor phase 6, results/refactor_phase6_hrc_option_2026-12-17):
+# the hand's `HandSetup::compat`, a solver's or table's field, or an argument (`theta_runtime::compat::Compat`). Only
+# the edges (programs, server, API, services, compatibility crates, tests and examples) read the process-wide mode
+# (`compat::hrc()`, `mode()`, `set()`, `name()`, `from_env()`) and pass it in. theta-runtime's compat.rs defines it.
+COMPAT_CRATES='^crates/(theta-runtime|theta-cards|theta-payout|theta-preflop|theta-postflop|theta-save)/src/'
+: > "$TMPL"
+while read -r f; do
+  printf '%s' "$f" | grep -qE "$COMPAT_CRATES" || continue
+  [ "$f" = crates/theta-runtime/src/compat.rs ] && continue
+  grep -nE '\bcompat::(\{[^}]*)?\b(hrc|mode|set|name|from_env)\b|\bcompat::\*' "$f" | grep -vE '^[0-9]+:\s*//' |
+    while IFS= read -r hit; do
+      echo "  [ ] $f:${hit%%:*}: reads the process-wide HRC mode (take a Compat from the caller)" >> "$TMPL"
+    done
+done < "$TMPL.files"
+N_COMPAT=$(wc -l < "$TMPL" | tr -d ' ')
+cat "$TMPL" >> "$REPORT"
+say "  count: $N_COMPAT"
+say ""
+
+TOTAL=$((N_DEPS + N_DUP + N_API + N_UNSAFE + N_SIZE + N_COMPAT))
+say "arch violations: $TOTAL (deps $N_DEPS, dup $N_DUP, api-solver $N_API, unsafe $N_UNSAFE, size $N_SIZE, compat $N_COMPAT)"
 rm -f "$TMPL.files" "$TMPL.api" "$TMPL.ok" "$TMPL.exc"
 
 cat "$REPORT"

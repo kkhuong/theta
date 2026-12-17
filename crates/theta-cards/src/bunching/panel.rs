@@ -11,7 +11,7 @@
 //! The panel is offered for a node below a decision before the flop, and
 //! every strategy on the line is read per hand class.
 //!
-//! In HRC mode (`theta_runtime::compat`) a player's hand is dealt when he first
+//! In HRC mode (the panel's [`Compat`], given to [`Panel::from_line`]) a player's hand is dealt when he first
 //! acts on the line, so players who have not acted yet hold no cards and the
 //! "unknown cards" are those not held by a player who has acted (HRC's
 //! panel); and the sample counter ends one above the samples drawn. Fixed,
@@ -22,7 +22,8 @@
 //! samples drawn.
 
 use crate::hands::{class_weight, combos, NUM_CLASSES, NUM_COMBOS};
-use theta_runtime::{compat, jmath};
+use theta_runtime::compat::Compat;
+use theta_runtime::jmath;
 
 /// An action of the line: who takes it (the preflop engine's `betting::Action`).
 pub trait Seat {
@@ -94,6 +95,8 @@ pub struct Panel<A> {
     pub samples: u64,
     /// Samples drawn so far.
     drawn: u64,
+    /// HRC's panel or the fixed one.
+    compat: Compat,
 }
 
 /// What a deck without bunching gives for `unknown` unknown cards: the
@@ -134,8 +137,8 @@ impl<A: Seat + Clone + Send + Sync> Panel<A> {
     /// The panel for a line given as it is: per action, the action, how
     /// often each hand class takes it, and the weight of each class in the
     /// player's range after it. For a hand that is not in a solver (a
-    /// viewer save, whose nodes HRC's panel reads the same way).
-    pub fn from_line(players: usize, line: Vec<(A, Vec<f64>, Vec<f64>)>) -> Self {
+    /// viewer save, whose nodes HRC's panel reads the same way). `compat`: HRC's panel or the fixed one.
+    pub fn from_line(players: usize, line: Vec<(A, Vec<f64>, Vec<f64>)>, compat: Compat) -> Self {
         let mut seen: Vec<u8> = Vec::new();
         let mut steps = Vec::with_capacity(line.len());
         for (action, strategy, reach) in line {
@@ -148,23 +151,23 @@ impl<A: Seat + Clone + Send + Sync> Panel<A> {
                 action,
                 strategy,
                 range,
-                unknown_cards: 52 - 2 * if compat::hrc() { seen.len() } else { players } as u32,
+                unknown_cards: 52 - 2 * if compat.is_hrc() { seen.len() } else { players } as u32,
                 tested: 0,
                 passed: 0,
                 rank_sum: [0; 13],
                 rank_count: [[0; 5]; 13],
             });
         }
-        Panel { players, steps, samples: 0, drawn: 0 }
+        Panel { players, steps, samples: 0, drawn: 0, compat }
     }
 
     /// One press of "Run sampling" for `count` samples (`BunchingPanel.m25_a`;
     /// HRC's button draws 9,999,999). The counter goes up by one more than
     /// the samples drawn, as HRC's does.
     pub fn sample<R: Draw>(&mut self, rng: &mut R, count: u64) {
-        sample_steps(self.players, &mut self.steps, rng, count);
+        sample_steps(self.players, &mut self.steps, rng, count, self.compat);
         self.drawn += count;
-        self.samples += count + u64::from(compat::hrc());
+        self.samples += count + u64::from(self.compat.is_hrc());
     }
 
     /// The same on one thread per generator, each with its own random
@@ -179,6 +182,7 @@ impl<A: Seat + Clone + Send + Sync> Panel<A> {
         let share = |x: u64, t: u64| (x + streams - 1 - t) / streams;
         let (from, to) = (self.drawn, self.drawn + count);
         let players = self.players;
+        let compat = self.compat;
         let blank: Vec<Step<A>> = self
             .steps
             .iter()
@@ -196,7 +200,7 @@ impl<A: Seat + Clone + Send + Sync> Panel<A> {
                         // each other in memory, and threads writing there would slow each other down.
                         let mut steps = blank.clone();
                         let mut own = rng.clone();
-                        sample_steps(players, &mut steps, &mut own, samples);
+                        sample_steps(players, &mut steps, &mut own, samples, compat);
                         *rng = own;
                         steps
                     })
@@ -217,12 +221,12 @@ impl<A: Seat + Clone + Send + Sync> Panel<A> {
             }
         }
         self.drawn = to;
-        self.samples += count + u64::from(compat::hrc());
+        self.samples += count + u64::from(self.compat.is_hrc());
     }
 }
 
 /// `count` samples of one generator, counted into `steps`.
-fn sample_steps<A: Seat, R: Draw>(players: usize, steps: &mut [Step<A>], rng: &mut R, count: u64) {
+fn sample_steps<A: Seat, R: Draw>(players: usize, steps: &mut [Step<A>], rng: &mut R, count: u64, compat: Compat) {
     let table = combos();
     let mut hands = vec![usize::MAX; players];
     // `Dealer.m1771_a`.
@@ -236,7 +240,7 @@ fn sample_steps<A: Seat, R: Draw>(players: usize, steps: &mut [Step<A>], rng: &m
         *dead |= table.cards[combo];
         combo
     };
-    let hrc = compat::hrc();
+    let hrc = compat.is_hrc();
     for _ in 0..count {
         hands.fill(usize::MAX);
         let mut dead = 0u64;

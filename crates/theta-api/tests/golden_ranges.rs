@@ -99,16 +99,16 @@ fn outputs(s: &str) -> Option<String> {
     let mut any = false;
     for mode in [Compat::Hrc, Compat::Fixed] {
         set(mode);
-        match parse_range(s) {
+        match parse_range(s, theta_preflop::compat::mode()) {
             Some(r) => {
                 any = true;
                 let text = format_range(&r);
-                let back = parse_range(&text).map(|b| f32_bits(&b));
+                let back = parse_range(&text, theta_preflop::compat::mode()).map(|b| f32_bits(&b));
                 let _ = write!(o, "hrc[{}]={}|{}|{:?};", theta_preflop::compat::name(), f32_bits(&r), text, back == Some(f32_bits(&r)));
             }
             None => o.push_str("hrc=none;"),
         }
-        let _ = write!(o, "warn={:?};", theta_preflop::range_warn::warnings(s));
+        let _ = write!(o, "warn={:?};", theta_preflop::range_warn::warnings(s, theta_preflop::compat::mode()));
         match parse_combo_range_checked(s) {
             Ok(Some(w)) => {
                 any = true;

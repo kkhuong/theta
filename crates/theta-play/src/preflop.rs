@@ -65,9 +65,11 @@ fn build(s: &Structure) -> (Table, StreetTree, MGame) {
     let n = NUM_CLASSES;
     let mut w = vec![0.0f32; n * n];
     let mut e = vec![0.0f32; n * n];
+    // The process's mode (theta-play is a service, an edge that turns it into the engine's option).
+    let compat = theta_runtime::compat::mode();
     for h in 0..n {
         for v in 0..n {
-            let m = theta_preflop::preflop::matchup(h, v);
+            let m = theta_preflop::preflop::matchup(h, v, compat);
             w[h * n + v] = m.frequency() as f32;
             e[h * n + v] = m.equity().unwrap_or(0.5) as f32;
         }

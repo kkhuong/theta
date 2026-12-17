@@ -15,7 +15,7 @@ use theta_preflop::nash::{AlgorithmKind, EquityModel, Solver};
 use theta_preflop::tree::TreeRules;
 
 fn setup(stacks: &[i64], ante: i64) -> HandSetup {
-    HandSetup::new(stacks.to_vec(), 10_000, 10_000, ante)
+    HandSetup::new(stacks.to_vec(), 10_000, 10_000, ante).with_compat(theta_preflop::compat::mode())
 }
 
 fn solver(stacks: &[i64], ante: i64, model: EquityModel, algorithm: AlgorithmKind) -> Result<Solver, String> {

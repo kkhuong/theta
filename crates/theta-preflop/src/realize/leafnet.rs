@@ -19,6 +19,7 @@
 
 use super::{equity_vs, features, Solved, Spot};
 use crate::hands::{combos, NUM_CLASSES};
+use theta_runtime::compat::Compat;
 
 /// Kind of a leaf-net data file (theta-preflop `native`).
 pub const KIND_LEAFNET: u16 = 3;
@@ -188,17 +189,17 @@ fn class_share() -> &'static [f64] {
 }
 
 /// Each class's all-in equity against a random hand (computed once).
-fn strength() -> &'static [f64] {
-    static STRENGTH: std::sync::OnceLock<Vec<f64>> = std::sync::OnceLock::new();
-    STRENGTH.get_or_init(|| equity_vs(&vec![1.0; NUM_CLASSES]))
+fn strength(compat: Compat) -> &'static [f64] {
+    static STRENGTH: [std::sync::OnceLock<Vec<f64>>; 2] = [std::sync::OnceLock::new(), std::sync::OnceLock::new()];
+    STRENGTH[usize::from(compat.is_hrc())].get_or_init(|| equity_vs(&vec![1.0; NUM_CLASSES], compat))
 }
 
 /// The rows of one player: 169 input vectors, from his range, the other range, the stack-to-pot
 /// ratio and whether he is out of position.
-pub fn rows(own: &[f64], opp: &[f64], spr: f64, oop: bool) -> Vec<Vec<f32>> {
+pub fn rows(own: &[f64], opp: &[f64], spr: f64, oop: bool, compat: Compat) -> Vec<Vec<f32>> {
     let share = class_share();
-    let strength = strength();
-    let eq = equity_vs(opp);
+    let strength = strength(compat);
+    let eq = equity_vs(opp, compat);
     let width = |r: &[f64]| r.iter().zip(share).map(|(w, s)| w * s).sum::<f64>().max(1e-9);
     let (own_w, opp_w) = (width(own), width(opp));
     let mean_strength = |r: &[f64], w: f64| r.iter().zip(share).zip(strength).map(|((x, s), e)| x * s * e).sum::<f64>() / w;
@@ -230,8 +231,8 @@ pub fn rows(own: &[f64], opp: &[f64], spr: f64, oop: bool) -> Vec<Vec<f32>> {
 }
 
 /// [`rows`] with the two [`icm_features`] (the player's, then the other's) at the end.
-pub fn rows_icm(own: &[f64], opp: &[f64], spr: f64, oop: bool, icm: [f64; 2]) -> Vec<Vec<f32>> {
-    let mut r = rows(own, opp, spr, oop);
+pub fn rows_icm(own: &[f64], opp: &[f64], spr: f64, oop: bool, icm: [f64; 2], compat: Compat) -> Vec<Vec<f32>> {
+    let mut r = rows(own, opp, spr, oop, compat);
     for v in &mut r {
         v.extend([icm[0] as f32, icm[1] as f32]);
     }
@@ -247,13 +248,13 @@ impl LeafNet {
     /// [`Self::predict`] of the ICM net, with the spot's [`icm_features`] (out of position
     /// first, in `spot.order`): per player and class, postflop minus check-down value as a share
     /// of what the pot is worth to the player in prize money.
-    pub fn predict_icm(&self, spot: &Spot, icm: [f64; 2]) -> Solved {
+    pub fn predict_icm(&self, spot: &Spot, icm: [f64; 2], compat: Compat) -> Solved {
         let spr = spot.spr();
         let mut delta = vec![vec![0.0; NUM_CLASSES]; 2];
         for (k, &i) in spot.order.iter().enumerate().take(2) {
             let own = &spot.reach[i];
             let opp = &spot.reach[spot.order[1 - k]];
-            for (c, y) in self.predict_rows(&rows_icm(own, opp, spr, k == 0, [icm[k], icm[1 - k]])).into_iter().enumerate() {
+            for (c, y) in self.predict_rows(&rows_icm(own, opp, spr, k == 0, [icm[k], icm[1 - k]], compat)).into_iter().enumerate() {
                 delta[i][c] = (y as f64).clamp(-1.0, 1.0);
             }
         }
@@ -290,13 +291,13 @@ impl LeafNet {
 
     /// Per player of a heads-up spot (in `players` order) and class: the predicted postflop minus
     /// check-down value, share of the pot, as an exact solve's [`Solved`] would hold it.
-    pub fn predict(&self, spot: &Spot) -> Solved {
+    pub fn predict(&self, spot: &Spot, compat: Compat) -> Solved {
         let spr = spot.spr();
         let mut delta = vec![vec![0.0; NUM_CLASSES]; 2];
         for (k, &i) in spot.order.iter().enumerate().take(2) {
             let own = &spot.reach[i];
             let opp = &spot.reach[spot.order[1 - k]];
-            for (c, y) in self.predict_rows(&rows(own, opp, spr, k == 0)).into_iter().enumerate() {
+            for (c, y) in self.predict_rows(&rows(own, opp, spr, k == 0, compat)).into_iter().enumerate() {
                 // A prediction is held to what a class can win or lose against the check-down.
                 delta[i][c] = (y as f64).clamp(-1.0, 1.0);
             }
@@ -623,7 +624,7 @@ mod tests {
             let own: Vec<f64> = (0..NUM_CLASSES).map(|_| if rnd() < wa { rnd() } else { 0.0 }).collect();
             let opp: Vec<f64> = (0..NUM_CLASSES).map(|_| if rnd() < wb { 1.0 } else { 0.0 }).collect();
             let spr = 0.3 * (20.0f64 / 0.3).powf(rnd());
-            for x in rows(&own, &opp, spr, n % 2 == 0) {
+            for x in rows(&own, &opp, spr, n % 2 == 0, Compat::Hrc) {
                 assert_eq!(raw.predict_row(&x).to_bits(), flushed.predict_row(&x).to_bits());
                 rows_checked += 1;
             }
@@ -644,7 +645,7 @@ mod tests {
         for n in 0..300 {
             let own: Vec<f64> = (0..NUM_CLASSES).map(|_| if rnd() < 0.5 { rnd() } else { 0.0 }).collect();
             let opp: Vec<f64> = (0..NUM_CLASSES).map(|_| if rnd() < 0.4 { 1.0 } else { 0.0 }).collect();
-            let xs = rows(&own, &opp, 0.5 + 10.0 * rnd(), n % 2 == 1);
+            let xs = rows(&own, &opp, 0.5 + 10.0 * rnd(), n % 2 == 1, Compat::Hrc);
             let batched = net.predict_rows(&xs);
             for (x, y) in xs.iter().zip(batched) {
                 assert_eq!(net.predict_row(x).to_bits(), y.to_bits());
@@ -685,7 +686,7 @@ mod tests {
         // A spot: one row per class and player, every prediction finite and within the clamp.
         let range: Vec<f64> = (0..NUM_CLASSES).map(|c| if c % 3 == 0 { 1.0 } else { 0.0 }).collect();
         let spot = Spot { node: 0, path: String::new(), players: vec![0, 1], order: vec![0, 1], pot: 5.0, behind: vec![20.0, 20.0], reach: vec![range.clone(), range], frequency: 1.0 };
-        let s = back.predict(&spot);
+        let s = back.predict(&spot, Compat::Hrc);
         assert!(s.delta.iter().flatten().all(|x| x.is_finite() && x.abs() <= 1.0));
     }
 }

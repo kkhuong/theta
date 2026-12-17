@@ -20,11 +20,11 @@ fn main() {
     let bbs = |v: &[f64]| v.iter().map(|&x| (x * bb as f64) as i64).collect::<Vec<i64>>();
     let (setup, payouts) = match spot {
         "ft6" => {
-            let mut s = HandSetup::new(bbs(&[18.0, 12.5, 25.0, 14.0, 21.0, 16.5]), bb, bb / 2, bb);
+            let mut s = HandSetup::new(bbs(&[18.0, 12.5, 25.0, 14.0, 21.0, 16.5]), bb, bb / 2, bb).with_compat(theta_preflop::compat::mode());
             s.ante_type = AnteType::BigBlindAnteFirst;
             (s, vec![50.0, 32.0, 22.0, 16.0, 12.5, 10.0])
         }
-        "ft3" => (HandSetup::new(bbs(&[12.0, 20.0, 15.0]), bb, bb / 2, bb / 8), vec![50.0, 30.0, 20.0]),
+        "ft3" => (HandSetup::new(bbs(&[12.0, 20.0, 15.0]), bb, bb / 2, bb / 8).with_compat(theta_preflop::compat::mode()), vec![50.0, 30.0, 20.0]),
         _ => panic!("spot"),
     };
     let m = match model {

@@ -252,8 +252,8 @@ pub fn run(a: LibraryArgs) -> Result<Output, String> {
                     }
                 }
                 // A range on the clipboard is pasted as "Copied Range" (`aE.e()` tries that first).
-                "paste" if a.text.as_deref().is_some_and(|t| theta_preflop::range::parse_range(t).is_some()) => {
-                    let range = theta_preflop::range::parse_range(a.text.as_deref().unwrap_or_default()).expect("just parsed");
+                "paste" if a.text.as_deref().is_some_and(|t| theta_preflop::range::parse_range(t, theta_preflop::compat::mode()).is_some()) => {
+                    let range = theta_preflop::range::parse_range(a.text.as_deref().unwrap_or_default(), theta_preflop::compat::mode()).expect("just parsed");
                     let selected = a.selected.as_deref().map(Address::parse).transpose()?;
                     let item = SavedRange { name: Some("Copied Range".into()), range: Some(theta_preflop::range::format_range(&range)) };
                     let at = organize::add_item(&mut root, selected.as_ref(), item, false)?;
@@ -261,7 +261,7 @@ pub fn run(a: LibraryArgs) -> Result<Output, String> {
                 }
                 _ => act(&mut root, &a, false, &|a| {
                     let text = a.range.as_deref().ok_or("add needs `range`")?;
-                    let range = theta_preflop::range::parse_range(text).ok_or("not a valid range")?;
+                    let range = theta_preflop::range::parse_range(text, theta_preflop::compat::mode()).ok_or("not a valid range")?;
                     Ok(SavedRange { name: Some(a.name.clone().unwrap_or_else(|| "New Range".into())), range: Some(theta_preflop::range::format_range(&range)) })
                 })?,
             };

@@ -155,7 +155,7 @@ impl Hand {
     /// straddle, always; bounties are separate ([`Hand::bounties`]).
     pub fn setup(&self) -> HandSetup {
         let [big, small, ante] = self.blinds();
-        let mut setup = HandSetup::new(self.stacks(), big, small, ante);
+        let mut setup = HandSetup::new(self.stacks(), big, small, ante).with_compat(theta_preflop::compat::mode());
         setup.skip_sb = self.skip_sb;
         setup.moving_button = self.moving_button;
         setup

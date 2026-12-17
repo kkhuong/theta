@@ -51,7 +51,7 @@ fn run(hands: &[Hand], settings: &Settings, mode: Compat) -> Vec<Result<Outcome,
 
 #[test]
 fn review_of_imported_hands() {
-    if theta_preflop::preflop3::table().is_err() {
+    if theta_preflop::preflop3::table(theta_preflop::compat::mode()).is_err() {
         eprintln!("3wh.dat not available; skipping");
         return;
     }

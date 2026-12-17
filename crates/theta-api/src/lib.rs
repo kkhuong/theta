@@ -633,7 +633,7 @@ struct RangeArgs {
 fn range_op(a: RangeArgs) -> Result<Output, String> {
     // The percent field of HRC's editor starts from nothing: no range is needed for it.
     let from_nothing = a.fill.is_some() && a.fill_mode.as_deref() != Some("slider") && a.range.trim().is_empty();
-    let mut r = if from_nothing { [0.0; hands::NUM_CLASSES] } else { range::parse_range(&a.range).ok_or("not a valid range")? };
+    let mut r = if from_nothing { [0.0; hands::NUM_CLASSES] } else { range::parse_range(&a.range, theta_preflop::compat::mode()).ok_or("not a valid range")? };
     if a.fill.is_some() {
         r = tools::fill(&a, &r)?;
     }
@@ -747,7 +747,7 @@ mod tests {
         assert!((total(&with(json!({"equity": pko})).unwrap()) - 135.0).abs() < 1e-6);
         let mtt = json!({"model": "mtt_icm", "payouts": [50, 30, 20, 10], "other_stacks": [900, 2500, 1800]});
         assert!(total(&with(json!({"equity": mtt})).unwrap()) < 110.0);
-        if theta_preflop::preflop3::table().is_ok() {
+        if theta_preflop::preflop3::table(theta_preflop::compat::mode()).is_ok() {
             let fgs = json!({"model": "fgs", "payouts": [50, 30, 20], "depth": 1});
             assert!((total(&with(json!({"equity": fgs})).unwrap()) - 100.0).abs() < 1e-6);
         }

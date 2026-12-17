@@ -13,7 +13,7 @@ use theta_preflop::nash::EquityModel;
 use theta_preflop::tree::{CheckRules, PostflopRules, SimpleRules, TreeRules};
 
 fn push_fold() -> McSolver {
-    let setup = HandSetup::new(vec![100_000, 100_000, 100_000], 10_000, 5_000, 0);
+    let setup = HandSetup::new(vec![100_000, 100_000, 100_000], 10_000, 5_000, 0).with_compat(theta_preflop::compat::mode());
     McSolver::new(setup, EquityModel::ChipEv { rake: None }, 3, &TreeRules::PushFold, Sampling::Pruned, Rng::new([9, 8, 7, 6])).unwrap()
 }
 
@@ -27,14 +27,14 @@ fn full_store_reset() -> (u64, u64) {
     mc.run(5_000);
     let NodeKind::Decision(root) = &mut mc.nodes[0].kind else { unreachable!() };
     let before = root.visits();
-    root.reset(false);
+    root.reset(false, theta_preflop::compat::mode());
     (before, root.visits())
 }
 
 /// The raw strategy sums of the fold, over all buckets, at the big blind's decision after a
 /// limp, with the fold locked at 30% (the tree's extra fold where checking is free).
 fn locked_fold_sums() -> f64 {
-    let setup = HandSetup::new(vec![100_000, 100_000], 10_000, 5_000, 0);
+    let setup = HandSetup::new(vec![100_000, 100_000], 10_000, 5_000, 0).with_compat(theta_preflop::compat::mode());
     let rules = TreeRules::Simple(SimpleRules { sb_complete: true, ..SimpleRules::default() });
     let mut mc = McSolver::with_postflop(
         setup,

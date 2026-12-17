@@ -10,7 +10,7 @@ use theta_preflop::nash::{AlgorithmKind, EquityModel, Solver};
 use theta_preflop::tree::TreeRules;
 
 fn setup() -> HandSetup {
-    HandSetup::new(vec![100_000, 100_000], 10_000, 5_000, 0)
+    HandSetup::new(vec![100_000, 100_000], 10_000, 5_000, 0).with_compat(theta_preflop::compat::mode())
 }
 
 fn mc(runouts: u32, seed: u64, deals: u64) -> McSolver {

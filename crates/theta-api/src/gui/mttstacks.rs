@@ -131,6 +131,7 @@ pub fn run(a: MttStacksArgs) -> Result<Output, String> {
                 a.players,
                 a.shape,
                 a.randomize,
+                theta_preflop::compat::mode(),
             )?;
             let mut gaussian = Gaussian::new(a.seed);
             let stacks = generator.stacks(&active, &mut || gaussian.next())?;

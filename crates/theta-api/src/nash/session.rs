@@ -182,7 +182,7 @@ pub(crate) fn steps_schema() -> Value {
 
 /// A range text as single-precision frequencies per class.
 fn parse(range: &str) -> Result<[f32; NUM_CLASSES], String> {
-    theta_preflop::range::parse_range(range).ok_or_else(|| format!("\"{range}\" is not a valid range"))
+    theta_preflop::range::parse_range(range, theta_preflop::compat::mode()).ok_or_else(|| format!("\"{range}\" is not a valid range"))
 }
 
 /// `PasteHandler.m592_a`: a range that counts the reach, as a strategy.
@@ -394,9 +394,10 @@ pub(crate) fn reset_all(solver: &mut McSolver, reset: ResetArg) {
     if reset == ResetArg::None {
         return;
     }
+    let compat = solver.setup.compat;
     for node in &mut solver.nodes {
         if let theta_preflop::mc::NodeKind::Decision(decision) = &mut node.kind {
-            decision.reset(reset == ResetArg::All);
+            decision.reset(reset == ResetArg::All, compat);
         }
     }
 }
@@ -406,10 +407,11 @@ pub(crate) fn reset_below(solver: &mut McSolver, node: usize, reset: ResetArg) {
     if reset == ResetArg::None {
         return;
     }
+    let compat = solver.setup.compat;
     let mut stack = vec![node];
     while let Some(index) = stack.pop() {
         if let theta_preflop::mc::NodeKind::Decision(decision) = &mut solver.nodes[index].kind {
-            decision.reset(reset == ResetArg::All);
+            decision.reset(reset == ResetArg::All, compat);
             stack.extend(decision.children.iter().copied());
         }
     }

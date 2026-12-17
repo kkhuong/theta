@@ -9,7 +9,10 @@
 //! - [`satellite`]: satellite seats (regular and milestone).
 
 // The modules were written inside theta-preflop and name these as `crate::...`.
-use theta_runtime::{compat, jmath, resources, tuning};
+use theta_runtime::{jmath, resources, tuning};
+
+/// HRC mode: an explicit option of [`mtt_de::MttMethod::resolve`] and [`mttstacks::Generator::new`].
+pub use theta_runtime::compat::Compat;
 
 pub mod bounty;
 pub mod equity;

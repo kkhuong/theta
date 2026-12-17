@@ -12,7 +12,7 @@ theta-preflop re-exports the modules under their old paths (`theta_preflop::tuni
 | `interrupt` | Cancel tokens and phases of a running calculation |
 | `control` | The control of the operation running on a thread: a cancel flag and a progress function (was theta-api's `control`; refactor phase 4) |
 | `registry` | The resource manager: every in-memory registry of a long-running process with its limits (below) |
-| `compat` | HRC mode (`THETA_COMPAT=hrc`): reproduce HRC's behaviour exactly |
+| `compat` | HRC mode: the `Compat` value the engines take as an explicit option (the hand's `HandSetup::compat`, an argument), and the process-wide mode (`THETA_COMPAT=hrc`, `mode()` / `set()`) that only the edges read (check-arch rule 6) |
 | `jmath` | `exp`, `ln`, `pow` with Java's exact results (the same bits on every platform) |
 | `cache` | theta's cache directory (solve cache, table cache, `realize/` for equity realization's tables, `spill/` for open solves moved out of memory); `realize_dir` moves the tables of the older `~/.cache/theta/realize` there once |
 

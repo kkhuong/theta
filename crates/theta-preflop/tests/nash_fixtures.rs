@@ -24,7 +24,7 @@ fn solver_for(input: &Value) -> Solver {
         solver.iterate(input["lockAfter"].as_u64().unwrap_or(0) as usize).unwrap();
         let decisions: Vec<usize> = (0..solver.nodes.len()).filter(|&i| solver.nodes[i].decision().is_some()).collect();
         for lock in locks {
-            let range = theta_preflop::range::parse_range(lock["range"].as_str().unwrap()).unwrap();
+            let range = theta_preflop::range::parse_range(lock["range"].as_str().unwrap(), theta_preflop::compat::mode()).unwrap();
             let target: Vec<f64> = range.iter().map(|&x| x as f64).collect();
             let node = decisions[lock["node"].as_u64().unwrap() as usize];
             solver.lock(node, lock["action"].as_u64().unwrap() as usize, &target).unwrap();
@@ -42,7 +42,7 @@ fn check(name: &str) {
         .iter()
         .any(|n| matches!(n["type"].as_str(), Some("ShowdownEndNode3Way" | "ShowdownEndNode2WayPlusFolded" | "FoldedEndNode3Way")))
         || expected["input"]["eqmodel"]["id"] == "fgs";
-    if needs_table && preflop3::table().is_err() {
+    if needs_table && preflop3::table(theta_preflop::compat::mode()).is_err() {
         eprintln!("{name}: 3wh.dat not available; skipping");
         return;
     }
@@ -194,7 +194,7 @@ fn check_node_policies() {
 
 #[test]
 fn locking_fixes_a_range() {
-    let setup = HandSetup::new(vec![100_000, 100_000], 10_000, 5_000, 0);
+    let setup = HandSetup::new(vec![100_000, 100_000], 10_000, 5_000, 0).with_compat(theta_preflop::compat::mode());
     let mut solver = Solver::new(setup, EquityModel::ChipEv { rake: None }, 3, AlgorithmKind::FictitiousPlay).unwrap();
     solver.iterate(100).unwrap();
     let free = solver.ev(1).unwrap();
@@ -219,7 +219,7 @@ fn locking_fixes_a_range() {
 /// The solution should be an equilibrium by its own measure, and the game zero-sum.
 #[test]
 fn heads_up_converges() {
-    let setup = HandSetup::new(vec![100_000, 100_000], 10_000, 5_000, 0);
+    let setup = HandSetup::new(vec![100_000, 100_000], 10_000, 5_000, 0).with_compat(theta_preflop::compat::mode());
     let mut solver = Solver::new(setup, EquityModel::ChipEv { rake: None }, 3, AlgorithmKind::FictitiousPlay).unwrap();
     solver.iterate(300).unwrap();
     let (sb, bb) = (solver.ev(0).unwrap(), solver.ev(1).unwrap());
@@ -230,7 +230,7 @@ fn heads_up_converges() {
         assert!((0.0..1e-3).contains(&exploit), "{exploit}");
     }
     // CFR+ reaches the same game value.
-    let setup = HandSetup::new(vec![100_000, 100_000], 10_000, 5_000, 0);
+    let setup = HandSetup::new(vec![100_000, 100_000], 10_000, 5_000, 0).with_compat(theta_preflop::compat::mode());
     let mut cfr = Solver::new(setup, EquityModel::ChipEv { rake: None }, 3, AlgorithmKind::CfrPlus { seed: 1 }).unwrap();
     cfr.iterate(500).unwrap();
     assert!((cfr.ev(0).unwrap() - sb).abs() < 0.05, "{} vs {sb}", cfr.ev(0).unwrap());
@@ -239,6 +239,6 @@ fn heads_up_converges() {
 #[test]
 fn rejects_hands_without_a_decision() {
     // Both players are all-in from the blinds.
-    let setup = HandSetup::new(vec![2_000, 10_000], 10_000, 5_000, 0);
+    let setup = HandSetup::new(vec![2_000, 10_000], 10_000, 5_000, 0).with_compat(theta_preflop::compat::mode());
     assert!(Solver::new(setup, EquityModel::ChipEv { rake: None }, 3, AlgorithmKind::FictitiousPlay).is_err());
 }

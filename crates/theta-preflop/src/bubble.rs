@@ -40,7 +40,7 @@ pub fn bubble_factors(setup: &HandSetup, model: &EquityModel) -> Result<Vec<Vec<
     let n = setup.players();
     let base = valuation.start(setup)?;
     // The same stacks with no blinds or antes (`BasicHandContext` over an empty `BlindLevel`).
-    let bare = HandSetup::new(setup.stacks.clone(), 0, 0, 0);
+    let bare = HandSetup::new(setup.stacks.clone(), 0, 0, 0).with_compat(setup.compat);
     let mut out = vec![vec![-1.0; n]; n];
     for first in 0..n {
         for second in first + 1..n {
@@ -61,7 +61,7 @@ mod tests {
 
     #[test]
     fn equal_stacks_on_the_bubble() {
-        let setup = HandSetup::new(vec![100_000, 100_000, 100_000], 10_000, 5_000, 0);
+        let setup = HandSetup::new(vec![100_000, 100_000, 100_000], 10_000, 5_000, 0).with_compat(crate::betting::Compat::Hrc);
         let model = EquityModel::Icm { payouts: vec![50.0, 30.0, 20.0], bounty: None };
         let f = bubble_factors(&setup, &model).unwrap();
         // Losing costs 33.33 - 20, winning gains 43.33 - 33.33 (two stacks of 2:1 share 50 + 30).

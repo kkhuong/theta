@@ -30,7 +30,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock};
 
-use crate::betting::{AnteType, HandSetup};
+use crate::betting::{AnteType, Compat, HandSetup};
 use crate::equity;
 use crate::nash::{AlgorithmKind, EquityModel, Solver};
 
@@ -61,6 +61,8 @@ pub struct Spec {
     /// Most players in a pot in the solved hands (3; 2 is about 10x faster: a third player
     /// folds after a jam and a call).
     pub max_active: usize,
+    /// The mode of the solved hands (the hand's [`HandSetup::compat`]).
+    pub compat: Compat,
 }
 
 impl Spec {
@@ -83,6 +85,7 @@ impl Spec {
             hand_iters: 3000,
             eval_sweeps: 50,
             max_active: 3,
+            compat: setup.compat,
         }
     }
 }
@@ -320,7 +323,7 @@ pub fn setup_of(spec: &Spec, s: &[u16], unit: f64) -> HandSetup {
     // Keep the total exact.
     let diff = spec.total - stacks.iter().sum::<i64>();
     stacks[k - 1] += diff;
-    let mut setup = HandSetup::new(stacks, spec.big_blind, spec.small_blind, spec.ante);
+    let mut setup = HandSetup::new(stacks, spec.big_blind, spec.small_blind, spec.ante).with_compat(spec.compat);
     setup.ante_type = spec.ante_type;
     setup
 }

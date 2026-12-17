@@ -120,7 +120,7 @@ impl<'a> SelfPlay<'a> {
                     }
                     ranges.push(Some(range));
                 }
-                Dealing::Ranges(RangeDealer::new(Subtree { boards, ranges }, n)?)
+                Dealing::Ranges(RangeDealer::new(Subtree { boards, ranges }, n, solver.setup.compat)?)
             }
         };
         Ok(SelfPlay { solver, worker: Worker { rng, buffer: Vec::new(), hands: vec![0; n], runouts: None }, start: node, dealing })

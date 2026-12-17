@@ -13,8 +13,8 @@
 //! - [`bunching`]: card removal by the players who folded (exact counting and sampling), and HRC's bunching
 //!   panel.
 
-// Modules written inside theta-preflop name these as `crate::...`.
-use theta_runtime::compat;
+/// HRC mode: an explicit option of the range parser, the ranked filler and the bunching panel.
+pub use theta_runtime::compat::Compat;
 
 pub mod bunching;
 pub mod cards;

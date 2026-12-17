@@ -77,7 +77,8 @@ What to know about the tools:
   FGS or a large postflop tree can run for minutes, and the call returns only when it is done. Keep
   `iterations` modest, use `estimate_only` first for big trees, or use the HTTP API's jobs.
 - `THETA_COMPAT=hrc` in `env` reproduces HRC's own bugs (README, "Known bugs and differences"); the
-  default is the fixed behaviour.
+  default is the fixed behaviour. The process reads it once and passes it to every solve as an explicit option
+  (`HandSetup::compat`); engine code never reads the variable (refactor phase 6).
 
 ## 3. Command line
 

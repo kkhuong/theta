@@ -158,7 +158,7 @@ fn state_at(setup: &HandSetup, path: &[Action]) -> BettingState {
 /// Where a player may check, the first action of HRC's trees is the fold
 /// they offer beside the check, which leaves one player, so a limped or
 /// checked pot cannot be exported from its last decision. That stays so in
-/// HRC mode ([`crate::compat`]); otherwise the check is followed there.
+/// HRC mode (the hand's [`HandSetup::compat`]); otherwise the check is followed there.
 pub fn export_node(tree: &dyn SpotTree, selected: usize) -> Result<usize, String> {
     if selected >= tree.node_count() {
         return Err(format!("there is no node {selected}"));
@@ -192,7 +192,7 @@ pub fn export_node(tree: &dyn SpotTree, selected: usize) -> Result<usize, String
                 let depth = tree.path(node).len();
                 let check = children.iter().copied().find(|&c| tree.path(c).get(depth).is_some_and(|a| a.kind == ActionKind::Check));
                 node = match check {
-                    Some(check) if !crate::compat::hrc() => check,
+                    Some(check) if !tree.setup().compat.is_hrc() => check,
                     _ => children[0],
                 };
             }
@@ -235,7 +235,7 @@ fn reach(tree: &dyn SpotTree, parents: &[Option<(usize, usize)>], node: usize, s
 /// values, and a raked chip-EV hand with unraked values (of final stacks
 /// from which the rake has been taken all the same). Here that happens
 /// without asking and [`Spot::replaced_model`] says so. Outside HRC mode
-/// ([`crate::compat`]) the final stacks of a raked hand are unraked too, so
+/// (the hand's [`HandSetup::compat`]) the final stacks of a raked hand are unraked too, so
 /// that the utilities are those of the model named, chip EV without rake,
 /// throughout, and the postflop solver takes its own rake once.
 pub fn export(tree: &dyn SpotTree, node: usize) -> Result<Spot, String> {
@@ -276,7 +276,7 @@ pub fn export(tree: &dyn SpotTree, node: usize) -> Result<Spot, String> {
     let replaced = replaced.map(|model| Valuation::new(model, setup)).transpose()?;
     let valuation = replaced.as_ref().unwrap_or(tree.valuation());
     // In HRC mode the rake stays the hand's, also when the values are the unraked ones.
-    let rake = if crate::compat::hrc() { model.rake() } else { valuation.model.rake() };
+    let rake = if setup.compat.is_hrc() { model.rake() } else { valuation.model.rake() };
 
     if state.acted | state.folded != (1u32 << n) - 1 {
         return Err("Not all players have acted yet.".into());
@@ -335,7 +335,7 @@ mod tests {
     #[test]
     fn heads_up_limped_pot() {
         // 30 big blinds each; the small blind may limp and the big blind check.
-        let setup = HandSetup::new(vec![300_000, 300_000], 10_000, 5_000, 0);
+        let setup = HandSetup::new(vec![300_000, 300_000], 10_000, 5_000, 0).with_compat(crate::betting::Compat::Hrc);
         let model = EquityModel::ChipEv { rake: None };
         let rules = TreeRules::General(GeneralRules::default());
         let mut solver =

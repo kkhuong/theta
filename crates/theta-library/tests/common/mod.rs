@@ -219,7 +219,7 @@ fn hand(c: &Value, full: bool, o: &mut Map<String, Value>) -> Result<(), String>
         let shown = StructureEditor::from_structure(&s)?.payouts()?;
         (EquityModel::Icm { payouts: s.payouts()?, bounty }, shown)
     };
-    let mut setup = HandSetup::new(stacks, b[0], b[1], b[2]);
+    let mut setup = HandSetup::new(stacks, b[0], b[1], b[2]).with_compat(theta_preflop::compat::mode());
     setup.skip_sb = c["skipSb"].as_bool().unwrap_or(false);
     let mut solver = Solver::new(setup, model, 3, AlgorithmKind::FictitiousPlay)?;
     solver.iterate(c["iterations"].as_u64().unwrap_or(300) as usize)?;

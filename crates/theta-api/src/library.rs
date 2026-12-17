@@ -268,7 +268,7 @@ pub fn saved_ranges(a: SavedRangesArgs) -> Result<Output, String> {
     let mut lib = ranges::read_library(path)?;
     match (&a.add_name, &a.add_range) {
         (Some(name), Some(text)) => {
-            range::parse_range(text).ok_or("add_range is not a valid range")?;
+            range::parse_range(text, theta_preflop::compat::mode()).ok_or("add_range is not a valid range")?;
             ranges::add_custom_range(&mut lib, SavedRange { name: Some(name.clone()), range: Some(text.clone()) })?;
             ranges::write_library(path, &lib)?;
         }
@@ -278,7 +278,7 @@ pub fn saved_ranges(a: SavedRangesArgs) -> Result<Output, String> {
     let mut list = Vec::new();
     let mut text = String::new();
     for (path, r) in lib.list() {
-        let parsed = r.range.as_deref().and_then(range::parse_range);
+        let parsed = r.range.as_deref().and_then(|t| range::parse_range(t, theta_preflop::compat::mode()));
         let combos: Option<f64> =
             parsed.map(|p| (0..hands::NUM_CLASSES).map(|c| p[c] as f64 * hands::class_weight(c) as f64).sum());
         text.push_str(&format!("{path:<32} {}\n", r.range.as_deref().unwrap_or("")));

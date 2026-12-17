@@ -14,7 +14,7 @@ use theta_preflop::nash::EquityModel;
 use theta_preflop::tree::{BasicPostflop, CheckRules, PostflopRules, SimpleRules, Sizings, TreeRules};
 
 fn solver(sampling: Sampling) -> McSolver {
-    let setup = HandSetup::new(vec![200_000, 200_000], 10_000, 5_000, 0);
+    let setup = HandSetup::new(vec![200_000, 200_000], 10_000, 5_000, 0).with_compat(theta_preflop::compat::mode());
     let sizes = vec![Some(Sizings::parse("2.5bb").unwrap()), None, None, None];
     let rules = TreeRules::Simple(SimpleRules { sizes, sb_complete: true, flats: vec![1, 1, 0, 0, 0], ..SimpleRules::default() });
     let mut mc = McSolver::with_postflop(

@@ -35,7 +35,7 @@ fn jam_freq(s: &[f64]) -> f64 {
 }
 
 fn setup(stacks: &[f64]) -> HandSetup {
-    HandSetup::new(stacks.iter().map(|&b| (b * BB as f64) as i64).collect(), BB, BB / 2, BB / 8)
+    HandSetup::new(stacks.iter().map(|&b| (b * BB as f64) as i64).collect(), BB, BB / 2, BB / 8).with_compat(theta_preflop::compat::mode())
 }
 
 fn solve(setup: &HandSetup, model: EquityModel, tol: f64) -> (Solver, f64) {

@@ -101,7 +101,7 @@ fn range_weights(text: &str) -> Result<Vec<f64>, String> {
     if explicit {
         if let Some(w) = theta_preflop::range::parse_combo_range_checked(text)? {
             // A mix of combos and classes: the class parts on top.
-            if let Some(r) = theta_preflop::range::parse_range(text) {
+            if let Some(r) = theta_preflop::range::parse_range(text, theta_preflop::compat::mode()) {
                 let t = theta_preflop::hands::combos();
                 let mut w = w;
                 for i in 0..N {
@@ -114,7 +114,7 @@ fn range_weights(text: &str) -> Result<Vec<f64>, String> {
             return Ok(w);
         }
     }
-    let r = theta_preflop::range::parse_range(text).ok_or_else(|| format!("not a range: \"{text}\""))?;
+    let r = theta_preflop::range::parse_range(text, theta_preflop::compat::mode()).ok_or_else(|| format!("not a range: \"{text}\""))?;
     let t = theta_preflop::hands::combos();
     Ok((0..N).map(|i| r[t.class[i] as usize] as f64).collect())
 }

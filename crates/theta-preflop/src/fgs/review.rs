@@ -24,7 +24,7 @@
 //! Tolerances are 0.0015, 0.004 and 0.008 for a push, a call and an overcall.
 
 use super::{round_half_up, ranking, Calculator, PairTable, ThresholdSolver, TripleTable, N};
-use crate::betting::{ActionKind, HandSetup};
+use crate::betting::{ActionKind, Compat, HandSetup};
 use crate::hands::class_weight;
 use crate::nash::{icm_value, Bounty};
 use crate::{preflop, preflop3};
@@ -380,10 +380,10 @@ impl ThresholdSolver<'_> {
     /// value of folding from the wrong seat here: it skips `j` seats behind
     /// the pusher instead of `j - i`, so unless the pusher is first to act
     /// the fold is valued as if the next `i` players were not there. So it
-    /// stays in HRC mode ([`crate::compat`]); otherwise the fold is valued
+    /// stays in HRC mode (the hand's [`HandSetup::compat`]); otherwise the fold is valued
     /// from the seat after `j`.
     fn call_result(&self, i: usize, j: usize) -> RangeEv {
-        let skip = if crate::compat::hrc() { j } else { j - i };
+        let skip = if self.tables.compat.is_hrc() { j } else { j - i };
         let fold = self.after_push(j, i, skip) as f32;
         let ev = std::array::from_fn(|class| self.class_call(j, class, i, j, 0) as f32 - fold);
         by_value(ev, self.call[i][j - i - 1])
@@ -392,7 +392,7 @@ impl ThresholdSolver<'_> {
     /// Seat `k`'s overcall (`qG.b(int,int,int)`), with the same slip: `k`
     /// seats are skipped behind the caller instead of `k - j` (HRC mode only).
     fn overcall_result(&self, i: usize, j: usize, k: usize) -> RangeEv {
-        let skip = if crate::compat::hrc() { k } else { k - j };
+        let skip = if self.tables.compat.is_hrc() { k } else { k - j };
         let fold = self.after_call(k, i, j, skip) as f32;
         let ev = std::array::from_fn(|class| self.class_overcall(k, class, i, j, k) as f32 - fold);
         by_value(ev, self.over[i][j - i - 1][k - j - 1])
@@ -469,12 +469,13 @@ impl Trace {
     }
 }
 
-/// `class` against a range: `[tie, class wins, range wins]` (`rE.a(int, double[])`).
-fn class_vs_range(class: usize, range: &[f64; N]) -> [f64; 3] {
+/// `class` against a range: `[tie, class wins, range wins]` (`rE.a(int, double[])`), from the two-way
+/// table of mode `compat`.
+fn class_vs_range(class: usize, range: &[f64; N], compat: Compat) -> [f64; 3] {
     let mut out = [0.0; 3];
     for (other, &weight) in range.iter().enumerate() {
         if weight > 0.0 {
-            let m = preflop::matchup(class, other);
+            let m = preflop::matchup(class, other, compat);
             out[0] += weight * m.tie;
             out[1] += weight * m.win;
             out[2] += weight * m.lose;
@@ -507,6 +508,8 @@ fn permute<const K: usize>(values: [f64; K], map: &[usize; K]) -> [f64; K] {
 struct Refined<'a> {
     n: usize,
     table: &'static preflop3::Table,
+    /// The mode of the solver's tables.
+    compat: Compat,
     push: Vec<Node<'a>>,
     call: Vec<Vec<Node<'a>>>,
     over: Vec<Vec<Vec<Node<'a>>>>,
@@ -562,7 +565,8 @@ impl<'a> Refined<'a> {
                     .collect()
             })
             .collect();
-        Ok(Refined { n, table: preflop3::table()?, push, call, over })
+        let compat = solver.tables.compat;
+        Ok(Refined { n, table: preflop3::table(compat)?, compat, push, call, over })
     }
 
     /// EV of `player` when the action is on `seat` with nobody in (`qJ.a(int,int)`).
@@ -613,7 +617,7 @@ impl<'a> Refined<'a> {
             return self.push[i].value(player);
         }
         let share = class_share(class);
-        let outcomes = class_vs_range(class, &self.call[i][skip].range);
+        let outcomes = class_vs_range(class, &self.call[i][skip].range, self.compat);
         trace.pair[skip] = Some(outcomes);
         let called = outcomes[0] + outcomes[1] + outcomes[2];
         if called > 0.0 {
@@ -657,7 +661,7 @@ impl<'a> Refined<'a> {
 
     /// EV of `player` when seat `j` calls seat `i` with `class` (`qJ.b(int,int,int,int,qM)`).
     fn class_call(&self, player: usize, class: usize, i: usize, j: usize, trace: &mut Trace) -> f64 {
-        let outcomes = permute(class_vs_range(class, &self.push[i].range), &[0, 2, 1]);
+        let outcomes = permute(class_vs_range(class, &self.push[i].range, self.compat), &[0, 2, 1]);
         trace.pair[j - i - 1] = Some(outcomes);
         let mut both = 0.0;
         for w in outcomes {
@@ -828,7 +832,7 @@ pub struct ReviewHand {
     pub preflop: Vec<(usize, ActionKind)>,
     /// Players dealt in.
     pub players: usize,
-    /// The hand as its history has it (`Hand::setup`), button included.
+    /// The hand as its history has it (`Hand::setup`), button included. Its `compat` is the mode of the review.
     pub setup: HandSetup,
     /// Stacks in seat order (`Hand::stacks`).
     pub stacks: Vec<i64>,
@@ -863,10 +867,11 @@ pub fn review(hand: &ReviewHand, settings: &Settings) -> Result<Outcome, String>
     // The players in before the hero, and the hero, in the order they acted.
     // HRC takes every action of the street, so a player before the hero who
     // acts again after him makes the list non-increasing and the review die
-    // (below). Outside HRC mode ([`crate::compat`]) the list ends with the
+    // (below). Outside HRC mode (the hand's [`HandSetup::compat`]) the list ends with the
     // hero's first action, the decision that is reviewed.
+    let compat = hand.setup.compat;
     let preflop = &hand.preflop;
-    let until = if crate::compat::hrc() {
+    let until = if compat.is_hrc() {
         preflop.len()
     } else {
         preflop.iter().position(|a| a.0 == hero).map_or(preflop.len(), |p| p + 1)
@@ -895,13 +900,13 @@ pub fn review(hand: &ReviewHand, settings: &Settings) -> Result<Outcome, String>
     }
 
     let mut sign = if played { 1.0 } else { -1.0 };
-    let (setup, bounty) = if settings.bounty > 0.0 && !crate::compat::hrc() {
+    let (setup, bounty) = if settings.bounty > 0.0 && !compat.is_hrc() {
         // The hand as its history has it, button included.
         (hand.setup.clone(), Some(Bounty::Knockout(settings.bounty)))
     } else if settings.bounty > 0.0 {
         // HRC builds this hand from stacks and blinds alone: the button always
-        // moves (HRC mode only, [`crate::compat`]).
-        let mut setup = HandSetup::new(hand.stacks.clone(), blinds[0], blinds[1], blinds[2]);
+        // moves (HRC mode only).
+        let mut setup = HandSetup::new(hand.stacks.clone(), blinds[0], blinds[1], blinds[2]).with_compat(compat);
         setup.skip_sb = hand.skip_sb;
         setup.moving_button = true;
         (setup, Some(Bounty::Knockout(settings.bounty)))
@@ -910,7 +915,7 @@ pub fn review(hand: &ReviewHand, settings: &Settings) -> Result<Outcome, String>
     };
     let calculator = Calculator::new(&setup, settings.payouts.clone(), 0, 0, None)?;
     let end = calculator.end_equities(&setup, 0, bounty.as_ref(), false)?;
-    let mut solver = ThresholdSolver::new(&setup, end, super::tables()?);
+    let mut solver = ThresholdSolver::new(&setup, end, super::tables(compat)?);
     if settings.normalize {
         let total = java_stream_sum(&icm_value(&settings.payouts, &setup.stacks, bounty.as_ref()));
         sign *= 1.0 / total;

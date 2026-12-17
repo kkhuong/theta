@@ -24,7 +24,7 @@ use ActionKind::{Call, Check, Fold, Raise};
 /// (PFR, VPIP, WTSD) of each player over the lines, in one mode.
 fn shares(m: Compat, players: usize, lines: &[Vec<Action>]) -> Vec<(f64, f64, f64)> {
     let _guard = mode(m);
-    let mut stats = LineStats::new(players);
+    let mut stats = LineStats::new(players, theta_preflop::compat::mode());
     for line in lines {
         stats.add(line);
     }
@@ -92,12 +92,12 @@ fn sampled_decision_uses_the_rule_of_every_decision() {
     let strategy = [0.5, 0.5];
     {
         let _guard = mode(Compat::Fixed);
-        assert_eq!(sampled_action(&strategy, 0.5), 0);
-        assert_eq!(sampled_action(&strategy, 0.25), 0);
-        assert_eq!(sampled_action(&strategy, 0.75), 1);
+        assert_eq!(sampled_action(&strategy, 0.5, theta_preflop::compat::mode()), 0);
+        assert_eq!(sampled_action(&strategy, 0.25, theta_preflop::compat::mode()), 0);
+        assert_eq!(sampled_action(&strategy, 0.75, theta_preflop::compat::mode()), 1);
     }
     let _guard = mode(Compat::Hrc);
-    assert_eq!(sampled_action(&strategy, 0.5), 1);
-    assert_eq!(sampled_action(&strategy, 0.25), 0);
-    assert_eq!(sampled_action(&strategy, 0.75), 1);
+    assert_eq!(sampled_action(&strategy, 0.5, theta_preflop::compat::mode()), 1);
+    assert_eq!(sampled_action(&strategy, 0.25, theta_preflop::compat::mode()), 0);
+    assert_eq!(sampled_action(&strategy, 0.75, theta_preflop::compat::mode()), 1);
 }

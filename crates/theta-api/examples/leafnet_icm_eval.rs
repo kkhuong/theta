@@ -33,7 +33,7 @@ fn main() {
     let mut settings = Settings { flops: n_flops, ..Default::default() };
     settings.target_pct = envf("LEAFNET_TARGET", settings.target_pct);
     settings.max_iterations = envf("LEAFNET_MAXIT", settings.max_iterations as f64) as u32;
-    let strength = equity_vs(&vec![1.0; NUM_CLASSES]);
+    let strength = equity_vs(&vec![1.0; NUM_CLASSES], theta_preflop::compat::mode());
     let mut order: Vec<usize> = (0..NUM_CLASSES).collect();
     order.sort_by(|&a, &b| strength[b].total_cmp(&strength[a]));
     let flop_set = flops(n_flops);
@@ -112,9 +112,9 @@ fn main() {
         let features = f64s(&line["icm"]["features"]);
         let preds = [
             vec![vec![0.0; NUM_CLASSES]; 2],
-            chip.predict(&spot).delta,
+            chip.predict(&spot, theta_preflop::compat::mode()).delta,
             match &icm_net {
-                Some(net) => net.predict_icm(&spot, [features[0], features[1]]).delta,
+                Some(net) => net.predict_icm(&spot, [features[0], features[1]], theta_preflop::compat::mode()).delta,
                 None => vec![vec![f64::NAN; NUM_CLASSES]; 2],
             },
         ];

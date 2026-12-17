@@ -54,7 +54,7 @@ fn a_lock_by_class_holds_through_sampling_and_unlock_restores_it() {
     .unwrap()
     .json;
     assert_eq!(decisions(&locked)[FLOP]["street"], 1);
-    let wanted: Vec<f64> = theta_preflop::range::parse_range(range).unwrap().iter().map(|&x| f64::from(x)).collect();
+    let wanted: Vec<f64> = theta_preflop::range::parse_range(range, theta_preflop::compat::mode()).unwrap().iter().map(|&x| f64::from(x)).collect();
     // The strategy shown is what was locked, after 6000 more deals.
     assert_eq!(strategy(&locked, FLOP, 1), wanted);
     let fold: Vec<f64> = strategy(&locked, FLOP, 0);
@@ -97,7 +97,7 @@ fn a_lock_by_class_holds_through_sampling_and_unlock_restores_it() {
     })))
     .unwrap()
     .json;
-    let aces_kings: Vec<f64> = theta_preflop::range::parse_range("AA, KK").unwrap().iter().map(|&x| f64::from(x)).collect();
+    let aces_kings: Vec<f64> = theta_preflop::range::parse_range("AA, KK", theta_preflop::compat::mode()).unwrap().iter().map(|&x| f64::from(x)).collect();
     assert_eq!(strategy(&set, FLOP, 1), aces_kings);
 }
 
@@ -111,7 +111,7 @@ fn locks_after_the_flop_are_saved_and_loaded() {
     })))
     .unwrap()
     .json;
-    let wanted: Vec<f64> = theta_preflop::range::parse_range(range).unwrap().iter().map(|&x| f64::from(x)).collect();
+    let wanted: Vec<f64> = theta_preflop::range::parse_range(range, theta_preflop::compat::mode()).unwrap().iter().map(|&x| f64::from(x)).collect();
     // The file holds the lock records.
     let raw = call("load", &json!({"path": path, "raw": true})).unwrap().json;
     let locks: Vec<&Value> =
@@ -151,7 +151,7 @@ fn a_range_is_mapped_onto_the_buckets_through_a_board() {
     let weights: Vec<f64> = (0..1326)
         .map(|c| {
             let name = theta_preflop::cards::cards_to_string(combos.cards[c]);
-            let class = theta_preflop::range::parse_range("AA, KK, 72o:0.5").unwrap()[combos.class[c] as usize] as f64;
+            let class = theta_preflop::range::parse_range("AA, KK, 72o:0.5", theta_preflop::compat::mode()).unwrap()[combos.class[c] as usize] as f64;
             class + if name == "Ah5h" { 1.0 } else { 0.0 }
         })
         .collect();

@@ -30,7 +30,7 @@ fn settings(v: &Value) -> Settings {
 
 #[test]
 fn review_matches_hrc() {
-    if theta_preflop::preflop3::table().is_err() {
+    if theta_preflop::preflop3::table(theta_preflop::compat::mode()).is_err() {
         eprintln!("3wh.dat not available; skipping");
         return;
     }

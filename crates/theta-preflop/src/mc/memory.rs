@@ -169,8 +169,8 @@ pub struct Table {
 ///
 /// The abstraction is the one the run was or would be built with, so its
 /// tables are loaded; Future Game Simulation's tables are loaded here if
-/// they are not yet, as building the tree would.
-pub fn tables(model: &EquityModel, abstraction: &dyn Buckets) -> Result<Vec<Table>, String> {
+/// they are not yet (those of mode `compat`, the hand's), as building the tree would.
+pub fn tables(model: &EquityModel, abstraction: &dyn Buckets, compat: crate::betting::Compat) -> Result<Vec<Table>, String> {
     let mut tables = vec![
         Table { name: "hand evaluator", bytes: crate::eval::table_bytes() as u64 },
         Table { name: "hand combinations", bytes: crate::hands::combos_bytes() as u64 },
@@ -185,7 +185,7 @@ pub fn tables(model: &EquityModel, abstraction: &dyn Buckets) -> Result<Vec<Tabl
         tables.push(Table { name: "canonical boards", bytes: crate::abstraction::iso::loaded_bytes() as u64 });
     }
     if matches!(model, EquityModel::Fgs { .. }) {
-        let ranges = crate::fgs::tables_bytes(true)?;
+        let ranges = crate::fgs::tables_bytes(Some(compat))?;
         tables.push(Table { name: "two-way equities (2wh)", bytes: crate::preflop::loaded_bytes() as u64 });
         tables.push(Table { name: "three-way equities (3wh)", bytes: crate::preflop3::loaded_bytes() as u64 });
         tables.push(Table { name: "FGS range tables", bytes: ranges as u64 });
@@ -463,7 +463,7 @@ impl McSolver {
 
     /// The lookup tables this calculation works with ([`tables`]).
     pub fn tables(&self) -> Result<Vec<Table>, String> {
-        tables(&self.valuation.model, &*self.abstraction)
+        tables(&self.valuation.model, &*self.abstraction, self.setup.compat)
     }
 
     /// [`Self::allocated_bytes`] by street, measured: the capacity of every
@@ -541,7 +541,7 @@ mod tests {
     }
 
     fn walk_of(abstraction: &dyn Buckets, postflop: &PostflopRules, limit: u64, cancel: Option<&AtomicBool>) -> Result<TreeSize, String> {
-        let setup = HandSetup::new(vec![2000, 2000], 100, 50, 0);
+        let setup = HandSetup::new(vec![2000, 2000], 100, 50, 0).with_compat(crate::betting::Compat::Hrc);
         let rules = TreeRules::Simple(crate::tree::SimpleRules { flats: vec![1, 1, 0, 0, 0], sb_complete: true, ..Default::default() });
         let stores = McSolver::whole_hand_stores();
         McSolver::tree_size(&setup, 2, &rules, postflop, CheckRules::default(), abstraction, &[], stores, limit, cancel)
@@ -552,7 +552,7 @@ mod tests {
         use crate::mc::{ClassBuckets, Rng, Sampling};
         let postflop = PostflopRules::Basic(Default::default());
         // A player with a decision on a street without buckets: no tree, and no size of one.
-        let setup = HandSetup::new(vec![2000, 2000], 100, 50, 0);
+        let setup = HandSetup::new(vec![2000, 2000], 100, 50, 0).with_compat(crate::betting::Compat::Hrc);
         let rules = TreeRules::Simple(crate::tree::SimpleRules { flats: vec![1, 1, 0, 0, 0], sb_complete: true, ..Default::default() });
         let model = crate::nash::EquityModel::ChipEv { rake: None };
         let built = McSolver::with_postflop(setup, model, 2, &rules, &postflop, CheckRules::default(), Box::new(NoTurn), Sampling::default(), Rng::new([1, 2, 3, 4]));
@@ -571,7 +571,7 @@ mod tests {
         assert_eq!(over, format!("the tree has more than {} nodes; use fewer bet sizes", nodes - 1));
         // Without a limit the walk still ends when it is cancelled (the flag is looked at every 4096 nodes).
         let deep = |cancel: Option<&AtomicBool>| {
-            let setup = HandSetup::new(vec![40000, 40000, 40000], 100, 50, 0);
+            let setup = HandSetup::new(vec![40000, 40000, 40000], 100, 50, 0).with_compat(crate::betting::Compat::Hrc);
             McSolver::tree_size(&setup, 3, &rules, &postflop, CheckRules::default(), &ClassBuckets, &[], McSolver::whole_hand_stores(), 0, cancel)
         };
         let whole = deep(None).unwrap();

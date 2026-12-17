@@ -28,7 +28,7 @@ fn same(ours: &[f64], theirs: &[f64], what: &str, line: usize) {
 #[test]
 fn hrc_fixtures() {
     let text = include_str!("data/rangetools.jsonl");
-    let three_way = theta_preflop::preflop3::table().is_ok();
+    let three_way = theta_preflop::preflop3::table(theta_preflop::compat::mode()).is_ok();
     if !three_way {
         eprintln!("3wh.dat not available; skipping the three-way cases");
     }
@@ -43,15 +43,15 @@ fn hrc_fixtures() {
                     continue;
                 }
                 let outcomes = match ranges.len() {
-                    2 => rangetools::two_way(&ranges[0], &ranges[1]).to_vec(),
-                    _ => rangetools::three_way(&ranges[0], &ranges[1], &ranges[2]).unwrap().to_vec(),
+                    2 => rangetools::two_way(&ranges[0], &ranges[1], theta_preflop::compat::mode()).to_vec(),
+                    _ => rangetools::three_way(&ranges[0], &ranges[1], &ranges[2], theta_preflop::compat::mode()).unwrap().to_vec(),
                 };
                 same(&outcomes, &doubles(&hrc["outcomes"]), "outcomes", line);
                 same(&rangetools::equities(&outcomes), &doubles(&hrc["equities"]), "equities", line);
                 if let Some(classes) = input["classes"].as_array() {
                     let ours: Vec<f64> = classes
                         .iter()
-                        .map(|c| rangetools::class_equity(c.as_u64().unwrap() as usize, &ranges[1], ranges.get(2)).unwrap().unwrap_or(f64::NAN))
+                        .map(|c| rangetools::class_equity(c.as_u64().unwrap() as usize, &ranges[1], ranges.get(2), theta_preflop::compat::mode()).unwrap().unwrap_or(f64::NAN))
                         .collect();
                     same(&ours, &doubles(&hrc["classes"]), "class equities", line);
                 }
@@ -64,7 +64,7 @@ fn hrc_fixtures() {
                 assert_eq!(order, theirs, "order, line {line}");
                 let share = input["share"].as_f64().unwrap() as f32;
                 assert_eq!(filler.slide(share, &floats(&input["range"])), floats(&hrc["slide"]), "slider, line {line}");
-                match filler.top(share) {
+                match filler.top(share, theta_preflop::compat::mode()) {
                     Some(top) => assert_eq!(top, floats(&hrc["top"]), "percent field, line {line}"),
                     None => assert_eq!(hrc["top"], "ERR", "line {line}"),
                 }

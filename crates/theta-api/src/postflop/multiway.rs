@@ -287,7 +287,7 @@ pub fn parse(args: &Value) -> Result<Parsed, String> {
     let bb = units(num(&blinds, "big_blind")?.unwrap_or(1.0));
     let sb = units(num(&blinds, "small_blind")?.unwrap_or(bb as f64 / 2.0 / UNIT as f64));
     let ante = units(num(&blinds, "ante")?.unwrap_or(0.0));
-    let setup = HandSetup::new(start, bb, sb, ante);
+    let setup = HandSetup::new(start, bb, sb, ante).with_compat(theta_preflop::compat::mode());
     let valuation = Valuation::new(model, &setup)?;
     let baseline = if chip_ev { (0..n).map(|p| behind[seat[p]] as f64 / UNIT as f64).collect() } else { vec![0.0; n] };
     let payoff = PayoffModel { value: Arc::new(PreflopValue { setup, valuation }), seat, behind, pot: units(pot), rake, baseline };

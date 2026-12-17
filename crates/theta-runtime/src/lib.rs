@@ -6,7 +6,7 @@
 //!   progress function of the operation running on a thread;
 //! - [`registry`]: the resource manager, every in-memory registry with its limits (memory budget, LRU,
 //!   idle expiry);
-//! - [`compat`]: HRC mode (`THETA_COMPAT=hrc`), read by every crate that reproduces HRC's behaviour;
+//! - [`compat`]: HRC mode: the [`compat::Compat`] value engines take explicitly, and the process-wide mode (`THETA_COMPAT=hrc`) the edges turn into it;
 //! - [`jmath`]: `exp`, `ln`, `pow` with Java's exact results (the same bits on every platform);
 //! - [`cache`]: theta's cache directory;
 //! - [`os`]: every call into the OS (memory, CPU time, stop signals); [`scoped`]: a borrowed callback lent to

@@ -27,7 +27,7 @@
 
 pub mod leafnet;
 
-use crate::betting::Position;
+use crate::betting::{Compat, Position};
 use crate::hands::{class_name, combos, NUM_CLASSES};
 use crate::mc::realization::{EndRealization, Realization};
 use crate::mc::{McSolver, NodeKind};
@@ -550,14 +550,14 @@ pub fn solve_heads_up(spot: &Spot, flops: &[(String, f64)], settings: &Settings,
 
 /// Preflop all-in equity of each hand class against a range (per class weights 0-1), with card
 /// removal between the two hands (the two-way table, [`crate::preflop::matchup`]). Classes that cannot meet the range
-/// get 0.5.
-pub fn equity_vs(range: &[f64]) -> Vec<f64> {
+/// get 0.5. `compat`: the two-way table of that mode.
+pub fn equity_vs(range: &[f64], compat: Compat) -> Vec<f64> {
     (0..NUM_CLASSES)
         .map(|h| {
             let (mut win, mut all) = (0.0, 0.0);
             for (v, &w) in range.iter().enumerate() {
                 if w > 0.0 {
-                    let m = crate::preflop::matchup(h, v);
+                    let m = crate::preflop::matchup(h, v, compat);
                     win += w * (m.win + 0.5 * m.tie);
                     all += w * m.frequency();
                 }
@@ -641,11 +641,11 @@ fn least_squares(x: &[Vec<f64>], y: &[f64], w: &[f64]) -> Option<Vec<f64>> {
 /// `fit + (1 - strength) * (delta - fit)` (strength 0: the table unchanged, 1: the fit only).
 /// The flop sample's noise is per class (a class that hits the sampled boards looks better than
 /// it is); the fit keeps what equity and hand shape explain and shrinks the rest.
-pub fn smooth(delta: &[f64], noise: &[f64], own: &[f64], opponent: &[f64], strength: f64) -> Vec<f64> {
+pub fn smooth(delta: &[f64], noise: &[f64], own: &[f64], opponent: &[f64], strength: f64, compat: Compat) -> Vec<f64> {
     if strength <= 0.0 {
         return delta.to_vec();
     }
-    let eq = equity_vs(opponent);
+    let eq = equity_vs(opponent, compat);
     let share = class_share();
     let x: Vec<Vec<f64>> = (0..NUM_CLASSES).map(|c| features(c, eq[c])).collect();
     let w: Vec<f64> = (0..NUM_CLASSES).map(|c| share[c] * (own[c] + 0.25)).collect();
@@ -801,11 +801,11 @@ pub fn compute(
                     let t = Instant::now();
                     let mut s = match (icm_net, f) {
                         (Some(n), Some(f)) => {
-                            let mut s = n.predict_icm(&spots[i], *f);
+                            let mut s = n.predict_icm(&spots[i], *f, solver.setup.compat);
                             to_end_units(solver, &spots[i], &mut s);
                             s
                         }
-                        _ => net.predict(&spots[i]),
+                        _ => net.predict(&spots[i], solver.setup.compat),
                     };
                     s.seconds = t.elapsed().as_secs_f64();
                     s
@@ -899,7 +899,7 @@ pub fn compute(
             let floored = |r: &Vec<f64>| r.iter().map(|x| x.max(settings.floor)).collect::<Vec<f64>>();
             let noise = &solved[i].as_ref().unwrap().0.noise;
             delta = (0..2)
-                .map(|p| smooth(&delta[p], noise.get(p).map_or(&[][..], |v| &v[..]), &spot.reach[p], &floored(&spot.reach[1 - p]), settings.smooth))
+                .map(|p| smooth(&delta[p], noise.get(p).map_or(&[][..], |v| &v[..]), &spot.reach[p], &floored(&spot.reach[1 - p]), settings.smooth, solver.setup.compat))
                 .collect();
         }
         let prev = previous.get(&spot.path).filter(|p| p.len() == k);
@@ -1058,22 +1058,22 @@ mod tests {
     fn smoothing_keeps_what_the_features_explain() {
         let opponent: Vec<f64> = (0..NUM_CLASSES).map(|c| if c % 3 == 0 { 1.0 } else { 0.2 }).collect();
         let own = vec![0.5; NUM_CLASSES];
-        let eq = equity_vs(&opponent);
+        let eq = equity_vs(&opponent, Compat::Hrc);
         let exact: Vec<f64> = (0..NUM_CLASSES).map(|c| { let f = features(c, eq[c]); 0.1 * f[1] - 0.05 * f[4] + 0.02 * f[8] }).collect();
         for strength in [0.0, 0.5, 1.0] {
-            let s = smooth(&exact, &[], &own, &opponent, strength);
+            let s = smooth(&exact, &[], &own, &opponent, strength, Compat::Hrc);
             let err = s.iter().zip(&exact).map(|(a, b)| (a - b).abs()).fold(0.0, f64::max);
             assert!(err < 1e-6, "strength {strength}: {err}");
         }
         let mut noisy = exact.clone();
         noisy[40] += 0.2;
-        assert_eq!(smooth(&noisy, &[], &own, &opponent, 0.0), noisy);
-        let half = smooth(&noisy, &[], &own, &opponent, 0.5);
+        assert_eq!(smooth(&noisy, &[], &own, &opponent, 0.0, Compat::Hrc), noisy);
+        let half = smooth(&noisy, &[], &own, &opponent, 0.5, Compat::Hrc);
         assert!(half[40] < noisy[40] && half[40] > exact[40], "{} {}", half[40], exact[40]);
         // Per-class noise: only the noisy class is shrunk (much); a class without noise stays.
         let mut noise = vec![0.0; NUM_CLASSES];
         noise[40] = 0.04;
-        let eb = smooth(&noisy, &noise, &own, &opponent, 1.0);
+        let eb = smooth(&noisy, &noise, &own, &opponent, 1.0, Compat::Hrc);
         assert!((eb[40] - exact[40]).abs() < (noisy[40] - exact[40]).abs() * 0.5, "{}", eb[40]);
     }
 

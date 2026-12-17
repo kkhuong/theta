@@ -98,6 +98,15 @@ benchmark comparison):
 
 ## Status
 
+- **Phase 6, HRC mode as an explicit engine option: done** (2026-12-17). The 34 engine and foundation sites that read
+  the process-wide `theta_runtime::compat` take a `Compat` from their caller: the hand's `HandSetup::compat` (copied
+  into the betting state, valuation, FGS tables, Monte Carlo dealers and line statistics) or an argument (range
+  parsing, ranked fill, equity tables, bunching panel, MTT ICM). Only the edges read `THETA_COMPAT` / `compat::mode()`;
+  check-arch rule 6 `compat` keeps engines and foundations from reading it. Process-wide caches filled from the first
+  mode (Nash's dense tables, FGS's tables, the leaf net's strengths) are per mode. A test solves the same hands in
+  both modes in one process, also at the same time on two threads. Code moved, not changed: no golden re-recorded.
+  [results/refactor_phase6_hrc_option_2026-12-17/](../results/refactor_phase6_hrc_option_2026-12-17/README.md).
+
 - **Phase 6, API audit: done** (2026-12-17). `theta-api/src/nash.rs` is split (largest part 1,058 lines); the engines'
   result types are named as results (`ExploitResult`, `WhySplit`) and their display text moved to theta-study; the
   heads-up postflop session layer is theta-study's `spots` (the flop report, turn cards and villain model run without

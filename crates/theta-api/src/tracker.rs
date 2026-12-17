@@ -124,7 +124,7 @@ pub fn run(a: Args) -> Result<Output, String> {
     });
     let range = match &a.range {
         None => None,
-        Some(text) => Some(theta_preflop::range::parse_range(text).ok_or("range: not a valid range")?),
+        Some(text) => Some(theta_preflop::range::parse_range(text, theta_preflop::compat::mode()).ok_or("range: not a valid range")?),
     };
     let filter = Filter {
         since: a.since.as_deref().map(|s| day(s, "since")).transpose()?,

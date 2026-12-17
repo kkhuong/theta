@@ -51,6 +51,7 @@ pub(super) fn apply_frequency_lock(solver: &mut theta_preflop::mc::McSolver, loc
                 .ok_or_else(|| format!("no decision is reached by \"{label}\""))?
         }
     };
+    let compat = solver.setup.compat;
     let theta_preflop::mc::NodeKind::Decision(decision) = &mut solver.nodes[node].kind else { unreachable!() };
     let actions = decision.children.len();
     if lock.targets.len() != actions || !(lock.edge.is_empty() || lock.edge.len() == actions) {
@@ -61,7 +62,7 @@ pub(super) fn apply_frequency_lock(solver: &mut theta_preflop::mc::McSolver, loc
     }
     let wanted: Vec<Option<f64>> = lock.targets.iter().map(|&t| (t >= 0.0).then_some(t)).collect();
     let edge = if lock.edge.is_empty() { vec![0.0; actions] } else { lock.edge.clone() };
-    decision.set_targets(&wanted, &edge)
+    decision.set_targets(&wanted, &edge, compat)
 }
 
 /// Locks an action of the Monte Carlo solver. Unlike the enumerated engine's
@@ -133,7 +134,7 @@ pub(crate) fn mc_lock_frequencies(
     };
     let board = subtree_board.as_deref().or(board);
     let by_class = |range: &str| -> Result<Vec<f64>, String> {
-        let range = theta_preflop::range::parse_range(range).ok_or("a locked range is not a valid range")?;
+        let range = theta_preflop::range::parse_range(range, theta_preflop::compat::mode()).ok_or("a locked range is not a valid range")?;
         Ok(range.iter().map(|&x| x as f64).collect())
     };
     let Some(board) = board.map(str::trim).filter(|b| !b.is_empty()) else {
@@ -250,9 +251,9 @@ pub(super) fn run_monte_carlo(
     if a.estimate_only.is_some() {
         rules_error(script)?;
         let (size, own) = sizes?;
-        return Ok(with_time_estimate(a, setup.players(), size_output(&size, &own, &theta_preflop::mc::memory::tables(&model, &*abstraction)?)));
+        return Ok(with_time_estimate(a, setup.players(), size_output(&size, &own, &theta_preflop::mc::memory::tables(&model, &*abstraction, setup.compat)?)));
     }
-    check_mc_memory(a, sizes, &theta_preflop::mc::memory::tables(&model, &*abstraction)?)?;
+    check_mc_memory(a, sizes, &theta_preflop::mc::memory::tables(&model, &*abstraction, setup.compat)?)?;
     let solver =
         McSolver::with_postflop(setup, model, max_active, rules, postflop, a.check, abstraction, mc_sampling(a.sampling), rng);
     // A tree built with an error is some other tree: the error comes first.
@@ -367,9 +368,9 @@ pub(super) fn run_subtree_given(
     if a.estimate_only.is_some() {
         rules_error(script)?;
         let (size, own) = sizes?;
-        return Ok(with_time_estimate(a, setup.players(), size_output(&size, &own, &theta_preflop::mc::memory::tables(&model, &set)?)));
+        return Ok(with_time_estimate(a, setup.players(), size_output(&size, &own, &theta_preflop::mc::memory::tables(&model, &set, setup.compat)?)));
     }
-    check_mc_memory(a, sizes, &theta_preflop::mc::memory::tables(&model, &set)?)?;
+    check_mc_memory(a, sizes, &theta_preflop::mc::memory::tables(&model, &set, setup.compat)?)?;
     let view = SubtreeView::new(set.clone(), &subtree, runout)?;
     let solver = McSolver::with_subtree(
         setup,
@@ -725,9 +726,10 @@ pub(super) fn sample_monte_carlo(a: &McOptions, solver: &mut theta_preflop::mc::
             apply_mc_lock(&mut *solver, lock)?;
         }
         if a.reset != ResetArg::None {
+            let compat = solver.setup.compat;
             for node in &mut solver.nodes {
                 if let McNode::Decision(decision) = &mut node.kind {
-                    decision.reset(a.reset == ResetArg::All);
+                    decision.reset(a.reset == ResetArg::All, compat);
                 }
             }
         }

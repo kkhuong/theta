@@ -40,14 +40,14 @@ fn spot(name: &str, depth: usize) -> (HandSetup, EquityModel) {
             let others: usize = name[3..].parse().unwrap();
             let field: Vec<f64> = (0..others).map(|i| (8.0 + (i % 23) as f64) * 2_000.0).collect();
             let payouts: Vec<f64> = (0..others + 9).map(|i| if i < 27 { 2_000.0 / (1.0 + 0.3 * i as f64) } else { 0.0 }).collect();
-            let mut setup = HandSetup::new(bbs(&[18.0, 11.5, 25.0, 14.0, 9.5, 21.0, 16.5, 12.0, 23.0]), bb, bb / 2, bb);
+            let mut setup = HandSetup::new(bbs(&[18.0, 11.5, 25.0, 14.0, 9.5, 21.0, 16.5, 12.0, 23.0]), bb, bb / 2, bb).with_compat(theta_preflop::compat::mode());
             setup.ante_type = AnteType::BigBlindAnteFirst;
             let method = if std::env::var("THETA_FGS").as_deref() == Ok("hrcmtt") { MttMethod::Hrc } else { MttMethod::Auto };
             return (setup, EquityModel::MttIcm { payouts, other_stacks: field, bounty: None, other_bounty: 0.0, method });
         }
         _ => panic!("unknown spot {name}"),
     };
-    let mut setup = HandSetup::new(stacks, bb, bb / 2, bb);
+    let mut setup = HandSetup::new(stacks, bb, bb / 2, bb).with_compat(theta_preflop::compat::mode());
     if name == "ft8nl" {
         setup.ante = bb;
     }
@@ -74,10 +74,10 @@ fn main() {
         // Load time of the preflop equity tables (two-way, three-way, FGS's range tables) in a
         // fresh process; peak RSS is read from outside (`/usr/bin/time -l`).
         let start = Instant::now();
-        let _ = theta_preflop::preflop::matchup(0, 1);
-        let three = theta_preflop::preflop3::table().unwrap();
+        let _ = theta_preflop::preflop::matchup(0, 1, theta_preflop::compat::mode());
+        let three = theta_preflop::preflop3::table(theta_preflop::compat::mode()).unwrap();
         let t3 = start.elapsed().as_secs_f64();
-        let fgs = theta_preflop::fgs::tables_bytes(true).unwrap();
+        let fgs = theta_preflop::fgs::tables_bytes(Some(theta_preflop::compat::mode())).unwrap();
         let total = start.elapsed().as_secs_f64();
         println!(
             "tables three-way {:.3}s total {:.3}s bytes 2wh {} 3wh {} fgs {} mapped 3wh {} fgs {} checksum {:.12e}",
@@ -93,7 +93,7 @@ fn main() {
         return;
     }
     // Load the tables outside the timing.
-    theta_preflop::fgs::tables_bytes(true).unwrap();
+    theta_preflop::fgs::tables_bytes(Some(theta_preflop::compat::mode())).unwrap();
     for _ in 0..repeats {
         let start = Instant::now();
         match what {

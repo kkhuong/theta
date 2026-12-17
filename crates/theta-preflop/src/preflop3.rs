@@ -254,10 +254,10 @@ pub(crate) fn load_uncached(hrc: bool) -> Result<Table, String> {
     Ok(Table { results: crate::native::mapped::Doubles::heap(decode(&source()?, hrc)?) })
 }
 
-/// The three-way table, loaded on first use: HRC's numbers in HRC mode ([`crate::compat`]), theta's
+/// The three-way table of mode `compat`, loaded on first use: HRC's numbers in HRC mode, theta's
 /// own otherwise. The two differ by one unit in the last place in 42% of the entries.
-pub fn table() -> Result<&'static Table, String> {
-    let hrc = crate::compat::hrc();
+pub fn table(compat: theta_runtime::compat::Compat) -> Result<&'static Table, String> {
+    let hrc = compat.is_hrc();
     TABLES[usize::from(hrc)].get_or_init(|| load(hrc)).as_ref().map_err(Clone::clone)
 }
 
@@ -326,7 +326,7 @@ mod tests {
 
     #[test]
     fn frequencies_and_symmetry() {
-        let Ok(t) = table() else {
+        let Ok(t) = table(theta_runtime::compat::Compat::Hrc) else {
             eprintln!("3wh.dat not available; skipping");
             return;
         };
