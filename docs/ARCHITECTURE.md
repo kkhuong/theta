@@ -1,7 +1,9 @@
-# theta architecture (target, 2026-12-15)
+# theta architecture (set 2026-12-15, reached 2026-12-17)
 
-The refactor in [REFACTOR_2026-12.md](REFACTOR_2026-12.md) moves theta to this shape. New work follows these rules
-from now on; `scripts/check-arch.sh` enforces them (report-only until the refactor's last phase, then failing).
+The refactor in [REFACTOR_2026-12.md](REFACTOR_2026-12.md) moved theta to this shape (complete 2026-12-17; final
+benchmark against the phase 0 baseline: [results/refactor_final_2026-12-17](../results/refactor_final_2026-12-17/README.md)).
+New work follows these rules; `scripts/check-arch.sh --strict` enforces them (a gate of `integrate.sh`,
+`test-affected.sh` and CI, at 0 violations).
 
 ## Principles
 

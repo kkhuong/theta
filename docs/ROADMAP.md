@@ -2,6 +2,13 @@
 
 Planned and possible work, in order where an order is decided. Moved from the README on 2026-12-17 (Kevin: the README is for poker players).
 
+**Done: the December 2026 refactor** (complete 2026-12-17): all phases 0-6 merged, check-arch strict at 0
+violations, final benchmark against the phase 0 baseline in
+[results/refactor_final_2026-12-17](../results/refactor_final_2026-12-17/README.md)
+([REFACTOR_2026-12.md](REFACTOR_2026-12.md)).
+
+**Next: Break mode / Home mode** (below, "Study speed"), then the code-quality items and the order after the refactor.
+
 Not scheduled yet:
 
 - **Linux.**
@@ -14,8 +21,8 @@ Not scheduled yet:
   worth it only on a GPU machine, and only where it measures faster.
 - **Big Linux servers.** Measure transparent huge pages for the solver arenas, and NUMA-aware threads on multi-socket
   machines.
-- **Study speed: Break mode and Home mode (Kevin, 2026-12-17) — first after the refactor, before the safety layer's
-  long tail and the micro-optimisation pass.** On a tournament break he needs answers in seconds; at home he can wait
+- **Study speed: Break mode and Home mode (Kevin, 2026-12-17) — next, now that the refactor is done; before the
+  safety layer's long tail and the micro-optimisation pass.** On a tournament break he needs answers in seconds; at home he can wait
   for exact ones.
   1. **Break mode / Home mode** in the app and API: Break = looser accuracy (about 1-2 % of the pot), a simpler tree
      (one or two sizes), warm start where available, with the reached accuracy shown and an "Exact" button that keeps

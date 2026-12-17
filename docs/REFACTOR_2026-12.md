@@ -98,6 +98,18 @@ benchmark comparison):
 
 ## Status
 
+- **The refactor is complete** (2026-12-17). Every phase 0-6 is merged on main (6ad372e); check-arch `--strict`
+  is at 0 violations and gates every merge. **Final benchmark** (`scripts/bench.sh ab` of the phase 0 commit b09eefc
+  against 6ad372e, the whole suite, alternating, 3 repeats and 5 for the flagged cases, quiet machine):
+  every answer identical (play100's settings text excepted: the approved blind-first BB-ante wording); no change
+  allowed by the accuracy contract moved a benchmark answer (the DE-ICM window is bit-identical; EQR and the 3-way
+  work touch no case of the suite). Faster: MTT ICM trees mtt1000 -39 % wall / -48 % CPU, mtt150 -17 % / -43 %
+  (DE-ICM window), the flop report -9.6 % wall at equal CPU, FGS depth 1 -9 to -14 % wall; everything else within 2 %
+  (K72r 111.3 -> 112.1 s, CPU -0.1 %). Private memory equal; FGS depth 3's peak moves with thread timing on both
+  builds (fgs_ft8nl_3 higher, fgs_ft9_3 lower), the tiny processes carry +0.3 MB of shared evaluator pages. No code
+  regression. The Pio walks' +2.3 % CPU after the Mutex -> RwLock change is refuted on the quiet machine (median CPU
+  -1.3 %, footprint -46 MB, replies identical).
+  [results/refactor_final_2026-12-17/](../results/refactor_final_2026-12-17/README.md).
 - **Phase 6, smaller items: done** (2026-12-17). Pio's helpers (board suit classes, `calc_eq` equity,
   `parse_board_pio`) moved from theta-cards to theta-pio; the 3-way time estimate recalibrated (estimate / measured
   CPU 2.4-5.4x -> 0.86-1.22x; `postflop_multiway` golden re-recorded for the estimate fields only); `theta tune`
