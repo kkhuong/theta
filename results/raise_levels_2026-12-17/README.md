@@ -49,7 +49,7 @@ per runout, which no fixed menu can reproduce, so the turn trees are exact on th
 ## Size and speed of the GTOW-exact turn trees vs the old cut trees
 
 Turn root solved from GTOW's ranges to 0.3 % of the pot, release build, 11 threads, under `scripts/bench.sh lock`
-(the machine never got quiet: load 35-42 from other agents, so times are indicative only; nodes and memory are exact).
+(`bench.sh lock --quiet` gave up after 2400 s at load 43; the run then held the lock without the quiet wait, at load 35-42 from other agents' builds and tests, so times are indicative only; nodes and memory are exact; raw log `measure.log`).
 
 | Turn | Nodes exact / old | theta's estimate (MB) exact / old | peak RSS (MB) exact / old | iterations, s exact / old |
 |---|---|---|---|---|
@@ -69,10 +69,47 @@ GTOW's exact trees are 22-27 % smaller than the old cut trees (GTOW re-raises le
 check and OOP vs the c-bet were read), so the flop's re-raise sizes repeat its first raise sizes. `--light` (one size a
 street plus all-in) is 11.7 GB (6.2 GB 16-bit).
 
-## theta vs GTOW on the turn
+## theta vs GTOW on the turn (exact trees)
 
-Pending in this folder's follow-up commit (`compare_gtow.txt` / `.json`): EV, EQ, EQR per class and per range, and
-strategy frequencies on the six exact turn trees and rivers.
+`compare_gtow.js --turn` on all six fixtures (`compare_gtow.txt` / `.json` here): theta (main after the merge, 4020664, fast-test build,
+`THETA_THREADS=4`; the branch's release build gave the same numbers, only the times differ) solves the turn root from GTOW's two ranges (1326 combos each) on the GTOW-exact turn tree
+(raises by level, min-raise, `allin_commit` turn 0.65; river below: the saved river's sizes) to 0.2 % of the pot, and
+the river root to 0.05 %. Every tree diff is empty, so every number below is compared (no `--force`). EV is GTOW's
+pot-share convention, EQR GTOW's (theta's `eqr_pot`, same P; the EQR check passes on 12,901 range totals and combos).
+GTOW library accuracy: 0.3 % of the pot.
+
+**Turn roots** (BB to act after X, BTN b20 (b30 on 6d5c4h / Th9h6c), BB call; pot 8.5bb, 12.8bb on 6d5c4h / Th9h6c):
+
+| Turn | theta solve | BB: check / small lead / big lead, % of the time (GTOW vs theta) | mean class strategy gap | EV BB / BTN, bb (GTOW vs theta) | EQ BB % | EQR BB / BTN % (GTOW vs theta) | class gaps EV (bb) / EQR (pts) BB, BTN |
+|---|---|---|---|---|---|---|---|
+| Ks7d2c 4h | 333 it, 0.169 % | 82.7 / 17.3 / 0.0 vs 75.4 / 24.6 / 0.1 | 9.5 pts | 3.63 / 4.87 vs 3.58 / 4.92 | 51.1 = 51.1 | 83.5 / 117.2 vs 82.5 / 118.3 | 0.050 / 1.3, 0.068 / 1.5 |
+| Qs8s3s 2d | 433 it, 0.154 % | 97.0 / 2.2 / 0.8 vs 93.5 / 5.8 / 0.8 | 3.9 | 3.99 / 4.51 vs 3.96 / 4.54 | 53.7 = 53.7 | 87.5 / 114.5 vs 86.9 / 115.2 | 0.051 / 1.5, 0.035 / 0.9 |
+| Th9h6c 2d | 283 it, 0.181 % | 99.3 / 0.7 / 0.0 vs 97.5 / 2.1 / 0.4 | 1.8 | 4.88 / 7.92 vs 4.86 / 7.94 | 52.6 = 52.6 | 72.4 / 130.7 vs 72.2 / 130.9 | 0.087 / 1.7, 0.058 / 1.3 |
+| QsQd5c 8h | 383 it, 0.164 % | 100.0 / 0.0 / 0.0 vs 99.5 / 0.3 / 0.2 | 0.5 | 2.98 / 5.52 vs 2.96 / 5.54 | 46.3 vs 46.2 | 75.9 / 120.7 vs 75.2 / 121.3 | 0.060 / 1.4, 0.173 / 5.0 |
+| 6d5c4h Kc | 150 it, 0.174 % | 100.0 / 0.0 / 0.0 vs 99.1 / 0.5 / 0.4 | 0.9 | 5.25 / 7.55 vs 5.23 / 7.57 | 49.6 = 49.6 | 82.6 / 117.1 vs 82.4 / 117.3 | 0.041 / 0.7, 0.043 / 0.7 |
+| Ah9d4c Js | 187 it, 0.177 % | 100.0 / 0.0 / 0.0 vs 99.6 / 0.3 / 0.0 | 0.4 | 3.06 / 5.44 vs 3.05 / 5.45 | 48.5 = 48.5 | 74.2 / 124.2 vs 74.1 / 124.3 | 0.021 / 0.7, 0.047 / 1.6 |
+
+**River roots** (same trees as GTOW on all six now; before, four differed):
+
+| River | EV BB / BTN (GTOW = theta) | class EV gap BB / BTN | class EQR gap (pts) | mean class strategy gap |
+|---|---|---|---|---|
+| Ks7d2c 4h 9s | 4.85 / 3.65 | 0.004 / 0.010 | 0.2 / 0.4 | 2.6 |
+| Qs8s3s 2d 7h | 5.30 / 3.20 | 0.012 / 0.025 | 0.8 / 0.9 | 2.7 |
+| Th9h6c 2d 3s | 9.84 / 2.96 | 0.021 / 0.011 | 0.6 / 0.2 | 3.5 |
+| QsQd5c 8h 2d | 3.89 / 4.61 | 0.005 / 0.004 | 0.3 / 0.1 | 3.2 |
+| 6d5c4h Kc 9d | 7.66 / 5.14 | 0.008 / 0.007 | 0.3 / 0.2 | 3.5 |
+| Ah9d4c Js 2h | 5.31 / 3.19 | 0.015 / 0.009 | 0.8 / 0.4 | 2.2 |
+
+Reading it:
+- EQ is identical everywhere (same ranges, same board). Range EVs agree within 0.01-0.05bb of an 8.5-12.8bb pot and
+  range EQRs within 0.2-1.1 points: inside GTOW's 0.3 % accuracy plus theta's 0.2 %.
+- On the exact trees the per-class turn gaps are small on five boards (0.4-3.9 points). Ks7d2c keeps a 9.5-point
+  mean gap: BB leads b20 24.6 % of the time in theta vs 17.3 % in GTOW with the EVs within 0.05bb, the same
+  near-indifference as in the first comparison (the lead and the check are worth the same to the range there).
+  QsQd5c's BTN class EQR gap (5.0 points) sits at classes with little weight (class EV gap 0.17bb).
+- Compared with the cut trees of the first comparison (`results/gtow_reference_2026-12-17/`), the turn EVs moved by
+  under 0.01bb on Ks7d2c and Qs8s3s and the BB leads moved toward GTOW (Qs8s3s 6.6 -> 5.8 %); the rest of the gap is
+  below the river (GTOW's per-runout river sizes, which no fixed menu reproduces).
 
 ## Reproduce
 
