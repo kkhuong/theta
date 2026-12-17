@@ -8,6 +8,9 @@
 //!
 //! Both take the `ev` array of an action as `nash` and `load` return it with
 //! `detail: ["evs"]`.
+//!
+//! Moved from theta-api in refactor phase 6 (the operations, their arguments and schemas beside the work, as the other
+//! study services); theta-api names the operations and dispatches them.
 
 use crate::Output;
 use theta_preflop::hands::{class_name, class_weight, NUM_CLASSES};

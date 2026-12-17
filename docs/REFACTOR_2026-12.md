@@ -98,6 +98,15 @@ benchmark comparison):
 
 ## Status
 
+- **Phase 6, API audit: done** (2026-12-17). `theta-api/src/nash.rs` is split (largest part 1,058 lines); the engines'
+  result types are named as results (`ExploitResult`, `WhySplit`) and their display text moved to theta-study; the
+  heads-up postflop session layer is theta-study's `spots` (the flop report, turn cards and villain model run without
+  a host), with the equity argument, cash presets, GTO Wizard ranges and bunching; nash's plots and Filter by Edge /
+  Quick Graph went to theta-study, HRC's FGS depth rules to theta-hrc, the build hooks to `theta_runtime::control`.
+  theta-api 24,705 -> 19,087 lines. check-arch gains a size rule for theta-api (no file over 1,000 lines outside a
+  documented list). The remaining feature logic in theta-api, listed with its blockers, and the checks:
+  [results/refactor_phase6_api_2026-12-17/](../results/refactor_phase6_api_2026-12-17/README.md).
+
 - **Phase 5 (one GUI): done** (2026-12-16, alongside phases 1-4). Classic, Studio, Lab and the first postflop page
   were inventoried function by function (`results/gui_merge_2026-12-16/inventory.md`: 42 in the app, 147 ported, 27
   obsolete with reasons), the missing ones ported into the app, and the old views deleted with their assets (about

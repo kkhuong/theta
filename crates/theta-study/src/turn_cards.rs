@@ -122,7 +122,7 @@ fn node(a: &Args, line: &str) -> Result<Value, String> {
     if let Some(f) = &a.file {
         q["file"] = json!(f);
     }
-    crate::host::postflop("postflop_node", &q).map(|o| o.json)
+    crate::spots::node(&q).map(|o| o.json)
 }
 
 fn join(parts: &[&str]) -> String {

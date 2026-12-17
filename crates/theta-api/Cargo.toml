@@ -16,9 +16,10 @@ theta-play = { path = "../theta-play" }
 theta-history = { path = "../theta-history" }
 # Flop reports, My Hands, line stats, quizzes, player models, the review of imported hands.
 theta-study = { path = "../theta-study" }
-# Heads-up postflop: through theta-pio's Pio command interpreter only (src/postflop/engine.rs).
+# theta-pio: the program's physical memory reading (src/nash/montecarlo.rs) and the UPI tests (the heads-up postflop
+# sessions, theta-study `spots`, use its command interpreter).
 theta-pio = { path = "../theta-pio" }
-# The same theta-postflop theta-pio uses; named here for its `gpu` feature (src/postflop/engine.rs) and as
+# The same theta-postflop theta-pio uses; named here for its `gpu` feature (theta-study `spots/engine.rs`, which theta-study's `gpu` turns on) and as
 # the flop solver of equity realization (src/nash/realize.rs: theta-preflop `realize` + theta-postflop `realize`)
 # and its 3-player mode (`multiway`: postflop_solve_multiway, src/postflop/multiway.rs).
 theta-postflop = { path = "../theta-postflop" }
@@ -38,4 +39,4 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 [features]
 # postflop_solve on the Apple GPU (Metal; theta-postflop's `gpu` module) for river and turn trees:
 # `device: "auto" | "cpu" | "gpu"`. Off by default; macOS only (other systems ignore it).
-gpu = ["theta-postflop/gpu"]
+gpu = ["theta-postflop/gpu", "theta-study/gpu"]

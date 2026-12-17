@@ -1,5 +1,5 @@
 //! Play as model on an open spot (`postflop_play_as_model`) and the reports' `villain_model`: the model's
-//! fitting and locking are theta-study's (`theta_study::models::postflop`, refactor phase 4); here the spot's
+//! fitting and locking are theta-study's (`crate::models::postflop`, refactor phase 4); here the spot's
 //! session, the solve after it and the model's entry in `postflop_locks`.
 
 use super::{get, results_json, run_solver};
@@ -8,7 +8,7 @@ use crate::Output;
 use serde_json::{json, Value};
 use std::sync::OnceLock;
 use theta_runtime::registry::{Limits, Registry};
-use theta_study::models::postflop::{lock_model, player_index, unlock_model};
+use crate::models::postflop::{lock_model, player_index, unlock_model};
 
 type Models = Registry<String, Value>;
 
@@ -20,25 +20,25 @@ fn models() -> &'static Models {
 }
 
 /// The model chip of a spot for `postflop_locks` (null when none).
-pub(crate) fn chip(handle: &str) -> Value {
+pub fn chip(handle: &str) -> Value {
     models().peek(handle).unwrap_or(Value::Null)
 }
 
 /// The player (0 OOP, 1 IP) a model is locked onto, if any.
-pub(crate) fn player(handle: &str) -> Option<usize> {
+pub fn player(handle: &str) -> Option<usize> {
     models().peek(handle).and_then(|v| v["player_index"].as_u64()).map(|p| p as usize)
 }
 
-pub(crate) fn forget(handle: &str) {
+pub fn forget(handle: &str) {
     models().remove(handle);
 }
 
 /// Every spot closed (`postflop_close` all).
-pub(crate) fn forget_all() {
+pub fn forget_all() {
     models().clear();
 }
 
-pub(crate) fn schema() -> Value {
+pub fn schema() -> Value {
     json!({
         "type": "object", "additionalProperties": false, "required": ["handle"],
         "properties": {
@@ -57,7 +57,7 @@ pub(crate) fn schema() -> Value {
     })
 }
 
-pub(crate) fn run(args: &Value) -> Result<Output, String> {
+pub fn run(args: &Value) -> Result<Output, String> {
     crate::models::only(args, &["handle", "model", "player", "aggressor", "streets", "off", "accuracy", "max_iterations", "check_every", "dir"])?;
     let handle = args["handle"].as_str().ok_or("missing field `handle`")?.to_string();
     let spot = get(&handle)?;
@@ -105,7 +105,7 @@ pub(crate) fn run(args: &Value) -> Result<Output, String> {
 
 /// For the reports' `villain_model` ({model, player, aggressor, trust, dir}): the model on the
 /// flop's solved spot, solved again, and at trust below 1 trust the read for the other player.
-pub(crate) fn for_report(handle: &str, v: &Value, accuracy: f64, max_iterations: u64) -> Result<Value, String> {
+pub fn for_report(handle: &str, v: &Value, accuracy: f64, max_iterations: u64) -> Result<Value, String> {
     let mut a = json!({"handle": handle, "model": v.get("model").cloned().ok_or("villain_model.model")?,
                        "player": v.get("player").cloned().unwrap_or(json!("ip")), "aggressor": v.get("aggressor").cloned().unwrap_or(json!("none")),
                        "accuracy": accuracy, "max_iterations": max_iterations});
@@ -116,7 +116,9 @@ pub(crate) fn for_report(handle: &str, v: &Value, accuracy: f64, max_iterations:
     let mut out = json!({"model": r["model"]});
     if let Some(t) = v.get("trust").and_then(Value::as_f64).filter(|t| *t < 1.0) {
         let hero = if r["model"]["player_index"] == 0 { "ip" } else { "oop" };
-        let tr = crate::call("postflop_trust", &json!({"handle": handle, "trust": t, "hero": hero, "accuracy": accuracy, "max_iterations": max_iterations}))?.json;
+        let tr = super::exploit::call("postflop_trust", &json!({"handle": handle, "trust": t, "hero": hero, "accuracy": accuracy, "max_iterations": max_iterations}))
+            .expect("an exploit operation")?
+            .json;
         out["trust"] = tr["points"].get(0).cloned().unwrap_or(Value::Null);
     }
     Ok(out)

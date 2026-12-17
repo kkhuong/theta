@@ -13,6 +13,8 @@ from now on; `scripts/check-arch.sh` enforces them (report-only until the refact
 3. **Algorithms live in engines; the API only orchestrates.** Anything that solves, searches, samples or computes
    a strategy or EV is in an engine or service crate, callable without the API. `theta-api` holds operation
    names, schemas, docs, validation, sessions, caching and JSON.
+   Engines return numbers and enums; display text (labels, names of kinds, sentences) belongs to services,
+   compatibility crates and the app (refactor phase 6).
 4. **Dependencies point down.** A crate depends only on crates in lower layers (table below).
 5. **Externals are contracts.** CLI commands, API operations and their JSON, UPI output, and file formats are
    pinned by golden tests. Changing one is a deliberate, documented change with a version bump where it applies.
@@ -76,11 +78,11 @@ from now on; `scripts/check-arch.sh` enforces them (report-only until the refact
 | 0 | `theta-payout` | Payout structures, ICM (Malmuth–Harville, by place), DE-ICM / MTT field, bounties (PKO, KO, mystery), satellite seats, chip / $ units |
 | 0 | `theta-runtime` | Tuning (`tuning.json`), threads, memory budget, cancel tokens, progress (`control`), the resource manager (`registry`), system info, HRC mode (`compat`), Java-exact maths (`jmath`), the cache directory |
 | 1 Engines | `theta-preflop` | Preflop trees and betting rules, equity tables, Nash solvers (enumerated and Monte Carlo), FGS, MTT / satellite / bubble spots, preflop restricted Nash response, realization / continuation (was `theta-realize`), rare-line marking, memory estimates, Play's preflop blueprint solver |
-| 1 | `theta-postflop` | The exact postflop engine for 2 and 3 players: trees, arena storage, solve kernels, CFR variants, best response and exploitability, locks, player-model locks, trust (RNR), why-decomposition, exploit views, GPU path, value-net hooks, theta's own saves (was `theta-postflop` + `theta-multiway`) |
+| 1 | `theta-postflop` | The exact postflop engine for 2 and 3 players: trees, arena storage, solve kernels, CFR variants, best response and exploitability, locks, player-model locks, trust (RNR), why-decomposition, exploit results, GPU path, value-net hooks, theta's own saves (was `theta-postflop` + `theta-multiway`) |
 | 2 Compatibility | `theta-pio` | UPI interpreter, `.cfr` read/write, Pio tree walks and rounding, Pio preflop tables (was `theta-upi` + Pio code in the engine) |
 | 2 | `theta-hrc` | `.hrcz` read/write, HRC-exact behaviour (`THETA_COMPAT=hrc`), HRC data loading |
 | 2 | `theta-history` | Hand-history parsing, tracker import, VAULT reader (a PHH reader is designed in its README) |
-| 3 Services | `theta-study` | Flop reports (sets, by class, compare, best size, turn cards, In short, queue runner), My Hands review, line stats, quizzes, the range library (`theta-library`, for now its own crate), player models (profiles, VAULT builder), the review of imported hands |
+| 3 Services | `theta-study` | The heads-up postflop sessions (`spots`: open spots, solve, nodes, locks, save / load, UPI, exploit tools), the `equity` argument, flop reports (sets, by class, compare, best size, turn cards, In short, queue runner), My Hands review, line stats, quizzes, the range library (`theta-library`, for now its own crate), player models (profiles, VAULT builder), the review of imported hands |
 | 3 | `theta-play` | Play vs theta: rules, sessions, the bot (blueprint, safe re-solving), tournaments, hand grading. Usable alone (website) |
 | 4 Interfaces | `theta-api` | Operation registry: names, schemas, docs, validation, sessions, cache, JSON |
 | 4 | `theta-cli`, `theta-server`, `theta-desktop`, `theta-script` | The `theta` command, HTTP server + the one web GUI + MCP, the desktop shell, batch scripts |
@@ -128,6 +130,14 @@ report cache and Play's blueprints and solves, expiry for idle per-session locks
 ([crates/theta-runtime/README.md](../crates/theta-runtime/README.md)). The cancel flag and progress function of a
 running operation are `theta_runtime::control`.
 
+The API audit (refactor phase 6, 2026-12-17; [results](../results/refactor_phase6_api_2026-12-17/README.md)) moved
+the heads-up postflop session layer (theta-api `postflop.rs` and `postflop/`: open spots, solve, nodes, locks, save /
+load, UPI, the exploit tools, play as model, the equity model, bunching) into theta-study's `spots`, with what it
+needs (the `equity` argument, the cash presets, GTO Wizard ranges); the build hooks went to `theta_runtime::control`.
+The study services now solve on those sessions directly; `theta_study::host` is left for other operations through the
+solve cache and the API's saved and live Monte Carlo hands. theta-api keeps the operation list and dispatch, the
+3-player mode's JSON (`postflop::multiway`) and the preflop operations' glue.
+
 The HRC compatibility crate exists (refactor phase 3, HRC part, 2026-12-16): `crates/theta-hrc` holds HRC's `.hrcz` /
 `.hrcv` container and `settings.json`, reading and writing save files of either format and converting between them,
 the viewer, HRC's edits of a saved hand, a solver from a saved hand, HRC's data files (`structures.json`,
@@ -156,7 +166,8 @@ operations only and never re-implements solver rules; every API call it makes is
 
 - `scripts/check-arch.sh`: dependency direction, single ownership of the foundation concepts (no second
   `struct Card`, `fn parse_card`, evaluator, `Range`, ICM, bunching outside their crate), no solver code in
-  `theta-api` (no regret / strategy-sum state, no CFR loops), `unsafe` outside the allowed modules, file-size
+  `theta-api` (no regret / strategy-sum state, no CFR loops, and no source file over 1,000 lines outside a short
+  documented list: operation glue is small, a big file is feature logic coming back), `unsafe` outside the allowed modules, file-size
   warning above 3,000 lines. It maps today's crates to their target layer (table in the script's header).
   Report mode (default) prints the violations as a checklist and exits 0; `--strict` exits 1 on any (phase 6
   makes strict part of the test run); `--out FILE` also writes the list. Phase 0's list:

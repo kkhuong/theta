@@ -25,7 +25,7 @@ use theta_preflop::nash::{EquityModel, Valuation};
 /// The table around the spot, for the equity models (`postflop_solve`'s `table`).
 #[derive(serde::Deserialize, serde::Serialize, Clone, Debug, Default)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct TableArgs {
+pub struct TableArgs {
     /// Chips behind of OOP and IP when the spot starts (default: the effective stack each).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stacks: Option<[f64; 2]>,
@@ -41,7 +41,7 @@ pub(crate) struct TableArgs {
     pub ante: Option<f64>,
 }
 
-pub(crate) fn table_schema() -> Value {
+pub fn table_schema() -> Value {
     json!({"type": "object", "additionalProperties": false,
         "description": "The table, for equity models other than chip_ev. Seat order [OOP, IP, others...] (also for a progressive bounty's bounties). Each of OOP and IP starts the hand with its chips behind plus half the pot.",
         "properties": {
@@ -54,8 +54,8 @@ pub(crate) fn table_schema() -> Value {
 }
 
 /// `nash`'s schema of `equity`, so the two operations take the same JSON.
-pub(crate) fn schema() -> Value {
-    let mut s = crate::nash::schema()["properties"]["equity"].clone();
+pub fn schema() -> Value {
+    let mut s = crate::equity::schema();
     s["description"] = json!(
         "How final stacks are valued: the same JSON as nash's equity (chip_ev with rake; icm, mtt_icm, fgs, satellite; bounty \
          knockout or progressive), with the stacks in table. Every terminal's end state is valued by the preflop engine's equity models and the postflop engine \
@@ -68,7 +68,7 @@ fn units(chips: f64) -> i64 {
     (chips * 100.0).round() as i64
 }
 
-pub(crate) struct Payoffs {
+pub struct Payoffs {
     valuation: Valuation,
     setup: HandSetup,
     behind: [i64; 2],
@@ -79,7 +79,7 @@ pub(crate) struct Payoffs {
 impl Payoffs {
     /// `equity` as nash takes it, the table, the pot and the effective stack of the spot.
     pub fn new(equity: &Value, table: &TableArgs, pot: f64, stack: f64) -> Result<Payoffs, String> {
-        let args: crate::nash::EquityArgs = crate::parse(equity).map_err(|e| format!("equity: {e}"))?;
+        let args: crate::equity::EquityArgs = crate::parse(equity).map_err(|e| format!("equity: {e}"))?;
         let model: EquityModel = args.into_model()?;
         let behind = table.stacks.unwrap_or([stack, stack]);
         if behind.iter().chain(&table.other_stacks).any(|s| !(s.is_finite() && *s >= 0.0)) {

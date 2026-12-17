@@ -13,6 +13,7 @@
 //! - [`viewer`]: viewer saves and reading a save one node at a time;
 //! - [`edit`]: HRC's commands that change a saved hand;
 //! - [`data`]: HRC's small data files (`structures.json`, `htmlexport.template`);
+//! - [`fgsdepth`]: the depth rules of HRC's "Future Game Sim." preferences ("Auto Depth");
 //! - [`HrcSave`]: all of that as methods of a [`Save`], and a solver that continues a saved hand.
 //!
 //! HRC-exact behaviour inside the engines (`THETA_COMPAT=hrc`) is not here: the engines read the
@@ -21,6 +22,7 @@
 
 pub mod data;
 pub mod edit;
+pub mod fgsdepth;
 pub mod files;
 pub mod format;
 pub mod settings;

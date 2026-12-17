@@ -4,7 +4,7 @@ A player model is a saved opponent profile: how often he folds, calls, raises an
 position and spot, and his tendencies after the flop, by street. theta uses models three ways: on seats of a preflop
 solve (locked, or with *trust the read*), locked onto one player of a postflop solve (*play as model*), and in
 postflop reports against a model. Task guide: [USAGE.md §19](../USAGE.md#19-player-models). Code:
-`crates/theta-api/src/models/` (profiles, VAULT, preflop), `crates/theta-api/src/postflop/model.rs` (play as model),
+`crates/theta-api/src/models/` (profiles, VAULT, preflop), `crates/theta-study/src/models/postflop.rs` and `spots/as_model.rs` (play as model),
 `crates/theta-preflop/src/nash/rnr.rs` (preflop trust the read), `crates/theta-postflop/src/model_lock.rs` (locking every
 decision of a player), GUI `crates/theta-server/web/app/js/models.js`.
 

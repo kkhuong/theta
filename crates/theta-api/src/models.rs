@@ -90,7 +90,7 @@ pub(crate) fn call(name: &str, args: &Value) -> Option<Result<Output, String>> {
         "model_delete" => delete_op(args).map(Output::from),
         "model_from_vault" => vault::run(args).map(Output::from),
         "preflop_trust" => trust_op(args),
-        "postflop_play_as_model" => crate::postflop::as_model::run(args),
+        "postflop_play_as_model" => crate::postflop::as_model::run(args).map(Output::from),
         _ => return None,
     })
 }

@@ -74,7 +74,7 @@ fn main() {
             _ => continue,
         };
         let groups: Vec<u16> = (0..g.t.hands[opp].len()).map(|j| (j % 7) as u16).collect();
-        let time = |f: &dyn Fn() -> theta_postflop::solver::why::WhyView| {
+        let time = |f: &dyn Fn() -> theta_postflop::solver::why::WhySplit| {
             let mut best = f64::MAX;
             let mut v = None;
             for _ in 0..reps {

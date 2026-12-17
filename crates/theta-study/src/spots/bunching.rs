@@ -8,13 +8,16 @@
 //! ```
 //! plus `"method"` (`separable` default, `marginal`, `exact`) and `"counting"` (`"auto"`,
 //! `"exact"` = groups of three, `{"groups": g}`, `{"samples": n}`).
+//!
+//! Moved from theta-api in refactor phase 6 with the postflop sessions. `from_preflop` reads the line of a saved or
+//! live Monte Carlo hand, which are theta-api's sessions: it goes through the host ([`crate::host::preflop_line`]).
 
 use serde_json::{json, Value};
-use theta_pio::theta_postflop::bunching::{default_folded, range_from_classes, Bunching, BunchingMethod, Counting};
-use theta_pio::theta_postflop::cards::parse_board;
-use theta_pio::theta_postflop::range::Range;
+use theta_postflop::bunching::{default_folded, range_from_classes, Bunching, BunchingMethod, Counting};
+use theta_postflop::cards::parse_board;
+use theta_postflop::range::Range;
 
-pub(crate) fn schema() -> Value {
+pub fn schema() -> Value {
     json!({
         "type": "object", "additionalProperties": false,
         "description": "The bunching effect: the cards of the players who folded before the flop are not random. Give the folded players' \
@@ -54,7 +57,7 @@ fn classes_to_range(c: &[f64]) -> Result<Range, String> {
     for (k, &w) in c.iter().enumerate() {
         let name = theta_library::gtow::class(k);
         let gi = (0..169)
-            .find(|&g| theta_pio::theta_postflop::range::grid_class_name(g / 13, g % 13) == name)
+            .find(|&g| theta_postflop::range::grid_class_name(g / 13, g % 13) == name)
             .ok_or(format!("class {name}"))?;
         grid[gi] = w.clamp(0.0, 1.0);
     }
@@ -96,7 +99,7 @@ fn folded(v: &Value) -> Result<(Vec<(String, Range)>, Value), String> {
             other => other.to_string(),
         }).unwrap_or_default();
         let action = p.get("action").and_then(Value::as_u64).map(|x| x as usize);
-        let (b, names, line) = crate::bunching::line_steps(file, &node, action)?;
+        let (b, names, line) = crate::host::preflop_line(file, &node, action)?;
         let mut out = vec![];
         for (k, step) in b.steps.iter().enumerate() {
             if step.action.kind != theta_preflop::betting::ActionKind::Fold {
@@ -147,13 +150,13 @@ fn folded(v: &Value) -> Result<(Vec<(String, Range)>, Value), String> {
 }
 
 /// What bunching will cost (`estimate`), from the folded players' count and the method.
-pub(crate) fn estimate(v: &Value, hands: [usize; 2], board_len: usize) -> Result<Value, String> {
+pub fn estimate(v: &Value, hands: [usize; 2], board_len: usize) -> Result<Value, String> {
     let (f, _) = folded(v)?;
     let method = match v.get("method").and_then(Value::as_str) {
         None => BunchingMethod::Separable,
         Some(s) => BunchingMethod::parse(s)?,
     };
-    let e = theta_pio::theta_postflop::bunching::estimate_game(f.len(), method, hands, board_len);
+    let e = theta_postflop::bunching::estimate_game(f.len(), method, hands, board_len);
     let seats: Vec<Value> = f.iter().map(|(s, r)| json!({"seat": s, "combos": (r.combos() * 10.0).round() / 10.0})).collect();
     Ok(json!({
         "folded": f.len(), "seats": seats, "method": format!("{method:?}").to_lowercase(),
@@ -183,7 +186,7 @@ fn key(ranges: &[Range], method: BunchingMethod, counting: Counting, flop: &[u8]
 }
 
 /// Build the tables for a spot on `board`; `multiway` forces the marginal model.
-pub(crate) fn build(v: &Value, board: &str, multiway: bool) -> Result<(std::sync::Arc<Bunching>, Value), String> {
+pub fn build(v: &Value, board: &str, multiway: bool) -> Result<(std::sync::Arc<Bunching>, Value), String> {
     let (f, mut info) = folded(v)?;
     let method = match v.get("method").and_then(Value::as_str) {
         None => BunchingMethod::Separable,
