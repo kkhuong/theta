@@ -73,6 +73,11 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   on a board (typed or picked; classes averaged by reach, a per-combo table). The side panel adds the players
   (exploitability, stack details, seat chance; click a seat to go to its decision), the table, the hand's settings
   and **Compared with chip EV**.
+  **EQ and EQR** (2026-12-16; `nash` / `load` detail `eq`, computed by the server): the node header shows the
+  range's EQ and EQR at a preflop decision (EQR only under chip EV and where the first action is a fold; a tooltip
+  says why it is blank otherwise), the hand panel each class's EQ and EQR, and the grid's display menu EQR. EQ is
+  against one or two other players still in the hand (more: blank). The help topic "EV, EQ and EQR" explains both
+  pages.
 - **Hand ▾ menu** (Preflop, `app/js/handtools.js`): Save (viewer `.hrcv`, setup `.json`, download, rename);
   Export (CSV, grid as PNG / HRC HTML / CSV, range, strategies, to Pio, self-play hand histories); Analyse (quick
   graph, the four node plots, line EV sampling, bunching, bubble factors); Postflop (create a postflop calculation,
@@ -86,6 +91,17 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   with per-combo data, a sortable per-combo table (weight, equity, EV, each action) narrowed by the pinned hand,
   both ranges, the solve's game values. Node lock: as is, overall frequencies (filled per combo by EV gain), one
   hand class's mix, unlock; then before/after game values.
+  **EV, EQ and EQR** (2026-12-16, GTO Wizard's three numbers, computed by the server: `postflop_node`'s `values`,
+  `class_values`, `eqr`; USAGE.md "EV, EQ and EQR"): the hand panel (hover or pin a hand) shows the class's EV, EQ
+  and EQR for the player to act and, on the next line, the other player's EV, EQ and EQR with the same class (or
+  "not in range"); the grid's display menu has **EQR** (a diverging heat around 100%, 0% to 200% end to end, the
+  number in each big cell) beside EV and Equity; the per-combo table has EQ, EV, EQR columns (sortable; CSV too);
+  "Ranges here" gives each range's EV · EQ · EQR. The Best response and Why grids keep each class's EQ and EQR in the
+  hand panel; the Study summary adds EV and EQR rows; the flop report table has OOP and IP EQR at the root. Under ICM
+  EV is in $ and EQR comes from chip EV, shown beside it in bb (the combo table gets a Chip EV column); EQR is blank
+  where EQ is 0 or the hand cannot reach the node, and is defined at decisions only. A help topic ("EV, EQ and EQR",
+  linked from "Ranges here" and the combo table) gives the formula and a worked example. Under a study filter the
+  grid's class EQR is blank (each combo's is in the table).
 - **Study tools** (2026-12-14 evening): under the postflop grid a "Study this node" section with tabs (Summary,
   Equity graph, Buckets, Hand categories; operation `postflop_study`); a click on a bucket, category or draw filters
   the grid, the hand panel and the combo table to those combos (rebuilt per class from the combos). Quiz (`Q`) on

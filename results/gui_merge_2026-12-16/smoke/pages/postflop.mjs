@@ -14,6 +14,22 @@ export default async function (t) {
   check('river solve', ok, text('.solve-bar .err'));
   if (!ok) return;
   check('combo table', $$('.tbl tbody tr').length > 0);
+  // EV / EQ / EQR (postflop_node's values, class_values, eqr): the combo table, the ranges, the hand panel, the grid.
+  const comboTbl = $$('.center .tbl').find((tb) => [...tb.querySelectorAll('thead th')].some((x) => x.textContent === 'Weight'));
+  const heads = comboTbl ? [...comboTbl.querySelectorAll('thead th')].map((x) => x.textContent) : [];
+  check('combo table EQ / EV / EQR', ['EQ', 'EV', 'EQR'].every((x) => heads.includes(x)), heads.join(' '));
+  check('combo table EQR numbers', [...(comboTbl?.querySelectorAll('tbody tr') || [])].some((tr) => /\d%$/.test(tr.children[heads.indexOf('EQR')]?.textContent || '')));
+  const rangeLines = () => $$('.pane-r .ranges-row p').map((p) => p.textContent);
+  check('ranges EV · EQ · EQR', rangeLines().filter((x) => /EV .* · EQ .*% · EQR \d/.test(x)).length === 2, rangeLines().join(' | '));
+  // From the grid's first cell (AA) two steps down the diagonal: QQ, in both ranges.
+  for (const k of ['ArrowDown', 'ArrowRight', 'ArrowDown', 'ArrowRight', 'Enter']) key(k, {}, $('.center .rv-canvas'));
+  await sleep(300);
+  check('hand panel EQ and EQR', /EQ \d.*EQR/.test(text('.pane-r .hd-eq')), text('.pane-r .rv-detail').slice(0, 160));
+  check('hand panel: the other player', /^IP QQ · EV [+−]?\d.* · EQ \d.* · EQR \d/.test(text('.pane-r .hd-eq.opp')), text('.pane-r .hd-eq.opp'));
+  const disp = $('.center .rv-display');
+  check('EQR display', [...(disp?.options || [])].some((o) => o.value === 'eqr'));
+  if (disp) { disp.value = 'eqr'; disp.dispatchEvent(new t.w.Event('change')); disp.value = 'strategy'; disp.dispatchEvent(new t.w.Event('change')); }
+  check('help topic link', $$('.pane-r a.help-q').some((a) => /topic=eqr/.test(a.getAttribute('href'))));
   $$('.act-btn')[0].click();
   await sleep(1500);
   check('walk', /›/.test(text('.line')), text('.line'));
@@ -47,4 +63,18 @@ export default async function (t) {
   key('Backspace', {}, document.body);
   await sleep(1000);
   check('backspace', text('.line') !== river, text('.line'));
+
+  // ICM: EV in $, EQR from chip EV (shown beside it in bb).
+  localStorage.setItem('theta.postflop.form', JSON.stringify({ board: 'Kh7d2c5s9h', pot: 10, stack: 20, preset: 'simple', bets: { flop: ['50', 'a'], turn: ['75', 'a'], river: ['50', 'a'] }, oop: 'AA-22,AKs-A2s,AKo-ATo', ip: 'QQ-22,AQs-A2s,AQo-ATo', maxIterations: 150, threads: 2, accuracy: 0.5, model: 'icm', payouts: '50,30,20', others: '30' }));
+  localStorage.setItem('theta.postflop.handle', 'null');
+  await go('#/');
+  await go('#/postflop');
+  await sleep(800);
+  click(/^Solve/);
+  check('ICM river solve', await until(() => $$('.act-btn').length > 0, 90000), text('.solve-bar .err'));
+  const icmTbl = $$('.center .tbl').find((tb) => [...tb.querySelectorAll('thead th')].some((x) => x.textContent === 'Weight'));
+  const icmHeads = [...(icmTbl?.querySelectorAll('thead th') || [])].map((x) => x.textContent);
+  check('ICM combo table: EV $, Chip EV, EQR', ['EV $', 'Chip EV', 'EQR'].every((x) => icmHeads.includes(x)), icmHeads.join(' '));
+  const icmRanges = $$('.pane-r .ranges-row p').map((p) => p.textContent);
+  check('ICM ranges: chip EV and EQR', icmRanges.some((x) => /chip EV .* bb\) · EQ .* · EQR \d/.test(x)), icmRanges.join(' | '));
 }

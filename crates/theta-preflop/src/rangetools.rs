@@ -34,6 +34,9 @@ const EQUITY_3: [[f32; 13]; 3] = [
     [0.33333334, 0.0, 0.5, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0, 0.5, 0.0, 1.0],
 ];
 
+/// The first player's share of each three-way outcome (for `eqr`).
+pub(crate) const FIRST_SHARE_3: [f32; 13] = EQUITY_3[0];
+
 /// The classes a range plays (`pk.a(float[])`): weight above zero.
 fn played(range: &Range) -> Vec<usize> {
     (0..NUM_CLASSES).filter(|&c| range[c] > 0.0).collect()

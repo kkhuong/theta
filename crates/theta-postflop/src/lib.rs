@@ -4,6 +4,8 @@
 pub mod arena;
 pub mod bunching;
 pub mod estimate;
+/// EV, EQ and EQR of hands and ranges at a node (GTO Wizard's definitions).
+pub mod eqr;
 /// Exploit view, trust levels, the WHY split by kind of hand, the least-exploitable fit (was in theta-api).
 pub mod exploit;
 pub mod payoff;

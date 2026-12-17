@@ -260,6 +260,7 @@
             "oop": {
               "equity": 0.71596016,
               "ev": 8.44078578,
+              "eqr": 1.1789463,
               "actions": [
                 {
                   "key": "check",
@@ -323,6 +324,7 @@
             "ip": {
               "equity": 0.28403984,
               "ev": 1.55921771,
+              "eqr": 0.548943315,
               "actions_after_check": [
                 {
                   "key": "check",
@@ -413,6 +415,7 @@
             "oop": {
               "equity": 0.620443535,
               "ev": 6.91081804,
+              "eqr": 1.11385125,
               "actions": [
                 {
                   "key": "check",
@@ -504,6 +507,7 @@
             "ip": {
               "equity": 0.379556468,
               "ev": 3.08918437,
+              "eqr": 0.813893224,
               "actions_after_check": [
                 {
                   "key": "check",
@@ -785,14 +789,14 @@
                 "frequency": 0.9935,
                 "flops": 1,
                 "bet_parts": {
-                  "denial": 0.0301,
-                  "bluff": 0.0479,
                   "value": 0.1537,
-                  "lost": -0.0049,
-                  "raised": 0.0,
+                  "denial": 0.0301,
                   "draw": 0.0,
-                  "bloat": 0.0,
-                  "pays": -0.0079
+                  "lost": -0.0049,
+                  "pays": -0.0079,
+                  "bluff": 0.0479,
+                  "raised": 0.0,
+                  "bloat": 0.0
                 }
               },
               {
@@ -801,14 +805,14 @@
                 "frequency": 0.9935,
                 "flops": 1,
                 "bet_parts": {
-                  "draw": 0.0,
-                  "denial": 0.0202,
-                  "pays": -0.038,
-                  "bluff": 0.0883,
-                  "value": 0.1811,
-                  "lost": -0.0041,
                   "raised": 0.0,
-                  "bloat": 0.0
+                  "draw": 0.0,
+                  "value": 0.1811,
+                  "bloat": 0.0,
+                  "denial": 0.0202,
+                  "lost": -0.0041,
+                  "bluff": 0.0883,
+                  "pays": -0.038
                 }
               },
               {
@@ -817,14 +821,14 @@
                 "frequency": 0.4075,
                 "flops": 1,
                 "bet_parts": {
-                  "bluff": 0.4031,
-                  "denial": 0.0,
                   "pays": -0.2047,
-                  "draw": 0.0,
+                  "bluff": 0.4031,
                   "bloat": 0.0,
+                  "raised": 0.0,
                   "value": 0.0,
-                  "lost": 0.0,
-                  "raised": 0.0
+                  "denial": 0.0,
+                  "draw": 0.0,
+                  "lost": 0.0
                 }
               },
               {
@@ -833,14 +837,14 @@
                 "frequency": 0.0944,
                 "flops": 1,
                 "bet_parts": {
+                  "bloat": 0.0,
+                  "denial": 0.0633,
                   "draw": 0.0,
+                  "bluff": 0.1746,
+                  "raised": 0.0,
                   "lost": -0.0001,
                   "pays": -0.1814,
-                  "bluff": 0.1746,
-                  "value": 0.0199,
-                  "raised": 0.0,
-                  "bloat": 0.0,
-                  "denial": 0.0633
+                  "value": 0.0199
                 }
               },
               {
@@ -849,14 +853,14 @@
                 "frequency": 0.6272,
                 "flops": 1,
                 "bet_parts": {
-                  "lost": 0.0,
+                  "bloat": 0.0,
+                  "denial": 0.1197,
+                  "raised": 0.0,
                   "pays": -0.0624,
-                  "bluff": 0.1388,
                   "value": 0.0054,
                   "draw": 0.0,
-                  "raised": 0.0,
-                  "bloat": 0.0,
-                  "denial": 0.1197
+                  "bluff": 0.1388,
+                  "lost": 0.0
                 }
               }
             ]
@@ -1061,6 +1065,7 @@
             "oop": {
               "equity": 0.620443535,
               "ev": 6.91081804,
+              "eqr": 1.11385125,
               "actions": [
                 {
                   "key": "check",
@@ -1152,6 +1157,7 @@
             "ip": {
               "equity": 0.379556468,
               "ev": 3.08918437,
+              "eqr": 0.813893224,
               "actions_after_check": [
                 {
                   "key": "check",
@@ -2141,6 +2147,7 @@
             "oop": {
               "equity": 0.71596016,
               "ev": 8.60628395,
+              "eqr": 1.20206185,
               "actions": [
                 {
                   "key": "check",
@@ -2222,6 +2229,7 @@
             "ip": {
               "equity": 0.28403984,
               "ev": 1.39367966,
+              "eqr": 0.490663445,
               "actions_after_check": [
                 {
                   "key": "check",
@@ -2334,6 +2342,7 @@
             "oop": {
               "equity": 0.620443535,
               "ev": 6.94558981,
+              "eqr": 1.11945559,
               "actions": [
                 {
                   "key": "check",
@@ -2451,6 +2460,7 @@
             "ip": {
               "equity": 0.379556468,
               "ev": 3.05438938,
+              "eqr": 0.804725946,
               "actions_after_check": [
                 {
                   "key": "check",
@@ -2955,6 +2965,7 @@
             "oop": {
               "equity": 0.71596016,
               "ev": 8.85480108,
+              "eqr": 1.23677288,
               "actions": [
                 {
                   "key": "check",
@@ -3018,6 +3029,7 @@
             "ip": {
               "equity": 0.28403984,
               "ev": 1.14519778,
+              "eqr": 0.403182096,
               "actions_after_check": [
                 {
                   "key": "check",

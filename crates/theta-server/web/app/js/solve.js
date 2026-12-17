@@ -378,7 +378,7 @@ export async function view(path, which = 'main', { fresh = false } = {}) {
   if (cache.has(key) && !fresh) return cache.get(key);
   const promise = (async () => {
     const open = prefixes(path);
-    const ask = { detail: ['evs', 'reach', 'locks'], display, nodes: { open, selected: path, depth: 1 } };
+    const ask = { detail: ['evs', 'reach', 'locks', 'eq'], display, nodes: { open, selected: path, depth: 1 } };
     const answer = fromFile ? { result: await call('load', { path: run.file, lazy: true, ...ask }) } : await live.result(run.session, ask);
     const result = answer.result;
     const nodes = new Map((result.nodes || []).filter((n) => n.type === 'decision').map((n) => [n.path, perClass(n)]));
@@ -643,7 +643,7 @@ export async function nodesView(open, depth = 1) {
   const run = current;
   const fromFile = !run?.session && run?.file;
   if (!run?.session && !fromFile) throw new Error('Nothing is calculated yet.');
-  const ask = { detail: ['evs', 'reach', 'locks'], display: displayOf(run.spot.args), nodes: { open: open.length ? open : ['[]'], depth } };
+  const ask = { detail: ['evs', 'reach', 'locks', 'eq'], display: displayOf(run.spot.args), nodes: { open: open.length ? open : ['[]'], depth } };
   const answer = fromFile ? { result: await call('load', { path: run.file, lazy: true, ...ask }) } : await live.result(run.session, ask);
   const result = answer.result;
   const nodes = new Map((result.nodes || []).filter((n) => n.type === 'decision').map((n) => [n.path, perClass(n)]));

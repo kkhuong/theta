@@ -1121,8 +1121,9 @@ pub fn report(args: &Value) -> Result<Output, String> {
         };
         let row = json!({
             "flop": flop, "weight": weight, "texture": texture(&board),
-            "oop": {"equity": root["players"]["oop"]["equity"], "ev": root["players"]["oop"]["ev"], "actions": freqs(root), "by_class": oop_class, "why": oop_why},
-            "ip": {"equity": root["players"]["ip"]["equity"], "ev": root["players"]["ip"]["ev"],
+            // EQR at the root (theta_postflop::eqr; nothing invested yet: EV / (EQ x pot)).
+            "oop": {"equity": root["players"]["oop"]["equity"], "ev": root["players"]["oop"]["ev"], "eqr": root["players"]["oop"]["values"]["eqr"], "actions": freqs(root), "by_class": oop_class, "why": oop_why},
+            "ip": {"equity": root["players"]["ip"]["equity"], "ev": root["players"]["ip"]["ev"], "eqr": root["players"]["ip"]["values"]["eqr"],
                    "actions_after_check": after_check.as_ref().filter(|n| n["type"] == "decision").map(freqs).unwrap_or(Value::Null),
                    "by_class_after_check": ip_class, "why_after_check": ip_why},
             "exploitability_pct": r["exploitability_pct"], "iterations": r["iterations"],

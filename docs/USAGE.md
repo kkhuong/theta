@@ -136,6 +136,17 @@ Operations: `icm`, `bubble_factors`, `bubble_export` (CSV/JSON of the bubble gri
   range and re-solves.
 - **Results:** each player's EV and, for every decision, each action's frequency and range. Keep results small with
   `nodes: {"depth": 0}` or `nodes: {"open": [...], "depth": 1}`; per-hand EVs with `detail: ["evs"]`.
+- **EQ and EQR** (`detail: ["eq"]`, 2026-12-16; `theta_preflop::eqr`): per preflop decision an `eq` object for the
+  player to act: `opponents` (seats still in the hand), `pot` (chips in the middle: blinds, antes, bets), `eq` (per
+  class: all-in equity against the opponents' ranges at the decision, each weighted by how often that player
+  arrives with each class; card removal; the exact two-way table heads-up and the three-way table against two
+  players; not computed against three or more), `eqr` (per class: EV as a share of the pot / (EQ x pot)), `range`
+  (`eq`, `ev` (pot share, display unit), `eqr`; weighted by reach x matchups) and `note` (why something is missing).
+  The pot-share EV is the EV against folding mixed by the strategy: under chip EV folding keeps the stack behind,
+  so that is the expected final stack minus the stack behind. So EQR needs chip EV and a decision whose first
+  action is a fold; under ICM / FGS / satellites `eqr` is `null` (the EVs are prize money). Monte Carlo trees: the
+  preflop decisions by class; not for hands opened in the viewer. The postflop definitions:
+  "EV, EQ and EQR" in section 9.
 
 Worked JSON examples: [agents.md](agents.md), section 7.
 
@@ -363,6 +374,34 @@ Line items: `x`/`check`, `c`/`call`, `f`/`fold`, `bet 33` / `raise 60` (the size
 `ev`, size), `grid` (per hand class of the player to act: `combos`, `strategy` in action order, `ev`, `equity`,
 `action_ev`), and both players' `combos`, `ev`, `equity` and per-class range. `hands: true` adds every hand. A
 chance node lists the `cards`. EVs are Pio's: chips won from the pot minus chips put in after the start of the spot.
+
+**EV, EQ and EQR** (GTO Wizard's three numbers; `theta_postflop::eqr`, results/ev_eq_eqr_2026-12-16):
+
+- **EQ:** a hand's raw equity against the other player's range at the node, weighted by his reach there, with card
+  removal: its share of the pot if the rest of the board is dealt with no more betting (every runout enumerated,
+  the same numbers as Pio's `calc_eq_node`).
+- **EV:** theta's per-hand EV above (Pio's convention): the chips the hand ends with from the pot minus every chip it
+  puts in from the root of the spot. A player who has put $I$ in since the root therefore has
+  EV $=$ (its share of the current pot) $- I$; GTO Wizard's EV is that share. At the root, and for a player who has
+  put nothing in since, the two are the same.
+- **EQR:** $\mathrm{EQR} = \dfrac{\mathrm{EV} + I}{\mathrm{EQ} \times \mathrm{pot}}$, `pot` being the whole pot at the
+  node (`pot` in the reply). Blank (`null`) where EQ is 0 or the hand cannot reach the node. Worked example: pot 10,
+  a hand with 40% EQ has a fair share of 4; if its pot-share EV is 3.2, EQR $= 3.2 / 4 = 80\%$. After that player
+  bets 5 into 10 the node's pot is 15 and theta's EV is the pot share minus 5; EQR adds the 5 back.
+- **Ranges and classes:** EV, EQ and EQR averaged over the hands with weights reach x matchups (the opponent's
+  reach that shares no card with the hand); the range's EQR is its pot-share EV over (its EQ x pot), so bluffs that
+  win the pot with no equity raise it. At the root the range EV is the game value.
+- **Under ICM / bounties** (`ev_units: "payout"`): EV is in payout units, which have no pot share, so EQR comes from
+  the chip EV of the same strategies; the reply gives that chip EV beside it (`chip_ev`, in chips) and says so in
+  `eqr_note`. EQR is defined at decisions only (a chance node has no pot of its own in the reply).
+
+The fields (all added 2026-12-16; nothing else changed): each player's `values` (`ev`, `eq`, `eqr`, under a payout
+model `chip_ev`) at every node; at a decision each `grid` cell's `eqr` (and `chip_ev`); with `hands: true` each hand's
+`eqr` (and `chip_ev`), each player's `hand_eqr` (1326, Pio's order, `null` where not defined; `hand_chip_ev` under a
+payout model) and `class_values` (per hand class of both players: `combos`, `ev`, `eq`, `eqr`). The text reply adds an
+EQR line. The older `ev` / `equity` beside them are unchanged: the range-level ones are weighted by reach² x matchups
+at nodes after the root (`values` uses reach x matchups) and the grid cells' by reach alone. `postflop_report` rows add
+`oop.eqr` / `ip.eqr` (at the root).
 
 **Node locking** (`postflop_lock`) locks a decision, solves again (the rest of the tree adapts; as a job with
 progress) and returns `before` / `after` game values and `compare` (each action's frequency and EV, each player's EV

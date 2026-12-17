@@ -30,6 +30,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use theta_runtime::registry::{self, Limits, Registry};
 use std::time::Instant;
+use theta_postflop::eqr as tp_eqr;
 
 /// A solved (or loaded) spot.
 struct Spot {
@@ -1406,8 +1407,27 @@ fn mean(values: &[f64], weights: &[f64], idx: &[usize]) -> Option<f64> {
     (w > 0.0).then(|| s / w)
 }
 
-/// One player's range, EVs and equities at a node.
-fn player_view(spot: &mut Spot, who: usize, path: &str) -> Value {
+/// A number or null.
+fn opt(x: Option<f64>) -> Value {
+    x.map(finite).unwrap_or(Value::Null)
+}
+
+/// EV / EQ / EQR of a set of hands as JSON (`chip_ev` too under a tournament model).
+fn values_json(v: &tp_eqr::Values, chip: Option<f64>, combos: Option<f64>) -> Value {
+    let mut o = json!({"ev": opt(v.ev), "eq": opt(v.eq), "eqr": opt(v.eqr)});
+    if let Some(c) = combos {
+        o["combos"] = json!(c);
+    }
+    if chip.is_some() {
+        o["chip_ev"] = opt(chip);
+    }
+    o
+}
+
+/// One player's range, EVs and equities at a node. `at`: at a decision, the node's whole pot and
+/// what this player has put in since the root (for EQR, theta_postflop::eqr). `per_class`: also the
+/// values per hand class (`class_values`).
+fn player_view(spot: &mut Spot, who: usize, path: &str, at: Option<(f64, f64)>, per_class: bool) -> Value {
     let range = row(&spot.range(who, path), 0).unwrap_or_else(|| vec![0.0; NUM_COMBOS]);
     // Under a payout model (ICM, bounties) the engine's own reader gives EVs in payout units;
     // calc_ev (Pio's reader) is in chips.
@@ -1434,16 +1454,62 @@ fn player_view(spot: &mut Spot, who: usize, path: &str) -> Value {
     v["range"] = json!(range);
     v["hand_ev"] = json!(row(&ev_rows, 0));
     v["hand_equity"] = json!(row(&eq_rows, 0));
+    // EV / EQ / EQR (theta_postflop::eqr): averages weighted by reach x matchups. Under a payout
+    // model EV is in payout units and EQR comes from the chip EV of the same strategies.
+    let nan = || vec![f64::NAN; NUM_COMBOS];
+    let ev = row(&ev_rows, 0).unwrap_or_else(nan);
+    let eq = row(&eq_rows, 0).unwrap_or_else(nan);
+    let weight: Vec<f64> = match row(&ev_rows, 1) {
+        Some(m) if spot.general => m.iter().zip(&range).map(|(m, r)| m * r).collect(),
+        Some(w) => w,
+        None => vec![0.0; NUM_COMBOS],
+    };
+    let chip = if spot.general { row(&spot.chip_ev(who, path), 0) } else { None };
+    let eqr_ev = chip.clone().unwrap_or_else(|| if spot.general { nan() } else { ev.clone() });
+    let (pot, invested) = at.unwrap_or((f64::NAN, 0.0));
+    let range_values = tp_eqr::values(&ev, &eqr_ev, &eq, &weight, 0..NUM_COMBOS, invested, pot);
+    let chip_mean = chip.as_ref().map(|c| mean(c, &weight, &all).unwrap_or(f64::NAN));
+    v["values"] = values_json(&range_values, chip_mean, None);
+    let hand_eqr = tp_eqr::hand_eqr(&eqr_ev, &eq, &weight, invested, pot);
+    v["hand_eqr"] = json!(hand_eqr.iter().map(|x| opt(*x)).collect::<Vec<_>>());
+    if let Some(c) = &chip {
+        v["hand_chip_ev"] = json!(c.iter().map(|&x| finite(x)).collect::<Vec<_>>());
+    }
+    // Per hand class (with hands), and the inputs node_report reuses for the acting player's grid.
+    // The hands of each class in one pass (not one scan of the 1326 per class).
+    let mut by_class: std::collections::HashMap<&str, Vec<usize>> = std::collections::HashMap::new();
+    for i in (0..NUM_COMBOS).filter(|&i| range[i] > 0.0) {
+        by_class.entry(spot.classes[i].as_str()).or_default().push(i);
+    }
+    let mut classes = Map::new();
+    for c in grid_classes().into_iter().filter(|_| per_class) {
+        let Some(idx) = by_class.get(c.as_str()) else { continue };
+        let combos: f64 = idx.iter().map(|&i| range[i]).sum();
+        let cv = tp_eqr::values(&ev, &eqr_ev, &eq, &weight, idx.iter().copied(), invested, pot);
+        let cchip = chip.as_ref().map(|ch| mean(ch, &weight, idx).unwrap_or(f64::NAN));
+        classes.insert(c, values_json(&cv, cchip, Some(combos)));
+    }
+    v["class_values"] = Value::Object(classes);
     v
 }
 
 /// Everything about one node. `with_hands` adds every hand of the player to act.
 fn node_report(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: bool) -> Result<Value, String> {
     let kind = spot.node(path)?;
-    let mut players = [player_view(spot, 0, path), player_view(spot, 1, path)];
+    // At a decision: the whole pot and what each player has put in since the root (for EQR).
+    let at = match &kind {
+        NodeKind::Decision { pot, invested, .. } => Some((pot + invested[0] + invested[1], *invested)),
+        _ => None,
+    };
+    let actor = match &kind {
+        NodeKind::Decision { player, .. } => Some(*player),
+        _ => None,
+    };
+    let mut players = [0, 1].map(|who| player_view(spot, who, path, at.map(|(pot, inv)| (pot, inv[who])), with_hands || actor == Some(who)));
     let mut out = json!({"path": path, "line": labels, "ev_units": if spot.general { "payout" } else { "chips" }});
     if spot.general {
         out["ev_note"] = json!("node, action and hand EVs are in payout units, as the game values");
+        out["eqr_note"] = json!("EQR is taken from the chip EV of the same strategies (chip_ev, in chips): under a payout model the EV in payout units has no pot share");
     }
     let class_grid = |range: &[f64], classes: &[String]| -> Map<String, Value> {
         let mut m = Map::new();
@@ -1530,6 +1596,12 @@ fn node_report(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: boo
                     })
                     .collect();
                 cell["action_ev"] = json!(aevs);
+                // EQR (and the chip EV it comes from under a payout model): theta_postflop::eqr.
+                let cv = &players[p]["class_values"][c.as_str()];
+                cell["eqr"] = cv["eqr"].clone();
+                if spot.general {
+                    cell["chip_ev"] = cv["chip_ev"].clone();
+                }
                 grid.insert(c, cell);
             }
             out["type"] = json!("decision");
@@ -1542,16 +1614,23 @@ fn node_report(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: boo
             out["actions"] = json!(acts);
             out["grid"] = Value::Object(grid);
             if with_hands {
+                let eqr = nums(&players[p]["hand_eqr"]);
+                let chip = nums(&players[p]["hand_chip_ev"]);
                 let hands: Vec<Value> = (0..NUM_COMBOS)
                     .filter(|&i| range[i] > 0.0)
                     .map(|i| {
-                        json!({
+                        let mut h = json!({
                             "hand": spot.hands[i], "weight": range[i],
                             "strategy": strat.iter().map(|r| finite(r[i])).collect::<Vec<_>>(),
                             "ev": ev.as_ref().map(|e| finite(e[i])),
                             "equity": eq.as_ref().map(|e| finite(e[i])),
                             "action_ev": action_ev.iter().map(|a| a.as_ref().map(|a| finite(a[i]))).collect::<Vec<_>>(),
-                        })
+                            "eqr": eqr.as_ref().map(|e| finite(e[i])),
+                        });
+                        if spot.general {
+                            h["chip_ev"] = json!(chip.as_ref().map(|e| finite(e[i])));
+                        }
+                        h
                     })
                     .collect();
                 out["hands"] = json!(hands);
@@ -1566,9 +1645,9 @@ fn node_report(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: boo
         let m = v.as_object_mut().unwrap();
         m.insert("grid".into(), Value::Object(grid));
         if !with_hands {
-            m.remove("range");
-            m.remove("hand_ev");
-            m.remove("hand_equity");
+            for k in ["range", "hand_ev", "hand_equity", "hand_eqr", "hand_chip_ev", "class_values"] {
+                m.remove(k);
+            }
         } else {
             for k in ["hand_ev", "hand_equity"] {
                 if let Some(Value::Array(a)) = m.get_mut(k) {
@@ -1621,6 +1700,11 @@ fn node_text(n: &Value) -> String {
         ev("ip", "ev"),
         ev("ip", "equity")
     ));
+    // EQR at a decision (theta_postflop::eqr): pot-share EV / (EQ x pot).
+    if n["type"] == "decision" {
+        let r = |p: &str| n["players"][p]["values"]["eqr"].as_f64().map(|x| format!("{:.1}%", x * 100.0)).unwrap_or("-".into());
+        s.push_str(&format!("\nEQR (EV as a share of the pot / (equity x pot)): OOP {}   IP {}", r("oop"), r("ip")));
+    }
     s
 }
 

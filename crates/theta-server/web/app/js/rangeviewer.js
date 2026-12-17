@@ -8,8 +8,12 @@
 //   rv.detailEl      the hand panel (place it anywhere; the viewer fills it)
 //   rv.set({ actions, cells, combos, unit })
 //       actions: decorated actions (actions.js) in display order; each has .index into cell.s
-//       cells:   169 entries (class index) of { w, s: [freq per action index], ev, eq, aev: [ev per action index] } or null
-//       combos:  optional Map(className -> [{ hand, w, s, ev, eq, aev }]) for suit-level data
+//       cells:   169 entries (class index) of { w, s: [freq per action index], ev, eq, eqr, chip, aev: [ev per action index] } or null
+//                (eq: equity 0..1, eqr: equity realisation 1 = 100%, chip: chip EV under a payout model; all from the API)
+//       combos:  optional Map(className -> [{ hand, w, s, ev, eq, eqr, aev }]) for suit-level data
+//       eqrNote: optional text: why EQR is blank or how it is taken (e.g. from chip EV under ICM)
+//       detailExtra: optional (classIndex) -> element added to the hand panel under its head (e.g. the
+//                other player's numbers for the same class)
 //       unit:    'bb' | '$' | 'chips' | '%' (EV unit label)
 //       evModes: optional [{ id, label, value(cell) -> number | null, note }]: more displays drawn as
 //                diverging EV heat (the preflop page's EV vs fold / EV vs best)
@@ -55,7 +59,7 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
   let heightMode = store.get('rv.heightMode', store.get('rv.height', true) ? 'range' : 'full');
   let heightByWeight = heightMode !== 'full';
   let maxWeight = 1;
-  let display = 'strategy'; // strategy | ev | eq
+  let display = 'strategy'; // strategy | ev | eq | eqr
   let evInCells = store.get('rv.evcells', true);
   const EV_CELL_MIN = 46; // px: below this the corner number would crowd the label
   let cursor = null; // keyboard/mouse hover class index
@@ -100,11 +104,13 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
   function updateDisplayOptions() {
     const hasEv = data.cells.some((c) => c && c.ev != null);
     const hasEq = data.cells.some((c) => c && c.eq != null);
+    const hasEqr = data.cells.some((c) => c && c.eqr != null);
     const opts = [['strategy', data.actions.length > 1 || data.plain ? (data.plain ? 'Range' : 'Strategy') : 'Range']];
     // Each cell split into its combos (4 suited, 6 pairs, 12 offsuit), each drawn with its own strategy.
     if (!data.plain && !compact) opts.push(['combos', 'Combos'], ['columns', 'Combo columns']);
     if (hasEv) opts.push(['ev', 'EV']);
     if (hasEq) opts.push(['eq', 'Equity']);
+    if (hasEqr) opts.push(['eqr', 'EQR']);
     if (data.continuation && !data.plain) opts.push(['continue', 'Continuation']);
     for (const m of data.evModes || []) if (data.cells.some((c) => c && m.value(c) != null)) opts.push([m.id, m.label]);
     if (!opts.some(([v]) => v === display)) display = 'strategy';
@@ -244,10 +250,12 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
     if (!c) return null;
     if (display === 'ev') return c.ev;
     if (display === 'eq') return c.eq != null ? c.eq - 0.5 : null;
+    // EQR around 100%, drawn from 0% to 200% (beyond that the colour stays at its end).
+    if (display === 'eqr') return c.eqr != null && Number.isFinite(c.eqr) ? Math.max(-1, Math.min(1, c.eqr - 1)) : null;
     const m = evMode();
     return m ? m.value(c) : null;
   }
-  const isHeat = () => display === 'ev' || display === 'eq' || !!evMode();
+  const isHeat = () => display === 'ev' || display === 'eq' || display === 'eqr' || !!evMode();
 
   function draw() {
     if (!size) return;
@@ -339,6 +347,7 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
           let v = null;
           if (display === 'ev' && c.ev != null) v = fmt.num(c.ev, Math.abs(c.ev) < 10 ? 2 : 1);
           else if (display === 'eq' && c.eq != null) v = fmt.pct(c.eq);
+          else if (display === 'eqr' && c.eqr != null) v = fmt.pct(c.eqr);
           else if (evMode() && heatOf(c) != null) { const x = heatOf(c); v = fmt.num(x, Math.abs(x) < 10 ? 2 : 1); }
           else if (display === 'continue') {
             let f = 0;
@@ -537,6 +546,8 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
       h('span', { class: 'hd-sub' }, c && c.w > 0 ? `${fmt.combos(c.w * n)} of ${n} combos` : `${n} combos, not in range`),
       c?.ev != null ? h('span', { class: 'hd-ev num' }, `EV ${fmt.signed(c.ev, 2)}${data.unit ? ` ${data.unit}` : ''}`) : null,
       k === selected ? h('span', { class: 'pill' }, 'pinned') : null);
+    const eqLine = c && c.w > 0 ? eqrLine(c) : null;
+    const extra = data.detailExtra?.(k) || null;
     const rows = [];
     const vsBest = !!c?.aevBest;
     if (c && c.w > 0 && !data.plain) {
@@ -570,14 +581,24 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
         h('span', { class: 'cb-v num' }, x && x.w > 0 ? fmt.pct(x.w) : '–'),
         h('span', { class: 'cb-e num' }, x && x.w > 0 && x.ev != null ? fmt.num(x.ev, 2) : ''));
     });
-    clear(detailEl, head, table,
+    clear(detailEl, head, eqLine, extra, table,
       h('div', { class: 'hd-sec' }, 'Combos', h('span', { class: 'muted' }, perCombo ? ' · weight and EV of each' : ' · preflop: every combo of a class plays alike')),
       h('div', { class: `cbs cbs-${n}` }, combos));
   }
 
   function comboTitle(hand, x) {
     const parts = data.actions.filter((a) => (x.s?.[a.index] ?? 0) > 0.0005).map((a) => `${a.label} ${fmt.pct1(x.s[a.index])}`);
-    return `${hand}: weight ${fmt.pct1(x.w)}${parts.length ? `; ${parts.join(', ')}` : ''}${x.ev != null ? `; EV ${fmt.num(x.ev, 2)}` : ''}${x.eq != null ? `; equity ${fmt.pct1(x.eq)}` : ''}`;
+    return `${hand}: weight ${fmt.pct1(x.w)}${parts.length ? `; ${parts.join(', ')}` : ''}${x.ev != null ? `; EV ${fmt.num(x.ev, 2)}` : ''}${x.eq != null ? `; EQ ${fmt.pct1(x.eq)}` : ''}${x.eqr != null ? `; EQR ${fmt.pct(x.eqr)}` : ''}`;
+  }
+
+  /** EQ and EQR of a cell (and its chip EV under a payout model), as the API gives them. */
+  function eqrLine(c) {
+    if (c.eq == null && c.eqr == null && c.chip == null) return null;
+    const tip = 'EQ: equity against the other range here (share of the pot at a check-down). EQR: EV as a share of the pot / (EQ x pot); 100% realises exactly its equity.';
+    return h('div', { class: 'hd-eq small', title: data.eqrNote ? `${tip} ${data.eqrNote}` : tip },
+      [c.chip != null ? h('span', { class: 'num' }, `chip EV ${fmt.signed(c.chip, 2)} bb`) : null,
+        c.eq != null ? h('span', { class: 'num' }, `EQ ${fmt.pct1(c.eq)}`) : null,
+        h('span', { class: 'num' }, `EQR ${c.eqr != null ? fmt.pct(c.eqr) : '–'}`)].filter(Boolean).flatMap((x, i) => (i ? [' · ', x] : [x])));
   }
 
   // ---------- copy / paste ----------

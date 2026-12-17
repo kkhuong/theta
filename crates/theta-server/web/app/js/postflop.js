@@ -25,6 +25,7 @@ import { saveDialog, openDialog, routeOpen, pendingOpen, recent, openFile } from
 import { bestResponseView, whyView, whyPanel, createLocks, trustPanel } from './exploit.js';
 import { playAsModelSection } from './models.js';
 import { parseBoard } from './boardtext.js';
+import { helpLink } from './help.js';
 
 const SUITS = ['s', 'h', 'd', 'c'];
 const SUIT_GLYPH = { s: '♠', h: '♥', d: '♦', c: '♣' };
@@ -476,7 +477,7 @@ export function postflopPage() {
       for (const [name, c] of Object.entries(node.grid || {})) {
         const k = CLASS_INDEX.get(name);
         if (k == null) continue;
-        cells[k] = { w: c.combos / combosIn(k), s: c.strategy, ev: c.ev, eq: c.equity, aev: c.action_ev };
+        cells[k] = { w: c.combos / combosIn(k), s: c.strategy, ev: c.ev, eq: c.equity, eqr: c.eqr, chip: c.chip_ev, aev: c.action_ev };
       }
     }
     const combos = new Map();
@@ -485,11 +486,11 @@ export function postflopPage() {
       const k = classOfHand(x.hand);
       const name = CLASS_NAMES[k];
       if (!combos.has(name)) combos.set(name, []);
-      combos.get(name).push({ hand: canonCombo(x.hand), w: x.weight, s: x.strategy, ev: x.ev, eq: x.equity, aev: x.action_ev });
+      combos.get(name).push({ hand: canonCombo(x.hand), w: x.weight, s: x.strategy, ev: x.ev, eq: x.equity, eqr: x.eqr, aev: x.action_ev });
     }
     rv.setTitle(`${node.player} strategy${study.filter ? ` · ${study.filter.label}` : ''}`);
     // Under a study filter the legend gives the filtered combos' frequencies, not the node's.
-    rv.set({ actions: study.filter ? deco.map((a) => ({ ...a, frequency: undefined, ev: undefined })) : deco, cells, combos, unit: node.ev_units === 'payout' ? '$' : 'bb' });
+    rv.set({ actions: study.filter ? deco.map((a) => ({ ...a, frequency: undefined, ev: undefined })) : deco, cells, combos, unit: node.ev_units === 'payout' ? '$' : 'bb', ...eqrExtras() });
     const viewSeg = segmented([['solved', 'Solved', 'The solved strategy'], ['best', 'Best response', 'Each hand\'s best reply to the other player as he plays now, locks included, without solving again (B)'], ['why', 'Why', 'Why hands bet: the gain over the check split into value, bluff, denial and draw (W)']], view, (v) => setView(v), { label: 'Grid view', small: true });
     actsEl.append(viewSeg, button('Quiz', () => quiz(), { kind: 'ghost', title: 'Trainer: a hand from this range, you choose, the solver grades (Q)', keys: 'Q' }));
     if (String(node.board || '').replace(/[\s,]/g, '').length === 8) actsEl.append(button('Turn cards…', () => openTurnCards({ handle, path, onPick: (p) => go(p) }), { kind: 'ghost', title: 'This turn decision by what the turn card did to the flop: overcard, pairs, flush card, straight card, blank' }));
@@ -514,6 +515,36 @@ export function postflopPage() {
   }
   function viewKey() { return `${view}|${handle}|${path}|${solveTick}|${view === 'why' ? whyTarget ?? '' : ''}`; }
   const unitOf = () => (node.ev_units === 'payout' ? '$' : 'bb');
+
+  // ---------- EV / EQ / EQR (computed by the API: postflop_node's values, class_values, eqr) ----------
+  const EQR_HELP = 'EQ: equity against the other range here (its share of the pot if the board is run out with no more betting). EV: the hand\'s EV from here (theta counts chips already put in since the start of the spot as spent). EQR = EV as a share of the pot / (EQ x pot): 100% realises exactly its equity, more overrealises, less underrealises.';
+  /** The other player's numbers for a class, and the EQR note, for the hand panel. */
+  function eqrExtras() {
+    if (node?.type !== 'decision') return {};
+    const opp = node.player === 'OOP' ? 'ip' : 'oop';
+    const unit = unitOf();
+    return {
+      eqrNote: node.eqr_note || '',
+      detailExtra: (k) => {
+        const v = node.players?.[opp]?.class_values?.[CLASS_NAMES[k]];
+        if (!v) return h('div', { class: 'hd-eq opp small' }, `${opp.toUpperCase()}: not in range`);
+        return h('div', { class: 'hd-eq opp small', title: `${opp.toUpperCase()} with ${CLASS_NAMES[k]} at this node (not to act). ${EQR_HELP}` },
+          [h('b', null, `${opp.toUpperCase()} ${CLASS_NAMES[k]}`),
+            h('span', { class: 'num' }, `EV ${fmt.signed(v.ev, 2)} ${unit}`),
+            v.chip_ev !== undefined ? h('span', { class: 'num' }, `chip EV ${fmt.signed(v.chip_ev, 2)} bb`) : null,
+            h('span', { class: 'num' }, `EQ ${fmt.pct1(v.eq)}`),
+            h('span', { class: 'num' }, `EQR ${v.eqr != null ? fmt.pct(v.eqr) : '–'}`)].filter(Boolean).flatMap((x, i) => (i ? [' · ', x] : [x])));
+      },
+    };
+  }
+  /** A grid view of other numbers (best response, WHY) keeps each class's EQ / EQR from the node. */
+  function withEq(view) {
+    const cells = (view.cells || []).map((c, k) => {
+      const g = node.grid?.[CLASS_NAMES[k]];
+      return c && g ? { ...c, eq: g.equity, eqr: g.eqr, chip: g.chip_ev } : c;
+    });
+    return { ...view, cells };
+  }
   function altView(deco) {
     if (view === 'solved' || node.type !== 'decision') return null;
     const key = viewKey();
@@ -530,7 +561,7 @@ export function postflopPage() {
     if (view === 'best') {
       const bv = bestResponseView(r, node, deco);
       rv.setTitle(`${node.player} best response`);
-      rv.set({ ...bv, unit: unitOf() });
+      rv.set({ ...withEq(bv), unit: unitOf(), ...eqrExtras() });
       const t = r.totals || {};
       return { panel: h('div', { class: 'sec' },
         h('div', { class: 'sec-t' }, h('span', null, 'Best response'), h('span', { class: 'faint' }, 'no re-solve')),
@@ -542,13 +573,13 @@ export function postflopPage() {
     }
     const filterKind = whyPreview ?? whyPin;
     rv.setTitle(`${node.player}: why ${r.target?.label || 'bet'}${filterKind ? ` · ${filterKind}` : ''}`);
-    rv.set({ ...whyView(r, filterKind), unit: unitOf() });
+    rv.set({ ...withEq(whyView(r, filterKind)), unit: unitOf(), ...eqrExtras() });
     const targets = deco.filter((a) => a.kind === 'bet' || a.kind === 'raise' || a.kind === 'allin').map((a) => ({ index: a.index, label: a.label, token: a.token }));
     return { panel: whyPanel(r, {
       pinned: whyPin,
       targets,
       onTarget: (t) => { whyTarget = t.token; draw(); },
-      onPreview: (k) => { whyPreview = k; const c = viewCache.get(viewKey()); if (c && !c.loading && !c.error) { rv.setTitle(`${node.player}: why ${c.target?.label || 'bet'}${(k ?? whyPin) ? ` · ${k ?? whyPin}` : ''}`); rv.set({ ...whyView(c, whyPreview ?? whyPin), unit: unitOf() }); } },
+      onPreview: (k) => { whyPreview = k; const c = viewCache.get(viewKey()); if (c && !c.loading && !c.error) { rv.setTitle(`${node.player}: why ${c.target?.label || 'bet'}${(k ?? whyPin) ? ` · ${k ?? whyPin}` : ''}`); rv.set({ ...withEq(whyView(c, whyPreview ?? whyPin)), unit: unitOf(), ...eqrExtras() }); } },
       onPin: (k) => { whyPin = k; whyPreview = null; draw(); },
     }) };
   }
@@ -635,7 +666,7 @@ export function postflopPage() {
     const hands = (node.hands || []).filter((x) => x.weight > 0.0005);
     const sel = rv.selected;
     const rows = hands.filter((x) => (sel == null ? true : classOfHand(x.hand) === sel) && study.matches(x.hand));
-    const val = (x) => (sortKey === 'ev' ? x.ev : sortKey === 'eq' ? x.equity : sortKey === 'w' ? x.weight : sortKey === 'hand' ? 0 : x.strategy?.[Number(sortKey.slice(1))]) ?? -Infinity;
+    const val = (x) => (sortKey === 'ev' ? x.ev : sortKey === 'eq' ? x.equity : sortKey === 'eqr' ? x.eqr : sortKey === 'chip' ? x.chip_ev : sortKey === 'w' ? x.weight : sortKey === 'hand' ? 0 : x.strategy?.[Number(sortKey.slice(1))]) ?? -Infinity;
     rows.sort((a, b) => (sortKey === 'hand' ? sortDir * a.hand.localeCompare(b.hand) : sortDir * (val(a) - val(b))));
     const th = (key, label, cls = 'num') => {
       const t = h('th', { class: `${cls} sortable`, 'aria-sort': sortKey === key ? (sortDir < 0 ? 'descending' : 'ascending') : null, tabindex: 0 }, label);
@@ -644,17 +675,20 @@ export function postflopPage() {
       t.addEventListener('keydown', (e) => { if (e.key === 'Enter') act(); });
       return t;
     };
-    const head = h('tr', null, th('hand', 'Hand', ''), th('w', 'Weight'), th('eq', 'Equity'), th('ev', 'EV'), deco.map((a) => th(`a${a.index}`, h('span', null, h('span', { class: 'sw', style: { background: a.color } }), shortLabel(a.label)))));
+    const icm = node.ev_units === 'payout';
+    const head = h('tr', { title: EQR_HELP }, th('hand', 'Hand', ''), th('w', 'Weight'), th('eq', 'EQ'), th('ev', icm ? 'EV $' : 'EV'), icm ? th('chip', 'Chip EV') : null, th('eqr', 'EQR'), deco.map((a) => th(`a${a.index}`, h('span', null, h('span', { class: 'sw', style: { background: a.color } }), shortLabel(a.label)))));
     const shown = rows.slice(0, 300);
     const body = shown.map((x) => h('tr', null,
       h('td', null, cardsText(canonCombo(x.hand))),
       h('td', { class: 'num' }, fmt.pct(x.weight)),
       h('td', { class: 'num' }, fmt.pct1(x.equity)),
       h('td', { class: 'num' }, fmt.num(x.ev, 2)),
+      icm ? h('td', { class: 'num' }, fmt.num(x.chip_ev, 2)) : null,
+      h('td', { class: 'num', title: x.eqr == null ? (node.eqr_note || 'EQR is not defined where EQ is 0') : null }, x.eqr == null ? '–' : fmt.pct(x.eqr)),
       deco.map((a) => h('td', { class: 'num' }, fmt.pct(x.strategy?.[a.index])))));
     return h('div', { class: 'sec' },
       h('div', { class: 'sec-t' }, sel == null ? `${study.filter ? study.filter.label : 'Every combo'} (${rows.length})` : `${CLASS_NAMES[sel]} combos`,
-        h('span', { class: 'row', style: { alignItems: 'center' } }, h('span', { class: 'faint' }, sel == null ? 'click a hand on the grid to narrow' : 'click the hand again for all'),
+        h('span', { class: 'row', style: { alignItems: 'center' } }, h('span', { class: 'faint' }, sel == null ? 'click a hand on the grid to narrow' : 'click the hand again for all'), helpLink('eqr'),
           button('CSV', () => exportCsv(rows, deco), { kind: 'ghost sm', ico: 'download', title: 'Download these combos as a CSV file' }))),
       h('div', { style: { overflow: 'auto', maxHeight: '420px' } }, h('table', { class: 'tbl' }, h('thead', null, head), h('tbody', null, body))),
       rows.length > shown.length ? h('p', { class: 'small faint' }, `First ${shown.length} of ${rows.length}, sorted`) : null);
@@ -674,9 +708,9 @@ export function postflopPage() {
       const v = createRangeViewer({ title: who.toUpperCase(), compact: true, showDetail: false });
       v.setRange(w, { label: 'Range' });
       v.el.querySelector('.rv-tools').append(button('Edit', () => { handoff.editor = expandClasses(w); location.hash = '#/ranges'; }, { kind: 'ghost sm', title: 'Open in the range editor' }));
-      rangesRow.append(h('div', null, v.el, h('p', { class: 'small muted' }, `EV ${fmt.num(p.ev, 2)} bb · equity ${fmt.pct1(p.equity)}`)));
+      rangesRow.append(h('div', null, v.el, h('p', { class: 'small muted', title: EQR_HELP }, rangeValuesText(p))));
     }
-    parts.push(h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Ranges here'), rangesRow));
+    parts.push(h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Ranges here', helpLink('eqr')), rangesRow));
     if (deco) parts.push(lockSection(deco));
     if (deco && handle) parts.push(playAsModelSection({ handle: () => handle, busy: () => !!job, runJobFn: (op, args) => runModel(op, args), onDone: async () => { solveTick++; locks.solved(); await locks.refresh(); await go(path); } }));
     if (deco && locks.count) parts.push(h('div', { class: 'sec' }, trustPanel({ ...trustState, unit: unitOf() }, (lv) => runTrust(lv))));
@@ -692,6 +726,17 @@ export function postflopPage() {
         h('div', { class: 'rin-btns' }, button('Save…', () => saveTree(), { kind: 'sm', title: 'Save the solved tree: theta\'s .theta (default; exact, or strategy16 for viewing) or Pio\'s .cfr' }))));
     }
     clear(sideBody, parts);
+  }
+
+  /** A range's EV · EQ · EQR line (postflop_node's players.*.values; EQR only at a decision). */
+  function rangeValuesText(p) {
+    const v = p.values || {};
+    const ev = v.ev ?? p.ev;
+    const eq = v.eq ?? p.equity;
+    const unit = unitOf();
+    const chip = v.chip_ev !== undefined ? ` (chip EV ${fmt.num(v.chip_ev, 2)} bb)` : '';
+    const eqr = node.type === 'decision' ? ` · EQR ${v.eqr != null ? fmt.pct(v.eqr) : '–'}` : '';
+    return `EV ${fmt.num(ev, 2)} ${unit}${chip} · EQ ${fmt.pct1(eq)}${eqr}`;
   }
 
   function lockSection(deco) {
@@ -893,8 +938,8 @@ export function postflopPage() {
   }
 
   function exportCsv(rows, deco) {
-    const head = ['hand', 'weight', 'equity', 'ev', ...deco.map((a) => a.label)];
-    const lines = [head.join(',')].concat(rows.map((x) => [x.hand, x.weight, x.equity, x.ev, ...deco.map((a) => x.strategy?.[a.index])].map((v) => (v == null ? '' : typeof v === 'number' ? Number(v.toFixed(5)) : `"${String(v).replace(/"/g, '""')}"`)).join(',')));
+    const head = ['hand', 'weight', 'equity', 'ev', 'eqr', ...deco.map((a) => a.label)];
+    const lines = [head.join(',')].concat(rows.map((x) => [x.hand, x.weight, x.equity, x.ev, x.eqr, ...deco.map((a) => x.strategy?.[a.index])].map((v) => (v == null ? '' : typeof v === 'number' ? Number(v.toFixed(5)) : `"${String(v).replace(/"/g, '""')}"`)).join(',')));
     const blob = new Blob([lines.join('\n') + '\n'], { type: 'text/csv' });
     const a = h('a', { href: URL.createObjectURL(blob), download: `theta-${(node.board || 'node').replace(/\s+/g, '')}-${path.replace(/:/g, '_')}.csv` });
     document.body.append(a); a.click(); a.remove();
@@ -995,12 +1040,14 @@ function enrichNode(n) {
   const me = n.player === 'OOP' ? n.players?.oop : n.players?.ip;
   const ev = me?.hand_ev;
   const eq = me?.hand_equity;
+  const eqr = me?.hand_eqr;
   if (!Array.isArray(ev) && !Array.isArray(eq)) return n;
   const sums = new Map();
   for (const x of n.hands || []) {
     const i = pioIndex(x.hand);
     if (x.ev == null && ev?.[i] != null) x.ev = ev[i];
     if (x.equity == null && eq?.[i] != null) x.equity = eq[i];
+    if (x.eqr == null && eqr?.[i] != null) x.eqr = eqr[i];
     const k = CLASS_NAMES[classOfHand(x.hand)];
     const s = sums.get(k) || { w: 0, ev: 0, evw: 0, eq: 0, eqw: 0 };
     if (x.ev != null) { s.ev += x.weight * x.ev; s.evw += x.weight; }
