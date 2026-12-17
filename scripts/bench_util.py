@@ -131,7 +131,7 @@ def compare(base, new, tol=False):
 
 # ------------------------------------------------------------------ tolerance mode (principle 8)
 # Bars of ARCHITECTURE.md principle 8 (Kevin, 2026-12-16), per kind of answer:
-#   preflop / ICM EVs: 1e-9 relative; DE-ICM / MTT end equities: 1e-12 of the prize pool;
+#   preflop / ICM EVs: 1e-9 relative (exploitability, a difference of EVs: 1e-9 of the result's EVs); DE-ICM / MTT end equities: 1e-12 of the prize pool;
 #   strategy frequencies: 1e-6; FGS end equities: 4 decimals (5e-5 in prize units); postflop:
 #   exploitability no worse (1e-9 relative slack), strategies and hand EVs within convergence noise
 #   (POSTFLOP_STRAT / POSTFLOP_EV below); range texts: one unit of their last printed digit.
@@ -189,25 +189,38 @@ def text_numbers(a, b, d, where):
         d.num("printed digit", abs(float(x) - float(y)), 10.0 ** -decimals * 1.0000001, where)
 
 
-def json_numbers(a, b, d, where="", key=""):
+def ev_scale(v):
+    """The size of a result's EVs (its `start_equity` / `ev` lists): the scale of quantities that are
+    differences of EVs (exploitability), which are judged against the EVs, not against themselves."""
+    if not isinstance(v, dict):
+        return 0.0
+    nums = [abs(x) for k in ("start_equity", "ev") for x in (v.get(k) or []) if isinstance(x, (int, float))]
+    return max(nums, default=0.0)
+
+
+def json_numbers(a, b, d, where="", key="", scale=None):
+    if scale is None:
+        scale = ev_scale(a)
     if isinstance(a, dict) and isinstance(b, dict):
         if set(a) != set(b):
             d.fail(f"{where}: keys differ {sorted(set(a) ^ set(b))[:5]}")
             return
         for k in a:
-            json_numbers(a[k], b[k], d, f"{where}.{k}", k)
+            json_numbers(a[k], b[k], d, f"{where}.{k}", k, scale)
     elif isinstance(a, list) and isinstance(b, list):
         if len(a) != len(b):
             d.fail(f"{where}: lengths {len(a)} vs {len(b)}")
             return
         for i, (x, y) in enumerate(zip(a, b)):
-            json_numbers(x, y, d, f"{where}[{i}]", key)
+            json_numbers(x, y, d, f"{where}[{i}]", key, scale)
     elif isinstance(a, bool) or isinstance(b, bool) or a is None or b is None:
         if a != b:
             d.fail(f"{where}: {a!r} vs {b!r}")
     elif isinstance(a, (int, float)) and isinstance(b, (int, float)):
         if any(s in key.lower() for s in STRAT_KEYS):
             d.num("strategy", abs(a - b), STRAT_ABS, where)
+        elif "exploitab" in key.lower() and scale > 0:
+            d.num("exploitability (of the EVs)", abs(a - b) / scale, EV_REL, where)
         else:
             d.num("EV rel", rel(a, b), EV_REL, where)
     elif isinstance(a, str) and isinstance(b, str):
