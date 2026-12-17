@@ -12,7 +12,10 @@
 //! On demand only (ignored in the normal suite): `scripts/soak.sh [OUT_DIR]`, or
 //!     SOAK_ROUNDS=300 SOAK_OUT=dir cargo test --release -p theta-api --test soak -- --ignored --nocapture
 //! It writes OUT/soak_rss.csv (round, seconds, rss MB, what ran) and OUT/soak_summary.txt and prints
-//! a verdict. SOAK_MAX_GROWTH_MB set: the test fails when memory at the end (after closing the
+//! a verdict. Since phase 4 every reading at the reference, the end and after closing is also taken after the
+//! allocator gave its free pages back (macOS `malloc_zone_pressure_relief`): "held", what theta still holds; the
+//! verdict and SOAK_MAX_GROWTH_MB use it (raw RSS swings by tens of MB with the allocator's caches).
+//! SOAK_MAX_GROWTH_MB set: the test fails when memory at the end (after closing the
 //! solves) is more than that above the reference (the memory after round min(rounds / 6, 50), when every
 //! kind of work has run and one-time loads are in; phase 4's gate: memory returns to it).
 //! Settings: THETA_THREADS=4, THETA_CACHE=off, THETA_TUNE=off; postflop spots have no ante; Play
@@ -25,6 +28,27 @@ use std::io::Write;
 use std::time::Instant;
 
 use serde_json::{json, Value};
+
+/// Asks the allocator to give its free pages back to the system (macOS: `malloc_zone_pressure_relief` on every
+/// zone), so that what stays is memory theta holds, not pages the allocator keeps for later. Elsewhere nothing.
+fn relieve() {
+    #[cfg(target_os = "macos")]
+    {
+        extern "C" {
+            fn malloc_zone_pressure_relief(zone: *mut std::ffi::c_void, goal: usize) -> usize;
+        }
+        // SAFETY: a null zone means every zone; goal 0: as much as possible. No memory is touched by us.
+        unsafe {
+            malloc_zone_pressure_relief(std::ptr::null_mut(), 0);
+        }
+    }
+}
+
+/// [`rss_mb`] after [`relieve`].
+fn held_mb() -> f64 {
+    relieve();
+    rss_mb()
+}
 
 fn rss_mb() -> f64 {
     let out = std::process::Command::new("ps").args(["-o", "rss=", "-p", &std::process::id().to_string()]).output().unwrap();
@@ -72,7 +96,7 @@ fn soak_memory_growth() {
     std::env::set_var("THETA_CACHE", "off");
     std::env::set_var("THETA_TUNE", "off");
     std::env::set_var("THETA_REPORT_QUEUE", "off");
-    let budget = std::env::var("SOAK_OPEN_SOLVES_MB").unwrap_or_else(|_| "256".into());
+    let budget = std::env::var("SOAK_OPEN_SOLVES_MB").unwrap_or_else(|_| "32".into());
     std::env::set_var("THETA_OPEN_SOLVES_MB", &budget);
     std::env::set_var("THETA_CACHE_DIR", base.join("cache"));
     std::env::set_var("THETA_PLAY_DIR", base.join("play"));
@@ -84,6 +108,7 @@ fn soak_memory_growth() {
     let start = Instant::now();
     let mut csv = String::from("round,seconds,rss_mb,ran\n");
     let mut warm = 0.0;
+    let mut warm_held = 0.0;
     let mut first = 0.0;
     let reference_round = (rounds / 6).clamp(1, 50);
     let mut peak: f64 = 0.0;
@@ -132,6 +157,7 @@ fn soak_memory_growth() {
         // the preflop tables and Play's blueprint are in by then).
         if r + 1 == reference_round {
             warm = m;
+            warm_held = held_mb();
         }
         peak = peak.max(m);
         csv.push_str(&format!("{},{:.1},{:.1},{}\n", r + 1, start.elapsed().as_secs_f64(), m, ran.join("+")));
@@ -140,6 +166,7 @@ fn soak_memory_growth() {
         }
     }
     let end = rss_mb();
+    let end_held = held_mb();
     let registries: String = theta_runtime::registry::report().iter().map(|r| format!("  {}\n", r.json())).collect();
     // Every spot comes back once (the last rounds' are in memory, the others on disk).
     let reread = (0..rounds).step_by((rounds / 10).max(1)).map(|r| call("postflop_node", json!({"handle": format!("soak-{r}"), "line": ""}))).count();
@@ -147,13 +174,16 @@ fn soak_memory_growth() {
     call("postflop_close", json!({"handle": "all"}));
     std::thread::sleep(std::time::Duration::from_millis(500));
     let closed = rss_mb();
+    let closed_held = held_mb();
     csv.push_str(&format!("closed,{:.1},{closed:.1},postflop_close all\n", start.elapsed().as_secs_f64()));
     std::fs::write(out_dir.join("soak_rss.csv"), &csv).unwrap();
     let grow = end - warm;
     let after = closed - warm;
+    // What theta holds (the allocator's free pages given back first, macOS): the gate.
+    let after_held = closed_held - warm_held;
     let steady = (rounds - reference_round).max(1) as f64;
     let open_n = open["open"].as_array().map_or_else(|| open.to_string().matches("soak-").count(), |a| a.len());
-    let verdict = if after <= 0.1 * warm.max(50.0) {
+    let verdict = if after_held <= 0.1 * warm_held.max(50.0) {
         "RETURNS: memory goes back to the reference once the solves are closed"
     } else {
         "GROWS: memory stays above the reference (unbounded registries; phase 4 must bring it back)"
@@ -166,6 +196,7 @@ fn soak_memory_growth() {
          peak rss: {peak:.1} MB\n\
          open postflop solves at the end: {open_n} (budget THETA_OPEN_SOLVES_MB={budget}; {reread} read back from disk or memory)\n\
          rss after postflop_close all: {closed:.1} MB ({after:+.1} MB against the reference)\n\
+         held (after the allocator gave its free pages back): reference {warm_held:.1} MB, round {rounds} {end_held:.1} MB, after closing {closed_held:.1} MB ({after_held:+.1} MB against the reference)\n\
          verdict: {verdict}\n\
          resource manager at the end, before closing:\n{registries}",
         start.elapsed().as_secs_f64(),
@@ -176,6 +207,6 @@ fn soak_memory_growth() {
     eprintln!("{summary}");
     let _ = std::fs::remove_dir_all(&base);
     if let Some(max) = std::env::var("SOAK_MAX_GROWTH_MB").ok().and_then(|s| s.parse::<f64>().ok()) {
-        assert!(after <= max, "memory {after:.1} MB above the reference after closing (limit {max} MB)");
+        assert!(after_held <= max, "memory {after_held:.1} MB above the reference after closing (held, limit {max} MB)");
     }
 }
