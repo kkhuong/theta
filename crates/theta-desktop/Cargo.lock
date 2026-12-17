@@ -3969,6 +3969,7 @@ version = "0.1.0"
 dependencies = [
  "mimalloc",
  "rayon",
+ "theta-cards",
  "theta-postflop",
 ]
 
