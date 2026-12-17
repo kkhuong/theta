@@ -79,6 +79,9 @@ benchmark comparison):
   matters (rare rake / ante / bounty / ICM paths, error paths).
 - **App type checks:** `// @ts-check` with JSDoc types in the app's JavaScript, starting with the range editor, node
   views and API calls; a check step in the smoke run.
+- **`theta-pio/src/session.rs` stays one file** (Kevin, 2026-12-16): the Pio command layer is compatibility code that
+  changes rarely; splitting its 21k lines is not worth the time. check-arch gets a documented size exception for it
+  (strict mode stays on for every other file).
 - Smaller items found on the way: Pio helpers out of theta-cards into theta-pio; 3-way time estimate recalibrated
   (`postflop_multiway` golden, estimate fields only); resource limits shown by `theta tune`; `bench.sh` takes its lock
   first and then waits for a quiet machine; merge the two 3-way scratch structs; explain the 34 MB of the Pio-walk
