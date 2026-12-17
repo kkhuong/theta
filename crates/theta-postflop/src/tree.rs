@@ -273,19 +273,28 @@ impl ActionNode {
 
     /// Set or clear the hands that do not learn (one flag per hand of the acting player).
     pub fn set_frozen(&mut self, frozen: Option<Vec<bool>>) {
-        self.edit_extra(|e| e.frozen = frozen);
+        if frozen.is_some() || self.extra.is_some() {
+            self.edit_extra(|e| e.frozen = frozen);
+        }
     }
 
     /// Set or clear the per-action incentives (one per action; the caller checks the length).
     pub fn set_incentives_row(&mut self, incentives: Option<Vec<f32>>) {
-        self.edit_extra(|e| e.incentives = incentives);
+        if incentives.is_some() || self.extra.is_some() {
+            self.edit_extra(|e| e.incentives = incentives);
+        }
     }
 
     pub(crate) fn set_strategy_lock(&mut self, lock: Option<NodeLock>) {
-        self.edit_extra(|e| e.lock = lock);
+        if lock.is_some() || self.extra.is_some() {
+            self.edit_extra(|e| e.lock = lock);
+        }
     }
 
     pub(crate) fn take_strategy_lock(&mut self) -> Option<NodeLock> {
+        if self.extra.is_none() {
+            return None;
+        }
         let mut lock = None;
         self.edit_extra(|e| lock = e.lock.take());
         lock
