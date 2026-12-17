@@ -394,8 +394,8 @@ not depend on the machine.
     errors.
   - **A/B in one window:** `scripts/bench.sh ab BASE_BIN NEW_BIN OUT_DIR [--reps N] [--only a,b]` runs each case
     alternately on the two builds under one lock (which side goes first alternates), writes `OUT_DIR/base` and
-    `OUT_DIR/new`, and prints the `--tol` comparison. A side needs only the programs its cases run (e.g. `theta`
-    and `fgs_bench` for the preflop cases). `scripts/soak.sh` measures memory
+    `OUT_DIR/new`, and prints the `--tol` comparison. A side needs only the programs its cases run, plus `fgs_bench`,
+    which every run uses to warm the table cache (e.g. `pf_perf` and `fgs_bench` for `--only k72r,turn`). `scripts/soak.sh` measures memory
   growth of a long-running process (since phase 4 under an open-solves budget, `SOAK_OPEN_SOLVES_MB`, default 32,
   so it spills and reloads solves; its summary lists every registry of the resource manager, and
   `SOAK_MAX_GROWTH_MB` fails the run when memory after closing stays above the reference by more);
@@ -403,6 +403,24 @@ not depend on the machine.
   The 3-way postflop solves (`postflop_solve_multiway`) are not in the suite; their answer and speed check is
   `results/refactor_phase2_2026-12-16/3way/run.sh THETA_BIN OUT_DIR [reps]` then `3way/compare.sn BEFORE AFTER`
   (every number of the answers but the timing and memory fields).
+- **`unsafe` and Miri** (refactor phase 6): `unsafe` is allowed only in the modules ARCHITECTURE.md lists under
+  "Guardrails" (`scripts/check-arch.sh` names the same files). Every new block gets a `// SAFETY:` note; every
+  module has tests. Their tests run under Miri, the Rust interpreter that catches undefined behaviour (needs the nightly
+  toolchain: `rustup toolchain install nightly --component miri`). Run it in your slot's build folder (Miri's
+  output goes to its own `miri/` subfolder):
+  ```
+  cargo +nightly miri test -p theta-runtime --lib -- os:: scoped::
+  cargo +nightly miri test -p theta-script --lib -- snapshot
+  cargo +nightly miri test -p theta-pio --lib -- os::
+  cargo +nightly miri test -p theta-postflop --lib -- arena:: simd:: gpu_rt::
+  cargo +nightly miri test -p theta-preflop --lib -- native::mapped::
+  ```
+  Miri cannot run foreign calls (sysctl, `/proc`, kernel32, signals, `strerror`), file mapping, inline assembly
+  or the GPU: those tests are marked `#[cfg_attr(miri, ignore = "reason")]` and Miri lists them as ignored with
+  the reason; the plain-Rust parts of the same modules run. Tests that only take too long under Miri (a whole
+  tree build) are marked the same way. A change to an allowed module runs its line above; a new `unsafe` block
+  goes into one of these modules, with its `SAFETY` note, a test, and a Miri run (results of the phase 6 run:
+  `results/refactor_phase6_unsafe_2026-12-17/`).
 
 ## 10. More
 
