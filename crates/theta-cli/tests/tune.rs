@@ -88,7 +88,8 @@ fn precedence_argument_environment_file_default() {
 fn quick_profile_within_budget_and_invalid_files_are_measured_again() {
     let d = dir("quick");
     let file = d.join("tuning.json");
-    // `theta tune --quick`: ~15 s on an M3 Pro; allow for other tests running beside it.
+    // `theta tune --quick`: ~15 s on an M3 Pro; on a busy machine it keeps to 15 s by measuring less (it starts no
+    // knob it cannot finish in time); allow for other tests running beside it.
     let t = Instant::now();
     let tuned = json_of(&theta(&file, &["tune", "--quick", "--json"], &[]));
     let secs = t.elapsed().as_secs_f64();
@@ -96,9 +97,17 @@ fn quick_profile_within_budget_and_invalid_files_are_measured_again() {
     assert!(tuned["seconds"].as_f64().unwrap() < 30.0, "quick profile took {} s", tuned["seconds"]);
     let shown = json_of(&theta(&file, &["tune", "--show", "--json"], &[]));
     assert_eq!(shown["state"], "valid", "{shown}");
-    for k in ["threads.mc", "threads.nash", "threads.fgs", "threads.postflop"] {
-        assert!(tuned["knobs"][k]["candidates"].is_object(), "{k} measured: {}", tuned["knobs"][k]);
+    // The first knob is always measured; on a busy machine (other tests beside this one) a later knob whose runs
+    // would pass the profile's time keeps its default, with a note saying so (resource limits, refactor phase 6).
+    assert!(tuned["knobs"]["threads.mc"]["candidates"].is_object(), "threads.mc measured: {}", tuned["knobs"]["threads.mc"]);
+    for k in ["threads.nash", "threads.fgs", "threads.postflop"] {
+        let knob = &tuned["knobs"][k];
+        let skipped = knob["note"].as_str().is_some_and(|n| n.starts_with("not measured"));
+        assert!(knob["candidates"].is_object() || skipped, "{k} measured or skipped with a reason: {knob}");
     }
+    assert!(tuned["machine"]["busy"].is_boolean() && tuned["machine"]["time_limit_s"].as_f64().unwrap() <= 22.5, "{}", tuned["machine"]);
+    let shown = json_of(&theta(file.as_path(), &["tune", "--show", "--json"], &[]));
+    assert!(shown["limits"]["threads"].as_u64().unwrap() >= 1 && shown["limits"]["tune_threads"].as_u64().unwrap() >= 1, "{}", shown["limits"]);
 
     // A valid file: a solve does not measure.
     let out = theta(&file, &["call", "--json", "nash", SMALL_SOLVE], &[]);

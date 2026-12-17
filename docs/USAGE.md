@@ -1237,13 +1237,30 @@ a half and three quarters. The calibration also measures one-thread speed agains
 fitted on (`speeds`: `mc_estimate_scale`, `postflop_estimate_scale`); `estimate_only` of Monte Carlo `nash` and of
 `postflop_solve` multiplies its time by them (`estimate.speed_scale`), so estimates follow the machine.
 
+**Resource limits** (refactor phase 6). A calibration should not starve the machine's other work, and the quick
+profile keeps to its time on a loaded machine. At the start it reads the 1-minute load average, the memory available
+and theta's memory limit (`THETA_MEMORY_MB`, else half of what is available). **Busy** (other work keeps half the
+cores or more busy; `THETA_TUNE_BUSY=1` / `0` forces it): the time limit is the profile's budget itself (15 s quick,
+75 s default, 300 s thorough; 1.5x that when not busy), the quick profile repeats each candidate twice instead of 3
+times and halves its Monte Carlo deals and turn iterations, and the one-thread speeds run once. In every case a knob
+whose runs would pass the time limit (its warm-up time x candidates x repeats) is not started and keeps its default
+(`note`: "not measured: it would take about ... s"); the first knob is always measured. A workload that needs more
+memory than the calibration may use (the smaller of theta's memory limit and half of what is available) is skipped
+the same way. `THETA_TUNE_THREADS=N` caps the thread counts a calibration tries at N (N itself is tried; the tuned
+value is then at most N). What it found is in the file's `machine` {`cores`, `load_1m`, `load_1m_end`, `busy`,
+`available_memory_mb`, `memory_limit_mb`, `calibration_memory_mb`, `time_limit_s`}; `theta tune --show` prints the
+limits in force now (`limits`: threads, memory limit, available memory, load, busy, `tune_threads`). Measured on a
+loaded M3 Pro (load ~19 on 11 cores): the quick profile took 17-18 s before and 10-13 s after
+(`results/refactor_phase6_small_2026-12-17`). Times measured on a busy machine are noisy: run `theta tune` again when
+it is quiet for the best values.
+
 **The file.** `THETA_TUNING_FILE`, else `~/Library/Application Support/theta/tuning.json` (macOS),
 `$XDG_CONFIG_HOME/theta/tuning.json` or `~/.config/theta/tuning.json` (Linux, BSD), `%APPDATA%\theta\tuning.json`
 (Windows). JSON: `format`, `fingerprint` {`cpu`, `cores`, `performance_cores`, `memory_gb`, `os`, `arch`,
 `theta_version` (crate version and release number), `knobs` (a hash of the knob names), and, recorded but not
 compared, `gpu`, `build` (the executable that tuned; theta, theta-server and theta-upi share the file), `gpu_path`},
 `tuned_at` (Unix seconds), `profile`, `seconds`, `knobs` {name: {`value`, `default`, `workload`, `repeats`,
-`speedup`, `candidates` {value: {`median_ms`, `runs_ms`, `agrees`}}}}, `speeds`, `excluded`. A file that is not JSON,
+`speedup`, `candidates` {value: {`median_ms`, `runs_ms`, `agrees`}}}}, `speeds`, `machine` (above), `excluded`. A file that is not JSON,
 has another `format`, or whose compared fingerprint differs (another machine, another theta version, a theta with
 other knobs) is ignored and measured again.
 

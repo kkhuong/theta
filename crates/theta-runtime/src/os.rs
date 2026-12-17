@@ -46,6 +46,23 @@ pub fn process_cpu_seconds() -> f64 {
     }
 }
 
+/// The 1-minute load average (threads running or waiting for a core, averaged), where the OS reports it
+/// (`getloadavg` on Unix; None on Windows). `theta tune` reads it to tell a busy machine (refactor phase 6).
+pub fn load_average() -> Option<f64> {
+    #[cfg(unix)]
+    {
+        let mut l = [0f64; 3];
+        // SAFETY: getloadavg writes at most `nelem` (here 1) doubles into the buffer it is given; the buffer
+        // holds 3, lives across the call and is not aliased.
+        let n = unsafe { libc::getloadavg(l.as_mut_ptr(), 1) };
+        (n >= 1 && l[0].is_finite() && l[0] >= 0.0).then_some(l[0])
+    }
+    #[cfg(not(unix))]
+    {
+        None
+    }
+}
+
 // ---------------------------------------------------------------------------------------------
 // Memory of the machine, per OS (the table in crate::sysinfo).
 
@@ -490,6 +507,7 @@ mod tests {
             std::hint::black_box(x);
             assert!(process_cpu_seconds() > cpu);
         }
+        assert_eq!(load_average().is_some(), cfg!(unix));
         let supported = cfg!(any(target_os = "linux", target_os = "macos", target_os = "freebsd", windows));
         assert_eq!(platform::total().is_some(), supported);
         assert_eq!(platform::available().is_some(), supported);

@@ -574,6 +574,23 @@ pub fn lock() -> Option<Lock> {
     None
 }
 
+/// The resource limits in force now (refactor phase 6): threads (`THETA_THREADS` or every core), theta's memory
+/// limit (`THETA_MEMORY_MB`, else half of what is available), what is available, and the 1-minute load average
+/// with "busy" when other work keeps half the cores or more busy (a calibration then repeats less and keeps to
+/// its time).
+pub fn limits() -> Value {
+    let cores = crate::sysinfo::cores();
+    let load = crate::sysinfo::load_average();
+    json!({
+        "cores": cores,
+        "threads": crate::resources::default_threads(),
+        "memory_limit_mb": crate::resources::default_memory_limit().map(|b| b >> 20),
+        "available_memory_mb": crate::sysinfo::available_memory().map(|b| b >> 20),
+        "load_1m": load.map(|l| (l * 100.0).round() / 100.0),
+        "busy": load.is_some_and(|l| l >= 0.5 * cores as f64),
+    })
+}
+
 /// The knobs as `--show` prints them: each knob's value now and where it comes from (env, file,
 /// default), with what the file measured.
 pub fn show() -> Value {
@@ -607,6 +624,7 @@ pub fn show() -> Value {
         "fingerprint": doc.as_ref().map_or_else(fingerprint, |d| d["fingerprint"].clone()),
         "speeds": doc.as_ref().map(|d| d["speeds"].clone()),
         "knobs": knobs,
+        "limits": limits(),
         "excluded": EXCLUDED.iter().map(|(n, why)| json!({"setting": n, "why": why})).collect::<Vec<_>>(),
     })
 }

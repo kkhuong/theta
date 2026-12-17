@@ -66,14 +66,19 @@ impl Profile {
             Profile::Thorough => "thorough",
         }
     }
-    fn repeats(self) -> usize {
+    fn repeats(self, busy: bool) -> usize {
         match self {
+            // On a busy machine the quick profile repeats twice: it keeps to its time and leaves the cores
+            // to the other work sooner (the medians are noisier there anyway).
+            Profile::Quick if busy => 2,
             Profile::Quick => 3,
             Profile::Default => 3,
             Profile::Thorough => 5,
         }
     }
-    /// The time the profile aims at; knobs left when 1.5x of it has passed keep their defaults.
+    /// The time the profile aims at. Knobs left when 1.5x of it has passed keep their defaults; on a busy machine
+    /// the budget itself is the limit, and a knob whose measurement would not end within it is not started
+    /// ([`Session::measure`]).
     pub fn budget(self) -> Duration {
         Duration::from_secs(match self {
             Profile::Quick => 15,
@@ -153,7 +158,8 @@ pub fn run(args: &Value) -> Result<Output, String> {
         return Ok(Output { json: json!({"removed": removed, "file": p}), text: if removed { format!("removed {p}") } else { format!("no tuning file at {p}") } });
     }
     if args.get("show").and_then(Value::as_bool) == Some(true) {
-        let shown = tuning::show();
+        let mut shown = tuning::show();
+        shown["limits"]["tune_threads"] = json!(tune_threads().unwrap_or_else(theta_preflop::sysinfo::cores));
         let text = show_text(&shown);
         return Ok(Output { json: shown, text });
     }
@@ -293,9 +299,48 @@ fn median(v: &mut [f64]) -> f64 {
     }
 }
 
+/// What the machine had to spare when the calibration started (resource limits, refactor phase 6): the load of
+/// other work, memory, theta's own limits. Recorded in the tuning document and shown by `theta tune --show`.
+struct Machine {
+    cores: usize,
+    load: Option<f64>,
+    available: Option<u64>,
+    memory_limit: Option<u64>,
+    /// Other work keeps at least half the cores busy (1-minute load average).
+    busy: bool,
+}
+
+impl Machine {
+    fn now() -> Machine {
+        let cores = theta_preflop::sysinfo::cores();
+        let load = theta_runtime::sysinfo::load_average();
+        Machine {
+            cores,
+            load,
+            available: theta_runtime::sysinfo::available_memory(),
+            memory_limit: theta_preflop::resources::default_memory_limit(),
+            busy: std::env::var("THETA_TUNE_BUSY").map(|v| v == "1").unwrap_or_else(|_| load.is_some_and(|l| l >= 0.5 * cores as f64)),
+        }
+    }
+}
+
+/// Memory a calibration spot may take at most: theta's memory limit and half of what is available now (the
+/// rest is the other programs'); None where neither is known.
+fn memory_room(m: &Machine) -> Option<u64> {
+    match (m.memory_limit, m.available.map(|a| a / 2)) {
+        (Some(a), Some(b)) => Some(a.min(b)),
+        (a, b) => a.or(b),
+    }
+}
+
 struct Session<'a> {
     profile: Profile,
     start: Instant,
+    machine: Machine,
+    /// The calibration stops starting knobs after this long (1.5x the budget; the budget when busy).
+    deadline: Duration,
+    /// Knobs actually measured so far (the first is always measured, so a busy machine still gets one).
+    measured: usize,
     cancel: Option<&'a AtomicBool>,
     knobs: Map<String, Value>,
     speeds: Map<String, Value>,
@@ -312,7 +357,27 @@ impl Session<'_> {
     }
 
     fn over_budget(&self) -> bool {
-        self.start.elapsed() > self.profile.budget().mul_f64(1.5)
+        self.start.elapsed() > self.deadline
+    }
+
+    fn repeats(&self) -> usize {
+        self.profile.repeats(self.machine.busy)
+    }
+
+    /// Whether `spot` (a `postflop_solve` / `postflop_solve_multiway` argument) fits in the memory the
+    /// calibration may use ([`memory_room`]); else `knob` is recorded as not measured and false returned.
+    fn fits(&mut self, knob: &str, op: &str, spot: &Value) -> Result<bool, String> {
+        let Some(room) = memory_room(&self.machine) else { return Ok(true) };
+        let mut a = spot.clone();
+        a["estimate_only"] = json!(true);
+        let est = self.with_chosen(|| crate::call_uncached(op, &a))?;
+        // postflop_solve: `estimate.memory_bytes`; postflop_solve_multiway: `bytes` (f32 state).
+        let need = est.json["estimate"]["memory_bytes"].as_u64().or_else(|| est.json["bytes"].as_u64()).unwrap_or(0);
+        if need > room {
+            self.skip(knob, &format!("not measured: its workload needs about {} MB, more than the {} MB the calibration may use now", need >> 20, room >> 20));
+            return Ok(false);
+        }
+        Ok(true)
     }
 
     fn with_chosen<R>(&self, f: impl FnOnce() -> R) -> R {
@@ -347,10 +412,24 @@ impl Session<'_> {
             self.knobs.insert(knob.into(), json!({"value": cands.first(), "measured": null, "workload": workload, "note": "one candidate on this machine"}));
             return Ok(None);
         }
-        let reps = self.profile.repeats();
+        let reps = self.repeats();
         let started = Instant::now();
         // Warm-up (tables, caches, page faults): not counted.
         self.with_chosen(|| tuning::with_override(knob, cands[0].clone(), || work(0)))?;
+        // A knob whose runs would pass the deadline is not started (but the first knob always is): its cost is
+        // about the warm-up's time per run.
+        let predicted = started.elapsed().mul_f64((cands.len() * reps) as f64);
+        if self.measured > 0 && self.start.elapsed() + predicted > self.deadline {
+            let note = format!(
+                "not measured: it would take about {:.1} s, past the profile's time ({:.0} s{})",
+                predicted.as_secs_f64(),
+                self.deadline.as_secs_f64(),
+                if self.machine.busy { ", busy machine" } else { "" }
+            );
+            self.skip(knob, &note);
+            return Ok(None);
+        }
+        self.measured += 1;
         let mut times = vec![Vec::new(); cands.len()];
         let mut answers: Vec<Vec<Option<Answer>>> = vec![vec![None; reps]; cands.len()];
         for r in 0..reps {
@@ -423,7 +502,20 @@ fn thread_candidates(profile: Profile) -> Vec<Value> {
         (Profile::Thorough, Some(p)) => v.extend([p, (p + all) / 2, (p / 2).max(1), all.saturating_sub(1).max(1)]),
         (Profile::Thorough, None) => v.extend([(all / 2).max(1), (all * 3 / 4).max(1), (all / 4).max(1), all.saturating_sub(1).max(1)]),
     }
+    // THETA_TUNE_THREADS=N: the calibration uses at most N threads (a machine shared with other work); the
+    // counts above it are not tried, N itself is.
+    if let Some(cap) = tune_threads() {
+        v.retain(|&n| n <= cap);
+        if !v.contains(&cap) {
+            v.insert(0, cap);
+        }
+    }
     v.into_iter().map(Value::from).collect()
+}
+
+/// `THETA_TUNE_THREADS`: the most threads a calibration may use (None: every core).
+fn tune_threads() -> Option<usize> {
+    std::env::var("THETA_TUNE_THREADS").ok()?.trim().parse::<usize>().ok().filter(|&n| n > 0).map(|n| n.min(theta_preflop::sysinfo::cores()))
 }
 
 // ------------------------------------------------------------------ workloads
@@ -493,7 +585,10 @@ pub fn calibrate(profile: Profile, cancel: Option<&AtomicBool>) -> Result<Value,
 }
 
 fn calibrate_inner(profile: Profile, cancel: Option<&AtomicBool>) -> Result<Value, String> {
-    let mut s = Session { profile, start: Instant::now(), cancel, knobs: Map::new(), speeds: Map::new(), chosen: Vec::new() };
+    let machine = Machine::now();
+    let deadline = if machine.busy { profile.budget() } else { profile.budget().mul_f64(1.5) };
+    let busy = machine.busy;
+    let mut s = Session { profile, start: Instant::now(), machine, deadline, measured: 0, cancel, knobs: Map::new(), speeds: Map::new(), chosen: Vec::new() };
     let quick = profile == Profile::Quick;
     let thorough = profile == Profile::Thorough;
     let threads = thread_candidates(profile);
@@ -504,7 +599,9 @@ fn calibrate_inner(profile: Profile, cancel: Option<&AtomicBool>) -> Result<Valu
     };
 
     // Monte Carlo preflop.
-    let deals = scale(500_000, 1_000_000, 3_000_000);
+    // The quick profile on a busy machine: half the deals and turn iterations (the same spots).
+    let half = |n: u64| if quick && busy { n / 2 } else { n };
+    let deals = half(scale(500_000, 1_000_000, 3_000_000));
     s.measure(Workload::MonteCarlo.knob(), &threads, "nash monte_carlo, 6 players 10 bb push/fold", &|_| sampled(monte_carlo(deals)))?;
     if !quick {
         let batches = if thorough { vec![1024, 256, 4096, 16384] } else { vec![1024, 256, 4096] };
@@ -562,7 +659,7 @@ fn calibrate_inner(profile: Profile, cancel: Option<&AtomicBool>) -> Result<Valu
     }
 
     // Postflop: theta's kernel on the CPU.
-    let turn = postflop_spot("Kh7d2c5s", scale(30, 60, 120), 2000);
+    let turn = postflop_spot("Kh7d2c5s", half(scale(30, 60, 120)), 2000);
     let w = "postflop_solve turn_srp (Kh7d2c5s) on the CPU";
     let cpu = |a: &Value| {
         let mut a = a.clone();
@@ -570,8 +667,11 @@ fn calibrate_inner(profile: Profile, cancel: Option<&AtomicBool>) -> Result<Valu
         a
     };
     let turn_cpu = cpu(&turn);
-    s.measure(Workload::Postflop.knob(), &threads, w, &|_| postflop(turn_cpu.clone()))?;
-    if !quick {
+    let turn_fits = s.fits(Workload::Postflop.knob(), "postflop_solve", &turn_cpu)?;
+    if turn_fits {
+        s.measure(Workload::Postflop.knob(), &threads, w, &|_| postflop(turn_cpu.clone()))?;
+    }
+    if !quick && turn_fits {
         s.measure("postflop.split", &[json!(5), json!(4), json!(6)], w, &|_| postflop(turn_cpu.clone()))?;
     } else {
         s.skip("postflop.split", "not measured by the quick profile");
@@ -582,7 +682,9 @@ fn calibrate_inner(profile: Profile, cancel: Option<&AtomicBool>) -> Result<Valu
         pio["algorithm"] = json!("pio_cfr");
         s.measure(Workload::Pio.knob(), &threads, "postflop_solve algorithm pio_cfr, turn_srp", &|_| exact("postflop_solve", pio.clone()))?;
         let mw = multiway_spot(scale(5, 10, 20));
-        s.measure(Workload::Multiway.knob(), &threads, "postflop_solve_multiway, 3 players, turn Kc Qd 7h 4s", &|_| exact("postflop_solve_multiway", mw.clone()))?;
+        if s.fits(Workload::Multiway.knob(), "postflop_solve_multiway", &mw)? {
+            s.measure(Workload::Multiway.knob(), &threads, "postflop_solve_multiway, 3 players, turn Kc Qd 7h 4s", &|_| exact("postflop_solve_multiway", mw.clone()))?;
+        }
     } else {
         s.skip(Workload::Pio.knob(), "not measured by the quick profile");
         s.skip(Workload::Multiway.knob(), "not measured by the quick profile");
@@ -600,7 +702,8 @@ fn calibrate_inner(profile: Profile, cancel: Option<&AtomicBool>) -> Result<Valu
     s.check()?;
     let mut mc_runs = Vec::new();
     let mut pf_runs = Vec::new();
-    for _ in 0..3 {
+    // Three runs for the median; one when the profile's time is used up (a busy machine).
+    for _ in 0..if s.over_budget() { 1 } else { 3 } {
         let mut mc = monte_carlo(200_000);
         mc["threads"] = json!(1);
         mc_runs.push(timed("nash", &mc)?.0);
@@ -627,6 +730,16 @@ fn calibrate_inner(profile: Profile, cancel: Option<&AtomicBool>) -> Result<Valu
         "margin": MARGIN,
         "knobs": s.knobs,
         "speeds": s.speeds,
+        "machine": {
+            "cores": s.machine.cores,
+            "load_1m": s.machine.load.map(|l| (l * 100.0).round() / 100.0),
+            "load_1m_end": theta_runtime::sysinfo::load_average().map(|l| (l * 100.0).round() / 100.0),
+            "busy": s.machine.busy,
+            "available_memory_mb": s.machine.available.map(|b| b >> 20),
+            "memory_limit_mb": s.machine.memory_limit.map(|b| b >> 20),
+            "calibration_memory_mb": memory_room(&s.machine).map(|b| b >> 20),
+            "time_limit_s": s.deadline.as_secs_f64(),
+        },
         "excluded": tuning::EXCLUDED.iter().map(|(n, why)| json!({"setting": n, "why": why})).collect::<Vec<_>>(),
     }))
 }
@@ -689,6 +802,12 @@ fn device_classes(s: &mut Session) -> Result<(), String> {
         let bytes = est.json["estimate"]["memory_bytes_full_tree"].as_u64().unwrap_or(0);
         let cards = spot["board"].as_str().unwrap_or("").len() / 2;
         let class = tuning::device_class(cards, bytes, feature);
+        let need = est.json["estimate"]["memory_bytes"].as_u64().unwrap_or(bytes);
+        if memory_room(&s.machine).is_some_and(|room| 2 * need > room) {
+            // The CPU and the GPU copy of the spot at once.
+            detail.insert(class, json!({"measured": null, "note": format!("not measured: needs about {} MB twice, more than the calibration may use now", need >> 20)}));
+            continue;
+        }
         let cpu_args = {
             let mut a = spot.clone();
             a["device"] = json!("cpu");
@@ -699,7 +818,7 @@ fn device_classes(s: &mut Session) -> Result<(), String> {
             a["device"] = json!("gpu");
             a
         };
-        let reps = profile.repeats();
+        let reps = s.repeats();
         let mut times = [Vec::new(), Vec::new()];
         let mut answers = [Vec::new(), Vec::new()];
         let mut failed = None;
@@ -837,6 +956,20 @@ fn show_text(shown: &Value) -> String {
         for (k, v) in sp {
             out.push_str(&format!("speed {k}: {:.3}\n", v.as_f64().unwrap_or(0.0)));
         }
+    }
+    let l = &shown["limits"];
+    if l.is_object() {
+        let mb = |v: &Value| v.as_u64().map_or("-".to_string(), |x| format!("{x} MB"));
+        out.push_str(&format!(
+            "limits now: {} threads, memory limit {}, available {}, load {} on {} cores{}; a calibration uses at most {} threads\n",
+            l["threads"],
+            mb(&l["memory_limit_mb"]),
+            mb(&l["available_memory_mb"]),
+            l["load_1m"].as_f64().map_or("-".to_string(), |x| format!("{x:.2}")),
+            l["cores"],
+            if l["busy"] == true { " (busy: a calibration repeats less and keeps to its time)" } else { "" },
+            l["tune_threads"]
+        ));
     }
     out.push_str("not tuned (they change answers): ");
     out.push_str(&tuning::EXCLUDED.iter().map(|(n, _)| *n).collect::<Vec<_>>().join("; "));
