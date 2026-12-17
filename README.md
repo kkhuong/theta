@@ -133,6 +133,14 @@ Not scheduled yet:
 - **Big Linux servers.** Measure transparent huge pages for the solver arenas, and NUMA-aware threads on multi-socket
   machines.
 - **After the refactor.**
+  - **Code quality (Kevin, 2026-12-16):** `cargo clippy` as a merge gate (`-D warnings` in `scripts/integrate.sh`);
+    named settings structs for the 36 functions with too many arguments; one coverage measurement (`cargo llvm-cov`)
+    and tests where engine code is uncovered; `// @ts-check` type checks in the app's JavaScript.
+  - **Split theta-pio's big files later:** `session.rs` (21k lines) and `street0.rs` into modules by command group.
+    Not in the refactor (Kevin, 2026-12-16): compatibility code that rarely changes, with a documented size exception
+    in `scripts/check-arch.sh` until then.
+  - **UI review pass:** every page against what GTO Wizard users expect, after EV / EQ / EQR and the light-only,
+    no-scroll range changes.
   - **First in the speed queue (Kevin, 2026-12-16): range-table layout for FGS and enumerated preflop.** Their time
     goes into scattered reads of the range tables; lay the tables out in the order the solvers read them, keeping the
     same additions in the same order (bit-identical answers), measured with `scripts/bench.sh ab`. Free summation

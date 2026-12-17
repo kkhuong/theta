@@ -61,6 +61,10 @@ net"):
 
 ## Phase 6 additions (Kevin, 2026-12-16)
 
+**Priority (Kevin, 2026-12-17): check-arch at 0 by the morning.** First the items that clear violations: fence or
+remove the 7 `unsafe` sites, split `theta-api/src/nash.rs` (API audit), and the documented size exception for
+`theta-pio/src/session.rs`; then switch `--strict` on in the test run. The other phase 6 items follow.
+
 On top of the phase 6 row (strict check-arch, Miri on `unsafe`, file splits, Linux / Windows compile checks, final
 benchmark comparison):
 
