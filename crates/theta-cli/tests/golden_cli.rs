@@ -31,7 +31,7 @@ const MASK_KEYS: &[&str] = &[
 ];
 
 /// Text lines that hold a time or this machine's memory / cores.
-const MASK_LINES: &[&str] = &["resume with:", " ms", "seconds", "solved in", "took", "process memory", "machine:", "GB free", "of RAM", "postflop.split"];
+const MASK_LINES: &[&str] = &["resume with:", " ms", "seconds", "solved in", "took", "process memory", "machine:", "limits now:", "GB free", "of RAM", "postflop.split"];
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf()

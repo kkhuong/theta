@@ -21,10 +21,12 @@
  ],
  "mask": [
   "fingerprint",
-  "/knobs/postflop.split"
+  "/knobs/postflop.split",
+  "limits"
  ],
  "text_mask": [
   "machine:",
+  "limits now:",
   "postflop.split"
  ]
 }
