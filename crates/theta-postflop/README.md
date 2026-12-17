@@ -3,15 +3,16 @@
 theta's exact postflop engine (no card abstraction) for 2 and 3 players: flop, turn or river roots, Pio-style bet
 trees, chip EV or any per-terminal payoff (ICM, bounties, ...), rake, live-game bet caps. The heads-up mode is `Game`
 (this README); the 3-player mode (2 to 4 players, side pots, any hand-end valuation) is `multiway` (section "3-player
-mode" below and [docs/reference/multiway.md](../../docs/reference/multiway.md)). The heads-up mode holds two families
-of solvers:
+mode" below and [docs/reference/multiway.md](../../docs/reference/multiway.md)). The heads-up solver is the fast
+DCFR (`Game::iterate`, `src/fast.rs`), theta's own solve loop (used by `theta-check` and the theta API; structure
+after postflop-solver, Wataru Inariba, AGPL-3.0-or-later, credited in the file header); `iterate_reference` is the
+original f64 DCFR walk it is tested against.
 
-- **The fast DCFR** (`Game::iterate`, `src/fast.rs`): theta's own solve loop. Used by `theta-check` and the theta
-  API. Structure after postflop-solver (Wataru Inariba, AGPL-3.0-or-later), credited in the file header.
-- **The Pio walks** (`iterate_v4_small`, `iterate_v4_large`, `iterate_pio_cfr_mode`, `iterate_original_pio_mode`):
-  hiros-rs's reproductions of PioSOLVER's algorithms, bit for bit where `re/NOTES.md` says so. `theta-upi` (the Pio
-  command layer) runs these; nothing in the fast DCFR changes their output. `iterate_reference` is the original f64
-  DCFR walk the fast one is tested against.
+PioSOLVER compatibility is not in this crate (refactor phase 3, 2026-12-16): the UPI commands, `.cfr` files and
+PioSOLVER's own walks (`v4_small`, `v4_large`, `pio_cfr`, `original_pio`, hiros-rs's reproductions) are
+[theta-pio](../theta-pio/README.md), on top of this crate. They read the tree through the public node types, the
+decision rows (action-major, Pio's layout) and this crate's f64 terminal values (`solver::{fold_values,
+showdown_values, deal, add, both_values, Rake}`); the node types hold no Pio fields.
 
 ## Building a game
 
@@ -35,16 +36,9 @@ pots, e.g. 75 % of 10 = 7.5; a fractional size's path token has two decimals, `b
 
 All walks use rayon's current pool (all cores by default; `ThreadPoolBuilder::install` or `RAYON_NUM_THREADS` to
 limit). Every parallel split writes per-child results and sums them in child order, so every solver (fast DCFR,
-`iterate_reference`, the four Pio walks, `ev` / `exploitability` / `player_results`) gives the same bits on any
-thread count (test `results_do_not_depend_on_the_thread_count`). The Pio walks `v4_small` / `v4_large` split their
-chance nodes (turn and river cards) across threads (K72r 75 %/all-in flop: 5.9 s -> 1.0 s per iteration on 11
-threads), and since 2026-12-14 also the children of every decision before the river (same bits: checksums in
-`examples/bench_pio.rs`; under load, turn Kh7d2c5s v4_small 0.038 -> 0.031 s and v4_large 0.039-0.062 -> 0.019-0.027
-s per iteration, K72r flop v4_small 1.70 -> 1.53 s and v4_large 1.19 -> 1.10 s, vs 0.15 s for the fast DCFR: the Pio walk
-keeps f64 value vectors, an extra matchup pass per decision and Pio's emulated rsqrt / rcp / bit-log update per hand); their river strength order is computed once per river board and cached (`eval::river_strength_pos`).
-DCFR discounts use `t * sqrt(t)` and `x * x` instead of `powf`, so they are identical on every platform. The Pio walks'
-`mul_add` (needed for Pio's fused rounding) is a library call on baseline x86_64: build with `-C
-target-cpu=x86-64-v3` (or native) for speed there.
+`iterate_reference`, `ev` / `exploitability` / `player_results`, and theta-pio's Pio walks) gives the same bits on any
+thread count (test `results_do_not_depend_on_the_thread_count`; the Pio walks' twin is in theta-pio). DCFR discounts
+use `t * sqrt(t)` and `x * x` instead of `powf`, so they are identical on every platform.
 
 ## The fast DCFR
 
@@ -137,8 +131,8 @@ terminal tables, bunching, locks (a locked node is never pruned). Measured in `r
 ## Suit isomorphism
 
 The board's suit classes and combo maps (`iso`), the cards, ranges and the evaluator (`cards`, `range`, `eval`) are
-theta-cards' since refactor phase 1, re-exported under these module names; `eval` adds Pio's river showdown order
-(`river_strength_pos`, `river_live_order`, ...; `src/river_order.rs`).
+theta-cards' since refactor phase 1, re-exported under these module names (Pio's river showdown order on top of
+`eval` is theta-pio's `river_order` since phase 3).
 
 **Isomorphic build** (`Game::with_options(cfg, ranges, BuildOptions::default())`, the default for new code;
 `BuildOptions { compressed, isomorphic }`): at a turn or river deal, a card whose suit is interchangeable with a lower
@@ -160,14 +154,14 @@ monotone flop ~3.4x smaller, two-tone ~1.6x, rainbow the same (`results/engine2_
   EV and matchups) and `node_hand_evs` (payoff units). Test: theta-api's `isomorphic_*` tests compare them with the
   same solve expanded (1e-6) and with a full-tree solve.
 - `expand_isomorphic()` builds the full tree and fills the left-out runouts from their twins (hands permuted), so
-  every node holds its strategy (the full tree's memory). The Pio walks (`iterate_v4_*`, `iterate_pio_cfr*`,
-  `iterate_original_pio*`, the `*_run_at` / `*_partial_at` steps), `iterate_reference` and `install_exploitative`
-  call it first. `lock_strategy` keeps the reduced tree when the lock keeps the suit symmetry: no chance node on its
+  every node holds its strategy (the full tree's memory). theta-pio's Pio walks, `iterate_reference` and
+  `install_exploitative` call it first. It is a new tree: `tree_stamp()` changes (state kept beside the tree by
+  `ActionNode::id`, as theta-pio's, belongs to one stamp). `lock_strategy` keeps the reduced tree when the lock keeps the suit symmetry: no chance node on its
   path has a card standing for others (or is one), and the locked rows (and mask) of hands that differ by a suit swap
   used below the node agree within 1e-5 (e.g. a class-level lock at a flop decision); otherwise it expands first. It
   also turns `set_fast_isomorphism` off. `unlock_strategy` never expands.
   `is_isomorphic()` says whether the tree is still reduced.
-- `Game::new` / `new_compressed` keep building the full tree. theta-upi builds the full tree too unless
+- `Game::new` / `new_compressed` keep building the full tree. theta-pio builds the full tree too unless
   `Session::set_isomorphic_build(true)` (theta-api's fast-kernel spots); a UPI command that reads or changes nodes
   expands a reduced tree first.
 - Tests: `isomorphic_build_matches_the_full_tree` (two-tone, monotone, 16-bit, turn root: exploitability, EVs,
@@ -217,19 +211,20 @@ child's subtree; so a subtree is one contiguous stretch, as in the row arenas. `
 `truncate` work, outside an arena in a heap block of its own), a node's `board` is an inline `tree::Board` (up to five
 cards, derefs to `[Card]`). Readers keep their code; the one difference from `Box` is that two fields of a node cannot
 be borrowed apart through the box (`let a = &mut **a;` first). `ActionNode::id` numbers decisions depth-first (0 at
-the root), a key for state kept beside the tree. A decision's Pio-compatibility state (combo lock, incentives, the
-v4 walks' rows) is one pointer, `ActionNode::pio: Option<Box<PioNode>>`, `None` unless UPI or a Pio walk set it.
-`ActionNode` 240 -> 168 bytes. Tests: `arena::tests::node_lists_and_boxes_own_their_values`,
+the root), a key for state kept beside the tree (theta-pio's Pio state, with `Game::tree_stamp`). A decision's rare
+settings (strategy lock, frozen hands, incentives) are one pointer, `ActionNode::extra` (`None` on almost every
+decision; read with `strategy_lock()`, `frozen()`, `incentives()`). A compressed decision's 16-bit storage body
+(`Packed`: the two rows' handles and scales) sits in the node arena right after the decision's body (refactor phase
+3; it was a heap block per decision). `ActionNode` 240 -> 168 bytes. Tests: `arena::tests::node_lists_and_boxes_own_their_values`,
 `a_built_tree_is_one_arena_in_depth_first_order` (the metadata is one chunk in depth-first order with ids 0, 1, 2,
 ...), `estimate::tests::*` (the count's `meta_bytes` equals the built tree's).
 
-**The Pio boundary.** The Pio compatibility layer (theta-upi's commands, `.cfr` read and write, the Pio walks) reads
-and writes a decision's numbers through the same row, whose action-major shape is Pio's per-node layout, so nothing
-is materialised or translated in memory and its output is byte-identical (golden test
-`crates/theta-upi/tests/golden.rs`: fixed UPI scripts under all five algorithms, compared byte for byte with the
-output recorded before the arena). The Pio walks' own per-decision state (`ActionNode::pio`: `v4`, `v4_large`, the
-combo lock, incentives) is one pointer in the node type; it moves to a Pio compatibility crate in the next refactor
-(kept beside the tree by `ActionNode::id`).
+**The Pio boundary.** The Pio compatibility layer (theta-pio: UPI commands, `.cfr` read and write, the Pio walks)
+reads and writes a decision's numbers through the same row, whose action-major shape is Pio's per-node layout, so
+nothing is materialised or translated in memory and its output is byte-identical (golden test
+`crates/theta-pio/tests/golden.rs`: fixed UPI scripts under all five algorithms, compared byte for byte with the
+output recorded before the arena). Pio's own per-decision state (combo-lock bytes, the v4 walks' rows) and its node
+flags are theta-pio's, kept beside the tree (refactor phase 3).
 
 `Game::new_compressed` (or `set_compression(true)` on a built game) stores them as i16 / u16 with one scale per node
 (postflop-solver's scheme): half the storage, convergence unchanged within noise (test
@@ -312,10 +307,10 @@ hands keep learning. `unlock_strategy(path)` removes it and the hands learn agai
 A lock set or removed after the solve started calls `restart_averaging(10)`: strategy sums are cleared (locked rows
 kept) and the DCFR clock goes back to iteration 10, so the old regrets are forgotten fast but still warm-start the
 solve (test: a mistake locked after 1000 iterations is exploited within 15 iterations).
-The Pio-style flags set by theta-upi are honoured too: `ActionNode::locked` (whole node keeps playing its
-regret-matched strategy and does not update, as in hiros) and `combo_lock` (`combo_lock_node`'s 1326 bytes, strength
-order on the river: a nonzero byte freezes that combo, which keeps playing its regret match while the other combos
-learn).
+Two more kinds of lock (theta-pio sets them from Pio's commands) are honoured too: `ActionNode::locked` (whole node
+keeps playing its regret-matched strategy and does not update, as in hiros) and the frozen hands
+(`ActionNode::set_frozen`, one flag per hand of the acting player: a frozen hand keeps playing its regret match while
+the others learn; theta-pio translates `combo_lock_node`'s 1326 bytes into it).
 
 ## Payoffs
 
@@ -413,7 +408,7 @@ average strategies), the lock flag and any strategy lock, zstd-compressed in chu
 `save::install(game, reader)` puts a file's numbers into a game built from those settings with the same
 isomorphism (every decision's shape is checked); `save::Index` reads single decisions without the rest. An
 isomorphic tree is stored as built. theta-api's `postflop_save` / `postflop_load` use it for `.theta` paths; Pio's
-`.cfr` (theta-upi `dump_tree` / `load_tree`) stays for Pio. Format: docs/reference/solver.md, "theta's save format".
+`.cfr` (theta-pio's `dump_tree` / `load_tree`) stays for Pio. Format: docs/reference/solver.md, "theta's save format".
 
 ## Exploit tools and equity realization
 

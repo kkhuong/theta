@@ -176,7 +176,7 @@ fn record(a: &crate::tree::ActionNode, precision: Precision, out: &mut Vec<u8>) 
     put(out, a.player as u32);
     put(out, actions as u32);
     put(out, hands as u32);
-    put(out, u32::from(a.locked) | u32::from(a.lock.is_some()) << 1);
+    put(out, u32::from(a.locked) | u32::from(a.strategy_lock().is_some()) << 1);
     match kind {
         KIND_F32 => {
             // Low memory: one array is held (the regrets, or parked in `strat_sum`); it is both
@@ -206,7 +206,7 @@ fn record(a: &crate::tree::ActionNode, precision: Precision, out: &mut Vec<u8>) 
             put_u16s(out, quantize(&average(&sums, actions, hands), actions, hands));
         }
     }
-    if let Some(lock) = &a.lock {
+    if let Some(lock) = a.strategy_lock() {
         put_f32s(out, &lock.strategy);
         let mut words = vec![0u32; hands.div_ceil(32)];
         for (h, &m) in lock.mask.iter().enumerate() {
@@ -539,7 +539,7 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
     for_each_decision(game, &mut |a| {
         let d = saved.next().expect("as many decisions as checked");
         a.locked = d.locked;
-        a.lock = d.lock.map(Box::new);
+        a.set_strategy_lock(d.lock);
         // Into the game's own rows (its arenas), so a loaded game keeps the built layout.
         match (d.regrets, d.strat_sum, d.packed) {
             (Some(r), Some(s), _) => match a.packed.as_deref_mut() {

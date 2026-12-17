@@ -5,7 +5,7 @@ members = [
   "crates/theta-runtime", "crates/theta-cards", "crates/theta-payout",
   "crates/theta-preflop", "crates/theta-postflop", "crates/theta-library", "crates/theta-save", "crates/theta-script",
   "crates/theta-api", "crates/theta-cli", "crates/theta-server", "crates/theta-data", "crates/theta-update",
-  "crates/theta-upi", "crates/theta-check",
+  "crates/theta-pio", "crates/theta-check",
 ]
 exclude = ["crates/theta-desktop", "crates/theta-tracker"]
 

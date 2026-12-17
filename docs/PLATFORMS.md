@@ -48,9 +48,9 @@ targets the M1 and later.
 
 **Known platform issues** (details and fixes under "Issues" at the end):
 
-- aarch64 Linux (Raspberry Pi 5, Graviton, Ampere, Linux on Apple silicon): theta-upi does not compile until the
+- aarch64 Linux (Raspberry Pi 5, Graviton, Ampere, Linux on Apple silicon): theta-pio (the `theta-upi` program) does not compile until the
   `c_char` fix lands (Issues, 1).
-- Windows: one theta-upi test writes to `/tmp` and fails there (Issues, 2); clone with `core.autocrlf false`.
+- Windows: one theta-pio test writes to `/tmp` and fails there (Issues, 2); clone with `core.autocrlf false`.
 - FreeBSD and other BSDs: the build needs libclang (`pkg install llvm`) for QuickJS's bindings.
 - x86_64: the portable build runs every fused multiply-add through the C library (slow in the postflop solver);
   use `scripts/build-native.sh` on the machine that runs it.
@@ -67,7 +67,7 @@ under that target's `cfg`, but not the C of QuickJS and mimalloc (those are buil
 | aarch64-apple-darwin | ok | ok (this Mac, other streams' runs) | primary |
 | x86_64-apple-darwin | ok | not run (no Intel Mac; Rosetta possible) | CI: `macos-15-intel` |
 | x86_64-unknown-linux-gnu | ok | CI only (Docker emulation of x86_64 on this Mac is too slow to be worth it) | primary |
-| aarch64-unknown-linux-gnu | **fails in theta-upi** (`c_char` is `u8` there), see Issues | Docker, with the fix as a patch: builds; tests see "Linux test run" | primary |
+| aarch64-unknown-linux-gnu | **fails in theta-pio** (`c_char` is `u8` there), see Issues | Docker, with the fix as a patch: builds; tests see "Linux test run" | primary |
 | x86_64-unknown-freebsd | ok (with `bindgen` for rquickjs, see below) | CI VM job (weekly / on demand) | |
 | x86_64-pc-windows-msvc | ok | CI | |
 | x86_64-pc-windows-gnu | ok | CI cross-build from Linux (MinGW) | not run: tests would need Wine |
@@ -89,7 +89,7 @@ Scripts (all in `scripts/`):
 ## Linux test run (Docker)
 
 `scripts/linux-test.sh` on 2026-12-14, Debian `rust:1` image (rustc 1.100.1), aarch64 Linux in Docker Desktop's VM
-on the M3 Pro, 4 CPUs / 4 GB, thin LTO, with the aarch64 `c_char` patch to theta-upi (Issues, 1) applied to the
+on the M3 Pro, 4 CPUs / 4 GB, thin LTO, with the aarch64 `c_char` patch to theta-pio (Issues, 1) applied to the
 copy:
 
 - Build: ok (whole workspace including theta-check, theta-multiway).
@@ -157,9 +157,9 @@ Monte Carlo throughput (5 threads 9.5-11 s, 11 threads 6.8-7.3 s for 5M deals of
 
 ### SIMD
 
-- No explicit SIMD anywhere (no `std::arch` intrinsics, no `target_feature`), except `cpu_cycles()` in theta-upi
+- No explicit SIMD anywhere (no `std::arch` intrinsics, no `target_feature`), except `cpu_cycles()` in theta-pio
   (`cntvct_el0` on arm64, `rdtsc` on x86_64, 0 elsewhere).
-- theta-postflop reproduces PioSOLVER's AVX arithmetic in portable code: `avx_approx.rs` emulates `vrcpps` /
+- theta-pio reproduces PioSOLVER's AVX arithmetic in portable code: `avx_approx.rs` emulates `vrcpps` /
   `vrsqrtps` bit for bit from a measured table, so the arm64 and x86_64 builds compute the same bits. It is scalar
   code; whatever the compiler auto-vectorises uses NEON on arm64, SSE2 on baseline x86_64, AVX2/AVX-512 with
   `target-cpu=native` (not inspected tonight).
@@ -229,13 +229,13 @@ One setting since 2026-12-14 (`theta_preflop::resources`; user guide: docs/USAGE
 Estimates of whether a solve fits should compare with `available_memory()`, not the total. Checked: tests pass on
 macOS; the Linux, Windows and FreeBSD code compiles for those targets (`cargo check`), and the `/proc/meminfo` and
 cgroup parsers are unit-tested on every OS; the OS calls themselves have not run on Linux/Windows/FreeBSD yet
-(CI will). theta-server (`system.rs`) and theta-upi (`session.rs`) have their own older copies (macOS through
+(CI will). theta-server (`system.rs`) and theta-pio (`session.rs`) have their own older copies (macOS through
 `ps` / `vm_stat` subprocesses in theta-server); they can switch to `sysinfo`.
 
 - theta-preflop predicts the bytes of a preflop tree before building it (`mc/memory.rs`, `McSolver::tree_sizes`,
   exact to the allocation) and reports HRC's own estimate next to it.
-- theta-postflop reports nodes and bytes at `build_tree` / `estimate_tree` (Pio's formula, `pio_mem.rs`).
-- The process's own use (resident, peak) is read by theta-server and theta-upi: Linux `/proc/self/status`, macOS
+- theta-pio reports nodes and bytes at `build_tree` / `estimate_tree` (Pio's formula, `pio_mem.rs`).
+- The process's own use (resident, peak) is read by theta-server and theta-pio: Linux `/proc/self/status`, macOS
   `proc_pid_rusage` / `ps`, Windows `K32GetProcessMemoryInfo`.
 - Limits: `memory_mb` / `THETA_MEMORY_MB` (postflop, multiway, Monte Carlo preflop: refused before allocating),
   theta-server's live sessions (`THETA_LIVE_*`), the referee's `THETA_MEM_GB`. The enumerated preflop engine and FGS
@@ -354,7 +354,7 @@ pie-rs claimed bit-identical results on every platform. What holds in theta:
    AMD Excavator/Zen 2015+; not some Atom / Pentium / Celeron), or detect at run time (`is_x86_feature_detected!("fma")` with
    `#[target_feature(enable = "fma,avx2")]` copies of the hot postflop loop). The baseline build calls libc
    `fmaf` for every `mul_add`. The results are the same either way.
-4. ~~mimalloc in theta-upi~~ (done: `crates/theta-upi/src/main.rs`).
+4. ~~mimalloc in theta-upi~~ (done: `crates/theta-pio/src/main.rs`).
 5. ~~One `THETA_THREADS` / `THETA_MEMORY_MB` setting~~ (done 2026-12-14: `theta_preflop::resources`, table above).
 6. **Metal** for the postflop DCFR loops: prototype done (GPU section, 2026-12-14); next: flop trees (reaches per
    depth), a threadgroup-parallel showdown, and an opt-in path in theta-api checked by theta-check.
@@ -366,10 +366,10 @@ pie-rs claimed bit-identical results on every platform. What holds in theta:
 
 Found by the platform stream; the fixes belong to the streams that own the files.
 
-1. **aarch64 Linux does not build** (api stream: `crates/theta-upi/src/session.rs`, `c_strerror`):
+1. **aarch64 Linux does not build** (api stream: `crates/theta-pio/src/session.rs`, `c_strerror`):
 
         error[E0308]: mismatched types
-            --> crates/theta-upi/src/session.rs:6695:39
+            --> crates/theta-pio/src/session.rs:6695:39
              |
         6695 |     unsafe { std::ffi::CStr::from_ptr(p) }
              |              ------------------------ ^ expected `*const u8`, found `*const i8`
@@ -377,13 +377,13 @@ Found by the platform stream; the fixes belong to the streams that own the files
    `c_char` is `u8` on aarch64 Linux (and on aarch64 Windows, Android, ppc, s390x). Fix: declare
    `fn strerror(errnum: i32) -> *const std::ffi::c_char;` (and `name: *const std::ffi::c_char` in the macOS-only
    `sysctlbyname`, for consistency). The Docker run applies this as a patch to its copy (`THETA_PATCH`).
-2. **theta-upi tests write to `/tmp`** (`session.rs`, the `gen_pf_tables` test: `/tmp/hiros-gen-pf-tables.dat`,
+2. **theta-pio tests write to `/tmp`** (`session.rs`, the `gen_pf_tables` test: `/tmp/hiros-gen-pf-tables.dat`,
    `/tmp/hiros-gen-pf-missing-dir/out.dat`). On Windows `/tmp` is `C:\tmp`, which usually does not exist, so the
    test fails there. Fix: `std::env::temp_dir().join(...)`; for the missing-directory case,
    `temp_dir().join("theta-missing-dir/out.dat")`. The expected error text then comes from Windows
    (`c_strerror` of `ERROR_PATH_NOT_FOUND` = 3, which `strerror(3)` in the MSVC runtime renders as "No such
    process"): compare with the same `c_strerror(&io)` call, as the test already does.
-3. ~~No mimalloc in theta-upi~~ (done).
+3. ~~No mimalloc in theta-upi (now theta-pio)~~ (done).
 4. **System libm in hot or result-relevant code**: `theta-postflop/src/solver.rs` `powf` (engine stream),
    `theta-api/src/gui/mttstacks.rs` `ln`/`sin`/`cos` (api stream). See "Floating point". `mtt_de.rs` is
    theta-preflop (platform stream) and left as is for speed (Possible improvements, 1).

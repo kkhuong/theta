@@ -206,48 +206,137 @@ pub struct ActionNode {
     pub pot: f64,
     pub invested: [f64; 2],
     pub board: Board,
-    /// The decision's number: depth-first pre-order of the built tree, from 0 at the root (a
-    /// stable key for state kept beside the tree, e.g. Pio compatibility's).
+    /// The decision's number: depth-first pre-order of the built tree, from 0 at the root (the
+    /// key of state kept beside the tree: theta-pio's per-decision Pio state).
     pub id: u32,
     /// Whole-node lock (`lock_node` / `lock_line` / `lock_up_to`). DCFR leaves
     /// `regrets` and `strat_sum` as they were and keeps playing the regret-match.
-    /// Flag bit 0. It wins over `combo_lock` in `show_locked_combos`.
+    /// Pio's flag bit 0; it wins over theta-pio's combo lock in `show_locked_combos`.
     pub locked: bool,
-    /// Pio compatibility's state of the decision (combo lock, incentives, the v4 walks' rows):
-    /// `None` until a UPI command or a Pio walk sets one (theta's own solves never do), so a
-    /// decision pays one pointer for it. The fields are as before, one level down.
-    pub pio: Option<Box<PioNode>>,
-    /// `mark_node` sets node-flag bit `0x20000`. Nothing in DCFR reads it.
-    pub marked: bool,
-    /// `kill_branch` sets flag bit `0x10000` (`DEAD_BRANCH`). DCFR does not read it.
-    pub dead_branch: bool,
     /// 16-bit regrets and strategy sums while `Game::set_compression(true)` is on; `regrets` and
-    /// `strat_sum` are then empty. Only the fast DCFR and the `*_fast` readers accept it.
-    pub(crate) packed: Option<Box<Packed>>,
-    /// Per-combo strategy lock of the fast DCFR (`Game::lock_strategy`).
-    pub(crate) lock: Option<Box<NodeLock>>,
+    /// `strat_sum` are then empty. Only the fast DCFR and the `*_fast` readers accept it. The body
+    /// (row handles and scales) is in the node arena, right after the decision's own body (a
+    /// compressed build), or in an arena of its own (`set_compression` on a built tree).
+    pub(crate) packed: Option<NodeBox<Packed>>,
+    /// The rare per-decision settings (strategy lock, frozen hands, incentives): one pointer, `None`
+    /// on almost every decision.
+    pub(crate) extra: Option<Box<NodeExtra>>,
 }
 
-/// A decision's Pio-compatibility state (`ActionNode::pio`), kept out of line: theta's kernels never
-/// read it. Phase 3 of the refactor (docs/REFACTOR_2026-12.md) moves it into the Pio crate, keyed
-/// by `ActionNode::id`.
-#[derive(Default)]
-pub struct PioNode {
-    /// Combo mask (`combo_lock_node`) when flag bit 7 is set and bit 0 is
-    /// clear. `None` is bit 7 clear. 1326 low bytes. DCFR does not read it.
-    /// A v4 walk skips a hand whose byte is nonzero and still plays it.
-    pub combo_lock: Option<Vec<u8>>,
-    /// Per-action incentive floats (`set_incentives_node` / `set_incentives_line`).
-    /// `None` is the clear bit: `show_incentives` says they are not used.
-    pub incentives: Option<Vec<f32>>,
-    /// Packed `v4_small` row for two through sixteen actions. `auto` and
-    /// `v4_small` build store the equal pack. A later visit stores it when
-    /// build did not. DCFR does not read it. One child, and seventeen or
-    /// more actions, stay `None`.
-    pub(crate) v4: Option<Box<V4Small>>,
-    /// f32 planes for `iterate_v4_large`. `None` until that walk visits a
-    /// node with two through sixteen actions. DCFR does not read it.
-    pub(crate) v4_large: Option<Box<V4Large>>,
+/// A decision's rare settings (`ActionNode::extra`), kept out of line.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct NodeExtra {
+    /// Per-combo strategy lock of the fast DCFR (`Game::lock_strategy`).
+    pub(crate) lock: Option<NodeLock>,
+    /// Hands (of the acting player, in the game's hand order) that do not learn: they keep playing
+    /// their regret match and their regrets and strategy sums stay as they are. theta-pio sets it from
+    /// Pio's `combo_lock_node` bytes. A strategy lock wins over it.
+    pub(crate) frozen: Option<Vec<bool>>,
+    /// One number per action: the acting player's value of each action gains incentive x the hand's
+    /// matchup before the regret update (Pio's `set_incentives_node`, theta's least-exploitable
+    /// frequency fit). The readers (EVs, best responses) never see it.
+    pub(crate) incentives: Option<Vec<f32>>,
+}
+
+/// The hands of a decision that do not learn: its strategy lock's mask, else its frozen hands. On
+/// the `extra` field alone, so a kernel can hold it while it writes the node's rows.
+#[inline]
+pub(crate) fn learn_mask(extra: &Option<Box<NodeExtra>>) -> Option<&[bool]> {
+    let e = extra.as_deref()?;
+    e.lock.as_ref().map(|l| &l.mask[..]).or(e.frozen.as_deref())
+}
+
+/// A decision's strategy lock, on the `extra` field alone (see `learn_mask`).
+#[inline]
+pub(crate) fn lock_of(extra: &Option<Box<NodeExtra>>) -> Option<&NodeLock> {
+    extra.as_deref().and_then(|e| e.lock.as_ref())
+}
+
+impl ActionNode {
+    /// The per-combo strategy lock (`Game::lock_strategy`).
+    #[inline]
+    pub fn strategy_lock(&self) -> Option<&NodeLock> {
+        self.extra.as_deref().and_then(|e| e.lock.as_ref())
+    }
+
+    /// The hands that do not learn (`NodeExtra::frozen`).
+    #[inline]
+    pub fn frozen(&self) -> Option<&[bool]> {
+        self.extra.as_deref().and_then(|e| e.frozen.as_deref())
+    }
+
+    /// The per-action incentives (`NodeExtra::incentives`).
+    #[inline]
+    pub fn incentives(&self) -> Option<&[f32]> {
+        self.extra.as_deref().and_then(|e| e.incentives.as_deref())
+    }
+
+    /// Set or clear the hands that do not learn (one flag per hand of the acting player).
+    pub fn set_frozen(&mut self, frozen: Option<Vec<bool>>) {
+        if frozen.is_some() || self.extra.is_some() {
+            self.edit_extra(|e| e.frozen = frozen);
+        }
+    }
+
+    /// Set or clear the per-action incentives (one per action; the caller checks the length).
+    pub fn set_incentives_row(&mut self, incentives: Option<Vec<f32>>) {
+        if incentives.is_some() || self.extra.is_some() {
+            self.edit_extra(|e| e.incentives = incentives);
+        }
+    }
+
+    pub(crate) fn set_strategy_lock(&mut self, lock: Option<NodeLock>) {
+        if lock.is_some() || self.extra.is_some() {
+            self.edit_extra(|e| e.lock = lock);
+        }
+    }
+
+    pub(crate) fn take_strategy_lock(&mut self) -> Option<NodeLock> {
+        if self.extra.is_none() {
+            return None;
+        }
+        let mut lock = None;
+        self.edit_extra(|e| lock = e.lock.take());
+        lock
+    }
+
+    fn edit_extra(&mut self, f: impl FnOnce(&mut NodeExtra)) {
+        let e = self.extra.get_or_insert_with(Default::default);
+        f(e);
+        if **e == NodeExtra::default() {
+            self.extra = None;
+        }
+    }
+}
+
+impl ActionNode {
+    /// A decision outside a built tree (tests, tools): unlocked, f32 storage, id 0.
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(
+        player: usize,
+        actions: Seq<Action>,
+        children: Seq<Node>,
+        regrets: Row<f32>,
+        strat_sum: Row<f32>,
+        pot: f64,
+        invested: [f64; 2],
+        board: Board,
+    ) -> ActionNode {
+        ActionNode {
+            player,
+            actions,
+            children,
+            regrets,
+            strat_sum,
+            pot,
+            invested,
+            board,
+            id: 0,
+            locked: false,
+            packed: None,
+            extra: None,
+        }
+    }
 }
 
 /// A strategy lock on one decision: hands with `mask[h]` play `strategy` (action-major,
@@ -405,38 +494,6 @@ fn dither(seed: u64, i: usize) -> f32 {
     (z >> 40) as f32 * (1.0 / (1u64 << 24) as f32)
 }
 
-/// Packed row used by `iterate_v4_small` for two through sixteen actions.
-///
-/// `front_*` is the strategy the next iteration plays. `anchor_*` is the
-/// second copy. For two actions each hand is one u16 and a byte, and an
-/// even row is u16 `65535` with byte `0`. For three through sixteen actions
-/// each hand stores `n_act - 1` u16s (action-major) and a byte: the byte
-/// names the large action and the words are the other probabilities, in
-/// action order. An even row stores the pack of `1/n_act` with byte `0`.
-/// `bf` is one halfword per action per hand, action-major, and starts at 0.
-/// `g` starts at 0.
-#[derive(Clone, Debug)]
-pub(crate) struct V4Small {
-    pub front_word: Vec<u16>,
-    pub front_byte: Vec<u8>,
-    pub anchor_word: Vec<u16>,
-    pub anchor_byte: Vec<u8>,
-    pub bf: Vec<u16>,
-    pub g: f32,
-}
-
-/// Row for `iterate_v4_large`. Two through sixteen use the callees.
-/// Seventeen or more use the same plane layout in the inline body.
-///
-/// `(3A - 2)` planes of `n` floats: front actions `0..A-2`, running `x` for
-/// every action, then anchor actions `0..A-2`. The last action is
-/// `max(1 - sum, 0)` and is not stored. A fresh row is front = anchor =
-/// `1/A` and `x` = 0, the fill of `0x1401977f0`.
-#[derive(Clone, Debug)]
-pub(crate) struct V4Large {
-    pub planes: Vec<f32>,
-}
-
 pub struct ChanceNode {
     pub cards: Seq<Card>,
     pub children: Seq<Node>,
@@ -447,10 +504,6 @@ pub struct ChanceNode {
     /// 1 / number of cards that can come for a fixed pair of hands.
     pub weight: f64,
     pub board: Board,
-    /// `mark_node` sets node-flag bit `0x20000` on whatever node the path finds.
-    pub marked: bool,
-    /// `kill_branch` sets flag bit `0x10000` (`DEAD_BRANCH`). DCFR does not read it.
-    pub dead_branch: bool,
 }
 
 /// A card of a chance node that is not built: its subtree is `children[rep]`'s with the two
@@ -507,36 +560,15 @@ pub enum Node {
         folder: usize,
         pot: f64,
         invested: [f64; 2],
-        marked: bool,
-        dead_branch: bool,
     },
     Showdown {
         pot: f64,
         invested: [f64; 2],
         table: Arc<Showdown>,
-        marked: bool,
-        dead_branch: bool,
     },
 }
 
 impl Node {
-    /// Pio's qword at `node+0`. Bit 31 is the packed `v4` row and bit 30 is
-    /// `v4_large`. Bit 31 stays null until `auto` or `v4_small` build, or a
-    /// visit, stores the pack. Bit 30 stays null until a visit stores it.
-    /// Any other flag uses the float block allocated with the node.
-    pub fn payload_qword_is_null(&self, flags: u64) -> bool {
-        let Node::Action(a) = self else {
-            return true;
-        };
-        if flags & 0x8000_0000 != 0 {
-            a.pio.as_ref().is_none_or(|p| p.v4.is_none())
-        } else if flags & 0x4000_0000 != 0 {
-            a.pio.as_ref().is_none_or(|p| p.v4_large.is_none())
-        } else {
-            false
-        }
-    }
-
     pub fn count(&self) -> (usize, usize) {
         // (nodes, strategy entries)
         match self {
@@ -738,13 +770,15 @@ impl<'a> Builder<'a> {
             Store::Packed { regrets, sums } => (
                 Row::new(),
                 Row::new(),
-                Some(Box::new(Packed { regrets: regrets.row(n), strat: sums.row(n), regret_scale: 0.0, strat_scale: 0.0 })),
+                Some(Packed { regrets: regrets.row(n), strat: sums.row(n), regret_scale: 0.0, strat_scale: 0.0 }),
             ),
         };
-        // Then the body, its actions and its children's slots, then each child's subtree.
+        // Then the body (and its 16-bit storage's body), its actions and its children's slots,
+        // then each child's subtree.
         let id = self.next_id;
         self.next_id += 1;
         let body = self.nodes().reserve::<ActionNode>();
+        let packed = packed.map(|p| self.nodes().boxed(p));
         let acts = self.nodes().seq(actions.iter().copied());
         let mut children = self.nodes().reserve_seq::<Node>(actions.len());
         for &a in &actions {
@@ -762,11 +796,8 @@ impl<'a> Builder<'a> {
             board: s.board,
             id,
             locked: false,
-            pio: None,
-            marked: false,
-            dead_branch: false,
             packed,
-            lock: None,
+            extra: None,
         }))
     }
 
@@ -794,6 +825,9 @@ impl<'a> Builder<'a> {
         c.action[Self::street(&s.board)] += 1;
         c.entries += (actions.len() * self.hands[p].len()) as u64;
         c.meta_bytes += Self::decision_bytes(actions.len());
+        if self.compressed {
+            c.meta_bytes += std::mem::size_of::<Packed>() as u64;
+        }
         for &a in &actions {
             let o = 1 - p;
             let mut n = s.clone();
@@ -1008,8 +1042,6 @@ impl<'a> Builder<'a> {
                 folder: p,
                 pot: self.cfg.pot,
                 invested: s.invested,
-                marked: false,
-                dead_branch: false,
             },
             Action::Check => {
                 if n.acted[o] {
@@ -1045,8 +1077,6 @@ impl<'a> Builder<'a> {
                 pot: self.cfg.pot,
                 invested: s.invested,
                 table,
-                marked: false,
-                dead_branch: false,
             };
         }
         let allin = self.remaining(&s, 0) <= 0.0 || self.remaining(&s, 1) <= 0.0;
@@ -1079,8 +1109,6 @@ impl<'a> Builder<'a> {
             mirrors: mirror_seq,
             weight,
             board: s.board,
-            marked: false,
-            dead_branch: false,
         }))
     }
 

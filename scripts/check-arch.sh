@@ -53,7 +53,7 @@ rs_files() {
 #   (theta-realize was merged into theta-preflop as `realize` in phase 2)
 #   theta-postflop  theta-postflop     1
 #   (theta-multiway became theta-postflop's 3-player mode `multiway` in phase 2)
-#   theta-upi       theta-pio          2
+#   theta-pio       theta-pio          2      was theta-upi (renamed in phase 3; the program is still `theta-upi`)
 #   theta-save      theta-hrc          2      HRC's .hrcz save
 #   theta-script    theta-hrc          2      HRC's tree-building scripts (HRC-exact behaviour)
 #   theta-library   theta-study        3      range library, structures, units, exports
@@ -70,7 +70,7 @@ map_crate() { # prints "target layer kind"
     theta-runtime|theta-cards|theta-payout) echo "$1 0 found" ;;
     theta-preflop) echo "theta-preflop 1 pre" ;;
     theta-postflop) echo "theta-postflop 1 post" ;;
-    theta-upi) echo "theta-pio 2 compat" ;;
+    theta-pio) echo "theta-pio 2 compat" ;;
     theta-save|theta-script) echo "theta-hrc 2 compat" ;;
     theta-library) echo "theta-study 3 study" ;;
     theta-api|theta-cli|theta-server|theta-desktop|theta-tracker) echo "$1 4 iface" ;;
@@ -123,7 +123,16 @@ N_DEPS=$n
 cat "$TMPL" >> "$REPORT"
 pio_files=$(grep -rli 'pio' crates/theta-postflop/src --include='*.rs' 2>/dev/null | wc -l | tr -d ' ')
 pio_lines=$(grep -rhi 'pio' crates/theta-postflop/src --include='*.rs' 2>/dev/null | wc -l | tr -d ' ')
-say "  (info, phase 3: theta-postflop mentions Pio in $pio_files files, $pio_lines lines; theta-upi reads engine internals)"
+pio_code=$(grep -rhi 'pio' crates/theta-postflop/src --include='*.rs' 2>/dev/null | grep -cv '^ *//')
+say "  (info: theta-postflop mentions Pio in $pio_files files, $pio_lines lines, $pio_code outside comments)"
+# Refactor phase 3: the engine's node types hold no Pio fields (they are theta-pio's, beside the tree).
+pio_fields=$(awk '/^pub (struct|enum) (ActionNode|ChanceNode|Node) /{on=1} on && /^}/{on=0} on' crates/theta-postflop/src/tree.rs 2>/dev/null |
+  grep -cE '^\s*(pub(\([a-z]+\))? )?(pio|marked|dead_branch|v4|v4_large|combo_lock)\s*:')
+if [ "$pio_fields" -gt 0 ]; then
+  echo "  [ ] theta-postflop's node types hold $pio_fields Pio fields (theta-pio keeps Pio state beside the tree)" >> "$TMPL"
+  N_DEPS=$((N_DEPS + 1))
+  tail -1 "$TMPL" >> "$REPORT"
+fi
 say "  count: $N_DEPS"
 say ""
 

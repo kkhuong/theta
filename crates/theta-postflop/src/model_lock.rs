@@ -60,8 +60,8 @@ impl Game {
         fn go(n: &mut Node, player: usize, path: String, keep: &dyn Fn(&str) -> bool, count: &mut usize) {
             match n {
                 Node::Action(a) => {
-                    if a.player == player && a.lock.is_some() && !keep(&path) {
-                        a.lock = None;
+                    if a.player == player && a.strategy_lock().is_some() && !keep(&path) {
+                        a.set_strategy_lock(None);
                         *count += 1;
                     }
                     let inv = a.invested;
@@ -131,12 +131,12 @@ fn walk(
                     if a.packed.is_none() && a.strat_sum.len() == st.len() {
                         a.strat_sum.copy_from_slice(&st);
                     }
-                    a.lock = Some(Box::new(NodeLock { strategy: st, mask: vec![true; nh] }));
+                    a.set_strategy_lock(Some(NodeLock { strategy: st, mask: vec![true; nh] }));
                     locked.push(path.clone());
                 }
             }
             // The strategy that leads on: the lock where there is one.
-            let play: Vec<f32> = match &a.lock {
+            let play: Vec<f32> = match a.strategy_lock() {
                 Some(l) if a.player == player => l.strategy.clone(),
                 _ => avg,
             };

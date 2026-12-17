@@ -17,8 +17,8 @@
 //! - every node before the river splits its children across rayon threads into disjoint rows
 //!   and sums them in order, so a result does not depend on the thread count.
 //!
-//! The Pio walks (`v4_walk`, `v4l_walk`, `pio_cfr_walk`, `original_pio_walk`) and the EV / MES
-//! readers keep the f64 helpers; nothing here changes their output.
+//! The f64 reference walk, the EV / MES readers and theta-pio's Pio walks keep the f64 helpers
+//! (`solver.rs`); nothing here changes their output.
 
 use std::cell::RefCell;
 use std::ops::{Deref, DerefMut};
@@ -304,7 +304,7 @@ fn action_down(g: &Tables, a: &crate::tree::ActionNode, trav: usize, reach_t: &[
     });
     regret_match_into(unpacked.as_deref().unwrap_or(&a.regrets[..]), n, &mut strat);
     // Locked hands play their locked rows.
-    if let Some(l) = a.lock.as_deref() {
+    if let Some(l) = a.strategy_lock() {
         for (srow, lrow) in strat.chunks_exact_mut(n).zip(l.strategy.chunks_exact(n)) {
             for ((s, &x), &m) in srow.iter_mut().zip(lrow).zip(&l.mask) {
                 if m {
@@ -339,7 +339,7 @@ fn action_up(g: &Tables, a: &mut crate::tree::ActionNode, trav: usize, reach_o: 
         // Incentives (Pio's `set_incentives_node`; theta's least-exploitable frequency fit):
         // each action's value gains incentive x the hand's matchup, before the regret
         // update. The readers (EVs, best responses) never see them.
-        if let Some(inc) = a.pio.as_ref().and_then(|p| p.incentives.as_deref()).filter(|v| v.len() == n_act && v.iter().any(|&x| x != 0.0)) {
+        if let Some(inc) = a.incentives().filter(|v| v.len() == n_act && v.iter().any(|&x| x != 0.0)) {
             let mut m = Buf::new(n);
             fold_terminal(g, trav, reach_o, 1.0, pay.board, &mut m);
             for (row, &b) in cfv.chunks_exact_mut(n).zip(inc) {
@@ -367,14 +367,9 @@ fn action_up(g: &Tables, a: &mut crate::tree::ActionNode, trav: usize, reach_o: 
                 Some(b) => b,
                 None => &mut a.regrets,
             };
-            // Hands that do not learn: a `lock_strategy` mask, else the Pio-style
-            // `combo_lock` bytes (theta-upi's `combo_lock_node`: a nonzero byte freezes
-            // the combo, which keeps playing its regret match).
-            let combo_mask = match (&a.lock, a.pio.as_ref().and_then(|p| p.combo_lock.as_ref())) {
-                (None, Some(cl)) => Some(combo_lock_mask(&a.board, &g.hands[p], cl)),
-                _ => None,
-            };
-            let mask = a.lock.as_deref().map(|l| &l.mask[..]).or(combo_mask.as_deref());
+            // Hands that do not learn: a `lock_strategy` mask, else the frozen hands
+            // (theta-pio's `combo_lock_node`: a frozen hand keeps playing its regret match).
+            let mask = crate::tree::learn_mask(&a.extra);
             for (rrow, crow) in regrets.chunks_exact_mut(n).zip(cfv.chunks_exact(n)) {
                 match mask {
                     None => {
@@ -530,7 +525,7 @@ pub(super) fn br_walk(g: &Tables, node: &Node, trav: usize, reach_o: &[f32], pay
                         }
                     }
                     // A best response cannot deviate where the strategy is locked.
-                    if let Some(l) = a.lock.as_deref() {
+                    if let Some(l) = a.strategy_lock() {
                         for h in 0..n {
                             if l.mask[h] {
                                 out[h] = (0..a.children.len()).map(|i| cfv[i * nt + h] * l.strategy[i * n + h]).sum();
@@ -591,23 +586,6 @@ pub(super) fn fold_call_rows(g: &Tables, children: &[Node], (f, s): (usize, usiz
         (&mut hi[..nt], &mut lo[s * nt..(s + 1) * nt])
     };
     showdown_into(g, table, trav, reach_o, cw, cl, cm, srow, Some((u, frow)));
-}
-
-/// Hands frozen by a Pio-style `combo_lock` (1326 bytes in combo order; on the river in
-/// strength order, as `eval::river_lock_scatter` stores them).
-fn combo_lock_mask(board: &[Card], hands: &[(Card, Card)], bytes: &[u8]) -> Vec<bool> {
-    let pos = (board.len() == 5).then(|| crate::eval::river_strength_pos(board));
-    hands
-        .iter()
-        .map(|&(a, b)| {
-            let i = crate::cards::combo_index(a, b);
-            let k = match &pos {
-                Some(pos) => pos[i] as usize,
-                None => i,
-            };
-            bytes.get(k).is_some_and(|&x| x != 0)
-        })
-        .collect()
 }
 
 /// `average_into` of a node's strategy sums, f32 or 16-bit.
@@ -765,7 +743,7 @@ pub(super) fn expand(g: &Tables, src: &mut Node, dst: &mut Node) {
                 }
                 _ => d.packed = s.packed.take(),
             }
-            d.lock = s.lock.take();
+            d.set_strategy_lock(s.take_strategy_lock());
             s.children.par_iter_mut().zip(d.children.par_iter_mut()).for_each(|(sc, dc)| expand(g, sc, dc));
         }
         (Node::Chance(s), Node::Chance(d)) => {
@@ -1504,29 +1482,28 @@ mod tests {
         let run = |threads: usize| {
             let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap();
             pool.install(|| {
-                let (mut a, mut b) = (turn_game(), turn_game());
+                // (The Pio walks' twin of this test is theta-pio's `walk::tests`.)
+                let mut a = turn_game();
                 for _ in 0..4 {
                     a.iterate();
-                    b.iterate_v4_small();
                 }
-                let (Node::Action(x), Node::Action(y)) = (&a.root, &b.root) else { panic!() };
+                let Node::Action(x) = &a.root else { panic!() };
                 let bits = |v: &[f32]| v.iter().map(|f| f.to_bits()).collect::<Vec<_>>();
-                (bits(&x.regrets), bits(&x.strat_sum), bits(&y.strat_sum), a.exploitability().0.to_bits(), b.ev()[0].to_bits())
+                (bits(&x.regrets), bits(&x.strat_sum), a.exploitability().0.to_bits())
             })
         };
         assert!(run(1) == run(4));
     }
 
     #[test]
-    fn pio_combo_lock_freezes_only_those_combos() {
+    fn frozen_hands_do_not_learn() {
         let mut g = turn_game();
         let (n, first) = {
             let Node::Action(a) = &mut g.root else { panic!() };
             let n = g.t.hands[0].len();
-            let (c1, c2) = g.t.hands[0][0];
-            let mut bytes = vec![0u8; crate::cards::NUM_COMBOS];
-            bytes[crate::cards::combo_index(c1, c2)] = 1;
-            a.pio.get_or_insert_with(Default::default).combo_lock = Some(bytes);
+            let mut frozen = vec![false; n];
+            frozen[0] = true;
+            a.set_frozen(Some(frozen));
             (n, 0)
         };
         for _ in 0..5 {
@@ -1642,8 +1619,7 @@ mod tests {
             assert!(worst < if compressed { 2e-2 } else { 2e-3 }, "{board}: strategies differ by {worst}");
             let (xf, xi) = (full.exploitability().0, iso.exploitability().0);
             assert!((xf - xi).abs() < tol, "{board} expanded: {xf} vs {xi}");
-            // The Pio walks run on the expanded tree.
-            iso.iterate_v4_small();
+            // (theta-pio's `walk::tests` runs the Pio walks on an expanded isomorphic tree.)
         }
     }
 

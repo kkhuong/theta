@@ -8,7 +8,7 @@
 //! a reply format is the only contract.
 
 use std::panic::{catch_unwind, AssertUnwindSafe};
-use theta_upi::{Outcome, Session};
+use theta_pio::{Outcome, Session};
 
 pub(crate) const NUM_COMBOS: usize = 1326;
 
@@ -169,7 +169,7 @@ impl Engine {
 // `Session::with_game`: the fast DCFR kernel (`Game::iterate`), its exploitability, terminal
 // payoffs (ICM, bounties), strategy locks, live bet caps and the estimate before building.
 
-use theta_upi::theta_postflop::{self as tp, Game};
+use theta_pio::theta_postflop::{self as tp, Game};
 
 pub(crate) use tp::estimate::Estimate;
 pub(crate) use tp::payoff::{OutcomeValues, Terminal, TerminalKind};
@@ -513,7 +513,7 @@ impl Engine {
         let mask = self.session.ranges()[player].0.clone();
         self.game(|g| {
             let (planes, board) = Self::planes(g, path)?;
-            let (eq, w) = theta_upi::eq_node_rows(&planes[player], &planes[1 - player], &board, &mask);
+            let (eq, w) = theta_pio::eq_node_rows(&planes[player], &planes[1 - player], &board, &mask);
             Ok(vec![eq.iter().map(|&x| x as f64).collect(), w.iter().map(|&x| x as f64).collect()])
         })?
     }

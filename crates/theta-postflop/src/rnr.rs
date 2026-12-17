@@ -247,7 +247,7 @@ impl Game {
         if incentives.as_ref().is_some_and(|v| v.len() != a.actions.len()) {
             return Err(format!("{} incentives for {} actions", incentives.map_or(0, |v| v.len()), a.actions.len()));
         }
-        a.pio.get_or_insert_with(Default::default).incentives = incentives;
+        a.set_incentives_row(incentives);
         Ok(())
     }
 

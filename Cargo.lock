@@ -966,12 +966,12 @@ dependencies = [
  "serde_json",
  "sha2",
  "theta-library",
+ "theta-pio",
  "theta-postflop",
  "theta-preflop",
  "theta-runtime",
  "theta-save",
  "theta-script",
- "theta-upi",
  "zip",
 ]
 
@@ -1029,6 +1029,15 @@ dependencies = [
  "libm",
  "serde_json",
  "theta-runtime",
+]
+
+[[package]]
+name = "theta-pio"
+version = "0.1.0"
+dependencies = [
+ "mimalloc",
+ "rayon",
+ "theta-postflop",
 ]
 
 [[package]]
@@ -1113,15 +1122,6 @@ dependencies = [
  "aes-gcm",
  "getrandom",
  "serde_json",
-]
-
-[[package]]
-name = "theta-upi"
-version = "0.1.0"
-dependencies = [
- "mimalloc",
- "rayon",
- "theta-postflop",
 ]
 
 [[package]]

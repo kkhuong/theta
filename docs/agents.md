@@ -334,7 +334,7 @@ external contract (ARCHITECTURE.md, principle 5).
 |---|---|---|
 | every API operation (`theta ops`), fixture inputs -> normalised JSON and text | `cargo test --release -p theta-api --test golden_api` | `crates/theta-api/tests/golden/cases/*.json` -> `expected/*.json` |
 | the `theta` command: every subcommand's help, a solve, ops, models, tune, upi, call | `cargo test --release -p theta-cli --test golden_cli` | `crates/theta-cli/tests/golden/cases.json` -> `*.txt` |
-| UPI scripts under every algorithm, byte for byte | `cargo test --release -p theta-upi --test golden` | `crates/theta-upi/tests/golden/` |
+| UPI scripts under every algorithm, byte for byte | `cargo test --release -p theta-pio --test golden` | `crates/theta-pio/tests/golden/` |
 | file formats: `.cfr`, `.hrcz` / `.hrcv`, model files v1 and v2, HRC library files (`.theta` only round-trips) | `cargo test --release -p theta-api --test golden_formats` | `crates/theta-api/tests/golden/formats.json`, `files/` |
 | range texts (every range string of the fixtures, test inputs and range libraries through each range parser, HRC mode and fixed) and card-text edge cases (refactor phase 1) | `cargo test --release -p theta-api --test golden_ranges` | `crates/theta-api/tests/golden/ranges_inputs.json` -> `ranges_roundtrip.tsv`, `cards.tsv` |
 | the hand evaluator against every evaluator theta had before (sample; all 157 million 5-7-card hands with `scripts/eval-exhaustive.sh`) | `cargo test --release -p theta-cards --test eval_exhaustive` | frozen copies of the old evaluators in the test |
@@ -357,7 +357,7 @@ not depend on the machine.
 - **One case or area:** `GOLDEN_FILTER=postflop cargo test --release -p theta-api --test golden_api -- --nocapture`.
   A mismatch prints the first differing JSON path and writes the whole new output to the system's temporary
   folder.
-- **Re-record** with `GOLDEN_UPDATE=1` (same commands; theta-upi: `THETA_GOLDEN_RECORD=1`). Only for a
+- **Re-record** with `GOLDEN_UPDATE=1` (same commands; theta-pio's `golden`: `THETA_GOLDEN_RECORD=1`). Only for a
   deliberate change of what users or agents see (a new field, a fixed bug in an answer), with Kevin's OK,
   and say in the commit which goldens changed and why. Never re-record to make a refactor pass: a refactor
   phase must leave every golden identical.

@@ -196,6 +196,45 @@ mod tests {
         assert!(e.bytes_compressed < e.bytes_uncompressed && e.seconds > 0.0 && e.iterations == 120);
     }
 
+    /// A compressed (16-bit) build puts each decision's `Packed` body in the node arena right after
+    /// the decision's own body: the count's `meta_bytes` covers it and the metadata is one chunk.
+    #[test]
+    fn compressed_count_matches_the_built_tree() {
+        let mut cfg = TreeConfig { board: parse_board("Kh 7d 2c 5s").unwrap(), pot: 100.0, eff_stack: 300.0, cap: 3, ..Default::default() };
+        for p in 0..2 {
+            for st in 0..3 {
+                cfg.sizes[p][st] = StreetSizes { bet: vec![50.0, 100.0], raise: vec![100.0], donk: None, allin: true };
+            }
+        }
+        let r = Range::parse("22+,AK,AQ,KQ,JT,98s").unwrap();
+        let g = crate::Game::new_compressed(cfg.clone(), [&r, &r]).unwrap();
+        let count = Builder::new(&cfg, &g.t.hands).compressed(true).count();
+        let mut c = TreeCount::default();
+        walk(&g.root, &mut c);
+        let mut packed = 0u64;
+        fn bodies(n: &Node, packed: &mut u64, entries: &mut u64, chunk: usize) {
+            match n {
+                Node::Action(a) => {
+                    let pk = a.packed.as_ref().expect("a compressed build");
+                    assert_eq!(pk.placement().map(|p| p.0), Some(chunk), "the body is in the tree's one chunk");
+                    *packed += std::mem::size_of::<crate::tree::Packed>() as u64;
+                    *entries += pk.regrets.len() as u64;
+                    a.children.iter().for_each(|x| bodies(x, packed, entries, chunk));
+                }
+                Node::Chance(ch) => ch.children.iter().for_each(|x| bodies(x, packed, entries, chunk)),
+                _ => {}
+            }
+        }
+        let Node::Action(root) = &g.root else { panic!("root") };
+        let chunk = root.packed.as_ref().unwrap().placement().unwrap().0;
+        // A packed decision's regrets are its 16-bit row (`regrets` is empty).
+        let mut entries = 0u64;
+        bodies(&g.root, &mut packed, &mut entries, chunk);
+        c.meta_bytes += packed;
+        c.entries += entries;
+        assert_eq!(count, c);
+    }
+
     #[test]
     fn isomorphic_count_matches_the_built_tree() {
         for board in ["Ks 7s 2s", "Ks 7s 2h", "Kh 7d 2c", "Ks 7s 2h 5d"] {
