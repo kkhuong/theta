@@ -821,8 +821,8 @@ those systems (or CI).
 
 Start `theta-server` and open http://127.0.0.1:8787/: it opens the **theta app** (`/app/`), theta's one GUI. The
 top bar has the pages (Preflop `P`, Postflop `F`, Ranges `R`, Play `G`, My hands `M`, Models `O`, Tools `K`,
-Files `D`, Import `I`), the shortcut list (`?`), the ⋯ menu (Settings `⌘/Ctrl+,`, Help, Check for updates, About)
-and the theme (system, light, dark: `T`). Everything runs in the server on your machine; files are read and
+Files `D`, Import `I`), the shortcut list (`?`) and the ⋯ menu (Settings `⌘/Ctrl+,`, Help, Check for updates,
+About). The app has one light theme. Every range grid fits the window: no scroll to see or edit a range. Everything runs in the server on your machine; files are read and
 written in its folder (`--root`). (The older interfaces, Classic, Studio, Lab and the first postflop page, were
 merged into the app on 2026-12-16; their addresses, `/?classic`, `/studio/`, `/lab/`, `/postflop/`, open the
 matching page of the app.)
@@ -1009,11 +1009,12 @@ on to see how the other player adapted.
   (never in the small grids).
 - **CSV** above the combo table downloads the combos shown (hand, weight, equity, EV, each action).
 
-**Ranges** (`R`), the range editor. Drag over the grid to paint at the brush weight (100/75/50/25 %, `1`–`4`, or a
+**Ranges** (`R`), the range editor: the grid, sized to fit the window, and beside it the brush and the tools in
+tabs (Select, Text, Combos, Saved, Compare, and EVs when the editor was given EVs). Drag over the grid to paint at the brush weight (100/75/50/25 %, `1`–`4`, or a
 custom %), `E` the eraser, `B` the brush; clicking a hand that already has the brush weight removes it.
 Right-click (or Alt-click) a hand to set its suit combos one by one; suit filters (only ♠, no ♥, ♦♦ suited) work
 on that hand or the whole range. Select by rule (pairs, suited, offsuit, broadways, suited connectors, connectors,
-suited gappers, Ax, invert) or the top X% (live % and combos). The text box follows the grid and the grid follows
+suited gappers, Ax, invert) or the top X% (live % and combos). The text box (Text tab) follows the grid and the grid follows
 the text (HRC "22+, A2s+, KTo:0.5", Pio "AA,AKs:0.5,AsKd", GTO Wizard text or a 1326-number array). Import from a
 GTO Wizard saved tree (file in the theta folder, line, player) or from a solved node; copy as HRC, Pio or GTO
 Wizard text; save to and load from `theta-ranges.json` (folders with "/", search); undo/redo (`⌘/Ctrl+Z`,

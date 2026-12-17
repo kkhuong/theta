@@ -27,6 +27,7 @@ import { decorate } from './actions.js';
 import { CLASS_NAMES, CLASS_INDEX, cellClass, cellOf, combosIn, combosOf, canonCombo, rangeText, rangeCombos, classMeans } from './range.js';
 import { h, clear, fmt, icon, ICONS, copyText, dialog, toast, store } from './ui.js';
 import { run } from './api.js';
+import { fitGrid } from './fit.js';
 
 const RANGE_ACTION = decorate([{ kind: 'call', label: 'In range' }])[0];
 
@@ -205,11 +206,22 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
   // ---------- drawing ----------
   const ro = new ResizeObserver(() => resize());
   ro.observe(wrap);
-  // Colours come from the theme's tokens: redraw when it changes (and forget a viewer that left the page).
-  const onTheme = () => { if (!el.isConnected && size) { window.removeEventListener('themechange', onTheme); ro.disconnect(); return; } draw(); };
-  window.addEventListener('themechange', onTheme);
+  // The grid never runs past the window's bottom edge (fit.js). Where the viewer is wide enough for a grid of that
+  // size and the legend beside it, the legend goes to the right of the grid instead of under it.
+  let fitSide = 0;
+  const LEGEND_W = 300;
+  function placeLegend() {
+    if (compact || !fitSide) return;
+    const side = Math.min(640, fitSide);
+    const wide = el.clientWidth - side >= LEGEND_W + 16;
+    el.classList.toggle('rv-wide', wide);
+    el.style.setProperty('--rv-side', `${side}px`);
+  }
+  fitGrid(wrap, { onFit: (side) => { fitSide = side; placeLegend(); } });
+  new ResizeObserver(() => placeLegend()).observe(el);
 
   function resize() {
+    fitGrid(wrap); // back on the page: measure again
     const w = Math.floor(wrap.clientWidth);
     if (!w || w === size) return;
     size = w;

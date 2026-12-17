@@ -215,7 +215,7 @@ Its modules (plain ES modules, no build step, nothing from the network):
 |---|---|
 | `main.js` | shell (top bar, ⋯ menu, update line, restart note), router, global keys, leave and desktop-close guards |
 | `ui.js`, `menu.js`, `settings.js`, `api.js` | DOM helpers, formats, dialog, jobs; popup menus; the settings (this browser); the HTTP API (operations, jobs, live sessions, files, update) |
-| `range.js`, `actions.js`, `rangeviewer.js`, `sidebyside.js`, `trainer.js` | hand classes and combos; the fixed action colours; the grid component (modes, EV heat, combos, copy); side by side; the quiz |
+| `range.js`, `actions.js`, `rangeviewer.js`, `fit.js`, `sidebyside.js`, `trainer.js` | hand classes and combos; the fixed action colours; the grid component (modes, EV heat, combos, copy); every grid's size fitted to the window's height; side by side; the quiz |
 | `preflop.js`, `spotform.js`, `spot.js`, `cash.js`, `treeform.js`, `mttstacks.js`, `structpick.js` | the Preflop page; its spot form; the nash arguments of a tournament / cash spot; the betting tree; MTT stacks; structures in the form |
 | `solve.js`, `hand.js`, `handdata.js`, `nodecmds.js`, `pftree.js`, `boardview.js` | preflop solving on live sessions (run options, continue, locks, compare with chip EV); the hand model; actions and ranges of a view; node commands and the node menu; the decision tree view; postflop decisions of a full tree on a board |
 | `handtools.js`, `handkit.js`, `exports.js`, `plots.js`, `linechart.js`, `gridpng.js`, `samplers.js`, `postflopcalc.js`, `branches.js` | the Hand ▾ menu: saves, exports, plots, line EV sampling and bunching, postflop calculations, branches |
@@ -244,7 +244,8 @@ ranges, preflop push/fold and Monte Carlo with every node command and run option
 reports, My hands, Play, Models, Tools, the range editor and its library, structures, the spot form and betting tree,
 MTT stacks, the Hand menu's exports, plots, samplers, postflop calculations and branches, Files, Import, tracker
 import, settings, help and update); each counts its checks and fails on any runtime error. `node run.mjs` there,
-with the server started as its README says. Seen on screen: [GUI.md](../GUI.md), "Testing".
+with the server started as its README says. `node layout.mjs` there checks the layout in headless Chrome (every range
+grid fits the window at 1280x720 to 1920x1080, one light theme): `results/ui_light_ranges_2026-12-16/`. Seen on screen: [GUI.md](../GUI.md), "Testing".
 
 
 MCP: one tool per operation; a call returns the operation's JSON as text and as

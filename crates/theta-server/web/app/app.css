@@ -1,6 +1,6 @@
 /* theta app: the design system and every layout of the app (web/app/).
  *
- * Tokens first (colour, type, spacing, radius), light and dark; then base elements, controls,
+ * Tokens first (colour, type, spacing, radius; one light theme, no dark one); then base elements, controls,
  * the shell, the study layout, the range viewer and editor, the pages. No shadows except on
  * floating things (menus, dialogs, toasts); hairline borders carry the structure.
  * Action colours are fixed (js/actions.js) and not themed. */
@@ -23,7 +23,7 @@
   --r-l: 6px;
   --bar-h: 44px;
 
-  /* light */
+  /* colours: the one theme, light */
   --bg: #f6f6f4;
   --surface: #ffffff;
   --surface-2: #f0f0ed;
@@ -47,63 +47,7 @@
   --suit-d: #2a62c9;
   --suit-c: #2b8a4b;
   --shadow: 0 6px 24px rgba(20, 22, 26, 0.14), 0 1px 3px rgba(20, 22, 26, 0.08);
-  color-scheme: light;
-}
-
-:root[data-theme="dark"] {
-  --bg: #111214;
-  --surface: #17181b;
-  --surface-2: #1d1e22;
-  --surface-3: #26282c;
-  --line: #2a2c31;
-  --line-strong: #3b3e45;
-  --text: #e7e7e4;
-  --text-2: #a4a7ad;
-  --text-3: #71747b;
-  --accent: #7aa2f7;
-  --accent-ink: #0f1115;
-  --accent-weak: rgba(122, 162, 247, 0.13);
-  --danger: #f08a65;
-  --ok: #6cc28f;
-  --warn: #e0b54f;
-  --rv-empty: #23252a;
-  --rv-gap: #111214;
-  --range: #6f97d6;
-  --suit-s: #e7e7e4;
-  --suit-h: #f07a70;
-  --suit-d: #79a6f2;
-  --suit-c: #6cc28f;
-  --shadow: 0 8px 28px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.4);
-  color-scheme: dark;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #111214;
-    --surface: #17181b;
-    --surface-2: #1d1e22;
-    --surface-3: #26282c;
-    --line: #2a2c31;
-    --line-strong: #3b3e45;
-    --text: #e7e7e4;
-    --text-2: #a4a7ad;
-    --text-3: #71747b;
-    --accent: #7aa2f7;
-    --accent-ink: #0f1115;
-    --accent-weak: rgba(122, 162, 247, 0.13);
-    --danger: #f08a65;
-    --ok: #6cc28f;
-    --warn: #e0b54f;
-    --rv-empty: #23252a;
-    --rv-gap: #111214;
-    --range: #6f97d6;
-    --suit-s: #e7e7e4;
-    --suit-h: #f07a70;
-    --suit-d: #79a6f2;
-    --suit-c: #6cc28f;
-    --shadow: 0 8px 28px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.4);
-    color-scheme: dark;
-  }
+  color-scheme: only light;
 }
 
 /* ---------- base ---------- */
@@ -236,6 +180,8 @@ input[type="range"] { accent-color: var(--accent); }
 .dlg::backdrop { background: rgba(10, 12, 16, 0.35); }
 .dlg header { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px 10px 16px; border-bottom: 1px solid var(--line); }
 .dlg-body { padding: 14px 16px; display: flex; flex-direction: column; gap: var(--s2); max-height: 70vh; overflow: auto; }
+/* A dialog whose body may take the window's height (the range editor: header and footer stay in view). */
+.dlg-tall .dlg-body { max-height: calc(100vh - 150px); }
 .dlg footer { display: flex; justify-content: flex-end; gap: var(--s2); padding: 10px 16px; border-top: 1px solid var(--line); }
 .toasts { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px; z-index: 60; align-items: center; }
 .toast { background: var(--text); color: var(--bg); padding: 7px 12px; border-radius: var(--r); font-size: var(--fs-s); box-shadow: var(--shadow); transition: opacity 0.3s; max-width: 560px; }
@@ -307,7 +253,13 @@ input[type="range"] { accent-color: var(--accent); }
 .rv-stats { color: var(--text-2); font-size: var(--fs-s); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rv-tools { display: flex; gap: 4px; align-items: center; }
 .rv-tools select { height: 24px; min-height: 24px; padding: 0 4px; font-size: var(--fs-s); }
-.rv-gridwrap { width: 100%; max-width: 640px; aspect-ratio: 1; }
+/* The grid's side: the width it is given, at most 640 px, and never past the window's bottom edge (--rv-fit, set by
+   js/fit.js from the height left under the grid). Where a grid of that side leaves room, the legend sits beside it. */
+.rv-gridwrap { width: 100%; max-width: min(640px, var(--rv-fit, 640px)); aspect-ratio: 1; }
+.rv.rv-wide { display: grid; grid-template-columns: var(--rv-side) minmax(0, 1fr); column-gap: var(--s4); row-gap: var(--s2); align-items: start; }
+.rv.rv-wide > .rv-head { grid-column: 1 / -1; }
+.rv.rv-wide > .rv-gridwrap { grid-column: 1; }
+.rv.rv-wide > .rv-legend { grid-column: 2; grid-row: 2; max-width: 420px; }
 .rv-canvas { display: block; width: 100%; border-radius: var(--r); cursor: crosshair; touch-action: none; }
 .rv-legend { display: flex; flex-direction: column; max-width: 640px; }
 .rv-act { display: grid; grid-template-columns: 14px minmax(0, 1fr) 56px 64px 72px; align-items: center; gap: 6px; padding: 4px 6px; border: 0; background: transparent; border-radius: 3px; text-align: left; cursor: pointer; position: relative; border-bottom: 1px solid var(--line); }
@@ -321,7 +273,7 @@ input[type="range"] { accent-color: var(--accent); }
 .rv-act-bar { position: absolute; left: 0; bottom: -1px; height: 2px; width: var(--w); background: var(--c); }
 .rv-act-head .rv-act-bar { display: none; }
 .rv-compact .rv-act { grid-template-columns: 12px minmax(0, 1fr) 48px; padding: 2px 4px; font-size: var(--fs-s); }
-.rv-compact .rv-gridwrap { max-width: 300px; }
+.rv-compact .rv-gridwrap { max-width: min(300px, var(--rv-fit, 300px)); }
 .rv-compact .rv-legend { max-width: 300px; }
 
 .rv-detail { display: flex; flex-direction: column; gap: var(--s2); }
@@ -410,8 +362,15 @@ input[type="range"] { accent-color: var(--accent); }
 .rin-text { font-family: var(--mono); font-size: var(--fs-xs); color: var(--text-2); max-height: 48px; overflow: hidden; overflow-wrap: anywhere; line-height: 1.35; }
 .rin-btns { display: flex; gap: 4px; flex-wrap: wrap; }
 
-/* range editor */
-.re { display: grid; grid-template-columns: minmax(320px, 600px) minmax(280px, 1fr); gap: var(--s5); align-items: start; }
+/* range editor: the grid (its side fits the window, --re-side from js/fit.js) and beside it the brush and the tools'
+   tabs (Select, Text, Combos, Saved, Compare, EVs), so nothing that edits the range sits under the grid. */
+.re { display: grid; grid-template-columns: min(600px, var(--re-side, 600px)) minmax(300px, 1fr); gap: var(--s5); align-items: start; }
+.re .rv-gridwrap { max-width: min(600px, var(--rv-fit, 600px)); }
+.re-tools .re-tabs { align-self: flex-start; flex-wrap: wrap; }
+.re-tools .re-brush { padding-bottom: var(--s2); }
+.re-tools .re-panel { border-bottom: 0; }
+.re-tools .re-panel > .seg { align-self: flex-start; }
+.re-tools textarea { width: 100%; }
 .re-grid canvas { cursor: cell; }
 .re-tools { display: flex; flex-direction: column; gap: var(--s3); }
 .brush { display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
@@ -478,8 +437,6 @@ input[type="range"] { accent-color: var(--accent); }
 
 /* Player colours of study charts (OOP blue, IP orange): validated for colour-blind separation. */
 :root { --p-oop: #2459c9; --p-ip: #c26a12; }
-:root[data-theme="dark"] { --p-oop: #5b8ae6; --p-ip: #c97f2e; }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --p-oop: #5b8ae6; --p-ip: #c97f2e; } }
 .sw.st-oop, .st-vsbar .st-oop { background: var(--p-oop); }
 .sw.st-ip, .st-vsbar .st-ip { background: var(--p-ip); }
 .st { margin-top: var(--s3); }
@@ -788,22 +745,11 @@ input[type="range"] { accent-color: var(--accent); }
    The hand tools' dialogs (handtools.js and the modules it loads). Chart series use a
    categorical scale of their own (never the action colours): the first two are the study
    charts' player colours (OOP blue, IP orange), then teal, purple, gold, magenta, green, grey;
-   checked for colour-blind separation against each other and the surface in both themes. */
+   checked for colour-blind separation against each other and the surface. */
 :root {
   --ht-0: #2459c9; --ht-1: #c26a12; --ht-2: #2f8f83; --ht-3: #7b68b5;
   --ht-4: #a8861f; --ht-5: #b0477a; --ht-6: #4f7f2a; --ht-7: #6b6f76;
 }
-:root[data-theme="dark"] {
-  --ht-0: #5b8ae6; --ht-1: #c97f2e; --ht-2: #44b0a2; --ht-3: #9d8de0;
-  --ht-4: #d1b04a; --ht-5: #d873a3; --ht-6: #7fb055; --ht-7: #9a9ea6;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --ht-0: #5b8ae6; --ht-1: #c97f2e; --ht-2: #44b0a2; --ht-3: #9d8de0;
-    --ht-4: #d1b04a; --ht-5: #d873a3; --ht-6: #7fb055; --ht-7: #9a9ea6;
-  }
-}
-
 /* results, outputs, boards */
 .ht-out { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; margin-top: var(--s2); }
 .ht-out input { flex: 1; min-width: 200px; }
@@ -951,23 +897,6 @@ input[aria-invalid="true"] { border-color: var(--danger); }
   --heat-pos: #c26a12;     /* orange: above zero */
   --heat-neg: #2459c9;     /* blue: below zero */
 }
-:root[data-theme="dark"] {
-  --heat-lo: #1d1e22;
-  --heat-hi: #4fb3bd;
-  --heat-ink-hi: #0f1115;
-  --heat-pos: #d9893f;
-  --heat-neg: #6f97e6;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --heat-lo: #1d1e22;
-    --heat-hi: #4fb3bd;
-    --heat-ink-hi: #0f1115;
-    --heat-pos: #d9893f;
-    --heat-neg: #6f97e6;
-  }
-}
-
 /* ---------- page ---------- */
 .tl-page { max-width: 1280px; }
 .tl-top { justify-content: space-between; align-items: center; margin-bottom: var(--s4); gap: var(--s3); }

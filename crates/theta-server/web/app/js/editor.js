@@ -21,9 +21,10 @@ import {
   CLASS_NAMES, RANKS, cellClass, cellOf, combosIn, combosOf, comboIndexes, classMeans, expandClasses, comboRangeText, kindOf,
 } from './range.js';
 import { parseRangeFull, cardsText } from './rangeviewer.js';
-import { h, clear, fmt, icon, ICONS, copyText, dialog, toast, store, segmented, bus, handoff, button, field } from './ui.js';
+import { h, clear, fmt, icon, ICONS, copyText, dialog, toast, store, segmented, handoff, button, field } from './ui.js';
 import { libraryManager, libraryFile, rangeWarnings } from './libmanager.js';
 import { heatLegend } from './heat.js';
+import { fitGrid } from './fit.js';
 
 const cssVar = (el, n) => getComputedStyle(el).getPropertyValue(n).trim();
 const SUIT_NAMES = { s: '♠', h: '♥', d: '♦', c: '♣' };
@@ -343,6 +344,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
       const p = await parseRangeFull(textValue);
       compare = p.combos || expandClasses(p.classes);
       compare.label = label;
+      showTab('compare');
       drawCompareInfo();
       draw();
     } catch (e) { toast(e.message, 'error'); }
@@ -416,20 +418,41 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
     evLegend, h('p', { class: 'small faint' }, 'Top % fills by the hands\' EVs here, best first.')) : null;
   drawEvLegend();
 
-  const tools = h('div', { class: 're-tools' },
-    h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Brush', h('span', { class: 'faint' }, 'B / E, 1–4')), h('div', { class: 'brush' }, modeSeg, brushSeg, custom), h('p', { class: 'small muted' }, 'Click or drag over hands; shift-click also paints every better hand of its kind (higher pairs, higher kickers). Painting a hand that has the brush weight already removes it.')),
-    evSec,
-    h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Select by rule'), rules,
+  // Beside the grid: the brush always, the rest in tabs, so the grid and what edits it fit the window (Kevin,
+  // 2026-12-16: never scroll to see or edit a range). The tab is remembered in this browser.
+  const brushSec = h('div', { class: 'sec re-brush' }, h('div', { class: 'sec-t' }, 'Brush', h('span', { class: 'faint' }, 'B / E, 1–4')), h('div', { class: 'brush' }, modeSeg, brushSeg, custom), h('p', { class: 'small muted' }, 'Click or drag over hands; shift-click also paints every better hand of its kind (higher pairs, higher kickers). Painting a hand that has the brush weight already removes it.'));
+  const panels = {
+    select: h('div', { class: 'sec re-panel' }, h('div', { class: 'sec-t' }, 'Select by rule'), rules,
       fillSeg,
       h('div', { class: 'row', style: { alignItems: 'center' } }, h('span', { class: 'small muted' }, 'Top'), topSlider, topLabel),
       h('div', { class: 're-fill' }, h('span', { class: 'small muted' }, 'Exactly'), topField, h('span', { class: 'small faint' }, `% (Enter) · ranked by ${ranking ? 'EV' : 'HRC\'s order'}`))),
-    comboPanel,
-    h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Import and copy'), importRow, copyRow),
-    h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Saved ranges', h('span', { class: 'faint' }, '⌘/Ctrl+B'), h('span', { class: 'rin-btns' }, h('button', { type: 'button', class: 'btn sm', onclick: saveAs }, 'Save as…'), h('button', { type: 'button', class: 'btn sm', onclick: manageLib, title: 'Categories, rename, delete, move, import and export, another library file' }, 'Manage…'))), libSearch, libList, libWhere),
-    h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Compare'), compareInfo, compareRow, equityEl));
+    text: h('div', { class: 'sec re-panel' },
+      h('div', { class: 'row', style: { justifyContent: 'space-between', alignItems: 'center' } }, h('span', { class: 'sec-t' }, 'As text'), fmtSeg), ta, warn.el, taStatus,
+      h('div', { class: 'sec-t' }, 'Import and copy'), importRow, copyRow),
+    combos: comboPanel,
+    saved: h('div', { class: 'sec re-panel' }, h('div', { class: 'sec-t' }, 'Saved ranges', h('span', { class: 'faint' }, '⌘/Ctrl+B'), h('span', { class: 'rin-btns' }, h('button', { type: 'button', class: 'btn sm', onclick: saveAs }, 'Save as…'), h('button', { type: 'button', class: 'btn sm', onclick: manageLib, title: 'Categories, rename, delete, move, import and export, another library file' }, 'Manage…'))), libSearch, libList, libWhere),
+    compare: h('div', { class: 'sec re-panel' }, h('div', { class: 'sec-t' }, 'Compare'), compareInfo, compareRow, equityEl),
+    ...(evSec ? { ev: evSec } : {}),
+  };
+  comboPanel.classList.add('re-panel');
+  evSec?.classList.add('re-panel');
+  const TABS = [['select', 'Select'], ['text', 'Text'], ['combos', 'Combos'], ['saved', 'Saved'], ['compare', 'Compare'], ...(evSec ? [['ev', 'EVs']] : [])];
+  let tab = store.get('re.tab', 'select');
+  if (!panels[tab]) tab = 'select';
+  const tabSeg = segmented(TABS, tab, (v) => showTab(v), { small: true, label: 'Editor tools' });
+  tabSeg.classList.add('re-tabs');
+  function showTab(v, focus = false) {
+    if (!panels[v]) return;
+    tab = v;
+    store.set('re.tab', v);
+    tabSeg.setValue(v);
+    for (const [k, el] of Object.entries(panels)) el.hidden = k !== v;
+    if (focus) tabSeg.querySelector(`[data-value="${v}"]`)?.scrollIntoView?.({ block: 'nearest' });
+  }
+  const tools = h('div', { class: 're-tools' }, brushSec, tabSeg, Object.values(panels));
+  showTab(tab);
 
-  const left = h('div', { class: 'rv' }, title, gridWrap,
-    h('div', { class: 'row', style: { justifyContent: 'space-between', alignItems: 'center' } }, h('span', { class: 'fld-l' }, 'As text'), fmtSeg), ta, warn.el, taStatus);
+  const left = h('div', { class: 'rv' }, title, gridWrap);
   const el = h('div', { class: 're' }, left, tools);
 
   // ---------- model ----------
@@ -473,7 +496,9 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
 
   // ---------- drawing ----------
   let size = 0;
-  new ResizeObserver(() => { const s = Math.floor(gridWrap.clientWidth); if (s && s !== size) { size = s; draw(); } }).observe(gridWrap);
+  new ResizeObserver(() => { fitGrid(gridWrap); const s = Math.floor(gridWrap.clientWidth); if (s && s !== size) { size = s; draw(); } }).observe(gridWrap);
+  // The grid's side follows the window's height too (fit.js); its column takes the grid's width.
+  fitGrid(gridWrap, { onFit: (side) => el.style.setProperty('--re-side', `${side}px`) });
   let hover = null;
   function draw() {
     if (!size) return;
@@ -585,7 +610,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
   canvas.addEventListener('pointerdown', (e) => {
     const k = classAt(e);
     if (k == null) return;
-    if (e.button === 2 || e.altKey) { openClass = k; drawCombos(); draw(); return; }
+    if (e.button === 2 || e.altKey) { openClass = k; drawCombos(); showTab('combos'); draw(); return; }
     if (e.button !== 0) return;
     if (e.shiftKey) {
       // Shift+click: this hand and every better one of its kind, at the brush weight (or out).
@@ -631,7 +656,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
     else if (e.key === 'ArrowLeft') j = Math.max(0, j - 1);
     else if (e.key === 'ArrowRight') j = Math.min(12, j + 1);
     else if (e.key === ' ') { const m = classMeans(w)[k]; const t = erase ? 0 : Math.abs(m - brush) < 1e-9 ? 0 : brush; apply((v) => { const y = v.slice(); for (const ii of comboIndexes(k)) y[ii] = t; return y; }); e.preventDefault(); return; }
-    else if (e.key === 'Enter') { openClass = k; drawCombos(); draw(); e.preventDefault(); return; }
+    else if (e.key === 'Enter') { openClass = k; drawCombos(); showTab('combos'); draw(); e.preventDefault(); return; }
     else return;
     e.preventDefault();
     hover = cellClass(i, j);
@@ -642,7 +667,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
   function onKey(e) {
     const mod = e.metaKey || e.ctrlKey;
     if (e.target?.closest?.('.lm')) return false; // the library manager has its own keys
-    if (mod && !e.shiftKey && e.key.toLowerCase() === 'b') { libSearch.focus(); libSearch.select(); return true; }
+    if (mod && !e.shiftKey && e.key.toLowerCase() === 'b') { showTab('saved'); libSearch.focus(); libSearch.select(); return true; }
     if (mod && !e.shiftKey && e.key.toLowerCase() === 'e' && evs) { filterByEdge(); return true; }
     if (mod && e.key.toLowerCase() === 'z') { if (e.shiftKey) doRedo(); else doUndo(); return true; }
     if (mod && e.key.toLowerCase() === 'y') { doRedo(); return true; }
@@ -661,15 +686,13 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
   changed(false);
   undoBtn.disabled = true;
   redoBtn.disabled = true;
-  const off = bus.on('themechange', draw);
-  window.addEventListener('themechange', draw);
 
   return {
     el, onKey,
     get: () => w.slice(),
     classes: () => classMeans(w),
     set: (x) => apply(() => toCombos(x)),
-    dispose: () => { off(); window.removeEventListener('themechange', draw); },
+    dispose: () => {},
   };
 }
 
@@ -712,7 +735,9 @@ export async function openRangeEditor({ title = 'Edit range', initial = null, ev
   const ed = createRangeEditor({ initial, ev, unit });
   const keys = (e) => { if (ed.onKey(e)) e.preventDefault(); };
   document.addEventListener('keydown', keys, true);
-  const ok = await dialog({ title, body: ed.el, width: 1080, buttons: [['Cancel', null], ['Use this range', true, 'primary']] });
+  const shown = dialog({ title, body: ed.el, width: 1080, tall: true, buttons: [['Cancel', null], ['Use this range', true, 'primary']] });
+  ed.el.querySelector('canvas')?.focus({ preventScroll: true }); // the grid takes the keys (brush 1-4, B / E, arrows)
+  const ok = await shown;
   document.removeEventListener('keydown', keys, true);
   ed.dispose();
   return ok ? ed.get() : null;
