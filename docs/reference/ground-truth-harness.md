@@ -67,7 +67,7 @@ and turns back the clock of the convergence indicator so that it estimates when 
 sets; `--fuzz [count] [seed]` for random hands, `--files` for the saved ones) and, without HRC,
 the port's prediction of its own bytes with what it measures on the built tree, and `run_eta.sh`
 with `compare_eta.py [sequences] [steps] [seed]` the time-left estimate (`EtaHarness.java`;
-`--save FILE` keeps HRC's side, as in `crates/theta-preflop/tests/data/time_left.jsonl`).
+`--save FILE` keeps HRC's side, as in `crates/theta-hrc/tests/data/time_left.jsonl`).
 
 - Optional keys: `"skipSb"`, `"movingBu"`, `"anteType"` (0 antes, 1 BB ante posted first, 2 BB ante
   after the blind), `"straddleType"`, `"bounties"`, `"locks"` with `"lockAfter"`, `"tree"`,

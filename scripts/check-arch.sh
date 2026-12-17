@@ -53,7 +53,10 @@ rs_files() {
 #   theta-postflop  theta-postflop     1
 #   (theta-multiway became theta-postflop's 3-player mode `multiway` in phase 2)
 #   theta-pio       theta-pio          2      was theta-upi (renamed in phase 3; the program is still `theta-upi`)
-#   theta-save      theta-hrc          2      HRC's .hrcz save
+#   theta-save      theta-save         1      theta's own save of a Monte Carlo hand (the save model, .theta);
+#                                             beside the preflop engine, as theta-postflop's own save is in it
+#   theta-hrc       theta-hrc          2      HRC's .hrcz / .hrcv saves and settings, conversion to and from
+#                                             theta-save, HRC's data files, the port's side of the HRC comparisons
 #   theta-script    theta-hrc          2      HRC's tree-building scripts (HRC-exact behaviour)
 #   theta-history   theta-history      2      hand histories, tracker rows, the VAULT reader (phase 4)
 #   theta-library   theta-study        3      range library, structures, units, exports
@@ -73,7 +76,8 @@ map_crate() { # prints "target layer kind"
     theta-preflop) echo "theta-preflop 1 pre" ;;
     theta-postflop) echo "theta-postflop 1 post" ;;
     theta-pio) echo "theta-pio 2 compat" ;;
-    theta-save|theta-script) echo "theta-hrc 2 compat" ;;
+    theta-save) echo "theta-save 1 pre" ;;
+    theta-hrc|theta-script) echo "theta-hrc 2 compat" ;;
     theta-history) echo "theta-history 2 compat" ;;
     theta-library|theta-study) echo "theta-study 3 study" ;;
     theta-play) echo "theta-play 3 play" ;;

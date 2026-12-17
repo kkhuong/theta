@@ -12,7 +12,9 @@ or reproduce it exactly (HRC mode, which the comparisons with HRC use). HRC mode
 it at the start, before anything reads it; `--compat fixed` turns it off whatever the
 environment says). `GET /api/server` reports the mode as `"compat"`, Help > About shows it and
 `theta version` adds "(compatibility mode: hrc)". The bugs that HRC mode keeps are under "HRC bugs
-reproduced on purpose"; `cargo test` and `re/harness` run in HRC mode.
+reproduced on purpose"; `cargo test` and `re/harness` run in HRC mode. The engines and foundations read the mode
+through `theta_runtime::compat` (they may not depend on the compatibility crate theta-hrc); the places that check it
+are listed in `results/refactor_phase3_hrc_2026-12-16/hrc_mode_checks.md`.
 
 ## Bugs and gaps in the port
 
