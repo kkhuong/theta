@@ -771,6 +771,12 @@ same source as a range (`{"gtow": {...}}`, section 9):
     theta gtow-range --file tree.json --line R2-C --actor BB
     theta gtow-range --combos strategy.json                                     # 1326 numbers
 
+**Reference set and comparison** (2026-12-17): `fixtures/gtow/` holds GTO Wizard library solutions with per-hand
+strategy, EV, EQ and EQR (8-max MTT ChipEV preflop 20 / 40bb, heads-up push/fold, six 40bb BTN vs BB flops with their
+turn and river subtrees; README there: definitions, ante mapping, GTOW's trees). `node scripts/compare_gtow.js
+<fixture>... --theta <bin>` first diffs theta's tree against GTOW's on every saved node, then compares strategies, EV,
+EQ and EQR (in GTOW's definition); results in `results/gtow_reference_2026-12-17/`.
+
 ## 12. Saved hands, exports and analysis
 
 | Task | Operation (CLI) |
