@@ -1083,6 +1083,11 @@ counts container limits on Linux).
   tree 1.5x, 230 -> 154 MB); DE-ICM works out only the coefficients of paid places (1000 players at other tables
   2.8x); FGS's threshold solver reads flat arrays and reuses its memo per thread (depth 2-3 about 10%). Plain Rust,
   no platform-specific code; thread counts come from the tuned `threads.*` knobs.
+- **DE-ICM window (2026-12-16).** MTT ICM by DE-ICM integrates each table only as far as its smallest stack needs
+  (the rest is below 1e-19 of the prize pool) instead of the paper's window for stack ratios up to 1e9: the same
+  numbers to the last bit on everything measured, DE-ICM 2.1-2.3x faster, an MTT ICM Nash tree with 1000 players at
+  other tables 0.18 -> 0.12 s (`results/speed_fgs_icm_2026-12-16/README.md`, [reference/solver.md](reference/solver.md)).
+  `THETA_DEICM_WINDOW=paper` keeps the whole window, for comparisons.
 - CPU-tuned builds: `scripts/build-native.sh` (`.ps1` on Windows). Platform notes: [PLATFORMS.md](PLATFORMS.md).
 
 ### Auto-tuning: speed settings measured for this machine

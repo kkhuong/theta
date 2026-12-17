@@ -1,0 +1,21 @@
+# fixed_sums.rs (exp1_sum_order.patch), FIXED_SUMS_SCALE=10: 3000 / 2000 / 1000 iterations; old order (exact) vs new, fixed mode
+4 players chip EV push/fold: end equities 0.00e0, strategies 0.00e0, EVs 0.00e0 relative
+4 players chip EV open + flat: end equities 0.00e0, strategies 1.00e0, EVs 5.38e-5 relative
+  node 70 ([R220, C220, R1900, F, F]), class 158: strategy [1.0, 0.0] vs [0.0, 0.9999999999999994]; action EVs ["1780.000000000000000", "1769.982297416220263"] vs ["1780.000000000000000", "1808.586402210703000"]
+6 players chip EV open + flat: end equities 0.00e0, strategies 1.00e0, EVs 1.20e-4 relative
+  node 37 ([F, F, R220, F]), class 27: strategy [1.0, 0.0, 0.0] vs [0.0, 0.9999999999999997, 0.0]; action EVs ["2950.000000000002728", "2950.686493201901158", "2867.219180872093148"] vs ["2950.000000000077762", "2951.567794836814755", "2864.028304041468800"]
+FGS 4 players depth 2: end equities 7.11e-15, strategies 2.90e-1, EVs 7.72e-5 relative
+  node 0 ([]), class 81: strategy [0.6399959657376694, 0.36000403426233046] vs [0.9297884469951561, 0.07021155300484087]; action EVs ["20.665496573560684", "20.666615962765768"] vs ["20.668017513542967", "20.666615962765775"]
+FGS 6 players depth 1: end equities 1.42e-14, strategies 0.00e0, EVs 0.00e0 relative
+FGS 9 players depth 1: end equities 1.42e-14, strategies 0.00e0, EVs 0.00e0 relative
+
+# the same at 300 / 200 / 100 iterations
+4 players chip EV push/fold: end equities 0.00e0, strategies 0.00e0, EVs 0.00e0 relative
+4 players chip EV open + flat: end equities 0.00e0, strategies 1.00e0, EVs 1.35e-4 relative
+  node 34 ([R220]), class 164: strategy [0.0, 0.0, 1.0] vs [0.0, 1.0, 0.0]; action EVs ["1999.999999999991815", "2121.996024491601474", "2120.580992815803711"] vs ["2000.000000000008640", "2129.772208004784261", "2122.651269494406733"]
+6 players chip EV open + flat: end equities 0.00e0, strategies 1.00e0, EVs 1.93e-4 relative
+  node 2 ([F, F]), class 14: strategy [1.0, 0.0] vs [0.0, 0.9999999999999997]; action EVs ["1800.000000000004093", "1802.068690396245302"] vs ["1800.000000000024556", "1800.498153246858919"]
+FGS 4 players depth 2: end equities 7.11e-15, strategies 3.21e-1, EVs 7.77e-5 relative
+  node 2 ([F, F]), class 67: strategy [0.6024991941108434, 0.39750080588915676] vs [0.28107984979234546, 0.7189201502076545]; action EVs ["18.015865235285499", "18.036441350403884"] vs ["18.015865235285499", "18.021874751540043"]
+FGS 6 players depth 1: end equities 1.42e-14, strategies 0.00e0, EVs 1.69e-16 relative
+FGS 9 players depth 1: end equities 1.42e-14, strategies 0.00e0, EVs 0.00e0 relative
