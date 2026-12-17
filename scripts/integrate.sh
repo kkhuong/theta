@@ -53,6 +53,12 @@ wait_quiet() { local n=0; while [ -d "$LOCK" ]; do
   [ $n = 0 ] && echo "   benchmark lock held by $(cat "$LOCK/owner" 2>/dev/null || echo '?'); waiting"; n=1; sleep 30; done; }
 
 cd "$THETA"
+# Test runs leave temp folders behind (one full run: ~0.5-1 GB; 33 GB had piled up by 2026-12-17). Remove those
+# older than six hours, so none in use by a running suite in another slot.
+find "${TMPDIR:-/tmp}" -maxdepth 1 -mmin +360 \( -name 'theta-*test*' -o -name 'theta-multiway-save*' \
+  -o -name 'theta-native-api-*' -o -name 'theta-layout*' -o -name 'theta-iso*' -o -name 'theta_golden_*' \
+  -o -name 'theta-integrate-*.log' -o -name 'pie-*tests*' -o -name 'pie_pio*' -o -name 'hrc_pio*' \) \
+  -exec rm -rf {} + 2>/dev/null || true
 step "suite (nextest, fast-test)"; wait_quiet
 cargo nextest run --profile fast-test --cargo-profile fast-test --workspace --no-fail-fast >>"$LOG" 2>&1 \
   || fail "nextest ($(grep -E 'Summary' "$LOG" | tail -1 | sed 's/^ *//'))"

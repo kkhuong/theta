@@ -153,6 +153,12 @@ Not scheduled yet:
     2. **Micro-optimisation of the engines, profile-driven,** each change A/B-measured and behind the safety layer:
        the range-table layout below; the 3-way showdown kernels (256-entry tables / index masks, then explicit SIMD as
        an experiment); unchecked reads only where the A/B shows ~2 %+; then the rest of the hot paths by profile.
+       **Down to the micro level, over the whole merged codebase (Kevin, 2026-12-17):** profile every benchmark
+       (preflop Nash, FGS / ICM, MC, postflop river / turn / flop, 3-way, Pio import); read each hot function down to
+       its assembly (bounds checks left in, loops that do not vectorise, divisions, branches, f64 where f32 is
+       enough); sweep the rest for cheap wins (allocations and clones in loops, hashing, `Vec<Vec<_>>` → flat arrays,
+       struct layout, inlining across crates); and try build-level gains that change no code: PGO
+       (profile-guided optimisation) and `target-cpu` builds for this Mac.
     3. Multiway leaf net, then warm-start nets (below).
   - **First in the speed queue (Kevin, 2026-12-16): range-table layout for FGS and enumerated preflop.** Their time
     goes into scattered reads of the range tables; lay the tables out in the order the solvers read them, keeping the
