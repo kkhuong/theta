@@ -21,7 +21,7 @@ fn main() {
     let mode = a.get(1).map(String::as_str).unwrap_or("iso");
     let compressed = a.get(2).is_some_and(|x| x == "compressed" || x == "1");
     let iters: u32 = a.get(3).and_then(|x| x.parse().ok()).unwrap_or(20);
-    let sizes = StreetSizes { bet: vec![75.0], raise: vec![], donk: None, allin: true };
+    let sizes = StreetSizes { bet: vec![75.0], raise: vec![], reraise: vec![], donk: None, allin: true };
     let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 1000.0, eff_stack: 3500.0, cap: 2, ..Default::default() };
     for p in 0..2 {
         for st in 0..3 {

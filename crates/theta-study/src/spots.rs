@@ -520,6 +520,24 @@ fn size_tokens(v: &Value, what: &str) -> Result<Vec<String>, String> {
         .collect()
 }
 
+/// A raise list given by raise level: "33,55 | a" (levels split by `|`) or `[[33, 55], ["a"]]` (an array of
+/// lists; a level may also be a string like "33,55"). Level 1 is the first raise, level 2 the re-raise, ...; the
+/// last level repeats. None for a plain list (one list for every level).
+pub fn raise_levels(v: &Value) -> Option<Vec<Value>> {
+    match v {
+        Value::String(s) if s.contains('|') => Some(s.split('|').map(|l| json!(l.trim())).collect()),
+        Value::Array(a) if a.iter().any(Value::is_array) => Some(
+            a.iter()
+                .map(|l| match l {
+                    Value::Array(_) => l.clone(),
+                    other => json!([other.clone()]),
+                })
+                .collect(),
+        ),
+        _ => None,
+    }
+}
+
 /// `set_bet_sizes` lines for the streets still to come. Player-specific settings
 /// (`bets.oop.flop.bet`) win over street ones (`bets.flop.bet`), which win over the defaults.
 fn bet_commands(bets: &Option<Value>, board_cards: usize) -> Result<Vec<String>, String> {
@@ -565,6 +583,18 @@ fn bet_commands(bets: &Option<Value>, board_cards: usize) -> Result<Vec<String>,
                     (None, "raise") => json!("60"),
                     (None, _) => continue,
                 };
+                // Raises by level: `raise` is level 1, then raise2, raise3, ... (the last repeats).
+                if let Some(levels) = raise_levels(&chosen).filter(|_| kind == "raise") {
+                    if levels.len() > 16 {
+                        return Err(format!("bets {player} {street} raise: at most 16 raise levels"));
+                    }
+                    for (i, level) in levels.iter().enumerate() {
+                        let toks = size_tokens(level, &format!("bets {player} {street} raise level {}", i + 1))?;
+                        let k = if i == 0 { "raise".to_string() } else { format!("raise{}", i + 1) };
+                        out.push(format!("set_bet_sizes {player},{street},{k},{}", toks.join(",")));
+                    }
+                    continue;
+                }
                 let toks = size_tokens(&chosen, &format!("bets {player} {street} {kind}"))?;
                 out.push(format!("set_bet_sizes {player},{street},{kind},{}", toks.join(",")));
             }
@@ -713,7 +743,8 @@ fn sizes_schema(what: &str) -> Value {
 fn street_schema() -> Value {
     json!({"type": "object", "additionalProperties": false, "properties": {
         "bet": sizes_schema("Bets in % of the pot"),
-        "raise": sizes_schema("Raises in % of the pot after calling"),
+        "raise": {"type": ["string", "array"], "items": {"type": ["number", "string", "array"]},
+                  "description": "Raises in % of the pot after calling: comma-separated sizes, e.g. \"60,a\" (every raise level). By raise level: levels split by \"|\" (\"33,55 | a\": the first raise 33% or 55%, the re-raise and later only all-in) or an array of lists ([[33, 55], [\"a\"]]); level 1 is the first raise, level 2 the re-raise, ..., and the last level repeats. \"a\" adds an all-in on the street."},
         "donk": sizes_schema("OOP leads into the previous street's aggressor, % of the pot (default: as bet)"),
     }})
 }
@@ -2746,5 +2777,24 @@ mod tests {
         assert_eq!(lines.len(), 5);
         assert!(bet_commands(&Some(json!({"preflop": {}})), 3).is_err());
         assert!(bet_commands(&Some(json!({"flop": {"bet": "x"}})), 3).is_err());
+    }
+
+    #[test]
+    fn raise_level_lines() {
+        // Levels split by "|", or an array of lists: raise (level 1), then raise2, raise3, ...
+        for raise in [json!("33,55 | a"), json!([[33, 55], ["a"]]), json!([[33, 55], "a"])] {
+            let lines = bet_commands(&Some(json!({"river": {"bet": "50", "raise": raise}})), 5).unwrap();
+            assert!(lines.contains(&"set_bet_sizes oop,river,raise,33,55".to_string()), "{lines:?}");
+            assert!(lines.contains(&"set_bet_sizes oop,river,raise2,a".to_string()), "{lines:?}");
+            assert!(lines.contains(&"set_bet_sizes ip,river,raise2,a".to_string()), "{lines:?}");
+        }
+        // An empty level: no sized raise there.
+        let lines = bet_commands(&Some(json!({"ip": {"river": {"raise": "60 | | 25"}}})), 5).unwrap();
+        assert!(lines.ends_with(&["set_bet_sizes ip,river,raise,60".to_string(), "set_bet_sizes ip,river,raise2,".to_string(), "set_bet_sizes ip,river,raise3,25".to_string()]), "{lines:?}");
+        // A plain list stays one command (the old trees, byte for byte).
+        let lines = bet_commands(&Some(json!({"river": {"raise": [33, 55, "a"]}})), 5).unwrap();
+        assert!(lines.contains(&"set_bet_sizes oop,river,raise,33,55,a".to_string()) && !lines.iter().any(|l| l.contains("raise2")));
+        assert!(bet_commands(&Some(json!({"river": {"raise": "33 | x"}})), 5).is_err());
+        assert_eq!(crate::mode::keep_sizes(&json!("25,33,75 | 50,a"), 1), json!("33 | 50,a"));
     }
 }

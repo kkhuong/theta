@@ -33,7 +33,7 @@ fn spot(name: &str) -> (TreeConfig, Range, Range) {
         _ => panic!("unknown spot {name}"),
     };
     let allin = name != "river_polar";
-    let sizes = StreetSizes { bet: bets.to_vec(), raise: vec![], donk: None, allin };
+    let sizes = StreetSizes { bet: bets.to_vec(), raise: vec![], reraise: vec![], donk: None, allin };
     let cfg = TreeConfig {
         board: parse_board(board).unwrap(),
         pot,

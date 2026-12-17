@@ -120,7 +120,7 @@ fn main() {
         "turn_srp" => ("Kh7d2c5s", &[33.0, 75.0]),
         _ => panic!("spot"),
     };
-    let sizes = StreetSizes { bet: bets.to_vec(), raise: vec![], donk: None, allin: true };
+    let sizes = StreetSizes { bet: bets.to_vec(), raise: vec![], reraise: vec![], donk: None, allin: true };
     let cfg = TreeConfig {
         board: parse_board(board).unwrap(),
         pot: 1000.0,

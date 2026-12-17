@@ -136,7 +136,7 @@ fn solve_theta(oop: &str, ip: &str, board: &str, tree: &str, target: f64, max_it
     use theta_postflop::tree::{StreetSizes, TreeConfig};
     use theta_postflop::Game;
     assert_eq!(tree, "a", "theta engine: tree a only");
-    let s = StreetSizes { bet: vec![33.0, 75.0], raise: vec![], donk: None, allin: true };
+    let s = StreetSizes { bet: vec![33.0, 75.0], raise: vec![], reraise: vec![], donk: None, allin: true };
     let cfg = TreeConfig {
         board: parse_board(board).unwrap(),
         pot: POT as f64,

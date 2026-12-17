@@ -27,7 +27,7 @@ fn build(name: &str) -> Game {
         _ => panic!("unknown spot {name}"),
     };
     let bets = if name == "flop_aj6s" { vec![75.0] } else { vec![33.0, 75.0] };
-    let sizes = StreetSizes { bet: bets, raise: vec![], donk: None, allin: true };
+    let sizes = StreetSizes { bet: bets, raise: vec![], reraise: vec![], donk: None, allin: true };
     let cfg = TreeConfig {
         board: parse_board(board).unwrap(),
         pot: 1000.0,

@@ -23,12 +23,51 @@ pub use theta_cards::cards::BoardCards as Board;
 pub struct StreetSizes {
     /// Bets when nobody has bet yet on this street.
     pub bet: Vec<f64>,
-    /// Raises: % of the pot after calling.
+    /// Raises: % of the pot after calling. The first raise (raise level 1), and every raise level
+    /// when `reraise` is empty.
     pub raise: Vec<f64>,
+    /// Raise sizes of the later raise levels (% of the pot after calling): `reraise[0]` for the
+    /// re-raise (level 2), `reraise[1]` for the raise after it (level 3), ...; the last list repeats
+    /// for every deeper level. Empty (the default): `raise` at every level, as before raise levels
+    /// existed. An empty list at a level offers no sized raise there (only the all-in, if `allin`).
+    pub reraise: Vec<Vec<f64>>,
     /// OOP only: a lead into the previous street's aggressor. None = same as `bet`.
     pub donk: Option<Vec<f64>>,
     /// Always offer an all-in.
     pub allin: bool,
+}
+
+impl StreetSizes {
+    /// The raise sizes at raise `level` (1 = the first raise, facing the street's opening bet; 2 =
+    /// the re-raise; ...): `raise` at level 1, then `reraise` with its last list repeating.
+    pub fn raise_sizes(&self, level: u32) -> &[f64] {
+        match self.reraise.len() {
+            0 => &self.raise,
+            _ if level <= 1 => &self.raise,
+            n => &self.reraise[(level as usize - 2).min(n - 1)],
+        }
+    }
+
+    /// Sets the raise sizes of raise `level` (1 = `raise`) and, while no deeper level is set, of
+    /// every level below it in the tree. Levels skipped between the deepest one set so far and `level`
+    /// get the sizes they have now (copied), so set the levels in order (`raise` first) to have
+    /// them follow later changes.
+    pub fn set_raise_level(&mut self, level: u32, sizes: Vec<f64>) {
+        if level <= 1 {
+            self.raise = sizes;
+            return;
+        }
+        let i = level as usize - 2;
+        while self.reraise.len() < i {
+            let now = self.raise_sizes(self.reraise.len() as u32 + 2).to_vec();
+            self.reraise.push(now);
+        }
+        if i < self.reraise.len() {
+            self.reraise[i] = sizes;
+        } else {
+            self.reraise.push(sizes);
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -933,7 +972,8 @@ impl<'a> Builder<'a> {
                 && s.bets_this_street < self.cfg.cap;
             if can_raise {
                 let after_call = pot_now + facing;
-                for &pct in &menu.raise {
+                // Raise level: the street's opening bet and every raise so far.
+                for &pct in menu.raise_sizes(s.bets_this_street) {
                     let want = s.street_bet[o] + pct / 100.0 * after_call;
                     let t = self.clamp_total(s, p, want, pot_now);
                     if t > s.street_bet[o] {
@@ -1364,7 +1404,7 @@ mod cap_tests {
             ..Default::default()
         };
         for p in 0..2 {
-            cfg.sizes[p][2] = StreetSizes { bet: vec![50.0, 150.0], raise: vec![100.0], donk: None, allin: true };
+            cfg.sizes[p][2] = StreetSizes { bet: vec![50.0, 150.0], raise: vec![100.0], reraise: vec![], donk: None, allin: true };
         }
         let r = Range::parse("AA,KK,QQ,77,22,AK,KQ").unwrap();
         crate::Game::new(cfg, [&r, &r]).unwrap()
@@ -1420,5 +1460,97 @@ mod cap_tests {
         assert_eq!(a.actions, vec![Action::Check, Action::Bet(50.0), Action::Bet(100.0)]);
         let Node::Action(b) = &a.children[2] else { panic!() };
         assert_eq!(b.actions, vec![Action::Check, Action::Bet(50.0), Action::Bet(100.0)].iter().copied().filter(|_| false).chain([Action::Fold, Action::Call]).collect::<Vec<_>>());
+    }
+}
+
+#[cfg(test)]
+mod raise_level_tests {
+    use super::*;
+    use crate::cards::parse_board;
+    use crate::range::Range;
+
+    fn river(raise: Vec<f64>, reraise: Vec<Vec<f64>>, allin: bool) -> crate::Game {
+        let mut cfg = TreeConfig {
+            board: parse_board("Kh 7d 2c 5s 9h").unwrap(),
+            pot: 100.0,
+            eff_stack: 2000.0,
+            cap: 6,
+            ..Default::default()
+        };
+        for p in 0..2 {
+            cfg.sizes[p][2] = StreetSizes { bet: vec![50.0], raise: raise.clone(), reraise: reraise.clone(), donk: None, allin };
+        }
+        let r = Range::parse("AA,KK,QQ,77,22,AK,KQ").unwrap();
+        crate::Game::new(cfg, [&r, &r]).unwrap()
+    }
+
+    /// Every decision as "path: actions", depth first: the tree's whole shape.
+    fn shape(n: &Node, path: &str, out: &mut Vec<String>) {
+        if let Node::Action(a) = n {
+            out.push(format!("{path}: {}", a.actions.iter().map(Action::token).collect::<Vec<_>>().join(" ")));
+            for (act, c) in a.actions.iter().zip(&a.children) {
+                shape(c, &format!("{path}{}", act.token()), out);
+            }
+        }
+    }
+
+    fn shape_of(g: &crate::Game) -> Vec<String> {
+        let mut v = vec![];
+        shape(&g.root, "", &mut v);
+        v
+    }
+
+    /// The safe reference: before raise levels, one list served every level. Giving every level that same list
+    /// explicitly, or repeating it at any depth, must build exactly the old tree.
+    #[test]
+    fn same_list_at_every_level_is_the_old_tree() {
+        let old = shape_of(&river(vec![100.0], vec![], true));
+        assert!(old.len() > 10);
+        for reraise in [vec![vec![100.0]], vec![vec![100.0], vec![100.0]], vec![vec![100.0]; 5]] {
+            assert_eq!(shape_of(&river(vec![100.0], reraise, true)), old);
+        }
+        let old = shape_of(&river(vec![50.0, 100.0], vec![], false));
+        assert_eq!(shape_of(&river(vec![50.0, 100.0], vec![vec![50.0, 100.0]; 3], false)), old);
+    }
+
+    #[test]
+    fn each_level_uses_its_own_sizes_and_the_last_repeats() {
+        // Level 1 raises 100%, level 2 raises 50%, level 3 and deeper only all-in.
+        let g = river(vec![100.0], vec![vec![50.0], vec![]], true);
+        let node = |path: &[usize]| -> Vec<Action> {
+            let mut n = &g.root;
+            for &i in path {
+                let Node::Action(a) = n else { panic!() };
+                n = &a.children[i];
+            }
+            let Node::Action(a) = n else { panic!() };
+            a.actions.to_vec()
+        };
+        // OOP bets 50 into 100.
+        assert_eq!(node(&[]), vec![Action::Check, Action::Bet(50.0), Action::Bet(2000.0)]);
+        // IP raises 100% of the pot after calling (200): to 250.
+        assert_eq!(node(&[1]), vec![Action::Fold, Action::Call, Action::Bet(250.0), Action::Bet(2000.0)]);
+        // OOP re-raises 50% of 600 (100 + 250 + 250): to 550.
+        assert_eq!(node(&[1, 2]), vec![Action::Fold, Action::Call, Action::Bet(550.0), Action::Bet(2000.0)]);
+        // Level 3: all-in only; level 4 (after a fold-free all-in nothing is left) is not reached.
+        assert_eq!(node(&[1, 2, 2]), vec![Action::Fold, Action::Call, Action::Bet(2000.0)]);
+        // The IP side of the same street: OOP checks, IP bets 50, OOP raises (level 1) 100%.
+        assert_eq!(node(&[0, 1]), vec![Action::Fold, Action::Call, Action::Bet(250.0), Action::Bet(2000.0)]);
+    }
+
+    #[test]
+    fn raise_sizes_by_level() {
+        let mut s = StreetSizes { raise: vec![60.0], ..Default::default() };
+        assert_eq!(s.raise_sizes(1), [60.0]);
+        assert_eq!(s.raise_sizes(7), [60.0]);
+        s.set_raise_level(3, vec![25.0]);
+        // Level 2 kept what it had (60), level 3 and deeper 25.
+        assert_eq!(s.reraise, vec![vec![60.0], vec![25.0]]);
+        assert_eq!((s.raise_sizes(2), s.raise_sizes(3), s.raise_sizes(9)), (&[60.0][..], &[25.0][..], &[25.0][..]));
+        s.set_raise_level(2, vec![]);
+        assert_eq!((s.raise_sizes(1), s.raise_sizes(2), s.raise_sizes(4)), (&[60.0][..], &[][..], &[25.0][..]));
+        s.set_raise_level(1, vec![33.0]);
+        assert_eq!(s.raise_sizes(1), [33.0]);
+        assert_eq!(s.raise_sizes(2), [] as [f64; 0]);
     }
 }

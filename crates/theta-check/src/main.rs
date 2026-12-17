@@ -76,7 +76,7 @@ struct Out {
 }
 
 fn run_hiros(s: &Spot) -> Out {
-    let sizes = StreetSizes { bet: s.bets.to_vec(), raise: vec![], donk: None, allin: s.allin };
+    let sizes = StreetSizes { bet: s.bets.to_vec(), raise: vec![], reraise: vec![], donk: None, allin: s.allin };
     let cfg = TreeConfig {
         board: parse_board(s.board).unwrap(),
         pot: s.pot as f64,

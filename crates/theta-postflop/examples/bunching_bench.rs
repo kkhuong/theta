@@ -233,7 +233,7 @@ fn solve(board: &str, pot: f64, stack: f64, oop: &Range, ip: &Range, bun: Option
     // Flop: one size (75 %) + all-in and 16-bit storage, to stay under ~1 GB.
     let flop = board.len() == 6;
     let bets = if flop { vec![75.0] } else { vec![33.0, 75.0] };
-    let sizes = StreetSizes { bet: bets, raise: vec![], donk: None, allin: true };
+    let sizes = StreetSizes { bet: bets, raise: vec![], reraise: vec![], donk: None, allin: true };
     let cfg = TreeConfig {
         board: parse_board(board).unwrap(),
         pot,

@@ -21,9 +21,9 @@ fn game(board: &str, payoff: &str) -> Game {
     // (small enough for the prototype's memory).
     let flop = board.len() == 6;
     let sizes = if flop {
-        StreetSizes { bet: vec![75.0], raise: vec![], donk: None, allin: false }
+        StreetSizes { bet: vec![75.0], raise: vec![], reraise: vec![], donk: None, allin: false }
     } else {
-        StreetSizes { bet: vec![33.0, 75.0], raise: vec![], donk: None, allin: true }
+        StreetSizes { bet: vec![33.0, 75.0], raise: vec![], reraise: vec![], donk: None, allin: true }
     };
     let (stack, cap) = if flop { (3500.0, 1) } else { (2000.0, 2) };
     let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 1000.0, eff_stack: stack, cap, ..Default::default() };

@@ -56,9 +56,9 @@ struct Out {
 
 fn theta(board: &str, k: usize, method: Option<BunchingMethod>) -> Out {
     let sizes = if checkdown() {
-        StreetSizes { bet: vec![], raise: vec![], donk: None, allin: false }
+        StreetSizes { bet: vec![], raise: vec![], reraise: vec![], donk: None, allin: false }
     } else {
-        StreetSizes { bet: vec![33.0, 75.0], raise: vec![], donk: None, allin: true }
+        StreetSizes { bet: vec![33.0, 75.0], raise: vec![], reraise: vec![], donk: None, allin: true }
     };
     let cfg = TreeConfig {
         board: parse_board(board).unwrap(),

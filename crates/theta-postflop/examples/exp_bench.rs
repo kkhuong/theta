@@ -47,7 +47,7 @@ fn spot(name: &str) -> Spot {
         "icm_turn" => ("Kh7d2c5s", 65.0, 165.0, &[33.0, 75.0], Some([165.0, 225.0])),
         _ => panic!("unknown spot {name}"),
     };
-    let sizes = StreetSizes { bet: bets.to_vec(), raise: vec![], donk: None, allin: true };
+    let sizes = StreetSizes { bet: bets.to_vec(), raise: vec![], reraise: vec![], donk: None, allin: true };
     let cfg = TreeConfig {
         board: parse_board(board).unwrap(),
         pot,
