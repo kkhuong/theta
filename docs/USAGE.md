@@ -381,6 +381,7 @@ Line items: `x`/`check`, `c`/`call`, `f`/`fold`, `bet 33` / `raise 60` (the size
 `ev`, size), `grid` (per hand class of the player to act: `combos`, `strategy` in action order, `ev`, `equity`,
 `action_ev`), and both players' `combos`, `ev`, `equity` and per-class range. `hands: true` adds every hand. A
 chance node lists the `cards`. EVs are Pio's: chips won from the pot minus chips put in after the start of the spot.
+A player's `ev` and `equity` (also in `values`) are means over his hands weighted by reach x matchups, once (before 2026-12-17 the reach counted twice, `results/postflop_node_fields_2026-12-17/`).
 
 **EV, EQ and EQR** (GTO Wizard's three numbers; `theta_postflop::eqr`, results/ev_eq_eqr_2026-12-16):
 

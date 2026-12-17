@@ -1650,14 +1650,6 @@ fn player_view(spot: &mut Spot, who: usize, path: &str, at: Option<(f64, f64)>, 
     let all: Vec<usize> = (0..NUM_COMBOS).collect();
     let combos: f64 = range.iter().sum();
     let mut v = json!({"combos": combos});
-    if let (Some(ev), Some(m)) = (row(&ev_rows, 0), row(&ev_rows, 1)) {
-        let w: Vec<f64> = (0..NUM_COMBOS).map(|i| range[i] * m[i]).collect();
-        v["ev"] = mean(&ev, &w, &all).map(finite).unwrap_or(Value::Null);
-    }
-    if let (Some(eq), Some(m)) = (row(&eq_rows, 0), row(&eq_rows, 1)) {
-        let w: Vec<f64> = (0..NUM_COMBOS).map(|i| range[i] * m[i]).collect();
-        v["equity"] = mean(&eq, &w, &all).map(finite).unwrap_or(Value::Null);
-    }
     v["range"] = json!(range);
     v["hand_ev"] = json!(row(&ev_rows, 0));
     v["hand_equity"] = json!(row(&eq_rows, 0));
@@ -1677,6 +1669,9 @@ fn player_view(spot: &mut Spot, who: usize, path: &str, at: Option<(f64, f64)>, 
     let range_values = tp_eqr::values(&ev, &eqr_ev, &eq, &weight, 0..NUM_COMBOS, invested, pot);
     let chip_mean = chip.as_ref().map(|c| mean(c, &weight, &all).unwrap_or(f64::NAN));
     v["values"] = values_json(&range_values, chip_mean, None);
+    // The older `ev` and `equity` are the same averages (weights: reach x matchups, once).
+    v["ev"] = opt(range_values.ev);
+    v["equity"] = opt(range_values.eq);
     let hand_eqr = tp_eqr::hand_eqr(&eqr_ev, &eq, &weight, invested, pot);
     v["hand_eqr"] = json!(hand_eqr.iter().map(|x| opt(*x)).collect::<Vec<_>>());
     if let Some(c) = &chip {
