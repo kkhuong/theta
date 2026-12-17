@@ -764,7 +764,7 @@ pub const BUILTIN_FILE: &str = "structures.json";
 /// `net/holdemresources/calculator/structuredata/structures.json`, looked for
 /// in `$THETA_DATA_DIR` and then in `theta-preflop`'s `data` directory.
 pub fn builtin() -> Result<StructureFolder, String> {
-    let text = crate::data_file(BUILTIN_FILE)?;
+    let text = theta_hrc::data::data_file(BUILTIN_FILE)?;
     parse_structures(&text)
 }
 

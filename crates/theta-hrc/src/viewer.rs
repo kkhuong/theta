@@ -29,76 +29,57 @@
 //! no longer writes it, so nothing says what such a file holds for a node
 //! without data; here a node has data when the record at its offset names it.
 //!
-//! [`Viewer`] also opens theta's `.theta` files ([`crate::native`]): it reads their directory
+//! [`Viewer`] also opens theta's `.theta` files ([`theta_save::native`]): it reads their directory
 //! (settings, state and the whole tree, small) and decompresses a chunk of nodes when one of
 //! them is asked for.
 
 use crate::format::{bare_nan_to_null, node_from_records};
-use crate::{Body, Save, SavedNode};
+use theta_save::{Body, Save, SavedNode};
 use serde_json::Value;
 use std::io::{Read, Seek, SeekFrom};
 
-impl Save {
-    /// Whether the file has its whole tree and data for every node; a
-    /// viewer save does not.
-    pub fn is_complete(&self) -> bool {
-        self.nodes.iter().all(|node| match &node.body {
-            Body::Decision { children, data, .. } => data.is_some() && children.iter().all(Option::is_some),
-            Body::End { data } => data.is_some(),
+/// What HRC writes as a viewer save of this hand (see the module
+/// documentation). Ids are given anew, in the order a walk from the
+/// root meets the nodes that stay, as HRC numbers them (`pZ.a(DecisionNode, Predicate)`).
+pub(crate) fn viewer(save: &Save) -> Save {
+    let first = save.first_street();
+    let street_of = |id: usize| match &save.nodes[id].body {
+        Body::Decision { street, .. } => Some(*street),
+        Body::End { .. } => None,
+    };
+    // Pre-order over the nodes that stay.
+    let mut new_id = vec![None; save.nodes.len()];
+    let mut order = Vec::new();
+    let mut stack = vec![0usize];
+    while let Some(id) = stack.pop() {
+        if id >= save.nodes.len() || new_id[id].is_some() {
+            continue;
+        }
+        new_id[id] = Some(order.len());
+        order.push(id);
+        if let Body::Decision { street, children, .. } = &save.nodes[id].body {
+            if *street <= first + 1 {
+                stack.extend(children.iter().rev().flatten());
+            }
+        }
+    }
+    let nodes = order
+        .iter()
+        .map(|&id| {
+            let node = &save.nodes[id];
+            let body = match &node.body {
+                Body::Decision { street, player, children, data } => Body::Decision {
+                    street: *street,
+                    player: *player,
+                    children: children.iter().map(|c| c.and_then(|c| new_id[c])).collect(),
+                    data: data.clone().filter(|_| street_of(id) == Some(first)),
+                },
+                Body::End { .. } => Body::End { data: None },
+            };
+            SavedNode { parent: node.parent.and_then(|p| new_id[p]), actions: node.actions.clone(), body }
         })
-    }
-
-    /// The street of the root decision.
-    pub fn first_street(&self) -> u8 {
-        match self.nodes.first().map(|n| &n.body) {
-            Some(Body::Decision { street, .. }) => *street,
-            _ => 0,
-        }
-    }
-
-    /// What HRC writes as a viewer save of this hand (see the module
-    /// documentation). Ids are given anew, in the order a walk from the
-    /// root meets the nodes that stay, as HRC numbers them (`pZ.a(DecisionNode, Predicate)`).
-    pub fn viewer(&self) -> Save {
-        let first = self.first_street();
-        let street_of = |id: usize| match &self.nodes[id].body {
-            Body::Decision { street, .. } => Some(*street),
-            Body::End { .. } => None,
-        };
-        // Pre-order over the nodes that stay.
-        let mut new_id = vec![None; self.nodes.len()];
-        let mut order = Vec::new();
-        let mut stack = vec![0usize];
-        while let Some(id) = stack.pop() {
-            if id >= self.nodes.len() || new_id[id].is_some() {
-                continue;
-            }
-            new_id[id] = Some(order.len());
-            order.push(id);
-            if let Body::Decision { street, children, .. } = &self.nodes[id].body {
-                if *street <= first + 1 {
-                    stack.extend(children.iter().rev().flatten());
-                }
-            }
-        }
-        let nodes = order
-            .iter()
-            .map(|&id| {
-                let node = &self.nodes[id];
-                let body = match &node.body {
-                    Body::Decision { street, player, children, data } => Body::Decision {
-                        street: *street,
-                        player: *player,
-                        children: children.iter().map(|c| c.and_then(|c| new_id[c])).collect(),
-                        data: data.clone().filter(|_| street_of(id) == Some(first)),
-                    },
-                    Body::End { .. } => Body::End { data: None },
-                };
-                SavedNode { parent: node.parent.and_then(|p| new_id[p]), actions: node.actions.clone(), body }
-            })
-            .collect();
-        Save { settings: self.settings.clone(), state: self.state.clone(), nodes }
-    }
+        .collect();
+    Save { settings: save.settings.clone(), state: save.state.clone(), nodes }
 }
 
 /// A save file opened for looking at single nodes (`qf`).
@@ -117,7 +98,7 @@ pub struct Viewer<R> {
     pub settings: Value,
     pub state: Value,
     /// A `.theta` file: its directory, which reads the nodes (the zip fields are unused).
-    native: Option<crate::native::Index>,
+    native: Option<theta_save::native::Index>,
 }
 
 impl Viewer<std::fs::File> {
@@ -133,10 +114,10 @@ impl<R: Read + Seek> Viewer<R> {
     /// file its directory.
     pub fn new(mut reader: R) -> Result<Self, String> {
         let mut head = [0u8; 8];
-        let theta = reader.read_exact(&mut head).is_ok() && crate::native::is_theta(&head);
+        let theta = reader.read_exact(&mut head).is_ok() && theta_save::native::is_theta(&head);
         reader.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
         if theta {
-            let mut index = crate::native::Index::read(&mut reader)?;
+            let mut index = theta_save::native::Index::read(&mut reader)?;
             let (settings, state) = (std::mem::take(&mut index.settings), std::mem::take(&mut index.state));
             let count = index.len();
             return Ok(Viewer {

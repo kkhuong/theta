@@ -3,6 +3,7 @@
 //! what HRC's solver held when it was saved.
 
 use theta_preflop::mc::{ClassBuckets, NodeKind, Rng, Sampling};
+use theta_hrc::HrcSave;
 use theta_save::Save;
 use serde_json::Value;
 
@@ -20,7 +21,7 @@ fn continues_a_postflop_calculation_hrc_saved() {
     let save = Save::read_file(fixture("subtree_hu_river.hrcz")).unwrap();
     let expected: Value =
         serde_json::from_str(&std::fs::read_to_string(fixture("subtree_hu_river_continued.json")).unwrap()).unwrap();
-    let config = theta_save::settings::abstraction_config(&save.settings).unwrap().unwrap();
+    let config = theta_hrc::settings::abstraction_config(&save.settings).unwrap().unwrap();
     let abstraction = build(&config, Registry::global()).unwrap();
     let mut solver = save.solver(Box::new(abstraction), Sampling::Pruned, Rng::new([8, 88, 888, 8888])).unwrap();
     let subtree = solver.subtree().expect("a subtree");

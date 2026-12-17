@@ -12,7 +12,7 @@
 //!   "chunks": m, "planes": true, "settings": {...}, "state": {...}}`. `settings` and `state` are
 //!   the `.hrcz` file's `settings.json` and `state.json` (hand, equity model, tree settings,
 //!   engine, abstractions, postflop subtree, locks are in the node data), so a file describes
-//!   itself and converts back to `.hrcz` without loss.
+//!   itself and converts back to `.hrcz` without loss (theta-hrc's `files::convert`).
 //! * **tree**: per node, in id order: parent (i32, -1 for the root), type (u8: 1 decision, 2
 //!   end), number of actions on the edge (u8), number of children (u16), street (u8), player
 //!   (u8), the edge's actions (u64 each, as in `.hrcz`), the children's ids (i32 each, -1 for one
@@ -314,12 +314,12 @@ fn tree_bytes(nodes: &[SavedNode], out: &mut Vec<u8>) -> Result<(), String> {
                 out.extend([1, actions]);
                 out.extend(u16::try_from(children.len()).map_err(|_| "too many actions at a node")?.to_le_bytes());
                 out.extend([*street, *player]);
-                out.extend(node.actions.iter().flat_map(|a| crate::format::encode_action(a).to_le_bytes()));
+                out.extend(node.actions.iter().flat_map(|a| crate::encode_action(a).to_le_bytes()));
                 out.extend(children.iter().flat_map(|&c| id(c).to_le_bytes()));
             }
             Body::End { .. } => {
                 out.extend([2, actions, 0, 0, 0, 0]);
-                out.extend(node.actions.iter().flat_map(|a| crate::format::encode_action(a).to_le_bytes()));
+                out.extend(node.actions.iter().flat_map(|a| crate::encode_action(a).to_le_bytes()));
             }
         }
     }
@@ -338,7 +338,7 @@ fn parse_tree(c: &mut &[u8], count: usize) -> Result<Vec<SavedNode>, String> {
         let h = take(6)?;
         let (kind, nactions, nchildren, street, player) = (h[0], h[1] as usize, u16::from_le_bytes([h[2], h[3]]) as usize, h[4], h[5]);
         let actions = (0..nactions)
-            .map(|_| crate::format::decode_action(u64::from_le_bytes(take(8)?.try_into().unwrap())))
+            .map(|_| crate::decode_action(u64::from_le_bytes(take(8)?.try_into().unwrap())))
             .collect::<Result<Vec<_>, _>>()?;
         let body = match kind {
             1 => Body::Decision {
@@ -367,7 +367,7 @@ impl Save {
         let mut size = 0usize;
         let mut start = 0usize;
         for (i, node) in self.nodes.iter().enumerate() {
-            size += crate::format::node_data_len(node) + 32;
+            size += crate::node_data_len(node) + 32;
             if size >= options.chunk_bytes {
                 groups.push((start, i + 1));
                 start = i + 1;
@@ -579,37 +579,6 @@ impl Index {
     }
 }
 
-/// Converts between `.hrcz`/`.hrcv` and `.theta` by the output's extension (see [`wants_theta`]).
-pub fn convert(input: &str, output: &str, options: Options) -> Result<Value, String> {
-    let started = std::time::Instant::now();
-    let save = Save::read_file(input)?;
-    let read_ms = started.elapsed().as_millis() as u64;
-    let started = std::time::Instant::now();
-    let theta = wants_theta(output);
-    if theta {
-        save.write_theta_file(output, options)?;
-    } else {
-        if is_theta_file(input) && Precision::parse(&read_meta_precision(input)).ok() == Some(Precision::Strategy16) {
-            return Err(format!("{input} holds 16-bit strategies only; a .hrcz needs the full numbers (write it with precision f32)"));
-        }
-        save.write_file(output)?;
-    }
-    let bytes = |p: &str| std::fs::metadata(p).map(|m| m.len()).unwrap_or(0);
-    Ok(json!({
-        "input": input, "output": output, "format": if theta { "theta" } else { "hrcz" },
-        "precision": if theta { options.precision.name() } else { "f32" },
-        "nodes": save.nodes.len(), "input_bytes": bytes(input), "output_bytes": bytes(output),
-        "read_ms": read_ms, "write_ms": started.elapsed().as_millis() as u64,
-    }))
-}
-
-fn read_meta_precision(path: &str) -> String {
-    std::fs::File::open(path)
-        .ok()
-        .and_then(|mut f| Index::read(&mut f).ok())
-        .map_or_else(String::new, |i| i.precision().name().to_string())
-}
-
 impl Save {
     /// Writes a `.theta` file through a temporary file next to `path`.
     pub fn write_theta_file(&self, path: impl AsRef<std::path::Path>, options: Options) -> Result<(), String> {
@@ -621,25 +590,4 @@ impl Save {
         self.write_theta(std::io::BufWriter::with_capacity(1 << 20, file), options).map_err(|e| format!("{}: {e}", path.display()))?;
         std::fs::rename(&temporary, path).map_err(failed)
     }
-}
-
-/// The text of a save file's `settings.json` as the file spells it (a `.hrcz`), or the settings
-/// of a `.theta` file written as JSON, without reading the nodes.
-pub fn settings_text_of_file(path: impl AsRef<std::path::Path>) -> Result<String, String> {
-    let path = path.as_ref();
-    let mut file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    if is_theta_file(path) {
-        let index = Index::read(&mut file).map_err(|e| format!("{}: {e}", path.display()))?;
-        return serde_json::to_string_pretty(&index.settings).map_err(|e| e.to_string());
-    }
-    let mut zip = zip::ZipArchive::new(std::io::BufReader::new(file)).map_err(|e| format!("{}: not a save file: {e}", path.display()))?;
-    let mut text = String::new();
-    zip.by_name("settings.json").map_err(|e| format!("settings.json: {e}"))?.read_to_string(&mut text).map_err(|e| format!("settings.json: {e}"))?;
-    Ok(text)
-}
-
-/// The settings of a save file of either format, without reading its nodes.
-pub fn settings_of_file(path: impl AsRef<std::path::Path>) -> Result<Value, String> {
-    let text = settings_text_of_file(path.as_ref())?;
-    serde_json::from_str(&crate::format::bare_nan_to_null(&text)).map_err(|e| format!("settings.json: {e}"))
 }

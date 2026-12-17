@@ -1,8 +1,10 @@
 //! theta's `.theta` save format (theta_save::native): HRC's files converted to it and back hold
 //! the same hand, number for number; nodes read one at a time agree with the whole file.
 
+use theta_hrc::files::{convert, settings_of_file};
+use theta_hrc::viewer::Viewer;
+use theta_hrc::HrcSave;
 use theta_save::native::{self, Options, Precision};
-use theta_save::viewer::Viewer;
 use theta_save::{Body, Save};
 
 fn fixture(name: &str) -> String {
@@ -55,12 +57,12 @@ fn files_by_extension_and_content() {
     assert!(native::is_theta_file(&theta) && native::is_theta_file(&bare) && !native::is_theta_file(&hrcz));
     for p in [&theta, &bare, &hrcz] {
         assert_eq!(Save::read_file(p).unwrap(), save);
-        assert_eq!(native::settings_of_file(p).unwrap(), save.settings);
+        assert_eq!(settings_of_file(p).unwrap(), save.settings);
     }
     // convert, both ways.
     let again = scratch("c.hrcz");
-    native::convert(hrcz.to_str().unwrap(), scratch("d.theta").to_str().unwrap(), Options::default()).unwrap();
-    native::convert(scratch("d.theta").to_str().unwrap(), again.to_str().unwrap(), Options::default()).unwrap();
+    convert(hrcz.to_str().unwrap(), scratch("d.theta").to_str().unwrap(), Options::default()).unwrap();
+    convert(scratch("d.theta").to_str().unwrap(), again.to_str().unwrap(), Options::default()).unwrap();
     assert_eq!(std::fs::read(&again).unwrap(), std::fs::read(&hrcz).unwrap());
     for p in [theta, bare, hrcz, again, scratch("d.theta")] {
         let _ = std::fs::remove_file(p);
