@@ -10,7 +10,9 @@
 //! 12-25bb, BB ante), `ft6ko` (ft6 with knockout bounties), `ft8nl` (8 handed, next blind level
 //! from depth 2). Each run builds a push/fold Nash solver under FGS (valuing every end of the
 //! tree, which is where FGS spends its time) and prints the median wall time and a checksum of
-//! the end equities, so `THETA_FGS=classic` and the default can be compared.
+//! the end equities, so `THETA_FGS=classic` and the default can be compared. With
+//! `FGS_BENCH_DUMP=FILE` a tree spot also writes `pool <prize pool>` and then every end equity of the
+//! last repeat, one per line (`scripts/bench.sh` compares them within ARCHITECTURE.md principle 8).
 
 use std::time::Instant;
 use theta_preflop::betting::{AnteType, HandSetup};
@@ -142,6 +144,10 @@ fn main() {
             }
             _ => {
                 let (setup, model) = spot(what, arg);
+                let pool: f64 = match &model {
+                    EquityModel::Fgs { payouts, .. } | EquityModel::MttIcm { payouts, .. } => payouts.iter().sum(),
+                    _ => 0.0,
+                };
                 let solver = if what.starts_with("mtt") {
                     // A tree with a 2.2bb open and one flat call: many more ends than push or fold.
                     let sizes = vec![Some(Sizings::parse("2.2bb").unwrap()), None, None, None];
@@ -152,15 +158,20 @@ fn main() {
                 };
                 checksum = 0.0;
                 let mut ends = 0;
+                let mut dump = format!("pool {pool:.17e}\n");
                 for node in &solver.nodes {
                     if let NodeKind::End(end) = &node.kind {
                         ends += 1;
                         for (p, row) in end.equity.iter().enumerate() {
                             for (o, e) in row.iter().enumerate() {
                                 checksum += e * (1.0 + 0.001 * p as f64 + 0.0001 * o as f64);
+                                dump.push_str(&format!("{e:.17e}\n"));
                             }
                         }
                     }
+                }
+                if let Ok(path) = std::env::var("FGS_BENCH_DUMP") {
+                    std::fs::write(&path, dump).expect("FGS_BENCH_DUMP: cannot write");
                 }
                 detail = format!("ends {ends}");
             }

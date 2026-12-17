@@ -83,6 +83,20 @@ progressive bounties, next level, dead small blind, moving button), and the HRC 
 DE-ICM works out its field (the other tables) with 4 quadrature nodes side by side, and values the ends of a tree 4
 tables at a time (`mtt_de::equities_many`), again with each lane's operations in the original order.
 
+**DE-ICM's quadrature window** (`theta_payout::mtt_de`, 2026-12-16). The paper's window, `x` in `[-3.75, 27.5)`
+after `t = exp(x - exp(-x))`, is made for stacks that differ by up to a factor of 1e9. A table player's integrand
+summed over the places is at most `s_i exp(-s_i t)` (its clock's rate `s_i`, the stack over 20 times the largest),
+so everything past `t` is at most `exp(-s_i t)` of the first prize. Each table therefore integrates up to the first
+node where its smallest stack's `s t` reaches 44 (the paper's own margin at a ratio of 1e9: `exp(-44) < 1e-19`) and
+no further: 36-63 % of the nodes at stack ratios (largest over the table's smallest) of 2 to 1e4, with the same step sizes (truncating the tail needs no change to
+the step). The other tables' part (the field) is worked out only for the nodes asked for and extended when a table
+needs more; how far it has been extended never changes a table's numbers (each node is worked out on its own, and
+each table reads exactly its own nodes). Against the whole window the equities were identical to the last bit on
+every case tried (field sizes 100-2,500, stack ratios 2-1e8, small stacks in the field; test
+`window_from_the_stacks_matches_the_whole_window`); the contract allows 1e-12 of the prize pool.
+`THETA_DEICM_WINDOW=paper` keeps the whole window (a comparison switch). Measurements:
+`results/speed_fgs_icm_2026-12-16/README.md`.
+
 A GPU (Metal) path was considered and left out: Metal has no double precision, and running the threshold solver's
 sums, or just storing the ICM values, in single precision moved solved FGS strategies by up to 0.2-0.5 for single
 hand classes (results/batch_2026-12-14.md), where Kevin's rule asks for identical strategies to 4 decimals.

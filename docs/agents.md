@@ -380,7 +380,21 @@ not depend on the machine.
     leaves the merge unpushed; fix on top and run `scripts/integrate.sh --gates-only --push`.
 - **Speed and memory:** `scripts/bench.sh run BIN_DIR OUT_DIR` measures the benchmark suite (medians of 3,
   peak RSS, answer fingerprints) and `scripts/bench.sh compare results/refactor_baseline_2026-12-16 OUT_DIR`
-  flags regressions over 3 % time / 2 % memory and any changed answer. `scripts/soak.sh` measures memory
+  flags regressions over 3 % time / 2 % memory and any changed answer. `compare` has two modes for the answers
+  (ARCHITECTURE.md principle 8):
+  - **exact** (the default): any changed fingerprint is flagged. Use it for refactor moves, which keep the bits.
+  - **`--tol`** (`scripts/bench.sh compare --tol BASE NEW`): for speed changes that may move the last bits. The
+    first repeat's outputs (each side's `raw/`) are compared number by number within principle 8's bars: preflop
+    EVs 1e-9 relative, strategy frequencies 1e-6, range texts one unit of their last printed digit, FGS end
+    equities 5e-5 (every end equity, `raw/CASE.1.dump`), DE-ICM / MTT end equities 1e-12 of the prize pool,
+    postflop exploitability no worse and strategies / hand EVs within 1e-3 (convergence noise); each case prints
+    its largest error per kind, and `ANSWER` with the first number outside its bar. Changing answers in exact
+    mode is never fine; in `--tol` mode it is, inside the bars, and the change's `results/` README logs the
+    errors.
+  - **A/B in one window:** `scripts/bench.sh ab BASE_BIN NEW_BIN OUT_DIR [--reps N] [--only a,b]` runs each case
+    alternately on the two builds under one lock (which side goes first alternates), writes `OUT_DIR/base` and
+    `OUT_DIR/new`, and prints the `--tol` comparison. A side needs only the programs its cases run (e.g. `theta`
+    and `fgs_bench` for the preflop cases). `scripts/soak.sh` measures memory
   growth of a long-running process; `scripts/check-arch.sh` lists where the code breaks ARCHITECTURE.md.
   The 3-way postflop solves (`postflop_solve_multiway`) are not in the suite; their answer and speed check is
   `results/refactor_phase2_2026-12-16/3way/run.sh THETA_BIN OUT_DIR [reps]` then `3way/compare.sn BEFORE AFTER`

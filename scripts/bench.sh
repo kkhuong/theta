@@ -4,7 +4,8 @@
 #
 #   scripts/bench.sh list
 #   scripts/bench.sh run BIN_DIR OUT_DIR [--reps 3] [--only a,b] [--skip a,b] [--skip-long]
-#   scripts/bench.sh compare BASELINE_DIR NEW_DIR
+#   scripts/bench.sh compare [--tol] BASELINE_DIR NEW_DIR
+#   scripts/bench.sh ab BASE_BIN_DIR NEW_BIN_DIR OUT_DIR [run options]
 #
 # BIN_DIR holds release builds of `theta` (theta-cli) and the examples `pf_perf`, `pf_mem` (theta-postflop),
 # `pf_perf_play` (theta-api), `fgs_bench` (theta-preflop); a cargo `target/release` directory works too (the
@@ -20,8 +21,19 @@
 # and the first repeat's outputs in OUT_DIR/raw/. The phase-0 baseline is results/refactor_baseline_2026-12-16/.
 #
 # compare: per case, flags median wall time more than 3 % above the baseline, median peak RSS more than 2 %
-# above it, any fingerprint change (mc6, multi-threaded Monte Carlo, excepted) and cases missing on either
-# side; exit 1 when anything is flagged.
+# above it, a changed answer (mc6, multi-threaded Monte Carlo, excepted) and cases missing on either side;
+# exit 1 when anything is flagged. Two modes for the answers:
+#   exact (default): any fingerprint change is flagged. For refactor moves, which keep the same bits.
+#   --tol: the first repeat's outputs in each side's raw/ are compared number by number within the bars of
+#     docs/ARCHITECTURE.md principle 8 (preflop EVs 1e-9 relative, strategies 1e-6, range texts one unit of
+#     their last printed digit, FGS end equities 5e-5, DE-ICM / MTT end equities 1e-12 of the prize pool,
+#     postflop exploitability no worse and strategies / hand EVs within 1e-3); each case prints its largest
+#     error per kind. For speed changes that may move the last bits. Cases without raw outputs fall back to
+#     the fingerprints.
+#
+# ab: base and new builds alternating in one window under one lock: for each case and repeat, one process of
+# each (which goes first alternates), so load hits both alike. Writes OUT_DIR/base and OUT_DIR/new (each as
+# `run` writes it) and prints `compare --tol OUT_DIR/base OUT_DIR/new`.
 #
 # Settings: THETA_CACHE=off (no solve cache), THETA_TUNE=off (built-in speed defaults: every core);
 # THETA_COMPAT, THETA_FGS, THETA_ICM, THETA_ENDS, THETA_THREADS unset (theta's own numbers). The preflop cases
@@ -37,7 +49,8 @@
 #   treebuild: sha256 of pf_mem's output (node counts and bytes)
 #   save, play_turn, play_river: sha256 of the program's JSON line without timing fields (*_s)
 #   report: sha256 of the report's flop count and overall numbers
-#   tables_cold, tables_warm, fgs_*, mtt*, conc_fgs4: fgs_bench's checksum of the tables / end equities
+#   tables_cold, tables_warm, fgs_*, mtt*, conc_fgs4: fgs_bench's checksum of the tables / end equities (fgs_*
+#     and mtt* also keep every end equity in raw/CASE.1.dump, FGS_BENCH_DUMP, for compare --tol)
 #   nash6, mc6, mc6_det, play100, conc_nash6_4: sha256 of theta's JSON output without timing / session / thread
 #     fields (bench_util.py SKIP); mc6 (multi-threaded Monte Carlo) is recorded but not compared (not repeatable
 #     across runs); mc6_det is its repeatable twin (one thread, fixed seed) and is compared
@@ -143,8 +156,8 @@ launch() {
       rm -rf "$W/cold"
       (export THETA_TABLE_CACHE_DIR="$W/cold"; T "$FGS" tables); local s=$?; rm -rf "$W/cold"; return $s ;;
     tables_warm) T "$FGS" tables ;;
-    fgs_*) local s=${c#fgs_}; T "$FGS" "${s%_*}" "${s##*_}" 1 ;;
-    mtt*) T "$FGS" "$c" 0 1 ;;
+    fgs_*) local s=${c#fgs_}; (export FGS_BENCH_DUMP="$W/$t.dump"; T "$FGS" "${s%_*}" "${s##*_}" 1) ;;
+    mtt*) (export FGS_BENCH_DUMP="$W/$t.dump"; T "$FGS" "$c" 0 1) ;;
     nash6) T "$THETA" --json call nash "$NASH6" ;;
     mc6) T "$THETA" --json call nash "$MC6" ;;
     mc6_det) T "$THETA" --json call nash "$MC6_DET" ;;
@@ -221,11 +234,10 @@ run_concurrent() { # CASE REP: 4 processes of a sub-case, 2 threads each
   return 0
 }
 
-cmd_run() {
-  [ $# -ge 2 ] || usage
-  BIN=$(cd "$1" && pwd) || exit 2
-  OUT=$2; shift 2
-  local reps=3 only="" skip="" skiplong=""
+# parse_run_options [--reps N] [--only a,b] [--skip a,b] [--skip-long] -> $reps, $sel
+parse_run_options() {
+  reps=3
+  local only="" skip="" skiplong=""
   while [ $# -gt 0 ]; do
     case $1 in
       --reps) reps=$2; shift 2 ;;
@@ -235,7 +247,8 @@ cmd_run() {
       *) echo "bench.sh: unknown option $1" >&2; usage ;;
     esac
   done
-  local c sel=""
+  local c
+  sel=""
   for c in $only $skip; do is_in "$c" "$CASES" || { echo "bench.sh: unknown case $c (bench.sh list)" >&2; exit 2; }; done
   for c in $CASES; do
     if [ -n "$only" ]; then is_in "$c" "$only" || continue; fi
@@ -243,44 +256,129 @@ cmd_run() {
     [ -n "$skiplong" ] && is_in "$c" "$LONG" && continue
     sel="$sel $c"
   done
-  THETA=$(findbin theta) && PF_PERF=$(findbin pf_perf) && PF_MEM=$(findbin pf_mem) \
-    && PF_PERF_PLAY=$(findbin pf_perf_play) && FGS=$(findbin fgs_bench) || exit 2
-  mkdir -p "$OUT/raw"
-  OUT=$(cd "$OUT" && pwd)
-  W=$OUT/raw
-  export THETA_CACHE=off THETA_TUNE=off
-  unset THETA_COMPAT THETA_FGS THETA_ICM THETA_ENDS THETA_THREADS THETA_TABLE_CACHE THETA_TABLE_CACHE_DIR RAYON_NUM_THREADS PF_PERF_ITERS
-  printf '{"spot":{"pot":6,"stack":97,"oop_range":"%s","ip_range":"%s"},"flops":"quick"}' "$BB_DEF" "$BTN_OPEN" > "$W/report.json"
-  [ -f "$OUT/runs.tsv" ] || printf 'case\trep\tproc\twall_s\tcpu_s\trss_bytes\tfootprint_bytes\trss_max_bytes\tfingerprint\n' > "$OUT/runs.tsv"
+}
+
+# prepare_side BIN_DIR OUT_DIR: checks the programs, creates OUT_DIR (raw/, runs.tsv header, meta.txt).
+prepare_side() {
+  local bin out
+  bin=$(cd "$1" && pwd) || exit 2
+  mkdir -p "$2/raw"
+  out=$(cd "$2" && pwd)
+  local prog
+  for prog in $(needed_programs); do ( BIN=$bin; findbin "$prog" >/dev/null ) || exit 2; done
+  printf '{"spot":{"pot":6,"stack":97,"oop_range":"%s","ip_range":"%s"},"flops":"quick"}' "$BB_DEF" "$BTN_OPEN" > "$out/raw/report.json"
+  [ -f "$out/runs.tsv" ] || printf 'case\trep\tproc\twall_s\tcpu_s\trss_bytes\tfootprint_bytes\trss_max_bytes\tfingerprint\n' > "$out/runs.tsv"
   {
     echo "date: $(date '+%Y-%m-%d %H:%M:%S %Z')"
     echo "host: $(sysctl -n machdep.cpu.brand_string 2>/dev/null || uname -m), $(sysctl -n hw.ncpu 2>/dev/null) cpus, $(( $(sysctl -n hw.memsize 2>/dev/null || echo 0) >> 30 )) GB"
     echo "os: $(sw_vers -productVersion 2>/dev/null || uname -sr)"
     echo "git: $(git -C "$HERE" rev-parse --short HEAD 2>/dev/null)$(git -C "$HERE" diff --quiet -- "$HERE/../crates" 2>/dev/null || echo ' (crates modified)')"
-    echo "bin: $BIN"
+    echo "bin: $bin"
     echo "reps: $reps"
     echo "cases:$sel"
-    echo "env: THETA_CACHE=off THETA_TUNE=off; preflop tables from $W/warm (tables_cold: an empty directory)"
-  } > "$OUT/meta.new"
-  if [ -f "$OUT/meta.txt" ]; then { cat "$OUT/meta.txt"; echo "---"; cat "$OUT/meta.new"; } > "$OUT/meta.tmp" && mv "$OUT/meta.tmp" "$OUT/meta.txt"; rm -f "$OUT/meta.new"; else mv "$OUT/meta.new" "$OUT/meta.txt"; fi
+    echo "env: THETA_CACHE=off THETA_TUNE=off; preflop tables from $out/raw/warm (tables_cold: an empty directory)"
+  } > "$out/meta.new"
+  if [ -f "$out/meta.txt" ]; then { cat "$out/meta.txt"; echo "---"; cat "$out/meta.new"; } > "$out/meta.tmp" && mv "$out/meta.tmp" "$out/meta.txt"; rm -f "$out/meta.new"; else mv "$out/meta.new" "$out/meta.txt"; fi
+}
+
+# The programs the selected cases ($sel) run (fgs_bench always: it warms the table cache).
+needed_programs() {
+  local c need="fgs_bench"
+  for c in $sel; do
+    case $c in
+      k72r|turn|river|river2k|save|conc_turn4) need="$need pf_perf" ;;
+      treebuild) need="$need pf_mem" ;;
+      play_turn|play_river) need="$need pf_perf_play" ;;
+      report|nash6|mc6|mc6_det|play100|conc_nash6_4) need="$need theta" ;;
+    esac
+  done
+  echo "$need" | tr ' ' '\n' | sort -u
+}
+
+# use_side BIN_DIR OUT_DIR: the programs and output folders of one side for launch / run_single (a program the
+# selected cases do not need may be missing).
+use_side() {
+  BIN=$(cd "$1" && pwd)
+  OUT=$(cd "$2" && pwd)
+  W=$OUT/raw
+  THETA=$(findbin theta 2>/dev/null || echo "$BIN/theta")
+  PF_PERF=$(findbin pf_perf 2>/dev/null || echo "$BIN/pf_perf")
+  PF_MEM=$(findbin pf_mem 2>/dev/null || echo "$BIN/pf_mem")
+  PF_PERF_PLAY=$(findbin pf_perf_play 2>/dev/null || echo "$BIN/pf_perf_play")
+  FGS=$(findbin fgs_bench 2>/dev/null || echo "$BIN/fgs_bench")
+  export THETA_TABLE_CACHE_DIR="$W/warm"
+}
+
+clean_env() {
+  export THETA_CACHE=off THETA_TUNE=off
+  unset THETA_COMPAT THETA_FGS THETA_ICM THETA_ENDS THETA_THREADS THETA_TABLE_CACHE THETA_TABLE_CACHE_DIR RAYON_NUM_THREADS PF_PERF_ITERS FGS_BENCH_DUMP
+}
+
+run_case_rep() { # CASE REP
+  case $1 in
+    conc_*) run_concurrent "$1" "$2" ;;
+    *) run_single "$1" "$2" ;;
+  esac
+}
+
+cmd_run() {
+  [ $# -ge 2 ] || usage
+  local bin=$1 out=$2; shift 2
+  parse_run_options "$@"
+  clean_env
+  prepare_side "$bin" "$out"
+  use_side "$bin" "$out"
   take_lock
   echo "load at start: $(sysctl -n vm.loadavg)" >> "$OUT/meta.txt"
   # One filled table cache for every preflop case but tables_cold (not timed).
-  export THETA_TABLE_CACHE_DIR="$W/warm"
   "$FGS" tables > /dev/null || echo "bench.sh: warming the table cache failed" >&2
-  local r
+  local c r
   for c in $sel; do
     for r in $(seq 1 "$reps"); do
-      case $c in
-        conc_*) run_concurrent "$c" "$r" ;;
-        *) run_single "$c" "$r" ;;
-      esac
+      run_case_rep "$c" "$r"
     done
   done
   rm -rf "$W/warm"
   echo "load at end: $(sysctl -n vm.loadavg)" >> "$OUT/meta.txt"
   release_lock
   snake "$UTIL" summarize "$OUT"
+}
+
+cmd_ab() {
+  [ $# -ge 3 ] || usage
+  local base=$1 new=$2 out=$3; shift 3
+  parse_run_options "$@"
+  clean_env
+  mkdir -p "$out"
+  prepare_side "$base" "$out/base"
+  prepare_side "$new" "$out/new"
+  take_lock
+  local side
+  for side in base new; do
+    echo "load at start: $(sysctl -n vm.loadavg)" >> "$out/$side/meta.txt"
+    if [ $side = base ]; then use_side "$base" "$out/base"; else use_side "$new" "$out/new"; fi
+    "$FGS" tables > /dev/null || echo "bench.sh: warming the table cache failed ($side)" >&2
+  done
+  local c r first second
+  for c in $sel; do
+    for r in $(seq 1 "$reps"); do
+      # The first side alternates with the repeat (and the case), so neither always runs on a cooler machine.
+      if [ $(( (r + ${#c}) % 2 )) = 0 ]; then first=base; second=new; else first=new; second=base; fi
+      for side in $first $second; do
+        if [ $side = base ]; then use_side "$base" "$out/base"; else use_side "$new" "$out/new"; fi
+        printf '%-5s ' "$side"
+        run_case_rep "$c" "$r"
+      done
+    done
+  done
+  for side in base new; do
+    rm -rf "$out/$side/raw/warm"
+    echo "load at end: $(sysctl -n vm.loadavg)" >> "$out/$side/meta.txt"
+  done
+  release_lock
+  snake "$UTIL" summarize "$out/base" > /dev/null
+  snake "$UTIL" summarize "$out/new" > /dev/null
+  snake "$UTIL" compare --tol "$out/base" "$out/new"
 }
 
 case ${1:-} in
@@ -290,6 +388,7 @@ case ${1:-} in
       printf '%-14s %s%s\n' "$c" "$(desc "$c")" "$l"
     done ;;
   run) shift; cmd_run "$@" ;;
-  compare) [ $# -eq 3 ] || usage; snake "$UTIL" compare "$2" "$3" ;;
+  compare) shift; [ $# -ge 2 ] || usage; snake "$UTIL" compare "$@" ;;
+  ab) shift; cmd_ab "$@" ;;
   *) usage ;;
 esac

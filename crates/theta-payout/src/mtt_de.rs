@@ -17,7 +17,11 @@
 //!
 //! where `C_r^(i)(t)` is the coefficient of `z^r` in `prod over j != i of (q_j + (1 - q_j) z)`.
 //! The integral is taken with the trapezoidal rule after the substitution
-//! `t = exp(x - exp(-x))`, on the paper's fixed window and step sizes (its Appendix C).
+//! `t = exp(x - exp(-x))`, with the paper's step sizes (its Appendix C). The paper's window,
+//! `x` in `[-3.75, 27.5)`, is made for stacks that differ by up to a factor of 1e9; the window's
+//! right end is cut where the table's own smallest stack makes the rest negligible
+//! ([`window_nodes`]: below 1e-19 of the prize pool), which on real stacks is about half the
+//! nodes. `THETA_DEICM_WINDOW=paper` keeps the paper's whole window (for comparisons).
 //!
 //! The players at the other tables are the same in every hand of a calculation, so their part
 //! of the product is worked out once per calculation ([`Field`]). With the prizes folded in,
@@ -66,6 +70,55 @@ const MAX_RATIO: f64 = 1e9;
 /// Most players at one table.
 const MAX_TABLE: usize = 10;
 
+/// `s * t` (a clock's rate times the time) from which the rest of a table player's integral is
+/// negligible. Conditional on its clock, the integrand of player `i` summed over the places is
+/// `s_i exp(-s_i t)` times a probability, so all that lies beyond `t` is at most `exp(-s_i t)` of the
+/// largest prize. 44 is where the paper's window ends for its largest stack ratio (`s = 1 / (20 *
+/// 1e9)`, `t = exp(27.5)`); `exp(-44) < 1e-19`.
+const TAIL: f64 = 44.0;
+
+/// The paper's whole window for every table (`THETA_DEICM_WINDOW=paper`), else the window cut at
+/// [`TAIL`] for the table's smallest stack.
+fn paper_window() -> bool {
+    static PAPER: OnceLock<bool> = OnceLock::new();
+    *PAPER.get_or_init(|| std::env::var("THETA_DEICM_WINDOW").is_ok_and(|v| v == "paper"))
+}
+
+/// Nodes of the paper's window for step `h`.
+fn full_count(h: f64) -> usize {
+    ((X_RIGHT - X_LEFT) / h).round() as usize
+}
+
+/// How many of the window's nodes (from the left) a table whose smallest normalised stack is
+/// `smallest` needs: up to and including the first node with `smallest * t >= TAIL`, at most the
+/// whole window. A function of `h` and `smallest` only, so a table's equities do not depend on
+/// which other tables were valued before it.
+fn window_nodes(h: f64, smallest: f64) -> usize {
+    let full = full_count(h);
+    if paper_window() || !(smallest > 0.0) {
+        return full;
+    }
+    // x - exp(-x) = ln(TAIL / smallest) (>= ln 880, as smallest <= 1/20), by Newton's method: the
+    // left side is increasing and concave, so the steps close in from the left after the first.
+    let c = (TAIL / smallest).ln();
+    let mut x = c.max(0.0) + 1.0;
+    for _ in 0..50 {
+        let e = (-x).exp();
+        let next = x - (x - e - c) / (1.0 + e);
+        if (next - x).abs() < 1e-12 {
+            x = next;
+            break;
+        }
+        x = next;
+    }
+    if !x.is_finite() {
+        return full;
+    }
+    // The first node at or past `x`, included; a node of slack for the rounding of the solve.
+    let first = ((x - X_LEFT) / h).ceil().max(0.0) as usize;
+    (first + 2).min(full)
+}
+
 /// The step for a field of `n` players (Appendix C): halves as the field grows.
 fn step(n: usize) -> f64 {
     match n {
@@ -78,13 +131,19 @@ fn step(n: usize) -> f64 {
 
 /// The nodes and weights of the quadrature for step `h`: `t = exp(x - e^-x)` and
 /// `w = h (1 + e^-x) t` on `x = X_LEFT + l h`.
+#[cfg(test)]
 fn nodes(h: f64) -> Vec<(f64, f64)> {
     nodes_on(h, X_LEFT, X_RIGHT)
 }
 
+#[cfg(test)]
 fn nodes_on(h: f64, left: f64, right: f64) -> Vec<(f64, f64)> {
-    let count = ((right - left) / h).round() as usize;
-    (0..count)
+    nodes_range(h, left, 0, ((right - left) / h).round() as usize)
+}
+
+/// Nodes `from..to` of the grid `x = left + l h` (each node a function of `l` alone).
+fn nodes_range(h: f64, left: f64, from: usize, to: usize) -> Vec<(f64, f64)> {
+    (from..to)
         .map(|l| {
             let x = left + l as f64 * h;
             let e = (-x).exp();
@@ -95,7 +154,10 @@ fn nodes_on(h: f64, left: f64, right: f64) -> Vec<(f64, f64)> {
 }
 
 /// The part of the calculation that only depends on the players at the other tables, the
-/// prizes and the scale: for each node, `t`, `w` and `W[a]` for `a < MAX_TABLE`.
+/// prizes and the scale: for each node, `t`, `w` and `W[a]` for `a < MAX_TABLE`. Worked out for
+/// the first nodes of the window that the tables valued so far need, and extended when a table
+/// needs more ([`field`]); every node is worked out on its own, so the extended field has the
+/// same numbers for the nodes it had.
 struct Field {
     scale: f64,
     nodes: Vec<(f64, f64)>,
@@ -104,8 +166,20 @@ struct Field {
 }
 
 impl Field {
-    fn new(payouts: &[f64], others: &[f64], scale: f64, n: usize) -> Field {
-        Self::on(payouts, others, scale, nodes(step(n)))
+    /// The field's first `count` nodes of the window for `n` players.
+    fn new(payouts: &[f64], others: &[f64], scale: f64, n: usize, count: usize) -> Field {
+        Self::on(payouts, others, scale, nodes_range(step(n), X_LEFT, 0, count))
+    }
+
+    /// This field with its nodes up to `count`.
+    fn extended(&self, payouts: &[f64], others: &[f64], n: usize, count: usize) -> Field {
+        let have = self.nodes.len();
+        let more = Self::on(payouts, others, self.scale, nodes_range(step(n), X_LEFT, have, count));
+        let mut nodes = self.nodes.clone();
+        nodes.extend_from_slice(&more.nodes);
+        let mut w = self.w.clone();
+        w.extend_from_slice(&more.w);
+        Field { scale: self.scale, nodes, w }
     }
 
     fn on(payouts: &[f64], others: &[f64], scale: f64, nodes: Vec<(f64, f64)>) -> Field {
@@ -235,7 +309,10 @@ fn field_lanes<const L: usize>(norm: &[f64], payouts: &[f64], part: &[(f64, f64)
 /// Fields already worked out, by their inputs: one per calculation in practice.
 type FieldKey = (Vec<u64>, Vec<u64>, u64);
 
-fn field(payouts: &[f64], others: &[f64], scale: f64, n: usize) -> Arc<Field> {
+/// The field of these inputs with at least `count` nodes worked out. A field is extended by at least
+/// a quarter of the window at a time, so that tables asking for a few more nodes each do not each
+/// cost a pass; how many nodes it holds never changes a table's numbers (a table reads its own count).
+fn field(payouts: &[f64], others: &[f64], scale: f64, n: usize, count: usize) -> Arc<Field> {
     static FIELDS: OnceLock<Mutex<HashMap<FieldKey, Arc<Field>>>> = OnceLock::new();
     let key: FieldKey = (
         payouts.iter().map(|v| v.to_bits()).collect(),
@@ -243,16 +320,28 @@ fn field(payouts: &[f64], others: &[f64], scale: f64, n: usize) -> Arc<Field> {
         scale.to_bits(),
     );
     let fields = FIELDS.get_or_init(Default::default);
-    if let Some(f) = fields.lock().unwrap().get(&key) {
-        return f.clone();
+    let have = fields.lock().unwrap().get(&key).cloned();
+    if let Some(f) = &have {
+        if f.nodes.len() >= count {
+            return f.clone();
+        }
     }
-    // Worked out outside the lock; two threads asking at once compute the same thing.
-    let made = Arc::new(Field::new(payouts, others, scale, n));
+    let full = full_count(step(n));
+    let want = count.max(have.as_ref().map_or(0, |f| f.nodes.len() + full / 4)).min(full);
+    // Worked out outside the lock; two threads asking at once compute the same numbers.
+    let made = Arc::new(match &have {
+        Some(f) => f.extended(payouts, others, n, want),
+        None => Field::new(payouts, others, scale, n, want),
+    });
     let mut fields = fields.lock().unwrap();
     if fields.len() > 16 {
         fields.clear();
     }
-    fields.entry(key).or_insert(made).clone()
+    let entry = fields.entry(key).or_insert_with(|| made.clone());
+    if entry.nodes.len() < made.nodes.len() {
+        *entry = made.clone();
+    }
+    if entry.nodes.len() >= count { entry.clone() } else { made }
 }
 
 /// Equity of each player at the table, as [`crate::mtt::equities`]: stacks in chips, prizes
@@ -277,8 +366,10 @@ pub fn equities(payouts: &[f64], table: &[f64], others: &[f64]) -> Result<Vec<f6
     if scale / smallest > MAX_RATIO {
         return Err("stacks differ by more than a factor of 1e9; DE-ICM is not made for that".into());
     }
-    let field = field(payouts, others, scale, n);
-    on_field(&field, table)
+    let h = step(n);
+    let count = window_nodes(h, table.iter().copied().fold(f64::INFINITY, f64::min) / (C * scale));
+    let field = field(payouts, others, scale, n, count);
+    on_field(&field, table, count)
 }
 
 /// [`equities`] of many tables against the same field (the different ends of a tree), the same
@@ -292,7 +383,8 @@ pub fn equities_many(payouts: &[f64], tables: &[Vec<f64>], others: &[f64]) -> Re
     }
     let mut out: Vec<Option<Vec<f64>>> = vec![None; tables.len()];
     // Groups of tables sharing their number of players and their field.
-    let mut groups: Vec<(usize, u64, Arc<Field>, Vec<usize>)> = Vec::new();
+    // (players, scale, members with the nodes each needs)
+    let mut groups: Vec<(usize, f64, Vec<(usize, usize)>)> = Vec::new();
     for (index, table) in tables.iter().enumerate() {
         let k = table.len();
         if k > MAX_TABLE {
@@ -307,21 +399,26 @@ pub fn equities_many(payouts: &[f64], tables: &[Vec<f64>], others: &[f64]) -> Re
         if scale / smallest > MAX_RATIO {
             return Err("stacks differ by more than a factor of 1e9; DE-ICM is not made for that".into());
         }
-        match groups.iter_mut().find(|g| g.0 == k && g.1 == scale.to_bits()) {
-            Some(group) => group.3.push(index),
-            None => groups.push((k, scale.to_bits(), field(payouts, others, scale, k + others.len()), vec![index])),
+        let count = window_nodes(step(k + others.len()), table.iter().copied().fold(f64::INFINITY, f64::min) / (C * scale));
+        match groups.iter_mut().find(|g| g.0 == k && g.1.to_bits() == scale.to_bits()) {
+            Some(group) => group.2.push((index, count)),
+            None => groups.push((k, scale, vec![(index, count)])),
         }
     }
     let width = lanes_knob();
-    for (_, _, field, members) in &groups {
+    for (k, scale, members) in &mut groups {
+        // Tables needing about as many nodes share lanes (a lane stops adding at its own count).
+        members.sort_by_key(|&(index, count)| (std::cmp::Reverse(count), index));
+        let field = field(payouts, others, *scale, *k + others.len(), members[0].1);
         for chunk in members.chunks(width) {
-            let lanes: Vec<&[f64]> = chunk.iter().map(|&i| &tables[i][..]).collect();
+            let lanes: Vec<&[f64]> = chunk.iter().map(|&(i, _)| &tables[i][..]).collect();
+            let counts: Vec<usize> = chunk.iter().map(|&(_, c)| c).collect();
             let valued = match width {
-                2 => on_field_lanes::<2>(field, &lanes),
-                8 => on_field_lanes::<8>(field, &lanes),
-                _ => on_field_lanes::<LANES>(field, &lanes),
+                2 => on_field_lanes::<2>(&field, &lanes, &counts),
+                8 => on_field_lanes::<8>(&field, &lanes, &counts),
+                _ => on_field_lanes::<LANES>(&field, &lanes, &counts),
             };
-            for (&i, equities) in chunk.iter().zip(valued) {
+            for (&(i, _), equities) in chunk.iter().zip(valued) {
                 out[i] = Some(equities?);
             }
         }
@@ -332,8 +429,9 @@ pub fn equities_many(payouts: &[f64], tables: &[Vec<f64>], others: &[f64]) -> Re
 /// Tables worked on side by side by [`equities_many`].
 pub const LANES: usize = 4;
 
-/// [`on_field`] for up to [`LANES`] tables with the same number of players.
-fn on_field_lanes<const L: usize>(field: &Field, tables: &[&[f64]]) -> Vec<Result<Vec<f64>, String>> {
+/// [`on_field`] for up to [`LANES`] tables with the same number of players, each over its own
+/// first `counts[l]` nodes (`counts[0]` the most).
+fn on_field_lanes<const L: usize>(field: &Field, tables: &[&[f64]], counts: &[usize]) -> Vec<Result<Vec<f64>, String>> {
     let k = tables[0].len();
     // norm[j][l]; lanes beyond the tables repeat the first one.
     let norm: Vec<[f64; L]> = (0..k)
@@ -358,7 +456,9 @@ fn on_field_lanes<const L: usize>(field: &Field, tables: &[&[f64]]) -> Vec<Resul
             }
         }
     }
-    for (node, &(t, w)) in field.nodes.iter().enumerate() {
+    let count: [usize; L] = std::array::from_fn(|l| counts.get(l).copied().unwrap_or(0));
+    let most = count.iter().copied().max().unwrap_or(0);
+    for (node, &(t, w)) in field.nodes.iter().enumerate().take(most) {
         for j in 0..k {
             for l in 0..L {
                 q[j][l] = (-norm[j][l] * t).exp();
@@ -391,7 +491,9 @@ fn on_field_lanes<const L: usize>(field: &Field, tables: &[&[f64]]) -> Vec<Resul
                 }
             }
             for l in 0..L {
-                out[i][l] += w * norm[i][l] * q[i][l] * sum[l];
+                if node < count[l] {
+                    out[i][l] += w * norm[i][l] * q[i][l] * sum[l];
+                }
             }
         }
     }
@@ -407,8 +509,8 @@ fn on_field_lanes<const L: usize>(field: &Field, tables: &[&[f64]]) -> Vec<Resul
         .collect()
 }
 
-/// The equities of the table players on a field worked out beforehand.
-fn on_field(field: &Field, table: &[f64]) -> Result<Vec<f64>, String> {
+/// The equities of the table players on a field worked out beforehand, over its first `count` nodes.
+fn on_field(field: &Field, table: &[f64], count: usize) -> Result<Vec<f64>, String> {
     let k = table.len();
     let norm: Vec<f64> = table.iter().map(|&s| s / (C * field.scale)).collect();
     let mut out = vec![0.0; k];
@@ -418,7 +520,7 @@ fn on_field(field: &Field, table: &[f64]) -> Result<Vec<f64>, String> {
     let mut p = vec![0.0; k];
     let mut prefix = vec![vec![0.0; k + 1]; k + 1];
     let mut suffix = vec![vec![0.0; k + 1]; k + 1];
-    for (node, &(t, w)) in field.nodes.iter().enumerate() {
+    for (node, &(t, w)) in field.nodes.iter().enumerate().take(count) {
         for j in 0..k {
             q[j] = (-norm[j] * t).exp();
             p[j] = -(-norm[j] * t).exp_m1();
@@ -574,12 +676,56 @@ mod tests {
         let pool: f64 = payouts.iter().sum();
         let de = equities(&payouts, &table, &others).unwrap();
         let scale = others.iter().copied().fold(table.iter().sum(), f64::max);
-        let fine = on_field(&Field::on(&payouts, &others, scale, nodes_on(step(826) / 4.0, -5.0, 40.0)), &table).unwrap();
+        let fine_field = Field::on(&payouts, &others, scale, nodes_on(step(826) / 4.0, -5.0, 40.0));
+        let fine = on_field(&fine_field, &table, fine_field.nodes.len()).unwrap();
         for i in 0..table.len() {
             assert!((de[i] - fine[i]).abs() <= 1e-12 * pool, "{}: {} vs {}", table[i], de[i], fine[i]);
         }
         // Each table player's equity is between the last prize and the first.
         assert!(de.iter().all(|&v| v > payouts[825] && v < payouts[0]));
+    }
+
+    /// The window cut at each table's smallest stack against the paper's whole window, over field
+    /// sizes (each step size of Appendix C) and stack ratios from 2 to 1e8: every equity within
+    /// 1e-12 of the prize pool (the accuracy contract; measured: below 1e-16), and the window
+    /// never longer than the paper's.
+    #[test]
+    fn window_from_the_stacks_matches_the_whole_window() {
+        let mut worst: f64 = 0.0;
+        // `tiny`: a tenth of the field holds 1 chip (the field's own small stacks do not set the window).
+        for (others_n, tiny) in [(100usize, false), (150, false), (150, true), (333, false), (1000, false), (1000, true), (2500, false)] {
+            let n = others_n + 9;
+            for ratio in [2.0, 10.0, 100.0, 1e3, 1e4, 1e6, 1e8] {
+                let payouts: Vec<f64> = (0..n).map(|i| if i < n / 8 { 1000.0 / (1.0 + 0.3 * i as f64) } else { 0.0 }).collect();
+                let pool: f64 = payouts.iter().sum();
+                // A field of stacks between 1 and 3 (times 1000), a table whose smallest stack is `ratio`
+                // below the scale (the table's total).
+                let others: Vec<f64> = (0..others_n)
+                    .map(|j| if tiny && j % 10 == 0 { 1.0 } else { 1000.0 * (1.0 + 2.0 * ((j * 7919) % others_n) as f64 / others_n as f64) })
+                    .collect();
+                let mut table: Vec<f64> = (0..9).map(|i| 3000.0 + 1500.0 * i as f64).collect();
+                let total_wo: f64 = table[1..].iter().sum();
+                table[0] = total_wo / (ratio - 1.0);
+                let scale = others.iter().copied().fold(table.iter().sum(), f64::max);
+                let h = step(n);
+                let count = window_nodes(h, table[0] / (C * scale));
+                let full = full_count(h);
+                assert!(count <= full && count > 0);
+                let whole = Field::new(&payouts, &others, scale, n, full);
+                let reference = on_field(&whole, &table, full).unwrap();
+                let cut = equities(&payouts, &table, &others).unwrap();
+                for (a, b) in cut.iter().zip(&reference) {
+                    let e = (a - b).abs() / pool;
+                    worst = worst.max(e);
+                    assert!(e <= 1e-12, "{others_n} others, ratio {ratio:e}: {a} vs {b} ({e:e} of the pool), {count} of {full} nodes");
+                }
+                // Many tables at once read the same window per table.
+                let many = equities_many(&payouts, &[table.clone(), table[..5].to_vec()], &others).unwrap();
+                assert_eq!(many[0].iter().map(|x| x.to_bits()).collect::<Vec<_>>(), cut.iter().map(|x| x.to_bits()).collect::<Vec<_>>());
+                eprintln!("{others_n} others{}, ratio {ratio:e}: {count} of {full} nodes", if tiny { " (tiny)" } else { "" });
+            }
+        }
+        eprintln!("largest difference: {worst:e} of the prize pool");
     }
 
     #[test]
