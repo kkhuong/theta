@@ -139,6 +139,8 @@ Not scheduled yet:
   - **Split theta-pio's big files later:** `session.rs` (21k lines) and `street0.rs` into modules by command group.
     Not in the refactor (Kevin, 2026-12-16): compatibility code that rarely changes, with a documented size exception
     in `scripts/check-arch.sh` until then.
+  - **EQ / EQR later (Kevin, 2026-12-17):** preflop EQ against three or more opponents, and EQ / EQR for multiway
+    postflop solves (`postflop_solve_multiway`) and hands opened in the preflop viewer.
   - **UI review pass:** every page against what GTO Wizard users expect, after EV / EQ / EQR and the light-only,
     no-scroll range changes.
   - **First in the speed queue (Kevin, 2026-12-16): range-table layout for FGS and enumerated preflop.** Their time
