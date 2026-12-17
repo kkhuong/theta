@@ -362,7 +362,7 @@ pub fn node_data(handle: &Option<String>, file: &Option<String>, line: &str) -> 
     if let Some(f) = file {
         args["file"] = json!(f);
     }
-    let node = crate::host::postflop("postflop_node", &args)?.json;
+    let node = crate::spots::node(&args)?.json;
     if node["type"] == "end" {
         return Err("the hand ends at this node: pick a decision or a card".into());
     }
@@ -967,7 +967,7 @@ pub fn report(args: &Value) -> Result<Output, String> {
     if a.estimate_only {
         let mut s = solve_args(&flops[0].0, "study-report-estimate");
         s["estimate_only"] = json!(true);
-        let e = crate::host::postflop("postflop_solve", &s)?.json;
+        let e = crate::spots::solve(&s)?.json;
         let est = &e["estimate"];
         let per = est["est_seconds"].as_f64().unwrap_or(f64::NAN);
         // Monotone and paired flops differ; flops44 is mostly two-tone and rainbow: the first flop stands for all.
@@ -1026,24 +1026,24 @@ pub fn report(args: &Value) -> Result<Output, String> {
         // Unique per call: two reports running at once (two GUI tabs, parallel tests) must not share or close each other's solves.
         static REPORT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let handle = format!("study-report-{}-{k}", REPORT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
-        let r = control::under(inner, || crate::host::postflop("postflop_solve", &solve_args(flop, &handle)));
+        let r = control::under(inner, || crate::spots::solve(&solve_args(flop, &handle)));
         let r = match r {
             Ok(o) => o.json,
             Err(e) => {
-                let _ = crate::host::postflop("postflop_close", &json!({"handle": handle}));
+                let _ = crate::spots::close(&json!({"handle": handle}));
                 return Err(format!("{flop}: {e}"));
             }
         };
         if r["run"]["cancelled"] == true || cancel.load(Ordering::Relaxed) {
-            let _ = crate::host::postflop("postflop_close", &json!({"handle": handle}));
+            let _ = crate::spots::close(&json!({"handle": handle}));
             cancelled = true;
             break;
         }
         // Against a player model: lock it on, solve again, read the new root.
         let r = match a.villain_model.as_ref().filter(|v| !v.is_null()) {
             Some(vm) => {
-                let applied = crate::host::villain_model(&handle, vm, acc, max_it as u64)
-                    .and_then(|m| crate::host::postflop("postflop_node", &json!({"handle": handle, "line": ""})).map(|n| (m, n.json)));
+                let applied = crate::spots::as_model::for_report(&handle, vm, acc, max_it as u64)
+                    .and_then(|m| crate::spots::node(&json!({"handle": handle, "line": ""})).map(|n| (m, n.json)));
                 match applied {
                     Ok((m, root)) => {
                         let mut r = r;
@@ -1052,7 +1052,7 @@ pub fn report(args: &Value) -> Result<Output, String> {
                         r
                     }
                     Err(e) => {
-                        let _ = crate::host::postflop("postflop_close", &json!({"handle": handle}));
+                        let _ = crate::spots::close(&json!({"handle": handle}));
                         return Err(format!("{flop}: villain_model: {e}"));
                     }
                 }
@@ -1060,10 +1060,10 @@ pub fn report(args: &Value) -> Result<Output, String> {
             None => r,
         };
         let root = &r["root"];
-        let after_check = crate::host::postflop("postflop_node", &json!({"handle": handle, "line": "c"})).map(|o| o.json).ok();
+        let after_check = crate::spots::node(&json!({"handle": handle, "line": "c"})).map(|o| o.json).ok();
         // OOP's first action and IP's reply to a check by coarse hand class (categories::GROUPS).
         let by_class = |line: &str| -> Value {
-            let Ok(n) = crate::host::postflop("postflop_node", &json!({"handle": handle, "line": line, "hands": true})).map(|o| o.json) else { return Value::Null };
+            let Ok(n) = crate::spots::node(&json!({"handle": handle, "line": line, "hands": true})).map(|o| o.json) else { return Value::Null };
             if n["type"] != "decision" {
                 return Value::Null;
             }
@@ -1093,7 +1093,7 @@ pub fn report(args: &Value) -> Result<Output, String> {
             if !a.why {
                 return Value::Null;
             }
-            match crate::host::call("postflop_why", &json!({"handle": handle, "line": line, "hands": false, "aside": false})) {
+            match crate::spots::exploit::call("postflop_why", &json!({"handle": handle, "line": line, "hands": false, "aside": false})).expect("an exploit operation") {
                 Ok(o) if o.json["base"]["solved"] == true && o.json["target"]["solved"] == true => {
                     // Parts as shares of the starting pot, so flops (and reports) add up.
                     let pot = spot["pot"].as_f64().unwrap_or(1.0).max(1e-9);
@@ -1114,7 +1114,7 @@ pub fn report(args: &Value) -> Result<Output, String> {
         };
         let oop_why = why_at("");
         let ip_why = why_at("c");
-        let _ = crate::host::postflop("postflop_close", &json!({"handle": handle}));
+        let _ = crate::spots::close(&json!({"handle": handle}));
         let board = board_arg(flop)?;
         let freqs = |node: &Value| -> Value {
             json!(action_freqs(node).into_iter().map(|(key, label, f, ev)| json!({"key": key, "label": label, "frequency": round(f, 4), "ev": round(ev, 3)})).collect::<Vec<_>>())

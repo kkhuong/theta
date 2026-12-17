@@ -25,13 +25,15 @@ schemas and wrap their `Output`.
 | `gtow` | `gtow_range`: GTO Wizard ranges (text, combos, a saved tree) as 1326 weights, for `postflop_solve` and the folded ranges of `bunching` |
 | `host` | What a study service asks of the program it runs in (below) |
 
-**The host.** A flop report, the turn cards and My Hands solve heads-up postflop spots, and those solves are the
-API's postflop sessions (open spots under the resource manager's memory budget, theta-api `postflop.rs`). They reach
-them through `host`: `host::postflop` runs `postflop_solve`, `postflop_node`, `postflop_close` (and the reports'
-villain model) as the report did inside theta-api, `host::call` runs an operation as `theta_api::call` does (the solve
-cache, model names inlined). theta-api installs itself as the host before its first operation. A program without
-theta-api would provide its own host; moving the postflop sessions themselves into a service is a later step
-(decision for Kevin in `results/refactor_phase4_2026-12-16/README.md`).
+**The postflop sessions and the host.** The heads-up postflop sessions are `spots` (refactor phase 6, from theta-api's
+`postflop.rs` and `postflop/`): open spots under the resource manager's memory budget (`postflop.spots`), solve, nodes,
+locks, save / load, UPI, the exploit tools (`spots::exploit`), play as model (`spots::as_model`), the equity model
+(`spots::icm`) and bunching (`spots::bunching`); theta-api lists these operations and dispatches them here. A flop
+report, the turn cards and the reports' villain model solve on them directly, so they run without theta-api.
+`host` is what is left for the program to provide: `host::call` runs an operation as `theta_api::call` does (the solve
+cache, model names inlined; My Hands, the report queue, a range fill, the import and review of hands), and
+`host::preflop_line` reads a saved or live Monte Carlo hand's line (`bunching.from_preflop`; the live sessions are
+theta-api's). theta-api installs itself as the host before its first operation.
 
 In-memory state is in the resource manager's registries (theta-runtime `registry`): `study.reports` (finished
 reports: the `THETA_REPORT_CACHE`, default 64, used last, within `THETA_REPORT_CACHE_MB`, default 256, of JSON) and

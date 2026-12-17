@@ -1,4 +1,4 @@
-//! The one place theta-api talks to the postflop engine.
+//! The one place the postflop sessions talk to the postflop engine.
 //!
 //! Everything goes through theta-upi's PioSOLVER-style command interpreter (`Session`), the
 //! same code the `theta-upi` binary runs, as UPI text: `set_range`, `build_tree`, `go`,
