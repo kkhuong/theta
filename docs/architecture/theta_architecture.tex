@@ -286,7 +286,7 @@ Refactoring moves (code moved, not changed) keep the same bits; that is how a mo
 Guardrail & What it checks \\
 \midrule
 Golden tests & every API operation (fixture inputs to normalised JSON), every CLI command's help, UPI scripts byte for byte, file formats, range texts; wall-clock values masked; numbers compared to nine significant digits \\
-\code{scripts/check-arch.sh} & dependency direction; one home for each foundation concept; no solver code in the API; \code{unsafe} only in named modules; files above 3,000 lines (with documented exceptions); strict mode fails the merge \\
+\code{scripts/check-arch.sh} & dependency direction; one home for each foundation concept; no solver code in the API; \code{unsafe} only in named modules, each block with a safety note and its tests run under Miri where Miri can; files above 3,000 lines (with documented exceptions); strict mode fails the merge \\
 \code{scripts/bench.sh} & the benchmark suite (postflop, reports, Play, saves, preflop tables, FGS, ICM, Monte Carlo, concurrent runs) with answer fingerprints; \code{compare} exact or within the contract's tolerances; \code{ab} runs base and new alternately under one lock \\
 \code{scripts/soak.sh} & memory of one long-running process over hundreds of solves, reports and Play hands \\
 theta-check & theta's postflop answers against postflop-solver on fixed spots \\
@@ -321,8 +321,11 @@ Phase & Work & Status \\
 6 Lock-in & \code{unsafe} fenced with Miri tests; the API audit; HRC mode as an explicit engine option; portability checks; final benchmark; strict architecture check & in progress \\
 \bottomrule
 \end{tabularx}
-\caption{Phases of the refactor. Architecture violations fell from 55 to 9 by the end of phase 4 and the HRC split;
-the remaining nine (seven \code{unsafe} sites outside the allowed modules, two oversized files) are phase 6's.}
+\caption{Phases of the refactor. Architecture violations fell from 55 to 9 by the end of phase 4 and the HRC split,
+and to 0 in phase 6: the seven \code{unsafe} sites outside the allowed modules were removed or moved into named
+modules (OS calls in \code{theta-runtime} and \code{theta-pio}, a borrowed callback, one self-reference, and one
+measured exception: the showdown sweep keeps its unchecked reads, 2.9\pct{} less CPU on the K72r flop), the API audit
+split the oversized \code{nash.rs}, and theta-pio's session file has a documented size exception.}
 \label{tab:phases}
 \end{table}
 
