@@ -7,7 +7,8 @@
 //! when it was built; README.md, "Updates"), the
 //! memory figures are bytes, or null where this system does not tell them. Linux is
 //! read from `/proc`, macOS is asked through `ps`, `sysctl` and `vm_stat`, FreeBSD through
-//! `ps` and `sysctl`, and Windows through `GlobalMemoryStatusEx` and `K32GetProcessMemoryInfo`.
+//! `ps` and `sysctl`, and Windows through `GlobalMemoryStatusEx` and `K32GetProcessMemoryInfo`
+//! (`theta_runtime::os`).
 
 use serde_json::{json, Value};
 use std::process::Command;
@@ -90,7 +91,7 @@ pub fn process_memory() -> Option<u64> {
         return kilobytes.trim().parse::<u64>().ok().map(|kb| kb * 1024);
     }
     #[cfg(windows)]
-    let other = windows::process_memory();
+    let other = theta_runtime::os::process_working_set();
     #[cfg(not(windows))]
     let other = None;
     other
@@ -112,64 +113,10 @@ pub fn machine_memory() -> (Option<u64>, Option<u64>) {
         return (total, available);
     }
     #[cfg(windows)]
-    let other = windows::machine_memory();
+    let other = theta_runtime::os::memory_status().map_or((None, None), |(total, available)| (Some(total), Some(available)));
     #[cfg(not(windows))]
     let other = (None, None);
     other
-}
-
-#[cfg(windows)]
-mod windows {
-    #[repr(C)]
-    struct MemoryStatusEx {
-        length: u32,
-        memory_load: u32,
-        total_phys: u64,
-        avail_phys: u64,
-        total_page_file: u64,
-        avail_page_file: u64,
-        total_virtual: u64,
-        avail_virtual: u64,
-        avail_extended_virtual: u64,
-    }
-
-    #[repr(C)]
-    struct ProcessMemoryCounters {
-        cb: u32,
-        page_fault_count: u32,
-        peak_working_set_size: usize,
-        working_set_size: usize,
-        quota_peak_paged_pool_usage: usize,
-        quota_paged_pool_usage: usize,
-        quota_peak_non_paged_pool_usage: usize,
-        quota_non_paged_pool_usage: usize,
-        pagefile_usage: usize,
-        peak_pagefile_usage: usize,
-    }
-
-    #[link(name = "kernel32")]
-    extern "system" {
-        fn GlobalMemoryStatusEx(status: *mut MemoryStatusEx) -> i32;
-        fn GetCurrentProcess() -> isize;
-        fn K32GetProcessMemoryInfo(process: isize, counters: *mut ProcessMemoryCounters, cb: u32) -> i32;
-    }
-
-    pub(super) fn machine_memory() -> (Option<u64>, Option<u64>) {
-        let mut status: MemoryStatusEx = unsafe { std::mem::zeroed() };
-        status.length = std::mem::size_of::<MemoryStatusEx>() as u32;
-        if unsafe { GlobalMemoryStatusEx(&mut status) } == 0 {
-            return (None, None);
-        }
-        (Some(status.total_phys), Some(status.avail_phys))
-    }
-
-    /// The working set: what Task Manager shows, as resident memory is on Unix.
-    pub(super) fn process_memory() -> Option<u64> {
-        let mut counters: ProcessMemoryCounters = unsafe { std::mem::zeroed() };
-        let cb = std::mem::size_of::<ProcessMemoryCounters>() as u32;
-        counters.cb = cb;
-        (unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut counters, cb) } != 0).then_some(counters.working_set_size as u64)
-    }
 }
 
 /// From the output of macOS's `vm_stat`: the pages that are free or given up on demand

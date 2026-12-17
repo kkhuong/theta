@@ -8,14 +8,18 @@
 //!   idle expiry);
 //! - [`compat`]: HRC mode (`THETA_COMPAT=hrc`), read by every crate that reproduces HRC's behaviour;
 //! - [`jmath`]: `exp`, `ln`, `pow` with Java's exact results (the same bits on every platform);
-//! - [`cache`]: theta's cache directory.
+//! - [`cache`]: theta's cache directory;
+//! - [`os`]: every call into the OS (memory, CPU time, stop signals); [`scoped`]: a borrowed callback lent to
+//!   deeper calls on the same thread. The crate's only `unsafe` code is in these two (docs/ARCHITECTURE.md).
 
 pub mod cache;
 pub mod compat;
 pub mod control;
 pub mod interrupt;
 pub mod jmath;
+pub mod os;
 pub mod registry;
 pub mod resources;
+pub mod scoped;
 pub mod sysinfo;
 pub mod tuning;

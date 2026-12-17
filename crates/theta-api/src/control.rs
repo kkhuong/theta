@@ -30,36 +30,21 @@ pub fn call_with(name: &str, args: &Value, control: Control) -> Result<Output, S
     under(control, || crate::call(name, args))
 }
 
-type ChunkHook = dyn FnMut(&theta_preflop::mc::McSolver);
-
 thread_local! {
-    static BETWEEN: std::cell::Cell<Option<*mut ChunkHook>> = const { std::cell::Cell::new(None) };
+    static BETWEEN: theta_runtime::scoped::ScopedHook<theta_preflop::mc::McSolver> =
+        const { theta_runtime::scoped::ScopedHook::new() };
 }
 
 /// Runs `f` with `hook` called between two chunks of a Monte Carlo sampling ([`chunk_done`]):
 /// a live session answers there those who want to see the hand while it is sampled.
 pub(crate) fn between_chunks<R>(hook: &mut (dyn FnMut(&theta_preflop::mc::McSolver) + '_), f: impl FnOnce() -> R) -> R {
-    struct Restore(Option<*mut ChunkHook>);
-    impl Drop for Restore {
-        fn drop(&mut self) {
-            BETWEEN.with(|b| b.set(self.0));
-        }
-    }
-    // SAFETY: the pointer is only used by `chunk_done` on this thread while `f` runs, and the
-    // hook outlives that call.
-    let hook: *mut ChunkHook = unsafe { std::mem::transmute::<*mut (dyn FnMut(&theta_preflop::mc::McSolver) + '_), *mut ChunkHook>(hook) };
-    let _restore = Restore(BETWEEN.with(|b| b.replace(Some(hook))));
-    f()
+    BETWEEN.with(|slot| slot.during(hook, f))
 }
 
-/// Called by the sampling after each chunk of deals; see [`between_chunks`].
+/// Called by the sampling after each chunk of deals; see [`between_chunks`]. While the hook runs
+/// it is out of its slot: a hook that samples does not call itself.
 pub(crate) fn chunk_done(solver: &theta_preflop::mc::McSolver) {
-    // Taken out while it runs: a hook that samples does not call itself.
-    if let Some(hook) = BETWEEN.with(|b| b.take()) {
-        // SAFETY: see `between_chunks`.
-        unsafe { (*hook)(solver) };
-        BETWEEN.with(|b| b.set(Some(hook)));
-    }
+    BETWEEN.with(|slot| slot.call(solver));
 }
 
 /// A [`theta_preflop::mc::Progress`] as the progress function receives it.
