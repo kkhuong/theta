@@ -137,6 +137,17 @@ benchmark comparison):
   answers; check-arch 18 -> 10 (deps 5 -> 1, api-solver 4 -> 0). Results:
   [results/refactor_phase4_2026-12-16/](../results/refactor_phase4_2026-12-16/README.md).
 
+- **Phase 3, HRC part (theta-hrc): done** (2026-12-16). theta-save is split: it keeps theta's own save of a Monte
+  Carlo hand (the save model, `.theta`; [theta-save](../crates/theta-save/README.md), layer 1 beside the preflop
+  engine) and [theta-hrc](../crates/theta-hrc/README.md) takes HRC's side on top of it: `.hrcz` / `.hrcv`,
+  `settings.json`, reading and writing either format and `convert`, the viewer, HRC's edits, a solver from a saved
+  hand (`HrcSave`), HRC's data files (from theta-library) and the port's side of the HRC comparisons (examples and
+  replay tests from theta-preflop). theta-save does not depend on theta-hrc; no re-export. HRC mode inside the
+  engines stays `theta_runtime::compat` (34 checks listed). Code moved, not changed: every golden, the HRC fixtures
+  and theta-check unchanged, `.hrcz -> .theta -> .hrcz` byte-identical, the save-format A/B against 909b398 within
+  noise; check-arch 10 -> 9 (deps 1 -> 0). Results:
+  [results/refactor_phase3_hrc_2026-12-16/](../results/refactor_phase3_hrc_2026-12-16/README.md).
+
 ## Decisions (Kevin, 2026-12-15)
 
 - One GUI: the app (`/app/`). Port what only Classic / Studio / Lab have, then delete those views.
