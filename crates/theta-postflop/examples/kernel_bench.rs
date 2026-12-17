@@ -42,6 +42,7 @@ fn spot(name: &str) -> (TreeConfig, u32) {
         allin_threshold: 0.0,
         caps: Default::default(),
         chip_unit: 1.0,
+        allin_commit: [0.0; 3],
     };
     (cfg, max)
 }

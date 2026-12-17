@@ -1275,6 +1275,7 @@ Solve a heads-up postflop spot exactly (theta's Pio-style DCFR engine): board (f
 | `bets` | object |  |  | Bet sizes like Pio's tree builder. Street keys apply to both players; oop / ip keys override them. Default on every street: bet "33,75", raise "60". Example: {"flop": {"bet": "33", "raise": "a"}, "ip": {"flop": {"bet": "33,75"}}, "turn": {"bet": "66"}, "river": {"bet": "75,a"}}. |
 | `cap` | integer |  |  | Bets and raises per street, the first bet included (engine default 4). |
 | `allin_threshold` | number |  |  | A bet that leaves less than this fraction of the pot behind becomes all-in (Pio's add-all-in threshold; default 0). |
+| `allin_commit` | number \| object |  |  | GTO Wizard's all-in threshold: a bet or raise that puts in at least this share of the player's chips behind becomes all-in (GTO Wizard's library: 0.65 on the flop and turn). A number for every street, or per street {"flop": 0.65, "turn": 0.65}; default off. |
 | `rake` | object |  |  | Rake as nash's equity.rake: a share of the final pot taken from the winner, up to cap chips. Every type rakes a postflop pot (the flop was dealt). |
 | `caps` | object |  |  | Betting limits of a live cash game, as nash's trees take them (the preflop engine's caps semantics): sizes above a cap become the cap, an all-in is offered only within it. |
 | `bunching` | object |  |  | The bunching effect: the cards of the players who folded before the flop are not random. Give the folded players' folding ranges one of three ways: folded (explicit), default (theta's 8-max table from GTO Wizard ChipEV trees, BB ante 1bb, 10-100bb) or from_gtow (a saved GTO Wizard tree and the preflop line). Every terminal is weighted by the folded players' chance of holding none of its cards. Theta kernel only (not the Pio algorithms). Also from_preflop: a solved preflop hand's line. |
@@ -1324,6 +1325,14 @@ Solve a heads-up postflop spot exactly (theta's Pio-style DCFR engine): board (f
 | `river` | object |  |  |  |
 | `oop` | object |  |  |  |
 | `ip` | object |  |  |  |
+
+#### `allin_commit`: fields
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `flop` | number |  |  |  |
+| `turn` | number |  |  |  |
+| `river` | number |  |  |  |
 
 #### `rake`: fields
 

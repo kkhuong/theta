@@ -57,6 +57,7 @@ fn spot(name: &str) -> Spot {
         allin_threshold: 0.0,
         caps: Default::default(),
         chip_unit: 1.0,
+        allin_commit: [0.0; 3],
     };
     Spot { cfg, icm }
 }

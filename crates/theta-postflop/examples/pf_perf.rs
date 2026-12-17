@@ -43,6 +43,7 @@ fn spot(name: &str) -> (TreeConfig, Range, Range) {
         allin_threshold: 0.0,
         caps: Default::default(),
         chip_unit: 1.0,
+        allin_commit: [0.0; 3],
     };
     let (o, i) = if name == "river_polar" { ("KK,65s", "QQ") } else { (BB_DEF, BTN_OPEN) };
     (cfg, Range::parse(o).unwrap(), Range::parse(i).unwrap())

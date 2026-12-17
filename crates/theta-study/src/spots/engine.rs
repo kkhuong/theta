@@ -216,6 +216,11 @@ impl Engine {
         self.session.tree_config_mut().chip_unit = unit;
     }
 
+    /// GTO Wizard's all-in threshold per street (`TreeConfig::allin_commit`) for the next `build_tree`.
+    pub fn set_allin_commit(&mut self, share: [f64; 3]) {
+        self.session.tree_config_mut().allin_commit = share;
+    }
+
     /// Live bet caps for the next `build_tree`.
     pub fn set_caps(&mut self, caps: StreetCaps) {
         self.session.tree_config_mut().caps = caps;

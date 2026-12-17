@@ -623,6 +623,9 @@ struct SolveArgs {
     cap: Option<u32>,
     #[serde(default)]
     allin_threshold: Option<f64>,
+    /// GTO Wizard's all-in threshold: a number for every street or {"flop", "turn", "river"}.
+    #[serde(default)]
+    allin_commit: Option<Value>,
     #[serde(default)]
     rake: Option<RakeArgs>,
     #[serde(default)]
@@ -769,11 +772,14 @@ pub fn solve_schema() -> Value {
                           "description": "OOP's range: Pio (\"AA,KK:0.5,AhKh\", or 1326 weights in Pio's hand order) or HRC notation (\"22+, A2s+, KTo+, 76s:0.5\") as a string; or {\"gtow\": {text | combos | file, line, actor}} (GTO Wizard, see gtow_range); or {\"combos\": [1326 weights]}."},
             "ip_range": {"description": "IP's range, as oop_range."},
             "bets": {"type": "object", "additionalProperties": false,
-                     "description": "Bet sizes like Pio's tree builder. Street keys apply to both players; oop / ip keys override them. Default on every street: bet \"33,75\", raise \"60\". Example: {\"flop\": {\"bet\": \"33\", \"raise\": \"a\"}, \"ip\": {\"flop\": {\"bet\": \"33,75\"}}, \"turn\": {\"bet\": \"66\"}, \"river\": {\"bet\": \"75,a\"}}.",
+                     "description": "Bet sizes like Pio's tree builder. Street keys apply to both players; oop / ip keys override them. Default on every street: bet \"33,75\", raise \"60\". Raises by raise level: \"raise\": \"33,55 | a\" (first raise, then re-raises; the last level repeats). Example: {\"flop\": {\"bet\": \"33\", \"raise\": \"a\"}, \"ip\": {\"flop\": {\"bet\": \"33,75\"}}, \"turn\": {\"bet\": \"66\"}, \"river\": {\"bet\": \"75,a\"}}.",
                      "properties": {"flop": street_schema(), "turn": street_schema(), "river": street_schema(),
                                     "oop": player_schema(), "ip": player_schema()}},
             "cap": {"type": "integer", "minimum": 1, "description": "Bets and raises per street, the first bet included (engine default 4)."},
             "allin_threshold": {"type": "number", "description": "A bet that leaves less than this fraction of the pot behind becomes all-in (Pio's add-all-in threshold; default 0)."},
+            "allin_commit": {"type": ["number", "object"], "additionalProperties": false,
+                             "properties": {"flop": {"type": "number"}, "turn": {"type": "number"}, "river": {"type": "number"}},
+                             "description": "GTO Wizard's all-in threshold: a bet or raise that puts in at least this share of the player's chips behind becomes all-in (GTO Wizard's library: 0.65 on the flop and turn). A number for every street, or per street {\"flop\": 0.65, \"turn\": 0.65}; default off."},
             "rake": {"type": "object", "additionalProperties": false, "required": ["fraction"],
                      "description": "Rake as nash's equity.rake: a share of the final pot taken from the winner, up to cap chips. Every type rakes a postflop pot (the flop was dealt).",
                      "properties": {"fraction": {"type": "number", "description": "e.g. 0.05"},
@@ -845,6 +851,7 @@ fn configure(e: &mut Engine, a: &SolveArgs) -> Result<String, String> {
     if let Some(t) = a.allin_threshold {
         e.cmd(&format!("set_allin_threshold {t}"))?;
     }
+    allin_commit(&a.allin_commit)?; // checked here; set with the caps (apply_caps)
     if let Some(alg) = a.algorithm.as_deref().filter(|x| *x != "theta") {
         e.cmd(&format!("set_algorithm {alg}"))?;
     }
@@ -1098,6 +1105,7 @@ fn spec_of(a: &SolveArgs) -> Value {
     opt(m, "bets", json!(a.bets));
     opt(m, "cap", json!(a.cap));
     opt(m, "allin_threshold", json!(a.allin_threshold));
+    opt(m, "allin_commit", json!(a.allin_commit));
     opt(m, "rake", json!(a.rake));
     opt(m, "caps", json!(a.caps));
     opt(m, "cash", json!(a.cash));
@@ -1134,8 +1142,34 @@ struct RunLimits {
     start_at: u64,
 }
 
+/// `allin_commit` as the engine's per-street shares: a number for every street, or an object with `flop`,
+/// `turn`, `river` (a street left out: off).
+fn allin_commit(v: &Option<Value>) -> Result<Option<[f64; 3]>, String> {
+    let share = |x: &Value, what: &str| -> Result<f64, String> {
+        match x.as_f64() {
+            Some(f) if (0.0..=1.0).contains(&f) => Ok(f),
+            _ => Err(format!("allin_commit{what}: a share of the stack behind from 0 to 1 (GTO Wizard's 65% is 0.65)")),
+        }
+    };
+    Ok(match v {
+        None | Some(Value::Null) => None,
+        Some(Value::Object(m)) => {
+            let mut out = [0.0; 3];
+            for (k, x) in m {
+                let i = STREETS.iter().position(|s| s == k).ok_or_else(|| format!("allin_commit: unknown street \"{k}\" (flop, turn, river)"))?;
+                out[i] = share(x, &format!(".{k}"))?;
+            }
+            Some(out)
+        }
+        Some(x) => Some([share(x, "")?; 3]),
+    })
+}
+
 /// The settings of the call's caps (`caps`) into the engine.
 fn apply_caps(e: &mut Engine, a: &SolveArgs) {
+    if let Ok(Some(share)) = allin_commit(&a.allin_commit) {
+        e.set_allin_commit(share);
+    }
     if let Some(c) = &a.caps {
         e.set_caps(engine::StreetCaps {
             max_bet: c.max_bet,
@@ -2537,6 +2571,12 @@ fn load_spot(path: &str, resolve_again: bool) -> Result<Spot, String> {
     if let Some(spec) = meta.as_ref().map(|m| m["spot"].clone()).filter(|s| s.is_object()) {
         let a: SolveArgs = crate::parse(&spec)?;
         configure(&mut e, &a)?;
+        // The rest of the tree settings the solve used (as build_and_solve): exact sizes, caps (min-raise),
+        // allin_commit. Without them a .cfr of such a tree did not load back (2026-12-17).
+        if !rounding_warnings(&a)?.is_empty() {
+            e.set_chip_unit(0.01);
+        }
+        apply_caps(&mut e, &a);
     }
     e.cmd(&format!("load_tree {path}")).map_err(|m| {
         if meta.is_none() {

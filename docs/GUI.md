@@ -100,7 +100,8 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   scale of their own, never the action colours.
 - **Postflop**: builder (board picker, pot and stack in bb with SPR, OOP/IP ranges as mini grids that open the
   range editor, paste, or take a range from the preflop node; bet-size presets with their memory: SRP, SRP with a flop raise, SRP two sizes, 3-bet
-  pot, simple; rake and Washington presets; Chip EV or ICM; accuracy with the **Break / Home** study-mode switch).
+  pot, simple; the Raise % pot fields take raise sizes by level with `|` ("33,55 | a": first raise 33 or 55 %, later
+  raises all-in; USAGE "Raise sizes by raise level"); rake and Washington presets; Chip EV or ICM; accuracy with the **Break / Home** study-mode switch).
   Under Solve the accuracy line: "Break · accurate to 1.4 % of the pot" (or Home), the simpler tree when Break used
   one, and **Exact** after a Break answer (the same spot in Home mode on the same handle: the server continues the
   Break solve when it kept the tree, so the answer is Home's). **Packs…** (break packs) in the pane head: the server's packs

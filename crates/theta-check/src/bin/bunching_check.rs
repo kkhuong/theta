@@ -69,6 +69,7 @@ fn theta(board: &str, k: usize, method: Option<BunchingMethod>) -> Out {
         allin_threshold: 0.0,
         caps: Default::default(),
         chip_unit: 1.0,
+        allin_commit: [0.0; 3],
     };
     let (ro, ri) = (Range::parse(BB_DEF).unwrap(), Range::parse(BTN_OPEN).unwrap());
     let mut g = Game::with_options(cfg, [&ro, &ri], BuildOptions::default()).unwrap();

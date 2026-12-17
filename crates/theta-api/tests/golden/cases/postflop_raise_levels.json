@@ -1,5 +1,5 @@
 {
- "about": "postflop_solve with raise sizes by raise level (raise \"100 | 50 | a\"): the re-raise 50%, deeper raises all-in only; the same list at every level given by level is the plain tree",
+ "about": "postflop_solve with raise sizes by raise level (raise \"100 | 50 | a\"): the re-raise 50%, deeper raises all-in only; the same list at every level given by level is the plain tree; allin_commit (GTO Wizard's all-in threshold) turns a raise putting in 25% of the stack into all-in",
  "steps": [
   {
    "op": "postflop_solve",
@@ -9,16 +9,39 @@
     "stack": 200,
     "oop_range": "AA-22,AK-A8,KQ-K9,QJ,JT,T9s,98s",
     "ip_range": "AA-22,AK-A8,KQ-KT,QJ,JT,T9s,87s",
-    "bets": {"river": {"bet": "50", "raise": "100 | 50 | a"}},
+    "bets": {
+     "river": {
+      "bet": "50",
+      "raise": "100 | 50 | a"
+     }
+    },
     "cap": 5,
     "accuracy": 0.2,
     "max_iterations": 400,
     "handle": "g-levels"
    }
   },
-  {"op": "postflop_node", "args": {"handle": "g-levels", "line": "r:0:b10"}},
-  {"op": "postflop_node", "args": {"handle": "g-levels", "line": "r:0:b10:b50"}},
-  {"op": "postflop_node", "args": {"handle": "g-levels", "line": "r:0:b10:b50:b110"}},
+  {
+   "op": "postflop_node",
+   "args": {
+    "handle": "g-levels",
+    "line": "r:0:b10"
+   }
+  },
+  {
+   "op": "postflop_node",
+   "args": {
+    "handle": "g-levels",
+    "line": "r:0:b10:b50"
+   }
+  },
+  {
+   "op": "postflop_node",
+   "args": {
+    "handle": "g-levels",
+    "line": "r:0:b10:b50:b110"
+   }
+  },
   {
    "op": "postflop_solve",
    "args": {
@@ -27,14 +50,25 @@
     "stack": 200,
     "oop_range": "AA-22,AK-A8,KQ-K9,QJ,JT,T9s,98s",
     "ip_range": "AA-22,AK-A8,KQ-KT,QJ,JT,T9s,87s",
-    "bets": {"river": {"bet": "50", "raise": "100"}},
+    "bets": {
+     "river": {
+      "bet": "50",
+      "raise": "100"
+     }
+    },
     "cap": 5,
     "accuracy": 0.2,
     "max_iterations": 400,
     "handle": "g-plain"
    }
   },
-  {"op": "postflop_node", "args": {"handle": "g-plain", "line": "r:0:b10:b50"}},
+  {
+   "op": "postflop_node",
+   "args": {
+    "handle": "g-plain",
+    "line": "r:0:b10:b50"
+   }
+  },
   {
    "op": "postflop_solve",
    "args": {
@@ -43,13 +77,70 @@
     "stack": 200,
     "oop_range": "AA-22,AK-A8,KQ-K9,QJ,JT,T9s,98s",
     "ip_range": "AA-22,AK-A8,KQ-KT,QJ,JT,T9s,87s",
-    "bets": {"river": {"bet": "50", "raise": [[100], [100], [100]]}},
+    "bets": {
+     "river": {
+      "bet": "50",
+      "raise": [
+       [
+        100
+       ],
+       [
+        100
+       ],
+       [
+        100
+       ]
+      ]
+     }
+    },
     "cap": 5,
     "accuracy": 0.2,
     "max_iterations": 400,
     "handle": "g-same"
    }
   },
-  {"op": "postflop_node", "args": {"handle": "g-same", "line": "r:0:b10:b50"}}
+  {
+   "op": "postflop_node",
+   "args": {
+    "handle": "g-same",
+    "line": "r:0:b10:b50"
+   }
+  },
+  {
+   "op": "postflop_solve",
+   "args": {
+    "board": "Ks9d5c2h2d",
+    "pot": 20,
+    "stack": 200,
+    "oop_range": "AA-22,AK-A8,KQ-K9,QJ,JT,T9s,98s",
+    "ip_range": "AA-22,AK-A8,KQ-KT,QJ,JT,T9s,87s",
+    "bets": {
+     "river": {
+      "bet": "50",
+      "raise": "100 | 50 | a"
+     }
+    },
+    "cap": 5,
+    "accuracy": 0.2,
+    "max_iterations": 400,
+    "handle": "g-commit",
+    "allin_commit": {
+     "river": 0.25
+    }
+   }
+  },
+  {
+   "op": "postflop_node",
+   "args": {
+    "handle": "g-commit",
+    "line": "r:0:b10"
+   }
+  },
+  {
+   "op": "postflop_close",
+   "args": {
+    "handle": "all"
+   }
+  }
  ]
 }

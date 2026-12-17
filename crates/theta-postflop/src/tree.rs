@@ -87,6 +87,10 @@ pub struct TreeConfig {
     /// chips, as Pio). 0.01 sizes a 10-chip pot's 75 % bet at exactly 7.5. Paths name a
     /// fractional size with two decimals (`b7.50`).
     pub chip_unit: f64,
+    /// Per street (flop, turn, river): a bet or raise that puts in at least this share of the
+    /// player's chips behind becomes all-in (GTO Wizard's all-in threshold: 0.65 in its library on
+    /// the flop and turn). 0 (the default): off, the tree of before.
+    pub allin_commit: [f64; 3],
 }
 
 /// Bet caps of live cash games, the postflop half of theta-preflop's `tree::caps::StreetCaps`
@@ -129,6 +133,7 @@ impl Default for TreeConfig {
             allin_threshold: 0.0,
             caps: StreetCaps::default(),
             chip_unit: 1.0,
+            allin_commit: [0.0; 3],
         }
     }
 }
@@ -995,7 +1000,35 @@ impl<'a> Builder<'a> {
                 seen.push(a);
             }
         }
-        self.apply_caps(s, seen)
+        let capped = self.apply_caps(s, seen);
+        self.apply_commit(s, capped)
+    }
+
+    /// `TreeConfig::allin_commit`: bets and raises that put in at least that share of the actor's
+    /// chips behind become all-in (kept once, last). Off (0) on this street: the actions unchanged.
+    /// Where live caps keep the all-in out of the menu, nothing is converted.
+    fn apply_commit(&self, s: &State, actions: Vec<Action>) -> Vec<Action> {
+        let share = self.cfg.allin_commit[Self::street(&s.board)];
+        let caps = &self.cfg.caps;
+        if share <= 0.0 || caps.max_bet.is_some() || caps.max_bet_total.is_some() {
+            return actions;
+        }
+        let p = s.to_act;
+        let behind = self.remaining(s, p);
+        let all_in = s.street_bet[p] + behind;
+        let mut out: Vec<Action> = Vec::with_capacity(actions.len());
+        let mut converted = false;
+        for a in actions {
+            match a {
+                Action::Bet(t) if t < all_in && t - s.street_bet[p] >= share * behind - 1e-9 => converted = true,
+                Action::Bet(t) if t >= all_in => converted = true,
+                other => out.push(other),
+            }
+        }
+        if converted {
+            out.push(Action::Bet(all_in));
+        }
+        out
     }
 
     /// Live-game caps (`TreeConfig::caps`) on the bet and raise totals of one decision.
@@ -1536,6 +1569,36 @@ mod raise_level_tests {
         assert_eq!(node(&[1, 2, 2]), vec![Action::Fold, Action::Call, Action::Bet(2000.0)]);
         // The IP side of the same street: OOP checks, IP bets 50, OOP raises (level 1) 100%.
         assert_eq!(node(&[0, 1]), vec![Action::Fold, Action::Call, Action::Bet(250.0), Action::Bet(2000.0)]);
+    }
+
+    fn river_commit(share: f64) -> crate::Game {
+        let mut cfg = TreeConfig { board: parse_board("Kh 7d 2c 5s 9h").unwrap(), pot: 100.0, eff_stack: 300.0, cap: 4, ..Default::default() };
+        cfg.allin_commit[2] = share;
+        for p in 0..2 {
+            cfg.sizes[p][2] = StreetSizes { bet: vec![50.0, 150.0], raise: vec![50.0], allin: true, ..Default::default() };
+        }
+        let r = Range::parse("AA,KK,QQ,77,22,AK,KQ").unwrap();
+        crate::Game::new(cfg, [&r, &r]).unwrap()
+    }
+
+    #[test]
+    fn allin_commit_turns_big_bets_into_all_in() {
+        // Off: the old tree, unchanged; a share no size reaches: the same tree.
+        let old = shape_of(&river_commit(0.0));
+        assert_eq!(shape_of(&river_commit(0.99)), old);
+        let g = river_commit(0.4);
+        let Node::Action(a) = &g.root else { panic!() };
+        // b50 puts in 50 of 300 (17 %): kept; b150 puts in 150 (50 %): all-in, kept once.
+        assert_eq!(a.actions.to_vec(), vec![Action::Check, Action::Bet(50.0), Action::Bet(300.0)]);
+        // Facing b50: a 50 % raise is to 150 (150 of 300 behind, 50 %): all-in.
+        let Node::Action(b) = &a.children[1] else { panic!() };
+        assert_eq!(b.actions.to_vec(), vec![Action::Fold, Action::Call, Action::Bet(300.0)]);
+        assert!(shape_of(&g).len() < old.len());
+        // Another street's share does not touch the river.
+        let mut cfg = river_commit(0.0).cfg.clone();
+        cfg.allin_commit = [0.4, 0.4, 0.0];
+        let r = Range::parse("AA,KK,QQ,77,22,AK,KQ").unwrap();
+        assert_eq!(shape_of(&crate::Game::new(cfg, [&r, &r]).unwrap()), old);
     }
 
     #[test]

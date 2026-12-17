@@ -37,6 +37,7 @@ fn build(name: &str) -> Game {
         allin_threshold: 0.0,
         caps: Default::default(),
         chip_unit: 1.0,
+        allin_commit: [0.0; 3],
     };
     let (o, i) = (Range::parse(BB_DEF).unwrap(), Range::parse(BTN_OPEN).unwrap());
     Game::with_options(cfg, [&o, &i], BuildOptions { compressed: false, isomorphic: true }).unwrap()

@@ -7,6 +7,12 @@ violations, final benchmark against the phase 0 baseline in
 [results/refactor_final_2026-12-17](../results/refactor_final_2026-12-17/README.md)
 ([REFACTOR_2026-12.md](REFACTOR_2026-12.md)).
 
+**Done: raise sizes by raise level in postflop trees** (2026-12-17; Kevin approved): per player and street, the first
+raise, the re-raise and later raises can have their own sizes (`"raise": "33,55 | a"`, UPI `raise2`...), so GTO
+Wizard's library turn trees are built exactly; existing trees unchanged
+([results/raise_levels_2026-12-17](../results/raise_levels_2026-12-17/README.md)). The 3-player mode still has one
+raise list.
+
 **Done: Break mode / Home mode and break packs** (2026-12-17; below, "Study speed";
 [results/break_mode_2026-12-17](../results/break_mode_2026-12-17/README.md)). **Next:** the code-quality items and the
 order after the refactor.
