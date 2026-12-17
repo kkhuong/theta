@@ -57,6 +57,7 @@ struct Scratch {
     tj: Vec<u32>,
     ti: Vec<u32>,
     dead: Box<DeadRows>,
+    same: Box<SameCombo>,
     /// `two_way`: per live hand (by combo) its reach times the dead player's mass touching it.
     wt: Vec<f64>,
 }
@@ -69,6 +70,7 @@ impl Scratch {
             tj: vec![],
             ti: vec![],
             dead: DeadRows::new(),
+            same: Box::new(SameCombo { r: [[0.0; 52]; 52], s: [[0; 52]; 52] }),
             wt: vec![0.0; 1326],
         }
     }
@@ -79,16 +81,20 @@ impl Scratch {
 struct DeadRows {
     len: [u8; 52],
     y: [[u8; 52]; 52],
-    r: [[f64; 52]; 52],
-    /// `two_way`: the live opponent's reach and the strength of the same combo.
-    rs: [[f64; 52]; 52],
-    ss: [[u16; 52]; 52],
+    /// Reaches are f32 in the solver: stored as they are (exact), summed in f64.
+    r: [[f32; 52]; 52],
 }
 
 impl DeadRows {
     fn new() -> Box<DeadRows> {
-        Box::new(DeadRows { len: [0; 52], y: [[0; 52]; 52], r: [[0.0; 52]; 52], rs: [[0.0; 52]; 52], ss: [[0; 52]; 52] })
+        Box::new(DeadRows { len: [0; 52], y: [[0; 52]; 52], r: [[0.0; 52]; 52] })
     }
+}
+
+/// `two_way`: per entry of the dead opponent's rows, the live opponent's reach and the strength of the same combo.
+struct SameCombo {
+    r: [[f32; 52]; 52],
+    s: [[u16; 52]; 52],
 }
 
 /// Per-thread buffers of `sweep_u`.
@@ -209,7 +215,7 @@ impl PairSweep {
             for (x, y) in [(a as usize, b), (b as usize, a)] {
                 let n = self.krow.len[x] as usize;
                 self.krow.y[x][n] = y;
-                self.krow.r[x][n] = r;
+                self.krow.r[x][n] = r as f32;
                 self.krow.len[x] += 1;
             }
         }
@@ -581,7 +587,7 @@ impl Terminal<'_> {
         let cc = combo_cards_table();
         let ct = combo_table();
         let mut scratch = SCRATCH.with(|t| t.borrow_mut().take()).unwrap_or_else(|| Box::new(Scratch::new()));
-        let Scratch { rj: rl, rk: rd, tj: tl, ti, dead, wt, .. } = &mut *scratch;
+        let Scratch { rj: rl, rk: rd, tj: tl, ti, dead, same, wt, .. } = &mut *scratch;
         // d: reach by combo, mass per card.
         let mut ad = [0f64; 53];
         for (&c, &r) in self.hands[d].iter().zip(self.reach[d]) {
@@ -627,14 +633,14 @@ impl Terminal<'_> {
             for (x, y) in [(a as usize, b), (b as usize, a)] {
                 let n = dead.len[x] as usize;
                 dead.y[x][n] = y;
-                dead.r[x][n] = r as f64;
-                dead.rs[x][n] = rl[c as usize];
-                dead.ss[x][n] = self.strength[c as usize];
+                dead.r[x][n] = r;
+                same.r[x][n] = rl[c as usize] as f32;
+                same.s[x][n] = self.strength[c as usize];
                 dead.len[x] += 1;
             }
         }
         let (rl, rd, wt): (&[f64], &[f64], &[f64]) = (rl, rd, wt);
-        let dead: &DeadRows = dead;
+        let (dead, same): (&DeadRows, &SameCombo) = (dead, same);
         let st = |c: usize| self.strength[c];
         let hands = &self.hands[self.trav];
         let cls = |x: u16, s: u16| if x < s { 0usize } else if x == s { 1 } else { 2 };
@@ -656,9 +662,10 @@ impl Terminal<'_> {
                         continue;
                     }
                     let q = ct[y][ho] as usize;
-                    let own = if flat { om[2] * dead.rs[hi][i] } else { om[cls(dead.ss[hi][i], s)] * dead.rs[hi][i] };
+                    let rs = same.r[hi][i] as f64;
+                    let own = if flat { om[2] * rs } else { om[cls(same.s[hi][i], s)] * rs };
                     let other = if flat { om[2] * rl[q] } else { om[cls(st(q), s)] * rl[q] };
-                    v += dead.r[hi][i] * (lm[y] - own - other);
+                    v += dead.r[hi][i] as f64 * (lm[y] - own - other);
                 }
             }
             snap(v, tol)
@@ -853,7 +860,7 @@ impl Terminal<'_> {
                 for (x, y) in [(a as usize, b), (b as usize, a)] {
                     let n = rows.len[x] as usize;
                     rows.y[x][n] = y;
-                    rows.r[x][n] = r;
+                    rows.r[x][n] = r as f32;
                     rows.len[x] += 1;
                 }
             }
@@ -963,7 +970,7 @@ impl Terminal<'_> {
                     // j's b = {hi, y}.
                     let n = jrow.len[hi] as usize;
                     for (&y, &r) in jrow.y[hi][..n].iter().zip(&jrow.r[hi][..n]) {
-                        let y = y as usize;
+                        let (y, r) = (y as usize, r as f64);
                         if y == ho {
                             continue;
                         }
@@ -974,7 +981,7 @@ impl Terminal<'_> {
                     // k's c = {hi, y}.
                     let n = krow.len[hi] as usize;
                     for (&y, &r) in krow.y[hi][..n].iter().zip(&krow.r[hi][..n]) {
-                        let y = y as usize;
+                        let (y, r) = (y as usize, r as f64);
                         if y == ho {
                             continue;
                         }
@@ -1140,7 +1147,7 @@ impl Terminal<'_> {
             for (hi, ho) in [(h1, h2), (h2, h1)] {
                 let n = p.krow.len[hi] as usize;
                 for (&y, &r) in p.krow.y[hi][..n].iter().zip(&p.krow.r[hi][..n]) {
-                    let y = y as usize;
+                    let (y, r) = (y as usize, r as f64);
                     if y == ho {
                         continue;
                     }
@@ -1283,7 +1290,7 @@ impl Terminal<'_> {
                 for (hi, ho) in [(h1, h2), (h2, h1)] {
                     let n = p.krow.len[hi] as usize;
                     for (&y, &r) in p.krow.y[hi][..n].iter().zip(&p.krow.r[hi][..n]) {
-                        let y = y as usize;
+                        let (y, r) = (y as usize, r as f64);
                         if y == ho {
                             continue;
                         }
