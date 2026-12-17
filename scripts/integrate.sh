@@ -11,7 +11,7 @@
 #      cargo nextest (fast-test) and the doctests, in main's own build folder (scripts/slot.sh target main);
 #   4. scripts/slot.sh verify main (no test binary built against another checkout's path);
 #   5. theta-check river_polar river_srp turn_srp (fast-test build), scripts/check-docs.sh,
-#      scripts/check-arch.sh (report: the counts by group are printed; strict from refactor phase 6);
+#      scripts/check-arch.sh --strict (any architecture violation fails the gate; since refactor phase 6);
 #   6. with --push: git push origin main.
 # A failed gate leaves the merge commit on local main, unpushed: fix on top and run the gates again with
 # `scripts/integrate.sh --gates-only [--push]`, or drop the merge with `git reset --hard ORIG_HEAD`.
@@ -77,8 +77,14 @@ fi
 step "check-docs"
 scripts/check-docs.sh "$CARGO_TARGET_DIR/fast-test/theta" >>"$LOG" 2>&1 || fail "check-docs"
 ok "check-docs"
-step "check-arch (report)"
-arch=$(scripts/check-arch.sh 2>&1 | tee -a "$LOG" | grep "^arch violations" | sed "s/^arch violations: //" || true)
+step "check-arch (strict)"
+arch_rc=0; arch_out=$(scripts/check-arch.sh --strict 2>&1) || arch_rc=$?
+printf '%s\n' "$arch_out" >> "$LOG"
+arch=$(printf '%s\n' "$arch_out" | grep "^arch violations" | sed "s/^arch violations: //")
+if [ $arch_rc != 0 ]; then
+  printf '%s\n' "$arch_out" | grep '^ *\[ \]' >&2 || true
+  fail "check-arch --strict (${arch:-see log})"
+fi
 ok "check-arch: ${arch:-see log}"
 
 if [ $push = 1 ]; then

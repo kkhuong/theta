@@ -374,11 +374,12 @@ not depend on the machine.
     `env!("CARGO_MANIFEST_DIR")` (theta-update, the golden tests, theta-core's data folder) keeps the other path.
     `scripts/slot.sh verify SLOT` finds such binaries; `scripts/slot.sh clean SLOT` fixes them.
   - `scripts/test-affected.sh [BASE]` builds and tests only the crates changed since BASE (main) and every crate
-    that depends on them, plus their doctests and check-docs; a change to Cargo.toml, Cargo.lock or `.config/`
+    that depends on them, plus their doctests, check-docs and `check-arch.sh --strict`; a change to Cargo.toml, Cargo.lock or `.config/`
     runs everything. Use it while working; merging always runs the full suite.
   - `scripts/integrate.sh BRANCH [--push]`, in the main checkout on main: merge (`theta: merge BRANCH`), wait while
     the benchmark lock is held, full nextest suite and doctests in main's build folder, the stale-path check,
-    theta-check (river_polar, river_srp, turn_srp), check-docs and check-arch (report), then push. A failed gate
+    theta-check (river_polar, river_srp, turn_srp), check-docs and check-arch (`--strict`: any architecture
+    violation fails the gate), then push. A failed gate
     leaves the merge unpushed; fix on top and run `scripts/integrate.sh --gates-only --push`.
 - **Speed and memory:** `scripts/bench.sh run BIN_DIR OUT_DIR` measures the benchmark suite (medians of 3,
   peak RSS, answer fingerprints) and `scripts/bench.sh compare results/refactor_baseline_2026-12-16 OUT_DIR`

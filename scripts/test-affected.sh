@@ -7,7 +7,7 @@
 # crates/<dir>/ selects its package and every workspace package that depends on it (only those are built); doctests run
 # for the changed packages. A change outside crates/ that can affect any build (Cargo.toml, Cargo.lock, .config/,
 # rust-toolchain, build scripts' shared inputs) runs the whole suite. Docs, results and scripts only: nothing to
-# test (check-docs still runs).
+# test (check-docs and check-arch --strict still run).
 # For work in progress during a phase. Merging always runs the full suite (scripts/integrate.sh).
 # Uses the CARGO_TARGET_DIR you set (scripts/slot.sh env SLOT).
 set -euo pipefail
@@ -68,3 +68,9 @@ else
 fi
 bin=${CARGO_TARGET_DIR:-target}/fast-test/theta
 if [ -x "$bin" ]; then scripts/check-docs.sh "$bin"; else echo "check-docs skipped: no $bin (build theta-cli with --profile fast-test)"; fi
+# The architecture (refactor phase 6: strict, no violation allowed; plain bash, a second).
+if ! arch=$(scripts/check-arch.sh --strict); then
+  printf '%s\n' "$arch" | grep -e '^ *\[ \]' -e '^arch violations'
+  exit 1
+fi
+printf '%s\n' "$arch" | tail -1
