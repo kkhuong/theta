@@ -1874,7 +1874,7 @@ mod tests {
             let mut cfg = TreeConfig { board, pot: 100.0 + (next() % 400) as f64, eff_stack: 300.0, cap: 1, ..Default::default() };
             for p in 0..2 {
                 for st in 0..3 {
-                    cfg.sizes[p][st] = StreetSizes { bet: vec![50.0], raise: vec![], donk: None, allin: false };
+                    cfg.sizes[p][st] = StreetSizes { bet: vec![50.0], raise: vec![], reraise: vec![], donk: None, allin: false };
                 }
             }
             let mut pick = || {
