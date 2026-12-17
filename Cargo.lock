@@ -1119,6 +1119,7 @@ dependencies = [
 name = "theta-runtime"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "libm",
  "serde_json",
 ]
@@ -1146,11 +1147,11 @@ dependencies = [
 name = "theta-server"
 version = "0.1.0"
 dependencies = [
- "libc",
  "mimalloc",
  "serde_json",
  "theta-api",
  "theta-preflop",
+ "theta-runtime",
  "theta-update",
 ]
 

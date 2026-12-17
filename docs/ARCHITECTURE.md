@@ -168,7 +168,8 @@ operations only and never re-implements solver rules; every API call it makes is
   `struct Card`, `fn parse_card`, evaluator, `Range`, ICM, bunching outside their crate), no solver code in
   `theta-api` (no regret / strategy-sum state, no CFR loops, and no source file over 1,000 lines outside a short
   documented list: operation glue is small, a big file is feature logic coming back), `unsafe` outside the allowed modules, file-size
-  warning above 3,000 lines. It maps today's crates to their target layer (table in the script's header).
+  warning above 3,000 lines (documented exceptions in the script with their reason: `theta-pio/src/session.rs`, the Pio
+  command layer, stays one file). It maps today's crates to their target layer (table in the script's header).
   Report mode (default) prints the violations as a checklist and exits 0; `--strict` exits 1 on any (phase 6
   makes strict part of the test run); `--out FILE` also writes the list. Phase 0's list:
   `results/refactor_baseline_2026-12-16/arch_violations.txt`.
@@ -183,7 +184,20 @@ operations only and never re-implements solver rules; every API call it makes is
   (Kevin, 2026-12-15): until the first public release it may change freely, with no reader for older versions; tests
   only check that a `.theta` written by the current build round-trips. Pio (`.cfr`) and HRC (`.hrcz`) files stay
   compatible.
-- `unsafe` only in `theta-postflop`'s arena, SIMD and GPU modules and the preflop engine's table mapping
-  (`native/mapped.rs`: the file mapping itself, which Miri cannot run; its view as `f64`s is checked), each with tests
-  that run under Miri where Miri can.
+- `unsafe` only in these modules (refactor phase 6; `scripts/check-arch.sh` names exactly these files), every block
+  with a `// SAFETY:` note (the older modules, arena / SIMD / GPU / mapped, still explain most of theirs in module and
+  nearby comments without the label) and every module with tests, run under Miri where Miri can (how: [agents.md](agents.md) §9;
+  OS calls, file mapping, inline assembly and the GPU cannot run under Miri and are marked
+  `#[cfg_attr(miri, ignore = "...")]` with the reason):
+  - `theta-postflop`: `arena.rs`, `simd.rs`, `avx_*.rs`, `gpu.rs`, `gpu_rt.rs` (the solver's memory, SIMD kernels, GPU)
+    and `sweep.rs`, the fast kernel's showdown sweep: a sanctioned exception for speed (Kevin, 2026-12-17). Its reads
+    are unchecked as in postflop-solver because the bounds-checked version, with the same bits, cost K72r 2.9 % CPU
+    (6.7 % wall); each read has a `SAFETY` note and a `debug_assert!` bounds check, which runs in every test run
+    (the `fast-test` profile has debug assertions on) and under Miri. The rest of `fast.rs` is safe code.
+  - `theta-preflop`: `native/mapped.rs` (the preflop tables' file mapping; its view as `f64`s is checked).
+  - `theta-runtime`: `os.rs` (every OS call of theta's own: memory and CPU figures for `sysinfo`, the working set on
+    Windows, stop signals and console events, used by theta-server) and `scoped.rs` (`ScopedHook`: a borrowed callback
+    lent to deeper calls on the same thread, as theta-api's live Monte Carlo sessions use between chunks of deals).
+  - `theta-pio`: `os.rs` (the UPI session's memory queries, the cycle counter, the C library's error texts).
+  - `theta-script`: `snapshot.rs` (a position that owns its hand setup: one self-reference).
 - Docs rule (CLAUDE.md) unchanged: every feature updates USAGE / reference docs in the same change.

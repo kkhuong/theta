@@ -1,0 +1,21 @@
+    Finished `test` profile [unoptimized + partial debuginfo] target(s) in 0.08s
+     Running unittests src/lib.rs (/Users/kkhuong/Code/.theta-target-b/miri/aarch64-apple-darwin/debug/build/theta-postflop/87cfe176c618ed1b/out/theta_postflop-87cfe176c618ed1b)
+
+running 14 tests
+test arena::tests::a_built_tree_is_one_arena_in_depth_first_order ... ignored, builds and solves turn trees: hours under Miri (a_small_river_tree_is_one_arena runs the same build there)
+test arena::tests::a_loaded_game_keeps_its_arena_and_bits ... ignored, builds and solves turn trees: hours under Miri (a_small_river_tree_is_one_arena runs the same build there)
+test arena::tests::a_small_river_tree_is_one_arena ... ok
+test arena::tests::clone_copies_and_conversions_round_trip ... ok
+test arena::tests::node_lists_and_boxes_own_their_values ... ok
+test arena::tests::rows_are_disjoint_contiguous_and_outlive_the_arena ... ok
+test gpu_rt::tests::arguments_keep_their_bytes ... ok
+test gpu_rt::tests::backend_preference_parses_names ... ok
+test gpu_rt::tests::library_names_per_platform ... ok
+test gpu_rt::tests::open_without_a_driver_says_what_it_tried ... ignored, loads the CUDA / HIP libraries (dlopen), which Miri cannot run
+test gpu_rt::tests::smoke_kernels_match_the_cpu ... ignored, loads the CUDA / HIP libraries (dlopen), which Miri cannot run
+test gpu_rt::tests::source_marks_the_backend ... ok
+test simd::tests::f16_rounding ... ok
+test simd::tests::simd_matches_scalar_bits ... ok
+
+test result: ok. 10 passed; 0 failed; 4 ignored; 0 measured; 59 filtered out; finished in 32.98s
+

@@ -18,11 +18,9 @@ path = "src/main.rs"
 mimalloc = { version = "0.1", default-features = false }
 theta-api = { path = "../theta-api" }
 theta-preflop = { path = "../theta-preflop" }
+theta-runtime = { path = "../theta-runtime" }
 theta-update = { path = "../theta-update" }
 serde_json = "1"
-
-[target.'cfg(unix)'.dependencies]
-libc = "0.2"
 
 [features]
 # The postflop GPU path (theta-api's `gpu`; macOS, Metal): cargo build --release --features gpu

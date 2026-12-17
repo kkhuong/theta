@@ -529,6 +529,7 @@ mod tests {
 
     /// Without a driver (this Mac), opening fails with the libraries it tried, never panics.
     #[test]
+    #[cfg_attr(miri, ignore = "loads the CUDA / HIP libraries (dlopen), which Miri cannot run")]
     fn open_without_a_driver_says_what_it_tried() {
         if let Err(e) = Gpu::open(Some(Backend::Hip)) {
             assert!(e.contains("HIP"), "{e}");
@@ -541,6 +542,7 @@ mod tests {
     /// Two kernels against the CPU on whatever GPU is found; skipped without one unless
     /// `THETA_GPU_TEST=1`.
     #[test]
+    #[cfg_attr(miri, ignore = "loads the CUDA / HIP libraries (dlopen), which Miri cannot run")]
     fn smoke_kernels_match_the_cpu() {
         let gpu = match Gpu::open(None) {
             Ok(g) => g,

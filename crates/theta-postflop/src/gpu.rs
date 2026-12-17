@@ -1198,6 +1198,7 @@ mod tests {
     /// The GPU over the game's own arenas (no copies) gives the same bits as over copies, and the
     /// game's rows are the GPU's without a write-back of the regrets.
     #[test]
+    #[cfg_attr(miri, ignore = "Metal (objc2 calls into the GPU driver), which Miri cannot run")]
     fn shared_arenas_match_copies_bit_for_bit() {
         if !GpuSolver::available() {
             eprintln!("no Metal device: skipped");
@@ -1248,6 +1249,7 @@ mod tests {
     /// The GPU loop tracks the CPU's fast DCFR: same exploitability and EV to float noise, on a
     /// turn tree (chance node, all-in runouts) with rake.
     #[test]
+    #[cfg_attr(miri, ignore = "Metal (objc2 calls into the GPU driver), which Miri cannot run")]
     fn gpu_matches_the_cpu_kernel() {
         if !GpuSolver::available() {
             eprintln!("no Metal device: skipped");
@@ -1291,6 +1293,7 @@ mod tests {
     /// ICM (a utility table, general-sum) on the GPU: per-player gains, values and every hand's
     /// EV at the root agree with the CPU kernel, on a river and a turn.
     #[test]
+    #[cfg_attr(miri, ignore = "Metal (objc2 calls into the GPU driver), which Miri cannot run")]
     fn gpu_matches_the_cpu_kernel_under_icm() {
         if !GpuSolver::available() {
             eprintln!("no Metal device: skipped");
@@ -1345,6 +1348,7 @@ mod tests {
     /// Exact bunching (a weight per hand pair and board) on the GPU: values, exploitability and
     /// per-hand EVs at the root agree with the CPU kernel, on a river and a turn.
     #[test]
+    #[cfg_attr(miri, ignore = "Metal (objc2 calls into the GPU driver), which Miri cannot run")]
     fn gpu_matches_the_cpu_kernel_with_exact_bunching() {
         use crate::bunching::{Bunching, BunchingMethod};
         if !GpuSolver::available() {

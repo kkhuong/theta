@@ -9,3 +9,7 @@ description = "theta's runtime foundation: tuning, threads, memory budget, syste
 # Pinned: jmath relies on these exact algorithms (see src/jmath.rs).
 libm = "=0.2.16"
 serde_json = "1"
+
+[target.'cfg(unix)'.dependencies]
+# Signals (os::on_stop): sigaction, pipe, _exit.
+libc = "0.2"

@@ -1,0 +1,543 @@
+//! theta's calls into the operating system and the C library, in one place: the memory and CPU
+//! figures of [`crate::sysinfo`] (sysctl, Mach, `getrusage`, `/proc`, kernel32), the working set of
+//! a process on Windows, and the stop requests from outside the program ([`on_stop`]: Unix signals,
+//! Windows console events).
+//!
+//! Every `unsafe` block of theta-runtime lives here, each with its `SAFETY` note (docs/ARCHITECTURE.md,
+//! "Guardrails"; checked by `scripts/check-arch.sh`). Callers get safe functions. The tests run each
+//! call on this machine; Miri cannot run foreign calls, so those tests are skipped under Miri, and
+//! the plain-Rust parts (signal and event names) run there too.
+
+/// CPU time of this process (user + system), seconds; 0 where unavailable (`getrusage` on Unix).
+pub fn process_cpu_seconds() -> f64 {
+    #[cfg(unix)]
+    {
+        #[repr(C)]
+        struct Timeval {
+            sec: i64,
+            // suseconds_t: 32-bit on macOS (padded to 8 bytes), 64-bit on Linux.
+            #[cfg(target_os = "macos")]
+            usec: i32,
+            #[cfg(target_os = "macos")]
+            _pad: i32,
+            #[cfg(not(target_os = "macos"))]
+            usec: i64,
+        }
+        #[repr(C)]
+        struct Rusage {
+            utime: Timeval,
+            stime: Timeval,
+            rest: [i64; 14],
+        }
+        extern "C" {
+            fn getrusage(who: i32, usage: *mut Rusage) -> i32;
+        }
+        // SAFETY: `Rusage` is plain integers, so all-zero is a valid value; `getrusage(RUSAGE_SELF)` writes a
+        // `struct rusage` (two timevals and fourteen longs, the size of `Rusage` on 64-bit Unix) into it.
+        let mut r: Rusage = unsafe { std::mem::zeroed() };
+        if unsafe { getrusage(0, &mut r) } == 0 {
+            return r.utime.sec as f64 + r.utime.usec as f64 * 1e-6 + r.stime.sec as f64 + r.stime.usec as f64 * 1e-6;
+        }
+        0.0
+    }
+    #[cfg(not(unix))]
+    {
+        0.0
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Memory of the machine, per OS (the table in crate::sysinfo).
+
+#[cfg(target_os = "linux")]
+pub mod platform {
+    use std::fs::read_to_string;
+
+    pub fn total() -> Option<u64> {
+        crate::sysinfo::parse_meminfo(&read_to_string("/proc/meminfo").ok()?).0
+    }
+
+    pub fn available() -> Option<u64> {
+        crate::sysinfo::parse_meminfo(&read_to_string("/proc/meminfo").ok()?).1
+    }
+
+    /// (limit, in use) of this process's memory cgroup, when it has a limit.
+    pub fn cgroup() -> Option<(u64, u64)> {
+        let groups = read_to_string("/proc/self/cgroup").ok()?;
+        for line in groups.lines() {
+            let mut parts = line.splitn(3, ':');
+            let (_, controllers, path) = (parts.next()?, parts.next()?, parts.next()?);
+            let path = path.trim_start_matches('/');
+            if controllers.is_empty() {
+                // cgroup v2.
+                let dir = std::path::Path::new("/sys/fs/cgroup").join(path);
+                let limit = crate::sysinfo::parse_cgroup_limit(&read_to_string(dir.join("memory.max")).ok()?)?;
+                let used = read_to_string(dir.join("memory.current")).ok()?.trim().parse().ok()?;
+                return Some((limit, used));
+            }
+            if controllers.split(',').any(|c| c == "memory") {
+                // cgroup v1; inside a container the path is usually "/" and the files are at the root.
+                for dir in [format!("/sys/fs/cgroup/memory/{path}"), "/sys/fs/cgroup/memory".to_string()] {
+                    let dir = std::path::Path::new(&dir);
+                    if let Ok(text) = read_to_string(dir.join("memory.limit_in_bytes")) {
+                        let limit = crate::sysinfo::parse_cgroup_limit(&text)?;
+                        let used = read_to_string(dir.join("memory.usage_in_bytes")).ok()?.trim().parse().ok()?;
+                        return Some((limit, used));
+                    }
+                }
+            }
+        }
+        None
+    }
+}
+
+#[cfg(any(target_os = "macos", target_os = "freebsd"))]
+pub mod platform {
+    use std::ffi::{c_char, c_int, c_void, CString};
+
+    extern "C" {
+        fn sysctlbyname(name: *const c_char, oldp: *mut c_void, oldlenp: *mut usize, newp: *mut c_void, newlen: usize) -> c_int;
+    }
+
+    /// An integer sysctl of 4 or 8 bytes.
+    pub fn sysctl_u64(name: &str) -> Option<u64> {
+        let name = CString::new(name).ok()?;
+        let mut buf = [0u8; 8];
+        let mut len = buf.len();
+        // SAFETY: `name` is NUL-terminated; the kernel writes at most `len` (8) bytes into `buf`, or fails.
+        let rc = unsafe { sysctlbyname(name.as_ptr(), buf.as_mut_ptr().cast(), &mut len, std::ptr::null_mut(), 0) };
+        match (rc, len) {
+            (0, 8) => Some(u64::from_ne_bytes(buf)),
+            (0, 4) => Some(u32::from_ne_bytes(buf[..4].try_into().unwrap()) as u64),
+            _ => None,
+        }
+    }
+
+    /// A string sysctl.
+    #[cfg(target_os = "macos")]
+    pub fn sysctl_string(name: &str) -> Option<String> {
+        let name = CString::new(name).ok()?;
+        let mut len = 0usize;
+        // SAFETY: `name` is NUL-terminated; a null buffer only asks for the size.
+        let rc = unsafe { sysctlbyname(name.as_ptr(), std::ptr::null_mut(), &mut len, std::ptr::null_mut(), 0) };
+        if rc != 0 || len == 0 {
+            return None;
+        }
+        let mut buf = vec![0u8; len];
+        // SAFETY: as above; the kernel writes at most `len` bytes, the buffer's size.
+        let rc = unsafe { sysctlbyname(name.as_ptr(), buf.as_mut_ptr().cast(), &mut len, std::ptr::null_mut(), 0) };
+        if rc != 0 {
+            return None;
+        }
+        buf.truncate(len);
+        let text = String::from_utf8_lossy(&buf).trim_end_matches('\0').trim().to_string();
+        (!text.is_empty()).then_some(text)
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn total() -> Option<u64> {
+        sysctl_u64("hw.memsize")
+    }
+
+    #[cfg(target_os = "freebsd")]
+    pub fn total() -> Option<u64> {
+        sysctl_u64("hw.physmem")
+    }
+
+    #[cfg(target_os = "macos")]
+    pub fn available() -> Option<u64> {
+        // `vm_statistics64` as 32-bit words (HOST_VM_INFO64_COUNT = 38): free_count at word 0
+        // (includes speculative pages), purgeable_count at byte 88, external_page_count (file-backed
+        // pages the kernel drops when memory is needed) at byte 136.
+        extern "C" {
+            fn mach_host_self() -> u32;
+            fn host_statistics64(host: u32, flavor: c_int, info: *mut c_int, count: *mut u32) -> c_int;
+        }
+        const HOST_VM_INFO64: c_int = 4;
+        let mut words = [0u32; 38];
+        let mut count = words.len() as u32;
+        // SAFETY: `count` is the buffer's size in 32-bit words (38 = HOST_VM_INFO64_COUNT); the kernel writes at
+        // most that many and returns how many it wrote. `mach_host_self` returns this host's port (a send right
+        // we do not release, as every caller of it does).
+        let rc = unsafe { host_statistics64(mach_host_self(), HOST_VM_INFO64, words.as_mut_ptr().cast(), &mut count) };
+        if rc != 0 || count < 36 {
+            return None;
+        }
+        let page = sysctl_u64("hw.pagesize")?;
+        let (free, purgeable, external) = (words[0] as u64, words[88 / 4] as u64, words[136 / 4] as u64);
+        Some((free + purgeable + external) * page)
+    }
+
+    #[cfg(target_os = "freebsd")]
+    pub fn available() -> Option<u64> {
+        let page = sysctl_u64("hw.pagesize")?;
+        let pages = ["vm.stats.vm.v_free_count", "vm.stats.vm.v_inactive_count", "vm.stats.vm.v_cache_count"]
+            .iter()
+            .filter_map(|n| sysctl_u64(n))
+            .sum::<u64>();
+        Some(pages * page)
+    }
+}
+
+#[cfg(windows)]
+pub mod platform {
+    #[repr(C)]
+    struct MemoryStatusEx {
+        length: u32,
+        memory_load: u32,
+        total_phys: u64,
+        avail_phys: u64,
+        total_page_file: u64,
+        avail_page_file: u64,
+        total_virtual: u64,
+        avail_virtual: u64,
+        avail_extended_virtual: u64,
+    }
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GlobalMemoryStatusEx(status: *mut MemoryStatusEx) -> i32;
+    }
+
+    fn status() -> Option<MemoryStatusEx> {
+        let mut s = MemoryStatusEx {
+            length: std::mem::size_of::<MemoryStatusEx>() as u32,
+            memory_load: 0,
+            total_phys: 0,
+            avail_phys: 0,
+            total_page_file: 0,
+            avail_page_file: 0,
+            total_virtual: 0,
+            avail_virtual: 0,
+            avail_extended_virtual: 0,
+        };
+        // SAFETY: `s` is a `MEMORYSTATUSEX` with its `dwLength` set, as the call requires; it writes only into it.
+        (unsafe { GlobalMemoryStatusEx(&mut s) } != 0).then_some(s)
+    }
+
+    pub fn total() -> Option<u64> {
+        status().map(|s| s.total_phys)
+    }
+
+    /// Total and available physical memory from one call.
+    pub fn memory_status() -> Option<(u64, u64)> {
+        status().map(|s| (s.total_phys, s.avail_phys))
+    }
+
+    #[repr(C)]
+    struct ProcessMemoryCounters {
+        cb: u32,
+        page_fault_count: u32,
+        peak_working_set_size: usize,
+        working_set_size: usize,
+        quota_peak_paged_pool_usage: usize,
+        quota_paged_pool_usage: usize,
+        quota_peak_non_paged_pool_usage: usize,
+        quota_non_paged_pool_usage: usize,
+        pagefile_usage: usize,
+        peak_pagefile_usage: usize,
+    }
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetCurrentProcess() -> isize;
+        fn K32GetProcessMemoryInfo(process: isize, counters: *mut ProcessMemoryCounters, cb: u32) -> i32;
+    }
+
+    /// The working set of this process: what Task Manager shows, as resident memory is on Unix.
+    pub fn process_working_set() -> Option<u64> {
+        let cb = std::mem::size_of::<ProcessMemoryCounters>() as u32;
+        let mut counters = ProcessMemoryCounters {
+            cb,
+            page_fault_count: 0,
+            peak_working_set_size: 0,
+            working_set_size: 0,
+            quota_peak_paged_pool_usage: 0,
+            quota_paged_pool_usage: 0,
+            quota_peak_non_paged_pool_usage: 0,
+            quota_non_paged_pool_usage: 0,
+            pagefile_usage: 0,
+            peak_pagefile_usage: 0,
+        };
+        // SAFETY: `counters` is a `PROCESS_MEMORY_COUNTERS` and `cb` its size, so the call writes inside it;
+        // `GetCurrentProcess` is a pseudo-handle that needs no closing.
+        (unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut counters, cb) } != 0).then_some(counters.working_set_size as u64)
+    }
+
+    pub fn available() -> Option<u64> {
+        status().map(|s| s.avail_phys)
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "freebsd", windows)))]
+pub mod platform {
+    pub fn total() -> Option<u64> {
+        None
+    }
+
+    pub fn available() -> Option<u64> {
+        None
+    }
+}
+
+#[cfg(windows)]
+pub use platform::{memory_status, process_working_set};
+
+// ---------------------------------------------------------------------------------------------
+// Stop requests from outside the program.
+
+/// What [`on_stop`] runs, with the name of the request: "SIGINT", "SIGTERM", "SIGHUP" (Unix), or
+/// "Ctrl+C", "Ctrl+Break", "the window closed", "logging off", "shutting down" (Windows console).
+pub type StopHandler = Box<dyn FnOnce(&'static str) + Send>;
+
+/// Catches SIGINT, SIGTERM and SIGHUP (Windows: the console's Ctrl+C, Ctrl+Break, close, log-off
+/// and shutdown) and runs `handler` once, with the name of the request.
+///
+/// Unix: the signal handler only writes the signal's number to a pipe (all a handler may safely
+/// do); a thread named `theta-signals` reads it and runs `handler`. A signal the program was
+/// started to ignore (nohup, a background job) stays ignored. Windows runs the console handler on
+/// a thread of its own and `handler` runs there; when it returns, the event counts as handled
+/// (Windows gives a closing console about 5 seconds and a shutdown about 20 before it ends the
+/// process). Either way a second request while `handler` runs ends the process at once (exit code
+/// 128 + the signal on Unix, 130 on Windows). Only the first call installs anything; later calls
+/// drop their handler and return `Ok`. Elsewhere nothing is caught. `Err` says why nothing could be
+/// caught ("cannot catch signals: ...", "cannot catch Ctrl+C: ...").
+pub fn on_stop(handler: StopHandler) -> Result<(), String> {
+    #[cfg(unix)]
+    return stop::install(handler);
+    #[cfg(windows)]
+    return stop::install(handler);
+    #[cfg(not(any(unix, windows)))]
+    {
+        drop(handler);
+        Ok(())
+    }
+}
+
+#[cfg(unix)]
+mod stop {
+    use std::sync::atomic::{AtomicI32, AtomicUsize, Ordering};
+
+    static PIPE: AtomicI32 = AtomicI32::new(-1);
+    static CAUGHT: AtomicUsize = AtomicUsize::new(0);
+
+    /// The name of a caught signal, as the messages say it.
+    pub(super) fn signal_name(signal: libc::c_int) -> &'static str {
+        match signal {
+            libc::SIGINT => "SIGINT",
+            libc::SIGTERM => "SIGTERM",
+            libc::SIGHUP => "SIGHUP",
+            _ => "a signal",
+        }
+    }
+
+    extern "C" fn caught(signal: libc::c_int) {
+        if CAUGHT.fetch_add(1, Ordering::SeqCst) > 0 {
+            // Asked again while the handler runs: now.
+            // SAFETY: `_exit` is async-signal-safe and ends the process.
+            unsafe { libc::_exit(128 + signal) };
+        }
+        let byte = signal as u8;
+        let fd = PIPE.load(Ordering::SeqCst);
+        if fd >= 0 {
+            // SAFETY: `write` is async-signal-safe; it reads one byte from a local, and `fd` is the pipe's
+            // write end, which is never closed once stored in PIPE.
+            unsafe { libc::write(fd, (&byte as *const u8).cast(), 1) };
+        }
+    }
+
+    pub(super) fn install(handler: super::StopHandler) -> Result<(), String> {
+        let mut fds = [0 as libc::c_int; 2];
+        // SAFETY: `pipe` writes two descriptors into the two-element array.
+        if unsafe { libc::pipe(fds.as_mut_ptr()) } != 0 {
+            return Err(format!("cannot catch signals: {}", std::io::Error::last_os_error()));
+        }
+        let (read, write) = (fds[0], fds[1]);
+        // Not handed to the programs started from here (the restart after an update, builds).
+        // SAFETY: both are descriptors just made by `pipe`; F_SETFD only sets their close-on-exec flag.
+        unsafe {
+            libc::fcntl(read, libc::F_SETFD, libc::FD_CLOEXEC);
+            libc::fcntl(write, libc::F_SETFD, libc::FD_CLOEXEC);
+        }
+        if PIPE.compare_exchange(-1, write, Ordering::SeqCst, Ordering::SeqCst).is_err() {
+            // Installed already.
+            // SAFETY: the two descriptors are ours, stored nowhere, and not used after this.
+            unsafe {
+                libc::close(read);
+                libc::close(write);
+            }
+            return Ok(());
+        }
+        let spawned = std::thread::Builder::new().name("theta-signals".into()).spawn(move || {
+            let mut byte = 0u8;
+            loop {
+                // SAFETY: reads at most one byte into a local; `read` is the pipe's read end, used by this
+                // thread only.
+                let n = unsafe { libc::read(read, (&mut byte as *mut u8).cast(), 1) };
+                if n == 1 {
+                    break;
+                }
+                if n < 0 && std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {
+                    continue;
+                }
+                return;
+            }
+            handler(signal_name(byte as libc::c_int));
+        });
+        if let Err(error) = spawned {
+            return Err(format!("cannot catch signals: {error}"));
+        }
+        for signal in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP] {
+            // SAFETY: `sigaction` is plain data, so all-zero is a valid value to fill; the current action is
+            // read into a local; the new one runs `caught`, which does only async-signal-safe work (an
+            // atomic, `write`, `_exit`).
+            unsafe {
+                // A signal the program was started to ignore (nohup, a background job) stays ignored.
+                let mut before: libc::sigaction = std::mem::zeroed();
+                if libc::sigaction(signal, std::ptr::null(), &mut before) == 0 && before.sa_sigaction == libc::SIG_IGN {
+                    continue;
+                }
+                let mut action: libc::sigaction = std::mem::zeroed();
+                action.sa_sigaction = caught as extern "C" fn(libc::c_int) as libc::sighandler_t;
+                action.sa_flags = libc::SA_RESTART;
+                libc::sigemptyset(&mut action.sa_mask);
+                libc::sigaction(signal, &action, std::ptr::null_mut());
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(windows)]
+mod stop {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Mutex;
+
+    type Bool = i32;
+    type Handler = unsafe extern "system" fn(u32) -> Bool;
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn SetConsoleCtrlHandler(handler: Option<Handler>, add: Bool) -> Bool;
+    }
+
+    const CTRL_C_EVENT: u32 = 0;
+    const CTRL_BREAK_EVENT: u32 = 1;
+    const CTRL_CLOSE_EVENT: u32 = 2;
+    const CTRL_LOGOFF_EVENT: u32 = 5;
+    const CTRL_SHUTDOWN_EVENT: u32 = 6;
+
+    static CAUGHT: AtomicUsize = AtomicUsize::new(0);
+    static INSTALLED: AtomicUsize = AtomicUsize::new(0);
+    static HANDLER: Mutex<Option<super::StopHandler>> = Mutex::new(None);
+
+    /// What the console asked for, as the message says it.
+    pub(super) fn event_name(event: u32) -> &'static str {
+        match event {
+            CTRL_C_EVENT => "Ctrl+C",
+            CTRL_BREAK_EVENT => "Ctrl+Break",
+            CTRL_CLOSE_EVENT => "the window closed",
+            CTRL_LOGOFF_EVENT => "logging off",
+            CTRL_SHUTDOWN_EVENT => "shutting down",
+            _ => "a console event",
+        }
+    }
+
+    extern "system" fn caught(event: u32) -> Bool {
+        if CAUGHT.fetch_add(1, Ordering::SeqCst) > 0 {
+            // Asked again while the handler runs: now (130 like Ctrl+C on Unix).
+            std::process::exit(130);
+        }
+        let handler = HANDLER.lock().ok().and_then(|mut handler| handler.take());
+        if let Some(handler) = handler {
+            handler(event_name(event));
+        }
+        // The handler returned without ending the process: the event is handled.
+        1
+    }
+
+    pub(super) fn install(handler: super::StopHandler) -> Result<(), String> {
+        if INSTALLED.fetch_add(1, Ordering::SeqCst) > 0 {
+            return Ok(());
+        }
+        if let Ok(mut slot) = HANDLER.lock() {
+            *slot = Some(handler);
+        }
+        // SAFETY: `caught` has the signature the console calls (a `HANDLER_ROUTINE`) and, a plain function,
+        // stays valid for the life of the program.
+        if unsafe { SetConsoleCtrlHandler(Some(caught as Handler), 1) } == 0 {
+            return Err(format!("cannot catch Ctrl+C: {}", std::io::Error::last_os_error()));
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[cfg_attr(miri, ignore = "getrusage, sysctl, /proc and kernel32 are foreign calls Miri cannot run")]
+    fn machine_figures() {
+        let cpu = process_cpu_seconds();
+        assert!(cpu >= 0.0);
+        if cfg!(unix) {
+            // Burn a little CPU so the figure moves.
+            let mut x = 0u64;
+            for i in 0..20_000_000u64 {
+                x = x.wrapping_mul(31).wrapping_add(i);
+            }
+            std::hint::black_box(x);
+            assert!(process_cpu_seconds() > cpu);
+        }
+        let supported = cfg!(any(target_os = "linux", target_os = "macos", target_os = "freebsd", windows));
+        assert_eq!(platform::total().is_some(), supported);
+        assert_eq!(platform::available().is_some(), supported);
+        #[cfg(target_os = "macos")]
+        {
+            assert!(platform::sysctl_u64("hw.memsize").unwrap() >= 64 << 20);
+            assert!(platform::sysctl_u64("hw.pagesize").unwrap() >= 4096);
+            assert!(platform::sysctl_string("kern.ostype").unwrap() == "Darwin");
+            assert_eq!(platform::sysctl_u64("no.such.sysctl"), None);
+            assert_eq!(platform::sysctl_string("no.such.sysctl"), None);
+        }
+        #[cfg(windows)]
+        {
+            let (total, available) = memory_status().unwrap();
+            assert!(available <= total);
+            assert!(process_working_set().unwrap() > 0);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn signal_names() {
+        assert_eq!(stop::signal_name(libc::SIGINT), "SIGINT");
+        assert_eq!(stop::signal_name(libc::SIGTERM), "SIGTERM");
+        assert_eq!(stop::signal_name(libc::SIGHUP), "SIGHUP");
+        assert_eq!(stop::signal_name(libc::SIGUSR1), "a signal");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn event_names() {
+        assert_eq!(stop::event_name(0), "Ctrl+C");
+        assert_eq!(stop::event_name(2), "the window closed");
+        assert_eq!(stop::event_name(6), "shutting down");
+        assert_eq!(stop::event_name(9), "a console event");
+    }
+
+    /// The whole path on Unix: install, a SIGHUP from outside (`kill`), the handler on its thread
+    /// with the signal's name; a second install is a no-op.
+    #[cfg(unix)]
+    #[test]
+    #[cfg_attr(miri, ignore = "pipe, sigaction and kill are foreign calls Miri cannot run")]
+    fn a_signal_reaches_the_handler() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        on_stop(Box::new(move |name| tx.send(name).unwrap())).unwrap();
+        on_stop(Box::new(|_| panic!("a second install must not run"))).unwrap();
+        let status = std::process::Command::new("kill").args(["-HUP", &std::process::id().to_string()]).status().unwrap();
+        assert!(status.success());
+        assert_eq!(rx.recv_timeout(std::time::Duration::from_secs(10)).unwrap(), "SIGHUP");
+    }
+}
