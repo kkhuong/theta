@@ -94,8 +94,23 @@ net"):
   storage body moved into the node arena (phase 2's open item). UPI output and `.cfr` byte-identical, no golden
   re-recorded, theta-check unchanged, the postflop A/B against 909b398 within noise; check-arch 20 -> 18 (deps 6 -> 5,
   size 3 -> 2), and a new check that the engine's node types hold no Pio field. Results:
-  [results/refactor_phase3_pio_2026-12-16/](../results/refactor_phase3_pio_2026-12-16/README.md). theta-hrc and
-  theta-history are the other parts of phase 3.
+  [results/refactor_phase3_pio_2026-12-16/](../results/refactor_phase3_pio_2026-12-16/README.md). theta-hrc is the
+  other part of phase 3 (theta-history came with phase 4).
+
+- **Phase 4 (services and thin API) and phase 3's theta-history: done** (2026-12-16).
+  [theta-history](../crates/theta-history/README.md) (hand histories, tracker rows, the VAULT reader; a PHH reader
+  designed in its README), [theta-study](../crates/theta-study/README.md) (flop reports, My Hands, line stats,
+  quizzes, player models, the review of imported hands; its postflop solves run on the API's sessions through
+  `theta_study::host`) and [theta-play](../crates/theta-play/README.md) (Play vs theta, no theta-api) exist;
+  theta-api is the operation registry (theta-api 35,142 -> 24,556 lines). One resource manager
+  (`theta_runtime::registry`) owns every in-memory registry: open solves under a memory budget (idle ones spill to a
+  `.theta` file and come back on use), LRU on the report cache and Play's blueprints, expiry for idle locks and
+  finished jobs. Soak, same test on old and new code: after closing, the old code stays +29 / +56 MB above the
+  reference, the new one -28 / -7 MB under its budget (flat through the run). Goldens identical but for Kevin's
+  approved text change (old crate names, the realization cache's new place in theta's cache directory, with a
+  one-time move); theta-check unchanged; the A/B of the API-level cases equal in CPU time and memory, the same
+  answers; check-arch 18 -> 10 (deps 5 -> 1, api-solver 4 -> 0). Results:
+  [results/refactor_phase4_2026-12-16/](../results/refactor_phase4_2026-12-16/README.md).
 
 ## Decisions (Kevin, 2026-12-15)
 
