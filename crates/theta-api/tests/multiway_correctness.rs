@@ -85,7 +85,13 @@ fn check_evaluators(args: Value, expect_separable: Option<bool>) {
             // The default dispatch (fast, semi-separable or folded-traverser paths).
             let mut dispatch = vec![0f32; n];
             t.eval(Kind::Fast, &mut dispatch);
+            // The kernels before 2026-12-16 (results/multiway_kernel_2026-12-16).
+            let mut reference = vec![0f32; n];
+            t.eval_reference(&mut reference);
             let scale = brute.iter().map(|x| x.abs()).fold(1.0f32, f32::max);
+            for h in 0..n {
+                assert!((dispatch[h] - reference[h]).abs() <= 1e-6 * scale, "end {folded:?} trav {trav} hand {h}: {} vs reference {}", dispatch[h], reference[h]);
+            }
             for h in 0..n {
                 assert!((got[h] - brute[h]).abs() <= 2e-4 * scale, "end {folded:?} trav {trav} hand {h}: {} vs brute {}", got[h], brute[h]);
                 assert!((general[h] - brute[h]).abs() <= 2e-4 * scale, "general: {} vs {}", general[h], brute[h]);
@@ -95,6 +101,80 @@ fn check_evaluators(args: Value, expect_separable: Option<bool>) {
         }
     }
     assert!(tested > 10);
+}
+
+/// The showdown kernels against the reference kernels (before 2026-12-16) at every end of a river tree
+/// with wide ranges (river_srp3's, 363 / 188 / 145 combos; too wide for brute force), random reaches with
+/// zeros, by payoff model. Two players: the same bits.
+fn check_reference(args: Value, two_players: bool) {
+    let p = parse(&args).unwrap();
+    let (strength, ns) = river_strengths(&p.cfg.board);
+    let mut bm = 0u64;
+    for &c in &p.cfg.board {
+        bm |= 1 << c;
+    }
+    let g = Game::new(p.cfg.clone(), &p.ranges, &p.payoff, Kind::Fast, 1 << 30).unwrap();
+    let hands = &g.ctx.hands;
+    let np = hands.len();
+    let mut rng = Rng(0x2545f4914f6cdd1d);
+    let mut tested = 0;
+    for (pay, folded) in g.ctx.payoffs.iter().zip(&g.ctx.folded) {
+        for trav in 0..np {
+            let reach: Vec<Vec<f32>> = hands.iter().map(|h| h.iter().map(|_| if rng.next() < 0.3 { 0.0 } else { rng.next() }).collect()).collect();
+            let refs: Vec<&[f32]> = reach.iter().map(|v| v.as_slice()).collect();
+            let zero = vec![0u16; 1326];
+            let showdown = folded.iter().filter(|f| !**f).count() > 1;
+            let t = Terminal {
+                trav,
+                hands,
+                strength: if showdown { &strength } else { &zero },
+                n_strength: if showdown { ns } else { 1 },
+                reach: &refs,
+                table: pay,
+                folded,
+                board: bm,
+                order: None,
+            };
+            let n = hands[trav].len();
+            let (mut a, mut b) = (vec![0f32; n], vec![0f32; n]);
+            t.eval(Kind::Fast, &mut a);
+            t.eval_reference(&mut b);
+            let scale = b.iter().map(|x| x.abs()).fold(1e-30f32, f32::max);
+            for h in 0..n {
+                if two_players {
+                    assert_eq!(a[h].to_bits(), b[h].to_bits(), "end {folded:?} trav {trav} hand {h}: {} vs reference {}", a[h], b[h]);
+                } else {
+                    assert!((a[h] - b[h]).abs() <= 1e-6 * scale, "end {folded:?} trav {trav} hand {h}: {} vs reference {}", a[h], b[h]);
+                }
+            }
+            tested += 1;
+        }
+    }
+    assert!(tested > 10);
+}
+
+fn wide(equity: Value, players: usize) -> Value {
+    let mut v = json!({
+        "board": "Ks 8d 4c 7h 2s", "pot": 9,
+        "players": [
+            {"name": "BB", "stack": 97.5, "range": "99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,98s-96s,87s-85s,76s-74s,65s-64s,54s,53s,43s,ATo-A2o,KTo-K8o,QTo-Q9o,JTo-J9o,T9o,98o,87o"},
+            {"name": "CO", "stack": 60, "range": "99-22,ATs-A2s,KTs+,K9s,QTs+,Q9s,J9s+,T8s+,97s+,86s+,75s+,64s+,54s,AJo-ATo,KJo+,QJo"},
+            {"name": "BTN", "stack": 80, "range": "TT-22,AQs-A6s,KTs+,QTs+,J9s+,T8s+,98s,87s,76s,65s,AQo-AJo,KQo"},
+        ],
+        "others": [40, 25],
+        "bets": {"bet": [50], "raise": [100], "allin": true}, "cap": 2,
+        "equity": equity,
+    });
+    v["players"].as_array_mut().unwrap().truncate(players);
+    v
+}
+
+#[test]
+fn kernels_match_reference_wide_ranges() {
+    check_reference(wide(json!({"model": "chip_ev"}), 3), false);
+    check_reference(wide(json!({"model": "icm", "payouts": [50, 30, 20]}), 3), false);
+    check_reference(wide(json!({"model": "icm", "payouts": [50, 30, 20], "bounty": {"type": "progressive", "bounties": [10, 20, 5, 10, 10]}}), 3), false);
+    check_reference(wide(json!({"model": "chip_ev"}), 2), true);
 }
 
 #[test]

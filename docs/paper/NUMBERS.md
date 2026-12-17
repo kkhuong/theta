@@ -40,6 +40,7 @@ Paths are relative to `theta/`. "exp" = `results/experiments_2026-12-14.md`.
 
 ## §4.2 Multiway
 - Table 3 (evaluators, 363/188/145 combos, 0.11/2.0/3.4 ms etc.): `results/multiway_2026-12-14.md`; 0.077 ms: `results/engine2_2026-12-14.md` §2.
+  - Stale since 2026-12-16 (the .tex is unchanged, Kevin to decide): new kernels, `results/multiway_kernel_2026-12-16/README.md` (`kernel.txt`): river_srp3, every terminal of a walk after 10 iterations, one thread, reference -> new: chip-EV 3-way showdown 23.9 -> 14.0 us, semi-separable ICM 205 -> 32.8 us, PKO 190 -> 29.1 us, folded-traverser ICM 63.9 -> 11.1 us; the O(52n) / O(100n) bounds of the text become O(n (1 + (n_j + n_k) / 12)). Answers of the standard spots identical.
 - Table 4: river_srp3, river_srp3_icm, river_srp3_pko, turn_srp3, turn_srp3_icm, river_limp4: `results/multiway_2026-12-14.md` (Solves table); monotone and rainbow flops (244,668 / 837,300 decisions, 0.69 / 2.31 GB, 0.195 % at 100, 20.9 % after 10, 3,420 CPU s, 848 s, 5-6 min, 11 GB): `results/engine2_2026-12-14.md` §2.
 - Ante structure (pot 9 bb, BB ante 1 bb on top, 97.5 behind): `results/multiway_2026-12-14.md`.
 - 3.5x fewer decisions monotone: `crates/theta-multiway/README.md`.
