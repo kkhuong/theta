@@ -36,9 +36,13 @@ pub(super) mod rnr_walk;
 /// The batched walk of `Game::why` (one walk for many opponent pieces).
 #[path = "why_walk.rs"]
 pub(super) mod why_walk;
+/// The showdown sweep (`showdown_into`), whose unchecked reads are measured faster (phase 6).
+#[path = "sweep.rs"]
+mod sweep;
+use sweep::showdown_into;
 use crate::payoff::TerminalTable;
 use crate::cards::Card;
-use crate::tree::{Mirror, Node, ShowItem, Showdown};
+use crate::tree::{Mirror, Node, Showdown};
 
 thread_local! {
     /// Per-thread free list of scratch vectors, so the walk does not call the allocator per node.
@@ -1024,109 +1028,6 @@ fn fold_into(g: &Tables, trav: usize, reach_o: &[f32], u: f64, out: &mut [f32]) 
     }
 }
 
-/// Showdown values `cw * W + cl * L + cm * matched` (see `Pay::showdown`; chips with equal
-/// investments: win = pot + invested, lose = -invested, tie = pot / 2, so `cw = -cl = pot / 2 +
-/// invested`, `cm = pot / 2`), from one ascending sweep over the opponent's hands (strength
-/// lists with sentinels, `Showdown::items`). Hands touching the board are not in `items` and
-/// get 0. For each group of our hands with equal strength, W (opponent reach strictly weaker)
-/// is read before the equal opponents are added and `upto` (weaker or equal) after; card
-/// removal through per-card sums; our exact combo in the opponent's list ties and is subtracted
-/// twice, so it is added back. Every sum and the payoff arithmetic are f64 until the final
-/// value: rounding W or `upto` to f32 first loses the difference of nearly equal masses
-/// (GTOpen PR #219; test `showdown_keeps_tiny_and_balanced_masses`), and keeping them in f64 was
-/// also 12 % faster (results/pf_perf_2026-12-15).
-#[inline(never)]
-fn showdown_into(g: &Tables, t: &Showdown, trav: usize, reach_o: &[f32], cw: f64, cl: f64, cm: f64, out: &mut [f32], fold: Option<(f64, &mut [f32])>) {
-    let opp = 1 - trav;
-    let (mine, theirs) = (&t.items[trav], &t.items[opp]);
-    let same = &g.same[trav];
-    assert!(reach_o.len() == g.hands[opp].len() && out.len() == g.hands[trav].len());
-    assert!(same.len() == out.len() && mine.len() >= 2 && theirs.len() >= 2);
-    assert!(theirs[0].strength == 0 && theirs[theirs.len() - 1].strength == u32::MAX);
-    let valid = &mine[1..mine.len() - 1];
-    let last = theirs.len() - 1;
-    #[inline(always)]
-    fn add(reach_o: &[f32], it: &ShowItem, cum: &mut f64, card: &mut [f64; 64]) {
-        // SAFETY: see the asserts.
-        let r = unsafe { *reach_o.get_unchecked(it.index as usize) };
-        if r != 0.0 {
-            let r = r as f64;
-            *cum += r;
-            unsafe {
-                *card.get_unchecked_mut(it.cards[0] as usize) += r;
-                *card.get_unchecked_mut(it.cards[1] as usize) += r;
-            }
-        }
-    }
-    // W and `upto` (without the same-combo term) of each of our items, in `valid` order.
-    let mut wu = Buf64::new(2 * valid.len());
-    let mut cum = 0.0f64;
-    // 64 slots so that `& 63` indexing needs no bounds check (cards are below 52).
-    let mut card = [0.0f64; 64];
-    let mut j = 1;
-    let mut i = 0;
-    while i < valid.len() {
-        let s = valid[i].strength;
-        let mut k = i + 1;
-        while k < valid.len() && valid[k].strength == s {
-            k += 1;
-        }
-        while unsafe { theirs.get_unchecked(j) }.strength < s {
-            add(reach_o, unsafe { theirs.get_unchecked(j) }, &mut cum, &mut card);
-            j += 1;
-        }
-        for (x, it) in (i..k).zip(&valid[i..k]) {
-            unsafe {
-                *wu.get_unchecked_mut(2 * x) = cum - card.get_unchecked(it.cards[0] as usize) - card.get_unchecked(it.cards[1] as usize);
-            }
-        }
-        while unsafe { theirs.get_unchecked(j) }.strength == s {
-            add(reach_o, unsafe { theirs.get_unchecked(j) }, &mut cum, &mut card);
-            j += 1;
-        }
-        for (x, it) in (i..k).zip(&valid[i..k]) {
-            unsafe {
-                *wu.get_unchecked_mut(2 * x + 1) = cum - card.get_unchecked(it.cards[0] as usize) - card.get_unchecked(it.cards[1] as usize);
-            }
-        }
-        i = k;
-    }
-    for it in &theirs[j..last] {
-        add(reach_o, it, &mut cum, &mut card);
-    }
-    out.fill(0.0);
-    if let Some((u, f)) = fold {
-        // The traverser folding instead (`fold_call`): `fold_into`'s values from this sweep's
-        // sums, for every hand as there.
-        assert!(f.len() == out.len());
-        if cum == 0.0 {
-            f.fill(0.0);
-        } else {
-            for ((o, &(a, b)), &s) in f.iter_mut().zip(&g.hands[trav]).zip(same) {
-                let back = match reach_o.get(s as usize) {
-                    Some(&r) if s >= 0 => r as f64,
-                    _ => 0.0,
-                };
-                *o = (u * (cum - card[a as usize & 63] - card[b as usize & 63] + back)) as f32;
-            }
-        }
-    }
-    if cum == 0.0 {
-        return;
-    }
-    for (x, it) in valid.iter().enumerate() {
-        let h = it.index as usize;
-        unsafe {
-            let sm = *same.get_unchecked(h);
-            let back = if sm >= 0 { *reach_o.get_unchecked(sm as usize) as f64 } else { 0.0 };
-            let matched = cum - card.get_unchecked(it.cards[0] as usize) - card.get_unchecked(it.cards[1] as usize) + back;
-            let w = *wu.get_unchecked(2 * x);
-            let upto = *wu.get_unchecked(2 * x + 1) + back;
-            *out.get_unchecked_mut(h) = (cw * w + cl * (matched - upto) + cm * matched) as f32;
-        }
-    }
-}
-
 /// `K` showdowns of one board in one sweep (`showdown_into` per terminal, the same f64 sums in
 /// the same order per terminal, zero reach added instead of skipped). Measured, not used: 40 %
 /// faster per showdown in the microbenchmark, but walking river subtrees in phases to batch them
@@ -1150,12 +1051,11 @@ fn showdown_batch<const K: usize>(g: &Tables, t: &Showdown, trav: usize, reach: 
     let mut cum = [0.0f64; K];
     let mut card = [[0.0f64; K]; 64];
     #[inline(always)]
-    fn add<const K: usize>(reach: &[&[f32]; K], it: &ShowItem, cum: &mut [f64; K], card: &mut [[f64; K]; 64]) {
+    fn add<const K: usize>(reach: &[&[f32]; K], it: &crate::tree::ShowItem, cum: &mut [f64; K], card: &mut [[f64; K]; 64]) {
         let (i, a, b) = (it.index as usize, it.cards[0] as usize & 63, it.cards[1] as usize & 63);
         let mut r = [0.0f64; K];
         for k in 0..K {
-            // SAFETY: indices from the board's lists, checked against the hand counts above.
-            r[k] = unsafe { *reach[k].get_unchecked(i) } as f64;
+            r[k] = reach[k][i] as f64;
         }
         for k in 0..K {
             cum[k] += r[k];
@@ -1171,8 +1071,8 @@ fn showdown_batch<const K: usize>(g: &Tables, t: &Showdown, trav: usize, reach: 
         while e < nv && valid[e].strength == s {
             e += 1;
         }
-        while unsafe { theirs.get_unchecked(j) }.strength < s {
-            add(&reach, unsafe { theirs.get_unchecked(j) }, &mut cum, &mut card);
+        while theirs[j].strength < s {
+            add(&reach, &theirs[j], &mut cum, &mut card);
             j += 1;
         }
         for x in i..e {
@@ -1182,8 +1082,8 @@ fn showdown_batch<const K: usize>(g: &Tables, t: &Showdown, trav: usize, reach: 
                 wu[(2 * x) * K + k] = cum[k] - card[a][k] - card[b][k];
             }
         }
-        while unsafe { theirs.get_unchecked(j) }.strength == s {
-            add(&reach, unsafe { theirs.get_unchecked(j) }, &mut cum, &mut card);
+        while theirs[j].strength == s {
+            add(&reach, &theirs[j], &mut cum, &mut card);
             j += 1;
         }
         for x in i..e {
@@ -1936,6 +1836,8 @@ mod tests {
 
     #[test]
     fn showdown_keeps_tiny_and_balanced_masses() {
+        // 2^-26 as a literal: Miri perturbs `powi` (its float non-determinism), which moved these masses.
+        const TINY: f32 = 1.0 / 67_108_864.0;
         let g = precision_game();
         let Some(Node::Showdown { table: t, .. }) = first_showdown(&g.root) else { panic!() };
         // Chips with rake: pot 1000, rake 50, 3000 invested each: win 3950, lose -3000, tie 475.
@@ -1956,8 +1858,8 @@ mod tests {
         let mut reach = vec![0.0f32; n];
         reach[hand(&g, 1, "AhAd")] = 1.0;
         reach[hand(&g, 1, "AhKd")] = 1.0;
-        reach[hand(&g, 1, "AcAs")] = 2f32.powi(-26) / 3.0;
-        reach[hand(&g, 1, "KdKs")] = 0.7 * 2f32.powi(-26);
+        reach[hand(&g, 1, "AcAs")] = TINY / 3.0;
+        reach[hand(&g, 1, "KdKs")] = 0.7 * TINY;
         let want = run(&reach, "ties");
         assert!(want[hand(&g, 0, "AhAd")] != 0.0);
         // Near balance for QhQd: its wins against JJ (mass w) are worth within 1e-6 of its losses
@@ -1965,9 +1867,9 @@ mod tests {
         // (With large blocked masses next to such tiny ones even f64 cannot resolve a 1e-6
         // balance; that is not this case.)
         let mut reach = vec![0.0f32; n];
-        reach[hand(&g, 1, "AcAs")] = 2f32.powi(-26) / 3.0;
-        reach[hand(&g, 1, "KdKs")] = 0.7 * 2f32.powi(-26);
-        let l = (2f32.powi(-26) / 3.0) as f64 + (0.7 * 2f32.powi(-26)) as f64;
+        reach[hand(&g, 1, "AcAs")] = TINY / 3.0;
+        reach[hand(&g, 1, "KdKs")] = 0.7 * TINY;
+        let l = (TINY / 3.0) as f64 + (0.7 * TINY) as f64;
         let w = l * 3000.0 / 3950.0;
         for (s, f) in [("JcJd", 0.3), ("JcJs", 0.3), ("JdJs", 0.4)] {
             reach[hand(&g, 1, s)] = (w * f * (1.0 + 1e-6)) as f32;
@@ -1983,7 +1885,7 @@ mod tests {
         let old = cw * (wm[q] as f32 as f64) + cl * (mm[q] - ((mm[q] - lm[q]) as f32 as f64)) + cm * mm[q];
         assert!((old - qq).abs() > 1e-5 * qq.abs(), "f32 sums: {old:e} vs exact {qq:e}");
         // The same masses scaled up (nothing tiny): agreement as well.
-        let big: Vec<f32> = reach.iter().map(|&r| if r < 1.0 { r * 2f32.powi(26) } else { r }).collect();
+        let big: Vec<f32> = reach.iter().map(|&r| if r < 1.0 { r * (1.0 / TINY) } else { r }).collect();
         run(&big, "balanced, scaled");
     }
 }
