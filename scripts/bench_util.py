@@ -114,7 +114,7 @@ def compare(base, new, tol=False):
                     bad.append("FINGERPRINT")
                     note = "(no raw outputs: fingerprints compared)"
             else:
-                note = d.text() if x["fp"] != y["fp"] else "identical"
+                note = d.text()
                 if d.bad:
                     bad.append("ANSWER")
                     note = d.bad
