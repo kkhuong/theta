@@ -57,6 +57,50 @@ same within the noise of the loaded machine; 16 kept. The river is too small to 
 Where the time is now: the per-column work at every node (hero values times strategies, chance sums), which is
 `pieces x hands` per node in either design; terminals no longer dominate.
 
+## 2. Leaf net: subnormal weights flushed at load; no dead units to free (#227)
+
+**GTOpen** found nine in ten weights of its shipped nets around 1e-40 (subnormal, left by weight decay on unused
+units of ~1,200-unit layers), multiplied on a slow path by x86 processors; at load it sets weights below the smallest
+normal f32 to 0 and removes hidden units nothing reads or that are always 0. A refresh went from 16.5 s to 0.11 s.
+
+**theta** (`crates/theta-preflop/src/realize/leafnet.rs`): 5 nets of 31-48-48-1 (19,685 weights and biases), trained
+with light weight decay (1e-5). Measured on the shipped file (test `shipped_net_has_no_dead_weight`): **56 subnormal
+weights (0.3 %), no dead hidden unit** (every unit fed and read). So there is nothing to remove and no memory to free
+(the net is 80 KB; peak RSS of a leaf-net solve 581 vs 586 MB, run-to-run noise). theta now does GTOpen's first step
+(re-implemented, `LeafNet::flush_subnormals` at load; the file is unchanged): the outputs are the same to the bit
+(test `flushing_subnormals_keeps_every_output`: all 169 rows of 400 made-up spots). On this Mac it changes no time
+(arm64 multiplies subnormals at full speed); on x86 it removes 56 slow multiplies per row, unmeasured here.
+
+## 3. Leaf-net refresh 10x faster, the same answers; multi-player "on a card" does not apply (#228)
+
+**GTOpen**: (a) its CUDA static-table writer launched one block per reach table instead of eight; (b) heads-up
+terminals sum every hero class over the opponent's classes at once (loops swapped so the 169 sums run side by side,
+same additions in the same order, AVX2); (c) timers for each step of a leaf refresh.
+
+**Mapping onto theta.** (a) theta's preflop engines have no GPU path (Metal is postflop only), so there is no table
+writer to change. (b) theta's heads-up preflop terminals are in the Monte Carlo / Nash summation code (another
+stream's, not touched); the same trick fits the leaf net's own forward pass, which is where theta's refresh time was.
+(c) The refresh's progress line now says where its time goes: `realization round N: K heads-up ends valued by the
+leaf net (ranges X s, net Y s on T threads)` (stderr only; API output unchanged).
+
+**Where the time went** (`refresh_args.json`: Octopi's 8-max 20bb tree script, ante 0.125bb each, on top, ChipEV,
+leaf net, 2 rounds of 2M deals; 381 heads-up ends per round): reading the ranges of the ends 0.1 s; the net 3.3 s,
+one end after the other, ~8.7 ms per end (2 x 169 rows x 5 nets, each row its own allocation and one sequential sum
+per unit).
+
+**theta now** (re-implemented): the ends valued in parallel on the realization threads; the rows 8 at a time
+(`Mlp::forward_rows`: per row the same operations in the same order, so the same bits, the 8 sums side by side so
+they vectorise); the classes' combo shares and strengths computed once instead of per end.
+
+| refresh of 381 ends (tables time per round) | before | after |
+|---|---|---|
+| `threads: 1` (deterministic run, seed 7, 400k deals) | 3.9 s (net 3.3 s) | 1.45 s (net 1.3 s) |
+| `threads: 4`, 2M deals | 3.9 s | 0.4 s (ranges 0.1 s, net 0.3 s) |
+
+**Same answers**: the deterministic run (`threads: 1`, seed 7) gives the same JSON before and after except timing
+text (every EV, strategy and realization table); tests `batched_rows_predict_the_same_bits` (300 spots' rows,
+batched vs one row) and the leaf-net tests. Load average 15-21 during these runs.
+
 ## 6. GPU runtime layer for Linux and Windows: CUDA and HIP (#220)
 
 **GTOpen** (#220, a contributor's PR, closed without merging): `gpu_rt`, one runtime over CUDA (`cudarc`) and AMD HIP

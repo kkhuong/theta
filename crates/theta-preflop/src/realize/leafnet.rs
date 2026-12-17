@@ -78,6 +78,31 @@ impl Mlp {
         acts[last + 1][0]
     }
 
+    /// [`Self::forward`] of `ROWS` rows at once (`x[i][r]`: input `i` of row `r`): every row gets
+    /// the same operations in the same order as `forward` (bias first, then `+= w * v` in input
+    /// order, `tanh`), so the same bits, but the rows' sums run side by side and vectorise (GTOpen
+    /// PR #228's "every class's sums at once", applied to the net).
+    pub fn forward_rows<const ROWS: usize>(&self, x: &[[f32; ROWS]]) -> [f32; ROWS] {
+        let last = self.params.len() - 1;
+        let mut input: Vec<[f32; ROWS]> = x.to_vec();
+        for (l, p) in self.params.iter().enumerate() {
+            let (i, o) = (self.sizes[l], self.sizes[l + 1]);
+            let mut out = vec![[0.0f32; ROWS]; o];
+            for (k, y) in out.iter_mut().enumerate() {
+                let row = &p[k * i..(k + 1) * i];
+                let mut s = [p[i * o + k]; ROWS];
+                for (&w, v) in row.iter().zip(&input) {
+                    for r in 0..ROWS {
+                        s[r] += w * v[r];
+                    }
+                }
+                *y = if l == last { s } else { s.map(f32::tanh) };
+            }
+            input = out;
+        }
+        input[0]
+    }
+
     /// Gradient of `0.5 * weight * (y - target)^2` added into `grad` (same shapes as `params`).
     pub fn backward(&self, acts: &[Vec<f32>], err: f32, grad: &mut [Vec<f32>]) {
         let last = self.params.len() - 1;
@@ -124,22 +149,32 @@ pub struct LeafNet {
     pub meta: serde_json::Value,
 }
 
-fn class_share() -> Vec<f64> {
-    let t = combos();
-    (0..NUM_CLASSES).map(|c| t.class_combos[c].len() as f64 / 1326.0).collect()
+/// Each class's share of the 1,326 combos (computed once).
+fn class_share() -> &'static [f64] {
+    static SHARE: std::sync::OnceLock<Vec<f64>> = std::sync::OnceLock::new();
+    SHARE.get_or_init(|| {
+        let t = combos();
+        (0..NUM_CLASSES).map(|c| t.class_combos[c].len() as f64 / 1326.0).collect()
+    })
+}
+
+/// Each class's all-in equity against a random hand (computed once).
+fn strength() -> &'static [f64] {
+    static STRENGTH: std::sync::OnceLock<Vec<f64>> = std::sync::OnceLock::new();
+    STRENGTH.get_or_init(|| equity_vs(&vec![1.0; NUM_CLASSES]))
 }
 
 /// The rows of one player: 169 input vectors, from his range, the other range, the stack-to-pot
 /// ratio and whether he is out of position.
 pub fn rows(own: &[f64], opp: &[f64], spr: f64, oop: bool) -> Vec<Vec<f32>> {
     let share = class_share();
-    let strength = equity_vs(&vec![1.0; NUM_CLASSES]);
+    let strength = strength();
     let eq = equity_vs(opp);
-    let width = |r: &[f64]| r.iter().zip(&share).map(|(w, s)| w * s).sum::<f64>().max(1e-9);
+    let width = |r: &[f64]| r.iter().zip(share).map(|(w, s)| w * s).sum::<f64>().max(1e-9);
     let (own_w, opp_w) = (width(own), width(opp));
-    let mean_strength = |r: &[f64], w: f64| r.iter().zip(&share).zip(&strength).map(|((x, s), e)| x * s * e).sum::<f64>() / w;
+    let mean_strength = |r: &[f64], w: f64| r.iter().zip(share).zip(strength).map(|((x, s), e)| x * s * e).sum::<f64>() / w;
     let (own_s, opp_s) = (mean_strength(own, own_w), mean_strength(opp, opp_w));
-    let range_eq = own.iter().zip(&share).zip(&eq).map(|((x, s), e)| x * s * e).sum::<f64>() / own_w;
+    let range_eq = own.iter().zip(share).zip(&eq).map(|((x, s), e)| x * s * e).sum::<f64>() / own_w;
     let ln_spr = spr.max(0.05).ln();
     (0..NUM_CLASSES)
         .map(|c| {
@@ -173,6 +208,27 @@ impl LeafNet {
         self.nets.iter().map(|n| n.forward(&z, &mut acts)).sum::<f32>() / self.nets.len() as f32
     }
 
+    /// [`Self::predict_row`] of many rows, 8 at a time through [`Mlp::forward_rows`]: the same
+    /// bits as one row at a time (test `batched_rows_predict_the_same_bits`).
+    pub fn predict_rows(&self, xs: &[Vec<f32>]) -> Vec<f32> {
+        const R: usize = 8;
+        let n = self.mean.len();
+        let mut out = Vec::with_capacity(xs.len());
+        for chunk in xs.chunks(R) {
+            let mut z = vec![[0.0f32; R]; n];
+            for (r, x) in chunk.iter().enumerate() {
+                for (j, (v, (m, s))) in x.iter().zip(self.mean.iter().zip(&self.std)).enumerate() {
+                    z[j][r] = (v - m) / s;
+                }
+            }
+            let each: Vec<[f32; R]> = self.nets.iter().map(|net| net.forward_rows(&z)).collect();
+            for r in 0..chunk.len() {
+                out.push(each.iter().map(|y| y[r]).sum::<f32>() / self.nets.len() as f32);
+            }
+        }
+        out
+    }
+
     /// Per player of a heads-up spot (in `players` order) and class: the predicted postflop minus
     /// check-down value, share of the pot, as an exact solve's [`Solved`] would hold it.
     pub fn predict(&self, spot: &Spot) -> Solved {
@@ -181,12 +237,25 @@ impl LeafNet {
         for (k, &i) in spot.order.iter().enumerate().take(2) {
             let own = &spot.reach[i];
             let opp = &spot.reach[spot.order[1 - k]];
-            for (c, x) in rows(own, opp, spr, k == 0).iter().enumerate() {
+            for (c, y) in self.predict_rows(&rows(own, opp, spr, k == 0)).into_iter().enumerate() {
                 // A prediction is held to what a class can win or lose against the check-down.
-                delta[i][c] = (self.predict_row(x) as f64).clamp(-1.0, 1.0);
+                delta[i][c] = (y as f64).clamp(-1.0, 1.0);
             }
         }
         Solved { delta, checkdown_class: vec![], noise: vec![], checkdown: vec![0.0; 2], postflop: vec![0.0; 2], exploitability_pct: 0.0, iterations: 0, seconds: 0.0 }
+    }
+
+    /// Sets every weight and bias below the smallest normal f32 (1.2e-38) to 0 (GTOpen PR #227's
+    /// first step, re-implemented): x86 processors multiply subnormal numbers on a slow path, and
+    /// a term that small cannot move a sum of the net's sizes. The shipped file has 56 of 19,685
+    /// and no dead hidden unit (test `shipped_net_has_no_dead_weight`); the outputs are the same
+    /// to the bit (`flushing_subnormals_keeps_every_output`). The file itself is not changed.
+    pub fn flush_subnormals(&mut self) {
+        for x in self.nets.iter_mut().flat_map(|n| n.params.iter_mut().flatten()) {
+            if x.is_subnormal() {
+                *x = 0.0;
+            }
+        }
     }
 
     /// The `.tdat` bytes: meta JSON (architecture, normalisation, provenance) and the weights.
@@ -247,7 +316,9 @@ impl LeafNet {
             }
             nets.push(Mlp { sizes, params });
         }
-        Ok(LeafNet { mean, std, nets, meta: c.meta.clone() })
+        let mut net = LeafNet { mean, std, nets, meta: c.meta.clone() };
+        net.flush_subnormals();
+        Ok(net)
     }
 }
 
@@ -404,6 +475,92 @@ mod tests {
         let mut side: std::collections::HashMap<Vec<i64>, bool> = Default::default();
         for &(i, h) in &s.spots {
             assert_eq!(*side.entry(position_key(&lines[i])).or_insert(h), h);
+        }
+    }
+
+    /// The shipped file as written (no flush).
+    fn shipped_raw() -> LeafNet {
+        let c = crate::native::Container::parse(include_bytes!("../../data/leafnet.tdat")).unwrap();
+        let mut net = LeafNet::from_bytes(include_bytes!("../../data/leafnet.tdat")).unwrap();
+        let w: Vec<f32> = c.section(b"WGTS").unwrap().stored.chunks_exact(4).map(|b| f32::from_le_bytes(b.try_into().unwrap())).collect();
+        let mut at = 0;
+        for p in net.nets.iter_mut().flat_map(|n| n.params.iter_mut()) {
+            let len = p.len();
+            p.copy_from_slice(&w[at..at + len]);
+            at += len;
+        }
+        net
+    }
+
+    /// GTOpen PR #227 found nine in ten of its shipped nets' weights subnormal (about 1e-40, left
+    /// by weight decay on unused units). theta's trainer decays weights lightly (1e-5) on small
+    /// nets: the shipped file has 56 subnormal weights in 19,685 (flushed at load) and no dead
+    /// hidden unit (every unit fed and read).
+    #[test]
+    fn shipped_net_has_no_dead_weight() {
+        let raw = shipped_raw();
+        let (mut total, mut subnormal, mut dead) = (0usize, 0usize, 0usize);
+        for m in &raw.nets {
+            for p in &m.params {
+                total += p.len();
+                subnormal += p.iter().filter(|x| x.is_subnormal()).count();
+            }
+            for l in 1..m.sizes.len() - 1 {
+                let (i, o, next) = (m.sizes[l - 1], m.sizes[l], m.sizes[l + 1]);
+                for u in 0..o {
+                    let fed = m.params[l - 1][u * i..(u + 1) * i].iter().any(|&w| w.abs() >= f32::MIN_POSITIVE);
+                    let read = (0..next).any(|k| m.params[l][k * o + u].abs() >= f32::MIN_POSITIVE);
+                    dead += usize::from(!(fed && read));
+                }
+            }
+        }
+        assert_eq!((total, subnormal, dead), (19685, 56, 0));
+        let loaded = shipped().unwrap();
+        assert!(loaded.nets.iter().flat_map(|n| n.params.iter().flatten()).all(|x| !x.is_subnormal()));
+    }
+
+    /// Flushing the subnormal weights changes no output bit: every row of 400 made-up spots
+    /// (thin and wide ranges, SPR 0.3-20, both positions).
+    #[test]
+    fn flushing_subnormals_keeps_every_output() {
+        let (raw, flushed) = (shipped_raw(), shipped().unwrap());
+        let mut k = 12345u64;
+        let mut rnd = move || {
+            k = k.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (k >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let mut rows_checked = 0;
+        for n in 0..400 {
+            let (wa, wb) = (0.05 + 0.9 * rnd(), 0.05 + 0.9 * rnd());
+            let own: Vec<f64> = (0..NUM_CLASSES).map(|_| if rnd() < wa { rnd() } else { 0.0 }).collect();
+            let opp: Vec<f64> = (0..NUM_CLASSES).map(|_| if rnd() < wb { 1.0 } else { 0.0 }).collect();
+            let spr = 0.3 * (20.0f64 / 0.3).powf(rnd());
+            for x in rows(&own, &opp, spr, n % 2 == 0) {
+                assert_eq!(raw.predict_row(&x).to_bits(), flushed.predict_row(&x).to_bits());
+                rows_checked += 1;
+            }
+        }
+        assert_eq!(rows_checked, 400 * NUM_CLASSES);
+    }
+
+    /// `predict_rows` (8 rows side by side) gives `predict_row`'s bits, row by row, on 300
+    /// made-up spots' rows (169 per spot, so the last chunk of each is partial).
+    #[test]
+    fn batched_rows_predict_the_same_bits() {
+        let net = shipped().unwrap();
+        let mut k = 99u64;
+        let mut rnd = move || {
+            k = k.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (k >> 11) as f64 / (1u64 << 53) as f64
+        };
+        for n in 0..300 {
+            let own: Vec<f64> = (0..NUM_CLASSES).map(|_| if rnd() < 0.5 { rnd() } else { 0.0 }).collect();
+            let opp: Vec<f64> = (0..NUM_CLASSES).map(|_| if rnd() < 0.4 { 1.0 } else { 0.0 }).collect();
+            let xs = rows(&own, &opp, 0.5 + 10.0 * rnd(), n % 2 == 1);
+            let batched = net.predict_rows(&xs);
+            for (x, y) in xs.iter().zip(batched) {
+                assert_eq!(net.predict_row(x).to_bits(), y.to_bits());
+            }
         }
     }
 

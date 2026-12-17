@@ -709,6 +709,7 @@ pub fn compute(
     let mut tables = Tables::new();
     let start = Instant::now();
     let spots = spots(solver)?;
+    let ranges_seconds = start.elapsed().as_secs_f64();
     // Averaged rounds see different flops each round (their average then covers more of them).
     let flop_set = if settings.average { flops_for_round(settings.flops, round) } else { flops(settings.flops) };
     let mut cached: CacheFile = match cache {
@@ -731,13 +732,30 @@ pub fn compute(
     }
     if settings.leafnet {
         let net = leafnet::shipped()?;
-        for &i in &wanted {
-            let t = Instant::now();
-            let mut s = net.predict(&spots[i]);
-            s.seconds = t.elapsed().as_secs_f64();
+        // The ends are independent: valued on the realization threads (GTOpen PR #228 timed its
+        // refresh steps; here the net's rows were the time, one end after another).
+        let threads = crate::resources::threads_for(crate::tuning::Workload::Realize);
+        let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?;
+        let t_net = Instant::now();
+        let valued: Vec<Solved> = pool.install(|| {
+            wanted
+                .par_iter()
+                .map(|&i| {
+                    let t = Instant::now();
+                    let mut s = net.predict(&spots[i]);
+                    s.seconds = t.elapsed().as_secs_f64();
+                    s
+                })
+                .collect()
+        });
+        for (&i, s) in wanted.iter().zip(valued) {
             solved[i] = Some((s, false));
         }
-        progress(&format!("realization round {round}: {} heads-up ends valued by the leaf net", wanted.len()));
+        progress(&format!(
+            "realization round {round}: {} heads-up ends valued by the leaf net (ranges {ranges_seconds:.2} s, net {:.2} s on {threads} threads)",
+            wanted.len(),
+            t_net.elapsed().as_secs_f64()
+        ));
         wanted.clear();
     }
     let total = wanted.len();
