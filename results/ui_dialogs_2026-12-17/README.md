@@ -37,6 +37,14 @@ its shown size.
   from the grid to outside paints and keeps it; then a click outside asks; Discard closes.
 - `layout.mjs` full run: 50 view/size lines, all pass (`layout.txt`); Play review 300 px and Import Nash 267-307 px,
   both in view at every size.
+- Full jsdom smoke on a fresh server: 30 pages, 29 pass at once; `w1-mc` "reset strategies" is flaky under load (it
+  waits 60 s for a toast): with this branch 1 pass of 2 reruns, with main's own web files 2 passes of 3 and 1 fail,
+  so not this change. The machine's load average was 50-140 (other agents) during these runs; under that load
+  `exploit` also failed: its smoke clicked Sweep while the re-solve still ran (the older-solve line hides as the
+  re-solve starts) and Sweep is ignored during a solve; the page now waits for the solve to end first (the app is
+  unchanged).
+- theta-server tests (49 pass), `scripts/check-docs.sh` pass. `scripts/slot.sh verify c` not run: the disk had 10 GB
+  free (the guard is 25 GB) and it builds every workspace test binary.
 
 Screenshots (800 px wide, 1280x720): `before_*` (round 1: the grid under the details) and `after_*` of Play review and
 Import.
