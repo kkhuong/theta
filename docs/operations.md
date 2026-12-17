@@ -1272,7 +1272,7 @@ Solve a heads-up postflop spot exactly (theta's Pio-style DCFR engine): board (f
 | `stack` | number | yes |  | Effective stack behind, in chips. |
 | `oop_range` | string \| object | yes |  | OOP's range: Pio ("AA,KK:0.5,AhKh", or 1326 weights in Pio's hand order) or HRC notation ("22+, A2s+, KTo+, 76s:0.5") as a string; or {"gtow": {text \| combos \| file, line, actor}} (GTO Wizard, see gtow_range); or {"combos": [1326 weights]}. |
 | `ip_range` | any | yes |  | IP's range, as oop_range. |
-| `bets` | object |  |  | Bet sizes like Pio's tree builder. Street keys apply to both players; oop / ip keys override them. Default on every street: bet "33,75", raise "60". Example: {"flop": {"bet": "33", "raise": "a"}, "ip": {"flop": {"bet": "33,75"}}, "turn": {"bet": "66"}, "river": {"bet": "75,a"}}. |
+| `bets` | object |  |  | Bet sizes like Pio's tree builder. Street keys apply to both players; oop / ip keys override them. Default on every street: bet "33,75", raise "60". Raises by raise level: "raise": "33,55 \| a" (first raise, then re-raises; the last level repeats). Example: {"flop": {"bet": "33", "raise": "a"}, "ip": {"flop": {"bet": "33,75"}}, "turn": {"bet": "66"}, "river": {"bet": "75,a"}}. |
 | `cap` | integer |  |  | Bets and raises per street, the first bet included (engine default 4). |
 | `allin_threshold` | number |  |  | A bet that leaves less than this fraction of the pot behind becomes all-in (Pio's add-all-in threshold; default 0). |
 | `allin_commit` | number \| object |  |  | GTO Wizard's all-in threshold: a bet or raise that puts in at least this share of the player's chips behind becomes all-in (GTO Wizard's library: 0.65 on the flop and turn). A number for every street, or per street {"flop": 0.65, "turn": 0.65}; default off. |

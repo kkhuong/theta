@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Compare theta with a GTO Wizard reference fixture (fixtures/gtow/, README there).
 //   node scripts/compare_gtow.js <fixture.json>... [--theta BIN] [--out DIR] [--turn] [--flop] [--no-river] [--force]
-//        [--accuracy PCT] [--light] [--estimate] [--cap N] [--lighter] [--memory-mb MB] [--reuse] [--old-tree]
+//        [--accuracy PCT] [--light] [--estimate] [--cap N] [--lighter] [--memory-mb MB] [--reuse] [--old-tree] [--solve-only]
 // --flop solves each postflop fixture's flop root from GTOW's ranges (GTOW's flop menus; below them the turn sizes
 // of the saved turn street and the saved river's sizes, the same % on every runout; --light keeps one turn and one
 // river size per player plus all-in, to keep the tree small) and compares the flop root, IP after the check and OOP
@@ -217,7 +217,7 @@ function postflop(fx, name, street) {
   // .cfr reader rebuilds the tree without the caps); --old-tree keeps the .cfr of the first comparison.
   const cfr = path.join(OUT || '.', `${name.replace(/\.json$/, '')}_${street}.${OLD_TREE ? 'cfr' : 'theta'}`);
   const req = { board, pot: Math.round(root.pot * SCALE_POST), stack: Math.round(stackBB * SCALE_POST), oop_range: { combos: oop.range }, ip_range: { combos: ip.range }, bets, cap: opt('--cap', null) != null ? +opt('--cap') : Math.max(b.cap, rvCap, 1),
-    accuracy: +opt('--accuracy', street === 'river' ? 0.05 : street === 'turn' ? 0.2 : 0.3), max_iterations: 5000, save: cfr, cache: false,
+    accuracy: +opt('--accuracy', street === 'river' ? 0.05 : street === 'turn' ? 0.2 : 0.3), max_iterations: 5000, ...(flag('--solve-only') ? {} : { save: cfr }), cache: false,
     // No-limit's min-raise (a raise is at least the bet or raise it faces), as GTOW builds it: theta's plain trees
     // (Pio's) do not enforce it; the caps' min_bet of one chip turns it on (BB facing b10.6 raises to 21.2, not 20.5).
     ...(OLD_TREE ? {} : { caps: { min_bet: 1 } }),
@@ -233,6 +233,8 @@ function postflop(fx, name, street) {
   // --reuse: read an earlier solve's save in --out instead of solving again (same settings).
   const res = flag('--reuse') && fs.existsSync(cfr) ? (say(`(--reuse: reading ${cfr})`), { iterations: NaN, exploitability_pct: NaN }) : theta('postflop_solve', req);
   say(`theta solved: ${res.iterations} iterations, exploitability ${res.exploitability_pct.toFixed(3)}% of the pot, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
+  // --solve-only: the solve's size and time, no node reads (measurements: results/raise_levels_2026-12-17/).
+  if (flag('--solve-only')) { const t = res.tree || {}, e = res.run?.estimate || {}; say(`size: ${t.nodes} nodes, estimate ${(e.memory_bytes / 2 ** 20).toFixed(0)} MB (isomorphic ${t.isomorphic}), theta's tree ${t.memory_mb} MB`); return { fixture: name, street, iterations: res.iterations, exploitability_pct: res.exploitability_pct, seconds: (Date.now() - t0) / 1000, nodes: t.nodes, estimate_mb: e.memory_bytes / 2 ** 20, tree_mb: t.memory_mb }; }
   // walk GTOW's saved nodes of this street, mapping GTOW codes to theta tokens
   const node = (toks, hands) => theta('postflop_node', { file: cfr, line: toks.join(', '), hands });
   const diffs = [], pairs = [], badLines = new Set();
