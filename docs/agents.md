@@ -341,7 +341,8 @@ external contract (ARCHITECTURE.md, principle 5).
 | the hand evaluator against every evaluator theta had before (sample; all 157 million 5-7-card hands with `scripts/eval-exhaustive.sh`) | `cargo test --release -p theta-cards --test eval_exhaustive` | frozen copies of the old evaluators in the test |
 
 They run in the normal suite (`cargo test --release --workspace`), together in about a minute. For correctness
-alone, `--profile fast-test` (no LTO, 16 codegen units; `Cargo.toml`) builds much faster and gives the same
+alone, `--profile fast-test` (no LTO, 16 codegen units, `debug_assert!` on since phase 6 so the unchecked kernel
+reads are checked in every test run; `Cargo.toml`) builds much faster and gives the same
 goldens and benchmark fingerprints (checked in phase 1); timings use `--release`. The whole suite under cargo-nextest (each test in its own
 process, `.config/nextest.toml`): `cargo nextest run --profile fast-test --cargo-profile fast-test --workspace
 --no-fail-fast` (`--profile` is nextest's profile, `--cargo-profile` the build profile), then `cargo test --profile
@@ -412,7 +413,7 @@ not depend on the machine.
   cargo +nightly miri test -p theta-runtime --lib -- os:: scoped::
   cargo +nightly miri test -p theta-script --lib -- snapshot
   cargo +nightly miri test -p theta-pio --lib -- os::
-  cargo +nightly miri test -p theta-postflop --lib -- arena:: simd:: gpu_rt::
+  cargo +nightly miri test -p theta-postflop --features gpu-rt --lib -- arena:: simd:: gpu_rt:: fast::tests::showdown
   cargo +nightly miri test -p theta-preflop --lib -- native::mapped::
   ```
   Miri cannot run foreign calls (sysctl, `/proc`, kernel32, signals, `strerror`), file mapping, inline assembly
