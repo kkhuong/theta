@@ -78,6 +78,14 @@ Not scheduled yet:
     order (the same goal by reordering sums) gave only 3-8 % and moved fictitious-play results past the
     iterative-solver bar, so it stays dropped unless SIMD on top of the new layout makes it worth 20 %+
     ([results/speed_fgs_icm_2026-12-16/README.md](results/speed_fgs_icm_2026-12-16/README.md)).
+  - **GTO Wizard-style ICM setup (Kevin, 2026-12-17), queued after today's jobs, beside the speed pass (~2 days):**
+    1. A quick tournament form: payouts, players left, total entrants, average stack and the table's stacks, then
+       one Solve (MTT ICM over the generated field, preflop and postflop). Today these sit in the preflop form's
+       folding sections.
+    2. Payout presets for common site structures and pasting a lobby payout table.
+    3. theta vs GTO Wizard on 5–10 identical ICM spots (same payouts and field, preflop and postflop), every gap
+       explained, in `results/`. Later the same form describes the spots for final-table net training data
+       (Kevin prefers FT solves as net training data over a big FT presolve library).
   - **Next (Kevin approved, 2026-12-16), after the range-table layout:**
     1. **Multiway leaf net:** EQR for pots that see a flop three-way (open + flat + BB, called squeezes). Today those
        ends use averages ("kind means"); train on exact 3-way flop solves from theta-postflop's 3-player mode (now
