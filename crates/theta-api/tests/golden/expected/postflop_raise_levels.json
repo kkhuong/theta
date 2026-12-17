@@ -1591,8 +1591,8 @@
         "players": {
           "oop": {
             "combos": 78.6337846,
-            "ev": 14.6158746,
-            "equity": 0.667066254,
+            "ev": 13.7543001,
+            "equity": 0.63790399,
             "grid": {
               "AA": 0.37951684,
               "AKs": 2.17884243,
@@ -1643,7 +1643,7 @@
           "ip": {
             "combos": 227.0,
             "ev": 6.24570007,
-            "equity": 0.362096014,
+            "equity": 0.362096015,
             "grid": {
               "AA": 6.0,
               "AKs": 3.0,
@@ -1720,7 +1720,7 @@
         "  Call 10                52.1%   EV 7.470",
         "  Raise 50 (100%)         8.8%   EV 25.447",
         "  All-in 200              2.0%   EV 27.724",
-        "OOP 78.6 combos, EV 14.616, equity 0.667   IP 227.0 combos, EV 6.246, equity 0.362",
+        "OOP 78.6 combos, EV 13.754, equity 0.638   IP 227.0 combos, EV 6.246, equity 0.362",
         "EQR (EV as a share of the pot / (equity x P)): OOP 124.1% (P 30)   IP 86.2% (P 20)"
       ]
     },
@@ -2490,8 +2490,8 @@
         "players": {
           "oop": {
             "combos": 78.6337846,
-            "ev": -3.91780093,
-            "equity": 0.289198183,
+            "ev": -5.16148298,
+            "equity": 0.268608755,
             "grid": {
               "AA": 0.37951684,
               "AKs": 2.17884243,
@@ -2541,8 +2541,8 @@
           },
           "ip": {
             "combos": 19.9951938,
-            "ev": 32.6944098,
-            "equity": 0.876573522,
+            "ev": 25.1614825,
+            "equity": 0.731391242,
             "grid": {
               "AA": 5.66541231,
               "AKs": 0.112417649,
@@ -2619,7 +2619,7 @@
         "  Call 40                32.4%   EV -8.457",
         "  Raise 100 (50%)         0.0%   EV 40.711",
         "  All-in 190              6.5%   EV 57.781",
-        "OOP 78.6 combos, EV -3.918, equity 0.289   IP 20.0 combos, EV 32.694, equity 0.877",
+        "OOP 78.6 combos, EV -5.161, equity 0.269   IP 20.0 combos, EV 25.161, equity 0.731",
         "EQR (EV as a share of the pot / (equity x P)): OOP 45.0% (P 40)   IP 146.8% (P 70)"
       ]
     },
@@ -3268,8 +3268,8 @@
         "players": {
           "oop": {
             "combos": 0.017900551,
-            "ev": 74.059779,
-            "equity": 0.901507291,
+            "ev": 41.4038919,
+            "equity": 0.700175259,
             "grid": {
               "AA": 0.0000872273886,
               "AKs": 0.0000468017042,
@@ -3319,8 +3319,8 @@
           },
           "ip": {
             "combos": 19.9951938,
-            "ev": -20.0286899,
-            "equity": 0.35508498,
+            "ev": -21.4038925,
+            "equity": 0.299824734,
             "grid": {
               "AA": 5.66541231,
               "AKs": 0.112417649,
@@ -3396,7 +3396,7 @@
         "  Fold                   47.2%   EV -50.000",
         "  Call 60                41.2%   EV -15.965",
         "  All-in 150             11.6%   EV 118.837",
-        "OOP 0.0 combos, EV 74.060, equity 0.902   IP 20.0 combos, EV -20.029, equity 0.355",
+        "OOP 0.0 combos, EV 41.404, equity 0.700   IP 20.0 combos, EV -21.404, equity 0.300",
         "EQR (EV as a share of the pot / (equity x P)): OOP 154.5% (P 140)   IP 79.5% (P 120)"
       ]
     },
@@ -4846,8 +4846,8 @@
         "players": {
           "oop": {
             "combos": 78.4162646,
-            "ev": -5.00819379,
-            "equity": 0.280959434,
+            "ev": -5.41180247,
+            "equity": 0.265035311,
             "grid": {
               "AA": 0.230362304,
               "AKs": 2.36391968,
@@ -4897,8 +4897,8 @@
           },
           "ip": {
             "combos": 26.0733145,
-            "ev": 33.5801096,
-            "equity": 0.876301223,
+            "ev": 25.4118025,
+            "equity": 0.734964705,
             "grid": {
               "AA": 5.99867821,
               "AKs": 0.57196337,
@@ -4974,7 +4974,7 @@
         "  Fold                   60.9%   EV -10.000",
         "  Call 40                33.8%   EV -4.982",
         "  Raise 160 (100%)        5.2%   EV 53.490",
-        "OOP 78.4 combos, EV -5.008, equity 0.281   IP 26.1 combos, EV 33.580, equity 0.876",
+        "OOP 78.4 combos, EV -5.412, equity 0.265   IP 26.1 combos, EV 25.412, equity 0.735",
         "EQR (EV as a share of the pot / (equity x P)): OOP 43.3% (P 40)   IP 146.6% (P 70)"
       ]
     },
@@ -6424,8 +6424,8 @@
         "players": {
           "oop": {
             "combos": 78.4162646,
-            "ev": -5.00819379,
-            "equity": 0.280959434,
+            "ev": -5.41180247,
+            "equity": 0.265035311,
             "grid": {
               "AA": 0.230362304,
               "AKs": 2.36391968,
@@ -6475,8 +6475,8 @@
           },
           "ip": {
             "combos": 26.0733145,
-            "ev": 33.5801096,
-            "equity": 0.876301223,
+            "ev": 25.4118025,
+            "equity": 0.734964705,
             "grid": {
               "AA": 5.99867821,
               "AKs": 0.57196337,
@@ -6552,7 +6552,7 @@
         "  Fold                   60.9%   EV -10.000",
         "  Call 40                33.8%   EV -4.982",
         "  Raise 160 (100%)        5.2%   EV 53.490",
-        "OOP 78.4 combos, EV -5.008, equity 0.281   IP 26.1 combos, EV 33.580, equity 0.876",
+        "OOP 78.4 combos, EV -5.412, equity 0.265   IP 26.1 combos, EV 25.412, equity 0.735",
         "EQR (EV as a share of the pot / (equity x P)): OOP 43.3% (P 40)   IP 146.6% (P 70)"
       ]
     },
@@ -8060,8 +8060,8 @@
         "players": {
           "oop": {
             "combos": 74.6532706,
-            "ev": 14.8764249,
-            "equity": 0.65531502,
+            "ev": 14.0877869,
+            "equity": 0.635136375,
             "grid": {
               "AA": 2.06688702,
               "AKs": 1.32765949,
@@ -8112,7 +8112,7 @@
           "ip": {
             "combos": 227.0,
             "ev": 5.91221294,
-            "equity": 0.364863626,
+            "equity": 0.364863628,
             "grid": {
               "AA": 6.0,
               "AKs": 3.0,
@@ -8188,7 +8188,7 @@
         "  Fold                   36.4%   EV 0.000",
         "  Call 10                56.7%   EV 8.455",
         "  All-in 200              6.9%   EV 21.986",
-        "OOP 74.7 combos, EV 14.876, equity 0.655   IP 227.0 combos, EV 5.912, equity 0.365",
+        "OOP 74.7 combos, EV 14.088, equity 0.635   IP 227.0 combos, EV 5.912, equity 0.365",
         "EQR (EV as a share of the pot / (equity x P)): OOP 126.4% (P 30)   IP 81.0% (P 20)"
       ]
     },
