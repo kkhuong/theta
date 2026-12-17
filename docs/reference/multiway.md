@@ -105,7 +105,9 @@ hands), plus decisions (0.2 x actions x hands per player pass) and chance deals;
 calibrated on `results/multiway_2026-12-14/river_srp3`: measured 0.112 s/iteration), divided by 0.6 x cores for
 large trees. Checked against the measured runs in `results/multiway_2026-12-14.md` and `results/engine2_2026-12-14.md`
 (turn_srp3 1.9 CPU s per iteration estimated and measured; full-range flops 36 / 122 estimated vs 33 / 118 measured):
-within about +-30% for CPU time;
+within about +-30% for CPU time (before the 2026-12-16 kernels: since then a full-traversal solve takes about 0.4x
+the estimated CPU for chip EV and 0.25x for ICM / bounties, `results/multiway_kernel_2026-12-16`; the constants are
+not recalibrated yet because `est_cpu_seconds_per_iteration` is pinned by the `postflop_multiway` golden);
 wall time on a loaded machine is longer. A real solve is refused before allocating when the estimate is over
 `memory_limit_mb`, with the estimate in the message.
 
