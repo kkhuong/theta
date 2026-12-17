@@ -381,7 +381,7 @@ pub fn solve_with(args: Value, setup: Option<Setup>) -> Result<Value, String> {
         let cores = threads as f64;
         // Each exploitability check costs about two iterations.
         let iters = iterations as f64 * (1.0 + 2.0 / every as f64);
-        let speedup = if e.work > 5e6 { (0.6 * cores).max(1.0) } else { 1.0 };
+        let speedup = if e.work > 1e6 { (0.75 * cores).max(1.0) } else { 1.0 };
         return Ok(json!({
             "action_nodes": e.action_nodes,
             "terminals": e.terminals,
@@ -395,7 +395,7 @@ pub fn solve_with(args: Value, setup: Option<Setup>) -> Result<Value, String> {
             "compressed": compress.unwrap_or(e.bytes > max_mem && e.bytes_packed <= max_mem),
             "est_cpu_seconds_per_iteration": e.cpu_seconds_per_iteration,
             "est_seconds": e.cpu_seconds_per_iteration * iters / speedup,
-            "est_model": "work units per iteration (terminal evaluations by evaluator kind, decisions, chance deals) x 7.5e-9 CPU s (M3 Pro), / (0.6 x cores) for large trees; error about +-50%, more on a loaded machine",
+            "est_model": "work units per iteration (terminal evaluations by evaluator kind, decisions, chance deals) x 2.9e-9 CPU s (M3 Pro, the 2026-12-16 kernels), / (0.75 x cores) above 1e6 units; error about +-25% on the standard spots, more on a loaded machine",
         }));
     }
     let run = || -> Result<Value, String> {

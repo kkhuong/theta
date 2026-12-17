@@ -100,15 +100,15 @@ skeleton, payoff tables, river tables), `memory_mb_compressed` (16-bit), `compre
 `est_seconds` (for the requested `iterations`, plus about two iterations per exploitability check).
 
 Time model: work units per iteration = for every terminal and every traverser, the evaluator's cost (fast:
-0.38 x (52 x the traverser's hands + 3 x the opponents'), recalibrated 2026-12-14 after the faster showdown; 3-way ICM with the traverser in: 150 x n_i; folded-traverser ICM: 120 x n_i; plus the opponents'
-hands), plus decisions (0.2 x actions x hands per player pass) and chance deals; x 7.5e-9 CPU s per unit (M3 Pro,
-calibrated on `results/multiway_2026-12-14/river_srp3`: measured 0.112 s/iteration), divided by 0.6 x cores for
-large trees. Checked against the measured runs in `results/multiway_2026-12-14.md` and `results/engine2_2026-12-14.md`
-(turn_srp3 1.9 CPU s per iteration estimated and measured; full-range flops 36 / 122 estimated vs 33 / 118 measured):
-within about +-30% for CPU time (before the 2026-12-16 kernels: since then a full-traversal solve takes about 0.4x
-the estimated CPU for chip EV and 0.25x for ICM / bounties, `results/multiway_kernel_2026-12-16`; the constants are
-not recalibrated yet because `est_cpu_seconds_per_iteration` is pinned by the `postflop_multiway` golden);
-wall time on a loaded machine is longer. A real solve is refused before allocating when the estimate is over
+0.38 x (52 x the traverser's hands + 3 x the opponents'); 3-way ICM / bounties with the traverser in: 0.5 x 150 x
+n_i, folded traverser: 0.5 x 120 x n_i, plus the opponents' hands; 4-way chip EV: 0.48 x the 2026-12-14 count),
+plus decisions (0.2 x actions x hands per player pass) and chance deals; x 2.9e-9 CPU s per unit (M3 Pro), divided
+by 0.75 x cores above 1e6 units. Recalibrated in refactor phase 6 (2026-12-17) after the 2026-12-16 kernels,
+against measured solves of the eight standard spots (`results/refactor_phase6_small_2026-12-17`, `estimate3/`): the
+CPU estimate is now 0.86-1.22x the measured CPU (was 2.4-5.4x: 7.5e-9 per unit, the 2026-12-14 kernels, and 0.6 x
+cores above 5e6 units) and `est_seconds` 0.86-1.19x the measured wall time (was 3.3-6.3x). The memory estimate was
+right and is unchanged: `memory_mb_compressed` equals the solver's `memory_mb` on every spot (the process adds
+about 12 MB of tables and code). Wall time on a loaded machine is longer. A real solve is refused before allocating when the estimate is over
 `memory_limit_mb`, with the estimate in the message.
 
 ## Reading the results
