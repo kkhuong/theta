@@ -95,7 +95,20 @@ matches the module now called `arena_fast`; the filter is `arena` since, in the 
 
 ## AddressSanitizer
 
-Pending (follow-up commit): `scripts/unsafe-checks.sh --all --asan-only` and `--asan-suite`.
+Nightly 2026-12-16, `-Zsanitizer=address --cfg theta_asan` (arena blocks from the allocator, so ASan tracks them; it
+does not track `mmap`ed memory), checked first on a deliberate heap overflow, which it reported. Per module,
+`scripts/unsafe-checks.sh --all --asan-only`, log [asan_modules.log](asan_modules.log): **all pass, no report**.
+
+| Crate, filter | Passed |
+|---|---|
+| theta-postflop `arena simd:: gpu_rt:: fast::` (feature gpu-rt): the arenas, the sweep, every fast-kernel and variant test | 46 (1 ignored: a timing test) |
+| theta-postflop `gpu::` (feature gpu, Metal) | 4 |
+| theta-preflop `native::mapped::` (real file mappings) | 6 |
+| theta-runtime `os:: scoped::` (real OS calls and signals) | 6 |
+| theta-pio `os::` | 3 |
+| theta-script `snapshot` | 1 |
+
+The whole suite under ASan (`--asan-suite`): RESULT_ASAN_SUITE
 
 ## A/B (speed effect)
 
