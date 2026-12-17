@@ -319,6 +319,7 @@
             "oop": {
               "equity": 0.71596016,
               "ev": 9.28486448,
+              "eqr": 1.17894631,
               "actions": [
                 {
                   "key": "check",
@@ -382,6 +383,7 @@
             "ip": {
               "equity": 0.28403984,
               "ev": 1.71513947,
+              "eqr": 0.548943311,
               "actions_after_check": [
                 {
                   "key": "check",
@@ -472,6 +474,7 @@
             "oop": {
               "equity": 0.620443535,
               "ev": 7.60189977,
+              "eqr": 1.11385123,
               "actions": [
                 {
                   "key": "check",
@@ -563,6 +566,7 @@
             "ip": {
               "equity": 0.379556468,
               "ev": 3.39810289,
+              "eqr": 0.813893244,
               "actions_after_check": [
                 {
                   "key": "check",

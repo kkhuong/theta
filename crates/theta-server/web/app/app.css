@@ -330,6 +330,8 @@ input[type="range"] { accent-color: var(--accent); }
 .hd-name { font-size: var(--fs-l); font-weight: 700; }
 .hd-sub { color: var(--text-2); font-size: var(--fs-s); }
 .hd-ev { margin-left: auto; font-weight: 600; }
+.hd-eq { display: flex; gap: 6px; flex-wrap: wrap; align-items: baseline; color: var(--text-2); }
+.hd-eq.opp { color: var(--text-3); }
 .hd-sec { font-size: var(--fs-xs); font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.04em; margin-top: var(--s1); }
 .hd-sec .muted { text-transform: none; letter-spacing: 0; font-weight: 400; }
 .cbs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }

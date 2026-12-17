@@ -110,6 +110,18 @@ export const TOPICS = {
       'The chip EV comparison runs the same spot with every chip worth the same: the difference is what ICM (or FGS) changes.',
     ],
   },
+  eqr: {
+    title: 'EV, EQ and EQR',
+    text: [
+      'EQ (equity): a hand\'s raw equity against the other player\'s range at this node, weighted by how often he still has each hand here, with card removal. It is the share of the pot the hand wins if the rest of the board is dealt with no more betting. A range\'s EQ is the average over its hands, weighted by reach.',
+      'EV: what the hand is worth from this node on, in big blinds (prize money under ICM). theta counts it the way PioSOLVER does: the chips the hand ends with from the pot, minus every chip it puts in from the start of the spot. So chips a player has already bet earlier in this spot count as spent: at the root, and for a player who has not put chips in since, it is exactly the hand\'s share of the current pot.',
+      'EQR (equity realisation) = EV as a share of the pot / (EQ x pot). EV as a share of the pot is the EV plus what the player has put in since the start of the spot. 100% means the hand wins exactly its equity share; more than 100% overrealises (position, playability, fold equity), less underrealises. Example: pot 10, a hand with 40% EQ has a fair share of 4; if its EV as a share of the pot is 3.2 its EQR is 3.2 / 4 = 80%.',
+      'EQR is blank where EQ is 0 or the hand cannot reach the node. A range\'s EQR is its EV as a share of the pot over (its EQ x pot), so bluffs that win the pot without equity raise it.',
+      'Under ICM the EV is in prize money, which has no share of the pot: EQR is taken from the chip EV of the same strategies, shown beside it in bb. Where there is no chip EV, EQR is not defined.',
+      'Preflop: EQ is the all-in equity against the other players still in the hand (one or two of them; their ranges as they arrive at the decision). EQR is the EV against folding (under chip EV folding keeps your stack, so that is your share of the pot) over (EQ x pot). It needs chip EV and a decision where you can fold; under ICM it is blank, as there is no chip EV of the same strategies.',
+    ],
+    gtow: 'These are GTO Wizard\'s EV, EQ and EQR. GTO Wizard shows EV as the share of the current pot everywhere; theta\'s EV is the same at the root, and lower by the chips the player has already put in since the root (after a bet and a call on the flop, both players\' turn EVs are lower by that bet). EQR adds those chips back, so it is the same number in both.',
+  },
   rake: {
     title: 'Rake',
     text: [

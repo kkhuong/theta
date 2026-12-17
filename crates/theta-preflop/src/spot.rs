@@ -200,6 +200,12 @@ pub fn export_node(tree: &dyn SpotTree, selected: usize) -> Result<usize, String
     }
 }
 
+/// How often `seat` reaches `node` with each hand class (the product of his own preflop strategies
+/// along the way), for callers outside this module (theta-api's `eq` detail, `crate::eqr`).
+pub fn class_reach(tree: &dyn SpotTree, node: usize, seat: usize) -> Result<Vec<f64>, String> {
+    reach(tree, &parents(tree), node, seat)
+}
+
 /// How often `seat` reaches `node` with each hand class (`TreeNode.f(int)`):
 /// the product of his own strategies along the way, from the root down.
 fn reach(tree: &dyn SpotTree, parents: &[Option<(usize, usize)>], node: usize, seat: usize) -> Result<Vec<f64>, String> {

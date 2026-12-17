@@ -138,8 +138,18 @@ export function createStudy({ onFilter } = {}) {
         h('tbody', null,
           row('Equity', 'equity', 'Average equity of each range against the other (range advantage)'),
           row(`Nutted (≥ ${Math.round((adv.nut_equity ?? 0.9) * 100)}% equity)`, 'nut_share', 'Share of each range with nut-like equity (nut advantage)'),
-          row(`Strong (≥ ${Math.round((thresholds[0] ?? 0.75) * 100)}%)`, 'strong_share', 'Share of each range in the strongest bucket'))),
+          row(`Strong (≥ ${Math.round((thresholds[0] ?? 0.75) * 100)}%)`, 'strong_share', 'Share of each range in the strongest bucket'),
+          valuesRow('EV', 'ev', 'Each range\'s EV from this node (postflop_node; theta counts chips put in since the start of the spot as spent)'),
+          valuesRow('EQR', 'eqr', 'Equity realisation: EV as a share of the pot / (EQ x pot); 100% realises exactly the equity. Decisions only.'))),
       h('p', { class: 'small faint' }, 'Equity: against the other range at this node, by showdown (no further betting). Shares are of the combos that reach the node.'));
+  }
+
+  /** A row of the node's range values (postflop_node players.*.values), when the node report has them. */
+  function valuesRow(label, key, title) {
+    const v = (who) => node?.players?.[who]?.values?.[key];
+    if (v('oop') == null && v('ip') == null) return null;
+    const f = (x) => (key === 'ev' ? fmt.num(x, 2) : fmt.pct(x));
+    return h('tr', { title }, h('td', null, label), h('td', { class: 'num' }, f(v('oop'))), h('td', { class: 'num' }, f(v('ip'))), h('td', null));
   }
 
   function vsBar(o, i) {
@@ -366,7 +376,7 @@ export function createStudy({ onFilter } = {}) {
   let reload = null;
   return {
     /** The node with its hands (postflop_node hands: true), for the Blockers tab. */
-    setNode(n) { node = n; if (tab === 'blockers' && data) drawBlockers(); },
+    setNode(n) { node = n; if (tab === 'blockers' && data) drawBlockers(); if (tab === 'summary' && data) drawSummary(); },
     el,
     load: (handle, path, d) => { reload = () => load(handle, path, d); return load(handle, path, d); },
     matches,

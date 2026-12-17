@@ -431,6 +431,15 @@ Two small modules for callers above the engine (moved here from theta-api / thet
   exploitability is at most `target_pct` % of the pot or `max_iterations`, then builds the same game without bets;
   returns per player every hand's (combo, postflop EV, check-down EV) in the game's hand order, the exploitability
   and the iterations.
+- `eqr` (2026-12-16): GTO Wizard's EV / EQ / EQR at a node, for theta-api's `postflop_node`. `eqr(ev, invested,
+  eq, pot)` $= \frac{\mathrm{ev} + \mathrm{invested}}{\mathrm{eq} \cdot \mathrm{pot}}$ (`None` where EQ is 0): `ev` is
+  theta's EV (Pio's `calc_ev`: chips put in since the root count as spent), so `invested` (the player's chips since
+  the root) turns it into the share of the node's whole `pot`. `hand_eqr` per hand; `values(ev, eqr_ev, eq, weight,
+  hands, invested, pot)` averages a set of hands (a range, a hand class) with weights reach x matchups and gives its
+  EV, EQ and EQR (pot-share EV over EQ x pot; `eqr_ev` is the chip EV under a payout model). EQ itself is
+  `theta_cards::equity::equity_vs` (every runout), as before. Tests: the module's own and theta-api's
+  `tests/eq_eqr.rs` (EQ against brute-force enumeration on a river and a turn, the definition per hand / class /
+  range, a nuts-vs-air spot at exactly 100%, ICM from chip EV).
 
 ## 3-player mode (`multiway`)
 

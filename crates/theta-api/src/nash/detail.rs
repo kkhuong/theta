@@ -25,11 +25,12 @@ pub(crate) enum DetailArg {
     Evs,
     Reach,
     Locks,
+    Eq,
 }
 
 pub(crate) fn detail_schema() -> Value {
     json!({
-        "type": "array", "items": {"enum": ["evs", "reach", "locks"]}, "default": [],
+        "type": "array", "items": {"enum": ["evs", "reach", "locks", "eq"]}, "default": [],
         "description": "More about every decision, as HRC's views show it. \
             evs: per action \"ev\" (EV of the action for each hand minus that of the first action, HRC's \"EVs, compared to folding\") \
             and \"ev_vs_best\" (minus the best other action); null where there is none. \
@@ -38,6 +39,12 @@ pub(crate) fn detail_schema() -> Value {
             \"range_reached\" and \"frequency_reached\" (the range and its share of all hands counting reach) and \
             \"range_text\" (the same as the Range column of HRC's tree words it: the hands played more than half the time). \
             locks: per action \"locked\", and \"frequency_lock\" {targets, actual, edge} on a decision that has one. \
+            eq: GTO Wizard's EQ and EQR of the acting player's hand classes at a preflop decision (theta_preflop::eqr), as \"eq\": \
+            {opponents (seats still in the hand), pot (chips in the middle), eq (per class: all-in equity against the opponents' \
+            ranges at the decision, exact two-way or three-way tables, card removal; null where not dealt), eqr (per class: EV as \
+            a share of the pot / (EQ x pot); null where not defined, the whole array null under a tournament model or without a \
+            fold), range {eq, ev (pot share, display unit), eqr} (weighted by reach x matchups), note (why something is missing)}; \
+            EQ only against one or two opponents; not for hands opened in the viewer. \
             Arrays are per hand class in the order of the strategy arrays, 169 cells of a 13x13 grid with ranks \
             2 = 0 .. A = 12: pairs at 14*rank, suited hands at 13*high+low, offsuit at 13*low+high (22 is 0, 32o 1, \
             32s 13, AA 168); at decisions of a postflop calculation shown on a board they are per hand of the \
@@ -123,6 +130,7 @@ pub(crate) struct Detail {
     pub evs: bool,
     pub reach: bool,
     pub locks: bool,
+    pub eq: bool,
     pub unit: Option<Unit>,
 }
 
@@ -132,12 +140,13 @@ impl Detail {
             evs: list.contains(&DetailArg::Evs),
             reach: list.contains(&DetailArg::Reach),
             locks: list.contains(&DetailArg::Locks),
+            eq: list.contains(&DetailArg::Eq),
             unit: None,
         }
     }
 
     pub fn any(&self) -> bool {
-        self.evs || self.reach || self.locks
+        self.evs || self.reach || self.locks || self.eq
     }
 
     /// Engine value times this is the value shown.
@@ -301,13 +310,51 @@ pub(crate) fn nash_node(solver: &Solver, index: usize, detail: &Detail, node: &m
     if detail.reach {
         node["reach"] = json!(reach);
     }
+    if detail.eq {
+        let evs = solver.action_evs(index)?;
+        let vs_first: Vec<Vec<f64>> = evs.iter().map(|row| row.iter().zip(&evs[0]).map(|(x, f)| x - f).collect()).collect();
+        node["eq"] = eq_json(solver, index, &d.strategy, Some(&vs_first), detail)?;
+    }
     Ok(())
 }
 
 /// The same for a decision of the Monte Carlo engine whose buckets are the
 /// hand classes (a preflop decision of a whole hand).
 pub(crate) fn mc_node(solver: &McSolver, index: usize, detail: &Detail, node: &mut Value) -> Result<(), String> {
-    stored_node(solver, index, detail, solver.subtree().is_none(), Shown::Editor, node)
+    stored_node(solver, index, detail, solver.subtree().is_none(), Shown::Editor, node)?;
+    if detail.eq && solver.subtree().is_none() {
+        if let Some(d) = solver.stored(index).filter(|d| d.street == 0 && d.buckets() == NUM_CLASSES) {
+            let n = d.children.len();
+            let strategy: Vec<Vec<f64>> = (0..n).map(|a| (0..NUM_CLASSES).map(|h| d.average(h)[a]).collect()).collect();
+            let values: Option<Vec<Vec<f64>>> = (0..NUM_CLASSES).map(|h| d.action_values(h)).collect();
+            let vs_first: Option<Vec<Vec<f64>>> = values.map(|v| (0..n).map(|a| (0..NUM_CLASSES).map(|h| v[h][a]).collect()).collect());
+            node["eq"] = eq_json(solver, index, &strategy, vs_first.as_deref(), detail)?;
+        }
+    }
+    Ok(())
+}
+
+/// `eq` of a preflop decision (theta_preflop::eqr): EQ and EQR of the acting player's classes.
+fn eq_json(tree: &dyn theta_preflop::spot::SpotTree, index: usize, strategy: &[Vec<f64>], vs_first: Option<&[Vec<f64>]>, detail: &Detail) -> Result<Value, String> {
+    let Some((actor, street, children)) = tree.decision(index) else { return Ok(Value::Null) };
+    if street != 0 {
+        return Ok(Value::Null);
+    }
+    // The first action out of the decision (an edge may hold more than one action, e.g. "F, X").
+    let depth = tree.path(index).len();
+    let first_is_fold = children.first().and_then(|&c| tree.path(c).get(depth)).is_some_and(|a| a.kind == theta_preflop::betting::ActionKind::Fold);
+    let chip_ev = matches!(tree.valuation().model, EquityModel::ChipEv { .. });
+    let reach = |seat: usize| -> Result<Vec<f64>, String> { theta_preflop::spot::class_reach(tree, index, seat) };
+    let e = theta_preflop::eqr::node_eq(tree.setup(), tree.path(index), actor, &reach, strategy, vs_first, first_is_fold, chip_ev)?;
+    let opt = |x: Option<f64>| x.filter(|v| v.is_finite()).map_or(Value::Null, |v| json!(v));
+    let row = |r: &[Option<f64>]| Value::Array(r.iter().map(|&x| opt(x)).collect());
+    Ok(json!({
+        "opponents": e.opponents, "pot": e.pot,
+        "eq": row(&e.eq),
+        "eqr": e.eqr.as_deref().map_or(Value::Null, row),
+        "range": {"eq": opt(e.range_eq), "ev": opt(e.range_ev_share.map(|v| v * detail.factor())), "eqr": opt(e.range_eqr)},
+        "note": e.note,
+    }))
 }
 
 /// Which of HRC's two editors shows a decision of the Monte Carlo engine.

@@ -15,6 +15,8 @@ export default async function (t) {
   check('report dialog', runBtn());
   runBtn()?.click();
   check('report done', await until(() => /By texture/.test(text('dialog .rp-results')) && runBtn()?.textContent === 'Run report', 300000), text('dialog .rp-results').slice(0, 100));
+  check('report EQR columns', /OOP EQR/.test(text('dialog .rp-results')) && /IP EQR/.test(text('dialog .rp-results')));
+  check('report EQR values', $$('dialog .rp-tbl tbody tr').some((tr) => /\d%/.test(tr.children[4]?.textContent || '')));
   $$('dialog .seg button').find((b) => b.textContent === 'By hand class')?.click();
   await sleep(300);
   check('by hand class', $$('dialog .rp-tbl').length > 0);

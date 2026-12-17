@@ -217,16 +217,19 @@ export function openReport({ spot, onPick }) {
       if (sortKey === 'flop') return x.flop;
       if (sortKey === 'w') return x.weight;
       if (sortKey === 'eq') return x.oop.equity ?? 0;
+      if (sortKey === 'eqr') return x.oop.eqr ?? 0;
+      if (sortKey === 'ieqr') return x.ip.eqr ?? 0;
       if (sortKey.startsWith('o:')) return freq(x.oop.actions, sortKey.slice(2));
       return freq(x.ip.actions_after_check, sortKey.slice(2));
     };
     const sorted = sortKey ? [...rows].sort((a, b) => (sortKey === 'flop' ? sortDir * String(a.flop).localeCompare(String(b.flop)) : sortDir * (val(a) - val(b)))) : rows;
     const th = (key, label, cls = 'num') => { const t = h('th', { class: `${cls} sortable`, 'aria-sort': sortKey === key ? (sortDir < 0 ? 'descending' : 'ascending') : null, tabindex: 0 }, label); t.addEventListener('click', () => { if (sortKey === key) sortDir = -sortDir; else { sortKey = key; sortDir = -1; } drawResults(last); }); return t; };
     const flopTable = h('table', { class: 'tbl rp-tbl' },
-      h('thead', null, h('tr', null, th('flop', 'Flop', ''), h('th', null, 'Texture'), th('w', 'Weight'), th('eq', 'OOP eq'), h('th', null, 'OOP'), dOop.map((a) => th(`o:${a.key}`, h('span', { class: 'sw', style: { background: a.color }, title: a.label }))), h('th', null, 'IP after check'), dIp.map((a) => th(`i:${a.key}`, h('span', { class: 'sw', style: { background: a.color }, title: a.label }))))),
+      h('thead', null, h('tr', null, th('flop', 'Flop', ''), h('th', null, 'Texture'), th('w', 'Weight'), th('eq', 'OOP eq'), th('eqr', h('span', { title: 'OOP\'s equity realisation at the root: EV / (EQ x pot)' }, 'OOP EQR')), th('ieqr', h('span', { title: 'IP\'s equity realisation at the root: EV / (EQ x pot)' }, 'IP EQR')), h('th', null, 'OOP'), dOop.map((a) => th(`o:${a.key}`, h('span', { class: 'sw', style: { background: a.color }, title: a.label }))), h('th', null, 'IP after check'), dIp.map((a) => th(`i:${a.key}`, h('span', { class: 'sw', style: { background: a.color }, title: a.label }))))),
       h('tbody', null, sorted.map((x) => {
         const tr = h('tr', { class: 'st-row', tabindex: 0, title: 'Put this flop on the board' },
           h('td', { class: 'mono' }, x.flop), h('td', { class: 'small muted' }, textureText(x.texture)), h('td', { class: 'num' }, fmt.num(x.weight, 0)), h('td', { class: 'num' }, fmt.pct1(x.oop.equity)),
+          h('td', { class: 'num' }, fmt.pct(x.oop.eqr)), h('td', { class: 'num' }, fmt.pct(x.ip.eqr)),
           h('td', { class: 'rp-barcell' }, bar(x.oop.actions, dOop)), dOop.map((a) => h('td', { class: 'num' }, fmt.pct(freq(x.oop.actions, a.key)))),
           h('td', { class: 'rp-barcell' }, bar(x.ip.actions_after_check, dIp)), dIp.map((a) => h('td', { class: 'num' }, fmt.pct(freq(x.ip.actions_after_check, a.key)))));
         tr.addEventListener('click', () => { onPick?.(x.flop); close(); });
@@ -313,8 +316,8 @@ function textureText(t) {
 }
 
 function exportCsv(rows, oopKeys, ipKeys, freq) {
-  const head = ['flop', 'weight', 'high', 'pairing', 'suits', 'connected', 'oop_equity', 'ip_equity', ...oopKeys.map((k) => `oop ${k.label}`), ...ipKeys.map((k) => `ip after check ${k.label}`)];
-  const lines = [head.join(',')].concat(rows.map((x) => [x.flop, x.weight, x.texture?.high, x.texture?.pairing, x.texture?.suits, x.texture?.connected, x.oop.equity, x.ip.equity,
+  const head = ['flop', 'weight', 'high', 'pairing', 'suits', 'connected', 'oop_equity', 'ip_equity', 'oop_eqr', 'ip_eqr', ...oopKeys.map((k) => `oop ${k.label}`), ...ipKeys.map((k) => `ip after check ${k.label}`)];
+  const lines = [head.join(',')].concat(rows.map((x) => [x.flop, x.weight, x.texture?.high, x.texture?.pairing, x.texture?.suits, x.texture?.connected, x.oop.equity, x.ip.equity, x.oop.eqr ?? '', x.ip.eqr ?? '',
     ...oopKeys.map((k) => freq(x.oop.actions, k.key)), ...ipKeys.map((k) => freq(x.ip.actions_after_check, k.key))].join(',')));
   const a = h('a', { href: URL.createObjectURL(new Blob([`${lines.join('\n')}\n`], { type: 'text/csv' })), download: 'theta-flop-report.csv' });
   document.body.append(a); a.click(); a.remove();

@@ -475,6 +475,7 @@ export function preflopPage() {
       node.actions.some((a) => a.locked) ? h('span', { class: 'pill lock' }, 'locked') : null,
       node.reached_text ? h('span', { title: 'How often the hand gets here (every player\'s share of hands that take the actions on the way)' }, 'Reached ', h('b', null, node.reached_text)) : null,
       node.visits != null ? h('span', { class: 'faint', title: 'Samples that reached this decision' }, `${fmt.num(node.visits, 0)} samples here`) : null,
+      eqSummary(node),
       unitSel ? h('label', { class: 'row pf-unit', style: { gap: '4px', alignItems: 'center' } }, h('span', { class: 'faint' }, 'Unit'), unitSel) : null,
       tabSeg);
     clear(actsEl, deco.map((a, i) => {
@@ -505,7 +506,10 @@ export function preflopPage() {
       const aevBest = bdata ? null : acts.some((a) => a.evBest) ? acts.map((a) => a.evBest?.[k] ?? null) : null;
       let ev = null;
       if (aev.some((x) => x != null)) { ev = 0; acts.forEach((a, i) => { ev += s[i] * (aev[i] ?? 0); }); }
-      return { w, s, aev, ev, aevBest };
+      // EQ / EQR of the class (nash / load detail "eq", computed by the server; preflop decisions only).
+      const eq = bdata ? null : node.eq?.eq?.[k] ?? null;
+      const eqr = bdata ? null : node.eq?.eqr?.[k] ?? null;
+      return { w, s, aev, ev, aevBest, eq, eqr };
     });
     quizData = needsBoard(d) && !bdata ? null : { cells, deco, who: seats[node.player], unit };
     if (quizData && cells.some((c) => c && c.aev?.some((v) => v != null))) actsEl.append(button('Quiz', () => quiz(), { kind: 'ghost', title: 'Trainer: a hand from this range, you choose, the solver grades (Q)', keys: 'Q' }));
@@ -513,7 +517,7 @@ export function preflopPage() {
     const first = acts[0]?.word?.toLowerCase() === 'fold' ? 'fold' : acts[0]?.label?.toLowerCase() || 'first';
     rv.setTitle(`${seats[node.player]} strategy${bdata ? ` on ${bdata.board}` : ''}`);
     rv.set({
-      actions: deco, cells, unit: `${unit} vs ${first}`, continuation: true, combos: bdata ? combosMap(bdata.combos) : null,
+      actions: deco, cells, unit: `${unit} vs ${first}`, continuation: true, combos: bdata ? combosMap(bdata.combos) : null, eqrNote: node.eq?.note || '',
       evModes: [
         { id: 'ev_fold', label: `EV vs ${first}`, value: (c) => (sel() != null ? c.aev?.[sel()] ?? null : c.ev) },
         { id: 'ev_best', label: 'EV vs best other', value: (c) => { if (!c.aevBest) return null; if (sel() != null) return c.aevBest[sel()]; let m = null; c.aevBest.forEach((x, i) => { if (x != null && (c.s[i] ?? 0) > 0 && (m == null || x > m)) m = x; }); return m; } },
@@ -1070,3 +1074,10 @@ export function preflopPage() {
   return { el, onKey, dispose: () => { offs.forEach((f) => f()); setStatus(); } };
 }
 
+/** The range's EQ and EQR at a preflop decision (detail "eq"; theta_preflop::eqr), for the node header. */
+function eqSummary(node) {
+  const e = node?.eq;
+  if (!e || e.range?.eq == null) return e?.note ? h('span', { class: 'faint', title: e.note }, 'EQ –') : null;
+  const tip = `EQ: all-in equity against the ${e.opponents?.length === 2 ? 'two other players\' ranges' : 'other player\'s range'} here. EQR = EV as a share of the pot / (EQ x pot), chip EV only.${e.note ? ` ${e.note}` : ''}`;
+  return h('span', { title: tip }, 'EQ ', h('b', null, fmt.pct1(e.range.eq)), e.range.eqr != null ? [' · EQR ', h('b', null, fmt.pct(e.range.eqr))] : ' · EQR –');
+}
