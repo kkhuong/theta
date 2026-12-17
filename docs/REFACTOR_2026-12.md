@@ -67,6 +67,11 @@ benchmark comparison):
 - **API audit:** classify theta-api's ~24.6k lines (operation glue vs feature logic), move remaining feature logic into
   theta-study / theta-play, including the postflop session layer (`postflop.rs` + `postflop/engine.rs`, ~3k lines) so
   theta-study runs without a host; extend check-arch to catch feature logic in theta-api.
+  **Timing for the audit's moves (Kevin, 2026-12-17):** no full A/B. Instead a ~10-minute spot check under the
+  benchmark lock on the API-level cases the move touches (a flop report, a Play re-solve, `postflop_solve` through the
+  API, reopening a saved solve), plus a feature check: each crate's enabled cargo features (`cargo tree -e features`)
+  identical before and after, so no SIMD / GPU path is lost silently. Phase 6's final benchmark against the phase 0
+  baseline still covers everything.
 - **HRC mode as an explicit engine option:** the 34 engine sites that read `theta_runtime::compat`
   (`results/refactor_phase3_hrc_2026-12-16/hrc_mode_checks.md`) take it from their settings instead of a global.
 - **Right after the refactor, not in phase 6** (Kevin, 2026-12-16 late: finish by Thursday noon): the next four
