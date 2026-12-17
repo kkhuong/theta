@@ -98,6 +98,15 @@ benchmark comparison):
 
 ## Status
 
+- **Phase 6, smaller items: done** (2026-12-17). Pio's helpers (board suit classes, `calc_eq` equity,
+  `parse_board_pio`) moved from theta-cards to theta-pio; the 3-way time estimate recalibrated (estimate / measured
+  CPU 2.4-5.4x -> 0.86-1.22x; `postflop_multiway` golden re-recorded for the estimate fields only); `theta tune`
+  keeps to its time and memory on a busy machine (quick profile under load 17-18 s -> 10-13 s); `bench.sh` takes its
+  lock first; one 3-way scratch struct; the unexplained ~34 MB of the Pio walks were std `Mutex`es allocating a
+  pthread mutex per decision on macOS (now `RwLock`s: K72r -45.7 MB); ARCHITECTURE names theta-save, theta-hrc and
+  theta-script as the code has them; tests remove their temporary folders (`theta_runtime::tempdir::TempDir`).
+  [results/refactor_phase6_small_2026-12-17/](../results/refactor_phase6_small_2026-12-17/README.md).
+
 - **Phase 6, API audit: done** (2026-12-17). `theta-api/src/nash.rs` is split (largest part 1,058 lines); the engines'
   result types are named as results (`ExploitResult`, `WhySplit`) and their display text moved to theta-study; the
   heads-up postflop session layer is theta-study's `spots` (the flop report, turn cards and villain model run without
