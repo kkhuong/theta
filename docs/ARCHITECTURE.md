@@ -175,8 +175,8 @@ operations only and never re-implements solver rules; every API call it makes is
   `results/refactor_baseline_2026-12-16/arch_violations.txt`.
 - `scripts/bench.sh`: the one benchmark entry point (`list`, `run BIN_DIR OUT_DIR`, `compare BASE NEW`):
   postflop K72r / turn / river / report / Play / save / concurrent solves and preflop tables / FGS / MTT /
-  nash6 / Monte Carlo / Play blueprint / concurrent runs, medians of 3 under the shared benchmark lock, with
-  answer fingerprints. `compare` flags more than 3 % time, 2 % memory and any changed fingerprint against
+  nash6 / Monte Carlo / Play blueprint / concurrent runs, medians of 3 under the shared benchmark lock (taken first, then a quiet machine; `bench.sh lock CMD` holds it
+  around a build too), with answer fingerprints. `compare` flags more than 3 % time, 2 % memory and any changed fingerprint against
   `results/refactor_baseline_2026-12-16/`. `scripts/soak.sh`: memory of one long-running API process.
 - Golden tests: every API operation (fixture inputs → normalised JSON), CLI commands, UPI scripts, file formats
   (`.cfr`, `.hrcz`, model and library files). How to run and when to re-record: [agents.md](agents.md),
