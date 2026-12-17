@@ -13,6 +13,7 @@ pub mod game;
 /// Pio's river showdown order (was theta-postflop's `river_order`).
 pub mod river_order;
 mod pio_cats;
+mod os;
 mod preflop;
 mod session;
 mod street0;
