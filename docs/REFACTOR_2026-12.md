@@ -69,6 +69,8 @@ benchmark comparison):
   theta-study runs without a host; extend check-arch to catch feature logic in theta-api.
 - **HRC mode as an explicit engine option:** the 34 engine sites that read `theta_runtime::compat`
   (`results/refactor_phase3_hrc_2026-12-16/hrc_mode_checks.md`) take it from their settings instead of a global.
+- **Right after the refactor, not in phase 6** (Kevin, 2026-12-16 late: finish by Thursday noon): the next four
+  items.
 - **Clippy gate:** run `cargo clippy --workspace --all-targets`, fix or justify every finding, then add
   `-D warnings` to `scripts/integrate.sh`.
 - **Settings structs:** replace the 36 `#[allow(clippy::too_many_arguments)]` functions' parameter lists with named
