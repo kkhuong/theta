@@ -147,24 +147,28 @@ static EMPTY: PioNodes = PioNodes { slots: Vec::new() };
 
 impl PioGame {
     pub fn new(game: Game) -> PioGame {
-        let mut g = PioGame { stamp: u64::MAX, game, suit_iso: false, nodes: PioNodes::default(), flags: HashMap::new() };
-        g.sync();
-        g
+        let stamp = game.tree_stamp();
+        PioGame { stamp, game, suit_iso: false, nodes: PioNodes::default(), flags: HashMap::new() }
     }
 
-    /// Drop the state of a tree that is gone and size the slots for this one.
+    /// Drop the state of a tree that is gone.
     fn sync(&mut self) {
         let stamp = self.game.tree_stamp();
         if self.stamp != stamp {
-            self.nodes = PioNodes::new(decision_slots(&self.game.root));
+            self.nodes = PioNodes::default();
             self.flags.clear();
             self.stamp = stamp;
         }
     }
 
-    /// The game and its decisions' Pio state, to walk or change both.
+    /// The game and its decisions' Pio state, to walk or change both. The slots are made on the first
+    /// call for a tree (one per decision), so a game that never holds Pio state (theta's own solves
+    /// through a UPI session) never pays for them.
     pub fn parts(&mut self) -> (&mut Game, &PioNodes) {
         self.sync();
+        if self.nodes.is_empty() {
+            self.nodes = PioNodes::new(decision_slots(&self.game.root));
+        }
         (&mut self.game, &self.nodes)
     }
 

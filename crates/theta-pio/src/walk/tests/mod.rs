@@ -24,6 +24,13 @@ pub(super) fn decode3(w0: u16, w1: u16, byte: u8) -> [f32; 3] {
     w
 }
 
+/// A `PioGame` with its decisions' slots made (`PioGame::parts`), for tests that store Pio state directly.
+pub(super) fn pio_game(game: Game) -> PioGame {
+    let mut g = PioGame::new(game);
+    g.parts();
+    g
+}
+
 /// The `v4_small` row of decision `id`, copied.
 pub(super) fn v4_of(nodes: &PioNodes, id: u32) -> Option<V4Small> {
     nodes.get(id).as_ref().and_then(|p| p.v4.as_deref().cloned())
@@ -81,7 +88,7 @@ pub(super) fn flop_game(bets: &[f64]) -> PioGame {
     cfg.sizes[1][0].bet = bets.to_vec();
     let oop = Range::parse("KK").unwrap();
     let ip = Range::parse("QQ").unwrap();
-    PioGame::new(Game::new(cfg, [&oop, &ip]).unwrap())
+    pio_game(Game::new(cfg, [&oop, &ip]).unwrap())
 }
 
 /// The turn spot of theta-postflop's kernel tests (`fast.rs`).
@@ -95,5 +102,5 @@ pub(super) fn turn_game() -> PioGame {
     }
     let oop = Range::parse("99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,96s+,86s+,75s+,64s+,53s+,43s,A9o-A2o,K9o-K7o,Q8o+,J8o+,T8o+,98o,87o,76o").unwrap();
     let ip = Range::parse("22+,A2s+,K5s+,Q8s+,J8s+,T8s+,97s+,86s+,75s+,65s,54s,A8o+,KTo+,QTo+,JTo").unwrap();
-    PioGame::new(Game::new(cfg, [&oop, &ip]).unwrap())
+    pio_game(Game::new(cfg, [&oop, &ip]).unwrap())
 }

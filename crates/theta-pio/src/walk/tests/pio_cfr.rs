@@ -19,7 +19,7 @@ fn pio_cfr_line_quotient_dots_the_regret_share() {
         cfg.sizes[0][street].bet = vec![100.0];
         let oop = Range::parse(oop).unwrap();
         let ip = Range::parse(ip).unwrap();
-        let g = PioGame::new(Game::new(cfg, [&oop, &ip]).unwrap());
+        let g = pio_game(Game::new(cfg, [&oop, &ip]).unwrap());
         let Node::Action(a) = &g.game.root else {
             panic!("root");
         };
@@ -52,7 +52,7 @@ fn pio_cfr_diff_lane_count_drops_a_zero_share() {
     cfg.sizes[0][0].bet = vec![100.0];
     let oop = Range::parse("AA").unwrap();
     let ip = Range::parse("KK").unwrap();
-    let g = PioGame::new(Game::new(cfg, [&oop, &ip]).unwrap());
+    let g = pio_game(Game::new(cfg, [&oop, &ip]).unwrap());
     let Node::Action(a) = &g.game.root else { panic!("root") };
     assert_eq!(pio_cfr_diff_lane_count(a, &g.game.t.hands), Some(1326));
 
@@ -63,7 +63,7 @@ fn pio_cfr_diff_lane_count_drops_a_zero_share() {
         ..Default::default()
     };
     cfg.sizes[0][0].bet = vec![50.0, 100.0];
-    let mut g = PioGame::new(Game::new(cfg, [&oop, &ip]).unwrap());
+    let mut g = pio_game(Game::new(cfg, [&oop, &ip]).unwrap());
     let Node::Action(a) = &mut g.game.root else { panic!("root") };
     let n = g.game.t.hands[a.player].len();
     a.regrets[2 * n] = 1.0;
@@ -76,7 +76,7 @@ fn pio_cfr_diff_lane_count_drops_a_zero_share() {
         ..Default::default()
     };
     cfg.sizes[0][2].bet = vec![100.0];
-    let g = PioGame::new(Game::new(cfg, [&oop, &ip]).unwrap());
+    let g = pio_game(Game::new(cfg, [&oop, &ip]).unwrap());
     let Node::Action(a) = &g.game.root else { panic!("root") };
     assert_eq!(pio_cfr_diff_lane_count(a, &g.game.t.hands), None);
 }
@@ -102,7 +102,7 @@ fn pio_cfr_equal_tree_stores_uniform_on_flop() {
     cfg.sizes[0][0].bet = vec![50.0, 100.0];
     let oop = Range::parse("KK").unwrap();
     let ip = Range::parse("QQ").unwrap();
-    let mut g = PioGame::new(Game::new(cfg, [&oop, &ip]).unwrap());
+    let mut g = pio_game(Game::new(cfg, [&oop, &ip]).unwrap());
     let n = g.game.t.hands[0].len();
     let n_act = 3;
     let find = |hands: &[(u8, u8)], c1: u8, c2: u8| {
@@ -227,7 +227,7 @@ fn pio_cfr_equal_tree_stores_uniform_on_flop() {
         ..Default::default()
     };
     river_cfg.sizes[0][2].bet = vec![50.0, 100.0];
-    let mut river = PioGame::new(Game::new(river_cfg, [&oop, &ip]).unwrap());
+    let mut river = pio_game(Game::new(river_cfg, [&oop, &ip]).unwrap());
     let rn = river.game.t.hands[0].len();
     let r_low = find(&river.game.t.hands[0], 45, 46);
     let r_high = find(&river.game.t.hands[0], 45, 47);
@@ -309,7 +309,7 @@ fn pio_cfr_equal_tree_small_strats_packs_the_front() {
     cfg.sizes[0][0].bet = vec![20.0, 40.0, 60.0, 80.0];
     let oop = Range::parse("KK").unwrap();
     let ip = Range::parse("QQ").unwrap();
-    let mut g = PioGame::new(Game::new(cfg, [&oop, &ip]).unwrap());
+    let mut g = pio_game(Game::new(cfg, [&oop, &ip]).unwrap());
     let n = g.game.t.hands[0].len();
     let kd_kh = g.game.t.hands[0]
         .iter()
@@ -348,7 +348,7 @@ fn pio_cfr_equal_tree_small_strats_packs_the_front() {
         ..Default::default()
     };
     river_cfg.sizes[0][2].bet = vec![50.0, 100.0];
-    let mut river = PioGame::new(Game::new(river_cfg, [&oop, &ip]).unwrap());
+    let mut river = pio_game(Game::new(river_cfg, [&oop, &ip]).unwrap());
     {
         let Node::Action(a) = &mut river.game.root else {
             panic!("river");
@@ -485,8 +485,8 @@ fn pio_cfr_small_strats_packs_the_stored_row() {
     cfg.sizes[1][2].bet = vec![100.0];
     let oop = Range::parse("KK").unwrap();
     let ip = Range::parse("QQ").unwrap();
-    let mut full = PioGame::new(Game::new(cfg.clone(), [&oop, &ip]).unwrap());
-    let mut small = PioGame::new(Game::new(cfg, [&oop, &ip]).unwrap());
+    let mut full = pio_game(Game::new(cfg.clone(), [&oop, &ip]).unwrap());
+    let mut small = pio_game(Game::new(cfg, [&oop, &ip]).unwrap());
     full.iterate_pio_cfr();
     small.iterate_pio_cfr_mode(true);
     let Node::Action(a) = &full.game.root else { panic!("root") };
@@ -531,7 +531,7 @@ fn pio_cfr_river_init_uses_the_mask() {
     cfg.sizes[1][2].bet = vec![100.0];
     let oop = Range::parse("KK").unwrap();
     let ip = Range::parse("QQ").unwrap();
-    let mut g = PioGame::new(Game::new(cfg.clone(), [&oop, &ip]).unwrap());
+    let mut g = pio_game(Game::new(cfg.clone(), [&oop, &ip]).unwrap());
     pio_cfr_init(&mut g.game.root, &g.nodes, &g.game.t.hands, false);
     let Node::Action(root) = &g.game.root else {
         panic!("root")
@@ -579,7 +579,7 @@ fn pio_cfr_river_init_uses_the_mask() {
     }
 
     let wide = Range::parse("KK,22").unwrap();
-    let mut primed = PioGame::new(Game::new(cfg, [&wide, &ip]).unwrap());
+    let mut primed = pio_game(Game::new(cfg, [&wide, &ip]).unwrap());
     {
         let Node::Action(root) = &mut primed.game.root else {
             panic!("root")
@@ -654,7 +654,7 @@ fn pio_cfr_bets_the_nuts_and_folds() {
     cfg.sizes[1][2].bet = vec![100.0];
     let oop = Range::parse("KK").unwrap();
     let ip = Range::parse("QQ").unwrap();
-    let mut g = PioGame::new(Game::new(cfg, [&oop, &ip]).unwrap());
+    let mut g = pio_game(Game::new(cfg, [&oop, &ip]).unwrap());
     {
         let Node::Action(root) = &mut g.game.root else {
             panic!("root")
@@ -747,7 +747,7 @@ fn pio_cfr_facing_incentive_moves_the_call() {
     let oop = Range::parse("KK").unwrap();
     let ip = Range::parse("QQ").unwrap();
     let once = |call_bonus: Option<f32>, root_bonus: Option<f32>| {
-        let mut g = PioGame::new(Game::new(cfg.clone(), [&oop, &ip]).unwrap());
+        let mut g = pio_game(Game::new(cfg.clone(), [&oop, &ip]).unwrap());
         {
             let Node::Action(root) = &mut g.game.root else {
                 panic!("root")
@@ -790,7 +790,7 @@ fn pio_cfr_facing_incentive_moves_the_call() {
         "bet bonus did not move {bet_root} vs {bet0}"
     );
     assert_eq!(call_root.to_bits(), call0.to_bits());
-    let mut gcheck = PioGame::new(Game::new(cfg.clone(), [&oop, &ip]).unwrap());
+    let mut gcheck = pio_game(Game::new(cfg.clone(), [&oop, &ip]).unwrap());
     {
         let Node::Action(root) = &mut gcheck.game.root else {
             panic!("root")
@@ -803,7 +803,7 @@ fn pio_cfr_facing_incentive_moves_the_call() {
     };
     let bet_moved = mean_row(&root.strat_sum, 1, root.actions.len());
     assert!(bet_moved < bet0, "check bonus left the bet at {bet_moved}");
-    let mut g = PioGame::new(Game::new(cfg, [&oop, &ip]).unwrap());
+    let mut g = pio_game(Game::new(cfg, [&oop, &ip]).unwrap());
     {
         let Node::Action(root) = &mut g.game.root else {
             panic!("root")
@@ -953,7 +953,7 @@ fn pio_cfr_suit_iso_averages_a_monotone_flop() {
         cfg.sizes[1][street].bet = vec![100.0];
         let oop = Range::parse("AK").unwrap();
         let ip = Range::parse("AcKc").unwrap();
-        let mut g = PioGame::new(Game::new(cfg, [&oop, &ip]).unwrap());
+        let mut g = pio_game(Game::new(cfg, [&oop, &ip]).unwrap());
         g.suit_iso = on;
         {
             let Node::Action(root) = &mut g.game.root else {
