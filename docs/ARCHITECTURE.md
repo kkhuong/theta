@@ -13,6 +13,8 @@ from now on; `scripts/check-arch.sh` enforces them (report-only until the refact
 3. **Algorithms live in engines; the API only orchestrates.** Anything that solves, searches, samples or computes
    a strategy or EV is in an engine or service crate, callable without the API. `theta-api` holds operation
    names, schemas, docs, validation, sessions, caching and JSON.
+   Engines return numbers and enums; display text (labels, names of kinds, sentences) belongs to services,
+   compatibility crates and the app (refactor phase 6).
 4. **Dependencies point down.** A crate depends only on crates in lower layers (table below).
 5. **Externals are contracts.** CLI commands, API operations and their JSON, UPI output, and file formats are
    pinned by golden tests. Changing one is a deliberate, documented change with a version bump where it applies.

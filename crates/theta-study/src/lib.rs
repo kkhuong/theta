@@ -10,7 +10,8 @@
 //! - [`linestats`]: line stats of a saved Monte Carlo hand (the sampling, its sessions and text);
 //! - [`models`]: player models (profiles, presets, raise corrections, the VAULT builder, models on preflop
 //!   seats, play as model postflop);
-//! - [`review`]: the review of imported hands against push/fold Nash ranges (HRC's Quick Analyze).
+//! - [`review`]: the review of imported hands against push/fold Nash ranges (HRC's Quick Analyze);
+//! - [`why`]: the words of the WHY lines (kinds of hand and of bet; the engine returns them as numbers).
 
 pub mod best_size;
 pub mod flopsets;
@@ -23,6 +24,7 @@ pub mod report_queue;
 pub mod report_summary;
 pub mod review;
 pub mod turn_cards;
+pub mod why;
 
 use serde_json::Value;
 

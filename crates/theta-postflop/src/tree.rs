@@ -111,14 +111,6 @@ impl Action {
             Action::Bet(x) => format!("b{}", fmt_chips(*x)),
         }
     }
-    pub fn label(&self) -> String {
-        match self {
-            Action::Fold => "FOLD".into(),
-            Action::Check => "CHECK".into(),
-            Action::Call => "CALL".into(),
-            Action::Bet(x) => format!("BET {}", fmt_chips(*x)),
-        }
-    }
 }
 
 pub fn fmt_chips(x: f64) -> String {
