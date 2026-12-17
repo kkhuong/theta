@@ -22,7 +22,7 @@ export default async function (t) {
   check('Exploit column', /Exploit/.test(text('.pf-players thead')));
   check('stack tooltip', /chips/.test($('.pf-players .link-btn')?.title || ''), $('.pf-players .link-btn')?.title);
   // EQ / EQR (detail "eq"): three players, ICM: EQ against the two others, EQR blank (no chip EV).
-  check('EQ in the node header (ICM: EQR blank)', /EQ \d+\.\d% · EQR –/.test(text('.node-info')), text('.node-info'));
+  check('EQ in the node header, no preflop EQR (hidden by default, 2026-12-17)', /EQ \d+\.\d%/.test(text('.node-info')) && !/EQR/.test(text('.node-info')), text('.node-info'));
 
   // Run options: CFR+, 200 iterations, continue.
   click('Run options');

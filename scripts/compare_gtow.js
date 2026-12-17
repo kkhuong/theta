@@ -1,10 +1,20 @@
 #!/usr/bin/env node
 // Compare theta with a GTO Wizard reference fixture (fixtures/gtow/, README there).
-//   node scripts/compare_gtow.js <fixture.json>... [--theta BIN] [--out DIR] [--turn] [--force] [--accuracy PCT]
+//   node scripts/compare_gtow.js <fixture.json>... [--theta BIN] [--out DIR] [--turn] [--flop] [--no-river] [--force]
+//        [--accuracy PCT] [--light] [--estimate] [--cap N] [--lighter] [--memory-mb MB] [--reuse]
+// --flop solves each postflop fixture's flop root from GTOW's ranges (GTOW's flop menus; below them the turn sizes
+// of the saved turn street and the saved river's sizes, the same % on every runout; --light keeps one turn and one
+// river size per player plus all-in, to keep the tree small) and compares the flop root, IP after the check and OOP
+// facing the c-bet (1326 combos each).
 // Step 1 is always a TREE DIFF: theta's tree is built from the fixture's structure (stacks, blinds, ante and how it
 // is posted, sizes) and every node on the saved lines is compared (same actions, same amounts after rounding).
 // A spot whose tree differs is reported as a tree difference and its numbers are NOT compared (--force compares anyway,
 // marked). Step 2: per action and per hand, strategy, EV (pot share, GTO Wizard's convention), EQ and EQR.
+// EQR is compared as theta reports it, with no conversion: since 2026-12-17 theta's EQR uses GTO Wizard's pot P
+// (postflop_node's eqr_pot; theta_postflop::eqr::eqr_pot). The EQR CHECK (exit code 1 when it fails) asserts that
+// theta's P equals GTOW's (from the node's pot and line) and that GTOW's own EQR is its EV / (EQ x P) for every
+// range total and saved combo (the fixture's class EQRs are the collector's, over the whole pot: classes compare
+// with GTOW's class EV / (EQ x P)); a combo with EQ 0 has no EQR in theta (null), which GTOW sends as 0.
 // Cheap spots run now: heads-up push/fold (theta nash, exact) and the river (and with --turn the turn) root of each
 // postflop fixture (theta postflop_solve from GTOW's ranges at that node). The 8-max preflop trees and the flop nodes
 // need full solves: listed as "later" (README).
@@ -16,7 +26,7 @@ const { execFileSync } = require('child_process');
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
 const flag = (k) => args.includes(k);
-const files = args.filter((a, i) => !a.startsWith('--') && !['--theta', '--out', '--accuracy'].includes(args[i - 1]));
+const files = args.filter((a, i) => !a.startsWith('--') && !['--theta', '--out', '--accuracy', '--cap', '--memory-mb'].includes(args[i - 1]));
 const THETA = opt('--theta', process.env.THETA || 'theta');
 const OUT = opt('--out', null);
 const FORCE = flag('--force');
@@ -41,6 +51,9 @@ function theta(op, obj) {
 }
 const f2 = (x) => (x == null || Number.isNaN(x) ? '   -  ' : (x >= 0 ? ' ' : '') + x.toFixed(2));
 const lines = [];
+// The EQR check (theta's EQR is GTO Wizard's): failures, definition checks passed, and per node range EQRs.
+const eqrFails = []; let eqrChecked = 0; const eqrRows = [];
+const eqrFail = (msg) => { eqrFails.push(msg); };
 const say = (s = '') => { lines.push(s); console.log(s); };
 const sameSize = (a, b) => Math.abs(a - b) <= Math.max(TOL_BB, TOL_REL * Math.max(a, b));
 
@@ -153,22 +166,47 @@ function postflop(fx, name, street) {
   const rootName = street + ' root', root = fx.nodes[rootName];
   if (!root) return null;
   const board = root.board.replace(/\s/g, '');
-  const pre = street === 'river' ? `${board} ${root.flop}|${root.turn}|` : `${board} ${root.flop}|`; // tree keys: "<board> <flop>|<turn>|<river>"
+  const pre = street === 'river' ? `${board} ${root.flop}|${root.turn}|` : street === 'turn' ? `${board} ${root.flop}|` : `${board} `; // tree keys: "<board> <flop>|<turn>|<river>"
   const b = deriveBets(fx.tree, pre);
   const stackBB = Math.min(...root.players.map((p) => p.behind));
   const oop = root.range.find((r) => r.oop_ip === 'OOP'), ip = root.range.find((r) => r.oop_ip === 'IP');
   let rvCap = 0;
+  // --light: the first bet size and the first raise size of each list, plus all-in (turn and river below a flop).
+  const light = (x) => { if (!flag('--light')) return x; const one = (l) => { const v = l.split(',').filter((t) => t && t !== 'a'); return (v.length ? v.slice(0, 1) : []).concat(l.split(',').includes('a') ? ['a'] : []).join(','); }; return { ...x, bet: one(x.bet), raise: one(x.raise) }; };
   const bets = street === 'river' ? { oop: { river: b.oop }, ip: { river: b.ip } }
+    : street === 'flop' ? (() => {
+      const tr = fx.nodes['turn root'], rr = fx.nodes['river root'];
+      const tv = deriveBets(fx.tree, `${tr.board.replace(/\s/g, '')} ${tr.flop}|`), rv = deriveBets(fx.tree, `${rr.board.replace(/\s/g, '')} ${rr.flop}|${rr.turn}|`);
+      rvCap = Math.max(tv.cap, rv.cap);
+      say(`note: below the flop, every turn uses the saved turn street's sizes and every river the saved river's (same % of the pot on every runout; GTOW picks river sizes per runout)${flag('--light') ? '; --light: one bet and one raise size per player plus all-in on the turn and river' : ''}`);
+      let to = light(tv.oop), ti = light(tv.ip), ro = light(rv.oop), ri = light(rv.ip);
+      // --lighter: on the turn and river, raises are all-in only and the BB never leads (GTOW's BB leads the turn
+      // rarely: 2-17% on these boards).
+      if (flag('--lighter')) { const ao = (x) => ({ ...x, raise: 'a' }); to = { ...ao(to), bet: to.bet }; ti = ao(ti); ro = ao(ro); ri = ao(ri); to.noDonk = ro.noDonk = true; }
+      // --light also keeps, on the flop, only the c-bet size of the saved line (the BTN's most used) and the first
+      // raise size, plus all-in: GTOW's other flop sizes are left out (a tree difference the diff reports).
+      let fo = { ...b.oop }, fi = { ...b.ip };
+      if (flag('--light')) {
+        const cb = fx.nodes[Object.keys(fx.nodes).find((k) => k.startsWith('flop OOP vs c-bet'))];
+        const pct = cb ? +(100 * fx.tree[`${board} X||`].actions.find((x) => 'X-' + x.code === cb.flop).pct).toFixed(2) : null;
+        fi = light({ ...b.ip, bet: pct != null ? `${pct},a` : b.ip.bet }); fo = light(fo);
+      }
+      const dk = (x) => { const { noDonk, ...y } = x; return noDonk ? { ...y, donk: '' } : { ...y, donk: y.bet }; };
+      return { oop: { flop: { ...fo, donk: fo.bet }, turn: dk(to), river: dk(ro) }, ip: { flop: fi, turn: ti, river: ri } };
+    })()
     : (() => { const rr = fx.nodes['river root']; const rv = deriveBets(fx.tree, `${rr.board.replace(/\s/g, '')} ${rr.flop}|${rr.turn}|`); rvCap = rv.cap;
       say('note: the river below each turn line uses the sizes of the saved river (same % of the pot); GTOW\'s river menus there were not read');
       return { oop: { turn: { ...b.oop, donk: b.oop.bet }, river: { ...rv.oop, donk: rv.oop.bet } }, ip: { turn: b.ip, river: rv.ip } }; })();
   const cfr = path.join(OUT || '.', `${name.replace(/\.json$/, '')}_${street}.cfr`);
-  const req = { board, pot: Math.round(root.pot * SCALE_POST), stack: Math.round(stackBB * SCALE_POST), oop_range: { combos: oop.range }, ip_range: { combos: ip.range }, bets, cap: Math.max(b.cap, rvCap, 1),
-    accuracy: +opt('--accuracy', street === 'river' ? 0.05 : 0.2), max_iterations: 5000, save: cfr, cache: false };
+  const req = { board, pot: Math.round(root.pot * SCALE_POST), stack: Math.round(stackBB * SCALE_POST), oop_range: { combos: oop.range }, ip_range: { combos: ip.range }, bets, cap: opt('--cap', null) != null ? +opt('--cap') : Math.max(b.cap, rvCap, 1),
+    accuracy: +opt('--accuracy', street === 'river' ? 0.05 : street === 'turn' ? 0.2 : 0.3), max_iterations: 5000, save: cfr, cache: false,
+    ...(opt('--memory-mb', null) != null ? { memory_mb: +opt('--memory-mb') } : {}) };
   say(`\n== ${name} ${street} root: board ${board}, pot ${root.pot}bb, ${stackBB}bb behind (chips: 1bb = ${SCALE_POST})`);
   say(`theta bets: ${JSON.stringify(bets)} cap ${req.cap}`);
+  if (flag('--estimate')) { const e = theta('postflop_solve', { ...req, estimate_only: true }); say(`estimate: ${JSON.stringify(e).slice(0, 400)}`); return { fixture: name, street, estimate: e }; }
   const t0 = Date.now();
-  const res = theta('postflop_solve', req);
+  // --reuse: read an earlier solve's .cfr in --out instead of solving again (same settings).
+  const res = flag('--reuse') && fs.existsSync(cfr) ? (say(`(--reuse: reading ${cfr})`), { iterations: NaN, exploitability_pct: NaN }) : theta('postflop_solve', req);
   say(`theta solved: ${res.iterations} iterations, exploitability ${res.exploitability_pct.toFixed(3)}% of the pot, ${((Date.now() - t0) / 1000).toFixed(1)} s`);
   // walk GTOW's saved nodes of this street, mapping GTOW codes to theta tokens
   const node = (toks, hands) => theta('postflop_node', { file: cfr, line: toks.join(', '), hands });
@@ -178,20 +216,30 @@ function postflop(fx, name, street) {
   const tokFor = {}; tokFor[''] = [];
   for (const k of keys) {
     const ra = k.slice(pre.length).replace(/\|.*$/, ''); const gm = fx.tree[k]; // turn spot: keys "<flop>|<turn>|<river>"
-    if (street === 'turn' && k.slice(pre.length).split('|')[1]) continue; // river nodes below a turn line: not saved
+    if ((street === 'turn' || street === 'flop') && k.slice(pre.length).split('|')[1]) continue; // nodes of later streets: not this solve's street
     if (gm.not_served) { say(`  (${ra}: GTOW serves no data here, a line its solution never reaches: not compared)`); continue; }
     if (!(ra in tokFor)) { diffs.push(`${ra}: parent not mapped`); continue; }
     const tn = node(tokFor[ra], false);
     if (tn.type !== 'decision') { diffs.push(`${ra || 'root'}: theta has no decision here (${tn.type})`); continue; }
     const streetBase = 0; // only the spot's first street is walked: theta's `to` = chips put in on it
     const used = new Set(), rows = [];
+    // Sized actions: GTOW sizes that theta has (within the rounding tolerance) are paired first, so a theta tree with
+    // fewer sizes (--light) pairs its size with the same GTOW size; the rest pair with the nearest unused one.
+    const sized = (x) => (x.action === 'bet' || x.action === 'raise') && !x.allin;
+    const exact = new Map();
+    for (const a of gm.actions) {
+      if (['F', 'X', 'C'].includes(a.code) || a.allin) continue;
+      const i = tn.actions.findIndex((x, k) => sized(x) && ![...exact.values()].includes(k) && sameSize((x.to - streetBase) / SCALE_POST, a.size));
+      if (i >= 0) exact.set(a, i);
+    }
     for (const a of gm.actions) {
       let j = -1;
       if (a.code === 'F') j = tn.actions.findIndex((x) => x.action === 'fold');
       else if (a.code === 'X') j = tn.actions.findIndex((x) => x.action === 'check');
       else if (a.code === 'C') j = tn.actions.findIndex((x) => x.action === 'call');
       else if (a.allin) j = tn.actions.findIndex((x) => x.allin);
-      else { let best = 1e18; tn.actions.forEach((x, i) => { if ((x.action === 'bet' || x.action === 'raise') && !x.allin && !used.has(i)) { const d = Math.abs((x.to - streetBase) / SCALE_POST - a.size); if (d < best) { best = d; j = i; } } }); }
+      else if (exact.has(a)) j = exact.get(a);
+      else { let best = 1e18; tn.actions.forEach((x, i) => { if (sized(x) && !used.has(i) && ![...exact.values()].includes(i)) { const d = Math.abs((x.to - streetBase) / SCALE_POST - a.size); if (d < best) { best = d; j = i; } } }); }
       if (j < 0) { bad(ra ? ra + '-' + a.code : a.code, `${ra || 'root'} (${gm.actor}): GTOW ${a.code} ${a.size}bb has no theta action`); continue; }
       used.add(j);
       const x = tn.actions[j];
@@ -211,18 +259,25 @@ function postflop(fx, name, street) {
   if (diffs.length) say('(--force: comparing anyway)');
   // numbers per saved node
   for (const p of pairs) {
-    const gname = p.ra ? `${street} ${p.ra}` : rootName;
+    const gname = street !== 'flop' ? (p.ra ? `${street} ${p.ra}` : rootName)
+      : p.ra === '' ? rootName : p.ra === 'X' ? 'flop IP after check' : `flop OOP vs c-bet ${p.ra.slice(2)}`;
     const g = fx.nodes[gname]; if (!g) continue;
     const under = [...badLines].find((b) => p.ra === b || p.ra.startsWith(b + '-'));
     if (under !== undefined) { say(`\n${gname}: not compared (at or below the differing node "${under}")`); rep.nodes[gname] = { skipped: 'tree differs at ' + under }; continue; }
     const tn = node(p.tokens, true);
     const inv = tn.invested;
-    // GTOW's EQR denominator (measured 2026-12-17 on 8 river / turn / flop nodes, exact to 0.001bb): the street's
-    // starting pot plus the player's own chips on this street, plus those chips once more for the player facing a
-    // bet (to act). theta's EQR uses the whole pot. They agree where nobody faces a bet (the roots).
+    // GTOW's EQR pot from GTOW's node (2026-12-17; GTOW's range totals on all 148 turn / river nodes): the street's
+    // starting pot + the player's chips on this street + his chips on it at his latest decision (the current one for
+    // the player to act: facing a bet, his chips once more; a re-raiser: his chips before the re-raise). The line is
+    // replayed from the node's name (BB acts first postflop). theta reports its own P (eqr_pot); the EQR check below
+    // requires the two to be equal.
     const street0 = g.pot - g.players.reduce((t, x) => t + x.in_pot, 0);
     const own = (pos) => g.players.find((x) => x.pos === pos).in_pot;
-    const gPot = (pos) => street0 + own(pos) + (pos === g.actor && g.players.some((x) => x.in_pot > own(pos)) ? own(pos) : 0);
+    const decided = { BB: 0, BTN: 0 };
+    { const c = { BB: 0, BTN: 0 }, order = ['BB', 'BTN'], acts = p.ra ? p.ra.split('-') : [];
+      acts.forEach((a, k) => { const who = order[k % 2]; decided[who] = c[who]; if (a[0] === 'R' && Number.isFinite(+a.slice(1))) c[who] = +a.slice(1); else if (a[0] === 'R') c[who] = own(who); else if (a === 'C') c[who] = Math.max(c.BB, c.BTN); });
+      decided[g.actor] = own(g.actor); }
+    const gPot = (pos) => street0 + own(pos) + decided[pos];
     // theta per class strategy of the actor (weights = the actor's range at the node)
     const tw = {}; for (const h of tn.hands || []) { const c = clsOf(h.hand); const w = h.weight; (tw[c] ||= { w: 0, f: g.actions.map(() => 0) }); tw[c].w += w; }
     const order = g.actions.map((a) => { const t = p.map.find((s) => s.startsWith(a.code + '~')); const tok = t ? t.split('~')[1].replace(/\(.*$/, '') : null; return tn.actions.findIndex((x) => x.token === tok); });
@@ -236,24 +291,55 @@ function postflop(fx, name, street) {
       const pos = side === 'oop' ? 'BB' : 'BTN';
       const gp = g.range.find((r) => r.pos === pos), tp = tn.players[side];
       const I = (inv[side] || 0) / SCALE_POST;
-      let w = 0, dEv = 0, dEq = 0, dEqr = 0, nEqr = 0; const P = gPot(pos);
+      const P = tn.eqr_pot?.[side] != null ? tn.eqr_pot[side] / SCALE_POST : NaN, Pg = gPot(pos);
+      // theta's P follows the same rule on theta's tree: equal to GTOW's up to GTOW's rounding of the bet amounts
+      // (the tree diff's 0.05bb per size; a deep line has up to four sizes).
+      if (!(Math.abs(P - Pg) <= Math.max(0.011, Math.min(0.25, 0.005 * Pg)))) eqrFail(`${gname} ${pos}: EQR pot theta ${P} vs GTOW ${Pg}`);
+      // GTOW's own EQR must be its EV / (EQ x P) (where GTOW's EQ is not 0), up to the rounding of the saved EV and EQ
+      // (4 decimals: half a unit each, which matters for hands with almost no equity).
+      const defOk = (ev, eq, eqr, what) => {
+        if (!(eq > 1e-9) || ev == null || eqr == null) return;
+        const want = ev / (eq * Pg);
+        const tol = 0.001 + 5e-5 / (eq * Pg) + Math.abs(want) * 5e-5 / eq + 5e-5;
+        if (Math.abs(want - eqr) > tol) eqrFail(`${gname} ${pos} ${what}: GTOW EQR ${eqr.toFixed(4)} but EV / (EQ x P) = ${want.toFixed(4)} (EV ${ev}, EQ ${eq}, P ${Pg})`); else eqrChecked++;
+      };
+      defOk(gp.ev, gp.eq, gp.eqr, 'range');
+      let w = 0, dEv = 0, dEq = 0, dEqr = 0, nEqr = 0;
       const tcl = {};
       tp.range.forEach((r, i) => { if (!(r > 0)) return; const c = CLS[i]; (tcl[c] ||= { w: 0, ev: 0, eq: 0 }); tcl[c].w += r; tcl[c].ev += r * (tp.hand_ev[i] / SCALE_POST + I); tcl[c].eq += r * tp.hand_equity[i]; });
       for (const [h, gc] of Object.entries(gp.classes)) {
         const t = tcl[h]; if (!t || !(t.w > 0)) continue;
         const tev = t.ev / t.w, teq = t.eq / t.w;
         w += gc.w; dEv += gc.w * Math.abs(tev - gc.ev); dEq += gc.w * Math.abs(teq - gc.eq);
-        if (teq > 0.02 && gc.eq > 0.02) { dEqr += gc.w * Math.abs(tev / (teq * P) - gc.ev / (gc.eq * P)); nEqr += gc.w; } // both in GTOW's definition
+        // theta's own class EQR, no conversion. The fixture's class EQR is not GTOW's: the collector (gtow_ref.js)
+        // computed it as EV / (EQ x the whole pot), so GTOW's class EQR is rebuilt from its class EV and EQ with P.
+        const teqr = tp.class_values?.[h]?.eqr;
+        if (teqr != null && gc.eq > 0.02) { dEqr += gc.w * Math.abs(teqr - gc.ev / (gc.eq * Pg)); nEqr += gc.w; }
       }
       const tv = tp.values || {};
       const tev = tv.ev != null ? tv.ev / SCALE_POST + I : null;
-      pl[side] = { pos, eqr_pot_gtow: P, eqr_pot_theta: tn.pot / SCALE_POST, gtow: { ev: gp.ev, eq: gp.eq, eqr: gp.eqr }, theta: { ev: tev, eq: tv.eq, eqr: tv.eqr, eqr_gtow_def: tev != null && tv.eq > 0 ? tev / (tv.eq * P) : null }, class_gaps: { ev_bb: dEv / w, eq_pts: (100 * dEq) / w, eqr_pts: nEqr ? (100 * dEqr) / nEqr : null } };
+      pl[side] = { pos, eqr_pot: { theta: P, gtow: Pg }, whole_pot: tn.pot / SCALE_POST, gtow: { ev: gp.ev, eq: gp.eq, eqr: gp.eqr }, theta: { ev: tev, eq: tv.eq, eqr: tv.eqr }, class_gaps: { ev_bb: dEv / w, eq_pts: (100 * dEq) / w, eqr_pts: nEqr ? (100 * dEqr) / nEqr : null } };
       // per combo where GTOW saved it (roots)
       if (gp.hand_ev) {
-        let W = 0, e1 = 0, e2 = 0, e3 = 0, n3 = 0;
-        gp.range.forEach((r, i) => { if (!(r > 0) || !(tp.range[i] > 0)) return; W += r; e1 += r * Math.abs(tp.hand_ev[i] / SCALE_POST + I - gp.hand_ev[i]); e2 += r * Math.abs(tp.hand_equity[i] - gp.hand_eq[i]); const te = tp.hand_equity[i] > 0.02 && gp.hand_eq[i] > 0.02 ? (tp.hand_ev[i] / SCALE_POST + I) / (tp.hand_equity[i] * P) : null; if (te != null && gp.hand_eqr[i]) { e3 += r * Math.abs(te - gp.hand_eqr[i]); n3 += r; } });
-        pl[side].combo_gaps = { ev_bb: e1 / W, eq_pts: (100 * e2) / W, eqr_pts: n3 ? (100 * e3) / n3 : null };
+        let W = 0, e1 = 0, e2 = 0, e3 = 0, n3 = 0, eq0 = 0;
+        gp.range.forEach((r, i) => {
+          if (!(r > 0)) return;
+          defOk(gp.hand_ev[i], gp.hand_eq[i], gp.hand_eqr[i], COMBOS[i]);
+          if (!(tp.range[i] > 0)) return;
+          W += r; e1 += r * Math.abs(tp.hand_ev[i] / SCALE_POST + I - gp.hand_ev[i]); e2 += r * Math.abs(tp.hand_equity[i] - gp.hand_eq[i]);
+          const te = tp.hand_eqr?.[i];
+          // EQ 0: theta has no EQR (null), GTOW sends 0. Same answer.
+          const tEq0 = !(tp.hand_equity[i] > 0), gEq0 = !(gp.hand_eq[i] > 0);
+          if (te != null && tEq0) eqrFail(`${gname} ${pos} ${COMBOS[i]}: theta EQR ${te} with EQ 0 (must be null)`);
+          if (te == null && !tEq0 && tp.hand_ev[i] != null) eqrFail(`${gname} ${pos} ${COMBOS[i]}: theta EQR null with EQ ${tp.hand_equity[i]}`);
+          if (te == null || gEq0) { if (te == null && gEq0 && !gp.hand_eqr[i]) eq0++; return; }
+          if (tp.hand_equity[i] > 0.02 && gp.hand_eq[i] > 0.02) { e3 += r * Math.abs(te - gp.hand_eqr[i]); n3 += r; }
+        });
+        pl[side].combo_gaps = { ev_bb: e1 / W, eq_pts: (100 * e2) / W, eqr_pts: n3 ? (100 * e3) / n3 : null, eq0_combos: eq0 };
       }
+      const rangeGap = tv.eqr != null && gp.eqr != null ? 100 * Math.abs(tv.eqr - gp.eqr) : null;
+      pl[side].range_eqr_gap_pts = rangeGap;
+      eqrRows.push({ fixture: name, street, node: gname, pos, off_path: false, P, Pg, whole_pot: tn.pot / SCALE_POST, gtow: gp.eqr, theta: tv.eqr, gap_pts: rangeGap, eq_gap_pts: tv.eq != null ? 100 * Math.abs(tv.eq - gp.eq) : null });
     }
     const reachC = g.range.find((r) => r.pos === g.actor).combos, offPath = reachC < 1;
     say(`\n${gname} (${g.actor} to act, pot ${g.pot}bb, ${reachC.toFixed(1)} combos reach it${offPath ? ': OFF-PATH, strategies there are arbitrary' : ''}): GTOW vs theta, % of the time`);
@@ -261,8 +347,9 @@ function postflop(fx, name, street) {
     say(`  per class: mean |strategy gap| ${(sD / sW).toFixed(2)} points (actor's range weights)`);
     for (const side of ['oop', 'ip']) {
       const x = pl[side];
-      say(`  ${x.pos.padEnd(3)} range  EV ${f2(x.gtow.ev)} vs ${f2(x.theta.ev)} bb   EQ ${(100 * x.gtow.eq).toFixed(1)} vs ${x.theta.eq == null ? '-' : (100 * x.theta.eq).toFixed(1)}%   EQR ${(100 * x.gtow.eqr).toFixed(0)} vs ${x.theta.eqr_gtow_def == null ? '-' : (100 * x.theta.eqr_gtow_def).toFixed(0)}%${x.eqr_pot_gtow !== x.eqr_pot_theta ? ` (pot ${x.eqr_pot_gtow.toFixed(1)}; theta's own EQR on the pot ${x.eqr_pot_theta.toFixed(1)}: ${x.theta.eqr == null ? '-' : (100 * x.theta.eqr).toFixed(0)}%)` : ''}   class gaps: EV ${x.class_gaps.ev_bb.toFixed(3)}bb EQ ${x.class_gaps.eq_pts.toFixed(2)}pt EQR ${x.class_gaps.eqr_pts == null ? '-' : x.class_gaps.eqr_pts.toFixed(1) + 'pt'}` + (x.combo_gaps ? `   combo gaps: EV ${x.combo_gaps.ev_bb.toFixed(3)}bb EQ ${x.combo_gaps.eq_pts.toFixed(2)}pt EQR ${x.combo_gaps.eqr_pts == null ? '-' : x.combo_gaps.eqr_pts.toFixed(1) + 'pt'}` : ''));
+      say(`  ${x.pos.padEnd(3)} range  EV ${f2(x.gtow.ev)} vs ${f2(x.theta.ev)} bb   EQ ${(100 * x.gtow.eq).toFixed(1)} vs ${x.theta.eq == null ? '-' : (100 * x.theta.eq).toFixed(1)}%   EQR ${(100 * x.gtow.eqr).toFixed(1)} vs ${x.theta.eqr == null ? '-' : (100 * x.theta.eqr).toFixed(1)}% (P ${x.eqr_pot.theta.toFixed(2)}${Math.abs(x.whole_pot - x.eqr_pot.theta) > 1e-9 ? `, whole pot ${x.whole_pot.toFixed(1)}` : ''})   class gaps: EV ${x.class_gaps.ev_bb.toFixed(3)}bb EQ ${x.class_gaps.eq_pts.toFixed(2)}pt EQR ${x.class_gaps.eqr_pts == null ? '-' : x.class_gaps.eqr_pts.toFixed(1) + 'pt'}` + (x.combo_gaps ? `   combo gaps: EV ${x.combo_gaps.ev_bb.toFixed(3)}bb EQ ${x.combo_gaps.eq_pts.toFixed(2)}pt EQR ${x.combo_gaps.eqr_pts == null ? '-' : x.combo_gaps.eqr_pts.toFixed(1) + 'pt'}` : ''));
     }
+    for (const r of eqrRows) if (r.node === gname && r.fixture === name && r.street === street) r.off_path = offPath;
     rep.nodes[gname] = { combos: reachC, off_path: offPath, gtow_freq: gFreq, theta_freq: tFreq, class_strategy_gap_pts: sD / sW, players: pl };
   }
   return rep;
@@ -274,9 +361,25 @@ for (const f of files) {
   const name = path.basename(f);
   if (fx.meta.street === 'preflop' && fx.meta.players === 2) report.push(pushfold(fx, name));
   else if (fx.meta.street === 'postflop') {
-    report.push(postflop(fx, name, 'river'));
+    if (!flag('--no-river')) report.push(postflop(fx, name, 'river'));
     if (flag('--turn')) report.push(postflop(fx, name, 'turn'));
+    if (flag('--flop')) report.push(postflop(fx, name, 'flop'));
   } else { say(`\n== ${name}: ${fx.meta.players}-handed preflop tree: needs a full theta preflop solve of GTOW's tree (later; README "Later")`); report.push({ fixture: name, later: true }); }
+}
+if (eqrRows.length || eqrFails.length) {
+  const on = eqrRows.filter((r) => !r.off_path && r.gap_pts != null);
+  const gaps = on.map((r) => r.gap_pts).sort((a, b) => a - b);
+  say(`\n== EQR check: theta's EQR (GTO Wizard's pot P) vs GTOW's, ${eqrRows.length} range EQRs at ${new Set(eqrRows.map((r) => `${r.fixture} ${r.street} ${r.node}`)).size} nodes`);
+  const eq0 = report.flatMap((r) => Object.values(r.nodes || {})).flatMap((n) => Object.values(n.players || {})).reduce((t, x) => t + (x.combo_gaps?.eq0_combos || 0), 0);
+  say(`  P: theta's eqr_pot vs GTOW's pot rule on every node and player; GTOW's EQR = its EV / (EQ x P) on ${eqrChecked} range totals and combos; ${eq0} EQ-0 combos: theta null = GTOW 0`);
+  if (gaps.length) say(`  range EQR gap theta vs GTOW (on-path nodes, ${gaps.length}): median ${gaps[gaps.length >> 1].toFixed(2)} pts, max ${gaps[gaps.length - 1].toFixed(2)} pts`);
+  // Where the two solvers bring the same range to the node (range EQ within 1 point), the EQR gap is solver noise only;
+  // elsewhere (rare deep raise lines, where the strategies before them differ) the ranges themselves differ.
+  const same = on.filter((r) => r.eq_gap_pts != null && r.eq_gap_pts <= 1).map((r) => r.gap_pts).sort((a, b) => a - b);
+  const facing = on.filter((r) => r.eq_gap_pts != null && r.eq_gap_pts <= 1 && Math.abs(r.Pg - r.whole_pot) > 0.011).map((r) => r.gap_pts).sort((a, b) => a - b);
+  if (same.length) say(`  same range at the node (EQ within 1 pt, ${same.length}): median ${same[same.length >> 1].toFixed(2)} pts, max ${same[same.length - 1].toFixed(2)} pts; of them where P is not the whole pot (a bet outstanding, ${facing.length}): median ${facing.length ? facing[facing.length >> 1].toFixed(2) : '-'} pts, max ${facing.length ? facing[facing.length - 1].toFixed(2) : '-'} pts`);
+  report.push({ eqr_check: { failures: eqrFails, definition_checks: eqrChecked, ranges: eqrRows } });
+  if (eqrFails.length) { say(`EQR CHECK FAILED (${eqrFails.length}):\n  ` + eqrFails.slice(0, 30).join('\n  ')); process.exitCode = 1; } else say('EQR CHECK: pass');
 }
 if (OUT) {
   fs.mkdirSync(OUT, { recursive: true });

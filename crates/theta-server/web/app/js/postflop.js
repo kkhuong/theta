@@ -517,14 +517,22 @@ export function postflopPage() {
   const unitOf = () => (node.ev_units === 'payout' ? '$' : 'bb');
 
   // ---------- EV / EQ / EQR (computed by the API: postflop_node's values, class_values, eqr) ----------
-  const EQR_HELP = 'EQ: equity against the other range here (its share of the pot if the board is run out with no more betting). EV: the hand\'s EV from here (theta counts chips already put in since the start of the spot as spent). EQR = EV as a share of the pot / (EQ x pot): 100% realises exactly its equity, more overrealises, less underrealises.';
+  const EQR_HELP = 'EQ: equity against the other range here (its share of the pot if the board is run out with no more betting). EV: the hand\'s EV from here (theta counts chips already put in since the start of the spot as spent). EQR = EV as a share of the pot / (EQ x P), P the pot as GTO Wizard counts it: the pot when the street began plus the player\'s chips on this street plus his chips on it when he last decided (facing a bet: his chips twice, so the bet still to call is left out); with no bet outstanding P is the whole pot. 100% realises exactly its equity, more overrealises, less underrealises.';
+  /** Whether this node has EQR at all (a decision with some EQR); else every EQR column, value and
+   *  line is left out (e.g. ICM without a chip EV), not shown as "–". */
+  function nodeHasEqr() {
+    if (node?.type !== 'decision') return false;
+    if (['oop', 'ip'].some((p) => node.players?.[p]?.values?.eqr != null)) return true;
+    if (Object.values(node.grid || {}).some((g) => g?.eqr != null)) return true;
+    return (node.hands || []).some((x) => x.eqr != null);
+  }
   /** The other player's numbers for a class, and the EQR note, for the hand panel. */
   function eqrExtras() {
     if (node?.type !== 'decision') return {};
     const opp = node.player === 'OOP' ? 'ip' : 'oop';
     const unit = unitOf();
     return {
-      eqrNote: node.eqr_note || '',
+      eqrNote: nodeHasEqr() ? node.eqr_note || '' : '',
       detailExtra: (k) => {
         const v = node.players?.[opp]?.class_values?.[CLASS_NAMES[k]];
         if (!v) return h('div', { class: 'hd-eq opp small' }, `${opp.toUpperCase()}: not in range`);
@@ -533,7 +541,7 @@ export function postflopPage() {
             h('span', { class: 'num' }, `EV ${fmt.signed(v.ev, 2)} ${unit}`),
             v.chip_ev !== undefined ? h('span', { class: 'num' }, `chip EV ${fmt.signed(v.chip_ev, 2)} bb`) : null,
             h('span', { class: 'num' }, `EQ ${fmt.pct1(v.eq)}`),
-            h('span', { class: 'num' }, `EQR ${v.eqr != null ? fmt.pct(v.eqr) : '–'}`)].filter(Boolean).flatMap((x, i) => (i ? [' · ', x] : [x])));
+            nodeHasEqr() ? h('span', { class: 'num' }, `EQR ${v.eqr != null ? fmt.pct(v.eqr) : '–'}`) : null].filter(Boolean).flatMap((x, i) => (i ? [' · ', x] : [x])));
       },
     };
   }
@@ -676,7 +684,9 @@ export function postflopPage() {
       return t;
     };
     const icm = node.ev_units === 'payout';
-    const head = h('tr', { title: EQR_HELP }, th('hand', 'Hand', ''), th('w', 'Weight'), th('eq', 'EQ'), th('ev', icm ? 'EV $' : 'EV'), icm ? th('chip', 'Chip EV') : null, th('eqr', 'EQR'), deco.map((a) => th(`a${a.index}`, h('span', null, h('span', { class: 'sw', style: { background: a.color } }), shortLabel(a.label)))));
+    const withEqr = nodeHasEqr();
+    if (!withEqr && sortKey === 'eqr') sortKey = 'ev';
+    const head = h('tr', { title: EQR_HELP }, th('hand', 'Hand', ''), th('w', 'Weight'), th('eq', 'EQ'), th('ev', icm ? 'EV $' : 'EV'), icm ? th('chip', 'Chip EV') : null, withEqr ? th('eqr', 'EQR') : null, deco.map((a) => th(`a${a.index}`, h('span', null, h('span', { class: 'sw', style: { background: a.color } }), shortLabel(a.label)))));
     const shown = rows.slice(0, 300);
     const body = shown.map((x) => h('tr', null,
       h('td', null, cardsText(canonCombo(x.hand))),
@@ -684,7 +694,7 @@ export function postflopPage() {
       h('td', { class: 'num' }, fmt.pct1(x.equity)),
       h('td', { class: 'num' }, fmt.num(x.ev, 2)),
       icm ? h('td', { class: 'num' }, fmt.num(x.chip_ev, 2)) : null,
-      h('td', { class: 'num', title: x.eqr == null ? (node.eqr_note || 'EQR is not defined where EQ is 0') : null }, x.eqr == null ? '–' : fmt.pct(x.eqr)),
+      withEqr ? h('td', { class: 'num', title: x.eqr == null ? (node.eqr_note || 'EQR is not defined where EQ is 0') : null }, x.eqr == null ? '–' : fmt.pct(x.eqr)) : null,
       deco.map((a) => h('td', { class: 'num' }, fmt.pct(x.strategy?.[a.index])))));
     return h('div', { class: 'sec' },
       h('div', { class: 'sec-t' }, sel == null ? `${study.filter ? study.filter.label : 'Every combo'} (${rows.length})` : `${CLASS_NAMES[sel]} combos`,
@@ -735,7 +745,7 @@ export function postflopPage() {
     const eq = v.eq ?? p.equity;
     const unit = unitOf();
     const chip = v.chip_ev !== undefined ? ` (chip EV ${fmt.num(v.chip_ev, 2)} bb)` : '';
-    const eqr = node.type === 'decision' ? ` · EQR ${v.eqr != null ? fmt.pct(v.eqr) : '–'}` : '';
+    const eqr = nodeHasEqr() ? ` · EQR ${v.eqr != null ? fmt.pct(v.eqr) : '–'}` : '';
     return `EV ${fmt.num(ev, 2)} ${unit}${chip} · EQ ${fmt.pct1(eq)}${eqr}`;
   }
 

@@ -50,10 +50,17 @@ Every fixture's `meta.theta` states the structure in theta's terms (`ante`, `ant
   GTOW uses another P** (measured on 8 flop / turn / river nodes, exact to 0.001bb, hands and range totals alike):
   P = the street's starting pot + the player's own chips on this street, + those chips once more for the player
   facing the bet. Ks7d2c river, BB bets 1.7 into 8.5, BTN raises to 10.6 (pot 20.8): BB (to act) P = 8.5 + 2 x 1.7 =
-  11.9, BTN P = 8.5 + 10.6 = 19.1; after BTN bets 4.3 into 8.5 (pot 12.8): BB P = 8.5, BTN P = 12.8. theta's EQR
-  divides by the whole pot (USAGE.md section 9), so there the numbers differ (BB facing the 4.3 bet: GTOW 71%,
-  theta 47%) although EV and EQ agree. `scripts/compare_gtow.js` compares EQR in GTOW's definition and prints
-  theta's own beside it. Whether theta should switch is Kevin's call (README of the results).
+  11.9, BTN P = 8.5 + 10.6 = 19.1; after BTN bets 4.3 into 8.5 (pot 12.8): BB P = 8.5, BTN P = 12.8. **theta uses
+  the same P since 2026-12-17** (Kevin's decision; `theta_postflop::eqr::eqr_pot`, `postflop_node`'s `eqr_pot`;
+  before, it divided by the whole pot: BB facing the 4.3 bet read 47% instead of GTOW's 71%).
+  `scripts/compare_gtow.js` compares theta's own EQR with GTOW's, no conversion, and its EQR check fails if the two
+  P differ (`results/eqr_gtow_pot_2026-12-17/`). GTOW sends `hand_eqr` 0 for a combo with EQ 0; theta sends `null`.
+  **General form** (found 2026-12-17 on all 148 turn / river nodes, range totals): P = the street's starting pot +
+  the player's chips on the street + his chips on the street when he last decided (now, for the player to act). It
+  is the rule above wherever the bettor bet first; after a re-raise the re-raiser's chips from before it count once
+  more (Ks7d2c river R1.7-R10.6-R36.5: BB P = 8.5 + 36.5 + 1.7 = 46.7, not 45.0).
+  **The `classes` EQR in these files is not GTOW's**: `poker-coach/tools/gtow_ref.js` computed it as EV / (EQ x the
+  whole pot). Rebuild GTOW's from the class's `ev` and `eq` with P (compare_gtow.js does).
 - **Preflop: GTOW reports no EQ and no EQR.** `hand_eqs` / `hand_eqrs` / `total_eq` / `total_eqr` are all 0 at every
   preflop node (8-max custom and library, heads-up library, the BB facing an all-in), and the UI's Table tab shows
   "Equity -" and "EQR -"; the Ranges view offers only EV and Range. So theta's preflop EQR (EV against folding as a
@@ -110,7 +117,7 @@ Postflop library, 40bb BTN vs BB SRP (pot 6.1, 37.7 behind):
 
 | GTOW feature | theta | Can theta express it? |
 |---|---|---|
-| EQR's pot when a bet is outstanding (above) | whole pot | A definition difference, not a tree one: the tool converts |
+| EQR's pot when a bet is outstanding (above) | the same P since 2026-12-17 | Yes (no conversion; the tool checks it) |
 | Ante 0.125bb in a stack of X.125 | `ante` in chips | Yes, in chips (1bb = 1000); in bb the 0.125 is rounded to 0.13 |
 | BB ante from the stack | `ante_type: bb_blind_first` / `bb_ante_first` | Yes; GTOW's order for a short BB unverified |
 | Ante on top (Octopi) | not in `nash` / `postflop_solve` | Add it to the stacks by hand; no switch (gap) |

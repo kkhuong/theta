@@ -73,6 +73,10 @@
           "path": "r:0",
           "line": [],
           "ev_units": "chips",
+          "eqr_pot": {
+            "oop": 10.0,
+            "ip": 10.0
+          },
           "type": "decision",
           "player": "OOP",
           "board": "9h8h4c",
@@ -284,7 +288,7 @@
         "  Check                  13.9%   EV 7.514",
         "  Bet 5 (50%)            86.1%   EV 8.978",
         "OOP 31.0 combos, EV 8.896, equity 0.677   IP 42.0 combos, EV 1.104, equity 0.323",
-        "EQR (EV as a share of the pot / (equity x pot)): OOP 131.3%   IP 34.2%"
+        "EQR (EV as a share of the pot / (equity x P)): OOP 131.3% (P 10)   IP 34.2% (P 10)"
       ]
     },
     {

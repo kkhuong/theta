@@ -146,7 +146,9 @@ Operations: `icm`, `bubble_factors`, `bubble_export` (CSV/JSON of the bubble gri
   so that is the expected final stack minus the stack behind. So EQR needs chip EV and a decision whose first
   action is a fold; under ICM / FGS / satellites `eqr` is `null` (the EVs are prize money). Monte Carlo trees: the
   preflop decisions by class; not for hands opened in the viewer. The postflop definitions:
-  "EV, EQ and EQR" in section 9.
+  "EV, EQ and EQR" in section 9. **GTO Wizard has no preflop EQ or EQR** (its API sends 0, its UI shows "-"):
+  preflop EQR is theta's own extension and keeps the whole pot as $P$. The API returns it; the app hides it unless
+  Settings > Advanced > "Show EQR before the flop" is on (off by default; preflop EV and EQ are always shown).
 
 Worked JSON examples: [agents.md](agents.md), section 7.
 
@@ -384,22 +386,39 @@ chance node lists the `cards`. EVs are Pio's: chips won from the pot minus chips
   puts in from the root of the spot. A player who has put $I$ in since the root therefore has
   EV $=$ (its share of the current pot) $- I$; GTO Wizard's EV is that share. At the root, and for a player who has
   put nothing in since, the two are the same.
-- **EQR:** $\mathrm{EQR} = \dfrac{\mathrm{EV} + I}{\mathrm{EQ} \times \mathrm{pot}}$, `pot` being the whole pot at the
-  node (`pot` in the reply). Blank (`null`) where EQ is 0 or the hand cannot reach the node. Worked example: pot 10,
-  a hand with 40% EQ has a fair share of 4; if its pot-share EV is 3.2, EQR $= 3.2 / 4 = 80\%$. After that player
-  bets 5 into 10 the node's pot is 15 and theta's EV is the pot share minus 5; EQR adds the 5 back.
+- **EQR:** $\mathrm{EQR} = \dfrac{\mathrm{EV} + I}{\mathrm{EQ} \times P}$ with $P$ **GTO Wizard's pot** (Kevin's
+  decision 2026-12-17; measured exactly on GTOW's library, `fixtures/gtow/README.md`): the pot when the street began,
+  plus the player's own chips on this street, plus those chips once more for the player **facing a bet**
+  (`eqr_pot` in the reply, per player; `theta_postflop::eqr::eqr_pot`). With no bet outstanding (a street's first
+  decision, after a check) $P$ is the whole pot (`pot`). Facing a bet, $P$ leaves out the bet still to call; the
+  bettor's $P$ leaves out the other player's chips on the street. In general $P$ = the street's starting pot + the
+  player's chips on the street + his chips on the street when he last decided (now, for the player to act): after a
+  re-raise the re-raiser's chips from before it count once more (BB bets 1.7, BTN raises to 10.6, BB re-raises to
+  36.5: BB's $P = 8.5 + 36.5 + 1.7 = 46.7$, BTN's $8.5 + 2 \times 10.6 = 29.7$). GTO Wizard's range totals follow
+  this on all 148 turn and river nodes of `fixtures/gtow` (`results/eqr_gtow_pot_2026-12-17/`). Blank (`null`) where EQ is 0 or the hand cannot
+  reach the node. Worked examples: pot 10 with no bet outstanding, a hand with 40% EQ has a fair share of 4; if its
+  pot-share EV is 3.2, EQR $= 3.2 / 4 = 80\%$. **Facing a bet:** Ks7d2c river, pot 8.5, BTN bets 4.3 (pot 12.8).
+  The BB facing it has $P = 8.5$ (none of his own chips in on the river yet): his range's EV 2.15, EQ 35.4%, so
+  EQR $= 2.15 / (0.354 \times 8.5) = 71\%$ (GTO Wizard's number; over the whole pot of 12.8 it read 47% before
+  2026-12-17). The BTN's $P = 8.5 + 4.3 = 12.8$. If instead the BB bets 1.7 and the BTN raises to 10.6 (pot 20.8):
+  the BB facing the raise has $P = 8.5 + 2 \times 1.7 = 11.9$, the BTN $P = 8.5 + 10.6 = 19.1$. After a player bets,
+  theta's EV is the pot share minus the bet (the bet counts as spent); EQR adds it back.
 - **Ranges and classes:** EV, EQ and EQR averaged over the hands with weights reach x matchups (the opponent's
-  reach that shares no card with the hand); the range's EQR is its pot-share EV over (its EQ x pot), so bluffs that
+  reach that shares no card with the hand); the range's EQR is its pot-share EV over (its EQ x P), so bluffs that
   win the pot with no equity raise it. At the root the range EV is the game value.
 - **Under ICM / bounties** (`ev_units: "payout"`): EV is in payout units, which have no pot share, so EQR comes from
   the chip EV of the same strategies; the reply gives that chip EV beside it (`chip_ev`, in chips) and says so in
-  `eqr_note`. EQR is defined at decisions only (a chance node has no pot of its own in the reply).
+  `eqr_note`. Without a chip EV EQR does not exist (`null`). EQR is defined at decisions only (a chance node has no
+  pot of its own in the reply).
+- **Where the app shows EQR:** only where it exists. A node, grid or table where EQR is not defined at all (ICM
+  without a chip EV; preflop by default, below) has no EQR column, value or legend; inside a node that has EQR, a
+  hand with EQ 0 shows "–" (GTO Wizard sends 0 there). The API keeps returning `null` where EQR is undefined.
 
 The fields (all added 2026-12-16; nothing else changed): each player's `values` (`ev`, `eq`, `eqr`, under a payout
 model `chip_ev`) at every node; at a decision each `grid` cell's `eqr` (and `chip_ev`); with `hands: true` each hand's
 `eqr` (and `chip_ev`), each player's `hand_eqr` (1326, Pio's order, `null` where not defined; `hand_chip_ev` under a
-payout model) and `class_values` (per hand class of both players: `combos`, `ev`, `eq`, `eqr`). The text reply adds an
-EQR line. The older `ev` / `equity` beside them are unchanged: the range-level ones are weighted by reach² x matchups
+payout model) and `class_values` (per hand class of both players: `combos`, `ev`, `eq`, `eqr`). At a decision
+`eqr_pot` (`oop`, `ip`: each player's $P$, added 2026-12-17). The text reply adds an EQR line with each $P$. The older `ev` / `equity` beside them are unchanged: the range-level ones are weighted by reach² x matchups
 at nodes after the root (`values` uses reach x matchups) and the grid cells' by reach alone. `postflop_report` rows add
 `oop.eqr` / `ip.eqr` (at the root).
 
@@ -775,7 +794,11 @@ same source as a range (`{"gtow": {...}}`, section 9):
 strategy, EV, EQ and EQR (8-max MTT ChipEV preflop 20 / 40bb, heads-up push/fold, six 40bb BTN vs BB flops with their
 turn and river subtrees; README there: definitions, ante mapping, GTOW's trees). `node scripts/compare_gtow.js
 <fixture>... --theta <bin>` first diffs theta's tree against GTOW's on every saved node, then compares strategies, EV,
-EQ and EQR (in GTOW's definition); results in `results/gtow_reference_2026-12-17/`.
+EQ and EQR (theta's own EQR, which is GTOW's since 2026-12-17: no conversion); its EQR check exits 1 when theta's $P$
+differs from GTOW's or GTOW's EQR is not its EV / (EQ x $P$). `--turn` / `--flop` also solve the turn / flop root
+from GTOW's ranges (`--flop --light --lighter --cap 3` keeps a flop tree near 3 GB: GTOW's c-bet size and all-in on the
+flop, one size and all-in raises below, with `--memory-mb 3500`; `--estimate` prints the tree's memory and stops;
+`--reuse` reads the .cfr files of an earlier run in `--out` again; `--no-river` skips the rivers). Results in `results/gtow_reference_2026-12-17/` and `results/eqr_gtow_pot_2026-12-17/`.
 
 ## 12. Saved hands, exports and analysis
 

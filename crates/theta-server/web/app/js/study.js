@@ -140,7 +140,7 @@ export function createStudy({ onFilter } = {}) {
           row(`Nutted (≥ ${Math.round((adv.nut_equity ?? 0.9) * 100)}% equity)`, 'nut_share', 'Share of each range with nut-like equity (nut advantage)'),
           row(`Strong (≥ ${Math.round((thresholds[0] ?? 0.75) * 100)}%)`, 'strong_share', 'Share of each range in the strongest bucket'),
           valuesRow('EV', 'ev', 'Each range\'s EV from this node (postflop_node; theta counts chips put in since the start of the spot as spent)'),
-          valuesRow('EQR', 'eqr', 'Equity realisation: EV as a share of the pot / (EQ x pot); 100% realises exactly the equity. Decisions only.'))),
+          valuesRow('EQR', 'eqr', 'Equity realisation: EV as a share of the pot / (EQ x P), P the pot as GTO Wizard counts it (the street\'s starting pot plus your chips on it plus your chips when you last decided; facing a bet, your chips twice, so the bet still to call is left out); 100% realises exactly the equity. Decisions only.'))),
       h('p', { class: 'small faint' }, 'Equity: against the other range at this node, by showdown (no further betting). Shares are of the combos that reach the node.'));
   }
 

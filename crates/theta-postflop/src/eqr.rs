@@ -8,24 +8,48 @@
 //!   `invested` in since the root, that is the hand's share of the current pot minus `invested`, so
 //!   the **pot-share EV** (GTO Wizard's EV: the money already in the pot is nobody's) is
 //!   `ev + invested`. At the root, and for a player who has put nothing in since, the two agree.
-//! - **EQR**: equity realisation, the pot-share EV over the hand's fair share of the current pot:
+//! - **EQR**: equity realisation, the pot-share EV over the hand's fair share of the pot P:
 //!
-//!   EQR = (ev + invested) / (EQ x pot),
+//!   EQR = (ev + invested) / (EQ x P).
 //!
-//!   `pot` being the whole pot at the node (root pot plus both players' chips since). Not defined
-//!   (`None`) where EQ is 0, or the hand cannot reach the node. Worked example: a pot of 10, a hand
-//!   with 40% EQ (a fair share of 4) whose pot-share EV is 3.2 realises 3.2 / 4 = 80%.
+//!   P is GTO Wizard's pot (Kevin's decision 2026-12-17, measured exactly on GTOW's library
+//!   solutions, `fixtures/gtow/README.md`): the pot at the start of the street plus the player's own
+//!   chips on this street, plus those chips once more for the player facing a bet ([`eqr_pot`]).
+//!   Where nobody faces a bet (every street's first decision, after a check) P is the whole pot.
+//!   Facing a bet, P leaves out the bet the player has not called yet; the bettor's P leaves out the
+//!   opponent's chips on the street. In general P = the street's starting pot + the player's chips
+//!   on the street + his chips on the street when he last decided (now, for the player to act): a
+//!   bettor who re-raised counts his chips from before the re-raise once more (BB bets 1.7, BTN
+//!   raises to 10.6, BB re-raises to 36.5: BB's P = 8.5 + 36.5 + 1.7 = 46.7), which GTO Wizard's
+//!   range totals show on all 148 turn and river nodes of the fixtures. Not defined (`None`) where
+//!   EQ is 0, or the hand cannot reach the node.
+//!
+//!   Worked examples. A pot of 10 with no bet outstanding: a hand with 40% EQ (a fair share of 4)
+//!   whose pot-share EV is 3.2 realises 3.2 / 4 = 80%. Ks7d2c river, pot 8.5, BTN bets 4.3 (pot
+//!   12.8): the BB facing the bet has P = 8.5 (nothing of his own in on the river), the BTN P =
+//!   8.5 + 4.3 = 12.8; the BB's range (EV 2.15, EQ 35.4%) realises 2.15 / (0.354 x 8.5) = 71%
+//!   (it was 47% over the whole pot). BB bets 1.7 into 8.5 and BTN raises to 10.6 (pot 20.8): the
+//!   BB, facing the raise, has P = 8.5 + 2 x 1.7 = 11.9; the BTN P = 8.5 + 10.6 = 19.1.
 //!
 //! Range (or hand class) values are averages over the hands weighted by reach x matchups (the
 //! opponent's reach that does not share a card with the hand), the weight of the hand in the
 //! game's pairs of hands at the node. The range's EQR is the range's pot-share EV over (its EQ x
-//! pot): the hands' EQRs averaged with weights reach x matchups x EQ, plus what hands with no
+//! P): the hands' EQRs averaged with weights reach x matchups x EQ, plus what hands with no
 //! equity win (bluffs that take the pot), so it is not the plain average of the hands' EQRs.
 //!
 //! Under a tournament model (ICM, bounties) EV is in payout units and EQR comes from the chip EV of
 //! the same strategies (`eqr_ev`); without a chip EV it is not defined.
 
-/// The EQR of one hand: `(ev + invested) / (eq * pot)`, or `None` where EQ is 0 (or not a number)
+/// GTO Wizard's EQR pot P of one player at a decision: `street_pot` (every chip in the middle when
+/// the street began) + `chips` (the player's chips put in on this street so far) + `chips_when_last
+/// _decided` (his chips on this street at his latest decision on it: at this node if he is to act,
+/// 0 if he has not acted on the street). For the player facing a bet that is his chips once more;
+/// for the bettor, his chips before his bet or raise; where nobody faces a bet it gives the whole pot.
+pub fn eqr_pot(street_pot: f64, chips: f64, chips_when_last_decided: f64) -> f64 {
+    street_pot + chips + chips_when_last_decided
+}
+
+/// The EQR of one hand: `(ev + invested) / (eq * pot)` with `pot` = P ([`eqr_pot`]), or `None` where EQ is 0 (or not a number)
 /// or EV is not a number.
 pub fn eqr(ev: f64, invested: f64, eq: f64, pot: f64) -> Option<f64> {
     if !(ev.is_finite() && eq.is_finite() && pot.is_finite()) || eq <= 0.0 || pot <= 0.0 {
@@ -110,6 +134,28 @@ mod tests {
         assert!((eqr(4.0 - 5.0, 5.0, 0.4, 10.0).unwrap() - 1.0).abs() < 1e-12);
         assert_eq!(eqr(1.0, 0.0, 0.0, 10.0), None);
         assert_eq!(eqr(f64::NAN, 0.0, 0.5, 10.0), None);
+    }
+
+    #[test]
+    fn gtow_pot_facing_a_bet() {
+        // Ks7d2c river, pot 8.5: BTN bets 4.3 after BB checked, BB to act (facing it: his chips now).
+        assert!((eqr_pot(8.5, 0.0, 0.0) - 8.5).abs() < 1e-12);
+        // BTN decided with 0 in (after the check), then bet 4.3.
+        assert!((eqr_pot(8.5, 4.3, 0.0) - 12.8).abs() < 1e-12);
+        // BB bets 1.7, BTN raises to 10.6: BB to act faces the raise with 1.7 in.
+        assert!((eqr_pot(8.5, 1.7, 1.7) - 11.9).abs() < 1e-12);
+        assert!((eqr_pot(8.5, 10.6, 0.0) - 19.1).abs() < 1e-12);
+        // BB re-raises to 36.5 (he decided with 1.7 in), BTN to act with 10.6 in.
+        assert!((eqr_pot(8.5, 36.5, 1.7) - 46.7).abs() < 1e-12);
+        assert!((eqr_pot(8.5, 10.6, 10.6) - 29.7).abs() < 1e-12);
+        // Nobody faces a bet: the whole pot.
+        assert_eq!(eqr_pot(8.5, 0.0, 0.0), 8.5);
+        // BB's range facing 4.3: EV 2.15 (pot share), EQ 35.4%: GTO Wizard's 71% (the whole pot
+        // of 12.8 gave 47%).
+        let r = eqr(2.15, 0.0, 0.354, eqr_pot(8.5, 0.0, 0.0)).unwrap();
+        assert!((r - 0.7145).abs() < 1e-3, "{r}");
+        let whole = eqr(2.15, 0.0, 0.354, 12.8).unwrap();
+        assert!((whole - 0.4745).abs() < 1e-3, "{whole}");
     }
 
     #[test]

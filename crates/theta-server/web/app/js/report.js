@@ -224,12 +224,14 @@ export function openReport({ spot, onPick }) {
     };
     const sorted = sortKey ? [...rows].sort((a, b) => (sortKey === 'flop' ? sortDir * String(a.flop).localeCompare(String(b.flop)) : sortDir * (val(a) - val(b)))) : rows;
     const th = (key, label, cls = 'num') => { const t = h('th', { class: `${cls} sortable`, 'aria-sort': sortKey === key ? (sortDir < 0 ? 'descending' : 'ascending') : null, tabindex: 0 }, label); t.addEventListener('click', () => { if (sortKey === key) sortDir = -sortDir; else { sortKey = key; sortDir = -1; } drawResults(last); }); return t; };
+    // EQR columns only where some flop has one (none under ICM without a chip EV).
+    const withEqr = rows.some((x) => x.oop?.eqr != null || x.ip?.eqr != null);
     const flopTable = h('table', { class: 'tbl rp-tbl' },
-      h('thead', null, h('tr', null, th('flop', 'Flop', ''), h('th', null, 'Texture'), th('w', 'Weight'), th('eq', 'OOP eq'), th('eqr', h('span', { title: 'OOP\'s equity realisation at the root: EV / (EQ x pot)' }, 'OOP EQR')), th('ieqr', h('span', { title: 'IP\'s equity realisation at the root: EV / (EQ x pot)' }, 'IP EQR')), h('th', null, 'OOP'), dOop.map((a) => th(`o:${a.key}`, h('span', { class: 'sw', style: { background: a.color }, title: a.label }))), h('th', null, 'IP after check'), dIp.map((a) => th(`i:${a.key}`, h('span', { class: 'sw', style: { background: a.color }, title: a.label }))))),
+      h('thead', null, h('tr', null, th('flop', 'Flop', ''), h('th', null, 'Texture'), th('w', 'Weight'), th('eq', 'OOP eq'), withEqr ? [th('eqr', h('span', { title: 'OOP\'s equity realisation at the root: EV / (EQ x pot) (no bet outstanding: the whole pot)' }, 'OOP EQR')), th('ieqr', h('span', { title: 'IP\'s equity realisation at the root: EV / (EQ x pot) (no bet outstanding: the whole pot)' }, 'IP EQR'))] : null, h('th', null, 'OOP'), dOop.map((a) => th(`o:${a.key}`, h('span', { class: 'sw', style: { background: a.color }, title: a.label }))), h('th', null, 'IP after check'), dIp.map((a) => th(`i:${a.key}`, h('span', { class: 'sw', style: { background: a.color }, title: a.label }))))),
       h('tbody', null, sorted.map((x) => {
         const tr = h('tr', { class: 'st-row', tabindex: 0, title: 'Put this flop on the board' },
           h('td', { class: 'mono' }, x.flop), h('td', { class: 'small muted' }, textureText(x.texture)), h('td', { class: 'num' }, fmt.num(x.weight, 0)), h('td', { class: 'num' }, fmt.pct1(x.oop.equity)),
-          h('td', { class: 'num' }, fmt.pct(x.oop.eqr)), h('td', { class: 'num' }, fmt.pct(x.ip.eqr)),
+          withEqr ? [h('td', { class: 'num' }, fmt.pct(x.oop.eqr)), h('td', { class: 'num' }, fmt.pct(x.ip.eqr))] : null,
           h('td', { class: 'rp-barcell' }, bar(x.oop.actions, dOop)), dOop.map((a) => h('td', { class: 'num' }, fmt.pct(freq(x.oop.actions, a.key)))),
           h('td', { class: 'rp-barcell' }, bar(x.ip.actions_after_check, dIp)), dIp.map((a) => h('td', { class: 'num' }, fmt.pct(freq(x.ip.actions_after_check, a.key)))));
         tr.addEventListener('click', () => { onPick?.(x.flop); close(); });

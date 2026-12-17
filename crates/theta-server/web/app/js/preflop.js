@@ -29,6 +29,7 @@ import { handMenuItems, nodeMenuItems as toolItems, handToolKey } from './handto
 import { nodeMenuItems, nodeKey, COMMANDS } from './nodecmds.js';
 import { createTree } from './pftree.js';
 import { boardPicker, loadBoard, combosMap, comboTable } from './boardview.js';
+import { settings } from './settings.js';
 
 const secs = (s) => (!Number.isFinite(s) ? '–' : s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`);
 const actionKind = (x) => (x.series === 'allin' ? 'allin' : x.series.startsWith('bet') ? 'raise' : x.series);
@@ -507,8 +508,9 @@ export function preflopPage() {
       let ev = null;
       if (aev.some((x) => x != null)) { ev = 0; acts.forEach((a, i) => { ev += s[i] * (aev[i] ?? 0); }); }
       // EQ / EQR of the class (nash / load detail "eq", computed by the server; preflop decisions only).
+      // GTO Wizard has no preflop EQR: theta's own is shown only with Settings > Advanced > preflop EQR.
       const eq = bdata ? null : node.eq?.eq?.[k] ?? null;
-      const eqr = bdata ? null : node.eq?.eqr?.[k] ?? null;
+      const eqr = bdata || !preflopEqrShown() ? null : node.eq?.eqr?.[k] ?? null;
       return { w, s, aev, ev, aevBest, eq, eqr };
     });
     quizData = needsBoard(d) && !bdata ? null : { cells, deco, who: seats[node.player], unit };
@@ -517,7 +519,7 @@ export function preflopPage() {
     const first = acts[0]?.word?.toLowerCase() === 'fold' ? 'fold' : acts[0]?.label?.toLowerCase() || 'first';
     rv.setTitle(`${seats[node.player]} strategy${bdata ? ` on ${bdata.board}` : ''}`);
     rv.set({
-      actions: deco, cells, unit: `${unit} vs ${first}`, continuation: true, combos: bdata ? combosMap(bdata.combos) : null, eqrNote: node.eq?.note || '',
+      actions: deco, cells, unit: `${unit} vs ${first}`, continuation: true, combos: bdata ? combosMap(bdata.combos) : null, eqrNote: preflopEqrShown() ? node.eq?.note || '' : '',
       evModes: [
         { id: 'ev_fold', label: `EV vs ${first}`, value: (c) => (sel() != null ? c.aev?.[sel()] ?? null : c.ev) },
         { id: 'ev_best', label: 'EV vs best other', value: (c) => { if (!c.aevBest) return null; if (sel() != null) return c.aevBest[sel()]; let m = null; c.aevBest.forEach((x, i) => { if (x != null && (c.s[i] ?? 0) > 0 && (m == null || x > m)) m = x; }); return m; } },
@@ -1074,10 +1076,15 @@ export function preflopPage() {
   return { el, onKey, dispose: () => { offs.forEach((f) => f()); setStatus(); } };
 }
 
-/** The range's EQ and EQR at a preflop decision (detail "eq"; theta_preflop::eqr), for the node header. */
+/** theta's own preflop EQR is shown only with the advanced setting (GTO Wizard has no preflop EQ / EQR). */
+const preflopEqrShown = () => settings.get('preflopEqr') === true;
+
+/** The range's EQ (and, with the advanced setting, theta's EQR) at a preflop decision (detail "eq";
+ *  theta_preflop::eqr), for the node header. */
 function eqSummary(node) {
   const e = node?.eq;
   if (!e || e.range?.eq == null) return e?.note ? h('span', { class: 'faint', title: e.note }, 'EQ –') : null;
-  const tip = `EQ: all-in equity against the ${e.opponents?.length === 2 ? 'two other players\' ranges' : 'other player\'s range'} here. EQR = EV as a share of the pot / (EQ x pot), chip EV only.${e.note ? ` ${e.note}` : ''}`;
-  return h('span', { title: tip }, 'EQ ', h('b', null, fmt.pct1(e.range.eq)), e.range.eqr != null ? [' · EQR ', h('b', null, fmt.pct(e.range.eqr))] : ' · EQR –');
+  const showEqr = preflopEqrShown() && e.eqr != null;
+  const tip = `EQ: all-in equity against the ${e.opponents?.length === 2 ? 'two other players\' ranges' : 'other player\'s range'} here.${showEqr ? ' EQR (theta\'s own preflop extension; GTO Wizard has none) = EV as a share of the pot / (EQ x pot), chip EV only.' : ''}${e.note && showEqr ? ` ${e.note}` : ''}`;
+  return h('span', { title: tip }, 'EQ ', h('b', null, fmt.pct1(e.range.eq)), showEqr ? (e.range.eqr != null ? [' · EQR ', h('b', null, fmt.pct(e.range.eqr))] : ' · EQR –') : null);
 }

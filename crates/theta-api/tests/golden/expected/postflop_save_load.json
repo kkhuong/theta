@@ -73,6 +73,10 @@
           "path": "r:0",
           "line": [],
           "ev_units": "chips",
+          "eqr_pot": {
+            "oop": 100.0,
+            "ip": 100.0
+          },
           "type": "decision",
           "player": "OOP",
           "board": "Ks7s2h5h",
@@ -344,7 +348,7 @@
         "  Check                   0.3%   EV 83.202",
         "  Bet 50 (50%)           99.7%   EV 82.480",
         "OOP 64.0 combos, EV 82.912, equity 0.759   IP 137.0 combos, EV 17.088, equity 0.241",
-        "EQR (EV as a share of the pot / (equity x pot)): OOP 109.2%   IP 70.9%"
+        "EQR (EV as a share of the pot / (equity x P)): OOP 109.2% (P 100)   IP 70.9% (P 100)"
       ]
     },
     {
@@ -411,6 +415,10 @@
           "path": "r:0",
           "line": [],
           "ev_units": "chips",
+          "eqr_pot": {
+            "oop": 100.0,
+            "ip": 100.0
+          },
           "type": "decision",
           "player": "OOP",
           "board": "Ks7s2h5h",
@@ -682,7 +690,7 @@
         "  Check                   0.3%   EV 83.202",
         "  Bet 50 (50%)           99.7%   EV 82.480",
         "OOP 64.0 combos, EV 82.912, equity 0.759   IP 137.0 combos, EV 17.088, equity 0.241",
-        "EQR (EV as a share of the pot / (equity x pot)): OOP 109.2%   IP 70.9%"
+        "EQR (EV as a share of the pot / (equity x P)): OOP 109.2% (P 100)   IP 70.9% (P 100)"
       ]
     },
     {
@@ -693,6 +701,10 @@
           "OOP Bet 50 (50%)"
         ],
         "ev_units": "chips",
+        "eqr_pot": {
+          "oop": 150.0,
+          "ip": 100.0
+        },
         "type": "decision",
         "player": "IP",
         "board": "Ks7s2h5h",
@@ -746,7 +758,7 @@
               10.3571058,
               -42.5927677
             ],
-            "eqr": 0.164207327
+            "eqr": 0.246310991
           },
           "AJs": {
             "combos": 4.0,
@@ -762,7 +774,7 @@
               12.0481406,
               11.6970669
             ],
-            "eqr": 0.28627842
+            "eqr": 0.429417629
           },
           "KJs": {
             "combos": 3.0,
@@ -778,7 +790,7 @@
               34.3552861,
               50.9378812
             ],
-            "eqr": 0.457400966
+            "eqr": 0.686101448
           },
           "AQo": {
             "combos": 12.0,
@@ -794,7 +806,7 @@
               -32.0307155,
               -56.9012322
             ],
-            "eqr": -0.0000656999801
+            "eqr": -0.0000985499701
           },
           "QQ": {
             "combos": 6.0,
@@ -810,7 +822,7 @@
               -25.7306106,
               -59.9272002
             ],
-            "eqr": -0.000101138316
+            "eqr": -0.000151707474
           },
           "QJs": {
             "combos": 4.0,
@@ -826,7 +838,7 @@
               6.53136112,
               -42.920766
             ],
-            "eqr": 0.18699493
+            "eqr": 0.280492394
           },
           "AJo": {
             "combos": 12.0,
@@ -842,7 +854,7 @@
               -26.4112841,
               -42.4533354
             ],
-            "eqr": -0.00011034182
+            "eqr": -0.000165512729
           },
           "KJo": {
             "combos": 9.0,
@@ -858,7 +870,7 @@
               23.365284,
               10.9950088
             ],
-            "eqr": 0.33599454
+            "eqr": 0.50399181
           },
           "QJo": {
             "combos": 12.0,
@@ -874,7 +886,7 @@
               -34.1957803,
               -57.139153
             ],
-            "eqr": -0.000267434701
+            "eqr": -0.000401152052
           },
           "JJ": {
             "combos": 6.0,
@@ -890,7 +902,7 @@
               -9.39313214,
               -29.142725
             ],
-            "eqr": -0.000129819535
+            "eqr": -0.000194729302
           },
           "JTs": {
             "combos": 4.0,
@@ -906,7 +918,7 @@
               16.1522951,
               -29.0091731
             ],
-            "eqr": 0.410623076
+            "eqr": 0.615934615
           },
           "JTo": {
             "combos": 12.0,
@@ -922,7 +934,7 @@
               -26.0740813,
               -42.0122196
             ],
-            "eqr": -0.000123373532
+            "eqr": -0.000185060297
           },
           "TT": {
             "combos": 6.0,
@@ -938,7 +950,7 @@
               0.589714856,
               -29.1456579
             ],
-            "eqr": 0.00196211983
+            "eqr": 0.00294317974
           },
           "99": {
             "combos": 6.0,
@@ -954,7 +966,7 @@
               0.706768922,
               -29.1479936
             ],
-            "eqr": 0.00231284259
+            "eqr": 0.00346926388
           },
           "98s": {
             "combos": 4.0,
@@ -970,7 +982,7 @@
               30.4597744,
               -17.8425616
             ],
-            "eqr": 0.516359515
+            "eqr": 0.774539272
           },
           "88": {
             "combos": 6.0,
@@ -986,7 +998,7 @@
               0.706768922,
               -29.1479936
             ],
-            "eqr": 0.00231284259
+            "eqr": 0.00346926388
           },
           "77": {
             "combos": 3.0,
@@ -1002,7 +1014,7 @@
               204.33265,
               201.626092
             ],
-            "eqr": 1.46891783
+            "eqr": 2.20337675
           },
           "66": {
             "combos": 6.0,
@@ -1018,7 +1030,7 @@
               -10.7807962,
               -37.1402178
             ],
-            "eqr": -0.0000905382596
+            "eqr": -0.000135807389
           },
           "55": {
             "combos": 3.0,
@@ -1034,7 +1046,7 @@
               201.056523,
               197.953786
             ],
-            "eqr": 1.45440018
+            "eqr": 2.18160028
           },
           "44": {
             "combos": 6.0,
@@ -1050,7 +1062,7 @@
               -11.2694745,
               -37.2171964
             ],
-            "eqr": -0.0000614394356
+            "eqr": -0.0000921591534
           },
           "33": {
             "combos": 6.0,
@@ -1066,7 +1078,7 @@
               -11.2694745,
               -37.2171964
             ],
-            "eqr": -0.0000614394356
+            "eqr": -0.0000921591534
           },
           "22": {
             "combos": 3.0,
@@ -1082,7 +1094,7 @@
               182.68209,
               179.851297
             ],
-            "eqr": 1.38491315
+            "eqr": 2.07736972
           }
         },
         "players": {
@@ -1141,7 +1153,7 @@
             "values": {
               "ev": 17.0913286,
               "eq": 0.241091579,
-              "eqr": 0.472609582
+              "eqr": 0.708914373
             }
           }
         },
@@ -1175,7 +1187,7 @@
         "  Call 50                24.5%   EV 66.260",
         "  Raise 170 (60%)         0.0%   EV 119.112",
         "OOP 63.8 combos, EV 82.896, equity 0.759   IP 137.0 combos, EV 17.091, equity 0.241",
-        "EQR (EV as a share of the pot / (equity x pot)): OOP 116.8%   IP 47.3%"
+        "EQR (EV as a share of the pot / (equity x P)): OOP 116.8% (P 150)   IP 70.9% (P 100)"
       ]
     },
     {
@@ -1242,6 +1254,10 @@
           "path": "r:0",
           "line": [],
           "ev_units": "chips",
+          "eqr_pot": {
+            "oop": 100.0,
+            "ip": 100.0
+          },
           "type": "decision",
           "player": "OOP",
           "board": "Ks7s2h5h",
@@ -1513,7 +1529,7 @@
         "  Check                   0.3%   EV 83.204",
         "  Bet 50 (50%)           99.7%   EV 82.480",
         "OOP 64.0 combos, EV 82.912, equity 0.759   IP 137.0 combos, EV 17.088, equity 0.241",
-        "EQR (EV as a share of the pot / (equity x pot)): OOP 109.2%   IP 70.9%"
+        "EQR (EV as a share of the pot / (equity x P)): OOP 109.2% (P 100)   IP 70.9% (P 100)"
       ]
     },
     {
@@ -1577,6 +1593,10 @@
           "path": "r:0",
           "line": [],
           "ev_units": "chips",
+          "eqr_pot": {
+            "oop": 100.0,
+            "ip": 100.0
+          },
           "type": "decision",
           "player": "OOP",
           "board": "Ks7s2h5h",
@@ -1848,7 +1868,7 @@
         "  Check                   0.3%   EV 83.324",
         "  Bet 50 (50%)           99.7%   EV 82.479",
         "OOP 64.0 combos, EV 82.911, equity 0.759   IP 137.0 combos, EV 17.089, equity 0.241",
-        "EQR (EV as a share of the pot / (equity x pot)): OOP 109.2%   IP 70.9%"
+        "EQR (EV as a share of the pot / (equity x P)): OOP 109.2% (P 100)   IP 70.9% (P 100)"
       ]
     },
     {
@@ -1859,6 +1879,10 @@
           "OOP Check"
         ],
         "ev_units": "chips",
+        "eqr_pot": {
+          "oop": 100.0,
+          "ip": 100.0
+        },
         "type": "decision",
         "player": "IP",
         "board": "Ks7s2h5h",
@@ -2288,7 +2312,7 @@
         "  Check                  88.4%   EV 11.854",
         "  Bet 50 (50%)           11.6%   EV 46.114",
         "OOP 0.2 combos, EV 85.809, equity 0.850   IP 137.0 combos, EV 15.770, equity 0.175",
-        "EQR (EV as a share of the pot / (equity x pot)): OOP 102.0%   IP 90.3%"
+        "EQR (EV as a share of the pot / (equity x P)): OOP 102.0% (P 100)   IP 90.3% (P 100)"
       ]
     },
     {
@@ -2297,6 +2321,10 @@
         "path": "r:0",
         "line": [],
         "ev_units": "chips",
+        "eqr_pot": {
+          "oop": 100.0,
+          "ip": 100.0
+        },
         "type": "decision",
         "player": "OOP",
         "board": "Ks7s2h5h",
@@ -2586,7 +2614,7 @@
         "  Check                   0.3%   EV 83.324",
         "  Bet 50 (50%)           99.7%   EV 82.479",
         "OOP 64.0 combos, EV 82.911, equity 0.759   IP 137.0 combos, EV 17.089, equity 0.241",
-        "EQR (EV as a share of the pot / (equity x pot)): OOP 109.2%   IP 70.9%"
+        "EQR (EV as a share of the pot / (equity x P)): OOP 109.2% (P 100)   IP 70.9% (P 100)"
       ]
     },
     {
@@ -2640,6 +2668,10 @@
           "path": "r:0",
           "line": [],
           "ev_units": "chips",
+          "eqr_pot": {
+            "oop": 100.0,
+            "ip": 100.0
+          },
           "type": "decision",
           "player": "OOP",
           "board": "Ks7s2h5h",
@@ -2911,7 +2943,7 @@
         "  Check                   0.3%   EV 83.202",
         "  Bet 50 (50%)           99.7%   EV 82.480",
         "OOP 64.0 combos, EV 82.912, equity 0.759   IP 137.0 combos, EV 17.088, equity 0.241",
-        "EQR (EV as a share of the pot / (equity x pot)): OOP 109.2%   IP 70.9%"
+        "EQR (EV as a share of the pot / (equity x P)): OOP 109.2% (P 100)   IP 70.9% (P 100)"
       ]
     },
     {

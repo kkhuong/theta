@@ -73,6 +73,10 @@
           "path": "r:0",
           "line": [],
           "ev_units": "chips",
+          "eqr_pot": {
+            "oop": 20.0,
+            "ip": 20.0
+          },
           "type": "decision",
           "player": "OOP",
           "board": "Ks9d5c2h2d",
@@ -854,7 +858,7 @@
         "  Bet 10 (50%)           25.0%   EV 13.150",
         "  Bet 20 (100%)           6.4%   EV 13.319",
         "OOP 235.0 combos, EV 10.118, equity 0.528   IP 227.0 combos, EV 9.882, equity 0.472",
-        "EQR (EV as a share of the pot / (equity x pot)): OOP 95.9%   IP 104.6%"
+        "EQR (EV as a share of the pot / (equity x P)): OOP 95.9% (P 20)   IP 104.6% (P 20)"
       ]
     },
     {
@@ -994,6 +998,10 @@
             "OOP Check"
           ],
           "ev_units": "chips",
+          "eqr_pot": {
+            "oop": 20.0,
+            "ip": 20.0
+          },
           "type": "decision",
           "player": "IP",
           "board": "Ks9d5c2h2d",
@@ -1742,7 +1750,7 @@
         "  Bet 10 (50%)           16.7%   EV 14.402",
         "  Bet 20 (100%)          30.0%   EV 14.247",
         "OOP 161.1 combos, EV 8.399, equity 0.480   IP 227.0 combos, EV 11.244, equity 0.515",
-        "EQR (EV as a share of the pot / (equity x pot)): OOP 90.2%   IP 109.3%"
+        "EQR (EV as a share of the pot / (equity x P)): OOP 90.2% (P 20)   IP 109.3% (P 20)"
       ]
     },
     {
@@ -1878,6 +1886,10 @@
           "OOP Check"
         ],
         "ev_units": "chips",
+        "eqr_pot": {
+          "oop": 20.0,
+          "ip": 20.0
+        },
         "type": "decision",
         "player": "IP",
         "board": "Ks9d5c2h2d",
@@ -2645,7 +2657,7 @@
         "  Bet 10 (50%)           16.7%   EV 14.362",
         "  Bet 20 (100%)          30.0%   EV 14.231",
         "OOP 161.1 combos, EV 8.411, equity 0.480   IP 227.0 combos, EV 11.233, equity 0.515",
-        "EQR (EV as a share of the pot / (equity x pot)): OOP 90.3%   IP 109.2%"
+        "EQR (EV as a share of the pot / (equity x P)): OOP 90.3% (P 20)   IP 109.2% (P 20)"
       ]
     },
     {
@@ -2781,6 +2793,10 @@
           "path": "r:0",
           "line": [],
           "ev_units": "chips",
+          "eqr_pot": {
+            "oop": 20.0,
+            "ip": 20.0
+          },
           "type": "decision",
           "player": "OOP",
           "board": "Ks9d5c2h2d",
@@ -3571,7 +3587,7 @@
         "  Bet 10 (50%)           28.2%   EV 6.460",
         "  Bet 20 (100%)           4.3%   EV 15.182",
         "OOP 235.0 combos, EV 9.317, equity 0.528   IP 227.0 combos, EV 10.683, equity 0.472",
-        "EQR (EV as a share of the pot / (equity x pot)): OOP 88.3%   IP 113.1%",
+        "EQR (EV as a share of the pot / (equity x P)): OOP 88.3% (P 20)   IP 113.1% (P 20)",
         "warning: range \"AK-A8\": \"AK-A8\" is not a hand or range: it is ignored",
         "warning: range \"KQ-K9\": \"KQ-K9\" is not a hand or range: it is ignored"
       ]
@@ -3582,6 +3598,10 @@
         "path": "r:0",
         "line": [],
         "ev_units": "chips",
+        "eqr_pot": {
+          "oop": 20.0,
+          "ip": 20.0
+        },
         "type": "decision",
         "player": "OOP",
         "board": "Ks9d5c2h2d",
@@ -4381,7 +4401,7 @@
         "  Bet 10 (50%)           28.2%   EV 6.460",
         "  Bet 20 (100%)           4.3%   EV 15.182",
         "OOP 235.0 combos, EV 9.317, equity 0.528   IP 227.0 combos, EV 10.683, equity 0.472",
-        "EQR (EV as a share of the pot / (equity x pot)): OOP 88.3%   IP 113.1%"
+        "EQR (EV as a share of the pot / (equity x P)): OOP 88.3% (P 20)   IP 113.1% (P 20)"
       ]
     },
     {
@@ -4518,6 +4538,10 @@
             "OOP Check"
           ],
           "ev_units": "chips",
+          "eqr_pot": {
+            "oop": 20.0,
+            "ip": 20.0
+          },
           "type": "decision",
           "player": "IP",
           "board": "Ks9d5c2h2d",
@@ -5260,7 +5284,7 @@
         "  Bet 10 (50%)           16.7%   EV 13.325",
         "  Bet 20 (100%)          30.0%   EV 13.202",
         "OOP 158.5 combos, EV 9.598, equity 0.526   IP 227.0 combos, EV 9.860, equity 0.458",
-        "EQR (EV as a share of the pot / (equity x pot)): OOP 93.5%   IP 107.6%"
+        "EQR (EV as a share of the pot / (equity x P)): OOP 93.5% (P 20)   IP 107.6% (P 20)"
       ]
     },
     {
