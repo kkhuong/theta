@@ -1,7 +1,15 @@
 //! theta's exact postflop engine for 2 and 3 players (see the README). Pio compatibility (UPI, `.cfr`,
 //! PioSOLVER's own walks) is theta-pio, on top of this crate.
 
-pub mod arena;
+/// The solver's memory: theta's arenas (`arena.rs`, `unsafe`, safety/unsafe_sites.toml) and their safe variant
+/// (`arena_checked.rs`); `arena` is the first, or the second with the `checked-kernels` feature.
+#[path = "arena.rs"]
+pub mod arena_fast;
+pub mod arena_checked;
+#[cfg(not(feature = "checked-kernels"))]
+pub use arena_fast as arena;
+#[cfg(feature = "checked-kernels")]
+pub use arena_checked as arena;
 pub mod bunching;
 pub mod estimate;
 /// EV, EQ and EQR of hands and ranges at a node (GTO Wizard's definitions).

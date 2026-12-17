@@ -23,6 +23,13 @@
 //! `THETA_CUDA_LIB`, `THETA_NVRTC_LIB`, `THETA_HIP_LIB`, `THETA_HIPRTC_LIB` name the libraries
 //! when they are not found under their usual names.
 
+//!
+//! Unsafe gate (safety/unsafe_sites.toml): every call into a vendor library is its own `unsafe` block with a
+//! `SAFETY` note (clippy's `undocumented_unsafe_blocks` and `multiple_unsafe_ops_per_block`, denied here). The
+//! contract each relies on is the vendor API's: out-parameters point at live locals, buffers are sized by the API's
+//! own size calls, handles are used between their create and destroy calls, once.
+#![deny(clippy::undocumented_unsafe_blocks, clippy::multiple_unsafe_ops_per_block)]
+
 use std::ffi::{c_char, c_int, c_uint, c_void, CStr, CString};
 use std::marker::PhantomData;
 
@@ -138,6 +145,11 @@ fn open_first(env: &str, names: &[&str]) -> Result<libloading::Library, String> 
     Err(format!("none of {} could be loaded (set {env} to the library's path)", tried.join(", ")))
 }
 
+/// The device-name buffer as bytes (c_char is i8 or u8 by platform).
+fn name_bytes(name: &[c_char; 256]) -> Vec<u8> {
+    name.iter().map(|&c| c as u8).collect()
+}
+
 /// A function pointer of type `T` named `name` in `lib`.
 fn sym<T: Copy>(lib: &libloading::Library, name: &str) -> Result<T, String> {
     // SAFETY: `T` is the C signature of `name` in the vendor's headers (the `Fns` fields).
@@ -155,8 +167,10 @@ pub struct Gpu {
     _rtc: libloading::Library,
 }
 
-// The driver APIs are thread-safe; a `Gpu` is used from one thread at a time through `&self`.
+// SAFETY: a `Gpu` holds the loaded libraries and plain function pointers into them; the CUDA driver API and HIP
+// are thread-safe (any thread may call them; the primary context is made current on open), so moving it is fine.
 unsafe impl Send for Gpu {}
+// SAFETY: `&Gpu` only calls the thread-safe driver functions above; it has no interior state of its own.
 unsafe impl Sync for Gpu {}
 
 impl Gpu {
@@ -218,37 +232,47 @@ impl Gpu {
             },
         };
         let check = |what: &str, r: Res| if r == 0 { Ok(()) } else { Err(format!("{what} failed with error {r}")) };
-        // SAFETY: the calls below follow the vendor APIs: out-parameters point at live locals.
-        unsafe {
-            check("init", (fns.init)(0))?;
-            let mut count = 0;
-            check("device count", (fns.device_count)(&mut count))?;
-            if count < 1 {
-                return Err("no device".into());
-            }
-            let mut device = 0;
-            check("device", (fns.device_get)(&mut device, 0))?;
-            let mut arch = None;
-            if let Some((retain, set, attribute)) = fns.cuda_ctx {
-                let mut ctx = std::ptr::null_mut();
-                check("primary context", retain(&mut ctx, device))?;
-                check("set context", set(ctx))?;
-                let (mut major, mut minor) = (0, 0);
-                // CU_DEVICE_ATTRIBUTE_COMPUTE_CAPABILITY_MAJOR / _MINOR.
-                check("compute capability", attribute(&mut major, 75, device))?;
-                check("compute capability", attribute(&mut minor, 76, device))?;
-                arch = Some((major, minor));
-            }
-            if let Some(set) = fns.hip_set_device {
-                check("set device", set(0))?;
-            }
-            let mut name = [0 as c_char; 256];
-            check("device name", (fns.device_name)(name.as_mut_ptr(), name.len() as c_int, device))?;
-            let mut memory = 0usize;
-            check("device memory", (fns.device_memory)(&mut memory, device))?;
-            let name = CStr::from_ptr(name.as_ptr()).to_string_lossy().into_owned();
-            Ok(Gpu { backend, fns, name, memory, arch, _driver: driver, _rtc: rtc })
+        // Each call below follows the vendor API: out-parameters point at live locals of the C type.
+        // SAFETY: `cuInit(0)` / `hipInit(0)`: flags must be 0.
+        check("init", unsafe { (fns.init)(0) })?;
+        let mut count = 0;
+        // SAFETY: an out-parameter (a live `int`).
+        check("device count", unsafe { (fns.device_count)(&mut count) })?;
+        if count < 1 {
+            return Err("no device".into());
         }
+        let mut device = 0;
+        // SAFETY: an out-parameter; ordinal 0 exists (count >= 1).
+        check("device", unsafe { (fns.device_get)(&mut device, 0) })?;
+        let mut arch = None;
+        if let Some((retain, set, attribute)) = fns.cuda_ctx {
+            let mut ctx = std::ptr::null_mut();
+            // SAFETY: an out-parameter and the device just obtained.
+            check("primary context", unsafe { retain(&mut ctx, device) })?;
+            // SAFETY: the context `cuDevicePrimaryCtxRetain` just returned.
+            check("set context", unsafe { set(ctx) })?;
+            let (mut major, mut minor) = (0, 0);
+            // CU_DEVICE_ATTRIBUTE_COMPUTE_CAPABILITY_MAJOR / _MINOR.
+            // SAFETY: an out-parameter, a valid attribute number and the device.
+            check("compute capability", unsafe { attribute(&mut major, 75, device) })?;
+            // SAFETY: as above.
+            check("compute capability", unsafe { attribute(&mut minor, 76, device) })?;
+            arch = Some((major, minor));
+        }
+        if let Some(set) = fns.hip_set_device {
+            // SAFETY: device 0 exists (count >= 1).
+            check("set device", unsafe { set(0) })?;
+        }
+        let mut name = [0 as c_char; 256];
+        // SAFETY: the API writes at most `len` bytes (NUL included) into the buffer, whose length it is given.
+        check("device name", unsafe { (fns.device_name)(name.as_mut_ptr(), name.len() as c_int, device) })?;
+        // Even a driver that filled the whole buffer leaves a terminator for `CStr`.
+        name[255] = 0;
+        let mut memory = 0usize;
+        // SAFETY: an out-parameter (a live `size_t`) and the device.
+        check("device memory", unsafe { (fns.device_memory)(&mut memory, device) })?;
+        let name = CStr::from_bytes_until_nul(&name_bytes(&name)).map(|c| c.to_string_lossy().into_owned()).unwrap_or_default();
+        Ok(Gpu { backend, fns, name, memory, arch, _driver: driver, _rtc: rtc })
     }
 
     pub fn backend(&self) -> Backend {
@@ -285,33 +309,40 @@ impl Gpu {
         }
         let opt_ptrs: Vec<*const c_char> = opts.iter().map(|o| o.as_ptr()).collect();
         let f = &self.fns;
-        // SAFETY: the program handle lives until `rtc_destroy`; buffers are sized by the
-        // compiler's own size calls.
-        unsafe {
-            let mut prog = std::ptr::null_mut();
-            self.check("program", (f.rtc_create)(&mut prog, src.as_ptr(), cname.as_ptr(), 0, std::ptr::null(), std::ptr::null()))?;
-            let compiled = (f.rtc_compile)(prog, opt_ptrs.len() as c_int, opt_ptrs.as_ptr());
-            if compiled != 0 {
-                let mut size = 0usize;
-                let log = if (f.rtc_log_size)(prog, &mut size) == 0 && size > 1 {
-                    let mut buf = vec![0 as c_char; size];
-                    (f.rtc_log)(prog, buf.as_mut_ptr());
-                    CStr::from_ptr(buf.as_ptr()).to_string_lossy().into_owned()
-                } else {
-                    String::new()
-                };
-                (f.rtc_destroy)(&mut prog);
-                return Err(format!("{} could not compile {name} (error {compiled}): {log}", self.backend));
-            }
+        // The program handle lives from `rtc_create` until `rtc_destroy`; buffers are sized by the compiler's own
+        // size calls.
+        let mut prog = std::ptr::null_mut();
+        // SAFETY: an out-parameter; `src` and `cname` are NUL-terminated and live; no headers (0, null, null).
+        self.check("program", unsafe { (f.rtc_create)(&mut prog, src.as_ptr(), cname.as_ptr(), 0, std::ptr::null(), std::ptr::null()) })?;
+        // SAFETY: the program just created; `opt_ptrs` holds `len` pointers to live NUL-terminated options.
+        let compiled = unsafe { (f.rtc_compile)(prog, opt_ptrs.len() as c_int, opt_ptrs.as_ptr()) };
+        if compiled != 0 {
             let mut size = 0usize;
-            self.check("code size", (f.rtc_code_size)(prog, &mut size))?;
-            let mut code = vec![0 as c_char; size.max(1)];
-            self.check("code", (f.rtc_code)(prog, code.as_mut_ptr()))?;
-            (f.rtc_destroy)(&mut prog);
-            let mut module = std::ptr::null_mut();
-            self.check("module load", (f.module_load)(&mut module, code.as_ptr() as *const c_void))?;
-            Ok(Module { gpu: self, raw: module })
+            // SAFETY: the live program and an out-parameter.
+            let log = if unsafe { (f.rtc_log_size)(prog, &mut size) } == 0 && size > 1 {
+                let mut buf = vec![0u8; size];
+                // SAFETY: the buffer holds `size` bytes, what the log-size call asked for (NUL included).
+                unsafe { (f.rtc_log)(prog, buf.as_mut_ptr() as *mut c_char) };
+                CStr::from_bytes_until_nul(&buf).map(|c| c.to_string_lossy().into_owned()).unwrap_or_default()
+            } else {
+                String::new()
+            };
+            // SAFETY: destroys the live program once; it is not used after.
+            unsafe { (f.rtc_destroy)(&mut prog) };
+            return Err(format!("{} could not compile {name} (error {compiled}): {log}", self.backend));
         }
+        let mut size = 0usize;
+        // SAFETY: the live program and an out-parameter.
+        self.check("code size", unsafe { (f.rtc_code_size)(prog, &mut size) })?;
+        let mut code = vec![0 as c_char; size.max(1)];
+        // SAFETY: the buffer holds `size` bytes (at least 1), what the code-size call asked for.
+        self.check("code", unsafe { (f.rtc_code)(prog, code.as_mut_ptr()) })?;
+        // SAFETY: destroys the live program once; `code` is our own copy.
+        unsafe { (f.rtc_destroy)(&mut prog) };
+        let mut module = std::ptr::null_mut();
+        // SAFETY: an out-parameter and the compiled image (PTX / code object) in a live buffer.
+        self.check("module load", unsafe { (f.module_load)(&mut module, code.as_ptr() as *const c_void) })?;
+        Ok(Module { gpu: self, raw: module })
     }
 
     /// A device buffer of `len` elements (contents undefined).

@@ -20,6 +20,11 @@
 //! decision's offset is its row's offset in the arena, and the GPU's updates are the game's.
 //! Otherwise (a tree whose rows were replaced piecemeal, or one too small for a page) they are
 //! copied in and out as before. `GpuSolver::is_shared` says which.
+//!
+//! Unsafe gate (safety/unsafe_sites.toml): the Metal calls objc2-metal marks `unsafe` and the views of shared
+//! buffers' contents, one per block with a `SAFETY` note (clippy lints denied here). There is no safe form of a
+//! GPU buffer's contents; the safe variant is the CPU kernel (fast.rs), which the agreement tests compare with.
+#![deny(clippy::undocumented_unsafe_blocks, clippy::multiple_unsafe_ops_per_block)]
 
 use std::ffi::c_void;
 use std::ptr::NonNull;
@@ -577,9 +582,9 @@ fn buffer<T: Copy>(dev: &ProtocolObject<dyn MTLDevice>, data: &[T]) -> Result<Bu
     let b = dev
         .newBufferWithLength_options(len, MTLResourceOptions::StorageModeShared)
         .ok_or("Metal: buffer allocation failed")?;
-    unsafe {
-        std::ptr::copy_nonoverlapping(data.as_ptr() as *const u8, b.contents().as_ptr() as *mut u8, std::mem::size_of_val(data));
-    }
+    // SAFETY: a new shared buffer of at least `size_of_val(data)` bytes (`len` above), CPU-visible
+    // (`StorageModeShared`) and used by no command yet, so nothing else reads or writes it; `T: Copy`.
+    unsafe { std::ptr::copy_nonoverlapping(data.as_ptr() as *const u8, b.contents().as_ptr() as *mut u8, std::mem::size_of_val(data)) };
     Ok(b)
 }
 
@@ -587,6 +592,7 @@ fn zeros(dev: &ProtocolObject<dyn MTLDevice>, bytes: usize) -> Result<Buffer, St
     let b = dev
         .newBufferWithLength_options(bytes.max(16), MTLResourceOptions::StorageModeShared)
         .ok_or("Metal: buffer allocation failed")?;
+    // SAFETY: a new shared buffer of `bytes.max(16)` bytes, CPU-visible and used by no command yet.
     unsafe { std::ptr::write_bytes(b.contents().as_ptr() as *mut u8, 0, bytes.max(16)) };
     Ok(b)
 }
@@ -595,6 +601,10 @@ fn zeros(dev: &ProtocolObject<dyn MTLDevice>, bytes: usize) -> Result<Buffer, St
 /// pages (`arena::Block`); the caller keeps it allocated while the buffer lives.
 fn wrap(dev: &ProtocolObject<dyn MTLDevice>, block: &BlockRef<f32>) -> Option<Buffer> {
     let ptr = NonNull::new(block.ptr() as *mut c_void)?;
+    debug_assert!(block.ptr() as usize % (16 << 10) == 0 && block.bytes() % (16 << 10) == 0);
+    // SAFETY: `ptr` / `bytes` are one whole arena block, page-aligned and whole pages (`shareable` checked it), as
+    // the no-copy call requires; no deallocator: the `GpuSolver` holds the `BlockRef` for as long as the buffer, so
+    // the block outlives it. The CPU touches the rows only between command buffers (`iterate` waits for each).
     unsafe { dev.newBufferWithBytesNoCopy_length_options_deallocator(ptr, block.bytes(), MTLResourceOptions::StorageModeShared, None) }
 }
 
@@ -622,7 +632,17 @@ fn shareable(order: &[(&Node, u32, u32, u32)]) -> Option<[BlockRef<f32>; 2]> {
     (ok(&f[0]) && ok(&f[1]) && f[0].len() == f[1].len()).then_some(f)
 }
 
-fn slice<T>(b: &Buffer, len: usize) -> &mut [T] {
+/// The first `len` `T`s of a shared buffer, writable.
+///
+/// # Safety
+/// No other reference to the buffer's contents is alive while the slice is (`&mut Buffer` rules out a second slice
+/// of the same handle, not the GPU or a no-copy arena behind it), and no command buffer using it runs;
+/// `T` is a plain number type (any bit pattern valid). The length is checked against the buffer's here. (Before
+/// the unsafe gate this was a safe function, unchecked, handing out `&mut` from `&Buffer`.)
+unsafe fn slice<T: Copy>(b: &mut Buffer, len: usize) -> &mut [T] {
+    assert!(len.checked_mul(std::mem::size_of::<T>()).is_some_and(|n| n <= b.length()), "slice past the Metal buffer");
+    // SAFETY: `len` `T`s fit in the buffer (asserted); its contents are CPU-visible shared memory, aligned for any
+    // `T` (Metal buffers are page-aligned); the caller guarantees exclusive access.
     unsafe { std::slice::from_raw_parts_mut(b.contents().as_ptr() as *mut T, len) }
 }
 
@@ -876,11 +896,12 @@ impl GpuSolver {
             // Indexed by arena offsets: the whole block.
             entries = r.len();
         }
-        let reach = zeros(&dev, slots as usize * rs * 4)?;
-        slice::<f32>(&reach, rs).copy_from_slice(&reach0);
+        let mut reach = zeros(&dev, slots as usize * rs * 4)?;
+        // SAFETY: `reach` was just made (`slots * rs` floats, slots >= 1) and nothing else refers to it.
+        unsafe { slice::<f32>(&mut reach, rs) }.copy_from_slice(&reach0);
         // cfv: one row of maxh per node.
         let cfv = zeros(&dev, nn * maxh as usize * 4)?;
-        let b = Bufs {
+        let mut b = Bufs {
             kind: buffer(&dev, &kind)?,
             player: buffer(&dev, &player)?,
             parent: buffer(&dev, &parent)?,
@@ -919,7 +940,11 @@ impl GpuSolver {
         // Copied: the regrets and strategy sums, decision by decision in the flattened
         // (breadth-first) order, into the buffers. Shared: already there.
         if shared.is_none() {
-            let (r, ss): (&mut [f32], &mut [f32]) = (slice(&b.regrets, entries), slice(&b.ssum, entries));
+            // SAFETY: not shared, so both are new buffers of `entries` floats of ours, distinct, used by no command
+            // yet; these two slices are the only references to them until the loop ends.
+            let r: &mut [f32] = unsafe { slice(&mut b.regrets, entries) };
+            // SAFETY: as above.
+            let ss: &mut [f32] = unsafe { slice(&mut b.ssum, entries) };
             let mut queue: std::collections::VecDeque<&mut Node> = std::collections::VecDeque::new();
             queue.push_back(&mut game.root);
             let mut off = 0usize;
@@ -1002,10 +1027,12 @@ impl GpuSolver {
     pub fn iterate(&mut self, count: u32) {
         let cb = self.queue.commandBuffer().expect("Metal command buffer");
         let enc = cb.computeCommandEncoder().expect("Metal encoder");
+        // SAFETY: binds a live buffer of ours at offset 0 to slot `i` of the encoder; every kernel reads its slots
+        // within the lengths the flattening gave the buffers.
         let set = |i: usize, b: &Buffer| unsafe { enc.setBuffer_offset_atIndex(Some(b), 0, i) };
-        let params = |p: &Params| unsafe {
-            enc.setBytes_length_atIndex(NonNull::new(p as *const Params as *mut c_void).unwrap(), std::mem::size_of::<Params>(), 0)
-        };
+        // SAFETY: copies `size_of::<Params>()` bytes from the live `p` into the command (setBytes copies at once);
+        // `Params` is `repr(C)` plain numbers, as the shader declares it.
+        let params = |p: &Params| unsafe { enc.setBytes_length_atIndex(NonNull::from(p).cast::<c_void>(), std::mem::size_of::<Params>(), 0) };
         let grid2 = |x: u32, y: u32| {
             enc.dispatchThreads_threadsPerThreadgroup(
                 MTLSize { width: x as usize, height: y as usize, depth: 1 },
@@ -1151,7 +1178,11 @@ impl GpuSolver {
         let ssum = self.b.ssum.contents().as_ptr() as *const f32;
         let row = |base: *const f32, off: usize, m: usize| -> &[f32] {
             assert!(off + m <= self.entries, "GPU row out of range");
-            unsafe { std::slice::from_raw_parts(base.add(off), m) }
+            let at = base.wrapping_add(off);
+            // SAFETY: `off + m <= entries`, the floats the buffer holds (asserted); the command buffers have finished
+            // (`iterate` waits), and a shared buffer's rows the game also owns are skipped by the caller, so nothing
+            // writes these floats while the slice is read.
+            unsafe { std::slice::from_raw_parts(at, m) }
         };
         let (rb, sb) = match &self.shared {
             Some([r, s]) => (r.ptr() as usize, s.ptr() as usize),
