@@ -1,0 +1,155 @@
+# Theta Solver roadmap
+
+Planned and possible work, in order where an order is decided. Moved from the README on 2026-12-17 (Kevin: the README is for poker players).
+
+Not scheduled yet:
+
+- **Linux.**
+  - aarch64 Linux (Graviton, Ampere, Raspberry Pi): fix theta-pio's `c_char` type so it compiles (docs/PLATFORMS.md, Issues 1).
+  - Run `scripts/linux-test.sh` on both architectures.
+- **x86_64 speed.** One binary that picks AVX2 + FMA at run time. The portable build sends fused multiply-adds to the C
+  library, which slows the postflop solver; today the workaround is `scripts/build-native.sh`.
+- **GPU off macOS.** The GPU solve path is Metal only, so Linux and Windows solve on the CPU. A CUDA / HIP runtime
+  layer exists (feature `gpu-rt`, docs/PLATFORMS.md; untested on real hardware); porting the DCFR kernels onto it is
+  worth it only on a GPU machine, and only where it measures faster.
+- **Big Linux servers.** Measure transparent huge pages for the solver arenas, and NUMA-aware threads on multi-socket
+  machines.
+- **After the refactor.**
+  - **Code quality (Kevin, 2026-12-16):** `cargo clippy` as a merge gate (`-D warnings` in `scripts/integrate.sh`);
+    named settings structs for the 36 functions with too many arguments; one coverage measurement (`cargo llvm-cov`)
+    and tests where engine code is uncovered; `// @ts-check` type checks in the app's JavaScript.
+  - **Split theta-pio's big files later:** `session.rs` (21k lines) and `street0.rs` into modules by command group.
+    Not in the refactor (Kevin, 2026-12-16): compatibility code that rarely changes, with a documented size exception
+    in `scripts/check-arch.sh` until then.
+  - **EQ / EQR later (Kevin, 2026-12-17):** preflop EQ against three or more opponents, and EQ / EQR for multiway
+    postflop solves (`postflop_solve_multiway`) and hands opened in the preflop viewer.
+  - **UI review pass:** every page against what GTO Wizard users expect, after EV / EQ / EQR and the light-only,
+    no-scroll range changes.
+  - **Order after the refactor (Kevin, 2026-12-17):**
+    1. **Safety layer and tooling, first:** debug assertions on in tests; an AddressSanitizer run of the suite;
+       differential tests of every fast kernel against a safe reference (random boards, ranges, trees); index types
+       that can only hold valid card / combo / class indices; compile-time-checked layouts where possible; Kani
+       (model checking of `unsafe` blocks) and clippy's unsafe lints (`undocumented_unsafe_blocks`,
+       `multiple_unsafe_ops_per_block`) evaluated; a `checked-kernels` build switch. Applied to every existing
+       `unsafe` module.
+       **Unsafe gate (Kevin, 2026-12-17):** every `unsafe` site is listed in `safety/unsafe_sites.toml` with its
+       `SAFETY:` notes, safe variant (`checked-kernels`), random-input differential test, Kani proof or Miri test,
+       and AddressSanitizer coverage (memory-mapped files: validation at load); an impossible check needs a written
+       reason. A static check on every commit / push, the heavy checks in `integrate.sh` when a merge touches an
+       unsafe module, AI review of changed `SAFETY:` claims. New or changed unsafe code must pass at once.
+       **Burn-down list — must reach 0, do not forget:** the ~85 older unsafe blocks (arena, simd, gpu, gpu_rt,
+       mapped) that predate the gate sit in `safety/burndown.txt`; the gate allows them but the list may only
+       shrink. Bringing it to 0 (and deleting the file) is part of this step, before the micro-optimisation pass.
+    2. **Micro-optimisation of the engines, profile-driven,** each change A/B-measured and behind the safety layer:
+       the range-table layout below; the 3-way showdown kernels (256-entry tables / index masks, then explicit SIMD as
+       an experiment); unchecked reads only where the A/B shows ~2 %+; then the rest of the hot paths by profile.
+       **Down to the micro level, over the whole merged codebase (Kevin, 2026-12-17):** profile every benchmark
+       (preflop Nash, FGS / ICM, MC, postflop river / turn / flop, 3-way, Pio import); read each hot function down to
+       its assembly (bounds checks left in, loops that do not vectorise, divisions, branches, f64 where f32 is
+       enough); sweep the rest for cheap wins (allocations and clones in loops, hashing, `Vec<Vec<_>>` → flat arrays,
+       struct layout, inlining across crates); and try build-level gains that change no code: PGO
+       (profile-guided optimisation) and `target-cpu` builds for this Mac.
+    3. Multiway leaf net, then warm-start nets (below).
+  - **First in the speed queue (Kevin, 2026-12-16): range-table layout for FGS and enumerated preflop.** Their time
+    goes into scattered reads of the range tables; lay the tables out in the order the solvers read them, keeping the
+    same additions in the same order (bit-identical answers), measured with `scripts/bench.sh ab`. Free summation
+    order (the same goal by reordering sums) gave only 3-8 % and moved fictitious-play results past the
+    iterative-solver bar, so it stays dropped unless SIMD on top of the new layout makes it worth 20 %+
+    ([results/speed_fgs_icm_2026-12-16/README.md](results/speed_fgs_icm_2026-12-16/README.md)).
+  - **Next (Kevin approved, 2026-12-16), after the range-table layout:**
+    1. **Multiway leaf net:** EQR for pots that see a flop three-way (open + flat + BB, called squeezes). Today those
+       ends use averages ("kind means"); train on exact 3-way flop solves from theta-postflop's 3-player mode (now
+       2-4.5x faster), check against held-out exact solves and the 3-way benchmark spots.
+    2. **Warm-start nets:** predict a flop's starting strategy from texture and ranges, then let CFR finish (Brown &
+       Sandholm's strategy-based warm start), so answers stay exact and only iterations are saved; measured on the
+       flop report and K72r.
+  - A batch runner for many solves.
+  - LBR (local best response) strength tests of Play vs Theta Solver and the preflop solvers.
+  - Multiway abstraction.
+  - A value net for ICM spots: a first ICM leaf net exists (`postflop: leafnet` with `icm: true`, experimental, 100
+    training spots; error vs exact ICM flop solves 5.9 % of the pot's prize swing against 16.6 % for the chip net).
+    Next: a full data run (about 80 spots an hour on the whole Mac: 1,000 spots ~12 h, 5,000 ~2.6 days; training
+    ~15 min) and a preflop check against reference charts. Skipped for now (Kevin, 2026-12-16); details in
+    [results/gtopen2_2026-12-16/README.md](results/gtopen2_2026-12-16/README.md).
+  - Safe re-solving on the turn in Play vs Theta Solver.
+  - Raise `min_n` for VAULT player models if small cells prove noisy.
+  - More hand data: bought tournament hand histories (leaning Poker Pro Hands) and the free PHH dataset, for player
+    models, Play's opponents and real folding ranges in bunching
+    ([docs/research/hand_history_sources_2026-12-16.md](docs/research/hand_history_sources_2026-12-16.md)).
+- **Research ideas.** Details, sources and experiment designs:
+  [docs/research/methods_2026-12-15.md](docs/research/methods_2026-12-15.md). Top 5 by value for effort:
+  1. HS-DCFR schedules: α, β, γ that change during the run (E10, about half a day).
+  2. Warm starts across related solves: size sweeps, stack variants, report flops (E11).
+  3. LBR plus AIVAT and anytime-valid stopping for Play vs Theta Solver (E6, extended).
+  4. 3-way flops in 18 GB: stochastic rounding plus 16-bit last-iterate storage (E13).
+  5. River-card (public chance) sampling in the postflop kernel (E12).
+
+  New ideas (no published version found):
+  - **N1** Warm starts across boards through rank-preserving card maps.
+  - **N2** River-card clustering, with the cost of the abstraction reported as exact exploitability.
+  - **N3** Bet-size gradient from one converged solve (envelope theorem) instead of sweeps. It would also help Play vs
+    Theta Solver size its bets.
+  - **N4** An ICM correction learned at 3–4 players and used at 5–9.
+  - **N5** Instant local re-solves for study edits, then a warm full re-solve.
+  - **N6** Player models as confidence intervals from hand counts, solved with constrained CFR.
+  - **N7** Report flop subsets chosen by weighted quadrature, with the subset's error measured.
+  - **N8** Judge preflop's postflop models by exploitability in an exact-flop game.
+  - **N9** Monte Carlo preflop control variates with a closed-form realization baseline.
+- **Ideas, round 2:** practitioners, products and a brainstorm of 34 ideas.
+  [docs/research/ideas_round2_2026-12-15.md](docs/research/ideas_round2_2026-12-15.md). Top 10:
+  1. I1: simplify with a price tag. One size, pure or thresholded strategies, each with its exact EV loss.
+  2. I20: break-time ICM table packs, solved locally.
+  3. I8: range-painting trainer, graded by best response.
+  4. I9: spaced repetition of your own mistakes.
+  5. I13: empirical-Bayes shrinkage for VAULT models, replacing the hard `min_n`.
+  6. I15: ICM-vs-ChipEV twin view, with risk premiums.
+  7. I16: hand history to tournament spot, with payouts and field rebuilt.
+  8. I17: stack-off threshold cards.
+  9. I19: deal calculator (ICM, FGS, continuation).
+  10. I27: an explain-node operation for agents.
+
+  Others:
+  - Study tools:
+    - I2 rule extraction with its EV cost;
+    - I3 personal strategy book;
+    - I4 tree doctor;
+    - I5 turn and river aggregate reports;
+    - I6 multiway heuristics;
+    - I7 diff of two solves.
+  - Training:
+    - I10 study priority by EV at stake;
+    - I11 novelty spots;
+    - I12 puzzles.
+  - Player models: I14 confidence-gated exploits.
+  - ICM and MTT:
+    - I18 ICM model sensitivity band;
+    - I21 personal risk preference;
+    - I22 pool bots in Play;
+    - I23 3-handed ICM Play;
+    - I24 mystery-bounty tracker.
+  - Solver:
+    - I25 rare-line refinement;
+    - I26 PHH import and export.
+  - Agents and GUI:
+    - I28 trust panel;
+    - I29 mistake model;
+    - I30 overnight study agent.
+  - Bold, from other fields:
+    - I31 final-table endgame tablebases;
+    - I32 ensemble opponent forecast;
+    - I33 win-probability-added for tournaments;
+    - I34 exploit Sharpe ratio.
+
+  Also:
+  - An MTT opening book: pre-solved common spots, checked before solving.
+  - Push/fold tablebases under about 15bb.
+  - A blunder check ranked by EV lost.
+  - Satellite and bubble strategies that maximise EV with a floor on reaching the next pay jump.
+  - A combined stake across simultaneous tournaments.
+  - Opponent scouting reports from VAULT models.
+- **Neural methods (later).**
+  - Warm-start nets that predict starting strategies, so CFR stays exact.
+  - Fast FGS / ICM nets with exact fallback.
+  - Value nets for depth-limited and multiway solving, checked with LBR.
+  - Learned hand clustering for abstraction.
+  - Opponent nets built on the VAULT player models.
