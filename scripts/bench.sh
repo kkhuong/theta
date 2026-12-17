@@ -6,7 +6,8 @@
 #   scripts/bench.sh run BIN_DIR OUT_DIR [--reps 3] [--only a,b] [--skip a,b] [--skip-long]
 #   scripts/bench.sh compare [--tol] BASELINE_DIR NEW_DIR
 #   scripts/bench.sh ab BASE_BIN_DIR NEW_BIN_DIR OUT_DIR [run options]
-#   scripts/bench.sh lock [--] CMD [ARGS]      run CMD holding the lock (a build, then `bench.sh run` inside it)
+#   scripts/bench.sh lock [--quiet] [--] CMD [ARGS]   run CMD holding the lock (a build, then `bench.sh run` inside
+#                                              it); --quiet: wait for a quiet machine before CMD (CMD measures itself)
 #
 # BIN_DIR holds release builds of `theta` (theta-cli) and the examples `pf_perf`, `pf_mem` (theta-postflop),
 # `pf_perf_play` (theta-play), `fgs_bench` (theta-preflop); a cargo `target/release` directory works too (the
@@ -161,13 +162,19 @@ wait_quiet() {
   echo "quiet $(date +%T), load $(sysctl -n vm.loadavg)"
 }
 
-# lock CMD ARGS: run CMD holding the lock (taken first, then a quiet machine), e.g. a build followed by `bench.sh run`
-# (which reuses the lock and waits for quiet again after the build).
+# lock [--quiet] CMD ARGS: run CMD holding the lock, e.g. a build followed by `bench.sh run` (which reuses the lock
+# and waits for quiet after the build); with --quiet the quiet wait comes before CMD (a script that times things).
 cmd_lock() {
   [ $# -ge 1 ] || usage
+  local quiet=""
+  [ "$1" = --quiet ] && { quiet=1; shift; }
   [ "$1" = -- ] && shift
   local saved=${BENCH_NO_WAIT:-}
-  BENCH_NO_WAIT=1 take_lock   # the quiet wait comes after CMD's own build, in the nested run
+  if [ -n "$quiet" ]; then
+    take_lock                 # CMD measures right away: the quiet wait comes first
+  else
+    BENCH_NO_WAIT=1 take_lock # the quiet wait comes after CMD's own build, in the nested run
+  fi
   BENCH_NO_WAIT=$saved; [ -z "$saved" ] && unset BENCH_NO_WAIT
   export BENCH_LOCK_OWNER="$OWNER"
   "$@"
