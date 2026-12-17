@@ -22,7 +22,9 @@ arguments; `theta_api::postflop::multiway::parse` (arguments -> tree config, ran
 itself, without JSON: `theta_postflop::multiway::Game::new` / `iterate` / `mccfr` / `exploitability` / `lock` /
 `unlock` / `node_ev`, `solver::estimate`, `run::run` (the solve loop), `save`; the hand-end valuation is an
 `payoff::EndValue` (theta-api passes theta-preflop's `Valuation`). Tests: `crates/theta-api/tests/multiway_*.rs`;
-the showdown evaluators' timing: `cargo run --release -p theta-api --example multiway_bench_eval -- spot.json`.
+the showdown evaluators' timing: `cargo run --release -p theta-api --example multiway_bench_eval -- spot.json`
+(one terminal) and `--example multiway_kernel_bench -- spot.json [iterations] [repeats] [max terminals]` (every
+terminal of one walk per traverser after some iterations, by kind, against the reference kernels; one thread).
 
 ## Input (JSON)
 
@@ -208,32 +210,50 @@ of a terminal is a sum over the opponents' disjoint hand pairs `(b, c)` of reach
 O(n^3) if done directly. Exact faster paths (`src/showdown.rs`, all tested against brute force):
 
 - *Chip EV (with side pots and rake)*: a player's payoff only depends on whether `h` is weaker / equal /
-  stronger than each opponent's hand (the pots it wins). So the value is a weighted sum of nine masses
-  `G(X, Y)` (opponent hands in cumulative strength classes X, Y), and by inclusion-exclusion over shared
-  cards `G = mu_j(X) mu_k(Y) - sum_y A_j(X,y) A_k(Y,y) + D(min(X,Y))` where `mu` are masses avoiding `h`,
-  `A(., y)` masses of hands holding card `y`, `D` the mass of identical combos. All come from prefix
-  tables over strength x card: O(52) per hand, O(n x 52) per terminal. The per-hand correction runs only over
-  the cards y where a combo {h1, y} or {h2, y} has opponent reach (per-card sparse rows filled once per terminal)
-  and only over the cells the payoff needs (chip EV: 5 of 9), with per-thread scratch buffers: 1.4x faster per
-  terminal than the dense loop, 1.95x per solve with the allocation-free walk (turn_srp3: 37.1 -> 19.0 CPU s for
-  8 iterations and a check, same values).
+  stronger than each opponent's hand (the pots it wins): `U[a][c]` by the classes `a`, `c` of the two
+  opponents' hands relative to `h`. The value is `sum_{a,c} U[a][c] x (mass of disjoint pairs (b in a, c in c)
+  avoiding h)`, and by inclusion-exclusion over shared cards everything but the opponents' hands that touch `h`
+  is per-card bookkeeping (`sweep_u`, since 2026-12-16): one sweep in strength order keeps, per card `y`,
+  each opponent's mass by class and the payoff-weighted masses `psi[a][y] = sum_c U[a][c] k_c[y]`,
+  `phi[c][y] = sum_a U[a][c] j_a[y]` (a hand changes class at most twice in the sweep), so
+
+      v(h) = sum U[a][c] M_a K_c - SW + sum_{b touching h} reach_j(b) (psi[cl b][b1] + psi[cl b][b2] - reach_k(b) U[cl b][cl b])
+             + sum_{c = {h_i, y}} reach_k(c) (phi[cl c][y] - sum_{q = {y, h1}, {y, h2}} U[cl q][cl c] reach_j(q))
+
+  with `M`, `K` the opponents' masses by class avoiding `h` and `SW = sum_y sum_a j_a[y] psi[a][y] - sum_b
+  reach_j(b) reach_k(b) U[cl b][cl b]` once per strength group. A hand costs O(1) plus its ~4 (n_j + n_k) / 47
+  touching hands (the opponents' hands holding `h1` or `h2`), with no per-group dot products. When only one
+  opponent's comparison matters (the other folded; or the traverser folded: a constant payoff) `two_way` drops
+  the third player to card removal: `v(h) = K(h) M - T + sum_{c = {h_i, y}} reach_d(c) (L[y] - ...)` with `L`
+  the live opponent's payoff-weighted mass by card, O(1) plus ~4 n_d / 47 per hand, no sweep for folds. All
+  sums in f64; values under 1e-12 of the terminal's scale (largest payoff x both opponents' total masses), the
+  sums' cancellation noise, are set to exactly 0 so that a hand whose every opponent pair is blocked gets 0 and
+  regret matching sees exact ties there (without it, tiny spots such as the isomorphism test drifted apart in a
+  few iterations). Two players (`heads_up`): one sweep, the same arithmetic as before. The kernels before
+  2026-12-16 (dense per-card corrections, O(52) per hand) are kept as `showdown/reference.rs`
+  (`Terminal::eval_reference`) for the agreement tests and `examples/multiway_kernel_bench.rs`.
 - *ICM / bounties / FGS*: everybody's value depends on the whole order (who wins the side pot changes
   the others' stacks, who busts whom moves bounties), so `u` depends on `b` vs `c` too, but only when `b`
   and `c` are on the same side of `h` (both weaker or both stronger). The *semi-separable* path
-  (`semi`) takes the nine-cell value above with the payoff for `b < c`, then corrects the "both weaker"
-  and "both stronger" cells for `b > c` and `b = c`: their masses come from prefix tables of
-  `reach_j(b) x K(b)` (`K(b)`: k's mass weaker than / tied with `b` and disjoint from it), minus the ~100
-  pairs where `c` touches `h` (each priced from j's prefix table with 3-card inclusion-exclusion); the
-  "both stronger" masses are the totals minus "both weaker" minus the cells between. O(n x 100) per
-  terminal, 3-20x a chip-EV showdown (by range size), ~10x faster than the general path. When the traverser has folded and
-  the other two show down, a similar O(n x 100) path prices the pairs by who wins.
+  (`semi`) takes the chip-EV value above (`sweep_u`) with the payoff for `b < c`, then corrects the "both
+  weaker" and "both stronger" cells for `b > c` and `b = c`. The "both stronger" masses are the totals minus
+  "both weaker" minus the cells between, and the cells between go into the separable payoff, so four masses of
+  ordered pairs remain per hand (b > c and b = c; all, and both weaker than `h`). One merged sweep of the two
+  opponents in strength order (`PairSweep`) gives `K(b)` (k's mass weaker than / tied with / stronger than `b`,
+  disjoint from it) for j's hands and, per strength group of k, j's masses by card below and at it; then the
+  totals of `reach_j(b) K(b)` by card (all, and running over the traverser's sweep for "both weaker"), minus the
+  pairs where `c` touches `h`: k's hands `{h_i, y}` only, each priced from its group's per-card masses of j
+  (3-card inclusion-exclusion with the add-backs `h` and `{y, h_o}`). O(1) plus ~4 n_k / 47 per hand. When the
+  traverser has folded and the other two show down (`folded_showdown`), the same sweep prices the pairs by who
+  wins. On the turn benchmark's terminals (`turn_srp3_icm`, 10 iterations in): semi 271 -> 50 us per terminal
+  (5.4x), folded traverser 99 -> 22 us (4.6x), one thread.
 - *General* (`"evaluator": "general"`, reference): loops over the pairs `(h, b)` and gets the third
   player's mass per strength interval relative to `h` and `b` from the prefix tables (inclusion-exclusion
   over the 4 cards and their 6 pairs): O(n^2) per terminal.
 - *4 players, chip EV* (`four`): condition on the hand `d` of the opponent with the smallest range. For each
   `d`, the other two opponents lose the hands touching `d`, and the 3-player chip-EV path runs once per class of
   `d` relative to `h` (weaker, tied, stronger: the payoff table sliced accordingly); each hand takes its class's
-  slice. O(n_d x 3 x n x 52) per terminal, parallel over `d`. 4 players with ICM / bounties: brute force,
+  slice (`two_way` or `sweep_u`). O(n_d x 3 x n) per terminal, parallel over `d`. 4 players with ICM / bounties: brute force,
   O(n^3) per hand, small ranges only.
 
 **Payoffs** (`src/payoff.rs`): for each terminal (investments, folds) and each weak order of the hands
@@ -294,7 +314,11 @@ interface takes it through `solve_with(args, Some(&|g| ...))` (theta-api). MCCFR
 ## Tests (`tests/correctness.rs`, `tests/save.rs`)
 
 - the fast (chip EV), semi-separable and folded-traverser (ICM, PKO) and general evaluators equal brute force at
-  every terminal of a river tree with side pots and random reaches;
+  every terminal of a river tree with side pots and random reaches, and the kernels equal the reference kernels
+  (before 2026-12-16) there within 1e-6 of the largest value;
+- on a river tree with wide ranges (river_srp3's, too wide for brute force) and random reaches, chip EV, ICM and
+  PKO: the kernels within 1e-6 of the reference kernels at every terminal; two players: the same bits
+  (`kernels_match_reference_wide_ranges`);
 - a tiny 3-way river solve gives the same values with the brute-force evaluator; chip EV values sum to
   the pot; best-response gains are real (installing the BR earns them);
 - a 3-way turn solve (chance node, card removal across streets) gives the same values and gains with the
