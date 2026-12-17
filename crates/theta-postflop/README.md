@@ -437,7 +437,7 @@ Two small modules for callers above the engine (moved here from theta-api / thet
   the root) turns it into the share of the node's whole `pot`. `hand_eqr` per hand; `values(ev, eqr_ev, eq, weight,
   hands, invested, pot)` averages a set of hands (a range, a hand class) with weights reach x matchups and gives its
   EV, EQ and EQR (pot-share EV over EQ x pot; `eqr_ev` is the chip EV under a payout model). EQ itself is
-  `theta_cards::equity::equity_vs` (every runout), as before. Tests: the module's own and theta-api's
+  Pio's `calc_eq_node` rows (`theta_pio::eq_node_rows` over `theta_pio::equity::equity_vs`, every runout), as before. Tests: the module's own and theta-api's
   `tests/eq_eqr.rs` (EQ against brute-force enumeration on a river and a turn, the definition per hand / class /
   range, a nuts-vs-air spot at exactly 100%, ICM from chip EV).
 

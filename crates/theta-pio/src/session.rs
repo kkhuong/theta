@@ -29,9 +29,9 @@ use theta_postflop::cards::{
     all_combos, card_str, combo_cards, combo_index, combo_str, mask_of, parse_board, parse_card,
     rank, suit, Card, NUM_COMBOS,
 };
-use theta_postflop::equity::equity_vs;
+use crate::equity::equity_vs;
 use crate::river_order::{river_lock_scatter, river_strength_pos};
-use theta_postflop::iso::{dealt_card, image_card, iso_profile, scatter_lock_bytes, scatter_range};
+use crate::iso::{dealt_card, image_card, iso_profile, scatter_lock_bytes, scatter_range};
 use crate::os::{c_strerror, cpu_cycles, host_memory, process_memory};
 #[cfg(test)]
 use crate::pio_mem::decision_bytes;
@@ -9085,7 +9085,7 @@ fn pio_board(args: &[&str]) -> Result<Vec<Card>, String> {
     let Some(token) = args.first() else {
         return Err(BAD_ARG.into());
     };
-    theta_postflop::cards::parse_board_pio(token).ok_or_else(|| BAD_ARG.into())
+    crate::board::parse_board_pio(token).ok_or_else(|| BAD_ARG.into())
 }
 
 fn evals_board(token: &str) -> bool {

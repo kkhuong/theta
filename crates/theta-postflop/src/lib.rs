@@ -25,7 +25,7 @@ pub mod solver;
 pub mod tree;
 
 // The foundations, from theta-cards (refactor phase 1), under the paths this crate and its users had.
-pub use theta_cards::{cards, equity, iso};
+pub use theta_cards::{cards, iso};
 /// The evaluator (theta-cards). Pio's river showdown order on top of it is theta-pio's (`river_order`).
 pub mod eval {
     pub use theta_cards::eval::*;

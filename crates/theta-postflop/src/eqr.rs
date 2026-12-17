@@ -2,7 +2,7 @@
 //!
 //! - **EQ**: a hand's raw equity against the opponent's range at the node (weighted by the
 //!   opponent's reach, card removal included): its share of the pot if the rest of the board is
-//!   dealt with no more betting (`theta_cards::equity::equity_vs`, every runout enumerated).
+//!   dealt with no more betting (theta-pio's `calc_eq_node` rows, `theta_pio::eq_node_rows`, every runout enumerated).
 //! - **EV**: theta's per-hand EV (`Game::node_ev_weight_at`): the chips the hand ends with from the pot, minus
 //!   every chip it puts in from the root of the spot on. At a node where the player has already put
 //!   `invested` in since the root, that is the hand's share of the current pot minus `invested`, so

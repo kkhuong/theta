@@ -24,6 +24,9 @@ command"); the commands themselves: `help` in the program.
 | `river_order` | Pio's river showdown order (strength positions, lock scatter) on theta-cards' evaluator |
 | `avx_approx` | Intel `vrcpps` / `vrsqrtps` in portable code, for the walks' bit-exact updates |
 | `pio_cats` | Pio's hand-category words |
+| `iso` | Pio's suit isomorphism of a postflop board: `iso_profile`, `suit_iso` (combo classes and their f32 scale), the card swaps of a dealt turn / river (`dealt_card`, `scatter_range`, `scatter_lock_bytes`); was theta-cards' `iso::board` (refactor phase 6) |
+| `equity` | `equity_vs`: every combo's equity against one range in `calc_eq`'s order (f32, Pio's flop doubling of the weight line); was theta-cards' `equity` |
+| `board` | `parse_board_pio`, Pio's `set_board` token (upper-case rank, lower-case suit); was in theta-cards' `cards` |
 
 ## The boundary with the engine
 
@@ -51,5 +54,7 @@ terminal values (`theta_postflop::solver::{fold_values, showdown_values, deal, a
 - `tests/golden.rs`: fixed UPI scripts under every algorithm, byte for byte (`THETA_GOLDEN_RECORD=1` re-records,
   only for a change Kevin agreed to). The scripts write `output.txt` in this folder (as Pio does); it is tracked, so
   restore it after a test run (`git checkout -- crates/theta-pio/output.txt`).
+- `tests/iso_agree.rs`: Pio's board suit classes (`iso::suit_iso`) against HRC's canonical forms (theta-cards'
+  `iso`) on every flop, every turn and 50,000 rivers (was theta-cards' test).
 - `walk::tests`: the walks and their helpers (moved from theta-postflop's solver with the walks).
 - `session` and `cfr` unit tests: the commands and the file format.
