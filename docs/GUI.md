@@ -59,7 +59,9 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
 - **Preflop**: spot on the left (tournament or cash; presets; stacks by seat; SB, ante and who posts it — BB ante
   (blind first by default, ante first one click away; the order matters only when the BB is short of blind + ante)
   or everyone, always from the stack; Chip EV / ICM / FGS / satellite; PKO, KO, mystery bounties; push/fold or a
-  full tree), sticky Solve bar with progress and Stop. Middle: the line as a breadcrumb (click a step to go
+  full tree), sticky Solve bar with progress and Stop (in Break mode the solve runs the server's Break iterations or
+  samples, the convergence line starts "Break: accurate to … % of the pot", and Exact solves the hand again in Home
+  mode). Middle: the line as a breadcrumb (click a step to go
   back), node info (who acts, pot, stack behind), the actions as colour-keyed buttons with frequency and EV, the
   strategy grid with its legend. Right: the hand panel (actions, combos), node locking (set a frequency — filled
   by EV — or paint an action's hands with the range editor; locks listed, unlock all; EV change since the lock),
@@ -98,7 +100,13 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   scale of their own, never the action colours.
 - **Postflop**: builder (board picker, pot and stack in bb with SPR, OOP/IP ranges as mini grids that open the
   range editor, paste, or take a range from the preflop node; bet-size presets with their memory: SRP, SRP with a flop raise, SRP two sizes, 3-bet
-  pot, simple; rake and Washington presets; Chip EV or ICM; accuracy). Browser like Pio's: board and line breadcrumb,
+  pot, simple; rake and Washington presets; Chip EV or ICM; accuracy with the **Break / Home** study-mode switch).
+  Under Solve the accuracy line: "Break · accurate to 1.4 % of the pot" (or Home), the simpler tree when Break used
+  one, and **Exact** after a Break answer (the same spot in Home mode on the same handle: the server continues the
+  Break solve when it kept the tree, so the answer is Home's). **Packs…** (break packs) in the pane head: the server's packs
+  (`break_pack`) with how many spots are ready and the disk they take, Run pack (overnight; a job with progress and
+  Stop), Clear, and Open on each spot (fills the form with exactly that spot and solves it: instant when ready).
+  Browser like Pio's: board and line breadcrumb,
   actions, a deck to pick the turn/river at chance nodes (← → to compare cards), the matrix of the player to act
   with per-combo data, a sortable per-combo table (weight, equity, EV, each action) narrowed by the pinned hand,
   both ranges, the solve's game values. Node lock: as is, overall frequencies (filled per combo by EV gain), one
@@ -171,8 +179,9 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
 - **Tools** page (`K`, `app/js/tools.js`): ICM (equities, satellites, folding into a seat), bubble factors (heat
   grid of bubble factors / risk premiums, copies, export), range equity (two or three ranges, outcomes, equity by
   hand), structures (built-in and custom library) and the API console. Heat grids use a sequential scale of their own.
-- **Settings, Help, About, updates** (the ⋯ menu): Settings (threads, working-file interval, tournament unit, ask
-  before leaving, FGS depth rules, library files, tracker database), Help (`#/help`: the topics and the keys),
+- **Settings, Help, About, updates** (the ⋯ menu): Settings (study mode Home / Break, remembered on this device;
+  threads, working-file interval, tournament unit, ask before leaving, FGS depth rules, library files, tracker
+  database), Help (`#/help`: the topics and the keys),
   About (version, compat mode, server, memory) and the update line (Check for updates, Update now, Build and restart).
 - **Play** (`G`, `app/js/play.js`): Play vs theta. A new-game form (stack; ante as one click: No ante, Online
   0.125bb each, Live 1bb BB ante posted after the blind, Custom with Both / BB ante / BB ante, ante first; theta's thinking time 1/3/6/10 s; seed). The table: theta's seat on top

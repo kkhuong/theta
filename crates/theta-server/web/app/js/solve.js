@@ -15,8 +15,13 @@
 //                      enumerated hand, a live run on a Monte Carlo one
 //   setDisplay(d)      the display unit of the views (null: the default, displayOf)
 
-import { fs, joinPath, live, run as call } from './api.js';
-import { settings, displayArg } from './settings.js';
+import { fs, joinPath, live, run as call, schemaOf } from './api.js';
+import { settings, displayArg, studyMode } from './settings.js';
+
+/** Break mode's sample count for Monte Carlo, from the server's nash schema (mode x-break.mc_deals). */
+async function breakDeals() {
+  try { return (await schemaOf('nash'))?.properties?.mode?.['x-break']?.mc_deals || 250_000; } catch { return 250_000; }
+}
 
 /** How often a Monte Carlo hand on the server is written to its work file (Settings). */
 const autosave = () => Math.max(0, Math.round(Number(settings.get('autosaveMinutes')) * 60)) || 300;
@@ -191,7 +196,10 @@ export async function solve(spot) {
 
 async function solveEnumerated(run) {
   const { spot } = run;
-  run.session = await live.create({ ...spot.args, iterations: spot.iterations || 300 });
+  // The study mode (settings.js): Break runs the server's Break iterations unless the spot names a number;
+  // the result then says how accurate it is (accuracy).
+  const iterations = spot.iterations ? { iterations: spot.iterations } : {};
+  run.session = await live.create({ ...spot.args, ...iterations, mode: spot.mode || studyMode() });
   run.state = 'building';
   emit('state');
   const status = await waitIdle(run.session, run, { onTick: () => emit('progress') });
@@ -227,7 +235,7 @@ async function solveMc(run) {
   const work = await workFile(spot);
   const create = spot.open
     ? { path: spot.open, work, autosave_seconds: autosave() }
-    : { ...spot.args, engine: 'monte_carlo', iterations: 0, work, autosave_seconds: autosave() };
+    : { ...spot.args, engine: 'monte_carlo', iterations: 0, work, autosave_seconds: autosave(), mode: spot.mode || studyMode() };
   run.session = await live.create(create);
   run.created = Date.now();
   run.state = 'building';
@@ -239,7 +247,8 @@ async function solveMc(run) {
     run.state = 'idle';
     return;
   }
-  await sample(run, spot.iterations || 1_000_000, spot.targetCi, { threads: Number(settings.get('threads')) || 0 });
+  const deals = spot.iterations || ((spot.mode || studyMode()) === 'break' ? await breakDeals() : 1_000_000);
+  await sample(run, deals, spot.targetCi, { threads: Number(settings.get('threads')) || 0 });
   run.saved = false;
 }
 

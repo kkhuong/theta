@@ -69,7 +69,10 @@ export function preflopPage() {
       } catch (e) { if (seq === memSeq) { memEl.textContent = ''; memEl.title = ''; } }
     }, 400);
   }
-  const solveBar = h('div', { class: 'solve-bar' }, formErr, memEl, pb.el, planEl, convEl, h('div', { class: 'row' }, solveBtn, stopBtn, optsBtn));
+  // Exact after a Break answer: the same spot solved again in Home mode (settings.js studyMode).
+  const exactBtn = button('Exact', () => { const run = solver.current; if (run) solver.solve({ ...run.spot, mode: 'home' }); }, { kind: 'sm', title: 'Solve this hand again in Home mode (the full iterations or samples)' });
+  exactBtn.hidden = true;
+  const solveBar = h('div', { class: 'solve-bar' }, formErr, memEl, pb.el, planEl, convEl, h('div', { class: 'row' }, solveBtn, stopBtn, optsBtn, exactBtn));
   const spotPane = h('aside', { class: 'pane pane-l', 'aria-label': 'Spot' },
     h('div', { class: 'pane-head' }, h('h2', null, 'Spot'), h('span', { class: 'row', style: { gap: '2px' } },
       h('button', { type: 'button', class: 'btn ghost sm', title: 'Open a saved hand: theta (.theta), HRC (.hrcz, .hrcv) or a hand config (.json); a postflop tree opens on the Postflop page (⌘/Ctrl+O)', onclick: () => openSaved() }, 'Open…'),
@@ -288,9 +291,11 @@ export function preflopPage() {
     }
     const ex = r.exploitability;
     const its = `${fmt.num(run.iterations ?? r.iterations, 0)} iterations`;
-    if (!Array.isArray(ex) || !ex.length) return its;
+    // The study mode's accuracy (Break / Home), as the server words it.
+    const mode = r.accuracy?.text ? `${r.mode === 'break' ? 'Break' : 'Home'}: ${r.accuracy.text} · ` : '';
+    if (!Array.isArray(ex) || !ex.length) return mode + its;
     const max = Math.max(...ex);
-    return `${its}, largest exploitability ${fmt.num(max, max < 0.01 ? 4 : 3)} ${r.unit?.symbol || ''}${run.cancelled ? ', stopped early' : ''}`;
+    return `${mode}${its}, largest exploitability ${fmt.num(max, max < 0.01 ? 4 : 3)} ${r.unit?.symbol || ''}${run.cancelled ? ', stopped early' : ''}`;
   }
 
   let lastLive = 0;
@@ -318,6 +323,7 @@ export function preflopPage() {
     }
     if (run?.state === 'failed') { formErr.textContent = run.error; formErr.hidden = false; }
     convEl.textContent = busy ? '' : convergenceText();
+    exactBtn.hidden = busy || !last?.result?.accuracy?.exact_available;
   }
 
   const offs = [];
@@ -550,6 +556,7 @@ export function preflopPage() {
     drawSide({ spot, steps, seats, deco, node, state, d });
     publishRanges({ spot, steps, seats });
     convEl.textContent = solver.busy() ? '' : convergenceText();
+    exactBtn.hidden = solver.busy() || !last?.result?.accuracy?.exact_available;
   }
 
   /** The board for a postflop decision of a full tree: the cards chosen already, else ask. */

@@ -8,6 +8,12 @@
 // API: postflop_solve (a job, progress with estimate), postflop_node (line = Pio path
 // "r:0:c:b33:Ah"), postflop_lock, postflop_close; memory check: postflop_solve with a tiny
 // memory_mb answers "the tree needs N MB" without building it.
+//
+// Study mode (settings.js studyMode, docs/GUI.md "Break mode and Home mode"): every solve sends `mode`; Break
+// leaves the accuracy to the server (1.5 % of the pot or 60 s, a simpler tree where needed), the answer's
+// `accuracy.text` is shown under the Solve button, and Exact solves the same spot in Home mode on the same
+// handle (the server continues the Break solve when it kept the tree). Packs… lists the server's packs
+// (break_pack): run one overnight, or open one of its spots (instant once the pack is solved).
 
 import { run, fs, joinPath } from './api.js';
 import { decorate } from './actions.js';
@@ -26,6 +32,7 @@ import { bestResponseView, whyView, whyPanel, createLocks, trustPanel } from './
 import { playAsModelSection } from './models.js';
 import { parseBoard } from './boardtext.js';
 import { helpLink } from './help.js';
+import { settings, studyMode } from './settings.js';
 
 const SUITS = ['s', 'h', 'd', 'c'];
 const SUIT_GLYPH = { s: '♠', h: '♥', d: '♦', c: '♣' };
@@ -74,12 +81,15 @@ export function postflopPage() {
   const solveBtn = button('Solve', () => startSolve(), { kind: 'primary', keys: '⌘↵' });
   const stopBtn = button('Stop', () => job?.cancel(), { ico: 'stop' });
   stopBtn.hidden = true;
+  // The accuracy the last solve reached, and Exact after a Break answer.
+  const accEl = h('div', { class: 'acc-line small', role: 'status', hidden: true });
   const spotPane = h('aside', { class: 'pane pane-l', 'aria-label': 'Spot' },
     h('div', { class: 'pane-head' }, h('h2', null, 'Spot'), h('span', { class: 'row', style: { gap: '2px' } },
+      h('button', { type: 'button', class: 'btn ghost sm', title: 'Spots solved ahead of time (overnight) so a tournament break answers them at once', onclick: () => openPacks() }, 'Packs…'),
       h('button', { type: 'button', class: 'btn ghost sm', title: 'Solve this spot on many flops with a small tree: c-bet frequency and size by flop texture', onclick: () => flopReport() }, 'Flop report…'),
       h('button', { type: 'button', class: 'btn ghost sm', title: 'Open a saved file: theta (.theta), Pio (.cfr); a preflop hand (.hrcz, .hrcv) opens on the Preflop page', onclick: () => openSaved() }, 'Open…'))),
     formBody,
-    h('div', { class: 'solve-bar' }, formErr, h('div', { class: 'row', style: { alignItems: 'center', justifyContent: 'space-between' } }, memEl, estBtn), estEl, pb.el, h('div', { class: 'row' }, solveBtn, stopBtn)));
+    h('div', { class: 'solve-bar' }, formErr, h('div', { class: 'row', style: { alignItems: 'center', justifyContent: 'space-between' } }, memEl, estBtn), estEl, pb.el, h('div', { class: 'row' }, solveBtn, stopBtn), accEl));
 
   function boardPicker() {
     const shown = h('div', { class: 'board-row' });
@@ -203,7 +213,11 @@ export function postflopPage() {
         model,
         f.model === 'icm' ? [field('Payouts, 1st first', text(f.payouts, { mono: true, onInput: (v) => { f.payouts = v; save(); } })), field('Other stacks (bb)', text(f.others, { mono: true, placeholder: 'players not in the hand', onInput: (v) => { f.others = v; save(); } }))] : null),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Accuracy'),
-        h('div', { class: 'grid3' }, field('% of pot', num(f.accuracy, { min: 0.01, step: 0.1, onInput: (v) => { f.accuracy = v; save(); } })), field('Max iterations', num(f.maxIterations, { min: 1, step: 50, onInput: (v) => { f.maxIterations = v; save(); } })), field('Threads', num(f.threads, { min: 0, step: 1, onInput: (v) => { f.threads = v; save(); } }), '0 = all'))));
+        field('Study mode', segmented([['home', 'Home', 'Exact: the accuracy below'], ['break', 'Break', 'Fast, for a tournament break: about 1.5 % of the pot or 60 s, fewer sizes if needed']], studyMode(), (v) => { settings.set('studyMode', v); drawForm(); memoryCheck(); }, { label: 'Study mode', small: true })),
+        h('div', { class: 'grid3' }, studyMode() === 'break'
+          ? field('% of pot', h('span', { class: 'small muted', title: 'Break mode: the server stops at about 1.5 % of the pot or after 60 s, with fewer bet sizes when the full tree would take longer. The answer says the accuracy reached; Exact solves to the Home accuracy.' }, 'Break: ≈1.5 %'))
+          : field('% of pot', num(f.accuracy, { min: 0.01, step: 0.1, onInput: (v) => { f.accuracy = v; save(); } })),
+        field('Max iterations', num(f.maxIterations, { min: 1, step: 50, onInput: (v) => { f.maxIterations = v; save(); } })), field('Threads', num(f.threads, { min: 0, step: 1, onInput: (v) => { f.threads = v; save(); } }), '0 = all'))));
   }
 
   function argsOf({ noBoard = false } = {}) {
@@ -213,7 +227,9 @@ export function postflopPage() {
     const n = board.length / 2;
     const bets = {};
     for (const st of ['flop', 'turn', 'river'].slice(n - 3)) bets[st] = { bet: String(f.bets[st][0] || ''), raise: String(f.bets[st][1] || '') };
-    const args = { board, pot: Number(f.pot), stack: Number(f.stack), oop_range: f.oop, ip_range: f.ip, bets, cap: Math.round(f.cap) || 3, accuracy: Number(f.accuracy) || 0.5, max_iterations: Math.round(f.maxIterations) || 1000 };
+    const args = { board, pot: Number(f.pot), stack: Number(f.stack), oop_range: f.oop, ip_range: f.ip, bets, cap: Math.round(f.cap) || 3, accuracy: Number(f.accuracy) || 0.5, max_iterations: Math.round(f.maxIterations) || 1000, mode: studyMode() };
+    // Break: the server picks the accuracy (and says what it reached).
+    if (args.mode === 'break') delete args.accuracy;
     if (f.threads > 0) args.threads = Math.round(f.threads);
     if (f.cash) args.cash = f.cash;
     const caps = {};
@@ -322,7 +338,8 @@ export function postflopPage() {
       solveInfo = r;
       store.set('postflop.handle', handle);
       locks.refresh();
-      toast(r.run?.cancelled ? 'Stopped: showing the strategy so far' : `Solved: ${fmt.num(r.exploitability_pct, 2)}% of the pot exploitable`);
+      showAccuracy(r, args);
+      toast(r.run?.cancelled ? 'Stopped: showing the strategy so far' : r.accuracy?.text ? `Solved: ${r.accuracy.text}` : `Solved: ${fmt.num(r.exploitability_pct, 2)}% of the pot exploitable`);
       await go('r:0');
     } catch (e) {
       formErr.textContent = e.message;
@@ -331,6 +348,95 @@ export function postflopPage() {
       job = null;
       setBusy(false);
     }
+  }
+
+  /** The accuracy line under the Solve button: what the answer reached, and Exact after a Break answer. */
+  function showAccuracy(r, args) {
+    const a = r?.accuracy;
+    if (!a) { accEl.hidden = true; return; }
+    const tag = r.mode === 'break' ? 'Break' : 'Home';
+    const from = a.home_from_cache ? ' (exact, from the break pack / cache)' : r.cached ? ' (from the cache)' : '';
+    clear(accEl, h('span', { class: `acc-tag acc-${r.mode}` }, tag), ' ', h('span', null, `${a.text}${from}`),
+      a.exact_available ? button('Exact', () => exactSolve(args), { kind: 'sm', title: 'Solve this spot to the Home accuracy; when Break kept the full tree, its solve is continued' }) : null);
+    accEl.hidden = false;
+  }
+
+  /** Exact after a Break answer: the same spot in Home mode on the same handle (continued by the server where it can). */
+  async function exactSolve(breakArgs) {
+    if (job || !handle) return;
+    const args = { ...breakArgs, mode: 'home', accuracy: Number(f.accuracy) || 0.5, handle };
+    const started = Date.now();
+    startPct = null;
+    setBusy(true);
+    pb.set(null, 'Solving to the Home accuracy…');
+    job = runJob('postflop_solve', args, (p) => progress(p, started));
+    job.exact = true;
+    try {
+      const r = await job.promise;
+      handle = r.handle;
+      solveInfo = r;
+      solveTick++;
+      showAccuracy(r, args);
+      toast(r.run?.continued_from != null ? `Exact (continued the Break solve): ${r.accuracy?.text || ''}` : `Exact: ${r.accuracy?.text || ''}`);
+      await go(path);
+    } catch (e) {
+      formErr.textContent = e.message;
+      formErr.hidden = false;
+    } finally {
+      job = null;
+      setBusy(false);
+    }
+  }
+
+  /** Break packs: the server's packs, how many spots are ready; run one (a job), or open one of its spots. */
+  async function openPacks() {
+    let list;
+    try { list = (await run('break_pack', { action: 'list' })).packs || []; } catch (e) { toast(e.message, 'error'); return; }
+    const body = h('div', { class: 'packs' });
+    const draw = async (name) => {
+      const p = await run('break_pack', { action: 'show', pack: name });
+      const rows = (p.list || []).map((sp) => h('tr', null,
+        h('td', null, sp.ready ? h('span', { class: 'acc-tag acc-home', title: 'Solved exactly: answers at once' }, 'ready') : h('span', { class: 'small muted' }, '—')),
+        h('td', null, sp.label),
+        h('td', null, sp.operation === 'postflop_solve' ? button('Open', () => { closeDialog(); openPackSpot(sp.args); }, { kind: 'ghost sm', title: 'Fill the spot form with this spot and solve it (instant when ready)' }) : h('span', { class: 'small muted', title: 'A preflop spot: solve it on the Preflop page' }, 'preflop'))));
+      clear(body,
+        h('p', { class: 'small' }, p.description || ''),
+        h('p', { class: 'small muted' }, `${p.ready} of ${p.spots} spots ready · ${fmtMb((p.disk_bytes || 0) / 1e6)} in the solve cache · ${p.ante || ''}`),
+        h('div', { class: 'row' },
+          button('Run pack (overnight)', () => { closeDialog(); runPack(name); }, { kind: 'primary sm', title: 'Solve every spot not ready yet, exactly, into the solve cache (a job: progress, Stop)' }),
+          button('Clear', async () => { await run('break_pack', { action: 'clear', pack: name }); draw(name); }, { kind: 'ghost sm', title: 'Remove this pack\'s answers from the solve cache' })),
+        h('table', { class: 'tbl' }, h('tbody', null, rows)));
+    };
+    const closeDialog = () => body.closest('dialog')?.querySelector('header .icon-only')?.click();
+    const pick = list.length ? list[0].name : null;
+    if (!pick) { toast('No break packs on this server'); return; }
+    draw(pick).catch((e) => clear(body, h('p', { class: 'err' }, e.message)));
+    await dialog({ title: 'Break packs', body: [h('p', { class: 'small muted' }, 'Spots solved ahead of time in Home mode (exact). During a break, the same spot answers at once, in Break mode too. Answers are solved again after theta is updated.'),
+      list.length > 1 ? segmented(list.map((p) => [p.name, p.name, p.title]), pick, (v) => draw(v), { label: 'Pack', small: true }) : null, body], width: 720, buttons: [['Close', null]] });
+  }
+
+  async function runPack(name) {
+    if (job) return;
+    const started = Date.now();
+    setBusy(true);
+    pb.set(null, `Break pack ${name}…`);
+    job = runJob('break_pack', { action: 'run', pack: name }, (p) => { pb.set(p.fraction ?? null, `${p.status || ''} · ${fmtSec((Date.now() - started) / 1000)}`); });
+    try {
+      const r = await job.promise;
+      toast(`${name}: ${r.ready} of ${r.spots} spots ready${r.failed?.length ? `, ${r.failed.length} failed` : ''}${r.cancelled ? ' (stopped)' : ''}`);
+    } catch (e) { toast(e.message, 'error'); } finally { job = null; setBusy(false); }
+  }
+
+  /** A pack spot into the form (pot, stack, ranges, sizes, board) and solved: the cache answers a ready spot. */
+  function openPackSpot(a) {
+    f = { ...f, board: a.board, pot: a.pot, stack: a.stack, oop: typeof a.oop_range === 'string' ? a.oop_range : f.oop, ip: typeof a.ip_range === 'string' ? a.ip_range : f.ip, cap: a.cap || f.cap, preset: '',
+      // The pack's question exactly: no rake, caps or tournament model unless the pack has them.
+      rake: '', rakeCap: '', cash: '', model: 'chip', maxBet: '', maxRaises: '' };
+    if (a.bets) f.bets = Object.fromEntries(['flop', 'turn', 'river'].map((st) => [st, [String(a.bets[st]?.bet ?? f.bets[st]?.[0] ?? ''), String(a.bets[st]?.raise ?? f.bets[st]?.[1] ?? '')]]));
+    if (a.accuracy) f.accuracy = a.accuracy;
+    store.set('postflop.form', f);
+    drawForm();
+    startSolve();
   }
 
   function progress(p, started) {
@@ -343,9 +449,11 @@ export function postflopPage() {
     if (est?.memory_bytes) t += ` · ${fmtMb(est.memory_bytes / 1e6)}`;
     // Progress toward the accuracy target (log scale), else iterations.
     let frac = p.fraction ?? null;
-    if (p.exploitability_pct > 0 && f.accuracy > 0) {
+    // Break: the server's target (the mode's x-break.accuracy_pct, 1.5); Home: the form's.
+    const target = studyMode() === 'break' && !job?.exact ? 1.5 : f.accuracy;
+    if (p.exploitability_pct > 0 && target > 0) {
       const start = Math.max(p.exploitability_pct, startPct ??= p.exploitability_pct * 1.0001);
-      frac = Math.max(frac || 0, Math.min(1, Math.log(start / p.exploitability_pct) / Math.log(start / f.accuracy)));
+      frac = Math.max(frac || 0, Math.min(1, Math.log(start / p.exploitability_pct) / Math.log(start / target)));
     }
     pb.set(frac, t);
     const mini = progressBar();

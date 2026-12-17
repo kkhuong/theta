@@ -65,6 +65,7 @@ How to call them, the conventions (chips, seat order, range notation, decision p
 | [`my_hands`](#my_hands) | Review the hero's decisions in hand histories against theta's solves (My Hands): preflop push / call decisions of short stacks against the push/fold Nash ranges (ICM with payouts), and heads-up postflop decisions against exact flop solves (solve cache; ranges assumed from the preflop line). |
 | [`postflop_best_size`](#postflop_best_size) | Best size sweep over a set of flops: every flop solved once per candidate size of one flop bet (OOP's first bet, or IP's after a check; default 25, 33, 50, 75, 125% of the pot), each candidate a cached flop report. |
 | [`report_queue`](#report_queue) | Flop reports one at a time (GTOpen's report queue): add queues a postflop_report (it starts by itself when the ones before it are done), remove takes a waiting one out, stop stops the running one only (the next then starts), list shows running / waiting / finished, result returns a finished report. estimate: "Takes about" (the pace of the newest report of the same spot times the flops asked for) or "Takes roughly" (any spot's pace); nothing before the first report. |
+| [`break_pack`](#break_pack) | Break packs: spots solved ahead of time (overnight) in home mode into the solve cache, pinned, so that during a tournament break the same questions answer at once, also in break mode (docs/USAGE.md, "Break packs"). list: the built-in packs and how many spots are ready; show: a pack's spots and their arguments; status; run (a job: solves the spots not ready yet); clear. |
 | [`preflop_memory`](#preflop_memory) | Before a preflop build: the RAM and GPU memory the game (nash's arguments) needs and whether it will solve on the GPU or the CPU. |
 | [`postflop_turn_cards`](#postflop_turn_cards) | A turn decision read by what the turn card did to the flop (GTOpen's Turn cards view): every turn card is an overcard, pairs the top card, pairs a lower card, a flush card (3rd or 4th of a suit), a straight card (a straight becomes possible) or a blank (a card can be in two groups); per group the actor's action frequencies (weighted by the actor's combos after each card), EV and equity, and every card's own numbers. line: the flop actions up to the turn card; after: turn actions after the card. |
 | [`tune`](#tune) | Measure theta's speed-only settings on this machine (threads of each part, Monte Carlo deal batch, FGS chunk, ICM and DE-ICM lanes, the postflop kernel's thread split, CPU or GPU per postflop tree class) and save the fastest values that give the same answers to the tuning file, which every later call uses when a setting is not given or is auto (an explicit argument or environment variable wins). |
@@ -193,6 +194,7 @@ Solve a hand for a Nash equilibrium. By default push or fold with the exact enum
 | `nodes` | object |  |  | Only a part of the tree: the first decision, each open decision with the decisions down to depth levels below it, and the selected decision; the summary (EVs, start equities, unit, memory, ..) as always. Each node is exactly what the whole result has for it. Adds "selection" {root, decisions (in the whole tree), missing (names that reach no decision)}. Without it, every decision. |
 | `plots` | array of object |  | `[]` | Enumerated engine: HRC's node plots as data, computed after everything else and returned as "plots", one entry per plot with "series" of [x, y] points. |
 | `cache` | boolean |  | `true` | Answer from the solve cache on disk if this question was solved before (the result then has cached: true and cache {solved_at, solve_seconds, provenance}); false solves again. Monte Carlo: the seed is part of the question (docs/USAGE.md, "Solve cache"). |
+| `mode` | "home" \| "break" |  | `"home"` | Study mode (docs/USAGE.md, "Break mode and Home mode"). home: the exact solve, as without a mode. break: a fast answer for a tournament break: postflop stops at 1.5 % of the pot or after 60 s (a simpler tree when the full one would not make it), preflop runs 150 iterations (Monte Carlo: 250000 deals); the result says the accuracy reached (accuracy). A break question solved before in home mode (a break pack) is answered by that exact answer from the solve cache. Explicit accuracy / time_limit / iterations win. |
 
 #### `equity`: one of
 
@@ -1294,6 +1296,9 @@ Solve a heads-up postflop spot exactly (theta's Pio-style DCFR engine): board (f
 | `hands` | boolean |  | `false` | Include every hand's strategy and EV at the root. |
 | `equity` | object |  | `{"model":"chip_ev"}` | How final stacks are valued: the same JSON as nash's equity (chip_ev with rake; icm, mtt_icm, fgs, satellite; bounty knockout or progressive), with the stacks in table. Every terminal's end state is valued by the preflop engine's equity models and the postflop engine solves the general-sum game (algorithm theta); values are then in payout units. |
 | `table` | object |  |  | The table, for equity models other than chip_ev. Seat order [OOP, IP, others...] (also for a progressive bounty's bounties). Each of OOP and IP starts the hand with its chips behind plus half the pot. |
+| `mode` | "home" \| "break" |  | `"home"` | Study mode (docs/USAGE.md, "Break mode and Home mode"). home: the exact solve, as without a mode. break: a fast answer for a tournament break: postflop stops at 1.5 % of the pot or after 60 s (a simpler tree when the full one would not make it), preflop runs 150 iterations (Monte Carlo: 250000 deals); the result says the accuracy reached (accuracy). A break question solved before in home mode (a break pack) is answered by that exact answer from the solve cache. Explicit accuracy / time_limit / iterations win. |
+| `time_limit` | number |  |  | Stop after this many seconds even if accuracy is not reached (checked between chunks of iterations; 0 or absent: no limit; break mode: 60). A solve stopped by the clock depends on the machine's speed: run.stopped_by says why it stopped. |
+| `save_precision` | "f32" \| "strategy16" |  | `"f32"` | With save to a .theta file: f32 (every regret and strategy sum, exact) or strategy16 (average strategies in 16 bits, about 4x smaller; reopened, EVs within about 1e-4 of the pot; the solve cache keeps break packs this way). |
 | `cache` | boolean |  | `true` | Answer from the solve cache on disk if this question was solved before (the result then has cached: true and cache {solved_at, solve_seconds, provenance}); false solves again. Monte Carlo: the seed is part of the question (docs/USAGE.md, "Solve cache"). |
 
 #### `oop_range`: one of
@@ -1970,6 +1975,19 @@ Flop reports one at a time (GTOpen's report queue): add queues a postflop_report
 | `id` | integer |  |  | remove, result: the report's number (from add or list). |
 | `label` | string |  |  | add: a name for the list (default: pot, stack and flops). |
 | `summary` | boolean |  | `false` | result: leave out the per-flop rows. |
+
+
+## break_pack
+
+Break packs: spots solved ahead of time (overnight) in home mode into the solve cache, pinned, so that during a tournament break the same questions answer at once, also in break mode (docs/USAGE.md, "Break packs"). list: the built-in packs and how many spots are ready; show: a pack's spots and their arguments; status; run (a job: solves the spots not ready yet); clear. A pack is a built-in name (mtt-40bb), a .json file or an object {name, title, items: [{label, operation, args, boards | flops}]}. Answers are misses again after theta is rebuilt or updated: run the pack again.
+
+`theta --json call break_pack '{..}'` · `POST /api/break_pack` · MCP tool `break_pack`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `action` | "list" \| "show" \| "status" \| "run" \| "clear" |  | `"list"` | list: the built-in packs with how many spots are ready. show: a pack's spots (label, operation, arguments, ready). status: how many are ready and the disk they take. run: solve the spots not ready yet, exactly (home mode), into the solve cache, pinned (run it as a job: progress, cancel; a cancelled spot is not kept). clear: drop the pack's answers from the cache. |
+| `pack` | string \| object |  |  | A built-in pack's name (mtt-40bb), a .json file, or the pack itself (docs/USAGE.md, "Break packs"). Default: mtt-40bb. |
+| `limit` | integer |  |  | run: at most this many spots (the first ones not ready). |
 
 
 ## preflop_memory

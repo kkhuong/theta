@@ -463,6 +463,20 @@ enum Command {
         #[arg(long)]
         markdown: bool,
     },
+    /// Break packs (docs/USAGE.md, "Break packs"): spots solved ahead of time (overnight) into the solve cache, so
+    /// a tournament break's questions answer at once. ACTION: list, show, status, run, clear.
+    BreakPack {
+        #[arg(default_value = "list", value_parser = ["list", "show", "status", "run", "clear"])]
+        action: String,
+        /// A built-in pack's name (mtt-40bb, the default) or a .json pack file.
+        pack: Option<String>,
+        /// run: at most this many spots.
+        #[arg(long)]
+        limit: Option<usize>,
+        /// run: report progress on stderr.
+        #[arg(long)]
+        progress: bool,
+    },
     /// The solve cache on disk (docs/USAGE.md, "Solve cache"): its size and place, or empty it.
     Cache {
         #[command(subcommand)]
@@ -655,11 +669,18 @@ enum PostflopAction {
         /// The table for --equity, JSON: '{"stacks":[1000,2000],"other_stacks":[1500]}'.
         #[arg(long)]
         table: Option<String>,
-        /// Target exploitability, % of the pot.
-        #[arg(long, default_value_t = 0.5)]
-        accuracy: f64,
+        /// Target exploitability, % of the pot (default 0.5; --mode break: 1.5).
+        #[arg(long)]
+        accuracy: Option<f64>,
         #[arg(long, default_value_t = 1000)]
         max_iterations: u64,
+        /// Study mode: home (exact, the default) or break (fast: 1.5 % of the pot or 60 s, a simpler tree when the
+        /// full one would not make it; the result says the accuracy reached). docs/USAGE.md, "Break mode and Home mode".
+        #[arg(long, value_parser = ["home", "break"])]
+        mode: Option<String>,
+        /// Stop after this many seconds even if --accuracy is not reached (--mode break: 60).
+        #[arg(long)]
+        time_limit: Option<f64>,
         /// 0: THETA_THREADS, else every core.
         #[arg(long, default_value_t = 0)]
         threads: u32,
@@ -947,6 +968,10 @@ struct NashArgs {
     /// Solver iterations (default 300), or dealt hands with --engine mc (default 1000000).
     #[arg(long)]
     iterations: Option<usize>,
+    /// Study mode: home (exact, the default) or break (fast: 150 iterations, 250000 deals with --engine mc;
+    /// the result says how exploitable it is). docs/USAGE.md, "Break mode and Home mode".
+    #[arg(long, value_parser = ["home", "break"])]
+    mode: Option<String>,
     /// enumerated (exact, at most three players per pot) or mc (Monte Carlo CFR, any number).
     #[arg(long, value_parser = ["enumerated", "mc"], default_value = "enumerated")]
     engine: String,
@@ -1272,6 +1297,9 @@ fn nash_arguments(a: &NashArgs) -> Result<Value, String> {
     let mut extra = serde_json::Map::new();
     if let Some(iterations) = a.iterations {
         extra.insert("iterations".into(), json!(iterations));
+    }
+    if let Some(mode) = &a.mode {
+        extra.insert("mode".into(), json!(mode));
     }
     if let Some(max_active) = a.max_active {
         extra.insert("max_active".into(), json!(max_active));
@@ -1683,6 +1711,13 @@ fn run(cli: &Cli) -> Result<theta_api::Output, String> {
                 theta_api::call("model_from_vault", &a)
             }
         },
+        Command::BreakPack { action, pack, limit, progress } => {
+            let mut args = json!({"action": action, "limit": limit});
+            if let Some(p) = pack {
+                args["pack"] = json!(p);
+            }
+            call_watched(*progress, "break_pack", &args)
+        }
         Command::Cache { action } => {
             let cache = theta_api::cache::Cache::from_env()
                 .ok_or("the solve cache is off (THETA_CACHE) or has no directory (set THETA_CACHE_DIR)")?;
@@ -1767,7 +1802,7 @@ fn postflop(action: &PostflopAction) -> Result<theta_api::Output, String> {
     match action {
         PostflopAction::Solve {
             board, pot, stack, oop, ip, bet, raise, bets, cap, allin_threshold, rake, rake_cap, cash, max_bet, max_raises,
-            equity, table, accuracy, max_iterations, threads, memory_mb, save, hands, estimate_only, progress,
+            equity, table, accuracy, max_iterations, mode, time_limit, threads, memory_mb, save, hands, estimate_only, progress,
         } => {
             let mut b = match bets {
                 Some(t) => serde_json::from_str::<Value>(t).map_err(|e| format!("--bets is not JSON: {e}"))?,
@@ -1818,7 +1853,7 @@ fn postflop(action: &PostflopAction) -> Result<theta_api::Output, String> {
                 }
             }
             for (k, v) in [("cap", json!(cap)), ("allin_threshold", json!(allin_threshold)), ("cash", json!(cash)),
-                           ("memory_mb", json!(memory_mb)), ("save", json!(save))] {
+                           ("memory_mb", json!(memory_mb)), ("save", json!(save)), ("mode", json!(mode)), ("time_limit", json!(time_limit))] {
                 if !v.is_null() {
                     args[k] = v;
                 }

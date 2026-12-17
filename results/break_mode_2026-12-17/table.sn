@@ -1,0 +1,62 @@
+#!/usr/bin/env snake
+# Markdown tables from measure.json (measure.sn):  snake table.sn measure.json
+import json, sys
+d = json.load(open(sys.argv[1]))
+def same(a, b):
+    return json.dumps(a, sort_keys=True) == json.dumps(b, sort_keys=True)
+print("| spot | mode | wall s | iterations | exploitable (% pot) | tree | OOP / IP value (bb) |")
+print("|---|---|---|---|---|---|---|")
+for s in d["spots"]:
+    for m in ["home", "break"]:
+        r = s[m]
+        if "game_value" in r:
+            gv = f"{r['game_value']['oop']:.3f} / {r['game_value']['ip']:.3f}"
+            ex = f"{r['exploitability_pct']:.3f}"
+            tree = (r["accuracy"] or {}).get("simplified") if r.get("accuracy") else None
+            tree = "simplified: " + tree["text"] if tree else f"{r['tree']['memory_mb']:.0f} MB"
+        else:
+            gv = " / ".join(f"{x:.5f}" for x in r["ev"][:2]) + " ..."
+            ex = f"{(r['accuracy'] or {}).get('exploitability_pct') or 0:.3f}" if r.get("accuracy") else "-"
+            tree = "-"
+        print(f"| {s['id']} | {m} | {r['wall_s']} | {r['iterations']} | {ex} | {tree} | {gv} |")
+print()
+print("Main actions at the node (frequency %, EV bb), Break minus Home:")
+print()
+print("| spot | node | action | Home freq | Break freq | diff pp | Home EV | Break EV | diff bb |")
+print("|---|---|---|---|---|---|---|---|---|")
+for s in d["spots"]:
+    if "actions" not in s["home"]:
+        continue
+    hb = {a["label"]: a for a in s["break"]["actions"]}
+    for a in s["home"]["actions"]:
+        b = hb.get(a["label"])
+        if not b:
+            print(f"| {s['id']} | {s['line']} | {a['label']} | {a['frequency']*100:.1f} | (not in the Break tree) | | {a['ev']:.3f} | | |")
+            continue
+        print(f"| {s['id']} | {s['line']} | {a['label']} | {a['frequency']*100:.1f} | {b['frequency']*100:.1f} | {(b['frequency']-a['frequency'])*100:+.1f} | {a['ev']:.3f} | {b['ev']:.3f} | {b['ev']-a['ev']:+.3f} |")
+    for l, b in hb.items():
+        if l not in {a["label"] for a in s["home"]["actions"]}:
+            print(f"| {s['id']} | {s['line']} | {l} | (not in Home tree) | {b['frequency']*100:.1f} | | | {b['ev']:.3f} | |")
+print()
+print("Home on this branch vs main before the change (every answer number but timings):")
+print()
+for s in d["spots"]:
+    h, b = dict(s["home"]), dict(s["home_base"])
+    for x in (h, b):
+        for k in ("wall_s", "accuracy"):
+            x.pop(k, None)
+    print(f"- {s['id']}: {'identical' if same(h, b) else 'DIFFERENT'}")
+print()
+print("Preflop MTT ICM: overall action frequencies at the first decisions (%), and EV per seat:")
+print()
+print("| node | seat | action | Home | Break | diff pp |")
+print("|---|---|---|---|---|---|")
+for s in d["spots"]:
+    if "nodes" not in s["home"]:
+        continue
+    for nh, nb in zip(s["home"]["nodes"], s["break"]["nodes"]):
+        for ah, ab in zip(nh["actions"], nb["actions"]):
+            print(f"| {nh['path']} | {nh['seat']} | {ah['action']} | {ah['frequency']*100:.1f} | {ab['frequency']*100:.1f} | {(ab['frequency']-ah['frequency'])*100:+.1f} |")
+    evh, evb = s["home"]["ev"], s["break"]["ev"]
+    print()
+    print("EV per seat (prize units, payouts in % of the pool): " + "; ".join(f"{x:.4f} vs {y:.4f} ({y-x:+.4f})" for x, y in zip(evh, evb)))

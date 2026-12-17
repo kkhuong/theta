@@ -13,6 +13,7 @@ computer: a desktop app, a web app, the command line, or AI agents.
 | **Tournaments** | Regular antes and BB antes (blind or ante posted first), knockout and progressive bounties, satellites (equal seats, bubble prizes). |
 | **Cash games** | Rake with cap (no flop no drop, GG-style or always), straddles, bet caps and live presets. |
 | **Postflop** | Exact heads-up and 3-way solves with Pio-style trees and node locking. EV, EQ and EQR per combo, per class and per range, the way GTO Wizard shows them. |
+| **Break mode** | Fast answers on a tournament break (about 1.5 % of the pot within a minute, the accuracy always shown, Exact for the full solve), and break packs solved overnight that answer at once. |
 | **Study** | Flop reports by texture or hand class with bet-size sweeps, equity graphs and buckets, range and nut advantage, blockers, a trainer that grades your answers in EV lost. |
 | **Exploits** | Best response to a strategy, "trust the read" (how far to exploit against a read vs the worst case), and WHY a bet gains (value, bluff, denial, draw). |
 | **Your hands** | Import hand histories (most sites): mistakes ranked by bb lost, leaks, your stats against the solve, replay. Player models from your own data. |

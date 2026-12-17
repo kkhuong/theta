@@ -336,14 +336,41 @@ fn new_id() -> String {
 /// With `"path"` (a complete save), or `"engine": "monte_carlo"` and the arguments of `nash`,
 /// the session holds a hand of the Monte Carlo engine instead ([`mc`]).
 pub fn create(args: &Value) -> Result<String, String> {
-    if args.get("path").is_some() || args.get("engine").and_then(Value::as_str) == Some("monte_carlo") {
-        return mc::create(args);
+    // A study mode (theta_study::mode): Break's iterations where none are given; the result says how accurate it is.
+    let mode = theta_study::mode::Mode::of_call("nash", args)?;
+    let args = &match mode {
+        Some(theta_study::mode::Mode::Break) if args.get("path").is_none() && args.get("engine").and_then(Value::as_str) != Some("monte_carlo") => {
+            theta_study::mode::break_args("nash", args)?
+        }
+        _ => theta_study::mode::home_args(args),
+    };
+    let id = if args.get("path").is_some() || args.get("engine").and_then(Value::as_str) == Some("monte_carlo") {
+        mc::create(args)?
+    } else {
+        let parsed: NashArgs = crate::parse(args)?;
+        drop(parsed);
+        let shared = Shared::new(None);
+        let (args, thread_shared) = (args.clone(), shared.clone());
+        register(shared, None, move |_, inbox| Worker::run(args, thread_shared, inbox))?
+    };
+    if let Some(m) = mode {
+        modes().lock().unwrap().insert(id.clone(), (m, args.clone()));
     }
-    let parsed: NashArgs = crate::parse(args)?;
-    drop(parsed);
-    let shared = Shared::new(None);
-    let (args, thread_shared) = (args.clone(), shared.clone());
-    register(shared, None, move |_, inbox| Worker::run(args, thread_shared, inbox))
+    Ok(id)
+}
+
+/// The study mode a session was created with, and its arguments (for the result's `accuracy`).
+fn modes() -> &'static Mutex<HashMap<String, (theta_study::mode::Mode, Value)>> {
+    static MODES: OnceLock<Mutex<HashMap<String, (theta_study::mode::Mode, Value)>>> = OnceLock::new();
+    MODES.get_or_init(Default::default)
+}
+
+/// Adds `mode` and `accuracy` to a session's result when it was created with a mode.
+fn describe_mode(id: &str, mut value: Value) -> Value {
+    if let Some((m, args)) = modes().lock().unwrap().get(id).cloned() {
+        theta_study::mode::describe("nash", m, theta_study::mode::Source::Asked, &args, &mut value, &mut String::new());
+    }
+    value
 }
 
 fn status_json(id: &str, status: &Status) -> Value {
@@ -426,7 +453,7 @@ pub fn apply(id: &str, steps: &Value) -> Result<(), Error> {
 pub fn result(id: &str, view: Option<&Value>) -> Result<Value, Error> {
     let (shared, commands, hand) = find_session(id)?;
     if hand.is_some() {
-        return mc::view(&shared, &commands, view);
+        return mc::view(&shared, &commands, view).map(|v| describe_mode(id, v));
     }
     let view: Option<ReportArgs> = view.map(crate::parse).transpose().map_err(Error::Rejected)?;
     let failed = || match &*shared.status.lock().unwrap() {
@@ -435,7 +462,7 @@ pub fn result(id: &str, view: Option<&Value>) -> Result<Value, Error> {
     };
     let (reply, answer) = channel();
     commands.send(Command::Report(view, reply)).map_err(|_| failed())?;
-    answer.recv().map_err(|_| failed())?.map_err(Error::Rejected)
+    answer.recv().map_err(|_| failed())?.map_err(Error::Rejected).map(|v| describe_mode(id, v))
 }
 
 /// Ends the run of iterations in progress; the hand keeps those done, and the steps after it
@@ -455,6 +482,7 @@ pub fn cancel(id: &str) -> bool {
 /// Forgets a session and frees its memory (a run in progress is stopped; a Monte Carlo hand is
 /// not written to its working file). False for an unknown session.
 pub fn close(id: &str) -> bool {
+    modes().lock().unwrap().remove(id);
     match registry().lock().unwrap().sessions.remove(id) {
         Some(session) => {
             session.shared.discard.store(true, Ordering::Relaxed);

@@ -21,6 +21,9 @@
 //   structuresLibrary the tournament structures file ('' = theta-structures.json in the theta folder)
 //   preflopEqr        advanced: show theta's own preflop EQR (GTO Wizard has no preflop EQ / EQR; off by
 //                     default, so the preflop viewer shows EV and EQ only)
+//   studyMode         'home' (exact solves, the default) or 'break' (fast answers for a tournament break: looser
+//                     accuracy, a simpler tree where needed, the accuracy reached shown, an Exact button);
+//                     remembered per device (this browser). docs/GUI.md, "Break mode and Home mode"
 
 import { store } from './ui.js';
 
@@ -36,7 +39,11 @@ export const DEFAULTS = {
   rangesLibrary: '',
   structuresLibrary: '',
   preflopEqr: false,
+  studyMode: 'home',
 };
+
+/** The study mode as the API takes it (`mode` of postflop_solve and nash). */
+export const studyMode = () => (settings.get('studyMode') === 'break' ? 'break' : 'home');
 
 const listeners = new Set();
 

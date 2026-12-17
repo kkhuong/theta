@@ -30,7 +30,7 @@
 //! wants a fresh sample changes `seed` or passes `cache: false`.
 //!
 //! Not cached: `cache: false`, `estimate_only`, calls with other files to write (`nash`
-//! `save_viewer` / `export` / `json_export` / `pio_export`), and failures. `postflop_report`'s
+//! `save_viewer` / `export` / `json_export` / `pio_export`), failures and cancelled runs. `postflop_report`'s
 //! `refresh: true` solves again and replaces the entry.
 //!
 //! Where: `THETA_CACHE_DIR`, else `~/Library/Caches/theta` (macOS), `$XDG_CACHE_HOME/theta` or
@@ -40,6 +40,13 @@
 //! renews) are removed until the cache fits. `THETA_CACHE=off` turns it off (`cargo test` sets
 //! that in `.cargo/config.toml`). An entry that cannot be read, or was written by another
 //! version, build or mode, is a miss and is removed. `theta cache stats|clear`.
+//!
+//! **Pinned entries** (break packs, theta-study's `packs`): a call with `cache_pin: "<pack>"` (not part of the
+//! key, never passed to the operation) stores its entry with a `<key>.pin` file naming the pack. Pinned entries
+//! are never evicted and do not count toward the size limit; a pinned `postflop_solve` keeps its tree with 16-bit
+//! strategies (`save_precision: strategy16`, about 4x smaller, EVs within about 1e-4 of the pot when reopened); `theta cache clear` removes them too, and
+//! [`Cache::unpin`] (`break_pack clear`) removes one pack's. They are still misses after theta is rebuilt or
+//! updated, like every entry: a pack is solved again after an update.
 
 use crate::Output;
 use serde_json::{json, Map, Value};
@@ -51,7 +58,9 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 pub const OPERATIONS: [&str; 4] = ["nash", "postflop_solve", "postflop_solve_multiway", "postflop_report"];
 
 /// Top-level arguments that do not change a result.
-const IGNORED: [&str; 10] = [
+const IGNORED: [&str; 12] = [
+    "cache_pin",
+    "save_precision",
     "threads",
     "progress",
     "cache",
@@ -151,6 +160,10 @@ impl Cache {
         let key = self.key(name, &plan.args);
         if !plan.refresh {
             if let Some(hit) = self.lookup(name, &key, &plan) {
+                // A pack that asks for an answer the cache had keeps it from now on.
+                if let Some(pack) = &plan.pin {
+                    let _ = std::fs::write(self.artifact(&key, "pin"), pack);
+                }
                 return Ok(hit);
             }
         }
@@ -160,6 +173,10 @@ impl Cache {
         if let Some(path) = &injected {
             let _ = std::fs::create_dir_all(&self.dir);
             run_args["save"] = json!(path.to_string_lossy());
+            // A break pack's trees: 16-bit strategies, a quarter of the disk.
+            if plan.pin.is_some() {
+                run_args["save_precision"] = json!("strategy16");
+            }
         }
         let started = Instant::now();
         let result = solve(&run_args);
@@ -173,6 +190,16 @@ impl Cache {
                 return Err(e);
             }
         };
+        // A run stopped before its end (a cancelled job) is not the answer to the question: not kept.
+        if out.json["cancelled"] == json!(true) || out.json["run"]["cancelled"] == json!(true) {
+            if let Some(path) = &injected {
+                let _ = std::fs::remove_file(path);
+                if let Some(m) = out.json.as_object_mut() {
+                    m.remove("saved");
+                }
+            }
+            return Ok(out);
+        }
         let mut stored = out.json.clone();
         if let Some(m) = stored.as_object_mut() {
             m.remove("saved");
@@ -191,8 +218,61 @@ impl Cache {
             _ => None,
         };
         // A cache that cannot be written is no reason to fail the call.
+        if let Some(pack) = &plan.pin {
+            let _ = std::fs::create_dir_all(&self.dir);
+            let _ = std::fs::write(self.artifact(&key, "pin"), pack);
+        }
         let _ = self.store(name, &key, &plan, &stored, &out.text, seconds, artifact);
         Ok(out)
+    }
+
+    /// The cached answer of a call, without solving (and, for postflop_solve, its spot reopened); None on a miss
+    /// or when the call is one the cache does not answer.
+    pub fn answer(&self, name: &str, args: &Value) -> Option<Output> {
+        let plan = Plan::of(name, args)?;
+        let key = self.key(name, &plan.args);
+        self.lookup(name, &key, &plan)
+    }
+
+    /// Whether the cache has a current answer to a call (same version, build and mode), without reading it.
+    pub fn has(&self, name: &str, args: &Value) -> bool {
+        let Some(plan) = Plan::of(name, args) else { return false };
+        let key = self.key(name, &plan.args);
+        let Ok(bytes) = std::fs::read(self.entry(&key)) else { return false };
+        let Ok(entry) = serde_json::from_slice::<Value>(&bytes) else { return false };
+        entry["format"] == FORMAT
+            && entry["version"] == self.version.as_str()
+            && entry["build"] == self.build.as_str()
+            && entry["compat"] == theta_preflop::compat::name()
+            && entry["artifact"].as_str().is_none_or(|ext| self.artifact(&key, ext).is_file())
+    }
+
+    /// Removes the entries pinned for `pack`; returns how many.
+    pub fn unpin(&self, pack: &str) -> usize {
+        let mut n = 0;
+        for (key, path) in self.files() {
+            if path.extension().is_some_and(|e| e == "pin") && std::fs::read_to_string(&path).is_ok_and(|p| p == pack) {
+                self.remove(&key);
+                n += 1;
+            }
+        }
+        n
+    }
+
+    /// Entries and bytes pinned for each pack.
+    pub fn pinned(&self) -> Value {
+        let mut packs: std::collections::BTreeMap<String, (u64, u64)> = Default::default();
+        let files = self.files();
+        for (key, path) in &files {
+            if path.extension().is_some_and(|e| e == "pin") {
+                let pack = std::fs::read_to_string(path).unwrap_or_default();
+                let bytes: u64 = files.iter().filter(|(k, _)| k == key).filter_map(|(_, p)| std::fs::metadata(p).ok()).map(|m| m.len()).sum();
+                let e = packs.entry(pack).or_default();
+                e.0 += 1;
+                e.1 += bytes;
+            }
+        }
+        json!(packs.into_iter().map(|(p, (n, b))| json!({"pack": p, "entries": n, "bytes": b})).collect::<Vec<_>>())
     }
 
     fn lookup(&self, name: &str, key: &str, plan: &Plan) -> Option<Output> {
@@ -335,10 +415,14 @@ impl Cache {
             .collect()
     }
 
-    /// Entries (key, bytes, last use) from the least recently used.
+    /// Entries (key, bytes, last use) from the least recently used; pinned entries (break packs) are not listed:
+    /// they are neither counted nor evicted.
     fn entries(&self) -> Vec<(String, u64, SystemTime)> {
+        let files = self.files();
+        let pinned: std::collections::HashSet<&String> =
+            files.iter().filter(|(_, p)| p.extension().is_some_and(|e| e == "pin")).map(|(k, _)| k).collect();
         let mut by_key: std::collections::HashMap<String, (u64, SystemTime)> = std::collections::HashMap::new();
-        for (key, path) in self.files() {
+        for (key, path) in files.iter().filter(|(k, _)| !pinned.contains(k)).cloned() {
             let Ok(meta) = std::fs::metadata(&path) else { continue };
             let time = meta.modified().unwrap_or(UNIX_EPOCH);
             let e = by_key.entry(key).or_insert((0, UNIX_EPOCH));
@@ -379,18 +463,24 @@ impl Cache {
     pub fn stats(&self) -> Value {
         let list = self.entries();
         let bytes: u64 = list.iter().map(|e| e.1).sum();
-        json!({"dir": self.dir, "entries": list.len(), "bytes": bytes, "limit_bytes": self.limit_bytes,
+        let mut v = json!({"dir": self.dir, "entries": list.len(), "bytes": bytes, "limit_bytes": self.limit_bytes,
                "effective_limit_bytes": self.effective_limit(bytes), "free_disk_bytes": free_disk_bytes(&self.dir),
-               "version": self.version, "compat": theta_preflop::compat::name()})
+               "version": self.version, "compat": theta_preflop::compat::name()});
+        // Break packs' entries (not counted above), when there are any.
+        let pinned = self.pinned();
+        if pinned.as_array().is_some_and(|p| !p.is_empty()) {
+            v["pinned"] = pinned;
+        }
+        v
     }
 
-    /// Removes every entry; returns how many there were.
+    /// Removes every entry, pinned ones too; returns how many there were.
     pub fn clear(&self) -> usize {
-        let list = self.entries();
-        for (key, _, _) in &list {
+        let keys: std::collections::BTreeSet<String> = self.files().into_iter().map(|(k, _)| k).collect();
+        for key in &keys {
             self.remove(key);
         }
-        list.len()
+        keys.len()
     }
 }
 
@@ -431,6 +521,8 @@ struct Plan {
     /// Extension of `save` ("" for none).
     save_ext: String,
     provenance: Value,
+    /// `cache_pin`: the break pack that keeps this entry.
+    pin: Option<String>,
 }
 
 impl Plan {
@@ -472,6 +564,7 @@ impl Plan {
             save,
             save_ext: if keeps_tree && save_ext.is_empty() { "theta".into() } else { save_ext },
             provenance,
+            pin: obj.get("cache_pin").and_then(Value::as_str).filter(|p| !p.is_empty()).map(str::to_string),
         })
     }
 }
@@ -501,6 +594,7 @@ fn strip_cache_flag(args: &Value) -> Value {
     let mut a = args.clone();
     if let Some(m) = a.as_object_mut() {
         m.remove("cache");
+        m.remove("cache_pin");
     }
     a
 }

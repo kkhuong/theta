@@ -7,7 +7,9 @@ violations, final benchmark against the phase 0 baseline in
 [results/refactor_final_2026-12-17](../results/refactor_final_2026-12-17/README.md)
 ([REFACTOR_2026-12.md](REFACTOR_2026-12.md)).
 
-**Next: Break mode / Home mode** (below, "Study speed"), then the code-quality items and the order after the refactor.
+**Done: Break mode / Home mode and break packs** (2026-12-17; below, "Study speed";
+[results/break_mode_2026-12-17](../results/break_mode_2026-12-17/README.md)). **Next:** the code-quality items and the
+order after the refactor.
 
 Not scheduled yet:
 
@@ -21,15 +23,18 @@ Not scheduled yet:
   worth it only on a GPU machine, and only where it measures faster.
 - **Big Linux servers.** Measure transparent huge pages for the solver arenas, and NUMA-aware threads on multi-socket
   machines.
-- **Study speed: Break mode and Home mode (Kevin, 2026-12-17) — next, now that the refactor is done; before the
-  safety layer's long tail and the micro-optimisation pass.** On a tournament break he needs answers in seconds; at home he can wait
-  for exact ones.
-  1. **Break mode / Home mode** in the app and API: Break = looser accuracy (about 1-2 % of the pot), a simpler tree
-     (one or two sizes), warm start where available, with the reached accuracy shown and an "Exact" button that keeps
-     solving in the background; Home = today's exact solves (0.3 % of the pot or better). Remembered per device.
-  2. **Break packs:** pre-solve a tournament's likely spots overnight (structure, payouts, stack ranges: push/fold,
-     reshoves, ICM; common SRP and 3-bet-pot flops at those depths) into the solve cache, so break questions answer
-     instantly.
+- **Study speed: Break mode and Home mode (Kevin, 2026-12-17).** On a tournament break he needs answers in seconds; at
+  home he can wait for exact ones.
+  1. **Done (2026-12-17): Break mode / Home mode** in the app, CLI and API (`mode`; docs/USAGE.md §15): Break stops at
+     1.5 % of the pot or 60 s, simplifies the tree when theta's estimate says the full one would not make it, runs
+     150 preflop iterations (Monte Carlo 250,000 deals), always shows the accuracy reached, and Exact continues the
+     Break solve to the Home answer (bit-identical) or re-solves; Home = today's exact solves, unchanged. Remembered
+     per device (app setting). Open: warm start (no warm-start source exists yet).
+  2. **Done (2026-12-17), first version: break packs** (`break_pack`, `theta break-pack`, Postflop → Packs…):
+     spots solved overnight in Home mode into the solve cache, pinned, kept with 16-bit strategies; a Break question
+     about a pack spot gets the exact answer at once. Built-in `mtt-40bb` (GTOW 40bb ranges, SRP and 3-bet pot on 12
+     flops each, 8-max push/fold). Next: packs generated from a tournament's structure, payouts and stack ranges
+     (push/fold, reshoves, ICM), and answers for suit-equivalent boards (a pack answers only the exact board text).
   3. Later layers make both modes faster: warm-start nets, then value nets as an instant mode.
 - **After the refactor.**
   - **Code quality (Kevin, 2026-12-16):** `cargo clippy` as a merge gate (`-D warnings` in `scripts/integrate.sh`);

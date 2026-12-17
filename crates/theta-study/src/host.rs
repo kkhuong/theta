@@ -20,6 +20,18 @@ pub trait Host: Send + Sync {
     /// decision, `action` one of its actions), for `postflop_solve`'s `bunching.from_preflop`: the line's steps,
     /// the players' seat names and the line as text.
     fn preflop_line(&self, file: &str, node: &str, action: Option<usize>) -> Result<PreflopLine, String>;
+    /// Whether the solve cache has a current answer to this call (break packs, [`crate::packs`]).
+    fn cached(&self, _operation: &str, _args: &Value) -> bool {
+        false
+    }
+    /// Removes a break pack's pinned answers from the solve cache; returns how many.
+    fn unpin(&self, _pack: &str) -> usize {
+        0
+    }
+    /// The break packs pinned in the solve cache: `[{pack, entries, bytes}]`.
+    fn pinned(&self) -> Value {
+        Value::Array(Vec::new())
+    }
 }
 
 /// See [`Host::preflop_line`].
@@ -39,6 +51,21 @@ fn host() -> Result<&'static dyn Host, String> {
 /// See [`Host::call`].
 pub fn call(operation: &str, args: &Value) -> Result<Output, String> {
     host()?.call(operation, args)
+}
+
+/// See [`Host::cached`] (false without a host).
+pub fn cached(operation: &str, args: &Value) -> bool {
+    host().is_ok_and(|h| h.cached(operation, args))
+}
+
+/// See [`Host::unpin`].
+pub fn unpin(pack: &str) -> usize {
+    host().map_or(0, |h| h.unpin(pack))
+}
+
+/// See [`Host::pinned`].
+pub fn pinned() -> Value {
+    host().map_or(Value::Array(Vec::new()), |h| h.pinned())
 }
 
 /// See [`Host::preflop_line`].

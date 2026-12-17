@@ -178,6 +178,20 @@
   ]
  },
  {
+  "name": "help_break-pack",
+  "args": [
+   "break-pack",
+   "--help"
+  ]
+ },
+ {
+  "name": "break_pack_list",
+  "args": [
+   "break-pack",
+   "list"
+  ]
+ },
+ {
   "name": "help_cache",
   "args": [
    "cache",

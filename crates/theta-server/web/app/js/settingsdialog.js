@@ -143,6 +143,8 @@ export async function openSettings(section = null) {
   const saves = [];
   const threads = num(settings.get('threads'), { min: 0, step: 1, label: 'Threads' });
   const autosave = num(settings.get('autosaveMinutes'), { min: 1, max: 120, step: 1, label: 'Write the working file every (minutes)' });
+  let mode = settings.get('studyMode') === 'break' ? 'break' : 'home';
+  const modeSeg = segmented([['home', 'Home', 'Exact solves (0.5 % of the pot postflop), as always'], ['break', 'Break', 'Fast answers for a tournament break: about 1.5 % of the pot or 60 s, a simpler tree where needed']], mode, (v) => { mode = v; }, { label: 'Study mode' });
   let unit = settings.get('equityDisplay');
   const unitSeg = segmented([['base', 'Prize money', 'In the prizes\' unit ($)'], ['table', 'Table equity %', 'The prizes still in play as 100%'], ['prizes', 'Regular prizes %', 'Share of all the regular prizes']], unit, (v) => { unit = v; }, { label: 'Tournament equity as' });
   const leave = h('input', { type: 'checkbox', checked: settings.get('confirmLeave') !== false });
@@ -159,12 +161,15 @@ export async function openSettings(section = null) {
     settings.set('equityDisplay', unit);
     settings.set('confirmLeave', leave.checked);
     settings.set('preflopEqr', pfEqr.checked);
+    settings.set('studyMode', mode);
     ranges.save();
     structures.save();
   });
   const err = h('p', { class: 'err', hidden: true, role: 'alert' });
   const body = h('div', { class: 'sh-settings' },
     h('section', { class: 'sh-sec', 'data-section': 'general' },
+      h('h3', { class: 'sec-t' }, 'Study mode'),
+      field('Mode', modeSeg, 'Break: postflop stops at about 1.5 % of the pot or after 60 s (fewer bet sizes when the full tree would take longer), preflop runs fewer iterations; every answer says how accurate it is, and Exact solves it fully. Spots of a break pack answer at once. Home: today\'s exact solves. Remembered on this device.'),
       h('h3', { class: 'sec-t' }, 'Performance'),
       h('div', { class: 'grid2' }, field('Threads for solves', threads, '0: every core of the machine'), field('Working file every (min)', autosave, 'A full tree being solved is written to its working file this often')),
       h('h3', { class: 'sec-t' }, 'Display'),
