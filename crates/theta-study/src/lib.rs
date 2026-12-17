@@ -14,7 +14,7 @@
 //! - [`plots`]: HRC's node plots of a preflop hand as data; [`rangeev`]: Filter by Edge and Quick Graph;
 //! - [`equity`]: the `equity` argument (nash and postflop), [`cash`]: the live cash-game presets, [`gtow`]: GTO Wizard
 //!   ranges as 1326 weights (`gtow_range`);
-//! - [`mode`]: Break mode and Home mode (the study modes of `postflop_solve` and `nash`); [`packs`]: break packs,
+//! - [`mode`]: Fast mode and Home mode (the study modes of `postflop_solve` and `nash`); [`packs`]: fast packs,
 //!   spots solved ahead of time into the solve cache;
 //! - [`why`]: the words of the WHY lines (kinds of hand and of bet; the engine returns them as numbers).
 

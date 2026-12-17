@@ -5,7 +5,7 @@
 #
 # Needs Rust (rustup, MSVC toolchain) and the "Desktop development with C++" build tools (mimalloc and
 # QuickJS compile a little C). The ordinary build (target\release\theta.exe, theta-upi.exe,
-# theta-server.exe) runs on any x86_64 Windows PC and is what gets shipped; the tuned one
+# theta-website.exe) runs on any x86_64 Windows PC and is what gets shipped; the tuned one
 # (target-native\release\) may use instructions only this processor has (AVX2, FMA, AVX-512), so it is
 # built here and never copied elsewhere. Prints, as its last line, the directory of the binaries to use.
 param([switch]$Fast)

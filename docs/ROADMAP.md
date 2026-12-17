@@ -7,7 +7,7 @@ violations, final benchmark against the phase 0 baseline in
 [results/refactor_final_2026-12-17](../results/refactor_final_2026-12-17/README.md)
 ([REFACTOR_2026-12.md](REFACTOR_2026-12.md)).
 
-**Done: Break mode / Home mode and break packs** (2026-12-17; below, "Study speed";
+**Done: Fast mode / Home mode and fast packs** (2026-12-17; below, "Study speed";
 [results/break_mode_2026-12-17](../results/break_mode_2026-12-17/README.md)). **Next:** the code-quality items and the
 order after the refactor.
 
@@ -23,15 +23,15 @@ Not scheduled yet:
   worth it only on a GPU machine, and only where it measures faster.
 - **Big Linux servers.** Measure transparent huge pages for the solver arenas, and NUMA-aware threads on multi-socket
   machines.
-- **Study speed: Break mode and Home mode (Kevin, 2026-12-17).** On a tournament break he needs answers in seconds; at
+- **Study speed: Fast mode and Home mode (Kevin, 2026-12-17).** On a tournament break he needs answers in seconds; at
   home he can wait for exact ones.
-  1. **Done (2026-12-17): Break mode / Home mode** in the app, CLI and API (`mode`; docs/USAGE.md §15): Break stops at
+  1. **Done (2026-12-17): Fast mode / Home mode** in the app, CLI and API (`mode`; docs/USAGE.md §15): Fast stops at
      1.5 % of the pot or 60 s, simplifies the tree when theta's estimate says the full one would not make it, runs
      150 preflop iterations (Monte Carlo 250,000 deals), always shows the accuracy reached, and Exact continues the
-     Break solve to the Home answer (bit-identical) or re-solves; Home = today's exact solves, unchanged. Remembered
+     Fast solve to the Home answer (bit-identical) or re-solves; Home = today's exact solves, unchanged. Remembered
      per device (app setting). Open: warm start (no warm-start source exists yet).
-  2. **Done (2026-12-17), first version: break packs** (`break_pack`, `theta break-pack`, Postflop → Packs…):
-     spots solved overnight in Home mode into the solve cache, pinned, kept with 16-bit strategies; a Break question
+  2. **Done (2026-12-17), first version: fast packs** (`fast_pack`, `theta fast-pack`, Postflop → Packs…):
+     spots solved overnight in Home mode into the solve cache, pinned, kept with 16-bit strategies; a Fast question
      about a pack spot gets the exact answer at once. Built-in `mtt-40bb` (GTOW 40bb ranges, SRP and 3-bet pot on 12
      flops each, 8-max push/fold). Next: packs generated from a tournament's structure, payouts and stack ranges
      (push/fold, reshoves, ICM), and answers for suit-equivalent boards (a pack answers only the exact board text).
@@ -63,7 +63,7 @@ Not scheduled yet:
        mapped) that predate the gate sit in `safety/burndown.txt`; the gate allows them but the list may only
        shrink. Bringing it to 0 (and deleting the file) is part of this step, before the micro-optimisation pass.
        **Done 2026-12-17** ([results/unsafe_gate_2026-12-17](results/unsafe_gate_2026-12-17/README.md)): the gate
-       (`safety/unsafe_sites.toml`, `scripts/check_unsafe.py` in check-arch group 7 and theta's pre-commit,
+       (`safety/unsafe_sites.toml`, `scripts/check_unsafe.py` in check-arch group 8 and theta's pre-commit,
        `scripts/unsafe-checks.sh` in integrate.sh), clippy's two unsafe lints denied in every unsafe module,
        `checked-kernels`, Miri, Kani 0.68 (harnesses for the sweep and the arenas), an AddressSanitizer run of the
        suite; burn-down 74 -> 0 (simd's 12 removed, 5 offsets and byte views made safe, the rest proven) and
@@ -85,6 +85,14 @@ Not scheduled yet:
     order (the same goal by reordering sums) gave only 3-8 % and moved fictitious-play results past the
     iterative-solver bar, so it stays dropped unless SIMD on top of the new layout makes it worth 20 %+
     ([results/speed_fgs_icm_2026-12-16/README.md](results/speed_fgs_icm_2026-12-16/README.md)).
+  - **GTO Wizard-style ICM setup (Kevin, 2026-12-17), queued after today's jobs, beside the speed pass (~2 days):**
+    1. A quick tournament form: payouts, players left, total entrants, average stack and the table's stacks, then
+       one Solve (MTT ICM over the generated field, preflop and postflop). Today these sit in the preflop form's
+       folding sections.
+    2. Payout presets for common site structures and pasting a lobby payout table.
+    3. theta vs GTO Wizard on 5–10 identical ICM spots (same payouts and field, preflop and postflop), every gap
+       explained, in `results/`. Later the same form describes the spots for final-table net training data
+       (Kevin prefers FT solves as net training data over a big FT presolve library).
   - **Next (Kevin approved, 2026-12-16), after the range-table layout:**
     1. **Multiway leaf net:** EQR for pots that see a flop three-way (open + flat + BB, called squeezes). Today those
        ends use averages ("kind means"); train on exact 3-way flop solves from theta-postflop's 3-player mode (now

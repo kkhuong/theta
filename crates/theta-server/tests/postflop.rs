@@ -73,7 +73,7 @@ fn http_solve_as_a_job_then_read_nodes() {
 
 #[test]
 fn mcp_lists_and_runs_postflop_tools() {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_theta-server"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_theta-website"))
         .arg("mcp")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())

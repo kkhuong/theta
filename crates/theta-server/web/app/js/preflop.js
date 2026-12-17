@@ -69,7 +69,7 @@ export function preflopPage() {
       } catch (e) { if (seq === memSeq) { memEl.textContent = ''; memEl.title = ''; } }
     }, 400);
   }
-  // Exact after a Break answer: the same spot solved again in Home mode (settings.js studyMode).
+  // Exact after a Fast answer: the same spot solved again in Home mode (settings.js studyMode).
   const exactBtn = button('Exact', () => { const run = solver.current; if (run) solver.solve({ ...run.spot, mode: 'home' }); }, { kind: 'sm', title: 'Solve this hand again in Home mode (the full iterations or samples)' });
   exactBtn.hidden = true;
   const solveBar = h('div', { class: 'solve-bar' }, formErr, memEl, pb.el, planEl, convEl, h('div', { class: 'row' }, solveBtn, stopBtn, optsBtn, exactBtn));
@@ -291,8 +291,8 @@ export function preflopPage() {
     }
     const ex = r.exploitability;
     const its = `${fmt.num(run.iterations ?? r.iterations, 0)} iterations`;
-    // The study mode's accuracy (Break / Home), as the server words it.
-    const mode = r.accuracy?.text ? `${r.mode === 'break' ? 'Break' : 'Home'}: ${r.accuracy.text} · ` : '';
+    // The study mode's accuracy (Fast / Home), as the server words it.
+    const mode = r.accuracy?.text ? `${r.mode === 'fast' ? 'Fast' : 'Home'}: ${r.accuracy.text} · ` : '';
     if (!Array.isArray(ex) || !ex.length) return mode + its;
     const max = Math.max(...ex);
     return `${mode}${its}, largest exploitability ${fmt.num(max, max < 0.01 ? 4 : 3)} ${r.unit?.symbol || ''}${run.cancelled ? ', stopped early' : ''}`;

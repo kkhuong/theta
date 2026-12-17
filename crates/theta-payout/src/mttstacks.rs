@@ -294,6 +294,26 @@ pub struct Generator {
     pub randomize: bool,
 }
 
+/// What the user typed into the dialog (`Generator::new`'s input): every field left `None` is untouched
+/// (the dialog's own default).
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct GeneratorSettings {
+    /// The chips of the tournament structure, in hundredths, if it has any (the page opens with them).
+    pub structure_chips: Option<i64>,
+    /// "Total Chips" typed, in hundredths (clears `average`).
+    pub total_chips: Option<i64>,
+    /// "Chip Avg." typed, in chips (clears `total_chips`).
+    pub average: Option<f64>,
+    /// "Remaining Players" typed.
+    pub players: Option<i64>,
+    /// "Shape" typed (`None`: "Auto Shape").
+    pub shape: Option<f64>,
+    /// "Randomize".
+    pub randomize: bool,
+    /// HRC mode keeps HRC's automatic shape above 2.
+    pub compat: crate::Compat,
+}
+
 impl Generator {
     /// `hT.a()`: the average stack of the tournament, in chips.
     pub fn average(&self) -> f64 {
@@ -321,17 +341,8 @@ impl Generator {
     /// (`jE.setVisible`); the dialog then derives the number of players
     /// (`hS`'s constructor), and so does typing a total (`hS.a(int, Object)`). `compat`: HRC mode keeps
     /// HRC's automatic shape above 2.
-    #[allow(clippy::too_many_arguments)]
-    pub fn new(
-        active: &[i64],
-        structure_chips: Option<i64>,
-        total_chips: Option<i64>,
-        average: Option<f64>,
-        players: Option<i64>,
-        shape: Option<f64>,
-        randomize: bool,
-        compat: crate::Compat,
-    ) -> Result<Self, String> {
+    pub fn new(active: &[i64], typed: &GeneratorSettings) -> Result<Self, String> {
+        let GeneratorSettings { structure_chips, total_chips, average, players, shape, randomize, compat } = *typed;
         let n = active.len() as i64;
         if n == 0 {
             return Err("the active table has no stacks".into());
@@ -538,23 +549,23 @@ mod tests {
     fn generator() {
         let active = [150_000, 90_000, 60_000];
         // 30 players and a million chips: the others share what the table leaves.
-        let g = Generator::new(&active, None, Some(100_000_000), None, Some(30), Some(0.6), false, crate::Compat::Hrc).unwrap();
+        let g = Generator::new(&active, &GeneratorSettings { total_chips: Some(100_000_000), players: Some(30), shape: Some(0.6), ..Default::default() }).unwrap();
         let stacks = g.stacks(&active, &mut || 0.0).unwrap();
         assert_eq!(stacks.len(), 27);
         let total: f64 = stacks.iter().sum();
         assert!((total - (1_000_000.0 - 3000.0)).abs() < 1e-6, "{total}");
         assert!(stacks.windows(2).all(|w| w[0] >= w[1]));
         // Shape 0: everybody the same.
-        let flat = Generator::new(&active, None, None, Some(1500.0), Some(10), Some(0.0), false, crate::Compat::Hrc).unwrap();
+        let flat = Generator::new(&active, &GeneratorSettings { average: Some(1500.0), players: Some(10), shape: Some(0.0), ..Default::default() }).unwrap();
         assert_eq!(flat.stacks(&active, &mut || 0.0).unwrap(), vec![(15000.0 - 3000.0) / 7.0; 7]);
         // Defaults: twice the table's players at the table's average, and the shape from the table.
-        let auto = Generator::new(&active, None, None, None, None, None, false, crate::Compat::Hrc).unwrap();
+        let auto = Generator::new(&active, &GeneratorSettings::default()).unwrap();
         assert_eq!((auto.players, auto.average(), auto.auto_shape), (6, 1000.0, true));
         assert!(auto.shape > 0.3 && auto.shape < 0.5, "{}", auto.shape);
-        assert!(Generator::new(&active, None, None, None, Some(3), None, false, crate::Compat::Hrc).is_err());
-        assert!(Generator::new(&active, None, None, None, None, Some(2.5), false, crate::Compat::Hrc).is_err());
+        assert!(Generator::new(&active, &GeneratorSettings { players: Some(3), ..Default::default() }).is_err());
+        assert!(Generator::new(&active, &GeneratorSettings { shape: Some(2.5), ..Default::default() }).is_err());
         // A structure with a million chips: 1000 players at the table's average.
-        let preset = Generator::new(&active, Some(100_000_000), None, None, None, None, false, crate::Compat::Hrc).unwrap();
+        let preset = Generator::new(&active, &GeneratorSettings { structure_chips: Some(100_000_000), ..Default::default() }).unwrap();
         assert_eq!((preset.players, preset.total()), (1000, 100_000_000));
     }
 

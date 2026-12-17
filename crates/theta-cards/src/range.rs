@@ -19,15 +19,15 @@ pub(crate) const ALLOWED: &str = "0123456789TJQKAsodchx.%-+,;: ][/@";
 pub(crate) fn clean(input: &str) -> Option<String> {
     // Line breaks become separators; runs of commas collapse to one.
     let mut s = String::new();
-    let mut in_break = false;
+    let mut in_fast = false;
     for c in input.chars() {
         if c == '\n' || c == '\r' {
-            if !in_break {
+            if !in_fast {
                 s.push_str(", ");
             }
-            in_break = true;
+            in_fast = true;
         } else {
-            in_break = false;
+            in_fast = false;
             s.push(c);
         }
     }

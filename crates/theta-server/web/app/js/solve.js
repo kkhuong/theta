@@ -18,9 +18,9 @@
 import { fs, joinPath, live, run as call, schemaOf } from './api.js';
 import { settings, displayArg, studyMode } from './settings.js';
 
-/** Break mode's sample count for Monte Carlo, from the server's nash schema (mode x-break.mc_deals). */
-async function breakDeals() {
-  try { return (await schemaOf('nash'))?.properties?.mode?.['x-break']?.mc_deals || 250_000; } catch { return 250_000; }
+/** Fast mode's sample count for Monte Carlo, from the server's nash schema (mode x-fast.mc_deals). */
+async function fastDeals() {
+  try { return (await schemaOf('nash'))?.properties?.mode?.['x-fast']?.mc_deals || 250_000; } catch { return 250_000; }
 }
 
 /** How often a Monte Carlo hand on the server is written to its work file (Settings). */
@@ -196,7 +196,7 @@ export async function solve(spot) {
 
 async function solveEnumerated(run) {
   const { spot } = run;
-  // The study mode (settings.js): Break runs the server's Break iterations unless the spot names a number;
+  // The study mode (settings.js): Fast runs the server's Fast iterations unless the spot names a number;
   // the result then says how accurate it is (accuracy).
   const iterations = spot.iterations ? { iterations: spot.iterations } : {};
   run.session = await live.create({ ...spot.args, ...iterations, mode: spot.mode || studyMode() });
@@ -247,7 +247,7 @@ async function solveMc(run) {
     run.state = 'idle';
     return;
   }
-  const deals = spot.iterations || ((spot.mode || studyMode()) === 'break' ? await breakDeals() : 1_000_000);
+  const deals = spot.iterations || ((spot.mode || studyMode()) === 'fast' ? await fastDeals() : 1_000_000);
   await sample(run, deals, spot.targetCi, { threads: Number(settings.get('threads')) || 0 });
   run.saved = false;
 }

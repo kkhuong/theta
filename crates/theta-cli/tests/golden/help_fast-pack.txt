@@ -1,9 +1,9 @@
-$ theta break-pack --help
+$ theta fast-pack --help
 exit: 0
 --- stdout
-Break packs (docs/USAGE.md, "Break packs"): spots solved ahead of time (overnight) into the solve cache, so a tournament break's questions answer at once. ACTION: list, show, status, run, clear
+Fast packs (docs/USAGE.md, "Fast packs"): spots solved ahead of time (overnight) into the solve cache, so a tournament break's questions answer at once. ACTION: list, show, status, run, clear
 
-Usage: theta break-pack [OPTIONS] [ACTION] [PACK]
+Usage: theta fast-pack [OPTIONS] [ACTION] [PACK]
 
 Arguments:
   [ACTION]  [default: list] [possible values: list, show, status, run, clear]

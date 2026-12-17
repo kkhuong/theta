@@ -1,5 +1,5 @@
 // Screenshots of the EV / EQ / EQR views: headless Chrome over the DevTools protocol (Node's own
-// WebSocket), against a running theta-server.
+// WebSocket), against a running theta-website.
 //   node shots.mjs http://127.0.0.1:8812 OUT_DIR
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';

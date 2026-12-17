@@ -1,3 +1,10 @@
+> **Renamed Fast mode (2026-12-17, after the merge).** Break mode is now **Fast mode**: `mode: "fast"` (CLI `--mode fast`),
+> fast packs (`fast_pack`, `theta fast-pack`; the `mtt-40bb` pack keeps its name), `FAST_*` constants, the app text
+> (Settings → Study mode, the postflop switch, the Packs dialog), `crates/theta-api/tests/fast_mode.rs` and
+> `fast_pack.rs`. There is no `break` alias (theta is unreleased); a browser that stored the setting "break" reads it as
+> "fast". Below, and in the scripts and `measure.json` of this folder, the old names stay as they were when it was
+> measured (`measure.sn` passes `mode: "break"`: use `"fast"` to rerun it; the folder keeps its name).
+
 # Break mode / Home mode and break packs (2026-12-17, slot a, branch theta-break-mode)
 
 Kevin's spec (2026-12-17, docs/ROADMAP.md "Study speed"): on a tournament break fast answers (a few minutes at most),

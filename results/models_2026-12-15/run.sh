@@ -15,8 +15,8 @@ SIX='"stacks": [12, 12, 12, 12, 12, 12], "big_blind": 1, "small_blind": 0.5, "an
 /usr/bin/time -p "$T" --json call nash "{$SIX, \"models\": {\"seats\": {\"BU\": \"maniac\"}, \"hero\": \"BB\", \"trust\": 0.5}}" > e2_6max12_bu_maniac_t50.json 2> e2_6max12_bu_maniac_t50.time
 "$T" --json call model_from_vault '{"min_n": 20}' > e5_vault_population.json
 "$T" --json call model_from_vault '{"min_n": 20, "format": "mtt", "tour_type": "SAT"}' > e5_vault_population_sat.json
-# Postflop (needs one process for the spot's handle): theta-server on a free local port.
-S=${2:-../../target-models/release/theta-server}
+# Postflop (needs one process for the spot's handle): theta-website on a free local port.
+S=${2:-../../target-models/release/theta-website}
 PORT=8797
 "$S" http --addr 127.0.0.1:$PORT --root "$(mktemp -d)" > /dev/null 2>&1 &
 SP=$!

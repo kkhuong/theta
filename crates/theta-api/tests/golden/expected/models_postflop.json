@@ -909,8 +909,8 @@
           "free": 2,
           "aggressor": null,
           "by_kind": {
-            "stab": 1,
-            "facing a bet": 2
+            "facing a bet": 2,
+            "stab": 1
           },
           "evidence": {
             "river.stab": {
@@ -1633,8 +1633,8 @@
         "players": {
           "oop": {
             "combos": 190.937729,
-            "ev": 19.1426412,
-            "equity": 0.596915667,
+            "ev": 18.5877073,
+            "equity": 0.587333015,
             "grid": {
               "AA": 6.0,
               "AKs": 2.9973523,
@@ -1687,7 +1687,7 @@
           "ip": {
             "combos": 236.0,
             "ev": 1.41229216,
-            "equity": 0.412666985,
+            "equity": 0.412666983,
             "grid": {
               "AA": 6.0,
               "AKs": 3.0,
@@ -1764,7 +1764,7 @@
         "  Check                  10.0%   EV 5.949",
         "  Bet 10 (50%)            0.0%   EV -",
         "  Bet 20 (100%)          90.0%   EV 1.301",
-        "OOP 190.9 combos, EV 19.143, equity 0.597   IP 236.0 combos, EV 1.412, equity 0.413",
+        "OOP 190.9 combos, EV 18.588, equity 0.587   IP 236.0 combos, EV 1.412, equity 0.413",
         "EQR (EV as a share of the pot / (equity x P)): OOP 158.2% (P 20)   IP 17.1% (P 20)"
       ]
     },
@@ -1823,8 +1823,8 @@
           "free": 0,
           "aggressor": "IP",
           "by_kind": {
-            "facing a bet": 2,
             "facing a raise": 2,
+            "facing a bet": 2,
             "lead": 1
           },
           "evidence": {

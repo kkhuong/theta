@@ -35,7 +35,7 @@ export function homePage() {
     ] : null);
   }
   drawRecent();
-  const about = h('p', { class: 'faint small sh-home-about' }, 'Press ? for every keyboard shortcut. Everything runs in theta-server on this machine; nothing leaves it.');
+  const about = h('p', { class: 'faint small sh-home-about' }, 'Press ? for every keyboard shortcut. Everything runs in theta-website on this machine; nothing leaves it.');
   (async () => {
     try {
       const [s, info] = await Promise.all([fetch(new URL('../../api/server', import.meta.url)).then((r) => r.json()), fs.info()]);

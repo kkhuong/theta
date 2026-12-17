@@ -3,7 +3,7 @@
 # attributes and FFI declaration blocks) is listed here by file and item (the path of enclosing modules, impls and
 # functions: `<Row as Deref>::deref`, `stop::install`, `platform::extern` for an `extern "C" { .. }` block), unless
 # it is still on the burn-down list (safety/burndown.txt). scripts/check_unsafe.py checks this file against the code
-# (scripts/check-arch.sh group 7: test-affected.sh, integrate.sh, CI) and fails on any site missing here, a wrong
+# (scripts/check-arch.sh group 8: test-affected.sh, integrate.sh, CI) and fails on any site missing here, a wrong
 # `sites` count, a missing field, a test that does not exist, or a site without its `// SAFETY:` comment.
 #
 # Fields (all required; a list names tests: `fn NAME` must exist in the crate; a string "none: ..." is a written

@@ -1,4 +1,4 @@
-//! Break packs (theta_study::packs) with the solve cache on: a pack run pins its answers, a Break question about a
+//! Fast packs (theta_study::packs) with the solve cache on: a pack run pins its answers, a Fast question about a
 //! pack spot is answered by the exact (Home) answer from the cache, clear removes the pack's answers, and a pinned
 //! entry survives the cache's size limit. One test: it turns the cache on for this process.
 
@@ -10,8 +10,8 @@ fn call(op: &str, args: &Value) -> Value {
 }
 
 #[test]
-fn pack_answers_break_questions_from_the_cache() {
-    let dir = TempDir::new("break-pack");
+fn pack_answers_fast_questions_from_the_cache() {
+    let dir = TempDir::new("fast-pack");
     std::env::set_var("THETA_CACHE", "on");
     std::env::set_var("THETA_TUNE", "off");
     std::env::set_var("THETA_CACHE_DIR", &*dir);
@@ -24,18 +24,18 @@ fn pack_answers_break_questions_from_the_cache() {
         {"label": "river", "operation": "postflop_solve", "args": river, "boards": ["Kh7d2c5s3h", "Ah8d4c2s9h"]},
         {"label": "push/fold", "operation": "nash", "args": {"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50}}]});
 
-    let st = call("break_pack", &json!({"action": "status", "pack": pack}));
+    let st = call("fast_pack", &json!({"action": "status", "pack": pack}));
     assert_eq!((st["spots"].as_u64(), st["ready"].as_u64()), (Some(3), Some(0)));
-    let run = call("break_pack", &json!({"action": "run", "pack": pack}));
+    let run = call("fast_pack", &json!({"action": "run", "pack": pack}));
     assert_eq!(run["solved"].as_array().unwrap().len(), 3, "{run}");
     assert_eq!(run["ready"], 3, "pinned entries survive a 0 MB cache: {run}");
-    let shown = call("break_pack", &json!({"action": "show", "pack": pack}));
+    let shown = call("fast_pack", &json!({"action": "show", "pack": pack}));
     assert!(shown["list"].as_array().unwrap().iter().all(|s| s["ready"] == true));
     assert!(shown["disk_bytes"].as_u64().unwrap() > 0);
 
-    // A Break question about a pack spot: the Home answer, from the cache.
+    // A Fast question about a pack spot: the Home answer, from the cache.
     let mut q = shown["list"][0]["args"].clone();
-    q["mode"] = json!("break");
+    q["mode"] = json!("fast");
     q["handle"] = json!("q");
     let r = call("postflop_solve", &q);
     assert_eq!(r["cached"], true);
@@ -47,23 +47,23 @@ fn pack_answers_break_questions_from_the_cache() {
     assert!(call("postflop_node", &json!({"handle": "q", "line": ""}))["actions"].is_array());
     call("postflop_close", &json!({"handle": "q"}));
     let mut n = shown["list"][2]["args"].clone();
-    n["mode"] = json!("break");
+    n["mode"] = json!("fast");
     let r = call("nash", &n);
     assert_eq!((r["cached"].clone(), r["mode"].clone(), r["iterations"].clone()), (json!(true), json!("home"), json!(300)));
 
-    // A Break question not in the pack is solved in Break mode (and, unpinned, not kept by a 0 MB cache).
+    // A Fast question not in the pack is solved in Fast mode (and, unpinned, not kept by a 0 MB cache).
     let mut other = shown["list"][0]["args"].clone();
     other["board"] = json!("Qh7d2c5s3h");
-    other["mode"] = json!("break");
+    other["mode"] = json!("fast");
     let r = call("postflop_solve", &other);
-    assert_eq!(r["mode"], "break");
+    assert_eq!(r["mode"], "fast");
     assert!(r.get("cached").is_none());
     call("postflop_close", &json!({"handle": r["handle"]}));
 
-    let cleared = call("break_pack", &json!({"action": "clear", "pack": pack}));
+    let cleared = call("fast_pack", &json!({"action": "clear", "pack": pack}));
     assert_eq!(cleared["removed"], 3);
-    assert_eq!(call("break_pack", &json!({"action": "status", "pack": pack}))["ready"], 0);
+    assert_eq!(call("fast_pack", &json!({"action": "status", "pack": pack}))["ready"], 0);
     // The built-in pack lists and expands.
-    let list = call("break_pack", &json!({}));
+    let list = call("fast_pack", &json!({}));
     assert!(list["packs"].as_array().unwrap().iter().any(|p| p["name"] == "mtt-40bb" && p["spots"].as_u64() == Some(26)));
 }

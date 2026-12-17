@@ -296,6 +296,50 @@ fn eqr_of_the_nuts_against_air_is_100_percent() {
     call("postflop_close", json!({"handle": "eqr-nuts"}));
 }
 
+/// The older `players.*.ev` / `players.*.equity` are the range's mean over hands weighted by reach x
+/// matchups, once (they weighted by the reach twice on the Pio reader's path, so a range whose hands
+/// had different reach got the wrong mean). A hand-checkable river with no betting: board AsKd7c4h2s,
+/// pot 10; OOP holds AA (3 combos, reach 1: wins) and JJ (6 combos at reach 0.5: loses), IP holds QQ.
+/// OOP's range has 3 combos that win and 3 (weighted) that lose: EQ 1/2, EV 5 (half of the pot of 10);
+/// IP the other half. (Reach weighted twice would give OOP 3 / 4.5: EQ 2/3, EV 6.67.) Both fields
+/// equal the `values` average, and the two EVs add up to the pot.
+#[test]
+fn range_ev_and_equity_weight_reach_once() {
+    call("postflop_solve", json!({
+        "board": "AsKd7c4h2s", "pot": 10, "stack": 50,
+        "oop_range": "AA,JJ:0.5", "ip_range": "QQ",
+        "bets": {"river": {"bet": "", "raise": ""}},
+        "accuracy": 0.01, "max_iterations": 20, "threads": 1, "handle": "eqr-reach",
+    }));
+    let n = call("postflop_node", json!({"handle": "eqr-reach", "line": ""}));
+    for (me, want) in [("oop", 5.0), ("ip", 5.0)] {
+        let p = &n["players"][me];
+        assert!((f(&p["ev"]) - want).abs() < 1e-3, "{me}: ev {}", p["ev"]);
+        assert!((f(&p["equity"]) - 0.5).abs() < 1e-6, "{me}: equity {}", p["equity"]);
+        assert_eq!(p["ev"], p["values"]["ev"], "{me}");
+        assert_eq!(p["equity"], p["values"]["eq"], "{me}");
+    }
+    call("postflop_close", json!({"handle": "eqr-reach"}));
+}
+
+/// On the spot of `river_spot`, the old fields equal `values` at every node, and the two ranges' EVs
+/// add up to the starting pot (theta's EV spends the chips put in since the root).
+#[test]
+fn old_fields_equal_values_at_every_node() {
+    call("postflop_solve", river_spot("eqr-old"));
+    for line in ["", "check", "bet 50", "check, bet 50", "bet 50, raise"] {
+        let n = call("postflop_node", json!({"handle": "eqr-old", "line": line}));
+        for me in ["oop", "ip"] {
+            let p = &n["players"][me];
+            assert_eq!(p["ev"], p["values"]["ev"], "{line} {me}");
+            assert_eq!(p["equity"], p["values"]["eq"], "{line} {me}");
+        }
+        let sum = f(&n["players"]["oop"]["ev"]) + f(&n["players"]["ip"]["ev"]);
+        assert!((sum - 20.0).abs() < 1e-6, "{line}: EVs add up to {sum}");
+    }
+    call("postflop_close", json!({"handle": "eqr-old"}));
+}
+
 /// Under ICM the EV is in payout units: EQR comes from the chip EV of the same strategies, which
 /// the node reports beside it.
 #[test]

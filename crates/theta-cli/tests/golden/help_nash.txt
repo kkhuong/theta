@@ -65,7 +65,7 @@ Options:
       --iterations <ITERATIONS>
           Solver iterations (default 300), or dealt hands with --engine mc (default 1000000)
       --mode <MODE>
-          Study mode: home (exact, the default) or break (fast: 150 iterations, 250000 deals with --engine mc; the result says how exploitable it is). docs/USAGE.md, "Break mode and Home mode" [possible values: home, break]
+          Study mode: home (exact, the default) or fast (150 iterations, 250000 deals with --engine mc; the result says how exploitable it is). docs/USAGE.md, "Fast mode and Home mode" [possible values: home, fast]
       --engine <ENGINE>
           enumerated (exact, at most three players per pot) or mc (Monte Carlo CFR, any number) [default: enumerated] [possible values: enumerated, mc]
       --threads <THREADS>

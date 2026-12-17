@@ -1,10 +1,10 @@
 {
- "about": "Break mode and Home mode (theta_study::mode): postflop_solve and nash with mode break / home (accuracy, simplified tree, Exact continuing the Break solve), break_pack list / show / status (cache off: nothing is ready)",
+ "about": "Fast mode and Home mode (theta_study::mode): postflop_solve and nash with mode fast / home (accuracy, simplified tree, Exact continuing the Fast solve), fast_pack list / show / status (cache off: nothing is ready)",
  "steps": [
   {
    "op": "postflop_solve",
    "args": {"board": "Ks9d5c2h", "pot": 20, "stack": 60, "oop_range": "AA-22,AK-A8,KQ-K9,QJ,JT,T9s,98s", "ip_range": "AA-22,AK-A8,KQ-KT,QJ,JT,T9s,87s",
-            "bets": {"turn": {"bet": "66", "raise": "a"}, "river": {"bet": "75,a", "raise": "a"}}, "cap": 2, "mode": "break", "handle": "g-b", "threads": 2}
+            "bets": {"turn": {"bet": "66", "raise": "a"}, "river": {"bet": "75,a", "raise": "a"}}, "cap": 2, "mode": "fast", "handle": "g-b", "threads": 2}
   },
   {
    "op": "postflop_solve",
@@ -14,24 +14,24 @@
   {
    "op": "postflop_solve",
    "args": {"board": "Ks9d5c2h", "pot": 20, "stack": 60, "oop_range": "AA-22,AK-A8,KQ-K9,QJ,JT,T9s,98s", "ip_range": "AA-22,AK-A8,KQ-KT,QJ,JT,T9s,87s",
-            "bets": {"turn": {"bet": "25,50,66,100,a", "raise": "60,a"}, "river": {"bet": "33,75,150,a", "raise": "a"}}, "cap": 4, "mode": "break", "time_limit": 0.03, "handle": "g-s", "threads": 2},
+            "bets": {"turn": {"bet": "25,50,66,100,a", "raise": "60,a"}, "river": {"bet": "33,75,150,a", "raise": "a"}}, "cap": 4, "mode": "fast", "time_limit": 0.03, "handle": "g-s", "threads": 2},
    "only": ["/run/simplified", "/accuracy/simplified", "/mode"]
   },
   {"op": "postflop_close", "args": {"handle": "g-b"}},
   {"op": "postflop_close", "args": {"handle": "g-s"}},
   {
    "op": "nash",
-   "args": {"stacks": [1500, 1200, 900], "big_blind": 100, "small_blind": 50, "ante": 100, "ante_type": "bb_blind_first", "mode": "break"}
+   "args": {"stacks": [1500, 1200, 900], "big_blind": 100, "small_blind": 50, "ante": 100, "ante_type": "bb_blind_first", "mode": "fast"}
   },
   {
    "op": "nash",
    "args": {"stacks": [1500, 1200, 900], "big_blind": 100, "small_blind": 50, "ante": 100, "ante_type": "bb_blind_first", "mode": "home"}
   },
-  {"op": "break_pack", "args": {}},
-  {"op": "break_pack", "args": {"action": "status", "pack": "mtt-40bb"}},
-  {"op": "break_pack", "args": {"action": "show", "pack": {"name": "g-pack", "title": "golden", "items": [
+  {"op": "fast_pack", "args": {}},
+  {"op": "fast_pack", "args": {"action": "status", "pack": "mtt-40bb"}},
+  {"op": "fast_pack", "args": {"action": "show", "pack": {"name": "g-pack", "title": "golden", "items": [
      {"label": "river", "operation": "postflop_solve", "args": {"pot": 20, "stack": 80, "oop_range": "AA,KK", "ip_range": "QQ,AK"}, "boards": ["Kh7d2c5s3h"]},
      {"label": "push/fold", "operation": "nash", "args": {"stacks": [1000, 1000], "big_blind": 100, "small_blind": 50}}]}}},
-  {"op": "break_pack", "args": {"action": "run", "pack": "nope"}, "error": true}
+  {"op": "fast_pack", "args": {"action": "run", "pack": "nope"}, "error": true}
  ]
 }

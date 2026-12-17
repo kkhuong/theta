@@ -261,7 +261,6 @@ fn an_off_tree_size_is_solved_exactly() {
 fn depth_limited_flop_against_the_full_tree() {
     use theta_play::flop::{FlopGame, FLOP_DISCOUNT};
     use theta_play::tree::{self, Menu};
-    let c = |s: &str| theta_postflop::cards::parse_card(s).unwrap();
     let boards = std::env::var("PLAY_FLOPS").unwrap_or_else(|_| "Kh7d2c,9s8s3d,AhQc5h".into());
     let stack: i64 = std::env::var("PLAY_STACK").ok().and_then(|x| x.parse().ok()).unwrap_or(3000);
     for b in boards.split(',') {

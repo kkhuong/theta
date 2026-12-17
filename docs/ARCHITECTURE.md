@@ -20,6 +20,7 @@ New work follows these rules; `scripts/check-arch.sh --strict` enforces them (a 
 4. **Dependencies point down.** A crate depends only on crates in lower layers (table below).
 5. **Externals are contracts.** CLI commands, API operations and their JSON, UPI output, and file formats are
    pinned by golden tests. Changing one is a deliberate, documented change with a version bump where it applies.
+   Program names are one of them: `programs.toml` (prefix and names), enforced by check-arch group 7.
 6. **Portable.** x86_64 and aarch64; Linux, Windows, macOS. No platform-specific code without a portable fallback;
    machine-dependent knobs come from the tuner (`theta-runtime`), not constants.
 7. **Measured.** Engine changes keep or improve the benchmark suite (`scripts/bench.sh`); results are logged in
@@ -87,7 +88,7 @@ New work follows these rules; `scripts/check-arch.sh --strict` enforces them (a 
 | 2 | `theta-hrc` | HRC's files on top of theta-save: the `.hrcz` / `.hrcv` container, HRC's `settings.json`, save files of either format and `convert`, the viewer, HRC's edits of a saved hand, `HrcSave` (a solver that continues a saved hand), HRC's data files (`structures.json`, `htmlexport.template`), the FGS depth rules of HRC's preferences (`fgsdepth`), the port's side of the HRC comparisons (examples, replay tests). HRC-exact behaviour inside the engines (`THETA_COMPAT=hrc`) is an engine option, not this crate's |
 | 2 | `theta-script` | HRC's tree-building scripts: runs an HRC JavaScript sizing script (QuickJS, sandboxed) and hands theta-preflop's tree builder its `CustomRules`, with HRC's argument and result conversions. Its own crate beside theta-hrc (check-arch counts it as part of theta-hrc's layer); used by theta-api |
 | 2 | `theta-history` | Hand-history parsing, tracker import, VAULT reader (a PHH reader is designed in its README) |
-| 3 Services | `theta-study` | The heads-up postflop sessions (`spots`: open spots, solve, nodes, locks, save / load, UPI, exploit tools), the `equity` argument, flop reports (sets, by class, compare, best size, turn cards, In short, queue runner), My Hands review, line stats, quizzes, the range library (`theta-library`, for now its own crate), player models (profiles, VAULT builder), the review of imported hands, the study modes (Break / Home, `mode`) and break packs (`packs`) |
+| 3 Services | `theta-study` | The heads-up postflop sessions (`spots`: open spots, solve, nodes, locks, save / load, UPI, exploit tools), the `equity` argument, flop reports (sets, by class, compare, best size, turn cards, In short, queue runner), My Hands review, line stats, quizzes, the range library (`theta-library`, for now its own crate), player models (profiles, VAULT builder), the review of imported hands, the study modes (Fast / Home, `mode`) and fast packs (`packs`) |
 | 3 | `theta-play` | Play vs theta: rules, sessions, the bot (blueprint, safe re-solving), tournaments, hand grading. Usable alone (website) |
 | 4 Interfaces | `theta-api` | Operation registry: names, schemas, docs, validation, sessions, cache, JSON |
 | 4 | `theta-cli`, `theta-server`, `theta-desktop`, `theta-tracker` | The `theta` command, HTTP server + the one web GUI + MCP, the desktop shell, HRC's tracker import program |
@@ -195,7 +196,7 @@ operations only and never re-implements solver rules; every API call it makes is
   only check that a `.theta` written by the current build round-trips. Pio (`.cfr`) and HRC (`.hrcz`) files stay
   compatible.
 - `unsafe` only in these modules (refactor phase 6; `scripts/check-arch.sh` group 4 names exactly these files), and
-  **every site behind the unsafe gate** (Kevin 2026-12-17; check-arch group 7, `scripts/check_unsafe.py`): listed in
+  **every site behind the unsafe gate** (Kevin 2026-12-17; check-arch group 8, `scripts/check_unsafe.py`): listed in
   `safety/unsafe_sites.toml` with its `SAFETY:` invariant, its safe variant (the `checked-kernels` feature of
   theta-postflop and theta-preflop selects it; same answers, bit for bit), a random-input differential test against
   it, Miri tests or Kani proofs (or a written reason why neither can run), and AddressSanitizer coverage; a module
@@ -213,7 +214,7 @@ operations only and never re-implements solver rules; every API call it makes is
     (the `fast-test` profile has debug assertions on) and under Miri. The rest of `fast.rs` is safe code.
   - `theta-preflop`: `native/mapped.rs` (the preflop tables' file mapping; its view as `f64`s is checked).
   - `theta-runtime`: `os.rs` (every OS call of theta's own: memory and CPU figures for `sysinfo`, the working set on
-    Windows, stop signals and console events, used by theta-server) and `scoped.rs` (`ScopedHook`: a borrowed callback
+    Windows, stop signals and console events, used by theta-website) and `scoped.rs` (`ScopedHook`: a borrowed callback
     lent to deeper calls on the same thread, as theta-api's live Monte Carlo sessions use between chunks of deals).
   - `theta-pio`: `os.rs` (the UPI session's memory queries, the cycle counter, the C library's error texts).
   - `theta-script`: `snapshot.rs` (a position that owns its hand setup: one self-reference).

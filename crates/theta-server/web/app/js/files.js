@@ -5,7 +5,7 @@
 // average strategies in 16 bits, for viewing). The other format of each page stays one click
 // away: .hrcz (HRC) for a preflop hand, .cfr (Pio) for a postflop tree.
 // Open takes any of .theta, .hrcz, .hrcv (HRC's viewer save) and .cfr; a file of the other page
-// opens there (open() routes it). Paths are on the machine that runs theta-server; a bare name is
+// opens there (open() routes it). Paths are on the machine that runs theta-website; a bare name is
 // in the theta folder.
 
 import { run, fs, joinPath, splitPath } from './api.js';

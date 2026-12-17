@@ -96,7 +96,7 @@ fn initialize(params: &Value) -> Value {
     json!({
         "protocolVersion": version,
         "capabilities": {"tools": {"listChanged": false}},
-        "serverInfo": {"name": "theta-server", "title": "theta poker solver", "version": env!("CARGO_PKG_VERSION")},
+        "serverInfo": {"name": theta_runtime::programs::WEBSITE, "title": "theta poker solver", "version": env!("CARGO_PKG_VERSION")},
         "instructions": "theta, an open-source poker solver. Preflop (ported from HoldemResources Calculator): ranges and equities, ICM, \
                          hand evaluation, and Nash solving of hands (push/fold or raise/call trees, Monte Carlo with \
                          postflop play; chip EV, ICM, FGS, MTT ICM, bounties), saved hands (.hrcz) and hand histories. \

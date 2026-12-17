@@ -931,8 +931,8 @@
           },
           "node_ev": {
             "oop": {
-              "before": 8.39633554,
-              "after": 8.39920001
+              "before": 8.73344962,
+              "after": 8.75601691
             },
             "ip": {
               "before": 11.2665505,
@@ -1640,8 +1640,8 @@
           "players": {
             "oop": {
               "combos": 161.057486,
-              "ev": 8.39920001,
-              "equity": 0.479551083,
+              "ev": 8.75601691,
+              "equity": 0.485467306,
               "grid": {
                 "AA": 5.93147099,
                 "AKs": 1.48958051,
@@ -1749,7 +1749,7 @@
         "  Check                  53.3%   EV 8.419",
         "  Bet 10 (50%)           16.7%   EV 14.402",
         "  Bet 20 (100%)          30.0%   EV 14.247",
-        "OOP 161.1 combos, EV 8.399, equity 0.480   IP 227.0 combos, EV 11.244, equity 0.515",
+        "OOP 161.1 combos, EV 8.756, equity 0.485   IP 227.0 combos, EV 11.244, equity 0.515",
         "EQR (EV as a share of the pot / (equity x P)): OOP 90.2% (P 20)   IP 109.3% (P 20)"
       ]
     },
@@ -2528,8 +2528,8 @@
         "players": {
           "oop": {
             "combos": 161.057486,
-            "ev": 8.41134025,
-            "equity": 0.479551083,
+            "ev": 8.76727879,
+            "equity": 0.485467306,
             "grid": {
               "AA": 5.93147099,
               "AKs": 1.48958051,
@@ -2656,7 +2656,7 @@
         "  Check                  53.3%   EV 8.419",
         "  Bet 10 (50%)           16.7%   EV 14.362",
         "  Bet 20 (100%)          30.0%   EV 14.231",
-        "OOP 161.1 combos, EV 8.411, equity 0.480   IP 227.0 combos, EV 11.233, equity 0.515",
+        "OOP 161.1 combos, EV 8.767, equity 0.485   IP 227.0 combos, EV 11.233, equity 0.515",
         "EQR (EV as a share of the pot / (equity x P)): OOP 90.3% (P 20)   IP 109.2% (P 20)"
       ]
     },
@@ -4471,8 +4471,8 @@
           },
           "node_ev": {
             "oop": {
-              "before": 9.59769311,
-              "after": 9.59769311
+              "before": 10.1400501,
+              "after": 10.1400501
             },
             "ip": {
               "before": 9.85994985,
@@ -5180,8 +5180,8 @@
           "players": {
             "oop": {
               "combos": 158.52705,
-              "ev": 9.59769311,
-              "equity": 0.525577286,
+              "ev": 10.1400501,
+              "equity": 0.542016932,
               "grid": {
                 "AA": 6.0,
                 "AKs": 1.48958051,
@@ -5226,7 +5226,7 @@
             "ip": {
               "combos": 227.0,
               "ev": 9.85994985,
-              "equity": 0.457983072,
+              "equity": 0.457983068,
               "grid": {
                 "AA": 6.0,
                 "AKs": 3.0,
@@ -5283,7 +5283,7 @@
         "  Check                  53.3%   EV 6.803",
         "  Bet 10 (50%)           16.7%   EV 13.325",
         "  Bet 20 (100%)          30.0%   EV 13.202",
-        "OOP 158.5 combos, EV 9.598, equity 0.526   IP 227.0 combos, EV 9.860, equity 0.458",
+        "OOP 158.5 combos, EV 10.140, equity 0.542   IP 227.0 combos, EV 9.860, equity 0.458",
         "EQR (EV as a share of the pot / (equity x P)): OOP 93.5% (P 20)   IP 107.6% (P 20)"
       ]
     },

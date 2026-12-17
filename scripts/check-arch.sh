@@ -14,13 +14,14 @@
 #   5 size        source files over 3,000 lines, except the documented exceptions (SIZE_EXCEPTIONS below)
 #   6 compat      an engine or foundation crate reading the process-wide HRC mode (`theta_runtime::compat`'s
 #                 hrc / mode / set / name / from_env): HRC mode is an explicit option there (refactor phase 6)
-#   7 unsafe-gate every `unsafe` site listed in safety/unsafe_sites.toml with its SAFETY note, safe variant,
+#   7 programs    a program name that disagrees with programs.toml (scripts/rename-programs.sh --check)
+#   8 unsafe-gate every `unsafe` site listed in safety/unsafe_sites.toml with its SAFETY note, safe variant,
 #                 differential test, Miri / Kani proof or reason and AddressSanitizer coverage, or still on the
 #                 burn-down list (safety/burndown.txt, which may only shrink): scripts/check_unsafe.py
 # Report mode (default) exits 0. --strict exits 1 when there is any violation: a gate of
 # scripts/integrate.sh, scripts/test-affected.sh and CI since refactor phase 6. --out FILE also writes the
 # report to FILE.
-# Plain bash 3.2 / grep / awk / sed (macOS and Linux); no cargo. Group 7 runs scripts/check_unsafe.py with snake
+# Plain bash 3.2 / grep / awk / sed (macOS and Linux); no cargo. Group 8 runs scripts/check_unsafe.py with snake
 # (python3 where snake is not installed: CI).
 set -u
 STRICT=0
@@ -322,7 +323,17 @@ say "  count: $N_COMPAT"
 say ""
 
 # ---------------------------------------------------------------------------------------------
-say "== 7 unsafe-gate: every unsafe site listed with its proof (safety/unsafe_sites.toml; burn-down safety/burndown.txt) =="
+say "== 7 programs: program names that disagree with programs.toml =="
+# programs.toml holds the prefix and every program name; scripts/rename-programs.sh --check compares the generated
+# constants, the [[bin]] names, the desktop config, the CLI golden command lines and the retired names.
+: > "$TMPL"
+scripts/rename-programs.sh --check 2>&1 | grep -vE "^program names agree|^[0-9]+ stale program names" | sed "s/^/  [ ] /" >> "$TMPL"
+N_PROG=$(wc -l < "$TMPL" | tr -d " ")
+cat "$TMPL" >> "$REPORT"
+say "  count: $N_PROG"
+say ""
+
+say "== 8 unsafe-gate: every unsafe site listed with its proof (safety/unsafe_sites.toml; burn-down safety/burndown.txt) =="
 # Kevin 2026-12-17 (docs/ROADMAP.md, "Order after the refactor", item 1). The burn-down list may only shrink: it is
 # compared with the merge base of HEAD and origin/main (main where there is no origin).
 PY=$(command -v snake || command -v python3 || true)
@@ -341,8 +352,8 @@ fi
 say "  count: $N_GATE"
 say ""
 
-TOTAL=$((N_DEPS + N_DUP + N_API + N_UNSAFE + N_SIZE + N_COMPAT + N_GATE))
-say "arch violations: $TOTAL (deps $N_DEPS, dup $N_DUP, api-solver $N_API, unsafe $N_UNSAFE, size $N_SIZE, compat $N_COMPAT, unsafe-gate $N_GATE)"
+TOTAL=$((N_DEPS + N_DUP + N_API + N_UNSAFE + N_SIZE + N_COMPAT + N_PROG + N_GATE))
+say "arch violations: $TOTAL (deps $N_DEPS, dup $N_DUP, api-solver $N_API, unsafe $N_UNSAFE, size $N_SIZE, compat $N_COMPAT, programs $N_PROG, unsafe-gate $N_GATE)"
 rm -f "$TMPL.files" "$TMPL.api" "$TMPL.ok" "$TMPL.exc"
 
 cat "$REPORT"

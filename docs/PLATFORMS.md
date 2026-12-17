@@ -26,7 +26,7 @@ The programs land in `target/release/` (`.exe` on Windows):
 | Program | What it is |
 |---|---|
 | `theta` | the CLI: preflop, ICM, ranges, Monte Carlo, postflop, `theta call <operation>` (docs/USAGE.md) |
-| `theta-server` | MCP + HTTP API + web GUI |
+| `theta-website` | MCP + HTTP API + web GUI |
 | `theta-upi` | Pio-style UPI command interpreter (heads-up postflop) |
 | `theta-data` | builds and inspects the preflop all-in tables (`2wh.dat`, `3wh.dat`) and converts data files to theta's `.tdat` |
 | `theta-release` | the release tool (`scripts/ship.sh`) |
@@ -38,7 +38,7 @@ were built from (theta's `.tdat` first, then HRC's `3wh.dat` / `.dat.br`), so a 
 
 **CPU-tuned build** (optional, for the machine it is built on): `scripts/build-native.sh` (macOS, Linux, BSD) or
 `powershell -ExecutionPolicy Bypass -File scripts\build-native.ps1` (Windows). It builds `theta`, `theta-upi` and
-`theta-server` with `-C target-cpu=native` into `target-native/release/`, runs the same solves with both builds,
+`theta-website` with `-C target-cpu=native` into `target-native/release/`, runs the same solves with both builds,
 and prints the directory to use: the tuned one only if every result is byte-identical. `--fast` / `-Fast` uses
 thin LTO. Worth it most on x86_64 (AVX2 + FMA, see SIMD below); on Apple silicon the portable build already
 targets the M1 and later.
@@ -100,7 +100,7 @@ copy:
   - HRC-mode tests run in fixed mode (34): theta-preflop lib (4), `history_fixtures` (2), `mc_fixtures` (5),
     `nash_fixtures` (2), `review_fixtures`, theta-library (5), theta-script `context_api_values`, theta-api
     (branch, bunching, json_export, linestats, pio x3, postflop_export, selfplay x2, tracker, viewer,
-    `library::tests::libraries_on_disk`), theta-server `refuses_api_requests_addressed_to_unknown_hosts` (asserts
+    `library::tests::libraries_on_disk`), theta-website `refuses_api_requests_addressed_to_unknown_hosts` (asserts
     the compat name is `hrc`).
   - missing files (5): `operations_md_is_up_to_date`, four theta-update `publish` tests (`.githooks/pre-commit`).
   - stale after the rename (1): theta-update `reads_release_json` expected `pie-rs-version.txt` (fixed).
@@ -170,7 +170,7 @@ Monte Carlo throughput (5 threads 9.5-11 s, 11 threads 6.8-7.3 s for 5M deals of
 
 ### Allocator
 
-- `theta` (theta-cli), `theta-server` and `theta-upi` use mimalloc (`#[global_allocator]`, `default-features =
+- `theta` (theta-cli), `theta-website` and `theta-upi` use mimalloc (`#[global_allocator]`, `default-features =
   false`), built from C by `libmimalloc-sys` on every platform (MSVC needs the C++ build tools).
 
 ### Memory mapped from the OS, and files mapped between processes
@@ -207,7 +207,7 @@ One setting since 2026-12-14 (`theta_preflop::resources`; user guide: docs/USAGE
 |---|---|---|
 | `theta` (theta-cli) | `--threads N` on `nash`/`load`/`subtree-from`/`histories`/`line-stats`/`bunching`/postflop solve; 0 = `THETA_THREADS` or all cores; 1 = repeatable Monte Carlo | `--memory-mb` on `nash` (Monte Carlo) and postflop solve; default `THETA_MEMORY_MB` or half the available memory |
 | JSON API (CLI `call`, MCP, HTTP) | `"threads"` in any operation's arguments is the budget of the call (line statistics default to 1) | `"memory_mb"` (postflop, Monte Carlo `nash`), `"memory_limit_mb"` (multiway) |
-| `theta-server` | per request, as above; `THETA_THREADS` in its environment is the default; a live session keeps the budget of the call that started it | live sessions: `THETA_LIVE_SESSIONS` (8), `THETA_LIVE_IDLE_SECONDS` (3600), `THETA_LIVE_MAX_BYTES` or `THETA_LIVE_MEMORY_PERCENT` (50% of RAM), `THETA_LIVE_AUTOSAVE_SECONDS` |
+| `theta-website` | per request, as above; `THETA_THREADS` in its environment is the default; a live session keeps the budget of the call that started it | live sessions: `THETA_LIVE_SESSIONS` (8), `THETA_LIVE_IDLE_SECONDS` (3600), `THETA_LIVE_MAX_BYTES` or `THETA_LIVE_MEMORY_PERCENT` (50% of RAM), `THETA_LIVE_AUTOSAVE_SECONDS` |
 | `theta-upi` | `set_threads N` (Pio's command); default `THETA_THREADS`, else all cores | Pio's `estimate_tree` / `build_tree` report only |
 | `theta-data` | `THETA_THREADS`, else all cores | none |
 | library users of theta-postflop | rayon's global pool: `RAYON_NUM_THREADS` | none |
@@ -229,16 +229,16 @@ One setting since 2026-12-14 (`theta_preflop::resources`; user guide: docs/USAGE
 Estimates of whether a solve fits should compare with `available_memory()`, not the total. Checked: tests pass on
 macOS; the Linux, Windows and FreeBSD code compiles for those targets (`cargo check`), and the `/proc/meminfo` and
 cgroup parsers are unit-tested on every OS; the OS calls themselves have not run on Linux/Windows/FreeBSD yet
-(CI will). theta-server (`system.rs`) and theta-pio (`session.rs`) have their own older copies (macOS through
-`ps` / `vm_stat` subprocesses in theta-server); they can switch to `sysinfo`.
+(CI will). theta-website (`system.rs`) and theta-pio (`session.rs`) have their own older copies (macOS through
+`ps` / `vm_stat` subprocesses in theta-website); they can switch to `sysinfo`.
 
 - theta-preflop predicts the bytes of a preflop tree before building it (`mc/memory.rs`, `McSolver::tree_sizes`,
   exact to the allocation) and reports HRC's own estimate next to it.
 - theta-pio reports nodes and bytes at `build_tree` / `estimate_tree` (Pio's formula, `pio_mem.rs`).
-- The process's own use (resident, peak) is read by theta-server and theta-pio: Linux `/proc/self/status`, macOS
+- The process's own use (resident, peak) is read by theta-website and theta-pio: Linux `/proc/self/status`, macOS
   `proc_pid_rusage` / `ps`, Windows `K32GetProcessMemoryInfo`.
 - Limits: `memory_mb` / `THETA_MEMORY_MB` (postflop, multiway, Monte Carlo preflop: refused before allocating),
-  theta-server's live sessions (`THETA_LIVE_*`), the referee's `THETA_MEM_GB`. The enumerated preflop engine and FGS
+  theta-website's live sessions (`THETA_LIVE_*`), the referee's `THETA_MEM_GB`. The enumerated preflop engine and FGS
   have no estimate and no limit yet. Splitting work into jobs is still by hand (CLAUDE.md: jobs x threads, 16-bit
   storage), now with `THETA_THREADS` / `THETA_MEMORY_MB` per job.
 
@@ -258,10 +258,10 @@ Measured on the M3 Pro: `results/tune_2026-12-14.md`. `THETA_TUNE=off` uses the 
 
 A Metal path of the heads-up DCFR loop (theta-postflop, feature `gpu`, off by default; `objc2-metal` is a
 macOS-only, optional dependency, so Linux and Windows builds and the default macOS build are unchanged). The `gpu`
-feature passes through theta-api, theta-cli and theta-server, so `postflop_solve` can use it (`device`, USAGE.md
+feature passes through theta-api, theta-cli and theta-website, so `postflop_solve` can use it (`device`, USAGE.md
 section 9):
 
-    cargo build --release -p theta-cli -p theta-server --features gpu      # theta and theta-server with the GPU
+    cargo build --release -p theta-cli -p theta-server --features gpu      # theta and theta-website with the GPU
     cargo test  --release -p theta-postflop --features gpu --lib gpu
     cargo test  --release -p theta-api --features gpu --test gpu
     cargo run   --release -p theta-postflop --features gpu --example gpu_bench -- both 100 [plain|icm|exact]

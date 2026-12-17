@@ -59,7 +59,7 @@ the one light theme and fitted grids (same day, `results/ui_light_ranges_2026-12
 | hands | 5 | My hands: paste, review, replay, leaks, stats, trend |
 | play | 9 | Play vs theta: two hands, history, session; tournament with pause / resume |
 | models | 4 | player models: list, editor, copy, delete |
-| w1-mc | 42 | 3-player Monte Carlo tree: run options, convergence, every node command on a full tree, node keys, grid modes, unit, panels, tree view, ▾ branch menu, board view, ⌘S and the unsaved question |
+| w1-mc | 44 | 3-player Monte Carlo tree: run options, convergence, every node command on a full tree, node keys, grid modes, unit, panels, tree view, ▾ branch menu, board view, ⌘S and the unsaved question |
 | w1-pushfold | 23 | CFR+ run options, exploit column, EV modes, paste strategy, best response, seat jump, tree column, node menu, compare with chip EV, ⌘O |
 | w2-mc | 37 | Hand menu on a full tree: CSV, grid PNG / HTML, range, strategies, Pio, histories, quick graph, line EV, bunching, bubble factors, viewer save, setup, download, rename, hand history, Alt+Shift keys |
 | w2-plots | 20 | push/fold: the four node plots, quick graph, grid PNG, bubble factors, Pio |
@@ -138,3 +138,17 @@ Light and dark, 1440 px and 1100 px (and 820 px where noted):
 12. Import page: three panes, verdict dots, the Nash grid, the filters row wrapping, Quick analyze and tracker dialogs.
 13. Postflop page: the caps fields and the board-shorthand hint and error state.
 14. The desktop app (`crates/theta-desktop`, `THETA_DESKTOP_SCRIPT=check.js`): not run here.
+
+## The flaky `w1-mc` page (2026-12-17, slot a)
+
+Cause: the page waited for "not solving" (`idle()`: no Stop button and a decision on screen) after a click, and slept a
+fixed time. A command goes on after its click: the page reads the nodes, then runs the command, and only then draws; "not
+solving" is also true before it starts. So under load `idle()` returned at once and the check ran before the command
+had finished: Unlock all (1M-sample re-run after the click) was checked 500 ms later with the locks still drawn; the
+next command ("Reset strategies" after "Set strategy") hit "Wait for the solve to finish" because Set was still running;
+the fixed sleeps before "Enter goes to the decision", the branch menu and the Raise / Fold / Call walk likewise. Nothing in
+the app was wrong. Fix (no retries): the harness records every toast (`t.toasts`, `t.toastAfter(mark, re)`), the page
+waits for each command's own toast and then for what it draws (locked buttons gone, the line changed, the menu there).
+Before: 3 of 5 runs failed (unlock all / reset strategies), later 5 of 36 failed on the sleeps. After: **36 of 36
+pass** (two runs in parallel against one server, machine load average 17-25 from other agents and test builds),
+44 checks each. `w1-mc` now has 44 checks.

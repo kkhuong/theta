@@ -480,10 +480,10 @@ fn postflop_study_operations() -> Vec<Operation> {
             input_schema: theta_study::report_queue::schema(),
         },
         Operation {
-            name: "break_pack",
-            description: "Break packs: spots solved ahead of time (overnight) in home mode into the solve cache, pinned, so that \
-                          during a tournament break the same questions answer at once, also in break mode (docs/USAGE.md, \
-                          \"Break packs\"). list: the built-in packs and how many spots are ready; show: a pack's spots and their \
+            name: "fast_pack",
+            description: "Fast packs: spots solved ahead of time (overnight) in home mode into the solve cache, pinned, so that \
+                          during a tournament break the same questions answer at once, also in fast mode (docs/USAGE.md, \
+                          \"Fast packs\"). list: the built-in packs and how many spots are ready; show: a pack's spots and their \
                           arguments; status; run (a job: solves the spots not ready yet); clear. A pack is a built-in name \
                           (mtt-40bb), a .json file or an object {name, title, items: [{label, operation, args, boards | flops}]}. \
                           Answers are misses again after theta is rebuilt or updated: run the pack again.",
@@ -540,12 +540,12 @@ pub fn decode_hand_history(bytes: &[u8]) -> String {
 /// The solving operations go through the solve cache on disk ([`cache`]): a repeated question
 /// is answered from it (`cached: true`); `cache: false` solves again.
 ///
-/// `postflop_solve` and `nash` take a study mode (`mode`: break or home, theta-study's `mode`).
+/// `postflop_solve` and `nash` take a study mode (`mode`: fast or home, theta-study's `mode`).
 pub fn call(name: &str, args: &Value) -> Result<Output, String> {
     study_host::install();
     // Player models named in the arguments become their profiles first: an edited model is a new question.
     let args = &models::inline(name, args)?;
-    // Break or Home (theta_study::mode): Home is the call without the mode; Break may be answered by Home's.
+    // Fast or Home (theta_study::mode): Home is the call without the mode; Fast may be answered by Home's.
     if let Some(m) = theta_study::mode::Mode::of_call(name, args)? {
         return mode::call(name, args, m);
     }
@@ -615,7 +615,7 @@ fn call_op(name: &str, args: &Value) -> Result<Output, String> {
         "postflop_report" => theta_study::postflop::report(args).map(Output::from),
         "postflop_best_size" => theta_study::best_size::run(args).map(Output::from),
         "report_queue" => theta_study::report_queue::run(args).map(Output::from),
-        "break_pack" => theta_study::packs::run(args).map(Output::from),
+        "fast_pack" => theta_study::packs::run(args).map(Output::from),
         "postflop_turn_cards" => theta_study::turn_cards::run(args).map(Output::from),
         "preflop_memory" => nash::preview::memory_run(args),
         "my_hands" => theta_study::myhands::run(args).map(Output::from),
@@ -724,7 +724,7 @@ mod tests {
             assert_eq!(op.input_schema["type"], "object", "{}", op.name);
             // Operations whose arguments are all optional (player models: list, a VAULT model of everyone; break
             // packs: list).
-            if ["model_list", "model_from_vault", "break_pack"].contains(&op.name) {
+            if ["model_list", "model_from_vault", "fast_pack"].contains(&op.name) {
                 continue;
             }
             // Calling without arguments must fail cleanly, naming what is missing.

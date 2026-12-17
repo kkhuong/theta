@@ -15,3 +15,7 @@ serde_json = "1"
 [features]
 # `THETA_CHECK_GPU=1` then solves theta's side on the Metal prototype (theta-postflop `gpu`, macOS).
 gpu = ["theta-postflop/gpu"]
+
+[[bin]]
+name = "theta-check"
+path = "src/main.rs"

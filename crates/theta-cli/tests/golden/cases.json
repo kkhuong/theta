@@ -178,16 +178,16 @@
   ]
  },
  {
-  "name": "help_break-pack",
+  "name": "help_fast-pack",
   "args": [
-   "break-pack",
+   "fast-pack",
    "--help"
   ]
  },
  {
-  "name": "break_pack_list",
+  "name": "fast_pack_list",
   "args": [
-   "break-pack",
+   "fast-pack",
    "list"
   ]
  },

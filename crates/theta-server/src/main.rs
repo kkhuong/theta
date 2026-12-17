@@ -1,4 +1,4 @@
-//! `theta-server mcp` and `theta-server http`: the calculator for agents and for the web GUI.
+//! `theta-website mcp` and `theta-website http`: the calculator for agents and for the web GUI.
 
 use theta_server::http::{HttpServer, Options, DEFAULT_ADDR};
 use std::io::Write;
@@ -13,8 +13,8 @@ const USAGE: &str = "\
 Poker calculations ported from HoldemResources Calculator, as a server.
 
 Usage:
-  theta-server mcp [--root DIR]      MCP server on stdin/stdout (JSON-RPC 2.0, one message per line)
-  theta-server http [--addr ADDR] [--root DIR] [--allow-host NAME].. [--compat fixed|hrc]
+  theta-website mcp [--root DIR]      MCP server on stdin/stdout (JSON-RPC 2.0, one message per line)
+  theta-website http [--addr ADDR] [--root DIR] [--allow-host NAME].. [--compat fixed|hrc]
                                    HTTP/JSON API and the web GUI (default 127.0.0.1:8787; port 0 picks a free one).
                                    --compat hrc reproduces HRC's own bugs (as THETA_COMPAT=hrc does; README
                                    \"Known bugs and differences\"); the default is the fixed behaviour.
@@ -50,7 +50,7 @@ HTTP API:
 fn confine(dir: Option<&str>, announce: bool) -> Result<(), String> {
     let root = theta_server::files::confine_to(dir.map_or_else(theta_server::files::default_root, std::path::PathBuf::from))?;
     if announce {
-        eprintln!("theta-server: files in {}", root.display());
+        eprintln!("{}: files in {}", theta_runtime::programs::WEBSITE, root.display());
     }
     Ok(())
 }
@@ -78,7 +78,7 @@ fn main() -> ExitCode {
                     theta_preflop::compat::set(mode);
                 }
                 if let Err(message) = confine(options.workspace, true) {
-                    eprintln!("theta-server: {message}");
+                    eprintln!("{}: {message}", theta_runtime::programs::WEBSITE);
                     return ExitCode::FAILURE;
                 }
                 theta_server::system::limit_live_memory();
@@ -95,7 +95,7 @@ fn main() -> ExitCode {
         }
         ["-V" | "--version"] => {
             let release = theta_server::update::built_version().map_or(String::new(), |v| format!(" (version {v})"));
-            println!("theta-server {}{release}", env!("CARGO_PKG_VERSION"));
+            println!("{} {}{release}", theta_runtime::programs::WEBSITE, env!("CARGO_PKG_VERSION"));
             Ok(())
         }
         _ => {
@@ -106,7 +106,7 @@ fn main() -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(message) => {
-            eprintln!("theta-server: {message}");
+            eprintln!("{}: {message}", theta_runtime::programs::WEBSITE);
             ExitCode::FAILURE
         }
     }
@@ -185,12 +185,14 @@ fn http(addr: &str, workspace: Option<&str>, allow_hosts: Vec<String>, compat: O
     theta_server::shutdown::on_signals(None);
     if !server.addr().ip().is_loopback() {
         eprintln!(
-            "theta-server: WARNING: {} is not a loopback address. There is no authentication: anyone who can \
+            "{}: WARNING: {} is not a loopback address. There is no authentication: anyone who can \
              reach this port can read and write the files of this user and run calculations on this machine.",
+            theta_runtime::programs::WEBSITE,
             server.addr()
         );
         eprintln!(
-            "theta-server: requests are answered only when addressed to one of: {} (add names with --allow-host NAME)",
+            "{}: requests are answered only when addressed to one of: {} (add names with --allow-host NAME)",
+            theta_runtime::programs::WEBSITE,
             server.allowed_hosts().join(", ")
         );
     }

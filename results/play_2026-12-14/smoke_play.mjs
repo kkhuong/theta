@@ -1,5 +1,5 @@
 // Play vs theta GUI smoke test: loads the theta app's modules in jsdom (no browser) against a
-// running theta-server (port 8797) and plays three hands through the Play tab, then opens the
+// running theta-website (port 8797) and plays three hands through the Play tab, then opens the
 // review, session and history panels. Harness from results/gui_2026-12-14/smoke.mjs.
 // Run: node smoke_play.mjs, with jsdom installed next to it (npm install jsdom@24).
 import { JSDOM } from 'jsdom';

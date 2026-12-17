@@ -5,7 +5,7 @@
 //   node run.mjs preflop tools   only these
 //   node run.mjs --one preflop   (internal) run one page in this process, print JSON
 //
-// Needs a running theta-server (SMOKE_SERVER, default http://127.0.0.1:8799/), started with
+// Needs a running theta-website (SMOKE_SERVER, default http://127.0.0.1:8799/), started with
 // THETA_WEB_DIR=<the web folder> so it serves the files loaded here (see harness.mjs).
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';

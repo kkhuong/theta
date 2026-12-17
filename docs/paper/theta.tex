@@ -160,7 +160,7 @@ GTOpen~\cite{gtopen} (Apache-2.0). Figure~\ref{fig:arch} and Table~\ref{tab:crat
 \begin{tikzpicture}[font=\footnotesize, box/.style={draw, rounded corners=2pt, align=center, minimum height=0.75cm, inner sep=3pt}, >={Stealth[length=2mm]}]
 \node[box, minimum width=2.6cm] (cli) {\code{theta} CLI};
 \node[box, minimum width=2.6cm, right=0.3cm of cli] (upi) {\code{theta-upi}\\(UPI commands)};
-\node[box, minimum width=3.6cm, right=0.3cm of upi] (srv) {\code{theta-server}: web GUI,\\HTTP API, MCP (stdio)};
+\node[box, minimum width=3.6cm, right=0.3cm of upi] (srv) {\code{theta-website}: web GUI,\\HTTP API, MCP (stdio)};
 \node[box, minimum width=11.5cm, below=0.45cm of upi] (api) {\code{theta-api}: every operation as JSON in / JSON out with a JSON Schema; solve cache; estimates; auto-tuning; Play};
 \node[box, minimum width=2.7cm, below left=0.45cm and -2.2cm of api] (core) {\code{theta-core}\\preflop (enumerated, MC),\\FGS, continuation,\\bunching tables};
 \node[box, minimum width=2.6cm, right=0.25cm of core] (hu) {\code{theta-postflop}\\heads-up DCFR, CPU\\and Metal GPU; RNR, WHY};

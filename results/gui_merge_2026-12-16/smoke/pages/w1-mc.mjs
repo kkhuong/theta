@@ -80,19 +80,25 @@ export default async function (t) {
   pickMenu(/^Set strategy/);
   d = await until(() => dialog(), 3000);
   check('set strategy dialog', d && d.querySelectorAll('textarea').length >= 2);
+  let mark = t.toasts.length;
   if (d) click(/^Set$/, d.querySelector('footer'));
+  check('set strategy applied', await t.toastAfter(mark, /Set the strategy/), t.toasts.slice(mark).join('|'));
   await idle();
   rightClick(raise());
   await sleep(200);
   pickMenu(/^Reset strategies/);
   d = await until(() => dialog(), 3000);
+  mark = t.toasts.length;
   if (d) click(/^Reset$/, d.querySelector('footer'));
-  check('reset strategies', await until(() => /Strategies reset/.test(document.body.textContent), 60000));
+  check('reset strategies', await t.toastAfter(mark, /Strategies reset/), t.toasts.slice(mark).join('|'));
   await idle();
+  // A command goes on after its click (it reads the nodes, then runs): wait for its toast, not for idle.
+  mark = t.toasts.length;
   click('Unlock all', $('.pane-r'));
+  check('unlock all reported', await t.toastAfter(mark, /Unlocked everything|Nothing is locked/), t.toasts.slice(mark).join('|'));
+  // The toast comes first, then the page reads the decision again and draws it: wait for what the user sees.
+  check('unlock all', await until(() => $$('.act-btn.locked').length === 0, 60000));
   await idle();
-  await sleep(500);
-  check('unlock all', $$('.act-btn.locked').length === 0);
 
   // Paste range (dialog), edit without locking (the editor opens), prune the all-in (Ctrl+D).
   rightClick(raise());
@@ -134,28 +140,29 @@ export default async function (t) {
   await until(() => $$('.pft-row').length > 3, 10000);
   check('tree opens a row', $$('.pft-row[aria-level="2"]').length > 0, $$('.pft-row').length);
   click('Expand all', $('.pft'));
-  await sleep(2500);
-  check('expand all', $$('.pft-row').length > 10, $$('.pft-row').length);
+  check('expand all', await until(() => $$('.pft-row').length > 10, 30000), $$('.pft-row').length);
   const before = text('.line');
   key('Enter', {}, body);
-  await sleep(1200);
-  check('Enter goes to the decision', text('.line') !== before && $('.rv-canvas'), text('.line'));
+  check('Enter goes to the decision', await until(() => text('.line') !== before && $('.rv-canvas'), 30000), text('.line'));
   // ▾ on a past step: another action of that decision.
-  const more = $('.ln-more');
+  const more = await until(() => $('.ln-more'), 10000);
   check('branch ▾', more);
   more?.click();
-  await sleep(200);
-  check('branch menu', $$('.mn .mn-item').length >= 2, menuItems().join('|'));
+  check('branch menu', await until(() => $$('.mn .mn-item').length >= 2, 10000), menuItems().join('|'));
   closeDialogs();
   document.body.dispatchEvent(new w.Event('pointerdown', { bubbles: true }));
 
   // To a flop decision: open, fold, call; the board view.
-  key('Home', {}, document.body);
-  await sleep(1000);
   const byText = (re) => $$('.act-btn').find((b) => re.test(b.textContent));
-  byText(/Raise/)?.click(); await sleep(1200);
-  byText(/Fold/)?.click(); await sleep(1200);
-  byText(/Call/)?.click(); await sleep(1500);
+  // Each step waits for the line to change (the page draws the next decision after its own request).
+  const step = async (act) => { const was = text('.line'); act(); await until(() => text('.line') !== was, 30000); };
+  await step(() => key('Home', {}, document.body));
+  await until(() => byText(/Raise/), 10000);
+  await step(() => byText(/Raise/)?.click());
+  await until(() => byText(/Fold/), 10000);
+  await step(() => byText(/Fold/)?.click());
+  await until(() => byText(/Call/), 10000);
+  byText(/Call/)?.click();
   check('board picker at the flop', await until(() => $('.bv-pick'), 10000), text('.line'));
   const bin = $('.bv-in');
   if (bin) { input(bin, 'Ks8d3c'); click('Show', $('.bv-pick')); }

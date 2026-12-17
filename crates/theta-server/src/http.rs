@@ -295,7 +295,7 @@ fn accept_loop(listener: TcpListener, stopping: &AtomicBool, log_requests: bool,
             let _ = serve_connection(stream, log_requests, &hosts);
         });
         if let Err(e) = spawned {
-            eprintln!("theta-server: could not start a connection thread: {e}");
+            eprintln!("{}: could not start a connection thread: {e}", theta_runtime::programs::WEBSITE);
         }
     }
 }

@@ -11,7 +11,8 @@
 #      cargo nextest (fast-test) and the doctests, in main's own build folder (scripts/slot.sh target main);
 #   4. scripts/slot.sh verify main (no test binary built against another checkout's path);
 #   5. theta-check river_polar river_srp turn_srp (fast-test build), scripts/check-docs.sh,
-#      scripts/check-arch.sh --strict (any architecture violation fails the gate; since refactor phase 6; group 7 is
+#      scripts/app-smoke.sh (headless: starts theta-website, loads the app page and a few API calls, stops it; ~20 s),
+#      scripts/check-arch.sh --strict (any architecture violation fails the gate; since refactor phase 6; group 8 is
 #      the unsafe gate's static check, safety/unsafe_sites.toml);
 #   6. the unsafe gate's heavy checks when the merge touches a module with `unsafe` sites: Miri and
 #      AddressSanitizer on those modules (scripts/unsafe-checks.sh --changed; needs nightly with Miri);
@@ -82,6 +83,9 @@ fi
 step "check-docs"
 scripts/check-docs.sh "$CARGO_TARGET_DIR/fast-test/theta" >>"$LOG" 2>&1 || fail "check-docs"
 ok "check-docs"
+step "app smoke"
+scripts/app-smoke.sh >>"$LOG" 2>&1 || fail "app smoke (see the log: scripts/app-smoke.sh)"
+ok "app smoke (server, app page, API calls)"
 step "check-arch (strict)"
 arch_rc=0; arch_out=$(scripts/check-arch.sh --strict 2>&1) || arch_rc=$?
 printf '%s\n' "$arch_out" >> "$LOG"

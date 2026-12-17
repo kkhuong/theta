@@ -8,7 +8,7 @@ purpose, where theta copes with what HRC cannot, and what was not verified. "HRC
 
 **HRC mode.** Where HRC 4.1.0 has a bug of its own, the port can either fix it (the default)
 or reproduce it exactly (HRC mode, which the comparisons with HRC use). HRC mode is on with
-`THETA_COMPAT=hrc` in the environment of any program, or `theta-server http --compat hrc` (which sets
+`THETA_COMPAT=hrc` in the environment of any program, or `theta-website http --compat hrc` (which sets
 it at the start, before anything reads it; `--compat fixed` turns it off whatever the
 environment says). `GET /api/server` reports the mode as `"compat"`, Help > About shows it and
 `theta version` adds "(compatibility mode: hrc)". The bugs that HRC mode keeps are under "HRC bugs

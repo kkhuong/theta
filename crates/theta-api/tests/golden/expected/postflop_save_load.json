@@ -1100,8 +1100,8 @@
         "players": {
           "oop": {
             "combos": 63.7929283,
-            "ev": 82.8963327,
-            "equity": 0.758702185,
+            "ev": 82.908672,
+            "equity": 0.758908419,
             "grid": {
               "AA": 5.99640602,
               "AKs": 2.99038589,
@@ -1125,7 +1125,7 @@
           "ip": {
             "combos": 137.0,
             "ev": 17.0913286,
-            "equity": 0.241091581,
+            "equity": 0.241091579,
             "grid": {
               "AQs": 4.0,
               "AJs": 4.0,
@@ -1186,7 +1186,7 @@
         "  Fold                   75.4%   EV 0.000",
         "  Call 50                24.5%   EV 66.260",
         "  Raise 170 (60%)         0.0%   EV 119.112",
-        "OOP 63.8 combos, EV 82.896, equity 0.759   IP 137.0 combos, EV 17.091, equity 0.241",
+        "OOP 63.8 combos, EV 82.909, equity 0.759   IP 137.0 combos, EV 17.091, equity 0.241",
         "EQR (EV as a share of the pot / (equity x P)): OOP 116.8% (P 150)   IP 70.9% (P 100)"
       ]
     },
@@ -2226,8 +2226,8 @@
         "players": {
           "oop": {
             "combos": 0.199506174,
-            "ev": 85.8087774,
-            "equity": 0.850262479,
+            "ev": 84.2304078,
+            "equity": 0.825399018,
             "grid": {
               "AA": 0.00296296296,
               "AKs": 0.00938271615,
@@ -2311,7 +2311,7 @@
         "IP to act on Ks7s2h5h, pot 100, to call 0",
         "  Check                  88.4%   EV 11.854",
         "  Bet 50 (50%)           11.6%   EV 46.114",
-        "OOP 0.2 combos, EV 85.809, equity 0.850   IP 137.0 combos, EV 15.770, equity 0.175",
+        "OOP 0.2 combos, EV 84.230, equity 0.825   IP 137.0 combos, EV 15.770, equity 0.175",
         "EQR (EV as a share of the pot / (equity x P)): OOP 102.0% (P 100)   IP 90.3% (P 100)"
       ]
     },

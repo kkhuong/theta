@@ -177,7 +177,7 @@ export function helpPage() {
     h('h2', null, 'Documentation'),
     h('p', null, 'The documents come with theta, in the docs folder of its source (github.com/kkhuong/theta):'),
     h('dl', { class: 'help-docs' }, DOCS.map(([t, path, d]) => [h('dt', null, h('a', { href: `https://github.com/kkhuong/theta/blob/main/${path}`, target: '_blank', rel: 'noopener noreferrer' }, t)), h('dd', null, d)])),
-    h('p', { class: 'small muted' }, 'Everything the app does runs in theta-server on this machine; the documentation links are the only pages it opens elsewhere.'));
+    h('p', { class: 'small muted' }, 'Everything the app does runs in theta-website on this machine; the documentation links are the only pages it opens elsewhere.'));
   const body = h('div', { class: 'help-body' }, h('h1', null, 'Help'), topics, keys, docs);
   const el = h('div', { class: 'page' }, h('div', { class: 'help' }, toc, body));
   const jump = () => {

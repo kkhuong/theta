@@ -19,7 +19,7 @@ Rules:
 - The GUI calls API operations only (`api.js`) and never re-implements a solver rule; a missing capability is a new
   operation in theta-api (with its golden case), not page code.
 - A new file in `web/` goes into `ASSETS` in `crates/theta-server/src/http.rs` (`every_web_file_is_embedded` checks).
-- Test with `results/gui_merge_2026-12-16/smoke/` (jsdom against a running theta-server; add a page there for what
+- Test with `results/gui_merge_2026-12-16/smoke/` (jsdom against a running theta-website; add a page there for what
   you build) and, where the look matters, by eye in light and dark at 1440 and 1100 px. Run
   `node results/gui_merge_2026-12-16/coverage.mjs` after adding API calls: every operation and argument key the GUI
   sends must appear in a `golden_api` case.

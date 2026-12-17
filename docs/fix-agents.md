@@ -1,7 +1,7 @@
 # Brief for agents working on the engine
 
 The project is a Rust reimplementation of HoldemResources Calculator (HRC) 4.1.0, named pie-rs
-(programs `pie`, `theta-server`, `theta-desktop`, `theta-release`, `theta-data`, `theta-tracker`; crates
+(programs `pie`, `theta-website`, `theta-desktop`, `theta-release`, `theta-data`, `theta-tracker`; crates
 under `crates/pie-*`). Every part was ported by differential testing against HRC's own classes
 run headlessly (README "Ground truth harness"; decompiled sources in `re/build` and
 `re/decompiled`, `re/build/index.tsv` maps obfuscated names; Java harnesses and `compare_*.py`

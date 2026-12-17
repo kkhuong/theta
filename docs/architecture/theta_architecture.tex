@@ -85,7 +85,7 @@ Figure~\ref{fig:layers} shows the five layers; Table~\ref{tab:crates} lists each
 % every layer starts at x=0; rows 1.45cm apart
 \node[box, minimum width=2.2cm] (api) at (0,0) {\code{theta-api}\\operation registry};
 \node[box, minimum width=2.1cm] (cli) at ($(api.east)+(0.12,0)$) {\code{theta-cli}\\\code{theta} command};
-\node[box, minimum width=2.5cm] (srv) at ($(cli.east)+(0.12,0)$) {\code{theta-server}\\HTTP, web app, MCP};
+\node[box, minimum width=2.5cm] (srv) at ($(cli.east)+(0.12,0)$) {\code{theta-website}\\HTTP, web app, MCP};
 \node[box, minimum width=2.5cm] (desk) at ($(srv.east)+(0.12,0)$) {\code{theta-desktop}\\Tauri shell};
 \node[box, minimum width=2.4cm] (scr) at ($(desk.east)+(0.12,0)$) {\code{theta-tracker}\\tracker import};
 \node[box, minimum width=3.6cm] (study) at (0,-1.45) {\code{theta-study}\\reports, My Hands, models};
@@ -387,7 +387,7 @@ Postflop cases have no ante; preflop cases post a 1\,bb big-blind ante from the 
   command group later.
 \item theta-api is 19.2k lines; the feature logic still in it (the preflop operations' glue, the 3-player mode's JSON)
   is listed with its blockers in the API audit's results.
-\item Next: Break mode and Home mode (answers in seconds on a tournament break, exact answers at home) and break packs
+\item Next: Fast mode and Home mode (answers in seconds on a tournament break, exact answers at home) and fast packs
   of pre-solved tournament spots.
 \item Then: a clippy gate, settings structures for long parameter lists, a coverage
   measurement, type checks for the web application, a cache-friendly layout of the preflop range tables, a multiway

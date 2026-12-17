@@ -1,4 +1,4 @@
-//! The `theta-server mcp` binary, driven over its stdin and stdout like an MCP client would.
+//! The `theta-website mcp` binary, driven over its stdin and stdout like an MCP client would.
 
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -13,13 +13,13 @@ struct Client {
 
 impl Client {
     fn start() -> Client {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_theta-server"))
+        let mut child = Command::new(env!("CARGO_BIN_EXE_theta-website"))
             .arg("mcp")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .spawn()
-            .expect("start theta-server");
+            .expect("start theta-website");
         let stdin = child.stdin.take().unwrap();
         let stdout = BufReader::new(child.stdout.take().unwrap());
         Client { child, stdin, stdout, next_id: 0 }
@@ -79,7 +79,7 @@ fn initialize_list_and_call() {
         json!({"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "test", "version": "0"}}),
     );
     assert_eq!(init["protocolVersion"], "2025-06-18");
-    assert_eq!(init["serverInfo"]["name"], "theta-server");
+    assert_eq!(init["serverInfo"]["name"], "theta-website");
     assert!(init["capabilities"]["tools"].is_object());
     client.notify("notifications/initialized");
 

@@ -17,7 +17,7 @@
 //   LAYOUT_SIZES=1280x720,1440x900 node layout.mjs
 //   LAYOUT_SHOTS=dir node layout.mjs     also a PNG of each view at each size (dir/<view>_<w>x<h>.png)
 //
-// Needs a running theta-server (SMOKE_SERVER, default http://127.0.0.1:8799/, started as run.mjs says) and Chrome
+// Needs a running theta-website (SMOKE_SERVER, default http://127.0.0.1:8799/, started as run.mjs says) and Chrome
 // (CHROME, default the macOS application). Prints one line per view and size: PASS / FAIL and what failed.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';

@@ -18,7 +18,7 @@ machine it runs on:
     # crates/theta-preflop/data/ (lookup7card.dat, 2wh.dat, 3wh.dat, necombined.range,
     # sklansky.range, structures.json, htmlexport.template, abstractions/). See "Data files".
     cargo build --release
-    target/release/theta-server http
+    target/release/theta-website http
 
 git and cargo must be on the PATH of the program for "Update now" to work (and `curl`, which
 macOS, Windows 10 and later and Linux bring along). The data files, save files, `target/` and
@@ -52,7 +52,7 @@ monorepo the mirror is the remote `mirror-theta`, and `core.hooksPath .githooks`
   not misread. This is exactly VAULT's format (`electron/versionCode.cjs` there,
   `crates/theta-update/src/code.rs` here; each opens what the other sealed). theta has its own
   file and its own key.
-- Every running `theta-server` (and the desktop window) reads the file a few seconds after it
+- Every running `theta-website` (and the desktop window) reads the file a few seconds after it
   starts and every ten minutes, opens it with the key, and compares the number with its own
   `version.txt`. Higher online: the page shows a banner at the bottom, "Update available ·
   version 12 (you have 11)" with the title of the release. `THETA_NO_UPDATE_CHECK=1` turns the

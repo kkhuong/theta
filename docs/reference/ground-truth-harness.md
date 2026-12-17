@@ -42,7 +42,7 @@ seed, and `convert FILE.hrcz ..`), see "Operations behind the interface".
 views, the node plots through `PlotHarness`) or `McHarness` together with `McSessionHarness`
 (its `"steps"` and `"detail"` keys); `compare_session.py` and `compare_mc_session.py` compare
 them with `nash`/`load` (`--fuzz [count] [seed]`, `--load`), see "Hand views and node commands".
-`compare_session.py --live` does the port's side as a live session of `theta-server` (`/api/live`),
+`compare_session.py --live` does the port's side as a live session of `theta-website` (`/api/live`),
 one request per step, and also compares it with `nash`. `compare_mc_session.py --live` does
 the same for Monte Carlo hands: the port creates a live session and does each step as one run
 (`/run`, a generator state of its own), HRC does each step through its file as the file-based

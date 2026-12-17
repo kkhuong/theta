@@ -18,6 +18,7 @@ pub mod compat;
 pub mod control;
 pub mod interrupt;
 pub mod jmath;
+pub mod programs;
 pub mod os;
 pub mod registry;
 pub mod resources;

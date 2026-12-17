@@ -2,7 +2,7 @@
 //! the GUI's file dialogs browse this machine's disk through it.
 //!
 //! * `GET /api/fs/info`: `{"workspace", "home", "work", "separator"}`. The file dialogs start in
-//!   `workspace` (`theta-server http --workspace DIR`, default the home directory); `work` is a
+//!   `workspace` (`theta-website http --workspace DIR`, default the home directory); `work` is a
 //!   directory of the server's own for hands that have not been saved anywhere yet and for uploads.
 //! * `GET /api/fs/list?path=DIR[&hidden=1]`: `{"path", "parent", "entries": [{"name", "path",
 //!   "dir", "size", "modified"}]}`, directories first, names in order.
@@ -13,7 +13,7 @@
 //! * `POST /api/fs/mkdir` `{"path"}` creates a directory.
 //! * `POST /api/fs/remove` `{"path"}` deletes a file, inside `work` only.
 //!
-//! **The root.** `theta-server` keeps every file it reads or writes in one directory, the root:
+//! **The root.** `theta-website` keeps every file it reads or writes in one directory, the root:
 //! `~/theta` unless `--root DIR` names another (`--workspace` is the old name of the option). The
 //! file dialogs start there and cannot leave it, the operations (`/api/<operation>`, jobs, MCP)
 //! and the live sessions refuse a file outside it, the server's own files go to `work` inside it

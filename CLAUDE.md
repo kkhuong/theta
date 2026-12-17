@@ -34,7 +34,13 @@ The master solver project (README.md). Part of the ~/Code monorepo: commit only 
   (`scripts/slot.sh start a BRANCH` gives `~/code-wt-theta-a` with its own warm build folder; never point one build
   folder at two checkouts), test what you changed with `scripts/test-affected.sh` while working, and merge with
   `scripts/integrate.sh BRANCH --push` (merge, full suite, doctests, stale-path check, theta-check, check-docs,
-  check-arch, push).
+  app smoke, check-arch, push).
+- **Program names live in `programs.toml`** (Kevin 2026-12-17): the prefix (`theta`) and each program (`theta`, `theta-website`,
+  `theta-upi`, `theta-desktop`, `theta-tracker`, `theta-data`, `theta-release`, `theta-check`). Code prints names from
+  `theta_runtime::programs` (generated); to rename them all, edit the prefix and run `scripts/rename-programs.sh`;
+  `scripts/rename-programs.sh --check` (check-arch group 7) fails when a name disagrees. Never rename crates, `.theta`,
+  `THETA_*` or data folders. Write a program name in new text as it is in `programs.toml` (the website is `theta-website`;
+  its crate is `theta-server`).
 - Save every result under `results/` with the exact settings, and log solver comparisons in
   `../poker-coach/player/sims.md` when they matter for play. Always state the ante structure.
 - Python: `snake` / `snakeip` only.

@@ -188,7 +188,7 @@ pub fn manual_instructions(root: &Path) -> String {
     )
 }
 
-/// The ending of a program renamed aside for a build: `theta-server.exe.1.theta-old`.
+/// The ending of a program renamed aside for a build: `theta-website.exe.1.theta-old`.
 const SET_ASIDE: &str = "theta-old";
 
 /// Whether a program is running, so that a build cannot overwrite it: on Windows its file
@@ -392,28 +392,28 @@ mod tests {
         let target = scratch.0.clone();
         let (release, deps) = (target.join("release"), target.join("release").join("deps"));
         std::fs::create_dir_all(&deps).unwrap();
-        for (dir, name) in [(&release, "theta-server.exe"), (&release, "pie.exe"), (&deps, "theta_server-abc.exe"), (&release, "theta-server.pdb")] {
+        for (dir, name) in [(&release, "theta-website.exe"), (&release, "pie.exe"), (&deps, "theta_website-abc.exe"), (&release, "theta-website.pdb")] {
             std::fs::write(dir.join(name), name).unwrap();
         }
-        let running = |p: &std::path::Path| p.file_name().unwrap().to_string_lossy().contains("server");
+        let running = |p: &std::path::Path| p.file_name().unwrap().to_string_lossy().contains("website");
 
         // The build failed: everything is back.
         let moved = set_aside_running(&target, &running);
         assert_eq!(moved.len(), 2, "{moved:?}");
-        assert!(!release.join("theta-server.exe").exists() && release.join("theta-server.exe.1.theta-old").exists());
-        assert!(release.join("pie.exe").exists() && release.join("theta-server.pdb").exists(), "only running programs move");
+        assert!(!release.join("theta-website.exe").exists() && release.join("theta-website.exe.1.theta-old").exists());
+        assert!(release.join("pie.exe").exists() && release.join("theta-website.pdb").exists(), "only running programs move");
         restore_set_aside(&moved);
-        assert_eq!(std::fs::read_to_string(release.join("theta-server.exe")).unwrap(), "theta-server.exe");
-        assert_eq!(std::fs::read_to_string(deps.join("theta_server-abc.exe")).unwrap(), "theta_server-abc.exe");
+        assert_eq!(std::fs::read_to_string(release.join("theta-website.exe")).unwrap(), "theta-website.exe");
+        assert_eq!(std::fs::read_to_string(deps.join("theta_website-abc.exe")).unwrap(), "theta_website-abc.exe");
 
         // The build wrote a new program: it stays; the old one goes at the start of the new one.
         let moved = set_aside_running(&target, &running);
-        std::fs::write(release.join("theta-server.exe"), "new").unwrap();
+        std::fs::write(release.join("theta-website.exe"), "new").unwrap();
         restore_set_aside(&moved[..1]);
-        assert_eq!(std::fs::read_to_string(release.join("theta-server.exe")).unwrap(), "new");
-        assert!(release.join("theta-server.exe.1.theta-old").exists());
-        remove_set_aside_beside(&release.join("theta-server.exe"));
-        assert!(!release.join("theta-server.exe.1.theta-old").exists() && !deps.join("theta_server-abc.exe.1.theta-old").exists());
+        assert_eq!(std::fs::read_to_string(release.join("theta-website.exe")).unwrap(), "new");
+        assert!(release.join("theta-website.exe.1.theta-old").exists());
+        remove_set_aside_beside(&release.join("theta-website.exe"));
+        assert!(!release.join("theta-website.exe.1.theta-old").exists() && !deps.join("theta_website-abc.exe.1.theta-old").exists());
         remove_set_aside(&target);
     }
 

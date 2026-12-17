@@ -27,11 +27,12 @@ pub fn write_live_hands(why: &str) {
         return;
     }
     for hand in written {
-        eprintln!("theta-server: {why}: wrote {}", hand["path"].as_str().unwrap_or_default());
+        eprintln!("{}: {why}: wrote {}", theta_runtime::programs::WEBSITE, hand["path"].as_str().unwrap_or_default());
     }
     for hand in failed {
         eprintln!(
-            "theta-server: {why}: could not write {}: {}",
+            "{}: {why}: could not write {}: {}",
+            theta_runtime::programs::WEBSITE,
             hand["path"].as_str().unwrap_or_default(),
             hand["error"].as_str().unwrap_or_default()
         );
@@ -50,6 +51,6 @@ pub fn on_signals(then: Option<Box<dyn FnOnce() + Send>>) {
         }
     });
     if let Err(error) = theta_runtime::os::on_stop(handler) {
-        eprintln!("theta-server: {error}");
+        eprintln!("{}: {error}", theta_runtime::programs::WEBSITE);
     }
 }
