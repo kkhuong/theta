@@ -175,8 +175,10 @@ export function toast(message, kind = 'info') {
 /**
  * A modal dialog built on <dialog>. Resolves with the value of the button pressed (null on Escape or a click
  * outside it). tall: the body may use the window's height (the range editor: its grid fits the window).
- * dirty: () => true while the dialog holds changes that closing would lose (a click outside then asks first; without
- * it, a field the user edited counts).
+ * dirty: a click outside asks "Discard changes?" first only where real work would be lost (Kevin, 2026-12-17):
+ * () => true while the dialog holds such changes (the range editor), or true for a form whose fields are the work
+ * itself (Settings, Save, a structure or saved range being written): it asks once the user edited a field. Without
+ * it (option-only dialogs: Quick analyze, exports, a run's options) a click outside closes at once.
  */
 export function dialog({ title, body, buttons = [['Close', null, 'primary']], width = 520, tall = false, dirty = null }) {
   return new Promise((resolve) => {
@@ -202,8 +204,9 @@ export function dialog({ title, body, buttons = [['Close', null, 'primary']], wi
 // A click outside a modal dialog (on its backdrop) does what Escape does: the dialog's own cancel (Kevin, 2026-12-17).
 // Every <dialog> opened with showModal() gets it, the shared dialog() and the bespoke ones alike; a dialog that keeps
 // Escape from closing it (a run in progress) stays open. Only a press and a release both outside the dialog's box
-// count, so a drag that starts inside (painting the range grid) and ends outside never closes it. A dialog with
-// changes (its dirty(), or else a field the user edited) first asks "Discard changes?", in the app.
+// count, so a drag that starts inside (painting the range grid) and ends outside never closes it. Only a dialog that
+// says it holds work (d.dirty: a function, or true for a form, with a field the user edited) first asks "Discard
+// changes?", in the app; option-only dialogs close at once.
 const outsideBox = (d, e) => {
   const r = d.getBoundingClientRect();
   return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
@@ -227,9 +230,9 @@ const edited = (e) => {
 document.addEventListener('input', edited, true);
 document.addEventListener('change', edited, true);
 
-/** Closes a dialog as Escape would (its cancel event), asking first when it holds changes. */
+/** Closes a dialog as Escape would (its cancel event), asking first when it holds work that would be lost. */
 export async function dismissDialog(d) {
-  const dirty = typeof d.dirty === 'function' ? d.dirty() : !!d.edited;
+  const dirty = typeof d.dirty === 'function' ? d.dirty() : d.dirty === true && !!d.edited;
   if (dirty) {
     if (d.asking) return;
     d.asking = true;

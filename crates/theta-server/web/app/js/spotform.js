@@ -224,7 +224,7 @@ export function createSpotForm({ onChange = () => {} } = {}) {
   async function pasteHistory(form) {
     const area = h('textarea', { class: 'mono', rows: 10, spellcheck: 'false', placeholder: 'Paste one or more hands of a hand history here', 'aria-label': 'Hand history text' });
     Promise.resolve().then(() => navigator.clipboard?.readText?.()).then((t) => { if (t && /\n/.test(t) && !area.value) area.value = t; }, () => {});
-    const ok = await dialog({ title: 'Fill the table from a hand history', body: [area, h('p', { class: 'small muted' }, 'Tournament hand histories of PokerStars, GG, Winamax, iPoker, 888, PartyPoker and others. Stacks, blinds, antes, straddle and bounties are filled; payouts stay as they are.')], buttons: [['Cancel', null], ['Read', true, 'primary']], width: 680 });
+    const ok = await dialog({ title: 'Fill the table from a hand history', dirty: true, body: [area, h('p', { class: 'small muted' }, 'Tournament hand histories of PokerStars, GG, Winamax, iPoker, 888, PartyPoker and others. Stacks, blinds, antes, straddle and bounties are filled; payouts stay as they are.')], buttons: [['Cancel', null], ['Read', true, 'primary']], width: 680 });
     if (!ok || !area.value.trim()) return;
     let hands;
     try { hands = (await run('import_hands', { text: area.value, include_text: true })).hands || []; } catch (e) { toast(e.message, 'error'); return; }

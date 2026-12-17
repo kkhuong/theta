@@ -75,7 +75,7 @@ export async function editStructure(existing) {
   describe();
   for (;;) {
     const ok = await dialog({
-      title: existing ? `Edit ${existing.name}` : 'New structure', width: 520,
+      title: existing ? `Edit ${existing.name}` : 'New structure', width: 520, dirty: true,
       body: [field('Name', name), field('Prizes, first place first', prizes, 'One per line or separated by commas, in any unit ($ or %).'),
         h('div', { class: 'grid2' }, field('Bounties', type), field('Chips in play (optional)', chips, 'For the MTT stack generator.')), bountyField, factorField, summary],
       buttons: [['Cancel', null], [existing ? 'Save' : 'Create', true, 'primary']],
@@ -129,7 +129,7 @@ export async function editSavedRange(existing) {
   }, { kind: 'sm' });
   for (;;) {
     const ok = await dialog({
-      title: existing ? `Edit ${existing.name}` : 'New range', width: 560,
+      title: existing ? `Edit ${existing.name}` : 'New range', width: 560, dirty: true,
       body: [field('Name', name), field('Range (HRC notation)', text), warn.el, info, editBtn, rv.el],
       buttons: [['Cancel', null], [existing ? 'Save' : 'Create', true, 'primary']],
     });

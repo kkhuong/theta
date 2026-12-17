@@ -91,6 +91,7 @@ export async function saveDialog({ kind, name, title = 'Save', note = null }) {
     const ok = await dialog({
       title,
       width: 640,
+      dirty: true, // the name typed: a click outside asks first
       body: [field('Format', fmtSeg), hint, h('div', { class: 'fld' }, h('span', { class: 'fld-l' }, 'Folder'), fb.el), field('File name (in the folder above, or a full path)', input), precRow,
         h('label', { class: 'chk small' }, dl, ' Also download a copy to this computer'),
         note ? h('p', { class: 'small muted' }, note) : null],

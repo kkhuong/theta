@@ -174,7 +174,7 @@ export async function openSettings(section = null) {
     err);
   // The dialog resolves on a button; Save validates first and keeps the dialog open on an error.
   for (;;) {
-    const p = dialog({ title: 'Settings', body, width: 640, buttons: [['Cancel', null], ['Save', true, 'primary']] });
+    const p = dialog({ title: 'Settings', body, width: 640, dirty: true, buttons: [['Cancel', null], ['Save', true, 'primary']] });
     if (section) setTimeout(() => body.querySelector(`[data-section="${section}"]`)?.scrollIntoView({ block: 'start' }), 0);
     section = null;
     const ok = await p;

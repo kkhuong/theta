@@ -144,6 +144,7 @@ export const COMMANDS = {
     const lockBox = h('input', { type: 'checkbox', checked: true });
     const ok = await dialog({
       title: 'Set the strategy of this decision',
+      dirty: true,
       body: [h('p', { class: 'small muted' }, 'One range per action: how often each hand takes it once here. An empty box leaves the action as it is.'), ...boxes.map((b) => b.row), h('label', { class: 'check' }, lockBox, 'Lock the actions')],
       buttons: [['Cancel', null], ['Set', true, 'primary']], width: 640,
     });

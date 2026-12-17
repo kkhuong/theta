@@ -10,11 +10,13 @@ The UI only (`crates/theta-server/web/app/`); no operation, golden or engine cha
   range editor) without code in each. A dialog that keeps Escape out stays open (a Hand-menu run in progress).
 - A press inside released outside (painting the range grid and letting go off the dialog), or a press outside
   released inside, does nothing.
-- Changes: the range editor counts its range (`dirty()`: it differs from the range it opened with); any other dialog
-  counts a field the user edited (input / change events; not search boxes, not the file browser's view toggles,
-  marked `data-no-dirty`). The flop report's settings are kept as they change, so it never asks. With changes, the
-  click asks "Discard changes?" in a dialog of the app (Keep editing / Discard changes; Escape or a click outside the
-  question keeps editing). Escape, Cancel and × behave as before.
+- Changes (Kevin's answer, same day: ask only where real work would be lost): the range editor asks when its range
+  differs from the one it opened with (`dirty()`); a form whose fields are the work (`dialog({ dirty: true })`:
+  Settings, Save, New / Edit structure or saved range, Fill the table from a hand history, Set the strategy) asks once
+  the user edited a field (input / change events; not search boxes, not the file browser's view toggles, marked
+  `data-no-dirty`). Every other dialog is option-only (Quick analyze, exports, run options, the flop report, …) and
+  closes at once. The question is a dialog of the app (Keep editing / Discard changes; Escape or a click outside the
+  question keeps editing). Escape, Cancel and × behave as before. The full list is in `docs/GUI.md`.
 
 ## 2. Play review and Import's Nash grid
 

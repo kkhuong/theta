@@ -28,8 +28,14 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
 - **Dialogs close the usual ways** (Kevin, 2026-12-17): Escape, Cancel, × or a click outside the dialog on its
   backdrop (`ui.js`, for every modal dialog, the shared one and the bespoke ones). Only a press and a release both
   outside count, so a drag that starts inside (painting the range grid) and ends outside never closes it. A dialog
-  with changes (the range editor's range; any field the user edited in a form) first asks "Discard changes?" in the
-  app (Keep editing / Discard changes); a dialog that keeps Escape out (a run in progress) stays open.
+  that keeps Escape out (a run in progress) stays open. Only where real work would be lost does a click outside first
+  ask "Discard changes?" in the app (Keep editing / Discard changes; option `dirty` of `dialog()`):
+  - **asks:** the range editor (when its range differs from the one it opened with), and, once a field was edited,
+    Settings, Save (the file name), a structure or saved range being written (New / Edit in the library manager),
+    Fill the table from a hand history, and Set the strategy of a decision;
+  - **closes at once** (option-only dialogs): Quick analyze, the Hand menu's exports, plots and runs' options, the
+    flop report, turn cards, the quiz, Open, Run options, a frequency lock, the node menu's other dialogs, Generate
+    stacks, From VAULT, pick or load a structure, and every question or message (Kevin, 2026-12-17).
 - **Keyboard first.** P / F / R / G / M / O / K / D / I switch pages, 1–9 take an action, Backspace steps back, Home
   goes to the root, ← → step through turn/river cards, ⌘↵ solves, Esc stops, ⌘S / ⌘O save and open, Shift+F10 or a
   right-click opens the node menu (with HRC's node keys: ⌘C / ⌘V, Alt+E, Alt+L, Alt+B, ⌘D), ⌘, opens Settings, ? lists

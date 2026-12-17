@@ -1,11 +1,15 @@
 // W6 dialogs (2026-12-17): a click outside a modal dialog (on its backdrop) closes it as Escape does; a press inside
-// that is released outside (a drag, painting the range grid) does not; a dialog with changes asks "Discard changes?"
-// in the app first (the range editor by its range, a form by a field the user edited); a dialog that keeps Escape from
-// closing it (a run in progress) stays open; a bespoke <dialog> gets the same.
+// that is released outside (a drag, painting the range grid) does not; a dialog holding work asks "Discard changes?"
+// in the app first (the range editor by its range, a form like Settings by a field the user edited), an option-only
+// one (Quick analyze) never asks; a dialog that keeps Escape from closing it (a run in progress) stays open; a
+// bespoke <dialog> gets the same.
+import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
+export function before(t) { globalThis.Element = t.w.Element; }
+
 export default async function (t) {
-  const { $, $$, text, go, until, check, click, key, input, sleep, w, WEB } = t;
+  const { $, $$, text, go, until, check, click, key, input, sleep, w, WEB, ROOT } = t;
   const top = () => $$('dialog').filter((d) => d.open).pop() || null;
   // jsdom puts every box at 0..520 px: a point at 900, 900 is outside any dialog, on its backdrop.
   const ev = (type, target, x, y) => target.dispatchEvent(new w.MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0 }));
@@ -107,6 +111,22 @@ export default async function (t) {
     click('Discard changes', ask?.querySelector('footer'));
     await sleep(150);
     check('then closes', !d.open);
+  }
+
+  // An option-only dialog (Import's Quick analyze): edited, a click outside closes it without the question (Kevin,
+  // 2026-12-17: only the range editor and forms whose fields are the work ask).
+  await go('#/import');
+  input(await until(() => $('textarea[aria-label="Pasted hand histories"]'), 5000), fs.readFileSync(`${ROOT}/crates/theta-api/tests/data/my_hands.txt`, 'utf8'));
+  click('Import the pasted text');
+  await until(() => $$('.im-hand').length > 0, 20000);
+  key('a', { altKey: true }, document.body);
+  d = await until(() => titled(/Quick analyze/), 5000);
+  check('Quick analyze open', d);
+  if (d) {
+    input(d.querySelector('input[aria-label="Max effective BB"]'), 25);
+    backdrop(d);
+    await sleep(200);
+    check('an option-only dialog closes on a click outside without asking', !d.open && !titled(/Discard changes/));
   }
   check('no dialog left at the end', !top());
 }

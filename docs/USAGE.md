@@ -874,8 +874,8 @@ Start `theta-server` and open http://127.0.0.1:8787/: it opens the **theta app**
 top bar has the pages (Preflop `P`, Postflop `F`, Ranges `R`, Play `G`, My hands `M`, Models `O`, Tools `K`,
 Files `D`, Import `I`), the shortcut list (`?`) and the ⋯ menu (Settings `⌘/Ctrl+,`, Help, Check for updates,
 About). The app has one light theme. Every range grid fits the window: no scroll to see or edit a range. A dialog
-closes with Escape, Cancel or a click outside it; one with changes (an edited range, a form you typed in) asks
-"Discard changes?" first. Everything runs in the server on your machine; files are read and
+closes with Escape, Cancel or a click outside it; one holding work (an edited range, Settings or Save with a field
+you changed) asks "Discard changes?" first, an option-only one (Quick analyze, exports) closes at once. Everything runs in the server on your machine; files are read and
 written in its folder (`--root`). (The older interfaces, Classic, Studio, Lab and the first postflop page, were
 merged into the app on 2026-12-16; their addresses, `/?classic`, `/studio/`, `/lab/`, `/postflop/`, open the
 matching page of the app.)

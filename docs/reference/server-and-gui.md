@@ -214,7 +214,7 @@ Its modules (plain ES modules, no build step, nothing from the network):
 | Module | What |
 |---|---|
 | `main.js` | shell (top bar, ⋯ menu, update line, restart note), router, global keys, leave and desktop-close guards |
-| `ui.js`, `menu.js`, `settings.js`, `api.js` | DOM helpers, formats, dialog (and, for every modal dialog, close on a click outside with "Discard changes?" when it has changes), jobs; popup menus; the settings (this browser); the HTTP API (operations, jobs, live sessions, files, update) |
+| `ui.js`, `menu.js`, `settings.js`, `api.js` | DOM helpers, formats, dialog (and, for every modal dialog, close on a click outside, with "Discard changes?" first where work would be lost), jobs; popup menus; the settings (this browser); the HTTP API (operations, jobs, live sessions, files, update) |
 | `range.js`, `actions.js`, `rangeviewer.js`, `fit.js`, `sidebyside.js`, `trainer.js` | hand classes and combos; the fixed action colours; the grid component (modes, EV heat, combos, copy); every grid's size fitted to the window's height; side by side; the quiz |
 | `preflop.js`, `spotform.js`, `spot.js`, `cash.js`, `treeform.js`, `mttstacks.js`, `structpick.js` | the Preflop page; its spot form; the nash arguments of a tournament / cash spot; the betting tree; MTT stacks; structures in the form |
 | `solve.js`, `hand.js`, `handdata.js`, `nodecmds.js`, `pftree.js`, `boardview.js` | preflop solving on live sessions (run options, continue, locks, compare with chip EV); the hand model; actions and ranges of a view; node commands and the node menu; the decision tree view; postflop decisions of a full tree on a board |
