@@ -797,8 +797,8 @@ turn and river subtrees; README there: definitions, ante mapping, GTOW's trees).
 EQ and EQR (theta's own EQR, which is GTOW's since 2026-12-17: no conversion); its EQR check exits 1 when theta's $P$
 differs from GTOW's or GTOW's EQR is not its EV / (EQ x $P$). `--turn` / `--flop` also solve the turn / flop root
 from GTOW's ranges (`--flop --light --lighter --cap 3` keeps a flop tree near 3 GB: GTOW's c-bet size and all-in on the
-flop, one size and all-in raises below; `--estimate` prints the tree's memory and stops; `--no-river` skips the
-rivers). Results in `results/gtow_reference_2026-12-17/` and `results/eqr_gtow_pot_2026-12-17/`.
+flop, one size and all-in raises below, with `--memory-mb 3500`; `--estimate` prints the tree's memory and stops;
+`--reuse` reads the .cfr files of an earlier run in `--out` again; `--no-river` skips the rivers). Results in `results/gtow_reference_2026-12-17/` and `results/eqr_gtow_pot_2026-12-17/`.
 
 ## 12. Saved hands, exports and analysis
 
