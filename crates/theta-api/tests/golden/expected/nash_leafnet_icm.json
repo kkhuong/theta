@@ -1171,14 +1171,14 @@
             }
           ],
           "cache": null,
-          "text": "realization round 1: 7 heads-up ends valued by the leaf net (96.0% of the flops seen), 0 postflop solves, sampling 0.0 s, tables 0.0 s\n"
+          "text": "<masked>"
         }
       },
       "text": {
         "$text_lines": 148,
-        "$sha": "e0494897cfd6454f",
+        "$sha": "4d02b29d9592a414",
         "$head": [
-          "realization round 1: 7 heads-up ends valued by the leaf net (96.0% of the flops seen), 0 postflop solves, sampling 0.0 s, tables 0.0 s",
+          "<masked line>",
           "BU    start    30.5357  ev    31.0075  (+0.4717)",
           "SB    start    33.4921  ev    33.4279  (-0.0642)",
           "BB    start    35.9722  ev    35.5647  (-0.4076)",

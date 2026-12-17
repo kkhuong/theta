@@ -35,7 +35,13 @@
      "cache_dir": "",
      "icm": true
     }
-   }
+   },
+   "mask": [
+    "text"
+   ],
+   "text_mask": [
+    "sampling "
+   ]
   },
   {
    "op": "nash",
