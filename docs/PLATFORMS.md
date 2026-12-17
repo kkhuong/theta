@@ -298,6 +298,29 @@ section 9):
   terminal coefficients), exact bunching (kernel `term_bx`: a dense matrix-vector product per terminal over the
   board's pair weights), theta-api's `postflop_solve` (`device`), and unified memory without staging copies (the
   shared buffers are filled straight from the nodes: a small flop's peak 3.13 -> 2.15 GB).
+
+### GPU runtime for Linux and Windows (CUDA, HIP)
+
+theta-postflop's `gpu_rt` module (feature `gpu-rt`, off by default; 2026-12-16, after GTOpen PR #220's idea,
+re-implemented): one small API over NVIDIA's CUDA driver API + NVRTC and AMD's HIP + hipRTC. The vendor libraries
+are loaded when a program opens a device (`libloading`), so no CUDA or ROCm SDK is needed to build, and a build with
+the feature still runs on a machine without a GPU (opening one fails with the libraries it tried). It opens the first
+device, compiles kernel source at run time (written once in the CUDA dialect, which hipRTC also compiles), moves
+buffers, launches kernels and waits for them.
+
+    cargo check -p theta-postflop --features gpu-rt --target x86_64-unknown-linux-gnu   # or x86_64-pc-windows-msvc
+    cargo test  -p theta-postflop --features gpu-rt --lib gpu_rt                        # runs the kernels if a GPU is found
+    THETA_GPU_TEST=1 cargo test -p theta-postflop --features gpu-rt --lib gpu_rt        # fail (not skip) without one
+
+- `THETA_GPU_BACKEND` = `auto` (CUDA, then HIP) | `cuda` | `hip`; `THETA_CUDA_LIB`, `THETA_NVRTC_LIB`,
+  `THETA_HIP_LIB`, `THETA_HIPRTC_LIB` name the libraries when their usual names (`libcuda.so.1` / `nvcuda.dll`,
+  `libnvrtc.so`, `libamdhip64.so` / `amdhip64_6.dll`, `libhiprtc.so` / `hiprtc06xx.dll`) are not found.
+- **Untested on real hardware**: the Mac it was written on has neither CUDA nor ROCm. It compiles for Linux and
+  Windows; its unit tests run without a GPU; `smoke_kernels_match_the_cpu` checks two kernels (an axpy and a
+  per-block f64 sum) against the CPU on whatever GPU it finds.
+- Not yet a solver path: the DCFR kernels are Metal only. Porting them onto this layer (the flattened tree and the
+  kernels of `gpu.rs` in the CUDA dialect) is the next step, on a machine with such a GPU, and ships only where it
+  measures faster (CLAUDE.md).
 - **Covered since** (2026-12-15, stream W31): the GPU's regret and strategy-sum buffers are the `Game`'s own arenas
   (theta's flat storage, `theta_postflop::arena`), wrapped without a copy: a small flop's peak 2.05 -> 1.03 GB, same
   speed, the same bits as the copied path (`results/layout_2026-12-15`).

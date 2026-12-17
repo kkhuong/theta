@@ -56,3 +56,35 @@ flop; the strength-order placement made it 3.42 / 2.65 s (same run, before the r
 same within the noise of the loaded machine; 16 kept. The river is too small to gain (a few milliseconds either way).
 Where the time is now: the per-column work at every node (hero values times strategies, chance sums), which is
 `pieces x hands` per node in either design; terminals no longer dominate.
+
+## 6. GPU runtime layer for Linux and Windows: CUDA and HIP (#220)
+
+**GTOpen** (#220, a contributor's PR, closed without merging): `gpu_rt`, one runtime over CUDA (`cudarc`) and AMD HIP
++ hipRTC (loaded with `libloading`), about 3,300 lines mirroring the `cudarc` API GTOpen's CUDA solver is written
+against (contexts, streams, graphs, views), and a HIP smoke example.
+
+**theta now**: `crates/theta-postflop/src/gpu_rt.rs`, feature `gpu-rt` (off by default; one optional dependency,
+`libloading`, already in the lock file). Both vendors' driver and run-time compiler libraries are loaded when a device
+is opened, through one table of function pointers (the two APIs have the same shape: `cuModuleLoadData` /
+`hipModuleLoadData`, `nvrtcCompileProgram` / `hiprtcCompileProgram`, ...): open the first device (CUDA's primary
+context, or `hipSetDevice`), compile kernel source written once in the CUDA dialect (hipRTC compiles it too; a
+`THETA_GPU_CUDA` / `THETA_GPU_HIP` define for differences), device buffers (freed on drop), launches, synchronise.
+`THETA_GPU_BACKEND` picks the vendor; `THETA_CUDA_LIB` and friends name libraries. Docs: docs/PLATFORMS.md "GPU runtime
+for Linux and Windows"; README to-do updated. Metal stays the macOS path, untouched.
+
+**Re-implemented, not copied** (the policy's exception was considered here first): GTOpen's layer exists to let its
+existing `cudarc` CUDA code also run on HIP, so most of it mirrors `cudarc` types theta does not use; theta's GPU code
+is Metal and has no CUDA side yet. The part theta needs (load, compile, buffers, launch) is under 600 lines with its tests, in
+theta's style. The PR is also unmerged contributor code, a weaker footing for copying.
+
+**Checked** (this Mac has no CUDA or ROCm, so **untested on real hardware**):
+
+- compiles for `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu` and `x86_64-pc-windows-msvc`
+  (`cargo check -p theta-postflop --features gpu-rt --tests --target ...` with `scripts/cross-check.sh`'s stub C
+  compiler) and on macOS;
+- unit tests without a GPU (6 pass): backend names, library names per platform, the two symbol tables' shape, kernel
+  source defines, argument bytes, and opening without a driver (an error naming every library tried, no panic);
+- `smoke_kernels_match_the_cpu` (an axpy, bit for bit, and a per-block f64 sum within 1e-9) runs wherever a driver
+  is found and skips here; `THETA_GPU_TEST=1` turns the skip into a failure for a GPU machine.
+
+Not done: the DCFR kernels on this layer (the next step, on a machine with such a GPU, shipping only where faster).

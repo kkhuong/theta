@@ -203,7 +203,7 @@ say ""
 
 # ---------------------------------------------------------------------------------------------
 say "== 4 unsafe: outside theta-postflop's arena / SIMD / GPU modules and theta-preflop native/mapped.rs =="
-ALLOWED='^crates/theta-postflop/src/(arena|simd|avx_[a-z_]*|gpu)\.rs$|^crates/theta-preflop/src/native/mapped\.rs$'
+ALLOWED='^crates/theta-postflop/src/(arena|simd|avx_[a-z_]*|gpu|gpu_rt)\.rs$|^crates/theta-preflop/src/native/mapped\.rs$'
 : > "$TMPL"
 while read -r f; do
   c=$(grep -vE '^\s*//' "$f" | grep -cE '\bunsafe\s*(\{|fn\b|impl\b|extern\b|trait\b|$)|unsafe\(')

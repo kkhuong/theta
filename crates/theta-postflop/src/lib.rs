@@ -13,6 +13,9 @@ pub mod multiway;
 pub mod realize;
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 pub mod gpu;
+/// CUDA / HIP runtime layer for Linux and Windows GPUs (feature `gpu-rt`; untested on hardware).
+#[cfg(feature = "gpu-rt")]
+pub mod gpu_rt;
 pub mod kernel;
 pub mod save;
 pub mod simd;

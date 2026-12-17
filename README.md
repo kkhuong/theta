@@ -127,8 +127,9 @@ Not scheduled yet:
   - Run `scripts/linux-test.sh` on both architectures.
 - **x86_64 speed.** One binary that picks AVX2 + FMA at run time. The portable build sends fused multiply-adds to the C
   library, which slows the postflop solver; today the workaround is `scripts/build-native.sh`.
-- **GPU off macOS.** The GPU path is Metal only, so Linux and Windows solve on the CPU. A CUDA or Vulkan port is worth
-  it only on a GPU machine, and only where it measures faster.
+- **GPU off macOS.** The GPU solve path is Metal only, so Linux and Windows solve on the CPU. A CUDA / HIP runtime
+  layer exists (feature `gpu-rt`, docs/PLATFORMS.md; untested on real hardware); porting the DCFR kernels onto it is
+  worth it only on a GPU machine, and only where it measures faster.
 - **Big Linux servers.** Measure transparent huge pages for the solver arenas, and NUMA-aware threads on multi-socket
   machines.
 - **After the refactor.**
