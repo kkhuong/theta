@@ -344,14 +344,15 @@ export function importPage() {
         h('div', { class: 'sec-t' }, `Hand ${x.id ?? x.name ?? ''}`),
         h('p', { class: 'small muted' }, `${x.site || ''}, ${x.date || 'no date'}, level ${levelOf(x)}, ${x.players.length} players${x.board?.length ? `, board ${x.board.join(' ')}` : ''}.`),
         h('div', { class: 'row' }, button('Open in Preflop', () => openHand(x), { kind: 'sm primary' }), button('Show history', () => showHistory(x), { kind: 'sm', disabled: !x.text }))),
+      // The Nash grid and the verdict come first, the players after: the grid shows whole without a scroll.
+      grid, facts,
       h('div', { class: 'sec' }, h('table', { class: 'tbl' },
         h('thead', null, h('tr', null, h('th', null, 'Seat'), h('th', null, 'Player'), h('th', { class: 'num' }, 'Stack'), h('th', { class: 'num' }, 'BB'), h('th', null, 'Preflop'))),
         h('tbody', null, x.players.map((p, i) => {
           const did = (x.actions || []).filter((a) => a.street === 0 && a.player === i).map((a) => `${a.action}${a.amount != null ? ` ${plain(a.amount)}` : ''}${a.all_in ? ' (all-in)' : ''}`).join(', ');
           return h('tr', { class: i === x.hero ? 'im-hero' : null }, h('td', null, names[i] || ''), h('td', null, p.name, i === x.hero ? ' (hero) ' : ' ', p.cards ? cardsText(p.cards) : null),
             h('td', { class: 'num' }, plain(p.stack)), h('td', { class: 'num' }, x.big_blind > 0 ? fmt.num(p.stack / x.big_blind, 1) : ''), h('td', { class: 'small' }, did));
-        })))),
-      facts, grid);
+        })))));
     if (!r) { facts.append(h('p', { class: 'small muted' }, 'Run Quick analyze for this tournament to grade the hero\'s decision.')); return; }
     if (r.error) { facts.append(h('p', { class: 'err' }, `This hand could not be analyzed: ${r.error}`)); return; }
     if (r.skipped) { facts.append(h('p', { class: 'small muted' }, `Not analyzed: ${r.skipped}`)); return; }

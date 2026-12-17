@@ -217,6 +217,7 @@ input[type="range"] { accent-color: var(--accent); }
 .pane-body { padding: var(--s3) var(--s4); display: flex; flex-direction: column; gap: var(--s3); }
 .sec { display: flex; flex-direction: column; gap: var(--s2); padding-bottom: var(--s3); border-bottom: 1px solid var(--line); }
 .sec:last-child { border-bottom: 0; }
+.sec:empty { display: none; }
 .sec-t { font-size: var(--fs-xs); font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.05em; display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
 .center { display: flex; flex-direction: column; min-width: 0; }
 .center-body { padding: var(--s4); display: flex; flex-direction: column; gap: var(--s3); min-height: 0; }

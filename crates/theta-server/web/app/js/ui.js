@@ -172,11 +172,16 @@ export function toast(message, kind = 'info') {
 
 // ---------- dialog ----------
 
-/** A modal dialog built on <dialog>. Resolves with the value of the button pressed (null on Escape). */
-export function dialog({ title, body, buttons = [['Close', null, 'primary']], width = 520, tall = false }) {
+/**
+ * A modal dialog built on <dialog>. Resolves with the value of the button pressed (null on Escape or a click
+ * outside it). tall: the body may use the window's height (the range editor: its grid fits the window).
+ * dirty: () => true while the dialog holds changes that closing would lose (a click outside then asks first; without
+ * it, a field the user edited counts).
+ */
+export function dialog({ title, body, buttons = [['Close', null, 'primary']], width = 520, tall = false, dirty = null }) {
   return new Promise((resolve) => {
-    // tall: the body may use the window's height (the range editor: its grid fits the window).
     const d = h('dialog', { class: `dlg${tall ? ' dlg-tall' : ''}`, style: { width: `min(${width}px, calc(100vw - 32px))` } });
+    if (dirty) d.dirty = dirty;
     const close = (v) => { d.close(); d.remove(); resolve(v); };
     d.append(
       h('header', null, h('h2', null, title), h('button', { type: 'button', class: 'btn ghost icon-only', 'aria-label': 'Close', onclick: () => close(null) }, icon(ICONS.close))),
@@ -192,6 +197,53 @@ export function dialog({ title, body, buttons = [['Close', null, 'primary']], wi
     const scroller = d.querySelector('.dlg-body');
     if (scroller) scroller.scrollTop = 0;
   });
+}
+
+// A click outside a modal dialog (on its backdrop) does what Escape does: the dialog's own cancel (Kevin, 2026-12-17).
+// Every <dialog> opened with showModal() gets it, the shared dialog() and the bespoke ones alike; a dialog that keeps
+// Escape from closing it (a run in progress) stays open. Only a press and a release both outside the dialog's box
+// count, so a drag that starts inside (painting the range grid) and ends outside never closes it. A dialog with
+// changes (its dirty(), or else a field the user edited) first asks "Discard changes?", in the app.
+const outsideBox = (d, e) => {
+  const r = d.getBoundingClientRect();
+  return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+};
+const isDialog = (x) => x?.tagName === 'DIALOG' && x.open;
+let pressedOn = null; // the dialog whose backdrop the pointer went down on
+document.addEventListener('pointerdown', (e) => { pressedOn = isDialog(e.target) && outsideBox(e.target, e) ? e.target : null; }, true);
+document.addEventListener('click', (e) => {
+  const d = pressedOn;
+  pressedOn = null;
+  if (!d || e.target !== d || !isDialog(d) || !outsideBox(d, e)) return;
+  e.preventDefault();
+  dismissDialog(d);
+}, true);
+// A field the user changed in a dialog (not a search box): its changes would be lost.
+const edited = (e) => {
+  const t = e.target;
+  const d = t?.closest?.('dialog');
+  if (d && t.type !== 'search' && !t.closest('[data-no-dirty]')) d.edited = true;
+};
+document.addEventListener('input', edited, true);
+document.addEventListener('change', edited, true);
+
+/** Closes a dialog as Escape would (its cancel event), asking first when it holds changes. */
+export async function dismissDialog(d) {
+  const dirty = typeof d.dirty === 'function' ? d.dirty() : !!d.edited;
+  if (dirty) {
+    if (d.asking) return;
+    d.asking = true;
+    const ok = await dialog({
+      title: 'Discard changes?',
+      body: h('p', null, 'This dialog has changes that are not used or saved yet. Closing it loses them.'),
+      buttons: [['Keep editing', null], ['Discard changes', true, 'danger']], width: 420,
+    });
+    d.asking = false;
+    if (!ok || !d.open) return;
+  }
+  const ev = new Event('cancel', { cancelable: true });
+  d.dispatchEvent(ev);
+  if (!ev.defaultPrevented && d.open) d.close();
 }
 
 // ---------- clipboard ----------

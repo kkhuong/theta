@@ -25,6 +25,11 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   all-in `#6616bb`; bets and raises big→small `#b0574a #c9705f #da9083 #e4aba0`; call/check `#a5c9a2`;
   fold `#6da2c0`. A cell is split left→right from the most aggressive action to fold; a mixed hand is drawn as
   its mix, never as one colour. The cell's height shows the hand's weight in the range (reach), toggled with H.
+- **Dialogs close the usual ways** (Kevin, 2026-12-17): Escape, Cancel, × or a click outside the dialog on its
+  backdrop (`ui.js`, for every modal dialog, the shared one and the bespoke ones). Only a press and a release both
+  outside count, so a drag that starts inside (painting the range grid) and ends outside never closes it. A dialog
+  with changes (the range editor's range; any field the user edited in a form) first asks "Discard changes?" in the
+  app (Keep editing / Discard changes); a dialog that keeps Escape out (a run in progress) stays open.
 - **Keyboard first.** P / F / R / G / M / O / K / D / I switch pages, 1–9 take an action, Backspace steps back, Home
   goes to the root, ← → step through turn/river cards, ⌘↵ solves, Esc stops, ⌘S / ⌘O save and open, Shift+F10 or a
   right-click opens the node menu (with HRC's node keys: ⌘C / ⌘V, Alt+E, Alt+L, Alt+B, ⌘D), ⌘, opens Settings, ? lists

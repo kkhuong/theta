@@ -261,7 +261,8 @@ export function createRangeViewer({ title = '', compact = false, onSelect, onHov
     if (!size) return;
     const dpr = window.devicePixelRatio || 1;
     const px = Math.round(size * dpr);
-    if (canvas.width !== px) { canvas.width = px; canvas.height = px; }
+    // Both sides: a new canvas is 300 x 150, so a 300 px grid at 1x would keep a half-height buffer.
+    if (canvas.width !== px || canvas.height !== px) { canvas.width = px; canvas.height = px; }
     canvas.style.height = `${size}px`;
     const ctx = canvas.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

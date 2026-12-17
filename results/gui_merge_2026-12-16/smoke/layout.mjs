@@ -4,7 +4,10 @@
 //   - every range grid fits the window: the main grid of each view (and, in the range editor, the brush, the tool
 //     tabs and each tab's panel; in the editor dialog its header and footer) is inside the window and inside every
 //     box that clips it, with every pane scrolled to the top: nothing to scroll to see or edit a range;
-//   - every other grid on the page is square and never taller than what shows of the pane it is in;
+//   - every other grid on the page is square, drawn at the size it shows (its canvas buffer square and of that size)
+//     and never taller than what shows of the pane it is in;
+//   - dialogs, with real mouse events: a click on the backdrop closes the range editor; a drag from its grid to
+//     outside paints and keeps it open; then a click outside asks "Discard changes?", and Discard closes it;
 //   - the document itself never scrolls (vertically or sideways);
 //   - one light theme: with the system in dark mode (emulated) the page stays light, the root says `color-scheme:
 //     only light`, no stylesheet rule depends on `prefers-color-scheme` or `data-theme`, and no theme switch exists.
@@ -127,10 +130,13 @@ window.__t = {
       for (const e of all ? els : els.slice(0, 1)) { const v = this.inView(e); check(label + ' in view', v.ok, JSON.stringify(v)); }
     }
     const grids = this.$$('canvas.rv-canvas, .re-grid canvas').filter((e) => e.getBoundingClientRect().width > 0);
-    out.grids = grids.map((g) => { const r = g.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), top: Math.round(r.top), room: this.room(g) }; });
+    out.grids = grids.map((g) => { const r = g.getBoundingClientRect(); const wrap = g.parentElement.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), top: Math.round(r.top), room: this.room(g), bw: g.width, bh: g.height, wrapH: Math.round(wrap.height) }; });
     grids.forEach((g, i) => {
       const x = out.grids[i];
+      const dpr = devicePixelRatio || 1;
       check('grid ' + i + ' square', Math.abs(x.w - x.h) <= 1, x.w + 'x' + x.h);
+      // What is drawn matches what shows: a square buffer of the shown size, not cut by its box.
+      check('grid ' + i + ' drawn at its shown size', x.bw === x.bh && Math.abs(x.bw / dpr - x.w) <= 2 && x.h <= x.wrapH + 1, 'buffer ' + x.bw + 'x' + x.bh + ', shown ' + x.w + 'x' + x.h + ', box ' + x.wrapH);
       check('grid ' + i + ' no taller than what shows', x.h <= x.room, x.h + ' of ' + x.room);
       check('grid ' + i + ' cells readable (>= 15 px)', (x.w - 12) / 13 >= 15, ((x.w - 12) / 13).toFixed(1));
     });
@@ -220,7 +226,7 @@ const VIEWS = {
         t.$$('.play-side .seg button').find((b) => b.textContent === 'Review')?.click();
         if (!await t.until(() => t.$('.play-side .rv-canvas'), 20000)) throw new Error('no review grid'); await t.sleep(600); })()`);
     },
-    main: [],
+    main: [['review grid', '.play-side .rv-canvas']],
   },
   'import-nash': {
     what: 'Import, Quick analyze: the Nash range grid of a hand (side panel); run.mjs puts my_hands.txt in the theta folder',
@@ -236,7 +242,7 @@ const VIEWS = {
         t.$$('.im-hand')[0]?.click();
         if (!await t.until(() => t.$('.pane-r .rv-canvas'), 30000)) throw new Error('no Nash grid'); await t.sleep(600); })()`);
     },
-    main: [],
+    main: [['Nash grid', '.pane-r .rv-canvas']],
   },
 };
 
@@ -274,6 +280,48 @@ try {
       console.log(`${bad.length ? 'FAIL' : 'PASS'} ${name.padEnd(22)} ${`${w}x${hgt}`.padEnd(10)} ${r.checks.length - bad.length}/${r.checks.length} checks, grids ${g || '-'} px`);
       for (const c of bad) console.log(`     x ${c.label}${c.detail ? `: ${String(c.detail).slice(0, 220)}` : ''}`);
     }
+    await p.close();
+  }
+
+  // A click outside a dialog, with real mouse events (2026-12-17): it closes the dialog; a drag that starts on the
+  // range grid and ends outside paints and keeps it open; then a click outside asks "Discard changes?".
+  {
+    const p = await newPage(b);
+    await p.send('Page.addScriptToEvaluateOnNewDocument', { source: PAGE_HELPERS });
+    await p.size(1280, 800);
+    await p.go('#/');
+    const mouse = async (type, x, y) => p.send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+    const clickAt = async (x, y) => { await mouse('mousePressed', x, y); await mouse('mouseReleased', x, y); await sleep(250); };
+    const open = () => p.evaluate(`import('./js/editor.js').then((m) => { window.__res = 'open'; m.openRangeEditor({ title: 'Edit range', initial: null }).then((r) => { window.__res = r; }); return new Promise((r) => setTimeout(r, 600)); })`);
+    const state = () => p.evaluate(`({ open: [...document.querySelectorAll('dialog[open]')].map((d) => d.querySelector('header h2')?.textContent), res: window.__res, stats: document.querySelector('dialog[open] .rv-stats')?.textContent })`);
+    const checks = [];
+    const chk = (label, ok, detail) => checks.push({ label, ok: !!ok, detail });
+    await open();
+    await clickAt(30, 400);
+    let s = await state();
+    chk('a click on the backdrop closes the untouched editor', !s.open.length && s.res === null, JSON.stringify(s));
+    await open();
+    const g = await p.evaluate(`(() => { const r = document.querySelector('dialog[open] .re-grid canvas').getBoundingClientRect(); return { x: r.left + 10, y: r.top + 10 }; })()`);
+    await mouse('mousePressed', g.x, g.y);
+    await mouse('mouseMoved', g.x + 30, g.y + 2);
+    await mouse('mouseMoved', 30, 400);
+    await mouse('mouseReleased', 30, 400);
+    await sleep(300);
+    s = await state();
+    chk('a drag from the grid to outside paints and keeps the editor open', s.open.includes('Edit range') && /[1-9]/.test(s.stats || ''), JSON.stringify(s));
+    await clickAt(30, 400);
+    s = await state();
+    chk('then a click outside asks Discard changes?', s.open.includes('Discard changes?') && s.res === 'open', JSON.stringify(s));
+    await p.evaluate(`[...document.querySelectorAll('dialog[open] footer button')].find((b) => b.textContent === 'Discard changes').click(), 1`);
+    await sleep(300);
+    s = await state();
+    chk('Discard changes closes it', !s.open.length && s.res === null, JSON.stringify(s));
+    if (p.errors.length) chk('runtime errors', false, p.errors.slice(0, 3).join(' | '));
+    const bad = checks.filter((c) => !c.ok);
+    if (bad.length) failures++;
+    lines++;
+    console.log(`${bad.length ? 'FAIL' : 'PASS'} ${'dialogs'.padEnd(22)} ${'1280x800'.padEnd(10)} ${checks.length - bad.length}/${checks.length} checks (real mouse)`);
+    for (const c of bad) console.log(`     x ${c.label}${c.detail ? `: ${String(c.detail).slice(0, 220)}` : ''}`);
     await p.close();
   }
 

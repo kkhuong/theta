@@ -4,7 +4,7 @@
 // from solved nodes, copy out, a saved-ranges library (theta-ranges.json), undo/redo, and
 // compare two ranges.
 //
-//   createRangeEditor({ initial (1326 or 169 weights), onChange, ev, unit }) -> { el, get() 1326, classes() 169, set(w) }
+//   createRangeEditor({ initial (1326 or 169 weights), onChange, ev, unit }) -> { el, get() 1326, classes() 169, set(w), dirty() }
 //   openRangeEditor({ title, initial, ev, unit }) -> Promise<1326 weights | null>   (a dialog, for range inputs)
 //   editorPage()                                                         (#/ranges)
 //
@@ -31,6 +31,7 @@ const SUIT_NAMES = { s: '♠', h: '♥', d: '♦', c: '♣' };
 
 export function createRangeEditor({ initial = null, onChange, compactLibrary = false, ev = null, unit = null } = {}) {
   let w = toCombos(initial);
+  const start = w.slice(); // the range as given: dirty() compares with it
   // EVs of the hand classes (169, null where none) when the editor edits an action's range.
   const evs = Array.isArray(ev) && ev.length === 169 ? ev.map((v) => (v == null || !Number.isFinite(Number(v)) ? null : Number(v))) : null;
   const ranking = evs ? evs.slice() : null;
@@ -247,7 +248,7 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
   }
 
   // library
-  const libSearch = h('input', { type: 'text', placeholder: 'Search saved ranges', 'aria-label': 'Search saved ranges' });
+  const libSearch = h('input', { type: 'text', 'data-no-dirty': '', placeholder: 'Search saved ranges', 'aria-label': 'Search saved ranges' });
   const libList = h('div', { class: 'lib', role: 'listbox', 'aria-label': 'Saved ranges' });
   let libRanges = [];
   libSearch.addEventListener('input', drawLib);
@@ -503,7 +504,8 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
   function draw() {
     if (!size) return;
     const dpr = window.devicePixelRatio || 1;
-    if (canvas.width !== Math.round(size * dpr)) { canvas.width = Math.round(size * dpr); canvas.height = canvas.width; }
+    const px = Math.round(size * dpr);
+    if (canvas.width !== px || canvas.height !== px) { canvas.width = px; canvas.height = px; } // a new canvas is 300 x 150
     canvas.style.height = `${size}px`;
     const ctx = canvas.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -692,6 +694,8 @@ export function createRangeEditor({ initial = null, onChange, compactLibrary = f
     get: () => w.slice(),
     classes: () => classMeans(w),
     set: (x) => apply(() => toCombos(x)),
+    /** The range differs from the one the editor opened with. */
+    dirty: () => w.some((x, i) => Math.abs(x - start[i]) > 1e-9),
     dispose: () => {},
   };
 }
@@ -735,7 +739,7 @@ export async function openRangeEditor({ title = 'Edit range', initial = null, ev
   const ed = createRangeEditor({ initial, ev, unit });
   const keys = (e) => { if (ed.onKey(e)) e.preventDefault(); };
   document.addEventListener('keydown', keys, true);
-  const shown = dialog({ title, body: ed.el, width: 1080, tall: true, buttons: [['Cancel', null], ['Use this range', true, 'primary']] });
+  const shown = dialog({ title, body: ed.el, width: 1080, tall: true, dirty: () => ed.dirty(), buttons: [['Cancel', null], ['Use this range', true, 'primary']] });
   ed.el.querySelector('canvas')?.focus({ preventScroll: true }); // the grid takes the keys (brush 1-4, B / E, arrows)
   const ok = await shown;
   document.removeEventListener('keydown', keys, true);

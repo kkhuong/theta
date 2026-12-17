@@ -74,6 +74,7 @@ the one light theme and fitted grids (same day, `results/ui_light_ranges_2026-12
 | w4-editor | 27 | shift-click, fills, filter by edge, EV grid, warnings, saved-ranges manager |
 | w4-structures | 18 | structures manager: copy to custom, new, rename, copy / paste, move, import / export, delete |
 | w5-shell | 30 | ⋯ menu, settings, about, help, update check, leave and desktop-close guards |
+| w6-dialogs | 19 | a click outside a dialog closes it (shared and bespoke dialogs); a drag from inside to outside and a press outside released inside do not; a dialog that refuses Escape stays; the range editor and a form ask "Discard changes?" (Keep editing, a click outside the question, Discard) (2026-12-17) |
 | w5-files | 21 | Files page, upload, download, Import handoff; Open / Save browser, New folder, overwrite question |
 | w5-import | 21 | Import: files, paste, filters, history, Quick analyze, Open in Preflop |
 | w5-tracker | 9 | tracker SQL preview, rows imported |

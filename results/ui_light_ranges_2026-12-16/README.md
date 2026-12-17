@@ -98,4 +98,5 @@ pass, 0 runtime errors), `scripts/check-docs.sh`.
   numbers show only from 46 px cells, so they disappear there; the legend sits under the grid (the action buttons above
   carry the same frequencies and EVs).
 - Play's review grid and Import's Nash grid fit whole but sit under the review / hand details in the side panel, one
-  scroll down; moving them up would rearrange those panels.
+  scroll down; moving them up would rearrange those panels. (Done 2026-12-17: both come first now,
+  `results/ui_dialogs_2026-12-17/`.)

@@ -35,6 +35,7 @@ export function openReport({ spot, onPick }) {
   const close = () => { job?.cancel(); clearInterval(poll); d.close(); d.remove(); };
   d.append(h('header', null, h('h2', null, 'Flop report'), h('button', { type: 'button', class: 'btn ghost icon-only', 'aria-label': 'Close', onclick: close }, icon(ICONS.close))), bodyEl);
   d.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
+  d.dirty = () => false; // its settings are kept as they change: a click outside closes it at once (ui.js)
   document.body.append(d);
   d.showModal();
 

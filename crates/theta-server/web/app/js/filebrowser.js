@@ -80,12 +80,12 @@ export function fileBrowser({ start = null, exts = null, onFile, onOpen, onDir, 
   const picked = new Set();
   const pathEl = h('span', { class: 'fb-path mono small', 'aria-live': 'polite' });
   const listEl = h('div', { class: 'fb-list', role: 'listbox', tabindex: 0, 'aria-label': 'Files', 'aria-multiselectable': multiple ? 'true' : null });
-  const fileInput = h('input', { type: 'file', multiple: true, hidden: true });
+  const fileInput = h('input', { type: 'file', multiple: true, hidden: true, 'data-no-dirty': '' });
   const upBtn = button('Up', () => up(), { kind: 'ghost sm', title: 'The folder above (Backspace in the list)' });
   const homeBtn = button('theta folder', () => go(root), { kind: 'ghost sm', title: 'The folder theta-server works in' });
   const mkBtn = button('New folder…', () => newFolder(), { kind: 'ghost sm' });
   const upl = button('Upload…', () => fileInput.click(), { kind: 'ghost sm', title: 'Send files from this computer into this folder' });
-  const allBox = h('input', { type: 'checkbox', checked: showAll });
+  const allBox = h('input', { type: 'checkbox', checked: showAll, 'data-no-dirty': '' });
   allBox.addEventListener('change', () => { showAll = allBox.checked; draw(); });
   fileInput.addEventListener('change', async () => {
     const written = await uploadFiles([...(fileInput.files || [])], dir);

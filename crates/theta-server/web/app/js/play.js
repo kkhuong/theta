@@ -368,15 +368,17 @@ export function playPage() {
     }
     rv.set({ actions: deco, cells, unit: 'bb' });
     rv.select?.(CLASS_INDEX.get(d.class));
+    // The decision's spot, then theta's grid for it, then the actions in detail: the grid shows whole without a scroll.
     body.append(list,
       h('div', { class: 'play-node' },
         h('div', { class: 'muted small' }, d.line, ` · pot ${bb(d.pot_bb)}`, d.to_call_bb > 0 ? `, ${bb(d.to_call_bb)} to call` : ''),
-        h('div', null, h('b', null, d.combo), h('span', { class: 'muted' }, ` (${d.class})`), d.mapped ? h('span', { class: 'faint small' }, ' · your size was mapped to theta\'s nearest') : null),
+        h('div', null, h('b', null, d.combo), h('span', { class: 'muted' }, ` (${d.class})`), d.mapped ? h('span', { class: 'faint small' }, ' · your size was mapped to theta\'s nearest') : null)),
+      rv.el,
+      h('div', { class: 'play-node' },
         h('div', { class: 'play-acts' }, h('div', { class: 'play-act head faint small' }, h('span'), h('span', null, 'Action'), h('span'), h('span', null, 'theta'), h('span', null, 'EV')), rows),
         h('div', { class: 'small' }, d.ev_loss_bb > 0
           ? [`EV loss ${fmt.num(d.ev_loss_bb, 2)} bb against the best action`, d.counted_loss_bb === 0 ? ' (counted 0: theta mixes this action with your hand)' : '']
-          : 'Your action was theta\'s best.')),
-      rv.el);
+          : 'Your action was theta\'s best.')));
   }
 
   function resultTable(rows, name) {
