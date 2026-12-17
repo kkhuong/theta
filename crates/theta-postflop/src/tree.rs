@@ -214,8 +214,10 @@ pub struct ActionNode {
     /// Pio's flag bit 0; it wins over theta-pio's combo lock in `show_locked_combos`.
     pub locked: bool,
     /// 16-bit regrets and strategy sums while `Game::set_compression(true)` is on; `regrets` and
-    /// `strat_sum` are then empty. Only the fast DCFR and the `*_fast` readers accept it.
-    pub(crate) packed: Option<Box<Packed>>,
+    /// `strat_sum` are then empty. Only the fast DCFR and the `*_fast` readers accept it. The body
+    /// (row handles and scales) is in the node arena, right after the decision's own body (a
+    /// compressed build), or in an arena of its own (`set_compression` on a built tree).
+    pub(crate) packed: Option<NodeBox<Packed>>,
     /// The rare per-decision settings (strategy lock, frozen hands, incentives): one pointer, `None`
     /// on almost every decision.
     pub(crate) extra: Option<Box<NodeExtra>>,
@@ -759,13 +761,15 @@ impl<'a> Builder<'a> {
             Store::Packed { regrets, sums } => (
                 Row::new(),
                 Row::new(),
-                Some(Box::new(Packed { regrets: regrets.row(n), strat: sums.row(n), regret_scale: 0.0, strat_scale: 0.0 })),
+                Some(Packed { regrets: regrets.row(n), strat: sums.row(n), regret_scale: 0.0, strat_scale: 0.0 }),
             ),
         };
-        // Then the body, its actions and its children's slots, then each child's subtree.
+        // Then the body (and its 16-bit storage's body), its actions and its children's slots,
+        // then each child's subtree.
         let id = self.next_id;
         self.next_id += 1;
         let body = self.nodes().reserve::<ActionNode>();
+        let packed = packed.map(|p| self.nodes().boxed(p));
         let acts = self.nodes().seq(actions.iter().copied());
         let mut children = self.nodes().reserve_seq::<Node>(actions.len());
         for &a in &actions {
@@ -812,6 +816,9 @@ impl<'a> Builder<'a> {
         c.action[Self::street(&s.board)] += 1;
         c.entries += (actions.len() * self.hands[p].len()) as u64;
         c.meta_bytes += Self::decision_bytes(actions.len());
+        if self.compressed {
+            c.meta_bytes += std::mem::size_of::<Packed>() as u64;
+        }
         for &a in &actions {
             let o = 1 - p;
             let mut n = s.clone();

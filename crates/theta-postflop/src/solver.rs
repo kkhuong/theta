@@ -740,6 +740,8 @@ impl Game {
             }
         }
         struct Arenas {
+            /// The decisions' `Packed` bodies (`set_compression(true)`).
+            bodies: crate::arena::NodeArena,
             r16: crate::arena::Arena<i16>,
             s16: crate::arena::Arena<u16>,
             r32: crate::arena::Arena<f32>,
@@ -752,7 +754,7 @@ impl Game {
                         let m = a.regrets.len();
                         let mut pk = crate::tree::Packed { regrets: ar.r16.row(m), strat: ar.s16.row(m), regret_scale: 0.0, strat_scale: 0.0 };
                         pk.store(&a.regrets, &a.strat_sum);
-                        a.packed = Some(Box::new(pk));
+                        a.packed = Some(ar.bodies.boxed(pk));
                         a.regrets = Row::new();
                         a.strat_sum = Row::new();
                     } else if !on {
@@ -775,9 +777,18 @@ impl Game {
                 _ => {}
             }
         }
+        fn unpacked(n: &Node) -> usize {
+            match n {
+                Node::Action(a) => usize::from(a.packed.is_none()) + a.children.iter().map(unpacked).sum::<usize>(),
+                Node::Chance(c) => c.children.iter().map(unpacked).sum(),
+                _ => 0,
+            }
+        }
         let e = entries(&self.root, on);
         let (k16, k32) = if on { (e, 0) } else { (0, e) };
+        let bodies = if on { unpacked(&self.root) * std::mem::size_of::<crate::tree::Packed>() } else { 0 };
         let mut ar = Arenas {
+            bodies: crate::arena::NodeArena::with_capacity(bodies),
             r16: crate::arena::Arena::with_capacity(k16),
             s16: crate::arena::Arena::with_capacity(k16),
             r32: crate::arena::Arena::with_capacity(k32),
