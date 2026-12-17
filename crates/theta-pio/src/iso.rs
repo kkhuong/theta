@@ -1,4 +1,6 @@
-//! Suit isomorphism of a board.
+//! Pio's suit isomorphism of a postflop board (moved from theta-cards' `iso::board` in refactor phase 6: it is
+//! Pio's convention, used only by theta-pio; theta's own suit isomorphism, HRC's canonical forms, stays in
+//! theta-cards' `iso`).
 //!
 //! The profile is the sixteen ints `iso_profile` prints. `0x140122ea0` turns
 //! that profile into four suit-class ids and returns no table when they are
@@ -20,7 +22,7 @@
 //! row. The scale is the f32 reciprocal of the full class, including a combo
 //! that is absent from the hand list.
 
-use crate::cards::{combo_cards, combo_index, suit, Card, NUM_CARDS, NUM_COMBOS};
+use theta_cards::cards::{combo_cards, combo_index, suit, Card, NUM_CARDS, NUM_COMBOS};
 
 /// Lowest combo in each suit class, and the reciprocal of that class's size.
 #[derive(Clone, Debug)]
@@ -387,7 +389,7 @@ fn unite(parent: &mut [u16; NUM_COMBOS], i: usize, j: usize) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cards::{combo_str, parse_board};
+    use theta_cards::cards::{combo_str, parse_board};
 
     #[test]
     fn selectors_are_the_six_suit_pairs() {
@@ -418,11 +420,11 @@ mod tests {
         let board = parse_board("AhKh2d").unwrap();
         let deuce_c = parse_board("2c").unwrap()[0];
         let (card, sel) = dealt_card(&board, deuce_c, 3, 0);
-        assert_eq!(crate::cards::card_str(card), "2s");
+        assert_eq!(theta_cards::cards::card_str(card), "2s");
         assert_eq!(sel, Some(3));
         let deuce_s = parse_board("2s").unwrap()[0];
         let (same, none) = dealt_card(&board, deuce_s, 3, 0);
-        assert_eq!(crate::cards::card_str(same), "2s");
+        assert_eq!(theta_cards::cards::card_str(same), "2s");
         assert_eq!(none, None);
         let ac_ad = combo_index(48, 49);
         let as_ad = combo_index(51, 49);
@@ -431,7 +433,7 @@ mod tests {
         let turn = parse_board("AhKh2d2s").unwrap();
         let three_c = parse_board("3c").unwrap()[0];
         let (river, river_sel) = dealt_card(&turn, three_c, 4, 3);
-        assert_eq!(crate::cards::card_str(river), "3s");
+        assert_eq!(theta_cards::cards::card_str(river), "3s");
         assert_eq!(river_sel, None);
     }
 

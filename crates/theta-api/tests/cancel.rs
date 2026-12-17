@@ -4,6 +4,7 @@
 //! The progress function runs on the thread of the operation, so a test can set the cancel flag
 //! at the very moment a phase is reported and the outcome does not depend on timing.
 
+use theta_runtime::tempdir::TempDir;
 use theta_api::control::{call_with, Control};
 use serde_json::{json, Value};
 use std::sync::atomic::Ordering;
@@ -49,8 +50,8 @@ fn monte_carlo() -> Value {
     })
 }
 
-fn temp(name: &str) -> String {
-    std::env::temp_dir().join(format!("pie-cancel-{}-{name}", std::process::id())).to_str().unwrap().to_string()
+fn temp(dir: &TempDir, name: &str) -> String {
+    dir.file(name)
 }
 
 #[test]
@@ -132,7 +133,8 @@ fn the_enumerated_engine_can_be_stopped_before_it_iterates() {
 
 #[test]
 fn loading_a_hand_can_be_stopped() {
-    let path = temp("load.hrcz");
+    let dir = TempDir::new("cancel");
+    let path = temp(&dir, "load.hrcz");
     let mut args = monte_carlo();
     args["iterations"] = json!(20_000);
     args["save"] = json!(path);
@@ -151,7 +153,7 @@ fn loading_a_hand_can_be_stopped() {
         assert_eq!(phases, reported);
     }
     // Loaded to sample on: stopped while sampling, it returns what it has and writes it.
-    let saved = temp("load-more.hrcz");
+    let saved = temp(&dir, "load-more.hrcz");
     let control = Control::default();
     let cancel = control.cancel.clone();
     let control = Control {
@@ -177,6 +179,4 @@ fn loading_a_hand_can_be_stopped() {
         assert_eq!(out.unwrap_err(), STOPPED);
         assert_eq!(phases.last().map(String::as_str), Some("tree"));
     }
-    let _ = std::fs::remove_file(path);
-    let _ = std::fs::remove_file(saved);
 }

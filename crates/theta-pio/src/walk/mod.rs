@@ -43,7 +43,7 @@ use crate::pio_mem::hand_width;
 
 use theta_postflop::cards::{combo_cards, combo_index, Card, NUM_CARDS, NUM_COMBOS};
 use crate::river_order::{river_published_order, river_removal_on, river_strength_pos};
-use theta_postflop::iso::{suit_iso, SuitIso};
+use crate::iso::{suit_iso, SuitIso};
 use theta_postflop::solver::{add, both_values, deal, fold_values, showdown_values, Rake, Tables};
 use theta_postflop::tree::{ActionNode, Node};
 

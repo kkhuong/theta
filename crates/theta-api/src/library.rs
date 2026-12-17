@@ -618,8 +618,7 @@ mod tests {
 
     #[test]
     fn libraries_on_disk() {
-        let dir = std::env::temp_dir().join(format!("theta-library-test-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = theta_runtime::tempdir::TempDir::new("library-test");
         let file = dir.join("structures.json").to_string_lossy().to_string();
         call("structure", &json!({"structure": "50,30,20", "name": "Mine/Sit and go", "save_to": file})).unwrap();
         let list = call("structures", &json!({"library": file})).unwrap();
@@ -634,7 +633,6 @@ mod tests {
             json!([{"path": "6max/UTG open", "name": "UTG open", "range": "22+, ATs+", "combos": 94.0}])
         );
         assert!(call("saved_ranges", &json!({"file": file, "add_name": "x"})).is_err());
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

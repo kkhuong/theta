@@ -31,7 +31,7 @@ const MASK_KEYS: &[&str] = &[
 ];
 
 /// Text lines that hold a time or this machine's memory / cores.
-const MASK_LINES: &[&str] = &["resume with:", " ms", "seconds", "solved in", "took", "process memory", "machine:", "GB free", "of RAM", "postflop.split"];
+const MASK_LINES: &[&str] = &["resume with:", " ms", "seconds", "solved in", "took", "process memory", "machine:", "limits now:", "GB free", "of RAM", "postflop.split"];
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf()
@@ -155,9 +155,7 @@ fn subcommands() -> Vec<String> {
 fn cli_golden() {
     let dir = root().join("tests/golden");
     let cases: Vec<Value> = serde_json::from_str(&std::fs::read_to_string(dir.join("cases.json")).unwrap()).unwrap();
-    let base = std::env::temp_dir().join(format!("theta_golden_cli_{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&base);
-    std::fs::create_dir_all(&base).unwrap();
+    let base = theta_runtime::tempdir::TempDir::new("golden-cli");
     let update = std::env::var_os("GOLDEN_UPDATE").is_some_and(|v| v == "1");
     let filter = std::env::var("GOLDEN_FILTER").ok();
     let mut bad = vec![];
@@ -182,7 +180,6 @@ fn cli_golden() {
     }
     let names: Vec<&str> = cases.iter().map(|c| c["name"].as_str().unwrap()).collect();
     let missing: Vec<String> = subcommands().into_iter().filter(|c| !names.contains(&format!("help_{c}").as_str())).collect();
-    let _ = std::fs::remove_dir_all(&base);
     assert!(missing.is_empty(), "commands without a help_<command> golden case: {missing:?}");
     assert!(bad.is_empty(), "{} CLI golden case(s) differ:\n{}", bad.len(), bad.join("\n"));
 }

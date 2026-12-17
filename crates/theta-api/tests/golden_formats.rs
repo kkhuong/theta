@@ -18,6 +18,7 @@
 //!         formats.json and the files in tests/golden/files/; only for a deliberate format change,
 //!         with Kevin's OK).
 
+use theta_runtime::tempdir::TempDir;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -159,10 +160,8 @@ fn file_formats() {
     for k in ["THETA_COMPAT", "THETA_FGS", "THETA_ICM", "THETA_ENDS", "RAYON_NUM_THREADS"] {
         std::env::remove_var(k);
     }
-    let tmp_dir = std::env::temp_dir().join(format!("theta_golden_formats_{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&tmp_dir);
-    std::fs::create_dir_all(&tmp_dir).unwrap();
-    let tmp_dir = tmp_dir.canonicalize().unwrap();
+    let guard = TempDir::new("golden-formats");
+    let tmp_dir = guard.canonicalize().unwrap();
     let tmp = tmp_dir.display().to_string();
     let t = |name: &str| tmp_dir.join(name).display().to_string();
     let pins_path = root().join("tests/golden/formats.json");
@@ -291,7 +290,6 @@ fn file_formats() {
     call("library_edit", json!({"file": copy, "kind": "ranges", "action": "save"}));
     p.pin("library.ranges.save_same_bytes", same_bytes(Path::new(&copy), &files().join("ranges.json")));
 
-    let _ = std::fs::remove_dir_all(&tmp_dir);
     if update {
         std::fs::write(&pins_path, serde_json::to_string_pretty(&p.got).unwrap() + "\n").unwrap();
     }

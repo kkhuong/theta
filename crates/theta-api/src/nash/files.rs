@@ -374,8 +374,7 @@ mod tests {
 
     #[test]
     fn rename_and_duplicate() {
-        let dir = std::env::temp_dir().join(format!("pie_files_{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
+        let dir = theta_runtime::tempdir::TempDir::new("files");
         let fixture = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/mc_hu_simple_tree.hrcz");
         let original = dir.join("hand.hrcz");
         std::fs::copy(fixture, &original).unwrap();
@@ -396,6 +395,5 @@ mod tests {
         assert_eq!(convert(ConvertArgs { path: path(&original), save: None, check: false }).unwrap_err(), NOTHING_TO_CONVERT);
         let refused = change_abstraction(AbstractionArgs { path: path(&original), abstraction: None, save: None, check: true });
         assert!(refused.unwrap_err().contains("postflop mode disabled"));
-        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

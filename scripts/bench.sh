@@ -6,6 +6,8 @@
 #   scripts/bench.sh run BIN_DIR OUT_DIR [--reps 3] [--only a,b] [--skip a,b] [--skip-long]
 #   scripts/bench.sh compare [--tol] BASELINE_DIR NEW_DIR
 #   scripts/bench.sh ab BASE_BIN_DIR NEW_BIN_DIR OUT_DIR [run options]
+#   scripts/bench.sh lock [--quiet] [--] CMD [ARGS]   run CMD holding the lock (a build, then `bench.sh run` inside
+#                                              it); --quiet: wait for a quiet machine before CMD (CMD measures itself)
 #
 # BIN_DIR holds release builds of `theta` (theta-cli) and the examples `pf_perf`, `pf_mem` (theta-postflop),
 # `pf_perf_play` (theta-play), `fgs_bench` (theta-preflop); a cargo `target/release` directory works too (the
@@ -13,9 +15,10 @@
 #   cargo build --release -p theta-postflop -p theta-play -p theta-preflop -p theta-cli \
 #       --example pf_perf --example pf_mem --example pf_perf_play --example fgs_bench --bin theta
 #
-# run: waits for a quiet machine (no rustc / cargo, 1-minute load under 3) and takes the shared benchmark lock
-# (mkdir /Users/kkhuong/Code/.bench_lock, or $BENCH_LOCK; an owner file inside; released on exit only if it is
-# ours). Every repeat is a fresh process under /usr/bin/time -l: wall, CPU (user + sys), peak RSS, peak
+# run: first takes the shared benchmark lock (mkdir /Users/kkhuong/Code/.bench_lock, or $BENCH_LOCK; an owner file
+# inside; released on exit only if it is ours; a lock whose bench.sh owner died is removed), then, holding it, waits
+# for a quiet machine (no rustc / cargo, 1-minute load under 3; BENCH_QUIET_MAX=SECONDS gives up with exit 3,
+# BENCH_NO_WAIT=1 skips the wait). Lock first, so two runners cannot both see a quiet machine and start together. Every repeat is a fresh process under /usr/bin/time -l: wall, CPU (user + sys), peak RSS, peak
 # footprint and a fingerprint of the answer. Writes OUT_DIR/runs.tsv (every process), OUT_DIR/summary.tsv and
 # OUT_DIR/summary.md (medians of the repeats; "stable" = the same fingerprint in every repeat), OUT_DIR/meta.txt
 # and the first repeat's outputs in OUT_DIR/raw/. The phase-0 baseline is results/refactor_baseline_2026-12-16/.
@@ -105,22 +108,76 @@ is_in() { case " $2 " in *" $1 "*) return 0 ;; esac; return 1; }
 usage() { sed -n '2,/^set -u/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 2; }
 
 # ---------------------------------------------------------------- lock
+# The lock comes first, the quiet machine second (refactor phase 6): a runner takes the lock (mkdir, atomic) before
+# it does anything else, and only then waits for the machine to be quiet. Two runners can no longer both see a quiet
+# machine and start together, and a runner's own preparation (or, under `bench.sh lock`, its build) runs inside the
+# lock. A lock whose owner process is gone is removed (a crashed run no longer blocks everyone). An outer
+# `bench.sh lock CMD` exports BENCH_LOCK_OWNER; a nested `run` / `ab` under it reuses the lock instead of waiting for
+# itself, and leaves releasing it to the outer one.
 OWNER="bench.sh $$ $(date +%s)"
-release_lock() { [ "$(cat "$LOCK/owner" 2>/dev/null)" = "$OWNER" ] && rm -rf "$LOCK"; }
+OUTER_LOCK=""
+release_lock() { [ -z "$OUTER_LOCK" ] && [ "$(cat "$LOCK/owner" 2>/dev/null)" = "$OWNER" ] && rm -rf "$LOCK"; return 0; }
+lock_owner_alive() { # the lock's owner process still runs (owner file: "bench.sh PID START" or anything else)
+  local owner pid
+  owner=$(cat "$LOCK/owner" 2>/dev/null) || return 0
+  pid=$(echo "$owner" | awk '$1 == "bench.sh" {print $2}')
+  [ -z "$pid" ] && return 0        # another tool's lock (or the owner file not written yet): trust it
+  kill -0 "$pid" 2>/dev/null
+}
 take_lock() {
-  while true; do
-    if [ -n "${BENCH_NO_WAIT:-}" ] || { ! pgrep -q rustc && ! pgrep -qx cargo; }; then
-      load=$(sysctl -n vm.loadavg | awk '{print $2}')
-      if { [ -n "${BENCH_NO_WAIT:-}" ] || awk "BEGIN {exit !($load < $MAX_LOAD)}"; } && mkdir "$LOCK" 2>/dev/null; then
-        if [ -z "${BENCH_NO_WAIT:-}" ] && pgrep -q rustc; then rmdir "$LOCK"; else break; fi
+  if [ -n "${BENCH_LOCK_OWNER:-}" ] && [ "$(cat "$LOCK/owner" 2>/dev/null)" = "$BENCH_LOCK_OWNER" ]; then
+    OUTER_LOCK=1; OWNER=$BENCH_LOCK_OWNER
+    echo "lock held by the outer bench.sh lock ($OWNER)"
+  else
+    local waited=0
+    until mkdir "$LOCK" 2>/dev/null; do
+      if [ $waited -ge 30 ] && ! lock_owner_alive; then
+        echo "bench.sh: removing a stale lock ($(cat "$LOCK/owner" 2>/dev/null))" >&2; rm -rf "$LOCK"; continue
       fi
+      [ $((waited % 300)) = 0 ] && echo "waiting for the benchmark lock ($(cat "$LOCK/owner" 2>/dev/null || echo 'no owner file'))"
+      sleep 15; waited=$((waited + 15))
+    done
+    echo "$OWNER" > "$LOCK/owner"
+    trap release_lock EXIT
+    trap 'release_lock; exit 130' INT TERM
+    echo "lock taken $(date +%T)"
+  fi
+  wait_quiet
+}
+# Waits (holding the lock) until no rustc / cargo runs and the 1-minute load is under MAX_LOAD; BENCH_NO_WAIT skips
+# it. BENCH_QUIET_MAX=SECONDS gives up after that long: the lock is released and bench.sh exits 3 (report a busy
+# machine instead of timing on one).
+wait_quiet() {
+  [ -n "${BENCH_NO_WAIT:-}" ] && return 0
+  local start=$SECONDS load
+  while true; do
+    load=$(sysctl -n vm.loadavg | awk '{print $2}')
+    if ! pgrep -q rustc && ! pgrep -qx cargo && awk "BEGIN {exit !($load < $MAX_LOAD)}"; then break; fi
+    if [ -n "${BENCH_QUIET_MAX:-}" ] && [ $((SECONDS - start)) -ge "$BENCH_QUIET_MAX" ]; then
+      echo "bench.sh: the machine was not quiet within ${BENCH_QUIET_MAX} s (load $load); giving up" >&2
+      release_lock; exit 3
     fi
     sleep 15
   done
-  echo "$OWNER" > "$LOCK/owner"
-  trap release_lock EXIT
-  trap 'release_lock; exit 130' INT TERM
-  echo "quiet, lock taken $(date +%T), load $(sysctl -n vm.loadavg)"
+  echo "quiet $(date +%T), load $(sysctl -n vm.loadavg)"
+}
+
+# lock [--quiet] CMD ARGS: run CMD holding the lock, e.g. a build followed by `bench.sh run` (which reuses the lock
+# and waits for quiet after the build); with --quiet the quiet wait comes before CMD (a script that times things).
+cmd_lock() {
+  [ $# -ge 1 ] || usage
+  local quiet=""
+  [ "$1" = --quiet ] && { quiet=1; shift; }
+  [ "$1" = -- ] && shift
+  local saved=${BENCH_NO_WAIT:-}
+  if [ -n "$quiet" ]; then
+    take_lock                 # CMD measures right away: the quiet wait comes first
+  else
+    BENCH_NO_WAIT=1 take_lock # the quiet wait comes after CMD's own build, in the nested run
+  fi
+  BENCH_NO_WAIT=$saved; [ -z "$saved" ] && unset BENCH_NO_WAIT
+  export BENCH_LOCK_OWNER="$OWNER"
+  "$@"
 }
 
 # ---------------------------------------------------------------- running
@@ -325,10 +382,10 @@ cmd_run() {
   [ $# -ge 2 ] || usage
   local bin=$1 out=$2; shift 2
   parse_run_options "$@"
+  take_lock
   clean_env
   prepare_side "$bin" "$out"
   use_side "$bin" "$out"
-  take_lock
   echo "load at start: $(sysctl -n vm.loadavg)" >> "$OUT/meta.txt"
   # One filled table cache for every preflop case but tables_cold (not timed).
   "$FGS" tables > /dev/null || echo "bench.sh: warming the table cache failed" >&2
@@ -348,11 +405,11 @@ cmd_ab() {
   [ $# -ge 3 ] || usage
   local base=$1 new=$2 out=$3; shift 3
   parse_run_options "$@"
+  take_lock
   clean_env
   mkdir -p "$out"
   prepare_side "$base" "$out/base"
   prepare_side "$new" "$out/new"
-  take_lock
   local side
   for side in base new; do
     echo "load at start: $(sysctl -n vm.loadavg)" >> "$out/$side/meta.txt"
@@ -390,5 +447,6 @@ case ${1:-} in
   run) shift; cmd_run "$@" ;;
   compare) shift; [ $# -ge 2 ] || usage; snake "$UTIL" compare "$@" ;;
   ab) shift; cmd_ab "$@" ;;
+  lock) shift; cmd_lock "$@" ;;
   *) usage ;;
 esac

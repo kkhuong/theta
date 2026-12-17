@@ -4,6 +4,7 @@
 //! stand-in abstraction whose buckets are the classes, `"current"`, or a range mapped onto the
 //! buckets through a board (`theta_preflop::mc::boardlock`).
 
+use theta_runtime::tempdir::TempDir;
 use theta_api::call;
 use serde_json::{json, Value};
 
@@ -40,8 +41,8 @@ fn have_abstractions() -> bool {
     call("nash", &with(hand("default"), json!({"estimate_only": true}))).is_ok()
 }
 
-fn temp(name: &str) -> String {
-    std::env::temp_dir().join(format!("pie-postflop-locks-{}-{name}", std::process::id())).to_str().unwrap().to_string()
+fn temp(dir: &TempDir, name: &str) -> String {
+    dir.file(name)
 }
 
 #[test]
@@ -103,7 +104,8 @@ fn a_lock_by_class_holds_through_sampling_and_unlock_restores_it() {
 
 #[test]
 fn locks_after_the_flop_are_saved_and_loaded() {
-    let path = temp("saved.hrcz");
+    let dir = TempDir::new("postflop-locks");
+    let path = temp(&dir, "saved.hrcz");
     let range = "AA, KK:0.75, 72o:0.5";
     let locked = call("nash", &with(hand("classes"), json!({
         "iterations": 3000, "lock_after": 1000, "save": path,
@@ -125,7 +127,6 @@ fn locks_after_the_flop_are_saved_and_loaded() {
     let single: Vec<f64> = strategy(&locked, 8, 2).iter().map(|&x| f64::from(x as f32)).collect();
     assert_eq!(strategy(&loaded, 8, 2), single);
     assert_eq!(decisions(&loaded)[8]["actions"][2]["locked"], true);
-    let _ = std::fs::remove_file(&path);
 }
 
 #[test]
@@ -175,10 +176,10 @@ fn a_range_is_mapped_onto_the_buckets_through_a_board() {
 /// The bucket of each combo at the flop decision on `board`, from the abstractions a saved
 /// hand names (as the range export finds them).
 fn board_buckets_of(base: &Value, board: &str) -> Vec<Option<usize>> {
-    let path = temp("buckets.hrcz");
+    let dir = TempDir::new("postflop-locks");
+    let path = temp(&dir, "buckets.hrcz");
     call("nash", &with(base.clone(), json!({"iterations": 0, "save": path}))).unwrap();
     let raw = call("load", &json!({"path": path, "raw": true})).unwrap().json;
-    let _ = std::fs::remove_file(&path);
     let list = &raw["settings"]["engine"]["configuration"]["abstractions"];
     let registry = theta_preflop::abstraction::Registry::global();
     let chosen: Vec<_> = (1..=3).map(|s| registry.require(list[s]["id"].as_str().unwrap()).unwrap()).collect();

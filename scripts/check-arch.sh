@@ -168,6 +168,9 @@ printf '%s\n' "$CONCEPTS" | while IFS='@' read -r name homec re fre; do
     f=$(grep -E "$fre" "$TMPL.files" | grep -v -e '^crates/theta-api/' -e '/bin/')
     hits=$(printf '%s\n%s\n' "$hits" "$f" | grep -v '^$')
   fi
+  # Pio's suit classes of a postflop board (Pio's profile and combo maps, a compatibility convention) are
+  # theta-pio's own `iso` module (refactor phase 6): not a second theta suit isomorphism.
+  [ "$name" = "suit isomorphism" ] && hits=$(printf '%s\n' "$hits" | grep -v '^crates/theta-pio/src/iso\.rs\(:\|$\)')
   home=$(printf '%s\n' "$hits" | grep "^crates/$homec/" | sed 's/:[0-9]*$//' | sort -u | tr '\n' ' ')
   # One item per file, with the definition lines found in it.
   others=$(printf '%s\n' "$hits" | grep -v '^$' | grep -v "^crates/$homec/" | sort -t: -k1,1 -k2,2n |

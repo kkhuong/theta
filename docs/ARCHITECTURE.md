@@ -74,18 +74,20 @@ from now on; `scripts/check-arch.sh` enforces them (report-only until the refact
 
 | Layer | Crate | Owns |
 |---|---|---|
-| 0 Foundations | `theta-cards` | Card, CardSet, Board, combo index (1326), hand classes (169) and grid order, Range (HRC and Pio syntax, weights), 5–7-card evaluator, suit isomorphism (board and preflop), hand categories (made hands, draws), equity (exact and Monte Carlo), card removal / bunching |
+| 0 Foundations | `theta-cards` | Card, CardSet, Board, combo index (1326), hand classes (169) and grid order, Range (HRC and Pio syntax, weights), 5–7-card evaluator, suit isomorphism (HRC's canonical forms: preflop and boards), hand categories (made hands, draws), card removal / bunching |
 | 0 | `theta-payout` | Payout structures, ICM (Malmuth–Harville, by place), DE-ICM / MTT field, bounties (PKO, KO, mystery), satellite seats, chip / $ units |
 | 0 | `theta-runtime` | Tuning (`tuning.json`), threads, memory budget, cancel tokens, progress (`control`), the resource manager (`registry`), system info, HRC mode (`compat`), Java-exact maths (`jmath`), the cache directory |
 | 1 Engines | `theta-preflop` | Preflop trees and betting rules, equity tables, Nash solvers (enumerated and Monte Carlo), FGS, MTT / satellite / bubble spots, preflop restricted Nash response, realization / continuation (was `theta-realize`), rare-line marking, memory estimates, Play's preflop blueprint solver |
 | 1 | `theta-postflop` | The exact postflop engine for 2 and 3 players: trees, arena storage, solve kernels, CFR variants, best response and exploitability, locks, player-model locks, trust (RNR), why-decomposition, exploit results, GPU path, value-net hooks, theta's own saves (was `theta-postflop` + `theta-multiway`) |
-| 2 Compatibility | `theta-pio` | UPI interpreter, `.cfr` read/write, Pio tree walks and rounding, Pio preflop tables (was `theta-upi` + Pio code in the engine) |
-| 2 | `theta-hrc` | `.hrcz` read/write, HRC-exact behaviour (`THETA_COMPAT=hrc`), HRC data loading |
+| 1 | `theta-save` | theta's own save of a hand solved with the Monte Carlo engine: the save model (`Save`: settings, state, tree, what every node has learned; `Save::of_solver`) and the `.theta` format (`native`). Beside the preflop engine, as theta-postflop's own save is inside that engine; the model is also the content of HRC's `.hrcz`, but theta-save does not depend on theta-hrc |
+| 2 Compatibility | `theta-pio` | UPI interpreter, `.cfr` read/write, Pio tree walks and rounding, Pio preflop tables, Pio's board suit classes, `calc_eq` equity and board text (was `theta-upi` + Pio code in the engine and, since phase 6, in theta-cards) |
+| 2 | `theta-hrc` | HRC's files on top of theta-save: the `.hrcz` / `.hrcv` container, HRC's `settings.json`, save files of either format and `convert`, the viewer, HRC's edits of a saved hand, `HrcSave` (a solver that continues a saved hand), HRC's data files (`structures.json`, `htmlexport.template`), the FGS depth rules of HRC's preferences (`fgsdepth`), the port's side of the HRC comparisons (examples, replay tests). HRC-exact behaviour inside the engines (`THETA_COMPAT=hrc`) is an engine option, not this crate's |
+| 2 | `theta-script` | HRC's tree-building scripts: runs an HRC JavaScript sizing script (QuickJS, sandboxed) and hands theta-preflop's tree builder its `CustomRules`, with HRC's argument and result conversions. Its own crate beside theta-hrc (check-arch counts it as part of theta-hrc's layer); used by theta-api |
 | 2 | `theta-history` | Hand-history parsing, tracker import, VAULT reader (a PHH reader is designed in its README) |
 | 3 Services | `theta-study` | The heads-up postflop sessions (`spots`: open spots, solve, nodes, locks, save / load, UPI, exploit tools), the `equity` argument, flop reports (sets, by class, compare, best size, turn cards, In short, queue runner), My Hands review, line stats, quizzes, the range library (`theta-library`, for now its own crate), player models (profiles, VAULT builder), the review of imported hands |
 | 3 | `theta-play` | Play vs theta: rules, sessions, the bot (blueprint, safe re-solving), tournaments, hand grading. Usable alone (website) |
 | 4 Interfaces | `theta-api` | Operation registry: names, schemas, docs, validation, sessions, cache, JSON |
-| 4 | `theta-cli`, `theta-server`, `theta-desktop`, `theta-script` | The `theta` command, HTTP server + the one web GUI + MCP, the desktop shell, batch scripts |
+| 4 | `theta-cli`, `theta-server`, `theta-desktop`, `theta-tracker` | The `theta` command, HTTP server + the one web GUI + MCP, the desktop shell, HRC's tracker import program |
 | tools | `theta-check`, `theta-update` | Checks against Pio's results and postflop-solver; updates |
 
 **Status:** the three foundation crates exist (refactor phase 1, 2026-12-16): `crates/theta-cards`,
@@ -146,8 +148,8 @@ the viewer, HRC's edits of a saved hand, a solver from a saved hand, HRC's data 
 format, beside the preflop engine (layer 1, as theta-postflop's own save is in that engine); theta-save does not
 depend on theta-hrc. HRC-exact behaviour inside the engines and foundations stays an engine option read through
 `theta_runtime::compat`, since engines may not depend on theta-hrc; the checks are listed in
-`results/refactor_phase3_hrc_2026-12-16`. theta-script (HRC's tree scripts) and theta-library (HRC's structure and
-range libraries, exports) are still their own crates.
+`results/refactor_phase3_hrc_2026-12-16`. theta-script (HRC's tree scripts, layer 2 beside theta-hrc) and theta-library
+(HRC's structure and range libraries, exports; layer 3, theta-study's library part) are still their own crates.
 
 Allowed dependencies: a crate may use any crate in a lower layer. Within layer 0, `theta-cards` and
 `theta-payout` may use `theta-runtime`, and nothing else in the layer. Same-layer edges allowed: `theta-preflop` →
@@ -175,8 +177,8 @@ operations only and never re-implements solver rules; every API call it makes is
   `results/refactor_baseline_2026-12-16/arch_violations.txt`.
 - `scripts/bench.sh`: the one benchmark entry point (`list`, `run BIN_DIR OUT_DIR`, `compare BASE NEW`):
   postflop K72r / turn / river / report / Play / save / concurrent solves and preflop tables / FGS / MTT /
-  nash6 / Monte Carlo / Play blueprint / concurrent runs, medians of 3 under the shared benchmark lock, with
-  answer fingerprints. `compare` flags more than 3 % time, 2 % memory and any changed fingerprint against
+  nash6 / Monte Carlo / Play blueprint / concurrent runs, medians of 3 under the shared benchmark lock (taken first, then a quiet machine; `bench.sh lock CMD` holds it
+  around a build too), with answer fingerprints. `compare` flags more than 3 % time, 2 % memory and any changed fingerprint against
   `results/refactor_baseline_2026-12-16/`. `scripts/soak.sh`: memory of one long-running API process.
 - Golden tests: every API operation (fixture inputs → normalised JSON), CLI commands, UPI scripts, file formats
   (`.cfr`, `.hrcz`, model and library files). How to run and when to re-record: [agents.md](agents.md),

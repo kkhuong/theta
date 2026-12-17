@@ -2,17 +2,23 @@
 //! import_hands, a stateless one) and their argument errors. Play itself is tested in theta-play
 //! (`crates/theta-play/tests/play.rs`).
 
+use theta_runtime::tempdir::TempDir;
 use serde_json::{json, Value};
 use theta_play::session::Session;
 
-fn dir() {
-    let d = std::env::temp_dir().join(format!("theta-play-api-test-{}", std::process::id()));
-    std::env::set_var("THETA_PLAY_DIR", &d);
+// THETA_PLAY_DIR is process-wide: the tests take turns, each with its own folder (removed when it ends).
+static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn dir() -> (std::sync::MutexGuard<'static, ()>, TempDir) {
+    let turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let d = TempDir::new("play-api");
+    std::env::set_var("THETA_PLAY_DIR", &*d);
+    (turn, d)
 }
 
 #[test]
 fn operations_round_trip_and_history_reads_back() {
-    dir();
+    let _dir = dir();
     let out = theta_api::call("play_new", &json!({"stack_bb": 30, "seed": 7, "iterations": 30, "ante": "live"})).unwrap();
     assert_eq!(out.json["hand"]["start_pot_bb"], 2.5, "live: 0.5 + 1 + a 1bb BB ante");
     let id = out.json["session"].as_str().unwrap().to_string();
@@ -47,7 +53,7 @@ fn operations_round_trip_and_history_reads_back() {
 
 #[test]
 fn stateless_state_round_trips() {
-    dir();
+    let _dir = dir();
     let out = theta_api::call("play_new", &json!({"stack_bb": 20, "seed": 3, "iterations": 20, "stateless": true})).unwrap();
     let mut state = out.json["state"].clone();
     for _ in 0..30 {

@@ -269,10 +269,10 @@ fn write(dir: &Path, path: &Path, name: &str, key: u64, values: &[f64]) -> std::
 mod tests {
     use super::*;
 
-    fn dir(tag: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("theta-tmap-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&d);
-        d
+    fn dir(tag: &str) -> (theta_runtime::tempdir::TempDir, PathBuf) {
+        let td = theta_runtime::tempdir::TempDir::new(&format!("tmap-{tag}"));
+        let d = td.join("cache");
+        (td, d)
     }
 
     fn values(n: usize) -> Vec<f64> {
@@ -286,7 +286,7 @@ mod tests {
     #[test]
     #[cfg_attr(miri, ignore = "maps a file (memmap2) and writes the cache directory, which Miri cannot run")]
     fn built_once_then_mapped_with_the_same_bits() {
-        let d = dir("once");
+        let (_td, d) = dir("once");
         let want = values(10_000);
         let mut builds = 0;
         let a = cached_in(Some(&d), "t", 7, want.len(), || {
@@ -309,13 +309,12 @@ mod tests {
         let c = cached_in(None, "t", 7, want.len(), || Ok(want.clone())).unwrap();
         assert!(!c.is_mapped() && c.heap_bytes() >= 80_000);
         assert_eq!(bits(&c), bits(&want));
-        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
     #[cfg_attr(miri, ignore = "maps a file (memmap2) and writes the cache directory, which Miri cannot run")]
     fn stale_or_corrupt_files_are_rebuilt() {
-        let d = dir("stale");
+        let (_td, d) = dir("stale");
         let want = values(3000);
         let path = d.join("t.tmap");
         cached_in(Some(&d), "t", 1, want.len(), || Ok(want.clone())).unwrap();
@@ -358,14 +357,13 @@ mod tests {
         // No temporary file is left behind.
         let left: Vec<_> = std::fs::read_dir(&d).unwrap().flatten().map(|e| e.file_name()).collect();
         assert_eq!(left.len(), 1, "{left:?}");
-        let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
     #[cfg_attr(miri, ignore = "writes to the file system, which Miri cannot run")]
     fn a_cache_that_cannot_be_written_falls_back_to_the_heap() {
         // A file where the directory should be.
-        let d = dir("blocked");
+        let (_td, d) = dir("blocked");
         std::fs::write(&d, b"x").unwrap();
         let want = values(100);
         let v = cached_in(Some(&d), "t", 1, want.len(), || Ok(want.clone())).unwrap();
@@ -373,7 +371,6 @@ mod tests {
         assert_eq!(bits(&v), bits(&want));
         // A build error is the caller's error.
         assert!(cached_in(Some(&d), "t", 1, 5, || Err("no data".into())).is_err());
-        let _ = std::fs::remove_file(&d);
     }
 
     /// The heap side under Miri: the `f64` view of the values and the byte view the checksum and the

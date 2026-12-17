@@ -1,6 +1,7 @@
 //! "Export to JSON" with HRC's bugs fixed (`compat::Fixed`), next to what HRC mode writes for
 //! the same hand. The tests take turns ([`mode`]) because the setting is process-wide.
 
+use theta_runtime::tempdir::TempDir;
 use theta_preflop::compat::{self, Compat};
 use serde_json::{json, Value};
 use std::sync::{Mutex, MutexGuard};
@@ -13,8 +14,8 @@ fn mode(m: Compat) -> MutexGuard<'static, ()> {
     guard
 }
 
-fn temp(name: &str) -> String {
-    std::env::temp_dir().join(format!("pie_json_fixed_{}_{name}.hrcz", std::process::id())).to_str().unwrap().to_string()
+fn temp(dir: &TempDir, name: &str) -> String {
+    dir.file(&format!("{name}.hrcz"))
 }
 
 fn export(m: Compat, args: Value) -> Result<serde_json::Map<String, Value>, String> {
@@ -25,8 +26,8 @@ fn export(m: Compat, args: Value) -> Result<serde_json::Map<String, Value>, Stri
 /// A three-handed ICM hand with a fourth prize nobody at the table can win (so percent of the
 /// table's equity and of the regular prizes differ), sampled so briefly that some hand classes
 /// never get to the decisions deep in the tree.
-fn short_icm_hand(name: &str) -> String {
-    let path = temp(name);
+fn short_icm_hand(dir: &TempDir, name: &str) -> String {
+    let path = temp(dir, name);
     let hand = json!({
         "engine": "monte_carlo", "threads": 1, "stacks": [1500, 1200, 490], "big_blind": 100, "small_blind": 50,
         "ante": 10, "equity": {"model": "icm", "payouts": [40, 30, 20, 10]}, "iterations": 3000,
@@ -39,7 +40,8 @@ fn short_icm_hand(name: &str) -> String {
 
 #[test]
 fn hands_never_dealt_have_no_ev() {
-    let path = short_icm_hand("never_dealt");
+    let dir = TempDir::new("json-fixed");
+    let path = short_icm_hand(&dir, "never_dealt");
     let args = json!({"path": path, "threshold": 0});
     let fixed = export(Compat::Fixed, args.clone()).unwrap();
     let hrc = export(Compat::Hrc, args).unwrap();
@@ -66,12 +68,12 @@ fn hands_never_dealt_have_no_ev() {
         }
     }
     assert!(nulls > 0 && checked > 0, "{nulls} nulls, {checked} EVs");
-    std::fs::remove_file(&path).ok();
 }
 
 #[test]
 fn evs_in_the_display_asked_for() {
-    let path = short_icm_hand("display");
+    let dir = TempDir::new("json-fixed");
+    let path = short_icm_hand(&dir, "display");
     let doc = |files: &serde_json::Map<String, Value>, name: &str| -> Value {
         serde_json::from_str(files[name].as_str().unwrap()).unwrap()
     };
@@ -94,12 +96,12 @@ fn evs_in_the_display_asked_for() {
     let ev = |files: &serde_json::Map<String, Value>| doc(files, "nodes/0.json")["hands"]["AA"]["evs"][1].as_f64().unwrap();
     assert!((ev(&prizes) - 0.9 * ev(&table)).abs() < 1e-4, "{} {}", ev(&prizes), ev(&table));
     assert!(export(Compat::Fixed, json!({"path": path, "display": "dollars"})).is_err());
-    std::fs::remove_file(&path).ok();
 }
 
 #[test]
 fn decision_after_the_flop_needs_its_board() {
-    let path = temp("postflop");
+    let dir = TempDir::new("json-fixed");
+    let path = temp(&dir, "postflop");
     let hand = json!({
         "engine": "monte_carlo", "threads": 1, "stacks": [3000, 3000], "big_blind": 100, "small_blind": 50,
         "tree": {"type": "simple", "preflop_sizes": ["2.5bb"], "allowed_flats_per_raise": [1, 1]},
@@ -119,5 +121,4 @@ fn decision_after_the_flop_needs_its_board() {
     // With the board it is exported in both modes.
     let with_board = json!({"path": path, "scope": "selected", "nodes": [flop], "board": "As9c7h"});
     assert!(export(Compat::Fixed, with_board).unwrap()["nodes/0.json"].as_str().unwrap().starts_with('{'));
-    std::fs::remove_file(&path).ok();
 }

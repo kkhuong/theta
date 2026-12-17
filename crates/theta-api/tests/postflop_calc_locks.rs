@@ -4,6 +4,7 @@
 //! the later cards for a decision on a later street (as `theta_preflop::mc::boardlock` does for a whole
 //! hand): each hand in the range takes its weight.
 
+use theta_runtime::tempdir::TempDir;
 use theta_api::call;
 use serde_json::{json, Value};
 
@@ -36,8 +37,8 @@ const RANGE: &str = "QQ, 6s5s:0.25, KhKd";
 /// What RANGE leaves of the hands that reach the first decision (SB's range on As9c7h).
 const LOCKED: &str = "6s5s:0.250, QdQc, QhQc, QhQd, QsQc, QsQd, QsQh";
 
-fn temp(name: &str) -> String {
-    std::env::temp_dir().join(format!("pie-calc-locks-{}-{name}", std::process::id())).to_str().unwrap().to_string()
+fn temp(dir: &TempDir, name: &str) -> String {
+    dir.file(name)
 }
 
 #[test]
@@ -115,7 +116,8 @@ fn a_decision_on_a_later_street_takes_the_cards_after_the_board() {
 
 #[test]
 fn save_and_load_keep_the_lock() {
-    let file = temp("saved.hrcz");
+    let dir = TempDir::new("calc-locks");
+    let file = temp(&dir, "saved.hrcz");
     let saved = call("nash", &with(calculation(), json!({
         "lock_after": 1000, "locks": [{"node": 0, "action": 1, "range": RANGE}], "save": file,
     })))
@@ -129,11 +131,9 @@ fn save_and_load_keep_the_lock() {
     assert_eq!(shown(&more, 0, 1), LOCKED);
     assert!(decisions(&more)[0]["visits"].as_u64() > decisions(&loaded)[0]["visits"].as_u64());
     // A lock set on the loaded hand is kept by its file too.
-    let again = temp("again.hrcz");
+    let again = temp(&dir, "again.hrcz");
     call("load", &json!({"path": file, "steps": [{"lock": {"node": 0, "action": 2, "range": "AhKs:0.5"}}], "save": again})).unwrap();
     let reread = call("load", &json!({"path": again})).unwrap().json;
     assert_eq!(shown(&reread, 0, 2), "AhKs:0.500");
     assert_eq!(shown(&reread, 0, 1), LOCKED);
-    let _ = std::fs::remove_file(&file);
-    let _ = std::fs::remove_file(&again);
 }

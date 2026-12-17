@@ -29,9 +29,9 @@ use theta_postflop::cards::{
     all_combos, card_str, combo_cards, combo_index, combo_str, mask_of, parse_board, parse_card,
     rank, suit, Card, NUM_COMBOS,
 };
-use theta_postflop::equity::equity_vs;
+use crate::equity::equity_vs;
 use crate::river_order::{river_lock_scatter, river_strength_pos};
-use theta_postflop::iso::{dealt_card, image_card, iso_profile, scatter_lock_bytes, scatter_range};
+use crate::iso::{dealt_card, image_card, iso_profile, scatter_lock_bytes, scatter_range};
 use crate::os::{c_strerror, cpu_cycles, host_memory, process_memory};
 #[cfg(test)]
 use crate::pio_mem::decision_bytes;
@@ -9085,7 +9085,7 @@ fn pio_board(args: &[&str]) -> Result<Vec<Card>, String> {
     let Some(token) = args.first() else {
         return Err(BAD_ARG.into());
     };
-    theta_postflop::cards::parse_board_pio(token).ok_or_else(|| BAD_ARG.into())
+    crate::board::parse_board_pio(token).ok_or_else(|| BAD_ARG.into())
 }
 
 fn evals_board(token: &str) -> bool {
@@ -11739,10 +11739,8 @@ mod tests {
     use super::*;
 
     fn health_expect(s: &mut Session, name: &str, body: &[u8], kind: &str) {
-        let path = std::env::temp_dir().join(format!(
-            "hiros-health-{name}-{}.cfr",
-            std::process::id()
-        ));
+        let td = theta_runtime::tempdir::TempDir::new("health");
+        let path = td.join(format!("{name}.cfr"));
         std::fs::write(&path, body).unwrap();
         let shown = path.display().to_string();
         let msg = text(s.execute(&format!("check_tree_health \"{shown}\"")));
@@ -15194,7 +15192,8 @@ mod tests {
         );
         assert!(s.script_abort);
 
-        let dir = std::env::temp_dir();
+        let td = theta_runtime::tempdir::TempDir::new("health");
+        let dir = &*td;
         let pid = std::process::id();
         let missing = dir.join(format!("hiros-health-missing-{pid}.cfr"));
         let _ = std::fs::remove_file(&missing);
@@ -15262,7 +15261,8 @@ mod tests {
         assert!(s.script_abort);
         assert!(s.game_lock().is_none());
 
-        let dir = std::env::temp_dir();
+        let td = theta_runtime::tempdir::TempDir::new("meta");
+        let dir = &*td;
         let pid = std::process::id();
         let missing = dir.join(format!("hiros-meta-missing-{pid}.cfr"));
         let _ = std::fs::remove_file(&missing);
@@ -16245,10 +16245,8 @@ mod tests {
     }
 
     fn meta_expect(s: &mut Session, name: &str, body: &[u8], kind: &str) {
-        let path = std::env::temp_dir().join(format!(
-            "hiros-meta-{name}-{}.cfr",
-            std::process::id()
-        ));
+        let td = theta_runtime::tempdir::TempDir::new("meta");
+        let path = td.join(format!("{name}.cfr"));
         std::fs::write(&path, body).unwrap();
         let shown = path.display().to_string();
         let msg = text(s.execute(&format!("show_metadata \"{shown}\" extra")));
@@ -16291,7 +16289,8 @@ mod tests {
         assert!(running.contains(RUNNING), "{running}");
         s.gate.finish();
 
-        let dir = std::env::temp_dir();
+        let td = theta_runtime::tempdir::TempDir::new("cfr");
+        let dir = &*td;
         let pid = std::process::id();
         let path = dir.join(format!("hiros-cfr-{pid}.cfr"));
         let blocker = dir.join(format!("hiros-cfr-block-{pid}"));
@@ -17111,7 +17110,8 @@ mod tests {
         assert_eq!(s.always_recalc, 0.25);
         assert!(text(s.execute("load_script")).starts_with("ERROR: load_script "));
 
-        let dir = std::env::temp_dir();
+        let td = theta_runtime::tempdir::TempDir::new("script");
+        let dir = &*td;
         let path = dir.join(format!("hiros-script-{}-short.upi", std::process::id()));
         let nested = dir.join(format!("hiros-script-{}-nest.upi", std::process::id()));
         let missing = dir.join(format!("hiros-script-{}-missing.upi", std::process::id()));
@@ -17184,7 +17184,8 @@ load_script ok!
         assert!(running.contains(RUNNING), "{running}");
         s.gate.finish();
 
-        let dir = std::env::temp_dir();
+        let td = theta_runtime::tempdir::TempDir::new("save");
+        let dir = &*td;
         let pid = std::process::id();
         let missing = dir.join(format!("hiros-save-{pid}-missing.cfr"));
         let _ = std::fs::remove_file(&missing);
@@ -17381,7 +17382,8 @@ END
         assert_eq!(text(s.execute("show_board_no_iso")), "Kc Qd 7h 4s 2c \n");
 
         assert!(text(s.execute("file_checksum")).starts_with("ERROR: file_checksum "));
-        let path = std::env::temp_dir().join(format!("hiros-sum-{}", std::process::id()));
+        let td = theta_runtime::tempdir::TempDir::new("sum");
+        let path = td.join("sum");
         std::fs::write(&path, b"abc").unwrap();
         let got = text(s.execute(&format!("file_checksum \"{}\"", path.display())));
         assert_eq!(got, format!("{}\n", djb2(b"abc")));
@@ -17412,7 +17414,8 @@ END
         assert!(text(s.execute("skip_if_done /no/such/hiros-skip")).starts_with("skip_if_done ok!"));
         assert_eq!(text(s.execute("show_label")), "Label is: (null)\n");
 
-        let path = std::env::temp_dir().join(format!("hiros-skip-{}", std::process::id()));
+        let td = theta_runtime::tempdir::TempDir::new("skip");
+        let path = td.join("skip");
         std::fs::write(&path, b"done").unwrap();
         let quoted = path.display().to_string();
         assert!(text(s.execute(&format!("skip_if_done \"{quoted}\"")))
@@ -20857,7 +20860,8 @@ r:0:As\n"
         bare.script_abort = false;
         assert!(!text(bare.execute("help")).contains("gen_pf_tables"));
 
-        let missing_buf = std::env::temp_dir().join(format!("theta-gen-pf-missing-dir-{}", std::process::id())).join("out.dat");
+        let td = theta_runtime::tempdir::TempDir::new("gen-pf");
+        let missing_buf = td.join("missing-dir").join("out.dat");
         let missing = missing_buf.to_str().unwrap();
         let err = text(bare.execute(&format!("gen_pf_tables {missing}")));
         let io = std::fs::File::create(missing).unwrap_err();
@@ -20868,7 +20872,7 @@ r:0:As\n"
         assert!(bare.script_abort);
         bare.script_abort = false;
 
-        let path_buf = std::env::temp_dir().join(format!("theta-gen-pf-tables-{}.dat", std::process::id()));
+        let path_buf = td.join("tables.dat");
         let path = path_buf.to_str().unwrap();
         let _ = std::fs::remove_file(path);
         let reply = text(bare.execute(&format!("gen_pf_tables {path} ignored")));

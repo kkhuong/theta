@@ -34,9 +34,7 @@ fn q(path: &std::path::Path) -> String {
 
 #[test]
 fn every_file_of_the_server_is_inside_its_root() {
-    let base = std::env::temp_dir().join(format!("pie-confine-test-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&base);
-    std::fs::create_dir_all(&base).unwrap();
+    let base = theta_runtime::tempdir::TempDir::new("confine");
     let outside = base.join("outside");
     std::fs::create_dir_all(&outside).unwrap();
     std::fs::write(outside.join("secret.txt"), "x").unwrap();
@@ -111,5 +109,4 @@ fn every_file_of_the_server_is_inside_its_root() {
     assert!(!cwd.join("job.json").exists());
 
     drop(server);
-    let _ = std::fs::remove_dir_all(&base);
 }

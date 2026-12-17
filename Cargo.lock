@@ -1006,6 +1006,7 @@ dependencies = [
  "serde_json",
  "theta-api",
  "theta-preflop",
+ "theta-runtime",
  "theta-update",
 ]
 
@@ -1015,6 +1016,7 @@ version = "0.1.0"
 dependencies = [
  "brotli-decompressor",
  "theta-preflop",
+ "theta-runtime",
  "zstd",
 ]
 
@@ -1035,6 +1037,7 @@ version = "0.1.0"
 dependencies = [
  "serde_json",
  "theta-preflop",
+ "theta-runtime",
  "theta-save",
  "zip",
 ]
@@ -1064,7 +1067,9 @@ version = "0.1.0"
 dependencies = [
  "mimalloc",
  "rayon",
+ "theta-cards",
  "theta-postflop",
+ "theta-runtime",
 ]
 
 [[package]]

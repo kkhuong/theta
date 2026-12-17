@@ -7,6 +7,12 @@
 //! decompiled text stays in git-ignored `re/build/` and is not included here.
 
 mod avx_approx;
+/// Pio's board text (`set_board`; was theta-cards' `parse_board_pio`).
+pub mod board;
+/// Pio's `calc_eq` equity of every combo against a range (was theta-cards' `equity`).
+pub mod equity;
+/// Pio's suit isomorphism of a postflop board: profile, combo maps, card swaps (was theta-cards' `iso::board`).
+pub mod iso;
 mod cfr;
 /// theta's `Game` with the Pio state beside it (`PioGame`).
 pub mod game;

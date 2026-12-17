@@ -363,14 +363,33 @@ fn build_error(errors: &[String], place: Option<&str>) -> Option<String> {
 mod tests {
     use super::build_error;
 
+    /// A temporary folder removed with its contents when dropped, also on a panic (theta-update has no
+    /// dependency on theta-runtime, whose `TempDir` this copies).
+    struct Scratch(std::path::PathBuf);
+
+    impl Scratch {
+        fn new(tag: &str) -> Scratch {
+            let dir = std::env::temp_dir().join(format!("theta-test-{tag}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            Scratch(dir)
+        }
+    }
+
+    impl Drop for Scratch {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
     /// Windows' update: the programs that run are renamed aside before the build, go back if it
     /// fails, and are deleted at the next build or start. "Running" is faked by name here, so
     /// the test runs on every system.
     #[test]
     fn running_programs_make_room_for_the_build() {
         use super::{remove_set_aside, remove_set_aside_beside, restore_set_aside, set_aside_running};
-        let target = std::env::temp_dir().join(format!("pie-set-aside-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&target);
+        let scratch = Scratch::new("set-aside");
+        let target = scratch.0.clone();
         let (release, deps) = (target.join("release"), target.join("release").join("deps"));
         std::fs::create_dir_all(&deps).unwrap();
         for (dir, name) in [(&release, "theta-server.exe"), (&release, "pie.exe"), (&deps, "theta_server-abc.exe"), (&release, "theta-server.pdb")] {
@@ -396,7 +415,6 @@ mod tests {
         remove_set_aside_beside(&release.join("theta-server.exe"));
         assert!(!release.join("theta-server.exe.1.theta-old").exists() && !deps.join("theta_server-abc.exe.1.theta-old").exists());
         remove_set_aside(&target);
-        let _ = std::fs::remove_dir_all(&target);
     }
 
     #[test]

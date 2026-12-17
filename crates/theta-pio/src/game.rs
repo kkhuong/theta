@@ -9,7 +9,7 @@
 //! dropped it before.
 
 use std::collections::HashMap;
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{RwLock, RwLockWriteGuard};
 
 use theta_postflop::solver::Game;
 use theta_postflop::tree::Node;
@@ -37,36 +37,42 @@ pub type PioSlot = Option<Box<PioNode>>;
 
 /// The decisions' Pio state, one slot per `ActionNode::id`. A slot is behind its own lock so the walks
 /// (which visit every decision once, on several threads) can each take the one of the decision they visit.
+///
+/// The lock is an `RwLock` taken for writing only (exclusive, as a mutex), not a `std::sync::Mutex`: on macOS
+/// std's `Mutex` is a pthread mutex that allocates a 64-byte block the first time it is locked, so a slot cost
+/// 24 + 64 bytes; the `RwLock` (std's queue lock there; futex on Linux, SRW on Windows) is 24 bytes and never
+/// allocates. That block per decision was the unexplained ~34 MB of the Pio walks' footprint on K72r (refactor
+/// phase 6: results/refactor_phase6_small_2026-12-17).
 #[derive(Default)]
 pub struct PioNodes {
-    slots: Vec<Mutex<PioSlot>>,
+    slots: Vec<RwLock<PioSlot>>,
 }
 
 impl PioNodes {
     /// `n` empty slots (decision ids `0..n`).
     pub fn new(n: usize) -> PioNodes {
-        PioNodes { slots: (0..n).map(|_| Mutex::new(None)).collect() }
+        PioNodes { slots: (0..n).map(|_| RwLock::new(None)).collect() }
     }
 
     /// The slot of decision `id`. Every decision of the stamped tree has one.
     #[inline]
-    pub fn slot(&self, id: u32) -> MutexGuard<'_, PioSlot> {
+    pub fn slot(&self, id: u32) -> RwLockWriteGuard<'_, PioSlot> {
         let m = self.slots.get(id as usize).expect("a decision of this tree");
-        m.lock().unwrap_or_else(|e| e.into_inner())
+        m.write().unwrap_or_else(|e| e.into_inner())
     }
 
     /// Decision `id`'s state to read: its slot, or no state for an id this tree does not have (a state
     /// of a rebuilt tree reads as empty, `PioGame::nodes`).
     pub fn get(&self, id: u32) -> PioRef<'_> {
         match self.slots.get(id as usize) {
-            Some(m) => PioRef::Slot(m.lock().unwrap_or_else(|e| e.into_inner())),
+            Some(m) => PioRef::Slot(m.write().unwrap_or_else(|e| e.into_inner())),
             None => PioRef::Empty,
         }
     }
 
     /// Whether decision `id` holds `f` of its state (false for a slot that does not exist).
     pub fn has(&self, id: u32, f: impl FnOnce(&PioNode) -> bool) -> bool {
-        self.slots.get(id as usize).is_some_and(|m| m.lock().unwrap_or_else(|e| e.into_inner()).as_deref().is_some_and(f))
+        self.slots.get(id as usize).is_some_and(|m| m.write().unwrap_or_else(|e| e.into_inner()).as_deref().is_some_and(f))
     }
 
     pub fn len(&self) -> usize {
@@ -80,7 +86,7 @@ impl PioNodes {
 
 /// A decision's state to read (`PioNodes::get`): derefs to its slot.
 pub enum PioRef<'a> {
-    Slot(MutexGuard<'a, PioSlot>),
+    Slot(RwLockWriteGuard<'a, PioSlot>),
     Empty,
 }
 

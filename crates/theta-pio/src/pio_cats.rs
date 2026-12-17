@@ -567,7 +567,8 @@ pub fn show_cats_pp(board: &[Card]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use theta_postflop::cards::{combo_index, parse_board_pio as parse_board};
+    use crate::board::parse_board_pio as parse_board;
+    use theta_postflop::cards::combo_index;
 
     fn board(s: &str) -> Vec<Card> {
         parse_board(s).unwrap()

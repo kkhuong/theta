@@ -3,6 +3,7 @@
 //! inserted one). HRC rebuilds such a node without its targets and fails at the next deal, so HRC
 //! mode refuses.
 
+use theta_runtime::tempdir::TempDir;
 use theta_preflop::compat::{self, Compat};
 use serde_json::{json, Value};
 
@@ -50,12 +51,12 @@ fn a_frequency_lock_is_set_again_after_add_branch() {
     assert!((limp - 0.3).abs() < 0.05, "{limp}");
 
     // Saved, loaded and sampled on with the lock (HRC fails at this point).
-    let file = std::env::temp_dir().join(format!("pie-branch-flock-{}.hrcz", std::process::id()));
-    let file = file.to_str().unwrap();
+    let dir = TempDir::new("branch-flock");
+    let file = dir.file("flock.hrcz");
+    let file = file.as_str();
     hand(json!({"add_branch": {"node": 0, "action": "R350", "iterations": 2000}, "save": file})).unwrap();
     let more = theta_api::call("load", &json!({"path": file, "iterations": 5000, "threads": 1, "detail": ["locks"]})).unwrap().json;
     assert_eq!(targets(&more), [None, Some(0.3), None, None]);
-    let _ = std::fs::remove_file(file);
 
     // Replacing the limp's tree keeps its target.
     let replaced = hand(json!({"add_branch": {"node": 0, "action": "C", "tree": {"type": "push_fold"}, "iterations": 2000}})).unwrap();

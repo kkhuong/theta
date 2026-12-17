@@ -43,9 +43,7 @@ fn merged(base: &Value, extra: Value) -> Value {
     args
 }
 
-fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("pie-live-mc-tests-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+fn scratch(dir: &theta_runtime::tempdir::TempDir, name: &str) -> PathBuf {
     dir.join(name)
 }
 
@@ -260,6 +258,7 @@ fn untimed(text: &str) -> String {
 
 #[test]
 fn random_runs_equal_the_working_file() {
+    let td = theta_runtime::tempdir::TempDir::new("live-mc");
     let _guard = serial();
     // THETA_LIVE_MC_SEED tries other hands.
     let seed = std::env::var("THETA_LIVE_MC_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(0x2545_F491_4F6C_DD1D);
@@ -267,7 +266,7 @@ fn random_runs_equal_the_working_file() {
     let (mut hands, mut runs, mut refused) = (0, 0, 0);
     while hands < 24 {
         let hand = random_hand(&mut rng);
-        let work = scratch(&format!("work-{hands}.hrcz"));
+        let work = scratch(&td, &format!("work-{hands}.hrcz"));
         let work = work.to_str().unwrap().to_string();
         let first = job("nash", &merged(&hand, json!({"save": work, "full": true})));
         let Ok(first) = first else { continue };
@@ -276,7 +275,7 @@ fn random_runs_equal_the_working_file() {
         let id = if hands % 2 == 0 {
             create(&json!({"path": work, "autosave_seconds": 0})).unwrap()
         } else {
-            let other = scratch(&format!("built-{hands}.hrcz"));
+            let other = scratch(&td, &format!("built-{hands}.hrcz"));
             create(&merged(&hand, json!({"work": other.to_str().unwrap(), "autosave_seconds": 0}))).unwrap()
         };
         let state = wait(&id).unwrap();
@@ -302,7 +301,7 @@ fn random_runs_equal_the_working_file() {
             }
         }
         // Written by the session, the hand reads as the working file does.
-        let copy = scratch(&format!("copy-{hands}.hrcz"));
+        let copy = scratch(&td, &format!("copy-{hands}.hrcz"));
         let copy = copy.to_str().unwrap();
         save(&id, &json!({"path": copy})).unwrap();
         same(
@@ -317,11 +316,12 @@ fn random_runs_equal_the_working_file() {
 
 #[test]
 fn looks_during_a_run_change_nothing() {
+    let td = theta_runtime::tempdir::TempDir::new("live-mc");
     let _guard = serial();
     let hand = json!({"stacks": [2000, 1500, 900], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo",
                       "threads": 1, "iterations": 0, "tree": {"type": "simple", "preflop_sizes": ["2.5bb", "all-in"]},
                       "postflop": {"type": "basic"}, "abstraction": "classes"});
-    let work = scratch("looks.hrcz");
+    let work = scratch(&td, "looks.hrcz");
     let work = work.to_str().unwrap().to_string();
     job("nash", &merged(&hand, json!({"save": work}))).unwrap();
     let id = create(&json!({"path": work, "autosave_seconds": 0})).unwrap();
@@ -331,7 +331,7 @@ fn looks_during_a_run_change_nothing() {
     let done = Arc::new(AtomicBool::new(false));
     let looker = {
         let (id, done) = (id.clone(), done.clone());
-        let copy = scratch("looks-copy.hrcz");
+        let copy = scratch(&td, "looks-copy.hrcz");
         std::thread::spawn(move || {
             let mut looks = 0;
             while !done.load(Ordering::Relaxed) {
@@ -358,11 +358,11 @@ fn looks_during_a_run_change_nothing() {
 
 #[test]
 fn working_file_and_limits() {
+    let td = theta_runtime::tempdir::TempDir::new("live-mc");
     let _guard = serial();
     let hand = json!({"stacks": [1500, 1000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo",
                       "threads": 1, "iterations": 2000});
-    let work = scratch("autosave.hrcz");
-    let _ = std::fs::remove_file(&work);
+    let work = scratch(&td, "autosave.hrcz");
     let id = create(&merged(&hand, json!({"work": work.to_str().unwrap(), "autosave_seconds": 1}))).unwrap();
     let state = wait(&id).unwrap();
     assert_eq!((&state["engine"], &state["dirty"]), (&json!("monte_carlo"), &json!(false)), "{state}");
@@ -423,11 +423,11 @@ fn working_file_and_limits() {
 /// working file is the same, also when the file was written during the run.
 #[test]
 fn a_failed_run_leaves_the_hand_as_it_was() {
+    let td = theta_runtime::tempdir::TempDir::new("live-mc");
     let _guard = serial();
     let hand = json!({"stacks": [1500, 1000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo",
                       "threads": 1, "iterations": 2000});
-    let work = scratch("failed-run.hrcz");
-    let _ = std::fs::remove_file(&work);
+    let work = scratch(&td, "failed-run.hrcz");
     let id = create(&merged(&hand, json!({"work": work.to_str().unwrap(), "autosave_seconds": 0}))).unwrap();
     wait(&id).unwrap();
     let view = json!({"detail": ["evs"]});

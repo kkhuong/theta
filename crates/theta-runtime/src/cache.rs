@@ -90,8 +90,7 @@ mod tests {
 
     #[test]
     fn migrate_moves_files_once_and_keeps_newer() {
-        let base = std::env::temp_dir().join(format!("theta-cache-migrate-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&base);
+        let base = crate::tempdir::TempDir::new("cache-migrate");
         let (old, new) = (base.join("old/realize"), base.join("new/realize"));
         std::fs::create_dir_all(&old).unwrap();
         std::fs::create_dir_all(&new).unwrap();
@@ -106,13 +105,11 @@ mod tests {
         assert_eq!(migrate(&old, &new).unwrap(), 0);
         assert_eq!(migrate(&new, &new).unwrap(), 0);
         assert_eq!(migrate(&base.join("none"), &new).unwrap(), 0);
-        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]
     fn subdir_migrates_its_legacy_folder() {
-        let base = std::env::temp_dir().join(format!("theta-cache-subdir-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&base);
+        let base = crate::tempdir::TempDir::new("cache-subdir");
         let legacy = base.join("legacy");
         std::fs::create_dir_all(&legacy).unwrap();
         std::fs::write(legacy.join("t1"), b"x").unwrap();
@@ -121,6 +118,5 @@ mod tests {
         assert_eq!(d, base.join("cache/realize_test"));
         assert_eq!(std::fs::read(d.join("t1")).unwrap(), b"x");
         assert!(!legacy.exists(), "the emptied old folder is removed");
-        let _ = std::fs::remove_dir_all(&base);
     }
 }

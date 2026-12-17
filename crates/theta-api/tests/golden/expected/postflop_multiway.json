@@ -15,9 +15,9 @@
         "memory_limit_mb": 4096.0,
         "fits_in_memory": true,
         "compressed": true,
-        "est_cpu_seconds_per_iteration": 0.00096707625,
+        "est_cpu_seconds_per_iteration": 0.00037393615,
         "est_seconds": "<masked>",
-        "est_model": "work units per iteration (terminal evaluations by evaluator kind, decisions, chance deals) x 7.5e-9 CPU s (M3 Pro), / (0.6 x cores) for large trees; error about +-50%, more on a loaded machine"
+        "est_model": "work units per iteration (terminal evaluations by evaluator kind, decisions, chance deals) x 2.9e-9 CPU s (M3 Pro, the 2026-12-16 kernels), / (0.75 x cores) above 1e6 units; error about +-25% on the standard spots, more on a loaded machine"
       },
       "text": {
         "$json_text": {
@@ -31,9 +31,9 @@
           "memory_limit_mb": 4096.0,
           "fits_in_memory": true,
           "compressed": true,
-          "est_cpu_seconds_per_iteration": 0.00096707625,
+          "est_cpu_seconds_per_iteration": 0.00037393615,
           "est_seconds": "<masked>",
-          "est_model": "work units per iteration (terminal evaluations by evaluator kind, decisions, chance deals) x 7.5e-9 CPU s (M3 Pro), / (0.6 x cores) for large trees; error about +-50%, more on a loaded machine"
+          "est_model": "work units per iteration (terminal evaluations by evaluator kind, decisions, chance deals) x 2.9e-9 CPU s (M3 Pro, the 2026-12-16 kernels), / (0.75 x cores) above 1e6 units; error about +-25% on the standard spots, more on a loaded machine"
         }
       }
     },

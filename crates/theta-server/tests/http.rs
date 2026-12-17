@@ -375,7 +375,8 @@ fn jobs_can_be_cancelled_while_they_build() {
     assert_eq!((&ended["state"], &ended["error"]), (&json!("failed"), &json!(STOPPED)));
 
     // A saved hand of 30,000 decisions: read, built and then shown, which is what takes long.
-    let file = std::env::temp_dir().join(format!("pie-http-cancel-{}.hrcz", std::process::id()));
+    let td = theta_runtime::tempdir::TempDir::new("http-cancel");
+    let file = td.join("cancel.hrcz");
     let large = json!({
         "stacks": [20000, 20000], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "iterations": 0,
         "tree": {"type": "general"}, "abstraction": "classes", "save": file.to_str().unwrap(),
@@ -400,7 +401,6 @@ fn jobs_can_be_cancelled_while_they_build() {
     assert_eq!(ended["state"], "failed");
     assert!(ended["error"].as_str().unwrap().ends_with(STOPPED), "{ended}");
     assert!(["loading", "tree", "results"].contains(&ended["progress"]["phase"].as_str().unwrap()), "{ended}");
-    let _ = std::fs::remove_file(file);
 }
 
 /// A job of the enumerated engine reports each iteration and stops when asked, keeping what it has.
@@ -493,8 +493,7 @@ fn query(text: &str) -> String {
 fn file_endpoints_list_read_and_write() {
     let server = start();
     let addr = server.addr();
-    let dir = std::env::temp_dir().join(format!("theta-server-fs-test-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    let dir = theta_runtime::tempdir::TempDir::new("server-fs");
     std::fs::create_dir_all(dir.join("sub dir")).unwrap();
     std::fs::write(dir.join("b hand.hrcz"), b"abc").unwrap();
     std::fs::write(dir.join("A.json"), b"{}").unwrap();
@@ -587,7 +586,6 @@ fn file_endpoints_list_read_and_write() {
     assert_eq!(foreign.status, 403);
     assert_eq!(std::fs::read(dir.join("sub dir/new.json")).unwrap(), b"x");
 
-    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 /// Open, save, rename and duplicate as the GUI does them: through the operations, on files.
@@ -595,9 +593,7 @@ fn file_endpoints_list_read_and_write() {
 fn hands_are_saved_loaded_renamed_and_duplicated() {
     let server = start();
     let addr = server.addr();
-    let dir = std::env::temp_dir().join(format!("theta-server-hand-test-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = theta_runtime::tempdir::TempDir::new("server-hand-test");
     let path = |name: &str| dir.join(name).to_string_lossy().into_owned();
     let ok = |operation: &str, args: Value| {
         let reply = post(addr, &format!("/api/{operation}"), &args);
@@ -629,7 +625,6 @@ fn hands_are_saved_loaded_renamed_and_duplicated() {
     assert!(!dir.join("saved.hrcz").exists());
     assert_eq!(ok("load", json!({"path": path("other name.hrcz")}))["nodes"][0]["visits"], 50_000);
 
-    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
@@ -870,9 +865,7 @@ fn refuses_api_requests_addressed_to_unknown_hosts() {
     let server = start();
     let addr = server.addr();
     let port = addr.port();
-    let dir = std::env::temp_dir().join(format!("theta-server-host-test-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = theta_runtime::tempdir::TempDir::new("server-host-test");
     let secret = dir.join("secret.txt");
     std::fs::write(&secret, b"private").unwrap();
     let download = format!("/api/fs/download?path={}", query(&secret.to_string_lossy()));
@@ -926,7 +919,6 @@ fn refuses_api_requests_addressed_to_unknown_hosts() {
     // The page itself holds nothing private and is served under any name, so that the
     // refusal of its first API request can say what to do.
     assert_eq!(send_to_host(addr, "GET", "/app/", Some(&evil), &[], b"").status, 200);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -1117,8 +1109,7 @@ fn http_compat_option_sets_the_mode() {
 fn live_monte_carlo_hands_take_runs() {
     let server = start();
     let addr = server.addr();
-    let dir = std::env::temp_dir().join(format!("pie-http-live-mc-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = theta_runtime::tempdir::TempDir::new("http-live-mc");
     let work = dir.join("work.hrcz");
     let work = work.to_str().unwrap();
     let hand = json!({"stacks": [1500, 1200], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo",
@@ -1157,15 +1148,13 @@ fn live_monte_carlo_hands_take_runs() {
     assert_eq!(get(addr, &format!("{path}/run")).status, 405);
     assert_eq!(send(addr, "DELETE", &path, &[], b"").status, 200);
     assert_eq!(post(addr, &format!("{path}/run"), &run).status, 404);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn results_can_be_limited_to_some_decisions() {
     let server = start();
     let addr = server.addr();
-    let dir = std::env::temp_dir().join(format!("pie-http-nodes-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = theta_runtime::tempdir::TempDir::new("http-nodes");
     let work = dir.join("work.hrcz");
     let work = work.to_str().unwrap();
     let hand = json!({"stacks": [1500, 1200, 900], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo",
@@ -1224,7 +1213,6 @@ fn results_can_be_limited_to_some_decisions() {
     // Not a selection: refused.
     assert_eq!(post(addr, &format!("{path}/result"), &json!({"nodes": {"open": "[]"}})).status, 400);
     assert_eq!(send(addr, "DELETE", &path, &[], b"").status, 200);
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]

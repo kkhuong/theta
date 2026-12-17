@@ -1,4 +1,5 @@
-//! Combo equity against one range, in the order `calc_eq` prints.
+//! Combo equity against one range, in the order `calc_eq` prints (Pio's `calc_eq`, f32 and its flop doubling;
+//! moved from theta-cards' `equity` in refactor phase 6: only theta-pio's commands use it).
 //!
 //! For one river, hands are grouped by `eval` rank. A hand's numerator is
 //! `wins + 0.5 * ties` and its denominator is the villain weight that does not
@@ -8,8 +9,8 @@
 //! both buffers: the edge binary does that before the `* 0.5` on the numerator,
 //! which leaves the ratio alone and doubles the weight line.
 
-use crate::cards::{all_combos, mask_of, Card, NUM_CARDS, NUM_COMBOS};
-use crate::eval::eval;
+use theta_cards::cards::{all_combos, mask_of, Card, NUM_CARDS, NUM_COMBOS};
+use theta_cards::eval::eval;
 
 /// `(numerator, denominator)` for all 1326 combos. `numerator / denominator` is
 /// the equity in `[0, 1]`. Dead combos stay zero.
@@ -146,8 +147,8 @@ fn add_river(num: &mut [f64], den: &mut [f64], villain: &[f32], board: &[Card]) 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::cards::{combo_index, parse_board, rank};
-    use crate::combo_range::ComboRange as Range;
+    use theta_cards::cards::{combo_index, parse_board, rank};
+    use theta_cards::combo_range::ComboRange as Range;
 
     fn aa_kk(board: &str) -> (Vec<f32>, Vec<f32>, Vec<f32>) {
         let villain = Range::parse("KK").unwrap();
@@ -166,7 +167,7 @@ mod tests {
             let aa = pair && rank(a) == 12;
             let sevens = pair && rank(a) == 5;
             if aa {
-                assert_eq!(num[i], 3.0, "{}", crate::cards::combo_str((a, b)));
+                assert_eq!(num[i], 3.0, "{}", theta_cards::cards::combo_str((a, b)));
                 assert_eq!(den[i], 6.0);
             } else if sevens {
                 // 7-6-5-4-3 beats the board straight. KK does not contain a seven.

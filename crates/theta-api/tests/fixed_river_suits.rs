@@ -10,6 +10,7 @@
 //! One test: it switches the process-wide compatibility mode to write a file
 //! as HRC would.
 
+use theta_runtime::tempdir::TempDir;
 use theta_hrc::HrcSave;
 use theta_api::call;
 use theta_preflop::compat::{self, Compat};
@@ -17,8 +18,8 @@ use theta_hrc::settings::RIVER_SUITS_KEY;
 use theta_save::Save;
 use serde_json::{json, Value};
 
-fn temp(name: &str) -> String {
-    std::env::temp_dir().join(format!("pie-river-suits-{}-{name}.hrcz", std::process::id())).to_str().unwrap().to_string()
+fn temp(dir: &TempDir, name: &str) -> String {
+    dir.file(&format!("{name}.hrcz"))
 }
 
 fn calculation(save: &str) -> Value {
@@ -44,7 +45,8 @@ fn continues(path: &str) -> Result<Value, String> {
 
 #[test]
 fn files_keep_the_river_rule_they_were_solved_with() {
-    let (hrc_file, fixed_file) = (temp("hrc"), temp("fixed"));
+    let dir = TempDir::new("river-suits");
+    let (hrc_file, fixed_file) = (temp(&dir, "hrc"), temp(&dir, "fixed"));
 
     // As HRC writes it (the port in HRC mode writes the same file).
     compat::set(Compat::Hrc);
@@ -70,7 +72,7 @@ fn files_keep_the_river_rule_they_were_solved_with() {
     compat::set(Compat::Fixed);
 
     // Saving a loaded HRC file again keeps it HRC's: no mark, HRC's counts.
-    let resaved = temp("resaved");
+    let resaved = temp(&dir, "resaved");
     call("load", &json!({"path": hrc_file, "iterations": 300, "threads": 1, "save": resaved})).unwrap();
     let again = Save::read_file(&resaved).unwrap();
     assert!(again.settings["subtree"].get(RIVER_SUITS_KEY).is_none());
@@ -84,14 +86,10 @@ fn files_keep_the_river_rule_they_were_solved_with() {
     assert!(error.contains("Unexpected number of buckets"), "{error}");
 
     // A board where the rules do not differ in bucket counts: no mark, HRC can open it.
-    let plain = temp("plain");
+    let plain = temp(&dir, "plain");
     let mut other = calculation(&plain);
     other["subtree"]["board"] = json!("KcQc2h");
     other["subtree"]["ranges"] = json!(["AhKh, 8h7h", "9h8h, AsQs"]);
     call("nash", &other).unwrap();
     assert!(Save::read_file(&plain).unwrap().settings["subtree"].get(RIVER_SUITS_KEY).is_none());
-
-    for path in [hrc_file, fixed_file, resaved, plain] {
-        let _ = std::fs::remove_file(path);
-    }
 }

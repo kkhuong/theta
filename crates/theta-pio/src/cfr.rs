@@ -965,10 +965,10 @@ mod tests {
             root.strat_sum.clone()
         };
         let bytes = encode(&game, [&oop.0, &ip.0], 5, true).unwrap();
-        let path = std::env::temp_dir().join(format!("hiros-cfr-round-{}.cfr", std::process::id()));
+        let td = theta_runtime::tempdir::TempDir::new("cfr-round");
+        let path = td.join("round.cfr");
         std::fs::write(&path, &bytes).unwrap();
         let read = std::fs::read(&path).unwrap();
-        let _ = std::fs::remove_file(&path);
         assert_eq!(&read[0..4], &0x4813_4adeu32.to_le_bytes());
         assert_eq!(read[4], 3);
         assert_eq!(read[5], 0x0a);

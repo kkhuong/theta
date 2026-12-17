@@ -11,8 +11,8 @@ fn fixture(name: &str) -> String {
     format!("{}/../../fixtures/{name}", env!("CARGO_MANIFEST_DIR"))
 }
 
-fn scratch(name: &str) -> std::path::PathBuf {
-    std::env::temp_dir().join(format!("theta-native-{}-{name}", std::process::id()))
+fn scratch(dir: &theta_runtime::tempdir::TempDir, name: &str) -> std::path::PathBuf {
+    dir.join(name)
 }
 
 fn hrcz_bytes(save: &Save) -> Vec<u8> {
@@ -49,8 +49,9 @@ fn hrcz_to_theta_to_hrcz_is_identical() {
 
 #[test]
 fn files_by_extension_and_content() {
+    let td = theta_runtime::tempdir::TempDir::new("native");
     let save = Save::read_file(fixture("mc_hu_simple_tree.hrcz")).unwrap();
-    let (theta, bare, hrcz) = (scratch("a.theta"), scratch("noext"), scratch("b.hrcz"));
+    let (theta, bare, hrcz) = (scratch(&td, "a.theta"), scratch(&td, "noext"), scratch(&td, "b.hrcz"));
     save.write_file(&theta).unwrap();
     save.write_file(&bare).unwrap();
     save.write_file(&hrcz).unwrap();
@@ -60,13 +61,10 @@ fn files_by_extension_and_content() {
         assert_eq!(settings_of_file(p).unwrap(), save.settings);
     }
     // convert, both ways.
-    let again = scratch("c.hrcz");
-    convert(hrcz.to_str().unwrap(), scratch("d.theta").to_str().unwrap(), Options::default()).unwrap();
-    convert(scratch("d.theta").to_str().unwrap(), again.to_str().unwrap(), Options::default()).unwrap();
+    let again = scratch(&td, "c.hrcz");
+    convert(hrcz.to_str().unwrap(), scratch(&td, "d.theta").to_str().unwrap(), Options::default()).unwrap();
+    convert(scratch(&td, "d.theta").to_str().unwrap(), again.to_str().unwrap(), Options::default()).unwrap();
     assert_eq!(std::fs::read(&again).unwrap(), std::fs::read(&hrcz).unwrap());
-    for p in [theta, bare, hrcz, again, scratch("d.theta")] {
-        let _ = std::fs::remove_file(p);
-    }
 }
 
 #[test]

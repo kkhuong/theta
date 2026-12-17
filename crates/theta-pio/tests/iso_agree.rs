@@ -6,7 +6,8 @@
 //! turn (in dealing order) and on 50,000 rivers.
 
 use theta_cards::cards::{combo_index, mask_of, Card};
-use theta_cards::iso::{boards_order, suit_iso, suit_order};
+use theta_cards::iso::{boards_order, suit_order};
+use theta_pio::iso::suit_iso;
 
 /// Which suit pairs each test calls interchangeable on `board`.
 fn both(board: &[Card]) -> ([[bool; 4]; 4], [[bool; 4]; 4]) {

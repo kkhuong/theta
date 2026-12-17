@@ -6,9 +6,14 @@ use serde_json::json;
 use theta_play::session::{Session, Settings, HUMAN, THETA};
 use theta_play::{auto_move, rules::Move};
 
-fn dir() {
-    let d = std::env::temp_dir().join(format!("theta-play-test-{}", std::process::id()));
-    std::env::set_var("THETA_PLAY_DIR", &d);
+// THETA_PLAY_DIR is process-wide: the tests take turns, each with its own folder (removed when it ends).
+static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn dir() -> (std::sync::MutexGuard<'static, ()>, theta_runtime::tempdir::TempDir) {
+    let turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let d = theta_runtime::tempdir::TempDir::new("play");
+    std::env::set_var("THETA_PLAY_DIR", &*d);
+    (turn, d)
 }
 
 fn settings(stack: f64, iterations: u32) -> Settings {
@@ -36,7 +41,7 @@ fn run(settings: Settings, seed: u64, n: usize, policy: &str) -> Session {
 
 #[test]
 fn same_seed_same_game() {
-    dir();
+    let _dir = dir();
     let a = run(settings(40.0, 25), 11, 4, "theta");
     let b = run(settings(40.0, 25), 11, 4, "theta");
     let la: Vec<_> = a.hands.iter().chain(a.current.iter()).map(|h| (h.table.log.clone(), h.table.runout)).collect();
@@ -46,7 +51,7 @@ fn same_seed_same_game() {
 
 #[test]
 fn playing_thetas_main_action_costs_nothing() {
-    dir();
+    let _dir = dir();
     let mut s = Session::new(settings(50.0, 40), 5).unwrap();
     s.deal().unwrap();
     let mut decisions = 0;
@@ -73,7 +78,7 @@ fn playing_thetas_main_action_costs_nothing() {
 
 #[test]
 fn ranges_at_each_street_are_distributions() {
-    dir();
+    let _dir = dir();
     // Find a hand that reaches the turn.
     for seed in 1..40 {
         let mut s = Session::new(settings(100.0, 30), seed).unwrap();
@@ -109,7 +114,7 @@ fn ranges_at_each_street_are_distributions() {
 #[test]
 #[ignore]
 fn match_self_play_and_fixed_bots() {
-    dir();
+    let _dir = dir();
     let n: usize = std::env::var("PLAY_HANDS").ok().and_then(|x| x.parse().ok()).unwrap_or(200);
     let it: u32 = std::env::var("PLAY_ITER").ok().and_then(|x| x.parse().ok()).unwrap_or(60);
     let policies = std::env::var("PLAY_POLICIES").unwrap_or_else(|_| "theta,call,raise_pot".into());
@@ -373,7 +378,7 @@ fn ante_presets_pots_and_stacks() {
 
 #[test]
 fn bb_ante_moves_with_the_big_blind() {
-    dir();
+    let _dir = dir();
     let mut s = Session::new(preset("live", 20.0), 9).unwrap();
     s.deal().unwrap();
     let mut posters = vec![];
@@ -397,7 +402,7 @@ fn bb_ante_moves_with_the_big_blind() {
 #[test]
 #[ignore]
 fn flop_solve_speed() {
-    dir();
+    let _dir = dir();
     let budgets = std::env::var("PLAY_BUDGETS").unwrap_or_else(|_| "1000,3000,6000".into());
     for budget in budgets.split(',').map(|x| x.parse::<u64>().unwrap()) {
         let mut st = settings(100.0, 1);
@@ -633,7 +638,7 @@ fn safe_resolving_exploitability() {
 
 #[test]
 fn off_tree_sizes_get_safe_resolves() {
-    dir();
+    let _dir = dir();
     for mode in ["resolve", "refined", "unsafe"] {
         let mut st = settings(60.0, 40);
         st.resolve = mode.into();
@@ -676,7 +681,7 @@ fn finish(s: &mut Session, policy: &str) {
 
 #[test]
 fn tournament_levels_by_hands_and_antes_change() {
-    dir();
+    let _dir = dir();
     let st = tourney(json!({"starting_stack": 3000, "level_hands": 2,
         "levels": [{"sb": 10, "bb": 20}, {"sb": 15, "bb": 30, "ante": 30, "ante_type": "bb"}, {"sb": 25, "bb": 50, "ante": 5, "ante_type": "regular"}]}));
     let mut s = Session::new(st, 5).unwrap();
@@ -713,7 +718,7 @@ fn tournament_levels_by_hands_and_antes_change() {
 
 #[test]
 fn tournament_levels_by_time_with_pause() {
-    dir();
+    let _dir = dir();
     let st = tourney(json!({"preset": "hyper", "count_thinking": true}));
     let mut s = Session::new(st, 6).unwrap();
     s.clock = Some(1_000_000);
@@ -739,7 +744,7 @@ fn tournament_levels_by_time_with_pause() {
 
 #[test]
 fn tournament_ends_when_a_player_busts() {
-    dir();
+    let _dir = dir();
     let st = tourney(json!({"starting_stack": 400, "level_hands": 50, "levels": [{"sb": 50, "bb": 100}]}));
     let mut s = Session::new(st, 8).unwrap();
     let mut hands = 0;
@@ -784,7 +789,7 @@ fn tournament_blueprints_by_depth_and_ante() {
 #[test]
 #[ignore]
 fn safe_resolve_latency() {
-    dir();
+    let _dir = dir();
     let mut st = settings(100.0, 1);
     st.iterations = None;
     let s = run(st, 31, 8, "odd_size");
@@ -804,7 +809,7 @@ fn safe_resolve_latency() {
 #[test]
 fn bb_ante_default_is_blind_first() {
     use theta_play::rules::{AnteType, Kind};
-    dir();
+    let _dir = dir();
     let live: Settings = serde_json::from_value(json!({"ante": "live"})).unwrap();
     assert_eq!(live.structure().ante_type, AnteType::Bb);
     assert!(live.ante_text().contains("after the blind"), "{}", live.ante_text());

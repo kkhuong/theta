@@ -6,6 +6,7 @@
 //! settings the archive's files or the text. The first 60,000 characters of
 //! HRC's texts are kept whole, the rest as length and FNV-1a hash.
 
+use theta_runtime::tempdir::TempDir;
 use serde_json::{json, Value};
 
 fn fnv(text: &str) -> String {
@@ -65,7 +66,8 @@ fn archive_and_arguments() {
     let dir = format!("{}/tests/data/pio", env!("CARGO_MANIFEST_DIR"));
     let path = format!("{dir}/odd_chips.hrcz");
     // The zip holds the same entries the operation returns.
-    let zip_path = std::env::temp_dir().join(format!("pie_json_export_{}.zip", std::process::id()));
+    let td = TempDir::new("json-export");
+    let zip_path = td.join("export.zip");
     let inline = theta_api::call("json_export", &json!({"path": path, "threshold": 0})).unwrap();
     let written = theta_api::call("json_export", &json!({"path": path, "threshold": 0, "output": zip_path})).unwrap();
     assert_eq!(written.json["nodes"], inline.json["nodes"]);
@@ -79,7 +81,6 @@ fn archive_and_arguments() {
     let node: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(node["hands"].as_object().unwrap().len(), 169);
     assert_eq!(node["hands"]["AA"]["played"].as_array().unwrap().len(), node["children"].as_u64().unwrap() as usize);
-    std::fs::remove_file(&zip_path).ok();
 
     assert!(theta_api::call("json_export", &json!({"path": path, "scope": "through"})).unwrap_err().contains("node"));
     assert!(theta_api::call("json_export", &json!({"path": path, "scope": "selected", "nodes": ["999"]})).is_err());

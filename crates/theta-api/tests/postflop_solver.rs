@@ -1,6 +1,7 @@
 //! Heads-up postflop through the JSON API (`postflop_*`, `upi`): small river and turn spots that
 //! solve in well under a second, checked against theta-upi run directly.
 
+use theta_runtime::tempdir::TempDir;
 use serde_json::{json, Value};
 use theta_pio::{Outcome, Session};
 
@@ -165,8 +166,7 @@ fn turn_spot_chance_nodes_and_lock() {
 
 #[test]
 fn save_load_and_upi() {
-    let dir = std::env::temp_dir().join(format!("theta-postflop-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = TempDir::new("postflop");
     let file = dir.join("river.cfr");
     let mut args = river();
     args["save"] = json!(file.to_string_lossy());
@@ -201,7 +201,6 @@ fn save_load_and_upi() {
     for h in ["river-save", "river-loaded", "river-again", h.as_str()] {
         call("postflop_close", json!({"handle": h}));
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
@@ -602,8 +601,7 @@ fn isomorphic_two_tone_turn_matches_the_full_tree_and_saves() {
     assert_eq!(ei["memory_bytes_full_tree"], ef["memory_bytes"]);
 
     // Save writes the full tree (expanded first) and it loads back with the same results.
-    let dir = std::env::temp_dir().join(format!("theta-iso-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = TempDir::new("iso");
     let file = dir.join("turn.cfr");
     let s = call("postflop_save", json!({"handle": "tt-iso", "save": file.to_string_lossy()}));
     assert_eq!(s["file"], file.to_string_lossy().as_ref());
@@ -627,7 +625,6 @@ fn isomorphic_two_tone_turn_matches_the_full_tree_and_saves() {
     for h in ["tt-iso", "tt-full", "tt-loaded", "tt-loaded-full"] {
         call("postflop_close", json!({"handle": h}));
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// `cfr_variant` and `prune` reach theta's kernel: every variant solves the polar river to the
@@ -689,8 +686,7 @@ fn e2_variants_and_low_memory_solve_the_same_spot() {
     let b = call("postflop_node", json!({"handle": "e3-ref", "line": ""}));
     assert_eq!(a["actions"].as_array().unwrap().len(), b["actions"].as_array().unwrap().len());
     // A native save and load of a low-memory spot.
-    let dir = std::env::temp_dir().join(format!("theta-e3-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = TempDir::new("e3");
     let file = dir.join("low.theta");
     call("postflop_save", json!({"handle": "e3-low", "save": file.to_string_lossy()}));
     let l = call("postflop_load", json!({"file": file.to_string_lossy(), "handle": "e3-loaded"}));
@@ -700,5 +696,4 @@ fn e2_variants_and_low_memory_solve_the_same_spot() {
     for h in ["e3-ref", "e3-low", "e3-loaded"] {
         call("postflop_close", json!({"handle": h}));
     }
-    let _ = std::fs::remove_dir_all(&dir);
 }

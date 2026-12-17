@@ -8,15 +8,13 @@
 //! THETA_TUNE=off that `cargo test` sets.
 
 use serde_json::{json, Value};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Output};
 use std::time::Instant;
+use theta_runtime::tempdir::TempDir;
 
-fn dir(name: &str) -> PathBuf {
-    let d = std::env::temp_dir().join(format!("theta-tune-test-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&d);
-    std::fs::create_dir_all(&d).unwrap();
-    d
+fn dir(name: &str) -> TempDir {
+    TempDir::new(&format!("tune-{name}"))
 }
 
 fn theta(file: &Path, args: &[&str], env: &[(&str, &str)]) -> Output {
@@ -84,14 +82,14 @@ fn precedence_argument_environment_file_default() {
     let reset = json_of(&theta(&file, &["tune", "--reset", "--json"], &[]));
     assert_eq!(reset["removed"], true);
     assert!(!file.exists());
-    let _ = std::fs::remove_dir_all(&d);
 }
 
 #[test]
 fn quick_profile_within_budget_and_invalid_files_are_measured_again() {
     let d = dir("quick");
     let file = d.join("tuning.json");
-    // `theta tune --quick`: ~15 s on an M3 Pro; allow for other tests running beside it.
+    // `theta tune --quick`: ~15 s on an M3 Pro; on a busy machine it keeps to 15 s by measuring less (it starts no
+    // knob it cannot finish in time); allow for other tests running beside it.
     let t = Instant::now();
     let tuned = json_of(&theta(&file, &["tune", "--quick", "--json"], &[]));
     let secs = t.elapsed().as_secs_f64();
@@ -99,9 +97,17 @@ fn quick_profile_within_budget_and_invalid_files_are_measured_again() {
     assert!(tuned["seconds"].as_f64().unwrap() < 30.0, "quick profile took {} s", tuned["seconds"]);
     let shown = json_of(&theta(&file, &["tune", "--show", "--json"], &[]));
     assert_eq!(shown["state"], "valid", "{shown}");
-    for k in ["threads.mc", "threads.nash", "threads.fgs", "threads.postflop"] {
-        assert!(tuned["knobs"][k]["candidates"].is_object(), "{k} measured: {}", tuned["knobs"][k]);
+    // The first knob is always measured; on a busy machine (other tests beside this one) a later knob whose runs
+    // would pass the profile's time keeps its default, with a note saying so (resource limits, refactor phase 6).
+    assert!(tuned["knobs"]["threads.mc"]["candidates"].is_object(), "threads.mc measured: {}", tuned["knobs"]["threads.mc"]);
+    for k in ["threads.nash", "threads.fgs", "threads.postflop"] {
+        let knob = &tuned["knobs"][k];
+        let skipped = knob["note"].as_str().is_some_and(|n| n.starts_with("not measured"));
+        assert!(knob["candidates"].is_object() || skipped, "{k} measured or skipped with a reason: {knob}");
     }
+    assert!(tuned["machine"]["busy"].is_boolean() && tuned["machine"]["time_limit_s"].as_f64().unwrap() <= 22.5, "{}", tuned["machine"]);
+    let shown = json_of(&theta(file.as_path(), &["tune", "--show", "--json"], &[]));
+    assert!(shown["limits"]["threads"].as_u64().unwrap() >= 1 && shown["limits"]["tune_threads"].as_u64().unwrap() >= 1, "{}", shown["limits"]);
 
     // A valid file: a solve does not measure.
     let out = theta(&file, &["call", "--json", "nash", SMALL_SOLVE], &[]);
@@ -137,7 +143,6 @@ fn quick_profile_within_budget_and_invalid_files_are_measured_again() {
         let shown = json_of(&theta(&file, &["tune", "--show", "--json"], &[]));
         assert_eq!(shown["state"], "valid", "{what}");
     }
-    let _ = std::fs::remove_dir_all(&d);
 }
 
 #[test]
@@ -155,5 +160,4 @@ fn a_held_lock_waits_then_uses_the_defaults() {
     assert!(t.elapsed().as_secs() >= 55, "waited for the other process");
     assert!(String::from_utf8_lossy(&out.stderr).contains("built-in defaults"));
     assert!(!file.exists());
-    let _ = std::fs::remove_dir_all(&d);
 }

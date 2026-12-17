@@ -1,4 +1,5 @@
-//! HRC's free-form tree-building scripts.
+//! HRC's free-form tree-building scripts. HRC compatibility (layer 2 of docs/ARCHITECTURE.md, its own crate beside
+//! theta-hrc): it depends only on theta-preflop, and theta-api runs it.
 //!
 //! In HRC a tree is built from rules written in JavaScript: its own four
 //! scripts behind the tree-configuration page, or a script the user loads.

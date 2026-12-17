@@ -5,6 +5,7 @@
 //! with HRC's bit for bit (`re/harness/compare_json_export.py`): the same
 //! combos, each with the weight it arrives with, its strategy and its EV.
 
+use theta_runtime::tempdir::TempDir;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 
@@ -152,8 +153,9 @@ fn check(path: &str, decision: usize, board: Option<&str>) -> (usize, usize) {
 /// export, and the nodes after the flop keep no EVs (HRC's views show none).
 #[test]
 fn whole_hand_with_a_board() {
-    let path = std::env::temp_dir().join(format!("pie_postflop_export_{}.hrcz", std::process::id()));
-    let path = path.to_str().unwrap();
+    let dir = TempDir::new("postflop-export");
+    let path = dir.file("hand.hrcz");
+    let path = path.as_str();
     let hand = json!({
         "engine": "monte_carlo", "threads": 1, "stacks": [3000, 3000], "big_blind": 100, "small_blind": 50,
         "tree": {"type": "simple", "preflop_sizes": ["2.5bb"], "allowed_flats_per_raise": [1, 1]},
@@ -179,7 +181,6 @@ fn whole_hand_with_a_board() {
     let before = export(json!({"format": "csv", "node": "0", "action": 1, "board": "As9c7h"})).unwrap();
     assert!(before.json["export"]["content"].as_str().unwrap().starts_with("Hand,Played,EV\n22,"));
     assert!(before.json["export"].get("layout").is_none());
-    std::fs::remove_file(path).ok();
 }
 
 /// A postflop calculation saved by HRC: its own board, ranges per combo and EVs at every node.

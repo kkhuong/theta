@@ -59,8 +59,16 @@ pub struct Estimate {
 }
 
 /// CPU seconds per work unit (one card step of the fast showdown for one hand, ~15 flops), calibrated
-/// on an M3 Pro (river_srp3 benchmark: 0.112 s CPU per iteration; see results/multiway_2026-12-14.md).
-pub const UNIT_SECONDS: f64 = 7.5e-9;
+/// on an M3 Pro. 7.5e-9 on the kernels before 2026-12-16 (river_srp3: 0.112 s CPU per iteration;
+/// results/multiway_2026-12-14.md); recalibrated after the new 3-way kernels against measured solves of the
+/// eight standard 3- and 4-way spots (refactor phase 6, results/refactor_phase6_small_2026-12-17/estimate3).
+pub const UNIT_SECONDS: f64 = 2.9e-9;
+
+/// The semi-separable and folded-traverser 3-player terminals (ICM, bounties) relative to the 2026-12-14 model:
+/// the new `semi` / `folded_showdown` kernels (2026-12-16) gained more than the chip-EV `fast` path.
+const SEMI_SCALE: f64 = 0.5;
+/// The 4-player chip-EV terminals (`showdown::four`) relative to the 2026-12-14 model, for the same reason.
+const FOUR_SCALE: f64 = 0.48;
 
 /// The suit swaps allowed by `cfg.iso_swaps` under which every range is invariant.
 pub fn range_swaps(cfg: &TreeConfig, ranges: &[Vec<f32>]) -> [bool; 6] {
@@ -157,17 +165,18 @@ fn estimate_built(built: &crate::multiway::tree::Built, hands: &[Vec<u16>], payo
             for trav in 0..n {
                 let opp: f64 = total - nh[trav];
                 work += if t.active >= 3 && !chip && n == 3 {
-                    if folded[trav] {
-                        nh[trav] * 120.0 + opp * 3.0
-                    } else {
-                        // Semi-separable path (`showdown::semi`): ~3x the fast path per hand (calibrated on turn_srp3_icm).
-                        nh[trav] * 150.0 + opp * 6.0
-                    }
+                    SEMI_SCALE
+                        * if folded[trav] {
+                            nh[trav] * 120.0 + opp * 3.0
+                        } else {
+                            // Semi-separable path (`showdown::semi`): ~3x the fast path per hand (calibrated on turn_srp3_icm).
+                            nh[trav] * 150.0 + opp * 6.0
+                        }
                 } else if n >= 4 && chip {
                     // `showdown::four`: the 3-player fast path once per hand of the smallest opponent range (x3 classes).
                     let nl = (0..n).filter(|&p| p != trav).map(|p| nh[p]).fold(f64::MAX, f64::min);
                     // Calibrated on river_limp4 (measured 0.4x the plain count: zero reaches are skipped).
-                    0.4 * nl * if t.active >= 2 { 3.0 } else { 1.0 } * (nh[trav] * 52.0 + opp * 3.0)
+                    FOUR_SCALE * 0.4 * nl * if t.active >= 2 { 3.0 } else { 1.0 } * (nh[trav] * 52.0 + opp * 3.0)
                 } else if n >= 4 {
                     nh[trav] * hands.iter().enumerate().filter(|(p, _)| *p != trav).map(|(_, h)| h.len() as f64).product::<f64>() * 0.3
                 } else {

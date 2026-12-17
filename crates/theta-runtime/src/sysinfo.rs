@@ -64,6 +64,12 @@ pub fn performance_cores() -> Option<usize> {
     }
 }
 
+/// The 1-minute load average of the machine (Unix; None elsewhere): about how many cores other work keeps busy
+/// when this process is idle.
+pub fn load_average() -> Option<f64> {
+    crate::os::load_average()
+}
+
 /// CPU time of this process (user + system), seconds; 0 where unavailable (`getrusage` on Unix).
 /// Was theta-multiway's `json::cpu_seconds` (refactor phase 2).
 pub fn process_cpu_seconds() -> f64 {

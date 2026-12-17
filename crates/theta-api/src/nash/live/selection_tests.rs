@@ -6,9 +6,7 @@ use super::{close, create, result, run, wait};
 use crate::nash::selection::tests::{agrees, random_selection, Random};
 use serde_json::{json, Value};
 
-fn scratch(name: &str) -> String {
-    let dir = std::env::temp_dir().join(format!("pie-live-selection-tests-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+fn scratch(dir: &theta_runtime::tempdir::TempDir, name: &str) -> String {
     dir.join(name).to_string_lossy().into_owned()
 }
 
@@ -20,12 +18,13 @@ fn with(base: &Value, key: &str, value: Value) -> Value {
 
 #[test]
 fn live_parts_equal_the_whole() {
+    let td = theta_runtime::tempdir::TempDir::new("live-selection");
     let _guard = serial();
     let mut rng = Random(0x1ee7_c0de_4242);
     let hand = json!({"stacks": [2000, 1600, 1100], "big_blind": 100, "small_blind": 50, "engine": "monte_carlo", "threads": 1,
                       "iterations": 3000, "rng_state": [5, 6, 7, 8], "tree": {"type": "simple", "preflop_sizes": ["2.2bb", "all-in"]},
                       "postflop": {"type": "basic"}, "abstraction": "classes"});
-    let (work, twin) = (scratch("work.hrcz"), scratch("twin.hrcz"));
+    let (work, twin) = (scratch(&td, "work.hrcz"), scratch(&td, "twin.hrcz"));
     crate::call("nash", &with(&hand, "save", json!(work))).unwrap();
     std::fs::copy(&work, &twin).unwrap();
     let id = create(&json!({"path": work, "autosave_seconds": 0})).unwrap();

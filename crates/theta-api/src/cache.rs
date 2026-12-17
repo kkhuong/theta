@@ -576,10 +576,10 @@ mod tests {
     use super::*;
     use std::cell::Cell;
 
-    fn temp_cache(tag: &str) -> Cache {
-        let dir = std::env::temp_dir().join(format!("theta-cache-test-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        Cache { dir, limit_bytes: 1 << 30, version: "test-1".into(), build: "b".into() }
+    fn temp_cache(tag: &str) -> (theta_runtime::tempdir::TempDir, Cache) {
+        let td = theta_runtime::tempdir::TempDir::new(&format!("cache-{tag}"));
+        let dir = td.to_path_buf();
+        (td, Cache { dir, limit_bytes: 1 << 30, version: "test-1".into(), build: "b".into() })
     }
 
     fn nash_args() -> Value {
@@ -604,7 +604,7 @@ mod tests {
 
     #[test]
     fn same_arguments_hit_with_the_same_json() {
-        let cache = temp_cache("hit");
+        let (_td, cache) = temp_cache("hit");
         let n = Cell::new(0);
         let first = cache.through("nash", &nash_args(), solve_counted(&n)).unwrap();
         // Key order, 1000 vs 1000.0, defaults written out and threads do not matter.
@@ -616,12 +616,11 @@ mod tests {
         assert!(second.json["cache"]["solve_seconds"].as_f64().is_some());
         assert_eq!(without_marks(second.json.clone()), first.json);
         assert!(first.json.get("cached").is_none());
-        let _ = std::fs::remove_dir_all(&cache.dir);
     }
 
     #[test]
     fn a_changed_result_argument_misses() {
-        let cache = temp_cache("miss");
+        let (_td, cache) = temp_cache("miss");
         let n = Cell::new(0);
         cache.through("nash", &nash_args(), solve_counted(&n)).unwrap();
         let mut other = nash_args();
@@ -634,12 +633,11 @@ mod tests {
         off["cache"] = json!(false);
         cache.through("nash", &off, solve_counted(&n)).unwrap();
         assert_eq!(n.get(), 3);
-        let _ = std::fs::remove_dir_all(&cache.dir);
     }
 
     #[test]
     fn a_new_version_or_build_misses() {
-        let cache = temp_cache("version");
+        let (_td, cache) = temp_cache("version");
         let n = Cell::new(0);
         cache.through("nash", &nash_args(), solve_counted(&n)).unwrap();
         let newer = Cache { version: "test-2".into(), ..cache.clone() };
@@ -654,12 +652,11 @@ mod tests {
         std::fs::write(&path, entry.to_string()).unwrap();
         cache.through("nash", &nash_args(), solve_counted(&n)).unwrap();
         assert_eq!(n.get(), 3);
-        let _ = std::fs::remove_dir_all(&cache.dir);
     }
 
     #[test]
     fn a_corrupt_entry_is_ignored() {
-        let cache = temp_cache("corrupt");
+        let (_td, cache) = temp_cache("corrupt");
         let n = Cell::new(0);
         cache.through("nash", &nash_args(), solve_counted(&n)).unwrap();
         let key = cache.key("nash", &nash_args());
@@ -670,12 +667,11 @@ mod tests {
         // And stored again: the next call hits.
         let out = cache.through("nash", &nash_args(), solve_counted(&n)).unwrap();
         assert_eq!((n.get(), out.json["cached"].clone()), (2, json!(true)));
-        let _ = std::fs::remove_dir_all(&cache.dir);
     }
 
     #[test]
     fn least_recently_used_entries_are_evicted() {
-        let mut cache = temp_cache("evict");
+        let (_td, mut cache) = temp_cache("evict");
         let n = Cell::new(0);
         let args = |bb: u32| json!({"stacks": [1000, 1000], "big_blind": bb, "small_blind": 50, "iterations": 20});
         cache.through("nash", &args(100), solve_counted(&n)).unwrap();
@@ -698,13 +694,13 @@ mod tests {
         assert_eq!(n.get(), 4);
         assert_eq!(cache.clear(), 2);
         assert_eq!(cache.stats()["entries"], 0);
-        let _ = std::fs::remove_dir_all(&cache.dir);
     }
 
     #[test]
     #[cfg(unix)]
     fn the_limit_respects_free_disk_space() {
-        let cache = Cache { limit_bytes: u64::MAX, ..temp_cache("disk") };
+        let (_td, cache) = temp_cache("disk");
+        let cache = Cache { limit_bytes: u64::MAX, ..cache };
         let free = free_disk_bytes(&cache.dir).expect("df works here");
         assert!(free > 0);
         // Other programs write meanwhile: within 1%.
@@ -716,7 +712,7 @@ mod tests {
 
     #[test]
     fn ranges_and_ignored_fields_are_normalised() {
-        let cache = temp_cache("canon");
+        let (_td, cache) = temp_cache("canon");
         let a = json!({"oop_range": "AA, KK,QQ", "board": "Kh7d2c", "threads": 4, "save": "x.theta"});
         let b = json!({"oop_range": "AA,KK,QQ", "board": "Kh7d2c", "progress": true});
         assert_eq!(cache.key("postflop_solve", &a), cache.key("postflop_solve", &b));

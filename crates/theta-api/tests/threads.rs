@@ -3,6 +3,7 @@
 //! The runs are repeatable (a seed and a number of threads give one result), so are these tests:
 //! the differences they bound are printed with `--nocapture`.
 
+use theta_runtime::tempdir::TempDir;
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::time::Instant;
@@ -155,7 +156,8 @@ fn hand_histories_are_the_same_on_any_number_of_threads() {
         // The archive: on several threads every thread compresses its own files. The same
         // entries in the same order, holding the text that is returned without an archive.
         let entries = |threads: usize| -> Vec<(String, String)> {
-            let path = std::env::temp_dir().join(format!("pie-threads-{}-{threads}-{}.zip", std::process::id(), file));
+            let td = TempDir::new("threads");
+            let path = td.join(format!("{threads}-{file}.zip"));
             let out = call("hand_histories", &json!({
                 "path": fixture(file), "hands": hands, "batch_size": batch, "seed": 5, "first_hand": 1000, "tournament": 77,
                 "date": "2026/01/02 03:04:05 UTC", "threads": threads, "output": path.to_str().unwrap(),
@@ -170,7 +172,6 @@ fn hand_histories_are_the_same_on_any_number_of_threads() {
                     (entry.name().unwrap().to_string(), text)
                 })
                 .collect();
-            std::fs::remove_file(path).unwrap();
             read
         };
         let packed = entries(1);
@@ -228,7 +229,8 @@ fn speed_by_threads() {
         println!("{line}");
     }
     // Hand histories report no progress; their set-up is a few milliseconds.
-    let out = std::env::temp_dir().join(format!("pie-threads-{}.zip", std::process::id()));
+    let td = TempDir::new("threads");
+    let out = td.join("out.zip");
     let mut line = String::from("hand_histories, 160000 hands in files of 5000, into an archive:");
     let mut base = 0.0;
     for threads in [1, 2, 4, cores] {
@@ -246,5 +248,4 @@ fn speed_by_threads() {
         line += &format!("  {threads} threads {seconds:.2} s (x{:.1})", base / seconds);
     }
     println!("{line}");
-    let _ = std::fs::remove_file(out);
 }
