@@ -96,8 +96,16 @@ Operations: `icm`, `bubble_factors`, `bubble_export` (CSV/JSON of the bubble gri
   configuration, or a tree script (`tree: {"type": "script", "source": "..."}`; see
   [solver reference](reference/solver.md), "Tree scripts"). `tree_preview` shows the tree without solving;
   `sizing_notation` checks size texts.
-- **Antes:** `ante`, with `ante_type` `regular` (everyone), `bb-ante-first` or `bb-blind-first` (BB ante; which is
-  posted first matters when the BB is short). CLI: `--ante`.
+- **Antes:** `ante`, with `ante_type` `regular` (everyone, the API's default), `bb_blind_first` or `bb_ante_first`
+  (a BB ante: the big blind pays it for the table, after or before its blind; CLI `--ante-type bb-blind-first` /
+  `bb-ante-first`). CLI: `--ante`.
+  - **BB ante order.** theta's default is **blind first** (since 2026-12-16; the 2024 TDA recommendation and how
+    live rooms post): the app's spot form preselects it, Play's `live` preset and a structure level's `bb` use it.
+    Ante first is one click away in the app and `bb_ante_first` everywhere else. The API's `nash` takes the order
+    you give (no BB-ante default); HRC files keep the order they were saved with. The two orders differ **only when
+    the big blind is short of blind + ante**: with 1.5bb behind at a 1bb blind + 1bb ante, blind first posts a live
+    1bb blind and 0.5bb of ante (the small blind still has to call); ante first posts the whole 1bb ante and 0.5bb
+    of blind.
   - **From the stack, not on top.** Preflop, the ante (like the blinds) is taken out of the stacks you enter. For an
     "on top" structure, add the ante to the stacks yourself. For example, GTO Wizard's 100bb with a 1bb BB ante on top
     becomes a stack of 101bb for the BB (every seat, for a regular ante).
@@ -821,7 +829,7 @@ matching page of the app.)
 
 **Preflop** (`P`). Left: the spot. Pick a preset (final table, money bubble, satellite bubble, PKO late reg; cash:
 Washington 1-3, 3-5-10) or enter players, stacks in bb by seat, small blind, ante and who posts it (BB ante:
-the big blind posts for the table; everyone; none; always from the stack), the payout model (Chip EV, ICM with
+the big blind posts for the table, after its blind unless you pick "Ante first"; everyone; none; always from the stack), the payout model (Chip EV, ICM with
 players left and the field's average stack, FGS, satellite seats) and bounties (PKO, KO, mystery), and the tree
 (push/fold, exact; or a full tree, Monte Carlo). Cash: blinds, straddle, rake, cap and rule, max bet, raises per
 street, open and 3-bet sizes. Press Solve (`⌘/Ctrl+Enter`); a full tree first shows its memory and asks when it
@@ -844,7 +852,7 @@ More on Preflop:
 - **The spot form** keeps the usual fields in view and the rest in folding sections: a name; up to 10 seats with ⋯
   per seat (duplicate, delete, move up / down / to a seat), Add player, Button ← →, Clear stacks, a chips column and
   a summary line; **From a hand history…** (paste a hand: stacks, blinds, antes, straddle and bounties are filled);
-  BB ante "blind first"; straddle (single, double, button); dead small blind; moving button. FGS: players left is the
+  BB ante order ("Blind first", the default, or "Ante first"); straddle (single, double, button); dead small blind; moving button. FGS: players left is the
   table, the depth comes from the rules in Settings (shown in words), or set it by hand with the 3-way depth and
   "blinds go up at depth N". A satellite can be valued by FGS. **Structure ▾**: pick a built-in or saved structure,
   load one from a file (HRC JSON, SharkScope), save the payouts as a structure, a typical curve, clear. PKO: the share
@@ -1267,7 +1275,7 @@ Play heads-up no-limit hold'em against theta, for study and sparring (no site co
     theta play                                   # 100bb, no ante, theta thinks up to 3 s per decision
     theta play --stack 40 --ante live --time-ms 6000 --seed 7
     theta play --ante online                     # 0.125bb from each player (0.25bb dead)
-    theta play --stack 60 --ante-bb 0.2 --ante-type bb --ante-mode on_top   # a custom ante
+    theta play --stack 60 --ante-bb 0.2 --ante-type bb --ante-mode on_top   # a custom ante (BB ante, blind first)
     theta play --resume p1a2b3c4d5e6             # continue a stored session
     theta play --structure turbo                 # a heads-up tournament (below)
 
@@ -1276,9 +1284,10 @@ Moves at the prompt: `f` fold, `x` check, `c` call, `b 7.5` bet or raise *to* 7.
 
 - **Settings** (`play_new`): `stack_bb` (10-200, every hand starts with it; the big blind is 200 chips), `ante`
   presets, always from the stack: `none` (blinds 0.5/1bb, pot 1.5bb), `online` (0.125bb from each player, pot
-  1.75bb), `live` (a 1bb big-blind ante that the big blind posts before its blind, so it moves with the big blind
-  every hand; pot 2.5bb; a big blind too short for both pays the ante first), or `custom` with `ante_bb`, `ante_type`
-  (`regular`, `bb`) and `ante_mode` (`from_stack`, `on_top`). The table, the review and the hand log state the ante
+  1.75bb), `live` (a 1bb big-blind ante that the big blind posts after its blind, so it moves with the big blind
+  every hand; pot 2.5bb; a big blind too short for both posts the blind first and the ante from what is left), or
+  `custom` with `ante_bb`, `ante_type` (`regular`, `bb` = BB ante blind first, also `bb_blind_first`;
+  `bb_ante_first` = ante before the blind) and `ante_mode` (`from_stack`, `on_top`). The table, the review and the hand log state the ante
   setting; the starting pot is shown every hand. Chip EV (heads-up ICM gives the same strategy). `time_ms`
   (theta's budget per decision, default 3000, at most 10000) or `iterations` (fixed solver work: reproducible
   games), `seed` (the same seed deals the same cards), `first_button`, `duplicate` (each deck twice, cards
@@ -1311,7 +1320,8 @@ when a player is out.
     theta --json call play_new '{"tournament": {"preset": "turbo", "count_thinking": false}}'
 
 - `tournament`: `preset` (turbo, hyper, live), `starting_stack` (chips, at most 32,767), `levels`
-  `[{sb, bb, ante, ante_type: none|regular|bb}]` or `csv` ("sb,bb,ante,ante_type" lines), `level_minutes` or
+  `[{sb, bb, ante, ante_type: none|regular|bb|bb_ante_first}]` (`bb`: BB ante, blind first) or `csv`
+  ("sb,bb,ante,ante_type" lines), `level_minutes` or
   `level_hands`, `count_thinking` (theta's thinking counts toward the level clock; default true). In the GUI: Mode
   "Tournament", a preset in one click, the levels as an editable table, "Paste JSON or CSV".
 - `play_act` `pause` / `resume` stop and restart the level clock (terminal `p` / `u`, GUI `P`). The table shows the
@@ -1367,9 +1377,9 @@ A first solve without models ranks the hands; each modelled seat's decisions the
 filled by least EV loss; decisions the model has nothing for play the equilibrium. Without `trust` the models are
 locked and everyone else adapts (the maximal exploit). Seats by name as in the result's `seats` (BTN = BU) or index.
 
-    theta --json call nash '{"stacks": [20, 20], "big_blind": 1, "small_blind": 0.5, "ante": 1, "ante_type": "bb_ante_first", "equity": {"model": "chip_ev"}, "tree": {"type": "simple", "preflop_sizes": ["2.5bb", "all-in"], "allowed_flats_per_raise": [1, 1, 0]}, "models": {"seats": {"SB": "nit"}, "hero": "BB"}}'
+    theta --json call nash '{"stacks": [20, 20], "big_blind": 1, "small_blind": 0.5, "ante": 1, "ante_type": "bb_blind_first", "equity": {"model": "chip_ev"}, "tree": {"type": "simple", "preflop_sizes": ["2.5bb", "all-in"], "allowed_flats_per_raise": [1, 1, 0]}, "models": {"seats": {"SB": "nit"}, "hero": "BB"}}'
 
-The example: heads-up 20bb, BB ante 1bb posted by the big blind before the blind, from the stack. The result's
+The example: heads-up 20bb, BB ante 1bb posted by the big blind after the blind, from the stack. The result's
 `models` says, per decision of a modelled seat, the spot, the model's numbers with their evidence, what the seat
 plays and what the equilibrium played.
 

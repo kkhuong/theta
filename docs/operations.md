@@ -2082,9 +2082,9 @@ Play vs theta: start a heads-up no-limit hold'em session against theta (study an
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `stack_bb` | number |  | `100` | Effective stack in big blinds, 10 to 200 (big blind = 200 chips). |
-| `ante` | "none" \| "online" \| "live" \| "custom" |  | `"none"` | none: blinds 0.5/1bb only; online: 0.125bb from each player (0.25bb dead); live: a 1bb big-blind ante posted before the blind (1bb dead). Presets come out of the stack. custom: ante_bb, ante_type, ante_mode. |
+| `ante` | "none" \| "online" \| "live" \| "custom" |  | `"none"` | none: blinds 0.5/1bb only; online: 0.125bb from each player (0.25bb dead); live: a 1bb big-blind ante posted after the blind (1bb dead). Presets come out of the stack. custom: ante_bb, ante_type, ante_mode. |
 | `ante_bb` | number |  | `0` | custom: ante per poster in big blinds (0 to 1). |
-| `ante_type` | "none" \| "regular" \| "bb" |  | `"none"` | custom: regular: both post; bb: the big blind posts one ante (BB ante, posted before the blind). |
+| `ante_type` | "none" \| "regular" \| "bb" \| "bb_blind_first" \| "bb_ante_first" |  | `"none"` | custom: regular: both post; bb: the big blind posts one ante (BB ante) after the blind (also bb_blind_first); bb_ante_first: the BB ante before the blind. The order matters only when the big blind is short of blind + ante. |
 | `ante_mode` | "from_stack" \| "on_top" |  | `"from_stack"` | custom: from_stack: the ante comes out of stack_bb; on_top: it is added to it. |
 | `time_ms` | integer |  | `3000` | theta's thinking budget per decision (100 to 10000 ms). |
 | `iterations` | integer |  |  | Fixed solver iterations per postflop solve instead of time: reproducible play. |
@@ -2092,7 +2092,7 @@ Play vs theta: start a heads-up no-limit hold'em session against theta (study an
 | `duplicate` | boolean |  | `false` | Deal each deck twice with the cards swapped (lower variance). |
 | `seed` | integer |  |  | Random seed of the deals and theta's choices (default: from the clock). |
 | `resolve` | "resolve" \| "refined" \| "unsafe" |  | `"resolve"` | How theta answers a bet size its solve does not have on the flop and river: safe re-solving with the resolve gadget (default), the same with the refinement, or re-solving the street with the size added (unsafe). |
-| `tournament` | object |  |  | Tournament mode: a heads-up freezeout. preset (turbo: 1,500 chips, 5-minute levels; hyper: 500 chips, 3-minute levels; live: 20,000 chips, 20-minute levels, BB ante), starting_stack (chips), levels [{sb, bb, ante, ante_type: none\|regular\|bb}] or csv (sb,bb,ante,ante_type per line), level_minutes or level_hands, count_thinking (theta's thinking counts toward the clock; default true). Stacks then carry over between hands; the match ends when one player is out. |
+| `tournament` | object |  |  | Tournament mode: a heads-up freezeout. preset (turbo: 1,500 chips, 5-minute levels; hyper: 500 chips, 3-minute levels; live: 20,000 chips, 20-minute levels, BB ante), starting_stack (chips), levels [{sb, bb, ante, ante_type: none\|regular\|bb\|bb_ante_first}] (bb: BB ante after the blind) or csv (sb,bb,ante,ante_type per line), level_minutes or level_hands, count_thinking (theta's thinking counts toward the clock; default true). Stacks then carry over between hands; the match ends when one player is out. |
 | `stateless` | boolean |  | `false` | Do not store the session on disk; return it as state (pass state to the next call). |
 
 #### `tournament`: fields

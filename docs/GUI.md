@@ -40,6 +40,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
 - **Start**: three ways in (Preflop, Postflop, Range editor), Continue (recent files; × removes one), the tools,
   the version, the theta folder and Help.
 - **Preflop**: spot on the left (tournament or cash; presets; stacks by seat; SB, ante and who posts it — BB ante
+  (blind first by default, ante first one click away; the order matters only when the BB is short of blind + ante)
   or everyone, always from the stack; Chip EV / ICM / FGS / satellite; PKO, KO, mystery bounties; push/fold or a
   full tree), sticky Solve bar with progress and Stop. Middle: the line as a breadcrumb (click a step to go
   back), node info (who acts, pot, stack behind), the actions as colour-keyed buttons with frequency and EV, the
@@ -49,7 +50,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   Postflop with the pot, stack and both ranges of a line that reaches the flop heads-up.
   Since the merge (2026-12-16) the form also has what HRC's hand wizard had, in folding sections so the default form
   stays short: a name, up to 10 seats with a ⋯ per seat (duplicate, delete, move) and button moves, a chips column and
-  a stack summary, "From a hand history…", BB ante blind-first, straddles, dead small blind, moving button, FGS depth
+  a stack summary, "From a hand history…", the BB ante order (blind first since 2026-12-16, or ante first), straddles, dead small blind, moving button, FGS depth
   (auto from the Settings' rules, manual, 3-way, blinds up), satellite valued by FGS, structures (pick, load, save,
   typical curve), the PKO share, MTT stacks (typed, pasted, generated, with the server's summary and a distribution
   chart), the engine (Monte Carlo or enumerated for any tree, samples, stop at a CI, play after the flop) and the
@@ -138,7 +139,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   before leaving, FGS depth rules, library files, tracker database), Help (`#/help`: the topics and the keys),
   About (version, compat mode, server, memory) and the update line (Check for updates, Update now, Build and restart).
 - **Play** (`G`, `app/js/play.js`): Play vs theta. A new-game form (stack; ante as one click: No ante, Online
-  0.125bb each, Live 1bb BB ante, Custom; theta's thinking time 1/3/6/10 s; seed). The table: theta's seat on top
+  0.125bb each, Live 1bb BB ante posted after the blind, Custom with Both / BB ante / BB ante, ante first; theta's thinking time 1/3/6/10 s; seed). The table: theta's seat on top
   (cards face down until a showdown), the board and pot (with the starting pot and the ante setting), your seat; the
   button marker, the seat to act outlined in the accent colour; bets under each seat. Actions: Fold / Check / Call,
   size presets (preflop 2x-3x; postflop 33%, 50%, 75%, pot; Min, Pot vs a bet; All-in) and a size box in bb. While
@@ -150,7 +151,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   hand, theta's thinking times, new session, copy all histories). The session id is remembered: the page resumes it.
   Tournament mode (2026-12-15): the form's Mode switch (Cash-style session / Tournament); a structure in one click
   (HU turbo, HU hyper, Live with a BB ante, Custom), starting stack, level length in minutes or hands, whether theta's
-  thinking counts toward the clock, the levels as an editable table (add, remove, edit SB/BB/ante/who posts) and
+  thinking counts toward the clock, the levels as an editable table (add, remove, edit SB/BB/ante/who posts: none, each player, BB ante (blind first), BB ante, ante first) and
   "Paste JSON or CSV". At the table a bar above theta's seat: level n/N, blinds and ante, time or hands to the next
   level, both stacks in chips and bb, Pause/Resume (`P`); a paused match shows only Resume; the end of the match a
   banner and New match. Session adds the results by level and by effective stack.

@@ -73,6 +73,10 @@ export default async function (t) {
   // BB ante, blind first
   click('BB ante', $('.pane-l .seg[aria-label="Ante"]'));
   await sleep(200);
+  check('ante order defaults to blind first', /after the blind/.test(text('.pane-l')));
+  click('Ante first');
+  await sleep(200);
+  check('ante first', /before the blind/.test(text('.pane-l')));
   click('Blind first');
   await sleep(200);
   check('ante order', /after the blind/.test(text('.pane-l')));
@@ -132,5 +136,5 @@ export default async function (t) {
   check('FGS push/fold solve', $$('.act-btn').length > 0, text('.solve-bar .err'));
   const saved = JSON.parse(localStorage.getItem('theta.preflop.tForm'));
   check('form keeps the settings', saved.name === 'Smoke FT' && saved.movingButton && saved.bbAnteOrder === 'blind_first' && saved.fgsAuto === false, JSON.stringify({ n: saved.name, m: saved.movingButton, o: saved.bbAnteOrder, a: saved.fgsAuto }));
-  check('summary names the spot', /BB ante, blind first/.test(text('.pane-r')) || /Smoke FT/.test(text('.line')), text('.line'));
+  check('summary names the spot', /BB ante(?!, ante first)/.test(text('.pane-r')) || /Smoke FT/.test(text('.line')), text('.line'));
 }

@@ -806,7 +806,7 @@
             "ante_bb": 0.5,
             "ante_type": "bb",
             "on_top": true,
-            "text": "custom ante: 0.5bb big-blind ante (posted before the blind), on top of the stack"
+            "text": "custom ante: 0.5bb big-blind ante (posted after the blind), on top of the stack"
           }
         },
         "hand": {
@@ -821,7 +821,7 @@
           "theta_cards": null,
           "pot_bb": 2.5,
           "start_pot_bb": 2.0,
-          "ante": "custom ante: 0.5bb big-blind ante (posted before the blind), on top of the stack",
+          "ante": "custom ante: 0.5bb big-blind ante (posted after the blind), on top of the stack",
           "stacks_bb": {
             "you": 49.0,
             "theta": 49.5
@@ -868,14 +868,6 @@
           },
           "log": [
             {
-              "who": "you",
-              "street": "preflop",
-              "kind": "ante",
-              "amount_bb": 0.5,
-              "to_bb": 0.0,
-              "allin": false
-            },
-            {
               "who": "theta",
               "street": "preflop",
               "kind": "small_blind",
@@ -889,6 +881,14 @@
               "kind": "big_blind",
               "amount_bb": 1.0,
               "to_bb": 1.0,
+              "allin": false
+            },
+            {
+              "who": "you",
+              "street": "preflop",
+              "kind": "ante",
+              "amount_bb": 0.5,
+              "to_bb": 0.0,
               "allin": false
             },
             {
@@ -980,7 +980,7 @@
       },
       "text": [
         "Hand 1 (theta on the button), preflop  pot 2.5bb",
-        "Starting pot 2.0bb (custom ante: 0.5bb big-blind ante (posted before the blind), on top of the stack)",
+        "Starting pot 2.0bb (custom ante: 0.5bb big-blind ante (posted after the blind), on top of the stack)",
         "Board: -",
         "You: 6h Ks  stack 49.0bb  in 1.0bb   theta: ?? ??  stack 49.5bb  in 1.0bb",
         "Your move: x (check), b <bb> (raise to 2.0-50.0bb), a (all-in)",

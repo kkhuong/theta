@@ -825,6 +825,17 @@ mod tests {
         let s = BettingState::new(&setup);
         assert_eq!((s.dead, s.stacks[2]), (1_000, 39_000));
 
+        // A big blind with 1.5bb behind at a 1bb blind + 1bb ante (theta's default order since 2026-12-16 is
+        // blind first, the API's bb_blind_first): blind first posts a live 1bb blind and 0.5bb of dead ante; ante
+        // first posts the whole 1bb ante and 0.5bb of blind.
+        let mut short = HandSetup::new(vec![50_000, 50_000, 15_000], 10_000, 5_000, 10_000);
+        short.ante_type = AnteType::BigBlindBlindFirst;
+        let s = BettingState::new(&short);
+        assert_eq!((s.bets[2], s.dead, s.stacks[2]), (10_000, 5_000, 0));
+        short.ante_type = AnteType::BigBlindAnteFirst;
+        let s = BettingState::new(&short);
+        assert_eq!((s.bets[2], s.dead, s.stacks[2]), (5_000, 10_000, 0));
+
         let setup = HandSetup::new(vec![100_000, 100_000], 10_000, 5_000, 0);
         let rake = Rake { fraction: 0.05, cap: 3_000, kind: RakeType::NoFlopNoDrop };
         // No showdown: no rake. Showdown: 5% of 2000 chips, capped at 30.

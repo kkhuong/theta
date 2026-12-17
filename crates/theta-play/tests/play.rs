@@ -349,9 +349,15 @@ fn ante_presets_pots_and_stacks() {
     // Live: the big blind posts a 1bb ante and the 1bb blind: 2.5bb.
     let t = deal(preset("live", 100.0).structure(), 0);
     assert_eq!((t.pot(), t.dead, t.stacks), (500, 200, [19900, 19600]));
-    // Live with a big blind too short for ante + blind (1.5bb): the ante goes in first (1bb), then 0.5bb of the blind.
+    // Live with a big blind too short for blind + ante (1.5bb): blind first (the default since 2026-12-16), so the
+    // whole 1bb blind is live and 0.5bb of the ante is dead; the small blind still decides.
     let mut st = preset("live", 100.0).structure();
     st.stack = 300;
+    let t = deal(st.clone(), 0);
+    assert_eq!((t.dead, t.committed[1], t.pot()), (100, 200, 400));
+    assert!(!t.finished, "the small blind faces 0.5bb more");
+    // Ante first (bb_ante_first): the ante goes in first (1bb), then 0.5bb of the blind.
+    st.ante_type = theta_play::rules::AnteType::BbAnteFirst;
     let t = deal(st, 0);
     assert_eq!((t.dead, t.committed[1], t.pot()), (200, 100, 400));
     assert!(t.finished, "both blinds matched and the big blind all-in: run out");
@@ -788,6 +794,34 @@ fn safe_resolve_latency() {
         }
         for w in &h.wait_ms {
             println!("hand {} answer at street {}: {} ms", h.number, w.0, w.1);
+        }
+    }
+}
+
+/// The BB-ante default is blind first (Kevin 2026-12-16): the live preset, a level's "bb" and
+/// "bb_blind_first" post the big blind first; "bb_ante_first" keeps the ante first. A big blind with
+/// 1.5bb at a 1bb blind + 1bb ante posts a live blind by default and the whole ante ante-first.
+#[test]
+fn bb_ante_default_is_blind_first() {
+    use theta_play::rules::{AnteType, Kind};
+    dir();
+    let live: Settings = serde_json::from_value(json!({"ante": "live"})).unwrap();
+    assert_eq!(live.structure().ante_type, AnteType::Bb);
+    assert!(live.ante_text().contains("after the blind"), "{}", live.ante_text());
+    let preset = theta_play::tournament::preset("live").unwrap();
+    assert!(preset.levels.iter().all(|l| l.ante_type == AnteType::Bb));
+    for (kind, blind_first) in [("bb", true), ("bb_blind_first", true), ("bb_ante_first", false)] {
+        let st = tourney(json!({"starting_stack": 300, "level_hands": 5,
+            "levels": [{"sb": 100, "bb": 200, "ante": 200, "ante_type": kind}]}));
+        let mut s = Session::new(st, 3).unwrap();
+        s.deal().unwrap();
+        let t = &s.current.as_ref().unwrap().table;
+        let bb = 1 - t.button;
+        let posted = |k: Kind| t.log.iter().find(|a| a.kind == k && a.seat == bb).map(|a| a.amount);
+        if blind_first {
+            assert_eq!((posted(Kind::BigBlind), posted(Kind::Ante)), (Some(200), Some(100)), "{kind}: a live blind");
+        } else {
+            assert_eq!((posted(Kind::Ante), posted(Kind::BigBlind)), (Some(200), Some(100)), "{kind}: the whole ante");
         }
     }
 }

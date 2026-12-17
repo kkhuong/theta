@@ -19,7 +19,7 @@
 //! solves) is more than that above the reference (the memory after round min(rounds / 6, 50), when every
 //! kind of work has run and one-time loads are in; phase 4's gate: memory returns to it).
 //! Settings: THETA_THREADS=4, THETA_CACHE=off, THETA_TUNE=off; postflop spots have no ante; Play
-//! 30bb with a live ante (1bb BB ante before the blind, from the stack). Since refactor phase 4 the open
+//! 30bb with a live ante (1bb BB ante after the blind, from the stack). Since refactor phase 4 the open
 //! solves live under the resource manager's budget: `THETA_OPEN_SOLVES_MB` is set to SOAK_OPEN_SOLVES_MB
 //! (default 32) so that the run spills idle solves to disk and reads them back; the summary lists every
 //! registry of the resource manager (entries, resident bytes, dropped / expired / spilled).

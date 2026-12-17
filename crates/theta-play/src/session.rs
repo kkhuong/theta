@@ -34,7 +34,7 @@ pub struct Settings {
     #[serde(default = "d_stack")]
     pub stack_bb: f64,
     /// Ante preset: "none" (blinds only), "online" (0.125bb from each player), "live" (a 1bb
-    /// big-blind ante, posted before the blind) or "custom" (ante_bb, ante_type, ante_mode).
+    /// big-blind ante, posted after the blind) or "custom" (ante_bb, ante_type, ante_mode).
     /// Presets take their ante from the stack.
     #[serde(default = "d_ante")]
     pub ante: String,
@@ -142,7 +142,8 @@ impl Settings {
         match t {
             AnteType::None => "no ante (blinds 0.5/1bb)".into(),
             AnteType::Regular => format!("{} ante: {bb} from each player, {from}", if self.ante == "online" { "online" } else { "custom" }),
-            AnteType::Bb => format!("{} ante: {bb} big-blind ante (posted before the blind), {from}", if self.ante == "live" { "live" } else { "custom" }),
+            AnteType::Bb => format!("{} ante: {bb} big-blind ante (posted after the blind), {from}", if self.ante == "live" { "live" } else { "custom" }),
+            AnteType::BbAnteFirst => format!("custom ante: {bb} big-blind ante (posted before the blind), {from}"),
         }
     }
 
@@ -1267,6 +1268,7 @@ pub fn level_text(s: &Structure) -> String {
         _ if s.ante == 0 => String::new(),
         AnteType::Regular => format!(", ante {} each", s.ante),
         AnteType::Bb => format!(", BB ante {}", s.ante),
+        AnteType::BbAnteFirst => format!(", BB ante {} (ante first)", s.ante),
     };
     format!("blinds {}/{}{ante}", s.small_blind, s.big_blind)
 }

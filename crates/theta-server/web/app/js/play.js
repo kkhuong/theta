@@ -57,10 +57,10 @@ export function playPage() {
     let time = s.time_ms;
     const custom = h('div', { class: 'play-form', hidden: anteSel !== 'custom' },
       field('Ante (bb)', anteBb),
-      field('Who posts it', segmented([['regular', 'Both'], ['bb', 'BB ante']], anteType, (v) => { anteType = v; }, { label: 'Ante type', small: true })),
+      field('Who posts it', segmented([['regular', 'Both'], ['bb', 'BB ante'], ['bb_ante_first', 'BB ante, ante first']], anteType, (v) => { anteType = v; }, { label: 'Ante type', small: true })),
       field('Ante', segmented([['from_stack', 'From the stack'], ['on_top', 'On top']], anteMode, (v) => { anteMode = v; }, { label: 'Ante mode', small: true })));
     const anteHint = h('small', { class: 'fld-h' });
-    const HINTS = { none: 'Blinds 0.5 / 1 bb; pot 1.5 bb', online: '0.125 bb from each player; pot 1.75 bb', live: '1 bb big-blind ante, posted before the blind; pot 2.5 bb', custom: 'Your own ante' };
+    const HINTS = { none: 'Blinds 0.5 / 1 bb; pot 1.5 bb', online: '0.125 bb from each player; pot 1.75 bb', live: '1 bb big-blind ante, posted after the blind; pot 2.5 bb', custom: 'Your own ante' };
     const setAnte = (v) => { anteSel = v; custom.hidden = v !== 'custom'; anteHint.textContent = HINTS[v]; };
     const antePick = segmented([['none', 'No ante'], ['online', 'Online'], ['live', 'Live (BB ante)'], ['custom', 'Custom']], anteSel, setAnte, { label: 'Ante', small: true });
     setAnte(anteSel);
@@ -96,7 +96,7 @@ export function playPage() {
         h('tbody', null, levels.map((l, i) => h('tr', null,
           h('td', { class: 'num' }, String(i + 1)), h('td', null, cell(i, 'sb')), h('td', null, cell(i, 'bb')), h('td', null, cell(i, 'ante')),
           h('td', null, (() => {
-            const sel = h('select', { 'aria-label': `Level ${i + 1} ante type` }, ['none', 'regular', 'bb'].map((v) => h('option', { value: v, selected: l.ante_type === v }, v === 'none' ? 'none' : v === 'bb' ? 'BB ante' : 'each player')));
+            const sel = h('select', { 'aria-label': `Level ${i + 1} ante type` }, ['none', 'regular', 'bb', 'bb_ante_first'].map((v) => h('option', { value: v, selected: l.ante_type === v || (v === 'bb' && l.ante_type === 'bb_blind_first') }, { none: 'none', bb: 'BB ante', bb_ante_first: 'BB ante, ante first' }[v] || 'each player')));
             sel.addEventListener('change', () => { levels[i].ante_type = sel.value; });
             return sel;
           })()),
@@ -121,7 +121,7 @@ export function playPage() {
           if (!Array.isArray(v) && v.level_hands) { hands.value = v.level_hands; }
         } else {
           levels = text.split(/\r?\n/).map((x) => x.split(/[,;\t]/).map((y) => y.trim())).filter((f) => f.length >= 2 && Number.isFinite(Number(f[0])) && f[0] !== '')
-            .map((f) => ({ sb: Number(f[0]), bb: Number(f[1]), ante: Number(f[2] || 0), ante_type: f[3] ? (f[3].toLowerCase().startsWith('bb') ? 'bb' : f[3].toLowerCase() === 'none' ? 'none' : 'regular') : (Number(f[2] || 0) > 0 ? 'regular' : 'none') }));
+            .map((f) => ({ sb: Number(f[0]), bb: Number(f[1]), ante: Number(f[2] || 0), ante_type: f[3] ? (/^bb[-_]ante[-_]first$/i.test(f[3]) ? 'bb_ante_first' : f[3].toLowerCase().startsWith('bb') ? 'bb' : f[3].toLowerCase() === 'none' ? 'none' : 'regular') : (Number(f[2] || 0) > 0 ? 'regular' : 'none') }));
           if (!levels.length) throw new Error('no level lines (sb,bb[,ante[,ante_type]])');
         }
         presetPick.querySelector('[data-value="custom"]')?.click();

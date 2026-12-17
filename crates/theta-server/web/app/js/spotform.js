@@ -63,7 +63,7 @@ export async function formFromArgs(kind, a, name = '') {
   f.sb = Math.round(((a.small_blind || 0) / bb) * 1000) / 1000;
   f.ante = Math.round(((a.ante || 0) / bb) * 1000) / 1000;
   f.anteMode = !(a.ante > 0) ? 'none' : a.ante_type === 'regular' || !a.ante_type ? 'all' : 'bb';
-  f.bbAnteOrder = a.ante_type === 'bb_blind_first' ? 'blind_first' : 'ante_first';
+  f.bbAnteOrder = a.ante_type === 'bb_ante_first' ? 'ante_first' : 'blind_first';
   f.straddle = a.straddle || 'off';
   f.skipSb = !!a.skip_sb;
   f.movingButton = !!a.moving_button;
@@ -90,7 +90,11 @@ export async function formFromArgs(kind, a, name = '') {
 
 export function createSpotForm({ onChange = () => {} } = {}) {
   let kind = store.get('preflop.kind', 'tournament');
-  let tForm = { ...defaultForm(), ...store.get('preflop.tForm', {}) };
+  // BB ante order (2026-12-16): blind first became the default. A form stored before then holds the old default
+  // 'ante_first' whether or not it was picked, so it is reset once to blind first.
+  const storedT = store.get('preflop.tForm', {});
+  if (!store.get('preflop.bbBlindFirst', false)) { delete storedT.bbAnteOrder; store.set('preflop.bbBlindFirst', true); }
+  let tForm = { ...defaultForm(), ...storedT };
   let cForm = { ...defaultCashForm(), ...store.get('preflop.cForm', {}) };
   tForm.bet = { ...defaultBet(), ...(tForm.bet || {}) };
   cForm.bet = { ...defaultBet(), ...(cForm.bet || {}) };
@@ -243,7 +247,7 @@ export function createSpotForm({ onChange = () => {} } = {}) {
       form.sb = Math.round(((a.small_blind || 0) / bb) * 1000) / 1000;
       form.ante = Math.round(((a.ante || 0) / bb) * 1000) / 1000;
       form.anteMode = !(a.ante > 0) ? 'none' : a.ante_type === 'regular' || !a.ante_type ? 'all' : 'bb';
-      if (a.ante_type === 'bb_blind_first') form.bbAnteOrder = 'blind_first';
+      if (a.ante_type === 'bb_blind_first' || a.ante_type === 'bb_ante_first') form.bbAnteOrder = a.ante_type === 'bb_ante_first' ? 'ante_first' : 'blind_first';
       form.straddle = a.straddle || 'off';
       form.skipSb = !!a.skip_sb;
       form.movingButton = !!a.moving_button;
@@ -419,8 +423,8 @@ export function createSpotForm({ onChange = () => {} } = {}) {
         h('div', { class: 'grid2' }, field('Small blind (bb)', num(f.sb, { min: 0, step: 0.1, label: 'Small blind', onInput: (v) => { f.sb = v; saveForms(); } })),
           field('Ante (bb)', num(f.ante, { min: 0, step: 0.05, label: 'Ante', onInput: (v) => { f.ante = v; saveForms(); } }))),
         between(h('span', { class: 'fld-l' }, 'Who posts the ante'), anteSeg),
-        f.anteMode === 'bb' ? between(h('span', { class: 'fld-l' }, 'The big blind posts'), segmented([['ante_first', 'Ante first'], ['blind_first', 'Blind first']], f.bbAnteOrder || 'ante_first', (v) => { f.bbAnteOrder = v; saveForms(); drawForm(); }, { small: true, label: 'Big blind ante order' })) : null,
-        h('p', { class: 'small faint' }, f.anteMode === 'bb' ? `Big blind ante: the BB posts ${fmt.num(f.ante, 2)} bb for the table, from their stack, ${f.bbAnteOrder === 'blind_first' ? 'after' : 'before'} the blind.` : f.anteMode === 'all' ? `Every player posts ${fmt.num(f.ante, 2)} bb, from their stack.` : 'No ante.'),
+        f.anteMode === 'bb' ? between(h('span', { class: 'fld-l' }, 'The big blind posts'), segmented([['blind_first', 'Blind first'], ['ante_first', 'Ante first']], f.bbAnteOrder || 'blind_first', (v) => { f.bbAnteOrder = v; saveForms(); drawForm(); }, { small: true, label: 'Big blind ante order' })) : null,
+        h('p', { class: 'small faint' }, f.anteMode === 'bb' ? `Big blind ante: the BB posts ${fmt.num(f.ante, 2)} bb for the table, from their stack, ${f.bbAnteOrder === 'ante_first' ? 'before' : 'after'} the blind. The order matters only when the BB is short of blind + ante.` : f.anteMode === 'all' ? `Every player posts ${fmt.num(f.ante, 2)} bb, from their stack.` : 'No ante.'),
         more('More table settings', [f.straddle !== 'off' && f.straddle ? `${f.straddle} straddle` : '', f.skipSb ? 'dead SB' : '', f.movingButton ? 'moving button' : '', Number(f.chipBB) > 0 ? 'chips' : ''].filter(Boolean).join(', '), false,
           h('div', { class: 'grid2' },
             field('Straddle', select([['off', 'None'], ['single', 'Single (2 bb)'], ['double', 'Double (2 and 4 bb)'], ['button', 'Button (2 bb)']], f.straddle || 'off', (v) => { f.straddle = v; saveForms(); }, { label: 'Straddle' })),
@@ -520,7 +524,7 @@ export function createSpotForm({ onChange = () => {} } = {}) {
     const a = spot.args;
     const bb = a.big_blind;
     const stacks = a.stacks.map((s) => fmt.num(s / bb, 1)).join(' / ');
-    const ante = a.ante ? `, ante ${fmt.num(a.ante / bb, 2)} bb (${a.ante_type === 'bb_ante_first' ? 'BB ante' : a.ante_type === 'bb_blind_first' ? 'BB ante, blind first' : 'everyone'})` : '';
+    const ante = a.ante ? `, ante ${fmt.num(a.ante / bb, 2)} bb (${a.ante_type === 'bb_blind_first' ? 'BB ante' : a.ante_type === 'bb_ante_first' ? 'BB ante, ante first' : 'everyone'})` : '';
     const model = { chip_ev: 'Chip EV', icm: 'ICM', mtt_icm: 'MTT ICM', fgs: 'FGS', satellite: 'Satellite' }[a.equity?.model] || a.equity?.model;
     const tree = !a.tree || a.tree.type === 'push_fold' ? 'push/fold' : a.tree.type === 'script' ? 'scripted tree' : 'full tree';
     const extras = [a.straddle && a.straddle !== 'off' ? `${a.straddle} straddle` : '', a.skip_sb ? 'dead SB' : ''].filter(Boolean).join(', ');
