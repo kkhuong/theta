@@ -49,3 +49,12 @@ lose), IP `QQ`. Every combo faces the same 6 QQ, so OOP's EQ is the weighted sha
 and EV 5 (half the pot of 10); IP 5 and 0.5. The old code gave OOP 3 / 4.5: EQ 2/3, EV 6.667 (the test fails on
 the old code with exactly that). The second test (`old_fields_equal_values_at_every_node`) checks the fields equal
 `values` and the EVs add up to the pot at five nodes of the spot above.
+
+## Goldens re-recorded (Kevin approved the fix)
+
+Only the reported `players.*.ev` / `players.*.equity` and what is read from them changed: `golden_api` (`postflop_solve_node`,
+`postflop_locks`, `postflop_report`, `postflop_save_load`, `postflop_turn_cards`, `postflop_exploit_trust_why`,
+`models_postflop`: the node fields, the node text line, the lock before / after EV, and the turn-card and report rows that
+average them), `golden_formats` (`cfr.read.load` / `cfr.read.nodes`, `files/model_v2.json`) and `golden_cli`
+(`postflop_solve_json`). No strategy, exploitability, action EV, `values`, `class_values`, `hand_*` or `eqr_pot` value
+changed. The old fields' position in the JSON object is kept.

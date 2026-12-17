@@ -1649,7 +1649,7 @@ fn player_view(spot: &mut Spot, who: usize, path: &str, at: Option<(f64, f64)>, 
     let eq_rows = spot.equity(who, path);
     let all: Vec<usize> = (0..NUM_COMBOS).collect();
     let combos: f64 = range.iter().sum();
-    let mut v = json!({"combos": combos});
+    let mut v = json!({"combos": combos, "ev": null, "equity": null}); // filled below (key order kept)
     v["range"] = json!(range);
     v["hand_ev"] = json!(row(&ev_rows, 0));
     v["hand_equity"] = json!(row(&eq_rows, 0));
