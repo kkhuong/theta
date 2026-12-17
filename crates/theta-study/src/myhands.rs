@@ -13,6 +13,10 @@
 //!   decision is graded with Play's grading (`theta_preflop::grade`: the EV of the best action minus
 //!   that of the action taken for the hero's exact combo; an action theta plays at least 10% of the
 //!   time is part of its mix and counts 0). The walk stops where the line leaves the tree.
+//! - Tournament hands under ICM (`postflop_icm`, with `payouts`; after GTOpen issue #216): the flop
+//!   is solved with the payouts and the hand's stacks (`postflop_solve`'s `equity` and `table`),
+//!   so the EVs and losses are prize money; `loss_bb` is the loss in big blinds at the pot's prize
+//!   value per chip (`pot_value / pot`), and `loss` / `ev_loss` the prize amounts.
 //!
 //! The result: every graded decision, the mistakes worst first with their bb cost, leaks grouped
 //! by street, spot and hand class, the hero's stats beside the solve's on the same decisions
@@ -47,6 +51,8 @@ struct Args {
     ranges: Option<Map<String, Value>>,
     #[serde(default)]
     threads: Option<u64>,
+    #[serde(default)]
+    postflop_icm: Option<bool>,
 }
 
 pub fn schema() -> Value {
@@ -63,6 +69,7 @@ pub fn schema() -> Value {
             "max_iterations": {"type": "integer", "default": 200, "description": "Postflop solves: iterations at most (the time budget)."},
             "ranges": {"type": "object", "description": "Assumed flop ranges, top shares of hands (0..1) by role: open_early, open_middle, open_late, open_sb, call_open, defend_bb, three_bet, call_three_bet, four_bet, limp; or a range text for any of them. Defaults: 0.15, 0.22, 0.42, 0.40, 0.14, 0.40, 0.08, 0.14, 0.03, 0.35."},
             "threads": {"type": "integer"},
+            "postflop_icm": {"type": "boolean", "default": false, "description": "Tournament hands: grade the postflop decisions under ICM too (needs payouts). Each flop is solved with the payouts and the hand's stacks (the two players' chips behind, everyone else's stack at the table), so a mistake costs prize money: loss in prize units, and loss_bb its big-blind equivalent at what the pot's chips are worth in prizes (pot_value / pot). Default: postflop in chip EV."},
         }
     })
 }
@@ -73,6 +80,15 @@ const ROLES: [(&str, f64); 10] = [
     ("open_early", 0.15), ("open_middle", 0.22), ("open_late", 0.42), ("open_sb", 0.40), ("call_open", 0.14),
     ("defend_bb", 0.40), ("three_bet", 0.08), ("call_three_bet", 0.14), ("four_bet", 0.03), ("limp", 0.35),
 ];
+
+/// Prize units to 6 decimals (payouts may be shares of 1).
+fn r6(x: f64) -> Value {
+    if x.is_finite() {
+        json!((x * 1e6).round() / 1e6)
+    } else {
+        Value::Null
+    }
+}
 
 fn r3(x: f64) -> Value {
     if x.is_finite() {
@@ -211,6 +227,9 @@ pub fn run(args: &Value) -> Result<Output, String> {
     }
     // Preflop push/fold decisions (review_hands), chip EV unless payouts.
     let icm = a.payouts.as_ref().is_some_and(|p| p.len() > 1);
+    if a.postflop_icm == Some(true) && !icm {
+        return Err("postflop_icm needs payouts (at least two prizes)".into());
+    }
     let review = crate::host::call(
         "review_hands",
         &json!({"text": text, "payouts": a.payouts.clone().unwrap_or(vec![1.0]), "max_effective_bb": a.max_push_bb.unwrap_or(15.0), "strict": false, "normalize": false}),
@@ -432,6 +451,22 @@ fn postflop_review(
         "bets": {"flop": {"bet": "50", "raise": "a"}, "turn": {"bet": "70", "raise": "a"}, "river": {"bet": "70", "raise": "a"}},
         "cap": 2, "accuracy": a.accuracy.unwrap_or(1.5), "max_iterations": a.max_iterations.unwrap_or(200),
     });
+    // Under ICM (`postflop_icm`): the payouts and the table as the flop starts: the two players'
+    // chips behind, everyone else's stack less what they put in (antes, blinds).
+    let icm = a.postflop_icm == Some(true);
+    if icm {
+        let others: Vec<f64> = (0..n)
+            .filter(|&i| i != oop && i != ip)
+            .map(|i| (h["players"][i]["stack"].as_f64().unwrap_or(0.0) - ante.min(h["players"][i]["stack"].as_f64().unwrap_or(0.0)) - pf.invested[i]).max(0.0))
+            .filter(|&s| s > 0.0)
+            .collect();
+        spot["equity"] = json!({"model": "icm", "payouts": a.payouts.clone().unwrap_or_default()});
+        // Its own handle names (closed below), so these solves leave the postflop handle numbers
+        // (`pf1`, `pf2`, ...) of other calls as they were.
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        spot["handle"] = json!(format!("my-hands-icm-{}", NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
+        spot["table"] = json!({"stacks": [behind(oop), behind(ip)], "other_stacks": others});
+    }
     if let Some(t) = a.threads {
         spot["threads"] = json!(t);
     }
@@ -446,6 +481,12 @@ fn postflop_review(
         other => other?,
     };
     let handle = solved.json["handle"].as_str().ok_or("no handle")?.to_string();
+    // The spot to open in Postflop, without the handle of this private solve.
+    if let Some(o) = spot.as_object_mut() {
+        o.remove("handle");
+    }
+    // Prize units per chip of this pot (1: chip EV, the EVs are chips).
+    let rate = if icm { solved.json["pot_value"].as_f64().filter(|v| *v > 0.0).ok_or("the ICM solve gave no pot value")? / pot } else { 1.0 };
     let close = || {
         let _ = crate::host::call("postflop_close", &json!({"handle": handle}));
     };
@@ -506,7 +547,7 @@ fn postflop_review(
                     let evs: Vec<f64> = x["action_ev"].as_array().map(|v| v.iter().map(|e| e.as_f64().unwrap_or(f64::NAN)).collect()).unwrap_or_default();
                     let freqs: Vec<f64> = x["strategy"].as_array().map(|v| v.iter().map(|e| e.as_f64().unwrap_or(0.0)).collect()).unwrap_or_default();
                     if evs.len() == actions.len() {
-                        let g = grade(&evs, &freqs, i, 0.5 * bb);
+                        let g = grade(&evs, &freqs, i, 0.5 * bb * rate);
                         let to_call = node["to_call"].as_f64().unwrap_or(0.0);
                         let spot_name = match (to_call > 0.0, street) {
                             (false, 1) if Some(hero) == aggressor && first_flop_action_for(&line_words, hero == oop) => "c-bet or check",
@@ -535,14 +576,22 @@ fn postflop_review(
                             s.1 += 1.0;
                         }
                         let label = |j: usize| actions[j]["label"].as_str().unwrap_or("").to_string();
-                        out.push(json!({
+                        let mut d = json!({
                             "street": STREETS[(street - 1).min(2)], "spot": spot_name, "position": hero_pos,
                             "line": line_words.join(" "), "action": label(i), "best": label(g.best),
                             "verdict": g.verdict, "frequency": r3(freqs.get(i).copied().unwrap_or(0.0)),
-                            "ev_loss_bb": r3(g.ev_loss / bb), "loss_bb": r3(g.counted_loss / bb), "units": "bb",
-                            "mix": actions.iter().enumerate().map(|(j, x)| json!({"label": x["label"], "frequency": r3(freqs.get(j).copied().unwrap_or(0.0)), "ev": r3(evs[j])})).collect::<Vec<_>>(),
+                            "ev_loss_bb": r3(g.ev_loss / rate / bb), "loss_bb": r3(g.counted_loss / rate / bb), "units": "bb",
+                            "mix": actions.iter().enumerate().map(|(j, x)| json!({"label": x["label"], "frequency": r3(freqs.get(j).copied().unwrap_or(0.0)), "ev": if icm { r6(evs[j]) } else { r3(evs[j]) }})).collect::<Vec<_>>(),
                             "open": {"spot": spot, "line": path},
-                        }));
+                        });
+                        if icm {
+                            // Prize money, and loss_bb as its big blinds at this pot's prize value per chip.
+                            d["units"] = json!("prizes");
+                            d["loss"] = r6(g.counted_loss);
+                            d["ev_loss"] = r6(g.ev_loss);
+                            d["prizes_per_bb"] = r6(rate * bb);
+                        }
+                        out.push(d);
                     }
                 }
             } else if street == 1 && Some(p) == aggressor && actions[i]["to"].is_number() && first_flop_action_for(&line_words, p == oop) {

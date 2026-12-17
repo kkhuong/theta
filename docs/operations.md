@@ -1937,6 +1937,7 @@ Review the hero's decisions in hand histories against theta's solves (My Hands):
 | `max_iterations` | integer |  | `200` | Postflop solves: iterations at most (the time budget). |
 | `ranges` | object |  |  | Assumed flop ranges, top shares of hands (0..1) by role: open_early, open_middle, open_late, open_sb, call_open, defend_bb, three_bet, call_three_bet, four_bet, limp; or a range text for any of them. Defaults: 0.15, 0.22, 0.42, 0.40, 0.14, 0.40, 0.08, 0.14, 0.03, 0.35. |
 | `threads` | integer |  |  |  |
+| `postflop_icm` | boolean |  | `false` | Tournament hands: grade the postflop decisions under ICM too (needs payouts). Each flop is solved with the payouts and the hand's stacks (the two players' chips behind, everyone else's stack at the table), so a mistake costs prize money: loss in prize units, and loss_bb its big-blind equivalent at what the pot's chips are worth in prizes (pot_value / pot). Default: postflop in chip EV. |
 
 
 ## postflop_best_size

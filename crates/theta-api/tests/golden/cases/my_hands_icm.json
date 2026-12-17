@@ -1,0 +1,28 @@
+{
+ "about": "my_hands: tournament hands with postflop_icm (the flop solved under ICM 50/30/20 with the hand's stacks; losses in prize units and bb); refused without payouts",
+ "steps": [
+  {
+   "op": "my_hands",
+   "args": {
+    "path": "{DATA}/my_hands.txt",
+    "payouts": [
+     50,
+     30,
+     20
+    ],
+    "postflop_icm": true,
+    "max_iterations": 15,
+    "accuracy": 10,
+    "max_postflop": 1
+   }
+  },
+  {
+   "op": "my_hands",
+   "args": {
+    "path": "{DATA}/my_hands.txt",
+    "postflop_icm": true
+   },
+   "error": true
+  }
+ ]
+}
