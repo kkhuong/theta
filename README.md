@@ -150,6 +150,14 @@ Not scheduled yet:
        (model checking of `unsafe` blocks) and clippy's unsafe lints (`undocumented_unsafe_blocks`,
        `multiple_unsafe_ops_per_block`) evaluated; a `checked-kernels` build switch. Applied to every existing
        `unsafe` module.
+       **Unsafe gate (Kevin, 2026-12-17):** every `unsafe` site is listed in `safety/unsafe_sites.toml` with its
+       `SAFETY:` notes, safe variant (`checked-kernels`), random-input differential test, Kani proof or Miri test,
+       and AddressSanitizer coverage (memory-mapped files: validation at load); an impossible check needs a written
+       reason. A static check on every commit / push, the heavy checks in `integrate.sh` when a merge touches an
+       unsafe module, AI review of changed `SAFETY:` claims. New or changed unsafe code must pass at once.
+       **Burn-down list — must reach 0, do not forget:** the ~85 older unsafe blocks (arena, simd, gpu, gpu_rt,
+       mapped) that predate the gate sit in `safety/burndown.txt`; the gate allows them but the list may only
+       shrink. Bringing it to 0 (and deleting the file) is part of this step, before the micro-optimisation pass.
     2. **Micro-optimisation of the engines, profile-driven,** each change A/B-measured and behind the safety layer:
        the range-table layout below; the 3-way showdown kernels (256-entry tables / index masks, then explicit SIMD as
        an experiment); unchecked reads only where the A/B shows ~2 %+; then the rest of the hot paths by profile.
