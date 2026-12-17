@@ -10,8 +10,8 @@
 #                 parsing, range, evaluator, suit isomorphism, card removal / bunching, ICM, bounties,
 #                 runtime)
 #   3 api-solver  solver state or algorithm modules inside theta-api
-#   4 unsafe      `unsafe` outside the allowed modules
-#   5 size        source files over 3,000 lines
+#   4 unsafe      `unsafe` outside the allowed modules (ALLOWED below; docs/ARCHITECTURE.md, "Guardrails")
+#   5 size        source files over 3,000 lines, except the documented exceptions (SIZE_EXCEPTIONS below)
 # Report mode (default) exits 0. --strict exits 1 when there is any violation (phase 6 turns it
 # on in the test run). --out FILE also writes the report to FILE.
 # Plain bash 3.2 / grep / awk / sed (macOS and Linux); no cargo.
@@ -236,8 +236,16 @@ say "  count: $N_API"
 say ""
 
 # ---------------------------------------------------------------------------------------------
-say "== 4 unsafe: outside theta-postflop's arena / SIMD / GPU modules and theta-preflop native/mapped.rs =="
-ALLOWED='^crates/theta-postflop/src/(arena|simd|avx_[a-z_]*|gpu|gpu_rt)\.rs$|^crates/theta-preflop/src/native/mapped\.rs$'
+say "== 4 unsafe: outside the allowed modules (docs/ARCHITECTURE.md, Guardrails) =="
+# The only files that may hold `unsafe` (refactor phase 6), each block with a `// SAFETY:` note and the module with
+# tests (under Miri where Miri can run them; docs/agents.md section 9):
+#   theta-postflop  arena.rs, simd.rs, avx_*.rs, gpu.rs, gpu_rt.rs   the solver's memory, SIMD kernels, GPU
+#   theta-preflop   native/mapped.rs                                  the preflop tables' file mapping
+#   theta-runtime   os.rs                                             OS calls: memory, CPU time, stop signals
+#   theta-runtime   scoped.rs                                         a borrowed callback lent to deeper calls
+#   theta-pio       os.rs                                             the UPI session's OS calls (memory, cycles, strerror)
+#   theta-script    snapshot.rs                                       a position that owns its hand setup (self-reference)
+ALLOWED='^crates/theta-postflop/src/(arena|simd|avx_[a-z_]*|gpu|gpu_rt)\.rs$|^crates/theta-preflop/src/native/mapped\.rs$|^crates/theta-runtime/src/(os|scoped)\.rs$|^crates/theta-pio/src/os\.rs$|^crates/theta-script/src/snapshot\.rs$'
 : > "$TMPL"
 while read -r f; do
   c=$(grep -vE '^\s*//' "$f" | grep -cE '\bunsafe\s*(\{|fn\b|impl\b|extern\b|trait\b|$)|unsafe\(')
@@ -256,10 +264,21 @@ say ""
 
 # ---------------------------------------------------------------------------------------------
 say "== 5 size: source files over 3,000 lines (split where natural, phase 6) =="
+# Documented exceptions: file@reason. Each is listed in the report but not counted.
+SIZE_EXCEPTIONS='crates/theta-pio/src/session.rs@the Pio command layer (UPI), compatibility code that changes rarely: stays one file (Kevin 2026-12-16, docs/REFACTOR_2026-12.md "Phase 6 additions")'
 : > "$TMPL"
-find crates/*/src -name '*.rs' -not -path '*/target*' | xargs wc -l | awk '$2 != "total" && $1 > 3000 {print "  [ ] " $2 ": " $1 " lines"}' | sort -t: -k2 -rn >> "$TMPL"
+find crates/*/src -name '*.rs' -not -path '*/target*' | xargs wc -l | awk '$2 != "total" && $1 > 3000 {print $2 " " $1}' | sort -k2 -rn |
+  while read -r f n; do
+    why=$(printf '%s\n' "$SIZE_EXCEPTIONS" | awk -F'@' -v f="$f" '$1 == f {print $2}')
+    if [ -n "$why" ]; then
+      echo "  (exception) $f: $n lines; $why" >> "$TMPL.exc"
+    else
+      echo "  [ ] $f: $n lines" >> "$TMPL"
+    fi
+  done
 N_SIZE=$(wc -l < "$TMPL" | tr -d ' ')
 cat "$TMPL" >> "$REPORT"
+[ -f "$TMPL.exc" ] && cat "$TMPL.exc" >> "$REPORT"
 web=$(find crates/*/web crates/*/src -type f \( -name '*.js' -o -name '*.html' -o -name '*.css' \) -not -path '*/target*' -not -path '*/node_modules/*' 2>/dev/null | xargs wc -l 2>/dev/null | awk '$2 != "total" && $1 > 3000 {print "  [ ] " $2 ": " $1 " lines"}')
 if [ -n "$web" ]; then
   printf '%s\n' "$web" >> "$REPORT"
@@ -272,7 +291,7 @@ say ""
 
 TOTAL=$((N_DEPS + N_DUP + N_API + N_UNSAFE + N_SIZE))
 say "arch violations: $TOTAL (deps $N_DEPS, dup $N_DUP, api-solver $N_API, unsafe $N_UNSAFE, size $N_SIZE)"
-rm -f "$TMPL.files" "$TMPL.api" "$TMPL.ok"
+rm -f "$TMPL.files" "$TMPL.api" "$TMPL.ok" "$TMPL.exc"
 
 cat "$REPORT"
 [ -n "$OUT" ] && { mkdir -p "$(dirname "$OUT")"; cp "$REPORT" "$OUT"; }
