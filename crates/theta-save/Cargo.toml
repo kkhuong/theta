@@ -3,12 +3,11 @@ name = "theta-save"
 license = "AGPL-3.0-or-later"
 version = "0.1.0"
 edition = "2021"
+description = "theta's save of a Monte Carlo hand: the save model and theta's own .theta format. HRC's files are theta-hrc's, which builds on this crate"
 
 [dependencies]
 theta-preflop = { path = "../theta-preflop" }
 serde_json = { version = "1", features = ["preserve_order"] }
-# HRC stores the entries uncompressed; deflate is for files somebody re-packed.
-zip = { version = "9", default-features = false, features = ["deflate"] }
 # theta's own format (src/native.rs): zstd chunks, compressed and read side by side.
 zstd = "0.12"
 rayon = "1"

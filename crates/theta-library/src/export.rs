@@ -510,9 +510,9 @@ pub fn csv(r: &RangeEv, unit: &Unit) -> String {
     s
 }
 
-/// HRC's HTML template, from the data directory (see [`crate::data_file`]).
+/// HRC's HTML template, from the data directory (see [`theta_hrc::data::data_file`]).
 pub fn template() -> Result<String, String> {
-    crate::data_file(TEMPLATE_FILE)
+    theta_hrc::data::data_file(TEMPLATE_FILE)
 }
 
 #[cfg(test)]

@@ -1,5 +1,6 @@
 //! The `nash` operation: request parsing, solving and presentation.
 
+use theta_hrc::HrcSave;
 use crate::Output;
 use theta_preflop::betting::{format_path, AnteType, HandSetup, Rake, RakeType, Straddle};
 use theta_preflop::hands::{class_weight, NUM_CLASSES};
@@ -278,7 +279,7 @@ fn abstraction_for(arg: &AbstractionArg) -> Result<(Box<dyn theta_preflop::mc::B
 pub(crate) fn abstraction_of(settings: &Value) -> Result<(Box<dyn theta_preflop::mc::Buckets>, Option<AbstractionSet>), String> {
     use theta_preflop::abstraction::Registry;
     if settings.get("subtree").is_some_and(|s| !s.is_null()) {
-        let config = theta_save::settings::abstraction_config(settings)?.ok_or("the file does not name its abstractions")?;
+        let config = theta_hrc::settings::abstraction_config(settings)?.ok_or("the file does not name its abstractions")?;
         let set = theta_preflop::abstraction::build(&config, Registry::global())?;
         return Ok((Box::new(set.clone()), Some(set)));
     }
@@ -2359,7 +2360,7 @@ fn run_monte_carlo(
     // Without betting after the flop no abstraction is consulted.
     let (abstraction, configuration): (Box<dyn theta_preflop::mc::Buckets>, Option<Value>) =
         if *postflop == PostflopRules::Off { (Box::new(ClassBuckets), None) } else { abstraction_for(&a.abstraction)? };
-    let (handdata, eqmodel) = theta_save::settings::hand_settings(&setup, &model);
+    let (handdata, eqmodel) = theta_hrc::settings::hand_settings(&setup, &model);
     // The settings of HRC's betting setup pages where they can describe the tree; "scripted" otherwise.
     let mut settings = json!({
         "handdata": handdata,
@@ -2460,7 +2461,7 @@ fn run_subtree_given(
     script: Option<&theta_script::ScriptRules>,
 ) -> Result<Output, String> {
     use theta_preflop::mc::McSolver;
-    use theta_save::settings;
+    use theta_hrc::settings;
     let n = setup.players();
     let street = board.streets.len() - 1;
     let (handdata, eqmodel) = settings::hand_settings(&setup, &model);
@@ -3283,7 +3284,7 @@ pub(crate) fn prepare(a: NashArgs) -> Result<Prepared, String> {
     let iterations = a.iterations.unwrap_or(300);
     // What HRC keeps as the settings of such a hand (`HandSetupWizard.m1222_a`).
     let json_settings = {
-        let (handdata, eqmodel) = theta_save::settings::hand_settings(&setup, &model);
+        let (handdata, eqmodel) = theta_hrc::settings::hand_settings(&setup, &model);
         let mode = if rules == TreeRules::PushFold { "basic" } else { "scripted" };
         json!({
             "handdata": handdata,

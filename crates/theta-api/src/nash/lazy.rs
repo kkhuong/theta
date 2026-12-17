@@ -13,7 +13,7 @@
 use super::detail::{stored_node, Shown};
 use theta_library::export::RangeTree;
 use super::*;
-use theta_save::viewer::Viewer;
+use theta_hrc::viewer::Viewer;
 use theta_save::{Body, Save, SavedNode};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -180,7 +180,7 @@ pub(super) fn view(mut file: Lazy, a: &McOptions) -> Result<Output, String> {
     }
     let (save, new_id) = small_save(&file);
 
-    let (setup, model) = theta_save::settings::hand_of(&save.settings)?;
+    let (setup, model) = theta_hrc::settings::hand_of(&save.settings)?;
     let n = setup.players();
     let seats = seat_names(n, setup.skip_sb);
     let (mut start, mut ev) = (save.equities("eqpre"), save.equities("eqpost"));

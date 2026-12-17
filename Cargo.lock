@@ -966,6 +966,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "theta-history",
+ "theta-hrc",
  "theta-library",
  "theta-pio",
  "theta-play",
@@ -1029,11 +1030,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "theta-hrc"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "theta-preflop",
+ "theta-save",
+ "zip",
+]
+
+[[package]]
 name = "theta-library"
 version = "0.1.0"
 dependencies = [
  "serde_json",
  "theta-history",
+ "theta-hrc",
  "theta-preflop",
 ]
 
@@ -1118,7 +1130,6 @@ dependencies = [
  "rayon",
  "serde_json",
  "theta-preflop",
- "zip",
  "zstd",
 ]
 

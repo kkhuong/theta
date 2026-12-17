@@ -1,27 +1,112 @@
-//! HRC's `.hrcz` files ("complete save"): a hand solved with the Monte
-//! Carlo engine — its settings, its tree and everything every node has
-//! learned — so that it can be looked at again or solved further.
+//! theta's save of a hand solved with the Monte Carlo engine: the save model ([`Save`]: the hand's
+//! settings, the state, the tree and what every node has learned), moving a solver into it
+//! ([`Save::of_solver`]) and theta's own file format for it ([`native`], `.theta`: zstd-compressed
+//! chunks with an index).
 //!
-//! [`format`] is the container, [`settings`] the description of the hand
-//! inside it, and this module moves a solver in and out of a [`Save`].
-//! [`native`] is theta's own format for the same content (`.theta`: zstd-compressed chunks
-//! with an index); reading tells the two apart by their first bytes, writing goes by the
-//! file's extension.
+//! The model is the content of HRC's `.hrcz` too (`settings` and `state` are HRC's `settings.json` and
+//! `state.json`, node data is HRC's store layout), so the two formats convert without loss. Everything
+//! that reads or writes HRC's files or HRC's settings is the compatibility crate theta-hrc (refactor
+//! phase 3), which builds on this one; this crate does not depend on it.
 
-pub mod edit;
-pub mod format;
 pub mod native;
-pub mod settings;
-pub mod viewer;
 
-pub use format::{Body, DecisionData, EndData, Save, SavedNode};
-
-use theta_preflop::mc::{buckets_of, Buckets, McSolver, NodeKind, Rng, Sampling, TreeNode};
+use theta_preflop::betting::{Action, ActionKind};
+use theta_preflop::mc::{McSolver, NodeKind, TreeNode};
 use serde_json::{json, Value};
+
+/// A node's record in `nodedata.dat` when the node is a decision.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DecisionData {
+    /// Layout of `values` (`NodeStrategyStore.c()`): 23 and 25 are the ones
+    /// the solver of whole hands uses, see `theta_preflop::mc`.
+    pub kind: u32,
+    pub buckets: usize,
+    /// Actions locked to a fixed frequency per bucket.
+    pub locked: Vec<(usize, Vec<f32>)>,
+    pub values: Vec<f32>,
+}
+
+/// A node's record in `nodedata.dat` at the end of a hand: `rows` showdown
+/// results, each with one equity per seat.
+#[derive(Debug, Clone, PartialEq)]
+pub struct EndData {
+    pub rows: usize,
+    pub values: Vec<f32>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Body {
+    Decision {
+        street: u8,
+        player: u8,
+        /// `None` for a child that was left out of the file.
+        children: Vec<Option<usize>>,
+        data: Option<DecisionData>,
+    },
+    End {
+        data: Option<EndData>,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SavedNode {
+    pub parent: Option<usize>,
+    /// The actions from the parent to this node.
+    pub actions: Vec<Action>,
+    pub body: Body,
+}
+
+/// A saved hand; a node's index is its id in the file, and node 0 is the root.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Save {
+    pub settings: Value,
+    pub state: Value,
+    pub nodes: Vec<SavedNode>,
+}
+
+/// `pX`: kind in the low byte, then street (3 bits), all-in (1 bit) and
+/// player (4 bits), then the amount in 48 bits.
+pub fn encode_action(action: &Action) -> u64 {
+    let kind = match action.kind {
+        ActionKind::Fold => 0,
+        ActionKind::Check => 1,
+        ActionKind::Call => 2,
+        ActionKind::Raise => 3,
+    };
+    let who = (u64::from(action.street) << 5) | (u64::from(action.all_in) << 4) | u64::from(action.player);
+    kind | (who << 8) | ((action.amount as u64) << 16)
+}
+
+pub fn decode_action(code: u64) -> Result<Action, String> {
+    let kind = match code & 0xff {
+        0 => ActionKind::Fold,
+        1 => ActionKind::Check,
+        2 => ActionKind::Call,
+        3 => ActionKind::Raise,
+        other => return Err(format!("unknown action code {other}")),
+    };
+    let who = (code >> 8) & 0xff;
+    Ok(Action {
+        street: (who >> 5) as u8,
+        player: (who & 15) as u8,
+        kind,
+        amount: (code >> 16) as i64,
+        all_in: who & 16 != 0,
+    })
+}
+
+/// Bytes of a node's numbers as `.hrcz` and `.theta` store them (4 per value, plus an index per locked action).
+pub fn node_data_len(node: &SavedNode) -> usize {
+    match &node.body {
+        Body::Decision { data: Some(d), .. } => 4 * (d.values.len() + d.locked.iter().map(|(_, f)| 1 + f.len()).sum::<usize>()),
+        Body::End { data: Some(d) } => 4 * d.values.len(),
+        _ => 0,
+    }
+}
 
 impl Save {
     /// Everything `solver` knows. `settings` is the file's `settings.json`;
-    /// see [`settings::hand_settings`] for the part HRC needs to load it.
+    /// theta-hrc's `settings::hand_settings` makes the part HRC needs to load it.
     pub fn of_solver(solver: &McSolver, settings: Value) -> Result<Save, String> {
         let mut parents = vec![None; solver.nodes.len()];
         for (index, node) in solver.nodes.iter().enumerate() {
@@ -84,71 +169,44 @@ impl Save {
             .collect()
     }
 
-    /// A solver that continues where the file left off. The hand and the
-    /// equity model come from the settings and the tree from the file, and
-    /// so do the board and ranges of a postflop calculation; `abstraction`
-    /// must be the one the hand was solved with
-    /// ([`settings::abstraction_config`] describes it).
-    ///
-    /// As in HRC, the result is close to the saved solver but not the same:
-    /// the file has single-precision numbers, for the equities at the end
-    /// of the hand too.
-    pub fn solver(&self, abstraction: Box<dyn Buckets>, sampling: Sampling, rng: Rng) -> Result<McSolver, String> {
-        let (setup, model) = settings::hand_of(&self.settings)?;
-        let subtree = settings::subtree_of(&self.settings, setup.players())?;
-        let (mut solver, map) = McSolver::from_tree(setup, model, &self.tree()?, abstraction, sampling, rng)?;
-        for (id, saved) in self.nodes.iter().enumerate() {
-            if id % 1024 == 0 {
-                theta_preflop::interrupt::check()?;
-            }
-            let Some(index) = map[id] else {
-                return Err(format!("node {id} of the file is not part of its tree"));
-            };
-            let node = &mut solver.nodes[index];
-            let path = node.path_string();
-            match (&mut node.kind, &saved.body) {
-                (NodeKind::Decision(d), Body::Decision { street, player, data, .. }) => {
-                    if (d.street, d.actor) != (usize::from(*street), usize::from(*player)) {
-                        return Err(format!("after [{path}] the file has player {player} on street {street} to act"));
-                    }
-                    let Some(data) = data else { continue };
-                    let actions = d.children.len();
-                    match buckets_of(data.kind, actions, data.values.len()) {
-                        Some(buckets) if buckets == d.buckets() => {}
-                        Some(buckets) => {
-                            return Err(format!(
-                                "the node after [{path}] was solved with {buckets} buckets, the abstraction given has {}",
-                                d.buckets()
-                            ))
-                        }
-                        None => return Err(format!("the node after [{path}] has data of the unsupported type {}", data.kind)),
-                    }
-                    let values: Vec<f64> = data.values.iter().map(|&v| f64::from(v)).collect();
-                    d.restore(data.kind, &values).map_err(|e| format!("after [{path}]: {e}"))?;
-                    for (action, frequencies) in &data.locked {
-                        let frequencies: Vec<f64> = frequencies.iter().map(|&f| f64::from(f)).collect();
-                        d.lock(*action, &frequencies).map_err(|e| format!("after [{path}]: {e}"))?;
-                    }
-                }
-                (NodeKind::End(end), Body::End { data }) => {
-                    let Some(data) = data else { continue };
-                    let values: Vec<f64> = data.values.iter().map(|&v| f64::from(v)).collect();
-                    end.restore(&values).map_err(|e| format!("after [{path}]: {e}"))?;
-                }
-                _ => return Err(format!("the node after [{path}] is not what the file says it is")),
-            }
-        }
-        // A postflop calculation goes on dealing from its ranges around its board.
-        if let Some(subtree) = subtree {
-            solver.set_subtree(subtree)?;
-        }
-        Ok(solver)
-    }
-
     /// `eqpre` or `eqpost` of the state: each player's equity before the
     /// hand, or as sampled by the last run (not a number before any run).
     pub fn equities(&self, key: &str) -> Vec<f64> {
         let list = self.state.get(key).and_then(Value::as_array);
         list.map_or_else(Vec::new, |l| l.iter().map(|v| v.as_f64().unwrap_or(f64::NAN)).collect())
+    }
+
+    /// Whether the file has its whole tree and data for every node; a
+    /// viewer save does not.
+    pub fn is_complete(&self) -> bool {
+        self.nodes.iter().all(|node| match &node.body {
+            Body::Decision { children, data, .. } => data.is_some() && children.iter().all(Option::is_some),
+            Body::End { data } => data.is_some(),
+        })
+    }
+
+    /// The street of the root decision.
+    pub fn first_street(&self) -> u8 {
+        match self.nodes.first().map(|n| &n.body) {
+            Some(Body::Decision { street, .. }) => *street,
+            _ => 0,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn actions_round_trip() {
+        for action in [
+            Action { street: 0, player: 3, kind: ActionKind::Raise, amount: 250_000, all_in: false },
+            Action { street: 3, player: 9, kind: ActionKind::Call, amount: 1 << 40, all_in: true },
+            Action { street: 1, player: 0, kind: ActionKind::Check, amount: 0, all_in: false },
+            Action { street: 2, player: 1, kind: ActionKind::Fold, amount: 0, all_in: false },
+        ] {
+            assert_eq!(decode_action(encode_action(&action)).unwrap(), action);
+        }
     }
 }

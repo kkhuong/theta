@@ -104,7 +104,7 @@ available to agents with the same arguments. Guides: [docs/USAGE.md](docs/USAGE.
 | `crates/theta-pio` | Pio compatibility: the command language (program `theta-upi`), `.cfr` files, PioSOLVER's own walks |
 | `crates/theta-api` | every operation as JSON in, JSON out |
 | `crates/theta-cli`, `theta-server` | the `theta` command; the web GUI, HTTP API and MCP server |
-| `crates/theta-library`, `theta-save`, `theta-script` | structures, saved ranges, GTO Wizard import, `.hrcz` files, tree scripts |
+| `crates/theta-library`, `theta-save`, `theta-hrc`, `theta-script` | structures, saved ranges, GTO Wizard import; theta's `.theta` saves; HRC's `.hrcz` files; tree scripts |
 | `crates/theta-data`, `theta-update`, `theta-desktop`, `theta-tracker` | table builder, updater, desktop app, tracker import |
 | `crates/theta-check` | cross-check against postflop-solver |
 | `docs/` | design notes, platform notes, agent guides, the merge plan |

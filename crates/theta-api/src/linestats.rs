@@ -2,6 +2,7 @@
 //! sampling, its sessions and its text are theta-study's (`theta_study::linestats`); here the hand is opened
 //! (a saved hand, or a live session's hand read where it is).
 
+use theta_hrc::HrcSave;
 use crate::Output;
 use theta_preflop::mc::{Rng, Sampling};
 use theta_study::linestats::Args;

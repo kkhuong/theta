@@ -46,7 +46,7 @@ pub fn run(a: ConvertArgs) -> Result<Output, String> {
     if let Some(level) = a.level {
         options.level = level.clamp(1, 22);
     }
-    let value = theta_save::native::convert(&a.input, &a.output, options)?;
+    let value = theta_hrc::files::convert(&a.input, &a.output, options)?;
     let mb = |k: &str| value[k].as_u64().unwrap_or(0) as f64 / 1e6;
     let text = format!(
         "{} ({:.1} MB) -> {} ({:.1} MB, {} {}): {} nodes; read {} ms, wrote {} ms",

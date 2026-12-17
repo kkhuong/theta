@@ -100,7 +100,7 @@ per-decision state (combo-lock bytes, the v4 walks' rows) is kept beside the tre
 `ActionNode::id` and stamped with `Game::tree_stamp`; `MARKED` / `DEAD_BRANCH` by node path. What theta's kernels honour
 is engine state with engine names (`ActionNode::frozen`, `incentives`, `locked`), set by theta-pio when a UPI command
 sets the Pio flag. The walks read and write the engine's arena rows directly (action-major is Pio's layout) and use
-its f64 terminal values. theta-hrc is a later step of phase 3 (theta-history came with phase 4).
+its f64 terminal values. theta-history came with phase 4.
 
 The services and the thin API exist (refactor phase 4, 2026-12-16): `crates/theta-history` (hand-history parsing, was
 theta-preflop's `history`; tracker rows; the VAULT reader; the import view), `crates/theta-study` (flop reports, My
@@ -115,7 +115,18 @@ may not use each other). **One resource manager** (`theta_runtime::registry`) ow
 postflop spots under a memory budget (idle ones spill to a `.theta` file and come back on use), LRU limits on the
 report cache and Play's blueprints and solves, expiry for idle per-session locks and finished jobs
 ([crates/theta-runtime/README.md](../crates/theta-runtime/README.md)). The cancel flag and progress function of a
-running operation are `theta_runtime::control`. The HRC split (theta-hrc) is a later phase.
+running operation are `theta_runtime::control`.
+
+The HRC compatibility crate exists (refactor phase 3, HRC part, 2026-12-16): `crates/theta-hrc` holds HRC's `.hrcz` /
+`.hrcv` container and `settings.json`, reading and writing save files of either format and converting between them,
+the viewer, HRC's edits of a saved hand, a solver from a saved hand, HRC's data files (`structures.json`,
+`htmlexport.template`) and the port's side of the HRC comparisons (examples and replay tests). It builds on
+`crates/theta-save`, which is theta's own save of a Monte Carlo hand: the save model (`Save`) and the `.theta`
+format, beside the preflop engine (layer 1, as theta-postflop's own save is in that engine); theta-save does not
+depend on theta-hrc. HRC-exact behaviour inside the engines and foundations stays an engine option read through
+`theta_runtime::compat`, since engines may not depend on theta-hrc; the checks are listed in
+`results/refactor_phase3_hrc_2026-12-16`. theta-script (HRC's tree scripts) and theta-library (HRC's structure and
+range libraries, exports) are still their own crates.
 
 Allowed dependencies: a crate may use any crate in a lower layer. Within layer 0, `theta-cards` and
 `theta-payout` may use `theta-runtime`, and nothing else in the layer. Same-layer edges allowed: `theta-preflop` →

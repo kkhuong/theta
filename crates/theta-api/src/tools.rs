@@ -4,6 +4,7 @@
 //! export" of a heads-up pot at the flop. The arithmetic is in
 //! `theta_preflop::rangetools` and `theta_preflop::spot`.
 
+use theta_hrc::HrcSave;
 use theta_preflop::hands::{class_name, NUM_CLASSES};
 use theta_preflop::rangetools::{self, RankedFiller, OUTCOMES_2, OUTCOMES_3};
 use theta_preflop::spot::{self, SpotTree};

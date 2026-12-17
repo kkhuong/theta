@@ -10,9 +10,10 @@
 //! One test: it switches the process-wide compatibility mode to write a file
 //! as HRC would.
 
+use theta_hrc::HrcSave;
 use theta_api::call;
 use theta_preflop::compat::{self, Compat};
-use theta_save::settings::RIVER_SUITS_KEY;
+use theta_hrc::settings::RIVER_SUITS_KEY;
 use theta_save::Save;
 use serde_json::{json, Value};
 
@@ -78,7 +79,7 @@ fn files_keep_the_river_rule_they_were_solved_with() {
     // What HRC makes of the port's file: it reads HRC's rule and finds other counts.
     let mut as_hrc_reads = fixed.settings.clone();
     as_hrc_reads["subtree"].as_object_mut().unwrap().remove(RIVER_SUITS_KEY);
-    let config = theta_save::settings::abstraction_config(&as_hrc_reads).unwrap().unwrap();
+    let config = theta_hrc::settings::abstraction_config(&as_hrc_reads).unwrap().unwrap();
     let error = theta_preflop::abstraction::build(&config, theta_preflop::abstraction::Registry::global()).err().unwrap();
     assert!(error.contains("Unexpected number of buckets"), "{error}");
 

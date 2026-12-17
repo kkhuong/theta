@@ -3,6 +3,7 @@
 //! `theta_library::archive`) of a saved Monte Carlo hand, of a viewer save, and
 //! as `json_export` of `nash` of a hand of the enumerated engine.
 
+use theta_hrc::HrcSave;
 use crate::Output;
 use theta_preflop::betting::HandSetup;
 use theta_preflop::cards::{Board, CardSet};
@@ -89,7 +90,7 @@ pub fn bubble_factors(a: BubbleArgs) -> Result<Output, String> {
             if !a.stacks.is_empty() || a.equity.is_some() {
                 return Err("give either path or stacks and equity".into());
             }
-            theta_save::settings::hand_of(&theta_save::Save::read_file(path)?.settings)?
+            theta_hrc::settings::hand_of(&theta_save::Save::read_file(path)?.settings)?
         }
         None => {
             if a.stacks.is_empty() {
@@ -283,7 +284,7 @@ pub fn json_export(a: ExportArgs) -> Result<Output, String> {
     let settings = if let Some(hand) = &live {
         hand.settings_text()
     } else {
-        theta_save::native::settings_text_of_file(&a.path)?
+        theta_hrc::files::settings_text_of_file(&a.path)?
     };
     let mut buckets = saved_buckets(&save.settings);
     if !save.is_complete() {

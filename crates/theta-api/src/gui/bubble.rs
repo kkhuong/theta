@@ -1,6 +1,7 @@
 //! The texts of HRC's "Bubble Factors" dialog (`BubbleFactorsDialog`):
 //! "Copy BF as CSV", "Copy RP as CSV", "Copy as JSON" and "Export Grid".
 
+use theta_hrc::HrcSave;
 use crate::Output;
 use theta_preflop::jmath;
 use theta_library::jfmt::{double_to_string, Gson};
@@ -78,7 +79,7 @@ pub fn run(args: &Value) -> Result<Output, String> {
     // The stacks in big blinds, as the dialog's constructor has them.
     let (stacks, big_blind): (Vec<i64>, i64) = match hand["path"].as_str() {
         Some(path) => {
-            let (setup, _) = theta_save::settings::hand_of(&theta_save::Save::read_file(path)?.settings)?;
+            let (setup, _) = theta_hrc::settings::hand_of(&theta_save::Save::read_file(path)?.settings)?;
             (setup.stacks, setup.big_blind)
         }
         None => {

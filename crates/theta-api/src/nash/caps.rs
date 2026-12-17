@@ -208,7 +208,7 @@ mod tests {
         assert_eq!(tree["preflop"]["settings"]["MAX_RAISES_PER_STREET"], json!(3));
         assert_eq!(tree["postflop"]["settings"]["POSTFLOP_MAX_BET_TOTAL"], json!(1000.0));
         assert!(tree["postflop"]["settings"].get("POSTFLOP_MAX_BET").is_none());
-        let (setup, _) = theta_save::settings::hand_of(&settings).unwrap();
+        let (setup, _) = theta_hrc::settings::hand_of(&settings).unwrap();
         assert_eq!(setup.caps.preflop, StreetCaps { max_bet: Some(30_000), max_bet_total: None, max_raises: Some(3), ..StreetCaps::default() });
         assert_eq!(setup.caps.postflop.max_bet_total, Some(100_000));
         let back = crate::call("hand_config", &json!({"settings": settings})).unwrap().json["nash"].clone();

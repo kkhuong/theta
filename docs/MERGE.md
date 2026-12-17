@@ -33,6 +33,8 @@ hiros-rs's notes on Pio internals (`../hiros-rs/re/NOTES.md`) are a read-only re
    - hiros-core → theta-postflop · hiros-cli → theta-upi (binary `theta-upi`, Pio's UPI commands; the crate is
      `theta-pio` since refactor phase 3, with the Pio code of the engine)
    - binary `pie` → `theta`
+   - pie-save → theta-save, split in refactor phase 3: the save model and `.theta` stay in theta-save, HRC's `.hrcz` /
+     `.hrcv`, `settings.json`, viewer and edits are `theta-hrc`; port pie-save's changes to the side they touch
 2. **One set of primitives.** Both cores already number cards `rank * 4 + suit`. Merge into theta-core: one card /
    card-set type, one 7-card evaluator (pie's table lookup; hiros's category view on top; exhaustive equivalence test
    of hand order), one range type with both syntaxes (HRC and Pio), one suit-isomorphism module, one equity module.

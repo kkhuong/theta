@@ -642,7 +642,7 @@ loaded by HRC's own loader. `crates/theta-api/tests/progress.rs` keeps some of H
 `theta nash --engine mc ... --save hand.hrcz` writes HRC's "complete save" of a Monte Carlo hand,
 and `theta load hand.hrcz` opens one: it shows the strategies and, with `--iterations N`, samples
 more deals (`--save` writes the result). `--raw` prints the file's contents as they are.
-`crates/theta-save` does the work.
+`crates/theta-hrc` does the work (HRC's side; the save model and theta's own `.theta` are `crates/theta-save`).
 
 The file is a zip of five uncompressed entries (`bS`, `pZ`, `pY`, `qa`):
 
@@ -707,7 +707,7 @@ Bunching panel, and the views and range exports of its `ViewerHandEditorInput` a
 on the same viewer saves, see "Ground truth harness".
 
 `theta load FILE --node ID` reads one node through `idx.dat` without loading the rest, as HRC's
-viewer does for either kind of file (`qf`; `theta_save::viewer::Viewer`). Files of older HRC
+viewer does for either kind of file (`qf`; `theta_hrc::viewer::Viewer`). Files of older HRC
 versions have `index.dat` instead: 16 bytes per node, the two offsets without the lengths
 (`LegacyIndexedSaveReader`, `qj`). The viewer reads that layout too, taking the lengths from the
 records. `re/harness/legacy_index.py IN OUT --check` rewrites a file into it and compares: for
@@ -750,7 +750,7 @@ bytes tell it from a zip); writing picks it for a path ending in `.theta` or wit
   16 bits: reading it gives a regret store that plays those strategies with zero regrets, so it
   views like the original but sampling more starts afresh, and it cannot become a `.hrcz`.
 
-`.hrcz -> .theta -> .hrcz` gives back the identical file (`crates/theta-save/tests/native.rs`).
+`.hrcz -> .theta -> .hrcz` gives back the identical file (`crates/theta-hrc/tests/native.rs`).
 A 6-max 20bb Monte Carlo hand (Octopi's tree, 42,585 nodes; `results/format_2026-12-14.md`):
 
 | | `.hrcz` | `.theta` f32 | `.theta` strategy16 |
@@ -821,7 +821,7 @@ like HRC or Pio, just that we need compatibility").
   no Pio fields: theta-pio keeps Pio's per-decision state (combo-lock bytes, the v4 walks' rows) beside
   the tree in `PioGame`, keyed by `ActionNode::id` and stamped with `Game::tree_stamp`, and sets the
   engine's own frozen hands / incentives when a UPI command sets Pio's. HRC's `.hrcz` likewise
-  converts at its edge (`theta_save`).
+  converts at its edge (`theta_hrc`).
 
 ## Card abstractions
 

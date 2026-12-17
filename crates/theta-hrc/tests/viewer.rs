@@ -1,6 +1,7 @@
 //! Viewer saves (`.hrcv`) and reading a save node by node through its index.
 
-use theta_save::viewer::Viewer;
+use theta_hrc::viewer::Viewer;
+use theta_hrc::HrcSave;
 use theta_save::{Body, Save};
 
 fn fixture(name: &str) -> String {

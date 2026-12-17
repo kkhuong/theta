@@ -35,7 +35,7 @@ The master solver project (README.md). Part of the ~/Code monorepo: commit only 
 - Python: `snake` / `snakeip` only.
 - **Where code goes** (docs/ARCHITECTURE.md, refactor phase 4): algorithms in an engine (theta-preflop, theta-postflop),
   features in a service (theta-study, theta-play; theta-play never uses theta-api), file formats of other programs in
-  a compatibility crate (theta-history, theta-upi), and only the operation (name, schema, dispatch, JSON) in theta-api.
+  a compatibility crate (theta-history, theta-pio, theta-hrc; theta's own saves: theta-save), and only the operation (name, schema, dispatch, JSON) in theta-api.
   Anything a long-running process keeps in memory between calls goes in a registry of theta-runtime's resource
   manager (`registry`), with a limit. `scripts/check-arch.sh` lists what breaks the layers.
 - **Use the whole machine, efficiently** (Kevin's rule 2026-12-13). This Mac: M3 Pro, 11 cores (5 performance +

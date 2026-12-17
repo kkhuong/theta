@@ -174,7 +174,7 @@ gives. `--pio --nash [count] [seed]` takes random hands of the enumerated engine
 exports up to 40 of its nodes (`theta nash --pio-export`), HRC's classes build the hand from the
 settings the port writes for it, solve it as `run.sh` does and export the same nodes from a
 `NashCalculation`: 60 hands over two seeds (3 that the engine gives up on), 186 files identical, 1,529 nodes refused by both, no difference.
-`crates/theta-preflop/tests/rangetools_fixtures.rs` and `crates/theta-api/tests/pio.rs`
+`crates/theta-hrc/tests/rangetools_fixtures.rs` and `crates/theta-api/tests/pio.rs`
 replay samples. `PioexportHandler` itself does not load without the Eclipse workspace, so the
 harness repeats its two methods line by line on HRC's own classes (node ranges, betting
 states, pot distribution, equity model, Gson); the dialog parts of the range editor (`aq`) are
