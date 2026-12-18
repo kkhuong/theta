@@ -52,8 +52,9 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
 
 ## Screens
 
-- **Top bar**: the pages, the server's memory while something runs, ? (keys), the ⋯ menu (Settings, Help, keyboard
-  shortcuts, Check for updates, About). Under it the restart note and the update line.
+- **Top bar**: the Theta Poker logo (one-line form, `docs/design/brand/`; the window and app are still named theta),
+  the pages, the server's memory while something runs, ? (keys), the ⋯ menu (Settings, Help, keyboard shortcuts,
+  Check for updates, About). Under it the restart note and the update line.
 - **Start**: three ways in (Preflop, Postflop, Range editor), Continue (recent files; × removes one), the tools,
   the version, the theta folder and Help.
 - **Preflop**: spot on the left (Quick MTT, tournament or cash; presets; stacks by seat; SB, ante and who posts it — BB ante

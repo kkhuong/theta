@@ -196,7 +196,9 @@ input[type="range"] { accent-color: var(--accent); }
 .app { display: grid; grid-template-rows: var(--bar-h) 1fr; height: 100vh; }
 .bar { display: flex; align-items: center; gap: var(--s4); padding: 0 var(--s4); background: var(--surface); border-bottom: 1px solid var(--line); min-width: 0; }
 .brand { font-weight: 700; font-size: 15px; letter-spacing: -0.01em; color: var(--text); display: flex; align-items: center; gap: 7px; }
-.brand-mark { width: 18px; height: 18px; }
+.brand-mark { width: 24px; height: 19px; flex: none; }
+.brand-name { color: #00175a; white-space: nowrap; }
+.brand-sub { font-weight: 400; }
 .nav { display: flex; gap: 2px; height: 100%; }
 .nav a { display: flex; align-items: center; gap: 6px; padding: 0 10px; color: var(--text-2); font-weight: 500; border-bottom: 2px solid transparent; margin-bottom: -1px; text-decoration: none; }
 .nav a:hover { color: var(--text); }

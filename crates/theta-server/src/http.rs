@@ -62,6 +62,7 @@ macro_rules! asset {
 /// The GUI: the theta app (web/app/). `tests::every_web_file_is_embedded` fails if a file in
 /// `web/` is missing here.
 static ASSETS: &[Asset] = &[
+    asset!("favicon.ico", "image/x-icon"),
     asset!("favicon.svg", "image/svg+xml"),
     asset!("app/index.html", "text/html; charset=utf-8"),
     asset!("app/app.css", "text/css; charset=utf-8"),
