@@ -831,7 +831,7 @@ pub fn solve_schema() -> Value {
             "max_iterations": {"type": "integer", "default": 1000, "description": "Stop after this many iterations."},
             "check_every": {"type": "integer", "description": "Measure exploitability every this many iterations (default: adaptive, 10 to 50)."},
             "threads": {"type": "integer", "description": "Solver threads; 0 or absent: THETA_THREADS, else every core."},
-            "memory_mb": {"type": "number", "description": "Memory limit: refuse a tree that needs more than this many MB (default: THETA_MEMORY_MB, else half the memory available when the tree is built)."},
+            "memory_mb": {"type": "number", "description": "Memory limit: refuse a tree that needs more than this many MB (default: THETA_MEMORY_MB, else the memory available (without swapping) when the tree is built)."},
             "estimate_only": {"type": "boolean", "default": false, "description": "Do not solve: build the tree, time a few iterations and return estimate {memory_bytes, memory_parts {rows, metadata, tables, scratch, base}, available_memory, memory_limit, fits_in_memory, est_seconds, est_seconds_range, est_iterations, threads, method}. A normal solve has the same estimate in its progress (after the first iterations) and in run.estimate."},
             "low_memory": {"type": "boolean", "default": false,
                            "description": "With algorithm theta (f32 storage; the GPU too, device): keep no strategy sums, half the solver state; the answer is the last iterate (the regret match of the regrets), with cfr_variant dcfr+ unless another regret-clipping variant is given. Measured: 0.53-0.55x the peak memory of a flop at 1.15-1.7x the default's time to 0.3 % pot (results/experiments_2026-12-14.md, E3): for trees that do not fit otherwise."},
@@ -930,9 +930,9 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     // Estimate first, from the settings alone: nothing is allocated yet.
     let est = e.estimate(threads, accuracy.max(0.01))?;
     let available_mb = available_memory_mb(&mut e);
-    // memory_mb, else theta's memory setting (THETA_MEMORY_MB, else half the memory available).
+    // memory_mb, else theta's memory setting (THETA_MEMORY_MB, else the memory available).
     let limit_mb = a.memory_mb.unwrap_or_else(|| {
-        theta_preflop::resources::default_memory_limit().map_or(available_mb.map_or(f64::INFINITY, |m| m * 0.5), |b| b as f64 / 1e6)
+        theta_preflop::resources::default_memory_limit().map_or(available_mb.unwrap_or(f64::INFINITY), |b| b as f64 / 1e6)
     });
     let (mut need_bytes, nodes, seconds_per_iteration) = if isomorphic {
         (est.bytes_isomorphic, est.count_isomorphic.nodes(), est.seconds_per_iteration_isomorphic)

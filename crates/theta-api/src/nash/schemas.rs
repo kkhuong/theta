@@ -199,7 +199,7 @@ pub(super) fn nash_schema() -> Value {
             },
             "memory_mb": {
                 "type": "integer", "minimum": 0,
-                "description": "Monte Carlo: refuse a tree that needs more than this many MB, before building it (default: THETA_MEMORY_MB, else half the memory available)."
+                "description": "Monte Carlo: refuse a tree that needs more than this many MB, before building it (default: THETA_MEMORY_MB, else the memory available)."
             },
             "sampling": {
                 "enum": ["plain", "explore", "pruned"], "default": "pruned",

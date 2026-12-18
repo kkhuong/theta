@@ -238,13 +238,13 @@ pub mod platform {
         sysctl_u64("hw.physmem")
     }
 
-    /// What macOS can give without compressing or swapping (`crate::sysinfo::mac_available`, the formula and why):
-    /// free (with speculative) + purgeable + the file-backed pages above the kernel's file-cache floor.
+    /// What macOS can give without swapping (`crate::sysinfo::mac_available`, the formula and why).
     #[cfg(target_os = "macos")]
     pub fn available() -> Option<u64> {
         // `vm_statistics64` as 32-bit words (HOST_VM_INFO64_COUNT = 38): free_count at word 0
-        // (includes speculative pages), purgeable_count at byte 88, external_page_count (file-backed
-        // pages) at byte 136. The floor is `vm.vm_page_filecache_min` (pages).
+        // (includes speculative pages), inactive_count at byte 8, purgeable_count at byte 88,
+        // compressor_page_count at byte 128, external_page_count (file-backed pages) at byte 136,
+        // total_uncompressed_pages_in_compressor (u64) at byte 144. The floor is `vm.vm_page_filecache_min` (pages).
         // SAFETY: Mach's `mach_host_self() -> mach_port_t` (u32) and `host_statistics64(host, flavor, info, count)` (mach/mach_host.h).
         extern "C" {
             fn mach_host_self() -> u32;
@@ -263,8 +263,18 @@ pub mod platform {
             return None;
         }
         let page = sysctl_u64("hw.pagesize")?;
-        let (free, purgeable, external) = (words[0] as u64, words[88 / 4] as u64, words[136 / 4] as u64);
-        let pages = crate::sysinfo::MacPages { free, purgeable, external, filecache_min: sysctl_u64("vm.vm_page_filecache_min") };
+        let w = |byte: usize| words[byte / 4] as u64;
+        let pages = crate::sysinfo::MacPages {
+            free: w(0),
+            purgeable: w(88),
+            inactive: w(8),
+            external: w(136),
+            filecache_min: sysctl_u64("vm.vm_page_filecache_min"),
+            compressor_occupied: w(128),
+            // total_uncompressed_pages_in_compressor: a u64 at byte 144 (words 36 and 37, native order).
+            compressor_stored: if count >= 38 { w(144) | (w(148) << 32) } else { 0 },
+            total: sysctl_u64("hw.memsize")? / page,
+        };
         Some(crate::sysinfo::mac_available(pages) * page)
     }
 

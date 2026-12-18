@@ -151,28 +151,51 @@ above, three repeats each, under the benchmark lock).
   `postflop_solve_json` the same keys, `ops_json` the `estimate_only` description (memory_parts), and
   docs/operations.md regenerated. Nothing else changed.
 
-## D. macOS available memory
+## D. macOS available memory and the default memory limit
 
 Before: theta_runtime counted free + purgeable + every file-backed page; theta-pio's `show_memory` (which
 `postflop_solve` reports as `available_memory`) took `kern.memorystatus_level` x RAM ("memory free percentage", 70-75
-% here). At 10:06 (fullrun_2026-12-18_1006/vm_before.txt: 3.2 GB in swap, 7.5 GB in the compressor) they said 7.1 and
-13.7 GB, while a solve past about 7.5 GB already compressed and swapped. XNU's page-out daemon drops file-backed pages
-only while there are more than `vm.vm_page_filecache_min` (292-316 k pages, 4.8-5.2 GB, here) and compresses
-anonymous memory below it. Now: free (with speculative) + purgeable + the file-backed pages above that floor
-(`sysinfo::mac_available`, unit-tested on the 10:06 snapshot: 3.27 GB), in theta_runtime and theta-pio's macOS
-`show_memory`; Linux and Windows unchanged. Through the day it read 2.6-4.9 GB; at about 12:00 the old figure said
-13.92 GB and the new one 2.64-2.67 GB at the same moment (`raw/available.txt`: 2.2 GB free, 0.4 GB of file cache
-above the floor).
+% here): 7.1 and 13.7 GB at 10:06 (fullrun_2026-12-18_1006/vm_before.txt). A first fix (commit 956c36a, the morning)
+counted only what comes without compressing anything (free + purgeable + file cache above `vm.vm_page_filecache_min`:
+3.3 GB at 10:06) and kept the default limit at half of it: 1.6-1.9 GB on this Mac, so `auto` took 16-bit or compact
+for trees that fit (the coordinator's follow-up, Kevin's rule: never sacrifice performance; compressing other
+programs' idle pages is fine, growing swap is not).
 
-What follows: the default memory limit (`resources::default_memory_limit`: `THETA_MEMORY_MB`, else half of available)
-is about 1.3-2.5 GB on this Mac with the editors open instead of 3.5-7 GB, so `storage: "auto"` takes 16-bit or
-compact storage from that size on (a flop that fit in f32 at 3.5 GB now goes 16-bit) and refuses what fits nowhere
-(set `memory_mb` or `THETA_MEMORY_MB` to go higher knowingly). Monte Carlo `nash`, multiway and `theta tune`'s
-calibration limit use the same default.
+Now (`sysinfo::mac_available`, theta_runtime and theta-pio's macOS `show_memory`): free (with speculative) + purgeable
++ the file cache above the floor + the other inactive pages x (1 - 1/r), r the compressor's ratio capped at 2, as far
+as the compressor stays under 40 % of the RAM in core; and the **default limit is the whole of it** (all OSes; Linux
+`MemAvailable` and Windows `ullAvailPhys` keep their formulas, which are "without swapping" figures too, so the old
+halving was the same extra margin there). Calibrated by growing an incompressible allocation in 256 MB steps until the
+machine swapped (`grow.sn`, `grow/run*.txt`; a constant fill was useless: the compressor folded 11.8 GB of it away,
+`grow/run1_constant_fill_invalid.txt`):
+
+| moment | compressor in core | figure | obtained before swap grew |
+|---|---|---|---|
+| 10:06 (the full-run attempt) | 6 % of RAM | 5.8 GB | 7.5-8.2 GB (the solve's RSS) |
+| 14:05 | 44 % | 0.12 GB | 0.26 GB |
+| 14:15 | 12 % | 3.6 GB | 1.8 GB, other slots' suites growing at the same time (the compressor took 6.5 GB) |
+| 14:36 | 9 % | 5.4 GB | 5.1 GB (swap began with the compressor at 43 % of RAM) |
+
+Pages compressed to make room went at 1.3-1.5x, not the compressor's overall 6-7x, hence the cap at 2; the figure is a
+snapshot (other programs grow too), not a reservation.
+
+Default limit and `auto` at 14:52 (`grow/limits_final.txt`, `limits.sh`, no `memory_mb` / `THETA_MEMORY_MB`):
+
+| build | default limit | K72 flop (f32 4.6 GB) | one-size GTO Wizard flop (f32 2.6 GB) | light GTO Wizard flop (f32 11.4, 16-bit 5.9 GB) | GTO Wizard turn |
+|---|---|---|---|---|---|
+| before (main eb8fb3e: half of free + purgeable + all file cache) | 3.52 GB | 16bit | f32 | compact | f32 |
+| the morning's fix (half of the strict figure) | 1.89 GB | compact | 16bit | compact | f32 |
+| now (all of the without-swap figure) | 5.59 GB | **f32** | f32 | compact | f32 |
+
+`auto` takes f32 whenever the f32 estimate fits the limit (the estimate is within 2 % of the peak). Under a full test suite
+the figure can drop to a few hundred MB for a moment (two integrate gates failed 6-8 Monte Carlo tests on limits of
+16-382 MB), so the default limit is at least the RAM / 8 (2.25 GB here; `resources::MEMORY_FLOOR_DIVISOR`): a 400 MB
+tree always fits on an 18 GB Mac. Tests run with `THETA_MEMORY_MB=4096` anyway (main 812c076, `.cargo/config.toml`), so they do not depend on the machine. `theta tune` keeps its own cap of half the available memory per calibration spot.
 
 ## Files
 
-- Code: theta-postflop `arena.rs`, `arena_checked.rs`, `tree.rs`, `fast.rs`, `estimate.rs`, `examples/pf_mem.rs`;
+- Code (follow-up branch theta-avail-limit: theta-runtime `sysinfo.rs`, `os.rs`, `resources.rs`; the limit's texts):
+  theta-postflop `arena.rs`, `arena_checked.rs`, `tree.rs`, `fast.rs`, `estimate.rs`, `examples/pf_mem.rs`;
   theta-study `spots.rs`, `spots/engine.rs`, `spots/exploit.rs`; theta-pio `os.rs`, `Cargo.toml`, a test;
   theta-runtime `os.rs`, `sysinfo.rs`; `safety/unsafe_sites.toml`; goldens; docs (USAGE, PLATFORMS, MERGE, ROADMAP,
   reference/solver.md, operations.md, theta-postflop README).
