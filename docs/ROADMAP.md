@@ -42,6 +42,11 @@ Not scheduled yet:
      flops each, 8-max push/fold). Next: packs generated from a tournament's structure, payouts and stack ranges
      (push/fold, reshoves, ICM), and answers for suit-equivalent boards (a pack answers only the exact board text).
   3. Later layers make both modes faster: warm-start nets, then value nets as an instant mode.
+  4. **Direction (Kevin, 2026-12-17): Fast mode becomes inexact solving.** Today's Fast mode stays (off by default)
+     but is only modestly faster (1.4–2x where Home is already quick) and gets big speedups only by cutting bet
+     sizes, which changes the strategy. Its future: fast answers from nets (value / warm-start), learned or cached
+     subgames and other approximations, on the tree the user built; accuracy still matters and is always measured
+     and shown, but exactness is not required. Never quietly simplify the user's tree.
 - **After the refactor.**
   - **CI clippy is red on main (found 2026-12-17):** `-D correctness` fails on theta-pio's `eq_op` lint in
     `walk/v4_large.rs`, `walk/v4_small.rs` and `street0.rs` (a value compared with itself). Fix first, with the
