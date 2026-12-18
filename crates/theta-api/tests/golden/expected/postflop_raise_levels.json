@@ -67,7 +67,57 @@
             "device": "cpu"
           },
           "device": "cpu",
-          "device_note": null
+          "device_note": null,
+          "checks": [
+            {
+              "iteration": 10,
+              "exploitability_pct": 13.3423217
+            },
+            {
+              "iteration": 20,
+              "exploitability_pct": 5.08775876
+            },
+            {
+              "iteration": 30,
+              "exploitability_pct": 4.06467939
+            },
+            {
+              "iteration": 40,
+              "exploitability_pct": 2.71159921
+            },
+            {
+              "iteration": 50,
+              "exploitability_pct": 1.85613453
+            },
+            {
+              "iteration": 62,
+              "exploitability_pct": 1.48006336
+            },
+            {
+              "iteration": 77,
+              "exploitability_pct": 1.43542755
+            },
+            {
+              "iteration": 96,
+              "exploitability_pct": 0.931795059
+            },
+            {
+              "iteration": 120,
+              "exploitability_pct": 0.580123608
+            },
+            {
+              "iteration": 150,
+              "exploitability_pct": 0.334072681
+            },
+            {
+              "iteration": 187,
+              "exploitability_pct": 0.215610513
+            },
+            {
+              "iteration": 233,
+              "exploitability_pct": 0.14878568
+            }
+          ]
         },
         "root": {
           "path": "r:0",
@@ -3465,7 +3515,41 @@
             "device": "cpu"
           },
           "device": "cpu",
-          "device_note": null
+          "device_note": null,
+          "checks": [
+            {
+              "iteration": 10,
+              "exploitability_pct": 4.03647097
+            },
+            {
+              "iteration": 20,
+              "exploitability_pct": 3.1992805
+            },
+            {
+              "iteration": 30,
+              "exploitability_pct": 1.41848634
+            },
+            {
+              "iteration": 40,
+              "exploitability_pct": 0.837195982
+            },
+            {
+              "iteration": 50,
+              "exploitability_pct": 0.442682503
+            },
+            {
+              "iteration": 62,
+              "exploitability_pct": 0.290324433
+            },
+            {
+              "iteration": 77,
+              "exploitability_pct": 0.236162326
+            },
+            {
+              "iteration": 96,
+              "exploitability_pct": 0.197115343
+            }
+          ]
         },
         "root": {
           "path": "r:0",
@@ -5043,7 +5127,41 @@
             "device": "cpu"
           },
           "device": "cpu",
-          "device_note": null
+          "device_note": null,
+          "checks": [
+            {
+              "iteration": 10,
+              "exploitability_pct": 4.03647097
+            },
+            {
+              "iteration": 20,
+              "exploitability_pct": 3.1992805
+            },
+            {
+              "iteration": 30,
+              "exploitability_pct": 1.41848634
+            },
+            {
+              "iteration": 40,
+              "exploitability_pct": 0.837195982
+            },
+            {
+              "iteration": 50,
+              "exploitability_pct": 0.442682503
+            },
+            {
+              "iteration": 62,
+              "exploitability_pct": 0.290324433
+            },
+            {
+              "iteration": 77,
+              "exploitability_pct": 0.236162326
+            },
+            {
+              "iteration": 96,
+              "exploitability_pct": 0.197115343
+            }
+          ]
         },
         "root": {
           "path": "r:0",
@@ -6621,7 +6739,57 @@
             "device": "cpu"
           },
           "device": "cpu",
-          "device_note": null
+          "device_note": null,
+          "checks": [
+            {
+              "iteration": 10,
+              "exploitability_pct": 10.4979408
+            },
+            {
+              "iteration": 20,
+              "exploitability_pct": 4.53426594
+            },
+            {
+              "iteration": 30,
+              "exploitability_pct": 2.60542752
+            },
+            {
+              "iteration": 40,
+              "exploitability_pct": 3.76611023
+            },
+            {
+              "iteration": 50,
+              "exploitability_pct": 2.74135324
+            },
+            {
+              "iteration": 62,
+              "exploitability_pct": 1.68245665
+            },
+            {
+              "iteration": 77,
+              "exploitability_pct": 1.08227264
+            },
+            {
+              "iteration": 96,
+              "exploitability_pct": 0.654966223
+            },
+            {
+              "iteration": 120,
+              "exploitability_pct": 0.446977462
+            },
+            {
+              "iteration": 150,
+              "exploitability_pct": 0.345753706
+            },
+            {
+              "iteration": 187,
+              "exploitability_pct": 0.264710105
+            },
+            {
+              "iteration": 233,
+              "exploitability_pct": 0.183505382
+            }
+          ]
         },
         "root": {
           "path": "r:0",

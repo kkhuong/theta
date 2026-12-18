@@ -1,8 +1,10 @@
 //! The solve loop of the 3-player mode: iterate (or sample, MCCFR) until the iteration count or the target,
 //! measure every player's best-response gain every `every` iterations, lift timed locks. theta-api's
-//! `postflop_solve_multiway` formats what this returns.
+//! `postflop_solve_multiway` formats what this returns. With the spike guard on (`Plan::guard`; the low-memory
+//! last iterate) an iteration limit that arrives while the largest gain spikes is extended (`crate::convergence`).
 
 use super::solver::{Algorithm, Game};
+use crate::convergence::{Guard, GuardConfig, GuardReport, Limit};
 
 /// What to run.
 #[derive(Clone, Debug)]
@@ -20,6 +22,8 @@ pub struct Plan {
     pub mccfr_samples: usize,
     /// `(iteration, line)`: lift the lock at `line` when the game reaches the iteration.
     pub unlock_at: Vec<(u32, String)>,
+    /// The spike guard (on for the low-memory last iterate; `GuardConfig::for_last_iterate`).
+    pub guard: GuardConfig,
 }
 
 /// One measurement of the loop.
@@ -36,6 +40,8 @@ pub struct Check {
 pub struct Outcome {
     pub ev: Vec<f64>,
     pub gain: Vec<f64>,
+    /// The checks and what the spike guard did.
+    pub guard: GuardReport,
 }
 
 /// Run `plan` on `g`. `on_check` sees every measurement as it is made (the caller adds wall and CPU time).
@@ -43,7 +49,12 @@ pub fn run(g: &mut Game, plan: &Plan, on_check: &mut dyn FnMut(&Check)) -> Resul
     let every = plan.every.max(1);
     let (mut ev, mut gain) = (vec![], vec![]);
     let mut rng = 0x2545F4914F6CDD1Du64;
-    while g.iterations < plan.iterations {
+    let mut guard = Guard::new(plan.guard, if plan.stop_at_target { plan.target_pct } else { 0.0 });
+    let mut cap = plan.iterations;
+    // While the guard extends the run: the iteration of the next check (checks twice as close).
+    let mut next_check: Option<u32> = None;
+    let t0 = std::time::Instant::now();
+    while g.iterations < cap {
         for (u, line) in &plan.unlock_at {
             if g.iterations == *u {
                 g.unlock(line)?;
@@ -57,18 +68,32 @@ pub fn run(g: &mut Game, plan: &Plan, on_check: &mut dyn FnMut(&Check)) -> Resul
         } else {
             g.iterate();
         }
-        if g.iterations % every == 0 || g.iterations == plan.iterations {
+        let check = match next_check {
+            Some(n) => g.iterations >= n || g.iterations == cap,
+            None => g.iterations % every == 0 || g.iterations == plan.iterations,
+        };
+        if check {
             (ev, gain) = g.exploitability();
             let worst = gain.iter().cloned().fold(0.0, f64::max);
             let pct = 100.0 * worst / plan.pot;
             on_check(&Check { iteration: g.iterations, max_gain: worst, max_gain_pct_pot: pct });
+            guard.record(g.iterations as u64, pct);
             if plan.stop_at_target && pct <= plan.target_pct {
                 break;
+            }
+            if guard.settled() {
+                break;
+            }
+            if g.iterations >= cap && guard.extend(Limit::Iterations, g.iterations as u64, t0.elapsed().as_secs_f64(), plan.iterations as u64, None) {
+                cap = u32::try_from(guard.iteration_cap(cap as u64)).unwrap_or(u32::MAX);
+            }
+            if guard.extending() {
+                next_check = Some(g.iterations.saturating_add(guard.spacing(every as u64) as u32));
             }
         }
     }
     if ev.is_empty() {
         (ev, gain) = g.exploitability();
     }
-    Ok(Outcome { ev, gain })
+    Ok(Outcome { ev, gain, guard: guard.finish(g.iterations as u64, t0.elapsed().as_secs_f64(), false) })
 }

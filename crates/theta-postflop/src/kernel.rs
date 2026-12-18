@@ -288,7 +288,7 @@ pub struct KernelOptions {
 }
 
 /// What `Game::solve_with` did.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct SolveReport {
     pub iterations: u32,
     /// Exploitability of the average strategies, % of the pot (exact best responses).
@@ -296,6 +296,9 @@ pub struct SolveReport {
     /// Seconds iterating and seconds measuring exploitability.
     pub iterate_secs: f64,
     pub check_secs: f64,
+    /// The checks (iterations of this solve, % of the pot) and what the spike guard did
+    /// (`crate::convergence`).
+    pub guard: crate::convergence::GuardReport,
 }
 
 /// Counters of the last iterations (`Kernel::stats`).

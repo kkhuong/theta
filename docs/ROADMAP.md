@@ -96,6 +96,12 @@ Not scheduled yet:
        postflop `storage: "compact"` (8-bit river regrets, no sums: the GTO Wizard-exact Ks7d2c flop tree 80.1 GB ->
        14.0 GB estimated); GTOpen sampling gate 0 failed (2 runouts take 0.92 of 8's time: stopped). Saves are written and
        installed a batch of chunks at a time. Open: smaller node metadata for compact trees.
+       **Spike guard** (Kevin 2026-12-18; done 2026-12-18, [results/spike_guard_2026-12-18](results/spike_guard_2026-12-18/README.md)):
+       the last-iterate modes (low_memory, compact) classify every exploitability check (robust: Theil–Sen trend, MAD,
+       modified z-score, relative and absolute rises); a limit that arrives in a spike gets a grace (+25 %, checks
+       twice as close) and an answer still spiking is flagged (`accuracy_warning`, the app's Unstable badge).
+       Approved next (Kevin 2026-12-18): `storage: "auto"` (f32, else 16-bit, else compact by the estimate), the
+       compact accuracy sweep on 6+ spots, one full GTOW-exact Ks7d2c flop run in compact.
        **Experiment: GTOpen 1.45.0's sample share, mapped onto Monte Carlo runouts** (2026-12-17). Showdowns are valued
        on fewer of the 8 runouts while the convergence indicator is high, and on all of them once it is low, following
        each check both ways. Off must give the same bits. Gate 0 first: `mc6` with 2 vs 8 runouts must differ by more

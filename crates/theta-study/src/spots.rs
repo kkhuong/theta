@@ -686,6 +686,11 @@ struct SolveArgs {
     /// `save` of a .theta file: "f32" (exact, the default) or "strategy16" (fast packs: 4x smaller).
     #[serde(default)]
     save_precision: Option<String>,
+    /// The spike guard (theta-postflop `convergence`; default on for the last-iterate modes) and its grace.
+    #[serde(default)]
+    spike_guard: Option<bool>,
+    #[serde(default)]
+    spike_grace: Option<f64>,
 }
 
 use theta_postflop::tree::build_without_sums as tp_build_without_sums;
@@ -839,6 +844,8 @@ pub fn solve_schema() -> Value {
             "time_limit": crate::mode::time_limit_schema(),
             "save_precision": {"type": "string", "enum": ["f32", "strategy16"], "default": "f32",
                                "description": "With save to a .theta file: f32 (every regret and strategy sum, exact) or strategy16 (average strategies in 16 bits, about 4x smaller; reopened, EVs within about 1e-4 of the pot; the solve cache keeps fast packs this way)."},
+            "spike_guard": crate::spike_guard::schema(),
+            "spike_grace": crate::spike_guard::grace_schema(),
         }
     })
 }
@@ -1084,10 +1091,11 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     if a.build_only {
         return Ok((spot, json!({"estimate": estimate})));
     }
-    let limits = RunLimits { accuracy, max: max_iterations, check_every: a.check_every, time_limit, start_at: 0 };
+    let limits = RunLimits { accuracy, max: max_iterations, check_every: a.check_every, time_limit, start_at: 0, spike_guard: a.spike_guard, spike_grace: a.spike_grace };
     let run = run_solver_with(&mut spot, &limits, handle_hint, Some(estimate))?;
     let tree = json!({"nodes": nodes, "memory_mb": memory_mb, "isomorphic": spot.engine.is_isomorphic().unwrap_or(false)});
-    if quick {
+    // A Fast run the spike guard extended checked more often than a Default run would: Default solves anew.
+    if quick && run.get("spike_guard").is_none() {
         spot.fast_run = Some(FastRun { question: fast_question(&spot.spec), done: run["iterations"].as_u64().unwrap_or(0), tree: tree.clone(), estimate: run.get("estimate").cloned() });
     }
     Ok((spot, json!({"tree": tree, "run": run, "warnings": Vec::<String>::new()})))
@@ -1160,13 +1168,17 @@ fn spec_of(a: &SolveArgs) -> Value {
     opt(m, "storage", json!(a.storage));
     opt(m, "mode", json!(a.mode));
     opt(m, "time_limit", json!(a.time_limit));
+    opt(m, "spike_guard", json!(a.spike_guard));
+    opt(m, "spike_grace", json!(a.spike_grace));
     v
 }
 
 /// Iterates until exploitability is at most `accuracy`% of the pot, `max` more iterations are
 /// done, or the operation is cancelled. Reports progress between chunks.
 fn run_solver(spot: &mut Spot, accuracy: f64, max: u64, check_every: Option<u64>, handle: Option<&str>) -> Result<Value, String> {
-    run_solver_with(spot, &RunLimits { accuracy, max, check_every, time_limit: None, start_at: 0 }, handle, None)
+    // The spike guard as the spot's solve set it.
+    let (spike_guard, spike_grace) = crate::spike_guard::args_of(&spot.spec);
+    run_solver_with(spot, &RunLimits { accuracy, max, check_every, time_limit: None, start_at: 0, spike_guard, spike_grace }, handle, None)
 }
 
 /// When a run stops: at `accuracy` % of the pot, after `max` iterations (counted from `start_at`), or after
@@ -1178,6 +1190,9 @@ struct RunLimits {
     check_every: Option<u64>,
     time_limit: Option<f64>,
     start_at: u64,
+    /// `spike_guard` / `spike_grace` (crate::spike_guard; None: the default of the spot's mode).
+    spike_guard: Option<bool>,
+    spike_grace: Option<f64>,
 }
 
 /// `allin_commit` as the engine's per-street shares: a number for every street, or an object with `flop`,
@@ -1303,7 +1318,8 @@ fn available_memory_mb(e: &mut Engine) -> Option<f64> {
 }
 
 fn run_solver_with(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, memory: Option<Value>) -> Result<Value, String> {
-    let RunLimits { accuracy, max, check_every, time_limit, start_at } = *limits;
+    use theta_postflop::convergence::{Ending, Guard, Limit};
+    let RunLimits { accuracy, max, check_every, time_limit, start_at, spike_guard, spike_grace } = *limits;
     let control = theta_runtime::control::current();
     let started = Instant::now();
     let mut done = start_at;
@@ -1313,19 +1329,38 @@ fn run_solver_with(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
     // Chip EV: a share of the pot. A tournament model: a share of what the two players' stacks are worth.
     let scale = spot.scale;
     let target = accuracy.max(0.0) / 100.0 * scale;
+    // The spike guard (crate::spike_guard): on by default when the answer is the last iterate. Its checks are
+    // this loop's (`done` counts from `start_at`), so a continued run's checks follow on.
+    let last_iterate = spot.fast && spot.engine.last_iterate();
+    let mut guard = Guard::new(crate::spike_guard::config(last_iterate, spike_guard, spike_grace)?, accuracy.max(0.0));
+    // The limits now: `max` and `time_limit`, unless the guard extends them.
+    let (mut cap, mut clock) = (max, time_limit);
     let mut est: Option<Value> = None;
-    let report = |done: u64, r: &Results, finished: bool, cancelled: bool, est: &Option<Value>| {
+    let report = |done: u64, cap: u64, r: &Results, finished: bool, cancelled: bool, est: &Option<Value>, guard: &Guard, warning: Option<Value>| {
         if let Some(p) = control.as_ref().and_then(|c| c.progress.clone()) {
             let ms = started.elapsed().as_millis() as u64;
             let pct = r.exploitability / scale * 100.0;
-            p(&json!({
+            let mut m = json!({
                 "phase": "postflop", "building": false, "handle": handle,
                 "status": format!("Iteration {done}: exploitable for {pct:.3}% of the pot"),
-                "deals": done, "total": max, "fraction": if max > 0 { done as f64 / max as f64 } else { 1.0 },
+                "deals": done, "total": cap, "fraction": if cap > 0 { (done as f64 / cap as f64).min(1.0) } else { 1.0 },
                 "elapsed_ms": ms, "deals_per_second": if ms > 0 { done as f64 * 1000.0 / ms as f64 } else { 0.0 },
                 "iterations": done, "exploitability": r.exploitability, "exploitability_pct": pct,
                 "ev": r.ev, "done": finished, "cancelled": cancelled, "estimate": est,
-            }));
+                // The last 100 checks (all of them are in the result): a report per chunk must stay small.
+                "checks": crate::spike_guard::checks_json(&guard.checks()[guard.checks().len().saturating_sub(100)..]),
+                "checks_total": guard.checks().len(),
+            });
+            if let Some(s) = guard.state() {
+                m["convergence"] = json!(s.name());
+            }
+            if let Some(e) = guard.extension() {
+                m["spike_guard"] = json!({"limit": e.limit.name(), "at_iteration": e.at_iteration, "max_iterations": e.max_iterations, "max_seconds": e.max_secs});
+            }
+            if let Some(w) = warning {
+                m["accuracy_warning"] = w;
+            }
+            p(&m);
         }
     };
     // The GPU, when the spot was built for it and has no locks (a lock moves it to the CPU).
@@ -1341,20 +1376,26 @@ fn run_solver_with(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
         }
     }
     let on_gpu = gpu.is_some();
-    while done < max && !(done > 0 && results.exploitability <= target) {
+    while done < cap && !(done > 0 && results.exploitability <= target) {
         if control.as_ref().is_some_and(|c| c.cancel.load(Ordering::Relaxed)) {
             cancelled = true;
             break;
         }
-        if done > start_at && time_limit.is_some_and(|t| started.elapsed().as_secs_f64() >= t) {
-            timed_out = true;
-            break;
+        if done > start_at && clock.is_some_and(|t| started.elapsed().as_secs_f64() >= t) {
+            // The clock ran out: the guard keeps going through a spike (once), else stop.
+            if guard.extend(Limit::Time, done, started.elapsed().as_secs_f64(), max, time_limit) {
+                cap = guard.iteration_cap(cap);
+                clock = guard.time_cap(time_limit);
+            } else {
+                timed_out = true;
+                break;
+            }
         }
-        let chunk = check_every.filter(|&c| c > 0).unwrap_or_else(|| (done / 4).clamp(10, 50)).min(max - done);
+        let chunk = guard.spacing(check_every.filter(|&c| c > 0).unwrap_or_else(|| (done / 4).clamp(10, 50))).min(cap - done);
         if est.is_none() {
             // The estimate is in the first progress report, before any iteration.
             est = memory.clone();
-            report(done, &results, false, false, &est);
+            report(done, cap, &results, false, false, &est, &guard, None);
         }
         let step = if let Some(g) = gpu.as_mut() {
             spot.engine.gpu_iterate(g, chunk)
@@ -1375,12 +1416,23 @@ fn run_solver_with(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
             }
         }
         done += chunk;
-        report(done, &results, false, false, &est);
+        guard.record(done, results.exploitability / scale * 100.0);
+        report(done, cap, &results, false, false, &est, &guard, None);
+        if guard.settled() {
+            break;
+        }
+        // The iteration limit in a spike: the guard keeps going (once).
+        if done >= cap && results.exploitability > target && guard.extend(Limit::Iterations, done, started.elapsed().as_secs_f64(), max, time_limit) {
+            cap = guard.iteration_cap(cap);
+            clock = guard.time_cap(time_limit);
+        }
     }
     if let Some(g) = gpu.take() {
         spot.engine.gpu_finish(g)?;
     }
-    report(done, &results, true, cancelled, &est);
+    let gr = guard.finish(done, started.elapsed().as_secs_f64(), cancelled);
+    let warning = gr.warning.as_ref().map(crate::spike_guard::warning_json);
+    report(done, cap, &results, true, cancelled, &est, &guard, warning.clone());
     spot.results = results;
     spot.iterations = spot.engine.iteration().unwrap_or(spot.iterations + done - start_at);
     let mut run = json!({
@@ -1393,7 +1445,14 @@ fn run_solver_with(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
         "estimate": est,
         "device": if on_gpu { "gpu" } else { "cpu" },
         "device_note": spot.device.note,
+        "checks": crate::spike_guard::checks_json(&gr.checks),
     });
+    if let Some(x) = crate::spike_guard::extension_json(&gr) {
+        run["spike_guard"] = x;
+    }
+    if let Some(w) = warning {
+        run["accuracy_warning"] = w;
+    }
     // Only a run with a clock says why it stopped (a Default run's answer stays as it was).
     if let Some(t) = time_limit {
         run["time_limit_s"] = json!(t);
@@ -1403,6 +1462,8 @@ fn run_solver_with(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
             "time"
         } else if results.exploitability <= target {
             "target"
+        } else if gr.ending == Some(Ending::Recovered) {
+            "recovered"
         } else {
             "iterations"
         });
@@ -1496,11 +1557,18 @@ fn finish_solve(mut spot: Spot, a: &SolveArgs, handle: String, info: &Value) -> 
     if info["warnings"].as_array().is_some_and(|w| !w.is_empty()) {
         m.insert("warnings".into(), info["warnings"].clone());
     }
+    // The spike guard's flag (crate::spike_guard): the grace ran out with the last iterate still spiking.
+    if let Some(w) = info["run"].get("accuracy_warning").filter(|w| w.is_object()) {
+        m.insert("accuracy_warning".into(), w.clone());
+    }
 
     if !saved.is_null() {
         m.insert("saved".into(), saved);
     }
     let mut text = format!("{}\n\n{}", results_text(&spot, &handle), node_text(&root));
+    if let Some(line) = crate::spike_guard::run_text(&info["run"]) {
+        text.push_str(&format!("\n{line}"));
+    }
     for w in info["warnings"].as_array().into_iter().flatten() {
         text.push_str(&format!("\nwarning: {}", w.as_str().unwrap_or("")));
     }
@@ -1543,7 +1611,15 @@ fn continue_fast(a: &SolveArgs, handle: &str) -> Result<Option<Output>, String> 
     }
     let b = spot.fast_run.take().expect("checked above");
     let accuracy = a.accuracy.unwrap_or(crate::mode::HOME_ACCURACY_PCT);
-    let limits = RunLimits { accuracy, max: a.max_iterations.unwrap_or(1000), check_every: a.check_every, time_limit: a.time_limit.filter(|t| *t > 0.0), start_at: b.done };
+    let limits = RunLimits {
+        accuracy,
+        max: a.max_iterations.unwrap_or(1000),
+        check_every: a.check_every,
+        time_limit: a.time_limit.filter(|t| *t > 0.0),
+        start_at: b.done,
+        spike_guard: a.spike_guard,
+        spike_grace: a.spike_grace,
+    };
     let mut run = run_solver_with(&mut spot, &limits, Some(handle), b.estimate)?;
     run["continued_from"] = json!(b.done);
     spot.spec = spec_of(a);
@@ -2395,7 +2471,7 @@ pub fn lock(args: &Value) -> Result<Output, String> {
     let node = node_report(&mut spot, &path, labels, a.hands)?;
     let after = results_json(&spot);
     let compare = compare_nodes(&node_before, &node, &before, &after);
-    let text = format!(
+    let mut text = format!(
         "{} {path}; solved again: EV OOP {:.3} -> {:.3}, IP {:.3} -> {:.3}\n\n{}",
         if a.unlock { "unlocked" } else { "locked" },
         before["game_value"]["oop"].as_f64().unwrap_or(0.0),
@@ -2404,6 +2480,9 @@ pub fn lock(args: &Value) -> Result<Output, String> {
         after["game_value"]["ip"].as_f64().unwrap_or(0.0),
         node_text(&node)
     );
+    if let Some(line) = crate::spike_guard::run_text(&run) {
+        text.push_str(&format!("\n{line}"));
+    }
     Ok(Output {
         json: json!({"handle": a.handle, "path": path, "lock": if a.unlock { "none" } else { kind }, "locked": spot.locked, "frozen": frozen,
                      "before": before, "after": after, "compare": compare, "run": run, "node": node}),

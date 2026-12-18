@@ -365,9 +365,18 @@ export function postflopPage() {
     if (!a) { accEl.hidden = true; return; }
     const tag = r.mode === 'fast' ? 'Fast' : 'Default';
     const from = a.default_from_cache ? ' (exact, from the fast pack / cache)' : r.cached ? ' (from the cache)' : '';
-    clear(accEl, h('span', { class: `acc-tag acc-${r.mode}` }, tag), ' ', h('span', null, `${a.text}${from}`),
+    clear(accEl, h('span', { class: `acc-tag acc-${r.mode}` }, tag), ' ', h('span', null, `${a.text}${from}`), unstableBadge(r),
       a.exact_available ? button('Exact', () => exactSolve(args), { kind: 'sm', title: 'Solve this spot to the Default accuracy; when Fast kept the full tree, its solve is continued' }) : null);
     accEl.hidden = false;
+  }
+
+  /** "Unstable" on a solve the spike guard flagged (accuracy_warning: the last iterate still spiking when its grace
+   *  ran out); the numbers in the tooltip. */
+  function unstableBadge(r) {
+    const w = r?.accuracy_warning || r?.run?.accuracy_warning;
+    if (!w) return null;
+    const tip = `Final ${fmt.num(w.exploitability_pct, 2)}% · Best ${fmt.num(w.best_exploitability_pct, 2)}% (it ${fmt.num(w.best_iteration, 0)}) · Grace +${fmt.num(w.grace_iterations, 0)} it, ${fmt.num(w.grace_seconds, 1)} s`;
+    return h('span', { class: 'pill warn', title: tip }, 'Unstable');
   }
 
   /** Exact after a Fast answer: the same spot in Default mode on the same handle (continued by the server where it can). */
@@ -453,6 +462,7 @@ export function postflopPage() {
     const est = p.estimate;
     let t = p.status || '';
     if (p.exploitability_pct != null) t = `${fmt.num(p.exploitability_pct, 2)}% exploitable · ${fmt.num(p.iterations, 0)} it`;
+    if (p.spike_guard) t += ` · spike guard to ${fmt.num(p.spike_guard.max_iterations, 0)} it`;
     t += ` · ${fmtSec(elapsed)}`;
     if (est?.est_seconds) t += ` of ~${fmtSec(est.est_seconds)}`;
     if (est?.memory_bytes) t += ` · ${fmtMb(est.memory_bytes / 1e6)}`;
@@ -847,7 +857,7 @@ export function postflopPage() {
         h('dl', { class: 'kv' },
           h('dt', null, 'OOP game value'), h('dd', null, `${fmt.num(r.game_value?.oop, 2)} bb`),
           h('dt', null, 'IP game value'), h('dd', null, `${fmt.num(r.game_value?.ip, 2)} bb`),
-          h('dt', null, 'Exploitable'), h('dd', null, `${fmt.num(r.exploitability_pct, 3)}% of the pot`),
+          h('dt', null, 'Exploitable'), h('dd', null, `${fmt.num(r.exploitability_pct, 3)}% of the pot`, solveInfo.accuracy_warning ? [' ', unstableBadge(solveInfo)] : null),
           h('dt', null, 'Iterations'), h('dd', null, fmt.num(r.iterations, 0)),
           solveInfo.tree?.memory_mb ? [h('dt', null, 'Tree memory'), h('dd', null, fmtMb(solveInfo.tree.memory_mb))] : null),
         h('div', { class: 'rin-btns' }, button('Save…', () => saveTree(), { kind: 'sm', title: 'Save the solved tree: theta\'s .theta (default; exact, or strategy16 for viewing) or Pio\'s .cfr' }))));

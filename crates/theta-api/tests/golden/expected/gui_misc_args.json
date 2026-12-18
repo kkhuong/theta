@@ -789,7 +789,8 @@
           "cancelled": false,
           "estimate": null,
           "device": "cpu",
-          "device_note": null
+          "device_note": null,
+          "checks": []
         },
         "root": {
           "path": "r:0",

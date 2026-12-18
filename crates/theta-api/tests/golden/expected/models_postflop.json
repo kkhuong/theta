@@ -67,7 +67,37 @@
             "device": "cpu"
           },
           "device": "cpu",
-          "device_note": null
+          "device_note": null,
+          "checks": [
+            {
+              "iteration": 10,
+              "exploitability_pct": 5.29984569
+            },
+            {
+              "iteration": 20,
+              "exploitability_pct": 1.64012349
+            },
+            {
+              "iteration": 30,
+              "exploitability_pct": 0.767797328
+            },
+            {
+              "iteration": 40,
+              "exploitability_pct": 0.467685747
+            },
+            {
+              "iteration": 50,
+              "exploitability_pct": 0.330204345
+            },
+            {
+              "iteration": 62,
+              "exploitability_pct": 0.236827325
+            },
+            {
+              "iteration": 77,
+              "exploitability_pct": 0.186382226
+            }
+          ]
         },
         "root": {
           "path": "r:0",
@@ -909,8 +939,8 @@
           "free": 2,
           "aggressor": null,
           "by_kind": {
-            "facing a bet": 2,
-            "stab": 1
+            "stab": 1,
+            "facing a bet": 2
           },
           "evidence": {
             "river.stab": {
@@ -939,7 +969,33 @@
           "cancelled": false,
           "estimate": null,
           "device": "cpu",
-          "device_note": null
+          "device_note": null,
+          "checks": [
+            {
+              "iteration": 10,
+              "exploitability_pct": 3.64104271
+            },
+            {
+              "iteration": 20,
+              "exploitability_pct": 1.3231236
+            },
+            {
+              "iteration": 30,
+              "exploitability_pct": 0.669178293
+            },
+            {
+              "iteration": 40,
+              "exploitability_pct": 0.429698009
+            },
+            {
+              "iteration": 50,
+              "exploitability_pct": 0.280624063
+            },
+            {
+              "iteration": 62,
+              "exploitability_pct": 0.178394767
+            }
+          ]
         },
         "results": {
           "game_value": {
@@ -1782,7 +1838,8 @@
           "cancelled": false,
           "estimate": null,
           "device": "cpu",
-          "device_note": null
+          "device_note": null,
+          "checks": []
         },
         "results": {
           "game_value": {
@@ -1823,9 +1880,9 @@
           "free": 0,
           "aggressor": "IP",
           "by_kind": {
-            "facing a raise": 2,
+            "lead": 1,
             "facing a bet": 2,
-            "lead": 1
+            "facing a raise": 2
           },
           "evidence": {
             "river.lead": {
@@ -1864,7 +1921,17 @@
           "cancelled": false,
           "estimate": null,
           "device": "cpu",
-          "device_note": null
+          "device_note": null,
+          "checks": [
+            {
+              "iteration": 10,
+              "exploitability_pct": 0.878684266
+            },
+            {
+              "iteration": 20,
+              "exploitability_pct": 0.295233445
+            }
+          ]
         },
         "results": {
           "game_value": {

@@ -938,26 +938,50 @@ impl Game {
     /// Iterate with `opts` until the exploitability is at most `target_pct` % of the pot
     /// (checked every `every` iterations by the exact, never pruned, best response of
     /// `exploitability_fast`) or `max_iters` iterations. Chip EV (with a utility the check is
-    /// in utility units, as `exploitability_fast`).
+    /// in utility units, as `exploitability_fast`). The spike guard (`crate::convergence`) is on
+    /// for the last-iterate modes (`opts.last_iterate`, a last-iterate-only variant, the compact
+    /// storage) and off otherwise: [`Game::solve_guarded`] chooses.
     pub fn solve_with(&mut self, opts: KernelOptions, target_pct: f64, every: u32, max_iters: u32) -> SolveReport {
+        let last_iterate = opts.last_iterate || opts.variant.last_iterate_only() || self.is_compact();
+        self.solve_guarded(opts, target_pct, every, max_iters, crate::convergence::GuardConfig::for_last_iterate(last_iterate))
+    }
+
+    /// `solve_with` with the spike guard's settings given: when `max_iters` arrives while the
+    /// latest check is a spike, it iterates on (grace, checks twice as close) until a check is back
+    /// in the band of the recent best or at the target, and flags the answer if the grace runs out
+    /// (`SolveReport::guard`). Without a spike at the limit the iterations are those of the loop
+    /// without the guard.
+    pub fn solve_guarded(&mut self, opts: KernelOptions, target_pct: f64, every: u32, max_iters: u32, guard: crate::convergence::GuardConfig) -> SolveReport {
+        use crate::convergence::{Guard, Limit};
         let mut k = Kernel::new(opts);
         let (mut ti, mut tm) = (0.0, 0.0);
         let mut e = f64::MAX;
         let start = self.iteration;
-        while self.iteration - start < max_iters {
+        let mut g = Guard::new(guard, target_pct);
+        let mut cap = max_iters as u64;
+        while ((self.iteration - start) as u64) < cap {
             let t0 = std::time::Instant::now();
-            for _ in 0..every.max(1) {
+            // `every` iterations per check (a check may pass `max_iters`, as before the guard); while the guard
+            // extends the solve, half as many, up to its limit.
+            let n = if g.extending() { g.spacing(every.max(1) as u64).min(cap - (self.iteration - start) as u64) } else { every.max(1) as u64 };
+            for _ in 0..n {
                 self.iterate_with(&mut k);
             }
             let t1 = std::time::Instant::now();
             e = 100.0 * self.exploitability_fast().0 / self.cfg.pot;
             tm += t1.elapsed().as_secs_f64();
             ti += (t1 - t0).as_secs_f64();
-            if e <= target_pct {
+            let done = (self.iteration - start) as u64;
+            g.record(done, e);
+            if e <= target_pct || g.settled() {
                 break;
             }
+            if done >= cap && g.extend(Limit::Iterations, done, ti + tm, max_iters as u64, None) {
+                cap = g.iteration_cap(cap);
+            }
         }
-        SolveReport { iterations: self.iteration - start, exploitability_pct: e, iterate_secs: ti, check_secs: tm }
+        let done = self.iteration - start;
+        SolveReport { iterations: done, exploitability_pct: e, iterate_secs: ti, check_secs: tm, guard: g.finish(done as u64, ti + tm, false) }
     }
 }
 

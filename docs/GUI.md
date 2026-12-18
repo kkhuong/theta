@@ -115,7 +115,11 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   raises all-in; USAGE "Raise sizes by raise level"); rake and Washington presets; Chip EV or ICM; accuracy with the **Fast / Default** study-mode switch).
   Under Solve the accuracy line: "Fast · accurate to 1.4 % of the pot" (or Default), the simpler tree when Fast used
   one, and **Exact** after a Fast answer (the same spot in Default mode on the same handle: the server continues the
-  Fast solve when it kept the tree, so the answer is Default's). **Packs…** (fast packs) in the pane head: the server's packs
+  Fast solve when it kept the tree, so the answer is Default's). An **Unstable** badge (amber) follows the accuracy
+  line and the side panel's Exploitable when the spike guard flagged the solve (`accuracy_warning`: a last-iterate
+  solve still spiking when its grace ran out); its tooltip has the numbers only ("Final 1.24% · Best 0.31% (it 340) ·
+  Grace +250 it, 12.3 s"). While the guard extends a solve the progress line adds "spike guard to N it".
+  **Packs…** (fast packs) in the pane head: the server's packs
   (`fast_pack`) with how many spots are ready and the disk they take, Run pack (overnight; a job with progress and
   Stop), Clear, and Open on each spot (fills the form with exactly that spot and solves it: instant when ready).
   Browser like Pio's: board and line breadcrumb,

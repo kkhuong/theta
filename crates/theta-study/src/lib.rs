@@ -36,6 +36,8 @@ pub mod rangeev;
 pub mod report_queue;
 pub mod report_summary;
 pub mod spots;
+/// The spike guard's arguments, JSON and text (theta-postflop `convergence`).
+pub mod spike_guard;
 pub mod review;
 pub mod turn_cards;
 pub mod why;

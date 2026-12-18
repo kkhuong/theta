@@ -11,6 +11,8 @@ pub use arena_fast as arena;
 #[cfg(feature = "checked-kernels")]
 pub use arena_checked as arena;
 pub mod bunching;
+/// Convergence read from a solve's exploitability checks; the spike guard of the last-iterate modes.
+pub mod convergence;
 pub mod estimate;
 /// 8-bit regrets of the compact storage's river decisions (`tree::build_compact`).
 pub mod fp8;
