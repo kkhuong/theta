@@ -107,10 +107,10 @@ storage changes the path, not the certificate. What the measurements show about 
 | GTOW Ks7d2c 4h turn tree (exact, 59 decisions; `compact/gtow_turn_*`), 4 threads, to 0.2 % | 333 it., 0.169 % | - | 333 it., 0.180 % |
 | same: BB root check / lead 1.7 / 4.25 % (GTOW 82.7 / 17.3 / 0.0) | 75.4 / 24.6 / 0.1 | - | 74.9 / 25.1 / 0.0 |
 | same: range EV BB / BTN bb (GTOW 3.63 / 4.87) | 3.58 / 4.92 | - | 3.58 / 4.92 |
-| GTOW Ks7d2c flop, `--light --lighter` tree (537,998 nodes), to 0.3 %: iterations, exploitability, OOP value (pot 610) | 283, 0.270 %, 206.44 | 333, 0.226 %, 206.81 | 383, 0.199 %, 206.82 |
+| GTOW Ks7d2c flop, `--light --lighter` tree (537,998 nodes), to 0.3 %: iterations, exploitability, OOP value (pot 610) | 283, 0.270 %, 206.44 | 333, 0.226 %, 206.81 | 383, 0.199 %, 206.82 (final codec: 283, 0.284 %, 206.72) |
 
 On the GTOW turn tree compact and f32 agree to 0.01bb on both range EVs and 0.5 points on the root strategy, against
-gaps of 0.05bb and 7 points to GTO Wizard itself. On the lighter flop the three values are within 0.06 % of the pot,
+gaps of 0.05bb and 7 points to GTO Wizard itself. On the lighter flop the values are within 0.07 % of the pot,
 inside each solve's exploitability. The answers are not bit-identical to anything (a new storage), as designed.
 
 A last iterate can spike for a few checks: on a small isomorphic turn toy (`compact_storage_on_an_isomorphic_tree`'s
@@ -118,10 +118,12 @@ spot) the f32 DCFR+ last iterate read 6.3 % of the pot at iteration 180 and the 
 under 0.3 % within 30-50 iterations. Since a solve stops only at a check that measures its target, a spike costs
 time, never accuracy; it is a property of the last iterate (E3 saw it on polarised toys), not of the 8-bit storage.
 
-**Time** (lighter flop above, 11 threads, under `bench.sh lock --quiet` at 19:08, before the night window rule; to
-be repeated in the window): 105.5 s f32, 134.0 s low_memory, 177.0 s compact (0.373 / 0.402 / 0.462 s per
-iteration: compact costs 15 % more per iteration than low_memory for the decoding and encoding, and needed one more
-check interval here). Peak RSS 2,874 / 1,582 / 632 MB.
+**Time** (lighter flop above, 11 threads, under `bench.sh lock --quiet`). In the night window (06:10, the final
+codec: codes written straight into words): f32 DCFR 283 iterations, 0.270 %, 99.2 s, 2,838 MB; low_memory 333,
+0.226 %, 118.2 s, 1,581 MB; compact 283, 0.284 %, 135.9 s, 623 MB (OOP value 206.72). Per iteration 0.351 / 0.355 /
+0.480 s: compact's decoding and encoding cost 35 % per iteration over low_memory; it needed fewer checks this time,
+so the solve took 1.15x low_memory's time and 1.37x f32's, at 0.22x f32's memory. (The first measurement, 19:08,
+before the window rule and with the first codec: 105.5 / 134.0 / 177.0 s.)
 
 ### The default storages are unchanged (A/B)
 
@@ -190,8 +192,8 @@ The idea (docs/research/gtopen_sampling_2026-12-17.md): value Monte Carlo showdo
 the convergence indicator is high. Gate 0 asks whether it can pay at all: the most it can save is the runout cost, so
 `mc6` with 2 runouts must take at most 0.8 of the time with 8.
 
-`gate0/run.sh` under `scripts/bench.sh lock --quiet` (quiet at 19:06, load under 3; taken before the night-window
-rule of 2026-12-17 evening, a rerun in the window is listed as open below): `mc6` (6-max 25bb, blinds
+`gate0/run.sh` under `scripts/bench.sh lock --quiet` (quiet at 19:06, load under 3, `gate0/times_1906.tsv`; rerun in
+the night window at 06:07, `gate0/times.tsv`, below the first table): `mc6` (6-max 25bb, blinds
 50/100, BB ante 1bb posted first from the stack (`bb_ante_first`), ChipEV, tree 2.2bb / 3x / all-in, 20M deals, every
 core, `"runouts"` 8, 2, 1), 3 repeats alternating the order, fresh process each (`gate0/times.tsv`):
 
@@ -201,7 +203,10 @@ core, `"runouts"` 8, 2, 1), 3 repeats alternating the order, fresh process each 
 | 2 | 5.95, 6.32, 6.84 | 6.32 | 55.4 | 0.92 / 0.89 |
 | 1 | 5.99, 6.01, 5.83 | 5.99 | 53.7 | 0.88 / 0.86 |
 
-**t(2) / t(8) = 0.92 > 0.8: stop.** Even valuing every showdown of the whole solve on 2 runouts would save 8 % of
+Night-window rerun (06:07, quiet): 8 runouts 6.29 / 6.25 / 6.40 s (median 6.29, CPU 62.5), 2 runouts 5.69 / 5.57 /
+5.58 (5.58, CPU 55.6), 1 runout 5.57 / 5.47 / 5.52 (5.52, CPU 53.7): t(2) / t(8) = 0.89 (CPU 0.89).
+
+**t(2) / t(8) = 0.89-0.92 > 0.8: stop.** Even valuing every showdown of the whole solve on 2 runouts would save 8 % of
 the time (11 % of the CPU), under the ~20 % an iterative-solver change must reach; the share-then-full schedule saves
 less. The runouts are a small part of a Monte Carlo deal; the walk itself is the cost. Nothing was built (as the
 note predicted).
@@ -247,18 +252,17 @@ scripts/build-native.sh stays as it is (it pays on x86_64, where the portable bu
 
 The three A/Bs ran one after another with the same portable build, so its own spread (k72r 130-147 s, report
 65-71 s) is the noise of this machine tonight; the A/B within each pair is the comparison that counts.
-Compact storage (opt-in, not in the suite), GTOW Ks7d2c `--light --lighter` flop to 0.3 % (19:08, before the
-window rule): f32 DCFR 105.5 s / 2.87 GB, low_memory 134.0 s / 1.58 GB, compact 177.0 s / 0.63 GB.
+Compact storage (opt-in, not in the suite), GTOW Ks7d2c `--light --lighter` flop to 0.3 % (06:10, in the window):
+f32 DCFR 99.2 s / 2.84 GB, low_memory 118.2 s / 1.58 GB, compact 135.9 s / 0.62 GB.
 
 ## What is left
 
 - **The GTOW-exact flop tree end to end** (14.05 GB estimated, ~12.5 GB expected): needs ~14 GB free; tonight the
   machine had 5-7 GB free with the desktop programs open (two attempts stopped by the swap watchdog). Command:
   `compact/run_gtow_flop.md`.
-- Timing reruns in the night window: gate 0 (taken at 19:06 under the lock, before the window rule) and the lighter
-  flop f32 / low_memory / compact (19:08), plus an A/B of the last commit (`install` builds the decision list
-  once; save's RSS +2.8 % in the A/B above).
-- Compact storage speed: encoding is about 18 % of a compact solve's CPU (sample, turn_srp); 15 % more per iteration
+- An A/B of the last commit (`install` builds the decision list once; save's RSS +2.8 % in the A/B above).
+  Gate 0 and the lighter flop were rerun in the window (06:07-06:14).
+- Compact storage speed: encoding is about 18 % of a compact solve's CPU (sample, turn_srp); 35 % more per iteration
   than low_memory on the lighter flop. A fused decode + regret match, or a cheaper random source, could take some
   of it back.
 - Smaller node metadata for compact trees (1.68 GB + 0.29 GB of bodies on the GTOW tree): every decision body and
