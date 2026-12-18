@@ -274,7 +274,7 @@ pub fn street(cards: usize) -> &'static str {
 }
 
 /// The tree class of the device choice: "street/size/feature", feature one of chipev, payoffs,
-/// exact (exact bunching).
+/// exact (exact bunching), with `-lowmem` or `-compact` for the last-iterate modes (low_memory, storage compact).
 pub fn device_class(board_cards: usize, full_tree_bytes: u64, feature: &str) -> String {
     format!("{}/{}/{}", street(board_cards), size_bucket(full_tree_bytes), feature)
 }
@@ -655,6 +655,12 @@ mod tests {
             assert_eq!(tuned_device(4, 100 << 20, "chipev").unwrap().0, true);
             assert_eq!(tuned_device(4, 3 << 30, "chipev").unwrap().0, false);
             assert!(tuned_device(5, 1 << 20, "exact").is_none());
+            // A last-iterate mode is a class of its own: f32's measurement does not stand in for it.
+            assert!(tuned_device(4, 1 << 20, "exact-compact").is_none());
+        });
+        with_override("postflop.device", json!({"turn/small/exact-compact": "cpu", "turn/small/exact": "gpu"}), || {
+            assert_eq!(tuned_device(4, 1 << 20, "exact-compact").unwrap().0, false);
+            assert_eq!(tuned_device(4, 100 << 20, "exact-lowmem"), None);
         });
     }
 

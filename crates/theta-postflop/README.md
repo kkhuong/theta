@@ -76,8 +76,8 @@ prune })`, read back with `kernel_options()`) make `iterate()` use them; `kernel
 `kernel::Kernel`; `Game::solve_with(opts, target_pct, every, max_iters) -> SolveReport` iterates until the exploitability
 (exact best response, never pruned) is at most `target_pct` % of the pot. `KernelOptions::default()` (DCFR, no
 pruning) is the plain DCFR kernel, same bits (tests `generic_walk_with_dcfr_is_iterate`,
-`game_options_drive_iterate`). The GPU prototype (`gpu`) and the Pio walks run their own algorithms and ignore these
-options. Keep one `Kernel` per game for the
+`game_options_drive_iterate`). The GPU (`gpu`) runs the default options and DCFR+ for the last iterate (below) and
+refuses the others; the Pio walks run their own algorithms and ignore these options. Keep one `Kernel` per game for the
 whole solve (the predictive variants keep their predictions in it: one more f32 per regret entry,
 `Kernel::extra_bytes`). Everything else works with every option: isomorphic trees, 16-bit storage, rake, ICM and
 terminal tables, bunching, locks (a locked node is never pruned). Measured in `results/kernel_2026-12-14.md`
@@ -293,7 +293,18 @@ mean the GPU writes the game while it iterates: theta-api runs `iterate` under t
 Supported: chip EV with rake, payoff tables (`set_icm`, `set_utility`, `set_terminal_values`: ICM, bounties; the
 per-terminal win / lose / split values enter the terminal coefficients exactly as in fast.rs), exact bunching
 (`BunchingMethod::Exact`: kernel `term_bx`, a dense matrix-vector product per terminal over the board's pair
-weights). Not supported (an error, the caller stays on the CPU): locks, separable / marginal bunching, 16-bit storage.
+weights), and the last-iterate mode (2026-12-18, `results/gpu_compact_2026-12-18/README.md`): a game with
+`KernelOptions { variant: DcfrPlus, prune: None, last_iterate: true }` (low memory, `tree::build_without_sums`) or in
+the compact storage (`tree::build_compact`) runs DCFR+ without sums (`is_last_iterate()`): kernels `rm_li`, `up_li`
+(f32 rows: `max(R * alpha + (c - v), 0)`) and `up8` (a threadgroup per 8-bit river decision: values, then the row
+encoded as `fp8::encode_words` does, bit for bit: test `gpu_encoder_matches_the_cpu_bit_for_bit`), in a library
+compiled with fast math off. The f32 regret arena and the 8-bit word arena are wrapped in place like the sums; each
+8-bit row's scale lives in its node, so the GPU keeps them in a buffer and `sync_strategy_sums` writes them into the
+nodes (and the rows it holds copies of). A parked game (`park_last_iterate`) iterates on: parking moves rows, not
+numbers. Every update (DCFR and DCFR+) skips the traverser's decisions below a node no opponent hand reaches, as the
+CPU's walk returns there (`down` stamps the reached nodes each pass). Not supported (an error, the caller stays on
+the CPU): locks, separable / marginal bunching, 16-bit storage, other CFR variants, pruning. Memory beyond the game:
+`estimate::gpu_working_bytes` (an upper bound, test `gpu_working_bytes_bound_the_solver`).
 An isomorphic game is expanded first. Memory: besides the game, the GPU keeps the current strategy (4 bytes per
 entry; 12 with copied regrets and sums), reaches and a value row per node: the small flop of `gpu_bench` peaks at
 1.03 GB with shared arenas vs 2.05 GB copied, the same speed within 1 % (93.4 vs 92.5 ms per iteration; `results/layout_2026-12-15`).
@@ -307,7 +318,11 @@ it with `device: "gpu"` (any supported tree) or `"auto"` (exact bunching only). 
 (`--features gpu`) PASSes river_polar, river_srp and turn_srp against postflop-solver. Tests (`cargo test --release
 -p theta-postflop --features gpu --lib gpu`): `gpu_matches_the_cpu_kernel` (chip EV with rake, three terminal
 kernels), `gpu_matches_the_cpu_kernel_under_icm` and `gpu_matches_the_cpu_kernel_with_exact_bunching` (river and
-turn: exploitability or per-player gains, game values and every hand's EV at the root).
+turn: exploitability or per-player gains, game values and every hand's EV at the root);
+`gpu_low_memory_matches_the_cpu_kernel` and `gpu_compact_matches_the_cpu_kernel` (river and turn: invariants, EVs
+within the epsilon-equilibrium bound, exploitability, action frequencies against the CPU's own rounding noise),
+`gpu_last_iterate_shared_matches_copies_bit_for_bit`. Measured for the last-iterate mode (`gpu_bench ... li|compact`):
+exact bunching 4.7-7.6x per iteration, chip EV and ICM 0.5-0.97x.
 
 ## Node locks
 

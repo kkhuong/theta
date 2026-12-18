@@ -1,0 +1,36 @@
+# cargo test --release -p theta-postflop --features gpu --lib gpu:: -- --nocapture --test-threads 1 (2026-12-18, M3 Pro, branch theta-gpu-compact)
+test gpu::tests::gpu_compact_matches_the_cpu_kernel ... Ks 7d 2c 5h 9s: compact exploitability CPU 0.09174, CPU other rounding 0.09614, GPU 0.12294 (pot 100); EV OOP 46.79864 / 46.79770 / 46.79851; action frequencies CPU-vs-other 0.299 points, GPU-vs-CPU 0.301
+Ks 7d 2c 5h: compact exploitability CPU 0.15045, CPU other rounding 0.15743, GPU 0.15459 (pot 100); EV OOP 43.93936 / 43.93959 / 43.93953; action frequencies CPU-vs-other 0.017 points, GPU-vs-CPU 0.018
+ok
+test gpu::tests::gpu_encoder_matches_the_cpu_bit_for_bit ... ok
+test gpu::tests::gpu_last_iterate_shared_matches_copies_bit_for_bit ... ok
+test gpu::tests::gpu_low_memory_matches_the_cpu_kernel ... Ks 7d 2c 5h 9s: low_memory exploitability CPU 0.09081 GPU 0.09081 (pot 100); EV OOP 46.79889 vs 46.79889; action frequencies 0.0000 points (CPU compact vs low_memory 0.2822)
+Ks 7d 2c 5h: low_memory exploitability CPU 0.12328 GPU 0.13418 (pot 100); EV OOP 43.93939 vs 43.93951; action frequencies 0.0585 points (CPU compact vs low_memory 0.0218)
+ok
+test gpu::tests::gpu_matches_the_cpu_kernel ... ok
+test gpu::tests::gpu_matches_the_cpu_kernel_under_icm ... ok
+test gpu::tests::gpu_matches_the_cpu_kernel_with_exact_bunching ... ok
+test gpu::tests::gpu_refuses_other_kernel_options ... ok
+test gpu::tests::gpu_working_bytes_bound_the_solver ... Ks 7d 2c 5h 9s compact false: estimate 75984 bytes, solver 62256
+Ks 7d 2c 5h 9s compact true: estimate 75984 bytes, solver 67132
+Ks 7d 2c 5h compact false: estimate 7804488 bytes, solver 6529872
+Ks 7d 2c 5h compact true: estimate 7804488 bytes, solver 6532928
+ok
+test gpu::tests::shared_arenas_match_copies_bit_for_bit ... ok
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 99 filtered out; finished in 3.68s
+
+# cargo test --release -p theta-api --features gpu --test gpu --test tuning
+test gpu_and_cpu_agree_on_a_turn ... ok
+test gpu_and_cpu_agree_on_a_river ... ok
+test icm_on_the_gpu_agrees_with_the_cpu ... ok
+test unsupported_settings_fall_back_to_the_cpu ... ok
+test last_iterate_auto_and_fallbacks ... ok
+test exact_bunching_goes_to_the_gpu_and_agrees ... ok
+test low_memory_and_compact_on_the_gpu_agree_with_the_cpu ... ok
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.32s
+test tuned_device_table_drives_auto ... ok
+test de_icm_nash_is_the_same_with_any_lanes ... ok
+test postflop_kernel_is_the_same_with_any_threads_and_split ... ok
+test icm_nash_is_the_same_with_any_threads_and_lanes ... ok
+test fgs_is_the_same_with_any_threads_and_chunk ... ok
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.27s

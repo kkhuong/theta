@@ -117,9 +117,13 @@ Not scheduled yet:
        **Next three, queued by Kevin 2026-12-18, in this order, after the spike guard merges** (all three touch
        theta-postflop's storage and solve loop; each A/B-measured in the night window, answers certified by the
        exploitability check as always):
-       1. **GPU for `low_memory` and `storage: "compact"`.** The Metal path refuses both today (CPU only). On unified
-          memory the GPU can decode the river's 8-bit regrets in place (shared buffers, no copies; Kevin's rule).
-          Ships only where `device: auto` measures it faster, per tree class.
+       1. ~~**GPU for `low_memory` and `storage: "compact"`.**~~ Done 2026-12-18
+          ([results/gpu_compact_2026-12-18](results/gpu_compact_2026-12-18/README.md)): DCFR+ without sums on the
+          GPU, the river's 8-bit rows decoded and encoded in place (shared arenas; the encoder the CPU's bit for bit),
+          differential tests against the CPU at its own rounding noise. Faster only with exact bunching (4.7-7.6x per
+          iteration), so `auto` takes it there; chip EV and ICM stay on the CPU (0.5-0.97x). Open: a subtree-major
+          GPU kernel (a river subtree per threadgroup, rows on chip), which would beat the CPU on chip EV and bound
+          the GPU's memory by a batch (today its working rows make compact save nothing there).
        2. **Warm start from a coarse solve.** Solve a lighter tree of the same spot first (fewer sizes), map its
           strategy and regrets onto the full tree, finish exactly there. Goal: 1.5-2x fewer iterations to the same
           exploitability on GTO Wizard-sized trees; keep only if the total time (coarse + fine) falls.

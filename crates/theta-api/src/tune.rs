@@ -279,11 +279,12 @@ fn agrees(want: &Answer, got: &Answer, noise: f64) -> Result<(), String> {
             (d <= limit).then_some(()).ok_or_else(|| format!("frequencies {d:.4} apart on average (noise {noise:.4}, limit {limit:.4})"))
         }
         (Answer::Postflop(a, pot), Answer::Postflop(b, _)) => {
-            // As theta-api's GPU agreement tests: values within both exploitabilities + 0.2 % of
-            // the pot, exploitabilities within 0.2 % of the pot + 10 %.
+            // As theta-api's GPU agreement tests: values within both exploitabilities + 0.2 % of the pot,
+            // exploitabilities within 0.2 % of the pot + 10 % (`noise` > 0: that share; 50 % for a last iterate, which swings 2x).
             let bound = a[2] + b[2] + 0.002 * pot;
             let values = (a[0] - b[0]).abs() <= bound && (a[1] - b[1]).abs() <= bound;
-            let expl = (a[2] - b[2]).abs() <= 0.002 * pot + 0.1 * a[2].max(b[2]);
+            let rel = if noise > 0.0 { noise } else { 0.1 };
+            let expl = (a[2] - b[2]).abs() <= 0.002 * pot + rel * a[2].max(b[2]);
             (values && expl).then_some(()).ok_or_else(|| format!("values {:?} vs {:?} (bound {bound:.3})", a, b))
         }
         _ => Err("answers of different kinds".into()),
@@ -770,15 +771,23 @@ fn device_classes(s: &mut Session) -> Result<(), String> {
     };
     let river = "Kh7d2c5s9h";
     let turn = "Kh7d2c5s";
-    let mut classes: Vec<(&str, Value)> = vec![
-        ("chipev", postflop_spot(river, it(80, 80, 160), 2000)),
-        ("payoffs", icm(postflop_spot(river, it(80, 80, 160), 2000))),
-        ("exact", with_exact(postflop_spot(river, it(40, 80, 100), 2000))),
+    let mut classes: Vec<(String, Value)> = vec![
+        ("chipev".into(), postflop_spot(river, it(80, 80, 160), 2000)),
+        ("payoffs".into(), icm(postflop_spot(river, it(80, 80, 160), 2000))),
+        ("exact".into(), with_exact(postflop_spot(river, it(40, 80, 100), 2000))),
     ];
     if profile != Profile::Quick {
-        classes.push(("chipev", postflop_spot(turn, it(0, 60, 120), 2000)));
-        classes.push(("payoffs", icm(postflop_spot(turn, it(0, 60, 120), 2000))));
-        classes.push(("exact", with_exact(postflop_spot(turn, it(0, 10, 30), 2000))));
+        classes.push(("chipev".into(), postflop_spot(turn, it(0, 60, 120), 2000)));
+        classes.push(("payoffs".into(), icm(postflop_spot(turn, it(0, 60, 120), 2000))));
+        classes.push(("exact".into(), with_exact(postflop_spot(turn, it(0, 10, 30), 2000))));
+    }
+    // The last-iterate modes (DCFR+, no sums; on the GPU since 2026-12-18, results/gpu_compact_2026-12-18).
+    for (suffix, key, v) in [("lowmem", "low_memory", json!(true)), ("compact", "storage", json!("compact"))] {
+        for (board, ic, ie) in [(river, it(80, 80, 160), it(80, 80, 100)), (turn, it(0, 60, 120), it(0, 10, 30))].into_iter().filter(|x| x.1 > 0) {
+            let set = |mut a: Value| { a[key] = v.clone(); a };
+            classes.push((format!("chipev-{suffix}"), set(postflop_spot(board, ic, 2000))));
+            classes.push((format!("exact-{suffix}"), set(with_exact(postflop_spot(board, ie, 2000)))));
+        }
     }
     if profile == Profile::Thorough {
         // flop_small: one 75 % bet per street, stack 3500 (about 0.7 GB on the CPU).
@@ -786,7 +795,7 @@ fn device_classes(s: &mut Session) -> Result<(), String> {
         flop["bets"] = json!({"flop": {"bet": "75", "raise": "a"}, "turn": {"bet": "75", "raise": "a"}, "river": {"bet": "75", "raise": "a"}});
         flop["cap"] = json!(1);
         flop["isomorphic"] = json!(false);
-        classes.push(("chipev", flop));
+        classes.push(("chipev".into(), flop));
     }
     let mut table = Map::new();
     let mut detail = Map::new();
@@ -801,7 +810,7 @@ fn device_classes(s: &mut Session) -> Result<(), String> {
         let est = s.with_chosen(|| crate::call_uncached("postflop_solve", &est_args))?;
         let bytes = est.json["estimate"]["memory_bytes_full_tree"].as_u64().unwrap_or(0);
         let cards = spot["board"].as_str().unwrap_or("").len() / 2;
-        let class = tuning::device_class(cards, bytes, feature);
+        let class = tuning::device_class(cards, bytes, &feature);
         let need = est.json["estimate"]["memory_bytes"].as_u64().unwrap_or(bytes);
         if memory_room(&s.machine).is_some_and(|room| 2 * need > room) {
             // The CPU and the GPU copy of the spot at once.
@@ -850,7 +859,7 @@ fn device_classes(s: &mut Session) -> Result<(), String> {
             detail.insert(class.clone(), json!({"error": e}));
             continue;
         }
-        let agree = answers[0].iter().zip(&answers[1]).try_for_each(|(a, b)| agrees(a, b, 0.0));
+        let agree = answers[0].iter().zip(&answers[1]).try_for_each(|(a, b)| agrees(a, b, if feature.contains('-') { 0.5 } else { 0.0 }));
         let (c, g) = (median(&mut times[0].clone()), median(&mut times[1].clone()));
         let gpu = agree.is_ok() && g < c * (1.0 - MARGIN);
         table.insert(class.clone(), json!(if gpu { "gpu" } else { "cpu" }));
@@ -865,7 +874,7 @@ fn device_classes(s: &mut Session) -> Result<(), String> {
     s.knobs.insert(
         KNOB.into(),
         json!({"value": if table.is_empty() { Value::Null } else { Value::Object(table.clone()) }, "default": "the GPU only with exact bunching",
-               "workload": "postflop_solve on the CPU vs the GPU, theta-check's river_srp / turn_srp (and flop_small, thorough), chip EV, ICM 50/30/20, exact bunching (8-max, depth 20 bb)",
+               "workload": "postflop_solve on the CPU vs the GPU, theta-check's river_srp / turn_srp (and flop_small, thorough), chip EV, ICM 50/30/20, exact bunching (8-max, depth 20 bb); f32, low_memory and compact (chipev-lowmem, exact-compact, ...)",
                "classes": detail}),
     );
     if !table.is_empty() {

@@ -93,10 +93,14 @@ struct Device {
 
 /// `device`: "cpu", "gpu" or "auto" (the argument, else `THETA_DEVICE`, else auto). auto uses
 /// this machine's measurement for the tree's class (street x size x chip EV / payoffs / exact
-/// bunching; `theta tune`, theta_preflop::tuning::tuned_device) when there is one; otherwise the
-/// built-in rule from results/finish_2026-12-14.md (M3 Pro, 11 CPU threads): the GPU only for
-/// exact bunching (river 8x, turn 4.7x); plain chip EV and payoff tables run as fast or faster
-/// on the CPU (river 0.08 vs 0.12-0.17 ms, turn 3.1 vs 3.9 ms, flop 83 vs 94 ms per iteration).
+/// bunching, and the storage for the last-iterate modes; `theta tune`, theta_preflop::tuning::tuned_device) when
+/// there is one; otherwise the built-in rule from results/finish_2026-12-14.md (M3 Pro, 11 CPU threads): the GPU only
+/// for exact bunching (river 8x, turn 4.7x); plain chip EV and payoff tables run as fast or faster
+/// on the CPU (river 0.08 vs 0.12-0.17 ms, turn 3.1 vs 3.9 ms, flop 83 vs 94 ms per iteration). The same rule for
+/// low_memory and compact (results/gpu_compact_2026-12-18: exact bunching 4-7x on the GPU, chip EV 0.6-0.9x).
+/// `last_iterate`: Some((storage, bytes)) for those modes: "lowmem" or "compact" (the class's feature suffix) and the
+/// bytes a GPU run needs in all (the full tree in that storage and the GPU's working rows).
+#[allow(clippy::too_many_arguments)]
 fn choose_device(
     requested: Option<&str>,
     fast: bool,
@@ -105,6 +109,7 @@ fn choose_device(
     limit_mb: f64,
     board_cards: usize,
     payoffs: bool,
+    last_iterate: Option<(&str, u64)>,
 ) -> Result<Device, String> {
     let env = theta_preflop::tuning::value("postflop.device").and_then(|(v, src)| {
         (src == theta_preflop::tuning::Source::Environment).then(|| v.as_str().map(str::to_string)).flatten()
@@ -122,7 +127,12 @@ fn choose_device(
     // current strategy (4 bytes per entry), reaches and a value row per node: about 1.5 times the
     // full tree in all (measured: a flop of 0.72 GB solves in 1.03 GB peak on the GPU, 2.05 GB
     // when the regrets and sums were copied; results/layout_2026-12-15).
-    let gpu_mb = full_tree_bytes as f64 * 1.5 / 1e6;
+    // The last-iterate modes: no sums, the regrets shared too, and the working rows estimated from the tree's counts
+    // (theta_postflop::estimate::gpu_working_bytes).
+    let gpu_mb = match last_iterate {
+        Some((_, bytes)) => bytes as f64 / 1e6,
+        None => full_tree_bytes as f64 * 1.5 / 1e6,
+    };
     let why_not = if !engine::gpu_built() {
         Some("this theta was built without the GPU (cargo build --release --features gpu, macOS)".to_string())
     } else if !engine::gpu_available() {
@@ -132,7 +142,10 @@ fn choose_device(
     } else if bunching.is_some_and(|b| b.get("method").and_then(Value::as_str) != Some("exact")) {
         Some("bunching with the separable or marginal model is not on the GPU (method \"exact\" is)".into())
     } else if gpu_mb > limit_mb {
-        Some(format!("the GPU needs the full tree and its own copy, about {gpu_mb:.0} MB, over the memory limit {limit_mb:.0} MB"))
+        Some(match last_iterate {
+            Some(_) => format!("the GPU needs the full tree and its working rows, about {gpu_mb:.0} MB, over the memory limit {limit_mb:.0} MB"),
+            None => format!("the GPU needs the full tree and its own copy, about {gpu_mb:.0} MB, over the memory limit {limit_mb:.0} MB"),
+        })
     } else {
         None
     };
@@ -142,7 +155,11 @@ fn choose_device(
         (_, Some(why)) => Device { gpu: false, note: engine::gpu_built().then(|| format!("auto chose the CPU: {why}")) },
         (_, None) => {
             let feature = if exact { "exact" } else if payoffs { "payoffs" } else { "chipev" };
-            match theta_preflop::tuning::tuned_device(board_cards, full_tree_bytes, feature) {
+            let feature = match last_iterate {
+                Some((storage, _)) => format!("{feature}-{storage}"),
+                None => feature.to_string(),
+            };
+            match theta_preflop::tuning::tuned_device(board_cards, full_tree_bytes, &feature) {
                 Some((gpu, class)) => Device { gpu, note: Some(format!("auto chose the {} as measured on this machine for {class} (theta tune)", if gpu { "GPU" } else { "CPU" })) },
                 None => Device { gpu: exact, note: None },
             }
@@ -808,7 +825,7 @@ pub fn solve_schema() -> Value {
                                     "min_bet": {"type": "number", "description": "Smallest bet and raise increment, in chips."}}},
             "bunching": bunching::schema(),
             "device": {"type": "string", "enum": ["auto", "cpu", "gpu"], "default": "auto",
-                       "description": "Where theta's kernel iterates. gpu: the Apple GPU (Metal; a theta built with --features gpu, macOS) for trees without locks (bunching only with method exact), chip EV or tournament payoffs (the full tree, about 3x its memory); anything else falls back to the CPU with a note (run.device_note). auto (or THETA_DEVICE): the device measured faster on this machine for the tree's class (street, size, chip EV / payoffs / exact bunching; theta tune, docs/USAGE.md 15); a class not measured: the GPU only with exact bunching (4-8x on an M3 Pro), chip EV and tournament payoffs on the CPU."},
+                       "description": "Where theta's kernel iterates. gpu: the Apple GPU (Metal; a theta built with --features gpu, macOS) for trees without locks (bunching only with method exact), chip EV or tournament payoffs (the full tree, about 3x its memory), in f32 storage (dcfr) or low_memory / storage compact (dcfr+, the last iterate; the GPU's working rows are about 3x the f32 regrets, so compact saves no memory there); anything else (16bit, another cfr_variant, prune) falls back to the CPU with a note (run.device_note). auto (or THETA_DEVICE): the device measured faster on this machine for the tree's class (street, size, chip EV / payoffs / exact bunching, and lowmem / compact; theta tune, docs/USAGE.md 15); a class not measured: the GPU only with exact bunching (4-8x on an M3 Pro, in every storage), chip EV and tournament payoffs on the CPU."},
             "cash": {"type": "string", "description": "A live cash game preset (cash.rs; as nash --cash): fills rake and caps where not given. Presets: wa-1-3, wa-3-5-10 (Washington: $300 max bet, bet + 3 raises, 10% rake capped)."},
             "accuracy": {"type": "number", "default": 0.5, "description": "Stop when exploitability is at most this % of the pot."},
             "max_iterations": {"type": "integer", "default": 1000, "description": "Stop after this many iterations."},
@@ -817,9 +834,9 @@ pub fn solve_schema() -> Value {
             "memory_mb": {"type": "number", "description": "Memory limit: refuse a tree that needs more than this many MB (default: THETA_MEMORY_MB, else half the memory available when the tree is built)."},
             "estimate_only": {"type": "boolean", "default": false, "description": "Do not solve: build the tree, time a few iterations and return estimate {memory_bytes, available_memory, memory_limit, fits_in_memory, est_seconds, est_seconds_range, est_iterations, threads, method}. A normal solve has the same estimate in its progress (after the first iterations) and in run.estimate."},
             "low_memory": {"type": "boolean", "default": false,
-                           "description": "With algorithm theta (CPU, f32 storage): keep no strategy sums, half the solver state; the answer is the last iterate (the regret match of the regrets), with cfr_variant dcfr+ unless another regret-clipping variant is given. Measured: 0.53-0.55x the peak memory of a flop at 1.15-1.7x the default's time to 0.3 % pot (results/experiments_2026-12-14.md, E3): for trees that do not fit otherwise."},
+                           "description": "With algorithm theta (f32 storage; the GPU too, device): keep no strategy sums, half the solver state; the answer is the last iterate (the regret match of the regrets), with cfr_variant dcfr+ unless another regret-clipping variant is given. Measured: 0.53-0.55x the peak memory of a flop at 1.15-1.7x the default's time to 0.3 % pot (results/experiments_2026-12-14.md, E3): for trees that do not fit otherwise."},
             "storage": {"type": "string", "enum": ["auto", "f32", "16bit", "compact"], "default": "auto",
-                        "description": "With algorithm theta (CPU): how the solver keeps its numbers. auto (the default): the first of f32, 16bit and compact whose estimate fits the memory limit (memory_mb), so a tree that fits in f32 is solved exactly as with f32 (run.estimate.storage and storage_reason say which and why; 16bit and compact solve on the CPU). f32: regrets and strategy sums as f32 (or regrets only with low_memory). 16bit: regrets and strategy sums in 16 bits with a scale per decision (half of f32; DCFR's average kept; not with low_memory; node locks need f32). compact: low_memory (no sums, the last iterate, dcfr+) with the river's regrets in 8 bits (a 4-bit floating point with a scale per decision, unbiased stochastic rounding): 1 byte per river entry instead of 8, about an eighth of the default's solver state on a flop, for trees that do not fit otherwise (a GTO Wizard-exact flop tree: 80 GB -> about 14 GB). Exploitability is measured on the stored answer, so the reported accuracy is exact; reaching it takes about as many iterations as low_memory (results/speed_pass_2026-12-17)."},
+                        "description": "With algorithm theta (CPU): how the solver keeps its numbers. auto (the default): the first of f32, 16bit and compact whose estimate fits the memory limit (memory_mb), so a tree that fits in f32 is solved exactly as with f32 (run.estimate.storage and storage_reason say which and why; 16bit solves on the CPU, compact on the CPU or the GPU, device). f32: regrets and strategy sums as f32 (or regrets only with low_memory). 16bit: regrets and strategy sums in 16 bits with a scale per decision (half of f32; DCFR's average kept; not with low_memory; node locks need f32). compact: low_memory (no sums, the last iterate, dcfr+) with the river's regrets in 8 bits (a 4-bit floating point with a scale per decision, unbiased stochastic rounding): 1 byte per river entry instead of 8, about an eighth of the default's solver state on a flop, for trees that do not fit otherwise (a GTO Wizard-exact flop tree: 80 GB -> about 14 GB). Exploitability is measured on the stored answer, so the reported accuracy is exact; reaching it takes about as many iterations as low_memory (results/speed_pass_2026-12-17)."},
             "cfr_variant": {"type": "string", "enum": ["dcfr", "dcfr-pf", "linear", "dcfr+", "pcfr+", "pdcfr+", "sapcfr+", "apcfr+", "apdcfr+", "sapdcfr+", "iro-prm+"], "default": "dcfr",
                             "description": "With algorithm theta (CPU): the CFR variant. dcfr (alpha 1.5, beta 0, gamma 2) is the default and the best across spots; dcfr-pf (postflop-solver's schedule) needs ~10 % fewer iterations to 0.3-0.5 % pot but more below 0.1 % and can stall on tiny spots; linear, dcfr+ no better; pcfr+ / pdcfr+ about twice the iterations (results/kernel_2026-12-14.md). Experiment E2 (results/experiments_2026-12-14.md): sapcfr+ / sapdcfr+ (asymmetric prediction steps, SAPCFR+) and apcfr+ / apdcfr+ (adaptive, APCFR+ / APDCFR+) need 30-40 % fewer iterations than pcfr+ / pdcfr+ but still more than dcfr; iro-prm+ (scale-invariant predictive RM+, last-iterate convergent) is slower per iteration and overall. These excel only on tiny spots at very deep targets."},
             "prune": {"type": "boolean", "default": false,
@@ -1005,12 +1022,22 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         return Err("cfr_variant and prune need algorithm \"theta\" (theta's kernel)".into());
     }
     let board_cards = board.split_whitespace().collect::<String>().len() / 2;
-    let mut device = choose_device(if storage != Storage::F32 { Some("cpu") } else { a.device.as_deref() }, fast, bunching, est.bytes_uncompressed as u64, limit_mb, board_cards, payoffs.is_some())?;
-    if storage != Storage::F32 && a.device.as_deref() == Some("gpu") {
+    // The GPU runs DCFR with sums (f32), or DCFR+ for the last iterate without them (low_memory, compact; no pruning).
+    let li_on_gpu = kernel.last_iterate && kernel.variant == theta_postflop::kernel::CfrVariant::DcfrPlus && kernel.prune.is_none();
+    let last_iterate = low_memory.then(|| {
+        // The full tree in its storage (the GPU expands an isomorphic one) and the GPU's working rows.
+        let storage_bytes = if compact { est.bytes_compact } else { est.bytes_compressed };
+        (if compact { "compact" } else { "lowmem" }, storage_bytes as u64 + theta_postflop::estimate::gpu_working_bytes(&est.count, est.hands))
+    });
+    let mut device = choose_device(if sixteen { Some("cpu") } else { a.device.as_deref() }, fast, bunching, est.bytes_uncompressed as u64, limit_mb, board_cards, payoffs.is_some(), last_iterate)?;
+    if sixteen && a.device.as_deref() == Some("gpu") {
         device.note = Some(format!("solved on the CPU: storage {} runs on the CPU kernel only", storage.name()));
     }
-    if device.gpu && kernel != Default::default() {
-        device = Device { gpu: false, note: Some("solved on the CPU: cfr_variant and prune run on the CPU kernel only".into()) };
+    if device.gpu && kernel != Default::default() && !li_on_gpu {
+        device = Device {
+            gpu: false,
+            note: Some("solved on the CPU: cfr_variant and prune run on the CPU kernel only (the GPU runs dcfr, and dcfr+ with low_memory or storage compact)".into()),
+        };
     }
     if device.gpu {
         // The GPU solves the full tree: build it so, rather than build the reduced one and expand it.
@@ -1024,7 +1051,8 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         tp_build_compact(|| e.cmd("build_tree"))?
     } else if sixteen {
         tp_build_16bit(|| e.cmd("build_tree"))?
-    } else if kernel.last_iterate && !device.gpu {
+    } else if kernel.last_iterate {
+        // The GPU's last-iterate mode keeps no sums either.
         tp_build_without_sums(|| e.cmd("build_tree"))?
     } else {
         e.cmd("build_tree")?

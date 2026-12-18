@@ -691,7 +691,8 @@ on a whole decision or on chosen combos, with solving continuing after a lock ch
 bounties) with per-player exploitability.
 
 **CFR variant and pruning** (theta-postflop `Game::set_cfr_variant` / `set_pruning` / `set_kernel_options`, then
-`iterate`; or `Game::iterate_with` / `Game::solve_with` with `kernel::KernelOptions`; CPU kernel only, the GPU ignores them;
+`iterate`; or `Game::iterate_with` / `Game::solve_with` with `kernel::KernelOptions`; CPU kernel only, except `dcfr+` for
+the last iterate (`low_memory`, `storage: "compact"`), which the GPU runs too;
 theta-check: `THETA_CHECK_VARIANT=dcfr|dcfr-pf|linear|dcfr+|pcfr+|pdcfr+`, `THETA_CHECK_PRUNE=1`;
 `postflop_solve` parameters `"cfr_variant"` (default `"dcfr"`) and `"prune"` (default false), algorithm `"theta"` only;
 a `"device": "gpu"` solve with either falls back to the CPU with `run.device_note`). The default stays DCFR (alpha 1.5, beta 0, gamma 2), the fastest to every target
@@ -715,8 +716,9 @@ another variant that keeps regrets at or above zero is given (`dcfr`, `dcfr-pf`,
 0.3 % pot: 1.15x DCFR's time on a one-size flop, 1.5x on turns, 1.7x on the K72 flop with two sizes, at 0.53-0.55x
 the peak memory of a flop: for trees that do not fit otherwise. On tiny polarised toys the last iterate may not
 converge (exploitability is measured on the answer, so a solve says so). A `.theta`
-save of a low-memory solve is a normal save (the last iterate as the strategy sums). theta-postflop:
-`KernelOptions::last_iterate`, `tree::build_without_sums`, `Game::park_last_iterate`.
+save of a low-memory solve is a normal save (the last iterate as the strategy sums). It runs on the GPU too (`device`,
+below; `dcfr+` without `prune`). theta-postflop: `KernelOptions::last_iterate`, `tree::build_without_sums`,
+`Game::park_last_iterate`.
 
 **Compact storage** (`"storage": "compact"`, speed pass 2026-12-17, `results/speed_pass_2026-12-17/README.md`): for
 trees that do not fit even in low memory. It is `low_memory` (DCFR+, no strategy sums, the last iterate is the answer)
@@ -727,8 +729,10 @@ solver state is about an eighth of f32 storage's (a GTO Wizard-exact flop tree, 
 f32, 42.6 GB with 16-bit storage, 14.0 GB compact). Accuracy: exploitability is measured on the stored answer, so a
 reported accuracy is met exactly; reaching it takes about as many iterations as `low_memory` (the same on GTO
 Wizard's Ks7d2c turn, about 15 % more on a one-size flop), and each iteration costs more (the river rows are decoded
-and encoded). `run.estimate` then has `"storage": "compact"` and `memory_bytes_compact`. CPU only (`device` gpu
-falls back with a note); `cfr_variant` must keep regrets at or above zero, as with `low_memory`. A `.theta` save
+and encoded). `run.estimate` then has `"storage": "compact"` and `memory_bytes_compact`. It runs on the GPU too
+(`device`, below: the river rows decoded and encoded in place, the same encoder as the CPU's bit for bit), but the
+GPU's working rows take several times the compact storage, so on the GPU it saves no memory; `cfr_variant` must keep
+regrets at or above zero, as with `low_memory` (the GPU: `dcfr+` only). A `.theta` save
 holds the decoded regrets as f32 (they load back to the same 8-bit codes). theta-postflop: `tree::build_compact`,
 `fp8`, `Game::is_compact`.
 
@@ -741,8 +745,8 @@ the compact storage (DCFR+ last iterate, with the spike guard). `run.estimate.st
 `run.estimate.storage_reason` why ("auto: f32 needs 23100 MB over the 9000 MB memory limit; 16bit 11600 MB fits"),
 and a text answer adds a line when it is not f32. When nothing fits the solve is refused as before, naming f32's
 size, with the others' in the reason. With `low_memory` auto chooses f32 regrets only, else compact (16-bit keeps
-sums: `"storage": "16bit"` with `low_memory` is refused). `16bit` and `compact` solve on the CPU kernel; node locks
-need f32 (a lock on a 16-bit solve is refused). `"storage": "f32"` keeps the old behaviour (refuse what does not fit).
+sums: `"storage": "16bit"` with `low_memory` is refused). `16bit` solves on the CPU kernel, `compact` on the CPU or the
+GPU (`device`); node locks need f32 (a lock on a 16-bit solve is refused). `"storage": "f32"` keeps the old behaviour (refuse what does not fit).
 
 **Spike guard** (`"spike_guard"`, `"spike_grace"`; 2026-12-18, `results/spike_guard_2026-12-18/README.md`). Without
 strategy sums (`low_memory`, `storage: "compact"`, a last-iterate-only variant) the answer is the last iterate, which
@@ -779,6 +783,18 @@ for any tree it supports (chip EV with rake, ICM / bounty payoffs, exact bunchin
 memory); locks, separable or marginal bunching, Pio's algorithms, or a theta built without the feature fall back to the
 CPU, and `run.device_note` says why. `"cpu"` never uses it. `run.device` reports where the solve ran; a lock after a
 GPU solve re-solves on the CPU. Same results as the CPU to float noise (tests `crates/theta-api/tests/gpu.rs`).
+
+The last-iterate modes run on the GPU too (2026-12-18, `results/gpu_compact_2026-12-18/README.md`): `low_memory` and
+`storage: "compact"` with `cfr_variant` `dcfr+` (their default) and no `prune`. The GPU shares the game's regret arenas
+(f32 rows and the river's 8-bit rows, no copies; only each 8-bit row's scale is copied back after each chunk) and
+needs the full tree plus its working rows (about 8 bytes per entry and a value row per node): checked against the
+memory limit (`theta_postflop::estimate::gpu_working_bytes`), else the CPU with the reason. auto's classes have a
+`-lowmem` or `-compact` suffix (`theta tune` measures them); not measured, the same rule as f32: the GPU only with
+exact bunching. Measured on an M3 Pro: exact bunching 7.4-7.6x per iteration on a river and 4.7-5.0x on a turn
+(1.7-1.9x for whole solves with the CPU's exploitability checks); chip EV and ICM 0.5-0.97x (the CPU is faster).
+Agreement: the 8-bit encoder is the CPU's bit for bit; a compact solve differs from the CPU's as much as the CPU's
+differs from itself with other rounding (action frequencies near the root 0.3 vs 0.3 points on a river, 0.018 vs
+0.017 on a turn); low_memory agrees to 0.06 points. The spike guard reads the same checks on either device.
 
     theta --json call postflop_solve '{"board":"Ks7d2c5h9s","pot":100,"stack":150,"oop_range":"...","ip_range":"...",
       "bunching":{"default":"8max","in_pot":["BTN","BB"],"depth_bb":20,"method":"exact"},"device":"auto"}'
@@ -1396,7 +1412,7 @@ file, accessor), `crates/theta-api/src/tune.rs` (calibration).
 | `icm.lanes` | `THETA_ICM_LANES` | 8 | ICM states side by side (4, 8, 16) |
 | `deicm.lanes` | `THETA_DEICM_LANES` | 4 | DE-ICM tables and field nodes side by side (2, 4, 8) |
 | `postflop.split` | `THETA_POSTFLOP_SPLIT` | 5 | the kernel splits action nodes across threads while the board has fewer cards (4 flop only, 5 flop+turn, 6 all) |
-| `postflop.device` | `THETA_DEVICE` (`cpu`/`gpu`) | GPU only with exact bunching | `device: auto`: CPU or GPU per tree class `street/size/feature` (size: small < 64 MB, medium < 1 GB, large; feature: `chipev`, `payoffs` (ICM, bounties), `exact` bunching); an unmeasured class takes the same street and feature at the nearest measured size, else the built-in rule |
+| `postflop.device` | `THETA_DEVICE` (`cpu`/`gpu`) | GPU only with exact bunching | `device: auto`: CPU or GPU per tree class `street/size/feature` (size: small < 64 MB, medium < 1 GB, large; feature: `chipev`, `payoffs` (ICM, bounties), `exact` bunching, with `-lowmem` or `-compact` for `low_memory` and `storage: "compact"`, e.g. `turn/small/exact-compact`); an unmeasured class takes the same street and feature at the nearest measured size, else the built-in rule |
 
 Why each is answer-neutral: thread counts, chunks and splits only change who computes which independent piece (each
 written to its own slot, combined in a fixed order: the same bits; multi-thread Monte Carlo was never repeatable,
