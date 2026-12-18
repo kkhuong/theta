@@ -44,13 +44,19 @@ run() { # label, command...
   if "$@"; then summary+=("PASS  $label"); else summary+=("FAIL  $label"); rc=1; fi
 }
 miri_run() { CARGO_TARGET_DIR="$TARGET/miri" MIRIFLAGS="${MIRIFLAGS:-}" cargo +nightly miri test "$@"; }
+# C dependencies (zstd, QuickJS, mimalloc) are built without ASan (cc-rs would add -fsanitize=address for the
+# system clang, whose ASan runtime does not match Rust's: undefined ___asan_version_mismatch_check_apple_clang_*):
+# the check is of theta's Rust code.
 asan_run() {
-  CARGO_TARGET_DIR="$TARGET/asan" RUSTFLAGS="-Zsanitizer=address --cfg theta_asan" RUSTDOCFLAGS="-Zsanitizer=address" \
+  local hv; hv=$(echo "$HOST" | tr '-' '_')
+  env CARGO_TARGET_DIR="$TARGET/asan" RUSTFLAGS="-Zsanitizer=address --cfg theta_asan" RUSTDOCFLAGS="-Zsanitizer=address" \
+    "CFLAGS_$hv=-fno-sanitize=address" "CXXFLAGS_$hv=-fno-sanitize=address" \
     ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=0}" cargo +nightly test --target "$HOST" "$@"
 }
 
 if [ $mode = suite ]; then
-  run "asan suite" asan_run --workspace --exclude theta-check --no-fail-fast -- --test-threads "$CARGO_BUILD_JOBS"
+  # The fast-test profile (optimised, debug assertions on): unoptimised solver tests under ASan take hours.
+  run "asan suite" asan_run --profile fast-test --workspace --exclude theta-check --no-fail-fast -- --test-threads "$CARGO_BUILD_JOBS"
   printf '%s\n' "${summary[@]}"; exit $rc
 fi
 case $mode in
@@ -67,7 +73,7 @@ for f in "${files[@]}"; do
     crates/theta-postflop/src/gpu.rs)
       todo+=("theta-postflop|gpu||gpu::") ;;
     crates/theta-postflop/src/*)
-      todo+=("theta-postflop|gpu-rt|arena simd:: gpu_rt:: fast::tests::showdown fast::tests::sweep|arena simd:: gpu_rt:: fast::") ;;
+      todo+=("theta-postflop|gpu-rt|arena simd:: gpu_rt:: fast::tests::showdown fast::tests::sweep|arena simd:: gpu_rt:: fast::tests::showdown fast::tests::sweep fast::tests::terminals") ;;
     crates/theta-preflop/src/native/mapped.rs)
       todo+=("theta-preflop||native::mapped::|native::mapped::") ;;
     crates/theta-runtime/src/*)

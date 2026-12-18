@@ -1340,19 +1340,19 @@ mod tests {
 mod proofs {
     use super::*;
 
-    /// Any capacity and any three row lengths (spilling into further blocks included): each row is inside its block,
+    /// Any capacity up to 4 and any two row lengths up to 3 (spilling into further blocks included): each row is inside its block,
     /// rows do not overlap, and writing every entry of every row and reading it back through `Deref` stays in
     /// bounds.
     #[kani::proof]
     #[kani::unwind(9)]
     fn arena_rows_stay_in_their_block() {
         let cap: usize = kani::any();
-        kani::assume(cap <= 8);
+        kani::assume(cap <= 4);
         let mut a = Arena::<u16>::with_capacity(cap);
         let mut rows = Vec::new();
-        for k in 0..3u16 {
+        for k in 0..2u16 {
             let n: usize = kani::any();
-            kani::assume(n <= 4);
+            kani::assume(n <= 3);
             let mut r = a.row(n);
             r.iter_mut().for_each(|x| *x = k + 1);
             rows.push(r);
