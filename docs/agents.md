@@ -424,6 +424,15 @@ not depend on the machine.
     `scripts/integrate.sh --run -- git commit ...`. Never commit or push in ~/Code by hand while a run is going:
     overlapping runs pushed each other's merges before their gates finished. integrate.sh copies itself to a
     temporary file and runs from there, so a merge that changes the script cannot change the running run.
+  - **Unverified merges** (2026-12-17: 178a971 failed its app smoke, stayed on local main, and a later
+    `--run -- git push` pushed it with a ROADMAP commit): a train never leaves a failing merge on main (the bisect
+    resets it off), but a run that ends with commits no gate passed (a failed `--gates-only`, main itself failing,
+    a run killed mid-train) writes `~/Code/.integrate_pending` (last verified commit, unverified tip, branches, gate,
+    log). While it exists, trains and queued runs refuse to start (queued branches stay queued) and `--run` refuses
+    any command that pushes. Fix on top and run `scripts/integrate.sh --gates-only --push` (a pass removes the file),
+    or `scripts/integrate.sh --drop-pending`: prints what it drops and what it keeps, resets local main to the last
+    verified commit with `git reset --keep` and applies the commits made after the failure again (merges merged
+    again, others cherry-picked); refused once the unverified commits are pushed.
   - **Timing windows** (Kevin 2026-12-17): timings (`scripts/bench.sh run`, `ab`, `lock --quiet`) run in the night
     window 22:00-08:00 (`BENCH_WINDOW=22-8`) and refuse outside it with exit 4 and the reason, unless
     `BENCH_ANYTIME=1`. In the window, builds wait while anyone holds the benchmark lock; by day only while a timing

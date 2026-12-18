@@ -14,6 +14,7 @@ and the header of `scripts/integrate.sh`. No ante anywhere here (no poker result
 | `scripts/integrate.sh --train B1 B2 ... --push` | merge B1, B2, ... in order, gate once, bisect on a failure, push the passing result (a run with `--push` also takes the queue) |
 | `scripts/integrate.sh BRANCH --push` | a train of one |
 | `scripts/integrate.sh --gates-only [--push]` | gates on main as it is, at the tier of origin/main..HEAD |
+| `scripts/integrate.sh --drop-pending` | takes an unverified merge (`~/Code/.integrate_pending`) off local main, keeping later commits |
 | `scripts/integrate.sh --nightly` | the full tier and every smoke page on main as it is (no merge); `~/Code/.integrate_nightly` gets `last_run`, `last_pass`, `log` |
 | `--tier full\|web\|docs` | overrides the tier |
 | `scripts/bench.sh wait` | returns once no timing run holds the benchmark lock (window rules below) |
@@ -33,6 +34,14 @@ conflicting with each other): the conflict was skipped, the bisect found the bre
 the rest were re-merged and pushed. Then three `--queue` callers behind a held lock: the first holder took all three,
 the other two printed their outcome from `.integrate_done` (exit 0 merged, 1 gate failed). `--nightly` wrote
 `.integrate_nightly`. bash 3.2 note: macOS `seq 0 -1` counts down (prints `0 -1`); loops use `for ((...))`.
+
+**Unverified merges** (added after 178a971, a merge that failed its app smoke under the old script, was pushed by a
+later `--run -- git push`): a run that ends with commits no gate passed writes `~/Code/.integrate_pending`; trains,
+queued runs and pushing `--run` commands refuse while it exists; `--gates-only` passing removes it; `--drop-pending`
+takes the unverified commits off local main (reset --keep to the last verified commit, later commits applied again).
+Tested on the scratch repo: a failed `--gates-only` recorded it, `--run -- git push` and a train were refused (exit 3),
+`--drop-pending` dropped the bad merge and kept a docs commit made after it; a train killed during its build
+(SIGTERM) recorded its merge as pending and released the lock.
 
 ## Tiers
 

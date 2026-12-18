@@ -11,6 +11,16 @@
 #                                              merge; records the result (below). For a nightly cron/launchd entry.
 #   scripts/integrate.sh --run -- CMD ...      any other commit/push in ~/Code (a results-only commit): runs CMD in
 #                                              ~/Code under the integrate lock
+#   scripts/integrate.sh --drop-pending        take an unverified merge (~/Code/.integrate_pending) off local main,
+#                                              keeping the commits made after it
+#
+# Unverified merges (2026-12-17: 178a971 failed its app smoke, stayed on local main, and a later `--run -- git push`
+# pushed it): whenever a run ends with commits on local main that no gate passed (a failed --gates-only, main itself
+# failing, a run killed mid-train), it writes ~/Code/.integrate_pending (the last verified commit, the unverified
+# tip, the branches, the gate, the log). While that file exists, trains, queued runs and any `--run` command that
+# pushes refuse to start; `--gates-only` is the way to fix it (fix on top, then `--gates-only --push`: a pass clears
+# the file), or `--drop-pending` takes the unverified commits off local main (git reset --keep to the last verified
+# commit, then the commits made after the failure merged or cherry-picked again; refused once they are pushed).
 #
 # Only one integrate runs at a time: the lock is ~/Code/.integrate_lock (waits while held; a dead owner's lock is
 # taken over), and nothing starts while a merge is unresolved (MERGE_HEAD). Never commit or push in ~/Code by hand
@@ -62,6 +72,7 @@ ILOCK=$CODE/.integrate_lock
 QUEUE=$CODE/.integrate_queue
 DONE=$CODE/.integrate_done
 NIGHTLY_FILE=$CODE/.integrate_nightly
+PENDING=$CODE/.integrate_pending
 SMOKE_DIR=results/gui_merge_2026-12-16/smoke
 # Scripts that no gate, test or build runs: a change to them alone is docs-tier. Any other script is full-tier.
 NO_GATE_SCRIPTS="bench.sh bench_util.py ship.sh soak.sh linux-test.sh build-native.sh build-native.ps1 cross-check.sh
@@ -72,7 +83,7 @@ usage() { sed -n '2,/^set /p' "$0" | grep '^#' | sed 's/^# \{0,1\}//'; exit 2; }
 while [ $# -gt 0 ]; do
   case "$1" in
     --push) push=1 ;; --skip-check) check=0 ;; --gates-only) mode=gates ;; --nightly) mode=nightly ;;
-    --train) ;; --queue) mode=queue; push=1 ;;
+    --train) ;; --queue) mode=queue; push=1 ;; --drop-pending) mode=drop ;;
     --tier) shift; force_tier=${1:-}; case "$force_tier" in full|web|docs) ;; *) echo "--tier full|web|docs" >&2; exit 2 ;; esac ;;
     --run) shift; [ "${1:-}" = -- ] && shift; run_cmd=("$@"); mode=run; break ;;
     -h|--help) usage ;;
@@ -106,6 +117,21 @@ drain_queue() {
   cut -f1 "$tmp"; rm -f "$tmp"
 }
 
+# ------------------------------------------------------------------ unverified merges
+pending_get() { sed -n "s/^$1=//p" "$PENDING" 2>/dev/null | head -1; }
+pending_refuse() { # WHAT: exits when an unverified merge is pending
+  [ -f "$PENDING" ] || return 0
+  echo "integrate: refusing $1: local main has an unverified merge (~/Code/.integrate_pending):" >&2
+  sed 's/^/   /' "$PENDING" >&2
+  echo "   fix it on top and run \`scripts/integrate.sh --gates-only --push\` (a pass clears it), or take it off local" >&2
+  echo "   main with \`scripts/integrate.sh --drop-pending\`" >&2
+  exit 3
+}
+pending_write() { # BASE TIP WHAT GATE
+  printf 'base=%s\ncommit=%s\nbranches=%s\ngate=%s\nlog=%s\ntime=%s\n' "$1" "$2" "$3" "$4" "${LOG:-?}" "$(date '+%F %T')" >"$PENDING"
+  echo "   unverified commits stay on local main: recorded in $PENDING (pushes refused until --gates-only passes or --drop-pending)" >&2
+}
+
 # ------------------------------------------------------------------ the lock
 # One integrate at a time in the shared main checkout (2026-12-17: overlapping runs pushed each other's merges
 # before their gates finished). The lock is a directory; a lock whose owner process is gone is taken over.
@@ -126,7 +152,37 @@ take_integrate_lock
 
 cd "$CODE"
 [ ! -f "$CODE/.git/MERGE_HEAD" ] || { echo "a merge is in progress in $CODE (MERGE_HEAD): finish or abort it first" >&2; exit 1; }
-if [ $mode = run ]; then "${run_cmd[@]}"; exit $?; fi
+if [ $mode = run ]; then
+  case " ${run_cmd[*]} " in *push*) pending_refuse "a push (--run ${run_cmd[*]})" ;; esac
+  "${run_cmd[@]}"; exit $?
+fi
+if [ $mode = drop ]; then
+  [ -f "$PENDING" ] || { echo "nothing pending ($PENDING does not exist)"; exit 0; }
+  base=$(pending_get base); tip=$(pending_get commit)
+  [ "$(git branch --show-current)" = main ] || { echo "not on main in $CODE" >&2; exit 1; }
+  git merge-base --is-ancestor "$tip" HEAD || { echo "the pending tip $tip is not on main any more; removing $PENDING"; rm -f "$PENDING"; exit 0; }
+  if git merge-base --is-ancestor "$tip" origin/main; then
+    echo "the unverified commits are already pushed (origin/main contains $tip): fix forward and run --gates-only --push" >&2; exit 1
+  fi
+  echo "dropping from local main (unverified, never pushed):"; git log --oneline --first-parent "$base..$tip" | sed 's/^/   /'
+  later=$(git rev-list --reverse --first-parent "$tip..HEAD")
+  [ -z "$later" ] || { echo "keeping the commits made after it (applied again):"; git log --oneline --first-parent "$tip..HEAD" | sed 's/^/   /'; }
+  orig=$(git rev-parse HEAD)
+  git reset -q --keep "$base" || { echo "git reset --keep $base refused (local changes in files it would touch); nothing changed" >&2; exit 1; }
+  for c in $later; do
+    if [ -n "$(git rev-parse -q --verify "$c^2" 2>/dev/null)" ]; then
+      git merge -q --no-ff "$c^2" -m "$(git log -1 --format=%B "$c")" >/dev/null 2>&1 && continue
+    else
+      git cherry-pick --allow-empty "$c" >/dev/null 2>&1 && continue
+    fi
+    git merge --abort 2>/dev/null || git cherry-pick --abort 2>/dev/null || true
+    git reset -q --keep "$orig" || true
+    echo "could not apply $(git log -1 --oneline "$c") again; local main restored to $(git rev-parse --short "$orig")" >&2; exit 1
+  done
+  rm -f "$PENDING"
+  echo "dropped: local main is $(git rev-parse --short HEAD) (was $(git rev-parse --short "$orig")); $PENDING removed"
+  exit 0
+fi
 [ "$(git branch --show-current)" = main ] || { echo "not on main in $CODE" >&2; exit 1; }
 if [ $mode = nightly ]; then
   LOG=${TMPDIR:-/tmp}/theta-nightly-$(date +%Y%m%d-%H%M%S).log
@@ -309,7 +365,12 @@ fi
 if [ $mode = gates ]; then
   classify origin/main HEAD
   echo "tier $TIER: $TIER_WHY" | tee -a "$LOG"
-  gates $TIER || { printf '%s\n' "${summary[@]}"; echo "log: $LOG" >&2; exit 1; }
+  if ! gates $TIER; then
+    [ -f "$PENDING" ] || [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] \
+      || pending_write "$(git rev-parse origin/main)" "$(git rev-parse HEAD)" "main (--gates-only)" "$GATE_FAIL"
+    printf '%s\n' "${summary[@]}"; echo "log: $LOG" >&2; exit 1
+  fi
+  [ ! -f "$PENDING" ] || { rm -f "$PENDING"; note "PASS  the pending unverified merge is verified now ($PENDING removed)"; }
   if [ $push = 1 ]; then
     step "push"; git push origin main >>"$LOG" 2>&1 || { note "FAIL  push"; exit 1; }; note "PASS  pushed $(git rev-parse --short HEAD)"
   fi
@@ -317,6 +378,7 @@ if [ $mode = gates ]; then
 fi
 
 # ------------------------------------------------------------------ the train
+pending_refuse "a merge train (queued branches stay queued)"
 mine=("${branches[@]}")
 train=()
 add_branch() { local b; for b in ${train[@]+"${train[@]}"}; do [ "$b" = "$1" ] && return 0; done; train+=("$1"); }
@@ -336,6 +398,14 @@ fi
 
 [ -z "$(git status --porcelain --untracked-files=no -- theta)" ] || { echo "theta/ has uncommitted changes in $CODE" >&2; exit 1; }
 start=$(git rev-parse HEAD)
+verified=$start   # the last commit whose gates passed (or the start)
+train_exit() { # a run that ends (or is killed) with unverified merges on local main records them
+  local head; head=$(git -C "$CODE" rev-parse HEAD 2>/dev/null) || return 0
+  [ -f "$CODE/.git/MERGE_HEAD" ] && git -C "$CODE" merge --abort >/dev/null 2>&1
+  [ "$head" = "$verified" ] || [ -f "$PENDING" ] || pending_write "$verified" "$head" "${train[*]}" "${GATE_FAIL:-run ended before its gates passed}"
+}
+trap 'train_exit; cleanup' EXIT
+trap 'exit 130' INT TERM
 echo "train: ${train[*]} (log $LOG)"
 pending=("${train[@]}")
 merged_ok=()      # branches in the passing result
@@ -360,7 +430,7 @@ while [ ${#pending[@]} -gt 0 ]; do
   k=${#round[@]}
   classify origin/main HEAD
   echo "tier $TIER: $TIER_WHY" | tee -a "$LOG"
-  if gates $TIER; then merged_ok+=("${round[@]}"); break; fi
+  if gates $TIER; then merged_ok+=("${round[@]}"); verified=$(git rev-parse HEAD); break; fi
   # Bisect for the first failing prefix: prefix lo passes (lo = 0: the round's base), prefix hi fails.
   lo=0; hi=$k; fails=(); fails[$k]=$GATE_FAIL
   while [ $((hi - lo)) -gt 1 ]; do
@@ -372,13 +442,13 @@ while [ ${#pending[@]} -gt 0 ]; do
     if gates $TIER; then lo=$mid; else hi=$mid; fails[$mid]=$GATE_FAIL; fi
   done
   bad=${round[$((hi - 1))]}
-  git reset -q --keep "${shas[$lo]}"
+  git reset -q --keep "${shas[$lo]}"; verified=${shas[$lo]}
   if [ $hi = 1 ]; then
     if [ -n "$blamed_first" ] && [ "$blamed_first" = "${fails[1]}" ]; then
       # Twice the first branch of a round, for the same gate: is it main itself?
       echo "check: main alone (two rounds failed '${fails[1]}' on their first branch)" | tee -a "$LOG"
       classify origin/main HEAD
-      gates full || main_bad=${GATE_FAIL:-?}
+      gates full || { main_bad=${GATE_FAIL:-?}; verified=$(git rev-parse origin/main); }
     fi
     blamed_first=${fails[1]}
   fi
