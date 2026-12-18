@@ -357,7 +357,7 @@ if [ $mode = nightly ]; then
   last_pass=$(sed -n 's/^last_pass=//p' "$NIGHTLY_FILE" 2>/dev/null || true)
   if [ $rc = 0 ]; then res=PASS; last_pass="$head $stamp"; else res="FAIL $GATE_FAIL"; fi
   printf 'last_run=%s %s %s\nlast_pass=%s\nlog=%s\n' "$head" "$stamp" "$res" "${last_pass:-none}" "$LOG" >"$NIGHTLY_FILE"
-  printf '%s\n' "${summary[@]}"; echo "nightly $res on $head; $NIGHTLY_FILE; log: $LOG"
+  printf '%s\n' ${summary[@]+"${summary[@]}"}; echo "nightly $res on $head; $NIGHTLY_FILE; log: $LOG"
   exit $rc
 fi
 
@@ -368,13 +368,13 @@ if [ $mode = gates ]; then
   if ! gates $TIER; then
     [ -f "$PENDING" ] || [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] \
       || pending_write "$(git rev-parse origin/main)" "$(git rev-parse HEAD)" "main (--gates-only)" "$GATE_FAIL"
-    printf '%s\n' "${summary[@]}"; echo "log: $LOG" >&2; exit 1
+    printf '%s\n' ${summary[@]+"${summary[@]}"}; echo "log: $LOG" >&2; exit 1
   fi
   [ ! -f "$PENDING" ] || { rm -f "$PENDING"; note "PASS  the pending unverified merge is verified now ($PENDING removed)"; }
   if [ $push = 1 ]; then
     step "push"; git push origin main >>"$LOG" 2>&1 || { note "FAIL  push"; exit 1; }; note "PASS  pushed $(git rev-parse --short HEAD)"
   fi
-  printf '%s\n' "${summary[@]}"; echo "log: $LOG"; exit 0
+  printf '%s\n' ${summary[@]+"${summary[@]}"}; echo "log: $LOG"; exit 0
 fi
 
 # ------------------------------------------------------------------ the train
@@ -398,7 +398,10 @@ fi
 
 [ -z "$(git status --porcelain --untracked-files=no -- theta)" ] || { echo "theta/ has uncommitted changes in $CODE" >&2; exit 1; }
 start=$(git rev-parse HEAD)
-verified=$start   # the last commit whose gates passed (or the start)
+# The last commit whose gates passed: what origin/main has (commits on local main that are not pushed yet, e.g. a
+# merge an older integrate.sh left after a failed gate, count as unverified until this run's gates pass on them).
+verified=$(git rev-parse origin/main)
+git merge-base --is-ancestor "$verified" HEAD || verified=$start
 train_exit() { # a run that ends (or is killed) with unverified merges on local main records them
   local head; head=$(git -C "$CODE" rev-parse HEAD 2>/dev/null) || return 0
   [ -f "$CODE/.git/MERGE_HEAD" ] && git -C "$CODE" merge --abort >/dev/null 2>&1
@@ -442,7 +445,7 @@ while [ ${#pending[@]} -gt 0 ]; do
     if gates $TIER; then lo=$mid; else hi=$mid; fails[$mid]=$GATE_FAIL; fi
   done
   bad=${round[$((hi - 1))]}
-  git reset -q --keep "${shas[$lo]}"; verified=${shas[$lo]}
+  git reset -q --keep "${shas[$lo]}"; [ $lo = 0 ] || verified=${shas[$lo]}   # prefix 0 is the round's base: verified only if it was
   if [ $hi = 1 ]; then
     if [ -n "$blamed_first" ] && [ "$blamed_first" = "${fails[1]}" ]; then
       # Twice the first branch of a round, for the same gate: is it main itself?
@@ -474,8 +477,8 @@ for b in ${merged_ok[@]+"${merged_ok[@]}"}; do
   else record "$b" "merged (not pushed: no --push)" "$result"; fi
 done
 
-printf '%s\n' "${summary[@]}"
-echo "branches:"; printf '  %s\n' "${outcome_lines[@]}"
+printf '%s\n' ${summary[@]+"${summary[@]}"}
+echo "branches:"; printf '  %s\n' ${outcome_lines[@]+"${outcome_lines[@]}"}
 echo "main: $result; log: $LOG"
 # Exit 0 when every branch the caller named went in (or had nothing to merge).
 rc=0
