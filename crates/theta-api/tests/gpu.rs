@@ -1,6 +1,7 @@
 //! postflop_solve's `device`: with the `gpu` feature (macOS), the GPU and the CPU agree within
-//! the exploitability bound on a river and a turn spot; unsupported settings fall back to the
-//! CPU with a note. Without the feature, "gpu" falls back with a note.
+//! the exploitability bound on a river and a turn spot, in f32 storage and in the last-iterate modes (low_memory,
+//! compact); unsupported settings fall back to the CPU with a note. Without the feature, "gpu" falls back with a
+//! note.
 
 #![cfg_attr(not(all(feature = "gpu", target_os = "macos")), allow(dead_code))]
 
@@ -107,6 +108,71 @@ fn unsupported_settings_fall_back_to_the_cpu() {
     // auto on a small river keeps the CPU.
     let auto = call("postflop_solve", spot("Ks 7d 2c 5h 9s", "auto", 10));
     assert_eq!(auto["run"]["device"], "cpu", "{}", auto["run"]);
+}
+
+/// low_memory and storage compact (DCFR+, the last iterate, no strategy sums) on the GPU: the solve runs there, with
+/// the spike guard's checks at the same iterations as the CPU's, and agrees with the CPU: game values within the sum
+/// of the two exploitabilities (each answer is an epsilon-equilibrium), exploitability within a quarter of the larger
+/// plus 0.2 % of the pot (the last iterate oscillates; theta-postflop's `gpu::tests` compare closer, against the
+/// CPU's own rounding noise).
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+#[test]
+fn low_memory_and_compact_on_the_gpu_agree_with_the_cpu() {
+    for (key, value) in [("low_memory", json!(true)), ("storage", json!("compact"))] {
+        let solve = |device: &str| {
+            let mut s = spot("Ks 7d 2c 5h", device, 120);
+            s[key] = value.clone();
+            s["check_every"] = json!(20);
+            call("postflop_solve", s)
+        };
+        let (cpu, gpu) = (solve("cpu"), solve("gpu"));
+        assert_eq!(cpu["run"]["device"], "cpu");
+        assert_eq!(gpu["run"]["device"], "gpu", "{key}: {}", gpu["run"]);
+        assert_eq!(gpu["run"]["estimate"]["low_memory"], true, "{key}");
+        if key == "storage" {
+            assert_eq!(gpu["run"]["estimate"]["storage"], "compact");
+        }
+        let checks = |r: &Value| r["run"]["checks"].as_array().unwrap().iter().map(|c| c["iteration"].as_u64().unwrap()).collect::<Vec<_>>();
+        assert_eq!(checks(&gpu), checks(&cpu), "{key}: the guard's checks");
+        assert_eq!(checks(&gpu), vec![20, 40, 60, 80, 100, 120], "{key}");
+        assert_eq!(gpu.get("accuracy_warning").is_some(), cpu.get("accuracy_warning").is_some(), "{key}");
+        let (ec, eg) = (f(&cpu["exploitability"]), f(&gpu["exploitability"]));
+        let bound = ec + eg + 0.002 * 100.0;
+        for p in ["oop", "ip"] {
+            let (a, b) = (f(&cpu["game_value"][p]), f(&gpu["game_value"][p]));
+            assert!((a - b).abs() <= bound, "{key} {p}: cpu {a} gpu {b}, bound {bound}");
+        }
+        assert!((ec - eg).abs() <= 0.002 * 100.0 + 0.25 * ec.max(eg), "{key}: exploitability cpu {ec} gpu {eg}");
+    }
+}
+
+/// auto in the last-iterate modes: exact bunching goes to the GPU (4-7x faster there, results/gpu_compact_2026-12-18),
+/// chip EV stays on the CPU (faster there); the GPU's options outside dcfr+ fall back with a note.
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+#[test]
+fn last_iterate_auto_and_fallbacks() {
+    let mut s = spot("Ks 7d 2c 5h 9s", "auto", 40);
+    s["storage"] = json!("compact");
+    s["bunching"] = json!({"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 20, "method": "exact"});
+    let r = call("postflop_solve", s);
+    assert_eq!(r["run"]["device"], "gpu", "{}", r["run"]);
+    let mut s = spot("Ks 7d 2c 5h 9s", "auto", 20);
+    s["low_memory"] = json!(true);
+    let r = call("postflop_solve", s);
+    assert_eq!(r["run"]["device"], "cpu", "{}", r["run"]);
+    // Another variant or pruning: the CPU, with the reason.
+    let mut s = spot("Ks 7d 2c 5h 9s", "gpu", 20);
+    s["low_memory"] = json!(true);
+    s["cfr_variant"] = json!("pcfr+");
+    let r = call("postflop_solve", s);
+    assert_eq!(r["run"]["device"], "cpu");
+    assert!(r["run"]["device_note"].as_str().unwrap_or("").contains("cfr_variant"), "{}", r["run"]);
+    // 16-bit storage: the CPU, with the reason.
+    let mut s = spot("Ks 7d 2c 5h 9s", "gpu", 20);
+    s["storage"] = json!("16bit");
+    let r = call("postflop_solve", s);
+    assert_eq!(r["run"]["device"], "cpu");
+    assert!(r["run"]["device_note"].as_str().unwrap_or("").contains("16bit"), "{}", r["run"]);
 }
 
 #[cfg(not(all(feature = "gpu", target_os = "macos")))]

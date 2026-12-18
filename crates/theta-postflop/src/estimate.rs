@@ -147,6 +147,18 @@ pub fn compact_bytes(c: &TreeCount) -> u64 {
     4 * (c.entries - river) + river + c.action[2] + c.meta_bytes + c.action[2] * std::mem::size_of::<crate::tree::Packed>() as u64 + BYTES_PER_NODE * c.nodes() + BYTES_BASE
 }
 
+/// Bytes the GPU (`gpu::GpuSolver`, feature `gpu`) holds beyond the game's own storage for the full tree `c` with
+/// `hands` per player: the current strategy (4 per entry), a value row per node (4 per hand of the larger range), a
+/// reach row of both ranges per decision, chance node and showdown (an upper bound: only showdowns below a chance
+/// node, the all-in runouts, get one) and the node tables (64 per node). The regrets (and strategy sums) are the
+/// game's own arenas, shared with the GPU, so they are counted by the storage's own estimate. Checked against
+/// `GpuSolver::bytes` (`gpu::tests::gpu_working_bytes_bound_the_solver`).
+pub fn gpu_working_bytes(c: &TreeCount, hands: [usize; 2]) -> u64 {
+    let maxh = hands[0].max(hands[1]) as u64;
+    let rows = c.action.iter().sum::<u64>() + c.chance + c.showdown;
+    4 * c.entries + 4 * maxh * c.nodes() + 4 * (hands[0] + hands[1]) as u64 * rows + 64 * c.nodes()
+}
+
 /// Physical memory in bytes (macOS `hw.memsize`, Linux `/proc/meminfo`), or `None`.
 pub fn physical_memory() -> Option<u64> {
     #[cfg(target_os = "linux")]

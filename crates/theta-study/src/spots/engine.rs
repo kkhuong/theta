@@ -532,13 +532,14 @@ impl Engine {
 
 // ------------------------------------------------------------ the GPU (feature `gpu`, macOS)
 //
-// theta-postflop's Metal loop (`gpu::GpuSolver`): the same DCFR as `Game::iterate` on the GPU,
-// for trees without locks or 16-bit storage (chip EV or payoff tables, exact bunching);
-// `gpu_iterate` runs n iterations there and writes the strategy sums back into the `Game`, so
-// every reader (exploitability, nodes, save) sees them; `gpu_finish` puts the regrets back. The
-// GPU's regret and strategy-sum buffers wrap the game's own arenas (unified memory, no copy:
-// results/layout_2026-12-15) whenever the layout allows, which makes both steps no-ops; else they
-// are shared-memory copies filled straight from the game's nodes.
+// theta-postflop's Metal loop (`gpu::GpuSolver`): the same DCFR as `Game::iterate` on the GPU, or DCFR+ for the
+// last iterate without strategy sums (low_memory and the compact storage, results/gpu_compact_2026-12-18), for trees
+// without locks or 16-bit storage (chip EV or payoff tables, exact bunching); `gpu_iterate` runs n iterations there
+// and writes the strategy sums (the last-iterate mode: every 8-bit row's scale) back into the `Game`, so every
+// reader (exploitability, nodes, save) sees them; `gpu_finish` puts the regrets back. The GPU's regret,
+// strategy-sum and 8-bit buffers wrap the game's own arenas (unified memory, no copy: results/layout_2026-12-15)
+// whenever the layout allows, which makes both steps no-ops but for the scales; else they are shared-memory copies
+// filled straight from the game's nodes. A last-iterate game is parked after each step, as after the CPU's chunks.
 
 /// The GPU solver of a run (a stand-in without the feature: never constructed).
 #[cfg(all(feature = "gpu", target_os = "macos"))]
@@ -562,7 +563,8 @@ pub(crate) fn gpu_available() -> bool {
 
 impl Engine {
     /// Puts the built game on the GPU (an isomorphic tree is expanded first); an error says why
-    /// it cannot run there (payoff tables, locks, bunching, 16-bit storage, no Metal device).
+    /// it cannot run there (locks, separable or marginal bunching, 16-bit storage, a CFR variant other than dcfr or
+    /// dcfr+ for the last iterate, pruning, no Metal device).
     #[cfg(all(feature = "gpu", target_os = "macos"))]
     pub fn gpu_start(&self) -> Result<Gpu, String> {
         self.game(|g| {
@@ -575,15 +577,18 @@ impl Engine {
         Err("this theta was built without the GPU (cargo build --features gpu, macOS)".into())
     }
 
-    /// `n` iterations on the GPU, then the regrets and strategy sums back into the game.
-    /// `n` iterations on the GPU, then the strategy sums into the game (for the readers).
+    /// `n` iterations on the GPU, then the strategy sums into the game (for the readers; the last-iterate mode: the
+    /// regrets the GPU holds copies of and the 8-bit rows' scales).
     #[cfg(all(feature = "gpu", target_os = "macos"))]
     pub fn gpu_iterate(&self, gpu: &mut Gpu, n: u64) -> Result<(), String> {
         // Under the game's lock: the GPU may write the game's own arenas (`GpuSolver::is_shared`),
         // so no reader sees a half-updated state.
         self.game(|g| {
             gpu.iterate(n as u32);
-            gpu.sync_strategy_sums(g)
+            gpu.sync_strategy_sums(g);
+            // Low-memory mode: the regrets stand in for the strategy sums of every reader until the next iteration,
+            // as after `fast_iterate` (no-op otherwise; parking moves rows, so the GPU's buffers still wrap them).
+            g.park_last_iterate();
         })
     }
     #[cfg(not(all(feature = "gpu", target_os = "macos")))]
@@ -595,7 +600,10 @@ impl Engine {
     /// be locked or saved).
     #[cfg(all(feature = "gpu", target_os = "macos"))]
     pub fn gpu_finish(&self, gpu: Gpu) -> Result<(), String> {
-        self.game(|g| gpu.finish(g))
+        self.game(|g| {
+            gpu.finish(g);
+            g.park_last_iterate();
+        })
     }
     #[cfg(not(all(feature = "gpu", target_os = "macos")))]
     pub fn gpu_finish(&self, gpu: Gpu) -> Result<(), String> {

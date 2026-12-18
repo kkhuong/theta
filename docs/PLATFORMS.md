@@ -268,7 +268,7 @@ section 9):
     cargo build --release -p theta-cli -p theta-server --features gpu      # theta and theta-website with the GPU
     cargo test  --release -p theta-postflop --features gpu --lib gpu
     cargo test  --release -p theta-api --features gpu --test gpu
-    cargo run   --release -p theta-postflop --features gpu --example gpu_bench -- both 100 [plain|icm|exact]
+    cargo run   --release -p theta-postflop --features gpu --example gpu_bench -- both 100 [plain|icm|exact] [f32|li|compact]
     THETA_CHECK_GPU=1 cargo run --release -p theta-check --features gpu -- river_polar river_srp turn_srp
 
 - **When it pays** (measured 2026-12-14, `results/finish_2026-12-14.md`, medians of 3, 11 CPU threads): exact
@@ -302,6 +302,16 @@ section 9):
   terminal coefficients), exact bunching (kernel `term_bx`: a dense matrix-vector product per terminal over the
   board's pair weights), theta-api's `postflop_solve` (`device`), and unified memory without staging copies (the
   shared buffers are filled straight from the nodes: a small flop's peak 3.13 -> 2.15 GB).
+- **The last-iterate modes** (2026-12-18, `results/gpu_compact_2026-12-18/README.md`): `low_memory` and
+  `storage: "compact"` (DCFR+, no strategy sums; the compact river's 8-bit rows decoded and encoded on the GPU, the
+  same encoder as the CPU's bit for bit, in a library compiled with fast math off). The f32 and 8-bit regret arenas
+  are wrapped in place; each 8-bit row's scale (in its node) is copied back after each chunk. The GPU also follows the
+  CPU's rule of not updating decisions below a node no opponent hand reaches (a per-pass stamp from `down`). Exact
+  bunching 7.4-7.6x per iteration on a river, 4.7-5.0x on a turn; chip EV and ICM 0.5-0.97x (the CPU is faster), so
+  `auto` takes the GPU only for exact bunching, as with f32. The GPU's working rows (about 1 GB for the small flop,
+  vs 150 MB for its compact CPU solve) mean the compact storage saves no memory there. Where the time goes (flop:
+  terminals 65 %, reach rows 17 %, values 13 %) and what would beat the CPU on chip EV (a subtree-major kernel)
+  are in that README.
 
 ### GPU runtime for Linux and Windows (CUDA, HIP)
 
