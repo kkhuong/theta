@@ -175,6 +175,8 @@ pub struct TreeCount {
     pub showdown: u64,
     /// Regret (and strategy-sum) entries: actions x hands of the acting player, summed.
     pub entries: u64,
+    /// `entries` of the decisions on the flop, turn and river (they sum to `entries`).
+    pub street_entries: [u64; 3],
     /// Bytes of node metadata (`crate::arena::NodeArena`): node bodies, child slots, action
     /// lists and chance cards, alignment included.
     pub meta_bytes: u64,
@@ -191,6 +193,7 @@ impl TreeCount {
             fold: self.fold * k,
             showdown: self.showdown * k,
             entries: self.entries * k,
+            street_entries: self.street_entries.map(|x| x * k),
             meta_bytes: self.meta_bytes * k,
         }
     }
@@ -200,6 +203,7 @@ impl std::ops::AddAssign for TreeCount {
     fn add_assign(&mut self, o: TreeCount) {
         for i in 0..3 {
             self.action[i] += o.action[i];
+            self.street_entries[i] += o.street_entries[i];
         }
         self.chance += o.chance;
         self.fold += o.fold;
@@ -289,6 +293,23 @@ pub(crate) fn lock_of(extra: &Option<Box<NodeExtra>>) -> Option<&NodeLock> {
 }
 
 impl ActionNode {
+    /// The strategy sums as f32: `strat_sum` itself, or decoded from 16-bit or 8-bit storage (8-bit holds no sums:
+    /// its regrets, the last iterate, stand for them; `Packed::load_strat`).
+    pub fn sums(&self) -> std::borrow::Cow<'_, [f32]> {
+        match self.packed.as_deref() {
+            // Low memory, not parked: no sums, the regrets floored at 0 (the last iterate).
+            None if self.strat_sum.is_empty() && !self.regrets.is_empty() => {
+                std::borrow::Cow::Owned(self.regrets.iter().map(|x| x.max(0.0)).collect())
+            }
+            None => std::borrow::Cow::Borrowed(&self.strat_sum[..]),
+            Some(pk) => {
+                let mut v = vec![0.0f32; pk.entries()];
+                pk.load_strat(&mut v);
+                std::borrow::Cow::Owned(v)
+            }
+        }
+    }
+
     /// The per-combo strategy lock (`Game::lock_strategy`).
     #[inline]
     pub fn strategy_lock(&self) -> Option<&NodeLock> {
@@ -399,6 +420,25 @@ pub fn build_without_sums<R>(f: impl FnOnce() -> R) -> R {
     r
 }
 
+thread_local! {
+    /// Set by [`build_compact`]: trees built on this thread get the compact storage.
+    static COMPACT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Run `f` (which builds a game, e.g. a UPI `build_tree`) with trees built in the compact storage (speed pass
+/// 2026-12-17): no strategy sums anywhere, f32 regrets on the flop and turn, 8-bit regrets on the river
+/// (`crate::fp8`, 1 byte per entry). The river holds nearly all of a flop tree's entries (99.4 % of a GTO Wizard
+/// flop tree's), so the solver state is about an eighth of f32 storage's and a quarter of 16-bit storage's. Solve it
+/// with a variant whose regrets stay at or above 0 and the last iterate (`KernelOptions::last_iterate`, DCFR+:
+/// `postflop_solve`'s `storage: "compact"`); exploitability is measured on the stored answer, so the accuracy a
+/// solve reports is that of what it holds.
+pub fn build_compact<R>(f: impl FnOnce() -> R) -> R {
+    let before = COMPACT.with(|x| x.replace(true));
+    let r = f();
+    COMPACT.with(|x| x.set(before));
+    r
+}
+
 /// postflop-solver's compressed storage: regrets as i16 and strategy sums as u16, each
 /// scaled so the node's largest magnitude maps to the type's maximum.
 #[derive(Clone, Debug)]
@@ -406,23 +446,90 @@ pub(crate) struct Packed {
     pub regrets: Row<i16>,
     pub strat: Row<u16>,
     pub regret_scale: f32,
+    /// The strategy sums' scale; below 0 marks the compact storage's 8-bit body (`build_compact`): `regrets` then
+    /// holds the row's 8-bit codes two per word (`crate::fp8::encode_words`, scale `regret_scale`), `-strat_scale`
+    /// is the row's entry count, and there are no sums (`strat` is empty; the answer is the last iterate). The body
+    /// keeps the 16-bit body's size (a decision's metadata is the same in every storage).
     pub strat_scale: f32,
 }
 
 impl Packed {
-    /// Encode `regrets` and `strat` into this node's rows (in place when the lengths agree).
+    /// A 16-bit body with these rows.
+    pub fn new16(regrets: Row<i16>, strat: Row<u16>) -> Packed {
+        Packed { regrets, strat, regret_scale: 0.0, strat_scale: 0.0 }
+    }
+
+    /// An 8-bit body of `entries` regrets in `words` (`crate::fp8::words(entries)` long).
+    pub fn new8(words: Row<i16>, entries: usize) -> Packed {
+        debug_assert!(entries > 0 && entries < 1 << 24 && words.len() == crate::fp8::words(entries));
+        Packed { regrets: words, strat: Row::new(), regret_scale: 0.0, strat_scale: -(entries as f32) }
+    }
+
+    /// Whether this is the compact storage's 8-bit body.
+    #[inline]
+    pub fn is_fp8(&self) -> bool {
+        self.strat_scale < 0.0
+    }
+
+    /// Regret entries (`actions x hands`).
+    #[inline]
+    pub fn entries(&self) -> usize {
+        if self.is_fp8() {
+            -self.strat_scale as usize
+        } else {
+            self.regrets.len()
+        }
+    }
+
+    /// Bytes of numbers held.
+    pub fn bytes(&self) -> usize {
+        2 * (self.regrets.len() + self.strat.len())
+    }
+
+    /// An 8-bit body's codes (`entries()` of them).
+    pub fn fp8_codes(&self) -> Vec<u8> {
+        crate::fp8::unpack(&self.regrets, self.entries())
+    }
+
+    /// Set an 8-bit body's codes (as many as it has entries) and scale.
+    pub fn set_fp8_codes(&mut self, codes: &[u8], scale: f32) {
+        debug_assert!(self.is_fp8() && codes.len() == self.entries());
+        crate::fp8::pack(codes, &mut self.regrets);
+        self.regret_scale = scale;
+    }
+
+    /// Encode `regrets` and `strat` into this node's rows (in place when the lengths agree). An 8-bit body keeps the
+    /// regrets only: `regrets`, or `strat` when the regrets are all 0 (a saved strategy: the last iterate is the
+    /// normalised regrets, so the strategy stands for them).
     pub fn store(&mut self, regrets: &[f32], strat: &[f32]) {
+        if self.is_fp8() {
+            let src = if regrets.iter().any(|&x| x > 0.0) || strat.len() != regrets.len() { regrets } else { strat };
+            if src.len() == self.entries() {
+                // Decoded codes (a save of a compact game) come back as the same codes; anything else is encoded.
+                match crate::fp8::recover(src) {
+                    Some((codes, scale)) => self.set_fp8_codes(&codes, scale),
+                    None => self.store_regrets(src, 0),
+                }
+            }
+            return;
+        }
         if self.regrets.len() != regrets.len() {
             self.regrets = Row::zeros(regrets.len());
         }
         if self.strat.len() != strat.len() {
             self.strat = Row::zeros(strat.len());
         }
-        self.store_regrets(regrets);
+        self.store_regrets(regrets, 0);
         self.store_strat(strat);
     }
 
-    pub fn store_regrets(&mut self, src: &[f32]) {
+    /// Encode the regrets. `n`, the acting player's hands (the rows' width), is used by the 8-bit body only (its
+    /// per-hand guard, `crate::fp8::encode`; 0: none).
+    pub fn store_regrets(&mut self, src: &[f32], n: usize) {
+        if self.is_fp8() {
+            self.regret_scale = crate::fp8::encode_words(src, n, &mut self.regrets);
+            return;
+        }
         let scale = src.iter().fold(0.0f32, |m, x| m.max(x.abs()));
         let enc = if scale > 0.0 { i16::MAX as f32 / scale } else { 0.0 };
         if stochastic_rounding() {
@@ -440,6 +547,10 @@ impl Packed {
     }
 
     pub fn store_strat(&mut self, src: &[f32]) {
+        // No sums held (an 8-bit body, or 16-bit built without sums): nothing to store.
+        if self.strat.is_empty() {
+            return;
+        }
         let scale = src.iter().fold(0.0f32, |m, &x| m.max(x));
         let enc = if scale > 0.0 { u16::MAX as f32 / scale } else { 0.0 };
         if stochastic_strategy() {
@@ -457,13 +568,24 @@ impl Packed {
     }
 
     pub fn load_regrets(&self, dst: &mut [f32]) {
+        if self.is_fp8() {
+            crate::fp8::decode_words(&self.regrets, self.regret_scale, dst);
+            return;
+        }
         let dec = self.regret_scale / i16::MAX as f32;
         for (d, &x) in dst.iter_mut().zip(&self.regrets) {
             *d = x as f32 * dec;
         }
     }
 
+    /// The strategy sums, or, with none held, the regrets floored at 0: the last iterate as sums (as
+    /// `Game::park_last_iterate` does for f32 rows), so every reader of the sums reads the answer.
     pub fn load_strat(&self, dst: &mut [f32]) {
+        if self.strat.is_empty() {
+            self.load_regrets(dst);
+            dst.iter_mut().for_each(|x| *x = x.max(0.0));
+            return;
+        }
         let dec = self.strat_scale / u16::MAX as f32;
         for (d, &x) in dst.iter_mut().zip(&self.strat) {
             *d = x as f32 * dec;
@@ -641,6 +763,8 @@ pub struct Builder<'a> {
     pub hands: &'a [Vec<(Card, Card)>; 2],
     showdowns: HashMap<u64, Arc<Showdown>>,
     compressed: bool,
+    /// The compact storage (`build_compact`): river decisions 8-bit, no sums anywhere.
+    compact: bool,
     /// Suit pairs both ranges are symmetric under: build only one card of each isomorphic class.
     iso: Option<[bool; 6]>,
     /// The tree's storage while `build` runs (`crate::arena`).
@@ -656,6 +780,8 @@ pub struct Builder<'a> {
 enum Store {
     F32 { regrets: Arena<f32>, sums: Option<Arena<f32>> },
     Packed { regrets: Arena<i16>, sums: Arena<u16> },
+    /// The compact storage: f32 regrets before the river, 8-bit ones on it, no sums.
+    Compact { regrets: Arena<f32>, fp8: Arena<i16> },
 }
 
 impl<'a> Builder<'a> {
@@ -665,6 +791,7 @@ impl<'a> Builder<'a> {
             hands,
             showdowns: HashMap::new(),
             compressed: false,
+            compact: false,
             iso: None,
             store: None,
             nodes: None,
@@ -711,13 +838,28 @@ impl<'a> Builder<'a> {
         self
     }
 
+    /// Build in the compact storage (`build_compact`; also on while a `build_compact` closure runs). Wins over
+    /// `compressed`.
+    pub fn compact(mut self, on: bool) -> Self {
+        self.compact = on;
+        self
+    }
+
     pub fn build(&mut self) -> Node {
         // One allocation per arena for the whole tree: `count` is exact (a short count only
         // costs a further block, `Arena::SPILL`).
         // The node metadata too: one chunk, depth-first (`crate::arena::NodeArena`).
+        self.compact |= COMPACT.with(|f| f.get());
+        if self.compact {
+            self.compressed = false;
+        }
         let count = self.count();
         let entries = count.entries as usize;
-        self.store = Some(if self.compressed {
+        self.store = Some(if self.compact {
+            let river = count.street_entries[2] as usize;
+            // Two codes per word, a row's odd last code alone: at most (entries + decisions) / 2 words.
+            Store::Compact { regrets: Arena::with_capacity(entries - river), fp8: Arena::with_capacity((river + count.action[2] as usize).div_ceil(2)) }
+        } else if self.compressed {
             Store::Packed { regrets: Arena::with_capacity(entries), sums: Arena::with_capacity(entries) }
         } else {
             let sums = (!NO_SUMS.with(|f| f.get())).then(|| Arena::with_capacity(entries));
@@ -803,11 +945,9 @@ impl<'a> Builder<'a> {
         // The node's rows before its children's: depth-first pre-order in the arenas.
         let (regrets, strat_sum, packed) = match self.store.as_mut().expect("build sets the store") {
             Store::F32 { regrets, sums } => (regrets.row(n), sums.as_mut().map_or_else(Row::new, |a| a.row(n)), None),
-            Store::Packed { regrets, sums } => (
-                Row::new(),
-                Row::new(),
-                Some(Packed { regrets: regrets.row(n), strat: sums.row(n), regret_scale: 0.0, strat_scale: 0.0 }),
-            ),
+            Store::Packed { regrets, sums } => (Row::new(), Row::new(), Some(Packed::new16(regrets.row(n), sums.row(n)))),
+            Store::Compact { fp8, .. } if s.board.len() == 5 => (Row::new(), Row::new(), Some(Packed::new8(fp8.row(crate::fp8::words(n)), n))),
+            Store::Compact { regrets, .. } => (regrets.row(n), Row::new(), None),
         };
         // Then the body (and its 16-bit storage's body), its actions and its children's slots,
         // then each child's subtree.
@@ -860,8 +1000,13 @@ impl<'a> Builder<'a> {
         let mut c = TreeCount::default();
         c.action[Self::street(&s.board)] += 1;
         c.entries += (actions.len() * self.hands[p].len()) as u64;
+        c.street_entries[Self::street(&s.board)] += (actions.len() * self.hands[p].len()) as u64;
         c.meta_bytes += Self::decision_bytes(actions.len());
-        if self.compressed {
+        if self.compact {
+            if s.board.len() == 5 {
+                c.meta_bytes += std::mem::size_of::<Packed>() as u64;
+            }
+        } else if self.compressed {
             c.meta_bytes += std::mem::size_of::<Packed>() as u64;
         }
         for &a in &actions {

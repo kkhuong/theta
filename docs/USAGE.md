@@ -712,6 +712,20 @@ converge (exploitability is measured on the answer, so a solve says so). A `.the
 save of a low-memory solve is a normal save (the last iterate as the strategy sums). theta-postflop:
 `KernelOptions::last_iterate`, `tree::build_without_sums`, `Game::park_last_iterate`.
 
+**Compact storage** (`"storage": "compact"`, speed pass 2026-12-17, `results/speed_pass_2026-12-17/README.md`): for
+trees that do not fit even in low memory. It is `low_memory` (DCFR+, no strategy sums, the last iterate is the answer)
+with the river's regrets in 8 bits: a 4-bit floating point (4 exponent bits, 4 mantissa bits) with one scale per
+decision, rounded stochastically and without bias, so a decision's regrets keep 4 significant bits down to 2^-15 of
+its largest. The flop and turn keep f32 regrets. A flop tree holds 99 % or more of its entries on the river, so the
+solver state is about an eighth of f32 storage's (a GTO Wizard-exact flop tree, 14.5 million nodes: 80.1 GB with
+f32, 42.6 GB with 16-bit storage, 14.0 GB compact). Accuracy: exploitability is measured on the stored answer, so a
+reported accuracy is met exactly; reaching it takes about as many iterations as `low_memory` (the same on GTO
+Wizard's Ks7d2c turn, about 15 % more on a one-size flop), and each iteration costs more (the river rows are decoded
+and encoded). `run.estimate` then has `"storage": "compact"` and `memory_bytes_compact`. CPU only (`device` gpu
+falls back with a note); `cfr_variant` must keep regrets at or above zero, as with `low_memory`. A `.theta` save
+holds the decoded regrets as f32 (they load back to the same 8-bit codes). theta-postflop: `tree::build_compact`,
+`fp8`, `Game::is_compact`.
+
 **GPU** (`device`, macOS, a theta built with the GPU: `cargo build --release -p theta-cli -p theta-server --features
 gpu`): `"device": "auto"` (default; `THETA_DEVICE` sets another default) solves on the device measured faster on
 this machine for the tree's class (street, size, chip EV / payoffs / exact bunching; `theta tune`, §15

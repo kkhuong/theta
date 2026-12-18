@@ -697,3 +697,42 @@ fn e2_variants_and_low_memory_solve_the_same_spot() {
         call("postflop_close", json!({"handle": h}));
     }
 }
+
+/// `storage: "compact"` (speed pass 2026-12-17: 8-bit river regrets, no sums): solves a turn spot to the same
+/// accuracy as f32 storage with about the same value, reads nodes on the turn and the river, reports its estimate,
+/// saves and loads natively, and is refused with a non-clipping variant.
+#[test]
+fn compact_storage_solves_reads_and_saves() {
+    let args = |extra: Value| {
+        let mut a = json!({"board": "Kh7d2c5s", "pot": 100, "stack": 150,
+            "oop_range": "AA,KK,AK,KQs,QJs,JTs,T9s,98s,76s", "ip_range": "QQ-88,AQ,KQ,KJs,QJs,JTs",
+            "bets": {"turn": {"bet": "50", "raise": "a"}, "river": {"bet": "75", "raise": "a"}},
+            "threads": 2, "accuracy": 0.3, "max_iterations": 2000});
+        for (k, v) in extra.as_object().unwrap() {
+            a[k] = v.clone();
+        }
+        a
+    };
+    let reference = call("postflop_solve", args(json!({"handle": "cmp-ref"})));
+    let c = call("postflop_solve", args(json!({"storage": "compact", "handle": "cmp-c"})));
+    assert!(f(&c["exploitability_pct"]) <= 0.3, "{c}");
+    assert_eq!(c["run"]["estimate"]["storage"], "compact", "{c}");
+    assert!(f(&c["run"]["estimate"]["memory_bytes"]) < f(&reference["run"]["estimate"]["memory_bytes"]), "{c}");
+    // Both within 0.3 % of the pot of the equilibrium: their values within 0.6 % of each other.
+    assert!((f(&c["game_value"]["oop"]) - f(&reference["game_value"]["oop"])).abs() < 0.6, "{c} vs {reference}");
+    for line in ["", "x, x, Ah", "x, x, Ah, bet 75"] {
+        let a = call("postflop_node", json!({"handle": "cmp-c", "line": line}));
+        let b = call("postflop_node", json!({"handle": "cmp-ref", "line": line}));
+        assert_eq!(a["actions"].as_array().unwrap().len(), b["actions"].as_array().unwrap().len(), "{line}");
+    }
+    let dir = TempDir::new("compact");
+    let file = dir.join("c.theta");
+    call("postflop_save", json!({"handle": "cmp-c", "save": file.to_string_lossy()}));
+    let l = call("postflop_load", json!({"file": file.to_string_lossy(), "handle": "cmp-loaded"}));
+    assert_eq!(l["board"], "Kh7d2c5s");
+    assert!(theta_api::call("postflop_solve", &args(json!({"storage": "compact", "cfr_variant": "dcfr"}))).is_err());
+    assert!(theta_api::call("postflop_solve", &args(json!({"storage": "f16"}))).is_err());
+    for h in ["cmp-ref", "cmp-c", "cmp-loaded"] {
+        call("postflop_close", json!({"handle": h}));
+    }
+}

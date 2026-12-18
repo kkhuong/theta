@@ -110,7 +110,7 @@ fn for_each_decision(game: &mut Game, f: &mut impl FnMut(&mut crate::tree::Actio
 fn hands_of(a: &crate::tree::ActionNode) -> usize {
     let n = a.actions.len().max(1);
     let len = match &a.packed {
-        Some(p) => p.regrets.len(),
+        Some(p) => p.entries(),
         // Low-memory mode, parked (`Game::park_last_iterate`): the regrets are in `strat_sum`.
         None => a.regrets.len().max(a.strat_sum.len()),
     };
@@ -169,6 +169,9 @@ fn record(a: &crate::tree::ActionNode, precision: Precision, out: &mut Vec<u8>) 
     let (actions, hands) = (a.actions.len(), hands_of(a));
     let kind = match (&a.packed, precision) {
         (_, Precision::Strategy16) => KIND_STRATEGY16,
+        // The compact storage's 8-bit rows are saved as f32 (exact: every code is an f32); installed into a compact
+        // game they encode back to the same codes.
+        (Some(p), _) if p.is_fp8() => KIND_F32,
         (Some(_), _) => KIND_PACKED,
         (None, _) => KIND_F32,
     };
@@ -178,6 +181,14 @@ fn record(a: &crate::tree::ActionNode, precision: Precision, out: &mut Vec<u8>) 
     put(out, hands as u32);
     put(out, u32::from(a.locked) | u32::from(a.strategy_lock().is_some()) << 1);
     match kind {
+        KIND_F32 if a.packed.is_some() => {
+            // 8-bit: the decoded regrets are both the regrets and the sums of the last iterate.
+            let pk = a.packed.as_ref().unwrap();
+            let mut r = vec![0.0f32; pk.entries()];
+            pk.load_regrets(&mut r);
+            put_f32s(out, &r);
+            put_f32s(out, &r);
+        }
         KIND_F32 => {
             // Low memory: one array is held (the regrets, or parked in `strat_sum`); it is both
             // the regrets and the sums of its last iterate. A normal save of that.
@@ -200,6 +211,7 @@ fn record(a: &crate::tree::ActionNode, precision: Precision, out: &mut Vec<u8>) 
         }
         _ => {
             let sums: Vec<f32> = match &a.packed {
+                Some(p) if p.is_fp8() => a.sums().into_owned(),
                 Some(p) => p.strat.iter().map(|&s| f32::from(s)).collect(),
                 None => a.strat_sum.to_vec(),
             };
@@ -250,7 +262,7 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
     let mut groups = Vec::new();
     let (mut start, mut size) = (0usize, 0usize);
     for (i, (_, a)) in list.iter().enumerate() {
-        size += 8 * a.regrets.len().max(a.packed.as_ref().map_or(0, |p| p.regrets.len())) + 32;
+        size += 8 * a.regrets.len().max(a.packed.as_ref().map_or(0, |p| p.entries())) + 32;
         if size >= options.chunk_bytes {
             groups.push((start, i + 1));
             start = i + 1;
@@ -260,40 +272,45 @@ pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Opt
     if start < list.len() {
         groups.push((start, list.len()));
     }
-    let chunks: Vec<Result<(Vec<u8>, Vec<(u32, u32)>, u32), String>> = groups
-        .par_iter()
-        .map(|&(a, b)| {
-            let mut raw = Vec::new();
-            let mut places = Vec::new();
-            for (_, node) in &list[a..b] {
-                let at = raw.len();
-                record(node, options.precision, &mut raw);
-                places.push((at as u32, (raw.len() - at) as u32));
-            }
-            let stored = zstd::bulk::compress(&planes(&raw), options.level).map_err(|e| format!("zstd: {e}"))?;
-            Ok((stored, places, raw.len() as u32))
-        })
-        .collect();
+    let compress = |&(a, b): &(usize, usize)| -> Result<(Vec<u8>, Vec<(u32, u32)>, u32), String> {
+        let mut raw = Vec::new();
+        let mut places = Vec::new();
+        for (_, node) in &list[a..b] {
+            let at = raw.len();
+            record(node, options.precision, &mut raw);
+            places.push((at as u32, (raw.len() - at) as u32));
+        }
+        let stored = zstd::bulk::compress(&planes(&raw), options.level).map_err(|e| format!("zstd: {e}"))?;
+        Ok((stored, places, raw.len() as u32))
+    };
     let io = |e: std::io::Error| e.to_string();
     w.write_all(&[0u8; HEADER]).map_err(io)?;
     let mut offset = HEADER as u64;
     let mut table = Vec::new();
     let mut index = Vec::new();
     let mut paths = list.iter().map(|(p, _)| p);
-    for (c, chunk) in chunks.into_iter().enumerate() {
-        let (stored, places, raw_len) = chunk?;
-        w.write_all(&stored).map_err(io)?;
-        table.extend(offset.to_le_bytes());
-        table.extend((stored.len() as u32).to_le_bytes());
-        table.extend(raw_len.to_le_bytes());
-        offset += stored.len() as u64;
-        for (at, len) in places {
-            let path = paths.next().unwrap();
-            index.extend((c as u32).to_le_bytes());
-            index.extend(at.to_le_bytes());
-            index.extend(len.to_le_bytes());
-            index.extend((path.len() as u16).to_le_bytes());
-            index.extend(path.as_bytes());
+    // Compressed in parallel a batch at a time and written in order, so memory holds one batch of chunks, not the
+    // whole file (a 14.5 M-node flop tree's file did not fit in memory; the bytes written are the same).
+    let batch = 4 * rayon::current_num_threads().max(1);
+    let mut c = 0usize;
+    for group in groups.chunks(batch) {
+        let chunks: Vec<Result<(Vec<u8>, Vec<(u32, u32)>, u32), String>> = group.par_iter().map(compress).collect();
+        for chunk in chunks {
+            let (stored, places, raw_len) = chunk?;
+            w.write_all(&stored).map_err(io)?;
+            table.extend(offset.to_le_bytes());
+            table.extend((stored.len() as u32).to_le_bytes());
+            table.extend(raw_len.to_le_bytes());
+            offset += stored.len() as u64;
+            for (at, len) in places {
+                let path = paths.next().unwrap();
+                index.extend((c as u32).to_le_bytes());
+                index.extend(at.to_le_bytes());
+                index.extend(len.to_le_bytes());
+                index.extend((path.len() as u16).to_le_bytes());
+                index.extend(path.as_bytes());
+            }
+            c += 1;
         }
     }
     let meta = serde_json::json!({
@@ -430,6 +447,43 @@ impl Index {
         parse(raw.get(at as usize..(at + len) as usize).ok_or("a decision points outside its chunk")?)
     }
 
+    /// How many chunks [`Self::batch`] decompresses side by side.
+    fn batch_chunks() -> usize {
+        4 * rayon::current_num_threads().max(1)
+    }
+
+    /// Number of batches of [`Self::batch`].
+    pub fn batches(&self) -> usize {
+        self.chunks.len().div_ceil(Self::batch_chunks())
+    }
+
+    /// The decisions of batch `b` (its chunks decompressed side by side), in file order, and the file index of the
+    /// first. Reading the batches in turn reads every decision with memory for one batch, not the file
+    /// (`install` of a 14.5 M-node tree read every decision into memory first).
+    pub fn batch<R: Read + Seek>(&self, r: &mut R, b: usize) -> Result<(usize, Vec<Decision>), String> {
+        use rayon::prelude::*;
+        let k = Self::batch_chunks();
+        let (lo, hi) = (b * k, ((b + 1) * k).min(self.chunks.len()));
+        let mut stored = Vec::with_capacity(hi.saturating_sub(lo));
+        for &(offset, len, _) in &self.chunks[lo.min(hi)..hi] {
+            let mut buf = vec![0u8; len as usize];
+            r.seek(SeekFrom::Start(offset)).map_err(|e| e.to_string())?;
+            r.read_exact(&mut buf).map_err(|e| format!("the file ends early: {e}"))?;
+            stored.push(buf);
+        }
+        let raws: Vec<Result<Vec<u8>, String>> =
+            stored.par_iter().zip(self.chunks[lo.min(hi)..hi].par_iter()).map(|(b, &(_, _, raw))| decode_chunk(b, raw)).collect();
+        let raws = raws.into_iter().collect::<Result<Vec<_>, _>>()?;
+        // Decisions are written chunk by chunk: those of this batch are contiguous.
+        let first = self.places.partition_point(|&(c, _, _)| (c as usize) < lo);
+        let mut out = Vec::new();
+        for &(c, at, len) in self.places[first..].iter().take_while(|&&(c, _, _)| (c as usize) < hi) {
+            let raw = &raws[c as usize - lo];
+            out.push(parse(raw.get(at as usize..(at + len) as usize).ok_or("a decision points outside its chunk")?)?);
+        }
+        Ok((first, out))
+    }
+
     /// Every decision, chunks decompressed side by side.
     pub fn all<R: Read + Seek>(&self, r: &mut R) -> Result<Vec<Decision>, String> {
         use rayon::prelude::*;
@@ -508,6 +562,40 @@ fn parse(rec: &[u8]) -> Result<Decision, String> {
     Ok(d)
 }
 
+/// One saved decision into a node's own rows (its arenas), so a loaded game keeps the built layout.
+fn install_one(a: &mut crate::tree::ActionNode, d: Decision) {
+    a.locked = d.locked;
+    a.set_strategy_lock(d.lock);
+    // Into the game's own rows (its arenas), so a loaded game keeps the built layout.
+    match (d.regrets, d.strat_sum, d.packed) {
+        (Some(r), Some(s), _) => match a.packed.as_deref_mut() {
+            None => {
+                a.regrets.assign(&r);
+                a.strat_sum.assign(&s);
+            }
+            Some(pk) => pk.store(&r, &s),
+        },
+        (_, _, Some((rs, ss, r, s))) if a.packed.is_some() => {
+            let pk = a.packed.as_deref_mut().expect("checked");
+            pk.regrets.assign(&r);
+            pk.strat.assign(&s);
+            pk.regret_scale = rs;
+            pk.strat_scale = ss;
+        }
+        _ => {
+            // 16-bit strategies (or packed data into a plain game): the average strategy as sums, no regrets.
+            let zeros = vec![0f32; d.strategy.len()];
+            match a.packed.as_deref_mut() {
+                Some(pk) => pk.store(&zeros, &d.strategy),
+                None => {
+                    a.regrets.assign(&zeros);
+                    a.strat_sum.assign(&d.strategy);
+                }
+            }
+        }
+    }
+}
+
 /// Puts a file's numbers into `game`, which the caller built from [`Index::settings`] (with the
 /// same isomorphism and compression). Fails, changing nothing, unless every decision has the
 /// file's shape (path, player, actions, hands).
@@ -520,55 +608,52 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
     if paths != index.paths {
         return Err(format!("the file's tree ({} decisions) is not this game's ({})", index.paths.len(), paths.len()));
     }
-    let saved = index.all(r)?;
+    // Two passes over the file, a batch of chunks at a time: check every decision's shape (nothing is changed
+    // unless all match), then install. Memory holds one batch of decisions, not the file.
+    if index.places.windows(2).any(|w| w[1].0 < w[0].0) {
+        return Err("the decisions are not in chunk order".into());
+    }
     {
         let nodes = decisions(game);
-        for ((path, a), d) in nodes.iter().zip(&saved) {
-            if (a.player, a.actions.len(), hands_of(a)) != (d.player, d.actions, d.hands) {
-                return Err(format!("the decision at {path} differs from the file's"));
-            }
-            if d.packed.is_some() != a.packed.is_some() && d.strategy.is_empty() {
-                return Err(format!("{path}: compression differs from the file's"));
+        for b in 0..index.batches() {
+            let (first, batch) = index.batch(r, b)?;
+            for (k, d) in batch.iter().enumerate() {
+                let (path, a) = nodes.get(first + k).ok_or("the file has more decisions than the tree")?;
+                if (a.player, a.actions.len(), hands_of(a)) != (d.player, d.actions, d.hands) {
+                    return Err(format!("the decision at {path} differs from the file's"));
+                }
+                if d.packed.is_some() != a.packed.as_ref().is_some_and(|p| !p.is_fp8()) && d.strategy.is_empty() {
+                    return Err(format!("{path}: compression differs from the file's"));
+                }
             }
         }
     }
     if let Some(iteration) = index.meta["iteration"].as_u64() {
         game.iteration = iteration as u32;
     }
-    let mut saved = saved.into_iter();
+    let mut pending: std::collections::VecDeque<Decision> = Default::default();
+    let mut next_batch = 0usize;
+    let mut failed: Option<String> = None;
     for_each_decision(game, &mut |a| {
-        let d = saved.next().expect("as many decisions as checked");
-        a.locked = d.locked;
-        a.set_strategy_lock(d.lock);
-        // Into the game's own rows (its arenas), so a loaded game keeps the built layout.
-        match (d.regrets, d.strat_sum, d.packed) {
-            (Some(r), Some(s), _) => match a.packed.as_deref_mut() {
-                None => {
-                    a.regrets.assign(&r);
-                    a.strat_sum.assign(&s);
-                }
-                Some(pk) => pk.store(&r, &s),
-            },
-            (_, _, Some((rs, ss, r, s))) if a.packed.is_some() => {
-                let pk = a.packed.as_deref_mut().expect("checked");
-                pk.regrets.assign(&r);
-                pk.strat.assign(&s);
-                pk.regret_scale = rs;
-                pk.strat_scale = ss;
-            }
-            _ => {
-                // 16-bit strategies (or packed data into a plain game): the average strategy as sums, no regrets.
-                let zeros = vec![0f32; d.strategy.len()];
-                match a.packed.as_deref_mut() {
-                    Some(pk) => pk.store(&zeros, &d.strategy),
-                    None => {
-                        a.regrets.assign(&zeros);
-                        a.strat_sum.assign(&d.strategy);
-                    }
-                }
-            }
+        if failed.is_some() {
+            return;
         }
+        if pending.is_empty() {
+            match index.batch(r, next_batch) {
+                Ok((_, b)) => pending.extend(b),
+                Err(e) => {
+                    failed = Some(e);
+                    return;
+                }
+            }
+            next_batch += 1;
+        }
+        let d = pending.pop_front().expect("as many decisions as checked");
+        install_one(a, d);
     });
+    if let Some(e) = failed {
+        return Err(e);
+    }
     Ok(index)
 }
 
