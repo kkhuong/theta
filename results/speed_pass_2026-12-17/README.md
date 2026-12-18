@@ -137,9 +137,10 @@ wired, editors, other agents' runs), only ~7 GB were free, and the solve's pages
 
 Two findings on the way:
 - `postflop_solve` with `save` (compare_gtow's default) held the whole compressed file in memory before writing
-  (fixed above). Loading a `.theta` still reads every decision into memory first (`save::install` via
-  `Index::all`): a node read of a saved 14 GB tree would need about four times the tree; a streaming install is
-  left to do (use `--solve-only` and the solve's own root report for the GTOW tree).
+  (fixed above), and loading a `.theta` read every decision into memory first (`save::install` via `Index::all`:
+  about four times a compact tree). Now `install` reads the file a batch of chunks at a time, twice (shapes first,
+  nothing changed unless all match; then the numbers): `Index::batch`. Same results (the save tests, the native
+  save tests of theta-api, golden_formats).
 - The per-node term of the estimate (150 bytes) is an upper bound for big trees: it was fitted on K72r.
 
 ## 2. Range-table layout (FGS, enumerated preflop): analysed, not built

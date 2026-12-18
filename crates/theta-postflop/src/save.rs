@@ -447,6 +447,43 @@ impl Index {
         parse(raw.get(at as usize..(at + len) as usize).ok_or("a decision points outside its chunk")?)
     }
 
+    /// How many chunks [`Self::batch`] decompresses side by side.
+    fn batch_chunks() -> usize {
+        4 * rayon::current_num_threads().max(1)
+    }
+
+    /// Number of batches of [`Self::batch`].
+    pub fn batches(&self) -> usize {
+        self.chunks.len().div_ceil(Self::batch_chunks())
+    }
+
+    /// The decisions of batch `b` (its chunks decompressed side by side), in file order, and the file index of the
+    /// first. Reading the batches in turn reads every decision with memory for one batch, not the file
+    /// (`install` of a 14.5 M-node tree read every decision into memory first).
+    pub fn batch<R: Read + Seek>(&self, r: &mut R, b: usize) -> Result<(usize, Vec<Decision>), String> {
+        use rayon::prelude::*;
+        let k = Self::batch_chunks();
+        let (lo, hi) = (b * k, ((b + 1) * k).min(self.chunks.len()));
+        let mut stored = Vec::with_capacity(hi.saturating_sub(lo));
+        for &(offset, len, _) in &self.chunks[lo.min(hi)..hi] {
+            let mut buf = vec![0u8; len as usize];
+            r.seek(SeekFrom::Start(offset)).map_err(|e| e.to_string())?;
+            r.read_exact(&mut buf).map_err(|e| format!("the file ends early: {e}"))?;
+            stored.push(buf);
+        }
+        let raws: Vec<Result<Vec<u8>, String>> =
+            stored.par_iter().zip(self.chunks[lo.min(hi)..hi].par_iter()).map(|(b, &(_, _, raw))| decode_chunk(b, raw)).collect();
+        let raws = raws.into_iter().collect::<Result<Vec<_>, _>>()?;
+        // Decisions are written chunk by chunk: those of this batch are contiguous.
+        let first = self.places.partition_point(|&(c, _, _)| (c as usize) < lo);
+        let mut out = Vec::new();
+        for &(c, at, len) in self.places[first..].iter().take_while(|&&(c, _, _)| (c as usize) < hi) {
+            let raw = &raws[c as usize - lo];
+            out.push(parse(raw.get(at as usize..(at + len) as usize).ok_or("a decision points outside its chunk")?)?);
+        }
+        Ok((first, out))
+    }
+
     /// Every decision, chunks decompressed side by side.
     pub fn all<R: Read + Seek>(&self, r: &mut R) -> Result<Vec<Decision>, String> {
         use rayon::prelude::*;
@@ -525,6 +562,40 @@ fn parse(rec: &[u8]) -> Result<Decision, String> {
     Ok(d)
 }
 
+/// One saved decision into a node's own rows (its arenas), so a loaded game keeps the built layout.
+fn install_one(a: &mut crate::tree::ActionNode, d: Decision) {
+    a.locked = d.locked;
+    a.set_strategy_lock(d.lock);
+    // Into the game's own rows (its arenas), so a loaded game keeps the built layout.
+    match (d.regrets, d.strat_sum, d.packed) {
+        (Some(r), Some(s), _) => match a.packed.as_deref_mut() {
+            None => {
+                a.regrets.assign(&r);
+                a.strat_sum.assign(&s);
+            }
+            Some(pk) => pk.store(&r, &s),
+        },
+        (_, _, Some((rs, ss, r, s))) if a.packed.is_some() => {
+            let pk = a.packed.as_deref_mut().expect("checked");
+            pk.regrets.assign(&r);
+            pk.strat.assign(&s);
+            pk.regret_scale = rs;
+            pk.strat_scale = ss;
+        }
+        _ => {
+            // 16-bit strategies (or packed data into a plain game): the average strategy as sums, no regrets.
+            let zeros = vec![0f32; d.strategy.len()];
+            match a.packed.as_deref_mut() {
+                Some(pk) => pk.store(&zeros, &d.strategy),
+                None => {
+                    a.regrets.assign(&zeros);
+                    a.strat_sum.assign(&d.strategy);
+                }
+            }
+        }
+    }
+}
+
 /// Puts a file's numbers into `game`, which the caller built from [`Index::settings`] (with the
 /// same isomorphism and compression). Fails, changing nothing, unless every decision has the
 /// file's shape (path, player, actions, hands).
@@ -537,55 +608,52 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
     if paths != index.paths {
         return Err(format!("the file's tree ({} decisions) is not this game's ({})", index.paths.len(), paths.len()));
     }
-    let saved = index.all(r)?;
+    // Two passes over the file, a batch of chunks at a time: check every decision's shape (nothing is changed
+    // unless all match), then install. Memory holds one batch of decisions, not the file.
+    if index.places.windows(2).any(|w| w[1].0 < w[0].0) {
+        return Err("the decisions are not in chunk order".into());
+    }
     {
         let nodes = decisions(game);
-        for ((path, a), d) in nodes.iter().zip(&saved) {
-            if (a.player, a.actions.len(), hands_of(a)) != (d.player, d.actions, d.hands) {
-                return Err(format!("the decision at {path} differs from the file's"));
-            }
-            if d.packed.is_some() != a.packed.as_ref().is_some_and(|p| !p.is_fp8()) && d.strategy.is_empty() {
-                return Err(format!("{path}: compression differs from the file's"));
+        for b in 0..index.batches() {
+            let (first, batch) = index.batch(r, b)?;
+            for (k, d) in batch.iter().enumerate() {
+                let (path, a) = nodes.get(first + k).ok_or("the file has more decisions than the tree")?;
+                if (a.player, a.actions.len(), hands_of(a)) != (d.player, d.actions, d.hands) {
+                    return Err(format!("the decision at {path} differs from the file's"));
+                }
+                if d.packed.is_some() != a.packed.as_ref().is_some_and(|p| !p.is_fp8()) && d.strategy.is_empty() {
+                    return Err(format!("{path}: compression differs from the file's"));
+                }
             }
         }
     }
     if let Some(iteration) = index.meta["iteration"].as_u64() {
         game.iteration = iteration as u32;
     }
-    let mut saved = saved.into_iter();
+    let mut pending: std::collections::VecDeque<Decision> = Default::default();
+    let mut next_batch = 0usize;
+    let mut failed: Option<String> = None;
     for_each_decision(game, &mut |a| {
-        let d = saved.next().expect("as many decisions as checked");
-        a.locked = d.locked;
-        a.set_strategy_lock(d.lock);
-        // Into the game's own rows (its arenas), so a loaded game keeps the built layout.
-        match (d.regrets, d.strat_sum, d.packed) {
-            (Some(r), Some(s), _) => match a.packed.as_deref_mut() {
-                None => {
-                    a.regrets.assign(&r);
-                    a.strat_sum.assign(&s);
-                }
-                Some(pk) => pk.store(&r, &s),
-            },
-            (_, _, Some((rs, ss, r, s))) if a.packed.is_some() => {
-                let pk = a.packed.as_deref_mut().expect("checked");
-                pk.regrets.assign(&r);
-                pk.strat.assign(&s);
-                pk.regret_scale = rs;
-                pk.strat_scale = ss;
-            }
-            _ => {
-                // 16-bit strategies (or packed data into a plain game): the average strategy as sums, no regrets.
-                let zeros = vec![0f32; d.strategy.len()];
-                match a.packed.as_deref_mut() {
-                    Some(pk) => pk.store(&zeros, &d.strategy),
-                    None => {
-                        a.regrets.assign(&zeros);
-                        a.strat_sum.assign(&d.strategy);
-                    }
-                }
-            }
+        if failed.is_some() {
+            return;
         }
+        if pending.is_empty() {
+            match index.batch(r, next_batch) {
+                Ok((_, b)) => pending.extend(b),
+                Err(e) => {
+                    failed = Some(e);
+                    return;
+                }
+            }
+            next_batch += 1;
+        }
+        let d = pending.pop_front().expect("as many decisions as checked");
+        install_one(a, d);
     });
+    if let Some(e) = failed {
+        return Err(e);
+    }
     Ok(index)
 }
 
