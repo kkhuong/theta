@@ -101,6 +101,21 @@ Not scheduled yet:
        each check both ways. Off must give the same bits. Gate 0 first: `mc6` with 2 vs 8 runouts must differ by more
        than 20 %. The prediction is that it will not pay
        ([docs/research/gtopen_sampling_2026-12-17.md](research/gtopen_sampling_2026-12-17.md)).
+       **Next three, queued by Kevin 2026-12-18, in this order, after the spike guard merges** (all three touch
+       theta-postflop's storage and solve loop; each A/B-measured in the night window, answers certified by the
+       exploitability check as always):
+       1. **GPU for `low_memory` and `storage: "compact"`.** The Metal path refuses both today (CPU only). On unified
+          memory the GPU can decode the river's 8-bit regrets in place (shared buffers, no copies; Kevin's rule).
+          Ships only where `device: auto` measures it faster, per tree class.
+       2. **Warm start from a coarse solve.** Solve a lighter tree of the same spot first (fewer sizes), map its
+          strategy and regrets onto the full tree, finish exactly there. Goal: 1.5-2x fewer iterations to the same
+          exploitability on GTO Wizard-sized trees; keep only if the total time (coarse + fine) falls.
+       3. **Arena storage plus smaller node metadata.** One arena per tree for regrets / sums in depth-first order
+          (the plan in results/pf_perf_2026-12-15, "Not done": -416 MB, -8 % peak on K72r, and contiguous rows for
+          the prefetcher; theta-upi output stays byte-identical through accessors), and the compact tree's node
+          metadata (1.68 GB of its 14.05 GB) and per-node term (2.18 GB: showdown / hand tables per river board,
+          scratch per thread) shrunk. The arena's parallel writes need new `unsafe` (disjoint rows per task):
+          through the unsafe gate with its proof.
     3. Multiway leaf net, then warm-start nets (below).
   - **First in the speed queue (Kevin, 2026-12-16): range-table layout for FGS and enumerated preflop.** Their time
     goes into scattered reads of the range tables; lay the tables out in the order the solvers read them, keeping the
