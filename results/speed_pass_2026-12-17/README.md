@@ -135,7 +135,9 @@ touch (FGS +12 % / -6 %, conc_fgs4 +5.5 %) swing both ways, and the memory flags
 or run-to-run variation of FGS's parallel caches (ft9_3 +20.7 %, ft8nl_3 -8.1 %, same code). The postflop cases that
 run changed code: k72r -0.8 % time / +0.3 % RSS, turn -11 %, conc_turn4 -16 % (noise in our favour), save +3.2 %
 (0.31 -> 0.32 s, the 10 ms resolution) and +2.8 % RSS (149 -> 153 MB): `install` now builds the tree's decision
-list once instead of twice (after the A/B; the next A/B will show it).
+list once instead of twice. A/B of that commit against the one before (06:20, 7 repeats, `--only save,turn`,
+`ab_save/`): save 0.300 -> 0.300 s, RSS 150.5 -> 150.3 MB, answers identical (turn +3.6 % is one 10 ms tick on
+0.28 s, code it does not touch).
 
 ### Does it fit in 18 GB?
 
@@ -260,8 +262,8 @@ f32 DCFR 99.2 s / 2.84 GB, low_memory 118.2 s / 1.58 GB, compact 135.9 s / 0.62 
 - **The GTOW-exact flop tree end to end** (14.05 GB estimated, ~12.5 GB expected): needs ~14 GB free; tonight the
   machine had 5-7 GB free with the desktop programs open (two attempts stopped by the swap watchdog). Command:
   `compact/run_gtow_flop.md`.
-- An A/B of the last commit (`install` builds the decision list once; save's RSS +2.8 % in the A/B above).
-  Gate 0 and the lighter flop were rerun in the window (06:07-06:14).
+- Gate 0, the lighter flop and the last commit's save A/B were rerun in the window (06:07-06:22); nothing timing
+  is left open from tonight's items.
 - Compact storage speed: encoding is about 18 % of a compact solve's CPU (sample, turn_srp); 35 % more per iteration
   than low_memory on the lighter flop. A fused decode + regret match, or a cheaper random source, could take some
   of it back.
