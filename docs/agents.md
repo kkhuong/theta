@@ -434,7 +434,8 @@ not depend on the machine.
     `--run -- git push` pushed it with a ROADMAP commit): a train never leaves a failing merge on main (the bisect
     resets it off), but a run that ends with commits no gate passed (a failed `--gates-only`, main itself failing,
     a run killed mid-train) writes `~/Code/.integrate_pending` (last verified commit, unverified tip, branches, gate,
-    log). While it exists, trains and queued runs refuse to start (queued branches stay queued) and `--run` refuses
+    log); commits that change nothing under `theta/` (another project's, such as hiros-rs, on local main) never
+    count as unverified (Kevin 2026-12-18). While it exists, trains and queued runs refuse to start (queued branches stay queued) and `--run` refuses
     any command that pushes. Fix on top and run `scripts/integrate.sh --gates-only --push` (a pass removes the file),
     or `scripts/integrate.sh --drop-pending`: prints what it drops and what it keeps, resets local main to the last
     verified commit with `git reset --keep` and applies the commits made after the failure again (merges merged
