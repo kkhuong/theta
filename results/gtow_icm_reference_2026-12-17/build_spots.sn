@@ -12,11 +12,13 @@ import json, os
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIX = os.path.normpath(os.path.join(HERE, '..', '..', 'fixtures', 'gtow', 'icm'))
 FETCHED = '2026-12-17'
+HERO = 'gtofinance'  # Kevin's CoinPoker name in VAULT
 
 POS = {  # our names (counted back from the BB) and GTOW's names, in preflop action order
     9: (['U9', 'U8', 'U7', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'], ['UTG', 'UTG+1', 'UTG+2', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB']),
     8: (['U8', 'U7', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'], ['UTG', 'UTG+1', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB']),
     6: (['LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'], ['UTG', 'HJ', 'CO', 'BTN', 'SB', 'BB']),
+    5: (['HJ', 'CO', 'BTN', 'SB', 'BB'], ['HJ', 'CO', 'BTN', 'SB', 'BB']),  # GTOW 5-handed names assumed (not yet built)
     3: (['BTN', 'SB', 'BB'], ['BTN', 'SB', 'BB']),
 }
 
@@ -58,6 +60,12 @@ B_PAY = ladder([(1, 1, 1282), (2, 2, 921.28), (3, 3, 662.03), (4, 4, 476.29), (5
                 (28, 34, 33.84), (35, 41, 30.15), (42, 55, 27.28), (56, 69, 25.05), (70, 83, 23.31), (84, 97, 21.97),
                 (98, 112, 20.92)])
 assert len(A1_PAY) == 436 and len(A2_PAY) == 281 and len(B_PAY) == 112
+
+B_LEFT_NOTE = {
+    'b_mid_40': 'VAULT players left of the real hand cp-1794796206 (39; no hand was dealt at exactly 40 left)',
+    'b_ft_6': 'VAULT players left of the real hand cp-1794801634 (6, six players dealt: the first full 6-handed hand)',
+    'b_3h': 'VAULT players left of the real hand cp-1794805462 (3, the first 3-handed hand)',
+}
 
 TOURN = {
     'a1': {
@@ -102,22 +110,28 @@ TOURN = {
     },
     'b': {
         'name': 'CoinPoker PGT Side T11 Mini Final Cut 6-Max', 'venue': 'CoinPoker (online)', 'date': '2026-11-15',
-        'buy_in': 11, 'currency': 'USDT', 'entries': 717, 'start_stack': 100_000, 'total_chips': 717 * 100_000,
+        'buy_in': 11, 'currency': 'USDT', 'entries': 717, 'start_stack': 100_000, 'total_chips': 72_504_000,
+        'chips_note': 'Chips in play = 72,504,000, the real sum of the six stacks of VAULT hand cp-1794801634 (6 left; '
+                      '72,502,500 at 3 left in cp-1794805462, 1,500 less, unexplained). VAULT lists 717 entries x '
+                      '100,000 = 71,700,000: 804,000 more chips are in play, about 8 more starting stacks, so the real '
+                      'entry count may be ~725 (the 717 may be an earlier lobby count; late reg / re-entries). Entries '
+                      'and payouts are used as VAULT has them.',
         'prize_pool': round(sum(B_PAY), 2), 'payout_sum': round(sum(B_PAY), 2), 'places_paid': 112,
-        'payout_note': 'Payouts as saved in poker-coach (from the CoinPoker lobby via VAULT); no public results page.',
+        'payout_note': 'Payouts as in VAULT\'s tournaments table (from the CoinPoker lobby); no public results page.',
         'payouts': B_PAY, 'payout_bands': bands_of(B_PAY),
-        'structure': {'level_minutes': 'about 8 (from screen timers)', 'ante': 'every player posts an ante of '
-                      'BB/6 (L4 800/1,600 (270), L6 1,200/2,400 (400), L7 1,400/2,800 (470), L23 15K/30K (5K), '
-                      '17.5K/35K (5.85K))', 'ante_order': 'n/a (classic ante, all players)',
-                      'levels_used': {'17.5K/35K': [17_500, 35_000, 5_850],
-                                      'estimated 110K/220K': [110_000, 220_000, 36_667]}},
-        'table_size': '6-max',
+        'structure': {'level_minutes': 'about 8 (VAULT hand times)', 'ante': 'every player posts an ante of '
+                      'BB/6, rounded (VAULT: L4 800/1,600 (270), L24 17.5K/35K (5,850), L27 30K/60K (10,000), '
+                      'L36 150K/300K (50,000), L43 500K/1M (167,500))', 'ante_order': 'n/a (classic ante, all players)',
+                      'levels_used': {'L27 30K/60K': [30_000, 60_000, 10_000],
+                                      'L36 150K/300K': [150_000, 300_000, 50_000],
+                                      'L43 500K/1M': [500_000, 1_000_000, 167_500]}},
+        'table_size': '6-max event; the table shrinks as the field thins (5-max at 39 left, 6-max at the final table '
+                      'with 6 left, 3-max at 3 left)',
         'real_bubble': {'day': 'the single day (online, one field)', 'detail': '112 paid; the bubble burst before '
                         '71 left (a screen read at 71 left shows the pay ladder running).'},
         'flights': None,
-        'sources': ['hand-vault/tests/fixtures/coinpoker/*.ocr.json (screen reads of this event)',
-                    'hand-vault/src/sites/coinpoker/screen/read.test.ts',
-                    'poker-coach/reports/pub/catalog_icm3bp_bb_btn_30.json'],
+        'sources': ['VAULT hand-vault.db (read-only): tournaments.id 2568953 and the hands cp-1794796206 / '
+                    'cp-1794801634 / cp-1794805462'],
     },
 }
 
@@ -171,6 +185,8 @@ def spot(sid, ev, stage, left, total, sb, bb, ante, seats, others, table_note, s
         row = {'pos': ours[i], 'pos_gtow': gtow[i], 'seat': seat, 'chips': c, 'bb': round(c / bb, 4)}
         if name:
             row['name'] = name
+        if name == HERO:
+            row['hero'] = True
         table.append(row)
     pay = T['payouts'][:left]
     if others is None:
@@ -193,8 +209,7 @@ def spot(sid, ev, stage, left, total, sb, bb, ante, seats, others, table_note, s
         'inputs_exact': {'entries': 'exact (' + ('PokerNews' if ev != 'b' else 'VAULT / CoinPoker lobby') + ')',
                          'players_left': ('modelled: paid + 5 of the combined field (no real count at this point)'
                                           if sid == 'a1_bubble_441' else
-                                          'stage chosen (no real count at exactly this point; the table is modelled)'
-                                          if ev == 'b' else 'exact (real count / seat draw)')},
+                                          B_LEFT_NOTE[sid] if ev == 'b' else 'exact (real count / seat draw)')},
         'vs_real_bubble': ('at the bubble of the combined field (the real flights bubbled separately on Day 2, at 234 '
                            'and 204 left)' if sid == 'a1_bubble_441' else 'after the real bubble (in the money)'),
         'tournament': {k: T[k] for k in T if k != 'sources'} | {'key': ev},
@@ -211,7 +226,8 @@ def spot(sid, ev, stage, left, total, sb, bb, ante, seats, others, table_note, s
                             'other_avg_bb': round(sum(others) / len(others) / bb, 4) if others else None,
                             'gtow_gets': 'left = players_left, entrants = entries, others = other_stacks_bb '
                                          '(avg = avg_stack_bb), payouts = the first players_left places'}},
-        'table': {'size': n, 'button_seat': seats[-1][0], 'players': table, 'note': table_note},
+        'table': {'size': n, 'button_seat': next(r['seat'] for r in table if r['pos'] == 'BTN'), 'players': table,
+                  'note': table_note},
         'estimated': list(estimated),
         'sources': [{'url': u, 'fetched': FETCHED} for u in T['sources'] + sources],
         'gtow_input': gtow_in,
@@ -219,6 +235,28 @@ def spot(sid, ev, stage, left, total, sb, bb, ante, seats, others, table_note, s
                           'note': 'Chips, stacks before posting, action order (first to act ... BTN, SB, BB). Add the '
                                   'tree (sizes from gtow.sizes) to match GTOW; without one nash is push/fold.'},
     }
+
+
+
+def changed_inputs(old, new):
+    """What differs between the GTOW inputs the old spot file was solved on and the new ones."""
+    o, n = old['gtow_input'], new['gtow_input']
+    ch = []
+    if o['positions'] != n['positions']:
+        ch.append(f"table size / positions {o['positions']} -> {n['positions']}")
+    if o['stacks_bb'] != n['stacks_bb']:
+        ch.append(f"stacks_bb {o['stacks_bb']} -> {n['stacks_bb']}")
+    if o['ante'] != n['ante']:
+        ch.append(f"ante {o['ante']} -> {n['ante']}")
+    oi, ni = o['icm'], n['icm']
+    for k in ('left', 'entrants', 'avg_bb', 'others_bb', 'payouts', 'prize_pool'):
+        if oi.get(k) != ni.get(k):
+            ch.append(f"icm.{k} " + (f"{oi.get(k)} -> {ni.get(k)}" if k != 'others_bb' else 'changed (other stacks in bb)'))
+    ob, nb = old['stage'], new['stage']
+    for k in ('small_blind', 'big_blind', 'ante', 'players_left', 'total_chips'):
+        if ob.get(k) != nb.get(k):
+            ch.append(f"{k} {ob.get(k)} -> {nb.get(k)}")
+    return ch
 
 
 S = []
@@ -298,42 +336,42 @@ S.append(spot('a2_ft_8', 'a2', 'final table (8 left)', 8, None, 250_000, 500_000
               'Real FT seat draw (54:23 left in L31), total 186,425,000. Real button unknown: seat 8.',
               [PN2 + 'chips.879911.htm', PN2 + 'chips.879990.htm']))
 
-# --- B mid-money: 40 left. Real 71-left table (screen OCR, L23 15K/30K (5K); clockwise from the top seat:
-# 19.75 / 45.72 / 42.23 / 13.39 (button) / 3.31 / 70.46 bb), scaled in chips by 71/40, at 17.5K/35K (5.85K).
-b71 = [19.75, 45.72, 42.23, 13.39, 3.31, 70.46]
-b40 = [int(round(x * 30_000 * 71 / 40 / 1000) * 1000) for x in b71]
-rot = b40[4:] + b40[:4]  # seats 1..6 = SB, BB, LJ, HJ, CO, BTN
-shapeB = [v * (TOTB / 40) / (sum(A2_137) / 137) for v in A2_137]
-oth = scaled(quantiles(shapeB, 34), TOTB - sum(rot), 1000)
-S.append(spot('b_mid_40', 'b', 'mid-money (40 left of 112 paid)', 40, TOTB, 17_500, 35_000, 5_850,
-              [(i + 1, c, None) for i, c in enumerate(rot)], oth,
-              'Table: the real 71-left table of this event (hand-vault screen OCR, mid-hand so +-0.5bb) scaled in '
-              'chips by 71/40; seat order clockwise, button where the dealer chip was. Others: 34 stacks with the '
-              'shape of A2\'s real 137-left counts (no online count exists), scaled to the remaining chips.',
-              ['hand-vault/tests/fixtures/coinpoker/sixmax-blue-felt.ocr.json'],
-              ['level at 40 left (17.5K/35K seen in this event, time unknown)', 'table scaled from 71 left',
-               'other stacks shape from another event']))
+# --- B: three real VAULT hands of tournament 2568953 (Kevin's own hands, read-only from hand-vault.db, 2026-12-17).
+# Seats are (real seat number, chips before posting, name); listed SB, BB, then first to act ... BTN (3-handed: BTN, SB, BB).
+VB = 'VAULT hand-vault.db (read-only): tournament 2568953, hand '
+CAVEAT = ('chips in play 72,504,000 (real, 6-handed table) vs 717 x 100,000 in VAULT: entries may be ~725; entries and '
+          'payouts used as VAULT has them')
 
-# --- B final table 6-handed / 3-handed (level estimated: VAULT's 8-left hand gave an average of 40.36bb -> BB ~222K)
-BB = 220_000
-ante = round(BB / 6)
-real = {'BTN': round(41.6 * BB), 'SB': round(23.6 * BB), 'BB': round(21.3 * BB)}
-restc = TOTB - sum(real.values())
-o = [round(restc * f / 1000) * 1000 for f in (0.45, 0.33)]
-o.append(restc - sum(o))
-ft6 = [real['SB'], real['BB'], o[2], o[0], o[1], real['BTN']]  # seats 1..6: SB, BB, LJ, HJ, CO, BTN
-S.append(spot('b_ft_6', 'b', 'final table (6 left)', 6, TOTB, BB // 2, BB, ante, [(i + 1, c, None) for i, c in enumerate(ft6)],
-              None, 'Constructed: BTN / SB / BB = the real stacks of the 8-left VAULT hand cp-1794800851 (41.6 / 23.6 / '
-              '21.3bb, poker-coach/player/sims.md 2026-11-18); LJ / HJ / CO share the remaining chips 22/45/33%.',
-              ['poker-coach/player/sims.md (2026-11-18 row, 8 left)'],
-              ['level (BB 220K estimated)', 'three of six stacks constructed']))
+# 39 left (no hand was dealt at exactly 40): the first full 5-handed table at 39 left, L27 30K/60K (10K), cp-1794796206
+# (02:30:06 UTC), 5-max, button seat 3. Hero jammed A-T from the SB and took the blinds.
+m5 = [(4, 3_985_600, HERO), (5, 849_400, 'berylsteinbach'), (1, 1_579_000, 'DeeBlade'), (2, 1_046_200, 'Patrik10'),
+      (3, 1_009_600, 'BobRossDad')]  # SB, BB, HJ, CO, BTN
+shapeB = [v * (TOTB / 39) / (sum(A2_137) / 137) for v in A2_137]
+oth = scaled(quantiles(shapeB, 34), TOTB - sum(c for _, c, _ in m5), 1000)
+S.append(spot('b_mid_40', 'b', 'mid-money (39 left of 112 paid)', 39, TOTB, 30_000, 60_000, 10_000, m5, oth,
+              'Real: VAULT hand cp-1794796206 (39 left, L27 30K/60K, ante 10K from every player, 5-max table, button '
+              'seat 3): the five real stacks before posting, seats and names. The 34 other stacks are estimated: the '
+              'shape of A2\'s real 137-left counts scaled to the remaining chips (no online count exists).',
+              [VB + 'cp-1794796206'],
+              ['34 other stacks (shape from another event; the table is real)', CAVEAT]))
 
-sh = [128_900_000, 44_000_000, 13_500_000]  # A2's real 3-handed counts (shape only)
-b3 = scaled(sh, TOTB, 1000)
-S.append(spot('b_3h', 'b', '3-handed (3 left)', 3, TOTB, BB // 2, BB, ante, [(1, b3[0], None), (2, b3[1], None), (3, b3[2], None)],
-              None, 'Constructed: chip shares of A2\'s real 3-handed counts (128.9M / 44.0M / 13.5M) applied to this '
-              'event\'s chips; chip leader on the button. Seats listed BTN, SB, BB.',
-              [PN2 + 'chips.880388.htm'], ['level (BB 220K estimated)', 'stacks constructed from another event']))
+# 6 left: the first full 6-handed hand, L36 150K/300K (50K), cp-1794801634 (04:00:34 UTC), button seat 3.
+f6 = [(4, 6_335_000, 'fickle820933677'), (5, 6_452_000, HERO), (6, 17_399_000, 'FlaustreJulia'),
+      (1, 6_839_000, 'PRPirate420'), (2, 14_549_000, 'pokertrader'), (3, 20_930_000, 'ls16')]  # SB, BB, LJ, HJ, CO, BTN
+S.append(spot('b_ft_6', 'b', 'final table (6 left)', 6, None, 150_000, 300_000, 50_000, f6, None,
+              'Real: VAULT hand cp-1794801634 (6 left, L36 150K/300K, ante 50K = BB/6, 6-max, button seat 3): all six '
+              'stacks before posting, seats and names. Nothing constructed. (The earlier build assumed BB 220K from a '
+              'misread average; the 8-left hand cp-1794800851 is also L36, BB 300K.)',
+              [VB + 'cp-1794801634', VB + 'cp-1794800851 (8 left, same level)'],
+              [CAVEAT]))
+
+# 3 left: the first 3-handed hand, L43 500K/1M (167.5K), cp-1794805462 (05:04:22 UTC), button seat 1.
+t3 = [(1, 41_697_500, 'pokertrader'), (2, 10_417_500, HERO), (3, 20_387_500, 'FlaustreJulia')]  # BTN, SB, BB
+S.append(spot('b_3h', 'b', '3-handed (3 left)', 3, None, 500_000, 1_000_000, 167_500, t3, None,
+              'Real: VAULT hand cp-1794805462 (3 left, L43 500K/1M, ante 167,500 from every player (BB/6 rounded), '
+              '3-max, button seat 1): all three stacks before posting, seats and names. Seats listed BTN, SB, BB.',
+              [VB + 'cp-1794805462'],
+              [CAVEAT]))
 
 os.makedirs(FIX, exist_ok=True)
 index = []
@@ -343,6 +381,12 @@ for s in S:
         old = json.load(open(p))
         if 'gtow' in old:
             s['gtow'] = old['gtow']
+            ch = changed_inputs(old, s)
+            if old['gtow'].get('stale') or ch:
+                s['gtow']['stale'] = True
+                if ch:  # inputs differ from the ones the GTOW solve was run on: say what
+                    s['gtow']['stale_reason'] = ('GTOW was solved on the previous inputs of this spot; changed since: '
+                                                 + '; '.join(ch))
     with open(p, 'w') as f:
         json.dump(s, f, indent=1, ensure_ascii=False)
     st = s['stage']
@@ -356,7 +400,8 @@ for s in S:
                   'blinds': [st['small_blind'], st['big_blind'], st['ante']], 'ante_kind': st['ante_kind'],
                   'avg_bb': round(st['avg_stack_bb'], 1), 'model': st['model'],
                   'table_bb': {r['pos']: round(r['bb'], 1) for r in s['table']['players']},
-                  'estimated': s['estimated'], 'gtow': 'gtow' in s})
+                  'estimated': s['estimated'], 'gtow': 'gtow' in s,
+                  'gtow_stale': bool(s.get('gtow', {}).get('stale'))})
     print(f"{s['id']:14} {st['players_left']:4} {st['small_blind']}/{st['big_blind']}/{st['ante']} avg "
           f"{st['avg_stack_bb']:.1f}bb {st['model']:7} | " + ' '.join(f"{r['pos']} {r['bb']:.1f}" for r in s['table']['players']))
 with open(os.path.join(FIX, 'spots.json'), 'w') as f:
