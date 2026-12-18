@@ -120,6 +120,12 @@ Not scheduled yet:
     3. theta vs GTO Wizard on 5–10 identical ICM spots (same payouts and field, preflop and postflop), every gap
        explained, in `results/`. Later the same form describes the spots for final-table net training data
        (Kevin prefers FT solves as net training data over a big FT presolve library).
+  - **Edit the tree after a solve, GTO Wizard style (Kevin, 2026-12-17), queued:** pick any postflop decision of a
+    solved tree, add or remove a bet / raise size or a whole action there, and solve again, the rest of the tree
+    warm-starting from the old solve. Today sizes are set before solving (`bets`, per-level raises, `allin_commit`,
+    live caps; Pio's `add_line` / `remove_line` in theta-pio), and solved preflop / MTT trees can only prune. Node
+    locking already works (`postflop_lock`, USAGE). The redesign puts both behind a "⋯" menu on each action and
+    line step (add size, remove action, lock, solve again).
   - **Next (Kevin approved, 2026-12-16), after the range-table layout:**
     1. **Multiway leaf net:** EQR for pots that see a flop three-way (open + flat + BB, called squeezes). Today those
        ends use averages ("kind means"); train on exact 3-way flop solves from theta-postflop's 3-player mode (now
