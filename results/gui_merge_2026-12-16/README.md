@@ -79,6 +79,7 @@ the one light theme and fitted grids (same day, `results/ui_light_ranges_2026-12
 | w5-import | 21 | Import: files, paste, filters, history, Quick analyze, Open in Preflop |
 | w5-tracker | 9 | tracker SQL preview, rows imported |
 | w5-myhands | 7 | several files, a file of the theta folder, Solve in Preflop |
+| w7-stale | 10 | a result the form no longer matches (`spot_fingerprint`, `app/js/stale.js`): Postflop pot edited -> stale, back -> current, accuracy only -> current; Preflop Final table solved, then the Cash form -> stale (2026-12-17, results/pack_ranges_fix_2026-12-17) |
 
 ## Golden coverage
 

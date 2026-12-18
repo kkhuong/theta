@@ -269,4 +269,69 @@ mod tests {
         }
         assert!(load(&json!("nope")).is_err());
     }
+
+    /// The built-in pack's four postflop ranges are GTO Wizard's 40bb library ranges (MTTGeneral 8-max ChipEV, 0.125bb
+    /// ante from every player), each hand class read BY NAME from the fixture, not by position
+    /// (results/pack_ranges_fix_2026-12-17). The SRP's BB range has no pocket pair on purpose: that library's BB never
+    /// just calls one over the BTN's 2.3bb open (22, 33, 77 and 88 jam 100% of the time).
+    #[test]
+    fn builtin_pack_ranges_are_the_gtow_library_by_hand_name() {
+        use std::collections::HashMap;
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/gtow/preflop_lib_8max_40bb_regular_ante.json");
+        let lib: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+        // The 13x13 grid by name: row i, column j; pair, suited above the diagonal, offsuit below.
+        let r: Vec<char> = "AKQJT98765432".chars().collect();
+        let grid: Vec<String> = (0..169)
+            .map(|k| {
+                let (i, j) = (k / 13, k % 13);
+                match i.cmp(&j) {
+                    std::cmp::Ordering::Equal => format!("{}{}", r[i], r[j]),
+                    std::cmp::Ordering::Less => format!("{}{}s", r[i], r[j]),
+                    std::cmp::Ordering::Greater => format!("{}{}o", r[j], r[i]),
+                }
+            })
+            .collect();
+        let order: Vec<String> = serde_json::from_value(lib["meta"]["order169"].clone()).unwrap();
+        assert_eq!(order, grid, "the fixture's 169 classes are in the grid order");
+        let at: HashMap<&str, usize> = order.iter().enumerate().map(|(k, h)| (h.as_str(), k)).collect();
+        let freq = |spot: &str, code: &str| -> HashMap<String, f64> {
+            let s = &lib["spots"][spot];
+            let i = s["actions"].as_array().unwrap().iter().position(|a| a["code"] == code).unwrap();
+            grid.iter().map(|h| (h.clone(), s["strategy"][i][at[h.as_str()]].as_f64().unwrap() / 100.0)).collect()
+        };
+        let btn_open = freq("BTN open", "R2.3");
+        let bb_call = freq("BB vs BTN open", "C");
+        let bb_jam = freq("BB vs BTN open", "RAI");
+        let btn_call3 = freq("BTN vs BB 3-bet", "C");
+        let btn_vs3: HashMap<String, f64> = grid.iter().map(|h| (h.clone(), btn_open[h] * btn_call3[h])).collect();
+        let pack = load(&json!("mtt-40bb")).unwrap();
+        let range = |label: &str, key: &str| -> HashMap<String, f64> {
+            let item = pack["items"].as_array().unwrap().iter().find(|i| i["label"] == label).unwrap();
+            item["args"][key]
+                .as_str()
+                .unwrap()
+                .split(',')
+                .map(|p| match p.split_once(':') {
+                    Some((h, w)) => (h.to_string(), w.parse().unwrap()),
+                    None => (p.to_string(), 1.0),
+                })
+                .collect()
+        };
+        for (label, key, want) in [
+            ("SRP BTN vs BB 40bb", "oop_range", &bb_call),
+            ("SRP BTN vs BB 40bb", "ip_range", &btn_open),
+            ("3BP BB vs BTN 40bb", "oop_range", &freq("BB vs BTN open", "R9.2")),
+            ("3BP BB vs BTN 40bb", "ip_range", &btn_vs3),
+        ] {
+            let have = range(label, key);
+            assert!(have.keys().all(|h| at.contains_key(h.as_str())), "{label} {key}: not a hand class");
+            for h in &grid {
+                let w = (want[h] * 1000.0).round() / 1000.0;
+                assert!((have.get(h).copied().unwrap_or(0.0) - w).abs() < 1e-9, "{label} {key} {h}: pack {:?}, library {w}", have.get(h));
+            }
+        }
+        for p in ["22", "33", "77", "88"] {
+            assert_eq!((bb_call[p], bb_jam[p]), (0.0, 1.0), "{p}: the library's BB jams it");
+        }
+    }
 }

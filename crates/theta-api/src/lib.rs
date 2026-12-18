@@ -490,6 +490,17 @@ fn postflop_study_operations() -> Vec<Operation> {
             input_schema: theta_study::packs::schema(),
         },
         Operation {
+            name: "spot_fingerprint",
+            description: "The spot a solving call's arguments describe, as a fingerprint (16 hex digits): the arguments \
+                          normalised as the solve cache does (defaults filled in, range texts without spaces) without those \
+                          that only set the solving or the output (accuracy, iterations, mode, seed, threads, files, ...). \
+                          A client keeps the fingerprint of the arguments it solved with and asks again when its form \
+                          changes: with result (that fingerprint) the answer says whether the form's spot is still the \
+                          result's (stale: false) or not (stale: true), so an edited spot never sits beside an old answer \
+                          unmarked.",
+            input_schema: cache::fingerprint_schema(),
+        },
+        Operation {
             name: "preflop_memory",
             description: "Before a preflop build: the RAM and GPU memory the game (nash's arguments) needs and whether it will \
                           solve on the GPU or the CPU. Monte Carlo trees are counted, not built; enumerated trees are counted \
@@ -616,6 +627,7 @@ fn call_op(name: &str, args: &Value) -> Result<Output, String> {
         "postflop_best_size" => theta_study::best_size::run(args).map(Output::from),
         "report_queue" => theta_study::report_queue::run(args).map(Output::from),
         "fast_pack" => theta_study::packs::run(args).map(Output::from),
+        "spot_fingerprint" => cache::fingerprint_op(args),
         "postflop_turn_cards" => theta_study::turn_cards::run(args).map(Output::from),
         "preflop_memory" => nash::preview::memory_run(args),
         "my_hands" => theta_study::myhands::run(args).map(Output::from),

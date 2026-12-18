@@ -174,7 +174,7 @@ export function myHandsPage() {
           const tr = h('tr', { class: `st-row${opened ? ' mh-open' : ''}`, tabindex: 0, title: 'Replay this hand', 'data-hand': m.hand },
             h('td', { class: 'small' }, `${m.hand}`, h('div', { class: 'faint' }, m.date || '')),
             h('td', null, m.street), h('td', null, m.spot, m.line ? h('div', { class: 'small faint' }, m.line) : null),
-            h('td', null, m.cards ? cardsText(m.cards) : ''), h('td', null, played(m.action)), h('td', null, m.best),
+            h('td', null, m.cards ? cardsText(m.cards) : ''), h('td', null, played(m.played || m.action)), h('td', null, m.best),
             h('td', { class: 'num' }, fmt.num(m.loss_bb, 2)));
           const open = () => { sel = result.replays.findIndex((r) => r.hand === m.hand); step = 0; markOpened(); drawReplay(); };
           tr.addEventListener('click', open);
@@ -272,13 +272,15 @@ export function myHandsPage() {
     }));
     const list = h('ol', { class: 'mh-acts' }, acts.map((a, i) => {
       const p = r.players[a.player];
-      return h('li', { class: `${i < shownActs ? '' : 'faint'}${a.player === r.hero ? ' mh-hero' : ''}${!atEnd && i === step - 1 ? ' mh-now' : ''}` },
-        h('span', { class: 'small muted' }, ['pre', 'flop', 'turn', 'river'][a.street] || ''), ' ', h('b', null, a.player === r.hero ? 'You' : p?.name || '?'), ` ${a.action}${a.amount != null ? ` ${fmt.num(a.amount / r.big_blind, 1)} bb` : ''}${a.all_in ? ' (all-in)' : ''}`);
+      // `text` (my_hands, 2026-12-17): bets and raises told apart, in bb; `chips` the same in the hand's chips.
+      return h('li', { class: `${i < shownActs ? '' : 'faint'}${a.player === r.hero ? ' mh-hero' : ''}${!atEnd && i === step - 1 ? ' mh-now' : ''}`, title: a.chips || null },
+        h('span', { class: 'small muted' }, ['pre', 'flop', 'turn', 'river'][a.street] || ''), ' ', h('b', null, a.player === r.hero ? 'You' : p?.name || '?'), a.text ? ` ${a.text}` : ` ${a.action}${a.amount != null ? ` ${fmt.num(a.amount / r.big_blind, 1)} bb` : ''}${a.all_in ? ' (all-in)' : ''}`);
     }));
     const grades = mine.map((d) => h('div', { class: `mh-grade${(d.loss_bb || 0) > 0 ? ' bad' : ''}` },
       h('div', null, h('b', null, `${d.street}: ${d.spot}`), d.line ? h('span', { class: 'small faint' }, ` · ${d.line}`) : null),
-      h('div', { class: 'small' }, 'Played ', played(d.action), `; theta ${d.best}${d.frequency != null ? ` (it plays yours ${fmt.pct(d.frequency)})` : ''}; ${d.verdict}${(d.loss_bb || 0) > 0 ? `, ${fmt.num(d.loss_bb, 2)} bb` : ''}`),
-      d.mix ? h('div', { class: 'small muted' }, d.mix.map((m) => `${m.label} ${fmt.pct(m.frequency)} (EV ${fmt.num(m.ev / r.big_blind, 2)})`).join(' · ')) : d.range ? h('div', { class: 'small muted mono' }, `Nash range: ${d.range}`) : null,
+      h('div', { class: 'small', title: d.action_chips ? `In chips: played ${d.action_chips}, theta ${d.best_chips}` : null }, 'Played ', played(d.played || d.action), `; theta ${d.best}${d.frequency != null ? ` (it plays yours ${fmt.pct(d.frequency)})` : ''}; ${d.verdict}${(d.loss_bb || 0) > 0 ? `, ${fmt.num(d.loss_bb, 2)} bb` : ''}`),
+      d.mapped || d.tree_note ? h('div', { class: 'small muted' }, [d.mapped, d.tree_note].filter(Boolean).join('; ')) : null,
+      d.mix ? h('div', { class: 'small muted' }, d.mix.map((m) => `${m.label} ${fmt.pct(m.frequency)} (EV ${fmt.num(m.ev_bb ?? m.ev / r.big_blind, 2)})`).join(' · ')) : d.range ? h('div', { class: 'small muted mono' }, `Nash range: ${d.range}`) : null,
       d.why ? whyBlock(d) : null,
       d.open ? button('Open in Postflop', () => openPostflop(d, r), { kind: 'sm', title: 'Put this spot on the Postflop page: board, pot, stack, the assumed ranges, and bet sizing with the hand\'s own sizes and common ones (as many as fit in memory)' }) : null,
       d.street === 'preflop' ? button('Solve in Preflop', () => solvePreflop(r), { kind: 'sm', title: 'This hand\'s stacks, blinds, antes and payouts in the Preflop spot form' }) : null));

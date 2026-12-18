@@ -67,6 +67,10 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   by EV — or paint an action's hands with the range editor; locks listed, unlock all; EV change since the lock),
   the ranges of every player who has acted, the equity table, replies before/after a lock; "Flop after Call …" opens
   Postflop with the pot, stack and both ranges of a line that reaches the flop heads-up.
+  **Stale result** (2026-12-17, `app/js/stale.js`, `spot_fingerprint`): after an edit of the spot (a field, Tournament ->
+  Cash, push/fold -> full tree, a seat's model) the result on screen is compared with the form; when the spot is no
+  longer the one solved, a line under the Solve bar says so and the page root gets `data-stale="true"` (accuracy,
+  iterations and the study mode do not count). Postflop does the same (and a pack spot opened into the form).
   **Quick MTT** (2026-12-17, `app/js/tourneyform.js` on the model `app/js/tourney.js`): the quick tournament form,
   one section in GTO Wizard's order: players left, places paid and entries large at the top with where the table
   stands; players left, entries, prize pool; payouts (standard ladder 12.5 %, WSOP 15 %, Day 1 flight, or the
@@ -191,8 +195,11 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   Trend. The Played column takes the action's colour (fold blue, check / call green, bet / raise red, all-in purple:
   the chart colours, darkened for text). Opening a mistake outlines its rows all the way round and replays the hand
   from the deal in the right pane: seats (players still in the hand outlined in the accent colour with card backs,
-  folded seats faded), the actions step by step, and a last Result step (showdown or end of the hand, who took what,
-  the cards shown, your result in bb, rake only where it can be rake). Each graded postflop decision shows theta's
+  folded seats faded), the actions step by step in bb with bets and raises told apart ("bets 2 bb", "raises to 7.5 bb";
+  the chips on hover), and a last Result step (showdown or end of the hand, who took what,
+  the cards shown, your result in bb, rake only where it can be rake). A graded postflop decision shows the hand's own
+  action and theta's in bb (chips on hover), says when your size was graded as the tree's nearest one or the hand was
+  solved in the smaller tree (2026-12-17). Each graded postflop decision shows theta's
   mix and a WHY block (`decisions[].why`: gains and costs of the bet for your hand, with the kinds of hand they come
   from). Open in Postflop fills the Postflop form, bet sizing included (the hand's sizes and common ones, the widest
   set whose tree fits in 70 % of the free memory, `treeMemory` of postflop.js). After GTOpen 1.46-1.49

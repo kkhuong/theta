@@ -572,7 +572,11 @@ at the node, before and after):
   `groups`) with each one's combos, share, equity and EV, plus how often the player to act takes each action in it
   (`strategy`, in `postflop_node`'s action order); `advantage` (equity, share of nutted hands ≥ `nut_equity` (0.9),
   share in the strongest bucket) and `summary`, the node in a few sentences (range and nut advantage, the mix,
-  polarised or linear betting, which categories bet most). Equity is against the other range at the node by showdown.
+  polarised or linear betting, which categories bet most: only when the player bets or raises 0.5 %+ of the time;
+  facing a bet, which categories continue most and least). Equity is against the other range at the node by showdown.
+  `players.*.values` is the node's own range EV / EQ / EQR exactly as `postflop_node` gives them (reach x matchups;
+  no EQR at a card), a card (chance) node included: the app's study summary reads them from here (before 2026-12-17
+  it showed the last decision's values at a turn or river card).
 - `postflop_quiz`: the trainer. Without `action` it deals a hand from the range of the player to act (by weight;
   `seed` repeats a deal) with its category and equity; with `action` (index, label or token) it returns the solver's
   `strategy` and `action_ev` for the hand and `grade`: the frequency of the choice, `ev_loss` against the best EV
@@ -924,10 +928,20 @@ Operations: `import_hands` (each hand with the `nash` arguments to solve it), `r
   all-in; over the memory limit, one flop size and check or all-in after; `accuracy` default 1.5, `max_iterations`
   200 as the time budget) with ranges ASSUMED from the preflop line
   (top shares by role: open by position, call, BB defend, 3-bet, call a 3-bet, 4-bet, limp; `ranges` overrides a share
-  or gives a range text), the hero's own combo always included. The hero's line is followed (each bet to the nearest
-  size in chips, the turn and river as dealt) and every hero decision graded with Play's grading
+  or gives a range text), the hero's own combo always included. The hero's line is followed (each bet to the tree's
+  nearest size by the chips it puts in, the turn and river as dealt) and every hero decision graded with Play's grading
   (`play::review::grade`): the EV of the best action minus the action taken for his exact combo; an action theta plays
-  10 %+ of the time with it is part of its mix and costs 0. The walk stops where the line leaves the tree.
+  10 %+ of the time with it is part of its mix and costs 0. A bet that is not all-in is read as the tree's all-in only
+  when it puts in at least half of it (2026-12-17: a 7.5bb river bet with 34bb behind was graded as the all-in in the
+  smaller tree, whose river has check and all-in only). The walk stops where the line leaves the tree, and `notes`
+  says where and why ("graded up to the river: your bet 7.5 bb (1500) is not in the solved tree, which has Check,
+  All-in 34.3 bb"); the smaller tree is said in `notes` and in each of its decisions (`tree_note`).
+- Postflop decisions are in big blinds: `action`, `best` and `mix[].label` ("Bet 3.13 bb (50%)", "All-in 34.3 bb",
+  the amount the action puts in now), `mix[].ev_bb`; the solve's chip labels stay beside them (`action_chips`,
+  `best_chips`, `mix[].label_chips`). `played` is the hand's own action ("Bet 7.5 bb") and `mapped` says when it was
+  graded as another size ("graded as Bet 8.75 bb (70%), the nearest size in the solved tree"). Each replay action
+  carries its poker words (`verb`: fold, check, call, bet or raise; a hand history's "raise" is a bet when nobody has
+  bet on the street), `text` in bb ("bets 2 bb", "raises to 7.5 bb") and `chips` (the same in the hand's chips).
 - WHY at each graded postflop decision but a fold (`why`, default true; after GTOpen 1.49.0): while the flop's solve
   is open, `postflop_why` splits what the hero's bet or raise gains over the check or call for his own combo (after
   a check or call: the bet or raise the solve makes most there, so you see what you passed up) into value, bluff,
@@ -1449,6 +1463,12 @@ Postflop page → Packs…):
   0.125bb from every player out of a 40.125bb stack (1bb in the pot); push/fold a 1bb BB ante, blind first, from the
   stack. Measured on an M3 Pro: 26 spots in 8 minutes (SRP flops 17-76 s each), 4.3 GB on disk; a Fast question
   about a ready spot then answers in about 3 s (reopening the tree).
+- **The SRP's BB range has no pocket pair, by design.** In GTO Wizard's 40bb library the BB never just calls a pair
+  over the BTN's 2.3bb open: 22, 33, 77 and 88 jam 100% of the time, 44, 55 and 66 jam or 3-bet to 9.2bb, 99 and up
+  3-bet (the pack has no BB-jam pot). Every pack range is checked against the library by hand name, and the SRP ranges
+  against the ranges at the flop roots of GTO Wizard's own postflop library (`results/pack_ranges_fix_2026-12-17`,
+  `snake results/pack_ranges_fix_2026-12-17/check_pack.sn`; theta-study's
+  `builtin_pack_ranges_are_the_gtow_library_by_hand_name`).
 - **Your own pack:** JSON `{"name", "title", "description", "ante", "items": [{"label", "operation": "postflop_solve" |
   "nash", "args": {...}, "boards": [...] | "flops": N}]}`; `boards` or `flops` (theta's N-flop subset) make one call per
   board. The generator of the built-in pack is `results/break_mode_2026-12-17/make_pack.sn`.
@@ -1489,6 +1509,16 @@ GUI). A hit returns the stored result with `"cached": true` and `"cache": {"key"
   a new run gives; with more threads it is an equivalent run of that seed (another run differs by sampling noise
   only). `cache.provenance` says which: `{seed, deals, runouts, threads, repeatable}`. For a fresh sample change the
   `seed` or pass `cache: false`; benchmarks that time repeated runs must do so too.
+- **Spot fingerprint** (`spot_fingerprint`): the spot a solving call's arguments describe, as 16 hex digits, normalised
+  as the cache key is but without what only sets the solving or the output (accuracy, iterations, `mode`, seed,
+  algorithm, threads, files, detail). A front end keeps the fingerprint of the arguments it solved with and asks again
+  after each edit of its form; with `result` (that fingerprint) the answer says `stale: true` when the form's spot is
+  no longer the result's. The app's Preflop and Postflop pages mark such a result ("The spot in the form has changed
+  since this solve", the page's `data-stale`), 2026-12-17.
+
+      theta --json call spot_fingerprint '{"operation":"postflop_solve","args":{"board":"Ks7d2c","pot":6.1,"stack":37.7,"oop_range":"AA","ip_range":"KK"}}'
+      theta --json call spot_fingerprint '{"operation":"nash","args":{...},"result":"0e6bb2dbe590d33f"}'   # {"fingerprint", "stale"}
+
 - **Not cached:** `cache: false`, `estimate_only`, `nash` with `save_viewer`, `export`, `json_export` or `pio_export`
   (files the cache does not keep), errors, and runs stopped before their end (a cancelled job). `postflop_report` with `refresh: true` solves again.
 - **Where and how much:** `THETA_CACHE_DIR`, else `~/Library/Caches/theta` (macOS), `$XDG_CACHE_HOME/theta` or

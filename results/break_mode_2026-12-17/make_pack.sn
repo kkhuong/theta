@@ -3,21 +3,31 @@
 # fixture (fixtures/gtow/preflop_lib_8max_40bb_regular_ante.json: MTTGeneral 8-max ChipEV 40.125, every player antes
 # 0.125bb out of the stack, pot 2.5bb). Ranges per hand class, rounded to 3 decimals.
 #   snake results/break_mode_2026-12-17/make_pack.sn
+# Every range is read BY HAND NAME (2026-12-17, results/pack_ranges_fix_2026-12-17): the fixture's order169 must be the
+# 13x13 grid order (AA AKs .. A2s / AKo KK .. / .. 22), checked here, and each class is looked up by its name. The
+# BB's SRP range has no pocket pair on purpose: GTOW's BB never just calls one over the 2.3bb open at this depth
+# (22, 33, 77, 88 jam 100% of the time; 44-66 jam or 3-bet), and the pack has no BB-jam pot.
+# Check the result with: snake results/pack_ranges_fix_2026-12-17/check_pack.sn
 import json, pathlib
 root = pathlib.Path(__file__).resolve().parents[2]
 d = json.load(open(root / "fixtures/gtow/preflop_lib_8max_40bb_regular_ante.json"))
+R = "AKQJT98765432"
+GRID = [R[i] + R[j] if i == j else (R[i] + R[j] + "s" if i < j else R[j] + R[i] + "o") for i in range(13) for j in range(13)]
 order = d["meta"]["order169"]
+assert sorted(order) == sorted(GRID) and len(order) == 169, "order169 is not the 169 hand classes"
+IDX = {h: k for k, h in enumerate(order)}
 spots = d["spots"]
 
 def freq(spot, code):
+    """The action's frequency per hand class, by name, as a share (0..1)."""
     s = spots[spot]
     i = [a["code"] for a in s["actions"]].index(code)
-    return s["strategy"][i]
+    return {h: s["strategy"][i][IDX[h]] / 100.0 for h in GRID}
 
 def text(weights):
     parts = []
-    for h, w in zip(order, weights):
-        w = round(w / 100.0 if max(weights) > 1.0001 else w, 3)
+    for h in GRID:
+        w = round(weights[h], 3)
         if w > 0:
             parts.append(h if w >= 1 else f"{h}:{w:g}")
     return ",".join(parts)
@@ -26,8 +36,7 @@ btn_open = freq("BTN open", "R2.3")
 bb_call = freq("BB vs BTN open", "C")
 bb_3bet = freq("BB vs BTN open", "R9.2")
 btn_call3 = freq("BTN vs BB 3-bet", "C")
-scale = 100.0 if max(btn_open) > 1.0001 else 1.0
-btn_vs3 = [a / scale * b / scale * 100 for a, b in zip(btn_open, btn_call3)]
+btn_vs3 = {h: btn_open[h] * btn_call3[h] for h in GRID}
 
 srp_bets = {"flop": {"bet": "33", "raise": "a"}, "turn": {"bet": "66", "raise": "a"}, "river": {"bet": "75,a", "raise": "a"}}
 tbp_bets = {"flop": {"bet": "25", "raise": "a"}, "turn": {"bet": "50", "raise": "a"}, "river": {"bet": "a", "raise": "a"}}
