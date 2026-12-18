@@ -258,10 +258,11 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
 ## Testing, and what is not yet seen on screen
 
 Quick MTT (2026-12-17, `results/tourney_form_2026-12-17/`): `smoke/pages/tourney.mjs` (jsdom: standard ladder 12.5 %
-and WSOP 15 %, a pasted ladder, Open spot file… with `b_mid_40.json`, Solve sends its `theta_request`), the layout
+and WSOP 15 %, a pasted ladder, Open spot file… with the shortest table and the MTT spot with the fewest left, every expectation read from the spot file; a seat fewer keeps the BB's side; Solve sends the spot's `theta_request`), the layout
 view `preflop-quick` (headless Chrome, a1_ladder_24 solved; screenshot in that folder), and
-`crates/theta-server/tests/tourney_form.rs` (every GTOW ICM spot file through the form's model equals its
-`theta_request`, in node).
+`crates/theta-server/tests/tourney_form.rs` (every GTOW ICM spot file through the form's model: its request equals the
+`theta_request`, and players left, places paid, seat names and model are the file's; in node). Both read their
+expectations from the spot files, so a rebuilt fixture does not break them.
 
 One light theme and ranges that fit (2026-12-16, `results/ui_light_ranges_2026-12-16/`): `smoke/layout.mjs` (in
 the GUI merge folder) renders the app in headless Chrome over the DevTools protocol at 1280x720, 1280x800, 1440x900
