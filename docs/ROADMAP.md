@@ -102,8 +102,13 @@ Not scheduled yet:
        twice as close) and an answer still spiking is flagged (`accuracy_warning`, the app's Unstable badge).
        **Storage auto** (done 2026-12-18): `postflop_solve`'s default `storage: "auto"` solves in f32 when it fits
        the memory limit (the same answer as before), else 16-bit, else compact (`run.estimate.storage` /
-       `storage_reason`). Approved next (Kevin 2026-12-18): the compact accuracy sweep on 6+ spots, one full
-       GTOW-exact Ks7d2c flop run in compact.
+       `storage_reason`). **Compact accuracy sweep** (done 2026-12-18,
+       [results/compact_accuracy_2026-12-18](results/compact_accuracy_2026-12-18/README.md)): six spots (monotone flop;
+       paired, two-tone low, wet broadway and 100bb turns; a polarised river) at 0.3 % and 0.1 %: range EVs within
+       0.055 % of the pot of f32, compact within 0.009 % of low_memory; the 8-bit river moves root frequencies by
+       under 2 points (0.5 at 0.1 %); the last iterate (low_memory and compact alike) drops the average's sub-1 %
+       mixes. Open: the full GTOW-exact Ks7d2c flop run in compact (needs 14 GB free; the machine never had it on
+       2026-12-18; scripts ready there).
        **Experiment: GTOpen 1.45.0's sample share, mapped onto Monte Carlo runouts** (2026-12-17). Showdowns are valued
        on fewer of the 8 runouts while the convergence indicator is high, and on all of them once it is low, following
        each check both ways. Off must give the same bits. Gate 0 first: `mc6` with 2 vs 8 runouts must differ by more
