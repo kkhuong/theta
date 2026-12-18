@@ -30,11 +30,13 @@ The master solver project (README.md). Part of the ~/Code monorepo: commit only 
   allowed where an A/B shows ~2 %+, in named modules with `SAFETY:` notes, debug assertions, Miri and sanitizers).
   Speed wins over compiler-checked safety: when a faster form exists, use it and prove it safe with our tools (Kani,
   Miri, sanitizers, differential tests, custom checkers, AI review), not the type system.
-- **Workflow scripts** (Kevin 2026-12-16; details in `docs/agents.md` §9): work in a permanent worktree slot
+- **Workflow scripts** (Kevin 2026-12-16, 2026-12-17; details in `docs/agents.md` §9): work in a permanent worktree slot
   (`scripts/slot.sh start a BRANCH` gives `~/code-wt-theta-a` with its own warm build folder; never point one build
-  folder at two checkouts), test what you changed with `scripts/test-affected.sh` while working, and merge with
-  `scripts/integrate.sh BRANCH --push` (merge, full suite, doctests, stale-path check, theta-check, check-docs,
-  app smoke, check-arch, push).
+  folder at two checkouts; build there with `scripts/slot.sh run a -- cargo ...`), test what you changed with
+  `scripts/test-affected.sh` while working, and merge with `scripts/integrate.sh --queue BRANCH` (a merge train: queued
+  branches merged together, gated once at the diff's tier, docs / web / full, a failing branch bisected out and left
+  unmerged, the rest pushed). Timings (`scripts/bench.sh run` / `ab`) run only in the night window 22:00-08:00
+  (`BENCH_ANYTIME=1` otherwise); in the window builds and merges wait for the benchmark lock.
 - **Program names live in `programs.toml`** (Kevin 2026-12-17): the prefix (`theta`) and each program (`theta`, `theta-website`,
   `theta-upi`, `theta-desktop`, `theta-tracker`, `theta-data`, `theta-release`, `theta-check`). Code prints names from
   `theta_runtime::programs` (generated); to rename them all, edit the prefix and run `scripts/rename-programs.sh`;

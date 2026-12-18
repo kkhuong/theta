@@ -8,6 +8,13 @@
 #   scripts/bench.sh ab BASE_BIN_DIR NEW_BIN_DIR OUT_DIR [run options]
 #   scripts/bench.sh lock [--quiet] [--] CMD [ARGS]   run CMD holding the lock (a build, then `bench.sh run` inside
 #                                              it); --quiet: wait for a quiet machine before CMD (CMD measures itself)
+#   scripts/bench.sh wait                      return once no timing run holds the lock (what builds call first)
+#
+# Night window (Kevin 2026-12-17): timings (`run`, `ab`, `lock --quiet`) run only between 22:00 and 08:00
+# (BENCH_WINDOW=22-8, local time) and refuse outside it with exit 4, unless BENCH_ANYTIME=1. Inside the window any
+# holder of the lock makes builds wait (`bench.sh wait`: scripts/integrate.sh, scripts/test-affected.sh,
+# scripts/slot.sh run); by day only a timing run (BENCH_ANYTIME) does, and plain `bench.sh lock` builds run freely
+# side by side. A timing run marks the lock with a `timing` file.
 #
 # BIN_DIR holds release builds of `theta` (theta-cli) and the examples `pf_perf`, `pf_mem` (theta-postflop),
 # `pf_perf_play` (theta-play), `fgs_bench` (theta-preflop); a cargo `target/release` directory works too (the
@@ -104,6 +111,35 @@ desc() {
   esac
 }
 
+# The night window for timings: 0 inside it (or with BENCH_ANYTIME=1).
+WINDOW=${BENCH_WINDOW:-22-8}
+in_window() {
+  local h from=${WINDOW%-*} to=${WINDOW#*-}
+  h=$((10#$(date +%H)))
+  if [ "$from" -le "$to" ]; then [ "$h" -ge "$from" ] && [ "$h" -lt "$to" ]; else [ "$h" -ge "$from" ] || [ "$h" -lt "$to" ]; fi
+}
+require_window() {
+  [ "${BENCH_ANYTIME:-}" = 1 ] && return 0
+  in_window && return 0
+  echo "bench.sh: timings run in the night window ${WINDOW%-*}:00-${WINDOW#*-}:00 (BENCH_WINDOW), so they never share the" >&2
+  echo "  machine with daytime builds and merges; it is $(date +%H:%M). Run it in the window, or set BENCH_ANYTIME=1" >&2
+  echo "  to time now anyway (others' builds then wait for your lock)." >&2
+  exit 4
+}
+# wait: returns once no one else's timing run holds the lock. In the window any holder counts (the speed pass may be
+# between cases); by day only a lock marked `timing`. Our own outer lock (BENCH_LOCK_OWNER) never counts.
+cmd_wait() {
+  local n=0 owner
+  while [ -d "$LOCK" ]; do
+    owner=$(cat "$LOCK/owner" 2>/dev/null || true)
+    [ -n "${BENCH_LOCK_OWNER:-}" ] && [ "$owner" = "$BENCH_LOCK_OWNER" ] && return 0
+    in_window || [ -f "$LOCK/timing" ] || return 0
+    lock_owner_alive || { [ $n -ge 2 ] && return 0; }
+    [ $n = 0 ] && echo "   benchmark lock held by ${owner:-?}$([ -f "$LOCK/timing" ] && echo ' (timing)'); waiting"
+    n=$((n + 1)); sleep 30
+  done
+}
+
 is_in() { case " $2 " in *" $1 "*) return 0 ;; esac; return 1; }
 usage() { sed -n '2,/^set -u/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit 2; }
 
@@ -167,7 +203,7 @@ wait_quiet() {
 cmd_lock() {
   [ $# -ge 1 ] || usage
   local quiet=""
-  [ "$1" = --quiet ] && { quiet=1; shift; }
+  [ "$1" = --quiet ] && { quiet=1; shift; require_window; }
   [ "$1" = -- ] && shift
   local saved=${BENCH_NO_WAIT:-}
   if [ -n "$quiet" ]; then
@@ -176,6 +212,7 @@ cmd_lock() {
     BENCH_NO_WAIT=1 take_lock # the quiet wait comes after CMD's own build, in the nested run
   fi
   BENCH_NO_WAIT=$saved; [ -z "$saved" ] && unset BENCH_NO_WAIT
+  [ -n "$quiet" ] && : > "$LOCK/timing"
   export BENCH_LOCK_OWNER="$OWNER"
   "$@"
 }
@@ -382,7 +419,9 @@ cmd_run() {
   [ $# -ge 2 ] || usage
   local bin=$1 out=$2; shift 2
   parse_run_options "$@"
+  require_window
   take_lock
+  : > "$LOCK/timing"
   clean_env
   prepare_side "$bin" "$out"
   use_side "$bin" "$out"
@@ -405,7 +444,9 @@ cmd_ab() {
   [ $# -ge 3 ] || usage
   local base=$1 new=$2 out=$3; shift 3
   parse_run_options "$@"
+  require_window
   take_lock
+  : > "$LOCK/timing"
   clean_env
   mkdir -p "$out"
   prepare_side "$base" "$out/base"
@@ -448,5 +489,6 @@ case ${1:-} in
   compare) shift; [ $# -ge 2 ] || usage; snake "$UTIL" compare "$@" ;;
   ab) shift; cmd_ab "$@" ;;
   lock) shift; cmd_lock "$@" ;;
+  wait) cmd_wait ;;
   *) usage ;;
 esac
