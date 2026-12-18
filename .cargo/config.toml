@@ -10,3 +10,7 @@ THETA_CACHE = "off"
 # Tests must not measure the machine before their first solve nor read the user's tuning file
 # (crates/theta-preflop/src/tuning.rs); the tuning tests set THETA_TUNING_FILE themselves.
 THETA_TUNE = "off"
+# Tests must not size their solves by this machine's free memory (the default limit is half of what is available
+# now: on a loaded 18 GB Mac 60-380 MB on 2026-12-18, so Monte Carlo trees of 400 MB were refused and six tests failed
+# in the merge gate; CI runners have other amounts). Tests of the limit itself pass `memory_mb` or set the variable.
+THETA_MEMORY_MB = "4096"
