@@ -505,7 +505,11 @@ impl Packed {
         if self.is_fp8() {
             let src = if regrets.iter().any(|&x| x > 0.0) || strat.len() != regrets.len() { regrets } else { strat };
             if src.len() == self.entries() {
-                self.store_regrets(src, 0);
+                // Decoded codes (a save of a compact game) come back as the same codes; anything else is encoded.
+                match crate::fp8::recover(src) {
+                    Some((codes, scale)) => self.set_fp8_codes(&codes, scale),
+                    None => self.store_regrets(src, 0),
+                }
             }
             return;
         }

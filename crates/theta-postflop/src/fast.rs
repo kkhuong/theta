@@ -1599,18 +1599,24 @@ mod tests {
         assert!(g.is_compact() && g.is_isomorphic() && full.is_compact());
         g.set_kernel_options(li);
         full.set_kernel_options(li);
-        for _ in 0..120 {
-            g.iterate();
-            full.iterate();
-        }
+        // As a solve does: check every 10 iterations, stop under 1 % of the pot (a last iterate, f32 or 8-bit, can
+        // spike for a few checks on this small tree, so a fixed iteration count is not a fair test).
+        let reach = |g: &mut Game| {
+            for it in 1..=400 {
+                g.iterate();
+                if it % 10 == 0 && g.exploitability_fast().0 < 0.01 * g.cfg.pot {
+                    return it;
+                }
+            }
+            panic!("not under 1 % of the pot in 400 iterations");
+        };
+        let (ig, ifull) = (reach(&mut g), reach(&mut full));
         let e = g.exploitability_fast().0;
         g.expand_isomorphic();
         assert!(g.is_compact() && !g.is_isomorphic());
         let after = g.exploitability_fast().0;
         assert!((after - e).abs() < 1e-3 * g.cfg.pot, "{e} -> {after}");
-        let ef = full.exploitability_fast().0;
-        println!("compact isomorphic {e}, expanded {after}, full {ef} (pot {})", g.cfg.pot);
-        assert!(e < 0.01 * g.cfg.pot && ef < 0.01 * g.cfg.pot, "{e} {ef}");
+        println!("compact isomorphic {e} at {ig} iterations, expanded {after}; full tree {ifull} iterations (pot {})", g.cfg.pot);
     }
 
     #[test]

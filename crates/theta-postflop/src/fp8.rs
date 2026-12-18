@@ -63,9 +63,9 @@ fn seed_of(scale: f32, src: &[f32]) -> u64 {
 
 /// 32 uniform random bits for entry `i` of a row: a 32-bit multiply-xorshift hash of the row's seed and the index
 /// (32-bit multiplies, so the encoding loop vectorises).
-#[inline]
+#[inline(always)]
 fn bits(seed: u64, i: usize) -> u32 {
-    let mut z = (seed as u32) ^ (i as u32).wrapping_mul(0x9E37_79B9) ^ ((seed >> 32) as u32).rotate_left(i as u32 & 31);
+    let mut z = (seed as u32) ^ (i as u32).wrapping_mul(0x9E37_79B9);
     z = (z ^ (z >> 16)).wrapping_mul(0x85EB_CA6B);
     z = (z ^ (z >> 13)).wrapping_mul(0xC2B2_AE35);
     z ^ (z >> 16)
@@ -73,10 +73,10 @@ fn bits(seed: u64, i: usize) -> u32 {
 
 /// Encode one value `x` (in scale units, at least 0) with the random number `r`. Branch-free, so a row's loop
 /// vectorises.
-#[inline]
+#[inline(always)]
 pub fn encode_one(x: f32, r: u32) -> u8 {
     // NaN and negatives are 0.
-    let x = if x > 0.0 { x } else { 0.0 };
+    let x = x.max(0.0);
     // At or above the smallest code: stochastic truncation to 4 mantissa bits (a carry moves into the next binade: the
     // next code).
     let k = (x.to_bits() + (r & 0x7_FFFF)) >> 19;
@@ -160,11 +160,6 @@ pub fn decode(src: &[u8], scale: f32, dst: &mut [f32]) {
     }
 }
 
-thread_local! {
-    /// Per-thread scratch codes for [`encode_words`] (no allocation per row).
-    static CODES: std::cell::RefCell<Vec<u8>> = const { std::cell::RefCell::new(Vec::new()) };
-}
-
 /// Words a row of `entries` codes takes in [`encode_words`]' layout: two codes per 16-bit word.
 #[inline]
 pub fn words(entries: usize) -> usize {
@@ -176,14 +171,106 @@ pub fn words(entries: usize) -> usize {
 /// (`tree::Packed`) and a decision's body keeps its size. Returns the scale.
 pub fn encode_words(src: &[f32], n: usize, dst: &mut [i16]) -> f32 {
     debug_assert_eq!(dst.len(), words(src.len()));
-    CODES.with(|b| {
-        let mut b = b.borrow_mut();
-        b.clear();
-        b.resize(src.len(), 0);
-        let scale = encode(src, n, &mut b);
-        pack(&b, dst);
-        scale
-    })
+    let max = src.iter().fold(0.0f32, |m, &x| m.max(x));
+    if !(max > 0.0) || !max.is_finite() {
+        dst.fill(0);
+        return 0.0;
+    }
+    let scale = max / TOP;
+    let inv = 1.0 / scale;
+    let seed = seed_of(scale, src);
+    // Two codes per word, written directly (the same codes as `encode`: the same random bits per index).
+    let (pairs, tail) = src.split_at(src.len() & !1);
+    for (j, (d, x)) in dst.iter_mut().zip(pairs.chunks_exact(2)).enumerate() {
+        let lo = encode_one(x[0] * inv, bits(seed, 2 * j)) as u16;
+        let hi = encode_one(x[1] * inv, bits(seed, 2 * j + 1)) as u16;
+        *d = (lo | hi << 8) as i16;
+    }
+    if let (Some(&x), Some(d)) = (tail.first(), dst.last_mut()) {
+        *d = encode_one(x * inv, bits(seed, src.len() - 1)) as i16;
+    }
+    if n > 0 && src.len() % n == 0 {
+        guard_words(src, n, dst);
+    }
+    scale
+}
+
+/// `encode`'s per-hand guard on codes stored two per word.
+fn guard_words(src: &[f32], n: usize, dst: &mut [i16]) {
+    let acts = src.len() / n;
+    let code = |dst: &[i16], i: usize| (dst[i >> 1] as u16 >> (8 * (i & 1))) & 0xFF;
+    // Hands whose codes are all 0: an OR of the actions' rows, word by word when the rows start on a word (n even).
+    let mut stack = [0u16; 663];
+    let mut heap = Vec::new();
+    let hw = n.div_ceil(2);
+    let any: &mut [u16] = if hw <= stack.len() {
+        &mut stack[..hw]
+    } else {
+        heap.resize(hw, 0u16);
+        &mut heap
+    };
+    if n % 2 == 0 {
+        for row in dst.chunks_exact(n / 2) {
+            for (a, &w) in any.iter_mut().zip(row) {
+                *a |= w as u16;
+            }
+        }
+    } else {
+        for k in 0..acts {
+            for h in 0..n {
+                any[h >> 1] |= code(dst, k * n + h) << (8 * (h & 1));
+            }
+        }
+    }
+    for h in 0..n {
+        if (any[h >> 1] >> (8 * (h & 1))) & 0xFF != 0 {
+            continue;
+        }
+        let (mut best, mut arg) = (0.0f32, usize::MAX);
+        for k in 0..acts {
+            if src[k * n + h] > best {
+                best = src[k * n + h];
+                arg = k;
+            }
+        }
+        if arg != usize::MAX {
+            let i = arg * n + h;
+            dst[i >> 1] = (dst[i >> 1] as u16 | 1 << (8 * (i & 1))) as i16;
+        }
+    }
+}
+
+/// The codes and scale of a row of decoded values (`decode` of some codes with some scale), found exactly: the scale
+/// candidates around `max / TOP` are tried and one is taken only if every value is exactly its code's value times it.
+/// `None` when the values are not such a row. A `.theta` save holds a compact game's regrets decoded (f32), and
+/// installing them must give back the same codes, not a stochastic re-encoding.
+pub fn recover(values: &[f32]) -> Option<(Vec<u8>, f32)> {
+    let max = values.iter().fold(0.0f32, |m, &x| m.max(x));
+    if max == 0.0 {
+        return values.iter().all(|&x| x == 0.0).then(|| (vec![0u8; values.len()], 0.0));
+    }
+    if !(max > 0.0) || !max.is_finite() {
+        return None;
+    }
+    let s0 = max / TOP;
+    for d in [0i32, -1, 1, -2, 2, -3, 3] {
+        let s = f32::from_bits((s0.to_bits() as i32 + d) as u32);
+        if TABLE[255] * s != max {
+            continue;
+        }
+        let mut codes = Vec::with_capacity(values.len());
+        let ok = values.iter().all(|&v| {
+            // The nearest code (exact when `v` is one); 0 only for 0.
+            let c = if v == 0.0 { 0 } else { TABLE.partition_point(|&t| t * s < v).min(255) };
+            let c = if c > 1 && (TABLE[c] * s - v).abs() > (v - TABLE[c - 1] * s).abs() { c - 1 } else { c };
+            codes.push(c as u8);
+            TABLE[c] * s == v
+        });
+        if ok {
+            return Some((codes, s));
+        }
+    }
+    None
 }
 
 /// Decode a row of `entries` codes stored by [`encode_words`] with `scale` into `dst` (`entries` long).
@@ -223,6 +310,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn decoded_rows_are_recovered_exactly() {
+        for len in [1usize, 5, 300] {
+            let src: Vec<f32> = (0..len).map(|i| ((i * 131 % 97) as f32 * 0.37).powf(2.3) * if i % 4 == 0 { 0.0 } else { 1.0 }).collect();
+            let mut codes = vec![0u8; len];
+            let scale = encode(&src, 1, &mut codes);
+            let mut back = vec![0f32; len];
+            decode(&codes, scale, &mut back);
+            let (c, s) = recover(&back).expect("a decoded row");
+            assert_eq!((c, s), (codes, scale));
+        }
+        assert_eq!(recover(&[0.0, 0.0]), Some((vec![0, 0], 0.0)));
+    }
+
+    #[test]
     fn words_hold_the_same_codes() {
         for len in [0usize, 1, 2, 7, 64, 1001] {
             let src: Vec<f32> = (0..len).map(|i| ((i * 7919 % 113) as f32).powf(1.7)).collect();
@@ -230,6 +331,16 @@ mod tests {
             let scale = encode(&src, 1, &mut codes);
             let mut w = vec![0i16; words(len)];
             assert_eq!(encode_words(&src, 1, &mut w), scale);
+            // Rows of several actions with hands far below the row's largest regret (the guard fires), even and odd n.
+            for n in [1usize, 2, 7, 10] {
+                let m = (len / n) * n;
+                let rows: Vec<f32> = (0..m).map(|i| if i % 3 == 0 { 1e6 } else { (i % 11) as f32 * 1e-4 }).collect();
+                let mut c = vec![0u8; m];
+                let sc = encode(&rows, n, &mut c);
+                let mut ww = vec![0i16; words(m)];
+                assert_eq!(encode_words(&rows, n, &mut ww), sc);
+                assert_eq!(unpack(&ww, m), c, "len {m} n {n}");
+            }
             assert_eq!(unpack(&w, len), codes);
             let (mut a, mut b) = (vec![0f32; len], vec![0f32; len]);
             decode(&codes, scale, &mut a);
