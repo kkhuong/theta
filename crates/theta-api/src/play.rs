@@ -35,7 +35,7 @@ pub fn new_schema() -> Value {
         "ante_bb": {"type": "number", "default": 0, "description": "custom: ante per poster in big blinds (0 to 1)."},
         "ante_type": {"type": "string", "enum": ["none", "regular", "bb", "bb_blind_first", "bb_ante_first"], "default": "none", "description": "custom: regular: both post; bb: the big blind posts one ante (BB ante) after the blind (also bb_blind_first); bb_ante_first: the BB ante before the blind. The order matters only when the big blind is short of blind + ante."},
         "ante_mode": {"type": "string", "enum": ["from_stack", "on_top"], "default": "from_stack", "description": "custom: from_stack: the ante comes out of stack_bb; on_top: it is added to it."},
-        "time_ms": {"type": "integer", "default": 3000, "description": "theta's thinking budget per decision (100 to 10000 ms)."},
+        "time_ms": {"type": "integer", "default": 10000, "description": "theta's thinking budget per decision (100 to 10000 ms)."},
         "iterations": {"type": "integer", "description": "Fixed solver iterations per postflop solve instead of time: reproducible play."},
         "first_button": {"type": "string", "enum": ["human", "theta"], "default": "human"},
         "duplicate": {"type": "boolean", "default": false, "description": "Deal each deck twice with the cards swapped (lower variance)."},

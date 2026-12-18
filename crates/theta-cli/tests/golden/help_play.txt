@@ -21,7 +21,7 @@ Options:
       --ante-mode <ANTE_MODE>
           Custom ante: from_stack or on_top [default: from_stack]
       --time-ms <TIME_MS>
-          theta's thinking time per decision, ms [default: 3000]
+          theta's thinking time per decision, ms [default: 10000]
       --seed <SEED>
           
       --resume <RESUME>
