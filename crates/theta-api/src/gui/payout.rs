@@ -44,8 +44,8 @@ pub fn run(a: PayoutLadderArgs) -> Result<Output, String> {
     let (payouts, source, share) = match &a.text {
         Some(text) if !text.trim().is_empty() => (ladder::parse_lobby(text, a.prize_pool)?, "pasted", None),
         _ => {
-            let entries = a.entries.ok_or("give the payout table as text, or entries and prize_pool for a standard ladder")?;
-            let pool = a.prize_pool.ok_or("a standard ladder needs prize_pool")?;
+            let entries = a.entries.ok_or("missing field `text` (the payout table), or `entries` and `prize_pool` for a standard ladder")?;
+            let pool = a.prize_pool.ok_or("missing field `prize_pool`: a standard ladder needs it")?;
             let share = a.paid_share.unwrap_or(if a.wsop { ladder::WSOP_PAID_SHARE } else { ladder::DEFAULT_PAID_SHARE });
             (ladder::standard(entries as usize, pool, share)?, "standard", Some(share))
         }
