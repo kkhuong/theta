@@ -409,7 +409,7 @@ not depend on the machine.
       files): the docs gates, theta-website's own tests, and the app smoke with every smoke page
       (`APP_SMOKE_PAGES=all`).
     - **full**: anything else (Rust, Cargo files, `.config/`, the gate scripts, fixtures and goldens, `safety/`,
-      `version.txt`): check-arch, one fast-test build of every program (later steps run those binaries, no
+      `version.txt`; paths outside theta/, other projects' commits on main, do not count): check-arch, one fast-test build of every program (later steps run those binaries, no
       `cargo run -p` that rebuilds shared crates with another feature set), check-docs, the nextest suite with the
       doctests running beside it, the stale-path check, theta-check (river_polar, river_srp, turn_srp), the app
       smoke, and the unsafe gate's heavy checks when a module with unsafe sites changed.
