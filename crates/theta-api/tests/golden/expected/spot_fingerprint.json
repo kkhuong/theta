@@ -1,0 +1,70 @@
+{
+  "case": "spot_fingerprint",
+  "about": "spot_fingerprint: the same spot whatever the solving settings (accuracy, mode, iterations, threads, spaces in a range), another spot after an edit (board, ante, push/fold -> full tree), stale against a result's fingerprint",
+  "steps": [
+    {
+      "op": "spot_fingerprint",
+      "json": {
+        "fingerprint": "525f1fb5c90b2c62",
+        "stale": null
+      },
+      "text": [
+        "525f1fb5c90b2c62"
+      ]
+    },
+    {
+      "op": "spot_fingerprint",
+      "json": {
+        "fingerprint": "525f1fb5c90b2c62",
+        "stale": false
+      },
+      "text": [
+        "525f1fb5c90b2c62: the result matches the spot"
+      ]
+    },
+    {
+      "op": "spot_fingerprint",
+      "json": {
+        "fingerprint": "f2c45396c3a4578a",
+        "stale": null
+      },
+      "text": [
+        "f2c45396c3a4578a"
+      ]
+    },
+    {
+      "op": "spot_fingerprint",
+      "json": {
+        "fingerprint": "0e6bb2dbe590d33f",
+        "stale": null
+      },
+      "text": [
+        "0e6bb2dbe590d33f"
+      ]
+    },
+    {
+      "op": "spot_fingerprint",
+      "json": {
+        "fingerprint": "0ef6fa701444e5ca",
+        "stale": true
+      },
+      "text": [
+        "0ef6fa701444e5ca: stale, the spot is not the one the result was solved for (0e6bb2dbe590d33f)"
+      ]
+    },
+    {
+      "op": "spot_fingerprint",
+      "json": {
+        "fingerprint": "1004b8410b52ea80",
+        "stale": true
+      },
+      "text": [
+        "1004b8410b52ea80: stale, the spot is not the one the result was solved for (0e6bb2dbe590d33f)"
+      ]
+    },
+    {
+      "op": "spot_fingerprint",
+      "error": "unknown operation \"nope\""
+    }
+  ]
+}

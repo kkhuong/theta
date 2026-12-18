@@ -30,6 +30,7 @@ import { nodeMenuItems, nodeKey, COMMANDS } from './nodecmds.js';
 import { createTree } from './pftree.js';
 import { boardPicker, loadBoard, combosMap, comboTable } from './boardview.js';
 import { settings } from './settings.js';
+import { staleWatch } from './stale.js';
 
 const secs = (s) => (!Number.isFinite(s) ? '–' : s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`);
 const actionKind = (x) => (x.series === 'allin' ? 'allin' : x.series.startsWith('bet') ? 'raise' : x.series);
@@ -67,12 +68,26 @@ export function preflopPage() {
         memEl.textContent = `Memory: needs about ${gb(m.ram.needed_bytes)} of RAM${m.ram.total_bytes ? ` (of ${gb(m.ram.total_bytes)}${m.ram.available_bytes ? `, ${gb(m.ram.available_bytes)} free` : ''})` : ''}${m.ram.fits ? '' : ': does NOT fit'} · GPU memory: none (solves on the CPU)`;
         memEl.title = `${m.why_cpu}. GPU: ${m.gpu.name || 'none'}${m.gpu.unified_memory ? ' (unified memory: shares the RAM)' : ''}.`;
       } catch (e) { if (seq === memSeq) { memEl.textContent = ''; memEl.title = ''; } }
+      if (seq === memSeq) stale.form(await formSpotArgs());
     }, 400);
+  }
+  // The result on screen against the form (stale.js): marked when the spot was edited after the solve (2026-12-17
+  // audit: the Cash form beside the Final table's grid). Logic only (the page root's data-stale and this line).
+  const staleEl = h('p', { class: 'small err', role: 'status', hidden: true }, 'The spot in the form has changed since this solve: the ranges shown are for the old spot. Solve again to match the form.');
+  const stale = staleWatch('nash', (v) => { staleEl.hidden = !v; if (el) el.dataset.stale = v ? 'true' : 'false'; });
+  /** A spot's nash arguments as solved: its args (models included) and its engine. */
+  const spotKey = (sp) => (sp && !sp.open ? { ...sp.args, engine: sp.engine } : null);
+  async function formSpotArgs() {
+    try {
+      const sp = await form.spot();
+      const models = modelsArg(seatModels);
+      return spotKey({ ...sp, args: models ? { ...sp.args, models } : sp.args });
+    } catch { return null; }
   }
   // Exact after a Fast answer: the same spot solved again in Default mode (settings.js studyMode).
   const exactBtn = button('Exact', () => { const run = solver.current; if (run) solver.solve({ ...run.spot, mode: 'default' }); }, { kind: 'sm', title: 'Solve this hand again in Default mode (the full iterations or samples)' });
   exactBtn.hidden = true;
-  const solveBar = h('div', { class: 'solve-bar' }, formErr, memEl, pb.el, planEl, convEl, h('div', { class: 'row' }, solveBtn, stopBtn, optsBtn, exactBtn));
+  const solveBar = h('div', { class: 'solve-bar' }, formErr, memEl, pb.el, planEl, convEl, h('div', { class: 'row' }, solveBtn, stopBtn, optsBtn, exactBtn), staleEl);
   const spotPane = h('aside', { class: 'pane pane-l', 'aria-label': 'Spot' },
     h('div', { class: 'pane-head' }, h('h2', null, 'Spot'), h('span', { class: 'row', style: { gap: '2px' } },
       h('button', { type: 'button', class: 'btn ghost sm', title: 'Open a saved hand: theta (.theta), HRC (.hrcz, .hrcv) or a hand config (.json); a postflop tree opens on the Postflop page (⌘/Ctrl+O)', onclick: () => openSaved() }, 'Open…'),
@@ -81,7 +96,7 @@ export function preflopPage() {
     h('div', { class: 'pane-sub' }, form.kindSeg), form.el, solveBar);
 
   // Player models on seats (models.js; nash models): appended to either form.
-  const drawForm = () => form.draw(() => seatModelsSection(seatModels, form.labels(), () => store.set('preflop.models', seatModels)));
+  const drawForm = () => form.draw(() => seatModelsSection(seatModels, form.labels(), () => { store.set('preflop.models', seatModels); memCheck(); }));
   const seatModels = { seats: {}, hero: null, trust: null, ...store.get('preflop.models', {}) };
   let trustPoints = [];
 
@@ -104,6 +119,7 @@ export function preflopPage() {
       path = null;
       resetHand();
       solver.solve(spot);
+      stale.solved(spotKey(spot), await formSpotArgs());
     } catch (e) {
       formErr.textContent = e.message;
       formErr.hidden = false;
@@ -1063,7 +1079,7 @@ export function preflopPage() {
     resetHand();
     await openFile(p, {
       openSpot: (k, f) => form.openSpot(k, f),
-      startSolve: (spot) => { spot.summary = spot.summary || `${spot.seats?.length || ''} players, opened from ${p.split(/[\\/]/).pop()}`; store.set('preflop.lastSpot', { name: spot.name, summary: spot.summary }); solver.solve(spot); },
+      startSolve: (spot) => { spot.summary = spot.summary || `${spot.seats?.length || ''} players, opened from ${p.split(/[\\/]/).pop()}`; store.set('preflop.lastSpot', { name: spot.name, summary: spot.summary }); solver.solve(spot); stale.clear(); },
       entry: null,
     });
     recent.add({ path: p, kind: 'preflop', format: p.split('.').pop() });
@@ -1075,8 +1091,8 @@ export function preflopPage() {
   (async () => {
     const asked = pendingOpen('preflop');
     if (asked) { await openHand(asked).catch((e) => toast(e.message, 'error')); return; }
-    if (solver.current) { show(null); return; }
-    if (await solver.restore().catch(() => false)) return;
+    if (solver.current) { show(null); stale.solved(spotKey(solver.current.spot), await formSpotArgs()); return; }
+    if (await solver.restore().catch(() => false)) { stale.solved(spotKey(solver.current?.spot), await formSpotArgs()); return; }
     emptyState();
   })();
 

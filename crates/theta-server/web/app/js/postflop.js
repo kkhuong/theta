@@ -16,6 +16,7 @@
 // (fast_pack): run one overnight, or open one of its spots (instant once the pack is solved).
 
 import { run, fs, joinPath } from './api.js';
+import { staleWatch } from './stale.js';
 import { decorate } from './actions.js';
 import { createRangeViewer, cardsText, parseRangeFull, importRange } from './rangeviewer.js';
 import { CLASS_NAMES, CLASS_INDEX, cellClass, combosIn, classMeans, comboRangeText, expandClasses, canonCombo, comboIndex, RANKS } from './range.js';
@@ -83,13 +84,18 @@ export function postflopPage() {
   stopBtn.hidden = true;
   // The accuracy the last solve reached, and Exact after a Fast answer.
   const accEl = h('div', { class: 'acc-line small', role: 'status', hidden: true });
+  // The result on screen against the form (stale.js): marked when the spot was edited after the solve. Logic only
+  // (the page root's data-stale and this line); the redesign styles it.
+  const staleEl = h('p', { class: 'small err', role: 'status', hidden: true }, 'The spot in the form has changed since this solve: the strategy shown is for the old spot. Solve again to match the form.');
+  const stale = staleWatch('postflop_solve', (v) => { staleEl.hidden = !v; if (el) el.dataset.stale = v ? 'true' : 'false'; });
+  const formNow = () => { try { return argsOf(); } catch { return null; } };
   const spotPane = h('aside', { class: 'pane pane-l', 'aria-label': 'Spot' },
     h('div', { class: 'pane-head' }, h('h2', null, 'Spot'), h('span', { class: 'row', style: { gap: '2px' } },
       h('button', { type: 'button', class: 'btn ghost sm', title: 'Spots solved ahead of time (overnight) so a tournament break answers them at once', onclick: () => openPacks() }, 'Packs…'),
       h('button', { type: 'button', class: 'btn ghost sm', title: 'Solve this spot on many flops with a small tree: c-bet frequency and size by flop texture', onclick: () => flopReport() }, 'Flop report…'),
       h('button', { type: 'button', class: 'btn ghost sm', title: 'Open a saved file: theta (.theta), Pio (.cfr); a preflop hand (.hrcz, .hrcv) opens on the Preflop page', onclick: () => openSaved() }, 'Open…'))),
     formBody,
-    h('div', { class: 'solve-bar' }, formErr, h('div', { class: 'row', style: { alignItems: 'center', justifyContent: 'space-between' } }, memEl, estBtn), estEl, pb.el, h('div', { class: 'row' }, solveBtn, stopBtn), accEl));
+    h('div', { class: 'solve-bar' }, formErr, h('div', { class: 'row', style: { alignItems: 'center', justifyContent: 'space-between' } }, memEl, estBtn), estEl, pb.el, h('div', { class: 'row' }, solveBtn, stopBtn), accEl, staleEl));
 
   function boardPicker() {
     const shown = h('div', { class: 'board-row' });
@@ -255,6 +261,7 @@ export function postflopPage() {
     memTimer = setTimeout(async () => {
       try {
         const args = argsOf();
+        stale.form(args);
         memInfo = await treeMemory(args);
         memEl.className = `small ${memInfo.mb > memInfo.availableMb * 0.7 ? 'err' : 'muted'}`;
         memEl.textContent = `Tree ≈ ${fmtMb(memInfo.mb)}${memInfo.availableMb ? ` · ${fmtMb(memInfo.availableMb)} free on this machine` : ''}`;
@@ -337,6 +344,8 @@ export function postflopPage() {
       handle = r.handle;
       solveInfo = r;
       store.set('postflop.handle', handle);
+      store.set('postflop.solvedArgs', args);
+      stale.solved(args, formNow());
       locks.refresh();
       showAccuracy(r, args);
       toast(r.run?.cancelled ? 'Stopped: showing the strategy so far' : r.accuracy?.text ? `Solved: ${r.accuracy.text}` : `Solved: ${fmt.num(r.exploitability_pct, 2)}% of the pot exploitable`);
@@ -599,7 +608,7 @@ export function postflopPage() {
     rv.setTitle(`${node.player} strategy${study.filter ? ` · ${study.filter.label}` : ''}`);
     // Under a study filter the legend gives the filtered combos' frequencies, not the node's.
     rv.set({ actions: study.filter ? deco.map((a) => ({ ...a, frequency: undefined, ev: undefined })) : deco, cells, combos, unit: node.ev_units === 'payout' ? '$' : 'bb', ...eqrExtras() });
-    const viewSeg = segmented([['solved', 'Solved', 'The solved strategy'], ['best', 'Best response', 'Each hand\'s best reply to the other player as he plays now, locks included, without solving again (B)'], ['why', 'Why', 'Why hands bet: the gain over the check split into value, bluff, denial and draw (W)']], view, (v) => setView(v), { label: 'Grid view', small: true });
+    const viewSeg = segmented([['solved', 'Solved', 'The solved strategy'], ['best', 'Best response', 'Each hand\'s best reply to the other player as he plays now, locks included, without solving again (B)'], ['why', 'Insights', 'Insights: why hands bet, the gain over the check split into value, bluff, denial and draw (W)']], view, (v) => setView(v), { label: 'Grid view', small: true });
     actsEl.append(viewSeg, button('Quiz', () => quiz(), { kind: 'ghost', title: 'Trainer: a hand from this range, you choose, the solver grades (Q)', keys: 'Q' }));
     if (String(node.board || '').replace(/[\s,]/g, '').length === 8) actsEl.append(button('Turn cards…', () => openTurnCards({ handle, path, onPick: (p) => go(p) }), { kind: 'ghost', title: 'This turn decision by what the turn card did to the flop: overcard, pairs, flush card, straight card, blank' }));
     const alt = altView(deco);
@@ -1027,6 +1036,8 @@ export function postflopPage() {
       handle = r.handle;
       solveInfo = r;
       store.set('postflop.handle', handle);
+      store.set('postflop.solvedArgs', null);
+      stale.clear();
       solveTick++;
       locks.reset();
       locks.refresh();
@@ -1118,6 +1129,7 @@ export function postflopPage() {
   if (asked) openTree(asked);
   else if (saved) {
     handle = saved;
+    stale.solved(store.get('postflop.solvedArgs', null), formNow());
     run('postflop_node', { handle, line: 'r:0' }).then((n) => { solveInfo = { ...n.results, board: n.board }; locks.refresh(); return go('r:0'); }).catch(() => { handle = null; emptyState(); });
   } else emptyState();
 

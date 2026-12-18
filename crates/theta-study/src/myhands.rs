@@ -318,20 +318,23 @@ pub fn run(args: &Value) -> Result<Output, String> {
         // Postflop, heads-up.
         if post_ok[k] {
             match postflop_review(&a, h, hero, &pf, &mut stats, &mut solve_stats) {
-                Ok(list) => hand_decisions.extend(list.into_iter().map(|mut d| {
-                    d["hand"] = json!(id);
-                    d["date"] = json!(date);
-                    d["cards"] = json!(cards);
-                    d["class"] = json!(class);
-                    d
-                })),
+                Ok((list, said)) => {
+                    hand_decisions.extend(list.into_iter().map(|mut d| {
+                        d["hand"] = json!(id);
+                        d["date"] = json!(date);
+                        d["cards"] = json!(cards);
+                        d["class"] = json!(class);
+                        d
+                    }));
+                    notes.extend(said.into_iter().map(|n| format!("{id}: {n}")));
+                }
                 Err(e) => notes.push(format!("{id}: postflop not graded: {e}")),
             }
         }
         let loss: f64 = hand_decisions.iter().filter_map(|d| d["loss_bb"].as_f64()).sum();
         let positions: Vec<&str> = (0..n).map(|i| position_name(i, n)).collect();
         replays.push(json!({"hand": id, "date": date, "cards": cards, "class": class, "position": position_name(hero, n),
-                            "players": h["players"], "positions": positions, "hero": hero, "actions": h["actions"], "board": h["board"],
+                            "players": h["players"], "positions": positions, "hero": hero, "actions": replay_actions(h), "board": h["board"],
                             "big_blind": bb, "small_blind": h["small_blind"], "ante": h["ante"], "loss_bb": r3(loss),
                             "decisions": hand_decisions.len(), "end": ending(h)}));
         decisions.extend(hand_decisions);
@@ -445,7 +448,7 @@ fn postflop_review(
     pf: &Preflop,
     stats: &mut BTreeMap<&'static str, (f64, f64)>,
     solve_stats: &mut BTreeMap<&'static str, (f64, f64)>,
-) -> Result<Vec<Value>, String> {
+) -> Result<(Vec<Value>, Vec<String>), String> {
     let (oop, ip) = heads_up_flop(h).ok_or("not a heads-up flop")?;
     let bb = h["big_blind"].as_f64().unwrap_or(1.0);
     let ante = h["ante"].as_f64().unwrap_or(0.0);
@@ -492,10 +495,15 @@ fn postflop_review(
     }
     // A deep spot with wide ranges can be over the memory limit: then a smaller tree (one flop size,
     // check or all-in on the turn and river), noted in the decisions.
+    let mut said: Vec<String> = Vec::new();
+    let mut tree_note: Option<&str> = None;
     let solved = match crate::host::call("postflop_solve", &spot) {
         Err(e) if e.contains("memory limit") => {
             spot["bets"] = json!({"flop": {"bet": "50", "raise": ""}, "turn": {"bet": "a", "raise": ""}, "river": {"bet": "a", "raise": ""}});
             spot["cap"] = json!(1);
+            // Said with every decision of the hand and in the notes: its bets were graded in this smaller tree.
+            tree_note = Some(SMALL_TREE);
+            said.push(SMALL_TREE.to_string());
             crate::host::call("postflop_solve", &spot)?
         }
         other => other?,
@@ -539,26 +547,26 @@ fn postflop_review(
             let actions = node["actions"].as_array().cloned().unwrap_or_default();
             let kind = act["action"].as_str().unwrap_or("");
             let amount = act["amount"].as_f64().unwrap_or(0.0);
-            let pick = match kind {
-                "fold" => actions.iter().position(|x| x["action"] == "fold"),
-                "check" => actions.iter().position(|x| x["action"] == "check"),
-                "call" => actions.iter().position(|x| x["action"] == "call"),
-                _ => {
-                    // A bet or raise: the nearest size by the chips it adds now.
-                    let added = if kind == "raise" { amount - street_inv.get(&p).copied().unwrap_or(0.0) } else { amount };
-                    (0..actions.len()).filter(|&i| actions[i]["to"].is_number()).min_by(|&x, &y| {
-                        let d = |i: usize| (actions[i]["amount"].as_f64().unwrap_or(0.0) - added).abs();
-                        d(x).total_cmp(&d(y))
-                    })
-                }
-            };
             let added_now = match kind {
                 "raise" => amount - street_inv.get(&p).copied().unwrap_or(0.0),
                 "bet" | "call" => amount,
                 _ => 0.0,
             };
+            // The hand's own action, in bb, and the tree action it is graded as.
+            let aggressive_before = street_inv.values().any(|&x| x > 0.0);
+            let played = played_text(kind, aggressive_before, added_now, act["all_in"].as_bool().unwrap_or(false), bb);
+            let pick = pick_action(kind, added_now, act["all_in"].as_bool().unwrap_or(false), &actions);
             *street_inv.entry(p).or_default() += added_now;
-            let Some(i) = pick else { return Err(format!("{kind} is not in the tree at {path}")) };
+            let Some(i) = pick else {
+                let sizes: Vec<String> = actions.iter().map(|x| label_bb(x, bb)).collect();
+                return Err(format!(
+                    "graded up to the {}: {} ({}) is not in the solved tree, which has {}",
+                    STREETS[(street - 1).min(2)],
+                    if p == hero { "your ".to_string() + &played.to_lowercase() } else { format!("the {} {}", if p == oop { "OOP" } else { "IP" }, played.to_lowercase()) },
+                    fmt_chips(added_now),
+                    sizes.join(", ")
+                ));
+            };
             if p == hero {
                 // The hero's combo: its EV per action and theta's frequencies.
                 let hand = node["hands"].as_array().into_iter().flatten().find(|x| {
@@ -597,18 +605,36 @@ fn postflop_review(
                             s.0 += fold_j.map_or(0.0, |j| freqs.get(j).copied().unwrap_or(0.0));
                             s.1 += 1.0;
                         }
-                        let label = |j: usize| actions[j]["label"].as_str().unwrap_or("").to_string();
+                        // Labels in bb as the replay's stacks (2026-12-17 audit: "Bet 625 (50%)" beside stacks in bb);
+                        // the solve's own chip labels stay beside them (`*_chips`, for a hover).
+                        let label = |j: usize| label_bb(&actions[j], bb);
+                        let chips = |j: usize| actions[j]["label"].as_str().unwrap_or("").to_string();
                         let mut d = json!({
                             "street": STREETS[(street - 1).min(2)], "spot": spot_name, "position": hero_pos,
                             "line": line_words.join(" "), "action": label(i), "best": label(g.best),
+                            "action_chips": chips(i), "best_chips": chips(g.best), "played": played,
                             "verdict": g.verdict, "frequency": r3(freqs.get(i).copied().unwrap_or(0.0)),
                             "ev_loss_bb": r3(g.ev_loss / rate / bb), "loss_bb": r3(g.counted_loss / rate / bb), "units": "bb",
-                            "mix": actions.iter().enumerate().map(|(j, x)| json!({"label": x["label"], "frequency": r3(freqs.get(j).copied().unwrap_or(0.0)), "ev": if icm { r6(evs[j]) } else { r3(evs[j]) }})).collect::<Vec<_>>(),
+                            "mix": actions.iter().enumerate().map(|(j, x)| json!({"label": label(j), "label_chips": x["label"], "frequency": r3(freqs.get(j).copied().unwrap_or(0.0)), "ev": if icm { r6(evs[j]) } else { r3(evs[j]) }, "ev_bb": r3(evs[j] / rate / bb)})).collect::<Vec<_>>(),
                             "open": {"spot": spot, "line": path, "sizes": sizes},
                         });
+                        // A size the tree does not have is graded as its nearest one: say so.
+                        let tree_amount = actions[i]["amount"].as_f64().unwrap_or(0.0);
+                        if actions[i]["to"].is_number() && (tree_amount - added_now).abs() > 0.1 * added_now.max(1e-9) {
+                            d["mapped"] = json!(format!("graded as {}, the nearest size in the solved tree", label(i)));
+                        }
+                        if let Some(t) = tree_note {
+                            d["tree_note"] = json!(t);
+                        }
                         if a.why != Some(false) && kind != "fold" {
                             let target = actions[i]["to"].is_number().then(|| actions[i]["token"].clone());
-                            if let Some(w) = why_for(&handle, &path, target, &hero_cards, rate * bb) {
+                            if let Some(mut w) = why_for(&handle, &path, target, &hero_cards, rate * bb) {
+                                // Its two actions in bb too (the solve's labels are chips).
+                                for k in ["target", "base"] {
+                                    if let Some(j) = actions.iter().position(|x| x["label"] == w[k]) {
+                                        w[k] = json!(label(j));
+                                    }
+                                }
                                 d["why"] = w;
                             }
                         }
@@ -626,7 +652,7 @@ fn postflop_review(
                 facing_cbet = true;
             }
             let tok = actions[i]["token"].as_str().unwrap_or("").to_string();
-            line_words.push(if p == oop { format!("OOP {}", short(&actions[i])) } else { format!("IP {}", short(&actions[i])) });
+            line_words.push(if p == oop { format!("OOP {}", short(&actions[i], bb)) } else { format!("IP {}", short(&actions[i], bb)) });
             path = format!("{path}:{tok}");
         }
         Ok(())
@@ -636,8 +662,9 @@ fn postflop_review(
         if out.is_empty() {
             return Err(e);
         }
+        said.push(e);
     }
-    Ok(out)
+    Ok((out, said))
 }
 
 /// Whether the player is at his first flop decision (OOP first; IP after OOP's check).
@@ -649,11 +676,138 @@ fn first_flop_action_for(line: &[String], oop: bool) -> bool {
     }
 }
 
-fn short(a: &Value) -> String {
+fn short(a: &Value, bb: f64) -> String {
     match a["action"].as_str().unwrap_or("") {
-        "bet" | "raise" => format!("{} {}", a["action"].as_str().unwrap_or(""), a["amount"].as_f64().map(|x| format!("{x:.1}")).unwrap_or_default()),
+        "bet" | "raise" => format!("{} {} bb", a["action"].as_str().unwrap_or(""), fmt_bb(a["amount"].as_f64().unwrap_or(0.0) / bb)),
         x => x.to_string(),
     }
+}
+
+/// What the smaller tree is, said with each decision it graded.
+const SMALL_TREE: &str = "the full tree was over the memory limit: solved with one flop bet size (50%) and only check or all-in on the turn and river, so bets there are graded against those";
+
+/// Big blinds as the app writes them: two decimals under 10 bb, one from 10 bb, trailing zeros dropped ("7.5", "3.13",
+/// "34.3", "2").
+fn fmt_bb(x: f64) -> String {
+    // Halves away from zero, as the app's numbers (3.125 -> 3.13).
+    let s = if x.abs() < 10.0 { format!("{:.2}", (x * 100.0).round() / 100.0) } else { format!("{:.1}", (x * 10.0).round() / 10.0) };
+    if s.contains('.') {
+        s.trim_end_matches('0').trim_end_matches('.').to_string()
+    } else {
+        s
+    }
+}
+
+/// Chips as the hand history writes them ("1500", "62.5").
+fn fmt_chips(x: f64) -> String {
+    let s = format!("{x:.2}");
+    s.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
+/// A tree action (postflop_node's `actions`, in the solve's chips) in big blinds: "Fold", "Check", "Call 3.13 bb",
+/// "Bet 3.13 bb (50%)", "Raise 9.38 bb (60%)", "All-in 34.3 bb" (the amount is what the action puts in now, as the
+/// tree's own labels).
+fn label_bb(a: &Value, bb: f64) -> String {
+    let amount = fmt_bb(a["amount"].as_f64().unwrap_or(0.0) / bb);
+    match a["action"].as_str().unwrap_or("") {
+        "fold" => "Fold".into(),
+        "check" => "Check".into(),
+        "call" => format!("Call {amount} bb"),
+        _ if a["allin"] == json!(true) => format!("All-in {amount} bb"),
+        "bet" => format!("Bet {amount} bb ({:.0}%)", a["pct_pot"].as_f64().unwrap_or(0.0)),
+        "raise" => format!("Raise {amount} bb ({:.0}%)", a["pct_pot"].as_f64().unwrap_or(0.0)),
+        _ => a["label"].as_str().unwrap_or("").to_string(),
+    }
+}
+
+/// The hand's own postflop action in bb, as the tree's labels count it (what it puts in now): "Bet 7.5 bb", "Raise
+/// 6 bb", "Call 2 bb", "All-in 34.3 bb", "Check", "Fold". A hand history's "raise" is a bet when nobody has bet on
+/// the street yet.
+fn played_text(kind: &str, bet_before: bool, added: f64, all_in: bool, bb: f64) -> String {
+    let amount = fmt_bb(added / bb);
+    match kind {
+        "fold" => "Fold".into(),
+        "check" => "Check".into(),
+        "call" => format!("Call {amount} bb"),
+        _ if all_in => format!("All-in {amount} bb"),
+        _ if bet_before => format!("Raise {amount} bb"),
+        _ => format!("Bet {amount} bb"),
+    }
+}
+
+/// The tree action a hand-history action is graded as (the solve has its own sizes). Fold, check and call map to
+/// themselves. A bet or raise maps to the tree's nearest size by the chips it puts in now, except that a bet that is
+/// not all-in is read as the tree's all-in only when it puts in at least half of it (2026-12-17 audit: a 7.5 bb river
+/// bet, 34 bb behind, was graded as "All-in 6850" in the smaller tree, whose river has check and all-in only); with
+/// no other size the line has left the tree (None). An all-in maps to the tree's all-in.
+fn pick_action(kind: &str, added: f64, all_in: bool, actions: &[Value]) -> Option<usize> {
+    match kind {
+        "fold" | "check" | "call" => return actions.iter().position(|x| x["action"] == kind),
+        _ => {}
+    }
+    let sized: Vec<usize> = (0..actions.len()).filter(|&i| actions[i]["to"].is_number()).collect();
+    let is_allin = |i: usize| actions[i]["allin"] == json!(true);
+    let nearest = |list: &mut dyn Iterator<Item = usize>| {
+        list.min_by(|&x, &y| {
+            let d = |i: usize| (actions[i]["amount"].as_f64().unwrap_or(0.0) - added).abs();
+            d(x).total_cmp(&d(y))
+        })
+    };
+    let jam = sized.iter().copied().find(|&i| is_allin(i));
+    if all_in {
+        return jam.or_else(|| nearest(&mut sized.iter().copied()));
+    }
+    match jam {
+        Some(j) if added < 0.5 * actions[j]["amount"].as_f64().unwrap_or(0.0) => nearest(&mut sized.iter().copied().filter(|&i| !is_allin(i))),
+        _ => nearest(&mut sized.iter().copied()),
+    }
+}
+
+/// The hand's actions for the replay, each with its poker words (2026-12-17 audit: a flop bet read "raise"): `verb`
+/// (fold, check, call, bet or raise: a hand history's "raise" is a bet when nobody has bet on the street; preflop the
+/// big blind is the first bet), `text` in bb ("bets 2 bb", "raises to 7.5 bb", "calls 1.5 bb", "(all-in)") and
+/// `chips`, the same in the hand's chips.
+fn replay_actions(h: &Value) -> Value {
+    let bb = h["big_blind"].as_f64().unwrap_or(1.0).max(1e-9);
+    let mut at = u64::MAX;
+    let mut bet = false;
+    let list: Vec<Value> = h["actions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|a| {
+            let st = a["street"].as_u64().unwrap_or(0);
+            if st != at {
+                at = st;
+                bet = st == 0;
+            }
+            let amount = a["amount"].as_f64().unwrap_or(0.0);
+            let kind = a["action"].as_str().unwrap_or("");
+            let verb = match kind {
+                "raise" | "bet" if !bet => "bet",
+                "raise" | "bet" => "raise",
+                k => k,
+            };
+            if matches!(kind, "raise" | "bet") {
+                bet = true;
+            }
+            let all_in = if a["all_in"] == json!(true) { " (all-in)" } else { "" };
+            let words = |x: String| match verb {
+                "fold" => "folds".to_string(),
+                "check" => "checks".to_string(),
+                "call" => format!("calls {x}{all_in}"),
+                "bet" => format!("bets {x}{all_in}"),
+                "raise" => format!("raises to {x}{all_in}"),
+                other => format!("{other} {x}"),
+            };
+            let mut v = a.clone();
+            v["verb"] = json!(verb);
+            v["text"] = json!(words(format!("{} bb", fmt_bb(amount / bb))));
+            v["chips"] = json!(words(fmt_chips(amount)));
+            v
+        })
+        .collect();
+    json!(list)
 }
 
 /// Keeps the first copy of each hand (by site and hand number); returns how many copies were dropped. Hands
@@ -905,6 +1059,72 @@ mod tests {
         assert_eq!(s["flop"]["bet"], json!([32.0]));
         assert_eq!(s["river"]["bet"], json!([73.0]));
         assert!(s.get("turn").is_none());
+    }
+
+    /// postflop_node's actions as describe_action writes them (chips of the fixture hand: 200 a big blind).
+    fn tree(sizes: &[(f64, bool)]) -> Vec<Value> {
+        let mut v = vec![json!({"token": "c", "action": "check", "label": "Check"})];
+        for &(amount, allin) in sizes {
+            v.push(json!({"token": format!("b{amount}"), "action": "bet", "allin": allin, "amount": amount, "to": 625.0 + amount,
+                          "pct_pot": amount / 2500.0 * 100.0, "label": if allin { format!("All-in {amount}") } else { format!("Bet {amount} ({:.0}%)", amount / 25.0) }}));
+        }
+        v
+    }
+
+    #[test]
+    fn a_bet_maps_to_the_all_in_only_when_it_is_one_or_near_it() {
+        // The fixture hand's river: the hero bets 1500 (7.5 bb) with 6850 behind in the tree. The smaller tree
+        // (over the memory limit) has check and all-in only: the bet is not in it (it used to be graded as the all-in).
+        let small = tree(&[(6850.0, true)]);
+        assert_eq!(pick_action("raise", 1500.0, false, &small), None);
+        // The full tree has a 70% bet: that one.
+        let full = tree(&[(1750.0, false), (6850.0, true)]);
+        assert_eq!(pick_action("raise", 1500.0, false, &full), Some(1));
+        // An all-in is the all-in; a bet of at least half the all-in may be read as it; check, call and fold map.
+        assert_eq!(pick_action("raise", 6850.0, true, &full), Some(2));
+        assert_eq!(pick_action("raise", 5000.0, false, &small), Some(1));
+        assert_eq!(pick_action("raise", 5000.0, false, &full), Some(2));
+        assert_eq!(pick_action("check", 0.0, false, &full), Some(0));
+        assert_eq!(pick_action("call", 625.0, false, &full), None, "no call at a check / bet node");
+        // The golden hand: 4000 into 4750 with 5775 behind maps to the 50% bet (2375), as before.
+        let flop = vec![json!({"token": "c", "action": "check", "label": "Check"}),
+                        json!({"action": "bet", "allin": false, "amount": 2375.0, "to": 2375.0, "pct_pot": 50.0, "label": "Bet 2375 (50%)"}),
+                        json!({"action": "bet", "allin": true, "amount": 5775.0, "to": 5775.0, "pct_pot": 121.6, "label": "All-in 5775"})];
+        assert_eq!(pick_action("raise", 4000.0, false, &flop), Some(1));
+    }
+
+    #[test]
+    fn labels_are_in_big_blinds() {
+        let full = tree(&[(1750.0, false), (6850.0, true)]);
+        assert_eq!(label_bb(&full[0], 200.0), "Check");
+        assert_eq!(label_bb(&full[1], 200.0), "Bet 8.75 bb (70%)");
+        assert_eq!(label_bb(&full[2], 200.0), "All-in 34.3 bb");
+        assert_eq!(label_bb(&json!({"action": "call", "amount": 625.0, "label": "Call 625"}), 200.0), "Call 3.13 bb");
+        assert_eq!(label_bb(&json!({"action": "fold", "label": "Fold"}), 200.0), "Fold");
+        assert_eq!(played_text("raise", false, 1500.0, false, 200.0), "Bet 7.5 bb");
+        assert_eq!(played_text("raise", true, 1200.0, false, 200.0), "Raise 6 bb");
+        assert_eq!(played_text("call", true, 400.0, false, 200.0), "Call 2 bb");
+        assert_eq!(fmt_bb(11.875), "11.9");
+        assert_eq!(fmt_bb(2.0), "2");
+    }
+
+    #[test]
+    fn the_replay_says_bet_or_raise_in_big_blinds() {
+        let r = replay_actions(&hand());
+        let at = |k: usize| (r[k]["verb"].as_str().unwrap().to_string(), r[k]["text"].as_str().unwrap_or("").to_string(), r[k]["chips"].as_str().unwrap_or("").to_string());
+        // Preflop the big blind is the first bet: the open is a raise (to 2.5 bb).
+        assert_eq!(at(2), ("raise".into(), "raises to 2.5 bb".into(), "raises to 500".into()));
+        assert_eq!(at(5), ("call".into(), "calls 1.5 bb".into(), "calls 300".into()));
+        // Flop: charlie's "raise 400" is the street's first bet (the audit's "charlie raise 2.0 bb").
+        assert_eq!(at(7), ("bet".into(), "bets 2 bb".into(), "bets 400".into()));
+        assert_eq!(at(8), ("call".into(), "calls 2 bb".into(), "calls 400".into()));
+        assert_eq!(at(9).1, "checks");
+        // River: the hero bets 7.5 bb ("You raise 7.5 bb" before).
+        assert_eq!(at(11), ("bet".into(), "bets 7.5 bb".into(), "bets 1500".into()));
+        assert_eq!(at(12).1, "folds");
+        // The import's own fields stay.
+        assert_eq!(r[11]["action"], "raise");
+        assert_eq!(r[11]["amount"], json!(1500.0));
     }
 
     #[test]

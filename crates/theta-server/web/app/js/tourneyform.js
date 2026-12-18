@@ -14,7 +14,7 @@
 
 import { run } from './api.js';
 import { h, fmt, field, num, text, select, segmented, button, toast } from './ui.js';
-import { defaultQuick, formFromSpotFile, requestOf, seatLabels, standing, placesPaid, modelOf, ladderText, parseStacks, tableChips, PAID_SHARE, WSOP_SHARE, MAX_SEATS } from './tourney.js';
+import { defaultQuick, formFromSpotFile, requestOf, resizeTable, seatLabels, standing, placesPaid, modelOf, ladderText, parseStacks, tableChips, PAID_SHARE, WSOP_SHARE, MAX_SEATS } from './tourney.js';
 
 const check = (label, checked, onChange, title) => h('label', { class: 'check', title: title || null }, h('input', { type: 'checkbox', checked: !!checked, onchange: (e) => onChange(e.target.checked) }), label);
 const money = (x) => (x == null || !Number.isFinite(x) ? '–' : fmt.num(x, x >= 1000 || Number.isInteger(x) ? 0 : 2));
@@ -179,10 +179,15 @@ export function quickForm({ form: f, onChange, redraw, toFull }) {
     f.unit = v; onChange(); redraw();
   }, { small: true, label: 'Stacks in' });
   const players = select(Array.from({ length: MAX_SEATS - 1 }, (_, k) => [k + 2, `${k + 2}-handed`]), f.players, (v) => {
-    const n = Number(v);
-    f.stacks = Array.from({ length: n }, (_, i) => f.stacks[i] ?? f.stacks[f.stacks.length - 1] ?? 25 * (unit === 'bb' ? 1 : Number(f.bb)));
-    f.players = n;
-    if (Number(f.left) < n) f.left = n;
+    // Seats are counted back from the BB, so the stacks keep their positions from the BB: a shorter table loses its
+    // earliest seats (8 -> 5 handed keeps HJ CO BTN SB BB), a longer one gains seats before the first.
+    f.stacks = resizeTable(f.stacks.slice(0, f.players), Number(v), 25 * (unit === 'bb' ? 1 : Number(f.bb)));
+    f.players = f.stacks.length;
+    // A listed field stays as listed: players left = this table + the list.
+    let listed = null;
+    if (f.fieldMode === 'list') { try { listed = parseStacks(f.fieldText).length; } catch { /* shown in the field line */ } }
+    if (listed) f.left = f.players + listed;
+    else if (Number(f.left) < f.players) f.left = f.players;
     onChange(); redraw();
   }, { label: 'Players at the table' });
   const seatCells = [];

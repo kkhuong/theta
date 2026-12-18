@@ -8,6 +8,9 @@
 #   scripts/slot.sh verify SLOT                fail if a built test binary carries another checkout's path
 #   scripts/slot.sh clean SLOT                 clean theta's own crates from the slot's build folder (registry crates stay)
 #   scripts/slot.sh list                       slots, branches, build folder sizes
+#   scripts/slot.sh run SLOT [--] CMD...        run CMD (a build or test) in SLOT's theta/ with its CARGO_TARGET_DIR,
+#                                              after waiting while a timing run holds the benchmark lock
+#                                              (scripts/bench.sh wait; in the night window 22:00-08:00 any holder)
 #
 # Slots: `main` is the main checkout (~/Code, build folder ~/Code/.theta-target); any other name (a, b, ...) is the
 # worktree ~/code-wt-theta-NAME with the build folder ~/Code/.theta-target-NAME. A slot keeps its path from phase to
@@ -65,6 +68,12 @@ case "${1:-}" in
   env) [ $# = 2 ] || die "usage: env SLOT"; echo "export CARGO_TARGET_DIR=$(slot_target "$2")" ;;
   verify) [ $# = 2 ] || die "usage: verify SLOT"; verify "$2" ;;
   clean) [ $# = 2 ] || die "usage: clean SLOT"; clean_workspace_crates "$(slot_path "$2")" "$(slot_target "$2")" ;;
+  run)
+    [ $# -ge 3 ] || die "usage: run SLOT [--] CMD..."
+    slot=$2; shift 2; [ "$1" = -- ] && shift
+    path=$(slot_path "$slot"); [ -d "$path/theta" ] || die "no slot $slot ($path)"
+    "$(cd "$(dirname "$0")" && pwd)/bench.sh" wait
+    cd "$path/theta"; export CARGO_TARGET_DIR=$(slot_target "$slot"); exec "$@" ;;
   list)
     git -C "$CODE" worktree list | grep -E "^$CODE |code-wt-theta-" || true
     du -sh "$CODE"/.theta-target "$CODE"/.theta-target-* 2>/dev/null || true ;;
@@ -77,7 +86,7 @@ case "${1:-}" in
       [ -z "$(git -C "$path" status --porcelain --untracked-files=no)" ] || die "$path has uncommitted changes"
       old=$(git -C "$path" branch --show-current)
       if [ -n "$old" ] && [ -n "$(git -C "$CODE" log --oneline "$base..$old" 2>/dev/null)" ]; then
-        die "$old has commits not in $base; merge it (scripts/integrate.sh $old) or delete the branch first"
+        die "$old has commits not in $base; merge it (scripts/integrate.sh --queue $old) or delete the branch first"
       fi
       git -C "$path" checkout -q -B "$branch" "$base"
       [ -z "$old" ] || [ "$old" = "$branch" ] || git -C "$CODE" branch -D "$old" >/dev/null 2>&1 || true

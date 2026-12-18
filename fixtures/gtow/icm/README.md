@@ -24,9 +24,9 @@ it keeps any collected `gtow` block).
 | `a1_ft_8` | same | final table | 8 | 2M/4M, BB ante 4M | 45.2bb | U8 41.2 U7 141.8 LJ 37.5 HJ 32.6 CO 8.2 BTN 28.6 SB 52.8 BB 19.0 |
 | `a2_mid_137` | 2026 WSOP Paradise $10K GGMillion$ | mid-ladder (sampled table) | 137 | 20k/40k, BB ante 40k | 34.0bb | U8 72.5 U7 10.2 LJ 33.1 HJ 15.5 CO 52.9 BTN 25.5 SB 41.8 BB 20.0 |
 | `a2_ft_8` | same | final table | 8 | 250k/500k, BB ante 500k | 46.6bb | U8 49.4 U7 8.5 LJ 47.4 HJ 7.2 CO 73.0 BTN 123.0 SB 40.5 BB 23.8 |
-| `b_mid_40` | CoinPoker PGT Side T11 Mini Final Cut 6-Max | mid-money | 40 | 17.5K/35K, ante 5.85K each | 51.2bb | LJ 30.1 HJ 69.6 CO 64.3 BTN 20.4 SB 5.0 BB 107.2 |
-| `b_ft_6` | same | final table, 6-handed (constructed) | 6 | 110K/220K, ante 36,667 each (estimated) | 54.3bb | LJ 52.7 HJ 107.7 CO 79.0 BTN 41.6 SB 23.6 BB 21.3 |
-| `b_3h` | same | 3-handed (constructed) | 3 | 110K/220K, ante 36,667 each (estimated) | 108.6bb | BTN 225.4 SB 76.9 BB 23.6 |
+| `b_mid_40` | CoinPoker PGT Side T11 Mini Final Cut 6-Max | mid-money (real hand at 39 left, 5-max table) | 39 | 30K/60K, ante 10K each | 31.0bb | HJ 26.3 CO 17.4 BTN 16.8 SB 66.4 (Kevin) BB 14.2 |
+| `b_ft_6` | same | final table, 6-handed (real hand) | 6 | 150K/300K, ante 50K each | 40.3bb | LJ 58.0 HJ 22.8 CO 48.5 BTN 69.8 SB 21.1 BB 21.5 (Kevin) |
+| `b_3h` | same | 3-handed (real hand) | 3 | 500K/1M, ante 167.5K each | 24.2bb | BTN 41.7 SB 10.4 (Kevin) BB 20.4 |
 
 Each spot's `estimated` list says what is not straight from a real count (read it before trusting a spot as "real").
 
@@ -61,11 +61,17 @@ left / entrants / others; the same numbers are in `spots.json`.
 | `a1_ft_8` | Everything: official FT seat draw, L34 | Button seat |
 | `a2_mid_137` | The 137 stacks (real count, L20), payouts, entries | Which 8 of the 137 share a table (8 mid-quantiles); the other 129 are the real remaining counts. A2 had no field-wide bubble either (flights bagged into the money) |
 | `a2_ft_8` | Everything: FT seat draw, L31 | Button seat |
-| `b_mid_40` | Payouts, entries, ante rule, a real table of this event at 71 left, the 17.5K/35K (5.85K) level | Level at 40 left; table = the 71-left table scaled by 71/40 in chips; the 34 others have the shape of A2's 137-left counts |
-| `b_ft_6` | BTN / SB / BB stacks of a real hand at 8 left (in bb), payouts | Level (BB 220K from VAULT's 40.36bb average at 8 left); LJ / HJ / CO constructed |
-| `b_3h` | Payouts | Level (as b_ft_6); stacks = A2's real 3-handed chip shares applied to B's chips |
+| `b_mid_40` | VAULT hand cp-1794796206 (39 left, L27 30K/60K, ante 10K, 5-max table, button seat 3): blinds, ante, players left, all five stacks, seats, names; payouts, entries | The 34 other stacks (shape of A2's 137-left counts scaled to the remaining chips); no hand was dealt at exactly 40 left, 39 is the nearest full table |
+| `b_ft_6` | VAULT hand cp-1794801634 (6 left, first 6-handed hand, L36 150K/300K, ante 50K, button seat 3): everything (all six stacks, seats, names, blinds, ante); payouts, entries | none |
+| `b_3h` | VAULT hand cp-1794805462 (3 left, first 3-handed hand, L43 500K/1M, ante 167.5K, button seat 1): everything | none |
 
-GTOW custom ICM solves of all 10 spots were collected on 2026-12-17 (each spot's `gtow` block: every seat's RFI, SB
+B caveat: the six stacks at 6 left add up to 72,504,000 (3 left: 72,502,500), 804,000 more than 717 x 100,000 from
+VAULT's tournament row, so the real entry count may be about 725; entries and payouts are used as VAULT has them.
+Kevin's own VAULT name in B is `gtofinance` (`hero: true` on his row). Before 2026-12-17 (second build) the three B spots
+were estimated from a screen read at 71 left and a misread level (BB 220K): that was wrong, the 6-left level is BB 300K.
+
+GTOW custom ICM solves of all 10 spots were collected on 2026-12-17 (the three B spots on their earlier, estimated inputs:
+they are marked `gtow.stale: true` with `stale_reason`, and `gtow_stale` in `spots.json`, until re-solved on the real inputs) (each spot's `gtow` block: every seat's RFI, SB
 and BB vs every open, per hand by name; Ks7d2c SRP flop nodes for `a1_ft_8`, `a2_ft_8`, `b_ft_6`); details in the
 results README.
 
@@ -76,8 +82,8 @@ results README.
   assumed, which is theta's `bb_blind_first`. It matters only when a BB has less than blind + ante behind (none of
   these spots: the shortest BB is 16.2bb). In GTOW: `players[BB].ante = 1.000`, every other seat `0.000`
   (`GW.build(..., {bbAnte: 1})`).
-- **CoinPoker (b), online: every player posts an ante of BB/6** (seen: 270 at 1,600, 400 at 2,400, 470 at 2,800, 5K
-  at 30K, 5.85K at 35K). 6 players put 1 BB of antes in; 3 players 0.5 BB. theta: `ante` = per-player amount,
+- **CoinPoker (b), online: every player posts an ante of BB/6** (VAULT: 270 at 1,600, 5,850 at 35K, 10K at 60K, 50K
+  at 300K, 167.5K at 1M). 6 players put 1 BB of antes in; 5 players 0.83 BB; 3 players 0.5 BB. theta: `ante` = per-player amount,
   `ante_type: "regular"`. GTOW: `ante` per player (`PER_PLAYER`).
 - Stacks are always **before posting**, the ante comes out of the stack (not on top).
 
@@ -102,8 +108,8 @@ Chips everywhere (`chips`, `small_blind`, `big_blind`, `ante`, `total_chips`, `o
   `other_stacks_bb`, `other_total_chips`, `other_avg_bb`.
 - `table`: `size`, `button_seat`, `players` in preflop action order (first to act ... BTN, SB, BB): `pos` (ours,
   counted back from the BB: U9 U8 U7 LJ HJ CO BTN SB BB), `pos_gtow` (GTOW's name), `seat` (real seat number),
-  `chips`, `bb`, `name` (when a public chip count gave it); `note` says how the table was chosen. Real button seats
-  were never published: the button is put on the highest seat.
+  `chips`, `bb`, `name` (when a public chip count or VAULT gave it), `hero: true` (Kevin, B only); `note` says how the table was chosen. Real button seats
+  were never published for A1/A2: the button is put on the highest seat. B's are the real buttons from VAULT.
 - `estimated`: what is sampled, scaled, constructed or assumed.
 - `sources`: `[{url, fetched}]`.
 - `gtow_input`: what goes into GTOW: `stacks_bb`, `positions`, `ante`, `icm` (`left`, `entrants`, `avg_bb`,
@@ -112,7 +118,8 @@ Chips everywhere (`chips`, `small_blind`, `big_blind`, `ante`, `total_chips`, `o
   `small_blind`, `ante`, `ante_type` (`bb_blind_first` / `regular`), `equity` (`{model: "mtt_icm", payouts,
   other_stacks}` or `{model: "icm", payouts}`), exactly as `docs/USAGE.md` §5-6. No `tree` (push/fold by default):
   add the GTOW sizes to compare raise trees. Not run.
-- `gtow` (when collected): `collected`, `tree_id`, `solution_id`, `url`, `inputs_as_entered` (the exact GTOW
+- `gtow` (when collected): `stale` + `stale_reason` (set by `build_spots.sn` when the spot's inputs changed after the solve;
+  the solution below is then for the old inputs), `collected`, `tree_id`, `solution_id`, `url`, `inputs_as_entered` (the exact GTOW
   payload), `build_spec`, `root_players` (stacks, EV, GTOW's `tournament_evs_converter`, `icm_dollar_equity`),
   `field_model`, `opens` (each seat's open sizes and frequencies), `nodes` (name in our positions -> `line`,
   `actor`, `pot_bb`, `actions`, `rebuilt_pct`, `check`, `landmarks`, `reach[169]`, `hand_ev[169]`,

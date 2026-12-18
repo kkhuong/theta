@@ -380,25 +380,67 @@ not depend on the machine.
     `scripts/slot.sh verify SLOT` finds such binaries; `scripts/slot.sh clean SLOT` fixes them.
   - `scripts/test-affected.sh [BASE]` builds and tests only the crates changed since BASE (main) and every crate
     that depends on them, plus their doctests, check-docs and `check-arch.sh --strict`; a change to Cargo.toml, Cargo.lock or `.config/`
-    runs everything. Use it while working; merging always runs the full suite.
+    runs everything. Use it while working; merging runs the gates of the diff's tier (below).
   - `scripts/app-smoke.sh [THETA_SERVER_BIN]` (a gate of integrate.sh since 2026-12-17, 15-30 s; run it alone
     after a change to the server or the web app): starts `theta-website http` on a free port with a scratch root,
     checks `/app/`, `/app/js/main.js`, `/favicon.svg`, `/api/server`, `range` / `equity` / `icm` answers, that a
-    foreign Host header is refused, and loads the app's start page in jsdom (smoke page `home`, 20 checks) and the Quick MTT form (page `tourney`, 12 checks; installs
+    foreign Host header is refused, and loads the app's start page in jsdom (smoke page `home`, 20 checks) and the Quick MTT form (page `tourney`, 19 checks, expectations read from the spot files; installs
     jsdom with `npm install` the first time, skipped with a notice if that fails), then stops the server. The full
     page smoke (`results/gui_merge_2026-12-16/smoke`, `node run.mjs`) stays a manual run: each page waits for a
     command's own completion (its toast, then what it draws), never for "not solving", which is also true before the
     command starts.
-  - `scripts/integrate.sh BRANCH [--push]`, in the main checkout on main: merge (`theta: merge BRANCH`), wait while
-    the benchmark lock is held, full nextest suite and doctests in main's build folder, the stale-path check,
-    theta-check (river_polar, river_srp, turn_srp), check-docs, the app smoke (`scripts/app-smoke.sh`, below) and
-    check-arch (`--strict`: any architecture violation fails the gate), then push. A failed gate
-    leaves the merge unpushed; fix on top and run `scripts/integrate.sh --gates-only --push`.
-    **One run at a time** (2026-12-17): integrate.sh holds `~/Code/.integrate_lock` for the whole run (others wait;
+  - **Merging: `scripts/integrate.sh --queue BRANCH`** (the default for agents, 2026-12-17; usage in the script's
+    header). It appends the branch to `~/Code/.integrate_queue` and waits; whoever holds `~/Code/.integrate_lock`
+    next takes every queued branch as one **merge train**: each branch merged in order (`theta: merge BRANCH`; a
+    conflict skips that branch only), the gates run once on the result, and a failed gate bisects (the train cut to
+    its first half with `git reset --keep`, which never touches other projects' files, and gated again) until the
+    first failing branch is found; that one stays unmerged, the branches after it are merged again and gated, and
+    the passing result is pushed. Each branch's outcome goes to `~/Code/.integrate_done`; the queued caller prints
+    its own and exits 0 only when its branch went in. Fix a failed or conflicting branch in its slot and queue it
+    again. By hand: `scripts/integrate.sh --train B1 B2 ... --push` (or one `BRANCH --push`); any run with `--push`
+    also takes the queue. `--gates-only [--push]` gates main as it is (after a fix on top of main).
+  - **Tiers** (Kevin 2026-12-17): the diff to be pushed (origin/main..result) picks the gates, and the run prints the
+    tier and the file that decided it (`--tier full|web|docs` overrides):
+    - **docs**: only `*.md` / `*.tex` / `*.pdf` / `*.bib`, `docs/` (but `docs/operations.md`, which a test reads),
+      `results/` (but a results folder the code reads, and the app's smoke pages), `.github/`, LICENSE / NOTICE and
+      the scripts no gate runs (`NO_GATE_SCRIPTS` in integrate.sh): check-arch `--strict`, check-docs and the
+      stale-path check; no suite.
+    - **web**: only `crates/theta-server/web/**` and `results/gui_merge_2026-12-16/smoke/**` (plus docs-tier
+      files): the docs gates, theta-website's own tests, and the app smoke with every smoke page
+      (`APP_SMOKE_PAGES=all`).
+    - **full**: anything else (Rust, Cargo files, `.config/`, the gate scripts, fixtures and goldens, `safety/`,
+      `version.txt`; paths outside theta/, other projects' commits on main, do not count): check-arch, one fast-test build of every program (later steps run those binaries, no
+      `cargo run -p` that rebuilds shared crates with another feature set), check-docs, the nextest suite with the
+      doctests running beside it, the stale-path check, theta-check (river_polar, river_srp, turn_srp), the app
+      smoke, and the unsafe gate's heavy checks when a module with unsafe sites changed.
+  - **Nightly**: `scripts/integrate.sh --nightly` runs the full tier (with every smoke page) on main as it is, no
+    merge, under the integrate lock; log `$TMPDIR/theta-nightly-<time>.log`, result in `~/Code/.integrate_nightly`
+    (`last_run`, `last_pass` commit, `log`). No cron entry is installed; Kevin's to add, e.g. a crontab line
+    `30 5 * * * /Users/kkhuong/Code/theta/scripts/integrate.sh --nightly >/dev/null 2>&1` (05:30, after the
+    speed pass's busiest hours; cargo, cargo-nextest, node and snake must be on cron's PATH: results/merge_speed_2026-12-17 has the line).
+  - **One run at a time** (2026-12-17): integrate.sh holds `~/Code/.integrate_lock` for the whole run (others wait;
     a dead owner's lock is taken over) and refuses to start while a merge is unresolved. Any other commit or push in
     the main checkout (a results-only commit, a hand fix) goes through the lock too:
     `scripts/integrate.sh --run -- git commit ...`. Never commit or push in ~/Code by hand while a run is going:
-    overlapping runs pushed each other's merges before their gates finished.
+    overlapping runs pushed each other's merges before their gates finished. integrate.sh copies itself to a
+    temporary file and runs from there, so a merge that changes the script cannot change the running run.
+  - **Unverified merges** (2026-12-17: 178a971 failed its app smoke, stayed on local main, and a later
+    `--run -- git push` pushed it with a ROADMAP commit): a train never leaves a failing merge on main (the bisect
+    resets it off), but a run that ends with commits no gate passed (a failed `--gates-only`, main itself failing,
+    a run killed mid-train) writes `~/Code/.integrate_pending` (last verified commit, unverified tip, branches, gate,
+    log). While it exists, trains and queued runs refuse to start (queued branches stay queued) and `--run` refuses
+    any command that pushes. Fix on top and run `scripts/integrate.sh --gates-only --push` (a pass removes the file),
+    or `scripts/integrate.sh --drop-pending`: prints what it drops and what it keeps, resets local main to the last
+    verified commit with `git reset --keep` and applies the commits made after the failure again (merges merged
+    again, others cherry-picked); refused once the unverified commits are pushed.
+  - **Timing windows** (Kevin 2026-12-17): timings (`scripts/bench.sh run`, `ab`, `lock --quiet`) run in the night
+    window 22:00-08:00 (`BENCH_WINDOW=22-8`) and refuse outside it with exit 4 and the reason, unless
+    `BENCH_ANYTIME=1`. In the window, builds wait while anyone holds the benchmark lock; by day only while a timing
+    run holds it (marked by a `timing` file in the lock). `scripts/bench.sh wait` is that wait; integrate.sh calls
+    it before every cargo step, `scripts/test-affected.sh` before it builds, and `scripts/slot.sh run SLOT -- CMD`
+    (CMD in the slot's theta/ with its `CARGO_TARGET_DIR`) before CMD: build and test in a slot with
+    `scripts/slot.sh run d -- cargo nextest run ...`. `scripts/bench.sh lock -- CMD` still holds the lock around
+    a build (no window: Kani, a build before a nested `run`).
 - **Program names** (2026-12-17): `programs.toml` holds the prefix and every program name (`theta`, `theta-website`, `theta-upi`,
   `theta-desktop`, `theta-tracker`, `theta-data`, `theta-release`, `theta-check`); `crates/theta-runtime/src/programs.rs` is generated
   from it (code prints `programs::WEBSITE` and so on). `scripts/rename-programs.sh` (after editing the prefix) rewrites every

@@ -439,6 +439,12 @@ pub fn study(args: &Value) -> Result<Output, String> {
         }
         summary_eq[who] = if all.eq_w > 0.0 { all.eq / all.eq_w } else { f64::NAN };
         let mut p = all.json(total, mine);
+        // This node's range EV / EQ / EQR as postflop_node reports them (reach x matchups; EQR on GTO Wizard's pot,
+        // none at a card): a summary reads them from here, so a card (chance) node shows its own values, never the
+        // decision before it (2026-12-17 audit: the turn card showed the flop decision's EV).
+        if let Some(v) = n["players"][if who == 0 { "oop" } else { "ip" }].get("values") {
+            p.insert("values".into(), v.clone());
+        }
         p.insert("nut_share".into(), round(nut_share[who], 4));
         p.insert(
             "buckets".into(),
@@ -506,9 +512,33 @@ pub fn study(args: &Value) -> Result<Output, String> {
         let freq = |k: usize| -> f64 { (0..N).filter(|&i| cats[i].is_some()).map(|i| s.range[i] * d.strategy[k][i]).sum::<f64>() / total.max(1e-12) };
         let parts: Vec<String> = actions.iter().enumerate().filter(|(k, _)| freq(*k) >= 0.005).map(|(k, x)| format!("{} {:.0}%", x["label"].as_str().unwrap_or("?"), freq(k) * 100.0)).collect();
         sentences.push(format!("{} plays: {}.", names[p], parts.join(", ")));
+        let pl = &players[if p == 0 { "oop" } else { "ip" }];
+        // The made-hand categories with at least 3% of the range, with the share of each that does `f`.
+        let by_made = |f: &dyn Fn(&Value) -> f64| -> Vec<(String, f64)> {
+            let made = pl["categories"]["made"].as_array().cloned().unwrap_or_default();
+            let mut rows: Vec<(String, f64)> = made.iter().filter(|r| r["share"].as_f64().unwrap_or(0.0) >= 0.03).map(|r| (r["label"].as_str().unwrap_or("").to_string(), f(r))).collect();
+            rows.sort_by(|x, y| y.1.partial_cmp(&x.1).unwrap());
+            rows
+        };
+        // The two most and two least, never the same category on both sides (one each with two or three).
+        let most_least = |rows: &[(String, f64)]| -> (String, String) {
+            let k = (rows.len() / 2).min(2);
+            let top: Vec<String> = rows.iter().take(k).map(|(l, f)| format!("{} {:.0}%", l.to_lowercase(), f * 100.0)).collect();
+            let low: Vec<String> = rows.iter().rev().take(k).map(|(l, f)| format!("{} {:.0}%", l.to_lowercase(), f * 100.0)).collect();
+            (top.join(", "), low.join(", "))
+        };
         let aggr: Vec<usize> = (0..nact).filter(|&k| is_aggressive(&actions[k])).collect();
-        if !aggr.is_empty() {
-            let pl = &players[if p == 0 { "oop" } else { "ip" }];
+        if let Some(fold) = actions.iter().position(|x| x["action"] == "fold").filter(|&k| freq(k) >= 0.005 && freq(k) <= 0.995) {
+            // Facing a bet: which hands go on (call or raise) and which fold.
+            let rows = by_made(&|r: &Value| 1.0 - r["strategy"][fold].as_f64().unwrap_or(0.0));
+            if rows.len() >= 2 {
+                let (top, low) = most_least(&rows);
+                sentences.push(format!("Continues (calls or raises) most with {top}; least with {low}."));
+            }
+        }
+        // Bets and raises the player (almost) never makes say nothing: no "most aggressive with ... 0%" (2026-12-17
+        // audit: a call/fold node whose all-in raise is never used).
+        if freq_sum(&aggr, &freq) >= 0.005 {
             let bet_in = |row: &Value| -> f64 { aggr.iter().map(|&k| row["strategy"][k].as_f64().unwrap_or(0.0)).sum() };
             let bk = pl["buckets"].as_array().cloned().unwrap_or_default();
             if bk.len() >= 3 {
@@ -529,13 +559,10 @@ pub fn study(args: &Value) -> Result<Output, String> {
                 }
             }
             // The categories that bet most and least (with at least 3% of the range).
-            let made = pl["categories"]["made"].as_array().cloned().unwrap_or_default();
-            let mut rows: Vec<(String, f64)> = made.iter().filter(|r| r["share"].as_f64().unwrap_or(0.0) >= 0.03).map(|r| (r["label"].as_str().unwrap_or("").to_string(), bet_in(r))).collect();
-            rows.sort_by(|x, y| y.1.partial_cmp(&x.1).unwrap());
+            let rows = by_made(&bet_in);
             if rows.len() >= 2 {
-                let top: Vec<String> = rows.iter().take(2).map(|(l, f)| format!("{} {:.0}%", l.to_lowercase(), f * 100.0)).collect();
-                let low: Vec<String> = rows.iter().rev().take(2).map(|(l, f)| format!("{} {:.0}%", l.to_lowercase(), f * 100.0)).collect();
-                sentences.push(format!("Most aggressive with {}; least with {}.", top.join(", "), low.join(", ")));
+                let (top, low) = most_least(&rows);
+                sentences.push(format!("Most aggressive with {top}; least with {low}."));
             }
             let draws = pl["categories"]["draws"].as_array().cloned().unwrap_or_default();
             if let Some(fd) = draws.iter().find(|r| r["name"] == "flush_draw" && r["share"].as_f64().unwrap_or(0.0) >= 0.02) {

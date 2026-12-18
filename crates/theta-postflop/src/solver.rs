@@ -264,7 +264,8 @@ impl Game {
             return;
         }
         let compressed = self.is_compressed();
-        let mut full = Builder::new(&self.cfg, &self.t.hands).compressed(compressed).build();
+        let compact = self.is_compact();
+        let mut full = Builder::new(&self.cfg, &self.t.hands).compressed(compressed).compact(compact).build();
         fast::expand(&self.t, &mut self.root, &mut full);
         self.root = full;
         self.stamp = next_stamp();
@@ -730,7 +731,7 @@ impl Game {
                 Node::Action(a) => {
                     let own = match (&a.packed, on) {
                         (None, true) => a.regrets.len(),
-                        (Some(pk), false) => pk.regrets.len(),
+                        (Some(pk), false) => pk.entries(),
                         _ => 0,
                     };
                     own + a.children.iter().map(|c| entries(c, on)).sum::<usize>()
@@ -752,15 +753,15 @@ impl Game {
                 Node::Action(a) => {
                     if on && a.packed.is_none() {
                         let m = a.regrets.len();
-                        let mut pk = crate::tree::Packed { regrets: ar.r16.row(m), strat: ar.s16.row(m), regret_scale: 0.0, strat_scale: 0.0 };
+                        let mut pk = crate::tree::Packed::new16(ar.r16.row(m), ar.s16.row(m));
                         pk.store(&a.regrets, &a.strat_sum);
                         a.packed = Some(ar.bodies.boxed(pk));
                         a.regrets = Row::new();
                         a.strat_sum = Row::new();
                     } else if !on {
                         if let Some(pk) = a.packed.take() {
-                            a.regrets = ar.r32.row(pk.regrets.len());
-                            a.strat_sum = ar.s32.row(pk.strat.len());
+                            a.regrets = ar.r32.row(pk.entries());
+                            a.strat_sum = ar.s32.row(pk.entries());
                             pk.load_regrets(&mut a.regrets);
                             pk.load_strat(&mut a.strat_sum);
                         }
@@ -801,12 +802,25 @@ impl Game {
     pub fn is_compressed(&self) -> bool {
         fn find(n: &Node) -> bool {
             match n {
-                Node::Action(a) => a.packed.is_some(),
+                Node::Action(a) => a.packed.as_ref().is_some_and(|p| !p.is_fp8()),
                 Node::Chance(c) => c.children.first().is_some_and(find),
                 _ => false,
             }
         }
         find(&self.root)
+    }
+
+    /// Whether the tree is in the compact storage (`tree::build_compact`: 8-bit river regrets, no sums).
+    pub fn is_compact(&self) -> bool {
+        fn find(n: &Node) -> Option<bool> {
+            match n {
+                Node::Action(a) if a.board.len() == 5 => Some(a.packed.as_ref().is_some_and(|p| p.is_fp8())),
+                Node::Action(a) => a.children.iter().find_map(find),
+                Node::Chance(c) => c.children.iter().find_map(find),
+                _ => None,
+            }
+        }
+        find(&self.root).unwrap_or(false)
     }
 
     /// Bytes of regrets and strategy sums actually held: 8 per entry in f32, 4 compressed.
@@ -815,7 +829,7 @@ impl Game {
             match n {
                 Node::Action(a) => {
                     let own = match &a.packed {
-                        Some(pk) => 2 * (pk.regrets.len() + pk.strat.len()),
+                        Some(pk) => pk.bytes(),
                         None => 4 * (a.regrets.len() + a.strat_sum.len()),
                     };
                     own + a.children.iter().map(walk).sum::<usize>()
@@ -1630,7 +1644,7 @@ fn values(
             let p = a.player;
             let n_act = a.actions.len();
             let n = g.hands[p].len();
-            let avg = average(&a.strat_sum, n_act, n);
+            let avg = average(&a.sums(), n_act, n);
             let split = fan && a.children.len() > 1;
             if p == trav {
                 let vals: Vec<Vec<f64>> = if split {
@@ -1783,7 +1797,7 @@ pub fn both_values(
             let p = a.player;
             let n_act = a.actions.len();
             let n = g.hands[p].len();
-            let avg = average(&a.strat_sum, n_act, n);
+            let avg = average(&a.sums(), n_act, n);
             let split = par && a.children.len() > 1;
             if p == trav {
                 let parts: Vec<(Vec<f64>, Vec<f64>)> = if split {
@@ -1883,7 +1897,7 @@ fn install_mes(g: &Tables, node: &mut Node, player: usize, reach_o: &[f32], rake
             } else {
                 let n_act = a.actions.len();
                 let n = g.hands[a.player].len();
-                let avg = average(&a.strat_sum, n_act, n);
+                let avg = average(&a.sums(), n_act, n);
                 for (i, child) in a.children.iter_mut().enumerate() {
                     let r: Vec<f32> = (0..n)
                         .map(|h| reach_o.get(h).copied().unwrap_or(0.0) * avg[i * n + h])

@@ -621,6 +621,96 @@ fn age_text(stored_at: u64) -> String {
     }
 }
 
+/// Arguments that say how far, how fast or how a spot is solved, or what the answer shows, not which spot it is: left
+/// out of [`spot_fingerprint`] (with [`IGNORED`] and [`WRITES`]). An argument not listed here counts as part of the
+/// spot (a new one makes results look stale rather than current).
+const NOT_THE_SPOT: [&str; 28] = [
+    "accuracy",
+    "storage",
+    "max_iterations",
+    "iterations",
+    "time_limit",
+    "check_every",
+    "mode",
+    "seed",
+    "rng_state",
+    "target_ci",
+    "ci_interval",
+    "target_exploitability",
+    "estimate_only",
+    "estimate_limit",
+    "algorithm",
+    "cfr_variant",
+    "device",
+    "prune",
+    "low_memory",
+    "isomorphic",
+    "sampling",
+    "hands",
+    "detail",
+    "display",
+    "trace",
+    "plots",
+    "full",
+    "nodes",
+];
+
+/// The spot a solving call's arguments describe, as 16 hex digits: the cache's normalised arguments ([`canonical`]:
+/// the schema's defaults filled in, keys sorted, whole numbers one way, range texts without spaces) without the
+/// arguments that only set the solving or the output ([`NOT_THE_SPOT`], [`IGNORED`], [`WRITES`]). Two calls for the
+/// same spot have the same fingerprint whatever their accuracy, iterations, mode, threads or files; any change of
+/// the spot (board, pot, stacks, blinds, ante, ranges, bet sizes, payouts, engine, models, ...) changes it. The app
+/// compares the fingerprint of the result on screen with the form's to mark a result the form no longer matches
+/// (2026-12-17 audit: an edited spot kept its old strategy on screen with no sign).
+pub fn spot_fingerprint(name: &str, args: &Value) -> String {
+    // Filtered, not removed in place: the map keeps its order, and `remove` would move its last key (the canonical
+    // order is sorted).
+    let canon: Map<String, Value> = match canonical(name, args) {
+        Value::Object(m) => m.into_iter().filter(|(k, _)| !NOT_THE_SPOT.contains(&k.as_str()) && !WRITES.contains(&k.as_str())).collect(),
+        _ => Map::new(),
+    };
+    let text = format!("theta spot 1\n{name}\n{}", serde_json::to_string(&canon).unwrap_or_default());
+    Sha256::digest(text.as_bytes()).iter().take(8).map(|b| format!("{b:02x}")).collect()
+}
+
+/// The `spot_fingerprint` operation.
+pub fn fingerprint_op(args: &Value) -> Result<Output, String> {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Args {
+        operation: String,
+        args: Value,
+        #[serde(default)]
+        result: Option<String>,
+    }
+    let a: Args = serde_json::from_value(args.clone()).map_err(|e| format!("invalid arguments: {e}"))?;
+    if !crate::operations().iter().any(|o| o.name == a.operation) {
+        return Err(format!("unknown operation \"{}\"", a.operation));
+    }
+    if !a.args.is_object() {
+        return Err("args: the operation's arguments (an object)".into());
+    }
+    let fingerprint = spot_fingerprint(&a.operation, &a.args);
+    let stale = a.result.as_ref().map(|r| r.trim() != fingerprint);
+    let text = match stale {
+        Some(true) => format!("{fingerprint}: stale, the spot is not the one the result was solved for ({})", a.result.unwrap_or_default()),
+        Some(false) => format!("{fingerprint}: the result matches the spot"),
+        None => fingerprint.clone(),
+    };
+    Ok(Output { json: json!({"fingerprint": fingerprint, "stale": stale}), text })
+}
+
+pub fn fingerprint_schema() -> Value {
+    json!({
+        "type": "object", "additionalProperties": false, "required": ["operation", "args"],
+        "properties": {
+            "operation": {"type": "string", "description": "The solving operation of the spot: nash, postflop_solve, postflop_solve_multiway, postflop_report (any operation)."},
+            "args": {"type": "object", "description": "Its arguments, as a solve call or the spot form sends them."},
+            "result": {"type": "string", "description": "The fingerprint of the spot the result on screen was solved for (this operation on the solve's own arguments): the answer then says whether the spot still matches it (stale)."},
+        }
+    })
+}
+
 /// The arguments as the key sees them (see the module documentation).
 pub fn canonical(name: &str, args: &Value) -> Value {
     let mut obj = args.as_object().cloned().unwrap_or_default();
@@ -674,6 +764,51 @@ mod tests {
         let td = theta_runtime::tempdir::TempDir::new(&format!("cache-{tag}"));
         let dir = td.to_path_buf();
         (td, Cache { dir, limit_bytes: 1 << 30, version: "test-1".into(), build: "b".into() })
+    }
+
+    #[test]
+    fn spot_fingerprint_is_the_spot_not_the_solving() {
+        let base = json!({"board": "Ks7d2c", "pot": 6.1, "stack": 37.7, "oop_range": "AA,KK", "ip_range": "QQ, AK", "accuracy": 0.5});
+        let fp = |v: &Value| spot_fingerprint("postflop_solve", v);
+        let same = |change: Value| {
+            let mut v = base.clone();
+            for (k, x) in change.as_object().unwrap() {
+                v[k] = x.clone();
+            }
+            fp(&v)
+        };
+        assert_eq!(fp(&base).len(), 16);
+        // Solving, output and file settings, spaces in a range, a default given or not: the same spot.
+        for change in [json!({"accuracy": 0.2}), json!({"max_iterations": 50, "threads": 2, "mode": "fast", "storage": "u16"}), json!({"ip_range": "QQ,AK"}),
+                       json!({"save": "/tmp/x.theta", "handle": "h1", "hands": true}), json!({"pot": 6.10})] {
+            assert_eq!(same(change.clone()), fp(&base), "{change}");
+        }
+        // The spot itself: a different one.
+        for change in [json!({"board": "Kh7d2c"}), json!({"pot": 6}), json!({"stack": 97}), json!({"oop_range": "AA"}),
+                       json!({"bets": {"flop": {"bet": "33"}}}), json!({"cap": 4}), json!({"equity": {"model": "icm", "payouts": [50, 30, 20]}})] {
+            assert_ne!(same(change.clone()), fp(&base), "{change}");
+        }
+        // Another operation with the same arguments is another spot.
+        assert_ne!(spot_fingerprint("postflop_report", &base), fp(&base));
+        // Push/fold to full tree, ante or a stack changed: a different preflop spot; iterations or seed: the same.
+        let nash = json!({"stacks": [1000, 1000, 1000], "big_blind": 100, "small_blind": 50, "ante": 100, "ante_type": "bb_blind_first"});
+        let n = |extra: Value| {
+            let mut v = nash.clone();
+            for (k, x) in extra.as_object().unwrap() {
+                v[k] = x.clone();
+            }
+            spot_fingerprint("nash", &v)
+        };
+        assert_eq!(n(json!({"iterations": 50, "seed": 7})), n(json!({})));
+        assert_ne!(n(json!({"engine": "monte_carlo"})), n(json!({})));
+        assert_ne!(n(json!({"ante": 0})), n(json!({})));
+        assert_ne!(n(json!({"stacks": [1000, 1000, 900]})), n(json!({})));
+        let op = fingerprint_op(&json!({"operation": "nash", "args": nash, "result": n(json!({}))})).unwrap();
+        assert_eq!(op.json["stale"], json!(false));
+        let op = fingerprint_op(&json!({"operation": "nash", "args": nash, "result": n(json!({"ante": 0}))})).unwrap();
+        assert_eq!(op.json["stale"], json!(true));
+        assert_eq!(fingerprint_op(&json!({"operation": "nash", "args": nash})).unwrap().json["stale"], Value::Null);
+        assert!(fingerprint_op(&json!({"operation": "nope", "args": {}})).is_err());
     }
 
     fn nash_args() -> Value {

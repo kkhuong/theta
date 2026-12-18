@@ -27,7 +27,7 @@ fn answer(r: &Value) -> Value {
 }
 
 #[test]
-fn exact_continues_fast_to_the_home_answer() {
+fn exact_continues_fast_to_the_default_answer() {
     let default_args = turn_spot();
     let mut ha = default_args.clone();
     ha["handle"] = json!("default");

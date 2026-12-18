@@ -2,6 +2,7 @@
 // Compare theta with a GTO Wizard reference fixture (fixtures/gtow/, README there).
 //   node scripts/compare_gtow.js <fixture.json>... [--theta BIN] [--out DIR] [--turn] [--flop] [--no-river] [--force]
 //        [--accuracy PCT] [--light] [--estimate] [--cap N] [--lighter] [--memory-mb MB] [--reuse] [--old-tree] [--solve-only]
+//        [--storage f32|compact]
 // --flop solves each postflop fixture's flop root from GTOW's ranges (GTOW's flop menus; below them the turn sizes
 // of the saved turn street and the saved river's sizes, the same % on every runout; --light keeps one turn and one
 // river size per player plus all-in, to keep the tree small) and compares the flop root, IP after the check and OOP
@@ -26,7 +27,7 @@ const { execFileSync } = require('child_process');
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
 const flag = (k) => args.includes(k);
-const files = args.filter((a, i) => !a.startsWith('--') && !['--theta', '--out', '--accuracy', '--cap', '--memory-mb'].includes(args[i - 1]));
+const files = args.filter((a, i) => !a.startsWith('--') && !['--theta', '--out', '--accuracy', '--cap', '--memory-mb', '--storage'].includes(args[i - 1]));
 const THETA = opt('--theta', process.env.THETA || 'theta');
 const OUT = opt('--out', null);
 const FORCE = flag('--force');
@@ -225,7 +226,9 @@ function postflop(fx, name, street) {
     // behind becomes all-in. Measured on the six library turns (kept up to 63.6%, dropped from 65.5%); the library's
     // river menus keep bigger raises (a 90% re-raise on Ks7d2c), so the river has none.
     ...(OLD_TREE || street === 'river' ? {} : { allin_commit: street === 'flop' ? { flop: 0.65, turn: 0.65 } : { turn: 0.65 } }),
-    ...(opt('--memory-mb', null) != null ? { memory_mb: +opt('--memory-mb') } : {}) };
+    ...(opt('--memory-mb', null) != null ? { memory_mb: +opt('--memory-mb') } : {}),
+    // --storage compact: 8-bit river regrets, no sums (postflop_solve's storage; results/speed_pass_2026-12-17).
+    ...(opt('--storage', null) != null ? { storage: opt('--storage') } : {}) };
   say(`\n== ${name} ${street} root: board ${board}, pot ${root.pot}bb, ${stackBB}bb behind (chips: 1bb = ${SCALE_POST})`);
   say(`theta bets: ${JSON.stringify(bets)} cap ${req.cap}`);
   if (flag('--estimate')) { const e = theta('postflop_solve', { ...req, estimate_only: true }); say(`estimate: ${JSON.stringify(e).slice(0, 400)}`); return { fixture: name, street, estimate: e }; }
