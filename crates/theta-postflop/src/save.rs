@@ -604,17 +604,18 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
     if index.meta["isomorphic"].as_bool() != Some(game.is_isomorphic()) {
         return Err("the file was saved from a game with the other isomorphism setting".into());
     }
-    let paths: Vec<String> = decisions(game).into_iter().map(|(p, _)| p).collect();
-    if paths != index.paths {
-        return Err(format!("the file's tree ({} decisions) is not this game's ({})", index.paths.len(), paths.len()));
-    }
+
     // Two passes over the file, a batch of chunks at a time: check every decision's shape (nothing is changed
     // unless all match), then install. Memory holds one batch of decisions, not the file.
     if index.places.windows(2).any(|w| w[1].0 < w[0].0) {
         return Err("the decisions are not in chunk order".into());
     }
     {
+        // One list of the tree's decisions (paths and nodes) for both checks.
         let nodes = decisions(game);
+        if nodes.len() != index.paths.len() || nodes.iter().zip(&index.paths).any(|((p, _), q)| p != q) {
+            return Err(format!("the file's tree ({} decisions) is not this game's ({})", index.paths.len(), nodes.len()));
+        }
         for b in 0..index.batches() {
             let (first, batch) = index.batch(r, b)?;
             for (k, d) in batch.iter().enumerate() {
