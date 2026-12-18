@@ -123,7 +123,10 @@ Not scheduled yet:
           differential tests against the CPU at its own rounding noise. Faster only with exact bunching (4.7-7.6x per
           iteration), so `auto` takes it there; chip EV and ICM stay on the CPU (0.5-0.97x). Open: a subtree-major
           GPU kernel (a river subtree per threadgroup, rows on chip), which would beat the CPU on chip EV and bound
-          the GPU's memory by a batch (today its working rows make compact save nothing there).
+          the GPU's memory by a batch (today its working rows make compact save nothing there). **Queued by Kevin
+          2026-12-18 as item 4, after item 3** (its depth-first rows are the layout it reads): build and evaluate it,
+          river first (stop there if it does not beat the CPU on chip EV), and keep and merge it only if it measures
+          faster; otherwise record the measurements and leave it out.
        2. ~~**Warm start from a coarse solve.**~~ Done 2026-12-18: **goal not met, total time not lower; not a solve
           option** ([results/warm_start_2026-12-18](results/warm_start_2026-12-18/README.md)). A coarse tree (one size
           per menu, all-ins kept) solved to 2 % of the pot, its regrets mapped onto the full tree (nearest size on a log
