@@ -624,9 +624,11 @@ fn age_text(stored_at: u64) -> String {
 /// Arguments that say how far, how fast or how a spot is solved, or what the answer shows, not which spot it is: left
 /// out of [`spot_fingerprint`] (with [`IGNORED`] and [`WRITES`]). An argument not listed here counts as part of the
 /// spot (a new one makes results look stale rather than current).
-const NOT_THE_SPOT: [&str; 28] = [
+const NOT_THE_SPOT: [&str; 30] = [
     "accuracy",
     "storage",
+    "spike_guard",
+    "spike_grace",
     "max_iterations",
     "iterations",
     "time_limit",

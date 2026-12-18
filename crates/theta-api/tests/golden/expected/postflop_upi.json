@@ -93,7 +93,37 @@
             "device": "cpu"
           },
           "device": "cpu",
-          "device_note": null
+          "device_note": null,
+          "checks": [
+            {
+              "iteration": 10,
+              "exploitability_pct": 5.7795928
+            },
+            {
+              "iteration": 20,
+              "exploitability_pct": 1.53857011
+            },
+            {
+              "iteration": 30,
+              "exploitability_pct": 0.708809665
+            },
+            {
+              "iteration": 40,
+              "exploitability_pct": 0.408796094
+            },
+            {
+              "iteration": 50,
+              "exploitability_pct": 0.305386051
+            },
+            {
+              "iteration": 62,
+              "exploitability_pct": 0.216833964
+            },
+            {
+              "iteration": 77,
+              "exploitability_pct": 0.169157423
+            }
+          ]
         },
         "root": {
           "path": "r:0",

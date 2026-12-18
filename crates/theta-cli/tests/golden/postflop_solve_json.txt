@@ -64,7 +64,57 @@ exit: 0
       "device": "cpu"
     },
     "device": "cpu",
-    "device_note": null
+    "device_note": null,
+    "checks": [
+      {
+        "iteration": 10,
+        "exploitability_pct": 6.53403174
+      },
+      {
+        "iteration": 20,
+        "exploitability_pct": 6.07970633
+      },
+      {
+        "iteration": 30,
+        "exploitability_pct": 6.03067887
+      },
+      {
+        "iteration": 40,
+        "exploitability_pct": 6.01844028
+      },
+      {
+        "iteration": 50,
+        "exploitability_pct": 6.01401639
+      },
+      {
+        "iteration": 62,
+        "exploitability_pct": 6.0118034
+      },
+      {
+        "iteration": 77,
+        "exploitability_pct": 6.0106134
+      },
+      {
+        "iteration": 96,
+        "exploitability_pct": 6.00998956
+      },
+      {
+        "iteration": 120,
+        "exploitability_pct": 6.0096612
+      },
+      {
+        "iteration": 150,
+        "exploitability_pct": 6.0094921
+      },
+      {
+        "iteration": 187,
+        "exploitability_pct": 6.00940859
+      },
+      {
+        "iteration": 200,
+        "exploitability_pct": 6.0093941
+      }
+    ]
   },
   "root": {
     "path": "r:0",

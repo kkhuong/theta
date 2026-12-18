@@ -150,6 +150,7 @@ input[type="range"] { accent-color: var(--accent); }
 .pill { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 9px; background: var(--surface-3); color: var(--text-2); font-size: var(--fs-xs); font-weight: 600; letter-spacing: 0.02em; }
 .pill.accent { background: var(--accent-weak); color: var(--accent); }
 .pill.lock { background: rgba(176, 87, 74, 0.14); color: #b0574a; }
+.pill.warn { background: #fff1d6; color: #8a5a00; cursor: help; }
 .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; flex: none; vertical-align: -1px; margin-right: 6px; }
 
 .tbl { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }

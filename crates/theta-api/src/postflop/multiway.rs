@@ -441,6 +441,13 @@ pub fn solve_with(args: Value, setup: Option<Setup>) -> Result<Value, String> {
         let build_s = t0.elapsed().as_secs_f64();
         let pot = parsed.cfg.pot as f64 / UNIT as f64;
         let mut log = vec![];
+        // The spike guard (theta-study spike_guard; on for the low-memory last iterate). Under a tournament model the
+        // gains are not chips, so only its relative tests apply.
+        let (spike_guard, spike_grace) = theta_study::spike_guard::args_of(&args);
+        let mut guard = theta_study::spike_guard::config(low_memory, spike_guard, spike_grace)?;
+        if !parsed.chip_ev {
+            guard.detector.min_rise_pct = 0.0;
+        }
         let plan = run::Plan {
             iterations,
             every,
@@ -449,8 +456,9 @@ pub fn solve_with(args: Value, setup: Option<Setup>) -> Result<Value, String> {
             pot,
             mccfr_samples: num(&args, "mccfr_samples")?.unwrap_or(10000.0) as usize,
             unlock_at,
+            guard,
         };
-        let run::Outcome { ev, gain } = run::run(&mut g, &plan, &mut |c| {
+        let run::Outcome { ev, gain, guard } = run::run(&mut g, &plan, &mut |c| {
             let mut entry = json!({"iteration": c.iteration, "seconds": t0.elapsed().as_secs_f64(), "max_gain": c.max_gain});
             if parsed.chip_ev {
                 entry["max_gain_pct_pot"] = json!(c.max_gain_pct_pot);
@@ -531,6 +539,12 @@ pub fn solve_with(args: Value, setup: Option<Setup>) -> Result<Value, String> {
         });
         if !saved.is_null() {
             out["saved"] = saved;
+        }
+        if let Some(x) = theta_study::spike_guard::extension_json(&guard) {
+            out["spike_guard"] = x;
+        }
+        if let Some(w) = &guard.warning {
+            out["accuracy_warning"] = theta_study::spike_guard::warning_json(w);
         }
         if let Some(index) = loaded {
             out["loaded"] = json!({"file": args["load"], "iteration": index.iteration(), "precision": index.meta["precision"]});
@@ -739,6 +753,8 @@ pub fn schema() -> Value {
             "check_every": {"type": "integer", "default": 25},
             "algorithm": {"enum": Algorithm::NAMES, "default": "dcfr", "description": "dcfr is the default and the best measured (results/multiway_2026-12-14.md, results/experiments_2026-12-14.md); dcfr+, sapcfr+, apcfr+, apdcfr+ (E2) are opt-in variants"},
             "low_memory": {"type": "boolean", "default": false, "description": "keep no strategy sums (about half the solver state): the answer is the last iterate, the regret match of the regrets (experiment E3, results/experiments_2026-12-14.md): DCFR's last iterate needs about 1.25x its iterations to 0.3 % pot on the 3-way river; never allocated"},
+            "spike_guard": {"type": "boolean", "description": "on by default with low_memory: when 'iterations' arrives while the largest gain spikes (the last iterate), go on for spike_grace x iterations more (checks twice as often) until a check is back near the recent best or at the target; if the grace runs out, stop anyway with accuracy_warning. true: on for any algorithm; false: off"},
+            "spike_grace": {"type": "number", "default": 0.25, "description": "with the spike guard: extra iterations as a share of 'iterations' (0: detect and flag only)"},
             "mccfr_samples": {"type": "integer", "default": 10000},
             "evaluator": {"enum": ["fast", "general", "brute"], "default": "fast"},
             "memory_limit_mb": {"type": "number", "description": "default: THETA_MEMORY_MB, else half the memory available"},

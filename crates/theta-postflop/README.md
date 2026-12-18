@@ -103,6 +103,13 @@ terminal tables, bunching, locks (a locked node is never pruned). Measured in `r
 - `KernelOptions::last_iterate` (experiment E3): no strategy sums (half the solver state; `tree::build_without_sums`
   builds without them); every reader uses the regret match of the regrets, `Game::park_last_iterate` moves them
   into the sums slot for the `strat_sum` readers (UPI, saves) and `iterate` moves them back. Best with `dcfr+`.
+- `convergence` (2026-12-18): the spike guard of the last-iterate modes. `Monitor` classifies each exploitability
+  check (at target / converging / plateau / spike: robust statistics on log exploitability against log iteration,
+  Theil–Sen trend, MAD spread, modified z-score, plus a 2x relative and an absolute rise over the recent best);
+  `Guard` is the stop paths' policy (a limit in a spike: grace of `grace` x the limit, checks twice as close, stop
+  back in band; still spiking: `AccuracyWarning`). `Game::solve_with` turns it on for the last-iterate modes,
+  `Game::solve_guarded` takes the settings; `multiway::run::run` has `Plan::guard`. Tests on synthetic and real
+  check histories (`tests/convergence_histories.rs`, `tests/spike_guard.rs`).
 - `Pruning { threshold, unreached, revisit, warmup }` (regret-based pruning, Brown & Sandholm; the Libratus /
   Pluribus practice): at the traverser's decisions, an action no hand plays (regret-matched probability 0, regret
   at most `-threshold x` the hand's best) is not walked; with `unreached` (default) hands of ours that do not reach

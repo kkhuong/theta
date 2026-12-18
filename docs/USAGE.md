@@ -350,7 +350,9 @@ back, with the same numbers, the next time their handle is used.
   `caps: {"min_bet": 1}` (no-limit's min-raise, which GTO Wizard enforces and Pio's trees do not), theta builds GTO
   Wizard's library turn trees decision for decision.
 - **Stopping:** `accuracy` (exploitability in % of the pot, default 0.5), `max_iterations` (1000), `time_limit`
-  (seconds; `run.stopped_by` says what stopped it). `mode: "fast"` is the fast study mode (1.5 % of the pot or 60 s,
+  (seconds; `run.stopped_by` says what stopped it), `spike_guard` / `spike_grace` (the last-iterate modes go on
+  through a spike at a limit and flag the answer if it lasts: "Spike guard" below; `run.checks` lists every check).
+  `mode: "fast"` is the fast study mode (1.5 % of the pot or 60 s,
   a simpler tree where needed, the accuracy reached in `accuracy`; §15 "Fast mode and Default mode"). `threads` (0 = every
   core), `memory_mb` (refuse a tree that needs more). `save_precision: "strategy16"` writes a `.theta` save with
   16-bit strategies (about 4x smaller, for viewing). As an HTTP job (`POST /api/jobs/postflop_solve`) the progress has
@@ -730,6 +732,30 @@ falls back with a note); `cfr_variant` must keep regrets at or above zero, as wi
 holds the decoded regrets as f32 (they load back to the same 8-bit codes). theta-postflop: `tree::build_compact`,
 `fp8`, `Game::is_compact`.
 
+**Spike guard** (`"spike_guard"`, `"spike_grace"`; 2026-12-18, `results/spike_guard_2026-12-18/README.md`). Without
+strategy sums (`low_memory`, `storage: "compact"`, a last-iterate-only variant) the answer is the last iterate, which
+can spike for a few checks (a turn toy read 10.6 % of the pot at iteration 120 and was back under 0.3 % within 30-50
+iterations). The reported exploitability is always measured on the final state, but a solve stopped by
+`max_iterations` or `time_limit` in the middle of a spike would keep a worse strategy than it had a few checks
+earlier. The guard, on by default for those modes (off for DCFR's average; `"spike_guard": true` turns it on for any
+mode, `false` off), classifies every check: at the target, converging, plateau (oscillating), or **spike**: at least
+twice the recent best, at least 0.02 % of the pot and half the target above it, and a robust outlier of the recent
+trend (log exploitability against log iteration: Theil–Sen line, median absolute deviation, modified z-score over
+3.5). When a limit arrives while the latest check is a spike, the solve goes on for `spike_grace` x the limit
+(default 0.25: a quarter more iterations, and a quarter more time under `time_limit`) with checks twice as close, and
+stops at the first check back in the recent best's band or at the target (`run.spike_guard`: limit, at_iteration,
+spike_pct, best_pct, best_iteration, grace_iterations, grace_seconds, ending `recovered` / `target` /
+`grace_exhausted` / `cancelled`; with a clock `run.stopped_by: "recovered"`). If the grace runs out still spiking it
+stops anyway and flags the answer: `accuracy_warning` (top level and `run`) `{kind: "spike", exploitability_pct,
+best_exploitability_pct, best_iteration, limit, grace_iterations, grace_seconds}`, `accuracy.unstable: true`, a
+warning line in the text answer and the app's **Unstable** badge. `spike_grace: 0` only detects and flags. Every solve
+returns its checks (`run.checks`: `[{iteration, exploitability_pct}]`, this run's iterations); the job progress has
+the last 100 of them (`checks_total` counts all), with `convergence` (the latest check's state, guard on) and `spike_guard` while extending. A solve that
+meets no spike at a limit (and every solve that reaches its target) runs exactly as without the guard, bit for bit.
+`postflop_solve_multiway` has the same arguments (on by default with `low_memory`; under a tournament model only the
+relative tests apply), with `spike_guard` and `accuracy_warning` in its result. theta-postflop: `convergence`
+(`Monitor`, `Guard`), `Game::solve_guarded`.
+
 **GPU** (`device`, macOS, a theta built with the GPU: `cargo build --release -p theta-cli -p theta-server --features
 gpu`): `"device": "auto"` (default; `THETA_DEVICE` sets another default) solves on the device measured faster on
 this machine for the tree's class (street, size, chip EV / payoffs / exact bunching; `theta tune`, §15
@@ -806,7 +832,10 @@ player's best-response gain 0.14 / 0.20 / 0.29 % of the pot.
   benchmark, but it can stall on small spots), `cfr+`, `dcfr+`, `pcfr+`, `sapcfr+`, `apcfr+`, `apdcfr+` (experiment E2: no
   better than `dcfr` on the 3-way spots; `results/experiments_2026-12-14.md`), `linear`, `vanilla`, `mccfr`),
   `low_memory` (no strategy sums: about half the solver state, the last iterate is the answer; about 1.3x the
-  iterations of `dcfr` to 0.3 % pot on the 3-way river, experiment E3), `memory_limit_mb` (default: a quarter of the
+  iterations of `dcfr` to 0.3 % pot on the 3-way river, experiment E3), `spike_guard` / `spike_grace` (on with
+  `low_memory`: an `iterations` limit that arrives while the largest gain spikes is extended by a quarter, checks twice
+  as often, until a check is back near the recent best; `accuracy_warning` if it lasts; "Spike guard" in §9),
+  `memory_limit_mb` (default: a quarter of the
   RAM on macOS, half the available memory on Linux; a solve over it is refused before allocating, with the estimate),
   `compress` (16-bit regrets and strategy sums, half the memory, same speed: on by default; `false` for f32, `"auto"`
   for f32 unless only 16-bit fits, the default with `mccfr`).
@@ -1443,7 +1472,8 @@ or the Fast / Default switch in the postflop spot form; remembered on the device
   is never changed: the mode changes how far the solver runs, not the question. Fictitious play does not converge
   evenly: measured 1.6 % of the pot on an 8-max MTT ICM spot (0.33 % at 300), 0.45 % on 6-max 25bb chip EV.
 - **The accuracy is always shown.** Every mode call returns `"mode"` and `"accuracy": {exploitability_pct, target_pct,
-  reached, stopped_by (target / time / iterations / cancelled), simplified, text, exact_available, default_from_cache}`,
+  reached, stopped_by (target / time / iterations / cancelled / recovered), simplified, text, exact_available,
+  default_from_cache}` (and `unstable: true` when the spike guard flagged the solve),
   and the text answer starts with it: `Fast mode: accurate to 1.4 % of the pot`. Postflop it is the solve's
   exploitability as a share of the pot (under ICM, of what the pot is worth). Preflop it is the largest gain a
   player has from deviating, as a share of the blinds and antes (under a tournament model valued at the table's

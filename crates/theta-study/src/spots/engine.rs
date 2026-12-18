@@ -340,6 +340,12 @@ impl Engine {
     pub fn iteration(&self) -> Result<u64, String> {
         self.game(|g| g.iteration as u64)
     }
+
+    /// Whether the built game solves without strategy sums, so its answer is the last iterate (`low_memory`, the
+    /// compact storage, a last-iterate-only variant): the spike guard's default (theta-postflop `convergence`).
+    pub fn last_iterate(&self) -> bool {
+        self.game(|g| g.is_last_iterate() || g.is_compact() || g.kernel_options().variant.last_iterate_only()).unwrap_or(false)
+    }
 }
 
 // ------------------------------------------------------------ node readers on the Game itself

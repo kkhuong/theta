@@ -61,6 +61,8 @@ terminal of one walk per traverser after some iterations, by kind, against the r
   "iterations": 1000, "target_exploitability": 0.3, "check_every": 25,
   "algorithm": "dcfr",                    // dcfr (default), dcfr-pf, cfr+, dcfr+, pcfr+, sapcfr+, apcfr+, apdcfr+, linear, vanilla, mccfr
   "low_memory": false,                    // true: no strategy sums, the last iterate is the answer (E3)
+  "spike_guard": null,                    // default on with low_memory: a spike at the iteration limit is waited out
+  "spike_grace": 0.25,                    // the spike guard's extra iterations, a share of "iterations" (0: flag only)
   "mccfr_samples": 10000,                 // mccfr: deals per player per "iteration"
   "evaluator": "fast",                    // fast (default), general, brute
   "memory_limit_mb": null,                // refuse above this (default: 1/4 of RAM on macOS, 1/2 of available on Linux)
@@ -192,7 +194,11 @@ benchmarked against it:
   iterations DCFR 0.29%, PCFR+ 0.57%. DCFR stays the default. Experiment E2 (`results/experiments_2026-12-14.md`)
   added `dcfr+`, `sapcfr+`, `apcfr+`, `apdcfr+`: on the river benchmark 225 / 300 / 300 / never (stalls at 2.7 %)
   iterations to 0.3 % against DCFR's 200. `low_memory` (E3) keeps no strategy sums (never allocated): DCFR's last
-  iterate reaches 0.3 % in 250 iterations there.
+  iterate reaches 0.3 % in 250 iterations there. With it the spike guard is on (theta-postflop `convergence`, USAGE.md
+  §9 "Spike guard"): when `iterations` arrives while the largest gain spikes (at least twice the recent best and a
+  robust outlier of the recent trend), the run goes on for `spike_grace` x `iterations` more with checks twice as
+  often and stops at the first check back near the recent best or at the target; if the grace runs out, the result
+  has `accuracy_warning` (and `spike_guard` says what it did).
 - `dcfr-pf`: postflop-solver's schedule (alpha 1.5, beta 0.5, gamma 3 counted from the last power of 4, i.e. the
   strategy sums restart at iterations 4, 16, 64, 256, ...). On turn_srp3 it needs ~25% fewer iterations (max gain
   0.90% vs 1.16% of the pot at 120 iterations; river_srp3 0.47% vs 0.63% at 150, equal at 250), but on the heads-up

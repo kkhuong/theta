@@ -1,0 +1,20 @@
+# Summarises caps.tsv: per spot and storage, how many capped solves end mid-spike without and with the guard, how
+# many the guard extended, how they ended, and the extra iterations.
+#   snake caps_summary.sn caps.tsv
+import csv, sys, collections
+rows = list(csv.DictReader(open(sys.argv[1]), delimiter='\t'))
+by = collections.defaultdict(lambda: {0: [], 1: []})
+for r in rows:
+    by[(r['spot'], r['storage'])][int(r['guard'])].append(r)
+print('| spot | storage | caps | mid-spike without the guard | with the guard: extended | recovered / target / grace out | mid-spike unflagged | flagged | extra iterations (median, max) |')
+print('|---|---|---|---|---|---|---|---|---|')
+for (spot, st), g in by.items():
+    off, on = g[0], g[1]
+    caps = {r['cap']: r for r in off}
+    ext = [r for r in on if r['extended'] == '1']
+    end = collections.Counter(r['ending'] for r in ext)
+    extra = sorted(int(r['iterations']) - int(r['cap']) for r in ext)
+    unflag = [r['cap'] for r in on if r['mid_spike'] == '1' and r['warning'] == '0']
+    print(f"| {spot} | {st} | {len(off)} | {sum(r['mid_spike'] == '1' for r in off)} ({', '.join(r['cap'] for r in off if r['mid_spike'] == '1')}) | {len(ext)} | "
+          f"{end.get('recovered', 0)} / {end.get('target', 0)} / {end.get('grace_exhausted', 0)} | {len(unflag)} | {sum(r['warning'] == '1' for r in on)} | "
+          f"{extra[len(extra) // 2] if extra else '-'}, {extra[-1] if extra else '-'} |")

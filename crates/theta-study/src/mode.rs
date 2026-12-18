@@ -153,7 +153,8 @@ pub fn accuracy_text(pct: f64) -> String {
 
 /// Adds `mode` and `accuracy` to the result of a mode call (`json`, `text` as the operation returned them).
 ///
-/// `accuracy` = `{exploitability_pct, target_pct, reached, stopped_by, text, exact_available, default_from_cache}`:
+/// `accuracy` = `{exploitability_pct, target_pct, reached, stopped_by, text, exact_available, default_from_cache}`
+/// (and `unstable: true` when the spike guard flagged the solve, crate::spike_guard):
 /// postflop from the solve's exploitability (a share of the pot; under a tournament model of what the pot is
 /// worth); `nash` (enumerated) from the largest exploitability of a player as a share of the pot before the
 /// first action, in the result's unit (chips, bb or the tournament unit of `start_equity`); Monte Carlo has no
@@ -201,12 +202,17 @@ fn postflop_accuracy(out: &Map<String, Value>) -> Map<String, Value> {
     if stopped == "time" {
         text.push_str(&format!(" (time limit reached before the target {} %)", target.map_or("?".into(), |t| format!("{t}"))));
     }
+    // The spike guard's flag (crate::spike_guard; the text answer has its own line).
+    let unstable = run.get("accuracy_warning").is_some_and(Value::is_object);
     let mut m = Map::new();
     m.insert("exploitability_pct".into(), json!(finite(pct)));
     m.insert("target_pct".into(), json!(target));
     m.insert("reached".into(), json!(target.is_some_and(|t| pct <= t)));
     m.insert("stopped_by".into(), json!(stopped));
     m.insert("simplified".into(), run.get("simplified").cloned().unwrap_or(Value::Null));
+    if unstable {
+        m.insert("unstable".into(), json!(true));
+    }
     m.insert("text".into(), json!(text));
     m
 }
