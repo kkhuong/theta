@@ -6,6 +6,11 @@
 # (scripts/check-arch.sh group 8: test-affected.sh, integrate.sh, CI) and fails on any site missing here, a wrong
 # `sites` count, a missing field, a test that does not exist, or a site without its `// SAFETY:` comment.
 #
+# Where the heavy checks run (docs/agents.md section 9): Miri, AddressSanitizer and Kani locally by
+# scripts/unsafe-checks.sh (integrate.sh runs --changed; the heavy Kani harnesses only with --kani-heavy) and in CI
+# (.github/workflows/ci.yml: jobs `unsafe-checks` and `kani`, on the public mirror after a release push). The Kani
+# harnesses are listed in scripts/unsafe-checks.sh (KANI_HARNESSES) and the CI matrix as well as in `kani` below.
+#
 # Fields (all required; a list names tests: `fn NAME` must exist in the crate; a string "none: ..." is a written
 # reason, four words or more, why that check cannot apply):
 #   file, item     the site's file (from theta/) and item; `item` may be a list of items sharing one proof

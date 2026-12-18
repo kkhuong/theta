@@ -20,8 +20,10 @@
 #      scripts/app-smoke.sh (headless: starts theta-website, loads the app page and a few API calls, stops it; ~20 s),
 #      scripts/check-arch.sh --strict (any architecture violation fails the gate; since refactor phase 6; group 8 is
 #      the unsafe gate's static check, safety/unsafe_sites.toml);
-#   6. the unsafe gate's heavy checks when the merge touches a module with `unsafe` sites: Miri and
-#      AddressSanitizer on those modules (scripts/unsafe-checks.sh --changed; needs nightly with Miri);
+#   6. the unsafe gate's heavy checks when the merge touches a module with `unsafe` sites: Miri,
+#      AddressSanitizer and Kani on those modules (scripts/unsafe-checks.sh --changed; needs nightly with Miri; Kani
+#      only for the light harnesses of those modules, each under a KANI_TIMEOUT (20 min) and the benchmark lock, and
+#      skipped with a notice where ~/.kani is missing; the heavy harnesses run by hand with --kani-heavy);
 #   7. with --push: git push origin main.
 # A failed gate leaves the merge commit on local main, unpushed: fix on top and run the gates again with
 # `scripts/integrate.sh --gates-only [--push]`, or drop the merge with `git reset --hard ORIG_HEAD`.
@@ -127,8 +129,8 @@ step "unsafe heavy checks"
 umods=$(snake scripts/check_unsafe.py modules --base origin/main)
 if [ -n "$umods" ]; then
   wait_quiet
-  scripts/unsafe-checks.sh --changed origin/main >>"$LOG" 2>&1 || fail "unsafe heavy checks: Miri / ASan on $(echo $umods) (see log)"
-  ok "unsafe heavy checks (Miri, ASan): $(echo $umods)"
+  scripts/unsafe-checks.sh --changed origin/main >>"$LOG" 2>&1 || fail "unsafe heavy checks: Miri / ASan / Kani on $(echo $umods) (see log)"
+  ok "unsafe heavy checks (Miri, ASan, Kani where installed): $(echo $umods)"
 else
   ok "unsafe heavy checks: no module with unsafe sites changed"
 fi

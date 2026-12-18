@@ -84,7 +84,11 @@ Scripts (all in `scripts/`):
 - `build-native.sh` / `build-native.ps1`: CPU-tuned build (above); `build-native.sh --check DIR_A DIR_B` compares two
   existing builds on the same solves without building (checked 2026-12-14: all six cases run and compare). The `.ps1`
   is a port of pie-rs's and has not been run (no Windows / PowerShell here).
-- CI: `.github/workflows/ci.yml` (runs once the public mirror has it: the mirror's root is `theta/`).
+- CI: `.github/workflows/ci.yml` (runs once the public mirror has it: the mirror's root is `theta/`). Jobs: `test`
+  (five targets), `satellites`, `windows-gnu`, `freebsd` (weekly / on demand), `lint`, and the unsafe gate's heavy
+  checks: `unsafe-checks` (nightly Miri and AddressSanitizer on ubuntu-24.04 and macos-15 for every push to main, the
+  weekly schedule and on demand; the whole-suite ASan weekly / on demand) and `kani` (one job per proof harness,
+  ubuntu-24.04: weekly, on demand and on pull requests that touch unsafe code; docs/agents.md section 9).
 
 ## Linux test run (Docker)
 
