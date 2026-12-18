@@ -16,9 +16,9 @@ path = "src/main.rs"
 [dependencies]
 theta-postflop = { path = "../theta-postflop" }
 theta-cards = { path = "../theta-cards" }
+# The machine's available memory (`os::host_memory` on macOS: theta_runtime::sysinfo).
+theta-runtime = { path = "../theta-runtime" }
 rayon = "1"
 # A faster allocator for the binary (the solver allocates per node visit), as theta and theta-server.
 mimalloc = { version = "0.1", default-features = false }
 
-[dev-dependencies]
-theta-runtime = { path = "../theta-runtime" }

@@ -225,10 +225,27 @@ One setting since 2026-12-14 (`theta_preflop::resources`; user guide: docs/USAGE
 | OS | total | available now |
 |---|---|---|
 | Linux | `/proc/meminfo` `MemTotal` | `MemAvailable`, capped by the cgroup memory limit (v2 `memory.max - memory.current`, v1 `limit_in_bytes - usage_in_bytes`), so Docker / systemd limits count |
-| macOS | `sysctl hw.memsize` | `host_statistics64`: free (with speculative) + purgeable + file-backed pages; M3 Pro at 74% "free": 7.3 of 18 GB |
+| macOS | `sysctl hw.memsize` | what the kernel gives without compressing or swapping (since 2026-12-18, `sysinfo::mac_available`): free pages (with speculative) + purgeable + the file-backed pages above the file-cache floor (`host_statistics64` `external_page_count` - `sysctl vm.vm_page_filecache_min`; with the floor unknown, no file pages count) |
 | FreeBSD | `sysctl hw.physmem` | free + inactive + cache pages |
 | Windows | `GlobalMemoryStatusEx` `ullTotalPhys` | `ullAvailPhys` |
 | others | None | None |
+
+**macOS, honest since 2026-12-18** (results/arena_storage_2026-12-18). XNU's page-out daemon drops file-backed pages
+only while there are more than `vm.vm_page_filecache_min` of them (about a quarter of this Mac's RAM, 4.8-5.2 GB, and
+it moves); below that floor it compresses anonymous memory, the solver's own included, and a full compressor swaps.
+So file-backed pages count only above the floor. The formula before (free + purgeable + every file-backed page)
+counted the file cache the kernel keeps, and theta-pio's `show_memory` (hiros's `kern.memorystatus_level`, the
+"memory free percentage" `memory_pressure` prints, 70-75 % here) counted inactive anonymous memory as well; the
+postflop estimate's `available_memory` came from the latter. On 2026-12-18 at 10:06, with VS Code and Claude Code open
+and 3.2 GB in swap, they said 7.1 GB and 13.7 GB while a compact solve that grew past about 7.5 GB already made the
+machine compress and swap; the new formula says 3.3 GB for that moment (3.5-3.7 GB in the same state later). theta-pio's
+macOS `show_memory` (and its memory checks before `build_tree` / `rebuild_tree` / `add_all_flops`) reads this figure
+now too; Linux and Windows are unchanged. What follows from it on macOS: the default memory limit (half of the
+available memory: `theta_runtime::resources::default_memory_limit`, when neither `memory_mb` nor `THETA_MEMORY_MB` is
+set) is about 1.6-1.8 GB on this Mac with the editors open instead of 3.5-7 GB, so `postflop_solve`'s `storage: "auto"`
+takes 16-bit or compact storage for trees from about that size and refuses what does not fit even in compact (set
+`memory_mb` or `THETA_MEMORY_MB` to allow more, knowing the machine will compress); the Monte Carlo preflop and
+multiway limits and `theta tune`'s calibration limit follow the same default.
 
 Estimates of whether a solve fits should compare with `available_memory()`, not the total. Checked: tests pass on
 macOS; the Linux, Windows and FreeBSD code compiles for those targets (`cargo check`), and the `/proc/meminfo` and

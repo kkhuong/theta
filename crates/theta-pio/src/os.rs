@@ -15,9 +15,11 @@
 /// The edge build calls `GlobalMemoryStatusEx` and reads `ullTotalPhys` and
 /// `ullAvailPhys` (standby cache included). Windows does that. Linux reads
 /// `MemAvailable`, or `MemFree` when that key is absent. macOS cannot use the
-/// free-page list: the kernel keeps it near `vm.page_free_target`, under Pio's
-/// 142 MB margin, while gigabytes are still reclaimable. The percent
-/// `memory_pressure` prints is `kern.memorystatus_level`.
+/// free-page list alone (the kernel keeps it near `vm.page_free_target`, under Pio's
+/// 142 MB margin): it reads theta's figure, free + purgeable + the file-backed pages
+/// above the kernel's file-cache floor (`theta_runtime::sysinfo::mac_available`, since
+/// 2026-12-18; hiros read the "memory free percentage" `kern.memorystatus_level`,
+/// which counts inactive anonymous memory that the kernel would compress first).
 pub(crate) fn host_memory() -> (u64, u64) {
     #[cfg(target_os = "windows")]
     {
@@ -25,15 +27,14 @@ pub(crate) fn host_memory() -> (u64, u64) {
     }
     #[cfg(target_os = "macos")]
     {
+        // Available: theta's own figure (theta_runtime::sysinfo::mac_available, 2026-12-18): what macOS gives without
+        // compressing or swapping. hiros's `kern.memorystatus_level` share of the total counted inactive anonymous
+        // memory too (13.7 GB "available" when a solve past 7.5 GB already compressed and swapped,
+        // results/arena_storage_2026-12-18).
         let total = sysctl_uint(c"hw.memsize").unwrap_or(0);
         let page = sysctl_uint(c"hw.pagesize").unwrap_or(4096);
-        let free_pages = sysctl_uint(c"vm.page_free_count")
-            .unwrap_or(0)
-            .saturating_mul(page);
-        let avail = match sysctl_uint(c"kern.memorystatus_level") {
-            Some(pct) if total > 0 => total.saturating_mul(pct) / 100,
-            _ => free_pages,
-        };
+        let avail = theta_runtime::sysinfo::available_memory()
+            .unwrap_or_else(|| sysctl_uint(c"vm.page_free_count").unwrap_or(0).saturating_mul(page));
         return (total, avail);
     }
     #[cfg(target_os = "linux")]

@@ -1315,7 +1315,9 @@ from a shared counter, so performance and efficiency cores both stay busy until 
 (`postflop_solve_multiway`), `--memory-mb` (CLI `nash`, `postflop solve`): refuse a solve whose predicted memory is
 above this many MB, before anything is allocated, with the estimate in the message. Default: `THETA_MEMORY_MB`
 (environment), else half the memory available when the solve starts (`theta_preflop::sysinfo::available_memory`, which
-counts container limits on Linux).
+counts container limits on Linux; on macOS it is what the kernel gives without compressing or swapping: free +
+purgeable + the file cache above the kernel's floor, since 2026-12-18, so the default is lower there than before:
+docs/PLATFORMS.md, "Memory budgeting").
 
     THETA_THREADS=5 THETA_MEMORY_MB=4000 theta nash ... --engine mc --iterations 100000000
     theta nash ... --engine mc --threads 4 --memory-mb 2000
