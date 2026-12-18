@@ -43,6 +43,9 @@ Not scheduled yet:
      (push/fold, reshoves, ICM), and answers for suit-equivalent boards (a pack answers only the exact board text).
   3. Later layers make both modes faster: warm-start nets, then value nets as an instant mode.
 - **After the refactor.**
+  - **CI clippy is red on main (found 2026-12-17):** `-D correctness` fails on theta-pio's `eq_op` lint in
+    `walk/v4_large.rs`, `walk/v4_small.rs` and `street0.rs` (a value compared with itself). Fix first, with the
+    clippy gate below.
   - **Code quality (Kevin, 2026-12-16):** `cargo clippy` as a merge gate (`-D warnings` in `scripts/integrate.sh`);
     named settings structs for the 36 functions with too many arguments; one coverage measurement (`cargo llvm-cov`)
     and tests where engine code is uncovered; `// @ts-check` type checks in the app's JavaScript.
