@@ -162,7 +162,7 @@ which the audit found reads backwards.
 **Logic.** New operation `spot_fingerprint {operation, args, result?}` -> `{fingerprint, stale}` (`theta-api`
 `cache::spot_fingerprint`): SHA-256 (16 hex digits) of the solve cache's normalised arguments (defaults filled in,
 keys sorted, whole numbers one way, range texts without spaces) without the arguments that only set the solving or
-the output (`accuracy`, `max_iterations`, `iterations`, `time_limit`, `mode`, `seed`, `algorithm`, `threads`, files,
+the output (`accuracy`, `max_iterations`, `iterations`, `time_limit`, `mode`, `seed`, `algorithm`, `storage`, `threads`, files,
 `detail`, …; `NOT_THE_SPOT`). Same spot -> same fingerprint whatever the accuracy, mode, iterations, threads or spaces;
 any change of board, pot, stacks, blinds, ante, ranges, sizes, payouts, engine (push/fold -> full tree) or models ->
 another. With `result` the answer says `stale: true/false`.
@@ -201,6 +201,7 @@ JSON, `fast_pack` outputs and every solve are unchanged.
 - `check_pack.sn`: bug 1's check (exit 1 on any failure). `before_after.sn`: bug 2 / 4 before and after through two
   builds' HTTP APIs.
 - Code: `crates/theta-study/src/{packs,postflop,myhands}.rs`, `crates/theta-api/src/{cache,lib}.rs`,
-  `crates/theta-server/web/app/js/{stale,study,myhands,postflop,preflop}.js`; `results/break_mode_2026-12-17/make_pack.sn`.
+  `crates/theta-server/web/app/js/{stale,study,myhands,postflop,preflop}.js` (stale.js embedded in theta-website:
+  `crates/theta-server/src/http.rs`, ASSETS); `results/break_mode_2026-12-17/make_pack.sn`.
 - Docs: `docs/USAGE.md` (postflop_study, My hands, Fast packs, Solve cache: spot fingerprint), `docs/GUI.md`,
   `docs/operations.md` (generated).
