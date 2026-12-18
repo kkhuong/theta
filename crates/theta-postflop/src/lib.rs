@@ -35,6 +35,8 @@ pub mod save;
 pub mod simd;
 pub mod solver;
 pub mod tree;
+/// Warm start from a coarse solve: a lighter tree's regrets and strategy sums mapped onto the full tree.
+pub mod warm;
 
 // The foundations, from theta-cards (refactor phase 1), under the paths this crate and its users had.
 pub use theta_cards::{cards, iso};

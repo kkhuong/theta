@@ -254,6 +254,31 @@ and vectors held 241.5 MB in 2.2 M allocations (bodies 136.6, children 62.2, act
 tree alone: 0.29 -> 0.17 s, peak RSS 275 -> 200 MB. Peak RSS of the K72r solve: 4.65 GB (4.73 GB with per-node
 metadata, 5.43 GB before the row arenas).
 
+## Warm start from a coarse solve
+
+`warm::transfer(&mut coarse, &mut fine, &WarmOptions)` maps a solved coarse game (the same board, pot, stack and
+ranges; fewer bet sizes, e.g. `warm::coarse_config(&cfg, 1)`: each bet, raise and donk menu cut to its middle size,
+all-ins kept) onto a fresh fine game, which is then solved as usual: its exploitability is measured on it, so only
+iterations are saved. The two trees are walked together: fold / check / call map to themselves, a bet or raise to the
+nearest coarse size (share of the pot, of the pot after the call for a raise, on a log scale; a sized bet to a sized
+coarse bet when there is one, an all-in to the all-in), chance nodes by card; an action with no counterpart and its
+subtree start cold. `Method::Regrets` (the default) copies the coarse regrets (each mapped action the whole row;
+`split: true` shares it between the actions mapped to one coarse action), scaled by `weight` (0.3), without the
+strategy sums (`sums`), and starts the fine game's DCFR clock at `weight` x the coarse iterations. `Method::Strategy` is
+Brown & Sandholm's strategy-based warm start (one iteration of the fine game's kernel from the mapped answer, weighted
+as `equivalent` iterations). Every storage on either side (f32, 16-bit, low-memory, compact), isomorphic or full trees
+(a reduced coarse game is expanded for a full fine one), CPU and GPU (the GPU starts from the game's regrets).
+
+**Not used by any solve** (results/warm_start_2026-12-18, the ROADMAP's goal of 1.5-2x fewer iterations not met):
+through `postflop_solve` (a `warm_start` argument, measured and kept out: the patch is in the results folder) it took
+0.88x the time on a 16-bit multi-size flop, 1.23x on a compact one and 0.72-1.26x on GTO Wizard turns (median 1.03x),
+where DCFR's own non-monotone convergence moves iterations-to-target as much. A mapped start is 25-30 % of the pot exploitable
+(each new size's subtree is another size's), which DCFR fixes about as fast from scratch; `Method::Strategy` was worse.
+It stays for the tree edits of docs/ROADMAP.md and further warm-start experiments. `examples/warm_bench.rs` runs the
+engine alone; `tests/warm_start.rs`: identity transfer in every storage, the share rule, storage pairs, refusals, the
+GPU continuing a warm start as the CPU does, and the differential check against a cold solve (both reach the target,
+game values within the two exploitabilities, root frequencies within 5 points).
+
 ## Estimating before solving
 
 `estimate::estimate(&cfg, [&oop, &ip], threads, target_pct) -> Estimate` counts the tree without building it

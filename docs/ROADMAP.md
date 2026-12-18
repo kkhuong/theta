@@ -124,9 +124,15 @@ Not scheduled yet:
           iteration), so `auto` takes it there; chip EV and ICM stay on the CPU (0.5-0.97x). Open: a subtree-major
           GPU kernel (a river subtree per threadgroup, rows on chip), which would beat the CPU on chip EV and bound
           the GPU's memory by a batch (today its working rows make compact save nothing there).
-       2. **Warm start from a coarse solve.** Solve a lighter tree of the same spot first (fewer sizes), map its
-          strategy and regrets onto the full tree, finish exactly there. Goal: 1.5-2x fewer iterations to the same
-          exploitability on GTO Wizard-sized trees; keep only if the total time (coarse + fine) falls.
+       2. ~~**Warm start from a coarse solve.**~~ Done 2026-12-18: **goal not met, total time not lower; not a solve
+          option** ([results/warm_start_2026-12-18](results/warm_start_2026-12-18/README.md)). A coarse tree (one size
+          per menu, all-ins kept) solved to 2 % of the pot, its regrets mapped onto the full tree (nearest size on a log
+          scale, weight 0.3), the full tree solved to its own target: through `postflop_solve` 0.72-1.26x the cold wall
+          time on six GTO Wizard spots (median 1.03x; a 16-bit flop 0.88x, a compact flop 1.23x, turns 0.72-1.26x),
+          peak memory up to +42 %. A mapped start is 25-30 % of the pot exploitable (each new size's subtree is another
+          size's), which DCFR fixes about as fast from scratch; strategy-based warm starting (Brown & Sandholm) was
+          worse. The mapping stays in the engine (theta-postflop `warm`, every storage, CPU and GPU, tested; nothing
+          calls it); the measured `postflop_solve` argument is a patch in the results folder.
        3. **Arena storage plus smaller node metadata.** One arena per tree for regrets / sums in depth-first order
           (the plan in results/pf_perf_2026-12-15, "Not done": -416 MB, -8 % peak on K72r, and contiguous rows for
           the prefetcher; theta-upi output stays byte-identical through accessors), and the compact tree's node
@@ -157,7 +163,9 @@ Not scheduled yet:
     warm-starting from the old solve. Today sizes are set before solving (`bets`, per-level raises, `allin_commit`,
     live caps; Pio's `add_line` / `remove_line` in theta-pio), and solved preflop / MTT trees can only prune. Node
     locking already works (`postflop_lock`, USAGE). The redesign puts both behind a "⋯" menu on each action and
-    line step (add size, remove action, lock, solve again).
+    line step (add size, remove action, lock, solve again). The mapping exists (theta-postflop `warm::transfer`,
+    2026-12-18), but expect little: a turn solved to 0.3 % with one size added starts at 3.3 % of the pot and needs
+    200 of a cold solve's 240 iterations (results/warm_start_2026-12-18).
   - **Next (Kevin approved, 2026-12-16), after the range-table layout:**
     1. **Multiway leaf net:** EQR for pots that see a flop three-way (open + flat + BB, called squeezes). Today those
        ends use averages ("kind means"); train on exact 3-way flop solves from theta-postflop's 3-player mode (now
@@ -181,7 +189,8 @@ Not scheduled yet:
 - **Research ideas.** Details, sources and experiment designs:
   [docs/research/methods_2026-12-15.md](docs/research/methods_2026-12-15.md). Top 5 by value for effort:
   1. HS-DCFR schedules: α, β, γ that change during the run (E10, about half a day).
-  2. Warm starts across related solves: size sweeps, stack variants, report flops (E11).
+  2. Warm starts across related solves: size sweeps, stack variants, report flops (E11). The coarse-to-full part
+     was measured on 2026-12-18 and does not pay (median 1.03x the time; results/warm_start_2026-12-18).
   3. LBR plus AIVAT and anytime-valid stopping for Play vs Theta Solver (E6, extended).
   4. 3-way flops in 18 GB: stochastic rounding plus 16-bit last-iterate storage (E13).
   5. River-card (public chance) sampling in the postflop kernel (E12).
