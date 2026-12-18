@@ -65,6 +65,10 @@ left / entrants / others; the same numbers are in `spots.json`.
 | `b_ft_6` | BTN / SB / BB stacks of a real hand at 8 left (in bb), payouts | Level (BB 220K from VAULT's 40.36bb average at 8 left); LJ / HJ / CO constructed |
 | `b_3h` | Payouts | Level (as b_ft_6); stacks = A2's real 3-handed chip shares applied to B's chips |
 
+GTOW custom ICM solves of all 10 spots were collected on 2026-12-17 (each spot's `gtow` block: every seat's RFI, SB
+and BB vs every open, per hand by name; Ks7d2c SRP flop nodes for `a1_ft_8`, `a2_ft_8`, `b_ft_6`); details in the
+results README.
+
 ## Ante structures
 
 - **WSOP Paradise (a1, a2), live: big blind ante = 1 BB**, paid by the big blind alone (80k at 40k/80k). The

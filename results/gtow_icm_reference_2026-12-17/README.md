@@ -7,6 +7,8 @@ definitions from public chip counts. Phase 2: the GTOW custom ICM solves of the 
 
 Files here:
 - `build_spots.sn`: writes `fixtures/gtow/icm/<spot>.json` and `spots.json` (`snake build_spots.sn`).
+- `gtow_icm.js` (GTOW reader, phase 2), `merge_gtow.sn` (writes the `gtow` blocks), `gtow_icm_dump_2026-12-17.json` /
+  `gtow_icm_post_2026-12-17.json` (raw GTOW dumps).
 - `pokernews_seatdraws.json`: the PokerNews seat-draw tables used (table, seat, name, country, chips), parsed from
   the pages' HTML on 2026-12-17.
 - `a1_day2a_seatdraw_L11.json` / `a1_day2b_seatdraw_L11.json`: A1's Day 2a (420 stacks, 625,986,000) and Day 2b
@@ -133,6 +135,64 @@ A2 PokerNews 281 places, B the CoinPoker lobby ladder (via VAULT). Kevin's defau
 needed here. `inputs_exact` in each spot says whether entries and players left are exact (all entries are; players
 left are real counts for every A1/A2 spot except the modelled `a1_bubble_441`; B's are chosen stages).
 
-## GTOW limits
+## Phase 2: GTOW custom ICM solves (collected 2026-12-17)
 
-- ICM field: at most 4,096 entrants (Kevin, 2026-12-17); every spot here is under it (largest 2,891).
+One GTOW tab (Claude in Chrome, Kevin's session, GW 2.36), closed at the end. **17 GTOW runs** in all (11 preflop
+trees: the 10 spots + a first test of `b_3h`; 3 postflop trees + 3 flop solves), far under the 260/hour cap; reads in
+library mode, no HTTP 429.
+
+- Tool: `gtow_icm.js` (GICM, the ICM variant of `poker-coach/tools/gtow_ref.js`: same per-hand-by-name format and
+  rebuilt-totals check, for custom ICM trees at 9/8/6/3-handed). Per spot: `GW.build({stacks, ante, icm: {left,
+  others, payouts, entrants}})` with exactly the phase-1 inputs (the real or sampled other stacks sent as a list, not
+  an average); live events: BB-ante patch (only the BB posts 1bb, `ante_distribution_method: BB_ANTE`); CoinPoker:
+  per-player ante 0.1671bb. Root checked: stacks behind = stack - blind - ante (e.g. `a1_ft_8` BB 19.0 -> 17.0
+  behind + 1 in; `b_mid_40` BB 107.2 -> 106.033), pot 2.5bb (live) / 2.502bb (6 x 0.167 + 1.5) / 2.001bb (3-handed).
+- Raw dumps: `gtow_icm_dump_2026-12-17.json` (preflop) and `gtow_icm_post_2026-12-17.json` (postflop);
+  `merge_gtow.sn` writes them into each spot's `gtow` block (re-run after `build_spots.sn`).
+- Read per spot: every seat's RFI; SB and BB vs every open size used (>= 0.5%) including open-jams; BB vs SB limp.
+  7 to 27 nodes per spot, 211 in all. Every node passed the checks (grid order, AA never folds, landmark hands by
+  name and index, the 169 cells' range-weighted totals rebuilt within 1.5 points of GTOW's node totals).
+- Postflop (3 spots, `gtow.postflop`): the ICM SRP BTN open vs BB call on **Ks7d2c**, `a1_ft_8` (BTN 2bb), `a2_ft_8`
+  (BTN 2.1bb), `b_ft_6` (BTN 2bb); tree = GW.postTree with ICM (the folded players' stacks appended to the field:
+  checked others + 2 = players left), FIXED flop menu b18 b33 b55 b80 b100 b150 + all-in, `GW.check` format mtt / ICM
+  true. Saved: the BB root and the BTN after a check: action frequencies, sizes used, hand classes / draw classes /
+  equity buckets (combos per action), and per 169 class each player's EV, EQ and EQR (range-weighted).
+
+| Spot | GTOW solution | Nodes | RFI (% of the time, not folding) |
+|---|---|---|---|
+| a1_bubble_441 | 517de716 | 23 | U8 34 U7 6 LJ 26 HJ 10 CO 61 BTN 38 SB 100 |
+| a1_itm_202 | ea098c5d | 23 | U8 16 U7 18 LJ 22 HJ 25 CO 29 BTN 40 SB 88 |
+| a1_ladder_24 | acb009e4 | 25 | U8 18 U7 20 LJ 22 HJ 28 CO 35 BTN 42 SB 70 |
+| a1_ftbubble_9 | 7dd2f2ee | 27 | U9 11 U8 28 U7 24 LJ 22 HJ 15 CO 25 BTN 73 SB 77 |
+| a1_ft_8 | 651ee583 | 24 | U8 16 U7 37 LJ 23 HJ 26 CO 30 BTN 35 SB 90 |
+| a2_mid_137 | d3d0799e | 26 | U8 18 U7 18 LJ 23 HJ 22 CO 36 BTN 39 SB 91 |
+| a2_ft_8 | 1e16c3a8 | 26 | U8 15 U7 14 LJ 18 HJ 23 CO 36 BTN 79 SB 95 |
+| b_mid_40 | d2e0c690 | 14 | LJ 22 HJ 27 CO 34 BTN 41 SB 77 |
+| b_ft_6 | d9e6572e | 16 | LJ 19 HJ 40 CO 44 BTN 42 SB 88 |
+| b_3h | f0de3e9e | 7 | BTN 63 SB 83 |
+
+(SB RFI includes limps. Full ids, URLs and inputs as entered are in each spot's `gtow` block.)
+
+### What GTOW exposes about its ICM / field model
+
+- The payload's `tournament_data`: `players_remaining`, `average_stack`, `stacks` (the other tables' stacks: GTOW
+  takes an explicit list, which is what we sent), `stacks_distribution_type: "LogNormal"` and
+  `lognormal_deviation` (what GTOW's own editor uses to generate the field when no list is given), and
+  `tournament_structure` (`total_entrants`, `prize_pool` = the sum of the payout levels sent, one level per place
+  left). Which ICM formula GTOW applies over table + field is not stated in the data (not checked in its docs).
+- Per player at every node, `tournament_evs_converter`: `dollar_ev`, `tournament_equity` and `table_equity`, each
+  `{slope, intercept}` in the node's EV (bb). Checked on all final-table spots: `dollar_ev` at the player's EV is
+  the $ ICM equity **above the guaranteed prize** (it sums to the prize pool left minus players left x the last
+  place's prize: `a1_ft_8` $20,850,828 = $29,650,000 - 8 x $1,100,000; `b_3h` $879 = $2,865.31 - 3 x $662.03),
+  and `tournament_equity` is the share of that amount (sums to 1.0000). `merge_gtow.sn` stores each seat's
+  `icm_dollar_equity` (that + the guarantee) and `icm_share_above_min` at the root.
+- EVs (`ev`, `hand_ev`, `node_ev`, `total_ev`) are in GTOW's ICM EV unit (bb-equivalent, via that converter).
+  Preflop `hand_eqs` / `hand_eqrs` are 0 (as in ChipEV, see `results/gtow_reference_2026-12-17/`); postflop they are
+  filled.
+
+### GTOW limits met
+
+- ICM field: at most 4,096 entrants (Kevin); the largest here is 2,891, so no field was cut.
+- No other limit was hit: a 441-left field with 433 explicit other stacks and a 436-place ladder solved in ~1 min;
+  the 3-handed tree with a per-player ante (0.5bb of antes) solved; a 9-handed tree with a 4.2bb stack solved.
+- GW.build sends a payout level only for places that pay, so at 441 left GTOW got 436 levels with 441 players.

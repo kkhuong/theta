@@ -1,0 +1,127 @@
+#!/usr/bin/env snake
+"""Merge a GICM dump (gtow_icm.js -> GICM.download) into fixtures/gtow/icm/<spot>.json as the `gtow` block.
+
+Run: snake theta/results/gtow_icm_reference_2026-12-17/merge_gtow.sn <dump.json> [more dumps]
+Checks again here: grid order, AA never folds, rebuilt totals within 1.5 pts of GTOW's node totals.
+"""
+import json, os, sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+FIX = os.path.normpath(os.path.join(HERE, '..', '..', 'fixtures', 'gtow', 'icm'))
+R = 'AKQJT98765432'
+HN = [R[i] + R[j] if i == j else (R[i] + R[j] + 's' if i < j else R[j] + R[i] + 'o') for i in range(13) for j in range(13)]
+W = [6 if len(h) == 2 else 4 if h[2] == 's' else 12 for h in HN]
+
+
+def check(g):
+    iss = []
+    acts = g['actions']
+    tot = [sum(g['f'][q][k] / 100 * W[k] * g['reach'][k] for k in range(169)) for q in range(len(acts))]
+    allw = sum(tot) or 1
+    for q, a in enumerate(acts):
+        if abs(100 * tot[q] / allw - a['freq']) > 1.5:
+            iss.append(f"{a['code']} rebuilt {100 * tot[q] / allw:.1f} vs {a['freq']}")
+    fi = next((q for q, a in enumerate(acts) if a['code'] == 'F'), None)
+    if fi is not None and g['reach'][0] > 0.5 and g['f'][fi][0] > 1:
+        iss.append('AA folds')
+    return iss
+
+
+def ours_name(label, m):
+    return ' '.join(m.get(t, t) for t in label.split(' '))
+
+
+POST = {}
+for path in sys.argv[1:]:
+    dump = json.load(open(path))
+    if dump.get('format') == 'theta-gtow-icm-post/1':
+        POST.update(dump['spots'])
+for path in sys.argv[1:]:
+    dump = json.load(open(path))
+    if dump.get('format') != 'theta-gtow-icm-dump/1':
+        continue
+    assert dump['grid_order'] == HN, 'grid order differs'
+    for sid, o in dump['spots'].items():
+        p = os.path.join(FIX, sid + '.json')
+        spot = json.load(open(p))
+        if o.get('error'):
+            print(sid, 'ERROR', o['error'])
+            continue
+        m = {pl['pos_gtow']: pl['pos'] for pl in spot['table']['players']}
+        td = o['payload'].get('tournament_data') or {}
+        ts = td.get('tournament_structure') or {}
+        nodes, bad = {}, []
+        for name, g in o['nodes'].items():
+            nm = ours_name(name, m)
+            if 'error' in g:
+                nodes[nm] = {'line': g['line'], 'error': g['error']}
+                bad.append(nm + ' error')
+                continue
+            iss = check(g)
+            if iss:
+                bad.append(nm + ': ' + '; '.join(iss))
+            nodes[nm] = {
+                'line': g['line'], 'actor_gtow': g['actor'], 'actor': m.get(g['actor'], g['actor']), 'pot_bb': g['pot'],
+                'stack_behind_bb': g['stack'], 'combos': g['combos'], 'node_ev': g['ev'],
+                'actions': g['actions'], 'rebuilt_pct': g['rebuilt'], 'check': iss or 'ok', 'landmarks': g['landmarks'],
+                'reach': g['reach'], 'hand_ev': g['hand_ev'],
+                'strategy': {a['code']: g['f'][q] for q, a in enumerate(g['actions'])},
+                'ev': {a['code']: g['evs'][q] for q, a in enumerate(g['actions'])},
+            }
+        # GTOW's tournament_evs_converter (checked here on every final-table spot): dollar_ev = intercept + slope x EV
+        # is the $ equity ABOVE the guaranteed prize (the last place left), summed over the table it equals the prize
+        # pool left minus players_left x that prize; tournament_equity = the share of that pool above the guarantee
+        # (sums to 1 at a final table).
+        left = spot['stage']['players_left']
+        floor = spot['tournament']['payouts'][left - 1] if left <= len(spot['tournament']['payouts']) else 0
+        for rp in o['root_players']:
+            rp['pos_ours'] = m.get(rp['pos'], rp['pos'])
+            c = rp.get('tournament_evs_converter') or {}
+            if 'dollar_ev' in c:
+                above = c['dollar_ev']['intercept'] + c['dollar_ev']['slope'] * rp['total_ev']
+                rp['icm_dollar_above_min'] = round(above, 2)
+                rp['icm_dollar_equity'] = round(above + floor, 2)
+                rp['icm_share_above_min'] = round(c['tournament_equity']['intercept'] + c['tournament_equity']['slope'] * rp['total_ev'], 6)
+        opens = {}
+        for nm, g in nodes.items():
+            if nm.endswith(' RFI') and 'actions' in g:
+                opens[g['actor']] = [{'code': a['code'], 'raise_to_bb': a['size'], 'allin': a['allin'], 'freq': a['freq']}
+                                     for a in g['actions'] if a['code'] != 'F']
+        spot['gtow'] = {
+            'collected': o.get('created'), 'gw_version': dump.get('gw'), 'tool': 'results/gtow_icm_reference_2026-12-17/gtow_icm.js',
+            'tree_id': o['tree'], 'solution_id': o['sol'], 'url': o.get('url'),
+            'model': 'GTOW custom preflop solve (AI), ICM',
+            'inputs_as_entered': o['payload'],
+            'build_spec': o['input'], 'warn': o.get('warn'), 'rules': o.get('rules'),
+            'root_players': o['root_players'],
+            'icm_equity_note': 'root_players[].icm_dollar_equity = GTOW\'s $ ICM equity per seat before the hand '
+                               '(tournament_evs_converter dollar_ev at total_ev, plus the guaranteed prize of the last '
+                               'place left); icm_share_above_min = its share of the pool above that guarantee.', 'root_pot_bb': o['root_game']['pot'],
+            'field_model': {k: td.get(k) for k in ('players_remaining', 'average_stack', 'stacks_distribution_type',
+                                                     'lognormal_deviation', 'average_bounty')}
+                           | {'other_stacks_sent': len(td.get('stacks') or []), 'total_entrants': ts.get('total_entrants'),
+                              'prize_pool': ts.get('prize_pool'), 'payout_levels': len(ts.get('payout_levels') or []),
+                              'note': 'GTOW takes the other tables\' stacks as a list (we sent the real or sampled ones); '
+                                      'the stacks_distribution_type / lognormal_deviation fields are what GTOW\'s '
+                                      'editor uses to generate a field when no list is given.'},
+            'opens': opens,
+            'grid_order': 'AA AKs ... A2s / AKo KK ... K2s / ... / A2o ... 22 (row i col j: pair, i<j suited, i>j offsuit)',
+            'units': 'strategy in % of the time; ev, hand_ev, node_ev, total_ev in GTOW\'s ICM EV (bb-equivalent: GTOW '
+                     'converts the $ equity change to bb); reach = share of the hand class still in range',
+            'nodes': nodes, 'issues': bad,
+        }
+        if sid in POST:
+            spot['gtow']['postflop'] = POST[sid]
+        with open(p, 'w') as f:
+            json.dump(spot, f, indent=1, ensure_ascii=False)
+        print(f"{sid}: {len(nodes)} nodes, issues: {bad or 'none'}")
+
+# refresh the index's gtow flags
+ix = json.load(open(os.path.join(FIX, 'spots.json')))
+for r in ix['spots']:
+    s = json.load(open(os.path.join(FIX, r['id'] + '.json')))
+    r['gtow'] = 'gtow' in s
+    if 'gtow' in s:
+        r['gtow_solution'] = s['gtow']['solution_id']
+        r['gtow_url'] = s['gtow']['url']
+json.dump(ix, open(os.path.join(FIX, 'spots.json'), 'w'), indent=1)

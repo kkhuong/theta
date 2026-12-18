@@ -42,7 +42,9 @@
     "stage on the combined count: the flights really bubbled separately (Day 2a at 234 left, Day 2b at 204)",
     "stack sizes: the real flights' distribution at L11, resampled and scaled to the 441-left average"
    ],
-   "gtow": false
+   "gtow": true,
+   "gtow_solution": "517de716-c201-41b3-a877-f6cc56474a2c",
+   "gtow_url": "https://app.gtowizard.com/solutions?solution_type=custom&custree_id=205e1138-8de6-4d76-abba-181aaa3cdbd7&cussol_id=517de716-c201-41b3-a877-f6cc56474a2c&history_spot=0"
   },
   {
    "id": "a1_itm_202",
@@ -81,7 +83,9 @@
     "BB": 24.0
    },
    "estimated": [],
-   "gtow": false
+   "gtow": true,
+   "gtow_solution": "ea098c5d-4fb9-4446-bfca-bcd4d1dbab8b",
+   "gtow_url": "https://app.gtowizard.com/solutions?solution_type=custom&custree_id=05a91bec-40dc-48a1-a9a8-36cb80d44a99&cussol_id=ea098c5d-4fb9-4446-bfca-bcd4d1dbab8b&history_spot=0"
   },
   {
    "id": "a1_ladder_24",
@@ -120,7 +124,9 @@
     "BB": 16.2
    },
    "estimated": [],
-   "gtow": false
+   "gtow": true,
+   "gtow_solution": "acb009e4-0e28-4b72-99d3-2ae8743b18b9",
+   "gtow_url": "https://app.gtowizard.com/solutions?solution_type=custom&custree_id=4c93eb8c-c63b-4ad7-a4ad-e3488c71a500&cussol_id=acb009e4-0e28-4b72-99d3-2ae8743b18b9&history_spot=0"
   },
   {
    "id": "a1_ftbubble_9",
@@ -160,7 +166,9 @@
     "BB": 36.9
    },
    "estimated": [],
-   "gtow": false
+   "gtow": true,
+   "gtow_solution": "7dd2f2ee-a91a-4f2d-ad69-9b3276bd814a",
+   "gtow_url": "https://app.gtowizard.com/solutions?solution_type=custom&custree_id=da89258f-3c41-4932-8e27-e3f8c7aac264&cussol_id=7dd2f2ee-a91a-4f2d-ad69-9b3276bd814a&history_spot=0"
   },
   {
    "id": "a1_ft_8",
@@ -199,7 +207,9 @@
     "BB": 19.0
    },
    "estimated": [],
-   "gtow": false
+   "gtow": true,
+   "gtow_solution": "651ee583-8f95-44af-8bd5-494dd06ff4e9",
+   "gtow_url": "https://app.gtowizard.com/solutions?solution_type=custom&custree_id=9da8d552-212d-44be-a0eb-bf872f016c13&cussol_id=651ee583-8f95-44af-8bd5-494dd06ff4e9&history_spot=0"
   },
   {
    "id": "a2_mid_137",
@@ -240,7 +250,9 @@
    "estimated": [
     "table composition sampled from the real counts"
    ],
-   "gtow": false
+   "gtow": true,
+   "gtow_solution": "d3d0799e-79b7-40b1-b3cf-a65337b1c4bb",
+   "gtow_url": "https://app.gtowizard.com/solutions?solution_type=custom&custree_id=6aa78d86-33d0-484f-90aa-e25d76fefcae&cussol_id=d3d0799e-79b7-40b1-b3cf-a65337b1c4bb&history_spot=0"
   },
   {
    "id": "a2_ft_8",
@@ -279,7 +291,9 @@
     "BB": 23.8
    },
    "estimated": [],
-   "gtow": false
+   "gtow": true,
+   "gtow_solution": "1e16c3a8-e9d1-4d4b-8cb0-147aee149feb",
+   "gtow_url": "https://app.gtowizard.com/solutions?solution_type=custom&custree_id=fbbb77f7-6d83-4abc-b101-b3c210eb85a7&cussol_id=1e16c3a8-e9d1-4d4b-8cb0-147aee149feb&history_spot=0"
   },
   {
    "id": "b_mid_40",
@@ -320,7 +334,9 @@
     "table scaled from 71 left",
     "other stacks shape from another event"
    ],
-   "gtow": false
+   "gtow": true,
+   "gtow_solution": "d2e0c690-aa31-4ef3-b0e7-d96a42809f22",
+   "gtow_url": "https://app.gtowizard.com/solutions?solution_type=custom&custree_id=6b7b4698-bc1d-4cca-a267-7dc3524fe40a&cussol_id=d2e0c690-aa31-4ef3-b0e7-d96a42809f22&history_spot=0"
   },
   {
    "id": "b_ft_6",
@@ -360,7 +376,9 @@
     "level (BB 220K estimated)",
     "three of six stacks constructed"
    ],
-   "gtow": false
+   "gtow": true,
+   "gtow_solution": "d9e6572e-98b4-4541-97e9-159791556004",
+   "gtow_url": "https://app.gtowizard.com/solutions?solution_type=custom&custree_id=14f68290-e748-483e-beb2-f4e003a3d036&cussol_id=d9e6572e-98b4-4541-97e9-159791556004&history_spot=0"
   },
   {
    "id": "b_3h",
@@ -397,7 +415,9 @@
     "level (BB 220K estimated)",
     "stacks constructed from another event"
    ],
-   "gtow": false
+   "gtow": true,
+   "gtow_solution": "f0de3e9e-462f-404e-ae34-cf72d66db21e",
+   "gtow_url": "https://app.gtowizard.com/solutions?solution_type=custom&custree_id=a580680b-07bf-47a6-ad37-789961b6cab1&cussol_id=f0de3e9e-462f-404e-ae34-cf72d66db21e&history_spot=0"
   }
  ]
 }
