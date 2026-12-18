@@ -17,6 +17,22 @@ raise list.
 [results/break_mode_2026-12-17](../results/break_mode_2026-12-17/README.md)). **Next:** the code-quality items and the
 order after the refactor.
 
+**Next: cross-platform efficiency (Kevin, 2026-12-18).** theta is cross-platform software: Linux and Windows (x86_64
+and aarch64) must run correctly and efficiently, not only compile. Covers the Linux, x86_64 speed, GPU off macOS and Big
+Linux servers items below. Found on 2026-12-18: theta's CI has never run (`.github/workflows/ci.yml` triggers only in a
+theta mirror, which does not exist), and x86_64 builds use the SSE2 baseline, so the loops LLVM vectorises run at half
+the AVX2 width (Apple silicon has no such gap).
+1. **On this Mac, beside the engine items:** every target builds and its tests pass (cross-check, the Linux Docker run,
+   x86_64 under emulation for correctness), the known platform issues fixed, the x86_64 AVX2 build question settled
+   (run-time dispatch or a v3 binary, same bits either way), and a per-OS audit of threads, memory, mapped arenas,
+   available memory and files, with a ranked list of fixes.
+2. **On x86_64 Linux / Windows hardware** (a machine or rented one, and CI): measure and keep only what is faster: AVX2,
+   huge pages / large pages, NUMA and Windows processor groups, `theta tune` per machine.
+3. **GPU off macOS:** if item 4 (the subtree-major kernel) wins on the Mac, port it to NVIDIA / AMD through the
+   `gpu-rt` layer (CUDA / HIP) or wgpu, measured on such a GPU and kept only where faster. Discrete GPUs have their own
+   fast memory, so chip EV may win there even if it does not on the Mac; the batch design also keeps a big tree within
+   the card's memory.
+
 Not scheduled yet:
 
 - **Linux.**
