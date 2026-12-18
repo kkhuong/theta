@@ -1,0 +1,618 @@
+{
+ "format": "theta-gtow-icm-spot/1",
+ "id": "a2_ft_8",
+ "field": "combined",
+ "payout_ladder_used": "real published ladder (PokerNews)",
+ "inputs_exact": {
+  "entries": "exact (PokerNews)",
+  "players_left": "exact (real count / seat draw)"
+ },
+ "vs_real_bubble": "after the real bubble (in the money)",
+ "tournament": {
+  "name": "2026 WSOP Paradise Event #4 $10,000 GGMillion$ NLH Championship",
+  "venue": "Baha Mar, Bahamas (live)",
+  "date": "2026-12-05 to 2026-12-10",
+  "buy_in": 10000,
+  "currency": "USD",
+  "entries": 1866,
+  "start_stack": 100000,
+  "total_chips": 186600000,
+  "prize_pool": 20000000,
+  "payout_sum": 18978000,
+  "places_paid": 281,
+  "payout_note": "$20M guarantee (overlay ~$2.27M). The 281 published places add up to $18,978,000 (+ one extra $22,000 min cash for a player who bagged twice = $19.0M; the $1M gap is unexplained, a 5% fee per one commentator). ICM uses the published 281 places.",
+  "payouts": [
+   2700000,
+   1800000,
+   1300000,
+   950000,
+   700000,
+   525000,
+   400000,
+   305000,
+   240000,
+   184250,
+   184250,
+   144000,
+   144000,
+   144000,
+   144000,
+   115000,
+   115000,
+   115000,
+   115000,
+   115000,
+   115000,
+   115000,
+   115000,
+   95000,
+   95000,
+   95000,
+   95000,
+   95000,
+   95000,
+   95000,
+   95000,
+   78000,
+   78000,
+   78000,
+   78000,
+   78000,
+   78000,
+   78000,
+   78000,
+   64500,
+   64500,
+   64500,
+   64500,
+   64500,
+   64500,
+   64500,
+   64500,
+   54500,
+   54500,
+   54500,
+   54500,
+   54500,
+   54500,
+   54500,
+   54500,
+   46000,
+   46000,
+   46000,
+   46000,
+   46000,
+   46000,
+   46000,
+   46000,
+   40000,
+   40000,
+   40000,
+   40000,
+   40000,
+   40000,
+   40000,
+   40000,
+   35000,
+   35000,
+   35000,
+   35000,
+   35000,
+   35000,
+   35000,
+   35000,
+   31000,
+   31000,
+   31000,
+   31000,
+   31000,
+   31000,
+   31000,
+   31000,
+   31000,
+   31000,
+   31000,
+   31000,
+   31000,
+   31000,
+   31000,
+   31000,
+   31000,
+   31000,
+   31000,
+   31000,
+   27500,
+   27500,
+   27500,
+   27500,
+   27500,
+   27500,
+   27500,
+   27500,
+   27500,
+   27500,
+   27500,
+   27500,
+   27500,
+   27500,
+   27500,
+   27500,
+   27500,
+   27500,
+   27500,
+   27500,
+   27500,
+   27500,
+   27500,
+   27500,
+   27500,
+   27500,
+   27500,
+   25000,
+   25000,
+   25000,
+   25000,
+   25000,
+   25000,
+   25000,
+   25000,
+   25000,
+   25000,
+   25000,
+   25000,
+   25000,
+   25000,
+   25000,
+   25000,
+   25000,
+   25000,
+   25000,
+   25000,
+   25000,
+   25000,
+   25000,
+   25000,
+   25000,
+   25000,
+   25000,
+   23000,
+   23000,
+   23000,
+   23000,
+   23000,
+   23000,
+   23000,
+   23000,
+   23000,
+   23000,
+   23000,
+   23000,
+   23000,
+   23000,
+   23000,
+   23000,
+   23000,
+   23000,
+   23000,
+   23000,
+   23000,
+   23000,
+   23000,
+   23000,
+   23000,
+   23000,
+   23000,
+   23000,
+   23000,
+   23000,
+   23000,
+   23000,
+   23000,
+   23000,
+   23000,
+   23000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000,
+   22000
+  ],
+  "payout_bands": [
+   {
+    "places": "1",
+    "prize": 2700000
+   },
+   {
+    "places": "2",
+    "prize": 1800000
+   },
+   {
+    "places": "3",
+    "prize": 1300000
+   },
+   {
+    "places": "4",
+    "prize": 950000
+   },
+   {
+    "places": "5",
+    "prize": 700000
+   },
+   {
+    "places": "6",
+    "prize": 525000
+   },
+   {
+    "places": "7",
+    "prize": 400000
+   },
+   {
+    "places": "8",
+    "prize": 305000
+   },
+   {
+    "places": "9",
+    "prize": 240000
+   },
+   {
+    "places": "10-11",
+    "prize": 184250
+   },
+   {
+    "places": "12-15",
+    "prize": 144000
+   },
+   {
+    "places": "16-23",
+    "prize": 115000
+   },
+   {
+    "places": "24-31",
+    "prize": 95000
+   },
+   {
+    "places": "32-39",
+    "prize": 78000
+   },
+   {
+    "places": "40-47",
+    "prize": 64500
+   },
+   {
+    "places": "48-55",
+    "prize": 54500
+   },
+   {
+    "places": "56-63",
+    "prize": 46000
+   },
+   {
+    "places": "64-71",
+    "prize": 40000
+   },
+   {
+    "places": "72-79",
+    "prize": 35000
+   },
+   {
+    "places": "80-99",
+    "prize": 31000
+   },
+   {
+    "places": "100-126",
+    "prize": 27500
+   },
+   {
+    "places": "127-153",
+    "prize": 25000
+   },
+   {
+    "places": "154-189",
+    "prize": 23000
+   },
+   {
+    "places": "190-281",
+    "prize": 22000
+   }
+  ],
+  "structure": {
+   "level_minutes": "60 on Days 2-4",
+   "ante": "big blind ante = 1 BB",
+   "ante_order": "not stated; TDA RP-11 (blind first) assumed",
+   "levels_used": {
+    "L20": [
+     20000,
+     40000,
+     40000
+    ],
+    "L31": [
+     250000,
+     500000,
+     500000
+    ]
+   }
+  },
+  "table_size": "8-handed late (24-left redraw 3x8, final two tables 2x8); final table 8",
+  "real_bubble": {
+   "day": "Day 1 (each of the five flights bubbled at the end of its own Day 1)",
+   "detail": "Each flight paid ~15% of its entries and bagged them into the money (e.g. Day 1e: 371 entries, 56 paid, hand-for-hand from 58 left). Day 2 started with 281, all in the money."
+  },
+  "flights": "Five Day 1 flights each bagged ~15% straight into the money: no field-wide bubble.",
+  "key": "a2"
+ },
+ "stage": {
+  "name": "final table (8 left)",
+  "entries": 1866,
+  "players_left": 8,
+  "places_paid": 281,
+  "in_the_money": true,
+  "small_blind": 250000,
+  "big_blind": 500000,
+  "ante": 500000,
+  "ante_kind": "bb_ante",
+  "ante_total_bb": 1.0,
+  "total_chips": 186425000,
+  "avg_stack_chips": 23303125,
+  "avg_stack_bb": 46.6063,
+  "model": "icm",
+  "field_kind": "combined",
+  "field": {
+   "table_players": 8,
+   "other_players": 0,
+   "other_stacks": [],
+   "other_stacks_bb": [],
+   "other_total_chips": 0,
+   "other_avg_bb": null,
+   "gtow_gets": "left = players_left, entrants = entries, others = other_stacks_bb (avg = avg_stack_bb), payouts = the first players_left places"
+  }
+ },
+ "table": {
+  "size": 8,
+  "button_seat": 8,
+  "players": [
+   {
+    "pos": "U8",
+    "pos_gtow": "UTG",
+    "seat": 3,
+    "chips": 24700000,
+    "bb": 49.4,
+    "name": "Felix Rabas"
+   },
+   {
+    "pos": "U7",
+    "pos_gtow": "UTG+1",
+    "seat": 4,
+    "chips": 4250000,
+    "bb": 8.5,
+    "name": "Jake Greenbaum"
+   },
+   {
+    "pos": "LJ",
+    "pos_gtow": "LJ",
+    "seat": 5,
+    "chips": 23675000,
+    "bb": 47.35,
+    "name": "David Coleman"
+   },
+   {
+    "pos": "HJ",
+    "pos_gtow": "HJ",
+    "seat": 6,
+    "chips": 3625000,
+    "bb": 7.25,
+    "name": "Thomas Muehloecker"
+   },
+   {
+    "pos": "CO",
+    "pos_gtow": "CO",
+    "seat": 7,
+    "chips": 36525000,
+    "bb": 73.05,
+    "name": "Paulius Vaitiekunas"
+   },
+   {
+    "pos": "BTN",
+    "pos_gtow": "BTN",
+    "seat": 8,
+    "chips": 61500000,
+    "bb": 123.0,
+    "name": "Ignacio Moron"
+   },
+   {
+    "pos": "SB",
+    "pos_gtow": "SB",
+    "seat": 1,
+    "chips": 20275000,
+    "bb": 40.55,
+    "name": "Lewe Thiesen"
+   },
+   {
+    "pos": "BB",
+    "pos_gtow": "BB",
+    "seat": 2,
+    "chips": 11875000,
+    "bb": 23.75,
+    "name": "Alex Anton"
+   }
+  ],
+  "note": "Real FT seat draw (54:23 left in L31), total 186,425,000. Real button unknown: seat 8."
+ },
+ "estimated": [],
+ "sources": [
+  {
+   "url": "https://www.pokernews.com/tours/world-series-of-poker-paradise/2026-wsop-paradise/event-4-10000-ggmillions/",
+   "fetched": "2026-12-17"
+  },
+  {
+   "url": "https://www.pokernews.com/tours/world-series-of-poker-paradise/2026-wsop-paradise/event-4-10000-ggmillions/payouts.htm",
+   "fetched": "2026-12-17"
+  },
+  {
+   "url": "https://www.pokernews.com/tours/world-series-of-poker-paradise/2026-wsop-paradise/event-4-10000-ggmillions/chips.879519.htm",
+   "fetched": "2026-12-17"
+  },
+  {
+   "url": "https://www.pokernews.com/tours/world-series-of-poker-paradise/2026-wsop-paradise/event-4-10000-ggmillions/chips.879911.htm",
+   "fetched": "2026-12-17"
+  },
+  {
+   "url": "https://www.pokernews.com/tours/world-series-of-poker-paradise/2026-wsop-paradise/event-4-10000-ggmillions/chips.879990.htm",
+   "fetched": "2026-12-17"
+  }
+ ],
+ "gtow_input": {
+  "stacks_bb": [
+   49.4,
+   8.5,
+   47.35,
+   7.25,
+   73.05,
+   123.0,
+   40.55,
+   23.75
+  ],
+  "positions": [
+   "UTG",
+   "UTG+1",
+   "LJ",
+   "HJ",
+   "CO",
+   "BTN",
+   "SB",
+   "BB"
+  ],
+  "ante": {
+   "type": "bb_ante",
+   "bb_ante_bb": 1.0,
+   "per_player_payload": "BB 1.000, others 0.000 (GW.build bbAnte)"
+  },
+  "icm": {
+   "left": 8,
+   "entrants": 1866,
+   "avg_bb": 46.6063,
+   "others_bb": null,
+   "payouts": "tournament.payouts[:players_left]",
+   "prize_pool": 8680000
+  }
+ },
+ "theta_request": {
+  "operation": "nash",
+  "args": {
+   "stacks": [
+    24700000,
+    4250000,
+    23675000,
+    3625000,
+    36525000,
+    61500000,
+    20275000,
+    11875000
+   ],
+   "big_blind": 500000,
+   "small_blind": 250000,
+   "ante": 500000,
+   "ante_type": "bb_blind_first",
+   "equity": {
+    "model": "icm",
+    "payouts": [
+     2700000,
+     1800000,
+     1300000,
+     950000,
+     700000,
+     525000,
+     400000,
+     305000
+    ]
+   }
+  },
+  "note": "Chips, stacks before posting, action order (first to act ... BTN, SB, BB). Add the tree (sizes from gtow.sizes) to match GTOW; without one nash is push/fold."
+ }
+}

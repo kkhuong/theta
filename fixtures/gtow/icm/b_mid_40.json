@@ -1,0 +1,573 @@
+{
+ "format": "theta-gtow-icm-spot/1",
+ "id": "b_mid_40",
+ "field": "single",
+ "payout_ladder_used": "real published ladder (from VAULT / the CoinPoker lobby)",
+ "inputs_exact": {
+  "entries": "exact (VAULT / CoinPoker lobby)",
+  "players_left": "stage chosen (no real count at exactly this point; the table is modelled)"
+ },
+ "vs_real_bubble": "after the real bubble (in the money)",
+ "tournament": {
+  "name": "CoinPoker PGT Side T11 Mini Final Cut 6-Max",
+  "venue": "CoinPoker (online)",
+  "date": "2026-11-15",
+  "buy_in": 11,
+  "currency": "USDT",
+  "entries": 717,
+  "start_stack": 100000,
+  "total_chips": 71700000,
+  "prize_pool": 7499.45,
+  "payout_sum": 7499.45,
+  "places_paid": 112,
+  "payout_note": "Payouts as saved in poker-coach (from the CoinPoker lobby via VAULT); no public results page.",
+  "payouts": [
+   1282,
+   921.28,
+   662.03,
+   476.29,
+   343.3,
+   248.07,
+   179.8,
+   130.79,
+   130.79,
+   95.94,
+   95.94,
+   71.06,
+   71.06,
+   53.19,
+   53.19,
+   53.19,
+   53.19,
+   53.19,
+   53.19,
+   53.19,
+   41.5,
+   41.5,
+   41.5,
+   41.5,
+   41.5,
+   41.5,
+   41.5,
+   33.84,
+   33.84,
+   33.84,
+   33.84,
+   33.84,
+   33.84,
+   33.84,
+   30.15,
+   30.15,
+   30.15,
+   30.15,
+   30.15,
+   30.15,
+   30.15,
+   27.28,
+   27.28,
+   27.28,
+   27.28,
+   27.28,
+   27.28,
+   27.28,
+   27.28,
+   27.28,
+   27.28,
+   27.28,
+   27.28,
+   27.28,
+   27.28,
+   25.05,
+   25.05,
+   25.05,
+   25.05,
+   25.05,
+   25.05,
+   25.05,
+   25.05,
+   25.05,
+   25.05,
+   25.05,
+   25.05,
+   25.05,
+   25.05,
+   23.31,
+   23.31,
+   23.31,
+   23.31,
+   23.31,
+   23.31,
+   23.31,
+   23.31,
+   23.31,
+   23.31,
+   23.31,
+   23.31,
+   23.31,
+   23.31,
+   21.97,
+   21.97,
+   21.97,
+   21.97,
+   21.97,
+   21.97,
+   21.97,
+   21.97,
+   21.97,
+   21.97,
+   21.97,
+   21.97,
+   21.97,
+   21.97,
+   20.92,
+   20.92,
+   20.92,
+   20.92,
+   20.92,
+   20.92,
+   20.92,
+   20.92,
+   20.92,
+   20.92,
+   20.92,
+   20.92,
+   20.92,
+   20.92,
+   20.92
+  ],
+  "payout_bands": [
+   {
+    "places": "1",
+    "prize": 1282
+   },
+   {
+    "places": "2",
+    "prize": 921.28
+   },
+   {
+    "places": "3",
+    "prize": 662.03
+   },
+   {
+    "places": "4",
+    "prize": 476.29
+   },
+   {
+    "places": "5",
+    "prize": 343.3
+   },
+   {
+    "places": "6",
+    "prize": 248.07
+   },
+   {
+    "places": "7",
+    "prize": 179.8
+   },
+   {
+    "places": "8-9",
+    "prize": 130.79
+   },
+   {
+    "places": "10-11",
+    "prize": 95.94
+   },
+   {
+    "places": "12-13",
+    "prize": 71.06
+   },
+   {
+    "places": "14-20",
+    "prize": 53.19
+   },
+   {
+    "places": "21-27",
+    "prize": 41.5
+   },
+   {
+    "places": "28-34",
+    "prize": 33.84
+   },
+   {
+    "places": "35-41",
+    "prize": 30.15
+   },
+   {
+    "places": "42-55",
+    "prize": 27.28
+   },
+   {
+    "places": "56-69",
+    "prize": 25.05
+   },
+   {
+    "places": "70-83",
+    "prize": 23.31
+   },
+   {
+    "places": "84-97",
+    "prize": 21.97
+   },
+   {
+    "places": "98-112",
+    "prize": 20.92
+   }
+  ],
+  "structure": {
+   "level_minutes": "about 8 (from screen timers)",
+   "ante": "every player posts an ante of BB/6 (L4 800/1,600 (270), L6 1,200/2,400 (400), L7 1,400/2,800 (470), L23 15K/30K (5K), 17.5K/35K (5.85K))",
+   "ante_order": "n/a (classic ante, all players)",
+   "levels_used": {
+    "17.5K/35K": [
+     17500,
+     35000,
+     5850
+    ],
+    "estimated 110K/220K": [
+     110000,
+     220000,
+     36667
+    ]
+   }
+  },
+  "table_size": "6-max",
+  "real_bubble": {
+   "day": "the single day (online, one field)",
+   "detail": "112 paid; the bubble burst before 71 left (a screen read at 71 left shows the pay ladder running)."
+  },
+  "flights": null,
+  "key": "b"
+ },
+ "stage": {
+  "name": "mid-money (40 left of 112 paid)",
+  "entries": 717,
+  "players_left": 40,
+  "places_paid": 112,
+  "in_the_money": true,
+  "small_blind": 17500,
+  "big_blind": 35000,
+  "ante": 5850,
+  "ante_kind": "per_player",
+  "ante_total_bb": 1.0029,
+  "total_chips": 71700000,
+  "avg_stack_chips": 1792500,
+  "avg_stack_bb": 51.2143,
+  "model": "mtt_icm",
+  "field_kind": "single",
+  "field": {
+   "table_players": 6,
+   "other_players": 34,
+   "other_stacks": [
+    4851000,
+    4182000,
+    3647000,
+    3380000,
+    3173000,
+    2939000,
+    2692000,
+    2565000,
+    2472000,
+    2351000,
+    2231000,
+    2091000,
+    2037000,
+    1837000,
+    1777000,
+    1603000,
+    1550000,
+    1456000,
+    1376000,
+    1296000,
+    1196000,
+    1156000,
+    1116000,
+    1069000,
+    1002000,
+    942000,
+    895000,
+    835000,
+    808000,
+    741000,
+    648000,
+    568000,
+    534000,
+    307000
+   ],
+   "other_stacks_bb": [
+    138.6,
+    119.4857,
+    104.2,
+    96.5714,
+    90.6571,
+    83.9714,
+    76.9143,
+    73.2857,
+    70.6286,
+    67.1714,
+    63.7429,
+    59.7429,
+    58.2,
+    52.4857,
+    50.7714,
+    45.8,
+    44.2857,
+    41.6,
+    39.3143,
+    37.0286,
+    34.1714,
+    33.0286,
+    31.8857,
+    30.5429,
+    28.6286,
+    26.9143,
+    25.5714,
+    23.8571,
+    23.0857,
+    21.1714,
+    18.5143,
+    16.2286,
+    15.2571,
+    8.7714
+   ],
+   "other_total_chips": 61323000,
+   "other_avg_bb": 51.5319,
+   "gtow_gets": "left = players_left, entrants = entries, others = other_stacks_bb (avg = avg_stack_bb), payouts = the first players_left places"
+  }
+ },
+ "table": {
+  "size": 6,
+  "button_seat": 6,
+  "players": [
+   {
+    "pos": "LJ",
+    "pos_gtow": "UTG",
+    "seat": 3,
+    "chips": 1052000,
+    "bb": 30.0571
+   },
+   {
+    "pos": "HJ",
+    "pos_gtow": "HJ",
+    "seat": 4,
+    "chips": 2435000,
+    "bb": 69.5714
+   },
+   {
+    "pos": "CO",
+    "pos_gtow": "CO",
+    "seat": 5,
+    "chips": 2249000,
+    "bb": 64.2571
+   },
+   {
+    "pos": "BTN",
+    "pos_gtow": "BTN",
+    "seat": 6,
+    "chips": 713000,
+    "bb": 20.3714
+   },
+   {
+    "pos": "SB",
+    "pos_gtow": "SB",
+    "seat": 1,
+    "chips": 176000,
+    "bb": 5.0286
+   },
+   {
+    "pos": "BB",
+    "pos_gtow": "BB",
+    "seat": 2,
+    "chips": 3752000,
+    "bb": 107.2
+   }
+  ],
+  "note": "Table: the real 71-left table of this event (hand-vault screen OCR, mid-hand so +-0.5bb) scaled in chips by 71/40; seat order clockwise, button where the dealer chip was. Others: 34 stacks with the shape of A2's real 137-left counts (no online count exists), scaled to the remaining chips."
+ },
+ "estimated": [
+  "level at 40 left (17.5K/35K seen in this event, time unknown)",
+  "table scaled from 71 left",
+  "other stacks shape from another event"
+ ],
+ "sources": [
+  {
+   "url": "hand-vault/tests/fixtures/coinpoker/*.ocr.json (screen reads of this event)",
+   "fetched": "2026-12-17"
+  },
+  {
+   "url": "hand-vault/src/sites/coinpoker/screen/read.test.ts",
+   "fetched": "2026-12-17"
+  },
+  {
+   "url": "poker-coach/reports/pub/catalog_icm3bp_bb_btn_30.json",
+   "fetched": "2026-12-17"
+  },
+  {
+   "url": "hand-vault/tests/fixtures/coinpoker/sixmax-blue-felt.ocr.json",
+   "fetched": "2026-12-17"
+  }
+ ],
+ "gtow_input": {
+  "stacks_bb": [
+   30.0571,
+   69.5714,
+   64.2571,
+   20.3714,
+   5.0286,
+   107.2
+  ],
+  "positions": [
+   "UTG",
+   "HJ",
+   "CO",
+   "BTN",
+   "SB",
+   "BB"
+  ],
+  "ante": {
+   "type": "per_player",
+   "ante_bb": 0.1671
+  },
+  "icm": {
+   "left": 40,
+   "entrants": 717,
+   "avg_bb": 51.2143,
+   "others_bb": [
+    138.6,
+    119.4857,
+    104.2,
+    96.5714,
+    90.6571,
+    83.9714,
+    76.9143,
+    73.2857,
+    70.6286,
+    67.1714,
+    63.7429,
+    59.7429,
+    58.2,
+    52.4857,
+    50.7714,
+    45.8,
+    44.2857,
+    41.6,
+    39.3143,
+    37.0286,
+    34.1714,
+    33.0286,
+    31.8857,
+    30.5429,
+    28.6286,
+    26.9143,
+    25.5714,
+    23.8571,
+    23.0857,
+    21.1714,
+    18.5143,
+    16.2286,
+    15.2571,
+    8.7714
+   ],
+   "payouts": "tournament.payouts[:players_left]",
+   "prize_pool": 5788.96
+  }
+ },
+ "theta_request": {
+  "operation": "nash",
+  "args": {
+   "stacks": [
+    1052000,
+    2435000,
+    2249000,
+    713000,
+    176000,
+    3752000
+   ],
+   "big_blind": 35000,
+   "small_blind": 17500,
+   "ante": 5850,
+   "ante_type": "regular",
+   "equity": {
+    "model": "mtt_icm",
+    "payouts": [
+     1282,
+     921.28,
+     662.03,
+     476.29,
+     343.3,
+     248.07,
+     179.8,
+     130.79,
+     130.79,
+     95.94,
+     95.94,
+     71.06,
+     71.06,
+     53.19,
+     53.19,
+     53.19,
+     53.19,
+     53.19,
+     53.19,
+     53.19,
+     41.5,
+     41.5,
+     41.5,
+     41.5,
+     41.5,
+     41.5,
+     41.5,
+     33.84,
+     33.84,
+     33.84,
+     33.84,
+     33.84,
+     33.84,
+     33.84,
+     30.15,
+     30.15,
+     30.15,
+     30.15,
+     30.15,
+     30.15
+    ],
+    "other_stacks": [
+     4851000,
+     4182000,
+     3647000,
+     3380000,
+     3173000,
+     2939000,
+     2692000,
+     2565000,
+     2472000,
+     2351000,
+     2231000,
+     2091000,
+     2037000,
+     1837000,
+     1777000,
+     1603000,
+     1550000,
+     1456000,
+     1376000,
+     1296000,
+     1196000,
+     1156000,
+     1116000,
+     1069000,
+     1002000,
+     942000,
+     895000,
+     835000,
+     808000,
+     741000,
+     648000,
+     568000,
+     534000,
+     307000
+    ]
+   }
+  },
+  "note": "Chips, stacks before posting, action order (first to act ... BTN, SB, BB). Add the tree (sizes from gtow.sizes) to match GTOW; without one nash is push/fold."
+ }
+}

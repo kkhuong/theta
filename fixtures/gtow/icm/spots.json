@@ -1,0 +1,403 @@
+{
+ "format": "theta-gtow-icm-index/1",
+ "date": "2026-12-17",
+ "spots": [
+  {
+   "id": "a1_bubble_441",
+   "event": "a1",
+   "stage": "money bubble, paid + 5 (combined field)",
+   "field": "combined",
+   "payout_ladder_used": "real published ladder (PokerNews)",
+   "inputs_exact": {
+    "entries": "exact (PokerNews)",
+    "players_left": "modelled: paid + 5 of the combined field (no real count at this point)"
+   },
+   "vs_real_bubble": "at the bubble of the combined field (the real flights bubbled separately on Day 2, at 234 and 204 left)",
+   "real_bubble_day": "Day 2 (each Day 2 flight bubbled on its own)",
+   "entries": 2891,
+   "players_left": 441,
+   "places_paid": 436,
+   "other_players": 433,
+   "other_avg_bb": 40.982,
+   "total_chips": 1445500000,
+   "blinds": [
+    40000,
+    80000,
+    80000
+   ],
+   "ante_kind": "bb_ante",
+   "avg_bb": 41.0,
+   "model": "mtt_icm",
+   "table_bb": {
+    "U8": 92.2,
+    "U7": 10.0,
+    "LJ": 38.8,
+    "HJ": 16.3,
+    "CO": 65.0,
+    "BTN": 30.2,
+    "SB": 47.3,
+    "BB": 23.8
+   },
+   "estimated": [
+    "stage on the combined count: the flights really bubbled separately (Day 2a at 234 left, Day 2b at 204)",
+    "stack sizes: the real flights' distribution at L11, resampled and scaled to the 441-left average"
+   ],
+   "gtow": false
+  },
+  {
+   "id": "a1_itm_202",
+   "event": "a1",
+   "stage": "in the money (Day 3 start; 234 places already paid)",
+   "field": "combined",
+   "payout_ladder_used": "real published ladder (PokerNews)",
+   "inputs_exact": {
+    "entries": "exact (PokerNews)",
+    "players_left": "exact (real count / seat draw)"
+   },
+   "vs_real_bubble": "after the real bubble (in the money)",
+   "real_bubble_day": "Day 2 (each Day 2 flight bubbled on its own)",
+   "entries": 2891,
+   "players_left": 202,
+   "places_paid": 436,
+   "other_players": 194,
+   "other_avg_bb": 35.7119,
+   "total_chips": 1451870000,
+   "blinds": [
+    100000,
+    200000,
+    200000
+   ],
+   "ante_kind": "bb_ante",
+   "avg_bb": 35.9,
+   "model": "mtt_icm",
+   "table_bb": {
+    "U8": 16.4,
+    "U7": 41.2,
+    "LJ": 104.8,
+    "HJ": 65.5,
+    "CO": 16.6,
+    "BTN": 48.2,
+    "SB": 14.5,
+    "BB": 24.0
+   },
+   "estimated": [],
+   "gtow": false
+  },
+  {
+   "id": "a1_ladder_24",
+   "event": "a1",
+   "stage": "late ladder (Day 4 start, 3 tables)",
+   "field": "combined",
+   "payout_ladder_used": "real published ladder (PokerNews)",
+   "inputs_exact": {
+    "entries": "exact (PokerNews)",
+    "players_left": "exact (real count / seat draw)"
+   },
+   "vs_real_bubble": "after the real bubble (in the money)",
+   "real_bubble_day": "Day 2 (each Day 2 flight bubbled on its own)",
+   "entries": 2891,
+   "players_left": 24,
+   "places_paid": 436,
+   "other_players": 16,
+   "other_avg_bb": 30.0562,
+   "total_chips": 1443300000,
+   "blinds": [
+    1000000,
+    2000000,
+    2000000
+   ],
+   "ante_kind": "bb_ante",
+   "avg_bb": 30.1,
+   "model": "mtt_icm",
+   "table_bb": {
+    "U8": 44.0,
+    "U7": 35.0,
+    "LJ": 31.3,
+    "HJ": 57.7,
+    "CO": 31.6,
+    "BTN": 16.6,
+    "SB": 8.2,
+    "BB": 16.2
+   },
+   "estimated": [],
+   "gtow": false
+  },
+  {
+   "id": "a1_ftbubble_9",
+   "event": "a1",
+   "stage": "final-table bubble (9 left, 9-handed redraw; official FT 8)",
+   "field": "combined",
+   "payout_ladder_used": "real published ladder (PokerNews)",
+   "inputs_exact": {
+    "entries": "exact (PokerNews)",
+    "players_left": "exact (real count / seat draw)"
+   },
+   "vs_real_bubble": "after the real bubble (in the money)",
+   "real_bubble_day": "Day 2 (each Day 2 flight bubbled on its own)",
+   "entries": 2891,
+   "players_left": 9,
+   "places_paid": 436,
+   "other_players": 0,
+   "other_avg_bb": null,
+   "total_chips": 1447000000,
+   "blinds": [
+    2000000,
+    4000000,
+    4000000
+   ],
+   "ante_kind": "bb_ante",
+   "avg_bb": 40.2,
+   "model": "icm",
+   "table_bb": {
+    "U9": 16.9,
+    "U8": 91.9,
+    "U7": 4.2,
+    "LJ": 49.6,
+    "HJ": 13.2,
+    "CO": 33.6,
+    "BTN": 91.4,
+    "SB": 24.0,
+    "BB": 36.9
+   },
+   "estimated": [],
+   "gtow": false
+  },
+  {
+   "id": "a1_ft_8",
+   "event": "a1",
+   "stage": "final table (8 left)",
+   "field": "combined",
+   "payout_ladder_used": "real published ladder (PokerNews)",
+   "inputs_exact": {
+    "entries": "exact (PokerNews)",
+    "players_left": "exact (real count / seat draw)"
+   },
+   "vs_real_bubble": "after the real bubble (in the money)",
+   "real_bubble_day": "Day 2 (each Day 2 flight bubbled on its own)",
+   "entries": 2891,
+   "players_left": 8,
+   "places_paid": 436,
+   "other_players": 0,
+   "other_avg_bb": null,
+   "total_chips": 1447000000,
+   "blinds": [
+    2000000,
+    4000000,
+    4000000
+   ],
+   "ante_kind": "bb_ante",
+   "avg_bb": 45.2,
+   "model": "icm",
+   "table_bb": {
+    "U8": 41.2,
+    "U7": 141.8,
+    "LJ": 37.5,
+    "HJ": 32.6,
+    "CO": 8.2,
+    "BTN": 28.6,
+    "SB": 52.8,
+    "BB": 19.0
+   },
+   "estimated": [],
+   "gtow": false
+  },
+  {
+   "id": "a2_mid_137",
+   "event": "a2",
+   "stage": "mid-ladder (137 left of 281 paid, Day 2)",
+   "field": "combined",
+   "payout_ladder_used": "real published ladder (PokerNews)",
+   "inputs_exact": {
+    "entries": "exact (PokerNews)",
+    "players_left": "exact (real count / seat draw)"
+   },
+   "vs_real_bubble": "after the real bubble (in the money)",
+   "real_bubble_day": "Day 1 (each of the five flights bubbled at the end of its own Day 1)",
+   "entries": 1866,
+   "players_left": 137,
+   "places_paid": 281,
+   "other_players": 129,
+   "other_avg_bb": 33.9713,
+   "total_chips": 186152000,
+   "blinds": [
+    20000,
+    40000,
+    40000
+   ],
+   "ante_kind": "bb_ante",
+   "avg_bb": 34.0,
+   "model": "mtt_icm",
+   "table_bb": {
+    "U8": 72.5,
+    "U7": 10.2,
+    "LJ": 33.1,
+    "HJ": 15.5,
+    "CO": 52.9,
+    "BTN": 25.5,
+    "SB": 41.8,
+    "BB": 20.0
+   },
+   "estimated": [
+    "table composition sampled from the real counts"
+   ],
+   "gtow": false
+  },
+  {
+   "id": "a2_ft_8",
+   "event": "a2",
+   "stage": "final table (8 left)",
+   "field": "combined",
+   "payout_ladder_used": "real published ladder (PokerNews)",
+   "inputs_exact": {
+    "entries": "exact (PokerNews)",
+    "players_left": "exact (real count / seat draw)"
+   },
+   "vs_real_bubble": "after the real bubble (in the money)",
+   "real_bubble_day": "Day 1 (each of the five flights bubbled at the end of its own Day 1)",
+   "entries": 1866,
+   "players_left": 8,
+   "places_paid": 281,
+   "other_players": 0,
+   "other_avg_bb": null,
+   "total_chips": 186425000,
+   "blinds": [
+    250000,
+    500000,
+    500000
+   ],
+   "ante_kind": "bb_ante",
+   "avg_bb": 46.6,
+   "model": "icm",
+   "table_bb": {
+    "U8": 49.4,
+    "U7": 8.5,
+    "LJ": 47.4,
+    "HJ": 7.2,
+    "CO": 73.0,
+    "BTN": 123.0,
+    "SB": 40.5,
+    "BB": 23.8
+   },
+   "estimated": [],
+   "gtow": false
+  },
+  {
+   "id": "b_mid_40",
+   "event": "b",
+   "stage": "mid-money (40 left of 112 paid)",
+   "field": "single",
+   "payout_ladder_used": "real published ladder (from VAULT / the CoinPoker lobby)",
+   "inputs_exact": {
+    "entries": "exact (VAULT / CoinPoker lobby)",
+    "players_left": "stage chosen (no real count at exactly this point; the table is modelled)"
+   },
+   "vs_real_bubble": "after the real bubble (in the money)",
+   "real_bubble_day": "the single day (online, one field)",
+   "entries": 717,
+   "players_left": 40,
+   "places_paid": 112,
+   "other_players": 34,
+   "other_avg_bb": 51.5319,
+   "total_chips": 71700000,
+   "blinds": [
+    17500,
+    35000,
+    5850
+   ],
+   "ante_kind": "per_player",
+   "avg_bb": 51.2,
+   "model": "mtt_icm",
+   "table_bb": {
+    "LJ": 30.1,
+    "HJ": 69.6,
+    "CO": 64.3,
+    "BTN": 20.4,
+    "SB": 5.0,
+    "BB": 107.2
+   },
+   "estimated": [
+    "level at 40 left (17.5K/35K seen in this event, time unknown)",
+    "table scaled from 71 left",
+    "other stacks shape from another event"
+   ],
+   "gtow": false
+  },
+  {
+   "id": "b_ft_6",
+   "event": "b",
+   "stage": "final table (6 left)",
+   "field": "single",
+   "payout_ladder_used": "real published ladder (from VAULT / the CoinPoker lobby)",
+   "inputs_exact": {
+    "entries": "exact (VAULT / CoinPoker lobby)",
+    "players_left": "stage chosen (no real count at exactly this point; the table is modelled)"
+   },
+   "vs_real_bubble": "after the real bubble (in the money)",
+   "real_bubble_day": "the single day (online, one field)",
+   "entries": 717,
+   "players_left": 6,
+   "places_paid": 112,
+   "other_players": 0,
+   "other_avg_bb": null,
+   "total_chips": 71700000,
+   "blinds": [
+    110000,
+    220000,
+    36667
+   ],
+   "ante_kind": "per_player",
+   "avg_bb": 54.3,
+   "model": "icm",
+   "table_bb": {
+    "LJ": 52.7,
+    "HJ": 107.7,
+    "CO": 79.0,
+    "BTN": 41.6,
+    "SB": 23.6,
+    "BB": 21.3
+   },
+   "estimated": [
+    "level (BB 220K estimated)",
+    "three of six stacks constructed"
+   ],
+   "gtow": false
+  },
+  {
+   "id": "b_3h",
+   "event": "b",
+   "stage": "3-handed (3 left)",
+   "field": "single",
+   "payout_ladder_used": "real published ladder (from VAULT / the CoinPoker lobby)",
+   "inputs_exact": {
+    "entries": "exact (VAULT / CoinPoker lobby)",
+    "players_left": "stage chosen (no real count at exactly this point; the table is modelled)"
+   },
+   "vs_real_bubble": "after the real bubble (in the money)",
+   "real_bubble_day": "the single day (online, one field)",
+   "entries": 717,
+   "players_left": 3,
+   "places_paid": 112,
+   "other_players": 0,
+   "other_avg_bb": null,
+   "total_chips": 71700000,
+   "blinds": [
+    110000,
+    220000,
+    36667
+   ],
+   "ante_kind": "per_player",
+   "avg_bb": 108.6,
+   "model": "icm",
+   "table_bb": {
+    "BTN": 225.4,
+    "SB": 76.9,
+    "BB": 23.6
+   },
+   "estimated": [
+    "level (BB 220K estimated)",
+    "stacks constructed from another event"
+   ],
+   "gtow": false
+  }
+ ]
+}
