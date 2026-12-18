@@ -51,7 +51,7 @@ The diff to be pushed (origin/main..result) picks the tier; the run prints it an
 |---|---|---|
 | docs | `*.md` `*.tex` `*.pdf` `*.bib`, `docs/` (not `docs/operations.md`: theta-api's reference test reads it), `results/` (not a results folder that crate code names, e.g. `results/models_2026-12-15`, `results/leafnet_2026-12-14`; not the smoke pages), `.github/`, LICENSE, NOTICE, scripts no gate runs (`NO_GATE_SCRIPTS`) | check-arch `--strict`, build of the programs (a no-op when warm), check-docs, stale paths |
 | web | `crates/theta-server/web/**`, `results/gui_merge_2026-12-16/smoke/**`, plus docs files | docs gates + theta-website's tests (its binary embeds the web files) + app smoke with every page |
-| full | anything else: Rust, Cargo files, `.config/`, gate scripts, fixtures and goldens, `safety/`, `version.txt`, a path outside theta/ | check-arch, build, check-docs, nextest + doctests beside it, stale paths, theta-check, app smoke, unsafe heavy checks when a module with unsafe sites changed |
+| full | anything else: Rust, Cargo files, `.config/`, gate scripts, fixtures and goldens, `safety/`, `version.txt` (paths outside theta/ do not count) | check-arch, build, check-docs, nextest + doctests beside it, stale paths, theta-check, app smoke, unsafe heavy checks when a module with unsafe sites changed |
 
 check-arch runs first in every tier (plain bash, about a second), so an architecture failure costs no build.
 

@@ -45,7 +45,8 @@
 #         gate runs (NO_GATE_SCRIPTS): check-arch --strict, check-docs, the stale-path check. No suite.
 #   web   only crates/theta-server/web/** and results/gui_merge_2026-12-16/smoke/**, plus docs-tier files:
 #         the docs gates, theta-website's own tests, the app smoke with every smoke page.
-#   full  anything else (Rust, Cargo files, .config/, gate scripts, fixtures and goldens, safety/, version.txt):
+#   full  anything else (Rust, Cargo files, .config/, gate scripts, fixtures and goldens, safety/, version.txt).
+#         Paths outside theta/ (other projects' commits on local main) do not count.
 #         check-arch, one fast-test build, check-docs, the nextest suite with the doctests beside it, the stale-path
 #         check, theta-check (river_polar river_srp turn_srp), the app smoke, and the unsafe gate's heavy checks
 #         (Miri, ASan, Kani's light harnesses) when a module with unsafe sites changed.
@@ -208,7 +209,7 @@ classify() {
     n=$((n + 1))
     case "$f" in theta/*) p=${f#theta/} ;; *) p= ;; esac
     case "$p" in
-      "") t=full ;;                                           # a path outside theta/
+      "") n=$((n - 1)); continue ;;                         # another project's commit on main: not theta's gates
       docs/operations.md) t=full ;;                           # theta-api's reference test compares it
       "$SMOKE_DIR"/*|crates/theta-server/web/*) t=web ;;
       *.md|*.tex|*.pdf|*.bib) t=docs ;;
