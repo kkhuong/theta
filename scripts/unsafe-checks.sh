@@ -55,7 +55,8 @@ asan_run() {
 }
 
 if [ $mode = suite ]; then
-  run "asan suite" asan_run --workspace --exclude theta-check --no-fail-fast -- --test-threads "$CARGO_BUILD_JOBS"
+  # The fast-test profile (optimised, debug assertions on): unoptimised solver tests under ASan take hours.
+  run "asan suite" asan_run --profile fast-test --workspace --exclude theta-check --no-fail-fast -- --test-threads "$CARGO_BUILD_JOBS"
   printf '%s\n' "${summary[@]}"; exit $rc
 fi
 case $mode in
