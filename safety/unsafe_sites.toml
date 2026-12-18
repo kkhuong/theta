@@ -29,7 +29,7 @@ safety = "Every index is in range by the asserts at the top of showdown_into (re
 safe_variant = "sweep::showdown_into_checked (feature checked-kernels selects it in fast.rs): the same operations with checked indexing, the same bits"
 diff_test = ["sweep_matches_checked_on_random_inputs", "terminals_match_the_f64_helpers", "showdown_keeps_tiny_and_balanced_masses"]
 miri = ["sweep_matches_checked_on_random_inputs", "showdown_keeps_tiny_and_balanced_masses", "a_small_river_tree_is_one_arena"]
-kani = ["sweep_scans_stay_in_bounds", "sweep_card_sums_stay_in_bounds"]
+kani = "none: harnesses sweep_scans_stay_in_bounds and sweep_card_sums_stay_in_bounds exist (sweep.rs) but CBMC ran out of time on this Mac (over 50 minutes, no answer; results/unsafe_gate_2026-12-17); Miri, the differential test and the debug_assert on every read stand in"
 asan = ["sweep_matches_checked_on_random_inputs", "terminals_match_the_f64_helpers", "a_small_river_tree_is_one_arena"]
 
 # ------------------------------------------------------------------------------------------------------------------
@@ -139,7 +139,7 @@ safety = "A block / chunk is one allocation (an anonymous private mapping from 1
 safe_variant = "crate::arena_checked (feature checked-kernels makes it crate::arena): every row, body and list in a Vec / Box of its own, the same API and accounting, no unsafe"
 diff_test = ["arenas_match_on_random_operations", "checked_handles_have_the_arena_sizes", "rows_are_disjoint_contiguous_and_outlive_the_arena", "node_lists_and_boxes_own_their_values"]
 miri = ["arenas_match_on_random_operations", "rows_are_disjoint_contiguous_and_outlive_the_arena", "clone_copies_and_conversions_round_trip", "node_lists_and_boxes_own_their_values", "a_small_river_tree_is_one_arena"]
-kani = ["arena_rows_stay_in_their_block", "node_places_are_aligned_and_in_their_chunk"]
+kani = "none: harnesses arena_rows_stay_in_their_block and node_places_are_aligned_and_in_their_chunk exist (arena.rs) but CBMC ran out of memory on this 18 GB Mac (Arc and Vec models; results/unsafe_gate_2026-12-17); Miri on the random-operation differential test stands in"
 asan = ["arenas_match_on_random_operations", "a_built_tree_is_one_arena_in_depth_first_order", "a_loaded_game_keeps_its_arena_and_bits", "a_small_river_tree_is_one_arena"]
 
 [[site]]
@@ -150,7 +150,7 @@ safety = "Each handle is the unique owner of its range (the bump allocators hand
 safe_variant = "crate::arena_checked (feature checked-kernels): Row = Vec, NodeBox = Box, Seq = Vec"
 diff_test = ["arenas_match_on_random_operations", "clone_copies_and_conversions_round_trip", "node_lists_and_boxes_own_their_values"]
 miri = ["arenas_match_on_random_operations", "clone_copies_and_conversions_round_trip", "node_lists_and_boxes_own_their_values", "a_small_river_tree_is_one_arena"]
-kani = ["arena_rows_stay_in_their_block", "node_places_are_aligned_and_in_their_chunk"]
+kani = "none: harnesses arena_rows_stay_in_their_block and node_places_are_aligned_and_in_their_chunk exist (arena.rs) but CBMC ran out of memory on this 18 GB Mac (Arc and Vec models; results/unsafe_gate_2026-12-17); Miri on the random-operation differential test stands in"
 asan = ["arenas_match_on_random_operations", "node_lists_and_boxes_own_their_values", "a_built_tree_is_one_arena_in_depth_first_order", "a_loaded_game_keeps_its_arena_and_bits"]
 
 # ------------------------------------------------------------------------------------------------------------------

@@ -66,15 +66,18 @@ first hit an internal compiler error (`kani-compiler/src/intrinsics.rs:243`) on 
 scratch pool; `Buf64` uses a plain vector under `cfg(kani)`, after which the crate compiles. Harnesses (`#[cfg(kani)]`,
 run with `cargo kani -p theta-postflop --harness NAME`):
 
-| Harness | What it proves | Result |
+| Harness | What it would prove | Result on this Mac |
 |---|---|---|
-| `arena_rows_stay_in_their_block` | any capacity <= 8 and three rows of 0-4 entries (spills included): rows inside their block, disjoint, every entry written and read back | pending (follow-up commit) |
-| `node_places_are_aligned_and_in_their_chunk` | any capacity <= 64, a u8 box, 0-3 u64 list, a u32 box: aligned, inside the chunk, values read back | pending |
-| `sweep_scans_stay_in_bounds` | up to 3 hands a side, symbolic strengths / indices / cards / `same`, reach 0: every scan, `wu`, `same`, `out` and card-sum read in bounds | pending |
-| `sweep_card_sums_stay_in_bounds` | up to 2 hands a side, reach 1: the card-sum writes in `add` | pending |
+| `arena_rows_stay_in_their_block` | any capacity <= 4 and two rows of 0-3 entries (spills included): rows inside their block, disjoint, every entry written and read back | **out of memory**: CBMC ran 50 min (8 min of solving, the rest swapping on a shared 18 GB machine) and gave up; a first version with 3 rows of 0-4 the same after 10 min |
+| `node_places_are_aligned_and_in_their_chunk` | any capacity <= 64, a u8 box, 0-3 u64 list, a u32 box: aligned, inside the chunk, values read back | stopped after 35 min without an answer |
+| `sweep_scans_stay_in_bounds` | up to 3 hands a side, symbolic strengths / indices / cards / `same`, reach 0: every scan, `wu`, `same`, `out` and card-sum read in bounds | stopped after 50 min without an answer (a first version with every float symbolic: 35 min, none) |
+| `sweep_card_sums_stay_in_bounds` | up to 2 hands a side, reach 1: the card-sum writes in `add` | not run (queued behind the above) |
 
-A first sweep harness with every float symbolic ran 35 minutes of CBMC without an answer; it was split into the two
-above.
+**Verdict**: Kani works here for small, allocation-free code (a slice-index harness verifies in 2 s and catches an
+off-by-one), but theta's unsafe code sits behind `Arc`, `Vec` and floating point, whose models make CBMC run out of
+memory or time on this machine even at tiny bounds. The harnesses stay in the code (`#[cfg(kani)]`) for a bigger
+machine or a later Kani; the entries' `kani` fields say "none" with this reason, and Miri on the random-operation
+differential tests, ASan and the per-read `debug_assert!`s carry the proof. Kani is not run by integrate.sh.
 
 ## Miri
 
@@ -112,7 +115,39 @@ The whole suite under ASan (`--asan-suite`): RESULT_ASAN_SUITE
 
 ## A/B (speed effect)
 
-Pending (follow-up commit): `scripts/bench.sh ab` of main f97c739 against this branch, and of the default build against `checked-kernels`, on k72r / turn / river (the hot path changes: the sweep split into one read per block; the arena changes are build-time only). A first attempt waited 10 minutes for a quiet machine at load 40-76 and was stopped to free the lock for other slots.
+`scripts/bench.sh ab` under the benchmark lock (quiet machine: load under 3 at the start; other slots ran between
+repeats, so wall times are noisy and CPU time is the steadier figure), release builds of main f97c739 (`base`) and of
+this branch before it merged main (d0b7ded: only this work), and that build with `--features
+theta-postflop/checked-kernels,theta-preflop/checked-kernels`. Medians of 3. Raw: [ab/](ab/).
+
+**The gate's speed effect** (`ab/gate`: base vs the branch, default features). The hot-path change is the sweep's
+reads split into one unchecked read per block; the arena's offset changes run at build time.
+
+| Case | base wall | gate wall | base CPU | gate CPU | Δ CPU | Answers |
+|---|---|---|---|---|---|---|
+| k72r (flop, 11 threads) | 118.33 s | 122.37 s | 1133.0 s | 1138.3 s | **+0.5 %** | identical (3b976c2f) |
+| turn | 0.31 s | 0.31 s | 2.91 s | 2.91 s | 0.0 % | identical |
+| river | 0.00 s | 0.00 s | | | | identical |
+
+k72r per repeat (wall / CPU): base 120.22 / 1133.0, 114.32 / 1134.7, 118.33 / 1132.8; gate 253.45 / 1599.3 (another
+slot's build started during it), 119.03 / 1138.3, 122.37 / 1137.3. Without the disturbed first repeat the gate is
+within +0.4 % CPU and +3 % wall of base, inside the noise of this shared machine: **no measurable cost**.
+
+**The safe variants** (`ab/checked`: the branch, default vs `checked-kernels`): the reason the unsafe forms stay.
+
+| Case | default wall | checked wall | Δ wall | default CPU | checked CPU | Δ CPU | default RSS | checked RSS | Δ RSS | Answers |
+|---|---|---|---|---|---|---|---|---|---|---|
+| k72r | 124.51 s | 135.27 s | +8.6 % | 1140.3 s | 1303.0 s | **+14.3 %** | 4649 MB | 5356 MB | **+15.2 %** | identical |
+| turn | 0.29 s | 0.33 s | +13.8 % | 2.84 s | 3.23 s | +13.7 % | 37.9 MB | 40.2 MB | +6.1 % | identical |
+| treebuild (pf_mem) | 0.16 s | 1.35 s | x8.4 | | | | 201 MB | 5321 MB | x26 | node counts and bytes differ (it reports arena placement) |
+| tables_warm | 0.03 s | 0.07 s | | | | | 180 MB | 357 MB | +98 % | identical |
+| fgs_ft6_1 | 0.06 s | 0.11 s | | | | | 190 MB | 282 MB | +48 % | identical |
+
+The checked build is the bounds-checked sweep (phase 6 measured that part alone at K72r +2.9 % CPU), every row and
+list in its own allocation (built eagerly, where the arena maps its block and the OS supplies zero pages only when
+a row is first written: treebuild builds the tree without solving it), and the preflop tables read into each
+process's heap instead of shared mappings. Every answer is the same (the golden suites pass on it too); each is far
+above Kevin's ~2 % bar, so every remaining unsafe site stays, proven.
 
 ## Bugs and findings
 

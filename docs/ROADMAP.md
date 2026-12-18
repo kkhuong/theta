@@ -71,7 +71,7 @@ Not scheduled yet:
        **Done 2026-12-17** ([results/unsafe_gate_2026-12-17](results/unsafe_gate_2026-12-17/README.md)): the gate
        (`safety/unsafe_sites.toml`, `scripts/check_unsafe.py` in check-arch group 8 and theta's pre-commit,
        `scripts/unsafe-checks.sh` in integrate.sh), clippy's two unsafe lints denied in every unsafe module,
-       `checked-kernels`, Miri, Kani 0.68 (harnesses for the sweep and the arenas), an AddressSanitizer run of the
+       `checked-kernels`, Miri, Kani 0.68 evaluated (works for small proofs; the sweep and arena harnesses run out of memory or time on this Mac), an AddressSanitizer run of the
        suite; burn-down 74 -> 0 (simd's 12 removed, 5 offsets and byte views made safe, the rest proven) and
        `burndown.txt` deleted. Still open from this item: index types that can only hold valid card / combo / class
        indices and compile-time-checked layouts (not part of the gate's work).
