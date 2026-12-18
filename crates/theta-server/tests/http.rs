@@ -195,6 +195,9 @@ fn serves_the_gui() {
         assert_eq!(get(addr, path).status, 404, "{path}");
     }
     assert_eq!(get(addr, "/favicon.svg").header("Content-Type"), Some("image/svg+xml"));
+    let ico = get(addr, "/favicon.ico");
+    assert_eq!(ico.header("Content-Type"), Some("image/x-icon"));
+    assert!(ico.body.starts_with(&[0, 0, 1, 0]), "an ICO file");
 
     let missing = get(addr, "/no-such-file.js");
     assert_eq!(missing.status, 404);

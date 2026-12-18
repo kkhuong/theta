@@ -54,7 +54,7 @@ const openSettings = (section) => import('./settingsdialog.js').then((x) => x.op
 const helpBtn = h('button', { type: 'button', class: 'btn ghost icon-only', 'aria-label': 'Keyboard shortcuts', title: 'Keyboard shortcuts (?)' }, icon(ICONS.keyboard));
 helpBtn.addEventListener('click', shortcuts);
 
-const brand = h('a', { class: 'brand', href: '#/' }, logo(), 'theta');
+const brand = h('a', { class: 'brand', href: '#/', 'aria-label': 'Theta Poker' }, logo(), h('span', { class: 'brand-name' }, 'Theta', h('span', { class: 'brand-sub' }, ' Poker')));
 const bar = h('header', { class: 'bar' }, brand, nav, h('div', { class: 'bar-spacer' }), statusEl, helpBtn, moreBtn);
 const main = h('main', { class: 'main', id: 'main' });
 const restartEl = h('div', { class: 'restart-note', role: 'status', hidden: true });
@@ -84,24 +84,23 @@ async function checkServer() {
 }
 
 function logo() {
-  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  s.setAttribute('viewBox', '0 0 18 18');
+  // The Theta Poker bird (docs/design/brand): a θ for a body, a beak and a forked tail.
+  const ns = 'http://www.w3.org/2000/svg';
+  const s = document.createElementNS(ns, 'svg');
+  s.setAttribute('viewBox', '1.8 9.3 35.4 27.9');
   s.setAttribute('class', 'brand-mark');
   s.setAttribute('aria-hidden', 'true');
-  // A 3x3 of cells, one split: the grid the app is about.
-  const cells = [[0, 0, '#b0574a'], [6, 0, '#b0574a'], [12, 0, '#6616bb'], [0, 6, '#c9705f'], [6, 6, 'split'], [12, 6, '#6da2c0'], [0, 12, '#a5c9a2'], [6, 12, '#6da2c0'], [12, 12, '#6da2c0']];
-  for (const [x, y, c] of cells) {
-    if (c === 'split') {
-      for (const [dx, w, col] of [[0, 3, '#c9705f'], [3, 2.5, '#a5c9a2']]) {
-        const r = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-        r.setAttribute('x', x + dx); r.setAttribute('y', y); r.setAttribute('width', w); r.setAttribute('height', 5.5); r.setAttribute('fill', col);
-        s.append(r);
-      }
-      continue;
-    }
-    const r = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-    r.setAttribute('x', x); r.setAttribute('y', y); r.setAttribute('width', 5.5); r.setAttribute('height', 5.5); r.setAttribute('rx', 1); r.setAttribute('fill', c);
-    s.append(r);
+  const parts = [
+    ['path', { d: 'M26.4 13.4 L36.6 14.4 L28.5 16.6 Z', fill: '#00175a' }],
+    ['path', { d: 'M9.5 26.4 L2.4 30.4 L7.2 31.6 L5.4 36.6 L13 30.9 Z', fill: '#00175a' }],
+    ['ellipse', { cx: 19, cy: 21.5, rx: 10.5, ry: 11.5, fill: '#006fcf' }],
+    ['rect', { x: 8.5, y: 20.2, width: 21, height: 2.6, fill: '#ffffff' }],
+    ['circle', { cx: 24.2, cy: 15.4, r: 1.4, fill: '#ffffff' }],
+  ];
+  for (const [tag, attrs] of parts) {
+    const e = document.createElementNS(ns, tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+    s.append(e);
   }
   return s;
 }
