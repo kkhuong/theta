@@ -79,7 +79,9 @@ precision. A logarithmic / floating 8-bit code keeps 4 significant bits at every
   last iterate.
 - **API**: `postflop_solve` `"storage": "compact"` (low_memory semantics: DCFR+ unless another clipping variant;
   CPU only), `run.estimate.storage` / `memory_bytes_compact`, the estimate from `estimate::compact_bytes`. A `.theta`
-  save of a compact game holds the decoded regrets as f32 (loads back to the same codes; test).
+  save of a compact game holds the decoded regrets as f32; installing it recovers the codes and the scale exactly
+  (`fp8::recover`: the scale candidates around max / 1.875 are tried, and a row is taken only if every value is its
+  code's value times the scale), so a loaded game has the same bits (test).
   `scripts/compare_gtow.js --storage compact`.
 - **Save memory**: `save::save` compressed every chunk of the file at once and held them all before writing (the
   whole file in memory: tens of GB for this tree). Now a batch of 4 x threads chunks at a time, written in order:
@@ -110,6 +112,11 @@ storage changes the path, not the certificate. What the measurements show about 
 On the GTOW turn tree compact and f32 agree to 0.01bb on both range EVs and 0.5 points on the root strategy, against
 gaps of 0.05bb and 7 points to GTO Wizard itself. On the lighter flop the three values are within 0.06 % of the pot,
 inside each solve's exploitability. The answers are not bit-identical to anything (a new storage), as designed.
+
+A last iterate can spike for a few checks: on a small isomorphic turn toy (`compact_storage_on_an_isomorphic_tree`'s
+spot) the f32 DCFR+ last iterate read 6.3 % of the pot at iteration 180 and the compact one 10.6 % at 120, each back
+under 0.3 % within 30-50 iterations. Since a solve stops only at a check that measures its target, a spike costs
+time, never accuracy; it is a property of the last iterate (E3 saw it on polarised toys), not of the 8-bit storage.
 
 **Time** (lighter flop above, 11 threads, under `bench.sh lock --quiet` at 19:08, before the night window rule; to
 be repeated in the window): 105.5 s f32, 134.0 s low_memory, 177.0 s compact (0.373 / 0.402 / 0.462 s per
