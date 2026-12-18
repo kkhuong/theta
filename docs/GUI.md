@@ -151,7 +151,8 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   the grid, the hand panel and the combo table to those combos (rebuilt per class from the combos). Quiz (`Q`) on
   both pages: a dialog that deals hands, grades the choice and keeps a session score. Flop report dialog
   (`postflop_report` as a job: estimate, progress per flop with the partial table, averages by texture as stacked
-  bars, click a flop to use it). A flop whose first decisions had not settled when its solve reached the cap (the
+  bars, click a flop to use it; Max iterations 0 = auto: each flop until its first decisions settle, the server's
+  safety cap). A flop whose first decisions had not settled when its solve reached the cap (the
   settled-root check, `settle_warning`) has an amber **Unsettled** badge after its name, tooltip with the numbers only
   ("Moved 8.9 pts · Band 5 pts · 300 it"); the "Every flop" heading adds "N unsettled" (the flops in the
   tooltip). Side by side (`V`): a second grid with another player's range, hover synchronised.

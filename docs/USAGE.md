@@ -587,11 +587,16 @@ at the node, before and after):
   action (and in % of the pot), and a verdict: best (the top EV action played 5 %+, or any action played 50 %+), good
   (25 %+), ok (5–25 %), close (rarer but loses < 1 % of the pot), mistake.
 - `postflop_report`: an aggregate flop report. `spot` is `postflop_solve`'s arguments without `board` (defaults here:
-  `accuracy` 1.5, `max_iterations` 300, `settle` true, bets flop 33/75 %, turn and river 75 %, no raises). Every flop
-  stops at the accuracy only once its first decisions (OOP's first action and IP's after a check) have settled (the
-  settled-root check, §9), else at `max_iterations`: such a flop's row has `settled: false` and `settle_warning`, and
-  `unsettled_flops` lists them (the text answer names them); every row has `settled` and `root_movement_pp`.
-  `"settle": false` in the spot gives the old report (the accuracy alone); `flops`: `"flops44"`
+  `accuracy` 1.5, `settle` true, bets flop 33/75 %, turn and river 75 %, no raises). Every flop stops at the accuracy
+  only once its first decisions (OOP's first action and IP's after a check) have settled (the settled-root check, §9):
+  it keeps solving while they still move, so `max_iterations` (default 3000) and `time_limit` (default 1800 s a flop)
+  are only a safety cap; a flop stopped there has `settled: false` and `settle_warning`, and `unsettled_flops` lists
+  them (the text answer names them). Every row has `settled`, `root_movement_pp`, `iterations` and `seconds`.
+  `lead_raise` (default "55"): where the spot's IP flop raises have no sized raise (only all-in, or none, as in the
+  standard sizes), IP gets this raise against OOP's lead (% of the pot after calling; later raises all-in), as GTO
+  Wizard's library trees have (33 % and 55 %): a lead that can only be answered all-in is a block bet the tree cannot
+  punish (results/settled_root_2026-12-18: BB led 65 % of Ks7d2c in such a tree, 16 % with a 50 % raise). `""` keeps
+  the spot's tree. `"settle": false` in the spot gives the old report (the accuracy alone, `max_iterations` 300); `flops`: `"flops44"`
   (44 flops weighted to stand for all 22100: by high card, pairing, suits, connectedness), `"quick"` (13 of them) or a
   list (`["Kh7d2c", ...]` or `[["Kh7d2c", 3], ...]`); `limit` the first N. Each flop is solved in turn (one tree in
   memory) and gives OOP's first action and IP's reply to a check (the c-bet when IP raised preflop), both equities;

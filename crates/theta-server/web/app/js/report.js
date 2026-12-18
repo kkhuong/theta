@@ -22,7 +22,10 @@ import { REASONS, COSTS } from './exploit.js';
 const DONE = [];
 
 export function openReport({ spot, onPick }) {
-  const pref = store.get('report.settings', { flops: 'quick', standard: true, accuracy: 1.5, iterations: 300 });
+  const pref = store.get('report.settings', { flops: 'quick', standard: true, accuracy: 1.5 });
+  // The iteration cap: 0 = auto (each flop solves until its first decisions settle; the server's safety cap). A new key, so
+  // the old saved 300 does not carry over.
+  if (pref.cap == null) pref.cap = 0;
   if (pref.standard == null) pref.standard = pref.tree !== 'form';
   const d = h('dialog', { class: 'dlg', style: { width: 'min(1080px, calc(100vw - 32px))' } });
   const bodyEl = h('div', { class: 'dlg-body rp' });
@@ -43,7 +46,7 @@ export function openReport({ spot, onPick }) {
   stdBox.addEventListener('change', () => { pref.standard = stdBox.checked; saveP(); });
   const treeSel = h('label', { class: 'chk small', title: 'On: the shared report bet menu (flop b33 and b75, turn and river b75, no raises), the same for every report so they compare. Off: the bet sizes of the Setup form.' }, stdBox, ' Standard report sizes');
   const accIn = num(pref.accuracy, { min: 0.1, step: 0.5, onInput: (v) => { pref.accuracy = v; saveP(); } });
-  const itIn = num(pref.iterations, { min: 10, step: 50, onInput: (v) => { pref.iterations = v; saveP(); } });
+  const itIn = num(pref.cap, { min: 0, step: 100, onInput: (v) => { pref.cap = v; saveP(); } });
   const estEl = h('p', { class: 'small muted' });
   const pb = progressBar();
   pb.el.hidden = true;
@@ -64,7 +67,10 @@ export function openReport({ spot, onPick }) {
   function saveP() { store.set('report.settings', pref); takes(); }
 
   function args() {
-    const s = { ...spot, accuracy: Number(pref.accuracy) || 1.5, max_iterations: Math.round(pref.iterations) || 300 };
+    const s = { ...spot, accuracy: Number(pref.accuracy) || 1.5 };
+    delete s.max_iterations;
+    delete s.time_limit;
+    if (Math.round(pref.cap) > 0) s.max_iterations = Math.round(pref.cap);
     delete s.threads;
     return { spot: s, flops: pref.flops, ...(pref.standard ? { standard_sizes: true } : {}), ...(pref.why ? { why: true } : {}) };
   }
@@ -81,7 +87,7 @@ export function openReport({ spot, onPick }) {
 
   clear(bodyEl,
     h('p', { class: 'small muted' }, `Pot ${fmt.bb(spot.pot)} bb, stack ${fmt.bb(spot.stack)} bb, the ranges and model of the postflop form. Each flop is solved in turn with all threads; one tree in memory at a time.`),
-    h('div', { class: 'grid4 rp-form' }, field('Flops', flopsSel), field('Tree', treeSel), field('Accuracy (% pot)', accIn), field('Max iterations', itIn)),
+    h('div', { class: 'grid4 rp-form' }, field('Flops', flopsSel), field('Tree', treeSel), field('Accuracy (% pot)', accIn), field('Max iterations (0 auto)', itIn)),
     h('label', { class: 'chk small', title: 'On every flop, also split why each kind of hand bets (value, bluff, denial, draw) at OOP\'s first decision and IP\'s after a check; adds a split per flop' }, whyBox, ' Explain the bets (WHY)'),
     h('p', { class: 'small muted' }, `New report: pot ${fmt.bb(spot.pot)} bb, stack ${fmt.bb(spot.stack)} bb (the Setup spot). `, takesEl),
     h('div', { class: 'row', style: { alignItems: 'center' } }, estBtn, runBtn, sizeBtn, stopBtn, estEl),
@@ -248,7 +254,7 @@ export function openReport({ spot, onPick }) {
       groupBy === 'why' && agg?.why ? whyTables(agg.why) : sumTable ? [h('h3', { class: 'sec-t' }, groupBy === 'class' ? 'By hand class (weighted over the flops)' : 'By texture (weighted)'), h('div', { class: 'rp-scroll' }, sumTable)] : h('p', { class: 'small muted' }, `${rows.length} flops done…`),
       agg && compareWith != null ? compareTable(r, DONE.filter((d) => d.report !== r)[compareWith]?.report) : null,
       h('h3', { class: 'sec-t' }, `Every flop (${rows.length})`, unsettledCount(rows)), h('div', { class: 'rp-scroll' }, flopTable),
-      r.partial ? null : h('p', { class: 'small faint' }, `Accuracy ${fmt.num(r.spot?.accuracy, 1)}% of the pot, at most ${r.spot?.max_iterations} iterations per flop; ${r.cached ? 'from the cache' : `${fmtSec(r.seconds)}`}. Small trees and low accuracy: frequencies within a few points of a full solve; solve a flop for its details.`));
+      r.partial ? null : h('p', { class: 'small faint' }, `Accuracy ${fmt.num(r.spot?.accuracy, 1)}% of the pot${r.spot?.settle === false ? '' : ', settled'}; cap ${r.spot?.max_iterations} it a flop; ${r.cached ? 'from the cache' : `${fmtSec(r.seconds)}`}`));
   }
 }
 

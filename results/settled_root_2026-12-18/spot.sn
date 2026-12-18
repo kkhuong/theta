@@ -5,7 +5,7 @@
 # Ranges: the flop-root ranges of the six fixtures merged (each fixture zeroes the combos its own board blocks; a
 # combo takes its weight from the fixtures that have it, and they agree there), so every flop gets the whole
 # preflop range. Usage: snake spot.sn OUT.json [accuracy] [max_iterations] [KEY=JSON ...] (each merged into the spot;
-# a value that is not JSON is taken as text, e.g. board=Ks7d2c).
+# a value that is not JSON is taken as text, e.g. board=Ks7d2c; null removes the key).
 import json, sys
 FX = '/Users/kkhuong/code-wt-theta-b/theta/fixtures/gtow/postflop_lib_8max_40bb_btn_bb_%s.json'
 SIX = ['Ks7d2c', 'Ah9d4c', 'Qs8s3s', 'QsQd5c', 'Th9h6c', '6d5c4h']
@@ -40,5 +40,7 @@ if __name__ == '__main__':
             s[k] = json.loads(v)
         except ValueError:
             s[k] = v
+        if s[k] is None:
+            del s[k]
     json.dump(s, open(sys.argv[1], 'w'))
     print('OOP combos', sum(1 for x in s['oop_range']['combos'] if x > 0), 'IP combos', sum(1 for x in s['ip_range']['combos'] if x > 0))
