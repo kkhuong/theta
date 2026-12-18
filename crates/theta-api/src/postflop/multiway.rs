@@ -382,7 +382,11 @@ pub fn solve_with(args: Value, setup: Option<Setup>) -> Result<Value, String> {
         // Each exploitability check costs about two iterations.
         let iters = iterations as f64 * (1.0 + 2.0 / every as f64);
         let speedup = if e.work > 1e6 { (0.75 * cores).max(1.0) } else { 1.0 };
-        return Ok(json!({
+        // This machine's one-thread postflop speed against the M3 Pro the model was fitted on (`theta tune`, measured
+        // on first use; 1 untuned), as the heads-up estimate (theta-study spots) does since 2026-12-18.
+        let tuned = theta_preflop::tuning::speed("postflop_estimate_scale").map(|x| x.clamp(0.25, 4.0));
+        let scale = tuned.unwrap_or(1.0);
+        let mut out = json!({
             "action_nodes": e.action_nodes,
             "terminals": e.terminals,
             "nodes": e.action_nodes + e.terminals,
@@ -393,10 +397,14 @@ pub fn solve_with(args: Value, setup: Option<Setup>) -> Result<Value, String> {
             "memory_limit_mb": max_mem as f64 / 1048576.0,
             "fits_in_memory": e.bytes <= max_mem || (compress != Some(false) && e.bytes_packed <= max_mem),
             "compressed": compress.unwrap_or(e.bytes > max_mem && e.bytes_packed <= max_mem),
-            "est_cpu_seconds_per_iteration": e.cpu_seconds_per_iteration,
-            "est_seconds": e.cpu_seconds_per_iteration * iters / speedup,
-            "est_model": "work units per iteration (terminal evaluations by evaluator kind, decisions, chance deals) x 2.9e-9 CPU s (M3 Pro, the 2026-12-16 kernels), / (0.75 x cores) above 1e6 units; error about +-25% on the standard spots, more on a loaded machine",
-        }));
+            "est_cpu_seconds_per_iteration": e.cpu_seconds_per_iteration * scale,
+            "est_seconds": e.cpu_seconds_per_iteration * scale * iters / speedup,
+            "est_model": "work units per iteration (terminal evaluations by evaluator kind, decisions, chance deals) x 2.9e-9 CPU s (M3 Pro, the 2026-12-16 kernels) x speed_scale (this machine's one-thread postflop speed against the M3 Pro's, theta tune; 1 untuned), / (0.75 x cores) above 1e6 units; error about +-25% on the standard spots, more on a loaded machine",
+        });
+        if let Some(x) = tuned {
+            out["speed_scale"] = json!(x);
+        }
+        return Ok(out);
     }
     let run = || -> Result<Value, String> {
         let low_memory = args.get("low_memory").and_then(Value::as_bool).unwrap_or(false);

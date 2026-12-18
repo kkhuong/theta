@@ -25,7 +25,11 @@ the AVX2 width (Apple silicon has no such gap).
 1. **On this Mac, beside the engine items:** every target builds and its tests pass (cross-check, the Linux Docker run,
    x86_64 under emulation for correctness), the known platform issues fixed, the x86_64 AVX2 build question settled
    (run-time dispatch or a v3 binary, same bits either way), and a per-OS audit of threads, memory, mapped arenas,
-   available memory and files, with a ranked list of fixes.
+   available memory and files, with a ranked list of fixes. **Done 2026-12-18** (docs/PLATFORMS.md: Status, "x86_64:
+   AVX2 and FMA", "Per-OS audit"): every target checks (tests included), x86_64 passes under Rosetta 2 as baseline and
+   as x86-64-v3, the x86-64-v3 build beside the portable one was chosen (no `unsafe`; `THETA_X86_LEVEL=auto`, off until
+   measured; `scripts/x86-ab.sh` is phase 2's A/B), Windows checkouts and the CI lint fixed, CI checks the v3 build on
+   Linux and Windows; the ranked list's hardware items are phase 2.
 2. **On x86_64 Linux / Windows hardware** (a machine or rented one, and CI): measure and keep only what is faster: AVX2,
    huge pages / large pages, NUMA and Windows processor groups, `theta tune` per machine.
 3. **GPU off macOS:** if item 4 (the subtree-major kernel) wins on the Mac, port it to NVIDIA / AMD through the

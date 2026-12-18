@@ -13,9 +13,9 @@
 #
 # Rust does not contract a*b+c into an FMA or reorder float sums on its own, and theta's `mul_add`
 # calls are always fused (in hardware, or in software when the target has no FMA), so both builds
-# should compute the same bits. This script checks that on solves that go through every model (chip
-# EV with postflop betting, ICM, MTT ICM both ways, FGS, an exact postflop solve) and falls back to
-# the ordinary build if anything differs.
+# should compute the same bits. This script checks that on solves that go through every model and
+# storage (scripts/same-bits.sh) and falls back to the ordinary build if anything differs. For an x86_64
+# build to ship, scripts/build-x86-v3.sh builds a portable x86-64-v3 one instead (any Haswell or later).
 #
 # Prints, as its last line, the directory that holds the binaries to use.
 set -euo pipefail
@@ -42,49 +42,9 @@ if ! RUSTFLAGS="${RUSTFLAGS:-} -C target-cpu=native" CARGO_TARGET_DIR="$ROOT/tar
 fi
 fi
 
-CHECK="$(mktemp -d)"
-trap 'rm -rf "$CHECK"' EXIT
-
-# Small preflop solves through every model, one sampling thread so each run is repeatable.
-TREE='{"type":"general","sizes_open_others":"2bb","sizes_open_bu":"2bb","sizes_open_sb":"3bb","sizes_open_bb":"3bb","allowed_flats_per_raise":[0,1,1,0,0],"allow_sb_complete":true}'
-OTHERS="$(printf '28.4,%.0s' $(seq 1 120))"; OTHERS="[${OTHERS%,}]"
-PAY="$(for i in $(seq 1 60); do printf '%s,' $((1000 / i)); done)"; PAY="[${PAY%,}]"
-SIX='"stacks":[20,14,30,9,25,18],"big_blind":1,"small_blind":0.5,"ante":1,"ante_type":"bb_ante_first","tree":'"$TREE"
-MC='"engine":"monte_carlo","postflop":{"type":"basic"},"threads":1,"seed":3,"iterations":20000'
-echo "{$SIX,$MC}" > "$CHECK/cev.json"
-echo "{$SIX,\"equity\":{\"model\":\"icm\",\"payouts\":[50,30,20]},$MC}" > "$CHECK/icm.json"
-echo "{$SIX,\"equity\":{\"model\":\"mtt_icm\",\"payouts\":$PAY,\"other_stacks\":$OTHERS},$MC}" > "$CHECK/mtt_de.json"
-echo "{$SIX,\"equity\":{\"model\":\"mtt_icm\",\"payouts\":$PAY,\"other_stacks\":$OTHERS,\"method\":\"hrc\"},\"iterations\":40}" > "$CHECK/mtt_hrc.json"
-echo "{\"stacks\":[30,18,45,12,25],\"big_blind\":1,\"small_blind\":0.5,\"ante\":1,\"ante_type\":\"bb_ante_first\",\"tree\":$TREE,\"equity\":{\"model\":\"fgs\",\"payouts\":[50,30,20,10,5],\"depth\":1},\"iterations\":30}" > "$CHECK/fgs.json"
-
-same=1
-for case in cev icm mtt_de mtt_hrc fgs; do
-  "$PORTABLE_DIR/theta" --json call nash "@$CHECK/$case.json" > "$CHECK/$case.portable" 2>&1 || same=0
-  "$NATIVE_DIR/theta" --json call nash "@$CHECK/$case.json" > "$CHECK/$case.native" 2>&1 || same=0
-  if cmp -s "$CHECK/$case.portable" "$CHECK/$case.native" && grep -q '"ev"' "$CHECK/$case.portable"; then
-    echo "  check $case: same results" >&2
-  else
-    echo "  check $case: DIFFERENT results" >&2
-    same=0
-  fi
-done
-
-# An exact postflop solve (theta-upi, Pio's commands): strategies and EVs printed to full precision.
-UPI="$ROOT/tools/upi-harness/scripts/river_polar.upi"
-if [ -f "$UPI" ]; then
-  "$PORTABLE_DIR/theta-upi" < "$UPI" 2>/dev/null > "$CHECK/upi.portable" || same=0
-  "$NATIVE_DIR/theta-upi" < "$UPI" 2>/dev/null > "$CHECK/upi.native" || same=0
-  # Lines with timings differ from run to run; everything else must match.
-  if cmp -s <(grep -viE 'time|second|ms\b|speed' "$CHECK/upi.portable") <(grep -viE 'time|second|ms\b|speed' "$CHECK/upi.native") \
-      && [ -s "$CHECK/upi.portable" ]; then
-    echo "  check postflop: same results" >&2
-  else
-    echo "  check postflop: DIFFERENT results" >&2
-    same=0
-  fi
-fi
-
-if [ "$same" = 1 ]; then
+# The same solves through both builds, answers compared byte for byte: scripts/same-bits.sh (every model and
+# storage, theta-upi under every algorithm).
+if "$ROOT/scripts/same-bits.sh" "$PORTABLE_DIR" "$NATIVE_DIR" >&2; then
   echo "The tuned build gives the same results; using it." >&2
   echo "$NATIVE_DIR"
 else

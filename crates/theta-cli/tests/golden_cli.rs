@@ -26,8 +26,8 @@ use serde_json::{json, Map, Value};
 const MASK_KEYS: &[&str] = &[
     "elapsed", "elapsed_s", "elapsed_ms", "seconds", "secs", "ms", "solve_s", "build_s", "total_s", "save_s", "load_s",
     "time_s", "seconds_per_flop", "est_seconds", "took", "wall", "speed", "rate", "created", "updated", "session",
-    "process_memory", "rss", "available_memory", "available_bytes", "free_bytes", "fingerprint", "machine", "cpu",
-    "cores", "why_cpu", "gpu",
+    "process_memory", "rss", "available_memory", "available_bytes", "free_bytes", "ram_bytes", "fingerprint", "machine",
+    "cpu", "cores", "why_cpu", "gpu",
 ];
 
 /// Text lines that hold a time or this machine's memory / cores.
@@ -37,8 +37,29 @@ fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf()
 }
 
+/// A fact of the machine or the clock, by the shape of its key (a rule, so a new field is covered without a list
+/// entry; 2026-12-18, after the public CI's first run failed on `ram_bytes` recorded on the 18 GB Mac): wall-clock
+/// times and time estimates (`*_ms`, `*_s`, `*second*`, `elapsed*`, `time*`, `est_*`), the machine's memory
+/// (`ram*`, `available*`, `*rss*`) and its processors and threads (`cpu*`, `*_cpu`, `gpu`, `cores`, `threads`,
+/// `machine`, `system`). Solver answers and tree sizes (`memory_bytes`, `nodes`, EVs) never match it.
+fn machine_fact(k: &str) -> bool {
+    k.ends_with("_ms")
+        || k.ends_with("_s")
+        || k.contains("second")
+        || k.starts_with("elapsed")
+        || k.starts_with("time")
+        || k.starts_with("est_")
+        || k == "ram"
+        || k.starts_with("ram_")
+        || k.starts_with("available")
+        || k.contains("rss")
+        || k.starts_with("cpu")
+        || k.ends_with("_cpu")
+        || matches!(k, "gpu" | "cores" | "threads" | "machine" | "system")
+}
+
 fn masked(k: &str) -> bool {
-    MASK_KEYS.contains(&k) || k.ends_with("_ms") || k.ends_with("_seconds")
+    MASK_KEYS.contains(&k) || machine_fact(k)
 }
 
 fn norm(v: &Value) -> Value {
@@ -57,6 +78,23 @@ fn norm(v: &Value) -> Value {
         }
         _ => v.clone(),
     }
+}
+
+/// A recorded case (`$ theta ...`, `exit:`, `--- stdout`, `--- stderr`) with today's masks applied to its JSON
+/// stdout / stderr (idempotent: numbers already have 9 digits, masked values stay masked).
+fn remask(recorded: &str) -> String {
+    let json_part = |body: &str| -> String {
+        let t = body.trim();
+        if t.starts_with('{') || t.starts_with('[') {
+            if let Ok(v) = serde_json::from_str::<Value>(t) {
+                return serde_json::to_string_pretty(&norm(&v)).unwrap() + "\n";
+            }
+        }
+        body.to_string()
+    };
+    let Some((head, rest)) = recorded.split_once("--- stdout\n") else { return recorded.to_string() };
+    let Some((stdout, stderr)) = rest.split_once("--- stderr\n") else { return recorded.to_string() };
+    format!("{head}--- stdout\n{}--- stderr\n{}", json_part(stdout), json_part(stderr))
 }
 
 fn normalise(s: &str, tmp: &str, fix: &str, base: &str, raw: bool) -> String {
@@ -170,7 +208,12 @@ fn cli_golden() {
             std::fs::write(&path, &got).unwrap();
             continue;
         }
+        // The recorded JSON outputs with today's masks (idempotent): what `machine_fact` masks since 2026-12-18 compares
+        // as masked without recording the files again.
         let want = std::fs::read_to_string(&path).unwrap_or_default();
+        // Help texts and the operation list are compared raw, as recorded.
+        let raw = name.starts_with("help_") || name.starts_with("ops_");
+        let want = if raw { want } else { remask(&want) };
         if got != want {
             let line = got.lines().zip(want.lines()).position(|(a, b)| a != b);
             let dump = std::env::temp_dir().join(format!("theta_golden_cli_{name}.got.txt"));

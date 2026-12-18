@@ -245,24 +245,12 @@ pub fn gpu_working_bytes(c: &TreeCount, hands: [usize; 2]) -> u64 {
     4 * c.entries + 4 * maxh * c.nodes() + 4 * (hands[0] + hands[1]) as u64 * rows + 64 * c.nodes()
 }
 
-/// Physical memory in bytes (macOS `hw.memsize`, Linux `/proc/meminfo`), or `None`.
+/// Physical memory in bytes, or `None` where the OS does not say: `theta_runtime::sysinfo::total_memory` (Linux
+/// `MemTotal` capped by the container's cgroup limit, macOS `hw.memsize`, FreeBSD `hw.physmem`, Windows
+/// `GlobalMemoryStatusEx`). Until 2026-12-18 this had its own copy: Linux without the cgroup limit, macOS through a
+/// `sysctl` subprocess, `None` on Windows and FreeBSD (so `fits` was unknown there).
 pub fn physical_memory() -> Option<u64> {
-    #[cfg(target_os = "linux")]
-    {
-        let text = std::fs::read_to_string("/proc/meminfo").ok()?;
-        let line = text.lines().find(|l| l.starts_with("MemTotal:"))?;
-        let kb: u64 = line.split_whitespace().nth(1)?.parse().ok()?;
-        Some(kb * 1024)
-    }
-    #[cfg(target_os = "macos")]
-    {
-        let out = std::process::Command::new("/usr/sbin/sysctl").args(["-n", "hw.memsize"]).output().ok()?;
-        String::from_utf8(out.stdout).ok()?.trim().parse().ok()
-    }
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-    {
-        None
-    }
+    theta_runtime::sysinfo::total_memory()
 }
 
 #[cfg(test)]

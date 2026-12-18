@@ -23,8 +23,9 @@ The master solver project (README.md). Part of the ~/Code monorepo: commit only 
   and timings always use `--release`. The full suite runs faster under cargo-nextest: `cargo nextest run --profile fast-test
   --cargo-profile fast-test --workspace --no-fail-fast` (settings in `.config/nextest.toml`), plus
   `cargo test --profile fast-test --doc --workspace` for the doctests nextest skips.
-  theta-pio's UPI tests (the `theta-upi` program's crate, was theta-upi) append to the tracked
-  `crates/theta-pio/output.txt`, as Pio does: restore it after a test run, never commit it.
+  Tests write only under the system's temporary folder (`theta_runtime::tempdir::TempDir`), never the working folder
+  or the source tree: theta-pio's `output.txt` (Pio's `show_regrets` file) goes to the session's
+  `Session::set_output_dir` (2026-12-18; it was a tracked file every run changed).
 - **Safety layer first, then speed** (Kevin 2026-12-17; ARCHITECTURE principle 9): new engine code and speed changes
   start with a safe reference, differential tests and checked invariants; only then the fastest version (`unsafe`
   allowed where an A/B shows ~2 %+, in named modules with `SAFETY:` notes, debug assertions, Miri and sanitizers).

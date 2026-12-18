@@ -52,8 +52,8 @@ terminal values (`theta_postflop::solver::{fold_values, showdown_values, deal, a
 ## Tests
 
 - `tests/golden.rs`: fixed UPI scripts under every algorithm, byte for byte (`THETA_GOLDEN_RECORD=1` re-records,
-  only for a change Kevin agreed to). The scripts write `output.txt` in this folder (as Pio does); it is tracked, so
-  restore it after a test run (`git checkout -- crates/theta-pio/output.txt`).
+  only for a change Kevin agreed to). `show_regrets` under pio_cfr appends `output.txt` to the session's output
+  folder: Pio's working folder by default, each test's temporary folder in the tests (`Session::set_output_dir`).
 - `tests/iso_agree.rs`: Pio's board suit classes (`iso::suit_iso`) against HRC's canonical forms (theta-cards'
   `iso`) on every flop, every turn and 50,000 rivers (was theta-cards' test).
 - `walk::tests`: the walks and their helpers (moved from theta-postflop's solver with the walks).

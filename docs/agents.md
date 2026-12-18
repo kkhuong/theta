@@ -355,7 +355,10 @@ still prunes old `theta-test-*` folders as a backstop (a test killed by a timeou
 list of operation calls in one process (handles and sessions carry over; see the header of
 `tests/golden_api.rs` for the case format). Normalisation masks only what varies by nature: wall-clock times,
 memory readings of the machine, random session ids, temporary paths, hand numbers and dates Play takes from
-the clock; numbers are compared to 9 significant digits (so re-associated arithmetic passes and a real change
+the clock, and since 2026-12-18 machine facts by a rule on the key (`machine_fact` in both harnesses: `*_ms`, `*_s`,
+`*second*`, `elapsed*`, `time*`, `est_*`, `ram*`, `available*`, `*rss*`, `cpu*`, `gpu`, `cores`, `threads`,
+`machine`, `system`), applied to the recorded files too, so the goldens pass on any machine (the public CI's first
+run failed on `ram_bytes`, recorded on the 18 GB Mac); numbers are compared to 9 significant digits (so re-associated arithmetic passes and a real change
 does not); arrays over 48 items, objects over 64 keys and long strings are stored as a length, a hash and a
 few samples. The settings are fixed (`THETA_THREADS=4`, `THETA_CACHE=off`, `THETA_TUNE=off`,
 `THETA_MEMORY_MB=4096`; models, Play sessions and the tuning file in a temporary folder), so the results do

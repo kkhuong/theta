@@ -16,18 +16,8 @@ slow-timeout = { period = "120s" }
 failure-output = "final"
 status-level = "fail"
 
-# Tests that share a file in the crate directory: theta-pio's UPI scripts (show_regrets under pio_cfr appends to
-# ./output.txt, as Pio does) and the unit test that checks that file. One at a time.
-[test-groups]
-upi-output-txt = { max-threads = 1 }
-
-[[profile.default.overrides]]
-filter = 'package(theta-pio) & (binary(golden) | test(show_regrets))'
-test-group = 'upi-output-txt'
-
-[[profile.fast-test.overrides]]
-filter = 'package(theta-pio) & (binary(golden) | test(show_regrets))'
-test-group = 'upi-output-txt'
+# (theta-pio's UPI tests no longer share ./output.txt: since 2026-12-18 each session appends it in its own temporary
+# folder, `Session::set_output_dir`, so they run in parallel like the rest.)
 
 # `theta tune` measures the machine (calibration must finish in 30 s): it runs alone, not beside other solves.
 [[profile.default.overrides]]

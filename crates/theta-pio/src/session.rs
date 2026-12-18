@@ -409,6 +409,9 @@ pub struct Session {
     payload_pending: bool,
     /// `set_defer_v4_payload`.
     defer_payload: bool,
+    /// Where `show_regrets` (pio_cfr) appends `output.txt`: `None` is the working folder, as Pio does
+    /// ([`Session::set_output_dir`]).
+    output_dir: Option<std::path::PathBuf>,
 }
 
 /// Commands that never read or change the tree's nodes: they run on an isomorphic build as it
@@ -501,7 +504,16 @@ impl Session {
             isomorphic_build: false,
             payload_pending: false,
             defer_payload: false,
+            output_dir: None,
         }
+    }
+
+    /// The folder of the `output.txt` that `show_regrets` appends to under `pio_cfr` (Pio writes it in its working
+    /// folder, and so does a session by default). Tests point it at a temporary folder, so a test run never writes
+    /// into the source tree (cross-platform phase 1, 2026-12-18: the tracked crates/theta-pio/output.txt changed
+    /// on every run).
+    pub fn set_output_dir(&mut self, dir: impl Into<std::path::PathBuf>) {
+        self.output_dir = Some(dir.into());
     }
 
     /// Whether `build_tree` builds theta-postflop's suit-isomorphic tree
@@ -6482,7 +6494,8 @@ impl Session {
         let strat = a.strat_sum.clone();
         let board = a.board.clone();
         drop(slot);
-        append_regrets(path, &board, actions, &hands, &regrets, &strat)?;
+        let file = self.output_dir.as_deref().unwrap_or(std::path::Path::new("")).join("output.txt");
+        append_regrets(&file, path, &board, actions, &hands, &regrets, &strat)?;
         self.tail = Tail::EndOnly;
         Ok(String::new())
     }
@@ -9169,6 +9182,7 @@ fn matrix_columns(board: &[Card]) -> Vec<usize> {
 /// A combo with no stored hand is 0 in every regret row and in every stored
 /// strategy row, so its rebuilt last action is 1.
 fn append_regrets(
+    file: &std::path::Path,
     path: &str,
     board: &[Card],
     n_act: usize,
@@ -9185,7 +9199,7 @@ fn append_regrets(
     let mut file = OpenOptions::new()
         .create(true)
         .append(true)
-        .open("output.txt")
+        .open(file)
         .map_err(|e| format!("couldn't open output.txt: {}", c_strerror(&e)))?;
     let mut out = String::new();
     out.push('\n');
@@ -18182,9 +18196,10 @@ TOTAL: 6
     /// The reply is the end string only.
     #[test]
     fn pio_cfr_show_regrets_appends_output_txt() {
-        let out = std::env::current_dir().unwrap().join("output.txt");
-        let _ = std::fs::remove_file(&out);
+        let dir = theta_runtime::tempdir::TempDir::new("output-txt");
+        let out = dir.join("output.txt");
         let mut s = Session::new();
+        s.set_output_dir(&*dir);
         betting_river(&mut s);
         let denied = text(s.execute("show_regrets r:0"));
         assert!(denied.contains("incorrect node"), "{denied}");

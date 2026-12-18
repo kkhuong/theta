@@ -59,8 +59,20 @@ const MASK_KEYS: &[&str] = &[
     "wall_s", "speed", "rate", "per_second", "iterations_per_second", "eta", "eta_s", "started", "finished_at",
     "started_at", "created", "created_at", "modified", "modified_at", "updated", "updated_at",
     "process_memory", "rss", "rss_mb", "peak_rss", "peak_rss_mb", "memory_now", "available_mb", "available_memory",
-    "machine", "cores", "cpu", "system", "think_ms", "thinking_ms", "session", "job", "job_id",
+    "ram_bytes", "machine", "cores", "cpu", "system", "think_ms", "thinking_ms", "session", "job", "job_id",
 ];
+
+/// The recorded output with today's masks applied (idempotent): a key masked since it was recorded ([`machine_fact`],
+/// 2026-12-18) compares as masked without recording the files again.
+fn remask(v: &Value) -> Value {
+    match v {
+        Value::Object(o) => Value::Object(
+            o.iter().map(|(k, x)| (k.clone(), if is_masked(k, &[]) { json!("<masked>") } else { remask(x) })).collect(),
+        ),
+        Value::Array(a) => Value::Array(a.iter().map(remask).collect()),
+        _ => v.clone(),
+    }
+}
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).to_path_buf()
@@ -190,8 +202,29 @@ fn round(x: f64) -> Value {
     json!(r)
 }
 
+/// A fact of the machine or the clock, by the shape of its key (a rule, so a new field is covered without a list
+/// entry; 2026-12-18, after the public CI's first run failed on `ram_bytes` recorded on the 18 GB Mac): wall-clock
+/// times and time estimates (`*_ms`, `*_s`, `*second*`, `elapsed*`, `time*`, `est_*`), the machine's memory
+/// (`ram*`, `available*`, `*rss*`) and its processors and threads (`cpu*`, `*_cpu`, `gpu`, `cores`, `threads`,
+/// `machine`, `system`). Solver answers and tree sizes (`memory_bytes`, `nodes`, EVs) never match it.
+fn machine_fact(k: &str) -> bool {
+    k.ends_with("_ms")
+        || k.ends_with("_s")
+        || k.contains("second")
+        || k.starts_with("elapsed")
+        || k.starts_with("time")
+        || k.starts_with("est_")
+        || k == "ram"
+        || k.starts_with("ram_")
+        || k.starts_with("available")
+        || k.contains("rss")
+        || k.starts_with("cpu")
+        || k.ends_with("_cpu")
+        || matches!(k, "gpu" | "cores" | "threads" | "machine" | "system")
+}
+
 fn is_masked(key: &str, extra: &[String]) -> bool {
-    MASK_KEYS.contains(&key) || key.ends_with("_ms") || key.ends_with("_seconds") || extra.iter().any(|m| m == key)
+    MASK_KEYS.contains(&key) || machine_fact(key) || extra.iter().any(|m| m == key)
 }
 
 fn normalise(v: &Value, ctx: &Ctx, extra: &[String], pointer: &str) -> Value {
@@ -528,7 +561,7 @@ fn api_golden() {
         match std::fs::read_to_string(&path) {
             Err(_) => bad.push(format!("{name}: no expected output (record with GOLDEN_UPDATE=1)")),
             Ok(want) => {
-                let want: Value = serde_json::from_str(&want).unwrap();
+                let want: Value = remask(&serde_json::from_str(&want).unwrap());
                 if let Some(d) = first_diff(&got, &want, "") {
                     let dump = std::env::temp_dir().join(format!("theta_golden_api_{name}.got.json"));
                     let _ = std::fs::write(&dump, &text);

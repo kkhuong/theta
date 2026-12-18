@@ -15,6 +15,8 @@ const ALGORITHMS: [&str; 5] = ["auto", "v4_small", "v4_large", "pio_cfr", "origi
 fn run(script: &str, alg: &str, tmp: &Path) -> String {
     let tmp_s = tmp.display().to_string();
     let mut s = Session::new();
+    // `show_regrets` under pio_cfr appends output.txt: in the case's temporary folder, not the crate's.
+    s.set_output_dir(tmp);
     let mut out = String::new();
     for line in script.lines() {
         let line = line.replace("{ALG}", alg).replace("{TMP}", &tmp_s);
