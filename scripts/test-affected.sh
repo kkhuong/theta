@@ -8,8 +8,9 @@
 # for the changed packages. A change outside crates/ that can affect any build (Cargo.toml, Cargo.lock, .config/,
 # rust-toolchain, build scripts' shared inputs) runs the whole suite. Docs, results and scripts only: nothing to
 # test (check-docs and check-arch --strict still run).
-# For work in progress during a phase. Merging always runs the full suite (scripts/integrate.sh).
-# Uses the CARGO_TARGET_DIR you set (scripts/slot.sh env SLOT).
+# For work in progress during a phase. Merge with scripts/integrate.sh --queue BRANCH (gates at the diff's tier).
+# Uses the CARGO_TARGET_DIR you set (scripts/slot.sh env SLOT). Waits first while a timing run holds the benchmark
+# lock (scripts/bench.sh wait: any holder in the night window 22:00-08:00, by day only a BENCH_ANYTIME timing run).
 set -euo pipefail
 
 base=main; extra=()
@@ -36,6 +37,7 @@ while read -r f; do
   esac
 done <<< "$files"
 
+[ -z "$files" ] || "$THETA/scripts/bench.sh" wait
 nx=(cargo nextest run --profile fast-test --cargo-profile fast-test --workspace --no-fail-fast)
 if [ $full = 1 ]; then
   echo "workspace files changed: full suite"
