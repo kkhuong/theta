@@ -105,3 +105,23 @@ theta-api `nash::live::mc::tests::random_runs_equal_the_working_file` 265 s, the
 `playing_thetas_main_action_costs_nothing` 186 s, theta-api `monte_carlo_parts_equal_the_whole` 170 s,
 `golden_api` 145 s. Cutting them was out of scope after the scope change; they are the place to look next
 (the 310 s test alone is over a quarter of the suite's wall time on 4 threads).
+
+## Merges and what went wrong on the way
+
+1. `e014a69` theta: merge theta-merge-speed, with the integrate.sh that was on main (run from a copy, so the merge
+   could not change the running script). Its gates failed the app smoke's Quick MTT page: b03be4c (new GTOW spot
+   files, committed straight to main) had broken that page's expectations, not this branch. The old script left the
+   merge on local main, unpushed - the exact case the unverified-merge guard is for.
+2. The new integrate.sh, now on local main, was used by two other agents' trains (theta-tourney-smoke-fix,
+   theta-speed-1) and failed both at once on a bug of mine: `cargo nextest run --no-fail-fast --no-run` is refused by
+   nextest ("cannot be used with --no-run"); the stub-gate tests never ran real cargo. Both branches were left
+   unmerged and nothing was pushed (the train did what it should with a broken gate). Fixed in 1a19e15.
+3. Meanwhile slot d was taken over by the tourney-fix agent (its branch was created on top of this one's commits,
+   and `theta-merge-speed` was deleted), so the guard, the fix and the tourney fix travelled together on
+   `theta-tourney-smoke-fix`. A train run with the fixed script (`--train theta-merge-speed theta-tourney-smoke-fix
+   theta-speed-1 --push`) merged both branches, gated once (full tier, under load average 40-86) and pushed
+   **48f3fdb**, which also verified e014a69: check-arch 7 s, build 10 s, check-docs 3 s, nextest 1044 s (1200
+   tests) with the doctests beside it (step 1240 s, including the test build), stale paths 29 s, theta-check 1 s,
+   app smoke 23 s. About 22 min for two branches plus this one's leftover merge, under heavy load.
+4. That run classified the diff as full because of hiros commits on local main (`hiros-rs/...`): paths outside
+   theta/ no longer count for the tier (theta-merge-speed-2, merged with `--queue`).
