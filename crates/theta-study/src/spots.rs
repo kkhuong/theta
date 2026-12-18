@@ -832,7 +832,7 @@ pub fn solve_schema() -> Value {
             "check_every": {"type": "integer", "description": "Measure exploitability every this many iterations (default: adaptive, 10 to 50)."},
             "threads": {"type": "integer", "description": "Solver threads; 0 or absent: THETA_THREADS, else every core."},
             "memory_mb": {"type": "number", "description": "Memory limit: refuse a tree that needs more than this many MB (default: THETA_MEMORY_MB, else half the memory available when the tree is built)."},
-            "estimate_only": {"type": "boolean", "default": false, "description": "Do not solve: build the tree, time a few iterations and return estimate {memory_bytes, available_memory, memory_limit, fits_in_memory, est_seconds, est_seconds_range, est_iterations, threads, method}. A normal solve has the same estimate in its progress (after the first iterations) and in run.estimate."},
+            "estimate_only": {"type": "boolean", "default": false, "description": "Do not solve: build the tree, time a few iterations and return estimate {memory_bytes, memory_parts {rows, metadata, tables, scratch, base}, available_memory, memory_limit, fits_in_memory, est_seconds, est_seconds_range, est_iterations, threads, method}. A normal solve has the same estimate in its progress (after the first iterations) and in run.estimate."},
             "low_memory": {"type": "boolean", "default": false,
                            "description": "With algorithm theta (f32 storage; the GPU too, device): keep no strategy sums, half the solver state; the answer is the last iterate (the regret match of the regrets), with cfr_variant dcfr+ unless another regret-clipping variant is given. Measured: 0.53-0.55x the peak memory of a flop at 1.15-1.7x the default's time to 0.3 % pot (results/experiments_2026-12-14.md, E3): for trees that do not fit otherwise."},
             "storage": {"type": "string", "enum": ["auto", "f32", "16bit", "compact"], "default": "auto",
@@ -951,12 +951,13 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     }
     let sixteen_bytes = if isomorphic { est.bytes_isomorphic_compressed } else { est.bytes_compressed };
     let compact_bytes = if isomorphic { est.bytes_isomorphic_compact } else { est.bytes_compact };
+    let low_memory_bytes = if isomorphic { est.bytes_isomorphic_low_memory } else { est.bytes_low_memory };
     let variant_ok = match a.cfr_variant.as_deref() {
         Some(v) => !matches!(theta_postflop::kernel::CfrVariant::parse(v)?, theta_postflop::kernel::CfrVariant::Dcfr | theta_postflop::kernel::CfrVariant::DcfrPf | theta_postflop::kernel::CfrVariant::Linear),
         None => true,
     };
     let options = storage::Options {
-        bytes: [if low_asked { sixteen_bytes } else { need_bytes }, sixteen_bytes, compact_bytes],
+        bytes: [if low_asked { low_memory_bytes } else { need_bytes }, sixteen_bytes, compact_bytes],
         sixteen_ok: fast && !low_asked,
         compact_ok: fast && variant_ok,
     };
@@ -982,13 +983,29 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         "seconds_per_iteration": seconds_per_iteration, "est_iterations": iterations,
         "est_seconds": seconds_per_iteration * iterations as f64,
         "est_seconds_range": [seconds_per_iteration * iterations as f64 * 0.5, seconds_per_iteration * iterations as f64 * 1.5],
-        "method": "theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when isomorphic); memory = 8 bytes \
-                   per regret entry + the node metadata (counted exactly) + 150 per node + 8 MB (checked against peak RSS); time = 3.3 ns per work unit on one M3 Pro thread, threads' speed-up by tree size, \
+        "method": "theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when isomorphic); memory = the \
+                   storage's rows (f32 8 bytes per regret entry, 4 without sums or in 16 bits, compact 4 before the river and 1 on it) + the \
+                   node metadata (counted exactly) + one showdown table per river board + 2 KB per thread and hand (a river: 256 bytes) + \
+                   13 MB (23 MB for a tree that deals cards), memory_parts by part (checked against peak RSS); time = 3.3 ns per work unit on one M3 Pro thread, threads' speed-up by tree size, \
                    iterations to the target from the theta-check spots (river 80, turn 120, flop 240 at 0.3% of the pot); \
                    +-50% on time, more on a loaded machine",
     });
     estimate["storage"] = json!(storage.name());
     estimate["storage_reason"] = json!(storage_reason);
+    {
+        // The chosen storage's figure by part (theta_postflop::estimate::memory).
+        use theta_postflop::estimate::Storage as S;
+        let kind = match storage {
+            Storage::Compact => S::Compact,
+            Storage::Sixteen => S::Sixteen,
+            _ if low_memory => S::F32NoSums,
+            _ => S::F32,
+        };
+        let count = if isomorphic { &est.count_isomorphic } else { &est.count };
+        let board_len = board.split_whitespace().collect::<String>().len() / 2;
+        let m = theta_postflop::estimate::memory(count, est.hands, board_len, est.threads, kind);
+        estimate["memory_parts"] = json!({"rows": m.rows, "metadata": m.metadata, "tables": m.tables, "scratch": m.scratch, "base": m.base});
+    }
     if compact {
         estimate["memory_bytes_compact"] = json!(need_bytes);
     }
@@ -1026,7 +1043,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     let li_on_gpu = kernel.last_iterate && kernel.variant == theta_postflop::kernel::CfrVariant::DcfrPlus && kernel.prune.is_none();
     let last_iterate = low_memory.then(|| {
         // The full tree in its storage (the GPU expands an isomorphic one) and the GPU's working rows.
-        let storage_bytes = if compact { est.bytes_compact } else { est.bytes_compressed };
+        let storage_bytes = if compact { est.bytes_compact } else { est.bytes_low_memory };
         (if compact { "compact" } else { "lowmem" }, storage_bytes as u64 + theta_postflop::estimate::gpu_working_bytes(&est.count, est.hands))
     });
     let mut device = choose_device(if sixteen { Some("cpu") } else { a.device.as_deref() }, fast, bunching, est.bytes_uncompressed as u64, limit_mb, board_cards, payoffs.is_some(), last_iterate)?;
@@ -1357,6 +1374,13 @@ fn available_memory_mb(e: &mut Engine) -> Option<f64> {
 }
 
 fn run_solver_with(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, memory: Option<Value>) -> Result<Value, String> {
+    let run = run_solver_loop(spot, limits, handle, memory);
+    // The solve's threads (kept from chunk to chunk) go with the call, also on an error.
+    spot.engine.release_pool();
+    run
+}
+
+fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, memory: Option<Value>) -> Result<Value, String> {
     use theta_postflop::convergence::{Ending, Guard, Limit};
     let RunLimits { accuracy, max, check_every, time_limit, start_at, spike_guard, spike_grace } = *limits;
     let control = theta_runtime::control::current();
@@ -2705,6 +2729,7 @@ fn load_native(path: &str, resolve_again: bool) -> Result<Spot, String> {
     spot.iterations = meta["iterations"].as_u64().unwrap_or(0);
     spot.locked = serde_json::from_value(meta["locked"].clone()).unwrap_or_default();
     spot.results = spot_results(&mut spot)?;
+    spot.engine.release_pool();
     Ok(spot)
 }
 
@@ -2954,47 +2979,4 @@ pub fn upi(args: &Value) -> Result<Output, String> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn classes() {
-        assert_eq!(class_of("AhKh"), "AKs");
-        assert_eq!(class_of("Kd9c"), "K9o");
-        assert_eq!(class_of("9cKd"), "K9o");
-        assert_eq!(class_of("7d7c"), "77");
-        let g = grid_classes();
-        assert_eq!((g[0].as_str(), g[1].as_str(), g[13].as_str(), g[168].as_str()), ("AA", "AKs", "AKo", "22"));
-    }
-
-    #[test]
-    fn bet_lines() {
-        let b = Some(json!({"river": {"bet": "75,a"}, "oop": {"river": {"donk": [33]}}}));
-        let lines = bet_commands(&b, 5).unwrap();
-        assert!(lines.contains(&"set_bet_sizes oop,river,bet,75,a".to_string()), "{lines:?}");
-        assert!(lines.contains(&"set_bet_sizes oop,river,donk,33".to_string()));
-        assert!(lines.contains(&"set_bet_sizes ip,river,raise,60".to_string()));
-        assert_eq!(lines.len(), 5);
-        assert!(bet_commands(&Some(json!({"preflop": {}})), 3).is_err());
-        assert!(bet_commands(&Some(json!({"flop": {"bet": "x"}})), 3).is_err());
-    }
-
-    #[test]
-    fn raise_level_lines() {
-        // Levels split by "|", or an array of lists: raise (level 1), then raise2, raise3, ...
-        for raise in [json!("33,55 | a"), json!([[33, 55], ["a"]]), json!([[33, 55], "a"])] {
-            let lines = bet_commands(&Some(json!({"river": {"bet": "50", "raise": raise}})), 5).unwrap();
-            assert!(lines.contains(&"set_bet_sizes oop,river,raise,33,55".to_string()), "{lines:?}");
-            assert!(lines.contains(&"set_bet_sizes oop,river,raise2,a".to_string()), "{lines:?}");
-            assert!(lines.contains(&"set_bet_sizes ip,river,raise2,a".to_string()), "{lines:?}");
-        }
-        // An empty level: no sized raise there.
-        let lines = bet_commands(&Some(json!({"ip": {"river": {"raise": "60 | | 25"}}})), 5).unwrap();
-        assert!(lines.ends_with(&["set_bet_sizes ip,river,raise,60".to_string(), "set_bet_sizes ip,river,raise2,".to_string(), "set_bet_sizes ip,river,raise3,25".to_string()]), "{lines:?}");
-        // A plain list stays one command (the old trees, byte for byte).
-        let lines = bet_commands(&Some(json!({"river": {"raise": [33, 55, "a"]}})), 5).unwrap();
-        assert!(lines.contains(&"set_bet_sizes oop,river,raise,33,55,a".to_string()) && !lines.iter().any(|l| l.contains("raise2")));
-        assert!(bet_commands(&Some(json!({"river": {"raise": "33 | x"}})), 5).is_err());
-        assert_eq!(crate::mode::keep_sizes(&json!("25,33,75 | 50,a"), 1), json!("33 | 50,a"));
-    }
-}
+mod tests;

@@ -37,6 +37,7 @@
 //! subtree). Its chunks hold bytes only: each value is dropped by its handle, and a chunk is freed
 //! (unmapped) when the last handle into it is gone, so a node moved out of its tree stays valid.
 
+use std::marker::PhantomData;
 use std::ptr::NonNull;
 use std::sync::Arc;
 
@@ -190,11 +191,19 @@ impl<T> Drop for Block<T> {
 
 /// A decision's row of regrets, strategy sums or 16-bit storage: a slice in an arena (or in a
 /// block of its own: `From<Vec<T>>`, `Row::zeros`). Derefs to `[T]`.
+///
+/// 16 bytes (2026-12-18, results/arena_storage_2026-12-18): the block it keeps alive, its offset in the block and its
+/// length, both in entries and 32-bit (a block holds at most [`MAX_BLOCK`] entries); the address is the block's
+/// base plus the offset. A pointer, a `usize` length and the block made 24, and a decision holds two rows (and a
+/// 16-bit or 8-bit body two more): 5.3 M river decisions of a GTO Wizard flop paid 250 MB for the difference.
 pub struct Row<T> {
-    ptr: NonNull<T>,
-    len: usize,
     owner: Option<Arc<Block<T>>>,
+    off: u32,
+    len: u32,
 }
+
+/// Most entries in one row block (offsets and lengths are 32-bit, [`Row`]): a larger arena takes several blocks.
+pub const MAX_BLOCK: usize = u32::MAX as usize;
 
 // SAFETY: a row is the unique handle to its numbers (like a `Vec<T>`; the arena hands each range out once and
 // `Row::clone` copies), so moving it moves the only access; it also moves an `Arc<Block<T>>`, which needs `T: Send +
@@ -206,12 +215,14 @@ unsafe impl<T: Send + Sync> Sync for Row<T> {}
 impl<T> Row<T> {
     /// An empty row (no storage).
     pub const fn new() -> Row<T> {
-        Row { ptr: NonNull::dangling(), len: 0, owner: None }
+        Row { owner: None, off: 0, len: 0 }
     }
 
     /// Shorten the row to `n` entries (the rest stays in the arena, unused).
     pub fn truncate(&mut self, n: usize) {
-        self.len = self.len.min(n);
+        if n < self.len as usize {
+            self.len = n as u32;
+        }
         if self.len == 0 {
             *self = Row::new();
         }
@@ -221,8 +232,17 @@ impl<T> Row<T> {
     /// for an empty row. Rows of one arena share the block address.
     pub fn placement(&self) -> Option<(usize, usize)> {
         let b = self.owner.as_ref()?;
-        let off = (self.ptr.as_ptr() as usize - b.ptr.as_ptr() as usize) / std::mem::size_of::<T>().max(1);
-        Some((b.ptr.as_ptr() as usize, off))
+        Some((b.ptr.as_ptr() as usize, self.off as usize))
+    }
+
+    /// The first entry's address: the block's base plus the offset (inside the block: `Arena::row` and the block
+    /// constructors keep `off + len <= block length`), dangling for an empty row.
+    #[inline]
+    fn start(&self) -> *mut T {
+        match &self.owner {
+            Some(b) => b.ptr.as_ptr().wrapping_add(self.off as usize),
+            None => NonNull::dangling().as_ptr(),
+        }
     }
 
     /// The block's entry count (the whole arena the row lives in), 0 for an empty row.
@@ -270,8 +290,8 @@ impl<T: Zeroable> Row<T> {
         if n == 0 {
             return Row::new();
         }
-        let block = Arc::new(Block::zeroed(n));
-        Row { ptr: block.ptr, len: n, owner: Some(block) }
+        assert!(n <= MAX_BLOCK, "a row of more than 2^32 entries");
+        Row { owner: Some(Arc::new(Block::zeroed(n))), off: 0, len: n as u32 }
     }
 }
 
@@ -279,7 +299,7 @@ impl<T: Zeroable> Row<T> {
     /// Put `src` in the row: in place when the lengths agree (the row stays in its arena), else
     /// as a row of its own.
     pub fn assign(&mut self, src: &[T]) {
-        if self.len == src.len() {
+        if self.len as usize == src.len() {
             self.copy_from_slice(src);
         } else {
             *self = Row::from(src);
@@ -298,8 +318,7 @@ impl<T: Zeroable> From<Vec<T>> for Row<T> {
         if v.is_empty() {
             return Row::new();
         }
-        let block = Arc::new(Block::from_slice(&v));
-        Row { ptr: block.ptr, len: block.len, owner: Some(block) }
+        Row::from(&v[..])
     }
 }
 
@@ -308,8 +327,8 @@ impl<T: Zeroable> From<&[T]> for Row<T> {
         if v.is_empty() {
             return Row::new();
         }
-        let block = Arc::new(Block::from_slice(v));
-        Row { ptr: block.ptr, len: block.len, owner: Some(block) }
+        assert!(v.len() <= MAX_BLOCK, "a row of more than 2^32 entries");
+        Row { owner: Some(Arc::new(Block::from_slice(v))), off: 0, len: v.len() as u32 }
     }
 }
 
@@ -317,10 +336,11 @@ impl<T> std::ops::Deref for Row<T> {
     type Target = [T];
     #[inline]
     fn deref(&self) -> &[T] {
-        // SAFETY: `ptr` is `len` initialised entries inside the block `owner` keeps alive (the arena checked
-        // `used + len <= block len`; zeroed `Zeroable`s or copied values), or dangling with `len` 0 (`Row::new`);
-        // no `&mut` to them exists while `&self` is borrowed (rows are disjoint and never cloned as handles).
-        unsafe { std::slice::from_raw_parts(self.ptr.as_ptr(), self.len) }
+        // SAFETY: `start()` is `len` initialised entries inside the block `owner` keeps alive (`Arena::row` checked
+        // `off + len <= block len`, the block constructors set `off` 0 and `len` the block's; zeroed `Zeroable`s
+        // or copied values), or dangling with `len` 0 (no owner: `Row::new`, `truncate` to 0); no `&mut` to them
+        // exists while `&self` is borrowed (rows are disjoint and never cloned as handles).
+        unsafe { std::slice::from_raw_parts(self.start(), self.len as usize) }
     }
 }
 
@@ -329,7 +349,7 @@ impl<T> std::ops::DerefMut for Row<T> {
     fn deref_mut(&mut self) -> &mut [T] {
         // SAFETY: as in `deref`; `&mut self` is the only handle to these entries (no other row overlaps them), so
         // this is the only reference.
-        unsafe { std::slice::from_raw_parts_mut(self.ptr.as_ptr(), self.len) }
+        unsafe { std::slice::from_raw_parts_mut(self.start(), self.len as usize) }
     }
 }
 
@@ -381,13 +401,18 @@ impl<'a, T> IntoIterator for &'a mut Row<T> {
 }
 
 /// Bump allocator of rows: one block sized for the whole tree, a further block only if the
-/// estimate was short (each further block is at least [`Arena::SPILL`] entries).
+/// estimate was short (each further block is at least [`Arena::SPILL`] entries) or the tree needs more than
+/// [`MAX_BLOCK`] entries (the next block then takes the rest of the count, up to that size).
 pub struct Arena<T> {
     block: Option<Arc<Block<T>>>,
     used: usize,
     /// Entries handed out in all blocks.
     total: usize,
     blocks: usize,
+    /// The entries the arena was sized for (`with_capacity`): a further block takes what is left of them.
+    planned: usize,
+    /// Most entries per block ([`MAX_BLOCK`]; smaller in tests of the split).
+    max_block: usize,
 }
 
 impl<T: Zeroable> Arena<T> {
@@ -396,9 +421,16 @@ impl<T: Zeroable> Arena<T> {
 
     /// An arena whose first block holds `entries` (allocated now, zero-filled).
     pub fn with_capacity(entries: usize) -> Arena<T> {
-        let mut a = Arena { block: None, used: 0, total: 0, blocks: 0 };
+        Arena::with_block_limit(entries, MAX_BLOCK)
+    }
+
+    /// `with_capacity` with blocks of at most `max_block` entries (at most [`MAX_BLOCK`]): what a tree larger than
+    /// one block gets, at a size tests can reach.
+    pub fn with_block_limit(entries: usize, max_block: usize) -> Arena<T> {
+        let max_block = max_block.clamp(1, MAX_BLOCK);
+        let mut a = Arena { block: None, used: 0, total: 0, blocks: 0, planned: entries, max_block };
         if entries > 0 {
-            a.grow(entries);
+            a.grow(entries.min(max_block));
         }
         a
     }
@@ -414,18 +446,21 @@ impl<T: Zeroable> Arena<T> {
         if n == 0 {
             return Row::new();
         }
+        assert!(n <= self.max_block, "a row of more than one block");
         let room = self.block.as_ref().map_or(0, |b| b.len - self.used);
         if room < n {
-            self.grow(n.max(Self::SPILL));
+            // The rest of the planned count (a tree past one block), else a spill block for a short count.
+            let rest = self.planned.saturating_sub(self.total);
+            self.grow(n.max(rest).max(Self::SPILL).min(self.max_block));
         }
         let b = self.block.as_ref().expect("block");
-        // In bounds: `used + n <= len` after the check above (safe code since the unsafe gate's burn-down: a
-        // wrapping offset and a null check, once per row at build time).
-        debug_assert!(self.used + n <= b.len);
-        let ptr = NonNull::new(b.ptr.as_ptr().wrapping_add(self.used)).expect("arena row");
+        // In bounds: `used + n <= len <= MAX_BLOCK` after the check above, so the offset and length fit 32 bits (the
+        // address is formed in `Row::start`).
+        assert!(self.used + n <= b.len && b.len <= MAX_BLOCK);
+        let off = self.used as u32;
         self.used += n;
         self.total += n;
-        Row { ptr, len: n, owner: Some(b.clone()) }
+        Row { owner: Some(b.clone()), off, len: n as u32 }
     }
 
     /// Blocks allocated so far (1 when the count was exact).
@@ -513,17 +548,23 @@ pub struct NodeArena {
     chunks: usize,
     /// Bytes handed out, alignment padding included.
     bytes: usize,
+    /// The bytes the arena was sized for: a further chunk takes what is left of them (a tree past [`MAX_CHUNK`]).
+    planned: usize,
 }
+
+/// Most bytes in one metadata chunk: a list's offset in its chunk is 32-bit ([`Seq`], [`SharedSeq`]).
+pub const MAX_CHUNK: usize = u32::MAX as usize;
 
 impl NodeArena {
     /// Bytes of a further chunk when the first one is full.
     pub const SPILL: usize = 1 << 20;
 
-    /// An arena whose first chunk holds `bytes` (allocated now).
+    /// An arena whose first chunk holds `bytes` (allocated now; at most [`MAX_CHUNK`], a further chunk takes the
+    /// rest).
     pub fn with_capacity(bytes: usize) -> NodeArena {
-        let mut a = NodeArena { chunk: None, used: 0, cap: 0, chunks: 0, bytes: 0 };
+        let mut a = NodeArena { chunk: None, used: 0, cap: 0, chunks: 0, bytes: 0, planned: bytes };
         if bytes > 0 {
-            a.grow(bytes);
+            a.grow(bytes.min(MAX_CHUNK));
         }
         a
     }
@@ -546,7 +587,10 @@ impl NodeArena {
         assert!(align <= Chunk::ALIGN, "metadata alignment");
         let mut at = self.used.next_multiple_of(align);
         if self.chunk.is_none() || at + size > self.cap {
-            self.grow(size.max(Self::SPILL));
+            assert!(size <= MAX_CHUNK, "metadata of more than one chunk");
+            // The rest of the planned bytes (a tree past one chunk), else a spill chunk for a short count.
+            let rest = self.planned.saturating_sub(self.bytes);
+            self.grow(size.max(rest).max(Self::SPILL).min(MAX_CHUNK));
             at = 0;
         }
         let c = self.chunk.as_ref().expect("chunk");
@@ -590,6 +634,16 @@ impl NodeArena {
             s.push(v);
         }
         s.finish()
+    }
+
+    /// The values of `items` in the arena as a list several nodes may share ([`SharedSeq`]).
+    pub fn shared<T, I>(&mut self, items: I) -> SharedSeq<T>
+    where
+        T: Copy,
+        I: IntoIterator<Item = T>,
+        I::IntoIter: ExactSizeIterator,
+    {
+        self.seq(items).share()
     }
 
     /// Chunks allocated so far (1 when the count was exact).
@@ -642,7 +696,10 @@ impl<T> SeqBuilder<T> {
     /// The list, once every place is written.
     pub fn finish(mut self) -> Seq<T> {
         assert_eq!(self.filled, self.cap, "fewer values than reserved");
-        let s = Seq { ptr: self.ptr, len: self.cap as u32, owner: self.owner.take() };
+        let owner = self.owner.take();
+        // The places' byte offset in their chunk (below MAX_CHUNK: `NodeArena::take`), 0 without a chunk.
+        let off = owner.as_ref().map_or(0, |c| self.ptr.as_ptr() as usize - c.ptr.as_ptr() as usize);
+        let s = Seq { owner, off: u32::try_from(off).expect("chunk offset"), len: self.cap as u32, _values: PhantomData };
         self.filled = 0;
         s
     }
@@ -737,15 +794,17 @@ impl<T: std::fmt::Debug> std::fmt::Debug for NodeBox<T> {
     }
 }
 
-/// A node's list (children, actions, a chance node's cards) in its tree's [`NodeArena`], or in a
-/// heap block of its own (`From<Vec<T>>`, `collect`, `clone`). Owns its values like a `Vec`;
-/// derefs to `[T]`. 24 bytes, like a `Vec`, but no allocation and no allocator rounding of its
-/// own in a built tree.
+/// A node's list (children, a chance node's cards) in its tree's [`NodeArena`], or in a chunk of its
+/// own (`From<Vec<T>>`, `collect`, `clone`). Owns its values like a `Vec`; derefs to `[T]`. 16 bytes
+/// (2026-12-18; 24 before, like a `Vec`): the chunk it keeps alive, the byte offset of its first value
+/// in it and its length, both 32-bit; no allocation and no allocator rounding of its own in a built tree.
 pub struct Seq<T> {
-    ptr: NonNull<T>,
-    len: u32,
-    /// `None`: a heap block of its own (a boxed slice), or empty.
+    /// `None`: empty, or values of a zero-sized type (no bytes).
     owner: Option<Arc<Chunk>>,
+    off: u32,
+    len: u32,
+    /// Owns `T`s (drop check, variance), as `Vec<T>`.
+    _values: PhantomData<T>,
 }
 
 // SAFETY: the unique owner of its values, like `Vec<T>` (the chunk it may sit in holds bytes only).
@@ -756,14 +815,23 @@ unsafe impl<T: Sync> Sync for Seq<T> {}
 impl<T> Seq<T> {
     /// An empty list.
     pub const fn new() -> Seq<T> {
-        Seq { ptr: NonNull::dangling(), len: 0, owner: None }
+        Seq { owner: None, off: 0, len: 0, _values: PhantomData }
     }
 
-    /// Where the list sits: its chunk's address and its byte offset in it, `None` outside an
-    /// arena (a heap block or empty).
+    /// The first value's address: the chunk's base plus the offset (the places `NodeArena::take` handed out, inside
+    /// the chunk and aligned for `T`), dangling without a chunk (empty, or zero-sized values).
+    #[inline]
+    fn start(&self) -> *mut T {
+        match &self.owner {
+            Some(c) => c.ptr.as_ptr().wrapping_add(self.off as usize) as *mut T,
+            None => NonNull::dangling().as_ptr(),
+        }
+    }
+
+    /// Where the list sits: its chunk's address and its byte offset in it, `None` without a chunk (empty).
     pub fn placement(&self) -> Option<(usize, usize)> {
         let c = self.owner.as_ref()?;
-        Some((c.ptr.as_ptr() as usize, self.ptr.as_ptr() as usize - c.ptr.as_ptr() as usize))
+        Some((c.ptr.as_ptr() as usize, self.off as usize))
     }
 
     /// Allocated bytes of the chunk the list is in (`None` outside an arena), for memory reports.
@@ -776,19 +844,12 @@ impl<T> Seq<T> {
         if n >= self.len as usize {
             return;
         }
-        if self.owner.is_some() {
-            // Drop the tail in place; its room stays in the chunk, unused.
-            let tail = std::ptr::slice_from_raw_parts_mut(self.ptr.as_ptr().wrapping_add(n), self.len as usize - n);
-            self.len = n as u32;
-            // SAFETY: `n < len`, so the tail is the list's last `len - n` initialised values, owned by this handle
-            // alone; `len` is shortened first, so they are dropped once, also if a drop panics.
-            unsafe { std::ptr::drop_in_place(tail) };
-        } else {
-            // A boxed slice is freed with its own length: through a vector.
-            let mut v = std::mem::take(self).into_vec();
-            v.truncate(n);
-            *self = Seq::from(v);
-        }
+        // Drop the tail in place; its room stays in the chunk, unused.
+        let tail = std::ptr::slice_from_raw_parts_mut(self.start().wrapping_add(n), self.len as usize - n);
+        self.len = n as u32;
+        // SAFETY: `n < len`, so the tail is the list's last `len - n` initialised values, owned by this handle alone;
+        // `len` is shortened first, so they are dropped once, also if a drop panics.
+        unsafe { std::ptr::drop_in_place(tail) };
     }
 
     /// The values as a vector (moved out; the list's room stays where it was).
@@ -797,33 +858,31 @@ impl<T> Seq<T> {
         let mut v = Vec::with_capacity(len);
         // SAFETY: the list's `len` initialised values move into `v`'s new buffer (room for `len`, cannot overlap);
         // the list stops owning them below (`len = 0`), so each is dropped once, by `v`.
-        unsafe { std::ptr::copy_nonoverlapping(self.ptr.as_ptr(), v.as_mut_ptr(), len) };
+        unsafe { std::ptr::copy_nonoverlapping(self.start(), v.as_mut_ptr(), len) };
         // SAFETY: the first `len` entries of `v` were just initialised.
         unsafe { v.set_len(len) };
-        if self.owner.is_none() && len > 0 {
-            // Free the boxed slice without dropping the values (moved into `v`).
-            let raw = std::ptr::slice_from_raw_parts_mut(self.ptr.as_ptr() as *mut std::mem::ManuallyDrop<T>, len);
-            // SAFETY: a heap block of its own: `ptr` / `len` came from `Box::into_raw` of a `Box<[T]>` (`From<Vec>`);
-            // `ManuallyDrop<T>` has `T`'s layout, so the box is freed with its layout and the values are not dropped.
-            drop(unsafe { Box::from_raw(raw) });
-        }
         // Nothing left to drop; the chunk reference (if any) goes with `self`.
         self.len = 0;
-        self.ptr = NonNull::dangling();
         v
+    }
+}
+
+impl<T: Copy> Seq<T> {
+    /// The list as an immutable list that several nodes may share ([`SharedSeq`]): the same values, where they are.
+    pub fn share(mut self) -> SharedSeq<T> {
+        // `T: Copy` values need no drop: the handle moves from unique to shared, `self` drops as an empty list.
+        let s = SharedSeq { owner: self.owner.take(), off: self.off, len: self.len, _values: PhantomData };
+        self.len = 0;
+        s
     }
 }
 
 impl<T> Drop for Seq<T> {
     fn drop(&mut self) {
-        let s = std::ptr::slice_from_raw_parts_mut(self.ptr.as_ptr(), self.len as usize);
-        if self.owner.is_some() {
-            // SAFETY: the list's `len` initialised values in the chunk, owned by this handle alone; dropped once.
-            unsafe { std::ptr::drop_in_place(s) };
-        } else if self.len > 0 {
-            // SAFETY: a heap block of its own: `ptr` / `len` came from `Box::into_raw` of a `Box<[T]>`, freed once.
-            drop(unsafe { Box::from_raw(s) });
-        }
+        let s = std::ptr::slice_from_raw_parts_mut(self.start(), self.len as usize);
+        // SAFETY: the list's `len` initialised values (in the chunk `owner` keeps alive, or zero-sized), owned by this
+        // handle alone; dropped once. The chunk is freed with its last handle.
+        unsafe { std::ptr::drop_in_place(s) };
     }
 }
 
@@ -833,15 +892,15 @@ impl<T> Default for Seq<T> {
     }
 }
 
+/// The values in a chunk of their own (a one-list node arena).
 impl<T> From<Vec<T>> for Seq<T> {
     fn from(v: Vec<T>) -> Seq<T> {
         if v.is_empty() {
             return Seq::new();
         }
         assert!(v.len() <= u32::MAX as usize, "a list of more than 2^32 values");
-        let len = v.len() as u32;
-        let b: Box<[T]> = v.into_boxed_slice();
-        Seq { ptr: NonNull::new(Box::into_raw(b) as *mut T).expect("boxed slice"), len, owner: None }
+        let bytes = std::mem::size_of::<T>() * v.len();
+        NodeArena::with_capacity(bytes).seq(v)
     }
 }
 
@@ -861,9 +920,10 @@ impl<T> std::ops::Deref for Seq<T> {
     type Target = [T];
     #[inline]
     fn deref(&self) -> &[T] {
-        // SAFETY: `ptr` is `len` initialised values owned by this handle (in a chunk `owner` keeps alive, or a boxed
-        // slice), or dangling with `len` 0; no `&mut` to them exists while `&self` is borrowed.
-        unsafe { std::slice::from_raw_parts(self.ptr.as_ptr(), self.len as usize) }
+        // SAFETY: `start()` is `len` initialised values owned by this handle (places `NodeArena::take` handed out
+        // once, aligned and inside the chunk `owner` keeps alive), or dangling with `len` 0 or zero-sized values; no
+        // `&mut` to them exists while `&self` is borrowed.
+        unsafe { std::slice::from_raw_parts(self.start(), self.len as usize) }
     }
 }
 
@@ -871,11 +931,11 @@ impl<T> std::ops::DerefMut for Seq<T> {
     #[inline]
     fn deref_mut(&mut self) -> &mut [T] {
         // SAFETY: as in `deref`; `&mut self` is the only way to the values.
-        unsafe { std::slice::from_raw_parts_mut(self.ptr.as_ptr(), self.len as usize) }
+        unsafe { std::slice::from_raw_parts_mut(self.start(), self.len as usize) }
     }
 }
 
-/// A copy of the values in a heap block of its own (not in the arena).
+/// A copy of the values in a chunk of their own (not in the tree's arena).
 impl<T: Clone> Clone for Seq<T> {
     fn clone(&self) -> Seq<T> {
         Seq::from(&self[..])
@@ -945,6 +1005,136 @@ impl<'a, T> IntoIterator for &'a mut Seq<T> {
     }
 }
 
+/// An immutable list of `Copy` values that several nodes may hold (2026-12-18: the decisions' action lists, one per
+/// distinct menu instead of one per decision; a GTO Wizard flop tree's 13 M actions took 210 MB, its distinct menus
+/// a few kilobytes; results/arena_storage_2026-12-18). In a [`NodeArena`] chunk (or a chunk of its own: `From<Vec>`,
+/// `collect`); derefs to `[T]`, never to `&mut [T]`; `clone` is another handle to the same values (the chunk's
+/// reference count), so a shared list is never written. 16 bytes, as [`Seq`].
+pub struct SharedSeq<T: Copy> {
+    /// `None`: empty, or values of a zero-sized type (no bytes).
+    owner: Option<Arc<Chunk>>,
+    off: u32,
+    len: u32,
+    _values: PhantomData<T>,
+}
+
+// SAFETY: a shared handle to immutable values (like `Arc<[T]>`): moving or sharing it across threads shares `&T`s,
+// so it needs `T: Send + Sync` both ways; the chunk holds bytes only.
+unsafe impl<T: Copy + Send + Sync> Send for SharedSeq<T> {}
+// SAFETY: as for Send: `&SharedSeq` gives only `&[T]`.
+unsafe impl<T: Copy + Send + Sync> Sync for SharedSeq<T> {}
+
+impl<T: Copy> SharedSeq<T> {
+    /// An empty list.
+    pub const fn new() -> SharedSeq<T> {
+        SharedSeq { owner: None, off: 0, len: 0, _values: PhantomData }
+    }
+
+    /// Where the list sits: its chunk's address and its byte offset in it, `None` without a chunk (empty).
+    pub fn placement(&self) -> Option<(usize, usize)> {
+        let c = self.owner.as_ref()?;
+        Some((c.ptr.as_ptr() as usize, self.off as usize))
+    }
+
+    /// Allocated bytes of the chunk the list is in (`None` without a chunk), for memory reports.
+    pub fn chunk_bytes(&self) -> Option<usize> {
+        self.owner.as_ref().map(|c| c.layout.size())
+    }
+}
+
+impl<T: Copy> Clone for SharedSeq<T> {
+    /// Another handle to the same values.
+    fn clone(&self) -> SharedSeq<T> {
+        SharedSeq { owner: self.owner.clone(), off: self.off, len: self.len, _values: PhantomData }
+    }
+}
+
+impl<T: Copy> std::ops::Deref for SharedSeq<T> {
+    type Target = [T];
+    #[inline]
+    fn deref(&self) -> &[T] {
+        let start = match &self.owner {
+            Some(c) => c.ptr.as_ptr().wrapping_add(self.off as usize) as *const T,
+            None => NonNull::dangling().as_ptr(),
+        };
+        // SAFETY: `start` is `len` initialised values (written once by the `Seq` this list was made from, `share`
+        // consumed it; places inside the chunk `owner` keeps alive, aligned for `T`), or dangling with `len` 0 or
+        // zero-sized values; no handle ever writes them (no `DerefMut`), so shared reads from any number of
+        // handles are sound.
+        unsafe { std::slice::from_raw_parts(start, self.len as usize) }
+    }
+}
+
+impl<T: Copy> Default for SharedSeq<T> {
+    fn default() -> SharedSeq<T> {
+        SharedSeq::new()
+    }
+}
+
+impl<T: Copy> From<Vec<T>> for SharedSeq<T> {
+    fn from(v: Vec<T>) -> SharedSeq<T> {
+        Seq::from(v).share()
+    }
+}
+
+impl<T: Copy> From<&[T]> for SharedSeq<T> {
+    fn from(v: &[T]) -> SharedSeq<T> {
+        SharedSeq::from(v.to_vec())
+    }
+}
+
+impl<T: Copy> FromIterator<T> for SharedSeq<T> {
+    fn from_iter<I: IntoIterator<Item = T>>(it: I) -> SharedSeq<T> {
+        SharedSeq::from(it.into_iter().collect::<Vec<T>>())
+    }
+}
+
+impl<T: Copy + std::fmt::Debug> std::fmt::Debug for SharedSeq<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        (**self).fmt(f)
+    }
+}
+
+impl<T: Copy + PartialEq> PartialEq for SharedSeq<T> {
+    fn eq(&self, o: &SharedSeq<T>) -> bool {
+        **self == **o
+    }
+}
+
+impl<T: Copy + Eq> Eq for SharedSeq<T> {}
+
+impl<T: Copy + PartialEq> PartialEq<Vec<T>> for SharedSeq<T> {
+    fn eq(&self, o: &Vec<T>) -> bool {
+        **self == o[..]
+    }
+}
+
+impl<T: Copy + PartialEq> PartialEq<SharedSeq<T>> for Vec<T> {
+    fn eq(&self, o: &SharedSeq<T>) -> bool {
+        self[..] == **o
+    }
+}
+
+impl<T: Copy + PartialEq> PartialEq<[T]> for SharedSeq<T> {
+    fn eq(&self, o: &[T]) -> bool {
+        **self == *o
+    }
+}
+
+impl<T: Copy + PartialEq, const N: usize> PartialEq<[T; N]> for SharedSeq<T> {
+    fn eq(&self, o: &[T; N]) -> bool {
+        **self == o[..]
+    }
+}
+
+impl<'a, T: Copy> IntoIterator for &'a SharedSeq<T> {
+    type Item = &'a T;
+    type IntoIter = std::slice::Iter<'a, T>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -967,9 +1157,10 @@ mod tests {
             let mut nodes = m::NodeArena::with_capacity(next(512) as usize);
             let mut lists: Vec<m::Seq<String>> = Vec::new();
             let mut boxes: Vec<m::NodeBox<String>> = Vec::new();
+            let mut shared: Vec<m::SharedSeq<u64>> = Vec::new();
             let steps = if cfg!(miri) { 60 } else { 600 };
             for step in 0..steps {
-                match next(11) {
+                match next(13) {
                     0 | 1 => {
                         let n = next(40) as usize;
                         let mut r = a.row(n);
@@ -1031,6 +1222,27 @@ mod tests {
                             boxes[j].push('!');
                         }
                     }
+                    10 => {
+                        // A shared list (a decision's actions): in the node arena, from a vector, or a unique list
+                        // made shared; then held by one more handle or two.
+                        let v: Vec<u64> = (0..next(5)).map(|i| step as u64 * 10 + i).collect();
+                        let l = match next(3) {
+                            0 => nodes.shared(v),
+                            1 => m::SharedSeq::from(v),
+                            _ => nodes.seq(v).share(),
+                        };
+                        for _ in 0..next(3) {
+                            shared.push(l.clone());
+                        }
+                        shared.push(l);
+                    }
+                    11 if !shared.is_empty() => {
+                        let k = next(shared.len() as u64) as usize;
+                        log.push(format!("shared {:?} {}", &shared[k][..], shared[k] == shared[k].to_vec()));
+                        if next(2) == 0 {
+                            shared.swap_remove(k);
+                        }
+                    }
                     _ => {
                         // Drop some handles (an arena's block outlives its handle until the last row goes).
                         if next(2) == 0 && !rows.is_empty() {
@@ -1042,7 +1254,13 @@ mod tests {
                             lists.swap_remove(k);
                         }
                         if next(8) == 0 {
-                            a = m::Arena::<f32>::with_capacity(next(64) as usize);
+                            // Every other time an arena of small blocks (a tree past one block, scaled down; rows
+                            // are at most 39 entries).
+                            a = if next(2) == 0 {
+                                m::Arena::<f32>::with_capacity(next(64) as usize)
+                            } else {
+                                m::Arena::<f32>::with_block_limit(next(200) as usize, 40 + next(24) as usize)
+                            };
                             nodes = m::NodeArena::with_capacity(next(512) as usize);
                         }
                     }
@@ -1063,6 +1281,9 @@ mod tests {
             for x in &boxes {
                 log.push(format!("{:?}", &**x));
             }
+            for l in &shared {
+                log.push(format!("{:?}", &l[..]));
+            }
             log
         }};
     }
@@ -1079,6 +1300,55 @@ mod tests {
         assert_eq!(size_of::<Row<f32>>(), size_of::<crate::arena_checked::Row<f32>>());
         assert_eq!(size_of::<Seq<u64>>(), size_of::<crate::arena_checked::Seq<u64>>());
         assert_eq!(size_of::<NodeBox<[u64; 4]>>(), size_of::<crate::arena_checked::NodeBox<[u64; 4]>>());
+        assert_eq!(size_of::<SharedSeq<u64>>(), size_of::<crate::arena_checked::SharedSeq<u64>>());
+        // The handles' own sizes (2026-12-18): a row, a list and a shared list 16 bytes (owner, 32-bit offset and
+        // length), a node body's box 16.
+        assert_eq!([size_of::<Row<f32>>(), size_of::<Seq<u64>>(), size_of::<SharedSeq<u64>>(), size_of::<NodeBox<u64>>()], [16; 4]);
+    }
+
+    /// An arena larger than one block ([`MAX_BLOCK`], scaled down by `with_block_limit`): further blocks take the
+    /// rest of the count, rows never cross a block, offsets start again at 0 in each, every row reads back.
+    #[test]
+    fn an_arena_past_one_block_takes_the_rest_in_further_blocks() {
+        let mut a = Arena::<u16>::with_block_limit(25, 10);
+        let mut rows: Vec<Row<u16>> = (0..8).map(|k| a.row(3 + k % 2)).collect();
+        // 3 + 4 + 3 = 10 fills the first block; the next ones go to blocks of the rest (at most 10).
+        assert_eq!(a.used(), 28);
+        assert_eq!(a.blocks(), 4, "25 planned in blocks of 10, then a spill for the 3 over the count");
+        for (k, r) in rows.iter_mut().enumerate() {
+            r.iter_mut().for_each(|x| *x = k as u16 + 1);
+        }
+        for (k, r) in rows.iter().enumerate() {
+            assert!(r.iter().all(|&x| x == k as u16 + 1));
+            let (_, off) = r.placement().unwrap();
+            assert!(off + r.len() <= r.block_len() && r.block_len() <= 10);
+        }
+        assert_eq!(rows[3].placement().unwrap().1, 0, "the fourth row starts the second block");
+        let checked = {
+            let mut c = crate::arena_checked::Arena::<u16>::with_block_limit(25, 10);
+            (0..8).for_each(|k| drop(c.row(3 + k % 2)));
+            (c.blocks(), c.used())
+        };
+        assert_eq!(checked, (a.blocks(), a.used()));
+    }
+
+    /// Shared lists: one menu's actions held by many decisions, values readable through every handle, the chunk kept
+    /// while any handle lives, equal to the same values in a list of its own.
+    #[test]
+    fn shared_lists_are_read_through_every_handle() {
+        let mut a = NodeArena::with_capacity(64);
+        let s = a.shared([1u64, 2, 3]);
+        let t = s.clone();
+        let u: SharedSeq<u64> = vec![1u64, 2, 3].into();
+        drop(a);
+        assert_eq!((&s[..], s.placement(), s == t, s == u), (&[1u64, 2, 3][..], t.placement(), true, true));
+        assert!(u.placement().is_some() && u.placement() != s.placement());
+        drop(s);
+        assert_eq!(t, vec![1u64, 2, 3]);
+        let e: SharedSeq<u64> = SharedSeq::new();
+        assert!(e.is_empty() && e.placement().is_none());
+        let z: SharedSeq<()> = vec![(); 3].into();
+        assert_eq!(z.len(), 3);
     }
 
     #[test]
@@ -1214,11 +1484,13 @@ mod tests {
     }
 
     /// The node metadata of a built tree: one chunk; in depth-first order a decision's body, its
-    /// actions, its children's slots, then each child's subtree (a chance node: body, cards,
-    /// mirrors, slots); decision ids 0, 1, 2, ... in the same order.
+    /// action list (where the menu first comes: later decisions with the same menu share that list, which then lies
+    /// before them, and every decision with an equal menu holds the same list), its children's slots, then each
+    /// child's subtree (a chance node: body, cards, mirrors, slots); decision ids 0, 1, 2, ... in the same order.
     fn assert_meta_one_chunk(g: &crate::solver::Game) {
         use crate::tree::Node;
-        fn walk(n: &Node, base: &mut Option<usize>, at: &mut usize, id: &mut u32) {
+        type Menus = std::collections::HashMap<String, (usize, usize)>;
+        fn walk(n: &Node, base: &mut Option<usize>, at: &mut usize, id: &mut u32, menus: &mut Menus) {
             let mut next = |p: Option<(usize, usize)>, len: usize| {
                 let Some((b, off)) = p else {
                     assert_eq!(len, 0, "a list outside the node arena");
@@ -1233,23 +1505,36 @@ mod tests {
                     next(a.placement(), 1);
                     assert_eq!(a.id, *id, "decision ids are depth-first");
                     *id += 1;
-                    next(a.actions.placement(), a.actions.len());
+                    let key = format!("{:?}", &a.actions[..]);
+                    match menus.get(&key) {
+                        Some(&place) => {
+                            assert_eq!(a.actions.placement(), Some(place), "an equal menu with a list of its own");
+                            assert!(a.placement().is_some_and(|body| place.1 < body.1), "a shared list after a decision holding it");
+                        }
+                        None => {
+                            next(a.actions.placement(), a.actions.len());
+                            if let Some(place) = a.actions.placement() {
+                                menus.insert(key, place);
+                            }
+                        }
+                    }
                     next(a.children.placement(), a.children.len());
-                    a.children.iter().for_each(|c| walk(c, base, at, id));
+                    a.children.iter().for_each(|c| walk(c, base, at, id, menus));
                 }
                 Node::Chance(c) => {
                     next(c.placement(), 1);
                     next(c.cards.placement(), c.cards.len());
                     next(c.mirrors.placement(), c.mirrors.len());
                     next(c.children.placement(), c.children.len());
-                    c.children.iter().for_each(|x| walk(x, base, at, id));
+                    c.children.iter().for_each(|x| walk(x, base, at, id, menus));
                 }
                 _ => {}
             }
         }
-        let (mut base, mut at, mut id) = (None, 0, 0);
-        walk(&g.root, &mut base, &mut at, &mut id);
+        let (mut base, mut at, mut id, mut menus) = (None, 0, 0, Menus::new());
+        walk(&g.root, &mut base, &mut at, &mut id, &mut menus);
         assert!(id > 10);
+        assert!(menus.len() < id as usize, "menus are shared");
     }
 
     #[test]

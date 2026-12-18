@@ -183,7 +183,9 @@ Monte Carlo throughput (5 threads 9.5-11 s, 11 threads 6.8-7.3 s for 5M deals of
   node arena (node bodies, child and action lists) are blocks of 1 MiB and up mapped from the OS, `mmap` / `munmap`
   (`libc`) on every Unix, the system heap (`VirtualAlloc` behind `HeapAlloc` for blocks this size) on Windows, and
   returned when the tree is dropped. Sizes are padded to 16 KiB, a multiple of every supported page size (4 KiB
-  x86_64, 16 KiB Apple silicon, 4-64 KiB aarch64 Linux). No allocator behaviour is assumed.
+  x86_64, 16 KiB Apple silicon, 4-64 KiB aarch64 Linux). No allocator behaviour is assumed. A row block holds at most
+  2^32 entries and a metadata chunk 4 GB (since 2026-12-18 the handles keep 32-bit offsets and lengths: 16 bytes on
+  every target); a larger arena is several blocks, each the rest of the tree's exact count.
 - **Preflop tables** (`theta_preflop::native::mapped`, stream W33): the decoded three-way and FGS tables are files in
   theta's cache directory (`~/Library/Caches/theta/tables` on macOS, `$XDG_CACHE_HOME/theta/tables` or
   `~/.cache/theta/tables` on Linux and other Unix, `%LOCALAPPDATA%\theta\cache\tables` on Windows;

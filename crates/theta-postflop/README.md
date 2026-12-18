@@ -64,7 +64,12 @@ use `t * sqrt(t)` and `x * x` instead of `powf`, so they are identical on every 
   had them).
 - Threads: every node before the river splits its children over rayon's pool (all cores by default; set the pool
   size with `rayon::ThreadPoolBuilder` / `RAYON_NUM_THREADS`). Children write disjoint rows of one buffer and are
-  summed in order, so results do not depend on the thread count. Scratch vectors come from a per-thread pool.
+  summed in order, so results do not depend on the thread count. Scratch vectors come from a per-thread pool, one
+  free list per power-of-two size class (2026-12-18: with one list for all sizes a decision's row took a chance node's
+  `cards x hands` vector and kept it, so every pooled vector grew to the largest size). Callers that iterate in chunks
+  should keep one rayon pool for the whole solve (theta's API does since 2026-12-18): a new pool per chunk starts
+  fresh threads whose scratch and allocator heaps warm up again while the old ones wind down (a GTO Wizard turn in
+  compact peaked at 168 MB instead of 67 MB; `results/arena_storage_2026-12-18`).
 - Exploitability: `exploitability_fast()` (best responses on the same walk) equals `exploitability()` (f64 walk)
   to about 1e-6 of the pot and is 3-8x faster; it is what solve loops should poll.
 
@@ -219,18 +224,26 @@ arena per tree: decision and chance bodies, child lists (the `Node` values), act
 and mirrors, in one allocation sized from the builder's exact count (`TreeCount::meta_bytes`) and mapped from the OS
 like the row arenas. Filled in depth-first order: a decision's body, its actions, its children's slots, then each
 child's subtree; so a subtree is one contiguous stretch, as in the row arenas. `Node::Action` / `Node::Chance` hold an
-`arena::NodeBox` (owns its value like a `Box`, derefs to it), `children` / `actions` / `cards` / `mirrors` are
+`arena::NodeBox` (owns its value like a `Box`, derefs to it), `children` / `cards` / `mirrors` are
 `arena::Seq` (owns its values like a `Vec`, derefs to a slice; `From<Vec<T>>`, `collect`, `clone`, `to_vec`,
-`truncate` work, outside an arena in a heap block of its own), a node's `board` is an inline `tree::Board` (up to five
-cards, derefs to `[Card]`). Readers keep their code; the one difference from `Box` is that two fields of a node cannot
+`truncate` work, outside an arena in a chunk of its own), a decision's `actions` an `arena::SharedSeq` (2026-12-18:
+immutable, one list per distinct menu of the tree, held by every decision offering that menu; derefs to a slice,
+`From<Vec<Action>>`, `collect`; `clone` is another handle to the same list), a node's `board` is an inline
+`tree::Board` (up to five cards, derefs to `[Card]`). `Row`, `Seq` and `SharedSeq` are 16 bytes each: the block or
+chunk they keep alive, a 32-bit offset and a 32-bit length (so a row block holds at most 2^32 entries,
+`arena::MAX_BLOCK`, and a metadata chunk 4 GB, `arena::MAX_CHUNK`; a larger arena takes further blocks, each the rest
+of the exact count; `results/arena_storage_2026-12-18`). Readers keep their code; the one difference from `Box` is that two fields of a node cannot
 be borrowed apart through the box (`let a = &mut **a;` first). `ActionNode::id` numbers decisions depth-first (0 at
 the root), a key for state kept beside the tree (theta-pio's Pio state, with `Game::tree_stamp`). A decision's rare
 settings (strategy lock, frozen hands, incentives) are one pointer, `ActionNode::extra` (`None` on almost every
 decision; read with `strategy_lock()`, `frozen()`, `incentives()`). A compressed decision's 16-bit storage body
 (`Packed`: the two rows' handles and scales) sits in the node arena right after the decision's body (refactor phase
-3; it was a heap block per decision). `ActionNode` 240 -> 168 bytes. Tests: `arena::tests::node_lists_and_boxes_own_their_values`,
-`a_built_tree_is_one_arena_in_depth_first_order` (the metadata is one chunk in depth-first order with ids 0, 1, 2,
-...), `estimate::tests::*` (the count's `meta_bytes` equals the built tree's).
+3; it was a heap block per decision). `ActionNode` 240 -> 168 -> 136 bytes (2026-12-18), `Packed` 56 -> 40. Tests:
+`arena::tests::node_lists_and_boxes_own_their_values`, `shared_lists_are_read_through_every_handle`,
+`an_arena_past_one_block_takes_the_rest_in_further_blocks`, `a_built_tree_is_one_arena_in_depth_first_order` (the
+metadata is one chunk in depth-first order with ids 0, 1, 2, ..., a menu's list at its first decision and shared by
+the later ones), `estimate::tests::*` (the count's `meta_bytes` equals the built tree's; the memory model's rows and
+metadata match a built tree in every storage).
 
 **The Pio boundary.** The Pio compatibility layer (theta-pio: UPI commands, `.cfr` read and write, the Pio walks)
 reads and writes a decision's numbers through the same row, whose action-major shape is Pio's per-node layout, so
@@ -245,7 +258,8 @@ flags are theta-pio's, kept beside the tree (refactor phase 3).
 touches the f32 arenas first, so its peak is higher. While compressed, only `iterate`
 and the `*_fast` readers work; call `set_compression(false)` before reading `strat_sum` / `regrets`, `ev`,
 `hand_evs` or running a Pio walk (`ev`, `hand_evs` and `exploitability` answer on the fast walk while compressed).
-On top come the nodes: `Node` is 40 bytes, `ActionNode` 168, `ChanceNode` 88, an action 16, all in the node arena.
+On top come the nodes: `Node` is 40 bytes, `ActionNode` 136 (168 before 2026-12-18), `ChanceNode` 64 (88), an action 16
+(once per distinct menu since 2026-12-18), all in the node arena; K72r's node metadata is 133.0 MB since then.
 The K72r benchmark tree (1.58 M nodes, 550 M entries), measured with `examples/pf_mem.rs` (2026-12-15): 558,024
 decisions, 3,000 chance nodes, 1,020,876 terminals; regrets and strategy sums 4,196 MB in one block each (before
 the row arenas the allocator held 4,612 MB for them: +9.9 %, one block per vector rounded to its size class); node
@@ -290,11 +304,17 @@ showdown, regret entries), `hands`, `bytes_uncompressed` / `bytes_compressed` (p
 `seconds_per_iteration`, `iterations`, `seconds`, and `ram_bytes` / `fits_*` (80 % of physical memory; macOS and
 Linux). Model (calibrated on the M3 Pro, `src/estimate.rs`):
 
-- memory = 8 bytes per regret entry + the node metadata (`TreeCount::meta_bytes`, exact) + 150 per node
-  (compressed: 4 + the metadata + 190) + 8 MB (with the node arena; before it 320 / 370 per node with the metadata
-  in them, before the row arenas 730 and 510, which held the allocator's rounding); measured
-  (results/memory2_2026-12-15): K72r 75 %/all-in 1016 MiB estimated vs 1014 MiB peak RSS (compressed 573 vs 572
-  MiB), the K72r benchmark tree 4.49 vs 4.33 GiB;
+- memory (`estimate::memory`, by part, 2026-12-18) = the storage's rows (exact: f32 8 bytes per regret entry, 4
+  without sums or in 16 bits, compact 4 per flop / turn entry and 1 per river entry) + the node metadata (exact:
+  `TreeCount::meta_bytes` and the 16-bit or 8-bit `Packed` bodies) + one showdown table per river board + 2 KB per
+  solving thread and hand of the larger range (256 bytes on a river) + 13 MB (23 MB for a tree that deals cards) + 2
+  bytes per node. Measured on GTO Wizard's 40bb BTN vs BB river, turn and flops in all four storages and 1 to 11
+  threads (results/arena_storage_2026-12-18): within 2 % of the peak RSS of every turn and flop. The model before
+  (150 bytes per node, 190 with 16-bit storage, + 8 MB, fitted on one K72r flop) overstated big trees (2.18 GB of the
+  GTO Wizard-exact flop's 13.9 GB compact estimate for what is about 70 MB) and understated small ones (a GTO Wizard
+  turn in compact: 42 MB estimated, 168 MB measured, most of it the solve's thread pools started afresh for every
+  chunk of iterations and the scratch pools' growth, both fixed the same day). `Estimate` also has
+  `bytes_low_memory` / `bytes_isomorphic_low_memory` (f32 regrets, no sums);
 - time per iteration = 3.0 ns x (regret entries + terminals x hands of both players) / speed-up, speed-up
   `1 + (threads - 1) x 0.5 x units / (units + 2e7)` (~6x on 11 cores for a flop tree);
 - iterations to `target_pct` = 240 (flop), 120 (turn), 80 (river) x 0.3 / `target_pct` (theta-check spots).

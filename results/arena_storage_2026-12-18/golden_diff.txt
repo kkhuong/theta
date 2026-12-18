@@ -1,0 +1,138 @@
+== crates/theta-api/tests/golden/expected/models_postflop.json: 6 changed leaves
+   .steps[0].json.run.estimate.memory_bytes: 8446650 -> 13952014
+   .steps[0].json.run.estimate.memory_bytes_compressed: 8422302 -> 13926986
+   .steps[0].json.run.estimate.memory_bytes_full_tree: 8446650 -> 13952014
+   .steps[0].json.run.estimate.memory_parts: only in new
+   .steps[0].json.run.estimate.method: theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i -> theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i
+   .steps[0].json.run.estimate.storage_reason: auto: 8 MB fits the 4295 MB memory limit -> auto: 14 MB fits the 4295 MB memory limit
+== crates/theta-api/tests/golden/expected/postflop_exploit_trust_why.json: 12 changed leaves
+   .steps[0].json.run.estimate.memory_bytes: 8443842 -> 13930342
+   .steps[0].json.run.estimate.memory_bytes_compressed: 8420898 -> 13906718
+   .steps[0].json.run.estimate.memory_bytes_full_tree: 8443842 -> 13930342
+   .steps[0].json.run.estimate.memory_parts: only in new
+   .steps[0].json.run.estimate.method: theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i -> theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i
+   .steps[0].json.run.estimate.storage_reason: auto: 8 MB fits the 4295 MB memory limit -> auto: 14 MB fits the 4295 MB memory limit
+   .steps[6].json.run.estimate.memory_bytes: 8443842 -> 13930342
+   .steps[6].json.run.estimate.memory_bytes_compressed: 8420898 -> 13906718
+   .steps[6].json.run.estimate.memory_bytes_full_tree: 8443842 -> 13930342
+   .steps[6].json.run.estimate.memory_parts: only in new
+   .steps[6].json.run.estimate.method: theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i -> theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i
+   .steps[6].json.run.estimate.storage_reason: auto: 8 MB fits the 4295 MB memory limit -> auto: 14 MB fits the 4295 MB memory limit
+== crates/theta-api/tests/golden/expected/postflop_locks.json: 6 changed leaves
+   .steps[0].json.run.estimate.memory_bytes: 8443842 -> 13930342
+   .steps[0].json.run.estimate.memory_bytes_compressed: 8420898 -> 13906718
+   .steps[0].json.run.estimate.memory_bytes_full_tree: 8443842 -> 13930342
+   .steps[0].json.run.estimate.memory_parts: only in new
+   .steps[0].json.run.estimate.method: theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i -> theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i
+   .steps[0].json.run.estimate.storage_reason: auto: 8 MB fits the 4295 MB memory limit -> auto: 14 MB fits the 4295 MB memory limit
+== crates/theta-api/tests/golden/expected/postflop_multiway.json: 14 changed leaves
+   .steps[0].json.bytes: 68156 -> 66620
+   .steps[0].json.memory_mb: 0.0649986267 -> 0.063533783
+   .steps[0].json.memory_mb_compressed: 0.0524597168 -> 0.050994873
+   .steps[0].text.$json_text.bytes: 68156 -> 66620
+   .steps[0].text.$json_text.memory_mb: 0.0649986267 -> 0.063533783
+   .steps[0].text.$json_text.memory_mb_compressed: 0.0524597168 -> 0.050994873
+   .steps[1].json.memory_mb: 0.0524597168 -> 0.050994873
+   .steps[1].text.$json_text.memory_mb: 0.0524597168 -> 0.050994873
+   .steps[3].json.memory_mb: 0.0604743958 -> 0.0591926575
+   .steps[3].text.$json_text.memory_mb: 0.0604743958 -> 0.0591926575
+   .steps[4].json.memory_mb: 0.0604743958 -> 0.0591926575
+   .steps[4].text.$json_text.memory_mb: 0.0604743958 -> 0.0591926575
+   .steps[5].json.memory_mb: 0.0604743958 -> 0.0591926575
+   .steps[5].text.$json_text.memory_mb: 0.0604743958 -> 0.0591926575
+== crates/theta-api/tests/golden/expected/postflop_raise_levels.json: 24 changed leaves
+   .steps[0].json.run.estimate.memory_bytes: 8481822 -> 13965306
+   .steps[0].json.run.estimate.memory_bytes_compressed: 8442966 -> 13925290
+   .steps[0].json.run.estimate.memory_bytes_full_tree: 8481822 -> 13965306
+   .steps[0].json.run.estimate.memory_parts: only in new
+   .steps[0].json.run.estimate.method: theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i -> theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i
+   .steps[0].json.run.estimate.storage_reason: auto: 8 MB fits the 4295 MB memory limit -> auto: 14 MB fits the 4295 MB memory limit
+   .steps[4].json.run.estimate.memory_bytes: 8443842 -> 13930422
+   .steps[4].json.run.estimate.memory_bytes_compressed: 8420898 -> 13906798
+   .steps[4].json.run.estimate.memory_bytes_full_tree: 8443842 -> 13930422
+   .steps[4].json.run.estimate.memory_parts: only in new
+   .steps[4].json.run.estimate.method: theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i -> theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i
+   .steps[4].json.run.estimate.storage_reason: auto: 8 MB fits the 4295 MB memory limit -> auto: 14 MB fits the 4295 MB memory limit
+   .steps[6].json.run.estimate.memory_bytes: 8443842 -> 13930422
+   .steps[6].json.run.estimate.memory_bytes_compressed: 8420898 -> 13906798
+   .steps[6].json.run.estimate.memory_bytes_full_tree: 8443842 -> 13930422
+   .steps[6].json.run.estimate.memory_parts: only in new
+   .steps[6].json.run.estimate.method: theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i -> theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i
+   .steps[6].json.run.estimate.storage_reason: auto: 8 MB fits the 4295 MB memory limit -> auto: 14 MB fits the 4295 MB memory limit
+   .steps[8].json.run.estimate.memory_bytes: 8431182 -> 13918730
+   .steps[8].json.run.estimate.memory_bytes_compressed: 8413542 -> 13900570
+   .steps[8].json.run.estimate.memory_bytes_full_tree: 8431182 -> 13918730
+   .steps[8].json.run.estimate.memory_parts: only in new
+   .steps[8].json.run.estimate.method: theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i -> theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i
+   .steps[8].json.run.estimate.storage_reason: auto: 8 MB fits the 4295 MB memory limit -> auto: 14 MB fits the 4295 MB memory limit
+== crates/theta-api/tests/golden/expected/postflop_report.json: 8 changed leaves
+   .steps[4].json.estimate.memory_bytes: 18526284 -> 32007780
+   .steps[4].json.estimate.memory_bytes_compressed: 17669964 -> 30866020
+   .steps[4].json.estimate.memory_bytes_full_tree: 18627276 -> 32069892
+   .steps[4].json.estimate.memory_parts: only in new
+   .steps[4].json.estimate.method: theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i -> theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i
+   .steps[4].json.estimate.storage_reason: auto: 19 MB fits the 4295 MB memory limit -> auto: 32 MB fits the 4295 MB memory limit
+   .steps[4].json.memory_bytes: 18526284 -> 32007780
+   .steps[4].text[0]: 47 flops, about 0 s each: 0 min in all; 19 MB per tree (one at a time) -> 47 flops, about 0 s each: 0 min in all; 32 MB per tree (one at a time)
+== crates/theta-api/tests/golden/expected/postflop_save_load.json: 6 changed leaves
+   .steps[0].json.run.estimate.memory_bytes: 10214664 -> 26900656
+   .steps[0].json.run.estimate.memory_bytes_compressed: 9634444 -> 26276516
+   .steps[0].json.run.estimate.memory_bytes_full_tree: 10882582 -> 27447882
+   .steps[0].json.run.estimate.memory_parts: only in new
+   .steps[0].json.run.estimate.method: theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i -> theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i
+   .steps[0].json.run.estimate.storage_reason: auto: 10 MB fits the 4295 MB memory limit -> auto: 27 MB fits the 4295 MB memory limit
+== crates/theta-api/tests/golden/expected/postflop_solve_node.json: 19 changed leaves
+   .steps[0].json.run.estimate.memory_bytes: 8443842 -> 13930342
+   .steps[0].json.run.estimate.memory_bytes_compressed: 8420898 -> 13906718
+   .steps[0].json.run.estimate.memory_bytes_full_tree: 8443842 -> 13930342
+   .steps[0].json.run.estimate.memory_parts: only in new
+   .steps[0].json.run.estimate.method: theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i -> theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i
+   .steps[0].json.run.estimate.storage_reason: auto: 8 MB fits the 4295 MB memory limit -> auto: 14 MB fits the 4295 MB memory limit
+   .steps[5].json.run.estimate.memory_bytes: 10214664 -> 26900656
+   .steps[5].json.run.estimate.memory_bytes_compressed: 9634444 -> 26276516
+   .steps[5].json.run.estimate.memory_bytes_full_tree: 10882582 -> 27447882
+   .steps[5].json.run.estimate.memory_parts: only in new
+   .steps[5].json.run.estimate.method: theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i -> theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i
+   .steps[5].json.run.estimate.storage_reason: auto: 10 MB fits the 4295 MB memory limit -> auto: 27 MB fits the 4295 MB memory limit
+   .steps[8].json.estimate.memory_bytes: 10214664 -> 26900656
+   .steps[8].json.estimate.memory_bytes_compressed: 9634444 -> 26276516
+   .steps[8].json.estimate.memory_bytes_full_tree: 10882582 -> 27447882
+   .steps[8].json.estimate.memory_parts: only in new
+   .steps[8].json.estimate.method: theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i -> theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i
+   .steps[8].json.estimate.storage_reason: auto: 10 MB fits the 4295 MB memory limit -> auto: 27 MB fits the 4295 MB memory limit
+   .steps[8].text[0]: 1876 nodes, 10 MB (10 MB compressed; limit 4295 MB), about 0.1 s (0.0 to 0.1 s) for 80 ite -> 1876 nodes, 27 MB (26 MB compressed; limit 4295 MB), about 0.1 s (0.0 to 0.1 s) for 80 ite
+== crates/theta-api/tests/golden/expected/postflop_study_quiz_categories.json: 6 changed leaves
+   .steps[3].json.run.estimate.memory_bytes: 8443842 -> 13930342
+   .steps[3].json.run.estimate.memory_bytes_compressed: 8420898 -> 13906718
+   .steps[3].json.run.estimate.memory_bytes_full_tree: 8443842 -> 13930342
+   .steps[3].json.run.estimate.memory_parts: only in new
+   .steps[3].json.run.estimate.method: theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i -> theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i
+   .steps[3].json.run.estimate.storage_reason: auto: 8 MB fits the 4295 MB memory limit -> auto: 14 MB fits the 4295 MB memory limit
+== crates/theta-api/tests/golden/expected/postflop_turn_cards.json: 6 changed leaves
+   .steps[0].json.run.estimate.memory_bytes: 44713964 -> 50013020
+   .steps[0].json.run.estimate.memory_bytes_compressed: 39081372 -> 42700988
+   .steps[0].json.run.estimate.memory_bytes_full_tree: 67942664 -> 65301944
+   .steps[0].json.run.estimate.memory_parts: only in new
+   .steps[0].json.run.estimate.method: theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i -> theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i
+   .steps[0].json.run.estimate.storage_reason: auto: 45 MB fits the 4295 MB memory limit -> auto: 50 MB fits the 4295 MB memory limit
+== crates/theta-api/tests/golden/expected/postflop_upi.json: 6 changed leaves
+   .steps[1].json.run.estimate.memory_bytes: 8443842 -> 13930342
+   .steps[1].json.run.estimate.memory_bytes_compressed: 8420898 -> 13906718
+   .steps[1].json.run.estimate.memory_bytes_full_tree: 8443842 -> 13930342
+   .steps[1].json.run.estimate.memory_parts: only in new
+   .steps[1].json.run.estimate.method: theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i -> theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i
+   .steps[1].json.run.estimate.storage_reason: auto: 8 MB fits the 4295 MB memory limit -> auto: 14 MB fits the 4295 MB memory limit
+== crates/theta-api/tests/golden/expected/study_modes.json: 12 changed leaves
+   .steps[0].json.run.estimate.memory_bytes: 14651430 -> 31155434
+   .steps[0].json.run.estimate.memory_bytes_compressed: 12078110 -> 28499034
+   .steps[0].json.run.estimate.memory_bytes_full_tree: 14651430 -> 31155434
+   .steps[0].json.run.estimate.memory_parts: only in new
+   .steps[0].json.run.estimate.method: theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i -> theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i
+   .steps[0].json.run.estimate.storage_reason: auto: 15 MB fits the 4295 MB memory limit -> auto: 31 MB fits the 4295 MB memory limit
+   .steps[1].json.run.estimate.memory_bytes: 14651430 -> 31155434
+   .steps[1].json.run.estimate.memory_bytes_compressed: 12078110 -> 28499034
+   .steps[1].json.run.estimate.memory_bytes_full_tree: 14651430 -> 31155434
+   .steps[1].json.run.estimate.memory_parts: only in new
+   .steps[1].json.run.estimate.method: theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i -> theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i
+   .steps[1].json.run.estimate.storage_reason: auto: 15 MB fits the 4295 MB memory limit -> auto: 31 MB fits the 4295 MB memory limit
+== changed leaves by key: {'memory_bytes': 19, 'memory_bytes_compressed': 18, 'memory_bytes_full_tree': 18, 'memory_parts': 18, 'method': 18, 'storage_reason': 18, 'bytes': 2, 'memory_mb': 10, 'memory_mb_compressed': 2, 'text': 2}

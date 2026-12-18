@@ -725,8 +725,9 @@ trees that do not fit even in low memory. It is `low_memory` (DCFR+, no strategy
 with the river's regrets in 8 bits: a 4-bit floating point (4 exponent bits, 4 mantissa bits) with one scale per
 decision, rounded stochastically and without bias, so a decision's regrets keep 4 significant bits down to 2^-15 of
 its largest. The flop and turn keep f32 regrets. A flop tree holds 99 % or more of its entries on the river, so the
-solver state is about an eighth of f32 storage's (a GTO Wizard-exact flop tree, 14.5 million nodes: 80.1 GB with
-f32, 42.6 GB with 16-bit storage, 14.0 GB compact). Accuracy: exploitability is measured on the stored answer, so a
+solver state is about an eighth of f32 storage's (a GTO Wizard-exact flop tree, 14.5 million nodes: 77.6 GB with
+f32, 39.7 GB with 16-bit storage, 11.3 GB compact, of which 9.7 GB are the regret rows and 1.5 GB the node metadata;
+before 2026-12-18 the estimate said 80.1, 42.6 and 13.9 GB: `results/arena_storage_2026-12-18`). Accuracy: exploitability is measured on the stored answer, so a
 reported accuracy is met exactly; reaching it takes about as many iterations as `low_memory` (the same on GTO
 Wizard's Ks7d2c turn, about 15 % more on a one-size flop), and each iteration costs more (the river rows are decoded
 and encoded). `run.estimate` then has `"storage": "compact"` and `memory_bytes_compact`. It runs on the GPU too
@@ -1338,10 +1339,15 @@ in memory, never an answer.
 | Live preflop sessions | `THETA_LIVE_SESSIONS`, `THETA_LIVE_IDLE_SECONDS`, `THETA_LIVE_MAX_BYTES` (§14) | as before |
 
 - **Estimate first.** `estimate_only: true` reports what a solve needs before it runs.
-  - `postflop_solve`: `estimate` {`memory_bytes` (and `memory_bytes_compressed`), `available_memory`, `memory_limit`,
-    `fits_in_memory`, `nodes`, `hands`, `seconds_per_iteration`, `est_iterations`, `est_seconds`, `est_seconds_range`,
-    `threads`, `method`} from theta-postflop's estimate: the tree is counted, not built, nothing is allocated. Memory is
-    within a few % of the measured peak; time about +-50% (more on a loaded machine). A normal solve gives the same
+  - `postflop_solve`: `estimate` {`memory_bytes` (and `memory_bytes_compressed`), `memory_parts` {`rows`, `metadata`,
+    `tables`, `scratch`, `base`}, `available_memory`, `memory_limit`, `fits_in_memory`, `nodes`, `hands`,
+    `seconds_per_iteration`, `est_iterations`, `est_seconds`, `est_seconds_range`, `threads`, `method`} from
+    theta-postflop's estimate: the tree is counted, not built, nothing is allocated. `memory_parts` splits the chosen
+    storage's figure: the regret (and strategy-sum) rows and the node metadata, both exact; one showdown table per
+    river board; the solving threads' scratch (about 2 KB per thread and hand of the larger range, 256 bytes on a
+    river); the process (13 MB, 23 MB for a tree that deals cards). Memory is within 2 % of the measured peak on turns
+    and flops in every storage (2026-12-18, `results/arena_storage_2026-12-18`); time about +-50% (more on a loaded
+    machine). A normal solve gives the same
     estimate in its first job progress report and in `run.estimate`, and refuses a tree above the memory limit
     (`memory_mb`; default half the memory available) with the estimate in the message.
   - `postflop_solve_multiway`: `estimate_only` gives the tree size, memory and `est_seconds`; a solve over

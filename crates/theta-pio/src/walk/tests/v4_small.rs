@@ -164,7 +164,7 @@ fn v4_set_strategy_pack_writes_both_copies() {
     assert_eq!(v4.anchor_byte[1], 5);
     assert_eq!(v4.bf, vec![1, 2, 3, 4]);
 
-    node.actions.truncate(1);
+    node.actions = node.actions[..1].to_vec().into();
     node.strat_sum.truncate(2);
     let before = node_pio.as_ref().and_then(|p| p.v4.as_ref()).unwrap().front_word.clone();
     v4_set_strategy_pack(&mut node, &mut node_pio, &hands, 0, &[1.0]);
@@ -322,7 +322,7 @@ fn v4_lock_copy_snaps_the_anchor_onto_the_front() {
     }
     large.locked = true;
     large.strat_sum = vec![0.25; 2].into();
-    large.actions.truncate(1);
+    large.actions = large.actions[..1].to_vec().into();
     let before = large_pio.as_ref().and_then(|p| p.v4_large.as_ref()).unwrap().planes.clone();
     v4_lock_copy(&mut large, &mut large_pio, &hands[..1], 0x4000_0000);
     assert_eq!(large_pio.as_ref().and_then(|p| p.v4_large.as_ref()).unwrap().planes, before);

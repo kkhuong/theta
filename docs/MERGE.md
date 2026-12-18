@@ -53,7 +53,9 @@ hiros-rs's notes on Pio internals (`../hiros-rs/re/NOTES.md`) are a read-only re
      sums (and the 16-bit pair) are rows of one arena per tree (`theta_postflop::arena`), depth-first, allocated once
      from the exact node count; the GPU wraps the same arenas without a copy. The Pio compatibility layer (theta-upi,
      `.cfr`, the Pio walks) reads each decision's row through the same action-major slice, which is Pio's per-node
-     shape, so its output is byte-identical (golden test now `crates/theta-pio/tests/golden.rs`).
+     shape, so its output is byte-identical (golden test now `crates/theta-pio/tests/golden.rs`). Since 2026-12-18
+     the row and list handles are 16 bytes and a decision's action list is shared by every decision with its menu
+     (`results/arena_storage_2026-12-18`; UPI output still byte-identical).
    - **Pio out of the engine (2026-12-16, refactor phase 3).** theta-upi is the crate `theta-pio` (program still
      `theta-upi`) and holds the Pio walks, Pio's river order, node sizes, preflop tables and AVX emulation that were in
      theta-postflop; the engine's node types have no Pio fields (Pio's per-decision state is kept beside the tree,

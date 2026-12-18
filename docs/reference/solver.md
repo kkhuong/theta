@@ -789,13 +789,26 @@ like HRC or Pio, just that we need compatibility").
   alive; every reader sees `&[f32]`, so the solve loop, best response, EVs, saves, locks and the
   CFR variants use it unchanged. Operations that replace storage (16-bit on and off, expanding an
   isomorphic tree, installing a save, low-memory mode) refill or rebuild whole arenas in the same
-  order.
+  order. Since 2026-12-18 (`results/arena_storage_2026-12-18/README.md`) a row is 16 bytes: the
+  block it keeps alive, its offset in the block and its length, both 32-bit (24 before: a pointer,
+  a `usize` length and the block); its address is the block's base plus the offset. A block holds
+  at most 2^32 entries (`arena::MAX_BLOCK`), so an arena larger than that (the 8-bit river rows of
+  a GTO Wizard-exact flop: 4.7 G words) takes further blocks, each the rest of the exact count up
+  to that size; a row never crosses a block. The GPU wraps an arena without a copy when it is one
+  block, and copies otherwise (as before for a short count).
 - **Node metadata in an arena too** (stream W33, `results/memory2_2026-12-15/README.md`). The
   nodes themselves, their child lists, action lists and a chance node's cards are in one more
   allocation per tree (`arena::NodeArena`, mapped from the OS like the row arenas), sized from the
   builder's exact count (`TreeCount::meta_bytes`) and filled in depth-first order: a decision's
   body, its actions, its children's slots, then each child's subtree, so a subtree is one
-  contiguous stretch here too. A node's board is inline (five cards and a length), and a
+  contiguous stretch here too. **Shared action lists** (2026-12-18): a decision's actions are an
+  `arena::SharedSeq` (immutable, any number of handles), one per distinct menu in the whole tree,
+  placed at the menu's first decision; every later decision with the same menu holds that list
+  (the count adds each distinct menu's list once). A GTO Wizard flop tree's 13 M actions took
+  210 MB; its distinct menus take a few kilobytes. Lists (`Seq`, `SharedSeq`) are 16 bytes like
+  rows (the chunk, a 32-bit byte offset, a 32-bit length; a chunk holds at most 4 GB,
+  `arena::MAX_CHUNK`), so a decision's body is 136 bytes instead of 168 and a chance node's 64
+  instead of 88; K72r's metadata 172.1 MB -> 133.0 MB. A node's board is inline (five cards and a length), and a
   decision's Pio-compatibility state (combo lock, incentives, the v4 walks' rows) is one pointer,
   `ActionNode::pio`, empty for theta's own solves. Decisions carry an id, `ActionNode::id`, their
   depth-first number (a key for state kept beside the tree). The node types keep their shape
