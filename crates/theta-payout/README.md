@@ -11,6 +11,7 @@ paths (`theta_preflop::equity`, ...).
 | `mtt`, `mtt_de`, `mttstacks`, `quad` | HRC's MTT ICM, DE-ICM (any field size), the stacks of the field, the integrator and normal distribution |
 | `bounty` | Knockout and progressive (PKO) bounties, the bounty pool, the value of a mystery-bounty knockout |
 | `satellite` | Satellite seats: regular (flat ICM) and milestone |
+| `ladder` | Payout ladders: the standard ladder of a field (12.5 % paid, WSOP 15 %; shape fitted to three real ladders) and the reader of a pasted lobby payout table (`payout_ladder`) |
 
 Tests: `cargo test --profile fast-test -p theta-payout` (`icm_matches_classic_bit_for_bit`, `icm_many`, DE-ICM,
 and `tests/postflop_icm.rs`: theta-postflop's former ICM against `icm_with_busted`). The HRC fixtures and

@@ -8,6 +8,7 @@ use crate::{nash, parse, Operation, Output};
 mod bubble;
 mod library;
 mod mttstacks;
+mod payout;
 use serde_json::Value;
 
 pub(crate) fn operations() -> Vec<Operation> {
@@ -82,6 +83,15 @@ pub(crate) fn operations() -> Vec<Operation> {
             input_schema: mttstacks::schema(),
         },
         Operation {
+            name: "payout_ladder",
+            description: "The payouts of the quick tournament form: a lobby's payout table pasted as text (one place or \
+                          range of places per line, any currency and separators) read into the exact ladder, or a \
+                          standard ladder for entries and a prize pool (12.5 % of the field paid, WSOP events 15 %; \
+                          a Day 1 flight is its own tournament: that flight's entries and prize pool). Returns the \
+                          prizes from 1st place down, ready for equity.payouts of nash, and their bands.",
+            input_schema: payout::schema(),
+        },
+        Operation {
             name: "sizing_notation",
             description: "Check bet sizing texts as HRC's betting setup pages do and return the notation the pages keep \
                           for them (\"2.5 + 1, ai\" becomes \"2.5bb + 1.0bb, all-in\"); null and valid false for a text \
@@ -111,6 +121,7 @@ pub(crate) fn call(name: &str, args: &Value) -> Option<Result<Output, String>> {
         "bubble_export" => bubble::run(args),
         "library_edit" => parse(args).and_then(library::run),
         "mtt_stacks" => parse(args).and_then(mttstacks::run),
+        "payout_ladder" => parse(args).and_then(payout::run),
         "sizing_notation" => parse(args).and_then(nash::handconfig::sizing),
         "tree_preview" => {
             // The GUI runs this as a job to check a hand's equity model before the tree is set up,

@@ -4,6 +4,7 @@
 import { run, schemaOf } from './api.js';
 import { settings } from './settings.js';
 import { betArgs, defaultBet } from './treeform.js';
+import { seatLabels } from './tourney.js';
 
 /** "50, 30, 20" or one per line -> [50, 30, 20]. */
 export function parseList(text, name) {
@@ -15,14 +16,8 @@ export function parseList(text, name) {
 
 export const CHIPS = 100;
 
-/** Seat names counted back from the BB: n-handed = the last n of U9 U8 U7 LJ HJ CO BTN SB BB
- * (heads-up: SB, BB). Ten or more players add U10, U11 ... before U9. */
-const OUR_SEATS = ['U9', 'U8', 'U7', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
-export const seatLabels = (n) => {
-  if (n <= 2) return ['SB', 'BB'].slice(2 - n);
-  const extra = Array.from({ length: Math.max(0, n - 9) }, (_, i) => `U${n - i}`);
-  return [...extra, ...OUR_SEATS.slice(Math.max(0, 9 - n))];
-};
+/** Seat names counted back from the BB (tourney.js, the one copy). */
+export { seatLabels };
 
 /** The seat labels of a form: a dead small blind (skip_sb) leaves the SB out. */
 export const formLabels = (form) => (form.skipSb ? seatLabels(form.players + 1).filter((l) => l !== 'SB') : seatLabels(form.players));

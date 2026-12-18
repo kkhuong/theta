@@ -5,7 +5,8 @@
 #     - POST /api/range, /api/equity and /api/icm answer with the right numbers (the API the app calls);
 #     - a request for another host name is refused (the DNS-rebinding guard);
 #     - the app's start page loads in jsdom against that server (results/gui_merge_2026-12-16/smoke, page "home":
-#       the route table, the nav, every route loads, no runtime error) when its node_modules exist;
+#       the route table, the nav, every route loads, no runtime error) and the quick tournament form works (page
+#       "tourney": ladders, a GTOW spot file, Solve sends its theta_request) when its node_modules exist;
 #   then stops the server. The whole page smoke (`node run.mjs`) stays a manual run.
 #
 #   scripts/app-smoke.sh [THETA_SERVER_BINARY]     (default: the fast-test build in $CARGO_TARGET_DIR, built if missing)
@@ -57,8 +58,8 @@ if command -v npm >/dev/null && [ ! -d "$smoke/node_modules/jsdom" ]; then
   (cd "$smoke" && npm install --no-audit --no-fund --silent >/dev/null 2>&1) || true   # jsdom, once (needs the network)
 fi
 if [ -d "$smoke/node_modules/jsdom" ] && command -v node >/dev/null; then
-  out=$(cd "$smoke" && SMOKE_SERVER="$url/" node run.mjs home 2>&1) || true
-  case "$out" in *"all 1 pages passed"*) check "jsdom: the app's start page ($(printf %s "$out" | grep -o '[0-9]*/[0-9]* checks'))" ok ;; *) check "jsdom: the app's start page" "$(printf %s "$out" | tail -6)" ;; esac
+  out=$(cd "$smoke" && SMOKE_SERVER="$url/" node run.mjs home tourney 2>&1) || true
+  case "$out" in *"all 2 pages passed"*) check "jsdom: the app's start page and Quick MTT ($(printf %s "$out" | grep -o '[0-9]*/[0-9]* checks' | paste -sd ' ' -))" ok ;; *) check "jsdom: the app's start page and Quick MTT" "$(printf %s "$out" | tail -6)" ;; esac
 else
   echo "   skipped: the jsdom page (jsdom is not installed in results/gui_merge_2026-12-16/smoke and npm install failed)"
 fi

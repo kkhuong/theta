@@ -6,7 +6,8 @@
 //! - [`mtt`] (HRC's MTT ICM), [`mtt_de`] (DE-ICM, any field size), [`mttstacks`] (the stacks of the field), with
 //!   [`quad`] (the integrator and normal distribution they use);
 //! - [`bounty`]: knockout and progressive knockout bounties, mystery bounties;
-//! - [`satellite`]: satellite seats (regular and milestone).
+//! - [`satellite`]: satellite seats (regular and milestone);
+//! - [`ladder`]: payout ladders: the standard ladder of a field and the reader of a pasted lobby table.
 
 // The modules were written inside theta-preflop and name these as `crate::...`.
 use theta_runtime::{jmath, resources, tuning};
@@ -16,6 +17,7 @@ pub use theta_runtime::compat::Compat;
 
 pub mod bounty;
 pub mod equity;
+pub mod ladder;
 pub mod mtt;
 pub mod mtt_de;
 pub mod mttstacks;

@@ -56,6 +56,7 @@ How to call them, the conventions (chips, seat order, range notation, decision p
 | [`bubble_export`](#bubble_export) | The texts of HRC's "Bubble Factors" dialog for a hand given as for bubble_factors: "Copy BF as CSV", "Copy RP as CSV" (risk premiums), "Copy as JSON" (stacks in big blinds and the factors), and "Export Grid" into a .csv or .json file. |
 | [`library_edit`](#library_edit) | Organise a saved-ranges library or a structure library file as the bookmarks panel of HRC's range editor and its Structure Manager do: list the tree, new category, add, rename, delete, move (drag and drop), copy, cut and paste, import a ranges or structures file, export selected ranges or structures to a file. |
 | [`mtt_stacks`](#mtt_stacks) | The wizard page "MTT Stacks" for MTT ICM: HRC's "Generate MTT Stacks" (the stacks of the players at the other tables from the total chips or chip average, the number of remaining players and the shape of a log-normal distribution), the page's summary of other tables, active table and total, and its warning when the average stack or bounty of the tournament is far from the active table's. |
+| [`payout_ladder`](#payout_ladder) | The payouts of the quick tournament form: a lobby's payout table pasted as text (one place or range of places per line, any currency and separators) read into the exact ladder, or a standard ladder for entries and a prize pool (12.5 % of the field paid, WSOP events 15 %; a Day 1 flight is its own tournament: that flight's entries and prize pool). |
 | [`sizing_notation`](#sizing_notation) | Check bet sizing texts as HRC's betting setup pages do and return the notation the pages keep for them ("2.5 + 1, ai" becomes "2.5bb + 1.0bb, all-in"); null and valid false for a text that is not a sizing. |
 | [`tree_preview`](#tree_preview) | The "Preview" tab and tree statistics of HRC's betting setup: the tree that nash arguments build, without solving anything. |
 | [`hand_categories`](#hand_categories) | Hand categories on a board (3 to 5 cards), Pio / GTO Wizard style: every combo's made hand (set, two pair, overpair, top pair by kicker, middle and weak pairs, ace high, ...) and draws (flush draw, nut flush draw, open-ended, gutshot, combo draw, backdoor flush, overcards); with a range, its breakdown by category (combos and share). |
@@ -1831,6 +1832,21 @@ The wizard page "MTT Stacks" for MTT ICM: HRC's "Generate MTT Stacks" (the stack
 | `seed` | integer |  | `1` | For randomize (HRC seeds from the clock). |
 | `bounties` | array of number |  |  | Progressive knockout: the bounties of the active table's players. |
 | `other_bounty` | number |  |  | ... and the average bounty at the other tables (default: the active table's average). |
+
+
+## payout_ladder
+
+The payouts of the quick tournament form: a lobby's payout table pasted as text (one place or range of places per line, any currency and separators) read into the exact ladder, or a standard ladder for entries and a prize pool (12.5 % of the field paid, WSOP events 15 %; a Day 1 flight is its own tournament: that flight's entries and prize pool). Returns the prizes from 1st place down, ready for equity.payouts of nash, and their bands.
+
+`theta --json call payout_ladder '{..}'` · `POST /api/payout_ladder` · MCP tool `payout_ladder`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `text` | string |  |  | A lobby's payout table pasted as text: one place or range of places per line, then the prize ("1 $1,234,567", "10-12 $40,000", "1st: €12.500,00", tabs or commas, any currency; "25%" with prize_pool). Read into the exact ladder; the real ladder always wins over a standard one. |
+| `entries` | integer |  |  | Without text: the field's entries (a Day 1 flight: that flight's entries). |
+| `prize_pool` | number |  |  | Without text: the prize pool to pay out (a Day 1 flight: what that flight collected). With text: turns percentages into amounts. |
+| `paid_share` | number |  |  | Share of the field paid, 0 to 1. Default 0.125 (12.5 %), or 0.15 with wsop. |
+| `wsop` | boolean |  | `false` | A WSOP event: 15 % of the field paid. |
 
 
 ## sizing_notation

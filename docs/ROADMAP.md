@@ -97,10 +97,14 @@ Not scheduled yet:
     iterative-solver bar, so it stays dropped unless SIMD on top of the new layout makes it worth 20 %+
     ([results/speed_fgs_icm_2026-12-16/README.md](results/speed_fgs_icm_2026-12-16/README.md)).
   - **GTO Wizard-style ICM setup (Kevin, 2026-12-17), queued after today's jobs, beside the speed pass (~2 days):**
-    1. A quick tournament form: payouts, players left, total entrants, average stack and the table's stacks, then
-       one Solve (MTT ICM over the generated field, preflop and postflop). Today these sit in the preflop form's
-       folding sections.
-    2. Payout presets for common site structures and pasting a lobby payout table.
+    1. ~~A quick tournament form: payouts, players left, total entrants, average stack and the table's stacks, then
+       one Solve (MTT ICM over the generated field, preflop and postflop).~~ **Done 2026-12-17:** Preflop's
+       **Quick MTT** (players left / places paid up front, the field by average or listed, the table by position in
+       chips or bb, BB ante / every player / none, one push/fold Solve: MTT ICM over the field or ICM at a final
+       table; Open spot file… takes the GTOW ICM spots exactly; Full form… for raise trees). USAGE §14.
+    2. ~~Payout presets for common site structures and pasting a lobby payout table.~~ **Done 2026-12-17:**
+       `payout_ladder` (theta-payout `ladder`): a standard ladder (12.5 % paid, WSOP 15 %; a Day 1 flight is its own
+       tournament) and pasted lobby tables in any common format; a real ladder always wins. USAGE §4.
     3. theta vs GTO Wizard on 5–10 identical ICM spots (same payouts and field, preflop and postflop), every gap
        explained, in `results/`. Later the same form describes the spots for final-table net training data
        (Kevin prefers FT solves as net training data over a big FT presolve library).

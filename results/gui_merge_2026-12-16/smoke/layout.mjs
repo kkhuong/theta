@@ -159,6 +159,16 @@ const postflopSolve = async (p) => {
   await p.go('#/postflop');
   await p.evaluate(`(async () => { const t = __t; await t.until(() => /Tree ≈/.test(t.$('.solve-bar')?.textContent || ''), 20000); t.click(/^Solve/); if (!await t.until(() => t.$$('.act-btn').length > 0, 120000)) throw new Error('postflop solve: no actions'); await t.sleep(800); })()`);
 };
+// The quick tournament form (Quick MTT) filled from a GTOW ICM spot file, then solved (MTT ICM over the field).
+const quickSolve = async (p) => {
+  const { formFromSpotFile } = await import(new URL('../../../crates/theta-server/web/app/js/tourney.js', import.meta.url).href);
+  const spot = JSON.parse(fs.readFileSync(new URL('../../../fixtures/gtow/icm/a1_ladder_24.json', import.meta.url), 'utf8'));
+  const form = formFromSpotFile(spot);
+  await p.go('#/');
+  await p.evaluate(`localStorage.setItem('theta.preflop.kind', '"quick"'); localStorage.setItem('theta.preflop.qForm', ${JSON.stringify(JSON.stringify(form))}); 1`);
+  await p.go('#/preflop');
+  await p.evaluate(`(async () => { const t = __t; if (!await t.until(() => t.$('.qt-banner'), 20000)) throw new Error('no quick form'); t.click('Solve'); if (!await t.until(() => t.$$('.act-btn').length > 0, 120000)) throw new Error('quick solve: no actions'); await t.sleep(800); })()`);
+};
 const sideBySide = (p) => p.evaluate(`(async () => { const t = __t; const b = t.$$('.center .rv-tools button').find((x) => x.textContent === 'Side by side'); if (!b) throw new Error('no Side by side'); if (b.getAttribute('aria-pressed') !== 'true') b.click(); await t.sleep(800); })()`);
 
 const VIEWS = {
@@ -184,6 +194,11 @@ const VIEWS = {
     what: 'Preflop strategy grid after a final-table solve',
     setup: preflopSolve,
     main: [['strategy grid', '.center .rv-canvas'], ['actions', '.center .act-btn', true], ['line', '.line']],
+  },
+  'preflop-quick': {
+    what: 'Preflop, Quick MTT form (a1_ladder_24: 24 left, MTT ICM) after its solve',
+    setup: quickSolve,
+    main: [['players left / paid', '.qt-banner'], ['strategy grid', '.center .rv-canvas'], ['actions', '.center .act-btn', true]],
   },
   'preflop-sbs': {
     what: 'Preflop side by side (strategy and another player\'s range)',

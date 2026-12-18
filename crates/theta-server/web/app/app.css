@@ -1132,3 +1132,24 @@ dd.im-v-mistake { color: var(--danger); }
 .im-hero td { font-weight: 600; }
 .im-facts dd { text-align: left; white-space: normal; }
 .im-history { max-height: 60vh; overflow: auto; white-space: pre; margin: 0 0 var(--s2); padding: var(--s2); background: var(--surface-2); border-radius: var(--r); font-size: var(--fs-xs); }
+
+/* The quick tournament form (tourneyform.js): players left / paid up front, compact rows. */
+.qt { gap: var(--s2); }
+.qt-head { align-items: center; gap: var(--s1); }
+.qt-banner { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s1) var(--s2); padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--r-l); background: var(--accent-weak); }
+.qt-cell { display: flex; flex-direction: column; min-width: 0; }
+.qt-cell > span { font-size: var(--fs-xs); color: var(--text-2); }
+.qt-n { font-size: 20px; line-height: 1.15; font-weight: 650; color: var(--accent); font-variant-numeric: tabular-nums; }
+.qt-stand { grid-column: 1 / -1; color: var(--text-2); }
+.qt-stand.bubble { color: #b4461a; font-weight: 600; }
+.qt-big { font-size: var(--fs-m); font-weight: 600; }
+.qt-row { align-items: center; gap: var(--s2); flex-wrap: wrap; }
+.qt-ladder, .qt-field { width: 100%; resize: vertical; font-size: var(--fs-s); }
+.qt-ladder-info.err, .qt .fld-h.err { color: #b42318; }
+.qt-tt { display: flex; align-items: center; justify-content: space-between; }
+.qt-seats { display: grid; grid-template-columns: 1fr 1fr; gap: 4px var(--s2); }
+.qt-seat { display: grid; grid-template-columns: 34px 1fr 48px; align-items: center; gap: 4px; }
+.qt-seat input { min-width: 0; }
+.qt-bb { text-align: right; font-variant-numeric: tabular-nums; }
+.qt-left { grid-template-columns: 0.8fr 1fr 1.3fr; }
+.qt-model { color: var(--text-2); border-top: 1px solid var(--line); padding-top: var(--s2); margin: 0; }

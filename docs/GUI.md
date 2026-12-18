@@ -56,7 +56,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   shortcuts, Check for updates, About). Under it the restart note and the update line.
 - **Start**: three ways in (Preflop, Postflop, Range editor), Continue (recent files; × removes one), the tools,
   the version, the theta folder and Help.
-- **Preflop**: spot on the left (tournament or cash; presets; stacks by seat; SB, ante and who posts it — BB ante
+- **Preflop**: spot on the left (Quick MTT, tournament or cash; presets; stacks by seat; SB, ante and who posts it — BB ante
   (blind first by default, ante first one click away; the order matters only when the BB is short of blind + ante)
   or everyone, always from the stack; Chip EV / ICM / FGS / satellite; PKO, KO, mystery bounties; push/fold or a
   full tree), sticky Solve bar with progress and Stop (in Fast mode the solve runs the server's Fast iterations or
@@ -67,6 +67,13 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   by EV — or paint an action's hands with the range editor; locks listed, unlock all; EV change since the lock),
   the ranges of every player who has acted, the equity table, replies before/after a lock; "Flop after Call …" opens
   Postflop with the pot, stack and both ranges of a line that reaches the flop heads-up.
+  **Quick MTT** (2026-12-17, `app/js/tourneyform.js` on the model `app/js/tourney.js`): the quick tournament form,
+  one section in GTO Wizard's order: players left, places paid and entries large at the top with where the table
+  stands; players left, entries, prize pool; payouts (standard ladder 12.5 %, WSOP 15 %, Day 1 flight, or the
+  lobby's ladder pasted: `payout_ladder`); the field (average, generated at Solve, or its stacks pasted; Generate
+  fills the list); the table in chips or bb by position; blinds and ante (BB ante blind / ante first, every player,
+  none); the model line (MTT ICM over the field, or ICM at a final table). Open spot file… loads a GTOW ICM spot
+  file; Full form… hands the spot to the Tournament form.
   Since the merge (2026-12-16) the form also has what HRC's hand wizard had, in folding sections so the default form
   stays short: a name, up to 10 seats with a ⋯ per seat (duplicate, delete, move) and button moves, a chips column and
   a stack summary, "From a hand history…", the BB ante order (blind first since 2026-12-16, or ante first), straddles, dead small blind, moving button, FGS depth
@@ -249,6 +256,12 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
 - **Deepsolver / Poker Academy**: one-click default trees (our size presets); before/after EV table after a lock.
 
 ## Testing, and what is not yet seen on screen
+
+Quick MTT (2026-12-17, `results/tourney_form_2026-12-17/`): `smoke/pages/tourney.mjs` (jsdom: standard ladder 12.5 %
+and WSOP 15 %, a pasted ladder, Open spot file… with `b_mid_40.json`, Solve sends its `theta_request`), the layout
+view `preflop-quick` (headless Chrome, a1_ladder_24 solved; screenshot in that folder), and
+`crates/theta-server/tests/tourney_form.rs` (every GTOW ICM spot file through the form's model equals its
+`theta_request`, in node).
 
 One light theme and ranges that fit (2026-12-16, `results/ui_light_ranges_2026-12-16/`): `smoke/layout.mjs` (in
 the GUI merge folder) renders the app in headless Chrome over the DevTools protocol at 1280x720, 1280x800, 1440x900

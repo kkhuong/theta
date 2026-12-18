@@ -25,6 +25,8 @@ import { settings } from './settings.js';
 import { bettingSection, defaultBet, setBetFrom } from './treeform.js';
 import { mttSection } from './mttstacks.js';
 import { pickStructure, loadStructureFile, saveStructureAs } from './structpick.js';
+import { quickForm, quickSpot } from './tourneyform.js';
+import { defaultQuick, formFromSpotFile, seatLabels as quickLabels } from './tourney.js';
 
 const MODELS = [['chip', 'Chip EV'], ['icm', 'ICM'], ['fgs', 'FGS'], ['satellite', 'Satellite']];
 const MODEL_TOPIC = { chip: 'chipev', icm: 'icm', fgs: 'fgs', satellite: 'satellite' };
@@ -96,17 +98,20 @@ export function createSpotForm({ onChange = () => {} } = {}) {
   if (!store.get('preflop.bbBlindFirst', false)) { delete storedT.bbAnteOrder; store.set('preflop.bbBlindFirst', true); }
   let tForm = { ...defaultForm(), ...storedT };
   let cForm = { ...defaultCashForm(), ...store.get('preflop.cForm', {}) };
+  // The quick tournament form (tourneyform.js): payouts, field and table in one section.
+  let qForm = { ...defaultQuick(), ...store.get('preflop.qForm', {}) };
   tForm.bet = { ...defaultBet(), ...(tForm.bet || {}) };
   cForm.bet = { ...defaultBet(), ...(cForm.bet || {}) };
   let extraFn = () => [];
-  const saveForms = () => { store.set('preflop.kind', kind); store.set('preflop.tForm', tForm); store.set('preflop.cForm', cForm); onChange(); };
+  const saveForms = () => { store.set('preflop.kind', kind); store.set('preflop.tForm', tForm); store.set('preflop.cForm', cForm); store.set('preflop.qForm', qForm); onChange(); };
   const formBody = h('div', { class: 'pane-body' });
-  const kindSeg = segmented([['tournament', 'Tournament'], ['cash', 'Cash']], kind, (v) => { kind = v; saveForms(); drawForm(); }, { label: 'Game' });
+  const kindSeg = segmented([['quick', 'Quick MTT'], ['tournament', 'Tournament'], ['cash', 'Cash']], kind, (v) => { kind = v; saveForms(); drawForm(); }, { label: 'Game' });
 
   function drawForm(extra) {
     if (extra) extraFn = extra;
     const open = new Set([...formBody.querySelectorAll('details[open] > summary')].map((s) => s.firstChild?.textContent));
     if (kind === 'cash') drawCash();
+    else if (kind === 'quick') drawQuick();
     else drawTournament();
     // Folding sections stay as the user left them across a redraw.
     for (const d of formBody.querySelectorAll('details')) { const t = d.querySelector(':scope > summary')?.firstChild?.textContent; if (t && open.has(t)) d.open = true; }
@@ -440,6 +445,15 @@ export function createSpotForm({ onChange = () => {} } = {}) {
         f.engine === 'full' ? bettingSection({ bet: f.bet, mc: () => mc, players: () => f.players, onChange: saveForms, hand: () => fullArgs('tournament'), quick: `open ${f.openSize} bb, 3-bet ${f.threeBet}x` }) : null));
   }
 
+  // ---------- quick tournament form ----------
+
+  function drawQuick() {
+    clear(formBody, quickForm({
+      form: qForm, onChange: saveForms, redraw: () => drawForm(),
+      toFull: (nash, name) => { openSpot('tournament', { nash, name }).catch((e) => toast(e.message, 'error')); },
+    }));
+  }
+
   // ---------- cash ----------
 
   let caps = null;
@@ -498,6 +512,7 @@ export function createSpotForm({ onChange = () => {} } = {}) {
   }
 
   async function memoryArgs() {
+    if (kind === 'quick') return { ...(await quickSpot(qForm)).args, engine: 'enumerated' };
     return fullArgs(kind);
   }
 
@@ -513,6 +528,8 @@ export function createSpotForm({ onChange = () => {} } = {}) {
         targetCi: mc && Number(cForm.targetCi) > 0 ? Number(cForm.targetCi) : null,
         seats: seatLabels(cForm.players), bb: Number(cForm.bb), increment: cForm.increment, model: 'chip',
       };
+    } else if (kind === 'quick') {
+      s = await quickSpot(qForm);
     } else {
       s = await spotOf(tForm);
     }
@@ -534,8 +551,9 @@ export function createSpotForm({ onChange = () => {} } = {}) {
   async function openSpot(k, f) {
     kind = k;
     let form = f;
-    if (f?.nash) form = await formFromArgs(k, f.nash, f.name || '');
-    if (k === 'cash') cForm = { ...defaultCashForm(), ...form, bet: { ...defaultBet(), ...(form.bet || {}) } };
+    if (f?.nash && k !== 'quick') form = await formFromArgs(k, f.nash, f.name || '');
+    if (k === 'quick') qForm = { ...defaultQuick(), ...(f?.nash ? { ...formFromSpotFile(f.nash), name: f.name || '' } : form) };
+    else if (k === 'cash') cForm = { ...defaultCashForm(), ...form, bet: { ...defaultBet(), ...(form.bet || {}) } };
     else tForm = { ...defaultForm(), ...form, bet: { ...defaultBet(), ...(form.bet || {}) } };
     saveForms();
     kindSeg.setValue(k);
@@ -553,8 +571,9 @@ export function createSpotForm({ onChange = () => {} } = {}) {
   return {
     el: formBody, kindSeg, draw: drawForm, memoryArgs, spot, summaryOf,
     get kind() { return kind; }, get tForm() { return tForm; }, get cForm() { return cForm; },
-    current: () => (kind === 'cash' ? cForm : tForm),
-    labels: () => (kind === 'cash' ? seatLabels(cForm.players) : formLabels(tForm)),
+    get qForm() { return qForm; },
+    current: () => (kind === 'cash' ? cForm : kind === 'quick' ? qForm : tForm),
+    labels: () => (kind === 'cash' ? seatLabels(cForm.players) : kind === 'quick' ? quickLabels(qForm.players) : formLabels(tForm)),
     openSpot: (k, f) => { openSpot(k, f).catch((e) => toast(e.message, 'error')); },
   };
 }
