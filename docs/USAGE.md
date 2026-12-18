@@ -536,7 +536,7 @@ at the node, before and after):
   (`crates/theta-api/tests/exploit.rs`): IP locked to never bet after a check; OOP's EV against the read 10.28 at
   100%, 10.00 at 50%, 9.59 at 0%; worst case 3.59, 8.40, 8.67 (pot 20): half trust keeps most of the exploit and
   almost all the safety.
-- `postflop_why`: for a bet or raise (`target`, default the one the range uses most) against the check or call
+- `postflop_why` (the app calls it Insights): for a bet or raise (`target`, default the one the range uses most) against the check or call
   (`base`), each hand's EV gain split by the opponent's holding and reply: `value` (called by worse), `bluff` (folds
   out better; a river raise-back too), `denial` (folds out worse that had equity), `draw` (called by better and still
   ahead of the check: a draw's bigger pot or a made hand's cheaper showdown, a block bet), and the costs `pays`

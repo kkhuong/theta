@@ -124,7 +124,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   and EQR for the player to act and, on the next line, the other player's EV, EQ and EQR with the same class (or
   "not in range"); the grid's display menu has **EQR** (a diverging heat around 100%, 0% to 200% end to end, the
   number in each big cell) beside EV and Equity; the per-combo table has EQ, EV, EQR columns (sortable; CSV too);
-  "Ranges here" gives each range's EV · EQ · EQR. The Best response and Why grids keep each class's EQ and EQR in the
+  "Ranges here" gives each range's EV · EQ · EQR. The Best response and Insights grids keep each class's EQ and EQR in the
   hand panel; the Study summary adds EV and EQR rows; the flop report table has OOP and IP EQR at the root. Under ICM
   EV is in $ and EQR comes from chip EV, shown beside it in bb (the combo table gets a Chip EV column). EQR uses
   GTO Wizard's pot P (2026-12-17: facing a bet, the street's starting pot plus the player's chips on it twice; with no
@@ -147,8 +147,8 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   left. Study charts use two player colours (OOP blue `#2459c9`, IP orange `#c26a12`; checked for colour-blind separation and contrast), never the action colours; text stays in text
   colours; the graph has a legend, direct labels, a crosshair and a tooltip.
 - **Exploit tools** (2026-12-14 night, `app/js/exploit.js`; ideas from GTOpen's Browse, reimplemented): a *Grid view*
-  switch above the actions (Solved / Best response / Why: tabs inside the panel, no new page). Best response draws each
-  hand's best reply (pure per combo) with the action colours; Why draws how often a hand bets with four reason colours
+  switch above the actions (Solved / Best response / Insights: tabs inside the panel, no new page). Best response draws each
+  hand's best reply (pure per combo) with the action colours; Insights draws how often a hand bets with four reason colours
   (value teal `#2f8f83`, bluff `#c0703f`, denial `#7b68b5`, draw / block `#c9a33a`, costs in the text-3 grey; a view of
   its own with its own legend, never mixed with the action scale) and lists one line per kind of hand: gains to the
   right of a zero line, costs to the left, hover to preview the hands on the grid, click to keep them. The locks bar
@@ -193,7 +193,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   from the deal in the right pane: seats (players still in the hand outlined in the accent colour with card backs,
   folded seats faded), the actions step by step, and a last Result step (showdown or end of the hand, who took what,
   the cards shown, your result in bb, rake only where it can be rake). Each graded postflop decision shows theta's
-  mix and a WHY block (`decisions[].why`: gains and costs of the bet for your hand, with the kinds of hand they come
+  mix and an Insights block (`decisions[].why`: gains and costs of the bet for your hand, with the kinds of hand they come
   from). Open in Postflop fills the Postflop form, bet sizing included (the hand's sizes and common ones, the widest
   set whose tree fits in 70 % of the free memory, `treeMemory` of postflop.js). After GTOpen 1.46-1.49
   (results/gtopen3_2026-12-17).
@@ -251,7 +251,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   ranges, combo-level cells, flop reports by texture.
 - **PioSOLVER aggregate reports**: one tree solved on a weighted set of flops, first actions by texture.
 - **GTOpen** (github.com/MatthewPDingle/GTOpen, Apache-2.0; its docs and web code read, nothing copied): best response
-  without a re-solve, trust the read (restricted Nash response) with its sweep chart, the WHY split of a bet's gain,
+  without a re-solve, trust the read (restricted Nash response) with its sweep chart, the Insights split of a bet's gain,
   lock chips with undo / redo and the older-solve banner, freezing the line, scaled frequency locks, the restart note.
 - **Deepsolver / Poker Academy**: one-click default trees (our size presets); before/after EV table after a lock.
 
@@ -307,7 +307,7 @@ from the players' 1326 rows (`enrichNode` in postflop.js); bucket names were bla
 rules (now `!important`); the legend under a study filter gives the filtered combos' frequencies.
 
 GTOpen-inspired tools pass (2026-12-14 night, stream W23; jsdom only, no browser): `node smoke.mjs exploit` (a river
-spot: Best response and Why views, a WHY line previewed and pinned, lock as is without solving, the chip, Undo,
+spot: Best response and Insights views, an Insights line previewed and pinned, lock as is without solving, the chip, Undo,
 Ctrl+Shift+Z, Re-solve, trust the read Sweep with its chart points, a chip's go and ×, the Blockers tab, grid filters
 with include / exclude / suits and Clear, the three height modes) and `node smoke.mjs hands` (My hands: paste, Review,
 mistakes, replay with →, Leaks, You vs the solve, Trend, Open in Postflop) and `node smoke.mjs report` (a tiny
