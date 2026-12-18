@@ -802,13 +802,13 @@ like HRC or Pio, just that we need compatibility").
   builder's exact count (`TreeCount::meta_bytes`) and filled in depth-first order: a decision's
   body, its actions, its children's slots, then each child's subtree, so a subtree is one
   contiguous stretch here too. **Shared action lists** (2026-12-18): a decision's actions are an
-  `arena::SharedSeq` (immutable, any number of handles), one per distinct menu in the whole tree,
-  placed at the menu's first decision; every later decision with the same menu holds that list
-  (the count adds each distinct menu's list once). A GTO Wizard flop tree's 13 M actions took
-  210 MB; its distinct menus take a few kilobytes. Lists (`Seq`, `SharedSeq`) are 16 bytes like
-  rows (the chunk, a 32-bit byte offset, a 32-bit length; a chunk holds at most 4 GB,
-  `arena::MAX_CHUNK`), so a decision's body is 136 bytes instead of 168 and a chance node's 64
-  instead of 88; K72r's metadata 172.1 MB -> 133.0 MB. A node's board is inline (five cards and a length), and a
+  `arena::SharedSeq` (an `Arc<[Action]>`: immutable, any number of handles, safe code), one per
+  distinct menu in the whole tree, made at the menu's first decision and held by every decision
+  with that menu; they live on the heap, outside the node arena (a few kilobytes per tree), so
+  the count no longer has them. A GTO Wizard flop tree's 13 M actions took 210 MB. Lists (`Seq`)
+  are 16 bytes like rows (the chunk, a 32-bit byte offset, a 32-bit length; a chunk holds at most
+  4 GB, `arena::MAX_CHUNK`), and so is a `SharedSeq`; a decision's body is 136 bytes instead of
+  168 and a chance node's 64 instead of 88; K72r's metadata 172.1 MB -> 133.0 MB. A node's board is inline (five cards and a length), and a
   decision's Pio-compatibility state (combo lock, incentives, the v4 walks' rows) is one pointer,
   `ActionNode::pio`, empty for theta's own solves. Decisions carry an id, `ActionNode::id`, their
   depth-first number (a key for state kept beside the tree). The node types keep their shape

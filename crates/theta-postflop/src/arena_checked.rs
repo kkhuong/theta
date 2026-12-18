@@ -278,7 +278,7 @@ impl NodeArena {
         I: IntoIterator<Item = T>,
         I::IntoIter: ExactSizeIterator,
     {
-        self.seq(items).share()
+        items.into_iter().collect()
     }
 
     pub fn chunks(&self) -> usize {
@@ -511,7 +511,7 @@ impl<'a, T> IntoIterator for &'a mut Seq<T> {
     }
 }
 
-/// An immutable list several nodes may share: an `Arc<[T]>` (16 bytes, the arena's shared list's size).
+/// An immutable list several nodes may share: an `Arc<[T]>`, as `crate::arena_fast::SharedSeq` (16 bytes).
 pub struct SharedSeq<T: Copy>(std::sync::Arc<[T]>);
 
 impl<T: Copy> SharedSeq<T> {
@@ -520,10 +520,6 @@ impl<T: Copy> SharedSeq<T> {
     }
 
     pub fn placement(&self) -> Option<(usize, usize)> {
-        None
-    }
-
-    pub fn chunk_bytes(&self) -> Option<usize> {
         None
     }
 }

@@ -38,8 +38,8 @@ streams, not by this one):
   its 8-bit bodies in the node arena. Low memory and `set_compression` rebuild whole arenas in the same order.
 - **Parallel writes**: every row is a unique handle owned by its decision; the walks split a node's children with
   `par_iter_mut` / `split_at_mut` (safe code), so the arena needs no raw-pointer parallel writes and this item added
-  no such `unsafe`. What changed in `unsafe` is the handles' address computation (block base + 32-bit offset) and the
-  new shared list (below): both through the unsafe gate.
+  no such `unsafe`. What changed in `unsafe` is the handles' address computation (block base + 32-bit offset),
+  through the unsafe gate; the new shared list (below) is safe code (an `Arc<[T]>`).
 
 Not in an arena (unchanged): each river board's showdown table (`Arc<Showdown>`, 28 MB on the full flop), a
 decision's rare settings (`NodeExtra`, heap, `None` on almost every decision), theta-pio's Pio state beside the tree
@@ -56,10 +56,11 @@ and an estimate whose per-node term (150 bytes) had nothing to do with nodes.
    row block holds at most 2^32 entries (`MAX_BLOCK`) and a metadata chunk 4 GB (`MAX_CHUNK`): an arena larger than
    that takes further blocks, each the rest of the exact count (the full flop's 8-bit words: 4.7 G, two blocks); a
    row never crosses a block. `ActionNode` 168 -> 136 bytes, `ChanceNode` 88 -> 64, `Packed` 56 -> 40.
-2. **One action list per distinct menu** (`arena::SharedSeq`: immutable, `clone` is another handle): the builder
-   keeps the lists it built by menu and every decision with that menu holds the same list (placed at its first
-   decision); `Builder::count` adds each distinct list once. The 13.1 M actions of the full flop took 210 MB; its
-   distinct menus take a few kilobytes. `ActionNode::actions` is a `SharedSeq<Action>` (readers unchanged: it derefs
+2. **One action list per distinct menu** (`arena::SharedSeq`: an `Arc<[Action]>`, immutable, `clone` is another
+   handle; safe code, so no new `unsafe`: a first version kept the lists in the node arena behind an unsafe slice,
+   which no A/B could justify over the `Arc`): the builder keeps the lists it made by menu and every decision with
+   that menu holds the same one; they are on the heap, outside the node arena and its count. The 13.1 M actions of
+   the full flop took 210 MB; its distinct menus take a few kilobytes. `ActionNode::actions` is a `SharedSeq<Action>` (readers unchanged: it derefs
    to `&[Action]`; two theta-pio tests that truncated a node's actions now assign a shorter list).
 3. **Scratch pools by size class** (theta-postflop `fast.rs`): one free list per power of two of the length instead
    of one for all sizes, where a decision's row took a chance node's `cards x hands` vector and kept it, so every
@@ -137,7 +138,7 @@ above, three repeats each, under the benchmark lock).
   `gpu_last_iterate_shared_matches_copies_bit_for_bit`) pass.
 - **UPI**: theta-pio's golden test (fixed scripts under all five algorithms, byte for byte) passes unchanged.
 - **Unsafe gate**: `safety/unsafe_sites.toml` updated (the changed handle sites, 23 -> 21: no more boxed-slice
-  `Seq`; a new entry for `SharedSeq`'s three sites); Miri and AddressSanitizer on the arena module pass
+  `Seq`; 161 sites in all, 163 before); Miri and AddressSanitizer on the arena module pass
   (`scripts/unsafe-checks.sh --no-kani crates/theta-postflop/src/arena.rs`); the random-operation differential test
   now also shares, clones and drops `SharedSeq`s and uses arenas of small blocks; new tests
   `an_arena_past_one_block_takes_the_rest_in_further_blocks`, `shared_lists_are_read_through_every_handle`,

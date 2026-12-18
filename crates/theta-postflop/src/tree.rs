@@ -251,7 +251,7 @@ pub struct ActionNode {
     pub player: usize,
     /// The node's actions and its children (one per action), in the tree's node arena
     /// (`crate::arena::NodeArena`, depth-first order). The action list is shared by every decision with the same
-    /// menu (`SharedSeq`, immutable: a built tree holds each distinct menu once, 2026-12-18).
+    /// menu (`SharedSeq`, immutable, a heap block per distinct menu: a built tree holds each menu once, 2026-12-18).
     pub actions: SharedSeq<Action>,
     pub children: Seq<Node>,
     /// `actions.len() * hands[player]`, action-major: rows of the tree's arenas
@@ -804,9 +804,6 @@ pub struct Builder<'a> {
     nodes: Option<NodeArena>,
     /// The action lists built so far, one per distinct menu (`menu_key`), shared by every decision offering it.
     menus: HashMap<Vec<u64>, SharedSeq<Action>>,
-    /// The distinct menus `count` has seen and their lists' bytes (each counted once, outside the per-subtree
-    /// counts that `count` multiplies by the cards that can come).
-    counted_menus: std::cell::RefCell<(std::collections::HashSet<Vec<u64>>, u64)>,
     /// The next decision's `ActionNode::id`.
     next_id: u32,
 }
@@ -832,7 +829,6 @@ impl<'a> Builder<'a> {
             store: None,
             nodes: None,
             menus: HashMap::new(),
-            counted_menus: Default::default(),
             next_id: 0,
         }
     }
@@ -921,21 +917,13 @@ impl<'a> Builder<'a> {
     }
 
     /// Node-metadata bytes of a decision with `actions` actions (`TreeCount::meta_bytes`): its
-    /// body and its children's slots (all 8-byte aligned). Its action list is counted once per distinct menu
-    /// (`menu_bytes`).
+    /// body and its children's slots (all 8-byte aligned). Its action list is shared by every decision with the same
+    /// menu, a heap block per distinct menu outside the node arena (`action_list`; a few kilobytes per tree).
     fn decision_bytes(actions: usize) -> u64 {
         (std::mem::size_of::<ActionNode>() + actions * std::mem::size_of::<Node>()) as u64
     }
 
-    /// Count a menu's action list the first time `count` sees the menu.
-    fn count_menu(&self, actions: &[Action]) {
-        let mut seen = self.counted_menus.borrow_mut();
-        if seen.0.insert(menu_key(actions)) {
-            seen.1 += (actions.len() * std::mem::size_of::<Action>()) as u64;
-        }
-    }
-
-    /// The shared action list of `actions` (built at its first decision, right after that decision's body).
+    /// The shared action list of `actions` (made at its menu's first decision).
     fn action_list(&mut self, actions: &[Action]) -> SharedSeq<Action> {
         let key = menu_key(actions);
         if let Some(list) = self.menus.get(&key) {
@@ -1041,7 +1029,6 @@ impl<'a> Builder<'a> {
     /// Node and storage counts of the tree `build` would make, without building it (each
     /// street's subtree is counted once and multiplied by the cards that can come).
     pub fn count(&self) -> TreeCount {
-        *self.counted_menus.borrow_mut() = Default::default();
         let s = State {
             board: Board::new(&self.cfg.board),
             invested: [0.0; 2],
@@ -1053,10 +1040,7 @@ impl<'a> Builder<'a> {
             acted: [false; 2],
             last_inc: 0.0,
         };
-        let mut c = self.count_action(&s);
-        // The distinct menus' action lists, once each (a built tree shares them: `action_list`).
-        c.meta_bytes += self.counted_menus.borrow().1;
-        c
+        self.count_action(&s)
     }
 
     fn count_action(&self, s: &State) -> TreeCount {
@@ -1067,7 +1051,6 @@ impl<'a> Builder<'a> {
         c.entries += (actions.len() * self.hands[p].len()) as u64;
         c.street_entries[Self::street(&s.board)] += (actions.len() * self.hands[p].len()) as u64;
         c.meta_bytes += Self::decision_bytes(actions.len());
-        self.count_menu(&actions);
         if self.compact {
             if s.board.len() == 5 {
                 c.meta_bytes += std::mem::size_of::<Packed>() as u64;

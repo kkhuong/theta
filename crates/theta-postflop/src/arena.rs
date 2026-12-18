@@ -636,14 +636,15 @@ impl NodeArena {
         s.finish()
     }
 
-    /// The values of `items` in the arena as a list several nodes may share ([`SharedSeq`]).
+    /// The values of `items` as a list several nodes may share ([`SharedSeq`]: a heap block of its own, not in the
+    /// arena; nothing of the arena is used).
     pub fn shared<T, I>(&mut self, items: I) -> SharedSeq<T>
     where
         T: Copy,
         I: IntoIterator<Item = T>,
         I::IntoIter: ExactSizeIterator,
     {
-        self.seq(items).share()
+        items.into_iter().collect()
     }
 
     /// Chunks allocated so far (1 when the count was exact).
@@ -868,12 +869,9 @@ impl<T> Seq<T> {
 }
 
 impl<T: Copy> Seq<T> {
-    /// The list as an immutable list that several nodes may share ([`SharedSeq`]): the same values, where they are.
-    pub fn share(mut self) -> SharedSeq<T> {
-        // `T: Copy` values need no drop: the handle moves from unique to shared, `self` drops as an empty list.
-        let s = SharedSeq { owner: self.owner.take(), off: self.off, len: self.len, _values: PhantomData };
-        self.len = 0;
-        s
+    /// The values as an immutable list that several nodes may share ([`SharedSeq`], a heap block of its own).
+    pub fn share(self) -> SharedSeq<T> {
+        SharedSeq::from(&self[..])
     }
 }
 
@@ -1006,46 +1004,29 @@ impl<'a, T> IntoIterator for &'a mut Seq<T> {
 }
 
 /// An immutable list of `Copy` values that several nodes may hold (2026-12-18: the decisions' action lists, one per
-/// distinct menu instead of one per decision; a GTO Wizard flop tree's 13 M actions took 210 MB, its distinct menus
-/// a few kilobytes; results/arena_storage_2026-12-18). In a [`NodeArena`] chunk (or a chunk of its own: `From<Vec>`,
-/// `collect`); derefs to `[T]`, never to `&mut [T]`; `clone` is another handle to the same values (the chunk's
-/// reference count), so a shared list is never written. 16 bytes, as [`Seq`].
-pub struct SharedSeq<T: Copy> {
-    /// `None`: empty, or values of a zero-sized type (no bytes).
-    owner: Option<Arc<Chunk>>,
-    off: u32,
-    len: u32,
-    _values: PhantomData<T>,
-}
-
-// SAFETY: a shared handle to immutable values (like `Arc<[T]>`): moving or sharing it across threads shares `&T`s,
-// so it needs `T: Send + Sync` both ways; the chunk holds bytes only.
-unsafe impl<T: Copy + Send + Sync> Send for SharedSeq<T> {}
-// SAFETY: as for Send: `&SharedSeq` gives only `&[T]`.
-unsafe impl<T: Copy + Send + Sync> Sync for SharedSeq<T> {}
+/// distinct menu instead of one per decision; a GTO Wizard flop tree's 13 M actions took 210 MB, its distinct menus a
+/// few kilobytes; results/arena_storage_2026-12-18). An `Arc<[T]>`: a heap block per distinct list (a tree has few),
+/// 16 bytes per handle like [`Seq`], `clone` another handle to the same values, derefs to `[T]` and never to
+/// `&mut [T]`. Safe code: no address arithmetic, so it is the same type in the safe variant (`crate::arena_checked`).
+pub struct SharedSeq<T: Copy>(Arc<[T]>);
 
 impl<T: Copy> SharedSeq<T> {
     /// An empty list.
-    pub const fn new() -> SharedSeq<T> {
-        SharedSeq { owner: None, off: 0, len: 0, _values: PhantomData }
+    pub fn new() -> SharedSeq<T> {
+        SharedSeq(Arc::new([]))
     }
 
-    /// Where the list sits: its chunk's address and its byte offset in it, `None` without a chunk (empty).
+    /// Lists are not in a node arena: always `None` (as for a heap `Seq`); two handles to one list have the same
+    /// `as_ptr()`.
     pub fn placement(&self) -> Option<(usize, usize)> {
-        let c = self.owner.as_ref()?;
-        Some((c.ptr.as_ptr() as usize, self.off as usize))
-    }
-
-    /// Allocated bytes of the chunk the list is in (`None` without a chunk), for memory reports.
-    pub fn chunk_bytes(&self) -> Option<usize> {
-        self.owner.as_ref().map(|c| c.layout.size())
+        None
     }
 }
 
 impl<T: Copy> Clone for SharedSeq<T> {
     /// Another handle to the same values.
     fn clone(&self) -> SharedSeq<T> {
-        SharedSeq { owner: self.owner.clone(), off: self.off, len: self.len, _values: PhantomData }
+        SharedSeq(self.0.clone())
     }
 }
 
@@ -1053,15 +1034,7 @@ impl<T: Copy> std::ops::Deref for SharedSeq<T> {
     type Target = [T];
     #[inline]
     fn deref(&self) -> &[T] {
-        let start = match &self.owner {
-            Some(c) => c.ptr.as_ptr().wrapping_add(self.off as usize) as *const T,
-            None => NonNull::dangling().as_ptr(),
-        };
-        // SAFETY: `start` is `len` initialised values (written once by the `Seq` this list was made from, `share`
-        // consumed it; places inside the chunk `owner` keeps alive, aligned for `T`), or dangling with `len` 0 or
-        // zero-sized values; no handle ever writes them (no `DerefMut`), so shared reads from any number of
-        // handles are sound.
-        unsafe { std::slice::from_raw_parts(start, self.len as usize) }
+        &self.0
     }
 }
 
@@ -1073,31 +1046,31 @@ impl<T: Copy> Default for SharedSeq<T> {
 
 impl<T: Copy> From<Vec<T>> for SharedSeq<T> {
     fn from(v: Vec<T>) -> SharedSeq<T> {
-        Seq::from(v).share()
+        SharedSeq(v.into())
     }
 }
 
 impl<T: Copy> From<&[T]> for SharedSeq<T> {
     fn from(v: &[T]) -> SharedSeq<T> {
-        SharedSeq::from(v.to_vec())
+        SharedSeq(v.into())
     }
 }
 
 impl<T: Copy> FromIterator<T> for SharedSeq<T> {
     fn from_iter<I: IntoIterator<Item = T>>(it: I) -> SharedSeq<T> {
-        SharedSeq::from(it.into_iter().collect::<Vec<T>>())
+        SharedSeq(it.into_iter().collect())
     }
 }
 
 impl<T: Copy + std::fmt::Debug> std::fmt::Debug for SharedSeq<T> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        (**self).fmt(f)
+        self.0.fmt(f)
     }
 }
 
 impl<T: Copy + PartialEq> PartialEq for SharedSeq<T> {
     fn eq(&self, o: &SharedSeq<T>) -> bool {
-        **self == **o
+        self.0[..] == o.0[..]
     }
 }
 
@@ -1105,25 +1078,25 @@ impl<T: Copy + Eq> Eq for SharedSeq<T> {}
 
 impl<T: Copy + PartialEq> PartialEq<Vec<T>> for SharedSeq<T> {
     fn eq(&self, o: &Vec<T>) -> bool {
-        **self == o[..]
+        self.0[..] == o[..]
     }
 }
 
 impl<T: Copy + PartialEq> PartialEq<SharedSeq<T>> for Vec<T> {
     fn eq(&self, o: &SharedSeq<T>) -> bool {
-        self[..] == **o
+        self[..] == o.0[..]
     }
 }
 
 impl<T: Copy + PartialEq> PartialEq<[T]> for SharedSeq<T> {
     fn eq(&self, o: &[T]) -> bool {
-        **self == *o
+        self.0[..] == *o
     }
 }
 
 impl<T: Copy + PartialEq, const N: usize> PartialEq<[T; N]> for SharedSeq<T> {
     fn eq(&self, o: &[T; N]) -> bool {
-        **self == o[..]
+        self.0[..] == o[..]
     }
 }
 
@@ -1131,7 +1104,7 @@ impl<'a, T: Copy> IntoIterator for &'a SharedSeq<T> {
     type Item = &'a T;
     type IntoIter = std::slice::Iter<'a, T>;
     fn into_iter(self) -> Self::IntoIter {
-        self.iter()
+        self.0.iter()
     }
 }
 
@@ -1332,17 +1305,19 @@ mod tests {
         assert_eq!(checked, (a.blocks(), a.used()));
     }
 
-    /// Shared lists: one menu's actions held by many decisions, values readable through every handle, the chunk kept
-    /// while any handle lives, equal to the same values in a list of its own.
+    /// Shared lists: one menu's actions held by many decisions, values readable through every handle (one heap
+    /// block, the same address), kept while any handle lives, equal to the same values in a list of their own; the
+    /// node arena gives none of its bytes to them.
     #[test]
     fn shared_lists_are_read_through_every_handle() {
         let mut a = NodeArena::with_capacity(64);
         let s = a.shared([1u64, 2, 3]);
+        assert_eq!(a.used(), 0, "a shared list takes nothing of the node arena");
         let t = s.clone();
         let u: SharedSeq<u64> = vec![1u64, 2, 3].into();
         drop(a);
-        assert_eq!((&s[..], s.placement(), s == t, s == u), (&[1u64, 2, 3][..], t.placement(), true, true));
-        assert!(u.placement().is_some() && u.placement() != s.placement());
+        assert_eq!((&s[..], s.as_ptr(), s == t, s == u), (&[1u64, 2, 3][..], t.as_ptr(), true, true));
+        assert!(u.as_ptr() != s.as_ptr() && s.placement().is_none());
         drop(s);
         assert_eq!(t, vec![1u64, 2, 3]);
         let e: SharedSeq<u64> = SharedSeq::new();
@@ -1483,13 +1458,12 @@ mod tests {
         assert_one_arena(&g, true);
     }
 
-    /// The node metadata of a built tree: one chunk; in depth-first order a decision's body, its
-    /// action list (where the menu first comes: later decisions with the same menu share that list, which then lies
-    /// before them, and every decision with an equal menu holds the same list), its children's slots, then each
-    /// child's subtree (a chance node: body, cards, mirrors, slots); decision ids 0, 1, 2, ... in the same order.
+    /// The node metadata of a built tree: one chunk; in depth-first order a decision's body, its children's slots,
+    /// then each child's subtree (a chance node: body, cards, mirrors, slots); decision ids 0, 1, 2, ... in the same
+    /// order; a decision's action list shared by every decision with an equal menu (one heap block per menu).
     fn assert_meta_one_chunk(g: &crate::solver::Game) {
         use crate::tree::Node;
-        type Menus = std::collections::HashMap<String, (usize, usize)>;
+        type Menus = std::collections::HashMap<String, usize>;
         fn walk(n: &Node, base: &mut Option<usize>, at: &mut usize, id: &mut u32, menus: &mut Menus) {
             let mut next = |p: Option<(usize, usize)>, len: usize| {
                 let Some((b, off)) = p else {
@@ -1505,19 +1479,12 @@ mod tests {
                     next(a.placement(), 1);
                     assert_eq!(a.id, *id, "decision ids are depth-first");
                     *id += 1;
+                    // The action list is shared (a heap block per distinct menu, not in the node arena): every
+                    // decision with an equal menu holds the same one.
                     let key = format!("{:?}", &a.actions[..]);
-                    match menus.get(&key) {
-                        Some(&place) => {
-                            assert_eq!(a.actions.placement(), Some(place), "an equal menu with a list of its own");
-                            assert!(a.placement().is_some_and(|body| place.1 < body.1), "a shared list after a decision holding it");
-                        }
-                        None => {
-                            next(a.actions.placement(), a.actions.len());
-                            if let Some(place) = a.actions.placement() {
-                                menus.insert(key, place);
-                            }
-                        }
-                    }
+                    let at_list = a.actions.as_ptr() as usize;
+                    assert_eq!(*menus.entry(key).or_insert(at_list), at_list, "an equal menu with a list of its own");
+                    assert!(a.actions.placement().is_none());
                     next(a.children.placement(), a.children.len());
                     a.children.iter().for_each(|c| walk(c, base, at, id, menus));
                 }

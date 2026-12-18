@@ -789,14 +789,14 @@
                 "frequency": 0.9935,
                 "flops": 1,
                 "bet_parts": {
-                  "lost": -0.0049,
-                  "pays": -0.0079,
+                  "denial": 0.0301,
                   "bluff": 0.0479,
                   "value": 0.1537,
-                  "bloat": 0.0,
-                  "draw": 0.0,
                   "raised": 0.0,
-                  "denial": 0.0301
+                  "draw": 0.0,
+                  "bloat": 0.0,
+                  "lost": -0.0049,
+                  "pays": -0.0079
                 }
               },
               {
@@ -805,14 +805,14 @@
                 "frequency": 0.9935,
                 "flops": 1,
                 "bet_parts": {
-                  "bluff": 0.0883,
                   "draw": 0.0,
-                  "pays": -0.038,
                   "denial": 0.0202,
-                  "value": 0.1811,
-                  "lost": -0.0041,
+                  "raised": 0.0,
                   "bloat": 0.0,
-                  "raised": 0.0
+                  "lost": -0.0041,
+                  "pays": -0.038,
+                  "bluff": 0.0883,
+                  "value": 0.1811
                 }
               },
               {
@@ -821,14 +821,14 @@
                 "frequency": 0.4075,
                 "flops": 1,
                 "bet_parts": {
-                  "lost": 0.0,
-                  "bluff": 0.4031,
-                  "pays": -0.2047,
-                  "bloat": 0.0,
                   "denial": 0.0,
+                  "lost": 0.0,
+                  "bloat": 0.0,
+                  "value": 0.0,
+                  "bluff": 0.4031,
                   "draw": 0.0,
                   "raised": 0.0,
-                  "value": 0.0
+                  "pays": -0.2047
                 }
               },
               {
@@ -837,14 +837,14 @@
                 "frequency": 0.0944,
                 "flops": 1,
                 "bet_parts": {
+                  "raised": 0.0,
+                  "value": 0.0199,
                   "bloat": 0.0,
-                  "bluff": 0.1746,
+                  "pays": -0.1814,
                   "lost": -0.0001,
                   "draw": 0.0,
-                  "pays": -0.1814,
-                  "value": 0.0199,
                   "denial": 0.0633,
-                  "raised": 0.0
+                  "bluff": 0.1746
                 }
               },
               {
@@ -853,14 +853,14 @@
                 "frequency": 0.6272,
                 "flops": 1,
                 "bet_parts": {
+                  "bloat": 0.0,
+                  "raised": 0.0,
                   "lost": 0.0,
                   "pays": -0.0624,
-                  "raised": 0.0,
-                  "bluff": 0.1388,
-                  "denial": 0.1197,
                   "value": 0.0054,
-                  "draw": 0.0,
-                  "bloat": 0.0
+                  "denial": 0.1197,
+                  "bluff": 0.1388,
+                  "draw": 0.0
                 }
               }
             ]
@@ -3116,8 +3116,8 @@
                 "free": 0,
                 "aggressor": null,
                 "by_kind": {
-                  "facing a bet": 1,
-                  "stab": 1
+                  "stab": 1,
+                  "facing a bet": 1
                 },
                 "evidence": {
                   "flop.stab": {
@@ -3322,15 +3322,15 @@
         "flops": 47,
         "per_flop_seconds": "<masked>",
         "total_seconds": "<masked>",
-        "memory_bytes": 32007780,
+        "memory_bytes": 32007700,
         "fits_in_memory": true,
         "threads": 4,
         "cached": false,
         "estimate": {
-          "memory_bytes": 32007780,
-          "memory_bytes_compressed": 30866020,
+          "memory_bytes": 32007700,
+          "memory_bytes_compressed": 30865940,
           "isomorphic": true,
-          "memory_bytes_full_tree": 32069892,
+          "memory_bytes_full_tree": 32069812,
           "low_memory": false,
           "available_memory": "<masked>",
           "ram_bytes": 19327352832,
@@ -3354,7 +3354,7 @@
           "storage_reason": "auto: 32 MB fits the 4295 MB memory limit",
           "memory_parts": {
             "rows": 3424800,
-            "metadata": 2814224,
+            "metadata": 2814144,
             "tables": 1354752,
             "scratch": 253952,
             "base": 24160052

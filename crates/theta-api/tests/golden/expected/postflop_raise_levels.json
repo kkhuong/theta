@@ -41,10 +41,10 @@
           "converged": true,
           "cancelled": false,
           "estimate": {
-            "memory_bytes": 13965306,
-            "memory_bytes_compressed": 13925290,
+            "memory_bytes": 13965050,
+            "memory_bytes_compressed": 13925034,
             "isomorphic": true,
-            "memory_bytes_full_tree": 13965306,
+            "memory_bytes_full_tree": 13965050,
             "low_memory": false,
             "available_memory": "<masked>",
             "ram_bytes": 19327352832,
@@ -68,7 +68,7 @@
             "storage_reason": "auto: 14 MB fits the 4295 MB memory limit",
             "memory_parts": {
               "rows": 81312,
-              "metadata": 4192,
+              "metadata": 3936,
               "tables": 7584,
               "scratch": 240640,
               "base": 13631578
@@ -3498,10 +3498,10 @@
           "converged": true,
           "cancelled": false,
           "estimate": {
-            "memory_bytes": 13930422,
-            "memory_bytes_compressed": 13906798,
+            "memory_bytes": 13930214,
+            "memory_bytes_compressed": 13906590,
             "isomorphic": true,
-            "memory_bytes_full_tree": 13930422,
+            "memory_bytes_full_tree": 13930214,
             "low_memory": false,
             "available_memory": "<masked>",
             "ram_bytes": 19327352832,
@@ -3525,7 +3525,7 @@
             "storage_reason": "auto: 14 MB fits the 4295 MB memory limit",
             "memory_parts": {
               "rows": 48048,
-              "metadata": 2608,
+              "metadata": 2400,
               "tables": 7584,
               "scratch": 240640,
               "base": 13631542
@@ -5119,10 +5119,10 @@
           "converged": true,
           "cancelled": false,
           "estimate": {
-            "memory_bytes": 13930422,
-            "memory_bytes_compressed": 13906798,
+            "memory_bytes": 13930214,
+            "memory_bytes_compressed": 13906590,
             "isomorphic": true,
-            "memory_bytes_full_tree": 13930422,
+            "memory_bytes_full_tree": 13930214,
             "low_memory": false,
             "available_memory": "<masked>",
             "ram_bytes": 19327352832,
@@ -5146,7 +5146,7 @@
             "storage_reason": "auto: 14 MB fits the 4295 MB memory limit",
             "memory_parts": {
               "rows": 48048,
-              "metadata": 2608,
+              "metadata": 2400,
               "tables": 7584,
               "scratch": 240640,
               "base": 13631542
@@ -6740,10 +6740,10 @@
           "converged": true,
           "cancelled": false,
           "estimate": {
-            "memory_bytes": 13918730,
-            "memory_bytes_compressed": 13900570,
+            "memory_bytes": 13918602,
+            "memory_bytes_compressed": 13900442,
             "isomorphic": true,
-            "memory_bytes_full_tree": 13918730,
+            "memory_bytes_full_tree": 13918602,
             "low_memory": false,
             "available_memory": "<masked>",
             "ram_bytes": 19327352832,
@@ -6767,7 +6767,7 @@
             "storage_reason": "auto: 14 MB fits the 4295 MB memory limit",
             "memory_parts": {
               "rows": 36960,
-              "metadata": 2016,
+              "metadata": 1888,
               "tables": 7584,
               "scratch": 240640,
               "base": 13631530

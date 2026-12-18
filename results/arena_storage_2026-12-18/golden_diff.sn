@@ -1,8 +1,8 @@
 # Key-by-key diff of the re-recorded goldens against git HEAD: every changed JSON leaf with its path, grouped by
 # key name, so a re-record that touched anything but the memory figures shows.
-#   snake golden_diff.sn REPO_THETA_DIR FILE...   (files relative to theta/)
+#   snake golden_diff.sn REPO_THETA_DIR REV FILE...   (files relative to theta/; REV: the commit to compare with)
 import json, subprocess, sys, collections
-root, files = sys.argv[1], sys.argv[2:]
+root, rev, files = sys.argv[1], sys.argv[2], sys.argv[3:]
 by_key = collections.Counter()
 def walk(a, b, path, out):
     if isinstance(a, dict) and isinstance(b, dict):
@@ -19,7 +19,7 @@ def walk(a, b, path, out):
     elif a != b:
         out.append((path, f'{str(a)[:90]!s} -> {str(b)[:90]!s}', path.rsplit('.', 1)[-1].split('[')[0]))
 for f in files:
-    old = json.loads(subprocess.run(['git', '-C', root, 'show', f'HEAD:theta/{f}' if False else f'HEAD:./{f}'], capture_output=True, text=True, check=True).stdout)
+    old = json.loads(subprocess.run(['git', '-C', root, 'show', f'{rev}:./{f}'], capture_output=True, text=True, check=True).stdout)
     new = json.load(open(f'{root}/{f}'))
     out = []
     walk(old, new, '', out)

@@ -41,10 +41,10 @@
           "converged": false,
           "cancelled": false,
           "estimate": {
-            "memory_bytes": 26900656,
-            "memory_bytes_compressed": 26276516,
+            "memory_bytes": 26900400,
+            "memory_bytes_compressed": 26276260,
             "isomorphic": true,
-            "memory_bytes_full_tree": 27447882,
+            "memory_bytes_full_tree": 27447626,
             "low_memory": false,
             "available_memory": "<masked>",
             "ram_bytes": 19327352832,
@@ -68,7 +68,7 @@
             "storage_reason": "auto: 27 MB fits the 4295 MB memory limit",
             "memory_parts": {
               "rows": 1310520,
-              "metadata": 183248,
+              "metadata": 182992,
               "tables": 163584,
               "scratch": 1122304,
               "base": 24121000

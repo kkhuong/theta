@@ -2,8 +2,9 @@
 //!
 //! Memory ([`memory`], by part, 2026-12-18): peak resident bytes = the storage's rows (exact: f32 8 bytes per regret
 //! entry, regret and strategy sum; 4 without sums (`low_memory`) or in 16 bits; compact 4 per flop / turn entry and
-//! 1 per river entry, no sums) + the node metadata (exact: `TreeCount::meta_bytes`, node bodies, child slots, one
-//! action list per distinct menu, chance cards; plus a `Packed` body per 16-bit decision or compact river decision)
+//! 1 per river entry, no sums) + the node metadata (exact: `TreeCount::meta_bytes`, node bodies, child slots, chance
+//! cards; plus a `Packed` body per 16-bit decision or compact river decision; the action lists, one per distinct menu,
+//! are a few kilobytes and not counted)
 //! + the showdown tables (one per river board the tree reaches: strengths, sweep order and sweep items of both
 //! ranges) + `SCRATCH_PER_THREAD_HAND` x threads x hands of the larger range (the walk's rows; an eighth of it on a
 //! river, which deals no cards) + the process (`BYTES_BASE`, `BYTES_CHANCE_BASE` more for a tree that deals cards,
@@ -62,7 +63,7 @@ pub enum Storage {
 pub struct Memory {
     /// The regret (and strategy-sum) rows: the tree's row arenas.
     pub rows: u64,
-    /// Node metadata (`TreeCount::meta_bytes`: bodies, child slots, shared action lists, chance cards) and the
+    /// Node metadata (`TreeCount::meta_bytes`: bodies, child slots, chance cards) and the
     /// 16-bit or 8-bit bodies of packed decisions.
     pub metadata: u64,
     /// Showdown tables, one per river board the tree reaches (strengths, sweep order, sweep items of both ranges).
@@ -271,14 +272,9 @@ mod tests {
     use crate::tree::{Node, StreetSizes};
 
     /// The built tree's counts, its node metadata as laid out in the node arena (so the count's
-    /// `meta_bytes`, which sizes the arena, is checked exact too): each distinct menu's shared action list once.
+    /// `meta_bytes`, which sizes the arena, is checked exact too; the shared action lists are outside it).
     fn walk(n: &Node, c: &mut TreeCount) {
-        let mut menus = std::collections::HashSet::new();
-        walk_menus(n, c, &mut menus);
-    }
-
-    fn walk_menus(n: &Node, c: &mut TreeCount, menus: &mut std::collections::HashSet<String>) {
-        use crate::tree::{Action, ActionNode, ChanceNode, Mirror};
+        use crate::tree::{ActionNode, ChanceNode, Mirror};
         use std::mem::size_of;
         match n {
             Node::Action(a) => {
@@ -286,15 +282,12 @@ mod tests {
                 c.entries += a.regrets.len() as u64;
                 c.street_entries[a.board.len() - 3] += a.regrets.len() as u64;
                 c.meta_bytes += (size_of::<ActionNode>() + a.children.len() * size_of::<Node>()) as u64;
-                if menus.insert(format!("{:?}", &a.actions[..])) {
-                    c.meta_bytes += (a.actions.len() * size_of::<Action>()) as u64;
-                }
-                a.children.iter().for_each(|x| walk_menus(x, c, menus));
+                a.children.iter().for_each(|x| walk(x, c));
             }
             Node::Chance(ch) => {
                 c.chance += 1;
                 c.meta_bytes += (size_of::<ChanceNode>() + ch.cards.len().next_multiple_of(8) + ch.mirrors.len() * size_of::<Mirror>() + ch.children.len() * size_of::<Node>()) as u64;
-                ch.children.iter().for_each(|x| walk_menus(x, c, menus));
+                ch.children.iter().for_each(|x| walk(x, c));
             }
             Node::Fold { .. } => c.fold += 1,
             Node::Showdown { .. } => c.showdown += 1,

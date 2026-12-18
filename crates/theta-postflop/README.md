@@ -227,10 +227,10 @@ child's subtree; so a subtree is one contiguous stretch, as in the row arenas. `
 `arena::NodeBox` (owns its value like a `Box`, derefs to it), `children` / `cards` / `mirrors` are
 `arena::Seq` (owns its values like a `Vec`, derefs to a slice; `From<Vec<T>>`, `collect`, `clone`, `to_vec`,
 `truncate` work, outside an arena in a chunk of its own), a decision's `actions` an `arena::SharedSeq` (2026-12-18:
-immutable, one list per distinct menu of the tree, held by every decision offering that menu; derefs to a slice,
-`From<Vec<Action>>`, `collect`; `clone` is another handle to the same list), a node's `board` is an inline
-`tree::Board` (up to five cards, derefs to `[Card]`). `Row`, `Seq` and `SharedSeq` are 16 bytes each: the block or
-chunk they keep alive, a 32-bit offset and a 32-bit length (so a row block holds at most 2^32 entries,
+an `Arc<[Action]>`, immutable, one list per distinct menu of the tree on the heap, held by every decision offering
+that menu; derefs to a slice, `From<Vec<Action>>`, `collect`; `clone` is another handle to the same list), a node's
+`board` is an inline `tree::Board` (up to five cards, derefs to `[Card]`). `Row` and `Seq` are 16 bytes each (and
+`SharedSeq`, a fat pointer): the block or chunk they keep alive, a 32-bit offset and a 32-bit length (so a row block holds at most 2^32 entries,
 `arena::MAX_BLOCK`, and a metadata chunk 4 GB, `arena::MAX_CHUNK`; a larger arena takes further blocks, each the rest
 of the exact count; `results/arena_storage_2026-12-18`). Readers keep their code; the one difference from `Box` is that two fields of a node cannot
 be borrowed apart through the box (`let a = &mut **a;` first). `ActionNode::id` numbers decisions depth-first (0 at
@@ -241,8 +241,8 @@ decision; read with `strategy_lock()`, `frozen()`, `incentives()`). A compressed
 3; it was a heap block per decision). `ActionNode` 240 -> 168 -> 136 bytes (2026-12-18), `Packed` 56 -> 40. Tests:
 `arena::tests::node_lists_and_boxes_own_their_values`, `shared_lists_are_read_through_every_handle`,
 `an_arena_past_one_block_takes_the_rest_in_further_blocks`, `a_built_tree_is_one_arena_in_depth_first_order` (the
-metadata is one chunk in depth-first order with ids 0, 1, 2, ..., a menu's list at its first decision and shared by
-the later ones), `estimate::tests::*` (the count's `meta_bytes` equals the built tree's; the memory model's rows and
+metadata is one chunk in depth-first order with ids 0, 1, 2, ..., every decision with an equal menu holding the same
+list), `estimate::tests::*` (the count's `meta_bytes` equals the built tree's; the memory model's rows and
 metadata match a built tree in every storage).
 
 **The Pio boundary.** The Pio compatibility layer (theta-pio: UPI commands, `.cfr` read and write, the Pio walks)
@@ -259,7 +259,8 @@ touches the f32 arenas first, so its peak is higher. While compressed, only `ite
 and the `*_fast` readers work; call `set_compression(false)` before reading `strat_sum` / `regrets`, `ev`,
 `hand_evs` or running a Pio walk (`ev`, `hand_evs` and `exploitability` answer on the fast walk while compressed).
 On top come the nodes: `Node` is 40 bytes, `ActionNode` 136 (168 before 2026-12-18), `ChanceNode` 64 (88), an action 16
-(once per distinct menu since 2026-12-18), all in the node arena; K72r's node metadata is 133.0 MB since then.
+(once per distinct menu since 2026-12-18, on the heap), the rest in the node arena; K72r's node metadata is 133.0 MB
+since then.
 The K72r benchmark tree (1.58 M nodes, 550 M entries), measured with `examples/pf_mem.rs` (2026-12-15): 558,024
 decisions, 3,000 chance nodes, 1,020,876 terminals; regrets and strategy sums 4,196 MB in one block each (before
 the row arenas the allocator held 4,612 MB for them: +9.9 %, one block per vector rounded to its size class); node
