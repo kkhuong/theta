@@ -2027,6 +2027,8 @@ fn play_terminal(
 }
 
 fn main() {
+    // x86_64: the x86-64-v3 build next to this one when THETA_X86_LEVEL=auto (off by default; docs/PLATFORMS.md).
+    theta_runtime::x86_level::select_build();
     let cli = Cli::parse();
     if cli.no_tune {
         theta_api::tune::set_auto(false);

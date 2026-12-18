@@ -317,7 +317,9 @@ pub fn v4_river_line_quotient(
     }
     let order = river_published_order(&a.board, &live);
     if order.is_empty() {
-        return Some(f64::from(0.0f32 / 0.0f32));
+        // Pio divides 0 by 0 here: a NaN (`f32::NAN` is what the compiler folded `0.0f32 / 0.0f32` to; clippy's
+        // eq_op denies the division, CI's lint job).
+        return Some(f64::from(f32::NAN));
     }
     let mut sum = 0.0f32;
     let mut bins = [0.0f32; NUM_CARDS as usize];

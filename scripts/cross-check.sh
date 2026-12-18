@@ -3,6 +3,8 @@
 #
 #   scripts/cross-check.sh                                  every target below
 #   scripts/cross-check.sh x86_64-pc-windows-msvc ...       just these
+#   scripts/cross-check.sh --all-targets [targets...]       also the tests, examples and benches (catches a
+#                                                           Unix-only call in a test before Windows CI does)
 #
 # Two dependencies compile C (rquickjs-sys: QuickJS; libmimalloc-sys: mimalloc). `cargo check` never
 # links, so for a foreign target the C compiler is replaced by scripts/stub-cc.sh, which writes empty
@@ -12,6 +14,8 @@
 set -uo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
+WHAT=()
+if [ "${1:-}" = "--all-targets" ]; then WHAT=(--all-targets); shift; fi
 TARGETS=("$@")
 [ ${#TARGETS[@]} -eq 0 ] && TARGETS=(aarch64-apple-darwin x86_64-apple-darwin x86_64-unknown-linux-gnu
     aarch64-unknown-linux-gnu x86_64-unknown-freebsd x86_64-pc-windows-msvc x86_64-pc-windows-gnu)
@@ -36,7 +40,7 @@ for t in "${TARGETS[@]}"; do
   if [[ "$t" == *-freebsd || "$t" == *-openbsd || "$t" == *-netbsd ]] && [ "$(uname)" = Darwin ]; then
     extra+=("BINDGEN_EXTRA_CLANG_ARGS_$low_t=-I$(xcrun --show-sdk-path)/usr/include")
   fi
-  if env ${extra[@]+"${extra[@]}"} cargo check --release --workspace --target "$t" > "$LOGDIR/$t.log" 2>&1; then
+  if env ${extra[@]+"${extra[@]}"} cargo check --release --workspace ${WHAT[@]+"${WHAT[@]}"} --target "$t" > "$LOGDIR/$t.log" 2>&1; then
     echo "ok    $t ($(grep -c '^warning' "$LOGDIR/$t.log") warnings)"
   else
     echo "FAIL  $t (log: $LOGDIR/$t.log)"

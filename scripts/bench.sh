@@ -68,7 +68,25 @@
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 UTIL="$HERE/bench_util.py"
-LOCK=${BENCH_LOCK:-/Users/kkhuong/Code/.bench_lock}
+# The lock is shared by every checkout on Kevin's Mac; elsewhere (an x86_64 machine for scripts/x86-ab.sh) it is
+# the user's own.
+if [ -d /Users/kkhuong/Code ]; then LOCK=${BENCH_LOCK:-/Users/kkhuong/Code/.bench_lock}; else LOCK=${BENCH_LOCK:-$HOME/.theta_bench_lock}; fi
+# Portable to Linux and to Windows' Git Bash (2026-12-18, cross-platform phase 1): Python is `snake` on Kevin's Mac,
+# else python3 / python; the timing is BSD `/usr/bin/time -l` (macOS), GNU `/usr/bin/time -v` (Linux), else bash's
+# `time` (Git Bash: wall and CPU, no memory); the load average from sysctl or /proc/loadavg.
+PY=${BENCH_PYTHON:-$(command -v snake || command -v python3 || command -v python)}
+snake() { "$PY" "$@"; }
+if /usr/bin/time -l true > /dev/null 2>&1; then TIME_KIND=bsd
+elif /usr/bin/time -v true > /dev/null 2>&1; then TIME_KIND=gnu
+else TIME_KIND=bash; fi
+# The 1-, 5- and 15-minute load averages, "a b c".
+loadavg() {
+  if [ -r /proc/loadavg ]; then cut -d' ' -f1-3 /proc/loadavg
+  else sysctl -n vm.loadavg 2>/dev/null | tr -d '{}' | awk '{print $1, $2, $3}'; fi
+}
+load1() { loadavg | awk '{print $1}'; }
+running() { pgrep "$@" > /dev/null 2>&1; }
+sha16() { { shasum -a 256 "$1" 2>/dev/null || sha256sum "$1"; } | cut -c1-16; }
 MAX_LOAD=${BENCH_MAX_LOAD:-3}
 
 CASES="k72r turn river river2k report play_turn play_river save conc_turn4 treebuild \
@@ -187,15 +205,15 @@ wait_quiet() {
   [ -n "${BENCH_NO_WAIT:-}" ] && return 0
   local start=$SECONDS load
   while true; do
-    load=$(sysctl -n vm.loadavg | awk '{print $2}')
-    if ! pgrep -q rustc && ! pgrep -qx cargo && awk "BEGIN {exit !($load < $MAX_LOAD)}"; then break; fi
+    load=$(load1)
+    if ! running rustc && ! running -x cargo && awk "BEGIN {exit !(${load:-0} < $MAX_LOAD)}"; then break; fi
     if [ -n "${BENCH_QUIET_MAX:-}" ] && [ $((SECONDS - start)) -ge "$BENCH_QUIET_MAX" ]; then
       echo "bench.sh: the machine was not quiet within ${BENCH_QUIET_MAX} s (load $load); giving up" >&2
       release_lock; exit 3
     fi
     sleep 15
   done
-  echo "quiet $(date +%T), load $(sysctl -n vm.loadavg)"
+  echo "quiet $(date +%T), load $(loadavg)"
 }
 
 # lock [--quiet] CMD ARGS: run CMD holding the lock, e.g. a build followed by `bench.sh run` (which reuses the lock
@@ -229,8 +247,16 @@ findbin() {
 
 now() { perl -MTime::HiRes=time -e 'printf "%.3f\n", time' 2>/dev/null || snake "$UTIL" now; }
 
-# T CMD...: the command under /usr/bin/time -l, stdout to $o, the timing to $tm (set by launch).
-T() { /usr/bin/time -l "$@" > "$o" 2> "$tm"; }
+# T CMD...: the command under /usr/bin/time -l (GNU: -v; Git Bash: bash's `time`), stdout to $o, the timing to $tm
+# (set by launch).
+T() {
+  case $TIME_KIND in
+    bsd) /usr/bin/time -l "$@" > "$o" 2> "$tm" ;;
+    gnu) /usr/bin/time -v "$@" > "$o" 2> "$tm" ;;
+    *) local TIMEFORMAT='%R real %U user %S sys' s
+       { time "$@" > "$o" 2> "$tm.err"; } 2> "$tm"; s=$?; cat "$tm.err" >> "$tm"; rm -f "$tm.err"; return $s ;;
+  esac
+}
 
 # launch CASE TAG: one process of a (non-concurrent) case; outputs in $W/TAG.{out,time,fp}.
 launch() {
@@ -266,8 +292,8 @@ launch() {
 fingerprint() {
   local c=$1 t=$2
   case $c in
-    k72r|turn|river|river2k) shasum -a 256 "$W/$t.fp" 2>/dev/null | cut -c1-16 ;;
-    treebuild) shasum -a 256 "$W/$t.out" | cut -c1-16 ;;
+    k72r|turn|river|river2k) sha16 "$W/$t.fp" 2>/dev/null ;;
+    treebuild) sha16 "$W/$t.out" ;;
     save|play_turn|play_river) snake "$UTIL" fp-last-json "$W/$t.out" ;;
     report) snake "$UTIL" fp-json "$W/$t.out" --report ;;
     tables_*|fgs_*|mtt*) grep -o 'checksum [^ ]*' "$W/$t.out" | tail -1 | cut -d' ' -f2 ;;
@@ -275,9 +301,11 @@ fingerprint() {
   esac
 }
 
-# stats TAG -> "wall cpu rss footprint"
+# stats TAG -> "wall cpu rss footprint" (bytes; GNU time reports kB and no footprint, bash's time no memory)
 stats() {
   awk '/ real /{w=$1; u=$3+$5} /maximum resident set size/{m=$1} /peak memory footprint/{p=$1}
+       /Elapsed \(wall clock\) time/{n=split($NF, a, ":"); w=0; for (i = 1; i <= n; i++) w = w * 60 + a[i]}
+       /User time \(seconds\)/{u+=$NF} /System time \(seconds\)/{u+=$NF} /Maximum resident set size \(kbytes\)/{m=$NF*1024}
        END{printf "%s\t%.2f\t%d\t%d", w, u, m, p}' "$W/$1.time"
 }
 
@@ -364,7 +392,7 @@ prepare_side() {
   [ -f "$out/runs.tsv" ] || printf 'case\trep\tproc\twall_s\tcpu_s\trss_bytes\tfootprint_bytes\trss_max_bytes\tfingerprint\n' > "$out/runs.tsv"
   {
     echo "date: $(date '+%Y-%m-%d %H:%M:%S %Z')"
-    echo "host: $(sysctl -n machdep.cpu.brand_string 2>/dev/null || uname -m), $(sysctl -n hw.ncpu 2>/dev/null) cpus, $(( $(sysctl -n hw.memsize 2>/dev/null || echo 0) >> 30 )) GB"
+    echo "host: $(sysctl -n machdep.cpu.brand_string 2>/dev/null || sed -n 's/^model name[^:]*: //p' /proc/cpuinfo 2>/dev/null | head -1 || uname -m), $(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null) cpus, $(( $(sysctl -n hw.memsize 2>/dev/null || awk '/^MemTotal/{print $2 * 1024}' /proc/meminfo 2>/dev/null || echo 0) >> 30 )) GB"
     echo "os: $(sw_vers -productVersion 2>/dev/null || uname -sr)"
     echo "git: $(git -C "$HERE" rev-parse --short HEAD 2>/dev/null)$(git -C "$HERE" diff --quiet -- "$HERE/../crates" 2>/dev/null || echo ' (crates modified)')"
     echo "bin: $bin"
@@ -425,7 +453,7 @@ cmd_run() {
   clean_env
   prepare_side "$bin" "$out"
   use_side "$bin" "$out"
-  echo "load at start: $(sysctl -n vm.loadavg)" >> "$OUT/meta.txt"
+  echo "load at start: $(loadavg)" >> "$OUT/meta.txt"
   # One filled table cache for every preflop case but tables_cold (not timed).
   "$FGS" tables > /dev/null || echo "bench.sh: warming the table cache failed" >&2
   local c r
@@ -435,7 +463,7 @@ cmd_run() {
     done
   done
   rm -rf "$W/warm"
-  echo "load at end: $(sysctl -n vm.loadavg)" >> "$OUT/meta.txt"
+  echo "load at end: $(loadavg)" >> "$OUT/meta.txt"
   release_lock
   snake "$UTIL" summarize "$OUT"
 }
@@ -453,7 +481,7 @@ cmd_ab() {
   prepare_side "$new" "$out/new"
   local side
   for side in base new; do
-    echo "load at start: $(sysctl -n vm.loadavg)" >> "$out/$side/meta.txt"
+    echo "load at start: $(loadavg)" >> "$out/$side/meta.txt"
     if [ $side = base ]; then use_side "$base" "$out/base"; else use_side "$new" "$out/new"; fi
     "$FGS" tables > /dev/null || echo "bench.sh: warming the table cache failed ($side)" >&2
   done
@@ -471,7 +499,7 @@ cmd_ab() {
   done
   for side in base new; do
     rm -rf "$out/$side/raw/warm"
-    echo "load at end: $(sysctl -n vm.loadavg)" >> "$out/$side/meta.txt"
+    echo "load at end: $(loadavg)" >> "$out/$side/meta.txt"
   done
   release_lock
   snake "$UTIL" summarize "$out/base" > /dev/null

@@ -5,10 +5,11 @@
 //! `{"version", "release", "pid", "cores", "memory": {"process", "total", "available"}, "live": {"count",
 //! "bytes", "max_sessions", "idle_seconds"}}`; `release` is the program's version (`version.txt`
 //! when it was built; README.md, "Updates"), the
-//! memory figures are bytes, or null where this system does not tell them. Linux is
-//! read from `/proc`, macOS is asked through `ps`, `sysctl` and `vm_stat`, FreeBSD through
-//! `ps` and `sysctl`, and Windows through `GlobalMemoryStatusEx` and `K32GetProcessMemoryInfo`
-//! (`theta_runtime::os`).
+//! memory figures are bytes, or null where this system does not tell them. The machine's total and available
+//! memory are `theta_runtime::sysinfo`'s, the figures the solvers budget with (Linux: capped by the container's
+//! cgroup limit; since 2026-12-18, before which this file had its own copy without that cap, through `sysctl` and
+//! `vm_stat` subprocesses on macOS). The process's resident memory: Linux `/proc/self/status`, macOS and FreeBSD
+//! `ps`, Windows `K32GetProcessMemoryInfo` (`theta_runtime::os`).
 
 use serde_json::{json, Value};
 use std::process::Command;
@@ -97,40 +98,10 @@ pub fn process_memory() -> Option<u64> {
     other
 }
 
-/// Memory of the machine and what of it is free for a process to take, in bytes.
+/// Memory of the machine and what of it is free for a process to take, in bytes
+/// (`theta_runtime::sysinfo::total_memory` / `available_memory`).
 pub fn machine_memory() -> (Option<u64>, Option<u64>) {
-    if let Ok(info) = std::fs::read_to_string("/proc/meminfo") {
-        return (proc_kilobytes(&info, "MemTotal:"), proc_kilobytes(&info, "MemAvailable:"));
-    }
-    if cfg!(unix) {
-        let number = |name: &str| output_of("sysctl", &["-n", name]).and_then(|t| t.trim().parse::<u64>().ok());
-        // hw.memsize and vm_stat: macOS; hw.physmem and the vm.stats pages: FreeBSD.
-        let total = number("hw.memsize").or_else(|| number("hw.physmem"));
-        let available = output_of("vm_stat", &[]).and_then(|text| vm_stat_available(&text)).or_else(|| {
-            let pages = number("vm.stats.vm.v_free_count")? + number("vm.stats.vm.v_inactive_count").unwrap_or(0);
-            Some(pages * number("hw.pagesize")?)
-        });
-        return (total, available);
-    }
-    #[cfg(windows)]
-    let other = theta_runtime::os::memory_status().map_or((None, None), |(total, available)| (Some(total), Some(available)));
-    #[cfg(not(windows))]
-    let other = (None, None);
-    other
-}
-
-/// From the output of macOS's `vm_stat`: the pages that are free or given up on demand
-/// (inactive, speculative, purgeable), times the page size of its first line.
-fn vm_stat_available(text: &str) -> Option<u64> {
-    let page = text.lines().next()?.split("page size of ").nth(1)?.split_whitespace().next()?.parse::<u64>().ok()?;
-    let pages = |name: &str| {
-        text.lines()
-            .find_map(|line| line.strip_prefix(name))
-            .and_then(|rest| rest.trim().trim_end_matches('.').parse::<u64>().ok())
-            .unwrap_or(0)
-    };
-    let free = pages("Pages free:") + pages("Pages inactive:") + pages("Pages speculative:") + pages("Pages purgeable:");
-    (free > 0).then_some(free * page)
+    (theta_runtime::sysinfo::total_memory(), theta_runtime::sysinfo::available_memory())
 }
 
 #[cfg(test)]
@@ -138,14 +109,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn reads_proc_and_vm_stat() {
+    fn reads_proc() {
         assert_eq!(proc_kilobytes("VmPeak:\t  100 kB\nVmRSS:\t    2048 kB\n", "VmRSS:"), Some(2048 * 1024));
         assert_eq!(proc_kilobytes("VmPeak: 100 kB\n", "VmRSS:"), None);
-        let vm = "Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free:                               10.\n\
-                  Pages active:                            500.\nPages inactive:                           20.\n\
-                  Pages speculative:                         5.\nPages purgeable:                           1.\n";
-        assert_eq!(vm_stat_available(vm), Some(36 * 16384));
-        assert_eq!(vm_stat_available("nonsense"), None);
     }
 
     #[test]
@@ -155,6 +121,7 @@ mod tests {
         if cfg!(any(target_os = "linux", target_os = "macos", windows)) {
             assert!(status["memory"]["process"].as_u64().unwrap() > 100_000, "{status}");
             assert!(status["memory"]["total"].as_u64().unwrap() > status["memory"]["process"].as_u64().unwrap());
+            assert_eq!(status["memory"]["total"].as_u64(), theta_runtime::sysinfo::total_memory());
         }
     }
 }

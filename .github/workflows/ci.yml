@@ -1,5 +1,8 @@
 # theta CI: build and test on Linux (x86_64, aarch64), macOS (arm64, x86_64) and Windows (MSVC),
 # check Windows GNU, and build + test FreeBSD in a VM on demand. docs/PLATFORMS.md explains each target.
+# Runs in the public repository github.com/kkhuong/theta (since 2026-12-18; its root is the monorepo's theta/,
+# pushed by `git subtree` through the `mirror-theta` remote), so every push to its main runs it. Results:
+# `gh run list -R kkhuong/theta`, `gh run view <id> -R kkhuong/theta --log-failed`.
 name: ci
 
 on:
@@ -73,6 +76,64 @@ jobs:
           target/release/theta --help > /dev/null
           echo 'show_cpu_info' | target/release/theta-upi > upi.txt
           grep -q 'number of CPUs' upi.txt && cat upi.txt
+          rm upi.txt
+      - name: The tests wrote nothing into the checkout
+        # Tests write under the system's temporary folder only (theta_runtime::tempdir); a file left in the source
+        # tree is a bug (2026-12-18: stray `r:0` files broke Windows checkouts, output.txt changed on every run).
+        shell: bash
+        run: |
+          left=$(git status --porcelain --untracked-files=all)
+          if [ -n "$left" ]; then echo "$left"; exit 1; fi
+
+  # x86_64 AVX2 / FMA (cross-platform phase 1, docs/PLATFORMS.md "x86_64: AVX2 and FMA"): the x86-64-v3 build
+  # beside the portable one must give the same bits (scripts/build-x86-v3.sh runs scripts/same-bits.sh), the test
+  # suite must pass on it, and THETA_X86_LEVEL=auto must start it. Hosted x86_64 runners (AMD EPYC, Intel Xeon) have
+  # AVX2. Correctness only: timings on shared runners decide nothing (scripts/x86-ab.sh on a quiet machine does).
+  x86-v3:
+    name: x86-64-v3 ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    steps:
+      - name: Keep LF line endings (Windows)
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: x86-v3-${{ matrix.os }}
+          workspaces: |
+            . -> target
+            . -> target-x86-64-v3
+      - name: The processor
+        shell: bash
+        run: |
+          grep -m1 'model name' /proc/cpuinfo 2>/dev/null || wmic cpu get name 2>/dev/null || true
+          grep -m1 '^flags' /proc/cpuinfo 2>/dev/null | grep -ow -E 'avx2|fma|bmi2|movbe|f16c' | tr '\n' ' ' || true
+      - name: Baseline and x86-64-v3 builds give the same answers (scripts/build-x86-v3.sh, scripts/same-bits.sh)
+        shell: bash
+        run: bash scripts/build-x86-v3.sh --fast
+      - name: THETA_X86_LEVEL=auto starts the v3 build (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          command -v strace > /dev/null || { sudo apt-get update && sudo apt-get install -y strace; }
+          T=target/x86_64-unknown-linux-gnu/release
+          THETA_X86_LEVEL=auto strace -f -qq -e trace=execve "$T/theta" --help 2>&1 > /dev/null | tee exec.txt
+          grep -q 'x86-64-v3/theta' exec.txt
+          # Off by default: without the variable the baseline runs itself.
+          ! strace -f -qq -e trace=execve "$T/theta" --help 2>&1 > /dev/null | grep -q 'x86-64-v3/theta'
+          rm exec.txt
+      - name: Test suite on the x86-64-v3 build
+        shell: bash
+        run: |
+          host=$(rustc -vV | sed -n 's/^host: //p')
+          export "CARGO_TARGET_$(echo "$host" | tr 'a-z-' 'A-Z_')_RUSTFLAGS=-C target-cpu=x86-64-v3"
+          CARGO_TARGET_DIR=target-x86-64-v3 cargo test --profile fast-test --locked --workspace --exclude theta-check \
+            --target "$host" --no-fail-fast
 
   # Crates kept out of the workspace: the desktop window (Tauri) and the tracker import (PostgreSQL).
   satellites:
