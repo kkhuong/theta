@@ -3894,6 +3894,7 @@ dependencies = [
  "theta-history",
  "theta-hrc",
  "theta-library",
+ "theta-payout",
  "theta-pio",
  "theta-play",
  "theta-postflop",
