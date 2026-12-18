@@ -48,9 +48,23 @@ use crate::payoff::TerminalTable;
 use crate::cards::Card;
 use crate::tree::{Mirror, Node, Showdown};
 
+/// Size classes of the scratch pools: class `c` holds vectors of `2^(c-1) + 1 ..= 2^c` entries (class 0: 0 or 1).
+const CLASSES: usize = usize::BITS as usize + 1;
+
+/// The pool class of a scratch request of `len` entries: the smallest `c` with `2^c >= len`. A vector keeps the
+/// largest length asked of it, which stays in its class, so it goes back to the class it came from.
+#[inline]
+fn class(len: usize) -> usize {
+    if len <= 1 { 0 } else { (usize::BITS - (len - 1).leading_zeros()) as usize }
+}
+
 thread_local! {
-    /// Per-thread free list of scratch vectors, so the walk does not call the allocator per node.
-    static POOL: RefCell<Vec<Vec<f32>>> = const { RefCell::new(Vec::new()) };
+    /// Per-thread free lists of scratch vectors, one per size class (`class`), so the walk does not call the
+    /// allocator per node. One list for all sizes (before 2026-12-18) let a decision's row take a chance node's
+    /// `cards x hands` vector and keep it, so every pooled vector grew to the largest size (about 11 MB per thread
+    /// on a GTO Wizard turn, the most of a turn solve's memory; results/arena_storage_2026-12-18); by class, a
+    /// vector holds at most twice what it was asked for.
+    static POOL: RefCell<[Vec<Vec<f32>>; CLASSES]> = const { RefCell::new([const { Vec::new() }; CLASSES]) };
 }
 
 /// Scratch `[f32]` from `POOL`. Its contents are stale: every user overwrites all of it.
@@ -58,10 +72,14 @@ struct Buf(Vec<f32>, usize);
 
 impl Buf {
     fn new(len: usize) -> Buf {
-        let mut v = POOL.with(|p| p.borrow_mut().pop()).unwrap_or_default();
+        let mut v = POOL.with(|p| p.borrow_mut()[class(len)].pop()).unwrap_or_default();
         if v.len() < len {
+            // Exactly `len` (no doubling of the capacity: the vector stays in its class's bytes).
+            v.reserve_exact(len - v.len());
             v.resize(len, 0.0);
         }
+        // The vector came from `len`'s class (or is new and now `len` long): it goes back there.
+        debug_assert_eq!(class(v.len()), class(len));
         Buf(v, len)
     }
     fn copy_of(src: &[f32]) -> Buf {
@@ -87,13 +105,13 @@ impl DerefMut for Buf {
 impl Drop for Buf {
     fn drop(&mut self) {
         let v = std::mem::take(&mut self.0);
-        POOL.with(|p| p.borrow_mut().push(v));
+        POOL.with(|p| p.borrow_mut()[class(v.len())].push(v));
     }
 }
 
 thread_local! {
-    /// `POOL` for f64 scratch (the showdown sweep's per-hand sums).
-    static POOL64: RefCell<Vec<Vec<f64>>> = const { RefCell::new(Vec::new()) };
+    /// `POOL` for f64 scratch (the showdown sweep's per-hand sums), by size class as `POOL`.
+    static POOL64: RefCell<[Vec<Vec<f64>>; CLASSES]> = const { RefCell::new([const { Vec::new() }; CLASSES]) };
 }
 
 /// Scratch `[f64]` from `POOL64`; stale contents, as `Buf`.
@@ -105,8 +123,9 @@ impl Buf64 {
         #[cfg(kani)]
         return Buf64(vec![0.0; len], len);
         #[cfg_attr(kani, allow(unreachable_code))]
-        let mut v = POOL64.with(|p| p.borrow_mut().pop()).unwrap_or_default();
+        let mut v = POOL64.with(|p| p.borrow_mut()[class(len)].pop()).unwrap_or_default();
         if v.len() < len {
+            v.reserve_exact(len - v.len());
             v.resize(len, 0.0);
         }
         Buf64(v, len)
@@ -130,7 +149,7 @@ impl Drop for Buf64 {
     fn drop(&mut self) {
         let v = std::mem::take(&mut self.0);
         #[cfg(not(kani))]
-        POOL64.with(|p| p.borrow_mut().push(v));
+        POOL64.with(|p| p.borrow_mut()[class(v.len())].push(v));
         #[cfg(kani)]
         drop(v);
     }

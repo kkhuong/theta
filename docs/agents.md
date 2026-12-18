@@ -402,6 +402,12 @@ not depend on the machine.
     its own and exits 0 only when its branch went in. Fix a failed or conflicting branch in its slot and queue it
     again. By hand: `scripts/integrate.sh --train B1 B2 ... --push` (or one `BRANCH --push`); any run with `--push`
     also takes the queue. `--gates-only [--push]` gates main as it is (after a fix on top of main).
+  - **Public mirror** (Kevin 2026-12-18): theta is public at github.com/kkhuong/theta, whose CI
+    (`.github/workflows/ci.yml`) runs on every push there. After each push of main, integrate.sh splits `theta/`
+    (`git subtree split`), runs `scripts/secret-scan.sh` on the commits the mirror does not have yet, and pushes the
+    split to the remote `mirror-theta`; it skips at once when `theta/` is unchanged. A mirror failure does not undo
+    the merge (the summary says `FAIL  mirror`); the next push retries. Don't push to `mirror-theta` by hand; read
+    the CI runs with `gh run list -R kkhuong/theta`.
   - **Tiers** (Kevin 2026-12-17): the diff to be pushed (origin/main..result) picks the gates, and the run prints the
     tier and the file that decided it (`--tier full|web|docs` overrides):
     - **docs**: only `*.md` / `*.tex` / `*.pdf` / `*.bib`, `docs/` (but `docs/operations.md`, which a test reads),

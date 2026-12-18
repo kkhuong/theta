@@ -35,6 +35,11 @@
 #      projects' files) and gated again, halving until the first failing branch is found; that branch stays unmerged
 #      (outcome "gate failed: GATE"), the branches after it are merged again on the passing prefix and gated again;
 #   4. with --push: git push origin main of the passing result. The summary lists every branch's outcome.
+#   5. after a push (here and in `--gates-only --push`): the public mirror (Kevin 2026-12-18; github.com/kkhuong/theta,
+#      remote mirror-theta, free CI on every change): `git subtree split --prefix=theta`, scripts/secret-scan.sh on
+#      the commits the mirror does not have yet, then git push mirror-theta SPLIT:main. Skipped at once when the
+#      mirror's tree already equals theta/'s. A mirror failure leaves the merge as it is ("FAIL  mirror" in the
+#      summary, exit code unchanged); the next push retries, since the split always holds all of theta's history.
 # Fix a failed branch in its slot and queue it again. If two rounds blame their first branch for the same gate, the
 # run gates main alone; when main itself fails it stops (fix main, then `--gates-only --push`).
 #
@@ -77,7 +82,7 @@ PENDING=$CODE/.integrate_pending
 SMOKE_DIR=results/gui_merge_2026-12-16/smoke
 # Scripts that no gate, test or build runs: a change to them alone is docs-tier. Any other script is full-tier.
 NO_GATE_SCRIPTS="bench.sh bench_util.py ship.sh soak.sh linux-test.sh build-native.sh build-native.ps1 cross-check.sh
-eval-exhaustive.sh referee_par.sh referee_ranges.js referee_report.js compare_gtow.js gtow_fixtures.js"
+eval-exhaustive.sh referee_par.sh referee_ranges.js referee_report.js compare_gtow.js gtow_fixtures.js secret-scan.sh"
 
 push=0; check=1; mode=train; branches=(); run_cmd=(); force_tier=
 usage() { sed -n '2,/^set /p' "$0" | grep '^#' | sed 's/^# \{0,1\}//'; exit 2; }
@@ -198,6 +203,30 @@ step_t0=0
 step() { step_t0=$SECONDS; echo "== $1" | tee -a "$LOG"; }
 took() { echo "$((SECONDS - step_t0)) s"; }
 wait_bench() { "$THETA/scripts/bench.sh" wait; }
+
+# The public mirror (header, step 5). Runs after a successful push of main; never fails the run.
+MIRROR=mirror-theta
+mirror_push() {
+  git -C "$CODE" remote get-url "$MIRROR" >/dev/null 2>&1 || { note "SKIP  mirror (no remote $MIRROR)"; return 0; }
+  local have want split range
+  git -C "$CODE" fetch -q "$MIRROR" main >>"$LOG" 2>&1 || true
+  have=$(git -C "$CODE" rev-parse -q --verify "refs/remotes/$MIRROR/main^{tree}" 2>/dev/null || true)
+  want=$(git -C "$CODE" rev-parse HEAD:theta)
+  [ "$have" != "$want" ] || { note "PASS  mirror up to date"; return 0; }
+  step "mirror"
+  split=$(git -C "$CODE" subtree split -q --prefix=theta HEAD 2>>"$LOG") || { note "FAIL  mirror: subtree split ($(took))"; return 0; }
+  range=$split
+  git -C "$CODE" rev-parse -q --verify "refs/remotes/$MIRROR/main" >/dev/null && range="refs/remotes/$MIRROR/main..$split"
+  if ! "$THETA/scripts/secret-scan.sh" "$range" >>"$LOG" 2>&1; then
+    note "FAIL  mirror: scripts/secret-scan.sh found possible credentials ($range; kinds and files in $LOG); not published"
+    return 0
+  fi
+  if git -C "$CODE" push -q "$MIRROR" "$split:refs/heads/main" >>"$LOG" 2>&1; then
+    note "PASS  mirror kkhuong/theta = $(git -C "$CODE" rev-parse --short "$split") ($(took))"
+  else
+    note "FAIL  mirror: push to $MIRROR ($(took); log: $LOG)"
+  fi
+}
 
 # ------------------------------------------------------------------ tiers
 # classify BASE HEAD: sets TIER (docs < web < full) and TIER_WHY (the file that decided it).
@@ -374,6 +403,7 @@ if [ $mode = gates ]; then
   [ ! -f "$PENDING" ] || { rm -f "$PENDING"; note "PASS  the pending unverified merge is verified now ($PENDING removed)"; }
   if [ $push = 1 ]; then
     step "push"; git push origin main >>"$LOG" 2>&1 || { note "FAIL  push"; exit 1; }; note "PASS  pushed $(git rev-parse --short HEAD)"
+    mirror_push
   fi
   printf '%s\n' ${summary[@]+"${summary[@]}"}; echo "log: $LOG"; exit 0
 fi
@@ -470,7 +500,7 @@ result=$(git rev-parse --short HEAD)
 pushed=
 if [ "$(git rev-parse HEAD)" != "$start" ] && [ $push = 1 ]; then
   step "push"
-  if git push origin main >>"$LOG" 2>&1; then pushed=1; note "PASS  pushed $result"; else note "FAIL  push (the merges stay on local main)"; fi
+  if git push origin main >>"$LOG" 2>&1; then pushed=1; note "PASS  pushed $result"; mirror_push; else note "FAIL  push (the merges stay on local main)"; fi
 fi
 for b in ${merged_ok[@]+"${merged_ok[@]}"}; do
   if [ -n "$pushed" ]; then record "$b" "merged, pushed" "$result"

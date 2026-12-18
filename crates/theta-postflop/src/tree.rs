@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use crate::arena::{Arena, NodeArena, NodeBox, Row, Seq};
+use crate::arena::{Arena, NodeArena, NodeBox, Row, Seq, SharedSeq};
 use crate::cards::{board_str, card_str, mask_of, Card};
 use crate::eval::eval;
 
@@ -157,6 +157,20 @@ impl Action {
     }
 }
 
+/// A menu's identity for sharing its action list (`Builder::action_list`): per action its total's bits for a bet or
+/// raise, else a code no bet total has (a NaN pattern).
+fn menu_key(actions: &[Action]) -> Vec<u64> {
+    actions
+        .iter()
+        .map(|a| match a {
+            Action::Fold => u64::MAX,
+            Action::Check => u64::MAX - 1,
+            Action::Call => u64::MAX - 2,
+            Action::Bet(x) => x.to_bits(),
+        })
+        .collect()
+}
+
 pub fn fmt_chips(x: f64) -> String {
     if (x - x.round()).abs() < 1e-9 {
         format!("{}", x.round() as i64)
@@ -236,8 +250,9 @@ pub struct ShowItem {
 pub struct ActionNode {
     pub player: usize,
     /// The node's actions and its children (one per action), in the tree's node arena
-    /// (`crate::arena::NodeArena`, depth-first order).
-    pub actions: Seq<Action>,
+    /// (`crate::arena::NodeArena`, depth-first order). The action list is shared by every decision with the same
+    /// menu (`SharedSeq`, immutable, a heap block per distinct menu: a built tree holds each menu once, 2026-12-18).
+    pub actions: SharedSeq<Action>,
     pub children: Seq<Node>,
     /// `actions.len() * hands[player]`, action-major: rows of the tree's arenas
     /// (`crate::arena`, depth-first order).
@@ -371,7 +386,7 @@ impl ActionNode {
     #[allow(clippy::too_many_arguments)]
     pub fn new(
         player: usize,
-        actions: Seq<Action>,
+        actions: SharedSeq<Action>,
         children: Seq<Node>,
         regrets: Row<f32>,
         strat_sum: Row<f32>,
@@ -787,6 +802,8 @@ pub struct Builder<'a> {
     store: Option<Store>,
     /// The tree's node metadata while `build` runs (`crate::arena::NodeArena`).
     nodes: Option<NodeArena>,
+    /// The action lists built so far, one per distinct menu (`menu_key`), shared by every decision offering it.
+    menus: HashMap<Vec<u64>, SharedSeq<Action>>,
     /// The next decision's `ActionNode::id`.
     next_id: u32,
 }
@@ -811,6 +828,7 @@ impl<'a> Builder<'a> {
             iso: None,
             store: None,
             nodes: None,
+            menus: HashMap::new(),
             next_id: 0,
         }
     }
@@ -884,10 +902,12 @@ impl<'a> Builder<'a> {
         });
         self.nodes = Some(NodeArena::with_capacity(count.meta_bytes as usize));
         self.next_id = 0;
+        self.menus.clear();
         let root = self.build_root();
         debug_assert_eq!(self.nodes.as_ref().map(|n| n.used() as u64), Some(count.meta_bytes), "meta_bytes is exact");
         self.store = None;
         self.nodes = None;
+        self.menus.clear();
         root
     }
 
@@ -897,9 +917,21 @@ impl<'a> Builder<'a> {
     }
 
     /// Node-metadata bytes of a decision with `actions` actions (`TreeCount::meta_bytes`): its
-    /// body, its actions and its children's slots, in that order (all 8-byte aligned).
+    /// body and its children's slots (all 8-byte aligned). Its action list is shared by every decision with the same
+    /// menu, a heap block per distinct menu outside the node arena (`action_list`; a few kilobytes per tree).
     fn decision_bytes(actions: usize) -> u64 {
-        (std::mem::size_of::<ActionNode>() + actions * (std::mem::size_of::<Action>() + std::mem::size_of::<Node>())) as u64
+        (std::mem::size_of::<ActionNode>() + actions * std::mem::size_of::<Node>()) as u64
+    }
+
+    /// The shared action list of `actions` (made at its menu's first decision).
+    fn action_list(&mut self, actions: &[Action]) -> SharedSeq<Action> {
+        let key = menu_key(actions);
+        if let Some(list) = self.menus.get(&key) {
+            return list.clone();
+        }
+        let list = self.nodes().shared(actions.iter().copied());
+        self.menus.insert(key, list.clone());
+        list
     }
 
     /// The same for a chance node: body, cards (padded to 8 bytes), mirrors, children's slots.
@@ -972,7 +1004,7 @@ impl<'a> Builder<'a> {
         self.next_id += 1;
         let body = self.nodes().reserve::<ActionNode>();
         let packed = packed.map(|p| self.nodes().boxed(p));
-        let acts = self.nodes().seq(actions.iter().copied());
+        let acts = self.action_list(&actions);
         let mut children = self.nodes().reserve_seq::<Node>(actions.len());
         for &a in &actions {
             let c = self.after(&s, a);

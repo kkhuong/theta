@@ -1,16 +1,22 @@
 //! Memory and time of a solve before it runs (`estimate`).
 //!
-//! Memory is exact for the strategy storage and the node metadata (the tree is counted, not
-//! built) plus a per-node overhead measured on the M3 Pro: peak resident bytes = 8 per regret
-//! entry (f32 regret + f32 strategy sum, in the tree's arenas: no allocator rounding) + the node
-//! metadata (`TreeCount::meta_bytes`: node bodies, child slots, action lists, in the node arena)
-//! + 150 per node (the solver's scratch, showdown tables, hand tables), or 4 per entry + the
-//! metadata + 190 per node with 16-bit storage (`Game::new_compressed`), + 8 MB for the process.
-//! Checked against peak RSS (results/memory2_2026-12-15, `examples/bench_iso`, 20 iterations):
-//! K72r flop with bets 75 %/all-in (373 k nodes, 40.4 MiB of metadata) 1015 MiB estimated vs
-//! 1014 MiB measured (573 vs 572 MiB compressed). Before the node arena (W33) the terms were 320 and
-//! 370 per node with the metadata in them, and before the row arenas (2026-12-14) 730 and 510: the
-//! per-vector allocator rounding was in them.
+//! Memory ([`memory`], by part, 2026-12-18): peak resident bytes = the storage's rows (exact: f32 8 bytes per regret
+//! entry, regret and strategy sum; 4 without sums (`low_memory`) or in 16 bits; compact 4 per flop / turn entry and
+//! 1 per river entry, no sums) + the node metadata (exact: `TreeCount::meta_bytes`, node bodies, child slots, chance
+//! cards; plus a `Packed` body per 16-bit decision or compact river decision; the action lists, one per distinct menu,
+//! are a few kilobytes and not counted)
+//! + the showdown tables (one per river board the tree reaches: strengths, sweep order and sweep items of both
+//! ranges) + `SCRATCH_PER_THREAD_HAND` x threads x hands of the larger range (the walk's rows; an eighth of it on a
+//! river, which deals no cards) + the process (`BYTES_BASE`, `BYTES_CHANCE_BASE` more for a tree that deals cards,
+//! `BYTES_PER_NODE` per node). The last three are measured: `theta` (postflop_solve) on GTO Wizard's 40bb BTN vs BB
+//! river, turn and flops in every storage, 1 to 11 threads (results/arena_storage_2026-12-18): within 2 % of the
+//! peak RSS on every turn and flop (compact flop of 2.07 M nodes: 1.700 GB estimated, 1.706 GB measured), a river
+//! 15 MB against 12-14. The model before (150 bytes per node for "scratch, showdown tables, hand tables", fitted on
+//! one K72r flop) said 2.18 GB of the GTO Wizard-exact flop's 13.9 GB for what is about 70 MB, and too little for
+//! small trees (a turn: 42 MB estimated, 168 MB measured, most of it the solve's thread pools started afresh for
+//! every chunk of iterations and the scratch pools' growth, both since fixed). Before the node arena (W33) the
+//! per-node terms were 320 and 370 with the metadata in them, and before the row arenas (2026-12-14) 730 and 510:
+//! the per-vector allocator rounding was in them.
 //!
 //! Time per iteration (one thread) = `NS_PER_UNIT` x (regret entries + terminals x hands of
 //! both players): 3.0 ns per unit, fitted on single-thread runs of the fast DCFR (flop tree
@@ -27,12 +33,94 @@ use crate::tree::{Builder, TreeConfig, TreeCount};
 
 /// Seconds per work unit, one thread (see the module comment).
 pub const NS_PER_UNIT: f64 = 3.0;
-/// Resident bytes per tree node on top of the strategy storage and the node metadata (f32 /
-/// 16-bit storage).
-pub const BYTES_PER_NODE: u64 = 150;
-pub const BYTES_PER_NODE_COMPRESSED: u64 = 190;
-/// Process baseline.
-pub const BYTES_BASE: u64 = 8 << 20;
+/// The process before the tree (the program, its runtime, the API's state): `theta` solving a 45-node river.
+pub const BYTES_BASE: u64 = 13 << 20;
+/// More for a tree that deals cards (the chance and runout code and tables a river solve never touches; measured:
+/// turns and flops 7-12 MB above `BYTES_BASE` at one thread).
+pub const BYTES_CHANCE_BASE: u64 = 10 << 20;
+/// Scratch per solving thread and per hand of the larger range (the walk's rows: strategy, reach and values of the
+/// decisions on a thread's stack and a chance node's cards x hands, in size-classed pools; measured 1.8-2.2 KB per
+/// thread and hand on a turn and two flops, 1 to 11 threads). A river tree (no chance node) uses an eighth.
+pub const SCRATCH_PER_THREAD_HAND: u64 = 2_048;
+/// Bytes per tree node not in the other parts (measured: 0-4 on flops of 0.5 and 2.1 M nodes).
+pub const BYTES_PER_NODE: u64 = 2;
+
+/// Where a solve's strategy storage keeps its numbers ([`memory`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Storage {
+    /// f32 regrets and strategy sums (DCFR's average strategy).
+    F32,
+    /// f32 regrets only: the last iterate (`low_memory`, `tree::build_without_sums`).
+    F32NoSums,
+    /// i16 regrets and u16 strategy sums with a scale per decision (`tree::build_16bit`).
+    Sixteen,
+    /// f32 regrets before the river, 8-bit ones on it, no sums (`tree::build_compact`).
+    Compact,
+}
+
+/// A solve's peak resident memory by part ([`memory`]), bytes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Memory {
+    /// The regret (and strategy-sum) rows: the tree's row arenas.
+    pub rows: u64,
+    /// Node metadata (`TreeCount::meta_bytes`: bodies, child slots, chance cards) and the
+    /// 16-bit or 8-bit bodies of packed decisions.
+    pub metadata: u64,
+    /// Showdown tables, one per river board the tree reaches (strengths, sweep order, sweep items of both ranges).
+    pub tables: u64,
+    /// The solving threads' scratch.
+    pub scratch: u64,
+    /// The process before the tree, and the per-node remainder (`BYTES_PER_NODE`).
+    pub base: u64,
+}
+
+impl Memory {
+    pub fn total(&self) -> u64 {
+        self.rows + self.metadata + self.tables + self.scratch + self.base
+    }
+}
+
+/// The peak resident memory of solving a tree with counts `c` (board of `board_len` cards, `hands` per player) on
+/// `threads` threads in `storage` (module comment: how each part is counted and how it was checked).
+pub fn memory(c: &TreeCount, hands: [usize; 2], board_len: usize, threads: usize, storage: Storage) -> Memory {
+    let packed = std::mem::size_of::<crate::tree::Packed>() as u64;
+    let decisions: u64 = c.action.iter().sum();
+    let river = c.street_entries[2];
+    let (rows, bodies) = match storage {
+        Storage::F32 => (8 * c.entries, 0),
+        Storage::F32NoSums => (4 * c.entries, 0),
+        Storage::Sixteen => (4 * c.entries, decisions * packed),
+        // Two 8-bit codes per 16-bit word, a row's odd last code alone (`tree::Builder::build`'s fp8 arena).
+        Storage::Compact => (4 * (c.entries - river) + 2 * (river + c.action[2]).div_ceil(2), c.action[2] * packed),
+    };
+    let maxh = hands[0].max(hands[1]) as u64;
+    let deals = board_len < 5;
+    let per_thread = if deals { SCRATCH_PER_THREAD_HAND } else { SCRATCH_PER_THREAD_HAND / 8 };
+    Memory {
+        rows,
+        metadata: c.meta_bytes + bodies,
+        tables: if c.showdown > 0 { river_boards(board_len) * showdown_bytes(hands) } else { 0 },
+        scratch: threads.max(1) as u64 * per_thread * maxh,
+        base: BYTES_BASE + if deals { BYTES_CHANCE_BASE } else { 0 } + BYTES_PER_NODE * c.nodes(),
+    }
+}
+
+/// River boards a tree on a board of `board_len` cards can reach (every turn and river card: an upper bound for an
+/// isomorphic tree, which builds fewer).
+fn river_boards(board_len: usize) -> u64 {
+    match board_len {
+        3 => 49 * 48 / 2,
+        4 => 48,
+        _ => 1,
+    }
+}
+
+/// One river board's showdown table (`tree::Showdown`): per player a strength and an order entry per hand (u32) and a
+/// sweep item per hand plus two sentinels (8 bytes), with the vectors' and the shared pointer's headers.
+fn showdown_bytes(hands: [usize; 2]) -> u64 {
+    let n = (hands[0] + hands[1]) as u64;
+    4 * n + 4 * n + 8 * (n + 4) + 6 * 24 + 16
+}
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Estimate {
@@ -53,6 +141,9 @@ pub struct Estimate {
     /// sums), full and isomorphic tree.
     pub bytes_compact: u64,
     pub bytes_isomorphic_compact: u64,
+    /// Peak bytes with f32 regrets and no strategy sums (`low_memory`), full and isomorphic tree.
+    pub bytes_low_memory: u64,
+    pub bytes_isomorphic_low_memory: u64,
     pub seconds_per_iteration_isomorphic: f64,
     pub threads: usize,
     pub seconds_per_iteration: f64,
@@ -93,7 +184,6 @@ pub fn estimate(cfg: &TreeConfig, ranges: [&Range; 2], threads: usize, target_pc
         count
     };
     let n = [hands[0].len(), hands[1].len()];
-    let nodes = count.nodes();
     let threads = if threads == 0 { rayon::current_num_threads() } else { threads };
     let per_iteration = |c: &TreeCount| {
         let units = c.entries as f64 + (c.fold + c.showdown) as f64 * (n[0] + n[1]) as f64;
@@ -108,14 +198,15 @@ pub fn estimate(cfg: &TreeConfig, ranges: [&Range; 2], threads: usize, target_pc
         _ => 80.0,
     };
     let iterations = (base * 0.3 / target_pct.max(1e-3)).ceil() as u32;
-    let bytes_uncompressed = 8 * count.entries + count.meta_bytes + BYTES_PER_NODE * nodes + BYTES_BASE;
-    let bytes_compressed = 4 * count.entries + count.meta_bytes + BYTES_PER_NODE_COMPRESSED * nodes + BYTES_BASE;
-    let iso_nodes = count_isomorphic.nodes();
-    let iso_meta = count_isomorphic.meta_bytes;
-    let bytes_isomorphic = 8 * count_isomorphic.entries + iso_meta + BYTES_PER_NODE * iso_nodes + BYTES_BASE;
-    let bytes_isomorphic_compressed = 4 * count_isomorphic.entries + iso_meta + BYTES_PER_NODE_COMPRESSED * iso_nodes + BYTES_BASE;
-    let bytes_compact = compact_bytes(&count);
-    let bytes_isomorphic_compact = compact_bytes(&count_isomorphic);
+    let bytes = |c: &TreeCount, storage| memory(c, n, cfg.board.len(), threads, storage).total();
+    let bytes_uncompressed = bytes(&count, Storage::F32);
+    let bytes_compressed = bytes(&count, Storage::Sixteen);
+    let bytes_isomorphic = bytes(&count_isomorphic, Storage::F32);
+    let bytes_isomorphic_compressed = bytes(&count_isomorphic, Storage::Sixteen);
+    let bytes_compact = bytes(&count, Storage::Compact);
+    let bytes_isomorphic_compact = bytes(&count_isomorphic, Storage::Compact);
+    let bytes_low_memory = bytes(&count, Storage::F32NoSums);
+    let bytes_isomorphic_low_memory = bytes(&count_isomorphic, Storage::F32NoSums);
     let ram_bytes = physical_memory();
     let fits = |b: u64| ram_bytes.map(|r| (b as f64) < 0.8 * r as f64);
     Ok(Estimate {
@@ -128,6 +219,8 @@ pub fn estimate(cfg: &TreeConfig, ranges: [&Range; 2], threads: usize, target_pc
         bytes_isomorphic_compressed,
         bytes_compact,
         bytes_isomorphic_compact,
+        bytes_low_memory,
+        bytes_isomorphic_low_memory,
         seconds_per_iteration_isomorphic: per_iteration(&count_isomorphic),
         threads,
         seconds_per_iteration,
@@ -139,13 +232,6 @@ pub fn estimate(cfg: &TreeConfig, ranges: [&Range; 2], threads: usize, target_pc
     })
 }
 
-/// Peak bytes of the compact storage (`tree::build_compact`): f32 regrets before the river, 8-bit on it, no sums;
-/// each river decision's `Packed` body (the 16-bit body's size) in the node arena; the per-node term of f32 storage.
-pub fn compact_bytes(c: &TreeCount) -> u64 {
-    let river = c.street_entries[2];
-    // Two codes per 16-bit word (a row's odd last code alone: at most one byte more per river decision).
-    4 * (c.entries - river) + river + c.action[2] + c.meta_bytes + c.action[2] * std::mem::size_of::<crate::tree::Packed>() as u64 + BYTES_PER_NODE * c.nodes() + BYTES_BASE
-}
 
 /// Bytes the GPU (`gpu::GpuSolver`, feature `gpu`) holds beyond the game's own storage for the full tree `c` with
 /// `hands` per player: the current strategy (4 per entry), a value row per node (4 per hand of the larger range), a
@@ -174,16 +260,16 @@ mod tests {
     use crate::tree::{Node, StreetSizes};
 
     /// The built tree's counts, its node metadata as laid out in the node arena (so the count's
-    /// `meta_bytes`, which sizes the arena, is checked exact too).
+    /// `meta_bytes`, which sizes the arena, is checked exact too; the shared action lists are outside it).
     fn walk(n: &Node, c: &mut TreeCount) {
-        use crate::tree::{Action, ActionNode, ChanceNode, Mirror};
+        use crate::tree::{ActionNode, ChanceNode, Mirror};
         use std::mem::size_of;
         match n {
             Node::Action(a) => {
                 c.action[a.board.len() - 3] += 1;
                 c.entries += a.regrets.len() as u64;
                 c.street_entries[a.board.len() - 3] += a.regrets.len() as u64;
-                c.meta_bytes += (size_of::<ActionNode>() + a.actions.len() * (size_of::<Action>() + size_of::<Node>())) as u64;
+                c.meta_bytes += (size_of::<ActionNode>() + a.children.len() * size_of::<Node>()) as u64;
                 a.children.iter().for_each(|x| walk(x, c));
             }
             Node::Chance(ch) => {
@@ -256,6 +342,54 @@ mod tests {
             *s += x;
         }
         assert_eq!(count, c);
+    }
+
+    /// The memory model's exact parts against a built tree in each storage: the rows the arenas hand out (an 8-bit
+    /// river row is its 16-bit words) and the node metadata with the packed bodies.
+    #[test]
+    fn memory_rows_and_metadata_match_the_built_tree() {
+        let mut cfg = TreeConfig { board: parse_board("Kh 7d 2c 5s").unwrap(), pot: 100.0, eff_stack: 300.0, cap: 3, ..Default::default() };
+        for p in 0..2 {
+            for st in 0..3 {
+                cfg.sizes[p][st] = StreetSizes { bet: vec![50.0, 100.0], raise: vec![100.0], reraise: vec![], donk: None, allin: true };
+            }
+        }
+        let r = Range::parse("22+,AK,AQ,KQ,JT,98s").unwrap();
+        fn rows(n: &Node, bytes: &mut u64, bodies: &mut u64) {
+            match n {
+                Node::Action(a) => {
+                    *bytes += 4 * (a.regrets.len() + a.strat_sum.len()) as u64;
+                    if let Some(pk) = a.packed.as_deref() {
+                        *bytes += 2 * (pk.regrets.len() + pk.strat.len()) as u64;
+                        *bodies += std::mem::size_of::<crate::tree::Packed>() as u64;
+                    }
+                    a.children.iter().for_each(|x| rows(x, bytes, bodies));
+                }
+                Node::Chance(ch) => ch.children.iter().for_each(|x| rows(x, bytes, bodies)),
+                _ => {}
+            }
+        }
+        let builds: [(Storage, fn(TreeConfig, &Range) -> crate::Game); 4] = [
+            (Storage::F32, |c, r| crate::Game::new(c, [r, r]).unwrap()),
+            (Storage::F32NoSums, |c, r| crate::tree::build_without_sums(|| crate::Game::new(c, [r, r]).unwrap())),
+            (Storage::Sixteen, |c, r| crate::Game::new_compressed(c, [r, r]).unwrap()),
+            (Storage::Compact, |c, r| crate::tree::build_compact(|| crate::Game::new(c, [r, r]).unwrap())),
+        ];
+        for (storage, build) in builds {
+            let g = build(cfg.clone(), &r);
+            let count = Builder::new(&cfg, &g.t.hands).count();
+            let m = memory(&count, [g.t.hands[0].len(), g.t.hands[1].len()], 4, 4, storage);
+            let (mut bytes, mut bodies) = (0, 0);
+            rows(&g.root, &mut bytes, &mut bodies);
+            assert_eq!(m.metadata, count.meta_bytes + bodies, "{storage:?}");
+            if storage == Storage::Compact {
+                // The 8-bit arena is sized for a whole word per river row's odd last code: at most a byte each more.
+                assert!(m.rows >= bytes && m.rows - bytes <= count.action[2], "{} vs {bytes}", m.rows);
+            } else {
+                assert_eq!(m.rows, bytes, "{storage:?}");
+            }
+            assert!(m.tables > 0 && m.scratch == 4 * SCRATCH_PER_THREAD_HAND * g.t.hands[0].len().max(g.t.hands[1].len()) as u64);
+        }
     }
 
     #[test]

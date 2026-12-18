@@ -16,3 +16,7 @@ results/realize2_2026-12-14/*.hrcz
 crates/theta-preflop/data/3wh.dat
 results/format_2026-12-14/*.hrcz
 results/format_2026-12-14/*.theta
+
+# Stray output of a UPI stdoutredi test run from theta/ (Windows cannot check out a name with a colon).
+/r:0
+/r:0:*

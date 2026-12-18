@@ -4,13 +4,14 @@
 //! (stream W31, `theta_postflop::arena`): their held bytes are the arenas' blocks (whole pages),
 //! each counted once. Node bodies, child lists, action lists and chance cards are in the tree's
 //! node arena (stream W33, `NodeArena`): each part shows its requested bytes, and the arena's
-//! chunks are held once ("node arena"); a node's board is inline in its body.
+//! chunks are held once ("node arena"); a node's board is inline in its body. A decision's action list is shared by
+//! every decision with the same menu (2026-12-18, a heap block per distinct menu): counted once per distinct list.
 //!
 //!   cargo run --release -p theta-postflop --example pf_mem -- [flop_srp20|turn_srp|flop_small]
 
 use std::collections::HashMap;
 
-use theta_postflop::arena::{NodeBox, Row, Seq};
+use theta_postflop::arena::{NodeBox, Row, Seq, SharedSeq};
 use theta_postflop::cards::parse_board;
 use theta_postflop::range::Range;
 use theta_postflop::solver::BuildOptions;
@@ -41,6 +42,8 @@ struct Tally {
     blocks: [HashMap<usize, usize>; 2],
     /// Node-arena chunks seen (base address -> allocated bytes).
     chunks: HashMap<usize, usize>,
+    /// Shared action lists seen (address, length): each distinct menu's list is counted once.
+    lists: std::collections::HashSet<(usize, usize)>,
 }
 
 /// A list's requested bytes; held: its chunk once (in the node arena) or its own heap block.
@@ -52,6 +55,14 @@ fn seq_part<T>(v: &Seq<T>, part: &mut [usize; 2], chunks: &mut HashMap<usize, us
             chunks.insert(base, bytes);
         }
         _ => part[1] += held(v.as_ptr() as *const u8, want),
+    }
+}
+
+/// A shared list (a decision's actions, one heap block per distinct menu): its bytes once per distinct list.
+fn shared_part<T: Copy>(v: &SharedSeq<T>, part: &mut [usize; 2], lists: &mut std::collections::HashSet<(usize, usize)>) {
+    if lists.insert((v.as_ptr() as usize, v.len())) {
+        part[0] += v.len() * std::mem::size_of::<T>();
+        part[1] += held(v.as_ptr() as *const u8, v.len() * std::mem::size_of::<T>());
     }
 }
 
@@ -81,7 +92,7 @@ fn walk(n: &Node, t: &mut Tally) {
             t.action += 1;
             box_part::<ActionNode>(a, &mut t.node_box, &mut t.chunks);
             seq_part(&a.children, &mut t.children, &mut t.chunks);
-            seq_part(&a.actions, &mut t.actions, &mut t.chunks);
+            shared_part(&a.actions, &mut t.actions, &mut t.lists);
             let [b0, b1] = &mut t.blocks;
             row_part(&a.regrets, &mut t.regrets, b0);
             row_part(&a.strat_sum, &mut t.strat_sum, b1);

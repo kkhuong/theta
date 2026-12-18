@@ -1,5 +1,5 @@
 //! The safe variant of [`crate::arena_fast`] (the unsafe gate, safety/unsafe_sites.toml): the same types and methods,
-//! each row, node body and node list in a heap block of its own (`Vec`, `Box`), with no `unsafe`. The
+//! each row, node body and node list in a heap block of its own (`Box<[T]>`, `Box`, `Arc<[T]>`), with no `unsafe`. The
 //! `checked-kernels` feature makes it `crate::arena`, so the whole solver runs on it; answers are the same, bit for
 //! bit (only where values live changes), memory is higher and building slower (the per-node allocations the arena
 //! replaced: +9.9 % on a K72r flop, results/pf_perf_2026-12-15). `arena_fast::tests::arenas_match_on_random_operations`
@@ -12,18 +12,19 @@
 
 use std::marker::PhantomData;
 
-/// A decision's row: a vector of its own. Derefs to `[T]`.
-pub struct Row<T>(Vec<T>);
+/// A decision's row: a boxed slice of its own (16 bytes, the arena row's size). Derefs to `[T]`.
+pub struct Row<T>(Box<[T]>);
 
 impl<T> Row<T> {
-    pub const fn new() -> Row<T> {
-        Row(Vec::new())
+    pub fn new() -> Row<T> {
+        Row(Box::new([]))
     }
 
     pub fn truncate(&mut self, n: usize) {
-        self.0.truncate(n);
-        if self.0.is_empty() {
-            self.0 = Vec::new();
+        if n < self.0.len() {
+            let mut v = std::mem::take(&mut self.0).into_vec();
+            v.truncate(n);
+            self.0 = v.into_boxed_slice();
         }
     }
 
@@ -65,7 +66,8 @@ impl<T> BlockRef<T> {
 
 impl<T: Copy + Default> Row<T> {
     pub fn zeros(n: usize) -> Row<T> {
-        Row(vec![T::default(); n])
+        assert!(n <= crate::arena_fast::MAX_BLOCK, "a row of more than 2^32 entries");
+        Row(vec![T::default(); n].into_boxed_slice())
     }
 
     pub fn assign(&mut self, src: &[T]) {
@@ -85,13 +87,13 @@ impl<T> Default for Row<T> {
 
 impl<T: Copy + Default> From<Vec<T>> for Row<T> {
     fn from(v: Vec<T>) -> Row<T> {
-        Row(v)
+        Row(v.into_boxed_slice())
     }
 }
 
 impl<T: Copy + Default> From<&[T]> for Row<T> {
     fn from(v: &[T]) -> Row<T> {
-        Row(v.to_vec())
+        Row(v.into())
     }
 }
 
@@ -130,7 +132,7 @@ impl<T: PartialEq> PartialEq for Row<T> {
 
 impl<T: PartialEq> PartialEq<Vec<T>> for Row<T> {
     fn eq(&self, o: &Vec<T>) -> bool {
-        self.0 == *o
+        self.0[..] == o[..]
     }
 }
 
@@ -161,6 +163,8 @@ pub struct Arena<T> {
     room: usize,
     total: usize,
     blocks: usize,
+    planned: usize,
+    max_block: usize,
     _t: PhantomData<T>,
 }
 
@@ -168,15 +172,22 @@ impl<T: Copy + Default> Arena<T> {
     pub const SPILL: usize = 1 << 20;
 
     pub fn with_capacity(entries: usize) -> Arena<T> {
-        Arena { room: entries, total: 0, blocks: usize::from(entries > 0), _t: PhantomData }
+        Arena::with_block_limit(entries, crate::arena_fast::MAX_BLOCK)
+    }
+
+    pub fn with_block_limit(entries: usize, max_block: usize) -> Arena<T> {
+        let max_block = max_block.clamp(1, crate::arena_fast::MAX_BLOCK);
+        Arena { room: entries.min(max_block), total: 0, blocks: usize::from(entries > 0), planned: entries, max_block, _t: PhantomData }
     }
 
     pub fn row(&mut self, n: usize) -> Row<T> {
         if n == 0 {
             return Row::new();
         }
+        assert!(n <= self.max_block, "a row of more than one block");
         if self.room < n {
-            self.room = n.max(Self::SPILL);
+            let rest = self.planned.saturating_sub(self.total);
+            self.room = n.max(rest).max(Self::SPILL).min(self.max_block);
             self.blocks += 1;
         }
         self.room -= n;
@@ -200,6 +211,7 @@ pub struct NodeArena {
     cap: usize,
     chunks: usize,
     bytes: usize,
+    planned: usize,
 }
 
 impl NodeArena {
@@ -207,7 +219,7 @@ impl NodeArena {
     const ALIGN: usize = 64;
 
     pub fn with_capacity(bytes: usize) -> NodeArena {
-        NodeArena { used: 0, cap: bytes, chunks: usize::from(bytes > 0), bytes: 0 }
+        NodeArena { used: 0, cap: bytes.min(crate::arena_fast::MAX_CHUNK), chunks: usize::from(bytes > 0), bytes: 0, planned: bytes }
     }
 
     /// The arena's accounting of `n` values of `T`.
@@ -220,7 +232,9 @@ impl NodeArena {
         assert!(align <= Self::ALIGN, "metadata alignment");
         let mut at = self.used.next_multiple_of(align);
         if self.chunks == 0 || at + size > self.cap {
-            let cap = size.max(Self::SPILL);
+            assert!(size <= crate::arena_fast::MAX_CHUNK, "metadata of more than one chunk");
+            let rest = self.planned.saturating_sub(self.bytes);
+            let cap = size.max(rest).max(Self::SPILL).min(crate::arena_fast::MAX_CHUNK);
             self.cap = cap;
             self.used = 0;
             self.chunks += 1;
@@ -258,6 +272,15 @@ impl NodeArena {
         s.finish()
     }
 
+    pub fn shared<T, I>(&mut self, items: I) -> SharedSeq<T>
+    where
+        T: Copy,
+        I: IntoIterator<Item = T>,
+        I::IntoIter: ExactSizeIterator,
+    {
+        items.into_iter().collect()
+    }
+
     pub fn chunks(&self) -> usize {
         self.chunks
     }
@@ -290,7 +313,7 @@ impl<T> SeqBuilder<T> {
 
     pub fn finish(self) -> Seq<T> {
         assert_eq!(self.v.len(), self.cap, "fewer values than reserved");
-        Seq(self.v)
+        Seq(self.v.into_boxed_slice())
     }
 }
 
@@ -345,12 +368,12 @@ impl<T: std::fmt::Debug> std::fmt::Debug for NodeBox<T> {
     }
 }
 
-/// A node's list in a vector of its own.
-pub struct Seq<T>(Vec<T>);
+/// A node's list in a boxed slice of its own (16 bytes, the arena list's size).
+pub struct Seq<T>(Box<[T]>);
 
 impl<T> Seq<T> {
-    pub const fn new() -> Seq<T> {
-        Seq(Vec::new())
+    pub fn new() -> Seq<T> {
+        Seq(Box::new([]))
     }
 
     pub fn placement(&self) -> Option<(usize, usize)> {
@@ -362,11 +385,21 @@ impl<T> Seq<T> {
     }
 
     pub fn truncate(&mut self, n: usize) {
-        self.0.truncate(n);
+        if n < self.0.len() {
+            let mut v = std::mem::take(&mut self.0).into_vec();
+            v.truncate(n);
+            self.0 = v.into_boxed_slice();
+        }
     }
 
     pub fn into_vec(self) -> Vec<T> {
-        self.0
+        self.0.into_vec()
+    }
+}
+
+impl<T: Copy> Seq<T> {
+    pub fn share(self) -> SharedSeq<T> {
+        SharedSeq(self.0.into())
     }
 }
 
@@ -379,13 +412,13 @@ impl<T> Default for Seq<T> {
 impl<T> From<Vec<T>> for Seq<T> {
     fn from(v: Vec<T>) -> Seq<T> {
         assert!(v.len() <= u32::MAX as usize, "a list of more than 2^32 values");
-        Seq(v)
+        Seq(v.into_boxed_slice())
     }
 }
 
 impl<T: Clone> From<&[T]> for Seq<T> {
     fn from(v: &[T]) -> Seq<T> {
-        Seq(v.to_vec())
+        Seq(v.into())
     }
 }
 
@@ -432,13 +465,13 @@ impl<T: Eq> Eq for Seq<T> {}
 
 impl<T: PartialEq> PartialEq<Vec<T>> for Seq<T> {
     fn eq(&self, o: &Vec<T>) -> bool {
-        self.0 == *o
+        self.0[..] == o[..]
     }
 }
 
 impl<T: PartialEq> PartialEq<Seq<T>> for Vec<T> {
     fn eq(&self, o: &Seq<T>) -> bool {
-        *self == o.0
+        self[..] == o.0[..]
     }
 }
 
@@ -458,7 +491,7 @@ impl<T> IntoIterator for Seq<T> {
     type Item = T;
     type IntoIter = std::vec::IntoIter<T>;
     fn into_iter(self) -> Self::IntoIter {
-        self.0.into_iter()
+        self.0.into_vec().into_iter()
     }
 }
 
@@ -475,5 +508,102 @@ impl<'a, T> IntoIterator for &'a mut Seq<T> {
     type IntoIter = std::slice::IterMut<'a, T>;
     fn into_iter(self) -> Self::IntoIter {
         self.0.iter_mut()
+    }
+}
+
+/// An immutable list several nodes may share: an `Arc<[T]>`, as `crate::arena_fast::SharedSeq` (16 bytes).
+pub struct SharedSeq<T: Copy>(std::sync::Arc<[T]>);
+
+impl<T: Copy> SharedSeq<T> {
+    pub fn new() -> SharedSeq<T> {
+        SharedSeq(std::sync::Arc::new([]))
+    }
+
+    pub fn placement(&self) -> Option<(usize, usize)> {
+        None
+    }
+}
+
+impl<T: Copy> Clone for SharedSeq<T> {
+    fn clone(&self) -> SharedSeq<T> {
+        SharedSeq(self.0.clone())
+    }
+}
+
+impl<T: Copy> std::ops::Deref for SharedSeq<T> {
+    type Target = [T];
+    #[inline]
+    fn deref(&self) -> &[T] {
+        &self.0
+    }
+}
+
+impl<T: Copy> Default for SharedSeq<T> {
+    fn default() -> SharedSeq<T> {
+        SharedSeq::new()
+    }
+}
+
+impl<T: Copy> From<Vec<T>> for SharedSeq<T> {
+    fn from(v: Vec<T>) -> SharedSeq<T> {
+        SharedSeq(v.into())
+    }
+}
+
+impl<T: Copy> From<&[T]> for SharedSeq<T> {
+    fn from(v: &[T]) -> SharedSeq<T> {
+        SharedSeq(v.into())
+    }
+}
+
+impl<T: Copy> FromIterator<T> for SharedSeq<T> {
+    fn from_iter<I: IntoIterator<Item = T>>(it: I) -> SharedSeq<T> {
+        SharedSeq(it.into_iter().collect())
+    }
+}
+
+impl<T: Copy + std::fmt::Debug> std::fmt::Debug for SharedSeq<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+impl<T: Copy + PartialEq> PartialEq for SharedSeq<T> {
+    fn eq(&self, o: &SharedSeq<T>) -> bool {
+        self.0[..] == o.0[..]
+    }
+}
+
+impl<T: Copy + Eq> Eq for SharedSeq<T> {}
+
+impl<T: Copy + PartialEq> PartialEq<Vec<T>> for SharedSeq<T> {
+    fn eq(&self, o: &Vec<T>) -> bool {
+        self.0[..] == o[..]
+    }
+}
+
+impl<T: Copy + PartialEq> PartialEq<SharedSeq<T>> for Vec<T> {
+    fn eq(&self, o: &SharedSeq<T>) -> bool {
+        self[..] == o.0[..]
+    }
+}
+
+impl<T: Copy + PartialEq> PartialEq<[T]> for SharedSeq<T> {
+    fn eq(&self, o: &[T]) -> bool {
+        self.0[..] == *o
+    }
+}
+
+impl<T: Copy + PartialEq, const N: usize> PartialEq<[T; N]> for SharedSeq<T> {
+    fn eq(&self, o: &[T; N]) -> bool {
+        self.0[..] == o[..]
+    }
+}
+
+impl<'a, T: Copy> IntoIterator for &'a SharedSeq<T> {
+    type Item = &'a T;
+    type IntoIter = std::slice::Iter<'a, T>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.iter()
     }
 }

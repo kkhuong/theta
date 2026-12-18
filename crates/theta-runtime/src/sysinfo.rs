@@ -5,7 +5,7 @@
 //! | OS | total | available | cores |
 //! |---|---|---|---|
 //! | Linux | `/proc/meminfo` `MemTotal` | `MemAvailable`, capped by the cgroup limit (v2 `memory.max` - `memory.current`, v1 `memory.limit_in_bytes` - `memory.usage_in_bytes`): a container sees its own limit | `available_parallelism` (affinity and cgroup CPU quota) |
-//! | macOS | `sysctl hw.memsize` | `host_statistics64`: free + file-backed (`external`) + purgeable pages, what Activity Monitor calls available without swapping | performance cores: `hw.perflevel0.logicalcpu` |
+//! | macOS | `sysctl hw.memsize` | what the kernel gives without compressing or swapping ([`mac_available`]): free pages (with speculative) + purgeable + the file-backed pages above the kernel's file-cache floor (`host_statistics64` `external_page_count` - `sysctl vm.vm_page_filecache_min`) | performance cores: `hw.perflevel0.logicalcpu` |
 //! | FreeBSD | `sysctl hw.physmem` | `vm.stats.vm.v_free_count` + `v_inactive_count` + `v_cache_count` pages | |
 //! | Windows | `GlobalMemoryStatusEx` `ullTotalPhys` | `ullAvailPhys` | |
 //! | other | None | None | |
@@ -37,6 +37,35 @@ pub fn available_memory() -> Option<u64> {
         }
     }
     available
+}
+
+/// Page counts of macOS's `host_statistics64` (`HOST_VM_INFO64`) and the file-cache floor, for [`mac_available`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MacPages {
+    /// `free_count`: free pages, speculative (read-ahead) pages included.
+    pub free: u64,
+    /// `purgeable_count`: pages programs marked as droppable (caches).
+    pub purgeable: u64,
+    /// `external_page_count`: file-backed pages (file cache and mapped files), active or inactive.
+    pub external: u64,
+    /// `sysctl vm.vm_page_filecache_min`: the file-backed pages the kernel keeps (None: unknown).
+    pub filecache_min: Option<u64>,
+}
+
+/// Pages macOS can give a new allocation without compressing or swapping (2026-12-18): free (with speculative) +
+/// purgeable + the file-backed pages above `vm.vm_page_filecache_min`.
+///
+/// Why the floor: XNU's page-out daemon reclaims file-backed pages only while there are more than
+/// `vm_page_filecache_min` of them; below it, it compresses anonymous memory (other programs' and the solver's own),
+/// and a full compressor swaps. So file-backed pages count only above the floor; with the floor unknown, none count.
+/// The formula before (free + purgeable + every file-backed page) counted the file cache the kernel keeps, and
+/// theta-pio's (`kern.memorystatus_level`, "memory free percentage") counted inactive anonymous memory as well: on
+/// 2026-12-18 at 10:06 they said 7.1 and 13.7 GB of this 18 GB Mac (VS Code and Claude Code open, 3.2 GB in swap),
+/// while a solve that grew past about 7.5 GB made it compress and swap; this formula said 3.3 GB
+/// (results/arena_storage_2026-12-18).
+pub fn mac_available(p: MacPages) -> u64 {
+    let file = p.filecache_min.map_or(0, |floor| p.external.saturating_sub(floor));
+    p.free + p.purgeable + file
 }
 
 /// Hardware threads this process may use (`std::thread::available_parallelism`, 1 if unknown).
@@ -170,6 +199,18 @@ mod tests {
         assert_eq!(parse_cgroup_limit("4294967296\n"), Some(4 << 30));
         assert_eq!(parse_cgroup_limit("9223372036854771712\n"), None);
         assert_eq!(parse_cgroup_limit("junk"), None);
+    }
+
+    /// macOS's available pages from the counts (the 2026-12-18 10:06 snapshot of results/arena_storage_2026-12-18:
+    /// 16 KiB pages, file cache under the floor).
+    #[test]
+    fn mac_available_counts_file_pages_above_the_floor_only() {
+        let at_1006 = MacPages { free: 179_525 + 10_510, purgeable: 9_290, external: 233_283, filecache_min: Some(292_171) };
+        assert_eq!(mac_available(at_1006), 199_325);
+        assert_eq!(mac_available(at_1006) * 16384 / 1_000_000, 3_265);
+        let big_cache = MacPages { external: 400_000, ..at_1006 };
+        assert_eq!(mac_available(big_cache), 199_325 + 400_000 - 292_171);
+        assert_eq!(mac_available(MacPages { filecache_min: None, ..big_cache }), 199_325);
     }
 
     #[test]
