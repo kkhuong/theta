@@ -2,7 +2,8 @@
 
 Kevin's follow-up 3 (2026-12-18): compact against f32 (and low_memory) on at least six spots beyond K72r, comparing
 range EVs, root strategies and especially the small frequencies, at equal measured exploitability, with the spike
-guard on. Item 4 (one full GTO Wizard-exact Ks7d2c flop run in compact) is at the end: **not run** (memory).
+guard on. Item 4 (one full GTO Wizard-exact Ks7d2c flop run in compact) is at the end: **not run** (memory; one
+attempt on 2026-12-18 at 10:06 was stopped by the watchdog after 65 s).
 
 ## Settings
 
@@ -133,3 +134,22 @@ about 14 GB, so the run needs a quiet machine, not just a quiet night. Ready to 
   wall time, the range EVs and BB's root and BTN's c-bet frequencies (`mem.log` has the RSS every 5 s for the peak),
   to compare with GTO Wizard's (BB checks 100 %; BTN b20 57.6 / b33 32.3 / check 9.0 / b55 1.0 / b83 0.2).
   results/speed_pass_2026-12-17/compact/run_gtow_flop.md has the same run through compare_gtow.js.
+
+### Attempt, 2026-12-18 10:06: stopped by the watchdog after 65 s
+
+`fullrun.sh` with a release `theta-website` built from main c96e417, after Kevin closed every desktop program except
+VS Code + Claude Code (about 3.2 GB) to free memory. Files: `fullrun_2026-12-18_1006/` (`run.log`, `mem.log`,
+`vm_before.txt`, and `estimate.json`, the `estimate_only` answer for `storage` compact and auto a minute earlier).
+
+- Estimate: 13.88 GB in compact (`auto` picks compact too: f32 80.1 GB, 16-bit 42.6 GB), 14,530,320 nodes (suit
+  isomorphic), hands 815 / 639, about 51 min (25-76). theta reported 13.72 GB available.
+- Machine at the start: swap 3.16 GB in use, free + inactive + speculative 42 % of the 18 GB, 3.9 GB wired.
+- The solver's RSS reached 7.5 GB after 12 s; the next sample came 36 s later (the machine stalled), with the RSS down
+  to 2.6 GB (macOS compressing it) and swap growing. The watchdog killed the server at 3.16 -> 4.41 GB of swap
+  (+1.25 GB, limit +1 GB) and free + inactive at 16 %. Nothing was solved.
+
+Two findings: with an editor and Claude Code open, this Mac gives a solver roughly 7-8 GB before it compresses, far
+below the 13.72 GB that theta's macOS `available_memory` (free + file-backed + purgeable pages) reported; and the
+compact tree needs to shrink before this run can succeed here. Both are in the arena storage item
+(docs/ROADMAP.md, "Next three", item 3): smaller node metadata and per-board tables for compact trees, and an honest
+`available_memory` on macOS.
