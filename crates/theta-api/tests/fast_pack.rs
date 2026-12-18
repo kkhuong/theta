@@ -1,5 +1,5 @@
 //! Fast packs (theta_study::packs) with the solve cache on: a pack run pins its answers, a Fast question about a
-//! pack spot is answered by the exact (Home) answer from the cache, clear removes the pack's answers, and a pinned
+//! pack spot is answered by the exact (Default) answer from the cache, clear removes the pack's answers, and a pinned
 //! entry survives the cache's size limit. One test: it turns the cache on for this process.
 
 use serde_json::{json, Value};
@@ -33,14 +33,14 @@ fn pack_answers_fast_questions_from_the_cache() {
     assert!(shown["list"].as_array().unwrap().iter().all(|s| s["ready"] == true));
     assert!(shown["disk_bytes"].as_u64().unwrap() > 0);
 
-    // A Fast question about a pack spot: the Home answer, from the cache.
+    // A Fast question about a pack spot: the Default answer, from the cache.
     let mut q = shown["list"][0]["args"].clone();
     q["mode"] = json!("fast");
     q["handle"] = json!("q");
     let r = call("postflop_solve", &q);
     assert_eq!(r["cached"], true);
-    assert_eq!(r["mode"], "home");
-    assert_eq!(r["accuracy"]["home_from_cache"], true);
+    assert_eq!(r["mode"], "default");
+    assert_eq!(r["accuracy"]["default_from_cache"], true);
     assert_eq!(r["accuracy"]["exact_available"], false);
     assert!(r["exploitability_pct"].as_f64().unwrap() <= 0.5);
     // The spot is open under the handle asked for.
@@ -49,7 +49,7 @@ fn pack_answers_fast_questions_from_the_cache() {
     let mut n = shown["list"][2]["args"].clone();
     n["mode"] = json!("fast");
     let r = call("nash", &n);
-    assert_eq!((r["cached"].clone(), r["mode"].clone(), r["iterations"].clone()), (json!(true), json!("home"), json!(300)));
+    assert_eq!((r["cached"].clone(), r["mode"].clone(), r["iterations"].clone()), (json!(true), json!("default"), json!(300)));
 
     // A Fast question not in the pack is solved in Fast mode (and, unpinned, not kept by a 0 MB cache).
     let mut other = shown["list"][0]["args"].clone();

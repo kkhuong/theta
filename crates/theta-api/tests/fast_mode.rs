@@ -1,5 +1,5 @@
-//! Fast mode and Home mode (theta_study::mode): Home is the call without a mode, Fast stops early and says how
-//! accurate it is, and "Exact" (Home on a Fast solve's handle) continues the Fast solve to the very answer a Home
+//! Fast mode and Default mode (theta_study::mode): Default is the call without a mode, Fast stops early and says how
+//! accurate it is, and "Exact" (Default on a Fast solve's handle) continues the Fast solve to the very answer a Default
 //! solve from scratch gives. The solve cache is off here (.cargo/config.toml); the cache side is tests/fast_pack.rs.
 
 use serde_json::{json, Value};
@@ -28,21 +28,21 @@ fn answer(r: &Value) -> Value {
 
 #[test]
 fn exact_continues_fast_to_the_home_answer() {
-    let home_args = turn_spot();
-    let mut ha = home_args.clone();
-    ha["handle"] = json!("home");
-    ha["mode"] = json!("home");
-    let home = call("postflop_solve", &ha);
-    assert_eq!(home["mode"], "home");
-    assert!(home["accuracy"]["text"].as_str().unwrap().starts_with("accurate to"), "{}", home["accuracy"]);
-    // Home with mode and without: the same answer (the mode only adds its description).
-    let mut plain_args = home_args.clone();
+    let default_args = turn_spot();
+    let mut ha = default_args.clone();
+    ha["handle"] = json!("default");
+    ha["mode"] = json!("default");
+    let dflt = call("postflop_solve", &ha);
+    assert_eq!(dflt["mode"], "default");
+    assert!(dflt["accuracy"]["text"].as_str().unwrap().starts_with("accurate to"), "{}", dflt["accuracy"]);
+    // Default with mode and without: the same answer (the mode only adds its description).
+    let mut plain_args = default_args.clone();
     plain_args["handle"] = json!("plain");
     let plain = call("postflop_solve", &plain_args);
     assert!(plain.get("mode").is_none() && plain.get("accuracy").is_none());
-    assert_eq!(answer(&plain), answer(&home));
+    assert_eq!(answer(&plain), answer(&dflt));
 
-    let mut brk_args = home_args.clone();
+    let mut brk_args = default_args.clone();
     brk_args["mode"] = json!("fast");
     brk_args["handle"] = json!("b");
     let quick = call("postflop_solve", &brk_args);
@@ -53,17 +53,17 @@ fn exact_continues_fast_to_the_home_answer() {
     assert_eq!(acc["exact_available"], true);
     assert!(acc["exploitability_pct"].as_f64().unwrap() <= theta_study::mode::FAST_ACCURACY_PCT);
     let bi = quick["run"]["iterations"].as_u64().unwrap();
-    let hi = home["run"]["iterations"].as_u64().unwrap();
-    assert!(bi < hi, "fast {bi} iterations, home {hi}");
+    let hi = dflt["run"]["iterations"].as_u64().unwrap();
+    assert!(bi < hi, "fast {bi} iterations, default {hi}");
 
-    // Exact: Home on the Fast solve's handle continues it.
-    let mut exact_args = home_args.clone();
+    // Exact: Default on the Fast solve's handle continues it.
+    let mut exact_args = default_args.clone();
     exact_args["handle"] = json!("b");
-    exact_args["mode"] = json!("home");
+    exact_args["mode"] = json!("default");
     let exact = call("postflop_solve", &exact_args);
     assert_eq!(exact["run"]["continued_from"], json!(bi), "{}", exact["run"]);
-    assert_eq!(answer(&exact), answer(&home), "the continued solve must be the Home answer");
-    for h in ["home", "plain", "b"] {
+    assert_eq!(answer(&exact), answer(&dflt), "the continued solve must be the Default answer");
+    for h in ["default", "plain", "b"] {
         call("postflop_close", &json!({"handle": h}));
     }
 }
@@ -89,11 +89,11 @@ fn nash_modes() {
     let base = json!({"stacks": [1500, 1200, 900], "big_blind": 100, "small_blind": 50, "ante": 100, "ante_type": "bb_blind_first"});
     let plain = call("nash", &base);
     let mut h = base.clone();
-    h["mode"] = json!("home");
-    let home = call("nash", &h);
-    assert_eq!(home["mode"], "home");
+    h["mode"] = json!("default");
+    let dflt = call("nash", &h);
+    assert_eq!(dflt["mode"], "default");
     for k in ["ev", "exploitability", "nodes", "iterations"] {
-        assert_eq!(home[k], plain[k], "{k}");
+        assert_eq!(dflt[k], plain[k], "{k}");
     }
     let mut b = base.clone();
     b["mode"] = json!("fast");

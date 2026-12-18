@@ -1,6 +1,6 @@
 {
   "case": "study_modes",
-  "about": "Fast mode and Home mode (theta_study::mode): postflop_solve and nash with mode fast / home (accuracy, simplified tree, Exact continuing the Fast solve), fast_pack list / show / status (cache off: nothing is ready)",
+  "about": "Fast mode and Default mode (theta_study::mode): postflop_solve and nash with mode fast / default (accuracy, simplified tree, Exact continuing the Fast solve), fast_pack list / show / status (cache off: nothing is ready)",
   "steps": [
     {
       "op": "postflop_solve",
@@ -857,7 +857,7 @@
           "stopped_by": "target",
           "simplified": null,
           "text": "accurate to 1.5 % of the pot",
-          "home_from_cache": false,
+          "default_from_cache": false,
           "exact_available": true
         }
       },
@@ -1721,7 +1721,7 @@
             }
           }
         },
-        "mode": "home",
+        "mode": "default",
         "accuracy": {
           "exploitability_pct": 0.408557971,
           "target_pct": 0.5,
@@ -1729,12 +1729,12 @@
           "stopped_by": "target",
           "simplified": null,
           "text": "accurate to 0.41 % of the pot",
-          "home_from_cache": false,
+          "default_from_cache": false,
           "exact_available": false
         }
       },
       "text": [
-        "Home mode: accurate to 0.41 % of the pot",
+        "Default mode: accurate to 0.41 % of the pot",
         "g-b: Ks9d5c2h pot 20 stack 60",
         "EV OOP 10.042  IP 9.958 chips  exploitable for 0.0817 chips (0.409% of the pot) after 77 iterations",
         "",
@@ -1986,7 +1986,7 @@
           "target_pct": null,
           "reached": null,
           "stopped_by": "iterations",
-          "home_from_cache": false,
+          "default_from_cache": false,
           "exact_available": true
         }
       },
@@ -2185,7 +2185,7 @@
             "reached_text": "11.7%"
           }
         ],
-        "mode": "home",
+        "mode": "default",
         "accuracy": {
           "iterations": 300,
           "pot_value": 250.0,
@@ -2195,12 +2195,12 @@
           "target_pct": null,
           "reached": null,
           "stopped_by": "iterations",
-          "home_from_cache": false,
+          "default_from_cache": false,
           "exact_available": false
         }
       },
       "text": [
-        "Home mode: accurate to 0.000 % of the pot (a player gains at most 0.00028 by deviating; 300 iterations)",
+        "Default mode: accurate to 0.000 % of the pot (a player gains at most 0.00028 by deviating; 300 iterations)",
         "BU    start  1500.0000  ev  1551.5936  (+51.5936)  exploitable by 0.000000",
         "SB    start  1200.0000  ev  1234.1193  (+34.1193)  exploitable by 0.000156",
         "BB    start   900.0000  ev   814.2870  (-85.7130)  exploitable by 0.000280",

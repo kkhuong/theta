@@ -67,15 +67,15 @@ struct Spot {
     spilled: Option<std::path::PathBuf>,
     /// `upi` commands ran on the spot: its state may hold more than a `.theta` file keeps, so it stays in memory.
     upi_touched: bool,
-    /// A Fast-mode solve that a Home solve of the same question can continue (crate::mode, "Exact").
+    /// A Fast-mode solve that a Default solve of the same question can continue (crate::mode, "Exact").
     fast_run: Option<FastRun>,
 }
 
-/// What a Home solve needs to continue a Fast solve as if it had run from the start: where the Fast
+/// What a Default solve needs to continue a Fast solve as if it had run from the start: where the Fast
 /// solve stopped in the chunk schedule, and the tree and estimate it reported.
 #[derive(Clone, Debug)]
 struct FastRun {
-    /// The spec without the mode's own settings (mode, accuracy, time_limit), as a Home call's would be.
+    /// The spec without the mode's own settings (mode, accuracy, time_limit), as a Default call's would be.
     question: Value,
     done: u64,
     tree: Value,
@@ -673,7 +673,7 @@ struct SolveArgs {
     /// theta's kernel: no strategy sums, the last iterate is the answer (experiment E3).
     #[serde(default)]
     low_memory: Option<bool>,
-    /// Study mode (crate::mode): "fast" or "home".
+    /// Study mode (crate::mode): "fast" or "default".
     #[serde(default)]
     mode: Option<String>,
     /// Stop after this many seconds (Fast mode: crate::mode::FAST_TIME_LIMIT_S).
@@ -1189,7 +1189,7 @@ fn is_fast(a: &SolveArgs) -> Result<bool, String> {
     })
 }
 
-/// A spec without what only the mode decides: the question a Home call of the same spot asks.
+/// A spec without what only the mode decides: the question a Default call of the same spot asks.
 fn fast_question(spec: &Value) -> Value {
     let mut q = spec.clone();
     if let Some(m) = q.as_object_mut() {
@@ -1356,7 +1356,7 @@ fn run_solver_with(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
         "device": if on_gpu { "gpu" } else { "cpu" },
         "device_note": spot.device.note,
     });
-    // Only a run with a clock says why it stopped (a Home run's answer stays as it was).
+    // Only a run with a clock says why it stopped (a Default run's answer stays as it was).
     if let Some(t) = time_limit {
         run["time_limit_s"] = json!(t);
         run["stopped_by"] = json!(if cancelled {
@@ -1406,7 +1406,7 @@ fn results_json(spot: &Spot) -> Value {
 pub fn solve(args: &Value) -> Result<Output, String> {
     let a: SolveArgs = crate::parse(&with_cash(args)?)?;
     let handle = a.handle.clone().filter(|h| !h.trim().is_empty()).unwrap_or_else(new_handle);
-    // Home on the handle of a Fast solve of the same question: continue it ("Exact", crate::mode).
+    // Default on the handle of a Fast solve of the same question: continue it ("Exact", crate::mode).
     if !a.estimate_only && !is_fast(&a)? {
         if let Some(out) = continue_fast(&a, &handle)? {
             return Ok(out);
@@ -1429,7 +1429,7 @@ pub fn solve(args: &Value) -> Result<Output, String> {
     }
     if !simplified.is_null() {
         info["run"]["simplified"] = simplified;
-        // A simpler tree is another question: a Home solve cannot continue it.
+        // A simpler tree is another question: a Default solve cannot continue it.
         spot.fast_run = None;
     }
     finish_solve(spot, &a, handle, &info)
@@ -1471,9 +1471,9 @@ fn finish_solve(mut spot: Spot, a: &SolveArgs, handle: String, info: &Value) -> 
     Ok(Output { json: out, text })
 }
 
-/// "Exact" after Fast (crate::mode): a Home solve whose handle holds a Fast solve of the same question on the
+/// "Exact" after Fast (crate::mode): a Default solve whose handle holds a Fast solve of the same question on the
 /// same tree continues it from where it stopped. The chunks and the points where exploitability is measured are
-/// the ones a Home solve from scratch goes through, so the answer is the same (tests/fast_mode.rs), sooner.
+/// the ones a Default solve from scratch goes through, so the answer is the same (tests/fast_mode.rs), sooner.
 /// None when there is nothing to continue (another question, a simpler tree, locks, the GPU, Pio's algorithms).
 fn continue_fast(a: &SolveArgs, handle: &str) -> Result<Option<Output>, String> {
     let Some(found) = spots().get(handle) else { return Ok(None) };

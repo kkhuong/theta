@@ -1,5 +1,5 @@
-//! The study mode around the solve cache (theta-study's `mode`: Fast or Home, Kevin's spec 2026-12-17). Only the
-//! orchestration is here: which arguments run, the Fast question's look-up of the Home answer in the cache, and
+//! The study mode around the solve cache (theta-study's `mode`: Fast or Default, Kevin's spec 2026-12-17). Only the
+//! orchestration is here: which arguments run, the Fast question's look-up of the Default answer in the cache, and
 //! the schema. What each mode means is theta-study's.
 
 use crate::{cache, Output};
@@ -8,18 +8,18 @@ use theta_study::mode::{self, Mode, Source};
 
 /// A call of `postflop_solve` or `nash` that names a mode.
 pub(crate) fn call(name: &str, args: &Value, m: Mode) -> Result<Output, String> {
-    let home = mode::home_args(args);
+    let dflt = mode::default_args(args);
     if m == Mode::Fast {
-        // Solved before in Home mode (a fast pack): that exact answer, at once.
+        // Solved before in Default mode (a fast pack): that exact answer, at once.
         if let Some(c) = cache::Cache::from_env() {
-            if let Some(mut hit) = c.answer(name, &home) {
-                mode::describe(name, m, Source::HomeFromCache, &home, &mut hit.json, &mut hit.text);
+            if let Some(mut hit) = c.answer(name, &dflt) {
+                mode::describe(name, m, Source::DefaultFromCache, &dflt, &mut hit.json, &mut hit.text);
                 return Ok(hit);
             }
         }
     }
     let run = match m {
-        Mode::Home => home,
+        Mode::Default => dflt,
         Mode::Fast => mode::fast_args(name, args)?,
     };
     let mut out = cache::through(name, &run, |a| crate::call_uncached(name, a))?;

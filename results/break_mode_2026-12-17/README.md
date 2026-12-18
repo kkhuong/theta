@@ -1,3 +1,5 @@
+> **Renamed Default mode (2026-12-17).** Home mode is now **Default mode** (`mode: "default"`, `accuracy.default_from_cache`; no `home` alias); the old names below stay as they were.
+
 > **Renamed Fast mode (2026-12-17, after the merge).** Break mode is now **Fast mode**: `mode: "fast"` (CLI `--mode fast`),
 > fast packs (`fast_pack`, `theta fast-pack`; the `mtt-40bb` pack keeps its name), `FAST_*` constants, the app text
 > (Settings → Study mode, the postflop switch, the Packs dialog), `crates/theta-api/tests/fast_mode.rs` and
