@@ -5,7 +5,7 @@
  "payout_ladder_used": "real published ladder (from VAULT / the CoinPoker lobby)",
  "inputs_exact": {
   "entries": "exact (VAULT / CoinPoker lobby)",
-  "players_left": "stage chosen (no real count at exactly this point; the table is modelled)"
+  "players_left": "VAULT players left of the real hand cp-1794805462 (3, the first 3-handed hand)"
  },
  "vs_real_bubble": "after the real bubble (in the money)",
  "tournament": {
@@ -16,11 +16,12 @@
   "currency": "USDT",
   "entries": 717,
   "start_stack": 100000,
-  "total_chips": 71700000,
+  "total_chips": 72504000,
+  "chips_note": "Chips in play = 72,504,000, the real sum of the six stacks of VAULT hand cp-1794801634 (6 left; 72,502,500 at 3 left in cp-1794805462, 1,500 less, unexplained). VAULT lists 717 entries x 100,000 = 71,700,000: 804,000 more chips are in play, about 8 more starting stacks, so the real entry count may be ~725 (the 717 may be an earlier lobby count; late reg / re-entries). Entries and payouts are used as VAULT has them.",
   "prize_pool": 7499.45,
   "payout_sum": 7499.45,
   "places_paid": 112,
-  "payout_note": "Payouts as saved in poker-coach (from the CoinPoker lobby via VAULT); no public results page.",
+  "payout_note": "Payouts as in VAULT's tournaments table (from the CoinPoker lobby); no public results page.",
   "payouts": [
    1282,
    921.28,
@@ -214,23 +215,28 @@
    }
   ],
   "structure": {
-   "level_minutes": "about 8 (from screen timers)",
-   "ante": "every player posts an ante of BB/6 (L4 800/1,600 (270), L6 1,200/2,400 (400), L7 1,400/2,800 (470), L23 15K/30K (5K), 17.5K/35K (5.85K))",
+   "level_minutes": "about 8 (VAULT hand times)",
+   "ante": "every player posts an ante of BB/6, rounded (VAULT: L4 800/1,600 (270), L24 17.5K/35K (5,850), L27 30K/60K (10,000), L36 150K/300K (50,000), L43 500K/1M (167,500))",
    "ante_order": "n/a (classic ante, all players)",
    "levels_used": {
-    "17.5K/35K": [
-     17500,
-     35000,
-     5850
+    "L27 30K/60K": [
+     30000,
+     60000,
+     10000
     ],
-    "estimated 110K/220K": [
-     110000,
-     220000,
-     36667
+    "L36 150K/300K": [
+     150000,
+     300000,
+     50000
+    ],
+    "L43 500K/1M": [
+     500000,
+     1000000,
+     167500
     ]
    }
   },
-  "table_size": "6-max",
+  "table_size": "6-max event; the table shrinks as the field thins (5-max at 39 left, 6-max at the final table with 6 left, 3-max at 3 left)",
   "real_bubble": {
    "day": "the single day (online, one field)",
    "detail": "112 paid; the bubble burst before 71 left (a screen read at 71 left shows the pay ladder running)."
@@ -244,14 +250,14 @@
   "players_left": 3,
   "places_paid": 112,
   "in_the_money": true,
-  "small_blind": 110000,
-  "big_blind": 220000,
-  "ante": 36667,
+  "small_blind": 500000,
+  "big_blind": 1000000,
+  "ante": 167500,
   "ante_kind": "per_player",
-  "ante_total_bb": 0.5,
-  "total_chips": 71700000,
-  "avg_stack_chips": 23900000,
-  "avg_stack_bb": 108.6364,
+  "ante_total_bb": 0.5025,
+  "total_chips": 72502500,
+  "avg_stack_chips": 24167500,
+  "avg_stack_bb": 24.1675,
   "model": "icm",
   "field_kind": "single",
   "field": {
@@ -266,59 +272,54 @@
  },
  "table": {
   "size": 3,
-  "button_seat": 3,
+  "button_seat": 1,
   "players": [
    {
     "pos": "BTN",
     "pos_gtow": "BTN",
     "seat": 1,
-    "chips": 49582000,
-    "bb": 225.3727
+    "chips": 41697500,
+    "bb": 41.6975,
+    "name": "pokertrader"
    },
    {
     "pos": "SB",
     "pos_gtow": "SB",
     "seat": 2,
-    "chips": 16925000,
-    "bb": 76.9318
+    "chips": 10417500,
+    "bb": 10.4175,
+    "name": "gtofinance",
+    "hero": true
    },
    {
     "pos": "BB",
     "pos_gtow": "BB",
     "seat": 3,
-    "chips": 5193000,
-    "bb": 23.6045
+    "chips": 20387500,
+    "bb": 20.3875,
+    "name": "FlaustreJulia"
    }
   ],
-  "note": "Constructed: chip shares of A2's real 3-handed counts (128.9M / 44.0M / 13.5M) applied to this event's chips; chip leader on the button. Seats listed BTN, SB, BB."
+  "note": "Real: VAULT hand cp-1794805462 (3 left, L43 500K/1M, ante 167,500 from every player (BB/6 rounded), 3-max, button seat 1): all three stacks before posting, seats and names. Seats listed BTN, SB, BB."
  },
  "estimated": [
-  "level (BB 220K estimated)",
-  "stacks constructed from another event"
+  "chips in play 72,504,000 (real, 6-handed table) vs 717 x 100,000 in VAULT: entries may be ~725; entries and payouts used as VAULT has them"
  ],
  "sources": [
   {
-   "url": "hand-vault/tests/fixtures/coinpoker/*.ocr.json (screen reads of this event)",
+   "url": "VAULT hand-vault.db (read-only): tournaments.id 2568953 and the hands cp-1794796206 / cp-1794801634 / cp-1794805462",
    "fetched": "2026-12-17"
   },
   {
-   "url": "hand-vault/src/sites/coinpoker/screen/read.test.ts",
-   "fetched": "2026-12-17"
-  },
-  {
-   "url": "poker-coach/reports/pub/catalog_icm3bp_bb_btn_30.json",
-   "fetched": "2026-12-17"
-  },
-  {
-   "url": "https://www.pokernews.com/tours/world-series-of-poker-paradise/2026-wsop-paradise/event-4-10000-ggmillions/chips.880388.htm",
+   "url": "VAULT hand-vault.db (read-only): tournament 2568953, hand cp-1794805462",
    "fetched": "2026-12-17"
   }
  ],
  "gtow_input": {
   "stacks_bb": [
-   225.3727,
-   76.9318,
-   23.6045
+   41.6975,
+   10.4175,
+   20.3875
   ],
   "positions": [
    "BTN",
@@ -327,12 +328,12 @@
   ],
   "ante": {
    "type": "per_player",
-   "ante_bb": 0.1667
+   "ante_bb": 0.1675
   },
   "icm": {
    "left": 3,
    "entrants": 717,
-   "avg_bb": 108.6364,
+   "avg_bb": 24.1675,
    "others_bb": null,
    "payouts": "tournament.payouts[:players_left]",
    "prize_pool": 2865.31
@@ -342,13 +343,13 @@
   "operation": "nash",
   "args": {
    "stacks": [
-    49582000,
-    16925000,
-    5193000
+    41697500,
+    10417500,
+    20387500
    ],
-   "big_blind": 220000,
-   "small_blind": 110000,
-   "ante": 36667,
+   "big_blind": 1000000,
+   "small_blind": 500000,
+   "ante": 167500,
    "ante_type": "regular",
    "equity": {
     "model": "icm",
@@ -11030,6 +11031,8 @@
     }
    }
   },
-  "issues": []
+  "issues": [],
+  "stale": true,
+  "stale_reason": "GTOW was solved on the previous inputs of this spot; changed since: stacks_bb [225.3727, 76.9318, 23.6045] -> [41.6975, 10.4175, 20.3875]; ante {'type': 'per_player', 'ante_bb': 0.1667} -> {'type': 'per_player', 'ante_bb': 0.1675}; icm.avg_bb 108.6364 -> 24.1675; small_blind 110000 -> 500000; big_blind 220000 -> 1000000; ante 36667 -> 167500; total_chips 71700000 -> 72502500"
  }
 }

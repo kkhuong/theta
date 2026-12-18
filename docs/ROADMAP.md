@@ -42,6 +42,11 @@ Not scheduled yet:
      flops each, 8-max push/fold). Next: packs generated from a tournament's structure, payouts and stack ranges
      (push/fold, reshoves, ICM), and answers for suit-equivalent boards (a pack answers only the exact board text).
   3. Later layers make both modes faster: warm-start nets, then value nets as an instant mode.
+  4. **Direction (Kevin, 2026-12-17): Fast mode becomes inexact solving.** Today's Fast mode stays (off by default)
+     but is only modestly faster (1.4–2x where Home is already quick) and gets big speedups only by cutting bet
+     sizes, which changes the strategy. Its future: fast answers from nets (value / warm-start), learned or cached
+     subgames and other approximations, on the tree the user built; accuracy still matters and is always measured
+     and shown, but exactness is not required. Never quietly simplify the user's tree.
 - **After the refactor.**
   - **CI clippy is red on main (found 2026-12-17):** `-D correctness` fails on theta-pio's `eq_op` lint in
     `walk/v4_large.rs`, `walk/v4_small.rs` and `street0.rs` (a value compared with itself). Fix first, with the
@@ -87,6 +92,10 @@ Not scheduled yet:
        enough); sweep the rest for cheap wins (allocations and clones in loops, hashing, `Vec<Vec<_>>` → flat arrays,
        struct layout, inlining across crates); and try build-level gains that change no code: PGO
        (profile-guided optimisation) and `target-cpu` builds for this Mac.
+       **Speed pass, night of 2026-12-17** ([results/speed_pass_2026-12-17](results/speed_pass_2026-12-17/README.md)):
+       postflop `storage: "compact"` (8-bit river regrets, no sums: the GTO Wizard-exact Ks7d2c flop tree 80.1 GB ->
+       14.0 GB estimated); GTOpen sampling gate 0 failed (2 runouts take 0.92 of 8's time: stopped). Saves are written and
+       installed a batch of chunks at a time. Open: smaller node metadata for compact trees.
        **Experiment: GTOpen 1.45.0's sample share, mapped onto Monte Carlo runouts** (2026-12-17). Showdowns are valued
        on fewer of the 8 runouts while the convergence indicator is high, and on all of them once it is low, following
        each check both ways. Off must give the same bits. Gate 0 first: `mc6` with 2 vs 8 runouts must differ by more

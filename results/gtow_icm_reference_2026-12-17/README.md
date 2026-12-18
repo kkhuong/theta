@@ -73,8 +73,13 @@ never happened as such), every other spot is after the real bubble, in the money
   800/1,600 (270), L6 1,200/2,400 (400), L7 1,400/2,800 (470), L23 15K/30K (5K); `read.test.ts` 17.5K/35K (5.85K)).
   The earlier note "0.167bb" is this ratio. Levels about 8 minutes (screen timers).
 - **No public data**: CoinPoker's pages refuse automated reads (HTTP 403), no results or structure page exists, and
-  the event is only in the client lobby. VAULT's database could not be opened from this session (sandbox), and its
-  connector was not available; so the B levels at 40 / 6 / 3 left and most B stacks are estimated (below).
+  the event is only in the client lobby. The first build (phase 1) could not open VAULT and estimated B. **Second
+  build (2026-12-17, Kevin's approval to read VAULT read-only): B is now taken from three real VAULT hands of
+  tournament 2568953** (Kevin played to the end of this event, 384 hands saved, down to heads-up):
+  `sqlite3 'file:<hand-vault.db>?immutable=1'` (`hands.data` JSON: level, players left, every seat's stack before
+  posting, names, button). Real levels seen: L24 17.5K/35K (5,850), L27 30K/60K (10K), L36 150K/300K (50K, 8 and 6
+  left), L43 500K/1M (167.5K, 3 left). Chips in play 72,504,000 at 6 left vs 717 x 100,000 = 71.7M in VAULT's
+  tournament row (804,000 more: about 8 more starting stacks; entries may be ~725, 717 kept); 72,502,500 at 3 left.
 
 ## How each spot was built
 
@@ -91,9 +96,9 @@ never published, so the button is put on the highest seat (SB = seat 1, BB = sea
 | `a1_ft_8` | Official FT seat draw (`chips.796120`, L34) | none |
 | `a2_mid_137` | 137-left count after dinner on Day 2 (`chips.879559`, L20 20k/40k/40k, total 186,152,000) | No seat lists at that point: table = 8 mid-quantile stacks of the real 137, others = the remaining 129 real stacks |
 | `a2_ft_8` | FT seat draw (`chips.879911`, L31 250k/500k/500k, total 186,425,000) | none |
-| `b_mid_40` | A real table of this event at 71 left (hand-vault `sixmax-blue-felt.ocr.json`: L23 15K/30K (5K), clockwise 19.75 / 45.72 / 42.23 / 13.39 (dealer) / 3.31 / 70.46bb, read mid-hand); the 17.5K/35K (5.85K) level of this event | Table scaled in chips by 71/40 to 40 left; level 17.5K/35K assumed in play at 40 left; the other 34 stacks have the shape of A2's real 137-left counts scaled to the remaining chips |
-| `b_ft_6` | The VAULT 8-left hand cp-1794800851 (poker-coach `player/sims.md`, 2026-11-18): BTN 41.6 / SB 23.6 / BB 21.3bb; VAULT's average 40.36bb at 8 left -> BB ~222K | BB 220K (110K/220K, ante 36,667) assumed; LJ / HJ / CO share the remaining chips 22 / 45 / 33% |
-| `b_3h` | Shape of A2's real 3-handed count (128.9M / 44.0M / 13.5M, `chips.880388`) | Applied to B's 71.7M chips at the estimated 220K BB (avg 108.6bb, likely deeper than the real 3-handed) |
+| `b_mid_40` | VAULT hand cp-1794796206 (02:30:06 UTC, **39 left**: no hand was dealt at exactly 40; 41 left = a 4-handed table, 39 = the first full 5-max table), L27 30K/60K, ante 10K from each, button seat 3: SB Kevin (gtofinance) 3,985,600 / BB berylsteinbach 849,400 / HJ DeeBlade 1,579,000 / CO Patrik10 1,046,200 / BTN BobRossDad 1,009,600 | The 34 other stacks (shape of A2's real 137-left counts scaled to the remaining 64.03M chips) |
+| `b_ft_6` | VAULT hand cp-1794801634 (04:00:34 UTC, **6 left**, the first 6-handed hand), L36 150K/300K, ante 50K, button seat 3: LJ FlaustreJulia 17,399,000 / HJ PRPirate420 6,839,000 / CO pokertrader 14,549,000 / BTN ls16 20,930,000 / SB fickle820933677 6,335,000 / BB Kevin 6,452,000 | none |
+| `b_3h` | VAULT hand cp-1794805462 (05:04:22 UTC, **3 left**, the first 3-handed hand), L43 500K/1M, ante 167.5K, button seat 1: BTN pokertrader 41,697,500 / SB Kevin 10,417,500 / BB FlaustreJulia 20,387,500 | none |
 
 Spot table (bb, action order):
 
@@ -106,12 +111,21 @@ Spot table (bb, action order):
 | a1_ft_8 | 8 | 2M/4M + 4M | 45.2 | U8 41.2 U7 141.8 LJ 37.5 HJ 32.6 CO 8.2 BTN 28.6 SB 52.8 BB 19.0 |
 | a2_mid_137 | 137 | 20k/40k + 40k | 34.0 | U8 72.5 U7 10.2 LJ 33.1 HJ 15.5 CO 52.9 BTN 25.5 SB 41.8 BB 20.0 |
 | a2_ft_8 | 8 | 250k/500k + 500k | 46.6 | U8 49.4 U7 8.5 LJ 47.4 HJ 7.2 CO 73.0 BTN 123.0 SB 40.5 BB 23.8 |
-| b_mid_40 | 40 | 17.5K/35K, 5.85K each | 51.2 | LJ 30.1 HJ 69.6 CO 64.3 BTN 20.4 SB 5.0 BB 107.2 |
-| b_ft_6 | 6 | 110K/220K, 36,667 each (est.) | 54.3 | LJ 52.7 HJ 107.7 CO 79.0 BTN 41.6 SB 23.6 BB 21.3 |
-| b_3h | 3 | 110K/220K, 36,667 each (est.) | 108.6 | BTN 225.4 SB 76.9 BB 23.6 |
+| b_mid_40 | 39 | 30K/60K, 10K each | 31.0 | HJ 26.3 CO 17.4 BTN 16.8 SB 66.4 (Kevin) BB 14.2 |
+| b_ft_6 | 6 | 150K/300K, 50K each | 40.3 | LJ 58.0 HJ 22.8 CO 48.5 BTN 69.8 SB 21.1 BB 21.5 (Kevin) |
+| b_3h | 3 | 500K/1M, 167.5K each | 24.2 | BTN 41.7 SB 10.4 (Kevin) BB 20.4 |
 
-To replace B's estimates with real numbers: read the event's levels and stacks at 40 / 6 / 3 left from VAULT
-(`tournaments` + `hands` for tournament 2568953) and edit `build_spots.sn`.
+Earlier (estimated) B rows, replaced 2026-12-17: b_mid_40 40 left 17.5K/35K (5.85K) avg 51.2bb LJ 30.1 HJ 69.6 CO 64.3
+BTN 20.4 SB 5.0 BB 107.2; b_ft_6 110K/220K (36,667) avg 54.3bb LJ 52.7 HJ 107.7 CO 79.0 BTN 41.6 SB 23.6 BB 21.3;
+b_3h 110K/220K avg 108.6bb BTN 225.4 SB 76.9 BB 23.6.
+
+**GTOW inputs changed for the three B spots** (so their `gtow` blocks, solved on the old inputs, are `stale: true`; the
+reason is in each spot's `gtow.stale_reason`; GTOW was not re-run): `b_mid_40`: table size 6 -> 5 (positions
+UTG/HJ/CO/BTN/SB/BB -> HJ/CO/BTN/SB/BB, 5-handed GTOW names assumed), all stacks, blinds 17.5K/35K -> 30K/60K, ante
+0.1671 -> 0.1667bb, players left 40 -> 39 (payout levels, prize pool 5,788.96 -> 5,758.81), average 51.2 -> 31.0bb,
+the 34 other stacks (bb); `b_ft_6`: all six stacks, BB 220K -> 300K (ante 36,667 -> 50K, same 0.1667bb), average
+54.3 -> 40.3bb; `b_3h`: all three stacks, BB 220K -> 1M (ante 0.1667 -> 0.1675bb), average 108.6 -> 24.2bb. Unchanged:
+entrants 717, payouts, ICM model, players left at 6 and 3. The Ks7d2c postflop of `b_ft_6` is stale too.
 
 Sources (all fetched 2026-12-17):
 - A1: https://www.pokernews.com/tours/world-series-of-poker-paradise/2025-wsop-paradise/event-11-25000-super-main-event/
@@ -120,7 +134,8 @@ Sources (all fetched 2026-12-17):
 - A2: https://www.pokernews.com/tours/world-series-of-poker-paradise/2026-wsop-paradise/event-4-10000-ggmillions/
   (`payouts.htm`, `chips.878687.htm`, `chips.879519.htm`, `chips.879559.htm`, `chips.879911.htm`, `chips.879990.htm`,
   `chips.880388.htm`); overlay: https://www.pokerlistings.com/news/wsop-paradise-ggmillions-overlay-misses-guarantee
-- B: `hand-vault/tests/fixtures/coinpoker/sixmax-*.ocr.json`, `hand-vault/src/sites/coinpoker/screen/read.test.ts`,
+- B: VAULT hand-vault.db (read-only; tournament 2568953, hands cp-1794796206, cp-1794801634, cp-1794805462, and
+  cp-1794800851 for the 8-left level); earlier build: `hand-vault/tests/fixtures/coinpoker/sixmax-*.ocr.json`,
   `poker-coach/reports/pub/catalog_icm3bp_bb_btn_30.json`, `poker-coach/player/sims.md`.
 
 ## GTOW limits
@@ -167,9 +182,9 @@ library mode, no HTTP 429.
 | a1_ft_8 | 651ee583 | 24 | U8 16 U7 37 LJ 23 HJ 26 CO 30 BTN 35 SB 90 |
 | a2_mid_137 | d3d0799e | 26 | U8 18 U7 18 LJ 23 HJ 22 CO 36 BTN 39 SB 91 |
 | a2_ft_8 | 1e16c3a8 | 26 | U8 15 U7 14 LJ 18 HJ 23 CO 36 BTN 79 SB 95 |
-| b_mid_40 | d2e0c690 | 14 | LJ 22 HJ 27 CO 34 BTN 41 SB 77 |
-| b_ft_6 | d9e6572e | 16 | LJ 19 HJ 40 CO 44 BTN 42 SB 88 |
-| b_3h | f0de3e9e | 7 | BTN 63 SB 83 |
+| b_mid_40 (stale) | d2e0c690 | 14 | LJ 22 HJ 27 CO 34 BTN 41 SB 77 |
+| b_ft_6 (stale) | d9e6572e | 16 | LJ 19 HJ 40 CO 44 BTN 42 SB 88 |
+| b_3h (stale) | f0de3e9e | 7 | BTN 63 SB 83 |
 
 (SB RFI includes limps. Full ids, URLs and inputs as entered are in each spot's `gtow` block.)
 

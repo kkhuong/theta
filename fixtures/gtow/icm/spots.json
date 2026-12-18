@@ -43,8 +43,7 @@
     "stack sizes: the real flights' distribution at L11, resampled and scaled to the 441-left average"
    ],
    "gtow": true,
-   "gtow_solution": "517de716-c201-41b3-a877-f6cc56474a2c",
-   "gtow_url": "https://app.gtowizard.com/solutions?solution_type=custom&custree_id=205e1138-8de6-4d76-abba-181aaa3cdbd7&cussol_id=517de716-c201-41b3-a877-f6cc56474a2c&history_spot=0"
+   "gtow_stale": false
   },
   {
    "id": "a1_itm_202",
@@ -84,8 +83,7 @@
    },
    "estimated": [],
    "gtow": true,
-   "gtow_solution": "ea098c5d-4fb9-4446-bfca-bcd4d1dbab8b",
-   "gtow_url": "https://app.gtowizard.com/solutions?solution_type=custom&custree_id=05a91bec-40dc-48a1-a9a8-36cb80d44a99&cussol_id=ea098c5d-4fb9-4446-bfca-bcd4d1dbab8b&history_spot=0"
+   "gtow_stale": false
   },
   {
    "id": "a1_ladder_24",
@@ -125,8 +123,7 @@
    },
    "estimated": [],
    "gtow": true,
-   "gtow_solution": "acb009e4-0e28-4b72-99d3-2ae8743b18b9",
-   "gtow_url": "https://app.gtowizard.com/solutions?solution_type=custom&custree_id=4c93eb8c-c63b-4ad7-a4ad-e3488c71a500&cussol_id=acb009e4-0e28-4b72-99d3-2ae8743b18b9&history_spot=0"
+   "gtow_stale": false
   },
   {
    "id": "a1_ftbubble_9",
@@ -167,8 +164,7 @@
    },
    "estimated": [],
    "gtow": true,
-   "gtow_solution": "7dd2f2ee-a91a-4f2d-ad69-9b3276bd814a",
-   "gtow_url": "https://app.gtowizard.com/solutions?solution_type=custom&custree_id=da89258f-3c41-4932-8e27-e3f8c7aac264&cussol_id=7dd2f2ee-a91a-4f2d-ad69-9b3276bd814a&history_spot=0"
+   "gtow_stale": false
   },
   {
    "id": "a1_ft_8",
@@ -208,8 +204,7 @@
    },
    "estimated": [],
    "gtow": true,
-   "gtow_solution": "651ee583-8f95-44af-8bd5-494dd06ff4e9",
-   "gtow_url": "https://app.gtowizard.com/solutions?solution_type=custom&custree_id=9da8d552-212d-44be-a0eb-bf872f016c13&cussol_id=651ee583-8f95-44af-8bd5-494dd06ff4e9&history_spot=0"
+   "gtow_stale": false
   },
   {
    "id": "a2_mid_137",
@@ -251,8 +246,7 @@
     "table composition sampled from the real counts"
    ],
    "gtow": true,
-   "gtow_solution": "d3d0799e-79b7-40b1-b3cf-a65337b1c4bb",
-   "gtow_url": "https://app.gtowizard.com/solutions?solution_type=custom&custree_id=6aa78d86-33d0-484f-90aa-e25d76fefcae&cussol_id=d3d0799e-79b7-40b1-b3cf-a65337b1c4bb&history_spot=0"
+   "gtow_stale": false
   },
   {
    "id": "a2_ft_8",
@@ -292,51 +286,47 @@
    },
    "estimated": [],
    "gtow": true,
-   "gtow_solution": "1e16c3a8-e9d1-4d4b-8cb0-147aee149feb",
-   "gtow_url": "https://app.gtowizard.com/solutions?solution_type=custom&custree_id=fbbb77f7-6d83-4abc-b101-b3c210eb85a7&cussol_id=1e16c3a8-e9d1-4d4b-8cb0-147aee149feb&history_spot=0"
+   "gtow_stale": false
   },
   {
    "id": "b_mid_40",
    "event": "b",
-   "stage": "mid-money (40 left of 112 paid)",
+   "stage": "mid-money (39 left of 112 paid)",
    "field": "single",
    "payout_ladder_used": "real published ladder (from VAULT / the CoinPoker lobby)",
    "inputs_exact": {
     "entries": "exact (VAULT / CoinPoker lobby)",
-    "players_left": "stage chosen (no real count at exactly this point; the table is modelled)"
+    "players_left": "VAULT players left of the real hand cp-1794796206 (39; no hand was dealt at exactly 40 left)"
    },
    "vs_real_bubble": "after the real bubble (in the money)",
    "real_bubble_day": "the single day (online, one field)",
    "entries": 717,
-   "players_left": 40,
+   "players_left": 39,
    "places_paid": 112,
    "other_players": 34,
-   "other_avg_bb": 51.5319,
-   "total_chips": 71700000,
+   "other_avg_bb": 31.3893,
+   "total_chips": 72504000,
    "blinds": [
-    17500,
-    35000,
-    5850
+    30000,
+    60000,
+    10000
    ],
    "ante_kind": "per_player",
-   "avg_bb": 51.2,
+   "avg_bb": 31.0,
    "model": "mtt_icm",
    "table_bb": {
-    "LJ": 30.1,
-    "HJ": 69.6,
-    "CO": 64.3,
-    "BTN": 20.4,
-    "SB": 5.0,
-    "BB": 107.2
+    "HJ": 26.3,
+    "CO": 17.4,
+    "BTN": 16.8,
+    "SB": 66.4,
+    "BB": 14.2
    },
    "estimated": [
-    "level at 40 left (17.5K/35K seen in this event, time unknown)",
-    "table scaled from 71 left",
-    "other stacks shape from another event"
+    "34 other stacks (shape from another event; the table is real)",
+    "chips in play 72,504,000 (real, 6-handed table) vs 717 x 100,000 in VAULT: entries may be ~725; entries and payouts used as VAULT has them"
    ],
    "gtow": true,
-   "gtow_solution": "d2e0c690-aa31-4ef3-b0e7-d96a42809f22",
-   "gtow_url": "https://app.gtowizard.com/solutions?solution_type=custom&custree_id=6b7b4698-bc1d-4cca-a267-7dc3524fe40a&cussol_id=d2e0c690-aa31-4ef3-b0e7-d96a42809f22&history_spot=0"
+   "gtow_stale": true
   },
   {
    "id": "b_ft_6",
@@ -346,7 +336,7 @@
    "payout_ladder_used": "real published ladder (from VAULT / the CoinPoker lobby)",
    "inputs_exact": {
     "entries": "exact (VAULT / CoinPoker lobby)",
-    "players_left": "stage chosen (no real count at exactly this point; the table is modelled)"
+    "players_left": "VAULT players left of the real hand cp-1794801634 (6, six players dealt: the first full 6-handed hand)"
    },
    "vs_real_bubble": "after the real bubble (in the money)",
    "real_bubble_day": "the single day (online, one field)",
@@ -355,30 +345,28 @@
    "places_paid": 112,
    "other_players": 0,
    "other_avg_bb": null,
-   "total_chips": 71700000,
+   "total_chips": 72504000,
    "blinds": [
-    110000,
-    220000,
-    36667
+    150000,
+    300000,
+    50000
    ],
    "ante_kind": "per_player",
-   "avg_bb": 54.3,
+   "avg_bb": 40.3,
    "model": "icm",
    "table_bb": {
-    "LJ": 52.7,
-    "HJ": 107.7,
-    "CO": 79.0,
-    "BTN": 41.6,
-    "SB": 23.6,
-    "BB": 21.3
+    "LJ": 58.0,
+    "HJ": 22.8,
+    "CO": 48.5,
+    "BTN": 69.8,
+    "SB": 21.1,
+    "BB": 21.5
    },
    "estimated": [
-    "level (BB 220K estimated)",
-    "three of six stacks constructed"
+    "chips in play 72,504,000 (real, 6-handed table) vs 717 x 100,000 in VAULT: entries may be ~725; entries and payouts used as VAULT has them"
    ],
    "gtow": true,
-   "gtow_solution": "d9e6572e-98b4-4541-97e9-159791556004",
-   "gtow_url": "https://app.gtowizard.com/solutions?solution_type=custom&custree_id=14f68290-e748-483e-beb2-f4e003a3d036&cussol_id=d9e6572e-98b4-4541-97e9-159791556004&history_spot=0"
+   "gtow_stale": true
   },
   {
    "id": "b_3h",
@@ -388,7 +376,7 @@
    "payout_ladder_used": "real published ladder (from VAULT / the CoinPoker lobby)",
    "inputs_exact": {
     "entries": "exact (VAULT / CoinPoker lobby)",
-    "players_left": "stage chosen (no real count at exactly this point; the table is modelled)"
+    "players_left": "VAULT players left of the real hand cp-1794805462 (3, the first 3-handed hand)"
    },
    "vs_real_bubble": "after the real bubble (in the money)",
    "real_bubble_day": "the single day (online, one field)",
@@ -397,27 +385,25 @@
    "places_paid": 112,
    "other_players": 0,
    "other_avg_bb": null,
-   "total_chips": 71700000,
+   "total_chips": 72502500,
    "blinds": [
-    110000,
-    220000,
-    36667
+    500000,
+    1000000,
+    167500
    ],
    "ante_kind": "per_player",
-   "avg_bb": 108.6,
+   "avg_bb": 24.2,
    "model": "icm",
    "table_bb": {
-    "BTN": 225.4,
-    "SB": 76.9,
-    "BB": 23.6
+    "BTN": 41.7,
+    "SB": 10.4,
+    "BB": 20.4
    },
    "estimated": [
-    "level (BB 220K estimated)",
-    "stacks constructed from another event"
+    "chips in play 72,504,000 (real, 6-handed table) vs 717 x 100,000 in VAULT: entries may be ~725; entries and payouts used as VAULT has them"
    ],
    "gtow": true,
-   "gtow_solution": "f0de3e9e-462f-404e-ae34-cf72d66db21e",
-   "gtow_url": "https://app.gtowizard.com/solutions?solution_type=custom&custree_id=a580680b-07bf-47a6-ad37-789961b6cab1&cussol_id=f0de3e9e-462f-404e-ae34-cf72d66db21e&history_spot=0"
+   "gtow_stale": true
   }
  ]
 }

@@ -12,6 +12,7 @@
 //   placesPaid(form), standing(form)    places paid; where the table stands on the ladder (text)
 //   ladderText(payouts)                 a ladder as lobby lines ("10-11\t748900"), read back exactly
 //   seatLabels(n)                       our position names counted back from the BB
+//   resizeTable(stacks, n, fill)        the table's stacks for n seats, the BB's side kept
 //
 // Units: chips everywhere (blinds, ante, payouts in the prize pool's currency); the table's and the
 // field's stacks in chips or in big blinds (form.unit), sent as chips.
@@ -54,6 +55,15 @@ export function parseStacks(text, what = 'Stacks') {
   const bad = parts.findIndex((p, i) => !Number.isFinite(values[i]) || values[i] <= 0);
   if (bad >= 0) throw new Error(`${what}: "${parts[bad]}" is not a stack above 0.`);
   return values;
+}
+
+/** The table's stacks (action order, first to act first) for n seats: positions are counted back from the BB, so
+ * the stacks from the BB back keep their seats; a shorter table drops the earliest seats, a longer one adds `fill`
+ * (or the first stack) before the first. */
+export function resizeTable(stacks, n, fill) {
+  const k = Math.max(2, Math.min(MAX_SEATS, Math.round(n) || 2));
+  if (stacks.length >= k) return stacks.slice(stacks.length - k);
+  return [...Array(k - stacks.length).fill(stacks[0] ?? fill), ...stacks];
 }
 
 /** The table's stacks in chips. */
@@ -189,6 +199,11 @@ export function formFromSpotFile(d) {
   const players = d.table.players;
   const n = players.length;
   if (n < 2 || n > MAX_SEATS) throw new Error(`The spot's table has ${n} players; the quick form takes 2 to ${MAX_SEATS}.`);
+  const labels = seatLabels(n);
+  const named = players.map((p) => p.pos).filter(Boolean);
+  if (named.length === n && named.some((p, i) => p !== labels[i])) {
+    throw new Error(`The spot's seats (${named.join(' ')}) are not the ${n}-handed positions counted back from the BB (${labels.join(' ')}): list the players in action order, first to act first.`);
+  }
   const req = d.theta_request?.args || {};
   f.name = [d.id, t.name && `${t.name}${s.name ? `, ${s.name}` : ''}`].filter(Boolean).join(': ');
   f.source = d.id || '';

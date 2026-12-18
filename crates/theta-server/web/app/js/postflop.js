@@ -608,7 +608,7 @@ export function postflopPage() {
     rv.setTitle(`${node.player} strategy${study.filter ? ` · ${study.filter.label}` : ''}`);
     // Under a study filter the legend gives the filtered combos' frequencies, not the node's.
     rv.set({ actions: study.filter ? deco.map((a) => ({ ...a, frequency: undefined, ev: undefined })) : deco, cells, combos, unit: node.ev_units === 'payout' ? '$' : 'bb', ...eqrExtras() });
-    const viewSeg = segmented([['solved', 'Solved', 'The solved strategy'], ['best', 'Best response', 'Each hand\'s best reply to the other player as he plays now, locks included, without solving again (B)'], ['why', 'Why', 'Why hands bet: the gain over the check split into value, bluff, denial and draw (W)']], view, (v) => setView(v), { label: 'Grid view', small: true });
+    const viewSeg = segmented([['solved', 'Solved', 'The solved strategy'], ['best', 'Best response', 'Each hand\'s best reply to the other player as he plays now, locks included, without solving again (B)'], ['why', 'Insights', 'Insights: why hands bet, the gain over the check split into value, bluff, denial and draw (W)']], view, (v) => setView(v), { label: 'Grid view', small: true });
     actsEl.append(viewSeg, button('Quiz', () => quiz(), { kind: 'ghost', title: 'Trainer: a hand from this range, you choose, the solver grades (Q)', keys: 'Q' }));
     if (String(node.board || '').replace(/[\s,]/g, '').length === 8) actsEl.append(button('Turn cards…', () => openTurnCards({ handle, path, onPick: (p) => go(p) }), { kind: 'ghost', title: 'This turn decision by what the turn card did to the flop: overcard, pairs, flush card, straight card, blank' }));
     const alt = altView(deco);

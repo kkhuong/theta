@@ -421,7 +421,7 @@ fn action_up(g: &Tables, a: &mut crate::tree::ActionNode, trav: usize, reach_o: 
                 }
             };
             if let Some(pk) = a.packed.as_deref_mut() {
-                pk.store_regrets(unpacked.as_deref().unwrap());
+                pk.store_regrets(unpacked.as_deref().unwrap(), n);
                 let mut ss = Buf::new(n_act * n);
                 pk.load_strat(&mut ss);
                 let old = mask.map(|_| Buf::copy_of(&ss));
@@ -820,7 +820,15 @@ fn copy_framed(g: &Tables, src: &Node, dst: &mut Node, f: &Frame) {
             rows(&s.regrets, &mut d.regrets, perm, n);
             rows(&s.strat_sum, &mut d.strat_sum, perm, n);
             if let (Some(ps), Some(pd)) = (s.packed.as_deref(), d.packed.as_deref_mut()) {
-                rows(&ps.regrets, &mut pd.regrets, perm, n);
+                if ps.is_fp8() {
+                    // Two codes per word: permute the codes, not the words.
+                    let from = ps.fp8_codes();
+                    let mut to = vec![0u8; from.len()];
+                    rows(&from, &mut to, perm, n);
+                    pd.set_fp8_codes(&to, ps.regret_scale);
+                } else {
+                    rows(&ps.regrets, &mut pd.regrets, perm, n);
+                }
                 rows(&ps.strat, &mut pd.strat, perm, n);
                 pd.regret_scale = ps.regret_scale;
                 pd.strat_scale = ps.strat_scale;
@@ -887,9 +895,21 @@ fn copy_swapped(g: &Tables, src: &Node, dst: &mut Node, pair: usize) {
             rows(&s.regrets, &mut d.regrets);
             rows(&s.strat_sum, &mut d.strat_sum);
             if let (Some(ps), Some(pd)) = (s.packed.as_deref(), d.packed.as_deref_mut()) {
-                for (frow, trow) in ps.regrets.chunks_exact(n).zip(pd.regrets.chunks_exact_mut(n)) {
-                    for (t, &q) in trow.iter_mut().zip(perm) {
-                        *t = frow[q as usize];
+                if ps.is_fp8() {
+                    // Two codes per word: permute the codes, not the words.
+                    let from = ps.fp8_codes();
+                    let mut to = vec![0u8; from.len()];
+                    for (frow, trow) in from.chunks_exact(n).zip(to.chunks_exact_mut(n)) {
+                        for (t, &q) in trow.iter_mut().zip(perm) {
+                            *t = frow[q as usize];
+                        }
+                    }
+                    pd.set_fp8_codes(&to, ps.regret_scale);
+                } else {
+                    for (frow, trow) in ps.regrets.chunks_exact(n).zip(pd.regrets.chunks_exact_mut(n)) {
+                        for (t, &q) in trow.iter_mut().zip(perm) {
+                            *t = frow[q as usize];
+                        }
                     }
                 }
                 for (frow, trow) in ps.strat.chunks_exact(n).zip(pd.strat.chunks_exact_mut(n)) {
@@ -1350,6 +1370,77 @@ mod tests {
         assert!((ec - eb).abs() < 1e-3 * a.cfg.pot, "{ec} vs {eb}");
     }
 
+    /// The compact storage (`tree::build_compact`: 8-bit river regrets, f32 turn regrets, no sums) under DCFR+ last
+    /// iterate follows the same solve in f32 storage (the safe reference) to the same accuracy, holds 1 byte per river
+    /// entry, and its readers (exploitability, `ev`, the save) agree with each other.
+    #[test]
+    fn compact_storage_follows_f32_last_iterate() {
+        use crate::kernel::{CfrVariant, KernelOptions};
+        let li = KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: true };
+        let mut a = crate::tree::build_without_sums(turn_game);
+        let mut b = crate::tree::build_compact(turn_game);
+        a.set_kernel_options(li);
+        b.set_kernel_options(li);
+        assert!(b.is_compact() && !b.is_compressed() && !a.is_compact());
+        // Bytes: turn entries 4, river entries 1.
+        fn street_entries(n: &Node, e: &mut [usize; 3]) {
+            match n {
+                Node::Action(x) => {
+                    e[x.board.len() - 3] += x.regrets.len().max(x.packed.as_ref().map_or(0, |p| p.entries()));
+                    x.children.iter().for_each(|c| street_entries(c, e));
+                }
+                Node::Chance(c) => c.children.iter().for_each(|c| street_entries(c, e)),
+                _ => {}
+            }
+        }
+        let mut e = [0; 3];
+        street_entries(&b.root, &mut e);
+        // Two codes per 16-bit word: a row's odd last code takes a byte more.
+        let river = b.storage_bytes() - 4 * (e[0] + e[1]);
+        assert!(river >= e[2] && river < e[2] + e[2] / 100, "{river} bytes for {} river entries", e[2]);
+        assert_eq!(a.storage_bytes(), 4 * (e[0] + e[1] + e[2]));
+        for _ in 0..200 {
+            a.iterate();
+            b.iterate();
+        }
+        let (ea, _) = a.exploitability_fast();
+        let (eb, _) = b.exploitability_fast();
+        println!("exploitability f32 {ea}, compact {eb} (pot {})", a.cfg.pot);
+        assert!(eb < 0.005 * a.cfg.pot && eb < 1.5 * ea + 0.0005 * a.cfg.pot, "{ea} vs {eb}");
+        // Same bits on any thread count (the rounding is a hash of the row).
+        let mut c = crate::tree::build_compact(turn_game);
+        c.set_kernel_options(li);
+        rayon::ThreadPoolBuilder::new().num_threads(1).build().unwrap().install(|| {
+            for _ in 0..200 {
+                c.iterate();
+            }
+        });
+        assert_eq!(c.exploitability_fast().0, eb);
+        // The f64 reader agrees with the fast one.
+        let (ec, _) = b.exploitability();
+        assert!((ec - eb).abs() < 1e-3 * a.cfg.pot, "{ec} vs {eb}");
+    }
+
+    /// A compact solve saved and installed into a new compact game gives the same answer (the 8-bit rows are saved
+    /// as f32 and encode back to the same codes).
+    #[test]
+    fn compact_storage_saves_and_loads() {
+        use crate::kernel::{CfrVariant, KernelOptions};
+        let li = KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: true };
+        let mut g = crate::tree::build_compact(turn_game);
+        g.set_kernel_options(li);
+        for _ in 0..60 {
+            g.iterate();
+        }
+        let e = g.exploitability_fast().0;
+        let mut buf = vec![];
+        crate::save::save(&g, "{}", std::io::Cursor::new(&mut buf), Default::default()).unwrap();
+        let mut h = crate::tree::build_compact(turn_game);
+        h.set_kernel_options(li);
+        crate::save::install(&mut h, &mut std::io::Cursor::new(&buf)).unwrap();
+        assert_eq!(h.exploitability_fast().0, e);
+    }
+
     #[test]
     fn locked_always_check_gives_ip_the_showdown_value() {
         let mut g = polar();
@@ -1493,6 +1584,39 @@ mod tests {
             None => Game::new(cfg, [&r, &r]).unwrap(),
             Some(o) => Game::with_options(cfg, [&r, &r], o).unwrap(),
         }
+    }
+
+    /// The compact storage on a suit-isomorphic tree: the mirrored river cards' 8-bit rows are copied code for code
+    /// when the tree is expanded (`expand_isomorphic`), and the full compact tree built from the start solves the
+    /// same game to the same accuracy.
+    #[test]
+    fn compact_storage_on_an_isomorphic_tree() {
+        use crate::kernel::{CfrVariant, KernelOptions};
+        let li = KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: true };
+        let iso = Some(crate::solver::BuildOptions { compressed: false, isomorphic: true });
+        let mut g = crate::tree::build_compact(|| iso_game("Kh 7h 2h 5d", iso));
+        let mut full = crate::tree::build_compact(|| iso_game("Kh 7h 2h 5d", None));
+        assert!(g.is_compact() && g.is_isomorphic() && full.is_compact());
+        g.set_kernel_options(li);
+        full.set_kernel_options(li);
+        // As a solve does: check every 10 iterations, stop under 1 % of the pot (a last iterate, f32 or 8-bit, can
+        // spike for a few checks on this small tree, so a fixed iteration count is not a fair test).
+        let reach = |g: &mut Game| {
+            for it in 1..=400 {
+                g.iterate();
+                if it % 10 == 0 && g.exploitability_fast().0 < 0.01 * g.cfg.pot {
+                    return it;
+                }
+            }
+            panic!("not under 1 % of the pot in 400 iterations");
+        };
+        let (ig, ifull) = (reach(&mut g), reach(&mut full));
+        let e = g.exploitability_fast().0;
+        g.expand_isomorphic();
+        assert!(g.is_compact() && !g.is_isomorphic());
+        let after = g.exploitability_fast().0;
+        assert!((after - e).abs() < 1e-3 * g.cfg.pot, "{e} -> {after}");
+        println!("compact isomorphic {e} at {ig} iterations, expanded {after}; full tree {ifull} iterations (pot {})", g.cfg.pot);
     }
 
     #[test]

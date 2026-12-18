@@ -337,7 +337,7 @@ export function myHandsPage() {
     };
     const yours = /bet|raise|all-in/i.test(d.action || '');
     return h('details', { class: 'mh-why', open: true },
-      h('summary', null, h('b', null, 'WHY '), `${w.target} over ${w.base}`, yours ? '' : ' (the bet the solve makes most here)', ': ',
+      h('summary', null, h('b', null, 'Insights: '), `${w.target} over ${w.base}`, yours ? '' : ' (the bet the solve makes most here)', ': ',
         h('span', { class: 'num' }, `${fmt.signed(w.gain_bb, 2)} bb`), ` for your hand · ${w.kind}${w.bet && w.bet !== 'none' ? `, ${w.bet}` : ''} · bets it ${fmt.pct(w.frequency || 0)}`),
       h('div', { class: 'mh-why-rows small' }, REASONS.map((x) => row(x, 1)), COSTS.map((x) => row(x, -1))),
       w.solved === false || (w.notes || []).length ? h('div', { class: 'small faint' }, (w.notes || []).join('; ') || 'One of the two actions is hardly played here: the split is rough.') : null);

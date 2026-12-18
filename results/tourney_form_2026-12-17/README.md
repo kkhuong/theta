@@ -39,4 +39,4 @@ bands 10-11, 12-15, then 8s to 79th, then about a quarter of the band's first pl
 - `cargo test -p theta-server --test tourney_form`: each of the 10 spot files through the form's model gives a request
   equal to its `theta_request` (from the spot and from the `theta_request` alone), players left and places paid as in
   the spot, and the ladder text the form shows reads back into the exact real ladder.
-- App smoke page `smoke/pages/tourney.mjs` (jsdom, 12 checks) and layout view `preflop-quick` (Chrome, 4 sizes).
+- App smoke page `smoke/pages/tourney.mjs` (jsdom, 19 checks; since 2026-12-17 evening every expectation is read from the spot files, after the PGT spots were rebuilt from VAULT broke the hard-coded b_mid_40 numbers) and layout view `preflop-quick` (Chrome, 4 sizes).

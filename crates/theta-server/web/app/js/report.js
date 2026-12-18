@@ -243,7 +243,7 @@ export function openReport({ spot, onPick }) {
       agg?.in_short ? inShort(agg.in_short, (flop) => { onPick?.(flop); close(); }) : null,
       h('div', { class: 'row', style: { alignItems: 'center', justifyContent: 'space-between' } }, h('div', null, legend(dOop, 'OOP'), legend(dIp, 'IP after a check')), csvBtn),
       agg ? h('div', { class: 'row', style: { alignItems: 'center', gap: '8px' } },
-        segmented([['texture', 'By texture'], ['class', 'By hand class'], ...(agg.why?.oop || agg.why?.ip_after_check ? [['why', 'Why']] : [])], groupBy, (v) => { groupBy = v; store.set('report.groupBy', v); drawResults(last); }, { label: 'Group by', small: true }),
+        segmented([['texture', 'By texture'], ['class', 'By hand class'], ...(agg.why?.oop || agg.why?.ip_after_check ? [['why', 'Insights']] : [])], groupBy, (v) => { groupBy = v; store.set('report.groupBy', v); drawResults(last); }, { label: 'Group by', small: true }),
         DONE.filter((d) => d.report !== r).length ? h('label', { class: 'small muted row', style: { alignItems: 'center', gap: '4px' } }, 'Compare with', select([['', 'none'], ...DONE.filter((d) => d.report !== r).map((d, i) => [String(i), d.label])], compareWith == null ? '' : String(compareWith), (v) => { compareWith = v === '' ? null : Number(v); drawResults(last); })) : null) : null,
       groupBy === 'why' && agg?.why ? whyTables(agg.why) : sumTable ? [h('h3', { class: 'sec-t' }, groupBy === 'class' ? 'By hand class (weighted over the flops)' : 'By texture (weighted)'), h('div', { class: 'rp-scroll' }, sumTable)] : h('p', { class: 'small muted' }, `${rows.length} flops done…`),
       agg && compareWith != null ? compareTable(r, DONE.filter((d) => d.report !== r)[compareWith]?.report) : null,
@@ -275,7 +275,7 @@ function whyTables(why) {
     const lines = w.lines || [];
     let max = 1e-9;
     for (const l of lines) { const p = l.bet_parts || {}; max = Math.max(max, REASONS.reduce((s, q) => s + Math.max(0, p[q.key] ?? 0), 0), COSTS.reduce((s, q) => s - Math.min(0, p[q.key] ?? 0), 0)); }
-    return [h('h3', { class: 'sec-t' }, `Why ${who} bets (${w.flops} flops; per betting combo, % of the pot)`),
+    return [h('h3', { class: 'sec-t' }, `Insights: why ${who} bets (${w.flops} flops; per betting combo, % of the pot)`),
       h('div', { class: 'why-key small' }, REASONS.map((q) => h('span', { title: q.tip }, h('span', { class: 'sw', style: { background: q.color } }), q.label)), h('span', null, h('span', { class: 'sw', style: { background: 'var(--text-3)' } }), 'Costs')),
       h('div', { class: 'why-lines' }, lines.map((l) => {
         const p = l.bet_parts || {};

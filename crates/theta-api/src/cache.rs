@@ -621,12 +621,12 @@ fn age_text(stored_at: u64) -> String {
     }
 }
 
-/// The arguments as the key sees them (see the module documentation).
 /// Arguments that say how far, how fast or how a spot is solved, or what the answer shows, not which spot it is: left
 /// out of [`spot_fingerprint`] (with [`IGNORED`] and [`WRITES`]). An argument not listed here counts as part of the
 /// spot (a new one makes results look stale rather than current).
-const NOT_THE_SPOT: [&str; 27] = [
+const NOT_THE_SPOT: [&str; 28] = [
     "accuracy",
+    "storage",
     "max_iterations",
     "iterations",
     "time_limit",
@@ -711,6 +711,7 @@ pub fn fingerprint_schema() -> Value {
     })
 }
 
+/// The arguments as the key sees them (see the module documentation).
 pub fn canonical(name: &str, args: &Value) -> Value {
     let mut obj = args.as_object().cloned().unwrap_or_default();
     for k in IGNORED {
@@ -778,7 +779,7 @@ mod tests {
         };
         assert_eq!(fp(&base).len(), 16);
         // Solving, output and file settings, spaces in a range, a default given or not: the same spot.
-        for change in [json!({"accuracy": 0.2}), json!({"max_iterations": 50, "threads": 2, "mode": "fast"}), json!({"ip_range": "QQ,AK"}),
+        for change in [json!({"accuracy": 0.2}), json!({"max_iterations": 50, "threads": 2, "mode": "fast", "storage": "u16"}), json!({"ip_range": "QQ,AK"}),
                        json!({"save": "/tmp/x.theta", "handle": "h1", "hands": true}), json!({"pot": 6.10})] {
             assert_eq!(same(change.clone()), fp(&base), "{change}");
         }
