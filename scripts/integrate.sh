@@ -282,7 +282,7 @@ app_smoke() { # [all]
 suite() { # the nextest suite with the doctests beside it
   local nx=(cargo nextest run --profile fast-test --cargo-profile fast-test --workspace --no-fail-fast)
   step "suite (nextest) + doctests beside it"; wait_bench
-  "${nx[@]}" --no-run >>"$LOG" 2>&1 || { gate_fail "build tests"; return 1; }
+  cargo nextest run --profile fast-test --cargo-profile fast-test --workspace --no-run >>"$LOG" 2>&1 || { gate_fail "build tests"; return 1; }   # (--no-fail-fast is refused with --no-run)
   # Doctests are small rustdoc runs, mostly compile time: they use the cores nextest's few long tests leave idle.
   # They start once nextest has its binaries and runs them itself (its cargo has exited and released the build
   # folder's lock, which `cargo test --doc` holds for its whole run).
