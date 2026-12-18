@@ -240,6 +240,10 @@ suite() { # the nextest suite with the doctests beside it
   [ $rc_n = 0 ] || { gate_fail "nextest ($sum)"; return 1; }
   [ $rc_d = 0 ] || { gate_fail "doctests (see the log)"; return 1; }
   gate_pass "nextest: $sum; doctests"
+  # The five slowest tests, from nextest's JUnit report (.config/nextest.toml; nextest writes it under theta/target/).
+  grep -o '<testcase name="[^"]*" classname="[^"]*" timestamp="[^"]*" time="[^"]*"' "$THETA/target/nextest/fast-test/junit.xml" 2>/dev/null \
+    | sed 's/<testcase name="\([^"]*\)" classname="\([^"]*\)".* time="\([^"]*\)"/\3 \2 \1/' | sort -rn | head -5 \
+    | awk '{printf "      slowest: %6.0f s  %s %s\n", $1, $2, $3}' | tee -a "$LOG" || true
 }
 theta_check() {
   [ $check = 1 ] || { note "SKIP  theta-check (--skip-check)"; return 0; }

@@ -39,6 +39,6 @@ filter = 'package(theta-cli) & binary(tune)'
 threads-required = 'num-test-threads'
 
 # A JUnit report of every run (per-test times; scripts/integrate.sh prints the slowest from it):
-# $CARGO_TARGET_DIR/nextest/fast-test/junit.xml.
+# target/nextest/fast-test/junit.xml in the checkout (nextest's store folder, not CARGO_TARGET_DIR).
 [profile.fast-test.junit]
 path = "junit.xml"

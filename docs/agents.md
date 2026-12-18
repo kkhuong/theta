@@ -417,7 +417,7 @@ not depend on the machine.
     merge, under the integrate lock; log `$TMPDIR/theta-nightly-<time>.log`, result in `~/Code/.integrate_nightly`
     (`last_run`, `last_pass` commit, `log`). No cron entry is installed; Kevin's to add, e.g. a crontab line
     `30 5 * * * /Users/kkhuong/Code/theta/scripts/integrate.sh --nightly >/dev/null 2>&1` (05:30, after the
-    speed pass's busiest hours; cargo, node and snake must be on cron's PATH, so set `PATH=` in the crontab).
+    speed pass's busiest hours; cargo, cargo-nextest, node and snake must be on cron's PATH: results/merge_speed_2026-12-17 has the line).
   - **One run at a time** (2026-12-17): integrate.sh holds `~/Code/.integrate_lock` for the whole run (others wait;
     a dead owner's lock is taken over) and refuses to start while a merge is unresolved. Any other commit or push in
     the main checkout (a results-only commit, a hand fix) goes through the lock too:
