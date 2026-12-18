@@ -3,6 +3,12 @@
 #
 #   scripts/integrate.sh BRANCH [--push] [--skip-check]
 #   scripts/integrate.sh --gates-only [--push] [--skip-check]   (after fixing a failed gate on top of the merge)
+#   scripts/integrate.sh --run -- CMD ...   (any other commit/push in ~/Code, e.g. a results-only commit: runs CMD
+#                                            in ~/Code under the integrate lock)
+#
+# Only one integrate runs at a time: the lock is ~/Code/.integrate_lock (waits while held; a dead owner's lock is
+# taken over), and nothing starts while a merge is unresolved (MERGE_HEAD). Never commit or push in ~/Code by
+# hand while a run holds the lock: use --run.
 #
 # Run it in the main checkout (~/Code, on main). Steps, stopping at the first failure:
 #   1. theta/ has no uncommitted tracked changes (other projects' files are left alone);
@@ -26,16 +32,38 @@ set -euo pipefail
 CODE=/Users/kkhuong/Code
 THETA=$CODE/theta
 LOCK=${BENCH_LOCK:-$CODE/.bench_lock}
-push=0; check=1; gates_only=0; branch=
-for a in "$@"; do
-  case "$a" in
+ILOCK=$CODE/.integrate_lock
+push=0; check=1; gates_only=0; branch=; run_cmd=()
+while [ $# -gt 0 ]; do
+  case "$1" in
     --push) push=1 ;; --skip-check) check=0 ;; --gates-only) gates_only=1 ;;
-    -*) echo "unknown option $a" >&2; exit 2 ;; *) branch=$a ;;
+    --run) shift; [ "${1:-}" = -- ] && shift; run_cmd=("$@"); break ;;
+    -*) echo "unknown option $1" >&2; exit 2 ;; *) branch=$1 ;;
   esac
+  shift
 done
-[ $gates_only = 1 ] || [ -n "$branch" ] || { sed -n '2,/^set /p' "$0" | grep '^#'; exit 2; }
+[ $gates_only = 1 ] || [ -n "$branch" ] || [ ${#run_cmd[@]} -gt 0 ] || { sed -n '2,/^set /p' "$0" | grep '^#'; exit 2; }
+
+# One integrate at a time in the shared main checkout (2026-12-17: overlapping runs pushed each other's merges
+# before their gates finished). The lock is a directory; a lock whose owner process is gone is taken over.
+take_integrate_lock() {
+  local n=0
+  while ! mkdir "$ILOCK" 2>/dev/null; do
+    local pid; pid=$(cat "$ILOCK/pid" 2>/dev/null || echo)
+    if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then
+      echo "   integrate lock: owner $pid is gone; taking it over" >&2; rm -rf "$ILOCK"; continue
+    fi
+    [ $n = 0 ] && echo "   integrate lock held by $(cat "$ILOCK/owner" 2>/dev/null || echo '?'); waiting" >&2; n=1
+    sleep 20
+  done
+  echo $$ >"$ILOCK/pid"; echo "$$ ${branch:-${run_cmd[*]:-gates-only}} $(date '+%F %T')" >"$ILOCK/owner"
+  trap 'rm -rf "$ILOCK"' EXIT
+}
+take_integrate_lock
 
 cd "$CODE"
+[ ! -f "$CODE/.git/MERGE_HEAD" ] || { echo "a merge is in progress in $CODE (MERGE_HEAD): finish or abort it first" >&2; exit 1; }
+if [ ${#run_cmd[@]} -gt 0 ]; then "${run_cmd[@]}"; exit $?; fi
 [ "$(git branch --show-current)" = main ] || { echo "not on main in $CODE" >&2; exit 1; }
 LOG=${TMPDIR:-/tmp}/theta-integrate-$(date +%Y%m%d-%H%M%S).log
 export CARGO_TARGET_DIR=$("$THETA/scripts/slot.sh" target main)

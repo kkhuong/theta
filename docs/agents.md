@@ -394,6 +394,11 @@ not depend on the machine.
     theta-check (river_polar, river_srp, turn_srp), check-docs, the app smoke (`scripts/app-smoke.sh`, below) and
     check-arch (`--strict`: any architecture violation fails the gate), then push. A failed gate
     leaves the merge unpushed; fix on top and run `scripts/integrate.sh --gates-only --push`.
+    **One run at a time** (2026-12-17): integrate.sh holds `~/Code/.integrate_lock` for the whole run (others wait;
+    a dead owner's lock is taken over) and refuses to start while a merge is unresolved. Any other commit or push in
+    the main checkout (a results-only commit, a hand fix) goes through the lock too:
+    `scripts/integrate.sh --run -- git commit ...`. Never commit or push in ~/Code by hand while a run is going:
+    overlapping runs pushed each other's merges before their gates finished.
 - **Program names** (2026-12-17): `programs.toml` holds the prefix and every program name (`theta`, `theta-website`, `theta-upi`,
   `theta-desktop`, `theta-tracker`, `theta-data`, `theta-release`, `theta-check`); `crates/theta-runtime/src/programs.rs` is generated
   from it (code prints `programs::WEBSITE` and so on). `scripts/rename-programs.sh` (after editing the prefix) rewrites every
