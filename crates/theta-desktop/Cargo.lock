@@ -3972,6 +3972,7 @@ dependencies = [
  "rayon",
  "theta-cards",
  "theta-postflop",
+ "theta-runtime",
 ]
 
 [[package]]

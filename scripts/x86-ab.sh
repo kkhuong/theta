@@ -14,7 +14,7 @@
 #
 # Run on a quiet machine (bench.sh waits for one: no cargo / rustc, load under 3), outside the Mac's night window
 # rules (they apply to Kevin's Mac only: set BENCH_ANYTIME=1 elsewhere). Linux and macOS (Intel) are supported;
-# Windows through Git Bash (bench.sh then times with bash's `time`: wall and CPU, no memory). Needs cargo, git,
+# Windows through Git Bash, not yet tried there (bench.sh then times with bash's `time`: wall and CPU, no memory). Needs cargo, git,
 # perl and python3 (or snake). After the run: copy OUT_DIR into theta/results/ and record the verdict in
 # docs/PLATFORMS.md ("x86_64: AVX2 and FMA"); turn THETA_X86_LEVEL=auto on by default only if v3 is faster.
 set -euo pipefail

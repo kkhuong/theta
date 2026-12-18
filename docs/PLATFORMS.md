@@ -59,38 +59,49 @@ fix list are below, "Per-OS audit"):
 - Fixed 2026-12-18: aarch64 Linux compiles (Issues, 1); no test writes to `/tmp` (Issues, 2); Windows could not check
   the repository out (files named `r:0`, `r:0:c`: Issues, 8).
 
-## Status (2026-12-14)
+## Status (2026-12-18)
 
-`cargo check --release --workspace --target <t>` from macOS (M3 Pro), `scripts/cross-check.sh`. Foreign targets
-are checked with a stub C compiler (`scripts/stub-cc.sh`): `cargo check` never links, so this checks all Rust code
-under that target's `cfg`, but not the C of QuickJS and mimalloc (those are built for real in Docker and CI).
+Two kinds of checks. **check**: `cargo check --release --workspace --all-targets --target <t>` from macOS (M3 Pro),
+`scripts/cross-check.sh --all-targets` (tests, examples and benches too). Foreign targets are checked with a stub C
+compiler (`scripts/stub-cc.sh`): `cargo check` never links, so this checks all Rust code under that target's `cfg`,
+but not the C of QuickJS and mimalloc. **build + tests**: real builds and test runs, on this Mac (natively, under
+Rosetta 2, in Docker) and in CI, which runs in the public repository github.com/kkhuong/theta since 2026-12-18
+(`.github/workflows/ci.yml`; first run 50370371363 on main at ce5c3b8).
 
 | Target | check | build + tests | Notes |
 |---|---|---|---|
-| aarch64-apple-darwin | ok | ok (this Mac, other streams' runs) | primary |
-| x86_64-apple-darwin | ok | not run (no Intel Mac; Rosetta possible) | CI: `macos-15-intel` |
-| x86_64-unknown-linux-gnu | ok | CI only (Docker emulation of x86_64 on this Mac is too slow to be worth it) | primary |
-| aarch64-unknown-linux-gnu | **fails in theta-pio** (`c_char` is `u8` there), see Issues | Docker, with the fix as a patch: builds; tests see "Linux test run" | primary |
-| x86_64-unknown-freebsd | ok (with `bindgen` for rquickjs, see below) | CI VM job (weekly / on demand) | |
-| x86_64-pc-windows-msvc | ok | CI | |
-| x86_64-pc-windows-gnu | ok | CI cross-build from Linux (MinGW) | not run: tests would need Wine |
-| theta-desktop (Tauri, own workspace) | ok on macOS | CI on Linux/macOS/Windows | Linux needs webkit2gtk-4.1 |
-| theta-tracker (own workspace, `--features postgres`) | ok on macOS | CI | |
+| aarch64-apple-darwin | ok | this Mac: the whole suite (`scripts/test-affected.sh`, every merge's gates); CI `macos-15` (run 50370371363): builds; 419 tests passed before the run was cancelled, the only failures the goldens' machine readings (fixed below) | primary |
+| x86_64-apple-darwin | ok | this Mac under Rosetta 2, correctness only: theta-runtime, -cards, -payout, -postflop, -preflop, -pio (734 tests) pass as baseline and as x86-64-v3 (735), and `same-bits.sh` finds the two builds' answers identical ("x86_64: AVX2 and FMA"); CI `macos-15-intel`: builds (run 50370371363, cancelled during its tests by a newer push) | |
+| x86_64-unknown-linux-gnu | ok | CI `ubuntu-24.04` (run 50370371363): **1237 passed, 2 failed**, both goldens: `ram_bytes` (the 18 GB Mac's RAM recorded; the harnesses now mask machine facts by rule) and `nash_leafnet_icm`, one frequency 0.70234213 vs 0.702342128 (9th digit: glibc's `tanh` / `ln` in the leaf net against Apple's; open, ranked fix 7); x86-64-v3 job from the next run | primary |
+| aarch64-unknown-linux-gnu | ok (the `c_char` issue is gone) | CI `ubuntu-24.04-arm` (run 50370371363): **1237 passed, 2 failed**, the same two goldens as x86_64 Linux; Docker here: builds, 42 tests passed before the run was stopped (memory, "Linux test run") | primary |
+| x86_64-unknown-freebsd | ok (with `bindgen` for rquickjs, see below) | CI VM job (weekly / on demand): not run yet | |
+| x86_64-pc-windows-msvc | ok (tests compile) | CI `windows-2025`: run 50370371363 failed at checkout (files named `r:0`, `r:0:c`; Issues, 8), fixed; tests: the next run | |
+| x86_64-pc-windows-gnu | ok | CI cross-build from Linux (MinGW): builds (run 50370371363) | not run: tests would need Wine |
+| theta-desktop (Tauri, own workspace) | ok on macOS | CI `satellites`: Linux and macOS ok (run 50370371363); Windows failed at checkout as above | Linux needs webkit2gtk-4.1 |
+| theta-tracker (own workspace, `--features postgres`) | ok on macOS | CI `satellites` as above | |
 
 Scripts (all in `scripts/`):
 
-- `cross-check.sh [targets...]`: the check above. Needs `rustup target add` for each target.
-- `linux-test.sh [--amd64]`: copies the tree into the official `rust:1` image (4 CPUs, 4 GB by default:
-  `THETA_DOCKER_CPUS`, `THETA_DOCKER_MEM`), builds the workspace and runs `cargo test --release --workspace --exclude
-  theta-check`; prints the totals. Registry and target dir are Docker volumes, so reruns are incremental.
-  `THETA_PATCH=file.diff` applies a patch to the copy only (to get past someone else's half-finished edit).
+- `cross-check.sh [--all-targets] [targets...]`: the check above. Needs `rustup target add` for each target (all seven
+  are installed on this Mac).
+- `linux-test.sh [--amd64]`: copies what a checkout holds (tracked and new files) into the official `rust:1` image
+  (4 CPUs, 4 GB by default: `THETA_DOCKER_CPUS`, `THETA_DOCKER_MEM`, `THETA_TEST_THREADS`), builds the workspace and
+  runs its tests in the fast-test profile (`THETA_PROFILE=release` for the shipped one; `THETA_TEST_FILTER`);
+  prints the totals and the failed tests. Registry and target dir are Docker volumes, so reruns are incremental.
+  `THETA_PATCH=file.diff` applies a patch to the copy only (to get past someone else's half-finished edit). `--amd64`
+  needs an amd64 image (not on this Mac; emulated it would take hours).
 - `build-native.sh` / `build-native.ps1`: CPU-tuned build (above); `build-native.sh --check DIR_A DIR_B` compares two
-  existing builds on the same solves without building (checked 2026-12-14: all six cases run and compare). The `.ps1`
-  is a port of pie-rs's and has not been run (no Windows / PowerShell here).
-- CI: `.github/workflows/ci.yml` (runs once the public mirror has it: the mirror's root is `theta/`). Jobs: `test`
-  (five targets), `satellites`, `windows-gnu`, `freebsd` (weekly / on demand), `lint`, and the unsafe gate's heavy
-  checks: `unsafe-checks` (nightly Miri and AddressSanitizer on ubuntu-24.04 and macos-15 for every push to main, the
-  weekly schedule and on demand; the whole-suite ASan weekly / on demand) and `kani` (one job per proof harness,
+  existing builds with `same-bits.sh`. The `.ps1` is a port of pie-rs's and has not been run (no Windows / PowerShell
+  here).
+- `build-x86-v3.sh`, `same-bits.sh`, `x86-ab.sh`: the x86-64-v3 build, the byte-for-byte answer check of two builds,
+  and phase 2's A/B on real x86 hardware ("x86_64: AVX2 and FMA").
+- CI: `.github/workflows/ci.yml`, the root workflow of github.com/kkhuong/theta (pushed from the monorepo's theta/
+  with `git subtree` after each merge; `gh run list -R kkhuong/theta` shows the runs). Jobs: `test` (five targets;
+  since 2026-12-18 it also fails when the tests leave a file in the checkout), `x86-v3` (Linux and Windows: the
+  x86-64-v3 build's answers against the baseline's, its test suite, and `THETA_X86_LEVEL=auto` under `strace`),
+  `satellites`, `windows-gnu`, `freebsd` (weekly / on demand), `lint`, and the unsafe gate's heavy checks:
+  `unsafe-checks` (nightly Miri and AddressSanitizer on ubuntu-24.04 and macos-15 for every push to main, the weekly
+  schedule and on demand; the whole-suite ASan weekly / on demand) and `kani` (one job per proof harness,
   ubuntu-24.04: weekly, on demand and on pull requests that touch unsafe code; docs/agents.md section 9).
 
 ## Linux test run (Docker)
@@ -162,7 +173,7 @@ What `available_parallelism()` returns:
 | macOS, Apple silicon | all cores, performance + efficiency (M3 Pro: 5 P + 6 E = 11) | no way to pin; macOS places threads by QoS. A process started at background QoS (`taskpolicy -b`, some launchd jobs) is kept on E cores. |
 | macOS, Intel | logical CPUs (with Hyper-Threading) | |
 | Linux | CPUs in the affinity mask, capped by the cgroup quota (`cpu.max`) | so `docker --cpus 4` gives 4 even though `nproc` shows all. |
-| Windows | logical processors of the process's processor group(s) | above 64 logical processors, Windows 11 / Server 2022 spread a process over groups; older Windows give one group. |
+| Windows | `GetSystemInfo().dwNumberOfProcessors`: the logical processors of one processor group (at most 64) | read in std's source, 2026-12-18: above 64 logical processors theta uses one group's count, though Windows 11 / Server 2022 would spread its threads over every group; process affinity and job-object CPU limits are not read (Per-OS audit, ranked fix 2). |
 | FreeBSD | CPUs in the cpuset | |
 
 **Apple silicon P/E cores.** An E core of the M3 Pro has lower clocks and much less L2 (4 MB shared by the 6 E cores, 16 MB by the 5 P
@@ -239,15 +250,25 @@ dispatch.
 - x86_64-apple-darwin, baseline, under Rosetta: the test suites of theta-runtime, theta-cards, theta-payout,
   theta-postflop, theta-preflop and theta-pio (fast-test profile, 734 tests): **all pass**, theta-pio's UPI goldens
   byte for byte and theta-postflop's and theta-preflop's recorded values included, which were recorded on arm64.
-- The same suites built with `-C target-cpu=x86-64-v3`, under Rosetta with `THETA_X86_UNCHECKED=1`: V3_RESULT
-- `scripts/build-x86-v3.sh --target x86_64-apple-darwin --profile fast-test`: SAME_BITS_RESULT
+- The same suites built with `-C target-cpu=x86-64-v3`, under Rosetta with `THETA_X86_UNCHECKED=1` (735 tests: one
+  more, `a_v3_build_has_every_v3_feature`): **all pass**. The v3 `theta-upi` holds about 16,000 AVX (`ymm`) and
+  `vfmadd` instructions, the baseline's 81.
+- `scripts/build-x86-v3.sh --target x86_64-apple-darwin --profile fast-test`: `same-bits.sh` finds **every answer the
+  same** in all 20 cases (5 preflop models, 5 postflop solves in f32 / 16-bit / compact storage and under ICM, and the
+  UPI turn and river scripts under 5 algorithms, Pio's FMA walks included).
+- Across instruction sets: the same 20 answers from the arm64 build (native) and the x86_64 build agree byte for byte
+  except `nash_mtt_de` (Monte Carlo, one thread, seed 3, under DE-ICM), whose frequencies drift apart (7,083 of 11,241
+  numbers differ), most likely because DE-ICM is the only case that calls the C library's `exp` / `expm1`, whose arm64
+  and x86_64 versions can differ in the last bit, and one flipped comparison sends the seeded sampling down another path ("Floating point" below; ranked fix 7).
+  HRC's MTT method (`nash_mtt_hrc`, fdlibm `exp` in `jmath`) agrees.
+- Logs and probes: `results/xplat_phase1_2026-12-18/`.
 - In CI (the public repository's `x86-v3` job, ubuntu-24.04 and windows-2025, whose AMD / Intel processors have
   AVX2): the same build and comparison natively, the whole test suite on the v3 build, and on Linux an `strace`
   check that `THETA_X86_LEVEL=auto` starts `x86-64-v3/theta` and that nothing does without it.
 
 **Phase 2 (real x86 hardware): `scripts/x86-ab.sh OUT_DIR [--reps 5] [--skip-long]`** checks the processor, builds
 both with the benchmark examples (fat LTO, as shipped), stops unless `same-bits.sh` agrees, runs `scripts/bench.sh ab`
-(the two builds alternating case by case under one lock; bench.sh runs on Linux with GNU `time` and in Git Bash with
+(the two builds alternating case by case under one lock; bench.sh runs on Linux with GNU `time` and, untried so far, in Git Bash with
 bash's `time` since 2026-12-18), then `bench.sh compare` in exact mode, and writes `OUT_DIR/README.md` with the machine
 and the medians. `THETA_X86_LEVEL=auto` becomes the default only for what it measures faster.
 
@@ -446,6 +467,22 @@ whether this Mac can verify it. Fixes inside `crates/theta-postflop/src/arena.rs
 | Desktop app (Tauri) | WKWebView | webkit2gtk-4.1 (CI `satellites`) | WebView2 (built into Windows 11; Windows 10 needs Microsoft's runtime) | the server runs in the app's process, so the x86-64-v3 switch needs its own app build (ranked 1) |
 | GPU | Metal (heads-up DCFR, `--features gpu`) | `gpu-rt` (CUDA / HIP loaded at run time) compiles; no solver kernels on it, untested on hardware | same | CPU only off macOS: phase 3 |
 
+**Numbers of this Mac in the code** (2026-12-18; per-machine values belong in the tuning file, Kevin). `theta tune`'s
+quick profile runs by itself before the first solve on a machine (about 15 s; not under `THETA_TUNE=off`, as in tests
+and CI) and saves the thread counts of the main parts, the CPU/GPU crossover per tree class, and the one-thread speeds
+`mc_estimate_scale` and `postflop_estimate_scale` (this machine's time over the M3 Pro's). What still rests on the
+M3 Pro:
+
+| Assumption | Where | Today | Proposal |
+|---|---|---|---|
+| Postflop time per work unit, 3 ns on one M3 Pro thread | `theta_postflop::estimate::NS_PER_UNIT`, theta-study `spots` | scaled by `postflop_estimate_scale` when tuned | fine once tuned |
+| Thread speed-up of the estimates: `threads.min(11)`, 50 % (postflop) / 55 % (Monte Carlo) per extra thread | `estimate.rs`, `nash/montecarlo.rs` | the M3 Pro's 11 cores and P/E mix: a 64-core machine is estimated as 11 threads | quick profile: also time the turn spot and 200k deals on every core, save the measured speed-up, use it instead of the fitted curve (theta-api `tune.rs`; next) |
+| Multiway time per work unit, 2.9e-9 CPU s | `theta_postflop::multiway::solver::UNIT_SECONDS` | **scaled by `postflop_estimate_scale` since 2026-12-18** (it ignored the tuning file before) | a multiway reference in the quick profile if its error stays large |
+| Monte Carlo deals per CPU-second, 175k | `nash/montecarlo.rs` | scaled by `mc_estimate_scale` when tuned | fine once tuned |
+| GPU crossover rule, bunching build times | theta-study `spots::choose_device`, theta-cards `bunching` | the built-in rule (GPU only for exact bunching) applies only without a measurement; no GPU path off macOS | fine; Metal only |
+| Knob defaults (`postflop.split` 5, `mc.deal_batch` 1024, `fgs.chunk` 64, `icm.lanes` 8, `deicm.lanes` 4) | `theta_runtime::tuning` | measured by the default / thorough profiles; the quick one measures threads and device only | `theta tune` (default profile) once on a new machine; phase 2 records whether the M3 Pro defaults hold on x86 |
+| Memory margins: a solve fits under 80 % of RAM; the default limit is half the available memory | `estimate.rs`, `resources` | ratios, not this Mac's numbers | fine |
+
 **Ranked fix list** (value for players first; "here" = verifiable on this Mac, "hardware" = phase 2):
 
 1. **x86_64 AVX2 / FMA**: built and checked here behind `THETA_X86_LEVEL` (off): the A/B is `scripts/x86-ab.sh` on an
@@ -469,7 +506,10 @@ whether this Mac can verify it. Fixes inside `crates/theta-postflop/src/arena.rs
 7. **The same last bits on every OS** (Issues, 4): `exp` / `expm1` (DE-ICM), `powf` (postflop discount), `ln` /
    `sin` / `cos` (GUI stacks) come from each OS's C library, and glibc picks FMA variants of them by processor, so
    two Linux machines can differ in the last bit. A correctly rounded `exp` (CORE-MATH) or the pinned `libm` crate.
-   Here for the code; CI compares across OSes (the goldens).
+   Seen 2026-12-18: the `nash_leafnet_icm` golden fails on Linux (both architectures) at the 9th digit of one
+   frequency (the ICM leaf net's `tanh` / `ln`, Monte Carlo seeded), and a seeded DE-ICM Monte Carlo diverges between
+   macOS arm64 and x86_64. Routing these through `libm` changes this Mac's answers too (a golden change, Kevin's OK)
+   and may cost speed (a night-window A/B first). Here for the code; CI compares across OSes (the goldens).
 8. **Free disk space on Windows** for the solve cache (`GetDiskFreeSpaceExW`; `statvfs` instead of the `df`
    subprocess on Unix): os.rs, through the unsafe gate. Here + Windows CI.
 9. **Windows large pages** (`VirtualAlloc(MEM_LARGE_PAGES)`): needs the "Lock pages in memory" privilege, which a
@@ -494,7 +534,9 @@ pie-rs claimed bit-identical results on every platform. What holds in theta:
   - `theta-payout/src/mtt_de.rs` (DE-ICM: `exp`, `exp_m1`, the default MTT ICM method for large fields). On the one
     fixture compared (120 players at other tables) aarch64 glibc and macOS gave the same 17 digits ("Linux test
     run"), but 9% of `exp` results differ in the last bit between Apple's libm and fdlibm, so this is luck, not a
-    guarantee.
+    guarantee. Seen 2026-12-18: a seeded one-thread Monte Carlo solve under DE-ICM (`scripts/same-bits.sh`'s
+    `nash_mtt_de`) gives other frequencies on macOS x86_64 (Rosetta, Apple's x86_64 libm) than on macOS arm64; every
+    case without system `exp` agrees to the bit.
   - `theta-postflop/src/solver.rs` (DCFR discount weights: `powf`; one call per iteration, not per node).
   - `theta-api/src/gui/mttstacks.rs` (random stacks: `ln`, `sin`, `cos`).
   A last-bit difference can flip a tie and send a solve down another path. Fix: route them through `libm::`
