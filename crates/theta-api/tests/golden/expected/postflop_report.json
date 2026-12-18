@@ -790,13 +790,13 @@
                 "flops": 1,
                 "bet_parts": {
                   "denial": 0.0301,
-                  "pays": -0.0079,
+                  "lost": -0.0049,
                   "raised": 0.0,
+                  "value": 0.1537,
+                  "draw": 0.0,
                   "bluff": 0.0479,
                   "bloat": 0.0,
-                  "value": 0.1537,
-                  "lost": -0.0049,
-                  "draw": 0.0
+                  "pays": -0.0079
                 }
               },
               {
@@ -805,14 +805,14 @@
                 "frequency": 0.9935,
                 "flops": 1,
                 "bet_parts": {
+                  "bloat": 0.0,
+                  "draw": 0.0,
+                  "raised": 0.0,
                   "pays": -0.038,
+                  "bluff": 0.0883,
                   "value": 0.1811,
                   "lost": -0.0041,
-                  "bluff": 0.0883,
-                  "draw": 0.0,
-                  "bloat": 0.0,
-                  "denial": 0.0202,
-                  "raised": 0.0
+                  "denial": 0.0202
                 }
               },
               {
@@ -821,14 +821,14 @@
                 "frequency": 0.4075,
                 "flops": 1,
                 "bet_parts": {
-                  "draw": 0.0,
                   "value": 0.0,
-                  "bloat": 0.0,
                   "denial": 0.0,
-                  "pays": -0.2047,
-                  "raised": 0.0,
                   "lost": 0.0,
-                  "bluff": 0.4031
+                  "bloat": 0.0,
+                  "pays": -0.2047,
+                  "bluff": 0.4031,
+                  "draw": 0.0,
+                  "raised": 0.0
                 }
               },
               {
@@ -837,14 +837,14 @@
                 "frequency": 0.0944,
                 "flops": 1,
                 "bet_parts": {
-                  "lost": -0.0001,
+                  "denial": 0.0633,
                   "draw": 0.0,
                   "bloat": 0.0,
-                  "bluff": 0.1746,
                   "pays": -0.1814,
-                  "denial": 0.0633,
-                  "raised": 0.0,
-                  "value": 0.0199
+                  "lost": -0.0001,
+                  "value": 0.0199,
+                  "bluff": 0.1746,
+                  "raised": 0.0
                 }
               },
               {
@@ -854,13 +854,13 @@
                 "flops": 1,
                 "bet_parts": {
                   "raised": 0.0,
-                  "denial": 0.1197,
-                  "bluff": 0.1388,
-                  "draw": 0.0,
-                  "lost": 0.0,
                   "pays": -0.0624,
+                  "draw": 0.0,
+                  "value": 0.0054,
                   "bloat": 0.0,
-                  "value": 0.0054
+                  "lost": 0.0,
+                  "denial": 0.1197,
+                  "bluff": 0.1388
                 }
               }
             ]
@@ -3116,8 +3116,8 @@
                 "free": 0,
                 "aggressor": null,
                 "by_kind": {
-                  "facing a bet": 1,
-                  "stab": 1
+                  "stab": 1,
+                  "facing a bet": 1
                 },
                 "evidence": {
                   "flop.stab": {
@@ -3349,7 +3349,9 @@
             0.0179679862,
             0.0539039586
           ],
-          "method": "theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when isomorphic); memory = 8 bytes per regret entry + the node metadata (counted exactly) + 150 per node + 8 MB (checked against peak RSS); time = 3.3 ns per work unit on one M3 Pro thread, threads' speed-up by tree size, iterations to the target from the theta-check spots (river 80, turn 120, flop 240 at 0.3% of the pot); +-50% on time, more on a loaded machine"
+          "method": "theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when isomorphic); memory = 8 bytes per regret entry + the node metadata (counted exactly) + 150 per node + 8 MB (checked against peak RSS); time = 3.3 ns per work unit on one M3 Pro thread, threads' speed-up by tree size, iterations to the target from the theta-check spots (river 80, turn 120, flop 240 at 0.3% of the pot); +-50% on time, more on a loaded machine",
+          "storage": "f32",
+          "storage_reason": "auto: 19 MB fits the 4295 MB memory limit"
         }
       },
       "text": [

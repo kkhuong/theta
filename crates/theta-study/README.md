@@ -24,6 +24,7 @@ schemas and wrap their `Output`.
 | `cash` | Live cash-game presets (`theta nash --cash`, `postflop_solve`'s `cash`); theta-api re-exports it as `theta_api::cash` |
 | `gtow` | `gtow_range`: GTO Wizard ranges (text, combos, a saved tree) as 1326 weights, for `postflop_solve` and the folded ranges of `bunching` |
 | `host` | What a study service asks of the program it runs in (below) |
+| `spots::storage` | `postflop_solve`'s `storage`: auto (the default: f32 when it fits the memory limit, else 16bit, else compact), f32, 16bit, compact; which and why in `run.estimate` |
 | `spike_guard` | The spike guard's arguments (`spike_guard`, `spike_grace`), JSON (`run.checks`, `run.spike_guard`, `accuracy_warning`) and text for `postflop_solve`, every operation on its solve loop and `postflop_solve_multiway`; the detector is theta-postflop's `convergence` |
 
 **The postflop sessions and the host.** The heads-up postflop sessions are `spots` (refactor phase 6, from theta-api's

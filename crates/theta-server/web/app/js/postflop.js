@@ -314,11 +314,12 @@ export function postflopPage() {
       memInfo = await treeMemory(args);
       const big = memInfo.mb > 1000 || (memInfo.availableMb && memInfo.mb > memInfo.availableMb * 0.5);
       if (big) {
-        const fits = !memInfo.availableMb || memInfo.mb < memInfo.availableMb * 0.85;
+        const fits = !memInfo.availableMb || memInfo.storageMb < memInfo.availableMb * 0.85;
         const ok = await dialog({
           title: fits ? 'This is a big tree' : 'This tree does not fit in memory',
           body: [h('dl', { class: 'kv' },
             h('dt', null, 'Tree'), h('dd', null, fmtMb(memInfo.mb)),
+            memInfo.storage !== 'f32' ? [h('dt', null, 'Storage'), h('dd', null, `${memInfo.storage} · ${fmtMb(memInfo.storageMb)}`)] : null,
             h('dt', null, 'Free memory'), h('dd', null, memInfo.availableMb ? fmtMb(memInfo.availableMb) : 'unknown'),
             h('dt', null, 'Threads'), h('dd', null, args.threads ? String(args.threads) : 'all cores')),
           h('p', { class: 'small muted' }, fits ? 'The time is estimated once the first iterations are done and shown with the progress.' : 'Running it would make the machine swap. Use fewer bet sizes, a lower cap, or narrower ranges.')],
@@ -1273,7 +1274,15 @@ export async function treeMemory(args) {
     const s = await fetch(new URL('../../api/server', import.meta.url)).then((r) => r.json());
     availableMb = (s?.memory?.available || 0) / 1e6;
   } catch { /* unknown */ }
-  return { mb, availableMb };
+  // A big tree: the storage the solve will use (storage auto: f32, else 16bit, else compact by the memory limit).
+  let storage = 'f32', storageMb = mb;
+  if (mb > 1000 || (availableMb && mb > availableMb * 0.5)) {
+    try {
+      const e = (await run('postflop_solve', { ...args, estimate_only: true })).estimate;
+      if (e?.storage && e.storage !== 'f32' && e.fits_in_memory) { storage = e.storage; storageMb = e.memory_bytes / 1e6; }
+    } catch { /* f32 */ }
+  }
+  return { mb, availableMb, storage, storageMb };
 }
 
 function fmtMb(mb) { if (mb < 1) return '< 1 MB'; return mb >= 1000 ? `${fmt.num(mb / 1000, 1)} GB` : `${fmt.num(mb, 0)} MB`; }
