@@ -732,6 +732,18 @@ falls back with a note); `cfr_variant` must keep regrets at or above zero, as wi
 holds the decoded regrets as f32 (they load back to the same 8-bit codes). theta-postflop: `tree::build_compact`,
 `fp8`, `Game::is_compact`.
 
+**Storage auto** (`"storage": "auto"`, the default since 2026-12-18; theta-study `spots::storage`): the first of
+`f32`, `16bit` and `compact` whose estimate fits the memory limit (`memory_mb`, else `THETA_MEMORY_MB`, else half the
+available memory). A tree that fits in f32 is solved in f32 exactly as before (same bits: `tests/storage_auto.rs`); a
+tree that did not fit, and was refused, is now solved in 16 bits (postflop-solver's i16 regrets and u16 strategy sums
+with a scale per decision: half of f32, DCFR's average kept; theta-postflop `tree::build_16bit`), or failing that in
+the compact storage (DCFR+ last iterate, with the spike guard). `run.estimate.storage` says which and
+`run.estimate.storage_reason` why ("auto: f32 needs 23100 MB over the 9000 MB memory limit; 16bit 11600 MB fits"),
+and a text answer adds a line when it is not f32. When nothing fits the solve is refused as before, naming f32's
+size, with the others' in the reason. With `low_memory` auto chooses f32 regrets only, else compact (16-bit keeps
+sums: `"storage": "16bit"` with `low_memory` is refused). `16bit` and `compact` solve on the CPU kernel; node locks
+need f32 (a lock on a 16-bit solve is refused). `"storage": "f32"` keeps the old behaviour (refuse what does not fit).
+
 **Spike guard** (`"spike_guard"`, `"spike_grace"`; 2026-12-18, `results/spike_guard_2026-12-18/README.md`). Without
 strategy sums (`low_memory`, `storage: "compact"`, a last-iterate-only variant) the answer is the last iterate, which
 can spike for a few checks (a turn toy read 10.6 % of the pot at iteration 120 and was back under 0.3 % within 30-50

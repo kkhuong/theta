@@ -439,6 +439,22 @@ pub fn build_compact<R>(f: impl FnOnce() -> R) -> R {
     r
 }
 
+thread_local! {
+    /// Set by [`build_16bit`]: trees built on this thread get the 16-bit storage.
+    static SIXTEEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Run `f` (which builds a game, e.g. a UPI `build_tree`) with trees built in the 16-bit storage
+/// (`BuildOptions::compressed`, postflop-solver's i16 regrets and u16 strategy sums with a scale per decision: half
+/// the f32 state, DCFR's average strategy kept): `postflop_solve`'s `storage: "16bit"`, and "auto" when f32 does not
+/// fit the memory limit. The compact storage (`build_compact`) wins over it.
+pub fn build_16bit<R>(f: impl FnOnce() -> R) -> R {
+    let before = SIXTEEN.with(|x| x.replace(true));
+    let r = f();
+    SIXTEEN.with(|x| x.set(before));
+    r
+}
+
 /// postflop-solver's compressed storage: regrets as i16 and strategy sums as u16, each
 /// scaled so the node's largest magnitude maps to the type's maximum.
 #[derive(Clone, Debug)]
@@ -850,6 +866,7 @@ impl<'a> Builder<'a> {
         // costs a further block, `Arena::SPILL`).
         // The node metadata too: one chunk, depth-first (`crate::arena::NodeArena`).
         self.compact |= COMPACT.with(|f| f.get());
+        self.compressed |= SIXTEEN.with(|f| f.get());
         if self.compact {
             self.compressed = false;
         }

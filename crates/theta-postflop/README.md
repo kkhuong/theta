@@ -187,7 +187,10 @@ Test `fast_isomorphism_matches_the_full_walk`.
 
 ## Memory and storage layout
 
-Regrets and strategy sums: 2 x 4 bytes per (decision node, action, hand). `storage_bytes()` reports them.
+Regrets and strategy sums: 2 x 4 bytes per (decision node, action, hand). `storage_bytes()` reports them. Other
+storages, each chosen for a whole build by a closure around it (a UPI `build_tree`): `tree::build_16bit` (i16 regrets
+and u16 sums, 4 bytes per entry), `tree::build_without_sums` (f32 regrets only, the last iterate), `tree::build_compact`
+(no sums, 8-bit river regrets). theta-study's `spots::storage` picks one for `postflop_solve` (`storage: "auto"`).
 
 **Layout** (`src/arena.rs`, stream W31, `results/layout_2026-12-15`). They live in one arena per tree, not in a heap
 vector per decision: `Builder::build` counts the tree first (`Builder::count`, exact) and allocates two blocks, one of

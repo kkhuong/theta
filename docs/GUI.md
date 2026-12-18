@@ -45,7 +45,8 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   tables), EVs signed with 2 decimals, combos whole when they are whole.
 - **Honest about cost.** The postflop builder shows the tree's memory live as sizes change; before a big tree
   (postflop over 1 GB or half the free memory; a Monte Carlo preflop tree over 500 MB) a dialog shows memory,
-  free memory and threads and asks. While a solve runs: progress, elapsed and remaining time, and the server's
+  free memory and threads and asks; when the server's storage auto will solve the tree in 16 bits or compact
+  (f32 over the memory limit) the dialog adds a Storage row ("16bit · 11.6 GB") and judges the fit by that size. While a solve runs: progress, elapsed and remaining time, and the server's
   memory in the top bar.
 - **The server does the work.** Range texts are parsed by `gtow_range` / `range`, HRC notation is produced by
   `range`; the app never re-implements a solver rule.

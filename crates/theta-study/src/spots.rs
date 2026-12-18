@@ -21,6 +21,7 @@ pub mod bunching;
 mod engine;
 pub mod exploit;
 pub mod icm;
+pub mod storage;
 
 use crate::Output;
 use engine::{Engine, NodeKind, Results, NUM_COMBOS};
@@ -673,8 +674,8 @@ struct SolveArgs {
     /// theta's kernel: no strategy sums, the last iterate is the answer (experiment E3).
     #[serde(default)]
     low_memory: Option<bool>,
-    /// theta's kernel: "f32" (the default) or "compact" (8-bit river regrets, no sums: `low_memory` plus 1 byte per
-    /// river entry; theta-postflop `tree::build_compact`).
+    /// theta's kernel: "auto" (the default: f32, else 16-bit, else compact, by the estimate and the memory limit),
+    /// "f32", "16bit" or "compact" (spots::storage).
     #[serde(default)]
     storage: Option<String>,
     /// Study mode (crate::mode): "fast" or "default".
@@ -695,21 +696,13 @@ struct SolveArgs {
 
 use theta_postflop::tree::build_without_sums as tp_build_without_sums;
 use theta_postflop::tree::build_compact as tp_build_compact;
+use theta_postflop::tree::build_16bit as tp_build_16bit;
+use storage::Storage;
 
-
-/// `storage: "compact"` (else "f32", the default).
-fn compact_storage(a: &SolveArgs) -> Result<bool, String> {
-    match a.storage.as_deref() {
-        None | Some("f32") => Ok(false),
-        Some("compact") => Ok(true),
-        Some(x) => Err(format!("storage {x:?}: f32 or compact")),
-    }
-}
-
-/// `cfr_variant` / `prune` of a solve (CPU kernel only).
-fn kernel_options(a: &SolveArgs) -> Result<theta_postflop::kernel::KernelOptions, String> {
+/// `cfr_variant` / `prune` of a solve (CPU kernel only); `compact`: the solve is in the compact storage.
+fn kernel_options(a: &SolveArgs, compact: bool) -> Result<theta_postflop::kernel::KernelOptions, String> {
     use theta_postflop::kernel::CfrVariant;
-    let low = a.low_memory.unwrap_or(false) || compact_storage(a)?;
+    let low = a.low_memory.unwrap_or(false) || compact;
     let variant = match a.cfr_variant.as_deref() {
         Some(v) => CfrVariant::parse(v)?,
         // Low memory: DCFR+ has the best last iterate (results/experiments_2026-12-14.md, E3).
@@ -825,8 +818,8 @@ pub fn solve_schema() -> Value {
             "estimate_only": {"type": "boolean", "default": false, "description": "Do not solve: build the tree, time a few iterations and return estimate {memory_bytes, available_memory, memory_limit, fits_in_memory, est_seconds, est_seconds_range, est_iterations, threads, method}. A normal solve has the same estimate in its progress (after the first iterations) and in run.estimate."},
             "low_memory": {"type": "boolean", "default": false,
                            "description": "With algorithm theta (CPU, f32 storage): keep no strategy sums, half the solver state; the answer is the last iterate (the regret match of the regrets), with cfr_variant dcfr+ unless another regret-clipping variant is given. Measured: 0.53-0.55x the peak memory of a flop at 1.15-1.7x the default's time to 0.3 % pot (results/experiments_2026-12-14.md, E3): for trees that do not fit otherwise."},
-            "storage": {"type": "string", "enum": ["f32", "compact"], "default": "f32",
-                        "description": "With algorithm theta (CPU): how the solver keeps its numbers. f32 (the default): regrets and strategy sums as f32 (or regrets only with low_memory). compact: low_memory (no sums, the last iterate, dcfr+) with the river's regrets in 8 bits (a 4-bit floating point with a scale per decision, unbiased stochastic rounding): 1 byte per river entry instead of 8, about an eighth of the default's solver state on a flop, for trees that do not fit otherwise (a GTO Wizard-exact flop tree: 80 GB -> about 14 GB). Exploitability is measured on the stored answer, so the reported accuracy is exact; reaching it takes about as many iterations as low_memory (results/speed_pass_2026-12-17)."},
+            "storage": {"type": "string", "enum": ["auto", "f32", "16bit", "compact"], "default": "auto",
+                        "description": "With algorithm theta (CPU): how the solver keeps its numbers. auto (the default): the first of f32, 16bit and compact whose estimate fits the memory limit (memory_mb), so a tree that fits in f32 is solved exactly as with f32 (run.estimate.storage and storage_reason say which and why; 16bit and compact solve on the CPU). f32: regrets and strategy sums as f32 (or regrets only with low_memory). 16bit: regrets and strategy sums in 16 bits with a scale per decision (half of f32; DCFR's average kept; not with low_memory; node locks need f32). compact: low_memory (no sums, the last iterate, dcfr+) with the river's regrets in 8 bits (a 4-bit floating point with a scale per decision, unbiased stochastic rounding): 1 byte per river entry instead of 8, about an eighth of the default's solver state on a flop, for trees that do not fit otherwise (a GTO Wizard-exact flop tree: 80 GB -> about 14 GB). Exploitability is measured on the stored answer, so the reported accuracy is exact; reaching it takes about as many iterations as low_memory (results/speed_pass_2026-12-17)."},
             "cfr_variant": {"type": "string", "enum": ["dcfr", "dcfr-pf", "linear", "dcfr+", "pcfr+", "pdcfr+", "sapcfr+", "apcfr+", "apdcfr+", "sapdcfr+", "iro-prm+"], "default": "dcfr",
                             "description": "With algorithm theta (CPU): the CFR variant. dcfr (alpha 1.5, beta 0, gamma 2) is the default and the best across spots; dcfr-pf (postflop-solver's schedule) needs ~10 % fewer iterations to 0.3-0.5 % pot but more below 0.1 % and can stall on tiny spots; linear, dcfr+ no better; pcfr+ / pdcfr+ about twice the iterations (results/kernel_2026-12-14.md). Experiment E2 (results/experiments_2026-12-14.md): sapcfr+ / sapdcfr+ (asymmetric prediction steps, SAPCFR+) and apcfr+ / apdcfr+ (adaptive, APCFR+ / APDCFR+) need 30-40 % fewer iterations than pcfr+ / pdcfr+ but still more than dcfr; iro-prm+ (scale-invariant predictive RM+, last-iterate convergent) is slower per iteration and overall. These excel only on tiny spots at very deep targets."},
             "prune": {"type": "boolean", "default": false,
@@ -929,18 +922,32 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     } else {
         (est.bytes_uncompressed, est.count.nodes(), est.seconds_per_iteration)
     };
-    // Low memory: regrets only, 4 bytes per entry, as much as 16-bit regrets and sums.
-    let compact = compact_storage(a)?;
-    if compact && !fast {
-        return Err("storage compact needs algorithm \"theta\" (the default)".into());
+    // The storage (spots::storage): asked, or auto, the first that fits. Low memory: regrets only, 4 bytes per entry
+    // in f32, as much as 16-bit regrets and sums.
+    let asked = Storage::parse(a.storage.as_deref())?;
+    if matches!(asked, Some(Storage::Compact | Storage::Sixteen)) && !fast {
+        return Err(format!("storage {} needs algorithm \"theta\" (the default)", asked.unwrap().name()));
     }
-    let low_memory = (a.low_memory.unwrap_or(false) || compact) && fast;
-    if low_memory {
-        need_bytes = if isomorphic { est.bytes_isomorphic_compressed } else { est.bytes_compressed };
+    let low_asked = a.low_memory.unwrap_or(false) && fast;
+    if low_asked && asked == Some(Storage::Sixteen) {
+        return Err("storage 16bit keeps strategy sums: not with low_memory (f32 regrets only, or storage compact)".into());
     }
-    if compact {
-        need_bytes = if isomorphic { est.bytes_isomorphic_compact } else { est.bytes_compact };
-    }
+    let sixteen_bytes = if isomorphic { est.bytes_isomorphic_compressed } else { est.bytes_compressed };
+    let compact_bytes = if isomorphic { est.bytes_isomorphic_compact } else { est.bytes_compact };
+    let variant_ok = match a.cfr_variant.as_deref() {
+        Some(v) => !matches!(theta_postflop::kernel::CfrVariant::parse(v)?, theta_postflop::kernel::CfrVariant::Dcfr | theta_postflop::kernel::CfrVariant::DcfrPf | theta_postflop::kernel::CfrVariant::Linear),
+        None => true,
+    };
+    let options = storage::Options {
+        bytes: [if low_asked { sixteen_bytes } else { need_bytes }, sixteen_bytes, compact_bytes],
+        sixteen_ok: fast && !low_asked,
+        compact_ok: fast && variant_ok,
+    };
+    let (storage, chosen_bytes, storage_reason) = storage::choose(asked, options, limit_mb);
+    need_bytes = chosen_bytes;
+    let compact = storage == Storage::Compact;
+    let sixteen = storage == Storage::Sixteen;
+    let low_memory = (low_asked || compact) && fast;
     // This machine's measured speed against the model's (theta tune): measured / predicted
     // seconds per iteration on the calibration's turn, kept within 4x either way.
     let speed_scale = theta_preflop::tuning::speed("postflop_estimate_scale").map(|x| x.clamp(0.25, 4.0));
@@ -963,8 +970,9 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
                    iterations to the target from the theta-check spots (river 80, turn 120, flop 240 at 0.3% of the pot); \
                    +-50% on time, more on a loaded machine",
     });
+    estimate["storage"] = json!(storage.name());
+    estimate["storage_reason"] = json!(storage_reason);
     if compact {
-        estimate["storage"] = json!("compact");
         estimate["memory_bytes_compact"] = json!(need_bytes);
     }
     if let Some(x) = speed_scale {
@@ -983,22 +991,23 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     }
     if need_mb > limit_mb {
         return Err(format!(
-            "the tree needs about {need_mb:.0} MB, more than the memory limit {limit_mb:.0} MB ({}); use fewer bet sizes, a lower cap, \
+            "the tree needs about {need_mb:.0} MB in storage {}, more than the memory limit {limit_mb:.0} MB ({}; {storage_reason}); use fewer bet sizes, a lower cap, \
              or set memory_mb. Estimate: {estimate}",
+            storage.name(),
             match available_mb {
                 Some(m) => format!("{m:.0} MB available"),
                 None => "available memory unknown".into(),
             }
         ));
     }
-    let kernel = kernel_options(a)?;
+    let kernel = kernel_options(a, compact)?;
     if !fast && kernel != Default::default() {
         return Err("cfr_variant and prune need algorithm \"theta\" (theta's kernel)".into());
     }
     let board_cards = board.split_whitespace().collect::<String>().len() / 2;
-    let mut device = choose_device(if compact { Some("cpu") } else { a.device.as_deref() }, fast, bunching, est.bytes_uncompressed as u64, limit_mb, board_cards, payoffs.is_some())?;
-    if compact && a.device.as_deref() == Some("gpu") {
-        device.note = Some("solved on the CPU: storage compact runs on the CPU kernel only".into());
+    let mut device = choose_device(if storage != Storage::F32 { Some("cpu") } else { a.device.as_deref() }, fast, bunching, est.bytes_uncompressed as u64, limit_mb, board_cards, payoffs.is_some())?;
+    if storage != Storage::F32 && a.device.as_deref() == Some("gpu") {
+        device.note = Some(format!("solved on the CPU: storage {} runs on the CPU kernel only", storage.name()));
     }
     if device.gpu && kernel != Default::default() {
         device = Device { gpu: false, note: Some("solved on the CPU: cfr_variant and prune run on the CPU kernel only".into()) };
@@ -1013,6 +1022,8 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     // Low memory: no strategy sums are ever allocated.
     let built = if compact {
         tp_build_compact(|| e.cmd("build_tree"))?
+    } else if sixteen {
+        tp_build_16bit(|| e.cmd("build_tree"))?
     } else if kernel.last_iterate && !device.gpu {
         tp_build_without_sums(|| e.cmd("build_tree"))?
     } else {
@@ -1517,12 +1528,16 @@ pub fn solve(args: &Value) -> Result<Output, String> {
     if a.estimate_only {
         let e = &info["estimate"];
         let text = format!(
-            "{} nodes, {:.0} MB ({:.0} MB compressed; limit {}), about {:.1} s ({:.1} to {:.1} s) for {} iterations on {} threads{}",
+            "{} nodes, {:.0} MB ({:.0} MB compressed; limit {}), about {:.1} s ({:.1} to {:.1} s) for {} iterations on {} threads{}{}",
             e["nodes"], e["memory_bytes"].as_f64().unwrap_or(0.0) / 1e6, e["memory_bytes_compressed"].as_f64().unwrap_or(0.0) / 1e6,
             e["memory_limit"].as_u64().map(|b| format!("{:.0} MB", b as f64 / 1e6)).unwrap_or("none".into()),
             e["est_seconds"].as_f64().unwrap_or(0.0), e["est_seconds_range"][0].as_f64().unwrap_or(0.0),
             e["est_seconds_range"][1].as_f64().unwrap_or(0.0), e["est_iterations"], e["threads"],
-            if e["fits_in_memory"] == false { " -- over the memory limit: a solve is refused" } else { "" }
+            if e["fits_in_memory"] == false { " -- over the memory limit: a solve is refused" } else { "" },
+            match e["storage"].as_str() {
+                Some(st) if st != "f32" => format!("; storage {st} ({})", e["storage_reason"].as_str().unwrap_or("")),
+                _ => String::new(),
+            }
         );
         return Ok(Output { json: json!({"estimate_only": true, "estimate": info["estimate"]}), text });
     }
@@ -1566,6 +1581,11 @@ fn finish_solve(mut spot: Spot, a: &SolveArgs, handle: String, info: &Value) -> 
         m.insert("saved".into(), saved);
     }
     let mut text = format!("{}\n\n{}", results_text(&spot, &handle), node_text(&root));
+    // A storage other than f32 (spots::storage): which and why.
+    let est = &info["run"]["estimate"];
+    if let Some(st) = est["storage"].as_str().filter(|st| *st != "f32") {
+        text.push_str(&format!("\nstorage {st}: {}", est["storage_reason"].as_str().unwrap_or("")));
+    }
     if let Some(line) = crate::spike_guard::run_text(&info["run"]) {
         text.push_str(&format!("\n{line}"));
     }
