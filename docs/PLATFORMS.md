@@ -96,9 +96,12 @@ Scripts (all in `scripts/`):
 - `build-x86-v3.sh`, `same-bits.sh`, `x86-ab.sh`: the x86-64-v3 build, the byte-for-byte answer check of two builds,
   and phase 2's A/B on real x86 hardware ("x86_64: AVX2 and FMA").
 - CI: `.github/workflows/ci.yml`, the root workflow of github.com/kkhuong/theta (pushed from the monorepo's theta/
-  with `git subtree` after each merge; `gh run list -R kkhuong/theta` shows the runs). Jobs: `test` (five targets;
-  since 2026-12-18 it also fails when the tests leave a file in the checkout), `x86-v3` (Linux and Windows: the
-  x86-64-v3 build's answers against the baseline's, its test suite, and `THETA_X86_LEVEL=auto` under `strace`),
+  with `git subtree` after each merge; `gh run list -R kkhuong/theta` shows the runs). Jobs: `test` (five targets,
+  each in three shards since 2026-12-18: cargo-nextest partitions of the fast-test suite, 75 minutes each, because
+  the whole suite in one job passed 90 minutes on the 4-vCPU Windows and Intel macOS runners; shard 1 adds the
+  doctests, check-docs, check-arch and the smoke test; every shard fails when its tests leave a file in the checkout),
+  `theta-check` (the postflop-solver cross-check, Linux and macOS), `x86-v3` (Linux and Windows: the
+  x86-64-v3 build's answers against the baseline's, the solver crates' tests on it, and `THETA_X86_LEVEL=auto` under `strace`),
   `satellites`, `windows-gnu`, `freebsd` (weekly / on demand), `lint`, and the unsafe gate's heavy checks:
   `unsafe-checks` (nightly Miri and AddressSanitizer on ubuntu-24.04 and macos-15 for every push to main, the weekly
   schedule and on demand; the whole-suite ASan weekly / on demand) and `kani` (one job per proof harness,
@@ -263,7 +266,7 @@ dispatch.
   HRC's MTT method (`nash_mtt_hrc`, fdlibm `exp` in `jmath`) agrees.
 - Logs and probes: `results/xplat_phase1_2026-12-18/`.
 - In CI (the public repository's `x86-v3` job, ubuntu-24.04 and windows-2025, whose AMD / Intel processors have
-  AVX2): the same build and comparison natively, the whole test suite on the v3 build, and on Linux an `strace`
+  AVX2): the same build and comparison natively, the solver crates' tests on the v3 build, and on Linux an `strace`
   check that `THETA_X86_LEVEL=auto` starts `x86-64-v3/theta` and that nothing does without it.
 
 **Phase 2 (real x86 hardware): `scripts/x86-ab.sh OUT_DIR [--reps 5] [--skip-long]`** checks the processor, builds
@@ -528,7 +531,8 @@ M3 Pro:
    Seen 2026-12-18: the `nash_leafnet_icm` golden fails on Linux (both architectures) at the 9th digit of one
    frequency (the ICM leaf net's `tanh` / `ln`, Monte Carlo seeded), and a seeded DE-ICM Monte Carlo diverges between
    macOS arm64 and x86_64. Routing these through `libm` changes this Mac's answers too (a golden change, Kevin's OK)
-   and may cost speed (a night-window A/B first). Here for the code; CI compares across OSes (the goldens).
+   and may cost speed (a night-window A/B first). Tried 2026-12-18: the leaf net's `tanh` / `ln` from `libm` move
+   this Mac's answer too (another frequency, 0.207401079 -> 0.20740108), so it needs the golden recorded again. Here for the code; CI compares across OSes (the goldens).
 8. **Free disk space on Windows** for the solve cache (`GetDiskFreeSpaceExW`; `statvfs` instead of the `df`
    subprocess on Unix): os.rs, through the unsafe gate. Here + Windows CI.
 9. **Windows large pages** (`VirtualAlloc(MEM_LARGE_PAGES)`): needs the "Lock pages in memory" privilege, which a

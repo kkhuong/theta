@@ -32,13 +32,20 @@ env:
   THETA_COMPAT: hrc
 
 jobs:
+  # The suite in three shards per platform (cargo-nextest partitions), fast-test profile (release optimisation, no
+  # LTO, debug assertions on: what the Mac's merge gates run). One job of the whole suite took more than 90 minutes on
+  # GitHub's 4-vCPU Windows and Intel macOS runners (run 50385295227 was cancelled there at 90 minutes, 2026-12-18);
+  # a shard builds once (cache shared per platform) and runs a third of the tests. Shard 1 also runs the doctests,
+  # the docs and architecture checks and the smoke test.
   test:
-    name: test ${{ matrix.name }}
+    name: test ${{ matrix.name }} ${{ matrix.shard }}/3
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
+        name: [linux-x86_64, linux-aarch64, macos-arm64, macos-x86_64, windows-msvc]
+        shard: [1, 2, 3]
         include:
           - { name: linux-x86_64, os: ubuntu-24.04 }
           - { name: linux-aarch64, os: ubuntu-24.04-arm }
@@ -47,34 +54,39 @@ jobs:
           - { name: windows-msvc, os: windows-2025 }
     steps:
       - name: Keep LF line endings (Windows)
-        # Tests compare text with recorded fixtures; Git for Windows would check them out with CRLF.
+        # Tests compare text with recorded fixtures; theta/.gitattributes keeps them as stored anyway.
         if: runner.os == 'Windows'
         run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          key: ${{ matrix.name }}
+          shared-key: test-${{ matrix.name }}
+          save-if: ${{ matrix.shard == 1 }}
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: nextest
       - name: Build
-        run: cargo build --release --locked --workspace
+        run: cargo build --profile fast-test --locked --workspace
       - name: Docs cover every operation and command
-        if: runner.os != 'Windows'
-        run: sh scripts/check-docs.sh target/release/theta
+        if: matrix.shard == 1 && runner.os != 'Windows'
+        run: sh scripts/check-docs.sh target/fast-test/theta
       - name: Architecture (scripts/check-arch.sh --strict)
-        if: runner.os != 'Windows'
+        if: matrix.shard == 1 && runner.os != 'Windows'
         run: bash scripts/check-arch.sh --strict
-      - name: Test (all but theta-check)
-        run: cargo test --release --locked --workspace --exclude theta-check --no-fail-fast
-      - name: theta-check (postflop-solver cross-check)
-        # Solves fixed heads-up spots in both engines: minutes, and a git dependency.
-        if: matrix.name == 'linux-x86_64' || matrix.name == 'macos-arm64'
-        timeout-minutes: 40
-        run: cargo run --release --locked -p theta-check
+      - name: Test, shard ${{ matrix.shard }} of 3 (all but theta-check)
+        run: >-
+          cargo nextest run --profile fast-test --cargo-profile fast-test --locked --workspace --exclude theta-check
+          --no-fail-fast --partition hash:${{ matrix.shard }}/3
+      - name: Doctests
+        if: matrix.shard == 1
+        run: cargo test --profile fast-test --locked --doc --workspace --exclude theta-check
       - name: Smoke test the binaries
+        if: matrix.shard == 1
         shell: bash
         run: |
-          target/release/theta --help > /dev/null
-          echo 'show_cpu_info' | target/release/theta-upi > upi.txt
+          target/fast-test/theta --help > /dev/null
+          echo 'show_cpu_info' | target/fast-test/theta-upi > upi.txt
           grep -q 'number of CPUs' upi.txt && cat upi.txt
           rm upi.txt
       - name: The tests wrote nothing into the checkout
@@ -84,6 +96,23 @@ jobs:
         run: |
           left=$(git status --porcelain --untracked-files=all)
           if [ -n "$left" ]; then echo "$left"; exit 1; fi
+
+  # theta against postflop-solver on fixed heads-up spots (release build: minutes, and a git dependency).
+  theta-check:
+    name: theta-check ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: theta-check
+      - run: cargo run --release --locked -p theta-check
 
   # x86_64 AVX2 / FMA (cross-platform phase 1, docs/PLATFORMS.md "x86_64: AVX2 and FMA"): the x86-64-v3 build
   # beside the portable one must give the same bits (scripts/build-x86-v3.sh runs scripts/same-bits.sh), the test
@@ -127,13 +156,16 @@ jobs:
           # Off by default: without the variable the baseline runs itself.
           ! strace -f -qq -e trace=execve "$T/theta" --help 2>&1 > /dev/null | grep -q 'x86-64-v3/theta'
           rm exec.txt
-      - name: Test suite on the x86-64-v3 build
+      - name: The solver crates' tests on the x86-64-v3 build
+        # The crates whose numbers the instruction set could touch (the Rosetta check of 2026-12-18 ran the same
+        # six); the program-level answers are compared by build-x86-v3.sh above. The whole suite would pass the
+        # 2-hour limit on a 4-vCPU runner.
         shell: bash
         run: |
           host=$(rustc -vV | sed -n 's/^host: //p')
           export "CARGO_TARGET_$(echo "$host" | tr 'a-z-' 'A-Z_')_RUSTFLAGS=-C target-cpu=x86-64-v3"
-          CARGO_TARGET_DIR=target-x86-64-v3 cargo test --profile fast-test --locked --workspace --exclude theta-check \
-            --target "$host" --no-fail-fast
+          CARGO_TARGET_DIR=target-x86-64-v3 cargo test --profile fast-test --locked --target "$host" --no-fail-fast \
+            -p theta-runtime -p theta-cards -p theta-payout -p theta-postflop -p theta-preflop -p theta-pio
 
   # Crates kept out of the workspace: the desktop window (Tauri) and the tracker import (PostgreSQL).
   satellites:
