@@ -28,7 +28,7 @@ impl Game {
     /// predictions in it).
     pub fn iterate_with(&mut self, kernel: &mut Kernel) {
         let opts = kernel.opts;
-        let li = opts.last_iterate || opts.variant.last_iterate_only();
+        let li = opts.last_iterate || opts.variant.last_iterate_only() || (!self.last_iterate && self.is_compact());
         if li != self.last_iterate {
             self.set_last_iterate(li);
         }
@@ -93,7 +93,8 @@ impl Game {
     /// `last_iterate` (forced by `ireg-prm+`) frees the strategy sums: the answer is then the
     /// current strategy (E3). Turning it off again starts the sums from zero.
     pub fn set_kernel_options(&mut self, mut o: KernelOptions) {
-        o.last_iterate |= o.variant.last_iterate_only();
+        // The compact storage holds no sums anywhere (`tree::build_compact`): always the last iterate.
+        o.last_iterate |= o.variant.last_iterate_only() || self.is_compact();
         self.kernel.opts = o;
         self.set_last_iterate(o.last_iterate);
     }
@@ -554,7 +555,7 @@ fn walk_k(
             };
             let sums = !ctx.k.opts.last_iterate && !ctx.k.opts.variant.last_iterate_only();
             if let Some(pk) = a.packed.as_deref_mut() {
-                pk.store_regrets(unpacked.as_deref().unwrap());
+                pk.store_regrets(unpacked.as_deref().unwrap(), n);
                 if sums {
                     let mut ss = Buf::new(n_act * n);
                     pk.load_strat(&mut ss);
@@ -919,7 +920,7 @@ fn walk_si(
                 }
             };
             if let Some(pk) = a.packed.as_deref_mut() {
-                pk.store_regrets(unpacked.as_deref().unwrap());
+                pk.store_regrets(unpacked.as_deref().unwrap(), n);
                 if sums {
                     let mut ss = Buf::new(n_act * n);
                     pk.load_strat(&mut ss);

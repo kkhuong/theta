@@ -9,7 +9,8 @@
 //!
 //! SPOT: flop_srp20 (the K72r benchmark), turn_srp, river_srp, river_polar, flop_small.
 //! `PF_PERF_ITERS=N` runs exactly N iterations instead (no early stop); `PF_PERF_COMPRESS=1`
-//! 16-bit storage.
+//! 16-bit storage; `PF_PERF_STORAGE=li` DCFR+ last iterate without strategy sums (`low_memory`), `compact` the same
+//! with 8-bit river regrets (`tree::build_compact`; results/speed_pass_2026-12-17).
 
 use std::io::Write;
 use std::time::Instant;
@@ -52,7 +53,21 @@ fn spot(name: &str) -> (TreeConfig, Range, Range) {
 fn build(name: &str) -> Game {
     let (cfg, o, i) = spot(name);
     let compressed = std::env::var("PF_PERF_COMPRESS").is_ok_and(|v| v == "1");
-    Game::with_options(cfg, [&o, &i], BuildOptions { compressed, isomorphic: true }).unwrap()
+    let make = || Game::with_options(cfg, [&o, &i], BuildOptions { compressed, isomorphic: true }).unwrap();
+    let li = theta_postflop::kernel::KernelOptions { variant: theta_postflop::kernel::CfrVariant::DcfrPlus, prune: None, last_iterate: true };
+    match std::env::var("PF_PERF_STORAGE").as_deref() {
+        Ok("li") => {
+            let mut g = theta_postflop::tree::build_without_sums(make);
+            g.set_kernel_options(li);
+            g
+        }
+        Ok("compact") => {
+            let mut g = theta_postflop::tree::build_compact(make);
+            g.set_kernel_options(li);
+            g
+        }
+        _ => make(),
+    }
 }
 
 /// theta-check's loop: (iterations, exploitability in chips).
@@ -99,11 +114,14 @@ fn main() {
     let total_s = t0.elapsed().as_secs_f64();
     let ev = g.ev_fast();
     let pot = g.cfg.pot;
-    g.set_compression(false);
+    // 16-bit storage: read back as f32 (the compact storage's readers decode in place: `ActionNode::sums`).
+    if !g.is_compact() {
+        g.set_compression(false);
+    }
     let mut root = vec![];
     let mut root_strat = vec![];
     if let Node::Action(a) = &g.root {
-        let sums = a.strat_sum.clone();
+        let sums = a.sums().into_owned();
         let n = g.t.hands[a.player].len();
         root_strat = average(&sums, a.actions.len(), n);
         let w = &g.t.weights[a.player];

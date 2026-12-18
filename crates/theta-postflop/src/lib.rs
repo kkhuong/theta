@@ -12,6 +12,8 @@ pub use arena_fast as arena;
 pub use arena_checked as arena;
 pub mod bunching;
 pub mod estimate;
+/// 8-bit regrets of the compact storage's river decisions (`tree::build_compact`).
+pub mod fp8;
 /// EV, EQ and EQR of hands and ranges at a node (GTO Wizard's definitions).
 pub mod eqr;
 /// Exploit view, trust levels, the WHY split by kind of hand, the least-exploitable fit (was in theta-api).

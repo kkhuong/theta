@@ -49,6 +49,10 @@ pub struct Estimate {
     pub count_isomorphic: TreeCount,
     pub bytes_isomorphic: u64,
     pub bytes_isomorphic_compressed: u64,
+    /// Peak bytes in the compact storage (`tree::build_compact`: 4 bytes per flop / turn entry, 1 per river entry, no
+    /// sums), full and isomorphic tree.
+    pub bytes_compact: u64,
+    pub bytes_isomorphic_compact: u64,
     pub seconds_per_iteration_isomorphic: f64,
     pub threads: usize,
     pub seconds_per_iteration: f64,
@@ -110,6 +114,8 @@ pub fn estimate(cfg: &TreeConfig, ranges: [&Range; 2], threads: usize, target_pc
     let iso_meta = count_isomorphic.meta_bytes;
     let bytes_isomorphic = 8 * count_isomorphic.entries + iso_meta + BYTES_PER_NODE * iso_nodes + BYTES_BASE;
     let bytes_isomorphic_compressed = 4 * count_isomorphic.entries + iso_meta + BYTES_PER_NODE_COMPRESSED * iso_nodes + BYTES_BASE;
+    let bytes_compact = compact_bytes(&count);
+    let bytes_isomorphic_compact = compact_bytes(&count_isomorphic);
     let ram_bytes = physical_memory();
     let fits = |b: u64| ram_bytes.map(|r| (b as f64) < 0.8 * r as f64);
     Ok(Estimate {
@@ -120,6 +126,8 @@ pub fn estimate(cfg: &TreeConfig, ranges: [&Range; 2], threads: usize, target_pc
         count_isomorphic,
         bytes_isomorphic,
         bytes_isomorphic_compressed,
+        bytes_compact,
+        bytes_isomorphic_compact,
         seconds_per_iteration_isomorphic: per_iteration(&count_isomorphic),
         threads,
         seconds_per_iteration,
@@ -129,6 +137,14 @@ pub fn estimate(cfg: &TreeConfig, ranges: [&Range; 2], threads: usize, target_pc
         fits_uncompressed: fits(bytes_uncompressed),
         fits_compressed: fits(bytes_compressed),
     })
+}
+
+/// Peak bytes of the compact storage (`tree::build_compact`): f32 regrets before the river, 8-bit on it, no sums;
+/// each river decision's `Packed` body (the 16-bit body's size) in the node arena; the per-node term of f32 storage.
+pub fn compact_bytes(c: &TreeCount) -> u64 {
+    let river = c.street_entries[2];
+    // Two codes per 16-bit word (a row's odd last code alone: at most one byte more per river decision).
+    4 * (c.entries - river) + river + c.action[2] + c.meta_bytes + c.action[2] * std::mem::size_of::<crate::tree::Packed>() as u64 + BYTES_PER_NODE * c.nodes() + BYTES_BASE
 }
 
 /// Physical memory in bytes (macOS `hw.memsize`, Linux `/proc/meminfo`), or `None`.
@@ -166,6 +182,7 @@ mod tests {
             Node::Action(a) => {
                 c.action[a.board.len() - 3] += 1;
                 c.entries += a.regrets.len() as u64;
+                c.street_entries[a.board.len() - 3] += a.regrets.len() as u64;
                 c.meta_bytes += (size_of::<ActionNode>() + a.actions.len() * (size_of::<Action>() + size_of::<Node>())) as u64;
                 a.children.iter().for_each(|x| walk(x, c));
             }
@@ -213,16 +230,17 @@ mod tests {
         let mut c = TreeCount::default();
         walk(&g.root, &mut c);
         let mut packed = 0u64;
-        fn bodies(n: &Node, packed: &mut u64, entries: &mut u64, chunk: usize) {
+        fn bodies(n: &Node, packed: &mut u64, entries: &mut u64, street: &mut [u64; 3], chunk: usize) {
             match n {
                 Node::Action(a) => {
                     let pk = a.packed.as_ref().expect("a compressed build");
                     assert_eq!(pk.placement().map(|p| p.0), Some(chunk), "the body is in the tree's one chunk");
                     *packed += std::mem::size_of::<crate::tree::Packed>() as u64;
                     *entries += pk.regrets.len() as u64;
-                    a.children.iter().for_each(|x| bodies(x, packed, entries, chunk));
+                    street[a.board.len() - 3] += pk.regrets.len() as u64;
+                    a.children.iter().for_each(|x| bodies(x, packed, entries, street, chunk));
                 }
-                Node::Chance(ch) => ch.children.iter().for_each(|x| bodies(x, packed, entries, chunk)),
+                Node::Chance(ch) => ch.children.iter().for_each(|x| bodies(x, packed, entries, street, chunk)),
                 _ => {}
             }
         }
@@ -230,9 +248,13 @@ mod tests {
         let chunk = root.packed.as_ref().unwrap().placement().unwrap().0;
         // A packed decision's regrets are its 16-bit row (`regrets` is empty).
         let mut entries = 0u64;
-        bodies(&g.root, &mut packed, &mut entries, chunk);
+        let mut street = [0u64; 3];
+        bodies(&g.root, &mut packed, &mut entries, &mut street, chunk);
         c.meta_bytes += packed;
         c.entries += entries;
+        for (s, x) in c.street_entries.iter_mut().zip(street) {
+            *s += x;
+        }
         assert_eq!(count, c);
     }
 
