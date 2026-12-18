@@ -1,5 +1,5 @@
 {
- "about": "postflop_report with settle false: the accuracy alone stops each flop, the report as it was before the settled-root check (the same numbers as postflop_report's first step had)",
+ "about": "postflop_report with settle false and lead_raise \"\": the accuracy alone stops each flop on the spot's own tree, the report as it was before the settled-root check (the same numbers as postflop_report's first step had)",
  "steps": [
   {
    "op": "postflop_report",
@@ -30,7 +30,8 @@
     "flops": [
      "Kh7d2c",
      "As8s3d"
-    ]
+    ],
+    "lead_raise": ""
    }
   }
  ],

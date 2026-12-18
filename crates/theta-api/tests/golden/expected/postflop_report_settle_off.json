@@ -1,6 +1,6 @@
 {
   "case": "postflop_report_settle_off",
-  "about": "postflop_report with settle false: the accuracy alone stops each flop, the report as it was before the settled-root check (the same numbers as postflop_report's first step had)",
+  "about": "postflop_report with settle false and lead_raise \"\": the accuracy alone stops each flop on the spot's own tree, the report as it was before the settled-root check (the same numbers as postflop_report's first step had)",
   "steps": [
     {
       "op": "postflop_report",
@@ -401,6 +401,7 @@
             },
             "exploitability_pct": 0.0987969507,
             "iterations": 10,
+            "seconds": "<masked>",
             "villain_model": null
           },
           {
@@ -584,6 +585,7 @@
             },
             "exploitability_pct": 0.0443648086,
             "iterations": 10,
+            "seconds": "<masked>",
             "villain_model": null
           }
         ],
