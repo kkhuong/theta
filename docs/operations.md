@@ -2148,7 +2148,7 @@ Play vs theta: start a heads-up no-limit hold'em session against theta (study an
 | `ante_bb` | number |  | `0` | custom: ante per poster in big blinds (0 to 1). |
 | `ante_type` | "none" \| "regular" \| "bb" \| "bb_blind_first" \| "bb_ante_first" |  | `"none"` | custom: regular: both post; bb: the big blind posts one ante (BB ante) after the blind (also bb_blind_first); bb_ante_first: the BB ante before the blind. The order matters only when the big blind is short of blind + ante. |
 | `ante_mode` | "from_stack" \| "on_top" |  | `"from_stack"` | custom: from_stack: the ante comes out of stack_bb; on_top: it is added to it. |
-| `time_ms` | integer |  | `3000` | theta's thinking budget per decision (100 to 10000 ms). |
+| `time_ms` | integer |  | `10000` | theta's thinking budget per decision (100 to 10000 ms). |
 | `iterations` | integer |  |  | Fixed solver iterations per postflop solve instead of time: reproducible play. |
 | `first_button` | "human" \| "theta" |  | `"human"` |  |
 | `duplicate` | boolean |  | `false` | Deal each deck twice with the cards swapped (lower variance). |

@@ -48,7 +48,7 @@ export function playPage() {
 
   // ---------- setup ----------
   function setup() {
-    const s = { stack_bb: 100, ante: 'none', ante_bb: 0.125, ante_type: 'regular', ante_mode: 'from_stack', time_ms: 3000, ...store.get('play.settings', {}) };
+    const s = { stack_bb: 100, ante: 'none', ante_bb: 0.125, ante_type: 'regular', ante_mode: 'from_stack', time_ms: 10000, ...store.get('play.settings', {}) };
     const stack = num(s.stack_bb, { min: 10, max: 200, step: 5, width: 80, label: 'Stack' });
     let anteSel = s.ante;
     const anteBb = num(s.ante_bb, { min: 0, max: 1, step: 0.125, width: 80, label: 'Ante (bb)' });

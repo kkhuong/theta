@@ -46,7 +46,7 @@ pub struct Settings {
     /// "from_stack" (the ante comes out of the stack) or "on_top" (added to the stack).
     #[serde(default = "d_ante_mode")]
     pub ante_mode: String,
-    /// Target thinking time per decision in ms (default 3000, at most 10000).
+    /// Target thinking time per decision in ms (default 10000: theta tanks up to 10 s; at most 10000).
     #[serde(default = "d_time")]
     pub time_ms: u64,
     /// Fixed solver iterations per postflop solve instead of a time budget: reproducible play.
@@ -79,7 +79,7 @@ fn d_ante_mode() -> String {
     "from_stack".into()
 }
 fn d_time() -> u64 {
-    3000
+    10_000
 }
 fn d_resolve() -> String {
     "resolve".into()
@@ -430,12 +430,15 @@ fn line_text(t: &Table) -> String {
             street = a.street;
             parts.push(format!("| {}", streets[street]));
         }
+        // "You call", "theta calls"
+        let [fold, check, call, bet, raise] =
+            if a.seat == 0 { ["fold", "check", "call", "bet", "raise to"] } else { ["folds", "checks", "calls", "bets", "raises to"] };
         let what = match a.kind {
-            Kind::Fold => "folds".into(),
-            Kind::Check => "checks".into(),
-            Kind::Call => format!("calls {}", fmt_bb(a.amount as f64 / big)),
-            Kind::Bet => format!("bets {}", fmt_bb(a.to as f64 / big)),
-            _ => format!("raises to {}", fmt_bb(a.to as f64 / big)),
+            Kind::Fold => fold.to_string(),
+            Kind::Check => check.to_string(),
+            Kind::Call => format!("{call} {}", fmt_bb(a.amount as f64 / big)),
+            Kind::Bet => format!("{bet} {}", fmt_bb(a.to as f64 / big)),
+            _ => format!("{raise} {}", fmt_bb(a.to as f64 / big)),
         };
         parts.push(format!("{} {}", names[a.seat], what));
     }

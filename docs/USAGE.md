@@ -1623,7 +1623,7 @@ Differences from HRC and known gaps: [hrc-differences.md](reference/hrc-differen
 
 Play heads-up no-limit hold'em against theta, for study and sparring (no site connectors, no live assistance).
 
-    theta play                                   # 100bb, no ante, theta thinks up to 3 s per decision
+    theta play                                   # 100bb, no ante, theta thinks up to 10 s per decision
     theta play --stack 40 --ante live --time-ms 6000 --seed 7
     theta play --ante online                     # 0.125bb from each player (0.25bb dead)
     theta play --stack 60 --ante-bb 0.2 --ante-type bb --ante-mode on_top   # a custom ante (BB ante, blind first)

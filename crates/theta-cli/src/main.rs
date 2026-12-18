@@ -528,7 +528,7 @@ enum Command {
         #[arg(long, default_value = "from_stack")]
         ante_mode: String,
         /// theta's thinking time per decision, ms.
-        #[arg(long, default_value_t = 3000)]
+        #[arg(long, default_value_t = 10_000)]
         time_ms: u64,
         #[arg(long)]
         seed: Option<u64>,
