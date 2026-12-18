@@ -1,0 +1,25 @@
+# Medians of ab_spots.sh's runs.tsv per case and build: peak RSS (MB), the estimate (MB), the solve's own time and
+# the process's wall time (s); new vs base; and whether every repeat's answer is the same bit for bit (same.sn's
+# rule) between the builds.
+#   snake summary.sn OUT_DIR > OUT_DIR/summary.md
+import collections, json, os, statistics, sys
+out = sys.argv[1]
+rows = collections.defaultdict(list)
+for line in open(os.path.join(out, 'runs.tsv')):
+    f = line.rstrip('\n').split('\t')
+    rep, side, spot, st, it, est, nodes, rss, fp, wall, solve, expl = f[:12]
+    rows[(spot, st, it, side)].append((float(rss), float(est), float(solve), float(wall), expl))
+med = lambda xs: statistics.median(xs)
+print('| spot | storage | iterations | peak RSS MB base -> new (n) | estimate MB base -> new | estimate / RSS new | solve s base -> new | wall s base -> new | exploitability % (base = new) |')
+print('|---|---|---|---|---|---|---|---|---|')
+for key in sorted({k[:3] for k in rows}, key=lambda k: (['river', 'turn', 'flop_small', 'flop_light'].index(k[0]), k[1])):
+    b, n = rows[key + ('base',)], rows[key + ('new',)]
+    if not b or not n:
+        continue
+    rb, rn = med([x[0] for x in b]) / 1e6, med([x[0] for x in n]) / 1e6
+    eb, en = med([x[1] for x in b]) / 1e6, med([x[1] for x in n]) / 1e6
+    sb, sn = med([x[2] for x in b]), med([x[2] for x in n])
+    wb, wn = med([x[3] for x in b]), med([x[3] for x in n])
+    same = {x[4] for x in b} == {x[4] for x in n}
+    print(f'| {key[0]} | {key[1]} | {key[2]} | {rb:.1f} -> {rn:.1f} ({100 * (rn / rb - 1):+.1f} %) ({len(b)}, {len(n)}) | {eb:.1f} -> {en:.1f} | {en / rn:.3f} | '
+          f'{sb:.3f} -> {sn:.3f} ({100 * (sn / sb - 1):+.1f} %) | {wb:.2f} -> {wn:.2f} | {b[0][4]} ({"yes" if same else "NO"}) |')

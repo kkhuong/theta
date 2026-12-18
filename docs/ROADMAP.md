@@ -111,7 +111,7 @@ Not scheduled yet:
        **Speed pass, night of 2026-12-17** ([results/speed_pass_2026-12-17](results/speed_pass_2026-12-17/README.md)):
        postflop `storage: "compact"` (8-bit river regrets, no sums: the GTO Wizard-exact Ks7d2c flop tree 80.1 GB ->
        14.0 GB estimated); GTOpen sampling gate 0 failed (2 runouts take 0.92 of 8's time: stopped). Saves are written and
-       installed a batch of chunks at a time. Open: smaller node metadata for compact trees.
+       installed a batch of chunks at a time. Smaller node metadata for compact trees: done 2026-12-18 (item 3 below).
        **Spike guard** (Kevin 2026-12-18; done 2026-12-18, [results/spike_guard_2026-12-18](results/spike_guard_2026-12-18/README.md)):
        the last-iterate modes (low_memory, compact) classify every exploitability check (robust: Theil–Sen trend, MAD,
        modified z-score, relative and absolute rises); a limit that arrives in a spike gets a grace (+25 %, checks
@@ -123,8 +123,8 @@ Not scheduled yet:
        paired, two-tone low, wet broadway and 100bb turns; a polarised river) at 0.3 % and 0.1 %: range EVs within
        0.055 % of the pot of f32, compact within 0.009 % of low_memory; the 8-bit river moves root frequencies by
        under 2 points (0.5 at 0.1 %); the last iterate (low_memory and compact alike) drops the average's sub-1 %
-       mixes. Open: the full GTOW-exact Ks7d2c flop run in compact (needs 14 GB free; the machine never had it on
-       2026-12-18; scripts ready there).
+       mixes. Open: the full GTOW-exact Ks7d2c flop run in compact (11.3 GB estimated since the arena item, 13.9 GB before; the
+       machine never had that free on 2026-12-18; scripts ready there).
        **Experiment: GTOpen 1.45.0's sample share, mapped onto Monte Carlo runouts** (2026-12-17). Showdowns are valued
        on fewer of the 8 runouts while the convergence indicator is high, and on all of them once it is low, following
        each check both ways. Off must give the same bits. Gate 0 first: `mc6` with 2 vs 8 runouts must differ by more
@@ -152,12 +152,18 @@ Not scheduled yet:
           size's), which DCFR fixes about as fast from scratch; strategy-based warm starting (Brown & Sandholm) was
           worse. The mapping stays in the engine (theta-postflop `warm`, every storage, CPU and GPU, tested; nothing
           calls it); the measured `postflop_solve` argument is a patch in the results folder.
-       3. **Arena storage plus smaller node metadata.** One arena per tree for regrets / sums in depth-first order
-          (the plan in results/pf_perf_2026-12-15, "Not done": -416 MB, -8 % peak on K72r, and contiguous rows for
-          the prefetcher; theta-upi output stays byte-identical through accessors), and the compact tree's node
-          metadata (1.68 GB of its 14.05 GB) and per-node term (2.18 GB: showdown / hand tables per river board,
-          scratch per thread) shrunk. The arena's parallel writes need new `unsafe` (disjoint rows per task):
-          through the unsafe gate with its proof.
+       3. ~~**Arena storage plus smaller node metadata.**~~ Done 2026-12-18
+          ([results/arena_storage_2026-12-18](results/arena_storage_2026-12-18/README.md)). The arena itself was
+          already there (rows: stream W31, 2026-12-15, the plan's -416 MB / -13 % on K72r; node metadata: W33; rows
+          are unique handles split by `par_iter_mut`, so no new parallel-write `unsafe` was needed). New: rows and
+          lists 16 bytes instead of 24 (block, 32-bit offset and length; arenas past 2^32 entries take further
+          blocks), one shared action list per distinct menu, the solve's scratch pools by size class and one rayon
+          pool per solve call, and an estimate by part (rows, metadata, showdown tables, scratch, process), measured
+          within 2 % of peak RSS on turns and flops; macOS `available_memory` honest (free + purgeable + file cache
+          above the kernel's floor). The GTO Wizard-exact Ks7d2c flop in compact: 13.88 -> 11.33 GB estimated (rows
+          9.73, metadata 1.51 measured by building it: 1.52 GB RSS); answers identical bit for bit (CPU every storage,
+          GPU, UPI goldens). Still over this Mac's 8-9 GB: the next levers are the river rows themselves (the README's
+          list: hands a turn or river card blocks, one river subtree shape per runout, fewer bits).
     3. Multiway leaf net, then warm-start nets (below).
   - **First in the speed queue (Kevin, 2026-12-16): range-table layout for FGS and enumerated preflop.** Their time
     goes into scattered reads of the range tables; lay the tables out in the order the solvers read them, keeping the

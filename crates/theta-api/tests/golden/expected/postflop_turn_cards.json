@@ -41,10 +41,10 @@
           "converged": true,
           "cancelled": false,
           "estimate": {
-            "memory_bytes": 44713964,
-            "memory_bytes_compressed": 39081372,
+            "memory_bytes": 50012860,
+            "memory_bytes_compressed": 42700828,
             "isomorphic": true,
-            "memory_bytes_full_tree": 67942664,
+            "memory_bytes_full_tree": 65301784,
             "low_memory": false,
             "available_memory": "<masked>",
             "ram_bytes": 19327352832,
@@ -63,9 +63,16 @@
               0.0473473933,
               0.14204218
             ],
-            "method": "theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when isomorphic); memory = 8 bytes per regret entry + the node metadata (counted exactly) + 150 per node + 8 MB (checked against peak RSS); time = 3.3 ns per work unit on one M3 Pro thread, threads' speed-up by tree size, iterations to the target from the theta-check spots (river 80, turn 120, flop 240 at 0.3% of the pot); +-50% on time, more on a loaded machine",
+            "method": "theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when isomorphic); memory = the storage's rows (f32 8 bytes per regret entry, 4 without sums or in 16 bits, compact 4 before the river and 1 on it) + the node metadata (counted exactly) + one showdown table per river board + 2 KB per thread and hand (a river: 256 bytes) + 13 MB (23 MB for a tree that deals cards), memory_parts by part (checked against peak RSS); time = 3.3 ns per work unit on one M3 Pro thread, threads' speed-up by tree size, iterations to the target from the theta-check spots (river 80, turn 120, flop 240 at 0.3% of the pot); +-50% on time, more on a loaded machine",
             "storage": "f32",
-            "storage_reason": "auto: 45 MB fits the 4295 MB memory limit",
+            "storage_reason": "auto: 50 MB fits the 4295 MB memory limit",
+            "memory_parts": {
+              "rows": 16945344,
+              "metadata": 6864840,
+              "tables": 1599360,
+              "scratch": 344064,
+              "base": 24259252
+            },
             "device": "cpu"
           },
           "device": "cpu",

@@ -17,6 +17,12 @@ pub(crate) struct Engine {
     session: Session,
     /// A command panicked: the session may be half way through a change; refuse further use.
     broken: Option<String>,
+    /// The rayon pool of a solve's iterations and checks (`fast_iterate`, `fast_results`) and its thread count, kept
+    /// from one chunk of iterations to the next until `release_pool` (the end of the solve call). A new pool per
+    /// chunk and per check (before 2026-12-18) started 11 fresh threads each time, whose scratch pools and
+    /// allocator heaps warmed up again while the old ones wound down: a GTO Wizard turn created 155 threads in 60
+    /// iterations (results/arena_storage_2026-12-18).
+    pool: std::sync::Mutex<Option<(usize, std::sync::Arc<rayon::ThreadPool>)>>,
 }
 
 /// What `calc_results` reports: the game value of each player (chips of the pot they win on
@@ -39,7 +45,7 @@ pub(crate) enum NodeKind {
 
 impl Engine {
     pub fn new() -> Self {
-        Engine { session: Session::new(), broken: None }
+        Engine { session: Session::new(), broken: None, pool: std::sync::Mutex::new(None) }
     }
 
     /// Runs one UPI line and returns its reply. A reply line that starts with `ERROR` is an
@@ -226,11 +232,31 @@ impl Engine {
         self.session.tree_config_mut().caps = caps;
     }
 
+    /// The solve's rayon pool for `threads` (0: theta's thread setting): the kept one when it has that many
+    /// threads, else a new one, kept until [`Engine::release_pool`].
+    fn solve_pool(&self, threads: usize) -> Result<std::sync::Arc<rayon::ThreadPool>, String> {
+        let threads = theta_preflop::resources::resolve_threads_for(theta_preflop::tuning::Workload::Postflop, threads);
+        let mut kept = self.pool.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((n, pool)) = kept.as_ref() {
+            if *n == threads {
+                return Ok(pool.clone());
+            }
+        }
+        let pool = std::sync::Arc::new(rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?);
+        *kept = Some((threads, pool.clone()));
+        Ok(pool)
+    }
+
+    /// Let the solve's threads go (the end of a solve call): an open session between calls keeps no threads, and
+    /// their scratch with them.
+    pub fn release_pool(&self) {
+        *self.pool.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    }
+
     /// `n` iterations of theta's fast DCFR kernel on `threads` threads (0: theta's thread setting,
     /// [`theta_preflop::resources::threads`]).
     pub fn fast_iterate(&self, n: u64, threads: usize) -> Result<(), String> {
-        let threads = theta_preflop::resources::resolve_threads_for(theta_preflop::tuning::Workload::Postflop, threads);
-        let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?;
+        let pool = self.solve_pool(threads)?;
         apply_split();
         self.game(|g| {
             pool.install(|| {
@@ -247,8 +273,7 @@ impl Engine {
     /// Game values, best-response values and exploitability on the fast walk (chips, or the
     /// payoff's units), and each player's own gap.
     pub fn fast_results(&self, threads: usize) -> Result<(Results, [f64; 2]), String> {
-        let threads = theta_preflop::resources::resolve_threads_for(theta_preflop::tuning::Workload::Postflop, threads);
-        let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?;
+        let pool = self.solve_pool(threads)?;
         apply_split();
         self.game(|g| {
             pool.install(|| {

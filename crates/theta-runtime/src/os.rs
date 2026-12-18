@@ -238,11 +238,13 @@ pub mod platform {
         sysctl_u64("hw.physmem")
     }
 
+    /// What macOS can give without compressing or swapping (`crate::sysinfo::mac_available`, the formula and why):
+    /// free (with speculative) + purgeable + the file-backed pages above the kernel's file-cache floor.
     #[cfg(target_os = "macos")]
     pub fn available() -> Option<u64> {
         // `vm_statistics64` as 32-bit words (HOST_VM_INFO64_COUNT = 38): free_count at word 0
         // (includes speculative pages), purgeable_count at byte 88, external_page_count (file-backed
-        // pages the kernel drops when memory is needed) at byte 136.
+        // pages) at byte 136. The floor is `vm.vm_page_filecache_min` (pages).
         // SAFETY: Mach's `mach_host_self() -> mach_port_t` (u32) and `host_statistics64(host, flavor, info, count)` (mach/mach_host.h).
         extern "C" {
             fn mach_host_self() -> u32;
@@ -262,7 +264,8 @@ pub mod platform {
         }
         let page = sysctl_u64("hw.pagesize")?;
         let (free, purgeable, external) = (words[0] as u64, words[88 / 4] as u64, words[136 / 4] as u64);
-        Some((free + purgeable + external) * page)
+        let pages = crate::sysinfo::MacPages { free, purgeable, external, filecache_min: sysctl_u64("vm.vm_page_filecache_min") };
+        Some(crate::sysinfo::mac_available(pages) * page)
     }
 
     #[cfg(target_os = "freebsd")]
@@ -611,6 +614,8 @@ mod tests {
         {
             assert!(platform::sysctl_u64("hw.memsize").unwrap() >= 64 << 20);
             assert!(platform::sysctl_u64("hw.pagesize").unwrap() >= 4096);
+            // The file-cache floor `available` subtracts (crate::sysinfo::mac_available).
+            assert!(platform::sysctl_u64("vm.vm_page_filecache_min").is_some());
             assert!(platform::sysctl_string("kern.ostype").unwrap() == "Darwin");
             assert_eq!(platform::sysctl_u64("no.such.sysctl"), None);
             assert_eq!(platform::sysctl_string("no.such.sysctl"), None);
