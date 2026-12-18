@@ -135,9 +135,20 @@ Two findings on the way:
   left to do (use `--solve-only` and the solve's own root report for the GTOW tree).
 - The per-node term of the estimate (150 bytes) is an upper bound for big trees: it was fitted on K72r.
 
-## 2. Range-table layout (FGS, enumerated preflop)
+## 2. Range-table layout (FGS, enumerated preflop): analysed, not built
 
-TODO
+The access pattern (crates/theta-preflop/src/fgs.rs): every threshold search sweeps one threshold of a seat over a
+window while the others stay fixed, and each evaluation reads, per later overcaller, one 14-double row of the FGS
+triple table (92 MB, rows of the sorted triple `x >= y >= z`, `TripleTable::index`). Over a push or call sweep the
+pair `(push, call)` changes and the overcall thresholds stay; over an overcall sweep only `z` changes. Rows for a
+fixed sorted pair and varying third class are contiguous only while the third class is the smallest; once it passes
+the others the row jumps to another `x` plane. A layout in the order of each sweep needs a copy per sweep kind (a
+pair-major table holding every triple three times, 276 MB, more than the machine's cache by far, or the unsorted
+cube, 676 MB), and the sweeps of the three kinds read in three different orders. The earlier profile
+(results/speed_fgs_icm_2026-12-16) found the out-of-order core already overlapping the independent row loads of
+different overcallers; the remaining cost is the sequential `acc` chain. Not built tonight: priorities 1, 3 and 4
+came first, and the expected gain does not justify a 3x table without a measurement that the loads are the
+bottleneck (a hardware-counter profile of L2 / SLC misses in `fast_after_call`, which `sample` does not give).
 
 ## 3. GTOpen sampling, gate 0: stop (the gate fails)
 
