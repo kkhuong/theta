@@ -1,0 +1,780 @@
+{
+  "case": "postflop_report_settle_off",
+  "about": "postflop_report with settle false: the accuracy alone stops each flop, the report as it was before the settled-root check (the same numbers as postflop_report's first step had)",
+  "steps": [
+    {
+      "op": "postflop_report",
+      "json": {
+        "why": {
+          "oop": null,
+          "ip_after_check": null
+        },
+        "by_class": {
+          "oop": [
+            {
+              "group": "Two pair or better",
+              "share": 0.1071,
+              "actions": [
+                0.0883,
+                0.9117
+              ]
+            },
+            {
+              "group": "Overpair / top pair",
+              "share": 0.5893,
+              "actions": [
+                0.006,
+                0.994
+              ]
+            },
+            {
+              "group": "Middle and weak pairs",
+              "share": 0.1607,
+              "actions": [
+                0.0034,
+                0.9966
+              ]
+            },
+            {
+              "group": "Draws",
+              "share": 0.0179,
+              "actions": [
+                0.0013,
+                0.9987
+              ]
+            },
+            {
+              "group": "Overcards / high card",
+              "share": 0.0536,
+              "actions": [
+                0.0075,
+                0.9925
+              ]
+            },
+            {
+              "group": "Air",
+              "share": 0.0715,
+              "actions": [
+                0.0013,
+                0.9987
+              ]
+            }
+          ],
+          "ip_after_check": [
+            {
+              "group": "Overpair / top pair",
+              "share": 0.4295,
+              "actions": [
+                0.1261,
+                0.8739
+              ]
+            },
+            {
+              "group": "Middle and weak pairs",
+              "share": 0.3811,
+              "actions": [
+                0.9156,
+                0.0844
+              ]
+            },
+            {
+              "group": "Draws",
+              "share": 0.0162,
+              "actions": [
+                0.3728,
+                0.6272
+              ]
+            },
+            {
+              "group": "Overcards / high card",
+              "share": 0.0625,
+              "actions": [
+                0.9212,
+                0.0788
+              ]
+            },
+            {
+              "group": "Air",
+              "share": 0.1109,
+              "actions": [
+                0.7687,
+                0.2313
+              ]
+            }
+          ]
+        },
+        "oop_actions": [
+          {
+            "key": "check",
+            "label": "Check"
+          },
+          {
+            "key": "bet 50",
+            "label": "Bet 50%"
+          }
+        ],
+        "ip_actions": [
+          {
+            "key": "check",
+            "label": "Check"
+          },
+          {
+            "key": "bet 50",
+            "label": "Bet 50%"
+          }
+        ],
+        "overall": {
+          "flops": 2,
+          "weight": 2.0,
+          "oop_equity": 0.6682,
+          "ip_equity": 0.3318,
+          "oop": [
+            0.0141,
+            0.986
+          ],
+          "ip_after_check": [
+            0.5519,
+            0.4481
+          ]
+        },
+        "groups": [
+          {
+            "by": "high",
+            "value": "A",
+            "summary": {
+              "flops": 1,
+              "weight": 1.0,
+              "oop_equity": 0.6204,
+              "ip_equity": 0.3796,
+              "oop": [
+                0.0026,
+                0.9974
+              ],
+              "ip_after_check": [
+                0.4231,
+                0.5769
+              ]
+            }
+          },
+          {
+            "by": "high",
+            "value": "K",
+            "summary": {
+              "flops": 1,
+              "weight": 1.0,
+              "oop_equity": 0.716,
+              "ip_equity": 0.284,
+              "oop": [
+                0.0255,
+                0.9745
+              ],
+              "ip_after_check": [
+                0.6807,
+                0.3193
+              ]
+            }
+          },
+          {
+            "by": "pairing",
+            "value": "unpaired",
+            "summary": {
+              "flops": 2,
+              "weight": 2.0,
+              "oop_equity": 0.6682,
+              "ip_equity": 0.3318,
+              "oop": [
+                0.0141,
+                0.986
+              ],
+              "ip_after_check": [
+                0.5519,
+                0.4481
+              ]
+            }
+          },
+          {
+            "by": "suits",
+            "value": "rainbow",
+            "summary": {
+              "flops": 1,
+              "weight": 1.0,
+              "oop_equity": 0.716,
+              "ip_equity": 0.284,
+              "oop": [
+                0.0255,
+                0.9745
+              ],
+              "ip_after_check": [
+                0.6807,
+                0.3193
+              ]
+            }
+          },
+          {
+            "by": "suits",
+            "value": "two-tone",
+            "summary": {
+              "flops": 1,
+              "weight": 1.0,
+              "oop_equity": 0.6204,
+              "ip_equity": 0.3796,
+              "oop": [
+                0.0026,
+                0.9974
+              ],
+              "ip_after_check": [
+                0.4231,
+                0.5769
+              ]
+            }
+          },
+          {
+            "by": "connected",
+            "value": "disconnected",
+            "summary": {
+              "flops": 2,
+              "weight": 2.0,
+              "oop_equity": 0.6682,
+              "ip_equity": 0.3318,
+              "oop": [
+                0.0141,
+                0.986
+              ],
+              "ip_after_check": [
+                0.5519,
+                0.4481
+              ]
+            }
+          }
+        ],
+        "flops": [
+          {
+            "flop": "Kh7d2c",
+            "weight": 1.0,
+            "texture": {
+              "high": "K",
+              "pairing": "unpaired",
+              "suits": "rainbow",
+              "connected": false
+            },
+            "oop": {
+              "equity": 0.71596016,
+              "ev": 8.44078578,
+              "eqr": 1.1789463,
+              "actions": [
+                {
+                  "key": "check",
+                  "label": "Check",
+                  "frequency": 0.0255,
+                  "ev": 9.471
+                },
+                {
+                  "key": "bet 50",
+                  "label": "Bet 50%",
+                  "frequency": 0.9745,
+                  "ev": 8.559
+                }
+              ],
+              "by_class": [
+                {
+                  "group": "Two pair or better",
+                  "share": 0.1071,
+                  "actions": [
+                    {
+                      "key": "check",
+                      "frequency": 0.1753
+                    },
+                    {
+                      "key": "bet 50",
+                      "frequency": 0.8247
+                    }
+                  ]
+                },
+                {
+                  "group": "Overpair / top pair",
+                  "share": 0.75,
+                  "actions": [
+                    {
+                      "key": "check",
+                      "frequency": 0.0087
+                    },
+                    {
+                      "key": "bet 50",
+                      "frequency": 0.9913
+                    }
+                  ]
+                },
+                {
+                  "group": "Air",
+                  "share": 0.1429,
+                  "actions": [
+                    {
+                      "key": "check",
+                      "frequency": 0.0013
+                    },
+                    {
+                      "key": "bet 50",
+                      "frequency": 0.9987
+                    }
+                  ]
+                }
+              ],
+              "why": null
+            },
+            "ip": {
+              "equity": 0.28403984,
+              "ev": 1.55921771,
+              "eqr": 0.548943315,
+              "actions_after_check": [
+                {
+                  "key": "check",
+                  "label": "Check",
+                  "frequency": 0.6807,
+                  "ev": 0.858
+                },
+                {
+                  "key": "bet 50",
+                  "label": "Bet 50%",
+                  "frequency": 0.3193,
+                  "ev": 0.832
+                }
+              ],
+              "by_class_after_check": [
+                {
+                  "group": "Overpair / top pair",
+                  "share": 0.375,
+                  "actions": [
+                    {
+                      "key": "check",
+                      "frequency": 0.2805
+                    },
+                    {
+                      "key": "bet 50",
+                      "frequency": 0.7195
+                    }
+                  ]
+                },
+                {
+                  "group": "Middle and weak pairs",
+                  "share": 0.375,
+                  "actions": [
+                    {
+                      "key": "check",
+                      "frequency": 0.9259
+                    },
+                    {
+                      "key": "bet 50",
+                      "frequency": 0.0741
+                    }
+                  ]
+                },
+                {
+                  "group": "Overcards / high card",
+                  "share": 0.125,
+                  "actions": [
+                    {
+                      "key": "check",
+                      "frequency": 0.9212
+                    },
+                    {
+                      "key": "bet 50",
+                      "frequency": 0.0788
+                    }
+                  ]
+                },
+                {
+                  "group": "Air",
+                  "share": 0.125,
+                  "actions": [
+                    {
+                      "key": "check",
+                      "frequency": 0.9051
+                    },
+                    {
+                      "key": "bet 50",
+                      "frequency": 0.0949
+                    }
+                  ]
+                }
+              ],
+              "why_after_check": null
+            },
+            "exploitability_pct": 0.0987969507,
+            "iterations": 10,
+            "villain_model": null
+          },
+          {
+            "flop": "As8s3d",
+            "weight": 1.0,
+            "texture": {
+              "high": "A",
+              "pairing": "unpaired",
+              "suits": "two-tone",
+              "connected": false
+            },
+            "oop": {
+              "equity": 0.620443535,
+              "ev": 6.91081804,
+              "eqr": 1.11385125,
+              "actions": [
+                {
+                  "key": "check",
+                  "label": "Check",
+                  "frequency": 0.0026,
+                  "ev": 4.118
+                },
+                {
+                  "key": "bet 50",
+                  "label": "Bet 50%",
+                  "frequency": 0.9974,
+                  "ev": 7.098
+                }
+              ],
+              "by_class": [
+                {
+                  "group": "Two pair or better",
+                  "share": 0.1071,
+                  "actions": [
+                    {
+                      "key": "check",
+                      "frequency": 0.0013
+                    },
+                    {
+                      "key": "bet 50",
+                      "frequency": 0.9987
+                    }
+                  ]
+                },
+                {
+                  "group": "Overpair / top pair",
+                  "share": 0.4286,
+                  "actions": [
+                    {
+                      "key": "check",
+                      "frequency": 0.0013
+                    },
+                    {
+                      "key": "bet 50",
+                      "frequency": 0.9987
+                    }
+                  ]
+                },
+                {
+                  "group": "Middle and weak pairs",
+                  "share": 0.3214,
+                  "actions": [
+                    {
+                      "key": "check",
+                      "frequency": 0.0034
+                    },
+                    {
+                      "key": "bet 50",
+                      "frequency": 0.9966
+                    }
+                  ]
+                },
+                {
+                  "group": "Draws",
+                  "share": 0.0357,
+                  "actions": [
+                    {
+                      "key": "check",
+                      "frequency": 0.0013
+                    },
+                    {
+                      "key": "bet 50",
+                      "frequency": 0.9987
+                    }
+                  ]
+                },
+                {
+                  "group": "Overcards / high card",
+                  "share": 0.1071,
+                  "actions": [
+                    {
+                      "key": "check",
+                      "frequency": 0.0075
+                    },
+                    {
+                      "key": "bet 50",
+                      "frequency": 0.9925
+                    }
+                  ]
+                }
+              ],
+              "why": null
+            },
+            "ip": {
+              "equity": 0.379556468,
+              "ev": 3.08918437,
+              "eqr": 0.813893224,
+              "actions_after_check": [
+                {
+                  "key": "check",
+                  "label": "Check",
+                  "frequency": 0.4231,
+                  "ev": 2.878
+                },
+                {
+                  "key": "bet 50",
+                  "label": "Bet 50%",
+                  "frequency": 0.5769,
+                  "ev": 9.338
+                }
+              ],
+              "by_class_after_check": [
+                {
+                  "group": "Overpair / top pair",
+                  "share": 0.4839,
+                  "actions": [
+                    {
+                      "key": "check",
+                      "frequency": 0.0065
+                    },
+                    {
+                      "key": "bet 50",
+                      "frequency": 0.9935
+                    }
+                  ]
+                },
+                {
+                  "group": "Middle and weak pairs",
+                  "share": 0.3871,
+                  "actions": [
+                    {
+                      "key": "check",
+                      "frequency": 0.9056
+                    },
+                    {
+                      "key": "bet 50",
+                      "frequency": 0.0944
+                    }
+                  ]
+                },
+                {
+                  "group": "Draws",
+                  "share": 0.0323,
+                  "actions": [
+                    {
+                      "key": "check",
+                      "frequency": 0.3728
+                    },
+                    {
+                      "key": "bet 50",
+                      "frequency": 0.6272
+                    }
+                  ]
+                },
+                {
+                  "group": "Air",
+                  "share": 0.0968,
+                  "actions": [
+                    {
+                      "key": "check",
+                      "frequency": 0.5925
+                    },
+                    {
+                      "key": "bet 50",
+                      "frequency": 0.4075
+                    }
+                  ]
+                }
+              ],
+              "why_after_check": null
+            },
+            "exploitability_pct": 0.0443648086,
+            "iterations": 10,
+            "villain_model": null
+          }
+        ],
+        "spot": {
+          "pot": 10,
+          "stack": 10,
+          "oop_range": "AA,KK,AK,KQs,98s",
+          "ip_range": "QQ,JJ,AK,AQs,T9s",
+          "accuracy": 5,
+          "max_iterations": 25,
+          "bets": {
+            "flop": {
+              "bet": "50",
+              "raise": ""
+            },
+            "turn": {
+              "bet": "",
+              "raise": ""
+            },
+            "river": {
+              "bet": "",
+              "raise": ""
+            }
+          },
+          "settle": false
+        },
+        "in_short": {
+          "oop": {
+            "player": "OOP",
+            "decision": "first to act",
+            "flops": 2,
+            "actions": [
+              {
+                "key": "check",
+                "name": "check",
+                "frequency": 0.01405
+              },
+              {
+                "key": "bet 50",
+                "name": "b50",
+                "frequency": 0.98595
+              }
+            ],
+            "kinds": [],
+            "classes": [
+              {
+                "action": "bet 50",
+                "from": [
+                  {
+                    "group": "Overpair / top pair",
+                    "share": 0.59405563
+                  },
+                  {
+                    "group": "Middle and weak pairs",
+                    "share": 0.162420578
+                  },
+                  {
+                    "group": "Two pair or better",
+                    "share": 0.0990251974
+                  }
+                ]
+              },
+              {
+                "action": "check",
+                "from": [
+                  {
+                    "group": "Two pair or better",
+                    "share": 0.672740129
+                  },
+                  {
+                    "group": "Overpair / top pair",
+                    "share": 0.251527139
+                  },
+                  {
+                    "group": "Middle and weak pairs",
+                    "share": 0.0388679785
+                  }
+                ]
+              }
+            ],
+            "ev_share": null,
+            "furthest": [
+              {
+                "flop": "As8s3d",
+                "distance": 0.01145
+              },
+              {
+                "flop": "Kh7d2c",
+                "distance": 0.01145
+              }
+            ],
+            "lines": [
+              "OOP (first to act) bets b50 99% of the time; checks 1% of the time.",
+              "OOP's b50 bets come mostly from Overpair / top pair (59%), Middle and weak pairs (16%), Two pair or better (10%).",
+              "OOP's checks come mostly from Two pair or better (67%), Overpair / top pair (25%), Middle and weak pairs (4%)."
+            ]
+          },
+          "ip_after_check": {
+            "player": "IP",
+            "decision": "after a check",
+            "flops": 2,
+            "actions": [
+              {
+                "key": "check",
+                "name": "check",
+                "frequency": 0.5519
+              },
+              {
+                "key": "bet 50",
+                "name": "b50",
+                "frequency": 0.4481
+              }
+            ],
+            "kinds": [],
+            "classes": [
+              {
+                "action": "bet 50",
+                "from": [
+                  {
+                    "group": "Overpair / top pair",
+                    "share": 0.837360848
+                  },
+                  {
+                    "group": "Middle and weak pairs",
+                    "share": 0.0717578039
+                  },
+                  {
+                    "group": "Air",
+                    "share": 0.0572262018
+                  }
+                ]
+              },
+              {
+                "action": "check",
+                "from": [
+                  {
+                    "group": "Middle and weak pairs",
+                    "share": 0.63217667
+                  },
+                  {
+                    "group": "Air",
+                    "share": 0.154447954
+                  },
+                  {
+                    "group": "Overcards / high card",
+                    "share": 0.104310416
+                  }
+                ]
+              }
+            ],
+            "ev_share": null,
+            "furthest": [
+              {
+                "flop": "Kh7d2c",
+                "distance": 0.1288
+              },
+              {
+                "flop": "As8s3d",
+                "distance": 0.1288
+              }
+            ],
+            "lines": [
+              "IP (after a check) bets b50 45% of the time; checks 55% of the time.",
+              "IP's b50 bets come mostly from Overpair / top pair (84%), Middle and weak pairs (7%), Air (6%).",
+              "IP's checks come mostly from Middle and weak pairs (63%), Air (15%), Overcards / high card (10%)."
+            ]
+          },
+          "min_flops_per_kind": 3
+        },
+        "flops_asked": 2,
+        "seconds": "<masked>",
+        "cancelled": false,
+        "cached": false
+      },
+      "text": [
+        "In short:",
+        "  OOP (first to act) bets b50 99% of the time; checks 1% of the time.",
+        "  OOP's b50 bets come mostly from Overpair / top pair (59%), Middle and weak pairs (16%), Two pair or better (10%).",
+        "  OOP's checks come mostly from Two pair or better (67%), Overpair / top pair (25%), Middle and weak pairs (4%).",
+        "  IP (after a check) bets b50 45% of the time; checks 55% of the time.",
+        "  IP's b50 bets come mostly from Overpair / top pair (84%), Middle and weak pairs (7%), Air (6%).",
+        "  IP's checks come mostly from Middle and weak pairs (63%), Air (15%), Overcards / high card (10%).",
+        "2 flops",
+        "  all            OOP: Check 1%, Bet 50% 99% | IP after check: Check 55%, Bet 50% 45%",
+        "  high A         OOP: Check 0%, Bet 50% 100% | IP after check: Check 42%, Bet 50% 58%",
+        "  high K         OOP: Check 3%, Bet 50% 97% | IP after check: Check 68%, Bet 50% 32%",
+        "  pairing unpaired OOP: Check 1%, Bet 50% 99% | IP after check: Check 55%, Bet 50% 45%",
+        "  suits rainbow  OOP: Check 3%, Bet 50% 97% | IP after check: Check 68%, Bet 50% 32%",
+        "  suits two-tone OOP: Check 0%, Bet 50% 100% | IP after check: Check 42%, Bet 50% 58%",
+        "  connected disconnected OOP: Check 1%, Bet 50% 99% | IP after check: Check 55%, Bet 50% 45%"
+      ]
+    }
+  ]
+}

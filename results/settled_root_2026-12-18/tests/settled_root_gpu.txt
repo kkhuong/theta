@@ -1,0 +1,13 @@
+# cargo test --profile fast-test -p theta-api --features gpu --test settled_root -- --nocapture --test-threads 1
+# (2026-12-18 ~12:50, slot b, M3 Pro under load average ~100; defaults then: band 2 pp, last half of the solve, >= 3 checks, floor 100)
+test a_spot_that_does_not_settle_is_flagged ... ok
+test a_spot_that_settles ... ok
+test every_storage ... {"storage":"f32"}: 120 iterations, settled true, movement 0.95181
+{"storage":"16bit"}: 120 iterations, settled true, movement 0.94497
+{"low_memory":true}: 120 iterations, settled true, movement 1.68309
+{"storage":"compact"}: 120 iterations, settled true, movement 1.7681
+test on_the_gpu ... {}: cpu 187 it, gpu 187 it, settled true
+{"low_memory":true}: cpu 187 it, gpu 187 it, settled true
+{"storage":"compact"}: cpu 187 it, gpu 233 it, settled true
+test reports_flag_unsettled_flops ... ok
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 31.35s

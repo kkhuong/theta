@@ -7,6 +7,7 @@ use crate::rules::{other, Move, Table};
 use crate::tree::Step;
 use theta_postflop::cards::{all_combos, card_str, Card};
 use theta_postflop::range::Range;
+use theta_postflop::settle::{Settle, SettleConfig};
 use theta_postflop::tree::{Action, Node, StreetSizes, TreeConfig};
 use theta_postflop::Game;
 
@@ -181,13 +182,25 @@ impl ExactGame {
     /// Iterate to `target_pct` of the pot, `max_iter` or the deadline; returns the
     /// exploitability as % of the pot.
     pub fn solve(&mut self, target_pct: f64, max_iter: u32, deadline: Option<std::time::Instant>) -> f64 {
+        self.solve_settled(target_pct, max_iter, deadline, &mut Settle::new(SettleConfig::OFF))
+    }
+
+    /// [`ExactGame::solve`] with the settled-root check (theta_postflop::settle): the target stops the solve only
+    /// once `settle` says the first decisions have settled (it records their frequencies on the default check
+    /// spacing, [`Settle::due`]). Off, the same solve as `solve`.
+    pub fn solve_settled(&mut self, target_pct: f64, max_iter: u32, deadline: Option<std::time::Instant>, settle: &mut Settle) -> f64 {
         let pot = self.game.cfg.pot;
         let mut ex = f64::NAN;
+        let tracked = if settle.on() { self.tracked() } else { vec![] };
         while self.game.iteration < max_iter {
             self.game.iterate();
             if self.game.iteration % 10 == 0 || self.game.iteration == max_iter {
                 ex = self.game.exploitability_fast().0 / pot * 100.0;
-                if ex <= target_pct {
+                let it = self.game.iteration as u64;
+                if settle.on() && settle.due(it) {
+                    settle.record(it, tracked.iter().map(|p| self.frequencies(p)).collect(), false);
+                }
+                if ex <= target_pct && settle.settled() {
                     break;
                 }
             }
@@ -199,5 +212,17 @@ impl ExactGame {
             ex = self.game.exploitability_fast().0 / pot * 100.0;
         }
         ex
+    }
+
+    /// The settled-root check's decisions: the street's first decision and, where it is one, the other
+    /// player's decision after its check.
+    pub fn tracked(&self) -> Vec<String> {
+        ["r:0", "r:0:c"].iter().filter(|p| matches!(self.game.walk_path(p).map(|v| v.node), Ok(Node::Action(_)))).map(|p| p.to_string()).collect()
+    }
+
+    /// The range-weighted action frequencies of the decision at `path` (empty if it cannot be read).
+    pub fn frequencies(&self, path: &str) -> Vec<f64> {
+        let (Ok((player, st)), Ok(v)) = (self.game.strategy_at(path), self.game.walk_path(path)) else { return vec![] };
+        theta_postflop::settle::range_frequencies(&st, &v.reach[player])
     }
 }

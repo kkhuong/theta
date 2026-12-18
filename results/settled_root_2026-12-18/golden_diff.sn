@@ -1,0 +1,35 @@
+# Key-by-key diff of a re-recorded golden against the old one: every JSON path whose value changed, was added or
+# removed (numbers compared to 9 significant digits, as the golden tests do). Usage: snake golden_diff.sn OLD NEW
+import json, sys
+
+def same(a, b):
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)) and not isinstance(a, bool) and not isinstance(b, bool):
+        if a == b:
+            return True
+        m = max(abs(a), abs(b))
+        return m > 0 and abs(a - b) / m < 5e-9
+    return a == b
+
+def walk(a, b, path, out):
+    if isinstance(a, dict) and isinstance(b, dict):
+        for k in a:
+            if k not in b:
+                out.append(('removed', f'{path}/{k}', a[k], None))
+            else:
+                walk(a[k], b[k], f'{path}/{k}', out)
+        for k in b:
+            if k not in a:
+                out.append(('added', f'{path}/{k}', None, b[k]))
+    elif isinstance(a, list) and isinstance(b, list) and len(a) == len(b):
+        for i, (x, y) in enumerate(zip(a, b)):
+            walk(x, y, f'{path}/{i}', out)
+    elif not same(a, b):
+        out.append(('changed', path, a, b))
+
+old, new = (json.load(open(p)) for p in sys.argv[1:3])
+out = []
+walk(old, new, '', out)
+short = lambda v: (json.dumps(v)[:90] + '...') if len(json.dumps(v)) > 90 else json.dumps(v)
+for kind, path, a, b in out:
+    print(f'{kind:8s} {path}: {short(a) if a is not None else ""}{" -> " if kind == "changed" else ""}{short(b) if b is not None else ""}')
+print(f'# {sum(1 for o in out if o[0] == "added")} added, {sum(1 for o in out if o[0] == "removed")} removed, {sum(1 for o in out if o[0] == "changed")} changed')

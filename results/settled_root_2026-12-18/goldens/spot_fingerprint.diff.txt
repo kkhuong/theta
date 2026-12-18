@@ -1,0 +1,8 @@
+changed  /steps/0/json/fingerprint: "525f1fb5c90b2c62" -> "e39c9aa5171f655e"
+changed  /steps/0/text/0: "525f1fb5c90b2c62" -> "e39c9aa5171f655e"
+changed  /steps/1/json/fingerprint: "525f1fb5c90b2c62" -> "e39c9aa5171f655e"
+changed  /steps/1/json/stale: false -> true
+changed  /steps/1/text/0: "525f1fb5c90b2c62: the result matches the spot" -> "e39c9aa5171f655e: stale, the spot is not the one the result was solved for (525f1fb5c90b2...
+changed  /steps/2/json/fingerprint: "f2c45396c3a4578a" -> "3dd15bf21315df08"
+changed  /steps/2/text/0: "f2c45396c3a4578a" -> "3dd15bf21315df08"
+# 0 added, 0 removed, 7 changed

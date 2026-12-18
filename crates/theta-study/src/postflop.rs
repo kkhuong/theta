@@ -848,7 +848,7 @@ pub fn report_schema() -> Value {
     json!({
         "type": "object", "additionalProperties": false, "required": ["spot"],
         "properties": {
-            "spot": {"type": "object", "description": "postflop_solve's arguments without board: pot, stack, oop_range, ip_range, bets, cap, accuracy (default 1.5 here), max_iterations (default 300 here), equity, rake ... Small trees and low accuracy keep a report quick."},
+            "spot": {"type": "object", "description": "postflop_solve's arguments without board: pot, stack, oop_range, ip_range, bets, cap, accuracy (default 1.5 here), max_iterations (default 300 here), settle (default true here: each flop stops at the accuracy only once OOP's first decision and IP's after a check have settled, else at max_iterations with settled false and settle_warning in its row; false: the accuracy alone), equity, rake ... Small trees and low accuracy keep a report quick."},
             "flops": {"description": "\"flops44\" (default: 44 flops weighted to stand for all 22100), \"quick\" (13 of them), \"flops1755\" (every strategically different flop, weighted), \"subsetN\" (N flops drawn from the 1755 in proportion to weight in texture order, e.g. \"subset47\", \"subset95\", \"subset184\": theta's own subsets), or a list of flops [\"Kh7d2c\", ...] (weight 1 each) or [[flop, weight], ...]."},
             "limit": {"type": "integer", "description": "Only the first N flops (the heaviest first for flops44)."},
             "estimate_only": {"type": "boolean", "default": false, "description": "Build the first flop's tree, time a few iterations, and estimate the whole report's time and memory."},
@@ -951,6 +951,8 @@ fn report_defaults(spot: &Value) -> Result<Value, String> {
     }
     m.entry("accuracy").or_insert(json!(1.5));
     m.entry("max_iterations").or_insert(json!(300));
+    // Each flop stops at the target only once its first decisions have settled (crate::settle).
+    m.entry("settle").or_insert(json!(true));
     m.entry("bets").or_insert(standard_sizes());
     m.remove("handle");
     m.remove("save");
@@ -1156,6 +1158,18 @@ pub fn report(args: &Value) -> Result<Output, String> {
             "exploitability_pct": r["exploitability_pct"], "iterations": r["iterations"],
             "villain_model": r.get("villain_model").cloned().unwrap_or(Value::Null),
         });
+        let mut row = row;
+        // The settled-root check (crate::settle): settled, how much the first decisions still moved, and the flag of
+        // a flop the cap stopped unsettled (with a villain model, its solve again must have settled too).
+        if let Some(st) = r["run"].get("settle").filter(|x| x.is_object()) {
+            let again = &r["villain_model"]["settled"];
+            row["settled"] = json!(st["settled"] == true && *again != false);
+            row["root_movement_pp"] = st["movement_pp"].as_f64().map_or(Value::Null, |x| round(x, 2));
+            let w = r.get("settle_warning").filter(|w| w.is_object()).or_else(|| r["villain_model"].get("settle_warning").filter(|w| w.is_object()));
+            if let Some(w) = w {
+                row["settle_warning"] = w.clone();
+            }
+        }
         rows.lock().unwrap().push(row);
         if let Some(p) = &progress {
             let done = k + 1;
@@ -1174,6 +1188,10 @@ pub fn report(args: &Value) -> Result<Output, String> {
     }
     if let Some(vm) = a.villain_model.as_ref().filter(|v| !v.is_null()) {
         out["villain_model"] = json!({"model": vm["model"]["name"].clone(), "player": vm.get("player").cloned().unwrap_or(json!("ip")), "trust": vm.get("trust").cloned()});
+    }
+    // Flops whose first decisions had not settled when the cap stopped their solve (crate::settle).
+    if rows.iter().any(|r| r.get("settled").is_some()) {
+        out["unsettled_flops"] = json!(rows.iter().filter(|r| r["settled"] == false).map(|r| r["flop"].clone()).collect::<Vec<_>>());
     }
     out["flops_asked"] = json!(n);
     out["seconds"] = round(started.elapsed().as_secs_f64(), 1);
@@ -1335,6 +1353,10 @@ fn report_text(v: &Value) -> String {
     let labels = |k: &str| -> Vec<String> { v[k].as_array().into_iter().flatten().map(|a| a["label"].as_str().unwrap_or("").to_string()).collect() };
     let (lo, li) = (labels("oop_actions"), labels("ip_actions"));
     s.push_str(&format!("{} flops{}{}\n", v["flops"].as_array().map_or(0, |f| f.len()), if v["cached"] == true { " (cached)" } else { "" }, if v["cancelled"] == true { " (stopped)" } else { "" }));
+    if let Some(u) = v["unsettled_flops"].as_array().filter(|u| !u.is_empty()) {
+        let names: Vec<&str> = u.iter().filter_map(Value::as_str).collect();
+        s.push_str(&format!("  unsettled (the first decisions still moving at the cap): {}\n", names.join(", ")));
+    }
     let line = |name: &str, x: &Value| -> String {
         let f = |k: &str, l: &[String]| -> String {
             x[k].as_array().into_iter().flatten().zip(l).map(|(f, l)| format!("{l} {:.0}%", f.as_f64().unwrap_or(0.0) * 100.0)).collect::<Vec<_>>().join(", ")

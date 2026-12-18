@@ -120,7 +120,10 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   Fast solve when it kept the tree, so the answer is Default's). An **Unstable** badge (amber) follows the accuracy
   line and the side panel's Exploitable when the spike guard flagged the solve (`accuracy_warning`: a last-iterate
   solve still spiking when its grace ran out); its tooltip has the numbers only ("Final 1.24% · Best 0.31% (it 340) ·
-  Grace +250 it, 12.3 s"). While the guard extends a solve the progress line adds "spike guard to N it".
+  Grace +250 it, 12.3 s"). While the guard extends a solve the progress line adds "spike guard to N it". An
+  **Unsettled** badge (amber) sits in the same places when a solve run with the settled-root check (`settle`) stopped
+  at a limit with its first decisions still moving (`settle_warning`; tooltip "Moved 8.9 pts · Band 5 pts · 300
+  it").
   **Packs…** (fast packs) in the pane head: the server's packs
   (`fast_pack`) with how many spots are ready and the disk they take, Run pack (overnight; a job with progress and
   Stop), Clear, and Open on each spot (fills the form with exactly that spot and solves it: instant when ready).
@@ -148,7 +151,10 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   the grid, the hand panel and the combo table to those combos (rebuilt per class from the combos). Quiz (`Q`) on
   both pages: a dialog that deals hands, grades the choice and keeps a session score. Flop report dialog
   (`postflop_report` as a job: estimate, progress per flop with the partial table, averages by texture as stacked
-  bars, click a flop to use it). Side by side (`V`): a second grid with another player's range, hover synchronised.
+  bars, click a flop to use it). A flop whose first decisions had not settled when its solve reached the cap (the
+  settled-root check, `settle_warning`) has an amber **Unsettled** badge after its name, tooltip with the numbers only
+  ("Moved 8.9 pts · Band 5 pts · 300 it"); the "Every flop" heading adds "N unsettled" (the flops in the
+  tooltip). Side by side (`V`): a second grid with another player's range, hover synchronised.
   Combos display: each cell divided into its 4/6/12 combos, each with its own split. In the hand panel each combo
   card's colour blocks have a tip laid out like the app's other tips (the action's swatch and name, the combo, then
   frequency, weight, the action's EV, the hand's EV and EQ in a small table; after GTOpen 1.48.5). EV in cells: the hand's EV in
@@ -225,9 +231,12 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   theta thinks, a pulsing dot with the elapsed time. Keys on your turn: F, C, B (size box), 1-6 presets, A all-in;
   N or Space for the next hand (the page takes F and C before the page keys while it is open). Side panel tabs:
   Review (a hand's decisions with verdict and counted EV loss; the chosen one shows every action's frequency for your
-  combo as a bar and its EV, and the range grid of theta's strategy for your seat there, your class selected), History
-  (the PokerStars hand history, copy), Session (bb/100 ± 95%, all-in EV, EV loss, biggest mistakes that open their
-  hand, theta's thinking times, new session, copy all histories). The session id is remembered: the page resumes it.
+  combo as a bar and its EV, and the range grid of theta's strategy for your seat there, your class selected; a
+  decision reviewed against a solve whose first decisions had not settled shows an amber **Unsettled** badge instead
+  of the verdict and the EV loss, tooltip "Moved 4.2 pts · Not graded"), History
+  (the PokerStars hand history, copy), Session (bb/100 ± 95%, all-in EV, EV loss, decisions reviewed and, when any,
+  Unsettled (not graded), biggest mistakes that open their hand, theta's thinking times, new session, copy all
+  histories). The session id is remembered: the page resumes it.
   Tournament mode (2026-12-15): the form's Mode switch (Cash-style session / Tournament); a structure in one click
   (HU turbo, HU hyper, Live with a BB ante, Custom), starting stack, level length in minutes or hands, whether theta's
   thinking counts toward the clock, the levels as an editable table (add, remove, edit SB/BB/ante/who posts: none, each player, BB ante (blind first), BB ante, ante first) and

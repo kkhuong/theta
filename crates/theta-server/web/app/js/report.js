@@ -230,7 +230,7 @@ export function openReport({ spot, onPick }) {
       h('thead', null, h('tr', null, th('flop', 'Flop', ''), h('th', null, 'Texture'), th('w', 'Weight'), th('eq', 'OOP eq'), withEqr ? [th('eqr', h('span', { title: 'OOP\'s equity realisation at the root: EV / (EQ x pot) (no bet outstanding: the whole pot)' }, 'OOP EQR')), th('ieqr', h('span', { title: 'IP\'s equity realisation at the root: EV / (EQ x pot) (no bet outstanding: the whole pot)' }, 'IP EQR'))] : null, h('th', null, 'OOP'), dOop.map((a) => th(`o:${a.key}`, h('span', { class: 'sw', style: { background: a.color }, title: a.label }))), h('th', null, 'IP after check'), dIp.map((a) => th(`i:${a.key}`, h('span', { class: 'sw', style: { background: a.color }, title: a.label }))))),
       h('tbody', null, sorted.map((x) => {
         const tr = h('tr', { class: 'st-row', tabindex: 0, title: 'Put this flop on the board' },
-          h('td', { class: 'mono' }, x.flop), h('td', { class: 'small muted' }, textureText(x.texture)), h('td', { class: 'num' }, fmt.num(x.weight, 0)), h('td', { class: 'num' }, fmt.pct1(x.oop.equity)),
+          h('td', { class: 'mono' }, x.flop, unsettledBadge(x)), h('td', { class: 'small muted' }, textureText(x.texture)), h('td', { class: 'num' }, fmt.num(x.weight, 0)), h('td', { class: 'num' }, fmt.pct1(x.oop.equity)),
           withEqr ? [h('td', { class: 'num' }, fmt.pct(x.oop.eqr)), h('td', { class: 'num' }, fmt.pct(x.ip.eqr))] : null,
           h('td', { class: 'rp-barcell' }, bar(x.oop.actions, dOop)), dOop.map((a) => h('td', { class: 'num' }, fmt.pct(freq(x.oop.actions, a.key)))),
           h('td', { class: 'rp-barcell' }, bar(x.ip.actions_after_check, dIp)), dIp.map((a) => h('td', { class: 'num' }, fmt.pct(freq(x.ip.actions_after_check, a.key)))));
@@ -247,9 +247,24 @@ export function openReport({ spot, onPick }) {
         DONE.filter((d) => d.report !== r).length ? h('label', { class: 'small muted row', style: { alignItems: 'center', gap: '4px' } }, 'Compare with', select([['', 'none'], ...DONE.filter((d) => d.report !== r).map((d, i) => [String(i), d.label])], compareWith == null ? '' : String(compareWith), (v) => { compareWith = v === '' ? null : Number(v); drawResults(last); })) : null) : null,
       groupBy === 'why' && agg?.why ? whyTables(agg.why) : sumTable ? [h('h3', { class: 'sec-t' }, groupBy === 'class' ? 'By hand class (weighted over the flops)' : 'By texture (weighted)'), h('div', { class: 'rp-scroll' }, sumTable)] : h('p', { class: 'small muted' }, `${rows.length} flops done…`),
       agg && compareWith != null ? compareTable(r, DONE.filter((d) => d.report !== r)[compareWith]?.report) : null,
-      h('h3', { class: 'sec-t' }, `Every flop (${rows.length})`), h('div', { class: 'rp-scroll' }, flopTable),
+      h('h3', { class: 'sec-t' }, `Every flop (${rows.length})`, unsettledCount(rows)), h('div', { class: 'rp-scroll' }, flopTable),
       r.partial ? null : h('p', { class: 'small faint' }, `Accuracy ${fmt.num(r.spot?.accuracy, 1)}% of the pot, at most ${r.spot?.max_iterations} iterations per flop; ${r.cached ? 'from the cache' : `${fmtSec(r.seconds)}`}. Small trees and low accuracy: frequencies within a few points of a full solve; solve a flop for its details.`));
   }
+}
+
+/** "Unsettled" on a flop whose first decisions were still moving when its solve hit the cap (settle_warning,
+ *  the settled-root check); the numbers in the tooltip. */
+function unsettledBadge(x) {
+  const w = x?.settle_warning;
+  if (x?.settled !== false) return null;
+  const tip = w ? `Moved ${w.movement_pp == null ? '–' : fmt.num(w.movement_pp, 1)} pts · Band ${fmt.num(w.band_pp, 1)} pts · ${fmt.num(w.iterations, 0)} it` : 'First decisions still moving at the cap';
+  return [' ', h('span', { class: 'pill warn', title: tip }, 'Unsettled')];
+}
+
+/** How many flops ended unsettled, next to the per-flop table's heading; the flops in the tooltip. */
+function unsettledCount(rows) {
+  const u = rows.filter((x) => x.settled === false);
+  return u.length ? [' ', h('span', { class: 'pill warn', title: u.map((x) => x.flop).join(' · ') }, `${u.length} unsettled`)] : null;
 }
 
 /** "In short": the report's main points in words, per decision (the server's in_short); a flop named in it picks that flop. */

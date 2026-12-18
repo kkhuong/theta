@@ -346,7 +346,7 @@ export function playPage() {
     const list = h('div', { class: 'play-decisions', role: 'list' }, r.decisions.map((d, i) => h('button', {
       type: 'button', role: 'listitem', class: `play-dec${i === selDecision ? ' on' : ''}`, onclick: () => { selDecision = i; drawSide(); },
     }, h('span', { class: 'faint' }, STREETS[d.street]), h('span', null, d.chosen_label),
-    h('span', { class: `play-verdict v-${d.verdict.replace(' ', '-')}` }, d.verdict), h('span', { class: 'num' }, d.counted_loss_bb > 0 ? `−${fmt.num(d.counted_loss_bb, 2)}` : ''))));
+    d.settled === false ? unsettledPill(d) : h('span', { class: `play-verdict v-${d.verdict.replace(' ', '-')}` }, d.verdict), h('span', { class: 'num' }, d.counted_loss_bb > 0 ? `−${fmt.num(d.counted_loss_bb, 2)}` : ''))));
     const d = r.decisions[Math.min(selDecision, r.decisions.length - 1)];
     const acts = d.actions.map((a) => kindOf(a.action));
     const deco = decorate(acts);
@@ -376,9 +376,17 @@ export function playPage() {
       rv.el,
       h('div', { class: 'play-node' },
         h('div', { class: 'play-acts' }, h('div', { class: 'play-act head faint small' }, h('span'), h('span', null, 'Action'), h('span'), h('span', null, 'theta'), h('span', null, 'EV')), rows),
-        h('div', { class: 'small' }, d.ev_loss_bb > 0
-          ? [`EV loss ${fmt.num(d.ev_loss_bb, 2)} bb against the best action`, d.counted_loss_bb === 0 ? ' (counted 0: theta mixes this action with your hand)' : '']
-          : 'Your action was theta\'s best.')));
+        h('div', { class: 'small' }, d.settled === false ? unsettledPill(d)
+          : d.ev_loss_bb > 0
+            ? [`EV loss ${fmt.num(d.ev_loss_bb, 2)} bb against the best action`, d.counted_loss_bb === 0 ? ' (counted 0: theta mixes this action with your hand)' : '']
+            : 'Your action was theta\'s best.')));
+  }
+
+  /** "Unsettled" on a decision reviewed against a solve whose first decisions were still moving (the settled-root
+   *  check): not graded; the numbers in the tooltip. */
+  function unsettledPill(d) {
+    const moved = d.movement_pp == null ? '–' : fmt.num(d.movement_pp, 1);
+    return h('span', { class: 'pill warn', title: `Moved ${moved} pts · Not graded` }, 'Unsettled');
   }
 
   function resultTable(rows, name) {
@@ -401,7 +409,8 @@ export function playPage() {
         row('All-in EV, bb/100', ci(s.allin_ev_bb_per_100, s.allin_ev_bb_per_100_ci95)),
         row('Net', `${fmt.signed(s.net_bb, 1)} bb`),
         row('Your EV loss', `${fmt.num(s.ev_loss_bb, 2)} bb (${fmt.num(s.ev_loss_bb_per_100, 1)} bb/100)`),
-        row('Decisions reviewed', String(s.decisions))),
+        row('Decisions reviewed', String(s.decisions)),
+        s.unsettled_decisions ? row('Unsettled', h('span', { title: 'Not graded' }, String(s.unsettled_decisions))) : null),
       h('p', { class: 'faint small' }, '± is a 95% interval. All-in EV replaces the cards that came after an all-in with your equity at that moment.'),
       s.tournament ? [
         h('h3', { class: 'sec-t' }, 'By level'),

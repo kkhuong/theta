@@ -17,6 +17,7 @@ use std::sync::{Arc, OnceLock};
 use theta_runtime::registry::{Limits, Registry};
 use std::time::Instant;
 use theta_postflop::cards::{all_combos, card_str, combo_index, Card};
+use theta_postflop::settle::{Settle, SettleConfig};
 
 pub const HUMAN: usize = 0;
 pub const THETA: usize = 1;
@@ -67,6 +68,10 @@ pub struct Settings {
     /// Tournament mode (a heads-up freezeout with rising blinds): `tournament.rs`.
     #[serde(default)]
     pub tournament: Option<crate::tournament::Tournament>,
+}
+
+fn yes() -> bool {
+    true
 }
 
 fn d_stack() -> f64 {
@@ -172,6 +177,13 @@ pub struct SolveRec {
     /// A safe re-solve rooted after the human's off-tree action instead of a street re-solve.
     #[serde(default)]
     pub gadget: Option<GadgetRec>,
+    /// The settled-root check (theta_postflop::settle) when the solve stopped: whether the first decisions had
+    /// settled, and how much they still moved over the window (percentage points). None: a session from before it
+    /// (taken as settled).
+    #[serde(default)]
+    pub settled: Option<bool>,
+    #[serde(default)]
+    pub movement_pp: Option<f64>,
 }
 
 /// The recipe of a safe re-solve: the solve it protects the human's values of, the line before
@@ -251,6 +263,13 @@ pub struct Decision {
     pub ev_loss_bb: f64,
     pub counted_loss_bb: f64,
     pub verdict: String,
+    /// The solve the review reads had settled (theta_postflop::settle). false: shown as "unsettled", not graded
+    /// (no EV loss counted).
+    #[serde(default = "yes")]
+    pub settled: bool,
+    /// How much the solve's first decisions still moved over the settled-root check's window (percentage points).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub movement_pp: Option<f64>,
     /// "blueprint", "flop (depth-limited)", "turn (exact)", "river (exact)".
     pub source: String,
     /// theta's strategy by hand class at the node, for the range grid.
@@ -491,6 +510,19 @@ const FLOP_MENU_RAISES: [f64; 1] = [0.6];
 /// Exploitability target of postflop solves, % of the pot.
 const TARGET_PCT: f64 = 0.5;
 const MAX_ITER: u32 = 1000;
+
+/// The settled-root check of Play's postflop solves (theta_postflop::settle; DCFR's average, no smoothing).
+fn settle_config() -> SettleConfig {
+    SettleConfig::default_for(false)
+}
+
+/// What a solve reported: the solve, iterations, exploitability (% of the pot), and the settled-root check
+/// (settled, the window's movement in percentage points).
+type SolveOut = (Solved, u32, f64, (bool, Option<f64>));
+
+fn settle_out(s: &Settle) -> (bool, Option<f64>) {
+    (s.settled(), s.last().and_then(|v| v.movement_pp))
+}
 /// Above this many bytes a turn or river tree uses the coarse menu.
 const TREE_LIMIT: usize = 1500 << 20;
 
@@ -752,14 +784,16 @@ impl Session {
         if let Some(s) = cached(&key) {
             return Ok(s);
         }
-        let (s, _, _) = self.run_solve(&rec, None, rec.iterations)?;
+        let (s, _, _, _) = self.run_solve(&rec, None, rec.iterations)?;
         let s = Arc::new(s);
         remember(key, s.clone());
         Ok(s)
     }
 
-    /// Build and solve a recipe: (solve, iterations done, exploitability %).
-    fn run_solve(&self, rec: &SolveRec, deadline: Option<Instant>, max_iter: u32) -> Result<(Solved, u32, f64), String> {
+    /// Build and solve a recipe: (solve, iterations done, exploitability %, settled-root check). The solve stops at
+    /// the target once its first decisions have settled, else at `max_iter` or the deadline (a rebuild from the
+    /// recipe stops at the same iteration: `max_iter` is the recipe's count).
+    fn run_solve(&self, rec: &SolveRec, deadline: Option<Instant>, max_iter: u32) -> Result<SolveOut, String> {
         let h = self.current.as_ref().unwrap();
         let root = h.street_root.as_ref().ok_or("no street root")?;
         let ranges = &h.ranges[rec.street - 1];
@@ -785,9 +819,10 @@ impl Session {
                 let node = f.game.node_at(&pn);
                 f.game.nodes[node].locked = Some(s);
             }
-            let ex = f.game.solve(pot * TARGET_PCT / 100.0, max_iter, deadline, 10);
+            let mut settle = Settle::new(settle_config());
+            let ex = f.solve_settled(pot * TARGET_PCT / 100.0, max_iter, deadline, 10, &mut settle);
             let it = f.game.iteration;
-            Ok((Solved::Flop(f), it, ex / pot * 100.0))
+            Ok((Solved::Flop(f), it, ex / pot * 100.0, settle_out(&settle)))
         } else {
             let mut extras = vec![];
             for (line, mv) in &rec.extras {
@@ -812,9 +847,10 @@ impl Session {
                 e.path(line).ok_or("locked line not in the new tree")?;
                 e.game.lock_strategy(&path, &s, None)?;
             }
-            let ex = e.solve(TARGET_PCT, max_iter, deadline);
+            let mut settle = Settle::new(settle_config());
+            let ex = e.solve_settled(TARGET_PCT, max_iter, deadline, &mut settle);
             let it = e.game.iteration;
-            Ok((Solved::Exact(e), it, ex))
+            Ok((Solved::Exact(e), it, ex, settle_out(&settle)))
         }
     }
 
@@ -832,7 +868,7 @@ impl Session {
     /// from solve `g.from` there, and the human's alternative value per hand: the best EV of
     /// its actions in solve `g.from` (Burch et al. 2014's re-solve gadget; with `g.refined` every
     /// hand enters at least `REFINE_TREMBLE` of the time).
-    fn run_gadget(&self, rec: &SolveRec, g: &GadgetRec, deadline: Option<Instant>, max_iter: u32) -> Result<(Solved, u32, f64), String> {
+    fn run_gadget(&self, rec: &SolveRec, g: &GadgetRec, deadline: Option<Instant>, max_iter: u32) -> Result<SolveOut, String> {
         let old = self.solve(g.from)?;
         let (evs, mut reach, old_prefix): (Vec<Vec<f64>>, [Vec<f32>; 2], Vec<Step>) = match &*old {
             Solved::Flop(f) => {
@@ -877,9 +913,10 @@ impl Session {
             tremble,
             new_line,
         )?;
-        let ex = f.game.solve(pot * TARGET_PCT / 100.0, max_iter, deadline, 10);
+        let mut settle = Settle::new(settle_config());
+        let ex = f.solve_settled(pot * TARGET_PCT / 100.0, max_iter, deadline, 10, &mut settle);
         let it = f.game.iteration;
-        Ok((Solved::Flop(f), it, ex / pot * 100.0))
+        Ok((Solved::Flop(f), it, ex / pot * 100.0, settle_out(&settle)))
     }
 
     /// The current street's solve that has the line so far and, if given, the human's move;
@@ -921,10 +958,10 @@ impl Session {
             }
             _ => None,
         };
-        let mut rec = SolveRec { street, extras, locks, iterations: 0, coarse: false, exploitability_pct: 0.0, ms: 0, gadget };
+        let mut rec = SolveRec { street, extras, locks, iterations: 0, coarse: false, exploitability_pct: 0.0, ms: 0, gadget, settled: None, movement_pp: None };
         let (deadline, max_iter) = self.budget();
         let t0 = Instant::now();
-        let (s, it, ex) = match self.run_solve(&rec, deadline, max_iter) {
+        let (s, it, ex, (settled, movement)) = match self.run_solve(&rec, deadline, max_iter) {
             Err(e) if e == "tree too large" => {
                 rec.coarse = true;
                 self.run_solve(&rec, deadline, max_iter)?
@@ -933,6 +970,8 @@ impl Session {
         };
         rec.iterations = it;
         rec.exploitability_pct = ex;
+        rec.settled = Some(settled);
+        rec.movement_pp = movement.map(|m| (m * 100.0).round() / 100.0);
         rec.ms = t0.elapsed().as_millis() as u64;
         let h = self.hand()?;
         h.solve_ms.push((street, rec.ms, rec.iterations, (rec.exploitability_pct * 100.0).round() / 100.0));
@@ -1040,6 +1079,9 @@ impl Session {
         let bbf = t.structure.big_blind as f64;
         let (labels, freqs, evs, chosen, mapped, source, grid): (Vec<String>, Vec<f64>, Vec<f64>, usize, bool, String, Vec<ClassCell>);
         let moves_out: Vec<Move>;
+        // The settled-root check of the solves the review reads (the preflop blueprint is solved once, settled).
+        let mut settled = true;
+        let mut movement: Option<f64> = None;
         if t.street == 0 {
             let b = self.blueprint_for(&t);
             let mut probe = t.clone();
@@ -1078,6 +1120,15 @@ impl Session {
                 Some(g) if g.line == line => g.from,
                 _ => i,
             };
+            let mut read = |j: usize| {
+                let r = &self.current.as_ref().unwrap().solves[j];
+                settled &= r.settled.unwrap_or(true);
+                movement = match (movement, r.movement_pp) {
+                    (Some(a), Some(b)) => Some(a.max(b)),
+                    (a, b) => a.or(b),
+                };
+            };
+            read(at);
             let s = self.solve(at)?;
             let r = self.review_node(&s, &line, combo, &t)?;
             let mut moves = r.moves;
@@ -1088,6 +1139,7 @@ impl Session {
                 None => {
                     // The human's own size, answered by the safe re-solve: its EV is the hand's
                     // value entering that subgame (theta never chose it: frequency 0).
+                    read(i);
                     let sub = self.solve(i)?;
                     let Solved::Flop(f) = &*sub else { return Err("your move is not in the solve".into()) };
                     let hi = f.hand_index(HUMAN, combo).ok_or("your hand is not in the solve")?;
@@ -1111,6 +1163,8 @@ impl Session {
             mapped = false;
         }
         let g = review::grade(&evs, &freqs, chosen, 0.5);
+        // A solve whose first decisions had not settled is not graded: no mistake, no EV loss counted.
+        let (verdict, ev_loss_bb, counted_loss_bb) = if settled { (g.verdict.to_string(), g.ev_loss, g.counted_loss) } else { ("unsettled".to_string(), 0.0, 0.0) };
         let l = t.legal().unwrap();
         Ok(Decision {
             hand: number,
@@ -1131,9 +1185,11 @@ impl Session {
             moves: moves_out,
             mapped,
             best: g.best,
-            ev_loss_bb: g.ev_loss,
-            counted_loss_bb: g.counted_loss,
-            verdict: g.verdict.into(),
+            ev_loss_bb,
+            counted_loss_bb,
+            verdict,
+            settled,
+            movement_pp: movement,
             source,
             grid,
         })

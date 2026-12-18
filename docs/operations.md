@@ -1305,6 +1305,7 @@ Solve a heads-up postflop spot exactly (theta's Pio-style DCFR engine): board (f
 | `save_precision` | "f32" \| "strategy16" |  | `"f32"` | With save to a .theta file: f32 (every regret and strategy sum, exact) or strategy16 (average strategies in 16 bits, about 4x smaller; reopened, EVs within about 1e-4 of the pot; the solve cache keeps fast packs this way). |
 | `spike_guard` | boolean |  |  | Spike guard (default: on for the last-iterate modes, low_memory and storage compact, off otherwise). Without strategy sums the answer is the last iterate, which can spike for a few checks; when max_iterations or time_limit arrives while the latest check is a spike (robust test on the recent checks), the solve goes on for spike_grace more (checks twice as often) and stops at the first check back near the recent best or at the target. If the grace runs out still spiking, it stops anyway and the answer carries accuracy_warning. A solve that meets no spike at a limit is unchanged. true turns it on for any mode, false off. |
 | `spike_grace` | number |  | `0.25` | With the spike guard: the extra iterations (and time) past a limit, as a share of max_iterations (and of time_limit). 0: detect and flag only. |
+| `settle` | boolean \| object |  | `false` | Settled-root check (default off; postflop_report turns it on). true: the solve stops at its accuracy target only when the first decisions' frequencies have also settled: at the root and at the in-position player's first decision after a check, every action's share of the range stayed within band_pp percentage points over the last half of the solve (span; at least `checks` exploitability checks), after at least min_iterations iterations (the last-iterate modes, low_memory and storage compact, average `smooth` checks first; a check the spike guard calls a spike does not count). Otherwise it keeps going up to max_iterations / time_limit; one that stops there unsettled carries settle_warning. run.settle has the verdict and every check's frequencies. An object sets the thresholds (defaults band_pp 5, checks 3, span 0.5, min_iterations 100, smooth 1, or 3 for the last-iterate modes). |
 | `cache` | boolean |  | `true` | Answer from the solve cache on disk if this question was solved before (the result then has cached: true and cache {solved_at, solve_seconds, provenance}); false solves again. Monte Carlo: the seed is part of the question (docs/USAGE.md, "Solve cache"). |
 
 #### `oop_range`: one of
@@ -1444,6 +1445,16 @@ Future Game Simulation: ICM after playing out the next hands with approximate st
 | `big_blind` | number |  |  | Blinds of the next hands (FGS; default a tenth of the pot). |
 | `small_blind` | number |  |  |  |
 | `ante` | number |  |  |  |
+
+#### `settle`: fields
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `band_pp` | number |  |  | Band, percentage points of the range. |
+| `checks` | integer |  |  | Checks in the window at least (2 to 50). |
+| `span` | number |  |  | The window covers at least this share of the iterations so far (0 to 0.9; 0: exactly the last `checks` checks). |
+| `min_iterations` | integer |  |  | No solve is settled before this many iterations. |
+| `smooth` | integer |  |  | Average this many checks before the band test (1: none). |
 
 
 ## postflop_node
@@ -1931,7 +1942,7 @@ Aggregate flop report (Pio's aggregate reports, GTO Wizard's flop reports): solv
 
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `spot` | object | yes |  | postflop_solve's arguments without board: pot, stack, oop_range, ip_range, bets, cap, accuracy (default 1.5 here), max_iterations (default 300 here), equity, rake ... Small trees and low accuracy keep a report quick. |
+| `spot` | object | yes |  | postflop_solve's arguments without board: pot, stack, oop_range, ip_range, bets, cap, accuracy (default 1.5 here), max_iterations (default 300 here), settle (default true here: each flop stops at the accuracy only once OOP's first decision and IP's after a check have settled, else at max_iterations with settled false and settle_warning in its row; false: the accuracy alone), equity, rake ... Small trees and low accuracy keep a report quick. |
 | `flops` | any |  |  | "flops44" (default: 44 flops weighted to stand for all 22100), "quick" (13 of them), "flops1755" (every strategically different flop, weighted), "subsetN" (N flops drawn from the 1755 in proportion to weight in texture order, e.g. "subset47", "subset95", "subset184": theta's own subsets), or a list of flops ["Kh7d2c", ...] (weight 1 each) or [[flop, weight], ...]. |
 | `limit` | integer |  |  | Only the first N flops (the heaviest first for flops44). |
 | `estimate_only` | boolean |  | `false` | Build the first flop's tree, time a few iterations, and estimate the whole report's time and memory. |

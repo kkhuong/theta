@@ -76,6 +76,33 @@ fn playing_thetas_main_action_costs_nothing() {
     assert!(decisions > 4);
 }
 
+/// The settled-root check (theta_postflop::settle): a review against a solve whose first decisions had not settled
+/// (fixed 30 iterations, under the check's 100-iteration floor) is "unsettled" and counts no EV loss; with room to
+/// solve (at most 1500 iterations, each solve stopping at the target once settled) the postflop reviews are graded.
+#[test]
+fn reviews_are_graded_only_against_settled_solves() {
+    let _dir = dir();
+    let post = |s: &Session| -> Vec<theta_play::session::Decision> {
+        s.hands.iter().chain(s.current.iter()).flat_map(|h| h.human.iter()).filter(|d| d.street > 0).cloned().collect()
+    };
+    let short = run(settings(20.0, 30), 3, 3, "call");
+    let d = post(&short);
+    assert!(!d.is_empty());
+    for x in &d {
+        assert!(!x.settled && x.verdict == "unsettled" && x.ev_loss_bb == 0.0 && x.counted_loss_bb == 0.0, "{x:?}");
+    }
+    let st = theta_play::stats(&short);
+    assert_eq!(st["unsettled_decisions"], d.len());
+    let long = run(settings(20.0, 1500), 3, 3, "call");
+    let d = post(&long);
+    let graded = d.iter().filter(|x| x.settled).count();
+    assert!(graded >= 1, "{d:?}");
+    for x in &d {
+        assert_eq!(x.verdict == "unsettled", !x.settled, "{x:?}");
+    }
+    println!("{} of {} postflop decisions graded with room to solve", graded, d.len());
+}
+
 #[test]
 fn ranges_at_each_street_are_distributions() {
     let _dir = dir();

@@ -351,7 +351,9 @@ back, with the same numbers, the next time their handle is used.
   Wizard's library turn trees decision for decision.
 - **Stopping:** `accuracy` (exploitability in % of the pot, default 0.5), `max_iterations` (1000), `time_limit`
   (seconds; `run.stopped_by` says what stopped it), `spike_guard` / `spike_grace` (the last-iterate modes go on
-  through a spike at a limit and flag the answer if it lasts: "Spike guard" below; `run.checks` lists every check).
+  through a spike at a limit and flag the answer if it lasts: "Spike guard" below; `run.checks` lists every check),
+  `settle` (stop at the target only once the first decisions' frequencies have settled, else flag the answer:
+  "Settled-root check" below; off by default, on in `postflop_report` and Play).
   `mode: "fast"` is the fast study mode (1.5 % of the pot or 60 s,
   a simpler tree where needed, the accuracy reached in `accuracy`; §15 "Fast mode and Default mode"). `threads` (0 = every
   core), `memory_mb` (refuse a tree that needs more). `save_precision: "strategy16"` writes a `.theta` save with
@@ -585,7 +587,11 @@ at the node, before and after):
   action (and in % of the pot), and a verdict: best (the top EV action played 5 %+, or any action played 50 %+), good
   (25 %+), ok (5–25 %), close (rarer but loses < 1 % of the pot), mistake.
 - `postflop_report`: an aggregate flop report. `spot` is `postflop_solve`'s arguments without `board` (defaults here:
-  `accuracy` 1.5, `max_iterations` 300, bets flop 33/75 %, turn and river 75 %, no raises); `flops`: `"flops44"`
+  `accuracy` 1.5, `max_iterations` 300, `settle` true, bets flop 33/75 %, turn and river 75 %, no raises). Every flop
+  stops at the accuracy only once its first decisions (OOP's first action and IP's after a check) have settled (the
+  settled-root check, §9), else at `max_iterations`: such a flop's row has `settled: false` and `settle_warning`, and
+  `unsettled_flops` lists them (the text answer names them); every row has `settled` and `root_movement_pp`.
+  `"settle": false` in the spot gives the old report (the accuracy alone); `flops`: `"flops44"`
   (44 flops weighted to stand for all 22100: by high card, pairing, suits, connectedness), `"quick"` (13 of them) or a
   list (`["Kh7d2c", ...]` or `[["Kh7d2c", 3], ...]`); `limit` the first N. Each flop is solved in turn (one tree in
   memory) and gives OOP's first action and IP's reply to a check (the c-bet when IP raised preflop), both equities;
@@ -772,6 +778,32 @@ meets no spike at a limit (and every solve that reaches its target) runs exactly
 `postflop_solve_multiway` has the same arguments (on by default with `low_memory`; under a tournament model only the
 relative tests apply), with `spike_guard` and `accuracy_warning` in its result. theta-postflop: `convergence`
 (`Monitor`, `Guard`), `Game::solve_guarded`.
+
+**Settled-root check** (`"settle"`; 2026-12-18, `results/settled_root_2026-12-18/README.md`). An accuracy target
+says how far the whole strategy is from an equilibrium, not that the frequencies a report shows are final: where a
+node's actions have close values, a loose target (1.5 % of the pot) is met while that node's regrets are still
+separating (a 44-flop report stopped every flop at 62-120 iterations with the big blind leading 52 % where GTO
+Wizard's library leads 0 %). With `"settle": true` the solve records, at every exploitability check, the tracked
+decisions' range-weighted action frequencies (each action's share of the acting player's range): the root and the
+in-position player's first decision after a check (`r:0:c`), the two a flop report shows. It is **settled** at a
+check when it has run at least `min_iterations` (100), every tracked action's frequency stayed within `band_pp` (5)
+percentage points over the last half of the solve (`span` 0.5: every check from the latest one at or before half the
+iterations so far; at least `checks`, 3), and the spike guard does not call the check a spike. A window in
+log-iterations: DCFR's average moves roughly as a power of the iteration count, so the move over the last half bounds
+how far the frequencies still are from where they are heading (measured: a flop that settled at 5 points was within
+2.5 points of its 0.02 %-of-the-pot answer). The last-iterate modes (`low_memory`, `storage: "compact"`) average
+`smooth` (3) checks first: their answer oscillates from check to check. The solve stops at its target only when it
+is also settled; otherwise it goes on up to `max_iterations` / `time_limit`, and one that stops there unsettled carries
+`settle_warning` (top level and `run`) `{kind: "unsettled", movement_pp, band_pp, checks, iterations, limit}`, a line
+in the text answer ("unsettled: the first decisions' frequencies still moved 8.9 points over the last half of the solve ...")
+and the app's **Unsettled** badge. `run.settle` has the verdict (`settled`, `movement_pp`: the window's largest band,
+`settled_since`, `target_iteration`: the first check at the target), the thresholds, `decisions` and every check's
+frequencies (`history: [{iteration, frequencies: [[root actions], [after-check actions]]}]`); the job progress adds
+`settle: {settled, movement_pp}`. An object sets the thresholds: `"settle": {"band_pp": 3, "checks": 3, "span": 0.5,
+"min_iterations": 100, "smooth": 1}` (`span: 0`: exactly the last `checks` checks). It works in every storage (f32, 16-bit, low_memory, compact) and on the GPU (it
+reads the strategy the GPU writes back after each chunk). Off (the default for `postflop_solve`), a solve is exactly
+what it was: same checks, same answer, no new keys. On in `postflop_report` (every flop) and in Play's postflop solves
+(their reviews are graded only against a settled solve, §18). theta-postflop: `settle` (`Settle`, `SettleConfig`).
 
 **GPU** (`device`, macOS, a theta built with the GPU: `cargo build --release -p theta-cli -p theta-server --features
 gpu`): `"device": "auto"` (default; `THETA_DEVICE` sets another default) solves on the device measured faster on
@@ -1672,7 +1704,7 @@ Moves at the prompt: `f` fold, `x` check, `c` call, `b 7.5` bet or raise *to* 7.
   `custom` with `ante_bb`, `ante_type` (`regular`, `bb` = BB ante blind first, also `bb_blind_first`;
   `bb_ante_first` = ante before the blind) and `ante_mode` (`from_stack`, `on_top`). The table, the review and the hand log state the ante
   setting; the starting pot is shown every hand. Chip EV (heads-up ICM gives the same strategy). `time_ms`
-  (theta's budget per decision, default 3000, at most 10000) or `iterations` (fixed solver work: reproducible
+  (theta's budget per decision, default 10000, at most 10000) or `iterations` (fixed solver work: reproducible
   games), `seed` (the same seed deals the same cards), `first_button`, `duplicate` (each deck twice, cards
   swapped).
 - **theta's play**: preflop, a strategy solved for that stack and ante (once, about a second, then cached per ante
@@ -1686,6 +1718,13 @@ Moves at the prompt: `f` fold, `x` check, `c` call, `b 7.5` bet or raise *to* 7.
   your combo, your EV loss and a verdict, the range grid, the PokerStars hand history; without: bb/100 with a 95%
   interval, all-in-adjusted EV, total EV loss, biggest mistakes, theta's thinking times), `play_end` (`delete` removes
   the file).
+- **Reviews only against settled solves** (2026-12-18): every postflop solve runs the settled-root check (as
+  `postflop_report`, "Settled-root check" in §9): at its target it stops only once the street's first decisions have
+  stopped moving, else it keeps solving up to theta's thinking time (or `iterations`). A decision reviewed against a
+  solve that had not settled is shown with `settled: false`, verdict `unsettled` and no EV loss (`movement_pp`: how
+  much the solve's first decisions still moved), and is left out of the EV loss and the biggest mistakes;
+  `stats.unsettled_decisions` counts them. Short thinking times on a busy machine, or a few fixed `iterations`
+  (under 100), leave most postflop decisions unsettled. Preflop decisions (the blueprint) are always graded.
 - **Sessions**: stored as JSON in `THETA_PLAY_DIR` (default `play/sessions` in the cache directory), or passed whole
   (`stateless: true` on `play_new`, then `state` on each call) so a server keeps nothing.
 

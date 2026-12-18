@@ -5,31 +5,31 @@
     {
       "op": "spot_fingerprint",
       "json": {
-        "fingerprint": "525f1fb5c90b2c62",
+        "fingerprint": "e39c9aa5171f655e",
         "stale": null
       },
       "text": [
-        "525f1fb5c90b2c62"
+        "e39c9aa5171f655e"
       ]
     },
     {
       "op": "spot_fingerprint",
       "json": {
-        "fingerprint": "525f1fb5c90b2c62",
-        "stale": false
+        "fingerprint": "e39c9aa5171f655e",
+        "stale": true
       },
       "text": [
-        "525f1fb5c90b2c62: the result matches the spot"
+        "e39c9aa5171f655e: stale, the spot is not the one the result was solved for (525f1fb5c90b2c62)"
       ]
     },
     {
       "op": "spot_fingerprint",
       "json": {
-        "fingerprint": "f2c45396c3a4578a",
+        "fingerprint": "3dd15bf21315df08",
         "stale": null
       },
       "text": [
-        "f2c45396c3a4578a"
+        "3dd15bf21315df08"
       ]
     },
     {

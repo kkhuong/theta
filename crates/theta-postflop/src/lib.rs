@@ -32,6 +32,8 @@ pub mod gpu;
 pub mod gpu_rt;
 pub mod kernel;
 pub mod save;
+/// The settled-root check: a solve's first decisions have stopped moving (reports, Play reviews).
+pub mod settle;
 pub mod simd;
 pub mod solver;
 pub mod tree;
