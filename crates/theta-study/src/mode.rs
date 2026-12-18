@@ -1,11 +1,11 @@
-//! Study mode: **Fast** or **Home** (Kevin's spec, 2026-12-17; docs/ROADMAP.md "Study speed").
+//! Study mode: **Fast** or **Default** (Kevin's spec, 2026-12-17; docs/ROADMAP.md "Study speed").
 //!
-//! - **Home** is today's exact solve: nothing changes, the same arguments give the same answer as a call without
+//! - **Default** is today's exact solve: nothing changes, the same arguments give the same answer as a call without
 //!   a mode (the solve cache answers both from one entry).
 //! - **Fast** is for a tournament break (a few minutes at most): the solve stops at a looser accuracy, within a
 //!   time budget, on a simpler tree where the full one would not finish in time, and always says the accuracy it
-//!   reached ("accurate to 1.4 % of the pot"). A Fast question that was solved before in Home mode (a fast pack,
-//!   [`crate::packs`]) is answered by that Home answer from the solve cache, at once.
+//!   reached ("accurate to 1.4 % of the pot"). A Fast question that was solved before in Default mode (a fast pack,
+//!   [`crate::packs`]) is answered by that Default answer from the solve cache, at once.
 //!
 //! The defaults below are Kevin's call where his spec left a number open; each is listed in
 //! `results/break_mode_2026-12-17/README.md` with the measurement behind it. An explicit argument (`accuracy`,
@@ -16,8 +16,8 @@
 //! - `postflop_solve` (theta-study's [`crate::spots`]): Fast sets `accuracy` to [`FAST_ACCURACY_PCT`] and
 //!   `time_limit` to [`FAST_TIME_LIMIT_S`] where the call gives none, and simplifies the bet sizes
 //!   ([`simplify_bets`]) when theta's own estimate says the tree would not reach the target within half the time
-//!   budget. "Exact" is the same call in Home mode on the same handle: when Fast kept the tree, the Fast solve
-//!   is continued (the same iterations a Home solve does from scratch, so the same answer, sooner).
+//!   budget. "Exact" is the same call in Default mode on the same handle: when Fast kept the tree, the Fast solve
+//!   is continued (the same iterations a Default solve does from scratch, so the same answer, sooner).
 //! - `nash`: Fast sets `iterations` where the call gives none: [`FAST_ENUMERATED_ITERATIONS`] for the
 //!   enumerated engine, [`FAST_MC_DEALS`] for Monte Carlo. The equity model (ICM, FGS depth, MTT) is not
 //!   changed: the mode changes how far the solver runs, never the question.
@@ -29,41 +29,41 @@ use serde_json::{json, Map, Value};
 
 /// Fast: stop when exploitability is at most this % of the pot (Kevin: "about 1-2 %").
 pub const FAST_ACCURACY_PCT: f64 = 1.5;
-/// Home: postflop_solve's default accuracy (% of the pot), unchanged.
+/// Default: postflop_solve's default accuracy (% of the pot), unchanged.
 pub const HOME_ACCURACY_PCT: f64 = 0.5;
 /// Fast: a postflop solve stops after this many seconds even when the target is not reached yet, and says
 /// the accuracy it reached.
 pub const FAST_TIME_LIMIT_S: f64 = 60.0;
-/// Fast: iterations of the enumerated preflop engine (Home: 300, the engine's default). Fictitious play is not
+/// Fast: iterations of the enumerated preflop engine (Default: 300, the engine's default). Fictitious play is not
 /// monotone; measured: 8-max MTT ICM 1.6 % of the pot at 150 (0.33 % at 300), 6-max 25bb chip EV 0.45 %
 /// (results/break_mode_2026-12-17).
 pub const FAST_ENUMERATED_ITERATIONS: u64 = 150;
-/// Fast: dealt hands of the Monte Carlo preflop engine (Home: 1,000,000, the engine's default).
+/// Fast: dealt hands of the Monte Carlo preflop engine (Default: 1,000,000, the engine's default).
 pub const FAST_MC_DEALS: u64 = 250_000;
 
 /// The operations that take a mode.
 pub const OPERATIONS: [&str; 2] = ["postflop_solve", "nash"];
 
-/// Fast or Home.
+/// Fast or Default.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
-    Home,
+    Default,
     Fast,
 }
 
 impl Mode {
     pub fn name(self) -> &'static str {
         match self {
-            Mode::Home => "home",
+            Mode::Default => "default",
             Mode::Fast => "fast",
         }
     }
 
     pub fn parse(text: &str) -> Result<Mode, String> {
         match text.trim().to_ascii_lowercase().as_str() {
-            "home" | "exact" => Ok(Mode::Home),
+            "default" | "exact" => Ok(Mode::Default),
             "fast" => Ok(Mode::Fast),
-            other => Err(format!("mode \"{other}\": fast or home")),
+            other => Err(format!("mode \"{other}\": fast or default")),
         }
     }
 
@@ -75,19 +75,19 @@ impl Mode {
         match args.get("mode") {
             None | Some(Value::Null) => Ok(None),
             Some(Value::String(s)) => Mode::parse(s).map(Some),
-            Some(other) => Err(format!("mode must be \"fast\" or \"home\", not {other}")),
+            Some(other) => Err(format!("mode must be \"fast\" or \"default\", not {other}")),
         }
     }
 }
 
 /// The `mode` argument's schema.
 pub fn schema() -> Value {
-    json!({"type": "string", "enum": ["home", "fast"], "default": "home",
-           "description": "Study mode (docs/USAGE.md, \"Fast mode and Home mode\"). home: the exact solve, as without a mode. \
+    json!({"type": "string", "enum": ["default", "fast"], "default": "default",
+           "description": "Study mode (docs/USAGE.md, \"Fast mode and Default mode\"). default: the exact solve, as without a mode. \
                            fast: a fast answer for a tournament break: postflop stops at 1.5 % of the pot or after 60 s \
                            (a simpler tree when the full one would not make it), preflop runs 150 iterations (Monte Carlo: \
                            250000 deals); the result \
-                           says the accuracy reached (accuracy). A fast question solved before in home mode (a fast pack) \
+                           says the accuracy reached (accuracy). A fast question solved before in default mode (a fast pack) \
                            is answered by that exact answer from the solve cache. Explicit accuracy / time_limit / iterations win.",
            // Fast's numbers for front ends (the app's progress and sample counts), from this one place.
            "x-fast": {"accuracy_pct": FAST_ACCURACY_PCT, "time_limit_s": FAST_TIME_LIMIT_S,
@@ -102,9 +102,9 @@ pub fn time_limit_schema() -> Value {
                            run.stopped_by says why it stopped."})
 }
 
-/// The arguments of the same question in Home mode: the call without `mode` (Home changes nothing, so this is
-/// also the solve cache's key of the Home answer).
-pub fn home_args(args: &Value) -> Value {
+/// The arguments of the same question in Default mode: the call without `mode` (Default changes nothing, so this is
+/// also the solve cache's key of the Default answer).
+pub fn default_args(args: &Value) -> Value {
     let mut a = args.clone();
     if let Some(m) = a.as_object_mut() {
         m.remove("mode");
@@ -138,8 +138,8 @@ pub fn fast_args(operation: &str, args: &Value) -> Result<Value, String> {
 pub enum Source {
     /// Solved (or answered from the cache) in the mode asked.
     Asked,
-    /// A Fast question answered by the Home answer of the same question from the solve cache.
-    HomeFromCache,
+    /// A Fast question answered by the Default answer of the same question from the solve cache.
+    DefaultFromCache,
 }
 
 /// "accurate to 1.4 % of the pot" (two significant figures below 1 %).
@@ -153,30 +153,30 @@ pub fn accuracy_text(pct: f64) -> String {
 
 /// Adds `mode` and `accuracy` to the result of a mode call (`json`, `text` as the operation returned them).
 ///
-/// `accuracy` = `{exploitability_pct, target_pct, reached, stopped_by, text, exact_available, home_from_cache}`:
+/// `accuracy` = `{exploitability_pct, target_pct, reached, stopped_by, text, exact_available, default_from_cache}`:
 /// postflop from the solve's exploitability (a share of the pot; under a tournament model of what the pot is
 /// worth); `nash` (enumerated) from the largest exploitability of a player as a share of the pot before the
 /// first action, in the result's unit (chips, bb or the tournament unit of `start_equity`); Monte Carlo has no
 /// exploitability and says so.
 pub fn describe(operation: &str, mode: Mode, source: Source, args: &Value, json: &mut Value, text: &mut String) {
     let Some(out) = json.as_object_mut() else { return };
-    let shown_mode = if source == Source::HomeFromCache { Mode::Home } else { mode };
+    let shown_mode = if source == Source::DefaultFromCache { Mode::Default } else { mode };
     let acc = match operation {
         "postflop_solve" => postflop_accuracy(out),
         "nash" => nash_accuracy(out, nash_pot_value(args, out)),
         _ => return,
     };
     let mut acc = acc;
-    acc.insert("home_from_cache".into(), json!(source == Source::HomeFromCache));
-    // An exact answer is available when this one is a Fast answer (Home re-solves or continues it).
+    acc.insert("default_from_cache".into(), json!(source == Source::DefaultFromCache));
+    // An exact answer is available when this one is a Fast answer (Default re-solves or continues it).
     acc.insert("exact_available".into(), json!(shown_mode == Mode::Fast));
     let sentence = acc.get("text").and_then(Value::as_str).unwrap_or("").to_string();
     out.insert("mode".into(), json!(shown_mode.name()));
     out.insert("accuracy".into(), Value::Object(acc));
     let head = match (mode, source) {
-        (Mode::Fast, Source::HomeFromCache) => format!("Fast mode: answered by the exact (home) solve from the cache, {sentence}"),
+        (Mode::Fast, Source::DefaultFromCache) => format!("Fast mode: answered by the exact (default) solve from the cache, {sentence}"),
         (Mode::Fast, _) => format!("Fast mode: {sentence}"),
-        (Mode::Home, _) => format!("Home mode: {sentence}"),
+        (Mode::Default, _) => format!("Default mode: {sentence}"),
     };
     *text = format!("{head}\n{text}");
 }
@@ -443,7 +443,7 @@ mod tests {
         assert_eq!(a, json!({"stacks": [1], "iterations": FAST_ENUMERATED_ITERATIONS}));
         let a = fast_args("nash", &json!({"mode": "fast", "engine": "monte_carlo", "iterations": 5})).unwrap();
         assert_eq!(a["iterations"], json!(5));
-        assert_eq!(home_args(&json!({"mode": "home", "x": 1})), json!({"x": 1}));
+        assert_eq!(default_args(&json!({"mode": "default", "x": 1})), json!({"x": 1}));
     }
 
     #[test]

@@ -674,9 +674,9 @@ enum PostflopAction {
         accuracy: Option<f64>,
         #[arg(long, default_value_t = 1000)]
         max_iterations: u64,
-        /// Study mode: home (exact, the default) or fast (1.5 % of the pot or 60 s, a simpler tree when the
-        /// full one would not make it; the result says the accuracy reached). docs/USAGE.md, "Fast mode and Home mode".
-        #[arg(long, value_parser = ["home", "fast"])]
+        /// Study mode: default (exact, the default) or fast (1.5 % of the pot or 60 s, a simpler tree when the
+        /// full one would not make it; the result says the accuracy reached). docs/USAGE.md, "Fast mode and Default mode".
+        #[arg(long, value_parser = ["default", "fast"])]
         mode: Option<String>,
         /// Stop after this many seconds even if --accuracy is not reached (--mode fast: 60).
         #[arg(long)]
@@ -968,9 +968,9 @@ struct NashArgs {
     /// Solver iterations (default 300), or dealt hands with --engine mc (default 1000000).
     #[arg(long)]
     iterations: Option<usize>,
-    /// Study mode: home (exact, the default) or fast (150 iterations, 250000 deals with --engine mc;
-    /// the result says how exploitable it is). docs/USAGE.md, "Fast mode and Home mode".
-    #[arg(long, value_parser = ["home", "fast"])]
+    /// Study mode: default (exact, the default) or fast (150 iterations, 250000 deals with --engine mc;
+    /// the result says how exploitable it is). docs/USAGE.md, "Fast mode and Default mode".
+    #[arg(long, value_parser = ["default", "fast"])]
     mode: Option<String>,
     /// enumerated (exact, at most three players per pot) or mc (Monte Carlo CFR, any number).
     #[arg(long, value_parser = ["enumerated", "mc"], default_value = "enumerated")]

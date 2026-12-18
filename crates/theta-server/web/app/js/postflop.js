@@ -9,9 +9,9 @@
 // "r:0:c:b33:Ah"), postflop_lock, postflop_close; memory check: postflop_solve with a tiny
 // memory_mb answers "the tree needs N MB" without building it.
 //
-// Study mode (settings.js studyMode, docs/GUI.md "Fast mode and Home mode"): every solve sends `mode`; Fast
+// Study mode (settings.js studyMode, docs/GUI.md "Fast mode and Default mode"): every solve sends `mode`; Fast
 // leaves the accuracy to the server (1.5 % of the pot or 60 s, a simpler tree where needed), the answer's
-// `accuracy.text` is shown under the Solve button, and Exact solves the same spot in Home mode on the same
+// `accuracy.text` is shown under the Solve button, and Exact solves the same spot in Default mode on the same
 // handle (the server continues the Fast solve when it kept the tree). Packs… lists the server's packs
 // (fast_pack): run one overnight, or open one of its spots (instant once the pack is solved).
 
@@ -219,9 +219,9 @@ export function postflopPage() {
         model,
         f.model === 'icm' ? [field('Payouts, 1st first', text(f.payouts, { mono: true, onInput: (v) => { f.payouts = v; save(); } })), field('Other stacks (bb)', text(f.others, { mono: true, placeholder: 'players not in the hand', onInput: (v) => { f.others = v; save(); } }))] : null),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Accuracy'),
-        field('Study mode', segmented([['home', 'Home', 'Exact: the accuracy below'], ['fast', 'Fast', 'Fast, for a tournament break: about 1.5 % of the pot or 60 s, fewer sizes if needed']], studyMode(), (v) => { settings.set('studyMode', v); drawForm(); memoryCheck(); }, { label: 'Study mode', small: true })),
+        field('Study mode', segmented([['default', 'Default', 'Exact: the accuracy below'], ['fast', 'Fast', 'Fast, for a tournament break: about 1.5 % of the pot or 60 s, fewer sizes if needed']], studyMode(), (v) => { settings.set('studyMode', v); drawForm(); memoryCheck(); }, { label: 'Study mode', small: true })),
         h('div', { class: 'grid3' }, studyMode() === 'fast'
-          ? field('% of pot', h('span', { class: 'small muted', title: 'Fast mode: the server stops at about 1.5 % of the pot or after 60 s, with fewer bet sizes when the full tree would take longer. The answer says the accuracy reached; Exact solves to the Home accuracy.' }, 'Fast: ≈1.5 %'))
+          ? field('% of pot', h('span', { class: 'small muted', title: 'Fast mode: the server stops at about 1.5 % of the pot or after 60 s, with fewer bet sizes when the full tree would take longer. The answer says the accuracy reached; Exact solves to the Default accuracy.' }, 'Fast: ≈1.5 %'))
           : field('% of pot', num(f.accuracy, { min: 0.01, step: 0.1, onInput: (v) => { f.accuracy = v; save(); } })),
         field('Max iterations', num(f.maxIterations, { min: 1, step: 50, onInput: (v) => { f.maxIterations = v; save(); } })), field('Threads', num(f.threads, { min: 0, step: 1, onInput: (v) => { f.threads = v; save(); } }), '0 = all'))));
   }
@@ -363,21 +363,21 @@ export function postflopPage() {
   function showAccuracy(r, args) {
     const a = r?.accuracy;
     if (!a) { accEl.hidden = true; return; }
-    const tag = r.mode === 'fast' ? 'Fast' : 'Home';
-    const from = a.home_from_cache ? ' (exact, from the fast pack / cache)' : r.cached ? ' (from the cache)' : '';
+    const tag = r.mode === 'fast' ? 'Fast' : 'Default';
+    const from = a.default_from_cache ? ' (exact, from the fast pack / cache)' : r.cached ? ' (from the cache)' : '';
     clear(accEl, h('span', { class: `acc-tag acc-${r.mode}` }, tag), ' ', h('span', null, `${a.text}${from}`),
-      a.exact_available ? button('Exact', () => exactSolve(args), { kind: 'sm', title: 'Solve this spot to the Home accuracy; when Fast kept the full tree, its solve is continued' }) : null);
+      a.exact_available ? button('Exact', () => exactSolve(args), { kind: 'sm', title: 'Solve this spot to the Default accuracy; when Fast kept the full tree, its solve is continued' }) : null);
     accEl.hidden = false;
   }
 
-  /** Exact after a Fast answer: the same spot in Home mode on the same handle (continued by the server where it can). */
+  /** Exact after a Fast answer: the same spot in Default mode on the same handle (continued by the server where it can). */
   async function exactSolve(fastArgs) {
     if (job || !handle) return;
-    const args = { ...fastArgs, mode: 'home', accuracy: Number(f.accuracy) || 0.5, handle };
+    const args = { ...fastArgs, mode: 'default', accuracy: Number(f.accuracy) || 0.5, handle };
     const started = Date.now();
     startPct = null;
     setBusy(true);
-    pb.set(null, 'Solving to the Home accuracy…');
+    pb.set(null, 'Solving to the Default accuracy…');
     job = runJob('postflop_solve', args, (p) => progress(p, started));
     job.exact = true;
     try {
@@ -405,7 +405,7 @@ export function postflopPage() {
     const draw = async (name) => {
       const p = await run('fast_pack', { action: 'show', pack: name });
       const rows = (p.list || []).map((sp) => h('tr', null,
-        h('td', null, sp.ready ? h('span', { class: 'acc-tag acc-home', title: 'Solved exactly: answers at once' }, 'ready') : h('span', { class: 'small muted' }, '—')),
+        h('td', null, sp.ready ? h('span', { class: 'acc-tag acc-default', title: 'Solved exactly: answers at once' }, 'ready') : h('span', { class: 'small muted' }, '—')),
         h('td', null, sp.label),
         h('td', null, sp.operation === 'postflop_solve' ? button('Open', () => { closeDialog(); openPackSpot(sp.args); }, { kind: 'ghost sm', title: 'Fill the spot form with this spot and solve it (instant when ready)' }) : h('span', { class: 'small muted', title: 'A preflop spot: solve it on the Preflop page' }, 'preflop'))));
       clear(body,
@@ -420,7 +420,7 @@ export function postflopPage() {
     const pick = list.length ? list[0].name : null;
     if (!pick) { toast('No fast packs on this server'); return; }
     draw(pick).catch((e) => clear(body, h('p', { class: 'err' }, e.message)));
-    await dialog({ title: 'Fast packs', body: [h('p', { class: 'small muted' }, 'Spots solved ahead of time in Home mode (exact). During a break, the same spot answers at once, in Fast mode too. Answers are solved again after theta is updated.'),
+    await dialog({ title: 'Fast packs', body: [h('p', { class: 'small muted' }, 'Spots solved ahead of time in Default mode (exact). During a break, the same spot answers at once, in Fast mode too. Answers are solved again after theta is updated.'),
       list.length > 1 ? segmented(list.map((p) => [p.name, p.name, p.title]), pick, (v) => draw(v), { label: 'Pack', small: true }) : null, body], width: 720, buttons: [['Close', null]] });
   }
 
@@ -458,7 +458,7 @@ export function postflopPage() {
     if (est?.memory_bytes) t += ` · ${fmtMb(est.memory_bytes / 1e6)}`;
     // Progress toward the accuracy target (log scale), else iterations.
     let frac = p.fraction ?? null;
-    // Fast: the server's target (the mode's x-fast.accuracy_pct, 1.5); Home: the form's.
+    // Fast: the server's target (the mode's x-fast.accuracy_pct, 1.5); Default: the form's.
     const target = studyMode() === 'fast' && !job?.exact ? 1.5 : f.accuracy;
     if (p.exploitability_pct > 0 && target > 0) {
       const start = Math.max(p.exploitability_pct, startPct ??= p.exploitability_pct * 1.0001);

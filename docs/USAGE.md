@@ -119,7 +119,7 @@ The answer: `payouts` (1st first, for `equity.payouts`), `places_paid`, `prize_p
 
 - **Push/fold** (default): the exact enumerated engine, up to three players per pot.
 - **Fast mode** (`mode: "fast"`, `--mode fast`): 150 iterations instead of 300 (Monte Carlo 250,000 deals), and
-  the result says how exploitable it is (`accuracy`); §15 "Fast mode and Home mode".
+  the result says how exploitable it is (`accuracy`); §15 "Fast mode and Default mode".
 - **Raise/call/limp trees:** `tree: {"type": "simple", "preflop_sizes": ["2.2bb", "3x", "all-in"]}`, HRC's general
   configuration, or a tree script (`tree: {"type": "script", "source": "..."}`; see
   [solver reference](reference/solver.md), "Tree scripts"). `tree_preview` shows the tree without solving;
@@ -351,7 +351,7 @@ back, with the same numbers, the next time their handle is used.
   Wizard's library turn trees decision for decision.
 - **Stopping:** `accuracy` (exploitability in % of the pot, default 0.5), `max_iterations` (1000), `time_limit`
   (seconds; `run.stopped_by` says what stopped it). `mode: "fast"` is the fast study mode (1.5 % of the pot or 60 s,
-  a simpler tree where needed, the accuracy reached in `accuracy`; §15 "Fast mode and Home mode"). `threads` (0 = every
+  a simpler tree where needed, the accuracy reached in `accuracy`; §15 "Fast mode and Default mode"). `threads` (0 = every
   core), `memory_mb` (refuse a tree that needs more). `save_precision: "strategy16"` writes a `.theta` save with
   16-bit strategies (about 4x smaller, for viewing). As an HTTP job (`POST /api/jobs/postflop_solve`) the progress has
   `iterations`, `exploitability_pct` and `ev` after every check; cancelling returns the tree as it is.
@@ -1420,16 +1420,16 @@ quick profile measures the main thread counts and the river GPU classes; run `th
 the rest. `THETA_TUNE=off` skips the measurement and ignores the file (built-in defaults; `cargo test` sets it in
 `.cargo/config.toml`); `theta --no-tune ...` skips the measurement for that run but uses a valid file.
 
-### Fast mode and Home mode
+### Fast mode and Default mode
 
-Two study modes (Kevin's spec, 2026-12-17): **Home** for exact answers at home, **Fast** for answers within a
-tournament break. The mode is an argument of `postflop_solve` and `nash` (`"mode": "fast" | "home"`, default home),
+Two study modes (Kevin's spec, 2026-12-17): **Default** for exact answers at home, **Fast** for answers within a
+tournament break. The mode is an argument of `postflop_solve` and `nash` (`"mode": "fast" | "default"`, default "default"),
 a CLI flag (`theta postflop solve --mode fast`, `theta nash --mode fast`) and an app setting (Settings → Study mode,
-or the Fast / Home switch in the postflop spot form; remembered on the device). Code: `crates/theta-study/src/mode.rs`
+or the Fast / Default switch in the postflop spot form; remembered on the device). Code: `crates/theta-study/src/mode.rs`
 (what a mode means), `crates/theta-api/src/mode.rs` (the cache side). Measurements and the reasons for each number:
 [results/break_mode_2026-12-17](../results/break_mode_2026-12-17/README.md).
 
-- **Home** is the solve as without a mode: the same arguments give the same answer, bit for bit, and the solve cache
+- **Default** is the solve as without a mode: the same arguments give the same answer, bit for bit, and the solve cache
   answers both from one entry. The result only gains `mode` and `accuracy` (below).
 - **Fast, postflop:** stops when exploitability is at most **1.5 % of the pot** (Kevin: "about 1-2 %"), or after
   **60 seconds** (`time_limit`) with the accuracy it reached. When theta's estimate says the tree would not reach the
@@ -1443,18 +1443,18 @@ or the Fast / Home switch in the postflop spot form; remembered on the device). 
   is never changed: the mode changes how far the solver runs, not the question. Fictitious play does not converge
   evenly: measured 1.6 % of the pot on an 8-max MTT ICM spot (0.33 % at 300), 0.45 % on 6-max 25bb chip EV.
 - **The accuracy is always shown.** Every mode call returns `"mode"` and `"accuracy": {exploitability_pct, target_pct,
-  reached, stopped_by (target / time / iterations / cancelled), simplified, text, exact_available, home_from_cache}`,
+  reached, stopped_by (target / time / iterations / cancelled), simplified, text, exact_available, default_from_cache}`,
   and the text answer starts with it: `Fast mode: accurate to 1.4 % of the pot`. Postflop it is the solve's
   exploitability as a share of the pot (under ICM, of what the pot is worth). Preflop it is the largest gain a
   player has from deviating, as a share of the blinds and antes (under a tournament model valued at the table's
   average value of a chip: an approximation that says the size); Monte Carlo measures no exploitability and says so.
-- **Exact:** the same call in Home mode. On the handle of a Fast postflop solve that kept the full tree, theta
+- **Exact:** the same call in Default mode. On the handle of a Fast postflop solve that kept the full tree, theta
   continues that solve instead of starting again: the iterations and the points where exploitability is measured are
-  the ones a Home solve from scratch goes through, so the answer is the same as Home's, sooner (`run.continued_from`;
+  the ones a Default solve from scratch goes through, so the answer is the same as Default's, sooner (`run.continued_from`;
   checked in `crates/theta-api/tests/fast_mode.rs`). After a simplified tree, a lock, the GPU or Pio's algorithms it
   solves anew.
-- **A Fast question already solved in Home mode** (a fast pack below, or any earlier Home solve still in the cache)
-  is answered by that exact answer at once: `"cached": true, "mode": "home", "accuracy.home_from_cache": true`.
+- **A Fast question already solved in Default mode** (a fast pack below, or any earlier Default solve still in the cache)
+  is answered by that exact answer at once: `"cached": true, "mode": "default", "accuracy.default_from_cache": true`.
 - **Determinism:** a Fast solve that stops on the clock depends on the machine's speed (`stopped_by: "time"`); one
   that stops at the target is repeatable like any solve.
 
@@ -1464,7 +1464,7 @@ or the Fast / Home switch in the postflop spot form; remembered on the device). 
 
 ### Fast packs
 
-A fast pack is a list of spots solved ahead of time, overnight, in Home mode into the solve cache, so that during a
+A fast pack is a list of spots solved ahead of time, overnight, in Default mode into the solve cache, so that during a
 break the same questions answer at once (in Fast mode too). Operation `fast_pack` (CLI `theta fast-pack`; the app's
 Postflop page → Packs…):
 

@@ -13,7 +13,7 @@ Wizard's library turn trees are built exactly; existing trees unchanged
 ([results/raise_levels_2026-12-17](../results/raise_levels_2026-12-17/README.md)). The 3-player mode still has one
 raise list.
 
-**Done: Fast mode / Home mode and fast packs** (2026-12-17; below, "Study speed";
+**Done: Fast mode / Default mode and fast packs** (2026-12-17; below, "Study speed";
 [results/break_mode_2026-12-17](../results/break_mode_2026-12-17/README.md)). **Next:** the code-quality items and the
 order after the refactor.
 
@@ -29,21 +29,21 @@ Not scheduled yet:
   worth it only on a GPU machine, and only where it measures faster.
 - **Big Linux servers.** Measure transparent huge pages for the solver arenas, and NUMA-aware threads on multi-socket
   machines.
-- **Study speed: Fast mode and Home mode (Kevin, 2026-12-17).** On a tournament break he needs answers in seconds; at
+- **Study speed: Fast mode and Default mode (Kevin, 2026-12-17).** On a tournament break he needs answers in seconds; at
   home he can wait for exact ones.
-  1. **Done (2026-12-17): Fast mode / Home mode** in the app, CLI and API (`mode`; docs/USAGE.md §15): Fast stops at
+  1. **Done (2026-12-17): Fast mode / Default mode** in the app, CLI and API (`mode`; docs/USAGE.md §15): Fast stops at
      1.5 % of the pot or 60 s, simplifies the tree when theta's estimate says the full one would not make it, runs
      150 preflop iterations (Monte Carlo 250,000 deals), always shows the accuracy reached, and Exact continues the
-     Fast solve to the Home answer (bit-identical) or re-solves; Home = today's exact solves, unchanged. Remembered
+     Fast solve to the Default answer (bit-identical) or re-solves; Default = today's exact solves, unchanged. Remembered
      per device (app setting). Open: warm start (no warm-start source exists yet).
   2. **Done (2026-12-17), first version: fast packs** (`fast_pack`, `theta fast-pack`, Postflop → Packs…):
-     spots solved overnight in Home mode into the solve cache, pinned, kept with 16-bit strategies; a Fast question
+     spots solved overnight in Default mode into the solve cache, pinned, kept with 16-bit strategies; a Fast question
      about a pack spot gets the exact answer at once. Built-in `mtt-40bb` (GTOW 40bb ranges, SRP and 3-bet pot on 12
      flops each, 8-max push/fold). Next: packs generated from a tournament's structure, payouts and stack ranges
      (push/fold, reshoves, ICM), and answers for suit-equivalent boards (a pack answers only the exact board text).
   3. Later layers make both modes faster: warm-start nets, then value nets as an instant mode.
   4. **Direction (Kevin, 2026-12-17): Fast mode becomes inexact solving.** Today's Fast mode stays (off by default)
-     but is only modestly faster (1.4–2x where Home is already quick) and gets big speedups only by cutting bet
+     but is only modestly faster (1.4–2x where Default is already quick) and gets big speedups only by cutting bet
      sizes, which changes the strategy. Its future: fast answers from nets (value / warm-start), learned or cached
      subgames and other approximations, on the tree the user built; accuracy still matters and is always measured
      and shown, but exactness is not required. Never quietly simplify the user's tree.

@@ -342,7 +342,7 @@ pub fn create(args: &Value) -> Result<String, String> {
         Some(theta_study::mode::Mode::Fast) if args.get("path").is_none() && args.get("engine").and_then(Value::as_str) != Some("monte_carlo") => {
             theta_study::mode::fast_args("nash", args)?
         }
-        _ => theta_study::mode::home_args(args),
+        _ => theta_study::mode::default_args(args),
     };
     let id = if args.get("path").is_some() || args.get("engine").and_then(Value::as_str) == Some("monte_carlo") {
         mc::create(args)?

@@ -481,7 +481,7 @@ fn postflop_study_operations() -> Vec<Operation> {
         },
         Operation {
             name: "fast_pack",
-            description: "Fast packs: spots solved ahead of time (overnight) in home mode into the solve cache, pinned, so that \
+            description: "Fast packs: spots solved ahead of time (overnight) in default mode into the solve cache, pinned, so that \
                           during a tournament break the same questions answer at once, also in fast mode (docs/USAGE.md, \
                           \"Fast packs\"). list: the built-in packs and how many spots are ready; show: a pack's spots and their \
                           arguments; status; run (a job: solves the spots not ready yet); clear. A pack is a built-in name \
@@ -551,12 +551,12 @@ pub fn decode_hand_history(bytes: &[u8]) -> String {
 /// The solving operations go through the solve cache on disk ([`cache`]): a repeated question
 /// is answered from it (`cached: true`); `cache: false` solves again.
 ///
-/// `postflop_solve` and `nash` take a study mode (`mode`: fast or home, theta-study's `mode`).
+/// `postflop_solve` and `nash` take a study mode (`mode`: fast or default, theta-study's `mode`).
 pub fn call(name: &str, args: &Value) -> Result<Output, String> {
     study_host::install();
     // Player models named in the arguments become their profiles first: an edited model is a new question.
     let args = &models::inline(name, args)?;
-    // Fast or Home (theta_study::mode): Home is the call without the mode; Fast may be answered by Home's.
+    // Fast or Default (theta_study::mode): Default is the call without the mode; Fast may be answered by Default's.
     if let Some(m) = theta_study::mode::Mode::of_call(name, args)? {
         return mode::call(name, args, m);
     }

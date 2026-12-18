@@ -1,6 +1,6 @@
 //! Fast packs (Kevin's spec, 2026-12-17; [`crate::mode`]): a list of spots solved ahead of time, overnight, in
-//! Home mode (the exact solve) into the solve cache, so that during a tournament break the same questions are
-//! answered at once, also when asked in Fast mode (a Fast question is answered by the Home answer the cache
+//! Default mode (the exact solve) into the solve cache, so that during a tournament break the same questions are
+//! answered at once, also when asked in Fast mode (a Fast question is answered by the Default answer the cache
 //! has, theta-api's `mode`).
 //!
 //! A pack is JSON:
@@ -88,7 +88,7 @@ pub fn expand(pack: &Value) -> Result<Vec<PackSpot>, String> {
         };
         let mut base = Map::new();
         for (k, v) in args {
-            // A pack never carries a mode: it is solved exactly (Home).
+            // A pack never carries a mode: it is solved exactly (Default).
             if k != "mode" {
                 base.insert(k.clone(), v.clone());
             }
@@ -111,7 +111,7 @@ pub fn schema() -> Value {
         "type": "object", "additionalProperties": false,
         "properties": {
             "action": {"type": "string", "enum": ["list", "show", "status", "run", "clear"], "default": "list",
-                       "description": "list: the built-in packs with how many spots are ready. show: a pack's spots (label, operation, arguments, ready). status: how many are ready and the disk they take. run: solve the spots not ready yet, exactly (home mode), into the solve cache, pinned (run it as a job: progress, cancel; a cancelled spot is not kept). clear: drop the pack's answers from the cache."},
+                       "description": "list: the built-in packs with how many spots are ready. show: a pack's spots (label, operation, arguments, ready). status: how many are ready and the disk they take. run: solve the spots not ready yet, exactly (default mode), into the solve cache, pinned (run it as a job: progress, cancel; a cancelled spot is not kept). clear: drop the pack's answers from the cache."},
             "pack": {"type": ["string", "object"], "description": "A built-in pack's name (mtt-40bb), a .json file, or the pack itself (docs/USAGE.md, \"Fast packs\"). Default: mtt-40bb."},
             "limit": {"type": "integer", "minimum": 1, "description": "run: at most this many spots (the first ones not ready)."},
         }
