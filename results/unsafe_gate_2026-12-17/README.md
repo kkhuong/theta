@@ -6,6 +6,9 @@ before the micro-optimisation pass. Branch `theta-unsafe-gate` (slot c), from ma
 shared with other slots (builds at 4 threads). Correctness with the `fast-test` profile; timings with `--release`
 under the benchmark lock (`scripts/bench.sh ab`). Postflop cases have no ante (the pot is dead money at the root).
 
+Merges: `9132f1f` (theta: merge theta-unsafe-gate: the gate, the burn-down to 0, checked-kernels, docs; with
+`4020664`, a test literal fixed for the raise levels merged meanwhile), then this results and follow-up merge.
+
 ## The gate
 
 - **`safety/unsafe_sites.toml`**: every site, grouped by item (the path of enclosing modules, impls and functions:
@@ -111,7 +114,14 @@ does not track `mmap`ed memory), checked first on a deliberate heap overflow, wh
 | theta-pio `os::` | 3 |
 | theta-script `snapshot` | 1 |
 
-The whole suite under ASan (`--asan-suite`): RESULT_ASAN_SUITE
+The whole suite under ASan (`scripts/unsafe-checks.sh --asan-suite`: fast-test profile, the C dependencies built
+without ASan because the system clang's ASan runtime does not link with Rust's): **stopped part-way** to free the
+machine for the speed pass (Kevin's coordinator, 2026-12-17). It finished theta-api's 28 test binaries first,
+**153 tests, 0 failures, no AddressSanitizer report**, among them `golden_api` (every API operation on fixture
+inputs, so every engine: preflop tables and FGS through the mapped cache, postflop solves through the arenas and
+the sweep, saves, Play, Monte Carlo), `golden_formats` and `golden_ranges` ([asan_suite_partial.log](asan_suite_partial.log)).
+The other crates' tests under ASan remain for a quiet window: `scripts/unsafe-checks.sh --asan-suite` (about two
+hours here at 4 threads under load); the per-module runs above cover every unsafe module.
 
 ## A/B (speed effect)
 
