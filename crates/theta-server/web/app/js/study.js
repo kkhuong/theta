@@ -144,9 +144,11 @@ export function createStudy({ onFilter } = {}) {
       h('p', { class: 'small faint' }, 'Equity: against the other range at this node, by showdown (no further betting). Shares are of the combos that reach the node.'));
   }
 
-  /** A row of the node's range values (postflop_node players.*.values), when the node report has them. */
+  /** A row of the node's range values (postflop_node players.*.values), when the node report has them. From the
+   * study answer of this very node (postflop_study carries them since 2026-12-17), so a card node shows its own
+   * values, not the last decision's; the page's node only for an older server. */
   function valuesRow(label, key, title) {
-    const v = (who) => node?.players?.[who]?.values?.[key];
+    const v = (who) => (data?.players?.[who]?.values ?? node?.players?.[who]?.values)?.[key];
     if (v('oop') == null && v('ip') == null) return null;
     const f = (x) => (key === 'ev' ? fmt.num(x, 2) : fmt.pct(x));
     return h('tr', { title }, h('td', null, label), h('td', { class: 'num' }, f(v('oop'))), h('td', { class: 'num' }, f(v('ip'))), h('td', null));

@@ -73,6 +73,63 @@ fn study_node_quiz() {
     theta_api::call("postflop_close", &json!({"handle": h})).unwrap();
 }
 
+/// The study answer carries the range values (EV, EQ, EQR) of its own node, a card (chance) node included: the app
+/// showed the decision before the card there (2026-12-17 audit: the turn card read EV 1.92 / 4.08 while the node's own
+/// ranges were 3.57 / 2.43). And a call/fold node whose raise nobody makes says which hands go on, not "most
+/// aggressive with ... 0%".
+#[test]
+fn study_values_at_a_card_node_and_a_call_fold_node() {
+    let node = |h: &str, line: &str| theta_api::call("postflop_node", &json!({"handle": h, "line": line})).unwrap().json;
+    let study = |h: &str, line: &str| theta_api::call("postflop_study", &json!({"handle": h, "line": line, "curve": false})).unwrap().json;
+    let turn = theta_api::call(
+        "postflop_solve",
+        &json!({"board": "KcQd7h4s", "pot": 100, "stack": 150, "oop_range": "KK,77,AK,65s,J9s", "ip_range": "AQ,KJ,QJs,T9s",
+                "bets": {"turn": {"bet": "50", "raise": ""}, "river": {"bet": "100", "raise": ""}}, "accuracy": 0.5, "max_iterations": 500}),
+    )
+    .unwrap()
+    .json["handle"]
+    .as_str()
+    .unwrap()
+    .to_string();
+    let root = study(&turn, "");
+    let card = study(&turn, "check, check");
+    assert_eq!(card["type"], "chance", "the turn checked through: the river card");
+    for who in ["oop", "ip"] {
+        for (s, line) in [(&root, ""), (&card, "check, check")] {
+            let n = node(&turn, line);
+            assert_eq!(s["players"][who]["values"], n["players"][who]["values"], "{who} at {line:?}: the study's values are postflop_node's");
+            assert!(s["players"][who]["values"]["ev"].is_number(), "{who} at {line:?}");
+        }
+        // The card's values are its own, not the turn decision's.
+        assert_ne!(card["players"][who]["values"]["ev"], root["players"][who]["values"]["ev"], "{who}");
+    }
+    // The two ranges' EVs at the card add up to the pot (Pio EVs: nothing was put in on the turn).
+    let sum = card["players"]["oop"]["values"]["ev"].as_f64().unwrap() + card["players"]["ip"]["values"]["ev"].as_f64().unwrap();
+    assert!((sum - 100.0).abs() < 0.5, "{sum}");
+    theta_api::call("postflop_close", &json!({"handle": turn})).unwrap();
+
+    // River: OOP polar (sets and air), IP bluff-catchers facing a pot-size bet with an all-in raise it never uses.
+    let river = theta_api::call(
+        "postflop_solve",
+        &json!({"board": "KcQd7h4s2c", "pot": 100, "stack": 150, "oop_range": "KK,77,65s,J9s,T9s", "ip_range": "AQ,KJ,QJs,QT",
+                "bets": {"river": {"bet": "100", "raise": "a"}}, "accuracy": 0.2, "max_iterations": 1000}),
+    )
+    .unwrap()
+    .json["handle"]
+    .as_str()
+    .unwrap()
+    .to_string();
+    let s = study(&river, "bet 100");
+    assert_eq!(s["player"], "IP");
+    let freq = |kind: &str| s["actions"].as_array().unwrap().iter().filter(|a| a["action"] == kind).map(|a| a["frequency"].as_f64().unwrap()).sum::<f64>();
+    assert!(freq("raise") < 0.005, "IP raises {}: the spot no longer tests a raise nobody makes", freq("raise"));
+    assert!(freq("fold") > 0.005 && freq("call") > 0.005, "IP folds {} and calls {}", freq("fold"), freq("call"));
+    let lines: Vec<&str> = s["summary"].as_array().unwrap().iter().map(|x| x.as_str().unwrap()).collect();
+    assert!(!lines.iter().any(|l| l.starts_with("Most aggressive") || l.starts_with("Polarised") || l.starts_with("Linear")), "{lines:?}");
+    assert!(lines.iter().any(|l| l.starts_with("Continues (calls or raises) most with")), "{lines:?}");
+    theta_api::call("postflop_close", &json!({"handle": river})).unwrap();
+}
+
 /// A tiny report over two river-like... flops with narrow ranges: rows, aggregates, cache.
 #[test]
 fn report_over_two_flops() {

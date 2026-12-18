@@ -67,6 +67,7 @@ How to call them, the conventions (chips, seat order, range notation, decision p
 | [`postflop_best_size`](#postflop_best_size) | Best size sweep over a set of flops: every flop solved once per candidate size of one flop bet (OOP's first bet, or IP's after a check; default 25, 33, 50, 75, 125% of the pot), each candidate a cached flop report. |
 | [`report_queue`](#report_queue) | Flop reports one at a time (GTOpen's report queue): add queues a postflop_report (it starts by itself when the ones before it are done), remove takes a waiting one out, stop stops the running one only (the next then starts), list shows running / waiting / finished, result returns a finished report. estimate: "Takes about" (the pace of the newest report of the same spot times the flops asked for) or "Takes roughly" (any spot's pace); nothing before the first report. |
 | [`fast_pack`](#fast_pack) | Fast packs: spots solved ahead of time (overnight) in home mode into the solve cache, pinned, so that during a tournament break the same questions answer at once, also in fast mode (docs/USAGE.md, "Fast packs"). list: the built-in packs and how many spots are ready; show: a pack's spots and their arguments; status; run (a job: solves the spots not ready yet); clear. |
+| [`spot_fingerprint`](#spot_fingerprint) | The spot a solving call's arguments describe, as a fingerprint (16 hex digits): the arguments normalised as the solve cache does (defaults filled in, range texts without spaces) without those that only set the solving or the output (accuracy, iterations, mode, seed, threads, files, ...). |
 | [`preflop_memory`](#preflop_memory) | Before a preflop build: the RAM and GPU memory the game (nash's arguments) needs and whether it will solve on the GPU or the CPU. |
 | [`postflop_turn_cards`](#postflop_turn_cards) | A turn decision read by what the turn card did to the flop (GTOpen's Turn cards view): every turn card is an overcard, pairs the top card, pairs a lower card, a flush card (3rd or 4th of a suit), a straight card (a straight becomes possible) or a blank (a card can be in two groups); per group the actor's action frequencies (weighted by the actor's combos after each card), EV and equity, and every card's own numbers. line: the flop actions up to the turn card; after: turn actions after the card. |
 | [`tune`](#tune) | Measure theta's speed-only settings on this machine (threads of each part, Monte Carlo deal batch, FGS chunk, ICM and DE-ICM lanes, the postflop kernel's thread split, CPU or GPU per postflop tree class) and save the fastest values that give the same answers to the tuning file, which every later call uses when a setting is not given or is auto (an explicit argument or environment variable wins). |
@@ -2015,6 +2016,19 @@ Fast packs: spots solved ahead of time (overnight) in home mode into the solve c
 | `action` | "list" \| "show" \| "status" \| "run" \| "clear" |  | `"list"` | list: the built-in packs with how many spots are ready. show: a pack's spots (label, operation, arguments, ready). status: how many are ready and the disk they take. run: solve the spots not ready yet, exactly (home mode), into the solve cache, pinned (run it as a job: progress, cancel; a cancelled spot is not kept). clear: drop the pack's answers from the cache. |
 | `pack` | string \| object |  |  | A built-in pack's name (mtt-40bb), a .json file, or the pack itself (docs/USAGE.md, "Fast packs"). Default: mtt-40bb. |
 | `limit` | integer |  |  | run: at most this many spots (the first ones not ready). |
+
+
+## spot_fingerprint
+
+The spot a solving call's arguments describe, as a fingerprint (16 hex digits): the arguments normalised as the solve cache does (defaults filled in, range texts without spaces) without those that only set the solving or the output (accuracy, iterations, mode, seed, threads, files, ...). A client keeps the fingerprint of the arguments it solved with and asks again when its form changes: with result (that fingerprint) the answer says whether the form's spot is still the result's (stale: false) or not (stale: true), so an edited spot never sits beside an old answer unmarked.
+
+`theta --json call spot_fingerprint '{..}'` · `POST /api/spot_fingerprint` · MCP tool `spot_fingerprint`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `operation` | string | yes |  | The solving operation of the spot: nash, postflop_solve, postflop_solve_multiway, postflop_report (any operation). |
+| `args` | object | yes |  | Its arguments, as a solve call or the spot form sends them. |
+| `result` | string |  |  | The fingerprint of the spot the result on screen was solved for (this operation on the solve's own arguments): the answer then says whether the spot still matches it (stale). |
 
 
 ## preflop_memory

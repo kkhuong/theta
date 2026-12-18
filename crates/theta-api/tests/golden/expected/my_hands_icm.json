@@ -17,8 +17,11 @@
             "spot": "c-bet or check",
             "position": "OOP",
             "line": "",
-            "action": "Bet 2375 (50%)",
-            "best": "Bet 2375 (50%)",
+            "action": "Bet 11.9 bb (50%)",
+            "best": "Bet 11.9 bb (50%)",
+            "action_chips": "Bet 2375 (50%)",
+            "best_chips": "Bet 2375 (50%)",
+            "played": "Bet 20 bb",
             "verdict": "best",
             "frequency": 0.773,
             "ev_loss_bb": 0.0,
@@ -27,18 +30,24 @@
             "mix": [
               {
                 "label": "Check",
+                "label_chips": "Check",
                 "frequency": 0.21,
-                "ev": 14.615158
+                "ev": 14.615158,
+                "ev_bb": 42.983
               },
               {
-                "label": "Bet 2375 (50%)",
+                "label": "Bet 11.9 bb (50%)",
+                "label_chips": "Bet 2375 (50%)",
                 "frequency": 0.773,
-                "ev": 14.885039
+                "ev": 14.885039,
+                "ev_bb": 43.777
               },
               {
-                "label": "All-in 5775",
+                "label": "All-in 28.9 bb",
+                "label_chips": "All-in 5775",
                 "frequency": 0.017,
-                "ev": 13.802765
+                "ev": 13.802765,
+                "ev_bb": 40.594
               }
             ],
             "open": {
@@ -96,8 +105,9 @@
                 }
               }
             },
+            "mapped": "graded as Bet 11.9 bb (50%), the nearest size in the solved tree",
             "why": {
-              "target": "Bet 2375 (50%)",
+              "target": "Bet 11.9 bb (50%)",
               "base": "Check",
               "solved": true,
               "gain_bb": 0.794,
@@ -464,77 +474,116 @@
               {
                 "street": 0,
                 "player": 0,
-                "action": "fold"
+                "action": "fold",
+                "verb": "fold",
+                "text": "folds",
+                "chips": "folds"
               },
               {
                 "street": 0,
                 "player": 1,
-                "action": "fold"
+                "action": "fold",
+                "verb": "fold",
+                "text": "folds",
+                "chips": "folds"
               },
               {
                 "street": 0,
                 "player": 2,
-                "action": "fold"
+                "action": "fold",
+                "verb": "fold",
+                "text": "folds",
+                "chips": "folds"
               },
               {
                 "street": 0,
                 "player": 3,
                 "action": "raise",
                 "amount": 500.0,
-                "all_in": false
+                "all_in": false,
+                "verb": "raise",
+                "text": "raises to 2.5 bb",
+                "chips": "raises to 500"
               },
               {
                 "street": 0,
                 "player": 4,
-                "action": "fold"
+                "action": "fold",
+                "verb": "fold",
+                "text": "folds",
+                "chips": "folds"
               },
               {
                 "street": 0,
                 "player": 5,
                 "action": "call",
                 "amount": 300.0,
-                "all_in": false
+                "all_in": false,
+                "verb": "call",
+                "text": "calls 1.5 bb",
+                "chips": "calls 300"
               },
               {
                 "street": 1,
                 "player": 5,
-                "action": "check"
+                "action": "check",
+                "verb": "check",
+                "text": "checks",
+                "chips": "checks"
               },
               {
                 "street": 1,
                 "player": 3,
                 "action": "raise",
                 "amount": 400.0,
-                "all_in": false
+                "all_in": false,
+                "verb": "bet",
+                "text": "bets 2 bb",
+                "chips": "bets 400"
               },
               {
                 "street": 1,
                 "player": 5,
                 "action": "call",
                 "amount": 400.0,
-                "all_in": false
+                "all_in": false,
+                "verb": "call",
+                "text": "calls 2 bb",
+                "chips": "calls 400"
               },
               {
                 "street": 2,
                 "player": 5,
-                "action": "check"
+                "action": "check",
+                "verb": "check",
+                "text": "checks",
+                "chips": "checks"
               },
               {
                 "street": 2,
                 "player": 3,
-                "action": "check"
+                "action": "check",
+                "verb": "check",
+                "text": "checks",
+                "chips": "checks"
               },
               {
                 "street": 3,
                 "player": 5,
                 "action": "raise",
                 "amount": 1500.0,
-                "all_in": false
+                "all_in": false,
+                "verb": "bet",
+                "text": "bets 7.5 bb",
+                "chips": "bets 1500"
               },
               {
                 "street": 3,
                 "player": 3,
-                "action": "fold"
+                "action": "fold",
+                "verb": "fold",
+                "text": "folds",
+                "chips": "folds"
               }
             ],
             "board": [
@@ -656,55 +705,82 @@
               {
                 "street": 0,
                 "player": 0,
-                "action": "fold"
+                "action": "fold",
+                "verb": "fold",
+                "text": "folds",
+                "chips": "folds"
               },
               {
                 "street": 0,
                 "player": 1,
-                "action": "fold"
+                "action": "fold",
+                "verb": "fold",
+                "text": "folds",
+                "chips": "folds"
               },
               {
                 "street": 0,
                 "player": 2,
-                "action": "fold"
+                "action": "fold",
+                "verb": "fold",
+                "text": "folds",
+                "chips": "folds"
               },
               {
                 "street": 0,
                 "player": 3,
                 "action": "raise",
                 "amount": 500.0,
-                "all_in": false
+                "all_in": false,
+                "verb": "raise",
+                "text": "raises to 2.5 bb",
+                "chips": "raises to 500"
               },
               {
                 "street": 0,
                 "player": 4,
                 "action": "raise",
                 "amount": 2200.0,
-                "all_in": false
+                "all_in": false,
+                "verb": "raise",
+                "text": "raises to 11 bb",
+                "chips": "raises to 2200"
               },
               {
                 "street": 0,
                 "player": 5,
-                "action": "fold"
+                "action": "fold",
+                "verb": "fold",
+                "text": "folds",
+                "chips": "folds"
               },
               {
                 "street": 0,
                 "player": 3,
                 "action": "call",
                 "amount": 1700.0,
-                "all_in": false
+                "all_in": false,
+                "verb": "call",
+                "text": "calls 8.5 bb",
+                "chips": "calls 1700"
               },
               {
                 "street": 1,
                 "player": 4,
                 "action": "raise",
                 "amount": 4000.0,
-                "all_in": false
+                "all_in": false,
+                "verb": "bet",
+                "text": "bets 20 bb",
+                "chips": "bets 4000"
               },
               {
                 "street": 1,
                 "player": 3,
-                "action": "fold"
+                "action": "fold",
+                "verb": "fold",
+                "text": "folds",
+                "chips": "folds"
               }
             ],
             "board": [
@@ -818,22 +894,34 @@
               {
                 "street": 0,
                 "player": 0,
-                "action": "fold"
+                "action": "fold",
+                "verb": "fold",
+                "text": "folds",
+                "chips": "folds"
               },
               {
                 "street": 0,
                 "player": 1,
-                "action": "fold"
+                "action": "fold",
+                "verb": "fold",
+                "text": "folds",
+                "chips": "folds"
               },
               {
                 "street": 0,
                 "player": 2,
-                "action": "fold"
+                "action": "fold",
+                "verb": "fold",
+                "text": "folds",
+                "chips": "folds"
               },
               {
                 "street": 0,
                 "player": 3,
-                "action": "fold"
+                "action": "fold",
+                "verb": "fold",
+                "text": "folds",
+                "chips": "folds"
               }
             ],
             "board": [],
@@ -922,8 +1010,11 @@
             "spot": "c-bet or check",
             "position": "OOP",
             "line": "",
-            "action": "Bet 2375 (50%)",
-            "best": "Bet 2375 (50%)",
+            "action": "Bet 11.9 bb (50%)",
+            "best": "Bet 11.9 bb (50%)",
+            "action_chips": "Bet 2375 (50%)",
+            "best_chips": "Bet 2375 (50%)",
+            "played": "Bet 20 bb",
             "verdict": "best",
             "frequency": 0.517,
             "ev_loss_bb": 0.0,
@@ -932,18 +1023,24 @@
             "mix": [
               {
                 "label": "Check",
+                "label_chips": "Check",
                 "frequency": 0.46,
-                "ev": 1128.75
+                "ev": 1128.75,
+                "ev_bb": 5.644
               },
               {
-                "label": "Bet 2375 (50%)",
+                "label": "Bet 11.9 bb (50%)",
+                "label_chips": "Bet 2375 (50%)",
                 "frequency": 0.517,
-                "ev": 1167.983
+                "ev": 1167.983,
+                "ev_bb": 5.84
               },
               {
-                "label": "All-in 5775",
+                "label": "All-in 28.9 bb",
+                "label_chips": "All-in 5775",
                 "frequency": 0.023,
-                "ev": 476.962
+                "ev": 476.962,
+                "ev_bb": 2.385
               }
             ],
             "open": {
@@ -981,8 +1078,9 @@
                 }
               }
             },
+            "mapped": "graded as Bet 11.9 bb (50%), the nearest size in the solved tree",
             "why": {
-              "target": "Bet 2375 (50%)",
+              "target": "Bet 11.9 bb (50%)",
               "base": "Check",
               "solved": true,
               "gain_bb": 0.196,
@@ -1370,77 +1468,116 @@
               {
                 "street": 0,
                 "player": 0,
-                "action": "fold"
+                "action": "fold",
+                "verb": "fold",
+                "text": "folds",
+                "chips": "folds"
               },
               {
                 "street": 0,
                 "player": 1,
-                "action": "fold"
+                "action": "fold",
+                "verb": "fold",
+                "text": "folds",
+                "chips": "folds"
               },
               {
                 "street": 0,
                 "player": 2,
-                "action": "fold"
+                "action": "fold",
+                "verb": "fold",
+                "text": "folds",
+                "chips": "folds"
               },
               {
                 "street": 0,
                 "player": 3,
                 "action": "raise",
                 "amount": 500.0,
-                "all_in": false
+                "all_in": false,
+                "verb": "raise",
+                "text": "raises to 2.5 bb",
+                "chips": "raises to 500"
               },
               {
                 "street": 0,
                 "player": 4,
-                "action": "fold"
+                "action": "fold",
+                "verb": "fold",
+                "text": "folds",
+                "chips": "folds"
               },
               {
                 "street": 0,
                 "player": 5,
                 "action": "call",
                 "amount": 300.0,
-                "all_in": false
+                "all_in": false,
+                "verb": "call",
+                "text": "calls 1.5 bb",
+                "chips": "calls 300"
               },
               {
                 "street": 1,
                 "player": 5,
-                "action": "check"
+                "action": "check",
+                "verb": "check",
+                "text": "checks",
+                "chips": "checks"
               },
               {
                 "street": 1,
                 "player": 3,
                 "action": "raise",
                 "amount": 400.0,
-                "all_in": false
+                "all_in": false,
+                "verb": "bet",
+                "text": "bets 2 bb",
+                "chips": "bets 400"
               },
               {
                 "street": 1,
                 "player": 5,
                 "action": "call",
                 "amount": 400.0,
-                "all_in": false
+                "all_in": false,
+                "verb": "call",
+                "text": "calls 2 bb",
+                "chips": "calls 400"
               },
               {
                 "street": 2,
                 "player": 5,
-                "action": "check"
+                "action": "check",
+                "verb": "check",
+                "text": "checks",
+                "chips": "checks"
               },
               {
                 "street": 2,
                 "player": 3,
-                "action": "check"
+                "action": "check",
+                "verb": "check",
+                "text": "checks",
+                "chips": "checks"
               },
               {
                 "street": 3,
                 "player": 5,
                 "action": "raise",
                 "amount": 1500.0,
-                "all_in": false
+                "all_in": false,
+                "verb": "bet",
+                "text": "bets 7.5 bb",
+                "chips": "bets 1500"
               },
               {
                 "street": 3,
                 "player": 3,
-                "action": "fold"
+                "action": "fold",
+                "verb": "fold",
+                "text": "folds",
+                "chips": "folds"
               }
             ],
             "board": [
@@ -1562,55 +1699,82 @@
               {
                 "street": 0,
                 "player": 0,
-                "action": "fold"
+                "action": "fold",
+                "verb": "fold",
+                "text": "folds",
+                "chips": "folds"
               },
               {
                 "street": 0,
                 "player": 1,
-                "action": "fold"
+                "action": "fold",
+                "verb": "fold",
+                "text": "folds",
+                "chips": "folds"
               },
               {
                 "street": 0,
                 "player": 2,
-                "action": "fold"
+                "action": "fold",
+                "verb": "fold",
+                "text": "folds",
+                "chips": "folds"
               },
               {
                 "street": 0,
                 "player": 3,
                 "action": "raise",
                 "amount": 500.0,
-                "all_in": false
+                "all_in": false,
+                "verb": "raise",
+                "text": "raises to 2.5 bb",
+                "chips": "raises to 500"
               },
               {
                 "street": 0,
                 "player": 4,
                 "action": "raise",
                 "amount": 2200.0,
-                "all_in": false
+                "all_in": false,
+                "verb": "raise",
+                "text": "raises to 11 bb",
+                "chips": "raises to 2200"
               },
               {
                 "street": 0,
                 "player": 5,
-                "action": "fold"
+                "action": "fold",
+                "verb": "fold",
+                "text": "folds",
+                "chips": "folds"
               },
               {
                 "street": 0,
                 "player": 3,
                 "action": "call",
                 "amount": 1700.0,
-                "all_in": false
+                "all_in": false,
+                "verb": "call",
+                "text": "calls 8.5 bb",
+                "chips": "calls 1700"
               },
               {
                 "street": 1,
                 "player": 4,
                 "action": "raise",
                 "amount": 4000.0,
-                "all_in": false
+                "all_in": false,
+                "verb": "bet",
+                "text": "bets 20 bb",
+                "chips": "bets 4000"
               },
               {
                 "street": 1,
                 "player": 3,
-                "action": "fold"
+                "action": "fold",
+                "verb": "fold",
+                "text": "folds",
+                "chips": "folds"
               }
             ],
             "board": [
@@ -1724,22 +1888,34 @@
               {
                 "street": 0,
                 "player": 0,
-                "action": "fold"
+                "action": "fold",
+                "verb": "fold",
+                "text": "folds",
+                "chips": "folds"
               },
               {
                 "street": 0,
                 "player": 1,
-                "action": "fold"
+                "action": "fold",
+                "verb": "fold",
+                "text": "folds",
+                "chips": "folds"
               },
               {
                 "street": 0,
                 "player": 2,
-                "action": "fold"
+                "action": "fold",
+                "verb": "fold",
+                "text": "folds",
+                "chips": "folds"
               },
               {
                 "street": 0,
                 "player": 3,
-                "action": "fold"
+                "action": "fold",
+                "verb": "fold",
+                "text": "folds",
+                "chips": "folds"
               }
             ],
             "board": [],
