@@ -1,0 +1,165 @@
+# Estimate vs real peak memory of postflop solves, and theta's available-memory reading vs the OS's own figure, on
+# this machine (any OS). The CI job `mem-xplat` (.github/workflows/ci.yml) runs it on each GitHub runner; on the Mac:
+#   snake measure.sn THETA_BIN MEM_PROBE_BIN OUT_DIR [--label NAME] [--fit 0.8] [--only river,turn]
+# THETA_BIN: the release `theta` (theta-cli); MEM_PROBE_BIN: theta-runtime's example `mem_probe` (same build).
+#
+# For each spot of spots.json (river, turn, flop_small, flop_light; GTO Wizard MTTGeneral 40.125 library, 8-max, BTN
+# 2.3bb open, BB call, ante 0.125bb from every player, from the stack; 1bb = 100 chips) and storage (compact, f32):
+#   1. the OS's available figure, theta's reading (`mem_probe avail`), the OS's figure again;
+#   2. `postflop_solve` with estimate_only: the run is skipped when the estimate is above --fit (0.8) x theta's reading;
+#   3. the solve under `mem_probe run` (peak RSS / peak working set of the process), a fixed number of iterations
+#      (accuracy 0.01 %, so every iteration runs: ITERATIONS below), every core, THETA_CACHE=off, THETA_TUNE=off,
+#      memory_mb = theta's total reading (the limit decides nothing; the compact levers stay off where the tree fits).
+# Writes OUT_DIR/runs.tsv (one line per run), OUT_DIR/machine.txt and each answer as OUT_DIR/answers/SPOT_STORAGE.json.
+import json, os, platform, subprocess, sys, time
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ITERATIONS = {"river": 100, "turn": 20, "flop_small": 4, "flop_light": 3}
+STORAGES = ["compact", "f32"]
+COLUMNS = ["label", "os", "arch", "cores", "spot", "storage", "status", "iterations", "threads", "estimate_bytes",
+           "peak_bytes", "peak_over_estimate", "wall_s", "solve_s", "exploitability_pct", "theta_total_bytes",
+           "theta_available_bytes", "os_available_bytes", "os_available_source", "os_available_after_bytes"]
+
+
+def args():
+    a = sys.argv[1:]
+    opts = {"--label": None, "--fit": "0.8", "--only": None}
+    pos = []
+    i = 0
+    while i < len(a):
+        if a[i] in opts:
+            opts[a[i]] = a[i + 1]
+            i += 2
+        else:
+            pos.append(a[i])
+            i += 1
+    if len(pos) != 3:
+        sys.exit(__doc__ or "usage: measure.sn THETA_BIN MEM_PROBE_BIN OUT_DIR [--label NAME] [--fit 0.8] [--only a,b]")
+    return pos, opts
+
+
+def run(cmd, **kw):
+    return subprocess.run(cmd, capture_output=True, text=True, **kw)
+
+
+def os_available():
+    """(bytes, source) of the OS's own available-memory figure."""
+    system = platform.system()
+    try:
+        if system == "Linux":
+            out = run(["free", "-b"]).stdout.splitlines()
+            head = out[0].split()
+            mem = out[1].split()
+            return int(mem[1 + head.index("available")]), "free -b available"
+        if system == "Windows":
+            out = run(["powershell", "-NoProfile", "-Command",
+                       "(Get-CimInstance Win32_OperatingSystem).FreePhysicalMemory"]).stdout.strip()
+            return int(out) * 1024, "Win32_OperatingSystem FreePhysicalMemory"
+        if system == "Darwin":
+            out = run(["vm_stat"]).stdout
+            page = int(out.split("page size of")[1].split()[0])
+            pages = {}
+            for line in out.splitlines()[1:]:
+                if ":" in line:
+                    k, v = line.split(":", 1)
+                    try:
+                        pages[k.strip()] = int(v.strip().rstrip("."))
+                    except ValueError:
+                        pass
+            n = sum(pages.get(k, 0) for k in ["Pages free", "Pages speculative", "Pages purgeable", "Pages inactive"])
+            return n * page, "vm_stat free+speculative+purgeable+inactive"
+    except Exception as e:  # a missing tool: the row says so
+        return None, f"error: {e}"
+    return None, "unknown OS"
+
+
+def theta_reading(probe):
+    t, a = run([probe, "avail"]).stdout.split()
+    return (None if t == "NA" else int(t)), (None if a == "NA" else int(a))
+
+
+def request(spot, storage, iterations, memory_mb, estimate_only, path):
+    req = dict(json.load(open(os.path.join(HERE, "spots.json")))[spot])
+    req.update(storage=storage, accuracy=0.01, max_iterations=iterations, cache=False, memory_mb=memory_mb)
+    if estimate_only:
+        req["estimate_only"] = True
+    with open(path, "w") as f:
+        json.dump(req, f)
+
+
+def main():
+    (theta, probe, out), opts = args()
+    theta, probe = os.path.abspath(theta), os.path.abspath(probe)
+    os.makedirs(os.path.join(out, "answers"), exist_ok=True)
+    env = dict(os.environ, THETA_CACHE="off", THETA_TUNE="off")
+    label = opts["--label"] or f"{platform.system().lower()}-{platform.machine().lower()}"
+    fit = float(opts["--fit"])
+    spots = opts["--only"].split(",") if opts["--only"] else list(ITERATIONS)
+    total, _ = theta_reading(probe)
+    with open(os.path.join(out, "machine.txt"), "w") as f:
+        f.write(f"label {label}\nplatform {platform.platform()}\nmachine {platform.machine()}\ncpus {os.cpu_count()}\n"
+                f"theta_total {total}\n")
+        if platform.system() == "Linux":
+            for p in ["/proc/self/cgroup", "/proc/meminfo"]:
+                try:
+                    f.write(f"--- {p}\n" + open(p).read())
+                except OSError:
+                    pass
+    memory_mb = max(1024, (total or 8 << 30) >> 20)
+    rows = []
+    for spot in spots:
+        for storage in STORAGES:
+            it = ITERATIONS[spot]
+            row = dict.fromkeys(COLUMNS, "")
+            row.update(label=label, os=platform.system(), arch=platform.machine(), cores=os.cpu_count(), spot=spot,
+                       storage=storage, iterations=it)
+            req = os.path.join(out, "req.json")
+            request(spot, storage, it, memory_mb, True, req)
+            est = json.loads(run([theta, "--json", "call", "postflop_solve", "@" + req], env=env).stdout)
+            est = est.get("result", est)["estimate"]
+            row.update(estimate_bytes=est["memory_bytes"], threads=est.get("threads", ""))
+            time.sleep(1)
+            before, source = os_available()
+            t_total, t_avail = theta_reading(probe)
+            after, _ = os_available()
+            row.update(theta_total_bytes=t_total, theta_available_bytes=t_avail, os_available_bytes=before,
+                       os_available_source=source, os_available_after_bytes=after)
+            if t_avail is not None and est["memory_bytes"] > fit * t_avail:
+                row["status"] = "skip: estimate above %.2f x available" % fit
+                rows.append(row)
+                print("\t".join(str(row[c]) for c in COLUMNS), flush=True)
+                continue
+            request(spot, storage, it, memory_mb, False, req)
+            answer = os.path.join(out, "answers", f"{spot}_{storage}.json")
+            peakfile = os.path.join(out, "peak.txt")
+            with open(answer, "w") as f:
+                code = subprocess.run([probe, "run", peakfile, "--", theta, "--json", "call", "postflop_solve", "@" + req],
+                                      stdout=f, env=env).returncode
+            peak, wall, _ = open(peakfile).read().split()
+            row.update(peak_bytes=peak, wall_s=wall)
+            try:
+                r = json.load(open(answer))
+                r = r.get("result", r)
+                e = r["run"]["estimate"]
+                row.update(status="ok" if code == 0 else f"exit {code}", iterations=r["iterations"],
+                           estimate_bytes=e["memory_bytes"], threads=e.get("threads", row["threads"]),
+                           solve_s=round(r["run"].get("elapsed_ms", 0.0) / 1000, 3),
+                           exploitability_pct=round(r["exploitability_pct"], 4))
+                if peak != "NA":
+                    row["peak_over_estimate"] = round(int(peak) / e["memory_bytes"], 4)
+            except Exception as x:
+                row["status"] = f"error (exit {code}): {str(x)[:120]}"
+            rows.append(row)
+            print("\t".join(str(row[c]) for c in COLUMNS), flush=True)
+    for p in ["req.json", "peak.txt"]:
+        try:
+            os.remove(os.path.join(out, p))
+        except OSError:
+            pass
+    with open(os.path.join(out, "runs.tsv"), "w") as f:
+        f.write("\t".join(COLUMNS) + "\n")
+        for row in rows:
+            f.write("\t".join(str(row[c]) for c in COLUMNS) + "\n")
+
+
+main()

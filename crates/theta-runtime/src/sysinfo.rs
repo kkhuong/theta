@@ -14,13 +14,14 @@
 //! [`available_memory`], not [`total_memory`]: other programs and the OS's file cache are already
 //! in the total. Values are bytes.
 
-/// Physical memory of the machine (or the container's limit on Linux, when lower), in bytes.
+/// Physical memory of the machine (or the container's limit on Linux, when lower: the tightest cgroup limit on the
+/// path to the root, [`cgroup_memory`]), in bytes.
 pub fn total_memory() -> Option<u64> {
     let total = os::total();
     #[cfg(target_os = "linux")]
     {
-        if let (Some(t), Some((limit, _))) = (total, os::cgroup()) {
-            return Some(t.min(limit));
+        if let (Some(t), Some(cg)) = (total, os::cgroup()) {
+            return Some(t.min(cg.limit));
         }
     }
     total
@@ -31,9 +32,8 @@ pub fn available_memory() -> Option<u64> {
     let available = os::available();
     #[cfg(target_os = "linux")]
     {
-        if let Some((limit, used)) = os::cgroup() {
-            let room = limit.saturating_sub(used);
-            return Some(available.map_or(room, |a| a.min(room)));
+        if let Some(cg) = os::cgroup() {
+            return Some(available.map_or(cg.room, |a| a.min(cg.room)));
         }
     }
     available
@@ -205,6 +205,115 @@ pub fn parse_cgroup_limit(text: &str) -> Option<u64> {
     (limit < (1u64 << 62)).then_some(limit)
 }
 
+/// A cgroup's memory as theta counts it: the tightest limit on the way to the root and the least room under any
+/// of them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CgroupMemory {
+    /// The tightest limit (bytes) of this process's cgroup and its ancestors: what `total_memory` reports.
+    pub limit: u64,
+    /// The least `limit - (usage - reclaimable file cache)` along the same path: what a new allocation can take
+    /// before some cgroup on the way reclaims hard or kills.
+    pub room: u64,
+}
+
+/// A `memory.stat` field (bytes), e.g. `inactive_file` (v2) or `total_inactive_file` (v1).
+pub fn parse_memory_stat(text: &str, key: &str) -> Option<u64> {
+    text.lines().find_map(|line| {
+        let (k, v) = line.split_once(' ')?;
+        (k == key).then(|| v.trim().parse().ok()).flatten()
+    })
+}
+
+/// The reclaimable file cache of a cgroup's `memory.stat`, bytes: v2 `inactive_file`, v1 `total_inactive_file`
+/// (the group and its children, as `memory.usage_in_bytes` counts them; `inactive_file` without children).
+///
+/// The rule is Kubernetes' (the kubelet's working set, by which it evicts a pod: usage - inactive file pages) and
+/// cAdvisor's, also what `docker stats` subtracts: inactive file pages are clean cache the kernel drops before
+/// anything else when the group nears its limit. Active file pages are not counted: they were used lately (often
+/// the program's own binary and mapped files), the kernel reclaims them only after demoting them to the inactive
+/// list, and the kubelet would evict the pod at a working set that counted them as free. `/proc/meminfo`'s
+/// `MemAvailable` counts the active ones too (all file pages less a low-watermark floor), so outside a cgroup limit
+/// theta still follows the kernel there; inside one it stays on the side the container's manager enforces.
+pub fn cgroup_reclaimable(stat: &str) -> u64 {
+    parse_memory_stat(stat, "total_inactive_file").or_else(|| parse_memory_stat(stat, "inactive_file")).unwrap_or(0)
+}
+
+/// This process's cgroup memory from `/proc/self/cgroup` (`proc_cgroup`) and a reader of files under
+/// `/sys/fs/cgroup` (`read("memory.max")` style paths relative to that mount, e.g. `"a/b/memory.max"`; `""` is the
+/// mount itself). None when no cgroup on the path has a limit.
+///
+/// cgroup v2 (the line `0::/PATH`): every directory from `PATH` up to the mount counts (a limit set on a parent,
+/// such as a systemd slice or a container's outer group, binds the children although the leaf's `memory.max` says
+/// `max`); each level's limit is the lower of `memory.max` and `memory.high` (above `memory.high` the kernel
+/// throttles the group and reclaims hard, which a solver feels as a stall), and its room is that limit less
+/// `memory.current` less the level's reclaimable cache ([`cgroup_reclaimable`]). A level without a `memory.max`
+/// file (the root cgroup, or the controller not enabled there) is skipped. When `PATH` does not exist under the
+/// mount (a container with its own cgroup namespace mounts its group at the root, while `/proc/self/cgroup` may
+/// still name the host's path), only the mount itself is read.
+///
+/// cgroup v1 (a line naming the `memory` controller): the group's `memory.limit_in_bytes`, lowered to
+/// `hierarchical_memory_limit` from its `memory.stat` (the kernel's own tightest limit of the hierarchy), and
+/// `memory.usage_in_bytes` less `total_inactive_file`; at `memory/PATH`, else at `memory/` (inside a container the
+/// path is usually `/` and the files are at the root). v1 gives no ancestor's usage, so the room is the group's own.
+pub fn cgroup_memory(proc_cgroup: &str, read: impl Fn(&str) -> Option<String>) -> Option<CgroupMemory> {
+    let join = |dir: &str, file: &str| if dir.is_empty() { file.to_string() } else { format!("{dir}/{file}") };
+    for line in proc_cgroup.lines() {
+        let mut parts = line.splitn(3, ':');
+        let (Some(_), Some(controllers), Some(path)) = (parts.next(), parts.next(), parts.next()) else { continue };
+        let path = path.trim().trim_matches('/');
+        if controllers.is_empty() {
+            // cgroup v2: the leaf, then each parent, up to the mount.
+            let mut dir = path.to_string();
+            if !dir.is_empty() && read(&join(&dir, "cgroup.controllers")).is_none() && read(&join(&dir, "memory.current")).is_none() {
+                dir.clear();
+            }
+            let mut best: Option<CgroupMemory> = None;
+            loop {
+                if let Some(max) = read(&join(&dir, "memory.max")) {
+                    let high = read(&join(&dir, "memory.high")).and_then(|t| parse_cgroup_limit(&t));
+                    let limit = match (parse_cgroup_limit(&max), high) {
+                        (Some(a), Some(b)) => Some(a.min(b)),
+                        (a, b) => a.or(b),
+                    };
+                    let used = read(&join(&dir, "memory.current")).and_then(|t| t.trim().parse::<u64>().ok());
+                    if let (Some(limit), Some(used)) = (limit, used) {
+                        let cache = read(&join(&dir, "memory.stat")).map_or(0, |t| cgroup_reclaimable(&t));
+                        let room = limit.saturating_sub(used.saturating_sub(cache));
+                        best = Some(match best {
+                            Some(b) => CgroupMemory { limit: b.limit.min(limit), room: b.room.min(room) },
+                            None => CgroupMemory { limit, room },
+                        });
+                    }
+                }
+                if dir.is_empty() {
+                    break;
+                }
+                dir = dir.rsplit_once('/').map_or(String::new(), |(parent, _)| parent.to_string());
+            }
+            if best.is_some() {
+                return best;
+            }
+            // No limit on the unified hierarchy (or a hybrid system whose memory controller is v1): the other lines.
+            continue;
+        }
+        if controllers.split(',').any(|c| c == "memory") {
+            let own = if path.is_empty() { "memory".to_string() } else { format!("memory/{path}") };
+            for dir in [own, "memory".to_string()] {
+                let Some(text) = read(&join(&dir, "memory.limit_in_bytes")) else { continue };
+                let stat = read(&join(&dir, "memory.stat")).unwrap_or_default();
+                let limit = match (parse_cgroup_limit(&text), parse_memory_stat(&stat, "hierarchical_memory_limit").and_then(|l| parse_cgroup_limit(&l.to_string()))) {
+                    (Some(a), Some(b)) => a.min(b),
+                    (a, b) => a.or(b)?,
+                };
+                let used: u64 = read(&join(&dir, "memory.usage_in_bytes"))?.trim().parse().ok()?;
+                let room = limit.saturating_sub(used.saturating_sub(cgroup_reclaimable(&stat)));
+                return Some(CgroupMemory { limit, room });
+            }
+        }
+    }
+    None
+}
+
 use crate::os::platform as os;
 
 #[cfg(test)]
@@ -224,6 +333,144 @@ mod tests {
         assert_eq!(parse_cgroup_limit("4294967296\n"), Some(4 << 30));
         assert_eq!(parse_cgroup_limit("9223372036854771712\n"), None);
         assert_eq!(parse_cgroup_limit("junk"), None);
+    }
+
+    /// A reader over fixture files: (path relative to /sys/fs/cgroup, text).
+    fn files(list: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
+        let map: std::collections::HashMap<String, String> = list.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        move |p: &str| map.get(p).cloned()
+    }
+
+    const MB: u64 = 1 << 20;
+
+    /// A v2 `memory.stat` (trimmed from a real one) with the given file cache.
+    fn stat_v2(active_file: u64, inactive_file: u64) -> String {
+        format!("anon 104857600\nfile {}\nkernel 8388608\nactive_anon 0\ninactive_anon 104857600\nactive_file {active_file}\ninactive_file {inactive_file}\nunevictable 0\n", active_file + inactive_file)
+    }
+
+    #[test]
+    fn memory_stat_fields() {
+        let s = stat_v2(30 * MB, 500 * MB);
+        assert_eq!(parse_memory_stat(&s, "inactive_file"), Some(500 * MB));
+        assert_eq!(parse_memory_stat(&s, "active_file"), Some(30 * MB));
+        assert_eq!(parse_memory_stat(&s, "file"), Some(530 * MB));
+        assert_eq!(parse_memory_stat(&s, "inactive"), None);
+        assert_eq!(cgroup_reclaimable(&s), 500 * MB);
+        // v1: the hierarchical total wins over the group's own.
+        let v1 = "cache 10\ninactive_file 100\nhierarchical_memory_limit 2147483648\ntotal_inactive_file 300\n";
+        assert_eq!(cgroup_reclaimable(v1), 300);
+        assert_eq!(cgroup_reclaimable("rss 5\n"), 0);
+    }
+
+    /// cgroup v2, limit on the leaf: the page cache in memory.current does not count against the room (Docker
+    /// `--memory 2g` after reading a 1.5 GB file: memory.current 1.7 GB, 1.5 GB of it inactive file pages).
+    #[test]
+    fn cgroup_v2_leaf_limit_without_page_cache() {
+        let read = files(&[
+            ("cgroup.controllers", "cpuset cpu io memory pids\n"),
+            ("memory.max", "2147483648\n"),
+            ("memory.high", "max\n"),
+            ("memory.current", &(1740 * MB).to_string()),
+            ("memory.stat", &stat_v2(40 * MB, 1500 * MB)),
+        ]);
+        let cg = cgroup_memory("0::/\n", &read).unwrap();
+        assert_eq!(cg.limit, 2048 * MB);
+        // 2048 - (1740 - 1500): the old reading (limit - current) gave 308 MB.
+        assert_eq!(cg.room, 2048 * MB - 240 * MB);
+        // No memory.stat: the old rule.
+        let bare = files(&[("memory.max", "2147483648\n"), ("memory.current", &(1740 * MB).to_string())]);
+        assert_eq!(cgroup_memory("0::/\n", bare).unwrap().room, 308 * MB);
+        // Cache larger than the usage figure (counted at different moments): never more room than the limit.
+        let odd = files(&[("memory.max", "1048576\n"), ("memory.current", "100\n"), ("memory.stat", "inactive_file 4096\n")]);
+        assert_eq!(cgroup_memory("0::/\n", odd).unwrap(), CgroupMemory { limit: 1 << 20, room: 1 << 20 });
+    }
+
+    /// cgroup v2, limit on a parent (a systemd slice with MemoryMax=4G, the service's own memory.max "max"): the
+    /// walk finds it, and the tightest room may come from another level than the tightest limit.
+    #[test]
+    fn cgroup_v2_parent_limit() {
+        let leaf = "user.slice/user-1000.slice/app.service";
+        let read = files(&[
+            ("user.slice/user-1000.slice/app.service/cgroup.controllers", "memory pids\n"),
+            ("user.slice/user-1000.slice/app.service/memory.max", "max\n"),
+            ("user.slice/user-1000.slice/app.service/memory.high", "max\n"),
+            ("user.slice/user-1000.slice/app.service/memory.current", &(300 * MB).to_string()),
+            ("user.slice/user-1000.slice/app.service/memory.stat", &stat_v2(0, 100 * MB)),
+            // The user's slice: 4 GB, 3.5 GB used by its other services, 0.5 GB of that cache.
+            ("user.slice/user-1000.slice/memory.max", &(4096 * MB).to_string()),
+            ("user.slice/user-1000.slice/memory.current", &(3584 * MB).to_string()),
+            ("user.slice/user-1000.slice/memory.stat", &stat_v2(200 * MB, 512 * MB)),
+            // user.slice: 6 GB max but memory.high at 5 GB, 3.6 GB used.
+            ("user.slice/memory.max", &(6144 * MB).to_string()),
+            ("user.slice/memory.high", &(5120 * MB).to_string()),
+            ("user.slice/memory.current", &(3686 * MB).to_string()),
+            ("user.slice/memory.stat", &stat_v2(0, 512 * MB)),
+            // The root cgroup has no memory.max.
+            ("memory.current", "1\n"),
+        ]);
+        let cg = cgroup_memory(&format!("0::/{leaf}\n"), &read).unwrap();
+        assert_eq!(cg.limit, 4096 * MB);
+        assert_eq!(cg.room, 4096 * MB - (3584 - 512) * MB);
+        // A tighter room higher up (user.slice nearly full) wins although its limit is looser.
+        let mut list = vec![
+            ("user.slice/user-1000.slice/app.service/cgroup.controllers".to_string(), "memory\n".to_string()),
+            ("user.slice/user-1000.slice/app.service/memory.max".to_string(), "max\n".to_string()),
+            ("user.slice/user-1000.slice/app.service/memory.current".to_string(), "1\n".to_string()),
+            ("user.slice/user-1000.slice/memory.max".to_string(), (4096 * MB).to_string()),
+            ("user.slice/user-1000.slice/memory.current".to_string(), (1024 * MB).to_string()),
+            ("user.slice/memory.max".to_string(), (6144 * MB).to_string()),
+            ("user.slice/memory.current".to_string(), (5900 * MB).to_string()),
+        ];
+        let refs: Vec<(&str, &str)> = list.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+        let cg = cgroup_memory(&format!("0::/{leaf}\n"), files(&refs)).unwrap();
+        assert_eq!(cg, CgroupMemory { limit: 4096 * MB, room: 244 * MB });
+        // No limit anywhere: None (the plain MemAvailable reading stands).
+        list.retain(|(k, _)| !k.ends_with("memory.max") || k.contains("app.service"));
+        let refs: Vec<(&str, &str)> = list.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+        assert_eq!(cgroup_memory(&format!("0::/{leaf}\n"), files(&refs)), None);
+    }
+
+    /// A container with its own cgroup namespace: /proc/self/cgroup may name a path the mount does not have; the
+    /// mount's own files are the container's group.
+    #[test]
+    fn cgroup_v2_namespace_falls_back_to_the_mount() {
+        let read = files(&[
+            ("cgroup.controllers", "memory\n"),
+            ("memory.max", &(1024 * MB).to_string()),
+            ("memory.current", &(600 * MB).to_string()),
+            ("memory.stat", &stat_v2(0, 200 * MB)),
+        ]);
+        let cg = cgroup_memory("0::/system.slice/docker-abc.scope\n", read).unwrap();
+        assert_eq!(cg, CgroupMemory { limit: 1024 * MB, room: 624 * MB });
+    }
+
+    /// cgroup v1: the hierarchical limit (set on a parent) binds, and total_inactive_file is subtracted; a hybrid
+    /// system's empty unified line does not hide the v1 memory controller.
+    #[test]
+    fn cgroup_v1_limits_and_cache() {
+        let unlimited = "9223372036854771712\n";
+        let stat = format!("cache 1073741824\nrss 209715200\nhierarchical_memory_limit {}\ninactive_file 10\ntotal_inactive_file {}\n", 3072 * MB, 900 * MB);
+        let read = files(&[
+            ("memory/docker/abc/memory.limit_in_bytes", unlimited),
+            ("memory/docker/abc/memory.usage_in_bytes", &(1300 * MB).to_string()),
+            ("memory/docker/abc/memory.stat", &stat),
+        ]);
+        let groups = "12:pids:/docker/abc\n4:memory:/docker/abc\n1:name=systemd:/docker/abc\n0::/docker/abc\n";
+        let cg = cgroup_memory(groups, &read).unwrap();
+        assert_eq!(cg, CgroupMemory { limit: 3072 * MB, room: (3072 - 400) * MB });
+        // The unified line first (hybrid), with nothing under it: the v1 line still counts.
+        let hybrid = "0::/docker/abc\n4:memory:/docker/abc\n";
+        assert_eq!(cgroup_memory(hybrid, &read), Some(cg));
+        // Inside the container the path is "/" and the files are at the controller's root.
+        let inside = files(&[
+            ("memory/memory.limit_in_bytes", &(2048 * MB).to_string()),
+            ("memory/memory.usage_in_bytes", &(1024 * MB).to_string()),
+            ("memory/memory.stat", "total_inactive_file 524288000\nhierarchical_memory_limit 9223372036854771712\n"),
+        ]);
+        assert_eq!(cgroup_memory("4:memory:/\n", inside), Some(CgroupMemory { limit: 2048 * MB, room: (2048 - 1024 + 500) * MB }));
+        // No limit at all.
+        let none = files(&[("memory/memory.limit_in_bytes", unlimited), ("memory/memory.usage_in_bytes", "5\n")]);
+        assert_eq!(cgroup_memory("4:memory:/\n", none), None);
     }
 
     /// macOS's available pages from the counts: the states measured on 2026-12-18 (16 KiB pages,
