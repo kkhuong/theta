@@ -525,6 +525,7 @@ that machine.
     cargo build --release -p theta-cli -p theta-server --features gpu-wgpu       # theta and theta-website with it
     cargo test  --release -p theta-postflop --features gpu-wgpu --lib gpu_wgpu   # the kernel against the CPU (skips without an adapter)
     THETA_GPU_TEST=1 cargo test --release -p theta-postflop --features gpu-wgpu --lib gpu_wgpu   # fail, not skip, without one
+    THETA_GPU_TEST_SPOTS=small ...                                               # the smallest river only (slow software adapters)
 
 | OS | Backend (preferred first) | Hardware | Tested | Measured (speed) |
 |---|---|---|---|---|
@@ -541,7 +542,8 @@ that machine.
   compact and 16-bit storages, bunching, locks, other CFR variants.
 - Workgroup memory: about 26.7 KB at 1326 hands; every adapter tested has 32 KB or more (WebGPU's 16 KB default is
   raised to what the kernel needs, refused with the reason when the adapter has less). Regrets and strategy sums are
-  copied to the GPU and back (wgpu cannot wrap host memory), unlike the Mac's shared arenas.
+  copied to the GPU and back (wgpu cannot wrap host memory), unlike the Mac's shared arenas. A process keeps one
+  device and its compiled kernels (by game shape, 16 at most), so a second solve of the same shape compiles nothing.
 - **Not measured on a real NVIDIA / AMD / Intel GPU yet**; the plan (an AWS session within Kevin's budget) is in the
   results README and ROADMAP's cross-platform item 3.
 
