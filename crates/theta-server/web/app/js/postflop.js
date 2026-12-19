@@ -1379,7 +1379,8 @@ export function postflopPage() {
   const onPending = () => { const a = pendingOpenEntry('postflop'); if (a) openTree(a.path, a.as); };
   window.addEventListener('theta-pending-open', onPending);
 
-  const pageKey = (e) => (!simHost.hidden && sims ? sims.onKey(e) : onKey(e));
+  // The Sims screen's keys first; the page's ⌘ / Ctrl keys (Solve, Save, Open, undo / redo of locks) work there too.
+  const pageKey = (e) => (!simHost.hidden && sims ? sims.onKey(e) || ((e.metaKey || e.ctrlKey) && onKey(e)) : onKey(e));
   return { el: page, onKey: pageKey, openPath: (p, kind) => openTree(p, kind), fileActions, dispose: () => { window.removeEventListener('theta-pending-open', onPending); sims?.dispose(); setStatus(); } };
 }
 

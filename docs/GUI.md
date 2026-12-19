@@ -208,7 +208,8 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   (postflop_why for the class against the check or call, or the fold: value, bluff, denial, draw, costs and the gain
   of each bet or raise, `*` where the action is taken under 5 % and the split is rough). The current card's Lock and
   the setup's full browser (locks, best response, quiz, exports) are one click away; Change goes to the setup, whose
-  "Sims screen" button comes back. The form names the players by position (Out of position / In position: BB, SB,
+  "Sims screen" button comes back; the page's ⌘ / Ctrl keys (Solve, Save, Open, undo / redo of locks) work on the Sims
+  screen too. The form names the players by position (Out of position / In position: BB, SB,
   BTN ...; from a preflop line, its seats).
 - **Sims reports** (`js/simsreport.js`, model `js/simsreportmodel.js` tested in node by
   `crates/theta-server/tests/sims_report_model.rs`; 2026-12-19; the design's StudyReport, TurnReport and RiverReport
