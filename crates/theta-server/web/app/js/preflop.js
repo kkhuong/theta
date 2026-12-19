@@ -18,7 +18,8 @@ import { decorate } from './actions.js';
 import { createRangeViewer } from './rangeviewer.js';
 import { CLASS_NAMES, combosIn, rangeText, expandClasses } from './range.js';
 import { h, clear, fmt, field, num, select, segmented, button, progressBar, toast, dialog, store, handoff, icon, ICONS, runJob } from './ui.js';
-import { setStatus } from './main.js';
+import { setStatus, setCrumbs } from './main.js';
+import { noteTournament } from './simsstore.js';
 import { openTrainer, preflopDeal } from './trainer.js';
 import { sideBySide } from './sidebyside.js';
 import { saveDialog, openDialog, routeOpen, pendingOpen, recent, openFile } from './files.js';
@@ -116,7 +117,9 @@ export function preflopPage() {
       trustPoints = [];
       if (!(await keepUnsaved())) return;
       if (spot.engine === 'monte_carlo' && !(await askBigTree(spot))) return;
-      store.set('preflop.lastSpot', { name: spot.name, summary: spot.summary });
+      store.set('preflop.lastSpot', { name: spot.name, summary: spot.summary, at: Date.now() });
+      if (form.kind === 'quick') noteTournament(form.qForm);
+      setCrumbs(['Preflop', '#/preflop'], [spot.name || 'Spot']);
       path = null;
       resetHand();
       solver.solve(spot);
@@ -1081,7 +1084,7 @@ export function preflopPage() {
     resetHand();
     await openFile(p, {
       openSpot: (k, f) => form.openSpot(k, f),
-      startSolve: (spot) => { spot.summary = spot.summary || `${spot.seats?.length || ''} players, opened from ${p.split(/[\\/]/).pop()}`; store.set('preflop.lastSpot', { name: spot.name, summary: spot.summary }); solver.solve(spot); stale.clear(); },
+      startSolve: (spot) => { spot.summary = spot.summary || `${spot.seats?.length || ''} players, opened from ${p.split(/[\\/]/).pop()}`; store.set('preflop.lastSpot', { name: spot.name, summary: spot.summary, at: Date.now() }); setCrumbs(['Preflop', '#/preflop'], [spot.name || p.split(/[\\/]/).pop()]); solver.solve(spot); stale.clear(); },
       entry: null,
     });
     recent.add({ path: p, kind: 'preflop', format: p.split('.').pop() });
