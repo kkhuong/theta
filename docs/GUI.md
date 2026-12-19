@@ -246,7 +246,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
     an oval on desktop (seats on an ellipse, `seatMap` places 2 to 9 seats; only heads-up is played), a tall felt on
     phones. Each seat is round (name, stack behind) with its cards peeking above it (theta's face down until a
     showdown), its last action this street tagged under it (Posts 1bb, Checks, Bets 2.25bb, Raises, Calls, All-in,
-    Folds) and the dealer button beside it; bets sit toward the centre; one pot pill above the board. While theta
+    Folds); the dealer button lies on the felt in front of the dealer's seat; bets sit toward the centre; one pot pill above the board. While theta
     thinks a ring around its seat fills toward its time and the tag counts the seconds ("Thinking 6.2s"); your move
     shows on the table at once. Seats, cards and chips scale with the felt on short windows. No SPR or street labels.
   - **Your move**: the bet panel (size chips: All-in, then theta's sizes largest first, named bNN after the flop and
