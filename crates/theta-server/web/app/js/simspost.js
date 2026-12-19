@@ -1,0 +1,302 @@
+// theta app: the Sims screen for a solved postflop spot (simscreen.js): the adapter (postflop_node reads, the line's
+// strip, the spot card) and the postflop panels: Runout hotness (postflop_turn_cards on the flop, every river card's
+// node on the turn), Equity (postflop_study's curves, both players' EV / EQ / EQR / combos), Hand (the class's mix,
+// each action's frequency and EV, EV / EQ / EQR, each combo) and Insights (postflop_why for the class: value, bluff,
+// denial, draw and the costs of each bet or raise against the check or call).
+//
+//   postflopSims({ handle, info, pos, model, edit, classic, flopReport, turnReport }) -> the sim screen
+
+import { run } from './api.js';
+import { h, clear, toast } from './ui.js';
+import { createSimScreen, seg, cardChip, handPanel, ev2, pc1 } from './simscreen.js';
+import { postflopNode, postflopSteps, stripCards, isCard, bb, pct, signed, cardText, classOf } from './simsmodel.js';
+
+const OOP_C = '#006FCF';
+const IP_C = '#E07B00';
+
+export function postflopSims({ handle, info, pos, model = 'chip', edit, classic, flopReport, turnReport }) {
+  const ctx = { pos, stack: info.stack, pot0: info.pot };
+  const unit = model === 'icm' ? 'ICM' : 'cEV';
+  const runoutCache = new Map();
+  const studyCache = new Map();
+  const whyCache = new Map();
+
+  const adapter = {
+    root: () => 'r:0',
+    child: (path, token) => `${path}:${token}`,
+    stepOf: (path) => postflopSteps(path).slice(-1)[0] || null,
+    prefixes(path) {
+      const steps = postflopSteps(path);
+      const out = ['r:0'];
+      for (let i = 0; i < steps.length; i++) out.push(`r:0:${steps.slice(0, i + 1).join(':')}`);
+      return out;
+    },
+    node: async (path) => postflopNode(await run('postflop_node', { handle, line: path, hands: true }), ctx),
+    strip(line, cur) {
+      // A chance node's pot: the pot of the decision before it with the call put in.
+      const withPots = line.map((s, i) => {
+        if (s.node.type !== 'chance' || i === 0) return s;
+        const p = line[i - 1].node;
+        return { ...s, pot: p.pot + (p.toCall || 0) };
+      });
+      const cards = stripCards(withPots, { cur, pos });
+      // The street card of the first street holds the spot's flop (or turn) cards.
+      return cards;
+    },
+    spot: () => ({
+      title: `${pos.ip} vs ${pos.oop} · ${bb(info.stack)}`,
+      sub: `pot ${bb(info.pot)} · SPR ${(Math.round((info.stack / info.pot) * 10) / 10)}`,
+      sub2: info.name || '',
+      tag: unit, tagTip: model === 'icm' ? 'ICM solve' : 'Chip EV solve',
+    }),
+    edit,
+    cardTools: (n) => (n?.type === 'decision' ? [
+      { label: 'Lock', title: 'Lock this node (in the full browser: locks, best response, exports)', run: () => classic(n.path) },
+      { label: 'Edit', title: 'Change the sizes or the spot, solve again', run: () => edit() },
+      ...(n.street === 'flop' && flopReport ? [{ label: 'Report', title: 'This decision on every flop', run: () => flopReport() }] : []),
+    ] : []),
+    streetTools: (c) => (c.street === 'FLOP' && c.first && flopReport ? [{ label: 'Report', title: 'Every flop after this preflop line', run: () => flopReport() }]
+      : c.street === 'TURN' && turnReport ? [{ label: 'Report', title: 'Every turn card', run: () => turnReport(c) }] : []),
+    panels: [
+      { id: 'hand', title: 'Hand', column: 'side', draw: (c) => handPanel(c, { unit }) },
+      { id: 'runouts', title: 'Runout hotness', tab: 'Runouts', column: 'mid', when: (n) => n.type === 'decision' && n.street !== 'river', draw: (c) => runoutPanel(c) },
+      { id: 'equity', title: 'Equity', column: 'mid', when: (n) => n.type === 'decision', draw: (c) => equityPanel(c) },
+      { id: 'insights', title: 'Insights', column: 'side', when: (n) => n.type === 'decision', draw: (c) => insightsPanel(c) },
+    ],
+  };
+
+  // ---------- Runout hotness ----------
+
+  /** The line where the street closes from this decision: the call, the check behind, or both checks. */
+  function closing(n) {
+    const call = n.actions.find((a) => a.kind === 'call');
+    const check = n.actions.find((a) => a.kind === 'check');
+    if (n.toCall > 0 && call) return { path: `${n.path}:${call.token}`, text: `If ${n.actor} calls` };
+    if (check && n.actorKey === 'ip') return { path: `${n.path}:${check.token}`, text: `If ${n.actor} checks behind` };
+    if (check) return { path: `${n.path}:${check.token}:c`, text: 'If both check' };
+    return null;
+  }
+  async function runouts(close, n) {
+    const key = close.path;
+    if (runoutCache.has(key)) return runoutCache.get(key);
+    const p = (async () => {
+      if (n.street === 'flop') {
+        const r = await run('postflop_turn_cards', { handle, line: close.path });
+        const first = r.player === 'OOP' ? 'oop' : 'ip';
+        return { first, cards: r.cards.map((c) => ({ card: c.card, pot: c.pot, ev: { [first]: c.ev, [first === 'oop' ? 'ip' : 'oop']: c.pot != null && c.ev != null ? c.pot - c.ev : null }, equity: c.equity, actions: c.actions })) };
+      }
+      // The turn: every river card's first decision, read one by one (no river report in the API).
+      const chance = await run('postflop_node', { handle, line: close.path });
+      const cards = chance.cards || [];
+      const out = [];
+      let first = 'oop';
+      const queue = [...cards];
+      await Promise.all(Array.from({ length: 6 }, async () => {
+        while (queue.length) {
+          const card = queue.shift();
+          try {
+            const x = await run('postflop_node', { handle, line: `${close.path}:${card}` });
+            if (x.type !== 'decision') continue;
+            first = x.player === 'OOP' ? 'oop' : 'ip';
+            out.push({ card, pot: x.pot, ev: { oop: x.players?.oop?.ev, ip: x.players?.ip?.ev }, equity: x.players?.[first]?.equity, actions: (x.actions || []).map((a) => ({ key: a.action, label: a.label, frequency: a.frequency, ev: a.ev })) });
+          } catch { /* a card that cannot come */ }
+        }
+      }));
+      return { first, cards: out };
+    })();
+    runoutCache.set(key, p);
+    p.catch(() => runoutCache.delete(key));
+    return p;
+  }
+  let runoutBy = 'first';
+  let runoutCard = null;
+  function runoutPanel(c) {
+    const n = c.node;
+    const close = closing(n);
+    const next = n.street === 'flop' ? 'turn' : 'river';
+    const body = h('div', { class: 'sm-pbody' });
+    const head = h('div', { class: 'sm-ph' }, h('div', null, h('h2', null, 'Runout hotness'), h('div', { class: 'sm-psub' }, close ? close.text : 'The street does not close here')),
+      n.street === 'flop' && turnReport ? h('button', { type: 'button', class: 'sm-linkbtn', onclick: () => turnReport({ path: close?.path }) }, 'Full report') : null);
+    if (!close) return h('div', null, head);
+    body.append(h('p', { class: 'sm-note' }, `Reading every ${next} card…`));
+    runouts(close, n).then((r) => {
+      const firstPos = pos[r.first];
+      const otherKey = r.first === 'oop' ? 'ip' : 'oop';
+      const betFreq = (x) => (x.actions || []).filter((a) => /bet|raise|allin/i.test(a.key || '') || /^Bet|^Raise|^All/i.test(a.label || '')).reduce((s, a) => s + (a.frequency || 0), 0);
+      const metric = (x) => (runoutBy === 'first' ? x.ev[r.first] : runoutBy === 'other' ? x.ev[otherKey] : betFreq(x));
+      const vals = r.cards.map(metric).filter(Number.isFinite);
+      const avg = vals.reduce((s, v) => s + v, 0) / Math.max(1, vals.length);
+      const spread = Math.max(1e-9, ...vals.map((v) => Math.abs(v - avg)));
+      const byCard = new Map(r.cards.map((x) => [x.card, x]));
+      if (!runoutCard || !byCard.has(runoutCard)) runoutCard = r.cards[0]?.card || null;
+      const RK = 'AKQJT98765432';
+      const boardSet = new Set(n.board);
+      const grid = h('div', { class: 'sm-runs' }, ['s', 'h', 'd', 'c'].flatMap((s) => [...RK].map((rk) => {
+        const id = rk + s;
+        const x = byCard.get(id);
+        const ct = cardText(id);
+        if (!x) return h('span', { class: 'sm-run sm-run-dead', title: boardSet.has(id) ? `${ct.t} is on the board` : `${ct.t} cannot come` }, ct.t);
+        const t = (metric(x) - avg) / spread; // -1 worse .. +1 better for the coloured player
+        const bg = diverge(runoutBy === 'other' ? t : t);
+        const b = h('button', { type: 'button', class: `sm-run${id === runoutCard ? ' on' : ''}`, style: { background: bg, color: Math.abs(t) > 0.55 ? '#FFFFFF' : ct.color }, 'aria-label': `${next} ${ct.t}`, title: `${ct.t}: EV ${ev2(x.ev.oop)} / ${ev2(x.ev.ip)} (${pos.oop} / ${pos.ip})` }, ct.t);
+        b.addEventListener('click', () => { runoutCard = id; c.screen.refresh(); });
+        b.addEventListener('dblclick', () => c.open(`${close.path}:${id}`));
+        return b;
+      })));
+      const x = byCard.get(runoutCard);
+      const acts = (x?.actions || []).slice().sort((a, b2) => (b2.frequency || 0) - (a.frequency || 0));
+      const detail = x ? h('div', { class: 'sm-run-d' },
+        h('div', { class: 'sm-run-dh' }, h('b', null, `${next === 'turn' ? 'Turn' : 'River'} `, cardChip(runoutCard, 'sm-card sm-card-s')), h('span', null, `EV ${ev2(x.ev.oop)} / ${ev2(x.ev.ip)}`)),
+        h('div', null, `${firstPos} ${acts.map((a) => `${verb(a)} at ${pct(a.frequency)} frequency`).join(', ')}${x.equity != null ? ` · EQ ${pc1(x.equity)}` : ''}`),
+        h('button', { type: 'button', class: 'sm-linkbtn', onclick: () => c.open(`${close.path}:${runoutCard}`) }, `Go to the ${next} ${cardText(runoutCard).t}`)) : null;
+      clear(body,
+        seg([['first', `${firstPos} EV`], ['other', `${pos[otherKey]} EV`], ['bets', `${firstPos} bets`]], runoutBy, (v) => { runoutBy = v; c.screen.refresh(); }, { label: 'Colour cards by' }),
+        grid,
+        h('div', { class: 'sm-runkey' }, h('span', null, `worse for ${runoutBy === 'other' ? pos[otherKey] : firstPos}`), h('span', { class: 'sm-runkey-bar', 'aria-hidden': 'true' }), h('span', null, 'better')),
+        detail);
+    }).catch((e) => clear(body, h('p', { class: 'sm-note' }, e.message)));
+    return h('div', null, head, body);
+  }
+
+  // ---------- Equity ----------
+
+  let hover = null;
+  function equityPanel(c) {
+    const n = c.node;
+    const body = h('div', { class: 'sm-pbody' }, h('p', { class: 'sm-note' }, 'Reading the equity…'));
+    const key = n.path;
+    if (!studyCache.has(key)) studyCache.set(key, run('postflop_study', { handle, line: n.path }).catch((e) => { studyCache.delete(key); throw e; }));
+    studyCache.get(key).then((r) => {
+      clear(body, curves(r, c), valuesTable(n));
+    }).catch((e) => clear(body, h('p', { class: 'sm-note' }, e.message)));
+    return h('div', null, h('div', { class: 'sm-ph' }, h('h2', null, 'Equity'), h('div', { class: 'sm-keys' }, h('span', null, h('i', { style: { background: OOP_C } }), pos.oop), h('span', null, h('i', { style: { background: IP_C } }), pos.ip))), body);
+  }
+  function curves(r, c) {
+    const W = 340, H = 120, X0 = 26, X1 = 336, Y0 = 112, Y1 = 6;
+    const px = (s) => X0 + (X1 - X0) * s;
+    const py = (e) => Y0 - (Y0 - Y1) * e;
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = (tag, attrs) => { const e = document.createElementNS(ns, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; };
+    // Each player's combos sorted by equity, best first (postflop_study's curve: x = the share of the range so far).
+    const rows = (key) => {
+      const pts = r.players?.[key]?.curve || [];
+      const tot = pts.reduce((s, p) => s + p.weight, 0) || 1;
+      let cum = 0;
+      return pts.map((p) => { const a = cum / tot; cum += p.weight; return { ...p, a, b: cum / tot }; });
+    };
+    const R = { oop: rows('oop'), ip: rows('ip') };
+    const step = (list) => list.map((p) => `${px(p.a).toFixed(1)},${py(p.equity).toFixed(1)} ${px(p.b).toFixed(1)},${py(p.equity).toFixed(1)}`).join(' ');
+    const s = svg('svg', { viewBox: `0 0 ${W} ${H + 14}`, class: 'sm-eq', role: 'img', 'aria-label': `Equity of every combo, ${pos.oop} and ${pos.ip}` });
+    for (const y of [0, 0.5, 1]) {
+      s.append(svg('line', { x1: X0, x2: X1, y1: py(y), y2: py(y), stroke: '#E4E4E4', 'stroke-width': 1 }));
+      const t = svg('text', { x: X0 - 4, y: py(y) + 3, 'text-anchor': 'end', 'font-size': 9, fill: '#8A8A8A' }); t.textContent = String(y * 100); s.append(t);
+    }
+    s.append(svg('polyline', { points: step(R.oop), fill: 'none', stroke: OOP_C, 'stroke-width': 1.6 }));
+    s.append(svg('polyline', { points: step(R.ip), fill: 'none', stroke: IP_C, 'stroke-width': 1.6 }));
+    const hov = svg('g', {});
+    s.append(hov);
+    const at = (list, share) => list.find((p) => p.b >= share) || list[list.length - 1];
+    s.addEventListener('mousemove', (e) => {
+      const box = s.getBoundingClientRect();
+      const share = ((e.clientX - box.left) / box.width * W - X0) / (X1 - X0);
+      while (hov.firstChild) hov.firstChild.remove();
+      if (share < 0 || share > 1) return;
+      const x = px(share);
+      hov.append(svg('line', { x1: x, x2: x, y1: Y1, y2: Y0, stroke: '#00175A', 'stroke-width': 0.6, 'stroke-dasharray': '2 2' }));
+      const lines = [];
+      for (const [key, col] of [['oop', OOP_C], ['ip', IP_C]]) {
+        const p = at(R[key], share);
+        if (!p) continue;
+        hov.append(svg('circle', { cx: x, cy: py(p.equity), r: 3, fill: col }));
+        lines.push(`${pos[key]}  ${pretty(p.hand)}  ${(p.equity * 100).toFixed(1)}%`);
+      }
+      const left = share > 0.55;
+      lines.forEach((tx, i) => { const t = svg('text', { x: left ? x - 6 : x + 6, y: 16 + i * 12, 'text-anchor': left ? 'end' : 'start', 'font-size': 10, fill: '#00175A' }); t.textContent = tx; hov.append(t); });
+      const t = svg('text', { x, y: H + 10, 'text-anchor': 'middle', 'font-size': 9, fill: '#595959' }); t.textContent = `${Math.round(share * 100)}%`; hov.append(t);
+    });
+    s.addEventListener('mouseleave', () => { while (hov.firstChild) hov.firstChild.remove(); });
+    void c; void hover;
+    return s;
+  }
+  function valuesTable(n) {
+    const rows = [['oop', OOP_C], ['ip', IP_C]].map(([k, col]) => {
+      const v = n.values?.[k] || {};
+      const eqrOk = v.eqr != null && v.eq > 0;
+      return h('tr', null, h('td', null, h('i', { class: 'sm-dot', style: { background: col } }), pos[k]), h('td', null, ev2(v.ev)), h('td', null, pc1(v.eq)), h('td', null, eqrOk ? pc1(v.eqr) : '–'), h('td', null, v.combos != null ? (Math.round(v.combos * 10) / 10).toString() : '–'));
+    });
+    return h('table', { class: 'sm-tbl sm-eqtbl' }, h('thead', null, h('tr', null, h('th', null, h('span', { class: 'sm-tag sm-tag-s', title: unit === 'ICM' ? 'ICM solve' : 'Chip EV' }, unit)), h('th', null, 'EV'), h('th', null, 'EQ'), h('th', { title: 'EV ÷ (EQ × pot), GTO Wizard\'s way' }, 'EQR'), h('th', null, 'Combos'))), h('tbody', null, rows),
+      h('tfoot', null, h('tr', null, h('td', { colspan: 5 }, `Pot ${bb(n.pot)}`))));
+  }
+
+  // ---------- Insights ----------
+
+  let whyBase = null;
+  function insightsPanel(c) {
+    const n = c.node;
+    const targets = n.actions.filter((a) => a.kind === 'bet' || a.kind === 'raise' || a.kind === 'allin');
+    const bases = n.actions.filter((a) => a.kind === 'check' || a.kind === 'call' || a.kind === 'fold');
+    const head = h('div', { class: 'sm-ph' }, h('h3', null, 'Insights'));
+    if (!targets.length || !bases.length) return h('div', null, head, h('p', { class: 'sm-note' }, 'No bet or raise to explain here.'));
+    const base = bases.find((b) => b.token === whyBase) || bases.find((b) => b.kind !== 'fold') || bases[0];
+    head.append(h('label', { class: 'sm-vs' }, 'vs', (() => {
+      const s = h('select', null, bases.map((b) => h('option', { value: b.token, selected: b.token === base.token }, b.label.replace(/ \d.*$/, ''))));
+      s.addEventListener('change', () => { whyBase = s.value; c.screen.refresh(); });
+      return s;
+    })()));
+    const body = h('div', { class: 'sm-pbody' }, h('p', { class: 'sm-note' }, 'Splitting each bet…'));
+    const cls = c.sel;
+    Promise.all(targets.map((t) => {
+      const key = `${n.path}|${base.token}|${t.token}`;
+      if (!whyCache.has(key)) whyCache.set(key, run('postflop_why', { handle, line: n.path, base: base.token, target: t.token, aside: false }).catch((e) => { whyCache.delete(key); throw e; }));
+      return whyCache.get(key).then((r) => ({ t, r }), (e) => ({ t, err: e.message }));
+    })).then((res) => {
+      if (c.screen.sel !== cls || c.screen.node?.path !== n.path) return;
+      const of = (r) => {
+        const rows = (r.hands || []).filter((x) => classOf(x.hand) === cls && x.weight > 0);
+        const w = rows.reduce((s, x) => s + x.weight, 0);
+        if (!(w > 0)) return null;
+        const sum = (f) => rows.reduce((s, x) => s + x.weight * f(x), 0) / w;
+        const P = (k) => sum((x) => x.parts?.[k] || 0);
+        return { value: P('value'), bluff: P('bluff'), denial: P('denial'), draw: P('draw'), costs: P('pays') + P('bloat') + P('raised') + P('lost'), gain: sum((x) => x.gain || 0), kind: rows[0].kind, bet: rows[0].bet, rare: r.target?.share < 0.05 || r.base?.share < 0.05 };
+      };
+      const cols = res.map(({ t, r, err }) => ({ t, v: r ? of(r) : null, err }));
+      const first = cols.find((x) => x.v)?.v;
+      const ROWS = [['value', 'Value', '#1F3A93'], ['bluff', 'Bluff', '#E07B00'], ['denial', 'Denial', '#0E7C86'], ['draw', 'Draw', '#5B6573'], ['costs', 'Costs', '#B8B8B8'], ['gain', 'Gain', null]];
+      clear(body,
+        h('div', { class: 'sm-why-t' }, first ? `${cls} · ${String(first.kind || '').toLowerCase()} · ${first.bet || ''}` : `${cls} · not in range here`),
+        h('table', { class: 'sm-tbl sm-why' },
+          h('thead', null, h('tr', null, h('th', null, `vs ${base.label.replace(/ \d.*$/, '')}, bb`), cols.map((x) => h('th', { title: x.v?.rare ? 'Taken under 5% of the time: the split is rough' : '' }, `${x.t.short}${x.v?.rare ? '*' : ''}`)))),
+          h('tbody', null, ROWS.map(([k, label, col]) => h('tr', { class: k === 'gain' ? 'sm-why-gain' : '' },
+            h('td', null, col ? h('i', { class: 'sm-dot', style: { background: col } }) : null, label),
+            cols.map((x) => {
+              const v = x.v?.[k];
+              const cls2 = k === 'gain' && v != null ? (v > 0.05 ? 'sm-good' : v < -0.05 ? 'sm-bad' : '') : '';
+              return h('td', { class: cls2, title: x.err || '' }, v == null ? '–' : signed(v).replace('bb', ''));
+            }))))));
+    });
+    return h('div', null, head, body);
+  }
+
+  const screen = createSimScreen(adapter);
+  return screen;
+}
+
+function pretty(combo) { return combo && combo.length === 4 ? `${cardText(combo.slice(0, 2)).t}${cardText(combo.slice(2, 4)).t}` : combo || ''; }
+function verb(a) {
+  const l = String(a.label || a.key || '');
+  if (/^check/i.test(l)) return 'checks';
+  if (/^call/i.test(l)) return 'calls';
+  if (/^fold/i.test(l)) return 'folds';
+  if (/all/i.test(l)) return 'goes all-in';
+  const m = l.match(/\((\d+)%\)/);
+  return m ? `bets b${m[1]}` : 'bets';
+}
+/** -1 (worse) .. +1 (better): red through cream to green. */
+function diverge(t) {
+  const x = Math.max(-1, Math.min(1, t));
+  const mid = [243, 239, 230];
+  const end = x < 0 ? [200, 85, 61] : [47, 143, 107];
+  const k = Math.abs(x);
+  return `rgb(${mid.map((v, i) => Math.round(v + (end[i] - v) * k)).join(',')})`;
+}
+void isCard; void toast;

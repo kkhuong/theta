@@ -53,12 +53,54 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
 
 ## Screens
 
-- **Top bar**: the Theta Poker logo (one-line form, `docs/design/brand/`; the window and app are still named theta),
-  the pages, the server's memory while something runs, ? (keys), the ⋯ menu (Settings, Help, keyboard shortcuts,
-  Check for updates, About). Under it the restart note and the update line.
-- **Start**: three ways in (Preflop, Postflop, Range editor), Continue (recent files; × removes one), the tools,
-  the version, the theta folder and Help. In the desktop app the recent files are the app's own (saved, opened and
-  autosaved files, kept across runs, with a Sims folder button), and Open a file is the system's Open panel.
+- **Top bar** (the redesign, 2026-12-19): the Theta Poker logo (one-line form, `docs/design/brand/`; the window and
+  app are still named theta), the four sections **Sims** (the home, Preflop, Postflop), **Play**, **Review** (My hands,
+  Import) and **Tools** (Tools, Range editor, Models, Files), then the breadcrumb (`main.js` `setCrumbs`): Sims ›
+  Postflop › Ks7d2c on a solved spot, Sims › Preflop › the spot's name; a section of several pages shows its pages there
+  as tabs (Review: My hands · Import). Then the server's memory while something runs, Settings, ? (keys; not on
+  phones), the ⋯ menu (Settings, Help, keyboard shortcuts, Check for updates, About). Under it the restart note and
+  the update line. The page keys (P, F, R, G, M, O, K, D, I) still open each page. Phones: the sections scroll inside
+  the 44px bar; the breadcrumb is hidden, a section's tabs stay.
+- **Sims home** (`js/home.js`, the design's Home board; 2026-12-19): four ways to start (Tournament spot: the Quick
+  MTT form; Postflop spot; Cash game: the cash form; Open a file: the system's Open panel, ⌘O, in the desktop app,
+  the Files page in a browser), **Continue** (the last preflop and postflop spots, then the recent files: kind,
+  format, "Saved · 21:40"; × removes a file from the list; in the desktop app the app's own list, kept across runs,
+  with a Sims folder button) and **Tournaments** (each tournament solved in the Quick MTT form, by name: entries,
+  places paid, the stages saved by players left; a click opens its last form, Add starts a new one, × forgets it;
+  `js/simsstore.js`), then the version, the theta folder and Help. Phones: one column.
+- **Sims screen foundation** (2026-12-19; the design's Study board: the whole hand on one screen). Every Sims page
+  (postflop, preflop, ICM, reports) is built on two modules and does not change them; a page writes an adapter.
+  - `js/simsmodel.js` (no DOM, no imports; tested in node by `crates/theta-server/tests/sims_model.rs`): `bb(x)`
+    ("1.2bb", "0.125bb"), `pct(f)` ("43.5%", "<0.1%"), `signed(x)`, `orderActions(list)` (most aggressive first,
+    the app's action colours; each `{ kind: allin|bet|raise|call|check|fold, size }` gets `index`, `color`, `ink`),
+    `postflopLabel` / `postflopShort` (Check, Call 1.2bb, b20 (1.2bb), r33 (4bb), All-in 37.7bb), `postflopNode(raw,
+    { pos, stack, pot0 })` (a postflop_node answer as the screen's **node**, below), `stripCards(line, { cur })`,
+    `cellView(cell, actions, { view, height, layout, combos })`, `CLASS_NAMES`, `classOf`, `unblocked`, `cardText`.
+  - `js/simscreen.js`: `createSimScreen(adapter)` returns `{ el, open(path), play(i, token), goTo(i), back(),
+    onKey(e), refresh(), fit(), node, line, cur, sel, dispose() }`. It draws the layout (strip on top; the grid card
+    sized to the window so the 13x13 grid is square and never scrolls; a middle and a side column of panels;
+    container breakpoints: under 1100px the panels go under the grid, at 640px and under the phone layout: sticky
+    compact strip, panels as tabs, the action bar at the bottom), the decision strip (‹ Sims, the spot card with
+    Change, street cards, seat cards with every action and its frequency, the action taken marked, a dashed card
+    for what comes next; click a card to go there, an action of the current card to play it, another action of a
+    past card to take that line; hovering a past card previews its range), the grid (views EV, Equity, EQR,
+    Strategy; Normalized | Range height; Vertical | Horizontal; remembered), a card picker at a chance node, and
+    the panel shell. Keys: 1-9 play an action, Backspace / ← back, → forward, Home the first decision. Also exports
+    `seg(options, value, onPick)`, `cardChip(id)`, `handPanel(ctx, { evLabel })` (the Hand panel: mix, Action /
+    Frequency / EV, EV / EQ / EQR tiles, Each combo), `ev2`, `pc1`.
+  - **adapter**: `root()`, `prefixes(path)` (the paths from the root to it), `child(path, token)`, `stepOf(path)`
+    (its last token), `node(path)` → Promise of a node, `strip(line, cur)` → cards (usually `stripCards`),
+    `spot()` → `{ title, sub, sub2, tag, tagTip }`, `edit()` (Change: back to the setup), optional
+    `cardTools(node)` / `streetTools(card)` → `[{ label, title, run }]`, `onNode(node, step)`, and `panels`:
+    `[{ id, title, tab?, column: 'mid' | 'side', when?(node), draw(ctx) → Node }]` with `ctx = { node, sel, cell,
+    setSel, line, cur, screen, open, play, step }`.
+  - **node**: `{ type: decision | chance | terminal, path, actor, actorKey, other, street, board[], pot, potStart,
+    toCall, behind { key: bb }, stacks [[pos, bb]], spr, actions [{ label, short, kind, freq, ev, token, color,
+    index }], cells { AKs: { combos, share, strategy[], ev, equity, eqr, actionEv[] } }, hands [{ combo, cls,
+    weight, strategy[], ev, equity, eqr, actionEv[] }], values { key: { ev, eq, eqr, combos } } }`; a chance node
+    has `cards`. Strategy arrays are in the answer's own action order (`action.index`). A preflop adapter fills the
+    same shape (`street: 'preflop'`, no board).
+  - CSS: section "Sims screen" of `app.css`, classes `sm-*`.
 - **Desktop app** (`crates/theta-desktop`, 2026-12-18; designs "Desktop app: File menu" and "Desktop app: Save panel"):
   the native File menu (desktop.js receives its items; each page lists what applies with `fileActions`), theta's
   Format / Precision sheet before the system's Save panel, the Sims folder autosave, drops and Finder opens routed to
@@ -118,7 +160,20 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   change the abstraction, add postflop strategy data); Tree (add or replace an action, solve the selected branch);
   the hand's history. Items that do not apply are greyed with the reason as their title. Charts use a categorical
   scale of their own, never the action colours.
-- **Postflop**: builder (board picker, pot and stack in bb with SPR, OOP/IP ranges as mini grids that open the
+- **Postflop on the Sims screen** (`js/simspost.js` on the foundation, 2026-12-19): a finished solve, an opened file
+  or the last solve opens the Sims screen: the strip (‹ Sims, the spot card "BTN vs BB · 37.7bb" with cEV / ICM and
+  Change, the street cards with board and pot, a card per decision: position, stack behind, every action with its
+  frequency, bNN / rNN sizes), the grid of the player to act, and the panels Runout hotness (if the street closes
+  here: the call, a check behind or both checks; every turn card from postflop_turn_cards on the flop, every river
+  card's first decision on the turn; colour by either player's EV or the first player's bets; a click shows the card,
+  Go to the turn / river opens it; Full report: the Turn cards dialog), Equity (both players' equity curves from
+  postflop_study, hover shows both hands at that percentile; EV, EQ, EQR, combos and the pot), Hand and Insights
+  (postflop_why for the class against the check or call, or the fold: value, bluff, denial, draw, costs and the gain
+  of each bet or raise, `*` where the action is taken under 5 % and the split is rough). The current card's Lock and
+  the setup's full browser (locks, best response, quiz, exports) are one click away; Change goes to the setup, whose
+  "Sims screen" button comes back. The form names the players by position (Out of position / In position: BB, SB,
+  BTN ...; from a preflop line, its seats).
+- **Postflop setup**: builder (board picker, pot and stack in bb with SPR, OOP/IP ranges as mini grids that open the
   range editor, paste, or take a range from the preflop node; bet-size presets with their memory: SRP, SRP with a flop raise, SRP two sizes, 3-bet
   pot, simple; the Raise % pot fields take raise sizes by level with `|` ("33,55 | a": first raise 33 or 55 %, later
   raises all-in; USAGE "Raise sizes by raise level"); rake and Washington presets; Chip EV or ICM; accuracy with the **Fast / Default** study-mode switch).
@@ -198,7 +253,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   means. A push/fold preflop solve saves its setup (`.json`) instead. Open is a path field with the formats it takes
   (`.theta`, `.hrcz`, `.hrcv`, `.cfr`) and the recent files (kind, name, format); a file of the other page is handed
   over to it (`app.pendingOpen`) and opens there. Recent files (`app.recent`, this browser, 12) also appear on the
-  start page under Continue. The chosen format and precision are remembered. Both dialogs browse the theta folder
+  Sims home under Continue. The chosen format and precision are remembered. Both dialogs browse the theta folder
   (folders with size and date, Up, New folder, Upload from this computer, all files or only openable ones); Save asks
   before replacing a file and can also download a copy.
 - **Files** page (`D`, `app/js/library.js`): every file of the theta folder (four levels), newest first, search,

@@ -88,7 +88,7 @@ export default async function (t) {
 
   // Start page: tools, version, folder
   await go('#/');
-  check('start page tools', $$('.sh-tools .start').length >= 5);
+  check('start page: the ways to start', $$('.sh-start').length === 4);
   check('start page version and folder', await until(() => /theta folder/.test(text('.sh-home-about')) && /release/.test(text('.sh-home-about')), 5000), text('.sh-home-about'));
   check('no classic card', !/Classic interface/.test(text('main')));
 }
