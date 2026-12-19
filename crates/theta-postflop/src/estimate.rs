@@ -61,7 +61,7 @@ pub const LINUX_BYTES_PER_THREAD: u64 = 5 << 20;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Platform {
     /// macOS (arm64, x86_64), Windows, FreeBSD and the rest: the model as calibrated (results/arena_storage_2026-12-18
-    /// on an M3 Pro; GitHub's macos-15, macos-15-intel and windows-2025 runners peak 0-13 MB under it).
+    /// on an M3 Pro; GitHub's macos-15, macos-15-intel and windows-2025 runners peak 1-14 MB under it).
     Model,
     /// Linux: the model + [`LINUX_BYTES_BASE`] + [`LINUX_BYTES_PER_THREAD`] per thread on trees that deal cards.
     Linux,
