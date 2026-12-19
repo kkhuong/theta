@@ -238,6 +238,18 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   file's flops include the solved one, else on its own page, Sims › Postflop › Report). The setup's Flop report…
   opens the same page. Phones: the line above the report, one column, 44px controls. CSS: section "Sims reports" of
   `app.css`, classes `sr-*`.
+- **Phones and tablets** (every Sims page; 2026-12-19; the design's PhoneHome, PhoneTournament, PhoneHandStudy,
+  TabletSims, TabletTournament and LaptopSims boards, note "devices"; section "Phones and tablets" at the end of
+  `app.css`). Phones (640px and under): a Sims screen (postflop, preflop / ICM, a report under the strip) drops the
+  site header (`.app:has(...)`; the strip's ‹ Sims goes home), the strip is the sticky bar of compact cards, the
+  panels are tabs under the full-width square grid, the actions sit in the bottom bar; every control a finger uses
+  is at least 44px (segmented controls, the report's tabs, slots, selects, sorts and closers, the tournament setup's
+  inputs, checkboxes' rows, stage chips, the home's links); the strip's own rows stay compact (28px tools, 26px
+  actions: the bottom bar repeats them at 52px). Touch screens of any size (`pointer: coarse`, tablets) get the
+  same 44px controls. No page scrolls sideways at 390x844 or 834x1194 (only the strip scrolls, inside itself).
+  Tablets and small laptops: the panels under the grid, the report's line above the report. Checked with
+  `results/sims_redesign_2026-12-19/phone_audit.js` (headless Chrome: page width overflow, every visible control
+  under 44px, sideways scrollers).
 - **Postflop setup**: builder (board picker, pot and stack in bb with SPR, OOP/IP ranges as mini grids that open the
   range editor, paste, or take a range from the preflop node; bet-size presets with their memory: SRP, SRP with a flop raise, SRP two sizes, 3-bet
   pot, simple; the Raise % pot fields take raise sizes by level with `|` ("33,55 | a": first raise 33 or 55 %, later

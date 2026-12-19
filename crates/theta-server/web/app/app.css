@@ -1888,3 +1888,49 @@ dd.im-v-mistake { color: var(--danger); }
   .sr-chip { height: 30px; }
   .sr-grid { grid-template-columns: 76px minmax(0, 1fr) 62px; }
 }
+
+/* ---------- Phones and tablets (the phone / tablet pass over every Sims page, 2026-12-19; canvas boards PhoneHome,
+ * PhoneTournament, PhoneHandStudy, TabletSims, TabletTournament, LaptopSims, note "devices"). Phones: a Sims screen
+ * drops the site header (its strip's ‹ Sims goes home), every control a finger uses is 44px tall; touch screens of
+ * any size (tablets) get the same 44px controls. The compact strip keeps its rows (its actions are the bottom bar's). */
+@media (max-width: 640px) {
+  .app:has(.sm-host:not([hidden]) > .sm-page) { grid-template-rows: minmax(0, 1fr); }
+  .app:has(.sm-host:not([hidden]) > .sm-page) > .bar { display: none; }
+  .bar .sh-more { min-width: 44px; min-height: 44px; }
+  .sh-link, .sh-home-about a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; }
+  .ts-page .seg button { min-width: 44px; }
+  /* the Sims screen */
+  .sm-seg button { height: 44px; min-width: 44px; }
+  .sm-spot .sp-model button { height: 30px; padding: 0 6px; }
+  .sm-spot-f { flex-wrap: wrap; row-gap: 4px; }
+  .sh-link { min-width: 44px; justify-content: center; }
+  .sm-tools { gap: 4px; }
+  .sm-tool { min-height: 28px; padding: 0 6px; }
+  .sm-cur .sm-act { min-height: 26px; }
+  .sm-panel .sm-linkbtn, .sm-panel select, .sm-vs select { min-height: 44px; }
+  /* the reports */
+  .sr-close, .sr-seg button { min-width: 44px; }
+  .sr-sort, .sr-chip { min-height: 44px; }
+  .sr-sort { display: flex; align-items: center; }
+  .sr-grid { grid-template-columns: 76px minmax(0, 1fr) 62px; }
+  .sr-page .sm-linkbtn { min-height: 44px; }
+  .sr-step { min-height: 44px; }
+  /* the tournament setup */
+  .ts-page .seg button, .ts-page .btn, .ts-chip { min-height: 44px; }
+  .ts-page input[type=number], .ts-page input[type=text], .ts-page select { min-height: 44px; }
+  .ts-page input[type=checkbox] { width: 22px; height: 22px; }
+  .ts-page label:has(> input[type=checkbox]) { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
+}
+@media (pointer: coarse) and (min-width: 641px) {
+  .sm-seg button, .sr-seg button, .sr-tabs button, .sr-slot, .sr-sel select, .sr-run, .sr-act, .ts-chip, .ts-page .seg button, .ts-page .btn { min-height: 44px; }
+  .sm-tool, .sm-linkbtn { min-height: 32px; }
+  .sm-tabs button { min-height: 44px; }
+  .sr-close { width: 44px; height: 44px; }
+  .sm-seg button, .sr-seg button, .ts-page .seg button, .sm-spot .sp-model button { min-width: 44px; }
+  .sm-panel select, .sm-vs select { min-height: 44px; }
+  .bar .btn, .bar-settings, .bar-crumb a { min-height: 44px; min-width: 44px; display: inline-flex; align-items: center; justify-content: center; }
+  .sh-link, .sh-home-about a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; }
+  .ts-page input[type=number], .ts-page input[type=text], .ts-page select { min-height: 44px; }
+  .ts-page input[type=checkbox] { width: 22px; height: 22px; }
+  .ts-page label:has(> input[type=checkbox]) { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; }
+}

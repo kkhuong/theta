@@ -205,3 +205,39 @@ Differences from the canvas, and why:
   linked only K72). IP's bet in the tree goes to the next street's report on the solved flop / the line's turn card,
   or to a report the file keeps; other bets are dimmed.
 - No "In short" or Insights tables on the page (no explaining prose); they stay in the dialog behind Settings….
+
+## Stage 5: the phone / tablet pass (every Sims page)
+
+At 390x844 (phone, mobile emulation) and 834x1194 (tablet, touch emulation: `pointer: coarse`) over the Sims home,
+the tournament setup, preflop / ICM, postflop and the reports, against the canvas's PhoneHome, PhoneTournament,
+PhoneHandStudy, TabletSims and TabletTournament boards (`design_phone*`, `design_tablet*`; LaptopSims is the 1280x720
+check of the earlier stages). One CSS section ("Phones and tablets", end of `app.css`); no page's script changed.
+
+Audit (`phone_audit.js` in every page state, before -> after): no page scrolls sideways at either size, before or
+after (only the strip scrolls, inside itself). Controls under 44px on phones: home 5 -> 2 (the logo; Play is 42px
+wide in the 44px nav), tournament setup 36 -> 4 (the logo, Play, two checkboxes, each now in a 44px row), preflop 16
+-> 9, postflop 15 -> 8, flop report 17 -> 8; what is left on the Sims screens is the strip: its rows (tools 28px,
+the current card's actions 26px: the bottom bar repeats them at 52px) and the spot card's cEV | ICM | Both (30px).
+Tablet with touch: home 1 (the logo), tournament setup 4 (logo, the players-left slider, two checkboxes in 44px rows),
+preflop 8, postflop and report 11: the strip's rows and the 32px text links (Change, Full report, Settings…). Phones: a Sims screen drops the site header as on PhoneHandStudy (‹ Sims
+on the strip goes home); the grid stays square and full width; panels are tabs under it; the actions are the bottom
+bar.
+
+| | phone 390x844 | tablet 834x1194 | canvas |
+|---|---|---|---|
+| Sims home | app_phone_home_390x844 | app_tablet_home_834x1194 | design_phone_home_390x844 |
+| Tournament setup | app_phone_tournament_390x844 | app_tablet_tournament_834x1194 | design_phone_tournament_390x844, design_tablet_tournament_834x1194 |
+| Preflop, ICM | app_phone_preflop_390x844 | app_tablet_preflop_834x1194 | design_phone_sims_390x844 |
+| Postflop | app_phone_postflop_390x844 | app_tablet_postflop_834x1194 | design_tablet_sims_834x1194 |
+| Flop report under the strip | app_phone_report_390x844 | app_tablet_report_834x1194 | |
+
+Spots: the smoke pages' (preflop: "Smoke FT", 6 left of 300, 500/1000(1000) **BB ante 1000 from the stack, blind
+first**, ICM; postflop: Kh7d2c, pot 6bb, 20bb behind, small ranges, 40 iterations).
+
+Differences from the canvas, and why:
+- The tournament setup keeps the site header on phones (the board has its own "‹ Tournament setup · Change" row,
+  which the page does not have yet; dropping the header would leave no way back).
+- The strip's rows stay compact (the board's size) rather than 44px: a 44px row per action would make the sticky
+  strip half the screen; every action is in the 52px bottom bar.
+- Tablets get 44px controls only on touch screens (`pointer: coarse`); a small window on a desktop keeps the compact
+  desktop controls (the TabletSims board's size).
