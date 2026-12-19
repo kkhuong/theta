@@ -14,3 +14,7 @@ THETA_TUNE = "off"
 # now: on a loaded 18 GB Mac 60-380 MB on 2026-12-18, so Monte Carlo trees of 400 MB were refused and six tests failed
 # in the merge gate; CI runners have other amounts). Tests of the limit itself pass `memory_mb` or set the variable.
 THETA_MEMORY_MB = "4096"
+# Estimates in tests and goldens are the model's on every OS, without the platform's calibrated overhead (Linux:
+# crates/theta-postflop/src/estimate.rs `os_overhead`, results/mem_xplat_2026-12-19), so recorded figures match on
+# macOS, Linux and Windows CI alike.
+THETA_MEMORY_OVERHEAD = "none"

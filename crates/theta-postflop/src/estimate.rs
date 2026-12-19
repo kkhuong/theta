@@ -8,7 +8,7 @@
 //! + the showdown tables (one per river board the tree reaches: strengths, sweep order and sweep items of both
 //! ranges) + `SCRATCH_PER_THREAD_HAND` x threads x hands of the larger range (the walk's rows; an eighth of it on a
 //! river, which deals no cards) + the process (`BYTES_BASE`, `BYTES_CHANCE_BASE` more for a tree that deals cards,
-//! `BYTES_PER_NODE` per node). The last three are measured: `theta` (postflop_solve) on GTO Wizard's 40bb BTN vs BB
+//! `BYTES_PER_NODE` per node, and on Linux [`os_overhead`]: results/mem_xplat_2026-12-19). The last three are measured: `theta` (postflop_solve) on GTO Wizard's 40bb BTN vs BB
 //! river, turn and flops in every storage, 1 to 11 threads (results/arena_storage_2026-12-18): within 2 % of the
 //! peak RSS on every turn and flop (compact flop of 2.07 M nodes: 1.700 GB estimated, 1.706 GB measured), a river
 //! 15 MB against 12-14. The model before (150 bytes per node for "scratch, showdown tables, hand tables", fitted on
@@ -45,6 +45,51 @@ pub const SCRATCH_PER_THREAD_HAND: u64 = 2_048;
 /// Bytes per tree node not in the other parts (measured: 0-4 on flops of 0.5 and 2.1 M nodes).
 pub const BYTES_PER_NODE: u64 = 2;
 
+/// Linux's peak RSS above the model (results/mem_xplat_2026-12-19, GitHub's ubuntu-24.04 x86_64 and arm64 runners,
+/// glibc 2.39; the model is calibrated on macOS, where Windows and Intel macOS also come in under it): the process
+/// starts about 16 MB larger (`RssFile` 15-17.5 MB, the program's code and read-only data the kernel maps around
+/// each fault, against 6-8 MB of the whole process on macOS) and, on a tree that deals cards, the anonymous memory
+/// grows by about 5 MB more per solving thread than on macOS (glibc's malloc keeps freed scratch blocks: one-thread
+/// runs 5-7 MB above the model, four threads 17-24 MB; `MALLOC_ARENA_MAX=1` changed it by under 4 MB, so it is not the
+/// per-thread arenas). Measured peak - model on Linux: river 17-21 MB at 1 and 4 threads, turn 10-15 MB at one
+/// thread and 24-33 MB at four, flop_small 22-24 and 34-39, flop_light 24-31 (four).
+pub const LINUX_BYTES_BASE: u64 = 21 << 20;
+/// Per solving thread on a tree that deals cards, Linux only ([`LINUX_BYTES_BASE`]).
+pub const LINUX_BYTES_PER_THREAD: u64 = 5 << 20;
+
+/// The operating system a memory estimate is for ([`os_overhead`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Platform {
+    /// macOS (arm64, x86_64), Windows, FreeBSD and the rest: the model as calibrated (results/arena_storage_2026-12-18
+    /// on an M3 Pro; GitHub's macos-15, macos-15-intel and windows-2025 runners peak 1-14 MB under it).
+    Model,
+    /// Linux: the model + [`LINUX_BYTES_BASE`] + [`LINUX_BYTES_PER_THREAD`] per thread on trees that deal cards.
+    Linux,
+}
+
+impl Platform {
+    /// This build's OS, unless `THETA_MEMORY_OVERHEAD=none` (the tests and goldens set it, so recorded estimates are
+    /// the same on every OS; `.cargo/config.toml`).
+    pub fn current() -> Platform {
+        if std::env::var("THETA_MEMORY_OVERHEAD").is_ok_and(|v| v == "none") {
+            return Platform::Model;
+        }
+        if cfg!(target_os = "linux") {
+            Platform::Linux
+        } else {
+            Platform::Model
+        }
+    }
+}
+
+/// Bytes the platform's process and allocator add to the model's peak (part of [`Memory::base`]).
+pub fn os_overhead(platform: Platform, threads: usize, deals: bool) -> u64 {
+    match platform {
+        Platform::Model => 0,
+        Platform::Linux => LINUX_BYTES_BASE + if deals { threads.max(1) as u64 * LINUX_BYTES_PER_THREAD } else { 0 },
+    }
+}
+
 /// Where a solve's strategy storage keeps its numbers ([`memory`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Storage {
@@ -71,7 +116,8 @@ pub struct Memory {
     pub tables: u64,
     /// The solving threads' scratch.
     pub scratch: u64,
-    /// The process before the tree, and the per-node remainder (`BYTES_PER_NODE`).
+    /// The process before the tree, the per-node remainder (`BYTES_PER_NODE`) and the platform's overhead
+    /// ([`os_overhead`]: Linux only).
     pub base: u64,
 }
 
@@ -82,8 +128,14 @@ impl Memory {
 }
 
 /// The peak resident memory of solving a tree with counts `c` (board of `board_len` cards, `hands` per player) on
-/// `threads` threads in `storage` (module comment: how each part is counted and how it was checked).
+/// `threads` threads in `storage` (module comment: how each part is counted and how it was checked), on this OS
+/// ([`Platform::current`]).
 pub fn memory(c: &TreeCount, hands: [usize; 2], board_len: usize, threads: usize, storage: Storage) -> Memory {
+    memory_on(Platform::current(), c, hands, board_len, threads, storage)
+}
+
+/// [`memory`] for a given platform.
+pub fn memory_on(platform: Platform, c: &TreeCount, hands: [usize; 2], board_len: usize, threads: usize, storage: Storage) -> Memory {
     let packed = std::mem::size_of::<crate::tree::Packed>() as u64;
     let decisions: u64 = c.action.iter().sum();
     let river = c.street_entries[2];
@@ -107,7 +159,7 @@ pub fn memory(c: &TreeCount, hands: [usize; 2], board_len: usize, threads: usize
         },
         tables: if c.showdown > 0 { river_boards(board_len) * showdown_bytes(hands) } else { 0 },
         scratch: threads.max(1) as u64 * per_thread * maxh,
-        base: BYTES_BASE + if deals { BYTES_CHANCE_BASE } else { 0 } + BYTES_PER_NODE * c.nodes(),
+        base: BYTES_BASE + if deals { BYTES_CHANCE_BASE } else { 0 } + BYTES_PER_NODE * c.nodes() + os_overhead(platform, threads, deals),
     }
 }
 
@@ -324,6 +376,29 @@ mod tests {
 
     /// The compact storage's river rows leave out the hands each river board blocks: the count's `river_kept` and
     /// `river_words` are the built rows', on flop, turn and river roots.
+    /// The Linux overhead (results/mem_xplat_2026-12-19): only in `base`, a fixed part plus a part per thread on a
+    /// tree that deals cards, and nothing elsewhere; with it every Linux run of that study is under its estimate.
+    #[test]
+    fn linux_overhead_is_calibrated() {
+        assert_eq!(os_overhead(Platform::Model, 11, true), 0);
+        assert_eq!(os_overhead(Platform::Linux, 4, false), 21 << 20);
+        assert_eq!(os_overhead(Platform::Linux, 4, true), (21 + 20) << 20);
+        assert_eq!(os_overhead(Platform::Linux, 0, true), (21 + 5) << 20);
+        let c = TreeCount { action: [10, 10, 10], chance: 2, showdown: 5, entries: 1_000, street_entries: [200, 300, 500], ..Default::default() };
+        let (m, l) = (memory_on(Platform::Model, &c, [1000, 1000], 4, 4, Storage::F32), memory_on(Platform::Linux, &c, [1000, 1000], 4, 4, Storage::F32));
+        assert_eq!(l.total() - m.total(), (21 + 20) << 20);
+        assert_eq!(Memory { base: m.base, ..l }, m, "only the base moves");
+        // The study's worst runs (peak - model, MB): river 20.5 (one thread), turn 33.0 and flop_small 38.9 (four
+        // threads), flop_small 23.9 (one thread). The overhead covers each.
+        for (deals, threads, worst) in [(false, 1, 20.5), (false, 4, 20.0), (true, 4, 38.9), (true, 1, 23.9)] {
+            assert!(os_overhead(Platform::Linux, threads, deals) as f64 / (1 << 20) as f64 >= worst / 1.048576);
+        }
+        // Tests and goldens pin the model (.cargo/config.toml), so recorded estimates match on every OS.
+        if std::env::var("THETA_MEMORY_OVERHEAD").is_ok_and(|v| v == "none") {
+            assert_eq!(Platform::current(), Platform::Model);
+        }
+    }
+
     #[test]
     fn compact_river_count_matches_the_built_tree() {
         for board in ["Kh 7d 2c", "Kh 7d 2c 5s", "Kh 7d 2c 5s 9h"] {
