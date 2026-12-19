@@ -54,6 +54,8 @@ Options:
           Stop after this many seconds even if --accuracy is not reached (--mode fast: 60)
       --threads <THREADS>
           0: THETA_THREADS, else every core [default: 0]
+      --device <DEVICE>
+          Where theta's kernel iterates: auto (measured by theta tune), cpu, gpu, or both (the CPU and the GPU on one solve). One that cannot run falls back with the reason (run.device_note) [possible values: auto, cpu, gpu, both]
       --memory-mb <MEMORY_MB>
           Refuse a tree above this many MB (default: THETA_MEMORY_MB, else the memory available)
       --save <SAVE>

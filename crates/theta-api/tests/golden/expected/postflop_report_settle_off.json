@@ -402,7 +402,8 @@
             "exploitability_pct": 0.0987969507,
             "iterations": 10,
             "seconds": "<masked>",
-            "villain_model": null
+            "villain_model": null,
+            "device": "cpu"
           },
           {
             "flop": "As8s3d",
@@ -586,7 +587,8 @@
             "exploitability_pct": 0.0443648086,
             "iterations": 10,
             "seconds": "<masked>",
-            "villain_model": null
+            "villain_model": null,
+            "device": "cpu"
           }
         ],
         "spot": {
@@ -756,6 +758,20 @@
           "min_flops_per_kind": 3
         },
         "flops_asked": 2,
+        "run_device": {
+          "requested": "auto",
+          "source": "default",
+          "used": "cpu worker (each flop's device auto)",
+          "why": "a GPU worker only where theta tune measured it faster (batch.device)",
+          "workers": {
+            "cpu": "<masked>"
+          },
+          "flops_by_device": {
+            "cpu": "<masked>",
+            "gpu": "<masked>",
+            "both": 0
+          }
+        },
         "seconds": "<masked>",
         "cancelled": false,
         "cached": false

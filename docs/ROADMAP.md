@@ -193,6 +193,15 @@ Not scheduled yet:
           fallback can go): compact 8-bit rows, shared rivers and trimmed rows natively, locks, 16-bit storage, exact
           bunching (kept on whichever kernel is faster), small ranges; then a measurement on a discrete GPU
           (slot b's CUDA / HIP port, branch theta-gpu-xplat).
+       5. **Device both: the CPU and the GPU together** (Kevin 2026-12-19: "use both the GPU and CPU; auto picks CPU
+          only, GPU only or both by what is most efficient"; theta must never be slower). Slot c (theta-device-both):
+          `device` cpu | gpu | both | auto on postflop_solve, postflop_report (and so report_queue, the Sims screen and
+          the report cache), the CLI's `postflop solve --device`; refusals fall back with the reason; tuning file
+          format 2 (cpu / gpu / `{"both": share}` per class, the devices measured listed; format 1 is measured again);
+          `batch.device`: a GPU worker taking whole flops beside the CPU worker, measured by theta tune on a 4-flop
+          report ([results/device_both_2026-12-19](results/device_both_2026-12-19/README.md)). Waiting on slot a's
+          split engine (`Engine::both_start`, theta-postflop `gpu_split`): one solve's river subtrees divided between
+          the CPU and the GPU each iteration; then postflop_solve's both runs and theta tune measures it per class.
        2. ~~**Warm start from a coarse solve.**~~ Done 2026-12-18: **goal not met, total time not lower; not a solve
           option** ([results/warm_start_2026-12-18](results/warm_start_2026-12-18/README.md)). A coarse tree (one size
           per menu, all-ins kept) solved to 2 % of the pot, its regrets mapped onto the full tree (nearest size on a log

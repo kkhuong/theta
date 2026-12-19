@@ -601,6 +601,17 @@ at the node, before and after):
   list (`["Kh7d2c", ...]` or `[["Kh7d2c", 3], ...]`); `limit` the first N. Each flop is solved in turn (one tree in
   memory) and gives OOP's first action and IP's reply to a check (the c-bet when IP raised preflop), both equities;
   `overall` and `groups` average them by weight, by high card, pairing, suits and connected / disconnected.
+  `device` (`auto`, `cpu`, `gpu`, `both`): `both` runs a GPU worker beside the CPU worker, each solving whole flops
+  (the CPU worker from the front of the list, the GPU worker from the back, and only while the CPU worker alone would
+  take longer on what is left than the GPU on one flop); the CPU worker gets the cores less the GPU worker's
+  (`THETA_BATCH_GPU_THREADS`, default 2: its host thread and its exploitability checks), and each worker's memory limit
+  leaves room for the other's tree. Only where it can: a GPU, no `villain_model`, two flops or more, four threads or
+  more, f32 trees, both trees inside 90 % of the memory limit; else the CPU worker alone with the reason. A flop the
+  GPU refuses goes back to the CPU worker. auto (or `THETA_BATCH_DEVICE`): both only where `theta tune` measured it
+  faster (`batch.device`), else the CPU worker alone with each flop's device auto. `run_device` says what ran
+  (`requested`, `source`, `used`, `why`, `workers` with threads and memory, `flops_by_device`); every row has `device`.
+  The rows are in flop order whatever finished first; a flop's answer is that of a postflop_solve on its device (the
+  CPU's the same bits at any thread count). The app's report and Sims screens (report_queue) use auto.
   `estimate_only` times the first flop and multiplies; as a job the progress has `status` ("flop 3/13 Kc9d5h"),
   `fraction`, `remaining_s` and `partial` (the rows so far); a cancelled job returns the flops done. Reports are cached
   in the server's memory by spot and flops (`cached: true`; `refresh` solves again).
@@ -883,6 +894,14 @@ by the built-in rule. It supports chip EV with rake, ICM / bounty payoffs, DCFR 
 16-bit storages, bunching and locks solve on the CPU with the reason in `run.device_note`. `THETA_GPU_ADAPTER=nvidia`
 (any part of the adapter's name) picks one of several GPUs. Correct against the CPU on CI's software adapters; its speed
 on real GPUs is not measured yet (docs/PLATFORMS.md, "Portable GPU kernel").
+
+**Both** (`"device": "both"`, 2026-12-19): the CPU and the GPU on one solve, the river subtrees of a turn or flop tree
+divided between them each iteration (`gpu_share`: the GPU's share, 0-1; absent, the engine measures it in the solve;
+`run.gpu_share` is the share used). It needs the CPU+GPU split engine (docs/ROADMAP.md; not in this theta yet) and a
+tree the GPU takes without exact bunching. Where it cannot run, the solve goes where auto would put it (CPU or GPU) and
+`run.device_note` starts `device both refused:` with the reason. auto picks both only for a class `theta tune` measured
+it fastest on (never by a built-in rule), so theta is never slower for it. `run.device` is `cpu`, `gpu` or `both`:
+where the solve ran.
 
 The last-iterate modes run on the GPU too (2026-12-18, `results/gpu_compact_2026-12-18/README.md`): `low_memory` and
 `storage: "compact"` with `cfr_variant` `dcfr+` (their default) and no `prune`. The GPU shares the game's regret arenas
@@ -1554,7 +1573,8 @@ file, accessor), `crates/theta-api/src/tune.rs` (calibration).
 | `icm.lanes` | `THETA_ICM_LANES` | 8 | ICM states side by side (4, 8, 16) |
 | `deicm.lanes` | `THETA_DEICM_LANES` | 4 | DE-ICM tables and field nodes side by side (2, 4, 8) |
 | `postflop.split` | `THETA_POSTFLOP_SPLIT` | 5 | the kernel splits action nodes across threads while the board has fewer cards (4 flop only, 5 flop+turn, 6 all) |
-| `postflop.device` | `THETA_DEVICE` (`cpu`/`gpu`) | GPU only with exact bunching | `device: auto`: CPU or GPU per tree class `street/size/feature` (size: small < 64 MB, medium < 1 GB, large; feature: `chipev`, `payoffs` (ICM, bounties), `exact` bunching, with `-lowmem` or `-compact` for `low_memory` and `storage: "compact"`, e.g. `turn/small/exact-compact`); an unmeasured class takes the same street and feature at the nearest measured size, else the built-in rule |
+| `batch.device` | `THETA_BATCH_DEVICE` (`cpu`/`both`) | CPU workers only | `postflop_report` `device: auto`: `{"flop": "both"}` runs a GPU worker beside the CPU worker (measured on a 4-flop report, `theta tune` and `--thorough`; not by `--quick`) |
+| `postflop.device` | `THETA_DEVICE` (`cpu`/`gpu`/`both`) | GPU only with exact bunching | `device: auto`: CPU, GPU or both (`{"both": share}`, only where measured) per tree class `street/size/feature` (size: small < 64 MB, medium < 1 GB, large; feature: `chipev`, `payoffs` (ICM, bounties), `exact` bunching, with `-lowmem` or `-compact` for `low_memory` and `storage: "compact"`, e.g. `turn/small/exact-compact`); an unmeasured class takes the same street and feature at the nearest measured size, else the built-in rule |
 
 Why each is answer-neutral: thread counts, chunks and splits only change who computes which independent piece (each
 written to its own slot, combined in a fixed order: the same bits; multi-thread Monte Carlo was never repeatable,
@@ -1565,6 +1585,10 @@ bunching method, 16-bit storage and save precision, the card abstraction, `THETA
 (a memory setting), `memory_mb`, the solve cache, the `THETA_FGS/ICM/ENDS=classic` comparison switches (batched
 measured faster everywhere), the allocator (mimalloc, compiled in, no run-time setting). `theta tune --show` lists
 them with the reason.
+
+**File format 2** (2026-12-19): the device table may hold both with its share and lists the devices each class
+measured (`measured`), and `batch.device` is new. A format-1 file (CPU and GPU only) is not read: the first solve
+measures again, so auto never picks a mode the file did not measure.
 
 **How it measures.** Small representative workloads through the real operations: Monte Carlo push/fold (6 players,
 10 bb, SB 0.5 / BB 1, ante 0.125 bb from every stack, "regular", chip EV), enumerated ICM and FGS (a 6- or 9-player
