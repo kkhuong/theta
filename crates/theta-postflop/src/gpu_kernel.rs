@@ -56,8 +56,26 @@ impl Kernel {
 }
 
 enum Inner {
+    #[cfg(all(feature = "gpu", target_os = "macos"))]
     Subtree(Box<SubtreeSolver>),
+    #[cfg(all(feature = "gpu", target_os = "macos"))]
     BreadthFirst(Box<GpuSolver>),
+    #[cfg(all(feature = "gpu-wgpu", not(all(feature = "gpu", target_os = "macos"))))]
+    Wgpu(Box<WgpuSolver>),
+}
+
+/// One call on whichever kernel runs: `each!(inner, s => expr)`.
+macro_rules! each {
+    ($inner:expr, $s:ident => $e:expr) => {
+        match $inner {
+            #[cfg(all(feature = "gpu", target_os = "macos"))]
+            Inner::Subtree($s) => $e,
+            #[cfg(all(feature = "gpu", target_os = "macos"))]
+            Inner::BreadthFirst($s) => $e,
+            #[cfg(all(feature = "gpu-wgpu", not(all(feature = "gpu", target_os = "macos"))))]
+            Inner::Wgpu($s) => $e,
+        }
+    };
 }
 
 /// A solve on the GPU with the kernel `start` chose.
@@ -101,13 +119,13 @@ impl GpuRun {
     pub fn start(game: &mut Game) -> Result<GpuRun, String> {
         let why = match subtree_refusal(game) {
             None => match SubtreeSolver::new(game) {
-                Ok(s) => return Ok(GpuRun { inner: Inner::Subtree(s), note: None }),
+                Ok(s) => return Ok(GpuRun { inner: Inner::Subtree(Box::new(s)), note: None }),
                 Err(e) => e,
             },
             Some(why) => why,
         };
         match GpuSolver::new(game) {
-            Ok(s) => Ok(GpuRun { inner: Inner::BreadthFirst(s), note: Some(format!("breadth-first GPU kernel: {why}")) }),
+            Ok(s) => Ok(GpuRun { inner: Inner::BreadthFirst(Box::new(s)), note: Some(format!("breadth-first GPU kernel: {why}")) }),
             Err(e) => Err(if e == why { e } else { format!("{e} (subtree kernel: {why})") }),
         }
     }
@@ -117,7 +135,7 @@ impl GpuRun {
     pub fn start(game: &mut Game) -> Result<GpuRun, String> {
         let s = WgpuSolver::new(game)?;
         let note = format!("wgpu kernel on {} ({:?})", s.adapter().name, s.adapter().backend);
-        Ok(GpuRun { inner: Inner::Wgpu(s), note: Some(note) })
+        Ok(GpuRun { inner: Inner::Wgpu(Box::new(s)), note: Some(note) })
     }
 
     /// The kernel that runs.

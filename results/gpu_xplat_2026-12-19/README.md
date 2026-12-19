@@ -25,8 +25,8 @@ real-GPU measurement shows wgpu far behind CUDA on NVIDIA, a CUDA dialect kernel
 Dependency policy: theta has no crate allow-list (ARCHITECTURE.md is about layers); the rule followed is the Metal
 one: a big or platform-specific dependency only behind an optional feature, off by default. wgpu is built with
 `default-features = false` and only `std, wgsl, vulkan, dx12, metal` (no GL, no web); naga only with `wgsl-in`
-(the shader validation test). The default build's Cargo.lock entries are unchanged in effect: nothing is compiled
-without `--features gpu-wgpu`.
+(the shader validation test). Cargo.lock lists the new crates, but nothing of them is compiled or linked without
+`--features gpu-wgpu`.
 
 ## What was built
 
@@ -83,7 +83,31 @@ The safe variant is the CPU kernel (fast.rs); the tests are the Metal kernel's, 
 
 `THETA_GPU_TEST=1` makes a missing adapter fail the tests instead of skipping them (CI sets it).
 
-RESULTS_TABLE
+### Results
+
+Linux, Mesa lavapipe 25.2.8 (LLVM 20, Vulkan on the CPU; CI run 50547418551, ubuntu-24.04), and this Mac's GPU through
+wgpu's Metal backend (M3 Pro), against the CPU kernel after the same iterations:
+
+| spot | lavapipe | M3 Pro (wgpu Metal, fast math) |
+|---|---|---|
+| Ks7d2c5h9s river, 1 / 4 / 48 units (13 units at most) | exploitability 0.223199 vs CPU 0.223199, largest strategy gap 2.2e-5, mean 5.9e-7; the same bits for every cut | 0.223200, largest 5.3e-6 |
+| QhJd4c4s9h river (3 sizes, cap 3), 1 / 4 / 48 units | 0.232176 vs 0.232339, largest 3.5e-4, mean 2.8e-5 | 0.232274, largest 1.4e-4 |
+| wide river (1081 hands both, two per thread) | 0.194557 vs 0.194558, largest 6.2e-5 | 0.194558, largest 3.8e-5 |
+| Ks7d2c5h turn, 1 / 6 / 48 units | 0.311504 vs 0.307396, OOP EV 52.86957 vs 52.86964, reach-weighted mean gap 2.37e-3 (Metal subtree kernel 1.25e-3, breadth-first 5.77e-3; the single largest entry 0.35, the exact-tie entries both Metal paths also have) | mean gap 4.07e-3 |
+| ICM river / turn, 300 iterations | gains within 3e-4, values within 2e-3 | same bars pass |
+| low_memory river / turn, 200 iterations | exploitability 0.21862 vs 0.21859; turn 0.15907 vs 0.14520 (within the bar 0.25 x + 0.02) | river 0.21858; **turn 0.493 vs 0.145**: drifts |
+| bit identity (3 spots x 3 cuts x 2 runs) | identical | identical |
+
+**Fast math on wgpu's Metal backend.** wgpu creates Metal libraries with Apple's default options, fast math on
+(approximate division and reassociation); the native Metal kernels set it off. A turn's last iterate (DCFR+ without
+sums) amplifies the difference: after 200 iterations 0.493 vs the CPU's 0.145, while lavapipe (no fast math) gives
+0.159 with the same shader. macOS's `device: "gpu"` uses the native Metal kernel, so the low_memory turn bar is
+not checked on wgpu's Metal backend (the test prints why); Vulkan and DX12 are held to it.
+
+**First-run findings** (fixed): stale workgroup memory on lavapipe (the reach flags were not cleared; the bit-identity
+test failed at 48 units), FXC on WARP (rejects barriers in what it calls varying flow control; DXC is needed),
+workgroup sizes counted in 16-byte steps by wgpu, and naga's MSL output for a `Row` assigned into an array of
+`array<f32, HPT>` (declared `array<Row, AMAX>` instead).
 
 ## CI
 
