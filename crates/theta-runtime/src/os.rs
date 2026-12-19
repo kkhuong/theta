@@ -36,12 +36,26 @@ mod rusage {
         fn getrusage(who: i32, usage: *mut Rusage) -> i32;
     }
 
-    pub(super) fn get() -> Option<Rusage> {
+    /// `RUSAGE_SELF` (0) and `RUSAGE_CHILDREN` (-1), the same on Linux, macOS and the BSDs.
+    pub(super) const SELF: i32 = 0;
+    pub(super) const CHILDREN: i32 = -1;
+
+    pub(super) fn get(who: i32) -> Option<Rusage> {
         // SAFETY: `Rusage` is plain integers, so all-zero is a valid value.
         let mut r: Rusage = unsafe { std::mem::zeroed() };
-        // SAFETY: `getrusage(RUSAGE_SELF)` writes a `struct rusage` (two timevals and fourteen longs, the size of
-        // `Rusage` on 64-bit Unix) into the live local `r`.
-        (unsafe { getrusage(0, &mut r) } == 0).then_some(r)
+        // SAFETY: `getrusage(RUSAGE_SELF or RUSAGE_CHILDREN)` writes a `struct rusage` (two timevals and fourteen
+        // longs, the size of `Rusage` on 64-bit Unix) into the live local `r`.
+        (unsafe { getrusage(who, &mut r) } == 0).then_some(r)
+    }
+
+    /// `ru_maxrss` in bytes (bytes on macOS, KiB on Linux and the BSDs).
+    pub(super) fn max_rss_bytes(r: &Rusage) -> u64 {
+        let raw = r.rest[0].max(0) as u64;
+        if cfg!(target_os = "macos") {
+            raw
+        } else {
+            raw * 1024
+        }
     }
 }
 
@@ -49,7 +63,7 @@ mod rusage {
 pub fn process_cpu_seconds() -> f64 {
     #[cfg(unix)]
     {
-        if let Some(r) = rusage::get() {
+        if let Some(r) = rusage::get(rusage::SELF) {
             return r.utime.sec as f64 + r.utime.usec as f64 * 1e-6 + r.stime.sec as f64 + r.stime.usec as f64 * 1e-6;
         }
         0.0
@@ -60,17 +74,42 @@ pub fn process_cpu_seconds() -> f64 {
     }
 }
 
-/// Peak resident set size of this process, bytes (`getrusage`'s `ru_maxrss`: bytes on macOS, KiB on Linux and
-/// the BSDs); None elsewhere. For the benchmark examples.
+/// Peak resident set size of this process, bytes (`getrusage`'s `ru_maxrss` on Unix: bytes on macOS, KiB on Linux and
+/// the BSDs; Windows: `PeakWorkingSetSize`, since 2026-12-19); None elsewhere. For the benchmark examples.
 pub fn peak_rss_bytes() -> Option<u64> {
     #[cfg(unix)]
     {
-        let r = rusage::get()?;
-        let raw = r.rest[0].max(0) as u64;
-        Some(if cfg!(target_os = "macos") { raw } else { raw * 1024 })
+        rusage::get(rusage::SELF).map(|r| rusage::max_rss_bytes(&r))
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
     {
+        platform::process_counters(platform::current_process()).map(|c| c.peak_working_set_size as u64)
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        None
+    }
+}
+
+/// Peak resident memory of a child process that has been waited for, bytes: on Unix the largest `ru_maxrss` of the
+/// children this process waited for (`getrusage(RUSAGE_CHILDREN)`, so with one child, that child's peak RSS; the
+/// figure GNU `time -v` and BSD `time -l` print); on Windows the child's `PeakWorkingSetSize` (`K32GetProcessMemoryInfo`
+/// on its handle, which `Child` keeps open after the wait). None elsewhere or when the call fails. The memory
+/// measurement of `examples/mem_probe.rs` (results/mem_xplat_2026-12-19).
+pub fn child_peak_memory(child: &std::process::Child) -> Option<u64> {
+    #[cfg(unix)]
+    {
+        let _ = child;
+        rusage::get(rusage::CHILDREN).map(|r| rusage::max_rss_bytes(&r))
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::io::AsRawHandle;
+        platform::process_counters(child.as_raw_handle() as isize).map(|c| c.peak_working_set_size as u64)
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = child;
         None
     }
 }
@@ -154,33 +193,12 @@ pub mod platform {
         crate::sysinfo::parse_meminfo(&read_to_string("/proc/meminfo").ok()?).1
     }
 
-    /// (limit, in use) of this process's memory cgroup, when it has a limit.
-    pub fn cgroup() -> Option<(u64, u64)> {
+    /// This process's cgroup memory (the tightest limit and the least room on the path to the root), when a cgroup
+    /// on the path has a limit ([`crate::sysinfo::cgroup_memory`] reads the files).
+    pub fn cgroup() -> Option<crate::sysinfo::CgroupMemory> {
         let groups = read_to_string("/proc/self/cgroup").ok()?;
-        for line in groups.lines() {
-            let mut parts = line.splitn(3, ':');
-            let (_, controllers, path) = (parts.next()?, parts.next()?, parts.next()?);
-            let path = path.trim_start_matches('/');
-            if controllers.is_empty() {
-                // cgroup v2.
-                let dir = std::path::Path::new("/sys/fs/cgroup").join(path);
-                let limit = crate::sysinfo::parse_cgroup_limit(&read_to_string(dir.join("memory.max")).ok()?)?;
-                let used = read_to_string(dir.join("memory.current")).ok()?.trim().parse().ok()?;
-                return Some((limit, used));
-            }
-            if controllers.split(',').any(|c| c == "memory") {
-                // cgroup v1; inside a container the path is usually "/" and the files are at the root.
-                for dir in [format!("/sys/fs/cgroup/memory/{path}"), "/sys/fs/cgroup/memory".to_string()] {
-                    let dir = std::path::Path::new(&dir);
-                    if let Ok(text) = read_to_string(dir.join("memory.limit_in_bytes")) {
-                        let limit = crate::sysinfo::parse_cgroup_limit(&text)?;
-                        let used = read_to_string(dir.join("memory.usage_in_bytes")).ok()?.trim().parse().ok()?;
-                        return Some((limit, used));
-                    }
-                }
-            }
-        }
-        None
+        let root = std::path::Path::new("/sys/fs/cgroup");
+        crate::sysinfo::cgroup_memory(&groups, |rel| read_to_string(root.join(rel)).ok())
     }
 }
 
@@ -336,11 +354,11 @@ pub mod platform {
     }
 
     #[repr(C)]
-    struct ProcessMemoryCounters {
+    pub(crate) struct ProcessMemoryCounters {
         cb: u32,
         page_fault_count: u32,
-        peak_working_set_size: usize,
-        working_set_size: usize,
+        pub(crate) peak_working_set_size: usize,
+        pub(crate) working_set_size: usize,
         quota_peak_paged_pool_usage: usize,
         quota_paged_pool_usage: usize,
         quota_peak_non_paged_pool_usage: usize,
@@ -356,8 +374,15 @@ pub mod platform {
         fn K32GetProcessMemoryInfo(process: isize, counters: *mut ProcessMemoryCounters, cb: u32) -> i32;
     }
 
-    /// The working set of this process: what Task Manager shows, as resident memory is on Unix.
-    pub fn process_working_set() -> Option<u64> {
+    /// This process's pseudo-handle (needs no closing).
+    pub(crate) fn current_process() -> isize {
+        // SAFETY: `GetCurrentProcess` takes nothing and returns a pseudo-handle that needs no closing.
+        unsafe { GetCurrentProcess() }
+    }
+
+    /// The memory counters of a process: this one ([`current_process`]) or a child whose handle (with
+    /// PROCESS_QUERY_INFORMATION, as `CreateProcess` gives it) is still open; None when the call fails.
+    pub(crate) fn process_counters(process: isize) -> Option<ProcessMemoryCounters> {
         let cb = std::mem::size_of::<ProcessMemoryCounters>() as u32;
         let mut counters = ProcessMemoryCounters {
             cb,
@@ -371,10 +396,14 @@ pub mod platform {
             pagefile_usage: 0,
             peak_pagefile_usage: 0,
         };
-        // SAFETY: `GetCurrentProcess` takes nothing and returns a pseudo-handle that needs no closing.
-        let process = unsafe { GetCurrentProcess() };
-        // SAFETY: `counters` is a `PROCESS_MEMORY_COUNTERS` and `cb` its size, so the call writes inside it.
-        (unsafe { K32GetProcessMemoryInfo(process, &mut counters, cb) } != 0).then_some(counters.working_set_size as u64)
+        // SAFETY: `counters` is a `PROCESS_MEMORY_COUNTERS` and `cb` its size, so the call writes inside it; an
+        // invalid or closed handle makes the call fail (returns 0), it does not write.
+        (unsafe { K32GetProcessMemoryInfo(process, &mut counters, cb) } != 0).then_some(counters)
+    }
+
+    /// The working set of this process: what Task Manager shows, as resident memory is on Unix.
+    pub fn process_working_set() -> Option<u64> {
+        process_counters(current_process()).map(|c| c.working_set_size as u64)
     }
 
     pub fn available() -> Option<u64> {
@@ -608,7 +637,7 @@ mod tests {
         // A sanity floor, not a size: GitHub's macos-15-intel runner reports a test process peaking at 1,011,712 bytes
         // (2026-12-18), under the 1 MiB this used to ask for; any real reading is well above 64 KiB.
         let rss = peak_rss_bytes();
-        assert_eq!(rss.is_some_and(|b| b > 1 << 16), cfg!(unix), "peak RSS {rss:?}");
+        assert_eq!(rss.is_some_and(|b| b > 1 << 16), cfg!(any(unix, windows)), "peak RSS {rss:?}");
         let block = vec![7u8; 1000];
         assert_eq!(malloc_size(block.as_ptr()).is_some(), cfg!(target_os = "macos"));
         #[cfg(target_os = "macos")]
@@ -639,6 +668,36 @@ mod tests {
             let (total, available) = memory_status().unwrap();
             assert!(available <= total);
             assert!(process_working_set().unwrap() > 0);
+        }
+    }
+
+    /// The child of `a_child_s_peak_memory`: touches THETA_TEST_ALLOC_MB megabytes when that is set, else nothing.
+    #[test]
+    fn allocating_child() {
+        if let Some(mb) = std::env::var("THETA_TEST_ALLOC_MB").ok().and_then(|v| v.parse::<usize>().ok()) {
+            let block = vec![1u8; mb << 20];
+            std::hint::black_box(&block);
+        }
+    }
+
+    /// `child_peak_memory` sees a child's own peak: the test binary run again as a child that touches 96 MB.
+    #[test]
+    #[cfg_attr(miri, ignore = "spawns a process and calls getrusage / kernel32, which Miri cannot run")]
+    fn a_child_s_peak_memory() {
+        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "os::tests::allocating_child", "--nocapture", "--test-threads", "1"])
+            .env("THETA_TEST_ALLOC_MB", "96")
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        assert!(child.wait().unwrap().success());
+        let peak = child_peak_memory(&child);
+        if cfg!(any(unix, windows)) {
+            let p = peak.unwrap();
+            assert!((96 << 20..4 << 30).contains(&p), "child peak {p}");
+        } else {
+            assert_eq!(peak, None);
         }
     }
 

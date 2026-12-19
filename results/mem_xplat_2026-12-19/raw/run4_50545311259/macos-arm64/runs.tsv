@@ -1,0 +1,9 @@
+label	os	arch	cores	spot	storage	status	iterations	threads	estimate_bytes	peak_bytes	peak_over_estimate	estimate_only_peak_bytes	peak_anon_bytes	peak_file_bytes	wall_s	solve_s	exploitability_pct	theta_total_bytes	theta_available_bytes	os_available_bytes	os_available_source	os_available_after_bytes
+macos-arm64	Darwin	arm64	3	river	compact	ok	100	3	14136822	11993088	0.8484	7946240	NA	NA	0.066	0.023	0.3095	7516192768	3286564864	4160749568	vm_stat free+speculative+purgeable+inactive	4157161472
+macos-arm64	Darwin	arm64	3	river	f32	ok	100	3	14315002	11550720	0.8069	7946240	NA	NA	0.054	0.024	0.3324	7516192768	3307634688	4161028096	vm_stat free+speculative+purgeable+inactive	4161454080
+macos-arm64	Darwin	arm64	3	turn	compact	ok	20	3	55659066	46923776	0.8431	7962624	NA	NA	4.252	3.962	27.0305	7516192768	3323985920	4166877184	vm_stat free+speculative+purgeable+inactive	4168335360
+macos-arm64	Darwin	arm64	3	turn	f32	ok	20	3	209051146	198836224	0.9511	8028160	NA	NA	1.729	1.496	10.6063	7516192768	3270492160	4059545600	vm_stat free+speculative+purgeable+inactive	4058988544
+macos-arm64	Darwin	arm64	3	flop_small	compact	ok	4	3	425051456	420855808	0.9901	7913472	NA	NA	11.939	8.274	104.1377	7516192768	3254534144	4035657728	vm_stat free+speculative+purgeable+inactive	4042375168
+macos-arm64	Darwin	arm64	3	flop_small	f32	ok	4	3	2579924992	2573238272	0.9974	7913472	NA	NA	10.722	7.186	124.5757	7516192768	3278798848	4049502208	vm_stat free+speculative+purgeable+inactive	4050468864
+macos-arm64	Darwin	arm64	3	flop_light	compact	ok	3	3	1691703824	1686601728	0.997	7995392	NA	NA	41.704	30.845	167.8235	7516192768	4176412672	5684854784	vm_stat free+speculative+purgeable+inactive	5684477952
+macos-arm64	Darwin	arm64	3	flop_light	f32	skip: estimate above 0.80 x available	3	3	11400926376			7995392						7516192768	3832299520	5280858112	vm_stat free+speculative+purgeable+inactive	5280120832

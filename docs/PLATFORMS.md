@@ -336,7 +336,7 @@ One setting since 2026-12-14 (`theta_preflop::resources`; user guide: docs/USAGE
 
 | OS | total | available now |
 |---|---|---|
-| Linux | `/proc/meminfo` `MemTotal` | `MemAvailable`, capped by the cgroup memory limit (v2 `memory.max - memory.current`, v1 `limit_in_bytes - usage_in_bytes`), so Docker / systemd limits count |
+| Linux | `/proc/meminfo` `MemTotal`, capped by the tightest cgroup limit on the path to the root | `MemAvailable`, capped by the least cgroup room on that path (`sysinfo::cgroup_memory`, 2026-12-19: v2 each level's `min(memory.max, memory.high)` - (`memory.current` - `inactive_file`), a parent's limit (systemd slice, a container's outer group) included; v1 `limit_in_bytes` lowered to `hierarchical_memory_limit`, - (`usage_in_bytes` - `total_inactive_file`)), so Docker / systemd / Kubernetes limits count and the group's page cache does not count as used |
 | macOS | `sysctl hw.memsize` | what the kernel gives without swapping (since 2026-12-18, `sysinfo::mac_available`, below): free (with speculative) + purgeable + the file cache above `vm.vm_page_filecache_min` + the other inactive pages x (1 - 1/compression ratio) while the compressor has room (`host_statistics64`) |
 | FreeBSD | `sysctl hw.physmem` | free + inactive + cache pages |
 | Windows | `GlobalMemoryStatusEx` `ullTotalPhys` | `ullAvailPhys` |
@@ -374,10 +374,17 @@ room by compressing idle pages. Tests run with `THETA_MEMORY_MB=4096` (`.cargo/c
 machine. Monte Carlo `nash` and multiway use the same default; `theta tune`'s calibration still caps a
 calibration spot at half the available memory (its own margin).
 
-Estimates of whether a solve fits should compare with `available_memory()`, not the total. Checked: tests pass on
-macOS; the Linux, Windows and FreeBSD code compiles for those targets (`cargo check`), and the `/proc/meminfo` and
-cgroup parsers are unit-tested on every OS; the OS calls themselves have not run on Linux/Windows/FreeBSD yet
-(CI will). theta-website (`system.rs`) and theta-postflop's estimate read `sysinfo` since 2026-12-18 (they had their
+Estimates of whether a solve fits should compare with `available_memory()`, not the total. **Checked on every OS**
+(2026-12-19, results/mem_xplat_2026-12-19; CI job `mem-xplat`, on demand and on `ci/mem*` branches): on GitHub's
+ubuntu-24.04 (x86_64, arm64), macos-15 (arm64), macos-15-intel and windows-2025 runners `available_memory()` reads
+within 0.1 % of `free -b`'s available (Linux) and 0.4 % of `FreePhysicalMemory` (Windows); on macOS it is
+16-27 % under vm_stat's free + speculative + purgeable + inactive on the arm64 runner and from 2 % under to 5 % over
+it on the Intel one (`mac_available` counts compressible pages at most at ratio 2). Peak memory against the estimate: macOS
+and Windows 1-14 MB under it on every spot; Linux 17-40 MB over (the process 16 MB larger, mostly the program's own
+file-backed pages, and glibc's malloc about 5 MB more per solving thread), so the Linux estimate adds 21 MB + 5 MB
+per thread on trees that deal cards (theta-postflop `estimate::os_overhead`; `THETA_MEMORY_OVERHEAD=none` leaves it
+out, as the tests do). The cgroup logic is unit-tested with fixture files (v2 leaf and parent limits, `memory.high`,
+a namespaced container, v1 hierarchical limits, a hybrid system); the runners themselves have no cgroup memory limit. theta-website (`system.rs`) and theta-postflop's estimate read `sysinfo` since 2026-12-18 (they had their
 own copies: `ps` / `vm_stat` / `sysctl` subprocesses on macOS, None on Windows).
 
 - theta-preflop predicts the bytes of a preflop tree before building it (`mc/memory.rs`, `McSolver::tree_sizes`,
@@ -519,7 +526,7 @@ whether this Mac can verify it. Fixes inside `crates/theta-postflop/src/arena.rs
 | Threads: kinds of core | P cores from `hw.perflevel0` (tuner candidates: all, P only, between) | none: `performance_cores()` is None; Intel hybrid (Alder Lake and later) P/E split unknown | same | partly: work is handed out dynamically (atomic counters, rayon stealing), so E cores do not hold the others back, but `theta tune` cannot try "P cores only" (ranked 4) |
 | Threads: placement | macOS places threads by QoS | no NUMA awareness: a multi-socket server's arena pages land where the tree is first written | no NUMA awareness, no group pinning | unknown until measured (ranked 5) |
 | Memory: solver arenas | `mmap` anonymous blocks of 1 MiB and up (16 KiB pages) | `mmap`, no `madvise(MADV_HUGEPAGE)`: transparent huge pages only where THP is `always` (RHEL), not under Ubuntu's `madvise` default | the system heap (`VirtualAlloc` behind `HeapAlloc` for blocks this size), no large pages | maybe not on Linux for trees of several GB (TLB misses; ranked 3); Windows large pages need an admin-granted privilege (ranked 9) |
-| Memory: total and available | `sysctl hw.memsize`; available from `host_statistics64` (being made honest by item 3) | `MemTotal` / `MemAvailable`, both capped by the cgroup limit: right in containers | `GlobalMemoryStatusEx`; a job object's memory limit (Windows containers, sandboxes) is not read | yes, but Windows jobs (ranked 6) |
+| Memory: total and available | `sysctl hw.memsize`; available from `host_statistics64` (being made honest by item 3) | `MemTotal` / `MemAvailable`, both capped by the cgroup limits on the path to the root (a parent's too), the group's inactive page cache not counted as used (2026-12-19): right in containers | `GlobalMemoryStatusEx`; a job object's memory limit (Windows containers, sandboxes) is not read | yes, but Windows jobs (ranked 6) |
 | Memory: copies of that code | fixed 2026-12-18: theta-postflop's `estimate::physical_memory` (Linux without the cgroup cap, macOS through a `sysctl` subprocess, None on Windows and FreeBSD) and theta-server's `machine_memory` (`sysctl` / `vm_stat` subprocesses) now read `theta_runtime::sysinfo` | | | yes |
 | Files: paths | `~/Library/Caches/theta`, `~/Library/Application Support/theta` | `$XDG_CACHE_HOME` / `~/.cache/theta`, `$XDG_CONFIG_HOME` / `~/.config/theta` | `%LOCALAPPDATA%\theta\cache`, `%APPDATA%\theta`; home from `USERPROFILE` | yes |
 | Files: temporary | `TempDir` under `$TMPDIR`; theta-website points `TMPDIR`, `TMP` and `TEMP` at its workspace | same | `%TEMP%` (std) | yes; since 2026-12-18 no test writes into the working folder or the source tree (CI checks the checkout stays clean) |

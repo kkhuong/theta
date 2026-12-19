@@ -797,7 +797,11 @@ the compact storage (DCFR+ last iterate, with the spike guard). `run.estimate.st
 `run.estimate.storage_reason` why ("auto: f32 needs 23100 MB over the 9000 MB memory limit; 16bit 11600 MB fits"),
 and a text answer adds a line when it is not f32. When nothing fits the solve is refused as before, naming f32's
 size, with the others' in the reason. With `low_memory` auto chooses f32 regrets only, else compact (16-bit keeps
-sums: `"storage": "16bit"` with `low_memory` is refused). `16bit` solves on the CPU kernel, `compact` on the CPU or the
+sums: `"storage": "16bit"` with `low_memory` is refused). **Estimates per OS** (2026-12-19, results/mem_xplat_2026-12-19): the memory
+estimate is the peak memory of the solve, calibrated on macOS (macOS arm64 and x86_64 and Windows come in 1-14 MB under
+it); on Linux it adds 21 MB plus 5 MB per solving thread on a tree that deals cards (the larger process and glibc's
+malloc), so the fit check is honest there too. `THETA_MEMORY_OVERHEAD=none` leaves that out (the tests and goldens set
+it, so recorded estimates are the same on every OS). `16bit` solves on the CPU kernel, `compact` on the CPU or the
 GPU (`device`); node locks need f32 (a lock on a 16-bit solve is refused). `"storage": "f32"` keeps the old behaviour (refuse what does not fit).
 
 **Spike guard** (`"spike_guard"`, `"spike_grace"`; 2026-12-18, `results/spike_guard_2026-12-18/README.md`). Without
