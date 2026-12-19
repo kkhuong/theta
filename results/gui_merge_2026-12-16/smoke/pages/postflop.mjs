@@ -3,6 +3,8 @@
 export function before() {
   localStorage.setItem('theta.postflop.form', JSON.stringify({ board: 'Kh7d2c5s9h', pot: 10, stack: 20, preset: 'simple', bets: { flop: ['50', 'a'], turn: ['75', 'a'], river: ['50', 'a'] }, oop: 'AA-22,AKs-A2s,AKo-ATo', ip: 'QQ-22,AQs-A2s,AQo-ATo', maxIterations: 200, threads: 2, accuracy: 0.5 }));
   localStorage.setItem('theta.postflop.handle', 'null');
+  // The full browser (the Sims screen has its own page, sims.mjs).
+  localStorage.setItem('theta.postflop.simView', 'false');
 }
 export default async function (t) {
   const { $, $$, text, go, until, check, click, key, sleep } = t;
