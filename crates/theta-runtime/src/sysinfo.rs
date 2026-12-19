@@ -4,7 +4,7 @@
 //!
 //! | OS | total | available | cores |
 //! |---|---|---|---|
-//! | Linux | `/proc/meminfo` `MemTotal` | `MemAvailable`, capped by the cgroup limit (v2 `memory.max` - `memory.current`, v1 `memory.limit_in_bytes` - `memory.usage_in_bytes`): a container sees its own limit | `available_parallelism` (affinity and cgroup CPU quota) |
+//! | Linux | `/proc/meminfo` `MemTotal`, capped by the tightest cgroup limit on the path to the root | `MemAvailable`, capped by the least cgroup room on that path ([`cgroup_memory`]: v2 each level's `min(memory.max, memory.high)` - (`memory.current` - `inactive_file`), a parent's limit too; v1 `memory.limit_in_bytes` / `hierarchical_memory_limit` - (`usage_in_bytes` - `total_inactive_file`)): a container sees its own limit, its page cache not counted as used | `available_parallelism` (affinity and cgroup CPU quota) |
 //! | macOS | `sysctl hw.memsize` | what the kernel gives without swapping ([`mac_available`]): free (with speculative) + purgeable + the file cache above `vm.vm_page_filecache_min` + the other inactive pages x (1 - 1/r) at the compressor's ratio r (at most 2), as far as the compressor stays under 40 % of the RAM in core (`host_statistics64`) | performance cores: `hw.perflevel0.logicalcpu` |
 //! | FreeBSD | `sysctl hw.physmem` | `vm.stats.vm.v_free_count` + `v_inactive_count` + `v_cache_count` pages | |
 //! | Windows | `GlobalMemoryStatusEx` `ullTotalPhys` | `ullAvailPhys` | |
