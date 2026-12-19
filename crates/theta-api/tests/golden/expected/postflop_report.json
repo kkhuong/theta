@@ -789,14 +789,14 @@
                 "frequency": 0.9935,
                 "flops": 1,
                 "bet_parts": {
+                  "pays": -0.0079,
+                  "lost": -0.0049,
                   "denial": 0.0301,
-                  "bluff": 0.0479,
-                  "value": 0.1537,
                   "raised": 0.0,
+                  "bluff": 0.0479,
                   "draw": 0.0,
                   "bloat": 0.0,
-                  "lost": -0.0049,
-                  "pays": -0.0079
+                  "value": 0.1537
                 }
               },
               {
@@ -805,14 +805,14 @@
                 "frequency": 0.9935,
                 "flops": 1,
                 "bet_parts": {
-                  "draw": 0.0,
-                  "denial": 0.0202,
-                  "raised": 0.0,
-                  "bloat": 0.0,
-                  "lost": -0.0041,
-                  "pays": -0.038,
                   "bluff": 0.0883,
-                  "value": 0.1811
+                  "denial": 0.0202,
+                  "value": 0.1811,
+                  "bloat": 0.0,
+                  "draw": 0.0,
+                  "pays": -0.038,
+                  "raised": 0.0,
+                  "lost": -0.0041
                 }
               },
               {
@@ -821,13 +821,13 @@
                 "frequency": 0.4075,
                 "flops": 1,
                 "bet_parts": {
-                  "denial": 0.0,
-                  "lost": 0.0,
-                  "bloat": 0.0,
-                  "value": 0.0,
                   "bluff": 0.4031,
-                  "draw": 0.0,
+                  "denial": 0.0,
+                  "bloat": 0.0,
                   "raised": 0.0,
+                  "value": 0.0,
+                  "draw": 0.0,
+                  "lost": 0.0,
                   "pays": -0.2047
                 }
               },
@@ -837,14 +837,14 @@
                 "frequency": 0.0944,
                 "flops": 1,
                 "bet_parts": {
-                  "raised": 0.0,
+                  "draw": 0.0,
                   "value": 0.0199,
+                  "bluff": 0.1746,
+                  "raised": 0.0,
                   "bloat": 0.0,
                   "pays": -0.1814,
-                  "lost": -0.0001,
-                  "draw": 0.0,
                   "denial": 0.0633,
-                  "bluff": 0.1746
+                  "lost": -0.0001
                 }
               },
               {
@@ -853,13 +853,13 @@
                 "frequency": 0.6272,
                 "flops": 1,
                 "bet_parts": {
-                  "bloat": 0.0,
-                  "raised": 0.0,
-                  "lost": 0.0,
                   "pays": -0.0624,
-                  "value": 0.0054,
                   "denial": 0.1197,
                   "bluff": 0.1388,
+                  "raised": 0.0,
+                  "value": 0.0054,
+                  "lost": 0.0,
+                  "bloat": 0.0,
                   "draw": 0.0
                 }
               }
@@ -3116,8 +3116,8 @@
                 "free": 0,
                 "aggressor": null,
                 "by_kind": {
-                  "stab": 1,
-                  "facing a bet": 1
+                  "facing a bet": 1,
+                  "stab": 1
                 },
                 "evidence": {
                   "flop.stab": {
@@ -3324,7 +3324,7 @@
         "total_seconds": "<masked>",
         "memory_bytes": 32007700,
         "fits_in_memory": true,
-        "threads": 4,
+        "threads": "<masked>",
         "cached": false,
         "estimate": {
           "memory_bytes": 32007700,
@@ -3333,22 +3333,19 @@
           "memory_bytes_full_tree": 32069812,
           "low_memory": false,
           "available_memory": "<masked>",
-          "ram_bytes": 19327352832,
+          "ram_bytes": "<masked>",
           "memory_limit": 4294967296,
           "fits_in_memory": true,
-          "threads": 4,
+          "threads": "<masked>",
           "nodes": 21402,
           "hands": [
             29,
             31
           ],
-          "seconds_per_iteration": 0.00239573149,
-          "est_iterations": 15,
+          "seconds_per_iteration": "<masked>",
+          "est_iterations": "<masked>",
           "est_seconds": "<masked>",
-          "est_seconds_range": [
-            0.0179679862,
-            0.0539039586
-          ],
+          "est_seconds_range": "<masked>",
           "method": "theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when isomorphic); memory = the storage's rows (f32 8 bytes per regret entry, 4 without sums or in 16 bits, compact 4 before the river and 1 on it) + the node metadata (counted exactly) + one showdown table per river board + 2 KB per thread and hand (a river: 256 bytes) + 13 MB (23 MB for a tree that deals cards), memory_parts by part (checked against peak RSS); time = 3.3 ns per work unit on one M3 Pro thread, threads' speed-up by tree size, iterations to the target from the theta-check spots (river 80, turn 120, flop 240 at 0.3% of the pot); +-50% on time, more on a loaded machine",
           "storage": "f32",
           "storage_reason": "auto: 32 MB fits the 4295 MB memory limit",

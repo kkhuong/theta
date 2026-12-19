@@ -164,7 +164,7 @@ pub fn map_line(b: &Blueprint, t: &Table) -> Vec<(usize, bool)> {
                 let mut best_d = f64::INFINITY;
                 for (k, m) in moves.iter().enumerate() {
                     if let Move::RaiseTo(x) = m {
-                        let d = if act.allin && b.allin_to(*x) { -1.0 } else { ((to as f64) / (*x as f64)).ln().abs() };
+                        let d = if act.allin && b.allin_to(*x) { -1.0 } else { theta_runtime::jmath::ln((to as f64) / (*x as f64)).abs() };
                         if d < best_d {
                             best_d = d;
                             best = Some(k);

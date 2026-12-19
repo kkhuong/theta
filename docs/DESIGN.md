@@ -43,7 +43,7 @@ crates (with credit in the file header).
 ## Layout
 
 - `crates/theta-*`: the program (table above, `docs/MERGE.md`).
-- `crates/theta-check`: theta-postflop vs postflop-solver on fixed spots (`cargo run --release -p theta-check`).
+- `crates/theta-check`: theta-postflop vs postflop-solver on fixed spots (`cargo run --release -p theta-check --bin theta-check`).
 - `fixtures/`: reference outputs the tests compare against.
 - `tools/upi-harness/`: UPI scripts and the side-by-side runner.
 - `docs/`: MERGE.md (the merge plan), SOURCES (where the copy came from).

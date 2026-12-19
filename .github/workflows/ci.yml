@@ -12,6 +12,7 @@ on:
   workflow_dispatch:
   schedule:
     - cron: "17 6 * * 1" # Mondays: also the FreeBSD VM job, the whole-suite ASan run and Kani
+    - cron: "40 7 * * *" # nightly (07:40 UTC, 23:40 Pacific): the x86 A/B (x86-nightly)
 
 permissions:
   contents: read
@@ -66,6 +67,9 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: nextest
+      - name: sqlite3 (Windows; theta-history reads VAULT's database through it, the golden tracker case too)
+        if: runner.os == 'Windows'
+        run: choco install sqlite --no-progress -y
       - name: Build
         run: cargo build --profile fast-test --locked --workspace
       - name: Docs cover every operation and command
@@ -112,7 +116,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: theta-check
-      - run: cargo run --release --locked -p theta-check
+      - run: cargo run --release --locked -p theta-check --bin theta-check
 
   # x86_64 AVX2 / FMA (cross-platform phase 1, docs/PLATFORMS.md "x86_64: AVX2 and FMA"): the x86-64-v3 build
   # beside the portable one must give the same bits (scripts/build-x86-v3.sh runs scripts/same-bits.sh), the test
@@ -167,6 +171,51 @@ jobs:
           CARGO_TARGET_DIR=target-x86-64-v3 cargo test --profile fast-test --locked --target "$host" --no-fail-fast \
             -p theta-runtime -p theta-cards -p theta-payout -p theta-postflop -p theta-preflop -p theta-pio
 
+  # Phase 2's x86_64 measurement, nightly (Kevin 2026-12-18: Windows speed is measured in CI). One job per OS runs
+  # scripts/ci-x86-nightly.sh: same-bits, then the x86-64-v3 build against the portable one alternated case by case
+  # (scripts/bench.sh ab), then a large-pages trial. Relative numbers only (shared runners); the results are an
+  # artifact and the job's summary. Never on a push or pull request.
+  x86-nightly:
+    name: x86 nightly A/B ${{ matrix.os }}
+    if: github.event.schedule == '40 7 * * *' || github.event_name == 'workflow_dispatch'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: x86-nightly-${{ matrix.os }}
+          workspaces: |
+            . -> target
+            . -> target-x86-64-v3
+      - name: The machine
+        shell: bash
+        run: |
+          grep -m1 'model name' /proc/cpuinfo 2>/dev/null || true
+          nproc 2>/dev/null || true
+      - name: A/B and large pages (scripts/ci-x86-nightly.sh)
+        shell: bash
+        run: bash scripts/ci-x86-nightly.sh x86-nightly --reps 3
+      - name: Summary
+        if: always()
+        shell: bash
+        run: cat x86-nightly/summary.md >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: x86-nightly-${{ matrix.os }}
+          path: |
+            x86-nightly/**/*.md
+            x86-nightly/**/*.tsv
+            x86-nightly/**/*.txt
+            x86-nightly/**/*.log
+          retention-days: 90
+
   # Crates kept out of the workspace: the desktop window (Tauri) and the tracker import (PostgreSQL).
   satellites:
     name: satellites ${{ matrix.os }}
@@ -210,7 +259,7 @@ jobs:
 
   # FreeBSD in a VM: slow, so weekly and on demand. rquickjs generates its bindings there (libclang).
   freebsd:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: github.event.schedule == '17 6 * * 1' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -268,7 +317,7 @@ jobs:
       - name: AddressSanitizer on the whole test suite (weekly and on demand)
         # About 2 h on an 18 GB M3 Pro with 4 jobs (results/unsafe_gate_2026-12-17); hosted runners are slower, so
         # the limit is just under GitHub's 6 h job maximum. Not on pushes: the per-module runs above cover them.
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        if: github.event.schedule == '17 6 * * 1' || github.event_name == 'workflow_dispatch'
         timeout-minutes: 330
         run: bash scripts/unsafe-checks.sh --asan-suite
 
@@ -299,7 +348,7 @@ jobs:
     needs: unsafe-changed
     # A skipped `needs` job skips this one unless always() is used.
     if: >-
-      always() && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' ||
+      always() && (github.event.schedule == '17 6 * * 1' || github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'pull_request' && needs.unsafe-changed.outputs.changed == 'true'))
     runs-on: ubuntu-24.04
     timeout-minutes: 100

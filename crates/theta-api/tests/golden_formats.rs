@@ -34,7 +34,7 @@ fn files() -> PathBuf {
 }
 
 fn fixture(name: &str) -> String {
-    root().join("../../fixtures").join(name).canonicalize().unwrap().display().to_string()
+    theta_runtime::tempdir::canonical(&root().join("../../fixtures").join(name)).unwrap().display().to_string()
 }
 
 fn call(op: &str, args: Value) -> Value {
@@ -161,7 +161,7 @@ fn file_formats() {
         std::env::remove_var(k);
     }
     let guard = TempDir::new("golden-formats");
-    let tmp_dir = guard.canonicalize().unwrap();
+    let tmp_dir = theta_runtime::tempdir::canonical(&guard).unwrap();
     let tmp = tmp_dir.display().to_string();
     let t = |name: &str| tmp_dir.join(name).display().to_string();
     let pins_path = root().join("tests/golden/formats.json");

@@ -83,7 +83,7 @@ fn golden_dir() -> PathBuf {
 }
 
 fn fixtures() -> PathBuf {
-    root().join("../../fixtures").canonicalize().unwrap()
+    theta_runtime::tempdir::canonical(&root().join("../../fixtures")).unwrap()
 }
 
 struct Ctx {
@@ -129,10 +129,12 @@ impl Ctx {
     }
 
     fn strip_paths(&self, s: &str) -> String {
-        let mut s = s.to_string();
+        // Windows: `\` in paths compared as `/`, as recorded (the placeholders' own paths too; 2026-12-18).
+        let slash = |t: &str| if cfg!(windows) { t.replace('\\', "/") } else { t.to_string() };
+        let mut s = slash(s);
         for (from, to) in &self.paths {
             if !from.is_empty() {
-                s = s.replace(from.as_str(), to);
+                s = s.replace(&slash(from), to);
             }
         }
         if self.scrub_clock {
@@ -342,7 +344,7 @@ fn strings(v: Option<&Value>) -> Vec<String> {
 
 fn run_case(name: &str, case: &Value) -> (Value, Vec<String>) {
     let guard = TempDir::new(&format!("golden-api-{name}"));
-    let tmp = guard.canonicalize().unwrap();
+    let tmp = theta_runtime::tempdir::canonical(&guard).unwrap();
     let home = std::env::var("HOME").unwrap_or_default();
     let mut paths = vec![
         (tmp.display().to_string(), "{TMP}".to_string()),

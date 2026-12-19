@@ -134,6 +134,12 @@ pending_refuse() { # WHAT: exits when an unverified merge is pending
   exit 3
 }
 pending_write() { # BASE TIP WHAT GATE
+  # Only theta/ needs theta's gates: commits between BASE and TIP that change nothing under theta/ (another project's,
+  # e.g. hiros-rs committed on local main and not pushed yet) are not unverified theta work (Kevin 2026-12-18).
+  if git -C "$CODE" diff --quiet "$1" "$2" -- theta 2>/dev/null; then
+    echo "   local main is past the last verified commit only outside theta/: nothing unverified for theta" >&2
+    return 0
+  fi
   printf 'base=%s\ncommit=%s\nbranches=%s\ngate=%s\nlog=%s\ntime=%s\n' "$1" "$2" "$3" "$4" "${LOG:-?}" "$(date '+%F %T')" >"$PENDING"
   echo "   unverified commits stay on local main: recorded in $PENDING (pushes refused until --gates-only passes or --drop-pending)" >&2
 }

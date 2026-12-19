@@ -13,6 +13,9 @@
 //!   [`super::Solved::delta`] an exact solve gives), learned from single-flop solves of random
 //!   spots (theta-api's `examples/leafnet_data.rs`), so the net learns the mean over flops;
 //! - an ensemble of MLPs (inputs normalised, two tanh hidden layers, linear output), averaged;
+//!   `tanh` is [`tanh_det`] (plain arithmetic) and `ln` the pinned `libm` crate's (2026-12-18): the same bits on every
+//!   OS (the C libraries' differed in the last bit and moved a golden frequency in its 9th digit on Linux;
+//!   docs/PLATFORMS.md);
 //!   pure Rust, trained by theta-preflop's `examples/leafnet_train.rs`, stored as a theta data file (`.tdat`,
 //!   kind 3: the meta JSON holds the architecture, the normalisation and how it was trained; the
 //!   `WGTS` section the f32 weights).
@@ -51,9 +54,33 @@ pub fn icm_features(pot: f64, behind: [f64; 2], others: &[f64], payouts: &[f64])
         if eff <= 0.0 || gain <= 0.0 || loss <= 0.0 {
             0.0
         } else {
-            (gain / loss).ln().clamp(-5.0, 5.0)
+            libm::log(gain / loss).clamp(-5.0, 5.0)
         }
     })
+}
+
+/// `e^y` for `0 <= y <= 18` from `+ - * /`, `floor` and an exponent built from bits: IEEE-exact operations only, so
+/// the same bits on every machine and instruction set (no C library), and it vectorises. Relative error about 1e-7.
+#[inline]
+fn exp_det(y: f32) -> f32 {
+    let k = (y * std::f32::consts::LOG2_E + 0.5).floor();
+    // ln 2 in two parts (the first with 8 trailing zero bits, so k * LN2_HI is exact for |k| < 2^8).
+    let r = (y - k * 0.693_145_751_953_125) - k * 1.428_606_765_330_187e-6;
+    let p = 1.0 + r * (1.0 + r * (0.5 + r * (1.0 / 6.0 + r * (1.0 / 24.0 + r * (1.0 / 120.0 + r * (1.0 / 720.0))))));
+    p * f32::from_bits(((k as i32 + 127) as u32) << 23)
+}
+
+/// The hidden layers' `tanh`: `1 - 2 / (e^(2|x|) + 1)` with [`exp_det`], sign restored; |x| >= 9.1 gives +-1 (as tanh rounded to f32). Absolute
+/// error under 2e-7 against the exact tanh (test below), the same bits on every OS (2026-12-18; Apple's, glibc's and
+/// the `libm` crate's `tanhf` differ in the last bit). Measured under load, in-process (results/xplat_phase1_2026-12-18,
+/// `libm_bench`): 1.0 ns per value over rows of 16 (forward_rows) against 2.7 ns for Apple's `tanhf`, 10.7 for libm's.
+#[inline]
+pub fn tanh_det(x: f32) -> f32 {
+    let a = x.abs().min(9.5);
+    let e = exp_det(2.0 * a);
+    // From 9.1 on, tanh rounds to 1 in f32 (a select, so the loop still vectorises).
+    let t = if a >= 9.1 { 1.0 } else { 1.0 - 2.0 / (e + 1.0) };
+    t.copysign(x)
 }
 
 /// One MLP: layer sizes and, per layer, the weights (out x in, row-major) then the biases.
@@ -101,7 +128,11 @@ impl Mlp {
                 for (w, v) in row.iter().zip(input) {
                     s += w * v;
                 }
-                *y = if l == last { s } else { s.tanh() };
+                *y = s;
+            }
+            if l != last {
+                // After the sums, so the loop vectorises (tanh_det is plain arithmetic).
+                out.iter_mut().for_each(|y| *y = tanh_det(*y));
             }
             acts.push(out);
         }
@@ -126,7 +157,7 @@ impl Mlp {
                         s[r] += w * v[r];
                     }
                 }
-                *y = if l == last { s } else { s.map(f32::tanh) };
+                *y = if l == last { s } else { s.map(tanh_det) };
             }
             input = out;
         }
@@ -205,7 +236,7 @@ pub fn rows(own: &[f64], opp: &[f64], spr: f64, oop: bool, compat: Compat) -> Ve
     let mean_strength = |r: &[f64], w: f64| r.iter().zip(share).zip(strength).map(|((x, s), e)| x * s * e).sum::<f64>() / w;
     let (own_s, opp_s) = (mean_strength(own, own_w), mean_strength(opp, opp_w));
     let range_eq = own.iter().zip(share).zip(&eq).map(|((x, s), e)| x * s * e).sum::<f64>() / own_w;
-    let ln_spr = spr.max(0.05).ln();
+    let ln_spr = libm::log(spr.max(0.05));
     (0..NUM_CLASSES)
         .map(|c| {
             // Where the class sits in its own range by equity against the other range.
@@ -511,6 +542,23 @@ pub fn split(lines: &[serde_json::Value], keep_training: impl Fn(u64) -> bool) -
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn tanh_det_is_close_to_tanh() {
+        let mut worst = 0.0f64;
+        for i in 0..400_000 {
+            let x = -12.0 + i as f32 * 6e-5;
+            worst = worst.max((super::tanh_det(x) as f64 - (x as f64).tanh()).abs());
+        }
+        assert!(worst < 2e-7, "{worst}");
+        assert_eq!(super::tanh_det(0.0), 0.0);
+        assert_eq!(super::tanh_det(20.0), 1.0);
+        assert_eq!(super::tanh_det(-20.0), -1.0);
+        // Pinned bits: plain IEEE arithmetic gives these on every machine (a change here is a change of answers).
+        let bits: Vec<u32> = [-3.0f32, -0.5, 0.001, 0.25, 1.0, 2.5].iter().map(|&x| super::tanh_det(x).to_bits()).collect();
+        assert_eq!(bits, PINNED_TANH_BITS, "{bits:x?}");
+    }
+    const PINNED_TANH_BITS: [u32; 6] = [0xbf7e_bbe9, 0xbeec_9a9e, 0x3a83_1200, 0x3e7a_cbf4, 0x3f42_f7d6, 0x3f7c_92c1];
+
     use super::*;
 
     fn line(n: u64, oop: f64, ip: f64, spr: f64, flop: &str) -> serde_json::Value {
