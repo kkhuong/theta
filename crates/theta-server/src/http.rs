@@ -117,6 +117,7 @@ static ASSETS: &[Asset] = &[
     asset!("app/js/settings.js", "text/javascript; charset=utf-8"),
     asset!("app/js/settingsdialog.js", "text/javascript; charset=utf-8"),
     asset!("app/js/sidebyside.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/simsstore.js", "text/javascript; charset=utf-8"),
     asset!("app/js/solve.js", "text/javascript; charset=utf-8"),
     asset!("app/js/spot.js", "text/javascript; charset=utf-8"),
     asset!("app/js/spotform.js", "text/javascript; charset=utf-8"),
