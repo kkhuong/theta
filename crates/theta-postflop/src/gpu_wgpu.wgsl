@@ -358,6 +358,14 @@ fn walk(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index) l
     top = p.top != 0u;
     tb = 0u;
     fk = 0u;
+    // Workgroup memory is not zero-initialised (the pipeline skips it): the reach flags start cleared, published by a
+    // barrier before the first `any_reach`. Every other workgroup array is written before it is read.
+    if (lid == 0u) {
+        atomicStore(&flags[0], 0u);
+        atomicStore(&flags[1], 0u);
+        atomicStore(&flags[2], 0u);
+    }
+    workgroupBarrier();
     if (top) { tbase = OFF_TOPT; s0 = 0u; } else { tbase = OFF_NODES; s0 = tab[OFF_UNITS + wg.x]; }
     let du = nd(s0, 3u) & 0xFFFFu;
     let slot = nd(s0, 6u);

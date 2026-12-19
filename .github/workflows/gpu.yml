@@ -52,6 +52,15 @@ jobs:
       - name: Mesa lavapipe (a Vulkan driver on the CPU)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1
+      - name: DXC (Windows; wgpu's DX12 backend falls back to FXC without it, which rejects the kernel's barriers)
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v1.8.2502 -R microsoft/DirectXShaderCompiler -p 'dxc_*.zip' -O dxc.zip
+          7z x -odxc dxc.zip > /dev/null
+          echo "$(cygpath -w "$PWD/dxc/bin/x64")" >> "$GITHUB_PATH"
       - name: Build the kernel's tests
         run: cargo test --profile fast-test --locked -p theta-postflop --features gpu-wgpu --lib --no-run
       - name: The adapter and the kernel's tests (CPU agreement, bit identity, ICM, low_memory)
