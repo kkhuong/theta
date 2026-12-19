@@ -1955,7 +1955,8 @@ Aggregate flop report (Pio's aggregate reports, GTO Wizard's flop reports): solv
 | `threads` | integer |  |  | Threads for each solve (0 = all). |
 | `villain_model` | object |  |  | Against a player model: on every flop the model's postflop tendencies are locked onto one player (postflop_play_as_model) and the spot is solved again, so the report shows how to play against that player (the other player adapts). trust below 1: the other player trusts the read that much (postflop_trust); each flop's villain_model holds the readout. |
 | `lead_raise` | string |  | `"55"` | IP's raise against OOP's flop lead, % of the pot after calling, added where the spot's IP flop raises have no sized raise (only all-in, or none; later raises all-in): a lead IP can answer only all-in is a block bet the tree cannot punish. GTO Wizard's library trees raise 33 % or 55 %. "": the spot's tree as given. |
-| `standard_sizes` | boolean |  | `false` | Standard report sizes: replace the spot's bets (and cap) with the shared report bet menu (flop b33 and b75, turn and river b75, no raises; returned as standard_sizes), so reports of different spots use one menu. false: the spot's own sizes (the same menu when the spot gives none). |
+| `standard_sizes` | boolean |  | `false` | Standard report sizes: replace the spot's bets (and cap) with the shared report bet menu (flop b33 and b75, turn and river b75, no raises; returned as standard_sizes), so reports of different spots use one menu. false: the spot's own sizes (the same menu when the spot gives none). The same as sizes "standard". |
+| `sizes` | "spot" \| "standard" \| "gtow" |  | `"spot"` | The tree's bet menu. spot: the spot's bets (standard sizes when it gives none). standard: as standard_sizes. gtow: GTO Wizard's library flop menu for a single-raised pot (OOP bets 33 % or all-in; IP after a check 20 / 33 / 55 / 83 / 125 % or all-in; raises 33 / 55 % of the pot after calling or all-in, re-raises all-in), below the flop one size (bet 75 % or all-in, raises all-in, no leads), cap 3, all-in at 65 % of the stack on the flop and turn; returned as size_menu. |
 | `cache` | boolean |  | `true` | Answer from the solve cache on disk if this question was solved before (the result then has cached: true and cache {solved_at, solve_seconds, provenance}); false solves again. Monte Carlo: the seed is part of the question (docs/USAGE.md, "Solve cache"). |
 
 #### `villain_model`: fields
@@ -2006,6 +2007,8 @@ Best size sweep over a set of flops: every flop solved once per candidate size o
 | `player` | "oop" \| "ip" |  | `"oop"` | Whose flop bet: OOP's first bet, or IP's bet after a check. |
 | `refine` | boolean |  | `false` | Per flop, also solve halfway between the best size and each neighbour. |
 | `threads` | integer |  |  |  |
+| `size_menu` | "spot" \| "standard" \| "gtow" |  | `"spot"` | The tree around the candidate size, as postflop_report's sizes: spot (the spot's bets), standard or gtow (GTO Wizard's library flop menu); the player's flop bet is then the candidate size alone. |
+| `warm_start` | boolean |  | `false` | Flop by flop, start each size's solve from the solved tree of the next smaller size (when at most twice as small), its regrets mapped onto the new tree; each solve still stops at its own target on its own tree false: every solve cold, size by size over all flops. Refined sizes are solved cold. Given (true or false), each size's row adds iterations, seconds and warm (whether it started warm), and the result warm_start: solves, warm, iterations, seconds. |
 
 
 ## report_queue
@@ -2017,7 +2020,7 @@ Flop reports one at a time (GTOpen's report queue): add queues a postflop_report
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `action` | "add" \| "list" \| "remove" \| "stop" \| "result" \| "estimate" | yes |  | add: queue a report (args); list: the running, waiting and finished reports; remove: take a waiting report out (id); stop: stop the running report (the next one starts); result: a finished report, or the running one's progress (id); estimate: how long a report would take (args). |
-| `args` | object |  |  | add, estimate: postflop_report's arguments (spot, flops, standard_sizes, why, ...). |
+| `args` | object |  |  | add, estimate: postflop_report's arguments (spot, flops, sizes, standard_sizes, why, ...). |
 | `id` | integer |  |  | remove, result: the report's number (from add or list). |
 | `label` | string |  |  | add: a name for the list (default: pot, stack and flops). |
 | `summary` | boolean |  | `false` | result: leave out the per-flop rows. |

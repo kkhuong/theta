@@ -620,6 +620,14 @@ at the node, before and after):
   and the flops furthest from the average play; a kind of flop is named only with at least 3 flops of it (`lines`,
   and the numbers behind them). `standard_sizes: true` replaces the spot's bets with the shared report bet menu (flop
   b33 and b75, turn and river b75, no raises, cap 2), so reports of different spots compare.
+  `sizes` names the tree's bet menu: `"spot"` (the default: the spot's bets), `"standard"` (as `standard_sizes`) or
+  `"gtow"`: GTO Wizard's library flop menu for a single-raised pot, read from its MTTGeneral 40.125bb BTN vs BB trees
+  (`fixtures/gtow/`): OOP bets 33 % or all-in; IP after a check bets 20 / 33 / 55 / 83 / 125 % or all-in; raises
+  (either player) 33 % or 55 % of the pot after calling or all-in, re-raises all-in; below the flop one size (bet 75 %
+  or all-in, raises all-in, no leads into the flop's aggressor: GTO Wizard's own turn and river menus would need about
+  14 GB even in compact storage), cap 3, all-in at 65 % of the stack on the flop and turn (`allin_commit`). The
+  result then has `size_menu` (`sizes`, `bets`). The app's flop report uses `"gtow"` by default
+  (results/report_sizes_2026-12-19: theta against GTO Wizard on six library flops with both trees).
 - `report_queue`: flop reports one at a time. `{"action": "add", "args": {postflop_report's arguments}}` queues one
   (it starts by itself when the ones before it are done; returns `id`, `ahead` and the estimate); `list` (running with
   its progress, waiting, finished: the last 20); `remove` a waiting one (`id`); `stop` stops the running one only, and
@@ -662,7 +670,11 @@ at the node, before and after):
   player), every size's EV and exploitability, and `tie`: the sizes whose EV is within the two solves' combined
   exploitability of the best (the solves cannot separate them; `separable` false); `best_mix` (share of flops each
   size wins), `one_size` (EV lost a hand by always using one size), `unseparable`. `refine` solves each flop again
-  halfway to the best size's neighbours. A sweep costs (sizes + 2 with refine) solves per flop.
+  halfway to the best size's neighbours. A sweep costs (sizes + 2 with refine) solves per flop. `size_menu` (`"spot"`,
+  `"standard"`, `"gtow"`, as the report's `sizes`) puts a named menu around the candidate; the player's flop bet is
+  then the candidate alone, its raises, turn and river as the menu has them. Warm starts between sizes (each solve
+  starting from the next smaller size's solved tree, GTOpen 1.51's idea) were measured and not kept: 1.4-1.8x the
+  iterations of cold solves (results/report_sizes_2026-12-19).
 
     theta --json call postflop_best_size '{"spot":{"pot":6,"stack":97,"oop_range":"...","ip_range":"..."},"flops":"quick","sizes":[33,50,75]}'
 
@@ -1318,8 +1330,8 @@ on to see how the other player adapted.
   share flop by flop); Best size… (a best size sweep of OOP's first bet: the best size per flop, ≈ where the solves
   cannot separate sizes, the best-size mix and the cost of always using one size); click a flop to put it on the
   board; CSV export. Reports are cached by the server. **In short** on top of an open report says its main points in
-  words (fold it away by its heading; a flop named in it is a link). **Standard report sizes** (on by default) uses the
-  shared report bet menu; off, the Setup sizes. Under the form, "Takes about N min" (the pace of your newest report of
+  words (fold it away by its heading; a flop named in it is a link). **Tree**: GTO Wizard sizes (the default: GTO Wizard's
+  library flop menu, `sizes: "gtow"`), Standard report sizes (the shared report bet menu) or Setup form sizes. Under the form, "Takes about N min" (the pace of your newest report of
   this spot) or "Takes roughly" (another spot's), nothing before the first report. One report runs at a time: while one
   runs, Run reads **Add to queue**; waiting reports are listed with a × to take one out; STOP stops the running report
   only and the next one starts. The queue is the server's (`report_queue`): it outlives the dialog and a restart.
