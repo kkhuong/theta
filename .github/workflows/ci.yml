@@ -41,20 +41,17 @@ jobs:
   # a shard builds once (cache shared per platform) and runs a third of the tests. Shard 1 also runs the doctests,
   # the docs and architecture checks and the smoke test.
   test:
-    name: test ${{ matrix.name }} ${{ matrix.shard }}/3
-    runs-on: ${{ matrix.os }}
+    name: test ${{ matrix.platform.name }} ${{ matrix.shard }}/3
+    runs-on: ${{ matrix.platform.os }}
     timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
-        name: [linux-x86_64, linux-aarch64, macos-arm64, macos-x86_64, windows-msvc]
+        # A merge train's ci/** run leaves out Intel macOS: GitHub's macos-15-intel runners are few and queue for an
+        # hour or more (2026-12-18), and the Mac's own gates cover macOS (arm64; Rosetta checked x86_64 once). main,
+        # pull requests and the schedule run all five.
+        platform: ${{ fromJSON(startsWith(github.ref, 'refs/heads/ci/') && '[{"name":"linux-x86_64","os":"ubuntu-24.04"},{"name":"linux-aarch64","os":"ubuntu-24.04-arm"},{"name":"macos-arm64","os":"macos-15"},{"name":"windows-msvc","os":"windows-2025"}]' || '[{"name":"linux-x86_64","os":"ubuntu-24.04"},{"name":"linux-aarch64","os":"ubuntu-24.04-arm"},{"name":"macos-arm64","os":"macos-15"},{"name":"macos-x86_64","os":"macos-15-intel"},{"name":"windows-msvc","os":"windows-2025"}]') }}
         shard: [1, 2, 3]
-        include:
-          - { name: linux-x86_64, os: ubuntu-24.04 }
-          - { name: linux-aarch64, os: ubuntu-24.04-arm }
-          - { name: macos-arm64, os: macos-15 }
-          - { name: macos-x86_64, os: macos-15-intel }
-          - { name: windows-msvc, os: windows-2025 }
     steps:
       - name: Keep LF line endings (Windows)
         # Tests compare text with recorded fixtures; theta/.gitattributes keeps them as stored anyway.
@@ -64,7 +61,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          shared-key: test-${{ matrix.name }}
+          shared-key: test-${{ matrix.platform.name }}
           save-if: ${{ matrix.shard == 1 }}
       - uses: taiki-e/install-action@v2
         with:

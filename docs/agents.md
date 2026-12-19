@@ -425,7 +425,8 @@ not depend on the machine.
       **Since 2026-12-18 the public CI is the heavy gate** (Kevin: higher throughput at the same bar): the train's
       exact commit goes to github.com/kkhuong/theta first (`scripts/ci-branch.sh`: theta/ split, `secret-scan.sh`,
       pushed to the mirror as `ci/train-<sha>`; `ci.yml` runs on `ci/**`: the suite in three shards on Linux x86_64
-      and aarch64, macOS arm64 and x86_64 and Windows, lint, theta-check, the x86-64-v3 job), and while it runs the
+      and aarch64, macOS arm64 and Windows (Intel macOS only on main: its runners queue for an hour), lint,
+      theta-check, the x86-64-v3 job), and while it runs the
       Mac does the fast gates: check-arch, the fast-test build, check-docs, the train's own affected tests
       (`scripts/test-affected.sh origin/main`), the stale-path check, theta-check, the app smoke and the unsafe gate's
       heavy checks. The merge passes when both pass; the CI branch is deleted afterwards (the run stays listed:
