@@ -1393,7 +1393,7 @@ mod tests {
                 }
                 a.children.iter().for_each(|c| layout(c, out));
             }
-            Node::Chance(c) => c.children.iter().for_each(|c| layout(c, out)),
+            Node::Chance(c) => c.children().iter().for_each(|c| layout(c, out)),
             _ => {}
         }
     }
@@ -1492,8 +1492,8 @@ mod tests {
                     next(c.placement(), 1);
                     next(c.cards.placement(), c.cards.len());
                     next(c.mirrors.placement(), c.mirrors.len());
-                    next(c.children.placement(), c.children.len());
-                    c.children.iter().for_each(|x| walk(x, base, at, id, menus));
+                    next(c.children().placement(), c.children().len());
+                    c.children().iter().for_each(|x| walk(x, base, at, id, menus));
                 }
                 _ => {}
             }

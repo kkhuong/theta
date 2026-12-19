@@ -197,6 +197,29 @@ storages, each chosen for a whole build by a closure around it (a UPI `build_tre
 and u16 sums, 4 bytes per entry), `tree::build_without_sums` (f32 regrets only, the last iterate), `tree::build_compact`
 (no sums, 8-bit river regrets). theta-study's `spots::storage` picks one for `postflop_solve` (`storage: "auto"`).
 
+**The compact storage's river** (2026-12-19, `results/compact_river_2026-12-19`), where nearly all of a flop tree's
+entries are:
+- *Rows without the hands the board blocks* (`tree::Live`): a river decision's 8-bit row keeps only the hands that
+  hold neither the turn nor the river card (about 8 % of a flop range's hands are left out: they never reach the
+  decision). `Packed` spreads and gathers, so every reader and kernel still sees full `actions x hands` rows, a
+  left-out hand's regrets 0 (its values are computed and dropped, as before their regrets were kept without effect).
+  The encoding works on the kept row (its maximum, seed and per-hand guard), so a turn or flop solve's numbers are
+  the old ones within the 8-bit code's rounding, not bit for bit (a river root, which blocks nothing, is bit for
+  bit). The GPU reads the same rows through a per-board hand table (`ltab`).
+- *One river subtree shape per river deal* (`rivers.rs`): under a turn line every river card's subtree is the same
+  tree, so a compact build keeps it once (`rivers::Shape`: nodes without rows, decisions numbered from 0) and per card
+  only its rows (one row of the 8-bit arena, depth-first: the unshared tree's layout), its scales, its showdown table
+  and its `Live` hands (`rivers::Run`). A walk gets each card's subtree as an ordinary subtree built for the visit
+  (`ChanceNode::par_children` / `par_children_mut` / `children_iter`: the shape with the card's rows copied into an
+  arena of its own, copied back after a walk that changes them), so every walk does what it does on the unshared
+  tree in the same order: the same bits (test `rivers::tests::shared_rivers_give_the_unshared_bits`). `ChanceNode`'s
+  `children()` panics on a shared deal, so no reader can skip one; what needs the nodes themselves (UPI commands,
+  locks, path readers, the GPU's flattening, isomorphic expansion, `set_compression`, warm start) builds the subtrees
+  for good first (`Game::unshare_rivers`, or `Game::unshare_along(path)` for the deals a path goes through; theta-api's
+  node readers do the latter). `Builder::share_rivers(false)` builds a compact tree unshared.
+- On the GTO Wizard-exact Ks7d2c flop the compact estimate went from 11.33 GB to 9.17 GB (rows 9.73 -> 8.96 GB,
+  node metadata 1.51 -> 0.12 GB).
+
 **Layout** (`src/arena.rs`, stream W31, `results/layout_2026-12-15`). They live in one arena per tree, not in a heap
 vector per decision: `Builder::build` counts the tree first (`Builder::count`, exact) and allocates two blocks, one of
 regrets and one of strategy sums (with 16-bit storage an `i16` and a `u16` block), then hands each decision its rows in
@@ -238,7 +261,7 @@ the root), a key for state kept beside the tree (theta-pio's Pio state, with `Ga
 settings (strategy lock, frozen hands, incentives) are one pointer, `ActionNode::extra` (`None` on almost every
 decision; read with `strategy_lock()`, `frozen()`, `incentives()`). A compressed decision's 16-bit storage body
 (`Packed`: the two rows' handles and scales) sits in the node arena right after the decision's body (refactor phase
-3; it was a heap block per decision). `ActionNode` 240 -> 168 -> 136 bytes (2026-12-18), `Packed` 56 -> 40. Tests:
+3; it was a heap block per decision). `ActionNode` 240 -> 168 -> 136 bytes (2026-12-18), `Packed` 56 -> 40 (48 since 2026-12-19: the compact river's `Live`). Tests:
 `arena::tests::node_lists_and_boxes_own_their_values`, `shared_lists_are_read_through_every_handle`,
 `an_arena_past_one_block_takes_the_rest_in_further_blocks`, `a_built_tree_is_one_arena_in_depth_first_order` (the
 metadata is one chunk in depth-first order with ids 0, 1, 2, ..., every decision with an equal menu holding the same
@@ -258,7 +281,8 @@ flags are theta-pio's, kept beside the tree (refactor phase 3).
 touches the f32 arenas first, so its peak is higher. While compressed, only `iterate`
 and the `*_fast` readers work; call `set_compression(false)` before reading `strat_sum` / `regrets`, `ev`,
 `hand_evs` or running a Pio walk (`ev`, `hand_evs` and `exploitability` answer on the fast walk while compressed).
-On top come the nodes: `Node` is 40 bytes, `ActionNode` 136 (168 before 2026-12-18), `ChanceNode` 64 (88), an action 16
+On top come the nodes: `Node` is 40 bytes, `ActionNode` 136 (168 before 2026-12-18), `ChanceNode` 80 (88; 64 from
+2026-12-18 to 2026-12-19, before its shared-rivers handle), `Packed` 48 (40 before the compact river's `Live` handle), an action 16
 (once per distinct menu since 2026-12-18, on the heap), the rest in the node arena; K72r's node metadata is 133.0 MB
 since then.
 The K72r benchmark tree (1.58 M nodes, 550 M entries), measured with `examples/pf_mem.rs` (2026-12-15): 558,024
@@ -306,8 +330,9 @@ showdown, regret entries), `hands`, `bytes_uncompressed` / `bytes_compressed` (p
 Linux). Model (calibrated on the M3 Pro, `src/estimate.rs`):
 
 - memory (`estimate::memory`, by part, 2026-12-18) = the storage's rows (exact: f32 8 bytes per regret entry, 4
-  without sums or in 16 bits, compact 4 per flop / turn entry and 1 per river entry) + the node metadata (exact:
-  `TreeCount::meta_bytes` and the 16-bit or 8-bit `Packed` bodies) + one showdown table per river board + 2 KB per
+  without sums or in 16 bits, compact 4 per flop / turn entry and 1 per river entry the board does not block,
+  `TreeCount::river_words`) + the node metadata (exact: `TreeCount::meta_bytes` and the 16-bit `Packed` bodies;
+  compact: `TreeCount::meta_compact`, the shared river subtrees' layout) + one showdown table per river board + 2 KB per
   solving thread and hand of the larger range (256 bytes on a river) + 13 MB (23 MB for a tree that deals cards) + 2
   bytes per node. Measured on GTO Wizard's 40bb BTN vs BB river, turn and flops in all four storages and 1 to 11
   threads (results/arena_storage_2026-12-18): within 2 % of the peak RSS of every turn and flop. The model before

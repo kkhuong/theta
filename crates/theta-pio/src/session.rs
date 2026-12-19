@@ -414,8 +414,9 @@ pub struct Session {
     output_dir: Option<std::path::PathBuf>,
 }
 
-/// Commands that never read or change the tree's nodes: they run on an isomorphic build as it
-/// is. Every other command sees the full tree (`Game::expand_isomorphic` first).
+/// Commands that never read or change the tree's nodes: they run on an isomorphic build (and on the compact
+/// storage's shared river subtrees) as it is. Every other command sees the full tree with every node built
+/// (`Game::expand_isomorphic` and `Game::unshare_rivers` first).
 const TREE_FREE: &[&str] = &[
     "help", "echo", "is_ready", "set_end_string", "reset_end_string", "show_version", "list_algorithms",
     "set_algorithm", "set_accuracy", "set_threads", "set_info_freq", "set_first_iteration_player",
@@ -544,6 +545,8 @@ impl Session {
         let mut slot = self.game_lock();
         if let Some(g) = slot.as_mut() {
             g.expand_isomorphic();
+            // The compact storage's shared river subtrees (theta-postflop `rivers`): UPI commands see every node.
+            g.unshare_rivers();
             // The payload build_tree leaves for the v4 walks (left out for theta's kernel). Only
             // on a tree not solved yet: it resets the strategy sums to the even row.
             if pending && matches!(algorithm, 0 | 4) && g.iteration == 0 {
@@ -1654,7 +1657,7 @@ impl Session {
                 let i = child_slot(n, t).ok_or("incorrect node")?;
                 n = match n {
                     Node::Action(a) => a.children.get_mut(i),
-                    Node::Chance(c) => c.children.get_mut(i),
+                    Node::Chance(c) => c.children_mut().get_mut(i),
                     _ => None,
                 }
                 .ok_or("incorrect node")?;
@@ -6475,7 +6478,7 @@ impl Session {
                 let i = child_slot(n, t).ok_or("incorrect path")?;
                 n = match n {
                     Node::Action(a) => a.children.get(i),
-                    Node::Chance(c) => c.children.get(i),
+                    Node::Chance(c) => c.children().get(i),
                     _ => None,
                 }
                 .ok_or("incorrect node")?;
@@ -6997,7 +7000,7 @@ impl Session {
             let i = child_slot(n, t).ok_or("incorrect path")?;
             n = match n {
                 Node::Action(a) => a.children.get(i),
-                Node::Chance(c) => c.children.get(i),
+                Node::Chance(c) => c.children().get(i),
                 _ => None,
             }
             .ok_or("incorrect node")?;
@@ -7362,7 +7365,7 @@ fn append_freq_lines(out: &mut String, node: &Node, path: &str, pp: bool) {
         }
         return;
     };
-    if let Some(first) = chance.children.first() {
+    if let Some(first) = chance.children().first() {
         let next = format!("{path}:?");
         append_freq_lines(out, first, &next, pp);
     }
@@ -7600,7 +7603,7 @@ fn append_v4l_strats(
     }
     let children: Vec<&Node> = match node {
         Node::Action(a) => a.children.iter().collect(),
-        Node::Chance(c) => c.children.iter().collect(),
+        Node::Chance(c) => c.children().iter().collect(),
         _ => return,
     };
     let names = child_tokens(node);
@@ -7651,7 +7654,7 @@ fn append_v4_strats(
     }
     let children: Vec<&Node> = match node {
         Node::Action(a) => a.children.iter().collect(),
-        Node::Chance(c) => c.children.iter().collect(),
+        Node::Chance(c) => c.children().iter().collect(),
         _ => return,
     };
     let names = child_tokens(node);
@@ -7712,7 +7715,7 @@ fn append_fresh_strats(
     }
     let children: Vec<&Node> = match node {
         Node::Action(a) => a.children.iter().collect(),
-        Node::Chance(c) => c.children.iter().collect(),
+        Node::Chance(c) => c.children().iter().collect(),
         _ => return,
     };
     let names = child_tokens(node);
@@ -7800,7 +7803,7 @@ fn strat_tree_has_wide_action(n: &Node) -> bool {
         Node::Action(a) => {
             a.children.len() > 1 || a.children.iter().any(strat_tree_has_wide_action)
         }
-        Node::Chance(c) => c.children.iter().any(strat_tree_has_wide_action),
+        Node::Chance(c) => c.children().iter().any(strat_tree_has_wide_action),
         _ => false,
     }
 }
@@ -7836,7 +7839,7 @@ fn append_check_strats(out: &mut String, node: &Node, path: &str, depth: i32, cl
     }
     let children: Vec<&Node> = match node {
         Node::Action(a) => a.children.iter().collect(),
-        Node::Chance(c) => c.children.iter().collect(),
+        Node::Chance(c) => c.children().iter().collect(),
         _ => return,
     };
     let names = child_tokens(node);
@@ -8316,7 +8319,7 @@ fn zero_reach_split(g: &Game, path: &str) -> Option<ZeroReachSplit> {
                     }
                 }
             }
-            node = c.children.get(i)?;
+            node = c.children().get(i)?;
         } else {
             break;
         }
@@ -8356,7 +8359,7 @@ fn zero_reach_split(g: &Game, path: &str) -> Option<ZeroReachSplit> {
                     Some(child) => child,
                     None => break,
                 },
-                Node::Chance(c) => match c.children.get(i) {
+                Node::Chance(c) => match c.children().get(i) {
                     Some(child) => child,
                     None => break,
                 },
@@ -8547,7 +8550,7 @@ fn set_icm_off_walk(n: &Node) {
             if c.board.len() == 3 {
                 panic!("set_icm off calls 0x1402ca500 from 0x140032850");
             }
-            for c in &c.children {
+            for c in c.children().iter() {
                 set_icm_off_walk(c);
             }
         }
@@ -8656,7 +8659,7 @@ fn diff_shorts(n: &Node) -> [u32; 2] {
         Node::Fold { invested, .. } | Node::Showdown { invested, .. } => {
             [diff_chip(invested[0]), diff_chip(invested[1])]
         }
-        Node::Chance(c) => c.children.first().map(diff_shorts).unwrap_or([0, 0]),
+        Node::Chance(c) => c.children().first().map(diff_shorts).unwrap_or([0, 0]),
     }
 }
 
@@ -8691,7 +8694,7 @@ fn diff_short_order(n: &Node) -> i32 {
             let below = a.children.iter().map(diff_short_order).max().unwrap_or(0);
             local.max(below)
         }
-        Node::Chance(c) => c.children.first().map(diff_short_order).unwrap_or(0),
+        Node::Chance(c) => c.children().first().map(diff_short_order).unwrap_or(0),
         Node::Fold { .. } | Node::Showdown { .. } => 0,
     }
 }
@@ -9435,7 +9438,7 @@ fn node_slots(root: &Node, path: &str) -> Option<Vec<u32>> {
         let i = child_slot(n, t)?;
         n = match n {
             Node::Action(a) => a.children.get(i),
-            Node::Chance(c) => c.children.get(i),
+            Node::Chance(c) => c.children().get(i),
             _ => None,
         }?;
         idx.push(i as u32);
@@ -9495,7 +9498,7 @@ fn node_at<'a>(root: &'a Node, idx: &[usize]) -> Option<&'a Node> {
     for &i in idx {
         n = match n {
             Node::Action(a) => a.children.get(i)?,
-            Node::Chance(c) => c.children.get(i)?,
+            Node::Chance(c) => c.children().get(i)?,
             _ => return None,
         };
     }
@@ -9507,7 +9510,7 @@ fn node_at_mut<'a>(root: &'a mut Node, idx: &[usize]) -> Option<&'a mut Node> {
     for &i in idx {
         n = match n {
             Node::Action(a) => a.children.get_mut(i)?,
-            Node::Chance(c) => c.children.get_mut(i)?,
+            Node::Chance(c) => c.children_mut().get_mut(i)?,
             _ => return None,
         };
     }
@@ -9536,7 +9539,7 @@ fn locate_node_mut<'a>(root: &'a mut Node, path: &str) -> Result<&'a mut Node, S
         let i = child_slot(n, t).ok_or("incorrect path")?;
         n = match n {
             Node::Action(a) => a.children.get_mut(i),
-            Node::Chance(c) => c.children.get_mut(i),
+            Node::Chance(c) => c.children_mut().get_mut(i),
             _ => None,
         }
         .ok_or("incorrect path")?;
@@ -9569,7 +9572,7 @@ fn line_proto<'a>(
         Node::Chance(c) => {
             let t = tokens[0];
             let i = if t == "?" {
-                if c.children.is_empty() {
+                if c.children().is_empty() {
                     return Err("incorrect path");
                 }
                 0
@@ -9579,7 +9582,7 @@ fn line_proto<'a>(
                     .position(|&card| card_str(card) == t)
                     .ok_or("incorrect path")?
             };
-            line_proto(&c.children[i], &tokens[1..])
+            line_proto(&c.children()[i], &tokens[1..])
         }
         _ => Err("incorrect path"),
     }
@@ -9603,10 +9606,10 @@ fn line_matches(node: &Node, tokens: &[&str], n_act: usize) -> bool {
             line_matches(&a.children[i], &tokens[1..], n_act)
         }
         Node::Chance(c) => {
-            if c.children.is_empty() {
+            if c.children().is_empty() {
                 return true;
             }
-            c.children
+            c.children()
                 .iter()
                 .all(|ch| line_matches(ch, &tokens[1..], n_act))
         }
@@ -9636,10 +9639,10 @@ fn line_apply(
             }
         }
         Node::Chance(c) => {
-            if c.children.is_empty() {
+            if c.children().is_empty() {
                 return;
             }
-            for ch in &mut c.children {
+            for ch in c.children_mut().iter_mut() {
                 line_apply(ch, &tokens[1..], f);
             }
         }
@@ -9669,7 +9672,7 @@ fn lock_street(node: &mut Node, pio: &PioNodes, limit: u8, hands: &[Vec<(Card, C
             if (c.board.len() as u8) > limit {
                 return;
             }
-            for ch in &mut c.children {
+            for ch in c.children_mut().iter_mut() {
                 lock_street(ch, pio, limit, hands, flags);
             }
         }
@@ -9689,7 +9692,7 @@ fn clear_locks(node: &mut Node, pio: &PioNodes) {
             }
         }
         Node::Chance(c) => {
-            for ch in &mut c.children {
+            for ch in c.children_mut().iter_mut() {
                 clear_locks(ch, pio);
             }
         }
@@ -9706,7 +9709,7 @@ fn clear_incentive_flags(node: &mut Node) {
             }
         }
         Node::Chance(c) => {
-            for ch in &mut c.children {
+            for ch in c.children_mut().iter_mut() {
                 clear_incentive_flags(ch);
             }
         }
@@ -9843,7 +9846,7 @@ fn path_range(
                     runout.push(card);
                 }
                 parent_board = runout;
-                n = c.children.get(i).ok_or("incorrect path")?;
+                n = c.children().get(i).ok_or("incorrect path")?;
             }
             _ => return Err("incorrect path".into()),
         }
@@ -9915,7 +9918,7 @@ fn path_reaches(
                     runout.push(card);
                 }
                 parent_board = runout;
-                n = c.children.get(i).ok_or("incorrect path")?;
+                n = c.children().get(i).ok_or("incorrect path")?;
             }
             _ => return Err("incorrect path".into()),
         }
@@ -10157,7 +10160,7 @@ fn tree_wide_payload_missing(n: &Node, pio: &PioNodes, flags: u64) -> bool {
             .iter()
             .any(|c| tree_wide_payload_missing(c, pio, flags)),
         Node::Chance(c) => c
-            .children
+            .children()
             .iter()
             .any(|c| tree_wide_payload_missing(c, pio, flags)),
         _ => false,
@@ -10219,7 +10222,7 @@ fn splits_stop(n: &Node, pio: &PioNodes, target: u8, flags: u64) -> SplitsStop {
         Node::Chance(c) => {
             let street = c.board.len() as u8;
             if street < target {
-                for child in &c.children {
+                for child in c.children().iter() {
                     let stop = splits_stop(child, pio, target, flags);
                     if !matches!(stop, SplitsStop::Ok) {
                         return stop;
@@ -10283,7 +10286,7 @@ fn round_up_null_deal(root: &Node) -> bool {
     if chance.board.len() != 3 {
         return false;
     }
-    let Some(turn) = chance.children.first() else {
+    let Some(turn) = chance.children().first() else {
         return false;
     };
     one_child_chance(turn).is_some_and(|ch| ch.board.len() == 4)
@@ -10313,7 +10316,7 @@ fn one_child_chance(root: &Node) -> Option<&theta_postflop::tree::ChanceNode> {
 fn partial_children(n: &Node) -> &[Node] {
     match n {
         Node::Action(a) => &a.children,
-        Node::Chance(c) => &c.children,
+        Node::Chance(c) => &c.children(),
         Node::Fold { .. } | Node::Showdown { .. } => &[],
     }
 }
@@ -10395,7 +10398,7 @@ fn partial_target(g: &Game, path: &str) -> Result<(Vec<usize>, [Vec<f32>; 2]), S
                         }
                     }
                 }
-                c.children.get(i).ok_or("incorrect node")?
+                c.children().get(i).ok_or("incorrect node")?
             }
             Node::Fold { .. } | Node::Showdown { .. } => return Err("incorrect node".into()),
         };
@@ -10435,7 +10438,7 @@ fn node_reach<'a>(g: &'a Game, path: &str) -> Result<(&'a Node, [Vec<f32>; 2]), 
                         reach[p][h as usize] = 0.0;
                     }
                 }
-                n = c.children.get(i).ok_or_else(|| "incorrect node".to_string())?;
+                n = c.children().get(i).ok_or_else(|| "incorrect node".to_string())?;
             }
             _ => return Err("incorrect node".into()),
         }
@@ -10483,7 +10486,7 @@ fn pio_path_steps(path: &str) -> Option<Vec<&str>> {
 fn child_slot(n: &Node, t: &str) -> Option<usize> {
     if t == "?" {
         return match n {
-            Node::Chance(c) if !c.children.is_empty() => Some(0),
+            Node::Chance(c) if !c.children().is_empty() => Some(0),
             _ => None,
         };
     }
@@ -10494,7 +10497,7 @@ fn child_by_token<'a>(n: &'a Node, t: &str) -> Option<&'a Node> {
     let i = child_slot(n, t)?;
     match n {
         Node::Action(a) => a.children.get(i),
-        Node::Chance(c) => c.children.get(i),
+        Node::Chance(c) => c.children().get(i),
         _ => None,
     }
 }
@@ -10505,7 +10508,7 @@ fn child_by_token<'a>(n: &'a Node, t: &str) -> Option<&'a Node> {
 fn max_bet_sizes(node: &Node) -> i32 {
     match node {
         Node::Fold { .. } | Node::Showdown { .. } => 0,
-        Node::Chance(ch) => ch.children.first().map(max_bet_sizes).unwrap_or(0),
+        Node::Chance(ch) => ch.children().first().map(max_bet_sizes).unwrap_or(0),
         Node::Action(a) => {
             let here = a
                 .children
@@ -10537,7 +10540,7 @@ fn tally(node: &Node, rows: &mut [[i32; 4]; 5], board_len: usize) {
         }
         Node::Chance(c) => {
             let next = c.board.len() + 1;
-            for child in &c.children {
+            for child in c.children().iter() {
                 tally(child, rows, next);
             }
             (2, c.board.len())
@@ -11564,7 +11567,7 @@ fn collect_flag_paths(g: &PioGame, n: &Node, path: &str, idx: &mut Vec<u32>, mas
             }
         }
         Node::Chance(c) => {
-            for (i, (child, card)) in c.children.iter().zip(&c.cards).enumerate() {
+            for (i, (child, card)) in c.children().iter().zip(&c.cards).enumerate() {
                 idx.push(i as u32);
                 collect_flag_paths(g, child, &format!("{path}:{}", card_str(*card)), idx, mask, out);
                 idx.pop();
@@ -12632,7 +12635,7 @@ mod tests {
     fn action_node_count(n: &Node) -> usize {
         match n {
             Node::Action(a) => 1 + a.children.iter().map(action_node_count).sum::<usize>(),
-            Node::Chance(c) => c.children.iter().map(action_node_count).sum(),
+            Node::Chance(c) => c.children().iter().map(action_node_count).sum(),
             _ => 0,
         }
     }
@@ -17757,7 +17760,7 @@ TOTAL: 6
                         }
                     }
                     Node::Chance(c) => {
-                        for ch in &c.children {
+                        for ch in c.children().iter() {
                             count(ch, wide);
                         }
                     }

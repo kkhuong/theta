@@ -25,6 +25,8 @@ pub mod payoff;
 pub mod multiway;
 /// One heads-up flop with postflop and check-down EVs per hand, for theta-preflop's equity realization.
 pub mod realize;
+/// The compact storage's shared river subtrees: one shape per river deal, each card's rows.
+pub mod rivers;
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 pub mod gpu;
 /// CUDA / HIP runtime layer for Linux and Windows GPUs (feature `gpu-rt`; untested on hardware).

@@ -35,7 +35,7 @@ fn chance(n: &Node) -> Option<&theta_postflop::tree::ChanceNode> {
 /// (cards built at the first deal, cards built at the deal after each of them, summed).
 fn counts(g: &Game) -> (usize, usize) {
     let c = chance(&g.root).unwrap();
-    let below: usize = c.children.iter().map(|n| chance(n).map_or(0, |d| d.cards.len())).sum();
+    let below: usize = c.children().iter().map(|n| chance(n).map_or(0, |d| d.cards.len())).sum();
     (c.cards.len(), below)
 }
 

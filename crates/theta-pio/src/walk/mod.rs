@@ -677,7 +677,7 @@ pub(crate) fn node_steps<'a>(node: &'a Node, steps: &[usize]) -> &'a Node {
     for &i in steps {
         n = match n {
             Node::Action(a) => &a.children[i],
-            Node::Chance(c) => &c.children[i],
+            Node::Chance(c) => &c.children()[i],
             Node::Fold { .. } | Node::Showdown { .. } => {
                 panic!("partial solve stepped through a terminal")
             }
@@ -691,7 +691,7 @@ pub(crate) fn node_steps_mut<'a>(node: &'a mut Node, steps: &[usize]) -> &'a mut
     for &i in steps {
         n = match n {
             Node::Action(a) => &mut a.children[i],
-            Node::Chance(c) => &mut c.children[i],
+            Node::Chance(c) => &mut c.children_mut()[i],
             Node::Fold { .. } | Node::Showdown { .. } => {
                 panic!("partial solve stepped through a terminal")
             }
@@ -717,7 +717,7 @@ pub fn clear_chance_locks(node: &mut Node) {
         }
         Node::Chance(c) => {
             let street = c.board.len();
-            for child in &mut c.children {
+            for child in c.children_mut().iter_mut() {
                 if street > 2 {
                     if let Node::Action(a) = child {
                         a.locked = false;
