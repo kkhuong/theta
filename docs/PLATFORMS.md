@@ -44,7 +44,7 @@ thin LTO. Worth it most on x86_64 (AVX2 + FMA, see SIMD below); on Apple silicon
 targets the M1 and later. For x86_64 builds that run on any machine since 2013-2015, `scripts/build-x86-v3.sh` builds an
 x86-64-v3 copy next to the portable one, and `THETA_X86_LEVEL=auto` starts it (off by default; "x86_64: AVX2 and FMA").
 
-**Threads and memory**: all cores and half the available memory by default; one setting for every program
+**Threads and memory**: all cores and the available memory (without swapping) by default; one setting for every program
 (`THETA_THREADS`, `THETA_MEMORY_MB`, per-call `threads` / `memory_mb`): "Where threads and memory are set" below.
 
 **Known platform issues** (details and fixes under "Issues" at the end; the per-OS audit of 2026-12-18 and its ranked
@@ -315,13 +315,13 @@ One setting since 2026-12-14 (`theta_preflop::resources`; user guide: docs/USAGE
 - **Threads**: a call's `threads` (JSON operations, `--threads` in the CLI; the JSON API applies it to the whole
   call, down to FGS and DE-ICM), else `THETA_THREADS`, else every core. A worker thread of a parallel part runs with
   a budget of one, so nested parallel code does not multiply threads.
-- **Memory**: a call's `memory_mb` (`memory_limit_mb` for multiway), else `THETA_MEMORY_MB`, else half of
-  `sysinfo::available_memory()`. Postflop, multiway and Monte Carlo preflop refuse a tree above it before
+- **Memory**: a call's `memory_mb` (`memory_limit_mb` for multiway), else `THETA_MEMORY_MB`, else
+  `sysinfo::available_memory()` (half of it before 2026-12-18). Postflop, multiway and Monte Carlo preflop refuse a tree above it before
   allocating (with the estimate in the message).
 
 | Binary / entry | Threads | Memory |
 |---|---|---|
-| `theta` (theta-cli) | `--threads N` on `nash`/`load`/`subtree-from`/`histories`/`line-stats`/`bunching`/postflop solve; 0 = `THETA_THREADS` or all cores; 1 = repeatable Monte Carlo | `--memory-mb` on `nash` (Monte Carlo) and postflop solve; default `THETA_MEMORY_MB` or half the available memory |
+| `theta` (theta-cli) | `--threads N` on `nash`/`load`/`subtree-from`/`histories`/`line-stats`/`bunching`/postflop solve; 0 = `THETA_THREADS` or all cores; 1 = repeatable Monte Carlo | `--memory-mb` on `nash` (Monte Carlo) and postflop solve; default `THETA_MEMORY_MB` or the available memory |
 | JSON API (CLI `call`, MCP, HTTP) | `"threads"` in any operation's arguments is the budget of the call (line statistics default to 1) | `"memory_mb"` (postflop, Monte Carlo `nash`), `"memory_limit_mb"` (multiway) |
 | `theta-website` | per request, as above; `THETA_THREADS` in its environment is the default; a live session keeps the budget of the call that started it | live sessions: `THETA_LIVE_SESSIONS` (8), `THETA_LIVE_IDLE_SECONDS` (3600), `THETA_LIVE_MAX_BYTES` or `THETA_LIVE_MEMORY_PERCENT` (50% of RAM), `THETA_LIVE_AUTOSAVE_SECONDS` |
 | `theta-upi` | `set_threads N` (Pio's command); default `THETA_THREADS`, else all cores | Pio's `estimate_tree` / `build_tree` report only |
@@ -337,27 +337,42 @@ One setting since 2026-12-14 (`theta_preflop::resources`; user guide: docs/USAGE
 | OS | total | available now |
 |---|---|---|
 | Linux | `/proc/meminfo` `MemTotal` | `MemAvailable`, capped by the cgroup memory limit (v2 `memory.max - memory.current`, v1 `limit_in_bytes - usage_in_bytes`), so Docker / systemd limits count |
-| macOS | `sysctl hw.memsize` | what the kernel gives without compressing or swapping (since 2026-12-18, `sysinfo::mac_available`): free pages (with speculative) + purgeable + the file-backed pages above the file-cache floor (`host_statistics64` `external_page_count` - `sysctl vm.vm_page_filecache_min`; with the floor unknown, no file pages count) |
+| macOS | `sysctl hw.memsize` | what the kernel gives without swapping (since 2026-12-18, `sysinfo::mac_available`, below): free (with speculative) + purgeable + the file cache above `vm.vm_page_filecache_min` + the other inactive pages x (1 - 1/compression ratio) while the compressor has room (`host_statistics64`) |
 | FreeBSD | `sysctl hw.physmem` | free + inactive + cache pages |
 | Windows | `GlobalMemoryStatusEx` `ullTotalPhys` | `ullAvailPhys` |
 | others | None | None |
 
-**macOS, honest since 2026-12-18** (results/arena_storage_2026-12-18). XNU's page-out daemon drops file-backed pages
-only while there are more than `vm.vm_page_filecache_min` of them (about a quarter of this Mac's RAM, 4.8-5.2 GB, and
-it moves); below that floor it compresses anonymous memory, the solver's own included, and a full compressor swaps.
-So file-backed pages count only above the floor. The formula before (free + purgeable + every file-backed page)
-counted the file cache the kernel keeps, and theta-pio's `show_memory` (hiros's `kern.memorystatus_level`, the
-"memory free percentage" `memory_pressure` prints, 70-75 % here) counted inactive anonymous memory as well; the
-postflop estimate's `available_memory` came from the latter. On 2026-12-18 at 10:06, with VS Code and Claude Code open
-and 3.2 GB in swap, they said 7.1 GB and 13.7 GB while a compact solve that grew past about 7.5 GB already made the
-machine compress and swap; the new formula says 3.3 GB for that moment (3.5-3.7 GB in the same state later). theta-pio's
-macOS `show_memory` (and its memory checks before `build_tree` / `rebuild_tree` / `add_all_flops`) reads this figure
-now too; Linux and Windows are unchanged. What follows from it on macOS: the default memory limit (half of the
-available memory: `theta_runtime::resources::default_memory_limit`, when neither `memory_mb` nor `THETA_MEMORY_MB` is
-set) is about 1.6-1.8 GB on this Mac with the editors open instead of 3.5-7 GB, so `postflop_solve`'s `storage: "auto"`
-takes 16-bit or compact storage for trees from about that size and refuses what does not fit even in compact (set
-`memory_mb` or `THETA_MEMORY_MB` to allow more, knowing the machine will compress); the Monte Carlo preflop and
-multiway limits and `theta tune`'s calibration limit follow the same default.
+**macOS: what the machine gives without swapping** (2026-12-18, results/arena_storage_2026-12-18; Kevin: compressing
+other programs' idle pages is normal and fine, growing swap is not). `sysinfo::mac_available`: free (with speculative)
++ purgeable + the file-backed pages above `vm.vm_page_filecache_min` (XNU drops file pages only above that floor,
+about a quarter of this Mac's RAM, and it moves) + the other inactive pages x (1 - 1/r), r the compressor's ratio (at
+most 2: pages compressed to make room for a growing allocation went at 1.3-1.5): what compressing them frees, as far
+as the compressor stays under 40 % of the RAM in core (past that the kernel swaps compressed segments out: swap began
+at 43 %). Checked against this 18 GB Mac by growing an incompressible allocation until swap grew (`grow.sn`): at 10:06
+(VS Code and Claude Code open, 3.2 GB in swap, compressor at 6 % of the RAM) it says 5.8 GB, where a compact solve
+reached 7.5-8.2 GB; at 14:05 (compressor at 44 %) 0.12 GB, where 256 MB more swapped; at 14:15 (compressor at 12 %)
+3.6 GB, where the allocation swapped after 1.8 GB while other slots' test suites grew at the same time; at 14:36
+(compressor at 9 %) 5.4 GB, where it got 5.1 GB. The figure is a snapshot, not a reservation. The formulas before: free +
+purgeable + every file-backed page (7.1 GB at 10:06), and theta-pio's `show_memory` (hiros's
+`kern.memorystatus_level`, the "memory free percentage", 70-75 % here, 13.7 GB at 10:06), whose figure
+`postflop_solve`'s estimate reported; a version of the morning of 2026-12-18 (free + purgeable + file cache above the
+floor: 3.3 GB at 10:06) was too cautious. theta-pio's macOS `show_memory` (and its checks before `build_tree` /
+`rebuild_tree` / `add_all_flops`) reads this figure now.
+
+**The default memory limit is the available memory** (`theta_runtime::resources::default_memory_limit`, when neither
+`memory_mb` nor `THETA_MEMORY_MB` is set; on every OS since 2026-12-18): half of it before, a second margin on a figure
+that is already what can be had without swapping (Linux `MemAvailable`, Windows `ullAvailPhys` are that too; their
+formulas are unchanged), which pushed `storage: "auto"` to 16-bit or compact (slower) for trees that fit in f32.
+`auto` takes f32 whenever the f32 estimate (within 2 % of the peak) fits the limit. On this Mac at 14:52 (editors and
+other slots' work running, 5 GB in swap; `results/arena_storage_2026-12-18/grow/limits_final.txt`) the default limit
+was 5.6 GB (3.5 GB before: half of the older formula; 1.9 GB with the morning's version), and `auto` took f32 for the
+K72 flop (4.6 GB; 16-bit before, compact with the morning's version), f32 for a one-size GTO Wizard flop (2.6 GB),
+compact for the light GTO Wizard flop (f32 11.4 GB, 16-bit 5.9 GB: just over) and f32 for a GTO Wizard turn. While builds and test suites run the figure can fall to a few hundred MB for a
+moment (two integrate gates on 2026-12-18 refused 389-432 MB Monte Carlo trees), so the default limit is never below
+the RAM / 8 (`resources::MEMORY_FLOOR_DIVISOR`: 2.25 GB here): a solve that small always runs, the machine making
+room by compressing idle pages. Tests run with `THETA_MEMORY_MB=4096` (`.cargo/config.toml`), independent of the
+machine. Monte Carlo `nash` and multiway use the same default; `theta tune`'s calibration still caps a
+calibration spot at half the available memory (its own margin).
 
 Estimates of whether a solve fits should compare with `available_memory()`, not the total. Checked: tests pass on
 macOS; the Linux, Windows and FreeBSD code compiles for those targets (`cargo check`), and the `/proc/meminfo` and

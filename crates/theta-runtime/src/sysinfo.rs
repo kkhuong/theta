@@ -5,7 +5,7 @@
 //! | OS | total | available | cores |
 //! |---|---|---|---|
 //! | Linux | `/proc/meminfo` `MemTotal` | `MemAvailable`, capped by the cgroup limit (v2 `memory.max` - `memory.current`, v1 `memory.limit_in_bytes` - `memory.usage_in_bytes`): a container sees its own limit | `available_parallelism` (affinity and cgroup CPU quota) |
-//! | macOS | `sysctl hw.memsize` | what the kernel gives without compressing or swapping ([`mac_available`]): free pages (with speculative) + purgeable + the file-backed pages above the kernel's file-cache floor (`host_statistics64` `external_page_count` - `sysctl vm.vm_page_filecache_min`) | performance cores: `hw.perflevel0.logicalcpu` |
+//! | macOS | `sysctl hw.memsize` | what the kernel gives without swapping ([`mac_available`]): free (with speculative) + purgeable + the file cache above `vm.vm_page_filecache_min` + the other inactive pages x (1 - 1/r) at the compressor's ratio r (at most 2), as far as the compressor stays under 40 % of the RAM in core (`host_statistics64`) | performance cores: `hw.perflevel0.logicalcpu` |
 //! | FreeBSD | `sysctl hw.physmem` | `vm.stats.vm.v_free_count` + `v_inactive_count` + `v_cache_count` pages | |
 //! | Windows | `GlobalMemoryStatusEx` `ullTotalPhys` | `ullAvailPhys` | |
 //! | other | None | None | |
@@ -39,33 +39,58 @@ pub fn available_memory() -> Option<u64> {
     available
 }
 
-/// Page counts of macOS's `host_statistics64` (`HOST_VM_INFO64`) and the file-cache floor, for [`mac_available`].
+/// Page counts of macOS's `host_statistics64` (`HOST_VM_INFO64`), the file-cache floor and the RAM, for
+/// [`mac_available`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MacPages {
     /// `free_count`: free pages, speculative (read-ahead) pages included.
     pub free: u64,
     /// `purgeable_count`: pages programs marked as droppable (caches).
     pub purgeable: u64,
+    /// `inactive_count`: pages not used lately: file-backed ones the kernel drops, anonymous ones it compresses.
+    pub inactive: u64,
     /// `external_page_count`: file-backed pages (file cache and mapped files), active or inactive.
     pub external: u64,
     /// `sysctl vm.vm_page_filecache_min`: the file-backed pages the kernel keeps (None: unknown).
     pub filecache_min: Option<u64>,
+    /// `compressor_page_count`: pages the compressor occupies, and `total_uncompressed_pages_in_compressor`: the
+    /// pages it holds (their ratio is how well memory compresses now).
+    pub compressor_occupied: u64,
+    pub compressor_stored: u64,
+    /// Physical pages (`hw.memsize` / page size).
+    pub total: u64,
 }
 
-/// Pages macOS can give a new allocation without compressing or swapping (2026-12-18): free (with speculative) +
-/// purgeable + the file-backed pages above `vm.vm_page_filecache_min`.
+/// The compressor's in-core share of the RAM above which taking more memory swaps: on this Mac the compressor
+/// occupied 6 % of the RAM when a solver got about 7.5-8 GB without swap (2026-12-18 10:06) and 44 % when 256 MB
+/// more already swapped (14:05, `results/arena_storage_2026-12-18/grow`).
+pub const MAC_COMPRESSOR_SWAP_SHARE: f64 = 0.4;
+/// The compression ratio counted at most: compressing a page of ratio r frees 1 - 1/r of it. The compressor's
+/// overall ratio (6-7 on this Mac) includes long-idle pages that compress best; the pages it compressed to make room
+/// for a growing allocation went at 1.3-1.5 (14:36 run), and at 2 a compressed idle page frees half of itself.
+pub const MAC_MAX_RATIO: f64 = 2.0;
+
+/// Pages macOS can give a new allocation without swapping (2026-12-18; Kevin: compressing other programs' idle
+/// pages is fine, growing swap is not): free (with speculative) + purgeable + the file-backed pages above
+/// `vm.vm_page_filecache_min` (dropped) + the other inactive pages x (1 - 1/r) (compressed at the compressor's ratio
+/// r, at most `MAC_MAX_RATIO`), as many as the compressor has room for in core (up to `MAC_COMPRESSOR_SWAP_SHARE` of
+/// the RAM; past it the kernel swaps compressed segments out).
 ///
-/// Why the floor: XNU's page-out daemon reclaims file-backed pages only while there are more than
-/// `vm_page_filecache_min` of them; below it, it compresses anonymous memory (other programs' and the solver's own),
-/// and a full compressor swaps. So file-backed pages count only above the floor; with the floor unknown, none count.
-/// The formula before (free + purgeable + every file-backed page) counted the file cache the kernel keeps, and
-/// theta-pio's (`kern.memorystatus_level`, "memory free percentage") counted inactive anonymous memory as well: on
-/// 2026-12-18 at 10:06 they said 7.1 and 13.7 GB of this 18 GB Mac (VS Code and Claude Code open, 3.2 GB in swap),
-/// while a solve that grew past about 7.5 GB made it compress and swap; this formula said 3.3 GB
-/// (results/arena_storage_2026-12-18).
+/// Checked against this 18 GB Mac (results/arena_storage_2026-12-18): 10:06 (compressor at 6 % of the RAM) says
+/// 5.8 GB, where a solve reached 7.5-8.2 GB before swap grew; 14:05 (compressor at 44 %, 22 GB compressed in 8.5 GB)
+/// says 0.12 GB, where an incompressible allocation swapped after 256 MB; 14:15 (compressor at 12 %) says 3.6 GB,
+/// where an allocation swapped after 1.8 GB while other slots' test suites grew too (the compressor took 6.5 GB in
+/// that time); 14:36 (compressor at 9 %) says 5.4 GB, where an allocation swapped after 5.1 GB, the compressor then at
+/// 43 % of the RAM. The figures before: free + purgeable + every file-backed page (7.1 GB at 10:06), theta-pio's
+/// `kern.memorystatus_level` share of the RAM (13.7 GB), and, on the morning of 2026-12-18, free + purgeable + the
+/// file cache above the floor (3.3 GB), of which the default memory limit took half.
 pub fn mac_available(p: MacPages) -> u64 {
     let file = p.filecache_min.map_or(0, |floor| p.external.saturating_sub(floor));
-    p.free + p.purgeable + file
+    let strict = p.free + p.purgeable + file;
+    let ratio = if p.compressor_occupied > 0 { (p.compressor_stored as f64 / p.compressor_occupied as f64).clamp(1.0, MAC_MAX_RATIO) } else { 2.0 };
+    let headroom = (MAC_COMPRESSOR_SWAP_SHARE * p.total as f64 - p.compressor_occupied as f64).max(0.0);
+    let compressible = (p.inactive.saturating_sub(file) as f64).min(headroom * ratio);
+    strict + (compressible * (1.0 - 1.0 / ratio)) as u64
 }
 
 /// Hardware threads this process may use (`std::thread::available_parallelism`, 1 if unknown).
@@ -201,16 +226,65 @@ mod tests {
         assert_eq!(parse_cgroup_limit("junk"), None);
     }
 
-    /// macOS's available pages from the counts (the 2026-12-18 10:06 snapshot of results/arena_storage_2026-12-18:
-    /// 16 KiB pages, file cache under the floor).
+    /// macOS's available pages from the counts: the states measured on 2026-12-18 (16 KiB pages,
+    /// results/arena_storage_2026-12-18): 10:06, compressor small, a solver got 7.5-8.2 GB before swap; 14:05,
+    /// compressor at 44 % of the RAM, 256 MB more swapped; 14:15, compressor at 12 %, 1.8 GB while other work grew;
+    /// 14:36, compressor at 9 %, 5.1 GB.
     #[test]
-    fn mac_available_counts_file_pages_above_the_floor_only() {
-        let at_1006 = MacPages { free: 179_525 + 10_510, purgeable: 9_290, external: 233_283, filecache_min: Some(292_171) };
-        assert_eq!(mac_available(at_1006), 199_325);
-        assert_eq!(mac_available(at_1006) * 16384 / 1_000_000, 3_265);
-        let big_cache = MacPages { external: 400_000, ..at_1006 };
-        assert_eq!(mac_available(big_cache), 199_325 + 400_000 - 292_171);
-        assert_eq!(mac_available(MacPages { filecache_min: None, ..big_cache }), 199_325);
+    fn mac_available_matches_what_the_machine_gave() {
+        let gb = |pages: u64| pages as f64 * 16384.0 / 1e9;
+        let at_1006 = MacPages {
+            free: 179_525 + 10_510,
+            purgeable: 9_290,
+            inactive: 311_504,
+            external: 233_283,
+            filecache_min: Some(292_171),
+            compressor_occupied: 74_597,
+            compressor_stored: 458_273,
+            total: 1_179_648,
+        };
+        let a = gb(mac_available(at_1006));
+        assert!((5.6..6.0).contains(&a), "{a}");
+        let at_1405 = MacPages {
+            free: 4_458 + 2_667,
+            purgeable: 2,
+            inactive: 184_938,
+            external: 132_060,
+            filecache_min: Some(139_471),
+            compressor_occupied: 517_809,
+            compressor_stored: 1_365_291,
+            total: 1_179_648,
+        };
+        let b = gb(mac_available(at_1405));
+        assert!(b < 0.256, "{b}");
+        let at_1415 = MacPages {
+            free: 31_162 + 1_470,
+            purgeable: 557,
+            inactive: 368_409,
+            external: 143_168,
+            filecache_min: Some(277_364),
+            compressor_occupied: 136_461,
+            compressor_stored: 927_441,
+            total: 1_179_648,
+        };
+        let c = gb(mac_available(at_1415));
+        assert!((3.4..3.8).contains(&c), "{c}");
+        let at_1436 = MacPages {
+            free: 156_904 + 11_471,
+            purgeable: 5_259,
+            inactive: 309_592,
+            external: 122_972,
+            filecache_min: Some(289_629),
+            compressor_occupied: 108_303,
+            compressor_stored: 830_292,
+            total: 1_179_648,
+        };
+        let d = gb(mac_available(at_1436));
+        assert!((5.2..5.6).contains(&d), "{d}: the run got 5.1 GB");
+        // With the compressor full, what comes without compressing: free + purgeable + file cache above the floor.
+        let big_cache = MacPages { external: 500_000, ..at_1405 };
+        assert_eq!(mac_available(big_cache), 4_458 + 2_667 + 2 + 500_000 - 139_471);
+        assert_eq!(mac_available(MacPages { filecache_min: None, ..at_1405 }), mac_available(at_1405));
     }
 
     #[test]

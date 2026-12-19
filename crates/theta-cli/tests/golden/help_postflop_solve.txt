@@ -55,7 +55,7 @@ Options:
       --threads <THREADS>
           0: THETA_THREADS, else every core [default: 0]
       --memory-mb <MEMORY_MB>
-          Refuse a tree above this many MB (default: THETA_MEMORY_MB, else half the memory available)
+          Refuse a tree above this many MB (default: THETA_MEMORY_MB, else the memory available)
       --save <SAVE>
           Save the tree (.cfr) and its settings (.cfr.theta.json)
       --hands

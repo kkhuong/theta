@@ -44,5 +44,5 @@ Options:
       --no-tune  Do not measure the speed settings before the first solve on this machine (the built-in defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file
   -h, --help     Print help
 
-Environment: THETA_THREADS (default threads for --threads 0; unset: the tuned value, else every core), THETA_MEMORY_MB (default memory limit; unset: half the memory available), THETA_DATA_DIR (data tables), THETA_TUNE=off (no speed tuning), THETA_TUNING_FILE (where `theta tune` saves the speed settings), THETA_TABLE_CACHE=off / THETA_TABLE_CACHE_DIR (the decoded preflop tables shared between processes; default `tables/` in theta's cache directory).
+Environment: THETA_THREADS (default threads for --threads 0; unset: the tuned value, else every core), THETA_MEMORY_MB (default memory limit; unset: the memory available), THETA_DATA_DIR (data tables), THETA_TUNE=off (no speed tuning), THETA_TUNING_FILE (where `theta tune` saves the speed settings), THETA_TABLE_CACHE=off / THETA_TABLE_CACHE_DIR (the decoded preflop tables shared between processes; default `tables/` in theta's cache directory).
 --- stderr

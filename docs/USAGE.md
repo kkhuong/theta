@@ -738,7 +738,7 @@ holds the decoded regrets as f32 (they load back to the same 8-bit codes). theta
 `fp8`, `Game::is_compact`.
 
 **Storage auto** (`"storage": "auto"`, the default since 2026-12-18; theta-study `spots::storage`): the first of
-`f32`, `16bit` and `compact` whose estimate fits the memory limit (`memory_mb`, else `THETA_MEMORY_MB`, else half the
+`f32`, `16bit` and `compact` whose estimate fits the memory limit (`memory_mb`, else `THETA_MEMORY_MB`, else the
 available memory). A tree that fits in f32 is solved in f32 exactly as before (same bits: `tests/storage_auto.rs`); a
 tree that did not fit, and was refused, is now solved in 16 bits (postflop-solver's i16 regrets and u16 strategy sums
 with a scale per decision: half of f32, DCFR's average kept; theta-postflop `tree::build_16bit`), or failing that in
@@ -864,8 +864,8 @@ player's best-response gain 0.14 / 0.20 / 0.29 % of the pot.
   iterations of `dcfr` to 0.3 % pot on the 3-way river, experiment E3), `spike_guard` / `spike_grace` (on with
   `low_memory`: an `iterations` limit that arrives while the largest gain spikes is extended by a quarter, checks twice
   as often, until a check is back near the recent best; `accuracy_warning` if it lasts; "Spike guard" in §9),
-  `memory_limit_mb` (default: a quarter of the
-  RAM on macOS, half the available memory on Linux; a solve over it is refused before allocating, with the estimate),
+  `memory_limit_mb` (default: `THETA_MEMORY_MB`, else the memory available without swapping; a solve over it is
+  refused before allocating, with the estimate),
   `compress` (16-bit regrets and strategy sums, half the memory, same speed: on by default; `false` for f32, `"auto"`
   for f32 unless only 16-bit fits, the default with `mccfr`).
 - **Estimate first:** `"estimate_only": true` returns `nodes`, `bytes` / `memory_mb`, `fits_in_memory` and `est_seconds`
@@ -1315,10 +1315,10 @@ from a shared counter, so performance and efficiency cores both stay busy until 
 **One memory setting.** `memory_mb` (`postflop_solve`, Monte Carlo `nash`), `memory_limit_mb`
 (`postflop_solve_multiway`), `--memory-mb` (CLI `nash`, `postflop solve`): refuse a solve whose predicted memory is
 above this many MB, before anything is allocated, with the estimate in the message. Default: `THETA_MEMORY_MB`
-(environment), else half the memory available when the solve starts (`theta_preflop::sysinfo::available_memory`, which
-counts container limits on Linux; on macOS it is what the kernel gives without compressing or swapping: free +
-purgeable + the file cache above the kernel's floor, since 2026-12-18, so the default is lower there than before:
-docs/PLATFORMS.md, "Memory budgeting").
+(environment), else the memory available when the solve starts (`theta_preflop::sysinfo::available_memory`: what
+the machine gives without swapping; it counts container limits on Linux; on macOS free + purgeable + the file cache
+above the kernel's floor + what compressing idle pages frees while the compressor has room. Half of it before
+2026-12-18: docs/PLATFORMS.md, "Memory budgeting").
 
     THETA_THREADS=5 THETA_MEMORY_MB=4000 theta nash ... --engine mc --iterations 100000000
     theta nash ... --engine mc --threads 4 --memory-mb 2000
@@ -1349,7 +1349,7 @@ in memory, never an answer.
     and flops in every storage (2026-12-18, `results/arena_storage_2026-12-18`); time about +-50% (more on a loaded
     machine). A normal solve gives the same
     estimate in its first job progress report and in `run.estimate`, and refuses a tree above the memory limit
-    (`memory_mb`; default half the memory available) with the estimate in the message.
+    (`memory_mb`; default the memory available without swapping) with the estimate in the message.
   - `postflop_solve_multiway`: `estimate_only` gives the tree size, memory and `est_seconds`; a solve over
     `memory_limit_mb` is refused.
   - Monte Carlo `nash`: `estimate_only` predicts the tree's size (bytes per street) and adds `estimate`

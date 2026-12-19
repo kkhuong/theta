@@ -71,7 +71,7 @@ Options:
       --threads <THREADS>
           Worker threads for everything the solve runs in parallel (Monte Carlo sampling, end valuation, FGS, DE-ICM); 0 = THETA_THREADS, else all cores; 1 = repeatable Monte Carlo [default: 0]
       --memory-mb <MEMORY_MB>
-          With --engine mc: refuse a tree that needs more than this many MB (default: THETA_MEMORY_MB, else half the memory available)
+          With --engine mc: refuse a tree that needs more than this many MB (default: THETA_MEMORY_MB, else the memory available)
       --sampling <SAMPLING>
           With --engine mc: plain, explore or pruned sampling [default: pruned] [possible values: plain, explore, pruned]
       --runouts <RUNOUTS>

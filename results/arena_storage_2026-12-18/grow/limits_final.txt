@@ -1,0 +1,20 @@
+Pages free:                                   217838.
+Pages inactive:                               269429.
+Pages speculative:                             12580.
+Pages purgeable:                                2799.
+File-backed pages:                            197501.
+Pages stored in compressor:                   806184.
+Pages occupied by compressor:                 123183.
+vm.swapusage: total = 6144.00M  used = 5019.06M  free = 1124.94M  (encrypted)
+base	k72r	available	13.14	limit	3.52	auto	16bit	f32 MB	4826
+base	flop_small	available	13.14	limit	3.52	auto	f32	f32 MB	2616
+base	flop_light	available	13.14	limit	3.52	auto	compact	f32 MB	11713
+base	turn	available	13.14	limit	3.51	auto	f32	f32 MB	195
+morning	k72r	available	3.78	limit	1.89	auto	compact	f32 MB	4591
+morning	flop_small	available	3.78	limit	1.89	auto	16bit	f32 MB	2593
+morning	flop_light	available	3.78	limit	1.89	auto	compact	f32 MB	11414
+morning	turn	available	3.78	limit	1.89	auto	f32	f32 MB	219
+new	k72r	available	5.59	limit	5.59	auto	f32	f32 MB	4591
+new	flop_small	available	5.6	limit	5.6	auto	f32	f32 MB	2593
+new	flop_light	available	5.59	limit	5.59	auto	compact	f32 MB	11414
+new	turn	available	5.57	limit	5.57	auto	f32	f32 MB	219

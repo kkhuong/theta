@@ -18,7 +18,7 @@ use serde_json::{json, Value};
     bin_name = "theta",
     about = "theta, an open-source poker solver: preflop, ICM and FGS (an HRC 4.1 port) and exact heads-up postflop (Pio-style)",
     after_help = "Environment: THETA_THREADS (default threads for --threads 0; unset: the tuned value, else every core), THETA_MEMORY_MB (default memory \
-                  limit; unset: half the memory available), THETA_DATA_DIR (data tables), THETA_TUNE=off (no speed tuning), \
+                  limit; unset: the memory available), THETA_DATA_DIR (data tables), THETA_TUNE=off (no speed tuning), \
                   THETA_TUNING_FILE (where `theta tune` saves the speed settings), THETA_TABLE_CACHE=off / THETA_TABLE_CACHE_DIR \
                   (the decoded preflop tables shared between processes; default `tables/` in theta's cache directory)."
 )]
@@ -686,7 +686,7 @@ enum PostflopAction {
         /// 0: THETA_THREADS, else every core.
         #[arg(long, default_value_t = 0)]
         threads: u32,
-        /// Refuse a tree above this many MB (default: THETA_MEMORY_MB, else half the memory available).
+        /// Refuse a tree above this many MB (default: THETA_MEMORY_MB, else the memory available).
         #[arg(long)]
         memory_mb: Option<f64>,
         /// Save the tree (.cfr) and its settings (.cfr.theta.json).
@@ -982,7 +982,7 @@ struct NashArgs {
     #[arg(long, default_value_t = 0)]
     threads: usize,
     /// With --engine mc: refuse a tree that needs more than this many MB (default: THETA_MEMORY_MB,
-    /// else half the memory available).
+    /// else the memory available).
     #[arg(long)]
     memory_mb: Option<u64>,
     /// With --engine mc: plain, explore or pruned sampling.

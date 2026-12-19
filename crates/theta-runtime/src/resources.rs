@@ -18,15 +18,15 @@
 //! (FGS inside an end valuation, DE-ICM inside FGS) then runs on that worker alone instead of
 //! starting threads of its own on top of the others.
 //!
-//! **Memory.** [`memory_limit`]: an operation's `memory_mb`, else `THETA_MEMORY_MB`, else half
-//! the memory available now ([`crate::sysinfo::available_memory`]). Solves whose predicted size is
+//! **Memory.** [`memory_limit`]: an operation's `memory_mb`, else `THETA_MEMORY_MB`, else the
+//! memory available now without swapping ([`crate::sysinfo::available_memory`]), at least RAM / 8. Solves whose predicted size is
 //! above the limit are refused with the estimate in the message ([`check_memory`]).
 
 use std::cell::Cell;
 
 /// The environment variable that sets the default number of threads (0 or unset: every core).
 pub const THREADS_ENV: &str = "THETA_THREADS";
-/// The environment variable that sets the default memory limit in MiB (0 or unset: half the
+/// The environment variable that sets the default memory limit in MiB (0 or unset: the
 /// memory available).
 pub const MEMORY_ENV: &str = "THETA_MEMORY_MB";
 
@@ -119,10 +119,23 @@ pub fn as_worker<R>(f: impl FnOnce() -> R) -> R {
     with_threads(1, f)
 }
 
-/// The default memory limit in bytes: `THETA_MEMORY_MB`, else half the memory available now.
+/// The default limit is never below the RAM / this (2.25 GB on an 18 GB Mac): while builds and test suites run, the
+/// figure without swapping can fall to a few hundred MB for a moment (integrate gates on 2026-12-18 refused 389-432 MB
+/// Monte Carlo trees), and a solve that small must still run; the machine makes room by compressing idle pages.
+pub const MEMORY_FLOOR_DIVISOR: u64 = 8;
+
+/// The default memory limit in bytes: `THETA_MEMORY_MB`, else the memory available now, at least RAM / 8 (what the machine gives
+/// without swapping, `crate::sysinfo::available_memory`; half of it before 2026-12-18, a second margin on a figure
+/// that is already that, which pushed `storage: "auto"` to slower storages for trees that fit).
 /// None when neither is known.
 pub fn default_memory_limit() -> Option<u64> {
-    env_number(MEMORY_ENV).map(|mb| mb.saturating_mul(MB)).or_else(|| crate::sysinfo::available_memory().map(|a| a / 2))
+    env_number(MEMORY_ENV).map(|mb| mb.saturating_mul(MB)).or_else(|| {
+        let floor = crate::sysinfo::total_memory().map(|t| t / MEMORY_FLOOR_DIVISOR);
+        match (crate::sysinfo::available_memory(), floor) {
+            (Some(a), Some(f)) => Some(a.max(f)),
+            (a, f) => a.or(f),
+        }
+    })
 }
 
 /// The memory limit in bytes for an argument `memory_mb` (None: [`default_memory_limit`]).
@@ -138,7 +151,7 @@ pub fn memory_limit(requested_mb: Option<u64>) -> Option<u64> {
 pub fn check_memory(what: &str, need: u64, requested_mb: Option<u64>) -> Result<(), String> {
     match memory_limit(requested_mb) {
         Some(limit) if need > limit => Err(format!(
-            "{what} needs about {:.0} MB, above the memory limit of {:.0} MB (memory_mb, {MEMORY_ENV}, or half the \
+            "{what} needs about {:.0} MB, above the memory limit of {:.0} MB (memory_mb, {MEMORY_ENV}, or the \
              memory available): raise the limit, or make the tree smaller",
             need as f64 / MB as f64,
             limit as f64 / MB as f64

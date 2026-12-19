@@ -44,7 +44,7 @@
 # run gates main alone; when main itself fails it stops (fix main, then `--gates-only --push`).
 #
 # Tiers (Kevin 2026-12-17): the diff to be pushed (origin/main..result) picks the gates; the run prints the tier and
-# the file that decided it. --tier full|web|docs overrides it.
+# the file that decided it. --tier full|full-local|web|docs overrides it.
 #   docs  only *.md / *.tex / *.pdf / *.bib, docs/ (but docs/operations.md, which a test reads), results/ (but a
 #         results folder the code reads, and the app's smoke pages), .github/, LICENSE / NOTICE, and the scripts no
 #         gate runs (NO_GATE_SCRIPTS): check-arch --strict, check-docs, the stale-path check. No suite.
@@ -52,6 +52,13 @@
 #         the docs gates, theta-website's own tests, the app smoke with every smoke page.
 #   full  anything else (Rust, Cargo files, .config/, gate scripts, fixtures and goldens, safety/, version.txt).
 #         Paths outside theta/ (other projects' commits on local main) do not count.
+#         Since 2026-12-18 (Kevin: the public CI is the heavy gate, the Mac runs the fast ones): the exact commit goes
+#         to the public CI first (scripts/ci-branch.sh: pushed to the mirror as ci/train-<sha>, every OS, sharded
+#         suite, lint, theta-check, x86-v3), and meanwhile, here: check-arch, one fast-test build, check-docs, the
+#         train's affected tests (scripts/test-affected.sh origin/main), the stale-path check, theta-check, the app
+#         smoke and the unsafe gate's heavy checks; then the CI run must be green. CI unavailable (exit 3) or
+#         INTEGRATE_CI=off: the whole suite here instead.
+#   full-local  (--tier full-local; the nightly; the "is main itself bad" check) the full tier as before, on this Mac:
 #         check-arch, one fast-test build, check-docs, the nextest suite with the doctests beside it, the stale-path
 #         check, theta-check (river_polar river_srp turn_srp), the app smoke, and the unsafe gate's heavy checks
 #         (Miri, ASan, Kani's light harnesses) when a module with unsafe sites changed.
@@ -90,7 +97,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --push) push=1 ;; --skip-check) check=0 ;; --gates-only) mode=gates ;; --nightly) mode=nightly ;;
     --train) ;; --queue) mode=queue; push=1 ;; --drop-pending) mode=drop ;;
-    --tier) shift; force_tier=${1:-}; case "$force_tier" in full|web|docs) ;; *) echo "--tier full|web|docs" >&2; exit 2 ;; esac ;;
+    --tier) shift; force_tier=${1:-}; case "$force_tier" in full|full-local|web|docs) ;; *) echo "--tier full|full-local|web|docs" >&2; exit 2 ;; esac ;;
     --run) shift; [ "${1:-}" = -- ] && shift; run_cmd=("$@"); mode=run; break ;;
     -h|--help) usage ;;
     -*) echo "unknown option $1" >&2; exit 2 ;;
@@ -265,7 +272,8 @@ classify() {
   case $TIER in
     docs) TIER_WHY="$TIER_WHY -> check-arch, check-docs, stale paths; no suite" ;;
     web) TIER_WHY="$TIER_WHY -> docs gates + theta-website tests + app smoke with every smoke page" ;;
-    full) TIER_WHY="$TIER_WHY -> every gate" ;;
+    full) TIER_WHY="$TIER_WHY -> local fast gates + the public CI on the exact commit (ci/train-<sha>)" ;;
+    full-local) TIER_WHY="$TIER_WHY -> every gate, the whole suite on this Mac" ;;
   esac
 }
 
@@ -337,6 +345,40 @@ suite() { # the nextest suite with the doctests beside it
     | sed 's/<testcase name="\([^"]*\)" classname="\([^"]*\)".* time="\([^"]*\)"/\3 \2 \1/' | sort -rn | head -5 \
     | awk '{printf "      slowest: %6.0f s  %s %s\n", $1, $2, $3}' | tee -a "$LOG" || true
 }
+# The train's own tests on this Mac: the crates its diff touches and every crate that depends on them, their doctests
+# (scripts/test-affected.sh against origin/main; a change to Cargo.toml, Cargo.lock or .config/ runs everything).
+affected() {
+  step "affected tests (scripts/test-affected.sh origin/main)"; wait_bench
+  scripts/test-affected.sh origin/main >>"$LOG" 2>&1 || { gate_fail "affected tests ($(grep -E 'Summary' "$LOG" | tail -1 | sed 's/^ *//'))"; return 1; }
+  gate_pass "affected tests: $(grep -E 'Summary' "$LOG" | tail -1 | sed 's/^ *//')"
+}
+# The heavy gate (Kevin 2026-12-18): the public CI on exactly this commit (scripts/ci-branch.sh: theta/ split, secret
+# scan, pushed to the mirror as ci/train-<sha>, waited for). Started before the local gates (ci_start), waited for
+# after them (ci_wait). INTEGRATE_CI=off, or CI unavailable (exit 3: no gh / remote, push refused, no run, timeout):
+# the whole suite runs here instead.
+CI_PID= CI_LOG=
+ci_start() {
+  CI_PID=; CI_LOG="$LOG.ci"
+  [ "${INTEGRATE_CI:-on}" != off ] || return 0
+  "$THETA/scripts/ci-branch.sh" HEAD --name "train-$(git -C "$CODE" rev-parse --short HEAD)" >"$CI_LOG" 2>&1 &
+  CI_PID=$!
+  echo "   public CI started for $(git -C "$CODE" rev-parse --short HEAD) (log $CI_LOG)"
+}
+ci_wait() {
+  local rc=0
+  step "public CI (scripts/ci-branch.sh)"
+  if [ -z "$CI_PID" ]; then note "SKIP  public CI (INTEGRATE_CI=off): the whole suite here"; suite; return; fi
+  wait "$CI_PID" || rc=$?
+  CI_PID=; cat "$CI_LOG" >>"$LOG"
+  case $rc in
+    0) gate_pass "public CI: $(grep -E '^ci-branch: run [0-9]+ ' "$CI_LOG" | tail -1 | sed 's/^ci-branch: //')" ;;
+    3) note "SKIP  public CI unavailable ($(grep 'unavailable' "$CI_LOG" | tail -1 | sed 's/^ci-branch: //')): the whole suite here"
+       suite ;;
+    *) grep -E '^  (FAILURE|CANCELLED|TIMED_OUT)' "$CI_LOG" | head -8 >&2
+       gate_fail "public CI: $(grep -E '^ci-branch: run [0-9]+ ' "$CI_LOG" | tail -1 | sed 's/^ci-branch: //') (failing jobs above; gh run view ID -R kkhuong/theta --log-failed)" ;;
+  esac
+}
+ci_abort() { [ -z "$CI_PID" ] || { kill "$CI_PID" 2>/dev/null; wait "$CI_PID" 2>/dev/null; CI_PID=; }; }
 theta_check() {
   [ $check = 1 ] || { note "SKIP  theta-check (--skip-check)"; return 0; }
   step "theta-check"; wait_bench
@@ -368,8 +410,11 @@ gates() { # TIER [nightly]
     case $1 in
       docs) build_bins && check_docs && stale_paths || rc=1 ;;
       web) build_bins && check_docs && server_tests && stale_paths && app_smoke all || rc=1 ;;
-      full) build_bins && check_docs && suite && stale_paths && theta_check \
+      full-local) build_bins && check_docs && suite && stale_paths && theta_check \
               && app_smoke "$([ "${2:-}" = nightly ] && echo all)" && unsafe_heavy || rc=1 ;;
+      full) ci_start
+            build_bins && check_docs && affected && stale_paths && theta_check && app_smoke && unsafe_heavy && ci_wait || rc=1
+            ci_abort ;;
     esac
   fi
   git -C "$THETA" checkout -q -- crates/theta-pio/output.txt 2>/dev/null || true   # UPI tests append to it
@@ -388,7 +433,7 @@ record() { # BRANCH OUTCOME [COMMIT]
 if [ $mode = nightly ]; then
   head=$(git rev-parse --short HEAD)
   echo "nightly: the full gates on main $head (log $LOG)"
-  rc=0; gates full nightly || rc=$?
+  rc=0; gates full-local nightly || rc=$?
   stamp=$(date '+%F %T')
   last_pass=$(sed -n 's/^last_pass=//p' "$NIGHTLY_FILE" 2>/dev/null || true)
   if [ $rc = 0 ]; then res=PASS; last_pass="$head $stamp"; else res="FAIL $GATE_FAIL"; fi
@@ -488,7 +533,7 @@ while [ ${#pending[@]} -gt 0 ]; do
       # Twice the first branch of a round, for the same gate: is it main itself?
       echo "check: main alone (two rounds failed '${fails[1]}' on their first branch)" | tee -a "$LOG"
       classify origin/main HEAD
-      gates full || { main_bad=${GATE_FAIL:-?}; verified=$(git rev-parse origin/main); }
+      gates full-local || { main_bad=${GATE_FAIL:-?}; verified=$(git rev-parse origin/main); }
     fi
     blamed_first=${fails[1]}
   fi

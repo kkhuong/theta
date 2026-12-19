@@ -510,7 +510,7 @@ fn setup_env() -> TempDir {
     std::env::set_var("THETA_THREADS", "4");
     std::env::set_var("THETA_CACHE", "off");
     std::env::set_var("THETA_TUNE", "off");
-    // The default memory limit is half the memory available now: fixed here, so the answers that
+    // The default memory limit is the memory available now: fixed here, so the answers that
     // report it (estimates, multiway's memory_limit_mb) are the same on every run and machine.
     std::env::set_var("THETA_MEMORY_MB", "4096");
     std::env::set_var("THETA_REPORT_QUEUE", "off");
