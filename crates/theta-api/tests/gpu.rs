@@ -32,6 +32,9 @@ fn agree(board: &str, iterations: u64) {
     let gpu = call("postflop_solve", spot(board, "gpu", iterations));
     assert_eq!(cpu["run"]["device"], "cpu");
     assert_eq!(gpu["run"]["device"], "gpu", "{}", gpu["run"]);
+    // The subtree-major kernel takes plain f32 trees (results/gpu_subtree_2026-12-18/merge); CPU runs name none.
+    assert_eq!(gpu["run"]["gpu_kernel"], "subtree", "{}", gpu["run"]);
+    assert!(cpu["run"].get("gpu_kernel").is_none(), "{}", cpu["run"]);
     let (ec, eg) = (f(&cpu["exploitability"]), f(&gpu["exploitability"]));
     let bound = ec + eg + 0.002 * 100.0;
     for p in ["oop", "ip"] {
@@ -83,6 +86,9 @@ fn exact_bunching_goes_to_the_gpu_and_agrees() {
     };
     let (cpu, auto) = (bunched("cpu"), bunched("auto"));
     assert_eq!(auto["run"]["device"], "gpu", "{}", auto["run"]);
+    // Exact bunching runs on the breadth-first kernel, which says why.
+    assert_eq!(auto["run"]["gpu_kernel"], "breadth_first", "{}", auto["run"]);
+    assert!(auto["run"]["gpu_kernel_note"].as_str().unwrap_or("").contains("bunching"), "{}", auto["run"]);
     let bound = f(&cpu["exploitability"]) + f(&auto["exploitability"]) + 0.2;
     for p in ["oop", "ip"] {
         let (a, b) = (f(&cpu["game_value"][p]), f(&auto["game_value"][p]));
@@ -128,6 +134,8 @@ fn low_memory_and_compact_on_the_gpu_agree_with_the_cpu() {
         let (cpu, gpu) = (solve("cpu"), solve("gpu"));
         assert_eq!(cpu["run"]["device"], "cpu");
         assert_eq!(gpu["run"]["device"], "gpu", "{key}: {}", gpu["run"]);
+        // low_memory (f32 rows) on the subtree kernel; compact (8-bit rows) on the breadth-first one.
+        assert_eq!(gpu["run"]["gpu_kernel"], if key == "storage" { "breadth_first" } else { "subtree" }, "{key}: {}", gpu["run"]);
         assert_eq!(gpu["run"]["estimate"]["low_memory"], true, "{key}");
         if key == "storage" {
             assert_eq!(gpu["run"]["estimate"]["storage"], "compact");

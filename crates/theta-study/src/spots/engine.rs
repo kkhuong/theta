@@ -563,9 +563,11 @@ impl Engine {
 
 // ------------------------------------------------------------ the GPU (feature `gpu`, macOS)
 //
-// theta-postflop's Metal loop (`gpu::GpuSolver`): the same DCFR as `Game::iterate` on the GPU, or DCFR+ for the
-// last iterate without strategy sums (low_memory and the compact storage, results/gpu_compact_2026-12-18), for trees
-// without locks or 16-bit storage (chip EV or payoff tables, exact bunching); `gpu_iterate` runs n iterations there
+// theta-postflop's Metal loop (`gpu_kernel::GpuRun`: the subtree-major kernel `gpu_subtree::SubtreeSolver` where it
+// accepts the game, else the breadth-first `gpu::GpuSolver`, results/gpu_subtree_2026-12-18/merge): the same DCFR as
+// `Game::iterate` on the GPU, or DCFR+ for the last iterate without strategy sums (low_memory and the compact storage,
+// results/gpu_compact_2026-12-18), for trees without locks or 16-bit storage (chip EV or payoff tables, exact bunching
+// on the breadth-first kernel); `gpu_iterate` runs n iterations there
 // and writes the strategy sums (the last-iterate mode: every 8-bit row's scale) back into the `Game`, so every
 // reader (exploitability, nodes, save) sees them; `gpu_finish` puts the regrets back. The GPU's regret,
 // strategy-sum and 8-bit buffers wrap the game's own arenas (unified memory, no copy: results/layout_2026-12-15)
@@ -574,7 +576,7 @@ impl Engine {
 
 /// The GPU solver of a run (a stand-in without the feature: never constructed).
 #[cfg(all(feature = "gpu", target_os = "macos"))]
-pub(crate) type Gpu = tp::gpu::GpuSolver;
+pub(crate) type Gpu = tp::gpu_kernel::GpuRun;
 #[cfg(not(all(feature = "gpu", target_os = "macos")))]
 pub(crate) enum Gpu {}
 
@@ -585,7 +587,7 @@ pub(crate) fn gpu_built() -> bool {
 
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 pub(crate) fn gpu_available() -> bool {
-    tp::gpu::GpuSolver::available()
+    tp::gpu_kernel::GpuRun::available()
 }
 #[cfg(not(all(feature = "gpu", target_os = "macos")))]
 pub(crate) fn gpu_available() -> bool {
@@ -600,7 +602,7 @@ impl Engine {
     pub fn gpu_start(&self) -> Result<Gpu, String> {
         self.game(|g| {
             g.settle();
-            tp::gpu::GpuSolver::new(g)
+            tp::gpu_kernel::GpuRun::start(g)
         })?
     }
     #[cfg(not(all(feature = "gpu", target_os = "macos")))]
@@ -639,6 +641,26 @@ impl Engine {
     #[cfg(not(all(feature = "gpu", target_os = "macos")))]
     pub fn gpu_finish(&self, gpu: Gpu) -> Result<(), String> {
         match gpu {}
+    }
+
+    /// Which GPU kernel a run uses ("subtree" or "breadth_first") and why the fallback, for the answer's `run`.
+    #[cfg(all(feature = "gpu", target_os = "macos"))]
+    pub fn gpu_kernel(gpu: &Gpu) -> (&'static str, Option<String>) {
+        (gpu.kernel().name(), gpu.note().map(str::to_string))
+    }
+    #[cfg(not(all(feature = "gpu", target_os = "macos")))]
+    pub fn gpu_kernel(gpu: &Gpu) -> (&'static str, Option<String>) {
+        match *gpu {}
+    }
+
+    /// Only after a GPU run: `run.gpu_kernel` ("subtree", or "breadth_first" with `run.gpu_kernel_note`, the reason).
+    pub(crate) fn gpu_kernel_json(run: &mut serde_json::Value, kernel: Option<(&'static str, Option<String>)>) {
+        if let Some((k, note)) = kernel {
+            run["gpu_kernel"] = serde_json::json!(k);
+            if let Some(n) = note {
+                run["gpu_kernel_note"] = serde_json::json!(n);
+            }
+        }
     }
 }
 

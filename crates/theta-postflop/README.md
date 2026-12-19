@@ -403,6 +403,27 @@ within the epsilon-equilibrium bound, exploitability, action frequencies against
 `gpu_last_iterate_shared_matches_copies_bit_for_bit`. Measured for the last-iterate mode (`gpu_bench ... li|compact`):
 exact bunching 4.7-7.6x per iteration, chip EV and ICM 0.5-0.97x.
 
+**The subtree-major kernel and the routing** (merged 2026-12-19; results/gpu_subtree_2026-12-18/README.md and
+`merge/`). Module `gpu_subtree`: `SubtreeSolver::new(&mut game)` (or `with_options(game, share, units)`: copies
+instead of the arenas, a fixed unit target) has the same interface as `GpuSolver` (`iterate`, `sync_strategy_sums`,
+`write_back`, `finish`, `bytes`, `is_shared`, `is_last_iterate`; plus `cut()` / `units()` / `threads()`). The pre-order
+tree is cut into units of about equal terminal work (`best_cut`); one pass per traverser is a dispatch with one
+threadgroup per unit (the unit root's reaches from the ranges along the path, then a depth-first walk as `fast::walk`,
+the terminal sweep in threadgroup memory, each hand's rows in its thread's registers) and one over the top nodes.
+f32 storage with sums (DCFR) or without (DCFR+ last iterate), chip EV with rake, payoff tables (`gpu::terminal_coefs`,
+shared with `GpuSolver`), chance nodes; it refuses exact bunching, the compact storage (8-bit rows, so also the shared
+river subtrees and trimmed rows of `THETA_COMPACT_LEVERS`), locks and 16-bit storage with the reason. Tests
+(`--lib gpu_subtree`): `subtree_matches_the_cpu_kernel` (rivers and a turn, 1 / 4 / 48 units, arenas and copies,
+1081-hand ranges), `subtree_is_bit_identical_across_cuts_and_runs` (the race detector), `..._under_icm`,
+`subtree_low_memory_matches_the_cpu_kernel`.
+
+Module `gpu_kernel`: `GpuRun::start(&mut game)` is what `device: "gpu"` runs (theta-study's `Engine::gpu_start`,
+theta-check's `THETA_CHECK_GPU=1`): the subtree kernel when `subtree_refusal(game)` is None and its `new` succeeds,
+else `GpuSolver` with the reason (`note()`; `kernel()` is `Kernel::Subtree` or `Kernel::BreadthFirst`, `name()` the
+answer's `run.gpu_kernel`). The rules: exact bunching, compact storage and ranges under `MIN_SUBTREE_HANDS` (64; the
+breadth-first kernel is faster there) go to `GpuSolver`; when neither kernel takes the game the error gives both
+reasons. Test: `gpu_kernel::tests::routes_to_the_subtree_kernel_and_falls_back_with_the_reason`.
+
 ## Node locks
 
 `lock_strategy(path, strategy, mask)` fixes the strategy of some or all hands at one decision (`path` as in

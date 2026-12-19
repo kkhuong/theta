@@ -1,5 +1,8 @@
 # Subtree-major GPU kernel: built, measured, not merged (2026-12-18, slot a)
 
+**Update 2026-12-19: merged as the `device: "gpu"` kernel** (Kevin's OK), with the breadth-first kernel as the
+fallback for exact bunching, compact storage and ranges under 64 hands; `auto` unchanged. See [merge/](merge/README.md).
+
 docs/ROADMAP.md, "Next three", item 4 (Kevin approved 2026-12-18): a subtree-major Metal kernel for theta-postflop,
 river first, **kept and merged only if it measures faster**, gates in order: (1) river, chip EV, f32: correct and
 faster than the CPU per iteration on theta-check's river_polar / river_srp and bigger river trees, else stop; (2)

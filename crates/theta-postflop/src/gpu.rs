@@ -770,8 +770,8 @@ struct Params {
     stamp: u32,
 }
 
-type Buffer = Retained<ProtocolObject<dyn MTLBuffer>>;
-type Pipeline = Retained<ProtocolObject<dyn MTLComputePipelineState>>;
+pub(crate) type Buffer = Retained<ProtocolObject<dyn MTLBuffer>>;
+pub(crate) type Pipeline = Retained<ProtocolObject<dyn MTLComputePipelineState>>;
 
 /// A game flattened onto the GPU (see the module comment).
 pub struct GpuSolver {
@@ -892,7 +892,7 @@ struct Bufs {
     boff: Buffer,
 }
 
-fn buffer<T: Copy>(dev: &ProtocolObject<dyn MTLDevice>, data: &[T]) -> Result<Buffer, String> {
+pub(crate) fn buffer<T: Copy>(dev: &ProtocolObject<dyn MTLDevice>, data: &[T]) -> Result<Buffer, String> {
     let len = (std::mem::size_of_val(data)).max(16);
     let b = dev
         .newBufferWithLength_options(len, MTLResourceOptions::StorageModeShared)
@@ -903,7 +903,7 @@ fn buffer<T: Copy>(dev: &ProtocolObject<dyn MTLDevice>, data: &[T]) -> Result<Bu
     Ok(b)
 }
 
-fn zeros(dev: &ProtocolObject<dyn MTLDevice>, bytes: usize) -> Result<Buffer, String> {
+pub(crate) fn zeros(dev: &ProtocolObject<dyn MTLDevice>, bytes: usize) -> Result<Buffer, String> {
     let b = dev
         .newBufferWithLength_options(bytes.max(16), MTLResourceOptions::StorageModeShared)
         .ok_or("Metal: buffer allocation failed")?;
@@ -914,7 +914,7 @@ fn zeros(dev: &ProtocolObject<dyn MTLDevice>, bytes: usize) -> Result<Buffer, St
 
 /// A shared buffer over an arena block (no copy). The block is page-aligned and a whole number of
 /// pages (`arena::Block`); the caller keeps it allocated while the buffer lives.
-fn wrap<T>(dev: &ProtocolObject<dyn MTLDevice>, block: &BlockRef<T>) -> Option<Buffer> {
+pub(crate) fn wrap<T>(dev: &ProtocolObject<dyn MTLDevice>, block: &BlockRef<T>) -> Option<Buffer> {
     let ptr = NonNull::new(block.ptr() as *mut c_void)?;
     debug_assert!(block.ptr() as usize % (16 << 10) == 0 && block.bytes() % (16 << 10) == 0);
     // SAFETY: `ptr` / `bytes` are one whole arena block, page-aligned and whole pages (`shareable` checked it), as
@@ -926,7 +926,7 @@ fn wrap<T>(dev: &ProtocolObject<dyn MTLDevice>, block: &BlockRef<T>) -> Option<B
 /// The game's regret and sum arenas, when the GPU can use them in place: every decision's rows
 /// in one block each, at the same offset in both, blocks page-aligned and whole pages. `None`:
 /// copy.
-fn shareable(order: &[(&Node, u32, u32, u32)]) -> Option<[BlockRef<f32>; 2]> {
+pub(crate) fn shareable(order: &[(&Node, u32, u32, u32)]) -> Option<[BlockRef<f32>; 2]> {
     const PAGE: usize = 16 << 10;
     let mut blocks: Option<(usize, usize)> = None;
     let mut first = None;
@@ -950,7 +950,7 @@ fn shareable(order: &[(&Node, u32, u32, u32)]) -> Option<[BlockRef<f32>; 2]> {
 /// The last-iterate mode's arenas, when the GPU can use them in place: every f32 row in one block, every 8-bit row
 /// in one block (each kind on its own), page-aligned and whole pages. `None` for a kind: copy it (or the tree has
 /// no row of that kind).
-fn shareable_li(order: &[(&Node, u32, u32, u32)]) -> (Option<BlockRef<f32>>, Option<BlockRef<i16>>) {
+pub(crate) fn shareable_li(order: &[(&Node, u32, u32, u32)]) -> (Option<BlockRef<f32>>, Option<BlockRef<i16>>) {
     const PAGE: usize = 16 << 10;
     fn add<T>(slot: &mut Option<(usize, BlockRef<T>)>, ok: &mut bool, row: &crate::arena::Row<T>) {
         match (row.placement(), slot.as_ref()) {
@@ -984,7 +984,7 @@ fn shareable_li(order: &[(&Node, u32, u32, u32)]) -> (Option<BlockRef<f32>>, Opt
 /// of the same handle, not the GPU or a no-copy arena behind it), and no command buffer using it runs;
 /// `T` is a plain number type (any bit pattern valid). The length is checked against the buffer's here. (Before
 /// the unsafe gate this was a safe function, unchecked, handing out `&mut` from `&Buffer`.)
-unsafe fn slice<T: Copy>(b: &mut Buffer, len: usize) -> &mut [T] {
+pub(crate) unsafe fn slice<T: Copy>(b: &mut Buffer, len: usize) -> &mut [T] {
     assert!(len.checked_mul(std::mem::size_of::<T>()).is_some_and(|n| n <= b.length()), "slice past the Metal buffer");
     // SAFETY: `len` `T`s fit in the buffer (asserted); its contents are CPU-visible shared memory, aligned for any
     // `T` (Metal buffers are page-aligned); the caller guarantees exclusive access.
@@ -1109,7 +1109,6 @@ impl GpuSolver {
         let mut items: Vec<[u32; 4]> = vec![];
         let mut item_off: Vec<u32> = vec![];
         let mut tables: Vec<&crate::tree::Showdown> = vec![];
-        let rake = |pot: f64, inv: [f64; 2]| ((2.0 * inv[0].min(inv[1]) + pot) * game.rake_fraction).min(game.rake_cap);
         for (v, &(node, par, e, c)) in order.iter().enumerate() {
             parent[v] = par;
             edge[v] = e;
@@ -1189,39 +1188,19 @@ impl GpuSolver {
                     nch[v] = ch.children().len() as u32;
                     weight[v] = ch.weight as f32;
                 }
-                Node::Fold { folder, pot, invested, .. } => {
+                Node::Fold { .. } => {
                     kind[v] = FOLD;
                     terms.push(v as u32);
-                    for trav in 0..2 {
-                        // A utility table (ICM, bounties, ...): the traverser's value of this fold.
-                        let u = if let Some(t) = &game.payoff {
-                            t.fold(trav, *folder, *pot, *invested)
-                        } else if *folder == trav {
-                            -invested[trav]
-                        } else {
-                            let paid = if game.rake_folds { rake(*pot, *invested) } else { 0.0 };
-                            pot + invested[1 - trav] - paid
-                        };
-                        coef[v * 2 + trav] = [u as f32, 0.0, 0.0, 0.0];
-                    }
+                    let c = terminal_coefs(game, node);
+                    coef[v * 2] = c[0];
+                    coef[v * 2 + 1] = c[1];
                 }
-                Node::Showdown { pot, invested, table, .. } => {
+                Node::Showdown { table, .. } => {
                     kind[v] = SHOW;
                     terms.push(v as u32);
-                    // value = cw * W + cl * L + cm * matched (fast.rs's `Pay::showdown`).
-                    for trav in 0..2 {
-                        coef[v * 2 + trav] = match &game.payoff {
-                            Some(t) => {
-                                let [w, l, tie] = t.showdown(trav, *pot, *invested);
-                                [0.0, (w - tie) as f32, (l - tie) as f32, tie as f32]
-                            }
-                            None => {
-                                let pot = pot - rake(*pot, *invested);
-                                let a = pot / 2.0 + invested[trav];
-                                [0.0, a as f32, -a as f32, (pot / 2.0) as f32]
-                            }
-                        };
-                    }
+                    let c = terminal_coefs(game, node);
+                    coef[v * 2] = c[0];
+                    coef[v * 2 + 1] = c[1];
                     let key = std::sync::Arc::as_ptr(table) as u64;
                     let b = match boards.iter().position(|&k| k == key) {
                         Some(b) => b,
@@ -1856,9 +1835,45 @@ impl GpuSolver {
     }
 }
 
+/// A terminal's coefficients for each traverser, as fast.rs's `Pay`: a fold `[u, 0, 0, 0]` (the traverser's value of
+/// it), a showdown `[0, cw, cl, cm]` (value = cw * W + cl * L + cm * matched). Chip EV with rake, or the game's utility
+/// table (ICM, bounties, ...). Other nodes: zeros.
+pub(crate) fn terminal_coefs(game: &Game, node: &Node) -> [[f32; 4]; 2] {
+    let rake = |pot: f64, inv: [f64; 2]| ((2.0 * inv[0].min(inv[1]) + pot) * game.rake_fraction).min(game.rake_cap);
+    let mut coef = [[0f32; 4]; 2];
+    for (trav, c) in coef.iter_mut().enumerate() {
+        *c = match node {
+            Node::Fold { folder, pot, invested } => {
+                let u = if let Some(t) = &game.payoff {
+                    t.fold(trav, *folder, *pot, *invested)
+                } else if *folder == trav {
+                    -invested[trav]
+                } else {
+                    let paid = if game.rake_folds { rake(*pot, *invested) } else { 0.0 };
+                    pot + invested[1 - trav] - paid
+                };
+                [u as f32, 0.0, 0.0, 0.0]
+            }
+            Node::Showdown { pot, invested, .. } => match &game.payoff {
+                Some(t) => {
+                    let [w, l, tie] = t.showdown(trav, *pot, *invested);
+                    [0.0, (w - tie) as f32, (l - tie) as f32, tie as f32]
+                }
+                None => {
+                    let pot = pot - rake(*pot, *invested);
+                    let a = pot / 2.0 + invested[trav];
+                    [0.0, a as f32, -a as f32, (pot / 2.0) as f32]
+                }
+            },
+            _ => [0.0; 4],
+        };
+    }
+    coef
+}
+
 /// Whether `game` solves in the last-iterate mode on the GPU (DCFR+ without sums: low_memory, the compact
 /// storage), or DCFR with sums (the default options); any other kernel option runs on the CPU only.
-fn last_iterate_mode(game: &Game) -> Result<bool, String> {
+pub(crate) fn last_iterate_mode(game: &Game) -> Result<bool, String> {
     use crate::kernel::{CfrVariant, KernelOptions};
     let o = game.kernel_options();
     let li = game.is_last_iterate() || o.last_iterate || game.is_compact();
