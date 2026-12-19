@@ -875,6 +875,15 @@ and `run.gpu_kernel_note` why the breadth-first one; a CPU run has neither key. 
 the CPU on a river_srp-size river, beats it about 1.9x on bigger rivers and is 0.77x on a turn, so `auto` still picks
 the CPU there; `theta tune` measures it, and a machine where it is faster gets it from `auto`.
 
+**GPU on Linux and Windows** (2026-12-19; a theta built with `--features gpu-wgpu`: `cargo build --release -p theta-cli
+-p theta-server --features gpu-wgpu`): the same subtree kernel as the Mac's through wgpu (Vulkan; DX12 on Windows with
+DXC's `dxcompiler.dll` on the PATH), for NVIDIA, AMD and Intel GPUs. **Opt-in**: `"device": "gpu"` (or
+`THETA_DEVICE=gpu`) uses it; `"auto"` picks it only for a tree class `theta tune` measured faster on that machine, never
+by the built-in rule. It supports chip EV with rake, ICM / bounty payoffs, DCFR and `low_memory`; the compact and
+16-bit storages, bunching and locks solve on the CPU with the reason in `run.device_note`. `THETA_GPU_ADAPTER=nvidia`
+(any part of the adapter's name) picks one of several GPUs. Correct against the CPU on CI's software adapters; its speed
+on real GPUs is not measured yet (docs/PLATFORMS.md, "Portable GPU kernel").
+
 The last-iterate modes run on the GPU too (2026-12-18, `results/gpu_compact_2026-12-18/README.md`): `low_memory` and
 `storage: "compact"` with `cfr_variant` `dcfr+` (their default) and no `prune`. The GPU shares the game's regret arenas
 (f32 rows and the river's 8-bit rows, no copies; only each 8-bit row's scale is copied back after each chunk) and

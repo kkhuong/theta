@@ -25,3 +25,5 @@ serde_json = "1"
 [features]
 # The postflop GPU path (theta-api's `gpu`; macOS, Metal): cargo build --release --features gpu
 gpu = ["theta-api/gpu"]
+# The portable GPU kernel (Linux, Windows): cargo build --release --features gpu-wgpu
+gpu-wgpu = ["theta-api/gpu-wgpu"]

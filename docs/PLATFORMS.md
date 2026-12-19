@@ -501,18 +501,49 @@ buffers, launches kernels and waits for them.
 - **Untested on real hardware**: the Mac it was written on has neither CUDA nor ROCm. It compiles for Linux and
   Windows; its unit tests run without a GPU; `smoke_kernels_match_the_cpu` checks two kernels (an axpy and a
   per-block f64 sum) against the CPU on whatever GPU it finds.
-- Not yet a solver path: the DCFR kernels are Metal only. Porting them onto this layer (the flattened tree and the
-  kernels of `gpu.rs` in the CUDA dialect) is the next step, on a machine with such a GPU, and ships only where it
-  measures faster (CLAUDE.md).
+- Not a solver path: the portable kernel went to wgpu instead ("Portable GPU kernel" above, 2026-12-19). A CUDA
+  dialect kernel over this layer, reading the same `subtree_plan` tables, is the option if the real-GPU measurement
+  shows wgpu far behind CUDA on NVIDIA.
 - **Covered since** (2026-12-15, stream W31): the GPU's regret and strategy-sum buffers are the `Game`'s own arenas
   (theta's flat storage, `theta_postflop::arena`), wrapped without a copy: a small flop's peak 2.05 -> 1.03 GB, same
   speed, the same bits as the copied path (`results/layout_2026-12-15`).
 - **Not yet**: big flops (the GPU still keeps the current strategy, 4 bytes per entry, plus reaches and a value row
-  per node), locks, 16-bit storage, separable / marginal bunching, and the 3-player mode (`multiway`, was theta-multiway). wgpu was not used:
-  it would add a large dependency tree for portability the CUDA/Vulkan machines do not need yet (their CPUs have more
-  cores).
-- **CUDA / Vulkan (Linux, Windows)**: the same kernels through `wgpu` (Metal, Vulkan, DX12) or CUDA would cover
-  them; not started.
+  per node), locks, 16-bit storage, separable / marginal bunching, and the 3-player mode (`multiway`, was theta-multiway). (2026-12-16: wgpu was
+  first left out as a large dependency for machines whose CPUs have more cores; 2026-12-19 it carries the subtree
+  kernel behind its own off-by-default feature, because it is the one backend testable on GPU-less CI.)
+- **Vulkan / DX12 (Linux, Windows)**: the subtree kernel through wgpu, next section.
+
+### Portable GPU kernel (wgpu: Linux, Windows; 2026-12-19)
+
+theta-postflop's `gpu_wgpu` (feature `gpu-wgpu`, off by default; theta-api, theta-study, theta-cli and theta-website pass
+it through): the subtree-major DCFR kernel of the Mac (`gpu_subtree`, results/gpu_subtree_2026-12-18) in WGSL through
+wgpu, over the same host-side plan (`subtree_plan`: the cut into units, the sweep layouts). One kernel for NVIDIA, AMD
+and Intel GPUs; why wgpu and not `gpu_rt` below: results/gpu_xplat_2026-12-19/README.md (testable now on GPU-less CI,
+every vendor). **Opt-in only**: `device: "gpu"` uses it; `device: "auto"` only after `theta tune` measured it faster on
+that machine.
+
+    cargo build --release -p theta-cli -p theta-server --features gpu-wgpu       # theta and theta-website with it
+    cargo test  --release -p theta-postflop --features gpu-wgpu --lib gpu_wgpu   # the kernel against the CPU (skips without an adapter)
+    THETA_GPU_TEST=1 cargo test --release -p theta-postflop --features gpu-wgpu --lib gpu_wgpu   # fail, not skip, without one
+
+| OS | Backend (preferred first) | Hardware | Tested | Measured (speed) |
+|---|---|---|---|---|
+| Linux | Vulkan | NVIDIA (proprietary driver), AMD and Intel (Mesa RADV / ANV) | CI: Mesa lavapipe (Vulkan on the CPU), every merge | no |
+| Windows | Vulkan, then DX12 (needs DXC's `dxcompiler.dll` on the PATH; FXC cannot compile the kernel) | NVIDIA, AMD, Intel drivers (all ship Vulkan) | CI: WARP (DX12 on the CPU) with DXC, every merge | no |
+| macOS | Metal (the native kernel, feature `gpu`, is the Mac's path; wgpu's Metal backend compiles with fast math, so a turn's last iterate drifts) | Apple GPUs | this Mac (M3 Pro): the same tests | no (not the Mac's path) |
+
+- Environment: `THETA_GPU_ADAPTER` (part of an adapter's name: `nvidia`, `radeon`, `intel`, `llvmpipe`),
+  `THETA_GPU_FALLBACK=1` (a software adapter), wgpu's `WGPU_BACKEND` (`vulkan`, `dx12`, `metal`) and
+  `WGPU_DX12_COMPILER` (`dxc`, `fxc`). Without them: a discrete GPU, then integrated, then software; Vulkan, then
+  Metal, then DX12.
+- Supported as the Metal subtree kernel: chip EV with rake, ICM and bounties, DCFR (f32 with sums) and low_memory
+  (DCFR+ last iterate), chance nodes. Refused with the reason (the solve runs on the CPU, `run.device_note`): the
+  compact and 16-bit storages, bunching, locks, other CFR variants.
+- Workgroup memory: about 26.7 KB at 1326 hands; every adapter tested has 32 KB or more (WebGPU's 16 KB default is
+  raised to what the kernel needs, refused with the reason when the adapter has less). Regrets and strategy sums are
+  copied to the GPU and back (wgpu cannot wrap host memory), unlike the Mac's shared arenas.
+- **Not measured on a real NVIDIA / AMD / Intel GPU yet**; the plan (an AWS session within Kevin's budget) is in the
+  results README and ROADMAP's cross-platform item 3.
 
 ## Per-OS audit (2026-12-18) and ranked fixes
 
@@ -534,7 +565,7 @@ whether this Mac can verify it. Fixes inside `crates/theta-postflop/src/arena.rs
 | Files: names and line endings | | | fixed 2026-12-18: `r:0` / `r:0:c` (colons) made the repository impossible to check out on Windows; `theta/.gitattributes` (`* -text`) keeps LF fixtures LF and the CRLF fixtures CRLF whatever `core.autocrlf` is | yes |
 | Process spawning | `ioreg` (GPU name), `df` (cache disk space), `ps` (theta-website's resident memory) | `df`, `/proc` | no `df`: the solve cache's free-disk check is skipped (only `THETA_CACHE_MB` limits it); updates rename running `.exe` files aside (theta-update) | small costs, once per call; Windows disk check missing (ranked 8) |
 | Desktop app (Tauri) | WKWebView | webkit2gtk-4.1 (CI `satellites`) | WebView2 (built into Windows 11; Windows 10 needs Microsoft's runtime) | the server runs in the app's process, so the x86-64-v3 switch needs its own app build (ranked 1) |
-| GPU | Metal (heads-up DCFR, `--features gpu`) | `gpu-rt` (CUDA / HIP loaded at run time) compiles; no solver kernels on it, untested on hardware | same | CPU only off macOS: phase 3 |
+| GPU | Metal (heads-up DCFR, `--features gpu`) | the subtree kernel through wgpu (`--features gpu-wgpu`, Vulkan; opt-in `device: "gpu"`), tested on lavapipe in CI, not measured on hardware; `gpu-rt` (CUDA / HIP) compiles, no kernels | the same through Vulkan or DX12 (DXC), tested on WARP in CI | correct everywhere; speed off macOS unmeasured: phase 3 |
 
 **Numbers of this Mac in the code** (2026-12-18; per-machine values belong in the tuning file, Kevin). `theta tune`'s
 quick profile runs by itself before the first solve on a machine (about 15 s; not under `THETA_TUNE=off`, as in tests

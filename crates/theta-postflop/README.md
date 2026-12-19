@@ -424,6 +424,21 @@ answer's `run.gpu_kernel`). The rules: exact bunching, compact storage and range
 breadth-first kernel is faster there) go to `GpuSolver`; when neither kernel takes the game the error gives both
 reasons. Test: `gpu_kernel::tests::routes_to_the_subtree_kernel_and_falls_back_with_the_reason`.
 
+### The portable GPU kernel (`gpu_wgpu`, feature `gpu-wgpu`)
+
+The subtree-major kernel (one workgroup walks one unit of the tree depth-first; results/gpu_subtree_2026-12-18) in
+WGSL through wgpu: Vulkan on Linux and Windows, DX12 on Windows (with DXC), Metal on macOS (where the native Metal
+kernel is the real path). `subtree_plan` is its host side, shared with the Metal subtree kernel: `prepare` (which games
+it takes), `preorder`, `cut` / `best_cut` (units and top nodes), `Plan::build` (node and top tables, sweep layouts,
+terminal coefficients via `terminal_coefs`), `gather_rows` / `scatter_rows`. `WgpuSolver::new(&mut game)`, `iterate(n)`,
+`sync_strategy_sums`, `finish` (each returns the device's error, if any); `gpu_wgpu::adapter_info()` names the adapter.
+No subgroup operations (the sweep's prefix sums are serial over fixed chunks), so the bits depend only on the
+workgroup size and the same program runs on every vendor. Tests (`cargo test --release -p theta-postflop --features
+gpu-wgpu --lib gpu_wgpu`; `THETA_GPU_TEST=1` fails without an adapter): `wgpu_matches_the_cpu_kernel`,
+`wgpu_is_bit_identical_across_cuts_and_runs`, `wgpu_matches_the_cpu_kernel_under_icm`,
+`wgpu_low_memory_matches_the_cpu_kernel`, `wgpu_refuses_unsupported_games`, `wgpu_shader_validates` (naga, no adapter
+needed). CI runs them on Mesa lavapipe and WARP (`.github/workflows/gpu.yml`). results/gpu_xplat_2026-12-19.
+
 ## Node locks
 
 `lock_strategy(path, strategy, mask)` fixes the strategy of some or all hands at one decision (`path` as in
