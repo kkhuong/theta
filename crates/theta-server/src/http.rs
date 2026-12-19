@@ -104,6 +104,7 @@ static ASSETS: &[Asset] = &[
     asset!("app/js/nodecmds.js", "text/javascript; charset=utf-8"),
     asset!("app/js/pftree.js", "text/javascript; charset=utf-8"),
     asset!("app/js/play.js", "text/javascript; charset=utf-8"),
+    asset!("app/js/playmodel.js", "text/javascript; charset=utf-8"),
     asset!("app/js/plots.js", "text/javascript; charset=utf-8"),
     asset!("app/js/postflop.js", "text/javascript; charset=utf-8"),
     asset!("app/js/postflopcalc.js", "text/javascript; charset=utf-8"),

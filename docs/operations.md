@@ -80,6 +80,7 @@ How to call them, the conventions (chips, seat order, range notation, decision p
 | [`play_state`](#play_state) | Play vs theta: the table and session stats of a session, without acting. |
 | [`play_review`](#play_review) | Play vs theta: review a hand (each of your decisions: theta's strategy for your combo, the EV of every action from theta's solve at that node, your EV loss and a verdict; the range grid by class; theta's decisions; the hand history in PokerStars format) or, without hand, the session: bb/100 with a 95% interval, all-in-adjusted EV, total EV loss, biggest mistakes, theta's thinking times. |
 | [`play_end`](#play_end) | Play vs theta: end a session (final stats); delete removes its file. |
+| [`play_structures`](#play_structures) | Play vs theta: the tournament presets (turbo, hyper, live) for a setup form: name, starting stack, level length and every level's blinds (sb, bb, ante, ante_type, the compact text 100/200(200) and the stack in big blinds). |
 | [`model_list`](#model_list) | Player models: list the presets (station, nit, maniac, reg) and the saved profiles, each with its kind (preset, custom, vault), description and how many of its numbers are measured (with their sample sizes) or estimated. |
 | [`model_get`](#model_get) | Player models: one profile (a preset or a saved one) with every number and its evidence (measured with its sample size n, estimated, or missing: the seat plays theta's equilibrium there), and the lists of positions, spots, actions and postflop tendencies a profile can hold. |
 | [`model_save`](#model_save) | Player models: create or edit a profile (JSON in the models folder). profile: {description, preflop: {position: {spot: {fold, call, raise, allin, raise_to_bb, raise_x}}}, postflop: {street: {cbet, lead, stab, fold_to_bet, raise_vs_bet, fold_to_raise, reraise, bet_size_pct, raise_size_pct}}}; a number is a frequency 0..1 (sizes in bb, x or % of the pot) or {value, evidence: measured\|estimated, n}. |
@@ -2223,6 +2224,14 @@ Play vs theta: end a session (final stats); delete removes its file.
 | `state` | object |  |  | The whole session (stateless use): the state returned by the previous call. |
 | `delete` | boolean |  | `false` | Also remove the stored session file. |
 
+
+## play_structures
+
+Play vs theta: the tournament presets (turbo, hyper, live) for a setup form: name, starting stack, level length and every level's blinds (sb, bb, ante, ante_type, the compact text 100/200(200) and the stack in big blinds).
+
+`theta --json call play_structures '{..}'` · `POST /api/play_structures` · MCP tool `play_structures`
+
+No arguments.
 
 ## model_list
 

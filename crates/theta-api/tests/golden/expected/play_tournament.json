@@ -113,7 +113,9 @@
             "big_blind": 200,
             "ante": 0,
             "ante_type": "none"
-          }
+          },
+          "big_blind": 20,
+          "blinds": "10/20"
         },
         "stats": {
           "hands": 0,
@@ -185,6 +187,9 @@
           "ante": 0,
           "ante_type": "none",
           "level_text": "blinds 10/20",
+          "blinds": "10/20",
+          "next_blinds": "15/30",
+          "level_length_ms": "<masked>",
           "hands_to_next_level": 1,
           "ms_to_next_level": null,
           "level_hands": 2,
@@ -325,7 +330,9 @@
             "big_blind": 200,
             "ante": 0,
             "ante_type": "none"
-          }
+          },
+          "big_blind": 20,
+          "blinds": "10/20"
         },
         "stats": {
           "hands": 0,
@@ -397,6 +404,9 @@
           "ante": 0,
           "ante_type": "none",
           "level_text": "blinds 10/20",
+          "blinds": "10/20",
+          "next_blinds": "15/30",
+          "level_length_ms": "<masked>",
           "hands_to_next_level": 1,
           "ms_to_next_level": null,
           "level_hands": 2,
@@ -541,7 +551,9 @@
             "big_blind": 200,
             "ante": 0,
             "ante_type": "none"
-          }
+          },
+          "big_blind": 20,
+          "blinds": "10/20"
         },
         "stats": {
           "hands": 0,
@@ -613,6 +625,9 @@
           "ante": 0,
           "ante_type": "none",
           "level_text": "blinds 10/20",
+          "blinds": "10/20",
+          "next_blinds": "15/30",
+          "level_length_ms": "<masked>",
           "hands_to_next_level": 1,
           "ms_to_next_level": null,
           "level_hands": 2,
@@ -818,7 +833,9 @@
             "big_blind": 200,
             "ante": 0,
             "ante_type": "none"
-          }
+          },
+          "big_blind": 20,
+          "blinds": "10/20"
         },
         "stats": {
           "hands": 1,
@@ -883,7 +900,8 @@
                 "allin_ev_bb": -3.3,
                 "ev_loss_bb": 0.0,
                 "level": 1,
-                "blinds": "blinds 10/20"
+                "blinds": "blinds 10/20",
+                "level_blinds": "10/20"
               }
             ],
             "by_depth": [
@@ -909,6 +927,9 @@
           "ante": 0,
           "ante_type": "none",
           "level_text": "blinds 10/20",
+          "blinds": "10/20",
+          "next_blinds": "15/30",
+          "level_length_ms": "<masked>",
           "hands_to_next_level": 1,
           "ms_to_next_level": null,
           "level_hands": 2,
@@ -1063,7 +1084,9 @@
             "big_blind": 200,
             "ante": 0,
             "ante_type": "none"
-          }
+          },
+          "big_blind": 20,
+          "blinds": "10/20"
         },
         "stats": {
           "hands": 1,
@@ -1128,7 +1151,8 @@
                 "allin_ev_bb": -3.3,
                 "ev_loss_bb": 0.0,
                 "level": 1,
-                "blinds": "blinds 10/20"
+                "blinds": "blinds 10/20",
+                "level_blinds": "10/20"
               }
             ],
             "by_depth": [
@@ -1154,6 +1178,9 @@
           "ante": 0,
           "ante_type": "none",
           "level_text": "blinds 15/30",
+          "blinds": "15/30",
+          "next_blinds": "20/40",
+          "level_length_ms": "<masked>",
           "hands_to_next_level": 2,
           "ms_to_next_level": null,
           "level_hands": 2,
@@ -1300,7 +1327,9 @@
             "big_blind": 200,
             "ante": 0,
             "ante_type": "none"
-          }
+          },
+          "big_blind": 20,
+          "blinds": "10/20"
         },
         "stats": {
           "hands": 2,
@@ -1365,7 +1394,8 @@
                 "allin_ev_bb": -2.3,
                 "ev_loss_bb": 0.0,
                 "level": 1,
-                "blinds": "blinds 10/20"
+                "blinds": "blinds 10/20",
+                "level_blinds": "10/20"
               }
             ],
             "by_depth": [
@@ -1391,6 +1421,9 @@
           "ante": 0,
           "ante_type": "none",
           "level_text": "blinds 15/30",
+          "blinds": "15/30",
+          "next_blinds": "20/40",
+          "level_length_ms": "<masked>",
           "hands_to_next_level": 2,
           "ms_to_next_level": null,
           "level_hands": 2,
@@ -1531,7 +1564,9 @@
             "big_blind": 200,
             "ante": 0,
             "ante_type": "none"
-          }
+          },
+          "big_blind": 30,
+          "blinds": "15/30"
         },
         "stats": {
           "hands": 2,
@@ -1596,7 +1631,8 @@
                 "allin_ev_bb": -2.3,
                 "ev_loss_bb": 0.0,
                 "level": 1,
-                "blinds": "blinds 10/20"
+                "blinds": "blinds 10/20",
+                "level_blinds": "10/20"
               }
             ],
             "by_depth": [
@@ -1622,6 +1658,9 @@
           "ante": 0,
           "ante_type": "none",
           "level_text": "blinds 15/30",
+          "blinds": "15/30",
+          "next_blinds": "20/40",
+          "level_length_ms": "<masked>",
           "hands_to_next_level": 1,
           "ms_to_next_level": null,
           "level_hands": 2,
@@ -1762,7 +1801,9 @@
             "big_blind": 200,
             "ante": 0,
             "ante_type": "none"
-          }
+          },
+          "big_blind": 30,
+          "blinds": "15/30"
         },
         "stats": {
           "hands": 2,
@@ -1827,7 +1868,8 @@
                 "allin_ev_bb": -2.3,
                 "ev_loss_bb": 0.0,
                 "level": 1,
-                "blinds": "blinds 10/20"
+                "blinds": "blinds 10/20",
+                "level_blinds": "10/20"
               }
             ],
             "by_depth": [
@@ -1853,6 +1895,9 @@
           "ante": 0,
           "ante_type": "none",
           "level_text": "blinds 15/30",
+          "blinds": "15/30",
+          "next_blinds": "20/40",
+          "level_length_ms": "<masked>",
           "hands_to_next_level": 1,
           "ms_to_next_level": null,
           "level_hands": 2,
@@ -1950,7 +1995,8 @@
                 "allin_ev_bb": -2.3,
                 "ev_loss_bb": 0.0,
                 "level": 1,
-                "blinds": "blinds 10/20"
+                "blinds": "blinds 10/20",
+                "level_blinds": "10/20"
               }
             ],
             "by_depth": [
@@ -2032,7 +2078,8 @@
                 "allin_ev_bb": -2.3,
                 "ev_loss_bb": 0.0,
                 "level": 1,
-                "blinds": "blinds 10/20"
+                "blinds": "blinds 10/20",
+                "level_blinds": "10/20"
               }
             ],
             "by_depth": [

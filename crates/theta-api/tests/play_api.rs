@@ -72,7 +72,8 @@ fn stateless_state_round_trips() {
 #[test]
 fn play_operations_without_arguments_name_the_missing_field() {
     // The convention of lib.rs's every_operation_is_callable_and_described, for the play_* ones.
-    for op in theta_api::operations().iter().filter(|o| o.name.starts_with("play_")) {
+    // play_structures takes no arguments (the presets).
+    for op in theta_api::operations().iter().filter(|o| o.name.starts_with("play_") && o.name != "play_structures") {
         let err = theta_api::call(op.name, &json!({})).unwrap_err();
         assert!(err.contains("missing field"), "{}: {err}", op.name);
     }

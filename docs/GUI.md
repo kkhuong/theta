@@ -217,23 +217,51 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   threads, working-file interval, tournament unit, ask before leaving, FGS depth rules, library files, tracker
   database), Help (`#/help`: the topics and the keys),
   About (version, compat mode, server, memory) and the update line (Check for updates, Update now, Build and restart).
-- **Play** (`G`, `app/js/play.js`): Play vs theta. A new-game form (stack; ante as one click: No ante, Online
-  0.125bb each, Live 1bb BB ante posted after the blind, Custom with Both / BB ante / BB ante, ante first; theta's thinking time 1/3/6/10 s; seed). The table: theta's seat on top
-  (cards face down until a showdown), the board and pot (with the starting pot and the ante setting), your seat; the
-  button marker, the seat to act outlined in the accent colour; bets under each seat. Actions: Fold / Check / Call,
-  size presets (preflop 2x-3x; postflop 33%, 50%, 75%, pot; Min, Pot vs a bet; All-in) and a size box in bb. While
-  theta thinks, a pulsing dot with the elapsed time. Keys on your turn: F, C, B (size box), 1-6 presets, A all-in;
-  N or Space for the next hand (the page takes F and C before the page keys while it is open). Side panel tabs:
-  Review (a hand's decisions with verdict and counted EV loss; the chosen one shows every action's frequency for your
-  combo as a bar and its EV, and the range grid of theta's strategy for your seat there, your class selected), History
-  (the PokerStars hand history, copy), Session (bb/100 ± 95%, all-in EV, EV loss, biggest mistakes that open their
-  hand, theta's thinking times, new session, copy all histories). The session id is remembered: the page resumes it.
-  Tournament mode (2026-12-15): the form's Mode switch (Cash-style session / Tournament); a structure in one click
-  (HU turbo, HU hyper, Live with a BB ante, Custom), starting stack, level length in minutes or hands, whether theta's
-  thinking counts toward the clock, the levels as an editable table (add, remove, edit SB/BB/ante/who posts: none, each player, BB ante (blind first), BB ante, ante first) and
-  "Paste JSON or CSV". At the table a bar above theta's seat: level n/N, blinds and ante, time or hands to the next
-  level, both stacks in chips and bb, Pause/Resume (`P`); a paused match shows only Resume; the end of the match a
-  banner and New match. Session adds the results by level and by effective stack.
+- **Play** (`G`, `app/js/play.js`, model `app/js/playmodel.js`; redesigned 2026-12-18 from the approved design
+  boards Play, PlaySetup and PhonePlay): Play vs theta, in the redesign's palette (navy `#00175A`, blue `#006FCF`,
+  white panels on `#F4F4F4`; actions keep the action colours). Blinds are written one way everywhere: `100/200(200)`
+  with a BB ante, `100(25)/200(25)` with an ante from everyone, `100/200` with none; amounts with no space (`7.3bb`).
+  - **New match** form: Mode Session (a stack 10-200bb, every hand from it; ante No ante / Online / Live (BB ante) /
+    Custom with the ante in bb, who posts it (Everyone, BB ante, BB ante with the ante first) and from the stack or on
+    top; the blinds shown as `100/200(200)`) or Match (a heads-up freezeout: the structure HU turbo / HU hyper / Live
+    (BB ante) from `play_structures`, or Custom; the starting stack in chips with its bb at level 1; Blinds Go up by
+    time / Go up by hands / Stay the same, every N minutes or hands; whether theta's thinking counts toward the level
+    clock; the levels table (level, blinds, when it starts, the stack in bb; the first 8, Show all); Custom levels are
+    typed as `100/200(200)` (a level that does not read yet is marked and Deal waits; the others keep what you typed),
+    + Add level, × removes one; Import CSV or JSON (`sb,bb,ante,ante_type` lines, `100/200(200)` lines or JSON); Save
+    as my structure (kept on this device as Custom). theta thinks 1s / 3s / 6s / 10s (default 10s: theta tanks up to
+    it). Deal; Resume last session.
+  - **Header bar**: Play vs theta, Session or Match, the stack (bb or starting chips), chip EV, theta's time; hands and
+    net; the **bb / Chips** switch (every amount on the page: seats, bets, pot, sizes, review, session; remembered);
+    New session / New match (asks first when hands were played).
+  - **Table**: the level strip (hand number, current blinds, next blinds, a bar and the time left in the level, Pause /
+    Resume (`P`); by hands: the hands left; a session: hand and blinds). One felt per screen shape, you bottom centre:
+    an oval on desktop (seats on an ellipse, `seatMap` places 2 to 9 seats; only heads-up is played), a tall felt on
+    phones. Each seat is round (name, stack behind) with its cards peeking above it (theta's face down until a
+    showdown), its last action this street tagged under it (Posts 1bb, Checks, Bets 2.25bb, Raises, Calls, All-in,
+    Folds) and the dealer button beside it; bets sit toward the centre; one pot pill above the board. While theta
+    thinks a ring around its seat fills toward its time and the tag counts the seconds ("Thinking 6.2s"); your move
+    shows on the table at once. Seats, cards and chips scale with the felt on short windows. No SPR or street labels.
+  - **Your move**: the bet panel (size chips: All-in, then theta's sizes largest first, named bNN after the flop and
+    rNN when raising (the raise as % of the pot after calling); a chip selects its size, the slider, − / + by half a
+    big blind, the size field in bb or chips (a size out of range marks the field and turns the button off), the button
+    "Bet 1bb · b33", "Raise to 6bb" or "All-in 38bb" in the chosen chip's colour) beside the passive buttons (Check, or
+    Call with the amount and Fold). Keys: F fold, C check / call, A the all-in size, 1-5 a chip, B the size field,
+    Enter bets, N or Space the next hand, P pause. After a hand: the result (and the all-in equity and EV), Review,
+    Next hand; a paused match only Resume; the end of a match its winner, Session and New match.
+  - **Side panel** (beside the table; under it below 1180px; on phones a full-screen sheet opened from the level
+    strip's Review, closed with Table): Review (‹ Hand n ›, both hands, the result; your decisions with street, action
+    in our notation, verdict (Best, In mix, Small mistake, Mistake, or **Unsettled**: a decision whose solve had not
+    settled is shown with its numbers but not graded, no EV loss, no best action; the tooltip gives how much it still
+    moved) and counted loss; the chosen one: the line with the board, pot and amount to call, your combo and verdict,
+    the legend, the 13x13 grid of theta's strategy for your range there (square, cell height = the class's weight, your
+    class outlined; it fits the window), Action / Frequency / EV for your combo, the EV loss line and the source),
+    History (the PokerStars hand history, Copy), Session (blinds, hands, bb/100 ± 95%, all-in EV, net, EV loss,
+    decisions, the biggest mistakes (each opens its review), a match's results by level and by stack, theta's thinking
+    times, Copy all hand histories, New session / New match).
+  - Phones (390px): the whole screen with no scrolling (level strip with Review, the felt, the bet panel with five
+    chips, the slider, the field and the bet button, the passive buttons at the bottom), tap targets 44px or more. The
+    session id is remembered: the page resumes it.
 - **Ranges (range editor)**: the grid on the left, sized to the window; beside it the brush and the tools in tabs
   (Select: rules and top %; Text: the text box, import and copy; Combos; Saved; Compare; EVs when given), remembered
   in this browser, so nothing that edits the range sits under the grid (a right-click on a hand opens Combos, ⌘B

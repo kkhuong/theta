@@ -126,7 +126,9 @@
             "big_blind": 200,
             "ante": 25,
             "ante_type": "regular"
-          }
+          },
+          "big_blind": 200,
+          "blinds": "100(25)/200(25)"
         },
         "stats": {
           "hands": 0,
@@ -322,7 +324,9 @@
             "big_blind": 200,
             "ante": 25,
             "ante_type": "regular"
-          }
+          },
+          "big_blind": 200,
+          "blinds": "100(25)/200(25)"
         },
         "stats": {
           "hands": 0,
@@ -511,7 +515,9 @@
             "big_blind": 200,
             "ante": 25,
             "ante_type": "regular"
-          }
+          },
+          "big_blind": 200,
+          "blinds": "100(25)/200(25)"
         },
         "stats": {
           "hands": 1,
@@ -915,7 +921,9 @@
             "big_blind": 200,
             "ante": 100,
             "ante_type": "bb"
-          }
+          },
+          "big_blind": 200,
+          "blinds": "100/200(100)"
         },
         "stats": {
           "hands": 0,

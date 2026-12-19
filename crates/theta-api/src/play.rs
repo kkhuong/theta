@@ -1,4 +1,4 @@
-//! Play vs theta's operations (`play_new`, `play_act`, `play_state`, `play_review`, `play_end`): their
+//! Play vs theta's operations (`play_new`, `play_act`, `play_state`, `play_review`, `play_end`, `play_structures`): their
 //! schemas here; rules, sessions, the bot and the views are theta-play's (docs/reference/play.md).
 
 use crate::Output;
@@ -26,6 +26,14 @@ pub fn play_review(args: &Value) -> Result<Output, String> {
 
 pub fn play_end(args: &Value) -> Result<Output, String> {
     out(theta_play::play_end(args))
+}
+
+pub fn play_structures(args: &Value) -> Result<Output, String> {
+    out(theta_play::play_structures(args))
+}
+
+pub fn structures_schema() -> Value {
+    json!({"type": "object", "additionalProperties": false, "properties": {}})
 }
 
 pub fn new_schema() -> Value {

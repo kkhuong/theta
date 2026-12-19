@@ -1685,7 +1685,9 @@ Moves at the prompt: `f` fold, `x` check, `c` call, `b 7.5` bet or raise *to* 7.
   `play_state`, `play_review` (with `hand`: each of your decisions with theta's frequency and EV of every action for
   your combo, your EV loss and a verdict, the range grid, the PokerStars hand history; without: bb/100 with a 95%
   interval, all-in-adjusted EV, total EV loss, biggest mistakes, theta's thinking times), `play_end` (`delete` removes
-  the file).
+  the file), `play_structures` (the tournament presets with every level's blinds, for a setup form). The table's
+  `hand` carries `blinds` in the compact form (`100/200(200)` BB ante, `100(25)/200(25)` an ante from everyone,
+  `100/200` none) and `big_blind` in chips (for amounts in chips).
 - **Sessions**: stored as JSON in `THETA_PLAY_DIR` (default `play/sessions` in the cache directory), or passed whole
   (`stateless: true` on `play_new`, then `state` on each call) so a server keeps nothing.
 
@@ -1701,14 +1703,17 @@ when a player is out.
     theta play --structure live                  # 20,000 chips, BB ante, 20-minute levels
     theta play --structure levels.csv --starting-stack 3000 --level-minutes 8   # your own levels
     theta --json call play_new '{"tournament": {"preset": "turbo", "count_thinking": false}}'
+    theta --json call play_structures '{}'      # the presets and their levels, blinds as 100/200(200)
 
 - `tournament`: `preset` (turbo, hyper, live), `starting_stack` (chips, at most 32,767), `levels`
   `[{sb, bb, ante, ante_type: none|regular|bb|bb_ante_first}]` (`bb`: BB ante, blind first) or `csv`
   ("sb,bb,ante,ante_type" lines), `level_minutes` or
   `level_hands`, `count_thinking` (theta's thinking counts toward the level clock; default true). In the GUI: Mode
-  "Tournament", a preset in one click, the levels as an editable table, "Paste JSON or CSV".
+  "Match", a structure in one click (HU turbo, HU hyper, Live (BB ante), Custom), blinds up by time, by hands or
+  fixed, your own levels typed as `100/200(200)`, "Import CSV or JSON", "Save as my structure" (GUI.md, Play).
 - `play_act` `pause` / `resume` stop and restart the level clock (terminal `p` / `u`, GUI `P`). The table shows the
-  level, blinds and ante, the time or hands to the next level, both stacks in chips and bb; hand histories carry the
+  level, blinds and ante (`tournament.blinds`, and `next_blinds` for the next level, null at the last), the time
+  (`ms_to_next_level` of `level_length_ms`) or hands to the next level, both stacks in chips and bb; hand histories carry the
   level; `stats.tournament` has the results by level and by effective stack, with all-in-adjusted results.
 - theta's preflop uses a strategy solved per effective stack (every bb under 25bb, coarser above) and ante, cached.
 

@@ -1276,6 +1276,29 @@ pub fn level_text(s: &Structure) -> String {
     format!("blinds {}/{}{ante}", s.small_blind, s.big_blind)
 }
 
+/// Blinds in the one compact form the UI writes everywhere (Kevin 2026-12-18): a BB ante `100/200(200)`, an
+/// ante from every player `100(25)/200(25)`, none `100/200`. Chips with thousands separators.
+pub fn blinds_text(sb: i64, bb: i64, ante: i64, ante_type: AnteType) -> String {
+    fn chips(x: i64) -> String {
+        let d = x.abs().to_string();
+        let mut out = String::new();
+        for (i, c) in d.chars().enumerate() {
+            if i > 0 && (d.len() - i) % 3 == 0 {
+                out.push(',');
+            }
+            out.push(c);
+        }
+        if x < 0 { format!("-{out}") } else { out }
+    }
+    let (s, b) = (chips(sb), chips(bb));
+    match ante_type {
+        _ if ante == 0 => format!("{s}/{b}"),
+        AnteType::None => format!("{s}/{b}"),
+        AnteType::Regular => format!("{s}({a})/{b}({a})", a = chips(ante)),
+        AnteType::Bb | AnteType::BbAnteFirst => format!("{s}/{b}({})", chips(ante)),
+    }
+}
+
 /// The blueprint's structure for a tournament hand: the effective depth bucketed, blinds and
 /// ante in the blueprint's chips (a 200-chip big blind), the ante kind kept.
 pub fn blueprint_structure(t: &Table) -> Structure {
