@@ -456,6 +456,10 @@ section 9):
   vs 150 MB for its compact CPU solve) mean the compact storage saves no memory there. Where the time goes (flop:
   terminals 65 %, reach rows 17 %, values 13 %) and what would beat the CPU on chip EV (a subtree-major kernel)
   are in that README.
+- **A subtree-major kernel was tried and left out** (2026-12-18, `results/gpu_subtree_2026-12-18/README.md`, code as a
+  patch there): a depth-first walk per threadgroup with the terminal sweep fused in. It ties the CPU on river_srp,
+  beats it 1.9x on bigger rivers, is 0.77x on the turn, and beats this GPU path 1.3-3.2x with 16x less working
+  memory; not merged because the gate was to beat the CPU on theta-check's rivers.
 
 ### GPU runtime for Linux and Windows (CUDA, HIP)
 

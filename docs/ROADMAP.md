@@ -47,7 +47,8 @@ the AVX2 width (Apple silicon has no such gap).
    Linux and Windows; the ranked list's hardware items are phase 2.
 2. **On x86_64 Linux / Windows hardware** (a machine or rented one, and CI): measure and keep only what is faster: AVX2,
    huge pages / large pages, NUMA and Windows processor groups, `theta tune` per machine.
-3. **GPU off macOS:** if item 4 (the subtree-major kernel) wins on the Mac, port it to NVIDIA / AMD through the
+3. **GPU off macOS:** if item 4 (the subtree-major kernel) wins on the Mac (2026-12-18: it did not beat the CPU on
+   theta-check's rivers, see results/gpu_subtree_2026-12-18; a discrete GPU may differ), port it to NVIDIA / AMD through the
    `gpu-rt` layer (CUDA / HIP) or wgpu, measured on such a GPU and kept only where faster. Discrete GPUs have their own
    fast memory, so chip EV may win there even if it does not on the Mac; the batch design also keeps a big tree within
    the card's memory.
@@ -162,6 +163,15 @@ Not scheduled yet:
           2026-12-18 as item 4, after item 3** (its depth-first rows are the layout it reads): build and evaluate it,
           river first (stop there if it does not beat the CPU on chip EV), and keep and merge it only if it measures
           faster; otherwise record the measurements and leave it out.
+       4. ~~**Subtree-major GPU kernel.**~~ Built and measured 2026-12-18: **stopped at gate 1, not merged**
+          ([results/gpu_subtree_2026-12-18](results/gpu_subtree_2026-12-18/README.md); the code is a patch there and
+          branch `theta-gpu-subtree`). A depth-first walk per threadgroup over units of about equal work, the
+          terminal sweep fused in (the opponent's row in threadgroup memory, 21.6 KB at 1326 hands), a hand's rows in
+          its thread's registers; CPU agreement at f32 noise, bit-identical across cuts and repeats. Night medians:
+          theta-check's river_srp a tie with the CPU (0.0614 vs 0.0615 ms), river_polar a loss (1.2 us on the CPU),
+          bigger rivers 1.9x faster, the turn 0.77x; 1.3-3.2x faster than today's breadth-first GPU path and 16x less
+          GPU working memory on the turn. Open for Kevin: merging it as the `device: "gpu"` kernel (faster than the
+          GPU path it would replace; `auto` would not change), and a measurement on a discrete GPU.
        2. ~~**Warm start from a coarse solve.**~~ Done 2026-12-18: **goal not met, total time not lower; not a solve
           option** ([results/warm_start_2026-12-18](results/warm_start_2026-12-18/README.md)). A coarse tree (one size
           per menu, all-ins kept) solved to 2 % of the pot, its regrets mapped onto the full tree (nearest size on a log
