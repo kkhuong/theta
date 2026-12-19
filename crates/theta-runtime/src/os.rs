@@ -605,7 +605,9 @@ mod tests {
             assert!(process_cpu_seconds() > cpu);
         }
         assert_eq!(load_average().is_some(), cfg!(unix));
-        assert_eq!(peak_rss_bytes().is_some_and(|b| b > 1 << 20), cfg!(unix));
+        // (The value in the message: GitHub's macos-15-intel runner failed this on 2026-12-18, Rosetta 2 here passed.)
+        let rss = peak_rss_bytes();
+        assert_eq!(rss.is_some_and(|b| b > 1 << 20), cfg!(unix), "peak RSS {rss:?}");
         let block = vec![7u8; 1000];
         assert_eq!(malloc_size(block.as_ptr()).is_some(), cfg!(target_os = "macos"));
         #[cfg(target_os = "macos")]
