@@ -362,7 +362,7 @@ pub fn pio_cfr_set_equal_tree(
             }
         }
         Node::Chance(c) => {
-            for child in &mut c.children {
+            for child in c.children_mut().iter_mut() {
                 pio_cfr_set_equal_tree(child, pio, hands, small);
             }
         }
@@ -445,7 +445,7 @@ pub(crate) fn pio_cfr_init(node: &mut Node, pio: &PioNodes, hands: &[Vec<(Card, 
             }
         }
         Node::Chance(ch) => {
-            for child in &mut ch.children {
+            for child in ch.children_mut().iter_mut() {
                 pio_cfr_init(child, pio, hands, small);
             }
         }
@@ -666,7 +666,7 @@ pub(crate) fn pio_cfr_walk(
                 v
             };
             let sum = if par {
-                ch.children
+                ch.children_mut()
                     .par_iter_mut()
                     .zip(cards.par_iter())
                     .map(one)
@@ -674,7 +674,7 @@ pub(crate) fn pio_cfr_walk(
                     .into_iter()
                     .fold(vec![0.0; n], add)
             } else {
-                ch.children
+                ch.children_mut()
                     .iter_mut()
                     .zip(cards.iter())
                     .map(one)

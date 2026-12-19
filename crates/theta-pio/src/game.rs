@@ -144,7 +144,8 @@ impl From<Game> for PioGame {
 fn decision_slots(n: &Node) -> usize {
     match n {
         Node::Action(a) => a.children.iter().map(decision_slots).max().unwrap_or(0).max(a.id as usize + 1),
-        Node::Chance(c) => c.children.iter().map(decision_slots).max().unwrap_or(0),
+        // Shared river subtrees (compact storage) number their decisions from 0: below the tree's.
+        Node::Chance(c) => c.built_children().iter().map(decision_slots).max().unwrap_or(0),
         _ => 0,
     }
 }

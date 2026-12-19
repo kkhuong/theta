@@ -1,0 +1,3 @@
+build_only /Users/kkhuong/code-wt-theta-a/theta/results/arena_storage_2026-12-18/gtow_full_compact_build.json: 14530320 nodes, storage "compact", built in 0.2 s, peak RSS 155975680 (before the build 3080192), estimate 9170694472 = parts {"rows":8955740224,"metadata":115831784,"tables":27584256,"scratch":18360320,"base":53177888}
+test spots::tests::build_only_memory ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 43 filtered out; finished in 0.23s

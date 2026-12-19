@@ -123,7 +123,8 @@ impl Game {
                         }
                         a.children.par_iter_mut().for_each(free);
                     }
-                    Node::Chance(c) => c.children.par_iter_mut().for_each(free),
+                    // Shared river subtrees (compact storage) hold no f32 rows.
+                    Node::Chance(c) => c.built_children_mut().par_iter_mut().for_each(free),
                     _ => {}
                 }
             }
@@ -137,7 +138,7 @@ impl Game {
                     let own = if a.packed.is_none() && a.strat_sum.len() != a.regrets.len() { a.regrets.len() } else { 0 };
                     own + a.children.iter().map(need).sum::<usize>()
                 }
-                Node::Chance(c) => c.children.iter().map(need).sum(),
+                Node::Chance(c) => c.built_children().iter().map(need).sum(),
                 _ => 0,
             }
         }
@@ -149,7 +150,7 @@ impl Game {
                     }
                     a.children.iter_mut().for_each(|c| give(c, arena));
                 }
-                Node::Chance(c) => c.children.iter_mut().for_each(|c| give(c, arena)),
+                Node::Chance(c) => c.built_children_mut().iter_mut().for_each(|c| give(c, arena)),
                 _ => {}
             }
         }
@@ -179,11 +180,12 @@ impl Game {
                         a.children.iter_mut().for_each(|c| go(c, depth + 1));
                     }
                 }
+                // Shared river subtrees (compact storage) hold no f32 rows.
                 Node::Chance(c) => {
                     if depth < 3 {
-                        c.children.par_iter_mut().for_each(|c| go(c, depth + 1));
+                        c.built_children_mut().par_iter_mut().for_each(|c| go(c, depth + 1));
                     } else {
-                        c.children.iter_mut().for_each(|c| go(c, depth + 1));
+                        c.built_children_mut().iter_mut().for_each(|c| go(c, depth + 1));
                     }
                 }
                 _ => {}
@@ -210,11 +212,12 @@ impl Game {
                         a.children.iter_mut().for_each(|c| go(c, depth + 1));
                     }
                 }
+                // Shared river subtrees (compact storage) hold no f32 rows.
                 Node::Chance(c) => {
                     if depth < 3 {
-                        c.children.par_iter_mut().for_each(|c| go(c, depth + 1));
+                        c.built_children_mut().par_iter_mut().for_each(|c| go(c, depth + 1));
                     } else {
-                        c.children.iter_mut().for_each(|c| go(c, depth + 1));
+                        c.built_children_mut().iter_mut().for_each(|c| go(c, depth + 1));
                     }
                 }
                 _ => {}
@@ -289,23 +292,26 @@ fn walk_k(
         Node::Chance(ch) => {
             let ch = &mut **ch;
             let n = out.len();
-            let k = ch.children.len();
+            let k = ch.cards.len();
             let mut cfv = Buf::new(k * n);
             let reps = iso_reps(g, &ch.board, &ch.cards);
-            let mut ax = kids(aux, k);
-            cfv.par_chunks_mut(n)
-                .zip(ch.children.par_iter_mut().zip(ch.cards.par_iter()).zip(ax.par_iter_mut()))
-                .enumerate()
-                .for_each(|(i, (row, ((child, &c), a)))| {
-                    if reps.as_ref().is_some_and(|r| r[i].is_some()) {
-                        return;
-                    }
-                    let (rt, ro) = deal(g, trav, c, reach_t, reach_o);
-                    walk_k(g, child, a.as_deref_mut(), trav, &rt, &ro, ctx, pay.deal(c), row);
-                    for &h in &g.card_hands[trav][c as usize] {
-                        row[h as usize] = 0.0;
-                    }
-                });
+            let ax = kids(aux, k);
+            // Shared river subtrees (compact storage) as instances (`crate::rivers`), not built where the walk would
+            // not enter.
+            ch.par_children_mut(cfv.chunks_mut(n).zip(ax).collect(), |i, c, child, (row, mut a)| {
+                if reps.as_ref().is_some_and(|r| r[i].is_some()) {
+                    return;
+                }
+                let (rt, ro) = deal(g, trav, c, reach_t, reach_o);
+                if child.first_player() != Some(trav) && ro.iter().fold(0.0f32, |m, &r| m.max(r)) == 0.0 {
+                    row.fill(0.0);
+                } else {
+                    child.with(|child| walk_k(g, child, a.as_deref_mut(), trav, &rt, &ro, ctx, pay.deal(c), row));
+                }
+                for &h in &g.card_hands[trav][c as usize] {
+                    row[h as usize] = 0.0;
+                }
+            });
             let sum = chance_sum(g, trav, &cfv, n, reps.as_deref(), &ch.mirrors);
             for (o, s) in out.iter_mut().zip(&sum) {
                 *o = (s * ch.weight) as f32;
@@ -710,19 +716,17 @@ fn walk_si(
         Node::Chance(ch) => {
             let ch = &mut **ch;
             let n = out.len();
-            let k = ch.children.len();
+            let k = ch.cards.len();
             let dual = tl.is_some();
             let mut cfv = Buf::new(k * n);
             let mut cfv2 = Buf::new(if dual { k * n } else { 0 });
             let reps = iso_reps(g, &ch.board, &ch.cards);
-            let mut ax = kids(aux, k);
+            let ax = kids(aux, k);
             let ro2_all: Option<&[f32]> = tl.as_ref().map(|t| t.reach);
-            let mut rows2: Vec<Option<&mut [f32]>> = if dual { cfv2.chunks_mut(n).map(Some).collect() } else { (0..k).map(|_| None).collect() };
-            cfv.par_chunks_mut(n)
-                .zip(rows2.par_iter_mut())
-                .zip(ch.children.par_iter_mut().zip(ch.cards.par_iter()).zip(ax.par_iter_mut()))
-                .enumerate()
-                .for_each(|(i, ((row, row2), ((child, &c), a)))| {
+            let rows2: Vec<Option<&mut [f32]>> = if dual { cfv2.chunks_mut(n).map(Some).collect() } else { (0..k).map(|_| None).collect() };
+            // Shared river subtrees (compact storage) as instances (`crate::rivers`).
+            let items: Vec<_> = cfv.chunks_mut(n).zip(rows2).zip(ax).collect();
+            ch.par_children_mut(items, |i, c, child, ((row, mut row2), mut a)| {
                     if reps.as_ref().is_some_and(|r| r[i].is_some()) {
                         return;
                     }
@@ -738,7 +742,7 @@ fn walk_si(
                         (Some(o), Some(r)) => Some(Tilde { reach: r, out: o }),
                         _ => None,
                     };
-                    walk_si(g, child, a.as_deref_mut(), trav, &rt, &ro, ctx, si, pay.deal(c), row, t);
+                    child.with(|child| walk_si(g, child, a.as_deref_mut(), trav, &rt, &ro, ctx, si, pay.deal(c), row, t));
                     for &h in &g.card_hands[trav][c as usize] {
                         row[h as usize] = 0.0;
                         if let Some(r2) = row2.as_deref_mut() {
@@ -746,7 +750,6 @@ fn walk_si(
                         }
                     }
                 });
-            drop(rows2);
             let sum = chance_sum(g, trav, &cfv, n, reps.as_deref(), &ch.mirrors);
             for (o, s) in out.iter_mut().zip(&sum) {
                 *o = (s * ch.weight) as f32;
@@ -1013,7 +1016,7 @@ mod tests {
                     v.extend(a.regrets.iter().chain(&a.strat_sum).map(|x| x.to_bits()));
                     a.children.iter().for_each(|c| go(c, v));
                 }
-                Node::Chance(c) => c.children.iter().for_each(|c| go(c, v)),
+                Node::Chance(c) => c.children().iter().for_each(|c| go(c, v)),
                 _ => {}
             }
         }
@@ -1214,7 +1217,7 @@ impl Game {
                     crate::simd::quantize_f16_scaled(&mut a.strat_sum);
                     a.children.par_iter_mut().for_each(go);
                 }
-                Node::Chance(c) => c.children.par_iter_mut().for_each(go),
+                Node::Chance(c) => c.built_children_mut().par_iter_mut().for_each(go),
                 _ => {}
             }
         }

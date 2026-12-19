@@ -180,10 +180,11 @@ pub(crate) fn walk(g: &Tables, node: &Node, trav: usize, cols: &Cols, reach: &[f
             }
         }
         Node::Chance(ch) => {
-            let nc = ch.children.len();
+            let nc = ch.cards.len();
             let mut rows = Buf::new(nc * k * n);
             let reps = iso_reps(g, &ch.board, &ch.cards);
-            rows.par_chunks_mut(k * n).zip(ch.children.par_iter().zip(ch.cards.par_iter())).enumerate().for_each(|(i, (row, (child, &card)))| {
+            // Shared river subtrees (compact storage) as instances (`crate::rivers`).
+            ch.par_children(rows.chunks_mut(k * n).collect(), |i, card, child, row| {
                 if reps.as_ref().is_some_and(|r| r[i].is_some()) {
                     return;
                 }
@@ -193,7 +194,7 @@ pub(crate) fn walk(g: &Tables, node: &Node, trav: usize, cols: &Cols, reach: &[f
                         *r = 0.0;
                     }
                 }
-                walk(g, child, trav, cols, &ro, pay.deal(card), row);
+                child.with(|child| walk(g, child, trav, cols, &ro, pay.deal(card), row));
                 for col in row.chunks_exact_mut(n) {
                     for &h in &g.card_hands[trav][card as usize] {
                         col[h as usize] = 0.0;

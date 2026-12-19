@@ -101,10 +101,10 @@ fn walk(n: &Node, t: &mut Tally) {
         Node::Chance(c) => {
             t.chance += 1;
             box_part::<ChanceNode>(c, &mut t.node_box, &mut t.chunks);
-            seq_part(&c.children, &mut t.children, &mut t.chunks);
+            seq_part(c.children(), &mut t.children, &mut t.chunks);
             seq_part(&c.cards, &mut t.board, &mut t.chunks);
             seq_part(&c.mirrors, &mut t.board, &mut t.chunks);
-            c.children.iter().for_each(|x| walk(x, t));
+            c.children().iter().for_each(|x| walk(x, t));
         }
         _ => t.terminal += 1,
     }

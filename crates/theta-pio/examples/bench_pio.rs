@@ -26,7 +26,7 @@ fn checksum(n: &Node, acc: &mut (f64, u64)) {
             }
             a.children.iter().for_each(|c| checksum(c, acc));
         }
-        Node::Chance(c) => c.children.iter().for_each(|x| checksum(x, acc)),
+        Node::Chance(c) => c.children().iter().for_each(|x| checksum(x, acc)),
         _ => {}
     }
 }

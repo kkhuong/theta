@@ -77,8 +77,12 @@ impl TerminalTable {
                     stack.extend(a.children.iter());
                     continue;
                 }
+                // Shared river subtrees (compact storage): every card's terminals are the shape's.
                 Node::Chance(c) => {
-                    stack.extend(c.children.iter());
+                    match c.shape() {
+                        Some(shape) => stack.push(shape),
+                        None => stack.extend(c.children().iter()),
+                    }
                     continue;
                 }
                 Node::Fold {

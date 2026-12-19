@@ -36,7 +36,7 @@ pub fn v4l_set_equal_tree(node: &mut Node, pio: &PioNodes, hands: &[Vec<(Card, C
             }
         }
         Node::Chance(c) => {
-            for child in &mut c.children {
+            for child in c.children_mut().iter_mut() {
                 v4l_set_equal_tree(child, pio, hands);
             }
         }
@@ -564,7 +564,7 @@ pub(crate) fn v4l_walk(
             let cards = ch.cards.clone();
             // Runouts on all cores, summed in card order (same bits as one thread).
             let parts: Vec<Vec<f64>> = ch
-                .children
+                .children_mut()
                 .par_iter_mut()
                 .zip(cards.par_iter())
                 .map(|(child, &c)| {

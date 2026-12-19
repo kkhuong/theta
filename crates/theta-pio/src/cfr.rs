@@ -271,7 +271,7 @@ fn write_node(
         }
         Node::Chance(c) => {
             let live = pg.flags(idx);
-            let n = c.children.len();
+            let n = c.children().len();
             if n > 52usize.saturating_sub(c.board.len()) {
                 return Err("saving couldn't be completed");
             }
@@ -297,7 +297,7 @@ fn write_node(
                         chance_raw_flags(live)
                     },
                 );
-                if let Some(child) = c.children.first() {
+                if let Some(child) = c.children().first() {
                     idx.push(0);
                     write_node(out, pg, idx, child, &c.board, hands, depth + 1, limit, compress)?;
                     idx.pop();
@@ -338,7 +338,7 @@ fn write_node(
                 let after_blob = (HEADER + slot + CHANCE_RAW) as u64;
                 out[slot + CHANCE_CURSOR_AFTER..slot + CHANCE_CURSOR_AFTER + 8]
                     .copy_from_slice(&after_blob.to_le_bytes());
-                for (i, child) in c.children.iter().take(stored_children).enumerate() {
+                for (i, child) in c.children().iter().take(stored_children).enumerate() {
                     idx.push(i as u32);
                     write_node(out, pg, idx, child, &c.board, hands, depth + 1, child_limit, compress)?;
                     idx.pop();
@@ -371,7 +371,7 @@ fn write_node(
             append_raw_frame_header(out, CHANCE_SOURCE);
             out.extend(std::iter::repeat(0).take(CHANCE_SOURCE));
             let after_payload = (HEADER + out.len()) as u64;
-            for (i, child) in c.children.iter().take(stored_children).enumerate() {
+            for (i, child) in c.children().iter().take(stored_children).enumerate() {
                 idx.push(i as u32);
                 write_node(out, pg, idx, child, &c.board, hands, depth + 1, child_limit, compress)?;
                 idx.pop();
@@ -833,11 +833,11 @@ fn same(saved: &SavedNode, node: &Node, board: &[Card]) -> bool {
         Node::Chance(c) => {
             saved.kind == 2
                 && saved.board == c.board
-                && saved.children.len() == c.children.len()
+                && saved.children.len() == c.children().len()
                 && saved
                     .children
                     .iter()
-                    .zip(&c.children)
+                    .zip(c.children().iter())
                     .all(|(s, n)| same(s, n, &c.board))
         }
         Node::Fold { invested, .. } | Node::Showdown { invested, .. } => {
@@ -891,7 +891,7 @@ fn install_node(saved: &SavedNode, node: &mut Node, hands: &[Vec<(Card, Card)>; 
             }
         }
         Node::Chance(c) => {
-            for (s, ch) in saved.children.iter().zip(c.children.iter_mut()) {
+            for (s, ch) in saved.children.iter().zip(c.children_mut().iter_mut()) {
                 install_node(s, ch, hands);
             }
         }
@@ -1486,7 +1486,7 @@ mod tests {
                         }
                     }
                     (Node::Chance(x), Node::Chance(y)) => {
-                        for (c, d) in x.children.iter().zip(&y.children) {
+                        for (c, d) in x.children().iter().zip(y.children().iter()) {
                             compare(c, d, worst);
                         }
                     }

@@ -497,6 +497,8 @@ const SHADER_LI: &str = r#"
 using namespace metal;
 
 constant uint CHANCE = 1, FOLD = 2, SHOW = 3;
+// `loff`: an 8-bit row that keeps every hand; `ltab`: a left-out hand.
+constant uint NONE = 0xFFFFFFFFu;
 
 struct Params {
     uint lo; uint count; uint trav; uint maxh;
@@ -540,11 +542,14 @@ inline uint enc8(float x, uint r) {
 constant uint TG8 = 256;
 
 // The new regrets of an 8-bit row at a decision of the traverser (DCFR+: max(R * pos + (c - v), 0)), from its old
-// codes, its children's values and its own value.
+// codes, its children's values and its own value. A row of `n` kept hands: entry e is action e / n, kept hand
+// e % n, the hand `list[e % n]` (`list` null: every hand, in order).
 struct Upd {
     device const ushort *w; float sc; float pos; device const float *cfv; uint f; uint maxh; device const float *val; uint n;
+    device const uint *list;
     float operator()(uint e) const {
-        uint a = e / n, h = e - a * n;
+        uint a = e / n, j = e - a * n;
+        uint h = list ? list[j] : j;
         float r = dec8(code8(w, e), sc);
         return max(r * pos + (cfv[(f + a) * maxh + h] - val[h]), 0.0f);
     }
@@ -617,6 +622,7 @@ kernel void rm_li(constant Params &p [[buffer(0)]], device const uint *act [[buf
                   device const uint *soff [[buffer(4)]], device const float *regrets [[buffer(5)]],
                   device float *strat [[buffer(6)]], device const uint *roff [[buffer(7)]],
                   device const ushort *fp8 [[buffer(8)]], device const float *scale [[buffer(9)]],
+                  device const uint *loff [[buffer(10)]], device const uint *ltab [[buffer(11)]],
                   uint2 gid [[thread_position_in_grid]]) {
     if (gid.y >= p.count) return;
     uint v = act[gid.y];
@@ -631,9 +637,17 @@ kernel void rm_li(constant Params &p [[buffer(0)]], device const uint *act [[buf
         for (uint i = 0; i < na; i++) s += max(r[i * n + h], 0.0f);
         for (uint i = 0; i < na; i++) strat[off + i * n + h] = s > 0.0f ? max(r[i * n + h], 0.0f) / s : 1.0f / float(na);
     } else {
+        // A row without the hands its board blocks (`ltab`): entry i * kept + j for kept hand j; a left-out hand's
+        // regrets are 0 (the uniform strategy), as the CPU decodes them.
         device const ushort *w = fp8 + roff[v];
-        for (uint i = 0; i < na; i++) s += dec8(code8(w, i * n + h), sc);
-        for (uint i = 0; i < na; i++) strat[off + i * n + h] = s > 0.0f ? dec8(code8(w, i * n + h), sc) / s : 1.0f / float(na);
+        uint k = n, j = h, lo = loff[v];
+        if (lo != NONE) { k = ltab[lo]; j = ltab[lo + 1 + h]; }
+        if (j == NONE) {
+            for (uint i = 0; i < na; i++) strat[off + i * n + h] = 1.0f / float(na);
+            return;
+        }
+        for (uint i = 0; i < na; i++) s += dec8(code8(w, i * k + j), sc);
+        for (uint i = 0; i < na; i++) strat[off + i * n + h] = s > 0.0f ? dec8(code8(w, i * k + j), sc) / s : 1.0f / float(na);
     }
 }
 
@@ -696,6 +710,7 @@ kernel void up8(constant Params &p [[buffer(0)]], device const uint *list [[buff
                 device float *cfv [[buffer(6)]], device const uint *roff [[buffer(7)]],
                 device ushort *fp8 [[buffer(8)]], device float *scale [[buffer(9)]],
                 device const uint *parent [[buffer(10)]], device const uint *alive [[buffer(11)]],
+                device const uint *loff [[buffer(12)]], device const uint *ltab [[buffer(13)]],
                 uint tg [[threadgroup_position_in_grid]], uint lid [[thread_position_in_threadgroup]]) {
     threadgroup float red[TG8];
     threadgroup uchar fix[1328];
@@ -714,8 +729,13 @@ kernel void up8(constant Params &p [[buffer(0)]], device const uint *list [[buff
     if (v != 0 && parent[v] != 0 && alive[parent[v]] != p.stamp) return;
     threadgroup_barrier(mem_flags::mem_device);
     device ushort *w = fp8 + roff[v];
-    Upd src = {w, scale[v], p.pos, cfv, f, p.maxh, val, n};
-    encode_row(src, na * n, n, w, scale + v, red, fix, lid);
+    // Without the hands the board blocks (`ltab`: kept count, each hand's kept index, the kept hands): the CPU's
+    // `Packed::store_regrets` encodes the kept hands' regrets as a row of that many hands.
+    uint k = n, lo = loff[v];
+    device const uint *kl = nullptr;
+    if (lo != NONE) { k = ltab[lo]; kl = ltab + lo + 1 + n; }
+    Upd src = {w, scale[v], p.pos, cfv, f, p.maxh, val, k, kl};
+    encode_row(src, na * k, k, w, scale + v, red, fix, lid);
 }
 
 // The encoder alone (tests): row `tg` (`rows[tg]`: first entry in `src`, length, hands, first word in `words`).
@@ -813,6 +833,11 @@ struct Li {
     scale: Buffer,
     /// The 8-bit rows' words (the game's fp8 arena when shared).
     fp8: Buffer,
+    /// Per node: where its 8-bit row's left-out hands are in `ltab` (`tree::Live`), u32::MAX for a row of every hand.
+    loff: Buffer,
+    /// Per river board and player with left-out hands: the kept count, each hand's kept index (u32::MAX: left out),
+    /// and the kept hands in order.
+    ltab: Buffer,
     /// The 8-bit decisions, by level and player: `lvl8[level][player]` is a [lo, hi) of `list8`.
     list8: Buffer,
     lvl8: Vec<[(u32, u32); 2]>,
@@ -1006,6 +1031,9 @@ impl GpuSolver {
         }
         let li = last_iterate_mode(game)?;
         game.expand_isomorphic();
+        // The GPU flattens the tree node by node: the compact storage's shared river subtrees are built for good (the
+        // river's node metadata again; the GPU's working buffers are several times the rows anyway).
+        game.unshare_rivers();
         // The regrets in `regrets` (a parked last-iterate game keeps them in `strat_sum`).
         game.unpark_last_iterate();
         let dev = MTLCreateSystemDefaultDevice().ok_or("no Metal device")?;
@@ -1039,7 +1067,7 @@ impl GpuSolver {
                         }
                     }
                     Node::Chance(ch) => {
-                        for (c, &card) in ch.children.iter().zip(&ch.cards) {
+                        for (c, &card) in ch.children().iter().zip(&ch.cards) {
                             order.push((c, v as u32, 0, card as u32));
                         }
                     }
@@ -1070,6 +1098,10 @@ impl GpuSolver {
         let shared_li = if share && li { shareable_li(&order) } else { (None, None) };
         let mut roff = vec![0u32; nn];
         let mut rscale = vec![-1f32; nn];
+        // Each 8-bit row's left-out hands (one table per `Live`, shared by its board's decisions).
+        let mut loff = vec![u32::MAX; nn];
+        let mut ltab: Vec<u32> = vec![];
+        let mut lseen: std::collections::HashMap<*const crate::tree::Live, u32> = std::collections::HashMap::new();
         let mut act_roff = vec![];
         let mut fp8_at: Vec<u32> = vec![];
         let (mut f32_len, mut fp8_len) = (0usize, 0usize);
@@ -1097,6 +1129,27 @@ impl GpuSolver {
                         let off = match a.packed.as_deref() {
                             Some(pk) => {
                                 rscale[v] = pk.regret_scale;
+                                if let Some(l) = pk.live.as_deref() {
+                                    loff[v] = *lseen.entry(l as *const _).or_insert_with(|| {
+                                        let at = ltab.len() as u32;
+                                        let mut idx = vec![0u32; l.n];
+                                        let mut list = Vec::with_capacity(l.kept());
+                                        let mut b = l.blocked.iter().peekable();
+                                        for (h, x) in idx.iter_mut().enumerate() {
+                                            if b.peek().is_some_and(|&&q| q as usize == h) {
+                                                b.next();
+                                                *x = u32::MAX;
+                                            } else {
+                                                *x = list.len() as u32;
+                                                list.push(h as u32);
+                                            }
+                                        }
+                                        ltab.push(l.kept() as u32);
+                                        ltab.extend(idx);
+                                        ltab.extend(list);
+                                        at
+                                    });
+                                }
                                 let off = match &shared_li.1 {
                                     Some(_) => pk.regrets.placement().map_or(0, |(_, o)| o),
                                     None => fp8_len,
@@ -1133,7 +1186,7 @@ impl GpuSolver {
                 }
                 Node::Chance(ch) => {
                     kind[v] = CHANCE;
-                    nch[v] = ch.children.len() as u32;
+                    nch[v] = ch.children().len() as u32;
                     weight[v] = ch.weight as f32;
                 }
                 Node::Fold { folder, pot, invested, .. } => {
@@ -1369,6 +1422,8 @@ impl GpuSolver {
                 roff: buffer(&dev, &roff)?,
                 scale: buffer(&dev, &rscale)?,
                 fp8,
+                loff: buffer(&dev, &loff)?,
+                ltab: buffer(&dev, &ltab)?,
                 list8: buffer(&dev, &list8)?,
                 lvl8,
                 shared_f32: shared_li.0,
@@ -1403,7 +1458,7 @@ impl GpuSolver {
                         off += m;
                         queue.extend(a.children.iter_mut());
                     }
-                    Node::Chance(c) => queue.extend(c.children.iter_mut()),
+                    Node::Chance(c) => queue.extend(c.children_mut().iter_mut()),
                     _ => {}
                 }
             }
@@ -1528,7 +1583,7 @@ impl GpuSolver {
                 match &self.li {
                     Some(l) => {
                         enc.setComputePipelineState(&l.rm);
-                        for (i, b) in [list, &self.b.player, &self.b.nch, &self.b.soff, &self.b.regrets, &self.b.strat, &l.roff, &l.fp8, &l.scale]
+                        for (i, b) in [list, &self.b.player, &self.b.nch, &self.b.soff, &self.b.regrets, &self.b.strat, &l.roff, &l.fp8, &l.scale, &l.loff, &l.ltab]
                             .into_iter()
                             .enumerate()
                         {
@@ -1620,7 +1675,7 @@ impl GpuSolver {
                     ];
                     let up8 = [
                         &l.list8, &self.b.first, &self.b.nch, &self.b.soff, &self.b.strat, &self.b.cfv, &l.roff, &l.fp8, &l.scale, &self.b.parent,
-                        &self.b.alive,
+                        &self.b.alive, &l.loff, &l.ltab,
                     ];
                     for (lvl, &(lo, hi)) in self.levels.iter().enumerate().rev() {
                         enc.setComputePipelineState(&l.up);
@@ -1733,7 +1788,7 @@ impl GpuSolver {
                     }
                     queue.extend(a.children.iter_mut());
                 }
-                Node::Chance(c) => queue.extend(c.children.iter_mut()),
+                Node::Chance(c) => queue.extend(c.children_mut().iter_mut()),
                 _ => {}
             }
         }
@@ -1792,7 +1847,7 @@ impl GpuSolver {
                     }
                     queue.extend(a.children.iter_mut());
                 }
-                Node::Chance(c) => queue.extend(c.children.iter_mut()),
+                Node::Chance(c) => queue.extend(c.children_mut().iter_mut()),
                 _ => {}
             }
         }
@@ -1856,7 +1911,7 @@ mod tests {
                     out.extend(a.regrets.iter().chain(a.strat_sum.iter()).map(|x| x.to_bits()));
                     a.children.iter().for_each(|c| bits(c, out));
                 }
-                Node::Chance(c) => c.children.iter().for_each(|c| bits(c, out)),
+                Node::Chance(c) => c.children().iter().for_each(|c| bits(c, out)),
                 _ => {}
             }
         }
@@ -2182,7 +2237,8 @@ mod tests {
                     }
                     a.children.iter().for_each(|c| go(c, out, rows8));
                 }
-                Node::Chance(c) => c.children.iter().for_each(|c| go(c, out, rows8)),
+                // Shared river subtrees (a CPU compact game) as instances.
+                Node::Chance(c) => c.children_iter().for_each(|(_, ch)| ch.with(|x| go(x, out, rows8))),
                 _ => {}
             }
         }

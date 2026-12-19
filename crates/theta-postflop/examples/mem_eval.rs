@@ -113,7 +113,7 @@ fn walk(node: &mut Node, fmt: &str, streets: &[usize], it: u32, hands: [usize; 2
             }
             a.children.iter_mut().for_each(|c| walk(c, fmt, streets, it, hands));
         }
-        Node::Chance(c) => c.children.iter_mut().for_each(|c| walk(c, fmt, streets, it, hands)),
+        Node::Chance(c) => c.children_mut().iter_mut().for_each(|c| walk(c, fmt, streets, it, hands)),
         _ => {}
     }
 }

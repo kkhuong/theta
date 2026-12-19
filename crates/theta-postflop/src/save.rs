@@ -62,27 +62,55 @@ impl Default for Options {
     }
 }
 
+/// Every shared river card's subtree (the compact storage's `crate::rivers`) built as its own nodes, in tree order:
+/// `decisions` reads a shared deal's decisions from these (a save of a game with shared rivers holds them while it
+/// writes: the river's node metadata once more).
+fn instances(game: &Game) -> Vec<Node> {
+    fn walk(n: &Node, out: &mut Vec<Node>) {
+        match n {
+            Node::Action(a) => a.children.iter().for_each(|c| walk(c, out)),
+            Node::Chance(c) => match c.instances() {
+                Some(v) => out.extend(v),
+                None => c.children().iter().for_each(|c| walk(c, out)),
+            },
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    walk(&game.root, &mut out);
+    out
+}
+
 /// The decisions of a game in file order, with their paths (actions and cards as the solver
-/// names them, e.g. `r:0:c:b30:c:Kd`).
-fn decisions(game: &Game) -> Vec<(String, &crate::tree::ActionNode)> {
-    fn walk<'a>(node: &'a Node, path: &str, out: &mut Vec<(String, &'a crate::tree::ActionNode)>) {
+/// names them, e.g. `r:0:c:b30:c:Kd`); a shared river deal's from `inst` (`instances`).
+fn decisions<'a>(game: &'a Game, inst: &'a [Node]) -> Vec<(String, &'a crate::tree::ActionNode)> {
+    fn walk<'a>(node: &'a Node, path: &str, inst: &'a [Node], next: &mut usize, out: &mut Vec<(String, &'a crate::tree::ActionNode)>) {
         match node {
             Node::Action(a) => {
                 out.push((path.to_string(), a));
                 for (action, child) in a.actions.iter().zip(&a.children) {
-                    walk(child, &format!("{path}:{}", action.token()), out);
+                    walk(child, &format!("{path}:{}", action.token()), inst, next, out);
+                }
+            }
+            Node::Chance(c) if c.is_shared() => {
+                for &card in c.cards.iter() {
+                    let child = &inst[*next];
+                    *next += 1;
+                    walk(child, &format!("{path}:{}", crate::cards::card_str(card)), inst, next, out);
                 }
             }
             Node::Chance(c) => {
-                for (&card, child) in c.cards.iter().zip(&c.children) {
-                    walk(child, &format!("{path}:{}", crate::cards::card_str(card)), out);
+                for (&card, child) in c.cards.iter().zip(c.children().iter()) {
+                    walk(child, &format!("{path}:{}", crate::cards::card_str(card)), inst, next, out);
                 }
             }
             _ => {}
         }
     }
     let mut out = Vec::new();
-    walk(&game.root, "r:0", &mut out);
+    let mut next = 0;
+    walk(&game.root, "r:0", inst, &mut next, &mut out);
+    debug_assert_eq!(next, inst.len());
     out
 }
 
@@ -96,9 +124,10 @@ fn for_each_decision(game: &mut Game, f: &mut impl FnMut(&mut crate::tree::Actio
                     walk(child, f);
                 }
             }
+            // Shared river subtrees (compact storage): each card's as an instance, its rows copied back.
             Node::Chance(c) => {
-                for child in c.children.iter_mut() {
-                    walk(child, f);
+                for (_, child) in c.children_iter_mut() {
+                    child.with(|child| walk(child, f));
                 }
             }
             _ => {}
@@ -258,7 +287,8 @@ fn unplanes(p: &[u8]) -> Vec<u8> {
 pub fn save<W: Write + Seek>(game: &Game, settings: &str, mut w: W, options: Options) -> Result<(), String> {
     use rayon::prelude::*;
     let settings: serde_json::Value = serde_json::from_str(settings).map_err(|e| format!("settings: {e}"))?;
-    let list = decisions(game);
+    let inst = instances(game);
+    let list = decisions(game, &inst);
     let mut groups = Vec::new();
     let (mut start, mut size) = (0usize, 0usize);
     for (i, (_, a)) in list.iter().enumerate() {
@@ -612,7 +642,8 @@ pub fn install<R: Read + Seek>(game: &mut Game, r: &mut R) -> Result<Index, Stri
     }
     {
         // One list of the tree's decisions (paths and nodes) for both checks.
-        let nodes = decisions(game);
+        let inst = instances(game);
+        let nodes = decisions(game, &inst);
         if nodes.len() != index.paths.len() || nodes.iter().zip(&index.paths).any(|((p, _), q)| p != q) {
             return Err(format!("the file's tree ({} decisions) is not this game's ({})", index.paths.len(), nodes.len()));
         }
@@ -697,7 +728,7 @@ mod tests {
             let index = install(&mut fresh, &mut file).unwrap();
             assert_eq!(index.settings()["test"], true);
             assert_eq!(index.meta["isomorphic"], iso);
-            for ((p, a), (_, b)) in decisions(&g).into_iter().zip(decisions(&fresh)) {
+            for ((p, a), (_, b)) in decisions(&g, &instances(&g)).into_iter().zip(decisions(&fresh, &instances(&fresh))) {
                 assert_eq!(a.regrets, b.regrets, "{p}");
                 assert_eq!(a.strat_sum, b.strat_sum, "{p}");
             }
@@ -706,7 +737,7 @@ mod tests {
             let mut index = Index::read(&mut file).unwrap();
             let last = index.paths.len() - 1;
             let d = index.decision(&mut file, last).unwrap();
-            let (_, a) = &decisions(&g)[last];
+            let (_, a) = &decisions(&g, &[])[last];
             assert_eq!(d.strategy, average(&a.strat_sum, a.actions.len(), hands_of(a)));
             // A game of the other isomorphism does not take the file.
             file.set_position(0);
@@ -722,7 +753,7 @@ mod tests {
         save(&g, "{}", &mut small, Options { precision: Precision::Strategy16, ..Options::default() }).unwrap();
         assert!(small.get_ref().len() < full.get_ref().len());
         let mut index = Index::read(&mut small).unwrap();
-        for (i, (_, a)) in decisions(&g).iter().enumerate() {
+        for (i, (_, a)) in decisions(&g, &[]).iter().enumerate() {
             let d = index.decision(&mut small, i).unwrap();
             let exact = average(&a.strat_sum, a.actions.len(), hands_of(a));
             assert!(d.strategy.iter().zip(&exact).all(|(x, y)| (x - y).abs() <= 2.0 / 65535.0));

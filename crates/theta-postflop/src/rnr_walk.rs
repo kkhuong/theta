@@ -103,21 +103,20 @@ pub(in crate::solver) fn hero_walk(g: &Tables, node: &mut Node, alt: &Alt, hero:
         Node::Chance(ch) => {
             let ch = &mut **ch;
             let n = out.len();
-            let mut cfv = Buf::new(ch.children.len() * n);
+            let mut cfv = Buf::new(ch.cards.len() * n);
             let kids = chance_children(alt);
-            cfv.par_chunks_mut(n).zip(ch.children.par_iter_mut().zip(ch.cards.par_iter()).zip(kids.par_iter())).for_each(
-                |(row, ((child, &c), ak))| {
-                    let mut rt = Buf::copy_of(reach_t);
-                    for &h in &g.card_hands[hero][c as usize] {
-                        rt[h as usize] = 0.0;
-                    }
-                    let ro = deal_opp(g, hero, c, reach_o);
-                    hero_walk(g, child, ak, hero, &rt, &ro, d, pay.deal(c), row);
-                    for &h in &g.card_hands[hero][c as usize] {
-                        row[h as usize] = 0.0;
-                    }
-                },
-            );
+            // Shared river subtrees (compact storage) as instances (`crate::rivers`).
+            ch.par_children_mut(cfv.chunks_mut(n).zip(kids.iter()).collect(), |_, c, child, (row, ak)| {
+                let mut rt = Buf::copy_of(reach_t);
+                for &h in &g.card_hands[hero][c as usize] {
+                    rt[h as usize] = 0.0;
+                }
+                let ro = deal_opp(g, hero, c, reach_o);
+                child.with(|child| hero_walk(g, child, ak, hero, &rt, &ro, d, pay.deal(c), row));
+                for &h in &g.card_hands[hero][c as usize] {
+                    row[h as usize] = 0.0;
+                }
+            });
             let sum = chance_sum(g, hero, &cfv, n, None, &ch.mirrors);
             for (o, s) in out.iter_mut().zip(&sum) {
                 *o = (s * ch.weight) as f32;
@@ -231,20 +230,18 @@ pub(in crate::solver) fn free_walk(g: &Tables, node: &Node, alt: &mut Alt, villa
     match (node, alt) {
         (Node::Chance(ch), Alt::Chance(kids)) => {
             let n = out.len();
-            let mut cfv = Buf::new(ch.children.len() * n);
-            cfv.par_chunks_mut(n).zip(ch.children.par_iter().zip(ch.cards.par_iter()).zip(kids.par_iter_mut())).for_each(
-                |(row, ((child, &c), ak))| {
-                    let mut rt = Buf::copy_of(reach_t);
-                    for &h in &g.card_hands[villain][c as usize] {
-                        rt[h as usize] = 0.0;
-                    }
-                    let ro = deal_opp(g, villain, c, reach_o);
-                    free_walk(g, child, ak, villain, &rt, &ro, d, pay.deal(c), row);
-                    for &h in &g.card_hands[villain][c as usize] {
-                        row[h as usize] = 0.0;
-                    }
-                },
-            );
+            let mut cfv = Buf::new(ch.cards.len() * n);
+            ch.par_children(cfv.chunks_mut(n).zip(kids.iter_mut()).collect(), |_, c, child, (row, ak)| {
+                let mut rt = Buf::copy_of(reach_t);
+                for &h in &g.card_hands[villain][c as usize] {
+                    rt[h as usize] = 0.0;
+                }
+                let ro = deal_opp(g, villain, c, reach_o);
+                child.with(|child| free_walk(g, child, ak, villain, &rt, &ro, d, pay.deal(c), row));
+                for &h in &g.card_hands[villain][c as usize] {
+                    row[h as usize] = 0.0;
+                }
+            });
             let sum = chance_sum(g, villain, &cfv, n, None, &ch.mirrors);
             for (o, s) in out.iter_mut().zip(&sum) {
                 *o = (s * ch.weight) as f32;
@@ -322,16 +319,14 @@ pub(in crate::solver) fn hero_values(g: &Tables, node: &Node, alt: &Alt, hero: u
     match (node, alt) {
         (Node::Chance(ch), Alt::Chance(kids)) => {
             let n = out.len();
-            let mut cfv = Buf::new(ch.children.len() * n);
-            cfv.par_chunks_mut(n).zip(ch.children.par_iter().zip(ch.cards.par_iter()).zip(kids.par_iter())).for_each(
-                |(row, ((child, &c), ak))| {
-                    let ro = deal_opp(g, hero, c, reach_o);
-                    hero_values(g, child, ak, hero, &ro, pay.deal(c), br, row);
-                    for &h in &g.card_hands[hero][c as usize] {
-                        row[h as usize] = 0.0;
-                    }
-                },
-            );
+            let mut cfv = Buf::new(ch.cards.len() * n);
+            ch.par_children(cfv.chunks_mut(n).zip(kids.iter()).collect(), |_, c, child, (row, ak)| {
+                let ro = deal_opp(g, hero, c, reach_o);
+                child.with(|child| hero_values(g, child, ak, hero, &ro, pay.deal(c), br, row));
+                for &h in &g.card_hands[hero][c as usize] {
+                    row[h as usize] = 0.0;
+                }
+            });
             let sum = chance_sum(g, hero, &cfv, n, None, &ch.mirrors);
             for (o, s) in out.iter_mut().zip(&sum) {
                 *o = (s * ch.weight) as f32;
@@ -392,16 +387,14 @@ pub(in crate::solver) fn villain_values(g: &Tables, node: &Node, alt: &Alt, vill
     match (node, alt) {
         (Node::Chance(ch), Alt::Chance(kids)) => {
             let n = out.len();
-            let mut cfv = Buf::new(ch.children.len() * n);
-            cfv.par_chunks_mut(n).zip(ch.children.par_iter().zip(ch.cards.par_iter()).zip(kids.par_iter())).for_each(
-                |(row, ((child, &c), ak))| {
-                    let ro = deal_opp(g, villain, c, reach_o);
-                    villain_values(g, child, ak, villain, &ro, pay.deal(c), br, row);
-                    for &h in &g.card_hands[villain][c as usize] {
-                        row[h as usize] = 0.0;
-                    }
-                },
-            );
+            let mut cfv = Buf::new(ch.cards.len() * n);
+            ch.par_children(cfv.chunks_mut(n).zip(kids.iter()).collect(), |_, c, child, (row, ak)| {
+                let ro = deal_opp(g, villain, c, reach_o);
+                child.with(|child| villain_values(g, child, ak, villain, &ro, pay.deal(c), br, row));
+                for &h in &g.card_hands[villain][c as usize] {
+                    row[h as usize] = 0.0;
+                }
+            });
             let sum = chance_sum(g, villain, &cfv, n, None, &ch.mirrors);
             for (o, s) in out.iter_mut().zip(&sum) {
                 *o = (s * ch.weight) as f32;

@@ -216,7 +216,7 @@ pub fn original_pio_set_equal_tree(
             }
         }
         Node::Chance(c) => {
-            for child in &mut c.children {
+            for child in c.children_mut().iter_mut() {
                 original_pio_set_equal_tree(child, pio, hands, small);
             }
         }
@@ -440,7 +440,7 @@ pub(crate) fn original_pio_lead_flip(parent: [u16; 2], child: [u16; 2]) -> bool 
 pub(crate) fn original_pio_leads(node: &Node) -> i32 {
     match node {
         Node::Fold { .. } | Node::Showdown { .. } => 0,
-        Node::Chance(c) => c.children.first().map(original_pio_leads).unwrap_or(0),
+        Node::Chance(c) => c.children().first().map(original_pio_leads).unwrap_or(0),
         Node::Action(a) => {
             let parent = original_pio_shorts(node);
             let mut n = 0i32;
@@ -464,7 +464,7 @@ pub(crate) fn original_pio_chip_ratio(node: &Node) -> f32 {
     match node {
         Node::Fold { .. } | Node::Showdown { .. } => 0.0,
         Node::Chance(c) => c
-            .children
+            .children()
             .first()
             .map(original_pio_chip_ratio)
             .unwrap_or(0.0),
@@ -664,7 +664,7 @@ pub(crate) fn original_pio_init(node: &mut Node, pio: &PioNodes, hands: &[Vec<(C
             }
         }
         Node::Chance(ch) => {
-            for child in &mut ch.children {
+            for child in ch.children_mut().iter_mut() {
                 original_pio_init(child, pio, hands, small);
             }
         }
@@ -900,7 +900,7 @@ pub(crate) fn original_pio_walk(
                 v
             };
             let sum = if par {
-                ch.children
+                ch.children_mut()
                     .par_iter_mut()
                     .zip(cards.par_iter())
                     .map(one)
@@ -908,7 +908,7 @@ pub(crate) fn original_pio_walk(
                     .into_iter()
                     .fold(vec![0.0; n], add)
             } else {
-                ch.children
+                ch.children_mut()
                     .iter_mut()
                     .zip(cards.iter())
                     .map(one)

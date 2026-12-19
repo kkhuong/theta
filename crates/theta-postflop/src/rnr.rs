@@ -31,7 +31,7 @@ impl Alt {
                 strat_sum: if a.player == villain { a.strat_sum.to_vec() } else { Vec::new() },
                 children: a.children.iter().map(|c| Alt::of(c, villain)).collect(),
             },
-            Node::Chance(c) => Alt::Chance(c.children.iter().map(|c| Alt::of(c, villain)).collect()),
+            Node::Chance(c) => Alt::Chance(c.children_iter().map(|(_, c)| c.with(|c| Alt::of(c, villain))).collect()),
             _ => Alt::Leaf,
         }
     }

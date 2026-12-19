@@ -199,7 +199,10 @@ Not scheduled yet:
           above the kernel's floor). The GTO Wizard-exact Ks7d2c flop in compact: 13.88 -> 11.33 GB estimated (rows
           9.73, metadata 1.51 measured by building it: 1.52 GB RSS); answers identical bit for bit (CPU every storage,
           GPU, UPI goldens). Still over this Mac's 8-9 GB: the next levers are the river rows themselves (the README's
-          list: hands a turn or river card blocks, one river subtree shape per runout, fewer bits).
+          list: hands a turn or river card blocks, one river subtree shape per runout, fewer bits). The first two
+          done 2026-12-19 ([results/compact_river_2026-12-19](results/compact_river_2026-12-19/README.md)): 11.33 ->
+          9.17 GB estimated; still over 8 GB, so the full run waits for the third (6-bit river codes: an accuracy
+          question for Kevin).
     3. Multiway leaf net, then warm-start nets (below).
   - **First in the speed queue (Kevin, 2026-12-16): range-table layout for FGS and enumerated preflop.** Their time
     goes into scattered reads of the range tables; lay the tables out in the order the solvers read them, keeping the

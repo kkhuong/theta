@@ -152,7 +152,7 @@ fn invested_of(n: &Node) -> Option<[f64; 2]> {
     match n {
         Node::Action(a) => Some(a.invested),
         Node::Fold { invested, .. } | Node::Showdown { invested, .. } => Some(*invested),
-        Node::Chance(c) => c.children.first().and_then(invested_of),
+        Node::Chance(c) => c.shape().or(c.built_children().first()).and_then(invested_of),
     }
 }
 
@@ -327,7 +327,7 @@ struct Ctx<'a> {
 fn count_decisions(n: &Node) -> u64 {
     match n {
         Node::Action(a) => 1 + a.children.iter().map(count_decisions).sum::<u64>(),
-        Node::Chance(c) => c.children.iter().map(count_decisions).sum(),
+        Node::Chance(c) => c.children().iter().map(count_decisions).sum(),
         _ => 0,
     }
 }
@@ -410,12 +410,12 @@ fn walk(fine: &mut Node, coarse: Option<&Node>, sc: Scales, ctx: &Ctx, depth: us
         (Node::Chance(fc), Node::Chance(cc)) => {
             let idx: Vec<Option<usize>> = fc.cards.iter().map(|card| cc.cards.iter().position(|c| c == card)).collect();
             let work = |(i, child): (usize, &mut Node)| {
-                walk(child, idx[i].map(|j| &cc.children[j]), sc, ctx, depth + 1);
+                walk(child, idx[i].map(|j| &cc.children()[j]), sc, ctx, depth + 1);
             };
             if depth < 6 {
-                fc.children.par_iter_mut().enumerate().for_each(work);
+                fc.children_mut().par_iter_mut().enumerate().for_each(work);
             } else {
-                fc.children.iter_mut().enumerate().for_each(work);
+                fc.children_mut().iter_mut().enumerate().for_each(work);
             }
         }
         (f, _) => {
@@ -471,9 +471,9 @@ fn rescale(n: &mut Node, pos: f32, neg: f32, sums: f32, hands: [usize; 2], depth
         }
         Node::Chance(c) => {
             if depth < 6 {
-                c.children.par_iter_mut().for_each(|c| rescale(c, pos, neg, sums, hands, depth + 1));
+                c.children_mut().par_iter_mut().for_each(|c| rescale(c, pos, neg, sums, hands, depth + 1));
             } else {
-                c.children.iter_mut().for_each(|c| rescale(c, pos, neg, sums, hands, depth + 1));
+                c.children_mut().iter_mut().for_each(|c| rescale(c, pos, neg, sums, hands, depth + 1));
             }
         }
         _ => {}
@@ -504,6 +504,9 @@ pub fn transfer(coarse: &mut Game, fine: &mut Game, opts: &WarmOptions) -> Resul
     if coarse.t.hands != fine.t.hands || coarse.t.weights != fine.t.weights {
         return Err("the coarse and the fine game have different ranges".into());
     }
+    // The transfer walks both trees node by node: shared river subtrees (compact storage) built for good.
+    coarse.unshare_rivers();
+    fine.unshare_rivers();
     coarse.unpark_last_iterate();
     fine.unpark_last_iterate();
     if coarse.is_isomorphic() && !fine.is_isomorphic() {

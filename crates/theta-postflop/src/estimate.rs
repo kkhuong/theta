@@ -90,15 +90,17 @@ pub fn memory(c: &TreeCount, hands: [usize; 2], board_len: usize, threads: usize
         Storage::F32 => (8 * c.entries, 0),
         Storage::F32NoSums => (4 * c.entries, 0),
         Storage::Sixteen => (4 * c.entries, decisions * packed),
-        // Two 8-bit codes per 16-bit word, a row's odd last code alone (`tree::Builder::build`'s fp8 arena).
-        Storage::Compact => (4 * (c.entries - river) + 2 * (river + c.action[2]).div_ceil(2), c.action[2] * packed),
+        // Two 8-bit codes per 16-bit word, a row's odd last code alone, without the hands each river board blocks
+        // (`TreeCount::river_words`: `tree::Builder::build`'s fp8 arena).
+        Storage::Compact => (4 * (c.entries - river) + 2 * c.river_words, 0),
     };
     let maxh = hands[0].max(hands[1]) as u64;
     let deals = board_len < 5;
     let per_thread = if deals { SCRATCH_PER_THREAD_HAND } else { SCRATCH_PER_THREAD_HAND / 8 };
     Memory {
         rows,
-        metadata: c.meta_bytes + bodies,
+        // A compact build shares each river deal's subtrees (`crate::rivers`): its own layout's count.
+        metadata: if storage == Storage::Compact { c.meta_compact } else { c.meta_bytes + bodies },
         tables: if c.showdown > 0 { river_boards(board_len) * showdown_bytes(hands) } else { 0 },
         scratch: threads.max(1) as u64 * per_thread * maxh,
         base: BYTES_BASE + if deals { BYTES_CHANCE_BASE } else { 0 } + BYTES_PER_NODE * c.nodes(),
@@ -269,16 +271,68 @@ mod tests {
                 c.action[a.board.len() - 3] += 1;
                 c.entries += a.regrets.len() as u64;
                 c.street_entries[a.board.len() - 3] += a.regrets.len() as u64;
+                if a.board.len() == 5 {
+                    c.river_acts[a.player] += a.actions.len() as u64;
+                    c.river_odd[a.player] += (a.actions.len() % 2) as u64;
+                }
                 c.meta_bytes += (size_of::<ActionNode>() + a.children.len() * size_of::<Node>()) as u64;
                 a.children.iter().for_each(|x| walk(x, c));
             }
             Node::Chance(ch) => {
                 c.chance += 1;
-                c.meta_bytes += (size_of::<ChanceNode>() + ch.cards.len().next_multiple_of(8) + ch.mirrors.len() * size_of::<Mirror>() + ch.children.len() * size_of::<Node>()) as u64;
-                ch.children.iter().for_each(|x| walk(x, c));
+                c.meta_bytes += (size_of::<ChanceNode>() + ch.cards.len().next_multiple_of(8) + ch.mirrors.len() * size_of::<Mirror>() + ch.children().len() * size_of::<Node>()) as u64;
+                ch.children().iter().for_each(|x| walk(x, c));
             }
             Node::Fold { .. } => c.fold += 1,
             Node::Showdown { .. } => c.showdown += 1,
+        }
+    }
+
+    /// The river entries and words a compact build of `cfg` keeps (its 8-bit bodies' stored codes and words).
+    fn compact_river(cfg: &TreeConfig, r: &Range) -> (u64, u64) {
+        fn go(n: &Node, kept: &mut u64, words: &mut u64) {
+            match n {
+                Node::Action(a) => {
+                    if let Some(pk) = a.packed.as_deref() {
+                        *kept += pk.stored() as u64;
+                        *words += pk.regrets.len() as u64;
+                    }
+                    a.children.iter().for_each(|x| go(x, kept, words));
+                }
+                // Shared river subtrees as instances (their rows are the instance's).
+                Node::Chance(ch) if ch.is_shared() => ch.children_iter().for_each(|(_, x)| x.with(|x| go(x, kept, words))),
+                Node::Chance(ch) => ch.children().iter().for_each(|x| go(x, kept, words)),
+                _ => {}
+            }
+        }
+        let g = crate::tree::build_compact(|| crate::Game::new(cfg.clone(), [r, r]).unwrap());
+        let (mut kept, mut words) = (0, 0);
+        go(&g.root, &mut kept, &mut words);
+        (kept, words)
+    }
+
+    /// The compact storage's river rows leave out the hands each river board blocks: the count's `river_kept` and
+    /// `river_words` are the built rows', on flop, turn and river roots.
+    #[test]
+    fn compact_river_count_matches_the_built_tree() {
+        for board in ["Kh 7d 2c", "Kh 7d 2c 5s", "Kh 7d 2c 5s 9h"] {
+            let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: 300.0, cap: 2, ..Default::default() };
+            for p in 0..2 {
+                for st in 0..3 {
+                    cfg.sizes[p][st] = StreetSizes { bet: vec![50.0], raise: vec![], reraise: vec![], donk: None, allin: true };
+                }
+            }
+            let r = Range::parse("22+,AK,AQ,KQ,JT,98s,T9o").unwrap();
+            let e = estimate(&cfg, [&r, &r], 4, 0.3).unwrap();
+            let (kept, words) = compact_river(&cfg, &r);
+            assert_eq!((e.count.river_kept, e.count.river_words), (kept, words), "{board}");
+            let full = e.count.street_entries[2];
+            println!("{board}: river entries {full}, kept {kept} ({:.2} %)", 100.0 * kept as f64 / full as f64);
+            if board.len() > 11 {
+                assert_eq!(kept, full, "a river root blocks no hand");
+            } else {
+                assert!(kept < full);
+            }
         }
     }
 
@@ -292,9 +346,12 @@ mod tests {
         }
         let r = Range::parse("22+,AK,AQ,KQ,JT,98s").unwrap();
         let e = estimate(&cfg, [&r, &r], 4, 0.3).unwrap();
-        let g = crate::Game::new(cfg, [&r, &r]).unwrap();
+        let g = crate::Game::new(cfg.clone(), [&r, &r]).unwrap();
         let mut c = TreeCount::default();
         walk(&g.root, &mut c);
+        (c.river_kept, c.river_words) = compact_river(&cfg, &r);
+        // The compact layout's metadata: `Builder::build` checks it against the built arena (compact_river builds one).
+        c.meta_compact = e.count.meta_compact;
         assert_eq!(e.count, c);
         assert!(e.bytes_compressed < e.bytes_uncompressed && e.seconds > 0.0 && e.iterations == 120);
     }
@@ -315,6 +372,8 @@ mod tests {
         let count = Builder::new(&cfg, &g.t.hands).compressed(true).count();
         let mut c = TreeCount::default();
         walk(&g.root, &mut c);
+        (c.river_kept, c.river_words) = compact_river(&cfg, &r);
+        c.meta_compact = count.meta_compact;
         let mut packed = 0u64;
         fn bodies(n: &Node, packed: &mut u64, entries: &mut u64, street: &mut [u64; 3], chunk: usize) {
             match n {
@@ -326,7 +385,7 @@ mod tests {
                     street[a.board.len() - 3] += pk.regrets.len() as u64;
                     a.children.iter().for_each(|x| bodies(x, packed, entries, street, chunk));
                 }
-                Node::Chance(ch) => ch.children.iter().for_each(|x| bodies(x, packed, entries, street, chunk)),
+                Node::Chance(ch) => ch.children().iter().for_each(|x| bodies(x, packed, entries, street, chunk)),
                 _ => {}
             }
         }
@@ -365,7 +424,9 @@ mod tests {
                     }
                     a.children.iter().for_each(|x| rows(x, bytes, bodies));
                 }
-                Node::Chance(ch) => ch.children.iter().for_each(|x| rows(x, bytes, bodies)),
+                // Shared river subtrees (compact) as instances: their rows (the bodies are not the tree's).
+                Node::Chance(ch) if ch.is_shared() => ch.children_iter().for_each(|(_, x)| x.with(|x| rows(x, bytes, &mut 0))),
+                Node::Chance(ch) => ch.children().iter().for_each(|x| rows(x, bytes, bodies)),
                 _ => {}
             }
         }
@@ -381,13 +442,15 @@ mod tests {
             let m = memory(&count, [g.t.hands[0].len(), g.t.hands[1].len()], 4, 4, storage);
             let (mut bytes, mut bodies) = (0, 0);
             rows(&g.root, &mut bytes, &mut bodies);
-            assert_eq!(m.metadata, count.meta_bytes + bodies, "{storage:?}");
             if storage == Storage::Compact {
-                // The 8-bit arena is sized for a whole word per river row's odd last code: at most a byte each more.
-                assert!(m.rows >= bytes && m.rows - bytes <= count.action[2], "{} vs {bytes}", m.rows);
+                // Shared river subtrees: the compact layout's metadata, which `Builder::build` checks against its arena.
+                assert_eq!(m.metadata, count.meta_compact);
+                assert_eq!(count.meta_compact, Builder::new(&cfg, &g.t.hands).compact(true).count().meta_bytes);
+                assert!(count.meta_compact < count.meta_bytes, "shared rivers take less metadata");
             } else {
-                assert_eq!(m.rows, bytes, "{storage:?}");
+                assert_eq!(m.metadata, count.meta_bytes + bodies, "{storage:?}");
             }
+            assert_eq!(m.rows, bytes, "{storage:?}");
             assert!(m.tables > 0 && m.scratch == 4 * SCRATCH_PER_THREAD_HAND * g.t.hands[0].len().max(g.t.hands[1].len()) as u64);
         }
     }
@@ -406,6 +469,9 @@ mod tests {
             let g = crate::Game::with_options(cfg, [&r, &r], Default::default()).unwrap();
             let mut c = TreeCount::default();
             walk(&g.root, &mut c);
+            // The compact river figures of an isomorphic count are averages over every runout.
+            (c.river_kept, c.river_words) = (e.count_isomorphic.river_kept, e.count_isomorphic.river_words);
+            c.meta_compact = e.count_isomorphic.meta_compact;
             assert_eq!(e.count_isomorphic, c, "{board}");
             println!("{board}: {} of {} entries", c.entries, e.count.entries);
             assert!(c.entries <= e.count.entries);

@@ -265,12 +265,75 @@ impl Game {
         }
         let compressed = self.is_compressed();
         let compact = self.is_compact();
-        let mut full = Builder::new(&self.cfg, &self.t.hands).compressed(compressed).compact(compact).build();
+        // Expansion copies subtrees node by node: the compact storage's shared river subtrees are built for good on
+        // both sides (`crate::rivers`).
+        self.unshare_rivers();
+        let mut full = Builder::new(&self.cfg, &self.t.hands).compressed(compressed).compact(compact).share_rivers(false).build();
         fast::expand(&self.t, &mut self.root, &mut full);
         self.root = full;
         self.stamp = next_stamp();
         self.reduced = false;
         self.rebuild_trust();
+    }
+
+    /// Build every shared river subtree for good (the compact storage's `crate::rivers`: each card's subtree with its
+    /// own nodes and rows, as an unshared compact build has them; the river's node metadata again, about 1.45 GB on
+    /// the GTO Wizard-exact Ks7d2c flop) and number the decisions again (depth-first). For what needs the nodes
+    /// themselves: UPI commands, locks, the GPU's flattening, isomorphic expansion. A no-op without shared rivers.
+    /// The numbers are the same; only memory changes.
+    pub fn unshare_rivers(&mut self) {
+        fn go(n: &mut Node) -> bool {
+            match n {
+                Node::Action(a) => a.children.iter_mut().fold(false, |any, c| go(c) | any),
+                Node::Chance(c) if c.is_shared() => {
+                    c.unshare();
+                    true
+                }
+                Node::Chance(c) => c.children_mut().iter_mut().fold(false, |any, c| go(c) | any),
+                _ => false,
+            }
+        }
+        if go(&mut self.root) {
+            crate::tree::number_decisions(&mut self.root);
+            relayout_fp8(&mut self.root);
+            self.stamp = next_stamp();
+        }
+    }
+
+    /// `unshare_rivers` for the river deals `path` goes through only (a reader or a lock at a river node: the rest of
+    /// the tree stays shared). Errors as `tree::find` on a path that is not in the tree.
+    pub fn unshare_along(&mut self, path: &str) -> Result<(), String> {
+        let tokens = crate::tree::path_tokens(path)?;
+        let (mut changed, mut mirrored) = (false, false);
+        let mut node = &mut self.root;
+        for tok in &tokens {
+            if let Node::Chance(c) = node {
+                if c.is_shared() {
+                    c.unshare();
+                    changed = true;
+                }
+            }
+            let Some(i) = crate::tree::child_index(node, tok) else {
+                // A card an isomorphic build left out (its twin's subtree, in another suit frame): every deal.
+                mirrored = matches!(node, Node::Chance(c) if c.mirrors.iter().any(|m| crate::cards::card_str(m.card).eq_ignore_ascii_case(tok)));
+                if mirrored {
+                    break;
+                }
+                return Err(crate::tree::missing(node, tok, path));
+            };
+            node = match node {
+                Node::Action(a) => &mut a.children[i],
+                Node::Chance(c) => &mut c.children_mut()[i],
+                _ => return Err(format!("'{path}' steps through a terminal")),
+            };
+        }
+        if mirrored {
+            self.unshare_rivers();
+        } else if changed {
+            crate::tree::number_decisions(&mut self.root);
+            self.stamp = next_stamp();
+        }
+        Ok(())
     }
 
     /// Advance `iteration` and return its DCFR discounts.
@@ -724,6 +787,8 @@ impl Game {
     /// on the tree (`regrets` / `strat_sum` are empty); turn it off before any other reader
     /// (`ev`, `hand_evs`, `average` of `strat_sum`, the Pio walks, UPI commands).
     pub fn set_compression(&mut self, on: bool) {
+        // Every decision gets its own rows: shared river subtrees (compact storage) are built for good first.
+        self.unshare_rivers();
         // The new storage goes into fresh arenas (depth-first, as `Builder` lays them out); the
         // old arenas are freed when their last row is dropped.
         fn entries(n: &Node, on: bool) -> usize {
@@ -736,7 +801,7 @@ impl Game {
                     };
                     own + a.children.iter().map(|c| entries(c, on)).sum::<usize>()
                 }
-                Node::Chance(c) => c.children.iter().map(|c| entries(c, on)).sum(),
+                Node::Chance(c) => c.children().iter().map(|c| entries(c, on)).sum(),
                 _ => 0,
             }
         }
@@ -771,7 +836,7 @@ impl Game {
                     }
                 }
                 Node::Chance(c) => {
-                    for ch in &mut c.children {
+                    for ch in c.children_mut().iter_mut() {
                         walk(ch, on, ar);
                     }
                 }
@@ -781,7 +846,7 @@ impl Game {
         fn unpacked(n: &Node) -> usize {
             match n {
                 Node::Action(a) => usize::from(a.packed.is_none()) + a.children.iter().map(unpacked).sum::<usize>(),
-                Node::Chance(c) => c.children.iter().map(unpacked).sum(),
+                Node::Chance(c) => c.children().iter().map(unpacked).sum(),
                 _ => 0,
             }
         }
@@ -803,7 +868,8 @@ impl Game {
         fn find(n: &Node) -> bool {
             match n {
                 Node::Action(a) => a.packed.as_ref().is_some_and(|p| !p.is_fp8()),
-                Node::Chance(c) => c.children.first().is_some_and(find),
+                // Shared river subtrees are the compact storage's (8-bit, not 16-bit).
+                Node::Chance(c) => c.built_children().first().is_some_and(find),
                 _ => false,
             }
         }
@@ -816,7 +882,9 @@ impl Game {
             match n {
                 Node::Action(a) if a.board.len() == 5 => Some(a.packed.as_ref().is_some_and(|p| p.is_fp8())),
                 Node::Action(a) => a.children.iter().find_map(find),
-                Node::Chance(c) => c.children.iter().find_map(find),
+                // Shared river subtrees are the compact storage's.
+                Node::Chance(c) if c.is_shared() => Some(true),
+                Node::Chance(c) => c.children().iter().find_map(find),
                 _ => None,
             }
         }
@@ -834,7 +902,7 @@ impl Game {
                     };
                     own + a.children.iter().map(walk).sum::<usize>()
                 }
-                Node::Chance(c) => c.children.iter().map(walk).sum(),
+                Node::Chance(c) => c.shared_row_bytes().unwrap_or_else(|| c.children().iter().map(walk).sum()),
                 _ => 0,
             }
         }
@@ -910,7 +978,7 @@ impl Game {
                 if c.mirrors.iter().any(|m| m.rep == i) {
                     return false;
                 }
-                node = &c.children[i];
+                node = &c.children()[i];
             } else {
                 let Some(i) = crate::tree::child_index(node, &tok) else { return false };
                 let Node::Action(a) = node else { return false };
@@ -924,7 +992,8 @@ impl Game {
                     for m in &c.mirrors {
                         out[m.pair as usize] = true;
                     }
-                    c.children.iter().for_each(|ch| pairs(ch, out));
+                    // A shared river subtree deals no further card.
+                    c.built_children().iter().for_each(|ch| pairs(ch, out));
                 }
                 _ => {}
             }
@@ -974,7 +1043,8 @@ impl Game {
                     }
                     a.children.iter_mut().for_each(walk);
                 }
-                Node::Chance(c) => c.children.iter_mut().for_each(walk),
+                // Shared river subtrees (compact storage) hold no sums and no locks.
+                Node::Chance(c) => c.built_children_mut().iter_mut().for_each(walk),
                 _ => {}
             }
         }
@@ -1016,8 +1086,9 @@ impl Game {
                         path.truncate(len);
                     }
                 }
+                // Shared river subtrees (compact storage) are never locked (a lock unshares its deal).
                 Node::Chance(c) => {
-                    for (ch, &card) in c.children.iter().zip(&c.cards) {
+                    for (ch, &card) in c.built_children().iter().zip(&c.cards) {
                         let len = path.len();
                         path.push(':');
                         path.push_str(&crate::cards::card_str(card));
@@ -1048,6 +1119,8 @@ impl Game {
     /// (hands permuted by the suit swap), so every node of the tree holds its strategy.
     pub fn sync_isomorphic(&mut self) {
         if self.t.fast_iso {
+            // Copies subtree into subtree: shared river subtrees (compact storage) built for good first.
+            self.unshare_rivers();
             fast::sync_isomorphic(&self.t, &mut self.root);
         }
     }
@@ -1123,14 +1196,14 @@ impl Game {
                     }
                     let x = map[card as usize];
                     let next = if let Some(i) = c.cards.iter().position(|&y| y == x) {
-                        &c.children[i]
+                        &c.children()[i]
                     } else if let Some(m) = c.mirrors.iter().find(|m| m.card == x) {
                         let sp = crate::tree::SUIT_PAIRS[m.pair as usize];
                         for y in map.iter_mut() {
                             *y = crate::tree::swap_suits(*y, sp);
                         }
                         perm = Some(self.hand_maps(&map));
-                        &c.children[m.rep]
+                        &c.children()[m.rep]
                     } else {
                         return Err(crate::tree::missing(node, &tok, path));
                     };
@@ -1341,6 +1414,34 @@ impl Game {
     }
 }
 
+/// Every 8-bit row (the compact storage's river) copied into one new arena, depth-first, as `Builder` lays them out
+/// (after `Game::unshare_rivers`, whose instances hold their rows in arenas of their own): the GPU wraps one block.
+fn relayout_fp8(root: &mut Node) {
+    fn words(n: &Node) -> usize {
+        match n {
+            Node::Action(a) => a.packed.as_deref().filter(|p| p.is_fp8()).map_or(0, |p| p.regrets.len()) + a.children.iter().map(words).sum::<usize>(),
+            Node::Chance(c) => c.built_children().iter().map(words).sum(),
+            _ => 0,
+        }
+    }
+    fn give(n: &mut Node, arena: &mut crate::arena::Arena<i16>) {
+        match n {
+            Node::Action(a) => {
+                if let Some(pk) = a.packed.as_deref_mut().filter(|p| p.is_fp8()) {
+                    let mut row = arena.row(pk.regrets.len());
+                    row.copy_from_slice(&pk.regrets);
+                    pk.regrets = row;
+                }
+                a.children.iter_mut().for_each(|c| give(c, arena));
+            }
+            Node::Chance(c) => c.built_children_mut().iter_mut().for_each(|c| give(c, arena)),
+            _ => {}
+        }
+    }
+    let mut arena = crate::arena::Arena::with_capacity(words(root));
+    give(root, &mut arena);
+}
+
 /// The suit pairs (`tree::SUIT_PAIRS`) two hand lists with their weights are both symmetric
 /// under (what `BuildOptions::isomorphic` may swap).
 pub fn symmetric_pairs(hands: &[Vec<(Card, Card)>; 2], weights: &[Vec<f32>; 2]) -> [bool; 6] {
@@ -1352,7 +1453,7 @@ pub fn symmetric_pairs(hands: &[Vec<(Card, Card)>; 2], weights: &[Vec<f32>; 2]) 
 fn has_mirrors(n: &Node) -> bool {
     match n {
         Node::Action(a) => a.children.iter().any(has_mirrors),
-        Node::Chance(c) => !c.mirrors.is_empty() || c.children.iter().any(has_mirrors),
+        Node::Chance(c) => !c.mirrors.is_empty() || c.built_children().iter().any(has_mirrors),
         _ => false,
     }
 }
@@ -1471,7 +1572,7 @@ fn cfr(
             let cards = ch.cards.clone();
             let n = g.hands[trav].len();
             let child_par = par && ch.board.len() == 3;
-            let one = |(child, &c): (&mut Node, &Card)| {
+            let one = |child: &mut Node, c: Card| {
                 let (rt, ro) = deal(g, trav, c, reach_t, reach_o);
                 let mut v = cfr(g, child, trav, &rt, &ro, d, rake, child_par);
                 for &h in &g.card_hands[trav][c as usize] {
@@ -1479,26 +1580,20 @@ fn cfr(
                 }
                 v
             };
+            // Each card's values in card order (shared river subtrees as instances, `crate::rivers`), summed in
+            // that order.
+            let mut rows: Vec<Vec<f64>> = vec![vec![]; cards.len()];
+            if par || !ch.mirrors.is_empty() {
+                ch.par_children_mut(rows.iter_mut().collect(), |_, c, child, slot| *slot = child.with(|x| one(x, c)));
+            } else {
+                for ((c, child), slot) in ch.children_iter_mut().zip(rows.iter_mut()) {
+                    *slot = child.with(|x| one(x, c));
+                }
+            }
             if !ch.mirrors.is_empty() {
-                let rows: Vec<Vec<f64>> = ch.children.par_iter_mut().zip(cards.par_iter()).map(&one).collect();
                 return chance_rows_sum(g, trav, ch, &rows, n).into_iter().map(|x| x * w).collect();
             }
-            let sum = if par {
-                ch.children
-                    .par_iter_mut()
-                    .zip(cards.par_iter())
-                    .map(one)
-                    .collect::<Vec<_>>()
-                    .into_iter()
-                    .fold(vec![0.0; n], add)
-            } else {
-                ch.children
-                    .iter_mut()
-                    .zip(cards.iter())
-                    .map(one)
-                    .fold(vec![0.0; n], add)
-            };
-            sum.into_iter().map(|x| x * w).collect()
+            rows.into_iter().fold(vec![0.0; n], add).into_iter().map(|x| x * w).collect()
         }
         Node::Action(a) => {
             let p = a.player;
@@ -1608,7 +1703,7 @@ fn values(
         Node::Chance(ch) => {
             let n = g.hands[trav].len();
             let child_par = par && ch.board.len() == 3;
-            let one = |(child, &c): (&Node, &Card)| {
+            let one = |child: &Node, c: Card| {
                 let mut ro = reach_o.to_vec();
                 for &h in &g.card_hands[1 - trav][c as usize] {
                     ro[h as usize] = 0.0;
@@ -1619,26 +1714,15 @@ fn values(
                 }
                 v
             };
+            // Each card's values in card order (shared river subtrees as instances, `crate::rivers`), summed in
+            // that order.
+            let k = ch.cards.len();
+            let row = |i: usize| ch.child(i).with(|x| one(x, ch.cards[i]));
+            let rows: Vec<Vec<f64>> = if par || !ch.mirrors.is_empty() { (0..k).into_par_iter().map(row).collect() } else { (0..k).map(row).collect() };
             if !ch.mirrors.is_empty() {
-                let rows: Vec<Vec<f64>> = ch.children.par_iter().zip(ch.cards.par_iter()).map(&one).collect();
                 return chance_rows_sum(g, trav, ch, &rows, n).into_iter().map(|x| x * ch.weight).collect();
             }
-            let sum = if par {
-                ch.children
-                    .par_iter()
-                    .zip(ch.cards.par_iter())
-                    .map(one)
-                    .collect::<Vec<_>>()
-                    .into_iter()
-                    .fold(vec![0.0; n], add)
-            } else {
-                ch.children
-                    .iter()
-                    .zip(ch.cards.iter())
-                    .map(one)
-                    .fold(vec![0.0; n], add)
-            };
-            sum.into_iter().map(|x| x * ch.weight).collect()
+            rows.into_iter().fold(vec![0.0; n], add).into_iter().map(|x| x * ch.weight).collect()
         }
         Node::Action(a) => {
             let p = a.player;
@@ -1752,7 +1836,7 @@ pub fn both_values(
         Node::Chance(ch) => {
             let n = g.hands[trav].len();
             let child_par = par && ch.board.len() == 3;
-            let one = |(child, &c): (&Node, &Card)| {
+            let one = |child: &Node, c: Card| {
                 let mut ro = reach_o.to_vec();
                 for &h in &g.card_hands[1 - trav][c as usize] {
                     ro[h as usize] = 0.0;
@@ -1764,9 +1848,11 @@ pub fn both_values(
                 }
                 (ev, mes)
             };
+            // Each card's values in card order (shared river subtrees as instances, `crate::rivers`).
+            let k = ch.cards.len();
+            let row = |i: usize| ch.child(i).with(|x| one(x, ch.cards[i]));
             if !ch.mirrors.is_empty() {
-                let (evs, mess): (Vec<Vec<f64>>, Vec<Vec<f64>>) =
-                    ch.children.par_iter().zip(ch.cards.par_iter()).map(&one).unzip();
+                let (evs, mess): (Vec<Vec<f64>>, Vec<Vec<f64>>) = (0..k).into_par_iter().map(row).unzip();
                 let ev = chance_rows_sum(g, trav, ch, &evs, n);
                 let mes = chance_rows_sum(g, trav, ch, &mess, n);
                 return (
@@ -1774,20 +1860,8 @@ pub fn both_values(
                     mes.into_iter().map(|x| x * ch.weight).collect(),
                 );
             }
-            let (ev, mes) = if par {
-                ch.children
-                    .par_iter()
-                    .zip(ch.cards.par_iter())
-                    .map(one)
-                    .collect::<Vec<_>>()
-                    .into_iter()
-                    .fold((vec![0.0; n], vec![0.0; n]), |acc, (e, m)| (add(acc.0, e), add(acc.1, m)))
-            } else {
-                ch.children.iter().zip(ch.cards.iter()).map(one).fold(
-                    (vec![0.0; n], vec![0.0; n]),
-                    |acc, (e, m)| (add(acc.0, e), add(acc.1, m)),
-                )
-            };
+            let rows: Vec<(Vec<f64>, Vec<f64>)> = if par { (0..k).into_par_iter().map(row).collect() } else { (0..k).map(row).collect() };
+            let (ev, mes) = rows.into_iter().fold((vec![0.0; n], vec![0.0; n]), |acc, (e, m)| (add(acc.0, e), add(acc.1, m)));
             (
                 ev.into_iter().map(|x| x * ch.weight).collect(),
                 mes.into_iter().map(|x| x * ch.weight).collect(),
@@ -1908,7 +1982,8 @@ fn install_mes(g: &Tables, node: &mut Node, player: usize, reach_o: &[f32], rake
         }
         Node::Chance(c) => {
             let c = &mut **c;
-            for (child, &card) in c.children.iter_mut().zip(c.cards.iter()) {
+            let cards = c.cards.clone();
+            for (child, &card) in c.children_mut().iter_mut().zip(cards.iter()) {
                 let mut ro = reach_o.to_vec();
                 for &h in &g.card_hands[1 - player][card as usize] {
                     ro[h as usize] = 0.0;
