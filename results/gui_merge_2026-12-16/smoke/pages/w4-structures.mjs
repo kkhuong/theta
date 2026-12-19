@@ -1,0 +1,83 @@
+// W4: the Structures tool: built-in list (read-only, Copy to Custom, Copy prizes), new category,
+// new structure (KO), edit, copy / paste, move to a category, move down, export, delete, save.
+export function before() {
+  localStorage.setItem('theta.settings.structuresLibrary', JSON.stringify(`smoke-structures-${Date.now().toString(36)}.json`));
+}
+export default async function (t) {
+  const { $, $$, text, go, until, check, click, dialog, sleep, input, w, clipboard } = t;
+  await go('#/tools?tool=structures');
+  check('structures manager', await until(() => $$('.lm-row').length >= 2, 10000), $$('.lm-row').length);
+  const row = (re) => $$('.lm-row').find((r) => re.test(r.querySelector('.lm-name')?.textContent || ''));
+  const keyOn = (k, o = {}) => $('.lm-row.on').dispatchEvent(new w.KeyboardEvent('keydown', { key: k, bubbles: true, ...o }));
+  row(/^Built-in$/).click();
+  keyOn('ArrowRight');
+  await sleep(200);
+  check('built-in folders open', $$('.lm-row').length > 3, $$('.lm-row').length);
+  // open the first built-in folder and pick its first structure
+  keyOn('ArrowDown');
+  keyOn('ArrowRight');
+  await sleep(100);
+  keyOn('ArrowDown');
+  await sleep(300);
+  check('built-in structure detail', /places? paid/.test(text('.lm-detail')), text('.lm-detail').slice(0, 80));
+  click('Copy prizes', $('.lm-detail'));
+  check('copy prizes', await until(() => /\d/.test(clipboard.text), 3000), clipboard.text);
+  check('built-in is read-only (Edit disabled)', t.button('Edit', $('.lm-bar'))?.disabled === true);
+  click('Copy to Custom', $('.lm-detail'));
+  check('copy to custom', await until(() => $$('.lm-row').filter((r) => !r.classList.contains('ro') && !/^Custom$/.test(r.querySelector('.lm-name').textContent)).length >= 1, 5000));
+  row(/^Custom$/).click();
+  click('New category', $('.lm-bar'));
+  await sleep(200);
+  let d = dialog();
+  input(d.querySelector('input'), 'Smoke MTTs');
+  click('Create', d.querySelector('footer'));
+  check('new category', await until(() => row(/^Smoke MTTs$/), 5000));
+  click('New structure', $('.lm-bar'));
+  await sleep(300);
+  d = dialog();
+  input(d.querySelector('input[type=text]'), 'Smoke 6-max KO');
+  input(d.querySelector('textarea'), '50\n30\n20');
+  input(d.querySelector('select'), 'ko');
+  await sleep(100);
+  input([...d.querySelectorAll('input[type=number]')][0], '5');
+  await sleep(400);
+  check('structure summary', /paid|place|prize/i.test(text(d)), text(d).slice(-120));
+  click('Create', d.querySelector('footer'));
+  check('new structure', await until(() => row(/^Smoke 6-max KO$/), 5000));
+  check('ko column', /KO/.test(row(/^Smoke 6-max KO$/)?.textContent || ''));
+  keyOn('Enter');
+  await sleep(300);
+  d = dialog();
+  check('edit dialog (Enter)', d && /Edit Smoke 6-max KO/.test(text(d.querySelector('h2'))));
+  input(d.querySelector('textarea'), '60\n40');
+  click('Save', d.querySelector('footer'));
+  check('edited: 2 paid', await until(() => /^2\b/.test(row(/^Smoke 6-max KO$/)?.querySelector('.lm-c.num')?.textContent || ''), 5000), row(/^Smoke 6-max KO$/)?.textContent);
+  keyOn('c', { ctrlKey: true });
+  await until(() => /copied/.test(text('.lm')), 3000);
+  keyOn('v', { ctrlKey: true });
+  check('paste', await until(() => $$('.lm-row').filter((r) => /^Smoke 6-max KO$/.test(r.querySelector('.lm-name').textContent)).length === 2, 5000));
+  click('Move to…', $('.lm-bar'));
+  await sleep(200);
+  d = dialog();
+  const sel = d.querySelector('select');
+  const opt = [...sel.options].find((o) => /Smoke MTTs/.test(o.textContent));
+  input(sel, opt.value);
+  click('Move', d.querySelector('footer'));
+  check('move to category', await until(() => !text('.lm .err'), 3000), text('.lm .err'));
+  click(/^Export (all|selected)…/, $('.lm-bar'));
+  await sleep(200);
+  d = dialog();
+  input(d.querySelector('input'), 'smoke-structures-export.json');
+  click('Export', d.querySelector('footer'));
+  check('export', await until(() => /Exported/.test(text('.toasts')), 5000), text('.toasts'));
+  const n = $$('.lm-row').length;
+  row(/^Smoke MTTs$/).click();
+  click('Delete', $('.lm-bar'));
+  await sleep(200);
+  d = dialog();
+  click('Delete', d.querySelector('footer'));
+  check('delete category', await until(() => !row(/^Smoke MTTs$/) && $$('.lm-row').length < n, 5000));
+  click('Save', $('.lm-bar'));
+  check('save', await until(() => /Saved/.test(text('.lm')), 5000));
+  check('library file shown', /smoke-structures-/.test(text('.lm-file')), text('.lm-file'));
+}

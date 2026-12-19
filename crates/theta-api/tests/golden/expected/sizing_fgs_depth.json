@@ -1,0 +1,215 @@
+{
+  "case": "sizing_fgs_depth",
+  "about": "sizing_notation and fgs_depth",
+  "steps": [
+    {
+      "op": "sizing_notation",
+      "json": {
+        "preflop": [
+          {
+            "text": "2.5 + 1, ai",
+            "notation": "2.5bb + 1.0bb, all-in",
+            "valid": true
+          },
+          {
+            "text": "3x",
+            "notation": "3.0x",
+            "valid": true
+          },
+          {
+            "text": "90%",
+            "notation": "90.0%",
+            "valid": true
+          },
+          {
+            "text": "nonsense",
+            "notation": null,
+            "valid": false
+          }
+        ],
+        "postflop": [
+          {
+            "text": "66%, 50g, 2e, 2.5x, 3bb, all-in",
+            "notation": "66%, 50g, 2e, 2.5x, 3.0bb, all-in",
+            "valid": true
+          },
+          {
+            "text": "-",
+            "notation": "-",
+            "valid": true
+          },
+          {
+            "text": "zz",
+            "notation": null,
+            "valid": false
+          }
+        ]
+      },
+      "text": [
+        "\"2.5 + 1, ai\" -> 2.5bb + 1.0bb, all-in",
+        "\"3x\" -> 3.0x",
+        "\"90%\" -> 90.0%",
+        "\"nonsense\" -> not a sizing",
+        "\"66%, 50g, 2e, 2.5x, 3bb, all-in\" -> 66%, 50g, 2e, 2.5x, 3.0bb, all-in",
+        "\"-\" -> -",
+        "\"zz\" -> not a sizing"
+      ]
+    },
+    {
+      "op": "fgs_depth",
+      "json": {
+        "depth": 3,
+        "auto": true,
+        "rule": 0,
+        "label": "3 (Auto)",
+        "rules": [
+          {
+            "min_players": 2,
+            "max_players": 4,
+            "depth": 3,
+            "text": "Players: 2 - 4 => Depth: 3"
+          },
+          {
+            "min_players": 5,
+            "max_players": 7,
+            "depth": 2,
+            "text": "Players: 5 - 7 => Depth: 2"
+          },
+          {
+            "min_players": 2,
+            "max_players": 10,
+            "depth": 1,
+            "text": "Else => Depth: 1"
+          }
+        ],
+        "rules_text": "2,4,3;5,7,2;2,10,1",
+        "defaults": {
+          "rules": "2,4,3;5,7,2;2,10,1",
+          "enabled": true,
+          "depth": 1,
+          "depth_3way": 1
+        }
+      },
+      "text": [
+        "depth 3 (Auto)"
+      ]
+    },
+    {
+      "op": "fgs_depth",
+      "json": {
+        "depth": 2,
+        "auto": true,
+        "rule": 1,
+        "label": "2 (Auto)",
+        "rules": [
+          {
+            "min_players": 2,
+            "max_players": 4,
+            "depth": 3,
+            "text": "Players: 2 - 4 => Depth: 3"
+          },
+          {
+            "min_players": 5,
+            "max_players": 7,
+            "depth": 2,
+            "text": "Players: 5 - 7 => Depth: 2"
+          },
+          {
+            "min_players": 2,
+            "max_players": 10,
+            "depth": 1,
+            "text": "Else => Depth: 1"
+          }
+        ],
+        "rules_text": "2,4,3;5,7,2;2,10,1",
+        "defaults": {
+          "rules": "2,4,3;5,7,2;2,10,1",
+          "enabled": true,
+          "depth": 1,
+          "depth_3way": 1
+        }
+      },
+      "text": [
+        "depth 2 (Auto)"
+      ]
+    },
+    {
+      "op": "fgs_depth",
+      "json": {
+        "depth": 1,
+        "auto": true,
+        "rule": 2,
+        "label": "1 (Auto)",
+        "rules": [
+          {
+            "min_players": 2,
+            "max_players": 4,
+            "depth": 3,
+            "text": "Players: 2 - 4 => Depth: 3"
+          },
+          {
+            "min_players": 5,
+            "max_players": 7,
+            "depth": 2,
+            "text": "Players: 5 - 7 => Depth: 2"
+          },
+          {
+            "min_players": 2,
+            "max_players": 10,
+            "depth": 1,
+            "text": "Else => Depth: 1"
+          }
+        ],
+        "rules_text": "2,4,3;5,7,2;2,10,1",
+        "defaults": {
+          "rules": "2,4,3;5,7,2;2,10,1",
+          "enabled": true,
+          "depth": 1,
+          "depth_3way": 1
+        }
+      },
+      "text": [
+        "depth 1 (Auto)"
+      ]
+    },
+    {
+      "op": "fgs_depth",
+      "json": {
+        "depth": 2,
+        "auto": false,
+        "rule": null,
+        "label": "2",
+        "rules": [
+          {
+            "min_players": 2,
+            "max_players": 4,
+            "depth": 3,
+            "text": "Players: 2 - 4 => Depth: 3"
+          },
+          {
+            "min_players": 5,
+            "max_players": 7,
+            "depth": 2,
+            "text": "Players: 5 - 7 => Depth: 2"
+          },
+          {
+            "min_players": 2,
+            "max_players": 10,
+            "depth": 1,
+            "text": "Else => Depth: 1"
+          }
+        ],
+        "rules_text": "2,4,3;5,7,2;2,10,1",
+        "defaults": {
+          "rules": "2,4,3;5,7,2;2,10,1",
+          "enabled": true,
+          "depth": 1,
+          "depth_3way": 1
+        }
+      },
+      "text": [
+        "depth 2"
+      ]
+    }
+  ]
+}

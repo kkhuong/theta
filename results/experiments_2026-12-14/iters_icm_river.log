@@ -1,0 +1,20 @@
+load at start { 13.27 11.54 12.04 }
+icm_river dcfr rep 0: 600 it, 0.05s, max rss 2 MB
+icm_river dcfr-pf rep 0: 600 it, 0.05s, max rss 3 MB
+icm_river pcfr+ rep 0: 600 it, 0.06s, max rss 3 MB
+icm_river sapcfr+ rep 0: 600 it, 0.05s, max rss 3 MB
+icm_river apcfr+ rep 0: 600 it, 0.08s, max rss 3 MB
+icm_river apdcfr+ rep 0: 600 it, 0.08s, max rss 3 MB
+icm_river sapdcfr+ rep 0: 600 it, 0.06s, max rss 3 MB
+icm_river pdcfr+ rep 0: 600 it, 0.06s, max rss 3 MB
+icm_river iro-prm+ rep 0: 600 it, 0.20s, max rss 3 MB
+icm_river ireg-prm+ rep 0: 600 it, 0.32s, max rss 3 MB
+icm_river dcfr/li rep 0: 600 it, 0.09s, max rss 3 MB
+icm_river dcfr+/li rep 0: 600 it, 0.09s, max rss 3 MB
+icm_river pcfr+/li rep 0: 600 it, 0.10s, max rss 3 MB
+icm_river sapcfr+/li rep 0: 600 it, 0.09s, max rss 3 MB
+icm_river sapdcfr+/li rep 0: 600 it, 0.09s, max rss 3 MB
+icm_river apdcfr+/li rep 0: 600 it, 0.11s, max rss 3 MB
+icm_river iro-prm+/li rep 0: 600 it, 0.26s, max rss 3 MB
+icm_river linear/li rep 0: 600 it, 0.08s, max rss 3 MB
+load at end { 12.92 11.49 12.02 }

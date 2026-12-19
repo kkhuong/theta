@@ -1,0 +1,10 @@
+spot	config	it_0.5	s_0.5	it_0.3	s_0.3	pruned_share	reps
+river_srp	dcfr	45	0.0058	60	0.0070	0.000	5
+river_srp	dcfr-pf	40	0.0047	55	0.0063	0.000	5
+river_srp	linear	70	0.0055	100	0.0077	0.000	5
+river_srp	dcfr+	55	0.0059	65	0.0072	0.000	5
+river_srp	pcfr+	90	0.0093	145	0.0168	0.000	5
+river_srp	pdcfr+	75	0.0093	115	0.0137	0.000	5
+river_srp	dcfr/prune	45	0.0040	60	0.0053	0.087	5
+river_srp	dcfr/prune:r20	45	0.0045	60	0.0063	0.089	5
+river_srp	dcfr-pf/prune	45	0.0039	55	0.0048	0.087	5

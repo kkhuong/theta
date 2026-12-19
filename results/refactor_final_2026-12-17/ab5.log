@@ -1,0 +1,72 @@
+lock taken 08:29:11
+quiet 08:30:27, load { 2.95 8.29 12.03 }
+base  river          rep 1  wall 0.01  cpu 0.00  rss 2785280  fp 7b9553a5f173c758
+new   river          rep 1  wall 0.01  cpu 0.00  rss 3096576  fp 7b9553a5f173c758
+new   river          rep 2  wall 0.00  cpu 0.00  rss 3096576  fp 7b9553a5f173c758
+base  river          rep 2  wall 0.00  cpu 0.00  rss 2801664  fp 7b9553a5f173c758
+base  river          rep 3  wall 0.00  cpu 0.00  rss 2768896  fp 7b9553a5f173c758
+new   river          rep 3  wall 0.00  cpu 0.00  rss 3129344  fp 7b9553a5f173c758
+new   river          rep 4  wall 0.00  cpu 0.00  rss 3162112  fp 7b9553a5f173c758
+base  river          rep 4  wall 0.00  cpu 0.00  rss 2736128  fp 7b9553a5f173c758
+base  river          rep 5  wall 0.00  cpu 0.00  rss 2768896  fp 7b9553a5f173c758
+new   river          rep 5  wall 0.00  cpu 0.00  rss 3080192  fp 7b9553a5f173c758
+base  river2k        rep 1  wall 0.12  cpu 0.11  rss 2752512  fp 9cc2ce90ade7931d
+new   river2k        rep 1  wall 0.12  cpu 0.12  rss 3129344  fp 9cc2ce90ade7931d
+new   river2k        rep 2  wall 0.12  cpu 0.12  rss 3047424  fp 9cc2ce90ade7931d
+base  river2k        rep 2  wall 0.12  cpu 0.11  rss 2801664  fp 9cc2ce90ade7931d
+base  river2k        rep 3  wall 0.12  cpu 0.11  rss 2785280  fp 9cc2ce90ade7931d
+new   river2k        rep 3  wall 0.14  cpu 0.13  rss 3096576  fp 9cc2ce90ade7931d
+new   river2k        rep 4  wall 0.12  cpu 0.12  rss 3063808  fp 9cc2ce90ade7931d
+base  river2k        rep 4  wall 0.12  cpu 0.11  rss 2752512  fp 9cc2ce90ade7931d
+base  river2k        rep 5  wall 0.12  cpu 0.11  rss 2703360  fp 9cc2ce90ade7931d
+new   river2k        rep 5  wall 0.12  cpu 0.12  rss 3112960  fp 9cc2ce90ade7931d
+new   play_river     rep 1  wall 0.04  cpu 0.03  rss 2932736  fp da3007b9c6cfffaa
+base  play_river     rep 1  wall 0.04  cpu 0.03  rss 2736128  fp da3007b9c6cfffaa
+base  play_river     rep 2  wall 0.04  cpu 0.03  rss 2752512  fp da3007b9c6cfffaa
+new   play_river     rep 2  wall 0.04  cpu 0.03  rss 3047424  fp da3007b9c6cfffaa
+new   play_river     rep 3  wall 0.04  cpu 0.03  rss 2981888  fp da3007b9c6cfffaa
+base  play_river     rep 3  wall 0.04  cpu 0.03  rss 2686976  fp da3007b9c6cfffaa
+base  play_river     rep 4  wall 0.04  cpu 0.03  rss 2768896  fp da3007b9c6cfffaa
+new   play_river     rep 4  wall 0.04  cpu 0.03  rss 2981888  fp da3007b9c6cfffaa
+new   play_river     rep 5  wall 0.04  cpu 0.03  rss 3031040  fp da3007b9c6cfffaa
+base  play_river     rep 5  wall 0.04  cpu 0.03  rss 2752512  fp da3007b9c6cfffaa
+new   save           rep 1  wall 0.27  cpu 2.35  rss 147701760  fp 8f832d1fc49bdf89
+base  save           rep 1  wall 0.29  cpu 2.35  rss 153731072  fp 8f832d1fc49bdf89
+base  save           rep 2  wall 0.26  cpu 2.34  rss 148783104  fp 8f832d1fc49bdf89
+new   save           rep 2  wall 0.27  cpu 2.34  rss 155009024  fp 8f832d1fc49bdf89
+new   save           rep 3  wall 0.27  cpu 2.36  rss 151404544  fp 8f832d1fc49bdf89
+base  save           rep 3  wall 0.27  cpu 2.36  rss 146276352  fp 8f832d1fc49bdf89
+base  save           rep 4  wall 0.33  cpu 2.36  rss 151584768  fp 8f832d1fc49bdf89
+new   save           rep 4  wall 0.26  cpu 2.33  rss 147537920  fp 8f832d1fc49bdf89
+new   save           rep 5  wall 0.27  cpu 2.37  rss 150323200  fp 8f832d1fc49bdf89
+base  save           rep 5  wall 0.30  cpu 2.36  rss 145063936  fp 8f832d1fc49bdf89
+new   conc_turn4     rep 1  round wall 1.269  cpu 9.67  rss sum 107872256 max 27066368  fp 8c44dc1313a9a18c
+base  conc_turn4     rep 1  round wall 1.283  cpu 9.84  rss sum 105562112 max 26427392  fp 8c44dc1313a9a18c
+base  conc_turn4     rep 2  round wall 1.330  cpu 9.93  rss sum 105480192 max 26411008  fp 8c44dc1313a9a18c
+new   conc_turn4     rep 2  round wall 1.307  cpu 9.89  rss sum 107528192 max 26951680  fp 8c44dc1313a9a18c
+new   conc_turn4     rep 3  round wall 1.300  cpu 9.96  rss sum 107692032 max 27017216  fp 8c44dc1313a9a18c
+base  conc_turn4     rep 3  round wall 1.319  cpu 9.84  rss sum 105299968 max 26361856  fp 8c44dc1313a9a18c
+base  conc_turn4     rep 4  round wall 1.304  cpu 9.86  rss sum 105316352 max 26378240  fp 8c44dc1313a9a18c
+new   conc_turn4     rep 4  round wall 1.271  cpu 9.82  rss sum 107626496 max 26935296  fp 8c44dc1313a9a18c
+new   conc_turn4     rep 5  round wall 1.322  cpu 9.90  rss sum 107380736 max 26902528  fp 8c44dc1313a9a18c
+base  conc_turn4     rep 5  round wall 1.268  cpu 9.78  rss sum 105414656 max 26460160  fp 8c44dc1313a9a18c
+base  fgs_ft8nl_3    rep 1  wall 216.56  cpu 2225.09  rss 613302272  fp 1.292535972424e5
+new   fgs_ft8nl_3    rep 1  wall 231.94  cpu 2255.59  rss 594608128  fp 1.292535972424e5
+new   fgs_ft8nl_3    rep 2  wall 224.09  cpu 2233.52  rss 547061760  fp 1.292535972424e5
+base  fgs_ft8nl_3    rep 2  wall 218.38  cpu 2231.34  rss 519716864  fp 1.292535972424e5
+base  fgs_ft8nl_3    rep 3  wall 230.51  cpu 2240.26  rss 522928128  fp 1.292535972424e5
+new   fgs_ft8nl_3    rep 3  wall 224.54  cpu 2228.83  rss 606879744  fp 1.292535972424e5
+new   fgs_ft8nl_3    rep 4  wall 224.62  cpu 2252.53  rss 542294016  fp 1.292535972424e5
+base  fgs_ft8nl_3    rep 4  wall 227.59  cpu 2232.80  rss 562593792  fp 1.292535972424e5
+base  fgs_ft8nl_3    rep 5  wall 220.95  cpu 2234.60  rss 518914048  fp 1.292535972424e5
+new   fgs_ft8nl_3    rep 5  wall 223.13  cpu 2261.74  rss 499335168  fp 1.292535972424e5
+case            base wall   new wall     time  base RSS   new RSS      mem  verdict
+river               0.000      0.000    +0.0%       2.8       3.1   +10.7%  MEMORY  identical
+river2k             0.120      0.120    +0.0%       2.8       3.1   +10.7%  MEMORY  identical
+play_river          0.040      0.040    +0.0%       2.8       3.0    +7.1%  MEMORY  identical
+save                0.290      0.270    -6.9%     148.8     150.3    +1.0%  ok  identical
+conc_turn4          1.304      1.300    -0.3%     105.4     107.6    +2.1%  MEMORY  identical
+fgs_ft8nl_3       220.950    224.540    +1.6%     522.9     547.1    +4.6%  MEMORY  identical
+
+5 case(s) flagged (time > 3 %, memory > 2 %, answers outside principle 8's bars (raw outputs, number by number); mc6 answers not compared)
+exit 1

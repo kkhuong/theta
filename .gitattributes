@@ -1,0 +1,5 @@
+# Every file of theta is checked out byte for byte as it is stored, on every OS (cross-platform phase 1, 2026-12-18):
+# tests compare text with recorded fixtures (LF), and some fixtures are CRLF on purpose
+# (crates/theta-history/tests/data/history/samples/*crlf*). Without this, Git for Windows (core.autocrlf true, its
+# installer's default) would check the LF files out as CRLF. Diffs are still shown as text.
+* -text

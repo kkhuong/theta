@@ -1,0 +1,13 @@
+spot	config	rep	iter_0.3	secs_0.3	maxrss_mb	load
+icm_turn	dcfr	1	170	0.4289	38	6.69
+icm_turn	sapcfr+	1	215	0.6603	49	6.69
+icm_turn	sapdcfr+	1	210	0.6208	49	6.69
+icm_turn	dcfr+/li	1	250	0.6868	27	6.69
+icm_turn	sapcfr+	2	215	0.6587	49	7.35
+icm_turn	sapdcfr+	2	210	0.6346	49	7.35
+icm_turn	dcfr+/li	2	250	0.6648	28	7.35
+icm_turn	dcfr	2	170	0.4455	38	7.35
+icm_turn	sapdcfr+	3	210	0.6206	50	7.35
+icm_turn	dcfr+/li	3	250	0.6616	27	7.81
+icm_turn	dcfr	3	170	0.4509	37	7.81
+icm_turn	sapcfr+	3	215	0.6486	49	7.81

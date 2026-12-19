@@ -1,0 +1,246 @@
+--- a/theta/crates/theta-upi/src/session.rs
++++ b/theta/crates/theta-upi/src/session.rs
+@@ -2362,6 +2362,13 @@
+             // byte is 0 here and still divides by that same root dot.
+             if let Some(q) = line_q {
+                 return Ok(format!("{}\n", printf_g9(q)));
++            }
++            // One child: `0x14013b4f0` returns, `0x14003be60` dots a
++            // zero second plane, and the reach stays the memset.
++            // `0x1400128d0` is +0, so `vdivss` is NaN. A null deal
++            // table (`0x1400b4e69`) copies the reach onto itself.
++            if actions == 1 {
++                return Ok(format!("{}\n", printf_g9(f64::NAN)));
+             }
+             panic!("calc_global_freq multiplies the returned row after 0x14013b4f0");
+         }
+@@ -2456,6 +2463,12 @@
+             if let Some(q) = line_q {
+                 return Ok(format!("{}\n", printf_g9(q)));
+             }
++            // `vmulss` at `0x14008e8f5` writes reach * strategy into a
++            // zeroed local, then the path end calls `0x1400128d0`.
++            // One child makes `0x14003be60` return +0, so `vdivss` is NaN.
++            if actions == 1 {
++                return Ok(format!("{}\n", printf_g9(f64::NAN)));
++            }
+             panic!("calc_line_freq multiplies at 0x14008e375 after 0x14013b4f0 returns");
+         }
+         if walk == LineFreqWalk::Exit {
+@@ -3541,7 +3554,15 @@
+         let Some(path) = args.first().copied() else {
+             return Err(BAD_ARG.into());
+         };
+-        let steps = pio_path_steps(path).ok_or("incorrect path")?;
++        // `cmpl $-1` at `0x1400fd34a` / `0x1400fd6af` is the path reject.
++        // Count 0 is the root. `0x140041bd0` `jle`s at `0x140041be6` and
++        // stores the lock on that node. A type above 1 was already
++        // `incorrect node` at `0x1400fd373`.
++        let steps = if bare_root_path(path) {
++            Vec::new()
++        } else {
++            pio_path_steps(path).ok_or("incorrect path")?
++        };
+         let n_act = line_proto(&g.root, &steps)?.actions.len();
+         if !line_matches(&g.root, &steps, n_act) {
+             return Err("the line doesn't exist on every runout".into());
+@@ -3570,6 +3591,11 @@
+         let Some(path) = args.first().copied() else {
+             return Err(BAD_ARG.into());
+         };
++        // The type-4 root fails `cmpb $1, 0x26` / `ja` `0x1400f7c16`
++        // before `0x140041bd0`. Count 0 is that root.
++        if bare_root_path(path) {
++            return Err("incorrect node".into());
++        }
+         let steps = pio_path_steps(path).ok_or("incorrect path")?;
+         let tree = self.street0.as_mut().expect("tree checked");
+         let Some(decision) = tree.root.kids.as_mut().and_then(|kids| kids.first_mut()) else {
+@@ -3670,14 +3696,22 @@
+     }
+ 
+     /// Same line walk as `lock_line`, then the same float list on each end node.
+-    /// The line is checked before the floats are read.
++    /// The line is checked before the floats are read. Count 0 does not walk:
++    /// `0x14003f600` stores on the root.
+     fn set_incentives_line(&mut self, args: &[&str]) -> Result<String, String> {
+         let mut slot = self.idle_game()?;
+         let g = slot.as_mut().expect("tree checked");
+         let Some(path) = args.first().copied() else {
+             return Err(BAD_ARG.into());
+         };
+-        let steps = pio_path_steps(path).ok_or("incorrect path")?;
++        // `cmpl $-1` at `0x1400fcbe6` is the path reject. Count 0 is the
++        // root, and `jge` at `0x14003f62b` leaves the store on that node.
++        // A type above 1 was already `incorrect node` at `0x1400fcc12`.
++        let steps = if bare_root_path(path) {
++            Vec::new()
++        } else {
++            pio_path_steps(path).ok_or("incorrect path")?
++        };
+         let n_act = line_proto(&g.root, &steps)?.actions.len();
+         if !line_matches(&g.root, &steps, n_act) {
+             return Err("the line doesn't exist on every runout".into());
+@@ -9876,7 +9910,15 @@
+ }
+ 
+ fn node_reach<'a>(g: &'a Game, path: &str) -> Result<(&'a Node, [Vec<f32>; 2]), String> {
+-    let steps = pio_path_steps(path).ok_or_else(|| "incorrect path".to_string())?;
++    // `cmpl $-1` is the path reject in `calc_ev` (`0x1400f89c7`),
++    // `calc_ev_pp` (`0x1400f8762`), and `calc_mes` (`0x1400f8d37`).
++    // Count 0 is the root: `0x14002d740` does not take another step, and
++    // `calc_mes` walks that count with `0x14002df60`.
++    let steps = if bare_root_path(path) {
++        Vec::new()
++    } else {
++        pio_path_steps(path).ok_or_else(|| "incorrect path".to_string())?
++    };
+     let mut n = &g.root;
+     let mut reach = [g.t.weights[0].clone(), g.t.weights[1].clone()];
+     for t in steps {
+@@ -12184,8 +12226,7 @@
+     }
+ 
+     #[test]
+-    #[should_panic(expected = "multiplies the returned row after 0x14013b4f0")]
+-    fn calc_global_freq_turn_bet_after_check_loads_null() {
++    fn calc_global_freq_turn_bet_after_check_prints_nan() {
+         let mut s = Session::new();
+         assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
+         assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
+@@ -12196,7 +12237,8 @@
+         assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
+         let runout = text(s.execute("show_children r:0:c:c"));
+         let card = runout.lines().next().expect("turn card");
+-        let _ = s.execute(&format!("calc_global_freq {card}"));
++        assert_eq!(text(s.execute(&format!("calc_global_freq {card}"))), "nan\n");
++        assert!(!s.script_abort);
+     }
+ 
+     #[test]
+@@ -12355,8 +12397,7 @@
+     }
+ 
+     #[test]
+-    #[should_panic(expected = "multiplies at 0x14008e375 after 0x14013b4f0 returns")]
+-    fn calc_line_freq_ip_flop_bet_loads_null() {
++    fn calc_line_freq_ip_flop_bet_prints_nan() {
+         let mut s = Session::new();
+         assert!(text(s.execute("set_range OOP AA")).starts_with("set_range ok!"));
+         assert!(text(s.execute("set_range IP KK")).starts_with("set_range ok!"));
+@@ -12365,7 +12406,9 @@
+         assert!(text(s.execute("set_eff_stack 100")).starts_with("set_eff_stack ok!"));
+         assert!(text(s.execute("set_bet_sizes ip,flop,bet,100")).starts_with("set_bet_sizes ok!"));
+         assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
+-        let _ = s.execute("calc_line_freq r:0:c");
++        assert_eq!(text(s.execute("calc_line_freq r:0:c")), "nan\n");
++        assert_eq!(text(s.execute("calc_matchups_line r:0:c")), "0\n");
++        assert!(!s.script_abort);
+     }
+ 
+     #[test]
+@@ -13925,6 +13968,8 @@
+             "EV OOP: 100.000\nEV IP: 0.000\nOOP's MES: 100.000\nIP's MES: 0.000\nExploitable for: 0.000\n"
+         );
+         let root = text(s.execute("calc_ev OOP r:0"));
++        assert_eq!(text(s.execute("calc_ev OOP r")), root);
++        assert_eq!(text(s.execute("calc_ev OOP rx")), root);
+         assert_eq!(root.lines().count(), 2);
+         assert_eq!(g9_count(&root, 0), NUM_COMBOS);
+         assert_eq!(g9_count(&root, 1), NUM_COMBOS);
+@@ -13944,6 +13989,10 @@
+             text(s.execute("calc_results")),
+             "EV OOP: 125.000\nEV IP: -25.000\nOOP's MES: 150.000\nIP's MES: 0.000\nExploitable for: 25.000\n"
+         );
++        let bet_root = text(s.execute("calc_ev OOP r:0"));
++        assert_eq!(text(s.execute("calc_ev OOP r")), bet_root);
++        assert_eq!(text(s.execute("calc_ev OOP rx")), bet_root);
++        assert_eq!(g9_at(&bet_root, 1, kk), "3");
+         let bet = text(s.execute("calc_ev OOP r:0:b100"));
+         assert_eq!(g9_at(&bet, 0, kk), "150");
+         assert_eq!(g9_at(&bet, 1, kk), "1.5");
+@@ -14015,6 +14064,8 @@
+         assert!(text(s.execute("calc_ev_pp OOP r:0:nope")).contains("incorrect node"));
+ 
+         let oop = text(s.execute("calc_ev_pp OOP r:0 extra"));
++        assert_eq!(text(s.execute("calc_ev_pp OOP r")), text(s.execute("calc_ev_pp OOP r:0")));
++        assert_eq!(text(s.execute("calc_ev_pp OOP rx")), text(s.execute("calc_ev_pp OOP r:0")));
+         assert!(!s.script_abort);
+         let lines: Vec<&str> = oop.lines().collect();
+         assert_eq!(lines[0], "EV: 100.000000");
+@@ -14109,6 +14160,8 @@
+         assert!(text(s.execute("set_bet_sizes oop,river,bet,100")).starts_with("set_bet_sizes ok!"));
+         assert!(text(s.execute("build_tree")).starts_with("build_tree ok!"));
+         let root = text(s.execute("calc_mes OOP r:0"));
++        assert_eq!(text(s.execute("calc_mes OOP r")), root);
++        assert_eq!(text(s.execute("calc_mes OOP rx")), root);
+         assert_eq!(g9_at(&root, 0, khkd), "150");
+         assert_eq!(g9_at(&root, 1, khkd), "3");
+         assert_eq!(g9_at(&root, 0, kskd), "inf");
+@@ -17608,6 +17661,17 @@
+         assert_eq!(text(s.execute("show_strategy r:0:c")), ip_locked);
+         assert!(text(s.execute("unlock_line r:0:c")).starts_with("unlock_line ok!"));
+ 
++        assert!(text(s.execute("lock_line r")).starts_with("lock_line ok!"));
++        assert!(root_is_locked(&s));
++        let root_line = text(s.execute("show_strategy r:0"));
++        assert_eq!(text(s.execute("show_strategy r")), root_line);
++        assert_eq!(text(s.execute("show_strategy rx")), root_line);
++        assert_eq!(text(s.execute("go 3 steps")), "go ok!\n");
++        assert_eq!(text(s.execute("wait_for_solver")), "wait_for_solver ok!\n");
++        assert_eq!(text(s.execute("show_strategy r")), root_line);
++        assert!(text(s.execute("unlock_line rx")).starts_with("unlock_line ok!"));
++        assert!(!root_is_locked(&s));
++
+         assert!(text(s.execute("lock_up_to preflop")).starts_with("lock_up_to ok!"));
+         assert!(!root_is_locked(&s));
+         assert!(text(s.execute("lock_up_to flop")).starts_with("lock_up_to ok!"));
+@@ -17641,9 +17705,37 @@
+             text(s.execute("show_incentives r:0")),
+             "1.500000 -2.000000 \n"
+         );
++        assert!(text(s.execute("set_incentives_node r 1.5 -2"))
++            .starts_with("set_incentives_node ok!"));
++        assert_eq!(
++            text(s.execute("show_incentives r")),
++            "1.500000 -2.000000 \n"
++        );
++        assert_eq!(
++            text(s.execute("show_incentives rx")),
++            "1.500000 -2.000000 \n"
++        );
+         assert!(text(s.execute("set_incentives_line r:0:c 0.25 3"))
+             .starts_with("set_incentives_line ok!"));
++        assert_eq!(
++            text(s.execute("show_incentives r:0:c")),
++            "0.250000 3.000000 \n"
++        );
++        assert!(text(s.execute("set_incentives_line r 4 -1"))
++            .starts_with("set_incentives_line ok!"));
++        assert_eq!(
++            text(s.execute("show_incentives r")),
++            "4.000000 -1.000000 \n"
++        );
+         assert_eq!(
++            text(s.execute("show_incentives rx")),
++            "4.000000 -1.000000 \n"
++        );
++        assert_eq!(
++            text(s.execute("show_incentives r:0")),
++            "4.000000 -1.000000 \n"
++        );
++        assert_eq!(
+             text(s.execute("show_incentives r:0:c")),
+             "0.250000 3.000000 \n"
+         );
+@@ -19590,7 +19682,9 @@
+         let root_flags = s.street0.as_ref().unwrap().root.flags;
+ 
+         assert!(text(s.execute("lock_line")).contains(BAD_ARG));
+-        assert!(text(s.execute("lock_line r")).contains("incorrect path"));
++        assert!(text(s.execute("lock_line r")).contains("incorrect node"));
++        assert!(text(s.execute("lock_line rx")).contains("incorrect node"));
++        assert!(text(s.execute("unlock_line r")).contains("incorrect node"));
+         assert!(text(s.execute("lock_line r:0:z")).contains("the line doesn't exist on every runout"));
+         s.gate.begin();
+         let running = text(s.execute("lock_line r:0"));

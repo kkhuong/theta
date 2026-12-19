@@ -1,0 +1,270 @@
+//! The walk behind `Game::why` (`solver::why`): the values of every hand of the traverser against
+//! a batch of opponent pieces at once, both players on their average strategy.
+//!
+//! The idea is GTOpen's (github.com/MatthewPDingle/GTOpen, Apache-2.0, PR #229,
+//! `Solver::traverse_reply_against`): instead of one walk of the tree per piece of the other
+//! range, walk it once for many pieces, carrying each piece's few hands and their reach, so the
+//! tree, the strategies and the chance nodes are read once per batch and nothing is spent on the
+//! opponent's hands outside the pieces. Re-implemented on theta's walks (`br_walk` with `avg`),
+//! not copied: theta's split uses the average strategy on both sides, and a column here is a
+//! piece (one combo or a suit orbit), so a column gives exactly the numbers of `br_walk` on that
+//! piece's reach.
+//!
+//! **Same answers.** Per column the arithmetic is `br_walk`'s, in the same order: f32 values,
+//! `o += c * s` at the traverser's decisions, `copy + add` in child order at the opponent's,
+//! `chance_sum`'s f64 sums with the same twins and mirrors, and terminal values
+//! `f32(cw * W + cl * L + cm * matched)` / `f32(u * matched)` from f64 sums of the piece's reach.
+//! For a one-hand piece those sums hold one f32 each, so the result is bit-identical; for an orbit
+//! (2-6 hands) the f64 sums of a few f32 numbers are exact in practice, and the test
+//! `why_walk_matches_the_piece_walks` checks bit equality on isomorphic trees. Without bunching
+//! only (`Game::why` falls back to the piece walks with bunching weights).
+
+use rayon::prelude::*;
+
+use super::{chance_sum_into, iso_reps, Buf, Buf64, Pay};
+use crate::solver::Tables;
+use crate::tree::Node;
+
+/// Most columns a walk takes.
+pub(crate) const MAX_COLS: usize = 64;
+
+/// A batch of opponent pieces: column `c` holds the opponent hands `members[off[c]..off[c + 1]]`.
+pub(crate) struct Cols<'a> {
+    pub members: &'a [u32],
+    pub off: &'a [usize],
+    /// The card masks of the members and of every hand of the traverser (`Cols::masks`).
+    pub mmask: &'a [u64],
+    pub hmask: &'a [u64],
+}
+
+/// The card masks `Cols` needs: of each member (opponent hands), of each traverser hand.
+pub(crate) fn masks(g: &Tables, trav: usize, members: &[u32]) -> (Vec<u64>, Vec<u64>) {
+    let m = |&(a, b): &(u8, u8)| mask(a, b);
+    (members.iter().map(|&j| m(&g.hands[1 - trav][j as usize])).collect(), g.hands[trav].iter().map(m).collect())
+}
+
+impl Cols<'_> {
+    fn len(&self) -> usize {
+        self.off.len() - 1
+    }
+}
+
+fn mask(a: u8, b: u8) -> u64 {
+    1u64 << a | 1u64 << b
+}
+
+/// Values of `trav`'s hands against every column of `cols` at `node` into `out` (column-major:
+/// `out[c * n..(c + 1) * n]`, `n` = `trav`'s hands). `reach` is the opponent's reach of each
+/// member (`cols.members` order).
+pub(crate) fn walk(g: &Tables, node: &Node, trav: usize, cols: &Cols, reach: &[f32], pay: Pay<'_>, out: &mut [f32]) {
+    let k = cols.len();
+    let n = out.len() / k;
+    // `br_walk`'s pruning, per column: anything but our own decision is worth 0 without reach.
+    let ours = matches!(node, Node::Action(a) if a.player == trav);
+    assert!(k <= MAX_COLS);
+    let mut live = [false; MAX_COLS];
+    for (c, l) in live[..k].iter_mut().enumerate() {
+        *l = ours || reach[cols.off[c]..cols.off[c + 1]].iter().fold(0.0f32, |m, &r| m.max(r)) != 0.0;
+    }
+    if !live.iter().any(|&x| x) {
+        out.fill(0.0);
+        return;
+    }
+    match node {
+        Node::Fold { folder, pot, invested, .. } => {
+            let u = pay.fold(trav, *folder, *pot, *invested);
+            let hm = cols.hmask;
+            let mut matched = Buf64::new(n);
+            for (c, col) in out.chunks_exact_mut(n).enumerate() {
+                let (lo, hi) = (cols.off[c], cols.off[c + 1]);
+                let total: f64 = reach[lo..hi].iter().map(|&r| r as f64).sum();
+                if !live[c] || total == 0.0 {
+                    col.fill(0.0);
+                    continue;
+                }
+                if hi - lo == 1 {
+                    // One hand: `u * r` where it is not blocked, `u * 0` where it is (the same
+                    // f64 sums as below, which hold `0 + r` or `0 + 0`).
+                    let (ok, blocked) = ((u * reach[lo] as f64) as f32, (u * 0.0) as f32);
+                    col.fill(ok);
+                    let (x, y) = g.hands[1 - trav][cols.members[lo] as usize];
+                    for card in [x, y] {
+                        for &h in &g.card_hands[trav][card as usize] {
+                            col[h as usize] = blocked;
+                        }
+                    }
+                    continue;
+                }
+                // Per hand, the members it does not block, in member order.
+                matched.fill(0.0);
+                for (&mj, &r) in cols.mmask[lo..hi].iter().zip(&reach[lo..hi]) {
+                    let r = r as f64;
+                    for (m, &x) in matched.iter_mut().zip(hm) {
+                        *m += if x & mj == 0 { r } else { 0.0 };
+                    }
+                }
+                for (o, &m) in col.iter_mut().zip(matched.iter()) {
+                    *o = (u * m) as f32;
+                }
+            }
+        }
+        Node::Showdown { pot, invested, table, .. } => {
+            let (cw, cl, cm) = pay.showdown(trav, *pot, *invested);
+            let hm = cols.hmask;
+            let (mine, theirs) = (&table.strength[trav], &table.strength[1 - trav]);
+            let mut sums = Buf64::new(3 * n);
+            for (c, col) in out.chunks_exact_mut(n).enumerate() {
+                let (lo, hi) = (cols.off[c], cols.off[c + 1]);
+                // The sweep's `cum`: reach of the members off the board.
+                let cum: f64 = cols.mmask[lo..hi]
+                    .iter()
+                    .zip(&reach[lo..hi])
+                    .filter(|(&mj, _)| pay.board & mj == 0)
+                    .map(|(_, &r)| r as f64)
+                    .sum();
+                col.fill(0.0);
+                if !live[c] || cum == 0.0 {
+                    continue;
+                }
+                if hi - lo == 1 {
+                    // One hand (on the board or of zero reach gave `cum == 0`): four values,
+                    // `cw * W + cl * L + cm * matched` with each of W, L, matched `0 + r` or `0 + 0`.
+                    // Our hands off the board, weakest first: below the member's strength they
+                    // lose, equal tie, above win; then the hands sharing a card with it.
+                    let (r, t) = (reach[lo] as f64, theirs[cols.members[lo] as usize]);
+                    let win = (cw * r + cl * 0.0 + cm * r) as f32;
+                    let lose = (cw * 0.0 + cl * r + cm * r) as f32;
+                    let tie = (cw * 0.0 + cl * 0.0 + cm * r) as f32;
+                    let blocked = (cw * 0.0 + cl * 0.0 + cm * 0.0) as f32;
+                    let order = &table.order[trav];
+                    let below = order.partition_point(|&h| mine[h as usize] < t);
+                    let upto = below + order[below..].partition_point(|&h| mine[h as usize] == t);
+                    for (range, v) in [(&order[..below], lose), (&order[below..upto], tie), (&order[upto..], win)] {
+                        for &h in range {
+                            col[h as usize] = v;
+                        }
+                    }
+                    let (x, y) = g.hands[1 - trav][cols.members[lo] as usize];
+                    for card in [x, y] {
+                        for &h in &g.card_hands[trav][card as usize] {
+                            if hm[h as usize] & pay.board == 0 {
+                                col[h as usize] = blocked;
+                            }
+                        }
+                    }
+                    continue;
+                }
+                // W (weaker), L (stronger) and all compatible members of each hand, in member
+                // order; a hand on the board, or a member on it or of zero reach, adds nothing.
+                sums.fill(0.0);
+                let (w, rest) = sums.split_at_mut(n);
+                let (l, matched) = rest.split_at_mut(n);
+                for ((&j, &mj), &r) in cols.members[lo..hi].iter().zip(&cols.mmask[lo..hi]).zip(&reach[lo..hi]) {
+                    if mj & pay.board != 0 || r == 0.0 {
+                        continue;
+                    }
+                    let (r, t) = (r as f64, theirs[j as usize]);
+                    for h in 0..n {
+                        let ok = hm[h] & (mj | pay.board) == 0;
+                        let s = mine[h];
+                        matched[h] += if ok { r } else { 0.0 };
+                        w[h] += if ok && t < s { r } else { 0.0 };
+                        l[h] += if ok && t > s { r } else { 0.0 };
+                    }
+                }
+                for (h, o) in col.iter_mut().enumerate() {
+                    if hm[h] & pay.board == 0 {
+                        *o = (cw * w[h] + cl * l[h] + cm * matched[h]) as f32;
+                    }
+                }
+            }
+        }
+        Node::Chance(ch) => {
+            let nc = ch.cards.len();
+            let mut rows = Buf::new(nc * k * n);
+            let reps = iso_reps(g, &ch.board, &ch.cards);
+            // Shared river subtrees (compact storage) as instances (`crate::rivers`).
+            ch.par_children(rows.chunks_mut(k * n).collect(), |i, card, child, row| {
+                if reps.as_ref().is_some_and(|r| r[i].is_some()) {
+                    return;
+                }
+                let mut ro = Buf::copy_of(reach);
+                for (r, &mj) in ro.iter_mut().zip(cols.mmask) {
+                    if mj & 1u64 << card != 0 {
+                        *r = 0.0;
+                    }
+                }
+                child.with(|child| walk(g, child, trav, cols, &ro, pay.deal(card), row));
+                for col in row.chunks_exact_mut(n) {
+                    for &h in &g.card_hands[trav][card as usize] {
+                        col[h as usize] = 0.0;
+                    }
+                }
+            });
+            let mut sum = vec![0.0f64; n];
+            for (c, col) in out.chunks_exact_mut(n).enumerate() {
+                if !live[c] {
+                    col.fill(0.0);
+                    continue;
+                }
+                chance_sum_into(g, trav, |i| &rows[(i * k + c) * n..(i * k + c + 1) * n], nc, reps.as_deref(), &ch.mirrors, &mut sum);
+                for (o, s) in col.iter_mut().zip(&sum) {
+                    *o = (s * ch.weight) as f32;
+                }
+            }
+        }
+        Node::Action(a) => {
+            let p = a.player;
+            let np = g.hands[p].len();
+            let na = a.children.len();
+            let par = a.board.len() < crate::kernel::split_below() && na > 1;
+            let mut rows = Buf::new(na * k * n);
+            if p == trav {
+                let run = |(row, child): (&mut [f32], &Node)| walk(g, child, trav, cols, reach, pay, row);
+                if par {
+                    rows.par_chunks_mut(k * n).zip(a.children.par_iter()).for_each(run);
+                } else {
+                    rows.chunks_mut(k * n).zip(a.children.iter()).for_each(run);
+                }
+                let mut st = Buf::new(na * np);
+                super::average_of(a, np, &mut st);
+                out.fill(0.0);
+                for (crows, srow) in rows.chunks_exact(k * n).zip(st.chunks_exact(np)) {
+                    for (col, crow) in out.chunks_exact_mut(n).zip(crows.chunks_exact(n)) {
+                        for ((o, &x), &s) in col.iter_mut().zip(crow).zip(srow) {
+                            *o += x * s;
+                        }
+                    }
+                }
+            } else {
+                let mut st = Buf::new(na * np);
+                super::average_of(a, np, &mut st);
+                // Each child's member reach: the strategy times the reach (`br_walk`'s order).
+                let mut rch = Buf::new(na * reach.len());
+                for (rrow, srow) in rch.chunks_exact_mut(reach.len()).zip(st.chunks_exact(np)) {
+                    for ((r, &j), &b) in rrow.iter_mut().zip(cols.members).zip(reach) {
+                        *r = srow[j as usize];
+                        *r *= b;
+                    }
+                }
+                let run = |(row, (child, r)): (&mut [f32], (&Node, &[f32]))| walk(g, child, trav, cols, r, pay, row);
+                if par {
+                    rows.par_chunks_mut(k * n).zip(a.children.par_iter().zip(rch.par_chunks(reach.len()))).for_each(run);
+                } else {
+                    rows.chunks_mut(k * n).zip(a.children.iter().zip(rch.chunks(reach.len()))).for_each(run);
+                }
+                out.copy_from_slice(&rows[..k * n]);
+                for crows in rows[k * n..].chunks_exact(k * n) {
+                    for (o, &x) in out.iter_mut().zip(crows) {
+                        *o += x;
+                    }
+                }
+                for (c, col) in out.chunks_exact_mut(n).enumerate() {
+                    if !live[c] {
+                        col.fill(0.0);
+                    }
+                }
+            }
+        }
+    }
+}

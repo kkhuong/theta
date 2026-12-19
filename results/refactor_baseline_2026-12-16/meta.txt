@@ -1,0 +1,33 @@
+date: 2026-12-15 23:16:09 PST
+host: Apple M3 Pro, 11 cpus, 18 GB
+os: 26.5.1
+git: b09eefc
+bin: /Users/kkhuong/Code/.claude/worktrees/agent-a04855323ba5b6923/theta/target-p0/release
+reps: 3
+cases: k72r turn river river2k report play_turn play_river save conc_turn4 treebuild tables_cold tables_warm fgs_ft6_1 fgs_ft9_1 fgs_ft8nl_1 fgs_ft6ko_1 fgs_ft6_2 fgs_ft9_2 fgs_ft8nl_2 fgs_ft6ko_2 fgs_ft6_3 fgs_ft6ko_3 mtt150 mtt1000 nash6 mc6 play100 conc_fgs4 conc_nash6_4
+env: THETA_CACHE=off THETA_TUNE=off; preflop tables from /Users/kkhuong/Code/.claude/worktrees/agent-a04855323ba5b6923/theta/results/refactor_baseline_2026-12-16/raw/warm (tables_cold: an empty directory)
+load at start: { 1.69 2.24 2.78 }
+load at end: { 9.17 10.00 8.36 }
+(play100's rows of this run were dropped: its fingerprint did not strip Play's ms / created fields; re-run below)
+---
+date: 2026-12-16 00:44:20 PST
+host: Apple M3 Pro, 11 cpus, 18 GB
+os: 26.5.1
+git: f5cb3fd
+bin: /Users/kkhuong/Code/.claude/worktrees/agent-a04855323ba5b6923/theta/target-p0/release
+reps: 3
+cases: fgs_ft9_3 fgs_ft8nl_3 play100
+env: THETA_CACHE=off THETA_TUNE=off; preflop tables from /Users/kkhuong/Code/.claude/worktrees/agent-a04855323ba5b6923/theta/results/refactor_baseline_2026-12-16/raw/warm (tables_cold: an empty directory)
+load at start: { 2.86 5.08 5.63 }
+load at end: { 14.31 16.00 15.48 }
+---
+date: 2026-12-16 01:37:45 PST
+host: Apple M3 Pro, 11 cpus, 18 GB
+os: 26.5.1
+git: 7fbd771
+bin: /Users/kkhuong/Code/.claude/worktrees/agent-a04855323ba5b6923/theta/target-p0/release
+reps: 3
+cases: mc6_det
+env: THETA_CACHE=off THETA_TUNE=off; preflop tables from /Users/kkhuong/Code/.claude/worktrees/agent-a04855323ba5b6923/theta/results/refactor_baseline_2026-12-16/raw/warm (tables_cold: an empty directory)
+load at start: { 2.80 10.36 13.25 }
+load at end: { 2.69 10.09 13.12 }

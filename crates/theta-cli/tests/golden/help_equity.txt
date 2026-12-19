@@ -1,0 +1,18 @@
+$ theta equity --help
+exit: 0
+--- stdout
+Preflop all-in equity of one range against another, or of three ranges
+
+Usage: theta equity [OPTIONS] <HERO> <VILLAIN> [THIRD]
+
+Arguments:
+  <HERO>     
+  <VILLAIN>  
+  [THIRD]    A third range: three-way equity
+
+Options:
+      --by-hand  Also list the equity of every hero hand class
+      --json     Print a JSON object instead of text
+      --no-tune  Do not measure the speed settings before the first solve on this machine (the built-in defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file
+  -h, --help     Print help
+--- stderr

@@ -1,0 +1,10 @@
+start {'Pages free': 31162, 'Pages speculative': 1470, 'Pages inactive': 368409, 'Pages active': 370743, 'Pages purgeable': 557, 'File-backed pages': 143168, 'Anonymous pages': 597454, 'Pages wired down': 231089, 'Pages stored in compressor': 927441, 'Pages occupied by compressor': 136461, 'Swapouts': 160372225, 'swap_used_mb': 5463.62, 'filecache_min': 277364}
+256 MB: free 14029 inactive 372729 file 143169 compressor stored 927291 occupied 136389 swapouts +0 swap +0 MB free+inactive 33 %
+512 MB: free 2123 inactive 326677 file 140977 compressor stored 1032381 occupied 239452 swapouts +0 swap +0 MB free+inactive 28 %
+768 MB: free 3456 inactive 250256 file 141000 compressor stored 1195526 occupied 390517 swapouts +0 swap +0 MB free+inactive 22 %
+1024 MB: free 3553 inactive 212590 file 141072 compressor stored 1271990 occupied 455357 swapouts +0 swap -8 MB free+inactive 19 %
+1280 MB: free 4468 inactive 230326 file 141128 compressor stored 1246414 occupied 413112 swapouts +0 swap -8 MB free+inactive 21 %
+1536 MB: free 4316 inactive 264016 file 141158 compressor stored 1188696 occupied 338492 swapouts +0 swap -8 MB free+inactive 24 %
+1792 MB: free 1542 inactive 220446 file 141158 compressor stored 1290593 occupied 427648 swapouts +0 swap -8 MB free+inactive 20 %
+2048 MB: free 4758 inactive 175273 file 127520 compressor stored 1399217 occupied 533016 swapouts +3968 swap +54 MB free+inactive 16 %
+STOP at 2048 MB (swapouts +3968, swap +54 MB, free+inactive 16 %): obtained before swapping about 1792 MB

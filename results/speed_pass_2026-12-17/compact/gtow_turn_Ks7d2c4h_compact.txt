@@ -1,0 +1,25 @@
+note: the river below each turn line uses the sizes of the saved river (same % of the pot); GTOW's river menus there were not read
+== postflop_lib_8max_40bb_btn_bb_Ks7d2c.json turn root: board Ks7d2c4h, pot 8.5bb, 36.5bb behind (chips: 1bb = 100)
+theta bets: {"oop":{"turn":{"bet":"20,50,a","raise":"33.19,55.04,a | 33.08,55.05,a | a","donk":"20,50,a"},"river":{"bet":"20,a","raise":"32.75,a | 75.08,a | a","donk":"20,a"}},"ip":{"turn":{"bet":"20,32.94,55.29,82.94,124.71,200,a","raise":"33.19,55.04,a | 33,55,a | a"},"river":{"bet":"50.59,a","raise":"74.79,a | 74.91,a | a"}}} cap 4
+theta solved: 333 iterations, exploitability 0.180% of the pot, 19.4 s
+tree: same (59 decisions on GTOW's saved lines: actions and sizes within 0.05bb / 2%)
+turn root (BB to act, pot 8.5bb, 297.1 combos reach it): GTOW vs theta, % of the time
+  X 82.7 vs 74.9   R1.7 17.3 vs 25.1   R4.25 0.0 vs 0.0   RAI 0.0 vs 0.0
+  per class: mean |strategy gap| 9.99 points (actor's range weights)
+  BB  range  EV  3.63 vs  3.58 bb   EQ 51.1 vs 51.1%   EQR 83.5 vs 82.5% (P 8.50)   class gaps: EV 0.051bb EQ 0.00pt EQR 1.2pt   combo gaps: EV 0.051bb EQ 0.00pt EQR 1.2pt
+  BTN range  EV  4.87 vs  4.92 bb   EQ 48.9 vs 48.9%   EQR 117.2 vs 118.3% (P 8.50)   class gaps: EV 0.068bb EQ 0.00pt EQR 1.6pt   combo gaps: EV 0.068bb EQ 0.00pt EQR 1.6pt
+== EQR check: theta's EQR (GTO Wizard's pot P) vs GTOW's, 2 range EQRs at 1 nodes
+  P: theta's eqr_pot vs GTOW's pot rule on every node and player; GTOW's EQR = its EV / (EQ x P) on 1224 range totals and combos; 0 EQ-0 combos: theta null = GTOW 0
+  range EQR gap theta vs GTOW (on-path nodes, 2): median 1.12 pts, max 1.12 pts
+  same range at the node (EQ within 1 pt, 2): median 1.12 pts, max 1.12 pts; of them where P is not the whole pot (a bet outstanding, 0): median - pts, max - pts
+EQR CHECK: pass
+d (node:internal/modules/cjs/loader:1480:12)
+    at wrapModuleLoad (node:internal/modules/cjs/loader:261:19)
+    at Module.executeUserEntryPoint [as runMain] (node:internal/modules/run_main:171:5)
+    at node:internal/main/run_main_module:33:47 {
+  errno: -2,
+  code: 'ENOENT',
+  syscall: 'open',
+  path: 'compact'
+}
+Node.js v26.13.1

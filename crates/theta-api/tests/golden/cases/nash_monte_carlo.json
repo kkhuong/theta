@@ -1,0 +1,27 @@
+{
+ "about": "nash: Monte Carlo heads-up simple tree, fixed seed, 1 thread (no ante)",
+ "steps": [
+  {
+   "op": "nash",
+   "args": {
+    "stacks": [
+     20,
+     20
+    ],
+    "big_blind": 1,
+    "small_blind": 0.5,
+    "engine": "monte_carlo",
+    "iterations": 20000,
+    "seed": 7,
+    "threads": 1,
+    "tree": {
+     "type": "simple",
+     "preflop_sizes": [
+      "2.5bb",
+      "all-in"
+     ]
+    }
+   }
+  }
+ ]
+}

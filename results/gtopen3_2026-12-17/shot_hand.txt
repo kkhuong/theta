@@ -1,0 +1,33 @@
+PokerStars Hand #300000000001: Tournament #4000000001, $10+$1 USD Hold'em No Limit - Level V (100/200) - 2026/12/10 19:05:12 ET
+Table '4000000001 1' 6-max Seat #3 is the button
+Seat 1: alpha (8000 in chips)
+Seat 2: bravo (8000 in chips)
+Seat 3: charlie (8000 in chips)
+Seat 4: delta (8000 in chips)
+Seat 5: Hero (8000 in chips)
+Seat 6: echo (8000 in chips)
+alpha: posts the ante 25
+bravo: posts the ante 25
+charlie: posts the ante 25
+delta: posts the ante 25
+Hero: posts the ante 25
+echo: posts the ante 25
+delta: posts small blind 100
+Hero: posts big blind 200
+*** HOLE CARDS ***
+Dealt to Hero [Kh Qd]
+echo: folds
+alpha: folds
+bravo: folds
+charlie: raises 300 to 500
+delta: folds
+Hero: calls 300
+*** FLOP *** [Ks 7d 2c]
+Hero: checks
+charlie: bets 400
+Hero: folds
+Uncalled bet (400) returned to charlie
+charlie collected 1250 from pot
+*** SUMMARY ***
+Total pot 1250 | Rake 0
+Board [Ks 7d 2c]

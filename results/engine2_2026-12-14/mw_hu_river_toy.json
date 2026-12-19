@@ -1,0 +1,1 @@
+{"board": "Kc Qd 7h 4s 2c", "pot": 100, "players": [{"name": "OOP", "stack": 100, "range": "KK,QQ,AK,AQ,KJs,65s,54s,A5s,QJs"}, {"name": "IP", "stack": 100, "range": "AA,KQ,QJ,JT,T9s,77"}], "bets": {"bet": [50], "raise": [100], "allin": true}, "cap": 3}

@@ -1,0 +1,428 @@
+--- a/theta/crates/theta-study/src/spots.rs
++++ b/theta/crates/theta-study/src/spots.rs
+@@ -306,8 +306,70 @@
+             let _ = std::fs::remove_file(f);
+         }
+     }
++}
++
++/// A solved spot taken out of the open spots ([`take`]), to warm-start the next solve of the same spot with a bet size
++/// changed ([`solve_warm`]; theta-study `best_size`).
++pub(crate) struct Solved(Spot);
++
++thread_local! {
++    /// The warm source of the next `build_and_solve` on this thread ([`solve_warm`]).
++    static WARM_FROM: std::cell::RefCell<Option<Solved>> = const { std::cell::RefCell::new(None) };
+ }
+ 
++/// Takes the open spot `handle` out of the open spots, for [`solve_warm`]: None when it is not open, still in use,
++/// not solved with theta's kernel, or cannot be read back from its spill file.
++pub(crate) fn take(handle: &str) -> Option<Solved> {
++    let arc = spots().remove(handle)?;
++    as_model::forget(handle);
++    let mut spot = Arc::try_unwrap(arc).ok()?.into_inner().ok()?;
++    spot.reload().ok()?;
++    (spot.fast && spot.iterations > 0).then_some(Solved(spot))
++}
++
++/// [`solve`], with the new tree warm-started from `from` (theta-postflop `warm::transfer`, regret transfer with the
++/// warm-start defaults): every action maps to the same action of `from`, a bet or raise to the nearest size, and the
++/// solve goes on from there to its own target, its exploitability measured on its own tree as in any solve. `from` is
++/// freed once its numbers are mapped (or at once when both trees do not fit the memory limit: then the solve is
++/// cold). `run.warm_start` says what happened: `applied`, `reason`, `clock`, `map`, `map_ms`.
++pub(crate) fn solve_warm(args: &Value, from: Option<Solved>) -> Result<Output, String> {
++    WARM_FROM.with(|w| *w.borrow_mut() = from);
++    let out = solve(args);
++    // Not used (an error before the build, a Fast run continued): freed here.
++    WARM_FROM.with(|w| w.borrow_mut().take());
++    out
++}
++
++/// Maps `from`'s numbers onto the built, not yet iterated `spot` and frees `from`: `run.warm_start`.
++fn warm_transfer(spot: &mut Spot, from: Solved) -> Value {
++    let started = Instant::now();
++    let mut opts = theta_postflop::warm::WarmOptions::default();
++    // EXPERIMENT (removed before merging): variants by environment.
++    if let Some(w) = std::env::var("THETA_WARM_WEIGHT").ok().and_then(|v| v.parse().ok()) {
++        opts.weight = w;
++    }
++    if std::env::var("THETA_WARM_SUMS").is_ok_and(|v| v == "1") {
++        opts.sums = true;
++    }
++    let source_iterations = from.0.iterations;
++    let mapped = spot
++        .engine
++        .with_game(|fine| from.0.engine.with_game(|coarse| theta_postflop::warm::transfer(coarse, fine, &opts)))
++        .and_then(|r| r)
++        .and_then(|r| r);
++    drop(from);
++    match mapped {
++        Ok(r) => json!({
++            "applied": true, "method": "regrets", "weight": opts.weight, "sums": opts.sums,
++            "source_iterations": source_iterations, "clock": r.iteration,
++            "map_ms": started.elapsed().as_millis() as u64,
++            "map": {"decisions": r.decisions, "mapped": r.mapped, "actions_same": r.actions_same,
++                    "actions_near": r.actions_near, "actions_cold": r.actions_cold, "entries": r.entries},
++        }),
++        Err(e) => json!({"applied": false, "reason": e}),
++    }
++}
++
+ /// Spills the spots over the budget (not `keep`, none in use).
+ fn make_room(keep: Option<&str>) {
+     for (handle, spot) in spots().over_budget(keep) {
+@@ -940,9 +1002,13 @@
+     // Estimate first, from the settings alone: nothing is allocated yet.
+     let est = e.estimate(threads, accuracy.max(0.01))?;
+     let available_mb = available_memory_mb(&mut e);
++    // A solved spot to warm-start from (`solve_warm`; theta-study best_size): only theta's own kernel, never the
++    // estimate. Its tree counts as available here, so the storage chosen is the one a cold solve would choose.
++    let warm_from = if fast && !a.estimate_only && !a.build_only { WARM_FROM.with(|w| w.borrow_mut().take()) } else { None };
++    let warm_mb = warm_from.as_ref().map_or(0.0, |w| w.0.resident_bytes() as f64 / 1e6);
+     // memory_mb, else theta's memory setting (THETA_MEMORY_MB, else the memory available).
+     let limit_mb = a.memory_mb.unwrap_or_else(|| {
+-        theta_preflop::resources::default_memory_limit().map_or(available_mb.unwrap_or(f64::INFINITY), |b| b as f64 / 1e6)
++        theta_preflop::resources::default_memory_limit().map_or(available_mb.map_or(f64::INFINITY, |m| m + warm_mb), |b| b as f64 / 1e6)
+     });
+     let (mut need_bytes, nodes, seconds_per_iteration) = if isomorphic {
+         (est.bytes_isomorphic, est.count_isomorphic.nodes(), est.seconds_per_iteration_isomorphic)
+@@ -1044,6 +1110,15 @@
+             }
+         ));
+     }
++    // The warm source and the new tree side by side while the numbers are mapped: else the source goes first (cold).
++    let warm_from = match warm_from {
++        Some(w) if need_mb + warm_mb <= limit_mb => Ok(w),
++        Some(w) => {
++            drop(w);
++            Err(format!("no room for both trees ({need_mb:.0} + {warm_mb:.0} MB over the limit {limit_mb:.0} MB)"))
++        }
++        None => Err(String::new()),
++    };
+     let kernel = kernel_options(a, compact)?;
+     if !fast && kernel != Default::default() {
+         return Err("cfr_variant and prune need algorithm \"theta\" (theta's kernel)".into());
+@@ -1157,8 +1232,16 @@
+     if a.build_only {
+         return Ok((spot, json!({"estimate": estimate})));
+     }
++    let warm_report = match warm_from {
++        Ok(w) => Some(warm_transfer(&mut spot, w)),
++        Err(reason) if !reason.is_empty() => Some(json!({"applied": false, "reason": reason})),
++        Err(_) => None,
++    };
+     let limits = RunLimits { accuracy, max: max_iterations, check_every: a.check_every, time_limit, start_at: 0, spike_guard: a.spike_guard, spike_grace: a.spike_grace, settle: a.settle.clone() };
+-    let run = run_solver_with(&mut spot, &limits, handle_hint, Some(estimate))?;
++    let mut run = run_solver_with(&mut spot, &limits, handle_hint, Some(estimate))?;
++    if let Some(w) = warm_report {
++        run["warm_start"] = w;
++    }
+     let tree = json!({"nodes": nodes, "memory_mb": memory_mb, "isomorphic": spot.engine.is_isomorphic().unwrap_or(false)});
+     // A Fast run the spike guard extended checked more often than a Default run would: Default solves anew.
+     if quick && run.get("spike_guard").is_none() {
+--- a/theta/crates/theta-study/src/postflop.rs
++++ b/theta/crates/theta-study/src/postflop.rs
+@@ -901,6 +901,12 @@
+         let mb = registry::setting("REPORT_CACHE_MB", 256);
+         Registry::new("study.reports", Limits { max_entries: entries, max_bytes: mb << 20, idle: None }).global()
+     })
++}
++
++/// The flops (and weights) a report's `flops` and `limit` stand for.
++pub(crate) fn report_flop_list(flops: &Value, limit: Option<usize>) -> Result<Vec<(String, f64)>, String> {
++    let a: ReportArgs = crate::parse(&json!({"spot": {}, "flops": flops, "limit": limit}))?;
++    flop_list(&a)
+ }
+ 
+ fn flop_list(a: &ReportArgs) -> Result<Vec<(String, f64)>, String> {
+@@ -1091,7 +1097,21 @@
+     bets["ip"]["flop"]["raise"] = json!(raise);
+ }
+ 
++/// A best-size sweep's warm chain (crate::best_size): the solved spot the next solve of a one-flop report starts from
++/// (`from`, taken), and the spot this report solved (`kept`, instead of closing it).
++#[derive(Default)]
++pub(crate) struct WarmChain {
++    pub from: Option<crate::spots::Solved>,
++    pub kept: Option<crate::spots::Solved>,
++}
++
+ pub fn report(args: &Value) -> Result<Output, String> {
++    report_with(args, None)
++}
++
++/// [`report`]; with `warm`, each flop's solve starts from `warm.from` and its solved spot is kept in `warm.kept`
++/// (for one flop: crate::best_size).
++pub(crate) fn report_with(args: &Value, mut warm: Option<&mut WarmChain>) -> Result<Output, String> {
+     let a: ReportArgs = crate::parse(args)?;
+     let spot = report_spot(&a)?;
+     let flops = flop_list(&a)?;
+@@ -1170,7 +1190,10 @@
+         static REPORT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+         let handle = format!("study-report-{}-{k}", REPORT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+         let flop_started = std::time::Instant::now();
+-        let r = control::under(inner, || crate::spots::solve(&solve_args(flop, &handle)));
++        let r = control::under(inner, || match warm.as_deref_mut() {
++            Some(w) => crate::spots::solve_warm(&solve_args(flop, &handle), w.from.take()),
++            None => crate::spots::solve(&solve_args(flop, &handle)),
++        });
+         let r = match r {
+             Ok(o) => o.json,
+             Err(e) => {
+@@ -1258,7 +1281,12 @@
+         };
+         let oop_why = why_at("");
+         let ip_why = why_at("c");
+-        let _ = crate::spots::close(&json!({"handle": handle}));
++        match warm.as_deref_mut() {
++            Some(w) => w.kept = crate::spots::take(&handle),
++            None => {
++                let _ = crate::spots::close(&json!({"handle": handle}));
++            }
++        }
+         let board = board_arg(flop)?;
+         let freqs = |node: &Value| -> Value {
+             json!(action_freqs(node).into_iter().map(|(key, label, f, ev)| json!({"key": key, "label": label, "frequency": round(f, 4), "ev": round(ev, 3)})).collect::<Vec<_>>())
+@@ -1275,6 +1303,9 @@
+             "villain_model": r.get("villain_model").cloned().unwrap_or(Value::Null),
+         });
+         let mut row = row;
++        if let Some(w) = r["run"].get("warm_start") {
++            row["warm_start"] = w.clone();
++        }
+         // The settled-root check (crate::settle): settled, how much the first decisions still moved, and the flag of
+         // a flop the cap stopped unsettled (with a villain model, its solve again must have settled too).
+         if let Some(st) = r["run"].get("settle").filter(|x| x.is_object()) {
+--- a/theta/crates/theta-study/src/best_size.rs
++++ b/theta/crates/theta-study/src/best_size.rs
+@@ -8,11 +8,15 @@
+ //! solves cannot tell them apart. With `refine`, each flop is solved again at the sizes halfway to
+ //! the best size's neighbours.
+ //!
+-//! Warm starts between sizes (each size's solve starting from the nearer solved size, GTOpen 1.51's idea) were
+-//! measured and not kept: more iterations and time than cold solves (results/report_sizes_2026-12-19,
+-//! `best_size_warm_start.patch` restores them).
++//! Warm starts (`warm_start`, after GTOpen 1.51's measurement of the same idea; theta's own code on
++//! theta-postflop `warm`): flop by flop, the sizes in increasing order, each size's solve starts from
++//! the solved tree of the size before it when that is at most twice as small (the trees differ only
++//! in that one bet), its regrets mapped by theta-postflop's `warm::transfer`; each solve still stops
++//! at its own target, measured on its own tree. Off, every size of every flop is solved cold, size
++//! by size over all flops. Refined sizes are solved cold. results/report_sizes_2026-12-19.
+ 
+ use theta_runtime::control::{self, Control};
++use crate::postflop::WarmChain;
+ use crate::Output;
+ use serde::Deserialize;
+ use serde_json::{json, Value};
+@@ -37,8 +41,15 @@
+     /// The report's bet menu under the candidate size (postflop_report's `sizes`).
+     #[serde(default)]
+     size_menu: Option<String>,
++    #[serde(default)]
++    warm_start: Option<bool>,
+ }
+ 
++/// Whether a sweep warm-starts by default (results/report_sizes_2026-12-19).
++pub const WARM_START_DEFAULT: bool = false;
++/// A size warm-starts from the size before it only when that is at least this share of it (GTOpen: twice).
++const WARM_RANGE: f64 = 2.0;
++
+ pub fn schema() -> Value {
+     json!({
+         "type": "object", "additionalProperties": false, "required": ["spot"],
+@@ -51,6 +62,7 @@
+             "refine": {"type": "boolean", "default": false, "description": "Per flop, also solve halfway between the best size and each neighbour."},
+             "threads": {"type": "integer"},
+             "size_menu": {"type": "string", "enum": ["spot", "standard", "gtow"], "default": "spot", "description": "The tree around the candidate size, as postflop_report's sizes: spot (the spot's bets), standard or gtow (GTO Wizard's library flop menu); the player's flop bet is then the candidate size alone."},
++            "warm_start": {"type": "boolean", "default": WARM_START_DEFAULT, "description": "Flop by flop, start each size's solve from the solved tree of the next smaller size (when at most twice as small), its regrets mapped onto the new tree; each solve still stops at its own target on its own tree false: every solve cold, size by size over all flops. Refined sizes are solved cold. Given (true or false), each size's row adds iterations, seconds and warm (whether it started warm), and the result warm_start: solves, warm, iterations, seconds."},
+         }
+     })
+ }
+@@ -63,15 +75,19 @@
+     }
+ }
+ 
+-/// One report with the player's flop bet set to `size`: per flop (EV of the player, exploitability in chips).
+-fn run_size(a: &Args, flops: &Value, size: f64, label: &str) -> Result<Vec<(String, f64, f64, f64)>, String> {
++/// One solve of a size on a flop: (flop, weight, EV of the player, exploitability in chips, iterations, seconds, the
++/// warm start's `run.warm_start` or null).
++type Solved = (String, f64, f64, f64, Value, Value, Value);
++
++/// One report with the player's flop bet set to `size`: per flop.
++fn run_size(a: &Args, flops: &Value, size: f64, label: &str, warm: Option<&mut WarmChain>) -> Result<Vec<Solved>, String> {
+     let player = a.player.as_deref().unwrap_or("oop");
+     let mut spot = a.spot.clone();
+     let pot = spot["pot"].as_f64().ok_or("spot: pot")?;
+     crate::postflop::apply_size_menu(&mut spot, a.size_menu.as_deref().unwrap_or("spot"))?;
+     let bets = spot.as_object_mut().ok_or("spot: an object")?.entry("bets").or_insert(json!({}));
+-    // The player's flop bet is the candidate alone; its flop raises, turn and river stay as the tree has them (no flop
+-    // raise given anywhere: none, rather than the engine's default).
++    // The player's flop bet is the candidate alone; its raises, and its turn and river, stay as the tree has them
++    // (no flop raise given anywhere: none, rather than the engine's default).
+     let flop_raise = bets[player]["flop"].get("raise").or_else(|| bets["flop"].get("raise")).cloned().unwrap_or(json!(""));
+     if !bets[player].is_object() {
+         bets[player] = json!({});
+@@ -103,8 +119,8 @@
+         }),
+     });
+     let r = match inner {
+-        Some(c) => control::under(c, || crate::postflop::report(&args))?,
+-        None => crate::postflop::report(&args)?,
++        Some(c) => control::under(c, || crate::postflop::report_with(&args, warm))?,
++        None => crate::postflop::report_with(&args, warm)?,
+     };
+     let side = if player == "oop" { "oop" } else { "ip" };
+     Ok(r.json["flops"]
+@@ -117,6 +133,9 @@
+                 row["weight"].as_f64().unwrap_or(1.0),
+                 row[side]["ev"].as_f64().unwrap_or(f64::NAN),
+                 row["exploitability_pct"].as_f64().unwrap_or(0.0) / 100.0 * pot,
++                row["iterations"].clone(),
++                row["seconds"].clone(),
++                row.get("warm_start").cloned().unwrap_or(Value::Null),
+             )
+         })
+         .collect())
+@@ -135,17 +154,46 @@
+         return Err("player: oop or ip".into());
+     }
+     let flops = a.flops.clone().unwrap_or(json!("quick"));
+-    // flop -> (weight, [(size, ev, exploitability)])
+-    let mut table: Vec<(String, f64, Vec<(f64, f64, f64)>)> = Vec::new();
+-    for (i, &s) in sizes.iter().enumerate() {
+-        for (flop, w, ev, ex) in run_size(&a, &flops, s, &format!("size {s}% ({} of {})", i + 1, sizes.len()))? {
+-            match table.iter_mut().find(|r| r.0 == flop) {
+-                Some(r) => r.2.push((s, ev, ex)),
+-                None => table.push((flop, w, vec![(s, ev, ex)])),
++    let warm = a.warm_start.unwrap_or(WARM_START_DEFAULT);
++    // Each solve's iterations, seconds and warm start, and the sweep's totals: when warm_start is given.
++    let facts = a.warm_start.is_some();
++    let cancelled = || control::current().is_some_and(|c| c.cancel.load(std::sync::atomic::Ordering::Relaxed));
++    let started = std::time::Instant::now();
++    // flop -> (weight, [(size, ev, exploitability, solve facts)])
++    let mut table: Vec<(String, f64, Vec<Size>)> = Vec::new();
++    let add = |table: &mut Vec<(String, f64, Vec<Size>)>, s: f64, (flop, w, ev, ex, it, secs, warmed): Solved| {
++        let facts = json!({"iterations": it, "seconds": secs, "warm": warmed.get("applied").cloned().unwrap_or(json!(false))});
++        match table.iter_mut().find(|r| r.0 == flop) {
++            Some(r) => r.2.push((s, ev, ex, facts)),
++            None => table.push((flop, w, vec![(s, ev, ex, facts)])),
++        }
++    };
++    if warm {
++        // Flop by flop, each size from the solved tree of the one before it.
++        let list = crate::postflop::report_flop_list(&flops, a.limit)?;
++        'flops: for (k, (flop, w)) in list.iter().enumerate() {
++            let mut chain = WarmChain::default();
++            let mut before: Option<f64> = None;
++            for (i, &s) in sizes.iter().enumerate() {
++                chain.from = chain.kept.take().filter(|_| before.is_some_and(|b| s <= WARM_RANGE * b));
++                let label = format!("flop {}/{} {flop}, size {s}% ({} of {})", k + 1, list.len(), i + 1, sizes.len());
++                for row in run_size(&a, &json!([[flop, w]]), s, &label, Some(&mut chain))? {
++                    add(&mut table, s, row);
++                }
++                before = Some(s);
++                if cancelled() {
++                    break 'flops;
++                }
+             }
+         }
+-        if control::current().is_some_and(|c| c.cancel.load(std::sync::atomic::Ordering::Relaxed)) {
+-            break;
++    } else {
++        for (i, &s) in sizes.iter().enumerate() {
++            for row in run_size(&a, &flops, s, &format!("size {s}% ({} of {})", i + 1, sizes.len()), None)? {
++                add(&mut table, s, row);
++            }
++            if cancelled() {
++                break;
++            }
+         }
+     }
+     if a.refine {
+@@ -166,8 +214,8 @@
+                 if table[k].2.iter().any(|x| x.0 == s) {
+                     continue;
+                 }
+-                if let Some((_, _, ev, ex)) = run_size(&a, &json!([[flop.clone(), table[k].1]]), s, &format!("{flop} at {s}%"))?.into_iter().next() {
+-                    table[k].2.push((s, ev, ex));
++                if let Some(row) = run_size(&a, &json!([[flop.clone(), table[k].1]]), s, &format!("{flop} at {s}%"), None)?.into_iter().next() {
++                    add(&mut table, s, row);
+                 }
+             }
+             table[k].2.sort_by(|x, y| x.0.total_cmp(&y.0));
+@@ -179,7 +227,8 @@
+     let mut rows = Vec::new();
+     for (flop, w, evs) in &table {
+         let Some(bi) = (0..evs.len()).filter(|&i| evs[i].1.is_finite()).max_by(|&x, &y| evs[x].1.total_cmp(&evs[y].1)) else { continue };
+-        let (bs, bev, bex) = evs[bi];
++        let (bs, bev, bex, _) = &evs[bi];
++        let (bs, bev, bex) = (*bs, *bev, *bex);
+         let tie: Vec<f64> = evs.iter().filter(|e| e.1.is_finite() && bev - e.1 <= bex + e.2).map(|e| e.0).collect();
+         match best_share.iter_mut().find(|x| x.0 == bs) {
+             Some(x) => x.1 += w,
+@@ -191,7 +240,15 @@
+             }
+         }
+         rows.push(json!({"flop": flop, "weight": w, "best": bs, "best_ev": r3(bev), "tie": tie, "separable": tie.len() == 1,
+-                         "sizes": evs.iter().map(|e| json!({"size": e.0, "ev": r3(e.1), "exploitability": r3(e.2)})).collect::<Vec<_>>()}));
++                         "sizes": evs.iter().map(|e| {
++                             let mut x = json!({"size": e.0, "ev": r3(e.1), "exploitability": r3(e.2)});
++                             if facts {
++                                 for k in ["iterations", "seconds", "warm"] {
++                                     x[k] = e.3[k].clone();
++                                 }
++                             }
++                             x
++                         }).collect::<Vec<_>>()}));
+     }
+     best_share.sort_by(|x, y| x.0.total_cmp(&y.0));
+     let one: Vec<Value> = loss.iter().map(|(s, l)| json!({"size": s, "ev_loss": r3(l / total_w)})).collect();
+@@ -204,10 +261,19 @@
+     }
+     let unsep = rows.iter().filter(|r| r["separable"] == false).count();
+     text.push_str(&format!("  {unsep} of {} flops: two or more sizes within the solves' accuracy (the tie band)\n", rows.len()));
+-    Ok(Output {
+-        json: json!({"player": a.player.as_deref().unwrap_or("oop"), "sizes": sizes, "flops": rows,
+-                     "best_mix": best_share.iter().map(|(s, w)| json!({"size": s, "share": r3(w / total_w)})).collect::<Vec<_>>(),
+-                     "one_size": one, "unseparable": unsep}),
+-        text,
+-    })
++    let mut json = json!({"player": a.player.as_deref().unwrap_or("oop"), "sizes": sizes, "flops": rows,
++                          "best_mix": best_share.iter().map(|(s, w)| json!({"size": s, "share": r3(w / total_w)})).collect::<Vec<_>>(),
++                          "one_size": one, "unseparable": unsep});
++    if facts {
++        // The sweep's own clock and the solves' iterations (the warm start's cost and gain).
++        let solves: Vec<&Value> = rows.iter().flat_map(|r| r["sizes"].as_array().into_iter().flatten()).collect();
++        let iterations: f64 = solves.iter().filter_map(|x| x["iterations"].as_f64()).sum();
++        let warmed = solves.iter().filter(|x| x["warm"] == true).count();
++        json["warm_start"] = json!({"on": warm, "solves": solves.len(), "warm": warmed, "iterations": iterations, "seconds": r3(started.elapsed().as_secs_f64())});
++        text.push_str(&format!("  warm start: {warmed} of {} solves started warm; {iterations:.0} iterations in all\n", solves.len()));
++    }
++    Ok(Output { json, text })
+ }
++
++/// One candidate size of a flop: (size, EV, exploitability in chips, {iterations, seconds, warm}).
++type Size = (f64, f64, f64, Value);
+--- a/theta/crates/theta-api/tests/exploit.rs
++++ b/theta/crates/theta-api/tests/exploit.rs
+@@ -146,6 +146,20 @@
+     }
+     let mix: f64 = b["best_mix"].as_array().unwrap().iter().map(|m| f(&m["share"])).sum();
+     assert!((mix - 1.0).abs() < 1e-3);
++    // Warm starts: each size after the first starts from the smaller size's solved tree (100 from 50: twice; 33 none
++    // below it); every EV agrees with the cold sweep's within the two solves' exploitability, and so does the best size.
++    let sweep = |warm: bool| call("postflop_best_size", json!({"spot": spot, "flops": ["Kh7d2c", "As8s3d"], "sizes": [33, 50, 100], "warm_start": warm}));
++    let (cold, warm) = (sweep(false), sweep(true));
++    assert_eq!((warm["warm_start"]["on"].clone(), warm["warm_start"]["solves"].clone(), warm["warm_start"]["warm"].clone()), (json!(true), json!(6), json!(4)));
++    assert_eq!(cold["warm_start"]["warm"], 0);
++    for (c, w) in cold["flops"].as_array().unwrap().iter().zip(warm["flops"].as_array().unwrap()) {
++        assert_eq!(c["flop"], w["flop"]);
++        for (x, y) in c["sizes"].as_array().unwrap().iter().zip(w["sizes"].as_array().unwrap()) {
++            assert_eq!(y["warm"], json!(f(&y["size"]) != 33.0), "{y}");
++            assert!((f(&x["ev"]) - f(&y["ev"])).abs() <= f(&x["exploitability"]) + f(&y["exploitability"]) + 1e-3, "{x} {y}");
++        }
++        assert!(w["tie"].as_array().unwrap().contains(&c["best"]), "{c} {w}");
++    }
+     // Subsets of the 1755 flops are accepted (estimate only here).
+     let e = call("postflop_report", json!({"spot": spot, "flops": "subset47", "estimate_only": true}));
+     assert_eq!(e["flops"], 47);

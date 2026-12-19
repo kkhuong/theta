@@ -1,0 +1,6 @@
+$ theta call icm {not json
+exit: 1
+--- stdout
+
+--- stderr
+error: arguments are not JSON: key must be a string at line 1 column 2

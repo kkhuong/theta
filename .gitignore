@@ -1,0 +1,22 @@
+vendor/
+target/
+target-*/
+results/**/target/
+results/perf_2026-12-14/logs/
+results/perf_2026-12-14/*_instr/
+results/octopi20_2026-12-14/*.hrcz
+results/octopi20_2026-12-14/octopi20_theta.json
+results/octopi20_2026-12-14/compare_gtow.*
+results/realize_2026-12-14/*20.json
+results/realize_2026-12-14/*.hrcz
+results/realize_2026-12-14/*20b.json
+results/realize2_2026-12-14/run*.json
+!results/realize2_2026-12-14/run*.args.json
+results/realize2_2026-12-14/*.hrcz
+crates/theta-preflop/data/3wh.dat
+results/format_2026-12-14/*.hrcz
+results/format_2026-12-14/*.theta
+
+# Stray output of a UPI stdoutredi test run from theta/ (Windows cannot check out a name with a colon).
+/r:0
+/r:0:*
