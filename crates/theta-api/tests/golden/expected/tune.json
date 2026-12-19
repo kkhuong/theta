@@ -102,8 +102,15 @@
             "value": "the GPU only with exact bunching",
             "source": "default",
             "default": "the GPU only with exact bunching",
-            "what": "postflop_solve device auto: CPU or GPU per tree class (street x size x chip EV / payoffs / exact bunching)",
+            "what": "postflop_solve device auto: CPU, GPU or both (the CPU and the GPU on one solve, with the GPU's share) per tree class (street x size x chip EV / payoffs / exact bunching)",
             "neutral": "the GPU runs the same DCFR in f32; agreement tests vs the CPU kernel (exploitability, values, per-hand EVs)"
+          },
+          "batch.device": {
+            "value": "CPU workers only",
+            "source": "default",
+            "default": "CPU workers only",
+            "what": "postflop_report device auto: the flops on the CPU only, or a GPU worker taking whole flops beside the CPU worker (both)",
+            "neutral": "each flop is one solve on one device, as postflop_solve on that device; the rows are put back in flop order"
           }
         },
         "limits": "<masked>",
@@ -179,6 +186,7 @@
         "deicm.lanes        4 (default)",
         "<masked line>",
         "postflop.device    the GPU only with exact bunching (default)",
+        "batch.device       CPU workers only (default)",
         "<masked line>",
         "not tuned (they change answers): cfr_variant; prune; runouts; iterations / accuracy / seed; bunching method; 16-bit storage, save precision; abstraction (buckets); THETA_COMPAT; isomorphic; memory_mb; solve cache; THETA_FGS / THETA_ICM / THETA_ENDS = classic; allocator"
       ]

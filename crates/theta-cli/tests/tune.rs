@@ -49,7 +49,7 @@ fn estimate_threads(file: &Path, args: &str, env: &[(&str, &str)]) -> u64 {
 /// A valid file for this machine with threads.mc = 3, from the fingerprint `--show` reports.
 fn write_valid(file: &Path) -> Value {
     let shown = json_of(&theta(file, &["tune", "--show", "--json"], &[]));
-    let doc = json!({"format": 1, "fingerprint": shown["fingerprint"], "tuned_at": 0, "profile": "test", "seconds": 0,
+    let doc = json!({"format": theta_runtime::tuning::FORMAT, "fingerprint": shown["fingerprint"], "tuned_at": 0, "profile": "test", "seconds": 0,
                      "knobs": {"threads.mc": {"value": 3}}, "speeds": {}});
     std::fs::write(file, serde_json::to_string_pretty(&doc).unwrap()).unwrap();
     doc

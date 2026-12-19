@@ -826,6 +826,9 @@ struct ReportArgs {
     refresh: bool,
     #[serde(default)]
     threads: Option<u64>,
+    /// Where the flops are solved: cpu, gpu, both (a GPU worker beside the CPU worker) or auto ([`batch_plan`]).
+    #[serde(default)]
+    device: Option<String>,
     /// Also explain the bets on every flop (`postflop_why` at OOP's first decision and IP's
     /// after a check), added up by kind of hand over the flops.
     #[serde(default)]
@@ -876,6 +879,8 @@ pub fn report_schema() -> Value {
             "refresh": {"type": "boolean", "default": false, "description": "Solve again even if this report is in the cache (the server keeps reports in memory)."},
             "why": {"type": "boolean", "default": false, "description": "Also explain the bets (postflop_why) at OOP's first decision and IP's after a check on every flop, and add them up by kind of hand (made hand or draw) over the flops (why.oop, why.ip_after_check): each kind's share, how often it bets and what the bet gains per betting combo (value, bluff, denial, draw and the costs). A flop where the player checks or bets under 5 % is left out (its split would be guesses). Adds a split per flop (seconds on a small tree)."},
             "threads": {"type": "integer", "description": "Threads for each solve (0 = all)."},
+            "device": {"type": "string", "enum": ["auto", "cpu", "gpu", "both"], "default": "auto",
+                       "description": "Where the flops are solved. cpu: every flop on the CPU. gpu: every flop on the GPU (postflop_solve's device gpu, one at a time). both: a GPU worker takes whole flops beside the CPU worker (the CPU worker gets the other cores; each worker's memory limit leaves room for the other's tree); where it cannot run (no GPU, a villain_model, one flop, trees that do not fit twice, storage other than f32), the CPU worker alone, with the reason. auto (or THETA_BATCH_DEVICE): both where theta tune measured it faster for flop reports, else the CPU worker alone (each flop's own device auto as postflop_solve's). run_device says what ran and why; each row's device which device solved that flop."},
             "villain_model": {"type": "object", "additionalProperties": false, "required": ["model"],
                               "description": "Against a player model: on every flop the model's postflop tendencies are locked onto one player (postflop_play_as_model) and the spot is solved again, so the report shows how to play against that player (the other player adapts). trust below 1: the other player trusts the read that much (postflop_trust); each flop's villain_model holds the readout.",
                               "properties": {"model": {"type": ["string", "object"], "description": "A model name or profile."},
@@ -1133,16 +1138,25 @@ pub fn report(args: &Value) -> Result<Output, String> {
     let outer = control::current();
     let cancel = outer.as_ref().map(|c| c.cancel.clone()).unwrap_or_default();
     let started = std::time::Instant::now();
-    let rows: Arc<Mutex<Vec<Value>>> = Arc::default();
+    let rows: Arc<Mutex<Vec<(usize, Value)>>> = Arc::default();
     let n = flops.len();
-    let mut cancelled = false;
-    for (k, (flop, weight)) in flops.iter().enumerate() {
-        if cancel.load(Ordering::Relaxed) {
-            cancelled = true;
-            break;
+    let plan = batch_plan(&a, &flops, threads, &solve_args)?;
+    // Each worker's own settings on top of the flop's arguments: device, threads, memory limit.
+    let worker_args = |mut s: Value, on_gpu: bool| -> Value {
+        let w = if on_gpu { &plan.gpu } else { &plan.cpu };
+        for (k, v) in w.as_object().into_iter().flatten() {
+            s[k] = v.clone();
         }
+        s
+    };
+    let done = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    // One flop: Ok(Some(row)), Ok(None) when cancelled.
+    let solve_flop = |k: usize, on_gpu: bool| -> Result<Option<Value>, String> {
+        let (flop, weight) = &flops[k];
         let progress = outer.as_ref().and_then(|c| c.progress.clone());
-        let (flop_s, rows_p) = (flop.clone(), rows.clone());
+        let flop_s = flop.clone();
+        let rows_p = rows.clone();
+        let done_p = done.clone();
         let max_it = spot["max_iterations"].as_f64().unwrap_or(300.0).max(1.0);
         let acc = spot["accuracy"].as_f64().unwrap_or(1.5);
         let elapsed0 = started.elapsed().as_secs_f64();
@@ -1156,12 +1170,12 @@ pub fn report(args: &Value) -> Result<Output, String> {
                     if ex.is_finite() && ex > 0.0 && acc > 0.0 {
                         frac = frac.max((1.0 - (ex / acc).log10().max(0.0) / 2.0).clamp(0.0, 1.0) * 0.9);
                     }
-                    let done = k as f64 + frac;
+                    let done = done_p.load(Ordering::Relaxed) as f64 + frac;
                     let el = elapsed0.max(started.elapsed().as_secs_f64());
                     let left = if done > 0.05 { el / done * (n as f64 - done) } else { f64::NAN };
-                    p(&json!({"status": format!("flop {}/{} {}", k + 1, n, flop_s), "fraction": done / n as f64,
-                              "done_flops": k, "flops": n, "elapsed_s": round(el, 1), "remaining_s": round(left, 0),
-                              "exploitability_pct": v["exploitability_pct"], "partial": rows_p.lock().unwrap().clone()}));
+                    p(&json!({"status": format!("flop {}/{} {}{}", k + 1, n, flop_s, if on_gpu { " (GPU)" } else { "" }), "fraction": done / n as f64,
+                              "done_flops": done_p.load(Ordering::Relaxed), "flops": n, "elapsed_s": round(el, 1), "remaining_s": round(left, 0),
+                              "exploitability_pct": v["exploitability_pct"], "partial": in_order(&rows_p.lock().unwrap())}));
                 });
                 f
             }),
@@ -1170,7 +1184,8 @@ pub fn report(args: &Value) -> Result<Output, String> {
         static REPORT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let handle = format!("study-report-{}-{k}", REPORT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
         let flop_started = std::time::Instant::now();
-        let r = control::under(inner, || crate::spots::solve(&solve_args(flop, &handle)));
+        let args = worker_args(solve_args(flop, &handle), on_gpu);
+        let r = control::under(inner, || if on_gpu { crate::spots::with_required_device(|| crate::spots::solve(&args)) } else { crate::spots::solve(&args) });
         let r = match r {
             Ok(o) => o.json,
             Err(e) => {
@@ -1180,8 +1195,7 @@ pub fn report(args: &Value) -> Result<Output, String> {
         };
         if r["run"]["cancelled"] == true || cancel.load(Ordering::Relaxed) {
             let _ = crate::spots::close(&json!({"handle": handle}));
-            cancelled = true;
-            break;
+            return Ok(None);
         }
         // Against a player model: lock it on, solve again, read the new root.
         let r = match a.villain_model.as_ref().filter(|v| !v.is_null()) {
@@ -1273,6 +1287,7 @@ pub fn report(args: &Value) -> Result<Output, String> {
             "exploitability_pct": r["exploitability_pct"], "iterations": r["iterations"],
             "seconds": round(flop_started.elapsed().as_secs_f64(), 1),
             "villain_model": r.get("villain_model").cloned().unwrap_or(Value::Null),
+            "device": r["run"]["device"],
         });
         let mut row = row;
         // The settled-root check (crate::settle): settled, how much the first decisions still moved, and the flag of
@@ -1286,16 +1301,95 @@ pub fn report(args: &Value) -> Result<Output, String> {
                 row["settle_warning"] = w.clone();
             }
         }
-        rows.lock().unwrap().push(row);
-        if let Some(p) = &progress {
-            let done = k + 1;
-            let el = started.elapsed().as_secs_f64();
-            p(&json!({"status": format!("{done}/{n} flops"), "fraction": done as f64 / n as f64, "done_flops": done, "flops": n,
-                      "elapsed_s": round(el, 1), "remaining_s": round(el / done as f64 * (n - done) as f64, 0),
-                      "partial": rows.lock().unwrap().clone()}));
+        Ok(Some(row))
+    };
+    // The workers: the CPU worker takes flops from the front, the GPU worker from the back. The GPU worker takes
+    // one only while the CPU worker would not finish the rest before it (by the times so far), so the last flops do
+    // not wait on the slower device. A flop the GPU refuses (DEVICE_REFUSED) goes back to the CPU worker and the GPU
+    // worker stops.
+    let queue = Mutex::new((0..n).collect::<std::collections::VecDeque<usize>>());
+    let failure: Mutex<Option<String>> = Mutex::new(None);
+    let stopped = std::sync::atomic::AtomicBool::new(false);
+    let gpu_refused: Mutex<Option<String>> = Mutex::new(None);
+    // Seconds per flop so far: (sum, count) per worker (0 CPU, 1 GPU).
+    let paces = Mutex::new([(0.0f64, 0usize); 2]);
+    let worker = |on_gpu: bool| loop {
+        if stopped.load(Ordering::Relaxed) || cancel.load(Ordering::Relaxed) {
+            return;
         }
+        let k = {
+            let mut q = queue.lock().unwrap();
+            if on_gpu {
+                let [c, g] = *paces.lock().unwrap();
+                let keep = match (c.1, g.1) {
+                    // Both known: the CPU worker alone would take longer on what is left than the GPU on one flop.
+                    (1.., 1..) => (q.len() as f64 - 1.0) * c.0 / c.1 as f64 >= g.0 / g.1 as f64,
+                    _ => q.len() >= 2,
+                };
+                if keep { q.pop_back() } else { None }
+            } else {
+                q.pop_front()
+            }
+        };
+        let Some(k) = k else { return };
+        let t0 = std::time::Instant::now();
+        match solve_flop(k, on_gpu) {
+            Ok(Some(row)) => {
+                let mut p = paces.lock().unwrap();
+                p[on_gpu as usize].0 += t0.elapsed().as_secs_f64();
+                p[on_gpu as usize].1 += 1;
+                drop(p);
+                let mut rs = rows.lock().unwrap();
+                rs.push((k, row));
+                let finished = rs.len();
+                done.store(finished, Ordering::Relaxed);
+                if let Some(pr) = outer.as_ref().and_then(|c| c.progress.clone()) {
+                    let el = started.elapsed().as_secs_f64();
+                    pr(&json!({"status": format!("{finished}/{n} flops"), "fraction": finished as f64 / n as f64, "done_flops": finished, "flops": n,
+                               "elapsed_s": round(el, 1), "remaining_s": round(el / finished as f64 * (n - finished) as f64, 0),
+                               "partial": in_order(&rs)}));
+                }
+            }
+            Ok(None) => {
+                stopped.store(true, Ordering::Relaxed);
+                return;
+            }
+            Err(e) if on_gpu && e.contains(crate::spots::DEVICE_REFUSED) => {
+                queue.lock().unwrap().push_back(k);
+                *gpu_refused.lock().unwrap() = Some(e.split_once(crate::spots::DEVICE_REFUSED).map_or(e.clone(), |x| x.1.to_string()));
+                return;
+            }
+            Err(e) => {
+                *failure.lock().unwrap() = Some(e);
+                stopped.store(true, Ordering::Relaxed);
+                return;
+            }
+        }
+    };
+    std::thread::scope(|sc| {
+        if plan.gpu_worker {
+            sc.spawn(|| worker(true));
+        }
+        worker(false);
+    });
+    // A flop the GPU handed back after the CPU worker had finished.
+    if !stopped.load(Ordering::Relaxed) && !cancel.load(Ordering::Relaxed) && !queue.lock().unwrap().is_empty() {
+        worker(false);
     }
-    let rows = rows.lock().unwrap().clone();
+    if let Some(e) = failure.into_inner().unwrap() {
+        return Err(e);
+    }
+    let cancelled = stopped.load(Ordering::Relaxed) || cancel.load(Ordering::Relaxed);
+    let mut run_device = plan.report.clone();
+    if let Some(why) = gpu_refused.into_inner().unwrap() {
+        run_device["gpu_worker_stopped"] = json!(why);
+    }
+    {
+        let rs = rows.lock().unwrap();
+        let count = |d: &str| rs.iter().filter(|(_, r)| r["device"] == d).count();
+        run_device["flops_by_device"] = json!({"cpu": count("cpu"), "gpu": count("gpu"), "both": count("both")});
+    }
+    let rows = in_order(&rows.lock().unwrap());
     let mut out = aggregate(&rows);
     out["spot"] = spot.clone();
     out["in_short"] = crate::report_summary::in_short(&out);
@@ -1312,6 +1406,7 @@ pub fn report(args: &Value) -> Result<Output, String> {
         out["unsettled_flops"] = json!(rows.iter().filter(|r| r["settled"] == false).map(|r| r["flop"].clone()).collect::<Vec<_>>());
     }
     out["flops_asked"] = json!(n);
+    out["run_device"] = run_device;
     out["seconds"] = round(started.elapsed().as_secs_f64(), 1);
     out["cancelled"] = json!(cancelled);
     out["cached"] = json!(false);
@@ -1321,6 +1416,116 @@ pub fn report(args: &Value) -> Result<Output, String> {
     }
     let text = report_text(&out);
     Ok(Output { json: out, text })
+}
+
+/// The rows of the flops solved so far, in flop order (workers finish out of order).
+fn in_order(rows: &[(usize, Value)]) -> Vec<Value> {
+    let mut v: Vec<&(usize, Value)> = rows.iter().collect();
+    v.sort_by_key(|(k, _)| *k);
+    v.into_iter().map(|(_, r)| r.clone()).collect()
+}
+
+/// How a report's flops are solved ([`batch_plan`]).
+struct BatchPlan {
+    /// A GPU worker beside the CPU worker.
+    gpu_worker: bool,
+    /// Settings each worker puts on its flops' arguments (device, threads, memory_mb).
+    cpu: Value,
+    gpu: Value,
+    /// `run_device` of the result: requested, used, why, workers.
+    report: Value,
+}
+
+/// The device of a report (`device`): cpu, gpu, both or auto (else `THETA_BATCH_DEVICE`, else the tuning file's
+/// `batch.device` for flops, else the CPU worker alone). Both runs a GPU worker beside the CPU worker, each taking
+/// whole flops (postflop_solve with device gpu, required: a flop the GPU cannot take goes back to the CPU worker):
+/// - only where it can: a GPU here, no villain_model (its locks run on the CPU), two flops or more, four cores or
+///   more, and the first flop's estimate in f32 storage with both trees (the CPU's, and the GPU's full tree at 1.5x)
+///   inside 90 % of the memory limit;
+/// - cores: the GPU worker's solve gets `THETA_BATCH_GPU_THREADS` (default 2: its host thread and its
+///   exploitability checks), the CPU worker the rest;
+/// - memory: each worker's memory_mb is the limit less the other's tree.
+fn batch_plan(a: &ReportArgs, flops: &[(String, f64)], threads: u64, solve_args: &dyn Fn(&str, &str) -> Value) -> Result<BatchPlan, String> {
+    let asked = a.device.clone().filter(|d| d != "auto");
+    let (requested, source) = match &asked {
+        Some(d) => (d.clone(), "argument"),
+        None => match theta_preflop::tuning::batch_device("flop") {
+            Some((d, src)) => (if d == "both" { "auto-both".to_string() } else { "auto".to_string() }, src.name()),
+            None => ("auto".to_string(), "default"),
+        },
+    };
+    if !["auto", "auto-both", "cpu", "gpu", "both"].contains(&requested.as_str()) {
+        return Err(format!("device {requested:?}: auto, cpu, gpu or both"));
+    }
+    let cores = theta_runtime::sysinfo::cores();
+    let all = if threads > 0 { threads as usize } else { theta_preflop::resources::threads_for(theta_preflop::tuning::Workload::Postflop) };
+    let cpu_only = |device: Option<&str>, why: Option<String>| -> BatchPlan {
+        let mut cpu = json!({});
+        if let Some(d) = device {
+            cpu["device"] = json!(d);
+        }
+        let used = match device {
+            Some("gpu") => "gpu",
+            Some("cpu") => "cpu",
+            _ => "auto",
+        };
+        BatchPlan {
+            gpu_worker: false,
+            cpu,
+            gpu: json!({}),
+            report: json!({"requested": a.device.clone().unwrap_or_else(|| "auto".into()), "source": source,
+                           "used": if used == "auto" { "cpu worker (each flop's device auto)" } else { used }, "why": why,
+                           "workers": {"cpu": {"threads": all}}}),
+        }
+    };
+    match requested.as_str() {
+        "cpu" => return Ok(cpu_only(Some("cpu"), None)),
+        "gpu" => return Ok(cpu_only(Some("gpu"), None)),
+        "auto" => return Ok(cpu_only(None, (source == "default").then(|| "a GPU worker only where theta tune measured it faster (batch.device)".into()))),
+        _ => {}
+    }
+    let label = if requested == "both" { "both refused" } else { "auto: both was measured faster, but" };
+    let refuse = |why: String| Ok(cpu_only(None, Some(format!("{label} {why}"))));
+    if !crate::spots::gpu_ready() {
+        return refuse("no GPU path in this build or machine (cargo build --release --features gpu, macOS)".into());
+    }
+    if a.villain_model.as_ref().is_some_and(|v| !v.is_null()) {
+        return refuse("a villain_model locks every flop, and locked solves run on the CPU".into());
+    }
+    if flops.len() < 2 {
+        return refuse("one flop: nothing to share".into());
+    }
+    if all < 4 || cores < 4 {
+        return refuse(format!("{all} threads: too few to give the GPU worker its own"));
+    }
+    let gpu_threads = std::env::var("THETA_BATCH_GPU_THREADS").ok().and_then(|v| v.parse::<usize>().ok()).filter(|&t| t > 0).unwrap_or(2).min(all - 2);
+    let cpu_threads = all - gpu_threads.min(all - 1).max(1);
+    // Memory: the first flop stands for all (the estimate counts the tree, nothing is built).
+    let mut e = solve_args(&flops[0].0, "study-report-plan");
+    e["estimate_only"] = json!(true);
+    e["device"] = json!("cpu");
+    let est = crate::spots::solve(&e)?.json;
+    let est = &est["estimate"];
+    if est["storage"] != "f32" || est["low_memory"] == true {
+        return refuse(format!("the flops need storage {} (the GPU worker runs f32 trees)", est["storage"].as_str().unwrap_or("?")));
+    }
+    let cpu_need = est["memory_bytes"].as_f64().unwrap_or(f64::INFINITY);
+    let gpu_need = est["memory_bytes_full_tree"].as_f64().unwrap_or(f64::INFINITY) * 1.5;
+    let limit = est["memory_limit"].as_f64().unwrap_or(f64::INFINITY);
+    if cpu_need + gpu_need > 0.9 * limit {
+        return refuse(format!("both trees at once need about {:.0} MB (CPU {:.0} + GPU {:.0}), over 90 % of the memory limit {:.0} MB",
+                              (cpu_need + gpu_need) / 1e6, cpu_need / 1e6, gpu_need / 1e6, limit / 1e6));
+    }
+    let mb = |x: f64| (x / 1e6).floor();
+    Ok(BatchPlan {
+        gpu_worker: true,
+        cpu: json!({"threads": cpu_threads, "memory_mb": mb(limit - gpu_need)}),
+        gpu: json!({"device": "gpu", "threads": gpu_threads, "memory_mb": mb(limit - cpu_need)}),
+        report: json!({"requested": a.device.clone().unwrap_or_else(|| "auto".into()), "source": source, "used": "both", "why": Value::Null,
+                       "workers": {"cpu": {"threads": cpu_threads, "memory_mb": mb(limit - gpu_need)},
+                                   "gpu": {"threads": gpu_threads, "memory_mb": mb(limit - cpu_need)}},
+                       "memory": {"cpu_tree_mb": mb(cpu_need), "gpu_tree_mb": mb(gpu_need), "limit_mb": mb(limit)}}),
+    })
 }
 
 /// Weighted averages of every action's frequency (and equities) over the flops, overall and by
