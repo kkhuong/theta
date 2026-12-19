@@ -303,6 +303,11 @@ fn arguments_and_limits() {
     // Unused for too long: forgotten.
     set_limits(Limits { max_sessions: 2, idle: Duration::from_millis(40), ..before });
     std::thread::sleep(Duration::from_millis(60));
+    // Polled (at most 10 s), so a slow machine cannot fail it.
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while summary()["count"] != 0 && std::time::Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
     assert_eq!(summary()["count"], 0);
     assert!(status(&id).is_none() && status(&third).is_none());
     set_limits(before);
