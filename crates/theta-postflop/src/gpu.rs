@@ -1835,63 +1835,9 @@ impl GpuSolver {
     }
 }
 
-/// A terminal's coefficients for each traverser, as fast.rs's `Pay`: a fold `[u, 0, 0, 0]` (the traverser's value of
-/// it), a showdown `[0, cw, cl, cm]` (value = cw * W + cl * L + cm * matched). Chip EV with rake, or the game's utility
-/// table (ICM, bounties, ...). Other nodes: zeros.
-pub(crate) fn terminal_coefs(game: &Game, node: &Node) -> [[f32; 4]; 2] {
-    let rake = |pot: f64, inv: [f64; 2]| ((2.0 * inv[0].min(inv[1]) + pot) * game.rake_fraction).min(game.rake_cap);
-    let mut coef = [[0f32; 4]; 2];
-    for (trav, c) in coef.iter_mut().enumerate() {
-        *c = match node {
-            Node::Fold { folder, pot, invested } => {
-                let u = if let Some(t) = &game.payoff {
-                    t.fold(trav, *folder, *pot, *invested)
-                } else if *folder == trav {
-                    -invested[trav]
-                } else {
-                    let paid = if game.rake_folds { rake(*pot, *invested) } else { 0.0 };
-                    pot + invested[1 - trav] - paid
-                };
-                [u as f32, 0.0, 0.0, 0.0]
-            }
-            Node::Showdown { pot, invested, .. } => match &game.payoff {
-                Some(t) => {
-                    let [w, l, tie] = t.showdown(trav, *pot, *invested);
-                    [0.0, (w - tie) as f32, (l - tie) as f32, tie as f32]
-                }
-                None => {
-                    let pot = pot - rake(*pot, *invested);
-                    let a = pot / 2.0 + invested[trav];
-                    [0.0, a as f32, -a as f32, (pot / 2.0) as f32]
-                }
-            },
-            _ => [0.0; 4],
-        };
-    }
-    coef
-}
-
-/// Whether `game` solves in the last-iterate mode on the GPU (DCFR+ without sums: low_memory, the compact
-/// storage), or DCFR with sums (the default options); any other kernel option runs on the CPU only.
-pub(crate) fn last_iterate_mode(game: &Game) -> Result<bool, String> {
-    use crate::kernel::{CfrVariant, KernelOptions};
-    let o = game.kernel_options();
-    let li = game.is_last_iterate() || o.last_iterate || game.is_compact();
-    if li {
-        if o.variant != CfrVariant::DcfrPlus || o.prune.is_some() {
-            return Err(format!(
-                "the GPU runs the last iterate with dcfr+ and no pruning only (variant {}{} runs on the CPU)",
-                o.variant.name(),
-                if o.prune.is_some() { ", pruning" } else { "" }
-            ));
-        }
-        return Ok(true);
-    }
-    if o != KernelOptions::default() {
-        return Err(format!("the GPU runs dcfr (or dcfr+ with low_memory) only (variant {} or pruning runs on the CPU)", o.variant.name()));
-    }
-    Ok(false)
-}
+// A terminal's coefficients (`terminal_coefs`) and which mode the GPU runs (`last_iterate_mode`): the subtree
+// kernels' host side, shared by every GPU kernel (`subtree_plan`).
+pub(crate) use crate::subtree_plan::{last_iterate_mode, terminal_coefs};
 
 #[cfg(test)]
 mod tests {

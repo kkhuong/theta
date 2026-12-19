@@ -110,9 +110,9 @@ fn run_hiros(s: &Spot) -> Out {
         let mut gpu = theta_postflop::gpu_kernel::GpuRun::start(&mut g).unwrap();
         println!("  theta on the GPU ({} kernel{}, {} MB)", gpu.kernel().name(), gpu.note().map(|n| format!(": {n}")).unwrap_or_default(), gpu.bytes() >> 20);
         while it < MAX_ITERS {
-            gpu.iterate(10);
+            gpu.iterate(10).unwrap();
             it += 10;
-            gpu.write_back(&mut g);
+            gpu.write_back(&mut g).unwrap();
             expl = g.exploitability_fast().0;
             if expl <= TARGET * s.pot as f64 {
                 break;

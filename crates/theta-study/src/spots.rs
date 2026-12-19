@@ -140,9 +140,9 @@ fn choose_device(
         None => full_tree_bytes as f64 * 1.5 / 1e6,
     };
     let why_not = if !engine::gpu_built() {
-        Some("this theta was built without the GPU (cargo build --release --features gpu, macOS)".to_string())
+        Some("this theta was built without the GPU (cargo build --release --features gpu on macOS, --features gpu-wgpu elsewhere)".to_string())
     } else if !engine::gpu_available() {
-        Some("no Metal device".into())
+        Some(if cfg!(all(feature = "gpu", target_os = "macos")) { "no Metal device" } else { "no GPU adapter (Vulkan or DX12)" }.into())
     } else if !fast {
         Some("Pio's algorithms run on the CPU".into())
     } else if bunching.is_some_and(|b| b.get("method").and_then(Value::as_str) != Some("exact")) {
@@ -167,7 +167,9 @@ fn choose_device(
             };
             match theta_preflop::tuning::tuned_device(board_cards, full_tree_bytes, &feature) {
                 Some((gpu, class)) => Device { gpu, note: Some(format!("auto chose the {} as measured on this machine for {class} (theta tune)", if gpu { "GPU" } else { "CPU" })) },
-                None => Device { gpu: exact, note: None },
+                // Not measured: the built-in rule, Metal's (exact bunching on the GPU); the wgpu kernel never without a
+                // measurement (it has no exact bunching, and its speed is machine-specific).
+                None => Device { gpu: exact && cfg!(all(feature = "gpu", target_os = "macos")), note: None },
             }
         }
     })

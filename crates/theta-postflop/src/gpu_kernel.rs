@@ -12,10 +12,19 @@
 //!
 //! Neither runs locks, 16-bit storage, separable or marginal bunching or the trust-the-read game; those solve on the
 //! CPU (the caller's choice, with the reason both kernels gave). `GpuRun::kernel` and `GpuRun::note` say which kernel
-//! ran and why. The routing is host-side only, so the cross-platform port (`gpu_rt`) can route the same way.
+//! ran and why. The routing is host-side only.
+//!
+//! Without Metal (Linux, Windows; feature `gpu-wgpu`, 2026-12-19, results/gpu_xplat_2026-12-19) the run is the same
+//! subtree kernel through wgpu (`gpu_wgpu::WgpuSolver`, `Kernel::Wgpu`, Vulkan / DX12), with no GPU fallback: what it
+//! refuses solves on the CPU with its reason. A build with both features on macOS uses Metal. The run's steps return
+//! the device's error (a lost device, a driver's watchdog), which the Metal kernels never give.
 
+#[cfg(all(feature = "gpu", target_os = "macos"))]
 use crate::gpu::GpuSolver;
+#[cfg(all(feature = "gpu", target_os = "macos"))]
 use crate::gpu_subtree::SubtreeSolver;
+#[cfg(all(feature = "gpu-wgpu", not(all(feature = "gpu", target_os = "macos"))))]
+use crate::gpu_wgpu::WgpuSolver;
 use crate::Game;
 
 /// Below this many hands (the larger range) the breadth-first kernel is faster: a 32-thread threadgroup of the
@@ -31,6 +40,8 @@ pub enum Kernel {
     Subtree,
     /// `gpu::GpuSolver`.
     BreadthFirst,
+    /// `gpu_wgpu::WgpuSolver` (Linux, Windows).
+    Wgpu,
 }
 
 impl Kernel {
@@ -39,6 +50,7 @@ impl Kernel {
         match self {
             Kernel::Subtree => "subtree",
             Kernel::BreadthFirst => "breadth_first",
+            Kernel::Wgpu => "wgpu",
         }
     }
 }
@@ -54,6 +66,7 @@ pub struct GpuRun {
     note: Option<String>,
 }
 
+#[cfg(all(feature = "gpu", target_os = "macos"))]
 /// Why the subtree kernel is not used for `game`, checked without building anything (the kernel's own `new` may
 /// still refuse later, for a tree whose threadgroup would not fit; `GpuRun::start` then falls back too).
 pub fn subtree_refusal(game: &Game) -> Option<String> {
@@ -74,98 +87,111 @@ pub fn subtree_refusal(game: &Game) -> Option<String> {
 }
 
 impl GpuRun {
-    /// Whether this machine has a Metal device.
+    /// Whether this machine has a GPU for the run (a Metal device; with `gpu-wgpu` only, a wgpu adapter).
     pub fn available() -> bool {
-        SubtreeSolver::available()
+        #[cfg(all(feature = "gpu", target_os = "macos"))]
+        return SubtreeSolver::available();
+        #[cfg(all(feature = "gpu-wgpu", not(all(feature = "gpu", target_os = "macos"))))]
+        return WgpuSolver::available();
     }
 
-    /// Puts `game` on the GPU: the subtree kernel when it accepts the game, else the breadth-first one. An error
-    /// (neither accepts it) gives both reasons; the game is then as `GpuSolver::new` leaves it on a refusal.
+    /// Puts `game` on the GPU: the subtree kernel when it accepts the game, else (Metal) the breadth-first one. An
+    /// error (none accepts it) gives the reasons; the game is then as the last kernel's `new` leaves it on a refusal.
+    #[cfg(all(feature = "gpu", target_os = "macos"))]
     pub fn start(game: &mut Game) -> Result<GpuRun, String> {
         let why = match subtree_refusal(game) {
             None => match SubtreeSolver::new(game) {
-                Ok(s) => return Ok(GpuRun { inner: Inner::Subtree(Box::new(s)), note: None }),
+                Ok(s) => return Ok(GpuRun { inner: Inner::Subtree(s), note: None }),
                 Err(e) => e,
             },
             Some(why) => why,
         };
         match GpuSolver::new(game) {
-            Ok(s) => Ok(GpuRun { inner: Inner::BreadthFirst(Box::new(s)), note: Some(format!("breadth-first GPU kernel: {why}")) }),
+            Ok(s) => Ok(GpuRun { inner: Inner::BreadthFirst(s), note: Some(format!("breadth-first GPU kernel: {why}")) }),
             Err(e) => Err(if e == why { e } else { format!("{e} (subtree kernel: {why})") }),
         }
+    }
+
+    /// Puts `game` on the GPU through wgpu (no breadth-first fallback off macOS).
+    #[cfg(all(feature = "gpu-wgpu", not(all(feature = "gpu", target_os = "macos"))))]
+    pub fn start(game: &mut Game) -> Result<GpuRun, String> {
+        let s = WgpuSolver::new(game)?;
+        let note = format!("wgpu kernel on {} ({:?})", s.adapter().name, s.adapter().backend);
+        Ok(GpuRun { inner: Inner::Wgpu(s), note: Some(note) })
     }
 
     /// The kernel that runs.
     pub fn kernel(&self) -> Kernel {
         match self.inner {
+            #[cfg(all(feature = "gpu", target_os = "macos"))]
             Inner::Subtree(_) => Kernel::Subtree,
+            #[cfg(all(feature = "gpu", target_os = "macos"))]
             Inner::BreadthFirst(_) => Kernel::BreadthFirst,
+            #[cfg(all(feature = "gpu-wgpu", not(all(feature = "gpu", target_os = "macos"))))]
+            Inner::Wgpu(_) => Kernel::Wgpu,
         }
     }
 
-    /// Why the breadth-first kernel runs (None on the subtree kernel).
+    /// Why the breadth-first kernel runs, or which adapter the wgpu kernel uses (None on the Metal subtree kernel).
     pub fn note(&self) -> Option<&str> {
         self.note.as_deref()
     }
 
     /// `count` iterations.
-    pub fn iterate(&mut self, count: u32) {
-        match &mut self.inner {
-            Inner::Subtree(s) => s.iterate(count),
-            Inner::BreadthFirst(s) => s.iterate(count),
-        }
+    pub fn iterate(&mut self, count: u32) -> Result<(), String> {
+        each!(&mut self.inner, s => wrap(s.iterate(count)))
     }
 
     /// The strategy sums (last-iterate mode: what stands in for them) into the game, for its readers.
-    pub fn sync_strategy_sums(&self, game: &mut Game) {
-        match &self.inner {
-            Inner::Subtree(s) => s.sync_strategy_sums(game),
-            Inner::BreadthFirst(s) => s.sync_strategy_sums(game),
-        }
+    pub fn sync_strategy_sums(&self, game: &mut Game) -> Result<(), String> {
+        each!(&self.inner, s => wrap(s.sync_strategy_sums(game)))
     }
 
     /// The regrets and sums into the game (it can then iterate on the CPU, be locked or saved).
-    pub fn write_back(&self, game: &mut Game) {
-        match &self.inner {
-            Inner::Subtree(s) => s.write_back(game),
-            Inner::BreadthFirst(s) => s.write_back(game),
-        }
+    pub fn write_back(&self, game: &mut Game) -> Result<(), String> {
+        each!(&self.inner, s => wrap(s.write_back(game)))
     }
 
     /// The end of the run: `write_back` and the iteration count into the game.
-    pub fn finish(self, game: &mut Game) {
-        match self.inner {
-            Inner::Subtree(s) => s.finish(game),
-            Inner::BreadthFirst(s) => s.finish(game),
-        }
+    pub fn finish(self, game: &mut Game) -> Result<(), String> {
+        each!(self.inner, s => wrap(s.finish(game)))
     }
 
-    /// Bytes held on the GPU beyond the game's own storage.
+    /// Bytes held on the GPU beyond the game's own storage (wgpu: its copies of the rows included).
     pub fn bytes(&self) -> usize {
-        match &self.inner {
-            Inner::Subtree(s) => s.bytes(),
-            Inner::BreadthFirst(s) => s.bytes(),
-        }
+        each!(&self.inner, s => s.bytes())
     }
 
     /// Whether the GPU's buffers wrap the game's own arenas (no copies).
     pub fn is_shared(&self) -> bool {
-        match &self.inner {
-            Inner::Subtree(s) => s.is_shared(),
-            Inner::BreadthFirst(s) => s.is_shared(),
-        }
+        each!(&self.inner, s => s.is_shared())
     }
 
     /// Whether the run is DCFR+ last iterate without strategy sums.
     pub fn is_last_iterate(&self) -> bool {
-        match &self.inner {
-            Inner::Subtree(s) => s.is_last_iterate(),
-            Inner::BreadthFirst(s) => s.is_last_iterate(),
-        }
+        each!(&self.inner, s => s.is_last_iterate())
     }
 }
 
-#[cfg(test)]
+/// A step's result as `Result`: the Metal kernels' steps return `()`, the wgpu kernel's the device's error.
+trait Step {
+    fn into_result(self) -> Result<(), String>;
+}
+impl Step for () {
+    fn into_result(self) -> Result<(), String> {
+        Ok(())
+    }
+}
+impl Step for Result<(), String> {
+    fn into_result(self) -> Result<(), String> {
+        self
+    }
+}
+fn wrap(x: impl Step) -> Result<(), String> {
+    x.into_result()
+}
+
+#[cfg(all(test, feature = "gpu", target_os = "macos"))]
 mod tests {
     use super::*;
     use crate::bunching::{Bunching, BunchingMethod};
@@ -204,8 +230,8 @@ mod tests {
         assert!(g.t.hands[0].len().min(g.t.hands[1].len()) >= MIN_SUBTREE_HANDS);
         let mut run = GpuRun::start(&mut g).unwrap();
         assert_eq!((run.kernel(), run.kernel().name(), run.note()), (Kernel::Subtree, "subtree", None));
-        run.iterate(60);
-        run.finish(&mut g);
+        run.iterate(60).unwrap();
+        run.finish(&mut g).unwrap();
         for _ in 0..60 {
             cpu.iterate();
         }
@@ -217,7 +243,7 @@ mod tests {
         let run = GpuRun::start(&mut g).unwrap();
         assert_eq!(run.kernel(), Kernel::BreadthFirst);
         assert!(run.note().is_some_and(|n| n.contains("under 64")), "{:?}", run.note());
-        run.finish(&mut g);
+        run.finish(&mut g).unwrap();
 
         // Exact bunching: breadth-first.
         let folds: Vec<Range> = ["22+,A2s+,K9s+,QTs+,JTs,ATo+,KJo+"].iter().map(|r| Range::parse(r).unwrap()).collect();
@@ -226,7 +252,7 @@ mod tests {
         let run = GpuRun::start(&mut g).unwrap();
         assert_eq!(run.kernel(), Kernel::BreadthFirst);
         assert!(run.note().is_some_and(|n| n.contains("bunching")), "{:?}", run.note());
-        run.finish(&mut g);
+        run.finish(&mut g).unwrap();
 
         // Neither: separable bunching, both reasons.
         let mut g = game(board, OOP, IP);
