@@ -1,6 +1,7 @@
 # Estimate vs real peak memory of postflop solves, and theta's available-memory reading vs the OS's own figure, on
 # this machine (any OS). The CI job `mem-xplat` (.github/workflows/ci.yml) runs it on each GitHub runner; on the Mac:
 #   snake measure.sn THETA_BIN MEM_PROBE_BIN OUT_DIR [--label NAME] [--fit 0.8] [--only river,turn]
+#   [--threads N] (solving threads; default every core)
 # THETA_BIN: the release `theta` (theta-cli); MEM_PROBE_BIN: theta-runtime's example `mem_probe` (same build).
 #
 # For each spot of spots.json (river, turn, flop_small, flop_light; GTO Wizard MTTGeneral 40.125 library, 8-max, BTN
@@ -10,22 +11,22 @@
 #   3. the solve under `mem_probe run` (peak RSS / peak working set of the process), a fixed number of iterations
 #      (accuracy 0.01 %, so every iteration runs: ITERATIONS below), every core, THETA_CACHE=off, THETA_TUNE=off,
 #      memory_mb = theta's total reading (the limit decides nothing; the compact levers stay off where the tree fits).
-# Environment variables of the caller pass through (CI's Linux job runs a second pass with MALLOC_ARENA_MAX=1 under
-# another --label, to tell glibc's per-thread arenas from the rest).
+# Environment variables of the caller pass through (run 2 of the README ran a Linux pass with MALLOC_ARENA_MAX=1).
 # Writes OUT_DIR/runs.tsv (one line per run), OUT_DIR/machine.txt and each answer as OUT_DIR/answers/SPOT_STORAGE.json.
 import json, os, platform, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ITERATIONS = {"river": 100, "turn": 20, "flop_small": 4, "flop_light": 3}
 STORAGES = ["compact", "f32"]
+THREADS = None  # --threads N: solving threads (default: the spot's, 0 = every core)
 COLUMNS = ["label", "os", "arch", "cores", "spot", "storage", "status", "iterations", "threads", "estimate_bytes",
-           "peak_bytes", "peak_over_estimate", "estimate_only_peak_bytes", "wall_s", "solve_s", "exploitability_pct", "theta_total_bytes",
+           "peak_bytes", "peak_over_estimate", "estimate_only_peak_bytes", "peak_anon_bytes", "peak_file_bytes", "wall_s", "solve_s", "exploitability_pct", "theta_total_bytes",
            "theta_available_bytes", "os_available_bytes", "os_available_source", "os_available_after_bytes"]
 
 
 def args():
     a = sys.argv[1:]
-    opts = {"--label": None, "--fit": "0.8", "--only": None}
+    opts = {"--label": None, "--fit": "0.8", "--only": None, "--threads": None}
     pos = []
     i = 0
     while i < len(a):
@@ -83,6 +84,8 @@ def theta_reading(probe):
 def request(spot, storage, iterations, memory_mb, estimate_only, path):
     req = dict(json.load(open(os.path.join(HERE, "spots.json")))[spot])
     req.update(storage=storage, accuracy=0.01, max_iterations=iterations, cache=False, memory_mb=memory_mb)
+    if THREADS is not None:
+        req["threads"] = THREADS
     if estimate_only:
         req["estimate_only"] = True
     with open(path, "w") as f:
@@ -96,6 +99,8 @@ def main():
     env = dict(os.environ, THETA_CACHE="off", THETA_TUNE="off")
     label = opts["--label"] or f"{platform.system().lower()}-{platform.machine().lower()}"
     fit = float(opts["--fit"])
+    global THREADS
+    THREADS = int(opts["--threads"]) if opts["--threads"] else None
     spots = opts["--only"].split(",") if opts["--only"] else list(ITERATIONS)
     total, _ = theta_reading(probe)
     with open(os.path.join(out, "machine.txt"), "w") as f:
@@ -141,8 +146,8 @@ def main():
             with open(answer, "w") as f:
                 code = subprocess.run([probe, "run", peakfile, "--", theta, "--json", "call", "postflop_solve", "@" + req],
                                       stdout=f, env=env).returncode
-            peak, wall, _ = open(peakfile).read().split()
-            row.update(peak_bytes=peak, wall_s=wall)
+            peak, wall, _, anon, filed = open(peakfile).read().split()
+            row.update(peak_bytes=peak, wall_s=wall, peak_anon_bytes=anon, peak_file_bytes=filed)
             try:
                 r = json.load(open(answer))
                 r = r.get("result", r)
