@@ -167,8 +167,7 @@ fn choose_device(
             };
             match theta_preflop::tuning::tuned_device(board_cards, full_tree_bytes, &feature) {
                 Some((gpu, class)) => Device { gpu, note: Some(format!("auto chose the {} as measured on this machine for {class} (theta tune)", if gpu { "GPU" } else { "CPU" })) },
-                // Not measured: the built-in rule, Metal's (exact bunching on the GPU); the wgpu kernel never without a
-                // measurement (it has no exact bunching, and its speed is machine-specific).
+                // Not measured: Metal's built-in rule (exact bunching); the wgpu kernel never without a measurement.
                 None => Device { gpu: exact && cfg!(all(feature = "gpu", target_os = "macos")), note: None },
             }
         }
