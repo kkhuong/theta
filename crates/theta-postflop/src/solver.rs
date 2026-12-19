@@ -265,10 +265,16 @@ impl Game {
         }
         let compressed = self.is_compressed();
         let compact = self.is_compact();
+        // The game's own river rows (with or without the blocked hands) on the full tree too.
+        let trim = self.compact_levers().trim;
         // Expansion copies subtrees node by node: the compact storage's shared river subtrees are built for good on
         // both sides (`crate::rivers`).
         self.unshare_rivers();
-        let mut full = Builder::new(&self.cfg, &self.t.hands).compressed(compressed).compact(compact).share_rivers(false).build();
+        let mut full = Builder::new(&self.cfg, &self.t.hands)
+            .compressed(compressed)
+            .compact(compact)
+            .levers(crate::tree::CompactLevers { trim, share: false })
+            .build();
         fast::expand(&self.t, &mut self.root, &mut full);
         self.root = full;
         self.stamp = next_stamp();
@@ -874,6 +880,42 @@ impl Game {
             }
         }
         find(&self.root)
+    }
+
+    /// The compact storage's memory levers this tree was built with (`tree::CompactLevers`): `trim` when a river
+    /// row leaves out blocked hands, `share` when a river deal's subtrees are shared. Both off for other storages
+    /// (and `trim` off on a river root, which blocks no hand).
+    pub fn compact_levers(&self) -> crate::tree::CompactLevers {
+        fn walk(n: &Node, l: &mut crate::tree::CompactLevers) {
+            if l.trim && l.share {
+                return;
+            }
+            match n {
+                Node::Action(a) => {
+                    if a.packed.as_ref().is_some_and(|p| p.live.is_some()) {
+                        l.trim = true;
+                    }
+                    if a.board.len() < 5 {
+                        a.children.iter().for_each(|c| walk(c, l));
+                    }
+                }
+                Node::Chance(c) if c.is_shared() => {
+                    l.share = true;
+                    if c.cards.iter().enumerate().any(|(i, _)| matches!(c.child(i), crate::rivers::Child::Shared { run, .. } if run.live.iter().any(Option::is_some))) {
+                        l.trim = true;
+                    }
+                }
+                Node::Chance(c) => {
+                    if let Some(first) = c.built_children().first() {
+                        walk(first, l);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut l = crate::tree::CompactLevers::OFF;
+        walk(&self.root, &mut l);
+        l
     }
 
     /// Whether the tree is in the compact storage (`tree::build_compact`: 8-bit river regrets, no sums).

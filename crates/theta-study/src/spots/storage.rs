@@ -9,6 +9,8 @@
 //! - `compact`: no sums, the last iterate (DCFR+), the river's regrets in 8 bits (theta-postflop `tree::build_compact`):
 //!   about 1 byte per entry.
 
+use theta_postflop::tree::CompactLevers;
+
 /// A storage.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Storage {
@@ -81,6 +83,45 @@ pub fn choose(asked: Option<Storage>, o: Options, limit_mb: f64) -> (Storage, u6
     (Storage::F32, o.bytes[0], format!("auto: nothing fits {limit} ({})", tried.join(", ")))
 }
 
+/// The compact storage's memory levers (theta-postflop `tree::CompactLevers`, results/compact_river_2026-12-19): river
+/// rows without the hands the turn and river cards block (`trim`) and one river subtree shape per river deal
+/// (`share`). They save 7-18 % of a flop's memory but cost time per iteration, so they are for fitting, not a default
+/// (Kevin 2026-12-19: theta is never slower than it was): off when the compact tree fits the limit without them, else
+/// the first of `LEVER_ORDER` (cheapest in time first) that fits, else both (the smallest; the caller refuses it).
+/// `forced` (THETA_COMPACT_LEVERS) is kept. `bytes`: the estimate under each set, in `CompactLevers::ALL`'s order.
+/// Returns the levers, their estimated bytes and the reason.
+pub fn choose_levers(forced: Option<CompactLevers>, bytes: [u64; 4], limit_mb: f64) -> (CompactLevers, u64, String) {
+    let at = |l: CompactLevers| bytes[CompactLevers::ALL.iter().position(|&x| x == l).expect("every set is listed")];
+    let mb = |l: CompactLevers| at(l) as f64 / 1e6;
+    if let Some(l) = forced {
+        return (l, at(l), format!("{} (THETA_COMPACT_LEVERS); {:.0} MB", l.name(), mb(l)));
+    }
+    let limit = if limit_mb.is_finite() { format!("the {limit_mb:.0} MB memory limit") } else { "no memory limit".into() };
+    let off = CompactLevers::OFF;
+    if mb(off) <= limit_mb {
+        return (off, at(off), format!("off: {:.0} MB fits {limit} without them", mb(off)));
+    }
+    for l in LEVER_ORDER {
+        if mb(l) <= limit_mb {
+            return (l, at(l), format!("{}: {:.0} MB without them is over {limit}; {:.0} MB with them fits", l.name(), mb(off), mb(l)));
+        }
+    }
+    let on = CompactLevers::ON;
+    (on, at(on), format!("on: over {limit} even with them ({:.0} MB without, {:.0} MB with both)", mb(off), mb(on)))
+}
+
+/// THETA_COMPACT_LEVERS (off, trim, share, on; auto or unset: None, `choose_levers` decides).
+pub fn forced_levers() -> Result<Option<CompactLevers>, String> {
+    match std::env::var("THETA_COMPACT_LEVERS").ok().filter(|x| !x.is_empty() && x != "auto") {
+        Some(x) => CompactLevers::parse(&x).map(Some).ok_or_else(|| format!("THETA_COMPACT_LEVERS {x:?}: auto, off, trim, share or on")),
+        None => Ok(None),
+    }
+}
+
+/// The lever sets `choose_levers` tries after "off", cheapest in time first (results/compact_river_2026-12-19,
+/// "Levers on demand").
+pub const LEVER_ORDER: [CompactLevers; 3] = [CompactLevers { trim: false, share: true }, CompactLevers { trim: true, share: false }, CompactLevers::ON];
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -111,5 +152,31 @@ mod tests {
         assert_eq!(Storage::parse(Some("auto")).unwrap(), None);
         assert_eq!(Storage::parse(Some("16bit")).unwrap(), Some(Storage::Sixteen));
         assert!(Storage::parse(Some("f16")).is_err());
+    }
+
+    /// The levers follow the fit: off whenever the compact tree fits without them, the cheapest set that fits
+    /// otherwise, both (the smallest) when nothing fits; THETA_COMPACT_LEVERS is kept.
+    #[test]
+    fn levers_follow_the_fit() {
+        // off, share, trim, on (CompactLevers::ALL's order).
+        let b = [1_700_000_000, 1_490_000_000, 1_590_000_000, 1_390_000_000];
+        let (l, n, why) = choose_levers(None, b, 1800.0);
+        assert_eq!((l, n), (CompactLevers::OFF, 1_700_000_000));
+        assert_eq!(why, "off: 1700 MB fits the 1800 MB memory limit without them");
+        assert_eq!(choose_levers(None, b, f64::INFINITY).0, CompactLevers::OFF);
+        assert_eq!(choose_levers(None, b, 1700.0).0, CompactLevers::OFF);
+        // Over without them: the first of LEVER_ORDER that fits.
+        for limit in [1650.0, 1500.0, 1400.0] {
+            let (l, n, why) = choose_levers(None, b, limit);
+            let want = LEVER_ORDER.into_iter().find(|&x| b[CompactLevers::ALL.iter().position(|&y| y == x).unwrap()] as f64 / 1e6 <= limit).unwrap();
+            assert_eq!(l, want, "{limit}");
+            assert!(n as f64 / 1e6 <= limit && why.starts_with(&format!("{}: 1700 MB without them is over", l.name())), "{why}");
+        }
+        let (l, n, why) = choose_levers(None, b, 1000.0);
+        assert_eq!((l, n), (CompactLevers::ON, 1_390_000_000));
+        assert_eq!(why, "on: over the 1000 MB memory limit even with them (1700 MB without, 1390 MB with both)");
+        // Forced: kept whatever the fit.
+        assert_eq!(choose_levers(Some(CompactLevers::ON), b, f64::INFINITY).0, CompactLevers::ON);
+        assert_eq!(choose_levers(Some(CompactLevers::OFF), b, 10.0).1, 1_700_000_000);
     }
 }

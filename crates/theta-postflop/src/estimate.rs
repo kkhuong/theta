@@ -29,7 +29,7 @@
 
 use crate::cards::{all_combos, mask_of};
 use crate::range::Range;
-use crate::tree::{Builder, TreeConfig, TreeCount};
+use crate::tree::{Builder, CompactLevers, TreeConfig, TreeCount};
 
 /// Seconds per work unit, one thread (see the module comment).
 pub const NS_PER_UNIT: f64 = 3.0;
@@ -54,8 +54,9 @@ pub enum Storage {
     F32NoSums,
     /// i16 regrets and u16 strategy sums with a scale per decision (`tree::build_16bit`).
     Sixteen,
-    /// f32 regrets before the river, 8-bit ones on it, no sums (`tree::build_compact`).
-    Compact,
+    /// f32 regrets before the river, 8-bit ones on it, no sums (`tree::build_compact`), with these memory levers
+    /// (`tree::CompactLevers`: river rows without blocked hands, shared river subtrees).
+    Compact(CompactLevers),
 }
 
 /// A solve's peak resident memory by part ([`memory`]), bytes.
@@ -92,7 +93,7 @@ pub fn memory(c: &TreeCount, hands: [usize; 2], board_len: usize, threads: usize
         Storage::Sixteen => (4 * c.entries, decisions * packed),
         // Two 8-bit codes per 16-bit word, a row's odd last code alone, without the hands each river board blocks
         // (`TreeCount::river_words`: `tree::Builder::build`'s fp8 arena).
-        Storage::Compact => (4 * (c.entries - river) + 2 * c.river_words, 0),
+        Storage::Compact(l) => (4 * (c.entries - river) + 2 * c.compact_parts(hands, l).0, 0),
     };
     let maxh = hands[0].max(hands[1]) as u64;
     let deals = board_len < 5;
@@ -100,7 +101,10 @@ pub fn memory(c: &TreeCount, hands: [usize; 2], board_len: usize, threads: usize
     Memory {
         rows,
         // A compact build shares each river deal's subtrees (`crate::rivers`): its own layout's count.
-        metadata: if storage == Storage::Compact { c.meta_compact } else { c.meta_bytes + bodies },
+        metadata: match storage {
+            Storage::Compact(l) => c.compact_parts(hands, l).1,
+            _ => c.meta_bytes + bodies,
+        },
         tables: if c.showdown > 0 { river_boards(board_len) * showdown_bytes(hands) } else { 0 },
         scratch: threads.max(1) as u64 * per_thread * maxh,
         base: BYTES_BASE + if deals { BYTES_CHANCE_BASE } else { 0 } + BYTES_PER_NODE * c.nodes(),
@@ -140,9 +144,13 @@ pub struct Estimate {
     pub bytes_isomorphic: u64,
     pub bytes_isomorphic_compressed: u64,
     /// Peak bytes in the compact storage (`tree::build_compact`: 4 bytes per flop / turn entry, 1 per river entry, no
-    /// sums), full and isomorphic tree.
+    /// sums) without its memory levers (`CompactLevers::OFF`, the fastest), full and isomorphic tree.
     pub bytes_compact: u64,
     pub bytes_isomorphic_compact: u64,
+    /// The compact storage's peak bytes under each set of levers (`CompactLevers::ALL`, in that order: off, share,
+    /// trim, on), full and isomorphic tree: `[0]` is `bytes_compact` / `bytes_isomorphic_compact`.
+    pub bytes_compact_levers: [u64; 4],
+    pub bytes_isomorphic_compact_levers: [u64; 4],
     /// Peak bytes with f32 regrets and no strategy sums (`low_memory`), full and isomorphic tree.
     pub bytes_low_memory: u64,
     pub bytes_isomorphic_low_memory: u64,
@@ -205,8 +213,9 @@ pub fn estimate(cfg: &TreeConfig, ranges: [&Range; 2], threads: usize, target_pc
     let bytes_compressed = bytes(&count, Storage::Sixteen);
     let bytes_isomorphic = bytes(&count_isomorphic, Storage::F32);
     let bytes_isomorphic_compressed = bytes(&count_isomorphic, Storage::Sixteen);
-    let bytes_compact = bytes(&count, Storage::Compact);
-    let bytes_isomorphic_compact = bytes(&count_isomorphic, Storage::Compact);
+    let bytes_compact_levers = CompactLevers::ALL.map(|l| bytes(&count, Storage::Compact(l)));
+    let bytes_isomorphic_compact_levers = CompactLevers::ALL.map(|l| bytes(&count_isomorphic, Storage::Compact(l)));
+    let (bytes_compact, bytes_isomorphic_compact) = (bytes_compact_levers[0], bytes_isomorphic_compact_levers[0]);
     let bytes_low_memory = bytes(&count, Storage::F32NoSums);
     let bytes_isomorphic_low_memory = bytes(&count_isomorphic, Storage::F32NoSums);
     let ram_bytes = physical_memory();
@@ -221,6 +230,8 @@ pub fn estimate(cfg: &TreeConfig, ranges: [&Range; 2], threads: usize, target_pc
         bytes_isomorphic_compressed,
         bytes_compact,
         bytes_isomorphic_compact,
+        bytes_compact_levers,
+        bytes_isomorphic_compact_levers,
         bytes_low_memory,
         bytes_isomorphic_low_memory,
         seconds_per_iteration_isomorphic: per_iteration(&count_isomorphic),
@@ -289,7 +300,7 @@ mod tests {
     }
 
     /// The river entries and words a compact build of `cfg` keeps (its 8-bit bodies' stored codes and words).
-    fn compact_river(cfg: &TreeConfig, r: &Range) -> (u64, u64) {
+    fn compact_river(cfg: &TreeConfig, r: &Range, levers: CompactLevers) -> (u64, u64) {
         fn go(n: &Node, kept: &mut u64, words: &mut u64) {
             match n {
                 Node::Action(a) => {
@@ -305,7 +316,7 @@ mod tests {
                 _ => {}
             }
         }
-        let g = crate::tree::build_compact(|| crate::Game::new(cfg.clone(), [r, r]).unwrap());
+        let g = crate::tree::build_compact_with(levers, || crate::Game::new(cfg.clone(), [r, r]).unwrap());
         let (mut kept, mut words) = (0, 0);
         go(&g.root, &mut kept, &mut words);
         (kept, words)
@@ -324,9 +335,12 @@ mod tests {
             }
             let r = Range::parse("22+,AK,AQ,KQ,JT,98s,T9o").unwrap();
             let e = estimate(&cfg, [&r, &r], 4, 0.3).unwrap();
-            let (kept, words) = compact_river(&cfg, &r);
+            let (kept, words) = compact_river(&cfg, &r, CompactLevers::ON);
             assert_eq!((e.count.river_kept, e.count.river_words), (kept, words), "{board}");
             let full = e.count.street_entries[2];
+            // Without the trim lever every hand is kept: the full rows' words.
+            let off = compact_river(&cfg, &r, CompactLevers::OFF);
+            assert_eq!(off, (full, e.count.river_words_full(e.hands)), "{board}: levers off");
             println!("{board}: river entries {full}, kept {kept} ({:.2} %)", 100.0 * kept as f64 / full as f64);
             if board.len() > 11 {
                 assert_eq!(kept, full, "a river root blocks no hand");
@@ -349,7 +363,7 @@ mod tests {
         let g = crate::Game::new(cfg.clone(), [&r, &r]).unwrap();
         let mut c = TreeCount::default();
         walk(&g.root, &mut c);
-        (c.river_kept, c.river_words) = compact_river(&cfg, &r);
+        (c.river_kept, c.river_words) = compact_river(&cfg, &r, CompactLevers::ON);
         // The compact layout's metadata: `Builder::build` checks it against the built arena (compact_river builds one).
         c.meta_compact = e.count.meta_compact;
         assert_eq!(e.count, c);
@@ -372,7 +386,7 @@ mod tests {
         let count = Builder::new(&cfg, &g.t.hands).compressed(true).count();
         let mut c = TreeCount::default();
         walk(&g.root, &mut c);
-        (c.river_kept, c.river_words) = compact_river(&cfg, &r);
+        (c.river_kept, c.river_words) = compact_river(&cfg, &r, CompactLevers::ON);
         c.meta_compact = count.meta_compact;
         let mut packed = 0u64;
         fn bodies(n: &Node, packed: &mut u64, entries: &mut u64, street: &mut [u64; 3], chunk: usize) {
@@ -430,23 +444,31 @@ mod tests {
                 _ => {}
             }
         }
-        let builds: [(Storage, fn(TreeConfig, &Range) -> crate::Game); 4] = [
-            (Storage::F32, |c, r| crate::Game::new(c, [r, r]).unwrap()),
-            (Storage::F32NoSums, |c, r| crate::tree::build_without_sums(|| crate::Game::new(c, [r, r]).unwrap())),
-            (Storage::Sixteen, |c, r| crate::Game::new_compressed(c, [r, r]).unwrap()),
-            (Storage::Compact, |c, r| crate::tree::build_compact(|| crate::Game::new(c, [r, r]).unwrap())),
-        ];
-        for (storage, build) in builds {
-            let g = build(cfg.clone(), &r);
+        let mut builds: Vec<Storage> = vec![Storage::F32, Storage::F32NoSums, Storage::Sixteen];
+        builds.extend(CompactLevers::ALL.map(Storage::Compact));
+        for storage in builds {
+            let g = match storage {
+                Storage::F32 => crate::Game::new(cfg.clone(), [&r, &r]).unwrap(),
+                Storage::F32NoSums => crate::tree::build_without_sums(|| crate::Game::new(cfg.clone(), [&r, &r]).unwrap()),
+                Storage::Sixteen => crate::Game::new_compressed(cfg.clone(), [&r, &r]).unwrap(),
+                Storage::Compact(l) => crate::tree::build_compact_with(l, || crate::Game::new(cfg.clone(), [&r, &r]).unwrap()),
+            };
+            if let Storage::Compact(l) = storage {
+                assert_eq!(g.compact_levers(), l, "the built tree's levers");
+            }
             let count = Builder::new(&cfg, &g.t.hands).count();
             let m = memory(&count, [g.t.hands[0].len(), g.t.hands[1].len()], 4, 4, storage);
             let (mut bytes, mut bodies) = (0, 0);
             rows(&g.root, &mut bytes, &mut bodies);
-            if storage == Storage::Compact {
-                // Shared river subtrees: the compact layout's metadata, which `Builder::build` checks against its arena.
-                assert_eq!(m.metadata, count.meta_compact);
-                assert_eq!(count.meta_compact, Builder::new(&cfg, &g.t.hands).compact(true).count().meta_bytes);
-                assert!(count.meta_compact < count.meta_bytes, "shared rivers take less metadata");
+            if let Storage::Compact(l) = storage {
+                // The compact layout's metadata under its levers, which `Builder::build` checks against its arena.
+                assert_eq!(m.metadata, Builder::new(&cfg, &g.t.hands).compact(true).levers(l).count().meta_bytes, "{storage:?}");
+                if l.share {
+                    assert_eq!(m.metadata, count.meta_compact);
+                    assert!(count.meta_compact < count.meta_bytes, "shared rivers take less metadata");
+                } else {
+                    assert_eq!(m.metadata, count.meta_bytes + bodies, "{storage:?}");
+                }
             } else {
                 assert_eq!(m.metadata, count.meta_bytes + bodies, "{storage:?}");
             }

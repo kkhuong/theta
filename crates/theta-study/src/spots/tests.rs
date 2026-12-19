@@ -75,3 +75,50 @@ fn raise_level_lines() {
     assert!(bet_commands(&Some(json!({"river": {"raise": "33 | x"}})), 5).is_err());
     assert_eq!(crate::mode::keep_sizes(&json!("25,33,75 | 50,a"), 1), json!("33 | 50,a"));
 }
+
+/// The compact storage's memory levers follow the memory limit (results/compact_river_2026-12-19, "Levers on
+/// demand"): off (the base speed path) when the compact tree fits without them, both when only both fit; the
+/// estimate says which and why, its bytes are the chosen layout's, and the built tree has those levers.
+#[test]
+fn compact_levers_follow_the_memory_limit() {
+    let req = |memory_mb: f64| {
+        json!({"pot": 100, "stack": 300, "board": "Kh7d2c5s", "oop_range": "99-22,A9s-A2s,K9s-K7s,QJs,JTs,T9s,98s,87s,76s,A9o-A7o,KQo",
+               "ip_range": "TT+,AJs+,KQs,QJs,JTs,T9s,AQo+,KQo,55,44", "storage": "compact", "threads": 2, "memory_mb": memory_mb,
+               "bets": {"turn": {"bet": "60"}, "river": {"bet": "50,120"}}})
+    };
+    let estimate = |memory_mb: f64| {
+        let mut a: SolveArgs = crate::parse(&req(memory_mb)).unwrap();
+        a.estimate_only = true;
+        build_and_solve(&a, None).unwrap().1["estimate"].clone()
+    };
+    let roomy = estimate(1e6);
+    assert_eq!(roomy["compact_levers"], "off", "{roomy}");
+    let off = roomy["memory_bytes"].as_f64().unwrap();
+    assert!(roomy["compact_levers_reason"].as_str().unwrap().starts_with("off: "), "{roomy}");
+    // The estimate with both levers, for a limit only it fits.
+    let mut a: SolveArgs = crate::parse(&req(1e6)).unwrap();
+    a.estimate_only = true;
+    let (mut spot, _) = build_and_solve(&a, None).unwrap();
+    let est = spot.engine.estimate(2, 0.3).unwrap();
+    let on = est.bytes_isomorphic_compact_levers[3] as f64;
+    assert_eq!(est.bytes_isomorphic_compact_levers[0] as f64, off);
+    assert!(on < off, "{on} < {off}");
+    let tight = (on + off) / 2e6;
+    let est_tight = estimate(tight);
+    assert_ne!(est_tight["compact_levers"], "off", "{est_tight}");
+    assert!(est_tight["memory_bytes"].as_f64().unwrap() <= tight * 1e6, "{est_tight}");
+    assert_eq!(estimate(on / 1e6 * 1.0001)["compact_levers"], "on");
+    // Built: the tree has the chosen levers.
+    for (limit, want) in [(1e6, CompactLevers::OFF), (on / 1e6 * 1.0001, CompactLevers::ON)] {
+        let mut a: SolveArgs = crate::parse(&req(limit)).unwrap();
+        a.build_only = true;
+        let (spot, out) = build_and_solve(&a, None).unwrap();
+        assert_eq!(out["estimate"]["compact_levers"], want.name(), "{out}");
+        assert_eq!(spot.engine.with_game(|g| g.compact_levers()).unwrap(), want);
+    }
+    // Over even with both: refused, naming the levers.
+    let mut a: SolveArgs = crate::parse(&req(on / 2e6)).unwrap();
+    a.build_only = true;
+    let err = build_and_solve(&a, None).err().unwrap();
+    assert!(err.contains("even with them"), "{err}");
+}

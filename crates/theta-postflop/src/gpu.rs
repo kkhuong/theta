@@ -2214,7 +2214,8 @@ mod tests {
         let oop = Range::parse(LI_OOP).unwrap();
         let ip = Range::parse(LI_IP).unwrap();
         let build = || Game::new(cfg.clone(), [&oop, &ip]).unwrap();
-        let mut g = if compact { crate::tree::build_compact(build) } else { crate::tree::build_without_sums(build) };
+        // Both memory levers (the river rows without blocked hands: the GPU's hand tables).
+        let mut g = if compact { crate::tree::build_compact_with(crate::tree::CompactLevers::ON, build) } else { crate::tree::build_without_sums(build) };
         g.set_kernel_options(LI);
         assert_eq!(g.is_compact(), compact);
         g

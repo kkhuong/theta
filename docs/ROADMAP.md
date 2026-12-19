@@ -202,7 +202,9 @@ Not scheduled yet:
           list: hands a turn or river card blocks, one river subtree shape per runout, fewer bits). The first two
           done 2026-12-19 ([results/compact_river_2026-12-19](results/compact_river_2026-12-19/README.md)): 11.33 ->
           9.17 GB estimated; still over 8 GB, so the full run waits for the third (6-bit river codes: an accuracy
-          question for Kevin).
+          question for Kevin). Since 2026-12-19 (later) the two levers apply only when the compact tree does not fit
+          the memory limit without them (they cost 3-10 % per flop iteration in a quiet A/B; a tree that fits runs the
+          base speed path: `compact_levers` in the estimate, same README "Levers on demand").
     3. Multiway leaf net, then warm-start nets (below).
   - **First in the speed queue (Kevin, 2026-12-16): range-table layout for FGS and enumerated preflop.** Their time
     goes into scattered reads of the range tables; lay the tables out in the order the solvers read them, keeping the

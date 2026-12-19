@@ -768,11 +768,17 @@ its largest. The flop and turn keep f32 regrets. A flop tree holds 99 % or more 
 solver state is about an eighth of f32 storage's (a GTO Wizard-exact flop tree, 14.5 million nodes: 77.6 GB with
 f32, 39.7 GB with 16-bit storage, 9.2 GB compact, of which 9.0 GB are the regret rows and 0.12 GB the node metadata;
 before 2026-12-18 the estimate said 80.1, 42.6 and 13.9 GB, before 2026-12-19 11.3 GB compact:
-`results/arena_storage_2026-12-18`, `results/compact_river_2026-12-19`). Since 2026-12-19 a river row leaves out the
-hands that hold the turn or the river card (they never reach it: about 8 % of the river's entries), and each river
-deal keeps one shared subtree shape with each card's rows instead of every card's own nodes (the walks visit each
-card's subtree as an ordinary one built for the visit; same answers bit for bit; reading or locking a river node
-builds that deal's subtrees for good, a UPI command or the GPU all of them). Accuracy: exploitability is measured on the stored answer, so a
+`results/arena_storage_2026-12-18`, `results/compact_river_2026-12-19`). Two memory levers (2026-12-19) cut it
+further when, and only when, the compact tree does not fit the memory limit without them (they cost time per
+iteration; a tree that fits runs the faster path without them): *trim*, a river row leaves out the hands that hold
+the turn or the river card (they never reach it: about 8 % of the river's entries; the numbers move within the 8-bit
+rounding), and *share*, each river deal keeps one shared subtree shape with each card's rows instead of every card's
+own nodes (the walks visit each card's subtree as an ordinary one built for the visit; same answers bit for bit;
+reading or locking a river node builds that deal's subtrees for good, a UPI command or the GPU all of them). The
+solve takes the first of none, share, trim, both whose estimate fits; `run.estimate.compact_levers` (`off`, `share`,
+`trim`, `on`) and `compact_levers_reason` say which and why, and `memory_bytes` is that layout's estimate.
+`THETA_COMPACT_LEVERS` (`off`, `trim`, `share`, `on`; `auto`, the default) forces a set, for measurements. A `.theta`
+save loads into a tree with other levers (the numbers are full rows). Accuracy: exploitability is measured on the stored answer, so a
 reported accuracy is met exactly; reaching it takes about as many iterations as `low_memory` (the same on GTO
 Wizard's Ks7d2c turn, about 15 % more on a one-size flop), and each iteration costs more (the river rows are decoded
 and encoded). `run.estimate` then has `"storage": "compact"` and `memory_bytes_compact`. It runs on the GPU too

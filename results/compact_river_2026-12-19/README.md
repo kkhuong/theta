@@ -155,3 +155,161 @@ codes, about -2.2 GB on the kept entries: 6.9-7.0 GB) or a quieter machine with 
   (`Engine::game_at`; the estimate's `method` text); docs (theta-postflop README, USAGE, ROADMAP).
 - Here: `spots.json` / `spots.sn` / `req.sn` / `mem.sh` / `same.sn` (from results/arena_storage_2026-12-18),
   `estimates.sh`, `ab3.sh`, `raw/`.
+
+## Levers on demand (2026-12-19, slot d, branch theta-compact-levers-auto)
+
+Kevin's rule: theta is never slower on any machine than it was; memory savers are for fitting, not a default tax. A
+quiet-machine A/B of the merge (`ab3.sh` under `scripts/bench.sh lock --quiet`, load 2.7 at the start, 3 reps in a
+rotating order; base = a33df35 before the levers, main = 945353c with both; `raw/ab_quiet/runs.tsv`) showed main
+slower in compact storage:
+
+| spot | config | solve s median (min-max) | vs base | iterations | peak RSS MB | estimate MB | exploitability % |
+|---|---|---|---|---|---|---|---|
+| river | main | 0.066 (0.066-0.067) | +0.0 % | 300 | 14.7 | 15.4 | 0.0845 |
+| river | base | 0.066 (0.066-0.067) |  | 300 | 14.6 | 15.4 | 0.0845 |
+| turn | main | 2.973 (2.912-3.047) | +4.4 % | 100 | 65.6 | 61.1 | 1.5299 |
+| turn | base | 2.847 (2.810-2.873) |  | 100 | 65.7 | 65.8 | 1.7923 |
+| flop_small | main | 9.607 (9.544-9.613) | +7.7 % | 20 | 379.1 | 367.0 | 28.9932 |
+| flop_small | base | 8.917 (8.853-8.961) |  | 20 | 443.2 | 437.1 | 29.0619 |
+| flop_light | main | 13.617 (13.590-13.769) | +10.0 % | 6 | 1403.7 | 1389.8 | 100.3019 |
+| flop_light | base | 12.374 (12.345-12.561) |  | 6 | 1707.7 | 1699.7 | 100.3396 |
+
+### Each lever alone (`ab_levers.sh`, `raw/ab_levers/`)
+
+One build of this branch with the levers switched per process (`THETA_COMPACT_LEVERS`: off, trim = lever 1, share =
+lever 2, on = both), against base and main; quiet, 3 reps, rotating order, the four spots as above (compact,
+11 threads, accuracy 0.01 % so every iteration runs, memory_mb 12000). The estimate column of this build is the
+levers-on estimate whatever the switch (the switch only changed the build); the peak RSS is each layout's.
+
+| spot | config | solve s median (min-max) | vs base | iterations | peak RSS MB | estimate MB | exploitability % |
+|---|---|---|---|---|---|---|---|
+| river | off | 0.066 (0.066-0.067) | +0.0 % | 300 | 15.2 | 15.4 | 0.0845 |
+| river | trim | 0.066 (0.066-0.066) | +0.0 % | 300 | 14.7 | 15.4 | 0.0845 |
+| river | share | 0.066 (0.066-0.066) | +0.0 % | 300 | 15.0 | 15.4 | 0.0845 |
+| river | on | 0.066 (0.066-0.066) | +0.0 % | 300 | 14.6 | 15.4 | 0.0845 |
+| river | main | 0.066 (0.066-0.066) | +0.0 % | 300 | 14.6 | 15.4 | 0.0845 |
+| river | base | 0.066 (0.066-0.066) |  | 300 | 15.2 | 15.4 | 0.0845 |
+| turn | off | 2.835 (2.828-2.865) | -0.6 % | 100 | 65.7 | 61.1 | 1.7923 |
+| turn | trim | 2.832 (2.819-2.984) | -0.7 % | 100 | 65.7 | 61.1 | 1.5299 |
+| turn | share | 2.938 (2.934-2.941) | +3.0 % | 100 | 69.5 | 61.1 | 1.7923 |
+| turn | on | 2.932 (2.911-2.952) | +2.8 % | 100 | 65.7 | 61.1 | 1.5299 |
+| turn | main | 2.921 (2.915-2.941) | +2.4 % | 100 | 65.2 | 61.1 | 1.5299 |
+| turn | base | 2.852 (2.805-2.866) |  | 100 | 66.6 | 65.8 | 1.7923 |
+| flop_small | off | 8.875 (8.871-8.968) | +0.4 % | 20 | 443.9 | 367.0 | 29.0619 |
+| flop_small | trim | 9.411 (9.338-9.477) | +6.4 % | 20 | 419.1 | 367.0 | 28.9932 |
+| flop_small | share | 9.085 (9.082-9.115) | +2.7 % | 20 | 401.6 | 367.0 | 29.0619 |
+| flop_small | on | 9.564 (9.504-9.675) | +8.2 % | 20 | 380.4 | 367.0 | 28.9932 |
+| flop_small | main | 9.546 (9.510-9.724) | +8.0 % | 20 | 379.0 | 367.0 | 28.9932 |
+| flop_small | base | 8.842 (8.836-8.926) |  | 20 | 442.0 | 437.1 | 29.0619 |
+| flop_light | off | 12.385 (12.341-12.450) | +0.1 % | 6 | 1714.5 | 1389.8 | 100.3396 |
+| flop_light | trim | 13.229 (13.114-13.352) | +7.0 % | 6 | 1603.6 | 1389.8 | 100.3019 |
+| flop_light | share | 12.801 (12.744-12.872) | +3.5 % | 6 | 1516.2 | 1389.8 | 100.3396 |
+| flop_light | on | 13.623 (13.517-13.645) | +10.2 % | 6 | 1403.4 | 1389.8 | 100.3019 |
+| flop_light | main | 13.596 (13.596-13.604) | +9.9 % | 6 | 1402.8 | 1389.8 | 100.3019 |
+| flop_light | base | 12.367 (12.360-12.382) |  | 6 | 1706.0 | 1699.7 | 100.3396 |
+
+- **off is base** (within 0.6 %, same answers bit for bit: exploitability 1.7923 / 29.0619 / 100.3396, and base's
+  peak RSS); so the cost is the levers', not their bookkeeping (`Packed` 48 bytes, `ChanceNode` 80).
+- **trim (lever 1)**: +6.4 % flop_small, +7.0 % flop_light (the gather before each 8-bit encode, the spread after each
+  decode); the turn 0 % (4 % of its river hands left out). Saves 25 MB (flop_small) / 110 MB (flop_light) of RSS.
+- **share (lever 2)**: +2.7 % / +3.5 % on flops, +3.0 % on the turn (each visited runout's instance built and its rows
+  copied in and out). Saves 42 / 198 MB, more than trim at half its cost.
+- **both**: +8.2 % / +10.2 % (flops), +2.8 % (turn): the sum.
+
+### Time to accuracy (`tta.sh`, `raw/tta/`, `raw/tta_fine/`)
+
+Does lever 1's lower exploitability per iteration (turn 1.53 vs 1.79 % at 100 iterations) reach a target sooner?
+The turn to 1.0 % and flop_small to 1.5 % (postflop_report's accuracy), max 3000 iterations, the solve's own checks
+(default cadence, spike guard on), 3 reps:
+
+| spot | config | solve s median (min-max) | vs off | iterations | peak RSS MB | estimate MB | exploitability % |
+|---|---|---|---|---|---|---|---|
+| turn | trim | 3.989 (3.981-4.048) | -0.1 % | 150 | 64.2 | 61.1 | 0.8640 |
+| turn | share | 4.153 (4.145-4.187) | +4.0 % | 150 | 64.9 | 61.1 | 0.7778 |
+| turn | on | 4.152 (4.137-4.357) | +4.0 % | 150 | 65.3 | 61.1 | 0.8640 |
+| turn | off | 3.994 (3.987-4.006) |  | 150 | 66.1 | 61.1 | 0.7778 |
+| flop_small | trim | 41.774 (41.670-41.808) | +4.8 % | 96 | 423.3 | 367.0 | 1.3663 |
+| flop_small | share | 40.820 (40.805-40.950) | +2.4 % | 96 | 404.4 | 367.0 | 1.4356 |
+| flop_small | on | 42.599 (42.578-42.787) | +6.9 % | 96 | 380.0 | 367.0 | 1.3663 |
+| flop_small | off | 39.846 (39.780-39.922) |  | 96 | 447.1 | 367.0 | 1.4356 |
+
+Every configuration stops at the same check (turn 150 iterations, flop_small 96), so the time is each layout's cost
+per iteration: trim 0 % / +4.8 %, both +4 % / +6.9 %. With a check every 2 iterations (`check_every` 2, one rep each,
+`raw/tta_fine/runs.tsv`): the turn reaches 1.0 % at iteration 122 both ways (5.06 s off, 5.24 s trim), flop_small
+1.5 % at 94 (off, 58.6 s) and 92 (trim, 62.0 s): 2 % fewer iterations, 6 % more time. **Lever 1 is not faster to a
+given accuracy**: its per-iteration difference is rounding noise of the same size either way, its per-iteration cost
+is not. So it does not stay on.
+
+### The choice (`spots::storage::choose_levers`)
+
+A compact solve takes the levers only when it needs them: **off** when the compact estimate without them fits the
+memory limit (`memory_mb`, else `THETA_MEMORY_MB`, else the memory available: the same limit the storage choice
+uses), else the first of **share**, **trim**, **on** (cheapest in time first, `LEVER_ORDER`) whose estimate fits,
+else **on** (the smallest; the solve is then refused as before, the message naming the levers). trim alone comes after
+share because it saves less for more time; it is picked only if a tree's numbers ever make it fit where share does not.
+`THETA_COMPACT_LEVERS` (`off`, `trim`, `share`, `on`; `auto`) forces a set (measurements). Storage auto still tries
+f32, then 16-bit, then compact; compact fits when its best set fits.
+
+- The estimate is the chosen layout's: `Estimate::bytes_compact_levers` (and the isomorphic one) for all four sets
+  from the same count (`estimate::Storage::Compact(levers)`; rows: `TreeCount::river_words_full` without trim,
+  `river_words` with it; metadata: `meta_bytes` plus a `Packed` per river decision without share, `meta_compact` with
+  it). `run.estimate` has `compact_levers` (`off`, `share`, `trim`, `on`), `compact_levers_reason`, and
+  `memory_bytes` / `memory_parts` of that set; the method text says the levers apply only when needed.
+- The build: `tree::build_compact_with(levers, ..)` (`build_compact` alone: off; `Builder::levers`);
+  `Game::compact_levers` reads a built tree's. Isomorphic expansion keeps the tree's trim.
+- Saves hold full f32 rows, so they install across levers both ways (test `rivers::tests::saves_load_across_the_levers`:
+  on -> off the same codes and answer, off -> on the same answer); a load goes through the same choice with the
+  saved request's limit (or the machine's).
+- Tests: `spots::storage::tests::levers_follow_the_fit`, `spots::tests::compact_levers_follow_the_memory_limit` (a turn
+  through `postflop_solve`: off with room, a set that fits between, on at the levers-on estimate, the built tree's
+  levers, the refusal), theta-postflop's estimate tests for all four sets against the built trees, the compact tests
+  in `fast.rs` with the levers off and on, lever 2's bit-for-bit tests (`rivers.rs`, now opting into the levers).
+
+### The A/B after (`raw/ab_auto/`, `raw/ab_auto_limit/`)
+
+base, this branch (auto) and main, quiet, 3 reps, rotating order; the compact cases as above plus f32 on the turn and
+flop_small (full storage never had levers, checked anyway):
+
+| spot | config | solve s median (min-max) | vs base | iterations | peak RSS MB | estimate MB | exploitability % |
+|---|---|---|---|---|---|---|---|
+| river | auto | 0.066 (0.066-0.066) | +0.0 % | 300 | 14.3 | 15.4 | 0.0845 |
+| river | main | 0.066 (0.065-0.066) | +0.0 % | 300 | 14.5 | 15.4 | 0.0845 |
+| river | base | 0.066 (0.066-0.067) |  | 300 | 14.6 | 15.4 | 0.0845 |
+| turn | auto | 2.819 (2.814-2.826) | -0.0 % | 100 | 65.6 | 65.9 | 1.7923 |
+| turn | main | 2.975 (2.916-3.117) | +5.5 % | 100 | 65.0 | 61.1 | 1.5299 |
+| turn | base | 2.820 (2.815-2.835) |  | 100 | 65.3 | 65.8 | 1.7923 |
+| flop_small | auto | 8.866 (8.864-8.954) | -0.2 % | 20 | 445.6 | 438.4 | 29.0619 |
+| flop_small | main | 9.532 (9.523-9.607) | +7.3 % | 20 | 378.0 | 367.0 | 28.9932 |
+| flop_small | base | 8.882 (8.841-8.896) |  | 20 | 440.8 | 437.1 | 29.0619 |
+| flop_light | auto | 12.414 (12.407-12.422) | +0.4 % | 6 | 1714.9 | 1705.1 | 100.3396 |
+| flop_light | main | 13.695 (13.623-13.836) | +10.7 % | 6 | 1403.2 | 1389.8 | 100.3019 |
+| flop_light | base | 12.367 (12.324-12.382) |  | 6 | 1706.7 | 1699.7 | 100.3396 |
+| turn (f32) | auto | 2.012 (2.004-2.047) | +0.6 % | 100 | 218.0 | 219.3 | 0.6822 |
+| turn (f32) | main | 2.007 (2.001-2.010) | +0.4 % | 100 | 218.6 | 219.3 | 0.6822 |
+| turn (f32) | base | 2.000 (1.995-2.030) |  | 100 | 219.1 | 219.3 | 0.6822 |
+| flop_small (f32) | auto | 6.610 (6.576-6.641) | +0.4 % | 20 | 2598.8 | 2593.3 | 17.9810 |
+| flop_small (f32) | main | 6.638 (6.578-6.673) | +0.8 % | 20 | 2599.1 | 2593.3 | 17.9810 |
+| flop_small (f32) | base | 6.583 (6.564-6.589) |  | 20 | 2598.0 | 2593.3 | 17.9810 |
+
+Every fitting case runs off and matches base: the turn -0.0 %, flop_small -0.2 %, flop_light +0.4 % (12.41 vs 12.37 s;
+the min-max ranges 12.41-12.42 and 12.32-12.38 just miss each other: the larger node structs, under bench.sh's 3 %
+bar), f32 +0.4 / +0.6 %; the answers are base's bit for bit (the same exploitability in every case) and the peak RSS
+is base's (+8 MB on flop_light: `Packed` and `ChanceNode` grew). main stays 5-11 % slower in compact.
+
+**Forced over the limit** (flop_light, `memory_mb` 1550 and 1450 against the 1705 MB estimate without levers):
+
+| spot | config | solve s median (min-max) | vs auto1550 | iterations | peak RSS MB | estimate MB | exploitability % |
+|---|---|---|---|---|---|---|---|
+| flop_light | auto1450 | 13.562 (13.555-13.709) | +5.8 % | 6 | 1403.9 | 1389.8 | 100.3019 |
+| flop_light | auto1550 | 12.815 (12.795-12.868) |  | 6 | 1512.8 | 1502.1 | 100.3396 |
+
+1550 MB: share (estimate 1502 MB, measured 1513 MB; 12.82 s, +3.2 % over auto's 12.41 s without levers); 1450 MB: on
+(estimate 1390 MB, measured 1404 MB; 13.56 s, +9.2 %). Both fit their limit and report the choice:
+`compact_levers` `share` "share: 1705 MB without them is over the 1550 MB memory limit; 1502 MB with them fits",
+`on` "on: 1705 MB without them is over the 1450 MB memory limit; 1390 MB with them fits".
+
+Files: `ab_levers.sh` (the A/B with per-process levers), `tta.sh` (time to accuracy), `levers_table.sn` (the tables).
+
+Goldens: re-recorded for the estimate's `method` text only (it now says the levers apply only when needed): 11
+theta-api cases and the CLI's `postflop_solve_json`; every other field identical (checked field by field). Tests:
+`scripts/test-affected.sh` (873 tests) passes with them; check-docs and `check-arch.sh --strict` pass.

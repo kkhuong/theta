@@ -198,7 +198,12 @@ and u16 sums, 4 bytes per entry), `tree::build_without_sums` (f32 regrets only, 
 (no sums, 8-bit river regrets). theta-study's `spots::storage` picks one for `postflop_solve` (`storage: "auto"`).
 
 **The compact storage's river** (2026-12-19, `results/compact_river_2026-12-19`), where nearly all of a flop tree's
-entries are:
+entries are. Two memory levers (`tree::CompactLevers`: `trim` and `share`, below), off by default: both cost time per
+iteration (quiet A/B: about 5-7 % and 2-4 % on flops), so a build gets them only through `tree::build_compact_with`
+(or `Builder::levers`), and theta-study's `postflop_solve` asks for them only when the compact estimate does not fit
+its memory limit without them (`spots::storage::choose_levers`; the estimate per set:
+`Estimate::bytes_compact_levers`, `estimate::Storage::Compact(levers)`). `Game::compact_levers` reads a built tree's.
+A save holds full rows, so it installs across levers (test `rivers::tests::saves_load_across_the_levers`).
 - *Rows without the hands the board blocks* (`tree::Live`): a river decision's 8-bit row keeps only the hands that
   hold neither the turn nor the river card (about 8 % of a flop range's hands are left out: they never reach the
   decision). `Packed` spreads and gathers, so every reader and kernel still sees full `actions x hands` rows, a
@@ -217,6 +222,8 @@ entries are:
   locks, path readers, the GPU's flattening, isomorphic expansion, `set_compression`, warm start) builds the subtrees
   for good first (`Game::unshare_rivers`, or `Game::unshare_along(path)` for the deals a path goes through; theta-api's
   node readers do the latter). `Builder::share_rivers(false)` builds a compact tree unshared.
+- Without the levers the river rows hold every hand (`TreeCount::river_words_full`) and every river decision its own
+  nodes and 8-bit body (the layout before 2026-12-19, the fastest).
 - On the GTO Wizard-exact Ks7d2c flop the compact estimate went from 11.33 GB to 9.17 GB (rows 9.73 -> 8.96 GB,
   node metadata 1.51 -> 0.12 GB).
 
@@ -330,9 +337,10 @@ showdown, regret entries), `hands`, `bytes_uncompressed` / `bytes_compressed` (p
 Linux). Model (calibrated on the M3 Pro, `src/estimate.rs`):
 
 - memory (`estimate::memory`, by part, 2026-12-18) = the storage's rows (exact: f32 8 bytes per regret entry, 4
-  without sums or in 16 bits, compact 4 per flop / turn entry and 1 per river entry the board does not block,
-  `TreeCount::river_words`) + the node metadata (exact: `TreeCount::meta_bytes` and the 16-bit `Packed` bodies;
-  compact: `TreeCount::meta_compact`, the shared river subtrees' layout) + one showdown table per river board + 2 KB per
+  without sums or in 16 bits, compact 4 per flop / turn entry and 1 per river entry (with the trim lever only those the board does not block,
+  `TreeCount::river_words`, else `river_words_full`) + the node metadata (exact: `TreeCount::meta_bytes` and the
+  16-bit or compact river `Packed` bodies; with the share lever `TreeCount::meta_compact`, the shared river subtrees'
+  layout; `TreeCount::compact_parts`) + one showdown table per river board + 2 KB per
   solving thread and hand of the larger range (256 bytes on a river) + 13 MB (23 MB for a tree that deals cards) + 2
   bytes per node. Measured on GTO Wizard's 40bb BTN vs BB river, turn and flops in all four storages and 1 to 11
   threads (results/arena_storage_2026-12-18): within 2 % of the peak RSS of every turn and flop. The model before

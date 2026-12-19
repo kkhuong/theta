@@ -44,23 +44,20 @@ exit: 0
       "memory_bytes_full_tree": 13670386,
       "low_memory": false,
       "available_memory": "<masked>",
-      "ram_bytes": 19327352832,
+      "ram_bytes": "<masked>",
       "memory_limit": 4294967296,
       "fits_in_memory": true,
-      "threads": 4,
+      "threads": "<masked>",
       "nodes": 33,
       "hands": [
         21,
         28
       ],
-      "seconds_per_iteration": 5.4382606e-6,
-      "est_iterations": 48,
+      "seconds_per_iteration": "<masked>",
+      "est_iterations": "<masked>",
       "est_seconds": "<masked>",
-      "est_seconds_range": [
-        0.000130518254,
-        0.000391554763
-      ],
-      "method": "theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when isomorphic); memory = the storage's rows (f32 8 bytes per regret entry, 4 without sums or in 16 bits, compact 4 before the river and 1 on it, without the hands the turn and river cards block) + the node metadata (counted exactly; compact: one river subtree shape per river deal) + one showdown table per river board + 2 KB per thread and hand (a river: 256 bytes) + 13 MB (23 MB for a tree that deals cards), memory_parts by part (checked against peak RSS); time = 3.3 ns per work unit on one M3 Pro thread, threads' speed-up by tree size, iterations to the target from the theta-check spots (river 80, turn 120, flop 240 at 0.3% of the pot); +-50% on time, more on a loaded machine",
+      "est_seconds_range": "<masked>",
+      "method": "theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when isomorphic); memory = the storage's rows (f32 8 bytes per regret entry, 4 without sums or in 16 bits, compact 4 before the river and 1 on it; with the compact levers (compact_levers, only when the tree does not fit without them) the river rows without the hands the turn and river cards block) + the node metadata (counted exactly; with the levers, one river subtree shape per river deal) + one showdown table per river board + 2 KB per thread and hand (a river: 256 bytes) + 13 MB (23 MB for a tree that deals cards), memory_parts by part (checked against peak RSS); time = 3.3 ns per work unit on one M3 Pro thread, threads' speed-up by tree size, iterations to the target from the theta-check spots (river 80, turn 120, flop 240 at 0.3% of the pot); +-50% on time, more on a loaded machine",
       "storage": "f32",
       "storage_reason": "auto: 14 MB fits the 4295 MB memory limit",
       "memory_parts": {

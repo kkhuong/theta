@@ -1404,50 +1404,59 @@ mod tests {
     fn compact_storage_follows_f32_last_iterate() {
         use crate::kernel::{CfrVariant, KernelOptions};
         let li = KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: true };
-        let mut a = crate::tree::build_without_sums(turn_game);
-        let mut b = crate::tree::build_compact(turn_game);
-        a.set_kernel_options(li);
-        b.set_kernel_options(li);
-        assert!(b.is_compact() && !b.is_compressed() && !a.is_compact());
-        // Bytes: turn entries 4, river entries 1, the river rows without the hands the river card blocks.
-        fn street_entries(n: &Node, e: &mut [usize; 3], kept: &mut usize) {
-            match n {
-                Node::Action(x) => {
-                    e[x.board.len() - 3] += x.regrets.len().max(x.packed.as_ref().map_or(0, |p| p.entries()));
-                    *kept += x.packed.as_ref().map_or(0, |p| p.stored());
-                    x.children.iter().for_each(|c| street_entries(c, e, kept));
+        // Without the memory levers (the default) and with both (`tree::CompactLevers`).
+        for levers in [crate::tree::CompactLevers::OFF, crate::tree::CompactLevers::ON] {
+            let mut a = crate::tree::build_without_sums(turn_game);
+            let mut b = crate::tree::build_compact_with(levers, turn_game);
+            a.set_kernel_options(li);
+            b.set_kernel_options(li);
+            assert!(b.is_compact() && !b.is_compressed() && !a.is_compact());
+            assert_eq!(b.compact_levers(), levers);
+            // Bytes: turn entries 4, river entries 1 (with the trim lever, the river rows without the hands the river card
+            // blocks).
+            fn street_entries(n: &Node, e: &mut [usize; 3], kept: &mut usize) {
+                match n {
+                    Node::Action(x) => {
+                        e[x.board.len() - 3] += x.regrets.len().max(x.packed.as_ref().map_or(0, |p| p.entries()));
+                        *kept += x.packed.as_ref().map_or(0, |p| p.stored());
+                        x.children.iter().for_each(|c| street_entries(c, e, kept));
+                    }
+                    Node::Chance(c) => c.children_iter().for_each(|(_, c)| c.with(|c| street_entries(c, e, kept))),
+                    _ => {}
                 }
-                Node::Chance(c) => c.children_iter().for_each(|(_, c)| c.with(|c| street_entries(c, e, kept))),
-                _ => {}
             }
-        }
-        let (mut e, mut kept) = ([0; 3], 0);
-        street_entries(&b.root, &mut e, &mut kept);
-        // Two codes per 16-bit word: a row's odd last code takes a byte more.
-        let river = b.storage_bytes() - 4 * (e[0] + e[1]);
-        assert!(kept < e[2] && kept > e[2] * 9 / 10, "{kept} of {} river entries kept", e[2]);
-        assert!(river >= kept && river < kept + kept / 100, "{river} bytes for {kept} river entries");
-        assert_eq!(a.storage_bytes(), 4 * (e[0] + e[1] + e[2]));
-        for _ in 0..200 {
-            a.iterate();
-            b.iterate();
-        }
-        let (ea, _) = a.exploitability_fast();
-        let (eb, _) = b.exploitability_fast();
-        println!("exploitability f32 {ea}, compact {eb} (pot {})", a.cfg.pot);
-        assert!(eb < 0.005 * a.cfg.pot && eb < 1.5 * ea + 0.0005 * a.cfg.pot, "{ea} vs {eb}");
-        // Same bits on any thread count (the rounding is a hash of the row).
-        let mut c = crate::tree::build_compact(turn_game);
-        c.set_kernel_options(li);
-        rayon::ThreadPoolBuilder::new().num_threads(1).build().unwrap().install(|| {
+            let (mut e, mut kept) = ([0; 3], 0);
+            street_entries(&b.root, &mut e, &mut kept);
+            // Two codes per 16-bit word: a row's odd last code takes a byte more.
+            let river = b.storage_bytes() - 4 * (e[0] + e[1]);
+            if levers.trim {
+                assert!(kept < e[2] && kept > e[2] * 9 / 10, "{kept} of {} river entries kept", e[2]);
+            } else {
+                assert_eq!(kept, e[2]);
+            }
+            assert!(river >= kept && river < kept + kept / 100, "{river} bytes for {kept} river entries");
+            assert_eq!(a.storage_bytes(), 4 * (e[0] + e[1] + e[2]));
             for _ in 0..200 {
-                c.iterate();
+                a.iterate();
+                b.iterate();
             }
-        });
-        assert_eq!(c.exploitability_fast().0, eb);
-        // The f64 reader agrees with the fast one.
-        let (ec, _) = b.exploitability();
-        assert!((ec - eb).abs() < 1e-3 * a.cfg.pot, "{ec} vs {eb}");
+            let (ea, _) = a.exploitability_fast();
+            let (eb, _) = b.exploitability_fast();
+            println!("exploitability f32 {ea}, compact {eb} (levers {}, pot {})", levers.name(), a.cfg.pot);
+            assert!(eb < 0.005 * a.cfg.pot && eb < 1.5 * ea + 0.0005 * a.cfg.pot, "{ea} vs {eb}");
+            // Same bits on any thread count (the rounding is a hash of the row).
+            let mut c = crate::tree::build_compact_with(levers, turn_game);
+            c.set_kernel_options(li);
+            rayon::ThreadPoolBuilder::new().num_threads(1).build().unwrap().install(|| {
+                for _ in 0..200 {
+                    c.iterate();
+                }
+            });
+            assert_eq!(c.exploitability_fast().0, eb);
+            // The f64 reader agrees with the fast one.
+            let (ec, _) = b.exploitability();
+            assert!((ec - eb).abs() < 1e-3 * a.cfg.pot, "{ec} vs {eb}");
+        }
     }
 
     /// A compact solve saved and installed into a new compact game gives the same answer (the 8-bit rows are saved
@@ -1456,18 +1465,20 @@ mod tests {
     fn compact_storage_saves_and_loads() {
         use crate::kernel::{CfrVariant, KernelOptions};
         let li = KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: true };
-        let mut g = crate::tree::build_compact(turn_game);
-        g.set_kernel_options(li);
-        for _ in 0..60 {
-            g.iterate();
+        for levers in [crate::tree::CompactLevers::OFF, crate::tree::CompactLevers::ON] {
+            let mut g = crate::tree::build_compact_with(levers, turn_game);
+            g.set_kernel_options(li);
+            for _ in 0..60 {
+                g.iterate();
+            }
+            let e = g.exploitability_fast().0;
+            let mut buf = vec![];
+            crate::save::save(&g, "{}", std::io::Cursor::new(&mut buf), Default::default()).unwrap();
+            let mut h = crate::tree::build_compact_with(levers, turn_game);
+            h.set_kernel_options(li);
+            crate::save::install(&mut h, &mut std::io::Cursor::new(&buf)).unwrap();
+            assert_eq!(h.exploitability_fast().0, e, "levers {}", levers.name());
         }
-        let e = g.exploitability_fast().0;
-        let mut buf = vec![];
-        crate::save::save(&g, "{}", std::io::Cursor::new(&mut buf), Default::default()).unwrap();
-        let mut h = crate::tree::build_compact(turn_game);
-        h.set_kernel_options(li);
-        crate::save::install(&mut h, &mut std::io::Cursor::new(&buf)).unwrap();
-        assert_eq!(h.exploitability_fast().0, e);
     }
 
     #[test]

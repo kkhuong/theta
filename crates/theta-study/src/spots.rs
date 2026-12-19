@@ -721,7 +721,8 @@ struct SolveArgs {
 }
 
 use theta_postflop::tree::build_without_sums as tp_build_without_sums;
-use theta_postflop::tree::build_compact as tp_build_compact;
+use theta_postflop::tree::build_compact_with as tp_build_compact_with;
+use theta_postflop::tree::CompactLevers;
 use theta_postflop::tree::build_16bit as tp_build_16bit;
 use storage::Storage;
 
@@ -960,7 +961,9 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         return Err("storage 16bit keeps strategy sums: not with low_memory (f32 regrets only, or storage compact)".into());
     }
     let sixteen_bytes = if isomorphic { est.bytes_isomorphic_compressed } else { est.bytes_compressed };
-    let compact_bytes = if isomorphic { est.bytes_isomorphic_compact } else { est.bytes_compact };
+    // The compact storage's memory levers: off (the fastest) when the compact tree fits without them.
+    let levers_bytes = if isomorphic { est.bytes_isomorphic_compact_levers } else { est.bytes_compact_levers };
+    let (levers, compact_bytes, levers_reason) = storage::choose_levers(storage::forced_levers()?, levers_bytes, limit_mb);
     let low_memory_bytes = if isomorphic { est.bytes_isomorphic_low_memory } else { est.bytes_low_memory };
     let variant_ok = match a.cfr_variant.as_deref() {
         Some(v) => !matches!(theta_postflop::kernel::CfrVariant::parse(v)?, theta_postflop::kernel::CfrVariant::Dcfr | theta_postflop::kernel::CfrVariant::DcfrPf | theta_postflop::kernel::CfrVariant::Linear),
@@ -994,8 +997,9 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         "est_seconds": seconds_per_iteration * iterations as f64,
         "est_seconds_range": [seconds_per_iteration * iterations as f64 * 0.5, seconds_per_iteration * iterations as f64 * 1.5],
         "method": "theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when isomorphic); memory = the \
-                   storage's rows (f32 8 bytes per regret entry, 4 without sums or in 16 bits, compact 4 before the river and 1 on it, without the hands the turn and \
-                   river cards block) + the node metadata (counted exactly; compact: one river subtree shape per river deal) + one showdown table per river board + 2 KB per thread and hand (a river: 256 bytes) + \
+                   storage's rows (f32 8 bytes per regret entry, 4 without sums or in 16 bits, compact 4 before the river and 1 on it; with the compact levers (compact_levers, \
+                   only when the tree does not fit without them) the river rows without the hands the turn and river cards block) + the node metadata \
+                   (counted exactly; with the levers, one river subtree shape per river deal) + one showdown table per river board + 2 KB per thread and hand (a river: 256 bytes) + \
                    13 MB (23 MB for a tree that deals cards), memory_parts by part (checked against peak RSS); time = 3.3 ns per work unit on one M3 Pro thread, threads' speed-up by tree size, \
                    iterations to the target from the theta-check spots (river 80, turn 120, flop 240 at 0.3% of the pot); \
                    +-50% on time, more on a loaded machine",
@@ -1006,7 +1010,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         // The chosen storage's figure by part (theta_postflop::estimate::memory).
         use theta_postflop::estimate::Storage as S;
         let kind = match storage {
-            Storage::Compact => S::Compact,
+            Storage::Compact => S::Compact(levers),
             Storage::Sixteen => S::Sixteen,
             _ if low_memory => S::F32NoSums,
             _ => S::F32,
@@ -1018,6 +1022,8 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     }
     if compact {
         estimate["memory_bytes_compact"] = json!(need_bytes);
+        estimate["compact_levers"] = json!(levers.name());
+        estimate["compact_levers_reason"] = json!(levers_reason);
     }
     if let Some(x) = speed_scale {
         estimate["speed_scale"] = json!(x);
@@ -1035,13 +1041,14 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     }
     if need_mb > limit_mb {
         return Err(format!(
-            "the tree needs about {need_mb:.0} MB in storage {}, more than the memory limit {limit_mb:.0} MB ({}; {storage_reason}); use fewer bet sizes, a lower cap, \
+            "the tree needs about {need_mb:.0} MB in storage {}, more than the memory limit {limit_mb:.0} MB ({}; {storage_reason}{}); use fewer bet sizes, a lower cap, \
              or set memory_mb. Estimate: {estimate}",
             storage.name(),
             match available_mb {
                 Some(m) => format!("{m:.0} MB available"),
                 None => "available memory unknown".into(),
-            }
+            },
+            if compact { format!("; compact levers {levers_reason}") } else { String::new() }
         ));
     }
     let kernel = kernel_options(a, compact)?;
@@ -1053,7 +1060,8 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     let li_on_gpu = kernel.last_iterate && kernel.variant == theta_postflop::kernel::CfrVariant::DcfrPlus && kernel.prune.is_none();
     let last_iterate = low_memory.then(|| {
         // The full tree in its storage (the GPU expands an isomorphic one) and the GPU's working rows.
-        let storage_bytes = if compact { est.bytes_compact } else { est.bytes_low_memory };
+        // (The GPU builds the river subtrees for good: the trim lever only.)
+        let storage_bytes = if compact { est.bytes_compact_levers[CompactLevers::ALL.iter().position(|&l| l == CompactLevers { trim: levers.trim, share: false }).unwrap_or(0)] } else { est.bytes_low_memory };
         (if compact { "compact" } else { "lowmem" }, storage_bytes as u64 + theta_postflop::estimate::gpu_working_bytes(&est.count, est.hands))
     });
     let mut device = choose_device(if sixteen { Some("cpu") } else { a.device.as_deref() }, fast, bunching, est.bytes_uncompressed as u64, limit_mb, board_cards, payoffs.is_some(), last_iterate)?;
@@ -1075,7 +1083,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     let _building = theta_runtime::control::building();
     // Low memory: no strategy sums are ever allocated.
     let built = if compact {
-        tp_build_compact(|| e.cmd("build_tree"))?
+        tp_build_compact_with(levers, || e.cmd("build_tree"))?
     } else if sixteen {
         tp_build_16bit(|| e.cmd("build_tree"))?
     } else if kernel.last_iterate {

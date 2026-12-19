@@ -239,8 +239,12 @@ mod tests {
     use crate::tree::{Node, TreeConfig};
     use crate::Game;
 
-    /// A compact game on `board` (a turn or flop root), isomorphic or not.
+    /// A compact game on `board` (a turn or flop root), isomorphic or not, with both memory levers.
     fn game(board: &str, isomorphic: bool) -> Game {
+        game_with(board, isomorphic, crate::tree::CompactLevers::ON)
+    }
+
+    fn game_with(board: &str, isomorphic: bool, levers: crate::tree::CompactLevers) -> Game {
         let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: 300.0, cap: 2, ..Default::default() };
         for p in 0..2 {
             for st in 0..3 {
@@ -251,7 +255,7 @@ mod tests {
         }
         let oop = Range::parse("99-22,A9s-A2s,K9s-K7s,QJs,JTs,T9s,98s,87s,76s,A9o-A7o,KQo").unwrap();
         let ip = Range::parse("TT+,AJs+,KQs,QJs,JTs,T9s,AQo+,KQo,55,44").unwrap();
-        crate::tree::build_compact(|| Game::with_options(cfg, [&oop, &ip], BuildOptions { compressed: false, isomorphic }).unwrap())
+        crate::tree::build_compact_with(levers, || Game::with_options(cfg, [&oop, &ip], BuildOptions { compressed: false, isomorphic }).unwrap())
     }
 
     fn shared_deals(n: &Node) -> usize {
@@ -328,8 +332,8 @@ mod tests {
     fn shared_rivers_take_less_metadata() {
         for board in ["Kh 7d 2c 5s", "Kh 7d 2c"] {
             let g = game(board, false);
-            let shared = crate::tree::Builder::new(&g.cfg, &g.t.hands).compact(true).count();
-            let unshared = crate::tree::Builder::new(&g.cfg, &g.t.hands).compact(true).share_rivers(false).count();
+            let shared = crate::tree::Builder::new(&g.cfg, &g.t.hands).compact(true).levers(crate::tree::CompactLevers::ON).count();
+            let unshared = crate::tree::Builder::new(&g.cfg, &g.t.hands).compact(true).levers(crate::tree::CompactLevers::ON).share_rivers(false).count();
             println!("{board}: node metadata shared {} B, unshared {} B", shared.meta_bytes, unshared.meta_bytes);
             assert!(shared.meta_bytes * 3 < unshared.meta_bytes, "{board}");
             assert_eq!((shared.river_words, shared.entries), (unshared.river_words, unshared.entries));
@@ -378,5 +382,42 @@ mod tests {
             g.iterate();
         }
         assert!(state(&g) == state(&h));
+    }
+
+    /// Saves load across the memory levers (a solve picks them by its memory limit, so a file may be saved with
+    /// them and loaded without, or the other way): a save of a game with both levers installs into a game without
+    /// them with the same codes (the left-out hands' are 0 on both sides) and the same answer; a save of a game without
+    /// them installs into one with both, keeping every reachable hand's codes (the answer the same within rounding of
+    /// the blocked hands' values, which never reach a decision).
+    #[test]
+    fn saves_load_across_the_levers() {
+        use crate::tree::CompactLevers;
+        let o = KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: true };
+        for (from, to) in [(CompactLevers::ON, CompactLevers::OFF), (CompactLevers::OFF, CompactLevers::ON)] {
+            let mut g = game_with("Kh 7d 2c 5s", false, from);
+            assert_eq!(g.compact_levers(), from);
+            g.set_kernel_options(o);
+            for _ in 0..15 {
+                g.iterate();
+            }
+            let mut file = std::io::Cursor::new(Vec::new());
+            crate::save::save(&g, "{}", &mut file, crate::save::Options::default()).unwrap();
+            let mut fresh = game_with("Kh 7d 2c 5s", false, to);
+            assert_eq!(fresh.compact_levers(), to);
+            fresh.set_kernel_options(o);
+            file.set_position(0);
+            crate::save::install(&mut fresh, &mut file).unwrap();
+            let (e, f) = (g.exploitability_fast().0, fresh.exploitability_fast().0);
+            assert!((e - f).abs() <= 1e-6 * e.abs().max(1.0), "{from:?} -> {to:?}: exploitability {e} vs {f}");
+            assert_eq!(g.ev_fast().map(|x| (x * 1e6).round()), fresh.ev_fast().map(|x| (x * 1e6).round()), "{from:?} -> {to:?}");
+            if from == CompactLevers::ON {
+                assert!(state(&fresh) == state(&g), "{from:?} -> {to:?}: the same codes");
+            }
+            // And it solves on from there.
+            for _ in 0..3 {
+                fresh.iterate();
+            }
+            assert!(fresh.exploitability_fast().0.is_finite());
+        }
     }
 }

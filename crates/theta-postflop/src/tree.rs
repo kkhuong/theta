@@ -213,6 +213,22 @@ impl TreeCount {
     pub fn nodes(&self) -> u64 {
         self.action.iter().sum::<u64>() + self.chance + self.fold + self.showdown
     }
+
+    /// The 16-bit words of the compact storage's river rows with every hand (`CompactLevers::trim` off; two codes per
+    /// word, a row's odd last code alone), `hands` per player: exact, for a full or an isomorphic tree.
+    pub fn river_words_full(&self, hands: [usize; 2]) -> u64 {
+        let w: u64 = (0..2).map(|p| self.river_acts[p] * hands[p] as u64 + self.river_odd[p] * (hands[p] as u64 % 2)).sum();
+        w / 2
+    }
+
+    /// The compact storage's river words (`river_words` with `trim`, else `river_words_full`) and node metadata
+    /// (`meta_compact` with `share`, else every river decision with its 8-bit body) under `levers`, for a count
+    /// made without the compact storage (`Builder::count` of a builder that is not compact).
+    pub fn compact_parts(&self, hands: [usize; 2], levers: CompactLevers) -> (u64, u64) {
+        let words = if levers.trim { self.river_words } else { self.river_words_full(hands) };
+        let meta = if levers.share { self.meta_compact } else { self.meta_bytes + self.action[2] * std::mem::size_of::<Packed>() as u64 };
+        (words, meta)
+    }
     fn times(self, k: u64) -> TreeCount {
         TreeCount {
             action: self.action.map(|x| x * k),
@@ -477,6 +493,62 @@ pub fn build_compact<R>(f: impl FnOnce() -> R) -> R {
     let r = f();
     COMPACT.with(|x| x.set(before));
     r
+}
+
+/// The compact storage's two memory levers (results/compact_river_2026-12-19): `trim`, river rows without the hands
+/// the turn and river cards block (`Live`); `share`, one river subtree shape per river deal (`crate::rivers`). Both
+/// save memory and cost time per iteration, so a solve turns them on only when the compact tree does not fit its
+/// memory limit without them (theta-study's `spots`, `compact_levers`); the default is off (the base speed path).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct CompactLevers {
+    pub trim: bool,
+    pub share: bool,
+}
+
+impl CompactLevers {
+    pub const OFF: CompactLevers = CompactLevers { trim: false, share: false };
+    pub const ON: CompactLevers = CompactLevers { trim: true, share: true };
+    /// Every set of levers: off, share, trim, on (`estimate::Estimate::bytes_compact_levers`' order).
+    pub const ALL: [CompactLevers; 4] =
+        [Self::OFF, CompactLevers { trim: false, share: true }, CompactLevers { trim: true, share: false }, Self::ON];
+
+    /// "off", "trim", "share" or "on" (both).
+    pub fn name(self) -> &'static str {
+        match (self.trim, self.share) {
+            (false, false) => "off",
+            (true, false) => "trim",
+            (false, true) => "share",
+            (true, true) => "on",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<CompactLevers> {
+        Some(match s {
+            "off" => Self::OFF,
+            "trim" => CompactLevers { trim: true, share: false },
+            "share" => CompactLevers { trim: false, share: true },
+            "on" | "both" => Self::ON,
+            _ => return None,
+        })
+    }
+}
+
+thread_local! {
+    /// Set by [`build_compact_with`]: the levers of compact trees built on this thread.
+    static LEVERS: std::cell::Cell<CompactLevers> = const { std::cell::Cell::new(CompactLevers::OFF) };
+}
+
+/// [`build_compact`] with the memory levers `levers` (`CompactLevers`; `build_compact` alone: off).
+pub fn build_compact_with<R>(levers: CompactLevers, f: impl FnOnce() -> R) -> R {
+    let before = LEVERS.with(|x| x.replace(levers));
+    let r = build_compact(f);
+    LEVERS.with(|x| x.set(before));
+    r
+}
+
+/// The levers a compact build on this thread gets (`build_compact_with`).
+pub fn compact_levers() -> CompactLevers {
+    LEVERS.with(|x| x.get())
 }
 
 thread_local! {
@@ -1099,8 +1171,11 @@ pub struct Builder<'a> {
     next_id: u32,
     /// Building a shared river subtree's shape (`crate::rivers::Shape`): its decisions get no rows.
     shape: bool,
-    /// A compact build shares each river deal's subtrees (`crate::rivers`; on by default).
+    /// A compact build shares each river deal's subtrees (`crate::rivers`; `CompactLevers::share`).
     share: bool,
+    /// A compact build's river rows leave out the hands the turn and river cards block (`Live`;
+    /// `CompactLevers::trim`).
+    trim: bool,
 }
 
 /// The arenas `Builder::build` hands rows out of: regrets and strategy sums (f32), or the 16-bit
@@ -1127,7 +1202,8 @@ impl<'a> Builder<'a> {
             lives: HashMap::new(),
             next_id: 0,
             shape: false,
-            share: true,
+            share: LEVERS.with(|x| x.get()).share,
+            trim: LEVERS.with(|x| x.get()).trim,
         }
     }
 
@@ -1138,8 +1214,18 @@ impl<'a> Builder<'a> {
         self
     }
 
+    /// Both memory levers of a compact build (`CompactLevers`; default: those of `build_compact_with`, else off).
+    pub fn levers(mut self, levers: CompactLevers) -> Self {
+        self.share = levers.share;
+        self.trim = levers.trim;
+        self
+    }
+
     /// The left-out hands of player `p` on river board `board` (`Live`; `None` when the board blocks none).
     fn live(&mut self, board: &[Card], p: usize) -> Option<Arc<Live>> {
+        if !self.trim {
+            return None;
+        }
         let hands = &self.hands[p];
         self.lives.entry((mask_of(board), p)).or_insert_with(|| Live::of(hands, board).map(Arc::new)).clone()
     }
@@ -1206,7 +1292,13 @@ impl<'a> Builder<'a> {
             // Two codes per word, a row's odd last code alone, without the hands each river board blocks (`Live`):
             // exact for a full tree; an isomorphic one (`river_words` an average) takes the bound (entries +
             // decisions) / 2 (untouched pages of a mapped block cost nothing).
-            let words = if self.iso.is_none() { count.river_words as usize } else { (river + count.action[2] as usize).div_ceil(2) };
+            let words = if !self.trim {
+                count.river_words_full([self.hands[0].len(), self.hands[1].len()]) as usize
+            } else if self.iso.is_none() {
+                count.river_words as usize
+            } else {
+                (river + count.action[2] as usize).div_ceil(2)
+            };
             Store::Compact { regrets: Arena::with_capacity(entries - river), fp8: Arena::with_capacity(words) }
         } else if self.compressed {
             Store::Packed { regrets: Arena::with_capacity(entries), sums: Arena::with_capacity(entries) }
