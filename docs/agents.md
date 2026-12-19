@@ -429,7 +429,8 @@ not depend on the machine.
       theta-check, the x86-64-v3 job), and while it runs the
       Mac does the fast gates: check-arch, the fast-test build, check-docs, the train's own affected tests
       (`scripts/test-affected.sh origin/main`), the stale-path check, theta-check, the app smoke and the unsafe gate's
-      heavy checks. The merge passes when both pass; the CI branch is deleted afterwards (the run stays listed:
+      heavy checks. The merge passes when both pass (a job that also failed in main's latest finished CI run is a known failure on
+      main: listed as `KNOWN` in the summary, not blocking; only new failures block); the CI branch is deleted afterwards (the run stays listed:
       `gh run list -R kkhuong/theta`). If CI is unavailable (no `gh`, no mirror remote, the push or the secret scan
       refused, no run within 10 minutes, none finished within 150) or `INTEGRATE_CI=off`, the whole suite runs on
       the Mac instead. **`--tier full-local`** is the old full tier (the whole suite here); the nightly and the "is
