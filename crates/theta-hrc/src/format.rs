@@ -272,8 +272,12 @@ pub(crate) fn write<W: Write + Seek>(save: &Save, writer: W) -> Result<(), Strin
     let (tree, data, index) = encode(save)?;
     let pretty = |value: &Value| serde_json::to_vec_pretty(value).map_err(|e| e.to_string());
     let mut zip = zip::ZipWriter::new(writer);
-    let options =
-        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored).large_file(true);
+    // "Made by Unix" on every OS (the zip crate's default is DOS on Windows), so a file is the same bytes wherever it
+    // was written (2026-12-18: golden_formats' .hrcz round trip differed on Windows in that header byte).
+    let options = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Stored)
+        .large_file(true)
+        .system(zip::System::Unix);
     for (name, bytes) in [
         ("settings.json", pretty(&save.settings)?),
         ("state.json", pretty(&nan_as_text(&save.state))?),

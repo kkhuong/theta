@@ -655,3 +655,10 @@ Found by the platform stream; the fixes belong to the streams that own the files
    under the temporary folder (theta-pio's `output.txt` too: `Session::set_output_dir`; the tracked copy is gone),
    `scripts/same-bits.sh` runs theta-upi in a temporary folder, and CI fails a run whose tests leave a file in the
    checkout.
+9. ~~**Windows: the first full test run**~~ (public CI run 50415349495, fixed 2026-12-18): `canonicalize` gives
+   verbatim paths (`\\?\C:\...`) that git refuses and that break when joined with `/`: `theta_runtime::tempdir::canonical`
+   and `theta_update::canonical` drop the prefix (tests, theta-update's copy lookup, theta-website's workspace);
+   clap printed `theta.exe` in help and errors (`bin_name = "theta"`); a test rewrote a file it still mapped (Windows
+   refuses, error 1224); a test expected Unix's strerror text; the zip writer marked files "made by DOS" on Windows,
+   so `.hrcz` / exports were other bytes there (`.system(Unix)` everywhere); CI's Windows jobs install `sqlite3`
+   (theta-history reads VAULT through it). The goldens compare paths with `/` on Windows.

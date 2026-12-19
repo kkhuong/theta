@@ -228,7 +228,8 @@ fn write(a: Args) -> Result<Output, String> {
         Ok(text)
     };
     let failed = |e: &dyn std::fmt::Display| format!("Failed to write archive. {e}");
-    let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    // "Made by Unix" on every OS: the same bytes wherever written (theta-hrc's writer says why).
+    let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated).system(zip::System::Unix);
     // On several threads each also compresses its file, into an archive of its own in memory,
     // whose one entry then goes into the output as it is.
     let packed_of = |file: u64| -> Result<Vec<u8>, String> {

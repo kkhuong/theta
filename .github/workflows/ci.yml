@@ -67,6 +67,9 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: nextest
+      - name: sqlite3 (Windows; theta-history reads VAULT's database through it, the golden tracker case too)
+        if: runner.os == 'Windows'
+        run: choco install sqlite --no-progress -y
       - name: Build
         run: cargo build --profile fast-test --locked --workspace
       - name: Docs cover every operation and command
