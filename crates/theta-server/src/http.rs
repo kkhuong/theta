@@ -410,6 +410,13 @@ fn serve_connection(stream: TcpStream, log_requests: bool, hosts: &Hosts) -> io:
                 }
                 sent?;
                 if !request.keep_alive {
+                    // A graceful end: say we are done (FIN), then take what the client may still send until it
+                    // closes. Windows resets a socket closed with input unread, and the reset can throw away the
+                    // reply before the client has read it (public CI, Windows, 2026-12-18: os error 10054 in
+                    // theta-server's update test). Each connection has its own thread, so the short wait costs none.
+                    let _ = stream.shutdown(Shutdown::Write);
+                    let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+                    let _ = io::copy(&mut reader.by_ref().take(64 * 1024), &mut io::sink());
                     return Ok(());
                 }
             }
