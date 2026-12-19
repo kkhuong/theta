@@ -70,14 +70,14 @@ Rosetta 2, in Docker) and in CI, which runs in the public repository github.com/
 
 | Target | check | build + tests | Notes |
 |---|---|---|---|
-| aarch64-apple-darwin | ok | this Mac: the whole suite (`scripts/test-affected.sh`, every merge's gates); CI `macos-15` (run 50370371363): builds; 419 tests passed before the run was cancelled, the only failures the goldens' machine readings (fixed below) | primary |
-| x86_64-apple-darwin | ok | this Mac under Rosetta 2, correctness only: theta-runtime, -cards, -payout, -postflop, -preflop, -pio (734 tests) pass as baseline and as x86-64-v3 (735), and `same-bits.sh` finds the two builds' answers identical ("x86_64: AVX2 and FMA"); CI `macos-15-intel`: builds (run 50370371363, cancelled during its tests by a newer push) | |
-| x86_64-unknown-linux-gnu | ok | CI `ubuntu-24.04` (run 50370371363): **1237 passed, 2 failed**, both goldens: `ram_bytes` (the 18 GB Mac's RAM recorded; the harnesses now mask machine facts by rule) and `nash_leafnet_icm`, one frequency 0.70234213 vs 0.702342128 (9th digit: glibc's `tanh` / `ln` in the leaf net against Apple's; open, ranked fix 7); x86-64-v3 job from the next run | primary |
-| aarch64-unknown-linux-gnu | ok (the `c_char` issue is gone) | CI `ubuntu-24.04-arm` (run 50370371363): **1237 passed, 2 failed**, the same two goldens as x86_64 Linux; Docker here: builds, 42 tests passed before the run was stopped (memory, "Linux test run") | primary |
+| aarch64-apple-darwin | ok | this Mac: the whole suite (`scripts/test-affected.sh`, every merge's gates); CI `macos-15`: all three shards pass (run 50431055615, 2026-12-18) | primary |
+| x86_64-apple-darwin | ok | this Mac under Rosetta 2, correctness only: theta-runtime, -cards, -payout, -postflop, -preflop, -pio (734 tests) pass as baseline and as x86-64-v3 (735), and `same-bits.sh` finds the two builds' answers identical ("x86_64: AVX2 and FMA"); CI `macos-15-intel` (run 50431055615): every test but `os::tests::machine_figures` (the peak-RSS check, on that runner only; the test now prints the value it got) | on main only: its runners queue for an hour |
+| x86_64-unknown-linux-gnu | ok | CI `ubuntu-24.04`: **all pass** (run 50431055615, the three shards; before the fixes 1237/1239: the goldens' recorded RAM and the leaf net's `tanh`); `x86-v3`: same bits baseline vs x86-64-v3 on 20 cases, the solver crates' tests on v3, `THETA_X86_LEVEL=auto` seen exec'ing the v3 program | primary |
+| aarch64-unknown-linux-gnu | ok (the `c_char` issue is gone) | CI `ubuntu-24.04-arm`: **all pass** (run 50431055615); Docker here: builds, 42 tests passed before the run was stopped (memory, "Linux test run") | primary |
 | x86_64-unknown-freebsd | ok (with `bindgen` for rquickjs, see below) | CI VM job (weekly / on demand): not run yet | |
-| x86_64-pc-windows-msvc | ok (tests compile) | CI `windows-2025`: run 50370371363 failed at checkout (files named `r:0`, `r:0:c`; Issues, 8), fixed; tests: the next run | |
+| x86_64-pc-windows-msvc | ok (tests compile) | CI `windows-2025`: **all three shards pass** (run 50431055615) after the fixes of Issues 8 and 9 and a graceful socket close in theta-website; `x86-v3`: same bits and the v3 solver tests pass | |
 | x86_64-pc-windows-gnu | ok | CI cross-build from Linux (MinGW): builds (run 50370371363) | not run: tests would need Wine |
-| theta-desktop (Tauri, own workspace) | ok on macOS | CI `satellites`: Linux and macOS ok (run 50370371363); Windows failed at checkout as above | Linux needs webkit2gtk-4.1 |
+| theta-desktop (Tauri, own workspace) | ok on macOS | CI `satellites`: Linux, macOS and Windows build (run 50431055615) | Linux needs webkit2gtk-4.1 |
 | theta-tracker (own workspace, `--features postgres`) | ok on macOS | CI `satellites` as above | |
 
 Scripts (all in `scripts/`):
