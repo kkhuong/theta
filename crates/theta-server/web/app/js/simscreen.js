@@ -20,6 +20,9 @@
 //   streetTools(card) -> [{ label, title, run }]      under a street card (Report)
 //   panels: [{ id, title, column: 'mid'|'side', draw(ctx) -> Node }]   ctx: { node, sel, cell, setSel, line, screen }
 //   nextCard(node) -> 'TURN' | 'RIVER' | null         what comes after the current decision when it ends the street
+//
+//   s.overlay(el, { street }) puts a page of its own under the strip in place of the grid and panels (the reports:
+//   simsreport.js), the street card `street` marked as open; s.overlay(null) or going to any card closes it.
 
 import { h, clear, toast } from './ui.js';
 import { CLASS_NAMES, bb, pct, cellView, cardText, heat } from './simsmodel.js';
@@ -62,6 +65,8 @@ export function createSimScreen(adapter) {
   let layout = store.get('layout', 'vert');
   let tab = 'hand';
   let busy = 0;
+  let overlayEl = null;
+  let overlayStreet = null;
   const cache = new Map();
 
   const stripEl = h('nav', { class: 'sm-strip', 'aria-label': 'Hand' });
@@ -89,6 +94,7 @@ export function createSimScreen(adapter) {
 
   /** Opens a node: the line from the root to it (the steps after it are kept when they continue it). */
   async function open(path = adapter.root()) {
+    closeOverlay();
     const my = ++busy;
     const paths = adapter.prefixes(path);
     const nodes = await Promise.all(paths.map((p) => nodeAt(p)));
@@ -102,6 +108,7 @@ export function createSimScreen(adapter) {
   /** Goes to card i of the line (a past or a later step already on the line). */
   function goTo(i) {
     if (i < 0 || i >= line.length) return;
+    closeOverlay();
     cur = i;
     draw();
   }
@@ -115,6 +122,7 @@ export function createSimScreen(adapter) {
     try {
       const node = await nodeAt(path);
       if (my !== busy) return;
+      closeOverlay();
       line = line.slice(0, i + 1);
       line[i] = { ...step, token };
       line.push({ path, node, token: null });
@@ -153,7 +161,7 @@ export function createSimScreen(adapter) {
   }
 
   function stripCard(c) {
-    const cls = `sm-card sm-${c.kind} sm-${c.status}${c.status === 'cur' ? ' sm-cur' : ''}`;
+    const cls = `sm-card sm-${c.kind} sm-${c.status}${c.status === 'cur' ? ' sm-cur' : ''}${overlayEl && c.kind === 'street' && c.street === overlayStreet ? ' sm-open' : ''}`;
     if (c.kind === 'street') {
       const go = c.index != null && line[c.index] ? () => goTo(c.index) : null;
       return h('div', { class: cls },
@@ -341,6 +349,26 @@ export function createSimScreen(adapter) {
     adapter.onNode?.(n, step());
   }
 
+  // ---------- a page under the strip (a report) ----------
+
+  /** Shows `x` under the strip instead of the grid and the panels (null: back to them). */
+  function overlay(x, { street = null } = {}) {
+    if (overlayEl && overlayEl !== x) overlayEl.remove();
+    overlayEl = x || null;
+    overlayStreet = x ? street : null;
+    bodyEl.hidden = !!x;
+    actbar.hidden = !!x;
+    el.classList.toggle('sm-overlaid', !!x);
+    if (x && x.parentNode !== el) top.after(x);
+    if (line.length) drawStrip();
+    if (!x) requestAnimationFrame(fitGrid);
+  }
+  function closeOverlay() {
+    if (!overlayEl) return;
+    overlay(null);
+    adapter.onOverlayClose?.();
+  }
+
   // ---------- size: phone layout, the grid's side ----------
 
   const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
@@ -356,6 +384,10 @@ export function createSimScreen(adapter) {
     const t = e.target;
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return false;
     if (e.metaKey || e.ctrlKey || e.altKey) return false;
+    if (overlayEl) {
+      if (e.key === 'Escape') { closeOverlay(); return true; }
+      return false;
+    }
     const n = node();
     if (e.key === 'Backspace') { back(); return true; }
     if (e.key === 'Home') { goTo(0); return true; }
@@ -369,7 +401,8 @@ export function createSimScreen(adapter) {
   }
 
   const api = {
-    el, open, play, goTo, back, onKey,
+    el, open, play, goTo, back, onKey, overlay,
+    get overlaid() { return overlayEl; },
     get line() { return line; }, get cur() { return cur; }, get sel() { return sel; }, get node() { return node(); },
     refresh: () => draw(), fit: fitGrid,
     clearCache: () => cache.clear(),

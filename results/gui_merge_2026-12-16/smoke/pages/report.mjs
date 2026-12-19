@@ -1,5 +1,5 @@
-// The flop report dialog: a quick report on 13 flops, group by hand class; Turn cards on a
-// turn spot.
+// The flop report dialog (the report page's Settings…): a quick report on 13 flops, group by hand class; the report
+// page shows it when it finishes; Turn cards on a turn spot.
 export function before() {
   localStorage.setItem('theta.postflop.form', JSON.stringify({ board: 'Kh7d2c', pot: 10, stack: 12, preset: 'simple', bets: { flop: ['50', ''], turn: ['', ''], river: ['', ''] }, cap: 1, oop: 'AA-TT,AK,AQ,KQs', ip: 'AA-99,AK,AQs,KQs,QJs', maxIterations: 60, threads: 2, accuracy: 3 }));
   localStorage.setItem('theta.report.settings', JSON.stringify({ flops: 'quick', standard: false, accuracy: 3, iterations: 40 }));
@@ -11,6 +11,10 @@ export default async function (t) {
   await sleep(500);
   click('Flop report');
   await sleep(500);
+  // The report page (simsreport.js); its Settings… is the report dialog.
+  check('the report page', /Flop report/.test(text('.sr-title h2')) && /Solve 13 flops/.test(text('.sr-run')), text('.sr-page').slice(0, 120));
+  click('Settings…');
+  await sleep(300);
   const runBtn = () => $$('dialog button').find((b) => /Run report|Add to queue/.test(b.textContent));
   check('report dialog', runBtn());
   runBtn()?.click();
@@ -21,6 +25,7 @@ export default async function (t) {
   await sleep(300);
   check('by hand class', $$('dialog .rp-tbl').length > 0);
   closeDialogs();
+  check('the report page shows the finished report', await until(() => $$('.sr-cols .sr-cards').length === 13, 5000), text('.sr-page').slice(0, 160));
 
   localStorage.setItem('theta.postflop.form', JSON.stringify({ board: '9h8h4c', pot: 10, stack: 20, preset: 'simple', bets: { flop: ['50', ''], turn: ['75', ''], river: ['75', ''] }, cap: 1, oop: 'AA,KK,99,88,44,AhKh,QhJh,T7s,65s', ip: 'AA,QQ,TT,AK,JTs,76s', maxIterations: 30, threads: 2, accuracy: 5 }));
   await go('#/');

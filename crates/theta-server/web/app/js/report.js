@@ -12,6 +12,8 @@
 // outlives this dialog and a restart); Standard report sizes (the shared report bet menu).
 //
 //   openReport({ spot, onPick(flop) })
+//   reportPrefs(), reportArgs(spot, pref, flops)   the saved report settings and a report's arguments from them
+//                                                 (the Sims report page, simsreport.js, runs its reports with them)
 
 import { decorate } from './actions.js';
 import { h, clear, fmt, field, num, select, segmented, icon, ICONS, progressBar, runJob, store, toast } from './ui.js';
@@ -21,12 +23,29 @@ import { REASONS, COSTS } from './exploit.js';
 /** Finished reports of this page visit, for Compare (newest first). */
 const DONE = [];
 
-export function openReport({ spot, onPick }) {
+/** The saved report settings (flop set, standard sizes, accuracy, iteration cap, WHY). */
+export function reportPrefs() {
   const pref = store.get('report.settings', { flops: 'quick', standard: true, accuracy: 1.5 });
   // The iteration cap: 0 = auto (each flop solves until its first decisions settle; the server's safety cap). A new key, so
   // the old saved 300 does not carry over.
   if (pref.cap == null) pref.cap = 0;
   if (pref.standard == null) pref.standard = pref.tree !== 'form';
+  return pref;
+}
+
+/** postflop_report's arguments for a spot and the settings; the settle check stays on (the report default). */
+export function reportArgs(spot, pref, flops = pref.flops) {
+  const s = { ...spot, accuracy: Number(pref.accuracy) || 1.5 };
+  delete s.max_iterations;
+  delete s.time_limit;
+  if (Math.round(pref.cap) > 0) s.max_iterations = Math.round(pref.cap);
+  delete s.threads;
+  delete s.settle;
+  return { spot: s, flops, ...(pref.standard ? { standard_sizes: true } : {}), ...(pref.why ? { why: true } : {}) };
+}
+
+export function openReport({ spot, onPick }) {
+  const pref = reportPrefs();
   const d = h('dialog', { class: 'dlg', style: { width: 'min(1080px, calc(100vw - 32px))' } });
   const bodyEl = h('div', { class: 'dlg-body rp' });
   let job = null;
@@ -66,14 +85,7 @@ export function openReport({ spot, onPick }) {
   estBtn.addEventListener('click', () => estimate());
   function saveP() { store.set('report.settings', pref); takes(); }
 
-  function args() {
-    const s = { ...spot, accuracy: Number(pref.accuracy) || 1.5 };
-    delete s.max_iterations;
-    delete s.time_limit;
-    if (Math.round(pref.cap) > 0) s.max_iterations = Math.round(pref.cap);
-    delete s.threads;
-    return { spot: s, flops: pref.flops, ...(pref.standard ? { standard_sizes: true } : {}), ...(pref.why ? { why: true } : {}) };
-  }
+  const args = () => reportArgs(spot, pref);
 
   // "Takes about" (the pace of the newest report of this spot) or "Takes roughly" (any spot); nothing before the first report.
   let takesSeq = 0;

@@ -4,7 +4,9 @@
 // each action's frequency and EV, EV / EQ / EQR, each combo) and Insights (postflop_why for the class: value, bluff,
 // denial, draw and the costs of each bet or raise against the check or call).
 //
-//   postflopSims({ handle, info, pos, model, edit, classic, flopReport, turnReport }) -> the sim screen
+//   postflopSims({ handle, info, pos, model, edit, classic, flopReport, turnReport, riverReport }) -> the sim screen
+//   (the reports, simsreport.js: flopReport(node) from the FLOP card or a flop decision's Report, turnReport(card) /
+//   riverReport(card) from the TURN / RIVER card of a line that deals that card)
 
 import { run } from './api.js';
 import { h, clear, toast } from './ui.js';
@@ -14,7 +16,7 @@ import { postflopNode, postflopSteps, stripCards, isCard, bb, pct, signed, cardT
 const OOP_C = '#006FCF';
 const IP_C = '#E07B00';
 
-export function postflopSims({ handle, info, pos, model = 'chip', edit, classic, flopReport, turnReport }) {
+export function postflopSims({ handle, info, pos, model = 'chip', edit, classic, flopReport, turnReport, riverReport }) {
   const ctx = { pos, stack: info.stack, pot0: info.pot };
   const unit = model === 'icm' ? 'ICM' : 'cEV';
   const runoutCache = new Map();
@@ -53,10 +55,11 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
     cardTools: (n) => (n?.type === 'decision' ? [
       { label: 'Lock', title: 'Lock this node (in the full browser: locks, best response, exports)', run: () => classic(n.path) },
       { label: 'Edit', title: 'Change the sizes or the spot, solve again', run: () => edit() },
-      ...(n.street === 'flop' && flopReport ? [{ label: 'Report', title: 'This decision on every flop', run: () => flopReport() }] : []),
+      ...(n.street === 'flop' && flopReport ? [{ label: 'Report', title: 'This decision on every flop', run: () => flopReport(n) }] : []),
     ] : []),
     streetTools: (c) => (c.street === 'FLOP' && c.first && flopReport ? [{ label: 'Report', title: 'Every flop after this preflop line', run: () => flopReport() }]
-      : c.street === 'TURN' && turnReport ? [{ label: 'Report', title: 'Every turn card', run: () => turnReport(c) }] : []),
+      : c.street === 'TURN' && !c.first && turnReport ? [{ label: 'Report', title: 'Every turn card after this line', run: () => turnReport(c) }]
+        : c.street === 'RIVER' && !c.first && riverReport ? [{ label: 'Report', title: 'Every river card after this line', run: () => riverReport(c) }] : []),
     panels: [
       { id: 'hand', title: 'Hand', column: 'side', draw: (c) => handPanel(c, { unit }) },
       { id: 'runouts', title: 'Runout hotness', tab: 'Runouts', column: 'mid', when: (n) => n.type === 'decision' && n.street !== 'river', draw: (c) => runoutPanel(c) },

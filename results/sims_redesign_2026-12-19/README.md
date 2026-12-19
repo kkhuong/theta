@@ -89,3 +89,59 @@ Differences from the canvas, and why:
   a size taken under 5% is marked `*` (its split is rough) instead of solving it aside.
 - Lock opens the full browser at the node (its lock panel, best response, quiz, exports) instead of a lock sheet on
   the Sims screen.
+
+## Stage 3: the reports (flop, turn, river)
+
+`js/simsreport.js` (the page and its data) and `js/simsreportmodel.js` (no DOM; node test
+`crates/theta-server/tests/sims_report_model.rs`, 66 checks on saved data in `crates/theta-server/tests/data/sims_report`),
+built on the foundation (one addition: `screen.overlay(el, { street })`, the report under the strip, the street card
+marked open). The existing report code is reused, not rewritten: report.js's settings and arguments
+(`reportPrefs` / `reportArgs`, the settle check kept on), report_queue for running, the report dialog as Settings…
+(accuracy, sizes, Insights, best size, compare, CSV), postflop_turn_cards for the turn, postflop_node for the river,
+postflop_report_save / _load for the file (`turn` / `river` hold the turn and river reports).
+
+Data in the screenshots: `app_report_flop_*`, `turn_*`, `river_*` open a report file made from theta's own numbers
+(`results/gui_merge_2026-12-16/smoke/data/sims_report.json`): the six-flop report of
+`results/settled_root_2026-12-18` (report_auto: GTO Wizard library spot MTTGeneral, 8-max, 40.125bb, **ante 0.125bb
+from every player, from the stack**, BTN opens 2.3bb, BB calls; pot 6.1bb, 37.7bb behind; settle check on; Th9h6c
+stopped unsettled at the 3000-iteration cap) and the K72 turn and river reads of
+`results/k72_turn_river_reports_2026-12-18` (theta's solve at 0.37% of the pot, run without the settle check: "Not
+checked"), chips converted to bb (1bb = 100). `app_report_live_*` are a small solve in the app (Ks7d2c, pot 6.1bb,
+37.7bb behind, BB vs BTN, flop b33, turn and river b75 / all-in, 150 iterations, 4 threads): the FLOP card's report
+before any flop report is run, and the river report reached from the tree (Flop and Turn steps above it). No report
+solve was run for this stage (the machine's load stayed at 25-30). Console: only the setup's memory probe (400 on
+purpose, as before).
+
+| | app | canvas |
+|---|---|---|
+| Flop report, BB first / BTN after the check | app_report_flop_bb_1440x900, app_report_flop_btn_1440x900 | design_StudyReport_1440x1000 |
+| Flop report, Textures | app_report_flop_textures_1440x900 | (the board's Textures tab) |
+| Turn report, BTN after the check | app_report_turn_btn_1440x900 | design_TurnReport_1440x1500 |
+| River report, BTN after the check | app_report_river_btn_1440x1200 | design_RiverReport_1440x1200 |
+| Laptop / tablet / phone | app_report_turn_bb_1280x720, app_report_turn_bb_834x1194, app_report_flop_bb_390x844, app_report_turn_bb_scrolled_390x844, app_report_live_river_bb_390x844 | |
+
+Numbers check against the sources: BB checks Ks7d2c at 86.7% frequency (settled_root's table), BTN checks 46% over the
+49 turn cards after the check (k72 README: 46.3%), BB checks the river 98.6% (k72: 98.6%).
+
+Tests: model `sims_report_model.rs` (card groups equal postflop_turn_cards's on all 49 turns of Ks7d2c, river cards on
+a four-card board, textures, bNN / rNN / All-in labels and colours, the six-flop doc, EVs adding up to the pot, EQR,
+averages, filters, sorting, columns, groups); jsdom smoke page `sims-reports` (50 checks: a solve's FLOP / TURN /
+RIVER Report, toggling, a row to its card, Esc; the file: columns, Unsettled marks, EV / EQ / EQR, three sorts, the
+rank picker, Pairing, Connectivity, Textures, the tree to the turn and river reports, the steps back, Close);
+`report` now opens the dialog from the page's Settings… and checks the page shows the finished report; `sims`,
+`postflop`, `w5-files`, `home`, `w5-shell` pass unchanged.
+
+Differences from the canvas, and why:
+- EV is GTO Wizard's pot-share EV at the street (the solve's root-relative EV plus the chips each put in before the
+  street), so both players' EVs add up to the pot; the canvas's turn and river EVs were the root-relative ones (1.2bb
+  lower on the turn of K72). EQR = EV / (EQ x pot) on the same EV (equals postflop_node's `values.eqr`).
+- The rank picker is a select per slot (the system's picker on phones) instead of click-to-cycle through 13 ranks.
+- Unsettled: a `!` mark on the flop with amber numbers, the averages that include it amber too, and "N unsettled" in
+  the title; a turn or river report shows its solve's verdict (Unsettled, or Not checked: the Sims solves run without
+  the settled-root check, which tracks only the flop's first decisions).
+- A report file whose flops do not include the solved spot opens on its own page (no strip: there is no line to
+  show); with the solved flop it opens under the strip as on the canvas.
+- A flop row opens that flop: the solved one on the Sims screen, another in the setup with that board (the canvas
+  linked only K72). IP's bet in the tree goes to the next street's report on the solved flop / the line's turn card,
+  or to a report the file keeps; other bets are dimmed.
+- No "In short" or Insights tables on the page (no explaining prose); they stay in the dialog behind Settings….

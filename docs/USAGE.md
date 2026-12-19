@@ -639,7 +639,10 @@ at the node, before and after):
   was run with), `turn` (`{flop: turn report}`) and `river` (`{"flop turn": river report}`), `title`. The file is a
   `.theta` of kind report (header flag 3; theta-save's `report` module: the JSON, zstd-compressed). Load (`path`)
   returns `flop`, `turn`, `river`, `request`, `title`, `time_saved` and the number of `flops`. The Postflop page's
-  flop report has Save…, and opening the file (Open, Open Recent, Finder) shows the report again.
+  flop report has Save…, and opening the file (Open, Open Recent, Finder) shows the report again. The app's turn and
+  river reports (the Sims reports, docs/GUI.md) are kept as its report documents (`js/simsreportmodel.js`: `kind`,
+  `line`, `steps`, `pot`, `behind`, `first` / `reply` actions, one row per card with both decisions' frequencies and
+  both players' EV, EQ, EQR); the server stores them as given.
 - `file_kind`: what a file is before opening it (`path` -> `exists`, `bytes`, `format` (the extension) and `kind`:
   preflop, postflop, multiway, report, setup, or null). Reads only the file's first bytes; the app routes a file to
   its page with it.

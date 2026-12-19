@@ -36,6 +36,7 @@ import { parseBoard } from './boardtext.js';
 import { helpLink } from './help.js';
 import { settings, studyMode } from './settings.js';
 import { postflopSims } from './simspost.js';
+import { createReports } from './simsreport.js';
 
 const SUITS = ['s', 'h', 'd', 'c'];
 const SUIT_GLYPH = { s: '♠', h: '♥', d: '♦', c: '♣' };
@@ -544,8 +545,11 @@ export function postflopPage() {
 
   // ---------- the Sims screen (simspost.js): the solved spot on one screen; Change / Edit come back here ----------
   const simHost = h('div', { class: 'sm-host', hidden: true });
-  const page = h('div', { class: 'pf-page' }, el, simHost);
+  // A report without a solved spot (a report file, or a report run from the setup): the report page on its own.
+  const rpHost = h('div', { class: 'sm-host sr-host', hidden: true });
+  const page = h('div', { class: 'pf-page' }, el, simHost, rpHost);
   let sims = null;
+  let reports = null;
   let simsHandle = null;
   let simOn = store.get('postflop.simView', true);
   function simSpot() {
@@ -564,13 +568,18 @@ export function postflopPage() {
     if (!sims || simsHandle !== handle || sims.solveTick !== solveTick) {
       sims?.dispose();
       const { pos, info, model } = simSpot();
+      reports?.dispose();
+      // The street card's chance node (TURN, RIVER), or a path given (Runout hotness's Full report).
+      const at = (c) => c?.path || (c?.index != null ? sims.line[c.index]?.path : null);
       sims = postflopSims({
         handle, info, pos, model,
         edit: () => showSetup(),
         classic: (q) => { showSetup(); go(q); },
-        flopReport: () => flopReport(),
-        turnReport: (c) => { const q = c?.path || sims?.node?.path; if (q) openTurnCards({ handle, path: q, isChance: true, onPick: (x) => sims.open(x) }); },
+        flopReport: (n) => reports.flop(null, null, n?.actorKey === 'ip' ? 'reply' : 'first'),
+        turnReport: (c) => { const q = at(c); if (q) reports.turn(q); },
+        riverReport: (c) => { const q = at(c); if (q) reports.river(q); },
       });
+      reports = reportsFor(sims, { pos, info, model });
       sims.solveTick = solveTick;
       simsHandle = handle;
       clear(simHost, sims.el);
@@ -582,7 +591,22 @@ export function postflopPage() {
     sims.open(p).catch((e) => toast(e.message, 'error'));
     store.set('postflop.simPath', p);
   }
+  /** The Sims reports on a screen (sims) or on their own page (rpHost). */
+  function reportsFor(screen, { pos, info, model }) {
+    const r = createReports({
+      screen, host: screen ? null : rpHost, handle: () => (screen ? handle : null), pos, info, model,
+      solveInfo: () => solveInfo,
+      spot: () => reportSpot(),
+      pickFlop: (flop) => { f.board = flop; save(); drawForm(); showSetup(); toast(`Board ${flop}: solve it for the full tree`); },
+      settings: () => flopReport(true),
+      onChange: (st) => noteReports(st),
+      onClose: screen ? null : () => showSetup(),
+    });
+    if (lastReport) r.seed(lastReport);
+    return r;
+  }
   function showSetup() {
+    rpHost.hidden = true;
     simOn = false;
     store.set('postflop.simView', false);
     if (sims?.node) store.set('postflop.simPath', sims.node.path);
@@ -1155,12 +1179,50 @@ export function postflopPage() {
     openTrainer({ title: `Quiz: ${where}`, deal: () => postflopDeal(node, deco, (hand) => study.matches(hand)), unit: node.ev_units === 'payout' ? '$' : 'bb', board: node.board });
   }
 
-  function flopReport() {
+  /** The spot of the form without its board: what a flop report solves on every flop. */
+  function reportSpot() {
     let args;
-    try { args = argsOf(); } catch (e) { if (!/board/i.test(e.message)) { toast(e.message, 'error'); return; } args = argsOf({ noBoard: true }); }
+    try { args = argsOf(); } catch (e) { if (!/board/i.test(e.message)) throw e; args = argsOf({ noBoard: true }); }
     const { board, ...spot } = args;
     void board;
-    showReport(spot, null);
+    return spot;
+  }
+  /** The flop report: on the Sims screen of the solved spot, else on its own page; `classic` opens the report dialog
+   *  (settings, best size, compare, CSV, Insights). */
+  function flopReport(classic = false) {
+    let spot;
+    try { spot = reportSpot(); } catch (e) { toast(e.message, 'error'); return; }
+    if (classic) { showReport(spot, null); return; }
+    reportPage((r) => r.showFlop(null, null, 'first'));
+  }
+  /** Shows a report: on the Sims screen when a spot is solved, else on the report page. */
+  function reportPage(fn, { own = false } = {}) {
+    if (handle && !own) {
+      if (!sims || simsHandle !== handle || sims.solveTick !== solveTick || simHost.hidden) showSims(sims?.node?.path || store.get('postflop.simPath', 'r:0'));
+      fn(reports);
+      return;
+    }
+    const sp = store.get('postflop.solvedSpot', null) || {};
+    const spot = lastReport?.request?.spot || lastReport?.flop?.spot || {};
+    reports?.dispose();
+    reports = reportsFor(null, { pos: { oop: sp.oop || f.oopPos || 'OOP', ip: sp.ip || f.ipPos || 'IP' }, info: { pot: Number(spot.pot ?? f.pot), stack: Number(spot.stack ?? f.stack), board: '' }, model: spot.model?.kind === 'icm' || sp.model === 'icm' ? 'icm' : 'chip' });
+    el.hidden = true;
+    simHost.hidden = true;
+    rpHost.hidden = false;
+    setCrumbs(['Postflop', '#/postflop'], ['Report']);
+    fn(reports);
+  }
+  /** The reports on screen changed (a flop report finished, a turn or river report was read): Save Report keeps them all. */
+  function noteReports(st) {
+    const fresh = st.flop && st.flop !== lastReport?.flop;
+    lastReport = { ...(lastReport || {}), flop: st.flop || lastReport?.flop || null, request: st.request || lastReport?.request || null, turn: st.turn, river: st.river, path: fresh ? null : lastReport?.path || null };
+    desktop.refreshMenu();
+    if (fresh && !st.flop.cached && !st.fromFile) {
+      const r = st.flop;
+      const n = r.flops?.length || 0;
+      autosave({ kind: 'report', name: `Flop report ${n} flops`, detail: 'Report', write: (p) => run('postflop_report_save', { path: p, flop: r, ...(st.request ? { request: st.request } : {}), overwrite: true }) })
+        .then((p) => { if (p && lastReport?.flop === r) lastReport.path = p; });
+    }
   }
 
   // ---------- report files (postflop_report_save / _load) and the desktop app's File menu ----------
@@ -1170,7 +1232,8 @@ export function postflopPage() {
       saved,
       onReport: (r, request) => {
         if (r.partial || r.cancelled) return;
-        lastReport = { flop: r, request };
+        lastReport = { ...(lastReport || {}), flop: r, request };
+        reports?.setFlop(r, request);
         desktop.refreshMenu();
         const n = r.flops?.length || 0;
         autosave({ kind: 'report', name: `Flop report ${n} flops`, detail: 'Report', write: (p) => run('postflop_report_save', { path: p, flop: r, request, overwrite: true }) })
@@ -1187,18 +1250,20 @@ export function postflopPage() {
       lastReport = { flop: doc.flop, request: doc.request, turn: doc.turn, river: doc.river, path };
       recent.add({ path, kind: 'report', format: 'theta' });
       desktop.refreshMenu();
-      const spot = doc.request?.spot || doc.flop?.spot || {};
-      showReport(spot, doc.flop);
+      // The report page: on the Sims screen when the file's flop is the solved one, else on its own.
+      const solved = String(solveInfo?.board || '').replace(/\s+/g, '');
+      if (handle && solved && (doc.flop?.flops || []).some((x) => x.flop === solved)) reportPage((r) => r.file(doc));
+      else reportPage((r) => r.file(doc), { own: true });
     } catch (e) { toast(e.message, 'error'); } finally { setStatus(); }
   }
   async function saveReport() {
     if (!lastReport) { toast('Run or open a report first.'); return; }
-    const n = lastReport.flop.flops?.length || 0;
+    const n = lastReport.flop?.flops?.length || 0;
     const target = await saveDialog({ kind: 'report', name: `Flop report ${n} flops`, title: 'Save Report' });
     if (!target) return;
     try {
       const { turn, river } = lastReport;
-      const r = await run('postflop_report_save', { path: target.path, flop: lastReport.flop, ...(lastReport.request ? { request: lastReport.request } : {}), ...(turn ? { turn } : {}), ...(river ? { river } : {}), overwrite: true });
+      const r = await run('postflop_report_save', { path: target.path, flop: lastReport.flop || { flops: [] }, ...(lastReport.request ? { request: lastReport.request } : {}), ...(turn ? { turn } : {}), ...(river ? { river } : {}), overwrite: true });
       lastReport.path = target.path;
       recent.add({ path: target.path, kind: 'report', format: 'theta' });
       toast(`Saved ${r.path}`);

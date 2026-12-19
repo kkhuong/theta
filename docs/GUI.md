@@ -104,7 +104,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
 - **Desktop app** (`crates/theta-desktop`, 2026-12-18; designs "Desktop app: File menu" and "Desktop app: Save panel"):
   the native File menu (desktop.js receives its items; each page lists what applies with `fileActions`), theta's
   Format / Precision sheet before the system's Save panel, the Sims folder autosave, drops and Finder opens routed to
-  their page (`files.js` routeOpen, `file_kind`), a report file opened in the flop report dialog, and the close
+  their page (`files.js` routeOpen, `file_kind`), a report file opened on the Sims report page, and the close
   button's unsaved dot. The browser build keeps the in-page dialogs (`isDesktop()` false). Screens:
   `results/desktop_files_2026-12-18/`.
 - **Preflop**: spot on the left (Quick MTT, tournament or cash; presets; stacks by seat; SB, ante and who posts it — BB ante
@@ -173,6 +173,34 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   the setup's full browser (locks, best response, quiz, exports) are one click away; Change goes to the setup, whose
   "Sims screen" button comes back. The form names the players by position (Out of position / In position: BB, SB,
   BTN ...; from a preflop line, its seats).
+- **Sims reports** (`js/simsreport.js`, model `js/simsreportmodel.js` tested in node by
+  `crates/theta-server/tests/sims_report_model.rs`; 2026-12-19; the design's StudyReport, TurnReport and RiverReport
+  boards): the FLOP card's Report (or a flop decision's Report tool) opens the flop report under the strip, the TURN
+  and RIVER cards of a line that deals that card (`streetTools`) the turn and river reports; the open street card is
+  marked, Report again, Esc, × or any strip card closes it (`screen.overlay(el, { street })`, the foundation's one
+  addition). Left: the line as a tree: the earlier streets as steps (board, "BB Check · BTN b20 · BB Call"; a click
+  opens that street's report), the report's street, OOP's first decision and, after its check, IP's (position, stack
+  behind, SPR, pot, the mix over the flops or cards shown, each action at its frequency); OOP's check goes to IP's
+  decision, IP's bet to the next street's report after OOP calls (on the solved flop; on the line's turn card).
+  Right: EV | EQ | EQR (the shown player's, GTO Wizard's pot-share EV: both players' EVs add up to the pot; EQR = EV /
+  (EQ x pot)), Flops | Textures (turn and river: Cards | Groups), the rank picker (three slots on the flop, one on
+  the turn and river; a pair needs both), Pairing and Connectivity on the flop; Flops: one column per suit pattern
+  (turn and river: per card group as postflop_turn_cards: overcards, pairs the top card, pairs a lower card, flush
+  cards, straight cards, blanks; a card can be in two), its share of all flops or cards, an All row (weighted) and a
+  mix bar per flop or card, sorted by board, by any action chip's frequency or by the number (click again to turn
+  the order); a row opens that flop (the solved one on the Sims screen, another in the setup) or that card on the
+  Sims screen. Textures / Groups: the weighted mix, each action's frequency, both players' EV, EQ and EQR per
+  group. A flop the settled-root check flagged has the amber `!` and amber numbers, the averages that include it too,
+  the title "N unsettled"; a turn or river report carries its solve's verdict (Unsettled, or Not checked for a solve
+  run without the check). The flop report's set (N solved, 13, 44, 95, 184, 1,755) and Solve N flops run it through
+  report_queue with the report settings (the settle check stays on), the rows filling in as flops finish, Stop;
+  Settings… opens the report dialog (accuracy, sizes, Insights, best size, compare, CSV). Turn report: two
+  postflop_turn_cards reads (after "" and the check); river report: postflop_node at every river card and after its
+  check (six at a time). Save Report writes the flop report with every turn and river report read
+  (postflop_report_save `turn` / `river`); opening the file shows the report page (on the Sims screen when the
+  file's flops include the solved one, else on its own page, Sims › Postflop › Report). The setup's Flop report…
+  opens the same page. Phones: the line above the report, one column, 44px controls. CSS: section "Sims reports" of
+  `app.css`, classes `sr-*`.
 - **Postflop setup**: builder (board picker, pot and stack in bb with SPR, OOP/IP ranges as mini grids that open the
   range editor, paste, or take a range from the preflop node; bet-size presets with their memory: SRP, SRP with a flop raise, SRP two sizes, 3-bet
   pot, simple; the Raise % pot fields take raise sizes by level with `|` ("33,55 | a": first raise 33 or 55 %, later
