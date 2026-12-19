@@ -41,6 +41,8 @@ impl Game {
         if self.is_compressed() {
             return Err("turn compression off before locking".into());
         }
+        // Locks are kept on the nodes: shared river subtrees (compact storage) are built for good first.
+        self.unshare_rivers();
         let hands = self.t.hands[player].clone();
         let weights = self.t.weights[player].clone();
         let mut locked = Vec::new();
@@ -70,8 +72,9 @@ impl Game {
                         go(c, player, p, keep, count);
                     }
                 }
+                // Shared river subtrees (compact storage) are never locked (a lock unshares its deal).
                 Node::Chance(c) => {
-                    for (card, child) in c.cards.clone().into_iter().zip(c.children.iter_mut()) {
+                    for (card, child) in c.cards.clone().into_iter().zip(c.built_children_mut().iter_mut()) {
                         go(child, player, format!("{path}:{}", crate::cards::card_str(card)), keep, count);
                     }
                 }
@@ -151,7 +154,7 @@ fn walk(
         }
         Node::Chance(c) => {
             let cards = c.cards.clone();
-            for (card, child) in cards.into_iter().zip(c.children.iter_mut()) {
+            for (card, child) in cards.into_iter().zip(c.children_mut().iter_mut()) {
                 walk(child, player, hands, reach.clone(), format!("{path}:{}", crate::cards::card_str(card)), line, skip, f, locked)?;
             }
         }

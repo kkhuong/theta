@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { File as NodeFile } from 'node:buffer';
 
 export function before(t) {
+  localStorage.setItem('theta.preflop.view', '"classic"'); // the three panes (the Sims screen has its own page: simspre)
   globalThis.Element = t.w.Element;
   localStorage.setItem('theta.app.recent', JSON.stringify([{ path: '/nowhere/old.theta', kind: 'preflop', format: 'theta', at: 1 }]));
 }

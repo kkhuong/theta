@@ -4,6 +4,7 @@
 // paid-at-once column, mystery line; then a push/fold FGS spot built with these settings is solved.
 import fs from 'node:fs';
 export function before(t) {
+  localStorage.setItem('theta.preflop.view', '"classic"'); // the three panes (the Sims screen has its own page: simspre)
   globalThis.Element ??= t.w.Element; // menu.js checks instanceof Element (not in the harness's globals)
   localStorage.setItem('theta.preflop.kind', JSON.stringify('tournament'));
 }

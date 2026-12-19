@@ -6,6 +6,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+export function before() {
+  localStorage.setItem('theta.preflop.view', '"classic"'); // the three panes (the Sims screen has its own page: simspre)
+}
 export default async function (t) {
   const { $, $$, text, go, until, check, click, input, sleep, w, ROOT } = t;
   await go('#/preflop');

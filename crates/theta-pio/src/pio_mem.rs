@@ -118,8 +118,16 @@ pub fn tree_bytes(root: &Node, flags: u64) -> (u64, u64) {
                 }
             }
             Node::Chance(c) => {
-                *nodes += structural_bytes(0x5338, c.children.len() as u32);
-                for ch in &c.children {
+                *nodes += structural_bytes(0x5338, c.cards.len() as u32);
+                // The compact storage's shared river subtrees (theta-postflop `rivers`): every card's is the shape.
+                if let Some(shape) = c.shape() {
+                    let (mut n, mut s) = (0, 0);
+                    walk(shape, flags, &mut n, &mut s);
+                    *nodes += n * c.cards.len() as u64;
+                    *strats += s * c.cards.len() as u64;
+                    return;
+                }
+                for ch in c.children().iter() {
                     walk(ch, flags, nodes, strats);
                 }
             }
@@ -149,7 +157,7 @@ pub fn rebuild_extra(root: &Node, old_flags: u64, new_flags: u64) -> u64 {
                         .sum::<i64>()
             }
             Node::Chance(c) => c
-                .children
+                .children()
                 .iter()
                 .map(|ch| walk(ch, old_flags, new_flags))
                 .sum(),

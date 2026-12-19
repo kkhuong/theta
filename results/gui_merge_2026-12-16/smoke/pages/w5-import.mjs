@@ -4,7 +4,10 @@
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
-export function before(t) { globalThis.Element = t.w.Element; }
+export function before(t) {
+  globalThis.Element = t.w.Element;
+  localStorage.setItem('theta.preflop.view', '"classic"'); // the three panes (the Sims screen has its own page: simspre)
+}
 
 export default async function (t) {
   const { $, $$, text, go, until, check, click, dialog, closeDialogs, key, sleep, w, input, ROOT, WEB } = t;

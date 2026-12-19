@@ -2,6 +2,7 @@
 // menu and its commands through live runs, the tree view, ▾ branches, the board view of a postflop
 // decision, the unit switch, grid modes, the table and settings panels, the unsaved question, ⌘S.
 export function before(t) {
+  localStorage.setItem('theta.preflop.view', '"classic"'); // the three panes (the Sims screen has its own page: simspre)
   globalThis.Element ??= t.w.Element; // menu.js tests `at instanceof Element`
   localStorage.setItem('theta.preflop.kind', JSON.stringify('tournament'));
   localStorage.setItem('theta.preflop.tForm', JSON.stringify({ players: 3, stacks: [15, 15, 15], sb: 0.5, ante: 1, anteMode: 'bb', model: 'icm', left: 3, payouts: '50, 30, 20', bountyMode: 'none', engine: 'full', samples: 300000, postflop: true, geo: 66, preset: null, name: 'W1 MC' }));

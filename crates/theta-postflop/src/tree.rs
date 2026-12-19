@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::arena::{Arena, NodeArena, NodeBox, Row, Seq, SharedSeq};
+use crate::rivers::{Child, ChildMut, Rivers, Run, Shape};
 use crate::cards::{board_str, card_str, mask_of, Card};
 use crate::eval::eval;
 
@@ -194,6 +195,18 @@ pub struct TreeCount {
     /// Bytes of node metadata (`crate::arena::NodeArena`): node bodies, child slots, action
     /// lists and chance cards, alignment included.
     pub meta_bytes: u64,
+    /// Actions of each player's river decisions, summed (the river rows' count of `actions`), and how many of those
+    /// decisions have an odd number of actions (an 8-bit row of odd length ends in a half word).
+    pub river_acts: [u64; 2],
+    pub river_odd: [u64; 2],
+    /// River entries the compact storage keeps: without the hands each river board blocks (`Live`), and the 16-bit
+    /// words they take (two codes per word, a row's odd last code alone). Exact for a full tree; for an isomorphic
+    /// one (fewer runouts built) the average over every runout.
+    pub river_kept: u64,
+    pub river_words: u64,
+    /// `meta_bytes` of a compact build (`build_compact`): each river deal's subtrees shared (`crate::rivers`: a shape,
+    /// each card's scales and rows' handles), an 8-bit body per river decision that is not shared (a river root's).
+    pub meta_compact: u64,
 }
 
 impl TreeCount {
@@ -209,6 +222,11 @@ impl TreeCount {
             entries: self.entries * k,
             street_entries: self.street_entries.map(|x| x * k),
             meta_bytes: self.meta_bytes * k,
+            river_acts: self.river_acts.map(|x| x * k),
+            river_odd: self.river_odd.map(|x| x * k),
+            river_kept: self.river_kept * k,
+            river_words: self.river_words * k,
+            meta_compact: self.meta_compact * k,
         }
     }
 }
@@ -224,6 +242,13 @@ impl std::ops::AddAssign for TreeCount {
         self.showdown += o.showdown;
         self.entries += o.entries;
         self.meta_bytes += o.meta_bytes;
+        for p in 0..2 {
+            self.river_acts[p] += o.river_acts[p];
+            self.river_odd[p] += o.river_odd[p];
+        }
+        self.river_kept += o.river_kept;
+        self.river_words += o.river_words;
+        self.meta_compact += o.meta_compact;
     }
 }
 
@@ -470,6 +495,78 @@ pub fn build_16bit<R>(f: impl FnOnce() -> R) -> R {
     r
 }
 
+/// The hands of one player that a compact river decision's row leaves out (2026-12-19,
+/// results/compact_river_2026-12-19): those holding a card dealt after the root (the turn or river card; the hand
+/// lists already leave out the root board's). They never reach the decision (their reach is 0 below the deal), so
+/// their regrets do nothing; the walk sees them as 0 (the uniform strategy) and their values are not kept.
+/// One per river board and player, shared by every decision of that player on that board.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Live {
+    /// The player's hands: a full row's width.
+    pub n: usize,
+    /// The left-out hands' indices, ascending (at least one: a board that blocks none has no `Live`).
+    pub blocked: Box<[u16]>,
+}
+
+impl Live {
+    /// The left-out hands of `hands` on `board` (the hands holding a card of `board`), `None` if there are none.
+    pub fn of(hands: &[(Card, Card)], board: &[Card]) -> Option<Live> {
+        let mask = mask_of(board);
+        let blocked: Box<[u16]> =
+            hands.iter().enumerate().filter(|(_, &(a, b))| mask & (1u64 << a | 1u64 << b) != 0).map(|(i, _)| i as u16).collect();
+        (!blocked.is_empty()).then(|| Live { n: hands.len(), blocked })
+    }
+
+    /// Hands kept: a stored row's width.
+    #[inline]
+    pub fn kept(&self) -> usize {
+        self.n - self.blocked.len()
+    }
+
+    /// The kept hands of `src` (action-major rows of `n`) into `dst` (rows of `kept()`), in order.
+    pub fn gather<T: Copy>(&self, src: &[T], dst: &mut [T]) {
+        let (n, k) = (self.n, self.kept());
+        debug_assert!(src.len() % n == 0 && dst.len() == src.len() / n * k);
+        for (s, d) in src.chunks_exact(n).zip(dst.chunks_exact_mut(k)) {
+            let (mut from, mut to) = (0usize, 0usize);
+            for &b in self.blocked.iter() {
+                let b = b as usize;
+                d[to..to + (b - from)].copy_from_slice(&s[from..b]);
+                to += b - from;
+                from = b + 1;
+            }
+            d[to..].copy_from_slice(&s[from..]);
+        }
+    }
+
+    /// The inverse of `gather`, in place: `buf` (rows of `n`) holds the stored rows (rows of `kept()`) at its front;
+    /// they are spread to their hands' places and the left-out hands set to `zero`. Rows and segments move from the
+    /// last to the first, each to a place at or after its own, so nothing is overwritten before it is moved.
+    pub fn spread<T: Copy>(&self, buf: &mut [T], zero: T) {
+        let (n, k) = (self.n, self.kept());
+        debug_assert!(buf.len() % n == 0);
+        for a in (0..buf.len() / n).rev() {
+            let mut s = a * k + k;
+            let mut end = n;
+            for &b in self.blocked.iter().rev() {
+                let b = b as usize;
+                let len = end - (b + 1);
+                buf.copy_within(s - len..s, a * n + b + 1);
+                s -= len;
+                buf[a * n + b] = zero;
+                end = b;
+            }
+            debug_assert_eq!(s - end, a * k);
+            buf.copy_within(s - end..s, a * n);
+        }
+    }
+}
+
+thread_local! {
+    /// A gathered row's scratch (`Packed::store_regrets` with left-out hands).
+    static GATHER: std::cell::RefCell<Vec<f32>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
 /// postflop-solver's compressed storage: regrets as i16 and strategy sums as u16, each
 /// scaled so the node's largest magnitude maps to the type's maximum.
 #[derive(Clone, Debug)]
@@ -479,21 +576,41 @@ pub(crate) struct Packed {
     pub regret_scale: f32,
     /// The strategy sums' scale; below 0 marks the compact storage's 8-bit body (`build_compact`): `regrets` then
     /// holds the row's 8-bit codes two per word (`crate::fp8::encode_words`, scale `regret_scale`), `-strat_scale`
-    /// is the row's entry count, and there are no sums (`strat` is empty; the answer is the last iterate). The body
-    /// keeps the 16-bit body's size (a decision's metadata is the same in every storage).
+    /// is the row's entry count (`actions x hands`), and there are no sums (`strat` is empty; the answer is the last
+    /// iterate).
     pub strat_scale: f32,
+    /// An 8-bit body's left-out hands (`Live`): the codes are then `actions x kept()`, the kept hands of each action
+    /// in order; every reader and writer below spreads and gathers, so callers see full rows. `None`: every hand.
+    pub live: Option<Arc<Live>>,
 }
 
 impl Packed {
     /// A 16-bit body with these rows.
     pub fn new16(regrets: Row<i16>, strat: Row<u16>) -> Packed {
-        Packed { regrets, strat, regret_scale: 0.0, strat_scale: 0.0 }
+        Packed { regrets, strat, regret_scale: 0.0, strat_scale: 0.0, live: None }
     }
 
-    /// An 8-bit body of `entries` regrets in `words` (`crate::fp8::words(entries)` long).
-    pub fn new8(words: Row<i16>, entries: usize) -> Packed {
-        debug_assert!(entries > 0 && entries < 1 << 24 && words.len() == crate::fp8::words(entries));
-        Packed { regrets: words, strat: Row::new(), regret_scale: 0.0, strat_scale: -(entries as f32) }
+    /// An 8-bit body of `entries` regrets (`actions x hands`) in `words` (`crate::fp8::words` of the stored entries:
+    /// `entries`, or `actions x live.kept()` with left-out hands).
+    pub fn new8(words: Row<i16>, entries: usize, live: Option<Arc<Live>>) -> Packed {
+        debug_assert!(entries > 0 && entries < 1 << 24);
+        let pk = Packed { regrets: words, strat: Row::new(), regret_scale: 0.0, strat_scale: -(entries as f32), live };
+        debug_assert!(pk.live.as_ref().is_none_or(|l| entries % l.n == 0) && pk.regrets.len() == crate::fp8::words(pk.stored()));
+        pk
+    }
+
+    /// Words an 8-bit body of `entries` regrets (rows of `n` hands) takes with `live`'s hands left out.
+    pub fn words8(entries: usize, live: Option<&Live>) -> usize {
+        crate::fp8::words(live.map_or(entries, |l| entries / l.n * l.kept()))
+    }
+
+    /// Entries an 8-bit body holds: `entries()`, less the left-out hands' (`live`).
+    #[inline]
+    pub fn stored(&self) -> usize {
+        match &self.live {
+            Some(l) => self.entries() / l.n * l.kept(),
+            None => self.entries(),
+        }
     }
 
     /// Whether this is the compact storage's 8-bit body.
@@ -517,15 +634,27 @@ impl Packed {
         2 * (self.regrets.len() + self.strat.len())
     }
 
-    /// An 8-bit body's codes (`entries()` of them).
+    /// An 8-bit body's codes (`entries()` of them; a left-out hand's are 0).
     pub fn fp8_codes(&self) -> Vec<u8> {
-        crate::fp8::unpack(&self.regrets, self.entries())
+        let mut codes = crate::fp8::unpack(&self.regrets, self.stored());
+        if let Some(l) = &self.live {
+            codes.resize(self.entries(), 0);
+            l.spread(&mut codes, 0);
+        }
+        codes
     }
 
-    /// Set an 8-bit body's codes (as many as it has entries) and scale.
+    /// Set an 8-bit body's codes (as many as it has entries; a left-out hand's are not kept) and scale.
     pub fn set_fp8_codes(&mut self, codes: &[u8], scale: f32) {
         debug_assert!(self.is_fp8() && codes.len() == self.entries());
-        crate::fp8::pack(codes, &mut self.regrets);
+        match &self.live {
+            Some(l) => {
+                let mut kept = vec![0u8; self.stored()];
+                l.gather(codes, &mut kept);
+                crate::fp8::pack(&kept, &mut self.regrets);
+            }
+            None => crate::fp8::pack(codes, &mut self.regrets),
+        }
         self.regret_scale = scale;
     }
 
@@ -558,7 +687,17 @@ impl Packed {
     /// per-hand guard, `crate::fp8::encode`; 0: none).
     pub fn store_regrets(&mut self, src: &[f32], n: usize) {
         if self.is_fp8() {
-            self.regret_scale = crate::fp8::encode_words(src, n, &mut self.regrets);
+            let stored = self.stored();
+            self.regret_scale = match self.live.as_deref() {
+                // The kept hands' regrets, encoded as a row of `kept()` hands.
+                Some(l) => GATHER.with(|g| {
+                    let mut g = g.borrow_mut();
+                    g.resize(stored, 0.0);
+                    l.gather(src, &mut g);
+                    crate::fp8::encode_words(&g, if n > 0 { l.kept() } else { 0 }, &mut self.regrets)
+                }),
+                None => crate::fp8::encode_words(src, n, &mut self.regrets),
+            };
             return;
         }
         let scale = src.iter().fold(0.0f32, |m, x| m.max(x.abs()));
@@ -600,7 +739,15 @@ impl Packed {
 
     pub fn load_regrets(&self, dst: &mut [f32]) {
         if self.is_fp8() {
-            crate::fp8::decode_words(&self.regrets, self.regret_scale, dst);
+            match self.live.as_deref() {
+                // The stored rows at the front, then spread in place (left-out hands 0).
+                Some(l) => {
+                    let k = self.stored();
+                    crate::fp8::decode_words(&self.regrets, self.regret_scale, &mut dst[..k]);
+                    l.spread(dst, 0.0);
+                }
+                None => crate::fp8::decode_words(&self.regrets, self.regret_scale, dst),
+            }
             return;
         }
         let dec = self.regret_scale / i16::MAX as f32;
@@ -685,7 +832,10 @@ fn dither(seed: u64, i: usize) -> f32 {
 
 pub struct ChanceNode {
     pub cards: Seq<Card>,
-    pub children: Seq<Node>,
+    /// One subtree per card of `cards` (empty with shared rivers: `rivers`). Read through `children()` /
+    /// `children_mut()` (which refuse shared rivers) or the walks' `par_children` / `par_children_mut` /
+    /// `children_iter` (which hand out every card's subtree, shared or not).
+    children: Seq<Node>,
     /// Cards dealt here that are not built (`BuildOptions::isomorphic`, postflop-solver's suit
     /// isomorphism): each is a suit swap of a built card, whose subtree stands for it with the
     /// hands' suits swapped. Empty in a full tree (`Game::new`). Not in `cards` / `children`.
@@ -693,6 +843,140 @@ pub struct ChanceNode {
     /// 1 / number of cards that can come for a fixed pair of hands.
     pub weight: f64,
     pub board: Board,
+    /// The compact storage's shared river subtrees (`crate::rivers`): a river deal whose cards' subtrees are one
+    /// shape and per card its rows. `None`: `children` holds every card's subtree.
+    pub(crate) rivers: Option<NodeBox<Rivers>>,
+}
+
+impl ChanceNode {
+    /// A chance node with one built subtree per card.
+    pub fn new(cards: Seq<Card>, children: Seq<Node>, mirrors: Seq<Mirror>, weight: f64, board: Board) -> ChanceNode {
+        assert_eq!(cards.len(), children.len(), "one subtree per card");
+        ChanceNode { cards, children, mirrors, weight, board, rivers: None }
+    }
+
+    /// Whether the cards' subtrees are shared river subtrees (`crate::rivers`; `Game::unshare_rivers` builds them).
+    #[inline]
+    pub fn is_shared(&self) -> bool {
+        self.rivers.is_some()
+    }
+
+    /// Every card's subtree as built. Panics on shared rivers: a caller that needs the nodes themselves unshares
+    /// first (`Game::unshare_rivers` / `unshare_along`); a walk uses `par_children` or `children_iter`.
+    #[track_caller]
+    pub fn children(&self) -> &Seq<Node> {
+        assert!(self.rivers.is_none(), "shared river subtrees (compact storage): unshare them first (Game::unshare_rivers)");
+        &self.children
+    }
+
+    /// `children()`, writable.
+    #[track_caller]
+    pub fn children_mut(&mut self) -> &mut Seq<Node> {
+        assert!(self.rivers.is_none(), "shared river subtrees (compact storage): unshare them first (Game::unshare_rivers)");
+        &mut self.children
+    }
+
+    /// The built children: every card's subtree, none with shared rivers. For walks of what shared river subtrees
+    /// never hold (f32 rows, strategy sums: their decisions are all 8-bit), which may skip them.
+    pub fn built_children(&self) -> &[Node] {
+        &self.children
+    }
+
+    /// `built_children`, writable.
+    pub fn built_children_mut(&mut self) -> &mut [Node] {
+        &mut self.children
+    }
+
+    /// Bytes of the shared river subtrees' rows (each card's 8-bit words), `None` without shared rivers.
+    pub fn shared_row_bytes(&self) -> Option<usize> {
+        self.rivers.as_deref().map(|r| r.runs.iter().map(|run| 2 * run.words.len()).sum())
+    }
+
+    /// Build every card's shared river subtree for good (`crate::rivers`): `children` then holds them as an unshared
+    /// compact build has them (each card's rows in an arena of its own). No-op without shared rivers. The decisions'
+    /// ids are the shape's: `Game::unshare_rivers` numbers the tree again.
+    pub(crate) fn unshare(&mut self) {
+        if let Some(v) = self.instances() {
+            self.children = Seq::from(v);
+            self.rivers = None;
+        }
+    }
+
+    /// The shared river subtree's shape (`crate::rivers::Shape::root`: the decisions, menus, pots and terminals every
+    /// card's subtree has), `None` without shared rivers.
+    pub fn shape(&self) -> Option<&Node> {
+        self.rivers.as_deref().map(|r| &r.shape.root)
+    }
+
+    /// Every card's subtree built as its own nodes (shared rivers: an instance per card, copies of the rows; built
+    /// children: `None`).
+    pub(crate) fn instances(&self) -> Option<Vec<Node>> {
+        let r = self.rivers.as_deref()?;
+        Some((0..self.cards.len()).map(|i| {
+            let (run, scales) = r.card(i);
+            r.shape.instance(run, scales, self.cards[i])
+        }).collect())
+    }
+
+    /// Every card's subtree in order, with its card (a shared river card's built when read: `Child::with`).
+    pub fn children_iter(&self) -> impl Iterator<Item = (Card, Child<'_>)> + '_ {
+        (0..self.cards.len()).map(move |i| (self.cards[i], self.child(i)))
+    }
+
+    /// Card `i`'s subtree (a shared river card's built when read: `Child::with`).
+    pub fn child(&self, i: usize) -> Child<'_> {
+        match self.rivers.as_deref() {
+            None => Child::Built(&self.children[i]),
+            Some(r) => {
+                let (run, scales) = r.card(i);
+                Child::Shared { shape: &r.shape, run, scales, card: self.cards[i] }
+            }
+        }
+    }
+
+    /// Every card's subtree in order, writable (a shared river card's built for the call and copied back:
+    /// `ChildMut::with`).
+    pub fn children_iter_mut(&mut self) -> impl Iterator<Item = (Card, ChildMut<'_>)> + '_ {
+        let ChanceNode { cards, children, rivers, .. } = self;
+        let mut out: Vec<(Card, ChildMut<'_>)> = Vec::with_capacity(cards.len());
+        match rivers.as_deref_mut() {
+            None => out.extend(cards.iter().copied().zip(children.iter_mut().map(ChildMut::Built))),
+            Some(Rivers { shape, scales, runs }) => {
+                let d = shape.decisions;
+                let shape = &*shape;
+                for ((run, scales), &card) in runs.iter_mut().zip(scales.chunks_mut(d)).zip(cards.iter()) {
+                    out.push((card, ChildMut::Shared { shape, run, scales, card }));
+                }
+            }
+        }
+        out.into_iter()
+    }
+
+    /// `f(i, card, child, x)` for every card `i` in parallel, with `extra[i]` (as many as cards): a built subtree, or
+    /// a shared river card's, built when `Child::with` reads it.
+    pub fn par_children<T: Send>(&self, extra: Vec<T>, f: impl Fn(usize, Card, Child<'_>, T) + Sync + Send) {
+        use rayon::prelude::*;
+        assert_eq!(extra.len(), self.cards.len(), "one item per card");
+        (0..self.cards.len()).into_par_iter().zip(extra).for_each(|(i, x)| f(i, self.cards[i], self.child(i), x));
+    }
+
+    /// `par_children` for a walk that may change the subtrees (a shared river card's rows and scales are copied back
+    /// after `ChildMut::with`).
+    pub fn par_children_mut<T: Send>(&mut self, extra: Vec<T>, f: impl Fn(usize, Card, ChildMut<'_>, T) + Sync + Send) {
+        use rayon::prelude::*;
+        assert_eq!(extra.len(), self.cards.len(), "one item per card");
+        let ChanceNode { cards, children, rivers, .. } = self;
+        match rivers.as_deref_mut() {
+            None => children.par_iter_mut().zip(cards.par_iter()).zip(extra).enumerate().for_each(|(i, ((c, &card), x))| f(i, card, ChildMut::Built(c), x)),
+            Some(Rivers { shape, scales, runs }) => {
+                let d = shape.decisions;
+                let shape = &*shape;
+                runs.par_iter_mut().zip(scales.par_chunks_mut(d)).zip(cards.par_iter()).zip(extra).enumerate().for_each(|(i, (((run, scales), &card), x))| {
+                    f(i, card, ChildMut::Shared { shape, run, scales, card }, x)
+                })
+            }
+        }
+    }
 }
 
 /// A card of a chance node that is not built: its subtree is `children[rep]`'s with the two
@@ -765,6 +1049,11 @@ impl Node {
                 let (cn, ce) = c.count();
                 (n + cn, e + ce)
             }),
+            // Shared river subtrees (compact storage): every card's subtree is the shape (8-bit rows: no f32 entries).
+            Node::Chance(ch) if ch.is_shared() => {
+                let (sn, se) = ch.shape().map_or((0, 0), Node::count);
+                (1 + sn * ch.cards.len(), se * ch.cards.len())
+            }
             Node::Chance(ch) => ch.children.iter().fold((1, 0), |(n, e), c| {
                 let (cn, ce) = c.count();
                 (n + cn, e + ce)
@@ -804,8 +1093,14 @@ pub struct Builder<'a> {
     nodes: Option<NodeArena>,
     /// The action lists built so far, one per distinct menu (`menu_key`), shared by every decision offering it.
     menus: HashMap<Vec<u64>, SharedSeq<Action>>,
+    /// The compact storage's left-out hands per river board and player (`Live`), shared by that board's decisions.
+    lives: HashMap<(u64, usize), Option<Arc<Live>>>,
     /// The next decision's `ActionNode::id`.
     next_id: u32,
+    /// Building a shared river subtree's shape (`crate::rivers::Shape`): its decisions get no rows.
+    shape: bool,
+    /// A compact build shares each river deal's subtrees (`crate::rivers`; on by default).
+    share: bool,
 }
 
 /// The arenas `Builder::build` hands rows out of: regrets and strategy sums (f32), or the 16-bit
@@ -829,8 +1124,24 @@ impl<'a> Builder<'a> {
             store: None,
             nodes: None,
             menus: HashMap::new(),
+            lives: HashMap::new(),
             next_id: 0,
+            shape: false,
+            share: true,
         }
+    }
+
+    /// Whether a compact build shares each river deal's subtrees (`crate::rivers`, the default) or builds every
+    /// card's subtree with its own nodes (what `Game::unshare_rivers` makes of a shared build).
+    pub fn share_rivers(mut self, on: bool) -> Self {
+        self.share = on;
+        self
+    }
+
+    /// The left-out hands of player `p` on river board `board` (`Live`; `None` when the board blocks none).
+    fn live(&mut self, board: &[Card], p: usize) -> Option<Arc<Live>> {
+        let hands = &self.hands[p];
+        self.lives.entry((mask_of(board), p)).or_insert_with(|| Live::of(hands, board).map(Arc::new)).clone()
     }
 
     /// Build only one turn / river card of each suit-isomorphic class (`ChanceNode::mirrors`):
@@ -892,8 +1203,11 @@ impl<'a> Builder<'a> {
         let entries = count.entries as usize;
         self.store = Some(if self.compact {
             let river = count.street_entries[2] as usize;
-            // Two codes per word, a row's odd last code alone: at most (entries + decisions) / 2 words.
-            Store::Compact { regrets: Arena::with_capacity(entries - river), fp8: Arena::with_capacity((river + count.action[2] as usize).div_ceil(2)) }
+            // Two codes per word, a row's odd last code alone, without the hands each river board blocks (`Live`):
+            // exact for a full tree; an isomorphic one (`river_words` an average) takes the bound (entries +
+            // decisions) / 2 (untouched pages of a mapped block cost nothing).
+            let words = if self.iso.is_none() { count.river_words as usize } else { (river + count.action[2] as usize).div_ceil(2) };
+            Store::Compact { regrets: Arena::with_capacity(entries - river), fp8: Arena::with_capacity(words) }
         } else if self.compressed {
             Store::Packed { regrets: Arena::with_capacity(entries), sums: Arena::with_capacity(entries) }
         } else {
@@ -903,11 +1217,13 @@ impl<'a> Builder<'a> {
         self.nodes = Some(NodeArena::with_capacity(count.meta_bytes as usize));
         self.next_id = 0;
         self.menus.clear();
+        self.lives.clear();
         let root = self.build_root();
         debug_assert_eq!(self.nodes.as_ref().map(|n| n.used() as u64), Some(count.meta_bytes), "meta_bytes is exact");
         self.store = None;
         self.nodes = None;
         self.menus.clear();
+        self.lives.clear();
         root
     }
 
@@ -993,9 +1309,16 @@ impl<'a> Builder<'a> {
         let n = actions.len() * self.hands[p].len();
         // The node's rows before its children's: depth-first pre-order in the arenas.
         let (regrets, strat_sum, packed) = match self.store.as_mut().expect("build sets the store") {
+            // A shared river subtree's shape: the rows are each card's (`crate::rivers::Run`).
+            _ if self.shape => (Row::new(), Row::new(), None),
             Store::F32 { regrets, sums } => (regrets.row(n), sums.as_mut().map_or_else(Row::new, |a| a.row(n)), None),
             Store::Packed { regrets, sums } => (Row::new(), Row::new(), Some(Packed::new16(regrets.row(n), sums.row(n)))),
-            Store::Compact { fp8, .. } if s.board.len() == 5 => (Row::new(), Row::new(), Some(Packed::new8(fp8.row(crate::fp8::words(n)), n))),
+            Store::Compact { .. } if s.board.len() == 5 => {
+                // The hands the turn and river cards block are left out of the row (`Live`).
+                let live = self.live(&s.board, p);
+                let Some(Store::Compact { fp8, .. }) = self.store.as_mut() else { unreachable!() };
+                (Row::new(), Row::new(), Some(Packed::new8(fp8.row(Packed::words8(n, live.as_deref())), n, live)))
+            }
             Store::Compact { regrets, .. } => (regrets.row(n), Row::new(), None),
         };
         // Then the body (and its 16-bit storage's body), its actions and its children's slots,
@@ -1040,7 +1363,52 @@ impl<'a> Builder<'a> {
             acted: [false; 2],
             last_inc: 0.0,
         };
-        self.count_action(&s)
+        let mut c = self.count_action(&s);
+        self.count_river_kept(&mut c);
+        if self.compact {
+            // Shared river subtrees, or every river decision with its 8-bit body.
+            c.meta_bytes = if self.share { c.meta_compact } else { c.meta_bytes + c.action[2] * std::mem::size_of::<Packed>() as u64 };
+        }
+        c
+    }
+
+    /// `TreeCount::river_kept` and `river_words` from the river rows (`river_acts`, `river_odd`): every runout (turn
+    /// and river card, or river card) under a turn line has the same river decisions, so the kept entries are each
+    /// player's river actions times the hands a runout keeps, averaged over the runouts (exact for a full tree).
+    fn count_river_kept(&self, c: &mut TreeCount) {
+        let board = &self.cfg.board;
+        let used = mask_of(board);
+        let free: Vec<Card> = (0..52u8).filter(|x| used & (1u64 << x) == 0).collect();
+        // The runouts: the cards dealt after the root on the way to a river board.
+        let runouts: Vec<Vec<Card>> = match board.len() {
+            3 => free.iter().flat_map(|&t| free.iter().filter(move |&&r| r != t).map(move |&r| vec![t, r])).collect(),
+            4 => free.iter().map(|&r| vec![r]).collect(),
+            _ => vec![vec![]],
+        };
+        let (mut kept, mut words2) = (0u128, 0u128);
+        for p in 0..2 {
+            // Hands of p each card blocks, and whether p holds a given two-card hand.
+            let mut per_card = [0u64; 52];
+            for &(a, b) in &self.hands[p] {
+                per_card[a as usize] += 1;
+                per_card[b as usize] += 1;
+            }
+            let holds: std::collections::HashSet<(Card, Card)> = self.hands[p].iter().map(|&(a, b)| (a.min(b), a.max(b))).collect();
+            let n = self.hands[p].len() as u64;
+            let (mut sum, mut odd) = (0u128, 0u128);
+            for r in &runouts {
+                let blocked: u64 = r.iter().map(|&x| per_card[x as usize]).sum::<u64>()
+                    - if r.len() == 2 && holds.contains(&(r[0].min(r[1]), r[0].max(r[1]))) { 1 } else { 0 };
+                let k = n - blocked;
+                sum += k as u128;
+                odd += (k % 2) as u128;
+            }
+            let runs = runouts.len() as u128;
+            kept += c.river_acts[p] as u128 * sum / runs;
+            words2 += (c.river_acts[p] as u128 * sum + c.river_odd[p] as u128 * odd) / runs;
+        }
+        c.river_kept = kept as u64;
+        c.river_words = (words2 / 2) as u64;
     }
 
     fn count_action(&self, s: &State) -> TreeCount {
@@ -1050,12 +1418,18 @@ impl<'a> Builder<'a> {
         c.action[Self::street(&s.board)] += 1;
         c.entries += (actions.len() * self.hands[p].len()) as u64;
         c.street_entries[Self::street(&s.board)] += (actions.len() * self.hands[p].len()) as u64;
+        if s.board.len() == 5 {
+            c.river_acts[p] += actions.len() as u64;
+            c.river_odd[p] += (actions.len() % 2) as u64;
+        }
         c.meta_bytes += Self::decision_bytes(actions.len());
-        if self.compact {
-            if s.board.len() == 5 {
-                c.meta_bytes += std::mem::size_of::<Packed>() as u64;
-            }
-        } else if self.compressed {
+        // A compact build: the same, a river decision with its 8-bit body (a shared river deal's shape has none:
+        // `count_street_end`).
+        c.meta_compact += Self::decision_bytes(actions.len());
+        if s.board.len() == 5 {
+            c.meta_compact += std::mem::size_of::<Packed>() as u64;
+        }
+        if self.compressed && !self.compact {
             c.meta_bytes += std::mem::size_of::<Packed>() as u64;
         }
         for &a in &actions {
@@ -1106,28 +1480,44 @@ impl<'a> Builder<'a> {
             n.to_act = OOP;
             if allin { self.count_street_end(&n) } else { self.count_action(&n) }
         };
-        let mut c = if self.iso.is_none() {
+        let (mut c, cards, mirrors, sub) = if self.iso.is_none() {
             // Every card's subtree has the same shape: count one, multiply.
             let used = mask_of(&s.board);
             let cards = 52 - s.board.len() as u64;
             let card = (0..52u8).find(|c| used & (1u64 << c) == 0).unwrap();
-            let mut c = next(card).times(cards);
+            let sub = next(card);
+            let mut c = sub.times(cards);
             c.meta_bytes += Self::chance_bytes(cards as usize, 0);
-            c
+            c.meta_compact += Self::chance_bytes(cards as usize, 0);
+            (c, cards as usize, 0, sub)
         } else {
             // Built cards only; below a turn card the river's classes depend on that card.
             let (built, mirrors) = self.deal_cards(&s.board);
-            let mut c = TreeCount { meta_bytes: Self::chance_bytes(built.len(), mirrors.len()), ..Default::default() };
+            let head = Self::chance_bytes(built.len(), mirrors.len());
+            let mut c = TreeCount { meta_bytes: head, meta_compact: head, ..Default::default() };
+            let sub = next(built[0]);
             if s.board.len() == 4 {
                 let k = built.len() as u64;
-                c += next(built[0]).times(k);
+                c += sub.times(k);
             } else {
-                for card in built {
+                for &card in &built[1..] {
                     c += next(card);
                 }
+                c += sub;
             }
-            c
+            (c, built.len(), mirrors.len(), sub)
         };
+        if s.board.len() == 4 && !allin {
+            // A compact build shares the river subtree (`shared_rivers`): no child slots, the `Rivers` body, the
+            // shape (the first card's subtree without 8-bit bodies), each card's scales (one per decision) and `Run`.
+            let d = sub.action[2];
+            let shape = sub.meta_compact - d * std::mem::size_of::<Packed>() as u64;
+            c.meta_compact = Self::chance_bytes(cards, mirrors) - (cards * std::mem::size_of::<Node>()) as u64
+                + std::mem::size_of::<Rivers>() as u64
+                + shape
+                + (cards as u64 * d * 4).next_multiple_of(8)
+                + (cards * std::mem::size_of::<Run>()) as u64;
+        }
         c.chance += 1;
         c
     }
@@ -1341,12 +1731,7 @@ impl<'a> Builder<'a> {
         let allin = self.remaining(&s, 0) <= 0.0 || self.remaining(&s, 1) <= 0.0;
         let (cards, mirrors) = self.deal_cards(&s.board);
         let weight = 1.0 / (52 - s.board.len() - 4) as f64;
-        // Body, cards, mirrors and the children's slots first (pre-order), then each subtree.
-        let body = self.nodes().reserve::<ChanceNode>();
-        let card_seq = self.nodes().seq(cards.iter().copied());
-        let mirror_seq = self.nodes().seq(mirrors);
-        let mut children = self.nodes().reserve_seq::<Node>(cards.len());
-        for &c in &cards {
+        let next = |c: Card| {
             let mut n = s.clone();
             n.board.push(c);
             n.street_bet = [0.0; 2];
@@ -1356,6 +1741,20 @@ impl<'a> Builder<'a> {
             n.acted = [false; 2];
             n.last_inc = 0.0;
             n.to_act = OOP;
+            n
+        };
+        // Body, cards, mirrors and the children's slots first (pre-order), then each subtree.
+        let body = self.nodes().reserve::<ChanceNode>();
+        let card_seq = self.nodes().seq(cards.iter().copied());
+        let mirror_seq = self.nodes().seq(mirrors);
+        if self.compact && self.share && !allin && s.board.len() == 4 {
+            // The compact storage shares the river subtree (`crate::rivers`): one shape, each card's rows.
+            let rivers = self.shared_rivers(&cards, next(cards[0]));
+            return Node::Chance(body.init(ChanceNode { cards: card_seq, children: Seq::default(), mirrors: mirror_seq, weight, board: s.board, rivers: Some(rivers) }));
+        }
+        let mut children = self.nodes().reserve_seq::<Node>(cards.len());
+        for &c in &cards {
+            let n = next(c);
             children.push(if allin {
                 self.street_end(n)
             } else {
@@ -1368,7 +1767,41 @@ impl<'a> Builder<'a> {
             mirrors: mirror_seq,
             weight,
             board: s.board,
+            rivers: None,
         }))
+    }
+
+    /// A river deal's shared subtrees (`crate::rivers`), after the chance node's body, cards and mirrors: the
+    /// `Rivers` body, the shape (`first`, the first card's river state, built without rows, decisions numbered from 0),
+    /// the cards' scales, then each card's `Run` (its 8-bit rows from the fp8 arena, depth-first, card by card: the
+    /// unshared tree's layout).
+    fn shared_rivers(&mut self, cards: &[Card], first: State) -> NodeBox<Rivers> {
+        let place = self.nodes().reserve::<Rivers>();
+        let (was_shape, was_id) = (self.shape, self.next_id);
+        self.shape = true;
+        self.next_id = 0;
+        let start = self.nodes().used();
+        let root = self.action(first.clone());
+        let shape_meta = self.nodes().used() - start;
+        let decisions = self.next_id as usize;
+        (self.shape, self.next_id) = (was_shape, was_id);
+        let mut rows = vec![];
+        crate::rivers::rows_of(&root, &mut rows);
+        let hands = [self.hands[0].len(), self.hands[1].len()];
+        let scales = self.nodes().seq(std::iter::repeat_n(0.0f32, cards.len() * decisions));
+        let mut runs = self.nodes().reserve_seq::<Run>(cards.len());
+        let base = &first.board[..4];
+        for &c in cards {
+            let mut board = Board::new(base);
+            board.push(c);
+            let live = [self.live(&board, 0), self.live(&board, 1)];
+            let words = crate::rivers::run_words(&rows, hands, &live);
+            let table = self.showdown(&board);
+            let Some(Store::Compact { fp8, .. }) = self.store.as_mut() else { unreachable!("shared rivers are compact") };
+            runs.push(Run { words: fp8.row(words), table, live });
+        }
+        let meta = crate::rivers::instance_meta(shape_meta as u64, decisions as u64) as usize;
+        place.init(Rivers { shape: Shape { root, decisions, hands, meta }, scales, runs: runs.finish() })
     }
 
     fn showdown(&mut self, board: &[Card]) -> Arc<Showdown> {
@@ -1409,6 +1842,23 @@ impl<'a> Builder<'a> {
         self.showdowns.insert(key, t.clone());
         t
     }
+}
+
+/// Number the decisions depth-first from 0 at the root (`ActionNode::id`, as `Builder::build` does), after a change
+/// of the tree's nodes (`Game::unshare_rivers`). Shared river subtrees keep their shapes' own numbers.
+pub fn number_decisions(root: &mut Node) {
+    fn go(n: &mut Node, next: &mut u32) {
+        match n {
+            Node::Action(a) => {
+                a.id = *next;
+                *next += 1;
+                a.children.iter_mut().for_each(|c| go(c, next));
+            }
+            Node::Chance(c) => c.built_children_mut().iter_mut().for_each(|c| go(c, next)),
+            _ => {}
+        }
+    }
+    go(root, &mut 0);
 }
 
 /// Follow a node path such as `r:0:c:b50:2c:c`. Tokens after `r:0` are `f`, `c`,
@@ -1809,5 +2259,44 @@ mod raise_level_tests {
         s.set_raise_level(1, vec![33.0]);
         assert_eq!(s.raise_sizes(1), [33.0]);
         assert_eq!(s.raise_sizes(2), [] as [f64; 0]);
+    }
+
+    /// `Live::gather` keeps the kept hands of every action row in order and `spread` puts them back in place with the
+    /// left-out hands zeroed, on random lists (first, last, adjacent and no blocked hands).
+    #[test]
+    fn live_gather_and_spread_are_inverse() {
+        let mut z = 0x2545_F491_4F6C_DD1Du64;
+        let mut rnd = |m: u64| {
+            z ^= z << 13;
+            z ^= z >> 7;
+            z ^= z << 17;
+            z % m
+        };
+        for case in 0..300 {
+            let n = 1 + rnd(40) as usize;
+            let acts = 1 + rnd(5) as usize;
+            let mut blocked: Vec<u16> = (0..n as u16).filter(|_| rnd(4) == 0).collect();
+            if case % 7 == 0 {
+                blocked = vec![0, (n - 1) as u16];
+                blocked.dedup();
+            }
+            if blocked.len() == n {
+                blocked.pop();
+            }
+            if blocked.is_empty() {
+                continue;
+            }
+            let live = Live { n, blocked: blocked.clone().into() };
+            let full: Vec<u32> = (0..(acts * n) as u32).map(|x| x + 1).collect();
+            let mut kept = vec![0u32; acts * live.kept()];
+            live.gather(&full, &mut kept);
+            let want: Vec<u32> = full.iter().enumerate().filter(|(i, _)| !blocked.contains(&((i % n) as u16))).map(|(_, &x)| x).collect();
+            assert_eq!(kept, want);
+            let mut buf = vec![7u32; acts * n];
+            buf[..kept.len()].copy_from_slice(&kept);
+            live.spread(&mut buf, 0);
+            let back: Vec<u32> = full.iter().enumerate().map(|(i, &x)| if blocked.contains(&((i % n) as u16)) { 0 } else { x }).collect();
+            assert_eq!(buf, back, "n {n} acts {acts} blocked {blocked:?}");
+        }
     }
 }

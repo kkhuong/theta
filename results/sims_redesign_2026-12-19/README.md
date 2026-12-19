@@ -90,7 +90,67 @@ Differences from the canvas, and why:
 - Lock opens the full browser at the node (its lock panel, best response, quiz, exports) instead of a lock sheet on
   the Sims screen.
 
-## Stage 3: the reports (flop, turn, river)
+## Stage 3: preflop, ICM and the tournament setup
+
+Built on the foundation by moving the existing preflop pieces into it, not rewriting them:
+
+- **Preflop on the Sims screen** (`js/simspre.js`, model `js/simspremodel.js`): an adapter over the preflop solver's
+  views (`solve.js` view and prefixes, `handdata.js` actionsOf / lineOf / rangesAlong, `hand.js` handTree,
+  describeEntry), so every engine (push/fold, full trees, opened .theta / .hrcz / .hrcv files) and every node command
+  keeps working. Panels: Hand (the foundation's, CSTE under ICM), Table (the old Table section restyled: what each
+  seat did on the line, blinds posted, stacks behind, the pot), ICM pressure (the Tools page's bubble factors and risk
+  premiums, `bubble.js` compute, as the board's heat matrix with the actor's row outlined) and cEV vs ICM (the old
+  "Compared with chip EV" section: solve.js startCompare / view 'compare'). The spot card's **cEV | ICM | Both**
+  switch: cEV puts the chip EV solve on the whole screen, Both adds the cEV vs ICM panel. Lock / Tree on the current
+  card open the full browser (the old three panes, kept as they were: locks, node menu, best response, quiz, the
+  tree, models, run options, exports) at that decision; its "Sims screen" button comes back. A line that reaches the
+  flop ends in a FLOP card with "Study the flop" (the old "Flop after … →" handoff).
+- **Tournament setup** (`js/simstourney.js`): the Quick MTT form split into its pieces (`tourneyform.js` quickParts;
+  quickForm lays the same pieces out in the old left pane) and laid out as the Tournament board: the navy band, the
+  Tournament card with − / + and the stage buttons, Payouts with the ladder chart and bands, This table with the
+  blinds in one field and each seat's player, live ICM equity (`icm`), the bar with Solve (the page's own solve bar:
+  progress, Stop, the memory line). New model code in `tourney.js` (no DOM): blindsText / parseBlinds (100/200(200),
+  100(25)/200(25), 100/200, 2M/4M(4M)), stages, prizeAt, nextJump, payoutBands, the players-left slider; the GTOW
+  spot files' player names fill the seats.
+- Foundation change (additive, one line): the spot card takes `tagEl`, a node in place of the tag (the switch).
+
+Data in the screenshots: the GTOW fixture `fixtures/gtow/icm/a1_ft_8.json` (2025 WSOP Paradise $25K Super Main final
+table, 8 left of 2,891, 436 paid, blinds 2M/4M(4M) BB ante from the stack, blind first), solved by theta in the Quick
+MTT form (ICM over the final table, push or fold, 300 iterations). The risk premiums and bubble factors equal the
+board's (theta's ICM on both); the strategies are theta's push/fold solve, not GTO Wizard's raise tree.
+
+| | 1440x900 | 1280x720 | 390x844 |
+|---|---|---|---|
+| Tournament setup | app_tournament / design_tournament | app_tournament / design_tournament | app_tournament / design_tournament |
+| ICM final table, BTN to act | app_preflop_icm_btn / design_studyicm | app_preflop_icm_btn / design_studyicm | app_preflop_icm_btn, app_preflop_icm_pressure / design_studyicm |
+| First decision | app_preflop_icm_root | | |
+| cEV vs ICM (Both) | app_preflop_both | | |
+| Preflop body, cEV board | design_study_preflop | | |
+
+Tests: node test `crates/theta-server/tests/sims_preflop.rs` (68 checks: labels, the class order, CSTE, the node, the
+end of a line, the strip, the pressure matrix, the blinds field both ways, stages, pay jumps, bands, the slider);
+jsdom smoke page `simspre` (42 checks: the setup, every form edit keeping the other inputs, live ICM, Solve to the
+Sims screen, the strip, the panels, the line by clicks and keys, BB wins, Both, cEV, Lock, Change); `home` updated
+(Tournament spot opens the tournament setup); the older preflop pages keep the three panes (`preflop.view`
+'classic') and pass: preflop, tourney, w1-pushfold, w3-mtt, w3-tournament, w3-structures, cash, w3-cash, w7-stale,
+w5-shell. No console errors in the Chrome runs.
+
+Differences from the canvas, and why:
+- The strategies are theta's push/fold solve of the Quick MTT form (All-in / Fold); the boards show GTO Wizard's raise
+  tree (Raise 2bb). A raise tree is the Tournament form's (full tree, Monte Carlo); its decisions show the same way.
+- Grid views are the foundation's EV, Equity, EQR, Strategy (the boards: EV, Strategy); EQR stays empty preflop
+  unless Settings > Advanced turns theta's preflop EQR on (GTO Wizard has none).
+- The head shows the pot and every stack behind; the range CSTE ("CSTE 0.34bb") is not in the foundation's head.
+- U8–CO's folds are one card per seat (the StudyIcm board's way), not the cEV board's grouped U8–CO card.
+- Stacks are written with two decimals (41.25bb, the foundation's bb()); the boards round to one (41.3bb).
+- No "Close: folding is better by only 0.006bb" line in the Hand panel (no explaining prose in panels).
+- The tournament setup keeps the app's top bar on phones (the board has its own bar with ‹ and Change), the number
+  fields show plain digits (2891, not 2,891: they are number inputs with the numeric keypad), there is no Steepness
+  slider (disabled on the board) and no "Save as preset" (the Tournaments list of the home keeps each tournament).
+- Live ICM covers final tables and fields of up to 20 with every stack listed (the `icm` operation's limit); a bigger
+  MTT field says its equities come with the solve.
+
+## Stage 4: the reports (flop, turn, river)
 
 `js/simsreport.js` (the page and its data) and `js/simsreportmodel.js` (no DOM; node test
 `crates/theta-server/tests/sims_report_model.rs`, 66 checks on saved data in `crates/theta-server/tests/data/sims_report`),

@@ -6,6 +6,11 @@
 // the players (equity, exploitability, seat chance; click a seat to go to his decision), the table,
 // the comparison with chip EV and the hand's settings.
 //
+// The redesign (2026-12-19): a solve opens the Sims screen (simspre.js on simscreen.js: the strip of decisions, the
+// grid, Hand / Table / ICM pressure, cEV | ICM | Both); the Quick MTT form opens as the tournament setup
+// (simstourney.js); this page's three panes stay as the full browser (Lock / Tree on the Sims screen) and the
+// Tournament and Cash forms. Store `preflop.view` 'classic' keeps the three panes only (the smoke pages' setting).
+//
 // The solving is solve.js (a live session on the server, kept across reloads); node commands
 // (locks, edits, prunes) are nodecmds.js, on push/fold and full trees alike.
 
@@ -33,6 +38,8 @@ import { createTree } from './pftree.js';
 import { boardPicker, loadBoard, combosMap, comboTable } from './boardview.js';
 import { settings } from './settings.js';
 import { staleWatch } from './stale.js';
+import { preflopSims } from './simspre.js';
+import { tournamentSetup } from './simstourney.js';
 
 const secs = (s) => (!Number.isFinite(s) ? '–' : s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min`);
 const actionKind = (x) => (x.series === 'allin' ? 'allin' : x.series.startsWith('bet') ? 'raise' : x.series);
@@ -103,6 +110,9 @@ export function preflopPage() {
   let trustPoints = [];
 
   // ---------- solving ----------
+  /** The redesign's flow (Sims screen after a solve, the tournament setup); 'classic' keeps the three panes. */
+  const redesign = () => store.get('preflop.view', 'sims') !== 'classic';
+  let toSims = false;
   async function startSolve() {
     if (solver.busy()) return;
     formErr.hidden = true;
@@ -122,6 +132,7 @@ export function preflopPage() {
       setCrumbs(['Preflop', '#/preflop'], [spot.name || 'Spot']);
       path = null;
       resetHand();
+      toSims = redesign();
       solver.solve(spot);
       stale.solved(spotKey(spot), await formSpotArgs());
     } catch (e) {
@@ -379,7 +390,12 @@ export function preflopPage() {
   offs.push(() => window.removeEventListener('theta:player-model', onModelHook));
   offs.push(solver.on((what) => {
     onSolverState(what);
-    if (what === 'result' && solver.current?.state === 'idle') { show(path || null, { fresh: true }); if (tab === 'tree') tree.refresh(); }
+    if (what === 'result' && solver.current?.state === 'idle') {
+      show(path || null, { fresh: true });
+      if (tab === 'tree') tree.refresh();
+      if (toSims && (solver.current.session || solver.current.file)) { toSims = false; showSims('[]'); }
+    }
+    if (what === 'state' && solver.current?.state === 'failed') toSims = false;
     if (what === 'compare') drawCompare();
   }));
 
@@ -1084,21 +1100,96 @@ export function preflopPage() {
     resetHand();
     await openFile(p, {
       openSpot: (k, f) => form.openSpot(k, f),
-      startSolve: (spot) => { spot.summary = spot.summary || `${spot.seats?.length || ''} players, opened from ${p.split(/[\\/]/).pop()}`; store.set('preflop.lastSpot', { name: spot.name, summary: spot.summary, at: Date.now() }); setCrumbs(['Preflop', '#/preflop'], [spot.name || p.split(/[\\/]/).pop()]); solver.solve(spot); stale.clear(); },
+      startSolve: (spot) => { spot.summary = spot.summary || `${spot.seats?.length || ''} players, opened from ${p.split(/[\\/]/).pop()}`; store.set('preflop.lastSpot', { name: spot.name, summary: spot.summary, at: Date.now() }); setCrumbs(['Preflop', '#/preflop'], [spot.name || p.split(/[\\/]/).pop()]); toSims = redesign(); solver.solve(spot); stale.clear(); },
       entry: null,
     });
     recent.add({ path: p, kind: 'preflop', format: p.split('.').pop() });
   }
 
+  // ---------- the redesign's views: the Sims screen and the tournament setup (the three panes stay the browser) ----------
+  const simHost = h('div', { class: 'sm-host', hidden: true });
+  const setupHost = h('div', { class: 'ts-host', hidden: true });
+  const pageEl = h('div', { class: 'pf-page' }, el, setupHost, simHost);
+  let sims = null;
+  let simsRun = null;
+  let simsRev = null;
+  let setup = null;
+  const toSimsBtn = h('button', { type: 'button', class: 'btn ghost sm pf-to-sims', hidden: true, title: 'The solved spot on the Sims screen: the strip of decisions, the grid and its panels', onclick: () => showSims(path || '[]') }, 'Sims screen');
+  const toSetupBtn = h('button', { type: 'button', class: 'btn ghost sm pf-to-setup', hidden: true, title: 'The Quick MTT form as the tournament setup, with live ICM', onclick: () => showSetup() }, 'Tournament setup');
+  spotPane.querySelector('.pane-head > .row')?.prepend(toSimsBtn, toSetupBtn);
+  const syncButtons = () => {
+    const r = solver.current;
+    toSimsBtn.hidden = !redesign() || !r || (!r.session && !r.file) || solver.busy();
+    toSetupBtn.hidden = !redesign() || form.kind !== 'quick';
+  };
+  offs.push(solver.on(() => syncButtons()));
+  function showSims(p = '[]') {
+    const r = solver.current;
+    if (!r || (!r.session && !r.file)) { toast('Solve the spot first, or open a saved one.'); return; }
+    if (!sims || simsRun !== r || simsRev !== r.revision) {
+      sims?.dispose();
+      sims = preflopSims({
+        edit: () => (form.kind === 'quick' ? showSetup() : showClassic()),
+        classic: (q, t) => { showClassic(); if (t && t !== tab) { tabSeg.setValue(t); setTab(t); } show(q); },
+        flop: (spot) => { handoff.postflop = spot; location.hash = '#/postflop'; },
+      });
+      simsRun = r;
+      simsRev = r.revision;
+      clear(simHost, sims.el);
+    }
+    el.hidden = true;
+    setupHost.hidden = true;
+    simHost.hidden = false;
+    setCrumbs(['Preflop', '#/preflop'], [r.spot.name || 'Spot']);
+    sims.open(p).catch((e) => toast(e.message, 'error'));
+  }
+  function showSetup() {
+    if (form.kind !== 'quick') form.setKind('quick');
+    if (!setup) {
+      setup = tournamentSetup({ form, solveBar, setKind: (k) => { form.setKind(k); showClassic(); } });
+      setupHost.append(setup.el);
+    } else { setup.draw(); }
+    setup.attachBar();
+    el.hidden = true;
+    simHost.hidden = true;
+    setupHost.hidden = false;
+    setCrumbs(['Tournament setup']);
+    syncButtons();
+  }
+  function showClassic() {
+    if (solveBar.parentNode !== spotPane) spotPane.append(solveBar);
+    simHost.hidden = true;
+    setupHost.hidden = true;
+    el.hidden = false;
+    const r = solver.current;
+    setCrumbs(['Preflop', '#/preflop'], [r?.spot?.name || (form.kind === 'cash' ? 'Cash' : 'Setup')]);
+    syncButtons();
+  }
+  const shown = () => (!simHost.hidden ? 'sims' : !setupHost.hidden ? 'setup' : 'classic');
+
   drawForm();
   memCheck();
   onSolverState();
   (async () => {
+    const want = store.get('preflop.show', null);
+    store.set('preflop.show', null);
     const asked = pendingOpen('preflop');
     if (asked) { await openHand(asked).catch((e) => toast(e.message, 'error')); return; }
-    if (solver.current) { show(null); stale.solved(spotKey(solver.current.spot), await formSpotArgs()); return; }
-    if (await solver.restore().catch(() => false)) { stale.solved(spotKey(solver.current?.spot), await formSpotArgs()); return; }
+    if (redesign() && want === 'setup') { if (form.kind === 'quick') showSetup(); else showClassic(); }
+    if (solver.current) {
+      show(null);
+      stale.solved(spotKey(solver.current.spot), await formSpotArgs());
+      if (redesign() && want !== 'setup' && (solver.current.session || solver.current.file)) showSims(store.get('preflop.simPath', '[]'));
+      return;
+    }
+    toSims = redesign() && want !== 'setup';
+    if (await solver.restore().catch(() => false)) {
+      stale.solved(spotKey(solver.current?.spot), await formSpotArgs());
+      return;
+    }
+    toSims = false;
     emptyState();
+    if (redesign() && want !== 'setup' && form.kind === 'quick') showSetup();
   })();
 
   // ---------- the desktop app's File menu (desktop.js) ----------
@@ -1139,7 +1230,15 @@ export function preflopPage() {
   window.addEventListener('theta-pending-open', onPending);
   offs.push(() => window.removeEventListener('theta-pending-open', onPending));
 
-  return { el, onKey, openPath: (p) => openHand(p), fileActions, dispose: () => { offs.forEach((f) => f()); setStatus(); } };
+  /** Keys: the Sims screen's own (1-9, Backspace, arrows, Home), then the page's ⌘ keys; the setup takes ⌘↵. */
+  function pageKey(e) {
+    const v = shown();
+    if (v === 'classic') return onKey(e);
+    if (v === 'sims' && sims?.onKey(e)) return true;
+    if (e.metaKey || e.ctrlKey || e.key === 'Escape') return onKey(e);
+    return false;
+  }
+  return { el: pageEl, onKey: pageKey, openPath: (p) => openHand(p), fileActions, dispose: () => { offs.forEach((f) => f()); sims?.dispose(); setup?.dispose(); setStatus(); } };
 }
 
 /** theta's own preflop EQR is shown only with the advanced setting (GTO Wizard has no preflop EQ / EQR). */

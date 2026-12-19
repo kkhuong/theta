@@ -13,6 +13,12 @@
 //   ladderText(payouts)                 a ladder as lobby lines ("10-11\t748900"), read back exactly
 //   seatLabels(n)                       our position names counted back from the BB
 //   resizeTable(stacks, n, fill)        the table's stacks for n seats, the BB's side kept
+//   blindsText(form), parseBlinds(text) the blinds in one compact form: 100/200(200) with a BB ante,
+//                                       100(25)/200(25) with an ante from everyone, 100/200 with none; 2M/4M(4M)
+//   stages(form)                        the stage buttons: Bubble (paid + 1), FT bubble (table + 1), Final table
+//   prizeAt(form, left), nextJump(form) the prize everyone left is sure of; the next pay jump
+//   payoutBands(payouts)                the ladder as bands of equal prizes [{ from, to, prize }]
+//   leftToSlider / sliderToLeft         players left on a log scale from the table to the entries (0..1000)
 //
 // Units: chips everywhere (blinds, ante, payouts in the prize pool's currency); the table's and the
 // field's stacks in chips or in big blinds (form.unit), sent as chips.
@@ -39,7 +45,7 @@ export function defaultQuick() {
     payoutMode: 'standard', ladderText: '', payouts: [],
     fieldMode: 'average', avg: 25 * 2000, fieldText: '',
     // the table
-    unit: 'chips', players: 8, stacks: [50000, 38000, 62000, 21000, 45000, 30000, 74000, 26000],
+    unit: 'chips', players: 8, stacks: [50000, 38000, 62000, 21000, 45000, 30000, 74000, 26000], names: [],
     sb: 1000, bb: 2000, anteKind: 'bb', ante: 2000, bbOrder: 'blind_first',
   };
 }
@@ -210,6 +216,7 @@ export function formFromSpotFile(d) {
   f.unit = 'chips';
   f.players = n;
   f.stacks = players.map((p) => Number(p.chips));
+  f.names = players.map((p) => p.name || '');
   f.sb = Number(s.small_blind);
   f.bb = Number(s.big_blind);
   f.ante = Number(s.ante || 0);
@@ -229,4 +236,105 @@ export function formFromSpotFile(d) {
   f.fieldText = others.join('\n');
   f.avg = Number(s.avg_stack_chips) || f.avg;
   return f;
+}
+
+// ---------- the redesign's tournament setup (simstourney.js) ----------
+
+/** 2000000 → "2M", 25000 → "25K", 200 → "200", 2500 → "2500": a lobby's short form. */
+export function chipsShort(x) {
+  const v = Number(x);
+  if (!Number.isFinite(v)) return '';
+  const t = (y) => String(Math.round(y * 100) / 100);
+  if (v >= 1e6 && v % 1e4 === 0) return `${t(v / 1e6)}M`;
+  if (v >= 1e4 && v % 100 === 0) return `${t(v / 1e3)}K`;
+  return t(v);
+}
+
+/** The blinds in Kevin's one form: 100/200(200) BB ante, 100(25)/200(25) everyone antes, 100/200 none. */
+export function blindsText({ sb, bb, ante = 0, anteKind = 'bb' }) {
+  const a = Number(ante) > 0 && anteKind !== 'none' ? chipsShort(ante) : null;
+  if (!a) return `${chipsShort(sb)}/${chipsShort(bb)}`;
+  return anteKind === 'all' ? `${chipsShort(sb)}(${a})/${chipsShort(bb)}(${a})` : `${chipsShort(sb)}/${chipsShort(bb)}(${a})`;
+}
+
+const chipsOf = (t) => {
+  const m = String(t).trim().replace(/,/g, '').match(/^(\d+(?:\.\d+)?)\s*([kKmM]?)$/);
+  if (!m) return NaN;
+  return Math.round(Number(m[1]) * (m[2] ? (/k/i.test(m[2]) ? 1e3 : 1e6) : 1));
+};
+
+/** "2M/4M(4M)" → { sb, bb, ante, anteKind: 'bb' }; "100(25)/200(25)" → anteKind 'all'; "100/200" → 'none'.
+ * Throws a readable error for anything else. */
+export function parseBlinds(text) {
+  const t = String(text || '').replace(/\s+/g, '');
+  const bad = () => new Error('Blinds: write them as 100/200(200) (BB ante), 100(25)/200(25) (everyone antes) or 100/200.');
+  const m = t.match(/^([\d.,kKmM]+)(?:\(([\d.,kKmM]+)\))?\/([\d.,kKmM]+)(?:\(([\d.,kKmM]+)\))?$/);
+  if (!m) throw bad();
+  const sb = chipsOf(m[1]);
+  const bb = chipsOf(m[3]);
+  if (!(sb >= 0) || !(bb > 0)) throw bad();
+  if (m[2] != null) {
+    const a = chipsOf(m[2]);
+    const b = m[4] != null ? chipsOf(m[4]) : a;
+    if (!(a > 0) || a !== b) throw bad();
+    return { sb, bb, ante: a, anteKind: 'all' };
+  }
+  if (m[4] != null) {
+    const a = chipsOf(m[4]);
+    if (!(a >= 0)) throw bad();
+    return { sb, bb, ante: a, anteKind: a > 0 ? 'bb' : 'none' };
+  }
+  return { sb, bb, ante: 0, anteKind: 'none' };
+}
+
+/** The stage buttons: [{ label, left }] for the money bubble (paid + 1), the final-table bubble (the table + 1) and
+ * the final table (the table's size), those the field still has ahead or at. */
+export function stages(form) {
+  const paid = placesPaid(form);
+  const n = form.players;
+  const entries = Math.round(num(form.entries)) || Infinity;
+  const out = [];
+  if (paid > 0 && paid + 1 <= entries && paid + 1 > n + 1) out.push({ label: `Bubble ${paid + 1}`, left: paid + 1 });
+  if (n + 1 <= entries) out.push({ label: `FT bubble ${n + 1}`, left: n + 1 });
+  out.push({ label: `Final table ${n}`, left: n });
+  return out;
+}
+
+/** The prize of place `left`: what every player left is sure of (0 before the money). */
+export function prizeAt(form, left = Math.round(num(form.left))) {
+  const p = form.payouts || [];
+  return left >= 1 && left <= p.length ? Number(p[left - 1]) || 0 : 0;
+}
+
+/** The next pay jump: { from, to, gain } (the next player out moves everyone up one place), or null. */
+export function nextJump(form) {
+  const left = Math.round(num(form.left));
+  if (!(left >= 2)) return null;
+  const a = prizeAt(form, left);
+  const b = prizeAt(form, left - 1);
+  return b > a ? { from: left, to: left - 1, gain: b - a } : null;
+}
+
+/** A ladder as bands of equal prizes, first place first: [{ from, to, prize }]. */
+export function payoutBands(payouts) {
+  const out = [];
+  for (let i = 0; i < payouts.length;) {
+    let j = i;
+    while (j + 1 < payouts.length && payouts[j + 1] === payouts[i]) j += 1;
+    out.push({ from: i + 1, to: j + 1, prize: Number(payouts[i]) });
+    i = j + 1;
+  }
+  return out;
+}
+
+/** Players left on a log scale between the table (0) and the entries (1000), and back. */
+export function leftToSlider(left, n, entries) {
+  const lo = Math.log(Math.max(2, n));
+  const hi = Math.log(Math.max(n + 1, entries));
+  return Math.round(((Math.log(Math.max(n, Math.min(entries, left))) - lo) / (hi - lo)) * 1000);
+}
+export function sliderToLeft(v, n, entries) {
+  const lo = Math.log(Math.max(2, n));
+  const hi = Math.log(Math.max(n + 1, entries));
+  return Math.max(n, Math.min(entries, Math.round(Math.exp(lo + (hi - lo) * (Number(v) / 1000)))));
 }

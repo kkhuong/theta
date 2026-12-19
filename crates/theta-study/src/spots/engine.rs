@@ -191,6 +191,12 @@ impl Engine {
         self.session.with_game(f).ok_or_else(|| "no postflop tree is built (or the solver is running)".to_string())
     }
 
+    /// `game` for a reader or a lock of the node at `path`: the compact storage's shared river subtrees on the way
+    /// (theta-postflop `rivers`) are built first (`Game::unshare_along`: that river deal only).
+    fn game_at<R>(&self, path: &str, f: impl FnOnce(&mut Game) -> R) -> Result<R, String> {
+        self.game(|g| g.unshare_along(path).map(|()| f(g)))?
+    }
+
     /// Writes the built game as theta's native postflop save (`.theta`, theta_postflop::save)
     /// with `settings` (JSON text) to rebuild it from; `strategy16` keeps only the average strategies.
     pub fn save_native(&self, path: &str, settings: &str, strategy16: bool) -> Result<(), String> {
@@ -315,7 +321,7 @@ impl Engine {
     /// Locks the decision at `path` for the fast kernel: `rows` are the action-major strategy
     /// rows in Pio's 1326-hand order (`show_strategy`), `mask` the hands to lock (all if None).
     pub fn fast_lock(&self, path: &str, rows: &[Vec<f64>], mask: Option<&[bool]>) -> Result<(), String> {
-        self.game(|g| {
+        self.game_at(path, |g| {
             // Any card on an isomorphic build; `lock_strategy` keeps the reduced tree when the
             // lock is suit-symmetric and builds the full tree otherwise.
             let (player, avg) = g.strategy_at(path)?;
@@ -346,7 +352,7 @@ impl Engine {
     /// bounties), and its weight (reach x matchups), both in Pio's 1326-hand order; NaN / 0 for
     /// hands not in the range.
     pub fn node_evs(&self, path: &str, player: usize) -> Result<(Vec<f64>, Vec<f64>), String> {
-        self.game(|g| {
+        self.game_at(path, |g| {
             let (ev, w) = g.node_hand_evs(path, player)?;
             let mut out = (vec![f64::NAN; NUM_COMBOS], vec![0.0; NUM_COMBOS]);
             for (h, &(c1, c2)) in g.t.hands[player].iter().enumerate() {
@@ -359,7 +365,7 @@ impl Engine {
     }
 
     pub fn fast_unlock(&self, path: &str) -> Result<bool, String> {
-        self.game(|g| g.unlock_strategy(path))?
+        self.game_at(path, |g| g.unlock_strategy(path))?
     }
 
     pub fn iteration(&self) -> Result<u64, String> {
@@ -399,12 +405,12 @@ impl Engine {
 
     /// `show_children`'s tokens (cards of a deal in card order, all of them).
     pub fn game_children(&self, path: &str) -> Result<Vec<String>, String> {
-        self.game(|g| g.children_at(path))?
+        self.game_at(path, |g| g.children_at(path))?
     }
 
     /// `show_node` from the Game.
     pub fn game_node(&self, path: &str, root_pot: f64, root_board: &str) -> Result<NodeKind, String> {
-        let text = self.game(|g| g.describe_at(path))??;
+        let text = self.game_at(path, |g| g.describe_at(path))??;
         let words: Vec<&str> = text.split_whitespace().collect();
         let player = match words.first().copied() {
             Some("OOP_DEC") => 0,
@@ -422,7 +428,7 @@ impl Engine {
 
     /// `show_strategy`: one row of 1326 per action (0 for hands not in the range or on the board).
     pub fn game_strategy(&self, path: &str) -> Result<Vec<Vec<f64>>, String> {
-        self.game(|g| {
+        self.game_at(path, |g| {
             let (player, avg) = g.strategy_at(path)?;
             let board = g.walk_path(path)?.board;
             let hands = &g.t.hands[player];
@@ -458,12 +464,12 @@ impl Engine {
 
     /// `show_range <player> <path>`.
     pub fn game_range(&self, player: usize, path: &str) -> Result<Vec<f64>, String> {
-        self.game(|g| Self::planes(g, path).map(|(p, _)| p[player].iter().map(|&x| x as f64).collect()))?
+        self.game_at(path, |g| Self::planes(g, path).map(|(p, _)| p[player].iter().map(|&x| x as f64).collect()))?
     }
 
     /// `calc_ev <player> <path>`: chip EV per hand and its matchup weight (1326 each).
     pub fn game_ev(&self, player: usize, path: &str) -> Result<Vec<Vec<f64>>, String> {
-        self.game(|g| {
+        self.game_at(path, |g| {
             let (ev, w, reach) = g.node_ev_weight_at(path, player)?;
             let mut rows = vec![vec![f64::NAN; NUM_COMBOS], vec![0.0; NUM_COMBOS]];
             for (h, &(c1, c2)) in g.t.hands[player].iter().enumerate() {
@@ -478,7 +484,7 @@ impl Engine {
 
     /// Per-action incentives at `path` (theta-postflop `Game::set_incentives`), or none.
     pub fn set_incentives(&self, path: &str, incentives: Option<Vec<f32>>) -> Result<(), String> {
-        self.game(|g| g.set_incentives(path, incentives))?
+        self.game_at(path, |g| g.set_incentives(path, incentives))?
     }
 
     /// "Trust the read" on (`hero` 0/1, level `p`) or off (`None`): theta-postflop's RNR.
@@ -508,7 +514,7 @@ impl Engine {
     pub fn node_best_response(&self, path: &str, player: usize, threads: usize) -> Result<(Vec<Vec<f64>>, Vec<f64>), String> {
         let threads = theta_preflop::resources::resolve_threads_for(theta_preflop::tuning::Workload::Postflop, threads);
         let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?;
-        self.game(|g| {
+        self.game_at(path, |g| {
             pool.install(|| {
                 let (rows, w) = g.node_best_response(path, player)?;
                 let mut out = (vec![vec![f64::NAN; NUM_COMBOS]; rows.len()], vec![0.0; NUM_COMBOS]);
@@ -530,7 +536,7 @@ impl Engine {
     pub fn why(&self, path: &str, base: Option<usize>, target: Option<usize>, groups: &[u16], threads: usize) -> Result<(tp::solver::why::WhySplit, Vec<usize>), String> {
         let threads = theta_preflop::resources::resolve_threads_for(theta_preflop::tuning::Workload::Postflop, threads);
         let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?;
-        self.game(|g| {
+        self.game_at(path, |g| {
             pool.install(|| {
                 let p = match g.walk_path(path)?.node {
                     tp::Node::Action(a) => a.player,
@@ -547,7 +553,7 @@ impl Engine {
     /// `calc_eq_node <player> <path>`: equity per hand and its weight (1326 each).
     pub fn game_equity(&self, player: usize, path: &str) -> Result<Vec<Vec<f64>>, String> {
         let mask = self.session.ranges()[player].0.clone();
-        self.game(|g| {
+        self.game_at(path, |g| {
             let (planes, board) = Self::planes(g, path)?;
             let (eq, w) = theta_pio::eq_node_rows(&planes[player], &planes[1 - player], &board, &mask);
             Ok(vec![eq.iter().map(|&x| x as f64).collect(), w.iter().map(|&x| x as f64).collect()])

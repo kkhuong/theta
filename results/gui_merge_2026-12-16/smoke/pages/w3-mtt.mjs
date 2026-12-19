@@ -2,6 +2,7 @@
 // the server's figures, the distribution chart, players left from the typed stacks, Copy / Clear /
 // Paste; a push/fold MTT ICM spot with the typed stacks is solved.
 export function before(t) {
+  localStorage.setItem('theta.preflop.view', '"classic"'); // the three panes (the Sims screen has its own page: simspre)
   globalThis.Element ??= t.w.Element;
   localStorage.setItem('theta.preflop.kind', JSON.stringify('tournament'));
   localStorage.setItem('theta.preflop.tForm', JSON.stringify({ preset: null, players: 6, stacks: [20, 15, 30, 12, 25, 18], model: 'icm', left: 30, payouts: '300, 200, 150, 100, 80, 70, 60, 50, 40', engine: 'pushfold', bountyMode: 'none', avgStack: 20 }));

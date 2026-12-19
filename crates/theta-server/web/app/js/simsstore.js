@@ -52,6 +52,7 @@ export function tournamentLine(t) {
 /** The Preflop page reads its game and forms from the store when it opens (spotform.js). */
 export function startPreflop(kind, form = null) {
   store.set('preflop.kind', kind);
+  store.set('preflop.show', 'setup'); // the setup (the tournament setup for 'quick'), not the last solve
   if (kind === 'quick') store.set('preflop.qForm', form || defaultQuick());
   location.hash = '#/preflop';
 }

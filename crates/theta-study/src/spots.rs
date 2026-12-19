@@ -994,8 +994,8 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         "est_seconds": seconds_per_iteration * iterations as f64,
         "est_seconds_range": [seconds_per_iteration * iterations as f64 * 0.5, seconds_per_iteration * iterations as f64 * 1.5],
         "method": "theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when isomorphic); memory = the \
-                   storage's rows (f32 8 bytes per regret entry, 4 without sums or in 16 bits, compact 4 before the river and 1 on it) + the \
-                   node metadata (counted exactly) + one showdown table per river board + 2 KB per thread and hand (a river: 256 bytes) + \
+                   storage's rows (f32 8 bytes per regret entry, 4 without sums or in 16 bits, compact 4 before the river and 1 on it, without the hands the turn and \
+                   river cards block) + the node metadata (counted exactly; compact: one river subtree shape per river deal) + one showdown table per river board + 2 KB per thread and hand (a river: 256 bytes) + \
                    13 MB (23 MB for a tree that deals cards), memory_parts by part (checked against peak RSS); time = 3.3 ns per work unit on one M3 Pro thread, threads' speed-up by tree size, \
                    iterations to the target from the theta-check spots (river 80, turn 120, flop 240 at 0.3% of the pot); \
                    +-50% on time, more on a loaded machine",

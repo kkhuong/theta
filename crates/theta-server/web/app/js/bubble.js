@@ -6,6 +6,7 @@
 //   bubbleDialog({ path, args }) the same grid in a dialog for a saved hand (path) or a hand's
 //                                nash arguments (args: stacks, blinds, equity, skip_sb, moving_button)
 //   bubbleGrid({ bf, rp, show }) the heat table of one result (row player calling column player's all-in)
+//   compute(args)                { bf, rp }: bubble_factors and the risk premiums (bubble_export rp_csv)
 //
 // The numbers are the server's; this module only draws them.
 
@@ -65,7 +66,8 @@ function resultView(a, { bf, rp }, holder) {
     h('p', { class: 'small faint' }, 'Row player calling an all-in of the column player. The bubble factor is (equity before − equity after losing) / (equity after winning − equity before): what a lost chip costs for each chip won. The risk premium is the extra equity a call needs over chip EV. Darker: tighter calls. Chip EV has no bubble (every factor 1).'));
 }
 
-async function compute(a) {
+/** Bubble factors and risk premiums of a table (the Sims screen's ICM pressure panel uses them too). */
+export async function compute(a) {
   const [bf, rp] = await Promise.all([run('bubble_factors', a), run('bubble_export', { ...a, format: 'rp_csv' })]);
   return { bf, rp };
 }

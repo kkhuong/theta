@@ -5,6 +5,7 @@
 // enumerated advanced tree and a Monte Carlo simple tree (1M samples) are solved.
 import fs from 'node:fs';
 export function before(t) {
+  localStorage.setItem('theta.preflop.view', '"classic"'); // the three panes (the Sims screen has its own page: simspre)
   globalThis.Element ??= t.w.Element;
   localStorage.setItem('theta.preflop.kind', JSON.stringify('tournament'));
   localStorage.setItem('theta.preflop.tForm', JSON.stringify({ preset: null, players: 3, stacks: [15, 12, 18], model: 'chip', left: 3, payouts: '', engine: 'full', bountyMode: 'none', anteMode: 'none', ante: 0, samples: 1000000, solver: 'auto', postflop: false }));

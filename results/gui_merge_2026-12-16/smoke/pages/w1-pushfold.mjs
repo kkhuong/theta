@@ -3,6 +3,7 @@
 // live steps (copy / paste strategy, edit without locking, best response, unlock), the tree, the
 // comparison with chip EV, the unit switch and ⌘O.
 export function before(t) {
+  localStorage.setItem('theta.preflop.view', '"classic"'); // the three panes (the Sims screen has its own page: simspre)
   globalThis.Element ??= t.w.Element; // menu.js tests `at instanceof Element`
   localStorage.setItem('theta.preflop.kind', JSON.stringify('tournament'));
   localStorage.setItem('theta.preflop.tForm', JSON.stringify({ players: 3, stacks: [10, 14, 18], sb: 0.5, ante: 1, anteMode: 'bb', model: 'icm', left: 3, payouts: '50, 30, 20', bountyMode: 'none', engine: 'pushfold', preset: null, name: 'W1 PF' }));

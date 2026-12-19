@@ -256,24 +256,25 @@ pub(super) fn walk(
         Node::Chance(ch) => {
             let ch = &mut **ch;
             let n = out.len();
-            let k = ch.children.len();
+            let k = ch.cards.len();
             let mut cfv = Buf::new(k * n);
             let reps = iso_reps(g, &ch.board, &ch.cards);
-            let one = |(i, (row, (child, &c))): (usize, (&mut [f32], (&mut Node, &Card)))| {
+            // Every chance node is before the river. Shared river subtrees (compact storage) are walked as instances
+            // (`crate::rivers`); one the walk would not enter (no opponent reach, not our decision) is not built.
+            ch.par_children_mut(cfv.chunks_mut(n).collect(), |i, c, child, row| {
                 if reps.as_ref().is_some_and(|r| r[i].is_some()) {
                     return;
                 }
                 let (rt, ro) = deal(g, trav, c, reach_t, reach_o);
-                walk(g, child, trav, &rt, &ro, d, pay.deal(c), row);
+                if child.first_player() != Some(trav) && ro.iter().fold(0.0f32, |m, &r| m.max(r)) == 0.0 {
+                    row.fill(0.0);
+                } else {
+                    child.with(|child| walk(g, child, trav, &rt, &ro, d, pay.deal(c), row));
+                }
                 for &h in &g.card_hands[trav][c as usize] {
                     row[h as usize] = 0.0;
                 }
-            };
-            // Every chance node is before the river.
-            cfv.par_chunks_mut(n)
-                .zip(ch.children.par_iter_mut().zip(ch.cards.par_iter()))
-                .enumerate()
-                .for_each(one);
+            });
             let sum = chance_sum(g, trav, &cfv, n, reps.as_deref(), &ch.mirrors);
             let w = ch.weight;
             for (o, s) in out.iter_mut().zip(&sum) {
@@ -501,24 +502,26 @@ pub(super) fn br_walk(g: &Tables, node: &Node, trav: usize, reach_o: &[f32], pay
         }
         Node::Chance(ch) => {
             let n = out.len();
-            let mut cfv = Buf::new(ch.children.len() * n);
+            let mut cfv = Buf::new(ch.cards.len() * n);
             let reps = iso_reps(g, &ch.board, &ch.cards);
-            cfv.par_chunks_mut(n)
-                .zip(ch.children.par_iter().zip(ch.cards.par_iter()))
-                .enumerate()
-                .for_each(|(i, (row, (child, &c)))| {
-                    if reps.as_ref().is_some_and(|r| r[i].is_some()) {
-                        return;
-                    }
-                    let mut ro = Buf::copy_of(reach_o);
-                    for &h in &g.card_hands[1 - trav][c as usize] {
-                        ro[h as usize] = 0.0;
-                    }
-                    br_walk(g, child, trav, &ro, pay.deal(c), avg, row);
-                    for &h in &g.card_hands[trav][c as usize] {
-                        row[h as usize] = 0.0;
-                    }
-                });
+            // Shared river subtrees as instances (`crate::rivers`), not built where the walk would not enter.
+            ch.par_children(cfv.chunks_mut(n).collect(), |i, c, child, row| {
+                if reps.as_ref().is_some_and(|r| r[i].is_some()) {
+                    return;
+                }
+                let mut ro = Buf::copy_of(reach_o);
+                for &h in &g.card_hands[1 - trav][c as usize] {
+                    ro[h as usize] = 0.0;
+                }
+                if child.first_player() != Some(trav) && ro.iter().fold(0.0f32, |m, &r| m.max(r)) == 0.0 {
+                    row.fill(0.0);
+                } else {
+                    child.with(|child| br_walk(g, child, trav, &ro, pay.deal(c), avg, row));
+                }
+                for &h in &g.card_hands[trav][c as usize] {
+                    row[h as usize] = 0.0;
+                }
+            });
             let sum = chance_sum(g, trav, &cfv, n, reps.as_deref(), &ch.mirrors);
             for (o, s) in out.iter_mut().zip(&sum) {
                 *o = (s * ch.weight) as f32;
@@ -803,17 +806,20 @@ pub(super) fn expand(g: &Tables, src: &mut Node, dst: &mut Node) {
             // Mirrored cards (suits swapped), then the built ones.
             {
                 let s: &crate::tree::ChanceNode = s;
-                d.children.par_iter_mut().zip(d.cards.par_iter()).for_each(|(dc, &card)| {
+                let dcards = d.cards.clone();
+                d.children_mut().par_iter_mut().zip(dcards.par_iter()).for_each(|(dc, &card)| {
                     if let Some(m) = s.mirrors.iter().find(|m| m.card == card) {
                         let f = Frame::then_swap(g, None, m.pair);
-                        copy_framed(g, &s.children[m.rep], dc, &f);
+                        copy_framed(g, &s.children()[m.rep], dc, &f);
                     }
                 });
             }
-            let mut slots: Vec<Option<&mut Node>> = d.children.iter_mut().map(Some).collect();
+            let dcards = d.cards.clone();
+            let mut slots: Vec<Option<&mut Node>> = d.children_mut().iter_mut().map(Some).collect();
             let mut pairs: Vec<(&mut Node, &mut Node)> = vec![];
-            for (sc, &card) in s.children.iter_mut().zip(&s.cards) {
-                let k = d.cards.iter().position(|&x| x == card).expect("built card missing from the full tree");
+            let scards = s.cards.clone();
+            for (sc, &card) in s.children_mut().iter_mut().zip(&scards) {
+                let k = dcards.iter().position(|&x| x == card).expect("built card missing from the full tree");
                 pairs.push((sc, slots[k].take().unwrap()));
             }
             pairs.into_par_iter().for_each(|(sc, dc)| expand(g, sc, dc));
@@ -858,13 +864,14 @@ fn copy_framed(g: &Tables, src: &Node, dst: &mut Node, f: &Frame) {
         }
         (Node::Chance(s), Node::Chance(d)) => {
             let d = &mut **d;
-            for (dc, &card) in d.children.iter_mut().zip(&d.cards) {
+            let dcards = d.cards.clone();
+            for (dc, &card) in d.children_mut().iter_mut().zip(&dcards) {
                 let x = f.cards[card as usize];
                 if let Some(k) = s.cards.iter().position(|&c| c == x) {
-                    copy_framed(g, &s.children[k], dc, f);
+                    copy_framed(g, &s.children()[k], dc, f);
                 } else if let Some(m) = s.mirrors.iter().find(|m| m.card == x) {
                     let f2 = Frame::then_swap(g, Some(f), m.pair);
-                    copy_framed(g, &s.children[m.rep], dc, &f2);
+                    copy_framed(g, &s.children()[m.rep], dc, &f2);
                 }
             }
         }
@@ -877,15 +884,15 @@ pub(super) fn sync_isomorphic(g: &Tables, node: &mut Node) {
     match node {
         Node::Action(a) => a.children.iter_mut().for_each(|c| sync_isomorphic(g, c)),
         Node::Chance(ch) => {
-            ch.children.par_iter_mut().for_each(|c| sync_isomorphic(g, c));
+            ch.children_mut().par_iter_mut().for_each(|c| sync_isomorphic(g, c));
             if let Some(reps) = iso_reps(g, &ch.board, &ch.cards) {
                 for (i, r) in reps.iter().enumerate() {
                     if let Some((j, pair)) = *r {
                         let (src, dst) = if j < i {
-                            let (lo, hi) = ch.children.split_at_mut(i);
+                            let (lo, hi) = ch.children_mut().split_at_mut(i);
                             (&lo[j], &mut hi[0])
                         } else {
-                            let (lo, hi) = ch.children.split_at_mut(j);
+                            let (lo, hi) = ch.children_mut().split_at_mut(j);
                             (&hi[0], &mut lo[i])
                         };
                         copy_swapped(g, src, dst, pair);
@@ -946,10 +953,11 @@ fn copy_swapped(g: &Tables, src: &Node, dst: &mut Node, pair: usize) {
         (Node::Chance(s), Node::Chance(d)) => {
             let d = &mut **d;
             let sp = SUIT_PAIRS[pair];
-            for (dc, &card) in d.children.iter_mut().zip(&d.cards) {
+            let dcards = d.cards.clone();
+            for (dc, &card) in d.children_mut().iter_mut().zip(&dcards) {
                 let twin = swap_suits(card, sp);
                 if let Some(k) = s.cards.iter().position(|&x| x == twin) {
-                    copy_swapped(g, &s.children[k], dc, pair);
+                    copy_swapped(g, &s.children()[k], dc, pair);
                 }
             }
         }
@@ -1215,7 +1223,7 @@ mod tests {
         match n {
             Node::Showdown { .. } => Some(n),
             Node::Action(a) => a.children.iter().find_map(first_showdown),
-            Node::Chance(c) => c.children.iter().find_map(first_showdown),
+            Node::Chance(c) => c.children().iter().find_map(first_showdown),
             Node::Fold { .. } => None,
         }
     }
@@ -1401,22 +1409,24 @@ mod tests {
         a.set_kernel_options(li);
         b.set_kernel_options(li);
         assert!(b.is_compact() && !b.is_compressed() && !a.is_compact());
-        // Bytes: turn entries 4, river entries 1.
-        fn street_entries(n: &Node, e: &mut [usize; 3]) {
+        // Bytes: turn entries 4, river entries 1, the river rows without the hands the river card blocks.
+        fn street_entries(n: &Node, e: &mut [usize; 3], kept: &mut usize) {
             match n {
                 Node::Action(x) => {
                     e[x.board.len() - 3] += x.regrets.len().max(x.packed.as_ref().map_or(0, |p| p.entries()));
-                    x.children.iter().for_each(|c| street_entries(c, e));
+                    *kept += x.packed.as_ref().map_or(0, |p| p.stored());
+                    x.children.iter().for_each(|c| street_entries(c, e, kept));
                 }
-                Node::Chance(c) => c.children.iter().for_each(|c| street_entries(c, e)),
+                Node::Chance(c) => c.children_iter().for_each(|(_, c)| c.with(|c| street_entries(c, e, kept))),
                 _ => {}
             }
         }
-        let mut e = [0; 3];
-        street_entries(&b.root, &mut e);
+        let (mut e, mut kept) = ([0; 3], 0);
+        street_entries(&b.root, &mut e, &mut kept);
         // Two codes per 16-bit word: a row's odd last code takes a byte more.
         let river = b.storage_bytes() - 4 * (e[0] + e[1]);
-        assert!(river >= e[2] && river < e[2] + e[2] / 100, "{river} bytes for {} river entries", e[2]);
+        assert!(kept < e[2] && kept > e[2] * 9 / 10, "{kept} of {} river entries kept", e[2]);
+        assert!(river >= kept && river < kept + kept / 100, "{river} bytes for {kept} river entries");
         assert_eq!(a.storage_bytes(), 4 * (e[0] + e[1] + e[2]));
         for _ in 0..200 {
             a.iterate();
@@ -2030,7 +2040,7 @@ mod tests {
                 match n {
                     Node::Showdown { table, .. } => out.push(table),
                     Node::Action(a) => a.children.iter().for_each(|c| walk(c, out)),
-                    Node::Chance(c) => c.children.iter().for_each(|c| walk(c, out)),
+                    Node::Chance(c) => c.children().iter().for_each(|c| walk(c, out)),
                     Node::Fold { .. } => {}
                 }
             }

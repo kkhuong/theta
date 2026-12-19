@@ -2,6 +2,7 @@
 // library), pick the saved one again, Load from a file (HRC's JSON), Clear; then a push/fold ICM
 // spot with the picked payouts is solved.
 export function before(t) {
+  localStorage.setItem('theta.preflop.view', '"classic"'); // the three panes (the Sims screen has its own page: simspre)
   globalThis.Element ??= t.w.Element;
   localStorage.setItem('theta.preflop.kind', JSON.stringify('tournament'));
   localStorage.setItem('theta.preflop.tForm', JSON.stringify({ preset: null, players: 3, stacks: [12, 20, 8], model: 'icm', left: 3, payouts: '', engine: 'pushfold', bountyMode: 'none' }));
