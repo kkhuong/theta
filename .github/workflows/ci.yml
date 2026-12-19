@@ -259,11 +259,19 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then PY=python; EXE=.exe; else PY=python3; EXE=; fi
           $PY results/mem_xplat_2026-12-19/measure.sn "target/release/theta$EXE" "target/release/examples/mem_probe$EXE" \
             mem-out --label ${{ matrix.platform.name }}
+          # Linux: the small spots again with glibc's malloc held to one arena, to size the per-thread arenas' share.
+          if [ "$RUNNER_OS" = Linux ]; then
+            MALLOC_ARENA_MAX=1 $PY results/mem_xplat_2026-12-19/measure.sn target/release/theta target/release/examples/mem_probe \
+              mem-out-arena1 --label ${{ matrix.platform.name }}-arena1 --only river,turn,flop_small
+          fi
       - name: Peak within the estimate (check.sn)
         shell: bash
         run: |
           if [ "$RUNNER_OS" = Windows ]; then PY=python; else PY=python3; fi
           $PY results/mem_xplat_2026-12-19/check.sn mem-out/runs.tsv --table | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ -f mem-out-arena1/runs.tsv ]; then
+            $PY results/mem_xplat_2026-12-19/check.sn mem-out-arena1/runs.tsv --table | tee -a "$GITHUB_STEP_SUMMARY" || true
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -272,6 +280,7 @@ jobs:
             mem-out/runs.tsv
             mem-out/machine.txt
             mem-out/answers/*.json
+            mem-out-arena1/runs.tsv
           retention-days: 90
 
   # Crates kept out of the workspace: the desktop window (Tauri) and the tracker import (PostgreSQL).
