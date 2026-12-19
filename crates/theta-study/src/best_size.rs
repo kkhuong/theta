@@ -7,6 +7,10 @@
 //! sizes whose EV is within the two solves' combined exploitability of it form the tie band: the
 //! solves cannot tell them apart. With `refine`, each flop is solved again at the sizes halfway to
 //! the best size's neighbours.
+//!
+//! Warm starts between sizes (each size's solve starting from the nearer solved size, GTOpen 1.51's idea) were
+//! measured and not kept: more iterations and time than cold solves (results/report_sizes_2026-12-19,
+//! `best_size_warm_start.patch` restores them).
 
 use theta_runtime::control::{self, Control};
 use crate::Output;
@@ -30,6 +34,9 @@ struct Args {
     refine: bool,
     #[serde(default)]
     threads: Option<u64>,
+    /// The report's bet menu under the candidate size (postflop_report's `sizes`).
+    #[serde(default)]
+    size_menu: Option<String>,
 }
 
 pub fn schema() -> Value {
@@ -43,6 +50,7 @@ pub fn schema() -> Value {
             "player": {"type": "string", "enum": ["oop", "ip"], "default": "oop", "description": "Whose flop bet: OOP's first bet, or IP's bet after a check."},
             "refine": {"type": "boolean", "default": false, "description": "Per flop, also solve halfway between the best size and each neighbour."},
             "threads": {"type": "integer"},
+            "size_menu": {"type": "string", "enum": ["spot", "standard", "gtow"], "default": "spot", "description": "The tree around the candidate size, as postflop_report's sizes: spot (the spot's bets), standard or gtow (GTO Wizard's library flop menu); the player's flop bet is then the candidate size alone."},
         }
     })
 }
@@ -60,9 +68,19 @@ fn run_size(a: &Args, flops: &Value, size: f64, label: &str) -> Result<Vec<(Stri
     let player = a.player.as_deref().unwrap_or("oop");
     let mut spot = a.spot.clone();
     let pot = spot["pot"].as_f64().ok_or("spot: pot")?;
+    crate::postflop::apply_size_menu(&mut spot, a.size_menu.as_deref().unwrap_or("spot"))?;
     let bets = spot.as_object_mut().ok_or("spot: an object")?.entry("bets").or_insert(json!({}));
-    let flop_raise = bets["flop"]["raise"].clone();
-    bets[player] = json!({"flop": {"bet": format!("{size}"), "raise": if flop_raise.is_null() { json!("") } else { flop_raise }}});
+    // The player's flop bet is the candidate alone; its flop raises, turn and river stay as the tree has them (no flop
+    // raise given anywhere: none, rather than the engine's default).
+    let flop_raise = bets[player]["flop"].get("raise").or_else(|| bets["flop"].get("raise")).cloned().unwrap_or(json!(""));
+    if !bets[player].is_object() {
+        bets[player] = json!({});
+    }
+    if !bets[player]["flop"].is_object() {
+        bets[player]["flop"] = json!({});
+    }
+    bets[player]["flop"]["bet"] = json!(format!("{size}"));
+    bets[player]["flop"]["raise"] = flop_raise;
     let mut args = json!({"spot": spot, "flops": flops});
     if let Some(n) = a.limit {
         args["limit"] = json!(n);

@@ -618,7 +618,8 @@ mod tests {
             assert!(malloc_size(block.as_ptr()).unwrap() >= 1000);
             let local = 5u64;
             assert_eq!(malloc_size((&local as *const u64).cast()), Some(0));
-            assert!(footprint_after_relief().unwrap() > 1 << 20);
+            // The same sanity floor as the peak RSS above (GitHub's Intel runner is just under 1 MiB).
+            assert!(footprint_after_relief().unwrap() > 1 << 16);
         }
         let supported = cfg!(any(target_os = "linux", target_os = "macos", target_os = "freebsd", windows));
         assert_eq!(platform::total().is_some(), supported);
