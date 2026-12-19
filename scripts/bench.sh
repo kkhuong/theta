@@ -86,6 +86,8 @@ loadavg() {
 }
 load1() { loadavg | awk '{print $1}'; }
 running() { pgrep "$@" > /dev/null 2>&1; }
+# An absolute path the programs can open: Git Bash's /d/... becomes D:/... for native Windows programs.
+apath() { local p; p=$(cd "$1" && pwd) || return 1; if command -v cygpath > /dev/null 2>&1; then cygpath -m "$p"; else printf '%s\n' "$p"; fi; }
 sha16() { { shasum -a 256 "$1" 2>/dev/null || sha256sum "$1"; } | cut -c1-16; }
 MAX_LOAD=${BENCH_MAX_LOAD:-3}
 
@@ -238,7 +240,7 @@ cmd_lock() {
 # ---------------------------------------------------------------- running
 findbin() {
   local b
-  for b in "$BIN/$1" "$BIN/examples/$1"; do
+  for b in "$BIN/$1" "$BIN/$1.exe" "$BIN/examples/$1" "$BIN/examples/$1.exe"; do
     [ -x "$b" ] && [ -f "$b" ] && { echo "$b"; return 0; }
   done
   echo "bench.sh: $1 not found in $BIN or $BIN/examples" >&2
@@ -383,9 +385,9 @@ parse_run_options() {
 # prepare_side BIN_DIR OUT_DIR: checks the programs, creates OUT_DIR (raw/, runs.tsv header, meta.txt).
 prepare_side() {
   local bin out
-  bin=$(cd "$1" && pwd) || exit 2
+  bin=$(apath "$1") || exit 2
   mkdir -p "$2/raw"
-  out=$(cd "$2" && pwd)
+  out=$(apath "$2")
   local prog
   for prog in $(needed_programs); do ( BIN=$bin; findbin "$prog" >/dev/null ) || exit 2; done
   printf '{"spot":{"pot":6,"stack":97,"oop_range":"%s","ip_range":"%s"},"flops":"quick"}' "$BB_DEF" "$BTN_OPEN" > "$out/raw/report.json"
@@ -420,8 +422,8 @@ needed_programs() {
 # use_side BIN_DIR OUT_DIR: the programs and output folders of one side for launch / run_single (a program the
 # selected cases do not need may be missing).
 use_side() {
-  BIN=$(cd "$1" && pwd)
-  OUT=$(cd "$2" && pwd)
+  BIN=$(apath "$1")
+  OUT=$(apath "$2")
   W=$OUT/raw
   THETA=$(findbin theta 2>/dev/null || echo "$BIN/theta")
   PF_PERF=$(findbin pf_perf 2>/dev/null || echo "$BIN/pf_perf")

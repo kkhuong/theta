@@ -12,7 +12,7 @@
           "BB"
         ],
         "hands": 300,
-        "threads": 1,
+        "threads": "<masked>",
         "unit": "BB",
         "board": "Qh7d2c9s2s",
         "results": [
@@ -540,7 +540,7 @@
           "BB"
         ],
         "hands": 200,
-        "threads": 1,
+        "threads": "<masked>",
         "unit": "% Regular Prizes",
         "board": "Ks9c7h",
         "results": [

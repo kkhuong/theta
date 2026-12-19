@@ -275,6 +275,13 @@ both with the benchmark examples (fat LTO, as shipped), stops unless `same-bits.
 bash's `time` since 2026-12-18), then `bench.sh compare` in exact mode, and writes `OUT_DIR/README.md` with the machine
 and the medians. `THETA_X86_LEVEL=auto` becomes the default only for what it measures faster.
 
+**In CI, nightly** (Kevin 2026-12-18: Windows speed is measured in CI; Linux will also get a rented session): the
+`x86-nightly` job (windows-2025 and ubuntu-24.04, cron 07:40 UTC, never on a push) runs `scripts/ci-x86-nightly.sh`:
+`x86-ab.sh` (same bits first, then the two builds alternating), then a large-pages trial on the portable build
+(Linux: transparent huge pages `always` against the runner's default, rounds alternated; Windows: mimalloc's large OS
+pages, which need the "Lock pages in memory" right; mimalloc reports when it is missing). Results: the run's summary
+and the `x86-nightly-<os>` artifact (90 days). Shared runners are noisy: read ratios over several nights.
+
 ### Allocator
 
 - `theta` (theta-cli), `theta-website` and `theta-upi` use mimalloc (`#[global_allocator]`, `default-features =
@@ -525,14 +532,23 @@ M3 Pro:
    `set_mempolicy`). arena.rs, after item 3 (hardware).
 6. **Windows memory limits of job objects** (containers, sandboxes): `QueryInformationJobObject` for the job's
    limit, as the cgroup limit on Linux. os.rs / sysinfo.rs, after item 3 (hardware or a Windows container in CI).
-7. **The same last bits on every OS** (Issues, 4): `exp` / `expm1` (DE-ICM), `powf` (postflop discount), `ln` /
-   `sin` / `cos` (GUI stacks) come from each OS's C library, and glibc picks FMA variants of them by processor, so
-   two Linux machines can differ in the last bit. A correctly rounded `exp` (CORE-MATH) or the pinned `libm` crate.
-   Seen 2026-12-18: the `nash_leafnet_icm` golden fails on Linux (both architectures) at the 9th digit of one
-   frequency (the ICM leaf net's `tanh` / `ln`, Monte Carlo seeded), and a seeded DE-ICM Monte Carlo diverges between
-   macOS arm64 and x86_64. Routing these through `libm` changes this Mac's answers too (a golden change, Kevin's OK)
-   and may cost speed (a night-window A/B first). Tried 2026-12-18: the leaf net's `tanh` / `ln` from `libm` move
-   this Mac's answer too (another frequency, 0.207401079 -> 0.20740108), so it needs the golden recorded again. Here for the code; CI compares across OSes (the goldens).
+7. **The same last bits on every OS** (Issues, 4). **Done 2026-12-18 except DE-ICM** (Kevin's OK, golden re-recorded):
+   the ICM leaf net's `tanh` (theta's own `tanh_det`: plain IEEE arithmetic, error under 2e-7, its bits pinned in a
+   test that CI runs on every platform) and `ln` (`libm` crate), the DCFR+ / PDCFR+ discount `pow` (`jmath`), the multiway
+   discount (`x * sqrt(x)`), the convergence model's `ln` / `exp` (`jmath`), Play's bet-size distance `ln` (`jmath`)
+   and the payout ladder's `pow` / `log10` (`libm`) no longer use the C library, so they give the same bits on every
+   OS (the GUI's random stacks already did). Only `nash_leafnet_icm`'s answers changed: 52 numbers, all within 9.1e-8 relative; the same re-recording
+   masked 115 machine facts in 16 other cases, no answer there changed
+   (`results/xplat_phase1_2026-12-18/logs/goldens_rerecorded_2026-12-18.txt`, key by key). Cost (in-process
+   microbenchmark, `results/xplat_phase1_2026-12-18/libm_bench/`, by day under load ~50 with the bench lock, so
+   indicative; repeat in the night window): `libm`'s `tanhf` is 3-7x slower than Apple's (10.7 vs 2.7 ns per value), so
+   the leaf net uses `tanh_det` instead, 1.0 ns per value over its rows of 16 (2.6x faster than Apple's) and 3x slower
+   one at a time (the scalar forward now applies it after the sums, so it vectorises too); `libm::log` 0.9-2.3x Apple's
+   `ln` on a handful of calls per leaf; the discount, convergence, Play and ladder calls are a few per iteration, check
+   or hand. **Left: DE-ICM's `exp` / `expm1`** (`theta-payout/src/mtt_de.rs`, the hot loop of MTT
+   ICM): `libm` was 2.8-4.3x slower there (2026-12-14), so it stays on the C library until a correctly rounded `exp`
+   (CORE-MATH's algorithm, the same result everywhere by definition) is measured as fast; a seeded DE-ICM Monte Carlo
+   still differs between macOS arm64 and x86_64.
 8. **Free disk space on Windows** for the solve cache (`GetDiskFreeSpaceExW`; `statvfs` instead of the `df`
    subprocess on Unix): os.rs, through the unsafe gate. Here + Windows CI.
 9. **Windows large pages** (`VirtualAlloc(MEM_LARGE_PAGES)`): needs the "Lock pages in memory" privilege, which a
@@ -560,10 +576,9 @@ pie-rs claimed bit-identical results on every platform. What holds in theta:
     guarantee. Seen 2026-12-18: a seeded one-thread Monte Carlo solve under DE-ICM (`scripts/same-bits.sh`'s
     `nash_mtt_de`) gives other frequencies on macOS x86_64 (Rosetta, Apple's x86_64 libm) than on macOS arm64; every
     case without system `exp` agrees to the bit.
-  - `theta-postflop/src/solver.rs` (DCFR discount weights: `powf`; one call per iteration, not per node).
-  - `theta-api/src/gui/mttstacks.rs` (random stacks: `ln`, `sin`, `cos`).
-  A last-bit difference can flip a tie and send a solve down another path. Fix: route them through `libm::`
-  (pinned) like `jmath.rs` does (see Issues / Possible improvements).
+  - Pinned since 2026-12-18 (ranked fix 7): the leaf net, the postflop and multiway discounts, the convergence
+    model, Play's bet-size distance, the payout ladder; the GUI's random stacks earlier.
+  A last-bit difference can flip a tie and send a solve down another path.
 - **Thread count and scheduling.** Results that depend on the number of threads, or on timing:
   - `McSolver::run_parallel` (Monte Carlo with `threads > 1`): threads update shared regrets without locks (HRC's
     method), so the result depends on interleaving. `threads: 1` with a `seed` is repeatable.
@@ -620,9 +635,8 @@ Found by the platform stream; the fixes belong to the streams that own the files
    (`c_strerror` of `ERROR_PATH_NOT_FOUND` = 3, which `strerror(3)` in the MSVC runtime renders as "No such
    process"): compare with the same `c_strerror(&io)` call, as the test already does.
 3. ~~No mimalloc in theta-upi (now theta-pio)~~ (done).
-4. **System libm in hot or result-relevant code**: `theta-postflop/src/solver.rs` `powf` (engine stream),
-   `theta-api/src/gui/mttstacks.rs` `ln`/`sin`/`cos` (api stream). See "Floating point". `mtt_de.rs` is
-   theta-preflop (platform stream) and left as is for speed (Possible improvements, 1).
+4. **System libm in hot or result-relevant code**: pinned on 2026-12-18 except DE-ICM (`mtt_de.rs`), left on the C
+   library for speed (ranked fix 7 of the per-OS audit).
 5. **Root files** (main session, done 2026-12-14 04:10): `.cargo/config.toml` with `THETA_COMPAT = "hrc"` was
    missing, so 34 HRC-fixture tests failed on every platform; `docs/operations.md` (1 test) and
    `.githooks/pre-commit` (4 theta-update tests) were missing.
