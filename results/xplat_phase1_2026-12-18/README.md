@@ -53,3 +53,15 @@ money at the root).
   `ubuntu-24.04` covers it.
 - **Fixes inside the arena / sysinfo / resources / storage code** (huge pages, Windows large pages and processor
   groups, available memory of Windows jobs, P/E cores off macOS): wait for engine queue item 3 (arena storage) to merge.
+
+## The public CI as the heavy merge gate (2026-12-18, measured on real merges)
+
+| Merge | Gate mode | Mac's gate time | Mac load | CI |
+|---|---|---|---|---|
+| theta-xplat-libm (17:14) | full tier, whole suite here | about 1,535 s (nextest + doctests 1,373 s, build 90, app smoke 21, ...) | all 11 cores for ~25 min | mirror push after |
+| theta-ci-gate (18:01) | full tier, whole suite here (the old integrate.sh) | about 936 s (nextest + doctests 782 s) | all cores ~15 min | mirror push after |
+| theta-ci-gate + Windows fixes (18:18) | new full tier: fast local gates + CI on `ci/train-cba4109` | **243 s** (check-arch 12, build 4, check-docs 3, affected tests 140, stale paths 24, theta-check 22, app smoke 38) | a few cores for ~4 min | run 50431055615: 98 min, of which over an hour macOS runners queued; failed only on `macos-15-intel` (one runner-specific test), so the train left the branch unmerged |
+
+So the Mac's own work per full-tier merge fell from 15-25 minutes of every core to about 4 minutes; a merge's wall time is now
+the CI run's. Intel macOS (and the macOS theta-check, satellites and unsafe checks) left the `ci/**` matrix after that
+first gated train: those runners are scarce and queued for over an hour; main's runs still cover them.

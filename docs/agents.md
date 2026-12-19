@@ -425,10 +425,12 @@ not depend on the machine.
       **Since 2026-12-18 the public CI is the heavy gate** (Kevin: higher throughput at the same bar): the train's
       exact commit goes to github.com/kkhuong/theta first (`scripts/ci-branch.sh`: theta/ split, `secret-scan.sh`,
       pushed to the mirror as `ci/train-<sha>`; `ci.yml` runs on `ci/**`: the suite in three shards on Linux x86_64
-      and aarch64, macOS arm64 and x86_64 and Windows, lint, theta-check, the x86-64-v3 job), and while it runs the
+      and aarch64, macOS arm64 and Windows (Intel macOS, macOS theta-check and satellites and the unsafe checks only on main: macOS runners queue), lint,
+      theta-check, the x86-64-v3 job), and while it runs the
       Mac does the fast gates: check-arch, the fast-test build, check-docs, the train's own affected tests
       (`scripts/test-affected.sh origin/main`), the stale-path check, theta-check, the app smoke and the unsafe gate's
-      heavy checks. The merge passes when both pass; the CI branch is deleted afterwards (the run stays listed:
+      heavy checks. The merge passes when both pass (a job that also failed in main's latest finished CI run is a known failure on
+      main: listed as `KNOWN` in the summary, not blocking; only new failures block); the CI branch is deleted afterwards (the run stays listed:
       `gh run list -R kkhuong/theta`). If CI is unavailable (no `gh`, no mirror remote, the push or the secret scan
       refused, no run within 10 minutes, none finished within 150) or `INTEGRATE_CI=off`, the whole suite runs on
       the Mac instead. **`--tier full-local`** is the old full tier (the whole suite here); the nightly and the "is

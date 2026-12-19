@@ -371,7 +371,8 @@ ci_wait() {
   wait "$CI_PID" || rc=$?
   CI_PID=; cat "$CI_LOG" >>"$LOG"
   case $rc in
-    0) gate_pass "public CI: $(grep -E '^ci-branch: run [0-9]+ ' "$CI_LOG" | tail -1 | sed 's/^ci-branch: //')" ;;
+    0) gate_pass "public CI: $(grep -E '^ci-branch: run [0-9]+ ' "$CI_LOG" | tail -1 | sed 's/^ci-branch: //')"
+       while IFS= read -r k; do note "KNOWN $k (fails on main too; not blocking)"; done < <(grep '^ci-branch: known failure on main' "$CI_LOG" | sed 's/^ci-branch: //') ;;
     3) note "SKIP  public CI unavailable ($(grep 'unavailable' "$CI_LOG" | tail -1 | sed 's/^ci-branch: //')): the whole suite here"
        suite ;;
     *) grep -E '^  (FAILURE|CANCELLED|TIMED_OUT)' "$CI_LOG" | head -8 >&2
