@@ -25,6 +25,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use theta_preflop::tuning::{self, Workload};
 
+mod device;
+use device::{batch_device, device_classes};
+
 /// One-thread references of the M3 Pro (5P + 6E, 2026-12-14) the time estimates were fitted on:
 /// seconds for 200k Monte Carlo deals of [`monte_carlo`], and seconds per iteration of the turn
 /// spot (theta-check's turn_srp, 20 iterations, the exploitability check included). A machine's
@@ -697,6 +700,8 @@ fn calibrate_inner(profile: Profile, cancel: Option<&AtomicBool>) -> Result<Valu
 
     // The postflop device per tree class.
     device_classes(&mut s)?;
+    // The batch device: a flop report with and without a GPU worker.
+    batch_device(&mut s)?;
 
     // One-thread speed against the M3 Pro the time estimates were fitted on (their thread
     // scaling stays theirs): Monte Carlo deals and the postflop kernel's turn iterations.
@@ -745,144 +750,6 @@ fn calibrate_inner(profile: Profile, cancel: Option<&AtomicBool>) -> Result<Valu
     }))
 }
 
-/// CPU vs GPU per tree class (street x size x feature): the CPU (threads as chosen) is the
-/// default; the GPU must agree and be faster by [`MARGIN`].
-fn device_classes(s: &mut Session) -> Result<(), String> {
-    const KNOB: &str = "postflop.device";
-    if !crate::postflop::gpu_ready() {
-        s.knobs.insert(KNOB.into(), json!({"value": null, "measured": null,
-            "note": "no GPU path in this build or machine (cargo build --release --features gpu, macOS): the CPU"}));
-        return Ok(());
-    }
-    let profile = s.profile;
-    let it = |q: u64, d: u64, t: u64| match profile {
-        Profile::Quick => q,
-        Profile::Default => d,
-        Profile::Thorough => t,
-    };
-    let icm = |mut a: Value| {
-        a["equity"] = json!({"model": "icm", "payouts": [50, 30, 20]});
-        a["table"] = json!({"stacks": [2500, 2500], "other_stacks": [3000]});
-        a
-    };
-    let with_exact = |mut a: Value| {
-        a["bunching"] = json!({"default": "8max", "in_pot": ["BTN", "BB"], "depth_bb": 20, "method": "exact"});
-        a
-    };
-    let river = "Kh7d2c5s9h";
-    let turn = "Kh7d2c5s";
-    let mut classes: Vec<(String, Value)> = vec![
-        ("chipev".into(), postflop_spot(river, it(80, 80, 160), 2000)),
-        ("payoffs".into(), icm(postflop_spot(river, it(80, 80, 160), 2000))),
-        ("exact".into(), with_exact(postflop_spot(river, it(40, 80, 100), 2000))),
-    ];
-    if profile != Profile::Quick {
-        classes.push(("chipev".into(), postflop_spot(turn, it(0, 60, 120), 2000)));
-        classes.push(("payoffs".into(), icm(postflop_spot(turn, it(0, 60, 120), 2000))));
-        classes.push(("exact".into(), with_exact(postflop_spot(turn, it(0, 10, 30), 2000))));
-    }
-    // The last-iterate modes (DCFR+, no sums; on the GPU since 2026-12-18, results/gpu_compact_2026-12-18).
-    for (suffix, key, v) in [("lowmem", "low_memory", json!(true)), ("compact", "storage", json!("compact"))] {
-        for (board, ic, ie) in [(river, it(80, 80, 160), it(80, 80, 100)), (turn, it(0, 60, 120), it(0, 10, 30))].into_iter().filter(|x| x.1 > 0) {
-            let set = |mut a: Value| { a[key] = v.clone(); a };
-            classes.push((format!("chipev-{suffix}"), set(postflop_spot(board, ic, 2000))));
-            classes.push((format!("exact-{suffix}"), set(with_exact(postflop_spot(board, ie, 2000)))));
-        }
-    }
-    if profile == Profile::Thorough {
-        // flop_small: one 75 % bet per street, stack 3500 (about 0.7 GB on the CPU).
-        let mut flop = postflop_spot("Kh7d2c", 10, 3500);
-        flop["bets"] = json!({"flop": {"bet": "75", "raise": "a"}, "turn": {"bet": "75", "raise": "a"}, "river": {"bet": "75", "raise": "a"}});
-        flop["cap"] = json!(1);
-        flop["isomorphic"] = json!(false);
-        classes.push(("chipev".into(), flop));
-    }
-    let mut table = Map::new();
-    let mut detail = Map::new();
-    for (feature, spot) in classes {
-        s.check()?;
-        if s.over_budget() {
-            break;
-        }
-        // The class, from the tree's size (an estimate: nothing is built).
-        let mut est_args = spot.clone();
-        est_args["estimate_only"] = json!(true);
-        let est = s.with_chosen(|| crate::call_uncached("postflop_solve", &est_args))?;
-        let bytes = est.json["estimate"]["memory_bytes_full_tree"].as_u64().unwrap_or(0);
-        let cards = spot["board"].as_str().unwrap_or("").len() / 2;
-        let class = tuning::device_class(cards, bytes, &feature);
-        let need = est.json["estimate"]["memory_bytes"].as_u64().unwrap_or(bytes);
-        if memory_room(&s.machine).is_some_and(|room| 2 * need > room) {
-            // The CPU and the GPU copy of the spot at once.
-            detail.insert(class, json!({"measured": null, "note": format!("not measured: needs about {} MB twice, more than the calibration may use now", need >> 20)}));
-            continue;
-        }
-        let cpu_args = {
-            let mut a = spot.clone();
-            a["device"] = json!("cpu");
-            a
-        };
-        let gpu_args = {
-            let mut a = spot.clone();
-            a["device"] = json!("gpu");
-            a
-        };
-        let reps = s.repeats();
-        let mut times = [Vec::new(), Vec::new()];
-        let mut answers = [Vec::new(), Vec::new()];
-        let mut failed = None;
-        // Warm-up of both (Metal pipelines, tables).
-        for a in [&cpu_args, &gpu_args] {
-            if let Err(e) = s.with_chosen(|| postflop(a.clone())) {
-                failed = Some(e);
-            }
-        }
-        if failed.is_none() {
-            'reps: for r in 0..reps {
-                for k in 0..2 {
-                    let i = (k + r) % 2;
-                    s.check()?;
-                    match s.with_chosen(|| postflop(if i == 0 { cpu_args.clone() } else { gpu_args.clone() })) {
-                        Ok(run) => {
-                            times[i].push(run.seconds);
-                            answers[i].push(run.answer);
-                        }
-                        Err(e) => {
-                            failed = Some(e);
-                            break 'reps;
-                        }
-                    }
-                }
-            }
-        }
-        if let Some(e) = failed {
-            detail.insert(class.clone(), json!({"error": e}));
-            continue;
-        }
-        let agree = answers[0].iter().zip(&answers[1]).try_for_each(|(a, b)| agrees(a, b, if feature.contains('-') { 0.5 } else { 0.0 }));
-        let (c, g) = (median(&mut times[0].clone()), median(&mut times[1].clone()));
-        let gpu = agree.is_ok() && g < c * (1.0 - MARGIN);
-        table.insert(class.clone(), json!(if gpu { "gpu" } else { "cpu" }));
-        detail.insert(
-            class,
-            json!({"cpu_ms": (c * 1e4).round() / 10.0, "gpu_ms": (g * 1e4).round() / 10.0, "gpu_speedup": (c / g * 1000.0).round() / 1000.0,
-                   "iterations": spot["max_iterations"], "tree_bytes": bytes, "agrees": agree.is_ok(), "disagreement": agree.err(),
-                   "cpu_runs_ms": times[0].iter().map(|t| (t * 1e4).round() / 10.0).collect::<Vec<_>>(),
-                   "gpu_runs_ms": times[1].iter().map(|t| (t * 1e4).round() / 10.0).collect::<Vec<_>>()}),
-        );
-    }
-    s.knobs.insert(
-        KNOB.into(),
-        json!({"value": if table.is_empty() { Value::Null } else { Value::Object(table.clone()) }, "default": "the GPU only with exact bunching",
-               "workload": "postflop_solve on the CPU vs the GPU, theta-check's river_srp / turn_srp (and flop_small, thorough), chip EV, ICM 50/30/20, exact bunching (8-max, depth 20 bb); f32, low_memory and compact (chipev-lowmem, exact-compact, ...)",
-               "classes": detail}),
-    );
-    if !table.is_empty() {
-        s.chosen.push((KNOB.into(), Value::Object(table)));
-    }
-    Ok(())
-}
-
 // ------------------------------------------------------------------ text
 
 fn table_text(doc: &Value) -> String {
@@ -901,19 +768,38 @@ fn table_text(doc: &Value) -> String {
             for (class, c) in classes {
                 match c.get("error") {
                     Some(e) => out.push_str(&format!("  {class:<24} not measured: {e}\n")),
+                    None if c.get("cpu_ms").is_none() => out.push_str(&format!("  {class:<24} {}\n", c["note"].as_str().unwrap_or("not measured"))),
                     None => out.push_str(&format!(
-                        "  {class:<24} {} (CPU {} ms, GPU {} ms, GPU {}x{})\n",
-                        k["value"][class].as_str().unwrap_or("?"),
+                        "  {class:<24} {} (CPU {} ms, GPU {} ms, GPU {}x{}{})\n",
+                        tuning::TunedDevice::parse(&k["value"][class]).map_or("?".to_string(), |d| match d {
+                            tuning::TunedDevice::Both(x) => format!("both {x:.2}"),
+                            d => d.name().to_string(),
+                        }),
                         c["cpu_ms"],
                         c["gpu_ms"],
                         c["gpu_speedup"],
-                        if c["agrees"] == true { "" } else { ", answers differ" }
+                        if c["agrees"] == true { "" } else { ", answers differ" },
+                        match c.get("both_ms") {
+                            Some(b) => format!(", both {b} ms ({}x)", c["both_speedup"]),
+                            None => String::new(),
+                        }
                     )),
                 }
             }
             if classes.is_empty() {
                 out.push_str(&format!("  {}\n", k["note"].as_str().unwrap_or("not measured")));
             }
+            continue;
+        }
+        if k.get("both_ms").is_some() {
+            out.push_str(&format!(
+                "{name:<18} flop {} (CPU worker alone {} ms, with a GPU worker {} ms, x{}{})\n",
+                k["value"]["flop"].as_str().unwrap_or("?"),
+                k["cpu_ms"],
+                k["both_ms"],
+                k["speedup"],
+                if k["agrees"] == true { "" } else { ", answers differ" }
+            ));
             continue;
         }
         if k["value"].is_null() || k["candidates"].is_null() {
@@ -955,7 +841,7 @@ fn show_text(shown: &Value) -> String {
     ));
     for (name, k) in shown["knobs"].as_object().into_iter().flatten() {
         let v = match &k["value"] {
-            Value::Object(m) => m.iter().map(|(c, d)| format!("{c}={}", d.as_str().unwrap_or("?"))).collect::<Vec<_>>().join(" "),
+            Value::Object(m) => m.iter().map(|(c, d)| format!("{c}={}", d.as_str().map_or_else(|| d.to_string(), str::to_string))).collect::<Vec<_>>().join(" "),
             other => label(other),
         };
         let speed = k["tuned"]["speedup"].as_f64().map_or(String::new(), |x| format!(", x{x} vs default"));
