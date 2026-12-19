@@ -197,7 +197,20 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   change the abstraction, add postflop strategy data); Tree (add or replace an action, solve the selected branch);
   the hand's history. Items that do not apply are greyed with the reason as their title. Charts use a categorical
   scale of their own, never the action colours.
-- **Postflop**: builder (board picker, pot and stack in bb with SPR, OOP/IP ranges as mini grids that open the
+- **Postflop on the Sims screen** (`js/simspost.js` on the foundation, 2026-12-19): a finished solve, an opened file
+  or the last solve opens the Sims screen: the strip (‹ Sims, the spot card "BTN vs BB · 37.7bb" with cEV / ICM and
+  Change, the street cards with board and pot, a card per decision: position, stack behind, every action with its
+  frequency, bNN / rNN sizes), the grid of the player to act, and the panels Runout hotness (if the street closes
+  here: the call, a check behind or both checks; every turn card from postflop_turn_cards on the flop, every river
+  card's first decision on the turn; colour by either player's EV or the first player's bets; a click shows the card,
+  Go to the turn / river opens it; Full report: the Turn cards dialog), Equity (both players' equity curves from
+  postflop_study, hover shows both hands at that percentile; EV, EQ, EQR, combos and the pot), Hand and Insights
+  (postflop_why for the class against the check or call, or the fold: value, bluff, denial, draw, costs and the gain
+  of each bet or raise, `*` where the action is taken under 5 % and the split is rough). The current card's Lock and
+  the setup's full browser (locks, best response, quiz, exports) are one click away; Change goes to the setup, whose
+  "Sims screen" button comes back. The form names the players by position (Out of position / In position: BB, SB,
+  BTN ...; from a preflop line, its seats).
+- **Postflop setup**: builder (board picker, pot and stack in bb with SPR, OOP/IP ranges as mini grids that open the
   range editor, paste, or take a range from the preflop node; bet-size presets with their memory: SRP, SRP with a flop raise, SRP two sizes, 3-bet
   pot, simple; the Raise % pot fields take raise sizes by level with `|` ("33,55 | a": first raise 33 or 55 %, later
   raises all-in; USAGE "Raise sizes by raise level"); rake and Washington presets; Chip EV or ICM; accuracy with the **Fast / Default** study-mode switch).

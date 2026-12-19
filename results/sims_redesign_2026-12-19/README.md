@@ -53,7 +53,44 @@ TURN, BB b20 56.4% chosen, BTN facing it current with r55 / Call / Fold, the das
 the window (whole and square at 1280x720), Runout hotness (every river card), Equity (both curves, EV / EQ / EQR /
 combos), Hand (mix, Action / Frequency / EV, EV / EQ / EQR, each combo); phone: compact strip, tabs, action bar.
 
-## Preflop, ICM and the tournament setup (branch theta-sims-preflop)
+## Stage 2: the postflop page on the Sims screen
+
+`js/simspost.js` (the postflop adapter and panels) and `js/postflop.js` (a solve, an opened file or the last solve
+open the Sims screen; Change goes back to the setup, "Sims screen" comes back; Lock opens the full browser at the
+node). The form gained the players' positions (BB / BTN by default; a preflop line's seats).
+
+| | 1440x900 | 1280x720 | 390x844 |
+|---|---|---|---|
+| Turn spot, BB first | app_postflop_turn_root | | |
+| BTN facing b20 | app_postflop_facing (design_study_1440x900) | app_postflop_facing (design_study_1280x720) | app_postflop_facing (design_study_390x844) |
+
+The grid is whole and square at every size (1280x720: 412px, under the 44px bar and the strip). Spot: Ks7d2c4h,
+pot 8.54bb, 36.48bb behind, BB (OOP) vs BTN (IP), turn b20 / b55, river b75 or all-in, 120 iterations at 1.5% of the
+pot (fast-test build, 4 threads) — a turn spot because the flop tree of the design's spot needed 1.2GB with 2.7GB
+free on the shared machine. Console: only the setup's memory probe (postflop_solve with a tiny memory_mb, answered
+400 on purpose, as before).
+
+Tests: jsdom smoke page `sims` (40 checks: a solve opens the screen; strip, spot card, street card, current card in
+order with frequencies and bNN; head; the views, Range height, Horizontal, remembered; phone layout; Hand, Equity,
+Insights panels; playing from the strip, Backspace, →, a past card's other action, key 1; Change, Sims screen,
+Lock; a turn spot with SB out of position: Runout hotness over every river card, the river card picker). The
+`postflop` page keeps testing the full browser (`postflop.simView` false).
+
+Differences from the canvas, and why:
+- The strip starts at the postflop spot's street: a postflop solve has no preflop line (the canvas's U8–CO, BTN, SB,
+  BB cards come from a preflop solve; that is the preflop page's strip).
+- Runout hotness colours by either player's EV or the first player's bets (the canvas's "BB leads"); "Your hand" is
+  not there: postflop_turn_cards has no per-hand numbers. On the flop the other player's EV is the pot minus the
+  first player's (chip EV without rake). On the turn the river cards are read one node at a time (no river report in
+  the API). "Full report" opens the existing Turn cards dialog until the turn report screen lands.
+- Equity: cEV only on this page; the cEV | ICM | Both switch of EquityBoth needs ICM's chip-EV pair per node (the
+  ICM page's work). No marker on the curves unless hovered (Kevin's rule), so the selected hand is not dotted.
+- Insights: "Colour the grid by reason" is not there yet; postflop_why runs with aside false (no extra solve), and
+  a size taken under 5% is marked `*` (its split is rough) instead of solving it aside.
+- Lock opens the full browser at the node (its lock panel, best response, quiz, exports) instead of a lock sheet on
+  the Sims screen.
+
+## Stage 3: preflop, ICM and the tournament setup
 
 Built on the foundation by moving the existing preflop pieces into it, not rewriting them:
 

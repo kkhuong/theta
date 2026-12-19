@@ -242,7 +242,7 @@ export function cellView(cell, actions, opts = {}) {
     : [];
   const fill = opts.height === 'range' ? Math.max(6, Math.min(100, (cell.share ?? 1) * 100)) : 100;
   const v = opts.view;
-  const num = v === 'ev' ? (cell.ev == null ? '' : (Math.round(cell.ev * 100) / 100).toFixed(2))
+  const num = v === 'ev' ? (cell.ev == null ? '' : (Math.round(cell.ev * 100) / 100).toFixed(2).replace('-', '−').replace(/^−0\.00$/, '0.00'))
     : v === 'equity' ? (cell.equity == null ? '' : (cell.equity * 100).toFixed(1))
       : v === 'eqr' ? (cell.eqr == null || !(cell.equity > 0) ? '' : (cell.eqr * 100).toFixed(0))
         : '';

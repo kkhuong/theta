@@ -35,6 +35,7 @@ import { playAsModelSection } from './models.js';
 import { parseBoard } from './boardtext.js';
 import { helpLink } from './help.js';
 import { settings, studyMode } from './settings.js';
+import { postflopSims } from './simspost.js';
 
 const SUITS = ['s', 'h', 'd', 'c'];
 const SUIT_GLYPH = { s: '♠', h: '♥', d: '♦', c: '♣' };
@@ -55,7 +56,10 @@ const DEFAULT_FORM = {
   ip: 'QQ-22,AQs-A2s,KQs-K9s,QJs-Q9s,JTs-J9s,T9s,98s,87s,76s,AQo-ATo,KQo-KJo',
   bets: SIZE_PRESETS.srp.bets, cap: 2, cash: '', rake: '', rakeCap: '', model: 'chip', payouts: '', others: '',
   accuracy: 0.5, maxIterations: 1000, threads: 0, maxBet: '', maxRaises: '',
+  oopPos: 'BB', ipPos: 'BTN',
 };
+/** Our position names, counted back from the BB (the Sims screen names the players by them). */
+const POSITIONS = ['BB', 'SB', 'BTN', 'CO', 'HJ', 'LJ', 'U7', 'U8', 'U9'];
 
 export function postflopPage() {
   let f = { ...DEFAULT_FORM, ...store.get('postflop.form', {}) };
@@ -65,6 +69,8 @@ export function postflopPage() {
   handoff.postflop = null;
   if (fromPreflop) {
     f = { ...f, pot: Math.round(fromPreflop.pot * 100) / 100, stack: Math.round(fromPreflop.stack * 100) / 100, oop: fromPreflop.oop || f.oop, ip: fromPreflop.ip || f.ip };
+    if (POSITIONS.includes(fromPreflop.oopSeat)) f.oopPos = fromPreflop.oopSeat;
+    if (POSITIONS.includes(fromPreflop.ipSeat)) f.ipPos = fromPreflop.ipSeat;
     if (fromPreflop.rake) { f.rake = Math.round(fromPreflop.rake.fraction * 1000) / 10; f.rakeCap = ''; }
     store.set('postflop.form', f);
     setTimeout(() => toast(`Ranges of ${fromPreflop.oopSeat} (OOP) and ${fromPreflop.ipSeat} (IP) after ${fromPreflop.where}. Pick a flop.`), 50);
@@ -92,6 +98,7 @@ export function postflopPage() {
   const formNow = () => { try { return argsOf(); } catch { return null; } };
   const spotPane = h('aside', { class: 'pane pane-l', 'aria-label': 'Spot' },
     h('div', { class: 'pane-head' }, h('h2', null, 'Spot'), h('span', { class: 'row', style: { gap: '2px' } },
+      h('button', { type: 'button', class: 'btn ghost sm pf-to-sims', title: 'The solved spot on the Sims screen: the strip of decisions, the grid and its panels', onclick: () => showSims(sims?.node?.path || store.get('postflop.simPath', 'r:0')) }, 'Sims screen'),
       h('button', { type: 'button', class: 'btn ghost sm', title: 'Spots solved ahead of time (overnight) so a tournament break answers them at once', onclick: () => openPacks() }, 'Packs…'),
       h('button', { type: 'button', class: 'btn ghost sm', title: 'Solve this spot on many flops with a small tree: c-bet frequency and size by flop texture', onclick: () => flopReport() }, 'Flop report…'),
       h('button', { type: 'button', class: 'btn ghost sm', title: 'Open a saved file: theta (.theta), Pio (.cfr); a preflop hand (.hrcz, .hrcv) opens on the Preflop page', onclick: () => openSaved() }, 'Open…'))),
@@ -209,6 +216,10 @@ export function postflopPage() {
     const model = segmented([['chip', 'Chip EV'], ['icm', 'ICM']], f.model, (v) => { f.model = v; save(); drawForm(); }, { label: 'Model' });
     clear(formBody,
       boardPicker(),
+      h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Positions'),
+        h('div', { class: 'grid2' },
+          field('Out of position', select(POSITIONS.map((x) => [x, x]), f.oopPos, (v) => { f.oopPos = v; save(); }, { label: 'Out of position' })),
+          field('In position', select(POSITIONS.map((x) => [x, x]), f.ipPos, (v) => { f.ipPos = v; save(); }, { label: 'In position' })))),
       h('div', { class: 'sec' }, h('div', { class: 'sec-t' }, 'Pot and stacks (bb)'),
         h('div', { class: 'grid2' }, field('Pot', num(f.pot, { min: 0, step: 0.5, onInput: (v) => { f.pot = v; save(); } })), field('Effective stack', num(f.stack, { min: 0, step: 0.5, onInput: (v) => { f.stack = v; save(); } }))),
         h('p', { class: 'small faint' }, f.pot > 0 && f.stack > 0 ? `SPR ${fmt.num(f.stack / f.pot, 1)}` : '')),
@@ -347,6 +358,7 @@ export function postflopPage() {
       solveInfo = r;
       store.set('postflop.handle', handle);
       store.set('postflop.solvedArgs', args);
+      store.set('postflop.solvedSpot', { oop: f.oopPos, ip: f.ipPos, model: f.model, pot: Number(f.pot), stack: Number(f.stack), board: f.board });
       stale.solved(args, formNow());
       locks.refresh();
       treeFile = null;
@@ -355,6 +367,7 @@ export function postflopPage() {
       showAccuracy(r, args);
       toast(r.run?.cancelled ? 'Stopped: showing the strategy so far' : r.accuracy?.text ? `Solved: ${r.accuracy.text}` : `Solved: ${fmt.num(r.exploitability_pct, 2)}% of the pot exploitable`);
       await go('r:0');
+      if (simOn) showSims('r:0');
     } catch (e) {
       formErr.textContent = e.message;
       formErr.hidden = false;
@@ -528,6 +541,55 @@ export function postflopPage() {
   const side = h('aside', { class: 'pane pane-r', 'aria-label': 'Details' }, h('div', { class: 'pane-head' }, h('h2', null, 'Hand'), h('span', { class: 'small faint' }, 'hover the grid')), sideBody);
   const el = h('div', { class: 'study' }, spotPane, center, side);
   const history = []; // [{ path, node }] from the root to the current node
+
+  // ---------- the Sims screen (simspost.js): the solved spot on one screen; Change / Edit come back here ----------
+  const simHost = h('div', { class: 'sm-host', hidden: true });
+  const page = h('div', { class: 'pf-page' }, el, simHost);
+  let sims = null;
+  let simsHandle = null;
+  let simOn = store.get('postflop.simView', true);
+  function simSpot() {
+    const sp = store.get('postflop.solvedSpot', null) || {};
+    const pos = { oop: sp.oop || 'OOP', ip: sp.ip || 'IP' };
+    const info = {
+      pot: Number(solveInfo?.spot?.pot ?? solveInfo?.pot ?? sp.pot ?? f.pot),
+      stack: Number(solveInfo?.spot?.stack ?? solveInfo?.stack ?? sp.stack ?? f.stack),
+      board: solveInfo?.board || sp.board || f.board,
+      name: treeFile ? treeFile.split(/[\\/]/).pop() : '',
+    };
+    return { pos, info, model: sp.model === 'icm' ? 'icm' : 'chip' };
+  }
+  function showSims(p = 'r:0') {
+    if (!handle) { toast('Solve the spot first, or open a saved one.'); return; }
+    if (!sims || simsHandle !== handle || sims.solveTick !== solveTick) {
+      sims?.dispose();
+      const { pos, info, model } = simSpot();
+      sims = postflopSims({
+        handle, info, pos, model,
+        edit: () => showSetup(),
+        classic: (q) => { showSetup(); go(q); },
+        flopReport: () => flopReport(),
+        turnReport: (c) => { const q = c?.path || sims?.node?.path; if (q) openTurnCards({ handle, path: q, isChance: true, onPick: (x) => sims.open(x) }); },
+      });
+      sims.solveTick = solveTick;
+      simsHandle = handle;
+      clear(simHost, sims.el);
+    }
+    simOn = true;
+    store.set('postflop.simView', true);
+    el.hidden = true;
+    simHost.hidden = false;
+    sims.open(p).catch((e) => toast(e.message, 'error'));
+    store.set('postflop.simPath', p);
+  }
+  function showSetup() {
+    simOn = false;
+    store.set('postflop.simView', false);
+    if (sims?.node) store.set('postflop.simPath', sims.node.path);
+    simHost.hidden = true;
+    el.hidden = false;
+    setCrumbs(['Postflop', '#/postflop'], ['Setup']);
+  }
 
   function emptyState(msg) {
     clear(lineEl, h('span', { class: 'muted' }, 'No solve yet'));
@@ -1067,6 +1129,7 @@ export function postflopPage() {
       solveInfo = r;
       store.set('postflop.handle', handle);
       store.set('postflop.solvedArgs', null);
+      store.set('postflop.solvedSpot', { oop: 'OOP', ip: 'IP', model: 'chip', file: path });
       stale.clear();
       solveTick++;
       locks.reset();
@@ -1078,6 +1141,7 @@ export function postflopPage() {
       if (r.spot) { f = { ...f, board: r.spot.board ?? f.board, pot: r.spot.pot ?? f.pot, stack: r.spot.stack ?? f.stack }; store.set('postflop.form', f); drawForm(); }
       history.length = 0;
       await go('r:0');
+      if (simOn) showSims('r:0');
     } catch (e) { toast(e.message, 'error'); } finally { setStatus(); }
   }
 
@@ -1244,13 +1308,14 @@ export function postflopPage() {
   else if (saved) {
     handle = saved;
     stale.solved(store.get('postflop.solvedArgs', null), formNow());
-    run('postflop_node', { handle, line: 'r:0' }).then((n) => { solveInfo = { ...n.results, board: n.board }; locks.refresh(); return go('r:0'); }).catch(() => { handle = null; emptyState(); });
+    run('postflop_node', { handle, line: 'r:0' }).then((n) => { solveInfo = { ...n.results, board: n.board }; locks.refresh(); return go('r:0'); }).then(() => { if (simOn && handle) showSims(store.get('postflop.simPath', 'r:0')); }).catch(() => { handle = null; emptyState(); });
   } else emptyState();
   // A file for this page while it is on screen (files.js routeOpen without the page's own handler).
   const onPending = () => { const a = pendingOpenEntry('postflop'); if (a) openTree(a.path, a.as); };
   window.addEventListener('theta-pending-open', onPending);
 
-  return { el, onKey, openPath: (p, kind) => openTree(p, kind), fileActions, dispose: () => { window.removeEventListener('theta-pending-open', onPending); setStatus(); } };
+  const pageKey = (e) => (!simHost.hidden && sims ? sims.onKey(e) : onKey(e));
+  return { el: page, onKey: pageKey, openPath: (p, kind) => openTree(p, kind), fileActions, dispose: () => { window.removeEventListener('theta-pending-open', onPending); sims?.dispose(); setStatus(); } };
 }
 
 // ---------- helpers ----------
