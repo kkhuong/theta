@@ -1429,7 +1429,7 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
             }
         }
     }
-    let on_gpu = gpu.is_some();
+    let (on_gpu, gpu_kernel) = (gpu.is_some(), gpu.as_ref().map(engine::Engine::gpu_kernel));
     while done < cap && !(done > 0 && results.exploitability <= target && settle.settled()) {
         if control.as_ref().is_some_and(|c| c.cancel.load(Ordering::Relaxed)) {
             cancelled = true;
@@ -1508,6 +1508,7 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
         "device_note": spot.device.note,
         "checks": crate::spike_guard::checks_json(&gr.checks),
     });
+    engine::Engine::gpu_kernel_json(&mut run, gpu_kernel);
     if let Some(x) = crate::spike_guard::extension_json(&gr) {
         run["spike_guard"] = x;
     }

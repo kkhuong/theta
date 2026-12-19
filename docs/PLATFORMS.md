@@ -410,10 +410,10 @@ feature passes through theta-api, theta-cli and theta-website, so `postflop_solv
 section 9):
 
     cargo build --release -p theta-cli -p theta-server --features gpu      # theta and theta-website with the GPU
-    cargo test  --release -p theta-postflop --features gpu --lib gpu
+    cargo test  --release -p theta-postflop --features gpu --lib gpu      # both kernels and the routing (gpu_kernel)
     cargo test  --release -p theta-api --features gpu --test gpu
     cargo run   --release -p theta-postflop --features gpu --example gpu_bench -- both 100 [plain|icm|exact] [f32|li|compact]
-    THETA_CHECK_GPU=1 cargo run --release -p theta-check --features gpu -- river_polar river_srp turn_srp
+    THETA_CHECK_GPU=1 cargo run --release -p theta-check --features gpu -- river_polar river_srp turn_srp   # the device: "gpu" kernel
 
 - **When it pays** (measured 2026-12-14, `results/finish_2026-12-14.md`, medians of 3, 11 CPU threads): exact
   bunching 8.3x faster on a river and 4.7x on a turn; chip EV and ICM no faster (river 0.15 vs 0.08 ms, turn 3.9 vs
@@ -456,10 +456,24 @@ section 9):
   vs 150 MB for its compact CPU solve) mean the compact storage saves no memory there. Where the time goes (flop:
   terminals 65 %, reach rows 17 %, values 13 %) and what would beat the CPU on chip EV (a subtree-major kernel)
   are in that README.
-- **A subtree-major kernel was tried and left out** (2026-12-18, `results/gpu_subtree_2026-12-18/README.md`, code as a
-  patch there): a depth-first walk per threadgroup with the terminal sweep fused in. It ties the CPU on river_srp,
-  beats it 1.9x on bigger rivers, is 0.77x on the turn, and beats this GPU path 1.3-3.2x with 16x less working
-  memory; not merged because the gate was to beat the CPU on theta-check's rivers.
+- **Two kernels; the subtree-major one is the default** (merged 2026-12-19, `results/gpu_subtree_2026-12-18/README.md`
+  and its `merge/`). `device: "gpu"` runs `theta_postflop::gpu_kernel::GpuRun`, which picks:
+  - the **subtree-major** kernel (`gpu_subtree::SubtreeSolver`): the tree cut into units of about equal work, one
+    threadgroup walking each unit depth-first with the terminal sweep fused in, then one threadgroup over the nodes
+    above the cut. f32 storage with sums (DCFR) or without (low_memory, DCFR+), chip EV, rake, ICM and bounty payoff
+    tables, chance nodes. 1.3-3.2x the breadth-first kernel and about 16x less GPU working memory on a turn (1.8 vs
+    29.6 MB); against the CPU (11 threads) it ties river_srp, wins bigger rivers 1.9x and is 0.77x on the turn;
+  - the **breadth-first** kernel (`gpu::GpuSolver`, the design above) for what the subtree kernel does not take yet:
+    exact bunching, the compact storage's 8-bit rows (and so its shared river subtrees and trimmed rows), and ranges
+    under 64 hands (river_polar: subtree 0.43x the breadth-first kernel, a 32-thread group scans 52 card segments
+    one by one).
+
+  The answer's `run.gpu_kernel` is `subtree` or `breadth_first`, with `run.gpu_kernel_note` giving the reason for the
+  fallback; locks, 16-bit storage, separable / marginal bunching and other CFR variants solve on the CPU
+  (`run.device_note`), as before. `auto` is unchanged on this Mac: `theta tune` measures `device: "gpu"` per class
+  (now the routed kernel), and no class here is faster on the GPU but exact
+  bunching. A bigger Apple GPU (Max, Ultra) can measure otherwise and `auto` then follows its own measurement.
+  `gpu_bench` with `GPU_SUBTREE=1` runs the subtree kernel (`GPU_SUBTREE_UNITS=N` a fixed unit target).
 
 ### GPU runtime for Linux and Windows (CUDA, HIP)
 

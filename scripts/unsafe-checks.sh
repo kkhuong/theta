@@ -137,6 +137,10 @@ for f in "${files[@]}"; do
       # Metal: macOS only (the module is cfg(target_os = "macos")); Linux has nothing to run.
       [ "$(uname -s)" = Darwin ] || { echo "skipping $f (Metal, macOS only)"; continue; }
       todo+=("theta-postflop|gpu||gpu::") ;;
+    crates/theta-postflop/src/gpu_subtree.rs)
+      # The subtree-major Metal kernel and its routing (gpu_kernel): macOS only, as gpu.rs.
+      [ "$(uname -s)" = Darwin ] || { echo "skipping $f (Metal, macOS only)"; continue; }
+      todo+=("theta-postflop|gpu||gpu_subtree:: gpu_kernel::") ;;
     crates/theta-postflop/src/*)
       todo+=("theta-postflop|gpu-rt|arena simd:: gpu_rt:: fast::tests::showdown fast::tests::sweep|arena simd:: gpu_rt:: fast::tests::showdown fast::tests::sweep fast::tests::terminals") ;;
     crates/theta-preflop/src/native/mapped.rs)

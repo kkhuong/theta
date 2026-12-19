@@ -47,8 +47,9 @@ the AVX2 width (Apple silicon has no such gap).
    Linux and Windows; the ranked list's hardware items are phase 2.
 2. **On x86_64 Linux / Windows hardware** (a machine or rented one, and CI): measure and keep only what is faster: AVX2,
    huge pages / large pages, NUMA and Windows processor groups, `theta tune` per machine.
-3. **GPU off macOS:** if item 4 (the subtree-major kernel) wins on the Mac (2026-12-18: it did not beat the CPU on
-   theta-check's rivers, see results/gpu_subtree_2026-12-18; a discrete GPU may differ), port it to NVIDIA / AMD through the
+3. **GPU off macOS:** the subtree-major kernel (item 4; merged 2026-12-19 as the Mac's `device: "gpu"` kernel, though
+   it does not beat this Mac's CPU on theta-check's rivers, see results/gpu_subtree_2026-12-18; a discrete GPU may
+   differ): port it to NVIDIA / AMD through the
    `gpu-rt` layer (CUDA / HIP) or wgpu, measured on such a GPU and kept only where faster. Discrete GPUs have their own
    fast memory, so chip EV may win there even if it does not on the Mac; the batch design also keeps a big tree within
    the card's memory.
@@ -177,8 +178,13 @@ Not scheduled yet:
           its thread's registers; CPU agreement at f32 noise, bit-identical across cuts and repeats. Night medians:
           theta-check's river_srp a tie with the CPU (0.0614 vs 0.0615 ms), river_polar a loss (1.2 us on the CPU),
           bigger rivers 1.9x faster, the turn 0.77x; 1.3-3.2x faster than today's breadth-first GPU path and 16x less
-          GPU working memory on the turn. Open for Kevin: merging it as the `device: "gpu"` kernel (faster than the
-          GPU path it would replace; `auto` would not change), and a measurement on a discrete GPU.
+          GPU working memory on the turn. **Merged 2026-12-19 as the `device: "gpu"` kernel** (Kevin's OK;
+          `theta_postflop::gpu_kernel`, results/gpu_subtree_2026-12-18/merge): the breadth-first kernel remains the
+          fallback for exact bunching, compact storage and ranges under 64 hands; `run.gpu_kernel` names the kernel;
+          `auto` unchanged on this Mac. Next (Kevin 2026-12-19, "build the right supports", one branch each, so the
+          fallback can go): compact 8-bit rows, shared rivers and trimmed rows natively, locks, 16-bit storage, exact
+          bunching (kept on whichever kernel is faster), small ranges; then a measurement on a discrete GPU
+          (slot b's CUDA / HIP port, branch theta-gpu-xplat).
        2. ~~**Warm start from a coarse solve.**~~ Done 2026-12-18: **goal not met, total time not lower; not a solve
           option** ([results/warm_start_2026-12-18](results/warm_start_2026-12-18/README.md)). A coarse tree (one size
           per menu, all-ins kept) solved to 2 % of the pot, its regrets mapped onto the full tree (nearest size on a log

@@ -105,9 +105,10 @@ fn run_hiros(s: &Spot) -> Out {
     #[cfg(all(feature = "gpu", target_os = "macos"))]
     if std::env::var("THETA_CHECK_GPU").is_ok_and(|v| v == "1") {
         done = true;
-        // The Metal prototype: 10 iterations per command buffer, state written back for the check.
-        let mut gpu = theta_postflop::gpu::GpuSolver::new(&mut g).unwrap();
-        println!("  theta on the GPU (Metal prototype, {} MB)", gpu.bytes() >> 20);
+        // The `device: "gpu"` kernel (subtree-major, else breadth-first; theta_postflop::gpu_kernel): 10 iterations
+        // per command buffer, state written back for the check.
+        let mut gpu = theta_postflop::gpu_kernel::GpuRun::start(&mut g).unwrap();
+        println!("  theta on the GPU ({} kernel{}, {} MB)", gpu.kernel().name(), gpu.note().map(|n| format!(": {n}")).unwrap_or_default(), gpu.bytes() >> 20);
         while it < MAX_ITERS {
             gpu.iterate(10);
             it += 10;

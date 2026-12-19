@@ -29,6 +29,12 @@ pub mod realize;
 pub mod rivers;
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 pub mod gpu;
+/// Subtree-major Metal kernel (a depth-first walk per threadgroup; ROADMAP item 4).
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+pub mod gpu_subtree;
+/// Which Metal kernel runs a `device: "gpu"` solve: the subtree kernel, else the breadth-first fallback, and why.
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+pub mod gpu_kernel;
 /// CUDA / HIP runtime layer for Linux and Windows GPUs (feature `gpu-rt`; untested on hardware).
 #[cfg(feature = "gpu-rt")]
 pub mod gpu_rt;
