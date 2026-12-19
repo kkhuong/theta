@@ -7,7 +7,9 @@ name: ci
 
 on:
   push:
-    branches: [main]
+    # ci/**: scripts/ci-branch.sh pushes a merge train's exact commit there, the heavy gate of scripts/integrate.sh
+    # (the per-push jobs run; the scheduled ones do not).
+    branches: [main, "ci/**"]
   pull_request:
   workflow_dispatch:
   schedule:

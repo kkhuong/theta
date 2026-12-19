@@ -422,6 +422,18 @@ not depend on the machine.
       `cargo run -p` that rebuilds shared crates with another feature set), check-docs, the nextest suite with the
       doctests running beside it, the stale-path check, theta-check (river_polar, river_srp, turn_srp), the app
       smoke, and the unsafe gate's heavy checks when a module with unsafe sites changed.
+      **Since 2026-12-18 the public CI is the heavy gate** (Kevin: higher throughput at the same bar): the train's
+      exact commit goes to github.com/kkhuong/theta first (`scripts/ci-branch.sh`: theta/ split, `secret-scan.sh`,
+      pushed to the mirror as `ci/train-<sha>`; `ci.yml` runs on `ci/**`: the suite in three shards on Linux x86_64
+      and aarch64, macOS arm64 and x86_64 and Windows, lint, theta-check, the x86-64-v3 job), and while it runs the
+      Mac does the fast gates: check-arch, the fast-test build, check-docs, the train's own affected tests
+      (`scripts/test-affected.sh origin/main`), the stale-path check, theta-check, the app smoke and the unsafe gate's
+      heavy checks. The merge passes when both pass; the CI branch is deleted afterwards (the run stays listed:
+      `gh run list -R kkhuong/theta`). If CI is unavailable (no `gh`, no mirror remote, the push or the secret scan
+      refused, no run within 10 minutes, none finished within 150) or `INTEGRATE_CI=off`, the whole suite runs on
+      the Mac instead. **`--tier full-local`** is the old full tier (the whole suite here); the nightly and the "is
+      main itself failing" check use it. `scripts/ci-branch.sh REF [--name N] [--keep]` also works on its own, to
+      run CI on any branch before queueing it. main's own push still updates the mirror's main as before.
   - **Nightly**: `scripts/integrate.sh --nightly` runs the full tier (with every smoke page) on main as it is, no
     merge, under the integrate lock; log `$TMPDIR/theta-nightly-<time>.log`, result in `~/Code/.integrate_nightly`
     (`last_run`, `last_pass` commit, `log`). No cron entry is installed; Kevin's to add, e.g. a crontab line
