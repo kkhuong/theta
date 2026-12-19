@@ -441,6 +441,7 @@
             "iterations": 25,
             "seconds": "<masked>",
             "villain_model": null,
+            "device": "cpu",
             "settled": false,
             "root_movement_pp": 10.82,
             "settle_warning": {
@@ -657,6 +658,7 @@
             "iterations": 25,
             "seconds": "<masked>",
             "villain_model": null,
+            "device": "cpu",
             "settled": false,
             "root_movement_pp": 8.38,
             "settle_warning": {
@@ -852,6 +854,20 @@
           "As8s3d"
         ],
         "flops_asked": 2,
+        "run_device": {
+          "requested": "auto",
+          "source": "default",
+          "used": "cpu worker (each flop's device auto)",
+          "why": "a GPU worker only where theta tune measured it faster (batch.device)",
+          "workers": {
+            "cpu": "<masked>"
+          },
+          "flops_by_device": {
+            "cpu": "<masked>",
+            "gpu": "<masked>",
+            "both": 0
+          }
+        },
         "seconds": "<masked>",
         "cancelled": false,
         "cached": false
@@ -889,13 +905,13 @@
                 "flops": 1,
                 "bet_parts": {
                   "raised": -0.0006,
-                  "pays": 0.0,
-                  "draw": 0.0001,
                   "value": 0.0423,
-                  "denial": 0.0202,
+                  "pays": 0.0,
+                  "bluff": 0.0,
                   "lost": -0.0439,
-                  "bloat": -0.0079,
-                  "bluff": 0.0
+                  "draw": 0.0001,
+                  "denial": 0.0202,
+                  "bloat": -0.0079
                 }
               },
               {
@@ -904,14 +920,14 @@
                 "frequency": 0.8436,
                 "flops": 1,
                 "bet_parts": {
-                  "pays": -0.0102,
-                  "value": 0.0572,
-                  "denial": 0.0512,
-                  "lost": -0.0067,
                   "draw": 0.0013,
+                  "value": 0.0572,
                   "bluff": 0.0,
                   "raised": -0.0907,
-                  "bloat": 0.0
+                  "bloat": 0.0,
+                  "denial": 0.0512,
+                  "pays": -0.0102,
+                  "lost": -0.0067
                 }
               },
               {
@@ -920,14 +936,14 @@
                 "frequency": 0.9938,
                 "flops": 1,
                 "bet_parts": {
-                  "value": 0.0172,
-                  "bloat": 0.0,
+                  "lost": 0.0,
                   "pays": -0.0356,
-                  "denial": 0.0326,
+                  "raised": -0.164,
+                  "bloat": 0.0,
+                  "value": 0.0172,
                   "bluff": 0.2429,
                   "draw": 0.0,
-                  "lost": 0.0,
-                  "raised": -0.164
+                  "denial": 0.0326
                 }
               },
               {
@@ -936,13 +952,13 @@
                 "frequency": 0.9656,
                 "flops": 1,
                 "bet_parts": {
-                  "denial": 0.0011,
-                  "raised": 0.0,
-                  "pays": 0.0,
-                  "lost": -0.073,
                   "draw": 0.0,
-                  "value": 0.0879,
                   "bluff": 0.0,
+                  "lost": -0.073,
+                  "value": 0.0879,
+                  "raised": 0.0,
+                  "denial": 0.0011,
+                  "pays": 0.0,
                   "bloat": -0.0063
                 }
               },
@@ -952,14 +968,14 @@
                 "frequency": 0.7718,
                 "flops": 1,
                 "bet_parts": {
-                  "draw": 0.0002,
-                  "raised": -0.2145,
-                  "value": 0.0,
-                  "pays": -0.0618,
-                  "bluff": 0.2018,
-                  "bloat": 0.0,
                   "lost": 0.0,
-                  "denial": 0.0913
+                  "draw": 0.0002,
+                  "bluff": 0.2018,
+                  "pays": -0.0618,
+                  "denial": 0.0913,
+                  "bloat": 0.0,
+                  "raised": -0.2145,
+                  "value": 0.0
                 }
               },
               {
@@ -968,14 +984,14 @@
                 "frequency": 0.9999,
                 "flops": 1,
                 "bet_parts": {
-                  "value": 0.0353,
-                  "denial": 0.0903,
-                  "raised": 0.0,
                   "pays": 0.0,
+                  "bloat": 0.0,
+                  "value": 0.0353,
                   "bluff": 0.0642,
                   "lost": 0.0,
-                  "draw": 0.03,
-                  "bloat": 0.0
+                  "denial": 0.0903,
+                  "raised": 0.0,
+                  "draw": 0.03
                 }
               }
             ]
@@ -989,14 +1005,14 @@
                 "frequency": 0.6853,
                 "flops": 1,
                 "bet_parts": {
-                  "bluff": 0.0001,
-                  "pays": -0.0304,
-                  "bloat": 0.0,
-                  "lost": 0.0,
-                  "value": 0.1766,
                   "draw": 0.0,
+                  "pays": -0.0304,
+                  "lost": 0.0,
+                  "bloat": 0.0,
+                  "raised": 0.0,
                   "denial": 0.027,
-                  "raised": 0.0
+                  "bluff": 0.0001,
+                  "value": 0.1766
                 }
               },
               {
@@ -1005,14 +1021,14 @@
                 "frequency": 0.3339,
                 "flops": 1,
                 "bet_parts": {
-                  "lost": 0.0,
-                  "draw": 0.0,
-                  "bloat": 0.0,
-                  "pays": -0.3696,
                   "value": 0.0,
-                  "raised": 0.0,
+                  "pays": -0.3696,
+                  "denial": 0.0,
                   "bluff": 0.4633,
-                  "denial": 0.0
+                  "bloat": 0.0,
+                  "raised": 0.0,
+                  "draw": 0.0,
+                  "lost": 0.0
                 }
               },
               {
@@ -1021,14 +1037,14 @@
                 "frequency": 0.3248,
                 "flops": 1,
                 "bet_parts": {
-                  "bloat": 0.0,
+                  "value": 0.2142,
+                  "raised": 0.0,
+                  "draw": 0.0,
                   "denial": 0.0393,
                   "bluff": 0.0002,
-                  "value": 0.2142,
-                  "draw": 0.0,
+                  "lost": 0.0,
                   "pays": -0.1128,
-                  "raised": 0.0,
-                  "lost": 0.0
+                  "bloat": 0.0
                 }
               },
               {
@@ -1037,14 +1053,14 @@
                 "frequency": 0.9362,
                 "flops": 1,
                 "bet_parts": {
-                  "bloat": 0.0,
-                  "pays": -0.1248,
                   "lost": 0.0,
-                  "bluff": 0.1486,
+                  "bloat": 0.0,
+                  "denial": 0.1492,
+                  "pays": -0.1248,
                   "raised": 0.0,
                   "value": 0.0,
-                  "draw": 0.0,
-                  "denial": 0.1492
+                  "bluff": 0.1486,
+                  "draw": 0.0
                 }
               },
               {
@@ -1053,13 +1069,13 @@
                 "frequency": 0.0663,
                 "flops": 1,
                 "bet_parts": {
-                  "draw": 0.0,
-                  "raised": 0.0,
-                  "lost": 0.0,
-                  "bluff": 0.2137,
                   "pays": -0.3681,
-                  "denial": 0.0756,
+                  "lost": 0.0,
                   "bloat": 0.0,
+                  "raised": 0.0,
+                  "denial": 0.0756,
+                  "bluff": 0.2137,
+                  "draw": 0.0,
                   "value": 0.0001
                 }
               }
@@ -2511,6 +2527,7 @@
             "iterations": 25,
             "seconds": "<masked>",
             "villain_model": null,
+            "device": "cpu",
             "settled": false,
             "root_movement_pp": 8.38,
             "settle_warning": {
@@ -2697,6 +2714,20 @@
           "As8s3d"
         ],
         "flops_asked": 1,
+        "run_device": {
+          "requested": "auto",
+          "source": "default",
+          "used": "cpu worker (each flop's device auto)",
+          "why": "a GPU worker only where theta tune measured it faster (batch.device)",
+          "workers": {
+            "cpu": "<masked>"
+          },
+          "flops_by_device": {
+            "cpu": "<masked>",
+            "gpu": "<masked>",
+            "both": 0
+          }
+        },
         "seconds": "<masked>",
         "cancelled": false,
         "cached": false
@@ -3230,6 +3261,7 @@
             "iterations": 25,
             "seconds": "<masked>",
             "villain_model": null,
+            "device": "cpu",
             "settled": false,
             "root_movement_pp": 32.29,
             "settle_warning": {
@@ -3494,6 +3526,7 @@
             "iterations": 25,
             "seconds": "<masked>",
             "villain_model": null,
+            "device": "cpu",
             "settled": false,
             "root_movement_pp": 32.47,
             "settle_warning": {
@@ -3714,6 +3747,20 @@
           "As8s3d"
         ],
         "flops_asked": 2,
+        "run_device": {
+          "requested": "auto",
+          "source": "default",
+          "used": "cpu worker (each flop's device auto)",
+          "why": "a GPU worker only where theta tune measured it faster (batch.device)",
+          "workers": {
+            "cpu": "<masked>"
+          },
+          "flops_by_device": {
+            "cpu": "<masked>",
+            "gpu": "<masked>",
+            "both": 0
+          }
+        },
         "seconds": "<masked>",
         "cancelled": false,
         "cached": false
@@ -4145,6 +4192,7 @@
                 "limit": "iterations"
               }
             },
+            "device": "cpu",
             "settled": false,
             "root_movement_pp": 10.82,
             "settle_warning": {
@@ -4300,6 +4348,20 @@
           "Kh7d2c"
         ],
         "flops_asked": 1,
+        "run_device": {
+          "requested": "auto",
+          "source": "default",
+          "used": "cpu worker (each flop's device auto)",
+          "why": "a GPU worker only where theta tune measured it faster (batch.device)",
+          "workers": {
+            "cpu": "<masked>"
+          },
+          "flops_by_device": {
+            "cpu": "<masked>",
+            "gpu": "<masked>",
+            "both": 0
+          }
+        },
         "seconds": "<masked>",
         "cancelled": false,
         "cached": false

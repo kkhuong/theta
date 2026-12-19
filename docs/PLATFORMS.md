@@ -406,7 +406,8 @@ measured on each machine (`theta tune`; the quick profile runs by itself before 
 cores, performance cores, memory, OS, architecture, GPU) and theta's version; another machine or version measures
 again. Thread candidates: on Apple silicon every core, the performance cores and between; on other systems every
 core, a half and three quarters (`available_parallelism`, so a container's CPU quota counts). Without a GPU path
-(Linux, Windows, a macOS build without `--features gpu`) the device knob is not measured and solves stay on the CPU.
+(Linux, Windows, a macOS build without `--features gpu`) the device knobs (`postflop.device`, `batch.device`) are not
+measured and solves stay on the CPU.
 Measured on the M3 Pro: `results/tune_2026-12-14.md`. `THETA_TUNE=off` uses the built-in defaults.
 
 ### GPU
@@ -481,6 +482,13 @@ section 9):
   (now the routed kernel), and no class here is faster on the GPU but exact
   bunching. A bigger Apple GPU (Max, Ultra) can measure otherwise and `auto` then follows its own measurement.
   `gpu_bench` with `GPU_SUBTREE=1` runs the subtree kernel (`GPU_SUBTREE_UNITS=N` a fixed unit target).
+
+- **Both: the CPU and the GPU together** (2026-12-19, `results/device_both_2026-12-19/README.md`). `device: "both"` on
+  `postflop_solve` (one solve split between them: the split engine, pending) and on `postflop_report` (a GPU worker
+  solving whole flops beside the CPU worker; USAGE.md §9). `theta tune` measures cpu, gpu and both per class and
+  writes both only where it measured fastest (tuning file format 2; a format-1 file is measured again); the batch
+  device (`batch.device`) is measured on a 4-flop report. Without a GPU path, or off macOS until the cross-platform
+  kernel exists and was measured, both and gpu fall back to the CPU with the reason, and auto stays on the CPU.
 
 ### GPU runtime for Linux and Windows (CUDA, HIP)
 
