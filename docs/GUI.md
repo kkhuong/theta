@@ -68,6 +68,39 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   with a Sims folder button) and **Tournaments** (each tournament solved in the Quick MTT form, by name: entries,
   places paid, the stages saved by players left; a click opens its last form, Add starts a new one, × forgets it;
   `js/simsstore.js`), then the version, the theta folder and Help. Phones: one column.
+- **Sims screen foundation** (2026-12-19; the design's Study board: the whole hand on one screen). Every Sims page
+  (postflop, preflop, ICM, reports) is built on two modules and does not change them; a page writes an adapter.
+  - `js/simsmodel.js` (no DOM, no imports; tested in node by `crates/theta-server/tests/sims_model.rs`): `bb(x)`
+    ("1.2bb", "0.125bb"), `pct(f)` ("43.5%", "<0.1%"), `signed(x)`, `orderActions(list)` (most aggressive first,
+    the app's action colours; each `{ kind: allin|bet|raise|call|check|fold, size }` gets `index`, `color`, `ink`),
+    `postflopLabel` / `postflopShort` (Check, Call 1.2bb, b20 (1.2bb), r33 (4bb), All-in 37.7bb), `postflopNode(raw,
+    { pos, stack, pot0 })` (a postflop_node answer as the screen's **node**, below), `stripCards(line, { cur })`,
+    `cellView(cell, actions, { view, height, layout, combos })`, `CLASS_NAMES`, `classOf`, `unblocked`, `cardText`.
+  - `js/simscreen.js`: `createSimScreen(adapter)` returns `{ el, open(path), play(i, token), goTo(i), back(),
+    onKey(e), refresh(), fit(), node, line, cur, sel, dispose() }`. It draws the layout (strip on top; the grid card
+    sized to the window so the 13x13 grid is square and never scrolls; a middle and a side column of panels;
+    container breakpoints: under 1100px the panels go under the grid, at 640px and under the phone layout: sticky
+    compact strip, panels as tabs, the action bar at the bottom), the decision strip (‹ Sims, the spot card with
+    Change, street cards, seat cards with every action and its frequency, the action taken marked, a dashed card
+    for what comes next; click a card to go there, an action of the current card to play it, another action of a
+    past card to take that line; hovering a past card previews its range), the grid (views EV, Equity, EQR,
+    Strategy; Normalized | Range height; Vertical | Horizontal; remembered), a card picker at a chance node, and
+    the panel shell. Keys: 1-9 play an action, Backspace / ← back, → forward, Home the first decision. Also exports
+    `seg(options, value, onPick)`, `cardChip(id)`, `handPanel(ctx, { evLabel })` (the Hand panel: mix, Action /
+    Frequency / EV, EV / EQ / EQR tiles, Each combo), `ev2`, `pc1`.
+  - **adapter**: `root()`, `prefixes(path)` (the paths from the root to it), `child(path, token)`, `stepOf(path)`
+    (its last token), `node(path)` → Promise of a node, `strip(line, cur)` → cards (usually `stripCards`),
+    `spot()` → `{ title, sub, sub2, tag, tagTip }`, `edit()` (Change: back to the setup), optional
+    `cardTools(node)` / `streetTools(card)` → `[{ label, title, run }]`, `onNode(node, step)`, and `panels`:
+    `[{ id, title, tab?, column: 'mid' | 'side', when?(node), draw(ctx) → Node }]` with `ctx = { node, sel, cell,
+    setSel, line, cur, screen, open, play, step }`.
+  - **node**: `{ type: decision | chance | terminal, path, actor, actorKey, other, street, board[], pot, potStart,
+    toCall, behind { key: bb }, stacks [[pos, bb]], spr, actions [{ label, short, kind, freq, ev, token, color,
+    index }], cells { AKs: { combos, share, strategy[], ev, equity, eqr, actionEv[] } }, hands [{ combo, cls,
+    weight, strategy[], ev, equity, eqr, actionEv[] }], values { key: { ev, eq, eqr, combos } } }`; a chance node
+    has `cards`. Strategy arrays are in the answer's own action order (`action.index`). A preflop adapter fills the
+    same shape (`street: 'preflop'`, no board).
+  - CSS: section "Sims screen" of `app.css`, classes `sm-*`.
 - **Desktop app** (`crates/theta-desktop`, 2026-12-18; designs "Desktop app: File menu" and "Desktop app: Save panel"):
   the native File menu (desktop.js receives its items; each page lists what applies with `fileActions`), theta's
   Format / Precision sheet before the system's Save panel, the Sims folder autosave, drops and Finder opens routed to

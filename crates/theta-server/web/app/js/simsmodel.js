@@ -1,0 +1,253 @@
+// theta app: the Sims screen's model (the redesign's Study board: one screen for the whole hand). No DOM and no
+// imports, so tests run it in plain node (crates/theta-server/tests/sims_model.rs).
+//
+//   bb(x), pct(f), signed(x)              amounts with their unit and no space ("1.2bb", "0.125bb"), frequencies
+//                                          ("43.5%", "<0.1%"), EVs with a sign ("−0.27bb")
+//   ACTION_COLORS, orderActions(list)      actions most aggressive first with their colours (the app's action palette)
+//   postflopLabel(a, behind)               "Check", "Call 1.2bb", "b20 (1.2bb)", "r33 (4bb)", "All-in 37.7bb", "Fold"
+//   postflopNode(raw, ctx)                 a postflop_node answer as the screen draws it (actor by position, pot, SPR,
+//                                          every player's stack behind, ordered actions, 169 cells, combos)
+//   postflopSteps(path)                    a Pio path ("r:0:c:b1.22:c:4h") as its steps
+//   stripCards(line, { cur })              the decision strip: one card per decision or street of the line
+//   cellView(cell, actions, opts)          one grid cell: parts (vertical / horizontal), fill height, number, ink
+//   CLASS_NAMES, classOf(combo)            the 169 hand classes (AA first) and a combo's class
+//   unblocked(cls, board)                  combos of a class the board leaves
+//   cardText(id)                           "K♠" with its four-colour suit
+
+export const RANKS = 'AKQJT98765432';
+export const SUITS = { s: ['♠', '#1F1F1F'], h: ['♥', '#C8102E'], d: ['♦', '#0057B8'], c: ['♣', '#00843D'] };
+
+/** The 169 classes, row by row: AA AKs AQs ... (pairs on the diagonal, suited above, offsuit below). */
+export const CLASS_NAMES = (() => {
+  const out = [];
+  for (let r = 0; r < 13; r++) for (let c = 0; c < 13; c++) {
+    out.push(r === c ? RANKS[r] + RANKS[r] : r < c ? `${RANKS[r]}${RANKS[c]}s` : `${RANKS[c]}${RANKS[r]}o`);
+  }
+  return out;
+})();
+
+/** A combo's class: "AhKh" → "AKs", "7d7c" → "77". */
+export function classOf(combo) {
+  const a = combo[0].toUpperCase(), b = combo[2].toUpperCase();
+  if (a === b) return a + b;
+  const [hi, lo] = RANKS.indexOf(a) < RANKS.indexOf(b) ? [a, b] : [b, a];
+  return `${hi}${lo}${combo[1] === combo[3] ? 's' : 'o'}`;
+}
+
+/** Combos of a class the board leaves: AA on Ks7d2c 6, AKs 3, AKo 9 ... */
+export function unblocked(cls, board = []) {
+  const dead = new Set(board.map((c) => c[0].toUpperCase() + c[1].toLowerCase()));
+  const S = 'shdc';
+  const a = cls[0], b = cls[1];
+  let n = 0;
+  for (let x = 0; x < 4; x++) for (let y = 0; y < 4; y++) {
+    if (cls.length === 2 && y <= x) continue;
+    if (cls[2] === 's' && x !== y) continue;
+    if (cls[2] === 'o' && x === y) continue;
+    if (!dead.has(a + S[x]) && !dead.has(b + S[y])) n++;
+  }
+  return n;
+}
+
+const trim = (x, d) => {
+  const s = (Math.round(x * 10 ** d) / 10 ** d).toFixed(d);
+  return s.includes('.') ? s.replace(/0+$/, '').replace(/\.$/, '') : s;
+};
+/** An amount in big blinds, no space: 1.22 → "1.22bb", 37.7 → "37.7bb", 0.125 → "0.125bb", 40 → "40bb". */
+export function bb(x) {
+  if (x == null || !Number.isFinite(x)) return '–';
+  const a = Math.abs(x);
+  return `${x < 0 ? '−' : ''}${trim(a, a > 0 && a < 1 ? 3 : 2)}bb`;
+}
+/** An EV with its sign: +1.37bb, −0.27bb, 0bb. */
+export function signed(x, d = 2) {
+  if (x == null || !Number.isFinite(x)) return '–';
+  const r = Math.round(x * 10 ** d) / 10 ** d;
+  return `${r > 0 ? '+' : r < 0 ? '−' : ''}${Math.abs(r).toFixed(d)}bb`;
+}
+/** A frequency 0..1 as the strip and the panels write it: "43.5%", "<0.1%", "0%". */
+export function pct(f, d = 1) {
+  if (f == null || !Number.isFinite(f)) return '–';
+  const p = f * 100;
+  if (p > 0 && p < 0.05) return '<0.1%';
+  return `${trim(p, d)}%`;
+}
+
+export const ACTION_COLORS = { allin: '#6616BB', raise: ['#B0574A', '#C9705F', '#DA9083', '#E4ABA0', '#ECC3BA', '#F2D6CF'], call: '#A5C9A2', fold: '#6DA2C0' };
+
+/** Readable ink on an action colour. */
+export function inkOn(color) {
+  const c = String(color).replace('#', '');
+  const lin = (x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
+  const [r, g, b] = [0, 2, 4].map((i) => lin(parseInt(c.slice(i, i + 2), 16) / 255));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.28 ? '#141414' : '#FFFFFF';
+}
+
+/**
+ * Actions most aggressive first: all-in, bets and raises big to small, call / check, fold. Each input
+ * { kind: 'allin'|'bet'|'raise'|'call'|'check'|'fold', size (bigger = bigger) }; the output keeps every field and
+ * adds index (the original position), color and ink.
+ */
+export function orderActions(list) {
+  const rows = list.map((a, index) => ({ ...a, index }));
+  const sized = rows.filter((a) => a.kind === 'bet' || a.kind === 'raise').sort((x, y) => (y.size ?? 0) - (x.size ?? 0));
+  sized.forEach((a, i) => { a.color = ACTION_COLORS.raise[Math.min(i, ACTION_COLORS.raise.length - 1)]; });
+  for (const a of rows) {
+    if (a.kind === 'allin') a.color = ACTION_COLORS.allin;
+    else if (a.kind === 'call' || a.kind === 'check') a.color = ACTION_COLORS.call;
+    else if (a.kind === 'fold') a.color = ACTION_COLORS.fold;
+    else if (!a.color) a.color = '#9AA0A6';
+    a.ink = inkOn(a.color);
+  }
+  const rank = (a) => (a.kind === 'allin' ? 0 : a.kind === 'bet' || a.kind === 'raise' ? 1 : a.kind === 'call' || a.kind === 'check' ? 3 : 4);
+  return rows.sort((x, y) => rank(x) - rank(y) || (y.size ?? 0) - (x.size ?? 0));
+}
+
+/**
+ * A postflop action as theta writes it: bets bNN (amount), raises rNN (raise-to amount; NN = the raise as % of the pot
+ * after calling, Pio's convention, which postflop_node's pct_pot already is), all-in with the chips behind.
+ */
+export function postflopLabel(a, behind = null) {
+  if (a.action === 'fold') return 'Fold';
+  if (a.action === 'check') return 'Check';
+  if (a.action === 'call') return `Call ${bb(a.amount)}`;
+  if (a.allin) return `All-in ${bb(behind ?? a.to ?? a.amount)}`;
+  if (a.action === 'bet') return `b${Math.round(a.pct_pot)} (${bb(a.amount)})`;
+  if (a.action === 'raise') return `r${Math.round(a.pct_pot)} (${bb(a.to ?? a.amount)})`;
+  return a.label || a.action;
+}
+/** The short form of the same label (the grid's legend chips, the combo table's columns): b20, r33, All-in. */
+export function postflopShort(a) {
+  if (a.allin) return 'All-in';
+  if (a.action === 'bet') return `b${Math.round(a.pct_pot)}`;
+  if (a.action === 'raise') return `r${Math.round(a.pct_pot)}`;
+  return { fold: 'Fold', check: 'Check', call: 'Call' }[a.action] || a.action;
+}
+
+/** "r:0:c:b1.22:c:4h" → ['c', 'b1.22', 'c', '4h'] (the steps after the root). */
+export function postflopSteps(path) {
+  const t = String(path || 'r:0').split(':');
+  return t[0] === 'r' ? t.slice(2) : t;
+}
+export const isCard = (tok) => /^[2-9TJQKA][shdc]$/.test(tok);
+export const streetOf = (n) => (n <= 3 ? 'flop' : n === 4 ? 'turn' : 'river');
+export function cardText(id) {
+  const r = id[0].toUpperCase();
+  return { t: (r === 'T' ? '10' : r) + SUITS[id[1].toLowerCase()][0], color: SUITS[id[1].toLowerCase()][1] };
+}
+export const boardCards = (board) => (String(board || '').match(/[2-9TJQKA][shdc]/gi) || []).map((c) => c[0].toUpperCase() + c[1].toLowerCase());
+
+/**
+ * A postflop_node answer (with hands) as the screen draws it.
+ * ctx: { pos: { oop: 'BB', ip: 'BTN' } (or OOP / IP), stack (effective stack at the root), pot0 (the root's pot) }.
+ * Returns { type, path, actorKey, actor, other, board, street, pot, potStart, toCall, stacks: [[pos, behind]], spr,
+ *           actions (ordered, with label, short, freq, ev, token, color), cells: { AKs: {...} }, hands, range values }.
+ */
+export function postflopNode(raw, ctx) {
+  const pos = ctx.pos || { oop: 'OOP', ip: 'IP' };
+  const board = boardCards(raw.board);
+  const out = { type: raw.type, path: raw.path, board, street: streetOf(board.length), raw };
+  if (raw.type !== 'decision') {
+    out.cards = raw.cards || [];
+    return out;
+  }
+  const actorKey = raw.player === 'OOP' ? 'oop' : 'ip';
+  const otherKey = actorKey === 'oop' ? 'ip' : 'oop';
+  const inv = raw.invested || { oop: 0, ip: 0 };
+  const potStart = raw.pot - (inv.oop || 0) - (inv.ip || 0);
+  const putIn = (potStart - (ctx.pot0 ?? potStart)) / 2;
+  const behind = { oop: ctx.stack - putIn - (inv.oop || 0), ip: ctx.stack - putIn - (inv.ip || 0) };
+  const eff = ctx.stack - putIn; // the effective stack when the street started
+  Object.assign(out, {
+    actorKey, otherKey, actor: pos[actorKey], other: pos[otherKey],
+    pot: raw.pot, potStart, toCall: raw.to_call || 0, locked: !!raw.locked,
+    behind, stacks: [[pos[actorKey], behind[actorKey]], [pos[otherKey], behind[otherKey]]],
+    spr: potStart > 0 ? eff / potStart : null,
+  });
+  out.actions = orderActions((raw.actions || []).map((a) => ({
+    kind: a.allin ? 'allin' : a.action, size: a.to ?? a.amount ?? 0, token: a.token,
+    label: postflopLabel(a, behind[actorKey]), short: postflopShort(a), freq: a.frequency, ev: a.ev, raw: a,
+  })));
+  const mine = raw.players?.[actorKey] || {};
+  const theirs = raw.players?.[otherKey] || {};
+  out.values = { [actorKey]: { ...(mine.values || {}), combos: mine.combos }, [otherKey]: { ...(theirs.values || {}), combos: theirs.combos } };
+  out.cells = {};
+  for (const [cls, c] of Object.entries(raw.grid || {})) {
+    if (!(c.combos > 0)) continue;
+    out.cells[cls] = { cls, combos: c.combos, strategy: c.strategy || [], ev: c.ev, equity: c.equity, eqr: c.eqr, actionEv: c.action_ev || [], share: c.combos / Math.max(1, unblocked(cls, board)) };
+  }
+  out.hands = (raw.hands || []).filter((x) => x.weight > 0).map((x) => ({ combo: x.hand, cls: classOf(x.hand), weight: x.weight, strategy: x.strategy || [], ev: x.ev, equity: x.equity, eqr: x.eqr, actionEv: x.action_ev || [] }));
+  out.combos = Object.values(out.cells).reduce((s, c) => s + c.combos, 0);
+  return out;
+}
+
+/**
+ * The decision strip of a line: `line` is the nodes along it ({ node, token }: token = the step taken from that node,
+ * null at the last one). Returns cards { kind: 'street'|'seat'|'end', status: 'past'|'cur'|'next', ... } in order:
+ * a street card (FLOP / TURN / RIVER: board, pot) before each street's first decision, one seat card per decision
+ * (position, stack behind, every action with its frequency, the one taken marked), and after the current node a
+ * dashed card for what comes next (the next street, or "to act").
+ */
+export function stripCards(line, { cur = line.length - 1, pos = { oop: 'OOP', ip: 'IP' } } = {}) {
+  const cards = [];
+  let street = null;
+  line.forEach((step, i) => {
+    const n = step.node;
+    const status = i < cur ? 'past' : i === cur ? 'cur' : 'next';
+    if (n.type === 'chance') {
+      // A chance node: the street card of the next street, with the card dealt (the step) or an empty slot.
+      const next = n.board.length === 3 ? 'TURN' : 'RIVER';
+      const dealt = step.token && isCard(step.token) ? step.token : null;
+      street = next;
+      cards.push({ kind: 'street', street: next, cards: dealt ? [dealt] : [], empty: !dealt, pot: step.pot ?? null, index: i, status });
+      return;
+    }
+    if (n.type !== 'decision') { cards.push({ kind: 'end', index: i, status, text: step.text || 'Hand over' }); return; }
+    const s = n.street.toUpperCase();
+    if (s !== street) {
+      street = s;
+      cards.push({ kind: 'street', street: s, cards: s === 'FLOP' ? n.board.slice(0, 3) : s === 'TURN' ? n.board.slice(0, 4) : n.board.slice(0, 5), pot: n.potStart, index: i, status: i <= cur ? 'past' : 'next', first: true });
+    }
+    cards.push({
+      kind: 'seat', index: i, status, pos: n.actor, stack: n.behind[n.actorKey], path: n.path,
+      acts: n.actions.map((a) => ({ label: a.label, freq: a.freq, color: a.color, token: a.token, chosen: step.token === a.token })),
+    });
+  });
+  const last = line[line.length - 1]?.node;
+  if (last && cur === line.length - 1 && last.type === 'decision') {
+    // What follows the current decision is not chosen yet.
+    cards.push({ kind: 'next', status: 'next', text: 'next' });
+  }
+  return cards;
+}
+
+/** The heat colour of a number shown in the cells (EV, Equity, EQR views), 0..1 → light grey-green to green. */
+export function heat(t) {
+  const a = [234, 244, 236], b = [31, 120, 88];
+  const x = Math.max(0, Math.min(1, t));
+  return `rgb(${a.map((v, k) => Math.round(v + (b[k] - v) * x)).join(',')})`;
+}
+
+/**
+ * One grid cell. cell: { strategy[], combos, share, ev, equity, eqr } (null when not in range); actions: the ordered
+ * actions (index = the strategy's position). opts: { view: 'ev'|'equity'|'eqr'|'strategy', height: 'norm'|'range',
+ * layout: 'vert'|'horiz', combos: [{ strategy[] }] for horizontal }.
+ * Returns { inRange, parts: [{ color, flex }], bars: [[{ color, flex }]], fill (0..100), num, ink }.
+ */
+export function cellView(cell, actions, opts = {}) {
+  if (!cell) return { inRange: false, parts: [], bars: [], fill: 0, num: '', ink: '#9A9A9A' };
+  const parts = actions.map((a) => ({ color: a.color, flex: (cell.strategy[a.index] || 0) * 100 })).filter((p) => p.flex > 0.05);
+  const bars = opts.layout === 'horiz' && opts.combos?.length
+    ? opts.combos.map((c) => actions.map((a) => ({ color: a.color, flex: (c.strategy[a.index] || 0) * 100 })).filter((p) => p.flex > 0.05))
+    : [];
+  const fill = opts.height === 'range' ? Math.max(6, Math.min(100, (cell.share ?? 1) * 100)) : 100;
+  const v = opts.view;
+  const num = v === 'ev' ? (cell.ev == null ? '' : (Math.round(cell.ev * 100) / 100).toFixed(2))
+    : v === 'equity' ? (cell.equity == null ? '' : (cell.equity * 100).toFixed(1))
+      : v === 'eqr' ? (cell.eqr == null || !(cell.equity > 0) ? '' : (cell.eqr * 100).toFixed(0))
+        : '';
+  // Dark ink on light fills; white on the darker aggressive colours when they fill most of the cell.
+  const top = parts[0];
+  const ink = top && top.flex > 50 && inkOn(top.color) === '#FFFFFF' ? '#FFFFFF' : '#141414';
+  return { inRange: true, parts, bars, fill, num, ink };
+}

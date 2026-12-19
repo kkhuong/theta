@@ -39,3 +39,16 @@ Differences from the canvas, and why:
 - "Open a file" says theta, HRC, PioSOLVER: a hand history is opened by Import, not by Open.
 - The site header keeps the app's 44px bar (the boards' 64px header with a 18px logo): the grid screens need the
   height.
+
+## The Sims screen foundation (shared by every Sims page)
+
+`js/simsmodel.js` (the model, no DOM; node test `crates/theta-server/tests/sims_model.rs`, 51 checks) and
+`js/simscreen.js` (`createSimScreen(adapter)`: the layout, the decision strip, the square grid, the Hand panel and
+the panel shell); their interfaces are in docs/GUI.md, "Sims screen foundation". Pages give an adapter and panels
+and do not change the two modules.
+
+`foundation_*` show the foundation driven by the postflop adapter of the next stage (a turn spot Ks7d2c4h, 8.54bb
+pot, 36.48bb behind, BTN vs BB, b20 / b55 on the turn), against `design_study_*`: the strip (‹ Sims, the spot card,
+TURN, BB b20 56.4% chosen, BTN facing it current with r55 / Call / Fold, the dashed next card), the grid capped by
+the window (whole and square at 1280x720), Runout hotness (every river card), Equity (both curves, EV / EQ / EQR /
+combos), Hand (mix, Action / Frequency / EV, EV / EQ / EQR, each combo); phone: compact strip, tabs, action bar.
