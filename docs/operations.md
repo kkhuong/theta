@@ -2008,7 +2008,6 @@ Best size sweep over a set of flops: every flop solved once per candidate size o
 | `refine` | boolean |  | `false` | Per flop, also solve halfway between the best size and each neighbour. |
 | `threads` | integer |  |  |  |
 | `size_menu` | "spot" \| "standard" \| "gtow" |  | `"spot"` | The tree around the candidate size, as postflop_report's sizes: spot (the spot's bets), standard or gtow (GTO Wizard's library flop menu); the player's flop bet is then the candidate size alone. |
-| `warm_start` | boolean |  | `false` | Flop by flop, start each size's solve from the solved tree of the next smaller size (when at most twice as small), its regrets mapped onto the new tree; each solve still stops at its own target on its own tree false: every solve cold, size by size over all flops. Refined sizes are solved cold. Given (true or false), each size's row adds iterations, seconds and warm (whether it started warm), and the result warm_start: solves, warm, iterations, seconds. |
 
 
 ## report_queue
