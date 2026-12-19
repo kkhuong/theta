@@ -46,6 +46,7 @@ OUT="$(cd "$OUT" && pwd)"
 echo "== building both (scripts/build-x86-v3.sh ${BUILD_ARGS[*]})"
 dirs=$("$ROOT/scripts/build-x86-v3.sh" "${BUILD_ARGS[@]}" 2> "$OUT/build.log") || { tail -30 "$OUT/build.log"; exit 1; }
 BASE=$(echo "$dirs" | sed -n 's/^BASE=//p'); V3=$(echo "$dirs" | sed -n 's/^V3=//p')
+echo "$dirs" > "$OUT/dirs.txt"
 grep -E '^  |^same-bits' "$OUT/build.log" > "$OUT/same_bits.txt" || true
 cat "$OUT/same_bits.txt"
 echo "== timing: scripts/bench.sh ab (base = baseline, new = x86-64-v3)"

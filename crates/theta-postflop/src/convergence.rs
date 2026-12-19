@@ -51,6 +51,9 @@
 //!
 //! Safe code only. A classification sorts a few dozen numbers: nothing next to the exploitability walk of a check.
 
+// `ln` / `exp` pinned (jmath, fdlibm): the same stop decisions on every OS (2026-12-18).
+use theta_runtime::jmath::{exp, ln};
+
 /// One exploitability check of a solve.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Check {
@@ -204,7 +207,7 @@ pub fn kendall_tau(y: &[f64]) -> f64 {
 }
 
 fn xy(c: &Check) -> (f64, f64) {
-    ((c.iteration.max(1) as f64).ln(), c.pct.max(1e-12).ln())
+    (ln(c.iteration.max(1) as f64), ln(c.pct.max(1e-12)))
 }
 
 /// The band of a recent best (`best`, % of the pot): at most `min_factor` times it, or less than a spike's absolute
@@ -239,7 +242,7 @@ fn classify(recent: &[Check], latest: Check, target_pct: f64, d: &Detector) -> A
         let res: Vec<f64> = pts.iter().map(|&(px, py)| py - (a + b * px)).collect();
         let s = mad_sigma(&res).max(d.spread_floor);
         out.z = Some((y - (a + b * x)) / s);
-        band = band.max((a + b * x + d.z * s).exp());
+        band = band.max(exp(a + b * x + d.z * s));
     }
     out.band_pct = band;
     if latest.pct <= target_pct {

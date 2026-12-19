@@ -14,6 +14,8 @@ use serde_json::{json, Value};
 #[derive(Parser)]
 #[command(
     name = "theta",
+    // Help and errors say `theta` on every OS (clap took the file name: `theta.exe` on Windows, 2026-12-18).
+    bin_name = "theta",
     about = "theta, an open-source poker solver: preflop, ICM and FGS (an HRC 4.1 port) and exact heads-up postflop (Pio-style)",
     after_help = "Environment: THETA_THREADS (default threads for --threads 0; unset: the tuned value, else every core), THETA_MEMORY_MB (default memory \
                   limit; unset: half the memory available), THETA_DATA_DIR (data tables), THETA_TUNE=off (no speed tuning), \

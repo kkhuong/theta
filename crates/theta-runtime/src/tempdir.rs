@@ -15,6 +15,27 @@ pub const PREFIX: &str = "theta-test-";
 
 static COUNT: AtomicU64 = AtomicU64::new(0);
 
+/// `path` with symbolic links resolved (`canonicalize`; on macOS `/var` becomes `/private/var`), without Windows'
+/// verbatim prefix: `\\?\C:\...` becomes `C:\...`, which other programs (git) and paths joined with `/` accept
+/// (2026-12-18: the public CI's first Windows run failed in the goldens and the update tests on `\\?\` paths).
+/// theta-update has the same function (`theta_update::canonical`; it depends on no theta crate).
+pub fn canonical(path: &Path) -> std::io::Result<PathBuf> {
+    let p = path.canonicalize()?;
+    #[cfg(windows)]
+    {
+        let s = p.to_string_lossy();
+        if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
+            return Ok(PathBuf::from(format!(r"\\{rest}")));
+        }
+        if let Some(rest) = s.strip_prefix(r"\\?\") {
+            if rest.as_bytes().get(1) == Some(&b':') {
+                return Ok(PathBuf::from(rest));
+            }
+        }
+    }
+    Ok(p)
+}
+
 /// A new, empty folder `$TMPDIR/theta-test-<tag>-<pid>-<n>`, removed with its contents on drop.
 #[derive(Debug)]
 pub struct TempDir {

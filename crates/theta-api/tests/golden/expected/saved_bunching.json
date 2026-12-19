@@ -11,7 +11,7 @@
           "BB"
         ],
         "samples": 500,
-        "threads": 1,
+        "threads": "<masked>",
         "ranks": "23456789TJQKA",
         "steps": [
           {
@@ -144,7 +144,7 @@
           "BB"
         ],
         "samples": 20000,
-        "threads": 1,
+        "threads": "<masked>",
         "ranks": "23456789TJQKA",
         "steps": [
           {
@@ -277,7 +277,7 @@
           "BB"
         ],
         "samples": 500,
-        "threads": 1,
+        "threads": "<masked>",
         "ranks": "23456789TJQKA",
         "steps": [
           {

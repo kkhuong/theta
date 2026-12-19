@@ -63,7 +63,7 @@ pub fn confine_to(dir: impl Into<PathBuf>) -> Result<PathBuf, String> {
         let at = dir.join(sub);
         std::fs::create_dir_all(&at).map_err(|e| format!("cannot create {}: {e}", at.display()))?;
     }
-    let root = dir.canonicalize().map_err(|e| format!("cannot open {}: {e}", dir.display()))?;
+    let root = theta_runtime::tempdir::canonical(&dir).map_err(|e| format!("cannot open {}: {e}", dir.display()))?;
     // SAFETY of set_var: called from main before the server starts its threads.
     std::env::set_var("TMPDIR", root.join("tmp"));
     std::env::set_var("TMP", root.join("tmp"));
@@ -129,7 +129,7 @@ pub fn allowed(path: impl AsRef<Path>) -> Result<PathBuf, String> {
             _ => break,
         }
     }
-    let mut resolved = existing.canonicalize().unwrap_or(existing);
+    let mut resolved = theta_runtime::tempdir::canonical(&existing).unwrap_or(existing);
     for name in rest.into_iter().rev() {
         resolved.push(name);
     }
@@ -294,7 +294,7 @@ pub fn handle(method: &str, what: &str, query: &str, body: &[u8]) -> Answer {
                 ));
             }
             entries.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
-            let dir = dir.canonicalize().unwrap_or(dir);
+            let dir = theta_runtime::tempdir::canonical(&dir).unwrap_or(dir);
             Answer::Json(
                 200,
                 json!({
@@ -373,7 +373,7 @@ pub fn handle(method: &str, what: &str, query: &str, body: &[u8]) -> Answer {
                 Ok(path) => path,
                 Err(answer) => return answer,
             };
-            let inside = match (path.canonicalize(), work_dir().canonicalize()) {
+            let inside = match (theta_runtime::tempdir::canonical(&path), theta_runtime::tempdir::canonical(&work_dir())) {
                 (Ok(path), Ok(work)) => path.starts_with(&work) && path != work,
                 (Err(_), _) => return Answer::Json(200, json!({"path": text(&path), "removed": false})),
                 _ => false,

@@ -16,7 +16,7 @@ impl Temp {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         // Symbolic links resolved (/tmp on macOS), as git prints paths.
-        Temp(dir.canonicalize().unwrap())
+        Temp(theta_update::canonical(&dir).unwrap())
     }
 
     pub fn path(&self, name: &str) -> PathBuf {

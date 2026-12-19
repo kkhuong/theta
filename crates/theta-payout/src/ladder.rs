@@ -62,8 +62,8 @@ fn curve(entries: usize, pool: f64, paid: usize) -> Vec<f64> {
         return w.iter().map(|x| pool * x / sum).collect();
     }
     let min = (MIN_CASH_BUYINS * pool / entries as f64).min(0.5 * pool / paid as f64);
-    let z = (9.0 / paid as f64).powf(TAIL_POWER);
-    let tail: Vec<f64> = (10..=paid).map(|i| ((9.0 / i as f64).powf(TAIL_POWER) - z) / (1.0 - z)).collect();
+    let z = libm::pow(9.0 / paid as f64, TAIL_POWER);
+    let tail: Vec<f64> = (10..=paid).map(|i| (libm::pow(9.0 / i as f64, TAIL_POWER) - z) / (1.0 - z)).collect();
     // pool = p9 * (sum FT + sum tail) + min * sum (1 - tail)
     let p9 = (pool - min * tail.iter().map(|t| 1.0 - t).sum::<f64>()) / (FINAL_TABLE.iter().sum::<f64>() + tail.iter().sum::<f64>());
     FINAL_TABLE.iter().map(|r| p9 * r).chain(tail.iter().map(|t| min + (p9 - min) * t)).collect()
@@ -108,7 +108,7 @@ pub fn standard(entries: usize, prize_pool: f64, paid_share: f64) -> Result<Vec<
     if paid > 1 {
         let min = p[paid - 1];
         // Steps of 10^k; below 1 by multiplying with 10^-k (0.1 is not exact in binary: 21.2, not 21.200000000000003).
-        let k = min.log10().floor() as i32 - 2;
+        let k = libm::log10(min).floor() as i32 - 2;
         for x in p.iter_mut().skip(1) {
             *x = if k >= 0 { (*x / 10f64.powi(k)).round() * 10f64.powi(k) } else { (*x * 10f64.powi(-k)).round() / 10f64.powi(-k) };
         }

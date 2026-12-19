@@ -17434,7 +17434,13 @@ END
             missing.contains("couldn't open /no/such/hiros-checksum: "),
             "{missing}"
         );
-        assert!(missing.contains("No such file or directory"), "{missing}");
+        // The C library's text for the error the OS gives ("No such file or directory" on Unix; Windows says path
+        // not found, error 3, which the MSVC runtime's strerror renders as "No such process").
+        let os_text = crate::os::c_strerror(&std::fs::File::open("/no/such/hiros-checksum").unwrap_err());
+        assert!(missing.contains(&os_text), "{missing} / {os_text}");
+        if cfg!(unix) {
+            assert!(missing.contains("No such file or directory"), "{missing}");
+        }
     }
 
     #[test]

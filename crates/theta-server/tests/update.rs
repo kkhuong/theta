@@ -68,7 +68,7 @@ fn settled(addr: SocketAddr) -> (Value, Vec<String>) {
 #[test]
 fn the_update_endpoints() {
     let guard = theta_runtime::tempdir::TempDir::new("server-update");
-    let root = guard.canonicalize().unwrap();
+    let root = theta_update::canonical(&guard).unwrap();
     let (github, author, install) = (root.join("github.git"), root.join("author"), root.join("install"));
     let text = |path: &Path| path.to_str().unwrap().to_string();
 
