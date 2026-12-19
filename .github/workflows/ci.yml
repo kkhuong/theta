@@ -113,7 +113,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: theta-check
-      - run: cargo run --release --locked -p theta-check
+      - run: cargo run --release --locked -p theta-check --bin theta-check
 
   # x86_64 AVX2 / FMA (cross-platform phase 1, docs/PLATFORMS.md "x86_64: AVX2 and FMA"): the x86-64-v3 build
   # beside the portable one must give the same bits (scripts/build-x86-v3.sh runs scripts/same-bits.sh), the test
