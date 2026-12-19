@@ -394,7 +394,12 @@ fn working_file_and_limits() {
     std::thread::sleep(Duration::from_millis(50));
     assert!(status(&id).is_none());
     super::super::set_limits(limits);
-    std::thread::sleep(Duration::from_millis(300));
+    // The write happens on the expiry's own thread: wait for it (a slow CI runner, macos-15-intel, needed more than
+    // the 300 ms this test slept, 2026-12-18), at most 20 s.
+    let deadline = std::time::Instant::now() + Duration::from_secs(20);
+    while std::fs::read(&work).unwrap() == before && std::time::Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(50));
+    }
     assert_ne!(std::fs::read(&work).unwrap(), before);
     assert_eq!(job("load", &merged(&view, json!({"path": work.to_str().unwrap()}))).unwrap(), shown);
 
