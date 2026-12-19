@@ -22,7 +22,7 @@ import { createRangeViewer, cardsText, parseRangeFull, importRange } from './ran
 import { CLASS_NAMES, CLASS_INDEX, cellClass, combosIn, classMeans, comboRangeText, expandClasses, canonCombo, comboIndex, RANKS } from './range.js';
 import { openRangeEditor } from './editor.js';
 import { h, clear, fmt, field, num, text, select, segmented, button, progressBar, toast, dialog, store, handoff, runJob, icon, ICONS } from './ui.js';
-import { setStatus } from './main.js';
+import { setStatus, setCrumbs } from './main.js';
 import { createStudy } from './study.js';
 import { sideBySide } from './sidebyside.js';
 import { openTrainer, postflopDeal } from './trainer.js';
@@ -546,6 +546,7 @@ export function postflopPage() {
       const n = enrichNode(await run('postflop_node', { handle, line: p, hands: true }));
       node = n;
       path = p;
+      setCrumbs(['Postflop', '#/postflop'], [String(solveInfo?.board || n.board || 'Spot').replace(/\s+/g, '')]);
       // keep the history as the line from the root
       const i = history.findIndex((x) => x.path === p);
       if (i >= 0) history.length = i + 1;

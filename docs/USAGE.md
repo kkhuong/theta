@@ -1104,7 +1104,7 @@ those systems (or CI).
 
 Saving and opening work the desktop way (2026-12-18; sims are expensive, so they are saved once and opened):
 
-- **File menu** (macOS: the menu bar; Windows and Linux: in the window, Ctrl for ⌘): New Sim ⌘N (the Start page),
+- **File menu** (macOS: the menu bar; Windows and Linux: in the window, Ctrl for ⌘): New Sim ⌘N (the Sims home),
   Open… ⌘O, Open Recent (Clear Menu), Close Window ⌘W, Save ⌘S (into the sim's file: its autosave or the file it was
   saved as), Save As… ⇧⌘S, Save Setup Only… (preflop: the hand config, .json), Save Report… (the flop report on
   screen), Export (HRC .hrcz for a preflop hand, PioSOLVER .cfr for a postflop tree), Show Sims Folder ⌥⌘R. Items
@@ -1118,7 +1118,7 @@ Saving and opening work the desktop way (2026-12-18; sims are expensive, so they
 - **The Sims folder** (`~/Documents/Theta Poker/Sims`, or the documents folder of Windows and Linux; Settings, Library
   files: Change…, or `THETA_SIMS_DIR`): every finished solve is saved there on its own, exact (a Monte Carlo preflop
   hand after each solve or Continue, a postflop tree after Solve or Exact, a finished flop report), never over
-  another file; saved and opened files are listed under Recent files on the Start page and in Open Recent.
+  another file; saved and opened files are listed under Continue on the Sims home and in Open Recent.
 - **Unsaved changes** (a solve running, a lock edit not saved yet) show as the dot in the close button on macOS; the
   window title stays "theta". Closing asks first, as before.
 
@@ -1130,9 +1130,10 @@ report files, the autosave and the recent files in the real window.
 ### The GUI
 
 Start `theta-website` and open http://127.0.0.1:8787/: it opens the **theta app** (`/app/`), theta's one GUI. The
-top bar has the pages (Preflop `P`, Postflop `F`, Ranges `R`, Play `G`, My hands `M`, Models `O`, Tools `K`,
-Files `D`, Import `I`), the shortcut list (`?`) and the ⋯ menu (Settings `⌘/Ctrl+,`, Help, Check for updates,
-About). The app has one light theme. Every range grid fits the window: no scroll to see or edit a range. A dialog
+top bar has the sections Sims (the Sims home: start a tournament, postflop or cash spot, open a file, continue a
+recent sim; Preflop `P`, Postflop `F`), Play (`G`), Review (My hands `M`, Import `I`) and Tools (Tools `K`, Range
+editor `R`, Models `O`, Files `D`), a breadcrumb (Sims › Postflop › the board) or the section's pages as tabs,
+Settings (`⌘/Ctrl+,`), the shortcut list (`?`) and the ⋯ menu (Help, Check for updates, About). The app has one light theme. Every range grid fits the window: no scroll to see or edit a range. A dialog
 closes with Escape, Cancel or a click outside it; one holding work (an edited range, Settings or Save with a field
 you changed) asks "Discard changes?" first, an option-only one (Quick analyze, exports) closes at once. Everything runs in the server on your machine; files are read and
 written in its folder (`--root`). (The older interfaces, Classic, Studio, Lab and the first postflop page, were
@@ -1234,7 +1235,7 @@ the average strategies in 16 bits, several times smaller, for viewing). A bare f
 push/fold (enumerated) preflop solve is saved as its setup (`.json`), which solves again in seconds. Open takes
 `.theta`, `.hrcz`, `.hrcv` (HRC's viewer save) and `.cfr`, and a recent file from the list: a preflop hand opens on
 Preflop and a postflop tree on Postflop, whichever page you opened it from (a multiway `.theta` is refused with a
-pointer to `postflop_load_multiway`). The start page lists the recent files under Continue. The format and precision
+pointer to `postflop_load_multiway`). The Sims home lists the recent files under Continue. The format and precision
 you chose are remembered in this browser. Both dialogs browse the theta folder (Up, New folder, Upload from this
 computer, all files or only openable ones); Save asks before replacing a file and can also download a copy.
 

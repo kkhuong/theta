@@ -53,12 +53,21 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
 
 ## Screens
 
-- **Top bar**: the Theta Poker logo (one-line form, `docs/design/brand/`; the window and app are still named theta),
-  the pages, the server's memory while something runs, ? (keys), the ⋯ menu (Settings, Help, keyboard shortcuts,
-  Check for updates, About). Under it the restart note and the update line.
-- **Start**: three ways in (Preflop, Postflop, Range editor), Continue (recent files; × removes one), the tools,
-  the version, the theta folder and Help. In the desktop app the recent files are the app's own (saved, opened and
-  autosaved files, kept across runs, with a Sims folder button), and Open a file is the system's Open panel.
+- **Top bar** (the redesign, 2026-12-19): the Theta Poker logo (one-line form, `docs/design/brand/`; the window and
+  app are still named theta), the four sections **Sims** (the home, Preflop, Postflop), **Play**, **Review** (My hands,
+  Import) and **Tools** (Tools, Range editor, Models, Files), then the breadcrumb (`main.js` `setCrumbs`): Sims ›
+  Postflop › Ks7d2c on a solved spot, Sims › Preflop › the spot's name; a section of several pages shows its pages there
+  as tabs (Review: My hands · Import). Then the server's memory while something runs, Settings, ? (keys; not on
+  phones), the ⋯ menu (Settings, Help, keyboard shortcuts, Check for updates, About). Under it the restart note and
+  the update line. The page keys (P, F, R, G, M, O, K, D, I) still open each page. Phones: the sections scroll inside
+  the 44px bar; the breadcrumb is hidden, a section's tabs stay.
+- **Sims home** (`js/home.js`, the design's Home board; 2026-12-19): four ways to start (Tournament spot: the Quick
+  MTT form; Postflop spot; Cash game: the cash form; Open a file: the system's Open panel, ⌘O, in the desktop app,
+  the Files page in a browser), **Continue** (the last preflop and postflop spots, then the recent files: kind,
+  format, "Saved · 21:40"; × removes a file from the list; in the desktop app the app's own list, kept across runs,
+  with a Sims folder button) and **Tournaments** (each tournament solved in the Quick MTT form, by name: entries,
+  places paid, the stages saved by players left; a click opens its last form, Add starts a new one, × forgets it;
+  `js/simsstore.js`), then the version, the theta folder and Help. Phones: one column.
 - **Desktop app** (`crates/theta-desktop`, 2026-12-18; designs "Desktop app: File menu" and "Desktop app: Save panel"):
   the native File menu (desktop.js receives its items; each page lists what applies with `fileActions`), theta's
   Format / Precision sheet before the system's Save panel, the Sims folder autosave, drops and Finder opens routed to
@@ -198,7 +207,7 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   means. A push/fold preflop solve saves its setup (`.json`) instead. Open is a path field with the formats it takes
   (`.theta`, `.hrcz`, `.hrcv`, `.cfr`) and the recent files (kind, name, format); a file of the other page is handed
   over to it (`app.pendingOpen`) and opens there. Recent files (`app.recent`, this browser, 12) also appear on the
-  start page under Continue. The chosen format and precision are remembered. Both dialogs browse the theta folder
+  Sims home under Continue. The chosen format and precision are remembered. Both dialogs browse the theta folder
   (folders with size and date, Up, New folder, Upload from this computer, all files or only openable ones); Save asks
   before replacing a file and can also download a copy.
 - **Files** page (`D`, `app/js/library.js`): every file of the theta folder (four levels), newest first, search,

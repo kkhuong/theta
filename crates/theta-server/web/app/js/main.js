@@ -1,5 +1,5 @@
-// theta app: the shell (top bar, navigation, the ⋯ menu: settings, help, updates, about),
-// the router (#/preflop, #/postflop, #/ranges, #/), the global keys, the shortcuts dialog, the
+// theta app: the shell (top bar: the sections Sims / Play / Review / Tools, the breadcrumb, Settings, the ⋯ menu:
+// help, updates, about), the router (#/preflop, #/postflop, #/ranges, #/), the global keys, the shortcuts dialog, the
 // restart and update lines, and the guards before leaving the page or closing the desktop window.
 // Each page is a module whose `xxxPage()` returns { el, dispose?, onKey?(event) -> handled, openPath?(path, kind),
 // fileActions? (the File menu of the desktop app: desktop.js setFileActions) }.
@@ -12,18 +12,27 @@ import { installUpdates, checkForUpdates, leavingForUpdate } from './update.js';
 import * as desktop from './desktop.js';
 
 const PAGES = {
-  '': { title: 'Start', load: () => import('./home.js').then((m) => m.homePage()) },
-  preflop: { title: 'Preflop', key: 'p', load: () => import('./preflop.js').then((m) => m.preflopPage()) },
-  postflop: { title: 'Postflop', key: 'f', load: () => import('./postflop.js').then((m) => m.postflopPage()) },
-  ranges: { title: 'Ranges', key: 'r', load: () => import('./editor.js').then((m) => m.editorPage()) },
-  play: { title: 'Play', key: 'g', load: () => import('./play.js').then((m) => m.playPage()) },
-  hands: { title: 'My hands', key: 'm', load: () => import('./myhands.js').then((m) => m.myHandsPage()) },
-  models: { title: 'Models', key: 'o', load: () => import('./models.js').then((m) => m.modelsPage()) },
-  tools: { title: 'Tools', key: 'k', load: () => import('./tools.js').then((m) => m.toolsPage()) },
-  files: { title: 'Files', key: 'd', load: () => import('./library.js').then((m) => m.libraryPage()) },
-  import: { title: 'Import', key: 'i', load: () => import('./importer.js').then((m) => m.importPage()) },
-  help: { title: 'Help', nav: false, load: () => import('./help.js').then((m) => m.helpPage()) },
+  '': { title: 'Sims', section: 'sims', load: () => import('./home.js').then((m) => m.homePage()) },
+  preflop: { title: 'Preflop', section: 'sims', key: 'p', load: () => import('./preflop.js').then((m) => m.preflopPage()) },
+  postflop: { title: 'Postflop', section: 'sims', key: 'f', load: () => import('./postflop.js').then((m) => m.postflopPage()) },
+  play: { title: 'Play', section: 'play', key: 'g', load: () => import('./play.js').then((m) => m.playPage()) },
+  hands: { title: 'My hands', section: 'review', key: 'm', load: () => import('./myhands.js').then((m) => m.myHandsPage()) },
+  import: { title: 'Import', section: 'review', key: 'i', load: () => import('./importer.js').then((m) => m.importPage()) },
+  tools: { title: 'Tools', section: 'tools', key: 'k', load: () => import('./tools.js').then((m) => m.toolsPage()) },
+  ranges: { title: 'Range editor', section: 'tools', key: 'r', load: () => import('./editor.js').then((m) => m.editorPage()) },
+  models: { title: 'Models', section: 'tools', key: 'o', load: () => import('./models.js').then((m) => m.modelsPage()) },
+  files: { title: 'Files', section: 'tools', key: 'd', load: () => import('./library.js').then((m) => m.libraryPage()) },
+  help: { title: 'Help', load: () => import('./help.js').then((m) => m.helpPage()) },
 };
+
+// The top bar's sections (the redesign: Sims, Play, Review, Tools): each opens its first page; a section of
+// several pages shows them beside the bar's breadcrumb. Preflop and Postflop are reached from the Sims home.
+const SECTIONS = [
+  ['sims', 'Sims', ''],
+  ['play', 'Play', 'play'],
+  ['review', 'Review', 'hands'],
+  ['tools', 'Tools', 'tools'],
+];
 
 // ---------- one light theme ----------
 
@@ -35,10 +44,43 @@ try { localStorage.removeItem('pie.pref.theme'); } catch { /* storage refused */
 
 const nav = h('nav', { class: 'nav', 'aria-label': 'Main' });
 const links = {};
-for (const [id, p] of Object.entries(PAGES)) {
-  if (!id || p.nav === false) continue;
-  links[id] = h('a', { href: `#/${id}`, title: `${p.title} (${p.key.toUpperCase()})` }, p.title);
+for (const [id, label, first] of SECTIONS) {
+  const keys = Object.values(PAGES).filter((p) => p.section === id && p.key).map((p) => `${p.title} ${p.key.toUpperCase()}`);
+  links[id] = h('a', { href: `#/${first}`, title: keys.length ? `${label}: ${keys.join(', ')}` : label }, label);
   nav.append(links[id]);
+}
+// The breadcrumb beside the sections: Sims › Postflop › Ks7d2c, or a section's pages (Review: My hands · Import).
+const crumbEl = h('nav', { class: 'bar-crumb', 'aria-label': 'Breadcrumb' });
+let pageCrumbs = null;
+/**
+ * The page's place under its section, as [label, href?] steps after the section (the last one is the page
+ * itself): `setCrumbs(['Postflop', '#/postflop'], ['Ks7d2c'])`. null: the page's title.
+ */
+export function setCrumbs(...steps) {
+  pageCrumbs = steps.length && steps[0] ? steps : null;
+  drawCrumbs();
+}
+function drawCrumbs() {
+  const page = PAGES[routeId ?? ''] || PAGES[''];
+  const sec = SECTIONS.find(([id]) => id === page.section);
+  const siblings = Object.entries(PAGES).filter(([, p]) => p.section && p.section === page.section);
+  if (!sec) { clear(crumbEl, h('span', { class: 'bc-here', 'aria-current': 'page' }, page.title)); return; }
+  crumbEl.classList.toggle('bc-tabs', page.section !== 'sims' && siblings.length > 1);
+  if (page.section !== 'sims' && siblings.length > 1) {
+    // A section of several pages: its pages as tabs.
+    clear(crumbEl, siblings.map(([id, p]) => (id === routeId
+      ? h('span', { class: 'bc-tab bc-here', 'aria-current': 'page' }, p.title)
+      : h('a', { class: 'bc-tab', href: `#/${id}`, title: p.key ? `${p.title} (${p.key.toUpperCase()})` : p.title }, p.title))));
+    return;
+  }
+  const steps = routeId ? (pageCrumbs || [[page.title]]) : [];
+  if (!steps.length) { clear(crumbEl); return; }
+  const out = [h('a', { href: `#/${sec[2]}` }, sec[1])];
+  steps.forEach(([label, href], i) => {
+    out.push(h('span', { class: 'bc-sep', 'aria-hidden': 'true' }, '›'));
+    out.push(i < steps.length - 1 && href ? h('a', { href }, label) : h('span', { class: 'bc-here', 'aria-current': 'page' }, label));
+  });
+  clear(crumbEl, out);
 }
 const statusEl = h('div', { class: 'bar-status' });
 const moreBtn = menuButton('⋯', () => [
@@ -57,7 +99,8 @@ const helpBtn = h('button', { type: 'button', class: 'btn ghost icon-only', 'ari
 helpBtn.addEventListener('click', shortcuts);
 
 const brand = h('a', { class: 'brand', href: '#/', 'aria-label': 'Theta Poker' }, logo(), h('span', { class: 'brand-name' }, 'Theta', h('span', { class: 'brand-sub' }, ' Poker')));
-const bar = h('header', { class: 'bar' }, brand, nav, h('div', { class: 'bar-spacer' }), statusEl, helpBtn, moreBtn);
+const settingsLink = h('button', { type: 'button', class: 'bar-settings', title: 'Settings (⌘,)', onclick: () => openSettings() }, 'Settings');
+const bar = h('header', { class: 'bar' }, brand, nav, crumbEl, h('div', { class: 'bar-spacer' }), statusEl, settingsLink, helpBtn, moreBtn);
 const main = h('main', { class: 'main', id: 'main' });
 const restartEl = h('div', { class: 'restart-note', role: 'status', hidden: true });
 const updateEl = h('div', { class: 'up-line', role: 'status', 'aria-live': 'polite', hidden: true });
@@ -130,10 +173,12 @@ async function route() {
   const id = (location.hash.replace(/^#\/?/, '').split(/[/?]/)[0]) || '';
   const page = PAGES[id] ? id : '';
   if (page === routeId && current) return;
+  pageCrumbs = null;
   try { current?.dispose?.(); } catch (e) { console.error(e); }
   desktop.setFileActions(null);
   routeId = page;
-  for (const [k, a] of Object.entries(links)) { if (k === page) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
+  for (const [k, a] of Object.entries(links)) { if (k === PAGES[page].section) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
+  drawCrumbs();
   document.title = page ? `${PAGES[page].title} · theta` : 'theta';
   clear(main, h('div', { class: 'empty' }, h('p', { class: 'muted' }, 'Loading…')));
   try {
@@ -166,7 +211,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 export const SHORTCUTS = [
-  ['Everywhere', [['P', 'Preflop'], ['F', 'Postflop'], ['R', 'Ranges (editor)'], ['G', 'Play vs theta'], ['M', 'My hands: review your hand histories'], ['O', 'Player models: manage the opponent profiles'], ['K', 'Tools: ICM, bubble factors, equity, structures'], ['D', 'Files in the theta folder'], ['I', 'Import hand histories'], ['⌘/Ctrl + ,', 'Settings'], ['?', 'This list']]],
+  ['Everywhere', [['P', 'Preflop spot'], ['F', 'Postflop spot'], ['R', 'Range editor'], ['G', 'Play vs theta'], ['M', 'My hands: review your hand histories'], ['O', 'Player models: manage the opponent profiles'], ['K', 'Tools: ICM, bubble factors, equity, structures'], ['D', 'Files in the theta folder'], ['I', 'Import hand histories'], ['⌘/Ctrl + ,', 'Settings'], ['?', 'This list']]],
   ['Spot and solve', [['⌘/Ctrl + Enter', 'Solve the spot'], ['Esc', 'Stop the solve (while it runs)']]],
   ['Strategy browser', [['1 – 9', 'Take action 1–9 of the decision'], ['Backspace', 'One step back on the line'], ['Home', 'Back to the first decision'], ['L', 'Lock this node (postflop)'], ['Q', 'Quiz: deal a hand from this range and choose'], ['V', 'Side by side: another player\'s range beside the grid'], ['B / W', 'Best response / Why view of the grid (postflop; again for the solved strategy)'], ['⌘/Ctrl + Z, ⇧ + ⌘/Ctrl + Z', 'Undo / redo a lock edit (postflop)'], ['← →', 'Previous / next turn or river card (postflop, at a card)']]],
   ['Hand grid (focused)', [['Arrows', 'Move between hands'], ['Enter', 'Pin the hand'], ['1 – 9 / 0', 'Show one action / all'], ['H', 'Cell height by weight'], ['E', 'EV in the cells (big grids)'], ['C', 'Copy the range'], ['Esc', 'Unpin, show all']]],

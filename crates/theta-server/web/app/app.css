@@ -202,7 +202,18 @@ input[type="range"] { accent-color: var(--accent); }
 .nav { display: flex; gap: 2px; height: 100%; }
 .nav a { display: flex; align-items: center; gap: 6px; padding: 0 10px; color: var(--text-2); font-weight: 500; border-bottom: 2px solid transparent; margin-bottom: -1px; text-decoration: none; }
 .nav a:hover { color: var(--text); }
-.nav a[aria-current="page"] { color: var(--text); border-bottom-color: var(--text); }
+.nav a[aria-current="page"] { color: #00175a; font-weight: 600; border-bottom: 3px solid #00175a; padding-top: 3px; }
+/* The breadcrumb beside the sections (main.js setCrumbs): Sims › Postflop › Ks7d2c; a section's pages as tabs. */
+.bar-crumb { display: flex; align-items: center; gap: 6px; min-width: 0; overflow: hidden; white-space: nowrap; font-size: var(--fs-s); color: #595959; padding-left: var(--s3); border-left: 1px solid var(--line); height: 20px; }
+.bar-crumb:empty { display: none; }
+.bar-crumb a { color: #0066be; }
+.bar-crumb a:hover { color: #00175a; }
+.bar-crumb .bc-sep { color: #8a8a8a; }
+.bar-crumb .bc-here { color: #00175a; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.bar-crumb .bc-tab { padding: 2px 8px; border-radius: 6px; }
+.bar-crumb .bc-tab.bc-here { background: #eef3fa; }
+.bar-settings { border: 0; background: none; padding: 0 4px; color: #0066be; font: inherit; font-size: var(--fs); cursor: pointer; }
+.bar-settings:hover { color: #00175a; text-decoration: underline; }
 .nav kbd { opacity: 0; transition: opacity 0.15s; }
 .nav a:hover kbd { opacity: 1; }
 .bar-spacer { flex: 1; }
@@ -1374,6 +1385,9 @@ dd.im-v-mistake { color: var(--danger); }
   .brand-name, .bar-spacer { display: none; }
   .nav { flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
   .nav a { padding: 0 8px; white-space: nowrap; }
+  .bar-settings, .bar-crumb:not(.bc-tabs) { display: none; }
+  .bar-crumb.bc-tabs { flex: 0 1 auto; overflow-x: auto; scrollbar-width: none; padding-left: 6px; gap: 2px; }
+  .bar .btn.icon-only[aria-label="Keyboard shortcuts"] { display: none; }
 }
 /* Play on shorter desktop windows: the review's decisions become one row of street + verdict (the detail names the
  * action), so the whole 13x13 grid stays on screen without scrolling. */
@@ -1383,3 +1397,46 @@ dd.im-v-mistake { color: var(--danger); }
   .pl-side .pl-dec > :nth-child(2), .pl-side .pl-dec > :nth-child(4) { display: none; }
   .pl-grid { width: min(100%, max(240px, calc(100vh - 475px))); }
 }
+
+/* ---------- Sims home (js/home.js; the redesign's Home board) ----------
+ * The redesign's palette (navy #00175A, blue #006FCF / links #0066BE, text #3D3D3D, white panels on #F4F4F4). */
+.sh-page { background: #F4F4F4; color: #3D3D3D; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; font-variant-numeric: tabular-nums; }
+.sh-wrap { max-width: 1392px; margin: 0 auto; padding: 16px 24px 32px; display: flex; flex-direction: column; gap: 14px; }
+.sh-wrap h1 { margin: 0; font-size: 22px; font-weight: 400; color: #00175A; letter-spacing: 0; }
+.sh-starts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.sh-start { background: #FFFFFF; border: 1px solid #DCDCDC; border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; text-decoration: none; min-height: 44px; }
+.sh-start:hover { text-decoration: none; border-color: #006FCF; }
+.sh-start-t { font-size: 16px; font-weight: 600; color: #00175A; }
+.sh-start-d { font-size: 13px; color: #595959; }
+.sh-cols { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; }
+.sh-panel { background: #FFFFFF; border: 1px solid #E2E2E2; border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.sh-continue { flex: 999 1 640px; }
+.sh-tours { flex: 1 1 360px; max-width: 460px; }
+.sh-panel-h { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+.sh-panel-h h2 { margin: 0; font-size: 16px; font-weight: 600; color: #00175A; }
+.sh-link { border: 0; background: none; padding: 0; font: inherit; font-size: 13px; color: #0066BE; cursor: pointer; }
+.sh-link:hover { color: #00175A; text-decoration: underline; }
+.sh-rows { display: flex; flex-direction: column; }
+.sh-row-wrap { display: flex; align-items: stretch; border-top: 1px solid #EFEFEF; }
+.sh-row-wrap > .sh-row { border-top: 0; flex: 1 1 auto; min-width: 0; }
+.sh-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 8px; border-top: 1px solid #EFEFEF; text-decoration: none; color: #3D3D3D; min-height: 44px; }
+.sh-row:hover { background: #F6F8FC; text-decoration: none; }
+.sh-row-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sh-row-t { font-size: 15px; color: #00175A; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sh-tours .sh-row-t { font-size: 14px; }
+.sh-row-s { font-size: 12px; color: #595959; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sh-row-r { font-size: 12px; color: #595959; white-space: nowrap; }
+.sh-row-x { flex: none; width: 32px; border: 0; background: none; color: #8A8A8A; font-size: 16px; cursor: pointer; border-radius: 6px; }
+.sh-row-x:hover { color: #B4441F; background: #F6F8FC; }
+.sh-empty { margin: 0; padding: 10px 8px; border-top: 1px solid #EFEFEF; font-size: 13px; color: #8A8A8A; }
+.sh-home-about { margin: 4px 0 0; font-size: 12px; color: #8A8A8A; }
+.sh-home-about .mono { font-size: 11px; }
+@media (max-width: 1100px) { .sh-starts { grid-template-columns: repeat(2, minmax(0, 1fr)); } .sh-tours { max-width: none; } }
+@media (max-width: 640px) {
+  .sh-wrap { padding: 12px 16px 24px; }
+  .sh-starts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .sh-start { padding: 12px 14px; }
+  .sh-continue, .sh-tours { flex-basis: 100%; }
+  .sh-row-x { width: 44px; }
+}
+
