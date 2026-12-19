@@ -399,7 +399,10 @@ fn export_of(source: Source, a: &ExportOptions) -> Result<Output, String> {
         Some(file) => {
             let out = std::fs::File::create(file).map_err(|e| format!("{file}: {e}"))?;
             let mut zip = zip::ZipWriter::new(std::io::BufWriter::new(out));
-            let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+            // "Made by Unix" on every OS: the same bytes wherever written (theta-hrc's writer says why).
+            let options = zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Deflated)
+                .system(zip::System::Unix);
             for (name, text) in &files {
                 zip.start_file(name.as_str(), options).map_err(|e| format!("{file}: {e}"))?;
                 zip.write_all(text.as_bytes()).map_err(|e| format!("{file}: {e}"))?;

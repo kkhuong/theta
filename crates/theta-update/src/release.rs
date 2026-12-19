@@ -72,7 +72,7 @@ fn published_version(config: &Config, fetch: &dyn Fn(&str) -> Result<Fetched, St
 /// `root`'s folder inside the git top level `top` ("pie-rs"), or None when `root` is the top level
 /// (a repository of its own, as in every installed copy).
 fn monorepo_prefix(root: &Path, top: &Path) -> Option<String> {
-    let (root, top) = (root.canonicalize().ok()?, top.canonicalize().ok()?);
+    let (root, top) = (crate::canonical(root).ok()?, crate::canonical(top).ok()?);
     if root == top {
         return None;
     }

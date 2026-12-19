@@ -44,7 +44,7 @@ thin LTO. Worth it most on x86_64 (AVX2 + FMA, see SIMD below); on Apple silicon
 targets the M1 and later. For x86_64 builds that run on any machine since 2013-2015, `scripts/build-x86-v3.sh` builds an
 x86-64-v3 copy next to the portable one, and `THETA_X86_LEVEL=auto` starts it (off by default; "x86_64: AVX2 and FMA").
 
-**Threads and memory**: all cores and half the available memory by default; one setting for every program
+**Threads and memory**: all cores and the available memory (without swapping) by default; one setting for every program
 (`THETA_THREADS`, `THETA_MEMORY_MB`, per-call `threads` / `memory_mb`): "Where threads and memory are set" below.
 
 **Known platform issues** (details and fixes under "Issues" at the end; the per-OS audit of 2026-12-18 and its ranked
@@ -275,6 +275,13 @@ both with the benchmark examples (fat LTO, as shipped), stops unless `same-bits.
 bash's `time` since 2026-12-18), then `bench.sh compare` in exact mode, and writes `OUT_DIR/README.md` with the machine
 and the medians. `THETA_X86_LEVEL=auto` becomes the default only for what it measures faster.
 
+**In CI, nightly** (Kevin 2026-12-18: Windows speed is measured in CI; Linux will also get a rented session): the
+`x86-nightly` job (windows-2025 and ubuntu-24.04, cron 07:40 UTC, never on a push) runs `scripts/ci-x86-nightly.sh`:
+`x86-ab.sh` (same bits first, then the two builds alternating), then a large-pages trial on the portable build
+(Linux: transparent huge pages `always` against the runner's default, rounds alternated; Windows: mimalloc's large OS
+pages, which need the "Lock pages in memory" right; mimalloc reports when it is missing). Results: the run's summary
+and the `x86-nightly-<os>` artifact (90 days). Shared runners are noisy: read ratios over several nights.
+
 ### Allocator
 
 - `theta` (theta-cli), `theta-website` and `theta-upi` use mimalloc (`#[global_allocator]`, `default-features =
@@ -308,13 +315,13 @@ One setting since 2026-12-14 (`theta_preflop::resources`; user guide: docs/USAGE
 - **Threads**: a call's `threads` (JSON operations, `--threads` in the CLI; the JSON API applies it to the whole
   call, down to FGS and DE-ICM), else `THETA_THREADS`, else every core. A worker thread of a parallel part runs with
   a budget of one, so nested parallel code does not multiply threads.
-- **Memory**: a call's `memory_mb` (`memory_limit_mb` for multiway), else `THETA_MEMORY_MB`, else half of
-  `sysinfo::available_memory()`. Postflop, multiway and Monte Carlo preflop refuse a tree above it before
+- **Memory**: a call's `memory_mb` (`memory_limit_mb` for multiway), else `THETA_MEMORY_MB`, else
+  `sysinfo::available_memory()` (half of it before 2026-12-18). Postflop, multiway and Monte Carlo preflop refuse a tree above it before
   allocating (with the estimate in the message).
 
 | Binary / entry | Threads | Memory |
 |---|---|---|
-| `theta` (theta-cli) | `--threads N` on `nash`/`load`/`subtree-from`/`histories`/`line-stats`/`bunching`/postflop solve; 0 = `THETA_THREADS` or all cores; 1 = repeatable Monte Carlo | `--memory-mb` on `nash` (Monte Carlo) and postflop solve; default `THETA_MEMORY_MB` or half the available memory |
+| `theta` (theta-cli) | `--threads N` on `nash`/`load`/`subtree-from`/`histories`/`line-stats`/`bunching`/postflop solve; 0 = `THETA_THREADS` or all cores; 1 = repeatable Monte Carlo | `--memory-mb` on `nash` (Monte Carlo) and postflop solve; default `THETA_MEMORY_MB` or the available memory |
 | JSON API (CLI `call`, MCP, HTTP) | `"threads"` in any operation's arguments is the budget of the call (line statistics default to 1) | `"memory_mb"` (postflop, Monte Carlo `nash`), `"memory_limit_mb"` (multiway) |
 | `theta-website` | per request, as above; `THETA_THREADS` in its environment is the default; a live session keeps the budget of the call that started it | live sessions: `THETA_LIVE_SESSIONS` (8), `THETA_LIVE_IDLE_SECONDS` (3600), `THETA_LIVE_MAX_BYTES` or `THETA_LIVE_MEMORY_PERCENT` (50% of RAM), `THETA_LIVE_AUTOSAVE_SECONDS` |
 | `theta-upi` | `set_threads N` (Pio's command); default `THETA_THREADS`, else all cores | Pio's `estimate_tree` / `build_tree` report only |
@@ -330,27 +337,42 @@ One setting since 2026-12-14 (`theta_preflop::resources`; user guide: docs/USAGE
 | OS | total | available now |
 |---|---|---|
 | Linux | `/proc/meminfo` `MemTotal` | `MemAvailable`, capped by the cgroup memory limit (v2 `memory.max - memory.current`, v1 `limit_in_bytes - usage_in_bytes`), so Docker / systemd limits count |
-| macOS | `sysctl hw.memsize` | what the kernel gives without compressing or swapping (since 2026-12-18, `sysinfo::mac_available`): free pages (with speculative) + purgeable + the file-backed pages above the file-cache floor (`host_statistics64` `external_page_count` - `sysctl vm.vm_page_filecache_min`; with the floor unknown, no file pages count) |
+| macOS | `sysctl hw.memsize` | what the kernel gives without swapping (since 2026-12-18, `sysinfo::mac_available`, below): free (with speculative) + purgeable + the file cache above `vm.vm_page_filecache_min` + the other inactive pages x (1 - 1/compression ratio) while the compressor has room (`host_statistics64`) |
 | FreeBSD | `sysctl hw.physmem` | free + inactive + cache pages |
 | Windows | `GlobalMemoryStatusEx` `ullTotalPhys` | `ullAvailPhys` |
 | others | None | None |
 
-**macOS, honest since 2026-12-18** (results/arena_storage_2026-12-18). XNU's page-out daemon drops file-backed pages
-only while there are more than `vm.vm_page_filecache_min` of them (about a quarter of this Mac's RAM, 4.8-5.2 GB, and
-it moves); below that floor it compresses anonymous memory, the solver's own included, and a full compressor swaps.
-So file-backed pages count only above the floor. The formula before (free + purgeable + every file-backed page)
-counted the file cache the kernel keeps, and theta-pio's `show_memory` (hiros's `kern.memorystatus_level`, the
-"memory free percentage" `memory_pressure` prints, 70-75 % here) counted inactive anonymous memory as well; the
-postflop estimate's `available_memory` came from the latter. On 2026-12-18 at 10:06, with VS Code and Claude Code open
-and 3.2 GB in swap, they said 7.1 GB and 13.7 GB while a compact solve that grew past about 7.5 GB already made the
-machine compress and swap; the new formula says 3.3 GB for that moment (3.5-3.7 GB in the same state later). theta-pio's
-macOS `show_memory` (and its memory checks before `build_tree` / `rebuild_tree` / `add_all_flops`) reads this figure
-now too; Linux and Windows are unchanged. What follows from it on macOS: the default memory limit (half of the
-available memory: `theta_runtime::resources::default_memory_limit`, when neither `memory_mb` nor `THETA_MEMORY_MB` is
-set) is about 1.6-1.8 GB on this Mac with the editors open instead of 3.5-7 GB, so `postflop_solve`'s `storage: "auto"`
-takes 16-bit or compact storage for trees from about that size and refuses what does not fit even in compact (set
-`memory_mb` or `THETA_MEMORY_MB` to allow more, knowing the machine will compress); the Monte Carlo preflop and
-multiway limits and `theta tune`'s calibration limit follow the same default.
+**macOS: what the machine gives without swapping** (2026-12-18, results/arena_storage_2026-12-18; Kevin: compressing
+other programs' idle pages is normal and fine, growing swap is not). `sysinfo::mac_available`: free (with speculative)
++ purgeable + the file-backed pages above `vm.vm_page_filecache_min` (XNU drops file pages only above that floor,
+about a quarter of this Mac's RAM, and it moves) + the other inactive pages x (1 - 1/r), r the compressor's ratio (at
+most 2: pages compressed to make room for a growing allocation went at 1.3-1.5): what compressing them frees, as far
+as the compressor stays under 40 % of the RAM in core (past that the kernel swaps compressed segments out: swap began
+at 43 %). Checked against this 18 GB Mac by growing an incompressible allocation until swap grew (`grow.sn`): at 10:06
+(VS Code and Claude Code open, 3.2 GB in swap, compressor at 6 % of the RAM) it says 5.8 GB, where a compact solve
+reached 7.5-8.2 GB; at 14:05 (compressor at 44 %) 0.12 GB, where 256 MB more swapped; at 14:15 (compressor at 12 %)
+3.6 GB, where the allocation swapped after 1.8 GB while other slots' test suites grew at the same time; at 14:36
+(compressor at 9 %) 5.4 GB, where it got 5.1 GB. The figure is a snapshot, not a reservation. The formulas before: free +
+purgeable + every file-backed page (7.1 GB at 10:06), and theta-pio's `show_memory` (hiros's
+`kern.memorystatus_level`, the "memory free percentage", 70-75 % here, 13.7 GB at 10:06), whose figure
+`postflop_solve`'s estimate reported; a version of the morning of 2026-12-18 (free + purgeable + file cache above the
+floor: 3.3 GB at 10:06) was too cautious. theta-pio's macOS `show_memory` (and its checks before `build_tree` /
+`rebuild_tree` / `add_all_flops`) reads this figure now.
+
+**The default memory limit is the available memory** (`theta_runtime::resources::default_memory_limit`, when neither
+`memory_mb` nor `THETA_MEMORY_MB` is set; on every OS since 2026-12-18): half of it before, a second margin on a figure
+that is already what can be had without swapping (Linux `MemAvailable`, Windows `ullAvailPhys` are that too; their
+formulas are unchanged), which pushed `storage: "auto"` to 16-bit or compact (slower) for trees that fit in f32.
+`auto` takes f32 whenever the f32 estimate (within 2 % of the peak) fits the limit. On this Mac at 14:52 (editors and
+other slots' work running, 5 GB in swap; `results/arena_storage_2026-12-18/grow/limits_final.txt`) the default limit
+was 5.6 GB (3.5 GB before: half of the older formula; 1.9 GB with the morning's version), and `auto` took f32 for the
+K72 flop (4.6 GB; 16-bit before, compact with the morning's version), f32 for a one-size GTO Wizard flop (2.6 GB),
+compact for the light GTO Wizard flop (f32 11.4 GB, 16-bit 5.9 GB: just over) and f32 for a GTO Wizard turn. While builds and test suites run the figure can fall to a few hundred MB for a
+moment (two integrate gates on 2026-12-18 refused 389-432 MB Monte Carlo trees), so the default limit is never below
+the RAM / 8 (`resources::MEMORY_FLOOR_DIVISOR`: 2.25 GB here): a solve that small always runs, the machine making
+room by compressing idle pages. Tests run with `THETA_MEMORY_MB=4096` (`.cargo/config.toml`), independent of the
+machine. Monte Carlo `nash` and multiway use the same default; `theta tune`'s calibration still caps a
+calibration spot at half the available memory (its own margin).
 
 Estimates of whether a solve fits should compare with `available_memory()`, not the total. Checked: tests pass on
 macOS; the Linux, Windows and FreeBSD code compiles for those targets (`cargo check`), and the `/proc/meminfo` and
@@ -525,14 +547,23 @@ M3 Pro:
    `set_mempolicy`). arena.rs, after item 3 (hardware).
 6. **Windows memory limits of job objects** (containers, sandboxes): `QueryInformationJobObject` for the job's
    limit, as the cgroup limit on Linux. os.rs / sysinfo.rs, after item 3 (hardware or a Windows container in CI).
-7. **The same last bits on every OS** (Issues, 4): `exp` / `expm1` (DE-ICM), `powf` (postflop discount), `ln` /
-   `sin` / `cos` (GUI stacks) come from each OS's C library, and glibc picks FMA variants of them by processor, so
-   two Linux machines can differ in the last bit. A correctly rounded `exp` (CORE-MATH) or the pinned `libm` crate.
-   Seen 2026-12-18: the `nash_leafnet_icm` golden fails on Linux (both architectures) at the 9th digit of one
-   frequency (the ICM leaf net's `tanh` / `ln`, Monte Carlo seeded), and a seeded DE-ICM Monte Carlo diverges between
-   macOS arm64 and x86_64. Routing these through `libm` changes this Mac's answers too (a golden change, Kevin's OK)
-   and may cost speed (a night-window A/B first). Tried 2026-12-18: the leaf net's `tanh` / `ln` from `libm` move
-   this Mac's answer too (another frequency, 0.207401079 -> 0.20740108), so it needs the golden recorded again. Here for the code; CI compares across OSes (the goldens).
+7. **The same last bits on every OS** (Issues, 4). **Done 2026-12-18 except DE-ICM** (Kevin's OK, golden re-recorded):
+   the ICM leaf net's `tanh` (theta's own `tanh_det`: plain IEEE arithmetic, error under 2e-7, its bits pinned in a
+   test that CI runs on every platform) and `ln` (`libm` crate), the DCFR+ / PDCFR+ discount `pow` (`jmath`), the multiway
+   discount (`x * sqrt(x)`), the convergence model's `ln` / `exp` (`jmath`), Play's bet-size distance `ln` (`jmath`)
+   and the payout ladder's `pow` / `log10` (`libm`) no longer use the C library, so they give the same bits on every
+   OS (the GUI's random stacks already did). Only `nash_leafnet_icm`'s answers changed: 52 numbers, all within 9.1e-8 relative; the same re-recording
+   masked 115 machine facts in 16 other cases, no answer there changed
+   (`results/xplat_phase1_2026-12-18/logs/goldens_rerecorded_2026-12-18.txt`, key by key). Cost (in-process
+   microbenchmark, `results/xplat_phase1_2026-12-18/libm_bench/`, by day under load ~50 with the bench lock, so
+   indicative; repeat in the night window): `libm`'s `tanhf` is 3-7x slower than Apple's (10.7 vs 2.7 ns per value), so
+   the leaf net uses `tanh_det` instead, 1.0 ns per value over its rows of 16 (2.6x faster than Apple's) and 3x slower
+   one at a time (the scalar forward now applies it after the sums, so it vectorises too); `libm::log` 0.9-2.3x Apple's
+   `ln` on a handful of calls per leaf; the discount, convergence, Play and ladder calls are a few per iteration, check
+   or hand. **Left: DE-ICM's `exp` / `expm1`** (`theta-payout/src/mtt_de.rs`, the hot loop of MTT
+   ICM): `libm` was 2.8-4.3x slower there (2026-12-14), so it stays on the C library until a correctly rounded `exp`
+   (CORE-MATH's algorithm, the same result everywhere by definition) is measured as fast; a seeded DE-ICM Monte Carlo
+   still differs between macOS arm64 and x86_64.
 8. **Free disk space on Windows** for the solve cache (`GetDiskFreeSpaceExW`; `statvfs` instead of the `df`
    subprocess on Unix): os.rs, through the unsafe gate. Here + Windows CI.
 9. **Windows large pages** (`VirtualAlloc(MEM_LARGE_PAGES)`): needs the "Lock pages in memory" privilege, which a
@@ -560,10 +591,9 @@ pie-rs claimed bit-identical results on every platform. What holds in theta:
     guarantee. Seen 2026-12-18: a seeded one-thread Monte Carlo solve under DE-ICM (`scripts/same-bits.sh`'s
     `nash_mtt_de`) gives other frequencies on macOS x86_64 (Rosetta, Apple's x86_64 libm) than on macOS arm64; every
     case without system `exp` agrees to the bit.
-  - `theta-postflop/src/solver.rs` (DCFR discount weights: `powf`; one call per iteration, not per node).
-  - `theta-api/src/gui/mttstacks.rs` (random stacks: `ln`, `sin`, `cos`).
-  A last-bit difference can flip a tie and send a solve down another path. Fix: route them through `libm::`
-  (pinned) like `jmath.rs` does (see Issues / Possible improvements).
+  - Pinned since 2026-12-18 (ranked fix 7): the leaf net, the postflop and multiway discounts, the convergence
+    model, Play's bet-size distance, the payout ladder; the GUI's random stacks earlier.
+  A last-bit difference can flip a tie and send a solve down another path.
 - **Thread count and scheduling.** Results that depend on the number of threads, or on timing:
   - `McSolver::run_parallel` (Monte Carlo with `threads > 1`): threads update shared regrets without locks (HRC's
     method), so the result depends on interleaving. `threads: 1` with a `seed` is repeatable.
@@ -620,9 +650,8 @@ Found by the platform stream; the fixes belong to the streams that own the files
    (`c_strerror` of `ERROR_PATH_NOT_FOUND` = 3, which `strerror(3)` in the MSVC runtime renders as "No such
    process"): compare with the same `c_strerror(&io)` call, as the test already does.
 3. ~~No mimalloc in theta-upi (now theta-pio)~~ (done).
-4. **System libm in hot or result-relevant code**: `theta-postflop/src/solver.rs` `powf` (engine stream),
-   `theta-api/src/gui/mttstacks.rs` `ln`/`sin`/`cos` (api stream). See "Floating point". `mtt_de.rs` is
-   theta-preflop (platform stream) and left as is for speed (Possible improvements, 1).
+4. **System libm in hot or result-relevant code**: pinned on 2026-12-18 except DE-ICM (`mtt_de.rs`), left on the C
+   library for speed (ranked fix 7 of the per-OS audit).
 5. **Root files** (main session, done 2026-12-14 04:10): `.cargo/config.toml` with `THETA_COMPAT = "hrc"` was
    missing, so 34 HRC-fixture tests failed on every platform; `docs/operations.md` (1 test) and
    `.githooks/pre-commit` (4 theta-update tests) were missing.
@@ -641,3 +670,10 @@ Found by the platform stream; the fixes belong to the streams that own the files
    under the temporary folder (theta-pio's `output.txt` too: `Session::set_output_dir`; the tracked copy is gone),
    `scripts/same-bits.sh` runs theta-upi in a temporary folder, and CI fails a run whose tests leave a file in the
    checkout.
+9. ~~**Windows: the first full test run**~~ (public CI run 50415349495, fixed 2026-12-18): `canonicalize` gives
+   verbatim paths (`\\?\C:\...`) that git refuses and that break when joined with `/`: `theta_runtime::tempdir::canonical`
+   and `theta_update::canonical` drop the prefix (tests, theta-update's copy lookup, theta-website's workspace);
+   clap printed `theta.exe` in help and errors (`bin_name = "theta"`); a test rewrote a file it still mapped (Windows
+   refuses, error 1224); a test expected Unix's strerror text; the zip writer marked files "made by DOS" on Windows,
+   so `.hrcz` / exports were other bytes there (`.system(Unix)` everywhere); CI's Windows jobs install `sqlite3`
+   (theta-history reads VAULT through it). The goldens compare paths with `/` on Windows.

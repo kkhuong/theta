@@ -563,7 +563,8 @@ impl Game {
     pub fn iterate(&mut self) {
         self.iterations += 1;
         let t = self.iterations as f32;
-        let ta = (t - 1.0).max(0.0).powf(1.5);
+        // x^1.5 as x * sqrt(x): IEEE-exact on every OS (no C library `pow`), as the heads-up kernel.
+        let ta = { let x = (t - 1.0).max(0.0); x * x.sqrt() };
         let lin = (t - 1.0) / t;
         let base = Disc { pos: 1.0, neg: 1.0, strat: 1.0, plus: false, pred: false, hat: 1.0, pred_step: 1.0, adaptive: None, inst: 1.0, sums: !self.last_iterate };
         let d = match self.algorithm {

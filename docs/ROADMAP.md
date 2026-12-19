@@ -17,6 +17,18 @@ raise list.
 [results/break_mode_2026-12-17](../results/break_mode_2026-12-17/README.md)). **Next:** the code-quality items and the
 order after the refactor.
 
+**Queued: desktop-native saving and opening (Kevin, 2026-12-18), after the engine items.** theta is a desktop app now
+(a web app may come later), and sims are expensive, so they are saved once and opened, never solved twice. The shell
+(`crates/theta-desktop`) today shows the web page as it is: Open is an in-page folder browser, a saved copy goes to
+Downloads, there is no native menu, no file association and no drop. Build: a native File menu (New Sim, Open… ⌘O,
+Open Recent, Save ⌘S, Save As… ⇧⌘S, Save Setup Only, Save Report, Export to HRC .hrcz / PioSOLVER .cfr, Show Sims
+Folder; Ctrl and an in-window menu on Windows / Linux); the system's Open and Save panels with theta's Format and
+Precision (Exact / Small) choices; `.theta` / `.hrcz` / `.cfr` associated with theta (double-click opens, the Theta
+Poker icon on the files) and files dropped on the window opened; every finished solve saved on its own into a Sims
+folder, listed under Recent on the Sims home; a whole report (flop, then turn and river) saved and opened as one file;
+the unsaved-changes dot in the close button (the window title stays "theta"). The web build keeps the in-page dialogs.
+Design: the redesign canvas, boards "Desktop app: File menu" and "Desktop app: Save panel".
+
 **Next: cross-platform efficiency (Kevin, 2026-12-18).** theta is cross-platform software: Linux and Windows (x86_64
 and aarch64) must run correctly and efficiently, not only compile. Covers the Linux, x86_64 speed, GPU off macOS and Big
 Linux servers items below. Found on 2026-12-18: theta's CI has never run (`.github/workflows/ci.yml` triggers only in a

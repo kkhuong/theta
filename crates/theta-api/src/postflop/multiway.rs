@@ -765,7 +765,7 @@ pub fn schema() -> Value {
             "spike_grace": {"type": "number", "default": 0.25, "description": "with the spike guard: extra iterations as a share of 'iterations' (0: detect and flag only)"},
             "mccfr_samples": {"type": "integer", "default": 10000},
             "evaluator": {"enum": ["fast", "general", "brute"], "default": "fast"},
-            "memory_limit_mb": {"type": "number", "description": "default: THETA_MEMORY_MB, else half the memory available"},
+            "memory_limit_mb": {"type": "number", "description": "default: THETA_MEMORY_MB, else the memory available"},
             "estimate_only": {"type": "boolean", "default": false},
             "compress": {"description": "16-bit regrets and strategy sums: true (default), false or \"auto\" (only when f32 does not fit; the default with mccfr)"},
             "threads": {"type": "integer", "description": "0 or absent: THETA_THREADS, else every core"},

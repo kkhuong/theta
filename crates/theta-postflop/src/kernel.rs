@@ -183,7 +183,8 @@ impl CfrVariant {
             if prev <= 0.0 {
                 return 0.0;
             }
-            let p = if a == 1.5 { prev * prev.sqrt() } else if a == 1.0 { prev } else { prev.powf(a) };
+            // Other exponents through jmath's pinned `pow` (the C library's could differ in the last bit by OS).
+            let p = if a == 1.5 { prev * prev.sqrt() } else if a == 1.0 { prev } else { theta_runtime::jmath::pow(prev, a) };
             (p / (p + 1.0)) as f32
         };
         // ((t-1)/t)^g by repeated products (g = 2 is `r * r`, as `Game::iterate`).

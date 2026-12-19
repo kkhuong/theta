@@ -575,7 +575,7 @@ pub fn lock() -> Option<Lock> {
 }
 
 /// The resource limits in force now (refactor phase 6): threads (`THETA_THREADS` or every core), theta's memory
-/// limit (`THETA_MEMORY_MB`, else half of what is available), what is available, and the 1-minute load average
+/// limit (`THETA_MEMORY_MB`, else what is available), what is available, and the 1-minute load average
 /// with "busy" when other work keeps half the cores or more busy (a calibration then repeats less and keeps to
 /// its time).
 pub fn limits() -> Value {

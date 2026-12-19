@@ -98,11 +98,13 @@ fn remask(recorded: &str) -> String {
 }
 
 fn normalise(s: &str, tmp: &str, fix: &str, base: &str, raw: bool) -> String {
-    let s = s.replace(tmp, "{TMP}").replace(fix, "{FIX}").replace(base, "{BASE}");
+    // Windows: paths use `\` (in JSON `\\`); compared with `/`, as recorded (the placeholders' paths too).
     if raw {
-        // Help texts and the operation list: fixed text, nothing masked.
-        return s;
+        // Help texts and the operation list: fixed text, nothing masked (and their `\` are text, not paths).
+        return s.replace(tmp, "{TMP}").replace(fix, "{FIX}").replace(base, "{BASE}");
     }
+    let slash = |t: &str| if cfg!(windows) { t.replace("\\\\", "/").replace('\\', "/") } else { t.to_string() };
+    let s = slash(s).replace(&slash(tmp), "{TMP}").replace(&slash(fix), "{FIX}").replace(&slash(base), "{BASE}");
     let t = s.trim();
     if (t.starts_with('{') || t.starts_with('[')) && !t.is_empty() {
         if let Ok(v) = serde_json::from_str::<Value>(t) {
@@ -116,10 +118,10 @@ fn run(case: &Value, base: &Path) -> String {
     let name = case["name"].as_str().unwrap();
     let tmp = base.join(name);
     std::fs::create_dir_all(&tmp).unwrap();
-    let tmp_s = tmp.canonicalize().unwrap().display().to_string();
+    let tmp_s = theta_runtime::tempdir::canonical(&tmp).unwrap().display().to_string();
     let base_s = base.display().to_string();
     let raw = name.starts_with("help_") || name.starts_with("ops_");
-    let fix = root().join("../../fixtures").canonicalize().unwrap().display().to_string();
+    let fix = theta_runtime::tempdir::canonical(&root().join("../../fixtures")).unwrap().display().to_string();
     let args: Vec<String> = case["args"]
         .as_array()
         .unwrap()

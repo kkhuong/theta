@@ -78,6 +78,26 @@ fn is_root(dir: &Path) -> bool {
     dir.join("version.txt").is_file() && dir.join("Cargo.toml").is_file() && dir.join("crates").is_dir()
 }
 
+/// `path` with symbolic links resolved, as `canonicalize`, but without Windows' verbatim prefix (`\\?\C:\...` becomes
+/// `C:\...`, `\\?\UNC\server\share` becomes `\\server\share`): git and other programs refuse the verbatim form
+/// ("cannot mkdir \\?\C:\...", the public CI's first Windows test run, 2026-12-18). Elsewhere `canonicalize` itself.
+pub fn canonical(path: &Path) -> std::io::Result<PathBuf> {
+    let p = path.canonicalize()?;
+    #[cfg(windows)]
+    {
+        let s = p.to_string_lossy();
+        if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
+            return Ok(PathBuf::from(format!(r"\\{rest}")));
+        }
+        if let Some(rest) = s.strip_prefix(r"\\?\") {
+            if rest.as_bytes().get(1) == Some(&b':') {
+                return Ok(PathBuf::from(rest));
+            }
+        }
+    }
+    Ok(p)
+}
+
 /// The copy of the program this executable belongs to: `THETA_UPDATE_ROOT`, else the directory
 /// above the executable that holds `version.txt` (`<root>/target/release/theta-website`), else
 /// the directory it was built in, if that is still there.
@@ -85,12 +105,12 @@ pub fn find_root() -> Option<PathBuf> {
     if let Some(dir) = std::env::var_os("THETA_UPDATE_ROOT").filter(|dir| !dir.is_empty()) {
         return Some(PathBuf::from(dir));
     }
-    let exe = std::env::current_exe().ok().and_then(|exe| exe.canonicalize().ok());
+    let exe = std::env::current_exe().ok().and_then(|exe| canonical(&exe).ok());
     if let Some(root) = exe.as_deref().and_then(|exe| exe.ancestors().skip(1).find(|dir| is_root(dir))) {
         return Some(root.to_path_buf());
     }
     let built_in = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    built_in.canonicalize().ok().filter(|dir| is_root(dir))
+    canonical(&built_in).ok().filter(|dir| is_root(dir))
 }
 
 /// The updater of this copy of the program ([`find_root`], its `release.json`).

@@ -321,7 +321,7 @@ pub struct NashArgs {
     #[serde(default)]
     pub(super) threads: usize,
     /// Monte Carlo: refuse a tree that needs more than this many MB (default: THETA_MEMORY_MB, else
-    /// half the memory available).
+    /// the memory available).
     #[serde(default)]
     pub(super) memory_mb: Option<u64>,
     #[serde(default)]

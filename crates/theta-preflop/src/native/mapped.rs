@@ -482,6 +482,8 @@ mod tests {
             // A wrong key, a wrong length and a flipped value bit are rejected by both.
             assert!(read_heap(&path, 6, len, true).is_err() && open(&path, 6, len, true).is_err());
             assert!(read_heap(&path, 5, len + 1, true).is_err() && open(&path, 5, len + 1, true).is_err());
+            // Unmapped first: Windows cannot write a file while a view of it is mapped (error 1224).
+            drop(fast);
             let mut bytes = std::fs::read(&path).unwrap();
             bytes[HEADER + 8 * (seed as usize % len)] ^= 1;
             std::fs::write(&path, &bytes).unwrap();

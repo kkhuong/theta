@@ -92,7 +92,7 @@ fn soak_memory_growth() {
     std::env::set_var("THETA_MODELS_DIR", base.join("models"));
     let db = base.join("vault.db");
     vault_db(&db);
-    let hrcz = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/subtree_hu_river.hrcz").canonicalize().unwrap();
+    let hrcz = theta_runtime::tempdir::canonical(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/subtree_hu_river.hrcz")).unwrap();
 
     let start = Instant::now();
     let mut csv = String::from("round,seconds,rss_mb,ran\n");

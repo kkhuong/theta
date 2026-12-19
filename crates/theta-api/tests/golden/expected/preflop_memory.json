@@ -6,17 +6,7 @@
       "op": "preflop_memory",
       "json": {
         "engine": "enumerated",
-        "ram": {
-          "needed_bytes": 240316064,
-          "needed": "229 MB",
-          "tree_bytes": 192160,
-          "tables_bytes": 231735296,
-          "program_bytes": 8388608,
-          "total_bytes": "<masked>",
-          "available_bytes": "<masked>",
-          "limit_bytes": "<masked>",
-          "fits": true
-        },
+        "ram": "<masked>",
         "gpu": "<masked>",
         "solve_on": "cpu",
         "why_cpu": "<masked>",
@@ -35,17 +25,7 @@
       "op": "preflop_memory",
       "json": {
         "engine": "monte_carlo",
-        "ram": {
-          "needed_bytes": 8965504,
-          "needed": "9 MB",
-          "tree_bytes": 30608,
-          "tables_bytes": 546288,
-          "program_bytes": 8388608,
-          "total_bytes": "<masked>",
-          "available_bytes": "<masked>",
-          "limit_bytes": "<masked>",
-          "fits": true
-        },
+        "ram": "<masked>",
         "gpu": "<masked>",
         "solve_on": "cpu",
         "why_cpu": "<masked>",
@@ -146,16 +126,13 @@
         },
         "estimate": {
           "memory_bytes": 576896,
-          "ram_bytes": 19327352832,
+          "ram_bytes": "<masked>",
           "memory_limit": 4294967296,
           "fits_in_memory": true,
-          "threads": 4,
+          "threads": "<masked>",
           "iterations": 1000000,
           "est_seconds": "<masked>",
-          "est_seconds_range": [
-            0.718778077,
-            6.4690027
-          ],
+          "est_seconds_range": "<masked>",
           "method": "dealt hands / about 175k deals per CPU-second (measured on a heads-up 20bb Monte Carlo tree with postflop play, M3 Pro), x players / 2, threads at 55% efficiency, x speed_scale (this machine's measured speed against that model, theta tune; 1 untuned); rough: a third to three times",
           "speed_scale": 1.0
         }
