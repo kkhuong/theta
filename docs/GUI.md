@@ -57,7 +57,14 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   the pages, the server's memory while something runs, ? (keys), the ⋯ menu (Settings, Help, keyboard shortcuts,
   Check for updates, About). Under it the restart note and the update line.
 - **Start**: three ways in (Preflop, Postflop, Range editor), Continue (recent files; × removes one), the tools,
-  the version, the theta folder and Help.
+  the version, the theta folder and Help. In the desktop app the recent files are the app's own (saved, opened and
+  autosaved files, kept across runs, with a Sims folder button), and Open a file is the system's Open panel.
+- **Desktop app** (`crates/theta-desktop`, 2026-12-18; designs "Desktop app: File menu" and "Desktop app: Save panel"):
+  the native File menu (desktop.js receives its items; each page lists what applies with `fileActions`), theta's
+  Format / Precision sheet before the system's Save panel, the Sims folder autosave, drops and Finder opens routed to
+  their page (`files.js` routeOpen, `file_kind`), a report file opened in the flop report dialog, and the close
+  button's unsaved dot. The browser build keeps the in-page dialogs (`isDesktop()` false). Screens:
+  `results/desktop_files_2026-12-18/`.
 - **Preflop**: spot on the left (Quick MTT, tournament or cash; presets; stacks by seat; SB, ante and who posts it — BB ante
   (blind first by default, ante first one click away; the order matters only when the BB is short of blind + ante)
   or everyone, always from the stack; Chip EV / ICM / FGS / satellite; PKO, KO, mystery bounties; push/fold or a

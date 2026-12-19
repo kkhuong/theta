@@ -622,6 +622,20 @@ at the node, before and after):
     theta --json call report_queue '{"action":"add","args":{"spot":{"pot":6,"stack":97,"oop_range":"...","ip_range":"..."},"flops":"quick","standard_sizes":true}}'
     theta --json call report_queue '{"action":"list"}'
 
+- `postflop_report_save` / `postflop_report_load`: a whole report in one file, so an expensive report is opened, never
+  solved again. Save takes `path` (a `.theta` file; an existing one only with `overwrite: true`), `flop` (the flop
+  report as `postflop_report` or `report_queue`'s `result` returned it), and optionally `request` (the arguments it
+  was run with), `turn` (`{flop: turn report}`) and `river` (`{"flop turn": river report}`), `title`. The file is a
+  `.theta` of kind report (header flag 3; theta-save's `report` module: the JSON, zstd-compressed). Load (`path`)
+  returns `flop`, `turn`, `river`, `request`, `title`, `time_saved` and the number of `flops`. The Postflop page's
+  flop report has Save…, and opening the file (Open, Open Recent, Finder) shows the report again.
+- `file_kind`: what a file is before opening it (`path` -> `exists`, `bytes`, `format` (the extension) and `kind`:
+  preflop, postflop, multiway, report, setup, or null). Reads only the file's first bytes; the app routes a file to
+  its page with it.
+
+    theta --json call postflop_report_save '{"path":"btn-bb.theta","flop":{..postflop_report answer..},"request":{..}}'
+    theta --json call postflop_report_load '{"path":"btn-bb.theta"}'
+
 - `postflop_turn_cards`: a turn decision read by what the turn card did to the flop. `handle`, `line` (the flop
   actions up to the turn card: `"check, check"` or a Pio path `"r:0:c:c"`) and `after` (turn actions after the card,
   `""` for the first turn decision, `"bet 75"` for the reply). Every turn card is in one or more groups: `overcard`
@@ -1051,6 +1065,31 @@ Open `theta.app` like any Mac app. The data files are compiled into it, so the a
 first time (macOS), or "More info, Run anyway" (Windows SmartScreen). Windows and Linux builds come from building on
 those systems (or CI).
 
+Saving and opening work the desktop way (2026-12-18; sims are expensive, so they are saved once and opened):
+
+- **File menu** (macOS: the menu bar; Windows and Linux: in the window, Ctrl for ⌘): New Sim ⌘N (the Start page),
+  Open… ⌘O, Open Recent (Clear Menu), Close Window ⌘W, Save ⌘S (into the sim's file: its autosave or the file it was
+  saved as), Save As… ⇧⌘S, Save Setup Only… (preflop: the hand config, .json), Save Report… (the flop report on
+  screen), Export (HRC .hrcz for a preflop hand, PioSOLVER .cfr for a postflop tree), Show Sims Folder ⌥⌘R. Items
+  that do not apply to the page are greyed out.
+- **The system's Open and Save panels.** Save As first asks theta's two choices, Format (theta .theta, or HRC .hrcz
+  for preflop / PioSOLVER .cfr for postflop) and Precision for .theta (Exact: the same numbers, can keep solving;
+  Small: strategies only), then the system's panel names the file and the folder (it starts in the Sims folder).
+- **Double-click** a `.theta`, `.hrcz` or `.cfr` in Finder or Explorer to open it in theta (the app bundle registers
+  the three; macOS draws their icons from the Theta Poker app icon), or **drop** one on the window. A file named on
+  the command line (`theta-desktop FILE`) opens too.
+- **The Sims folder** (`~/Documents/Theta Poker/Sims`, or the documents folder of Windows and Linux; Settings, Library
+  files: Change…, or `THETA_SIMS_DIR`): every finished solve is saved there on its own, exact (a Monte Carlo preflop
+  hand after each solve or Continue, a postflop tree after Solve or Exact, a finished flop report), never over
+  another file; saved and opened files are listed under Recent files on the Start page and in Open Recent.
+- **Unsaved changes** (a solve running, a lock edit not saved yet) show as the dot in the close button on macOS; the
+  window title stays "theta". Closing asks first, as before.
+
+The page reaches the shell only through a few commands of its own (`crates/theta-desktop/src/bridge.rs` says which
+and why that is safe: no Tauri core or plugin commands, files only as the user picked them). The web GUI in a
+browser keeps the in-page Save and Open dialogs. `crates/theta-desktop/check-files.sh THETA_BIN` checks Save, Open,
+report files, the autosave and the recent files in the real window.
+
 ### The GUI
 
 Start `theta-website` and open http://127.0.0.1:8787/: it opens the **theta app** (`/app/`), theta's one GUI. The
@@ -1194,7 +1233,8 @@ files, and the tracker database. **Help** (`#/help`) explains the concepts (chip
 bubbles, bounties, engines, Monte Carlo, exploits, abstraction, Pio, EVs, rake, caps, review) and lists the keys.
 **About** shows the version, the compatibility mode, the server and its memory. The update line says when a newer
 theta is released (Check for updates, Update now, Build and restart). In the desktop app, closing the window while a
-solve runs asks first, and downloads go to the Downloads folder.
+solve runs (or with results not saved) asks first, other downloads (CSV, PNG) go to the Downloads folder, and Settings
+shows the Sims folder.
 
 **Postflop** (`F`). Build the spot: board (click cards, type "Kh7d2c", or Random flop), pot and effective stack in bb,
 OOP and IP ranges (click the mini grid to edit, Paste HRC/Pio/GTO Wizard text, or From preflop: a player's range

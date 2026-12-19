@@ -26,9 +26,10 @@ import { setStatus } from './main.js';
 import { createStudy } from './study.js';
 import { sideBySide } from './sidebyside.js';
 import { openTrainer, postflopDeal } from './trainer.js';
-import { openReport } from './report.js';
+import { openReport, reportHooks } from './report.js';
 import { openTurnCards } from './turncards.js';
-import { saveDialog, openDialog, routeOpen, pendingOpen, recent, openFile } from './files.js';
+import { saveDialog, openDialog, routeOpen, pendingOpenEntry, recent, openFile, autosave } from './files.js';
+import * as desktop from './desktop.js';
 import { bestResponseView, whyView, whyPanel, createLocks, trustPanel } from './exploit.js';
 import { playAsModelSection } from './models.js';
 import { parseBoard } from './boardtext.js';
@@ -348,6 +349,9 @@ export function postflopPage() {
       store.set('postflop.solvedArgs', args);
       stale.solved(args, formNow());
       locks.refresh();
+      treeFile = null;
+      treeAuto = null;
+      autosaveTree();
       showAccuracy(r, args);
       toast(r.run?.cancelled ? 'Stopped: showing the strategy so far' : r.accuracy?.text ? `Solved: ${r.accuracy.text}` : `Solved: ${fmt.num(r.exploitability_pct, 2)}% of the pot exploitable`);
       await go('r:0');
@@ -395,6 +399,7 @@ export function postflopPage() {
       handle = r.handle;
       solveInfo = r;
       solveTick++;
+      autosaveTree();
       showAccuracy(r, args);
       toast(r.run?.continued_from != null ? `Exact (continued the Fast solve): ${r.accuracy?.text || ''}` : `Exact: ${r.accuracy?.text || ''}`);
       await go(path);
@@ -487,6 +492,7 @@ export function postflopPage() {
     stopBtn.hidden = !on;
     pb.el.hidden = !on;
     if (!on) { setStatus(); startPct = null; }
+    desktop.refreshMenu();
   }
 
   // ---------- browsing ----------
@@ -498,7 +504,7 @@ export function postflopPage() {
   const pair = sideBySide(rv);
   let studyPath = null;
   const centerBody = h('div', { class: 'center-body' });
-  const locks = createLocks({ handle: () => handle, go: (p) => goLine(p), resolve: () => resolveAgain(), onChange: () => { solveTick++; go(path); }, onBest: () => setView('best'), onModel: () => toggleTrustDrop() });
+  const locks = createLocks({ handle: () => handle, go: (p) => goLine(p), resolve: () => resolveAgain(), onChange: () => { solveTick++; markTree(true); go(path); }, onBest: () => setView('best'), onModel: () => toggleTrustDrop() });
   // Trust the read drops down over the grid from the model's chip (GTOpen's Play as model); the chip, × or Esc close it.
   const trustDrop = h('div', { class: 'trust-drop', hidden: true });
   function toggleTrustDrop(open = trustDrop.hidden) {
@@ -1031,6 +1037,8 @@ export function postflopPage() {
     try {
       const r = await run('postflop_save', { handle, save: target.path, ...(target.precision ? { precision: target.precision } : {}) });
       recent.add({ path: target.path, kind: 'postflop', format: target.precision ? `theta ${target.precision}` : target.format });
+      if (target.format === 'theta' && target.precision !== 'strategy16') treeFile = target.path;
+      markTree(false);
       toast(`Saved ${r.file || target.path}${r.bytes ? ` (${(r.bytes / 1e6).toFixed(1)} MB)` : ''}`);
     } catch (e) { toast(e.message, 'error'); }
   }
@@ -1039,7 +1047,8 @@ export function postflopPage() {
     if (!path) return;
     try { await routeOpen(path, 'postflop', openTree); } catch (e) { toast(e.message, 'error'); }
   }
-  async function openTree(path) {
+  async function openTree(path, kind) {
+    if (kind === 'report') { await openSavedReport(path); return; }
     setStatus(`Opening ${path}…`);
     try {
       const r = await run('postflop_load', { file: path });
@@ -1053,6 +1062,9 @@ export function postflopPage() {
       locks.reset();
       locks.refresh();
       recent.add({ path, kind: 'postflop', format: path.split('.').pop() });
+      treeFile = /\.theta$/i.test(path) ? path : null;
+      treeAuto = null;
+      markTree(false);
       if (r.spot) { f = { ...f, board: r.spot.board ?? f.board, pot: r.spot.pot ?? f.pot, stack: r.spot.stack ?? f.stack }; store.set('postflop.form', f); drawForm(); }
       history.length = 0;
       await go('r:0');
@@ -1074,8 +1086,88 @@ export function postflopPage() {
     try { args = argsOf(); } catch (e) { if (!/board/i.test(e.message)) { toast(e.message, 'error'); return; } args = argsOf({ noBoard: true }); }
     const { board, ...spot } = args;
     void board;
+    showReport(spot, null);
+  }
+
+  // ---------- report files (postflop_report_save / _load) and the desktop app's File menu ----------
+  let lastReport = null; // { flop, request, turn, river, path }: the report on screen, for Save Report
+  function showReport(spot, saved) {
+    reportHooks({
+      saved,
+      onReport: (r, request) => {
+        if (r.partial || r.cancelled) return;
+        lastReport = { flop: r, request };
+        desktop.refreshMenu();
+        const n = r.flops?.length || 0;
+        autosave({ kind: 'report', name: `Flop report ${n} flops`, detail: 'Report', write: (p) => run('postflop_report_save', { path: p, flop: r, request, overwrite: true }) })
+          .then((p) => { if (p && lastReport?.flop === r) lastReport.path = p; });
+      },
+      onSave: () => saveReport(),
+    });
     openReport({ spot, onPick: (flop) => { f.board = flop; save(); drawForm(); toast(`Board ${flop}: solve it for the full tree`); } });
   }
+  async function openSavedReport(path) {
+    setStatus(`Opening ${path}…`);
+    try {
+      const doc = await run('postflop_report_load', { path });
+      lastReport = { flop: doc.flop, request: doc.request, turn: doc.turn, river: doc.river, path };
+      recent.add({ path, kind: 'report', format: 'theta' });
+      desktop.refreshMenu();
+      const spot = doc.request?.spot || doc.flop?.spot || {};
+      showReport(spot, doc.flop);
+    } catch (e) { toast(e.message, 'error'); } finally { setStatus(); }
+  }
+  async function saveReport() {
+    if (!lastReport) { toast('Run or open a report first.'); return; }
+    const n = lastReport.flop.flops?.length || 0;
+    const target = await saveDialog({ kind: 'report', name: `Flop report ${n} flops`, title: 'Save Report' });
+    if (!target) return;
+    try {
+      const { turn, river } = lastReport;
+      const r = await run('postflop_report_save', { path: target.path, flop: lastReport.flop, ...(lastReport.request ? { request: lastReport.request } : {}), ...(turn ? { turn } : {}), ...(river ? { river } : {}), overwrite: true });
+      lastReport.path = target.path;
+      recent.add({ path: target.path, kind: 'report', format: 'theta' });
+      toast(`Saved ${r.path}`);
+    } catch (e) { toast(e.message, 'error'); }
+  }
+
+  // The tree on screen: its file (opened, or saved exact), its autosave in the Sims folder, and whether it changed since.
+  let treeFile = null;
+  let treeAuto = null;
+  function markTree(dirty) { desktop.mark('postflop', !!dirty && !!handle); desktop.refreshMenu(); }
+  /** The desktop app saves every finished solve into the Sims folder (files.js autosave); the same file after Exact. */
+  async function autosaveTree() {
+    markTree(true);
+    const h0 = handle;
+    if (!h0 || !desktop.isDesktop()) return;
+    const board = String(solveInfo?.board || f.board || '').replace(/\s+/g, '');
+    const p = await autosave({ kind: 'postflop', name: `Postflop ${board}`.trim(), path: treeAuto, write: (path) => run('postflop_save', { handle: h0, save: path }) });
+    if (!p || handle !== h0) return;
+    treeAuto = p;
+    if (!treeFile) treeFile = p;
+    markTree(false);
+  }
+  /** Save (⌘S): into the tree's .theta file when it has one, else Save As. */
+  async function saveInPlace() {
+    if (!handle || job) { await saveTree(); return; }
+    if (!treeFile) { await saveTree(); return; }
+    try {
+      await run('postflop_save', { handle, save: treeFile });
+      recent.add({ path: treeFile, kind: 'postflop', format: 'theta' });
+      markTree(false);
+      toast(`Saved ${treeFile}`);
+    } catch (e) { toast(e.message, 'error'); }
+  }
+  async function exportAs(format) {
+    if (format !== 'cfr' || !handle) { toast('Solve or open a spot first.'); return; }
+    const target = await saveDialog({ kind: 'postflop', name: `Postflop ${String(solveInfo?.board || '').replace(/\s+/g, '')}`, title: 'Export to PioSOLVER', format: 'cfr' });
+    if (!target) return;
+    try { await run('postflop_save', { handle, save: target.path }); toast(`Saved ${target.path}`); } catch (e) { toast(e.message, 'error'); }
+  }
+  const fileActions = {
+    save: saveInPlace, saveAs: () => saveTree(), saveReport, exportAs,
+    state: () => ({ save: !!handle && !job, report: !!lastReport, exportCfr: !!handle && !job }),
+  };
 
   function exportCsv(rows, deco) {
     const head = ['hand', 'weight', 'equity', 'ev', 'eqr', ...deco.map((a) => a.label)];
@@ -1103,8 +1195,9 @@ export function postflopPage() {
 
   function onKey(e) {
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { startSolve(); return true; }
-    if ((e.metaKey || e.ctrlKey) && !e.altKey && (e.key === 's' || e.key === 'S')) { saveTree(); return true; }
-    if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (e.key === 'o' || e.key === 'O')) { openSaved(); return true; }
+    // In the desktop app ⌘S / ⌘O are the File menu's (fileActions).
+    if (!desktop.isDesktop() && (e.metaKey || e.ctrlKey) && !e.altKey && (e.key === 's' || e.key === 'S')) { saveTree(); return true; }
+    if (!desktop.isDesktop() && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (e.key === 'o' || e.key === 'O')) { openSaved(); return true; }
     if (e.key === 'Escape' && !trustDrop.hidden) { toggleTrustDrop(false); return true; }
     const tg = e.target;
     const typing = tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.tagName === 'SELECT');
@@ -1136,15 +1229,18 @@ export function postflopPage() {
   memoryCheck();
   // A spot solved before (this server, this browser): show it again.
   const saved = store.get('postflop.handle', null);
-  const asked = pendingOpen('postflop');
-  if (asked) openTree(asked);
+  const asked = pendingOpenEntry('postflop');
+  if (asked) openTree(asked.path, asked.as);
   else if (saved) {
     handle = saved;
     stale.solved(store.get('postflop.solvedArgs', null), formNow());
     run('postflop_node', { handle, line: 'r:0' }).then((n) => { solveInfo = { ...n.results, board: n.board }; locks.refresh(); return go('r:0'); }).catch(() => { handle = null; emptyState(); });
   } else emptyState();
+  // A file for this page while it is on screen (files.js routeOpen without the page's own handler).
+  const onPending = () => { const a = pendingOpenEntry('postflop'); if (a) openTree(a.path, a.as); };
+  window.addEventListener('theta-pending-open', onPending);
 
-  return { el, onKey, dispose: () => { setStatus(); } };
+  return { el, onKey, openPath: (p, kind) => openTree(p, kind), fileActions, dispose: () => { window.removeEventListener('theta-pending-open', onPending); setStatus(); } };
 }
 
 // ---------- helpers ----------

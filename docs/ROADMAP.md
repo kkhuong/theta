@@ -28,6 +28,9 @@ Poker icon on the files) and files dropped on the window opened; every finished 
 folder, listed under Recent on the Sims home; a whole report (flop, then turn and river) saved and opened as one file;
 the unsaved-changes dot in the close button (the window title stays "theta"). The web build keeps the in-page dialogs.
 Design: the redesign canvas, boards "Desktop app: File menu" and "Desktop app: Save panel".
+**Done 2026-12-18** (docs/USAGE.md, "Desktop app"; results/desktop_files_2026-12-18): all of the above; theta's
+Format and Precision come in a small sheet before the system's panel (the panels take no extra controls), and on
+Windows / Linux a double-clicked file starts a second window (no single-instance hand-off yet).
 
 **Next: cross-platform efficiency (Kevin, 2026-12-18).** theta is cross-platform software: Linux and Windows (x86_64
 and aarch64) must run correctly and efficiently, not only compile. Covers the Linux, x86_64 speed, GPU off macOS and Big

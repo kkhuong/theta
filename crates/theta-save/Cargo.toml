@@ -11,3 +11,6 @@ serde_json = { version = "1", features = ["preserve_order"] }
 # theta's own format (src/native.rs): zstd chunks, compressed and read side by side.
 zstd = "0.12"
 rayon = "1"
+
+[dev-dependencies]
+theta-runtime = { path = "../theta-runtime" }

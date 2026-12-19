@@ -1137,6 +1137,7 @@ dependencies = [
  "rayon",
  "serde_json",
  "theta-preflop",
+ "theta-runtime",
  "zstd",
 ]
 

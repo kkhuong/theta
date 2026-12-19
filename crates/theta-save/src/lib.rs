@@ -1,7 +1,8 @@
 //! theta's save of a hand solved with the Monte Carlo engine: the save model ([`Save`]: the hand's
 //! settings, the state, the tree and what every node has learned), moving a solver into it
 //! ([`Save::of_solver`]) and theta's own file format for it ([`native`], `.theta`: zstd-compressed
-//! chunks with an index).
+//! chunks with an index), and the save of a whole postflop report ([`report`]: flop, turn and river
+//! reports in one `.theta` file).
 //!
 //! The model is the content of HRC's `.hrcz` too (`settings` and `state` are HRC's `settings.json` and
 //! `state.json`, node data is HRC's store layout), so the two formats convert without loss. Everything
@@ -9,6 +10,7 @@
 //! phase 3), which builds on this one; this crate does not depend on it.
 
 pub mod native;
+pub mod report;
 
 use theta_preflop::betting::{Action, ActionKind};
 use theta_preflop::mc::{McSolver, NodeKind, TreeNode};

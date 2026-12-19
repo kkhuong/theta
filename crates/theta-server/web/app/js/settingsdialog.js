@@ -12,6 +12,7 @@ import { run } from './api.js';
 import { settings } from './settings.js';
 import { h, clear, field, num, text, select, segmented, button, dialog, toast } from './ui.js';
 import { pickServerFile } from './filebrowser.js';
+import * as desktop from './desktop.js';
 
 export const HRC_FGS_RULES = '2,4,3;5,7,2;2,10,1';
 const TRACKER_DEFAULTS = { type: 'PT4', host: 'localhost', port: 5432, username: 'postgres', database: '' };
@@ -178,7 +179,7 @@ export async function openSettings(section = null) {
       h('h3', { class: 'sec-t' }, 'Advanced'),
       h('label', { class: 'chk', title: 'GTO Wizard shows no EQ or EQR before the flop. theta can show its own preflop EQR: EV against folding as a share of the pot / (EQ x pot).' }, pfEqr, ' Show EQR before the flop (theta\'s own; GTO Wizard has none)')),
     fgsSection(saves),
-    h('section', { class: 'sh-sec', 'data-section': 'files' }, h('h3', { class: 'sec-t' }, 'Library files'), ranges.el, structures.el),
+    h('section', { class: 'sh-sec', 'data-section': 'files' }, h('h3', { class: 'sec-t' }, 'Library files'), ranges.el, structures.el, simsField()),
     trackerSection(saves),
     err);
   // The dialog resolves on a button; Save validates first and keeps the dialog open on an error.
@@ -197,4 +198,16 @@ export async function openSettings(section = null) {
       err.hidden = false;
     }
   }
+}
+
+/** The desktop app's Sims folder (every finished solve is saved there): shown, changed with the system's folder panel. */
+function simsField() {
+  if (!desktop.isDesktop()) return null;
+  const where = h('span', { class: 'mono small' }, '…');
+  desktop.ready().then((r) => { where.textContent = r?.sims_dir || ''; }).catch(() => {});
+  const change = button('Change…', async () => {
+    try { const dir = await desktop.chooseSimsFolder(); if (dir) where.textContent = dir; } catch (e) { toast(e.message || String(e), 'error'); }
+  }, { kind: 'sm' });
+  const show = button('Show', () => desktop.showSimsFolder().catch(() => {}), { kind: 'ghost sm' });
+  return field('Sims folder', h('div', { class: 'row', style: { alignItems: 'center', gap: '8px' } }, where, change, show), 'Every finished solve is saved here');
 }

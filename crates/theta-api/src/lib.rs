@@ -487,6 +487,27 @@ fn postflop_study_operations() -> Vec<Operation> {
             input_schema: theta_study::report_queue::schema(),
         },
         Operation {
+            name: "postflop_report_save",
+            description: "Save a whole postflop report in one file (.theta, kind report): the flop report (postflop_report's \
+                          answer), then the turn and river reports made from it, with the arguments it was run with, so an \
+                          expensive report is opened later and never solved again.",
+            input_schema: theta_study::report_file::save_schema(),
+        },
+        Operation {
+            name: "postflop_report_load",
+            description: "Open a report file written by postflop_report_save: the flop report as postflop_report returned it, \
+                          the turn and river reports, the arguments it was run with, its title and when it was saved.",
+            input_schema: theta_study::report_file::load_schema(),
+        },
+        Operation {
+            name: "file_kind",
+            description: "What a file is, for opening it: format (its extension) and kind: preflop (a hand: .theta, .hrcz, \
+                          .hrcv), postflop (a heads-up tree: .theta, .cfr), multiway (.theta), report (.theta of \
+                          postflop_report_save), setup (a hand config .json), or null for a file theta does not open. Reads \
+                          only the file's first bytes.",
+            input_schema: theta_study::report_file::kind_schema(),
+        },
+        Operation {
             name: "fast_pack",
             description: "Fast packs: spots solved ahead of time (overnight) in default mode into the solve cache, pinned, so that \
                           during a tournament break the same questions answer at once, also in fast mode (docs/USAGE.md, \
@@ -633,6 +654,9 @@ fn call_op(name: &str, args: &Value) -> Result<Output, String> {
         "postflop_report" => theta_study::postflop::report(args).map(Output::from),
         "postflop_best_size" => theta_study::best_size::run(args).map(Output::from),
         "report_queue" => theta_study::report_queue::run(args).map(Output::from),
+        "postflop_report_save" => theta_study::report_file::save(args).map(Output::from),
+        "postflop_report_load" => theta_study::report_file::load(args).map(Output::from),
+        "file_kind" => theta_study::report_file::kind(args).map(Output::from),
         "fast_pack" => theta_study::packs::run(args).map(Output::from),
         "spot_fingerprint" => cache::fingerprint_op(args),
         "postflop_turn_cards" => theta_study::turn_cards::run(args).map(Output::from),
