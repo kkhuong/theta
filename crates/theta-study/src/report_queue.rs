@@ -170,7 +170,14 @@ fn label_of(args: &Value) -> String {
         Value::Array(a) => format!("{} flops", a.len()),
         _ => "flops44".into(),
     };
-    format!("pot {} stack {} · {}{}", s["pot"], s["stack"], flops, if args["standard_sizes"] == true { " · standard sizes" } else { "" })
+    let menu = if args["standard_sizes"] == true || args["sizes"] == "standard" {
+        " · standard sizes"
+    } else if args["sizes"] == "gtow" {
+        " · GTO Wizard sizes"
+    } else {
+        ""
+    };
+    format!("pot {} stack {} · {}{}", s["pot"], s["stack"], flops, menu)
 }
 
 /// Starts the worker if it is not running. Called with the lock held.
@@ -252,7 +259,7 @@ pub fn schema() -> Value {
         "properties": {
             "action": {"enum": ["add", "list", "remove", "stop", "result", "estimate"],
                        "description": "add: queue a report (args); list: the running, waiting and finished reports; remove: take a waiting report out (id); stop: stop the running report (the next one starts); result: a finished report, or the running one's progress (id); estimate: how long a report would take (args)."},
-            "args": {"type": "object", "description": "add, estimate: postflop_report's arguments (spot, flops, standard_sizes, why, ...)."},
+            "args": {"type": "object", "description": "add, estimate: postflop_report's arguments (spot, flops, sizes, standard_sizes, why, ...)."},
             "id": {"type": "integer", "description": "remove, result: the report's number (from add or list)."},
             "label": {"type": "string", "description": "add: a name for the list (default: pot, stack and flops)."},
             "summary": {"type": "boolean", "default": false, "description": "result: leave out the per-flop rows."},

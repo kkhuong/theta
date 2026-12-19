@@ -9,7 +9,8 @@
 // short" on top of an open report (the server's in_short, from the report's numbers); "Takes
 // about / roughly" from the pace of earlier reports (report_queue estimate); one report runs at a
 // time and Run reads "Add to queue" while one runs (report_queue on the server: the queue
-// outlives this dialog and a restart); Standard report sizes (the shared report bet menu).
+// outlives this dialog and a restart); Standard report sizes (the shared report bet menu). Tree: GTO Wizard's
+// library flop menu (sizes "gtow", the default), the standard sizes, or the Setup form's.
 //
 //   openReport({ spot, onPick(flop) })
 
@@ -22,11 +23,13 @@ import { REASONS, COSTS } from './exploit.js';
 const DONE = [];
 
 export function openReport({ spot, onPick }) {
-  const pref = store.get('report.settings', { flops: 'quick', standard: true, accuracy: 1.5 });
+  const pref = store.get('report.settings', { flops: 'quick', sizes: 'gtow', accuracy: 1.5 });
   // The iteration cap: 0 = auto (each flop solves until its first decisions settle; the server's safety cap). A new key, so
   // the old saved 300 does not carry over.
   if (pref.cap == null) pref.cap = 0;
-  if (pref.standard == null) pref.standard = pref.tree !== 'form';
+  // The tree's bet menu: 'gtow' (GTO Wizard's library flop menu, the default since 2026-12-19), 'standard' or 'spot'
+  // (the Setup form's sizes). A new key: the old Standard checkbox does not carry over.
+  if (!['gtow', 'standard', 'spot'].includes(pref.sizes)) pref.sizes = 'gtow';
   const d = h('dialog', { class: 'dlg', style: { width: 'min(1080px, calc(100vw - 32px))' } });
   const bodyEl = h('div', { class: 'dlg-body rp' });
   let job = null;
@@ -42,9 +45,8 @@ export function openReport({ spot, onPick }) {
   d.showModal();
 
   const flopsSel = select([['quick', 'Quick: 13 flops, one per texture'], ['flops44', '44 flops standing for all 22100'], ['subset47', '47 flops (a subset of the 1755)'], ['subset95', '95 flops'], ['subset184', '184 flops'], ['flops1755', 'All 1755 distinct flops (long)']], pref.flops, (v) => { pref.flops = v; saveP(); });
-  const stdBox = h('input', { type: 'checkbox', checked: !!pref.standard });
-  stdBox.addEventListener('change', () => { pref.standard = stdBox.checked; saveP(); });
-  const treeSel = h('label', { class: 'chk small', title: 'On: the shared report bet menu (flop b33 and b75, turn and river b75, no raises), the same for every report so they compare. Off: the bet sizes of the Setup form.' }, stdBox, ' Standard report sizes');
+  const treeSel = select([['gtow', 'GTO Wizard sizes'], ['standard', 'Standard report sizes'], ['spot', 'Setup form sizes']], pref.sizes, (v) => { pref.sizes = v; saveP(); });
+  treeSel.title = 'GTO Wizard sizes: OOP b33 / all-in; IP after a check b20 / b33 / b55 / b83 / b125 / all-in; raises 33 / 55 % / all-in; turn and river b75 / all-in. Standard: flop b33 / b75, turn and river b75, no raises. Setup form: the sizes of the Setup form.';
   const accIn = num(pref.accuracy, { min: 0.1, step: 0.5, onInput: (v) => { pref.accuracy = v; saveP(); } });
   const itIn = num(pref.cap, { min: 0, step: 100, onInput: (v) => { pref.cap = v; saveP(); } });
   const estEl = h('p', { class: 'small muted' });
@@ -72,7 +74,7 @@ export function openReport({ spot, onPick }) {
     delete s.time_limit;
     if (Math.round(pref.cap) > 0) s.max_iterations = Math.round(pref.cap);
     delete s.threads;
-    return { spot: s, flops: pref.flops, ...(pref.standard ? { standard_sizes: true } : {}), ...(pref.why ? { why: true } : {}) };
+    return { spot: s, flops: pref.flops, ...(pref.sizes !== 'spot' ? { sizes: pref.sizes } : {}), ...(pref.why ? { why: true } : {}) };
   }
 
   // "Takes about" (the pace of the newest report of this spot) or "Takes roughly" (any spot); nothing before the first report.
@@ -165,7 +167,7 @@ export function openReport({ spot, onPick }) {
     const a = args();
     runBtn.disabled = true; estBtn.disabled = true; sizeBtn.disabled = true; stopBtn.hidden = false; pb.el.hidden = false;
     pb.set(0, 'Best size: starting…');
-    job = runJob('postflop_best_size', { spot: a.spot, flops: a.flops }, (p) => pb.set(p.fraction ?? null, p.status || ''));
+    job = runJob('postflop_best_size', { spot: a.spot, flops: a.flops, ...(a.sizes ? { size_menu: a.sizes } : {}) }, (p) => pb.set(p.fraction ?? null, p.status || ''));
     try {
       const r = await job.promise;
       const sizes = r.sizes || [];
