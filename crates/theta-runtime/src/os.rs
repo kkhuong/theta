@@ -605,9 +605,10 @@ mod tests {
             assert!(process_cpu_seconds() > cpu);
         }
         assert_eq!(load_average().is_some(), cfg!(unix));
-        // (The value in the message: GitHub's macos-15-intel runner failed this on 2026-12-18, Rosetta 2 here passed.)
+        // A sanity floor, not a size: GitHub's macos-15-intel runner reports a test process peaking at 1,011,712 bytes
+        // (2026-12-18), under the 1 MiB this used to ask for; any real reading is well above 64 KiB.
         let rss = peak_rss_bytes();
-        assert_eq!(rss.is_some_and(|b| b > 1 << 20), cfg!(unix), "peak RSS {rss:?}");
+        assert_eq!(rss.is_some_and(|b| b > 1 << 16), cfg!(unix), "peak RSS {rss:?}");
         let block = vec![7u8; 1000];
         assert_eq!(malloc_size(block.as_ptr()).is_some(), cfg!(target_os = "macos"));
         #[cfg(target_os = "macos")]
