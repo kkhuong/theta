@@ -57,6 +57,11 @@ one: a big or platform-specific dependency only behind an optional feature, off 
   - **Bounds-checked shader**, no `unsafe` in the module: wgpu's default checked path clamps every buffer index. The
     unchecked one (`create_shader_module_trusted`, an `unsafe` call that would need its unsafe-gate entry) is an A/B
     for the real-GPU session.
+  - **One program per game shape, not per cut.** The tables' offsets are a header in the table buffer and the walk
+    has one function per level of the whole tree, so every cut of a game runs the same compiled program. That makes
+    bit identity across cuts hold on every compiler (DXC fuses multiply-adds where it likes, so different programs
+    for different cuts gave different bits on WARP at 48 units), and lets the process keep **one device and a cache
+    of compiled kernels** (16, by shader text): a second solve of the same shape compiles nothing.
   - Submissions of at most 64 iterations, fewer on big trees (`20000 / terminals`), so no submission runs into a
     driver's watchdog (Windows TDR, 2 s).
 - Adapter choice: `THETA_GPU_ADAPTER` (part of the name), `THETA_GPU_FALLBACK=1` (software), else a discrete GPU,
@@ -114,7 +119,12 @@ workgroup sizes counted in 16-byte steps by wgpu, and naga's MSL output for a `R
 `.github/workflows/gpu.yml` (job `gpu`, called from ci.yml, so every merge train's `ci/**` run and every push to main
 runs it; a push to `gpu/**` runs only it: `scripts/ci-branch.sh REF --prefix gpu`): build the feature and run the
 kernel's tests on `ubuntu-24.04` with Mesa lavapipe (`mesa-vulkan-drivers`, `WGPU_BACKEND=vulkan`) and on
-`windows-2025` with WARP (`WGPU_BACKEND=dx12`, DXC v1.8.2502 downloaded onto the PATH).
+`windows-2025` with WARP (`WGPU_BACKEND=dx12`, DXC v1.8.2502 downloaded onto the PATH). WARP compiles a deep tree's
+kernel for many minutes (the QhJd4c4s9h river with three sizes and cap 3 and the turn did not finish in 45 minutes),
+so the Windows job runs the smallest river's tests only (`THETA_GPU_TEST_SPOTS=small`: CPU agreement at 1 / 4 / 48
+units, bit identity, ICM, low_memory); Linux runs them all, plus an end-to-end `theta --json call postflop_solve`
+with `device: "gpu"` against `device: "cpu"` (run 50550582437: exploitability 0.08482 vs 0.08491 % pot, OOP game
+value 43.36433 vs 43.36435, `run.gpu_kernel` "wgpu" on llvmpipe).
 
 CI_MINUTES
 

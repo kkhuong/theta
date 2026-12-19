@@ -38,8 +38,11 @@ jobs:
           - name: windows-warp
             os: windows-2025
             backend: dx12
+            # WARP compiles a deep tree's kernel for many minutes: the smallest river's tests only.
+            spots: small
     env:
       WGPU_BACKEND: ${{ matrix.backend }}
+      THETA_GPU_TEST_SPOTS: ${{ matrix.spots }}
     steps:
       - name: Keep LF line endings (Windows)
         if: runner.os == 'Windows'

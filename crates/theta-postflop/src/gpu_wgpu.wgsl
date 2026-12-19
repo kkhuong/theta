@@ -2,7 +2,8 @@
 // unit (or the top tree) depth-first; every thread owns HPT hands of each player, whose numbers never leave it. The host
 // prepends the constants: TG (threads), HPT, MAXH, AMAX, DMAX (tree depth + 2), NB (sets of sweep rows), SWEEP (floats
 // per set), PARTS (threads per card segment), NCT (52 * PARTS), NG (TG / 32 rounded up), LI (1: DCFR+ last iterate,
-// no sums), the offsets of each table in `tab` (OFF_*) and the per-level `visit_D` functions (generated from VISIT).
+// no sums) and the per-level `visit_D` functions (generated from VISIT, one per level of the tree). Nothing depends on
+// the cut: the tables' offsets are the first words of `tab`, so every cut of a game runs the same compiled program.
 // No subgroup operations: the prefix sums are serial per thread over fixed chunks, so the arithmetic (and the bits)
 // depends only on TG and the layouts, the same on every adapter and every cut.
 
@@ -40,6 +41,17 @@ var<private> s0: u32;
 var<private> tbase: u32;
 var<private> tb: u32;
 var<private> fk: u32;
+// Where each table starts in `tab` (its header, words 0 to 9).
+var<private> OFF_NODES: u32;
+var<private> OFF_TOPT: u32;
+var<private> OFF_HANDS: u32;
+var<private> OFF_WEIGHTS: u32;
+var<private> OFF_OH: u32;
+var<private> OFF_TH: u32;
+var<private> OFF_LOFF: u32;
+var<private> OFF_SEG: u32;
+var<private> OFF_UNITS: u32;
+var<private> OFF_COEF: u32;
 
 alias Row = array<f32, HPT>;
 
@@ -352,6 +364,16 @@ fn visit_D(v: u32, ro: Row, rt: Row) -> Row {
 @compute @workgroup_size(TG)
 fn walk(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index) li: u32) {
     lid = li;
+    OFF_NODES = tab[0];
+    OFF_TOPT = tab[1];
+    OFF_HANDS = tab[2];
+    OFF_WEIGHTS = tab[3];
+    OFF_OH = tab[4];
+    OFF_TH = tab[5];
+    OFF_LOFF = tab[6];
+    OFF_SEG = tab[7];
+    OFF_UNITS = tab[8];
+    OFF_COEF = tab[9];
     ct = p.trav;
     co = 1u - ct;
     if (ct == 0u) { nt = p.n0; no = p.n1; toff = 0u; ooff = p.n0; } else { nt = p.n1; no = p.n0; toff = p.n0; ooff = 0u; }

@@ -101,8 +101,118 @@ pub fn adapter_info() -> Option<wgpu::AdapterInfo> {
     adapter().ok().map(|a| a.get_info())
 }
 
+/// The process's GPU device (one per process, made on first use and kept), its error slot, the kernel's binding
+/// layout and the compiled pipelines by shader source (every cut of a game, and every game of the same shape on the
+/// same adapter, reuses one; at most `PIPELINES` kept).
+struct Shared {
+    info: wgpu::AdapterInfo,
+    limits: wgpu::Limits,
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    /// The first device error wgpu reported outside an error scope (device lost, out of memory); the device is then
+    /// dropped from the cache and the next solve makes a new one.
+    errors: Arc<Mutex<Option<String>>>,
+    layout: wgpu::BindGroupLayout,
+    pipeline_layout: wgpu::PipelineLayout,
+    pipelines: Mutex<Vec<(u64, wgpu::ComputePipeline)>>,
+}
+
+const PIPELINES: usize = 16;
+static SHARED: Mutex<Option<Arc<Shared>>> = Mutex::new(None);
+
+/// The shared device, made with the adapter's own limits (workgroup memory, threads, buffer sizes).
+fn shared() -> Result<Arc<Shared>, String> {
+    let mut g = SHARED.lock().unwrap_or_else(|p| p.into_inner());
+    if let Some(s) = g.as_ref() {
+        if s.errors.lock().unwrap_or_else(|p| p.into_inner()).is_none() {
+            return Ok(s.clone());
+        }
+    }
+    *g = None;
+    let adapter = adapter()?;
+    let info = adapter.get_info();
+    let limits = adapter.limits();
+    let (device, queue) = block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+        label: Some("theta subtree"),
+        required_features: wgpu::Features::empty(),
+        required_limits: limits.clone(),
+        ..Default::default()
+    }))
+    .map_err(|e| format!("GPU {}: no device ({e})", info.name))?;
+    let errors: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
+    {
+        let errors = errors.clone();
+        device.on_uncaptured_error(Arc::new(move |e: wgpu::Error| {
+            let mut g = errors.lock().unwrap_or_else(|p| p.into_inner());
+            if g.is_none() {
+                *g = Some(e.to_string());
+            }
+        }));
+    }
+    let storage = |binding: u32, read_only: bool| wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::COMPUTE,
+        ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Storage { read_only }, has_dynamic_offset: false, min_binding_size: None },
+        count: None,
+    };
+    let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("theta subtree"),
+        entries: &[
+            wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::COMPUTE,
+                ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: true, min_binding_size: wgpu::BufferSize::new(32) },
+                count: None,
+            },
+            storage(1, true),
+            storage(2, false),
+            storage(3, false),
+            storage(4, false),
+        ],
+    });
+    let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("theta subtree"), bind_group_layouts: &[Some(&layout)], immediate_size: 0 });
+    let s = Arc::new(Shared { info, limits, device, queue, errors, layout, pipeline_layout, pipelines: Mutex::new(vec![]) });
+    *g = Some(s.clone());
+    Ok(s)
+}
+
+impl Shared {
+    /// The compiled kernel for `src` (from the cache, or compiled now).
+    fn pipeline(&self, src: String) -> Result<wgpu::ComputePipeline, String> {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        src.hash(&mut h);
+        let key = h.finish();
+        if let Some((_, p)) = self.pipelines.lock().unwrap_or_else(|p| p.into_inner()).iter().find(|(k, _)| *k == key) {
+            return Ok(p.clone());
+        }
+        let scope = self.device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let module = self.device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("theta subtree walk"), source: wgpu::ShaderSource::Wgsl(src.into()) });
+        let pipeline = self.device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: Some("theta subtree walk"),
+            layout: Some(&self.pipeline_layout),
+            module: &module,
+            entry_point: Some("walk"),
+            compilation_options: wgpu::PipelineCompilationOptions { constants: &[], zero_initialize_workgroup_memory: false },
+            cache: None,
+        });
+        if let Some(e) = block_on(scope.pop()) {
+            let e = e.to_string();
+            let hint = if e.contains("FXC") { " (DX12 with FXC: put DXC's dxcompiler.dll on the PATH, or use Vulkan: WGPU_BACKEND=vulkan)" } else { "" };
+            return Err(format!("GPU {}: the subtree kernel did not compile{hint}: {e}", self.info.name));
+        }
+        let mut c = self.pipelines.lock().unwrap_or_else(|p| p.into_inner());
+        if c.len() >= PIPELINES {
+            c.remove(0);
+        }
+        c.push((key, pipeline.clone()));
+        Ok(pipeline)
+    }
+}
+
 /// The subtree-major solver on wgpu (see the module comment). Same interface as the Metal `SubtreeSolver`.
 pub struct WgpuSolver {
+    gpu: Arc<Shared>,
     device: wgpu::Device,
     queue: wgpu::Queue,
     pipeline: wgpu::ComputePipeline,
@@ -115,13 +225,12 @@ pub struct WgpuSolver {
     nb: usize,
     iteration: u32,
     info: wgpu::AdapterInfo,
-    /// The first device error wgpu reported outside an error scope (device lost, out of memory).
-    errors: Arc<Mutex<Option<String>>>,
     bytes: usize,
 }
 
 /// The shader for `plan` with `tg` threads of `hpt` hands, `nb` sets of sweep rows.
-fn shader_source(plan: &Plan, offs: &[(&str, usize)], tg: usize, hpt: usize, nb: usize, parts: usize) -> String {
+/// Depends on the game's shape (depth, actions, hands) and the adapter's limits, never on the cut.
+fn shader_source(plan: &Plan, tg: usize, hpt: usize, nb: usize, parts: usize) -> String {
     let maxh = plan.maxh;
     let sweep = 4 * maxh + 53;
     let ng = tg.div_ceil(32);
@@ -139,19 +248,18 @@ fn shader_source(plan: &Plan, offs: &[(&str, usize)], tg: usize, hpt: usize, nb:
         ("NCT", 52 * parts),
         ("NG", ng),
         ("LI", plan.li as usize),
-    ]
-    .into_iter()
-    .chain(offs.iter().copied())
-    {
+    ] {
         head.push_str(&format!("const {k}: u32 = {v}u;\n"));
     }
     let (pre, rest) = SHADER.split_once("//VISIT_BEGIN").expect("shader: VISIT_BEGIN");
     let (visit, post) = rest.split_once("//VISIT_END").expect("shader: VISIT_END");
+    // One function per level of the whole tree (a unit's walk uses the first ones), so no cut changes the program.
+    let levels_n = plan.depth + 1;
     let mut levels = String::new();
-    for d in 0..plan.drel {
+    for d in 0..levels_n {
         levels.push_str(&visit.replace("visit_D1(", &format!("visit_{}(", d + 1)).replace("fn visit_D(", &format!("fn visit_{d}(")));
     }
-    levels.push_str(&format!("fn visit_{}(v: u32, ro: Row, rt: Row) -> Row {{ return zero_row(); }}\n", plan.drel));
+    levels.push_str(&format!("fn visit_{levels_n}(v: u32, ro: Row, rt: Row) -> Row {{ return zero_row(); }}\n"));
     format!("{head}{pre}{levels}{post}")
 }
 
@@ -188,9 +296,9 @@ impl WgpuSolver {
     /// `new` with an explicit unit target (tests; default: the best cut, or `THETA_GPU_SUBTREE_UNITS`).
     pub fn with_options(game: &mut Game, units: Option<usize>) -> Result<WgpuSolver, String> {
         let li = subtree_plan::prepare(game)?;
-        let adapter = adapter()?;
-        let info = adapter.get_info();
-        let limits = adapter.limits();
+        let gpu = shared()?;
+        let info = gpu.info.clone();
+        let limits = gpu.limits.clone();
         let order = subtree_plan::preorder(game);
         let plan = Plan::build(game, &order, PlanOptions { units, cap: usize::MAX, arena_offsets: false, li })?;
         let maxh = plan.maxh;
@@ -211,12 +319,13 @@ impl WgpuSolver {
         if need > wg_limit {
             return Err(format!("GPU {}: the kernel needs {need} bytes of workgroup memory for {maxh} hands, the adapter has {wg_limit}", info.name));
         }
-        // One read-only table of u32 words: the node tables, the hands, the weights, the sweep layouts, the units, the
-        // coefficients (offsets compiled into the shader).
-        let mut tab: Vec<u32> = vec![];
-        let mut offs: Vec<(&str, usize)> = vec![];
-        let mut put = |name: &'static str, words: Vec<u32>, tab: &mut Vec<u32>| {
-            offs.push((name, tab.len()));
+        // One read-only table of u32 words: a header with each table's offset (words 0 to 9, in the shader's order),
+        // the node tables, the hands, the weights, the sweep layouts, the units, the coefficients.
+        let mut tab: Vec<u32> = vec![0; 10];
+        let mut slot = 0usize;
+        let mut put = |_name: &'static str, words: Vec<u32>, tab: &mut Vec<u32>| {
+            tab[slot] = tab.len() as u32;
+            slot += 1;
             tab.extend(words);
         };
         put("OFF_NODES", plan.nodes.iter().flat_map(|g| g.words()).collect(), &mut tab);
@@ -257,70 +366,11 @@ impl WgpuSolver {
         if limits.max_storage_buffers_per_shader_stage < 4 {
             return Err(format!("GPU {}: 4 storage buffers per shader needed", info.name));
         }
-        let mut need_limits = wgpu::Limits::downlevel_defaults();
-        need_limits.max_compute_workgroup_storage_size = need as u32;
-        need_limits.max_compute_invocations_per_workgroup = tg as u32;
-        need_limits.max_compute_workgroup_size_x = tg as u32;
-        need_limits.max_storage_buffer_binding_size = need_limits.max_storage_buffer_binding_size.max(row_bytes.max(tab.len() as u64 * 4).max(vrow_bytes));
-        need_limits.max_buffer_size = need_limits.max_buffer_size.max(need_limits.max_storage_buffer_binding_size);
-        need_limits.max_storage_buffers_per_shader_stage = need_limits.max_storage_buffers_per_shader_stage.max(4);
-        need_limits.max_compute_workgroups_per_dimension = need_limits.max_compute_workgroups_per_dimension.max(plan.units.len() as u32);
-        let need_limits = need_limits.using_resolution(limits.clone()).using_alignment(limits.clone());
-        let (device, queue) = block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-            label: Some("theta subtree"),
-            required_features: wgpu::Features::empty(),
-            required_limits: need_limits,
-            ..Default::default()
-        }))
-        .map_err(|e| format!("GPU {}: no device ({e})", info.name))?;
-        let errors: Arc<Mutex<Option<String>>> = Arc::new(Mutex::new(None));
-        {
-            let errors = errors.clone();
-            device.on_uncaptured_error(Arc::new(move |e: wgpu::Error| {
-                let mut g = errors.lock().unwrap_or_else(|p| p.into_inner());
-                if g.is_none() {
-                    *g = Some(e.to_string());
-                }
-            }));
+        if (plan.units.len() as u32) > limits.max_compute_workgroups_per_dimension {
+            return Err(format!("GPU {}: {} units, the adapter dispatches {} workgroups at most", info.name, plan.units.len(), limits.max_compute_workgroups_per_dimension));
         }
-        let src = shader_source(&plan, &offs, tg, hpt, nb, parts);
-        let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("theta subtree walk"), source: wgpu::ShaderSource::Wgsl(src.into()) });
-        let storage = |binding: u32, read_only: bool| wgpu::BindGroupLayoutEntry {
-            binding,
-            visibility: wgpu::ShaderStages::COMPUTE,
-            ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Storage { read_only }, has_dynamic_offset: false, min_binding_size: None },
-            count: None,
-        };
-        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("theta subtree"),
-            entries: &[
-                wgpu::BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: wgpu::ShaderStages::COMPUTE,
-                    ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: true, min_binding_size: wgpu::BufferSize::new(32) },
-                    count: None,
-                },
-                storage(1, true),
-                storage(2, false),
-                storage(3, false),
-                storage(4, false),
-            ],
-        });
-        let pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("theta subtree"), bind_group_layouts: &[Some(&layout)], immediate_size: 0 });
-        let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-            label: Some("theta subtree walk"),
-            layout: Some(&pl),
-            module: &module,
-            entry_point: Some("walk"),
-            compilation_options: wgpu::PipelineCompilationOptions { constants: &[], zero_initialize_workgroup_memory: false },
-            cache: None,
-        });
-        if let Some(e) = block_on(scope.pop()) {
-            let e = e.to_string();
-            let hint = if e.contains("FXC") { " (DX12 with FXC: put DXC's dxcompiler.dll on the PATH, or use Vulkan: WGPU_BACKEND=vulkan)" } else { "" };
-            return Err(format!("GPU {}: the subtree kernel did not compile{hint}: {e}", info.name));
-        }
+        let pipeline = gpu.pipeline(shader_source(&plan, tg, hpt, nb, parts))?;
+        let (device, queue) = (gpu.device.clone(), gpu.queue.clone());
         let buffer = |label: &str, size: u64, usage: wgpu::BufferUsages| device.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size, usage, mapped_at_creation: false });
         let rw = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST;
         let tab_buf = buffer("theta tables", tab.len() as u64 * 4, wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST);
@@ -339,7 +389,7 @@ impl WgpuSolver {
         }
         let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("theta subtree"),
-            layout: &layout,
+            layout: &gpu.layout,
             entries: &[
                 wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding { buffer: &params, offset: 0, size: wgpu::BufferSize::new(32) }) },
                 wgpu::BindGroupEntry { binding: 1, resource: tab_buf.as_entire_binding() },
@@ -349,13 +399,13 @@ impl WgpuSolver {
             ],
         });
         let bytes = (tab.len() * 4) as usize + row_bytes as usize * if li { 1 } else { 2 } + vrow_bytes as usize + params.size() as usize;
-        let s = WgpuSolver { device, queue, pipeline, bind, params, regrets, ssum, plan, tg, nb, iteration: game.iteration, info, errors, bytes };
+        let s = WgpuSolver { gpu, device, queue, pipeline, bind, params, regrets, ssum, plan, tg, nb, iteration: game.iteration, info, bytes };
         s.check()?;
         Ok(s)
     }
 
     fn check(&self) -> Result<(), String> {
-        match self.errors.lock().unwrap_or_else(|p| p.into_inner()).clone() {
+        match self.gpu.errors.lock().unwrap_or_else(|p| p.into_inner()).clone() {
             Some(e) => Err(format!("GPU {}: {e}", self.info.name)),
             None => Ok(()),
         }
@@ -533,6 +583,12 @@ mod tests {
         }
     }
 
+    /// `THETA_GPU_TEST_SPOTS=small`: only the smallest river (Ks7d2c5h9s, one bet size), for a slow adapter (CI's
+    /// WARP compiles a deep tree's kernel for many minutes); everything else runs every spot.
+    fn small_only() -> bool {
+        std::env::var("THETA_GPU_TEST_SPOTS").is_ok_and(|v| v == "small")
+    }
+
     /// Whether this test runs on wgpu's Metal backend, which compiles with fast math on.
     fn metal_fast_math() -> bool {
         adapter().is_ok_and(|a| a.get_info().backend == wgpu::Backend::Metal)
@@ -630,6 +686,9 @@ mod tests {
             for units in [1, 4, 48] {
                 compare(&make, Some(units), true, &format!("{board} units {units}"));
             }
+            if small_only() {
+                return;
+            }
         }
         compare(&|| game("Ks 7d 2c 5h 9s", &[50.0], 2, true), None, true, "wide river");
         for units in [1, 6, 48] {
@@ -657,8 +716,11 @@ mod tests {
             }
         }
         let spots: [(&str, Vec<f64>, u32, bool, u32); 3] =
-            [("Qh Jd 4c 4s 9h", vec![33.0, 75.0, 150.0], 3, false, 40), ("Ks 7d 2c 5h 9s", vec![50.0], 2, true, 20), ("Ks 7d 2c 5h", vec![50.0], 2, false, 6)];
+            [("Qh Jd 4c 4s 9h", vec![33.0, 75.0, 150.0], 3, false, 40), ("Ks 7d 2c 5h 9s", vec![50.0], 2, !small_only(), 20), ("Ks 7d 2c 5h", vec![50.0], 2, false, 6)];
         for (board, bets, cap, wide, iters) in spots {
+            if small_only() && board != "Ks 7d 2c 5h 9s" {
+                continue;
+            }
             let mut first: Option<Vec<u32>> = None;
             for units in [1, 4, 48] {
                 for _ in 0..2 {
@@ -687,7 +749,7 @@ mod tests {
             return;
         }
         const ITERS: u32 = 300;
-        for board in ["Ks 7d 2c 5h 9s", "Ks 7d 2c 5h"] {
+        for board in ["Ks 7d 2c 5h 9s", "Ks 7d 2c 5h"].into_iter().take(if small_only() { 1 } else { 2 }) {
             let make = || {
                 let mut g = game(board, &[50.0], 2, false);
                 g.rake_fraction = 0.0;
@@ -733,7 +795,7 @@ mod tests {
         }
         use crate::kernel::{CfrVariant, KernelOptions};
         const ITERS: u32 = 200;
-        for board in ["Ks 7d 2c 5h 9s", "Ks 7d 2c 5h"] {
+        for board in ["Ks 7d 2c 5h 9s", "Ks 7d 2c 5h"].into_iter().take(if small_only() { 1 } else { 2 }) {
             let make = || {
                 let mut g = crate::tree::build_without_sums(|| game(board, &[50.0], 2, false));
                 g.set_kernel_options(KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: true });
@@ -871,11 +933,9 @@ mod tests {
             let li = subtree_plan::prepare(&mut g).unwrap();
             let order = subtree_plan::preorder(&g);
             let plan = Plan::build(&g, &order, PlanOptions { units: None, cap: usize::MAX, arena_offsets: false, li }).unwrap();
-            let offs: Vec<(&str, usize)> =
-                ["OFF_NODES", "OFF_TOPT", "OFF_HANDS", "OFF_WEIGHTS", "OFF_OH", "OFF_TH", "OFF_LOFF", "OFF_SEG", "OFF_UNITS", "OFF_COEF"].iter().map(|&k| (k, 0)).collect();
             for (tg, hpt) in [(544, 2), (1088 / 2, 2), (64, 17)] {
                 let parts = (tg / 52).max(1);
-                let src = shader_source(&plan, &offs, tg, hpt, 1, parts);
+                let src = shader_source(&plan, tg, hpt, 1, parts);
                 let module = naga::front::wgsl::parse_str(&src).unwrap_or_else(|e| panic!("{board}: {}", e.emit_to_string(&src)));
                 naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::empty())
                     .validate(&module)
