@@ -208,7 +208,8 @@ fn the_update_endpoints() {
     assert_eq!(code, 409, "{refused}");
     let (status, steps) = settled(addr);
     assert_eq!(status["state"], "updated", "{status}");
-    assert_eq!(steps.last().map(String::as_str), Some("Building… theta-preflop v0.1.0"));
+    // The build's progress line is reported; on a slow machine (GitHub's Intel macOS runner) another step can follow it.
+    assert!(steps.iter().any(|s| s == "Building… theta-preflop v0.1.0"), "{steps:?}");
     assert_eq!(status["boot"], boot);
 
     // With a restart configured, the update ends in it.

@@ -833,6 +833,10 @@ struct ReportArgs {
     /// Use the shared report bet menu ([`STANDARD_SIZES`]) instead of the spot's bets.
     #[serde(default)]
     standard_sizes: bool,
+    /// The tree's bet menu: "spot" (the spot's bets, the default), "standard" (= `standard_sizes`) or "gtow"
+    /// ([`gtow_sizes`]).
+    #[serde(default)]
+    sizes: Option<String>,
     /// Against a player model (`crate::postflop::model::for_report`): {model, player, aggressor, trust, dir}.
     #[serde(default)]
     villain_model: Option<Value>,
@@ -845,6 +849,20 @@ struct ReportArgs {
 /// raises. Every report run with `standard_sizes` uses it, so reports of different spots compare.
 pub fn standard_sizes() -> Value {
     json!({"flop": {"bet": "33,75", "raise": ""}, "turn": {"bet": "75", "raise": ""}, "river": {"bet": "75", "raise": ""}})
+}
+
+/// GTO Wizard's library flop menu for a single-raised pot (`sizes: "gtow"`), read from the MTTGeneral 40.125bb BTN
+/// vs BB library trees (fixtures/gtow/postflop_lib_8max_40bb_btn_bb_*.json; results/report_sizes_2026-12-19): OOP
+/// bets 33 % or all-in; IP after a check bets 20 / 33 / 55 / 83 / 125 % or all-in; a raise (either player, either way)
+/// is 33 % or 55 % of the pot after calling or all-in, a re-raise all-in. GTO Wizard's turn and river menus (IP 7 turn
+/// sizes, river sizes chosen per runout) would need about 14 GB even in compact storage, so below the flop the report
+/// tree keeps one size: bet 75 % or all-in, raises all-in, no leads into the flop's aggressor. Cap 3, GTO Wizard's
+/// all-in threshold (0.65 of the stack on the flop and turn).
+pub fn gtow_sizes() -> Value {
+    let later = json!({"bet": "75,a", "donk": "", "raise": "a"});
+    let raise = "33,55,a | a";
+    json!({"oop": {"flop": {"bet": "33,a", "raise": raise}, "turn": later, "river": later},
+           "ip": {"flop": {"bet": "20,33,55,83,125,a", "raise": raise}, "turn": later, "river": later}})
 }
 
 pub fn report_schema() -> Value {
@@ -866,7 +884,8 @@ pub fn report_schema() -> Value {
                                              "trust": {"type": "number", "minimum": 0, "maximum": 1},
                                              "dir": {"type": "string"}}},
             "lead_raise": {"type": "string", "default": REPORT_LEAD_RAISE, "description": "IP's raise against OOP's flop lead, % of the pot after calling, added where the spot's IP flop raises have no sized raise (only all-in, or none; later raises all-in): a lead IP can answer only all-in is a block bet the tree cannot punish. GTO Wizard's library trees raise 33 % or 55 %. \"\": the spot's tree as given."},
-            "standard_sizes": {"type": "boolean", "default": false, "description": "Standard report sizes: replace the spot's bets (and cap) with the shared report bet menu (flop b33 and b75, turn and river b75, no raises; returned as standard_sizes), so reports of different spots use one menu. false: the spot's own sizes (the same menu when the spot gives none)."},
+            "standard_sizes": {"type": "boolean", "default": false, "description": "Standard report sizes: replace the spot's bets (and cap) with the shared report bet menu (flop b33 and b75, turn and river b75, no raises; returned as standard_sizes), so reports of different spots use one menu. false: the spot's own sizes (the same menu when the spot gives none). The same as sizes \"standard\"."},
+            "sizes": {"type": "string", "enum": ["spot", "standard", "gtow"], "default": "spot", "description": "The tree's bet menu. spot: the spot's bets (standard sizes when it gives none). standard: as standard_sizes. gtow: GTO Wizard's library flop menu for a single-raised pot (OOP bets 33 % or all-in; IP after a check 20 / 33 / 55 / 83 / 125 % or all-in; raises 33 / 55 % of the pot after calling or all-in, re-raises all-in), below the flop one size (bet 75 % or all-in, raises all-in, no leads), cap 3, all-in at 65 % of the stack on the flop and turn; returned as size_menu."},
         }
     })
 }
@@ -978,12 +997,45 @@ pub fn report_plan(args: &Value) -> Result<(Value, usize), String> {
     Ok((json!({"spot": spot, "why": a.why}), flop_list(&a)?.len()))
 }
 
+/// Puts a named bet menu ("standard", "gtow"; "spot" leaves the spot as it is) into a report's spot: its bets, cap and
+/// (gtow) all-in threshold.
+pub fn apply_size_menu(spot: &mut Value, menu: &str) -> Result<(), String> {
+    match menu {
+        "spot" => {}
+        "standard" => {
+            spot["bets"] = standard_sizes();
+            spot["cap"] = json!(2);
+        }
+        "gtow" => {
+            spot["bets"] = gtow_sizes();
+            spot["cap"] = json!(3);
+            spot["allin_commit"] = json!({"flop": 0.65, "turn": 0.65});
+        }
+        other => return Err(format!("sizes: \"spot\", \"standard\" or \"gtow\", not \"{other}\"")),
+    }
+    Ok(())
+}
+
+/// The report's bet menu: "spot", "standard" or "gtow" (`sizes`, or `standard_sizes`).
+fn size_menu(a: &ReportArgs) -> Result<&'static str, String> {
+    let named = match a.sizes.as_deref() {
+        None => None,
+        Some("spot") => Some("spot"),
+        Some("standard") => Some("standard"),
+        Some("gtow") => Some("gtow"),
+        Some(other) => return Err(format!("sizes: \"spot\", \"standard\" or \"gtow\", not \"{other}\"")),
+    };
+    match (named, a.standard_sizes) {
+        (Some(n), true) if n != "standard" => Err(format!("standard_sizes with sizes \"{n}\": give one of them")),
+        (Some(n), _) => Ok(n),
+        (None, true) => Ok("standard"),
+        (None, false) => Ok("spot"),
+    }
+}
+
 fn report_spot(a: &ReportArgs) -> Result<Value, String> {
     let mut spot = report_defaults(&a.spot)?;
-    if a.standard_sizes {
-        spot["bets"] = standard_sizes();
-        spot["cap"] = json!(2);
-    }
+    apply_size_menu(&mut spot, size_menu(a)?)?;
     let lead = a.lead_raise.clone().unwrap_or_else(|| REPORT_LEAD_RAISE.to_string());
     if !lead.trim().is_empty() {
         with_lead_raise(&mut spot["bets"], lead.trim());
@@ -1247,8 +1299,10 @@ pub fn report(args: &Value) -> Result<Output, String> {
     let mut out = aggregate(&rows);
     out["spot"] = spot.clone();
     out["in_short"] = crate::report_summary::in_short(&out);
-    if a.standard_sizes {
-        out["standard_sizes"] = standard_sizes();
+    match size_menu(&a)? {
+        "standard" => out["standard_sizes"] = standard_sizes(),
+        "gtow" => out["size_menu"] = json!({"sizes": "gtow", "bets": gtow_sizes()}),
+        _ => {}
     }
     if let Some(vm) = a.villain_model.as_ref().filter(|v| !v.is_null()) {
         out["villain_model"] = json!({"model": vm["model"]["name"].clone(), "player": vm.get("player").cloned().unwrap_or(json!("ip")), "trust": vm.get("trust").cloned()});
@@ -1472,6 +1526,29 @@ mod tests {
         assert_eq!((d["max_iterations"].as_u64(), d["time_limit"].as_f64()), (Some(REPORT_SETTLE_MAX_ITERATIONS), Some(REPORT_FLOP_SECONDS)));
         let d = report_defaults(&json!({"pot": 10, "stack": 10, "settle": false})).unwrap();
         assert_eq!((d["max_iterations"].as_u64(), d.get("time_limit")), (Some(300), None));
+    }
+
+    /// `sizes`: the named menus, GTO Wizard's library flop menu, and refusals.
+    #[test]
+    fn size_menus() {
+        let args = |v: Value| -> ReportArgs { crate::parse(&v).unwrap() };
+        let spot = json!({"pot": 610, "stack": 3770, "bets": {"flop": {"bet": "50"}}});
+        let menu = |v: Value| report_spot(&args(v)).map(|s| (s["bets"].clone(), s["cap"].clone(), s["allin_commit"].clone()));
+        // spot: as given (with the lead raise); standard: as standard_sizes.
+        assert_eq!(menu(json!({"spot": spot, "lead_raise": ""})).unwrap().0, spot["bets"]);
+        assert_eq!(menu(json!({"spot": spot, "sizes": "standard", "lead_raise": ""})).unwrap(), menu(json!({"spot": spot, "standard_sizes": true, "lead_raise": ""})).unwrap());
+        // gtow: GTO Wizard's flop menu (the fixtures' sizes), one size below, cap 3, all-in at 65 % of the stack; the
+        // lead raise leaves its sized raises alone.
+        let (bets, cap, commit) = menu(json!({"spot": spot, "sizes": "gtow"})).unwrap();
+        assert_eq!(bets, gtow_sizes());
+        assert_eq!(bets["ip"]["flop"]["bet"], "20,33,55,83,125,a");
+        assert_eq!(bets["oop"]["flop"]["bet"], "33,a");
+        assert_eq!(bets["ip"]["flop"]["raise"], "33,55,a | a");
+        assert_eq!(bets["oop"]["turn"], json!({"bet": "75,a", "donk": "", "raise": "a"}));
+        assert_eq!((cap, commit), (json!(3), json!({"flop": 0.65, "turn": 0.65})));
+        assert!(menu(json!({"spot": spot, "sizes": "gtow", "standard_sizes": true})).is_err());
+        assert!(menu(json!({"spot": spot, "sizes": "pio"})).is_err());
+        assert!(menu(json!({"spot": spot, "sizes": "standard", "standard_sizes": true})).is_ok());
     }
 
     #[test]

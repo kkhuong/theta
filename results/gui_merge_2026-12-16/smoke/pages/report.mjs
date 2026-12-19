@@ -2,7 +2,7 @@
 // page shows it when it finishes; Turn cards on a turn spot.
 export function before() {
   localStorage.setItem('theta.postflop.form', JSON.stringify({ board: 'Kh7d2c', pot: 10, stack: 12, preset: 'simple', bets: { flop: ['50', ''], turn: ['', ''], river: ['', ''] }, cap: 1, oop: 'AA-TT,AK,AQ,KQs', ip: 'AA-99,AK,AQs,KQs,QJs', maxIterations: 60, threads: 2, accuracy: 3 }));
-  localStorage.setItem('theta.report.settings', JSON.stringify({ flops: 'quick', standard: false, accuracy: 3, iterations: 40 }));
+  localStorage.setItem('theta.report.settings', JSON.stringify({ flops: 'quick', sizes: 'spot', accuracy: 3, iterations: 40 }));
   localStorage.setItem('theta.postflop.handle', 'null');
 }
 export default async function (t) {

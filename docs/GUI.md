@@ -504,7 +504,8 @@ combo columns, the breadcrumb ▾ branch menus, the report's Group by / Compare 
 Reports and preflop pass (2026-12-15, stream W28 "reports", after GTOpen): the flop report dialog runs reports through
 the server's queue (`report_queue`): Run reads "Add to queue" while a report runs, waiting reports are listed with ×,
 STOP stops the running one only; "Takes about / roughly" under the form; Standard report sizes (a tick box, on by
-default) replaces the Tree select; "In short" (a folding block on top of an open report; flops in it are links). The
+default) replaced the Tree select (since 2026-12-19 a Tree select again: GTO Wizard sizes, the default, Standard
+report sizes, Setup form sizes; results/report_sizes_2026-12-19); "In short" (a folding block on top of an open report; flops in it are links). The
 Postflop page has **Turn cards…** at the turn card after the flop and at a turn decision (dialog: kinds of turn card,
 click a kind for its cards, a card to go there; `turncards.js`). The Preflop page shows the memory check under the
 form (RAM needed of total and free, GPU memory: none, solves on the CPU; red when it does not fit), "Reached" beside
