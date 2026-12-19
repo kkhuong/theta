@@ -1,7 +1,7 @@
 # Play vs theta
 
 A human plays heads-up no-limit hold'em against theta: in the terminal (`theta play`), in the GUI (the **Play**
-tab), or through the operations `play_new`, `play_act`, `play_state`, `play_review`, `play_end` (CLI `theta call`,
+tab), or through the operations `play_new`, `play_act`, `play_state`, `play_review`, `play_end`, `play_structures` (CLI `theta call`,
 HTTP `POST /api/<operation>`, MCP). Code: `crates/theta-play/` (a service crate without theta-api; the operations' schemas are theta-api's `play.rs`). Task guide: [USAGE.md §18](../USAGE.md#18-play-vs-theta).
 
 **Use.** Study and sparring. theta plays only inside theta: there are no site connectors, no screen reading and no
@@ -180,6 +180,12 @@ freezeout (`tournament.rs`). Still chip EV: with two players ICM is linear in ch
   own chips (a 200-chip big blind): one solve of about a second per (depth, ante) the first time, then cached on disk
   under a key that covers both (tested). Raise sizes are mapped between the table's chips and the blueprint's. After
   the flop nothing changes: the solves use the actual (unequal) stacks.
+- **The table's view** (2026-12-18, for the redesigned Play screen): `tournament.blinds` and `next_blinds` (null at
+  the last level) in the compact form, `level_length_ms` (minutes-based levels; null by hands) beside
+  `ms_to_next_level`; every hand's `blinds` and `big_blind` (chips); `stats.tournament.by_level[].level_blinds`.
+  Blinds are written `100/200(200)` with a BB ante (either order), `100(25)/200(25)` with an ante from every player,
+  `100/200` with none (`session::blinds_text`). `play_structures` lists the presets (turbo, hyper, live) with their
+  levels, each with `blinds` and `stack_bb`, so a setup form shows a structure before `play_new`.
 - **Hand histories** carry the level ("Level III (20/40)") and its blinds and ante. **Review**: the session's stats
   have `tournament.by_level` and `tournament.by_depth` (under 10bb, 10-20, 20-40, 40+ at the hand's start): hands,
   chips, bb, all-in-adjusted bb and EV loss.

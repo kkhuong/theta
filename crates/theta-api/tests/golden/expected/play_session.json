@@ -118,7 +118,9 @@
             "big_blind": 200,
             "ante": 200,
             "ante_type": "bb"
-          }
+          },
+          "big_blind": 200,
+          "blinds": "100/200(200)"
         },
         "stats": {
           "hands": 0,
@@ -339,7 +341,9 @@
             "big_blind": 200,
             "ante": 200,
             "ante_type": "bb"
-          }
+          },
+          "big_blind": 200,
+          "blinds": "100/200(200)"
         },
         "stats": {
           "hands": 0,
@@ -591,7 +595,9 @@
             "big_blind": 200,
             "ante": 200,
             "ante_type": "bb"
-          }
+          },
+          "big_blind": 200,
+          "blinds": "100/200(200)"
         },
         "stats": {
           "hands": 1,
@@ -784,7 +790,9 @@
             "big_blind": 200,
             "ante": 200,
             "ante_type": "bb"
-          }
+          },
+          "big_blind": 200,
+          "blinds": "100/200(200)"
         },
         "stats": {
           "hands": 1,
@@ -992,7 +1000,9 @@
             "big_blind": 200,
             "ante": 200,
             "ante_type": "bb"
-          }
+          },
+          "big_blind": 200,
+          "blinds": "100/200(200)"
         },
         "stats": {
           "hands": 2,
@@ -1207,7 +1217,9 @@
             "big_blind": 200,
             "ante": 200,
             "ante_type": "bb"
-          }
+          },
+          "big_blind": 200,
+          "blinds": "100/200(200)"
         },
         "stats": {
           "hands": 2,
@@ -1453,7 +1465,9 @@
             "big_blind": 200,
             "ante": 200,
             "ante_type": "bb"
-          }
+          },
+          "big_blind": 200,
+          "blinds": "100/200(200)"
         },
         "stats": {
           "hands": 3,
@@ -1717,7 +1731,9 @@
             "big_blind": 200,
             "ante": 200,
             "ante_type": "bb"
-          }
+          },
+          "big_blind": 200,
+          "blinds": "100/200(200)"
         },
         "stats": {
           "hands": 3,

@@ -409,6 +409,13 @@ fn play_operations() -> Vec<Operation> {
             description: "Play vs theta: end a session (final stats); delete removes its file.",
             input_schema: play::end_schema(),
         },
+        Operation {
+            name: "play_structures",
+            description: "Play vs theta: the tournament presets (turbo, hyper, live) for a setup form: name, starting \
+                          stack, level length and every level's blinds (sb, bb, ante, ante_type, the compact text \
+                          100/200(200) and the stack in big blinds).",
+            input_schema: play::structures_schema(),
+        },
     ]
 }
 
@@ -637,6 +644,7 @@ fn call_op(name: &str, args: &Value) -> Result<Output, String> {
         "play_state" => play::play_state(args),
         "play_review" => play::play_review(args),
         "play_end" => play::play_end(args),
+        "play_structures" => play::play_structures(args),
         _ => postflop::exploit_call(name, args).or_else(|| models::call(name, args)).or_else(|| gui::call(name, args)).unwrap_or_else(|| Err(format!(
             "unknown operation \"{name}\"; available: {}",
             operations().iter().map(|o| o.name).collect::<Vec<_>>().join(", ")
