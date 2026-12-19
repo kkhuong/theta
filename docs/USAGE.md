@@ -589,7 +589,7 @@ at the node, before and after):
 - `postflop_report`: an aggregate flop report. `spot` is `postflop_solve`'s arguments without `board` (defaults here:
   `accuracy` 1.5, `settle` true, bets flop 33/75 %, turn and river 75 %, no raises). Every flop stops at the accuracy
   only once its first decisions (OOP's first action and IP's after a check) have settled (the settled-root check, §9):
-  it keeps solving while they still move, so `max_iterations` (default 3000) and `time_limit` (default 1800 s a flop)
+  it keeps solving while they still move, so `max_iterations` (default 6000) and `time_limit` (default 3600 s a flop)
   are only a safety cap; a flop stopped there has `settled: false` and `settle_warning`, and `unsettled_flops` lists
   them (the text answer names them). Every row has `settled`, `root_movement_pp`, `iterations` and `seconds`.
   `lead_raise` (default "55"): where the spot's IP flop raises have no sized raise (only all-in, or none, as in the

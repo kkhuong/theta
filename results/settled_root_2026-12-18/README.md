@@ -6,11 +6,91 @@ Evidence: `results/report_flops44_btn_bb_40bb_2026-12-18` (every flop stopped at
 where GTO Wizard leads 0 %) and Play reviews graded against a one-iteration solve.
 
 **Ante structure.** Reports: GTO Wizard library spot MTTGeneral, 8-max, 40.125bb, **ante 0.125bb from every player,
-from the stack** (1bb dead), BTN opens 2bb, BB calls; flop pot 6.1bb (610 chips, 1bb = 100), 37.7bb behind. Play
+from the stack** (1bb dead), BTN opens 2.3bb (the fixture's preflop line F-F-F-F-F-R2.3-F-C; the 44-flop README said 2bb), BB calls; flop pot 6.1bb (610 chips, 1bb = 100), 37.7bb behind. Play
 replay: 40bb, **live ante: a 1bb big-blind ante posted after the blind, from the stack** (pot 2.5bb preflop).
 
 Machine: M3 Pro, shared all afternoon with two or three other agents' test suites (load average 50-120); every wall
 time here is under that load, so the cost is given in iterations too (those do not depend on the load).
+
+## Update, evening: reports that converge (Kevin's decision 2026-12-18)
+
+Kevin: "make sure things converge well in flop reports since people use it to study". Two changes to
+`postflop_report`, and the six-flop comparison run again on a quiet machine (load 1-13, 11 threads, fast-test build):
+
+1. **Adaptive cap.** With the check on (the report default) a flop now solves until its first decisions settle:
+   `max_iterations` (default 6000; 3000 in the run below) and `time_limit` (default 3600 s a flop; 1800 below) are
+   only a safety net, and every row has
+   `iterations` and `seconds`. With `settle: false` the old 300 stays. The app's report form: Max iterations 0 = auto
+   (the default; a new saved key, so the old saved 300 does not carry over).
+2. **IP can raise a lead.** New report argument `lead_raise` (default "55"): where the spot's IP flop raises have no
+   sized raise (only all-in, as in the 44-flop `req.js`, or none, as in the standard sizes), IP gets a raise of 55 %
+   of the pot after calling against OOP's lead, later raises all-in (`"55,a | a"`). GTO Wizard's library tree for
+   this spot raises 33 % or 55 % of the pot after calling plus all-in (the fixtures show it for BB's raise against a
+   c-bet: `X-R1.2` -> R4 = 33 %, R5.9 = 55 %, all-in; the BTN-against-a-lead node is not in the fixtures). A spot
+   whose IP raises have a size is left as it is; `lead_raise: ""` keeps the tree as given.
+
+Run: `report.sh THETA auto 11` -> `six/report_auto.json` (`six/req_auto.json`; accuracy 1.5 %, the report's own
+cap, the lead raise). Ante 0.125bb from every player, from the stack; BTN opens 2.3bb (the fixture's preflop line;
+the 44-flop README said 2bb), pot 6.1bb, 37.7bb behind.
+
+**BB's first action, check %:**
+
+| Flop | old (jam-only tree, 1.5 %) | new rule, jam-only tree, cap 300 | **now: adaptive cap + lead raise** | GTO Wizard |
+|---|---|---|---|---|
+| Ks7d2c | 38.8 (120 it) | 37.4 (283, settled) | **86.7** (2483 it, settled) | 100 |
+| Ah9d4c | 59.1 (62) | 71.4 (300, unsettled) | **99.8** (383, settled) | 100 |
+| Qs8s3s | 46.9 (96) | 74.9 (300, unsettled) | **89.9** (683, settled) | 100 |
+| QsQd5c | 45.2 (120) | 45.2 (300, unsettled) | **64.3** (1283, settled) | 100 |
+| Th9h6c | 56.6 (62) | 82.2 (300, unsettled) | **95.9** (3000, cap: unsettled, BTN's split still moving 16.8 pts) | 99.6 |
+| 6d5c4h | 36.9 (77) | 38.1 (300, unsettled) | **46.7** (1483, settled) | 53.3 |
+
+**BTN after BB checks** (check / b20 / b33 / b75 %; GTO Wizard: check / b20 / b33 / b55 + b83 + b125):
+
+| Flop | now | GTO Wizard |
+|---|---|---|
+| Ks7d2c | 0.0 / 3.6 / 81.2 / 15.2 | 9.0 / 57.6 / 32.3 / 1.2 |
+| Ah9d4c | 0.0 / 36.0 / 38.9 / 25.1 | 0.0 / 44.3 / 35.6 / 20.1 |
+| Qs8s3s | 0.0 / 58.3 / 32.8 / 8.9 | 29.6 / 30.3 / 20.8 / 19.3 |
+| QsQd5c | 0.0 / 0.1 / 88.7 / 11.1 | 0.2 / 77.9 / 21.2 / 0.7 |
+| Th9h6c | 6.0 / 88.1 / 2.6 / 3.3 | 46.5 / 12.9 / 13.3 / 27.4 |
+| 6d5c4h | 35.0 / 1.7 / 47.6 / 15.6 | 52.2 / 0.9 / 9.8 / 37.1 |
+
+**BB's EV at the root, % of the pot** (theta: reach x matchups, the report's `oop.ev` / 610; GTO Wizard: the
+fixture's per-combo EVs weighted by BB's range, so the weighting differs slightly):
+
+| Flop | old | now | GTO Wizard |
+|---|---|---|---|
+| Ks7d2c | 31.1 | 30.9 | 33.1 |
+| Ah9d4c | 22.9 | 22.8 | 24.0 |
+| Qs8s3s | 34.4 | 34.6 | 36.1 |
+| QsQd5c | 30.0 | 29.8 | 32.3 |
+| Th9h6c | 36.6 | 36.9 | 38.1 |
+| 6d5c4h | 49.8 | 49.5 | 49.3 |
+
+How close theta's reports now are:
+- **BB's lead** is right on four of six flops (Ah9d4c 99.8 % check against 100; Th9h6c 96 against 99.6; Qs8s3s 90
+  and Ks7d2c 87 against 100) and on 6d5c4h (47 against 53). QsQd5c still leads 36 % (GTO Wizard 0 %). Before: 41-63 %
+  leads everywhere. The lead raise did most of it (a lead IP could only answer all-in was a free block bet); the
+  adaptive cap let the flops get there (383-2483 iterations where the old rule stopped at 62-120).
+- **BTN's c-bet sizes** still differ: theta's tree has b20 / b33 / b75 (no b55, b83, b125), so mass that GTO Wizard
+  puts in b55 / b83 lands in b33 / b75, and BTN almost never checks back (GTO Wizard checks 30-52 % on Qs8s3s, Th9h6c,
+  6d5c4h). Expect this from the smaller menu; a report tree with GTO Wizard's sizes is the next step for that.
+- **EVs** are within 1.1-2.5 % of the pot of GTO Wizard's (theta slightly lower for BB, again the smaller menu and
+  the different weighting); 6d5c4h within 0.2.
+- **Cost**: the six flops took 4,650 s (77 min; 2483 / 383 / 683 / 1283 / 3000 / 1483 iterations, 1537 / 239 / 123 /
+  479 / 1364 / 909 s a flop) against 1,554 s for the old report under heavy load (537 iterations): about 17x the
+  iterations; per flop 2-25 minutes on this Mac at 11 threads (fast-test build, not a timing run). Settling a flop's
+  first decisions on this tree takes hundreds to thousands of iterations; a 44-flop report at these settings would
+  take about 9-10 hours.
+- Th9h6c ended unsettled at the run's 3000-iteration cap: BTN's b20 / b33 split after a check (near-equal values)
+  wobbled at 800-1100 iterations and then drifted (b20 70 -> 90 % from 1,000 to 3,000). Its long solve
+  (`traces_lead_Th9h6c.json`, the report tree with the lead raise, 6,000 iterations, 0.002 % of the pot) settles at
+  **4,883 iterations**, 0.3 points from the 6,000-iteration answer; the capped report's answer (BB 95.9 % check, BTN
+  6 / 88 / 3 / 3) was already within 2.6 points of it. So the safety cap is now **6,000 iterations and 3,600 s a
+  flop** (about 2,200 s for Th9h6c at 11 threads here): all six flops settle under it. The converged Th9h6c: BB checks
+  96.3 % (GTO Wizard 99.6), BTN 5.6 / 90.7 / 0.3 / 3.3.
+- Not run: the 44-flop report at these settings (about 9-10 hours on this Mac; a night's run when the machine is
+  free: `report.sh`-style request with `"flops": "flops44"`, no `max_iterations`).
 
 ## What was built
 
@@ -207,8 +287,8 @@ golden passes as it was. Re-recorded (Kevin's OK in the task: reports and review
 
 ## Not done
 
-- The report's `max_iterations` default stays 300 (most flops of this spot then end unsettled and are flagged; a
-  cap that adapts per flop is in ROADMAP). The app's report form keeps its own 300.
+- (Superseded by the evening update above: reports now solve until settled under a 6,000-iteration / 3,600 s safety
+  cap, and the app's form defaults to auto.)
 - Timings with `scripts/bench.sh` (night window only); the costs above are iteration counts plus wall time under load.
 - Fast mode with the check on by default: not measured, not changed.
 - Multiway (`postflop_solve_multiway`) has no settled-root check (reports and Play are heads-up).

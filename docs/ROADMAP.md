@@ -138,7 +138,7 @@ Not scheduled yet:
        half of the solve (100 iterations at least; smoothed in the last-iterate modes; spikes left out), else at its
        cap with `settle_warning` (the app's Unsettled badge). On in `postflop_report` and Play (reviews against an
        unsettled solve are not graded), off by default in `postflop_solve`. Reports solve each flop until it settles
-       (safety cap 3000 iterations / 1800 s) and give IP a 55 % raise against a lead where the tree had only all-in.
+       (safety cap 6000 iterations / 3600 s) and give IP a 55 % raise against a lead where the tree had only all-in.
        **Storage auto** (done 2026-12-18): `postflop_solve`'s default `storage: "auto"` solves in f32 when it fits
        the memory limit (the same answer as before), else 16-bit, else compact (`run.estimate.storage` /
        `storage_reason`). **Compact accuracy sweep** (done 2026-12-18,

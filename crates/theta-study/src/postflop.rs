@@ -851,7 +851,7 @@ pub fn report_schema() -> Value {
     json!({
         "type": "object", "additionalProperties": false, "required": ["spot"],
         "properties": {
-            "spot": {"type": "object", "description": "postflop_solve's arguments without board: pot, stack, oop_range, ip_range, bets, cap, accuracy (default 1.5 here), settle (default true here: each flop stops at the accuracy only once OOP's first decision and IP's after a check have settled; false: the accuracy alone), max_iterations and time_limit (with settle a safety cap only, default 3000 iterations and 1800 s a flop; a flop stopped there unsettled has settled false and settle_warning in its row; without settle max_iterations defaults to 300), equity, rake ... Small trees and low accuracy keep a report quick."},
+            "spot": {"type": "object", "description": "postflop_solve's arguments without board: pot, stack, oop_range, ip_range, bets, cap, accuracy (default 1.5 here), settle (default true here: each flop stops at the accuracy only once OOP's first decision and IP's after a check have settled; false: the accuracy alone), max_iterations and time_limit (with settle a safety cap only, default 6000 iterations and 3600 s a flop; a flop stopped there unsettled has settled false and settle_warning in its row; without settle max_iterations defaults to 300), equity, rake ... Small trees and low accuracy keep a report quick."},
             "flops": {"description": "\"flops44\" (default: 44 flops weighted to stand for all 22100), \"quick\" (13 of them), \"flops1755\" (every strategically different flop, weighted), \"subsetN\" (N flops drawn from the 1755 in proportion to weight in texture order, e.g. \"subset47\", \"subset95\", \"subset184\": theta's own subsets), or a list of flops [\"Kh7d2c\", ...] (weight 1 each) or [[flop, weight], ...]."},
             "limit": {"type": "integer", "description": "Only the first N flops (the heaviest first for flops44)."},
             "estimate_only": {"type": "boolean", "default": false, "description": "Build the first flop's tree, time a few iterations, and estimate the whole report's time and memory."},
@@ -992,9 +992,9 @@ fn report_spot(a: &ReportArgs) -> Result<Value, String> {
 }
 
 /// The safety cap of a report's flop with the settled-root check (the check stops it long before on most flops).
-pub const REPORT_SETTLE_MAX_ITERATIONS: u64 = 3000;
+pub const REPORT_SETTLE_MAX_ITERATIONS: u64 = 6000;
 /// ... and its clock, seconds a flop.
-pub const REPORT_FLOP_SECONDS: f64 = 1800.0;
+pub const REPORT_FLOP_SECONDS: f64 = 3600.0;
 /// IP's raise against OOP's flop lead, % of the pot after calling, where the spot's IP flop raises have no sized
 /// raise (only all-in, or none): GTO Wizard's library trees raise 33 % or 55 % (the fixtures' BB raise against a
 /// c-bet; results/settled_root_2026-12-18), and a lead IP can answer only all-in is a block bet the tree cannot punish.
