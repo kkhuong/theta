@@ -1,0 +1,150 @@
+#!/usr/bin/env snake
+# Checks every range of the built-in fast pack crates/theta-study/data/packs/mtt-40bb.json against the GTO Wizard
+# 40bb library fixture BY HAND NAME (poker-coach's 169-grid cell-placement check), and the SRP ranges a second way:
+# against the BB's and BTN's ranges at the flop roots of GTOW's own postflop library solutions of the same spot
+# (fixtures/gtow/postflop_lib_8max_40bb_btn_bb_*.json, 1326 combos each, an independent read).
+#   snake results/pack_ranges_fix_2026-12-17/check_pack.sn            # report, exit 1 on any failure
+# Structure: GTOW library MTTGeneral 8-max ChipEV 40.125bb, every player antes 0.125bb from the stack (1bb in all).
+import json, pathlib, sys
+
+root = pathlib.Path(__file__).resolve().parents[2]
+lib = json.load(open(root / "fixtures/gtow/preflop_lib_8max_40bb_regular_ante.json"))
+pack = json.load(open(root / "crates/theta-study/data/packs/mtt-40bb.json"))
+R = "AKQJT98765432"
+GRID = [R[i] + R[j] if i == j else (R[i] + R[j] + "s" if i < j else R[j] + R[i] + "o") for i in range(13) for j in range(13)]
+PAIRS = [r + r for r in R]
+fails = []
+
+
+def ncombos(h):
+    return 6 if len(h) == 2 else (4 if h[2] == "s" else 12)
+
+
+def check(cond, what):
+    if not cond:
+        fails.append(what)
+    return cond
+
+
+# 1. The fixture's 169 order is the grid order, and its per-class arrays sit in the right cells.
+order = lib["meta"]["order169"]
+check(order == GRID, "fixture order169 is not the 13x13 grid order (AA AKs .. A2s / AKo KK .. / .. 22)")
+IDX = {h: k for k, h in enumerate(order)}
+for name in ["BTN open", "BB vs BTN open", "BTN vs BB 3-bet"]:
+    s = lib["spots"][name]
+    check(s["check"]["ok"], f"{name}: rebuilt totals off by {s['check']['maxErr']}")
+    for h, lm in s["landmarks"].items():
+        k = IDX[h]
+        check(lm["index"] == k, f"{name}: landmark {h} at index {lm['index']}, grid index {k}")
+        got = [s["strategy"][a][k] for a in range(len(s["actions"]))]
+        check(all(abs(x - y) < 1e-9 for x, y in zip(got, lm["strategy"])), f"{name}: landmark {h} strategy {lm['strategy']} != cell {got}")
+        check(abs(s["hand_ev"][k] - lm["hand_ev"]) < 1e-9, f"{name}: landmark {h} EV")
+    # Pairs' EV falls from AA to 22 (a permutation inside the pairs would break it; the totals check cannot see one).
+    pev = [s["hand_ev"][IDX[p]] for p in PAIRS]
+    if name != "BTN vs BB 3-bet":  # reach 0 classes have EV 0 there
+        check(all(a > b for a, b in zip(pev, pev[1:])), f"{name}: pairs' EV not falling AA..22: {pev}")
+    fold = [a["code"] for a in s["actions"]].index("F")
+    for h in ["AA", "KK"]:
+        check(s["strategy"][fold][IDX[h]] == 0, f"{name}: {h} folds")
+
+
+def freq(spot, code):
+    s = lib["spots"][spot]
+    i = [a["code"] for a in s["actions"]].index(code)
+    return {h: s["strategy"][i][IDX[h]] / 100.0 for h in GRID}
+
+
+# 2. Each pack range rebuilt by hand name, against the pack's text.
+btn_open = freq("BTN open", "R2.3")
+bb_call = freq("BB vs BTN open", "C")
+bb_3bet = freq("BB vs BTN open", "R9.2")
+bb_jam = freq("BB vs BTN open", "RAI")
+btn_call3 = freq("BTN vs BB 3-bet", "C")
+btn_vs3 = {h: btn_open[h] * btn_call3[h] for h in GRID}
+reach3 = {h: lib["spots"]["BTN vs BB 3-bet"]["reach"][IDX[h]] for h in GRID}
+check(max(abs(reach3[h] - btn_open[h]) for h in GRID) <= 0.0011, "BTN's reach at the 3-bet is not its open frequency")
+
+
+def parse(text):
+    out = {}
+    for part in text.split(","):
+        h, _, w = part.partition(":")
+        check(h in IDX, f"pack range entry {h!r} is not a hand class")
+        out[h] = float(w) if w else 1.0
+    return out
+
+
+def combos(r):
+    return sum(w * ncombos(h) for h, w in r.items())
+
+
+items = {it["label"]: it for it in pack["items"]}
+want = {
+    ("SRP BTN vs BB 40bb", "oop_range"): ("BB calls the 2.3bb open", bb_call),
+    ("SRP BTN vs BB 40bb", "ip_range"): ("BTN opens to 2.3bb", btn_open),
+    ("3BP BB vs BTN 40bb", "oop_range"): ("BB 3-bets to 9.2bb", bb_3bet),
+    ("3BP BB vs BTN 40bb", "ip_range"): ("BTN opens, calls the 9.2bb 3-bet", btn_vs3),
+}
+rows = []
+for (label, key), (what, rng) in want.items():
+    have = parse(items[label]["args"][key])
+    worst = max(abs(have.get(h, 0.0) - round(rng[h], 3)) for h in GRID)
+    check(worst < 1e-9, f"{label} {key}: differs from the library by name, up to {worst}")
+    rows.append((label, key, what, len(have), combos(have), combos({h: w for h, w in rng.items() if w > 0}), worst))
+
+# 3. The SRP ranges against GTOW's postflop library flop roots (combos not on the board; per-class mean).
+CARDS = [r + s for r in "23456789TJQKA" for s in "cdhs"]
+
+
+def cls(c):
+    a, b = c[:2], c[2:]
+    ra, rb = "23456789TJQKA".index(a[0]), "23456789TJQKA".index(b[0])
+    if ra == rb:
+        return a[0] + b[0]
+    hi, lo = (a, b) if ra > rb else (b, a)
+    return hi[0] + lo[0] + ("s" if a[1] == b[1] else "o")
+
+
+COMBOS = [CARDS[i] + CARDS[j] for i in range(1, 52) for j in range(i)]
+srp = parse(items["SRP BTN vs BB 40bb"]["args"]["oop_range"]), parse(items["SRP BTN vs BB 40bb"]["args"]["ip_range"])
+post = []
+for f in sorted((root / "fixtures/gtow").glob("postflop_lib_8max_40bb_btn_bb_*.json")):
+    d = json.load(open(f))
+    board = d["meta"]["theta"]["board"]
+    on = {board[i:i + 2] for i in range(0, len(board), 2)}
+    worst = {}
+    for p in d["nodes"]["flop root"]["range"]:
+        mine = srp[0] if p["pos"] == "BB" else srp[1]
+        acc = {}
+        for c, w in zip(COMBOS, p["range"]):
+            if c[:2] in on or c[2:] in on:
+                continue
+            acc.setdefault(cls(c), []).append(w)
+        err = max(abs(sum(v) / len(v) - mine.get(h, 0.0)) for h, v in acc.items())
+        worst[p["pos"]] = err
+        check(err <= 0.006, f"{f.name} {p['pos']}: flop-root range differs from the pack by up to {err:.4f}")
+    post.append((board, worst["BB"], worst["BTN"]))
+
+# 4. Report.
+print("Fixture: GTOW library MTTGeneral 8-max ChipEV 40.125bb, ante 0.125bb from every player (1bb in all), from the stack.")
+print("Cell placement: order169 = grid order; landmarks AA AKs AKo KK T9s 72o 32o 22 by name = by index; pairs' EV falls AA..22; AA/KK never fold.\n")
+print("| Pack item | Range | GTOW node, by hand name | Entries | Combos in the pack | Combos rebuilt | Max diff |")
+print("|---|---|---|---|---|---|---|")
+for label, key, what, n, c_have, c_want, worst in rows:
+    print(f"| {label} | {key} | {what} | {n} | {c_have:.2f} | {c_want:.2f} | {worst:.3g} |")
+print("\nSRP ranges vs the flop roots of GTOW's postflop library (max class difference, BB / BTN):")
+for board, bb, btn in post:
+    print(f"  {board}: {bb:.4f} / {btn:.4f}")
+print("\nBB vs BTN 2.3bb open, pairs by name (% of the time: fold / call / 3-bet to 9.2bb / jam 40bb):")
+for p in PAIRS:
+    print(f"  {p}: {100 * max(0.0, 1 - bb_call[p] - bb_3bet[p] - bb_jam[p]):.1f} / {100 * bb_call[p]:.1f} / {100 * bb_3bet[p]:.1f} / {100 * bb_jam[p]:.1f}")
+for it in pack["items"]:
+    if it["operation"] == "nash":
+        a = it["args"]
+        ok = check(a.get("ante") == 1 and a.get("ante_type") == "bb_blind_first" and len(set(a["stacks"])) == 1 and len(a["stacks"]) == 8,
+                   f"{it['label']}: arguments {a}")
+        print(f"{it['label']}: nash {a['stacks'][0]}bb x 8, ante {a['ante']} {a['ante_type']} (no range in the pack: theta solves it){'' if ok else ' FAIL'}")
+if fails:
+    print("\nFAIL:\n  " + "\n  ".join(fails))
+    sys.exit(1)
+print("\nall checks pass")

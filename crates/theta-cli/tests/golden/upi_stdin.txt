@@ -1,0 +1,8 @@
+$ theta upi
+exit: 0
+--- stdout
+is_ready ok!
+set_range ok!
+ERROR: Command not_a_command not recognized
+--- stderr
+

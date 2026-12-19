@@ -1,0 +1,1 @@
+GREEN 2026-12-14 04:51 platform: done. theta-core sysinfo.rs (+tests), theta-update test fix, theta-script Cargo.toml (bindgen off Linux/mac/Windows), scripts (cross-check, stub-cc, linux-test, build-native .sh/.ps1), .github/workflows/ci.yml, docs/PLATFORMS.md, results/platform_2026-12-14/

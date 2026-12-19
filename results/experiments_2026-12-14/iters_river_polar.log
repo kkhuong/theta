@@ -1,0 +1,15 @@
+load at start { 18.43 15.39 15.63 }
+river_polar dcfr rep 0: 2000 it, 0.00s, max rss 2 MB
+river_polar dcfr-pf rep 0: 2000 it, 0.00s, max rss 2 MB
+river_polar pcfr+ rep 0: 1270 it, 0.00s, max rss 2 MB
+river_polar pdcfr+ rep 0: 110 it, 0.00s, max rss 2 MB
+river_polar sapcfr+ rep 0: 1270 it, 0.00s, max rss 2 MB
+river_polar apcfr+ rep 0: 1270 it, 0.00s, max rss 2 MB
+river_polar apdcfr+ rep 0: 2000 it, 0.00s, max rss 2 MB
+river_polar sapdcfr+ rep 0: 110 it, 0.00s, max rss 2 MB
+river_polar iro-prm+ rep 0: 2000 it, 0.01s, max rss 2 MB
+river_polar ireg-prm+ rep 0: 2000 it, 0.07s, max rss 2 MB
+river_polar dcfr/li rep 0: 2000 it, 0.02s, max rss 2 MB
+river_polar dcfr+/li rep 0: 2000 it, 0.02s, max rss 2 MB
+river_polar iro-prm+/li rep 0: 2000 it, 0.03s, max rss 2 MB
+load at end { 18.43 15.39 15.63 }

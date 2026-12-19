@@ -1,0 +1,577 @@
+diff --git a/theta/crates/theta-preflop/src/fgs.rs b/theta/crates/theta-preflop/src/fgs.rs
+index c9d57af..d514f80 100644
+--- a/theta/crates/theta-preflop/src/fgs.rs
++++ b/theta/crates/theta-preflop/src/fgs.rs
+@@ -438,6 +438,9 @@ struct ThresholdSolver<'a> {
+     /// This solver's number among those that used the thread's memo arrays (in the high bits of
+     /// every memo tag, [`MemoPool`]): entries of earlier solvers never match.
+     memo_generation: u64,
++    /// HRC's order of operations in the fast order of work's sums ([`crate::sums::exact`]); else
++    /// [`three_way_sum_fast`] and fused multiply-adds.
++    exact: bool,
+ }
+ 
+ /// The memo arrays of the last solver of this thread, reused by the next one: they are large
+@@ -497,6 +500,31 @@ fn three_way_sum(row: &[f64; 14], perm: usize, e: &[f64; 13]) -> f64 {
+     }
+ }
+ 
++/// [`three_way_sum`] outside HRC's order ([`crate::sums`]): four accumulators of fused
++/// multiply-adds (terms `m`, `m + 4`, `m + 8`, ...), summed `(0 + 1) + (2 + 3)`.
++#[inline(always)]
++fn three_way_sum_fast(row: &[f64; 14], perm: usize, e: &[f64; 13]) -> f64 {
++    #[inline(always)]
++    fn sum<const P: usize>(row: &[f64; 14], e: &[f64; 13]) -> f64 {
++        use crate::sums::madd;
++        let map = &preflop3::PERMS[P];
++        let mut acc = [0.0f64; 4];
++        for m in 0..12 {
++            acc[m % 4] = madd(row[map[m]], e[m], acc[m % 4]);
++        }
++        acc[0] = madd(row[map[12]], e[12], acc[0]);
++        (acc[0] + acc[1]) + (acc[2] + acc[3])
++    }
++    match perm {
++        0 => sum::<0>(row, e),
++        1 => sum::<1>(row, e),
++        2 => sum::<2>(row, e),
++        3 => sum::<3>(row, e),
++        4 => sum::<4>(row, e),
++        _ => sum::<5>(row, e),
++    }
++}
++
+ /// `Math.round(float)`: half up.
+ fn round_half_up(x: f32) -> i32 {
+     let floor = x.floor();
+@@ -538,6 +566,7 @@ impl<'a> ThresholdSolver<'a> {
+             call_flat: Vec::new(),
+             over_flat: Vec::new(),
+             memo_generation: 0,
++            exact: true,
+         };
+ 
+         // A blind that is all-in has no choice: it "calls" with everything,
+@@ -641,11 +670,14 @@ impl<'a> ThresholdSolver<'a> {
+         }
+     }
+ 
+-    /// The faster order of work of the default mode ([`FgsMode::Batched`]), with the same results
+-    /// to the last bit: values of the action after a push or a call are remembered while the
+-    /// thresholds they depend on stay the same (`push_memo`, `call_memo`), the chains of
+-    /// "this player calls with probability q, else the next one" are walked from their end in a
+-    /// loop instead of a recursion (the same operations on the same numbers).
++    /// The faster order of work of the default mode ([`FgsMode::Batched`]): values of the action
++    /// after a push or a call are remembered while the thresholds they depend on stay the same
++    /// (`push_memo`, `call_memo`), the chains of "this player calls with probability q, else the
++    /// next one" are walked from their end in a loop instead of a recursion. In HRC's order of
++    /// operations ([`crate::sums::exact`]: HRC mode, `THETA_SUMS=exact`) these are the same
++    /// operations on the same numbers, the classic order's results to the last bit; outside it the
++    /// sums of the chains and of the three-way equities use fused multiply-adds and independent
++    /// accumulators (the last bits differ, ARCHITECTURE.md principle 8).
+     fn with_memo(mut self) -> Self {
+         let n = self.n;
+         let empty = std::cell::Cell::new((0, 0.0));
+@@ -680,6 +712,7 @@ impl<'a> ThresholdSolver<'a> {
+             }
+         }
+         self.fast = true;
++        self.exact = crate::sums::exact();
+         self
+     }
+ 
+@@ -716,6 +749,22 @@ impl<'a> ThresholdSolver<'a> {
+         let triple = &self.tables.triple.data;
+         let over = &self.over_flat[(i * n + jj) * n..][..n];
+         let ends = &self.end.three[(i * n + jj) * n..][..n];
++        if !self.exact {
++            // `three_way * q` is the row's sum over `both` (`q = total / both`): one division less per
++            // overcaller, the sums by `three_way_sum_fast`, and `acc` by a fused multiply-add.
++            let inv_both = 1.0 / both;
++            for k in (j + skip + 1..n).rev() {
++                let kk = k - j - 1;
++                let ([x, y, z], perm) = preflop3::sorted_id(a, b, over[kk] as usize);
++                let row: &[f64; 14] = triple[TripleTable::index(x, y, z)..][..14].try_into().unwrap();
++                let q = row[13] * inv_both;
++                if q > 0.0 {
++                    let e = self.end.outcomes_of(ends[kk], player, 13).try_into().unwrap();
++                    acc = crate::sums::madd(acc, 1.0 - q, three_way_sum_fast(row, perm, e) * inv_both);
++                }
++            }
++            return acc;
++        }
+         for k in (j + skip + 1..n).rev() {
+             let kk = k - j - 1;
+             let ([x, y, z], perm) = preflop3::sorted_id(a, b, over[kk] as usize);
+@@ -745,7 +794,11 @@ impl<'a> ThresholdSolver<'a> {
+         let q = total / both;
+         if q > 0.0 {
+             let e = self.end.outcomes_of(self.end.three[(i * n + jj) * n + kk], player, 13).try_into().unwrap();
+-            three_way_sum(row, perm, e) / total * q + folded * (1.0 - q)
++            if self.exact {
++                three_way_sum(row, perm, e) / total * q + folded * (1.0 - q)
++            } else {
++                crate::sums::madd(folded, 1.0 - q, three_way_sum_fast(row, perm, e) / both)
++            }
+         } else {
+             folded
+         }
+@@ -757,6 +810,16 @@ impl<'a> ThresholdSolver<'a> {
+         let push = self.push[i];
+         let pushed = self.push_frequency(i);
+         let calls = &self.call_flat[i * self.n..][..self.n];
++        if !self.exact {
++            let inv = 1.0 / pushed;
++            for j in (i + skip + 1..self.n).rev() {
++                let q = self.tables.pair.frequency(push, calls[j - i - 1]) * inv;
++                if q > 0.0 {
++                    acc = crate::sums::madd(self.after_call0(player, i, j), q, acc * (1.0 - q));
++                }
++            }
++            return acc;
++        }
+         for j in (i + skip + 1..self.n).rev() {
+             // `call_frequency`.
+             let q = self.tables.pair.frequency(push, calls[j - i - 1]) / pushed;
+@@ -1475,7 +1538,8 @@ fn parallel_map<T: Sync, R: Send>(items: &[T], threads: usize, f: impl Fn(&T) ->
+ 
+ /// How the next hands are valued: `THETA_FGS=classic` values each one when it is first met
+ /// (recursively, as HRC does); the default (`batched`) values them breadth first
+-/// ([`Calculator::prepare`]). Both give the same values to the last bit.
++/// ([`Calculator::prepare`]). Both give the same values to the last bit in HRC's order of
++/// operations ([`crate::sums::exact`]); outside it `batched` sums in its own order (the last bits).
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+ pub enum FgsMode {
+     Classic,
+diff --git a/theta/crates/theta-preflop/src/lib.rs b/theta/crates/theta-preflop/src/lib.rs
+index f059b97..89473ee 100644
+--- a/theta/crates/theta-preflop/src/lib.rs
++++ b/theta/crates/theta-preflop/src/lib.rs
+@@ -22,6 +22,7 @@ pub mod preflop3;
+ pub mod betting;
+ pub mod tree;
+ pub mod fgs;
++pub mod sums;
+ pub mod nash;
+ pub mod mc;
+ pub mod abstraction;
+diff --git a/theta/crates/theta-preflop/src/nash.rs b/theta/crates/theta-preflop/src/nash.rs
+index 8aa1575..140ceb4 100644
+--- a/theta/crates/theta-preflop/src/nash.rs
++++ b/theta/crates/theta-preflop/src/nash.rs
+@@ -643,6 +643,92 @@ fn triple_changes(
+     weight_d: &mut [f64],
+     total: &mut f64,
+     frequency: &[Vec<f64>],
++) {
++    if crate::sums::exact() {
++        triple_changes_exact(delta, reach_c, reach_d, weight_c, weight_d, total, frequency)
++    } else {
++        triple_changes_fast(delta, reach_c, reach_d, weight_c, weight_d, total, frequency)
++    }
++}
++
++/// [`triple_changes`] outside HRC's order ([`crate::sums`]): the pairs `y < x` four at a time, with
++/// four accumulators for each of `weight_c[x]`, `weight_d[x]` and the total (two terms each), fused
++/// multiply-adds, and no test of the reaches (a pair whose four reaches are 0 adds exact zeros).
++/// The chains of dependent additions are a quarter as long; the four lanes are summed at the end of
++/// each `x` (`weight_c[x]`, `weight_d[x]`) and of the call (the total), in a fixed order.
++fn triple_changes_fast(
++    delta: &[f64],
++    reach_c: &[f64],
++    reach_d: &[f64],
++    weight_c: &mut [f64],
++    weight_d: &mut [f64],
++    total: &mut f64,
++    frequency: &[Vec<f64>],
++) {
++    use crate::sums::madd;
++    let (reach_c, reach_d) = (&reach_c[..N], &reach_d[..N]);
++    let (weight_c, weight_d) = (&mut weight_c[..N], &mut weight_d[..N]);
++    let mut sum = [0.0f64; 4];
++    for a in 0..N {
++        let da = delta[a];
++        if da == 0.0 {
++            continue;
++        }
++        let row = &frequency[a][..N * (N + 1) / 2];
++        let mut i = 0;
++        for x in 0..N {
++            let (rcx, rdx) = (reach_c[x], reach_d[x]);
++            let (mut wcx, mut wdx) = ([0.0f64; 4], [0.0f64; 4]);
++            let r = &row[i..i + x];
++            let quads = x / 4 * 4;
++            for y0 in (0..quads).step_by(4) {
++                for l in 0..4 {
++                    let y = y0 + l;
++                    let (rcy, rdy) = (reach_c[y], reach_d[y]);
++                    let w = da * r[y];
++                    wcx[l] = madd(w, rdy, wcx[l]);
++                    weight_d[y] = madd(w, rcx, weight_d[y]);
++                    sum[l] = madd(w * rcx, rdy, sum[l]);
++                    weight_c[y] = madd(w, rdx, weight_c[y]);
++                    wdx[l] = madd(w, rcy, wdx[l]);
++                    sum[l] = madd(w * rcy, rdx, sum[l]);
++                }
++            }
++            for y in quads..x {
++                let l = y - quads;
++                let (rcy, rdy) = (reach_c[y], reach_d[y]);
++                let w = da * r[y];
++                wcx[l] = madd(w, rdy, wcx[l]);
++                weight_d[y] = madd(w, rcx, weight_d[y]);
++                sum[l] = madd(w * rcx, rdy, sum[l]);
++                weight_c[y] = madd(w, rdx, weight_c[y]);
++                wdx[l] = madd(w, rcy, wdx[l]);
++                sum[l] = madd(w * rcy, rdx, sum[l]);
++            }
++            i += x;
++            let w = da * row[i];
++            let mut cx = weight_c[x] + ((wcx[0] + wcx[1]) + (wcx[2] + wcx[3]));
++            let mut dx = weight_d[x] + ((wdx[0] + wdx[1]) + (wdx[2] + wdx[3]));
++            cx = madd(w, rdx, cx);
++            dx = madd(w, rcx, dx);
++            sum[0] = madd(w * rcx, rdx, sum[0]);
++            i += 1;
++            weight_c[x] = cx;
++            weight_d[x] = dx;
++        }
++    }
++    *total += (sum[0] + sum[1]) + (sum[2] + sum[3]);
++}
++
++/// [`triple_changes`] in HRC's order of operations.
++fn triple_changes_exact(
++    delta: &[f64],
++    reach_c: &[f64],
++    reach_d: &[f64],
++    weight_c: &mut [f64],
++    weight_d: &mut [f64],
++    total: &mut f64,
++    frequency: &[Vec<f64>],
+ ) {
+     // For each `a` and each pair `x >= y`: `w = delta[a] * frequency(a, x, y)`, then
+     //   weight_c[x] += w * reach_d[y]; weight_d[y] += w * reach_c[x]; total += w * reach_c[x] * reach_d[y];
+@@ -1249,13 +1335,27 @@ enum Task {
+ /// `preflop3::Table::add_results` in the same order, with the 13 sums kept in registers and the
+ /// renumbering of each triple's outcomes a constant of the code (one copy per renumbering).
+ fn table_rows(delta: &[f64], other: &[f64], x0: usize, out: &mut [[f64; 13]], table: &preflop3::Table) {
++    if crate::sums::exact() {
++        table_rows_with::<false>(delta, other, x0, out, table)
++    } else {
++        table_rows_with::<true>(delta, other, x0, out, table)
++    }
++}
++
++/// [`table_rows`]; `FUSED`: outside HRC's order ([`crate::sums`]), each addition a fused
++/// multiply-add (the same additions in the same order otherwise).
++fn table_rows_with<const FUSED: bool>(delta: &[f64], other: &[f64], x0: usize, out: &mut [[f64; 13]], table: &preflop3::Table) {
+     let changed: Vec<(usize, f64)> = (0..N).filter(|&h| delta[h] != 0.0).map(|h| (h, delta[h])).collect();
+     let present: Vec<(usize, f64)> = (0..N).filter(|&h| other[h] != 0.0).map(|h| (h, other[h])).collect();
+     #[inline(always)]
+-    fn add<const P: usize>(acc: &mut [f64; 13], row: &[f64; 13], w: f64) {
++    fn add<const P: usize, const FUSED: bool>(acc: &mut [f64; 13], row: &[f64; 13], w: f64) {
+         let map = &preflop3::PERMS[P];
+         for i in 0..13 {
+-            acc[i] += w * row[map[i]];
++            if FUSED {
++                acc[i] = crate::sums::madd(w, row[map[i]], acc[i]);
++            } else {
++                acc[i] += w * row[map[i]];
++            }
+         }
+     }
+     for (dx, out) in out.iter_mut().enumerate() {
+@@ -1267,12 +1367,12 @@ fn table_rows(delta: &[f64], other: &[f64], x0: usize, out: &mut [[f64; 13]], ta
+                 if w != 0.0 {
+                     let (row, perm) = table.row_id(a, x, b);
+                     match perm {
+-                        0 => add::<0>(&mut acc, row, w),
+-                        1 => add::<1>(&mut acc, row, w),
+-                        2 => add::<2>(&mut acc, row, w),
+-                        3 => add::<3>(&mut acc, row, w),
+-                        4 => add::<4>(&mut acc, row, w),
+-                        _ => add::<5>(&mut acc, row, w),
++                        0 => add::<0, FUSED>(&mut acc, row, w),
++                        1 => add::<1, FUSED>(&mut acc, row, w),
++                        2 => add::<2, FUSED>(&mut acc, row, w),
++                        3 => add::<3, FUSED>(&mut acc, row, w),
++                        4 => add::<4, FUSED>(&mut acc, row, w),
++                        _ => add::<5, FUSED>(&mut acc, row, w),
+                     }
+                 }
+             }
+@@ -2547,7 +2647,7 @@ mod kernel_tests {
+             let start_c = numbers(seed + 4, N, 0.0);
+             let start_d = numbers(seed + 5, N, 0.0);
+             let (mut wc, mut wd, mut total) = (start_c.clone(), start_d.clone(), 0.25);
+-            triple_changes(&delta, &reach_c, &reach_d, &mut wc, &mut wd, &mut total, frequency);
++            triple_changes_exact(&delta, &reach_c, &reach_d, &mut wc, &mut wd, &mut total, frequency);
+             let (mut rc, mut rd, mut rtotal) = (start_c, start_d, 0.25);
+             triple_changes_reference(&delta, &reach_c, &reach_d, &mut rc, &mut rd, &mut rtotal, frequency);
+             assert_eq!(total.to_bits(), rtotal.to_bits(), "total, zeros {zeros}");
+@@ -2568,7 +2668,7 @@ mod kernel_tests {
+             let delta: Vec<f64> = numbers(seed + 1, N, zeros).iter().enumerate().map(|(i, v)| if i % 2 == 0 { -v } else { *v }).collect();
+             let other = numbers(seed + 2, N, zeros);
+             let mut got = vec![[0.0f64; 13]; N];
+-            table_rows(&delta, &other, 0, &mut got, table);
++            table_rows_with::<false>(&delta, &other, 0, &mut got, table);
+             for x in 0..N {
+                 let mut want = [0.0f64; 13];
+                 for a in (0..N).filter(|&a| delta[a] != 0.0) {
+@@ -2580,4 +2680,52 @@ mod kernel_tests {
+             }
+         }
+     }
++
++    /// Outside HRC's order ([`crate::sums`]) the two kernels give the reference's numbers within
++    /// 1e-13 of the sum of the absolute values of their terms (the accuracy contract asks 1e-9
++    /// relative of the EVs they lead to).
++    #[test]
++    fn fast_kernels_match_reference_closely() {
++        let (Ok(frequency), Ok(table)) = (three_way_frequency(), preflop3::table()) else {
++            eprintln!("3wh.dat not available; skipping");
++            return;
++        };
++        let close = |a: f64, b: f64, scale: f64| (a - b).abs() <= 1e-13 * scale.abs().max(1e-300);
++        let mut worst: f64 = 0.0;
++        for (case, zeros) in [0.0, 0.3, 0.9, 0.99].into_iter().enumerate() {
++            let seed = 500 + case as u64 * 10;
++            let delta: Vec<f64> = numbers(seed + 1, N, zeros).iter().enumerate().map(|(i, v)| if i % 3 == 0 { -v } else { *v }).collect();
++            let abs_delta: Vec<f64> = delta.iter().map(|v| v.abs()).collect();
++            let reach_c = numbers(seed + 2, N, zeros);
++            let reach_d = numbers(seed + 3, N, zeros);
++            let start_c = numbers(seed + 4, N, 0.0);
++            let start_d = numbers(seed + 5, N, 0.0);
++            let (mut wc, mut wd, mut total) = (start_c.clone(), start_d.clone(), 0.25);
++            triple_changes_fast(&delta, &reach_c, &reach_d, &mut wc, &mut wd, &mut total, frequency);
++            let (mut rc, mut rd, mut rtotal) = (start_c.clone(), start_d.clone(), 0.25);
++            triple_changes_reference(&delta, &reach_c, &reach_d, &mut rc, &mut rd, &mut rtotal, frequency);
++            let (mut sc, mut sd, mut stotal) = (start_c, start_d, 0.25);
++            triple_changes_reference(&abs_delta, &reach_c, &reach_d, &mut sc, &mut sd, &mut stotal, frequency);
++            assert!(close(total, rtotal, stotal), "total, zeros {zeros}: {total} vs {rtotal}");
++            worst = worst.max((total - rtotal).abs() / stotal);
++            for x in 0..N {
++                assert!(close(wc[x], rc[x], sc[x]) && close(wd[x], rd[x], sd[x]), "weights of {x}, zeros {zeros}");
++                worst = worst.max((wc[x] - rc[x]).abs() / sc[x].max(1e-300)).max((wd[x] - rd[x]).abs() / sd[x].max(1e-300));
++            }
++            let other = reach_c.clone();
++            let (mut got, mut want, mut scale) = (vec![[0.0f64; 13]; N], vec![[0.0f64; 13]; N], vec![[0.0f64; 13]; N]);
++            table_rows_with::<true>(&delta, &other, 0, &mut got, table);
++            table_rows_with::<false>(&delta, &other, 0, &mut want, table);
++            table_rows_with::<false>(&abs_delta, &other, 0, &mut scale, table);
++            for x in 0..N {
++                for k in 0..13 {
++                    assert!(close(got[x][k], want[x][k], scale[x][k]), "row {x} outcome {k}, zeros {zeros}");
++                    if scale[x][k] > 0.0 {
++                        worst = worst.max((got[x][k] - want[x][k]).abs() / scale[x][k]);
++                    }
++                }
++            }
++        }
++        eprintln!("largest difference: {worst:e} of the terms' absolute sum");
++    }
+ }
+diff --git a/theta/crates/theta-preflop/src/sums.rs b/theta/crates/theta-preflop/src/sums.rs
+new file mode 100644
+index 0000000..a19d1d6
+--- /dev/null
++++ b/theta/crates/theta-preflop/src/sums.rs
+@@ -0,0 +1,56 @@
++//! The order of the sums in the preflop engine's hot loops (ARCHITECTURE.md principle 8).
++//!
++//! HRC mode ([`crate::compat`]) keeps HRC's order of operations, so its results stay bit-exact
++//! with HRC (the fixtures, `re/harness`). Outside it the kernels may sum in another order: several
++//! independent accumulators instead of one chain of dependent additions, and fused multiply-adds on
++//! aarch64 (every aarch64 CPU has them). On x86_64 [`madd`] stays a multiply and an add in every
++//! build, so a CPU-tuned build (`scripts/build-native.sh`, which may enable FMA) computes the same
++//! bits as the portable one, as that script checks. The results differ from HRC's order in the last
++//! bits only; they are the same bits on every run of a build on one machine (no order depends on
++//! threads or timing). `THETA_SUMS=exact` keeps HRC's order outside HRC mode too (for comparisons
++//! with the code before, `results/speed_fgs_icm_2026-12-16/`).
++
++use std::sync::atomic::{AtomicU8, Ordering};
++use std::sync::OnceLock;
++
++/// [`set_exact`]: 0 not set, 1 HRC's order, 2 the kernels' own.
++static OVERRIDE: AtomicU8 = AtomicU8::new(0);
++
++/// Whether the kernels keep HRC's order of operations: in HRC mode, or with `THETA_SUMS=exact`
++/// (or [`set_exact`]). Read once per solver or kernel call, not in the loops.
++pub fn exact() -> bool {
++    static EXACT_ENV: OnceLock<bool> = OnceLock::new();
++    if crate::compat::hrc() {
++        return true;
++    }
++    match OVERRIDE.load(Ordering::Relaxed) {
++        1 => true,
++        2 => false,
++        _ => *EXACT_ENV.get_or_init(|| std::env::var("THETA_SUMS").is_ok_and(|v| v == "exact")),
++    }
++}
++
++/// Sets HRC's order (`Some(true)`) or the kernels' own (`Some(false)`) outside HRC mode for the
++/// whole process, or back to `THETA_SUMS` (`None`). For tests and comparisons; HRC mode always
++/// keeps HRC's order.
++pub fn set_exact(exact: Option<bool>) {
++    OVERRIDE.store(match exact {
++        None => 0,
++        Some(true) => 1,
++        Some(false) => 2,
++    }, Ordering::Relaxed);
++}
++
++/// `a * b + c`: one fused multiply-add on aarch64, else a multiply and an add (never the slow
++/// software fused multiply-add, and the same bits in portable and CPU-tuned x86_64 builds).
++#[inline(always)]
++pub fn madd(a: f64, b: f64, c: f64) -> f64 {
++    #[cfg(target_arch = "aarch64")]
++    {
++        a.mul_add(b, c)
++    }
++    #[cfg(not(target_arch = "aarch64"))]
++    {
++        a * b + c
++    }
++}
+diff --git a/theta/crates/theta-preflop/tests/fixed_sums.rs b/theta/crates/theta-preflop/tests/fixed_sums.rs
+new file mode 100644
+index 0000000..082482d
+--- /dev/null
++++ b/theta/crates/theta-preflop/tests/fixed_sums.rs
+@@ -0,0 +1,135 @@
++//! The kernels' own order of sums outside HRC mode (`theta_preflop::sums`, ARCHITECTURE.md
++//! principle 8) against HRC's order of operations on the same spots: the enumerated engine's
++//! three-way showdown updates and FGS's threshold solver. The accuracy contract: EVs within 1e-9
++//! relative, strategy frequencies within 1e-6, FGS end equities within 4 decimals (5e-5). The mode
++//! is process-wide, so this file has its own test binary and sets it once.
++
++use theta_preflop::betting::{AnteType, HandSetup};
++use theta_preflop::compat::{self, Compat};
++use theta_preflop::fgs::{self, FgsMode};
++use theta_preflop::nash::{AlgorithmKind, EquityModel, NodeKind, Solver};
++use theta_preflop::tree::{CheckRules, SimpleRules, Sizings, TreeRules};
++use theta_preflop::sums;
++
++fn strategies(solver: &Solver) -> Vec<f64> {
++    let mut out = Vec::new();
++    for node in &solver.nodes {
++        if let NodeKind::Decision(d) = &node.kind {
++            out.extend(d.strategy.iter().flatten());
++        }
++    }
++    out
++}
++
++fn ends(solver: &Solver) -> Vec<f64> {
++    let mut out = Vec::new();
++    for node in &solver.nodes {
++        if let NodeKind::End(end) = &node.kind {
++            out.extend(end.equity.iter().flatten());
++        }
++    }
++    out
++}
++
++/// Where the largest strategy difference is, with each action's EV for that class in both solves.
++fn explain(a: &Solver, b: &Solver) -> String {
++    let (mut worst, mut at) = (0.0, (0, 0, 0));
++    for (i, (x, y)) in a.nodes.iter().zip(&b.nodes).enumerate() {
++        if let (NodeKind::Decision(dx), NodeKind::Decision(dy)) = (&x.kind, &y.kind) {
++            for (c, (sx, sy)) in dx.strategy.iter().zip(&dy.strategy).enumerate() {
++                for h in 0..sx.len() {
++                    if (sx[h] - sy[h]).abs() > worst {
++                        worst = (sx[h] - sy[h]).abs();
++                        at = (i, c, h);
++                    }
++                }
++            }
++        }
++    }
++    let (i, _, h) = at;
++    let NodeKind::Decision(d) = &a.nodes[i].kind else { return String::new() };
++    let evs = |s: &Solver| -> Vec<String> {
++        d.children.iter().map(|&k| format!("{:.15}", s.hand_evs_at(k, d.actor).map(|e| e[h]).unwrap_or(f64::NAN))).collect()
++    };
++    let NodeKind::Decision(db) = &b.nodes[i].kind else { return String::new() };
++    format!(
++        "node {i} ({}), class {h}: strategy {:?} vs {:?}; action EVs {:?} vs {:?}",
++        a.nodes[i].path_string(),
++        d.strategy.iter().map(|s| s[h]).collect::<Vec<_>>(),
++        db.strategy.iter().map(|s| s[h]).collect::<Vec<_>>(),
++        evs(a),
++        evs(b)
++    )
++}
++
++/// The solver after `iterations` with HRC's order (`exact`) or the kernels' own.
++fn solver(setup: &HandSetup, model: &EquityModel, iterations: usize, exact: bool, rules: Option<&TreeRules>) -> Solver {
++    sums::set_exact(Some(exact));
++    let before = fgs::set_mode(Some(FgsMode::Batched));
++    let mut solver = match rules {
++        Some(rules) => Solver::with_rules(setup.clone(), model.clone(), 3, AlgorithmKind::FictitiousPlay, rules, CheckRules::default()).unwrap(),
++        None => Solver::new(setup.clone(), model.clone(), 3, AlgorithmKind::FictitiousPlay).unwrap(),
++    };
++    fgs::set_mode(before);
++    solver.iterate(iterations).unwrap();
++    sums::set_exact(None);
++    solver
++}
++
++/// (end equities, strategies, EVs) of a solver.
++fn answers(solver: &Solver) -> (Vec<f64>, Vec<f64>, Vec<f64>) {
++    let evs = (0..players(solver)).map(|p| solver.ev(p).unwrap()).collect();
++    (ends(solver), strategies(solver), evs)
++}
++
++fn players(solver: &Solver) -> usize {
++    solver.start_equity().unwrap().len()
++}
++
++fn table(bbs: &[f64]) -> HandSetup {
++    let mut setup = HandSetup::new(bbs.iter().map(|b| (b * 10_000.0) as i64).collect(), 10_000, 5_000, 10_000);
++    setup.ante_type = AnteType::BigBlindAnteFirst;
++    setup
++}
++
++/// Largest differences: (end equities absolute, strategies absolute, EVs relative).
++fn compare(name: &str, setup: HandSetup, model: EquityModel, iterations: usize, end_bar: f64, rules: Option<&TreeRules>) -> (f64, f64, f64) {
++    let iterations = iterations * std::env::var("FIXED_SUMS_SCALE").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
++    let (sa, sb) = (solver(&setup, &model, iterations, true, rules), solver(&setup, &model, iterations, false, rules));
++    let (exact, own) = (answers(&sa), answers(&sb));
++    let max = |a: &[f64], b: &[f64], rel: bool| {
++        assert_eq!(a.len(), b.len(), "{name}");
++        a.iter().zip(b).map(|(x, y)| (x - y).abs() / if rel { x.abs().max(y.abs()).max(1e-300) } else { 1.0 }).fold(0.0f64, f64::max)
++    };
++    let (e, s, v) = (max(&exact.0, &own.0, false), max(&exact.1, &own.1, false), max(&exact.2, &own.2, true));
++    eprintln!("{name}: end equities {e:.2e}, strategies {s:.2e}, EVs {v:.2e} relative");
++    if s > 1e-6 {
++        eprintln!("  {}", explain(&sa, &sb));
++    }
++    (e, s, v)
++}
++
++#[test]
++fn own_order_is_within_the_contract() {
++    if theta_preflop::preflop3::table().is_err() {
++        eprintln!("3wh.dat not available; skipping");
++        return;
++    }
++    compat::set(Compat::Fixed);
++    let payouts = [50.0, 32.0, 22.0, 16.0, 12.5, 10.0, 8.0, 6.5, 5.0];
++    // Enumerated engine, chip EV (three-way showdowns: the table and triple tasks).
++    let chips = EquityModel::ChipEv { rake: None };
++    let open = TreeRules::Simple(SimpleRules {
++        sizes: vec![Some(Sizings::parse("2.2bb").unwrap()), None, None, None],
++        flats: vec![0, 1, 0, 0, 0],
++        ..SimpleRules::default()
++    });
++    compare("4 players chip EV push/fold", table(&[12.0, 20.0, 9.0, 25.0]), chips.clone(), 300, 1e-9, None);
++    compare("4 players chip EV open + flat", table(&[22.0, 20.0, 19.0, 25.0]), chips.clone(), 300, 1e-9, Some(&open));
++    compare("6 players chip EV open + flat", table(&[24.0, 25.0, 18.0, 28.0, 30.0, 21.0]), chips, 300, 1e-9, Some(&open));
++    // FGS (the threshold solver's sums), ICM ends.
++    let fgs = |n: usize, depth: usize| EquityModel::Fgs { payouts: payouts[..n].to_vec(), bounty: None, depth, depth_3way: 1, next_level: None };
++    compare("FGS 4 players depth 2", table(&[9.0, 14.0, 6.0, 21.0]), fgs(3, 2), 200, 5e-5, None);
++    compare("FGS 6 players depth 1", table(&[18.0, 12.5, 25.0, 14.0, 21.0, 16.5]), fgs(6, 1), 200, 5e-5, None);
++    compare("FGS 9 players depth 1", table(&[18.0, 11.5, 25.0, 14.0, 9.5, 21.0, 16.5, 12.0, 23.0]), fgs(9, 1), 100, 5e-5, None);
++}

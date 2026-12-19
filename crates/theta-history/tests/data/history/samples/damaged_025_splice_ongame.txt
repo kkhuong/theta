@@ -1,0 +1,150 @@
+***** History for hand T5-123456789-12 (TOURNAMENT: "S-1234-56789", S-1234-56789, buy-in: $5) *****
+Start hand: Mon Jul 13 20:37:35 GMT+01:00 2009
+Table: Table #1 [123456789] (NO_LIMIT TEXAS_HOLDEM 50/100, ante: 10, Chips)
+User: Hero
+Button: seat 3
+Players in round: 4
+Seat 1: alpha (1500)
+Seat 3: Hero (2000)
+Seat 4: bravo (250)
+Seat 9: Charlie B (2250)
+alpha posts ante 10
+Hero posts ante 10
+bravo posts ante 10
+Charlie B posts ante 10
+bravo posts small blind (50)
+Charlie B posts big blind (100)
+---
+Dealing pocket cards
+Dealing to Hero: [Ah, Kd]
+alpha folds
+Hero raises 200 to 300
+bravo calls 190 [all in]
+Charlie B calls 200
+--- Dealing flop [2c, 7d, 9h]
+Charlie B checks
+Hero bets 400
+Charlie B folds
+--- Dealing turn [Ks]
+--- Dealing river [3s]
+---
+Summary:
+Main pot: 760 won by Hero (760)
+Side pot 1: 620 won by Hero (620)
+Rake taken: $0
+Seat 1: alpha (1490), net: -10
+Seat 3: Hero (3070), net: +1070, [Ah, Kd] (PAIR KING)
+Seat 4: bravo (0), net: -250, [Qc, Qd] (PAIR QUEEN)
+Seat 9: Charlie B (1940), net: -310
+***** End of hand T5-123456789-12 *****
+
+***** History for hand T5-123456789-13 (TOURNAMENT: "S-1234-56789", S-1234-56789, buy-in: $5) *****
+Start hand: Mon Jul 13 20:39:02 CEST 2009
+Table: Table #1 [123456789] (NO_LIMIT TEXAS_HOLDEM 50/100, Chips)
+User: Hero
+Button: seat 9
+Players in round: 3
+Seat 1: alpha (1490)
+Seat 3: Hero (3070)
+Seat 9: Charlie B (1940)
+Hero posts big blind (100)
+---
+Dealing pocket cards
+Dealing to Hero: [7s, 7c]
+Charlie B raises 1940 to 1940 [all in]
+alpha folds
+Hero calls 1840
+--- Dealing flop [7h, 2d, Kc]
+--- Dealing turn [4s]
+--- Dealing river [4d]
+---
+Summary:
+Main pot: 3880 won by Hero (3880)
+Rake taken: $0
+Seat 1: alpha (1490), net: 0
+***** End of hand T5-123456789-13 *****
+
+***** History for hand T5-123456789-14 (TOURNAMENT: "S-1234-56789", S-1234-56789, buy-in: $5) *****
+Start hand: Mon Jul 13 14:41:00 EDT 2009
+Table: Table #1 [123456789] (NO_LIMIT TEXAS_HOLDEM 100/200, Chips)
+User: Hero
+Button: seat 1
+Players in round: 2
+Seat 1: alpha (1490)
+Seat 3: Hero (5010)
+alpha posts small blind (100)
+Hero posts big blind (200)
+---
+Dealing pocket cards
+Dealing to Hero: [Qs, Jd]
+alpha raises 1390 to 1490 [all in]
+Hero folds
+---
+Summary:
+Main pot: 400 won by alpha (400)
+Rake taken: $0
+***** End of hand T5-123456789-14 *****
+
+***** History for hand T5-123456789-15 (TOURNAMENT: "S-1234-56789", S-1234-56789, buy-in: $5) *****
+Start hand: Mon Jul 13 20:43:00 EST 2009
+Table: Table #1 [123456789] (NO_LIMIT TEXAS_HOLDEM 100/200, Chips)
+User: Hero
+Button: seat 3
+Players in round: 2
+Seat 1: alpha (1690)
+Seat 3: Hero (4810)
+Hero posts small blind (100)
+alpha posts big blind (200)
+---
+Dealing pocket cards
+Dealing to Hero: [Qs, Jd]
+Hero raises 4710 to 4810 [all in]
+alpha folds
+---
+Summary:
+Main pot: 400 won by Hero (400)
+Rake taken: $0
+***** End of hand T5-123456789-15 *****
+
+***** History for hand T5-123456789-16 (TOURNAMENT: "S-1234-56789", S-1234-56789, buy-in: $5) *****
+Start hand: Mon Jul 13 20:45:00 GMT+0100 2009
+Table: Table #1 [123456789] (NO_LIMIT TEXAS_HOLDEM 100/200, Chips)
+User: Hero
+Button: seat 1
+Players in round: 2
+Seat 1: alpha (1490)
+Seat 3: Hero (5010)
+alpha posts small blind (100)
+Hero posts big blind (200)
+---
+Dealing pocket cards
+Dealing to Hero: [Qs, Jd]
+alpha folds
+---
+Summary:
+Main pot: 300 won by Hero (300)
+Rake taken: $0
+***** End of hand T5-123456789-16 *****
+
+***** History for hand T5-123456789-17 (TOURNAMENT: "S-1234-56789", S-1234-56789, buy-in: $5) *****
+</players>
+</general>
+<round no="0">
+Start hand: Mon Jul 13 20:47:00 CST 2009
+Table: Table #1 [123456789] (NO_LIMIT TEXAS_HOLDEM 100/200, Chips)
+User: Hero
+Button: seat 3
+Players in round: 2
+Seat 1: alpha (1390)
+Seat 3: Hero (5110)
+Hero posts small blind (100)
+alpha posts big blind (200)
+---
+Dealing pocket cards
+Dealing to Hero: [Qs, Jd]
+Hero folds
+---
+Summary:
+Main pot: 300 won by alpha (300)
+Rake taken: $0
+***** End of hand T5-123456789-17 *****

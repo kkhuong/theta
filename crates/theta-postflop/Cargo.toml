@@ -1,0 +1,53 @@
+[package]
+name = "theta-postflop"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+
+[dependencies]
+theta-cards = { path = "../theta-cards" }
+theta-payout = { path = "../theta-payout" }
+theta-runtime = { path = "../theta-runtime" }
+rayon = "1"
+# The native save (src/save.rs): zstd chunks and a JSON description.
+zstd = "0.12"
+serde_json = "1"
+libloading = { version = "0.8", optional = true }
+# The portable subtree kernel (`gpu_wgpu`, feature `gpu-wgpu`): Vulkan, DX12 and Metal through wgpu; naga validates the
+# generated WGSL in a test without an adapter. Off by default: a large dependency tree only that build sees.
+wgpu = { version = "31", optional = true, default-features = false, features = ["std", "wgsl", "vulkan", "dx12", "metal"] }
+naga = { version = "31", optional = true, default-features = false, features = ["wgsl-in"] }
+
+[target.'cfg(unix)'.dependencies]
+# Arena blocks are mapped from the OS (src/arena.rs).
+libc = "0.2"
+
+[features]
+# Metal (Apple GPU) prototype of the DCFR loop (`gpu` module, macOS only). Off by default:
+# Linux and Windows builds never see these dependencies.
+gpu = ["dep:objc2", "dep:objc2-foundation", "dep:objc2-metal"]
+# CUDA (driver API + NVRTC) and HIP (+ hipRTC) runtime layer for Linux and Windows GPUs (`gpu_rt`),
+# the vendor libraries loaded at run time (no SDK needed to build). Off by default; untested on
+# real hardware (docs/PLATFORMS.md).
+gpu-rt = ["dep:libloading"]
+# The subtree-major DCFR kernel on any GPU through wgpu (`gpu_wgpu`: Vulkan on Linux and Windows, DX12 on Windows,
+# Metal on macOS; NVIDIA, AMD, Intel). Off by default; used only where `device: "gpu"` asks for it (docs/PLATFORMS.md).
+gpu-wgpu = ["dep:wgpu", "dep:naga"]
+# The safe variant of every `unsafe` fast path (the unsafe gate, safety/unsafe_sites.toml): bounds-checked showdown
+# sweep, arena rows and node lists in their own heap blocks. Same answers, bit for bit; slower or bigger, which is
+# why the default build does not use it. `cargo test --features theta-postflop/checked-kernels` runs the suite on it.
+checked-kernels = []
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = { version = "0.6", optional = true }
+objc2-foundation = { version = "0.3.2", optional = true, default-features = false, features = ["std", "NSString", "NSError"] }
+objc2-metal = { version = "0.3.2", optional = true, default-features = false, features = ["std", "MTLAllocation", "MTLBuffer", "MTLCommandBuffer", "MTLCommandEncoder", "MTLCommandQueue", "MTLComputeCommandEncoder", "MTLComputePipeline", "MTLDevice", "MTLLibrary", "MTLResource", "MTLTypes", "block2"] }
+
+[[example]]
+name = "gpu_bench"
+required-features = ["gpu"]
+
+[lints.rust]
+# Kani proof harnesses (`#[cfg(kani)]`, the unsafe gate: safety/unsafe_sites.toml).
+# `theta_asan`: AddressSanitizer builds (scripts/unsafe-checks.sh) take every arena block from the allocator.
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)', 'cfg(theta_asan)'] }

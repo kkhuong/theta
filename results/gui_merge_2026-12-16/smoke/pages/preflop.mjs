@@ -1,0 +1,51 @@
+// Preflop (#/preflop): a final-table push/fold ICM solve, walk the line, lock a frequency,
+// replies before/after, Backspace and Home, the quiz.
+export function before() {
+  localStorage.setItem('theta.preflop.view', '"classic"'); // the three panes (the Sims screen has its own page: simspre)
+}
+export default async function (t) {
+  const { $, $$, text, go, until, check, click, dialog, closeDialogs, key, sleep } = t;
+  await go('#/preflop');
+  await until(() => t.button('Solve'));
+  click('Final table', $('.presets'));
+  await sleep(200);
+  check('memory line', await until(() => /Memory/.test(text('.pf-mem')), 10000), text('.pf-mem'));
+  // BB ante order (2026-12-16): the preset's BB ante is posted blind first by default, ante first one click away.
+  const order = $('.pane-l .seg[aria-label="Big blind ante order"]');
+  const pressed = (seg) => [...(seg?.querySelectorAll('button') || [])].find((b) => b.getAttribute('aria-checked') === 'true')?.textContent;
+  check('BB ante order defaults to blind first', pressed(order) === 'Blind first' && /after the blind/.test(text('.pane-l')), `${pressed(order)} | ${text('.pane-l').match(/Big blind ante:[^.]*/)?.[0]}`);
+  check('ante first is an option', [...(order?.querySelectorAll('button') || [])].some((b) => b.textContent === 'Ante first'));
+  const bodies = [];
+  const fetch0 = globalThis.fetch;
+  globalThis.fetch = t.w.fetch = (u, init) => { if (init?.body) bodies.push(String(init.body)); return fetch0(u, init); };
+  click('Solve');
+  const ok = await until(() => $$('.act-btn').length > 0, 90000);
+  check('solve shows actions', ok, text('.solve-bar .err') || text('.center'));
+  const solveBody = bodies.find((b) => /"stacks"/.test(b) && /"ante_type"/.test(b)) || '';
+  check('the default request posts the blind first', /"ante_type":"bb_blind_first"/.test(solveBody), solveBody.match(/"ante_type":"[a-z_]+"/)?.[0] || bodies.length);
+  if (!ok) return;
+  check('line', /to act/.test(text('.line')), text('.line'));
+  check('legend', $$('.rv-act').length > 0);
+  const acts = $$('.act-btn');
+  acts[acts.length - 1].click();
+  await sleep(1500);
+  check('fold walks on', $$('.line .ln-step').length >= 2, text('.line'));
+  click('Set a frequency');
+  await sleep(300);
+  const dlg = dialog();
+  check('lock dialog', dlg);
+  if (dlg) {
+    dlg.querySelector('input[type=number]').value = '20';
+    click(/^Lock/, dlg.querySelector('footer') || dlg);
+    check('lock solves again', await until(() => /lock/.test(text('.pane-r .tbl thead')), 60000), text('.pane-r').slice(0, 120));
+  }
+  key('Backspace', {}, document.body);
+  await sleep(1200);
+  key('Home', {}, document.body);
+  await sleep(1200);
+  check('home key', $$('.line .ln-step').length === 2, text('.line'));
+  key('q', {}, document.body);
+  await sleep(500);
+  check('quiz opens', /Quiz/.test(text(dialog())), text(dialog()).slice(0, 60));
+  closeDialogs();
+}

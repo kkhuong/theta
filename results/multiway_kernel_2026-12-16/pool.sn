@@ -1,0 +1,21 @@
+# Medians of the 3-way A/B (copied from results/refactor_phase2_2026-12-16/3way/pool.sn): run.sh passes of the old and the new build, alternated (times_<r>.tsv in each folder).
+#   snake pool.sn OLD_DIR NEW_DIR
+import csv, sys, glob, statistics as st
+
+def load(d):
+    out = {}
+    for f in sorted(glob.glob(f"{d}/times_*.tsv")):
+        for spot, rep, wall, cpu, rss, fp in csv.reader(open(f), delimiter="\t"):
+            out.setdefault(spot, []).append((float(wall), float(cpu), float(fp) / 2**20))
+    return out
+
+old, new = load(sys.argv[1]), load(sys.argv[2])
+print("| spot | n | main wall s | new wall s | time | main CPU s | new CPU s | CPU | main footprint MB | new footprint MB | footprint |")
+print("|---|---|---|---|---|---|---|---|---|---|---|")
+for s in old:
+    o, n = old[s], new.get(s, [])
+    if not n:
+        continue
+    m = [(st.median(x[i] for x in o), st.median(x[i] for x in n)) for i in range(3)]
+    pct = lambda a, b: f"{100 * (b / a - 1):+.1f} %"
+    print(f"| {s} | {len(o)}+{len(n)} | {m[0][0]:.2f} | {m[0][1]:.2f} | {pct(*m[0])} | {m[1][0]:.1f} | {m[1][1]:.1f} | {pct(*m[1])} | {m[2][0]:.1f} | {m[2][1]:.1f} | {pct(*m[2])} |")

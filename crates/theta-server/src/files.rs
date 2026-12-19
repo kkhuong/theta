@@ -1,0 +1,493 @@
+//! Files for the GUI: the server runs on the machine that holds the hands, so
+//! the GUI's file dialogs browse this machine's disk through it.
+//!
+//! * `GET /api/fs/info`: `{"workspace", "home", "work", "separator"}`. The file dialogs start in
+//!   `workspace` (`theta-website http --workspace DIR`, default the home directory); `work` is a
+//!   directory of the server's own for hands that have not been saved anywhere yet and for uploads.
+//! * `GET /api/fs/list?path=DIR[&hidden=1]`: `{"path", "parent", "entries": [{"name", "path",
+//!   "dir", "size", "modified"}]}`, directories first, names in order.
+//! * `GET /api/fs/stat?path=P`: `{"path", "exists", "dir", "size", "modified"}`.
+//! * `GET /api/fs/download?path=FILE`: the file, as an attachment (for a browser on another machine).
+//! * `POST /api/fs/upload?name=NAME` with the file as the body puts it into `work`/uploads;
+//!   `?path=FILE[&overwrite=1]` writes that file. Answers `{"path", "size"}`.
+//! * `POST /api/fs/mkdir` `{"path"}` creates a directory.
+//! * `POST /api/fs/remove` `{"path"}` deletes a file, inside `work` only.
+//!
+//! **The root.** `theta-website` keeps every file it reads or writes in one directory, the root:
+//! `~/theta` unless `--root DIR` names another (`--workspace` is the old name of the option). The
+//! file dialogs start there and cannot leave it, the operations (`/api/<operation>`, jobs, MCP)
+//! and the live sessions refuse a file outside it, the server's own files go to `work` inside it
+//! and its temporary files to `tmp` inside it (`TMPDIR`). [`confine_to`] sets it up; without it
+//! (the library used on its own, as the tests do) nothing is confined.
+
+use serde_json::{json, Value};
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock};
+use std::time::UNIX_EPOCH;
+
+/// Largest file accepted by `upload`. It is held in memory while it arrives.
+pub const MAX_UPLOAD_BYTES: usize = 512 << 20;
+
+fn workspace_cell() -> &'static Mutex<Option<PathBuf>> {
+    static WORKSPACE: OnceLock<Mutex<Option<PathBuf>>> = OnceLock::new();
+    WORKSPACE.get_or_init(Default::default)
+}
+
+fn root_cell() -> &'static Mutex<Option<PathBuf>> {
+    static ROOT: OnceLock<Mutex<Option<PathBuf>>> = OnceLock::new();
+    ROOT.get_or_init(Default::default)
+}
+
+/// Where the GUI's file dialogs start when nothing is confined. Without it: the home directory,
+/// else the current one.
+pub fn set_workspace(dir: impl Into<PathBuf>) {
+    *workspace_cell().lock().unwrap() = Some(dir.into());
+}
+
+fn home() -> Option<PathBuf> {
+    std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")).map(PathBuf::from).filter(|p| p.is_dir())
+}
+
+/// `~/theta`: the root when `--root` names none.
+pub fn default_root() -> PathBuf {
+    home().unwrap_or_else(|| std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))).join("theta")
+}
+
+/// Confines the server to `dir`: creates it with `work` and `tmp` in it, points the temporary
+/// directory of the process (and of the programs it starts) at `tmp`, and from then on refuses
+/// files outside it. Call it before any thread starts. Returns the root as it is on disk.
+pub fn confine_to(dir: impl Into<PathBuf>) -> Result<PathBuf, String> {
+    let dir = dir.into();
+    let dir = if dir.is_absolute() { dir } else { std::env::current_dir().map_err(|e| e.to_string())?.join(dir) };
+    for sub in ["", "work", "tmp"] {
+        let at = dir.join(sub);
+        std::fs::create_dir_all(&at).map_err(|e| format!("cannot create {}: {e}", at.display()))?;
+    }
+    let root = theta_runtime::tempdir::canonical(&dir).map_err(|e| format!("cannot open {}: {e}", dir.display()))?;
+    // SAFETY of set_var: called from main before the server starts its threads.
+    std::env::set_var("TMPDIR", root.join("tmp"));
+    std::env::set_var("TMP", root.join("tmp"));
+    std::env::set_var("TEMP", root.join("tmp"));
+    *root_cell().lock().unwrap() = Some(root.clone());
+    *workspace_cell().lock().unwrap() = Some(root.clone());
+    // The files UPI commands name (`upi`: dump_tree, load_tree, ...) are confined too.
+    theta_api::postflop::set_path_guard(|path: &str| allowed(path));
+    Ok(root)
+}
+
+/// The directory the server is confined to, if it is.
+pub fn root() -> Option<PathBuf> {
+    root_cell().lock().unwrap().clone()
+}
+
+pub fn workspace() -> PathBuf {
+    workspace_cell()
+        .lock()
+        .unwrap()
+        .clone()
+        .or_else(home)
+        .or_else(|| std::env::current_dir().ok())
+        .unwrap_or_else(|| PathBuf::from("."))
+}
+
+/// The server's own directory for unsaved hands and uploads. It outlives the server, so that a
+/// page reloaded after a restart finds its hands again. `work` in the root; unconfined,
+/// `THETA_WORK_DIR` or `theta-work` in the temporary directory.
+pub fn work_dir() -> PathBuf {
+    if let Some(root) = root() {
+        return root.join("work");
+    }
+    std::env::var_os("THETA_WORK_DIR").map(PathBuf::from).unwrap_or_else(|| std::env::temp_dir().join("theta-work"))
+}
+
+/// `path` with `..` and `.` undone and links resolved on the part that exists (the file need not
+/// exist yet), so that a link cannot lead out of where it is checked. Relative paths are taken from `base`.
+fn resolve(path: &Path, base: &Path) -> PathBuf {
+    let joined = if path.is_absolute() { path.to_path_buf() } else { base.join(path) };
+    let mut plain = PathBuf::new();
+    for part in joined.components() {
+        match part {
+            std::path::Component::ParentDir => {
+                plain.pop();
+            }
+            std::path::Component::CurDir => {}
+            other => plain.push(other),
+        }
+    }
+    let mut existing = plain.clone();
+    let mut rest = Vec::new();
+    while !existing.exists() {
+        match (existing.file_name().map(|n| n.to_os_string()), existing.parent().map(Path::to_path_buf)) {
+            (Some(name), Some(parent)) => {
+                rest.push(name);
+                existing = parent;
+            }
+            _ => break,
+        }
+    }
+    let mut resolved = theta_runtime::tempdir::canonical(&existing).unwrap_or(existing);
+    for name in rest.into_iter().rev() {
+        resolved.push(name);
+    }
+    resolved
+}
+
+/// What the desktop shell let the server use besides the root: a directory and everything in
+/// it, or one file (and the files written beside it, `FILE.*`, such as a Pio export's
+/// `FILE.theta.json`).
+#[derive(Clone, Debug, PartialEq)]
+enum Grant {
+    Dir(PathBuf),
+    File(PathBuf),
+}
+
+fn granted_cell() -> &'static Mutex<Vec<Grant>> {
+    static GRANTED: OnceLock<Mutex<Vec<Grant>>> = OnceLock::new();
+    GRANTED.get_or_init(Default::default)
+}
+
+/// Most grants kept; the oldest file grants go first (a long session opens many files).
+const MAX_GRANTS: usize = 4096;
+
+/// Lets a confined server use a directory outside its root (with everything in it), as the
+/// desktop app does for its Sims folder. `path` must be absolute; returns it as resolved.
+pub fn grant_dir(path: impl AsRef<Path>) -> Result<PathBuf, String> {
+    grant(path.as_ref(), true)
+}
+
+/// Lets a confined server use one file outside its root (and the files it writes beside it,
+/// `FILE.*`): the desktop app grants each file the user picked in the system's Open or Save
+/// panel, dropped on the window or opened from Finder / Explorer. `path` must be absolute; the
+/// file need not exist yet. Returns it as resolved.
+pub fn grant_file(path: impl AsRef<Path>) -> Result<PathBuf, String> {
+    grant(path.as_ref(), false)
+}
+
+fn grant(path: &Path, dir: bool) -> Result<PathBuf, String> {
+    if !path.is_absolute() {
+        return Err(format!("{} is not an absolute path", path.display()));
+    }
+    let resolved = resolve(path, Path::new("/"));
+    if resolved.parent().is_none() {
+        return Err(format!("{} is a whole disk", path.display()));
+    }
+    let grant = if dir { Grant::Dir(resolved.clone()) } else { Grant::File(resolved.clone()) };
+    let mut list = granted_cell().lock().unwrap();
+    if !list.contains(&grant) {
+        if list.len() >= MAX_GRANTS {
+            if let Some(oldest) = list.iter().position(|g| matches!(g, Grant::File(_))) {
+                list.remove(oldest);
+            }
+        }
+        list.push(grant);
+    }
+    Ok(resolved)
+}
+
+/// Whether a grant covers `resolved` (a resolved path).
+fn is_granted(resolved: &Path) -> bool {
+    granted_cell().lock().unwrap().iter().any(|g| match g {
+        Grant::Dir(dir) => resolved.starts_with(dir),
+        Grant::File(file) => {
+            resolved == file
+                || (resolved.parent() == file.parent()
+                    && match (resolved.file_name(), file.file_name()) {
+                        (Some(name), Some(base)) => {
+                            let (name, base) = (name.to_string_lossy(), base.to_string_lossy());
+                            name.len() > base.len() + 1 && name.starts_with(&*base) && name[base.len()..].starts_with('.')
+                        }
+                        _ => false,
+                    })
+        }
+    })
+}
+
+/// `path` if the server may use it: inside the root (relative paths are taken from the root),
+/// or covered by a grant of the desktop app ([`grant_dir`], [`grant_file`]), links followed.
+/// Unconfined, any path.
+pub fn allowed(path: impl AsRef<Path>) -> Result<PathBuf, String> {
+    let path = path.as_ref();
+    let Some(root) = root() else { return Ok(path.to_path_buf()) };
+    let resolved = resolve(path, &root);
+    if resolved.starts_with(&root) || is_granted(&resolved) {
+        Ok(resolved)
+    } else {
+        Err(format!("{} is outside {}, the only directory this server uses", path.display(), root.display()))
+    }
+}
+
+/// Argument names that hold a file, wherever they are in a request.
+const PATH_KEYS: [&str; 9] = ["path", "save", "save_viewer", "output", "file", "to", "save_to", "library", "work"];
+
+/// Confines the files a request names (see [`PATH_KEYS`]): each must be [`allowed`]. A relative
+/// path, or one with `..` in it, is replaced by the path [`allowed`] resolved it to, so that it is
+/// taken from the root and not from the process's current directory, and the operation opens the
+/// file that was checked; an absolute path without `..` is left as given, so that the paths a
+/// client sees in answers are the ones it sent. Values that are not files (`"builtin"`, a live
+/// session `"live:<id>"`) pass unchanged.
+pub fn confine_request(mut value: Value) -> Result<Value, String> {
+    if root().is_none() {
+        return Ok(value);
+    }
+    fn walk(value: &mut Value) -> Result<(), String> {
+        match value {
+            Value::Object(map) => {
+                for (key, inner) in map.iter_mut() {
+                    if let (true, Value::String(text)) = (PATH_KEYS.contains(&key.as_str()), &*inner) {
+                        if !(text.is_empty() || text == "builtin" || text.starts_with("live:")) {
+                            let resolved = allowed(text)?;
+                            let given = Path::new(text);
+                            let plain = given.is_absolute()
+                                && !given.components().any(|c| matches!(c, std::path::Component::ParentDir));
+                            if !plain {
+                                *inner = Value::String(resolved.to_string_lossy().into_owned());
+                            }
+                            continue;
+                        }
+                    }
+                    walk(inner)?;
+                }
+                Ok(())
+            }
+            Value::Array(items) => items.iter_mut().try_for_each(walk),
+            _ => Ok(()),
+        }
+    }
+    walk(&mut value)?;
+    Ok(value)
+}
+
+/// What a file request produced.
+pub enum Answer {
+    Json(u16, Value),
+    /// A file to hand out: name for the browser, content.
+    File(String, Vec<u8>),
+    MethodNotAllowed(&'static str),
+}
+
+fn error(status: u16, message: impl Into<String>) -> Answer {
+    Answer::Json(status, json!({"error": message.into()}))
+}
+
+fn text(path: &Path) -> String {
+    path.to_string_lossy().into_owned()
+}
+
+/// `%41` and `+` of a query string undone.
+pub fn percent_decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'%' if i + 2 < bytes.len() => {
+                let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).ok().and_then(|h| u8::from_str_radix(h, 16).ok());
+                match hex {
+                    Some(byte) => {
+                        out.push(byte);
+                        i += 3;
+                        continue;
+                    }
+                    None => out.push(b'%'),
+                }
+            }
+            b'+' => out.push(b' '),
+            other => out.push(other),
+        }
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn query_value(query: &str, name: &str) -> Option<String> {
+    query.split('&').filter_map(|pair| pair.split_once('=').or(Some((pair, "")))).find(|(k, _)| *k == name).map(|(_, v)| percent_decode(v))
+}
+
+fn modified(meta: &std::fs::Metadata) -> Option<u64> {
+    meta.modified().ok()?.duration_since(UNIX_EPOCH).ok().map(|d| d.as_secs())
+}
+
+fn body_path(body: &[u8]) -> Result<PathBuf, Answer> {
+    let value: Value = serde_json::from_slice(body).map_err(|e| error(400, format!("the request body is not valid JSON: {e}")))?;
+    match value.get("path").and_then(Value::as_str) {
+        Some(path) if !path.is_empty() => allowed(path).map_err(|m| error(403, m)),
+        _ => Err(error(400, "\"path\" is missing")),
+    }
+}
+
+/// A file name without anything that would leave the directory it is put in.
+fn plain_name(name: &str) -> Option<String> {
+    let name = name.rsplit(['/', '\\']).next().unwrap_or("").trim();
+    (!name.is_empty() && name != "." && name != "..").then(|| name.to_string())
+}
+
+/// Serves `/api/fs/<what>`. `query` is the part after `?`.
+pub fn handle(method: &str, what: &str, query: &str, body: &[u8]) -> Answer {
+    let reading = method == "GET" || method == "HEAD";
+    let path = match query_value(query, "path").filter(|p| !p.is_empty()).map(allowed).transpose() {
+        Ok(path) => path,
+        Err(message) => return error(403, message),
+    };
+    match what {
+        "info" if reading => {
+            let work = work_dir();
+            let _ = std::fs::create_dir_all(&work);
+            Answer::Json(
+                200,
+                json!({
+                    "workspace": text(&workspace()),
+                    "home": root().or_else(home).map(|h| text(&h)),
+                    "root": root().map(|r| text(&r)),
+                    "work": text(&work),
+                    "separator": std::path::MAIN_SEPARATOR.to_string(),
+                }),
+            )
+        }
+        "list" if reading => {
+            let dir = path.unwrap_or_else(workspace);
+            let hidden = query_value(query, "hidden").is_some_and(|v| v == "1" || v == "true");
+            let read = match std::fs::read_dir(&dir) {
+                Ok(read) => read,
+                Err(e) => return error(if e.kind() == std::io::ErrorKind::NotFound { 404 } else { 400 }, format!("cannot list {}: {e}", dir.display())),
+            };
+            let mut entries: Vec<(bool, String, Value)> = Vec::new();
+            for entry in read.flatten() {
+                let name = entry.file_name().to_string_lossy().into_owned();
+                if !hidden && name.starts_with('.') {
+                    continue;
+                }
+                // Follows links, so that a linked directory can be entered.
+                let Ok(meta) = std::fs::metadata(entry.path()) else { continue };
+                let is_dir = meta.is_dir();
+                entries.push((
+                    !is_dir,
+                    name.to_lowercase(),
+                    json!({
+                        "name": name, "path": text(&entry.path()), "dir": is_dir,
+                        "size": if is_dir { Value::Null } else { json!(meta.len()) },
+                        "modified": modified(&meta),
+                    }),
+                ));
+            }
+            entries.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
+            let dir = theta_runtime::tempdir::canonical(&dir).unwrap_or(dir);
+            Answer::Json(
+                200,
+                json!({
+                    "path": text(&dir),
+                    "parent": if root().is_some_and(|r| r == dir) { None } else { dir.parent().map(text) },
+                    "entries": entries.into_iter().map(|e| e.2).collect::<Vec<_>>(),
+                }),
+            )
+        }
+        "stat" if reading => {
+            let Some(path) = path else { return error(400, "\"path\" is missing") };
+            match std::fs::metadata(&path) {
+                Ok(meta) => Answer::Json(
+                    200,
+                    json!({"path": text(&path), "exists": true, "dir": meta.is_dir(), "size": meta.len(), "modified": modified(&meta)}),
+                ),
+                Err(_) => Answer::Json(200, json!({"path": text(&path), "exists": false})),
+            }
+        }
+        "download" if reading => {
+            let Some(path) = path else { return error(400, "\"path\" is missing") };
+            match std::fs::read(&path) {
+                Ok(content) => {
+                    let name = path.file_name().map_or_else(|| "file".to_string(), |n| n.to_string_lossy().into_owned());
+                    Answer::File(name, content)
+                }
+                Err(e) => error(if e.kind() == std::io::ErrorKind::NotFound { 404 } else { 400 }, format!("cannot read {}: {e}", path.display())),
+            }
+        }
+        "info" | "list" | "stat" | "download" => Answer::MethodNotAllowed("GET, HEAD"),
+        "upload" if method == "POST" => {
+            let overwrite = query_value(query, "overwrite").is_some_and(|v| v == "1" || v == "true");
+            let target = match (path, query_value(query, "name")) {
+                (Some(path), _) => path,
+                (None, Some(name)) => {
+                    let Some(name) = plain_name(&name) else { return error(400, "\"name\" is not a file name") };
+                    let dir = work_dir().join("uploads");
+                    if let Err(e) = std::fs::create_dir_all(&dir) {
+                        return error(500, format!("cannot create {}: {e}", dir.display()));
+                    }
+                    // An upload never replaces an earlier one of the same name.
+                    let mut target = dir.join(&name);
+                    let mut n = 1;
+                    while target.exists() {
+                        n += 1;
+                        let (stem, ext) = name.rsplit_once('.').map_or((name.as_str(), String::new()), |(s, e)| (s, format!(".{e}")));
+                        target = dir.join(format!("{stem} ({n}){ext}"));
+                    }
+                    target
+                }
+                (None, None) => return error(400, "give \"name\" (into the work directory) or \"path\""),
+            };
+            if target.is_dir() {
+                return error(400, format!("{} is a directory", target.display()));
+            }
+            if target.exists() && !overwrite && query_value(query, "name").is_none() {
+                return error(409, format!("{} exists already", target.display()));
+            }
+            match std::fs::write(&target, body) {
+                Ok(()) => Answer::Json(200, json!({"path": text(&target), "size": body.len()})),
+                Err(e) => error(400, format!("cannot write {}: {e}", target.display())),
+            }
+        }
+        "mkdir" if method == "POST" => {
+            let path = match body_path(body) {
+                Ok(path) => path,
+                Err(answer) => return answer,
+            };
+            match std::fs::create_dir_all(&path) {
+                Ok(()) => Answer::Json(200, json!({"path": text(&path)})),
+                Err(e) => error(400, format!("cannot create {}: {e}", path.display())),
+            }
+        }
+        "remove" if method == "POST" => {
+            let path = match body_path(body) {
+                Ok(path) => path,
+                Err(answer) => return answer,
+            };
+            let inside = match (theta_runtime::tempdir::canonical(&path), theta_runtime::tempdir::canonical(&work_dir())) {
+                (Ok(path), Ok(work)) => path.starts_with(&work) && path != work,
+                (Err(_), _) => return Answer::Json(200, json!({"path": text(&path), "removed": false})),
+                _ => false,
+            };
+            if !inside {
+                return error(403, "only files in the server's work directory are removed");
+            }
+            match std::fs::remove_file(&path) {
+                Ok(()) => Answer::Json(200, json!({"path": text(&path), "removed": true})),
+                Err(e) => error(400, format!("cannot remove {}: {e}", path.display())),
+            }
+        }
+        "upload" | "mkdir" | "remove" => Answer::MethodNotAllowed("POST"),
+        other => error(404, format!("nothing at /api/fs/{other}")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decodes_query_strings() {
+        assert_eq!(percent_decode("a%20b+c%2Fd"), "a b c/d");
+        assert_eq!(percent_decode("100%"), "100%");
+        assert_eq!(percent_decode("%zz%41"), "%zzA");
+        assert_eq!(percent_decode("%C3%A9"), "é");
+        assert_eq!(query_value("path=%2Ftmp%2Fx&hidden=1", "path").as_deref(), Some("/tmp/x"));
+        assert_eq!(query_value("path=%2Ftmp%2Fx&hidden=1", "hidden").as_deref(), Some("1"));
+        assert_eq!(query_value("flag", "flag").as_deref(), Some(""));
+        assert_eq!(query_value("a=1", "b"), None);
+    }
+
+    #[test]
+    fn upload_names_stay_in_their_directory() {
+        assert_eq!(plain_name("../../etc/passwd").as_deref(), Some("passwd"));
+        assert_eq!(plain_name("C:\\x\\hand.hrcz").as_deref(), Some("hand.hrcz"));
+        assert_eq!(plain_name(".."), None);
+        assert_eq!(plain_name("dir/"), None);
+    }
+}

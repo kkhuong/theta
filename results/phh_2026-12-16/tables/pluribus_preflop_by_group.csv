@@ -1,0 +1,436 @@
+who,node,seat,group,n,fold_pct,call_or_limp_pct,raise_pct
+Humans,RFI,BTN,offsuit_ace,838,8.8,0.0,91.2
+Humans,RFI,BTN,offsuit_broadway,420,0.0,0.0,100.0
+Humans,RFI,BTN,offsuit_other,4094,89.6,0.0,10.4
+Humans,RFI,BTN,pair,384,0.0,0.0,100.0
+Humans,RFI,BTN,suited_ace,258,0.0,0.0,100.0
+Humans,RFI,BTN,suited_broadway,148,0.0,0.0,100.0
+Humans,RFI,BTN,suited_connector,304,19.1,0.0,80.9
+Humans,RFI,BTN,suited_other,1002,41.3,0.0,58.7
+Humans,RFI,CO,offsuit_ace,1232,45.3,0.0,54.7
+Humans,RFI,CO,offsuit_broadway,612,7.5,0.0,92.5
+Humans,RFI,CO,offsuit_other,5696,99.5,0.1,0.5
+Humans,RFI,CO,pair,632,1.3,0.0,98.7
+Humans,RFI,CO,suited_ace,430,0.5,0.0,99.5
+Humans,RFI,CO,suited_broadway,180,0.0,0.0,100.0
+Humans,RFI,CO,suited_connector,510,27.8,0.0,72.2
+Humans,RFI,CO,suited_other,1402,73.5,0.1,26.4
+Humans,RFI,HJ,offsuit_ace,1550,68.8,0.4,30.8
+Humans,RFI,HJ,offsuit_broadway,768,55.7,0.3,44.0
+Humans,RFI,HJ,offsuit_other,7406,99.7,0.3,0.0
+Humans,RFI,HJ,pair,760,3.7,0.0,96.3
+Humans,RFI,HJ,suited_ace,426,1.4,0.0,98.6
+Humans,RFI,HJ,suited_broadway,290,0.0,0.0,100.0
+Humans,RFI,HJ,suited_connector,712,43.5,0.3,56.2
+Humans,RFI,HJ,suited_other,1796,89.0,0.2,10.8
+Humans,RFI,LJ,offsuit_ace,1794,72.9,0.3,26.8
+Humans,RFI,LJ,offsuit_broadway,860,77.4,0.2,22.3
+Humans,RFI,LJ,offsuit_other,9036,99.7,0.3,0.0
+Humans,RFI,LJ,pair,928,9.7,0.2,90.1
+Humans,RFI,LJ,suited_ace,608,2.3,0.7,97.0
+Humans,RFI,LJ,suited_broadway,322,0.0,0.0,100.0
+Humans,RFI,LJ,suited_connector,804,55.0,0.0,45.0
+Humans,RFI,LJ,suited_other,2322,91.7,0.2,8.1
+Humans,RFI,SB,offsuit_ace,500,6.4,35.2,58.4
+Humans,RFI,SB,offsuit_broadway,224,0.0,43.8,56.2
+Humans,RFI,SB,offsuit_other,2212,72.8,16.7,10.5
+Humans,RFI,SB,pair,282,0.0,31.9,68.1
+Humans,RFI,SB,suited_ace,160,0.0,18.8,81.2
+Humans,RFI,SB,suited_broadway,88,0.0,6.8,93.2
+Humans,RFI,SB,suited_connector,228,13.2,23.7,63.2
+Humans,RFI,SB,suited_other,542,22.5,42.8,34.7
+Humans,opener vs 3-bet,BB,offsuit_ace,3,33.3,33.3,33.3
+Humans,opener vs 3-bet,BB,offsuit_other,3,100.0,0.0,0.0
+Humans,opener vs 3-bet,BB,suited_ace,1,0.0,100.0,0.0
+Humans,opener vs 3-bet,BB,suited_connector,3,33.3,66.7,0.0
+Humans,opener vs 3-bet,BB,suited_other,2,50.0,50.0,0.0
+Humans,opener vs 3-bet,BTN,offsuit_ace,83,67.5,18.1,14.5
+Humans,opener vs 3-bet,BTN,offsuit_broadway,49,65.3,24.5,10.2
+Humans,opener vs 3-bet,BTN,offsuit_other,50,92.0,8.0,0.0
+Humans,opener vs 3-bet,BTN,pair,47,14.9,46.8,38.3
+Humans,opener vs 3-bet,BTN,suited_ace,34,11.8,76.5,11.8
+Humans,opener vs 3-bet,BTN,suited_broadway,20,0.0,100.0,0.0
+Humans,opener vs 3-bet,BTN,suited_connector,39,41.0,59.0,0.0
+Humans,opener vs 3-bet,BTN,suited_other,70,81.4,17.1,1.4
+Humans,opener vs 3-bet,CO,offsuit_ace,83,49.4,21.7,28.9
+Humans,opener vs 3-bet,CO,offsuit_broadway,67,91.0,6.0,3.0
+Humans,opener vs 3-bet,CO,offsuit_other,4,100.0,0.0,0.0
+Humans,opener vs 3-bet,CO,pair,79,11.4,59.5,29.1
+Humans,opener vs 3-bet,CO,suited_ace,51,35.3,51.0,13.7
+Humans,opener vs 3-bet,CO,suited_broadway,23,13.0,82.6,4.3
+Humans,opener vs 3-bet,CO,suited_connector,41,39.0,61.0,0.0
+Humans,opener vs 3-bet,CO,suited_other,49,87.8,8.2,4.1
+Humans,opener vs 3-bet,HJ,offsuit_ace,49,49.0,18.4,32.7
+Humans,opener vs 3-bet,HJ,offsuit_broadway,45,93.3,2.2,4.4
+Humans,opener vs 3-bet,HJ,offsuit_other,1,100.0,0.0,0.0
+Humans,opener vs 3-bet,HJ,pair,107,20.6,64.5,15.0
+Humans,opener vs 3-bet,HJ,suited_ace,46,54.3,32.6,13.0
+Humans,opener vs 3-bet,HJ,suited_broadway,43,18.6,69.8,11.6
+Humans,opener vs 3-bet,HJ,suited_connector,47,53.2,46.8,0.0
+Humans,opener vs 3-bet,HJ,suited_other,19,73.7,10.5,15.8
+Humans,opener vs 3-bet,LJ,offsuit_ace,48,52.1,22.9,25.0
+Humans,opener vs 3-bet,LJ,offsuit_broadway,19,78.9,15.8,5.3
+Humans,opener vs 3-bet,LJ,offsuit_other,1,100.0,0.0,0.0
+Humans,opener vs 3-bet,LJ,pair,99,16.2,63.6,20.2
+Humans,opener vs 3-bet,LJ,suited_ace,65,46.2,41.5,12.3
+Humans,opener vs 3-bet,LJ,suited_broadway,29,34.5,62.1,3.4
+Humans,opener vs 3-bet,LJ,suited_connector,39,41.0,59.0,0.0
+Humans,opener vs 3-bet,LJ,suited_other,24,87.5,12.5,0.0
+Humans,opener vs 3-bet,SB,offsuit_ace,13,53.8,23.1,23.1
+Humans,opener vs 3-bet,SB,offsuit_broadway,10,30.0,50.0,20.0
+Humans,opener vs 3-bet,SB,offsuit_other,20,100.0,0.0,0.0
+Humans,opener vs 3-bet,SB,pair,12,0.0,25.0,75.0
+Humans,opener vs 3-bet,SB,suited_ace,12,0.0,91.7,8.3
+Humans,opener vs 3-bet,SB,suited_broadway,7,0.0,100.0,0.0
+Humans,opener vs 3-bet,SB,suited_connector,12,25.0,75.0,0.0
+Humans,opener vs 3-bet,SB,suited_other,16,68.8,25.0,6.2
+Humans,opener vs 3-bet,any,offsuit_ace,279,55.2,20.4,24.4
+Humans,opener vs 3-bet,any,offsuit_broadway,190,80.5,13.2,6.3
+Humans,opener vs 3-bet,any,offsuit_other,79,94.9,5.1,0.0
+Humans,opener vs 3-bet,any,pair,344,15.7,59.3,25.0
+Humans,opener vs 3-bet,any,suited_ace,209,36.8,50.7,12.4
+Humans,opener vs 3-bet,any,suited_broadway,122,17.2,77.0,5.7
+Humans,opener vs 3-bet,any,suited_connector,181,42.5,57.5,0.0
+Humans,opener vs 3-bet,any,suited_other,180,81.7,14.4,3.9
+Humans,vs open (no callers),BB vs BTN,offsuit_ace,140,0.7,72.1,27.1
+Humans,vs open (no callers),BB vs BTN,offsuit_broadway,68,0.0,91.2,8.8
+Humans,vs open (no callers),BB vs BTN,offsuit_other,680,68.1,31.8,0.1
+Humans,vs open (no callers),BB vs BTN,pair,71,1.4,53.5,45.1
+Humans,vs open (no callers),BB vs BTN,suited_ace,49,0.0,61.2,38.8
+Humans,vs open (no callers),BB vs BTN,suited_broadway,22,0.0,45.5,54.5
+Humans,vs open (no callers),BB vs BTN,suited_connector,64,7.8,37.5,54.7
+Humans,vs open (no callers),BB vs BTN,suited_other,177,7.9,84.2,7.9
+Humans,vs open (no callers),BB vs CO,offsuit_ace,99,10.1,80.8,9.1
+Humans,vs open (no callers),BB vs CO,offsuit_broadway,62,1.6,93.5,4.8
+Humans,vs open (no callers),BB vs CO,offsuit_other,601,74.7,25.3,0.0
+Humans,vs open (no callers),BB vs CO,pair,55,0.0,60.0,40.0
+Humans,vs open (no callers),BB vs CO,suited_ace,46,0.0,82.6,17.4
+Humans,vs open (no callers),BB vs CO,suited_broadway,18,0.0,100.0,0.0
+Humans,vs open (no callers),BB vs CO,suited_connector,49,6.1,49.0,44.9
+Humans,vs open (no callers),BB vs CO,suited_other,146,9.6,85.6,4.8
+Humans,vs open (no callers),BB vs HJ,offsuit_ace,106,19.8,75.5,4.7
+Humans,vs open (no callers),BB vs HJ,offsuit_broadway,50,4.0,96.0,0.0
+Humans,vs open (no callers),BB vs HJ,offsuit_other,474,80.2,19.8,0.0
+Humans,vs open (no callers),BB vs HJ,pair,48,0.0,77.1,22.9
+Humans,vs open (no callers),BB vs HJ,suited_ace,35,0.0,68.6,31.4
+Humans,vs open (no callers),BB vs HJ,suited_broadway,4,0.0,75.0,25.0
+Humans,vs open (no callers),BB vs HJ,suited_connector,43,7.0,69.8,23.3
+Humans,vs open (no callers),BB vs HJ,suited_other,132,15.2,83.3,1.5
+Humans,vs open (no callers),BB vs LJ,offsuit_ace,81,34.6,59.3,6.2
+Humans,vs open (no callers),BB vs LJ,offsuit_broadway,48,6.2,93.8,0.0
+Humans,vs open (no callers),BB vs LJ,offsuit_other,526,84.8,15.2,0.0
+Humans,vs open (no callers),BB vs LJ,pair,46,0.0,73.9,26.1
+Humans,vs open (no callers),BB vs LJ,suited_ace,27,0.0,74.1,25.9
+Humans,vs open (no callers),BB vs LJ,suited_broadway,18,0.0,83.3,16.7
+Humans,vs open (no callers),BB vs LJ,suited_connector,46,8.7,87.0,4.3
+Humans,vs open (no callers),BB vs LJ,suited_other,122,22.1,77.9,0.0
+Humans,vs open (no callers),BB vs SB,offsuit_ace,89,4.5,71.9,23.6
+Humans,vs open (no callers),BB vs SB,offsuit_broadway,32,0.0,100.0,0.0
+Humans,vs open (no callers),BB vs SB,offsuit_other,351,49.3,45.9,4.8
+Humans,vs open (no callers),BB vs SB,pair,44,0.0,56.8,43.2
+Humans,vs open (no callers),BB vs SB,suited_ace,24,0.0,54.2,45.8
+Humans,vs open (no callers),BB vs SB,suited_broadway,16,0.0,43.8,56.2
+Humans,vs open (no callers),BB vs SB,suited_connector,28,0.0,71.4,28.6
+Humans,vs open (no callers),BB vs SB,suited_other,103,1.9,89.3,8.7
+Humans,vs open (no callers),BTN vs CO,offsuit_ace,151,73.5,8.6,17.9
+Humans,vs open (no callers),BTN vs CO,offsuit_broadway,76,69.7,11.8,18.4
+Humans,vs open (no callers),BTN vs CO,offsuit_other,904,99.8,0.2,0.0
+Humans,vs open (no callers),BTN vs CO,pair,84,8.3,41.7,50.0
+Humans,vs open (no callers),BTN vs CO,suited_ace,49,2.0,36.7,61.2
+Humans,vs open (no callers),BTN vs CO,suited_broadway,21,0.0,71.4,28.6
+Humans,vs open (no callers),BTN vs CO,suited_connector,86,50.0,31.4,18.6
+Humans,vs open (no callers),BTN vs CO,suited_other,221,89.1,5.9,5.0
+Humans,vs open (no callers),BTN vs HJ,offsuit_ace,131,71.0,13.0,16.0
+Humans,vs open (no callers),BTN vs HJ,offsuit_broadway,64,79.7,10.9,9.4
+Humans,vs open (no callers),BTN vs HJ,offsuit_other,683,100.0,0.0,0.0
+Humans,vs open (no callers),BTN vs HJ,pair,70,10.0,61.4,28.6
+Humans,vs open (no callers),BTN vs HJ,suited_ace,43,11.6,46.5,41.9
+Humans,vs open (no callers),BTN vs HJ,suited_broadway,21,9.5,61.9,28.6
+Humans,vs open (no callers),BTN vs HJ,suited_connector,47,57.4,27.7,14.9
+Humans,vs open (no callers),BTN vs HJ,suited_other,166,94.6,3.0,2.4
+Humans,vs open (no callers),BTN vs LJ,offsuit_ace,147,75.5,11.6,12.9
+Humans,vs open (no callers),BTN vs LJ,offsuit_broadway,70,91.4,4.3,4.3
+Humans,vs open (no callers),BTN vs LJ,offsuit_other,662,99.8,0.0,0.2
+Humans,vs open (no callers),BTN vs LJ,pair,55,7.3,70.9,21.8
+Humans,vs open (no callers),BTN vs LJ,suited_ace,44,18.2,50.0,31.8
+Humans,vs open (no callers),BTN vs LJ,suited_broadway,22,4.5,68.2,27.3
+Humans,vs open (no callers),BTN vs LJ,suited_connector,61,63.9,32.8,3.3
+Humans,vs open (no callers),BTN vs LJ,suited_other,185,95.7,2.7,1.6
+Humans,vs open (no callers),CO vs HJ,offsuit_ace,143,80.4,2.8,16.8
+Humans,vs open (no callers),CO vs HJ,offsuit_broadway,75,85.3,1.3,13.3
+Humans,vs open (no callers),CO vs HJ,offsuit_other,781,99.9,0.1,0.0
+Humans,vs open (no callers),CO vs HJ,pair,83,15.7,45.8,38.6
+Humans,vs open (no callers),CO vs HJ,suited_ace,62,29.0,19.4,51.6
+Humans,vs open (no callers),CO vs HJ,suited_broadway,31,6.5,41.9,51.6
+Humans,vs open (no callers),CO vs HJ,suited_connector,74,71.6,10.8,17.6
+Humans,vs open (no callers),CO vs HJ,suited_other,199,98.0,0.0,2.0
+Humans,vs open (no callers),CO vs LJ,offsuit_ace,141,85.1,5.0,9.9
+Humans,vs open (no callers),CO vs LJ,offsuit_broadway,66,97.0,0.0,3.0
+Humans,vs open (no callers),CO vs LJ,offsuit_other,766,99.5,0.1,0.4
+Humans,vs open (no callers),CO vs LJ,pair,97,25.8,46.4,27.8
+Humans,vs open (no callers),CO vs LJ,suited_ace,57,36.8,31.6,31.6
+Humans,vs open (no callers),CO vs LJ,suited_broadway,16,43.8,18.8,37.5
+Humans,vs open (no callers),CO vs LJ,suited_connector,56,78.6,10.7,10.7
+Humans,vs open (no callers),CO vs LJ,suited_other,167,100.0,0.0,0.0
+Humans,vs open (no callers),HJ vs LJ,offsuit_ace,158,85.4,2.5,12.0
+Humans,vs open (no callers),HJ vs LJ,offsuit_broadway,59,98.3,0.0,1.7
+Humans,vs open (no callers),HJ vs LJ,offsuit_other,835,100.0,0.0,0.0
+Humans,vs open (no callers),HJ vs LJ,pair,82,30.5,42.7,26.8
+Humans,vs open (no callers),HJ vs LJ,suited_ace,50,58.0,16.0,26.0
+Humans,vs open (no callers),HJ vs LJ,suited_broadway,24,29.2,25.0,45.8
+Humans,vs open (no callers),HJ vs LJ,suited_connector,67,86.6,10.4,3.0
+Humans,vs open (no callers),HJ vs LJ,suited_other,182,99.5,0.5,0.0
+Humans,vs open (no callers),SB vs BTN,offsuit_ace,188,65.4,4.8,29.8
+Humans,vs open (no callers),SB vs BTN,offsuit_broadway,94,41.5,31.9,26.6
+Humans,vs open (no callers),SB vs BTN,offsuit_other,861,99.7,0.3,0.0
+Humans,vs open (no callers),SB vs BTN,pair,89,10.1,25.8,64.0
+Humans,vs open (no callers),SB vs BTN,suited_ace,39,5.1,12.8,82.1
+Humans,vs open (no callers),SB vs BTN,suited_broadway,34,2.9,14.7,82.4
+Humans,vs open (no callers),SB vs BTN,suited_connector,68,54.4,2.9,42.6
+Humans,vs open (no callers),SB vs BTN,suited_other,193,92.7,5.7,1.6
+Humans,vs open (no callers),SB vs CO,offsuit_ace,148,70.9,7.4,21.6
+Humans,vs open (no callers),SB vs CO,offsuit_broadway,65,66.2,23.1,10.8
+Humans,vs open (no callers),SB vs CO,offsuit_other,743,99.7,0.3,0.0
+Humans,vs open (no callers),SB vs CO,pair,91,13.2,30.8,56.0
+Humans,vs open (no callers),SB vs CO,suited_ace,53,9.4,37.7,52.8
+Humans,vs open (no callers),SB vs CO,suited_broadway,31,3.2,19.4,77.4
+Humans,vs open (no callers),SB vs CO,suited_connector,60,56.7,6.7,36.7
+Humans,vs open (no callers),SB vs CO,suited_other,169,92.9,4.7,2.4
+Humans,vs open (no callers),SB vs HJ,offsuit_ace,124,79.0,9.7,11.3
+Humans,vs open (no callers),SB vs HJ,offsuit_broadway,53,77.4,18.9,3.8
+Humans,vs open (no callers),SB vs HJ,offsuit_other,575,99.8,0.2,0.0
+Humans,vs open (no callers),SB vs HJ,pair,64,25.0,32.8,42.2
+Humans,vs open (no callers),SB vs HJ,suited_ace,31,16.1,48.4,35.5
+Humans,vs open (no callers),SB vs HJ,suited_broadway,17,0.0,47.1,52.9
+Humans,vs open (no callers),SB vs HJ,suited_connector,71,71.8,22.5,5.6
+Humans,vs open (no callers),SB vs HJ,suited_other,141,93.6,6.4,0.0
+Humans,vs open (no callers),SB vs LJ,offsuit_ace,108,78.7,11.1,10.2
+Humans,vs open (no callers),SB vs LJ,offsuit_broadway,55,92.7,5.5,1.8
+Humans,vs open (no callers),SB vs LJ,offsuit_other,571,100.0,0.0,0.0
+Humans,vs open (no callers),SB vs LJ,pair,56,30.4,37.5,32.1
+Humans,vs open (no callers),SB vs LJ,suited_ace,48,31.2,43.8,25.0
+Humans,vs open (no callers),SB vs LJ,suited_broadway,12,25.0,58.3,16.7
+Humans,vs open (no callers),SB vs LJ,suited_connector,49,71.4,22.4,6.1
+Humans,vs open (no callers),SB vs LJ,suited_other,137,97.1,2.9,0.0
+Humans,vs open (no callers),any,offsuit_ace,1954,59.4,24.5,16.1
+Humans,vs open (no callers),any,offsuit_broadway,937,57.0,34.5,8.5
+Humans,vs open (no callers),any,offsuit_other,10013,92.7,7.1,0.2
+Humans,vs open (no callers),any,pair,1035,13.1,47.8,39.0
+Humans,vs open (no callers),any,suited_ace,657,16.6,43.2,40.2
+Humans,vs open (no callers),any,suited_broadway,307,7.8,46.9,45.3
+Humans,vs open (no callers),any,suited_connector,869,50.2,29.0,20.8
+Humans,vs open (no callers),any,suited_other,2440,71.8,25.7,2.5
+Pluribus,RFI,BTN,offsuit_ace,152,11.8,0.0,88.2
+Pluribus,RFI,BTN,offsuit_broadway,88,0.0,0.0,100.0
+Pluribus,RFI,BTN,offsuit_other,796,89.9,0.0,10.1
+Pluribus,RFI,BTN,pair,102,0.0,0.0,100.0
+Pluribus,RFI,BTN,suited_ace,48,0.0,0.0,100.0
+Pluribus,RFI,BTN,suited_broadway,20,0.0,0.0,100.0
+Pluribus,RFI,BTN,suited_connector,76,28.9,0.0,71.1
+Pluribus,RFI,BTN,suited_other,212,49.1,0.0,50.9
+Pluribus,RFI,CO,offsuit_ace,218,41.3,0.0,58.7
+Pluribus,RFI,CO,offsuit_broadway,122,0.0,0.0,100.0
+Pluribus,RFI,CO,offsuit_other,1182,99.8,0.0,0.2
+Pluribus,RFI,CO,pair,106,0.0,0.0,100.0
+Pluribus,RFI,CO,suited_ace,88,0.0,0.0,100.0
+Pluribus,RFI,CO,suited_broadway,60,0.0,0.0,100.0
+Pluribus,RFI,CO,suited_connector,100,48.0,0.0,52.0
+Pluribus,RFI,CO,suited_other,272,63.2,0.0,36.8
+Pluribus,RFI,HJ,offsuit_ace,276,67.4,0.0,32.6
+Pluribus,RFI,HJ,offsuit_broadway,166,32.5,0.0,67.5
+Pluribus,RFI,HJ,offsuit_other,1418,100.0,0.0,0.0
+Pluribus,RFI,HJ,pair,172,9.3,0.0,90.7
+Pluribus,RFI,HJ,suited_ace,112,0.0,0.0,100.0
+Pluribus,RFI,HJ,suited_broadway,54,0.0,0.0,100.0
+Pluribus,RFI,HJ,suited_connector,132,57.6,0.0,42.4
+Pluribus,RFI,HJ,suited_other,332,81.9,0.0,18.1
+Pluribus,RFI,LJ,offsuit_ace,362,66.3,0.6,33.1
+Pluribus,RFI,LJ,offsuit_broadway,182,64.8,0.0,35.2
+Pluribus,RFI,LJ,offsuit_other,1818,100.0,0.0,0.0
+Pluribus,RFI,LJ,pair,176,17.0,1.1,81.8
+Pluribus,RFI,LJ,suited_ace,132,0.0,0.0,100.0
+Pluribus,RFI,LJ,suited_broadway,62,0.0,0.0,100.0
+Pluribus,RFI,LJ,suited_connector,166,74.7,0.0,25.3
+Pluribus,RFI,LJ,suited_other,428,89.3,0.0,10.7
+Pluribus,RFI,SB,offsuit_ace,100,0.0,40.0,60.0
+Pluribus,RFI,SB,offsuit_broadway,38,0.0,57.9,42.1
+Pluribus,RFI,SB,offsuit_other,460,65.7,20.4,13.9
+Pluribus,RFI,SB,pair,66,0.0,39.4,60.6
+Pluribus,RFI,SB,suited_ace,32,0.0,25.0,75.0
+Pluribus,RFI,SB,suited_broadway,16,0.0,0.0,100.0
+Pluribus,RFI,SB,suited_connector,18,11.1,44.4,44.4
+Pluribus,RFI,SB,suited_other,110,16.4,41.8,41.8
+Pluribus,opener vs 3-bet,BB,offsuit_other,3,100.0,0.0,0.0
+Pluribus,opener vs 3-bet,BB,pair,1,0.0,100.0,0.0
+Pluribus,opener vs 3-bet,BB,suited_ace,1,0.0,100.0,0.0
+Pluribus,opener vs 3-bet,BTN,offsuit_ace,17,76.5,11.8,11.8
+Pluribus,opener vs 3-bet,BTN,offsuit_broadway,12,50.0,33.3,16.7
+Pluribus,opener vs 3-bet,BTN,offsuit_other,11,100.0,0.0,0.0
+Pluribus,opener vs 3-bet,BTN,pair,15,6.7,73.3,20.0
+Pluribus,opener vs 3-bet,BTN,suited_ace,5,20.0,80.0,0.0
+Pluribus,opener vs 3-bet,BTN,suited_broadway,5,0.0,100.0,0.0
+Pluribus,opener vs 3-bet,BTN,suited_connector,4,0.0,100.0,0.0
+Pluribus,opener vs 3-bet,BTN,suited_other,14,78.6,21.4,0.0
+Pluribus,opener vs 3-bet,CO,offsuit_ace,10,70.0,10.0,20.0
+Pluribus,opener vs 3-bet,CO,offsuit_broadway,14,92.9,0.0,7.1
+Pluribus,opener vs 3-bet,CO,pair,18,11.1,55.6,33.3
+Pluribus,opener vs 3-bet,CO,suited_ace,15,40.0,53.3,6.7
+Pluribus,opener vs 3-bet,CO,suited_broadway,4,25.0,75.0,0.0
+Pluribus,opener vs 3-bet,CO,suited_connector,13,46.2,46.2,7.7
+Pluribus,opener vs 3-bet,CO,suited_other,13,84.6,7.7,7.7
+Pluribus,opener vs 3-bet,HJ,offsuit_ace,15,53.3,13.3,33.3
+Pluribus,opener vs 3-bet,HJ,offsuit_broadway,16,100.0,0.0,0.0
+Pluribus,opener vs 3-bet,HJ,pair,20,20.0,60.0,20.0
+Pluribus,opener vs 3-bet,HJ,suited_ace,5,0.0,100.0,0.0
+Pluribus,opener vs 3-bet,HJ,suited_broadway,5,0.0,80.0,20.0
+Pluribus,opener vs 3-bet,HJ,suited_connector,7,57.1,42.9,0.0
+Pluribus,opener vs 3-bet,HJ,suited_other,6,100.0,0.0,0.0
+Pluribus,opener vs 3-bet,LJ,offsuit_ace,11,63.6,9.1,27.3
+Pluribus,opener vs 3-bet,LJ,offsuit_broadway,5,100.0,0.0,0.0
+Pluribus,opener vs 3-bet,LJ,pair,10,10.0,80.0,10.0
+Pluribus,opener vs 3-bet,LJ,suited_ace,16,31.2,43.8,25.0
+Pluribus,opener vs 3-bet,LJ,suited_broadway,6,16.7,50.0,33.3
+Pluribus,opener vs 3-bet,LJ,suited_connector,3,66.7,33.3,0.0
+Pluribus,opener vs 3-bet,LJ,suited_other,3,100.0,0.0,0.0
+Pluribus,opener vs 3-bet,SB,offsuit_ace,4,75.0,0.0,25.0
+Pluribus,opener vs 3-bet,SB,offsuit_broadway,3,100.0,0.0,0.0
+Pluribus,opener vs 3-bet,SB,offsuit_other,3,100.0,0.0,0.0
+Pluribus,opener vs 3-bet,SB,pair,1,0.0,100.0,0.0
+Pluribus,opener vs 3-bet,SB,suited_ace,1,0.0,100.0,0.0
+Pluribus,opener vs 3-bet,SB,suited_other,5,80.0,20.0,0.0
+Pluribus,opener vs 3-bet,any,offsuit_ace,57,66.7,10.5,22.8
+Pluribus,opener vs 3-bet,any,offsuit_broadway,50,86.0,8.0,6.0
+Pluribus,opener vs 3-bet,any,offsuit_other,17,100.0,0.0,0.0
+Pluribus,opener vs 3-bet,any,pair,65,12.3,66.2,21.5
+Pluribus,opener vs 3-bet,any,suited_ace,43,27.9,60.5,11.6
+Pluribus,opener vs 3-bet,any,suited_broadway,20,10.0,75.0,15.0
+Pluribus,opener vs 3-bet,any,suited_connector,27,44.4,51.9,3.7
+Pluribus,opener vs 3-bet,any,suited_other,41,85.4,12.2,2.4
+Pluribus,vs open (no callers),BB vs BTN,offsuit_ace,30,3.3,70.0,26.7
+Pluribus,vs open (no callers),BB vs BTN,offsuit_broadway,20,0.0,80.0,20.0
+Pluribus,vs open (no callers),BB vs BTN,offsuit_other,132,73.5,24.2,2.3
+Pluribus,vs open (no callers),BB vs BTN,pair,17,0.0,52.9,47.1
+Pluribus,vs open (no callers),BB vs BTN,suited_ace,10,0.0,70.0,30.0
+Pluribus,vs open (no callers),BB vs BTN,suited_broadway,8,12.5,62.5,25.0
+Pluribus,vs open (no callers),BB vs BTN,suited_connector,8,0.0,75.0,25.0
+Pluribus,vs open (no callers),BB vs BTN,suited_other,32,3.1,96.9,0.0
+Pluribus,vs open (no callers),BB vs CO,offsuit_ace,22,13.6,59.1,27.3
+Pluribus,vs open (no callers),BB vs CO,offsuit_broadway,10,0.0,80.0,20.0
+Pluribus,vs open (no callers),BB vs CO,offsuit_other,124,83.1,16.9,0.0
+Pluribus,vs open (no callers),BB vs CO,pair,11,0.0,72.7,27.3
+Pluribus,vs open (no callers),BB vs CO,suited_ace,10,0.0,80.0,20.0
+Pluribus,vs open (no callers),BB vs CO,suited_broadway,1,0.0,100.0,0.0
+Pluribus,vs open (no callers),BB vs CO,suited_connector,12,0.0,50.0,50.0
+Pluribus,vs open (no callers),BB vs CO,suited_other,30,0.0,100.0,0.0
+Pluribus,vs open (no callers),BB vs HJ,offsuit_ace,9,22.2,77.8,0.0
+Pluribus,vs open (no callers),BB vs HJ,offsuit_broadway,7,0.0,100.0,0.0
+Pluribus,vs open (no callers),BB vs HJ,offsuit_other,100,85.0,15.0,0.0
+Pluribus,vs open (no callers),BB vs HJ,pair,12,0.0,58.3,41.7
+Pluribus,vs open (no callers),BB vs HJ,suited_ace,4,0.0,100.0,0.0
+Pluribus,vs open (no callers),BB vs HJ,suited_broadway,4,0.0,50.0,50.0
+Pluribus,vs open (no callers),BB vs HJ,suited_connector,12,0.0,83.3,16.7
+Pluribus,vs open (no callers),BB vs HJ,suited_other,22,36.4,63.6,0.0
+Pluribus,vs open (no callers),BB vs LJ,offsuit_ace,16,50.0,50.0,0.0
+Pluribus,vs open (no callers),BB vs LJ,offsuit_broadway,8,0.0,100.0,0.0
+Pluribus,vs open (no callers),BB vs LJ,offsuit_other,101,91.1,8.9,0.0
+Pluribus,vs open (no callers),BB vs LJ,pair,11,0.0,100.0,0.0
+Pluribus,vs open (no callers),BB vs LJ,suited_ace,3,0.0,100.0,0.0
+Pluribus,vs open (no callers),BB vs LJ,suited_broadway,2,0.0,0.0,100.0
+Pluribus,vs open (no callers),BB vs LJ,suited_connector,8,0.0,87.5,12.5
+Pluribus,vs open (no callers),BB vs LJ,suited_other,19,31.6,68.4,0.0
+Pluribus,vs open (no callers),BB vs SB,offsuit_ace,24,0.0,62.5,37.5
+Pluribus,vs open (no callers),BB vs SB,offsuit_broadway,6,0.0,100.0,0.0
+Pluribus,vs open (no callers),BB vs SB,offsuit_other,85,63.5,25.9,10.6
+Pluribus,vs open (no callers),BB vs SB,pair,6,0.0,33.3,66.7
+Pluribus,vs open (no callers),BB vs SB,suited_ace,4,0.0,100.0,0.0
+Pluribus,vs open (no callers),BB vs SB,suited_broadway,1,0.0,100.0,0.0
+Pluribus,vs open (no callers),BB vs SB,suited_connector,5,0.0,40.0,60.0
+Pluribus,vs open (no callers),BB vs SB,suited_other,16,0.0,100.0,0.0
+Pluribus,vs open (no callers),BTN vs CO,offsuit_ace,24,62.5,8.3,29.2
+Pluribus,vs open (no callers),BTN vs CO,offsuit_broadway,17,52.9,23.5,23.5
+Pluribus,vs open (no callers),BTN vs CO,offsuit_other,204,100.0,0.0,0.0
+Pluribus,vs open (no callers),BTN vs CO,pair,24,0.0,66.7,33.3
+Pluribus,vs open (no callers),BTN vs CO,suited_ace,7,0.0,71.4,28.6
+Pluribus,vs open (no callers),BTN vs CO,suited_broadway,8,0.0,75.0,25.0
+Pluribus,vs open (no callers),BTN vs CO,suited_connector,17,70.6,23.5,5.9
+Pluribus,vs open (no callers),BTN vs CO,suited_other,57,93.0,3.5,3.5
+Pluribus,vs open (no callers),BTN vs HJ,offsuit_ace,35,68.6,0.0,31.4
+Pluribus,vs open (no callers),BTN vs HJ,offsuit_broadway,10,100.0,0.0,0.0
+Pluribus,vs open (no callers),BTN vs HJ,offsuit_other,157,100.0,0.0,0.0
+Pluribus,vs open (no callers),BTN vs HJ,pair,11,9.1,45.5,45.5
+Pluribus,vs open (no callers),BTN vs HJ,suited_ace,14,0.0,92.9,7.1
+Pluribus,vs open (no callers),BTN vs HJ,suited_broadway,4,0.0,100.0,0.0
+Pluribus,vs open (no callers),BTN vs HJ,suited_connector,13,46.2,38.5,15.4
+Pluribus,vs open (no callers),BTN vs HJ,suited_other,34,94.1,0.0,5.9
+Pluribus,vs open (no callers),BTN vs LJ,offsuit_ace,25,80.0,12.0,8.0
+Pluribus,vs open (no callers),BTN vs LJ,offsuit_broadway,14,92.9,7.1,0.0
+Pluribus,vs open (no callers),BTN vs LJ,offsuit_other,118,100.0,0.0,0.0
+Pluribus,vs open (no callers),BTN vs LJ,pair,12,8.3,75.0,16.7
+Pluribus,vs open (no callers),BTN vs LJ,suited_ace,8,0.0,62.5,37.5
+Pluribus,vs open (no callers),BTN vs LJ,suited_broadway,2,0.0,100.0,0.0
+Pluribus,vs open (no callers),BTN vs LJ,suited_connector,9,22.2,55.6,22.2
+Pluribus,vs open (no callers),BTN vs LJ,suited_other,19,89.5,5.3,5.3
+Pluribus,vs open (no callers),CO vs HJ,offsuit_ace,32,68.8,9.4,21.9
+Pluribus,vs open (no callers),CO vs HJ,offsuit_broadway,13,76.9,0.0,23.1
+Pluribus,vs open (no callers),CO vs HJ,offsuit_other,167,100.0,0.0,0.0
+Pluribus,vs open (no callers),CO vs HJ,pair,16,43.8,12.5,43.8
+Pluribus,vs open (no callers),CO vs HJ,suited_ace,11,18.2,54.5,27.3
+Pluribus,vs open (no callers),CO vs HJ,suited_broadway,7,0.0,57.1,42.9
+Pluribus,vs open (no callers),CO vs HJ,suited_connector,8,87.5,0.0,12.5
+Pluribus,vs open (no callers),CO vs HJ,suited_other,50,96.0,0.0,4.0
+Pluribus,vs open (no callers),CO vs LJ,offsuit_ace,37,91.9,8.1,0.0
+Pluribus,vs open (no callers),CO vs LJ,offsuit_broadway,11,90.9,0.0,9.1
+Pluribus,vs open (no callers),CO vs LJ,offsuit_other,144,100.0,0.0,0.0
+Pluribus,vs open (no callers),CO vs LJ,pair,14,35.7,42.9,21.4
+Pluribus,vs open (no callers),CO vs LJ,suited_ace,10,20.0,40.0,40.0
+Pluribus,vs open (no callers),CO vs LJ,suited_broadway,3,0.0,33.3,66.7
+Pluribus,vs open (no callers),CO vs LJ,suited_connector,11,90.9,9.1,0.0
+Pluribus,vs open (no callers),CO vs LJ,suited_other,38,100.0,0.0,0.0
+Pluribus,vs open (no callers),HJ vs LJ,offsuit_ace,44,88.6,6.8,4.5
+Pluribus,vs open (no callers),HJ vs LJ,offsuit_broadway,19,89.5,0.0,10.5
+Pluribus,vs open (no callers),HJ vs LJ,offsuit_other,180,100.0,0.0,0.0
+Pluribus,vs open (no callers),HJ vs LJ,pair,8,50.0,25.0,25.0
+Pluribus,vs open (no callers),HJ vs LJ,suited_ace,12,25.0,16.7,58.3
+Pluribus,vs open (no callers),HJ vs LJ,suited_broadway,5,0.0,40.0,60.0
+Pluribus,vs open (no callers),HJ vs LJ,suited_connector,19,78.9,10.5,10.5
+Pluribus,vs open (no callers),HJ vs LJ,suited_other,48,100.0,0.0,0.0
+Pluribus,vs open (no callers),SB vs BTN,offsuit_ace,42,73.8,16.7,9.5
+Pluribus,vs open (no callers),SB vs BTN,offsuit_broadway,14,42.9,28.6,28.6
+Pluribus,vs open (no callers),SB vs BTN,offsuit_other,194,100.0,0.0,0.0
+Pluribus,vs open (no callers),SB vs BTN,pair,29,0.0,48.3,51.7
+Pluribus,vs open (no callers),SB vs BTN,suited_ace,18,0.0,83.3,16.7
+Pluribus,vs open (no callers),SB vs BTN,suited_broadway,10,0.0,20.0,80.0
+Pluribus,vs open (no callers),SB vs BTN,suited_connector,20,40.0,30.0,30.0
+Pluribus,vs open (no callers),SB vs BTN,suited_other,47,87.2,6.4,6.4
+Pluribus,vs open (no callers),SB vs CO,offsuit_ace,21,71.4,23.8,4.8
+Pluribus,vs open (no callers),SB vs CO,offsuit_broadway,15,73.3,6.7,20.0
+Pluribus,vs open (no callers),SB vs CO,offsuit_other,141,100.0,0.0,0.0
+Pluribus,vs open (no callers),SB vs CO,pair,13,0.0,61.5,38.5
+Pluribus,vs open (no callers),SB vs CO,suited_ace,10,0.0,80.0,20.0
+Pluribus,vs open (no callers),SB vs CO,suited_broadway,5,0.0,60.0,40.0
+Pluribus,vs open (no callers),SB vs CO,suited_connector,9,44.4,33.3,22.2
+Pluribus,vs open (no callers),SB vs CO,suited_other,33,81.8,18.2,0.0
+Pluribus,vs open (no callers),SB vs HJ,offsuit_ace,22,77.3,4.5,18.2
+Pluribus,vs open (no callers),SB vs HJ,offsuit_broadway,10,80.0,20.0,0.0
+Pluribus,vs open (no callers),SB vs HJ,offsuit_other,96,100.0,0.0,0.0
+Pluribus,vs open (no callers),SB vs HJ,pair,9,0.0,44.4,55.6
+Pluribus,vs open (no callers),SB vs HJ,suited_ace,4,0.0,75.0,25.0
+Pluribus,vs open (no callers),SB vs HJ,suited_broadway,9,0.0,77.8,22.2
+Pluribus,vs open (no callers),SB vs HJ,suited_connector,9,44.4,22.2,33.3
+Pluribus,vs open (no callers),SB vs HJ,suited_other,20,100.0,0.0,0.0
+Pluribus,vs open (no callers),SB vs LJ,offsuit_ace,19,89.5,10.5,0.0
+Pluribus,vs open (no callers),SB vs LJ,offsuit_broadway,10,100.0,0.0,0.0
+Pluribus,vs open (no callers),SB vs LJ,offsuit_other,107,100.0,0.0,0.0
+Pluribus,vs open (no callers),SB vs LJ,pair,9,11.1,77.8,11.1
+Pluribus,vs open (no callers),SB vs LJ,suited_ace,12,25.0,75.0,0.0
+Pluribus,vs open (no callers),SB vs LJ,suited_broadway,4,0.0,50.0,50.0
+Pluribus,vs open (no callers),SB vs LJ,suited_connector,10,60.0,20.0,20.0
+Pluribus,vs open (no callers),SB vs LJ,suited_other,29,96.6,3.4,0.0
+Pluribus,vs open (no callers),any,offsuit_ace,402,61.7,23.1,15.2
+Pluribus,vs open (no callers),any,offsuit_broadway,184,56.5,31.0,12.5
+Pluribus,vs open (no callers),any,offsuit_other,2050,94.6,4.8,0.6
+Pluribus,vs open (no callers),any,pair,202,9.4,54.5,36.1
+Pluribus,vs open (no callers),any,suited_ace,137,7.3,70.1,22.6
+Pluribus,vs open (no callers),any,suited_broadway,73,1.4,57.5,41.1
+Pluribus,vs open (no callers),any,suited_connector,170,43.5,35.9,20.6
+Pluribus,vs open (no callers),any,suited_other,494,74.3,23.7,2.0

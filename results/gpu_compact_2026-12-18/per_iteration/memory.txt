@@ -1,0 +1,6 @@
+flop f32 cpu peak_rss_bytes 600031232
+flop f32 gpu peak_rss_bytes 991150080
+flop li cpu peak_rss_bytes 335593472
+flop li gpu peak_rss_bytes 1014464512
+flop compact cpu peak_rss_bytes 149667840
+flop compact gpu peak_rss_bytes 1007779840
