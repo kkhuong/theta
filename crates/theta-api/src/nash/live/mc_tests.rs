@@ -391,10 +391,20 @@ fn working_file_and_limits() {
     let shown = live_view(&id, &view).unwrap();
     let limits = super::super::limits();
     super::super::set_limits(super::super::Limits { idle: Duration::from_millis(30), ..limits });
+    // Polled, not a fixed sleep: no check here depends on the machine's speed (at most 10 s).
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
     std::thread::sleep(Duration::from_millis(50));
+    while status(&id).is_some() && std::time::Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
     assert!(status(&id).is_none());
     super::super::set_limits(limits);
-    std::thread::sleep(Duration::from_millis(300));
+    // The write happens on the expiry's own thread: wait for it (a slow CI runner, macos-15-intel, needed more than
+    // the 300 ms this test slept, 2026-12-18), at most 10 s.
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    while std::fs::read(&work).unwrap() == before && std::time::Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
     assert_ne!(std::fs::read(&work).unwrap(), before);
     assert_eq!(job("load", &merged(&view, json!({"path": work.to_str().unwrap()}))).unwrap(), shown);
 

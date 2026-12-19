@@ -12,7 +12,8 @@
 # 4. waits read-only (`gh run list` / `gh run view -R kkhuong/theta`) for the run of exactly that commit, prints each
 #    job's result, and deletes the `ci/NAME` branch afterwards (the run stays listed) unless --keep.
 #
-# Exit 0: the run succeeded (skipped jobs are fine). 1: it failed (the failing jobs are listed; logs:
+# Exit 0: the run succeeded (skipped jobs are fine), or every job that failed also failed in main's latest finished
+# run ("known failure on main", printed). 1: a new failure (the failing jobs are listed; logs:
 # `gh run view ID -R kkhuong/theta --log-failed`). 2: usage. 3: CI unavailable (no mirror remote, no gh, the secret
 # scan refused, the push failed, no run started within 10 minutes, or it did not end within the timeout, default 150
 # minutes): integrate.sh then falls back to the local suite.
@@ -65,4 +66,23 @@ done
 gh run view "$id" -R "$REPO" --json jobs -q '.jobs[] | "  " + (.conclusion | ascii_upcase) + "  " + .name' | sort -k2
 conclusion=$(gh run view "$id" -R "$REPO" --json conclusion -q .conclusion)
 echo "ci-branch: run $id $conclusion after $(( (SECONDS - start) / 60 )) min"
-[ "$conclusion" = success ]
+[ "$conclusion" = success ] && exit 0
+# Only new failures block (coordinator 2026-12-18): a job that also failed in main's latest finished run is a known
+# failure on main, printed, not counted. A cancelled run of main does not count as a reference.
+failed=$(gh run view "$id" -R "$REPO" --json jobs -q '.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled") | .name')
+mainrun=$(gh run list -R "$REPO" --branch main --event push --limit 10 --json databaseId,status,conclusion \
+      -q '[.[] | select(.status == "completed" and (.conclusion == "success" or .conclusion == "failure"))][0].databaseId' 2>/dev/null)
+known=""
+[ -n "$mainrun" ] && known=$(gh run view "$mainrun" -R "$REPO" --json jobs -q '.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out") | .name' 2>/dev/null)
+new=""
+while IFS= read -r job; do
+  [ -n "$job" ] || continue
+  if printf '%s\n' "$known" | grep -qxF "$job"; then echo "ci-branch: known failure on main (run $mainrun): $job"
+  else new="$new$job; "; fi
+done <<< "$failed"
+if [ -z "$new" ] && [ -n "$failed" ]; then
+  echo "ci-branch: run $id passes but for known failures on main (run $mainrun)"
+  exit 0
+fi
+echo "ci-branch: new failures: ${new:-none listed}"
+exit 1

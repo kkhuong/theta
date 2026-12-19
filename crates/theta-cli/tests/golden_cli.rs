@@ -99,12 +99,12 @@ fn remask(recorded: &str) -> String {
 
 fn normalise(s: &str, tmp: &str, fix: &str, base: &str, raw: bool) -> String {
     // Windows: paths use `\` (in JSON `\\`); compared with `/`, as recorded (the placeholders' paths too).
+    if raw {
+        // Help texts and the operation list: fixed text, nothing masked (and their `\` are text, not paths).
+        return s.replace(tmp, "{TMP}").replace(fix, "{FIX}").replace(base, "{BASE}");
+    }
     let slash = |t: &str| if cfg!(windows) { t.replace("\\\\", "/").replace('\\', "/") } else { t.to_string() };
     let s = slash(s).replace(&slash(tmp), "{TMP}").replace(&slash(fix), "{FIX}").replace(&slash(base), "{BASE}");
-    if raw {
-        // Help texts and the operation list: fixed text, nothing masked.
-        return s;
-    }
     let t = s.trim();
     if (t.starts_with('{') || t.starts_with('[')) && !t.is_empty() {
         if let Ok(v) = serde_json::from_str::<Value>(t) {
