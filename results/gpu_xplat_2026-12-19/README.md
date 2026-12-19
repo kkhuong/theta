@@ -126,7 +126,10 @@ units, bit identity, ICM, low_memory); Linux runs them all, plus an end-to-end `
 with `device: "gpu"` against `device: "cpu"` (run 50550582437: exploitability 0.08482 vs 0.08491 % pot, OOP game
 value 43.36433 vs 43.36435, `run.gpu_kernel` "wgpu" on llvmpipe).
 
-CI_MINUTES
+Passing run 50553366963 (gpu/xplat5): Linux 5 min (build 70 s, the kernel's tests 44 s, the theta build and the
+end-to-end solve 2 min), Windows 16 min (build 2.5 min, tests 13.5 min: WARP compiles each of the two kernels, DCFR and
+low_memory, in about 6 minutes; the pipeline cache reuses them for the other tests). About 21 runner-minutes per run;
+five iteration runs in all (gpu/xplat1-5, about 90 runner-minutes, free on the public repository).
 
 ## Not measured: speed
 
