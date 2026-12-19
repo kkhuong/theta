@@ -17736,7 +17736,10 @@ TOTAL: 6
         assert!(!tree.script_abort);
         assert!(report.contains("needed: 142 MB"));
         assert!(report.contains("margin: 142 MB"));
-        assert!(report.contains(&format!("available: {} MB", host_memory().1 >> 20)));
+        // available memory moves between two reads (file cache, other processes): the report's figure is within 1/8 of a fresh one
+        let avail: u64 = report.split("available: ").nth(1).and_then(|r| r.split(" MB").next()).unwrap().parse().unwrap();
+        let now = host_memory().1 >> 20;
+        assert!(avail.abs_diff(now) <= now / 8, "available {avail} MB in the report, {now} MB now");
         assert!(report.contains("estimate_rebuild_tree ok!\nEND\n"));
         let built = tree.built_algorithm.unwrap();
         assert_eq!(rebuild_flag(built), 0x8000_0000);
