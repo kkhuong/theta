@@ -1,0 +1,52 @@
+{
+ "board": "Ks 8d 4c 7h",
+ "pot": 9,
+ "players": [
+  {
+   "name": "BB",
+   "stack": 21,
+   "range": "99-22,A9s-A2s,K9s-K2s,Q9s-Q5s,J9s-J7s,T9s-T7s,98s-96s,87s-85s,76s-74s,65s-64s,54s,53s,43s,ATo-A2o,KTo-K8o,QTo-Q9o,JTo-J9o,T9o,98o,87o"
+  },
+  {
+   "name": "CO",
+   "stack": 16,
+   "range": "99-22,ATs-A2s,KTs+,K9s,QTs+,Q9s,J9s+,T8s+,97s+,86s+,75s+,64s+,54s,AJo-ATo,KJo+,QJo"
+  },
+  {
+   "name": "BTN",
+   "stack": 31,
+   "range": "TT-22,AQs-A6s,KTs+,QTs+,J9s+,T8s+,98s,87s,76s,65s,AQo-AJo,KQo"
+  }
+ ],
+ "bets": {
+  "bet": [
+   50
+  ],
+  "raise": [],
+  "allin": true
+ },
+ "cap": 2,
+ "round_to": 0.1,
+ "iterations": 50,
+ "check_every": 50,
+ "target_exploitability": 0,
+ "detail_depth": 1,
+ "others": [
+  20,
+  15,
+  50
+ ],
+ "equity": {
+  "model": "icm",
+  "payouts": [
+   40,
+   25,
+   15,
+   10,
+   6,
+   4
+  ]
+ },
+ "note": "final table 6-handed ICM 40/25/15/10/6/4; stacks behind 21/16/31 bb, pot 9 bb, others 20/15/50; turn, bet 50% + all-in, cap 2",
+ "hand_evs": true
+}

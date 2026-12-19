@@ -1,0 +1,73 @@
+{
+ "about": "preflop_memory: enumerated 3-way and a Monte Carlo game (no ante)",
+ "steps": [
+  {
+   "op": "preflop_memory",
+   "args": {
+    "nash": {
+     "stacks": [
+      10,
+      10,
+      10
+     ],
+     "big_blind": 1,
+     "small_blind": 0.5
+    }
+   }
+  },
+  {
+   "op": "preflop_memory",
+   "args": {
+    "nash": {
+     "stacks": [
+      100,
+      100
+     ],
+     "big_blind": 1,
+     "small_blind": 0.5,
+     "engine": "monte_carlo",
+     "tree": {
+      "type": "simple",
+      "preflop_sizes": [
+       "2.5bb",
+       "3x",
+       "all-in"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "op": "nash",
+   "args": {
+    "stacks": [
+     100,
+     100
+    ],
+    "big_blind": 1,
+    "small_blind": 0.5,
+    "engine": "monte_carlo",
+    "estimate_only": true,
+    "tree": {
+     "type": "simple",
+     "preflop_sizes": [
+      "2.5bb",
+      "3x",
+      "all-in"
+     ]
+    }
+   }
+  }
+ ],
+ "mask": [
+  "gpu",
+  "why_cpu",
+  "available_bytes",
+  "free_bytes",
+  "limit_bytes",
+  "total_bytes"
+ ],
+ "text_mask": [
+  "Needs about"
+ ]
+}

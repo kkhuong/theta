@@ -1,0 +1,1136 @@
+{
+  "case": "tracker_import",
+  "about": "tracker_import: the SQL for a filter, and the hands from returned rows",
+  "steps": [
+    {
+      "op": "tracker_import",
+      "json": {
+        "sql": "select gamenumber, handtimestamp + interval ' 0 hours' as handtimestamp, tourneynumber, handhistory, pokersite_id from handhistories where pokersite_id in (0,1,2,4,9,12,17,19,20,22,24) and tourneynumber != '' and date(handtimestamp + interval ' 0 hours')>='2026-11-20' and date(handtimestamp)<='2026-11-21' order by handtimestamp desc limit 5000"
+      },
+      "text": [
+        "select gamenumber, handtimestamp + interval ' 0 hours' as handtimestamp, tourneynumber, handhistory, pokersite_id from handhistories where pokersite_id in (0,1,2,4,9,12,17,19,20,22,24) and tourneynumber != '' and date(handtimestamp + interval ' 0 hours')>='2026-11-20' and date(handtimestamp)<='2026-11-21' order by handtimestamp desc limit 5000"
+      ]
+    },
+    {
+      "op": "tracker_import",
+      "json": {
+        "sql": "select gamenumber, handtimestamp + interval ' 0 hours' as handtimestamp, tourneynumber, handhistory, pokersite_id from handhistories where pokersite_id in (0,1,2,4,9,12,17,19,20,22,24) and tourneynumber != '' and date(handtimestamp + interval ' 0 hours')>='2026-11-20' and date(handtimestamp)<='2026-11-21' order by handtimestamp desc limit 1"
+      },
+      "text": [
+        "select gamenumber, handtimestamp + interval ' 0 hours' as handtimestamp, tourneynumber, handhistory, pokersite_id from handhistories where pokersite_id in (0,1,2,4,9,12,17,19,20,22,24) and tourneynumber != '' and date(handtimestamp + interval ' 0 hours')>='2026-11-20' and date(handtimestamp)<='2026-11-21' order by handtimestamp desc limit 1"
+      ]
+    },
+    {
+      "op": "tracker_import",
+      "json": {
+        "sql": "select gamenumber, handtimestamp + interval ' 2 hours' as handtimestamp, tourneynumber, handhistory, pokersite_id from handhistories where pokersite_id in (0,1,2,4,9,12,17,19,20,22,24) and tourneynumber != '' and date(handtimestamp)<='1970-01-02' order by handtimestamp desc ",
+        "hands": [
+          {
+            "site": "pokerstars",
+            "id": "200000000001",
+            "name": "H-200000000001",
+            "date": "2021-03-14 21:05:12",
+            "tournament": {
+              "id": "3000000001",
+              "buy_in": 10.0,
+              "fee": 1.0,
+              "entrants": 0,
+              "first_hand": "2021-03-14 21:05:12",
+              "last_hand": "2021-03-14 21:05:12"
+            },
+            "big_blind": 150.0,
+            "small_blind": 75.0,
+            "ante": 15.0,
+            "skip_sb": false,
+            "moving_button": true,
+            "players": [
+              {
+                "name": "alpha",
+                "seat": 1,
+                "stack": 1500.0
+              },
+              {
+                "name": "bravo",
+                "seat": 3,
+                "stack": 2890.0
+              },
+              {
+                "name": "Hero",
+                "seat": 4,
+                "stack": 1210.0,
+                "cards": "AhKd"
+              },
+              {
+                "name": "delta",
+                "seat": 7,
+                "stack": 3400.0
+              }
+            ],
+            "hero": 2,
+            "hero_hand": "AKo",
+            "bounties": null,
+            "actions": [
+              {
+                "street": 0,
+                "player": 0,
+                "action": "fold"
+              },
+              {
+                "street": 0,
+                "player": 1,
+                "action": "raise",
+                "amount": 2875.0,
+                "all_in": true
+              },
+              {
+                "street": 0,
+                "player": 2,
+                "action": "call",
+                "amount": 1120.0,
+                "all_in": true
+              },
+              {
+                "street": 0,
+                "player": 3,
+                "action": "fold"
+              }
+            ],
+            "board": [
+              "9h7d2c",
+              "Ks",
+              "3s"
+            ],
+            "effective_stack": 1210.0,
+            "push_or_fold": true,
+            "nash": {
+              "stacks": [
+                1500.0,
+                2890.0,
+                1210.0,
+                3400.0
+              ],
+              "big_blind": 150.0,
+              "small_blind": 75.0,
+              "ante": 15.0,
+              "moving_button": true
+            }
+          },
+          {
+            "site": "fulltilt",
+            "id": "23386075318",
+            "name": "H-23386075318",
+            "date": "2010-08-31 00:44:07",
+            "tournament": {
+              "id": "189923499",
+              "buy_in": 10.0,
+              "fee": 0.0,
+              "entrants": 0,
+              "first_hand": "2010-08-31 00:44:07",
+              "last_hand": "2010-08-31 00:44:07"
+            },
+            "big_blind": 200.0,
+            "small_blind": 100.0,
+            "ante": 0.0,
+            "skip_sb": false,
+            "moving_button": false,
+            "players": [
+              {
+                "name": "shorty",
+                "seat": 6,
+                "stack": 835.0
+              },
+              {
+                "name": "Hero",
+                "seat": 1,
+                "stack": 2150.0,
+                "cards": "AhJh"
+              },
+              {
+                "name": "villain one",
+                "seat": 3,
+                "stack": 1640.0
+              },
+              {
+                "name": "BigStack_99",
+                "seat": 4,
+                "stack": 3875.0
+              }
+            ],
+            "hero": 1,
+            "hero_hand": "AJs",
+            "bounties": null,
+            "actions": [
+              {
+                "street": 0,
+                "player": 0,
+                "action": "raise",
+                "amount": 835.0,
+                "all_in": true
+              },
+              {
+                "street": 0,
+                "player": 1,
+                "action": "call",
+                "amount": 835.0,
+                "all_in": false
+              },
+              {
+                "street": 0,
+                "player": 2,
+                "action": "fold"
+              },
+              {
+                "street": 0,
+                "player": 3,
+                "action": "fold"
+              }
+            ],
+            "board": [
+              "Jd9h2c",
+              "Ks",
+              "3s"
+            ],
+            "effective_stack": 2150.0,
+            "push_or_fold": true,
+            "nash": {
+              "stacks": [
+                835.0,
+                2150.0,
+                1640.0,
+                3875.0
+              ],
+              "big_blind": 200.0,
+              "small_blind": 100.0,
+              "ante": 0.0
+            }
+          },
+          {
+            "site": "partypoker_tourney",
+            "id": "3482497249",
+            "name": "H-3482497249",
+            "date": "2008-06-28 21:21:31",
+            "tournament": {
+              "id": "Tournament 12345678",
+              "buy_in": 10.0,
+              "fee": 1.0,
+              "entrants": 0,
+              "first_hand": "2008-06-28 21:21:31",
+              "last_hand": "2008-06-28 21:21:31"
+            },
+            "big_blind": 300.0,
+            "small_blind": 150.0,
+            "ante": 25.0,
+            "skip_sb": false,
+            "moving_button": false,
+            "players": [
+              {
+                "name": "alpha",
+                "seat": 1,
+                "stack": 2850.0
+              },
+              {
+                "name": "Hero",
+                "seat": 3,
+                "stack": 1250.0,
+                "cards": "AhKd"
+              },
+              {
+                "name": "bravo_x",
+                "seat": 5,
+                "stack": 4100.0
+              },
+              {
+                "name": "Mr. Charlie",
+                "seat": 8,
+                "stack": 1800.0
+              }
+            ],
+            "hero": 1,
+            "hero_hand": "AKo",
+            "bounties": null,
+            "actions": [
+              {
+                "street": 0,
+                "player": 0,
+                "action": "fold"
+              },
+              {
+                "street": 0,
+                "player": 1,
+                "action": "raise",
+                "amount": 1225.0,
+                "all_in": false
+              },
+              {
+                "street": 0,
+                "player": 2,
+                "action": "fold"
+              },
+              {
+                "street": 0,
+                "player": 3,
+                "action": "call",
+                "amount": 925.0,
+                "all_in": false
+              }
+            ],
+            "board": [
+              "9h7d2c",
+              "Ks",
+              "3s"
+            ],
+            "effective_stack": 1250.0,
+            "push_or_fold": true,
+            "nash": {
+              "stacks": [
+                2850.0,
+                1250.0,
+                4100.0,
+                1800.0
+              ],
+              "big_blind": 300.0,
+              "small_blind": 150.0,
+              "ante": 25.0
+            }
+          },
+          {
+            "site": "ongame",
+            "id": "T5-123456789-12",
+            "name": "T5-123456789-12",
+            "date": "2009-07-13 21:37:35",
+            "tournament": {
+              "id": "123456789",
+              "buy_in": 5.0,
+              "fee": 0.0,
+              "entrants": 0,
+              "first_hand": "2009-07-13 21:37:35",
+              "last_hand": "2009-07-13 21:37:35"
+            },
+            "big_blind": 100.0,
+            "small_blind": 50.0,
+            "ante": 10.0,
+            "skip_sb": false,
+            "moving_button": false,
+            "players": [
+              {
+                "name": "alpha",
+                "seat": 1,
+                "stack": 1500.0
+              },
+              {
+                "name": "Hero",
+                "seat": 3,
+                "stack": 2000.0,
+                "cards": "AhKd"
+              },
+              {
+                "name": "bravo",
+                "seat": 4,
+                "stack": 250.0
+              },
+              {
+                "name": "Charlie B",
+                "seat": 9,
+                "stack": 2250.0
+              }
+            ],
+            "hero": 1,
+            "hero_hand": "AKo",
+            "bounties": null,
+            "actions": [
+              {
+                "street": 0,
+                "player": 0,
+                "action": "fold"
+              },
+              {
+                "street": 0,
+                "player": 1,
+                "action": "raise",
+                "amount": 300.0,
+                "all_in": false
+              },
+              {
+                "street": 0,
+                "player": 2,
+                "action": "call",
+                "amount": 190.0,
+                "all_in": true
+              },
+              {
+                "street": 0,
+                "player": 3,
+                "action": "call",
+                "amount": 200.0,
+                "all_in": false
+              },
+              {
+                "street": 1,
+                "player": 3,
+                "action": "check"
+              },
+              {
+                "street": 1,
+                "player": 1,
+                "action": "raise",
+                "amount": 400.0,
+                "all_in": false
+              },
+              {
+                "street": 1,
+                "player": 3,
+                "action": "fold"
+              }
+            ],
+            "board": [
+              "9h7d2c",
+              "Ks",
+              "3s"
+            ],
+            "effective_stack": 2000.0,
+            "push_or_fold": true,
+            "nash": {
+              "stacks": [
+                1500.0,
+                2000.0,
+                250.0,
+                2250.0
+              ],
+              "big_blind": 100.0,
+              "small_blind": 50.0,
+              "ante": 10.0
+            }
+          },
+          {
+            "site": "pkr",
+            "id": "2071234567",
+            "name": "H-2071234567",
+            "date": "2009-10-14 19:25:13",
+            "tournament": {
+              "id": "Sit & Go 12345",
+              "buy_in": 5.0,
+              "fee": 0.5,
+              "entrants": 6,
+              "first_hand": "2009-10-14 19:25:13",
+              "last_hand": "2009-10-14 19:25:13"
+            },
+            "big_blind": 50.0,
+            "small_blind": 25.0,
+            "ante": 5.0,
+            "skip_sb": false,
+            "moving_button": false,
+            "players": [
+              {
+                "name": "alpha",
+                "seat": 1,
+                "stack": 1500.0
+              },
+              {
+                "name": "Hero",
+                "seat": 4,
+                "stack": 1450.0,
+                "cards": "AhKd"
+              },
+              {
+                "name": "bravo",
+                "seat": 5,
+                "stack": 435.0
+              },
+              {
+                "name": "Charlie B",
+                "seat": 8,
+                "stack": 2615.0
+              }
+            ],
+            "hero": 1,
+            "hero_hand": "AKo",
+            "bounties": null,
+            "actions": [
+              {
+                "street": 0,
+                "player": 0,
+                "action": "fold"
+              },
+              {
+                "street": 0,
+                "player": 1,
+                "action": "raise",
+                "amount": 150.0,
+                "all_in": false
+              },
+              {
+                "street": 0,
+                "player": 2,
+                "action": "call",
+                "amount": 405.0,
+                "all_in": true
+              },
+              {
+                "street": 0,
+                "player": 3,
+                "action": "call",
+                "amount": 380.0,
+                "all_in": false
+              },
+              {
+                "street": 0,
+                "player": 1,
+                "action": "call",
+                "amount": 280.0,
+                "all_in": false
+              },
+              {
+                "street": 1,
+                "player": 3,
+                "action": "check"
+              },
+              {
+                "street": 1,
+                "player": 1,
+                "action": "raise",
+                "amount": 800.0,
+                "all_in": false
+              },
+              {
+                "street": 1,
+                "player": 3,
+                "action": "fold"
+              }
+            ],
+            "board": [
+              "9h7d2c",
+              "Ks",
+              "3s"
+            ],
+            "effective_stack": 1450.0,
+            "push_or_fold": true,
+            "nash": {
+              "stacks": [
+                1500.0,
+                1450.0,
+                435.0,
+                2615.0
+              ],
+              "big_blind": 50.0,
+              "small_blind": 25.0,
+              "ante": 5.0
+            }
+          },
+          {
+            "site": "winamax",
+            "id": "1349125483",
+            "name": "H-1349125483",
+            "date": "2012-10-01 23:04:43",
+            "tournament": {
+              "id": "12345678",
+              "buy_in": 0.9,
+              "fee": 0.1,
+              "entrants": 0,
+              "first_hand": "2012-10-01 23:04:43",
+              "last_hand": "2012-10-01 23:04:43"
+            },
+            "big_blind": 200.0,
+            "small_blind": 100.0,
+            "ante": 25.0,
+            "skip_sb": false,
+            "moving_button": false,
+            "players": [
+              {
+                "name": "alpha",
+                "seat": 1,
+                "stack": 3040.0
+              },
+              {
+                "name": "Hero",
+                "seat": 4,
+                "stack": 2970.0,
+                "cards": "AhKd"
+              },
+              {
+                "name": "bravo",
+                "seat": 5,
+                "stack": 435.0
+              },
+              {
+                "name": "Charlie B",
+                "seat": 8,
+                "stack": 5555.0
+              }
+            ],
+            "hero": 1,
+            "hero_hand": "AKo",
+            "bounties": null,
+            "actions": [
+              {
+                "street": 0,
+                "player": 0,
+                "action": "fold"
+              },
+              {
+                "street": 0,
+                "player": 1,
+                "action": "raise",
+                "amount": 600.0,
+                "all_in": false
+              },
+              {
+                "street": 0,
+                "player": 2,
+                "action": "call",
+                "amount": 310.0,
+                "all_in": true
+              },
+              {
+                "street": 0,
+                "player": 3,
+                "action": "call",
+                "amount": 400.0,
+                "all_in": false
+              },
+              {
+                "street": 1,
+                "player": 3,
+                "action": "check"
+              },
+              {
+                "street": 1,
+                "player": 1,
+                "action": "raise",
+                "amount": 800.0,
+                "all_in": false
+              },
+              {
+                "street": 1,
+                "player": 3,
+                "action": "fold"
+              }
+            ],
+            "board": [
+              "9h7d2c"
+            ],
+            "effective_stack": 2970.0,
+            "push_or_fold": true,
+            "nash": {
+              "stacks": [
+                3040.0,
+                2970.0,
+                435.0,
+                5555.0
+              ],
+              "big_blind": 200.0,
+              "small_blind": 100.0,
+              "ante": 25.0
+            }
+          },
+          {
+            "site": "winning",
+            "id": "123456789",
+            "name": "H-123456789",
+            "date": "2018-01-01 14:00:00",
+            "tournament": {
+              "id": "7654321",
+              "buy_in": 0.0,
+              "fee": 0.0,
+              "entrants": 0,
+              "first_hand": "2018-01-01 14:00:00",
+              "last_hand": "2018-01-01 14:00:00"
+            },
+            "big_blind": 60.0,
+            "small_blind": 30.0,
+            "ante": 6.0,
+            "skip_sb": false,
+            "moving_button": true,
+            "players": [
+              {
+                "name": "alpha",
+                "seat": 1,
+                "stack": 1500.0
+              },
+              {
+                "name": "Hero",
+                "seat": 2,
+                "stack": 2940.0,
+                "cards": "AhKd"
+              },
+              {
+                "name": "bravo",
+                "seat": 5,
+                "stack": 435.5
+              },
+              {
+                "name": "Charlie B",
+                "seat": 8,
+                "stack": 5555.0
+              }
+            ],
+            "hero": 1,
+            "hero_hand": "AKo",
+            "bounties": null,
+            "actions": [
+              {
+                "street": 0,
+                "player": 0,
+                "action": "fold"
+              },
+              {
+                "street": 0,
+                "player": 1,
+                "action": "raise",
+                "amount": 180.0,
+                "all_in": false
+              },
+              {
+                "street": 0,
+                "player": 2,
+                "action": "call",
+                "amount": 399.5,
+                "all_in": true
+              },
+              {
+                "street": 0,
+                "player": 3,
+                "action": "call",
+                "amount": 369.5,
+                "all_in": false
+              },
+              {
+                "street": 0,
+                "player": 1,
+                "action": "call",
+                "amount": 249.5,
+                "all_in": false
+              },
+              {
+                "street": 1,
+                "player": 3,
+                "action": "check"
+              },
+              {
+                "street": 1,
+                "player": 1,
+                "action": "raise",
+                "amount": 800.0,
+                "all_in": false
+              },
+              {
+                "street": 1,
+                "player": 3,
+                "action": "fold"
+              }
+            ],
+            "board": [
+              "9h7d2c",
+              "Ks",
+              "3s"
+            ],
+            "effective_stack": 2940.0,
+            "push_or_fold": true,
+            "nash": {
+              "stacks": [
+                1500.0,
+                2940.0,
+                435.5,
+                5555.0
+              ],
+              "big_blind": 60.0,
+              "small_blind": 30.0,
+              "ante": 6.0,
+              "moving_button": true
+            }
+          },
+          {
+            "site": "winning_network",
+            "id": "987654321",
+            "name": "H-987654321",
+            "date": "2019-05-06 22:15:30",
+            "tournament": {
+              "id": "1234567",
+              "buy_in": 0.0,
+              "fee": 0.0,
+              "entrants": 0,
+              "first_hand": "2019-05-06 22:15:30",
+              "last_hand": "2019-05-06 22:15:30"
+            },
+            "big_blind": 60.0,
+            "small_blind": 30.0,
+            "ante": 6.0,
+            "skip_sb": false,
+            "moving_button": false,
+            "players": [
+              {
+                "name": "alpha",
+                "seat": 1,
+                "stack": 1500.0
+              },
+              {
+                "name": "Hero",
+                "seat": 2,
+                "stack": 2940.0,
+                "cards": "AhKd"
+              },
+              {
+                "name": "bravo",
+                "seat": 5,
+                "stack": 435.0
+              },
+              {
+                "name": "Charlie B",
+                "seat": 8,
+                "stack": 5555.0
+              }
+            ],
+            "hero": 1,
+            "hero_hand": "AKo",
+            "bounties": null,
+            "actions": [
+              {
+                "street": 0,
+                "player": 0,
+                "action": "fold"
+              },
+              {
+                "street": 0,
+                "player": 1,
+                "action": "raise",
+                "amount": 180.0,
+                "all_in": false
+              },
+              {
+                "street": 0,
+                "player": 2,
+                "action": "raise",
+                "amount": 429.0,
+                "all_in": false
+              },
+              {
+                "street": 0,
+                "player": 3,
+                "action": "call",
+                "amount": 369.0,
+                "all_in": false
+              },
+              {
+                "street": 0,
+                "player": 1,
+                "action": "call",
+                "amount": 249.0,
+                "all_in": false
+              },
+              {
+                "street": 1,
+                "player": 3,
+                "action": "check"
+              },
+              {
+                "street": 1,
+                "player": 1,
+                "action": "raise",
+                "amount": 800.0,
+                "all_in": false
+              },
+              {
+                "street": 1,
+                "player": 3,
+                "action": "fold"
+              }
+            ],
+            "board": [
+              "Th7d2c",
+              "Ks",
+              "3s"
+            ],
+            "effective_stack": 2940.0,
+            "push_or_fold": true,
+            "nash": {
+              "stacks": [
+                1500.0,
+                2940.0,
+                435.0,
+                5555.0
+              ],
+              "big_blind": 60.0,
+              "small_blind": 30.0,
+              "ante": 6.0
+            }
+          },
+          {
+            "site": "ipoker_xml",
+            "id": "7654321001",
+            "name": "H-7654321001",
+            "date": "2015-04-05 00:15:25",
+            "tournament": {
+              "id": " 987654321",
+              "buy_in": 4.65,
+              "fee": 0.35,
+              "entrants": 0,
+              "first_hand": "2015-04-05 00:15:21",
+              "last_hand": "2015-04-05 00:15:21"
+            },
+            "big_blind": 50.0,
+            "small_blind": 25.0,
+            "ante": 5.0,
+            "skip_sb": false,
+            "moving_button": false,
+            "players": [
+              {
+                "name": "alpha",
+                "seat": 0,
+                "stack": 1500.0
+              },
+              {
+                "name": "Hero",
+                "seat": 2,
+                "stack": 1450.0,
+                "cards": "AhKd"
+              },
+              {
+                "name": "bravo",
+                "seat": 4,
+                "stack": 435.0
+              },
+              {
+                "name": "Charlie B",
+                "seat": 7,
+                "stack": 2615.0
+              }
+            ],
+            "hero": 1,
+            "hero_hand": "AKo",
+            "bounties": null,
+            "actions": [
+              {
+                "street": 0,
+                "player": 0,
+                "action": "fold"
+              },
+              {
+                "street": 0,
+                "player": 1,
+                "action": "raise",
+                "amount": 150.0,
+                "all_in": false
+              },
+              {
+                "street": 0,
+                "player": 2,
+                "action": "raise",
+                "amount": 430.0,
+                "all_in": false
+              },
+              {
+                "street": 0,
+                "player": 3,
+                "action": "call",
+                "amount": 380.0,
+                "all_in": false
+              },
+              {
+                "street": 0,
+                "player": 1,
+                "action": "call",
+                "amount": 280.0,
+                "all_in": false
+              },
+              {
+                "street": 1,
+                "player": 3,
+                "action": "check"
+              },
+              {
+                "street": 1,
+                "player": 3,
+                "action": "fold"
+              }
+            ],
+            "board": [
+              "Th7d2c",
+              "Ks",
+              "3s"
+            ],
+            "effective_stack": 1450.0,
+            "push_or_fold": true,
+            "nash": {
+              "stacks": [
+                1500.0,
+                1450.0,
+                435.0,
+                2615.0
+              ],
+              "big_blind": 50.0,
+              "small_blind": 25.0,
+              "ante": 5.0
+            }
+          },
+          {
+            "site": "pokerstars",
+            "id": "200000000001",
+            "name": "H-200000000001",
+            "date": "2021-03-14 21:05:12",
+            "tournament": {
+              "id": "3000000001",
+              "buy_in": 10.0,
+              "fee": 1.0,
+              "entrants": 0,
+              "first_hand": "2021-03-14 21:05:12",
+              "last_hand": "2021-03-14 21:05:12"
+            },
+            "big_blind": 150.0,
+            "small_blind": 75.0,
+            "ante": 15.0,
+            "skip_sb": false,
+            "moving_button": true,
+            "players": [
+              {
+                "name": "alpha",
+                "seat": 1,
+                "stack": 1500.0
+              },
+              {
+                "name": "bravo",
+                "seat": 3,
+                "stack": 2890.0
+              },
+              {
+                "name": "Hero",
+                "seat": 4,
+                "stack": 1210.0,
+                "cards": "AhKd"
+              },
+              {
+                "name": "delta",
+                "seat": 7,
+                "stack": 3400.0
+              }
+            ],
+            "hero": 2,
+            "hero_hand": "AKo",
+            "bounties": null,
+            "actions": [
+              {
+                "street": 0,
+                "player": 0,
+                "action": "fold"
+              },
+              {
+                "street": 0,
+                "player": 1,
+                "action": "raise",
+                "amount": 2875.0,
+                "all_in": true
+              },
+              {
+                "street": 0,
+                "player": 2,
+                "action": "call",
+                "amount": 1120.0,
+                "all_in": true
+              },
+              {
+                "street": 0,
+                "player": 3,
+                "action": "fold"
+              }
+            ],
+            "board": [
+              "9h7d2c",
+              "Ks",
+              "3s"
+            ],
+            "effective_stack": 1210.0,
+            "push_or_fold": true,
+            "nash": {
+              "stacks": [
+                1500.0,
+                2890.0,
+                1210.0,
+                3400.0
+              ],
+              "big_blind": 150.0,
+              "small_blind": 75.0,
+              "ante": 15.0,
+              "moving_button": true
+            }
+          }
+        ],
+        "log": {
+          "$string_len": 6652,
+          "$sha": "e09c9841fcd0805e",
+          "$head": "Failed to parse hand:\n#Game No : 5584423421\n***** Hand History for Game 5584423421 *****\nNL Texas Hold'em $20 USD Buy-in Trny:28523841 Level:5 Blinds-Antes(150/300 -25) - Sunday, July 01, 14:41:45 EDT 2007\nTable Speed #1250233 (Real Money)\nSeat 3 is the button\nTotal number of players : 4\nSeat 1: alp"
+        },
+        "dates": [
+          {
+            "date": 1615755912000,
+            "first": 1615755912000,
+            "last": 1615755912000
+          },
+          {
+            "date": 1283215447000,
+            "first": 1283215447000,
+            "last": 1283215447000
+          },
+          {
+            "date": 1214688091000,
+            "first": 1214688091000,
+            "last": 1214688091000
+          },
+          {
+            "date": 1247521055000,
+            "first": 1247521055000,
+            "last": 1247521055000
+          },
+          {
+            "date": 1255548313000,
+            "first": 1255548313000,
+            "last": 1255548313000
+          },
+          {
+            "date": 1349132683000,
+            "first": 1349132683000,
+            "last": 1349132683000
+          },
+          {
+            "date": 1514815200000,
+            "first": 1514815200000,
+            "last": 1514815200000
+          },
+          {
+            "date": 1557180930000,
+            "first": 1557180930000,
+            "last": 1557180930000
+          },
+          {
+            "date": 1428192925000,
+            "first": 1428192921000,
+            "last": 1428192921000
+          },
+          {
+            "date": 1615755912000,
+            "first": 1615755912000,
+            "last": 1615755912000
+          }
+        ]
+      },
+      "text": {
+        "$text_lines": 224,
+        "$sha": "1f126e18d873addd",
+        "$head": [
+          "select gamenumber, handtimestamp + interval ' 2 hours' as handtimestamp, tourneynumber, handhistory, pokersite_id from handhistories where pokersite_id in (0,1,2,4,9,12,17,19,20,22,24) and tourneynumber != '' and date(handtimestamp)<='1970-01-02' order by handtimestamp desc ",
+          "10 hands",
+          "Failed to parse hand:",
+          "#Game No : 5584423421",
+          "***** Hand History for Game 5584423421 *****",
+          "NL Texas Hold'em $20 USD Buy-in Trny:28523841 Level:5 Blinds-Antes(150/300 -25) - Sunday, July 01, 14:41:45 EDT 2007",
+          "Table Speed #1250233 (Real Money)",
+          "Seat 3 is the button",
+          "Total number of players : 4",
+          "Seat 1: alpha ( 2,850 )",
+          "Seat 3: Hero ( 1,250 )",
+          "Seat 5: bravo_x ( 4,100 )",
+          "Seat 8: Mr. Charlie ( 1,800 )",
+          "alpha posts ante [25]",
+          "Hero posts ante [25]"
+        ]
+      }
+    }
+  ]
+}

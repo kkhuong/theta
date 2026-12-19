@@ -1,0 +1,57 @@
+# The memory fit check across machines: fails (exit 1) when a solve's real peak memory is above theta's estimate by
+# more than the margin, so the estimate that decides whether a tree fits (postflop_solve's memory limit, the compact
+# levers) stays honest on every OS.
+#   snake check.sn RUNS.tsv [RUNS.tsv ...] [--margin 0.05] [--slack-mb 16] [--table]
+# A run passes when peak_bytes <= estimate_bytes x (1 + margin) + slack (the slack covers the few MB of process
+# baseline that differ between OSes on the smallest trees). Skipped runs are listed, not checked. --table prints the
+# markdown table of results/mem_xplat_2026-12-19/README.md (estimate vs peak, theta's available reading vs the OS's).
+import sys
+
+files, margin, slack_mb, table = [], 0.05, 16.0, False
+a = sys.argv[1:]
+i = 0
+while i < len(a):
+    if a[i] == "--margin":
+        margin = float(a[i + 1]); i += 2
+    elif a[i] == "--slack-mb":
+        slack_mb = float(a[i + 1]); i += 2
+    elif a[i] == "--table":
+        table = True; i += 1
+    else:
+        files.append(a[i]); i += 1
+if not files:
+    sys.exit("usage: check.sn RUNS.tsv [...] [--margin 0.05] [--slack-mb 16] [--table]")
+
+rows = []
+for path in files:
+    lines = open(path).read().splitlines()
+    head = lines[0].split("\t")
+    for line in lines[1:]:
+        if line.strip():
+            rows.append(dict(zip(head, line.split("\t"))))
+
+mb = lambda v: "" if v in ("", "None", "NA") else "%.1f" % (int(float(v)) / 1e6)
+bad, checked = [], 0
+if table:
+    print("| machine | spot | storage | iterations | threads | estimate MB | peak MB | peak / estimate | theta available MB | OS available MB (source) |")
+    print("|---|---|---|---|---|---|---|---|---|---|")
+for r in rows:
+    ok = r["status"] == "ok"
+    if ok and r["peak_bytes"] not in ("", "NA"):
+        checked += 1
+        est, peak = int(r["estimate_bytes"]), int(r["peak_bytes"])
+        if peak > est * (1 + margin) + slack_mb * (1 << 20):
+            bad.append(f'{r["label"]} {r["spot"]} {r["storage"]}: peak {peak / 1e6:.1f} MB > estimate {est / 1e6:.1f} MB '
+                       f'x {1 + margin:.2f} + {slack_mb:.0f} MB ({peak / est:.3f}x)')
+    elif not r["status"].startswith("skip"):
+        bad.append(f'{r["label"]} {r["spot"]} {r["storage"]}: {r["status"] or "no result"}')
+    if table:
+        ratio = r["peak_over_estimate"] if ok else r["status"]
+        print(f'| {r["label"]} | {r["spot"]} | {r["storage"]} | {r["iterations"]} | {r["threads"]} | {mb(r["estimate_bytes"])} | '
+              f'{mb(r["peak_bytes"]) if ok else ""} | {ratio} | {mb(r["theta_available_bytes"])} | '
+              f'{mb(r["os_available_bytes"])} ({r["os_available_source"]}) |')
+
+print(f"check.sn: {checked} runs checked (margin {margin:.0%} + {slack_mb:.0f} MB), {len(bad)} problem(s)", file=sys.stderr)
+for b in bad:
+    print("  FAIL " + b, file=sys.stderr)
+sys.exit(1 if bad else 0)

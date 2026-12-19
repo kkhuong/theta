@@ -1,0 +1,35 @@
+# Iterations and estimated seconds to each target (first check at or under it) of warm_bench runs, warm against the
+# cold run of the same board; medians over the boards.  snake analyze.sn RUNS.jsonl [0.5,0.3,0.2]
+import json, sys, statistics
+rows = [json.loads(l) for l in open(sys.argv[1])]
+targets = [float(x) for x in (sys.argv[2] if len(sys.argv) > 2 else "0.5,0.3,0.2").split(",")]
+def at(r, t):
+    """(iterations, seconds) to the first check at or under t % of the pot."""
+    ch = r["checks"]
+    for it, e in ch:
+        if e <= t:
+            per = r["solve_s"] / ch[-1][0]
+            fixed = r["build_s"] + r.get("coarse_s", 0) + r.get("map_s", 0)
+            return it, fixed + per * it
+    return None, None
+cold = {x["board"]: x["r"] for x in rows if x["variant"] == "cold"}
+variants = []
+for x in rows:
+    if x["variant"] not in variants and x["variant"] != "cold":
+        variants.append(x["variant"])
+print("cold:", {b: [at(r, t)[0] for t in targets] for b, r in cold.items()})
+for v in variants:
+    ri, rt = {t: [] for t in targets}, {t: [] for t in targets}
+    per = []
+    for x in rows:
+        if x["variant"] != v: continue
+        c = cold[x["board"]]
+        cells = []
+        for t in targets:
+            (ic, tc), (iw, tw) = at(c, t), at(x["r"], t)
+            if ic and iw:
+                ri[t].append(iw / ic); rt[t].append(tw / tc)
+                cells.append(f"{iw}/{ic}")
+        per.append(f'{x["board"]}:{",".join(cells)}')
+    print(f"{v:28s} " + "  ".join(f"t{t}: it x{statistics.median(ri[t]):.2f} time x{statistics.median(rt[t]):.2f}" for t in targets if ri[t]))
+    print("    " + " ".join(per))

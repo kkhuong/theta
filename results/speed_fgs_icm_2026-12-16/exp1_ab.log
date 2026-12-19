@@ -1,0 +1,125 @@
+quiet, lock taken 19:52:22, load { 2.71 11.00 20.84 }
+base  fgs_ft6_1      rep 1  wall 0.07  cpu 0.39  rss 190676992  fp 4.445141683296e4
+new   fgs_ft6_1      rep 1  wall 0.06  cpu 0.36  rss 190922752  fp 4.445141683296e4
+new   fgs_ft6_1      rep 2  wall 0.07  cpu 0.38  rss 189956096  fp 4.445141683296e4
+base  fgs_ft6_1      rep 2  wall 0.07  cpu 0.40  rss 190152704  fp 4.445141683296e4
+base  fgs_ft6_1      rep 3  wall 0.08  cpu 0.44  rss 190496768  fp 4.445141683296e4
+new   fgs_ft6_1      rep 3  wall 0.07  cpu 0.37  rss 190775296  fp 4.445141683296e4
+new   fgs_ft6_1      rep 4  wall 0.06  cpu 0.36  rss 190758912  fp 4.445141683296e4
+base  fgs_ft6_1      rep 4  wall 0.06  cpu 0.38  rss 190529536  fp 4.445141683296e4
+base  fgs_ft6_1      rep 5  wall 0.06  cpu 0.34  rss 189923328  fp 4.445141683296e4
+new   fgs_ft6_1      rep 5  wall 0.06  cpu 0.33  rss 190332928  fp 4.445141683296e4
+base  fgs_ft9_1      rep 1  wall 0.48  cpu 4.18  rss 218562560  fp 1.967543808026e5
+new   fgs_ft9_1      rep 1  wall 0.44  cpu 3.84  rss 213696512  fp 1.967543808026e5
+new   fgs_ft9_1      rep 2  wall 0.42  cpu 3.83  rss 215318528  fp 1.967543808026e5
+base  fgs_ft9_1      rep 2  wall 0.48  cpu 4.14  rss 215007232  fp 1.967543808026e5
+base  fgs_ft9_1      rep 3  wall 0.43  cpu 4.10  rss 216498176  fp 1.967543808026e5
+new   fgs_ft9_1      rep 3  wall 0.41  cpu 3.94  rss 213778432  fp 1.967543808026e5
+new   fgs_ft9_1      rep 4  wall 0.45  cpu 4.01  rss 214925312  fp 1.967543808026e5
+base  fgs_ft9_1      rep 4  wall 0.53  cpu 4.16  rss 215695360  fp 1.967543808026e5
+base  fgs_ft9_1      rep 5  wall 0.46  cpu 4.07  rss 217284608  fp 1.967543808026e5
+new   fgs_ft9_1      rep 5  wall 0.43  cpu 3.78  rss 214138880  fp 1.967543808026e5
+base  fgs_ft8nl_1    rep 1  wall 0.21  cpu 1.93  rss 203685888  fp 1.292504737135e5
+new   fgs_ft8nl_1    rep 1  wall 0.20  cpu 1.82  rss 203079680  fp 1.292504737135e5
+new   fgs_ft8nl_1    rep 2  wall 0.18  cpu 1.72  rss 204079104  fp 1.292504737135e5
+base  fgs_ft8nl_1    rep 2  wall 0.21  cpu 1.91  rss 203177984  fp 1.292504737135e5
+base  fgs_ft8nl_1    rep 3  wall 0.21  cpu 1.90  rss 204505088  fp 1.292504737135e5
+new   fgs_ft8nl_1    rep 3  wall 0.21  cpu 1.81  rss 203456512  fp 1.292504737135e5
+new   fgs_ft8nl_1    rep 4  wall 0.20  cpu 1.82  rss 202915840  fp 1.292504737135e5
+base  fgs_ft8nl_1    rep 4  wall 0.20  cpu 1.90  rss 203751424  fp 1.292504737135e5
+base  fgs_ft8nl_1    rep 5  wall 0.22  cpu 1.91  rss 202964992  fp 1.292504737135e5
+new   fgs_ft8nl_1    rep 5  wall 0.26  cpu 1.81  rss 204193792  fp 1.292504737135e5
+base  fgs_ft6ko_1    rep 1  wall 0.05  cpu 0.35  rss 190414848  fp 5.193803920846e4
+new   fgs_ft6ko_1    rep 1  wall 0.05  cpu 0.34  rss 189825024  fp 5.193803920846e4
+new   fgs_ft6ko_1    rep 2  wall 0.05  cpu 0.34  rss 190300160  fp 5.193803920846e4
+base  fgs_ft6ko_1    rep 2  wall 0.05  cpu 0.35  rss 190464000  fp 5.193803920846e4
+base  fgs_ft6ko_1    rep 3  wall 0.06  cpu 0.36  rss 190480384  fp 5.193803920846e4
+new   fgs_ft6ko_1    rep 3  wall 0.05  cpu 0.36  rss 190201856  fp 5.193803920846e4
+new   fgs_ft6ko_1    rep 4  wall 0.06  cpu 0.36  rss 190021632  fp 5.193803920846e4
+base  fgs_ft6ko_1    rep 4  wall 0.06  cpu 0.38  rss 189661184  fp 5.193803920846e4
+base  fgs_ft6ko_1    rep 5  wall 0.06  cpu 0.37  rss 190234624  fp 5.193803920846e4
+new   fgs_ft6ko_1    rep 5  wall 0.05  cpu 0.34  rss 190709760  fp 5.193803920846e4
+base  fgs_ft6_2      rep 1  wall 0.54  cpu 5.24  rss 193413120  fp 4.445171693548e4
+new   fgs_ft6_2      rep 1  wall 0.52  cpu 4.97  rss 193740800  fp 4.445171693548e4
+new   fgs_ft6_2      rep 2  wall 0.50  cpu 4.89  rss 193904640  fp 4.445171693548e4
+base  fgs_ft6_2      rep 2  wall 0.66  cpu 5.50  rss 193495040  fp 4.445171693548e4
+base  fgs_ft6_2      rep 3  wall 0.62  cpu 5.45  rss 193724416  fp 4.445171693548e4
+new   fgs_ft6_2      rep 3  wall 0.59  cpu 5.31  rss 193609728  fp 4.445171693548e4
+new   fgs_ft6_2      rep 4  wall 0.56  cpu 5.13  rss 193183744  fp 4.445171693548e4
+base  fgs_ft6_2      rep 4  wall 0.60  cpu 5.45  rss 193495040  fp 4.445171693548e4
+base  fgs_ft6_2      rep 5  wall 0.62  cpu 5.46  rss 193249280  fp 4.445171693548e4
+new   fgs_ft6_2      rep 5  wall 0.53  cpu 5.07  rss 194904064  fp 4.445171693548e4
+base  fgs_ft9_2      rep 1  wall 17.50  cpu 164.23  rss 236519424  fp 1.967572570637e5
+new   fgs_ft9_2      rep 1  wall 16.80  cpu 151.02  rss 233996288  fp 1.967572570637e5
+new   fgs_ft9_2      rep 2  wall 18.28  cpu 152.38  rss 238583808  fp 1.967572570637e5
+base  fgs_ft9_2      rep 2  wall 17.42  cpu 162.63  rss 235618304  fp 1.967572570637e5
+base  fgs_ft9_2      rep 3  wall 16.60  cpu 161.56  rss 234635264  fp 1.967572570637e5
+new   fgs_ft9_2      rep 3  wall 15.38  cpu 149.88  rss 235323392  fp 1.967572570637e5
+new   fgs_ft9_2      rep 4  wall 15.42  cpu 149.66  rss 236994560  fp 1.967572570637e5
+base  fgs_ft9_2      rep 4  wall 16.75  cpu 162.12  rss 237338624  fp 1.967572570637e5
+base  fgs_ft9_2      rep 5  wall 16.43  cpu 161.06  rss 233668608  fp 1.967572570637e5
+new   fgs_ft9_2      rep 5  wall 15.42  cpu 150.55  rss 236011520  fp 1.967572570637e5
+base  fgs_ft8nl_2    rep 1  wall 6.22  cpu 60.13  rss 214204416  fp 1.292525810176e5
+new   fgs_ft8nl_2    rep 1  wall 5.90  cpu 56.42  rss 214777856  fp 1.292525810176e5
+new   fgs_ft8nl_2    rep 2  wall 5.80  cpu 56.18  rss 214466560  fp 1.292525810176e5
+base  fgs_ft8nl_2    rep 2  wall 6.62  cpu 61.75  rss 216596480  fp 1.292525810176e5
+base  fgs_ft8nl_2    rep 3  wall 6.40  cpu 60.31  rss 214810624  fp 1.292525810176e5
+new   fgs_ft8nl_2    rep 3  wall 5.69  cpu 55.33  rss 214974464  fp 1.292525810176e5
+new   fgs_ft8nl_2    rep 4  wall 5.88  cpu 56.17  rss 214171648  fp 1.292525810176e5
+base  fgs_ft8nl_2    rep 4  wall 5.99  cpu 59.11  rss 217104384  fp 1.292525810176e5
+base  fgs_ft8nl_2    rep 5  wall 6.55  cpu 60.41  rss 213532672  fp 1.292525810176e5
+new   fgs_ft8nl_2    rep 5  wall 6.13  cpu 56.56  rss 214843392  fp 1.292525810176e5
+base  fgs_ft6ko_2    rep 1  wall 0.68  cpu 5.88  rss 193478656  fp 5.193837091575e4
+new   fgs_ft6ko_2    rep 1  wall 0.64  cpu 5.61  rss 194396160  fp 5.193837091575e4
+new   fgs_ft6ko_2    rep 2  wall 0.64  cpu 5.55  rss 194396160  fp 5.193837091575e4
+base  fgs_ft6ko_2    rep 2  wall 0.65  cpu 5.87  rss 193314816  fp 5.193837091575e4
+base  fgs_ft6ko_2    rep 3  wall 0.66  cpu 5.90  rss 193658880  fp 5.193837091575e4
+new   fgs_ft6ko_2    rep 3  wall 0.68  cpu 5.69  rss 193658880  fp 5.193837091575e4
+new   fgs_ft6ko_2    rep 4  wall 0.66  cpu 5.70  rss 193888256  fp 5.193837091575e4
+base  fgs_ft6ko_2    rep 4  wall 0.65  cpu 5.86  rss 193675264  fp 5.193837091575e4
+base  fgs_ft6ko_2    rep 5  wall 0.68  cpu 5.93  rss 194215936  fp 5.193837091575e4
+new   fgs_ft6ko_2    rep 5  wall 0.62  cpu 5.61  rss 193527808  fp 5.193837091575e4
+base  fgs_ft6_3      rep 1  wall 12.02  cpu 101.49  rss 225214464  fp 4.445174885859e4
+new   fgs_ft6_3      rep 1  wall 12.31  cpu 96.38  rss 224772096  fp 4.445174885859e4
+new   fgs_ft6_3      rep 2  wall 10.32  cpu 93.82  rss 225509376  fp 4.445174885859e4
+base  fgs_ft6_3      rep 2  wall 10.73  cpu 98.93  rss 225738752  fp 4.445174885859e4
+base  fgs_ft6_3      rep 3  wall 9.84  cpu 97.62  rss 226050048  fp 4.445174885859e4
+new   fgs_ft6_3      rep 3  wall 8.94  cpu 89.96  rss 225280000  fp 4.445174885859e4
+new   fgs_ft6_3      rep 4  wall 8.80  cpu 88.85  rss 224886784  fp 4.445174885859e4
+base  fgs_ft6_3      rep 4  wall 9.35  cpu 94.96  rss 225738752  fp 4.445174885859e4
+base  fgs_ft6_3      rep 5  wall 9.68  cpu 96.81  rss 225394688  fp 4.445174885859e4
+new   fgs_ft6_3      rep 5  wall 10.20  cpu 93.64  rss 224788480  fp 4.445174885859e4
+base  nash6          rep 1  wall 1.59  cpu 9.07  rss 125370368  fp 1a82beadd319c8f4
+new   nash6          rep 1  wall 1.58  cpu 8.52  rss 125583360  fp 894468852af666d9
+new   nash6          rep 2  wall 1.58  cpu 8.42  rss 125681664  fp 894468852af666d9
+base  nash6          rep 2  wall 1.57  cpu 9.26  rss 125190144  fp 1a82beadd319c8f4
+base  nash6          rep 3  wall 1.54  cpu 9.07  rss 125239296  fp 1a82beadd319c8f4
+new   nash6          rep 3  wall 1.48  cpu 8.42  rss 125534208  fp 894468852af666d9
+new   nash6          rep 4  wall 1.53  cpu 8.60  rss 125747200  fp 894468852af666d9
+base  nash6          rep 4  wall 1.55  cpu 8.90  rss 124895232  fp 1a82beadd319c8f4
+base  nash6          rep 5  wall 1.59  cpu 9.25  rss 125468672  fp 1a82beadd319c8f4
+new   nash6          rep 5  wall 1.52  cpu 8.58  rss 125583360  fp 894468852af666d9
+new   conc_nash6_4   rep 1  round wall 4.033  cpu 27.83  rss sum 494125056 max 123764736  fp 894468852af666d9
+base  conc_nash6_4   rep 1  round wall 4.313  cpu 30.10  rss sum 494649344 max 123699200  fp 1a82beadd319c8f4
+base  conc_nash6_4   rep 2  round wall 4.249  cpu 29.66  rss sum 493338624 max 123387904  fp 1a82beadd319c8f4
+new   conc_nash6_4   rep 2  round wall 3.962  cpu 27.55  rss sum 493780992 max 123666432  fp 894468852af666d9
+new   conc_nash6_4   rep 3  round wall 3.992  cpu 27.45  rss sum 494223360 max 123748352  fp 894468852af666d9
+base  conc_nash6_4   rep 3  round wall 4.272  cpu 29.99  rss sum 494436352 max 123731968  fp 1a82beadd319c8f4
+base  conc_nash6_4   rep 4  round wall 4.275  cpu 29.98  rss sum 494485504 max 123666432  fp 1a82beadd319c8f4
+new   conc_nash6_4   rep 4  round wall 3.941  cpu 27.23  rss sum 494272512 max 123699200  fp 894468852af666d9
+new   conc_nash6_4   rep 5  round wall 4.021  cpu 27.59  rss sum 494354432 max 123682816  fp 894468852af666d9
+base  conc_nash6_4   rep 5  round wall 4.323  cpu 30.00  rss sum 493944832 max 123699200  fp 1a82beadd319c8f4
+case            base wall   new wall     time  base RSS   new RSS      mem  verdict
+fgs_ft6_1           0.070      0.060   -14.3%     190.5     190.8    +0.2%  ok  identical
+fgs_ft9_1           0.480      0.430   -10.4%     216.5     214.1    -1.1%  ok  identical
+fgs_ft8nl_1         0.210      0.200    -4.8%     203.7     203.5    -0.1%  ok  identical
+fgs_ft6ko_1         0.060      0.050   -16.7%     190.4     190.2    -0.1%  ok  identical
+fgs_ft6_2           0.620      0.530   -14.5%     193.5     193.7    +0.1%  ok  identical
+fgs_ft9_2          16.750     15.420    -7.9%     235.6     236.0    +0.2%  ok  identical
+fgs_ft8nl_2         6.400      5.880    -8.1%     214.8     214.8    +0.0%  ok  identical
+fgs_ft6ko_2         0.660      0.640    -3.0%     193.7     193.9    +0.1%  ok  identical
+fgs_ft6_3           9.840     10.200    +3.7%     225.7     224.9    -0.4%  TIME  identical
+nash6               1.570      1.530    -2.5%     125.2     125.6    +0.3%  ok  EV rel 3.4e-10, exploitability (of the EVs) 3e-10
+conc_nash6_4        4.275      3.992    -6.6%     494.4     494.2    -0.0%  ok  EV rel 3.4e-10, exploitability (of the EVs) 3e-10
+
+1 case(s) flagged (time > 3 %, memory > 2 %, answers outside principle 8's bars (raw outputs, number by number); mc6 answers not compared)

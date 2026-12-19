@@ -1,0 +1,892 @@
+PokerStars Hand #7000000001: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 2-max Seat #1 is the button
+Seat 1: HRC|SB (2000 in chips)
+Seat 2: HRC|BB (2600 in chips)
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|SB [6d 5d]
+Dealt to HRC|BB [5h 4h]
+HRC|SB: calls 50
+HRC|BB: checks
+*** FLOP *** [Qh 7d 2c]
+HRC|BB: checks
+HRC|SB: checks
+*** TURN *** [Qh 7d 2c] [9s]
+HRC|BB: checks
+HRC|SB: checks
+*** RIVER *** [Qh 7d 2c 9s] [2s]
+HRC|BB: checks
+HRC|SB: bets 111.48
+HRC|BB: folds
+Uncalled bet (111.48) returned to HRC|SB
+HRC|SB collected 200 from pot
+*** SUMMARY ***
+Total pot 200 | Rake 0
+Board [Qh 7d 2c 9s 2s]
+Seat 1: HRC|SB (button) (small blind) collected (200)
+Seat 2: HRC|BB (big blind) folded on the River
+
+PokerStars Hand #7000000002: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 2-max Seat #1 is the button
+Seat 1: HRC|SB (2000 in chips)
+Seat 2: HRC|BB (2600 in chips)
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|SB [6d 5d]
+Dealt to HRC|BB [8d 8c]
+HRC|SB: calls 50
+HRC|BB: checks
+*** FLOP *** [Qh 7d 2c]
+HRC|BB: checks
+HRC|SB: checks
+*** TURN *** [Qh 7d 2c] [9s]
+HRC|BB: checks
+HRC|SB: checks
+*** RIVER *** [Qh 7d 2c 9s] [2s]
+HRC|BB: bets 111.48
+HRC|SB: folds
+Uncalled bet (111.48) returned to HRC|BB
+HRC|BB collected 200 from pot
+*** SUMMARY ***
+Total pot 200 | Rake 0
+Board [Qh 7d 2c 9s 2s]
+Seat 1: HRC|SB (button) (small blind) folded on the River
+Seat 2: HRC|BB (big blind) collected (200)
+
+PokerStars Hand #7000000003: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 2-max Seat #1 is the button
+Seat 1: HRC|SB (2000 in chips)
+Seat 2: HRC|BB (2600 in chips)
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|SB [Ks Kd]
+Dealt to HRC|BB [8d 8c]
+HRC|SB: calls 50
+HRC|BB: checks
+*** FLOP *** [Qh 7d 2c]
+HRC|BB: checks
+HRC|SB: checks
+*** TURN *** [Qh 7d 2c] [9s]
+HRC|BB: checks
+HRC|SB: checks
+*** RIVER *** [Qh 7d 2c 9s] [2s]
+HRC|BB: checks
+HRC|SB: bets 111.48
+HRC|BB: calls 111.48
+*** SHOW DOWN ***
+HRC|SB: shows [Ks Kd]
+HRC|BB: shows [8d 8c]
+HRC|SB collected 422.96 from pot
+*** SUMMARY ***
+Total pot 422.96 | Rake 0
+Board [Qh 7d 2c 9s 2s]
+Seat 1: HRC|SB (button) (small blind) showed [Ks Kd] and won (422.96)
+Seat 2: HRC|BB (big blind) showed [8d 8c] and lost
+
+PokerStars Hand #7000000004: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 2-max Seat #1 is the button
+Seat 1: HRC|SB (2000 in chips)
+Seat 2: HRC|BB (2600 in chips)
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|SB [Ks Kd]
+Dealt to HRC|BB [Qs Js]
+HRC|SB: calls 50
+HRC|BB: checks
+*** FLOP *** [Qh 7d 2c]
+HRC|BB: checks
+HRC|SB: checks
+*** TURN *** [Qh 7d 2c] [9s]
+HRC|BB: checks
+HRC|SB: checks
+*** RIVER *** [Qh 7d 2c 9s] [2s]
+HRC|BB: checks
+HRC|SB: bets 111.48
+HRC|BB: folds
+Uncalled bet (111.48) returned to HRC|SB
+HRC|SB collected 200 from pot
+*** SUMMARY ***
+Total pot 200 | Rake 0
+Board [Qh 7d 2c 9s 2s]
+Seat 1: HRC|SB (button) (small blind) collected (200)
+Seat 2: HRC|BB (big blind) folded on the River
+
+PokerStars Hand #7000000005: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 2-max Seat #1 is the button
+Seat 1: HRC|SB (2000 in chips)
+Seat 2: HRC|BB (2600 in chips)
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|SB [Ah Kh]
+Dealt to HRC|BB [5h 4h]
+HRC|SB: calls 50
+HRC|BB: checks
+*** FLOP *** [Qh 7d 2c]
+HRC|BB: checks
+HRC|SB: checks
+*** TURN *** [Qh 7d 2c] [9s]
+HRC|BB: checks
+HRC|SB: checks
+*** RIVER *** [Qh 7d 2c 9s] [2s]
+HRC|BB: checks
+HRC|SB: checks
+*** SHOW DOWN ***
+HRC|SB: shows [Ah Kh]
+HRC|BB: shows [5h 4h]
+HRC|SB collected 200 from pot
+*** SUMMARY ***
+Total pot 200 | Rake 0
+Board [Qh 7d 2c 9s 2s]
+Seat 1: HRC|SB (button) (small blind) showed [Ah Kh] and won (200)
+Seat 2: HRC|BB (big blind) showed [5h 4h] and lost
+
+PokerStars Hand #7000000006: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 2-max Seat #1 is the button
+Seat 1: HRC|SB (2000 in chips)
+Seat 2: HRC|BB (2600 in chips)
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|SB [6d 5d]
+Dealt to HRC|BB [8d 8c]
+HRC|SB: calls 50
+HRC|BB: checks
+*** FLOP *** [Qh 7d 2c]
+HRC|BB: checks
+HRC|SB: checks
+*** TURN *** [Qh 7d 2c] [9s]
+HRC|BB: checks
+HRC|SB: checks
+*** RIVER *** [Qh 7d 2c 9s] [2s]
+HRC|BB: checks
+HRC|SB: bets 111.48
+HRC|BB: calls 111.48
+*** SHOW DOWN ***
+HRC|SB: shows [6d 5d]
+HRC|BB: shows [8d 8c]
+HRC|BB collected 422.96 from pot
+*** SUMMARY ***
+Total pot 422.96 | Rake 0
+Board [Qh 7d 2c 9s 2s]
+Seat 1: HRC|SB (button) (small blind) showed [6d 5d] and lost
+Seat 2: HRC|BB (big blind) showed [8d 8c] and won (422.96)
+
+PokerStars Hand #7000000007: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 2-max Seat #1 is the button
+Seat 1: HRC|SB (2000 in chips)
+Seat 2: HRC|BB (2600 in chips)
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|SB [8s 7s]
+Dealt to HRC|BB [Ad Qd]
+HRC|SB: calls 50
+HRC|BB: checks
+*** FLOP *** [Qh 7d 2c]
+HRC|BB: checks
+HRC|SB: checks
+*** TURN *** [Qh 7d 2c] [9s]
+HRC|BB: checks
+HRC|SB: checks
+*** RIVER *** [Qh 7d 2c 9s] [2s]
+HRC|BB: checks
+HRC|SB: bets 111.48
+HRC|BB: calls 111.48
+*** SHOW DOWN ***
+HRC|SB: shows [8s 7s]
+HRC|BB: shows [Ad Qd]
+HRC|BB collected 422.96 from pot
+*** SUMMARY ***
+Total pot 422.96 | Rake 0
+Board [Qh 7d 2c 9s 2s]
+Seat 1: HRC|SB (button) (small blind) showed [8s 7s] and lost
+Seat 2: HRC|BB (big blind) showed [Ad Qd] and won (422.96)
+
+PokerStars Hand #7000000008: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 2-max Seat #1 is the button
+Seat 1: HRC|SB (2000 in chips)
+Seat 2: HRC|BB (2600 in chips)
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|SB [8s 7s]
+Dealt to HRC|BB [Ac Jc]
+HRC|SB: calls 50
+HRC|BB: checks
+*** FLOP *** [Qh 7d 2c]
+HRC|BB: checks
+HRC|SB: checks
+*** TURN *** [Qh 7d 2c] [9s]
+HRC|BB: checks
+HRC|SB: checks
+*** RIVER *** [Qh 7d 2c 9s] [2s]
+HRC|BB: checks
+HRC|SB: checks
+*** SHOW DOWN ***
+HRC|SB: shows [8s 7s]
+HRC|BB: shows [Ac Jc]
+HRC|SB collected 200 from pot
+*** SUMMARY ***
+Total pot 200 | Rake 0
+Board [Qh 7d 2c 9s 2s]
+Seat 1: HRC|SB (button) (small blind) showed [8s 7s] and won (200)
+Seat 2: HRC|BB (big blind) showed [Ac Jc] and lost
+
+PokerStars Hand #7000000009: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 2-max Seat #1 is the button
+Seat 1: HRC|SB (2000 in chips)
+Seat 2: HRC|BB (2600 in chips)
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|SB [8s 7s]
+Dealt to HRC|BB [5h 4h]
+HRC|SB: calls 50
+HRC|BB: checks
+*** FLOP *** [Qh 7d 2c]
+HRC|BB: checks
+HRC|SB: checks
+*** TURN *** [Qh 7d 2c] [9s]
+HRC|BB: checks
+HRC|SB: checks
+*** RIVER *** [Qh 7d 2c 9s] [2s]
+HRC|BB: checks
+HRC|SB: checks
+*** SHOW DOWN ***
+HRC|SB: shows [8s 7s]
+HRC|BB: shows [5h 4h]
+HRC|SB collected 200 from pot
+*** SUMMARY ***
+Total pot 200 | Rake 0
+Board [Qh 7d 2c 9s 2s]
+Seat 1: HRC|SB (button) (small blind) showed [8s 7s] and won (200)
+Seat 2: HRC|BB (big blind) showed [5h 4h] and lost
+
+PokerStars Hand #7000000010: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 2-max Seat #1 is the button
+Seat 1: HRC|SB (2000 in chips)
+Seat 2: HRC|BB (2600 in chips)
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|SB [6d 5d]
+Dealt to HRC|BB [Kc Qc]
+HRC|SB: calls 50
+HRC|BB: checks
+*** FLOP *** [Qh 7d 2c]
+HRC|BB: checks
+HRC|SB: checks
+*** TURN *** [Qh 7d 2c] [9s]
+HRC|BB: checks
+HRC|SB: checks
+*** RIVER *** [Qh 7d 2c 9s] [2s]
+HRC|BB: checks
+HRC|SB: bets 111.48
+HRC|BB: calls 111.48
+*** SHOW DOWN ***
+HRC|SB: shows [6d 5d]
+HRC|BB: shows [Kc Qc]
+HRC|BB collected 422.96 from pot
+*** SUMMARY ***
+Total pot 422.96 | Rake 0
+Board [Qh 7d 2c 9s 2s]
+Seat 1: HRC|SB (button) (small blind) showed [6d 5d] and lost
+Seat 2: HRC|BB (big blind) showed [Kc Qc] and won (422.96)
+
+PokerStars Hand #7000000011: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 2-max Seat #1 is the button
+Seat 1: HRC|SB (2000 in chips)
+Seat 2: HRC|BB (2600 in chips)
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|SB [Jc Tc]
+Dealt to HRC|BB [Ts 8s]
+HRC|SB: calls 50
+HRC|BB: checks
+*** FLOP *** [Qh 7d 2c]
+HRC|BB: checks
+HRC|SB: checks
+*** TURN *** [Qh 7d 2c] [9s]
+HRC|BB: checks
+HRC|SB: checks
+*** RIVER *** [Qh 7d 2c 9s] [2s]
+HRC|BB: checks
+HRC|SB: checks
+*** SHOW DOWN ***
+HRC|SB: shows [Jc Tc]
+HRC|BB: shows [Ts 8s]
+HRC|SB collected 200 from pot
+*** SUMMARY ***
+Total pot 200 | Rake 0
+Board [Qh 7d 2c 9s 2s]
+Seat 1: HRC|SB (button) (small blind) showed [Jc Tc] and won (200)
+Seat 2: HRC|BB (big blind) showed [Ts 8s] and lost
+
+PokerStars Hand #7000000012: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 2-max Seat #1 is the button
+Seat 1: HRC|SB (2000 in chips)
+Seat 2: HRC|BB (2600 in chips)
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|SB [Ad Ac]
+Dealt to HRC|BB [Ts 8s]
+HRC|SB: calls 50
+HRC|BB: checks
+*** FLOP *** [Qh 7d 2c]
+HRC|BB: checks
+HRC|SB: checks
+*** TURN *** [Qh 7d 2c] [9s]
+HRC|BB: checks
+HRC|SB: checks
+*** RIVER *** [Qh 7d 2c 9s] [2s]
+HRC|BB: checks
+HRC|SB: bets 111.48
+HRC|BB: folds
+Uncalled bet (111.48) returned to HRC|SB
+HRC|SB collected 200 from pot
+*** SUMMARY ***
+Total pot 200 | Rake 0
+Board [Qh 7d 2c 9s 2s]
+Seat 1: HRC|SB (button) (small blind) collected (200)
+Seat 2: HRC|BB (big blind) folded on the River
+
+PokerStars Hand #7000000013: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 2-max Seat #1 is the button
+Seat 1: HRC|SB (2000 in chips)
+Seat 2: HRC|BB (2600 in chips)
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|SB [6d 5d]
+Dealt to HRC|BB [5h 4h]
+HRC|SB: calls 50
+HRC|BB: checks
+*** FLOP *** [Qh 7d 2c]
+HRC|BB: checks
+HRC|SB: checks
+*** TURN *** [Qh 7d 2c] [9s]
+HRC|BB: checks
+HRC|SB: checks
+*** RIVER *** [Qh 7d 2c 9s] [2s]
+HRC|BB: checks
+HRC|SB: bets 111.48
+HRC|BB: folds
+Uncalled bet (111.48) returned to HRC|SB
+HRC|SB collected 200 from pot
+*** SUMMARY ***
+Total pot 200 | Rake 0
+Board [Qh 7d 2c 9s 2s]
+Seat 1: HRC|SB (button) (small blind) collected (200)
+Seat 2: HRC|BB (big blind) folded on the River
+
+PokerStars Hand #7000000014: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 2-max Seat #1 is the button
+Seat 1: HRC|SB (2000 in chips)
+Seat 2: HRC|BB (2600 in chips)
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|SB [8s 7s]
+Dealt to HRC|BB [Ac Jc]
+HRC|SB: calls 50
+HRC|BB: checks
+*** FLOP *** [Qh 7d 2c]
+HRC|BB: checks
+HRC|SB: checks
+*** TURN *** [Qh 7d 2c] [9s]
+HRC|BB: checks
+HRC|SB: checks
+*** RIVER *** [Qh 7d 2c 9s] [2s]
+HRC|BB: checks
+HRC|SB: checks
+*** SHOW DOWN ***
+HRC|SB: shows [8s 7s]
+HRC|BB: shows [Ac Jc]
+HRC|SB collected 200 from pot
+*** SUMMARY ***
+Total pot 200 | Rake 0
+Board [Qh 7d 2c 9s 2s]
+Seat 1: HRC|SB (button) (small blind) showed [8s 7s] and won (200)
+Seat 2: HRC|BB (big blind) showed [Ac Jc] and lost
+
+PokerStars Hand #7000000015: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 2-max Seat #1 is the button
+Seat 1: HRC|SB (2000 in chips)
+Seat 2: HRC|BB (2600 in chips)
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|SB [Qd Qc]
+Dealt to HRC|BB [Ac Jc]
+HRC|SB: calls 50
+HRC|BB: checks
+*** FLOP *** [Qh 7d 2c]
+HRC|BB: checks
+HRC|SB: checks
+*** TURN *** [Qh 7d 2c] [9s]
+HRC|BB: checks
+HRC|SB: checks
+*** RIVER *** [Qh 7d 2c 9s] [2s]
+HRC|BB: checks
+HRC|SB: bets 111.48
+HRC|BB: calls 111.48
+*** SHOW DOWN ***
+HRC|SB: shows [Qd Qc]
+HRC|BB: shows [Ac Jc]
+HRC|SB collected 422.96 from pot
+*** SUMMARY ***
+Total pot 422.96 | Rake 0
+Board [Qh 7d 2c 9s 2s]
+Seat 1: HRC|SB (button) (small blind) showed [Qd Qc] and won (422.96)
+Seat 2: HRC|BB (big blind) showed [Ac Jc] and lost
+
+PokerStars Hand #7000000016: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 2-max Seat #1 is the button
+Seat 1: HRC|SB (2000 in chips)
+Seat 2: HRC|BB (2600 in chips)
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|SB [Qd Qc]
+Dealt to HRC|BB [Ts 8s]
+HRC|SB: calls 50
+HRC|BB: checks
+*** FLOP *** [Qh 7d 2c]
+HRC|BB: checks
+HRC|SB: checks
+*** TURN *** [Qh 7d 2c] [9s]
+HRC|BB: checks
+HRC|SB: checks
+*** RIVER *** [Qh 7d 2c 9s] [2s]
+HRC|BB: checks
+HRC|SB: bets 111.48
+HRC|BB: folds
+Uncalled bet (111.48) returned to HRC|SB
+HRC|SB collected 200 from pot
+*** SUMMARY ***
+Total pot 200 | Rake 0
+Board [Qh 7d 2c 9s 2s]
+Seat 1: HRC|SB (button) (small blind) collected (200)
+Seat 2: HRC|BB (big blind) folded on the River
+
+PokerStars Hand #7000000017: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 2-max Seat #1 is the button
+Seat 1: HRC|SB (2000 in chips)
+Seat 2: HRC|BB (2600 in chips)
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|SB [8s 7s]
+Dealt to HRC|BB [Qs Js]
+HRC|SB: calls 50
+HRC|BB: checks
+*** FLOP *** [Qh 7d 2c]
+HRC|BB: checks
+HRC|SB: checks
+*** TURN *** [Qh 7d 2c] [9s]
+HRC|BB: checks
+HRC|SB: checks
+*** RIVER *** [Qh 7d 2c 9s] [2s]
+HRC|BB: checks
+HRC|SB: bets 111.48
+HRC|BB: calls 111.48
+*** SHOW DOWN ***
+HRC|SB: shows [8s 7s]
+HRC|BB: shows [Qs Js]
+HRC|BB collected 422.96 from pot
+*** SUMMARY ***
+Total pot 422.96 | Rake 0
+Board [Qh 7d 2c 9s 2s]
+Seat 1: HRC|SB (button) (small blind) showed [8s 7s] and lost
+Seat 2: HRC|BB (big blind) showed [Qs Js] and won (422.96)
+
+PokerStars Hand #7000000018: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 2-max Seat #1 is the button
+Seat 1: HRC|SB (2000 in chips)
+Seat 2: HRC|BB (2600 in chips)
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|SB [Qd Qc]
+Dealt to HRC|BB [Qs Js]
+HRC|SB: calls 50
+HRC|BB: checks
+*** FLOP *** [Qh 7d 2c]
+HRC|BB: checks
+HRC|SB: checks
+*** TURN *** [Qh 7d 2c] [9s]
+HRC|BB: checks
+HRC|SB: checks
+*** RIVER *** [Qh 7d 2c 9s] [2s]
+HRC|BB: checks
+HRC|SB: bets 111.48
+HRC|BB: calls 111.48
+*** SHOW DOWN ***
+HRC|SB: shows [Qd Qc]
+HRC|BB: shows [Qs Js]
+HRC|SB collected 422.96 from pot
+*** SUMMARY ***
+Total pot 422.96 | Rake 0
+Board [Qh 7d 2c 9s 2s]
+Seat 1: HRC|SB (button) (small blind) showed [Qd Qc] and won (422.96)
+Seat 2: HRC|BB (big blind) showed [Qs Js] and lost
+
+PokerStars Hand #7000000019: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 2-max Seat #1 is the button
+Seat 1: HRC|SB (2000 in chips)
+Seat 2: HRC|BB (2600 in chips)
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|SB [Ah Kh]
+Dealt to HRC|BB [Ad Qd]
+HRC|SB: calls 50
+HRC|BB: checks
+*** FLOP *** [Qh 7d 2c]
+HRC|BB: checks
+HRC|SB: checks
+*** TURN *** [Qh 7d 2c] [9s]
+HRC|BB: checks
+HRC|SB: checks
+*** RIVER *** [Qh 7d 2c 9s] [2s]
+HRC|BB: bets 111.48
+HRC|SB: folds
+Uncalled bet (111.48) returned to HRC|BB
+HRC|BB collected 200 from pot
+*** SUMMARY ***
+Total pot 200 | Rake 0
+Board [Qh 7d 2c 9s 2s]
+Seat 1: HRC|SB (button) (small blind) folded on the River
+Seat 2: HRC|BB (big blind) collected (200)
+
+PokerStars Hand #7000000020: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 2-max Seat #1 is the button
+Seat 1: HRC|SB (2000 in chips)
+Seat 2: HRC|BB (2600 in chips)
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|SB [Qd Qc]
+Dealt to HRC|BB [Ts 8s]
+HRC|SB: calls 50
+HRC|BB: checks
+*** FLOP *** [Qh 7d 2c]
+HRC|BB: checks
+HRC|SB: checks
+*** TURN *** [Qh 7d 2c] [9s]
+HRC|BB: checks
+HRC|SB: checks
+*** RIVER *** [Qh 7d 2c 9s] [2s]
+HRC|BB: checks
+HRC|SB: bets 111.48
+HRC|BB: folds
+Uncalled bet (111.48) returned to HRC|SB
+HRC|SB collected 200 from pot
+*** SUMMARY ***
+Total pot 200 | Rake 0
+Board [Qh 7d 2c 9s 2s]
+Seat 1: HRC|SB (button) (small blind) collected (200)
+Seat 2: HRC|BB (big blind) folded on the River
+
+PokerStars Hand #7000000021: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 2-max Seat #1 is the button
+Seat 1: HRC|SB (2000 in chips)
+Seat 2: HRC|BB (2600 in chips)
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|SB [Jc Tc]
+Dealt to HRC|BB [Qs Js]
+HRC|SB: calls 50
+HRC|BB: checks
+*** FLOP *** [Qh 7d 2c]
+HRC|BB: checks
+HRC|SB: checks
+*** TURN *** [Qh 7d 2c] [9s]
+HRC|BB: checks
+HRC|SB: checks
+*** RIVER *** [Qh 7d 2c 9s] [2s]
+HRC|BB: checks
+HRC|SB: checks
+*** SHOW DOWN ***
+HRC|SB: shows [Jc Tc]
+HRC|BB: shows [Qs Js]
+HRC|BB collected 200 from pot
+*** SUMMARY ***
+Total pot 200 | Rake 0
+Board [Qh 7d 2c 9s 2s]
+Seat 1: HRC|SB (button) (small blind) showed [Jc Tc] and lost
+Seat 2: HRC|BB (big blind) showed [Qs Js] and won (200)
+
+PokerStars Hand #7000000022: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 2-max Seat #1 is the button
+Seat 1: HRC|SB (2000 in chips)
+Seat 2: HRC|BB (2600 in chips)
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|SB [6d 5d]
+Dealt to HRC|BB [Qs Js]
+HRC|SB: calls 50
+HRC|BB: checks
+*** FLOP *** [Qh 7d 2c]
+HRC|BB: checks
+HRC|SB: checks
+*** TURN *** [Qh 7d 2c] [9s]
+HRC|BB: checks
+HRC|SB: checks
+*** RIVER *** [Qh 7d 2c 9s] [2s]
+HRC|BB: checks
+HRC|SB: bets 111.48
+HRC|BB: folds
+Uncalled bet (111.48) returned to HRC|SB
+HRC|SB collected 200 from pot
+*** SUMMARY ***
+Total pot 200 | Rake 0
+Board [Qh 7d 2c 9s 2s]
+Seat 1: HRC|SB (button) (small blind) collected (200)
+Seat 2: HRC|BB (big blind) folded on the River
+
+PokerStars Hand #7000000023: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 2-max Seat #1 is the button
+Seat 1: HRC|SB (2000 in chips)
+Seat 2: HRC|BB (2600 in chips)
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|SB [6d 5d]
+Dealt to HRC|BB [Ac Jc]
+HRC|SB: calls 50
+HRC|BB: checks
+*** FLOP *** [Qh 7d 2c]
+HRC|BB: checks
+HRC|SB: checks
+*** TURN *** [Qh 7d 2c] [9s]
+HRC|BB: checks
+HRC|SB: checks
+*** RIVER *** [Qh 7d 2c 9s] [2s]
+HRC|BB: checks
+HRC|SB: bets 111.48
+HRC|BB: calls 111.48
+*** SHOW DOWN ***
+HRC|SB: shows [6d 5d]
+HRC|BB: shows [Ac Jc]
+HRC|BB collected 422.96 from pot
+*** SUMMARY ***
+Total pot 422.96 | Rake 0
+Board [Qh 7d 2c 9s 2s]
+Seat 1: HRC|SB (button) (small blind) showed [6d 5d] and lost
+Seat 2: HRC|BB (big blind) showed [Ac Jc] and won (422.96)
+
+PokerStars Hand #7000000024: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 2-max Seat #1 is the button
+Seat 1: HRC|SB (2000 in chips)
+Seat 2: HRC|BB (2600 in chips)
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|SB [Ad Ac]
+Dealt to HRC|BB [Ts 8s]
+HRC|SB: calls 50
+HRC|BB: checks
+*** FLOP *** [Qh 7d 2c]
+HRC|BB: checks
+HRC|SB: checks
+*** TURN *** [Qh 7d 2c] [9s]
+HRC|BB: checks
+HRC|SB: checks
+*** RIVER *** [Qh 7d 2c 9s] [2s]
+HRC|BB: checks
+HRC|SB: bets 111.48
+HRC|BB: folds
+Uncalled bet (111.48) returned to HRC|SB
+HRC|SB collected 200 from pot
+*** SUMMARY ***
+Total pot 200 | Rake 0
+Board [Qh 7d 2c 9s 2s]
+Seat 1: HRC|SB (button) (small blind) collected (200)
+Seat 2: HRC|BB (big blind) folded on the River
+
+PokerStars Hand #7000000025: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 2-max Seat #1 is the button
+Seat 1: HRC|SB (2000 in chips)
+Seat 2: HRC|BB (2600 in chips)
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|SB [Qd Qc]
+Dealt to HRC|BB [Ts 8s]
+HRC|SB: calls 50
+HRC|BB: checks
+*** FLOP *** [Qh 7d 2c]
+HRC|BB: checks
+HRC|SB: checks
+*** TURN *** [Qh 7d 2c] [9s]
+HRC|BB: checks
+HRC|SB: checks
+*** RIVER *** [Qh 7d 2c 9s] [2s]
+HRC|BB: checks
+HRC|SB: bets 111.48
+HRC|BB: folds
+Uncalled bet (111.48) returned to HRC|SB
+HRC|SB collected 200 from pot
+*** SUMMARY ***
+Total pot 200 | Rake 0
+Board [Qh 7d 2c 9s 2s]
+Seat 1: HRC|SB (button) (small blind) collected (200)
+Seat 2: HRC|BB (big blind) folded on the River
+
+PokerStars Hand #7000000026: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 2-max Seat #1 is the button
+Seat 1: HRC|SB (2000 in chips)
+Seat 2: HRC|BB (2600 in chips)
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|SB [8s 7s]
+Dealt to HRC|BB [Qs Js]
+HRC|SB: calls 50
+HRC|BB: checks
+*** FLOP *** [Qh 7d 2c]
+HRC|BB: checks
+HRC|SB: checks
+*** TURN *** [Qh 7d 2c] [9s]
+HRC|BB: checks
+HRC|SB: checks
+*** RIVER *** [Qh 7d 2c 9s] [2s]
+HRC|BB: checks
+HRC|SB: checks
+*** SHOW DOWN ***
+HRC|SB: shows [8s 7s]
+HRC|BB: shows [Qs Js]
+HRC|BB collected 200 from pot
+*** SUMMARY ***
+Total pot 200 | Rake 0
+Board [Qh 7d 2c 9s 2s]
+Seat 1: HRC|SB (button) (small blind) showed [8s 7s] and lost
+Seat 2: HRC|BB (big blind) showed [Qs Js] and won (200)
+
+PokerStars Hand #7000000027: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 2-max Seat #1 is the button
+Seat 1: HRC|SB (2000 in chips)
+Seat 2: HRC|BB (2600 in chips)
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|SB [6d 5d]
+Dealt to HRC|BB [Ac Jc]
+HRC|SB: calls 50
+HRC|BB: checks
+*** FLOP *** [Qh 7d 2c]
+HRC|BB: checks
+HRC|SB: checks
+*** TURN *** [Qh 7d 2c] [9s]
+HRC|BB: checks
+HRC|SB: checks
+*** RIVER *** [Qh 7d 2c 9s] [2s]
+HRC|BB: checks
+HRC|SB: checks
+*** SHOW DOWN ***
+HRC|SB: shows [6d 5d]
+HRC|BB: shows [Ac Jc]
+HRC|BB collected 200 from pot
+*** SUMMARY ***
+Total pot 200 | Rake 0
+Board [Qh 7d 2c 9s 2s]
+Seat 1: HRC|SB (button) (small blind) showed [6d 5d] and lost
+Seat 2: HRC|BB (big blind) showed [Ac Jc] and won (200)
+
+PokerStars Hand #7000000028: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 2-max Seat #1 is the button
+Seat 1: HRC|SB (2000 in chips)
+Seat 2: HRC|BB (2600 in chips)
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|SB [6d 5d]
+Dealt to HRC|BB [Qs Js]
+HRC|SB: calls 50
+HRC|BB: checks
+*** FLOP *** [Qh 7d 2c]
+HRC|BB: checks
+HRC|SB: checks
+*** TURN *** [Qh 7d 2c] [9s]
+HRC|BB: checks
+HRC|SB: checks
+*** RIVER *** [Qh 7d 2c 9s] [2s]
+HRC|BB: checks
+HRC|SB: bets 111.48
+HRC|BB: folds
+Uncalled bet (111.48) returned to HRC|SB
+HRC|SB collected 200 from pot
+*** SUMMARY ***
+Total pot 200 | Rake 0
+Board [Qh 7d 2c 9s 2s]
+Seat 1: HRC|SB (button) (small blind) collected (200)
+Seat 2: HRC|BB (big blind) folded on the River
+
+PokerStars Hand #7000000029: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 2-max Seat #1 is the button
+Seat 1: HRC|SB (2000 in chips)
+Seat 2: HRC|BB (2600 in chips)
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|SB [Ad Ac]
+Dealt to HRC|BB [Qs Js]
+HRC|SB: calls 50
+HRC|BB: checks
+*** FLOP *** [Qh 7d 2c]
+HRC|BB: checks
+HRC|SB: checks
+*** TURN *** [Qh 7d 2c] [9s]
+HRC|BB: checks
+HRC|SB: checks
+*** RIVER *** [Qh 7d 2c 9s] [2s]
+HRC|BB: checks
+HRC|SB: bets 111.48
+HRC|BB: folds
+Uncalled bet (111.48) returned to HRC|SB
+HRC|SB collected 200 from pot
+*** SUMMARY ***
+Total pot 200 | Rake 0
+Board [Qh 7d 2c 9s 2s]
+Seat 1: HRC|SB (button) (small blind) collected (200)
+Seat 2: HRC|BB (big blind) folded on the River
+
+PokerStars Hand #7000000030: Tournament #1700000000001, $100+$5 USD HRC TOURNAMENT SELFPLAY Hold'em No Limit - Level I (50/100) - 2026/01/02 03:04:05 UTC
+Table '1' 2-max Seat #1 is the button
+Seat 1: HRC|SB (2000 in chips)
+Seat 2: HRC|BB (2600 in chips)
+HRC|SB: posts small blind 50
+HRC|BB: posts big blind 100
+*** HOLE CARDS ***
+Dealt to HRC|SB [6d 5d]
+Dealt to HRC|BB [Ts 8s]
+HRC|SB: calls 50
+HRC|BB: checks
+*** FLOP *** [Qh 7d 2c]
+HRC|BB: checks
+HRC|SB: checks
+*** TURN *** [Qh 7d 2c] [9s]
+HRC|BB: checks
+HRC|SB: checks
+*** RIVER *** [Qh 7d 2c 9s] [2s]
+HRC|BB: checks
+HRC|SB: bets 111.48
+HRC|BB: folds
+Uncalled bet (111.48) returned to HRC|SB
+HRC|SB collected 200 from pot
+*** SUMMARY ***
+Total pot 200 | Rake 0
+Board [Qh 7d 2c 9s 2s]
+Seat 1: HRC|SB (button) (small blind) collected (200)
+Seat 2: HRC|BB (big blind) folded on the River
+

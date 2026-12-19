@@ -1,0 +1,150 @@
+who,spot,pos,facing,n,fold_pct,call_or_limp_pct,raise_pct,allin_pct,median_raise_to_bb,min_to_bb,max_to_bb
+Humans,call_vs_raise,BB,,5,100.0,0.0,0.0,0.0,,,
+Humans,call_vs_raise,BTN,,61,60.7,37.7,0.0,1.6,100.0,100.0,100.0
+Humans,call_vs_raise,CO,,29,51.7,48.3,0.0,0.0,,,
+Humans,call_vs_raise,HJ,,11,45.5,54.5,0.0,0.0,,,
+Humans,call_vs_raise,SB,,27,81.5,11.1,0.0,7.4,100.0,100.0,100.0
+Humans,call_vs_raise,any,,133,63.2,34.6,0.0,2.3,100.0,100.0,100.0
+Humans,cold_vs_3bet,BB,,1112,93.5,2.4,3.9,0.2,20.02,12.0,100.0
+Humans,cold_vs_3bet,BTN,,263,95.1,1.5,3.4,0.0,16.0,13.75,23.33
+Humans,cold_vs_3bet,CO,,67,97.0,0.0,3.0,0.0,15.7,15.25,16.15
+Humans,cold_vs_3bet,SB,,581,96.2,0.7,3.1,0.0,19.12,15.25,22.5
+Humans,cold_vs_3bet,any,,2023,94.6,1.7,3.6,0.1,19.25,12.0,100.0
+Humans,limp_vs_raise,CO,,2,100.0,0.0,0.0,0.0,,,
+Humans,limp_vs_raise,HJ,,5,80.0,20.0,0.0,0.0,,,
+Humans,limp_vs_raise,LJ,,12,91.7,8.3,0.0,0.0,,,
+Humans,limp_vs_raise,SB,,222,37.4,56.8,5.9,0.0,13.75,11.0,14.5
+Humans,limp_vs_raise,any,,241,41.5,53.1,5.4,0.0,13.75,11.0,14.5
+Humans,rfi,BTN,,3724,56.6,0.0,43.4,0.0,2.25,2.0,3.0
+Humans,rfi,CO,,5347,69.7,0.1,30.3,0.0,2.25,2.0,2.87
+Humans,rfi,HJ,,6854,78.9,0.2,20.8,0.0,2.25,2.0,2.87
+Humans,rfi,LJ,,8337,81.9,0.3,17.8,0.0,2.25,2.0,22.25
+Humans,rfi,SB,,2118,42.4,24.9,32.7,0.0,3.0,2.0,4.0
+Humans,rfi,any,,26380,71.9,2.2,25.9,0.0,2.25,2.0,22.25
+Humans,vs_3bet,BB,OOP 3-bettor,12,50.0,41.7,0.0,8.3,100.0,100.0,100.0
+Humans,vs_3bet,BTN,OOP 3-bettor,392,55.6,34.2,10.2,0.0,24.62,18.5,32.5
+Humans,vs_3bet,CO,IP 3-bettor,144,49.3,34.7,14.6,1.4,22.5,16.25,100.0
+Humans,vs_3bet,CO,OOP 3-bettor,253,49.0,36.8,13.8,0.4,24.0,16.7,100.0
+Humans,vs_3bet,HJ,IP 3-bettor,218,45.0,40.4,12.8,1.8,21.25,19.0,100.0
+Humans,vs_3bet,HJ,OOP 3-bettor,139,45.3,43.2,10.8,0.7,24.5,19.0,100.0
+Humans,vs_3bet,LJ,IP 3-bettor,228,40.8,45.6,13.2,0.4,22.5,17.75,100.0
+Humans,vs_3bet,LJ,OOP 3-bettor,96,42.7,45.8,10.4,1.0,24.75,15.75,100.0
+Humans,vs_3bet,SB,IP 3-bettor,102,43.1,41.2,14.7,1.0,25.5,19.0,100.0
+Humans,vs_3bet,any,,1584,47.9,39.1,12.2,0.8,23.65,15.75,100.0
+Humans,vs_4bet,BB,,69,37.7,33.3,1.4,27.5,100.0,66.55,100.0
+Humans,vs_4bet,BTN,,84,50.0,33.3,0.0,16.7,100.0,100.0,100.0
+Humans,vs_4bet,CO,,69,50.7,37.7,0.0,11.6,100.0,100.0,100.0
+Humans,vs_4bet,HJ,,14,42.9,50.0,0.0,7.1,100.0,100.0,100.0
+Humans,vs_4bet,LJ,,8,25.0,75.0,0.0,0.0,,,
+Humans,vs_4bet,SB,,92,40.2,34.8,1.1,23.9,100.0,44.5,100.0
+Humans,vs_4bet,any,,336,44.0,36.3,0.6,19.0,100.0,44.5,100.0
+Humans,vs_limp,BB,,573,0.0,60.6,39.4,0.0,3.5,2.55,5.5
+Humans,vs_limp,BTN,,31,83.9,0.0,16.1,0.0,3.0,2.75,4.0
+Humans,vs_limp,CO,,31,90.3,0.0,9.7,0.0,3.62,2.5,4.5
+Humans,vs_limp,HJ,,17,76.5,0.0,23.5,0.0,2.62,2.5,3.5
+Humans,vs_limp,SB,,25,44.0,44.0,12.0,0.0,5.5,4.5,8.0
+Humans,vs_limp,any,,677,11.5,52.9,35.6,0.0,3.5,2.5,8.0
+Humans,vs_open,BB,BTN,1271,38.1,49.6,12.4,0.0,11.0,3.5,16.0
+Humans,vs_open,BB,BTN+callers,108,51.9,35.2,13.0,0.0,12.62,9.0,14.0
+Humans,vs_open,BB,CO,1076,44.3,49.1,6.6,0.0,10.5,6.78,14.0
+Humans,vs_open,BB,CO+callers,240,46.2,43.3,10.4,0.0,12.0,9.0,14.5
+Humans,vs_open,BB,HJ,892,47.8,47.8,4.5,0.0,10.0,3.5,13.5
+Humans,vs_open,BB,HJ+callers,267,50.2,45.7,4.1,0.0,12.75,11.0,18.5
+Humans,vs_open,BB,LJ,914,55.6,41.2,3.2,0.0,10.0,7.25,15.0
+Humans,vs_open,BB,LJ+callers,314,55.1,40.4,4.5,0.0,12.0,9.5,13.5
+Humans,vs_open,BB,SB,687,26.1,60.3,13.7,0.0,9.0,6.5,11.5
+Humans,vs_open,BB,any,5769,44.2,47.9,7.9,0.0,10.5,3.5,18.5
+Humans,vs_open,BTN,CO,1592,82.5,8.3,9.2,0.0,7.2,5.75,9.25
+Humans,vs_open,BTN,HJ,1225,83.7,9.6,6.7,0.0,7.15,5.25,9.0
+Humans,vs_open,BTN,HJ+callers,83,85.5,7.2,7.2,0.0,9.35,7.5,12.0
+Humans,vs_open,BTN,LJ,1246,85.5,9.7,4.8,0.0,7.22,3.0,10.5
+Humans,vs_open,BTN,LJ+callers,144,88.2,6.2,5.6,0.0,9.5,7.0,12.1
+Humans,vs_open,BTN,any,4290,84.0,9.0,7.0,0.0,7.2,3.0,12.1
+Humans,vs_open,CO,HJ,1448,85.6,5.3,9.0,0.0,7.0,5.25,11.0
+Humans,vs_open,CO,LJ,1366,88.6,5.9,5.6,0.0,7.0,3.0,8.75
+Humans,vs_open,CO,LJ+callers,59,93.2,1.7,5.1,0.0,9.0,8.75,12.0
+Humans,vs_open,CO,any,2873,87.2,5.5,7.3,0.0,7.0,3.0,12.0
+Humans,vs_open,HJ,LJ,1457,91.1,4.2,4.7,0.0,7.0,3.0,9.5
+Humans,vs_open,HJ,any,1457,91.1,4.2,4.7,0.0,7.0,3.0,9.5
+Humans,vs_open,SB,BTN,1566,79.7,5.6,14.7,0.0,10.5,7.0,13.05
+Humans,vs_open,SB,CO,1360,80.7,6.9,12.4,0.0,10.0,3.5,12.5
+Humans,vs_open,SB,CO+callers,142,84.5,9.2,6.3,0.0,13.0,12.0,14.5
+Humans,vs_open,SB,HJ,1076,85.2,8.6,6.2,0.0,10.0,7.0,12.5
+Humans,vs_open,SB,HJ+callers,209,82.3,8.1,9.6,0.0,13.0,10.0,15.0
+Humans,vs_open,SB,LJ,1036,87.8,7.6,4.5,0.0,10.5,7.5,13.25
+Humans,vs_open,SB,LJ+callers,249,80.7,12.4,6.8,0.0,13.5,10.0,14.0
+Humans,vs_open,SB,any,5638,82.8,7.3,9.9,0.0,10.5,3.5,15.0
+Humans,vs_open,any,,20027,73.1,18.9,8.0,0.0,9.0,3.0,18.5
+Pluribus,call_vs_raise,BTN,,7,57.1,42.9,0.0,0.0,,,
+Pluribus,call_vs_raise,CO,,3,100.0,0.0,0.0,0.0,,,
+Pluribus,call_vs_raise,HJ,,2,50.0,0.0,50.0,0.0,22.1,22.1,22.1
+Pluribus,call_vs_raise,SB,,15,86.7,13.3,0.0,0.0,,,
+Pluribus,call_vs_raise,any,,27,77.8,18.5,3.7,0.0,22.1,22.1,22.1
+Pluribus,cold_vs_3bet,BB,,223,96.0,0.0,4.0,0.0,24.01,19.36,43.1
+Pluribus,cold_vs_3bet,BTN,,70,100.0,0.0,0.0,0.0,,,
+Pluribus,cold_vs_3bet,CO,,19,100.0,0.0,0.0,0.0,,,
+Pluribus,cold_vs_3bet,SB,,113,96.5,0.9,2.7,0.0,18.11,15.12,18.12
+Pluribus,cold_vs_3bet,any,,425,96.9,0.2,2.8,0.0,22.81,15.12,43.1
+Pluribus,limp_vs_raise,LJ,,2,0.0,100.0,0.0,0.0,,,
+Pluribus,limp_vs_raise,SB,,46,43.5,47.8,8.7,0.0,16.25,14.0,20.0
+Pluribus,limp_vs_raise,any,,48,41.7,50.0,8.3,0.0,16.25,14.0,20.0
+Pluribus,rfi,BTN,,747,57.6,0.0,42.4,0.0,2.25,2.0,2.87
+Pluribus,rfi,CO,,1074,69.4,0.0,30.6,0.0,2.25,2.0,3.5
+Pluribus,rfi,HJ,,1331,76.0,0.0,24.0,0.0,2.12,2.0,2.87
+Pluribus,rfi,LJ,,1663,81.5,0.1,18.3,0.0,2.0,2.0,3.5
+Pluribus,rfi,SB,,420,38.3,29.0,32.6,0.0,2.5,2.0,4.0
+Pluribus,rfi,any,,5235,70.7,2.4,26.9,0.0,2.25,2.0,4.0
+Pluribus,vs_3bet,BB,OOP 3-bettor,5,60.0,40.0,0.0,0.0,,,
+Pluribus,vs_3bet,BTN,OOP 3-bettor,83,51.8,39.8,8.4,0.0,20.66,17.75,64.0
+Pluribus,vs_3bet,CO,IP 3-bettor,28,57.1,21.4,21.4,0.0,21.19,18.14,23.8
+Pluribus,vs_3bet,CO,OOP 3-bettor,59,50.8,39.0,10.2,0.0,22.25,20.91,24.5
+Pluribus,vs_3bet,HJ,IP 3-bettor,48,45.8,35.4,18.8,0.0,22.75,18.0,44.17
+Pluribus,vs_3bet,HJ,OOP 3-bettor,26,61.5,34.6,3.8,0.0,34.12,34.12,34.12
+Pluribus,vs_3bet,LJ,IP 3-bettor,28,35.7,42.9,21.4,0.0,19.95,18.89,22.87
+Pluribus,vs_3bet,LJ,OOP 3-bettor,26,53.8,30.8,15.4,0.0,22.0,21.37,26.5
+Pluribus,vs_3bet,SB,IP 3-bettor,17,76.5,17.6,5.9,0.0,19.25,19.25,19.25
+Pluribus,vs_3bet,any,,320,52.2,35.3,12.5,0.0,21.75,17.75,64.0
+Pluribus,vs_4bet,BB,,15,46.7,53.3,0.0,0.0,,,
+Pluribus,vs_4bet,BTN,,16,62.5,31.2,6.2,0.0,94.99,94.99,94.99
+Pluribus,vs_4bet,CO,,15,40.0,46.7,13.3,0.0,39.98,36.67,43.29
+Pluribus,vs_4bet,HJ,,7,71.4,28.6,0.0,0.0,,,
+Pluribus,vs_4bet,LJ,,3,0.0,100.0,0.0,0.0,,,
+Pluribus,vs_4bet,SB,,13,30.8,69.2,0.0,0.0,,,
+Pluribus,vs_4bet,any,,69,46.4,49.3,4.3,0.0,43.29,36.67,94.99
+Pluribus,vs_limp,BB,,101,0.0,57.4,42.6,0.0,3.0,2.5,4.0
+Pluribus,vs_limp,BTN,,4,50.0,0.0,50.0,0.0,3.62,2.75,4.5
+Pluribus,vs_limp,CO,,4,75.0,25.0,0.0,0.0,,,
+Pluribus,vs_limp,HJ,,6,83.3,0.0,16.7,0.0,2.75,2.75,2.75
+Pluribus,vs_limp,SB,,3,33.3,33.3,33.3,0.0,13.0,13.0,13.0
+Pluribus,vs_limp,any,,118,9.3,50.8,39.8,0.0,3.0,2.5,13.0
+Pluribus,vs_open,BB,BTN,257,38.9,49.4,11.7,0.0,13.5,8.5,15.35
+Pluribus,vs_open,BB,BTN+callers,31,67.7,29.0,3.2,0.0,12.37,12.37,12.37
+Pluribus,vs_open,BB,CO,220,48.2,43.2,8.6,0.0,12.25,9.75,20.0
+Pluribus,vs_open,BB,CO+callers,47,63.8,31.9,4.3,0.0,15.0,15.0,15.0
+Pluribus,vs_open,BB,HJ,170,55.9,38.8,5.3,0.0,11.0,9.37,13.5
+Pluribus,vs_open,BB,HJ+callers,54,51.9,44.4,3.7,0.0,10.56,10.12,11.0
+Pluribus,vs_open,BB,LJ,168,63.1,35.1,1.8,0.0,12.25,12.25,15.35
+Pluribus,vs_open,BB,LJ+callers,70,65.7,25.7,8.6,0.0,9.84,5.25,15.0
+Pluribus,vs_open,BB,SB,147,36.7,46.3,17.0,0.0,9.0,6.87,15.0
+Pluribus,vs_open,BB,any,1164,50.3,41.3,8.3,0.0,12.25,5.25,20.0
+Pluribus,vs_open,BTN,CO,358,81.8,10.9,7.3,0.0,7.5,6.12,9.75
+Pluribus,vs_open,BTN,HJ,278,82.7,9.7,7.6,0.0,6.81,5.25,8.25
+Pluribus,vs_open,BTN,HJ+callers,9,100.0,0.0,0.0,0.0,,,
+Pluribus,vs_open,BTN,LJ,207,82.6,12.6,4.8,0.0,7.88,6.81,10.62
+Pluribus,vs_open,BTN,LJ+callers,19,84.2,5.3,10.5,0.0,11.53,10.5,12.56
+Pluribus,vs_open,BTN,any,871,82.5,10.7,6.8,0.0,7.5,5.25,12.56
+Pluribus,vs_open,CO,HJ,304,86.5,4.9,8.6,0.0,6.78,5.25,8.25
+Pluribus,vs_open,CO,LJ,268,90.7,5.6,3.7,0.0,6.78,4.75,10.25
+Pluribus,vs_open,CO,LJ+callers,13,92.3,0.0,7.7,0.0,9.46,9.46,9.46
+Pluribus,vs_open,CO,any,585,88.5,5.1,6.3,0.0,6.81,4.75,10.25
+Pluribus,vs_open,HJ,LJ,335,91.3,3.3,5.4,0.0,6.81,4.75,8.25
+Pluribus,vs_open,HJ,any,335,91.3,3.3,5.4,0.0,6.81,4.75,8.25
+Pluribus,vs_open,SB,BTN,374,74.9,13.6,11.5,0.0,11.29,4.5,13.25
+Pluribus,vs_open,SB,CO,247,80.2,13.8,6.1,0.0,10.5,7.0,13.25
+Pluribus,vs_open,SB,CO+callers,29,69.0,20.7,10.3,0.0,13.87,10.0,17.75
+Pluribus,vs_open,SB,HJ,179,81.0,10.6,8.4,0.0,11.5,7.06,13.25
+Pluribus,vs_open,SB,HJ+callers,22,90.9,4.5,4.5,0.0,13.12,13.12,13.12
+Pluribus,vs_open,SB,LJ,200,86.0,11.5,2.5,0.0,12.0,8.25,14.5
+Pluribus,vs_open,SB,LJ+callers,51,90.2,7.8,2.0,0.0,13.12,13.12,13.12
+Pluribus,vs_open,SB,any,1102,79.9,12.5,7.5,0.0,11.29,4.5,17.75
+Pluribus,vs_open,any,,4057,74.2,18.6,7.2,0.0,9.5,4.5,20.0

@@ -1,0 +1,415 @@
+{
+  "case": "nash_fgs_depth1",
+  "about": "nash: FGS depth 1, 4 players, BB ante 1bb first from the stack",
+  "steps": [
+    {
+      "op": "nash",
+      "json": {
+        "seats": [
+          "CO",
+          "BU",
+          "SB",
+          "BB"
+        ],
+        "start_equity": [
+          33.1410599,
+          29.0032926,
+          22.2537448,
+          15.6019026
+        ],
+        "ev": [
+          32.1108364,
+          29.4463289,
+          22.9580368,
+          15.4847979
+        ],
+        "exploitability": [
+          0.0000755238992,
+          0.003202263,
+          0.0000989523345,
+          0.00251884664
+        ],
+        "iterations": 60,
+        "nodes": [
+          {
+            "path": "[]",
+            "type": "decision",
+            "player": 0,
+            "seat": "CO",
+            "actions": [
+              {
+                "action": "F",
+                "frequency": 0.380653313,
+                "range": "Q5o:0.393, Q4o-Q2o, J6o-J2o, T3s:0.041, T2s:0.598, T7o:0.317, T6o-T2o, 94s-92s, 96o-92o, 84s:0.769, 83s-82s, 86o-82o, 73s-72s, 76o:0.148, 75o-72o, 63s:0.469, 62s, 65o:0.897, 64o-62o, 52s, 52o+, 43s:0.045, 42s, 42o+, 32s, 32o"
+              },
+              {
+                "action": "R15",
+                "frequency": 0.619346687,
+                "range": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q6o+, Q5o:0.607, J2s+, J7o+, T4s+, T3s:0.959, T2s:0.402, T8o+, T7o:0.683, 95s+, 97o+, 85s+, 84s:0.231, 87o, 74s+, 76o:0.852, 64s+, 63s:0.531, 65o:0.103, 53s+, 43s:0.955"
+              }
+            ],
+            "reached": 1.0,
+            "reached_text": "100.0%"
+          },
+          {
+            "path": "[F]",
+            "type": "decision",
+            "player": 1,
+            "seat": "BU",
+            "actions": [
+              {
+                "action": "F",
+                "frequency": 0.374072983,
+                "range": "K3o:0.048, K2o:0.278, Q7o:0.136, Q6o:0.158, Q5o:0.902, Q4o:0.902, Q3o-Q2o, J7o:0.022, J6o:0.902, J5o-J2o, T2s:0.033, T6o:0.902, T5o-T2o, 94s:0.583, 93s:0.902, 92s:0.902, 96o:0.902, 95o-92o, 84s:0.211, 83s-82s, 86o:0.902, 85o-82o, 73s:0.902, 72s, 75o:0.902, 74o-72o, 62s, 65o:0.902, 64o-62o, 52s:0.902, 52o+, 42s, 42o+, 32s, 32o"
+              },
+              {
+                "action": "R10",
+                "frequency": 0.625927017,
+                "range": "22+, A2s+, A2o+, K2s+, K4o+, K3o:0.952, K2o:0.722, Q2s+, Q8o+, Q7o:0.864, Q6o:0.842, Q5o:0.098, Q4o:0.098, J2s+, J8o+, J7o:0.978, J6o:0.098, T3s+, T2s:0.967, T7o+, T6o:0.098, 95s+, 94s:0.417, 93s:0.098, 92s:0.098, 97o+, 96o:0.098, 85s+, 84s:0.789, 87o, 86o:0.098, 74s+, 73s:0.098, 76o, 75o:0.098, 63s+, 65o:0.098, 53s+, 52s:0.098, 43s"
+              }
+            ],
+            "reached": 0.380653313,
+            "reached_text": "38.1%"
+          },
+          {
+            "path": "[F, F]",
+            "type": "decision",
+            "player": 2,
+            "seat": "SB",
+            "actions": [
+              {
+                "action": "F",
+                "frequency": 0.125382214,
+                "range": "J2o:0.081, T4o:0.099, T3o:0.424, T2o, 94o-92o, 84o:0.141, 83o-82o, 74o:0.066, 73o-72o, 63o:0.590, 62o, 53o:0.081, 52o, 43o:0.372, 42o, 32o"
+              },
+              {
+                "action": "R7",
+                "frequency": 0.874617786,
+                "range": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J3o+, J2o:0.919, T2s+, T5o+, T4o:0.901, T3o:0.576, 92s+, 95o+, 82s+, 85o+, 84o:0.859, 72s+, 75o+, 74o:0.934, 62s+, 64o+, 63o:0.410, 52s+, 54o, 53o:0.919, 42s+, 43o:0.628, 32s"
+              }
+            ],
+            "reached": 0.14239212,
+            "reached_text": "14.2%"
+          },
+          {
+            "path": "[F, F, F]",
+            "type": "decision",
+            "player": 3,
+            "seat": "BB",
+            "actions": [
+              {
+                "action": "X",
+                "frequency": 1.0,
+                "range": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+              }
+            ],
+            "reached": 0.0178534393,
+            "reached_text": "1.8%"
+          },
+          {
+            "path": "[F, F, R7]",
+            "type": "decision",
+            "player": 3,
+            "seat": "BB",
+            "actions": [
+              {
+                "action": "F",
+                "frequency": 0.54749326,
+                "range": "K2o, Q3s:0.631, Q2s, Q6o:0.390, Q5o-Q2o, J6s-J2s, J8o:0.202, J7o-J2o, T7s-T2s, T9o:0.362, T8o-T2o, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+              },
+              {
+                "action": "C6",
+                "frequency": 0.45250674,
+                "range": "22+, A2s+, A2o+, K2s+, K3o+, Q4s+, Q3s:0.369, Q7o+, Q6o:0.610, J7s+, J9o+, J8o:0.798, T8s+, T9o:0.638"
+              }
+            ],
+            "reached": 0.124538681,
+            "reached_text": "12.5%"
+          },
+          {
+            "path": "[F, R10]",
+            "type": "decision",
+            "player": 2,
+            "seat": "SB",
+            "actions": [
+              {
+                "action": "F",
+                "frequency": 0.957767722,
+                "range": "88-22, AJs-A2s, AQo-A2o, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+              },
+              {
+                "action": "C9.5",
+                "frequency": 0.0422322775,
+                "range": "99+, AQs+, AKo"
+              }
+            ],
+            "reached": 0.238261193,
+            "reached_text": "23.8%"
+          },
+          {
+            "path": "[F, R10, F]",
+            "type": "decision",
+            "player": 3,
+            "seat": "BB",
+            "actions": [
+              {
+                "action": "F",
+                "frequency": 0.79347908,
+                "range": "44-22, A5o:0.163, A4o-A2o, K8s-K2s, K9o-K2o, QTs:0.049, Q9s-Q2s, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+              },
+              {
+                "action": "C6",
+                "frequency": 0.20652092,
+                "range": "55+, A2s+, A6o+, A5o:0.837, K9s+, KTo+, QJs, QTs:0.951"
+              }
+            ],
+            "reached": 0.22819888,
+            "reached_text": "22.8%"
+          },
+          {
+            "path": "[F, R10, C9.5]",
+            "type": "decision",
+            "player": 3,
+            "seat": "BB",
+            "actions": [
+              {
+                "action": "F",
+                "frequency": 0.990950226,
+                "range": "QQ-22, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+              },
+              {
+                "action": "C6",
+                "frequency": 0.00904977376,
+                "range": "KK+"
+              }
+            ],
+            "reached": 0.0100623128,
+            "reached_text": "1.0%"
+          },
+          {
+            "path": "[R15]",
+            "type": "decision",
+            "player": 1,
+            "seat": "BU",
+            "actions": [
+              {
+                "action": "F",
+                "frequency": 0.981900452,
+                "range": "TT-22, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+              },
+              {
+                "action": "C15",
+                "frequency": 0.0180995475,
+                "range": "JJ+"
+              }
+            ],
+            "reached": 0.619346687,
+            "reached_text": "61.9%"
+          },
+          {
+            "path": "[R15, F]",
+            "type": "decision",
+            "player": 2,
+            "seat": "SB",
+            "actions": [
+              {
+                "action": "F",
+                "frequency": 0.969457829,
+                "range": "88-22, AQs-A2s, AKo:0.958, AQo-A2o, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+              },
+              {
+                "action": "C9.5",
+                "frequency": 0.0305421708,
+                "range": "99+, AKs, AKo:0.042"
+              }
+            ],
+            "reached": 0.608136792,
+            "reached_text": "60.8%"
+          },
+          {
+            "path": "[R15, F, F]",
+            "type": "decision",
+            "player": 3,
+            "seat": "BB",
+            "actions": [
+              {
+                "action": "F",
+                "frequency": 0.780642294,
+                "range": "44-22, A4o-A2o, K8s:0.038, K7s-K2s, K9o:0.065, K8o-K2o, QTs:0.049, Q9s-Q2s, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+              },
+              {
+                "action": "C6",
+                "frequency": 0.219357706,
+                "range": "55+, A2s+, A5o+, K9s+, K8s:0.962, KTo+, K9o:0.935, QJs, QTs:0.951"
+              }
+            ],
+            "reached": 0.589562975,
+            "reached_text": "59.0%"
+          },
+          {
+            "path": "[R15, F, C9.5]",
+            "type": "decision",
+            "player": 3,
+            "seat": "BB",
+            "actions": [
+              {
+                "action": "F",
+                "frequency": 0.990950226,
+                "range": "QQ-22, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+              },
+              {
+                "action": "C6",
+                "frequency": 0.00904977376,
+                "range": "KK+"
+              }
+            ],
+            "reached": 0.0185738178,
+            "reached_text": "1.9%"
+          },
+          {
+            "path": "[R15, C15]",
+            "type": "decision",
+            "player": 2,
+            "seat": "SB",
+            "actions": [
+              {
+                "action": "F",
+                "frequency": 0.995475113,
+                "range": "KK-22, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+              },
+              {
+                "action": "C9.5",
+                "frequency": 0.00452488688,
+                "range": "AA"
+              }
+            ],
+            "reached": 0.0112098948,
+            "reached_text": "1.1%"
+          },
+          {
+            "path": "[R15, C15, F]",
+            "type": "decision",
+            "player": 3,
+            "seat": "BB",
+            "actions": [
+              {
+                "action": "F",
+                "frequency": 0.995475113,
+                "range": "KK-22, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+              },
+              {
+                "action": "C6",
+                "frequency": 0.00452488688,
+                "range": "AA"
+              }
+            ],
+            "reached": 0.0111591713,
+            "reached_text": "1.1%"
+          },
+          {
+            "path": "[R15, C15, C9.5]",
+            "type": "decision",
+            "player": 3,
+            "seat": "BB",
+            "actions": [
+              {
+                "action": "F",
+                "frequency": 1.0,
+                "range": "22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+              }
+            ],
+            "reached": 0.0000507235058,
+            "reached_text": "<0.1%",
+            "not_a_strategy": true,
+            "study": {
+              "note": "Reached <0.1% of the time: the solution leaves this line when SB takes C9.5 (0.5% of the hands that get there). The ranges here are not a strategy; two solves can disagree completely. To study this line, give SB a player model that takes C9.5 at that decision, then solve again: the result is how to play against that player, not the equilibrium of this game.",
+              "steps": [
+                "Open player models for SB (the seat that left the solution).",
+                "Make the model take C9.5 at [R15, C15] (as often as you think the player does).",
+                "Solve again (RE-SOLVE): the other seats then answer that player."
+              ],
+              "hook": {
+                "flow": "player_model",
+                "seat": 2,
+                "seat_name": "SB",
+                "action": "C9.5",
+                "path": "[R15, C15]"
+              }
+            },
+            "led_off": {
+              "seat": "SB",
+              "player": 2,
+              "action": "C9.5",
+              "at": "[R15, C15]",
+              "frequency": 0.00452488688
+            }
+          }
+        ]
+      },
+      "text": [
+        "CO    start    33.1411  ev    32.1108  (-1.0302)  exploitable by 0.000076",
+        "BU    start    29.0033  ev    29.4463  (+0.4430)  exploitable by 0.003202",
+        "SB    start    22.2537  ev    22.9580  (+0.7043)  exploitable by 0.000099",
+        "BB    start    15.6019  ev    15.4848  (-0.1171)  exploitable by 0.002519",
+        "",
+        "[] CO to act",
+        "  F         38.1%  Q5o:0.393, Q4o-Q2o, J6o-J2o, T3s:0.041, T2s:0.598, T7o:0.317, T6o-T2o, 94s-92s, 96o-92o, 84s:0.769, 83s-82s, 86o-82o, 73s-72s, 76o:0.148, 75o-72o, 63s:0.469, 62s, 65o:0.897, 64o-62o, 52s, 52o+, 43s:0.045, 42s, 42o+, 32s, 32o",
+        "  R15       61.9%  22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q6o+, Q5o:0.607, J2s+, J7o+, T4s+, T3s:0.959, T2s:0.402, T8o+, T7o:0.683, 95s+, 97o+, 85s+, 84s:0.231, 87o, 74s+, 76o:0.852, 64s+, 63s:0.531, 65o:0.103, 53s+, 43s:0.955",
+        "",
+        "[F] BU to act",
+        "  F         37.4%  K3o:0.048, K2o:0.278, Q7o:0.136, Q6o:0.158, Q5o:0.902, Q4o:0.902, Q3o-Q2o, J7o:0.022, J6o:0.902, J5o-J2o, T2s:0.033, T6o:0.902, T5o-T2o, 94s:0.583, 93s:0.902, 92s:0.902, 96o:0.902, 95o-92o, 84s:0.211, 83s-82s, 86o:0.902, 85o-82o, 73s:0.902, 72s, 75o:0.902, 74o-72o, 62s, 65o:0.902, 64o-62o, 52s:0.902, 52o+, 42s, 42o+, 32s, 32o",
+        "  R10       62.6%  22+, A2s+, A2o+, K2s+, K4o+, K3o:0.952, K2o:0.722, Q2s+, Q8o+, Q7o:0.864, Q6o:0.842, Q5o:0.098, Q4o:0.098, J2s+, J8o+, J7o:0.978, J6o:0.098, T3s+, T2s:0.967, T7o+, T6o:0.098, 95s+, 94s:0.417, 93s:0.098, 92s:0.098, 97o+, 96o:0.098, 85s+, 84s:0.789, 87o, 86o:0.098, 74s+, 73s:0.098, 76o, 75o:0.098, 63s+, 65o:0.098, 53s+, 52s:0.098, 43s",
+        "",
+        "[F, F] SB to act",
+        "  F         12.5%  J2o:0.081, T4o:0.099, T3o:0.424, T2o, 94o-92o, 84o:0.141, 83o-82o, 74o:0.066, 73o-72o, 63o:0.590, 62o, 53o:0.081, 52o, 43o:0.372, 42o, 32o",
+        "  R7        87.5%  22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J3o+, J2o:0.919, T2s+, T5o+, T4o:0.901, T3o:0.576, 92s+, 95o+, 82s+, 85o+, 84o:0.859, 72s+, 75o+, 74o:0.934, 62s+, 64o+, 63o:0.410, 52s+, 54o, 53o:0.919, 42s+, 43o:0.628, 32s",
+        "",
+        "[F, F, F] BB to act",
+        "  X        100.0%  22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "",
+        "[F, F, R7] BB to act",
+        "  F         54.7%  K2o, Q3s:0.631, Q2s, Q6o:0.390, Q5o-Q2o, J6s-J2s, J8o:0.202, J7o-J2o, T7s-T2s, T9o:0.362, T8o-T2o, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "  C6        45.3%  22+, A2s+, A2o+, K2s+, K3o+, Q4s+, Q3s:0.369, Q7o+, Q6o:0.610, J7s+, J9o+, J8o:0.798, T8s+, T9o:0.638",
+        "",
+        "[F, R10] SB to act",
+        "  F         95.8%  88-22, AJs-A2s, AQo-A2o, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "  C9.5       4.2%  99+, AQs+, AKo",
+        "",
+        "[F, R10, F] BB to act",
+        "  F         79.3%  44-22, A5o:0.163, A4o-A2o, K8s-K2s, K9o-K2o, QTs:0.049, Q9s-Q2s, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "  C6        20.7%  55+, A2s+, A6o+, A5o:0.837, K9s+, KTo+, QJs, QTs:0.951",
+        "",
+        "[F, R10, C9.5] BB to act",
+        "  F         99.1%  QQ-22, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "  C6         0.9%  KK+",
+        "",
+        "[R15] BU to act",
+        "  F         98.2%  TT-22, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "  C15        1.8%  JJ+",
+        "",
+        "[R15, F] SB to act",
+        "  F         96.9%  88-22, AQs-A2s, AKo:0.958, AQo-A2o, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "  C9.5       3.1%  99+, AKs, AKo:0.042",
+        "",
+        "[R15, F, F] BB to act",
+        "  F         78.1%  44-22, A4o-A2o, K8s:0.038, K7s-K2s, K9o:0.065, K8o-K2o, QTs:0.049, Q9s-Q2s, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "  C6        21.9%  55+, A2s+, A5o+, K9s+, K8s:0.962, KTo+, K9o:0.935, QJs, QTs:0.951",
+        "",
+        "[R15, F, C9.5] BB to act",
+        "  F         99.1%  QQ-22, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "  C6         0.9%  KK+",
+        "",
+        "[R15, C15] SB to act",
+        "  F         99.5%  KK-22, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "  C9.5       0.5%  AA",
+        "",
+        "[R15, C15, F] BB to act",
+        "  F         99.5%  KK-22, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o",
+        "  C6         0.5%  AA",
+        "",
+        "[R15, C15, C9.5] BB to act",
+        "  F        100.0%  22+, A2s+, A2o+, K2s+, K2o+, Q2s+, Q2o+, J2s+, J2o+, T2s+, T2o+, 92s+, 92o+, 82s+, 82o+, 72s+, 72o+, 62s+, 62o+, 52s+, 52o+, 42s+, 42o+, 32s, 32o"
+      ]
+    }
+  ]
+}

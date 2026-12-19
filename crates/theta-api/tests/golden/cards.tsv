@@ -1,0 +1,89 @@
+As	core Some(51) Some(2251799813685248) None	postflop Some(51) Ok([51])	multiway Some(51) Ok([51])
+as	core Some(51) Some(2251799813685248) None	postflop Some(51) Ok([51])	multiway Some(51) Ok([51])
+AS	core None None None	postflop Some(51) Ok([51])	multiway Some(51) Ok([51])
+aS	core None None None	postflop Some(51) Ok([51])	multiway Some(51) Ok([51])
+Ts	core Some(35) Some(34359738368) None	postflop Some(35) Ok([35])	multiway Some(35) Ok([35])
+ts	core Some(35) Some(34359738368) None	postflop Some(35) Ok([35])	multiway Some(35) Ok([35])
+tS	core None None None	postflop Some(35) Ok([35])	multiway Some(35) Ok([35])
+2c	core Some(0) Some(1) None	postflop Some(0) Ok([0])	multiway Some(0) Ok([0])
+2C	core None None None	postflop Some(0) Ok([0])	multiway Some(0) Ok([0])
+1c	core None None None	postflop None Err("bad card '1c'")	multiway None Err("bad card '1c'")
+Ac 	core None Some(281474976710656) None	postflop None Ok([48])	multiway None Ok([48])
+ Ac	core None Some(281474976710656) None	postflop None Ok([48])	multiway None Ok([48])
+A	core None None None	postflop None Err("bad board 'A'")	multiway None Err("bad board 'A'")
+	core None Some(0) Some([0])	postflop None Ok([])	multiway None Ok([])
+AsK	core None None None	postflop None Err("bad board 'AsK'")	multiway None Err("bad board 'AsK'")
+Asd	core None None None	postflop None Err("bad board 'Asd'")	multiway None Err("bad board 'Asd'")
+Xx	core None None None	postflop None Err("bad card 'Xx'")	multiway None Err("bad card 'Xx'")
+Łţ	core None None None	postflop Some(48) Err("bad card 'Ł'")	multiway Some(48) Err("bad card 'Ł'")
+Łs	core None None None	postflop Some(51) Err("bad board 'Łs'")	multiway Some(51) Err("bad board 'Łs'")
+Aţ	core None None None	postflop Some(48) Err("bad board 'Aţ'")	multiway Some(48) Err("bad board 'Aţ'")
+AsKd2c	core None Some(2286984185774081) Some([0, 2286984185774081])	postflop None Ok([51, 45, 0])	multiway None Ok([51, 45, 0])
+AsKd2c7h	core None Some(2286984189968385) Some([0, 2286984185774081, 2286984189968385])	postflop None Ok([51, 45, 0, 22])	multiway None Ok([51, 45, 0, 22])
+AsKd2c7h9s	core None Some(2286986337452033) Some([0, 2286984185774081, 2286984189968385, 2286986337452033])	postflop None Ok([51, 45, 0, 22, 31])	multiway None Ok([51, 45, 0, 22, 31])
+AsKd2c7h9s3d	core None Some(2286986337452065) None	postflop None Ok([51, 45, 0, 22, 31, 5])	multiway None Ok([51, 45, 0, 22, 31, 5])
+AsKd	core None Some(2286984185774080) None	postflop None Ok([51, 45])	multiway None Ok([51, 45])
+As Kd 2c	core None Some(2286984185774081) Some([0, 2286984185774081])	postflop None Ok([51, 45, 0])	multiway None Ok([51, 45, 0])
+As,Kd,2c	core None Some(2286984185774081) Some([0, 2286984185774081])	postflop None Ok([51, 45, 0])	multiway None Ok([51, 45, 0])
+as kd 2c	core None Some(2286984185774081) Some([0, 2286984185774081])	postflop None Ok([51, 45, 0])	multiway None Ok([51, 45, 0])
+AsAs2c	core None Some(2251799813685249) Some([0, 2251799813685249])	postflop None Err("duplicate card As")	multiway None Err("duplicate card As")
+AsKd2c 7h	core None Some(2286984189968385) Some([0, 2286984185774081, 2286984189968385])	postflop None Ok([51, 45, 0, 22])	multiway None Ok([51, 45, 0, 22])
+ASKD2C	core None None None	postflop None Ok([51, 45, 0])	multiway None Ok([51, 45, 0])
+AsKd2c7h9s	core None Some(2286986337452033) Some([0, 2286984185774081, 2286984189968385, 2286986337452033])	postflop None Ok([51, 45, 0, 22, 31])	multiway None Ok([51, 45, 0, 22, 31])
+aSkD2C	core None None None	postflop None Ok([51, 45, 0])	multiway None Ok([51, 45, 0])
+KhKdKc	core None Some(123145302310912) Some([0, 123145302310912])	postflop None Ok([46, 45, 44])	multiway None Ok([46, 45, 44])
+Ks7h2d	core None Some(140737492549634) Some([0, 140737492549634])	postflop None Ok([47, 22, 1])	multiway None Ok([47, 22, 1])
+KS7H2D	core None None None	postflop None Ok([47, 22, 1])	multiway None Ok([47, 22, 1])
+Kd7h	core None Some(35184376283136) None	postflop None Ok([45, 22])	multiway None Ok([45, 22])
+0	2c 2c
+1	2d 2d
+2	2h 2h
+3	2s 2s
+4	3c 3c
+5	3d 3d
+6	3h 3h
+7	3s 3s
+8	4c 4c
+9	4d 4d
+10	4h 4h
+11	4s 4s
+12	5c 5c
+13	5d 5d
+14	5h 5h
+15	5s 5s
+16	6c 6c
+17	6d 6d
+18	6h 6h
+19	6s 6s
+20	7c 7c
+21	7d 7d
+22	7h 7h
+23	7s 7s
+24	8c 8c
+25	8d 8d
+26	8h 8h
+27	8s 8s
+28	9c 9c
+29	9d 9d
+30	9h 9h
+31	9s 9s
+32	Tc Tc
+33	Td Td
+34	Th Th
+35	Ts Ts
+36	Jc Jc
+37	Jd Jd
+38	Jh Jh
+39	Js Js
+40	Qc Qc
+41	Qd Qd
+42	Qh Qh
+43	Qs Qs
+44	Kc Kc
+45	Kd Kd
+46	Kh Kh
+47	Ks Ks
+48	Ac Ac
+49	Ad Ad
+50	Ah Ah
+51	As As

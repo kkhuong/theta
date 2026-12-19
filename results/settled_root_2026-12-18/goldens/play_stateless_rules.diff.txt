@@ -1,0 +1,6 @@
+added    /steps/0/json/stats/unsettled_decisions: 0
+added    /steps/1/json/stats/unsettled_decisions: 0
+added    /steps/2/json/stats/unsettled_decisions: 0
+added    /steps/3/json/decisions/0/settled: true
+added    /steps/4/json/stats/unsettled_decisions: 0
+# 5 added, 0 removed, 0 changed

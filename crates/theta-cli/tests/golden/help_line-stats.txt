@@ -1,0 +1,24 @@
+$ theta line-stats --help
+exit: 0
+--- stdout
+Sample the lines below a decision of a solved Monte Carlo hand: results per action, c-bet and probe frequencies
+
+Usage: theta line-stats [OPTIONS] <FILE>
+
+Arguments:
+  <FILE>  An .hrcz file (`theta nash --engine mc .. --save`, or HRC's own)
+
+Options:
+      --json                   Print a JSON object instead of text
+      --node <NODE>            The decision: its path, or its position among the decisions (default: the first) [default: ""]
+      --board <BOARD>          Board cards every hand gets; needed up to the street of a decision after the flop
+      --no-tune                Do not measure the speed settings before the first solve on this machine (the built-in defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file
+      --hands <HANDS>          Hands to deal and play [default: 100000]
+      --seed <SEED>            [default: 1]
+      --rng-state <RNG_STATE>  Exact xoshiro256** state (four numbers), to reproduce a run of HRC's classes
+      --threads <THREADS>      Threads, each with its own random stream; 0 = THETA_THREADS, else all cores; 1 = the run that reproduces HRC's [default: 1]
+      --player <PLAYER>        Seat (0 = first to act) whose results and statistics are shown; default: the player to act
+      --scope <SCOPE>          Count only hands in which this action of the decision (index from 0) was taken
+      --display <DISPLAY>      Unit of the results; base is chips or prize money as they are [default: table_equity] [possible values: table_equity, regular_prizes, base]
+  -h, --help                   Print help
+--- stderr

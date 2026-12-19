@@ -1,0 +1,185 @@
+PokerStars Hand #200000000001: Tournament #3000000001, $10+$1 USD Hold'em No Limit - Level V (75/150) - 2021/03/14 19:05:12 ET
+Table '3000000001 1' 9-max Seat #3 is the button
+Seat 1: alpha (1500 in chips)
+Seat 3: bravo (2890 in chips)
+Seat 4: Hero (1210 in chips)
+Seat 7: delta (3400 in chips) is sitting out
+alpha: posts the ante 15
+bravo: posts the ante 15
+Hero: posts the ante 15
+delta: posts the ante 15
+Hero: posts small blind 75
+delta: posts big blind 150
+*** HOLE CARDS ***
+Dealt to Hero [Ah Kd]
+alpha: folds
+bravo: raises 2725 to 2875 and is all-in
+Hero: calls 1120 and is all-in
+delta: folds
+Uncalled bet (1680) returned to bravo
+*** FLOP *** [2c 7d 9h]
+*** TURN *** [2c 7d 9h] [Ks]
+*** RIVER *** [2c 7d 9h Ks] [3s]
+*** SHOW DOWN ***
+Hero: shows [Ah Kd] (a pair of Kings)
+bravo: shows [Qc Qd] (a pair of Queens)
+Hero collected 2600 from pot
+*** SUMMARY ***
+Total pot 2600 | Rake 0
+Board [2c 7d 9h Ks 3s]
+Seat 1: alpha folded before Flop (didn't bet)
+Seat 3: bravo (button) showed [Qc Qd] and lost with a pair of Queens
+Seat 4: Hero (small blind) showed [Ah Kd] and won (2600) with a pair of Kings
+Seat 7: delta (big blind) folded before Flop
+
+
+
+PokerStars Hand #200000000002: Tournament #3000000001, $10+$1 USD Hold'em No Limit - Level V (75/150) - 2021/03/14 19:06:40 ET
+Table '3000000001 1' 9-max Seat #4 is the button
+Seat 1: alpha (1485 in chips)
+Seat 3: bravo (1670 in chips)
+Seat 4: Hero (2600 in chips)
+Seat 7: delta (3235 in chips)
+Seat 9: echo (900 in chips) is sitting out
+alpha: posts the ante 15
+bravo: posts the ante 15
+Hero: posts the ante 15
+delta: posts the ante 15
+delta: posts small blind 75
+alpha: posts big blind 150
+*** HOLE CARDS ***
+Dealt to Hero [7s 7c]
+bravo: calls 150
+Hero: raises 300 to 450
+delta: folds
+alpha: calls 300
+bravo: calls 300
+*** FLOP *** [7h 2d Kc]
+alpha: checks
+bravo: bets 500
+Hero: raises 1635 to 2135 and is all-in
+alpha: folds
+bravo: calls 705 and is all-in
+Uncalled bet (930) returned to Hero
+*** TURN *** [7h 2d Kc] [4s]
+*** RIVER *** [7h 2d Kc 4s] [4d]
+*** SHOW DOWN ***
+bravo: shows [Kh Qh] (two pair, Kings and Fours)
+Hero: shows [7s 7c] (a full house, Sevens full of Fours)
+Hero collected 3895 from pot
+bravo finished the tournament in 5th place
+*** SUMMARY ***
+Total pot 3895 | Rake 0
+Board [7h 2d Kc 4s 4d]
+Seat 1: alpha (big blind) folded on the Flop
+Seat 3: bravo showed [Kh Qh] and lost with two pair, Kings and Fours
+Seat 4: Hero (button) showed [7s 7c] and won (3895) with a full house, Sevens full of Fours
+Seat 7: delta (small blind) folded before Flop
+
+
+
+PokerStars Hand #200000000003: Tournament #3000000001, $10+$1 USD Hold'em No Limit - Level VI (100/200) - 2021/03/14 19:08:02 ET
+Table '3000000001 1' 9-max Seat #3 is the button
+Seat 1: alpha (1035 in chips)
+Seat 4: Hero (4305 in chips)
+Seat 7: delta (3145 in chips)
+alpha: posts the ante 20
+Hero: posts the ante 20
+delta: posts the ante 20
+alpha: posts big blind 200
+*** HOLE CARDS ***
+Dealt to Hero [Qs Jd]
+Hero: raises 4085 to 4285 and is all-in
+delta: folds
+alpha: calls 815 and is all-in
+Uncalled bet (3270) returned to Hero
+*** FLOP *** [Ac 5d 9h]
+*** TURN *** [Ac 5d 9h] [Td]
+*** RIVER *** [Ac 5d 9h Td] [Kh]
+*** SHOW DOWN ***
+alpha: shows [As 8s] (a pair of Aces)
+Hero: shows [Qs Jd] (a straight, Ten to Ace)
+Hero collected 2090 from pot
+*** SUMMARY ***
+Total pot 2090 | Rake 0
+Board [Ac 5d 9h Td Kh]
+Seat 1: alpha (big blind) showed [As 8s] and lost with a pair of Aces
+Seat 4: Hero showed [Qs Jd] and won (2090) with a straight, Ten to Ace
+Seat 7: delta folded before Flop (didn't bet)
+
+
+
+PokerStars Hand #200000000004: Tournament #3000000002, €4.50+€4.50+€1.00 EUR Hold'em No Limit - Level XII (400/800) - 2021/03/15 2:15:09 CET [2021/03/14 21:15:09 ET]
+Table '3000000002 12' 6-max Seat #2 is the button
+Seat 2: Hero (12,480 in chips, €9 bounty)
+Seat 5: Ünal Öz (9,520 in chips, €4.50 bounty)
+Hero: posts the ante 100
+Ünal Öz: posts the ante 100
+Hero: posts small blind 400
+Ünal Öz: posts big blind 800
+*** HOLE CARDS ***
+Dealt to Hero [Ts 9s]
+Hero: raises 800 to 1600
+Ünal Öz: raises 7820 to 9420 and is all-in
+Hero: folds
+Uncalled bet (7820) returned to Ünal Öz
+Ünal Öz collected 3400 from pot
+*** SUMMARY ***
+Total pot 3400 | Rake 0
+Seat 2: Hero (button) (small blind) folded before Flop
+Seat 5: Ünal Öz (big blind) collected (3400)
+
+
+
+PokerStars Hand #200000000005:  Hold'em No Limit ($0.05/$0.10 USD) - 2021/03/15 10:00:00 ET
+Table 'Cash IV' 6-max Seat #1 is the button
+Seat 1: alpha ($10 in chips)
+Seat 2: Hero ($10 in chips)
+Hero: posts small blind $0.05
+alpha: posts big blind $0.10
+*** HOLE CARDS ***
+Dealt to Hero [2s 3s]
+Hero: folds
+*** SUMMARY ***
+Total pot $0.10 | Rake $0
+
+
+
+PokerStars Hand #200000000006: Tournament #3000000003, $3.19+$0.31 USD Hold'em No Limit - Level II (15/30) - 2021/03/16 20:00:00 ET
+Table '3000000003 4' 9-max Seat #9 is the button
+Seat 2: p2 (1500 in chips) out of hand (moved from another table into small blind)
+Seat 3: p3 (1470 in chips)
+Seat 5: Hero (1530 in chips)
+Seat 8: p8 (3000 in chips)
+p3: posts small blind 15
+Hero: posts big blind 30
+*** HOLE CARDS ***
+Dealt to Hero [Ad Ac]
+p8: raises 60 to 90
+p3: folds
+Hero: raises 1440 to 1530 and is all-in
+p8: folds
+Uncalled bet (1440) returned to Hero
+Hero collected 195 from pot
+*** SUMMARY ***
+Total pot 195 | Rake 0
+Seat 3: p3 (small blind) folded before Flop
+Seat 5: Hero (big blind) collected (195)
+Seat 8: p8 folded before Flop
+
+
+
+PokerStars Hand #200000000007: Tournament #3000000003, $3.19+$0.31 USD Hold'em No Limit - Level II (15/30) - 2021/03/16 20:01:10 ET
+Table '3000000003 4' 9-max Seat #3 is the button
+Seat 3: p3 (1455 in chips)
+Seat 5: Hero (1695 in chips)
+Seat 8: p8 (2910 in chips)
+Hero: posts small blind 15
+p8: posts big blind 30
+*** HOLE CARDS ***
+Dealt to Hero [Kd Kc]
+p3: raises 30 to 60
+Hero: raises 120 to 180
+p8: folds
+p3 said, "nh: folds"
+p3: folds

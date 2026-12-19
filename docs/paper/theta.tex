@@ -1,0 +1,1088 @@
+\documentclass[10pt]{article}
+\usepackage[margin=0.85in]{geometry}
+\usepackage{times}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage{booktabs,tabularx,multirow}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,fit}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\usepgfplotslibrary{groupplots}
+\usepackage{caption}
+\captionsetup{font=small,labelfont=bf}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+
+\newcommand{\pct}{\,\%}
+\newcommand{\bb}{\,bb}
+\newcommand{\code}[1]{\texttt{#1}}
+\DeclareUrlCommand\cmd{\urlstyle{tt}}
+\renewcommand{\arraystretch}{1.08}
+
+\title{\textbf{theta: An Open-Source Solver for Tournament and Cash-Game\\No-Limit Hold'em, with Exact Multiway Postflop and General-Sum Payoffs}}
+\author{Kevin Khuong}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+theta is an open-source (AGPL-3.0-or-later) solver for no-limit Texas hold'em aimed at studying tournament and
+cash-game play. It combines a preflop engine compatible with HoldemResources Calculator (enumerated Fictitious Play/CFR$^+$
+and Monte Carlo CFR over arbitrary preflop and postflop trees), an exact heads-up postflop solver (vectorised
+Discounted CFR with suit isomorphism and 16-bit storage), and an exact three-player postflop solver. All three share one
+payoff layer: chip EV with rake and live bet caps, the Malmuth--Harville independent chip model (ICM), tournament ICM over
+large fields, Future Game Simulation, knockout and progressive-knockout bounties, satellites, and a value-iteration
+``continuation'' model. Because tournament payoffs make the game general-sum, every solver reports each player's exact
+best-response gain rather than a single exploitability. We describe the system and its techniques and report measurements
+on an Apple M3 Pro. On postflop-solver's K72r flop benchmark theta reaches 0.3\pct{} of the pot in 113\,s against 164\,s
+for postflop-solver, run back to back on an idle machine; exact three-way showdown evaluators with full card removal run in
+$O(52n)$ (chip EV) and $O(100n)$ (ICM) per terminal; Rao--Blackwellised Monte Carlo runouts need 1.45--3$\times$ fewer
+deals for the same distance to a reference; and safe re-solving gadgets bring the full-game exploitability of answers to
+off-tree bets from 2.4--7.3\pct{} to 0.04--0.11\pct{} of the pot. We also report negative results: none of six recent
+CFR variants beats DCFR in wall time on our suite; the Metal GPU helps only with exact card bunching
+(4.7--8.3$\times$); and neither exact flop values nor a learned flop value net brings theta's 8-max 20\bb{} preflop
+solution closer to a commercial reference than a bucketed postflop abstraction does.
+\end{abstract}
+
+%=====================================================================
+\section{Introduction}
+
+Poker software falls into two families. \emph{Bots} play: Cepheus~\cite{bowling2015hulhe}, DeepStack~\cite{moravcik2017deepstack},
+Libratus~\cite{brown2018libratus}, Pluribus~\cite{brown2019pluribus} and ReBeL~\cite{brown2020rebel} compute
+or approximate strategies for the whole game and act in real time. \emph{Study solvers} answer a question a
+player poses: given these stacks, ranges and bet sizes, what is an equilibrium of this spot, and what does each hand
+earn? Commercial study solvers (PioSOLVER, GTO+, MonkerSolver, HoldemResources Calculator (HRC), GTO Wizard, RocketSolver,
+ICMIZER) dominate practice; their accuracy claims are rarely independently checked, and none of them is open.
+
+Study solvers face problems that bot research usually abstracts away. The game is not always two-player zero-sum.
+In tournaments a player's utility is a prize-money expectation, a nonlinear function of the final stacks of
+\emph{all} players: under ICM a chip won is worth less than a chip lost, and players outside the pot gain when two
+others gamble. Even heads-up postflop spots are then general-sum, and CFR loses its guarantees. Users also
+need models the literature rarely treats: antes posted in different ways, progressive bounties, satellites,
+rake schedules, live betting caps, and the card removal of players who folded before the flop (\emph{bunching}).
+
+theta is an attempt to build such a solver in the open, with every claim measured and saved with its settings. This paper
+describes it for readers familiar with CFR and its descendants. Our contributions are:
+\begin{enumerate}\itemsep0pt
+\item An open implementation of exact heads-up and three-player postflop solving with general-sum tournament payoffs,
+including exact $O(52n)$ and $O(100n)$ three-way showdown evaluators with card removal among all players
+(\S\ref{sec:multiway}), and per-player best-response gains as the accuracy measure throughout.
+\item A single payoff layer (chip EV, rake, caps, ICM, tournament ICM, FGS, KO/PKO, satellites including
+milestone satellites, continuation values) used by preflop, Monte Carlo and both postflop solvers (\S\ref{sec:payoffs}).
+\item Measured engineering results: a DCFR kernel faster than postflop-solver on its own benchmark; suit-isomorphic
+builds; a finding that round-to-nearest 16-bit storage stalls and diverges while stochastic rounding does not
+(\S\ref{sec:kernel}); Rao--Blackwellised Monte Carlo runouts (\S\ref{sec:mc}); three bunching models (\S\ref{sec:bunching});
+GPU crossovers on unified memory (\S\ref{sec:gpu}).
+\item Study tools built on the solver: Restricted Nash Response for postflop ``trust the read'' and an exact
+decomposition of a bet's gain (\S\ref{sec:rnr}); a heads-up play mode with safe re-solving, whose gadgets we compare
+by full-game exploitability (\S\ref{sec:play}).
+\item Experiments with recent algorithms (\S\ref{sec:experiments}): asymmetric and scale-invariant predictive regret
+matching, last-iterate solving, a reproduction of ``ICM Out!''~\cite{li2026icmout}, plateau measurements for general-sum
+spots, and an honest account of two approaches that did not work (compiled CFR; exact and learned flop values in preflop solving).
+\end{enumerate}
+\S\ref{sec:comparison} compares theta with existing solvers by documented features; \S\ref{sec:limits} lists limitations.
+
+%=====================================================================
+\section{Background}\label{sec:background}
+
+\paragraph{Regret minimisation.} Counterfactual regret minimisation (CFR)~\cite{zinkevich2007cfr} minimises regret
+independently at every information set; in two-player zero-sum games the average strategy converges to a Nash
+equilibrium. CFR$^+$~\cite{tammelin2014cfrplus,tammelin2015hulhe} floors cumulative regrets at zero and weights averages
+linearly; it solved heads-up limit hold'em~\cite{bowling2015hulhe}. Discounted CFR (DCFR)~\cite{brown2019dcfr}
+multiplies positive cumulative regrets by $t^\alpha/(t^\alpha+1)$, negative ones by $t^\beta/(t^\beta+1)$ and the strategy
+sum by $(t/(t+1))^\gamma$; $(\alpha,\beta,\gamma)=(1.5,0,2)$ is the recommended setting and theta's default. Predictive CFR$^+$ (PCFR$^+$)~\cite{farina2021pcfr} plays regret
+matching on $[R + m]^+$ with a prediction $m$ of the next instantaneous regret. Monte Carlo CFR~\cite{lanctot2009mccfr}
+samples chance or actions; regret-based pruning~\cite{brown2015pruning} skips actions with very negative regret.
+
+\paragraph{Exploitability.} In a two-player zero-sum game with values $u_i$ and average strategies $\bar\sigma$, theta
+reports
+\[\varepsilon = \tfrac12\sum_i \bigl(\max_{\sigma_i'} u_i(\sigma_i',\bar\sigma_{-i}) - u_i(\bar\sigma)\bigr),\]
+in per cent of the pot at the root. In general-sum and multiplayer games no single number has this meaning; theta reports
+each player's \emph{gain} $g_i = \max_{\sigma_i'} u_i(\sigma_i',\bar\sigma_{-i}) - u_i(\bar\sigma)$, computed exactly by
+a best-response traversal. All $g_i \le \delta$ certifies a $\delta$-Nash equilibrium; it says nothing about coalitions.
+
+\paragraph{Multiplayer and general-sum games.} With three or more players, or general-sum payoffs, the average of
+no-external-regret dynamics converges to the set of coarse correlated equilibria (CCE)~\cite{hart2000regretmatching},
+which need not be close to any Nash equilibrium. CFR has nevertheless produced strong multiplayer poker
+agents~\cite{abourisk2010multiplayer,brown2019pluribus}. MacQueen and Wright~\cite{macqueen2023polymatrix} give
+conditions (games close to constant-sum polymatrix games) under which self-play strategies carry guarantees.
+Sychrovsk\'y et al.~\cite{sychrovsky2025metalearning} meta-learn regret minimisers that steer toward Nash equilibria in
+general-sum games. theta's position is empirical: it measures $g_i$ and reports it (\S\ref{sec:e4}).
+
+\paragraph{Tournament payoffs.} A tournament pays fixed prizes $P_1\ge P_2\ge\dots$ by finishing place. The
+\emph{independent chip model} (ICM) values a stack vector $s$ by the Malmuth--Harville
+model~\cite{harville1973}: player $i$ finishes first with probability $s_i/\sum_j s_j$, and the remaining places follow
+recursively among the others. Exact evaluation sums over subsets ($O(n2^n)$). ICM is the Plackett--Luce model with the
+stacks as weights, which allows near-exact evaluation for fields of thousands~\cite{inariba2026deicm}; theta uses this
+for \emph{tournament (MTT) ICM}, where one table is valued given the stacks at all other tables.
+\emph{Future Game Simulation} (FGS), introduced by HRC, values the stacks after a hand by simulating the next
+$d$ hands with simplified push/fold strategies at the blinds then in force (moving the blinds round the table), and
+applies ICM only at depth $d$; it prices the cost of the blinds reaching a short stack. In a \emph{knockout} (KO)
+tournament a fixed bounty is paid to whoever eliminates a player; in a \emph{progressive knockout} (PKO) a fraction
+(usually one half) of the eliminated player's bounty is paid and the rest is added to the eliminator's bounty.
+A \emph{satellite} pays equal seats to a larger event; in a \emph{milestone} satellite a player who reaches a chip target
+takes a seat immediately and leaves. Value iteration over push/fold equilibria of the remaining tournament (VI-FP) was
+introduced by Ganzfried and Sandholm~\cite{ganzfried2008jamfold}; ``ICM Out!''~\cite{li2026icmout} applies it to
+compare ICM with solved continuation values.
+
+\paragraph{Antes.} An \emph{ante} is a forced bet. A \emph{regular} ante is posted by every player (online, typically
+0.125\bb{} each); a \emph{big-blind ante} (BB ante) is one payment, usually 1\bb, by the player in the big blind.
+Solvers differ in whether stacks are given before posting (\emph{from the stack}) or the ante is added to a stated
+depth (\emph{on top}); ``20\bb'' denotes different games under the two conventions. Every setting in this paper states both.
+
+\paragraph{Bunching.} The hole cards of players who folded before the flop are drawn from their folding ranges, not
+uniformly. Card removal against them (\emph{bunching}) shifts the distribution of the live hands and the board.
+
+\paragraph{Safe re-solving and opponent modelling.} When an opponent takes an action outside the abstraction, an agent
+can map it to the nearest abstract action (\emph{translation}~\cite{ganzfried2013translation}) or re-solve the subgame.
+Unsafe re-solving assumes the opponent's range; safe re-solving~\cite{burch2014decomposition,moravcik2016refining,brown2017safe}
+adds a gadget so that no opponent hand gains relative to its value in the blueprint. Kub\'i\v{c}ek, Lis\'y and
+Sandholm~\cite{kubicek2026gadgets} show that the gadget game has many equilibria and that a sequential-equilibrium refinement
+reduces full-game exploitability. Restricted Nash Response (RNR)~\cite{johanson2007rnr} computes robust
+counter-strategies: the opponent follows a model with probability $p$ and is otherwise free. Local Best Response
+(LBR)~\cite{lisy2017lbr} lower-bounds the exploitability of a no-limit agent.
+
+%=====================================================================
+\section{System overview}\label{sec:system}
+
+theta is written in Rust (one Cargo workspace) and consolidates two earlier projects by the author: an HRC-compatible
+preflop solver and a PioSOLVER-compatible heads-up postflop solver with Pio's text command interface (UPI). For
+compatibility theta reproduces HRC's preflop model and Pio's UPI command interface; it reuses techniques and code from
+postflop-solver~\cite{postflopsolver} (AGPL-3.0, credited in file headers) and ideas, not code, from
+GTOpen~\cite{gtopen} (Apache-2.0). Figure~\ref{fig:arch} and Table~\ref{tab:crates} show the structure.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\footnotesize, box/.style={draw, rounded corners=2pt, align=center, minimum height=0.75cm, inner sep=3pt}, >={Stealth[length=2mm]}]
+\node[box, minimum width=2.6cm] (cli) {\code{theta} CLI};
+\node[box, minimum width=2.6cm, right=0.3cm of cli] (upi) {\code{theta-upi}\\(UPI commands)};
+\node[box, minimum width=3.6cm, right=0.3cm of upi] (srv) {\code{theta-website}: web GUI,\\HTTP API, MCP (stdio)};
+\node[box, minimum width=11.5cm, below=0.45cm of upi] (api) {\code{theta-api}: every operation as JSON in / JSON out with a JSON Schema; solve cache; estimates; auto-tuning; Play};
+\node[box, minimum width=2.7cm, below left=0.45cm and -2.2cm of api] (core) {\code{theta-core}\\preflop (enumerated, MC),\\FGS, continuation,\\bunching tables};
+\node[box, minimum width=2.6cm, right=0.25cm of core] (hu) {\code{theta-postflop}\\heads-up DCFR, CPU\\and Metal GPU; RNR, WHY};
+\node[box, minimum width=2.4cm, right=0.25cm of hu] (mw) {\code{theta-multiway}\\exact 3-way (and\\small 4-way) CFR};
+\node[box, minimum width=2.4cm, right=0.25cm of mw] (re) {\code{theta-realize}\\exact / learned flop\\values for preflop};
+\node[box, minimum width=11.5cm, below=2.0cm of api] (fmt) {\code{theta-save}: \code{.theta} (preflop, heads-up, multiway), HRC \code{.hrcz}, Pio \code{.cfr}; hand histories; tree scripts};
+\draw[->] (cli) -- (api); \draw[->] (upi) -- (api); \draw[->] (srv) -- (api);
+\foreach \n in {core,hu,mw,re} { \draw[->] (api.south -| \n.north) -- (\n.north); \draw[->] (\n.south) -- (fmt.north -| \n.south); }
+\end{tikzpicture}
+\caption{Architecture. All interfaces call the same operations; the engines share three foundation crates (Table~\ref{tab:crates}): one implementation each of cards, ranges, the evaluator, suit isomorphism and equity (theta-cards), of the payoff models (theta-payout) and of tuning and resources (theta-runtime).}
+\label{fig:arch}
+\end{figure}
+
+\begin{table}[t]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+Crate & Content \\
+\midrule
+theta-cards & cards, combos and the 169 hand classes, ranges (HRC and Pio syntax), one 5--7-card evaluator (tables generated at build time, 5--6\,ns per hand; it ranks all 156.7\,M five-, six- and seven-card hands exactly as every evaluator it replaced), suit isomorphism, hand categories, equity, card removal \\
+theta-payout, -runtime & chip EV, ICM, MTT ICM, satellites and bounties; tuning, threads, memory budgets, system information \\
+theta-core & enumerated push/fold and preflop-tree solver over 169 hand classes (Fictitious Play or CFR$^+$, at most three players per pot); Monte Carlo CFR over arbitrary trees with postflop betting and card abstraction; FGS, continuation values \\
+theta-postflop & exact heads-up postflop solver: fast DCFR kernel, CFR variants, 16-bit storage, suit isomorphism, bunching, node locks, payoff tables, RNR, WHY, Metal GPU path; Pio-compatible solving modes used by theta-upi \\
+theta-multiway & exact 3-way postflop CFR (and 4-way for small trees) with side pots, rake, caps and every payoff model \\
+theta-realize & exact flop solves (``realization'') and a learned value net for valuing flops inside the preflop solver \\
+theta-api / cli / server & operations, CLI, web GUI, HTTP and MCP; theta-upi: Pio's UPI command language \\
+theta-save, -library, -script & \code{.theta}, \code{.hrcz} and \code{.cfr} files, structures and saved ranges, tree scripts \\
+theta-check & cross-check of theta-postflop against postflop-solver on fixed spots \\
+\bottomrule
+\end{tabularx}
+\caption{Main crates. The test suite has 1,100 tests, including fixtures recorded from HRC and agreement tests against postflop-solver.}
+\label{tab:crates}
+\end{table}
+
+\paragraph{Interfaces.} Every capability is an \emph{operation} in theta-api: a JSON object in, a JSON object out, with
+a JSON Schema (\code{theta ops}). The CLI (\code{theta call <operation> @args.json} and friendlier subcommands), the
+HTTP API, a Model Context Protocol (MCP) server for programmatic clients, and the web GUI all call the same operations,
+so any GUI action is scriptable. \code{theta-upi} accepts Pio's UPI command scripts.
+
+\paragraph{Estimates, budgets and caching.} Postflop solvers count the tree without building it and predict memory
+and time before allocating (heads-up: memory within $\sim$2\pct{} on the flops measured; multiway: CPU time within
+$\sim$30\pct); a solve over a memory limit (default half the free memory) is refused before it starts. Solves are cached
+on disk under a SHA-256 key of the normalised arguments, theta's version, the build and the compatibility mode;
+Monte Carlo seeds are part of the key.
+
+\paragraph{Native formats and data.} \code{.theta} files hold a JSON description of the settings, the tree, and
+zstd-compressed chunks of byte planes with a per-node index, so a viewer reads one node without the rest. An 8-max 20\bb{}
+Monte Carlo hand (149,929 nodes) takes 280.7\,MB as \code{.hrcz}, 119.4\,MB as \code{.theta} with f32 regrets and
+39.1\,MB with 16-bit average strategies only; \code{.hrcz}$\to$\code{.theta}$\to$\code{.hrcz} round-trips exactly.
+Preflop equity tables compatible with HRC's are stored as exact outcome counts: for each of the 818,805 unordered triples of
+hand classes, 13 three-way all-in outcomes with card removal built in. The decoded tables (two-way, three-way and FGS's range
+table, 177\,MB) are written once to a cache file and memory-mapped read-only by every process: a warm load takes 0.03\,s
+instead of 0.2\,s, four FGS processes at once hold 128\,MB of private memory instead of 1.1\,GB, and four enumerated
+6-max solves at once run 30\pct{} faster, most likely because they read one physical copy of the 85\,MB three-way table.
+
+\paragraph{Determinism.} Every parallel reduction in the postflop kernels writes per-child rows and sums them in child
+order, so results are bit-identical for any thread count; DCFR discounts avoid \code{powf} so they are identical across
+platforms. Monte Carlo solves are repeatable on one thread.
+
+\paragraph{Compatibility checks.} The enumerated and Monte Carlo preflop engines were compared with HRC on identical
+inputs: the same trees, end-state equities and per-class strategies after every iteration, with zero difference, for
+2--9 players, all equity models, preflop trees and postflop configurations (Monte Carlo on one thread from a fixed
+generator state). Exact agreement required reproducing Java's \code{exp}, \code{ln} and \code{pow} bit for bit. An
+environment switch (\code{THETA\_COMPAT=hrc}) keeps HRC's behaviour where it differs from theta's corrected one.
+
+\paragraph{Measurement conditions.} All measurements were taken on one Apple M3 Pro (5 performance and 6 efficiency
+cores, 14-core GPU, 18\,GB unified memory, macOS). Much of the work ran while the machine was shared with other jobs
+(load averages of 7 to 100 are recorded in the result files). Iteration counts and exploitability trajectories are
+deterministic and do not depend on load; wall times are noisy unless we state that they come from an idle-machine window
+(medians of 3 rotated repeats after a warm-up, each in its own process).
+
+%=====================================================================
+\section{Techniques and refinements}\label{sec:techniques}
+
+\subsection{Heads-up postflop: vectorised DCFR, isomorphism and 16-bit storage}\label{sec:kernel}
+
+\paragraph{Kernel.} theta-postflop is a full-traversal, vector-form DCFR ($\alpha=1.5$, negative regrets $\times0.5$,
+strategy sum $\times((t-1)/t)^2$, alternating updates, reach-weighted averages) over Pio-style trees (bet sizes as pot
+fractions per player and street, raise sizes, donk bets, all-in thresholds, a cap on bets and raises per street).
+Its structure follows postflop-solver: counterfactual values in f32 written into caller buffers, terminal, chance and
+exploitability sums in f64, slice loops that auto-vectorise, a per-thread scratch pool, and a rayon split at every node
+before the river. A showdown sweeps a strength-sorted list of the opponent's hands with sentinels once, giving for each
+hand the reach it beats, ties and loses to; card removal uses 52 per-card sums. These sums and the payoff stay in f64
+until the final value: rounding the win and tie masses to f32 before forming the loss mass loses the result when the
+compatible opponent reach is tiny and nearly balanced (a cancellation also reported for GTOpen's evaluator); keeping f64
+is also 12\pct{} faster per showdown. Fold values accumulate in four banks so that consecutive hands sharing a card do not
+serialise on one per-card sum ($-30$\pct{} per fold), and a traverser's fold and call share one showdown sweep. Together
+these cut K72r's CPU time by 15\pct{} with values unchanged to 0.0014\pct{} of the pot. Exploitability is computed by best
+responses on the same walk (to $\sim10^{-6}$ of the pot of an f64 reference walk, 3--8$\times$ faster).
+
+\paragraph{Memory layout.} Regrets and strategy sums take $2\times4$ bytes per (decision, action, hand). They are not
+per-node vectors: each tree has one regret arena and one strategy-sum arena (an \code{i16}/\code{u16} pair with 16-bit
+storage), sized exactly from the tree's entry count, mapped from the operating system and returned to it when the tree is
+dropped. Rows are handed out in depth-first pre-order, so a subtree is one contiguous region of each arena and a decision's
+two rows share an offset; a row is a slice handle, so every walk and reader is unchanged and results are bit-identical.
+The nodes themselves (children, actions, boards inline) live in a third arena in the same order: on K72r 172\,MB in one
+block instead of 241.5\,MB in 2.2\,M allocations. The memory model is 8 bytes per regret entry, plus the exact node
+metadata, plus 150 bytes per node for scratch and hand tables (16-bit: 4 and 190); on a 372,568-node flop tree it predicts
+the measured peak to 0.2\pct. postflop-solver's K72r benchmark tree (Kh7d2c, bets 33/75\pct{} and all-in, 3500 behind a
+1000 pot) has 1.58\,M nodes and 550\,M entries: 4.4\,GB of storage and 4.7\,GB resident, against 5.4\,GB with per-node
+vectors (the allocator rounded each of about 1.1\,M vectors up to its size class). Building the tree takes 0.12\,s and peaks
+at 200\,MB, since arena pages are touched only when the solve writes them.
+
+\paragraph{Suit isomorphism.} At a turn or river deal, a card whose suit is interchangeable with a lower suit (same board
+ranks in both suits; both ranges symmetric under the swap) is not built: its values are its representative's with the
+hands' suits permuted. All readers, node locks and saves work on the reduced tree; a lock that breaks the symmetry
+expands it. Results equal the full tree's (Table~\ref{tab:iso}). The test compares the board ranks of two suits as sets,
+so paired and trips flops and paired turns keep their symmetries (7c7dAh: 37 turns and 1,476 runouts instead of 49 and
+2,352; 7c7d7h: 25 and 744), and suits made equivalent by the turn card are used on the river.
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{@{}llrrrr@{}}
+\toprule
+Flop & Build & Regrets + sums & Peak RSS & s/iteration$^\ast$ & Exploitability after 10 it. \\
+\midrule
+Ks7s2s (monotone) & full & 917\,MB & 1.24\,GB & 0.212 & 22.3773\pct \\
+ & isomorphic & 264\,MB & 0.37\,GB & 0.070 & 22.3773\pct \\
+Ks7s2h (two-tone) & full & 915\,MB & 1.24\,GB & 0.224 & 26.3897\pct \\
+ & isomorphic & 557\,MB & 0.77\,GB & 0.148 & 26.3897\pct \\
+ & isomorphic, 16-bit & 278\,MB & 0.43\,GB & 0.154 & -- \\
+Kh7d2c (rainbow) & isomorphic & 914\,MB & 1.24\,GB & 0.211 & (nothing to remove) \\
+\bottomrule
+\end{tabular}
+\caption{Suit-isomorphic build. BB defend (432 combos) vs BTN open (333 combos), pot 1000, 3500 behind, bet 75\pct{} and all-in,
+raises all-in, cap 2; no ante (the pot is dead money at the root). $^\ast$Loaded machine.}
+\label{tab:iso}
+\end{table}
+
+\paragraph{16-bit storage and stochastic rounding.} Following postflop-solver, regrets are stored as i16 and strategy
+sums as u16 with one scale per node, halving the solver state (flop\_small peak RSS 1.23\,GB $\to$ 0.67\,GB). We found
+that round-to-nearest storage, which we had used, \emph{stalls and diverges}: on the turn spot of Figure~\ref{fig:sr} it
+lags f32 from about 150 iterations, stalls near 0.05\pct{} of the pot, and reaches 0.13\pct{} at 600 iterations, because small
+regret updates are rounded away. Following GTOpen's description, we added reproducible stochastic rounding: a value is
+stored as $\lfloor x\cdot\mathrm{scale} + u\rfloor$ with $u\in[0,1)$ derived from a hash of the entry index and its
+row's state, so the expectation is exact and the bits do not depend on the thread count. It tracks f32 to 0.01\pct{} of the pot
+(0.0101\pct{} vs 0.0093\pct{} at 800 iterations) at about $+30\pct$ time per iteration. Rounding only the strategy sums
+stochastically helps until about 500 iterations and then diverges as well: the regrets are the cause. Because theta's
+compressed solves inside preflop work stop at 2\pct{} of the pot, stochastic rounding is off by default and recommended
+for 16-bit solves aimed below about 0.1\pct.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[width=0.62\linewidth, height=5.2cm, ymode=log, xlabel={iteration}, ylabel={exploitability (\% pot)},
+  legend style={font=\scriptsize, at={(0.98,0.98)}, anchor=north east}, tick label style={font=\scriptsize}, label style={font=\small},
+  xmin=100, xmax=800, ymin=0.007, ymax=0.6]
+\addplot[black, thick] table[x=iteration, y=f32, col sep=tab] {data/stochastic_turn_srp_800.tsv};
+\addplot[red!80!black, thick, dashed] table[x=iteration, y=i16_round, col sep=tab] {data/stochastic_turn_srp_800.tsv};
+\addplot[blue!80!black, thick, dotted] table[x=iteration, y=i16_stochastic, col sep=tab] {data/stochastic_turn_srp_800.tsv};
+\addplot[orange!80!black, thick, dashdotted] table[x=iteration, y=i16_stochastic_strategy_only, col sep=tab] {data/stochastic_turn_srp_800.tsv};
+\legend{f32, 16-bit nearest, 16-bit stochastic, stochastic sums only}
+\end{axis}
+\end{tikzpicture}
+\caption{16-bit storage on turn\_srp (Kh7d2c5s, pot 1000, 2000 behind, bets 33/75\pct{} and all-in, cap 2, no ante): DCFR,
+isomorphic build, exploitability every 10 iterations.}
+\label{fig:sr}
+\end{figure}
+
+\paragraph{Rejected or optional.} Hand-written NEON for regret matching and updates was within $\pm5\pct$ of LLVM's
+auto-vectorised loops (or slower) and was not kept; a fused two-pass regret match (same bits) is 1--5\pct{} faster.
+Emulated f16 storage tracks f32 slightly better than i16 below 0.15\pct{} of the pot but uses the same two bytes, so
+it was not built. Regret-based pruning (an action no reaching hand plays and whose regret is below $-\theta$ times the
+hand's best; full walks every 10th iteration) saves 13\pct{} of terminal evaluations to 0.3\pct{} on the turn but
+converges more slowly below 0.1\pct{} (river to 0.05\pct: 290 vs 165 iterations), so it is an option. Exploitability
+and all reported values never use pruning.
+
+\subsection{Exact three-player postflop}\label{sec:multiway}
+
+theta-multiway solves three-player postflop spots with no card abstraction: every combo of every player is its own hand,
+card removal among all players (and the folded players' cards under bunching) is exact, side pots, rake and caps are
+applied by theta-core's pot distribution, and every payoff model is available. The algorithm is full-traversal vector DCFR
+with alternating updates (MCCFR, CFR$^+$, PCFR$^+$, linear and vanilla CFR are options; \S\ref{sec:experiments}).
+
+\paragraph{Showdown evaluation.} For the traverser's hand $h$, a three-way showdown's value is a sum over the
+opponents' disjoint hand pairs $(b,c)$ of reach times payoff, $O(n^3)$ directly. Under chip EV the payoff depends only
+on whether $h$ is weaker, tied or stronger than each opponent, so the value is a weighted sum of nine masses
+$G(X,Y)$ over cumulative strength classes. By inclusion--exclusion over shared cards,
+\[
+G(X,Y) = \mu_j(X)\,\mu_k(Y) - \sum_{y} A_j(X,y)\,A_k(Y,y) + D(\min(X,Y)),
+\]
+where $\mu$ are opponent masses avoiding $h$, $A(\cdot,y)$ masses of hands holding card $y$, and $D$ the mass of identical
+combos; all come from prefix tables over strength $\times$ card, so the cost is $O(52)$ per hand and $O(52n)$ per terminal.
+Only the cards $y$ with opponent reach on $\{h_1,y\}$ or $\{h_2,y\}$ are visited, and only the five cells chip EV needs.
+Under ICM, bounties or FGS every player's value depends on the whole order (who wins a side pot changes the others' stacks),
+so the payoff depends on $b$ versus $c$ when both are on the same side of $h$. The \emph{semi-separable} evaluator takes the
+nine-cell value for $b<c$ and corrects the ``both weaker'' and ``both stronger'' cells for $b>c$ and $b=c$ from prefix
+tables of $\mathrm{reach}_j(b)K(b)$, minus the $\sim$100 pairs in which $c$ touches $h$: $O(100n)$ per terminal. A general
+$O(n^2)$ evaluator and an $O(n^3)$ brute force serve as references; all agree exactly at every terminal of a test
+river tree with side pots and random reaches. Four-player chip-EV spots condition on the hand of the opponent with the
+smallest range and reuse the three-player path. Table~\ref{tab:mweval} gives the costs; Table~\ref{tab:mwsolves} the solves.
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{@{}lrrrl@{}}
+\toprule
+Evaluator & chip EV & ICM & PKO & vs brute force \\
+\midrule
+default dispatch & 0.11\,ms (separable) & 2.0\,ms (semi-sep.) & 3.4\,ms (semi-sep.) & identical \\
+separable $O(52n)$ & 0.11--0.26\,ms & not applicable & not applicable & identical (chip EV) \\
+general $O(n^2)$ & 5--9\,ms & 37\,ms & 19\,ms & identical \\
+brute force $O(n^3)$ & 300--675\,ms & 260\,ms & 283\,ms & -- \\
+\bottomrule
+\end{tabular}
+\caption{One three-way showdown terminal of river\_srp3 (363/188/145 combos). Times vary up to 2$\times$ with machine load.
+A later sparse version takes 0.077\,ms (chip EV).}
+\label{tab:mweval}
+\end{table}
+
+\begin{table}[t]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lXrrrr@{}}
+\toprule
+Spot & Tree / model & Decisions & Memory (RSS) & Iterations & Max gain \\
+\midrule
+river\_srp3 & Ks8d4c7h2s; bets 33/75, raise 100, all-in, cap 3; chip EV & 255 & 7\,MB & 250 & 0.29\pct{} pot \\
+river\_srp3\_icm & same tree; stacks 21/16/31\bb, ICM 40/25/15/10/6/4, others 20/15/50\bb & 95 & 9\,MB & 200 & \$0.0038 of \$100 \\
+river\_srp3\_pko & as icm + PKO 10 per head, factor 0.5 & 95 & 9\,MB & 200 & \$0.0097 of \$160 \\
+turn\_srp3 & Ks8d4c7h; bet 50 + all-in, cap 2; chip EV & 10,410 & 68\,MB & 300 & 0.51\pct \\
+turn\_srp3\_icm & as turn\_srp3, ICM as above & 11,372 & 81\,MB & 100 & \$0.0105 \\
+flop, monotone & Ks8s4s; full ranges; bet 50, no raises, cap 1; 16-bit & 244,668 & 0.69\,GB & 100 & 0.195\pct \\
+flop, rainbow & Ks8d4c; as above & 837,300 & 2.31\,GB & 10 & 20.9\pct{} (10 it.) \\
+river\_limp4 & 4-way limped \$1--\$3 live pot, Washington caps, rake 10\pct{} to \$5 & 60 & 8\,MB & 100 & 0.18\pct \\
+\bottomrule
+\end{tabularx}
+\caption{Exact multiway solves. Three-way spots: 100\bb{} start, CO opens 2.5\bb, BTN and BB call, SB folds; pot 9\bb{} with a
+\textbf{1\bb{} BB ante posted on top of the stack}, 97.5\bb{} behind. Max gain: the largest player's best-response gain.
+The monotone flop took 3,420 CPU\,s (848\,s wall, loaded); estimated 5--6 idle minutes to $<0.7\pct$. A rainbow flop with two
+bet sizes would need about 11\,GB (16-bit).}
+\label{tab:mwsolves}
+\end{table}
+
+Isomorphism also applies (the monotone flop has 3.5$\times$ fewer decisions), and 16-bit storage is the default (on
+river\_srp3, max gain 0.26\pct{} vs 0.29\pct{} for f32 after 250 iterations). On river\_srp3, external-sampling MCCFR
+(single-threaded) leads vector DCFR until about 15 CPU\,s (1.34\pct{} vs 2.13\pct{} at $\sim$10--12\,s) and trails after
+(0.59\pct{} vs 0.29\pct{} at $\sim$24--29\,s); DCFR also uses every core. On a tiny three-class river test spot the largest
+gain plateaus (DCFR 1.17\pct, CFR$^+$ 1.24\pct, PCFR$^+$ 1.67\pct, vanilla 4.8\pct{} after 4000 iterations): the average is
+a CCE there, not a Nash equilibrium. A test checks that installing the computed best response earns the reported gain.
+
+\subsection{General-sum payoff tables}\label{sec:payoffs}
+
+\paragraph{Heads-up.} A heads-up terminal has three outcomes (OOP wins, IP wins, split; a fold has one). theta
+enumerates the distinct terminals (kind, pot, investments, rake, final stacks per outcome) and lets the payoff layer
+assign each player a value per outcome. Utilities can be any function of the final stacks; ICM, KO, PKO, MTT ICM and FGS
+values are computed by theta-core's valuation code, each distinct end state once. The showdown sweep then weights
+the win/lose/split reach masses by $(w-t)W + (l-t)L + tM$ instead of chips. Each player runs CFR on its own values; the
+solver reports $g_{\mathrm{OOP}}$ and $g_{\mathrm{IP}}$ in payout units. Multiway terminals are handled the same way with
+weak orders of the hands still in. Seat order for valuation is [OOP, IP, others].
+
+\paragraph{Models.} \emph{ICM}: exact Malmuth--Harville by subset recursion (theta visits each subset once in increasing
+order, and values ICM end states eight at a time, one per SIMD lane, with each lane's operations in the original order,
+so results are bit-identical: 9 players 38\,$\mu$s $\to$ 2.5\,$\mu$s per state). \emph{MTT ICM}: HRC's exact integral
+for fields below 100 other players and, from 100, the Plackett--Luce quadrature of Inariba~\cite{inariba2026deicm} (accurate
+to about $10^{-13}$ of the equity), with the other tables' contribution computed once per calculation.
+\emph{FGS}: future hands solved with one threshold per decision over a fixed hand ranking (the first raiser, caller and
+overcaller decide), ICM at the last depth; theta computes the same numbers breadth-first (every distinct future hand at
+depth 1, then 2, \dots, valued in batches from the deepest), with memoised threshold evaluations, again bit-identical
+(Table~\ref{tab:fgs}). A GPU path was rejected: Metal has no double precision, and single-precision ICM end values moved
+solved FGS strategies by up to 0.21 for single hand classes. \emph{Bounties}: KO and PKO on top of ICM, MTT ICM or FGS,
+with the pot distribution recording who busted whom. \emph{Satellites}: ICM with flat seat prizes (and bubble cash), or
+the milestone variant, where any stack at or above the target is paid a seat and leaves and the remaining seats are shared
+under ICM. \emph{Cash games}: rake $\min((2\min_i \mathrm{inv}_i + \mathrm{pot})\cdot f, \mathrm{cap})$ on the contested
+pot (uncalled chips are not raked; folds raked or not), straddles, and live caps (maximum bet, maximum street total,
+bet plus three raises, bet increments) applied identically preflop and postflop.
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Spot (11 threads, wall time, median of 3) & HRC order & breadth-first + memo & speed-up \\
+\midrule
+6-handed FT, FGS depth 1 & 0.166\,s & 0.054\,s & 3.1$\times$ \\
+9-handed FT, FGS depth 1 & 2.70\,s & 0.72\,s & 3.7$\times$ \\
+6-handed FT, FGS depth 2 & 1.65\,s & 0.91\,s & 1.8$\times$ \\
+9-handed FT, FGS depth 2 (2 runs) & 55.5 / 57.6\,s & 21.1 / 24.9\,s & 2.5$\times$ \\
+6-handed FT, FGS depth 3 (2 runs) & 22.0 / 22.0\,s & 11.5 / 13.7\,s & 1.75$\times$ \\
+MTT ICM, 1000 players at other tables & 2.01\,s & 0.96\,s & 2.1$\times$ \\
+\bottomrule
+\end{tabular}
+\caption{Batched FGS and ICM; identical results to the last bit (checksums of all end equities). Blinds 1000/2000,
+\textbf{BB ante 1\bb{} posted before the blind, from the stack}; FT stacks 18/11.5/25/14/9.5/21/16.5/12/23\bb, payouts
+50/32/22/16/12.5/10/8/6.5/5. Machine loaded (load 8--29); modes interleaved.}
+\label{tab:fgs}
+\end{table}
+
+\subsection{Preflop Monte Carlo and variance reduction}\label{sec:mc}
+
+theta's Monte Carlo engine is HRC-compatible MCCFR: every iteration deals hole cards and a board, walks the tree once and
+updates the regrets of the dealt hand classes, with postflop betting kept per bucket of a card abstraction (HRC's default:
+1024 flop, 256 turn and river buckets). It handles any number of players per pot.
+
+\paragraph{Several runouts per showdown.} A showdown reached after the last decision depends on board cards that no
+decision saw (all five after a preflop all-in). theta values such a showdown at the mean over the dealt board and $k-1$
+additional boards that keep the seen cards and draw the rest from cards nobody holds (folded hands included, so card removal
+stays exact). The estimate is a Rao--Blackwellisation of the showdown value: unbiased, with the board's share of the variance
+divided by $k$. We preferred it to action-dependent baselines (VR-MCCFR~\cite{schmid2019vrmccfr}): HRC's update already
+evaluates every action of the updating player on the line, so sampled-action noise is the smaller term, and baselines would
+cost as much memory again as the regrets (about 1\,GB on the 8-max tree). $k=8$ is the default outside HRC-compatibility
+mode (Table~\ref{tab:mc}).
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Spot & Deals & Runouts & Distance to reference & Seed SD of key freqs & CPU or wall \\
+\midrule
+6-max 10\bb{} push/fold & 3M & 1 & 3.84 $\pm$ 0.18 & -- & 1.8\,s wall \\
+(reference: exact enumerated) & 3M & 8 & 2.20 $\pm$ 0.09 & -- & 2.6\,s \\
+ & 10M & 1 & 2.37 $\pm$ 0.12 & -- & 6.0\,s \\
+ & 10M & 8 & 1.66 $\pm$ 0.05 & -- & 9.1\,s \\
+\midrule
+8-max 20\bb, Octopi's tree & 10M & 1 & 8.74 & 1.03 & 183\,s CPU$^\dagger$ \\
+(reference: 100M deals, 8 runouts) & 10M & 8 & 7.14 & 0.68 & 197\,s \\
+ & 30M & 1 & 5.90 & 0.69 & 497\,s \\
+ & 30M & 8 & 4.93 & 0.58 & 606\,s \\
+\bottomrule
+\end{tabular}
+\caption{Monte Carlo runouts. Distance: visit-weighted mean over decisions of the combo-weighted total-variation distance
+between per-class strategies, in percentage points. \textbf{Antes: 0.125\bb{} from every player}, from the stack in the 6-max
+spot; 8-max follows Octopi's structure. 6-max: mean $\pm$ SD over 4 seeds; 8-max: 3 seeds. Against a 1-runout reference
+the 8-max order is the same (8.35/6.67 at 10M, 5.59/4.74 at 30M). $^\dagger$Loaded machine, older build.}
+\label{tab:mc}
+\end{table}
+
+Eight runouts at 3M deals match one runout at 10M on the exact push/fold reference (about 3$\times$ fewer deals and 2$\times$ less time).
+On the 8-max benchmark, one runout needs about 18.6M deals to reach the 10M/8-runout distance (1.9$\times$) and an
+extrapolated 44M to reach the 30M/8-runout distance (1.45$\times$); with 19--22\pct{} more CPU per deal, the net is
+1.5$\times$ (10M) and 1.2$\times$ (30M) less time.
+
+\subsection{Card bunching}\label{sec:bunching}
+
+Let $W(D)$ be the weighted number of ways the folded players hold pairwise-disjoint hands avoiding dead cards $D$, and
+$\rho(D) = W(D)/W$ relative to random folds. Counting follows postflop-solver's inclusion--exclusion scheme (code reused
+with credit), exact up to three folded players; beyond that theta either samples (rejection deals from each folding range,
+frequencies of every folded set of up to four cards, 64 fixed random streams for reproducibility) or treats groups of
+at most three players as independent. Each terminal's opponent reach is weighted by $\rho$ of its dead cards. Three
+models: \emph{exact} (one weight per hand pair per board, from 4/5/6-card tables; $O(n^2)$ per terminal, river and turn
+roots only), \emph{separable} (default)
+\[
+\rho(B+h+g) \approx \rho(B)\,q(h)\,q(g)\Bigl(1+\sum_{x\in h,\,y\in g}K_{xy}\Bigr),\quad q(h)=\frac{\rho(B+h)}{\rho(B)},\quad
+K_{xy}=\frac{\rho(B+x+y)\rho(B)}{\rho(B+x)\rho(B+y)}-1,
+\]
+which needs only tables of up to four cards and runs in the ordinary sweep with $3\times52$ per-card accumulators, and
+\emph{marginal} ($K=0$), used by theta-multiway. Against Monte Carlo on random six-card dead sets with six folded players
+(mean effect $|\rho-1| = 0.137$), separable with 4M sampled deals errs by about 0.0014; independent groups of three by
+0.0095. With no bets (weights only), theta's exact model reproduces postflop-solver's per-hand EVs to 0.000\pct{} of
+the pot, separable to 0.001\pct, marginal to 0.015\pct. In BTN-vs-BB 8-max single-raised pots (6 folded players; GTO
+Wizard's 8-max ChipEV trees with a 1\bb{} BB ante for the folding ranges), bunching moves the BB's EV by $-0.075$ to
+$+0.039$\bb{} (under 1.5\pct{} of the pot); the largest effect is on ace-high boards (BTN c-bet on Ah8d4c at 20\bb: 87.3\pct{}
+$\to$ 94.0\pct). Separable costs about 5$\times$ the time per iteration of no bunching; marginal 1--1.5$\times$ and within
+0.002\bb{} of separable in every solve; exact 70--150$\times$.
+
+\subsection{GPU on unified memory}\label{sec:gpu}
+
+An optional Metal path flattens a heads-up game breadth-first into shared (unified-memory) buffers filled directly from
+the tree's nodes and runs whole DCFR iterations per command buffer: regret matching, reaches down one dispatch per depth,
+terminal values (a threadgroup of 64 threads per terminal with per-card prefix sums and a binary search per hand),
+values and updates up per depth, in f32. It supports chip EV with rake, payoff tables and exact bunching (a dense
+matrix--vector product per terminal). Agreement tests compare exploitability or per-player gains, game values and every
+hand's root EV with the CPU kernel. Table~\ref{tab:gpu} shows where it does and does not help. The GPU's regret and
+strategy-sum buffers wrap the game's own page-aligned arenas without a copy (decision offsets are arena offsets), with
+results bit-identical to a copied path; with its current strategy, reaches and values, a small flop peaks at 1.03\,GB
+(2.05\,GB with copies). On a loaded machine the GPU also wins plain turns (4.1\,ms vs 7--21\,ms on the CPU),
+but idle it does not. The solver's \code{auto} device therefore uses the GPU only for exact bunching.
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Case & Iterations & CPU ms/it (11 thr.) & GPU ms/it & GPU vs CPU \\
+\midrule
+river, chip EV & 200 & 0.08 & 0.15 & 1.9$\times$ slower \\
+river, ICM & 200 & 0.08 & 0.12 & 1.5$\times$ slower \\
+river, exact bunching & 100 & 3.55 & 0.43 & \textbf{8.3$\times$ faster} \\
+turn, chip EV & 100 & 3.07 & 3.92 & 1.3$\times$ slower \\
+turn, ICM & 100 & 3.70 & 3.93 & 1.06$\times$ slower \\
+turn, exact bunching & 30 & 112 & 24.0 & \textbf{4.7$\times$ faster} \\
+small flop, chip EV & 10 & 83 & 94 & 1.13$\times$ slower \\
+\bottomrule
+\end{tabular}
+\caption{Metal GPU vs the CPU kernel, medians of 3. river\_srp/turn\_srp (pot 1000, 2000 behind, 33/75\pct{} and all-in, cap 2;
+flop Kh7d2c one 75\pct{} bet per street); ICM 50/30/20 with a third player; exact bunching of two folded players. No ante.}
+\label{tab:gpu}
+\end{table}
+
+\subsection{Answer-neutral auto-tuning}\label{sec:tune}
+
+Speed settings that cannot change an answer (threads per subsystem, Monte Carlo deal batch, FGS chunk size, SIMD lane counts for
+ICM and MTT ICM, the postflop kernel's parallel split depth, and CPU vs GPU per tree class) are measured per machine and
+saved; settings that change answers (CFR variant, pruning, runouts, accuracy, bunching method, storage precision,
+abstraction, isomorphism) are excluded. A candidate is accepted only if every repeat agrees with the default bit for bit
+(Monte Carlo: within 3$\times$ the default-vs-default spread; GPU: within the agreement-test bounds) and is at least 3\pct{} faster.
+The thorough profile took 326.9\,s on the M3 Pro: \emph{no candidate beat the built-in defaults} (all cores everywhere,
+batch 1024, chunk 64, 8/4 lanes, split at flop and turn); the device table confirmed the hand-written rule
+(GPU 3.3--4.6$\times$ with exact bunching, 0.6--0.7$\times$ for chip EV and ICM). The knobs matter on other machines and under load:
+a profile run while builds were running chose 5 FGS threads (1.19$\times$).
+
+\subsection{Restricted Nash Response and exact EV decomposition}\label{sec:rnr}
+
+\paragraph{Trust the read.} A user's read on an opponent is expressed as node locks on the opponent's strategy. With
+trust $p$, theta solves the RNR game~\cite{johanson2007rnr}: the opponent plays the locked read with probability $p$
+and otherwise is a free player who keeps learning; the hero does not know which. The free opponent's regrets and strategy
+sums live in a second tree beside the game's, and both opponents are walked in each iteration. $p=1$ is the locked solve
+(maximal exploitation, the read's unlocked nodes re-adapting); $p=0$ the equilibrium. The idea and readout follow
+GTOpen's ``trust the read''; the implementation is theta's own. Table~\ref{tab:rnr} shows the trade-off on a river where
+the read is that IP never bets when checked to.
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{@{}rrrrr@{}}
+\toprule
+Trust $p$ & OOP EV vs the read & worst case & vs adapting villain & RNR-game exploitability (chips) \\
+\midrule
+100\pct & 10.28 & 3.59 & 3.59 & 0.0012 \\
+50\pct & 10.00 & 8.40 & 8.41 & 0.0034 \\
+0\pct & 9.59 & 8.67 & 8.67 & 0.0034 \\
+\bottomrule
+\end{tabular}
+\caption{RNR on river Ks9d5c2h2d, pot 20, stacks 40, bets 50/100\pct, raise 100\pct, cap 2; IP locked to check behind; 300
+iterations per level; no ante. Half trust keeps 0.41 of the 0.69 exploitative gain and almost all of the safety.}
+\label{tab:rnr}
+\end{table}
+
+\paragraph{Why a hand bets.} With both strategies fixed, a hand's counterfactual value is linear in the opponent's reach.
+theta cuts the opponent's range into pieces (single combos, or suit orbits on an isomorphic tree), walks the values once
+per piece, and assigns each (hand, piece, reply) contribution to one of eight parts by the reply, the sign of the gain,
+and whether the hand is ahead on all-in equity: value, denial, bluff, draw, lost, pays, bloat, raised. The parts sum
+exactly to EV(target) $-$ EV(base) of the average-strategy action EVs, later streets included (checked to $10^{-3}$ for
+every hand). The idea is GTOpen's WHY view; theta uses the average strategy after each action rather than a fixed best
+reply. An \emph{exploit view} (a best response at a node, without re-solving) completes the set.
+
+\subsection{Real-time play with safe re-solving}\label{sec:play}
+
+\code{theta play} lets a human play heads-up no-limit hold'em against theta (cash-style hands with stacks reset each
+hand, or a freezeout with blind levels; chip EV only, since heads-up ICM is linear in chips). It is a study and sparring
+tool; there are no site connectors.
+
+\paragraph{Policy.} Preflop, theta plays a blueprint over 169 classes solved per structure (stack, blinds, ante and who
+posts it) by DCFR with equity leaves; a flop-seeing pot keeps $1-d$ of the out-of-position player's equity share,
+$d=0.10\min(1,\mathrm{SPR}/6)$. Off-tree preflop raises are translated to the nearest raise-to amount (log ratio). On the flop,
+theta solves the street depth-limited over the two ranges' combos with a matrix solver (DCFR, $\alpha=1.5$, $\beta=0$,
+$\gamma=2$); turn leaves are worth the hands' equity over all runouts with discount $d=0.06\min(1,\mathrm{SPR}/6)$.
+The turn and river are re-solved exactly with theta-postflop from the street's start. Ranges are Bayesian updates along the
+played line (the human's range floored at 0.1\pct{} of its maximum weight). The budget is 0.5\pct{} of the pot or 85\pct{} of a
+3\,s time limit.
+
+\paragraph{Safe re-solving.} When the human bets a size not in the current flop or river solve, theta solves the subgame
+after the bet with a \emph{resolve gadget}~\cite{burch2014decomposition,brown2017safe}: each human hand, dealt by its reach,
+chooses between entering and taking its alternative value, the best EV of its in-tree actions in the previous solve.
+\emph{Max-margin}~\cite{moravcik2016refining} instead shifts the human's payoffs by the alternatives and lets the human
+choose its hand distribution by regret matching. \emph{Refined} is a trembling perturbation (every hand enters with
+probability at least 1\pct) standing in for Kub\'i\v{c}ek et al.'s sequential-equilibrium refinement~\cite{kubicek2026gadgets};
+it is not their algorithm. Table~\ref{tab:safe} measures full-game exploitability on subgames that can be solved exactly
+(a river, or a turn whose river is checked down).
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{@{}llrrrrrr@{}}
+\toprule
+Spot & Bet & Translation & Unsafe & Resolve & Refined & Max-margin & Exact \\
+\midrule
+Kh7d2c5s9h river & 50\pct & 4.25 & 6.00 & 0.054 & 0.058 & 0.053 & 0.054 \\
+Kh7d2c5s9h river & 125\pct & 2.44 & 7.34 & 0.067 & 0.052 & 0.052 & 0.052 \\
+Ah9s6s3d2c river & 50\pct & 3.91 & 6.79 & 0.097 & 0.085 & 0.090 & 0.111 \\
+Ah9s6s3d2c river & 125\pct & 3.74 & 5.91 & 0.113 & 0.061 & 0.053 & 0.066 \\
+Kh7d2c5s turn & 50\pct & 4.55 & 5.48 & 0.061 & 0.050 & 0.045 & 0.052 \\
+9s8s3dQh turn & 50\pct & 3.63 & 2.82 & 0.051 & 0.048 & 0.042 & 0.048 \\
+\bottomrule
+\end{tabular}
+\caption{Full-game exploitability (\% of the pot) of theta's answer to an off-tree bet (blueprint bets 33/75\pct, raises
+60\pct, all-in). Pot 500, 4750 behind, no ante; bot in position. ``Unsafe'' re-solves with the nearest size's range;
+``Exact'' re-solves the whole street with the size added. The reference is solved to 0.02\pct, so 0.05--0.1\pct{} is the
+measurement floor. Times: resolve 50--1,600\,ms; refined 300--11,500\,ms; max-margin 1,300--9,000\,ms.}
+\label{tab:safe}
+\end{table}
+
+All three gadgets reach the exact re-solve's level; translation and unsafe re-solving leave 2.4--7.3\pct{} of the pot.
+Resolve is the fastest and is the default. These subgames are too small to separate the gadgets, so the refinement result
+is inconclusive rather than negative. The turn still uses unsafe re-solving because theta-postflop's trees have no gadget
+node yet.
+
+\paragraph{Depth-limited flop and latency.} The flop leaf ignores turn and river betting. Locking one player's flop
+decisions in a full flop tree (SPR 3: pot 500, 1500 behind, 33/75\pct{} bets, 60\pct{} raises, all-in; full tree 0.9--1.5\,GB,
+41--106\,s) to the depth-limited strategy costs the in-position player 11.4\pct{} (Kh7d2c) and 7.4\pct{} (9s8s3d) of the pot and the
+big blind 4.7\pct{} and 4.4\pct: the flop is theta's weakest street. With a 3\,s budget at 100\bb{} under load, mean decision
+times were 1.71\,s on the flop (91 iterations, 0.54\pct{} exploitable in its own game), 2.19\,s on the turn (121, 1.14\pct) and
+0.14\,s on the river (171, 0.47\pct). Self-play over 100 duplicate hands gave $-6.3 \pm 154.7$\bb/100; 100 hands against
+fixed bots are not significant (about 6,000 would be needed for $\pm100$\bb/100).
+
+\subsection{Continuation values}\label{sec:continuation}
+
+The continuation model values a stack vector by solving the rest of a short-handed tournament instead of applying
+ICM~\cite{ganzfried2008jamfold,li2026icmout}. The last 2--4 players play push/fold hands at fixed blinds and ante until one
+remains. With states $s$ on a grid of stack vectors in multiples of $\mathrm{total}/\mathrm{steps}$,
+\[
+V(s) = \mathrm{NashValue}\bigl(\text{hand at } s \text{ whose ends pay busted players' prizes plus } V(s') \text{ to survivors}\bigr),
+\]
+computed by value iteration from ICM (fewer players first), each state's hand solved by theta's push/fold solver (Fictitious
+Play, warm-started), followed by policy evaluation with strategies fixed (modified policy iteration; 10--12 sweeps).
+End stacks between grid points are interpolated linearly on Kuhn's triangulation of the simplex. Tolerances are $10^{-4}$ of
+the prize pool for values and $2.5\times10^{-4}$ for each hand's exploitability. A three-player table at the default 60
+steps (1,711 states) solves in about 15\,s on 4 threads. The model assumes fixed blinds and push/fold play, so it is
+opt-in (\S\ref{sec:e1}).
+
+\subsection{Flop values inside preflop solving}\label{sec:realize}
+
+The Monte Carlo preflop solver plays postflop on bucketed abstractions with simple bet rules. theta-realize replaces this
+for heads-up flop-seeing ends in two ways. \emph{Realization}: for every heads-up end, exact theta-postflop solves on weighted
+flops (from 44 flop classes) with the ranges reaching it give each hand class its postflop value minus its check-down value;
+the Monte Carlo solver adds it per deal, and rounds alternate between preflop sampling and flop solving (averaged over rounds,
+with each round's tables shrunk toward a least-squares fit on hand features). \emph{Leaf net}: an ensemble of small MLPs
+(31 inputs per player and hand class: equity features against the other range, range widths and strengths, SPR, position;
+two tanh hidden layers; about 5k weights; trained in Rust with Adam) predicts the same table. Training data are random
+heads-up spots each solved exactly on one flop drawn from the 44 classes. Results are in \S\ref{sec:octopi}.
+
+%=====================================================================
+\section{Experiments}\label{sec:experiments}
+
+Table~\ref{tab:spots} defines the postflop spot suite. Ranges in the heads-up spots are theta-check's BB defend
+(432 combos) vs BTN open (333 combos); raises are all-in only with a cap of 2 bets per street unless stated.
+
+\begin{table}[t]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}lXl@{}}
+\toprule
+Spot & Board, pot, stacks, bets & Ante / payoff \\
+\midrule
+river\_srp & Kh7d2c5s9h; pot 1000, 2000 behind; 33/75\pct{} + all-in & none (pot dead at root); chip EV \\
+turn\_srp & Kh7d2c5s; as river\_srp & none; chip EV \\
+flop\_small & Kh7d2c; 3500 behind; 75\pct{} + all-in & none; chip EV \\
+flop\_k72 & Kh7d2c; 3500 behind; 33/75\pct{} + all-in (postflop-solver's benchmark) & none; chip EV \\
+river\_polar & toy: KK,65s vs QQ; pot 100, 100 behind; one pot-size bet & none; chip EV \\
+icm\_river / icm\_turn & boards as river/turn\_srp; 6-max FT: BTN 25\bb{} opens 2.5, SB 15 folds, BB 20 calls; pot 6.5\bb, BB 16.5\bb{} behind, BTN 22.5, others 30/14.5/40/12\bb & \textbf{BB ante 1\bb{} posted on top of the blind}; ICM 40/25/15/10/6/4\pct{} of \$100 \\
+river\_srp3 & 3-way, Table~\ref{tab:mwsolves} & BB ante 1\bb{} on top; chip EV \\
+river\_srp3\_icm & 3-way, stacks 21/16/31\bb, others 20/15/50 & BB ante 1\bb{} on top; ICM as above \\
+\bottomrule
+\end{tabularx}
+\caption{Postflop spot suite. ICM gaps are the larger player's best-response gain over the pot's \$ value.}
+\label{tab:spots}
+\end{table}
+
+\subsection{E2: update-rule variants}\label{sec:e2}
+
+\emph{Hypothesis:} SAPCFR$^+$/APCFR$^+$ (asymmetric step sizes on the prediction~\cite{meng2025asymmetry}), their DCFR form
+APDCFR$^+$, PDCFR$^+$ with the 1/3 step (SAPDCFR$^+$), and scale-invariant predictive regret matching (IREG-PRM$^+$~\cite{zhang2025iregprm}
+and its single-call form IRO-PRM$^+$~\cite{li2026lastiterate}) reach 0.3\pct{} of the pot at least 10\pct{} faster than DCFR at the
+same memory. All variants use the papers' constants, alternating updates and reach-weighted averages, and work with
+locks, 16-bit storage, isomorphism, bunching and payoff tables. Exploitability was measured exactly every 5 iterations
+(10 on the flop). Table~\ref{tab:e2} and Figure~\ref{fig:e2} show iterations; Table~\ref{tab:e2time} wall time.
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+Config & river\_srp & turn\_srp & flop\_small & icm\_river & icm\_turn & river\_polar \\
+\midrule
+dcfr (default) & 60 & 120 & 130 & 90 & 170 & 110 \\
+dcfr-pf & 55 & 110 & 120 & 75 & 165 & 170 \\
+pcfr+ & 145 & 280 & 280 & 165 & 335 & 20 \\
+sapcfr+ & 95 & 195 & 180 & 115 & 215 & 20 \\
+apcfr+ & 95 & 190 & 180 & 115 & 220 & 20 \\
+apdcfr+ & 175 & 175 & 200 & 100 & 230 & 20 \\
+sapdcfr+ & 85 & 155 & 130 & 90 & 210 & 20 \\
+pdcfr+ & 115 & 265 & -- & 140 & 320 & 20 \\
+iro-prm+ & 130 & 295 & -- & 190 & 325 & 30 \\
+ireg-prm+ & $>$600 & $>$400 & -- & 385 & $>$400 & 10 \\
+dcfr, last iterate & 75 & 210 & 140 & 100 & 310 & $>$2000 \\
+dcfr+, last iterate & 70 & 175 & 140 & 70 & 250 & $>$2000 \\
+\bottomrule
+\end{tabular}
+\caption{Iterations to 0.3\pct{} of the pot (deterministic). dcfr-pf is postflop-solver's schedule ($\gamma=3$, strategy sums
+restarted at iterations 4, 16, 64, \dots). ``--'': not run.}
+\label{tab:e2}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{groupplot}[group style={group size=2 by 1, horizontal sep=1.4cm}, width=0.47\linewidth, height=5.2cm, ymode=log,
+  xlabel={iteration}, tick label style={font=\scriptsize}, label style={font=\small}, xmin=0, xmax=400, ymin=0.02, ymax=40,
+  title style={font=\small}]
+\nextgroupplot[title={turn\_srp (chip EV)}, ylabel={exploitability (\% pot)}, legend to name=e2leg, legend columns=4, legend style={font=\scriptsize}]
+\addplot[black, thick] table[x=iter,y=gap] {data/turn_srp_dcfr.dat};
+\addplot[gray, thick, dashed] table[x=iter,y=gap] {data/turn_srp_dcfr-pf.dat};
+\addplot[red!80!black, thick] table[x=iter,y=gap] {data/turn_srp_pcfrp.dat};
+\addplot[orange!90!black, thick, dashed] table[x=iter,y=gap] {data/turn_srp_sapcfrp.dat};
+\addplot[blue!80!black, thick, dotted] table[x=iter,y=gap] {data/turn_srp_sapdcfrp.dat};
+\addplot[green!50!black, thick, dashdotted] table[x=iter,y=gap] {data/turn_srp_iro-prmp.dat};
+\addplot[violet, thick, densely dotted] table[x=iter,y=gap] {data/turn_srp_dcfrp_li.dat};
+\legend{dcfr, dcfr-pf, pcfr+, sapcfr+, sapdcfr+, iro-prm+, dcfr+ last iterate}
+\nextgroupplot[title={icm\_turn (ICM, larger player's gain)}]
+\addplot[black, thick] table[x=iter,y=gap] {data/icm_turn_dcfr.dat};
+\addplot[gray, thick, dashed] table[x=iter,y=gap] {data/icm_turn_dcfr-pf.dat};
+\addplot[red!80!black, thick] table[x=iter,y=gap] {data/icm_turn_pcfrp.dat};
+\addplot[orange!90!black, thick, dashed] table[x=iter,y=gap] {data/icm_turn_sapcfrp.dat};
+\addplot[blue!80!black, thick, dotted] table[x=iter,y=gap] {data/icm_turn_sapdcfrp.dat};
+\addplot[green!50!black, thick, dashdotted] table[x=iter,y=gap] {data/icm_turn_iro-prmp.dat};
+\addplot[violet, thick, densely dotted] table[x=iter,y=gap] {data/icm_turn_dcfrp_li.dat};
+\end{groupplot}
+\end{tikzpicture}\\[2pt]
+\pgfplotslegendfromname{e2leg}
+\caption{Convergence of the E2/E3 variants (Table~\ref{tab:spots}); ICM panel: \% of the pot's \$ value.}
+\label{fig:e2}
+\end{figure}
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{@{}llrrrrr@{}}
+\toprule
+Spot & Config & Iterations & Seconds & vs dcfr & Peak RSS & vs dcfr \\
+\midrule
+turn\_srp & dcfr & 120 & 0.314 & 1.00 & 37\,MB & 1.00 \\
+ & sapcfr+ & 195 & 0.584 & 1.86 & 49\,MB & 1.32 \\
+ & apcfr+ & 190 & 0.744 & 2.37 & 57\,MB & 1.54 \\
+ & sapdcfr+ & 155 & 0.455 & 1.45 & 49\,MB & 1.32 \\
+ & apdcfr+ & 175 & 0.711 & 2.27 & 58\,MB & 1.57 \\
+ & iro-prm+ & 295 & 2.564 & 8.18 & 51\,MB & 1.38 \\
+ & dcfr+, last iterate & 175 & 0.459 & 1.46 & 27\,MB & 0.73 \\
+icm\_turn & dcfr & 170 & 0.446 & 1.00 & 38\,MB & 1.00 \\
+ & sapdcfr+ & 210 & 0.621 & 1.39 & 49\,MB & 1.29 \\
+ & dcfr+, last iterate & 250 & 0.665 & 1.49 & 27\,MB & 0.71 \\
+flop\_small & dcfr & 130 & 15.25 & 1.00 & 1,198\,MB & 1.00 \\
+ & sapdcfr+ & 130 & 18.95 & 1.24 & 1,780\,MB & 1.49 \\
+ & dcfr+, last iterate & 140 & 17.61 & 1.15 & 661\,MB & 0.55 \\
+flop\_k72 & dcfr & 230 & 116.5 & 1.00 & 5,174\,MB & 1.00 \\
+ & dcfr+, last iterate & 380 & 195.8 & 1.68 & 2,743\,MB & 0.53 \\
+\bottomrule
+\end{tabular}
+\caption{Time to 0.3\pct{} of the pot on an idle machine (11 threads; exploitability checks excluded; median of 3).}
+\label{tab:e2time}
+\end{table}
+
+\emph{Finding (negative):} no variant beats DCFR in iterations to 0.3\pct{} or 0.1\pct{} on any real spot, and all are slower in
+time (1.24--2.4$\times$; IRO-PRM$^+$ 8$\times$, from a per-hand shift computed in f64) and use more memory. The asymmetric step
+does what Meng et al.\ report relative to its base: 30--35\pct{} fewer iterations than PCFR$^+$ and 40\pct{} fewer than PDCFR$^+$;
+the adaptive step is within 5\pct{} of the fixed 1/3. Predictive methods win only on the tiny polarised toy (river\_polar:
+20 iterations to 0.3\pct, and 0.001\pct{} within 40--80 iterations where DCFR never gets there in 2000). IREG-PRM$^+$ does not
+converge on turns under alternating updates (36\pct{} of the pot after 400 iterations): where a decision has no own decision below
+it, the prediction equals the utility, the regret norm stops growing and the step never shrinks. It was removed from the API.
+The variants remain options because each is correct and better than what it modifies. On the 3-way river\_srp3,
+iterations to 0.3\pct{} were DCFR 200, DCFR$^+$ 225, SAPCFR$^+$ and APCFR$^+$ 300; APDCFR$^+$ stalls at 2.7\pct.
+
+\subsection{E3: last-iterate (low-memory) solving}\label{sec:e3}
+
+\emph{Hypothesis}~\cite{li2026lastiterate}: solving with the current strategy only (no strategy sums) reaches 0.3\pct{} of the pot
+within 1.5$\times$ DCFR's time at about half the memory. theta never allocates the sums and reads the regret-matched current strategy
+everywhere; after a solve it moves the floored regrets into the sums' slot so all readers and saves work unchanged.
+DCFR$^+$'s last iterate was the best cheap one (0.78--1.47$\times$ DCFR's iterations). \emph{Finding:} the solver state halves
+(turn: 19.5 $\to$ 9.8\,MB) and flop peak RSS falls to 0.53--0.55$\times$; time is 1.15$\times$ (flop\_small) to 1.46--1.49$\times$ (turns)
+and 1.68$\times$ on flop\_k72 (Table~\ref{tab:e2time}); per iteration the last iterate costs 0.83--0.99$\times$. The last iterate
+oscillates on the polarised toy (1--2\pct{} after 2000 iterations), which the reported exploitability shows. It is an opt-in mode
+for trees that would not otherwise fit in memory. On the 3-way river, DCFR's last iterate (250 iterations) beat DCFR$^+$'s (350).
+
+\subsection{E4: where general-sum gains plateau}\label{sec:e4}
+
+CFR has no guarantee for ICM payoffs or three players. We measured each player's gain far beyond the iteration counts used in
+practice (Table~\ref{tab:e4}). \emph{Finding:} no plateau above 0.05\pct{} of the pot on any tested spot; the gains are still
+falling. The exception is CFR$^+$ on the 3-way chip-EV river, flat at 0.14\pct{} from 1000 iterations, which the default DCFR does
+not show. The planned second step (meta-learned regret minimisers~\cite{sychrovsky2025metalearning}) was not built: its target
+plateau is not there on these spots.
+
+\begin{table}[t]
+\centering\small
+\begin{tabularx}{\linewidth}{@{}Xlr@{}}
+\toprule
+Spot & Algorithm & Largest gain \\
+\midrule
+push/fold 3-handed, 12/20/15\bb, \textbf{ante 0.125\bb{} from every stack}, ICM 50/30/20 & FP / CFR$^+$ & 0.0003 / 0.0001\pct{} pot at 4000 it. \\
+same, FGS depth 1 & FP / CFR$^+$ & 0.0001 / 0.0001\pct{} at 4000 \\
+push/fold 6-max FT 18/12.5/25/14/21/16.5\bb, \textbf{BB ante 1\bb{} posted first}, ICM 50/32/22/16/12.5/10 & FP / CFR$^+$ & 0.0000 / 0.0018\pct{} at 4000 \\
+heads-up icm\_river & DCFR / PCFR$^+$ / linear & 0.0006 / 0.003 / 0.006\pct{} at 3000 \\
+heads-up icm\_turn & DCFR / PCFR$^+$ / linear & 0.009 / 0.047 / 0.064\pct{} at 1000 \\
+3-way river\_srp3, chip EV & DCFR / CFR$^+$ / PCFR$^+$ & 0.039 / 0.136 / 0.030\pct{} at 2000 \\
+3-way river\_srp3\_icm & DCFR / CFR$^+$ / PCFR$^+$ & \$0.0005 / 0.0006 / 0.0003 of \$100 at 2000 \\
+\bottomrule
+\end{tabularx}
+\caption{Per-player best-response gains after long runs (push/fold percentages are of the pot at the field's average \$ per chip).}
+\label{tab:e4}
+\end{table}
+
+\subsection{E5: compiled static-dataflow CFR (dropped)}
+
+GPU-CFR~\cite{gpucfr2026} compiles the tree into flat arrays and replays the same pass. A profile of a theta-multiway turn solve
+(turn\_srp3) found 22,619 samples in the three-way showdown evaluation against about 1,000 in tree walking, regret matching,
+reach copies and allocation: tree overhead is under 4\pct, so a compiled loop is bounded by about 1.04$\times$ (Amdahl), far
+below the 1.3$\times$ target. The enumerated preflop engine is likewise dominated by its end-node arithmetic, and the heads-up
+kernel is already flat. Dropped.
+
+\subsection{E1: continuation values and ``ICM Out!''}\label{sec:e1}
+
+We reproduced ``ICM Out!''~\cite{li2026icmout} as far as the paper states its model: 3 players, 45 chips, all 946 positive
+integer stack vectors, blinds 1/2, \textbf{no ante}, rotating positions, jam/fold over 169 classes, prizes \$750,000/\$250,000/\$0
+(Table~\ref{tab:e1}). The value error, the shares of units and states favouring the continuation policy, and the frequency
+changes match within 1--3 points. The matched gain is two thirds of the paper's; the paper does not fully specify its gain
+definition, and theta solves hands to tighter tolerances.
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+Measure & theta & paper \\
+\midrule
+mean absolute ICM value error vs strategic continuation & \$8,924 & \$9,036 \\
+mean relative jam/call frequency change, all decisions & 15.9\pct & 14.08\pct \\
+\quad button decisions & 29.8\pct & 32.42\pct \\
+matched gain of continuation over ICM policy, per hand per state-seat & \$146 & \$214.33 \\
+state-seat units favouring continuation & 2,413 / 2,838 & 2,433 / 2,838 \\
+states favouring continuation & 897 / 946 & 903 / 946 \\
+\bottomrule
+\end{tabular}
+\caption{Reproduction of ``ICM Out!'' (3-player table: 11 sweeps, 1,100\,s on 5 threads; largest comparison-solve exploitability \$246).}
+\label{tab:e1}
+\end{table}
+
+We then evaluated policies on theta's own final-table spots: 3 players, stacks 10--20\bb{} in steps of 2.5 (19 spots, 45\bb{} in play),
+blinds 0.5/1\bb, \textbf{ante 0.125\bb{} posted by every player from the stack}. Each policy is the equilibrium of the hand under its
+model; it is evaluated in a full model (a continuation table with 3 players per pot, 45 steps), the focal seat playing the policy
+and the others the full model's equilibrium (Table~\ref{tab:e1ft}).
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{@{}lrrrr|rrrr@{}}
+\toprule
+ & \multicolumn{4}{c|}{prizes 50/30/20, stacks 10--20\bb} & \multicolumn{4}{c}{prizes 65/35/0, stacks 6--14\bb} \\
+Policy & mean & BTN & SB & BB & mean & BTN & SB & BB \\
+\midrule
+ICM & $-$0.0011 & $-$0.0012 & $-$0.0015 & $-$0.0007 & $-$0.0066 & $-$0.0048 & $-$0.0063 & $-$0.0088 \\
+FGS depth 1 & $-$0.0008 & $-$0.0002 & $-$0.0016 & $-$0.0005 & $-$0.0062 & $-$0.0024 & $-$0.0085 & $-$0.0076 \\
+FGS depth 2 & $-$0.0005 & $-$0.0001 & $-$0.0010 & $-$0.0005 & $-$0.0069 & $-$0.0026 & $-$0.0094 & $-$0.0089 \\
+continuation & $-$0.0000 & 0.0000 & $-$0.0000 & $-$0.0001 & $-$0.0003 & $-$0.0002 & $-$0.0002 & $-$0.0004 \\
+\bottomrule
+\end{tabular}
+\caption{Loss per seat and hand in \$ of a \$100 pool relative to the full model's equilibrium (0 is best). Steep case: 30\bb{} in play,
+steps of 2\bb, same blinds and ante. Grid discretisation error: mean \$0.13 (largest \$2.39) and \$0.31 (largest \$9.1).}
+\label{tab:e1ft}
+\end{table}
+
+\emph{Finding:} in the model it is built from, the continuation policy loses nothing measurable; ICM loses \$0.0011--0.0066 per seat
+and hand of \$100, and FGS (depth 1--2) recovers at most half of that (none in the steep case). The losses are small; they
+grow with steeper prizes and shorter stacks, consistent with the paper's case (\$146 per \$1M per hand = \$0.015 per \$100). Because the
+model assumes fixed blinds and push/fold play, it is opt-in.
+
+\subsection{Validation: heads-up postflop against postflop-solver}\label{sec:k72}
+
+theta-check solves the same spots in theta and postflop-solver and requires game values within both exploitabilities and
+compares per-hand EVs. All spots pass (Table~\ref{tab:k72}). On the K72r benchmark both ran in the same process, back to back,
+on an otherwise idle machine, with 11 threads and the release build, after the terminal and memory-layout changes of
+\S\ref{sec:kernel}: theta reached the target in 112.6\,s against 163.9\,s, 1.46$\times$ faster (0.49 vs 0.61\,s per
+iteration and 230 vs 270 iterations). An earlier pair on a machine under load 16--30 gave 224.2\,s against 328.2\,s, the same
+ratio. In a quiet window on flop\_small, theta took 0.144--0.152\,s per iteration vs 0.154--0.163\,s on 11 threads
+and 0.78 vs 0.92\,s on one thread; instruction counts per iteration were 10.0\,G vs 10.9\,G. postflop-solver used less memory
+(flop\_small 1.00\,GB vs 1.35\,GB peak, before theta's node boxing) and fewer iterations on the two-tone flop.
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Spot & theta it. / time & postflop-solver it. / time & Value diff. & Per-hand EV diff. (OOP/IP) & Result \\
+\midrule
+K72r (flop\_k72), idle & 230 / \textbf{112.6\,s} & 270 / 163.9\,s & 0.006\pct & 0.183 / 0.323\pct & pass \\
+K72r, loaded & 230 / 224.2\,s & 270 / 328.2\,s & 0.004\pct & 0.175 / 0.252\pct & pass \\
+flop\_twotone Ks7s2h (75\pct, all-in) & 120 / 25.5\,s & 100 / 21.6\,s & 0.005\pct & 0.141 / 0.135\pct & pass \\
+flop\_mono Ks7s2s & 110 / 9.3\,s & 100 / 9.2\,s & 0.006\pct & -- & pass \\
+turn\_srp & 120 / 1.3\,s & 140 / 1.7\,s & -- & 0.549 / 0.170\pct & pass \\
+\bottomrule
+\end{tabular}
+\caption{theta vs postflop-solver to 0.3\pct{} of the pot (pot percentages). No ante. One run each; rows other than ``idle'' on a
+loaded machine. Final exploitability on K72r (idle): 0.286\pct{} vs 0.277\pct; OOP value 26.083\pct{} vs 26.089\pct{} of the pot. The river\_polar and river\_srp spots also pass, with every
+CFR variant and with pruning (value differences 0.007--0.074\pct).}
+\label{tab:k72}
+\end{table}
+
+\paragraph{An exact oracle.} Because theta-check and theta's own best response share the tree and terminal code with the
+solver, a further test does not: it writes down the payoff matrix of a small polar river game (KK or 65s against QQ, pot
+100, one all-in bet), solves it exactly as a linear program (game value 75; OOP bets KK always and 65s half the time; QQ
+calls half the time), and checks all 12 CFR variants after 3,000 iterations: frequencies within 0.01, per-hand EVs and the
+value within tolerance, and theta's reported value and exploitability equal to the matrix's evaluation of theta's strategy
+within $10^{-3}$ chips.
+
+The same check validated theta's engine on a referee question (\S\ref{sec:octopi}): on AcTc6c with Octopi's 20\bb{} ranges, theta and
+postflop-solver gave the BB a pot share of 24.99\pct{} each and per-class call EVs within 0.008\bb{} on average (0.033\bb{} at most).
+
+\subsection{Validation: 8-max 20\bb{} preflop against Octopi}\label{sec:octopi}
+
+Octopi is a commercial library of solved spots. We solved its exact 8-max 20\bb{} ChipEV preflop tree (given to theta as a tree
+script): 8 players at 20\bb, blinds 0.5/1, \textbf{ante 0.125\bb{} from every player, on top of the stack} (Octopi's structure), 100M
+Monte Carlo deals in the final sampling, and compared 6,051 library spots, weighting each spot's mean absolute frequency difference by how
+often it is reached. With the bucketed postflop model (1024/256/256 buckets, one bet size) theta took 193\,s on 11 cores and its
+opens agree with Octopi within about 1 point, but the blinds defend less (BB vs UTG open: 60.7\pct{} vs 65.7\pct).
+
+To find out whether the blinds' gap is a postflop artefact, we ran a referee: each solver's CO-open and BB-call ranges, 44
+representative flops (weighted for all 1,755), exact postflop-solver solves. The BB realises 0.72 (Octopi's ranges) and 0.74 (GTO
+Wizard's) of its equity, and both commercial solutions call bottom offsuit hands that lose under exact postflop play (Octopi: 19
+classes, 14.8\pct{} of hands, $-$33\,mbb per BB hand dealt). A richer GTO-Wizard-like tree raised the BB's realization to 0.71--0.73 and
+recovered only 0.03--0.1\bb{} for those hands; the same 10--12 hands lose in every tree.
+
+We then replaced the bucket model by exact flop values (realization) and by the leaf net (Table~\ref{tab:octopi}).
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+Spot (\% of the time) & buckets & realization (6 rounds) & leaf net & Octopi \\
+\midrule
+UTG / HJ / CO open & 16.4 / 25.3 / 30.7 & 16.1 / 24.7 / 31.0 & 15.9 / 25.0 / 30.3 & 17.3 / 25.9 / 31.9 \\
+SB first in: jam / raise / limp & 12.7 / 19.2 / 52.8 & 21.3 / 0.7 / 57.4 & 19.4 / 19.2 / 43.3 & 11.0 / 20.3 / 53.0 \\
+BB vs UTG open: call & 60.7 & 52.7 & 66.3 & 65.7 \\
+BB vs CO open: call & 66.4 & 58.3 & 57.5 & 68.6 \\
+BB vs BTN open: call & 64.3 & 54.4 & 29.7 & 66.5 \\
+\midrule
+Weighted mean gap (points per action) & \textbf{1.43} & 2.72 (2.66 with 8 rounds) & 2.33 & -- \\
+\bottomrule
+\end{tabular}
+\caption{8-max 20\bb{} ChipEV, ante 0.125\bb{} from every player on top of the stack. Realization: 8 flops per round, averaged and smoothed
+tables, 47\,min for rounds 5--6 reusing cached rounds 1--4 (4.5\,GB). Leaf net: 5 nets $\times$ 48 hidden units, 204 training spots; 1,098\,s, 282\,MB.
+The bucket column's gap is 1.54 under the comparison tool's own weighting; all gaps in this table use one summary script.}
+\label{tab:octopi}
+\end{table}
+
+\emph{Findings (negative):} exact flop values move theta \emph{further} from Octopi than buckets (2.66--2.72 vs 1.43). The
+discrepancy is not flop-sample noise or the postflop tree: at its own final ranges theta's BB is within about 2 points of hands of
+the exact model's best response (calling beats folding for 75.1\pct{} of hands; it continues with 73.2\pct), and richer trees move the BB's
+pot share by 0.003. Exact play is a different fixed point (the SB raises 1\pct{} instead of 20\pct). We read the bucket model's closeness to
+Octopi as evidence that Octopi's postflop model is closer to an abstraction than to exact heads-up play, not as evidence that buckets are
+right. The leaf net (held-out single-flop RMS 0.315 of the pot, floor about 0.30 from flop-to-flop variation) restores the BB's defence
+against early opens and the SB's raises but collapses the BB's defence against a BTN open (29.7\pct{} vs 66.5\pct); against the 44-flop truth
+it values the BB's flop 0.054 of the pot too high (RMS 0.097). Its learning curve (BB RMS vs truth 0.083, 0.063, 0.080 at 64, 110, 204 spots)
+is noisy; data generation runs at 3--5 spots per minute, so a few thousand spots are a night's work. Both models stay opt-in.
+
+%=====================================================================
+\section{Comparison with existing solvers}\label{sec:comparison}
+
+Table~\ref{tab:field} summarises documented features. Sources are vendor pages and changelogs, review sites, and for Octopi
+and GTO Lab the author's catalogue of their libraries (December 2026)~\cite{rocketsolver,monkercompare,pokernews2026gtow,reviewsites2026}.
+Entries marked (v) are vendor claims we have not verified; ``n/s'' means our sources do not state it. \textbf{There is no independent
+head-to-head benchmark of these solvers}; the only one we ran is theta against postflop-solver (\S\ref{sec:k72}). theta has not yet been
+compared with PioSOLVER, GTO Wizard or RocketSolver.
+
+\begin{table}[p]
+\centering\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{1.55cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{1.6cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{1.5cm}>{\raggedright\arraybackslash}p{1.5cm}>{\raggedright\arraybackslash}p{1.5cm}>{\raggedright\arraybackslash}p{1.25cm}@{}}
+\toprule
+Tool & Preflop & Postflop & Multiway postflop & ICM / tournament & Accuracy reported & Automation & Platform & Licence \\
+\midrule
+theta & 2--10 players; push/fold, raise/call, scripted trees, limps, straddles, regular and BB antes & exact heads-up DCFR; exact 3-way & river, turn, one-size flops; MC with buckets beyond & ICM, MTT ICM, FGS, KO, PKO, satellites incl.\ milestone, continuation; pre- and postflop & exploitability (HU); per-player BR gain & CLI, UPI, HTTP, MCP; GUI & macOS, Linux, Windows; Metal GPU & AGPL-3.0+ \\
+HRC & yes (reference for theta's preflop) & Monte Carlo with card buckets & preflop only & ICM, MTT ICM, FGS, bounties & n/s & tree scripts & local (Java) & proprietary \\
+PioSOLVER 3 & limited (Edge) & exact heads-up & rated weak (reviews) & postflop ICM payoffs via commands & n/s & UPI text interface & Windows & proprietary \\
+GTO+ & no & exact heads-up & n/s & no & n/s & limited & Windows & proprietary \\
+MonkerSolver & multiway & card buckets & 3+ players & mostly no & FAQ: most error from postflop abstraction & no & local & proprietary \\
+RocketSolver 1.16.1 & HU to 9-handed, antes, straddles & separate HU engine; in multiway trees, later streets clustered & up to 9 players & no (``next on the list'', v) & ``entropy'' score, no exploitability (v) & GUI, queue; no API stated & Windows, CPU & proprietary \\
+GTO Wizard & multiway to 9 players (top plan) & solved-flop library; custom solves & 3-way & preflop ICM, FT, PKO in library & n/s & no public API & cloud & proprietary \\
+ICMIZER & mostly push/fold & no (separate product) & preflop & ICM, FGS, bounties & n/s & no & cloud, desktop & proprietary \\
+GTOpen & 2--9 handed; flop leaves by learned value net & exact HU DCFR, isomorphism, 16-bit & 3-way beta & ICM preflop and HU postflop; no FGS/PKO/satellites found & n/s & local HTTP API, CLI & Windows, Linux; CUDA & Apache-2.0 \\
+TexasSolver & no & exact heads-up; Pio-level accuracy on a shared flop (v) & no & chip EV & n/s & command files & Win, macOS, Linux & open source; free for personal use \\
+postflop-solver & no & exact heads-up; faster than Pio and GTO+ (v) & no & chip EV & exploitability & Rust library & any; browser & AGPL-3.0 \\
+Octopi (library) & 34 equal-stack solves (8-max ChipEV 10--100\bb, ICM at 25/50\pct{} left, SNG HU, 6-max cash) & 524 HU spots, all 1,755 flops each & no & 14,612 uneven-stack ICM solves & n/s & no & cloud & proprietary \\
+GTO Lab (library) & 3--9 players & n/s & no (reviews) & MTT ICM, FT ICM, ChipEV, mystery-bounty sims & n/s & no & cloud & proprietary \\
+\bottomrule
+\end{tabularx}
+\caption{Documented features (December 2026). (v): vendor or author claim, unverified. RocketSolver states that exploitability cannot be
+computed for big multiway trees and shows an ``entropy'' score instead. postflop-solver's development stopped in October 2023.}
+\label{tab:field}
+\end{table}
+
+theta's distinguishing combination is exact multiway postflop with general-sum tournament payoffs, reported per-player accuracy,
+full scripting, and an open licence. It has no ready-solved library (every answer is a fresh solve, then cached), its multiway reach is
+smaller than abstraction-based tools', and its Monte Carlo preflop solutions carry about one point per action of run-to-run noise
+at 100M deals.
+
+%=====================================================================
+\section{Limitations and future work}\label{sec:limits}
+
+\begin{itemize}\itemsep1pt
+\item \textbf{No validation against PioSOLVER yet.} PioSOLVER does not run on the measurement machine; comparisons require exports from a
+Windows machine. TexasSolver is another open reference not yet used.
+\item \textbf{Multiway flops are limited.} Three-way flops fit with full ranges and one bet size (0.5--2\,GB, about 6--20 idle minutes to a max
+gain under 1\pct); two sizes on a rainbow flop need about 11\,GB, and exact three-way flops cannot be solved inside a preflop run
+(the smallest betting tree costs about 3 CPU-minutes per iteration). Bunching in theta-multiway uses the marginal model only.
+\item \textbf{The leaf net needs data} (204 training spots shipped); its BTN-open error must be resolved before it can replace buckets.
+\item \textbf{The turn gadget is not built}; Play re-solves off-tree turn bets unsafely. The flop leaf is a crude equity model (4--11\pct{} of
+the pot lost to a full tree).
+\item \textbf{LBR evaluation of Play is pending.} We measured gadgets on exactly solvable subgames, not the full agent. Local Best
+Response~\cite{lisy2017lbr} against Play's full pipeline (blueprint, depth-limited flop, re-solved turn and river) is the next step, and
+the natural way to compare re-solving methods at the agent level.
+\item \textbf{General-sum guarantees.} E4 found no large plateau on our spots, but this is empirical; the polymatrix
+conditions of MacQueen and Wright~\cite{macqueen2023polymatrix} are not checked.
+\item \textbf{Measurement.} Many timings come from a shared machine; we mark idle-window measurements and rely on deterministic
+iteration counts elsewhere. AVX2 kernels were not measured on x86. A loaded \code{.cfr} save was found not to reproduce its solve exactly
+(an open bug in the Pio-format path; theta's own \code{.theta} saves are exact).
+\end{itemize}
+
+%=====================================================================
+\section{Reproducibility}\label{sec:repro}
+
+Source: \url{https://github.com/kkhuong/theta} (AGPL-3.0-or-later; release pending at the time of writing). Every number in this paper comes
+from a file under \code{results/} that records its exact settings, ante structure, machine state and raw data. Build: \cmd{cargo} \cmd{build} \cmd{--release}; tests: \cmd{cargo} \cmd{test} \cmd{--release} \cmd{--workspace} \cmd{--exclude} \cmd{theta-check}. Selected commands
+(paths relative to the repository root; arguments as recorded in the result files):
+\begin{itemize}\itemsep0pt\small\sloppy
+\item theta vs postflop-solver: \cmd{cargo} \cmd{run} \cmd{--release} \cmd{-p} \cmd{theta-check} (spots river\_polar, river\_srp, turn\_srp, flop\_srp20,
+flop\_twotone, flop\_mono); the environment variables \cmd{THETA_CHECK_VARIANT}, \cmd{THETA_CHECK_PRUNE} and \cmd{THETA_CHECK_GPU=1}
+select a CFR variant, pruning and the GPU.
+\item E2/E3: \cmd{crates/theta-postflop/examples/exp_bench.rs}; variants and pruning: \cmd{examples/kernel_bench.rs};
+stochastic rounding: \cmd{cargo} \cmd{run} \cmd{--release} \cmd{-p} \cmd{theta-postflop} \cmd{--example} \cmd{stochastic_eval} \cmd{--} \cmd{SPOT} \cmd{ITERATIONS}.
+\item GPU: \cmd{cargo} \cmd{run} \cmd{--release} \cmd{-p} \cmd{theta-postflop} \cmd{--features} \cmd{gpu} \cmd{--example} \cmd{gpu_bench} \cmd{--} \cmd{river|turn|flop} \cmd{N} \cmd{plain|icm|exact}.
+\item Multiway evaluators: \cmd{cargo} \cmd{run} \cmd{--release} \cmd{-p} \cmd{theta-multiway} \cmd{--example} \cmd{bench_eval} \cmd{--} \cmd{results/multiway_2026-12-14/river_srp3.json}.
+\item FGS/ICM batching: \cmd{cargo} \cmd{run} \cmd{--release} \cmd{--example} \cmd{fgs_bench} \cmd{--} \cmd{ft9} \cmd{1} \cmd{3}, and the same with
+\cmd{THETA_FGS=classic} \cmd{THETA_ICM=classic} \cmd{THETA_ENDS=classic}.
+\item Continuation: \cmd{examples/continuation_icmout.rs}, \cmd{examples/continuation_ft.rs}; plateaus: \cmd{examples/plateau_preflop.rs}.
+\item Octopi comparison: \cmd{theta} \cmd{--json} \cmd{call} \cmd{nash} \cmd{@results/octopi20_2026-12-14/octopi20_theta.args.json}.
+\item Auto-tuning: \cmd{theta} \cmd{tune} \cmd{--profile} \cmd{thorough}; \cmd{THETA_TUNE=off} disables it, \cmd{THETA_CACHE=off} the solve cache.
+\end{itemize}
+Default solver settings: DCFR $(1.5, 0, 2)$, alternating updates; exploitability checked every 5--10 iterations; Monte Carlo runouts 8
+(1 in HRC-compatibility mode); bunching separable with 4M sampled deals; 16-bit storage with round-to-nearest unless
+\code{THETA\_STOCHASTIC\_ROUNDING=1}; suit-isomorphic builds for API solves.
+
+\paragraph{Acknowledgements.} theta builds on postflop-solver by Wataru Inariba and on ideas from GTOpen; HRC and PioSOLVER defined the
+models and interfaces theta is compatible with.
+
+\footnotesize
+\setlength{\bibsep}{1.5pt}
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\end{document}

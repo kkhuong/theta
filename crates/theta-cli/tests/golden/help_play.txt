@@ -1,0 +1,41 @@
+$ theta play --help
+exit: 0
+--- stdout
+Play heads-up no-limit hold'em against theta in the terminal (Play vs theta; docs/reference/play.md). Moves: f (fold), x (check), c (call), b <bb> (bet or raise to that total), a (all-in), d (deal the next hand), r [hand] (review), s (session stats), p / u (pause / resume a tournament), q (quit). Study and sparring only
+
+Usage: theta play [OPTIONS]
+
+Options:
+      --json
+          Print a JSON object instead of text
+      --stack <STACK>
+          Effective stack in big blinds (10 to 200) [default: 100]
+      --ante <ANTE>
+          Ante: none (blinds 0.5/1bb), online (0.125bb from each player), live (1bb big-blind ante, posted after the blind); always from the stack. --ante-bb sets a custom one instead [default: none]
+      --no-tune
+          Do not measure the speed settings before the first solve on this machine (the built-in defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file
+      --ante-bb <ANTE_BB>
+          Custom ante per poster in big blinds (with --ante-type and --ante-mode)
+      --ante-type <ANTE_TYPE>
+          Custom ante: regular (both post), bb (BB ante, posted after the blind) or bb-ante-first (BB ante before the blind; differs only when the big blind is short of blind + ante) [default: regular]
+      --ante-mode <ANTE_MODE>
+          Custom ante: from_stack or on_top [default: from_stack]
+      --time-ms <TIME_MS>
+          theta's thinking time per decision, ms [default: 10000]
+      --seed <SEED>
+          
+      --resume <RESUME>
+          Continue a stored session by its id
+      --structure <STRUCTURE>
+          Tournament mode (heads-up freezeout): a preset (turbo, hyper, live) or a file with the levels (.json: play_new's tournament object or a list of levels; .csv: sb,bb,ante,ante_type)
+      --starting-stack <STARTING_STACK>
+          Tournament: starting stack in chips (default: the preset's)
+      --level-minutes <LEVEL_MINUTES>
+          Tournament: level length in minutes (wall clock)
+      --level-hands <LEVEL_HANDS>
+          Tournament: level length in hands
+      --resolve <RESOLVE>
+          How theta answers bet sizes its solve lacks: resolve (safe, default), refined, unsafe
+  -h, --help
+          Print help
+--- stderr

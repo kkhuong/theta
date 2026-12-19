@@ -1,0 +1,17 @@
+$ theta tune --help
+exit: 0
+--- stdout
+Measure the speed settings of this machine and save them (docs/USAGE.md §15, "Auto-tuning")
+
+Usage: theta tune [OPTIONS]
+
+Options:
+      --json      Print a JSON object instead of text
+      --quick     The short profile (~15 s; what runs before the first solve)
+      --no-tune   Do not measure the speed settings before the first solve on this machine (the built-in defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file
+      --thorough  The long profile (several minutes: more candidates, repeats and tree classes)
+      --show      Print the tuning file and every setting's value and source; measures nothing
+      --reset     Delete the tuning file
+      --no-save   Measure and report, but do not write the file
+  -h, --help      Print help
+--- stderr

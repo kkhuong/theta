@@ -1,0 +1,73 @@
+#!/usr/bin/env snake
+# Break vs Home on typical spots (results/break_mode_2026-12-17/README.md).
+#   snake measure.sn NEW_THETA BASE_THETA OUT_DIR
+# NEW_THETA: this branch's release `theta`; BASE_THETA: main's before the change (Home identity check).
+# Every run: THETA_CACHE=off (no cache answers), THETA_TUNE as the machine has it, all 11 cores, one run each.
+import json, os, subprocess, sys, time, pathlib
+new, base, out = sys.argv[1], sys.argv[2], pathlib.Path(sys.argv[3])
+out.mkdir(parents=True, exist_ok=True)
+root = pathlib.Path(__file__).resolve().parents[2]
+pack = json.load(open(root / "crates/theta-study/data/packs/mtt-40bb.json"))
+srp, tbp = pack["items"][0]["args"], pack["items"][1]["args"]
+env = dict(os.environ, THETA_CACHE="off")
+
+app_oop = "AA-22,AKs-A2s,KQs-K9s,QJs-Q9s,JTs-J9s,T9s,98s,87s,76s,65s,AKo-ATo,KQo-KJo,QJo"
+app_ip = "QQ-22,AQs-A2s,KQs-K9s,QJs-Q9s,JTs-J9s,T9s,98s,87s,76s,AQo-ATo,KQo-KJo"
+spots = [
+    {"id": "srp_k72r", "what": "SRP flop Ks7d2c, BTN vs BB 40bb (GTOW library ranges), app SRP sizes", "line": "check",
+     "args": dict(srp, board="Ks7d2c")},
+    {"id": "3bp_a94r", "what": "3-bet pot flop Ah9d4c, BB (3-bettor, OOP) vs BTN 40bb, app 3-bet-pot sizes", "line": "",
+     "args": dict(tbp, board="Ah9d4c")},
+    {"id": "turn_k72r4", "what": "SRP turn Ks7d2c4h after flop b33-call (pot 10.1, 35.7 behind; flop ranges carried)", "line": "",
+     "args": dict(srp, board="Ks7d2c4h", pot=10.1, stack=35.7, bets={"turn": {"bet": "66", "raise": "a"}, "river": {"bet": "75,a", "raise": "a"}})},
+    {"id": "srp_big_menu", "what": "SRP flop Kh7d2c 100bb (app default ranges), two sizes on every street (33,75; river +all-in)", "line": "check",
+     "args": {"board": "Kh7d2c", "pot": 6, "stack": 97, "oop_range": app_oop, "ip_range": app_ip, "cap": 2,
+              "bets": {"flop": {"bet": "33,75", "raise": "a"}, "turn": {"bet": "33,75", "raise": "a"}, "river": {"bet": "33,75,a", "raise": "a"}}}},
+]
+mtt = {"stacks": [3000, 2500, 2000, 4000, 1500, 3500, 2200, 1800], "big_blind": 100, "small_blind": 50, "ante": 100,
+       "ante_type": "bb_blind_first", "tree": {"type": "simple", "preflop_sizes": ["2.2bb", "all-in"]},
+       "equity": {"model": "mtt_icm", "payouts": [22.5, 15, 10.5, 8, 6.5, 5.4, 4.5, 3.8, 3.3, 3.0, 2.8, 2.7, 2.6, 2.5, 2.4, 2.3, 2.2],
+                  "other_stacks": [2600] * 22}, "nodes": {"depth": 1}}
+
+def run(bin, args):
+    t = time.time()
+    p = subprocess.run([bin, "--json", "call", args.pop("_op"), json.dumps(args)], env=env, capture_output=True, text=True)
+    wall = time.time() - t
+    if p.returncode != 0:
+        raise SystemExit(p.stderr)
+    return json.loads(p.stdout), wall
+
+def node(bin, f, line):
+    p = subprocess.run([bin, "--json", "postflop", "node", f, "--line", line], env=env, capture_output=True, text=True)
+    if p.returncode != 0:
+        raise SystemExit(p.stderr)
+    return json.loads(p.stdout)
+
+res = {"spots": []}
+for s in spots:
+    row = {"id": s["id"], "what": s["what"], "line": s["line"] or "root", "args": s["args"]}
+    for side, bin, mode in [("home", new, None), ("break", new, "break"), ("home_base", base, None)]:
+        a = dict(s["args"], _op="postflop_solve", save=str(out / f"{s['id']}_{side}.theta"))
+        if mode:
+            a["mode"] = mode
+        r, wall = run(bin, a)
+        n = node(new, str(out / f"{s['id']}_{side}.theta"), s["line"])
+        os.remove(out / f"{s['id']}_{side}.theta")
+        row[side] = {"wall_s": round(wall, 2), "iterations": r["run"]["iterations"], "exploitability_pct": r["exploitability_pct"],
+                     "game_value": r["game_value"], "tree": r["tree"], "accuracy": r.get("accuracy"),
+                     "node_actor": n.get("player"), "actions": [{"label": a["label"], "frequency": a["frequency"], "ev": a["ev"]} for a in n["actions"]],
+                     "root": r["root"]}
+        print(s["id"], side, row[side]["wall_s"], "s", row[side]["iterations"], "it", round(r["exploitability_pct"], 3), "%", flush=True)
+    res["spots"].append(row)
+
+row = {"id": "mtt_icm_8max", "what": "preflop 8-max MTT ICM (mtt_icm, 22 others at 26bb, 17 paid), 2.2bb open or all-in, BB ante 1bb blind first", "args": mtt}
+for side, bin, mode in [("home", new, None), ("break", new, "break"), ("home_base", base, None)]:
+    a = dict(mtt, _op="nash")
+    if mode:
+        a["mode"] = mode
+    r, wall = run(bin, a)
+    row[side] = {"wall_s": round(wall, 2), "iterations": r["iterations"], "exploitability": r["exploitability"], "ev": r["ev"],
+                 "accuracy": r.get("accuracy"), "nodes": r["nodes"]}
+    print("mtt", side, row[side]["wall_s"], "s", flush=True)
+res["spots"].append(row)
+json.dump(res, open(out / "measure.json", "w"), indent=1)

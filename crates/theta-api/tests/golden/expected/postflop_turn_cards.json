@@ -1,0 +1,986 @@
+{
+  "case": "postflop_turn_cards",
+  "about": "postflop_turn_cards on a solved flop: groups by what the turn card did",
+  "steps": [
+    {
+      "op": "postflop_solve",
+      "json": {
+        "game_value": {
+          "oop": 8.89589049,
+          "ip": 1.10410943
+        },
+        "best_response": {
+          "oop": 9.58473956,
+          "ip": 1.38106875
+        },
+        "exploitability": 0.482904158,
+        "exploitability_pct": 4.82904158,
+        "gain": {
+          "oop": 0.688849075,
+          "ip": 0.276959324
+        },
+        "units": "chips",
+        "pot_value": 10.0,
+        "algorithm": "theta",
+        "iterations": 10,
+        "isomorphic": true,
+        "handle": "g-flop",
+        "pot": 10.0,
+        "stack": 20.0,
+        "board": "9h8h4c",
+        "tree": {
+          "nodes": 71002.0,
+          "memory_mb": 16.9,
+          "isomorphic": true
+        },
+        "run": {
+          "iterations": 10,
+          "total_iterations": 10,
+          "elapsed_ms": "<masked>",
+          "target_exploitability_pct": 10.0,
+          "converged": true,
+          "cancelled": false,
+          "estimate": {
+            "memory_bytes": 50018092,
+            "memory_bytes_compressed": 42938188,
+            "isomorphic": true,
+            "memory_bytes_full_tree": 65308888,
+            "low_memory": false,
+            "available_memory": "<masked>",
+            "ram_bytes": "<masked>",
+            "memory_limit": 4294967296,
+            "fits_in_memory": true,
+            "threads": "<masked>",
+            "nodes": 71002,
+            "hands": [
+              31,
+              42
+            ],
+            "seconds_per_iteration": "<masked>",
+            "est_iterations": "<masked>",
+            "est_seconds": "<masked>",
+            "est_seconds_range": "<masked>",
+            "method": "theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when isomorphic); memory = the storage's rows (f32 8 bytes per regret entry, 4 without sums or in 16 bits, compact 4 before the river and 1 on it; with the compact levers (compact_levers, only when the tree does not fit without them) the river rows without the hands the turn and river cards block) + the node metadata (counted exactly; with the levers, one river subtree shape per river deal) + one showdown table per river board + 2 KB per thread and hand (a river: 256 bytes) + 13 MB (23 MB for a tree that deals cards), memory_parts by part (checked against peak RSS); time = 3.3 ns per work unit on one M3 Pro thread, threads' speed-up by tree size, iterations to the target from the theta-check spots (river 80, turn 120, flop 240 at 0.3% of the pot); +-50% on time, more on a loaded machine",
+            "storage": "f32",
+            "storage_reason": "auto: 50 MB fits the 4295 MB memory limit",
+            "memory_parts": {
+              "rows": 16945344,
+              "metadata": 6870072,
+              "tables": 1599360,
+              "scratch": 344064,
+              "base": 24259252
+            },
+            "device": "cpu"
+          },
+          "device": "cpu",
+          "device_note": null,
+          "checks": [
+            {
+              "iteration": 10,
+              "exploitability_pct": 4.82904158
+            }
+          ]
+        },
+        "root": {
+          "path": "r:0",
+          "line": [],
+          "ev_units": "chips",
+          "eqr_pot": {
+            "oop": 10.0,
+            "ip": 10.0
+          },
+          "type": "decision",
+          "player": "OOP",
+          "board": "9h8h4c",
+          "pot": 10.0,
+          "invested": {
+            "oop": 0.0,
+            "ip": 0.0
+          },
+          "to_call": 0.0,
+          "locked": false,
+          "actions": [
+            {
+              "token": "c",
+              "action": "check",
+              "label": "Check",
+              "frequency": 0.139041612,
+              "ev": 7.51370078
+            },
+            {
+              "token": "b5",
+              "action": "bet",
+              "allin": false,
+              "amount": 5.0,
+              "to": 5.0,
+              "pct_pot": 50.0,
+              "label": "Bet 5 (50%)",
+              "frequency": 0.86095839,
+              "ev": 8.978472
+            }
+          ],
+          "grid": {
+            "AA": {
+              "combos": 6.0,
+              "strategy": [
+                0.126803637,
+                0.873196393
+              ],
+              "ev": 9.21000698,
+              "equity": 0.812243134,
+              "action_ev": [
+                8.43696319,
+                9.32226629
+              ],
+              "eqr": 1.13389779
+            },
+            "AKs": {
+              "combos": 1.0,
+              "strategy": [
+                0.063851662,
+                0.936148345
+              ],
+              "ev": 9.23983581,
+              "equity": 0.590609193,
+              "action_ev": [
+                8.44015146,
+                9.29437904
+              ],
+              "eqr": 1.56445852
+            },
+            "KK": {
+              "combos": 6.0,
+              "strategy": [
+                0.231074358,
+                0.768925617
+              ],
+              "ev": 5.68537261,
+              "equity": 0.66579026,
+              "action_ev": [
+                4.87622648,
+                5.9285338
+              ],
+              "eqr": 0.853928475
+            },
+            "QJs": {
+              "combos": 1.0,
+              "strategy": [
+                0.271347016,
+                0.728653014
+              ],
+              "ev": 9.21098177,
+              "equity": 0.584622562,
+              "action_ev": [
+                9.03364529,
+                9.27702068
+              ],
+              "eqr": 1.57554333
+            },
+            "T7s": {
+              "combos": 4.0,
+              "strategy": [
+                0.104770953,
+                0.895229056
+              ],
+              "ev": 7.71325831,
+              "equity": 0.462441981,
+              "action_ev": [
+                6.7363559,
+                7.82758734
+              ],
+              "eqr": 1.66794076
+            },
+            "99": {
+              "combos": 3.0,
+              "strategy": [
+                0.0884623329,
+                0.911537647
+              ],
+              "ev": 11.8752702,
+              "equity": 0.876984119,
+              "action_ev": [
+                11.4168076,
+                11.9197622
+              ],
+              "eqr": 1.35410322
+            },
+            "88": {
+              "combos": 3.0,
+              "strategy": [
+                0.0894474934,
+                0.910552502
+              ],
+              "ev": 11.8542046,
+              "equity": 0.875701467,
+              "action_ev": [
+                11.3909732,
+                11.8997095
+              ],
+              "eqr": 1.35368102
+            },
+            "65s": {
+              "combos": 4.0,
+              "strategy": [
+                0.135056654,
+                0.86494334
+              ],
+              "ev": 6.622674,
+              "equity": 0.32164941,
+              "action_ev": [
+                6.38028911,
+                6.66052111
+              ],
+              "eqr": 2.05897284
+            },
+            "44": {
+              "combos": 3.0,
+              "strategy": [
+                0.111594473,
+                0.888405542
+              ],
+              "ev": 11.8879334,
+              "equity": 0.87751323,
+              "action_ev": [
+                11.5297037,
+                11.9329317
+              ],
+              "eqr": 1.35472982
+            }
+          },
+          "players": {
+            "oop": {
+              "combos": 31.0,
+              "ev": 8.89589057,
+              "equity": 0.677384567,
+              "grid": {
+                "AA": 6.0,
+                "AKs": 1.0,
+                "KK": 6.0,
+                "QJs": 1.0,
+                "T7s": 4.0,
+                "99": 3.0,
+                "88": 3.0,
+                "65s": 4.0,
+                "44": 3.0
+              },
+              "values": {
+                "ev": 8.89589057,
+                "eq": 0.677384567,
+                "eqr": 1.31327034
+              }
+            },
+            "ip": {
+              "combos": 42.0,
+              "ev": 1.10410947,
+              "equity": 0.322615435,
+              "grid": {
+                "AA": 6.0,
+                "AKs": 4.0,
+                "AKo": 12.0,
+                "QQ": 6.0,
+                "JTs": 4.0,
+                "TT": 6.0,
+                "76s": 4.0
+              },
+              "values": {
+                "ev": 1.10410947,
+                "eq": 0.322615435,
+                "eqr": 0.342237025
+              }
+            }
+          }
+        }
+      },
+      "text": [
+        "g-flop: 9h8h4c pot 10 stack 20",
+        "EV OOP 8.896  IP 1.104 chips  exploitable for 0.4829 chips (4.829% of the pot) after 10 iterations",
+        "",
+        "r:0",
+        "OOP to act on 9h8h4c, pot 10, to call 0",
+        "  Check                  13.9%   EV 7.514",
+        "  Bet 5 (50%)            86.1%   EV 8.978",
+        "OOP 31.0 combos, EV 8.896, equity 0.677   IP 42.0 combos, EV 1.104, equity 0.323",
+        "EQR (EV as a share of the pot / (equity x P)): OOP 131.3% (P 10)   IP 34.2% (P 10)"
+      ]
+    },
+    {
+      "op": "postflop_turn_cards",
+      "json": {
+        "handle": "g-flop",
+        "board": "9h8h4c",
+        "line": "check, check",
+        "after": "",
+        "player": "OOP",
+        "groups": [
+          {
+            "group": "overcard",
+            "label": "Overcard",
+            "cards": 20,
+            "card_list": [
+              "Tc",
+              "Td",
+              "Th",
+              "Ts",
+              "Jc",
+              "Jd",
+              "Jh",
+              "Js",
+              "Qc",
+              "Qd",
+              "Qh",
+              "Qs",
+              "Kc",
+              "Kd",
+              "Kh",
+              "Ks",
+              "Ac",
+              "Ad",
+              "Ah",
+              "As"
+            ],
+            "ev": 7.2637,
+            "equity": 0.6572,
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.3591
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.6409
+              }
+            ]
+          },
+          {
+            "group": "pairs_top",
+            "label": "Pairs the top card",
+            "cards": 3,
+            "card_list": [
+              "9c",
+              "9d",
+              "9s"
+            ],
+            "ev": 8.7933,
+            "equity": 0.6928,
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.4231
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.5769
+              }
+            ]
+          },
+          {
+            "group": "pairs_lower",
+            "label": "Pairs a lower card",
+            "cards": 6,
+            "card_list": [
+              "4d",
+              "4h",
+              "4s",
+              "8c",
+              "8d",
+              "8s"
+            ],
+            "ev": 8.795,
+            "equity": 0.7067,
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.4425
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.5575
+              }
+            ]
+          },
+          {
+            "group": "flush",
+            "label": "Flush card (3rd or 4th of a suit)",
+            "cards": 11,
+            "card_list": [
+              "2h",
+              "3h",
+              "4h",
+              "5h",
+              "6h",
+              "7h",
+              "Th",
+              "Jh",
+              "Qh",
+              "Kh",
+              "Ah"
+            ],
+            "ev": 7.9686,
+            "equity": 0.7332,
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.2709
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.7291
+              }
+            ]
+          },
+          {
+            "group": "straight",
+            "label": "Straight card (a straight becomes possible)",
+            "cards": 24,
+            "card_list": [
+              "5c",
+              "5d",
+              "5h",
+              "5s",
+              "6c",
+              "6d",
+              "6h",
+              "6s",
+              "7c",
+              "7d",
+              "7h",
+              "7s",
+              "Tc",
+              "Td",
+              "Th",
+              "Ts",
+              "Jc",
+              "Jd",
+              "Jh",
+              "Js",
+              "Qc",
+              "Qd",
+              "Qh",
+              "Qs"
+            ],
+            "ev": 7.2479,
+            "equity": 0.6985,
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.2988
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.7012
+              }
+            ]
+          },
+          {
+            "group": "blank",
+            "label": "Blank",
+            "cards": 6,
+            "card_list": [
+              "2c",
+              "2d",
+              "2s",
+              "3c",
+              "3d",
+              "3s"
+            ],
+            "ev": 8.7747,
+            "equity": 0.7106,
+            "actions": [
+              {
+                "key": "check",
+                "label": "Check",
+                "frequency": 0.4605
+              },
+              {
+                "key": "bet 80",
+                "label": "Bet 8 (80%)",
+                "frequency": 0.5395
+              }
+            ]
+          }
+        ],
+        "cards": {
+          "$array_len": 49,
+          "$sha": "4cae7f76c35509d0",
+          "$sample": [
+            {
+              "i": 0,
+              "v": {
+                "card": "2c",
+                "groups": [
+                  "blank"
+                ],
+                "combos": 4.3103,
+                "ev": 8.6933828,
+                "equity": 0.707682751,
+                "pot": 10.0,
+                "actions": [
+                  {
+                    "key": "check",
+                    "label": "Check",
+                    "frequency": 0.450592772,
+                    "ev": 7.70159679
+                  },
+                  {
+                    "key": "bet 80",
+                    "label": "Bet 8 (80%)",
+                    "frequency": 0.549407228,
+                    "ev": 9.41976343
+                  }
+                ]
+              }
+            },
+            {
+              "i": 1,
+              "v": {
+                "card": "2d",
+                "groups": [
+                  "blank"
+                ],
+                "combos": 4.3103,
+                "ev": 8.81514255,
+                "equity": 0.712027786,
+                "pot": 10.0,
+                "actions": [
+                  {
+                    "key": "check",
+                    "label": "Check",
+                    "frequency": 0.465412876,
+                    "ev": 7.90614319
+                  },
+                  {
+                    "key": "bet 80",
+                    "label": "Bet 8 (80%)",
+                    "frequency": 0.534587109,
+                    "ev": 9.53792625
+                  }
+                ]
+              }
+            },
+            {
+              "i": 24,
+              "v": {
+                "card": "8d",
+                "groups": [
+                  "pairs_lower"
+                ],
+                "combos": 4.1318,
+                "ev": 8.81978037,
+                "equity": 0.694415376,
+                "pot": 10.0,
+                "actions": [
+                  {
+                    "key": "check",
+                    "label": "Check",
+                    "frequency": 0.435173809,
+                    "ev": 8.02965086
+                  },
+                  {
+                    "key": "bet 80",
+                    "label": "Bet 8 (80%)",
+                    "frequency": 0.564826189,
+                    "ev": 9.40846586
+                  }
+                ]
+              }
+            },
+            {
+              "i": 48,
+              "v": {
+                "card": "As",
+                "groups": [
+                  "overcard"
+                ],
+                "combos": 3.9583,
+                "ev": 7.06885716,
+                "equity": 0.605634455,
+                "pot": 10.0,
+                "actions": [
+                  {
+                    "key": "check",
+                    "label": "Check",
+                    "frequency": 0.305289926,
+                    "ev": 5.70862943
+                  },
+                  {
+                    "key": "bet 80",
+                    "label": "Bet 8 (80%)",
+                    "frequency": 0.694710076,
+                    "ev": 7.50440418
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "text": [
+        "OOP on the turn after check, check (9h8h4c):",
+        "  Overcard                                     20 cards  Check 36%, Bet 8 (80%) 64%",
+        "  Pairs the top card                           3 cards  Check 42%, Bet 8 (80%) 58%",
+        "  Pairs a lower card                           6 cards  Check 44%, Bet 8 (80%) 56%",
+        "  Flush card (3rd or 4th of a suit)            11 cards  Check 27%, Bet 8 (80%) 73%",
+        "  Straight card (a straight becomes possible)  24 cards  Check 30%, Bet 8 (80%) 70%",
+        "  Blank                                        6 cards  Check 46%, Bet 8 (80%) 54%"
+      ]
+    },
+    {
+      "op": "postflop_turn_cards",
+      "json": {
+        "handle": "g-flop",
+        "board": "9h8h4c",
+        "line": "check, check",
+        "after": "bet 75",
+        "player": "IP",
+        "groups": [
+          {
+            "group": "overcard",
+            "label": "Overcard",
+            "cards": 20,
+            "card_list": [
+              "Tc",
+              "Td",
+              "Th",
+              "Ts",
+              "Jc",
+              "Jd",
+              "Jh",
+              "Js",
+              "Qc",
+              "Qd",
+              "Qh",
+              "Qs",
+              "Kc",
+              "Kd",
+              "Kh",
+              "Ks",
+              "Ac",
+              "Ad",
+              "Ah",
+              "As"
+            ],
+            "ev": 2.4295,
+            "equity": 0.3689,
+            "actions": [
+              {
+                "key": "fold",
+                "label": "Fold",
+                "frequency": 0.7036
+              },
+              {
+                "key": "call",
+                "label": "Call 8",
+                "frequency": 0.2964
+              }
+            ]
+          },
+          {
+            "group": "pairs_top",
+            "label": "Pairs the top card",
+            "cards": 3,
+            "card_list": [
+              "9c",
+              "9d",
+              "9s"
+            ],
+            "ev": 0.5613,
+            "equity": 0.3313,
+            "actions": [
+              {
+                "key": "fold",
+                "label": "Fold",
+                "frequency": 0.7996
+              },
+              {
+                "key": "call",
+                "label": "Call 8",
+                "frequency": 0.2004
+              }
+            ]
+          },
+          {
+            "group": "pairs_lower",
+            "label": "Pairs a lower card",
+            "cards": 6,
+            "card_list": [
+              "4d",
+              "4h",
+              "4s",
+              "8c",
+              "8d",
+              "8s"
+            ],
+            "ev": 0.6052,
+            "equity": 0.3113,
+            "actions": [
+              {
+                "key": "fold",
+                "label": "Fold",
+                "frequency": 0.812
+              },
+              {
+                "key": "call",
+                "label": "Call 8",
+                "frequency": 0.188
+              }
+            ]
+          },
+          {
+            "group": "flush",
+            "label": "Flush card (3rd or 4th of a suit)",
+            "cards": 11,
+            "card_list": [
+              "2h",
+              "3h",
+              "4h",
+              "5h",
+              "6h",
+              "7h",
+              "Th",
+              "Jh",
+              "Qh",
+              "Kh",
+              "Ah"
+            ],
+            "ev": 1.753,
+            "equity": 0.2688,
+            "actions": [
+              {
+                "key": "fold",
+                "label": "Fold",
+                "frequency": 0.7875
+              },
+              {
+                "key": "call",
+                "label": "Call 8",
+                "frequency": 0.2125
+              }
+            ]
+          },
+          {
+            "group": "straight",
+            "label": "Straight card (a straight becomes possible)",
+            "cards": 24,
+            "card_list": [
+              "5c",
+              "5d",
+              "5h",
+              "5s",
+              "6c",
+              "6d",
+              "6h",
+              "6s",
+              "7c",
+              "7d",
+              "7h",
+              "7s",
+              "Tc",
+              "Td",
+              "Th",
+              "Ts",
+              "Jc",
+              "Jd",
+              "Jh",
+              "Js",
+              "Qc",
+              "Qd",
+              "Qh",
+              "Qs"
+            ],
+            "ev": 2.5784,
+            "equity": 0.3159,
+            "actions": [
+              {
+                "key": "fold",
+                "label": "Fold",
+                "frequency": 0.721
+              },
+              {
+                "key": "call",
+                "label": "Call 8",
+                "frequency": 0.279
+              }
+            ]
+          },
+          {
+            "group": "blank",
+            "label": "Blank",
+            "cards": 6,
+            "card_list": [
+              "2c",
+              "2d",
+              "2s",
+              "3c",
+              "3d",
+              "3s"
+            ],
+            "ev": 0.4213,
+            "equity": 0.3043,
+            "actions": [
+              {
+                "key": "fold",
+                "label": "Fold",
+                "frequency": 0.8241
+              },
+              {
+                "key": "call",
+                "label": "Call 8",
+                "frequency": 0.1759
+              }
+            ]
+          }
+        ],
+        "cards": {
+          "$array_len": 49,
+          "$sha": "d7927873f167b45d",
+          "$sample": [
+            {
+              "i": 0,
+              "v": {
+                "card": "2c",
+                "groups": [
+                  "blank"
+                ],
+                "combos": 35.6223,
+                "ev": 0.49933737,
+                "equity": 0.305297673,
+                "pot": 18.0,
+                "actions": [
+                  {
+                    "key": "fold",
+                    "label": "Fold",
+                    "frequency": 0.817113834,
+                    "ev": 0.0
+                  },
+                  {
+                    "key": "call",
+                    "label": "Call 8",
+                    "frequency": 0.182886171,
+                    "ev": 2.78436807
+                  }
+                ]
+              }
+            },
+            {
+              "i": 1,
+              "v": {
+                "card": "2d",
+                "groups": [
+                  "blank"
+                ],
+                "combos": 35.6223,
+                "ev": 0.382540769,
+                "equity": 0.303788928,
+                "pot": 18.0,
+                "actions": [
+                  {
+                    "key": "fold",
+                    "label": "Fold",
+                    "frequency": 0.827607647,
+                    "ev": 0.0
+                  },
+                  {
+                    "key": "call",
+                    "label": "Call 8",
+                    "frequency": 0.172392353,
+                    "ev": 2.34279792
+                  }
+                ]
+              }
+            },
+            {
+              "i": 24,
+              "v": {
+                "card": "8d",
+                "groups": [
+                  "pairs_lower"
+                ],
+                "combos": 35.6223,
+                "ev": 0.579896521,
+                "equity": 0.332848662,
+                "pot": 18.0,
+                "actions": [
+                  {
+                    "key": "fold",
+                    "label": "Fold",
+                    "frequency": 0.799408837,
+                    "ev": 0.0
+                  },
+                  {
+                    "key": "call",
+                    "label": "Call 8",
+                    "frequency": 0.20059117,
+                    "ev": 3.33297346
+                  }
+                ]
+              }
+            },
+            {
+              "i": 48,
+              "v": {
+                "card": "As",
+                "groups": [
+                  "overcard"
+                ],
+                "combos": 30.0822,
+                "ev": 2.36859581,
+                "equity": 0.419914713,
+                "pot": 18.0,
+                "actions": [
+                  {
+                    "key": "fold",
+                    "label": "Fold",
+                    "frequency": 0.578283554,
+                    "ev": 0.0
+                  },
+                  {
+                    "key": "call",
+                    "label": "Call 8",
+                    "frequency": 0.421716445,
+                    "ev": 5.86087156
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "text": [
+        "IP on the turn after check, check (9h8h4c):",
+        "  Overcard                                     20 cards  Fold 70%, Call 8 30%",
+        "  Pairs the top card                           3 cards  Fold 80%, Call 8 20%",
+        "  Pairs a lower card                           6 cards  Fold 81%, Call 8 19%",
+        "  Flush card (3rd or 4th of a suit)            11 cards  Fold 79%, Call 8 21%",
+        "  Straight card (a straight becomes possible)  24 cards  Fold 72%, Call 8 28%",
+        "  Blank                                        6 cards  Fold 82%, Call 8 18%"
+      ]
+    },
+    {
+      "op": "postflop_turn_cards",
+      "error": "the line \"check\" does not end where the turn is dealt (it is a decision node)"
+    },
+    {
+      "op": "postflop_close",
+      "json": {
+        "closed": [
+          "g-flop"
+        ],
+        "open": []
+      },
+      "text": [
+        "closed: g-flop",
+        "open: "
+      ]
+    }
+  ]
+}

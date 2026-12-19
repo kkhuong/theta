@@ -1,0 +1,4 @@
+["(()=>{const d=document.querySelector('dialog[open]');[...d.querySelectorAll('footer button')].find(b=>b.textContent==='Save').click();return 5})()",
+ {"wait": 2500},
+ "(()=>{[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Open…').click();return 6})()",
+ {"wait": 600}]

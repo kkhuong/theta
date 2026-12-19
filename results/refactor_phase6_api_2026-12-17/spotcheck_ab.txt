@@ -1,0 +1,16 @@
+quiet, lock taken 02:31:58, load { 2.78 13.09 28.84 }
+new   report         rep 1  wall 65.87  cpu 543.52  rss 1145470976  fp d073ab9253983e1b
+base  report         rep 1  wall 67.63  cpu 544.08  rss 1117732864  fp d073ab9253983e1b
+base  report         rep 2  wall 62.25  cpu 542.49  rss 1127432192  fp d073ab9253983e1b
+new   report         rep 2  wall 62.36  cpu 543.61  rss 1153662976  fp d073ab9253983e1b
+new   report         rep 3  wall 62.67  cpu 543.74  rss 1127628800  fp d073ab9253983e1b
+base  report         rep 3  wall 63.09  cpu 544.77  rss 1113473024  fp d073ab9253983e1b
+base  play_turn      rep 1  wall 1.37  cpu 10.90  rss 64241664  fp 25eb77450c5a94c0
+new   play_turn      rep 1  wall 1.41  cpu 11.04  rss 63979520  fp 25eb77450c5a94c0
+new   play_turn      rep 2  wall 1.05  cpu 10.87  rss 64880640  fp 25eb77450c5a94c0
+base  play_turn      rep 2  wall 1.09  cpu 10.95  rss 64356352  fp 25eb77450c5a94c0
+base  play_turn      rep 3  wall 1.04  cpu 10.82  rss 63766528  fp 25eb77450c5a94c0
+new   play_turn      rep 3  wall 1.07  cpu 10.89  rss 64028672  fp 25eb77450c5a94c0
+case            base wall   new wall     time  base RSS   new RSS      mem  verdict
+report             63.090     62.670    -0.7%    1117.7    1145.5    +2.5%  MEMORY  identical
+play_turn           1.090      1.070    -1.8%      64.2      64.0    -0.3%  ok  identical

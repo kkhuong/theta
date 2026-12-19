@@ -1,0 +1,72 @@
+$ theta play --stack 20 --seed 3 --time-ms 100
+exit: 0
+--- stdout
+<masked line>
+
+Hand 1 (you on the button), preflop  pot 1.5bb
+Starting pot 1.5bb (no ante (blinds 0.5/1bb))
+Board: -
+You: 7c 5h  stack 19.5bb  in 0.5bb   theta: ?? ??  stack 19.0bb  in 1.0bb
+Your move: f(old), c (call 0.5bb), b <bb> (raise to 2.0-20.0bb), a (all-in)
+Session: 0 hands, you +0.0 bb/100 (+-0.0), all-in EV +0.0 bb/100, your EV loss -0.00bb
+
+{
+  "hands": 0,
+  "net_bb": -0.0,
+  "bb_per_100": 0.0,
+  "bb_per_100_ci95": 0.0,
+  "allin_ev_bb": -0.0,
+  "allin_ev_bb_per_100": 0.0,
+  "allin_ev_bb_per_100_ci95": 0.0,
+  "decisions": 0,
+  "unsettled_decisions": 0,
+  "ev_loss_bb": -0.0,
+  "ev_loss_bb_per_100": 0.0,
+  "biggest_mistakes": [],
+  "theta_thinking": {
+    "preflop": {
+      "solves": 0,
+      "median_ms": 0,
+      "p95_ms": 0,
+      "median_iterations": 0,
+      "median_exploitability_pct": 0.0,
+      "answers": 0,
+      "answer_median_ms": 0,
+      "answer_p95_ms": 0
+    },
+    "flop": {
+      "solves": 0,
+      "median_ms": 0,
+      "p95_ms": 0,
+      "median_iterations": 0,
+      "median_exploitability_pct": 0.0,
+      "answers": 0,
+      "answer_median_ms": 0,
+      "answer_p95_ms": 0
+    },
+    "turn": {
+      "solves": 0,
+      "median_ms": 0,
+      "p95_ms": 0,
+      "median_iterations": 0,
+      "median_exploitability_pct": 0.0,
+      "answers": 0,
+      "answer_median_ms": 0,
+      "answer_p95_ms": 0
+    },
+    "river": {
+      "solves": 0,
+      "median_ms": 0,
+      "p95_ms": 0,
+      "median_iterations": 0,
+      "median_exploitability_pct": 0.0,
+      "answers": 0,
+      "answer_median_ms": 0,
+      "answer_p95_ms": 0
+    }
+  },
+  "tournament": null,
+  "note": "results are for the human: positive = the human won. All-in EV replaces the cards that came after an all-in with the human's equity."
+}
+--- stderr
+theta is getting its preflop strategy ready...

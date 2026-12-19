@@ -1,0 +1,9 @@
+ICM Out! reproduction: 45 chips, blinds 1/2, no ante, payouts 750k/250k/0, 3 players
+states 946, state-seat entries 2838
+value iteration: [(2, 44, 2, 18.93437645531958, 206.54271360771963, 0.028254667), (3, 946, 11, 5.261436478147516, 249.45820652830298, 1100.881864708)]
+mean |ICM - SC| value error: $8924 (paper: $9,036)
+mean relative jam/call frequency change, all decision points: 15.94% (paper: 14.08%)
+  button decisions: 29.75% (paper: 32.42%)
+matched gain SC over ICM: $146.44 per hand per unit (paper: $214.33); units favouring SC 2413 of 2838 (paper 2,433 of 2,838); states 897 of 946 (paper 903 of 946)
+largest hand exploitability in the comparison solves: $246.4
+seconds 1443

@@ -1,0 +1,89 @@
+# Goldens re-recorded 2026-12-18 (theta-xplat-libm): old -> new, key by key
+
+## hand_files.json: 0 answers changed, 3 machine facts now masked (available)
+
+## models_postflop.json: 0 answers changed, 5 machine facts now masked (est_iterations, est_seconds_range, ram_bytes, seconds_per_iteration, threads)
+
+## nash_leafnet_icm.json: 52 answers changed, 0 machine facts now masked ()
+  /steps/0/json/nodes/0/actions/1/frequency: 0.187678443 -> 0.187678444  (rel 5.3e-09)
+  /steps/0/json/nodes/1/actions/0/frequency: 0.207401079 -> 0.207401083  (rel 1.9e-08)
+  /steps/0/json/nodes/1/actions/1/frequency: 0.420389653 -> 0.420389656  (rel 7.1e-09)
+  /steps/0/json/nodes/1/actions/2/frequency: 0.156246433 -> 0.156246423  (rel 6.4e-08)
+  /steps/0/json/nodes/1/actions/3/frequency: 0.215962836 -> 0.215962838  (rel 9.3e-09)
+  /steps/0/json/nodes/2/reached: 0.295257363 -> 0.295257365  (rel 6.8e-09)
+  /steps/0/json/nodes/3/actions/0/frequency: 0.322261204 -> 0.322261193  (rel 3.4e-08)
+  /steps/0/json/nodes/3/actions/1/frequency: 0.386056731 -> 0.386056742  (rel 2.8e-08)
+  /steps/0/json/nodes/3/actions/2/frequency: 0.105571992 -> 0.105571991  (rel 9.5e-09)
+  /steps/0/json/nodes/3/reached: 0.0846386329 -> 0.0846386335  (rel 7.1e-09)
+  /steps/0/json/nodes/4/actions/0/frequency: 0.238206004 -> 0.238205999  (rel 2.1e-08)
+  /steps/0/json/nodes/4/actions/1/frequency: 0.465322334 -> 0.465322341  (rel 1.5e-08)
+  /steps/0/json/nodes/4/actions/2/frequency: 0.296471662 -> 0.29647166  (rel 6.7e-09)
+  /steps/0/json/nodes/4/reached: 0.00511144172 -> 0.00511144148  (rel 4.7e-08)
+  /steps/0/json/nodes/5/reached: 0.00187301008 -> 0.00187300991  (rel 9.1e-08)
+  /steps/0/json/nodes/6/reached: 0.0104590882 -> 0.0104590883  (rel 9.6e-09)
+  /steps/0/json/nodes/7/reached: 0.0752816207 -> 0.0752816214  (rel 9.3e-09)
+  /steps/0/json/nodes/8/actions/0/frequency: 0.257276985 -> 0.257276984  (rel 3.9e-09)
+  /steps/0/json/nodes/8/actions/1/frequency: 0.43682368 -> 0.436823685  (rel 1.1e-08)
+  /steps/0/json/nodes/8/actions/2/frequency: 0.305899335 -> 0.305899331  (rel 1.3e-08)
+  /steps/0/json/nodes/8/reached: 0.109738452 -> 0.109738445  (rel 6.4e-08)
+  /steps/0/json/nodes/9/reached: 0.0335689196 -> 0.0335689169  (rel 8.0e-08)
+  /steps/0/json/nodes/10/reached: 0.151679798 -> 0.151679799  (rel 6.6e-09)
+  /steps/0/json/nodes/11/actions/1/frequency: 0.130925493 -> 0.130925492  (rel 7.6e-09)
+  /steps/0/json/nodes/11/actions/2/frequency: 0.0679421949 -> 0.0679421957  (rel 1.2e-08)
+  /steps/0/json/nodes/11/reached: 0.187678443 -> 0.187678444  (rel 5.3e-09)
+  /steps/0/json/nodes/12/actions/0/frequency: 0.270055798 -> 0.270055778  (rel 7.4e-08)
+  /steps/0/json/nodes/12/actions/1/frequency: 0.524315241 -> 0.524315268  (rel 5.1e-08)
+  /steps/0/json/nodes/12/actions/2/frequency: 0.205628961 -> 0.205628954  (rel 3.4e-08)
+  /steps/0/json/nodes/13/reached: 0.0269195869 -> 0.026919586  (rel 3.3e-08)
+  /steps/0/json/nodes/14/actions/0/frequency: 0.289887453 -> 0.289887452  (rel 3.4e-09)
+  /steps/0/json/nodes/14/actions/1/frequency: 0.362029355 -> 0.362029357  (rel 5.5e-09)
+  /steps/0/json/nodes/14/actions/2/frequency: 0.348083192 -> 0.348083191  (rel 2.9e-09)
+  /steps/0/json/nodes/14/reached: 0.0245718927 -> 0.0245718926  (rel 4.1e-09)
+  /steps/0/json/nodes/15/reached: 0.00855306284 -> 0.00855306279  (rel 5.8e-09)
+  /steps/0/json/nodes/16/reached: 0.00574095479 -> 0.00574095467  (rel 2.1e-08)
+  /steps/0/json/nodes/17/reached: 0.00281210805 -> 0.00281210812  (rel 2.5e-08)
+  /steps/0/json/nodes/18/reached: 0.0127512854 -> 0.0127512855  (rel 7.8e-09)
+  /steps/0/json/nodes/19/actions/0/frequency: 0.325267061 -> 0.325267068  (rel 2.2e-08)
+  /steps/0/json/nodes/19/actions/1/frequency: 0.350420749 -> 0.350420752  (rel 8.6e-09)
+  /steps/0/json/nodes/19/actions/2/frequency: 0.32431219 -> 0.32431218  (rel 3.1e-08)
+  /steps/0/json/nodes/19/reached: 0.00857395967 -> 0.00857395979  (rel 1.4e-08)
+  /steps/0/json/nodes/20/reached: 0.00378541898 -> 0.00378541897  (rel 2.6e-09)
+  /steps/0/json/nodes/21/reached: 0.0041773257 -> 0.00417732575  (rel 1.2e-08)
+  /steps/0/json/nodes/22/reached: 0.00308737758 -> 0.00308737762  (rel 1.3e-08)
+  /steps/0/json/nodes/23/reached: 0.00108994812 -> 0.00108994813  (rel 9.2e-09)
+  /steps/0/json/nodes/24/reached: 0.019441863 -> 0.0194418629  (rel 5.1e-09)
+  /steps/0/json/nodes/28/reached: 0.0897571729 -> 0.0897571727  (rel 2.2e-09)
+  /steps/0/json/nodes/31/reached: 0.00886724993 -> 0.00886724991  (rel 2.3e-09)
+  /steps/0/json/realization/rounds/0/ends/6/postflop/0: 0.085489112 -> 0.0854891097  (rel 2.7e-08)
+  /steps/0/json/realization/rounds/0/ends/6/postflop/1: -0.0378554506 -> -0.0378554487  (rel 5.0e-08)
+  /steps/0/json/realization/rounds/0/ends/6/postflop/2: -0.0476336614 -> -0.047633661  (rel 8.4e-09)
+
+## postflop_exploit_trust_why.json: 0 answers changed, 10 machine facts now masked (est_iterations, est_seconds_range, ram_bytes, seconds_per_iteration, threads)
+
+## postflop_locks.json: 0 answers changed, 5 machine facts now masked (est_iterations, est_seconds_range, ram_bytes, seconds_per_iteration, threads)
+
+## postflop_multiway.json: 0 answers changed, 8 machine facts now masked (est_cpu_seconds_per_iteration, est_model, threads)
+
+## postflop_raise_levels.json: 0 answers changed, 20 machine facts now masked (est_iterations, est_seconds_range, ram_bytes, seconds_per_iteration, threads)
+
+## postflop_report.json: 0 answers changed, 6 machine facts now masked (est_iterations, est_seconds_range, ram_bytes, seconds_per_iteration, threads)
+
+## postflop_save_load.json: 0 answers changed, 5 machine facts now masked (est_iterations, est_seconds_range, ram_bytes, seconds_per_iteration, threads)
+
+## postflop_solve_node.json: 0 answers changed, 15 machine facts now masked (est_iterations, est_seconds_range, ram_bytes, seconds_per_iteration, threads)
+
+## postflop_study_quiz_categories.json: 0 answers changed, 5 machine facts now masked (est_iterations, est_seconds_range, ram_bytes, seconds_per_iteration, threads)
+
+## postflop_turn_cards.json: 0 answers changed, 5 machine facts now masked (est_iterations, est_seconds_range, ram_bytes, seconds_per_iteration, threads)
+
+## postflop_upi.json: 0 answers changed, 5 machine facts now masked (est_iterations, est_seconds_range, ram_bytes, seconds_per_iteration, threads)
+
+## preflop_memory.json: 0 answers changed, 5 machine facts now masked (est_seconds_range, ram, ram_bytes, threads)
+
+## saved_bunching.json: 0 answers changed, 3 machine facts now masked (threads)
+
+## saved_line_stats.json: 0 answers changed, 2 machine facts now masked (threads)
+
+## study_modes.json: 0 answers changed, 13 machine facts now masked (est_iterations, est_seconds_full, est_seconds_range, ram_bytes, seconds_per_iteration, threads, time_limit_s)
+
+Total: 52 answers changed, 115 machine facts masked
