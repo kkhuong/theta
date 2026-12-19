@@ -7,6 +7,7 @@
 use theta_preflop::play_matrix::{MGame, Matrix};
 use rayon::prelude::*;
 use theta_postflop::cards::{all_combos, Card};
+use theta_postflop::settle::Settle;
 
 pub const FLOP_DISCOUNT: f64 = 0.06;
 
@@ -220,6 +221,60 @@ impl FlopGame {
                 out
             })
             .collect()
+    }
+
+    /// Iterates to `target` (chips) as `MGame::solve` does (a check every `every` iterations, `max_iter`, the
+    /// deadline), with the settled-root check (theta_postflop::settle): the target stops the solve only once
+    /// `settle` says the first decisions have settled. Returns the exploitability in chips.
+    pub fn solve_settled(&mut self, target: f64, max_iter: u32, deadline: Option<std::time::Instant>, every: u32, settle: &mut Settle) -> f64 {
+        let tracked = if settle.on() { self.tracked() } else { vec![] };
+        let mut ex = f64::INFINITY;
+        while self.game.iteration < max_iter {
+            self.game.iterate();
+            if self.game.iteration % every == 0 || self.game.iteration == max_iter {
+                ex = self.game.exploitability();
+                let it = self.game.iteration as u64;
+                if settle.on() && settle.due(it) {
+                    settle.record(it, tracked.iter().map(|p| self.frequencies(p)).collect(), false);
+                }
+                if ex <= target && settle.settled() {
+                    break;
+                }
+            }
+            if deadline.is_some_and(|d| std::time::Instant::now() >= d) {
+                break;
+            }
+        }
+        if !ex.is_finite() {
+            ex = self.game.exploitability();
+        }
+        ex
+    }
+
+    /// The settled-root check's decisions as game paths: this game's first decision and, where it is one, the
+    /// other player's decision after its check.
+    pub fn tracked(&self) -> Vec<Vec<usize>> {
+        let Some(root) = self.path(&self.prefix) else { return vec![] };
+        let mut out = vec![];
+        if self.game.nodes[self.game.node_at(&root)].player.is_none() {
+            return out;
+        }
+        out.push(root.clone());
+        if let Some(c) = self.tree.moves[self.tree_node(&root)].iter().position(|m| *m == crate::rules::Move::Check) {
+            let mut p = root;
+            p.push(c);
+            if self.game.nodes[self.game.node_at(&p)].player.is_some() {
+                out.push(p);
+            }
+        }
+        out
+    }
+
+    /// The range-weighted action frequencies of the decision at the game path `path`.
+    pub fn frequencies(&self, path: &[usize]) -> Vec<f64> {
+        let i = self.game.node_at(path);
+        let Some(p) = self.game.nodes[i].player else { return vec![] };
+        theta_postflop::settle::range_frequencies(&self.game.average(i), &self.game.reach(path)[p])
     }
 
     /// A seat's reach on 1326 combos at `path`.

@@ -22,6 +22,12 @@ mod engine;
 pub mod exploit;
 pub mod icm;
 pub mod storage;
+/// `allin_commit` and the cash-game caps of a call, into the engine.
+mod caps;
+use caps::{allin_commit, apply_caps};
+/// The settled-root check's readers on a spot (crate::settle).
+mod settled;
+use settled::{decision_frequencies, tracked_decisions};
 
 use crate::Output;
 use engine::{Engine, NodeKind, Results, NUM_COMBOS};
@@ -709,6 +715,9 @@ struct SolveArgs {
     spike_guard: Option<bool>,
     #[serde(default)]
     spike_grace: Option<f64>,
+    /// The settled-root check (crate::settle; default off, postflop_report turns it on).
+    #[serde(default)]
+    settle: Option<Value>,
 }
 
 use theta_postflop::tree::build_without_sums as tp_build_without_sums;
@@ -856,6 +865,7 @@ pub fn solve_schema() -> Value {
                                "description": "With save to a .theta file: f32 (every regret and strategy sum, exact) or strategy16 (average strategies in 16 bits, about 4x smaller; reopened, EVs within about 1e-4 of the pot; the solve cache keeps fast packs this way)."},
             "spike_guard": crate::spike_guard::schema(),
             "spike_grace": crate::spike_guard::grace_schema(),
+            "settle": crate::settle::schema(),
         }
     })
 }
@@ -1147,7 +1157,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     if a.build_only {
         return Ok((spot, json!({"estimate": estimate})));
     }
-    let limits = RunLimits { accuracy, max: max_iterations, check_every: a.check_every, time_limit, start_at: 0, spike_guard: a.spike_guard, spike_grace: a.spike_grace };
+    let limits = RunLimits { accuracy, max: max_iterations, check_every: a.check_every, time_limit, start_at: 0, spike_guard: a.spike_guard, spike_grace: a.spike_grace, settle: a.settle.clone() };
     let run = run_solver_with(&mut spot, &limits, handle_hint, Some(estimate))?;
     let tree = json!({"nodes": nodes, "memory_mb": memory_mb, "isomorphic": spot.engine.is_isomorphic().unwrap_or(false)});
     // A Fast run the spike guard extended checked more often than a Default run would: Default solves anew.
@@ -1226,6 +1236,7 @@ fn spec_of(a: &SolveArgs) -> Value {
     opt(m, "time_limit", json!(a.time_limit));
     opt(m, "spike_guard", json!(a.spike_guard));
     opt(m, "spike_grace", json!(a.spike_grace));
+    opt(m, "settle", json!(a.settle));
     v
 }
 
@@ -1234,7 +1245,8 @@ fn spec_of(a: &SolveArgs) -> Value {
 fn run_solver(spot: &mut Spot, accuracy: f64, max: u64, check_every: Option<u64>, handle: Option<&str>) -> Result<Value, String> {
     // The spike guard as the spot's solve set it.
     let (spike_guard, spike_grace) = crate::spike_guard::args_of(&spot.spec);
-    run_solver_with(spot, &RunLimits { accuracy, max, check_every, time_limit: None, start_at: 0, spike_guard, spike_grace }, handle, None)
+    let settle = crate::settle::arg_of(&spot.spec);
+    run_solver_with(spot, &RunLimits { accuracy, max, check_every, time_limit: None, start_at: 0, spike_guard, spike_grace, settle }, handle, None)
 }
 
 /// When a run stops: at `accuracy` % of the pot, after `max` iterations (counted from `start_at`), or after
@@ -1249,45 +1261,8 @@ struct RunLimits {
     /// `spike_guard` / `spike_grace` (crate::spike_guard; None: the default of the spot's mode).
     spike_guard: Option<bool>,
     spike_grace: Option<f64>,
-}
-
-/// `allin_commit` as the engine's per-street shares: a number for every street, or an object with `flop`,
-/// `turn`, `river` (a street left out: off).
-fn allin_commit(v: &Option<Value>) -> Result<Option<[f64; 3]>, String> {
-    let share = |x: &Value, what: &str| -> Result<f64, String> {
-        match x.as_f64() {
-            Some(f) if (0.0..=1.0).contains(&f) => Ok(f),
-            _ => Err(format!("allin_commit{what}: a share of the stack behind from 0 to 1 (GTO Wizard's 65% is 0.65)")),
-        }
-    };
-    Ok(match v {
-        None | Some(Value::Null) => None,
-        Some(Value::Object(m)) => {
-            let mut out = [0.0; 3];
-            for (k, x) in m {
-                let i = STREETS.iter().position(|s| s == k).ok_or_else(|| format!("allin_commit: unknown street \"{k}\" (flop, turn, river)"))?;
-                out[i] = share(x, &format!(".{k}"))?;
-            }
-            Some(out)
-        }
-        Some(x) => Some([share(x, "")?; 3]),
-    })
-}
-
-/// The settings of the call's caps (`caps`) into the engine.
-fn apply_caps(e: &mut Engine, a: &SolveArgs) {
-    if let Ok(Some(share)) = allin_commit(&a.allin_commit) {
-        e.set_allin_commit(share);
-    }
-    if let Some(c) = &a.caps {
-        e.set_caps(engine::StreetCaps {
-            max_bet: c.max_bet,
-            max_bet_total: c.max_bet_total,
-            max_raises: c.max_raises_per_street,
-            bet_increment: c.bet_increment,
-            min_bet: c.min_bet,
-        });
-    }
+    /// `settle` (crate::settle; None: off).
+    settle: Option<Value>,
 }
 
 /// Whether the call asks for Fast mode (crate::mode).
@@ -1381,8 +1356,9 @@ fn run_solver_with(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
 }
 
 fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, memory: Option<Value>) -> Result<Value, String> {
-    use theta_postflop::convergence::{Ending, Guard, Limit};
-    let RunLimits { accuracy, max, check_every, time_limit, start_at, spike_guard, spike_grace } = *limits;
+    use theta_postflop::convergence::{Ending, Guard, Limit, State};
+    use theta_postflop::settle::Settle;
+    let RunLimits { accuracy, max, check_every, time_limit, start_at, spike_guard, spike_grace, ref settle } = *limits;
     let control = theta_runtime::control::current();
     let started = Instant::now();
     let mut done = start_at;
@@ -1396,10 +1372,14 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
     // this loop's (`done` counts from `start_at`), so a continued run's checks follow on.
     let last_iterate = spot.fast && spot.engine.last_iterate();
     let mut guard = Guard::new(crate::spike_guard::config(last_iterate, spike_guard, spike_grace)?, accuracy.max(0.0));
+    // The settled-root check (crate::settle): the target counts only once the first decisions' frequencies settled.
+    let mut settle = Settle::new(crate::settle::config(settle.as_ref(), last_iterate)?);
+    let tracked: Vec<String> = if settle.on() { tracked_decisions(spot) } else { vec![] };
+    let mut target_at: Option<u64> = None;
     // The limits now: `max` and `time_limit`, unless the guard extends them.
     let (mut cap, mut clock) = (max, time_limit);
     let mut est: Option<Value> = None;
-    let report = |done: u64, cap: u64, r: &Results, finished: bool, cancelled: bool, est: &Option<Value>, guard: &Guard, warning: Option<Value>| {
+    let report = |done: u64, cap: u64, r: &Results, finished: bool, cancelled: bool, est: &Option<Value>, guard: &Guard, settle: &Settle, warning: Option<Value>| {
         if let Some(p) = control.as_ref().and_then(|c| c.progress.clone()) {
             let ms = started.elapsed().as_millis() as u64;
             let pct = r.exploitability / scale * 100.0;
@@ -1423,6 +1403,9 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
             if let Some(w) = warning {
                 m["accuracy_warning"] = w;
             }
+            if let Some(v) = settle.last().filter(|_| settle.on()) {
+                m["settle"] = json!({"settled": v.settled, "movement_pp": v.movement_pp});
+            }
             p(&m);
         }
     };
@@ -1439,7 +1422,7 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
         }
     }
     let on_gpu = gpu.is_some();
-    while done < cap && !(done > 0 && results.exploitability <= target) {
+    while done < cap && !(done > 0 && results.exploitability <= target && settle.settled()) {
         if control.as_ref().is_some_and(|c| c.cancel.load(Ordering::Relaxed)) {
             cancelled = true;
             break;
@@ -1458,7 +1441,7 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
         if est.is_none() {
             // The estimate is in the first progress report, before any iteration.
             est = memory.clone();
-            report(done, cap, &results, false, false, &est, &guard, None);
+            report(done, cap, &results, false, false, &est, &guard, &settle, None);
         }
         let step = if let Some(g) = gpu.as_mut() {
             spot.engine.gpu_iterate(g, chunk)
@@ -1479,8 +1462,15 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
             }
         }
         done += chunk;
-        guard.record(done, results.exploitability / scale * 100.0);
-        report(done, cap, &results, false, false, &est, &guard, None);
+        let state = guard.record(done, results.exploitability / scale * 100.0);
+        if settle.on() {
+            let freqs = tracked.iter().map(|p| decision_frequencies(spot, p)).collect();
+            settle.record(done, freqs, state == State::Spike);
+            if target_at.is_none() && results.exploitability <= target {
+                target_at = Some(done);
+            }
+        }
+        report(done, cap, &results, false, false, &est, &guard, &settle, None);
         if guard.settled() {
             break;
         }
@@ -1495,7 +1485,7 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
     }
     let gr = guard.finish(done, started.elapsed().as_secs_f64(), cancelled);
     let warning = gr.warning.as_ref().map(crate::spike_guard::warning_json);
-    report(done, cap, &results, true, cancelled, &est, &guard, warning.clone());
+    report(done, cap, &results, true, cancelled, &est, &guard, &settle, warning.clone());
     spot.results = results;
     spot.iterations = spot.engine.iteration().unwrap_or(spot.iterations + done - start_at);
     let mut run = json!({
@@ -1516,6 +1506,13 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
     if let Some(w) = warning {
         run["accuracy_warning"] = w;
     }
+    if settle.on() {
+        let sr = settle.report();
+        run["settle"] = crate::settle::run_json(&sr, &tracked, target_at);
+        if let Some(w) = crate::settle::warning_json(&sr, if timed_out { "time" } else { "iterations" }).filter(|_| !cancelled) {
+            run["settle_warning"] = w;
+        }
+    }
     // Only a run with a clock says why it stopped (a Default run's answer stays as it was).
     if let Some(t) = time_limit {
         run["time_limit_s"] = json!(t);
@@ -1523,7 +1520,7 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
             "cancelled"
         } else if timed_out {
             "time"
-        } else if results.exploitability <= target {
+        } else if results.exploitability <= target && settle.settled() {
             "target"
         } else if gr.ending == Some(Ending::Recovered) {
             "recovered"
@@ -1628,6 +1625,10 @@ fn finish_solve(mut spot: Spot, a: &SolveArgs, handle: String, info: &Value) -> 
     if let Some(w) = info["run"].get("accuracy_warning").filter(|w| w.is_object()) {
         m.insert("accuracy_warning".into(), w.clone());
     }
+    // The settled-root check's flag (crate::settle): a limit stopped the solve with the first decisions still moving.
+    if let Some(w) = info["run"].get("settle_warning").filter(|w| w.is_object()) {
+        m.insert("settle_warning".into(), w.clone());
+    }
 
     if !saved.is_null() {
         m.insert("saved".into(), saved);
@@ -1639,6 +1640,9 @@ fn finish_solve(mut spot: Spot, a: &SolveArgs, handle: String, info: &Value) -> 
         text.push_str(&format!("\nstorage {st}: {}", est["storage_reason"].as_str().unwrap_or("")));
     }
     if let Some(line) = crate::spike_guard::run_text(&info["run"]) {
+        text.push_str(&format!("\n{line}"));
+    }
+    if let Some(line) = crate::settle::run_text(&info["run"]) {
         text.push_str(&format!("\n{line}"));
     }
     for w in info["warnings"].as_array().into_iter().flatten() {
@@ -1691,6 +1695,7 @@ fn continue_fast(a: &SolveArgs, handle: &str) -> Result<Option<Output>, String> 
         start_at: b.done,
         spike_guard: a.spike_guard,
         spike_grace: a.spike_grace,
+        settle: a.settle.clone(),
     };
     let mut run = run_solver_with(&mut spot, &limits, Some(handle), b.estimate)?;
     run["continued_from"] = json!(b.done);
@@ -2553,6 +2558,9 @@ pub fn lock(args: &Value) -> Result<Output, String> {
         node_text(&node)
     );
     if let Some(line) = crate::spike_guard::run_text(&run) {
+        text.push_str(&format!("\n{line}"));
+    }
+    if let Some(line) = crate::settle::run_text(&run) {
         text.push_str(&format!("\n{line}"));
     }
     Ok(Output {

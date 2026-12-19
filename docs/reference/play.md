@@ -152,6 +152,20 @@ time with that hand (part of its mix: the EV gap of mixed actions is solver nois
 mix, small mistake (under 0.5 bb), mistake. A player who always takes theta's most frequent action loses exactly 0
 (tested).
 
+**Only against a settled solve** (2026-12-18, `results/settled_root_2026-12-18/README.md`). Every postflop solve of
+Play runs the settled-root check (theta-postflop `settle`, the check `postflop_report` uses): at the target (0.5 % of
+the pot) it stops only once the street's first decision and the other player's decision after its check have stopped
+moving (every action's share of the range within 5 points over the last half of the solve, from frequency
+snapshots taken on theta's default check spacing, after at least 100 iterations), and otherwise keeps solving up to its cap: theta's thinking
+time (85 % of `time_ms`) or, with `iterations`, that many. Each solve records whether it settled (`SolveRec.settled`,
+`movement_pp`). A decision reviewed against a solve that had not settled (or, for a size theta's tree lacked, whose
+safe re-solve had not) is **not graded**: `settled: false`, `verdict: "unsettled"`, `ev_loss_bb` and
+`counted_loss_bb` 0, `movement_pp` how much the solve's first decisions still moved; the actions, frequencies and EVs
+are still shown. The session's `stats.unsettled_decisions` counts them; they add nothing to the EV loss or the biggest
+mistakes. Deeper decisions (facing a bet, later on the street) are judged by the same two decisions of their solve.
+Preflop decisions read the solved blueprint and are always graded. Sessions from before keep their grades
+(`settled` defaults to true).
+
 Session (`play_review` without `hand`, and every result's `stats`): hands, net, bb/100 with a 95% interval
 (1.96 standard errors of the per-hand results), all-in-adjusted results (at an all-in with cards to come the human's
 equity of the pot, enumerated over every run-out, replaces the cards that came), total EV loss and per 100 hands, the

@@ -131,6 +131,7 @@
           "allin_ev_bb_per_100": 0.0,
           "allin_ev_bb_per_100_ci95": 0.0,
           "decisions": 0,
+          "unsettled_decisions": 0,
           "ev_loss_bb": 0.0,
           "ev_loss_bb_per_100": 0.0,
           "biggest_mistakes": [],
@@ -354,6 +355,7 @@
           "allin_ev_bb_per_100": 0.0,
           "allin_ev_bb_per_100_ci95": 0.0,
           "decisions": 1,
+          "unsettled_decisions": 0,
           "ev_loss_bb": 0.0,
           "ev_loss_bb_per_100": 0.0,
           "biggest_mistakes": [],
@@ -608,28 +610,10 @@
           "allin_ev_bb_per_100": 550.0,
           "allin_ev_bb_per_100_ci95": null,
           "decisions": 4,
-          "ev_loss_bb": 5.08773749,
-          "ev_loss_bb_per_100": 508.773749,
-          "biggest_mistakes": [
-            {
-              "hand": 1,
-              "street": 2,
-              "combo": "8c2h",
-              "line": "You call 0.5bb, theta checks | Flop, theta bets 1bb, You call 1bb | Turn, theta bets 2.5bb",
-              "chosen": "Call 2.5bb",
-              "best": "Fold",
-              "loss_bb": 3.68616123
-            },
-            {
-              "hand": 1,
-              "street": 3,
-              "combo": "8c2h",
-              "line": "You call 0.5bb, theta checks | Flop, theta bets 1bb, You call 1bb | Turn, theta bets 2.5bb, You call 2.5bb | River, theta checks",
-              "chosen": "Check",
-              "best": "All-in 24.5bb",
-              "loss_bb": 1.40157626
-            }
-          ],
+          "unsettled_decisions": 3,
+          "ev_loss_bb": 0.0,
+          "ev_loss_bb_per_100": 0.0,
+          "biggest_mistakes": [],
           "theta_thinking": {
             "preflop": {
               "solves": 0,
@@ -684,7 +668,7 @@
         "Board: 6d Kd As 9h 9s",
         "You: 2h 8c  stack 35.5bb  in 0.0bb   theta: 2c 5s  stack 24.5bb  in 0.0bb",
         "Hand over: you +5.50bb (all-in EV +5.50bb)",
-        "Session: 1 hands, you +550.0 bb/100 (+-0.0), all-in EV +550.0 bb/100, your EV loss 5.09bb"
+        "Session: 1 hands, you +550.0 bb/100 (+-0.0), all-in EV +550.0 bb/100, your EV loss 0.00bb"
       ]
     },
     {
@@ -803,28 +787,10 @@
           "allin_ev_bb_per_100": 550.0,
           "allin_ev_bb_per_100_ci95": null,
           "decisions": 4,
-          "ev_loss_bb": 5.08773749,
-          "ev_loss_bb_per_100": 508.773749,
-          "biggest_mistakes": [
-            {
-              "hand": 1,
-              "street": 2,
-              "combo": "8c2h",
-              "line": "You call 0.5bb, theta checks | Flop, theta bets 1bb, You call 1bb | Turn, theta bets 2.5bb",
-              "chosen": "Call 2.5bb",
-              "best": "Fold",
-              "loss_bb": 3.68616123
-            },
-            {
-              "hand": 1,
-              "street": 3,
-              "combo": "8c2h",
-              "line": "You call 0.5bb, theta checks | Flop, theta bets 1bb, You call 1bb | Turn, theta bets 2.5bb, You call 2.5bb | River, theta checks",
-              "chosen": "Check",
-              "best": "All-in 24.5bb",
-              "loss_bb": 1.40157626
-            }
-          ],
+          "unsettled_decisions": 3,
+          "ev_loss_bb": 0.0,
+          "ev_loss_bb_per_100": 0.0,
+          "biggest_mistakes": [],
           "theta_thinking": {
             "preflop": {
               "solves": 0,
@@ -879,7 +845,7 @@
         "Board: -",
         "You: 3s Kh  stack 28.0bb  in 1.0bb   theta: ?? ??  stack 1.0bb  in 29.0bb",
         "Your move: f(old), c (call 28bb)",
-        "Session: 1 hands, you +550.0 bb/100 (+-0.0), all-in EV +550.0 bb/100, your EV loss 5.09bb"
+        "Session: 1 hands, you +550.0 bb/100 (+-0.0), all-in EV +550.0 bb/100, your EV loss 0.00bb"
       ]
     },
     {
@@ -1013,8 +979,9 @@
           "allin_ev_bb_per_100": -150.137286,
           "allin_ev_bb_per_100_ci95": 1372.26908,
           "decisions": 5,
-          "ev_loss_bb": 10.0721815,
-          "ev_loss_bb_per_100": 503.609073,
+          "unsettled_decisions": 3,
+          "ev_loss_bb": 4.98444397,
+          "ev_loss_bb_per_100": 249.222198,
           "biggest_mistakes": [
             {
               "hand": 2,
@@ -1024,24 +991,6 @@
               "chosen": "Call 28bb",
               "best": "Fold",
               "loss_bb": 4.98444397
-            },
-            {
-              "hand": 1,
-              "street": 2,
-              "combo": "8c2h",
-              "line": "You call 0.5bb, theta checks | Flop, theta bets 1bb, You call 1bb | Turn, theta bets 2.5bb",
-              "chosen": "Call 2.5bb",
-              "best": "Fold",
-              "loss_bb": 3.68616123
-            },
-            {
-              "hand": 1,
-              "street": 3,
-              "combo": "8c2h",
-              "line": "You call 0.5bb, theta checks | Flop, theta bets 1bb, You call 1bb | Turn, theta bets 2.5bb, You call 2.5bb | River, theta checks",
-              "chosen": "Check",
-              "best": "All-in 24.5bb",
-              "loss_bb": 1.40157626
             }
           ],
           "theta_thinking": {
@@ -1098,7 +1047,7 @@
         "Board: Ad 2d Qc 9h Ah",
         "You: 3s Kh  stack 0.0bb  in 0.0bb   theta: 9d Ac  stack 60.0bb  in 0.0bb",
         "Hand over: you -30.00bb (all-in EV -8.50bb)",
-        "Session: 2 hands, you -1225.0 bb/100 (+-3479.0), all-in EV -150.1 bb/100, your EV loss 10.07bb"
+        "Session: 2 hands, you -1225.0 bb/100 (+-3479.0), all-in EV -150.1 bb/100, your EV loss 4.98bb"
       ]
     },
     {
@@ -1230,8 +1179,9 @@
           "allin_ev_bb_per_100": -150.137286,
           "allin_ev_bb_per_100_ci95": 1372.26908,
           "decisions": 5,
-          "ev_loss_bb": 10.0721815,
-          "ev_loss_bb_per_100": 503.609073,
+          "unsettled_decisions": 3,
+          "ev_loss_bb": 4.98444397,
+          "ev_loss_bb_per_100": 249.222198,
           "biggest_mistakes": [
             {
               "hand": 2,
@@ -1241,24 +1191,6 @@
               "chosen": "Call 28bb",
               "best": "Fold",
               "loss_bb": 4.98444397
-            },
-            {
-              "hand": 1,
-              "street": 2,
-              "combo": "8c2h",
-              "line": "You call 0.5bb, theta checks | Flop, theta bets 1bb, You call 1bb | Turn, theta bets 2.5bb",
-              "chosen": "Call 2.5bb",
-              "best": "Fold",
-              "loss_bb": 3.68616123
-            },
-            {
-              "hand": 1,
-              "street": 3,
-              "combo": "8c2h",
-              "line": "You call 0.5bb, theta checks | Flop, theta bets 1bb, You call 1bb | Turn, theta bets 2.5bb, You call 2.5bb | River, theta checks",
-              "chosen": "Check",
-              "best": "All-in 24.5bb",
-              "loss_bb": 1.40157626
             }
           ],
           "theta_thinking": {
@@ -1315,7 +1247,7 @@
         "Board: -",
         "You: Qc 3h  stack 29.5bb  in 0.5bb   theta: ?? ??  stack 28.0bb  in 1.0bb",
         "Your move: f(old), c (call 0.5bb), b <bb> (raise to 2.0-29.0bb), a (all-in)",
-        "Session: 2 hands, you -1225.0 bb/100 (+-3479.0), all-in EV -150.1 bb/100, your EV loss 10.07bb"
+        "Session: 2 hands, you -1225.0 bb/100 (+-3479.0), all-in EV -150.1 bb/100, your EV loss 4.98bb"
       ]
     },
     {
@@ -1478,8 +1410,9 @@
           "allin_ev_bb_per_100": 23.2418095,
           "allin_ev_bb_per_100_ci95": 862.083039,
           "decisions": 7,
-          "ev_loss_bb": 10.6330082,
-          "ev_loss_bb_per_100": 354.433606,
+          "unsettled_decisions": 4,
+          "ev_loss_bb": 5.16027069,
+          "ev_loss_bb_per_100": 172.009023,
           "biggest_mistakes": [
             {
               "hand": 2,
@@ -1489,33 +1422,6 @@
               "chosen": "Call 28bb",
               "best": "Fold",
               "loss_bb": 4.98444397
-            },
-            {
-              "hand": 1,
-              "street": 2,
-              "combo": "8c2h",
-              "line": "You call 0.5bb, theta checks | Flop, theta bets 1bb, You call 1bb | Turn, theta bets 2.5bb",
-              "chosen": "Call 2.5bb",
-              "best": "Fold",
-              "loss_bb": 3.68616123
-            },
-            {
-              "hand": 1,
-              "street": 3,
-              "combo": "8c2h",
-              "line": "You call 0.5bb, theta checks | Flop, theta bets 1bb, You call 1bb | Turn, theta bets 2.5bb, You call 2.5bb | River, theta checks",
-              "chosen": "Check",
-              "best": "All-in 24.5bb",
-              "loss_bb": 1.40157626
-            },
-            {
-              "hand": 3,
-              "street": 1,
-              "combo": "Qc3h",
-              "line": "You raise to 2.7bb, theta calls 1.7bb | Flop, theta checks",
-              "chosen": "Bet 3.3bb",
-              "best": "All-in 26.3bb",
-              "loss_bb": 0.385
             },
             {
               "hand": 3,
@@ -1581,7 +1487,7 @@
         "Board: Td Ah 6c",
         "You: Qc 3h  stack 33.7bb  in 3.33bb   theta: ?? ??  stack 26.3bb  in 0.0bb",
         "Hand over: you +3.70bb (all-in EV +3.70bb)",
-        "Session: 3 hands, you -693.3 bb/100 (+-2262.8), all-in EV +23.2 bb/100, your EV loss 10.63bb"
+        "Session: 3 hands, you -693.3 bb/100 (+-2262.8), all-in EV +23.2 bb/100, your EV loss 5.16bb"
       ]
     },
     {
@@ -1744,8 +1650,9 @@
           "allin_ev_bb_per_100": 23.2418095,
           "allin_ev_bb_per_100_ci95": 862.083039,
           "decisions": 7,
-          "ev_loss_bb": 10.6330082,
-          "ev_loss_bb_per_100": 354.433606,
+          "unsettled_decisions": 4,
+          "ev_loss_bb": 5.16027069,
+          "ev_loss_bb_per_100": 172.009023,
           "biggest_mistakes": [
             {
               "hand": 2,
@@ -1755,33 +1662,6 @@
               "chosen": "Call 28bb",
               "best": "Fold",
               "loss_bb": 4.98444397
-            },
-            {
-              "hand": 1,
-              "street": 2,
-              "combo": "8c2h",
-              "line": "You call 0.5bb, theta checks | Flop, theta bets 1bb, You call 1bb | Turn, theta bets 2.5bb",
-              "chosen": "Call 2.5bb",
-              "best": "Fold",
-              "loss_bb": 3.68616123
-            },
-            {
-              "hand": 1,
-              "street": 3,
-              "combo": "8c2h",
-              "line": "You call 0.5bb, theta checks | Flop, theta bets 1bb, You call 1bb | Turn, theta bets 2.5bb, You call 2.5bb | River, theta checks",
-              "chosen": "Check",
-              "best": "All-in 24.5bb",
-              "loss_bb": 1.40157626
-            },
-            {
-              "hand": 3,
-              "street": 1,
-              "combo": "Qc3h",
-              "line": "You raise to 2.7bb, theta calls 1.7bb | Flop, theta checks",
-              "chosen": "Bet 3.3bb",
-              "best": "All-in 26.3bb",
-              "loss_bb": 0.385
             },
             {
               "hand": 3,
@@ -1847,7 +1727,7 @@
         "Board: Td Ah 6c",
         "You: Qc 3h  stack 33.7bb  in 3.33bb   theta: ?? ??  stack 26.3bb  in 0.0bb",
         "Hand over: you +3.70bb (all-in EV +3.70bb)",
-        "Session: 3 hands, you -693.3 bb/100 (+-2262.8), all-in EV +23.2 bb/100, your EV loss 10.63bb"
+        "Session: 3 hands, you -693.3 bb/100 (+-2262.8), all-in EV +23.2 bb/100, your EV loss 5.16bb"
       ]
     },
     {
@@ -1933,6 +1813,7 @@
             "ev_loss_bb": 0.0,
             "counted_loss_bb": 0.0,
             "verdict": "best",
+            "settled": true,
             "source": "blueprint",
             "grid": {
               "$array_len": 169,
@@ -2045,7 +1926,9 @@
             "best": 1,
             "ev_loss_bb": 0.0,
             "counted_loss_bb": 0.0,
-            "verdict": "best",
+            "verdict": "unsettled",
+            "settled": false,
+            "movement_pp": 50.55,
             "source": "flop (depth-limited)",
             "grid": {
               "$array_len": 169,
@@ -2156,9 +2039,11 @@
             ],
             "mapped": false,
             "best": 0,
-            "ev_loss_bb": 3.68616123,
-            "counted_loss_bb": 3.68616123,
-            "verdict": "mistake",
+            "ev_loss_bb": 0.0,
+            "counted_loss_bb": 0.0,
+            "verdict": "unsettled",
+            "settled": false,
+            "movement_pp": 22.87,
             "source": "turn (exact)",
             "grid": {
               "$array_len": 169,
@@ -2279,9 +2164,11 @@
             ],
             "mapped": false,
             "best": 4,
-            "ev_loss_bb": 1.40157626,
-            "counted_loss_bb": 1.40157626,
-            "verdict": "mistake",
+            "ev_loss_bb": 0.0,
+            "counted_loss_bb": 0.0,
+            "verdict": "unsettled",
+            "settled": false,
+            "movement_pp": 28.95,
             "source": "river (exact)",
             "grid": {
               "$array_len": 169,
@@ -2426,17 +2313,17 @@
         "      Call 0.5bb         theta 100.0%  EV +0.36bb",
         "      Raise to 2.5bb     theta   0.0%  EV -0.19bb",
         "      All-in 29bb        theta   0.0%  EV -0.63bb",
-        "  flop 8c2h [You call 0.5bb, theta checks | Flop, theta bets 1bb]: you Call 1bb (best; EV loss 0.00bb)",
+        "  flop 8c2h [You call 0.5bb, theta checks | Flop, theta bets 1bb]: you Call 1bb (unsettled solve: not graded)",
         "      Fold               theta   8.6%  EV -0.00bb",
         "      Call 1bb           theta  84.8%  EV +0.12bb",
         "      Raise to 4bb       theta   5.1%  EV -0.31bb",
         "      All-in 28bb        theta   1.5%  EV -0.43bb",
-        "  turn 8c2h [You call 0.5bb, theta checks | Flop, theta bets 1bb, You call 1bb | Turn, theta bets 2.5bb]: you Call 2.5bb (mistake; EV loss 3.69bb)",
+        "  turn 8c2h [You call 0.5bb, theta checks | Flop, theta bets 1bb, You call 1bb | Turn, theta bets 2.5bb]: you Call 2.5bb (unsettled solve: not graded)",
         "      Fold               theta  95.9%  EV -0.00bb",
         "      Call 2.5bb         theta   0.0%  EV -3.69bb",
         "      Raise to 8.5bb     theta   4.1%  EV -1.41bb",
         "      All-in 27bb        theta   0.0%  EV -4.17bb",
-        "  river 8c2h [You call 0.5bb, theta checks | Flop, theta bets 1bb, You call 1bb | Turn, theta bets 2.5bb, You call 2.5bb | River, theta checks]: you Check (mistake; EV loss 1.40bb)",
+        "  river 8c2h [You call 0.5bb, theta checks | Flop, theta bets 1bb, You call 1bb | Turn, theta bets 2.5bb, You call 2.5bb | River, theta checks]: you Check (unsettled solve: not graded)",
         "      Check              theta   2.0%  EV +0.85bb",
         "      Bet 3.3bb          theta   0.8%  EV +0.14bb",
         "      Bet 7.5bb          theta   5.1%  EV +1.48bb",
@@ -2491,8 +2378,9 @@
           "allin_ev_bb_per_100": 23.2418095,
           "allin_ev_bb_per_100_ci95": 862.083039,
           "decisions": 7,
-          "ev_loss_bb": 10.6330082,
-          "ev_loss_bb_per_100": 354.433606,
+          "unsettled_decisions": 4,
+          "ev_loss_bb": 5.16027069,
+          "ev_loss_bb_per_100": 172.009023,
           "biggest_mistakes": [
             {
               "hand": 2,
@@ -2502,33 +2390,6 @@
               "chosen": "Call 28bb",
               "best": "Fold",
               "loss_bb": 4.98444397
-            },
-            {
-              "hand": 1,
-              "street": 2,
-              "combo": "8c2h",
-              "line": "You call 0.5bb, theta checks | Flop, theta bets 1bb, You call 1bb | Turn, theta bets 2.5bb",
-              "chosen": "Call 2.5bb",
-              "best": "Fold",
-              "loss_bb": 3.68616123
-            },
-            {
-              "hand": 1,
-              "street": 3,
-              "combo": "8c2h",
-              "line": "You call 0.5bb, theta checks | Flop, theta bets 1bb, You call 1bb | Turn, theta bets 2.5bb, You call 2.5bb | River, theta checks",
-              "chosen": "Check",
-              "best": "All-in 24.5bb",
-              "loss_bb": 1.40157626
-            },
-            {
-              "hand": 3,
-              "street": 1,
-              "combo": "Qc3h",
-              "line": "You raise to 2.7bb, theta calls 1.7bb | Flop, theta checks",
-              "chosen": "Bet 3.3bb",
-              "best": "All-in 26.3bb",
-              "loss_bb": 0.385
             },
             {
               "hand": 3,
@@ -2590,7 +2451,7 @@
             "hand": 1,
             "net_bb": 5.5,
             "allin_ev_bb": 5.5,
-            "ev_loss_bb": 5.08773749,
+            "ev_loss_bb": 0.0,
             "your_cards": [
               "2h",
               "8c"
@@ -2610,7 +2471,7 @@
             "hand": 3,
             "net_bb": 3.7,
             "allin_ev_bb": 3.7,
-            "ev_loss_bb": 0.560826721,
+            "ev_loss_bb": 0.175826721,
             "your_cards": [
               "Qc",
               "3h"
@@ -2633,8 +2494,9 @@
           "allin_ev_bb_per_100": 23.2418095,
           "allin_ev_bb_per_100_ci95": 862.083039,
           "decisions": 7,
-          "ev_loss_bb": 10.6330082,
-          "ev_loss_bb_per_100": 354.433606,
+          "unsettled_decisions": 4,
+          "ev_loss_bb": 5.16027069,
+          "ev_loss_bb_per_100": 172.009023,
           "biggest_mistakes": [
             {
               "hand": 2,
@@ -2644,33 +2506,6 @@
               "chosen": "Call 28bb",
               "best": "Fold",
               "loss_bb": 4.98444397
-            },
-            {
-              "hand": 1,
-              "street": 2,
-              "combo": "8c2h",
-              "line": "You call 0.5bb, theta checks | Flop, theta bets 1bb, You call 1bb | Turn, theta bets 2.5bb",
-              "chosen": "Call 2.5bb",
-              "best": "Fold",
-              "loss_bb": 3.68616123
-            },
-            {
-              "hand": 1,
-              "street": 3,
-              "combo": "8c2h",
-              "line": "You call 0.5bb, theta checks | Flop, theta bets 1bb, You call 1bb | Turn, theta bets 2.5bb, You call 2.5bb | River, theta checks",
-              "chosen": "Check",
-              "best": "All-in 24.5bb",
-              "loss_bb": 1.40157626
-            },
-            {
-              "hand": 3,
-              "street": 1,
-              "combo": "Qc3h",
-              "line": "You raise to 2.7bb, theta calls 1.7bb | Flop, theta checks",
-              "chosen": "Bet 3.3bb",
-              "best": "All-in 26.3bb",
-              "loss_bb": 0.385
             },
             {
               "hand": 3,
@@ -2747,8 +2582,9 @@
           "allin_ev_bb_per_100": 23.2418095,
           "allin_ev_bb_per_100_ci95": 862.083039,
           "decisions": 7,
-          "ev_loss_bb": 10.6330082,
-          "ev_loss_bb_per_100": 354.433606,
+          "unsettled_decisions": 4,
+          "ev_loss_bb": 5.16027069,
+          "ev_loss_bb_per_100": 172.009023,
           "biggest_mistakes": [
             {
               "hand": 2,
@@ -2758,33 +2594,6 @@
               "chosen": "Call 28bb",
               "best": "Fold",
               "loss_bb": 4.98444397
-            },
-            {
-              "hand": 1,
-              "street": 2,
-              "combo": "8c2h",
-              "line": "You call 0.5bb, theta checks | Flop, theta bets 1bb, You call 1bb | Turn, theta bets 2.5bb",
-              "chosen": "Call 2.5bb",
-              "best": "Fold",
-              "loss_bb": 3.68616123
-            },
-            {
-              "hand": 1,
-              "street": 3,
-              "combo": "8c2h",
-              "line": "You call 0.5bb, theta checks | Flop, theta bets 1bb, You call 1bb | Turn, theta bets 2.5bb, You call 2.5bb | River, theta checks",
-              "chosen": "Check",
-              "best": "All-in 24.5bb",
-              "loss_bb": 1.40157626
-            },
-            {
-              "hand": 3,
-              "street": 1,
-              "combo": "Qc3h",
-              "line": "You raise to 2.7bb, theta calls 1.7bb | Flop, theta checks",
-              "chosen": "Bet 3.3bb",
-              "best": "All-in 26.3bb",
-              "loss_bb": 0.385
             },
             {
               "hand": 3,
@@ -2853,8 +2662,9 @@
           "allin_ev_bb_per_100": 23.2418095,
           "allin_ev_bb_per_100_ci95": 862.083039,
           "decisions": 7,
-          "ev_loss_bb": 10.6330082,
-          "ev_loss_bb_per_100": 354.433606,
+          "unsettled_decisions": 4,
+          "ev_loss_bb": 5.16027069,
+          "ev_loss_bb_per_100": 172.009023,
           "biggest_mistakes": [
             {
               "hand": 2,
@@ -2864,33 +2674,6 @@
               "chosen": "Call 28bb",
               "best": "Fold",
               "loss_bb": 4.98444397
-            },
-            {
-              "hand": 1,
-              "street": 2,
-              "combo": "8c2h",
-              "line": "You call 0.5bb, theta checks | Flop, theta bets 1bb, You call 1bb | Turn, theta bets 2.5bb",
-              "chosen": "Call 2.5bb",
-              "best": "Fold",
-              "loss_bb": 3.68616123
-            },
-            {
-              "hand": 1,
-              "street": 3,
-              "combo": "8c2h",
-              "line": "You call 0.5bb, theta checks | Flop, theta bets 1bb, You call 1bb | Turn, theta bets 2.5bb, You call 2.5bb | River, theta checks",
-              "chosen": "Check",
-              "best": "All-in 24.5bb",
-              "loss_bb": 1.40157626
-            },
-            {
-              "hand": 3,
-              "street": 1,
-              "combo": "Qc3h",
-              "line": "You raise to 2.7bb, theta calls 1.7bb | Flop, theta checks",
-              "chosen": "Bet 3.3bb",
-              "best": "All-in 26.3bb",
-              "loss_bb": 0.385
             },
             {
               "hand": 3,

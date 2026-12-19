@@ -836,6 +836,9 @@ struct ReportArgs {
     /// Against a player model (`crate::postflop::model::for_report`): {model, player, aggressor, trust, dir}.
     #[serde(default)]
     villain_model: Option<Value>,
+    /// IP's raise against OOP's flop lead where the spot has no sized one ([`REPORT_LEAD_RAISE`]; "" keeps the tree).
+    #[serde(default)]
+    lead_raise: Option<String>,
 }
 
 /// The shared report bet menu ("Standard report sizes"): flop b33 and b75, turn and river b75, no
@@ -848,7 +851,7 @@ pub fn report_schema() -> Value {
     json!({
         "type": "object", "additionalProperties": false, "required": ["spot"],
         "properties": {
-            "spot": {"type": "object", "description": "postflop_solve's arguments without board: pot, stack, oop_range, ip_range, bets, cap, accuracy (default 1.5 here), max_iterations (default 300 here), equity, rake ... Small trees and low accuracy keep a report quick."},
+            "spot": {"type": "object", "description": "postflop_solve's arguments without board: pot, stack, oop_range, ip_range, bets, cap, accuracy (default 1.5 here), settle (default true here: each flop stops at the accuracy only once OOP's first decision and IP's after a check have settled; false: the accuracy alone), max_iterations and time_limit (with settle a safety cap only, default 6000 iterations and 3600 s a flop; a flop stopped there unsettled has settled false and settle_warning in its row; without settle max_iterations defaults to 300), equity, rake ... Small trees and low accuracy keep a report quick."},
             "flops": {"description": "\"flops44\" (default: 44 flops weighted to stand for all 22100), \"quick\" (13 of them), \"flops1755\" (every strategically different flop, weighted), \"subsetN\" (N flops drawn from the 1755 in proportion to weight in texture order, e.g. \"subset47\", \"subset95\", \"subset184\": theta's own subsets), or a list of flops [\"Kh7d2c\", ...] (weight 1 each) or [[flop, weight], ...]."},
             "limit": {"type": "integer", "description": "Only the first N flops (the heaviest first for flops44)."},
             "estimate_only": {"type": "boolean", "default": false, "description": "Build the first flop's tree, time a few iterations, and estimate the whole report's time and memory."},
@@ -862,6 +865,7 @@ pub fn report_schema() -> Value {
                                              "aggressor": {"type": "string", "enum": ["oop", "ip", "none"], "default": "none", "description": "The preflop raiser."},
                                              "trust": {"type": "number", "minimum": 0, "maximum": 1},
                                              "dir": {"type": "string"}}},
+            "lead_raise": {"type": "string", "default": REPORT_LEAD_RAISE, "description": "IP's raise against OOP's flop lead, % of the pot after calling, added where the spot's IP flop raises have no sized raise (only all-in, or none; later raises all-in): a lead IP can answer only all-in is a block bet the tree cannot punish. GTO Wizard's library trees raise 33 % or 55 %. \"\": the spot's tree as given."},
             "standard_sizes": {"type": "boolean", "default": false, "description": "Standard report sizes: replace the spot's bets (and cap) with the shared report bet menu (flop b33 and b75, turn and river b75, no raises; returned as standard_sizes), so reports of different spots use one menu. false: the spot's own sizes (the same menu when the spot gives none)."},
         }
     })
@@ -950,7 +954,15 @@ fn report_defaults(spot: &Value) -> Result<Value, String> {
         return Err("spot: leave out board (the report sets each flop)".into());
     }
     m.entry("accuracy").or_insert(json!(1.5));
-    m.entry("max_iterations").or_insert(json!(300));
+    // Each flop stops at the target only once its first decisions have settled (crate::settle), so the cap is
+    // only a safety net: REPORT_SETTLE_MAX_ITERATIONS iterations and REPORT_FLOP_SECONDS seconds a flop. Without the
+    // check, the old fixed 300.
+    m.entry("settle").or_insert(json!(true));
+    let settling = m.get("settle").is_some_and(|v| v != &json!(false) && !v.is_null());
+    m.entry("max_iterations").or_insert(json!(if settling { REPORT_SETTLE_MAX_ITERATIONS } else { 300 }));
+    if settling {
+        m.entry("time_limit").or_insert(json!(REPORT_FLOP_SECONDS));
+    }
     m.entry("bets").or_insert(standard_sizes());
     m.remove("handle");
     m.remove("save");
@@ -972,7 +984,59 @@ fn report_spot(a: &ReportArgs) -> Result<Value, String> {
         spot["bets"] = standard_sizes();
         spot["cap"] = json!(2);
     }
+    let lead = a.lead_raise.clone().unwrap_or_else(|| REPORT_LEAD_RAISE.to_string());
+    if !lead.trim().is_empty() {
+        with_lead_raise(&mut spot["bets"], lead.trim());
+    }
     Ok(spot)
+}
+
+/// The safety cap of a report's flop with the settled-root check (the check stops it long before on most flops).
+pub const REPORT_SETTLE_MAX_ITERATIONS: u64 = 6000;
+/// ... and its clock, seconds a flop.
+pub const REPORT_FLOP_SECONDS: f64 = 3600.0;
+/// IP's raise against OOP's flop lead, % of the pot after calling, where the spot's IP flop raises have no sized
+/// raise (only all-in, or none): GTO Wizard's library trees raise 33 % or 55 % (the fixtures' BB raise against a
+/// c-bet; results/settled_root_2026-12-18), and a lead IP can answer only all-in is a block bet the tree cannot punish.
+pub const REPORT_LEAD_RAISE: &str = "55";
+
+/// Gives IP a sized first raise on the flop (`lead`, % of the pot after calling) where its flop raises have none,
+/// keeping its all-in and making later raises all-in. A spot whose IP raises have a size is left as it is.
+fn with_lead_raise(bets: &mut Value, lead: &str) {
+    let current = bets["ip"]["flop"].get("raise").or_else(|| bets["flop"].get("raise")).cloned();
+    let text = match &current {
+        // Not given: the engine's default raise (60 %) has a size.
+        None => return,
+        Some(Value::String(t)) => t.clone(),
+        // A list by level: only touched when its first level has no size.
+        Some(Value::Array(levels)) => {
+            let first = levels.first().map(|x| x.to_string()).unwrap_or_default();
+            if first.split(|c: char| !(c.is_ascii_digit() || c == '.')).any(|t| t.parse::<f64>().is_ok()) {
+                return;
+            }
+            first
+        }
+        Some(_) => return,
+    };
+    let first = text.split('|').next().unwrap_or("");
+    if first.split(',').any(|t| t.trim().parse::<f64>().is_ok()) {
+        return;
+    }
+    let allin = first.to_ascii_lowercase().contains('a');
+    let raise = if allin { format!("{lead},a | a") } else { format!("{lead} | a") };
+    if !bets.is_object() {
+        *bets = json!({});
+    }
+    if !bets["ip"].is_object() {
+        bets["ip"] = json!({});
+    }
+    if !bets["ip"]["flop"].is_object() {
+        bets["ip"]["flop"] = bets["flop"].clone();
+        if !bets["ip"]["flop"].is_object() {
+            bets["ip"]["flop"] = json!({});
+        }
+    }
+    bets["ip"]["flop"]["raise"] = json!(raise);
 }
 
 pub fn report(args: &Value) -> Result<Output, String> {
@@ -1053,6 +1117,7 @@ pub fn report(args: &Value) -> Result<Output, String> {
         // Unique per call: two reports running at once (two GUI tabs, parallel tests) must not share or close each other's solves.
         static REPORT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let handle = format!("study-report-{}-{k}", REPORT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+        let flop_started = std::time::Instant::now();
         let r = control::under(inner, || crate::spots::solve(&solve_args(flop, &handle)));
         let r = match r {
             Ok(o) => o.json,
@@ -1154,8 +1219,21 @@ pub fn report(args: &Value) -> Result<Output, String> {
                    "actions_after_check": after_check.as_ref().filter(|n| n["type"] == "decision").map(freqs).unwrap_or(Value::Null),
                    "by_class_after_check": ip_class, "why_after_check": ip_why},
             "exploitability_pct": r["exploitability_pct"], "iterations": r["iterations"],
+            "seconds": round(flop_started.elapsed().as_secs_f64(), 1),
             "villain_model": r.get("villain_model").cloned().unwrap_or(Value::Null),
         });
+        let mut row = row;
+        // The settled-root check (crate::settle): settled, how much the first decisions still moved, and the flag of
+        // a flop the cap stopped unsettled (with a villain model, its solve again must have settled too).
+        if let Some(st) = r["run"].get("settle").filter(|x| x.is_object()) {
+            let again = &r["villain_model"]["settled"];
+            row["settled"] = json!(st["settled"] == true && *again != false);
+            row["root_movement_pp"] = st["movement_pp"].as_f64().map_or(Value::Null, |x| round(x, 2));
+            let w = r.get("settle_warning").filter(|w| w.is_object()).or_else(|| r["villain_model"].get("settle_warning").filter(|w| w.is_object()));
+            if let Some(w) = w {
+                row["settle_warning"] = w.clone();
+            }
+        }
         rows.lock().unwrap().push(row);
         if let Some(p) = &progress {
             let done = k + 1;
@@ -1174,6 +1252,10 @@ pub fn report(args: &Value) -> Result<Output, String> {
     }
     if let Some(vm) = a.villain_model.as_ref().filter(|v| !v.is_null()) {
         out["villain_model"] = json!({"model": vm["model"]["name"].clone(), "player": vm.get("player").cloned().unwrap_or(json!("ip")), "trust": vm.get("trust").cloned()});
+    }
+    // Flops whose first decisions had not settled when the cap stopped their solve (crate::settle).
+    if rows.iter().any(|r| r.get("settled").is_some()) {
+        out["unsettled_flops"] = json!(rows.iter().filter(|r| r["settled"] == false).map(|r| r["flop"].clone()).collect::<Vec<_>>());
     }
     out["flops_asked"] = json!(n);
     out["seconds"] = round(started.elapsed().as_secs_f64(), 1);
@@ -1335,6 +1417,10 @@ fn report_text(v: &Value) -> String {
     let labels = |k: &str| -> Vec<String> { v[k].as_array().into_iter().flatten().map(|a| a["label"].as_str().unwrap_or("").to_string()).collect() };
     let (lo, li) = (labels("oop_actions"), labels("ip_actions"));
     s.push_str(&format!("{} flops{}{}\n", v["flops"].as_array().map_or(0, |f| f.len()), if v["cached"] == true { " (cached)" } else { "" }, if v["cancelled"] == true { " (stopped)" } else { "" }));
+    if let Some(u) = v["unsettled_flops"].as_array().filter(|u| !u.is_empty()) {
+        let names: Vec<&str> = u.iter().filter_map(Value::as_str).collect();
+        s.push_str(&format!("  unsettled (the first decisions still moving at the cap): {}\n", names.join(", ")));
+    }
     let line = |name: &str, x: &Value| -> String {
         let f = |k: &str, l: &[String]| -> String {
             x[k].as_array().into_iter().flatten().zip(l).map(|(f, l)| format!("{l} {:.0}%", f.as_f64().unwrap_or(0.0) * 100.0)).collect::<Vec<_>>().join(", ")
@@ -1362,6 +1448,30 @@ mod tests {
         assert_eq!(grade(&[0.0, 1.0], &[2.95, 3.0], 0, 10.0)["verdict"], "close");
         assert_eq!(grade(&[0.3, 0.7], &[3.0, 3.0], 0, 10.0)["verdict"], "best");
         assert_eq!(grade(&[0.1, 0.9], &[2.9, 3.0], 0, 10.0)["verdict"], "ok");
+    }
+
+    /// IP gets a sized raise against a lead only where its flop raises have none; sized raises are kept.
+    #[test]
+    fn lead_raise_in_reports() {
+        let mut b = json!({"oop": {"flop": {"bet": "33", "raise": "a"}}, "ip": {"flop": {"bet": "20,33,75", "raise": "a"}}});
+        with_lead_raise(&mut b, "55");
+        assert_eq!(b["ip"]["flop"]["raise"], "55,a | a");
+        assert_eq!(b["ip"]["flop"]["bet"], "20,33,75");
+        assert_eq!(b["oop"]["flop"]["raise"], "a");
+        let mut b = standard_sizes();
+        with_lead_raise(&mut b, "55");
+        assert_eq!(b["ip"]["flop"], json!({"bet": "33,75", "raise": "55 | a"}));
+        assert_eq!(b["flop"]["raise"], "");
+        for kept in [json!({"flop": {"bet": "33", "raise": "60,a"}}), json!({"flop": {"bet": "33"}}), json!({"ip": {"flop": {"raise": "33,55 | a"}}})] {
+            let mut b = kept.clone();
+            with_lead_raise(&mut b, "55");
+            assert_eq!(b, kept);
+        }
+        // The report's defaults: the safety cap with the check, the old 300 without.
+        let d = report_defaults(&json!({"pot": 10, "stack": 10})).unwrap();
+        assert_eq!((d["max_iterations"].as_u64(), d["time_limit"].as_f64()), (Some(REPORT_SETTLE_MAX_ITERATIONS), Some(REPORT_FLOP_SECONDS)));
+        let d = report_defaults(&json!({"pot": 10, "stack": 10, "settle": false})).unwrap();
+        assert_eq!((d["max_iterations"].as_u64(), d.get("time_limit")), (Some(300), None));
     }
 
     #[test]

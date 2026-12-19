@@ -1309,6 +1309,7 @@ Solve a heads-up postflop spot exactly (theta's Pio-style DCFR engine): board (f
 | `save_precision` | "f32" \| "strategy16" |  | `"f32"` | With save to a .theta file: f32 (every regret and strategy sum, exact) or strategy16 (average strategies in 16 bits, about 4x smaller; reopened, EVs within about 1e-4 of the pot; the solve cache keeps fast packs this way). |
 | `spike_guard` | boolean |  |  | Spike guard (default: on for the last-iterate modes, low_memory and storage compact, off otherwise). Without strategy sums the answer is the last iterate, which can spike for a few checks; when max_iterations or time_limit arrives while the latest check is a spike (robust test on the recent checks), the solve goes on for spike_grace more (checks twice as often) and stops at the first check back near the recent best or at the target. If the grace runs out still spiking, it stops anyway and the answer carries accuracy_warning. A solve that meets no spike at a limit is unchanged. true turns it on for any mode, false off. |
 | `spike_grace` | number |  | `0.25` | With the spike guard: the extra iterations (and time) past a limit, as a share of max_iterations (and of time_limit). 0: detect and flag only. |
+| `settle` | boolean \| object |  | `false` | Settled-root check (default off; postflop_report turns it on). true: the solve stops at its accuracy target only when the first decisions' frequencies have also settled: at the root and at the in-position player's first decision after a check, every action's share of the range stayed within band_pp percentage points over the last half of the solve (span; at least `checks` exploitability checks), after at least min_iterations iterations (the last-iterate modes, low_memory and storage compact, average `smooth` checks first; a check the spike guard calls a spike does not count). Otherwise it keeps going up to max_iterations / time_limit; one that stops there unsettled carries settle_warning. run.settle has the verdict and every check's frequencies. An object sets the thresholds (defaults band_pp 5, checks 3, span 0.5, min_iterations 100, smooth 1, or 3 for the last-iterate modes). |
 | `cache` | boolean |  | `true` | Answer from the solve cache on disk if this question was solved before (the result then has cached: true and cache {solved_at, solve_seconds, provenance}); false solves again. Monte Carlo: the seed is part of the question (docs/USAGE.md, "Solve cache"). |
 
 #### `oop_range`: one of
@@ -1448,6 +1449,16 @@ Future Game Simulation: ICM after playing out the next hands with approximate st
 | `big_blind` | number |  |  | Blinds of the next hands (FGS; default a tenth of the pot). |
 | `small_blind` | number |  |  |  |
 | `ante` | number |  |  |  |
+
+#### `settle`: fields
+
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `band_pp` | number |  |  | Band, percentage points of the range. |
+| `checks` | integer |  |  | Checks in the window at least (2 to 50). |
+| `span` | number |  |  | The window covers at least this share of the iterations so far (0 to 0.9; 0: exactly the last `checks` checks). |
+| `min_iterations` | integer |  |  | No solve is settled before this many iterations. |
+| `smooth` | integer |  |  | Average this many checks before the band test (1: none). |
 
 
 ## postflop_node
@@ -1935,7 +1946,7 @@ Aggregate flop report (Pio's aggregate reports, GTO Wizard's flop reports): solv
 
 | Argument | Type | Required | Default | Description |
 |---|---|---|---|---|
-| `spot` | object | yes |  | postflop_solve's arguments without board: pot, stack, oop_range, ip_range, bets, cap, accuracy (default 1.5 here), max_iterations (default 300 here), equity, rake ... Small trees and low accuracy keep a report quick. |
+| `spot` | object | yes |  | postflop_solve's arguments without board: pot, stack, oop_range, ip_range, bets, cap, accuracy (default 1.5 here), settle (default true here: each flop stops at the accuracy only once OOP's first decision and IP's after a check have settled; false: the accuracy alone), max_iterations and time_limit (with settle a safety cap only, default 6000 iterations and 3600 s a flop; a flop stopped there unsettled has settled false and settle_warning in its row; without settle max_iterations defaults to 300), equity, rake ... Small trees and low accuracy keep a report quick. |
 | `flops` | any |  |  | "flops44" (default: 44 flops weighted to stand for all 22100), "quick" (13 of them), "flops1755" (every strategically different flop, weighted), "subsetN" (N flops drawn from the 1755 in proportion to weight in texture order, e.g. "subset47", "subset95", "subset184": theta's own subsets), or a list of flops ["Kh7d2c", ...] (weight 1 each) or [[flop, weight], ...]. |
 | `limit` | integer |  |  | Only the first N flops (the heaviest first for flops44). |
 | `estimate_only` | boolean |  | `false` | Build the first flop's tree, time a few iterations, and estimate the whole report's time and memory. |
@@ -1943,6 +1954,7 @@ Aggregate flop report (Pio's aggregate reports, GTO Wizard's flop reports): solv
 | `why` | boolean |  | `false` | Also explain the bets (postflop_why) at OOP's first decision and IP's after a check on every flop, and add them up by kind of hand (made hand or draw) over the flops (why.oop, why.ip_after_check): each kind's share, how often it bets and what the bet gains per betting combo (value, bluff, denial, draw and the costs). A flop where the player checks or bets under 5 % is left out (its split would be guesses). Adds a split per flop (seconds on a small tree). |
 | `threads` | integer |  |  | Threads for each solve (0 = all). |
 | `villain_model` | object |  |  | Against a player model: on every flop the model's postflop tendencies are locked onto one player (postflop_play_as_model) and the spot is solved again, so the report shows how to play against that player (the other player adapts). trust below 1: the other player trusts the read that much (postflop_trust); each flop's villain_model holds the readout. |
+| `lead_raise` | string |  | `"55"` | IP's raise against OOP's flop lead, % of the pot after calling, added where the spot's IP flop raises have no sized raise (only all-in, or none; later raises all-in): a lead IP can answer only all-in is a block bet the tree cannot punish. GTO Wizard's library trees raise 33 % or 55 %. "": the spot's tree as given. |
 | `standard_sizes` | boolean |  | `false` | Standard report sizes: replace the spot's bets (and cap) with the shared report bet menu (flop b33 and b75, turn and river b75, no raises; returned as standard_sizes), so reports of different spots use one menu. false: the spot's own sizes (the same menu when the spot gives none). |
 | `cache` | boolean |  | `true` | Answer from the solve cache on disk if this question was solved before (the result then has cached: true and cache {solved_at, solve_seconds, provenance}); false solves again. Monte Carlo: the seed is part of the question (docs/USAGE.md, "Solve cache"). |
 

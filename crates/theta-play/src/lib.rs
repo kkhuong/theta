@@ -272,6 +272,8 @@ pub fn stats(s: &Session) -> Value {
         "allin_ev_bb_per_100": ma * 100.0,
         "allin_ev_bb_per_100_ci95": cia * 100.0,
         "decisions": decisions.len(),
+        // Reviewed against a solve whose first decisions had not settled (theta_postflop::settle): not graded.
+        "unsettled_decisions": decisions.iter().filter(|d| !d.settled).count(),
         "ev_loss_bb": loss,
         "ev_loss_bb_per_100": if hands > 0 { loss / hands as f64 * 100.0 } else { 0.0 },
         "biggest_mistakes": worst.iter().take(5).map(|d| json!({
@@ -582,9 +584,10 @@ pub fn play_review(args: &Value) -> Result<Output, String> {
         });
         let mut t = format!("Hand {n} ({})\n", s.settings.ante_text());
         for d in &h.human {
+            let grade = if d.settled { format!("{}; EV loss {:.2}bb", d.verdict, d.counted_loss_bb) } else { "unsettled solve: not graded".to_string() };
             t.push_str(&format!(
-                "  {} {} [{}]: you {} ({}; EV loss {:.2}bb)\n",
-                ["preflop", "flop", "turn", "river"][d.street], d.combo, d.line, d.chosen_label, d.verdict, d.counted_loss_bb
+                "  {} {} [{}]: you {} ({grade})\n",
+                ["preflop", "flop", "turn", "river"][d.street], d.combo, d.line, d.chosen_label
             ));
             for a in &d.actions {
                 t.push_str(&format!("      {:<18} theta {:>5.1}%  EV {:+.2}bb\n", a.action, a.frequency * 100.0, a.ev_bb));

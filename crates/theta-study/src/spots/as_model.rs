@@ -114,6 +114,11 @@ pub fn for_report(handle: &str, v: &Value, accuracy: f64, max_iterations: u64) -
     }
     let r = run(&a)?.json;
     let mut out = json!({"model": r["model"]});
+    // The settled-root check of the solve again, when the spot has it on (crate::settle; the reports do).
+    if let Some(st) = r["run"].get("settle").filter(|x| x.is_object()) {
+        out["settled"] = st["settled"].clone();
+        out["settle_warning"] = r["run"].get("settle_warning").cloned().unwrap_or(Value::Null);
+    }
     if let Some(t) = v.get("trust").and_then(Value::as_f64).filter(|t| *t < 1.0) {
         let hero = if r["model"]["player_index"] == 0 { "ip" } else { "oop" };
         let tr = super::exploit::call("postflop_trust", &json!({"handle": handle, "trust": t, "hero": hero, "accuracy": accuracy, "max_iterations": max_iterations}))

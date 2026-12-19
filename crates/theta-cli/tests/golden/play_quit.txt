@@ -19,6 +19,7 @@ Session: 0 hands, you +0.0 bb/100 (+-0.0), all-in EV +0.0 bb/100, your EV loss -
   "allin_ev_bb_per_100": 0.0,
   "allin_ev_bb_per_100_ci95": 0.0,
   "decisions": 0,
+  "unsettled_decisions": 0,
   "ev_loss_bb": -0.0,
   "ev_loss_bb_per_100": 0.0,
   "biggest_mistakes": [],

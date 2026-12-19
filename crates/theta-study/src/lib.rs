@@ -40,6 +40,8 @@ pub mod report_summary;
 pub mod spots;
 /// The spike guard's arguments, JSON and text (theta-postflop `convergence`).
 pub mod spike_guard;
+/// The settled-root check's argument and JSON (theta-postflop `settle`).
+pub mod settle;
 pub mod review;
 pub mod turn_cards;
 pub mod why;
