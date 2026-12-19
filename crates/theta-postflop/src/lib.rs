@@ -38,6 +38,12 @@ pub mod gpu_kernel;
 /// CUDA / HIP runtime layer for Linux and Windows GPUs (feature `gpu-rt`; untested on hardware).
 #[cfg(feature = "gpu-rt")]
 pub mod gpu_rt;
+/// The subtree-major kernel's host side (the cut into units, the sweep layouts), shared by the Metal and wgpu kernels.
+#[cfg(any(feature = "gpu", feature = "gpu-wgpu"))]
+pub mod subtree_plan;
+/// The subtree-major DCFR kernel on any GPU through wgpu (feature `gpu-wgpu`; Vulkan, DX12, Metal).
+#[cfg(feature = "gpu-wgpu")]
+pub mod gpu_wgpu;
 pub mod kernel;
 pub mod save;
 /// The settled-root check: a solve's first decisions have stopped moving (reports, Play reviews).

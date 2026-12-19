@@ -1,0 +1,58 @@
+# The portable GPU kernel (theta-postflop feature `gpu-wgpu`: the subtree-major DCFR walk through wgpu) built and
+# tested on GitHub's GPU-less runners through software adapters: Mesa lavapipe (Vulkan) on Linux, WARP (DX12) on
+# Windows. The same tests run on a real GPU with `THETA_GPU_TEST=1 cargo test -p theta-postflop --features gpu-wgpu
+# --lib gpu_wgpu` (docs/PLATFORMS.md, "Portable GPU kernel"). Called by ci.yml on every push it runs (main, ci/**:
+# a merge train's gate) and runs on its own for a push to gpu/** (`scripts/ci-branch.sh REF --prefix gpu`), which
+# runs nothing else. results/gpu_xplat_2026-12-19/README.md.
+name: gpu
+
+on:
+  push:
+    branches: ["gpu/**"]
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  RUST_BACKTRACE: "1"
+  THETA_COMPAT: hrc
+  # A missing adapter fails the tests instead of skipping them.
+  THETA_GPU_TEST: "1"
+
+jobs:
+  wgpu:
+    name: gpu ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-lavapipe
+            os: ubuntu-24.04
+            backend: vulkan
+          - name: windows-warp
+            os: windows-2025
+            backend: dx12
+    env:
+      WGPU_BACKEND: ${{ matrix.backend }}
+    steps:
+      - name: Keep LF line endings (Windows)
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: gpu-${{ matrix.name }}
+      - name: Mesa lavapipe (a Vulkan driver on the CPU)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libvulkan1
+      - name: Build the kernel's tests
+        run: cargo test --profile fast-test --locked -p theta-postflop --features gpu-wgpu --lib --no-run
+      - name: The adapter and the kernel's tests (CPU agreement, bit identity, ICM, low_memory)
+        run: cargo test --profile fast-test --locked -p theta-postflop --features gpu-wgpu --lib -- gpu_wgpu subtree_plan --nocapture --test-threads 1
