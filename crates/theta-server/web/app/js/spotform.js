@@ -11,6 +11,7 @@
 //   await form.spot()       the spot to solve { kind, name, form, args, engine, iterations, targetCi, seats, bb, model }
 //   form.summaryOf(spot)    one line: players, stacks, ante, model, tree
 //   form.openSpot(kind, f)  fill the form from a file's setup: f a form, or { nash, name } (nash arguments)
+//   form.save(), form.setKind(k), form.quickToFull(nash, name)   for the tournament setup (simstourney.js)
 //
 // What is rarely changed folds away (More table settings, MTT stacks, Engine, Betting tree), so the
 // form opens as short as before. A spot handed over in `handoff.spot` ({ nash, name, kind? }, from the
@@ -575,6 +576,10 @@ export function createSpotForm({ onChange = () => {} } = {}) {
     current: () => (kind === 'cash' ? cForm : kind === 'quick' ? qForm : tForm),
     labels: () => (kind === 'cash' ? seatLabels(cForm.players) : kind === 'quick' ? quickLabels(qForm.players) : formLabels(tForm)),
     openSpot: (k, f) => { openSpot(k, f).catch((e) => toast(e.message, 'error')); },
+    // The redesign's tournament setup (simstourney.js) edits the quick form too.
+    save: () => saveForms(),
+    setKind: (k) => { kind = k; kindSeg.setValue(k); saveForms(); drawForm(); },
+    quickToFull: (nash, name) => { openSpot('tournament', { nash, name }).catch((e) => toast(e.message, 'error')); },
   };
 }
 

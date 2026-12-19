@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { File as NodeFile } from 'node:buffer';
 
 export function before(t) {
+  localStorage.setItem('theta.preflop.view', '"classic"'); // the three panes (the Sims screen has its own page: simspre)
   globalThis.Element = t.w.Element;
   localStorage.setItem('theta.myhands.settings', JSON.stringify({ payouts: '50,30,20', maxPush: 15, postflop: false, maxPost: 0 }));
 }

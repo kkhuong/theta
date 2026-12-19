@@ -1,6 +1,7 @@
 // Hand tools (W2) on a push/fold (enumerated) 3-player hand: the four node plots, the quick graph,
 // copy as CSV, export grid, the Pio export dialog and the items a push/fold hand does not have.
 export function before(t) {
+  localStorage.setItem('theta.preflop.view', '"classic"'); // the three panes (the Sims screen has its own page: simspre)
   globalThis.Element ??= t.w.Element;
   localStorage.setItem('theta.preflop.kind', JSON.stringify('tournament'));
   localStorage.setItem('theta.preflop.tForm', JSON.stringify({ preset: null, name: 'W2 push/fold', players: 3, stacks: [10, 15, 8], sb: 0.5, ante: 1, anteMode: 'bb', model: 'icm', left: 3, payouts: '50, 30, 20', engine: 'pushfold', solver: 'auto', iterations: 300 }));

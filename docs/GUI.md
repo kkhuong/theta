@@ -61,8 +61,8 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   phones), the ⋯ menu (Settings, Help, keyboard shortcuts, Check for updates, About). Under it the restart note and
   the update line. The page keys (P, F, R, G, M, O, K, D, I) still open each page. Phones: the sections scroll inside
   the 44px bar; the breadcrumb is hidden, a section's tabs stay.
-- **Sims home** (`js/home.js`, the design's Home board; 2026-12-19): four ways to start (Tournament spot: the Quick
-  MTT form; Postflop spot; Cash game: the cash form; Open a file: the system's Open panel, ⌘O, in the desktop app,
+- **Sims home** (`js/home.js`, the design's Home board; 2026-12-19): four ways to start (Tournament spot: the
+  tournament setup (the Quick MTT form); Postflop spot; Cash game: the cash form; Open a file: the system's Open panel, ⌘O, in the desktop app,
   the Files page in a browser), **Continue** (the last preflop and postflop spots, then the recent files: kind,
   format, "Saved · 21:40"; × removes a file from the list; in the desktop app the app's own list, kept across runs,
   with a Sims folder button) and **Tournaments** (each tournament solved in the Quick MTT form, by name: entries,
@@ -90,7 +90,8 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
     Frequency / EV, EV / EQ / EQR tiles, Each combo), `ev2`, `pc1`.
   - **adapter**: `root()`, `prefixes(path)` (the paths from the root to it), `child(path, token)`, `stepOf(path)`
     (its last token), `node(path)` → Promise of a node, `strip(line, cur)` → cards (usually `stripCards`),
-    `spot()` → `{ title, sub, sub2, tag, tagTip }`, `edit()` (Change: back to the setup), optional
+    `spot()` → `{ title, sub, sub2, tag, tagTip, tagEl? }` (tagEl: a node shown in place of the tag, the preflop page's
+    cEV | ICM | Both), `edit()` (Change: back to the setup), optional
     `cardTools(node)` / `streetTools(card)` → `[{ label, title, run }]`, `onNode(node, step)`, and `panels`:
     `[{ id, title, tab?, column: 'mid' | 'side', when?(node), draw(ctx) → Node }]` with `ctx = { node, sel, cell,
     setSel, line, cur, screen, open, play, step }`.
@@ -107,6 +108,42 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   their page (`files.js` routeOpen, `file_kind`), a report file opened in the flop report dialog, and the close
   button's unsaved dot. The browser build keeps the in-page dialogs (`isDesktop()` false). Screens:
   `results/desktop_files_2026-12-18/`.
+- **Preflop on the Sims screen** (`js/simspre.js` on the foundation, model `js/simspremodel.js` tested in node by
+  `crates/theta-server/tests/sims_preflop.rs`; the design's Study, StudyIcm and Main boards; 2026-12-19): a finished
+  solve, an opened file or the last solve opens the Sims screen. The strip: ‹ Sims, the spot card (the spot's name,
+  "8 of 2,891 left · 436 paid", the blinds as 2M/4M(4M); for an ICM solve the **cEV | ICM | Both** switch, else cEV;
+  Change), a card per decision (position, stack at the start of the hand, the player's name from the tournament
+  setup, every action most aggressive first with its frequency: All-in 41.25bb, Raise 2.3bb, Call 2.3bb, Fold), the
+  players still to act as dashed cards, and the end of the line (HAND OVER: BB wins 2.5bb, an all-in; or FLOP with
+  the pot and Study the flop: Postflop with the two ranges). The grid of the player to act (the foundation's views;
+  EV in bb, under ICM CSTE: the solve's equity scaled to the table's chips, Σ stacks ÷ Σ equity before the hand; EQ
+  where the server has it; theta's preflop EQR only with Settings > Advanced), the head (pot, every stack behind by
+  position). Panels: **Hand** (CSTE under ICM), **Table** (each seat: what it did on this line, the blinds posted,
+  folded seats greyed, the player to act marked, the stack behind; the pot), **ICM pressure** (ICM solves: risk
+  premium and bubble factor of every player calling every other player's all-in, bubble.js `compute`, heat-coloured
+  by the risk premium, the player to act's row outlined) and, with Both, **cEV vs ICM** (each action's frequency under
+  ICM and under chip EV and the change; the selected hand's). cEV shows the chip EV solve of the same spot on the
+  whole screen (solve.js startCompare, solved the first time it is asked for). The current card's Lock and Tree open
+  the full browser below at that decision (locks, node menu, best response, quiz, exports, the tree); its "Sims
+  screen" button comes back; Change goes to the tournament setup (Quick MTT) or the form. Store `preflop.view`
+  'classic' keeps the three panes only (the older smoke pages set it).
+- **Tournament setup** (`js/simstourney.js`, the design's Tournament board; the Quick MTT form's inputs and model,
+  `tourneyform.js` quickParts and `tourney.js`, laid out in cards; 2026-12-19): the Sims home's Tournament spot and a
+  tournament of its list open it (Sims › Tournament setup); Quick MTT | Tournament | Cash on top (the other two open
+  the form in the three panes, whose "Tournament setup" button comes back). Navy band: players left, places paid,
+  entries, the prize everyone left is sure of ("locked up each") and the next pay jump ("+$300K next jump, 8th to
+  7th"). Tournament: the name, Open spot file… and Full form…, entries, prize pool, places paid, players left with − and
+  + (44px), the stage buttons Bubble (paid + 1), FT bubble (the table + 1) and Final table, a slider from the final
+  table to the entries (log scale), where the table stands. Payouts: Standard / Lobby ladder, WSOP (15 % paid), Day 1
+  flight, the paid share or the pasted ladder, the ladder as bars (the place on the bubble dark) and its first ten bands
+  with each one's share of the pool. This table: Chips | Big blinds, players, the blinds in one field (100/200(200)
+  with a BB ante, 100(25)/200(25) everyone antes, 100/200 none; K and M accepted; a typo is shown and changes nothing),
+  blind first / ante first for a BB ante, each seat's player (optional name) and stack with its bb, the other tables
+  (average or listed stacks, Generate). ICM equity: each seat's $ equity (`icm`, Malmuth-Harville) updated as you
+  type while every stack left is known and at most 20 are left; for a bigger field the equities come with the solve.
+  The bar at the bottom: the model line, the memory line, Solve (⌘↵), Stop and the progress. Editing one input never
+  changes another one the user typed: players left (typed, − / +, a stage, the slider) keeps the stacks; the blinds
+  field changes only the blinds and the ante.
 - **Preflop**: spot on the left (Quick MTT, tournament or cash; presets; stacks by seat; SB, ante and who posts it — BB ante
   (blind first by default, ante first one click away; the order matters only when the BB is short of blind + ante)
   or everyone, always from the stack; Chip EV / ICM / FGS / satellite; PKO, KO, mystery bounties; push/fold or a

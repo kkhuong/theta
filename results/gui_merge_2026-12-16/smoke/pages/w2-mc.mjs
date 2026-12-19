@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 
 export function before(t) {
+  localStorage.setItem('theta.preflop.view', '"classic"'); // the three panes (the Sims screen has its own page: simspre)
   // menu.js tests `instanceof Element`; the harness does not put Element on the global object.
   globalThis.Element ??= t.w.Element;
   localStorage.setItem('theta.preflop.kind', JSON.stringify('tournament'));

@@ -3,6 +3,7 @@
 // copies, export to a file, from a saved hand); equity (two and three ranges, outcomes, grid, copy
 // report, saved / edit); API console (filter, run, ⌘↵, bad JSON).
 export function before() {
+  localStorage.setItem('theta.preflop.view', '"classic"'); // the three panes (the Sims screen has its own page: simspre)
   localStorage.setItem('theta.preflop.tForm', JSON.stringify({ players: 4, stacks: [10, 25, 18, 30], model: 'icm', payouts: '50, 30, 20', left: 6, avgStack: 20 }));
 }
 export default async function (t) {

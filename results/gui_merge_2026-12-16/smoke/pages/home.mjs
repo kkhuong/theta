@@ -13,14 +13,14 @@ export default async function (t) {
   // The Sims home (the redesign's Home board): four ways to start, Continue, Tournaments.
   check('home start cards', ['Tournament spot', 'Postflop spot', 'Cash game', 'Open a file'].every((x) => $$('.sh-start-t').some((e) => e.textContent === x)), $$('.sh-start-t').map((e) => e.textContent).join(','));
   check('home Continue and Tournaments', !!$('section[aria-label="Continue"]') && !!$('section[aria-label="Tournaments"]'));
-  // Tournament spot opens the Preflop page on the Quick MTT form; the breadcrumb leads back.
+  // Tournament spot opens the Preflop page on the Quick MTT form as the tournament setup; the breadcrumb leads back.
   // (jsdom: a.click() on these cards dispatches nothing; a real click event does.)
   const press = (el) => el?.dispatchEvent(new t.w.MouseEvent('click', { bubbles: true, cancelable: true }));
   press($$('.sh-start').find((a) => a.textContent.startsWith('Tournament spot')));
   await t.until(() => location.hash === '#/preflop', 3000);
   await go('#/preflop'); // jsdom: the hashchange event
   await sleep(800);
-  check('Tournament spot: Quick MTT', localStorage.getItem('theta.preflop.kind') === '"quick"' && /Sims/.test(text('.bar-crumb')) && /Preflop/.test(text('.bar-crumb')), `${localStorage.getItem('theta.preflop.kind')} ${text('.bar-crumb')}`);
+  check('Tournament spot: the tournament setup', localStorage.getItem('theta.preflop.kind') === '"quick"' && /Sims/.test(text('.bar-crumb')) && /Tournament setup/.test(text('.bar-crumb')) && !!$('.ts-page') && !$('.ts-host').hidden, `${localStorage.getItem('theta.preflop.kind')} ${text('.bar-crumb')}`);
   check('Sims stays the section on Preflop', $('.nav a[aria-current="page"]')?.textContent === 'Sims');
   // A solved Quick MTT form is a tournament on the home; a click opens its form, the cross drops it from the list.
   const { noteTournament } = await import(new URL('app/js/simsstore.js', `file://${t.WEB}`).href);

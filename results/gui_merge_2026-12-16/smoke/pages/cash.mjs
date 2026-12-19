@@ -1,6 +1,7 @@
 // Preflop cash (heads-up 300 bb... in $): solve, follow the open, "Flop after Call" hands the
 // spot to Postflop.
 export function before() {
+  localStorage.setItem('theta.preflop.view', '"classic"'); // the three panes (the Sims screen has its own page: simspre)
   localStorage.setItem('theta.preflop.kind', JSON.stringify('cash'));
   localStorage.setItem('theta.preflop.cForm', JSON.stringify({ players: 2, stacks: [300, 300] }));
 }

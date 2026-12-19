@@ -4,6 +4,7 @@
 // handed over in handoff.spot (an imported hand's nash arguments) fills the tournament form.
 import { pathToFileURL } from 'node:url';
 export function before(t) {
+  localStorage.setItem('theta.preflop.view', '"classic"'); // the three panes (the Sims screen has its own page: simspre)
   globalThis.Element ??= t.w.Element;
   localStorage.setItem('theta.preflop.kind', JSON.stringify('cash'));
 }

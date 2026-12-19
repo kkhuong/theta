@@ -9,6 +9,8 @@
 //   quickForm({ form, onChange, redraw, toFull })  the section's nodes; form is edited in place,
 //                                                  onChange() saves, redraw() draws again, toFull(args)
 //                                                  opens the spot in the full Tournament form
+//   quickParts(same)                               the same pieces unlaid (inputs, segments, rows, seats,
+//                                                  setLeft), for the redesign's tournament setup (simstourney.js)
 //   await quickSpot(form)                          the spot to solve (as spot.js spotOf)
 //   refreshLadder(form)                            the payouts from the form's ladder settings (payout_ladder)
 
@@ -63,7 +65,9 @@ function pickSpotFile() {
   });
 }
 
-export function quickForm({ form: f, onChange, redraw, toFull }) {
+/** The quick form's pieces, each wired to the form (quickForm lays them out in the Preflop page's left pane, the
+ * redesign's tournament setup in its cards, simstourney.js). */
+export function quickParts({ form: f, onChange, redraw, toFull }) {
   const labels = seatLabels(f.players);
   const unit = f.unit === 'bb' ? 'bb' : 'chips';
   const bbOf = (chips) => chips / (Number(f.bb) || 1);
@@ -190,13 +194,12 @@ export function quickForm({ form: f, onChange, redraw, toFull }) {
     else if (Number(f.left) < f.players) f.left = f.players;
     onChange(); redraw();
   }, { label: 'Players at the table' });
-  const seatCells = [];
-  labels.forEach((l, i) => {
+  const seats = labels.map((l, i) => {
     const hint = h('span', { class: 'qt-bb small faint' });
-    const showHint = () => { hint.textContent = unit === 'chips' ? `${fmt.num(bbOf(Number(f.stacks[i])), 1)} bb` : ''; };
+    const showHint = () => { hint.textContent = unit === 'chips' ? `${fmt.num(bbOf(Number(f.stacks[i])), 1)}bb` : ''; };
     showHint();
     const input = num(f.stacks[i], { min: 0, label: `${l} stack (${unit})`, onInput: (v) => { f.stacks[i] = v; showHint(); onChange(); } });
-    seatCells.push(h('label', { class: 'qt-seat' }, h('span', { class: 'seat-n' }, l), input, hint));
+    return { pos: l, input, hint };
   });
   const anteSeg = segmented([['bb', 'BB ante'], ['all', 'Every player'], ['none', 'None']], f.anteKind, (v) => { f.anteKind = v; if (v === 'bb' && !(Number(f.ante) > 0)) f.ante = f.bb; onChange(); redraw(); }, { small: true, label: 'Ante' });
   const anteNote = f.anteKind === 'bb' ? `The big blind posts ${fmt.num(Number(f.ante), 0)} for the table (${fmt.num(bbOf(Number(f.ante)), 2)} bb), ${f.bbOrder === 'ante_first' ? 'ante first' : 'blind first'}; from the stack.`
@@ -232,21 +235,36 @@ export function quickForm({ form: f, onChange, redraw, toFull }) {
   showStanding(); showLadder(); showField(); showModel();
   if (!(f.payouts || []).length) ladderSoon();
 
+  const sbIn = num(f.sb, { min: 0, label: 'Small blind (chips)', onInput: (v) => { f.sb = v; onChange(); } });
+  const bbIn = num(f.bb, { min: 0, label: 'Big blind (chips)', onInput: (v) => { f.bb = v; onChange(); } });
+  const anteIn = num(f.ante, { min: 0, label: 'Ante (chips)', onInput: (v) => { f.ante = v; onChange(); } });
+  const orderSeg = f.anteKind === 'bb' ? segmented([['blind_first', 'Blind first'], ['ante_first', 'Ante first']], f.bbOrder || 'blind_first', (v) => { f.bbOrder = v; onChange(); redraw(); }, { small: true, label: 'Big blind ante order' }) : null;
+  /** Players left from a button (the stepper, a stage): the field kept, the rest recomputed. */
+  const setLeft = (v) => { f.left = Math.max(f.players, Math.round(v)); leftIn.value = f.left; save(); };
+  return {
+    form: f, name: text(f.name, { label: 'Name of this spot', placeholder: 'Name of this spot', onInput: (v) => { f.name = v; onChange(); } }),
+    openBtn, fullBtn, banner, standText, leftIn, entriesIn, poolIn, setLeft, mode, payoutRows, ladderInfo, fieldRows,
+    unitSeg, players, seats, sbIn, bbIn, anteIn, anteSeg, orderSeg, anteNote, modelEl,
+  };
+}
+
+export function quickForm(opts) {
+  const p = quickParts(opts);
+  const f = p.form;
   return h('div', { class: 'sec qt' },
-    h('div', { class: 'row qt-head' }, openBtn, fullBtn),
-    text(f.name, { label: 'Name of this spot', placeholder: 'Name of this spot', onInput: (v) => { f.name = v; onChange(); } }),
-    banner,
-    h('div', { class: 'grid3 qt-left' }, field('Players left', leftIn), field(f.flight ? 'Flight entries' : 'Total entries', entriesIn), field(f.flight ? 'Flight prize pool' : 'Prize pool', poolIn)),
-    h('div', { class: 'sec-t' }, 'Payouts'), ...payoutRows,
-    h('div', { class: 'sec-t' }, 'Field'), ...fieldRows,
-    h('div', { class: 'sec-t qt-tt' }, 'Table', h('span', { class: 'row', style: { gap: '4px' } }, unitSeg, players)),
-    h('div', { class: 'qt-seats' }, seatCells),
+    h('div', { class: 'row qt-head' }, p.openBtn, p.fullBtn),
+    p.name,
+    p.banner,
+    h('div', { class: 'grid3 qt-left' }, field('Players left', p.leftIn), field(f.flight ? 'Flight entries' : 'Total entries', p.entriesIn), field(f.flight ? 'Flight prize pool' : 'Prize pool', p.poolIn)),
+    h('div', { class: 'sec-t' }, 'Payouts'), ...p.payoutRows,
+    h('div', { class: 'sec-t' }, 'Field'), ...p.fieldRows,
+    h('div', { class: 'sec-t qt-tt' }, 'Table', h('span', { class: 'row', style: { gap: '4px' } }, p.unitSeg, p.players)),
+    h('div', { class: 'qt-seats' }, p.seats.map((x) => h('label', { class: 'qt-seat' }, h('span', { class: 'seat-n' }, x.pos), x.input, x.hint))),
     h('div', { class: 'grid3' },
-      field('Small blind', num(f.sb, { min: 0, label: 'Small blind (chips)', onInput: (v) => { f.sb = v; onChange(); } })),
-      field('Big blind', num(f.bb, { min: 0, label: 'Big blind (chips)', onInput: (v) => { f.bb = v; onChange(); } })),
-      field(f.anteKind === 'all' ? 'Ante (each)' : 'Ante', num(f.ante, { min: 0, label: 'Ante (chips)', onInput: (v) => { f.ante = v; onChange(); } }))),
-    h('div', { class: 'row qt-row' }, anteSeg,
-      f.anteKind === 'bb' ? segmented([['blind_first', 'Blind first'], ['ante_first', 'Ante first']], f.bbOrder || 'blind_first', (v) => { f.bbOrder = v; onChange(); redraw(); }, { small: true, label: 'Big blind ante order' }) : null),
-    h('p', { class: 'small faint' }, anteNote),
-    modelEl);
+      field('Small blind', p.sbIn),
+      field('Big blind', p.bbIn),
+      field(f.anteKind === 'all' ? 'Ante (each)' : 'Ante', p.anteIn)),
+    h('div', { class: 'row qt-row' }, p.anteSeg, p.orderSeg),
+    h('p', { class: 'small faint' }, p.anteNote),
+    p.modelEl);
 }

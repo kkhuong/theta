@@ -2,6 +2,7 @@
 // replace action, change postflop abstraction, add postflop strategy data, create a postflop
 // calculation (solved on the page).
 export function before(t) {
+  localStorage.setItem('theta.preflop.view', '"classic"'); // the three panes (the Sims screen has its own page: simspre)
   globalThis.Element ??= t.w.Element;
   localStorage.setItem('theta.preflop.kind', JSON.stringify('tournament'));
   localStorage.setItem('theta.preflop.tForm', JSON.stringify({ preset: null, name: 'W2 tree', players: 3, stacks: [15, 15, 15], sb: 0.5, ante: 1, anteMode: 'bb', model: 'icm', left: 3, payouts: '50, 30, 20', engine: 'full', solver: 'auto', openSize: 2.2, threeBet: 3, postflop: true, geo: 66, samples: 200000, targetCi: '' }));
