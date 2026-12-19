@@ -743,8 +743,8 @@ mod tests {
         for op in operations() {
             assert_eq!(op.input_schema["type"], "object", "{}", op.name);
             // Operations whose arguments are all optional (player models: list, a VAULT model of everyone; break
-            // packs: list).
-            if ["model_list", "model_from_vault", "fast_pack"].contains(&op.name) {
+            // packs: list; Play's tournament presets).
+            if ["model_list", "model_from_vault", "fast_pack", "play_structures"].contains(&op.name) {
                 continue;
             }
             // Calling without arguments must fail cleanly, naming what is missing.
