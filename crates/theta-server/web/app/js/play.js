@@ -423,8 +423,7 @@ export function playPage() {
         h('div', { class: 'pl-circle-in' },
           h('span', { class: 'pl-pos' }, me ? 'You' : 'theta'),
           (() => { const x = amt(hd.stacks_bb[who]); return h('b', { class: `pl-stk num${x.length > 7 ? ' long' : ''}` }, x); })()),
-        tag ? h('span', { class: 'pl-tag' }, tag) : null,
-        hd.button === who ? h('span', { class: 'pl-dbtn', title: 'Dealer button (small blind)' }, 'D') : null));
+        tag ? h('span', { class: 'pl-tag' }, tag) : null));
   }
   function pendingTag() {
     const p = pending;
@@ -455,6 +454,12 @@ export function playPage() {
       if (who === 'you' && pending?.to != null) bet = pending.to / big();
       if (who === 'you' && pending?.action === 'call') bet = hd.bets_bb.you + (hd.legal?.call_bb || 0);
       if (bet > 0 && !hd.finished) area.append(at(M.toward(map[i].desk, ctr, t), M.toward(map[i].phone, pctr, pt), chip(amt(bet)), `pl-bet-${who}`));
+      // The dealer button lies on the felt in front of the dealer's seat, beside the line its bets use.
+      if (hd.button === who) {
+        const side = (p, dx) => [p[0] + dx, p[1]];
+        area.append(at(side(M.toward(map[i].desk, ctr, 0.45), 8), side(M.toward(map[i].phone, pctr, 0.42), 15),
+          h('span', { class: 'pl-dbtn', title: 'Dealer button (small blind)' }, 'D'), `pl-dbtnpos pl-dbtn-${who}`));
+      }
     }
     // Seats, cards and chips scale with the felt (a short window or a phone), so nothing leaves the table.
     const fit = () => { const ht = area.clientHeight; if (ht > 0) area.style.setProperty('--s', String(Math.max(0.72, Math.min(1, ht / 460)).toFixed(3))); };
