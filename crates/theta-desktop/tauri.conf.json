@@ -12,7 +12,51 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["app"],
-    "icon": ["icons/icon.png", "icons/icon.icns", "icons/icon.ico"]
+    "targets": [
+      "app"
+    ],
+    "icon": [
+      "icons/icon.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "fileAssociations": [
+      {
+        "ext": [
+          "theta"
+        ],
+        "name": "Theta Poker sim",
+        "description": "Theta Poker sim",
+        "role": "Editor",
+        "rank": "Owner",
+        "mimeType": "application/x-theta",
+        "exportedType": {
+          "identifier": "local.theta.desktop.sim",
+          "conformsTo": [
+            "public.data"
+          ]
+        }
+      },
+      {
+        "ext": [
+          "hrcz"
+        ],
+        "name": "HRC hand",
+        "description": "HRC hand (Theta Poker opens it)",
+        "role": "Editor",
+        "rank": "Alternate",
+        "mimeType": "application/x-hrcz"
+      },
+      {
+        "ext": [
+          "cfr"
+        ],
+        "name": "PioSOLVER tree",
+        "description": "PioSOLVER tree (Theta Poker opens it)",
+        "role": "Editor",
+        "rank": "Alternate",
+        "mimeType": "application/x-piosolver-cfr"
+      }
+    ]
   }
 }

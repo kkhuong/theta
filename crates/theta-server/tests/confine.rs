@@ -108,5 +108,27 @@ fn every_file_of_the_server_is_inside_its_root() {
     assert!(root.join("job.json").exists(), "a job's relative save lands in the root");
     assert!(!cwd.join("job.json").exists());
 
+    // The desktop app's grants (crates/theta-desktop): its Sims folder, and each file the user picked in
+    // the system's panels, dropped on the window or opened from Finder. Nothing else outside opens.
+    let sims = base.join("Documents/Theta Poker/Sims");
+    std::fs::create_dir_all(&sims).unwrap();
+    assert!(theta_server::files::grant_dir("relative/dir").is_err(), "grants are absolute paths");
+    theta_server::files::grant_dir(&sims).unwrap();
+    let (status, answer) = post(addr, "/api/hand_config", &json!({"nash": spot, "save": sims.join("first.json")}));
+    assert_eq!(status, 200, "{answer}");
+    assert!(sims.join("first.json").exists());
+    assert_eq!(get(addr, &format!("/api/fs/list?path={}", q(&sims))).0, 200);
+    let picked = outside.join("picked.json");
+    assert_eq!(post(addr, "/api/hand_config", &json!({"nash": spot, "save": &picked})).0, 400);
+    theta_server::files::grant_file(&picked).unwrap();
+    let (status, answer) = post(addr, "/api/hand_config", &json!({"nash": spot, "save": &picked}));
+    assert_eq!(status, 200, "{answer}");
+    // The files written beside a granted file (FILE.*: a Pio export's FILE.theta.json) are covered, its neighbours are not.
+    assert!(theta_server::files::allowed(outside.join("picked.json.theta.json")).is_ok());
+    assert!(theta_server::files::allowed(outside.join("picked.jsonx")).is_err());
+    assert!(theta_server::files::allowed(outside.join("secret.txt")).is_err());
+    assert!(theta_server::files::allowed(sims.join("../../escape.json")).is_err(), "no way up from a granted folder");
+    assert_eq!(get(addr, &format!("/api/fs/download?path={}", q(&outside.join("secret.txt")))).0, 403);
+
     drop(server);
 }

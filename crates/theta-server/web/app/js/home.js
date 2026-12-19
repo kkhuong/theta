@@ -4,6 +4,7 @@
 import { h, clear, store } from './ui.js';
 import { recent } from './files.js';
 import { fs } from './api.js';
+import * as desktop from './desktop.js';
 
 const TOOLS = [
   ['#/tools', 'Tools', 'K', 'ICM and satellites, bubble factors, range equity, tournament structures, the API console.'],
@@ -19,18 +20,19 @@ export function homePage() {
   const lastPf = store.get('postflop.form', null);
   const start = (href, title, key, text) => h('a', { class: 'start', href }, h('span', { class: 'start-t' }, title, key ? h('kbd', null, key) : null), h('span', { class: 'start-d' }, text));
   const recentEl = h('div');
-  function drawRecent() {
-    const files = recent.list().filter((e) => e.kind !== 'multiway').slice(0, 6);
+  // The desktop app's recent files are the shell's (saved and opened files, the autosaves in the Sims folder).
+  async function drawRecent() {
+    const files = (await recent.shown()).filter((e) => e.kind !== 'multiway').slice(0, 6);
     clear(recentEl, files.length ? [
-      h('h2', { class: 'sec-t' }, 'Recent files'),
+      h('h2', { class: 'sec-t' }, 'Recent files', desktop.isDesktop() ? [' ', h('button', { type: 'button', class: 'btn ghost sm', title: 'Every finished solve is saved there', onclick: () => desktop.showSimsFolder().catch(() => {}) }, 'Sims folder')] : null),
       h('div', { class: 'recent-list' }, files.map((e) => {
-        const page = e.kind === 'postflop' ? 'postflop' : 'preflop';
+        const page = e.kind === 'postflop' || e.kind === 'report' ? 'postflop' : 'preflop';
         const x = h('button', { type: 'button', class: 'btn ghost sm fr-x', title: 'Remove from the list (the file stays)', 'aria-label': `Remove ${e.path.split(/[\\/]/).pop()} from the recent files` }, '×');
-        x.addEventListener('click', (ev) => { ev.preventDefault(); recent.remove(e.path); drawRecent(); });
+        x.addEventListener('click', (ev) => { ev.preventDefault(); recent.remove(e.path).then(drawRecent); });
         return h('div', { class: 'fr-row' }, h('a', {
           class: 'recent-item', href: `#/${page}`, title: e.path,
-          onclick: () => store.set('app.pendingOpen', { path: e.path, kind: page }),
-        }, h('span', { class: 'recent-k' }, page === 'postflop' ? 'Postflop' : 'Preflop'), h('span', { class: 'recent-n mono' }, e.path.split(/[\\/]/).pop()), h('span', { class: 'recent-f faint small' }, e.format || '')), x);
+          onclick: () => store.set('app.pendingOpen', { path: e.path, kind: page, as: e.kind || page }),
+        }, h('span', { class: 'recent-k' }, e.kind === 'report' ? 'Report' : page === 'postflop' ? 'Postflop' : 'Preflop'), h('span', { class: 'recent-n mono' }, e.path.split(/[\\/]/).pop()), h('span', { class: 'recent-f faint small' }, e.format || '')), x);
       })),
     ] : null);
   }
@@ -55,11 +57,20 @@ export function homePage() {
       h('div', { class: 'starts' },
         last ? start('#/preflop', last.name || 'Last preflop spot', 'P', last.summary || '') : h('div', { class: 'start' }, h('span', { class: 'start-d' }, 'Your last preflop spot will be here.')),
         lastPf ? start('#/postflop', `Board ${lastPf.board || ''}`, 'F', `Pot ${lastPf.pot}, stack ${lastPf.stack}`) : h('div', { class: 'start' }, h('span', { class: 'start-d' }, 'Your last postflop spot will be here.')),
-        start('#/files', 'Open a file', 'D', 'Solved hands (.theta, .hrcz, .hrcv), spots (.json) and Pio trees (.cfr) in the theta folder.'))),
+        desktop.isDesktop() ? openTile() : start('#/files', 'Open a file', 'D', 'Solved hands (.theta, .hrcz, .hrcv), spots (.json) and Pio trees (.cfr) in the theta folder.'))),
     recentEl,
     h('div', null,
       h('h2', { class: 'sec-t' }, 'Tools'),
       h('div', { class: 'starts sh-tools' }, TOOLS.map(([href, t, k, d]) => start(href, t, k, d)))),
     about));
-  return { el };
+  // File > Clear Menu in the desktop app empties the list here too.
+  window.addEventListener('theta-recent', drawRecent);
+  return { el, dispose: () => window.removeEventListener('theta-recent', drawRecent) };
+}
+
+/** The desktop app's Open: the system's panel (File > Open… ⌘O), and the Sims folder. */
+function openTile() {
+  const open = h('a', { class: 'start', href: '#/', onclick: (e) => { e.preventDefault(); window.dispatchEvent(new CustomEvent('theta-desktop', { detail: { type: 'menu', id: 'open' } })); } },
+    h('span', { class: 'start-t' }, 'Open a file', h('kbd', null, /Mac/.test(navigator.platform) ? '⌘O' : 'Ctrl+O')), h('span', { class: 'start-d' }, '.theta, .hrcz, .hrcv, .json, .cfr'));
+  return open;
 }

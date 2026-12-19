@@ -184,6 +184,7 @@ export async function solve(spot) {
     if (run !== current) return;
     run.state = 'idle';
     run.finished = Date.now();
+    await autosaveRun(run);
   } catch (e) {
     if (run !== current) return;
     run.state = 'failed';
@@ -192,6 +193,24 @@ export async function solve(spot) {
   remember();
   emit('state');
   emit('result');
+}
+
+/**
+ * The desktop app saves every finished Monte Carlo hand on its own (files.js autosave): into the
+ * Sims folder, exact (f32), into the same file again after more sampling or a lock. A file opened
+ * and not changed is not saved again.
+ */
+async function autosaveRun(run) {
+  if (run !== current || run.spot.engine !== 'monte_carlo' || !run.session || run.saved !== false || run.state !== 'idle') return;
+  const { autosave } = await import('./files.js');
+  const path = await autosave({
+    kind: 'preflop', name: run.spot.name || 'Hand', path: run.autosaved || null,
+    write: (p) => live.save(run.session, { path: p }),
+  });
+  if (!path || run !== current) return;
+  run.autosaved = path;
+  if (!run.spot.file) run.spot.file = path;
+  run.saved = true;
 }
 
 async function solveEnumerated(run) {
@@ -352,6 +371,7 @@ export async function cont(iterations, targetCi, opts = {}) {
     await sample(run, iterations, targetCi, { threads: Number(settings.get('threads')) || 0, ...opts });
     run.state = 'idle';
     run.saved = false;
+    await autosaveRun(run);
   } catch (e) {
     run.state = 'failed';
     run.error = e.message;
@@ -623,6 +643,7 @@ export async function applySteps(steps, { iterations = 0 } = {}) {
     }
     run.state = 'idle';
     run.saved = false;
+    await autosaveRun(run);
   } catch (e) {
     run.state = 'idle';
     emit('state');

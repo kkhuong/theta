@@ -66,6 +66,9 @@ How to call them, the conventions (chips, seat order, range notation, decision p
 | [`my_hands`](#my_hands) | Review the hero's decisions in hand histories against theta's solves (My Hands): preflop push / call decisions of short stacks against the push/fold Nash ranges (ICM with payouts), and heads-up postflop decisions against exact flop solves (solve cache; ranges assumed from the preflop line). |
 | [`postflop_best_size`](#postflop_best_size) | Best size sweep over a set of flops: every flop solved once per candidate size of one flop bet (OOP's first bet, or IP's after a check; default 25, 33, 50, 75, 125% of the pot), each candidate a cached flop report. |
 | [`report_queue`](#report_queue) | Flop reports one at a time (GTOpen's report queue): add queues a postflop_report (it starts by itself when the ones before it are done), remove takes a waiting one out, stop stops the running one only (the next then starts), list shows running / waiting / finished, result returns a finished report. estimate: "Takes about" (the pace of the newest report of the same spot times the flops asked for) or "Takes roughly" (any spot's pace); nothing before the first report. |
+| [`postflop_report_save`](#postflop_report_save) | Save a whole postflop report in one file (.theta, kind report): the flop report (postflop_report's answer), then the turn and river reports made from it, with the arguments it was run with, so an expensive report is opened later and never solved again. |
+| [`postflop_report_load`](#postflop_report_load) | Open a report file written by postflop_report_save: the flop report as postflop_report returned it, the turn and river reports, the arguments it was run with, its title and when it was saved. |
+| [`file_kind`](#file_kind) | What a file is, for opening it: format (its extension) and kind: preflop (a hand: .theta, .hrcz, .hrcv), postflop (a heads-up tree: .theta, .cfr), multiway (.theta), report (.theta of postflop_report_save), setup (a hand config .json), or null for a file theta does not open. |
 | [`fast_pack`](#fast_pack) | Fast packs: spots solved ahead of time (overnight) in default mode into the solve cache, pinned, so that during a tournament break the same questions answer at once, also in fast mode (docs/USAGE.md, "Fast packs"). list: the built-in packs and how many spots are ready; show: a pack's spots and their arguments; status; run (a job: solves the spots not ready yet); clear. |
 | [`spot_fingerprint`](#spot_fingerprint) | The spot a solving call's arguments describe, as a fingerprint (16 hex digits): the arguments normalised as the solve cache does (defaults filled in, range texts without spaces) without those that only set the solving or the output (accuracy, iterations, mode, seed, threads, files, ...). |
 | [`preflop_memory`](#preflop_memory) | Before a preflop build: the RAM and GPU memory the game (nash's arguments) needs and whether it will solve on the GPU or the CPU. |
@@ -80,6 +83,7 @@ How to call them, the conventions (chips, seat order, range notation, decision p
 | [`play_state`](#play_state) | Play vs theta: the table and session stats of a session, without acting. |
 | [`play_review`](#play_review) | Play vs theta: review a hand (each of your decisions: theta's strategy for your combo, the EV of every action from theta's solve at that node, your EV loss and a verdict; the range grid by class; theta's decisions; the hand history in PokerStars format) or, without hand, the session: bb/100 with a 95% interval, all-in-adjusted EV, total EV loss, biggest mistakes, theta's thinking times. |
 | [`play_end`](#play_end) | Play vs theta: end a session (final stats); delete removes its file. |
+| [`play_structures`](#play_structures) | Play vs theta: the tournament presets (turbo, hyper, live) for a setup form: name, starting stack, level length and every level's blinds (sb, bb, ante, ante_type, the compact text 100/200(200) and the stack in big blinds). |
 | [`model_list`](#model_list) | Player models: list the presets (station, nit, maniac, reg) and the saved profiles, each with its kind (preset, custom, vault), description and how many of its numbers are measured (with their sample sizes) or estimated. |
 | [`model_get`](#model_get) | Player models: one profile (a preset or a saved one) with every number and its evidence (measured with its sample size n, estimated, or missing: the seat plays theta's equilibrium there), and the lists of positions, spots, actions and postflop tendencies a profile can hold. |
 | [`model_save`](#model_save) | Player models: create or edit a profile (JSON in the models folder). profile: {description, preflop: {position: {spot: {fold, call, raise, allin, raise_to_bb, raise_x}}}, postflop: {street: {cbet, lead, stab, fold_to_bet, raise_vs_bet, fold_to_raise, reraise, bet_size_pct, raise_size_pct}}}; a number is a frequency 0..1 (sizes in bb, x or % of the pot) or {value, evidence: measured\|estimated, n}. |
@@ -2019,6 +2023,45 @@ Flop reports one at a time (GTOpen's report queue): add queues a postflop_report
 | `summary` | boolean |  | `false` | result: leave out the per-flop rows. |
 
 
+## postflop_report_save
+
+Save a whole postflop report in one file (.theta, kind report): the flop report (postflop_report's answer), then the turn and river reports made from it, with the arguments it was run with, so an expensive report is opened later and never solved again.
+
+`theta --json call postflop_report_save '{..}'` · `POST /api/postflop_report_save` · MCP tool `postflop_report_save`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `path` | string | yes |  | The file to write (.theta; another extension is refused). An existing file is replaced only with overwrite. |
+| `flop` | object | yes |  | The flop report: postflop_report's answer (or report_queue's result), as returned. |
+| `request` | object |  |  | The postflop_report arguments the report was made with (kept, so the report can be run again or extended). |
+| `turn` | object |  |  | Turn reports by flop: {"Kh7d2c": report, ...}, each as its operation returned it. |
+| `river` | object |  |  | River reports by flop and turn: {"Kh7d2c As": report, ...}. |
+| `title` | string |  |  | A name for the report (the file's name when not given). |
+| `overwrite` | boolean |  | `false` |  |
+
+
+## postflop_report_load
+
+Open a report file written by postflop_report_save: the flop report as postflop_report returned it, the turn and river reports, the arguments it was run with, its title and when it was saved.
+
+`theta --json call postflop_report_load '{..}'` · `POST /api/postflop_report_load` · MCP tool `postflop_report_load`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `path` | string | yes |  | A report file written by postflop_report_save. |
+
+
+## file_kind
+
+What a file is, for opening it: format (its extension) and kind: preflop (a hand: .theta, .hrcz, .hrcv), postflop (a heads-up tree: .theta, .cfr), multiway (.theta), report (.theta of postflop_report_save), setup (a hand config .json), or null for a file theta does not open. Reads only the file's first bytes.
+
+`theta --json call file_kind '{..}'` · `POST /api/file_kind` · MCP tool `file_kind`
+
+| Argument | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `path` | string | yes |  |  |
+
+
 ## fast_pack
 
 Fast packs: spots solved ahead of time (overnight) in default mode into the solve cache, pinned, so that during a tournament break the same questions answer at once, also in fast mode (docs/USAGE.md, "Fast packs"). list: the built-in packs and how many spots are ready; show: a pack's spots and their arguments; status; run (a job: solves the spots not ready yet); clear. A pack is a built-in name (mtt-40bb), a .json file or an object {name, title, items: [{label, operation, args, boards | flops}]}. Answers are misses again after theta is rebuilt or updated: run the pack again.
@@ -2235,6 +2278,14 @@ Play vs theta: end a session (final stats); delete removes its file.
 | `state` | object |  |  | The whole session (stateless use): the state returned by the previous call. |
 | `delete` | boolean |  | `false` | Also remove the stored session file. |
 
+
+## play_structures
+
+Play vs theta: the tournament presets (turbo, hyper, live) for a setup form: name, starting stack, level length and every level's blinds (sb, bb, ante, ante_type, the compact text 100/200(200) and the stack in big blinds).
+
+`theta --json call play_structures '{..}'` · `POST /api/play_structures` · MCP tool `play_structures`
+
+No arguments.
 
 ## model_list
 

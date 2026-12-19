@@ -7,11 +7,17 @@
 // Open takes any of .theta, .hrcz, .hrcv (HRC's viewer save) and .cfr; a file of the other page
 // opens there (open() routes it). Paths are on the machine that runs theta-website; a bare name is
 // in the theta folder.
+//
+// In the desktop app (desktop.js) Save and Open are the system's own panels: theta's choices (format,
+// precision) come first in a small sheet, then the panel names the file; saved and opened files are
+// the app's recent files (File > Open Recent, the Start page), and finished solves are saved on their
+// own into the Sims folder (autosave()). In a browser the in-page dialogs below stay.
 
 import { run, fs, joinPath, splitPath } from './api.js';
 import { h, clear, field, segmented, dialog, store, toast } from './ui.js';
 import { seatLabels } from './spot.js';
 import { fileBrowser, downloadWhenWritten } from './filebrowser.js';
+import * as desktop from './desktop.js';
 
 const FORMATS = {
   preflop: [
@@ -22,7 +28,11 @@ const FORMATS = {
     ['theta', 'theta (.theta)', 'theta\'s own format: the settings, every regret and strategy sum and the locks; exact, can be solved further.'],
     ['cfr', 'Pio (.cfr)', 'PioSOLVER\'s format (strategies in 16 bits) with the settings beside it (<file>.theta.json).'],
   ],
+  report: [['theta', 'theta (.theta)', 'The whole report: the flop report, then its turn and river reports.']],
+  setup: [['json', 'Setup (.json)', 'The spot\'s settings (HRC\'s hand config): opens in the form, solves again.']],
 };
+/** Kinds whose .theta files have a precision (Exact or Small). */
+const WITH_PRECISION = ['preflop', 'postflop'];
 
 export const OPEN_EXTS = ['theta', 'hrcz', 'hrcv', 'cfr', 'json'];
 
@@ -36,9 +46,75 @@ export const recent = {
     const list = recent.list().filter((e) => e.path !== entry.path);
     list.unshift({ ...entry, at: Date.now() });
     store.set(KEY, list.slice(0, 12));
+    // The desktop app keeps its own list (Open Recent, the Start page), across runs.
+    desktop.noteRecent({ path: entry.path, kind: entry.kind || '', detail: detailOf(entry) });
   },
-  remove(path) { store.set(KEY, recent.list().filter((e) => e.path !== path)); },
+  remove(path) {
+    store.set(KEY, recent.list().filter((e) => e.path !== path));
+    return desktop.isDesktop() ? desktop.forgetRecent(path).catch(() => {}) : Promise.resolve();
+  },
+  /** The list to show: the desktop app's (kept by the shell), else this browser's. */
+  async shown() {
+    if (!desktop.isDesktop()) return recent.list();
+    return (await desktop.recentFiles().catch(() => [])).map((e) => ({ path: e.path, kind: e.kind, format: e.detail, at: e.at * 1000 }));
+  },
 };
+
+/** The line under a recent file's name: the format and the precision ("theta Exact", "HRC", "Report"). */
+function detailOf(entry) {
+  const f = String(entry.format || '');
+  if (entry.kind === 'report') return 'Report';
+  if (/strategy16/.test(f)) return 'theta Small';
+  if (/theta/.test(f)) return 'theta Exact';
+  return { hrcz: 'HRC', hrcv: 'HRC viewer', cfr: 'PioSOLVER', json: 'Setup' }[f] || f;
+}
+
+const FORMAT_LABEL = { theta: 'theta (.theta)', hrcz: 'HRC (.hrcz)', cfr: 'PioSOLVER (.cfr)', json: 'Setup (.json)' };
+
+/**
+ * The desktop app's Save: theta's choices first (Format when the kind has two, Precision for .theta),
+ * then the system's Save panel. `format` given (Export): no format choice. Resolves like saveDialog.
+ */
+async function desktopSave({ kind, name, title, format: fixed = null }) {
+  const formats = (FORMATS[kind] || [['theta']]).map(([id]) => id);
+  let format = fixed || store.get(`app.saveFormat.${kind}`, formats[0]);
+  if (!formats.includes(format)) format = formats[0];
+  let precision = store.get('app.savePrecision', 'f32');
+  const choose = !fixed && formats.length > 1;
+  const precise = WITH_PRECISION.includes(kind);
+  if (choose || (format === 'theta' && precise)) {
+    const precRow = h('div');
+    const precSeg = segmented([['f32', 'Exact', 'The same numbers; can keep solving'], ['strategy16', 'Small', 'Strategies only, several times smaller']], precision, (v) => { precision = v; }, { label: 'Precision' });
+    precRow.append(field('Precision', precSeg));
+    const fmtSeg = choose ? segmented(formats.map((id) => [id, FORMAT_LABEL[id]]), format, (v) => { format = v; precRow.hidden = v !== 'theta'; }, { label: 'Format' }) : null;
+    precRow.hidden = format !== 'theta';
+    const ok = await dialog({ title, width: 440, body: [fmtSeg ? field('Format', fmtSeg) : null, precRow], buttons: [['Cancel', null], ['Save…', true, 'primary']] });
+    if (!ok) return null;
+  }
+  const path = await desktop.savePanel({ kind, format, name: splitPath(name).name || name, title });
+  if (!path) return null;
+  if (!fixed) store.set(`app.saveFormat.${kind}`, format);
+  if (format === 'theta' && precise) store.set('app.savePrecision', precision);
+  return { path, format, precision: format === 'theta' && precise ? precision : null, download: false };
+}
+
+/**
+ * Saves a finished solve on its own (desktop app only): into `path` when the solve has its autosave
+ * file already, else a new file in the Sims folder. `write(path)` writes it. Resolves to the path, or
+ * null in a browser or when it failed (the solve stays on screen, unsaved).
+ */
+export async function autosave({ kind, name, path = null, write, detail = 'theta Exact' }) {
+  if (!desktop.isDesktop()) return null;
+  try {
+    const target = path || await desktop.autosavePath({ kind, format: 'theta', name });
+    await write(target);
+    desktop.noteRecent({ path: target, kind, detail });
+    return target;
+  } catch (e) {
+    toast(`Not saved to the Sims folder: ${e.message || e}`, 'error');
+    return null;
+  }
+}
 
 /** A path the user typed: absolute as it is, a bare name in the theta folder. */
 export async function fileIn(name) {
@@ -54,10 +130,11 @@ const extOf = (path) => splitPath(path).ext.toLowerCase();
  * precision; asks before replacing a file; "Also download a copy" sends the file to this computer
  * once the page has written it. Resolves to { path, format, precision, download } or null.
  */
-export async function saveDialog({ kind, name, title = 'Save', note = null }) {
-  const formats = FORMATS[kind];
-  let format = store.get(`app.saveFormat.${kind}`, 'theta');
-  if (!formats.some(([id]) => id === format)) format = 'theta';
+export async function saveDialog({ kind, name, title = 'Save', note = null, format: fixed = null }) {
+  if (desktop.isDesktop()) return desktopSave({ kind, name, title, format: fixed });
+  const formats = fixed ? FORMATS[kind].filter(([id]) => id === fixed) : FORMATS[kind];
+  let format = store.get(`app.saveFormat.${kind}`, formats[0][0]);
+  if (!formats.some(([id]) => id === format)) format = formats[0][0];
   let precision = store.get('app.savePrecision', 'f32');
   const info = await fs.info();
   // The default name may carry a folder ("hands/x"): start the browser there when it exists.
@@ -83,7 +160,7 @@ export async function saveDialog({ kind, name, title = 'Save', note = null }) {
   const dl = h('input', { type: 'checkbox', checked: store.get('app.saveDownload', false) });
   function sync() {
     clear(hint, formats.find(([id]) => id === format)[2]);
-    precRow.hidden = format !== 'theta';
+    precRow.hidden = format !== 'theta' || !WITH_PRECISION.includes(kind);
     clear(precHint, precision === 'f32' ? 'Exact: continue solving after opening it.' : 'For viewing: strategies within 1/65535, about a third of the size; solving on starts from them.');
   }
   sync();
@@ -108,10 +185,11 @@ export async function saveDialog({ kind, name, title = 'Save', note = null }) {
       if (!replace) continue;
     }
     store.set(`app.saveFormat.${kind}`, format);
-    if (format === 'theta') store.set('app.savePrecision', precision);
+    const precise = extOf(path) === 'theta' && WITH_PRECISION.includes(kind);
+    if (precise) store.set('app.savePrecision', precision);
     store.set('app.saveDownload', dl.checked);
     if (dl.checked) downloadWhenWritten(path, Date.now() / 1000 - 1);
-    return { path, format: extOf(path), precision: extOf(path) === 'theta' ? precision : null, download: dl.checked };
+    return { path, format: extOf(path), precision: precise ? precision : null, download: dl.checked };
   }
 }
 
@@ -131,6 +209,8 @@ function recentRow(e, onPick, onRemoved) {
  * here; routeOpen() sends it to its page.
  */
 export async function openDialog({ kind }) {
+  // The desktop app: the system's Open panel (the shell lets the server read the file picked).
+  if (desktop.isDesktop()) return desktop.openPanel();
   const input = h('input', { type: 'text', class: 'mono', placeholder: kind === 'postflop' ? 'postflop/Kh7d2c.theta' : 'hands/final-table.theta', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'File' });
   let clickOpen = null;
   const fb = fileBrowser({ exts: OPEN_EXTS, onFile: (e) => { input.value = e.path; }, onOpen: (e) => { input.value = e.path; clickOpen?.(); } });
@@ -170,6 +250,12 @@ export async function openDialog({ kind }) {
  * postflop_load_multiway; the app has no multiway page yet).
  */
 export async function kindOf(path) {
+  // The file's own header (file_kind); an older server: by extension and by trying it.
+  try {
+    const k = await run('file_kind', { path });
+    if (k.kind === 'setup') return 'preflop';
+    if (k.kind) return k.kind;
+  } catch { /* below */ }
   const ext = extOf(path);
   if (ext === 'cfr') return 'postflop';
   if (ext !== 'theta') return 'preflop';
@@ -183,24 +269,34 @@ export async function kindOf(path) {
   }
 }
 
-/** Opens a file on its page: the page itself calls `here(path)` when it is its kind. */
+/**
+ * Opens a file on its page: the page itself calls `here(path, kind)` when it is its kind. A report
+ * (postflop_report_save) opens on the Postflop page, with kind "report".
+ */
 export async function routeOpen(path, page, here) {
   const kind = await kindOf(path);
   if (kind === 'multiway') {
     toast('A multiway game: open it with postflop_load_multiway (theta call, MCP or HTTP); the app has no multiway page yet.', 'error');
     return;
   }
-  if (kind === page) { await here(path); return; }
-  store.set('app.pendingOpen', { path, kind });
-  location.hash = `#/${kind}`;
+  const target = kind === 'report' ? 'postflop' : kind;
+  if (target === page && here) { await here(path, kind); return; }
+  store.set('app.pendingOpen', { path, kind: target, as: kind });
+  if (location.hash.replace(/^#\/?/, '').split(/[/?]/)[0] === target) window.dispatchEvent(new CustomEvent('theta-pending-open'));
+  else location.hash = `#/${target}`;
 }
 
 /** A file another page asked this page to open (routeOpen), taken once. */
 export function pendingOpen(kind) {
+  return pendingOpenEntry(kind)?.path || null;
+}
+
+/** As pendingOpen, with what the file is: { path, as } (as: "report" for a report file). */
+export function pendingOpenEntry(kind) {
   const p = store.get('app.pendingOpen', null);
   if (!p || p.kind !== kind) return null;
   store.set('app.pendingOpen', null);
-  return p.path;
+  return { path: p.path, as: p.as || p.kind };
 }
 
 // ---------- opening a preflop hand (moved from Studio) ----------

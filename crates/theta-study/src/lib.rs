@@ -31,6 +31,8 @@ pub mod models;
 pub mod myhands;
 pub mod packs;
 pub mod plots;
+/// Report files (postflop_report_save / _load) and file kinds (file_kind).
+pub mod report_file;
 pub mod postflop;
 pub mod rangeev;
 pub mod report_queue;

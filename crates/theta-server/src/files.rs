@@ -100,13 +100,10 @@ pub fn work_dir() -> PathBuf {
     std::env::var_os("THETA_WORK_DIR").map(PathBuf::from).unwrap_or_else(|| std::env::temp_dir().join("theta-work"))
 }
 
-/// `path` if the server may use it: inside the root (relative paths are taken from the root),
-/// links followed. Unconfined, any path.
-pub fn allowed(path: impl AsRef<Path>) -> Result<PathBuf, String> {
-    let path = path.as_ref();
-    let Some(root) = root() else { return Ok(path.to_path_buf()) };
-    let joined = if path.is_absolute() { path.to_path_buf() } else { root.join(path) };
-    // `..` and `.` undone by hand: the file need not exist yet.
+/// `path` with `..` and `.` undone and links resolved on the part that exists (the file need not
+/// exist yet), so that a link cannot lead out of where it is checked. Relative paths are taken from `base`.
+fn resolve(path: &Path, base: &Path) -> PathBuf {
+    let joined = if path.is_absolute() { path.to_path_buf() } else { base.join(path) };
     let mut plain = PathBuf::new();
     for part in joined.components() {
         match part {
@@ -117,7 +114,6 @@ pub fn allowed(path: impl AsRef<Path>) -> Result<PathBuf, String> {
             other => plain.push(other),
         }
     }
-    // Links resolved on the part that exists, so that a link cannot lead out.
     let mut existing = plain.clone();
     let mut rest = Vec::new();
     while !existing.exists() {
@@ -133,7 +129,87 @@ pub fn allowed(path: impl AsRef<Path>) -> Result<PathBuf, String> {
     for name in rest.into_iter().rev() {
         resolved.push(name);
     }
-    if resolved.starts_with(&root) {
+    resolved
+}
+
+/// What the desktop shell let the server use besides the root: a directory and everything in
+/// it, or one file (and the files written beside it, `FILE.*`, such as a Pio export's
+/// `FILE.theta.json`).
+#[derive(Clone, Debug, PartialEq)]
+enum Grant {
+    Dir(PathBuf),
+    File(PathBuf),
+}
+
+fn granted_cell() -> &'static Mutex<Vec<Grant>> {
+    static GRANTED: OnceLock<Mutex<Vec<Grant>>> = OnceLock::new();
+    GRANTED.get_or_init(Default::default)
+}
+
+/// Most grants kept; the oldest file grants go first (a long session opens many files).
+const MAX_GRANTS: usize = 4096;
+
+/// Lets a confined server use a directory outside its root (with everything in it), as the
+/// desktop app does for its Sims folder. `path` must be absolute; returns it as resolved.
+pub fn grant_dir(path: impl AsRef<Path>) -> Result<PathBuf, String> {
+    grant(path.as_ref(), true)
+}
+
+/// Lets a confined server use one file outside its root (and the files it writes beside it,
+/// `FILE.*`): the desktop app grants each file the user picked in the system's Open or Save
+/// panel, dropped on the window or opened from Finder / Explorer. `path` must be absolute; the
+/// file need not exist yet. Returns it as resolved.
+pub fn grant_file(path: impl AsRef<Path>) -> Result<PathBuf, String> {
+    grant(path.as_ref(), false)
+}
+
+fn grant(path: &Path, dir: bool) -> Result<PathBuf, String> {
+    if !path.is_absolute() {
+        return Err(format!("{} is not an absolute path", path.display()));
+    }
+    let resolved = resolve(path, Path::new("/"));
+    if resolved.parent().is_none() {
+        return Err(format!("{} is a whole disk", path.display()));
+    }
+    let grant = if dir { Grant::Dir(resolved.clone()) } else { Grant::File(resolved.clone()) };
+    let mut list = granted_cell().lock().unwrap();
+    if !list.contains(&grant) {
+        if list.len() >= MAX_GRANTS {
+            if let Some(oldest) = list.iter().position(|g| matches!(g, Grant::File(_))) {
+                list.remove(oldest);
+            }
+        }
+        list.push(grant);
+    }
+    Ok(resolved)
+}
+
+/// Whether a grant covers `resolved` (a resolved path).
+fn is_granted(resolved: &Path) -> bool {
+    granted_cell().lock().unwrap().iter().any(|g| match g {
+        Grant::Dir(dir) => resolved.starts_with(dir),
+        Grant::File(file) => {
+            resolved == file
+                || (resolved.parent() == file.parent()
+                    && match (resolved.file_name(), file.file_name()) {
+                        (Some(name), Some(base)) => {
+                            let (name, base) = (name.to_string_lossy(), base.to_string_lossy());
+                            name.len() > base.len() + 1 && name.starts_with(&*base) && name[base.len()..].starts_with('.')
+                        }
+                        _ => false,
+                    })
+        }
+    })
+}
+
+/// `path` if the server may use it: inside the root (relative paths are taken from the root),
+/// or covered by a grant of the desktop app ([`grant_dir`], [`grant_file`]), links followed.
+/// Unconfined, any path.
+pub fn allowed(path: impl AsRef<Path>) -> Result<PathBuf, String> {
+    let path = path.as_ref();
+    let Some(root) = root() else { return Ok(path.to_path_buf()) };
+    let resolved = resolve(path, &root);
+    if resolved.starts_with(&root) || is_granted(&resolved) {
         Ok(resolved)
     } else {
         Err(format!("{} is outside {}, the only directory this server uses", path.display(), root.display()))

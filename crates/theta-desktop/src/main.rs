@@ -1,17 +1,30 @@
 //! Desktop shell for the web GUI: starts the HTTP server of `theta-website` inside
 //! this process on a free localhost port and opens a window on it. The page in
 //! the window is the same one a browser gets, talking to the same API; nothing
-//! is computed here and the window has no access to Tauri's own commands.
+//! is computed here. The page reaches the shell only through a narrow bridge of a
+//! few commands (`bridge`: what they are and why they are safe).
 //!
-//! What a webview does not do by itself and the shell does for it:
+//! What a desktop app does that a web page cannot, and the shell does for it:
 //!
+//! * **The File menu** (`menu`): New Sim, Open… ⌘O, Open Recent, Close Window, Save ⌘S, Save As…
+//!   ⇧⌘S, Save Setup Only…, Save Report…, Export (HRC .hrcz, PioSOLVER .cfr), Show Sims Folder
+//!   ⌥⌘R; on macOS in the screen's menu bar, on Windows and Linux in the window, with Ctrl.
+//! * **The system's Open and Save panels** (Tauri's dialog plugin, from Rust): the page chooses
+//!   theta's format and precision first, the panel the name and the folder (`desktop_save_panel`).
+//! * **The Sims folder**: every finished solve is saved there on its own (`desktop_autosave_path`;
+//!   default "Theta Poker/Sims" in the documents folder, `THETA_SIMS_DIR` or Settings to change
+//!   it), and saved and opened files are the recent files (Open Recent, the Start page).
+//! * **Files from outside**: a `.theta`, `.hrcz` or `.cfr` double-clicked in Finder / Explorer (the
+//!   bundle's file associations, tauri.conf.json), named on the command line, or dropped on the
+//!   window opens in the page.
+//! * **Unsaved changes**: the dot in the close button on macOS (`edited`); the title stays "theta".
 //! * **Downloads.** A webview has no download bar, and WKWebView cancels a download
 //!   nobody handles. Files go to the user's Downloads folder (never over an existing
-//!   file), and the page is told where (`theta-desktop-download`, see `web/js/desktop.js`).
+//!   file), and the page is told where (`theta-desktop-download`, see `web/app/js/main.js`).
 //! * **Links to other sites** (Help > Online Documentation ..) open in the system's
 //!   browser; the window itself never leaves the server it started.
-//! * **Closing the window** with unsaved results: the page is asked first
-//!   (`window.pieDesktop.requestClose()`) and answers by navigating to
+//! * **Closing the window** (Close Window, Quit, the close button) with unsaved results: the page
+//!   is asked first (`window.pieDesktop.requestClose()`) and answers by navigating to
 //!   `theta-desktop://close`. A second close within a few seconds closes regardless, so a
 //!   page that has stopped answering cannot keep the window open.
 //! * **Quitting** (the window closed, the application quit, or SIGINT, SIGTERM, SIGHUP): the live
@@ -22,13 +35,21 @@
 //! Environment:
 //!
 //! * `THETA_DESKTOP_LOG=1` prints one line per request to stderr.
-//! * `THETA_DESKTOP_WORKSPACE=DIR` is where the file dialogs start (default: the home directory),
-//!   like `theta-website http --workspace DIR`.
+//! * `THETA_DESKTOP_WORKSPACE=DIR` is the server's root (default `~/theta`), like `theta-website http --root DIR`.
+//! * `THETA_SIMS_DIR=DIR` is the Sims folder for this run (over the one chosen in Settings).
+//! * `THETA_DESKTOP_CONFIG=FILE` keeps the Sims folder and the recent files in FILE instead of
+//!   `desktop.json` in the app's configuration folder (checks use it, so they leave the user's list alone).
 //! * `THETA_DESKTOP_SCRIPT=FILE` runs the JavaScript in FILE in the page once it has loaded.
-//!   It exists for automated checks of the shell: the script drives the page as a user would.
+//!   It exists for automated checks of the shell: the script drives the page as a user would
+//!   (`check.js`, `check-files.js`).
+//! * `THETA_DESKTOP_PANEL_ANSWERS=FILE`: the Open, Save and folder panels are not shown; each
+//!   answers the next entry of the JSON list in FILE (a path, or null for Cancel). For automated
+//!   checks only, together with `THETA_DESKTOP_SCRIPT`.
 //! * `THETA_DESKTOP_ADDR=127.0.0.1:PORT` is the address of the server inside (default: any free
 //!   port). The restart after an update sets it, so the window comes back where it was.
 //! * `THETA_NO_UPDATE_CHECK=1`: the public version file is read only when the user asks.
+//!
+//! Arguments: files to open (what Windows and Linux pass for a double-clicked file).
 
 // No console window next to the application on Windows.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -41,7 +62,12 @@ use std::time::{Duration, Instant};
 
 use theta_server::http::HttpServer;
 use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent};
-use tauri::{Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{DragDropEvent, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+
+mod bridge;
+mod edited;
+mod menu;
+mod store;
 
 /// The address the page navigates to when the window may close.
 const CLOSE_SCHEME: &str = "theta-desktop";
@@ -61,6 +87,53 @@ fn open_in_browser(url: &str) {
     let started = std::process::Command::new("xdg-open").arg(url).spawn();
     if let Err(error) = started {
         eprintln!("could not open {url} in the browser: {error}");
+    }
+}
+
+/// Shows a folder in Finder / Explorer / the file manager.
+pub(crate) fn reveal(dir: &std::path::Path) {
+    #[cfg(target_os = "macos")]
+    let started = std::process::Command::new("open").arg(dir).spawn();
+    #[cfg(target_os = "windows")]
+    let started = std::process::Command::new("explorer").arg(dir).spawn();
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let started = std::process::Command::new("xdg-open").arg(dir).spawn();
+    if let Err(error) = started {
+        eprintln!("could not show {}: {error}", dir.display());
+    }
+}
+
+/// A menu item: the page's items go to the page, Open Recent and Show Sims Folder are the shell's.
+fn on_menu(app: &tauri::AppHandle, id: &str) {
+    let Some(window) = app.get_webview_window("main") else { return };
+    if let Some(n) = id.strip_prefix("recent:").and_then(|n| n.parse::<usize>().ok()) {
+        if let Some(path) = menu::recent_path(app, n) {
+            bridge::open_file(app, std::path::Path::new(&path));
+        }
+        return;
+    }
+    match id {
+        "recent-clear" => {
+            let state = app.state::<bridge::Desktop>();
+            let paths: Vec<String> = state.kept.lock().unwrap().recent.iter().map(|e| e.path.clone()).collect();
+            for path in paths {
+                state.kept.lock().unwrap().forget_recent(&path);
+            }
+            let _ = state.kept.lock().unwrap().save(&state.config_file);
+            menu::set_recent(app, &[]);
+            bridge::send(&window, serde_json::json!({"type": "recent"}));
+        }
+        "show-sims" => match app.state::<bridge::Desktop>().sims_dir() {
+            Ok(dir) => reveal(&dir),
+            Err(error) => bridge::send(&window, serde_json::json!({"type": "error", "message": error})),
+        },
+        // Quit asks the page as closing the window does.
+        "quit" => {
+            let _ = window.close();
+        }
+        "open" => bridge::send(&window, serde_json::json!({"type": "menu", "id": "open"})),
+        id if menu::PAGE_ITEMS.contains(&id) => bridge::send(&window, serde_json::json!({"type": "menu", "id": id})),
+        _ => {}
     }
 }
 
@@ -129,10 +202,47 @@ fn main() {
     theta_server::shutdown::on_signals(None);
     let origin = server.url();
     let url: tauri::Url = origin.parse().expect("the server's own address is a URL");
+    let answers = store::PanelAnswers::from_file(std::env::var_os("THETA_DESKTOP_PANEL_ANSWERS").map(PathBuf::from).as_deref())
+        .unwrap_or_else(|error| panic!("THETA_DESKTOP_PANEL_ANSWERS {error}"));
+    // Files named on the command line (Windows and Linux pass a double-clicked file this way).
+    let arguments: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).filter(|p| !p.to_string_lossy().starts_with('-')).collect();
 
     tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .manage(menu::State::default())
+        .menu(menu::build)
+        .on_menu_event(|app, event| on_menu(app, event.id().as_ref()))
+        .invoke_handler(tauri::generate_handler![
+            bridge::desktop_ready,
+            bridge::desktop_open_panel,
+            bridge::desktop_save_panel,
+            bridge::desktop_autosave_path,
+            bridge::desktop_set_edited,
+            bridge::desktop_note_recent,
+            bridge::desktop_recent,
+            bridge::desktop_forget_recent,
+            bridge::desktop_menu_state,
+            bridge::desktop_show_sims_folder,
+            bridge::desktop_choose_sims_folder,
+        ])
         .setup(move |app| {
             let handle = app.handle().clone();
+            let config_file = match std::env::var_os("THETA_DESKTOP_CONFIG") {
+                Some(file) => PathBuf::from(file),
+                None => app.path().app_config_dir()?.join("desktop.json"),
+            };
+            let desktop = bridge::Desktop::new(config_file, app.path().document_dir().ok(), answers);
+            if let Err(error) = desktop.sims_dir() {
+                eprintln!("theta-desktop: the Sims folder: {error}");
+            }
+            menu::set_recent(app.handle(), &desktop.kept.lock().unwrap().existing_recent());
+            app.manage(desktop);
+            // The bridge: its commands, for this window at the server's address only.
+            app.add_capability(bridge::capability(&url))?;
+            for path in &arguments {
+                bridge::open_file(app.handle(), path);
+            }
+            let ready_handle = app.handle().clone();
             let own = url.clone();
             // Where each running download goes: WKWebView does not say it again when it is done.
             let destinations: Arc<Mutex<HashMap<String, PathBuf>>> = Arc::default();
@@ -185,6 +295,11 @@ fn main() {
                     true
                 })
                 .on_page_load(move |window, payload| {
+                    if payload.event() == PageLoadEvent::Started {
+                        // A new page: files to open wait until it asks for them (desktop_ready).
+                        ready_handle.state::<bridge::Desktop>().ready.store(false, Ordering::SeqCst);
+                        return;
+                    }
                     if payload.event() != PageLoadEvent::Finished {
                         return;
                     }
@@ -198,7 +313,15 @@ fn main() {
 
             let asked: Mutex<Option<Instant>> = Mutex::new(None);
             let page = window.clone();
+            let drops = app.handle().clone();
             window.on_window_event(move |event| {
+                // A file dropped on the window opens (the first that theta reads).
+                if let WindowEvent::DragDrop(DragDropEvent::Drop { paths, .. }) = event {
+                    if let Some(path) = paths.iter().find(|p| store::openable(p).is_ok()).or(paths.first()) {
+                        bridge::open_file(&drops, path);
+                    }
+                    return;
+                }
                 if let WindowEvent::CloseRequested { api, .. } = event {
                     let mut asked = asked.lock().unwrap();
                     if asked.is_some_and(|at| at.elapsed() < CLOSE_PATIENCE) {
@@ -216,12 +339,18 @@ fn main() {
         })
         .build(tauri::generate_context!())
         .expect("could not start the window")
-        .run(move |_, event| {
+        .run(move |_app, event| match event {
             // The window closed or the application quits: the server stops with the process, and
             // the Monte Carlo hands with changes go to their working files first.
-            if let tauri::RunEvent::Exit = event {
-                theta_server::shutdown::write_live_hands("closing");
+            tauri::RunEvent::Exit => theta_server::shutdown::write_live_hands("closing"),
+            // macOS: a file double-clicked in Finder or dropped on the Dock icon.
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Opened { urls } => {
+                for path in urls.iter().filter_map(|u| u.to_file_path().ok()) {
+                    bridge::open_file(_app, &path);
+                }
             }
+            _ => {}
         });
 
     // The server stops with the process; this keeps it alive until then.

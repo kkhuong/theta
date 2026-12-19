@@ -856,3 +856,24 @@ fn bb_ante_default_is_blind_first() {
         }
     }
 }
+
+/// Blinds in the UI's one compact form (Kevin 2026-12-18): BB ante `100/200(200)`, an ante from everyone
+/// `100(25)/200(25)`, none `100/200`; the presets of `play_structures` carry it for every level.
+#[test]
+fn blinds_in_the_compact_form() {
+    use theta_play::rules::AnteType;
+    use theta_play::session::blinds_text;
+    assert_eq!(blinds_text(100, 200, 200, AnteType::Bb), "100/200(200)");
+    assert_eq!(blinds_text(100, 200, 200, AnteType::BbAnteFirst), "100/200(200)");
+    assert_eq!(blinds_text(100, 200, 25, AnteType::Regular), "100(25)/200(25)");
+    assert_eq!(blinds_text(100, 200, 0, AnteType::Bb), "100/200");
+    assert_eq!(blinds_text(100, 200, 50, AnteType::None), "100/200");
+    assert_eq!(blinds_text(5000, 10000, 10000, AnteType::Bb), "5,000/10,000(10,000)");
+    let v = theta_play::play_structures(&serde_json::json!({})).unwrap().json;
+    let live = v["presets"].as_array().unwrap().iter().find(|p| p["id"] == "live").unwrap();
+    assert_eq!(live["levels"][0]["blinds"], "100/200(200)");
+    assert_eq!(live["levels"][0]["stack_bb"], 100.0);
+    let turbo = v["presets"].as_array().unwrap().iter().find(|p| p["id"] == "turbo").unwrap();
+    assert_eq!(turbo["levels"][0]["blinds"], "10/20");
+    assert_eq!(turbo["starting_stack"], 1500);
+}

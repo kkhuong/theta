@@ -4,7 +4,7 @@
 //! and theta-runtime only, never on theta-api, so a website can use it alone; theta-api's operations
 //! `play_*` name it, give the schemas and wrap its results.
 //!
-//! [`play_new`], [`play_act`], [`play_state`], [`play_review`], [`play_end`] take the operations'
+//! [`play_new`], [`play_act`], [`play_state`], [`play_review`], [`play_end`], [`play_structures`] take the operations'
 //! arguments as JSON and return the JSON and text views ([`Output`]). A session is a
 //! JSON blob: kept in `<play dir>/sessions/<id>.json` (`session` names it) or passed whole as
 //! `state` (a stateless server: the result then carries the new `state`). theta's preflop
@@ -210,6 +210,8 @@ fn hand_view(s: &Session, h: &session::Hand) -> Value {
         "finished": h.finished,
         "result": h.result.as_ref().map(|r| json!({"net_bb": r.net_bb, "allin_ev_bb": r.allin_ev_bb, "allin_equity": r.allin_equity, "showdown": r.showdown})),
         "settings_structure": s.structure(),
+        "big_blind": t.structure.big_blind,
+        "blinds": session::blinds_text(t.structure.small_blind, t.structure.big_blind, t.structure.ante, t.structure.ante_type),
     })
 }
 
@@ -302,6 +304,12 @@ fn tournament_view(s: &Session) -> Value {
         "levels": m.structure.levels.len(),
         "sb": l.sb, "bb": l.bb, "ante": l.ante, "ante_type": l.ante_type,
         "level_text": session::level_text(&rules::Structure { stack: 0, small_blind: l.sb, big_blind: l.bb, ante: l.ante, ante_type: l.ante_type }),
+        "blinds": session::blinds_text(l.sb, l.bb, l.ante, l.ante_type),
+        "next_blinds": (next.level + 1 < m.structure.levels.len()).then(|| {
+            let n = m.structure.level(next.level + 1);
+            session::blinds_text(n.sb, n.bb, n.ante, n.ante_type)
+        }),
+        "level_length_ms": if m.structure.level_hands.is_none() { m.structure.level_minutes.map(|x| (x * 60_000.0).round() as u64) } else { None },
         "hands_to_next_level": hands,
         "ms_to_next_level": ms,
         "level_hands": m.structure.level_hands,
@@ -343,6 +351,7 @@ fn tournament_stats(s: &Session) -> Value {
         let mut r = row(&hs);
         r["level"] = json!(l + 1);
         r["blinds"] = json!(session::level_text(t));
+        r["level_blinds"] = json!(session::blinds_text(t.small_blind, t.big_blind, t.ante, t.ante_type));
         levels.push(r);
     }
     let mut depths = vec![];
@@ -601,6 +610,34 @@ pub fn play_review(args: &Value) -> Result<Output, String> {
         "history": hist});
     let t = format!("{}\n{}", serde_json::to_string_pretty(&st).unwrap(), "");
     Ok(Output { text: t, json: v })
+}
+
+/// The tournament presets (`play_structures`): each preset's name, starting stack, level length and levels, with
+/// the blinds in the compact form and the stack in big blinds at each level, for a setup form to show before
+/// `play_new`.
+pub fn play_structures(_args: &Value) -> Result<Output, String> {
+    let presets: Vec<Value> = ["turbo", "hyper", "live"]
+        .iter()
+        .map(|id| {
+            let p = tournament::preset(id).expect("a preset");
+            json!({
+                "id": id, "name": p.name, "starting_stack": p.starting_stack, "level_minutes": p.level_minutes,
+                "level_hands": p.level_hands, "count_thinking": p.count_thinking,
+                "levels": p.levels.iter().map(|l| json!({
+                    "sb": l.sb, "bb": l.bb, "ante": l.ante, "ante_type": l.ante_type,
+                    "blinds": session::blinds_text(l.sb, l.bb, l.ante, l.ante_type),
+                    "stack_bb": p.starting_stack as f64 / l.bb as f64,
+                })).collect::<Vec<_>>(),
+            })
+        })
+        .collect();
+    let text = presets
+        .iter()
+        .map(|p| format!("{}: {} ({} chips, {} levels, {}-minute levels)", p["id"].as_str().unwrap_or(""), p["name"].as_str().unwrap_or(""),
+            p["starting_stack"], p["levels"].as_array().map_or(0, Vec::len), p["level_minutes"]))
+        .collect::<Vec<_>>()
+        .join("\n");
+    Ok(Output { json: json!({"presets": presets, "max_starting_stack": 32_767}), text })
 }
 
 pub fn play_end(args: &Value) -> Result<Output, String> {

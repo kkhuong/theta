@@ -1,13 +1,15 @@
 // theta app: the shell (top bar, navigation, the ⋯ menu: settings, help, updates, about),
 // the router (#/preflop, #/postflop, #/ranges, #/), the global keys, the shortcuts dialog, the
 // restart and update lines, and the guards before leaving the page or closing the desktop window.
-// Each page is a module whose `xxxPage()` returns { el, dispose?, onKey?(event) -> handled }.
+// Each page is a module whose `xxxPage()` returns { el, dispose?, onKey?(event) -> handled, openPath?(path, kind),
+// fileActions? (the File menu of the desktop app: desktop.js setFileActions) }.
 
 import { h, clear, icon, ICONS, dialog, store, toast } from './ui.js';
 import { menuButton } from './menu.js';
 import { settings } from './settings.js';
 import * as solver from './solve.js';
 import { installUpdates, checkForUpdates, leavingForUpdate } from './update.js';
+import * as desktop from './desktop.js';
 
 const PAGES = {
   '': { title: 'Start', load: () => import('./home.js').then((m) => m.homePage()) },
@@ -129,6 +131,7 @@ async function route() {
   const page = PAGES[id] ? id : '';
   if (page === routeId && current) return;
   try { current?.dispose?.(); } catch (e) { console.error(e); }
+  desktop.setFileActions(null);
   routeId = page;
   for (const [k, a] of Object.entries(links)) { if (k === page) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
   document.title = page ? `${PAGES[page].title} · theta` : 'theta';
@@ -137,6 +140,7 @@ async function route() {
     const p = await PAGES[page].load();
     if (routeId !== page) { p.dispose?.(); return; }
     current = p;
+    desktop.setFileActions(p.fileActions || null);
     clear(main, p.el);
     store.set('lastPage', page);
   } catch (e) {
@@ -188,7 +192,9 @@ export function busy() {
   return [...main.querySelectorAll('.pb')].some((p) => !p.hidden && !p.closest('[hidden]'));
 }
 
-const askBeforeLeaving = () => settings.get('confirmLeave') !== false && !leavingForUpdate() && busy();
+// Results not saved anywhere (desktop app: a lock edit after the autosave, an autosave that failed) count as well.
+const unsavedWork = () => busy() || desktop.edited();
+const askBeforeLeaving = () => settings.get('confirmLeave') !== false && !leavingForUpdate() && unsavedWork();
 window.addEventListener('beforeunload', (e) => {
   if (!askBeforeLeaving()) return;
   e.preventDefault();
@@ -210,10 +216,29 @@ window.pieDesktop = {
     if (!askBeforeLeaving()) { close(); return; }
     askingClose = true;
     try {
-      const ok = await dialog({ title: 'Close theta?', body: h('p', null, 'A solve is running. Closing the program stops it; what is not saved is lost.'), buttons: [['Keep working', null], ['Close the program', true, 'danger']] });
+      const text = busy() ? 'A solve is running. Closing the program stops it; what is not saved is lost.' : 'Some results are not saved. Closing the program loses them.';
+      const ok = await dialog({ title: 'Close theta?', body: h('p', null, text), buttons: [['Keep working', null], ['Close the program', true, 'danger']] });
       if (ok) close();
     } finally { askingClose = false; }
   },
 };
 
 installUpdates(updateEl, { busy });
+
+// ---------- the desktop app: File menu, files from outside, the unsaved-changes mark ----------
+
+desktop.installDesktop({
+  // A file from Finder / Explorer, a drop, Open… or Open Recent: to its page.
+  open: (path) => import('./files.js').then((f) => f.routeOpen(path, routeId, current?.openPath)).catch((e) => toast(e.message, 'error')),
+  menu: (id, message) => {
+    if (id === 'error') toast(message, 'error');
+    else if (id === 'new') location.hash = '#/';
+    else if (id === 'settings') openSettings();
+    else if (id === 'about') import('./about.js').then((x) => x.openAbout());
+    else if (id === 'help') location.hash = '#/help';
+    else if (id === 'shortcuts') shortcuts();
+    else if (['save', 'save-as', 'save-setup', 'save-report', 'export-hrcz', 'export-cfr'].includes(id)) toast('Nothing to save on this page.');
+  },
+});
+// The preflop hand: a solve running or results not saved anywhere.
+solver.on(() => { desktop.mark('preflop', busy() || solver.unsaved()); desktop.refreshMenu(); });

@@ -409,6 +409,13 @@ fn play_operations() -> Vec<Operation> {
             description: "Play vs theta: end a session (final stats); delete removes its file.",
             input_schema: play::end_schema(),
         },
+        Operation {
+            name: "play_structures",
+            description: "Play vs theta: the tournament presets (turbo, hyper, live) for a setup form: name, starting \
+                          stack, level length and every level's blinds (sb, bb, ante, ante_type, the compact text \
+                          100/200(200) and the stack in big blinds).",
+            input_schema: play::structures_schema(),
+        },
     ]
 }
 
@@ -478,6 +485,27 @@ fn postflop_study_operations() -> Vec<Operation> {
                           or \"Takes roughly\" (any spot's pace); nothing before the first report. The waiting reports and the \
                           paces are kept in report_queue.json in the solve cache's directory.",
             input_schema: theta_study::report_queue::schema(),
+        },
+        Operation {
+            name: "postflop_report_save",
+            description: "Save a whole postflop report in one file (.theta, kind report): the flop report (postflop_report's \
+                          answer), then the turn and river reports made from it, with the arguments it was run with, so an \
+                          expensive report is opened later and never solved again.",
+            input_schema: theta_study::report_file::save_schema(),
+        },
+        Operation {
+            name: "postflop_report_load",
+            description: "Open a report file written by postflop_report_save: the flop report as postflop_report returned it, \
+                          the turn and river reports, the arguments it was run with, its title and when it was saved.",
+            input_schema: theta_study::report_file::load_schema(),
+        },
+        Operation {
+            name: "file_kind",
+            description: "What a file is, for opening it: format (its extension) and kind: preflop (a hand: .theta, .hrcz, \
+                          .hrcv), postflop (a heads-up tree: .theta, .cfr), multiway (.theta), report (.theta of \
+                          postflop_report_save), setup (a hand config .json), or null for a file theta does not open. Reads \
+                          only the file's first bytes.",
+            input_schema: theta_study::report_file::kind_schema(),
         },
         Operation {
             name: "fast_pack",
@@ -626,6 +654,9 @@ fn call_op(name: &str, args: &Value) -> Result<Output, String> {
         "postflop_report" => theta_study::postflop::report(args).map(Output::from),
         "postflop_best_size" => theta_study::best_size::run(args).map(Output::from),
         "report_queue" => theta_study::report_queue::run(args).map(Output::from),
+        "postflop_report_save" => theta_study::report_file::save(args).map(Output::from),
+        "postflop_report_load" => theta_study::report_file::load(args).map(Output::from),
+        "file_kind" => theta_study::report_file::kind(args).map(Output::from),
         "fast_pack" => theta_study::packs::run(args).map(Output::from),
         "spot_fingerprint" => cache::fingerprint_op(args),
         "postflop_turn_cards" => theta_study::turn_cards::run(args).map(Output::from),
@@ -637,6 +668,7 @@ fn call_op(name: &str, args: &Value) -> Result<Output, String> {
         "play_state" => play::play_state(args),
         "play_review" => play::play_review(args),
         "play_end" => play::play_end(args),
+        "play_structures" => play::play_structures(args),
         _ => postflop::exploit_call(name, args).or_else(|| models::call(name, args)).or_else(|| gui::call(name, args)).unwrap_or_else(|| Err(format!(
             "unknown operation \"{name}\"; available: {}",
             operations().iter().map(|o| o.name).collect::<Vec<_>>().join(", ")
@@ -735,8 +767,8 @@ mod tests {
         for op in operations() {
             assert_eq!(op.input_schema["type"], "object", "{}", op.name);
             // Operations whose arguments are all optional (player models: list, a VAULT model of everyone; break
-            // packs: list).
-            if ["model_list", "model_from_vault", "fast_pack"].contains(&op.name) {
+            // packs: list; Play's tournament presets).
+            if ["model_list", "model_from_vault", "fast_pack", "play_structures"].contains(&op.name) {
                 continue;
             }
             // Calling without arguments must fail cleanly, naming what is missing.

@@ -22,6 +22,7 @@ import { setStatus } from './main.js';
 import { openTrainer, preflopDeal } from './trainer.js';
 import { sideBySide } from './sidebyside.js';
 import { saveDialog, openDialog, routeOpen, pendingOpen, recent, openFile } from './files.js';
+import * as desktop from './desktop.js';
 import { run as call } from './api.js';
 import { seatModelsSection, modelsArg, preflopModelsPanel } from './models.js';
 import { menuButton, popupMenu } from './menu.js';
@@ -1017,8 +1018,9 @@ export function preflopPage() {
     const k = e.key.toLowerCase();
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { startSolve(); return true; }
     if (e.key === 'Escape' && solver.busy()) { solver.cancel(); return true; }
-    if ((e.metaKey || e.ctrlKey) && !e.altKey && k === 's') { saveSolved(); return true; }
-    if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && k === 'o') { openSaved(); return true; }
+    // In the desktop app ⌘S / ⌘O are the File menu's (fileActions below).
+    if (!desktop.isDesktop() && (e.metaKey || e.ctrlKey) && !e.altKey && k === 's') { saveSolved(); return true; }
+    if (!desktop.isDesktop() && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && k === 'o') { openSaved(); return true; }
     if (typing(t)) return false;
     if (!last || !path) return false;
     if ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') {
@@ -1096,7 +1098,45 @@ export function preflopPage() {
     emptyState();
   })();
 
-  return { el, onKey, dispose: () => { offs.forEach((f) => f()); setStatus(); } };
+  // ---------- the desktop app's File menu (desktop.js) ----------
+  const mcHand = () => { const r = solver.current; return !!r && r.spot.engine === 'monte_carlo' && !!(r.session || r.file); };
+  /** Save (⌘S): into the hand's file (its autosave or the file it was saved as) when it has changes, else Save As. */
+  async function saveInPlace() {
+    const r = solver.current;
+    if (!mcHand() || solver.busy()) { await saveSolved(); return; }
+    const file = r.spot.file;
+    if (!file || !/\.(theta|hrcz)$/i.test(file)) { await saveSolved(); return; }
+    if (!solver.unsaved()) { toast(`Saved ${file.split(/[\\/]/).pop()}`); return; }
+    setStatus(`Saving ${file}…`);
+    try { await solver.saveHand(file); recent.add({ path: file, kind: 'preflop', name: r.spot.name, format: file.split('.').pop() }); toast(`Saved ${file}`); } catch (e) { toast(e.message, 'error'); } finally { setStatus(); }
+  }
+  /** Save Setup Only: the spot's settings (HRC's hand config, .json), without the solved tree. */
+  async function saveSetup() {
+    let spot;
+    try { spot = solver.current?.spot || await form.spot(); } catch (e) { toast(e.message, 'error'); return; }
+    const target = await saveDialog({ kind: 'setup', name: (spot.name || 'spot').replace(/[\\/:*?"<>|]/g, ''), title: 'Save Setup Only', format: 'json' });
+    if (!target) return;
+    try { await call('hand_config', { nash: spot.args, save: target.path }); recent.add({ path: target.path, kind: 'preflop', name: spot.name, format: 'json' }); toast(`Saved ${target.path}`); } catch (e) { toast(e.message, 'error'); }
+  }
+  async function exportAs(format) {
+    const r = solver.current;
+    if (format !== 'hrcz' || !mcHand() || solver.busy()) { toast('Solve or open a full tree first.'); return; }
+    const target = await saveDialog({ kind: 'preflop', name: (r.spot.name || 'hand').replace(/[\\/:*?"<>|]/g, ''), title: 'Export to HRC', format: 'hrcz' });
+    if (!target) return;
+    setStatus(`Saving ${target.path}…`);
+    try { await solver.saveHand(target.path); toast(`Saved ${target.path}`); } catch (e) { toast(e.message, 'error'); } finally { setStatus(); }
+  }
+  const fileActions = {
+    save: saveInPlace, saveAs: saveSolved, saveSetup, exportAs,
+    state: () => ({ save: mcHand() || !!solver.current?.session, setup: true, exportHrcz: mcHand() }),
+  };
+
+  // A file for this page while it is on screen (files.js routeOpen without the page's own handler).
+  const onPending = () => { const p = pendingOpen('preflop'); if (p) openHand(p).catch((e) => toast(e.message, 'error')); };
+  window.addEventListener('theta-pending-open', onPending);
+  offs.push(() => window.removeEventListener('theta-pending-open', onPending));
+
+  return { el, onKey, openPath: (p) => openHand(p), fileActions, dispose: () => { offs.forEach((f) => f()); setStatus(); } };
 }
 
 /** theta's own preflop EQR is shown only with the advanced setting (GTO Wizard has no preflop EQ / EQR). */
