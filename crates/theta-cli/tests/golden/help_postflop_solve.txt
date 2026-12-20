@@ -47,7 +47,7 @@ Options:
       --accuracy <ACCURACY>
           Target exploitability, % of the pot (default 0.05 on a flop, 0.5 on a turn or river; --mode fast: 1.5)
       --max-iterations <MAX_ITERATIONS>
-          [default: 1000]
+          Stop after this many iterations (default 2000 on a flop, 1200 on a turn or river)
       --mode <MODE>
           Study mode: default (exact, the default) or fast (1.5 % of the pot or 60 s, a simpler tree when the full one would not make it; the result says the accuracy reached). docs/USAGE.md, "Fast mode and Default mode" [possible values: default, fast]
       --time-limit <TIME_LIMIT>
