@@ -81,6 +81,11 @@ iteration:
   this Mac; exact bunching was always breadth-first.) The CPU+GPU split is not affected: it walks the top tree on the
   CPU.
 
+**A cost found afterwards and fixed** (merge/README.md in ../gpu_subtree_2026-12-18): the 8-bit path in the hot
+loops slowed f32 and low_memory trees about 10 %. The host now compiles it only for trees with 8-bit rows (`R8ROWS`),
+and f32 and low_memory are back within 1-3 % of the merged kernel, with the same bits. The compact rows above use the
+8-bit path, unchanged.
+
 ## Next
 
 - The split with compact rows (the CPU top walk and units read 8-bit rows: `walk_last_iterate` does already).

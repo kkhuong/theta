@@ -72,7 +72,27 @@ display), not a regression. The night-window re-run is below when taken.
 Agreement after the same iterations (`day/summary.md`, last block): mean gain and OOP EV as on Dec 18, e.g. river_big
 0.0417 % pot, EV 377.8926 on all three; turn 2.3200 (CPU) / 2.3184 (breadth-first) / 2.3197 (subtree).
 
+**Quiet** (`quiet/`, 18:19, load 2.07, `BENCH_ANYTIME=1`; binary of theta-gpu-both-compact before its R8ROWS fix):
+the rivers came out 8-30 % slower than on Dec 18 again. An A/B in one quiet window (18:20-18:30, 3 alternating
+repeats each, `GPU_SUBTREE=1 ONLY=gpu`, ms per iteration) separated the causes:
+
+| spot | merged kernel (11e7296) | + 8-bit rows, before R8ROWS | + R8ROWS (d13fb26) | Dec 18 (night) |
+|---|---|---|---|---|
+| river (river_srp) f32 | 0.066-0.068 | 0.069-0.070 | 0.065 | 0.0614 |
+| river_big f32 | 0.147-0.150 | 0.161-0.165 | 0.152 | 0.1423 |
+| turn f32 | 3.00-3.05 | 3.33-3.34 | 3.07-3.09 | 2.9737 |
+| turn low_memory | 2.69-2.77 | 3.06-3.07 | 2.69 | 2.7328 |
+
+- **The merged kernel is within 3-8 % of Dec 18** (turn 2-3 %, rivers within run-to-run noise of a 60 us pass). No
+  regression from the port. The first river run of a window is slower (0.085 ms, a cold GPU clock), which is why
+  single by-day runs read high.
+- **The 8-bit support cost f32 and low_memory about 10 %**: a per-entry branch and index table in the hot loops.
+  Fixed in d13fb26: the host compiles the 8-bit path only for a tree that has 8-bit rows (`R8ROWS`). Since then f32
+  and low_memory are back within 1-3 % of the merged kernel, with the same answers (OOP EV 378.6589, 377.8926,
+  312.2883, 314.2680 in all three builds).
+
 ## Files
 
 - `run.sh`: the re-measure (wraps ../bench.sh with the gate1 cases).
 - `day/`: the day run (`runs.txt`, `summary.md`, `meta.txt`, `swap.log`).
+- `quiet/`: the quiet run (same files).
