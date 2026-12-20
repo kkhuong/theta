@@ -87,11 +87,13 @@ jobs:
         include:
           - name: linux-lavapipe
             os: ubuntu-24.04
+            backend: vulkan
           - name: windows-warp
             os: windows-2025
             backend: dx12
           - name: macos-dry-run
             os: macos-15
+            backend: metal
     env:
       WGPU_BACKEND: ${{ matrix.backend }}
     steps:
