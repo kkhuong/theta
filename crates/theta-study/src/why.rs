@@ -33,3 +33,16 @@ pub fn bet_label(kind: BetKind) -> &'static str {
         BetKind::Draw => "draw",
     }
 }
+
+/// The name of a kind of call (a call explained against the fold).
+pub fn call_label(kind: theta_postflop::exploit::CallKind) -> &'static str {
+    use theta_postflop::exploit::CallKind;
+    match kind {
+        CallKind::None => "none",
+        CallKind::Catcher => "bluff-catcher",
+        CallKind::ValueCall => "value call",
+        CallKind::Drawing => "drawing call",
+        CallKind::Float => "float",
+        CallKind::Improve => "call to improve",
+    }
+}
