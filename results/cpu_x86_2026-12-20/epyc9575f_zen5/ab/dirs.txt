@@ -1,0 +1,2 @@
+BASE=/root/theta/target/x86_64-unknown-linux-gnu/release
+V3=/root/theta/target-x86-64-v3/x86_64-unknown-linux-gnu/release

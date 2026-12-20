@@ -53,12 +53,12 @@
 # `run` writes it) and prints `compare --tol OUT_DIR/base OUT_DIR/new`.
 #
 # Settings: THETA_CACHE=off (no solve cache), THETA_TUNE=off (built-in speed defaults: every core);
-# THETA_COMPAT, THETA_FGS, THETA_ICM, THETA_ENDS, THETA_THREADS unset (theta's own numbers). The preflop cases
-# other than tables_cold use one table cache directory filled before they run (OUT_DIR/raw/warm: mapped
-# tables, as a user's second run). Ante structure: postflop cases have NO ante (the pot is dead money at the
-# root); preflop cases post a BB ante of 1bb first, from the stack (bb_ante_first / BigBlindAnteFirst), no other
-# ante; play_turn / play_river / play100 use Play's structures (play_* no ante, blinds 100/200; play100 `live`:
-# 1bb BB ante before the blind, from the stack).
+# THETA_X86_LEVEL=baseline (each program runs itself, not the x86-64-v3 copy beside it); THETA_COMPAT, THETA_FGS,
+# THETA_ICM, THETA_ENDS, THETA_THREADS unset (theta's own numbers). The preflop cases other than tables_cold use one
+# table cache directory filled before they run (OUT_DIR/raw/warm: mapped tables, as a user's second run). Ante
+# structure: postflop cases have NO ante (the pot is dead money at the root); preflop cases post a BB ante of 1bb
+# first, from the stack (bb_ante_first / BigBlindAnteFirst), no other ante; play_turn / play_river / play100 use
+# Play's structures (play_* no ante, blinds 100/200; play100 `live`: 1bb BB ante before the blind, from the stack).
 #
 # Cases (`scripts/bench.sh list`), fingerprints:
 #   k72r, turn, river, river2k, conc_turn4: sha256 of pf_perf's fingerprint file (exploitability, EVs, root
@@ -462,7 +462,9 @@ use_side() {
 }
 
 clean_env() {
-  export THETA_CACHE=off THETA_TUNE=off
+  # THETA_X86_LEVEL=baseline: every program runs as given (a baseline x86_64 build would otherwise start the x86-64-v3
+  # copy next to it, the default since 2026-12-20), so `ab` times the two builds it is handed.
+  export THETA_CACHE=off THETA_TUNE=off THETA_X86_LEVEL=baseline
   unset THETA_COMPAT THETA_FGS THETA_ICM THETA_ENDS THETA_THREADS THETA_TABLE_CACHE THETA_TABLE_CACHE_DIR RAYON_NUM_THREADS PF_PERF_ITERS FGS_BENCH_DUMP
 }
 

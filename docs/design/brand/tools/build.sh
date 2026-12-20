@@ -1,5 +1,6 @@
 #!/bin/bash
-# build.sh DEST : every Theta Poker brand file into DEST (docs/design/brand of a theta checkout)
+# build.sh DEST : every Theta brand file (the shared bird icons, the Theta Solver and Theta Poker wordmarks) into DEST
+# (docs/design/brand of a theta checkout)
 set -e
 D="$(cd "$(dirname "$0")" && pwd)"; DEST="${1:-$D/..}"; R="$D/render.sh"; O="$D/out"
 snake -I "$D/make_brand.py" "$O" >/dev/null
@@ -10,10 +11,14 @@ cp "$O"/*.svg "$DEST/"
 "$R" "$O/theta-poker-app-icon.svg" 512 512 "$DEST/png/theta-poker-app-icon-512.png"
 "$R" "$O/theta-poker-icon.svg" 512 512 "$DEST/png/theta-poker-icon-512.png"
 "$R" "$O/theta-poker-icon.svg" 180 180 "$DEST/png/theta-poker-icon-180.png"
-"$R" "$O/theta-poker-two-line.svg" 487 144 "$DEST/png/theta-poker-two-line.png"
-"$R" "$O/theta-poker-two-line.svg" 974 287 "$DEST/png/theta-poker-two-line@2x.png"
-"$R" "$O/theta-poker-one-line.svg" 358 52 "$DEST/png/theta-poker-one-line.png"
-"$R" "$O/theta-poker-one-line.svg" 716 104 "$DEST/png/theta-poker-one-line@2x.png"
+# wordmarks of each brand (one-line widths: make_brand.py prints them)
+for b in solver:368:736 poker:358:716; do
+  IFS=: read -r n w1 w2 <<< "$b"
+  "$R" "$O/theta-$n-two-line.svg" 487 144 "$DEST/png/theta-$n-two-line.png"
+  "$R" "$O/theta-$n-two-line.svg" 974 287 "$DEST/png/theta-$n-two-line@2x.png"
+  "$R" "$O/theta-$n-one-line.svg" "$w1" 52 "$DEST/png/theta-$n-one-line.png"
+  "$R" "$O/theta-$n-one-line.svg" "$w2" 104 "$DEST/png/theta-$n-one-line@2x.png"
+done
 # favicon / Windows icon: the tuned drawing up to 32px, the regular one above
 for s in 16 24 32; do "$R" "$O/theta-poker-icon-small.svg" $s $s "$D/ico/$s.png"; done
 for s in 48 64 256; do "$R" "$O/theta-poker-icon.svg" $s $s "$D/ico/$s.png"; done

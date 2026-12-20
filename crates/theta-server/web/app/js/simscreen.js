@@ -12,8 +12,9 @@
 //   s.el; await s.open(path); s.refresh(); s.dispose(); s.onKey(event) -> handled
 //
 // adapter (simspost.js for postflop):
-//   spot() -> { title, sub, sub2, tag, tagTip, tagEl? }   the spot card (tagEl: a node shown instead of the tag,
-//                                                     e.g. the preflop page's cEV | ICM | Both switch)
+//   spot() -> { title, sub, sub2, tag, tagTip, tagEl?, stop? }   the spot card (tagEl: a node shown instead of the
+//                                                     tag, e.g. the preflop page's cEV | ICM | Both switch; stop: how
+//                                                     the solve stopped, { label, tip } of simsmodel.js stopLabel)
 //   root() -> path; child(path, token) -> path
 //   node(path) -> Promise<node>                       simsmodel.js postflopNode's shape
 //   edit()                                            the spot's setup ("Change")
@@ -143,7 +144,7 @@ export function createSimScreen(adapter) {
       h('span', { class: 'sm-spot-t' }, sp.title),
       sp.sub ? h('span', { class: 'sm-sub' }, sp.sub) : null,
       sp.sub2 ? h('span', { class: 'sm-sub' }, sp.sub2) : null,
-      h('span', { class: 'sm-spot-f' }, sp.tagEl || h('span', { class: 'sm-tag', title: sp.tagTip || '' }, sp.tag), h('button', { type: 'button', class: 'sm-sub sm-linkbtn', title: 'Edit the spot and solve again', onclick: () => adapter.edit() }, 'Change')));
+      h('span', { class: 'sm-spot-f' }, sp.tagEl || h('span', { class: 'sm-tag', title: sp.tagTip || '' }, sp.tag), sp.stop ? h('span', { class: `sm-tag sm-tag-s sm-stop sm-stop-${sp.stop.kind}`, title: sp.stop.tip }, sp.stop.label) : null, h('button', { type: 'button', class: 'sm-sub sm-linkbtn', title: 'Edit the spot and solve again', onclick: () => adapter.edit() }, 'Change')));
     const out = [backCard, spotCard];
     for (const c of cards) out.push(stripCard(c));
     clear(stripEl, out);

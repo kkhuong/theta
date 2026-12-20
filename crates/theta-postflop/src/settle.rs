@@ -28,11 +28,17 @@
 //! the mean of the last `smooth` usable checks (default 3 there, 1 = none for DCFR's average strategy), and the band
 //! is applied to the smoothed series. A check the spike guard classed as a spike is left out of the series.
 //!
-//! The policy is the caller's: a solve that uses the check stops at its exploitability target only when it is also
-//! settled, and keeps going up to its own limits (iterations, time) otherwise; a solve that reaches a limit
-//! unsettled carries the flag (theta-study `settle`: `settle_warning`). The thresholds are measured
-//! (results/settled_root_2026-12-18). Safe code only; a check reads two decisions' strategies, nothing next to the
-//! exploitability walk.
+//! The policy is the caller's, one of two:
+//! - **require** (reports, Play reviews): a solve stops at its exploitability target only when it is also settled,
+//!   and keeps going up to its own limits (iterations, time) otherwise; a solve that reaches a limit unsettled carries
+//!   the flag (theta-study `settle`: `settle_warning`). Thresholds measured in results/settled_root_2026-12-18.
+//! - **early** (the app's Sims solves, results/sims_settled_2026-12-20): a solve stops at its target as without the
+//!   check, *or earlier*, at the first check where it is settled with a tighter band ([`EARLY_BAND_PP`]) and its
+//!   exploitability is at most a loose floor ([`SettleConfig::floor_pct`], the minimum accuracy the answer always
+//!   has, shown in the app). The floor is a share of the pot like the target; a floor at or under the target
+//!   never stops a solve early. [`Settle::stop_early`].
+//!
+//! Safe code only; a check reads a few decisions' strategies, nothing next to the exploitability walk.
 
 /// The check's settings.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -50,6 +56,12 @@ pub struct SettleConfig {
     pub min_iterations: u64,
     /// Moving average over this many checks before the band test (1: none).
     pub smooth: usize,
+    /// Early stop (the policy "early" above): settled with exploitability at most `floor_pct` stops the solve
+    /// before its target. false: settled is required at the target ("require").
+    pub early: bool,
+    /// The early stop's floor: never stop early above this exploitability (% of the pot, or of what the pot is
+    /// worth under a tournament model).
+    pub floor_pct: f64,
 }
 
 /// The defaults (results/settled_root_2026-12-18).
@@ -59,15 +71,25 @@ pub const DEFAULT_SPAN: f64 = 0.5;
 pub const DEFAULT_MIN_ITERATIONS: u64 = 100;
 /// Smoothing of the last-iterate modes.
 pub const LAST_ITERATE_SMOOTH: usize = 3;
+/// The early stop's band (percentage points over the last half of the solve; results/sims_settled_2026-12-20).
+pub const EARLY_BAND_PP: f64 = 2.0;
+/// The early stop's floor (% of the pot): Default mode's target, so an early stop is never less accurate than a
+/// Default solve (results/sims_settled_2026-12-20).
+pub const EARLY_FLOOR_PCT: f64 = 0.5;
 
 impl SettleConfig {
     /// Off: nothing is tracked and every check counts as settled.
     pub const OFF: SettleConfig =
-        SettleConfig { on: false, band_pp: DEFAULT_BAND_PP, window: DEFAULT_WINDOW, span: DEFAULT_SPAN, min_iterations: DEFAULT_MIN_ITERATIONS, smooth: 1 };
+        SettleConfig { on: false, band_pp: DEFAULT_BAND_PP, window: DEFAULT_WINDOW, span: DEFAULT_SPAN, min_iterations: DEFAULT_MIN_ITERATIONS, smooth: 1, early: false, floor_pct: EARLY_FLOOR_PCT };
 
     /// On with the defaults for the solve's kind of answer (`last_iterate`: no strategy sums).
     pub fn default_for(last_iterate: bool) -> Self {
         SettleConfig { on: true, smooth: if last_iterate { LAST_ITERATE_SMOOTH } else { 1 }, ..Self::OFF }
+    }
+
+    /// The early stop with its defaults ([`EARLY_BAND_PP`], [`EARLY_FLOOR_PCT`]).
+    pub fn early_for(last_iterate: bool) -> Self {
+        SettleConfig { early: true, band_pp: EARLY_BAND_PP, floor_pct: EARLY_FLOOR_PCT, ..Self::default_for(last_iterate) }
     }
 
     /// Checks the settings a caller gave.
@@ -83,6 +105,9 @@ impl SettleConfig {
         }
         if !(1..=20).contains(&self.smooth) {
             return Err(format!("settle smooth {}: 1 (none) to 20 checks", self.smooth));
+        }
+        if !(self.floor_pct.is_finite() && self.floor_pct > 0.0 && self.floor_pct <= 100.0) {
+            return Err(format!("settle floor_pct {}: a share of the pot, above 0 and at most 100", self.floor_pct));
         }
         Ok(())
     }
@@ -229,6 +254,19 @@ impl Settle {
         !self.config.on || self.last.is_some_and(|v| v.settled)
     }
 
+    /// Whether a loop may stop at its exploitability target now: always in the early policy (the target is the
+    /// question asked), else only when [`Self::settled`].
+    pub fn may_stop_at_target(&self) -> bool {
+        self.config.early || self.settled()
+    }
+
+    /// The early stop: the check on in the early policy, settled at the latest check and `exploitability_pct` (now)
+    /// at most the floor. Never true in the require policy or with the check off.
+    pub fn stop_early(&self, exploitability_pct: f64) -> bool {
+        let c = &self.config;
+        c.on && c.early && exploitability_pct <= c.floor_pct && self.last.is_some_and(|v| v.settled)
+    }
+
     pub fn last(&self) -> Option<Verdict> {
         self.last
     }
@@ -283,7 +321,7 @@ mod tests {
     use super::*;
 
     fn cfg(band: f64, window: usize, min: u64, smooth: usize) -> SettleConfig {
-        SettleConfig { on: true, band_pp: band, window, span: 0.0, min_iterations: min, smooth }
+        SettleConfig { on: true, band_pp: band, window, span: 0.0, min_iterations: min, smooth, early: false, floor_pct: EARLY_FLOOR_PCT }
     }
 
     /// The default window: the last half of the solve (at least 3 checks). A drift that a count of checks late in a
@@ -435,6 +473,43 @@ mod tests {
             }
         }
         assert_eq!(taken, vec![10, 20, 30, 40, 50, 70, 90, 120, 150, 190, 240, 290, 340, 390]);
+    }
+
+    /// The early policy: settled under the floor stops; settled above the floor (the minimum accuracy) does not; the
+    /// require policy and the check off never stop early; the early policy may always stop at its target.
+    #[test]
+    fn the_early_stop_and_its_floor() {
+        let c = SettleConfig { early: true, floor_pct: 1.0, ..cfg(2.0, 3, 100, 1) };
+        let mut s = Settle::new(c);
+        assert!(s.may_stop_at_target() && !s.stop_early(0.1));
+        for t in [40, 60, 80] {
+            s.record(t, vec![vec![0.3, 0.7]], false);
+        }
+        // Flat but under min_iterations: not settled, no early stop.
+        assert!(!s.stop_early(0.1));
+        s.record(120, vec![vec![0.3, 0.7]], false);
+        assert!(s.settled());
+        assert!(s.stop_early(0.99) && s.stop_early(1.0));
+        // Settled above the floor: the floor holds the solve.
+        assert!(!s.stop_early(1.01) && !s.stop_early(f64::NAN));
+        // A move out of the band: no longer settled, no early stop under the floor either.
+        s.record(150, vec![vec![0.4, 0.6]], false);
+        assert!(!s.stop_early(0.1) && s.may_stop_at_target());
+        // The require policy: settled never stops early, the target needs settled.
+        let mut r = Settle::new(cfg(2.0, 3, 0, 1));
+        assert!(!r.may_stop_at_target());
+        for t in [40, 60, 80, 120] {
+            r.record(t, vec![vec![0.3, 0.7]], false);
+        }
+        assert!(r.settled() && r.may_stop_at_target() && !r.stop_early(0.0));
+        // Off: nothing early, the target always.
+        let off = Settle::new(SettleConfig { early: true, ..SettleConfig::OFF });
+        assert!(!off.stop_early(0.0) && off.may_stop_at_target());
+        // The defaults.
+        let e = SettleConfig::early_for(true);
+        assert!(e.on && e.early && e.band_pp == EARLY_BAND_PP && e.floor_pct == EARLY_FLOOR_PCT && e.smooth == LAST_ITERATE_SMOOTH);
+        assert!(e.validate().is_ok());
+        assert!(SettleConfig { floor_pct: 0.0, ..e }.validate().is_err());
     }
 
     #[test]

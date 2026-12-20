@@ -3,7 +3,8 @@
 # Haswell 2013 and later, AMD Excavator 2015 and Zen), puts the v3 programs in an `x86-64-v3/` folder next to the
 # baseline ones (where `THETA_X86_LEVEL=auto` finds them: crates/theta-runtime/src/x86_level.rs), and checks that
 # both compute the same bits (scripts/same-bits.sh). Cross-platform phase 1, 2026-12-18; docs/PLATFORMS.md,
-# "x86_64: AVX2 and FMA". The v3 build is OFF by default: nothing starts it unless THETA_X86_LEVEL=auto.
+# "x86_64: AVX2 and FMA". The baseline programs start the v3 ones on an x86-64-v3 processor by default (since
+# 2026-12-20, measured 5-15 % faster: results/cpu_x86_2026-12-20); THETA_X86_LEVEL=baseline keeps the baseline.
 #
 #   scripts/build-x86-v3.sh                          on an x86_64 machine (Linux, macOS, Windows' Git Bash)
 #   scripts/build-x86-v3.sh --target x86_64-apple-darwin
@@ -53,7 +54,7 @@ env "CARGO_TARGET_${env_t}_RUSTFLAGS=-C target-cpu=x86-64-v3" CARGO_TARGET_DIR="
 BASE="$BASE_TD/$TARGET/$PROFILE" V3="$V3_TD/$TARGET/$PROFILE"
 mkdir -p "$BASE/x86-64-v3"
 for p in "${PROGRAMS[@]}"; do cp -p "$V3/$p$EXE" "$BASE/x86-64-v3/$p$EXE"; done
-echo "v3 programs copied to $BASE/x86-64-v3 (THETA_X86_LEVEL=auto starts them on an x86-64-v3 processor)" >&2
+echo "v3 programs copied to $BASE/x86-64-v3 (the baseline programs start them on an x86-64-v3 processor; THETA_X86_LEVEL=baseline: not)" >&2
 
 if [ $CHECK = 1 ]; then
   # Apple silicon runs the x86_64 programs under Rosetta 2, whose CPUID hides AVX2 (module docs of x86_level.rs).
