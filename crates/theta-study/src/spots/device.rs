@@ -214,10 +214,13 @@ pub(super) fn choose_device(
         });
         if let Some(why) = &why_not {
             let mut d = Device::cpu(if engine::gpu_built() || prefix.is_some() || gpu_worth_telling() { with(format!("auto chose the CPU: {why}")) } else { None });
-            d.warning = loud(&match &prefix {
-                Some(p) => format!("{p}; {why}"),
-                None => why.clone(),
-            });
+            // Pio's algorithms are the user's choice of algorithm, not a GPU left unused: no warning under auto.
+            if fast || prefix.is_some() {
+                d.warning = loud(&match &prefix {
+                    Some(p) => format!("{p}; {why}"),
+                    None => why.clone(),
+                });
+            }
             return d;
         }
         let actual = theta_preflop::tuning::device_class(board_cards, full_tree_bytes, &feature);
