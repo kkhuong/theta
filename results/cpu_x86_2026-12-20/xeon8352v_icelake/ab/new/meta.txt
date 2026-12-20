@@ -1,0 +1,10 @@
+date: 2026-12-20 11:37:39 UTC
+host: Intel(R) Xeon(R) Platinum 8352V CPU @ 2.10GHz, 144 cpus, 503 GB
+os: Linux 6.8.0-136-generic
+git: 3d9cc93 (crates modified)
+bin: /root/theta/target-x86-64-v3/x86_64-unknown-linux-gnu/release
+reps: 3
+cases: k72r turn river2k play_turn save nash6 mc6_det
+env: THETA_CACHE=off THETA_TUNE=off; preflop tables from /root/out/ab/new/raw/warm (tables_cold: an empty directory)
+load at start: 1.99 2.59 2.24
+load at end: 15.18 14.32 8.42

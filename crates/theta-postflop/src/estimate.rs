@@ -302,13 +302,21 @@ pub fn estimate(cfg: &TreeConfig, ranges: [&Range; 2], threads: usize, target_pc
 /// Bytes the GPU (`gpu::GpuSolver`, feature `gpu`) holds beyond the game's own storage for the full tree `c` with
 /// `hands` per player: the current strategy (4 per entry), a value row per node (4 per hand of the larger range), a
 /// reach row of both ranges per decision, chance node and showdown (an upper bound: only showdowns below a chance
-/// node, the all-in runouts, get one) and the node tables (64 per node). The regrets (and strategy sums) are the
-/// game's own arenas, shared with the GPU, so they are counted by the storage's own estimate. Checked against
-/// `GpuSolver::bytes` (`gpu::tests::gpu_working_bytes_bound_the_solver`).
-pub fn gpu_working_bytes(c: &TreeCount, hands: [usize; 2]) -> u64 {
+/// node, the all-in runouts, get one), the node tables (64 per node) and the prefix-sum terminal kernel's sweep layouts
+/// (`term_ps`: per layout, the folds' and one per showdown board, 28 bytes per hand of each player and 432 of card
+/// segments; the showdown boards are at most the river boards a `board_cards`-card root deals to, and at most the
+/// showdowns). The regrets (and strategy sums) are the game's own arenas, shared with the GPU, so they are counted by
+/// the storage's own estimate. Checked against `GpuSolver::bytes` (`gpu::tests::gpu_working_bytes_bound_the_solver`).
+pub fn gpu_working_bytes(c: &TreeCount, hands: [usize; 2], board_cards: usize) -> u64 {
     let maxh = hands[0].max(hands[1]) as u64;
     let rows = c.action.iter().sum::<u64>() + c.chance + c.showdown;
-    4 * c.entries + 4 * maxh * c.nodes() + 4 * (hands[0] + hands[1]) as u64 * rows + 64 * c.nodes()
+    let rivers: u64 = match board_cards {
+        5 => 1,
+        4 => 48,
+        _ => 49 * 48 / 2,
+    };
+    let layouts = 1 + c.showdown.min(rivers);
+    4 * c.entries + 4 * maxh * c.nodes() + 4 * (hands[0] + hands[1]) as u64 * rows + 64 * c.nodes() + layouts * (28 * (hands[0] + hands[1]) as u64 + 432 + 16)
 }
 
 /// Physical memory in bytes, or `None` where the OS does not say: `theta_runtime::sysinfo::total_memory` (Linux

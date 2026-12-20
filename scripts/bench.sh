@@ -15,6 +15,13 @@
 # holder of the lock makes builds wait (`bench.sh wait`: scripts/integrate.sh, scripts/test-affected.sh,
 # scripts/slot.sh run); by day only a timing run (BENCH_ANYTIME) does, and plain `bench.sh lock` builds run freely
 # side by side. A timing run marks the lock with a `timing` file.
+# Builds never wait behind a lock that only waits (Kevin 2026-12-20: a quiet-timing run held the lock for 30+ minutes
+# while waiting for quiet, blocking every build, which kept the machine busy): while a holder waits for a quiet
+# machine the lock carries a `quiet_wait` file and `bench.sh wait` returns at once. The quiet wait is capped
+# (BENCH_QUIET_MAX, default 1800 s): past it the timing runs anyway and is marked noisy (`noisy: ...` in meta.txt,
+# BENCH_NOISY=1 exported to CMD); BENCH_QUIET_STRICT=1 gives up with exit 3 instead. And no hold starves the builds:
+# `bench.sh wait` stops waiting once the current timing has held the lock for BENCH_HOLD_MAX seconds (default 2700,
+# 45 minutes, counted from the quiet start, the lock's `since` file); the timing goes on, beside the builds.
 #
 # BIN_DIR holds release builds of `theta` (theta-cli) and the examples `pf_perf`, `pf_mem` (theta-postflop),
 # `pf_perf_play` (theta-play), `fgs_bench` (theta-preflop); a cargo `target/release` directory works too (the
@@ -25,7 +32,7 @@
 # run: first takes the shared benchmark lock (mkdir /Users/kkhuong/Code/.bench_lock, or $BENCH_LOCK; an owner file
 # inside; released on exit only if it is ours; a lock whose bench.sh owner died is removed), then, holding it, waits
 # for a quiet machine (no rustc / cargo, 1-minute load under 3; BENCH_QUIET_MAX=SECONDS gives up with exit 3,
-# BENCH_NO_WAIT=1 skips the wait). Lock first, so two runners cannot both see a quiet machine and start together. Every repeat is a fresh process under /usr/bin/time -l: wall, CPU (user + sys), peak RSS, peak
+# BENCH_NO_WAIT=1 skips the wait; past BENCH_QUIET_MAX, default 1800 s, it times anyway, marked noisy). Lock first, so two runners cannot both see a quiet machine and start together. Every repeat is a fresh process under /usr/bin/time -l: wall, CPU (user + sys), peak RSS, peak
 # footprint and a fingerprint of the answer. Writes OUT_DIR/runs.tsv (every process), OUT_DIR/summary.tsv and
 # OUT_DIR/summary.md (medians of the repeats; "stable" = the same fingerprint in every repeat), OUT_DIR/meta.txt
 # and the first repeat's outputs in OUT_DIR/raw/. The phase-0 baseline is results/refactor_baseline_2026-12-16/.
@@ -46,12 +53,12 @@
 # `run` writes it) and prints `compare --tol OUT_DIR/base OUT_DIR/new`.
 #
 # Settings: THETA_CACHE=off (no solve cache), THETA_TUNE=off (built-in speed defaults: every core);
-# THETA_COMPAT, THETA_FGS, THETA_ICM, THETA_ENDS, THETA_THREADS unset (theta's own numbers). The preflop cases
-# other than tables_cold use one table cache directory filled before they run (OUT_DIR/raw/warm: mapped
-# tables, as a user's second run). Ante structure: postflop cases have NO ante (the pot is dead money at the
-# root); preflop cases post a BB ante of 1bb first, from the stack (bb_ante_first / BigBlindAnteFirst), no other
-# ante; play_turn / play_river / play100 use Play's structures (play_* no ante, blinds 100/200; play100 `live`:
-# 1bb BB ante before the blind, from the stack).
+# THETA_X86_LEVEL=baseline (each program runs itself, not the x86-64-v3 copy beside it); THETA_COMPAT, THETA_FGS,
+# THETA_ICM, THETA_ENDS, THETA_THREADS unset (theta's own numbers). The preflop cases other than tables_cold use one
+# table cache directory filled before they run (OUT_DIR/raw/warm: mapped tables, as a user's second run). Ante
+# structure: postflop cases have NO ante (the pot is dead money at the root); preflop cases post a BB ante of 1bb
+# first, from the stack (bb_ante_first / BigBlindAnteFirst), no other ante; play_turn / play_river / play100 use
+# Play's structures (play_* no ante, blinds 100/200; play100 `live`: 1bb BB ante before the blind, from the stack).
 #
 # Cases (`scripts/bench.sh list`), fingerprints:
 #   k72r, turn, river, river2k, conc_turn4: sha256 of pf_perf's fingerprint file (exploitability, EVs, root
@@ -148,12 +155,23 @@ require_window() {
 }
 # wait: returns once no one else's timing run holds the lock. In the window any holder counts (the speed pass may be
 # between cases); by day only a lock marked `timing`. Our own outer lock (BENCH_LOCK_OWNER) never counts.
+# A holder that is only waiting for quiet (`quiet_wait`) never counts, nor one past BENCH_HOLD_MAX (header).
+HOLD_MAX=${BENCH_HOLD_MAX:-2700}
+mtime() { stat -f %m "$1" 2>/dev/null || stat -c %Y "$1" 2>/dev/null; }
 cmd_wait() {
-  local n=0 owner
+  local n=0 owner since
   while [ -d "$LOCK" ]; do
     owner=$(cat "$LOCK/owner" 2>/dev/null || true)
     [ -n "${BENCH_LOCK_OWNER:-}" ] && [ "$owner" = "$BENCH_LOCK_OWNER" ] && return 0
     in_window || [ -f "$LOCK/timing" ] || return 0
+    if [ -f "$LOCK/quiet_wait" ]; then
+      [ $n = 0 ] || echo "   benchmark lock holder ${owner:-?} is waiting for a quiet machine: not waiting for it"; return 0
+    fi
+    since=$(mtime "$LOCK/since")
+    if [ -n "$since" ] && [ $(( $(date +%s) - since )) -ge "$HOLD_MAX" ]; then
+      echo "   benchmark lock held by ${owner:-?} for over $((HOLD_MAX / 60)) min of timing (BENCH_HOLD_MAX): not waiting any more"
+      return 0
+    fi
     lock_owner_alive || { [ $n -ge 2 ] && return 0; }
     [ $n = 0 ] && echo "   benchmark lock held by ${owner:-?}$([ -f "$LOCK/timing" ] && echo ' (timing)'); waiting"
     n=$((n + 1)); sleep 30
@@ -203,19 +221,29 @@ take_lock() {
 # Waits (holding the lock) until no rustc / cargo runs and the 1-minute load is under MAX_LOAD; BENCH_NO_WAIT skips
 # it. BENCH_QUIET_MAX=SECONDS gives up after that long: the lock is released and bench.sh exits 3 (report a busy
 # machine instead of timing on one).
+# While it waits the lock carries `quiet_wait` (builds do not wait for it, header); once quiet, `since` (the hold
+# cap's start). Past BENCH_QUIET_MAX (default 1800 s) it times anyway: BENCH_NOISY=1 is exported and run / ab write
+# `noisy: ...` into meta.txt; with BENCH_QUIET_STRICT=1 it gives up instead (lock released, exit 3).
 wait_quiet() {
-  [ -n "${BENCH_NO_WAIT:-}" ] && return 0
-  local start=$SECONDS load
+  [ -n "${BENCH_NO_WAIT:-}" ] && { [ -f "$LOCK/since" ] || : > "$LOCK/since"; return 0; }
+  local start=$SECONDS load max=${BENCH_QUIET_MAX:-1800}
+  : > "$LOCK/quiet_wait"
   while true; do
     load=$(load1)
     if ! running rustc && ! running -x cargo && awk "BEGIN {exit !(${load:-0} < $MAX_LOAD)}"; then break; fi
-    if [ -n "${BENCH_QUIET_MAX:-}" ] && [ $((SECONDS - start)) -ge "$BENCH_QUIET_MAX" ]; then
-      echo "bench.sh: the machine was not quiet within ${BENCH_QUIET_MAX} s (load $load); giving up" >&2
-      release_lock; exit 3
+    if [ $((SECONDS - start)) -ge "$max" ]; then
+      if [ "${BENCH_QUIET_STRICT:-}" = 1 ]; then
+        echo "bench.sh: the machine was not quiet within ${max} s (load $load); giving up" >&2
+        release_lock; exit 3
+      fi
+      echo "bench.sh: the machine was not quiet within ${max} s (load $load); timing anyway, marked noisy" >&2
+      export BENCH_NOISY=1 BENCH_NOISY_WHY="not quiet within ${max} s (load $load at $(date +%T))"
+      break
     fi
     sleep 15
   done
-  echo "quiet $(date +%T), load $(loadavg)"
+  rm -f "$LOCK/quiet_wait"; : > "$LOCK/since"
+  [ -n "${BENCH_NOISY:-}" ] || echo "quiet $(date +%T), load $(loadavg)"
 }
 
 # lock [--quiet] CMD ARGS: run CMD holding the lock, e.g. a build followed by `bench.sh run` (which reuses the lock
@@ -434,7 +462,9 @@ use_side() {
 }
 
 clean_env() {
-  export THETA_CACHE=off THETA_TUNE=off
+  # THETA_X86_LEVEL=baseline: every program runs as given (a baseline x86_64 build would otherwise start the x86-64-v3
+  # copy next to it, the default since 2026-12-20), so `ab` times the two builds it is handed.
+  export THETA_CACHE=off THETA_TUNE=off THETA_X86_LEVEL=baseline
   unset THETA_COMPAT THETA_FGS THETA_ICM THETA_ENDS THETA_THREADS THETA_TABLE_CACHE THETA_TABLE_CACHE_DIR RAYON_NUM_THREADS PF_PERF_ITERS FGS_BENCH_DUMP
 }
 
@@ -456,6 +486,7 @@ cmd_run() {
   prepare_side "$bin" "$out"
   use_side "$bin" "$out"
   echo "load at start: $(loadavg)" >> "$OUT/meta.txt"
+  [ -z "${BENCH_NOISY:-}" ] || echo "noisy: ${BENCH_NOISY_WHY:-the machine was not quiet}" >> "$OUT/meta.txt"
   # One filled table cache for every preflop case but tables_cold (not timed).
   "$FGS" tables > /dev/null || echo "bench.sh: warming the table cache failed" >&2
   local c r
@@ -484,6 +515,7 @@ cmd_ab() {
   local side
   for side in base new; do
     echo "load at start: $(loadavg)" >> "$out/$side/meta.txt"
+    [ -z "${BENCH_NOISY:-}" ] || echo "noisy: ${BENCH_NOISY_WHY:-the machine was not quiet}" >> "$out/$side/meta.txt"
     if [ $side = base ]; then use_side "$base" "$out/base"; else use_side "$new" "$out/new"; fi
     "$FGS" tables > /dev/null || echo "bench.sh: warming the table cache failed ($side)" >&2
   done

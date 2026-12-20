@@ -134,3 +134,38 @@ fn multiway_game_as_theta() {
     let e = theta_api::call("postflop_load", &json!({"file": file})).unwrap_err();
     assert!(e.contains("postflop_load_multiway"), "{e}");
 }
+
+/// `runout_bets: {"file": path}`: the save keeps the rules, not the path, so it loads back (the same tree and
+/// strategies) after the rules file is gone (review 2026-12-20 #18).
+#[test]
+fn runout_rules_from_a_file_are_saved_as_rules() {
+    let d = dir("runout");
+    let rules_file = d.join("rules.json");
+    let rules = json!([{"street": "river", "cards": "Ac", "oop": {"bet": "33"}}]);
+    std::fs::write(&rules_file, json!({"rules": rules}).to_string()).unwrap();
+    let mut args = turn();
+    args["handle"] = json!("nat-runout");
+    args["max_iterations"] = json!(20);
+    args["runout_bets"] = json!({"file": rules_file.to_string_lossy()});
+    call("postflop_solve", args);
+    let want = root_frequencies("nat-runout");
+    // The rule is in the tree: OOP's river bet after Ac is 33 % of the pot, elsewhere 75 %.
+    let ac = call("postflop_node", json!({"handle": "nat-runout", "line": "check, check, Ac"}));
+    let other = call("postflop_node", json!({"handle": "nat-runout", "line": "check, check, 3d"}));
+    let pct = |n: &Value| n["actions"].as_array().unwrap().iter().filter_map(|a| a["pct_pot"].as_f64()).collect::<Vec<_>>();
+    assert_eq!((pct(&ac), pct(&other)), (vec![33.0], vec![75.0]), "{ac} {other}");
+    for ext in ["theta", "cfr"] {
+        let file = d.join(format!("turn.{ext}"));
+        call("postflop_save", json!({"handle": "nat-runout", "save": file.to_string_lossy()}));
+        std::fs::remove_file(&rules_file).ok();
+        let h = format!("nat-runout-{ext}");
+        call("postflop_load", json!({"file": file.to_string_lossy(), "handle": h}));
+        for (a, b) in root_frequencies(&h).iter().zip(&want) {
+            assert!((a - b).abs() < 2e-3, "{ext}: {a} vs {b}");
+        }
+        let back = call("postflop_node", json!({"handle": h, "line": "check, check, Ac"}));
+        assert_eq!(pct(&back), vec![33.0], "{ext}");
+        call("postflop_close", json!({"handle": h}));
+    }
+    call("postflop_close", json!({"handle": "nat-runout"}));
+}

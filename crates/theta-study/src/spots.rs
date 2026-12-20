@@ -1008,7 +1008,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         // The full tree in its storage (the GPU expands an isomorphic one) and the GPU's working rows.
         // (The GPU builds the river subtrees for good: the trim lever only.)
         let storage_bytes = if compact { est.bytes_compact_levers[CompactLevers::ALL.iter().position(|&l| l == CompactLevers { trim: levers.trim, share: false }).unwrap_or(0)] } else { est.bytes_low_memory };
-        (if compact { "compact" } else { "lowmem" }, storage_bytes as u64 + theta_postflop::estimate::gpu_working_bytes(&est.count, est.hands))
+        (if compact { "compact" } else { "lowmem" }, storage_bytes as u64 + theta_postflop::estimate::gpu_working_bytes(&est.count, est.hands, board_cards))
     });
     let mut device = choose_device(if sixteen { Some("cpu") } else { a.device.as_deref() }, fast, bunching, est.bytes_uncompressed as u64, limit_mb, board_cards, payoffs.is_some(), last_iterate, a.gpu_share)?;
     let asked = a.device.as_deref().filter(|d| ["gpu", "gpu_only", "both"].contains(d));
@@ -1192,7 +1192,8 @@ fn spec_of(a: &SolveArgs) -> Value {
     opt(m, "cap", json!(a.cap));
     opt(m, "allin_threshold", json!(a.allin_threshold));
     opt(m, "allin_commit", json!(a.allin_commit));
-    opt(m, "runout_bets", json!(a.runout_bets));
+    // The rules themselves, not a file's path: a save must load back after the file moved (review 2026-12-20 #18).
+    opt(m, "runout_bets", runout::as_saved(&a.runout_bets));
     opt(m, "tree_preset", json!(a.tree_preset));
     opt(m, "chip_unit", json!(a.chip_unit));
     opt(m, "rake", json!(a.rake));
@@ -1340,6 +1341,8 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
     use theta_postflop::settle::Settle;
     let RunLimits { accuracy, max, check_every, time_limit, start_at, spike_guard, spike_grace, ref settle } = *limits;
     let control = theta_runtime::control::current();
+    // Whether another solve of this process overlaps this one (device::observe_solve learns only from lone solves).
+    let ticket = device::SolveTicket::start();
     let started = Instant::now();
     let mut done = start_at;
     let mut timed_out = false;
@@ -1354,7 +1357,8 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
     let mut guard = Guard::new(crate::spike_guard::config(last_iterate, spike_guard, spike_grace)?, accuracy.max(0.0));
     // The settled-root check (crate::settle): the target counts only once the first decisions' frequencies settled.
     let mut settle = Settle::new(crate::settle::config(settle.as_ref(), last_iterate)?);
-    let tracked: Vec<String> = if settle.on() { tracked_decisions(spot) } else { vec![] };
+    let tracked: Vec<String> = if settle.on() { tracked_decisions(spot, settle.config.early) } else { vec![] };
+    let mut stopped_early = false;
     let mut target_at: Option<u64> = None;
     // The limits now: `max` and `time_limit`, unless the guard extends them.
     let (mut cap, mut clock) = (max, time_limit);
@@ -1393,7 +1397,7 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
     // The GPU or both, when the spot was built for it (a lock or a refusal moves it to the CPU, with the reason).
     let (mut gpu, mut both) = if spot.fast && max > 0 { device::start(spot)? } else { (None, None) };
     let (on_gpu, gpu_kernel) = (gpu.is_some(), gpu.as_ref().map(engine::Engine::gpu_kernel));
-    while done < cap && !(done > 0 && results.exploitability <= target && settle.settled()) {
+    while done < cap && !(done > 0 && results.exploitability <= target && settle.may_stop_at_target()) {
         if control.as_ref().is_some_and(|c| c.cancel.load(Ordering::Relaxed)) {
             cancelled = true;
             break;
@@ -1450,6 +1454,11 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
         if guard.settled() {
             break;
         }
+        // The early stop (crate::settle "early"): settled under the floor, before the target.
+        if results.exploitability > target && settle.stop_early(results.exploitability / scale * 100.0) {
+            stopped_early = true;
+            break;
+        }
         // The iteration limit in a spike: the guard keeps going (once).
         if done >= cap && results.exploitability > target && guard.extend(Limit::Iterations, done, started.elapsed().as_secs_f64(), max, time_limit) {
             cap = guard.iteration_cap(cap);
@@ -1483,7 +1492,9 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
     });
     engine::Engine::gpu_kernel_json(&mut run, gpu_kernel);
     if spot.fast && !cancelled && spot.locked.is_empty() {
-        device::observe_solve(&spot.device, on_gpu, both_info.as_ref().map(|b| b.0), started.elapsed().as_secs_f64(), done - start_at);
+        let (used, tuned) = device::solve_threads(spot.threads);
+        let representative = device::representative(used, tuned, ticket.alone());
+        device::observe_solve(&spot.device, on_gpu, both_info.as_ref().map(|b| b.0), started.elapsed().as_secs_f64(), done - start_at, representative);
     }
     // A GPU was there and not used (device::loud): said in the run, in the answer's warnings and once on stderr.
     if let Some(w) = spot.device.warning.as_ref().filter(|_| !on_gpu && both_info.is_none()) {
@@ -1508,19 +1519,23 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
     }
     if settle.on() {
         let sr = settle.report();
-        run["settle"] = crate::settle::run_json(&sr, &tracked, target_at);
+        run["settle"] = crate::settle::run_json(&sr, &tracked, target_at, stopped_early);
         if let Some(w) = crate::settle::warning_json(&sr, if timed_out { "time" } else { "iterations" }).filter(|_| !cancelled) {
             run["settle_warning"] = w;
         }
     }
-    // Only a run with a clock says why it stopped (a Default run's answer stays as it was).
-    if let Some(t) = time_limit {
-        run["time_limit_s"] = json!(t);
+    // Only a run with a clock, or with the early stop, says why it stopped (a Default run's answer stays as it was).
+    if time_limit.is_some() || settle.config.early {
+        if let Some(t) = time_limit {
+            run["time_limit_s"] = json!(t);
+        }
         run["stopped_by"] = json!(if cancelled {
             "cancelled"
+        } else if stopped_early {
+            "settled"
         } else if timed_out {
             "time"
-        } else if results.exploitability <= target && settle.settled() {
+        } else if results.exploitability <= target && settle.may_stop_at_target() {
             "target"
         } else if gr.ending == Some(Ending::Recovered) {
             "recovered"
