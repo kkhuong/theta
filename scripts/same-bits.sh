@@ -29,6 +29,7 @@ for d in "$A" "$B"; do for p in theta theta-upi; do
   [ -x "$d/$p$EXE" ] || { echo "same-bits.sh: $d/$p$EXE not found" >&2; exit 2; }
 done; done
 PY=${BENCH_PYTHON:-$(command -v snake || command -v python3 || command -v python)}
+[ -n "$PY" ] || { echo "same-bits.sh: needs Python (snake, python3 or python) to compare the JSON answers" >&2; exit 2; }
 
 W="${SAME_BITS_KEEP:-$(mktemp -d)}"; mkdir -p "$W"
 [ -n "${SAME_BITS_KEEP:-}" ] || trap 'rm -rf "$W"' EXIT

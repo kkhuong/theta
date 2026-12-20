@@ -42,6 +42,12 @@
 #      the commits the mirror does not have yet, then git push mirror-theta SPLIT:main. Skipped at once when the
 #      mirror's tree already equals theta/'s. A mirror failure leaves the merge as it is ("FAIL  mirror" in the
 #      summary, exit code unchanged); the next push retries, since the split always holds all of theta's history.
+# Parking (Kevin 2026-12-20): while a train waits for its public CI it releases the lock (local main back to the
+# round's base, state in ~/Code/.integrate_parked), so a docs-only train whose files the parked train does not touch
+# can merge and push meanwhile; other branches wait in the queue. When CI ends the parked train takes the lock back;
+# if only such docs commits landed, it merges main into its tested result and pushes without re-gating, otherwise
+# (or on a conflict) it merges again on the new main and gates again. Details at park() below; scenario test:
+# scripts/test-integrate.sh (CI's lint job).
 # Fix a failed branch in its slot and queue it again. If two rounds blame their first branch for the same gate, the
 # run gates main alone; when main itself fails it stops (fix main, then `--gates-only --push`).
 #
@@ -110,12 +116,13 @@ QUEUE=$CODE/.integrate_queue
 DONE=$CODE/.integrate_done
 NIGHTLY_FILE=$CODE/.integrate_nightly
 PENDING=$CODE/.integrate_pending
+PARKED=$CODE/.integrate_parked
 SMOKE_DIR=results/gui_merge_2026-12-16/smoke
 # Scripts that no gate, CI job on the merge path, test or build runs: a change to them alone is tier scripts (their
 # syntax is checked). Any other script is code (full for the setup scripts, which only CI's setup jobs run).
 NO_GATE_SCRIPTS="bench_util.py ship.sh soak.sh linux-test.sh cross-check.sh eval-exhaustive.sh referee_par.sh
 referee_ranges.js referee_report.js compare_gtow.js gtow_fixtures.js build-pdfs.sh gpu-cloud/bench_gpu.sh gpu-cloud/runpod.sh
-gpu-cloud/nvidia_vulkan.sh"
+gpu-cloud/nvidia_vulkan.sh perf-ci.sh perf_ci.py perf_calib.rs"
 
 push=0; check=1; mode=train; branches=(); run_cmd=(); force_tier=
 usage() { sed -n '2,/^set /p' "$0" | grep '^#' | sed 's/^# \{0,1\}//'; exit 2; }
@@ -277,10 +284,11 @@ cleanup() { rm -f "$SELF_COPY"; [ "$(cat "$ILOCK/pid" 2>/dev/null)" != $$ ] || r
 trap cleanup EXIT
 
 # ------------------------------------------------------------------ the queue
+qtime=$(date '+%F %T')   # a queued branch's outcome is the first line in .integrate_done after this time
 if [ $mode = queue ]; then
   for b in "${branches[@]}"; do
     git -C "$CODE" rev-parse -q --verify "refs/heads/$b" >/dev/null || { echo "no branch $b" >&2; exit 2; }
-    printf '%s\t%s\t%s\n' "$b" $$ "$(date '+%F %T')" >>"$QUEUE"
+    printf '%s\t%s\t%s\n' "$b" $$ "$qtime" >>"$QUEUE"
     echo "queued $b ($QUEUE); the next integrate run takes it. Waiting for the lock to learn the outcome."
   done
 fi
@@ -291,6 +299,9 @@ drain_queue() {
   mv "$QUEUE" "$tmp" 2>/dev/null || return 0
   sleep 1   # an append that opened the file just before the rename lands in $tmp
   cut -f1 "$tmp"; rm -f "$tmp"
+}
+requeue() { # B...: back into the queue (appended: never loses a concurrent append), for the next train
+  local b; for b in "$@"; do [ -n "$b" ] && printf '%s\t%s\t%s\n' "$b" "requeued-by-$$" "$(date '+%F %T')" >>"$QUEUE"; done; return 0
 }
 
 # ------------------------------------------------------------------ unverified merges
@@ -317,19 +328,51 @@ pending_write() { # BASE TIP WHAT GATE
 # ------------------------------------------------------------------ the lock
 # One integrate at a time in the shared main checkout (2026-12-17: overlapping runs pushed each other's merges
 # before their gates finished). The lock is a directory; a lock whose owner process is gone is taken over.
+# A parked train (below, "Parking") has released the lock while its public CI runs; ~/Code/.integrate_parked holds
+# its state. While it is parked: --gates-only, --nightly and --drop-pending wait for it; once it asks to resume
+# (resume=1) nobody else takes the lock; a parked train whose process is gone is recovered by the next lock holder
+# (its branches go back into the queue: local main never holds a parked train's merges).
+parked_get() { sed -n "s/^$1=//p" "$PARKED" 2>/dev/null | tail -1; }
+parked_alive() { # another process's train is parked and still running
+  [ -f "$PARKED" ] || return 1
+  local pid; pid=$(parked_get pid)
+  [ -n "$pid" ] && [ "$pid" != $$ ] && kill -0 "$pid" 2>/dev/null
+}
+lock_blocked() { # 0 = do not take the lock now
+  parked_alive || return 1
+  [ "$(parked_get resume)" = 1 ] && return 0
+  case $mode in gates|nightly|drop) return 0 ;; esac
+  return 1
+}
+parked_recover() {
+  [ -f "$PARKED" ] || return 0
+  local pid; pid=$(parked_get pid)
+  [ "$pid" != $$ ] || return 0
+  [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && return 0
+  echo "   integrate: the parked train of process $pid is gone; its branches go back into the queue: $(parked_get branches)" >&2
+  requeue $(parked_get branches)
+  rm -f "$PARKED"
+}
 take_integrate_lock() {
-  local n=0
-  while ! mkdir "$ILOCK" 2>/dev/null; do
+  local n=0 m=0
+  while :; do
+    if lock_blocked; then
+      [ $m = 0 ] && echo "   integrate: a parked train ($(parked_get branches)) is resuming or must finish first; waiting" >&2; m=1
+      sleep "${INTEGRATE_POLL:-10}"; continue
+    fi
+    mkdir "$ILOCK" 2>/dev/null && break
     local pid; pid=$(cat "$ILOCK/pid" 2>/dev/null || echo)
     if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then
       echo "   integrate lock: owner $pid is gone; taking it over" >&2; rm -rf "$ILOCK"; continue
     fi
     [ $n = 0 ] && echo "   integrate lock held by $(cat "$ILOCK/owner" 2>/dev/null || echo '?'); waiting" >&2; n=1
-    sleep 20
+    sleep "${INTEGRATE_POLL:-20}"
   done
   echo $$ >"$ILOCK/pid"
   echo "$$ $mode ${branches[*]:-${run_cmd[*]:-}} $(date '+%F %T')" >"$ILOCK/owner"
+  parked_recover
 }
+release_integrate_lock() { [ "$(cat "$ILOCK/pid" 2>/dev/null)" != $$ ] || rm -rf "$ILOCK"; }
 take_integrate_lock
 
 cd "$CODE"
@@ -530,8 +573,16 @@ ci_wait() {
   local rc=0
   step "public CI (scripts/ci-branch.sh)"
   if [ -z "$CI_PID" ]; then note "SKIP  public CI (INTEGRATE_CI=off): the whole suite and theta-check here"; suite && theta_check; return; fi
+  park
   wait "$CI_PID" || rc=$?
   CI_PID=; cat "$CI_LOG" >>"$LOG"
+  unpark $rc
+  if [ -n "$REGATE" ]; then
+    case $rc in 0|3) ;; *) REGATE_FAIL="public CI: $(grep -E '^ci-branch: run [0-9]+ ' "$CI_LOG" | tail -1 | sed 's/^ci-branch: //')" ;; esac
+    if [ -n "$REGATE_FAIL" ]; then note "MOVED main changed during the CI wait and the CI failed: the train is merged again on the new main and bisected"
+    else note "MOVED main changed during the CI wait by more than docs-only files this train does not touch: the train is merged again on it and gated again"; fi
+    return 1
+  fi
   case $rc in
     0) gate_pass "public CI: $(grep -E '^ci-branch: run [0-9]+ ' "$CI_LOG" | tail -1 | sed 's/^ci-branch: //')"
        while IFS= read -r k; do note "KNOWN $k (fails on main too; not blocking)"; done < <(grep '^ci-branch: known failure on main' "$CI_LOG" | sed 's/^ci-branch: //') ;;
@@ -541,7 +592,74 @@ ci_wait() {
        gate_fail "public CI: $(grep -E '^ci-branch: run [0-9]+ ' "$CI_LOG" | tail -1 | sed 's/^ci-branch: //') (failing jobs above; gh run view ID -R kkhuong/theta --log-failed)" ;;
   esac
 }
-ci_abort() { [ -z "$CI_PID" ] || { kill "$CI_PID" 2>/dev/null; wait "$CI_PID" 2>/dev/null; CI_PID=; }; }
+ci_abort() { [ -z "$CI_PID" ] || { kill "$CI_PID" 2>/dev/null; wait "$CI_PID" 2>/dev/null || true; CI_PID=; }; }
+# Parking (Kevin 2026-12-20: a docs-only train may cut in front of a train waiting on CI, if it touches none of that
+# train's files). The first gate of a round with --push, once its local gates passed and only its public CI is left:
+# local main goes back to the round's base (git reset --keep: local main never holds merges whose gates have not
+# passed while the lock is free), the state goes to ~/Code/.integrate_parked (pid, base, the tested tip, branches),
+# and the integrate lock is released. Meanwhile the next lock holder may run a train of docs-tier branches whose
+# files the parked train does not change (others wait in the queue). When CI ends the parked run sets resume=1 (no
+# one else takes the lock then), takes the lock and:
+#   main unchanged                      -> local main back to the tested tip; the gate's result as usual;
+#   CI passed (or unavailable) and main  -> the tested tip, then main merged into it ("theta: merge main into the
+#   moved only by docs-tier files the      train ...", no CI again: those files build nothing), pushed; a conflict
+#   train does not touch                   there falls back to the line below;
+#   anything else                       -> local main stays as it is now; the round is merged again on it and
+#                                          gated again (if its CI had failed, straight to the bisect).
+# Only one process writes local main at a time (the lock); a parked run that dies is recovered by the next lock
+# holder (its branches requeued). Not when HEAD is no longer the tested tip (someone committed on top) or theta/ has
+# uncommitted changes: then it waits holding the lock, as before.
+PARK_OK=0 PARK_BASE= PARK_TIP= PARK_BRANCHES= PARKED_NOW= REGATE= REGATE_FAIL=
+park() {
+  [ "$PARK_OK" = 1 ] && [ -n "$CI_PID" ] || return 0
+  [ "$(git -C "$CODE" rev-parse HEAD)" = "$PARK_TIP" ] && [ ! -f "$CODE/.git/MERGE_HEAD" ] || return 0
+  [ -z "$(git -C "$CODE" status --porcelain --untracked-files=no -- theta)" ] || return 0
+  git -C "$CODE" reset -q --keep "$PARK_BASE" >>"$LOG" 2>&1 || return 0
+  printf 'pid=%s\nbase=%s\ntip=%s\nbranches=%s\nlog=%s\ntime=%s\nresume=0\n' $$ "$PARK_BASE" "$PARK_TIP" "$PARK_BRANCHES" "$LOG" "$(date '+%F %T')" >"$PARKED"
+  PARKED_NOW=1
+  release_integrate_lock
+  note "PARK  integrate lock released for the public CI wait: docs-only branches that touch none of this train's files may merge meanwhile"
+}
+docs_only_disjoint() { # FILES TRAIN_FILES (theta-relative, one per line): 0 = every file is docs-tier and not in TRAIN_FILES
+  local f
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    [ "$(tier_of "$f")" = docs ] || return 1
+    printf '%s\n' "$2" | grep -qxF "$f" && return 1
+  done <<< "$1"
+  return 0
+}
+unpark() { # CI_RC
+  [ -n "$PARKED_NOW" ] || return 0
+  echo "resume=1" >>"$PARKED"
+  take_integrate_lock
+  local now moved train_files how
+  now=$(git -C "$CODE" rev-parse HEAD)
+  if [ "$now" = "$PARK_BASE" ]; then
+    if git -C "$CODE" reset -q --keep "$PARK_TIP" >>"$LOG" 2>&1; then how=same; else how=regate; fi
+  else
+    moved=$(git -C "$CODE" diff --name-only "$PARK_BASE" "$now" -- theta | sed 's|^theta/||')
+    train_files=$(git -C "$CODE" diff --name-only "$PARK_BASE" "$PARK_TIP" -- theta | sed 's|^theta/||')
+    how=regate
+    case $1 in 0|3)
+      if docs_only_disjoint "$moved" "$train_files" && git -C "$CODE" reset -q --keep "$PARK_TIP" >>"$LOG" 2>&1; then
+        if git -C "$CODE" merge -q --no-ff "$now" -m "theta: merge main into the train (docs-only commits that landed during its CI; not re-gated)" >>"$LOG" 2>&1; then
+          how=merged
+        else
+          git -C "$CODE" merge --abort >>"$LOG" 2>&1 || true
+          git -C "$CODE" reset -q --keep "$now" >>"$LOG" 2>&1 || true
+        fi
+      fi ;;
+    esac
+  fi
+  rm -f "$PARKED"; PARKED_NOW=
+  git -C "$CODE" merge-base --is-ancestor origin/main HEAD 2>/dev/null && verified=$(git -C "$CODE" rev-parse origin/main)
+  case $how in
+    same) note "PARK  resumed: main did not move" ;;
+    merged) note "PARK  resumed: docs-only commits landed meanwhile ($(git -C "$CODE" rev-parse --short "$PARK_BASE")..$(git -C "$CODE" rev-parse --short "$now")); merged into the tested train without re-gating" ;;
+    regate) REGATE=1 ;;
+  esac
+}
 theta_check() {
   [ $check = 1 ] || { note "SKIP  theta-check (--skip-check)"; return 0; }
   step "theta-check"; wait_bench
@@ -679,19 +797,58 @@ tier_self_test || { SELF_TEST_OK=0; note "FAIL  tier self-test (integrate.sh --s
 mine=("${branches[@]}")
 train=()
 add_branch() { local b; for b in ${train[@]+"${train[@]}"}; do [ "$b" = "$1" ] && return 0; done; train+=("$1"); }
-if [ $mode = train ]; then for b in "${mine[@]}"; do add_branch "$b"; done; fi
-if [ $push = 1 ]; then while IFS= read -r b; do [ -n "$b" ] && add_branch "$b"; done < <(drain_queue); fi
-
-if [ ${#train[@]} = 0 ]; then
-  # --queue: an earlier run took the branch; report what it did.
-  rc=0
-  for b in "${mine[@]}"; do
-    line=$(awk -F'\t' -v b="$b" '$2 == b' "$DONE" 2>/dev/null | tail -1)
-    echo "$b: ${line:-no outcome recorded}" | tr '\t' ' '
-    case "$(echo "$line" | cut -f3)" in "merged, pushed"*|"up to date"*) ;; *) rc=1 ;; esac
-  done
-  exit $rc
-fi
+outcome_of() { awk -F'\t' -v b="$1" -v t="$qtime" '$2 == b && $1 >= t' "$DONE" 2>/dev/null | tail -1; }
+# select_train: this run's branches (--train) and the queue (--push). While another train is parked (Parking, above),
+# only docs-tier branches that change none of its files go; the rest go back into the queue (a --train run whose
+# own branches do not qualify waits: WAIT_PARK).
+WAIT_PARK=
+select_train() {
+  local b drained=() keep=() held=() pfiles bfiles mb
+  train=(); WAIT_PARK=
+  if [ $push = 1 ]; then while IFS= read -r b; do [ -n "$b" ] && drained+=("$b"); done < <(drain_queue); fi
+  if ! parked_alive; then
+    if [ $mode = train ]; then for b in "${mine[@]}"; do add_branch "$b"; done; fi
+    for b in ${drained[@]+"${drained[@]}"}; do add_branch "$b"; done
+    return 0
+  fi
+  pfiles=$(git diff --name-only "$(parked_get base)" "$(parked_get tip)" -- theta | sed 's|^theta/||')
+  eligible() {
+    git rev-parse -q --verify "refs/heads/$1" >/dev/null || return 0   # missing: recorded as such by the train
+    mb=$(git merge-base HEAD "$1" 2>/dev/null) || return 1
+    bfiles=$(git diff --name-only "$mb" "$1" -- theta | sed 's|^theta/||')
+    docs_only_disjoint "$bfiles" "$pfiles"
+  }
+  if [ $mode = train ]; then
+    for b in "${mine[@]}"; do eligible "$b" || WAIT_PARK=1; done
+    if [ -n "$WAIT_PARK" ]; then requeue ${drained[@]+"${drained[@]}"}; echo "   a train is parked in its CI wait ($(parked_get branches)); waiting for it: ${mine[*]} is not docs-only or touches its files" >&2; return 0; fi
+    for b in "${mine[@]}"; do add_branch "$b"; done
+  fi
+  for b in ${drained[@]+"${drained[@]}"}; do if eligible "$b"; then keep+=("$b"); else held+=("$b"); fi; done
+  requeue ${held[@]+"${held[@]}"}
+  for b in ${keep[@]+"${keep[@]}"}; do add_branch "$b"; done
+  [ ${#held[@]} = 0 ] || echo "   a train is parked in its CI wait ($(parked_get branches)); queued until it finishes: ${held[*]}" >&2
+  [ ${#train[@]} = 0 ] || echo "   a train is parked in its CI wait ($(parked_get branches)); docs-only, touching none of its files, going ahead: ${train[*]}"
+}
+select_train
+while [ ${#train[@]} = 0 ]; do
+  if [ $mode = queue ]; then
+    # --queue: another run took the branch. Report its outcome once it has one (a parked train holds its branches
+    # while the lock is free: keep waiting for it).
+    all=1; for b in "${mine[@]}"; do [ -n "$(outcome_of "$b")" ] || all=0; done
+    if [ $all = 1 ] || ! parked_alive; then
+      rc=0
+      for b in "${mine[@]}"; do
+        line=$(outcome_of "$b"); [ -n "$line" ] || line=$(awk -F'\t' -v b="$b" '$2 == b' "$DONE" 2>/dev/null | tail -1)
+        echo "$b: ${line:-no outcome recorded}" | tr '\t' ' '
+        case "$(echo "$line" | cut -f3)" in "merged, pushed"*|"up to date"*) ;; *) rc=1 ;; esac
+      done
+      exit $rc
+    fi
+  elif [ -z "$WAIT_PARK" ]; then
+    exit 0
+  fi
+  release_integrate_lock; sleep "${INTEGRATE_POLL:-20}"; take_integrate_lock; select_train
+done
 
 [ -z "$(git status --porcelain --untracked-files=no -- theta)" ] || { echo "theta/ has uncommitted changes in $CODE" >&2; exit 1; }
 start=$(git rev-parse HEAD)
@@ -700,6 +857,10 @@ start=$(git rev-parse HEAD)
 verified=$(git rev-parse origin/main)
 git merge-base --is-ancestor "$verified" HEAD || verified=$start
 train_exit() { # a run that ends (or is killed) with unverified merges on local main records them
+  set +e
+  if [ -n "$PARKED_NOW" ]; then   # killed while parked: local main holds none of its merges; the branches go back
+    requeue $PARK_BRANCHES; rm -f "$PARKED"; PARKED_NOW=; ci_abort; return 0
+  fi
   local head; head=$(git -C "$CODE" rev-parse HEAD 2>/dev/null) || return 0
   [ -f "$CODE/.git/MERGE_HEAD" ] && git -C "$CODE" merge --abort >/dev/null 2>&1
   [ "$head" = "$verified" ] || [ -f "$PENDING" ] || pending_write "$verified" "$head" "${train[*]}" "${GATE_FAIL:-run ended before its gates passed}"
@@ -728,11 +889,20 @@ while [ ${#pending[@]} -gt 0 ]; do
   pending=()
   [ ${#round[@]} -gt 0 ] || break
   k=${#round[@]}
-  classify origin/main HEAD
-  echo "tier $TIER: $TIER_WHY" | tee -a "$LOG"
-  if gates $TIER; then
-    case $TIER in docs|scripts) [ $push = 0 ] || mark_skip_ci "${shas[${#shas[@]}-1]}" ;; esac
-    merged_ok+=("${round[@]}"); verified=$(git rev-parse HEAD); break
+  if [ -n "$REGATE_FAIL" ]; then
+    # Merged again on a main that moved during a parked CI wait that failed: straight to the bisect.
+    GATE_FAIL=$REGATE_FAIL; REGATE_FAIL=
+    echo "bisecting at once: its CI failed before main moved (${GATE_FAIL})" | tee -a "$LOG"
+  else
+    classify origin/main HEAD
+    echo "tier $TIER: $TIER_WHY" | tee -a "$LOG"
+    PARK_OK=$push; PARK_BASE=${shas[0]}; PARK_TIP=$(git rev-parse HEAD); PARK_BRANCHES="${round[*]}"
+    ok=0; gates $TIER || ok=1; PARK_OK=0
+    if [ -n "$REGATE" ]; then REGATE=; pending=("${round[@]}"); continue; fi
+    if [ $ok = 0 ]; then
+      case $TIER in docs|scripts) [ $push = 0 ] || mark_skip_ci "${shas[${#shas[@]}-1]}" ;; esac
+      merged_ok+=("${round[@]}"); verified=$(git rev-parse HEAD); break
+    fi
   fi
   # Bisect for the first failing prefix: prefix lo passes (lo = 0: the round's base), prefix hi fails.
   lo=0; hi=$k; fails=(); fails[$k]=$GATE_FAIL

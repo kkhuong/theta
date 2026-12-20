@@ -1,0 +1,34 @@
+theta setup check: NVIDIA GeForce RTX 4090, 580.196.07, 144 vCPU, commit f95139189e08
+setup.sh --yes: exit 0 in 11m4s (on a bare ubuntu:24.04 + git, curl)
+apt packages added: 92
+step times (start, duration, step):
+      0s     0s  [setup] system: Linux x86_64 (Ubuntu 24.04.5 LTS), packages: apt-get, in a container
+      0s    14s  [setup] build: gpu-wgpu (the portable kernel (Vulkan))
+     14s     2s  [setup] running: env DEBIAN_FRONTEND=noninteractive apt-get update -qq
+     16s    25s  [setup] running: env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends build-essential pkg-config
+     41s     4s  [setup] running: env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends libvulkan1 vulkan-tools
+     45s    17s  [setup] running: env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends libglvnd0 libegl1
+     62s     1s  [setup] NVIDIA: the 580.196.07 Vulkan libraries and the ICD are present
+     63s     0s  [setup] vulkan: NVIDIA GeForce RTX 4090 (DISCRETE_GPU, NVIDIA)
+     63s     8s  [setup] running: env DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends python3
+     71s   272s  [setup] building: cargo build --profile release --locked -p theta-cli -p theta-server -p theta-pio --features theta-cli/gpu-wgpu,theta-server/gpu-wgpu
+    343s   321s  [setup] building the copy tuned for this processor: THETA_FEATURES=theta-cli/gpu-wgpu,theta-server/gpu-wgpu scripts/build-native.sh
+setup's own summary:
+  theta setup
+    system     Linux x86_64, Ubuntu 24.04.5 LTS, container
+    cpu        Intel(R) Xeon(R) Platinum 8352V CPU @ 2.10GHz (144 threads)
+    gpu        NVIDIA GeForce RTX 4090 (NVIDIA driver 580.196.07)
+    rust       cargo 1.100.1 (installed by rustup)
+    installed  Rust (rustup); build-essential pkg-config; libvulkan1 vulkan-tools; libglvnd0 libegl1; python3
+    vulkan     NVIDIA GeForce RTX 4090 (DISCRETE_GPU, NVIDIA)
+    build      cargo build --profile release --locked -p theta-cli -p theta-server -p theta-pio --features theta-cli/gpu-wgpu,theta-server/gpu-wgpu (ok, 4m32s)
+    tuned      used: the same answers as the portable build, byte for byte (+5m19s)
+    gpu path   ACTIVE: a postflop solve with device gpu ran on the GPU (wgpu kernel): NVIDIA GeForce RTX 4090 (DISCRETE_GPU, NVIDIA)
+    programs   /opt/theta/target-native/release/theta, theta-website, theta-upi
+    next       /opt/theta/target-native/release/theta --help; /opt/theta/target-native/release/theta-website (the app at http://127.0.0.1:8787/)
+theta tune --quick: exit 0 in 26s {"seconds":25.9,"gpu_path":true,"gpu_adapter":"NVIDIA GeForce RTX 4090 (Vulkan, DiscreteGpu); driver NVIDIA 580.196.07","holdout":[]}
+solve gpu_only: {"exit":"0","wall_ms":"2241","device":"gpu","kernel":"wgpu","note":"wgpu kernel on NVIDIA GeForce RTX 4090 (Vulkan)","exploitability_pct":0.08487837171976054,"game_value":{"oop":43.36434159197259,"ip":56.63565909482605},"iterations":120}
+solve cpu:      {"exit":"0","wall_ms":"47","device":"cpu","kernel":null,"note":null,"exploitability_pct":0.08490613695806815,"game_value":{"oop":43.36434674799149,"ip":56.63565280474442},"iterations":120}
+result: OK, setup end to end and the GPU path works
+total: 11 min in the pod after the clone
+exit: 0
