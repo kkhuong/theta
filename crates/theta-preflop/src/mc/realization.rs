@@ -10,9 +10,12 @@
 //!   (postflop EV minus check-down EV, divided by the pot); its range-weighted mean is `mean[i]`.
 //! - The value of player `i` on a deal with classes `c` becomes
 //!   `equity + pot * (mean[i] + dev[i][c_i] - 1/(k-1) * sum_{j != i} dev[j][c_j])`, with
-//!   `dev = delta - mean` and `k` players in the pot. The adjustments of the players add up to
-//!   zero on every deal (chips are neither made nor lost) and, averaged over the opponents' hands,
-//!   player `i`'s hand of class `c` gains `pot * delta[i][c]`: what the postflop solve says.
+//!   `dev = delta - mean` and `k` players in the pot. Averaged over the opponents' hands, player
+//!   `i`'s hand of class `c` gains `pot * delta[i][c]`: what the postflop solve says. With chip
+//!   shares the means add up to zero, and so do the players' adjustments on every deal (chips are
+//!   neither made nor lost); in prize units under a tournament model they need not (two players
+//!   gambling postflop hand prize money to the rest of the table: `crate::realize` leaves them
+//!   as they are).
 //!
 //! An end without a table, or a table of zeros (realization factor 1 for every hand), keeps the
 //! check-down value exactly. `pot` is the swing of the end's own values (what a player gets
@@ -29,7 +32,8 @@ pub struct EndRealization {
     /// `delta[i][class]`: postflop minus check-down value of player `players[i]`'s hand class,
     /// in shares of the pot.
     pub delta: Vec<Vec<f64>>,
-    /// `mean[i]`: the mean of `delta[i]` over the range reaching the end; they sum to 0.
+    /// `mean[i]`: the mean of `delta[i]` over the range reaching the end; they sum to 0 for chip
+    /// shares (prize units need not).
     pub mean: Vec<f64>,
 }
 

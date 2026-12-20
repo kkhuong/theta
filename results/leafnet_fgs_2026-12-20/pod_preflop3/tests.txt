@@ -1,0 +1,33 @@
+   Compiling serde_core v1.0.230
+   Compiling proc-macro2 v1.0.107
+   Compiling serde_json v1.0.157
+   Compiling quote v1.0.47
+   Compiling memchr v2.8.4
+   Compiling syn v3.0.10
+   Compiling serde_derive v1.0.230
+   Compiling theta-runtime v0.1.0 (/opt/theta/crates/theta-runtime)
+   Compiling theta-cards v0.1.0 (/opt/theta/crates/theta-cards)
+   Compiling theta-payout v0.1.0 (/opt/theta/crates/theta-payout)
+   Compiling serde v1.0.230
+   Compiling theta-preflop v0.1.0 (/opt/theta/crates/theta-preflop)
+    Finished `release` profile [optimized] target(s) in 45.30s
+     Running unittests src/lib.rs (target/release/build/theta-preflop/08ed029e1e29d2d3/out/theta_preflop-08ed029e1e29d2d3)
+
+running 14 tests
+test realize::leafnet::tests::gradient_matches_finite_differences ... ok
+test realize::leafnet::tests::tournament_features_measure_the_payoff_pressure ... ok
+test realize::leafnet::tests::shipped_net_has_no_dead_weight ... ok
+test realize::tests::flop_draws_follow_the_weights ... ok
+test realize::leafnet::tests::split_keeps_held_out_positions_out_of_training ... ok
+test realize::tests::rounds_draw_other_flops ... ok
+test realize::leafnet::tests::file_round_trip ... ok
+test realize::tests::smoothing_keeps_what_the_features_explain ... ok
+test realize::tests::solve_heads_up_with_a_stub_solver ... ok
+test realize::tests::end_curve_matches_the_end_values ... ok
+test realize::leafnet::tests::tanh_det_is_close_to_tanh ... ok
+test realize::leafnet::tests::shipped_data_split_is_clean ... ok
+test realize::leafnet::tests::batched_rows_predict_the_same_bits ... ok
+test realize::leafnet::tests::flushing_subnormals_keeps_every_output ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 80 filtered out; finished in 2.03s
+
