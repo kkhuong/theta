@@ -2,5 +2,6 @@
   "name": "theta-gui-smoke",
   "private": true,
   "type": "module",
-  "dependencies": { "jsdom": "^25.0.1" }
+  "dependencies": { "jsdom": "^25.0.1" },
+  "optionalDependencies": { "playwright-core": "1.49.1" }
 }
