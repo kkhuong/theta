@@ -354,7 +354,8 @@ back, with the same numbers, the next time their handle is used.
   player per runout and per line (on Ks7d2c4h the BB's river lead is b20, b33, b50, b75 or b100 and the BTN's bet b51,
   b75 or b100 depending on the river card and the turn line), and raise sizes per runout too, so no fixed menu can
   rebuild them. `runout_bets` is a list of rules (or `{"file": "rules.json"}`, a file holding the list or
-  `{"rules": [...]}`): `{"street": "river", "cards": "9s", "line": "c:c", "oop": {"bet": "20,a", "donk": "20,a",
+  `{"rules": [...]}`; the spot keeps, and its .theta / .cfr saves store, the rules read from the file, not its path,
+  so a save loads back after the file moved): `{"street": "river", "cards": "9s", "line": "c:c", "oop": {"bet": "20,a", "donk": "20,a",
   "raise": "33,a | 75,a | a"}, "ip": {"bet": "50.59,a", "raise": "75,a | 75,a | a"}}`. `cards` are the cards dealt
   after the spot's board, turn first (`"4h 9s"`, `"* 9s"` = any turn, `"9s"` on a turn root; absent = any runout);
   `line` is the node path's action tokens since the root with the cards left out (`c` check or call, `b<chips>` a bet
@@ -966,9 +967,11 @@ and are never left on the CPU silently when a GPU is there):
   waits up to 10 minutes for a quiet machine (`THETA_TUNE_BACKGROUND_WAIT` seconds) and saves the file; the solve
   itself runs at once on the built-in thread counts with postflop on the CPU. A class the valid file lacks starts the
   next longer profile in the background (quick, default, thorough), once per process.
-- **Learning from real solves**: every theta-kernel solve of 10+ iterations records its cost (seconds per iteration per
-  GB of the full tree) under its class and device in `observed.json` beside the tuning file (the last 20 per class and
-  device, this machine and build only). When at least 5 real solves of auto's choice cost more than another path
+- **Learning from real solves**: every theta-kernel solve of 10+ iterations that ran at the tuned thread count (or
+  more) and alone in its process records its cost (seconds per iteration per GB of the full tree) under its class and
+  device in `observed.json` beside the tuning file (the last 20 per class and device, this machine and build only). A
+  `threads: 2` solve, or one beside another solve (several at once in theta-website), is several times slower than
+  the calibration's machine and is not recorded (review 2026-12-20, `representative` in theta-study `spots/device.rs`). When at least 5 real solves of auto's choice cost more than another path
   (its own 5+ real solves, else its calibrated cost) by `max(5 %, twice their noise)`, auto switches and says so in
   `run.device_note` ("learned").
 - **A warm race (a few iterations on each device, then continuing on the winner) was not built**: the GPU accumulates in
