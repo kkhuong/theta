@@ -141,7 +141,7 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
         if (!x) return h('span', { class: 'sm-run sm-run-dead', title: boardSet.has(id) ? `${ct.t} is on the board` : `${ct.t} cannot come` }, ct.t);
         const t = (metric(x) - avg) / spread; // -1 worse .. +1 better for the coloured player
         const bg = diverge(runoutBy === 'other' ? t : t);
-        const b = h('button', { type: 'button', class: `sm-run${id === runoutCard ? ' on' : ''}`, style: { background: bg, color: Math.abs(t) > 0.55 ? '#FFFFFF' : ct.color }, 'aria-label': `${next} ${ct.t}`, title: `${ct.t}: EV ${ev2(x.ev.oop)} / ${ev2(x.ev.ip)} (${pos.oop} / ${pos.ip})` }, ct.t);
+        const b = h('button', { type: 'button', class: `sm-run${id === runoutCard ? ' on' : ''}`, style: { background: bg, color: runInk(bg, ct.color) }, 'aria-label': `${next} ${ct.t}`, title: `${ct.t}: EV ${ev2(x.ev.oop)} / ${ev2(x.ev.ip)} (${pos.oop} / ${pos.ip})` }, ct.t);
         b.addEventListener('click', () => { runoutCard = id; c.screen.refresh(); });
         b.addEventListener('dblclick', () => c.open(`${close.path}:${id}`));
         return b;
@@ -303,3 +303,18 @@ function diverge(t) {
   return `rgb(${mid.map((v, i) => Math.round(v + (end[i] - v) * k)).join(',')})`;
 }
 void isCard; void toast;
+
+/** The text colour on a runout card's heat colour: the suit's colour where it reads (WCAG AA, 4.5:1), else the darker
+ * or the white ink, whichever reads better (2026-12-19: white on the pale reds measured 3:1). */
+function runInk(bg, suit) {
+  const rgb = (c) => {
+    const m = String(c).match(/rgba?\(([^)]+)\)/);
+    if (m) return m[1].split(/[ ,]+/).slice(0, 3).map(Number);
+    const x = String(c).replace('#', '');
+    return [0, 2, 4].map((i) => parseInt(x.slice(i, i + 2), 16));
+  };
+  const lum = (c) => { const v = rgb(c).map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+  const ratio = (a, b) => { const x = lum(a); const y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  if (suit && ratio(suit, bg) >= 4.5) return suit;
+  return ratio('#FFFFFF', bg) >= ratio('#000000', bg) ? '#FFFFFF' : '#000000'; // one of the two always reaches 4.58:1
+}

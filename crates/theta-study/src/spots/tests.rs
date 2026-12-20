@@ -122,3 +122,28 @@ fn compact_levers_follow_the_memory_limit() {
     let err = build_and_solve(&a, None).err().unwrap();
     assert!(err.contains("even with them"), "{err}");
 }
+
+/// An all-in is an all-in when the stack has a fraction of a chip (2026-12-19, "b607" on the Sims screen): UPI's
+/// `set_eff_stack` builds the tree with whole chips (37.71 -> 37), so the all-in token is b37; it is compared with the
+/// tree's stack, not the asked 37.71, and is labelled All-in with `allin` true, on the flop and after a bet and call.
+#[test]
+fn all_in_with_a_fractional_stack() {
+    let req = json!({"board": "Kh7d2c", "pot": 6.1, "stack": 37.71, "oop_range": "AA,KK,AKs", "ip_range": "QQ,AK",
+                     "bets": {"flop": {"bet": "50,a"}, "turn": {"bet": "75,a"}, "river": {"bet": "75,a"}}, "max_iterations": 2, "threads": 1});
+    let a: SolveArgs = crate::parse(&req).unwrap();
+    let (mut spot, _) = build_and_solve(&a, None).unwrap();
+    assert!(spot.tree_stack <= 37.71 && spot.tree_stack >= 37.0, "{}", spot.tree_stack);
+    let acts = |spot: &mut Spot, path: &str| -> Vec<Value> {
+        let NodeKind::Decision { player, pot, invested, .. } = spot.node(path).unwrap() else { panic!("{path}: not a decision") };
+        spot.children(path).unwrap().iter().map(|c| describe_action(c, player, pot, invested, spot.tree_stack)).collect()
+    };
+    let root = acts(&mut spot, "r:0");
+    let jam: Vec<&Value> = root.iter().filter(|x| x["allin"] == true).collect();
+    assert_eq!(jam.len(), 1, "{root:?}");
+    assert!(jam[0]["label"].as_str().unwrap().starts_with("All-in"), "{root:?}");
+    assert!(root.iter().all(|x| x["allin"] == true || x["pct_pot"].as_f64().unwrap_or(0.0) < 100.0), "{root:?}");
+    let bet = root.iter().find(|x| x["action"] == "bet" && x["allin"] == false).unwrap()["token"].as_str().unwrap().to_string();
+    let turn = format!("r:0:{bet}:c:{}", spot.children(&format!("r:0:{bet}:c")).unwrap()[0]);
+    let after = acts(&mut spot, &turn);
+    assert_eq!(after.iter().filter(|x| x["allin"] == true).count(), 1, "{after:?}");
+}

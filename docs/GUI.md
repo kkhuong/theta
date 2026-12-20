@@ -144,6 +144,10 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   The bar at the bottom: the model line, the memory line, Solve (⌘↵), Stop and the progress. Editing one input never
   changes another one the user typed: players left (typed, − / +, a stage, the slider) keeps the stacks; the blinds
   field changes only the blinds and the ante.
+  The slider's marks (final table, in the money, the entries) sit at their places, the first flush left and the last
+  flush right; a mark that would touch the one before it drops to a second row. Phones: the title row "‹ Tournament
+  setup" with the tournament's name under it and Change (Quick MTT | Tournament | Cash) replaces the site header, as
+  on the other Sims screens; ‹ goes to the Sims home.
 - **Preflop**: spot on the left (Quick MTT, tournament or cash; presets; stacks by seat; SB, ante and who posts it — BB ante
   (blind first by default, ante first one click away; the order matters only when the BB is short of blind + ante)
   or everyone, always from the stack; Chip EV / ICM / FGS / satellite; PKO, KO, mystery bounties; push/fold or a
@@ -251,6 +255,26 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   Tablets and small laptops: the panels under the grid, the report's line above the report. Checked with
   `results/sims_redesign_2026-12-19/phone_audit.js` (headless Chrome: page width overflow, every visible control
   under 44px, sideways scrollers).
+  Polish pass (2026-12-19, `results/sims_polish_2026-12-19/`): the tournament setup's phone title row (above);
+  short landscape windows (under 600px tall, 641-1099px wide: a phone or tablet held sideways, a laptop at 200%
+  zoom) drop the site header, show only the action taken on past cards and put the grid on the left of its card with
+  the head and the view switches beside it, the grid down to 200px with the hands' names only, so it stays whole; the
+  grid is measured again when what sits above it changes height (a tablet turned to landscape kept it 40px past the
+  bottom); `viewport-fit=cover` with the app clear of a notch and the status bar (`env(safe-area-inset-*)`), the
+  bottom bars clear of the home indicator, the app `100dvh` tall (100vh on browsers without it); 44px on every touch
+  screen for the logo, the top bar's sections, the players-left slider and the panels' and reports' text buttons; no
+  key hints (⌘↵) and no keyboard-shortcuts button on screens without a keyboard; on touch the Sims selects are drawn
+  by the page at 44px (Safari keeps its own select at a fixed height); under 900px the breadcrumb shows only the
+  page's own name; the ICM pressure table sizes its columns to their numbers and the runout cards' text scales with
+  them (a wide fallback font, Linux's DejaVu Sans, overlapped both); text at WCAG AA contrast (the greys of names, notes and zero-frequency
+  rows; the app's third text colour `--text-3` is #6b6e74; the runout cards' ink is black or white, whichever reads;
+  the Each combo cells are lighter). An all-in reads All-in (with the chips behind) everywhere a size is shown: the
+  server tells an all-in from a bet by the stack the tree was built with (UPI's `set_eff_stack` keeps whole chips:
+  37.71bb behind builds an all-in of 37, which read "b607"), and the screen and the reports also take a bet or raise
+  that leaves under a chip (and a tenth of the stack) behind as the all-in (older answers and saved reports). The one
+  size where the grid cannot stay whole: a phone-width window under 400px tall (a 1280x720 laptop at 200%, 640x360),
+  whose phone layout needs the grid's 240px and the bottom bar.
+  Checked in real browsers by `results/gui_merge_2026-12-16/smoke/devices.mjs` (Playwright; below, Testing).
 - **Postflop setup**: builder (board picker, pot and stack in bb with SPR, OOP/IP ranges as mini grids that open the
   range editor, paste, or take a range from the preflop node; bet-size presets with their memory: SRP, SRP with a flop raise, SRP two sizes, 3-bet
   pot, simple; the Raise % pot fields take raise sizes by level with `|` ("33,55 | a": first raise 33 or 55 %, later
@@ -448,6 +472,19 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
 - **Deepsolver / Poker Academy**: one-click default trees (our size presets); before/after EV table after a lock.
 
 ## Testing, and what is not yet seen on screen
+
+Devices and engines (2026-12-19, `results/sims_polish_2026-12-19/`): `smoke/devices.mjs` (in the GUI merge folder; npm
+package `playwright-core`, an optional dependency of the smoke folder; Chromium falls back to the installed Google
+Chrome) walks every Sims page state (home, tournament setup, its preflop solve, a postflop solve, its turn after a bet
+and a call with the all-in, the flop report under the strip) in Chromium, WebKit and Firefox at phone (360x780,
+390x844, 430x932, 844x390), tablet (834x1194, 1024x1366, both ways round; touch, `pointer: coarse`), laptop
+(1280x720, 1440x900), desktop (1920x1080, 2560x1440) and 200% zoom sizes, and runs `smoke/device_audit.js` in each:
+sideways scroll, text over text, cut or "…" text, WCAG AA contrast, touch targets (44px; the strip's compact rows
+counted apart), the range grid square, whole and not scrolled to, all-ins never written as a bet size, runtime errors;
+once per engine keyboard focus visible on 30 Tab stops and the grid holding still while the panels fill in.
+`DEVICES_QUICK=1` is the web gate's set (the smoke page `devices`: Chromium at five sizes, WebKit at a phone, Firefox
+at a laptop; about 1.5-2 minutes); `DEVICES_SHOTS=dir` saves a PNG of each, `DEVICES_WIDE_FONT=1` swaps in Verdana (as wide
+as Linux's DejaVu Sans, the fallback of WebKitGTK without Helvetica or Arial).
 
 Quick MTT (2026-12-17, `results/tourney_form_2026-12-17/`): `smoke/pages/tourney.mjs` (jsdom: standard ladder 12.5 %
 and WSOP 15 %, a pasted ladder, Open spot file… with the shortest table and the MTT spot with the fewest left, every expectation read from the spot file; a seat fewer keeps the BB's side; Solve sends the spot's `theta_request`), the layout

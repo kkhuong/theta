@@ -233,6 +233,16 @@ impl Engine {
         self.session.tree_config_mut().allin_commit = share;
     }
 
+    /// Bet menus that vary by runout and line (`TreeConfig::runout`) for the next `build_tree`.
+    pub fn set_runout(&mut self, r: theta_postflop::tree::RunoutSizes) {
+        self.session.tree_config_mut().runout = r;
+    }
+
+    /// The menus set so far ([player][street]: `bets`).
+    pub fn sizes(&mut self) -> [[theta_postflop::tree::StreetSizes; 3]; 2] {
+        self.session.tree_config_mut().sizes.clone()
+    }
+
     /// Live bet caps for the next `build_tree`.
     pub fn set_caps(&mut self, caps: StreetCaps) {
         self.session.tree_config_mut().caps = caps;
