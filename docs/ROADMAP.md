@@ -42,8 +42,8 @@ the AVX2 width (Apple silicon has no such gap).
    (run-time dispatch or a v3 binary, same bits either way), and a per-OS audit of threads, memory, mapped arenas,
    available memory and files, with a ranked list of fixes. **Done 2026-12-18** (docs/PLATFORMS.md: Status, "x86_64:
    AVX2 and FMA", "Per-OS audit"): every target checks (tests included), x86_64 passes under Rosetta 2 as baseline and
-   as x86-64-v3, the x86-64-v3 build beside the portable one was chosen (no `unsafe`; `THETA_X86_LEVEL=auto`, off until
-   measured; `scripts/x86-ab.sh` is phase 2's A/B), Windows checkouts and the CI lint fixed, CI checks the v3 build on
+   as x86-64-v3, the x86-64-v3 build beside the portable one was chosen (no `unsafe`; `THETA_X86_LEVEL=auto`, on by
+   default since phase 2 measured it on 2026-12-20, results/cpu_x86_2026-12-20; `scripts/x86-ab.sh` is phase 2's A/B), Windows checkouts and the CI lint fixed, CI checks the v3 build on
    Linux and Windows; the ranked list's hardware items are phase 2.
 2. **On x86_64 Linux / Windows hardware** (a machine or rented one, and CI): measure and keep only what is faster: AVX2,
    huge pages / large pages, NUMA and Windows processor groups, `theta tune` per machine.
@@ -152,6 +152,13 @@ Not scheduled yet:
        cap with `settle_warning` (the app's Unsettled badge). On in `postflop_report` and Play (reviews against an
        unsettled solve are not graded), off by default in `postflop_solve`. Reports solve each flop until it settles
        (safety cap 6000 iterations / 3600 s) and give IP a 55 % raise against a lead where the tree had only all-in.
+       **Settled stop for Sims solves** (done 2026-12-20,
+       [results/sims_settled_2026-12-20](results/sims_settled_2026-12-20/README.md)): `settle: "early"`, sent by the
+       app's postflop solves: stop at the target or earlier once the street's first decisions (root, IP after a check,
+       the answers to the first bets) moved under 2 points over the last half of the solve with exploitability at most
+       a 0.5 % floor; the app labels each solve Settled or Target (amber while still moving). Saves time only below
+       the 0.5 % default (20-47 % at 0.05-0.1 % on turns / a 3-bet flop); at 0.2-0.5 % the target always comes first. Preflop not changed (enumerated: a fixed 150 / 300
+       iterations in seconds; Monte Carlo: its own CI target).
        **Storage auto** (done 2026-12-18): `postflop_solve`'s default `storage: "auto"` solves in f32 when it fits
        the memory limit (the same answer as before), else 16-bit, else compact (`run.estimate.storage` /
        `storage_reason`). **Compact accuracy sweep** (done 2026-12-18,
@@ -192,7 +199,10 @@ Not scheduled yet:
           `auto` unchanged on this Mac. Next (Kevin 2026-12-19, "build the right supports", one branch each, so the
           fallback can go): ~~compact 8-bit rows and trimmed rows~~ (done 2026-12-19, results/gpu_subtree_compact_2026-12-19:
           compact rivers / turns 1.4-2.5x the CPU; flop trees measured slower on the subtree kernel, so they route to
-          breadth-first until its top walk is parallel), shared rivers natively, locks, 16-bit storage, exact
+          breadth-first until its top walk is parallel; since 2026-12-20 the breadth-first kernel's terminals are
+          O(m_o + m_p), `term_ps`, 1.4-2.3x on rivers and 1.9x on turns and flops, and it measured faster than the
+          subtree kernel on river_srp and turn_srp at 16x the memory: re-measure the routing, results/
+          gtopen_port_2026-12-20), shared rivers natively, locks, 16-bit storage, exact
           bunching (kept on whichever kernel is faster), small ranges; then a measurement on a discrete GPU
           (slot b's CUDA / HIP port, branch theta-gpu-xplat). **CPU and GPU together** (device `both`, Kevin
           2026-12-19): engine `theta_postflop::gpu_split` (the subtree kernel's units split between the GPU and the CPU

@@ -15,7 +15,7 @@ theta-preflop re-exports the modules under their old paths (`theta_preflop::tuni
 | `compat` | HRC mode: the `Compat` value the engines take as an explicit option (the hand's `HandSetup::compat`, an argument), and the process-wide mode (`THETA_COMPAT=hrc`, `mode()` / `set()`) that only the edges read (check-arch rule 6) |
 | `jmath` | `exp`, `ln`, `pow` with Java's exact results (the same bits on every platform) |
 | `tempdir` | `TempDir`: a temporary folder `$TMPDIR/theta-test-<tag>-<pid>-<n>` removed with its contents on drop, also when a test panics (refactor phase 6: every test's temporary folder) |
-| `x86_level` | The x86-64 level a build was compiled for, the processor's x86-64-v3 features, and `select_build()`: first in each program's `main`, it starts the x86-64-v3 build next to a portable one when `THETA_X86_LEVEL=auto` (off by default; docs/PLATFORMS.md, "x86_64: AVX2 and FMA") |
+| `x86_level` | The x86-64 level a build was compiled for, the processor's x86-64-v3 features, and `select_build()`: first in each program's `main`, it starts the x86-64-v3 build next to a portable one unless `THETA_X86_LEVEL=baseline` (on by default since 2026-12-20; docs/PLATFORMS.md, "x86_64: AVX2 and FMA") |
 | `cache` | theta's cache directory (solve cache, table cache, `realize/` for equity realization's tables, `spill/` for open solves moved out of memory); `realize_dir` moves the tables of the older `~/.cache/theta/realize` there once |
 
 ## The resource manager (`registry`)

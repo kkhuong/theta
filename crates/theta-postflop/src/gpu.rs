@@ -41,6 +41,9 @@ use crate::arena::BlockRef;
 use crate::tree::Node;
 use crate::Game;
 
+/// Threads per threadgroup of the prefix-sum terminal kernel (`PS_TG` in the shader).
+const PS_TG: usize = 128;
+
 const SHADER: &str = r#"
 #include <metal_stdlib>
 using namespace metal;
@@ -316,6 +319,121 @@ kernel void term_tg(constant Params &p [[buffer(0)]], device const uint *terms [
         float upto = res[1][0] - res[1][1] - res[1][2] + back;
         float matched = total - T[a] - T[bb] + back;
         out[h] = cf.y * w + cf.z * (matched - upto) + cf.w * matched;
+    }
+    #undef RO
+}
+
+// Terminal values in O(m_o + m_p) per terminal with prefix sums (the default; GTOpen 1.55.3's per-card prefix
+// sums, PR 265, re-implemented on the subtree kernel's sweep layouts, `crate::subtree_plan::layouts`): one
+// threadgroup of PS_TG threads per terminal puts the opponent's reach into threadgroup memory twice, by strength
+// (`S`, ns entries) and in every card's segment (`C`, 2 ns + 52: each card's hands, then the segment's total
+// slot), takes exclusive prefix sums of both (a chunk of `S` per simdgroup, one card segment per simdgroup at a
+// time), and then every traverser hand reads its W, upto and matched sums from a handful of precomputed positions
+// (`TH`): no search, no scan of the opponent's hands per hand. PS_MAXH (the larger range) is set by the host.
+struct OH { ushort ps; ushort c0; ushort c1; ushort pad; };
+struct TH { ushort lo; ushort hi; ushort lta; ushort lea; ushort ena; ushort ltb; ushort leb; ushort enb; short same; ushort pad; };
+constant ushort PS_NONE = 0xFFFF;
+constant uint PS_TG = 128;
+constant uint PS_NSG = PS_TG / 32;
+kernel void term_ps(constant Params &p [[buffer(0)]], device const uint *terms [[buffer(1)]],
+                    device const uint *kind [[buffer(2)]], device const float4 *coef [[buffer(3)]],
+                    device const float *reach [[buffer(4)]], device float *cfv [[buffer(5)]],
+                    device const uint *board [[buffer(6)]], device const uint *parent [[buffer(7)]],
+                    device const uint *player [[buffer(8)]], device const uint *edge [[buffer(9)]],
+                    device const uint *soff [[buffer(10)]], device const float *strat [[buffer(11)]],
+                    device const uint *rslot [[buffer(12)]], device const OH *oh [[buffer(13)]],
+                    device const TH *th [[buffer(14)]], device const uint *loff [[buffer(15)]],
+                    device const ushort *seg [[buffer(16)]],
+                    uint tg [[threadgroup_position_in_grid]], uint lid [[thread_position_in_threadgroup]],
+                    uint sg [[simdgroup_index_in_threadgroup]], uint ln [[thread_index_in_simdgroup]]) {
+    threadgroup float S[PS_MAXH + 1];
+    threadgroup float C[2 * PS_MAXH + 52];
+    threadgroup float PRE[PS_NSG + 1];
+    if (tg >= p.count) return;
+    uint v = terms[tg];
+    uint trav = p.trav, opp = 1 - trav;
+    uint nt = nh(p, trav), no = nh(p, opp);
+    uint u = parent[v];
+    bool below_chance = kind[u] == CHANCE;
+    bool mul = !below_chance && player[u] == opp;
+    device const float *rp = reach + roff(p, rslot[below_chance ? v : u], opp);
+    device const float *sp = strat + soff[u] + edge[v] * no;
+    #define RO(j) (mul ? rp[j] * sp[j] : rp[j])
+    device float *out = cfv + v * p.maxh;
+    float4 cf = coef[v * 2 + trav];
+    bool fold = kind[v] == FOLD;
+    // Layout 0: folds (every hand); 1 + b: showdown board b.
+    uint L = fold ? 0u : board[v] + 1u;
+    device const OH *ohl = oh + loff[(L * 2 + opp) * 2];
+    device const TH *thl = th + loff[(L * 2 + trav) * 2 + 1];
+    device const ushort *sgl = seg + (L * 2 + opp) * 54;
+    uint ns = sgl[53];
+    // A hand touching the board is in no row (its reach is 0 there).
+    for (uint j = lid; j < no; j += PS_TG) {
+        OH w = ohl[j];
+        if (w.ps == PS_NONE) continue;
+        float r = RO(j);
+        S[w.ps] = r;
+        C[w.c0] = r;
+        C[w.c1] = r;
+    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    // The sorted row: one chunk per simdgroup, exclusive prefix within it, the chunk's total in PRE. The card
+    // segments: one per simdgroup at a time, exclusive prefix within the segment, its total in the slot after it.
+    uint chunk = (ns + PS_NSG - 1) / PS_NSG;
+    {
+        uint a0 = sg * chunk, a1 = min(ns, a0 + chunk);
+        float carry = 0.0f;
+        for (uint b = a0; b < a1; b += 32) {
+            uint i = b + ln;
+            float x = i < a1 ? S[i] : 0.0f;
+            float ex = simd_prefix_exclusive_sum(x);
+            if (i < a1) S[i] = carry + ex;
+            carry += simd_sum(x);
+        }
+        if (ln == 0) PRE[sg] = carry;
+    }
+    for (uint c = sg; c < 52; c += PS_NSG) {
+        uint c0 = sgl[c], c1 = uint(sgl[c + 1]) - 1u;
+        float carry = 0.0f;
+        for (uint b = c0; b < c1; b += 32) {
+            uint i = b + ln;
+            float y = i < c1 ? C[i] : 0.0f;
+            float ex = simd_prefix_exclusive_sum(y);
+            if (i < c1) C[i] = carry + ex;
+            carry += simd_sum(y);
+        }
+        if (ln == 0) C[c1] = carry;
+    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    // The chunks' offsets (exclusive) and the total.
+    if (sg == 0) {
+        float x = ln < PS_NSG ? PRE[ln] : 0.0f;
+        float ex = simd_prefix_exclusive_sum(x);
+        float tot = simd_sum(x);
+        simdgroup_barrier(mem_flags::mem_threadgroup);
+        if (ln < PS_NSG) PRE[ln] = ex;
+        if (ln == 0) PRE[PS_NSG] = tot;
+    }
+    threadgroup_barrier(mem_flags::mem_threadgroup);
+    float total = PRE[PS_NSG];
+    for (uint h = lid; h < nt; h += PS_TG) {
+        TH x = thl[h];
+        float val = 0.0f;
+        if (total != 0.0f && (fold || x.lo != PS_NONE)) {
+            float back = x.same >= 0 ? RO(uint(x.same)) : 0.0f;
+            float matched = total - C[x.ena] - C[x.enb] + back;
+            if (fold) {
+                val = cf.x * matched;
+            } else {
+                float wlo = x.lo >= ns ? total : S[x.lo] + PRE[x.lo / chunk];
+                float whi = x.hi >= ns ? total : S[x.hi] + PRE[x.hi / chunk];
+                float wv = wlo - C[x.lta] - C[x.ltb];
+                float upto = whi - C[x.lea] - C[x.leb] + back;
+                val = cf.y * wv + cf.z * (matched - upto) + cf.w * matched;
+            }
+        }
+        out[h] = val;
     }
     #undef RO
 }
@@ -794,11 +912,15 @@ pub struct GpuSolver {
     up: Pipeline,
     term2: Pipeline,
     term_tg: Pipeline,
+    term_ps: Pipeline,
     term_bx: Pipeline,
     /// Exact bunching: terminals use `term_bx` with the matrices in `Bufs::bmat`.
     bunched: bool,
-    /// Terminal kernel: `term_tg` (a threadgroup per terminal, default) or `term` (8 threads per
-    /// terminal, each a sequential sweep). `GpuSolver::set_threadgroup_terminals`.
+    /// Terminal kernel: `term_ps` (prefix sums over the sweep layouts, O(m_o + m_p) per terminal; the default),
+    /// else `term_tg` / `term` / `term2` as below. `GpuSolver::set_prefix_terminals`.
+    ps: bool,
+    /// Terminal kernel without `ps`: `term_tg` (a threadgroup per terminal, binary searches) or `term` (8 threads
+    /// per terminal, each a sequential sweep). `GpuSolver::set_threadgroup_terminals`.
     tg: bool,
     /// The terminal kernel: `term` (sequential sweep, 8 threads per terminal) or `term2`
     /// (one thread per terminal and hand). `GpuSolver::set_direct_terminals`.
@@ -902,6 +1024,12 @@ struct Bufs {
     /// terminal's offset into it.
     bmat: Buffer,
     boff: Buffer,
+    /// The prefix-sum terminal kernel's sweep layouts (`subtree_plan::layouts`): opponent entries, traverser
+    /// entries, each layout's offsets into both, each layout's card segment bounds and valid count.
+    ps_oh: Buffer,
+    ps_th: Buffer,
+    ps_loff: Buffer,
+    ps_seg: Buffer,
 }
 
 pub(crate) fn buffer<T: Copy>(dev: &ProtocolObject<dyn MTLDevice>, data: &[T]) -> Result<Buffer, String> {
@@ -1055,15 +1183,16 @@ impl GpuSolver {
         // The regrets in `regrets` (a parked last-iterate game keeps them in `strat_sum`).
         game.unpark_last_iterate();
         let dev = MTLCreateSystemDefaultDevice().ok_or("no Metal device")?;
+        let n = [game.t.hands[0].len() as u32, game.t.hands[1].len() as u32];
+        let maxh = n[0].max(n[1]);
+        // The prefix-sum terminal kernel's threadgroup rows are sized by the larger range (`term_ps`).
         let lib = dev
-            .newLibraryWithSource_options_error(&NSString::from_str(SHADER), None)
+            .newLibraryWithSource_options_error(&NSString::from_str(&format!("#define PS_MAXH {}\n{SHADER}", maxh.max(1))), None)
             .map_err(|e| format!("Metal shader: {}", e.localizedDescription()))?;
         let pipe = |name: &str| -> Result<Pipeline, String> {
             let f = lib.newFunctionWithName(&NSString::from_str(name)).ok_or(format!("no kernel {name}"))?;
             dev.newComputePipelineStateWithFunction_error(&f).map_err(|e| format!("Metal pipeline {name}: {}", e.localizedDescription()))
         };
-        let n = [game.t.hands[0].len() as u32, game.t.hands[1].len() as u32];
-        let maxh = n[0].max(n[1]);
         if li && maxh as usize > 1326 {
             return Err(format!("{maxh} hands: at most 1326"));
         }
@@ -1284,6 +1413,8 @@ impl GpuSolver {
             }
         }
         item_off.push(items.len() as u32);
+        // The prefix-sum terminal kernel's sweep layouts (the subtree kernel's): 0 = folds, 1 + b = showdown board b.
+        let (ps_oh, ps_th, ps_loff, ps_seg) = crate::subtree_plan::layouts(game, n, &tables)?;
         let mut strength: Vec<u32> = vec![];
         for t in &tables {
             for p in 0..2 {
@@ -1357,6 +1488,10 @@ impl GpuSolver {
             scratch: zeros(&dev, 16)?,
             bmat: buffer(&dev, &bmat)?,
             boff: buffer(&dev, &boff)?,
+            ps_oh: buffer(&dev, &ps_oh)?,
+            ps_th: buffer(&dev, &ps_th)?,
+            ps_loff: buffer(&dev, &ps_loff)?,
+            ps_seg: buffer(&dev, &ps_seg)?,
         };
         // The last-iterate mode: copies of the rows the arenas could not lend (f32 rows, 8-bit words), the 8-bit
         // decisions by level and player, the kernels (fast math off).
@@ -1468,8 +1603,10 @@ impl GpuSolver {
             up: pipe("up")?,
             term2: pipe("term2")?,
             term_tg: pipe("term_tg")?,
+            term_ps: pipe("term_ps")?,
             term_bx: pipe("term_bx")?,
             bunched: game.bunching().is_some(),
+            ps: true,
             tg: true,
             direct: false,
             levels,
@@ -1512,6 +1649,13 @@ impl GpuSolver {
         self.direct = on;
     }
 
+    /// Terminal kernel: `true` (default) prefix sums over the sweep layouts (`term_ps`, O(m_o + m_p) per terminal,
+    /// GTOpen 1.55.3's idea; results/gtopen_port_2026-12-20); `false` the kernel before it (`term_tg`, or the others
+    /// by `set_threadgroup_terminals` / `set_direct_terminals`), for the agreement tests and the A/B.
+    pub fn set_prefix_terminals(&mut self, on: bool) {
+        self.ps = on;
+    }
+
     /// Terminal kernel of the default (non-direct) path: `true` (default) a threadgroup of 64
     /// threads per terminal with prefix sums; `false` 8 threads per terminal, each a sequential
     /// sweep.
@@ -1520,6 +1664,11 @@ impl GpuSolver {
         if !on && self.b.scratch.length() < self.nodes as usize * self.maxh as usize * 4 {
             self.b.scratch = zeros(&self.dev, self.nodes as usize * self.maxh as usize * 4).expect("Metal: scratch buffer");
         }
+    }
+
+    /// Bytes of the prefix-sum terminal kernel's sweep layouts (`term_ps`), part of `bytes`.
+    pub fn layout_bytes(&self) -> usize {
+        self.b.ps_oh.length() + self.b.ps_th.length() + self.b.ps_loff.length() + self.b.ps_seg.length()
     }
 
     /// Bytes held on the GPU (shared memory) beyond the game's own: the current strategy, and
@@ -1541,6 +1690,10 @@ impl GpuSolver {
         rows + self.slots as usize * (self.n[0] + self.n[1]) as usize * 4 + nn * self.maxh as usize * 4 + nn * 48
             + self.b.scratch.length()
             + self.b.bmat.length()
+            + self.b.ps_oh.length()
+            + self.b.ps_th.length()
+            + self.b.ps_loff.length()
+            + self.b.ps_seg.length()
     }
 
     /// `count` iterations in one command buffer: DCFR, or DCFR+ without sums in the last-iterate mode.
@@ -1637,6 +1790,22 @@ impl GpuSolver {
                         set(i + 1, b);
                     }
                     grid2(self.maxh, self.terms);
+                } else if self.ps {
+                    enc.setComputePipelineState(&self.term_ps);
+                    params(&Params { count: self.terms, ..base });
+                    for (i, b) in [
+                        &self.b.terms, &self.b.kind, &self.b.coef, &self.b.reach, &self.b.cfv, &self.b.board, &self.b.parent, &self.b.player,
+                        &self.b.edge, &self.b.soff, &self.b.strat, &self.b.rslot, &self.b.ps_oh, &self.b.ps_th, &self.b.ps_loff, &self.b.ps_seg,
+                    ]
+                    .into_iter()
+                    .enumerate()
+                    {
+                        set(i + 1, b);
+                    }
+                    enc.dispatchThreadgroups_threadsPerThreadgroup(
+                        MTLSize { width: self.terms as usize, height: 1, depth: 1 },
+                        MTLSize { width: PS_TG, height: 1, depth: 1 },
+                    );
                 } else {
                     enc.setComputePipelineState(if self.tg { &self.term_tg } else { &self.term });
                     params(&Params { count: self.terms, ..base });
@@ -1939,12 +2108,13 @@ pub(crate) mod tests {
             g.rake_cap = 3.0;
             g
         };
-        for (direct, tg) in [(false, true), (false, false), (true, false)] {
+        for (ps, direct, tg) in [(true, false, true), (false, false, true), (false, false, false), (false, true, false)] {
             let (mut cpu, mut g) = (game(), game());
             for _ in 0..60 {
                 cpu.iterate();
             }
             let mut gpu = GpuSolver::new(&mut g).unwrap();
+            gpu.set_prefix_terminals(ps);
             gpu.set_direct_terminals(direct);
             gpu.set_threadgroup_terminals(tg);
             gpu.iterate(25);
@@ -1954,8 +2124,95 @@ pub(crate) mod tests {
             let (ec, eg) = (cpu.exploitability_fast().0, g.exploitability_fast().0);
             let (vc, vg) = (cpu.ev_fast(), g.ev_fast());
             let tol = 2e-3 * cpu.cfg.pot;
-            assert!((ec - eg).abs() < tol, "direct {direct} tg {tg}: exploitability {ec} vs {eg}");
-            assert!((vc[0] - vg[0]).abs() < tol && (vc[1] - vg[1]).abs() < tol, "direct {direct} tg {tg}: {vc:?} vs {vg:?}");
+            assert!((ec - eg).abs() < tol, "ps {ps} direct {direct} tg {tg}: exploitability {ec} vs {eg}");
+            assert!((vc[0] - vg[0]).abs() < tol && (vc[1] - vg[1]).abs() < tol, "ps {ps} direct {direct} tg {tg}: {vc:?} vs {vg:?}");
+        }
+    }
+
+    /// The prefix-sum terminal kernel (`term_ps`, GTOpen 1.55.3's idea) against the binary-search one (`term_tg`)
+    /// from the same state: after one iteration every regret and strategy sum agrees to f32 noise (the two sum the same
+    /// numbers in other orders), on a 1081-hand river (the largest threadgroup rows), a turn (a
+    /// showdown table per river card, folds below chance nodes) and a flop with all-in runouts; after 40, the solves agree
+    /// (exploitability, EVs) as the CPU and the GPU do.
+    #[test]
+    #[cfg_attr(miri, ignore = "Metal (objc2 calls into the GPU driver), which Miri cannot run")]
+    fn prefix_terminals_match_the_threadgroup_kernel() {
+        if !GpuSolver::available() {
+            eprintln!("no Metal device: skipped");
+            return;
+        }
+        let game = |board: &str, range: &str, flop: bool| {
+            let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: if flop { 60.0 } else { 150.0 }, cap: 2, ..Default::default() };
+            for p in 0..2 {
+                for st in 0..3 {
+                    cfg.sizes[p][st].bet = if flop && st < 2 { vec![] } else { vec![50.0] };
+                    cfg.sizes[p][st].raise = vec![100.0];
+                    cfg.sizes[p][st].allin = true;
+                }
+            }
+            let r = Range::parse(range).unwrap();
+            Game::new(cfg, [&r, &r]).unwrap()
+        };
+        let rows = |g: &Game| {
+            let mut v: Vec<f32> = vec![];
+            fn walk(n: &Node, v: &mut Vec<f32>) {
+                match n {
+                    Node::Action(a) => {
+                        v.extend(a.regrets.iter());
+                        v.extend(a.strat_sum.iter());
+                        a.children.iter().for_each(|c| walk(c, v));
+                    }
+                    Node::Chance(c) => c.children().iter().for_each(|c| walk(c, v)),
+                    _ => {}
+                }
+            }
+            walk(&g.root, &mut v);
+            v
+        };
+        let cases = [
+            ("Ks 7d 2c 5h 9s", "22+,A2+,K2+,Q2+,J2+,T2+,92+,82+,72+,62+,52+,42+,32", false),
+            ("Ks 7d 2c 5h", "AA,KK,77,22,AK,KQ,KJ,QJ,JT,T9s,98s,A5s,76s,65s", false),
+            ("Ks 7d 2c", "AA,KK,77,22,AK,KQ,KJ,QJ,JT,T9s,98s", true),
+        ];
+        for (board, range, flop) in cases {
+            for iters in [1u32, 40] {
+                let (mut a, mut b) = (game(board, range, flop), game(board, range, flop));
+                let mut ga = GpuSolver::new(&mut a).unwrap();
+                let mut gb = GpuSolver::new(&mut b).unwrap();
+                gb.set_prefix_terminals(false);
+                ga.iterate(iters);
+                gb.iterate(iters);
+                ga.finish(&mut a);
+                gb.finish(&mut b);
+                let (x, y) = (rows(&a), rows(&b));
+                // The CPU's rows from the same start, for scale: both GPU kernels are as far from them as from each
+                // other (after 40 iterations on the turn and flop all three have drifted apart alike; measured).
+                let mut c = game(board, range, flop);
+                for _ in 0..iters {
+                    c.iterate();
+                }
+                let z = rows(&c);
+                let off = |u: &[f32]| u.iter().zip(&z).fold(0f32, |m, (p, q)| m.max((p - q).abs()));
+                let (dps, dtg) = (off(&x), off(&y));
+                eprintln!("  from the CPU: prefix {dps:e}, threadgroup {dtg:e}");
+                assert_eq!(x.len(), y.len());
+                let scale = y.iter().fold(0f32, |m, v| m.max(v.abs())).max(1e-6);
+                let worst = x.iter().zip(&y).fold(0f32, |m, (p, q)| m.max((p - q).abs()));
+                eprintln!("{board} ({} hands) after {iters}: worst {worst:e} of {scale:e}", a.t.hands[0].len());
+                // One iteration: the same numbers summed in other orders. Later, an entry whose regrets sit near 0 can
+                // tip either way and follow another (equally good) path, so the check is the solve's: exploitability and
+                // the players' EVs.
+                if iters == 1 {
+                    assert!(worst <= 2e-4 * scale, "{board} after {iters}: worst difference {worst} (largest entry {scale})");
+                    assert!(dps <= 2e-4 * scale, "{board} after {iters}: {dps} from the CPU (largest entry {scale})");
+                }
+                let (ea, eb) = (a.exploitability_fast().0, b.exploitability_fast().0);
+                let (va, vb) = (a.ev_fast(), b.ev_fast());
+                eprintln!("  exploitability {ea} vs {eb}, EV {va:?} vs {vb:?}");
+                let tol = 2e-3 * a.cfg.pot;
+                assert!((ea - eb).abs() < tol, "{board}: exploitability {ea} vs {eb}");
+                assert!((va[0] - vb[0]).abs() < tol && (va[1] - vb[1]).abs() < tol, "{board}: EV {va:?} vs {vb:?}");
+            }
         }
     }
 
@@ -2442,7 +2699,7 @@ pub(crate) mod tests {
                 let mut g = li_game(board, compact);
                 let r = [Range::parse(LI_OOP).unwrap(), Range::parse(LI_IP).unwrap()];
                 let est = crate::estimate::estimate(&g.cfg, [&r[0], &r[1]], 1, 0.3).unwrap();
-                let want = crate::estimate::gpu_working_bytes(&est.count, est.hands);
+                let want = crate::estimate::gpu_working_bytes(&est.count, est.hands, g.cfg.board.len());
                 let gpu = GpuSolver::new(&mut g).unwrap();
                 let got = gpu.bytes() as u64;
                 println!("{board} compact {compact}: estimate {want} bytes, solver {got}");

@@ -10,6 +10,7 @@ import { settings } from './settings.js';
 import * as solver from './solve.js';
 import { installUpdates, checkForUpdates, leavingForUpdate } from './update.js';
 import * as desktop from './desktop.js';
+import { brand as product, wordmark } from './brand.js';
 
 const PAGES = {
   '': { title: 'Sims', section: 'sims', load: () => import('./home.js').then((m) => m.homePage()) },
@@ -98,7 +99,7 @@ const openSettings = (section) => import('./settingsdialog.js').then((x) => x.op
 const helpBtn = h('button', { type: 'button', class: 'btn ghost icon-only bar-keys', 'aria-label': 'Keyboard shortcuts', title: 'Keyboard shortcuts (?)' }, icon(ICONS.keyboard));
 helpBtn.addEventListener('click', shortcuts);
 
-const brand = h('a', { class: 'brand', href: '#/', 'aria-label': 'Theta Poker' }, logo(), h('span', { class: 'brand-name' }, 'Theta', h('span', { class: 'brand-sub' }, ' Poker')));
+const brand = h('a', { class: 'brand', href: '#/', 'aria-label': product.name }, ...wordmark());
 const settingsLink = h('button', { type: 'button', class: 'bar-settings', title: 'Settings (⌘,)', onclick: () => openSettings() }, 'Settings');
 const bar = h('header', { class: 'bar' }, brand, nav, crumbEl, h('div', { class: 'bar-spacer' }), statusEl, settingsLink, helpBtn, moreBtn);
 const main = h('main', { class: 'main', id: 'main' });
@@ -126,28 +127,6 @@ async function checkServer() {
       h('button', { type: 'button', class: 'btn ghost sm', onclick: () => { restartEl.hidden = true; } }, 'Dismiss'));
     restartEl.hidden = false;
   } catch { /* an older server: nothing to compare */ }
-}
-
-function logo() {
-  // The Theta Poker bird (docs/design/brand): a θ for a body, a beak and a forked tail.
-  const ns = 'http://www.w3.org/2000/svg';
-  const s = document.createElementNS(ns, 'svg');
-  s.setAttribute('viewBox', '1.8 9.3 35.4 27.9');
-  s.setAttribute('class', 'brand-mark');
-  s.setAttribute('aria-hidden', 'true');
-  const parts = [
-    ['path', { d: 'M26.4 13.4 L36.6 14.4 L28.5 16.6 Z', fill: '#00175a' }],
-    ['path', { d: 'M9.5 26.4 L2.4 30.4 L7.2 31.6 L5.4 36.6 L13 30.9 Z', fill: '#00175a' }],
-    ['ellipse', { cx: 19, cy: 21.5, rx: 10.5, ry: 11.5, fill: '#006fcf' }],
-    ['rect', { x: 8.5, y: 20.2, width: 21, height: 2.6, fill: '#ffffff' }],
-    ['circle', { cx: 24.2, cy: 15.4, r: 1.4, fill: '#ffffff' }],
-  ];
-  for (const [tag, attrs] of parts) {
-    const e = document.createElementNS(ns, tag);
-    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
-    s.append(e);
-  }
-  return s;
 }
 
 /** The page may show what runs (a solve) at the top right; the server's memory is added while it runs. */
