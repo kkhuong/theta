@@ -568,7 +568,8 @@ at the node, before and after):
   price per action, added as an incentive (value + price x matchup, Pio's `set_incentives_node` semantics, never in the
   reported EVs), tuned between chunks of 10 iterations until the range takes the action as asked; then the node is
   locked at its average strategy and solved on; theta's kernel only).
-- `max_iterations: 0` locks (or unlocks) without solving: the strategies stay as solved until `postflop_resolve`
+- `max_iterations` (default the street's, as `postflop_solve`: 2000 on a flop, 1200 on a turn or a river; Kevin
+  2026-12-20); `max_iterations: 0` locks (or unlocks) without solving: the strategies stay as solved until `postflop_resolve`
   solves further (a lock change restarts the averages at the next iteration, not before).
 - `postflop_locks` lists the locked paths and under `details` who acts at each, the board and each action's
   frequency there (the lock chips of the GUI), and `trust` when "trust the read" is on.
@@ -641,7 +642,7 @@ one call:
   frequency; the player's **earlier decisions** on the line are locked at their solved strategy (`earlier_at_theory`,
   default true: GTO Wizard's "lock this player's previous nodes"), so he cannot dodge the leak before it.
 - The spot itself is not changed: the steps are solved one after another on one private copy (exact: a `.theta` file
-  in f32 and back), each warm-started from the step before (`accuracy`, `max_iterations` per step). When the machine
+  in f32 and back), each warm-started from the step before (`accuracy`, `max_iterations` per step; default the street's, 2000 on a flop, 1200 on a turn or a river). When the machine
   has less free memory than the tree, the spot is set aside in that file while the copy runs and read back after, so
   a ladder never holds more than one extra tree. Run it as a job: the progress has `ladder: {step, steps, points}`;
   a cancel keeps the steps solved so far (`cancelled: true`).
@@ -2193,7 +2194,8 @@ against the reads, against the mixture, against adapting seats, and (heads-up, c
 
 **Play as model after the flop** (`postflop_play_as_model`; Postflop page, Play as model box). A model's postflop
 tendencies are locked onto every decision of one player of a solved spot (theta's kernel), fitted from the solved
-strategy, and the spot is solved again. The model is the first chip in the locks list; a click on it opens trust the
+strategy, and the spot is solved again (`max_iterations` default the street's: 2000 on a flop, 1200 on a turn or a
+river). The model is the first chip in the locks list; a click on it opens trust the
 read, and `postflop_trust` takes it as the read. `off: true` removes it.
 
     theta --json call postflop_play_as_model '{"handle": "pf1", "model": "station", "player": "ip", "aggressor": "ip"}'

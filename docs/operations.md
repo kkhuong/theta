@@ -1501,7 +1501,7 @@ Node-lock a decision of a solved postflop spot (Pio's set_strategy + lock_node /
 | `partial` | boolean |  | `false` | Lock only the hands named (strategy/ranges); the others stay free and adapt (Pio's combo_lock_node). Default: the whole node is locked, unnamed hands at their solved strategy. |
 | `unlock` | boolean |  | `false` | Unlock the node instead. |
 | `accuracy` | number |  | `0.5` | Solve again until exploitability is at most this % of the pot. |
-| `max_iterations` | integer |  | `1000` | Iterations of the new solve at most (0: lock only). |
+| `max_iterations` | integer |  |  | Iterations of the new solve at most (0: lock only). Default: 2000 on a flop, 1200 on a turn or a river. |
 | `check_every` | integer |  |  |  |
 | `hands` | boolean |  | `false` |  |
 | `freeze_line` | boolean |  | `false` | Also lock every decision on the line to this one (both players) at its current strategy, unless it is locked already, so the ranges arrive as solved. |
@@ -2217,7 +2217,7 @@ Exploit ladder on a solved heads-up postflop spot (theta's kernel): "what if thi
 | `steps` | array of number |  | `[5,10,20]` | Points of the player's range (by reach at the decision) the leak moves at each step, 0 to 100; a step larger than what the range has is capped (applied). |
 | `earlier_at_theory` | boolean |  | `true` | Lock the player's earlier decisions on the line at their solved strategy (unless locked already), so he cannot dodge the leak before it. |
 | `accuracy` | number |  | `0.5` | Each step solves until exploitability is at most this % of the pot. |
-| `max_iterations` | integer |  | `1000` | Iterations per step at most. |
+| `max_iterations` | integer |  |  | Iterations per step at most. Default: 2000 on a flop, 1200 on a turn or a river. |
 | `save_to` | string |  |  | Folder for the steps' trees (step-5.theta, ...). Default: theta's cache folder, ladders/<handle>-<time>. |
 | `keep_trees` | boolean |  | `true` | Save each step's solved tree (postflop_load opens it). |
 | `precision` | "f32" \| "strategy16" |  | `"strategy16"` | The step trees' precision (as postflop_save): strategy16 (smaller, for viewing) or f32 (exact, to lock further). |
@@ -2456,6 +2456,6 @@ Play as model on a solved heads-up postflop spot (theta's kernel): lock a player
 | `streets` | array of ("flop" \| "turn" \| "river") |  |  | Only these streets (default: all). |
 | `off` | boolean |  | `false` | Remove the model's locks (the player's own node locks stay). |
 | `accuracy` | number |  | `0.5` | Solve again until exploitability is at most this % of the pot. |
-| `max_iterations` | integer |  | `1000` | 0: lock only, solve later (postflop_resolve). |
+| `max_iterations` | integer |  |  | 0: lock only, solve later (postflop_resolve). Default: 2000 on a flop, 1200 on a turn or a river. |
 | `check_every` | integer |  |  |  |
 | `dir` | string |  |  | The models folder. |
