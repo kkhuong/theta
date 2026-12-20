@@ -76,12 +76,19 @@ conclusion=$(gh run view "$id" -R "$REPO" --json conclusion -q .conclusion)
 echo "ci-branch: run $id $conclusion after $(( (SECONDS - start) / 60 )) min"
 [ "$conclusion" = success ] && exit 0
 # Only new failures block (coordinator 2026-12-18): a job that also failed in main's latest finished run is a known
-# failure on main, printed, not counted. A cancelled run of main does not count as a reference.
+# failure on main, printed, not counted. A cancelled run of main does not count as a reference. Since 2026-12-20
+# main's push runs only what its train did not (the core jobs ran on the train), so the reference is the latest
+# finished push run and the latest finished nightly (schedule) run together.
 failed=$(gh run view "$id" -R "$REPO" --json jobs -q '.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled") | .name')
-mainrun=$(gh run list -R "$REPO" --branch main --event push --limit 10 --json databaseId,status,conclusion \
+known="" mainrun=""
+for ev in push schedule; do
+  r=$(gh run list -R "$REPO" --workflow ci.yml --branch main --event $ev --limit 10 --json databaseId,status,conclusion \
       -q '[.[] | select(.status == "completed" and (.conclusion == "success" or .conclusion == "failure"))][0].databaseId' 2>/dev/null)
-known=""
-[ -n "$mainrun" ] && known=$(gh run view "$mainrun" -R "$REPO" --json jobs -q '.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out") | .name' 2>/dev/null)
+  [ -n "$r" ] || continue
+  mainrun="${mainrun:+$mainrun, }$r"
+  known="$known
+$(gh run view "$r" -R "$REPO" --json jobs -q '.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out") | .name' 2>/dev/null)"
+done
 new=""
 while IFS= read -r job; do
   [ -n "$job" ] || continue

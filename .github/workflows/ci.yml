@@ -19,7 +19,8 @@ on:
   workflow_dispatch:
   schedule:
     - cron: "17 6 * * 1" # Mondays: also the FreeBSD VM job, the whole-suite ASan run and Kani
-    - cron: "40 7 * * *" # nightly (07:40 UTC, 23:40 Pacific): the x86 A/B (x86-nightly)
+    - cron: "40 7 * * *" # nightly (07:40 UTC, 23:40 Pacific): every per-push job on every platform (Intel macOS too),
+                         # the unsafe checks, the x86 A/B (x86-nightly)
 
 permissions:
   contents: read
@@ -58,8 +59,10 @@ jobs:
         # A code-tier train (ci/train-*) runs Linux x86_64 and macOS arm64 only (the other platforms on main's push
         # after the merge). Any other ci/** run leaves out Intel macOS (and runs theta-check and the satellites without
         # macOS, the unsafe checks not at all: main's push runs them): GitHub's macos-15-intel runners are few and queue
-        # for an hour or more (2026-12-18). main, pull requests and the schedule run all five.
-        platform: ${{ fromJSON(startsWith(github.ref, 'refs/heads/ci/train-') && '[{"name":"linux-x86_64","os":"ubuntu-24.04"},{"name":"macos-arm64","os":"macos-15"}]' || startsWith(github.ref, 'refs/heads/ci/') && '[{"name":"linux-x86_64","os":"ubuntu-24.04"},{"name":"linux-aarch64","os":"ubuntu-24.04-arm"},{"name":"macos-arm64","os":"macos-15"},{"name":"windows-msvc","os":"windows-2025"}]' || '[{"name":"linux-x86_64","os":"ubuntu-24.04"},{"name":"linux-aarch64","os":"ubuntu-24.04-arm"},{"name":"macos-arm64","os":"macos-15"},{"name":"macos-x86_64","os":"macos-15-intel"},{"name":"windows-msvc","os":"windows-2025"}]') }}
+        # for an hour or more (2026-12-18). main's push runs the platforms its train did not (Linux aarch64, Windows;
+        # Linux x86_64 and macOS arm64 ran on the train's exact tree); the nightly schedule (07:40 UTC), pull requests
+        # and workflow_dispatch run all five, Intel macOS included.
+        platform: ${{ fromJSON(startsWith(github.ref, 'refs/heads/ci/train-') && '[{"name":"linux-x86_64","os":"ubuntu-24.04"},{"name":"macos-arm64","os":"macos-15"}]' || startsWith(github.ref, 'refs/heads/ci/') && '[{"name":"linux-x86_64","os":"ubuntu-24.04"},{"name":"linux-aarch64","os":"ubuntu-24.04-arm"},{"name":"macos-arm64","os":"macos-15"},{"name":"windows-msvc","os":"windows-2025"}]' || (github.event_name == 'push' && github.ref == 'refs/heads/main') && '[{"name":"linux-aarch64","os":"ubuntu-24.04-arm"},{"name":"windows-msvc","os":"windows-2025"}]' || '[{"name":"linux-x86_64","os":"ubuntu-24.04"},{"name":"linux-aarch64","os":"ubuntu-24.04-arm"},{"name":"macos-arm64","os":"macos-15"},{"name":"macos-x86_64","os":"macos-15-intel"},{"name":"windows-msvc","os":"windows-2025"}]') }}
         shard: [1, 2, 3]
     steps:
       - name: Keep LF line endings (Windows)
@@ -136,7 +139,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(startsWith(github.ref, 'refs/heads/ci/') && '["ubuntu-24.04"]' || '["ubuntu-24.04", "macos-15"]') }}
+        # A train runs Linux; main's push adds macOS (Linux ran on the train); the schedule and the rest both.
+        os: ${{ fromJSON(startsWith(github.ref, 'refs/heads/ci/') && '["ubuntu-24.04"]' || (github.event_name == 'push' && github.ref == 'refs/heads/main') && '["macos-15"]' || '["ubuntu-24.04", "macos-15"]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -382,8 +386,10 @@ jobs:
   # its proof) already runs in the `test` job: check-arch group 8, via `scripts/check-arch.sh --strict`.
   unsafe-checks:
     name: unsafe-checks ${{ matrix.os }}
-    # Not on pull requests (nightly + Miri is slow); pushes to main, the weekly schedule and on demand.
-    if: github.event_name != 'pull_request' && !startsWith(github.ref, 'refs/heads/ci/')
+    # Nightly (both schedules) and on demand (Kevin 2026-12-20: Miri / ASan on every unsafe module is expensive and
+    # rarely fails: off the merge path). A train that changes a module with unsafe sites runs its Miri / ASan / Kani
+    # on the Mac (scripts/integrate.sh's unsafe heavy checks).
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     strategy:
@@ -484,7 +490,7 @@ jobs:
   # ones. scripts/integrate.sh prints the same at the start of every run (main's latest finished run), and agents fix
   # it or report it (docs/agents.md section 9). A new per-push job belongs in `needs` here.
   main-report:
-    if: ${{ always() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    if: ${{ always() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule') }}
     needs: [test, gpu, setup, theta-check, x86-v3, satellites, windows-gnu, lint, unsafe-checks]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -494,7 +500,7 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
         run: |
           {
-            echo "### main's CI after the merge ($GITHUB_SHA)"
+            echo "### main's CI ($GITHUB_EVENT_NAME, $GITHUB_SHA)"
             echo
             echo "| job group | result |"
             echo "|---|---|"

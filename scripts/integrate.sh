@@ -77,9 +77,9 @@
 #            (river_polar river_srp turn_srp), the app smoke, the unsafe heavy checks (Miri, ASan, Kani's light ones).
 # No test twice (Kevin 2026-12-20): theta-check runs in the public CI, not here (here only when CI is unavailable,
 # exit 3, or INTEGRATE_CI=off: then the whole suite and theta-check run here instead).
-# After the merge, main's push runs everything the train did not wait for (Windows, Linux arm64, Intel macOS, gpu
-# incl. WARP, setup, perf, satellites, windows-gnu, x86-64-v3, the unsafe checks; ci.yml's main-report job sums it
-# up). Every run of this script warns at its start and in its summary when main's latest finished CI run failed,
+# After the merge, main's push runs what the train did not wait for (Windows, Linux arm64, gpu incl. WARP, setup,
+# perf, satellites, windows-gnu, x86-64-v3), and the nightly schedule everything (Intel macOS, Miri / ASan on every
+# unsafe module); ci.yml's main-report job sums each run up. Every run of this script warns at its start and in its summary when main's latest finished CI run failed,
 # naming the jobs and the run: fix it or report it (docs/agents.md section 9).
 # Quarantined gates (QUARANTINE, known flaky: the app smoke) are retried once; a pass on the retry is FLAKY, not a
 # failure.
@@ -605,21 +605,25 @@ record() { # BRANCH OUTCOME [COMMIT]
 }
 
 # ------------------------------------------------------------------ main's own CI
-# Merge trains wait only for CI's core jobs; the rest (Windows, Linux arm64, Intel macOS, the gpu, setup and perf
-# jobs, satellites, x86-64-v3, the unsafe checks) run on every push to main. Every run warns at its start, and again
+# Merge trains wait only for CI's core jobs; main's push runs the rest (Windows, Linux arm64, the gpu, setup and
+# perf jobs, satellites, x86-64-v3), the nightly schedule everything (Intel macOS, Miri / ASan on every unsafe module). Every run warns at its start, and again
 # in its summary, when main's latest finished CI run failed, naming the jobs and the run: agents fix it or report it
 # (docs/agents.md section 9). Never blocks.
+# Both main's latest finished push run and its latest nightly (schedule) run are checked.
 MAIN_CI_WARN=
 main_ci_check() {
   [ "${INTEGRATE_MAIN_CI:-on}" != off ] && [ "${INTEGRATE_FAKE_GATES:-0}" != 1 ] && command -v gh >/dev/null || return 0
-  local run failed
-  run=$(gh run list -R kkhuong/theta --workflow ci.yml --branch main --event push --limit 10 --json databaseId,status,conclusion,headSha \
-    -q '[.[] | select(.status == "completed" and (.conclusion == "success" or .conclusion == "failure"))][0] | "\(.databaseId) \(.conclusion) \(.headSha[0:7])"' 2>/dev/null) || return 0
-  set -- $run
-  [ "${2:-}" = failure ] || return 0
-  failed=$(gh run view "$1" -R kkhuong/theta --json jobs -q '[.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out") | .name] | join(", ")' 2>/dev/null)
-  MAIN_CI_WARN="main's latest CI run failed (mirror commit $3, https://github.com/kkhuong/theta/actions/runs/$1): ${failed:-see the run}. Fix it or report it (docs/agents.md section 9)"
-  echo "WARNING: $MAIN_CI_WARN" >&2
+  local run failed ev w
+  for ev in push schedule; do
+    run=$(gh run list -R kkhuong/theta --workflow ci.yml --branch main --event $ev --limit 10 --json databaseId,status,conclusion,headSha \
+      -q '[.[] | select(.status == "completed" and (.conclusion == "success" or .conclusion == "failure"))][0] | "\(.databaseId) \(.conclusion) \(.headSha[0:7])"' 2>/dev/null) || continue
+    set -- $run
+    [ "${2:-}" = failure ] || continue
+    failed=$(gh run view "$1" -R kkhuong/theta --json jobs -q '[.jobs[] | select(.conclusion == "failure" or .conclusion == "timed_out") | .name] | join(", ")' 2>/dev/null)
+    w="main's latest $([ $ev = push ] && echo push || echo nightly) CI run failed (mirror commit $3, https://github.com/kkhuong/theta/actions/runs/$1): ${failed:-see the run}. Fix it or report it (docs/agents.md section 9)"
+    echo "WARNING: $w" >&2
+    MAIN_CI_WARN="${MAIN_CI_WARN:+$MAIN_CI_WARN; }$w"
+  done
 }
 case $mode in train|queue|gates|nightly) main_ci_check ;; esac
 main_ci_note() { [ -z "$MAIN_CI_WARN" ] || summary+=("WARN  $MAIN_CI_WARN"); }
