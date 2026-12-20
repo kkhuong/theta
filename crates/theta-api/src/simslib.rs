@@ -120,7 +120,8 @@ pub fn spots_schema() -> Value {
         "sources": {"type": "array", "items": {"type": "string", "enum": ["theta", "range_library", "gtow", "octopi"]}, "description": "Sources shown (default all). The tree's counts follow them."},
         "favourites_only": {"type": "boolean", "default": false},
         "on_disk_only": {"type": "boolean", "default": false, "description": "Only spots whose solution is on this computer (included, downloaded, reference)."},
-        "limit": {"type": "integer", "minimum": 1, "default": 500, "description": "Most spots returned (count is the number found)."}
+        "limit": {"type": "integer", "minimum": 1, "default": 500, "description": "Most spots returned (count is the number found)."},
+        "charts": {"type": "boolean", "default": false, "description": "Each spot with a small chart (chart: per action 169 characters, 2 % steps, the Range Library's encoding) for lists of small 13x13s."}
     });
     props.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
     object(props, &[])
@@ -153,6 +154,8 @@ pub struct SpotsArgs {
     on_disk_only: bool,
     #[serde(default = "default_limit")]
     limit: usize,
+    #[serde(default)]
+    charts: bool,
 }
 
 fn default_limit() -> usize {
@@ -212,7 +215,13 @@ pub fn spots(a: SpotsArgs) -> Result<Output, String> {
             "sources": source_counts,
             "tree": search::tree(&shown),
             "tokens": tokens.iter().map(|t| json!({"field": t.field, "text": t.text})).collect::<Vec<_>>(),
-            "spots": found.iter().map(|e| e.to_json(fav(e), false)).collect::<Vec<_>>(),
+            "spots": found.iter().map(|e| {
+                let mut v = e.to_json(fav(e), false);
+                if a.charts {
+                    v["chart"] = e.grid.as_deref().map(theta_library::sims::Grid::compact).unwrap_or(Value::Null);
+                }
+                v
+            }).collect::<Vec<_>>(),
             "near": near,
             "favourites": favourites,
             "problems": c.problems.iter().map(|(p, e)| json!({"path": p, "error": e})).collect::<Vec<_>>(),
@@ -224,6 +233,7 @@ pub fn spots(a: SpotsArgs) -> Result<Output, String> {
 pub fn spot_schema() -> Value {
     let mut props = folders_schema();
     props["id"] = json!({"type": "string", "description": "The spot's id, as library_spots lists it."});
+    props["line"] = json!({"type": "string", "description": "A reference spot: instead of the spot, the decision of its pack after this line (pack tokens, \"F-F-R2\"): node is null when the pack has no decision there (the hand ended or the line left the pack)."});
     object(props, &["id"])
 }
 
@@ -235,6 +245,8 @@ pub struct SpotArgs {
     #[serde(default)]
     reference: Vec<RefFolder>,
     id: String,
+    #[serde(default)]
+    line: Option<String>,
 }
 
 /// A range in theta's notation from 169 shares in chart order.
@@ -415,6 +427,19 @@ fn line_locks(pack: &Pack, e: &Entry, nash: &Value) -> (Vec<Value>, Vec<String>)
 pub fn spot(a: SpotArgs) -> Result<Output, String> {
     let c = catalog(&a.library, &a.reference);
     let e = c.find(&a.id).ok_or_else(|| format!("no spot {:?} in the library or the reference folders", a.id))?;
+    if let Some(at) = &a.line {
+        let pack = c.pack_of(e).ok_or("line: only a reference spot's pack can be walked")?;
+        let names = line::seat_names(pack.players);
+        let node = pack.node(at).map(|n| {
+            json!({"line": n.line, "seat": n.seat, "actor": names.get(n.seat), "grid": n.grid.to_json(),
+                   "reach": n.reach.as_ref().map(|r| r.iter().map(|x| (*x as f64 * 1e4).round() / 1e4).collect::<Vec<_>>())})
+        });
+        let text = match pack.node(at) {
+            Some(n) => n.grid.actions.iter().map(|x| format!("{} {:.1}%", x.label(), x.freq)).collect::<Vec<_>>().join(", "),
+            None => format!("no decision after {at:?} in the pack"),
+        };
+        return Ok(Output { json: json!({"spot": e.to_json(c.is_favourite(&e.id), false), "node": node, "seats": names}), text });
+    }
     let others: Vec<Value> = search::same_spot(&c.entries, e).iter().map(|o| o.to_json(c.is_favourite(&o.id), false)).collect();
     let resolve = match c.pack_of(e) {
         Some(pack) => reference_resolve(pack, e),
@@ -524,6 +549,11 @@ mod tests {
         let id = list["spots"][0]["id"].as_str().unwrap().to_string();
         assert_eq!(list["spots"][0]["title"], "SB vs BB");
         assert_eq!(list["spots"][0]["players_label"], "Heads-up");
+        assert!(list["spots"][0].get("chart").is_none(), "no chart unless asked");
+        let charts = call("library_spots", &json!({"reference": reference, "query": "SB vs BB", "charts": true})).unwrap().json;
+        let chart = &charts["spots"][0]["chart"];
+        assert_eq!(chart["enc"].as_array().unwrap().len(), chart["actions"].as_array().unwrap().len());
+        assert_eq!(chart["enc"][0].as_str().unwrap().len(), 169, "{chart}");
         let out = call("library_spot", &json!({"reference": reference, "id": id})).unwrap().json;
         let r = &out["resolve"];
         assert_eq!(r["kind"], "reference");
@@ -532,6 +562,10 @@ mod tests {
         assert_eq!(locks.len(), 1, "{r}");
         assert_eq!((locks[0]["node"].as_str(), locks[0]["action"].as_str()), (Some("[]"), Some("R2")));
         assert_eq!(out["spot"]["grid"]["actions"].as_array().unwrap().len(), 3);
+        let node = call("library_spot", &json!({"reference": reference, "id": id, "line": ""})).unwrap().json;
+        assert_eq!((node["node"]["actor"].as_str(), node["node"]["grid"]["actions"].as_array().map(Vec::len)), (Some("SB"), Some(3)));
+        let end = call("library_spot", &json!({"reference": reference, "id": id, "line": "R2-C"})).unwrap().json;
+        assert!(end["node"].is_null());
         let mut nash = r["nash"].clone();
         nash["iterations"] = json!(30);
         nash["nodes"] = json!({"depth": 0});

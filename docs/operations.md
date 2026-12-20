@@ -1921,6 +1921,7 @@ The Sims Library: list and search ready-made solutions from theta's library fold
 | `favourites_only` | boolean |  | `false` |  |
 | `on_disk_only` | boolean |  | `false` | Only spots whose solution is on this computer (included, downloaded, reference). |
 | `limit` | integer |  | `500` | Most spots returned (count is the number found). |
+| `charts` | boolean |  | `false` | Each spot with a small chart (chart: per action 169 characters, 2 % steps, the Range Library's encoding) for lists of small 13x13s. |
 
 #### `reference` (each item): fields
 
@@ -1940,6 +1941,7 @@ One spot of the Sims Library: its chart (each action's share of the 169 hands, m
 | `library` | string |  |  | theta's library folder (index.json and the solved files; favourites.json is kept there). Leave out for reference sources only. |
 | `reference` | array of object |  |  | Reference folders or pack files, read-only: Range Library packs and saved GTO Wizard / Octopi preflop trees (kk/1). Folders are read three levels deep; names starting with . or _ are skipped. |
 | `id` | string | yes |  | The spot's id, as library_spots lists it. |
+| `line` | string |  |  | A reference spot: instead of the spot, the decision of its pack after this line (pack tokens, "F-F-R2"): node is null when the pack has no decision there (the hand ended or the line left the pack). |
 
 #### `reference` (each item): fields
 
