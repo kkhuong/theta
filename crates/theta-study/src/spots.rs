@@ -49,9 +49,10 @@ struct Spot {
     /// Chips in the pot at the root, the effective stack behind, the board at the root.
     pot: f64,
     stack: f64,
-    /// The effective stack the tree was built with (`show_effective_stack`): the chips an all-in puts in. UPI's
-    /// `set_eff_stack` takes whole chips, so a stack of 37.71 builds a tree whose all-in is 37: every bet token is
-    /// compared with this one, not with `stack`, to tell an all-in from a bet (2026-12-19: "b607" on the screen).
+    /// The effective stack the tree was built with: what an all-in puts in. A new solve's is `set_eff_stack`'s whole
+    /// number (UPI takes whole chips), so a stack of 37.71 builds a tree whose all-in is 37: every bet token is
+    /// compared with this one, not with `stack`, to tell an all-in from a bet (2026-12-19: "b607" on the
+    /// screen). A loaded spot has the engine's own numbers (`read_params`).
     tree_stack: f64,
     board: String,
     /// Pio's 1326 hand names, and the hand class of each ("AKs").
@@ -1069,7 +1070,9 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     }
     drop(_building);
     theta_runtime::control::building_done();
-    let tree_stack = e.cmd("show_effective_stack").ok().and_then(|s| s.trim().parse::<f64>().ok()).filter(|s| *s > 0.0).unwrap_or(a.stack);
+    // `set_eff_stack` reads the stack as a whole number (`%lld`: 37.71 is 37); not `show_effective_stack`, which is
+    // the most anyone puts in along the tree (5 in a 10bb pot with only a half-pot bet and no all-in).
+    let tree_stack = if a.stack >= 1.0 { a.stack.trunc() } else { a.stack };
     let mut spot = Spot {
         engine: e,
         pot: a.pot,
