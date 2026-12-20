@@ -31,6 +31,27 @@ pub const DEVICE_MARGIN: f64 = 0.05;
 
 const KNOB: &str = "postflop.device";
 
+/// The device measurements' own time (not the thread knobs' budget, which a busy machine uses up first): quick 2
+/// minutes, default 8, thorough 25, counted from the first class; a class not started in time is listed as not measured.
+fn device_budget(profile: Profile) -> std::time::Duration {
+    std::time::Duration::from_secs(match profile {
+        Profile::Quick => 120,
+        Profile::Default => 480,
+        Profile::Thorough => 1500,
+    })
+}
+
+thread_local! {
+    static DEVICE_START: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
+}
+
+/// Whether the device measurements' time ([`device_budget`]) is used up (it starts at the first call).
+fn device_over_budget(profile: Profile) -> bool {
+    let start = DEVICE_START.with(|c| *c.get().get_or_insert_with(std::time::Instant::now));
+    DEVICE_START.with(|c| c.set(Some(start)));
+    start.elapsed() > device_budget(profile)
+}
+
 /// A calibration spot: the class's feature and postflop_solve's arguments (to an accuracy target, with a cap).
 struct ClassSpot {
     feature: String,
@@ -339,13 +360,14 @@ pub(super) fn device_classes(s: &mut Session) -> Result<(), String> {
         s.knobs.insert(KNOB.into(), json!({"value": null, "measured": null, "note": no_gpu_note()}));
         return Ok(());
     }
+    DEVICE_START.with(|c| c.set(Some(std::time::Instant::now())));
     let mut table = Map::new();
     let mut detail = Map::new();
     let mut costs = Map::new();
     let mut low = false;
     for spot in class_spots(s.profile) {
         s.check()?;
-        if s.over_budget() {
+        if device_over_budget(s.profile) {
             detail.insert(format!("{} {}", spot.args["board"].as_str().unwrap_or("?"), spot.feature), json!({"note": "not measured: the calibration's time was used up"}));
             break;
         }
@@ -377,7 +399,7 @@ pub(super) fn device_classes(s: &mut Session) -> Result<(), String> {
         let mut rows = Vec::new();
         for spot in holdout {
             s.check()?;
-            if s.over_budget() {
+            if device_over_budget(s.profile) {
                 break;
             }
             let d = decide(s, &spot, software)?;
@@ -425,7 +447,7 @@ pub(super) fn batch_device(s: &mut Session) -> Result<(), String> {
         return Ok(());
     }
     s.check()?;
-    if s.over_budget() {
+    if device_over_budget(s.profile) {
         s.skip(KNOB, "not measured: the calibration's time was used up");
         return Ok(());
     }

@@ -841,7 +841,11 @@ fn table_text(doc: &Value) -> String {
         out.push_str(&format!("{name:<18} {:<6} x{:<6} [{}]\n", label(&k["value"]), k["speedup"], cands.join(", ")));
     }
     if let Some(h) = doc.get("device_holdout").filter(|h| h.is_object()) {
-        out.push_str(&format!("device holdout: max regret {:.1}%, mean {:.1}%\n", h["max_regret"].as_f64().unwrap_or(f64::NAN) * 100.0, h["mean_regret"].as_f64().unwrap_or(f64::NAN) * 100.0));
+        if h["spots"].as_array().is_none_or(|a| a.is_empty()) {
+            out.push_str("device holdout: none measured (the device measurements' time was used up)\n");
+        } else {
+            out.push_str(&format!("device holdout: max regret {:.1}%, mean {:.1}%\n", h["max_regret"].as_f64().unwrap_or(f64::NAN) * 100.0, h["mean_regret"].as_f64().unwrap_or(f64::NAN) * 100.0));
+        }
         for r in h["spots"].as_array().into_iter().flatten() {
             out.push_str(&format!("  {:<12} {:<26} table {:<8} fastest {:<8} regret {:.1}%\n", r["board"].as_str().unwrap_or("?"), r["class"].as_str().unwrap_or("?"),
                 r["table_choice"].as_str().unwrap_or("?"), r["fastest"].as_str().unwrap_or("?"), r["regret"].as_f64().unwrap_or(f64::NAN) * 100.0));
