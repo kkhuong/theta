@@ -96,7 +96,11 @@ b55 0.5 / 1.9, b83 3.6 / 7.0, b125 24.6 / 20.1, b200 10.3 / 11.9; BTN vs the b20
 1. **GTOW's own accuracy.** theta's EVs do not move from 0.05 % to 0.01 % (3.609 at every depth) and no tree variant
    moves them more than 0.002bb, while GTOW's library is solved to 0.3 % of the pot (2.5 chips here); the 0.019bb
    (0.22 %) EV gap is inside it. The check / b20 mix sits on the flat ridge `k72_gtow_gap` measured (GTOW's root cost
-   0.005bb in theta's old tree). A 0.05 %-of-the-pot match needs GTOW solved deeper than its library is.
+   0.005bb in theta's old tree). On this tree it is flatter still (`lock.sn`, `raw/lock.json`, 0.02 %): locking the
+   BB's turn root to GTOW's per-combo strategy (check 82.7 %) and solving the rest costs the BB 0.117 chips, the
+   control (theta's own root locked) 0.009: **GTOW's mix costs 0.001bb (0.013 % of the pot)**. The two mixes are equally
+   good to within 0.02 % of the pot, so which one a solver lands on is decided by convergence noise. A 0.05 %-of-the-pot
+   match needs GTOW solved deeper than its library is.
 2. **Raise sizes not read.** The BTN's first river raise moves the root by 1.2 points (79.6 vs 80.8 when the
    fallback is 33 % instead of 75 %); the BB's by 0.2. GTOW's raise sizes are per runout, so only reading them
    closes this: about 65 reads for X-X's first raises (17 BTN, 45 BB), a few hundred for every raise level of the 9 main
@@ -116,7 +120,7 @@ b55 0.5 / 1.9, b83 3.6 / 7.0, b125 24.6 / 20.1, b200 10.3 / 11.9; BTN vs the b20
 
 - `spot.sn` (the request), `run.sn` (one solve over theta-website's MCP stdio, `mcp.sn`, then every GTOW node read
   compared: menus and frequencies; `raw/NAME.json`), `table.sn` (the table), `lock.sn` (price of GTOW's root on this
-  tree, `raw/lock.json` when it finishes).
+  tree, `raw/lock.json`; 45 minutes per lock under load: the locked re-solve runs to 20,000 iterations).
 
       W=~/Code/.theta-target-d/fast-test/theta-website
       snake run.sn $W exact_001 '{"accuracy": 0.01, "storage": "f32"}'
