@@ -376,6 +376,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: The merge train's tier classifier (scripts/integrate.sh --self-test)
         run: bash scripts/integrate.sh --self-test
+      - name: The merge train's parking scenarios (scripts/test-integrate.sh, fake gates, about 90 s)
+        run: bash scripts/test-integrate.sh
       - run: cargo fmt --all --check
         continue-on-error: true # the merged crates are not formatted alike yet
       - run: cargo clippy --release --locked --workspace -- -D clippy::correctness
