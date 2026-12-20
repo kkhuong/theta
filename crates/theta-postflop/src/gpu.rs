@@ -489,24 +489,11 @@ kernel void up(constant Params &p [[buffer(0)]], device const uint *kind [[buffe
 }
 "#;
 
-/// The last-iterate kernels (low_memory and the compact storage: DCFR+, no strategy sums), compiled with fast math
-/// off so the 8-bit encoder's arithmetic is IEEE's, as the CPU's (`crate::fp8`): given the same new regrets, a row
-/// gets the same codes and scale bit for bit (`tests::gpu_encoder_matches_the_cpu_bit_for_bit`).
-const SHADER_LI: &str = r#"
-#include <metal_stdlib>
-using namespace metal;
-
-constant uint CHANCE = 1, FOLD = 2, SHOW = 3;
-// `loff`: an 8-bit row that keeps every hand; `ltab`: a left-out hand.
-constant uint NONE = 0xFFFFFFFFu;
-
-struct Params {
-    uint lo; uint count; uint trav; uint maxh;
-    uint n0; uint n1; float pos; float neg; float gamma; uint only; uint stamp;
-};
-
-inline uint nh(constant Params &p, uint q) { return q == 0 ? p.n0 : p.n1; }
-
+/// The compact storage's 8-bit codes in Metal (`crate::fp8`), shared by the breadth-first kernels (`SHADER_LI`) and
+/// the subtree kernel (`crate::gpu_subtree`), each library compiled with fast math off: decode (`code8`, `dec8`) and
+/// the encoder's pieces (`bits8`, `seed8`, `enc8`), the CPU's arithmetic bit for bit
+/// (`tests::gpu_encoder_matches_the_cpu_bit_for_bit`). Prepended to a shader's source after its `#include`.
+pub(crate) const FP8_METAL: &str = r#"
 // crate::fp8: code c of entry e of a row starting at word w (two codes per 16-bit word, entry 2j in the low byte of
 // word j); its value is 0 for code 0, else the f32 with bits (1791 + c) << 19, times the row's scale.
 inline uint code8(device const ushort *w, uint e) { return (uint(w[e >> 1]) >> (8 * (e & 1))) & 255u; }
@@ -538,6 +525,31 @@ inline uint enc8(float x, uint r) {
     bool sub = float(r >> 8) * (1.0f / 16777216.0f) < x * 32768.0f;
     return x >= (1.0f / 32768.0f) ? normal : (sub ? 1u : 0u);
 }
+
+"#;
+
+/// `SHADER_LI` with `FP8_METAL` (the library's whole source).
+fn shader_li() -> String {
+    SHADER_LI.replacen("using namespace metal;\n", &format!("using namespace metal;\n{FP8_METAL}"), 1)
+}
+
+/// The last-iterate kernels (low_memory and the compact storage: DCFR+, no strategy sums), compiled with fast math
+/// off so the 8-bit encoder's arithmetic is IEEE's, as the CPU's (`crate::fp8`): given the same new regrets, a row
+/// gets the same codes and scale bit for bit (`tests::gpu_encoder_matches_the_cpu_bit_for_bit`).
+const SHADER_LI: &str = r#"
+#include <metal_stdlib>
+using namespace metal;
+
+constant uint CHANCE = 1, FOLD = 2, SHOW = 3;
+// `loff`: an 8-bit row that keeps every hand; `ltab`: a left-out hand.
+constant uint NONE = 0xFFFFFFFFu;
+
+struct Params {
+    uint lo; uint count; uint trav; uint maxh;
+    uint n0; uint n1; float pos; float neg; float gamma; uint only; uint stamp;
+};
+
+inline uint nh(constant Params &p, uint q) { return q == 0 ? p.n0 : p.n1; }
 
 constant uint TG8 = 256;
 
@@ -1384,7 +1396,7 @@ impl GpuSolver {
             #[allow(deprecated)]
             opts.setFastMathEnabled(false);
             let lib = dev
-                .newLibraryWithSource_options_error(&NSString::from_str(SHADER_LI), Some(&opts))
+                .newLibraryWithSource_options_error(&NSString::from_str(&shader_li()), Some(&opts))
                 .map_err(|e| format!("Metal shader (last iterate): {}", e.localizedDescription()))?;
             let pipe = |name: &str| -> Result<Pipeline, String> {
                 let f = lib.newFunctionWithName(&NSString::from_str(name)).ok_or(format!("no kernel {name}"))?;
@@ -1840,7 +1852,7 @@ impl GpuSolver {
 pub(crate) use crate::subtree_plan::{last_iterate_mode, terminal_coefs};
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::cards::parse_board;
     use crate::range::Range;
@@ -2055,7 +2067,7 @@ mod tests {
         let opts = MTLCompileOptions::new();
         #[allow(deprecated)]
         opts.setFastMathEnabled(false);
-        let lib = dev.newLibraryWithSource_options_error(&NSString::from_str(SHADER_LI), Some(&opts)).expect("shader");
+        let lib = dev.newLibraryWithSource_options_error(&NSString::from_str(&shader_li()), Some(&opts)).expect("shader");
         let f = lib.newFunctionWithName(&NSString::from_str("enc8_rows")).expect("enc8_rows");
         let pipe = dev.newComputePipelineStateWithFunction_error(&f).expect("pipeline");
         let (mut src, mut desc, mut words) = (vec![], vec![], 0usize);
@@ -2163,7 +2175,13 @@ mod tests {
 
     /// A turn (chance node, all-in runouts, river decisions) or river spot with ranges of a few hundred hands, in
     /// the f32 low-memory storage or the compact one, solving DCFR+ for the last iterate.
-    fn li_game(board: &str, compact: bool) -> Game {
+    pub(crate) fn li_game(board: &str, compact: bool) -> Game {
+        li_game_with(board, compact, crate::tree::CompactLevers::ON)
+    }
+
+    /// `li_game` with the compact storage's levers given (trim: rows without the board's blocked hands; share: one
+    /// river subtree shape per river deal).
+    pub(crate) fn li_game_with(board: &str, compact: bool, levers: crate::tree::CompactLevers) -> Game {
         let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: 150.0, cap: 2, ..Default::default() };
         for p in 0..2 {
             for st in 0..3 {
@@ -2176,14 +2194,14 @@ mod tests {
         let ip = Range::parse(LI_IP).unwrap();
         let build = || Game::new(cfg.clone(), [&oop, &ip]).unwrap();
         // Both memory levers (the river rows without blocked hands: the GPU's hand tables).
-        let mut g = if compact { crate::tree::build_compact_with(crate::tree::CompactLevers::ON, build) } else { crate::tree::build_without_sums(build) };
+        let mut g = if compact { crate::tree::build_compact_with(levers, build) } else { crate::tree::build_without_sums(build) };
         g.set_kernel_options(LI);
         assert_eq!(g.is_compact(), compact);
         g
     }
 
     /// Every regret of the game: f32 rows, and the 8-bit rows decoded (their codes and scale checked).
-    fn regrets_of(g: &Game) -> (Vec<f32>, usize) {
+    pub(crate) fn regrets_of(g: &Game) -> (Vec<f32>, usize) {
         fn go(n: &Node, out: &mut Vec<f32>, rows8: &mut usize) {
             match n {
                 Node::Action(a) => {
@@ -2213,7 +2231,7 @@ mod tests {
     /// points: each action's frequency over the actor's range at the node, weighted by the first game's reach times
     /// matchups (`node_hand_evs`), as results/compact_accuracy_2026-12-18 measures it. Nodes reached by under 2 % of
     /// the root's weight are left out.
-    fn strategy_gap(a: &Game, b: &Game) -> f64 {
+    pub(crate) fn strategy_gap(a: &Game, b: &Game) -> f64 {
         let mut worst = 0.0f64;
         let mut paths = vec!["r:0".to_string()];
         for k in ["c", "b50", "b150"] {
@@ -2239,7 +2257,7 @@ mod tests {
     /// `li_game` whose inputs differ by rounding only (OOP's range weights times 1 + 2^-20: the same game, scaled):
     /// a CPU run with other rounding. For the compact storage this draws other random bits for every 8-bit row, an
     /// independent stream of its stochastic rounding.
-    fn li_game_rounded(board: &str, compact: bool) -> Game {
+    pub(crate) fn li_game_rounded(board: &str, compact: bool) -> Game {
         let mut g = li_game(board, compact);
         for w in g.t.weights[0].iter_mut() {
             *w *= 1.0 + 1.0 / (1u32 << 20) as f32;
@@ -2248,7 +2266,7 @@ mod tests {
     }
 
     /// Exploitability (sum of both players' gains, chips) and EVs.
-    fn answer(g: &Game) -> (f64, [f64; 2]) {
+    pub(crate) fn answer(g: &Game) -> (f64, [f64; 2]) {
         let e = g.exploitability_per_player();
         (e[0] + e[1], g.ev_fast())
     }

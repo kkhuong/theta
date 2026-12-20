@@ -19,6 +19,9 @@ pub const FOLD: u32 = 2;
 pub const SHOW: u32 = 3;
 /// `GNode::kp` bit: the node is a unit root.
 pub const UNIT_ROOT: u32 = 0x1000;
+/// `GNode::kp` bit: the decision's regrets are an 8-bit row of the compact storage (`roff` its first 16-bit word,
+/// `aux` its index in `Plan::sc8` / `Plan::lo8`; `PlanOptions::rows8`).
+pub const R8: u32 = 0x2000;
 
 /// One node of a pre-order table (the whole tree, or the top tree: top nodes and unit roots). `kp`: kind | player << 8
 /// | unit root << 12 | children << 16; `parent`: index in the same table; `de`: depth | edge << 16 (edge: index among
@@ -203,7 +206,15 @@ pub fn last_iterate_mode(game: &Game) -> Result<bool, String> {
 /// compact or 16-bit storage, bunching, locks, a CFR variant other than DCFR (DCFR+ for the last iterate), more than
 /// 1326 hands.
 pub fn prepare(game: &mut Game) -> Result<bool, String> {
-    if game.is_compressed() || game.is_compact() {
+    prepare_rows8(game, false)
+}
+
+/// [`prepare`] for a backend that reads the compact storage's 8-bit rows (`rows8`: [`PlanOptions::rows8`]). Its shared
+/// river subtrees (lever 2 of `THETA_COMPACT_LEVERS`) are built for good (`Game::unshare_rivers`: the cut needs every
+/// river node of its own); its trimmed rows (lever 1, the river rows without the hands the board blocks) are read in
+/// place through `Plan::lt8`.
+pub fn prepare_rows8(game: &mut Game, rows8: bool) -> Result<bool, String> {
+    if game.is_compressed() || (game.is_compact() && !rows8) {
         return Err("the subtree kernel has f32 storage only (16-bit and compact storage run on the CPU)".into());
     }
     if game.bunching().is_some() {
@@ -214,6 +225,7 @@ pub fn prepare(game: &mut Game) -> Result<bool, String> {
     }
     let li = last_iterate_mode(game)?;
     game.expand_isomorphic();
+    game.unshare_rivers();
     game.unpark_last_iterate();
     let maxh = game.t.hands[0].len().max(game.t.hands[1].len());
     if maxh > 1326 || maxh == 0 {
@@ -258,6 +270,11 @@ pub struct PlanOptions {
     pub arena_offsets: bool,
     /// The last-iterate mode (from [`prepare`]).
     pub li: bool,
+    /// The backend reads 8-bit rows (the compact storage: `R8` nodes, `Plan::sc8`, `lo8`, `lt8`); else such a game is
+    /// refused.
+    pub rows8: bool,
+    /// 8-bit rows' offsets are their places in the game's 16-bit word arena (wrapped in place), not packed copies.
+    pub fp8_arena_offsets: bool,
 }
 
 /// The flattened game, the cut and every table a subtree kernel reads (see the module comment).
@@ -302,6 +319,37 @@ pub struct Plan {
     pub act_roff: Vec<u32>,
     /// Row entries (floats) of the regret buffer (and the sums').
     pub entries: usize,
+    /// The compact storage's 8-bit rows (`PlanOptions::rows8`): each row's scale (the game's, read back after a run)
+    /// and its left-out-hands offset in `lt8` (u32::MAX: a row of every hand); `lt8`: per `tree::Live`, the kept count,
+    /// each hand's index among the kept hands (u32::MAX: left out), the kept hands; `act_r8`: per decision in
+    /// pre-order, its 8-bit row index or u32::MAX; `fp8_len`: the 16-bit words of the packed copies.
+    pub sc8: Vec<f32>,
+    pub lo8: Vec<u32>,
+    pub lt8: Vec<u32>,
+    pub act_r8: Vec<u32>,
+    pub fp8_len: usize,
+}
+
+/// Appends a `Live`'s table to `lt8` and returns its offset: the kept count, each hand's index among the kept hands
+/// (u32::MAX: left out), the kept hands (the layout of `GpuSolver`'s `ltab`).
+fn live_table(l: &crate::tree::Live, lt8: &mut Vec<u32>) -> u32 {
+    let at = lt8.len() as u32;
+    let mut idx = vec![0u32; l.n];
+    let mut list = Vec::with_capacity(l.kept());
+    let mut b = l.blocked.iter().peekable();
+    for (h, x) in idx.iter_mut().enumerate() {
+        if b.peek().is_some_and(|&&q| q as usize == h) {
+            b.next();
+            *x = u32::MAX;
+        } else {
+            *x = list.len() as u32;
+            list.push(h as u32);
+        }
+    }
+    lt8.push(l.kept() as u32);
+    lt8.extend(idx);
+    lt8.extend(list);
+    at
 }
 
 impl Plan {
@@ -373,6 +421,8 @@ impl Plan {
         };
         let mut entries = 0usize;
         let mut act_roff = vec![];
+        let (mut sc8, mut lo8, mut lt8, mut act_r8, mut fp8_len) = (vec![], vec![], vec![], vec![], 0usize);
+        let mut lseen: std::collections::HashMap<*const crate::tree::Live, u32> = std::collections::HashMap::new();
         let mut gn = vec![GNode::default(); nn];
         let mut coefs: Vec<[f32; 4]> = vec![];
         let mut tables: Vec<&Showdown> = vec![];
@@ -390,18 +440,35 @@ impl Plan {
                     if a.strategy_lock().is_some() || a.locked || a.frozen().is_some() {
                         return Err("the subtree kernel: no locks".into());
                     }
-                    if a.packed.is_some() {
-                        return Err("the subtree kernel has f32 rows only".into());
-                    }
                     if a.player > 1 {
                         return Err("the subtree kernel: two players".into());
                     }
                     g.kp = ACTION | (a.player as u32) << 8 | nk << 16;
-                    let row = if li && a.regrets.is_empty() { &a.strat_sum } else { &a.regrets };
-                    let off = if opts.arena_offsets { row.placement().map_or(0, |(_, o)| o) } else { entries };
-                    entries += row.len();
-                    g.roff = u32::try_from(off).map_err(|_| "the tree is too big for the GPU (2^32 entries)".to_string())?;
-                    act_roff.push(g.roff);
+                    if let Some(pk) = a.packed.as_deref() {
+                        if !opts.rows8 || !pk.is_fp8() || !li {
+                            return Err("the subtree kernel has f32 rows only".into());
+                        }
+                        let lo = match pk.live.as_deref() {
+                            None => u32::MAX,
+                            Some(l) => *lseen.entry(l as *const _).or_insert_with(|| live_table(l, &mut lt8)),
+                        };
+                        let off = if opts.fp8_arena_offsets { pk.regrets.placement().map_or(0, |(_, o)| o) } else { fp8_len };
+                        fp8_len += pk.regrets.len();
+                        g.kp |= R8;
+                        g.aux = sc8.len() as u32;
+                        g.roff = u32::try_from(off).map_err(|_| "the tree is too big for the GPU (2^32 words)".to_string())?;
+                        act_r8.push(g.aux);
+                        act_roff.push(g.roff);
+                        sc8.push(pk.regret_scale);
+                        lo8.push(lo);
+                    } else {
+                        act_r8.push(u32::MAX);
+                        let row = if li && a.regrets.is_empty() { &a.strat_sum } else { &a.regrets };
+                        let off = if opts.arena_offsets { row.placement().map_or(0, |(_, o)| o) } else { entries };
+                        entries += row.len();
+                        g.roff = u32::try_from(off).map_err(|_| "the tree is too big for the GPU (2^32 entries)".to_string())?;
+                        act_roff.push(g.roff);
+                    }
                 }
                 Node::Chance(ch) => {
                     if ch.is_shared() {
@@ -510,6 +577,11 @@ impl Plan {
             weights,
             act_roff,
             entries,
+            sc8,
+            lo8,
+            lt8,
+            act_r8,
+            fp8_len,
         })
     }
 

@@ -6,9 +6,12 @@
 //! - the **subtree-major** kernel (`gpu_subtree::SubtreeSolver`): a depth-first walk per threadgroup, the default. It
 //!   beats the breadth-first one 1.3-3.2x and needs about 16x less GPU working memory on a turn
 //!   (results/gpu_subtree_2026-12-18).
-//! - the **breadth-first** kernel (`gpu::GpuSolver`): the fallback for what the subtree kernel does not support yet:
-//!   exact bunching, the compact storage's 8-bit rows (and with them its shared river subtrees and trimmed rows), and
-//!   ranges under `MIN_SUBTREE_HANDS` hands, where the breadth-first kernel is faster (river_polar: subtree 0.43x).
+//! - the **breadth-first** kernel (`gpu::GpuSolver`): the fallback for what the subtree kernel does not support yet
+//!   (exact bunching), and where it measured faster (`subtree_slower`): ranges under `MIN_SUBTREE_HANDS` hands
+//!   (river_polar: subtree 0.43x) and flop trees, whose top tree (1036 top nodes on gpu_bench's small flop) one
+//!   threadgroup walks serially (subtree 0.63-0.67x in f32, low_memory, ICM and compact;
+//!   results/gpu_subtree_compact_2026-12-19). The compact storage's 8-bit rows run on the subtree kernel since
+//!   2026-12-19 (river 2.2x, turn 1.24x the breadth-first kernel).
 //!
 //! Neither runs locks, 16-bit storage, separable or marginal bunching or the trust-the-read game; those solve on the
 //! CPU (the caller's choice, with the reason both kernels gave). `GpuRun::kernel` and `GpuRun::note` say which kernel
@@ -84,24 +87,40 @@ pub struct GpuRun {
     note: Option<String>,
 }
 
+/// Why the subtree kernel cannot run `game` (16-bit storage, bunching, locks), checked without building anything (its
+/// `new` may still refuse later, for a tree whose threadgroup would not fit).
 #[cfg(all(feature = "gpu", target_os = "macos"))]
-/// Why the subtree kernel is not used for `game`, checked without building anything (the kernel's own `new` may
-/// still refuse later, for a tree whose threadgroup would not fit; `GpuRun::start` then falls back too).
-pub fn subtree_refusal(game: &Game) -> Option<String> {
-    let maxh = game.t.hands[0].len().max(game.t.hands[1].len());
+pub fn subtree_unsupported(game: &Game) -> Option<String> {
     if game.is_compressed() {
         Some("16-bit storage is not on the subtree kernel".into())
-    } else if game.is_compact() {
-        Some("the compact storage's 8-bit rows are not on the subtree kernel yet".into())
     } else if game.bunching().is_some() {
         Some("bunching is not on the subtree kernel yet".into())
     } else if !game.strategy_locks().is_empty() || game.trust().is_some() {
         Some("locks are not on the subtree kernel".into())
-    } else if maxh < MIN_SUBTREE_HANDS {
-        Some(format!("{maxh} hands: under {MIN_SUBTREE_HANDS} the breadth-first kernel is faster"))
     } else {
         None
     }
+}
+
+/// Where the breadth-first kernel measured faster than the subtree kernel alone: ranges under `MIN_SUBTREE_HANDS`
+/// hands, and flop trees (the serial top walk; the CPU+GPU split walks the top tree on the CPU, so this does not apply
+/// to it).
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+pub fn subtree_slower(game: &Game) -> Option<String> {
+    let maxh = game.t.hands[0].len().max(game.t.hands[1].len());
+    if maxh < MIN_SUBTREE_HANDS {
+        Some(format!("{maxh} hands: under {MIN_SUBTREE_HANDS} the breadth-first kernel is faster"))
+    } else if game.cfg.board.len() < 4 {
+        Some("a flop tree: the breadth-first kernel is faster (the subtree kernel walks its top tree in one threadgroup)".into())
+    } else {
+        None
+    }
+}
+
+/// Why `device: "gpu"` does not take the subtree kernel for `game`: `subtree_unsupported`, else `subtree_slower`.
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+pub fn subtree_refusal(game: &Game) -> Option<String> {
+    subtree_unsupported(game).or_else(|| subtree_slower(game))
 }
 
 impl GpuRun {
@@ -277,5 +296,20 @@ mod tests {
         g.set_bunching(&Bunching::new(&folds, &parse_board(board).unwrap(), BunchingMethod::Separable).unwrap()).unwrap();
         let e = GpuRun::start(&mut g).err().unwrap();
         assert!(e.contains("exact bunching only") && e.contains("subtree kernel"), "{e}");
+
+        // A flop tree: breadth-first (measured faster), saying why; the subtree kernel still takes it on request.
+        let mut g = game("Ks 7d 2c", "AA,KK,QQ,AK,AQ,KQ,KJ,QJ,JT,T9s,98s,A5s,76s,65s", "AA,KK,JJ,AK,AJ,KQ,KT,QJ,JT,T9s,87s,A4s,K9s,54s");
+        assert!(subtree_unsupported(&g).is_none());
+        let run = GpuRun::start(&mut g).unwrap();
+        assert_eq!(run.kernel(), Kernel::BreadthFirst);
+        assert!(run.note().is_some_and(|n| n.contains("flop")), "{:?}", run.note());
+        run.finish(&mut g).unwrap();
+
+        // The compact storage (8-bit river rows): the subtree kernel.
+        let mut g = crate::tree::build_compact(|| game(board, OOP, IP));
+        g.set_kernel_options(crate::kernel::KernelOptions { variant: crate::kernel::CfrVariant::DcfrPlus, prune: None, last_iterate: true });
+        let run = GpuRun::start(&mut g).unwrap();
+        assert_eq!((run.kernel(), run.note()), (Kernel::Subtree, None));
+        run.finish(&mut g).unwrap();
     }
 }

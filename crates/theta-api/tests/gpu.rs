@@ -134,8 +134,8 @@ fn low_memory_and_compact_on_the_gpu_agree_with_the_cpu() {
         let (cpu, gpu) = (solve("cpu"), solve("gpu"));
         assert_eq!(cpu["run"]["device"], "cpu");
         assert_eq!(gpu["run"]["device"], "gpu", "{key}: {}", gpu["run"]);
-        // low_memory (f32 rows) on the subtree kernel; compact (8-bit rows) on the breadth-first one.
-        assert_eq!(gpu["run"]["gpu_kernel"], if key == "storage" { "breadth_first" } else { "subtree" }, "{key}: {}", gpu["run"]);
+        // low_memory (f32 rows) and compact (8-bit river rows, since 2026-12-19) on the subtree kernel.
+        assert_eq!(gpu["run"]["gpu_kernel"], "subtree", "{key}: {}", gpu["run"]);
         assert_eq!(gpu["run"]["estimate"]["low_memory"], true, "{key}");
         if key == "storage" {
             assert_eq!(gpu["run"]["estimate"]["storage"], "compact");

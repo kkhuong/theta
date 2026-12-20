@@ -1,0 +1,9 @@
+18:07:28 flop:6:plain:f32 swap 3762.38M load { 2.70 12.71 11.77 }
+18:07:31 flop:6:plain:li swap 3762.38M load { 3.77 12.76 11.79 }
+18:07:34 flop:6:icm:f32 swap 3762.38M load { 3.62 12.58 11.73 }
+18:07:37 flop:6:plain:f32 swap 3762.38M load { 3.62 12.58 11.73 }
+18:07:41 flop:6:plain:li swap 3762.38M load { 3.57 12.42 11.68 }
+18:07:44 flop:6:icm:f32 swap 3762.38M load { 3.45 12.25 11.63 }
+18:07:47 flop:6:plain:f32 swap 3762.38M load { 3.45 12.25 11.63 }
+18:07:50 flop:6:plain:li swap 3762.38M load { 4.21 12.26 11.63 }
+18:07:53 flop:6:icm:f32 swap 3762.38M load { 4.92 12.27 11.64 }

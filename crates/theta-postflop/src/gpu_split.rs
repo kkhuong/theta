@@ -54,7 +54,7 @@ pub fn split_refusal(game: &Game) -> Option<String> {
     if game.is_compact() {
         return Some("the compact storage's 8-bit rows are not on the CPU+GPU split yet".into());
     }
-    crate::gpu_kernel::subtree_refusal(game).filter(|w| !w.contains("hands: under")).map(|w| format!("the CPU+GPU split needs the subtree kernel: {w}"))
+    crate::gpu_kernel::subtree_unsupported(game).map(|w| format!("the CPU+GPU split needs the subtree kernel: {w}"))
 }
 
 /// A solve whose units are split between the GPU and the CPU each pass (module comment).
