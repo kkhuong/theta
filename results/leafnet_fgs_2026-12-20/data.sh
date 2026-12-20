@@ -7,11 +7,11 @@ set -u
 stop=$(( $(date +%s) + $1 * 60 ))
 t0=$(date +%s)
 for w in $(seq 0 $(( $2 - 1 ))); do
-  THETA_THREADS=8 LEAFNET_STOP_AT=$stop LEAFNET_FGS=1 LEAFNET_OFFSET=3100000 LEAFNET_WORKER=$w LEAFNET_WORKERS=$2 \
+  THETA_THREADS=8 LEAFNET_STOP_AT=$stop LEAFNET_FGS=1 LEAFNET_OFFSET=${FGS_OFFSET:-3100000} LEAFNET_WORKER=$w LEAFNET_WORKERS=$2 \
     $BIN/leafnet_data $OUT/data_fgs_w$w.jsonl 100000 > $OUT/data_fgs_w$w.log 2>&1 &
 done
 for w in $(seq 0 $(( $3 - 1 ))); do
-  THETA_THREADS=8 LEAFNET_STOP_AT=$stop LEAFNET_ICM=1 LEAFNET_OFFSET=2000000 LEAFNET_WORKER=$w LEAFNET_WORKERS=$3 \
+  THETA_THREADS=8 LEAFNET_STOP_AT=$stop LEAFNET_ICM=1 LEAFNET_OFFSET=${ICM_OFFSET:-2000000} LEAFNET_WORKER=$w LEAFNET_WORKERS=$3 \
     $BIN/leafnet_data $OUT/data_icm_w$w.jsonl 100000 > $OUT/data_icm_w$w.log 2>&1 &
 done
 wait
