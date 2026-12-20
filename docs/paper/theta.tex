@@ -47,8 +47,9 @@ for postflop-solver, run back to back on an idle machine; exact three-way showdo
 $O(52n)$ (chip EV) and $O(100n)$ (ICM) per terminal; Rao--Blackwellised Monte Carlo runouts need 1.45--3$\times$ fewer
 deals for the same distance to a reference; and safe re-solving gadgets bring the full-game exploitability of answers to
 off-tree bets from 2.4--7.3\pct{} to 0.04--0.11\pct{} of the pot. Against GTO Wizard on a turn spot, the remaining
-strategy gap traces to the library's per-runout river bet sizes, not to the solver: three solvers agree on one tree,
-and offering both river sizes closes most of the gap. We also report negative results: none of six recent CFR
+strategy gap traced to the library's per-runout river bet sizes, not to the solver: three solvers agree on one tree,
+and on GTO Wizard's own per-runout tree, rebuilt to the chip, the range EVs differ by 0.22\pct{} of the pot, inside the
+library's accuracy target. We also report negative results: none of six recent CFR
 variants beats DCFR in wall time on our suite; on the M3 Pro the GPU alone beats the CPU only with exact card bunching
 (4.7--8.3$\times$) and on compact-storage rivers and turns (1.4--2.5$\times$); 6-bit river codes are faster per
 iteration but converge to a higher floor; and neither exact flop values nor a learned flop value net brings theta's
@@ -1256,15 +1257,31 @@ Locking the BB's root to GTO Wizard's per-combo strategy in theta's tree costs t
 check/bet mix lies on a flat EV ridge, about a fifth of GTO Wizard's 0.3\pct{} accuracy target.
 
 \emph{The tree does not.} Only one river's menus had been read from the library (the 9s after turn check--check: BB bets 20\pct{}
-or all-in, BTN 50.59\pct{} or all-in), and every theta solve used them on all 48 rivers and after every turn line. The library
-chooses river sizes per runout (BB 20 or 75\pct, BTN 51, 75 or 100\pct{} across the saved boards). The BB's river lead size alone
-moves its turn check from 75.3\pct{} (20\pct{} leads) to 85.5\pct{} (75\pct{} leads): with a large river lead available it keeps thin
-value hands (weak pairs, 7x and 4x offsuit) in its checking range. Offering both sizes on every river (BB 20/75\pct, BTN
-50.59/75/100\pct, and all-in) gives a check of 82.1\pct{} against 82.7\pct, EVs 3.615/4.885\bb{} against 3.628/4.872, a mean
-class gap of 4.6 points (9.1 before), and, after turn check--check on the 9s, river ranges of 233.7/187.7 combos against GTO
-Wizard's 235.4/186.8; postflop-solver on that tree gives 82.4\pct. \emph{Finding:} on this spot the specification of the tree
-below the node matters more than any difference between the solvers; a fixed river menu cannot express a library whose sizes vary by
-runout, so exact library comparisons of turn and flop roots need per-runout menus (\S\ref{sec:limits}).
+or all-in, BTN 50.59\pct{} or all-in), and every theta solve used them on all 48 rivers and after every turn line. GTO Wizard's
+library instead uses one bet size per player per runout and per line, from $\{20,33,50,75,100\}\pct$ of the pot; after turn
+check--check the size follows the river's rank (BB leads 20\pct{} on 9--Q and A, 75\pct{} on 2--6, 8 and K, 100\pct{} on 7; BTN bets
+51\pct{} or 100\pct{} after a check), other turn lines pick other sizes on the same river, and first raises vary by runout too. The
+BB's river lead size alone moves its turn check from 75.3\pct{} (20\pct{} leads) to 85.5\pct{} (75\pct{} leads): with a large river lead
+available it keeps thin value hands (weak pairs, 7x and 4x offsuit) in its checking range. Offering both sizes on every river
+(BB 20/75\pct, BTN 50.59/75/100\pct, and all-in) already gives a check of 82.1\pct{} against 82.7\pct; postflop-solver on that tree
+gives 82.4\pct.
+
+\emph{GTO Wizard's exact tree.} theta's postflop trees now take menu rules by street, runout cards and line
+(\code{runout\_bets}) and a chip unit for rounding (\code{chip\_unit}; 5 chips reproduce GTO Wizard's 0.05\bb{} rounding of exact
+raise percentages). Rules that repeat the fixed menus solve bit for bit like no rules. From 1,269 library nodes read for this
+turn root (the turn street; the river root and the BTN's reply on every river card below the nine most played turn lines,
+99.5\pct{} of the reach that gets to the river; the other lines on three rivers), theta rebuilds a tree that matches all 1,250
+GTO Wizard decisions compared, same actions and same amounts to the chip (the single-menu tree differed at 743 of 1,110).
+Raise sizes that were not read use each line's most common size or a fixed fallback. On this tree theta's BB checks
+\textbf{80.9\pct} (75.2\pct{} before; GTO Wizard 82.7\pct), with EVs 3.609/4.891\bb{} against 3.628/4.872: the BB's EV gap falls from
+0.55\pct{} to \textbf{0.22\pct{} of the pot}, and the mean per-class frequency gap from 9.2 to 4.7 points. The answer is converged:
+the EVs are 3.609\bb{} at 0.05, 0.02 and 0.01\pct{} of the pot (root check 80.3, 80.8, 80.9\pct). The residual lies within GTO
+Wizard's own 0.3\pct{} target: locking the BB's turn root to its per-combo strategy and re-solving the rest costs the BB 0.001\bb{}
+(0.013\pct{} of the pot), so the two mixes are equally good and which one a solver lands on is decided by convergence noise. The
+unread river raise sizes account for the rest (a 33\pct{} instead of 75\pct{} fallback for the BTN's first river raise moves the root
+by 1.2 points). \emph{Finding:} on this spot the specification of the tree below the node mattered more than any difference
+between the solvers; with GTO Wizard's per-runout menus rebuilt exactly, theta agrees with the library to within its stated
+accuracy. The flop above this turn has not been read.
 
 \subsection{Validation: 8-max 20\bb{} preflop against Octopi}\label{sec:octopi}
 
@@ -1371,8 +1388,9 @@ Windows machine. TexasSolver is another open reference not yet used.
 rented NVIDIA L4 found no Vulkan driver inside the container, so no timing exists yet. On the M3 Pro the GPU alone is not faster than the CPU
 for chip EV and payoff tables in f32 except on large rivers, and flops run on the breadth-first kernel because the subtree kernel's top
 walk is serial. The CPU+GPU split is not yet used by the solve operation.
-\item \textbf{Per-runout bet menus} (different river sizes on different runouts, as in GTO Wizard's library) are in progress; without
-them a library's turn and flop roots can be matched only approximately (\S\ref{sec:gtow}).
+\item \textbf{Library trees are read one spot at a time.} theta builds per-runout menus (\code{runout\_bets}) and matches GTO Wizard's
+Ks7d2c4h turn tree to the chip (\S\ref{sec:gtow}), but the menus must first be read from the library: the flop above it and the other
+library flops have not been read, and some river raise sizes on that turn are fallbacks.
 \item \textbf{Compact storage returns a last iterate}, which drops actions an averaged strategy plays under about 1\pct{} of the time, and
 can spike; the GTO Wizard-sized flop of \S\ref{sec:compact} (9.2\,GB) has not been solved to completion on the 18\,GB measurement
 machine, which gives a solver about 8\,GB with other programs open.
@@ -1418,7 +1436,7 @@ driver and checker in \cmd{results/mem_xplat_2026-12-19/}.
 \item Subtree and split kernels: \cmd{results/gpu_subtree_2026-12-18/bench.sh} (\cmd{GPU_SUBTREE=1} with \cmd{gpu_bench}),
 \cmd{results/gpu_both_2026-12-19/bench.sh}; tests \cmd{cargo} \cmd{test} \cmd{--release} \cmd{-p} \cmd{theta-postflop} \cmd{--features} \cmd{gpu} \cmd{--lib} \cmd{gpu}
 and, for wgpu, \cmd{--features} \cmd{gpu-wgpu} \cmd{--lib} \cmd{gpu_wgpu} with \cmd{THETA_GPU_TEST=1}.
-\item GTO Wizard turn spot: \cmd{results/k72_gtow_gap_2026-12-19/run.sn} (commands in its README); 6-bit codes: branch
+\item GTO Wizard turn spot: \cmd{results/k72_gtow_gap_2026-12-19/run.sn} (commands in its README), exact tree: \cmd{results/gtow_exact_trees_2026-12-19/run.sn} with \cmd{fixtures/gtow/k72_exact/runout_bets_turn.json}; 6-bit codes: branch
 \cmd{theta-exp-6bit}, \cmd{THETA_COMPACT_RIVER_BITS=6}.
 \item Auto-tuning: \cmd{theta} \cmd{tune} \cmd{--thorough}; \cmd{THETA_TUNE=off} disables it, \cmd{THETA_CACHE=off} the solve cache.
 \end{itemize}
