@@ -1,0 +1,4 @@
+# runpod.sh working files: launch records, followed logs, watchdog logs
+.pod-*
+.log-*
+.watchdog-*

@@ -47,6 +47,10 @@ objc2-metal = { version = "0.3.2", optional = true, default-features = false, fe
 name = "gpu_bench"
 required-features = ["gpu"]
 
+[[example]]
+name = "wgpu_bench"
+required-features = ["gpu-wgpu"]
+
 [lints.rust]
 # Kani proof harnesses (`#[cfg(kani)]`, the unsafe gate: safety/unsafe_sites.toml).
 # `theta_asan`: AddressSanitizer builds (scripts/unsafe-checks.sh) take every arena block from the allocator.

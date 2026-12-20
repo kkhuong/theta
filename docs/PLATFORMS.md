@@ -558,8 +558,20 @@ that machine.
   raised to what the kernel needs, refused with the reason when the adapter has less). Regrets and strategy sums are
   copied to the GPU and back (wgpu cannot wrap host memory), unlike the Mac's shared arenas. A process keeps one
   device and its compiled kernels (by game shape, 16 at most), so a second solve of the same shape compiles nothing.
-- **Not measured on a real NVIDIA / AMD / Intel GPU yet**; the plan (an AWS session within Kevin's budget) is in the
-  results README and ROADMAP's cross-platform item 3.
+- **Not measured on a real NVIDIA / AMD / Intel GPU yet**; the plan is in the results README and ROADMAP's
+  cross-platform item 3, run on a rented Runpod GPU (below).
+
+#### Rented-GPU sessions (Runpod; scripts/gpu-cloud, 2026-12-19)
+
+`scripts/gpu-cloud/bench_gpu.sh` runs the measurement inside a GPU container with no key or SSH: clones the public
+mirror at a commit, builds `--release --features gpu-wgpu`, runs the kernel's tests and the CPU vs wgpu timings
+(`wgpu_bench` example: `cargo run --release -p theta-postflop --features gpu-wgpu --example wgpu_bench -- SPOT
+[iterations] [plain|icm] [f32|li]`), and prints `results/gpu_cloud_<date>_<gpu>/` as a base64 tarball between
+markers in its log. `scripts/gpu-cloud/runpod.sh` (on the Mac) shows prices and balance, launches only with `--yes`
+under Kevin's **$15 budget** (worst-case cost and the ledger `results/gpu_cloud/ledger.tsv` shown first; refused past
+$15), and stops every pod three ways: the container's `timeout` with terminate-on-exit, Runpod's `stopAt`, and a local
+watchdog; `run` always terminates and records the cost. Commands, the console settings and how results come back:
+scripts/gpu-cloud/README.md. Postflop spots, no ante; the dead money is in the pot.
 
 ## Per-OS audit (2026-12-18) and ranked fixes
 
