@@ -390,14 +390,20 @@ setup_nvidia() {
     problem "Vulkan does not see the NVIDIA GPU" "pkg install nvidia-driver (its kernel module and Vulkan driver; FreeBSD Handbook, Graphics), reboot"
     return 1
   fi
-  if nv_libs_present && [ -n "$(nv_icd)" ]; then
-    say "NVIDIA: the $NV_VERSION Vulkan libraries and the ICD are present"
-  elif nv_libs_present; then
-    say "NVIDIA: the $NV_VERSION Vulkan libraries are present (mounted); only the Vulkan ICD file is missing"
-    if [ "$DRY" = 1 ] || ask "NVIDIA $NV_VERSION: write the Vulkan ICD file /usr/share/vulkan/icd.d/nvidia_icd.json (${SUDO:+$SUDO }tee)?"; then
-      write_nv_icd
+  if nv_libs_present; then
+    # Mounted by the container runtime (or a .run install): libGLX_nvidia still needs libglvnd's libGLdispatch and the
+    # X11 client libraries, which a bare image lacks; without them the loader skips the ICD and Vulkan lists no device
+    # (Runpod RTX 4090, ubuntu:24.04, driver 580.196.07: results/gpu_cloud_2026-12-20_setup_check).
+    install "NVIDIA $NV_VERSION libraries' dependencies" $(nv_runtime_pkgs) || true
+    if [ -n "$(nv_icd)" ]; then
+      say "NVIDIA: the $NV_VERSION Vulkan libraries and the ICD are present"
     else
-      add SKIPPED "the NVIDIA Vulkan ICD file"; problem "the NVIDIA Vulkan ICD file is missing (declined)" "scripts/setup.sh --yes"; return 1
+      say "NVIDIA: the $NV_VERSION Vulkan libraries are present (mounted); only the Vulkan ICD file is missing"
+      if [ "$DRY" = 1 ] || ask "NVIDIA $NV_VERSION: write the Vulkan ICD file /usr/share/vulkan/icd.d/nvidia_icd.json (${SUDO:+$SUDO }tee)?"; then
+        write_nv_icd
+      else
+        add SKIPPED "the NVIDIA Vulkan ICD file"; problem "the NVIDIA Vulkan ICD file is missing (declined)" "scripts/setup.sh --yes"; return 1
+      fi
     fi
   elif [ "$CONTAINER" = 1 ]; then
     install "NVIDIA $NV_VERSION libraries' dependencies" $(nv_runtime_pkgs) || true
@@ -506,7 +512,9 @@ if [ "$OS" != Darwin ] && [ "$WANT_GPU" = 1 ] && [ "$DRY" = 0 ]; then
     hw=$(vk_hardware); all=$(vk_devices)
     VK_LINE=$(echo "${hw:-$all}" | head -3 | sed -n 's/^\([^|]*\)|\([^|]*\)|\(.*\)$/\2 (\1, \3)/p' | paste -sd';' - | sed 's/;/; /g')
     say "vulkan: ${VK_LINE:-no device}"
-    [ -n "$all" ] || VK_LOADER_DEBUG=error vulkaninfo --summary 2>&1 | sed -n '/^Devices/,$p' | head -20 | sed 's/^/[setup] vulkaninfo: /'
+    # No device: the loader's own errors (an ICD whose library will not load says why here), then the device list.
+    [ -n "$all" ] || VK_LOADER_DEBUG=error vulkaninfo --summary 2>&1 | grep -iE 'error|fail|cannot|not found|^Devices|GPU[0-9]|deviceName' \
+      | head -20 | sed 's/^/[setup] vulkaninfo: /'
     if [ "$HAS_NVIDIA" = 1 ] && ! echo "$all" | grep -qi nvidia; then
       problem "Vulkan does not see the NVIDIA GPU${NV_VERSION:+ (driver $NV_VERSION)}" "${FIX:-run scripts/setup.sh again and accept the NVIDIA install; details: VK_LOADER_DEBUG=error vulkaninfo --summary}"
     elif [ "$HAS_GPU" = 1 ] && [ -z "$hw" ]; then
@@ -525,6 +533,15 @@ case $PROFILE in release) pdir=release ;; dev) pdir=debug ;; *) pdir=$PROFILE ;;
 # needs bash and Python (snake / python3) for its same-bits check.
 if [ "$NATIVE" = 1 ] && [ "$PROFILE" != release ]; then NATIVE=0; NATIVE_LINE="skipped (--profile $PROFILE; the tuned build is release only)"; fi
 if [ "$NATIVE" = 1 ] && ! have bash; then NATIVE=0; NATIVE_LINE="skipped (no bash for scripts/build-native.sh)"; fi
+# Its same-bits check reads the answers with Python (scripts/same-bits.sh): bare images (ubuntu:24.04) have none, and
+# without it every case printed "NO OUTPUT" and the tuned build was thrown away after building it
+# (results/gpu_cloud_2026-12-20_setup_check). Install python3 (asked), or skip the tuned build before building it.
+if [ "$NATIVE" = 1 ] && [ "$DEPS_ONLY" = 0 ] && [ "$FAIL" = 0 ] && ! have snake && ! have python3 && ! have python; then
+  case $PM in pacman) py=python ;; apt-get|dnf|yum|zypper|apk|pkg) py=python3 ;; *) py= ;; esac
+  if [ -z "$py" ] || ! install "Python (the tuned build's same-bits check)" $py || { [ "$DRY" = 0 ] && ! have python3 && ! have python; }; then
+    NATIVE=0; NATIVE_LINE="skipped (no Python for its same-bits check; install python3 and rerun, or --portable)"
+  fi
+fi
 [ "$NATIVE" = 0 ] && [ -z "$NATIVE_LINE" ] && NATIVE_LINE="skipped (--portable)"
 if [ "$DEPS_ONLY" = 0 ] && [ "$FAIL" = 0 ]; then
   cmd="cargo build --profile $PROFILE --locked -p theta-cli -p theta-server -p theta-pio${FEATURES:+ --features $FEATURES}"

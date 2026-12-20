@@ -1,0 +1,11 @@
+date_utc: 2026-12-20T10:22:33Z
+theta_commit: 542ad1d00672a76366d178e4d076509dee4255ab
+image: ubuntu:24.04 (runpod.sh default)
+nvidia_driver_capabilities: all
+runpod_pod_id: bnibvdqpavc72n
+cpus: 144
+cpu_model: Intel(R) Xeon(R) Platinum 8352V CPU @ 2.10GHz
+memory: 755 GB total
+kernel: 6.8.0-139-generic
+os: Ubuntu 24.04.5 LTS
+nvidia_smi: NVIDIA GeForce RTX 4090, 580.196.07, 24564 MiB
