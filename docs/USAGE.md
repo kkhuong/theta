@@ -1028,7 +1028,15 @@ and `run.gpu_kernel_note` why the breadth-first one; a CPU run has neither key. 
 the CPU on a river_srp-size river, beats it about 1.9x on bigger rivers and is 0.77x on a turn, so `auto` still picks
 the CPU there; `theta tune` measures it, and a machine where it is faster gets it from `auto`.
 
-**GPU on Linux and Windows** (2026-12-19; a theta built with `--features gpu-wgpu`: `scripts/setup.sh` / `setup.ps1`
+**GPU kernel off the Mac: CubeCL** (Kevin 2026-12-20): a theta built with `--features gpu-cubecl` (Vulkan, DX12) or
+`gpu-cubecl-cuda` (NVIDIA: CUDA first, then Vulkan) runs `device: "gpu"` on the CubeCL kernel (`run.gpu_kernel:
+"cubecl"`, `run.gpu_kernel_note` the runtime and device, e.g. "CubeCL cuda: NVIDIA GeForce RTX 4090 (bounds-checked)"),
+with the same support and refusals as the wgpu kernel below. `THETA_GPU_KERNEL` = `metal` | `cubecl` | `wgsl` picks the
+kernel family where a build has several (default: `metal` on macOS with `--features gpu`, else `cubecl`);
+`THETA_CUBECL_RUNTIME` = `cuda` | `wgpu` | `metal` picks CubeCL's runtime. A value this build lacks is the reason of a
+loud CPU solve (`run.device_warning`). docs/PLATFORMS.md, "GPU kernels off the Mac: CubeCL".
+
+**GPU on Linux and Windows, hand-written WGSL** (2026-12-19; being replaced by CubeCL above; a theta built with `--features gpu-wgpu`: `scripts/setup.sh` / `setup.ps1`
 build it whenever they find a GPU and install its Vulkan driver (Linux) or DXC (Windows), or by hand `cargo build
 --release -p theta-cli -p theta-server --features gpu-wgpu`): the same subtree kernel as the Mac's through wgpu (Vulkan;
 DX12 on Windows with DXC's `dxcompiler.dll` next to the program or on the PATH), for NVIDIA, AMD and Intel GPUs. **Opt-in**: `"device": "gpu"` (or
@@ -1802,7 +1810,9 @@ measures again, so auto never picks a mode the file did not measure.
 Kevin: "never slower" on any machine rests on it). Per class (street, size, chip EV / payoffs (ICM and bounties) /
 exact bunching, storage f32 / `-lowmem` / `-compact`; 16-bit storage runs on the CPU only), `theta tune` races every
 path this build has: `cpu`; `gpu` (the kernel the engine routes the tree to: Metal's subtree kernel, else its
-breadth-first one; elsewhere the wgpu kernel on the adapter wgpu picks, `THETA_GPU_ADAPTER` to pick another); `both`
+breadth-first one; elsewhere the CubeCL kernel on its runtime's device, or the wgpu kernel on the adapter wgpu picks,
+`THETA_GPU_ADAPTER` to pick another; the kernel and device are part of the tuning file's fingerprint, so switching
+`THETA_GPU_KERNEL` measures again); `both`
 at the GPU's share 0.3 and 0.5. A software GPU (Mesa lavapipe / llvmpipe, WARP, a virtual machine's paravirtual
 Metal device) is never measured and never chosen.
 - **Time to the target**, not per iteration: each run is a whole `postflop_solve` to an exploitability target (0.3 %

@@ -178,9 +178,9 @@ pub(super) fn choose_device(
     let why_not = if let Some(why) = unusable.then(gpu_unused_reason).flatten() {
         Some(why)
     } else if !engine::gpu_built() {
-        Some("this theta was built without the GPU (cargo build --release --features gpu on macOS, --features gpu-wgpu elsewhere)".to_string())
+        Some(format!("this theta was built without the GPU ({})", gpu_build_hint()))
     } else if !gpu_available_cached() {
-        Some(if cfg!(all(feature = "gpu", target_os = "macos")) { "no Metal device" } else { "no GPU adapter (Vulkan or DX12)" }.into())
+        Some(engine::gpu_unavailable_reason())
     } else if !fast {
         Some("Pio's algorithms run on the CPU".into())
     } else if bunching.is_some_and(|b| b.get("method").and_then(Value::as_str) != Some("exact")) {
@@ -311,10 +311,8 @@ pub fn gpu_unready_reason() -> Option<String> {
     gpu_unused_reason().or_else(|| {
         Some(if !engine::gpu_built() {
             format!("this theta was built without the GPU ({})", gpu_build_hint())
-        } else if cfg!(all(feature = "gpu", target_os = "macos")) {
-            "no Metal device".into()
         } else {
-            "no GPU adapter (wgpu found no Vulkan or DX12 GPU)".into()
+            engine::gpu_unavailable_reason()
         })
     })
 }
@@ -343,7 +341,11 @@ pub struct GpuIdentity {
 
 /// How to build theta with this platform's GPU path.
 pub fn gpu_build_hint() -> &'static str {
-    if cfg!(target_os = "macos") { "cargo build --release --features gpu" } else { "cargo build --release --features gpu-wgpu" }
+    if cfg!(target_os = "macos") {
+        "cargo build --release --features gpu"
+    } else {
+        "cargo build --release --features gpu-cubecl (NVIDIA with CUDA: gpu-cubecl-cuda)"
+    }
 }
 
 /// Why the GPU in this machine is not used, in one line ("NVIDIA L4 (driver 595.112.13) found, but no Vulkan driver
@@ -365,8 +367,10 @@ pub fn gpu_unused_reason() -> Option<String> {
         };
         let fix = if !engine::gpu_built() {
             format!("this theta was built without the GPU ({})", gpu_build_hint())
+        } else if let Some(e) = engine::gpu_family_error() {
+            e
         } else if cfg!(target_os = "macos") {
-            "no Metal device".to_string()
+            engine::gpu_unavailable_reason()
         } else if cfg!(windows) {
             "no DX12 or Vulkan adapter (update the GPU driver)".to_string()
         } else {
@@ -393,7 +397,7 @@ fn gpu_identity_probe() -> Option<GpuIdentity> {
         return None;
     }
     #[cfg(all(feature = "gpu", target_os = "macos"))]
-    {
+    if theta_postflop::gpu_kernel::family() == Ok(theta_postflop::gpu_kernel::Family::Metal) {
         let name = theta_postflop::gpu::GpuSolver::device_name().unwrap_or_else(|| "Metal device".into());
         let model = match theta_runtime::sysinfo::gpu() {
             Some(g) => format!("{name} ({g})"),
@@ -404,14 +408,9 @@ fn gpu_identity_probe() -> Option<GpuIdentity> {
         let software = model.to_ascii_lowercase().contains("paravirtual");
         return Some(GpuIdentity { text: format!("Metal: {model}; macOS {os}"), software });
     }
-    #[cfg(all(feature = "gpu-wgpu", not(all(feature = "gpu", target_os = "macos"))))]
-    {
-        let i = theta_postflop::gpu_wgpu::adapter_info()?;
-        let software = format!("{:?}", i.device_type) == "Cpu" || {
-            let n = i.name.to_ascii_lowercase();
-            n.contains("llvmpipe") || n.contains("lavapipe") || n.contains("warp") || n.contains("swiftshader") || n.contains("basic render")
-        };
-        return Some(GpuIdentity { text: format!("{} ({:?}, {:?}); driver {} {}", i.name, i.backend, i.device_type, i.driver, i.driver_info), software });
+    #[cfg(any(feature = "gpu-wgpu", feature = "gpu-cubecl"))]
+    if let Some((text, software)) = theta_postflop::gpu_kernel::portable_identity() {
+        return Some(GpuIdentity { text, software });
     }
     #[allow(unreachable_code)]
     None

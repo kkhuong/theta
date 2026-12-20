@@ -11,8 +11,11 @@
 //! - Rows (each thread's `HPT` hands) are local arrays passed by reference with an output array, not by value.
 //! - Module-level private variables are a `Ctx` struct.
 //!
-//! Not used by the solver: `gpu_kernel` never picks it. The bench (`examples/cubecl_bench.rs`) and the tests compare
-//! it with the CPU kernel and the hand-written kernels.
+//! Since 2026-12-20 (Kevin: native Metal stays on the Mac, CubeCL is the GPU kernel everywhere else) `gpu_kernel`
+//! routes `device: "gpu"` here off macOS (CUDA when built and its driver starts, else wgpu: Vulkan, DX12), and on the
+//! Mac with `THETA_GPU_KERNEL=cubecl` (CubeCL's native Metal runtime: the proxy measurement). [`device`] is the
+//! process's one device. The bench (`examples/cubecl_bench.rs`) and the tests compare it with the CPU kernel and the
+//! hand-written kernels.
 
 use cubecl::prelude::*;
 use cubecl::server::Handle;
@@ -51,6 +54,12 @@ pub struct Shape {
     /// Planes per cube (tg / 32) and card segments per plane (52 / planes, rounded up).
     pub nsg: usize,
     pub ncb: usize,
+    /// Node records a cube caches in workgroup memory (the native Metal kernel's NCAP; 0: none; `THETA_CUBECL_CACHE=1`):
+    /// a unit (or the top tree) of at most this many nodes is read from workgroup memory, with its terminals'
+    /// coefficients. The cut keeps units under it.
+    pub ncap: usize,
+    /// Rows of `maxh` floats in the sweep rows: the top walk prefetches the unit roots' value rows there.
+    pub wrows: usize,
 }
 
 /// The per-thread state the WGSL kernel keeps in private variables.
@@ -77,6 +86,29 @@ struct Ctx {
     pos: f32,
     neg: f32,
     gamma: f32,
+    /// This cube's node records are in `Wg::tn` / `Wg::cf` (its unit fits `Shape::ncap`).
+    cached: bool,
+    /// The unit's showdown layout (`Plan::ulay`, 0: none), held in registers as `Lays::lh`.
+    lh: u32,
+}
+
+/// One sweep layout as this thread needs it, in registers (the native Metal kernel's `Lay`): its hands' `th` entries
+/// (5 words each), its opponent hands' `oh` entries (2 words each), its plane's card segment bounds, the sorted row's
+/// length.
+#[derive(CubeType)]
+struct Lay {
+    e: Array<u32>,
+    w: Array<u32>,
+    cb: Array<u32>,
+    cbn: Array<u32>,
+    ns: u32,
+}
+
+/// The fold layout (layout 0) and the unit's showdown layout, loaded once per cube.
+#[derive(CubeType)]
+struct Lays {
+    l0: Lay,
+    lh: Lay,
 }
 
 /// Workgroup memory: the sweep rows, the chunk totals and their group totals, the card parts' totals, the reach flags.
@@ -87,6 +119,9 @@ struct Wg {
     g: Shared<[f32]>,
     ctot: Shared<[f32]>,
     flags: Shared<[Atomic<u32>]>,
+    /// The cached node records (8 words each) and terminal coefficients (4 floats each).
+    tn: Shared<[u32]>,
+    cf: Shared<[f32]>,
 }
 
 #[cube]
@@ -105,10 +140,66 @@ fn copy_row(src: &Array<f32>, dst: &mut Array<f32>, #[comptime] s: Shape) {
     }
 }
 
-/// Field f of node v of this workgroup's table.
+/// Field f of node v of this workgroup's table: from the workgroup's cache when its range fits, else device memory.
 #[cube]
-fn nd(tab: &[u32], c: &mut Ctx, v: u32, #[comptime] f: usize) -> u32 {
-    tab[c.tbase + v as usize * 8 + f]
+fn nd(tab: &[u32], c: &mut Ctx, wg: &mut Wg, v: u32, #[comptime] f: usize) -> u32 {
+    let mut x = 0u32;
+    if c.cached {
+        x = wg.tn[(v - c.s0) as usize * 8 + f];
+    } else {
+        x = tab[c.tbase + v as usize * 8 + f];
+    }
+    x
+}
+
+/// Layout `l` for this thread (`load_lay` of the native kernel).
+#[cube]
+fn load_lay(tab: &[u32], c: &Ctx, l: usize, #[comptime] s: Shape) -> Lay {
+    let co = c.co as usize;
+    let ct = c.ct as usize;
+    let ohb = c.off_oh + tab[c.off_loff + (l * 2 + co) * 2] as usize * 2;
+    let thb = c.off_th + tab[c.off_loff + (l * 2 + ct) * 2 + 1] as usize * 5;
+    let sgb = c.off_seg + (l * 2 + co) * 54;
+    let mut e = Array::<u32>::new(s.hpt * 5);
+    let mut w = Array::<u32>::new(s.hpt * 2);
+    let mut cb = Array::<u32>::new(s.ncb);
+    let mut cbn = Array::<u32>::new(s.ncb);
+    #[unroll]
+    for q in 0..s.hpt {
+        let h = c.lid + q * s.tg;
+        #[unroll]
+        for k in 0..5 {
+            let mut x = 0u32;
+            if h < c.nt {
+                x = tab[thb + h * 5 + k];
+            }
+            e[q * 5 + k] = x;
+        }
+        #[unroll]
+        for k in 0..2 {
+            let mut x = 0xFFFF_FFFFu32;
+            if h < c.no {
+                x = tab[ohb + h * 2 + k];
+            }
+            w[q * 2 + k] = x;
+        }
+    }
+    let sg = c.lid / 32;
+    #[unroll]
+    for k in 0..s.ncb {
+        let y = sg + k * s.nsg;
+        let mut a = 0u32;
+        let mut b = 0u32;
+        if y <= 52 {
+            a = tab[sgb + y];
+        }
+        if y < 52 {
+            b = tab[sgb + y + 1];
+        }
+        cb[k] = a;
+        cbn[k] = b;
+    }
+    Lay { e, w, cb, cbn, ns: tab[sgb + 53] }
 }
 
 /// Whether some opponent hand has reach (three flags in rotation, as the WGSL kernel).
@@ -150,25 +241,97 @@ fn prefix_s(wg: &mut Wg, sb: usize, i: usize, k1: usize) -> f32 {
     wg.w[sb + i] + wg.t1[ch] + acc
 }
 
-/// A terminal's values for the traverser's hands (the WGSL kernel's `sweep`).
+/// Word k of this thread's hand q's `oh` entry: from the registers (`which` 0: the fold layout, 1: the unit's showdown
+/// layout), else device memory.
+#[cube]
+fn ow(tab: &[u32], lays: &Lays, which: u32, ohb: usize, j: usize, q: usize, #[comptime] k: usize) -> u32 {
+    let mut x = 0u32;
+    if which == 0 {
+        x = lays.l0.w[q * 2 + k];
+    } else if which == 1 {
+        x = lays.lh.w[q * 2 + k];
+    } else {
+        x = tab[ohb + j * 2 + k];
+    }
+    x
+}
+
+/// Word k of this thread's hand q's `th` entry (as `ow`).
+#[cube]
+fn tw(tab: &[u32], lays: &Lays, which: u32, thb: usize, h: usize, q: usize, #[comptime] k: usize) -> u32 {
+    let mut x = 0u32;
+    if which == 0 {
+        x = lays.l0.e[q * 5 + k];
+    } else if which == 1 {
+        x = lays.lh.e[q * 5 + k];
+    } else {
+        x = tab[thb + h * 5 + k];
+    }
+    x
+}
+
+/// The bounds of this plane's k-th card segment (start, end + 1), as `ow`.
+#[cube]
+fn segb(tab: &[u32], lays: &Lays, which: u32, sgb: usize, seg: usize, #[comptime] k: usize) -> (usize, usize) {
+    let mut a = 0u32;
+    let mut b = 0u32;
+    if which == 0 {
+        a = lays.l0.cb[k];
+        b = lays.l0.cbn[k];
+    } else if which == 1 {
+        a = lays.lh.cb[k];
+        b = lays.lh.cbn[k];
+    } else {
+        a = tab[sgb + seg];
+        b = tab[sgb + seg + 1];
+    }
+    (a as usize, b as usize)
+}
+
+/// A terminal's values for the traverser's hands (the WGSL kernel's `sweep`). The fold layout and the unit's showdown
+/// layout come from registers and the coefficients from the cube's cache (the native Metal kernel's design).
 #[cube]
 #[allow(clippy::too_many_arguments)]
-fn sweep(tab: &[u32], c: &mut Ctx, wg: &mut Wg, lc: u32, aux: u32, kind: u32, ro: &Array<f32>, out: &mut Array<f32>, #[comptime] s: Shape) {
+fn sweep(tab: &[u32], c: &mut Ctx, wg: &mut Wg, lays: &Lays, v: u32, lc: u32, aux: u32, kind: u32, ro: &Array<f32>, out: &mut Array<f32>, #[comptime] s: Shape) {
     let rb = c.tb * s.sweep;
     let sb = rb + s.maxh;
     let cb = sb + s.maxh + 1;
     let l = (lc & 0xFFFFFF) as usize;
     let co = c.co as usize;
     let ct = c.ct as usize;
-    let ohb = c.off_oh + tab[c.off_loff + (l * 2 + co) * 2] as usize * 2;
-    let thb = c.off_th + tab[c.off_loff + (l * 2 + ct) * 2 + 1] as usize * 5;
     let sgb = c.off_seg + (l * 2 + co) * 54;
-    let ns = tab[sgb + 53] as usize;
-    let ci = c.off_coef + (aux as usize * 2 + ct) * 4;
-    let cf0 = f32::reinterpret(tab[ci]);
-    let cf1 = f32::reinterpret(tab[ci + 1]);
-    let cf2 = f32::reinterpret(tab[ci + 2]);
-    let cf3 = f32::reinterpret(tab[ci + 3]);
+    let mut which = 2u32;
+    let mut ohb = 0usize;
+    let mut thb = 0usize;
+    let mut ns = 0usize;
+    if l == 0 {
+        which = 0u32;
+        ns = lays.l0.ns as usize;
+    } else if l as u32 == c.lh {
+        which = 1u32;
+        ns = lays.lh.ns as usize;
+    } else {
+        ohb = c.off_oh + tab[c.off_loff + (l * 2 + co) * 2] as usize * 2;
+        thb = c.off_th + tab[c.off_loff + (l * 2 + ct) * 2 + 1] as usize * 5;
+        ns = tab[sgb + 53] as usize;
+    }
+    let mut cf0 = 0.0f32;
+    let mut cf1 = 0.0f32;
+    let mut cf2 = 0.0f32;
+    let mut cf3 = 0.0f32;
+    if c.cached {
+        let ci = (v - c.s0) as usize * 4;
+        cf0 = wg.cf[ci];
+        cf1 = wg.cf[ci + 1];
+        cf2 = wg.cf[ci + 2];
+        cf3 = wg.cf[ci + 3];
+    } else {
+        let ci = c.off_coef + (aux as usize * 2 + ct) * 4;
+        cf0 = f32::reinterpret(tab[ci]);
+        cf1 = f32::reinterpret(tab[ci + 1]);
+        cf2 = f32::reinterpret(tab[ci + 2]);
+        cf3 = f32::reinterpret(tab[ci + 3]);
+    }
     if comptime!(s.nb == 1) {
         sync_cube();
     }
@@ -178,7 +341,7 @@ fn sweep(tab: &[u32], c: &mut Ctx, wg: &mut Wg, lc: u32, aux: u32, kind: u32, ro
         if j < c.no {
             let x = ro[q];
             wg.w[rb + j] = x;
-            let w0 = tab[ohb + j * 2];
+            let w0 = ow(tab, lays, which, ohb, j, q, 0usize);
             let ps = w0 & 0xFFFF;
             let c0 = w0 >> 16;
             if ps != NONE {
@@ -186,7 +349,7 @@ fn sweep(tab: &[u32], c: &mut Ctx, wg: &mut Wg, lc: u32, aux: u32, kind: u32, ro
             }
             if c0 != NONE {
                 wg.w[cb + c0 as usize] = x;
-                wg.w[cb + (tab[ohb + j * 2 + 1] & 0xFFFF) as usize] = x;
+                wg.w[cb + (ow(tab, lays, which, ohb, j, q, 1usize) & 0xFFFF) as usize] = x;
             }
         }
     }
@@ -226,8 +389,8 @@ fn sweep(tab: &[u32], c: &mut Ctx, wg: &mut Wg, lc: u32, aux: u32, kind: u32, ro
         for k in 0..s.ncb {
             let seg = sg + k * s.nsg;
             if seg < 52 {
-                let c0 = tab[sgb + seg] as usize;
-                let c1 = tab[sgb + seg + 1] as usize - 1;
+                let (c0, c1n) = segb(tab, lays, which, sgb, seg, k);
+                let c1 = c1n - 1;
                 let mut carry = 0.0f32;
                 let mut b = c0;
                 while b < c1 {
@@ -336,7 +499,7 @@ fn sweep(tab: &[u32], c: &mut Ctx, wg: &mut Wg, lc: u32, aux: u32, kind: u32, ro
             let mut klo = 0u32;
             let mut khi = 0u32;
             if h < c.nt && kind != FOLD {
-                let t0 = tab[thb + h * 5];
+                let t0 = tw(tab, lays, which, thb, h, q, 0usize);
                 let lo = (t0 & 0xFFFF) as usize;
                 let hi = (t0 >> 16) as usize;
                 if lo < ns {
@@ -355,11 +518,11 @@ fn sweep(tab: &[u32], c: &mut Ctx, wg: &mut Wg, lc: u32, aux: u32, kind: u32, ro
         let h = c.lid + q * s.tg;
         let mut v = 0.0f32;
         if h < c.nt && total != 0.0 {
-            let t0 = tab[thb + h * 5];
-            let t1 = tab[thb + h * 5 + 1];
-            let t2 = tab[thb + h * 5 + 2];
-            let t3 = tab[thb + h * 5 + 3];
-            let t4 = tab[thb + h * 5 + 4];
+            let t0 = tw(tab, lays, which, thb, h, q, 0usize);
+            let t1 = tw(tab, lays, which, thb, h, q, 1usize);
+            let t2 = tw(tab, lays, which, thb, h, q, 2usize);
+            let t3 = tw(tab, lays, which, thb, h, q, 3usize);
+            let t4 = tw(tab, lays, which, thb, h, q, 4usize);
             let lo = t0 & 0xFFFF;
             let hi = t0 >> 16;
             let ena = (t2 & 0xFFFF) as usize;
@@ -465,6 +628,7 @@ fn visit(
     vrow: &mut [f32],
     c: &mut Ctx,
     wg: &mut Wg,
+    lays: &Lays,
     v: u32,
     ro: &Array<f32>,
     rt: &Array<f32>,
@@ -475,7 +639,7 @@ fn visit(
     if comptime!(d >= s.levels) {
         zero_row(out, s);
     } else {
-        let kp = nd(tab, c, v, 0usize);
+        let kp = nd(tab, c, wg, v, 0usize);
         let kind = kp & 15;
         let travdec = kind == ACTION && ((kp >> 8) & 15) == c.ct;
         let mut live = true;
@@ -485,24 +649,30 @@ fn visit(
         if !live {
             zero_row(out, s);
         } else if c.top && v != c.s0 && (kp & 0x1000) != 0 {
-            // A unit root in the top walk: its value row from the units' pass.
-            let slot = nd(tab, c, v, 6usize) as usize;
+            // A unit root in the top walk: its value row from the units' pass, prefetched into the sweep rows (`walk`)
+            // when it fits.
+            let slot = nd(tab, c, wg, v, 6usize) as usize;
+            let li = nd(tab, c, wg, v, 7usize) as usize;
             #[unroll]
             for q in 0..s.hpt {
                 let h = c.lid + q * s.tg;
                 let mut x = 0.0f32;
                 if h < c.nt {
-                    x = vrow[slot * s.maxh + h];
+                    if li < s.wrows {
+                        x = wg.w[li * s.maxh + h];
+                    } else {
+                        x = vrow[slot * s.maxh + h];
+                    }
                 }
                 out[q] = x;
             }
         } else if kind >= FOLD {
-            let lc = nd(tab, c, v, 5usize);
-            let aux = nd(tab, c, v, 7usize);
-            sweep(tab, c, wg, lc, aux, kind, ro, out, s);
+            let lc = nd(tab, c, wg, v, 5usize);
+            let aux = nd(tab, c, wg, v, 7usize);
+            sweep(tab, c, wg, lays, v, lc, aux, kind, ro, out, s);
         } else {
             let na = (kp >> 16) as usize;
-            let roff = nd(tab, c, v, 2usize) as usize;
+            let roff = nd(tab, c, wg, v, 2usize) as usize;
             let chance = kind == CHANCE;
             let mut np = c.no;
             if travdec {
@@ -522,7 +692,7 @@ fn visit(
             let mut cv = Array::<f32>::new(s.hpt);
             let mut ch = v + 1;
             for a in 0..na {
-                let card = nd(tab, c, ch, 5usize) >> 24;
+                let card = nd(tab, c, wg, ch, 5usize) >> 24;
                 copy_row(ro, &mut ro2, s);
                 copy_row(rt, &mut rt2, s);
                 if chance {
@@ -547,7 +717,7 @@ fn visit(
                         }
                     }
                 }
-                visit(tab, regrets, ssum, vrow, c, wg, ch, &ro2, &rt2, &mut cv, comptime!(d + 1), s);
+                visit(tab, regrets, ssum, vrow, c, wg, lays, ch, &ro2, &rt2, &mut cv, comptime!(d + 1), s);
                 if travdec {
                     #[unroll]
                     for q in 0..s.hpt {
@@ -568,10 +738,10 @@ fn visit(
                         }
                     }
                 }
-                ch += nd(tab, c, ch, 4usize);
+                ch += nd(tab, c, wg, ch, 4usize);
             }
             if chance {
-                let wgt = f32::reinterpret(nd(tab, c, v, 7usize));
+                let wgt = f32::reinterpret(nd(tab, c, wg, v, 7usize));
                 #[unroll]
                 for q in 0..s.hpt {
                     out[q] = acc[q] * wgt;
@@ -648,6 +818,8 @@ fn walk(
         g: Shared::<[f32]>::new_slice(s.ng),
         ctot: Shared::<[f32]>::new_slice(s.nct),
         flags: Shared::<[Atomic<u32>]>::new_slice(3usize),
+        tn: Shared::<[u32]>::new_slice(comptime!(max(s.ncap * 8, 1))),
+        cf: Shared::<[f32]>::new_slice(comptime!(max(s.ncap * 4, 1))),
     };
     let ct = trav;
     let mut nt = n0 as usize;
@@ -690,6 +862,8 @@ fn walk(
         pos,
         neg,
         gamma,
+        cached: false,
+        lh: 0u32,
     };
     let off_nodes = tab[0] as usize;
     let off_weights = tab[3] as usize;
@@ -698,9 +872,58 @@ fn walk(
         wg.flags[1].store(0u32);
         wg.flags[2].store(0u32);
     }
+    // This cube's range of its table, [s0, s0 + size): its node records and terminal coefficients into workgroup memory
+    // when they fit (the native kernel's TN / CF).
+    let un_size = tab[tbase + s0 as usize * 8 + 4] as usize;
+    if comptime!(s.ncap > 0) {
+        if un_size <= s.ncap {
+            c.cached = true;
+            let mut i = lid;
+            while i < un_size {
+                let at = tbase + (s0 as usize + i) * 8;
+                #[unroll]
+                for f in 0..8 {
+                    wg.tn[i * 8 + f] = tab[at + f];
+                }
+                if (tab[at] & 15) >= FOLD {
+                    let ci = c.off_coef + (tab[at + 7] as usize * 2 + ct as usize) * 4;
+                    #[unroll]
+                    for k in 0..4 {
+                        wg.cf[i * 4 + k] = f32::reinterpret(tab[ci + k]);
+                    }
+                }
+                i += s.tg;
+            }
+        }
+    }
+    if !is_top {
+        c.lh = tab[tab[10] as usize + CUBE_POS_X as usize];
+    }
+    // No showdown layout of its own (lh 0): the slot holds the fold layout again, never read (`sweep` checks l == 0
+    // first).
+    let l0 = load_lay(tab, &c, 0usize, s);
+    let lays = Lays { l0, lh: load_lay(tab, &c, c.lh as usize, s) };
     sync_cube();
-    let du = (nd(tab, &mut c, s0, 3usize) & 0xFFFF) as usize;
-    let slot = nd(tab, &mut c, s0, 6usize) as usize;
+    if is_top {
+        // The top walk reads every unit root's value row once: all of them into the sweep rows now (the top tree has
+        // no terminals to sweep), each thread its own hands' entries, so W needs no barrier of its own.
+        for i in 0..un_size {
+            let at = tbase + i * 8;
+            let li = tab[at + 7] as usize;
+            if (tab[at] & 0x1000) != 0 && li < s.wrows {
+                let vs = tab[at + 6] as usize;
+                #[unroll]
+                for q in 0..s.hpt {
+                    let h = lid + q * s.tg;
+                    if h < nt {
+                        wg.w[li * s.maxh + h] = vrow[vs * s.maxh + h];
+                    }
+                }
+            }
+        }
+    }
+    let du = (tab[tbase + s0 as usize * 8 + 3] & 0xFFFF) as usize;
+    let slot = tab[tbase + s0 as usize * 8 + 6] as usize;
     let mut ro = Array::<f32>::new(s.hpt);
     let mut rt = Array::<f32>::new(s.hpt);
     #[unroll]
@@ -780,7 +1003,7 @@ fn walk(
     let mut val = Array::<f32>::new(s.hpt);
     zero_row(&mut val, s);
     if !cut {
-        visit(tab, regrets, ssum, vrow, &mut c, &mut wg, s0, &ro, &rt, &mut val, 0usize, s);
+        visit(tab, regrets, ssum, vrow, &mut c, &mut wg, &lays, s0, &ro, &rt, &mut val, 0usize, s);
     }
     #[unroll]
     for q in 0..s.hpt {
@@ -797,9 +1020,9 @@ fn workgroup_bytes(maxh: usize, tg: usize, nb: usize, parts: usize) -> usize {
 }
 
 /// The one table of u32 words the kernel reads (the WGSL kernel's layout: a header with each table's offset, words 0
-/// to 9, then the tables).
+/// to 10, then the tables; word 10, each unit's showdown layout, is the native Metal kernel's `ulay`).
 fn table(plan: &Plan) -> Vec<u32> {
-    let mut tab: Vec<u32> = vec![0; 10];
+    let mut tab: Vec<u32> = vec![0; 11];
     let mut slot = 0usize;
     let mut put = |words: Vec<u32>, tab: &mut Vec<u32>| {
         tab[slot] = tab.len() as u32;
@@ -830,6 +1053,7 @@ fn table(plan: &Plan) -> Vec<u32> {
     put(plan.seg.iter().map(|&s| s as u32).collect(), &mut tab);
     put(plan.units.clone(), &mut tab);
     put(plan.coefs.iter().flat_map(|c| c.map(f32::to_bits)).collect(), &mut tab);
+    put(plan.ulay.clone(), &mut tab);
     tab.push(0);
     tab
 }
@@ -844,6 +1068,15 @@ fn bytes_f32(x: &[f32]) -> Vec<u8> {
 
 fn f32_of(b: &[u8]) -> Vec<f32> {
     b.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect()
+}
+
+/// Kernel variants (None: the environment's choice, `THETA_CUBECL_PLANE=1`, `THETA_CUBECL_CACHE=1`; both off by default).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Variant {
+    /// The plane-op sweep (the native Metal kernel's prefix sums); needs planes of exactly 32.
+    pub plane: Option<bool>,
+    /// Node records, coefficients and layouts cached in workgroup memory and registers.
+    pub cache: Option<bool>,
 }
 
 /// The subtree-major solver on a CubeCL runtime `R` (same interface as the wgpu and Metal subtree solvers).
@@ -876,6 +1109,11 @@ where
 /// device request asks for every feature the adapter lists, which Runpod's partly mounted NVIDIA driver refuses
 /// ("Initialization of an object has failed") while Theta's minimal request works.
 pub fn wgpu_client_minimal() -> Result<Client, String> {
+    wgpu_client_minimal_backend().map(|(c, _)| c)
+}
+
+/// [`wgpu_client_minimal`] and the backend's name ("vulkan", "dx12", "metal", "gl").
+fn wgpu_client_minimal_backend() -> Result<(Client, String), String> {
     use cubecl::wgpu::wgpu;
     let backends = wgpu::Backends::from_env().unwrap_or(wgpu::Backends::all());
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor { backends, ..wgpu::InstanceDescriptor::new_without_display_handle() });
@@ -899,9 +1137,106 @@ pub fn wgpu_client_minimal() -> Result<Client, String> {
         ..Default::default()
     }))
     .map_err(|e| format!("CubeCL wgpu: no device ({e})"))?;
+    let name = format!("{backend:?}").to_ascii_lowercase();
     let setup = cubecl::wgpu::WgpuSetup { instance, adapter, device, queue, backend };
     let dev = cubecl::wgpu::init_device(setup, Default::default());
-    Ok(<cubecl::wgpu::WgpuRuntime as Runtime>::client(&dev))
+    Ok((<cubecl::wgpu::WgpuRuntime as Runtime>::client(&dev), name))
+}
+
+/// The device a solver run uses (`gpu_kernel`'s CubeCL kernel): which runtime, the device's name, whether it is a
+/// software GPU, and why a preferred runtime was not used.
+#[derive(Clone, Debug)]
+pub struct DeviceInfo {
+    /// "cuda", "metal" (CubeCL's native Metal runtime) or "wgpu-vulkan" / "wgpu-dx12" / "wgpu-metal" / "wgpu-gl".
+    pub runtime: String,
+    /// The device as it names itself ("NVIDIA GeForce RTX 4090", "Apple M3 Pro", "llvmpipe (LLVM 19.1.1, 256 bits)").
+    pub name: String,
+    /// A software GPU (Mesa lavapipe / llvmpipe, Microsoft WARP): never faster than the CPU it runs on.
+    pub software: bool,
+    /// Why the preferred runtime was not used (CUDA built but its driver did not start): a loud note, never silent.
+    pub fallback: Option<String>,
+}
+
+impl DeviceInfo {
+    /// One line: "CubeCL cuda: NVIDIA GeForce RTX 4090" (and the fallback's reason).
+    pub fn text(&self) -> String {
+        match &self.fallback {
+            Some(f) => format!("CubeCL {}: {} ({f})", self.runtime, self.name),
+            None => format!("CubeCL {}: {}", self.runtime, self.name),
+        }
+    }
+}
+
+/// The runtimes `THETA_CUBECL_RUNTIME` may name, in the order tried without it: on macOS CubeCL's native Metal runtime
+/// (feature `gpu-cubecl-metal`), else its wgpu runtime; elsewhere CUDA (feature `gpu-cubecl-cuda`) when its driver
+/// starts, else wgpu (Vulkan, DX12) on a device Theta requests with no optional features (`wgpu_client_minimal`).
+pub fn runtimes() -> Vec<&'static str> {
+    let mut v = vec![];
+    if cfg!(target_os = "macos") {
+        if cfg!(feature = "gpu-cubecl-metal") {
+            v.push("metal");
+        }
+    } else if cfg!(feature = "gpu-cubecl-cuda") {
+        v.push("cuda");
+    }
+    v.push("wgpu");
+    v
+}
+
+/// A client of `runtime` ("cuda", "metal", "wgpu"), or why not. CubeCL panics when a runtime finds no device (CUDA's
+/// `cuInit` failing, no Metal device): caught here and returned as the error.
+fn client_of(runtime: &str) -> Result<(Client, String), String> {
+    #[cfg_attr(not(any(feature = "gpu-cubecl-cuda", feature = "gpu-cubecl-metal")), allow(unused_variables))]
+    let caught = |f: &dyn Fn() -> Client| {
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).map_err(|p| {
+            let msg = p.downcast_ref::<String>().cloned().or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
+            format!("CubeCL {runtime}: no device ({})", msg.lines().next().unwrap_or("the runtime panicked"))
+        })
+    };
+    match runtime {
+        #[cfg(feature = "gpu-cubecl-cuda")]
+        "cuda" => caught(&|| client::<cubecl::cuda::CudaRuntime>()).map(|c| (c, "cuda".to_string())),
+        #[cfg(feature = "gpu-cubecl-metal")]
+        "metal" => caught(&|| client::<cubecl::metal::MetalRuntime>()).map(|c| (c, "metal".to_string())),
+        "wgpu" => std::panic::catch_unwind(wgpu_client_minimal_backend)
+            .unwrap_or_else(|_| Err("CubeCL wgpu: the runtime panicked".into()))
+            .map(|(c, b)| (c, format!("wgpu-{b}"))),
+        other => Err(format!("THETA_CUBECL_RUNTIME={other}: this theta has the CubeCL runtimes {}", runtimes().join(", "))),
+    }
+}
+
+/// The process's CubeCL device (made on first use and kept, so its compiled kernels are reused by every later solve of
+/// the same shape): `THETA_CUBECL_RUNTIME` when set, else the first runtime of [`runtimes`] that starts. Every runtime
+/// that failed before the one used is named in [`DeviceInfo::fallback`] (and printed on stderr once).
+pub fn device() -> Result<(Client, DeviceInfo), String> {
+    static DEV: std::sync::OnceLock<Result<(Client, DeviceInfo), String>> = std::sync::OnceLock::new();
+    DEV.get_or_init(|| {
+        let asked = std::env::var("THETA_CUBECL_RUNTIME").ok().filter(|s| !s.is_empty()).map(|s| s.to_ascii_lowercase());
+        let order: Vec<String> = match &asked {
+            Some(r) => vec![r.clone()],
+            None => runtimes().into_iter().map(str::to_string).collect(),
+        };
+        let mut failed: Vec<String> = vec![];
+        for r in &order {
+            match client_of(r) {
+                Ok((c, label)) => {
+                    let id = &c.properties().identity;
+                    let name = if id.name.is_empty() { c.name().to_string() } else { id.name.clone() };
+                    let lower = name.to_ascii_lowercase();
+                    let software = ["llvmpipe", "lavapipe", "warp", "swiftshader", "basic render"].iter().any(|s| lower.contains(s));
+                    let fallback = (!failed.is_empty()).then(|| failed.join("; "));
+                    if let Some(f) = &fallback {
+                        eprintln!("theta: GPU kernel: {f}; using CubeCL {r} instead");
+                    }
+                    let info = DeviceInfo { runtime: label, name, software, fallback };
+                    return Ok((c, info));
+                }
+                Err(e) => failed.push(e),
+            }
+        }
+        Err(failed.join("; "))
+    })
+    .clone()
 }
 
 /// Polls a future that the runtimes resolve without an executor.
@@ -925,10 +1260,13 @@ impl CubeclSolver {
 
     /// `new` with an explicit unit target.
     pub fn with_options(client: Client, game: &mut Game, units: Option<usize>) -> Result<Self, String> {
+        Self::with_variant(client, game, units, Variant::default())
+    }
+
+    /// `with_options` with the kernel's variant chosen (tests, A/Bs); `Variant::default()` reads the environment.
+    pub fn with_variant(client: Client, game: &mut Game, units: Option<usize>, variant: Variant) -> Result<Self, String> {
         let li = subtree_plan::prepare(game)?;
-        let order = subtree_plan::preorder(game);
-        let plan = Plan::build(game, &order, PlanOptions { units, cap: usize::MAX, arena_offsets: false, li, rows8: false, fp8_arena_offsets: false })?;
-        let maxh = plan.maxh;
+        let maxh = game.t.hands[0].len().max(game.t.hands[1].len());
         let props = client.properties();
         let max_tg = (props.hardware.max_units_per_cube as usize).min(1024) / 32 * 32;
         if max_tg < 32 {
@@ -941,13 +1279,26 @@ impl CubeclSolver {
         let tg = maxh.div_ceil(hpt).div_ceil(32) * 32;
         let parts = (tg / 52).max(1);
         let hw = &props.hardware;
-        let plane = std::env::var("THETA_CUBECL_PLANE").is_ok_and(|v| v == "1") && hw.plane_size_min == 32 && hw.plane_size_max == 32;
+        let plane = variant.plane.unwrap_or_else(|| std::env::var("THETA_CUBECL_PLANE").is_ok_and(|v| v == "1")) && hw.plane_size_min == 32 && hw.plane_size_max == 32;
         let wg_limit = props.hardware.max_shared_memory_size;
-        let nb = if workgroup_bytes(maxh, tg, 2, parts) <= wg_limit && std::env::var("THETA_GPU_SUBTREE_NB").map_or(true, |v| v != "1") { 2 } else { 1 };
+        // Workgroup memory: the sweep rows (two sets when 128 cached node records still fit beside them, as the native
+        // kernel), then as many cached node records (8 words) and terminal coefficients (4 floats) as fit.
+        // Opt-in (`THETA_CUBECL_CACHE=1`) until its Mac A/B runs on a quiet machine (Kevin's rule: GPU changes ship on by
+        // default only when measured better); the bits are the same either way (tests).
+        let cache = variant.cache.unwrap_or_else(|| std::env::var("THETA_CUBECL_CACHE").is_ok_and(|v| v == "1"));
+        let per_node = if cache { 48 } else { 0 };
+        let nb = if workgroup_bytes(maxh, tg, 2, parts) + 128 * per_node <= wg_limit && std::env::var("THETA_GPU_SUBTREE_NB").map_or(true, |v| v != "1") { 2 } else { 1 };
         let need = workgroup_bytes(maxh, tg, nb, parts);
         if need > wg_limit {
             return Err(format!("CubeCL: the kernel needs {need} bytes of workgroup memory for {maxh} hands, the device has {wg_limit}"));
         }
+        // 16 bytes of slack per cached array (the allocator's alignment).
+        let ncap = if cache { wg_limit.saturating_sub(need + 32) / 48 } else { 0 };
+        let order = subtree_plan::preorder(game);
+        let cap = if ncap > 0 { ncap } else { usize::MAX };
+        let plan = Plan::build(game, &order, PlanOptions { units, cap, arena_offsets: false, li, rows8: false, fp8_arena_offsets: false })?;
+        debug_assert_eq!(plan.maxh, maxh);
+        let sweep = 4 * maxh + 53;
         let shape = Shape {
             tg,
             hpt,
@@ -955,15 +1306,18 @@ impl CubeclSolver {
             amax: plan.amax,
             dmax: plan.depth + 2,
             nb,
-            sweep: 4 * maxh + 53,
+            sweep,
             parts,
             nct: 52 * parts,
             ng: tg.div_ceil(32),
             li,
-            levels: plan.depth + 1,
+            // Levels below a walk's start (a unit root, or the top tree's root), as the native kernel's DREL.
+            levels: plan.drel,
             plane,
             nsg: tg / 32,
             ncb: 52usize.div_ceil((tg / 32).max(1)),
+            ncap,
+            wrows: nb * sweep / maxh.max(1),
         };
         let tab = table(&plan);
         let (r, sums) = plan.gather_rows(&order);
@@ -1000,6 +1354,21 @@ impl CubeclSolver {
 
     pub fn is_last_iterate(&self) -> bool {
         self.plan.li
+    }
+
+    /// Whether the launches skip CubeCL's bounds checks.
+    pub fn is_unchecked(&self) -> bool {
+        self.unchecked
+    }
+
+    /// The game's rows are never wrapped in place (CubeCL has no API to import host memory: they are copied).
+    pub fn is_shared(&self) -> bool {
+        false
+    }
+
+    /// Bytes held on the GPU: the table, the copies of the regrets and sums, the value rows.
+    pub fn bytes(&self) -> usize {
+        4 * (self.tab_len + self.plan.entries.max(1) + self.ssum_len + self.vrow_len)
     }
 
     /// `count` iterations: four launches each (both traversers, the units then the top tree), then waits for them.
@@ -1228,6 +1597,11 @@ mod tests {
         if !gpu_or_skip::<R>() {
             return;
         }
+        // THETA_GPU_TEST_SPOTS=small (CI's WARP: a deep tree's kernel compiles for many minutes): the smallest river only.
+        if std::env::var("THETA_GPU_TEST_SPOTS").is_ok_and(|v| v == "small") {
+            compare::<R>(&|| game("Ks 7d 2c 5h 9s", &[50.0], 2, false), Some(1), true, "small river units 1");
+            return;
+        }
         for (board, bets, cap) in [("Ks 7d 2c 5h 9s", vec![50.0], 2u32), ("Qh Jd 4c 4s 9h", vec![33.0, 75.0, 150.0], 3)] {
             let make = || game(board, &bets, cap, false);
             for units in [1, 4, 48] {
@@ -1266,6 +1640,70 @@ mod tests {
         let (ec, eg) = (cpu.exploitability_per_player().iter().sum::<f64>(), g.exploitability_per_player().iter().sum::<f64>());
         eprintln!("low_memory river: exploitability {ec:.5} vs {eg:.5}");
         assert!((ec - eg).abs() <= 0.25 * ec + 0.02, "low_memory: exploitability {ec} vs {eg}");
+    }
+
+    /// The caching (node records, coefficients, layouts) changes no bit, with and without the plane sweep; on a Mac with
+    /// the native kernel built, the plane sweep with the cache gives the native Metal kernel's bits (river, wide river,
+    /// turn; f32 and low_memory).
+    fn cache_bits<R: Runtime<Device: Default>>(native: bool) {
+        if !gpu_or_skip::<R>() {
+            return;
+        }
+        use crate::kernel::{CfrVariant, KernelOptions};
+        let li = |g: Game| {
+            let mut g = crate::tree::build_without_sums(|| g);
+            g.set_kernel_options(KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: true });
+            g
+        };
+        let makes: Vec<(&str, Box<dyn Fn() -> Game>)> = vec![
+            ("river", Box::new(|| game("Qh Jd 4c 4s 9h", &[33.0, 75.0, 150.0], 3, false))),
+            ("wide river", Box::new(|| game("Ks 7d 2c 5h 9s", &[50.0], 2, true))),
+            ("turn", Box::new(|| game("Ks 7d 2c 5h", &[50.0], 2, false))),
+            ("river li", Box::new(move || li(game("Qh Jd 4c 4s 9h", &[33.0, 75.0, 150.0], 3, false)))),
+        ];
+        let _ = native;
+        for (what, make) in &makes {
+            let mut out: Vec<Vec<u32>> = vec![];
+            for plane in [false, true] {
+                for cache in [false, true] {
+                    let mut g = make();
+                    let mut s = CubeclSolver::with_variant(client::<R>(), &mut g, None, Variant { plane: Some(plane), cache: Some(cache) }).unwrap();
+                    assert_eq!(s.shape().ncap > 0, cache, "{what}");
+                    s.iterate(20).unwrap();
+                    s.finish(&mut g).unwrap();
+                    let mut b = vec![];
+                    bits(&g.root, &mut b);
+                    out.push(b);
+                }
+            }
+            assert!(out[0] == out[1], "{what}: the cache changed the bits (WGSL-style sweep)");
+            assert!(out[2] == out[3], "{what}: the cache changed the bits (plane sweep)");
+            #[cfg(all(feature = "gpu", target_os = "macos"))]
+            if native {
+                let mut g = make();
+                let mut m = crate::gpu_subtree::SubtreeSolver::with_options(&mut g, false, None).unwrap();
+                m.iterate(20);
+                m.finish(&mut g);
+                let mut b = vec![];
+                bits(&g.root, &mut b);
+                let same = b.iter().zip(&out[3]).filter(|(p, q)| p == q).count();
+                eprintln!("{what}: CubeCL plane+cache vs native Metal: {same} of {} identical", b.len());
+                assert!(b == out[3], "{what}: not the native Metal kernel's bits");
+            }
+        }
+    }
+
+    #[cfg(feature = "gpu-cubecl-metal")]
+    #[test]
+    #[cfg_attr(miri, ignore = "GPU driver")]
+    fn gpu_cubecl_metal_cache_keeps_the_bits() {
+        cache_bits::<cubecl::metal::MetalRuntime>(true);
+    }
+
+    #[test]
+    #[cfg_attr(miri, ignore = "GPU driver")]
+    fn gpu_cubecl_wgsl_cache_keeps_the_bits() {
+        cache_bits::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>(false);
     }
 
     /// The CubeCL kernel on CubeCL's wgpu runtime with its WGSL compiler (every platform with a wgpu adapter).

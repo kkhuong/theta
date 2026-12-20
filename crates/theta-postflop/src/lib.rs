@@ -33,8 +33,9 @@ pub mod gpu;
 #[cfg(all(feature = "gpu", target_os = "macos"))]
 pub mod gpu_subtree;
 /// Which kernel runs a `device: "gpu"` solve: on macOS the Metal subtree kernel, else the breadth-first fallback, and
-/// why; elsewhere (feature `gpu-wgpu`) the wgpu subtree kernel.
-#[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu"))]
+/// why; elsewhere the CubeCL kernel (feature `gpu-cubecl`), or the hand-written WGSL kernel (`gpu-wgpu`,
+/// `THETA_GPU_KERNEL=wgsl`).
+#[cfg(any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu", feature = "gpu-cubecl"))]
 pub mod gpu_kernel;
 /// `device: "both"`: the subtree kernel's units split between the GPU and the CPU each pass.
 #[cfg(all(feature = "gpu", target_os = "macos"))]
@@ -48,7 +49,7 @@ pub mod subtree_plan;
 /// The subtree-major DCFR kernel on any GPU through wgpu (feature `gpu-wgpu`; Vulkan, DX12, Metal).
 #[cfg(feature = "gpu-wgpu")]
 pub mod gpu_wgpu;
-/// The CubeCL prototype of the subtree kernel (feature `gpu-cubecl`; an evaluation, results/gpu_cubecl_2026-12-20).
+/// The subtree kernel written once in CubeCL (feature `gpu-cubecl`): the GPU path off macOS (results/gpu_cubecl_2026-12-20).
 #[cfg(feature = "gpu-cubecl")]
 pub mod gpu_cubecl;
 pub mod kernel;
