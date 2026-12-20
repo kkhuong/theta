@@ -92,21 +92,28 @@ The correction handed that back to both, which cancelled most of the tournament 
 
 ### Preflop effect
 
-`nash` under FGS (depth 2), bubble_mixed (8 players, 7 paid, stacks 50 35 22 28 40 18 25 32; general tree, at most 3
-in a pot, 40M deals plus 3 rounds of 20M), realization with 6 flops and the 8 most frequent heads-up ends per round:
-chip solves (today) against `tournament: true` (FGS payoffs, after the zero-sum fix), and the bucket model for
-reference (`compare_preflop.py`, `preflop_bubble_mixed.txt`, raw outputs in `pod_preflop2/`):
+`nash` under FGS (depth 2) with realization: 6 flops and the 8 most frequent heads-up ends per round, 40M deals plus
+3 rounds of 20M, the general tree, at most 3 players in a pot. Chip solves (today) are set against
+`tournament: true` (FGS payoffs, after the zero-sum fix), with the bucket model for reference. Tools:
+`compare_preflop.py`, `preflop_ft_eq30.txt` and `preflop_bubble_mixed.txt`; raw outputs in `pod_preflop2/`
+(`pod_preflop3/` ran the tournament cases).
 
-- Decisions reached in at least 2 % of deals: 46. Their action frequencies move **5.9 percentage points** on
-  average (reach-weighted) and **up to 38 pp**, almost all at the big blind's defence. Against covering openers the
-  BB defends less: vs UTG (50bb, covering the BB's 32bb) it calls 14 % instead of 50 %, vs UTG+1 (35bb) 14 % instead
-  of 39 %. Against short openers it covers, it defends more: vs LJ (22bb) 61 % instead of 22 %, vs BTN (18bb) 55 %
-  instead of 18 %. The SB completes 38 % instead of 67 % and raises 24 % instead of 13 %.
-- Seat EVs move by at most 0.0002 of the prize pool (the BB -0.0002, the SB -0.00013).
-- Caveat: three realization rounds are not a converged solve. In both runs the flop-end frequencies still moved
-  16-18 % of deals in round 3, so single numbers are noisy; the direction (defend less against covering stacks,
-  more against covered ones) is what the payoffs predict. ft_eq30's tournament run did not finish in the pod's time
-  (its chip run is in `pod_preflop2/`).
+**ft_eq30** (8 x 30bb, final table). The big blind defends much less once the flop is priced in prize money. It
+calls opens 18-26 % instead of 38-51 %: vs BTN 26 % instead of 51 %, vs UTG 18 % instead of 38 %. It folds 15-20 pp
+more and 3-bets slightly more. The SB completes 20 % instead of 42 % and folds 35 % instead of 17 %. 41 decisions
+are reached in at least 2 % of deals; they move 4.5 pp on average (reach-weighted), 28 pp at most. With tournament
+payoffs the BB's folding frequencies land next to the bucket model's (e.g. vs CO 59 % against the bucket model's
+59 % and the chip realization's 44 %). Seat EVs move by at most 0.0002 of the prize pool (BB -0.00021, SB -0.00010).
+
+**bubble_mixed** (8 players, 7 paid, stacks 50 35 22 28 40 18 25 32). 46 decisions, 5.9 pp on average, 38 pp at most,
+almost all at the BB, and the direction follows who covers whom. Against covering openers the BB defends less: vs
+UTG (50bb, covering the BB's 32bb) it calls 14 % instead of 50 %, vs UTG+1 (35bb) 14 % instead of 39 %. Against
+short openers it covers, it defends more: vs LJ (22bb) 61 % instead of 22 %, vs BTN (18bb) 55 % instead of 18 %. Seat
+EVs move by at most 0.0002 of the prize pool.
+
+Caveat: three realization rounds are not a converged solve. In every run the flop-end frequencies still moved
+16-18 % of deals in round 3, so single numbers are noisy. The direction (less defence, more so against covering
+stacks) is what the payoffs predict.
 
 ## Step 2: one tournament net for ICM and FGS
 
