@@ -164,7 +164,10 @@ export function postflopNode(raw, ctx) {
     behind, stacks: [[pos[actorKey], behind[actorKey]], [pos[otherKey], behind[otherKey]]],
     spr: potStart > 0 ? eff / potStart : null,
   });
-  out.actions = orderActions((raw.actions || []).map((a) => ({
+  // An all-in: the server says so, or a bet or raise leaves under a chip and a tenth of the stack behind (an older
+  // server compared whole-chip trees with the asked stack: 37 of 37.71 read "b607"; a saved file may still say so).
+  const jam = (a) => !!a.allin || ((a.action === 'bet' || a.action === 'raise') && Number.isFinite(a.amount) && a.amount >= Math.max(behind[actorKey] - 1, 0.9 * behind[actorKey]));
+  out.actions = orderActions((raw.actions || []).map((x) => (!x.allin && jam(x) ? { ...x, allin: true } : x)).map((a) => ({
     kind: a.allin ? 'allin' : a.action, size: a.to ?? a.amount ?? 0, token: a.token,
     label: postflopLabel(a, behind[actorKey]), short: postflopShort(a), freq: a.frequency, ev: a.ev, raw: a,
   })));
