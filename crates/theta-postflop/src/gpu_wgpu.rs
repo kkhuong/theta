@@ -16,7 +16,11 @@
 //!   refuses the game with the reason when the adapter has less. Node records are read from device memory (cached
 //!   by the GPU), not copied into workgroup memory.
 //! - **Copies.** wgpu cannot wrap host memory, so the regrets and strategy sums are copied to the GPU at the start
-//!   and back at each `sync_strategy_sums` / `finish` (on a discrete GPU a copy is needed anyway).
+//!   and back (on a discrete GPU a copy is needed anyway): `sync_strategy_sums` reads only what the readers use (the
+//!   sums; the regrets in the last-iterate mode), `write_back` / `finish` both. Every copy goes straight between the
+//!   game's rows and wgpu's staging memory in chunks of at most 32 MB (one kept readback buffer, upload chunks waited
+//!   for one by one), so a copy never holds a second whole set of rows on the host (2026-12-20: the small flop's peak
+//!   footprint and sync time, results/gpu_wgpu_vs_metal_2026-12-20).
 //! - **Bounds checks off** (2026-12-20, +16-40 % on the M3 Pro: results/gpu_wgpu_vs_metal_2026-12-20). The shader is
 //!   created with `create_shader_module_trusted` and no runtime checks, the module's one `unsafe` call (the unsafe
 //!   gate, safety/unsafe_sites.toml). Every index the WGSL computes is in range by construction of the plan:
@@ -36,6 +40,7 @@ use std::future::Future;
 use std::sync::{Arc, Mutex};
 
 use crate::subtree_plan::{self, Cut, Plan, PlanOptions};
+use crate::tree::{ActionNode, Node};
 use crate::Game;
 
 const SHADER: &str = include_str!("gpu_wgpu.wgsl");
@@ -43,6 +48,8 @@ const SHADER: &str = include_str!("gpu_wgpu.wgsl");
 const PARAMS_STRIDE: u64 = 256;
 /// Most iterations encoded in one submission.
 const MAX_BATCH: u32 = 64;
+/// Most bytes of one upload or readback chunk (the staging memory a copy holds at a time).
+const CHUNK: u64 = 32 << 20;
 
 /// Polls a future that wgpu resolves on native backends without an executor (adapter, device, error scopes).
 fn block_on<F: Future>(f: F) -> F::Output {
@@ -242,6 +249,8 @@ pub struct WgpuSolver {
     info: wgpu::AdapterInfo,
     bytes: usize,
     checked: bool,
+    /// The readback buffer (one chunk), kept for every read.
+    staging: wgpu::Buffer,
 }
 
 /// The shader for `plan` with `tg` threads of `hpt` hands, `nb` sets of sweep rows.
@@ -439,12 +448,67 @@ fn words_f32(x: &[f32]) -> impl Iterator<Item = u32> + '_ {
     x.iter().map(|v| v.to_bits())
 }
 
-fn bytes_of(words: &[u32]) -> Vec<u8> {
-    words.iter().flat_map(|w| w.to_le_bytes()).collect()
+/// Each decision's rows of `game` in pre-order, the plan's `act_roff` order: `f(offset in the packed rows, regrets,
+/// sums)`. The regrets are the row the kernel updates (the last-iterate mode with parked rows: the row standing in
+/// for them, and no sums); the sums are empty in the last-iterate mode.
+fn for_each_row(plan: &Plan, game: &mut Game, mut f: impl FnMut(usize, &mut [f32], &mut [f32])) {
+    let mut stack: Vec<&mut Node> = vec![&mut game.root];
+    let mut k = 0usize;
+    while let Some(node) = stack.pop() {
+        match node {
+            Node::Action(a) => {
+                let ActionNode { regrets, strat_sum, children, .. } = &mut **a;
+                let off = plan.act_roff[k] as usize;
+                k += 1;
+                if plan.li {
+                    let row = if regrets.is_empty() { &mut strat_sum[..] } else { &mut regrets[..] };
+                    f(off, row, &mut []);
+                } else {
+                    f(off, &mut regrets[..], &mut strat_sum[..]);
+                }
+                stack.extend(children.iter_mut().rev());
+            }
+            Node::Chance(c) => stack.extend(c.built_children_mut().iter_mut().rev()),
+            _ => {}
+        }
+    }
+    debug_assert_eq!(k, plan.act_roff.len());
 }
 
-fn f32_bytes(x: &[f32]) -> Vec<u8> {
-    x.iter().flat_map(|w| w.to_le_bytes()).collect()
+/// The part of a row at `off` (packed floats) inside the chunk `[lo, lo + n)`: (start in the row, start in the
+/// chunk, floats), if any.
+fn overlap(off: usize, len: usize, lo: usize, n: usize) -> Option<(usize, usize, usize)> {
+    let a = off.max(lo);
+    let b = (off + len).min(lo + n);
+    (a < b).then(|| (a - off, a - lo, b - a))
+}
+
+/// The game's rows into the GPU's `regrets` / `ssum` buffers, chunk by chunk straight into wgpu's staging memory
+/// (each chunk submitted and waited for, so at most one chunk of staging is held).
+fn upload_rows(device: &wgpu::Device, queue: &wgpu::Queue, plan: &Plan, game: &mut Game, bufs: [&wgpu::Buffer; 2], chunk: u64) -> Result<(), String> {
+    let per = (chunk / 4).max(1) as usize;
+    let [regrets, ssum] = bufs;
+    let sets: &[(bool, &wgpu::Buffer)] = if plan.li { &[(false, regrets)] } else { &[(false, regrets), (true, ssum)] };
+    for &(sums, buf) in sets {
+        let mut lo = 0usize;
+        while lo < plan.entries {
+            let n = per.min(plan.entries - lo);
+            {
+                let size = wgpu::BufferSize::new(n as u64 * 4).expect("a chunk of one float or more");
+                let mut view = queue.write_buffer_with(buf, lo as u64 * 4, size).ok_or("GPU: no staging memory for the upload")?;
+                for_each_row(plan, game, |off, r, s| {
+                    let row: &[f32] = if sums { s } else { r };
+                    if let Some((a, b, m)) = overlap(off, row.len(), lo, n) {
+                        view.slice(4 * b..4 * (b + m)).copy_from_slice(bytemuck::cast_slice(&row[a..a + m]));
+                    }
+                });
+            }
+            queue.submit([]);
+            device.poll(wgpu::PollType::wait_indefinitely()).map_err(|e| format!("GPU: {e}"))?;
+            lo += n;
+        }
+    }
+    Ok(())
 }
 
 impl WgpuSolver {
@@ -461,11 +525,12 @@ impl WgpuSolver {
 
     /// `new` with an explicit unit target (tests; default: the best cut, or `THETA_GPU_SUBTREE_UNITS`).
     pub fn with_options(game: &mut Game, units: Option<usize>) -> Result<WgpuSolver, String> {
-        Self::build(game, units, force_checked())
+        Self::build(game, units, force_checked(), CHUNK)
     }
 
-    /// `with_options`; `checked`: wgpu's bounds-checked shader whatever the plan (the tests' reference).
-    fn build(game: &mut Game, units: Option<usize>, checked: bool) -> Result<WgpuSolver, String> {
+    /// `with_options`; `checked`: wgpu's bounds-checked shader whatever the plan (the tests' reference); `chunk`: the
+    /// staging chunk in bytes (a multiple of 4; tests make it small so that rows straddle chunks).
+    fn build(game: &mut Game, units: Option<usize>, checked: bool, chunk: u64) -> Result<WgpuSolver, String> {
         let li = subtree_plan::prepare(game)?;
         let gpu = shared()?;
         let info = gpu.info.clone();
@@ -551,19 +616,15 @@ impl WgpuSolver {
         let buffer = |label: &str, size: u64, usage: wgpu::BufferUsages| device.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size, usage, mapped_at_creation: false });
         let rw = wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST;
         let tab_buf = buffer("theta tables", tab.len() as u64 * 4, wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST);
-        queue.write_buffer(&tab_buf, 0, &bytes_of(&tab));
+        queue.write_buffer(&tab_buf, 0, bytemuck::cast_slice(&tab));
         let regrets = buffer("theta regrets", row_bytes, rw);
         let ssum = buffer("theta strategy sums", if li { 16 } else { row_bytes }, rw);
         let vrow = buffer("theta value rows", vrow_bytes, wgpu::BufferUsages::STORAGE);
         let params = buffer("theta params", PARAMS_STRIDE * MAX_BATCH as u64 * 4, wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST);
-        let (r, s) = plan.gather_rows(&order);
         drop(order);
-        if !r.is_empty() {
-            queue.write_buffer(&regrets, 0, &f32_bytes(&r));
-        }
-        if !s.is_empty() {
-            queue.write_buffer(&ssum, 0, &f32_bytes(&s));
-        }
+        upload_rows(&device, &queue, &plan, game, [&regrets, &ssum], chunk)?;
+        drop(tab);
+        let staging = buffer("theta readback", (plan.entries as u64 * 4).clamp(4, chunk.max(4)), wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST);
         let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("theta subtree"),
             layout: &gpu.layout,
@@ -575,8 +636,8 @@ impl WgpuSolver {
                 wgpu::BindGroupEntry { binding: 4, resource: vrow.as_entire_binding() },
             ],
         });
-        let bytes = (tab.len() * 4) as usize + row_bytes as usize * if li { 1 } else { 2 } + vrow_bytes as usize + params.size() as usize;
-        let s = WgpuSolver { gpu, device, queue, pipeline, bind, params, regrets, ssum, plan, tg, nb, iteration: game.iteration, info, bytes, checked };
+        let bytes = tab_buf.size() as usize + row_bytes as usize * if li { 1 } else { 2 } + vrow_bytes as usize + params.size() as usize + staging.size() as usize;
+        let s = WgpuSolver { gpu, device, queue, pipeline, bind, params, regrets, ssum, plan, tg, nb, iteration: game.iteration, info, bytes, checked, staging };
         s.check()?;
         Ok(s)
     }
@@ -683,53 +744,65 @@ impl WgpuSolver {
         self.check()
     }
 
-    /// A buffer's first `len` floats, read back.
-    fn read(&self, buf: &wgpu::Buffer, len: usize) -> Result<Vec<f32>, String> {
-        if len == 0 {
-            return Ok(vec![]);
+    /// The GPU's rows back into `game`'s rows (the game this solver was built from): the regrets (`regrets`, the
+    /// last-iterate mode's row) and the sums (`sums`; none in that mode), chunk by chunk through the kept staging
+    /// buffer, each chunk copied straight from the mapped memory into the rows it covers.
+    fn read_rows(&self, game: &mut Game, regrets: bool, sums: bool) -> Result<(), String> {
+        game.unpark_last_iterate();
+        let per = (self.staging.size() / 4) as usize;
+        let sets = [(false, &self.regrets, regrets), (true, &self.ssum, sums && !self.plan.li)];
+        for (is_sums, buf, wanted) in sets {
+            if !wanted {
+                continue;
+            }
+            let mut lo = 0usize;
+            while lo < self.plan.entries {
+                let n = per.min(self.plan.entries - lo);
+                let size = n as u64 * 4;
+                let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("theta readback") });
+                enc.copy_buffer_to_buffer(buf, lo as u64 * 4, &self.staging, 0, size);
+                self.queue.submit([enc.finish()]);
+                let done: Arc<Mutex<Option<Result<(), wgpu::BufferAsyncError>>>> = Arc::new(Mutex::new(None));
+                {
+                    let done = done.clone();
+                    self.staging.slice(..size).map_async(wgpu::MapMode::Read, move |r| *done.lock().unwrap_or_else(|p| p.into_inner()) = Some(r));
+                }
+                self.device.poll(wgpu::PollType::wait_indefinitely()).map_err(|e| format!("GPU {}: {e}", self.info.name))?;
+                match done.lock().unwrap_or_else(|p| p.into_inner()).take() {
+                    Some(Ok(())) => {}
+                    Some(Err(e)) => return Err(format!("GPU {}: readback failed ({e})", self.info.name)),
+                    None => return Err(format!("GPU {}: readback did not finish", self.info.name)),
+                }
+                {
+                    let view = self.staging.slice(..size).get_mapped_range().map_err(|e| format!("GPU {}: readback ({e})", self.info.name))?;
+                    for_each_row(&self.plan, game, |off, r, s| {
+                        let row = if is_sums { s } else { r };
+                        if let Some((a, b, m)) = overlap(off, row.len(), lo, n) {
+                            bytemuck::cast_slice_mut::<f32, u8>(&mut row[a..a + m]).copy_from_slice(&view[4 * b..4 * (b + m)]);
+                        }
+                    });
+                }
+                self.staging.unmap();
+                lo += n;
+            }
         }
-        let size = len as u64 * 4;
-        let staging = self.device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("theta readback"),
-            size,
-            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-        let mut enc = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("theta readback") });
-        enc.copy_buffer_to_buffer(buf, 0, &staging, 0, size);
-        self.queue.submit([enc.finish()]);
-        let done: Arc<Mutex<Option<Result<(), wgpu::BufferAsyncError>>>> = Arc::new(Mutex::new(None));
-        {
-            let done = done.clone();
-            staging.slice(..).map_async(wgpu::MapMode::Read, move |r| *done.lock().unwrap_or_else(|p| p.into_inner()) = Some(r));
-        }
-        self.device.poll(wgpu::PollType::wait_indefinitely()).map_err(|e| format!("GPU {}: {e}", self.info.name))?;
-        match done.lock().unwrap_or_else(|p| p.into_inner()).take() {
-            Some(Ok(())) => {}
-            Some(Err(e)) => return Err(format!("GPU {}: readback failed ({e})", self.info.name)),
-            None => return Err(format!("GPU {}: readback did not finish", self.info.name)),
-        }
-        let out = {
-            let view = staging.slice(..).get_mapped_range().map_err(|e| format!("GPU {}: readback ({e})", self.info.name))?;
-            view.chunks_exact(4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]])).collect()
-        };
-        staging.unmap();
-        self.check()?;
-        Ok(out)
+        self.check()
     }
 
     /// The regrets, sums and iteration count back into `game` (the game this solver was built from).
     pub fn write_back(&self, game: &mut Game) -> Result<(), String> {
-        let r = self.read(&self.regrets, self.plan.entries)?;
-        let s = if self.plan.li { vec![] } else { self.read(&self.ssum, self.plan.entries)? };
-        self.plan.scatter_rows(game, &r, &s);
+        self.read_rows(game, true, true)?;
         game.iteration = self.iteration;
         Ok(())
     }
 
-    /// During a run (the solve loop reads the game between chunks): the same as `write_back`.
+    /// During a run (the solve loop reads the game between chunks): what the readers use, the strategy sums (the
+    /// last-iterate mode: the regrets, which stand in for them), and the iteration count. The regrets of the sums'
+    /// mode stay on the GPU until `write_back` / `finish` (as the breadth-first Metal kernel's `sync_strategy_sums`).
     pub fn sync_strategy_sums(&self, game: &mut Game) -> Result<(), String> {
-        self.write_back(game)
+        self.read_rows(game, self.plan.li, true)?;
+        game.iteration = self.iteration;
+        Ok(())
     }
 
     /// Whether this solver runs the last-iterate mode (DCFR+ without sums: low_memory).
@@ -953,7 +1026,7 @@ mod tests {
             let mut out = vec![];
             for checked in [true, false] {
                 let mut g = make();
-                let mut s = WgpuSolver::build(&mut g, units, checked).unwrap();
+                let mut s = WgpuSolver::build(&mut g, units, checked, CHUNK).unwrap();
                 if !checked {
                     shader_bounds(&s.plan, s.tg, s.plan.maxh.div_ceil(s.tg)).unwrap();
                 }
@@ -965,6 +1038,53 @@ mod tests {
             }
             eprintln!("{what}: {} values, checked and unchecked {}", out[0].len(), if out[0] == out[1] { "the same bits" } else { "differ" });
             assert!(out[0] == out[1], "{what}: the unchecked shader gave other bits");
+        }
+    }
+
+    /// The chunked copies (upload, `sync_strategy_sums`, `finish`) with tiny chunks, so that rows straddle chunk
+    /// edges, give the same bits as one chunk: f32 with sums (a sync mid-run, then more iterations) and low_memory.
+    #[test]
+    #[cfg_attr(miri, ignore = "wgpu (calls into the GPU driver), which Miri cannot run")]
+    fn wgpu_chunked_copies_keep_every_bit() {
+        if !gpu_or_skip() {
+            return;
+        }
+        use crate::kernel::{CfrVariant, KernelOptions};
+        fn bits(n: &Node, out: &mut Vec<u32>) {
+            match n {
+                Node::Action(a) => {
+                    out.extend(a.regrets.iter().chain(a.strat_sum.iter()).map(|x| x.to_bits()));
+                    a.children.iter().for_each(|c| bits(c, out));
+                }
+                Node::Chance(c) => c.children().iter().for_each(|c| bits(c, out)),
+                _ => {}
+            }
+        }
+        for li in [false, true] {
+            let make = || {
+                if li {
+                    let mut g = crate::tree::build_without_sums(|| game("Ks 7d 2c 5h", &[50.0], 2, false));
+                    g.set_kernel_options(KernelOptions { variant: CfrVariant::DcfrPlus, prune: None, last_iterate: true });
+                    g
+                } else {
+                    game("Ks 7d 2c 5h", &[50.0], 2, false)
+                }
+            };
+            let mut out = vec![];
+            for chunk in [CHUNK, 4 * 37, 4096 + 4] {
+                let mut g = make();
+                let mut s = WgpuSolver::build(&mut g, Some(6), false, chunk).unwrap();
+                s.iterate(4).unwrap();
+                s.sync_strategy_sums(&mut g).unwrap();
+                let mid = g.exploitability_fast().0;
+                g.park_last_iterate();
+                s.iterate(3).unwrap();
+                s.finish(&mut g).unwrap();
+                let mut b = vec![];
+                bits(&g.root, &mut b);
+                out.push((b, mid.to_bits()));
+            }
+            assert!(out[1] == out[0] && out[2] == out[0], "li {li}: chunked copies changed the rows");
         }
     }
 
