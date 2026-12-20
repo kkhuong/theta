@@ -1,0 +1,106 @@
+# The leaf net: learned flop values for preflop solving
+
+`nash` with `postflop: {"type": "leafnet"}` (Monte Carlo engine) values every heads-up pot that sees a flop with chips
+behind by a small neural net instead of exact flop solves (`postflop: {"type": "realization"}`) or the bucket model
+(`basic`, the default). It is **opt-in and experimental**: it stays so unless it beats the bucket model against Octopi
+(section "Validation").
+
+## What it predicts
+
+For a heads-up end of the preflop tree (the two ranges that reach it, the stack-to-pot ratio, who is out of position)
+it predicts, per player and hand class, the class's postflop value minus its check-down value as a share of the pot:
+exactly the table an exact realization solve gives (`theta_preflop::realize::Solved::delta`), which the Monte Carlo solver adds
+to the showdown value of every deal ending there (theta-preflop's `realize`, `docs/USAGE.md` §8). The rest of the
+realization machinery is shared: rounds, averaging, the zero-sum correction of each end, kind means for pots of three
+or more.
+
+## Model (`crates/theta-preflop/src/realize/leafnet.rs`)
+
+- One row per player and hand class: the smoothing features of `theta_preflop::realize::features` (a cubic in the class's all-in
+  equity against the other range, pair, suited, ranks, gaps, ace) plus the class's own weight, both ranges' widths
+  (share of hands) and mean strength (equity against a random hand), where the class sits in its own range by equity
+  against the other range, the range's equity, ln(SPR), 1 / (1 + SPR), out of position, and equity x ln(SPR):
+  31 inputs (`leafnet::rows`).
+- An ensemble of MLPs (inputs normalised with the training rows' mean and standard deviation; two tanh hidden layers;
+  linear output), averaged. Predictions are clamped to ±1 pot.
+- Pure Rust: forward and backward passes, Adam, minibatches of 512 split over threads
+  (`examples/leafnet_train.rs`). No Python at run time or training time.
+- Stored as a theta data file (`crates/theta-preflop/data/leafnet.tdat`, `.tdat` kind 3, compiled into the program):
+  the meta JSON holds the architecture, the normalisation, the training data's size and errors and the solver
+  settings; the `WGTS` section the f32 weights (little-endian). `THETA_LEAFNET=file.tdat` uses another file.
+
+Compared with GTOpen's leaf net (its docs/technical_reference.md): GTOpen feeds both whole ranges (~1,024 inputs) to
+~1,300-unit nets trained on ~284k solves from a community pool; theta uses per-class rows with hand features, so a few
+hundred solved spots already give ~10^5 rows, and the net is ~5k weights. GTOpen documents that its nets move the
+caller's flats (v4 prices the caller ~1 % of the pot higher than v3; calls of a small 3-bet 28.6 % vs 23-26 % in exact
+solves); theta's bias is measured below the same way (mean net minus truth over each player's range).
+
+## Training data (`examples/leafnet_data.rs`)
+
+Random heads-up spots, each solved exactly on ONE flop (drawn from the 44 flop classes by weight) with realization's
+default tree and accuracy (flop 33 %, turn 75 %, river check / all-in, all-in the only raise, cap 2, 2 % of the pot or
+60 iterations, 16-bit, floor 0.002): both ranges the top 6-65 % of hands by all-in equity, sometimes capped (the top
+2-10 % removed: a caller's range), with noisy weights and a mixed edge; SPR log-uniform from 0.6 to 15. One flop per
+spot: the targets are noisy (a single flop's value of a class varies by ~0.24 pot), but the net learns their mean over
+flops, which is what a preflop solve needs. Rows are weighted by the class's weight on the board plus 0.02, so classes
+outside a range (the floor) are still learned: their values decide whether a preflop solve brings them in.
+
+The generator is resumable (it counts the lines of its output and goes on), waits while `theta tune` runs or while swap
+grows (256 MB in a minute), sleeps while a file `PAUSE` sits beside its output, stops at `LEAFNET_STOP_AT` (unix
+seconds) and uses `THETA_THREADS` threads; `LEAFNET_TARGET`, `LEAFNET_MAXIT`, `LEAFNET_SPR_MAX` trade accuracy for
+speed (measured in results/leafnet_2026-12-14/README.md), `LEAFNET_WORKER(S)` split the spots over processes,
+`LEAFNET_OFFSET` starts at another spot number. The trainer takes several files (comma-separated) and
+`LEAFNET_FRACTION` for a learning curve:
+
+    THETA_THREADS=6 LEAFNET_TARGET=3 LEAFNET_MAXIT=40 LEAFNET_SPR_MAX=8 LEAFNET_OFFSET=1000000 \
+      cargo run --release -p theta-api --example leafnet_data -- results/leafnet_2026-12-14/data_v2.jsonl 20000
+    cargo run --release -p theta-preflop --example leafnet_train -- results/leafnet_2026-12-14/data.jsonl,results/leafnet_2026-12-14/data_bench.jsonl crates/theta-preflop/data/leafnet.tdat 40 5 48   # the shipped file's settings
+    cargo run --release -p theta-preflop --example leafnet_eval -- results/referee_bb_vs_co_20bb/ranges.json octopi results/realize2_2026-12-14/perflop_octopi_default.json
+
+## Held-out positions
+
+The trainer measures its error on positions it never trains on (`leafnet::split`, after GTOpen PR #222). A
+**position** is the pair of ranges (weights to 1e-6): the same ranges at another SPR, on another flop or under other
+solver settings count as the same position. Exact repeats (same ranges, SPR and flop: the same spot solved again) are
+kept once. A position is held out when any of its spots has `n % 10 == 9`, so no position is ever on both sides, and
+`LEAFNET_FRACTION` drops training spots only. No option turns this off. The trainer prints the counts (spots read,
+repeats dropped, positions, held-out positions and spots, spots moved to the held-out side) and stores them in the
+net's meta (`split`). Tests: `split_keeps_held_out_positions_out_of_training`, `shipped_data_split_is_clean`. Audit
+and counts: `results/leafnet_heldout_2026-12-15/README.md` (no leak; the shipped file's 204 spot lines are 172
+positions).
+
+## Validation
+
+See `results/leafnet_2026-12-14/README.md` for the numbers of the shipped file: held-out error, error and bias against
+the 44-flop exact truth of the referee spot (8-max 20bb, CO opens, BB calls, Octopi's ranges), and the 20bb 8-max
+comparison with Octopi (`results/realize2_2026-12-14` method: bucket model 1.43 points per action, realization 2.66).
+
+## The ICM net
+
+Under tournament payouts a chip value does not price a flop: risk costs prize money, so both players lose by betting
+into each other compared with checking down, and the short or covered stack more. The chip net's values, taken as
+shares of the pot's prize-money swing (what theta does under ICM without this option), miss that. The ICM net
+(`postflop: {"type": "leafnet", "icm": true}` with `equity: {"model": "icm"}`, no bounties; experimental) learns it
+(after GTOpen PR #224's goal, re-implemented: GTOpen corrects the chip share through its ICM conversion with a
+stack-off rule; theta trains on ICM solves directly):
+
+- **Target**: per player and class, postflop minus check-down value in prize money divided by what the pot is worth to
+  that player (its ICM value if it wins the pot minus if it loses it), from exact flop solves with ICM payoffs
+  (`theta_postflop::realize::solve_flop_evs_icm`: `Game::set_icm` on the bet tree and the check-down tree).
+- **Inputs**: the chip net's 31 plus two ICM features, `realize::leafnet::icm_features`: for each player (own,
+  other) `ln((V(win pot + E) - V(win pot)) / (V(lose pot) - V(lose pot + E)))`, with `V` the player's ICM value and `E`
+  the effective stack behind: what winning the stacks behind adds over what losing them costs. 0 in a chip game and
+  winner-take-all, negative where ICM makes losing hurt more.
+- **Data**: `leafnet_data` with `LEAFNET_ICM=1`: the chip generator's spots (same ranges, SPR and flop for the same
+  spot number) under a tournament around the pot: 3-9 players left; a final table (all paid, top-heavy), its bubble
+  (one fewer paid), a satellite (equal seats) or winner-take-all; one player covering the other by up to 3x; the
+  others' stacks log-normal around an average of 8-60 big blinds. The line gains `icm` (features, kind, stacks,
+  payouts). The trainer trains the ICM net (33 inputs) whenever its data has such lines, the chip spots alongside
+  with features 0, and reports the held-out ICM spots' error against the chip net and the check-down.
+- **In a solve**: each heads-up end's features come from the stacks at the end and the payouts
+  (`realize::end_icm_features`); the net's shares are put into the units the Monte Carlo solver applies (it scales
+  every player of an end by the first player's swing, so player `i`'s values are scaled by `s_i / s_0`).
+- **Shipped model** (`data/leafnet_icm.tdat`): 100 ICM spots plus the chip net's 204, 5 nets x 48 hidden.
+- **Accuracy** (`examples/leafnet_icm_eval.rs`: 9 test spots solved exactly with ICM on 8 flops each): whole-range
+  error 5.9 % of the pot's prize-money swing (RMS) against 16.6 % for the chip net and 16.2 % for the check-down;
+  single class 6.2 vs 14.6 %. A first check on few spots: `results/gtopen2_2026-12-16/README.md`, section 4.

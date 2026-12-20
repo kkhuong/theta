@@ -1,0 +1,71 @@
+== crates/theta-api/tests/golden/expected/models_postflop.json: 2 changed leaves
+   .steps[0].json.run.estimate.memory_bytes_compressed: 13926858 -> 13926938
+   .steps[0].json.run.estimate.method: theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i -> theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i
+== crates/theta-api/tests/golden/expected/postflop_exploit_trust_why.json: 4 changed leaves
+   .steps[0].json.run.estimate.memory_bytes_compressed: 13906590 -> 13906670
+   .steps[0].json.run.estimate.method: theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i -> theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i
+   .steps[6].json.run.estimate.memory_bytes_compressed: 13906590 -> 13906670
+   .steps[6].json.run.estimate.method: theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i -> theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i
+== crates/theta-api/tests/golden/expected/postflop_locks.json: 2 changed leaves
+   .steps[0].json.run.estimate.memory_bytes_compressed: 13906590 -> 13906670
+   .steps[0].json.run.estimate.method: theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i -> theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i
+== crates/theta-api/tests/golden/expected/postflop_raise_levels.json: 8 changed leaves
+   .steps[0].json.run.estimate.memory_bytes_compressed: 13925034 -> 13925162
+   .steps[0].json.run.estimate.method: theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i -> theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i
+   .steps[4].json.run.estimate.memory_bytes_compressed: 13906590 -> 13906670
+   .steps[4].json.run.estimate.method: theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i -> theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i
+   .steps[6].json.run.estimate.memory_bytes_compressed: 13906590 -> 13906670
+   .steps[6].json.run.estimate.method: theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i -> theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i
+   .steps[8].json.run.estimate.memory_bytes_compressed: 13900442 -> 13900506
+   .steps[8].json.run.estimate.method: theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i -> theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i
+== crates/theta-api/tests/golden/expected/postflop_report.json: 6 changed leaves
+   .steps[4].json.estimate.memory_bytes: 32221268 -> 32225268
+   .steps[4].json.estimate.memory_bytes_compressed: 31078876 -> 31197020
+   .steps[4].json.estimate.memory_bytes_full_tree: 32284660 -> 32288660
+   .steps[4].json.estimate.memory_parts.metadata: 3016768 -> 3020768
+   .steps[4].json.estimate.method: theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i -> theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i
+   .steps[4].json.memory_bytes: 32221268 -> 32225268
+== crates/theta-api/tests/golden/expected/postflop_save_load.json: 5 changed leaves
+   .steps[0].json.run.estimate.memory_bytes: 26900400 -> 26900512
+   .steps[0].json.run.estimate.memory_bytes_compressed: 26276260 -> 26282596
+   .steps[0].json.run.estimate.memory_bytes_full_tree: 27447626 -> 27447738
+   .steps[0].json.run.estimate.memory_parts.metadata: 182992 -> 183104
+   .steps[0].json.run.estimate.method: theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i -> theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i
+== crates/theta-api/tests/golden/expected/postflop_solve_node.json: 12 changed leaves
+   .steps[0].json.run.estimate.memory_bytes_compressed: 13906590 -> 13906670
+   .steps[0].json.run.estimate.method: theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i -> theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i
+   .steps[5].json.run.estimate.memory_bytes: 26900400 -> 26900512
+   .steps[5].json.run.estimate.memory_bytes_compressed: 26276260 -> 26282596
+   .steps[5].json.run.estimate.memory_bytes_full_tree: 27447626 -> 27447738
+   .steps[5].json.run.estimate.memory_parts.metadata: 182992 -> 183104
+   .steps[5].json.run.estimate.method: theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i -> theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i
+   .steps[8].json.estimate.memory_bytes: 26900400 -> 26900512
+   .steps[8].json.estimate.memory_bytes_compressed: 26276260 -> 26282596
+   .steps[8].json.estimate.memory_bytes_full_tree: 27447626 -> 27447738
+   .steps[8].json.estimate.memory_parts.metadata: 182992 -> 183104
+   .steps[8].json.estimate.method: theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i -> theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i
+== crates/theta-api/tests/golden/expected/postflop_study_quiz_categories.json: 2 changed leaves
+   .steps[3].json.run.estimate.memory_bytes_compressed: 13906590 -> 13906670
+   .steps[3].json.run.estimate.method: theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i -> theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i
+== crates/theta-api/tests/golden/expected/postflop_turn_cards.json: 5 changed leaves
+   .steps[0].json.run.estimate.memory_bytes: 50012860 -> 50018092
+   .steps[0].json.run.estimate.memory_bytes_compressed: 42700828 -> 42938188
+   .steps[0].json.run.estimate.memory_bytes_full_tree: 65301784 -> 65308888
+   .steps[0].json.run.estimate.memory_parts.metadata: 6864840 -> 6870072
+   .steps[0].json.run.estimate.method: theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i -> theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i
+== crates/theta-api/tests/golden/expected/postflop_upi.json: 2 changed leaves
+   .steps[1].json.run.estimate.memory_bytes_compressed: 13906590 -> 13906670
+   .steps[1].json.run.estimate.method: theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i -> theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i
+== crates/theta-api/tests/golden/expected/study_modes.json: 10 changed leaves
+   .steps[0].json.run.estimate.memory_bytes: 31155162 -> 31155274
+   .steps[0].json.run.estimate.memory_bytes_compressed: 28498762 -> 28508154
+   .steps[0].json.run.estimate.memory_bytes_full_tree: 31155162 -> 31155274
+   .steps[0].json.run.estimate.memory_parts.metadata: 287984 -> 288096
+   .steps[0].json.run.estimate.method: theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i -> theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i
+   .steps[1].json.run.estimate.memory_bytes: 31155162 -> 31155274
+   .steps[1].json.run.estimate.memory_bytes_compressed: 28498762 -> 28508154
+   .steps[1].json.run.estimate.memory_bytes_full_tree: 31155162 -> 31155274
+   .steps[1].json.run.estimate.memory_parts.metadata: 287984 -> 288096
+   .steps[1].json.run.estimate.method: theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i -> theta-postflop's estimate: the tree is counted, not built (the suit-isomorphic tree when i
+== changed leaves by key: {'memory_bytes_compressed': 18, 'method': 18, 'memory_bytes': 8, 'memory_bytes_full_tree': 7, 'metadata': 7}
+== crates/theta-cli/tests/golden/postflop_solve_json.txt (text): 2 changed lines: memory_bytes_compressed 13667730 -> 13667826, method (the memory model's text)

@@ -1,0 +1,18 @@
+$ theta postflop --help
+exit: 0
+--- stdout
+Heads-up postflop, exact: solve a spot, read nodes, lock a node (operations postflop_*)
+
+Usage: theta postflop [OPTIONS] <COMMAND>
+
+Commands:
+  solve  Solve a spot. Ranges in Pio ("AA,KK:0.5,AhKh") or HRC notation; sizes in % of the pot
+  node   Show a node of a saved tree: "check, bet 33, call, Ah" or a Pio path
+  lock   Lock a decision of a saved tree and solve again; --save writes the result
+  help   Print this message or the help of the given subcommand(s)
+
+Options:
+      --json     Print a JSON object instead of text
+      --no-tune  Do not measure the speed settings before the first solve on this machine (the built-in defaults, or the tuning file if there is one); THETA_TUNE=off also ignores the file
+  -h, --help     Print help
+--- stderr

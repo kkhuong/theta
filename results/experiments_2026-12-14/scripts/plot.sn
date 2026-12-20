@@ -1,0 +1,33 @@
+# Simple SVG of gap (% pot, log scale) against iterations for chosen configs of an exp_bench TSV.
+#   snake plot.sn FILE.tsv OUT.svg TITLE config1,config2,...
+import sys, csv, math
+f, out, title, configs = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4].split(',')
+rows = [r for r in csv.DictReader(open(f), delimiter='\t') if r.get('iter', '').isdigit() and r['rep'] == '0']
+series = {c: [(int(r['iter']), float(r['gap_pct'])) for r in rows if r['config'] == c and float(r['gap_pct']) > 0] for c in configs}
+W, H, L, R, T, B = 720, 420, 60, 170, 30, 40
+xmax = max(x for s in series.values() for x, _ in s)
+ys = [y for s in series.values() for _, y in s]
+ymin, ymax = max(min(ys), 1e-3), min(max(ys), 20)
+lx = lambda x: L + (W - L - R) * x / xmax
+ly = lambda y: T + (H - T - B) * (math.log10(ymax) - math.log10(min(max(y, ymin), ymax))) / (math.log10(ymax) - math.log10(ymin))
+colors = ['#1f77b4', '#d62728', '#2ca02c', '#9467bd', '#ff7f0e', '#8c564b', '#e377c2', '#17becf', '#7f7f7f', '#bcbd22']
+o = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" font-family="sans-serif" font-size="12">',
+     f'<rect width="{W}" height="{H}" fill="white"/>', f'<text x="{L}" y="18" font-size="14">{title}</text>']
+d = 10 ** math.floor(math.log10(ymin))
+while d <= ymax * 1.0001:
+    if d >= ymin:
+        y = ly(d)
+        o.append(f'<line x1="{L}" x2="{W-R}" y1="{y:.1f}" y2="{y:.1f}" stroke="#ddd"/><text x="{L-6}" y="{y+4:.1f}" text-anchor="end">{d:g}</text>')
+    d *= 10
+for t in range(0, xmax + 1, max(1, xmax // 8 // 50 * 50 or 50)):
+    x = lx(t)
+    o.append(f'<line x1="{x:.1f}" x2="{x:.1f}" y1="{T}" y2="{H-B}" stroke="#eee"/><text x="{x:.1f}" y="{H-B+16}" text-anchor="middle">{t}</text>')
+o.append(f'<text x="{(L+W-R)/2}" y="{H-6}" text-anchor="middle">iterations</text>')
+o.append(f'<text x="14" y="{(T+H-B)/2}" transform="rotate(-90 14 {(T+H-B)/2})" text-anchor="middle">gap, % of the pot (log)</text>')
+for i, (c, s) in enumerate(series.items()):
+    col = colors[i % len(colors)]
+    pts = ' '.join(f'{lx(x):.1f},{ly(y):.1f}' for x, y in s)
+    o.append(f'<polyline fill="none" stroke="{col}" stroke-width="1.6" points="{pts}"/>')
+    o.append(f'<line x1="{W-R+10}" x2="{W-R+30}" y1="{T+14+i*18}" y2="{T+14+i*18}" stroke="{col}" stroke-width="2"/><text x="{W-R+36}" y="{T+18+i*18}">{c}</text>')
+o.append('</svg>')
+open(out, 'w').write('\n'.join(o))

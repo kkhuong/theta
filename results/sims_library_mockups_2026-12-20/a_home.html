@@ -1,0 +1,24 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>theta</title><link rel="stylesheet" href="../../crates/theta-server/web/app/app.css"><link rel="stylesheet" href="lib.css"><script src="lib.js"></script></head><body><script>
+// Option A, Sims home: Library | New sim; Continue; Favourites and Tournaments beside.
+const main = shell(['Sims']);
+const fmtChip = (t, n) => h('a', { class: 'lb-chipbtn', href: '#' }, h('b', {}, t), h('span', {}, n));
+const lib = h('section', { class: 'lb-entry' },
+  h('div', { class: 'lb-entry-h' }, h('span', { class: 'lb-entry-t' }, 'Library'), h('span', { class: 'lb-entry-d' }, '1,284 spots · 212 included · 418 downloaded')),
+  h('div', { class: 'lb-entry-row' }, fmtChip('Cash', '212'), fmtChip('MTT ChipEV', '304'), fmtChip('MTT ICM', '618'), fmtChip('Bounty', '150')),
+  h('div', { class: 'lb-search', title: 'Search the library (/)' }, lens(), h('input', { placeholder: 'BTN vs BB 25bb ICM bubble' }), h('kbd', {}, '/')));
+const ns = h('section', { class: 'lb-entry' },
+  h('div', { class: 'lb-entry-h' }, h('span', { class: 'lb-entry-t' }, 'New sim'), h('span', { class: 'lb-entry-d' }, 'Your own stacks, sizes and payouts')),
+  newSimRow());
+const favRow = (e) => h('a', { class: 'lb-row', href: '#' },
+  h('span', { class: 'lb-row-main' }, h('span', { class: 'lb-row-t' }, `${e.title} · ${e.depth}bb`), h('span', { class: 'lb-row-s' }, `${fmtLabel(e)} · ${playersLabel(e.players)}`)),
+  h('span', { class: 'lb-row-r' }, srcBadge(e), stateEl(e)));
+const favs = h('section', { class: 'lb-panel' }, h('div', { class: 'lb-ph' }, h('h2', {}, 'Favourites'), h('a', { class: 'lb-link', href: '#' }, 'All 6')),
+  h('div', { class: 'lb-rows' }, ['bvb25', 'sb25', 'cash1', 'hu15', 'ft20'].map((id) => favRow(byId(id)))));
+const cont = h('section', { class: 'lb-panel lb-wide' }, h('div', { class: 'lb-ph' }, h('h2', {}, 'Continue'), h('a', { class: 'lb-link', href: '#' }, 'Sims folder')),
+  h('div', { class: 'lb-rows' }, CONTINUE.map(contRow)));
+main.append(h('div', { class: 'lb-page' }, h('div', { class: 'lb-wrap' },
+  h('h1', {}, 'Sims'),
+  h('div', { class: 'lb-entries' }, lib, ns),
+  h('div', { class: 'lb-cols' }, cont, h('div', { class: 'lb-narrow lb-stack' }, favs, tournamentsPanel())),
+  about())));
+</script></body></html>

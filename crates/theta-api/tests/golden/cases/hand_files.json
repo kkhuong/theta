@@ -1,0 +1,156 @@
+{
+ "about": "hand_config, rename_hand, duplicate_hand, add_postflop_data, change_abstraction (on copies)",
+ "steps": [
+  {
+   "op": "hand_config",
+   "args": {
+    "path": "{FIX}/mc_hu_simple_tree.hrcz"
+   }
+  },
+  {
+   "op": "hand_config",
+   "args": {
+    "nash": {
+     "stacks": [
+      2000,
+      2000
+     ],
+     "big_blind": 100,
+     "small_blind": 50,
+     "engine": "monte_carlo",
+     "tree": {
+      "type": "simple",
+      "preflop_sizes": [
+       "2.5bb",
+       "all-in"
+      ],
+      "allowed_flats_per_raise": [
+       1,
+       1,
+       0,
+       0,
+       0
+      ],
+      "allow_sb_complete": true
+     }
+    }
+   }
+  },
+  {
+   "op": "hand_config",
+   "args": {
+    "nash": {
+     "stacks": [
+      2000,
+      2000
+     ],
+     "big_blind": 100,
+     "small_blind": 50,
+     "engine": "monte_carlo",
+     "tree": {
+      "type": "simple",
+      "preflop_sizes": [
+       "2.5bb",
+       "all-in"
+      ],
+      "allowed_flats_per_raise": [
+       1,
+       1,
+       0,
+       0,
+       0
+      ],
+      "allow_sb_complete": true
+     }
+    },
+    "save": "{TMP}/config.json"
+   }
+  },
+  {
+   "op": "hand_config",
+   "args": {
+    "path": "{TMP}/config.json"
+   }
+  },
+  {
+   "op": "$copy",
+   "args": {
+    "from": "{FIX}/mc_hu_simple_tree.hrcz",
+    "to": "{TMP}/hand.hrcz"
+   }
+  },
+  {
+   "op": "rename_hand",
+   "args": {
+    "path": "{TMP}/hand.hrcz",
+    "name": "bad/name",
+    "check": true
+   }
+  },
+  {
+   "op": "rename_hand",
+   "args": {
+    "path": "{TMP}/hand.hrcz",
+    "name": "renamed"
+   }
+  },
+  {
+   "op": "duplicate_hand",
+   "args": {
+    "path": "{TMP}/renamed.hrcz"
+   }
+  },
+  {
+   "op": "duplicate_hand",
+   "args": {
+    "path": "{TMP}/renamed.hrcz",
+    "to": "{TMP}/copy2.hrcz"
+   }
+  },
+  {
+   "op": "rename_hand",
+   "args": {
+    "path": "{TMP}/copy2.hrcz",
+    "name": "renamed"
+   },
+   "error": true
+  },
+  {
+   "op": "add_postflop_data",
+   "args": {
+    "path": "{FIX}/selfplay_hu_raked_postflop.hrcz",
+    "check": true
+   }
+  },
+  {
+   "op": "add_postflop_data",
+   "args": {
+    "path": "{FIX}/selfplay_hu_raked_postflop.hrcz",
+    "save": "{TMP}/whole_avg.hrcz"
+   },
+   "error": true
+  },
+  {
+   "op": "change_abstraction",
+   "args": {
+    "path": "{FIX}/selfplay_hu_raked_postflop.hrcz"
+   }
+  },
+  {
+   "op": "change_abstraction",
+   "args": {
+    "path": "{FIX}/selfplay_hu_raked_postflop.hrcz",
+    "abstraction": "512",
+    "check": true
+   }
+  },
+  {
+   "op": "change_abstraction",
+   "args": {
+    "path": "{FIX}/selfplay_hu_raked_postflop.hrcz",
+    "abstraction": "512",
+    "save": "{TMP}/whole512.hrcz"
+   }
+  }
+ ]
+}

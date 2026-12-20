@@ -1,0 +1,70 @@
+lock taken 12:13:32
+new   turn           rep 1  wall 0.33  cpu 4.00  rss 18874368  fp 8c44dc1313a9a18c
+base  turn           rep 1  wall 0.32  cpu 4.08  rss 20979712  fp 8c44dc1313a9a18c
+base  turn           rep 2  wall 0.32  cpu 3.95  rss 22020096  fp 8c44dc1313a9a18c
+new   turn           rep 2  wall 0.29  cpu 3.54  rss 23076864  fp 8c44dc1313a9a18c
+new   turn           rep 3  wall 0.29  cpu 3.67  rss 22024192  fp 8c44dc1313a9a18c
+base  turn           rep 3  wall 0.31  cpu 3.75  rss 22024192  fp 8c44dc1313a9a18c
+base  turn           rep 4  wall 0.29  cpu 3.58  rss 21004288  fp 8c44dc1313a9a18c
+new   turn           rep 4  wall 0.3  cpu 3.60  rss 20979712  fp 8c44dc1313a9a18c
+new   turn           rep 5  wall 0.29  cpu 3.60  rss 18882560  fp 8c44dc1313a9a18c
+base  turn           rep 5  wall 0.3  cpu 3.71  rss 20971520  fp 8c44dc1313a9a18c
+base  river2k        rep 1  wall 0.13  cpu 0.13  rss 1048576  fp 9cc2ce90ade7931d
+new   river2k        rep 1  wall 0.13  cpu 0.13  rss 1048576  fp 9cc2ce90ade7931d
+new   river2k        rep 2  wall 0.13  cpu 0.13  rss 1048576  fp 9cc2ce90ade7931d
+base  river2k        rep 2  wall 0.13  cpu 0.13  rss 1048576  fp 9cc2ce90ade7931d
+base  river2k        rep 3  wall 0.13  cpu 0.13  rss 2150400  fp 9cc2ce90ade7931d
+new   river2k        rep 3  wall 0.13  cpu 0.13  rss 1048576  fp 9cc2ce90ade7931d
+new   river2k        rep 4  wall 0.13  cpu 0.13  rss 1048576  fp 9cc2ce90ade7931d
+base  river2k        rep 4  wall 0.13  cpu 0.13  rss 1048576  fp 9cc2ce90ade7931d
+base  river2k        rep 5  wall 0.13  cpu 0.13  rss 2150400  fp 9cc2ce90ade7931d
+new   river2k        rep 5  wall 0.14  cpu 0.14  rss 1048576  fp 9cc2ce90ade7931d
+base  play_turn      rep 1  wall 1.11  cpu 14.02  rss 44040192  fp 25eb77450c5a94c0
+new   play_turn      rep 1  wall 1.11  cpu 14.03  rss 41963520  fp 25eb77450c5a94c0
+new   play_turn      rep 2  wall 1.1  cpu 13.87  rss 43012096  fp 25eb77450c5a94c0
+base  play_turn      rep 2  wall 1.09  cpu 13.67  rss 42991616  fp 25eb77450c5a94c0
+base  play_turn      rep 3  wall 1.09  cpu 13.68  rss 42991616  fp 25eb77450c5a94c0
+new   play_turn      rep 3  wall 1.11  cpu 14.03  rss 44060672  fp 25eb77450c5a94c0
+new   play_turn      rep 4  wall 1.1  cpu 13.90  rss 41963520  fp 25eb77450c5a94c0
+base  play_turn      rep 4  wall 1.09  cpu 13.77  rss 42991616  fp 25eb77450c5a94c0
+base  play_turn      rep 5  wall 1.1  cpu 13.93  rss 44040192  fp 25eb77450c5a94c0
+new   play_turn      rep 5  wall 1.1  cpu 13.90  rss 44040192  fp 25eb77450c5a94c0
+new   save           rep 1  wall 0.46  cpu 3.25  rss 114421760  fp 8f832d1fc49bdf89
+base  save           rep 1  wall 0.47  cpu 3.35  rss 111595520  fp 8f832d1fc49bdf89
+base  save           rep 2  wall 0.46  cpu 3.25  rss 112848896  fp 8f832d1fc49bdf89
+new   save           rep 2  wall 0.46  cpu 3.26  rss 113176576  fp 8f832d1fc49bdf89
+new   save           rep 3  wall 0.47  cpu 3.30  rss 114634752  fp 8f832d1fc49bdf89
+base  save           rep 3  wall 0.47  cpu 3.28  rss 110563328  fp 8f832d1fc49bdf89
+base  save           rep 4  wall 0.46  cpu 3.33  rss 110616576  fp 8f832d1fc49bdf89
+new   save           rep 4  wall 0.46  cpu 3.42  rss 115040256  fp 8f832d1fc49bdf89
+new   save           rep 5  wall 0.46  cpu 3.24  rss 112205824  fp 8f832d1fc49bdf89
+base  save           rep 5  wall 0.48  cpu 3.49  rss 108449792  fp 8f832d1fc49bdf89
+base  nash6          rep 1  wall 2.89  cpu 18.08  rss 143912960  fp 1a82beadd319c8f4
+new   nash6          rep 1  wall 2.94  cpu 18.51  rss 140722176  fp 1a82beadd319c8f4
+new   nash6          rep 2  wall 2.94  cpu 18.25  rss 144822272  fp 1a82beadd319c8f4
+base  nash6          rep 2  wall 2.85  cpu 18.01  rss 143691776  fp 1a82beadd319c8f4
+base  nash6          rep 3  wall 2.93  cpu 17.92  rss 143704064  fp 1a82beadd319c8f4
+new   nash6          rep 3  wall 2.75  cpu 18.05  rss 144719872  fp 1a82beadd319c8f4
+new   nash6          rep 4  wall 2.99  cpu 18.51  rss 144699392  fp 1a82beadd319c8f4
+base  nash6          rep 4  wall 2.75  cpu 18.01  rss 143671296  fp 1a82beadd319c8f4
+base  nash6          rep 5  wall 2.7  cpu 17.70  rss 143732736  fp 1a82beadd319c8f4
+new   nash6          rep 5  wall 2.79  cpu 17.90  rss 144818176  fp 1a82beadd319c8f4
+base  mc6_det        rep 1  wall 5.2  cpu 5.20  rss 14659584  fp 9216b87716810406
+new   mc6_det        rep 1  wall 5.26  cpu 5.25  rss 15712256  fp 9216b87716810406
+new   mc6_det        rep 2  wall 5.23  cpu 5.23  rss 15650816  fp 9216b87716810406
+base  mc6_det        rep 2  wall 5.2  cpu 5.19  rss 14630912  fp 9216b87716810406
+base  mc6_det        rep 3  wall 5.25  cpu 5.24  rss 14655488  fp 9216b87716810406
+new   mc6_det        rep 3  wall 5.22  cpu 5.21  rss 15822848  fp 9216b87716810406
+new   mc6_det        rep 4  wall 5.19  cpu 5.18  rss 15654912  fp 9216b87716810406
+base  mc6_det        rep 4  wall 5.22  cpu 5.21  rss 14663680  fp 9216b87716810406
+base  mc6_det        rep 5  wall 5.21  cpu 5.20  rss 14663680  fp 9216b87716810406
+new   mc6_det        rep 5  wall 5.2  cpu 5.20  rss 15642624  fp 9216b87716810406
+case            base wall   new wall     time  base RSS   new RSS      mem  verdict
+turn                0.310      0.290    -6.5%      21.0      21.0    +0.0%  ok  identical
+river2k             0.130      0.130    +0.0%       1.0       1.0    +0.0%  ok  identical
+play_turn           1.090      1.100    +0.9%      43.0      43.0    +0.0%  ok  identical
+save                0.470      0.460    -2.1%     110.6     114.4    +3.4%  MEMORY  identical
+nash6               2.850      2.940    +3.2%     143.7     144.7    +0.7%  TIME  identical
+mc6_det             5.210      5.220    +0.2%      14.7      15.7    +6.8%  MEMORY  identical
+
+3 case(s) flagged (time > 3 %, memory > 2 %, answers outside principle 8's bars (raw outputs, number by number); mc6 answers not compared)

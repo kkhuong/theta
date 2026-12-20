@@ -1,0 +1,65 @@
+{
+ "about": "model_from_vault on a tiny VAULT database made from SQL (population, one player, filters, save)",
+ "steps": [
+  {
+   "op": "$sqlite",
+   "args": {
+    "db": "{TMP}/vault.db",
+    "sql": "CREATE TABLE hands (id INTEGER PRIMARY KEY, big_blind REAL, data TEXT, format TEXT, tour_type TEXT, players_dealt INTEGER, played_at TEXT);\nINSERT INTO hands (big_blind, data, format, tour_type, players_dealt, played_at) VALUES (100, '{\"hand\":{\"site\":\"acr\",\"level\":{\"bb\":100},\"players\":[{\"seat\":1,\"name\":\"co\",\"stackStart\":3000,\"position\":\"CO\",\"isHero\":false,\"holeCards\":null},{\"seat\":2,\"name\":\"me\",\"stackStart\":2400,\"position\":\"BB\",\"isHero\":true,\"holeCards\":[\"Ad\",\"5d\"]},{\"seat\":3,\"name\":\"sb\",\"stackStart\":5000,\"position\":\"SB\",\"isHero\":false,\"holeCards\":null},{\"seat\":4,\"name\":\"btn\",\"stackStart\":4000,\"position\":\"BTN\",\"isHero\":false,\"holeCards\":null}],\"streets\":[{\"street\":\"preflop\",\"actions\":[{\"seat\":1,\"type\":\"raise\",\"toAmount\":250,\"potBefore\":0,\"isAllIn\":false},{\"seat\":4,\"type\":\"fold\",\"toAmount\":0,\"potBefore\":0,\"isAllIn\":false},{\"seat\":3,\"type\":\"fold\",\"toAmount\":0,\"potBefore\":0,\"isAllIn\":false},{\"seat\":2,\"type\":\"call\",\"toAmount\":250,\"potBefore\":0,\"isAllIn\":false}]},{\"street\":\"flop\",\"actions\":[{\"seat\":2,\"type\":\"check\",\"toAmount\":0,\"potBefore\":0,\"isAllIn\":false},{\"seat\":1,\"type\":\"bet\",\"toAmount\":200,\"potBefore\":0,\"isAllIn\":false},{\"seat\":2,\"type\":\"fold\",\"toAmount\":0,\"potBefore\":0,\"isAllIn\":false}]}]}}', 'mtt', 'NORMAL', 4, '2026-12-01');\nINSERT INTO hands (big_blind, data, format, tour_type, players_dealt, played_at) VALUES (100, '{\"hand\":{\"site\":\"acr\",\"level\":{\"bb\":100},\"players\":[{\"seat\":1,\"name\":\"co\",\"stackStart\":3000,\"position\":\"CO\",\"isHero\":false,\"holeCards\":null},{\"seat\":2,\"name\":\"me\",\"stackStart\":2400,\"position\":\"BB\",\"isHero\":true,\"holeCards\":[\"Ad\",\"5d\"]},{\"seat\":3,\"name\":\"sb\",\"stackStart\":5000,\"position\":\"SB\",\"isHero\":false,\"holeCards\":null},{\"seat\":4,\"name\":\"btn\",\"stackStart\":4000,\"position\":\"BTN\",\"isHero\":false,\"holeCards\":null}],\"streets\":[{\"street\":\"preflop\",\"actions\":[{\"seat\":1,\"type\":\"fold\",\"toAmount\":0,\"potBefore\":0,\"isAllIn\":false},{\"seat\":4,\"type\":\"raise\",\"toAmount\":250,\"potBefore\":0,\"isAllIn\":false},{\"seat\":3,\"type\":\"fold\",\"toAmount\":0,\"potBefore\":0,\"isAllIn\":false},{\"seat\":2,\"type\":\"raise\",\"toAmount\":900,\"potBefore\":0,\"isAllIn\":false},{\"seat\":4,\"type\":\"fold\",\"toAmount\":0,\"potBefore\":0,\"isAllIn\":false}]}]}}', 'mtt', 'NORMAL', 4, '2026-12-02');\nINSERT INTO hands (big_blind, data, format, tour_type, players_dealt, played_at) VALUES (100, '{\"hand\":{\"site\":\"acr\",\"level\":{\"bb\":100},\"players\":[{\"seat\":1,\"name\":\"co\",\"stackStart\":3000,\"position\":\"CO\",\"isHero\":false,\"holeCards\":null},{\"seat\":2,\"name\":\"me\",\"stackStart\":2400,\"position\":\"BB\",\"isHero\":true,\"holeCards\":[\"Ad\",\"5d\"]},{\"seat\":3,\"name\":\"sb\",\"stackStart\":5000,\"position\":\"SB\",\"isHero\":false,\"holeCards\":null},{\"seat\":4,\"name\":\"btn\",\"stackStart\":4000,\"position\":\"BTN\",\"isHero\":false,\"holeCards\":null}],\"streets\":[{\"street\":\"preflop\",\"actions\":[{\"seat\":1,\"type\":\"fold\",\"toAmount\":0,\"potBefore\":0,\"isAllIn\":false},{\"seat\":4,\"type\":\"raise\",\"toAmount\":220,\"potBefore\":0,\"isAllIn\":false},{\"seat\":3,\"type\":\"call\",\"toAmount\":220,\"potBefore\":0,\"isAllIn\":false},{\"seat\":2,\"type\":\"call\",\"toAmount\":220,\"potBefore\":0,\"isAllIn\":false}]},{\"street\":\"flop\",\"actions\":[{\"seat\":3,\"type\":\"check\",\"toAmount\":0,\"potBefore\":0,\"isAllIn\":false},{\"seat\":2,\"type\":\"check\",\"toAmount\":0,\"potBefore\":0,\"isAllIn\":false},{\"seat\":4,\"type\":\"bet\",\"toAmount\":300,\"potBefore\":0,\"isAllIn\":false},{\"seat\":3,\"type\":\"fold\",\"toAmount\":0,\"potBefore\":0,\"isAllIn\":false},{\"seat\":2,\"type\":\"call\",\"toAmount\":300,\"potBefore\":0,\"isAllIn\":false}]},{\"street\":\"turn\",\"actions\":[{\"seat\":2,\"type\":\"check\",\"toAmount\":0,\"potBefore\":0,\"isAllIn\":false},{\"seat\":4,\"type\":\"bet\",\"toAmount\":700,\"potBefore\":0,\"isAllIn\":false},{\"seat\":2,\"type\":\"fold\",\"toAmount\":0,\"potBefore\":0,\"isAllIn\":false}]}]}}', 'mtt', 'NORMAL', 4, '2026-12-03');\nINSERT INTO hands (big_blind, data, format, tour_type, players_dealt, played_at) VALUES (100, '{\"hand\":{\"site\":\"acr\",\"level\":{\"bb\":100},\"players\":[{\"seat\":1,\"name\":\"co\",\"stackStart\":3000,\"position\":\"CO\",\"isHero\":false,\"holeCards\":null},{\"seat\":2,\"name\":\"me\",\"stackStart\":2400,\"position\":\"BB\",\"isHero\":true,\"holeCards\":[\"Ad\",\"5d\"]},{\"seat\":3,\"name\":\"sb\",\"stackStart\":5000,\"position\":\"SB\",\"isHero\":false,\"holeCards\":null},{\"seat\":4,\"name\":\"btn\",\"stackStart\":4000,\"position\":\"BTN\",\"isHero\":false,\"holeCards\":null}],\"streets\":[{\"street\":\"preflop\",\"actions\":[{\"seat\":1,\"type\":\"raise\",\"toAmount\":250,\"potBefore\":0,\"isAllIn\":false},{\"seat\":4,\"type\":\"fold\",\"toAmount\":0,\"potBefore\":0,\"isAllIn\":false},{\"seat\":3,\"type\":\"fold\",\"toAmount\":0,\"potBefore\":0,\"isAllIn\":false},{\"seat\":2,\"type\":\"call\",\"toAmount\":250,\"potBefore\":0,\"isAllIn\":false}]},{\"street\":\"flop\",\"actions\":[{\"seat\":2,\"type\":\"check\",\"toAmount\":0,\"potBefore\":0,\"isAllIn\":false},{\"seat\":1,\"type\":\"bet\",\"toAmount\":200,\"potBefore\":0,\"isAllIn\":false},{\"seat\":2,\"type\":\"fold\",\"toAmount\":0,\"potBefore\":0,\"isAllIn\":false}]}]}}', 'mtt', 'NORMAL', 4, '2026-12-04');\nINSERT INTO hands (big_blind, data, format, tour_type, players_dealt, played_at) VALUES (100, '{\"hand\":{\"site\":\"acr\",\"level\":{\"bb\":100},\"players\":[{\"seat\":1,\"name\":\"co\",\"stackStart\":3000,\"position\":\"CO\",\"isHero\":false,\"holeCards\":null},{\"seat\":2,\"name\":\"me\",\"stackStart\":2400,\"position\":\"BB\",\"isHero\":true,\"holeCards\":[\"Ad\",\"5d\"]},{\"seat\":3,\"name\":\"sb\",\"stackStart\":5000,\"position\":\"SB\",\"isHero\":false,\"holeCards\":null},{\"seat\":4,\"name\":\"btn\",\"stackStart\":4000,\"position\":\"BTN\",\"isHero\":false,\"holeCards\":null}],\"streets\":[{\"street\":\"preflop\",\"actions\":[{\"seat\":1,\"type\":\"fold\",\"toAmount\":0,\"potBefore\":0,\"isAllIn\":false},{\"seat\":4,\"type\":\"raise\",\"toAmount\":250,\"potBefore\":0,\"isAllIn\":false},{\"seat\":3,\"type\":\"fold\",\"toAmount\":0,\"potBefore\":0,\"isAllIn\":false},{\"seat\":2,\"type\":\"raise\",\"toAmount\":900,\"potBefore\":0,\"isAllIn\":false},{\"seat\":4,\"type\":\"fold\",\"toAmount\":0,\"potBefore\":0,\"isAllIn\":false}]}]}}', 'mtt', 'NORMAL', 4, '2026-12-05');\nINSERT INTO hands (big_blind, data, format, tour_type, players_dealt, played_at) VALUES (100, '{\"hand\":{\"site\":\"acr\",\"level\":{\"bb\":100},\"players\":[{\"seat\":1,\"name\":\"co\",\"stackStart\":3000,\"position\":\"CO\",\"isHero\":false,\"holeCards\":null},{\"seat\":2,\"name\":\"me\",\"stackStart\":2400,\"position\":\"BB\",\"isHero\":true,\"holeCards\":[\"Ad\",\"5d\"]},{\"seat\":3,\"name\":\"sb\",\"stackStart\":5000,\"position\":\"SB\",\"isHero\":false,\"holeCards\":null},{\"seat\":4,\"name\":\"btn\",\"stackStart\":4000,\"position\":\"BTN\",\"isHero\":false,\"holeCards\":null}],\"streets\":[{\"street\":\"preflop\",\"actions\":[{\"seat\":1,\"type\":\"fold\",\"toAmount\":0,\"potBefore\":0,\"isAllIn\":false},{\"seat\":4,\"type\":\"raise\",\"toAmount\":220,\"potBefore\":0,\"isAllIn\":false},{\"seat\":3,\"type\":\"call\",\"toAmount\":220,\"potBefore\":0,\"isAllIn\":false},{\"seat\":2,\"type\":\"call\",\"toAmount\":220,\"potBefore\":0,\"isAllIn\":false}]},{\"street\":\"flop\",\"actions\":[{\"seat\":3,\"type\":\"check\",\"toAmount\":0,\"potBefore\":0,\"isAllIn\":false},{\"seat\":2,\"type\":\"check\",\"toAmount\":0,\"potBefore\":0,\"isAllIn\":false},{\"seat\":4,\"type\":\"bet\",\"toAmount\":300,\"potBefore\":0,\"isAllIn\":false},{\"seat\":3,\"type\":\"fold\",\"toAmount\":0,\"potBefore\":0,\"isAllIn\":false},{\"seat\":2,\"type\":\"call\",\"toAmount\":300,\"potBefore\":0,\"isAllIn\":false}]},{\"street\":\"turn\",\"actions\":[{\"seat\":2,\"type\":\"check\",\"toAmount\":0,\"potBefore\":0,\"isAllIn\":false},{\"seat\":4,\"type\":\"bet\",\"toAmount\":700,\"potBefore\":0,\"isAllIn\":false},{\"seat\":2,\"type\":\"fold\",\"toAmount\":0,\"potBefore\":0,\"isAllIn\":false}]}]}}', 'mtt', 'NORMAL', 4, '2026-12-06');\nINSERT INTO hands (big_blind, data, format, tour_type, players_dealt, played_at) VALUES (100, '{\"hand\":{\"site\":\"acr\",\"level\":{\"bb\":100},\"players\":[{\"seat\":1,\"name\":\"co\",\"stackStart\":3000,\"position\":\"CO\",\"isHero\":false,\"holeCards\":null},{\"seat\":2,\"name\":\"me\",\"stackStart\":2400,\"position\":\"BB\",\"isHero\":true,\"holeCards\":[\"Ad\",\"5d\"]},{\"seat\":3,\"name\":\"sb\",\"stackStart\":5000,\"position\":\"SB\",\"isHero\":false,\"holeCards\":null},{\"seat\":4,\"name\":\"btn\",\"stackStart\":4000,\"position\":\"BTN\",\"isHero\":false,\"holeCards\":null}],\"streets\":[{\"street\":\"preflop\",\"actions\":[{\"seat\":1,\"type\":\"raise\",\"toAmount\":250,\"potBefore\":0,\"isAllIn\":false},{\"seat\":4,\"type\":\"fold\",\"toAmount\":0,\"potBefore\":0,\"isAllIn\":false},{\"seat\":3,\"type\":\"fold\",\"toAmount\":0,\"potBefore\":0,\"isAllIn\":false},{\"seat\":2,\"type\":\"call\",\"toAmount\":250,\"potBefore\":0,\"isAllIn\":false}]},{\"street\":\"flop\",\"actions\":[{\"seat\":2,\"type\":\"check\",\"toAmount\":0,\"potBefore\":0,\"isAllIn\":false},{\"seat\":1,\"type\":\"bet\",\"toAmount\":200,\"potBefore\":0,\"isAllIn\":false},{\"seat\":2,\"type\":\"fold\",\"toAmount\":0,\"potBefore\":0,\"isAllIn\":false}]}]}}', 'mtt', 'NORMAL', 4, '2026-12-07');\nINSERT INTO hands (big_blind, data, format, tour_type, players_dealt, played_at) VALUES (100, '{\"hand\":{\"site\":\"acr\",\"level\":{\"bb\":100},\"players\":[{\"seat\":1,\"name\":\"co\",\"stackStart\":3000,\"position\":\"CO\",\"isHero\":false,\"holeCards\":null},{\"seat\":2,\"name\":\"me\",\"stackStart\":2400,\"position\":\"BB\",\"isHero\":true,\"holeCards\":[\"Ad\",\"5d\"]},{\"seat\":3,\"name\":\"sb\",\"stackStart\":5000,\"position\":\"SB\",\"isHero\":false,\"holeCards\":null},{\"seat\":4,\"name\":\"btn\",\"stackStart\":4000,\"position\":\"BTN\",\"isHero\":false,\"holeCards\":null}],\"streets\":[{\"street\":\"preflop\",\"actions\":[{\"seat\":1,\"type\":\"fold\",\"toAmount\":0,\"potBefore\":0,\"isAllIn\":false},{\"seat\":4,\"type\":\"raise\",\"toAmount\":250,\"potBefore\":0,\"isAllIn\":false},{\"seat\":3,\"type\":\"fold\",\"toAmount\":0,\"potBefore\":0,\"isAllIn\":false},{\"seat\":2,\"type\":\"raise\",\"toAmount\":900,\"potBefore\":0,\"isAllIn\":false},{\"seat\":4,\"type\":\"fold\",\"toAmount\":0,\"potBefore\":0,\"isAllIn\":false}]}]}}', 'mtt', 'NORMAL', 4, '2026-12-08');"
+   }
+  },
+  {
+   "op": "model_from_vault",
+   "args": {
+    "db": "{TMP}/vault.db",
+    "min_n": 1
+   }
+  },
+  {
+   "op": "model_from_vault",
+   "args": {
+    "db": "{TMP}/vault.db",
+    "player": "me",
+    "min_n": 1
+   }
+  },
+  {
+   "op": "model_from_vault",
+   "args": {
+    "db": "{TMP}/vault.db",
+    "min_n": 1,
+    "since": "2026-12-03",
+    "format": "mtt",
+    "corrections": false
+   }
+  },
+  {
+   "op": "model_from_vault",
+   "args": {
+    "db": "{TMP}/vault.db",
+    "min_n": 2,
+    "save": "vault pop",
+    "dir": "{TMP}/models"
+   }
+  },
+  {
+   "op": "model_get",
+   "args": {
+    "name": "vault pop",
+    "dir": "{TMP}/models"
+   }
+  },
+  {
+   "op": "model_from_vault",
+   "args": {
+    "db": "{TMP}/missing.db"
+   },
+   "error": true
+  }
+ ],
+ "mask": [
+  "created",
+  "updated",
+  "path"
+ ]
+}

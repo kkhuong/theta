@@ -1,0 +1,61 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>theta</title><link rel="stylesheet" href="../../crates/theta-server/web/app/app.css"><link rel="stylesheet" href="lib.css"><script src="lib.js"></script></head><body><script>
+// Option A, library browser: the tree (format > stage > players > depth) | the spots | the selected spot.
+const main = shell(['Sims', 'Library', 'ICM · Bubble · 8-max · 25bb']);
+const node = (lvl, t, n, cls = '') => h('div', { class: `la-node la-l${lvl} ${cls}` }, h('span', { class: 'la-car' }, cls.includes('open') ? '▾' : cls.includes('leaf') ? '' : '▸'), t, h('span', { class: 'la-n' }, n));
+const tree = h('aside', { class: 'lb-panel la-tree' },
+  h('div', { class: 'lb-search' }, lens(14), h('input', { placeholder: 'Search spots' }), h('kbd', {}, '/')),
+  h('div', { class: 'la-node' }, h('span', { class: 'la-car', style: { color: '#9A6A00' } }, '★'), 'Favourites', h('span', { class: 'la-n' }, '6')),
+  h('div', { class: 'la-node' }, h('span', { class: 'la-car' }, '↓'), 'Downloaded', h('span', { class: 'la-n' }, '418')),
+  h('div', { class: 'la-sec' }, 'FORMAT'),
+  node(0, 'Cash', '212'), node(0, 'MTT ChipEV', '304'), node(0, 'MTT ICM', '618', 'open'),
+  node(1, 'Near bubble', '140'), node(1, 'Bubble', '166', 'open'),
+  node(2, '8-max', '92', 'open'),
+  ['10bb 12', '15bb 14', '20bb 16', '25bb 18', '30bb 14', '40bb 10', '60bb 8'].map((s) => { const [d, n] = s.split(' '); return node(3, d, n, 'leaf' + (d === '25bb' ? ' on' : '')); }),
+  node(2, '6-max', '52'), node(2, 'Heads-up', '22'),
+  node(1, 'ITM', '160'), node(1, 'Final table', '152'),
+  node(0, 'Bounty', '150'),
+  h('div', { class: 'la-sec' }, 'SOURCES'),
+  [['Theta', 1284], ['Range Library', 96], ['GTOW pack', 410], ['Octopi pack', 220]].map(([t, n]) => h('label', { class: 'la-srcrow', title: t === 'Theta' ? 'Solved by Theta' : 'Reference · read-only · from your local folder' }, h('input', { type: 'checkbox', checked: true }), t, h('span', { class: 'la-n' }, n.toLocaleString('en-US')))),
+  h('div', { style: { padding: '4px 8px' } }, h('a', { class: 'lb-link', href: '#', title: 'Where Theta reads reference packs (never shipped)' }, 'Reference folders…')));
+const sel = 'bvb25';
+const rows = LIB.map((e) => h('tr', { class: e.id === sel ? 'on' : '' },
+  h('td', { style: { width: '20px', paddingRight: 0 } }, star(e.fav)),
+  h('td', {}, h('div', { class: 'lb-spot' }, e.title), h('div', { class: 'lb-sub' }, e.spot)),
+  h('td', {}, srcBadge(e)),
+  h('td', { class: 'num', title: 'Exploitability, % of the pot' }, e.expl),
+  h('td', { class: 'lb-sub', title: ANTE[e.ante] }, e.ante === 'each' ? '0.125 each' : 'BB 1bb'),
+  h('td', {}, stateEl(e))));
+const list = h('section', { class: 'lb-panel la-list' },
+  h('div', { class: 'la-listh' },
+    h('div', { class: 'la-crumb' }, 'MTT ICM', h('span', {}, '›'), 'Bubble', h('span', {}, '›'), '8-max', h('span', {}, '›'), h('b', {}, '25bb')),
+    h('span', { class: 'lb-small lb-muted' }, '12 spots'),
+    h('span', { class: 'bar-spacer' }),
+    h('div', { class: 'lb-seg' }, h('button', { class: 'on' }, 'All'), h('button', {}, 'Downloaded'), h('button', {}, 'Theta only'))),
+  h('div', { class: 'la-scroll' }, h('table', { class: 'lb-tbl' },
+    h('thead', {}, h('tr', {}, h('th', {}), h('th', {}, 'Spot'), h('th', {}, 'Source'), h('th', { class: 'num' }, 'Expl'), h('th', {}, 'Ante'), h('th', {}, ''))),
+    h('tbody', {}, rows))));
+const e = byId(sel);
+const detail = h('aside', { class: 'lb-panel la-detail' },
+  h('div', { class: 'la-dh' }, h('div', { class: 'lb-ph' }, h('h2', {}, `${e.title} · ${e.depth}bb`), star(true)), h('span', { class: 'lb-small lb-muted' }, `${e.spot} · ${fmtLabel(e)} · ${playersLabel(e.players)}`)),
+  h('div', { class: 'la-btns' }, h('button', { class: 'lb-btn pri' }, 'Open'), h('button', { class: 'lb-btn', title: 'A new sim from this spot: your own sizes and stacks' }, 'Re-solve…'), h('button', { class: 'lb-btn ghost', title: 'Remove the download (41 MB)' }, 'Remove')),
+  h('div', { style: { display: 'flex', gap: '12px', alignItems: 'flex-start' } }, miniGrid(e, 196), h('div', { style: { display: 'flex', flexDirection: 'column', gap: '6px', minWidth: 0 } },
+    totals(e).map((a) => h('div', { class: 'lb-legend', style: { flexDirection: 'column', gap: 0 } }, h('span', {}, h('i', { class: 'lb-sw', style: { background: a.color } }), a.label), h('b', { style: { fontSize: '15px', fontWeight: 400, color: '#00175A' } }, pct(a.freq)))))),
+  kv(e),
+  h('div', { class: 'lb-ph', style: { marginTop: '4px' } }, h('h3', {}, 'Same spot, other sources')),
+  h('div', { class: 'lb-rows' }, ['bvb25g', 'bvb25o'].map((id) => { const x = byId(id); return h('a', { class: 'lb-row', href: '#', style: { minHeight: '36px', padding: '6px 4px' } }, h('span', { class: 'lb-row-t', style: { fontSize: '13px' } }, srcBadge(x)), h('span', { class: 'lb-row-r' }, totals(x).map((a) => h('span', {}, h('i', { class: 'lb-sw', style: { background: a.color, marginRight: '4px' } }), pct(a.freq))))); })));
+const desk = h('div', { class: 'la-page lb-desk' },
+  h('div', { class: 'lb-wrap', style: { paddingBottom: 0, width: '100%', boxSizing: 'border-box' } }, h('div', { class: 'lb-h1row' }, h('h1', {}, 'Library'), h('span', { class: 'lb-count' }, '1,284 spots · 4 sources'), h('span', { class: 'bar-spacer' }), h('a', { class: 'lb-link', href: '#' }, 'New sim'))),
+  h('div', { class: 'la-body', style: { flex: '1 1 auto', width: '100%' } }, tree, list, detail));
+
+// phone: the same tree as a drill-down list
+const prow = (e) => h('a', { class: 'lb-prow', href: '#', style: { textDecoration: 'none', color: 'inherit' } }, miniGrid(e, 56),
+  h('span', { class: 'lb-row-main' }, h('span', { class: 'lb-row-t' }, e.title), h('span', { class: 'lb-row-s' }, e.spot), h('span', { class: 'lb-set', style: { flexWrap: 'nowrap' } }, srcBadge(e), h('span', {}, e.expl === '—' ? e.ver : `Expl ${e.expl}`))),
+  h('span', { class: 'lb-pr' }, star(e.fav), stateEl(e)));
+const phone = h('div', { class: 'lb-phone lb-page' }, h('div', { class: 'lb-pwrap' },
+  h('div', { class: 'lb-phead' }, h('h1', {}, 'Library'), h('a', { class: 'lb-link', href: '#', style: { minHeight: '44px', display: 'inline-flex', alignItems: 'center' } }, 'Sources')),
+  h('div', { class: 'lb-search' }, lens(), h('input', { placeholder: 'Search spots' })),
+  h('div', { class: 'lb-pcrumb' }, h('a', { href: '#' }, '‹ MTT ICM'), h('span', {}, '›'), 'Bubble', h('span', {}, '›'), '8-max', h('span', {}, '›'), h('b', {}, '25bb')),
+  h('div', { class: 'lb-hscroll' }, ['10bb', '15bb', '20bb', '25bb', '30bb', '40bb', '60bb'].map((d) => h('button', { class: 'lb-chip' + (d === '25bb' ? ' on' : '') }, d))),
+  h('div', { class: 'lb-plist' }, LIB.slice(0, 8).map(prow))));
+main.append(h('div', { class: 'lb-page', style: { height: '100%' } }, desk, phone));
+</script></body></html>

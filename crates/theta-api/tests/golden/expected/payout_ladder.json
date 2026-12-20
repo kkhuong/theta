@@ -1,0 +1,664 @@
+{
+  "case": "payout_ladder",
+  "about": "payout_ladder: a pasted lobby table, a standard ladder (12.5 %), a WSOP ladder (15 %), a Day 1 flight's own ladder, errors",
+  "steps": [
+    {
+      "op": "payout_ladder",
+      "json": {
+        "source": "pasted",
+        "payouts": [
+          1234567.0,
+          800000.0,
+          500000.0,
+          500000.0,
+          100000.5,
+          100000.5,
+          100000.5,
+          100000.5,
+          100000.5
+        ],
+        "places_paid": 9,
+        "prize_pool": 3534569.5,
+        "bands": [
+          {
+            "places": "1",
+            "first": 1,
+            "last": 1,
+            "prize": 1234567.0
+          },
+          {
+            "places": "2",
+            "first": 2,
+            "last": 2,
+            "prize": 800000.0
+          },
+          {
+            "places": "3-4",
+            "first": 3,
+            "last": 4,
+            "prize": 500000.0
+          },
+          {
+            "places": "5-9",
+            "first": 5,
+            "last": 9,
+            "prize": 100000.5
+          }
+        ]
+      },
+      "text": [
+        "pasted ladder: 9 places paid, 3534569.50 in prizes",
+        "        1  1234567",
+        "        2  800000",
+        "      3-4  500000",
+        "      5-9  100000.50"
+      ]
+    },
+    {
+      "op": "payout_ladder",
+      "json": {
+        "source": "pasted",
+        "payouts": [
+          500.0,
+          300.0,
+          200.0
+        ],
+        "places_paid": 3,
+        "prize_pool": 1000.0,
+        "bands": [
+          {
+            "places": "1",
+            "first": 1,
+            "last": 1,
+            "prize": 500.0
+          },
+          {
+            "places": "2",
+            "first": 2,
+            "last": 2,
+            "prize": 300.0
+          },
+          {
+            "places": "3",
+            "first": 3,
+            "last": 3,
+            "prize": 200.0
+          }
+        ]
+      },
+      "text": [
+        "pasted ladder: 3 places paid, 1000 in prizes",
+        "        1  500",
+        "        2  300",
+        "        3  200"
+      ]
+    },
+    {
+      "op": "payout_ladder",
+      "json": {
+        "source": "standard",
+        "payouts": {
+          "$array_len": 90,
+          "$sha": "d60d46afc46bc70f",
+          "$sample": [
+            {
+              "i": 0,
+              "v": 1424.55
+            },
+            {
+              "i": 1,
+              "v": 908.1
+            },
+            {
+              "i": 45,
+              "v": 31.5
+            },
+            {
+              "i": 89,
+              "v": 21.5
+            }
+          ]
+        },
+        "places_paid": 90,
+        "prize_pool": 7499.45,
+        "bands": [
+          {
+            "places": "1",
+            "first": 1,
+            "last": 1,
+            "prize": 1424.55
+          },
+          {
+            "places": "2",
+            "first": 2,
+            "last": 2,
+            "prize": 908.1
+          },
+          {
+            "places": "3",
+            "first": 3,
+            "last": 3,
+            "prize": 636.9
+          },
+          {
+            "places": "4",
+            "first": 4,
+            "last": 4,
+            "prize": 466.7
+          },
+          {
+            "places": "5",
+            "first": 5,
+            "last": 5,
+            "prize": 349.4
+          },
+          {
+            "places": "6",
+            "first": 6,
+            "last": 6,
+            "prize": 261.1
+          },
+          {
+            "places": "7",
+            "first": 7,
+            "last": 7,
+            "prize": 198.0
+          },
+          {
+            "places": "8",
+            "first": 8,
+            "last": 8,
+            "prize": 150.1
+          },
+          {
+            "places": "9",
+            "first": 9,
+            "last": 9,
+            "prize": 126.1
+          },
+          {
+            "places": "10-11",
+            "first": 10,
+            "last": 11,
+            "prize": 108.0
+          },
+          {
+            "places": "12-15",
+            "first": 12,
+            "last": 15,
+            "prize": 84.5
+          },
+          {
+            "places": "16-23",
+            "first": 16,
+            "last": 23,
+            "prize": 60.3
+          },
+          {
+            "places": "24-31",
+            "first": 24,
+            "last": 31,
+            "prize": 44.5
+          },
+          {
+            "places": "32-39",
+            "first": 32,
+            "last": 39,
+            "prize": 36.4
+          },
+          {
+            "places": "40-47",
+            "first": 40,
+            "last": 47,
+            "prize": 31.5
+          },
+          {
+            "places": "48-55",
+            "first": 48,
+            "last": 55,
+            "prize": 28.2
+          },
+          {
+            "places": "56-63",
+            "first": 56,
+            "last": 63,
+            "prize": 25.8
+          },
+          {
+            "places": "64-71",
+            "first": 64,
+            "last": 71,
+            "prize": 24.1
+          },
+          {
+            "places": "72-79",
+            "first": 72,
+            "last": 79,
+            "prize": 22.7
+          },
+          {
+            "places": "80-90",
+            "first": 80,
+            "last": 90,
+            "prize": 21.5
+          }
+        ],
+        "paid_share": 0.125,
+        "entries": 717
+      },
+      "text": [
+        "standard ladder: 90 places paid, 7499.45 in prizes (12.50% of 717 entries)",
+        "        1  1424.55",
+        "        2  908.10",
+        "        3  636.90",
+        "        4  466.70",
+        "        5  349.40",
+        "        6  261.10",
+        "        7  198",
+        "        8  150.10",
+        "        9  126.10",
+        "    10-11  108",
+        "    12-15  84.50",
+        "    16-23  60.30",
+        "    24-31  44.50",
+        "    32-39  36.40",
+        "    40-47  31.50",
+        "    48-55  28.20",
+        "    56-63  25.80",
+        "    64-71  24.10",
+        "    72-79  22.70",
+        "    80-90  21.50"
+      ]
+    },
+    {
+      "op": "payout_ladder",
+      "json": {
+        "source": "standard",
+        "payouts": {
+          "$array_len": 434,
+          "$sha": "82a3baa00a18e320",
+          "$sample": [
+            {
+              "i": 0,
+              "v": 9986450.0
+            },
+            {
+              "i": 1,
+              "v": 6366900.0
+            },
+            {
+              "i": 217,
+              "v": 60300.0
+            },
+            {
+              "i": 433,
+              "v": 49300.0
+            }
+          ]
+        },
+        "places_paid": 434,
+        "prize_pool": 70106750.0,
+        "bands": [
+          {
+            "places": "1",
+            "first": 1,
+            "last": 1,
+            "prize": 9986450.0
+          },
+          {
+            "places": "2",
+            "first": 2,
+            "last": 2,
+            "prize": 6366900.0
+          },
+          {
+            "places": "3",
+            "first": 3,
+            "last": 3,
+            "prize": 4465700.0
+          },
+          {
+            "places": "4",
+            "first": 4,
+            "last": 4,
+            "prize": 3271900.0
+          },
+          {
+            "places": "5",
+            "first": 5,
+            "last": 5,
+            "prize": 2449500.0
+          },
+          {
+            "places": "6",
+            "first": 6,
+            "last": 6,
+            "prize": 1830500.0
+          },
+          {
+            "places": "7",
+            "first": 7,
+            "last": 7,
+            "prize": 1388300.0
+          },
+          {
+            "places": "8",
+            "first": 8,
+            "last": 8,
+            "prize": 1052300.0
+          },
+          {
+            "places": "9",
+            "first": 9,
+            "last": 9,
+            "prize": 884300.0
+          },
+          {
+            "places": "10-11",
+            "first": 10,
+            "last": 11,
+            "prize": 748900.0
+          },
+          {
+            "places": "12-15",
+            "first": 12,
+            "last": 15,
+            "prize": 573700.0
+          },
+          {
+            "places": "16-23",
+            "first": 16,
+            "last": 23,
+            "prize": 392300.0
+          },
+          {
+            "places": "24-31",
+            "first": 24,
+            "last": 31,
+            "prize": 274800.0
+          },
+          {
+            "places": "32-39",
+            "first": 32,
+            "last": 39,
+            "prize": 214100.0
+          },
+          {
+            "places": "40-47",
+            "first": 40,
+            "last": 47,
+            "prize": 177300.0
+          },
+          {
+            "places": "48-55",
+            "first": 48,
+            "last": 55,
+            "prize": 152700.0
+          },
+          {
+            "places": "56-63",
+            "first": 56,
+            "last": 63,
+            "prize": 135200.0
+          },
+          {
+            "places": "64-71",
+            "first": 64,
+            "last": 71,
+            "prize": 122200.0
+          },
+          {
+            "places": "72-79",
+            "first": 72,
+            "last": 79,
+            "prize": 112000.0
+          },
+          {
+            "places": "80-99",
+            "first": 80,
+            "last": 99,
+            "prize": 99300.0
+          },
+          {
+            "places": "100-124",
+            "first": 100,
+            "last": 124,
+            "prize": 85500.0
+          },
+          {
+            "places": "125-154",
+            "first": 125,
+            "last": 154,
+            "prize": 75000.0
+          },
+          {
+            "places": "155-194",
+            "first": 155,
+            "last": 194,
+            "prize": 66800.0
+          },
+          {
+            "places": "195-244",
+            "first": 195,
+            "last": 244,
+            "prize": 60300.0
+          },
+          {
+            "places": "245-304",
+            "first": 245,
+            "last": 304,
+            "prize": 55400.0
+          },
+          {
+            "places": "305-379",
+            "first": 305,
+            "last": 379,
+            "prize": 51700.0
+          },
+          {
+            "places": "380-434",
+            "first": 380,
+            "last": 434,
+            "prize": 49300.0
+          }
+        ],
+        "paid_share": 0.15,
+        "entries": 2891
+      },
+      "text": [
+        "standard ladder: 434 places paid, 70106750 in prizes (15% of 2891 entries)",
+        "        1  9986450",
+        "        2  6366900",
+        "        3  4465700",
+        "        4  3271900",
+        "        5  2449500",
+        "        6  1830500",
+        "        7  1388300",
+        "        8  1052300",
+        "        9  884300",
+        "    10-11  748900",
+        "    12-15  573700",
+        "    16-23  392300",
+        "    24-31  274800",
+        "    32-39  214100",
+        "    40-47  177300",
+        "    48-55  152700",
+        "    56-63  135200",
+        "    64-71  122200",
+        "    72-79  112000",
+        "    80-99  99300",
+        "  100-124  85500",
+        "  125-154  75000",
+        "  155-194  66800",
+        "  195-244  60300",
+        "  245-304  55400",
+        "  305-379  51700",
+        "  380-434  49300"
+      ]
+    },
+    {
+      "op": "payout_ladder",
+      "json": {
+        "source": "standard",
+        "payouts": {
+          "$array_len": 63,
+          "$sha": "ec5211e9391b52c3",
+          "$sample": [
+            {
+              "i": 0,
+              "v": 1982100.0
+            },
+            {
+              "i": 1,
+              "v": 1263000.0
+            },
+            {
+              "i": 31,
+              "v": 62800.0
+            },
+            {
+              "i": 62,
+              "v": 49600.0
+            }
+          ]
+        },
+        "places_paid": 63,
+        "prize_pool": 10185000.0,
+        "bands": [
+          {
+            "places": "1",
+            "first": 1,
+            "last": 1,
+            "prize": 1982100.0
+          },
+          {
+            "places": "2",
+            "first": 2,
+            "last": 2,
+            "prize": 1263000.0
+          },
+          {
+            "places": "3",
+            "first": 3,
+            "last": 3,
+            "prize": 885800.0
+          },
+          {
+            "places": "4",
+            "first": 4,
+            "last": 4,
+            "prize": 649000.0
+          },
+          {
+            "places": "5",
+            "first": 5,
+            "last": 5,
+            "prize": 485900.0
+          },
+          {
+            "places": "6",
+            "first": 6,
+            "last": 6,
+            "prize": 363100.0
+          },
+          {
+            "places": "7",
+            "first": 7,
+            "last": 7,
+            "prize": 275400.0
+          },
+          {
+            "places": "8",
+            "first": 8,
+            "last": 8,
+            "prize": 208700.0
+          },
+          {
+            "places": "9",
+            "first": 9,
+            "last": 9,
+            "prize": 175400.0
+          },
+          {
+            "places": "10-11",
+            "first": 10,
+            "last": 11,
+            "prize": 152700.0
+          },
+          {
+            "places": "12-15",
+            "first": 12,
+            "last": 15,
+            "prize": 123200.0
+          },
+          {
+            "places": "16-23",
+            "first": 16,
+            "last": 23,
+            "prize": 92800.0
+          },
+          {
+            "places": "24-31",
+            "first": 24,
+            "last": 31,
+            "prize": 73000.0
+          },
+          {
+            "places": "32-39",
+            "first": 32,
+            "last": 39,
+            "prize": 62800.0
+          },
+          {
+            "places": "40-47",
+            "first": 40,
+            "last": 47,
+            "prize": 56600.0
+          },
+          {
+            "places": "48-55",
+            "first": 48,
+            "last": 55,
+            "prize": 52500.0
+          },
+          {
+            "places": "56-63",
+            "first": 56,
+            "last": 63,
+            "prize": 49600.0
+          }
+        ],
+        "paid_share": 0.15,
+        "entries": 420
+      },
+      "text": [
+        "standard ladder: 63 places paid, 10185000 in prizes (15% of 420 entries)",
+        "        1  1982100",
+        "        2  1263000",
+        "        3  885800",
+        "        4  649000",
+        "        5  485900",
+        "        6  363100",
+        "        7  275400",
+        "        8  208700",
+        "        9  175400",
+        "    10-11  152700",
+        "    12-15  123200",
+        "    16-23  92800",
+        "    24-31  73000",
+        "    32-39  62800",
+        "    40-47  56600",
+        "    48-55  52500",
+        "    56-63  49600"
+      ]
+    },
+    {
+      "op": "payout_ladder",
+      "error": "places 2 to 2 are missing"
+    },
+    {
+      "op": "payout_ladder",
+      "error": "missing field `prize_pool`: a standard ladder needs it"
+    }
+  ]
+}

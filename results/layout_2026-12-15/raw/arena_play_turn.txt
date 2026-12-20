@@ -1,0 +1,3 @@
+{"street":"turn","build_s":0.0053,"total_s":1.0629,"iterations":250,"exploitability_pct":0.46930,"memory_mb":35} wall=1.06 user=10.36 sys=0.46 rss=65306624
+{"street":"turn","build_s":0.0052,"total_s":1.0603,"iterations":250,"exploitability_pct":0.46930,"memory_mb":35} wall=1.06 user=10.37 sys=0.47 rss=64700416
+{"street":"turn","build_s":0.0052,"total_s":1.1419,"iterations":250,"exploitability_pct":0.46930,"memory_mb":35} wall=1.14 user=10.49 sys=0.47 rss=63569920

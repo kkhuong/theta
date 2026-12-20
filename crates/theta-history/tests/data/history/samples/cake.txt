@@ -1,0 +1,72 @@
+Hand#7CF1C3A5E800000B - Sit & Go T1234 -- $5 + $0.50 SnG -- 0/50/100 NL Hold'em -- 2012/01/01 - 12:00:00
+Dealer: Seat 3
+Seat 1: alpha (1,500 in chips)
+Seat 3: Hero (2,000 in chips)
+Seat 4: bravo (250 in chips)
+Seat 9: Charlie B (2,250 in chips)
+alpha posts ante of 10
+Hero posts ante of 10
+bravo posts ante of 10
+Charlie B posts ante of 10
+bravo: posts small blind 50
+Charlie B: posts big blind 100
+Dealt to Hero [Ah, Kd]
+alpha: folds
+Hero: raises to 300
+bravo: is all in 240
+Charlie B: calls 200
+*** FLOP *** [2c,7d,9h]
+Charlie B: checks
+Hero: bets 400
+Charlie B: folds
+*** TURN *** [2c,7d,9h],[Ks]
+*** RIVER *** [2c,7d,9h,Ks],[3s]
+***SHOW DOWN***
+Hero shows [Ah, Kd]
+Hero wins 1,380
+
+Hand#7CF1C3A5E800000C - Sit & Go T1234 -- $5 + $0.50 SnG -- 0/50/100 NL Hold'em -- 2012/01/01 - 12:01:30
+Dealer: Seat 9
+Seat 1: alpha (1,490 in chips)
+Seat 3: Hero (3,070 in chips)
+Seat 9: Charlie B (1,940 in chips)
+Hero: posts big blind 100
+Dealt to Hero [7s, 7c]
+Charlie B: is all in 1,940
+alpha: folds
+Hero: calls 1,840
+*** FLOP *** [7h,2d,Kc]
+*** TURN *** [7h,2d,Kc],[4s]
+*** RIVER *** [7h,2d,Kc,4s],[4d]
+***SHOW DOWN***
+Hero wins 3,880
+
+Hand#7CF1C3A5E800000D - Sit & Go T1234 -- $5 + $0.50 SnG -- 0/100/200 NL Hold'em -- 2012.01.01 - 12:03:00
+Dealer: Seat 1
+Seat 1: alpha (1,490 in chips)
+Seat 3: Hero (5,010 in chips)
+alpha: posts small blind 100
+Hero: posts big blind 200
+Dealt to Hero [Qs, Jd]
+alpha: is all in 1,490
+Hero: folds
+***SHOW DOWN***
+alpha wins 400
+
+Hand#7CF1C3A5E800000E - Sit & Go T1234 -- $5 + $0.50 SnG -- 0/100/200 NL Hold'em -- 2012/01/01 - 12:04:10
+Dealer: Seat 3
+Seat 1: alpha (1,690 in chips)
+Seat 3: Hero (4,810 in chips)
+Dealt to Hero [Qs, Jd]
+Hero: raises to 400
+alpha: folds
+***SHOW DOWN***
+
+Hand#7CF1C3A5E800000F - Sit & Go T1234 -- $5 + $0.50 SnG -- 0/100/200 NL Hold'em -- 2012/01/01 - 12:05:10
+Dealer: Seat 3
+Seat 1: alpha (1,690 in chips)
+Seat 3: Hero (4,810 in chips)
+Hero: posts small blind 100
+alpha: posts big blind 200
+Dealt to Hero [Qs, Jd]
+Hero: folds

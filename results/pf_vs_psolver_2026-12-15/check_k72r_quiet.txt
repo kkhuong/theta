@@ -1,0 +1,26 @@
+{ 12.05 11.94 11.37 }
+== flop_srp20 · Kh7d2c · pot 1000 · stack 3500 · bets [33.0, 75.0] + all-in
+  theta tree: 4196 MB of regrets and strategy sums
+  theta             230 iters   112.6s  exploitability 0.286% pot  OOP value 26.083% pot  root: Check 73.9%, Bet(330.0) 25.9%, Bet(750.0) 0.2%, Bet(3500.0) 0.0%
+  postflop-solver   270 iters   163.9s  exploitability 0.277% pot  OOP value 26.089% pot  root: Check 78.0%, Bet(330) 21.9%, Bet(750) 0.0%, AllIn(3500) 0.0%
+  OOP: per-hand EV mean |diff| 0.183% pot over 432 combos
+  IP: per-hand EV mean |diff| 0.323% pot over 333 combos
+  value diff 0.006% pot (allowed 0.663: both exploitabilities + 0.1) -> PASS
+      279.71 real      2844.21 user        17.29 sys
+          7054000128  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+             1254631  page reclaims
+                   0  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   0  messages sent
+                   0  messages received
+                   0  signals received
+                   1  voluntary context switches
+             1230414  involuntary context switches
+      24958623400113  instructions retired
+       7522505000240  cycles elapsed
+          6720970096  peak memory footprint

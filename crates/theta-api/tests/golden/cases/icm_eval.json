@@ -1,0 +1,50 @@
+{
+ "about": "icm and eval",
+ "steps": [
+  {
+   "op": "icm",
+   "args": {
+    "stacks": [
+     5000,
+     3000,
+     2000,
+     1000
+    ],
+    "payouts": [
+     50,
+     30,
+     20
+    ]
+   }
+  },
+  {
+   "op": "icm",
+   "args": {
+    "stacks": [],
+    "payouts": [
+     1
+    ]
+   },
+   "error": true
+  },
+  {
+   "op": "eval",
+   "args": {
+    "cards": "AsKsQsJsTs2c3d"
+   }
+  },
+  {
+   "op": "eval",
+   "args": {
+    "cards": "2c3d4h5s7c9dJh"
+   }
+  },
+  {
+   "op": "eval",
+   "args": {
+    "cards": "AsKs"
+   },
+   "error": true
+  }
+ ]
+}

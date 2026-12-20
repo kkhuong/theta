@@ -1,0 +1,59 @@
+# Refactor phase 3, HRC part: points the callers of the old theta-save at the crate that now owns each
+# item (theta-save: the save model and .theta; theta-hrc: HRC's files, settings, viewer, edits, conversion).
+# Mechanical and idempotent, so it can run again after a rebase (phase 4 moves theta-api's files):
+#
+#   snake results/refactor_phase3_hrc_2026-12-16/migrate_imports.sn          (from theta/)
+#
+# then `cargo check --workspace --tests --examples` and fix what it reports by hand (an unused HrcSave import,
+# a call in a file the patterns missed). Prints the files it changed.
+import pathlib, re, sys
+
+ROOT = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ".")
+SKIP = ("crates/theta-save/", "crates/theta-hrc/")
+PATHS = [
+    ("theta_save::settings", "theta_hrc::settings"),
+    ("theta_save::viewer", "theta_hrc::viewer"),
+    ("theta_save::edit", "theta_hrc::edit"),
+    ("theta_save::native::convert", "theta_hrc::files::convert"),
+    ("theta_save::native::settings_text_of_file", "theta_hrc::files::settings_text_of_file"),
+    ("theta_save::native::settings_of_file", "theta_hrc::files::settings_of_file"),
+]
+# Calls of HrcSave's methods on a Save (they were inherent methods of theta_save::Save).
+METHODS = re.compile(r"Save::read_file\(|Save::read\(|\.viewer\(\)|\.postflop_data\(\)|\.add_postflop_data\(\)|"
+                     r"\.abstractions\(\)|\.change_abstraction\(|\bsave\.solver\(|\bsnapshot\.solver\(|\.write_file\(")
+changed = []
+for f in sorted(ROOT.glob("crates/*/**/*.rs")):
+    rel = f.relative_to(ROOT).as_posix()
+    if rel.startswith(SKIP) or "/target" in rel:
+        continue
+    s = f.read_text()
+    if "theta_save" not in s and "Save" not in s:
+        continue
+    t = s
+    for a, b in PATHS:
+        t = t.replace(a, b)
+    uses_save = "theta_save" in s or re.search(r"\bSave\b", s)
+    if uses_save and METHODS.search(t) and "theta_hrc::HrcSave" not in t:
+        lines = t.split("\n")
+        # Before the first top-level `use` (after the module's doc comment).
+        at = next((i for i, l in enumerate(lines) if l.startswith("use ")), None)
+        if at is not None:
+            lines.insert(at, "use theta_hrc::HrcSave;")
+            t = "\n".join(lines)
+    if t != s:
+        f.write_text(t)
+        changed.append(rel)
+# Every crate whose sources now name theta_hrc depends on it (next to its theta-save line).
+for toml in sorted(ROOT.glob("crates/*/Cargo.toml")):
+    crate = toml.parent.name
+    if crate in ("theta-save", "theta-hrc"):
+        continue
+    srcs = "".join(p.read_text() for p in toml.parent.rglob("*.rs") if "/target" not in p.as_posix())
+    s = toml.read_text()
+    if "theta_hrc" in srcs and not re.search(r"^theta-hrc\s*=", s, re.M):
+        m = re.search(r'^theta-save = \{ path = "../theta-save" \}\n', s, re.M)
+        line = 'theta-hrc = { path = "../theta-hrc" }\n'
+        s = s[:m.end()] + line + s[m.end():] if m else s.replace("[dependencies]\n", "[dependencies]\n" + line, 1)
+        toml.write_text(s)
+        changed.append(toml.relative_to(ROOT).as_posix())
+print("\n".join(changed))

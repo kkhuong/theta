@@ -1,0 +1,9 @@
+3-handed FT push/fold, 30 bb, blinds 0.5/1, ante 0.125 bb from every stack, prizes [65.0, 35.0, 0.0], stacks [6.0, 8.0, 10.0, 12.0, 14.0]; 19 spots
+evaluator: continuation table 120 / 45 steps, 3 players in a pot; model table 160 / 60 steps, 2 in a pot
+model	mean loss per seat-hand ($ of $100)	BTN	SB	BB
+icm	-0.0066	-0.0048	-0.0063	-0.0088
+fgs1	-0.0062	-0.0024	-0.0085	-0.0076
+fgs2	-0.0069	-0.0026	-0.0094	-0.0089
+continuation	-0.0003	-0.0002	-0.0002	-0.0004
+mean |ICM - continuation| over the evaluator's grid: $1.098 of $100
+discretisation: mean |model table - evaluator table| $0.3052, largest $9.1199

@@ -1,0 +1,151 @@
+lock taken 16:41:33, load { 16.27 20.26 20.09 }
+no rustc 16:41:33, load { 16.27 20.26 20.09 }
+quiet, lock taken 16:41:34, load { 16.27 20.26 20.09 }
+k72r           rep 1  wall 270.47  cpu 1201.21  rss 4628086784  fp 3b976c2fcce0e77c
+k72r           rep 2  wall 214.12  cpu 1200.08  rss 4631396352  fp 3b976c2fcce0e77c
+turn           rep 1  wall 0.35  cpu 3.00  rss 38043648  fp 8c44dc1313a9a18c
+turn           rep 2  wall 0.32  cpu 2.91  rss 37928960  fp 8c44dc1313a9a18c
+river          rep 1  wall 0.00  cpu 0.00  rss 3047424  fp 7b9553a5f173c758
+river          rep 2  wall 0.00  cpu 0.00  rss 3047424  fp 7b9553a5f173c758
+river2k        rep 1  wall 0.12  cpu 0.12  rss 3047424  fp 9cc2ce90ade7931d
+river2k        rep 2  wall 0.12  cpu 0.12  rss 3031040  fp 9cc2ce90ade7931d
+report         rep 1  wall 71.42  cpu 555.31  rss 1125203968  fp d073ab9253983e1b
+report         rep 2  wall 68.37  cpu 554.65  rss 1138769920  fp d073ab9253983e1b
+play_turn      rep 1  wall 1.40  cpu 11.07  rss 63930368  fp 25eb77450c5a94c0
+play_turn      rep 2  wall 1.11  cpu 10.99  rss 64028672  fp 25eb77450c5a94c0
+play_river     rep 1  wall 0.04  cpu 0.03  rss 2965504  fp da3007b9c6cfffaa
+play_river     rep 2  wall 0.04  cpu 0.03  rss 2998272  fp da3007b9c6cfffaa
+save           rep 1  wall 0.28  cpu 2.40  rss 150716416  fp 8f832d1fc49bdf89
+save           rep 2  wall 0.29  cpu 2.39  rss 149618688  fp 8f832d1fc49bdf89
+conc_turn4     rep 1  round wall 1.431  cpu 10.08  rss sum 107479040 max 26902528  fp 8c44dc1313a9a18c
+conc_turn4     rep 2  round wall 1.303  cpu 9.92  rss sum 107659264 max 26968064  fp 8c44dc1313a9a18c
+treebuild      rep 1  wall 0.40  cpu 0.15  rss 201015296  fp 348bcefe5b2be4a7
+treebuild      rep 2  wall 0.15  cpu 0.15  rss 200949760  fp 348bcefe5b2be4a7
+| case | n | wall s | CPU s | peak RSS MB | footprint MB | fingerprint | stable |
+|---|---|---|---|---|---|---|---|
+| k72r | 2 | 242.295 | 1200.64 | 4629.7 | 4652.0 | 3b976c2fcce0e77c | yes |
+| turn | 2 | 0.335 | 2.96 | 38.0 | 36.5 | 8c44dc1313a9a18c | yes |
+| river | 2 | 0.000 | 0.00 | 3.0 | 1.7 | 7b9553a5f173c758 | yes |
+| river2k | 2 | 0.120 | 0.12 | 3.0 | 1.7 | 9cc2ce90ade7931d | yes |
+| report | 2 | 69.895 | 554.98 | 1132.0 | 1090.1 | d073ab9253983e1b | yes |
+| play_turn | 2 | 1.255 | 11.03 | 64.0 | 62.6 | 25eb77450c5a94c0 | yes |
+| play_river | 2 | 0.040 | 0.03 | 3.0 | 1.8 | da3007b9c6cfffaa | yes |
+| save | 2 | 0.285 | 2.40 | 150.2 | 143.4 | 8f832d1fc49bdf89 | yes |
+| conc_turn4 | 2 | 1.367 | 10.00 | 107.6 | 101.5 | 8c44dc1313a9a18c | yes |
+| treebuild | 2 | 0.275 | 0.15 | 201.0 | 199.9 | 348bcefe5b2be4a7 | yes |
+quiet, lock taken 16:52:08, load { 16.62 20.25 21.04 }
+k72r           rep 1  wall 120.38  cpu 1158.15  rss 4644323328  fp 3b976c2fcce0e77c
+k72r           rep 2  wall 119.53  cpu 1157.41  rss 4649566208  fp 3b976c2fcce0e77c
+turn           rep 1  wall 0.31  cpu 2.96  rss 37699584  fp 8c44dc1313a9a18c
+turn           rep 2  wall 0.29  cpu 2.86  rss 38158336  fp 8c44dc1313a9a18c
+river          rep 1  wall 0.00  cpu 0.00  rss 3080192  fp 7b9553a5f173c758
+river          rep 2  wall 0.00  cpu 0.00  rss 3112960  fp 7b9553a5f173c758
+river2k        rep 1  wall 0.12  cpu 0.11  rss 3096576  fp 9cc2ce90ade7931d
+river2k        rep 2  wall 0.12  cpu 0.12  rss 3096576  fp 9cc2ce90ade7931d
+report         rep 1  wall 66.60  cpu 549.64  rss 1123270656  fp d073ab9253983e1b
+report         rep 2  wall 63.99  cpu 547.11  rss 1130889216  fp d073ab9253983e1b
+play_turn      rep 1  wall 1.48  cpu 10.96  rss 64667648  fp 25eb77450c5a94c0
+play_turn      rep 2  wall 1.09  cpu 10.89  rss 63307776  fp 25eb77450c5a94c0
+play_river     rep 1  wall 0.04  cpu 0.03  rss 2883584  fp da3007b9c6cfffaa
+play_river     rep 2  wall 0.04  cpu 0.03  rss 2916352  fp da3007b9c6cfffaa
+save           rep 1  wall 0.28  cpu 2.38  rss 151732224  fp 8f832d1fc49bdf89
+save           rep 2  wall 0.29  cpu 2.41  rss 147390464  fp 8f832d1fc49bdf89
+conc_turn4     rep 1  round wall 1.271  cpu 9.72  rss sum 107790336 max 26984448  fp 8c44dc1313a9a18c
+conc_turn4     rep 2  round wall 1.279  cpu 9.85  rss sum 107970560 max 27066368  fp 8c44dc1313a9a18c
+treebuild      rep 1  wall 0.14  cpu 0.13  rss 201031680  fp 348bcefe5b2be4a7
+treebuild      rep 2  wall 0.14  cpu 0.13  rss 201015296  fp 348bcefe5b2be4a7
+| case | n | wall s | CPU s | peak RSS MB | footprint MB | fingerprint | stable |
+|---|---|---|---|---|---|---|---|
+| k72r | 2 | 119.955 | 1157.78 | 4646.9 | 4653.7 | 3b976c2fcce0e77c | yes |
+| turn | 2 | 0.300 | 2.91 | 37.9 | 36.4 | 8c44dc1313a9a18c | yes |
+| river | 2 | 0.000 | 0.00 | 3.1 | 1.8 | 7b9553a5f173c758 | yes |
+| river2k | 2 | 0.120 | 0.11 | 3.1 | 1.8 | 9cc2ce90ade7931d | yes |
+| report | 2 | 65.295 | 548.38 | 1127.1 | 1094.4 | d073ab9253983e1b | yes |
+| play_turn | 2 | 1.285 | 10.93 | 64.0 | 62.7 | 25eb77450c5a94c0 | yes |
+| play_river | 2 | 0.040 | 0.03 | 2.9 | 1.8 | da3007b9c6cfffaa | yes |
+| save | 2 | 0.285 | 2.40 | 149.6 | 142.8 | 8f832d1fc49bdf89 | yes |
+| conc_turn4 | 2 | 1.275 | 9.79 | 107.9 | 101.7 | 8c44dc1313a9a18c | yes |
+| treebuild | 2 | 0.140 | 0.13 | 201.0 | 199.9 | 348bcefe5b2be4a7 | yes |
+quiet, lock taken 16:58:28, load { 13.88 16.65 19.07 }
+k72r           rep 1  wall 121.30  cpu 1157.95  rss 4646420480  fp 3b976c2fcce0e77c
+k72r           rep 2  wall 119.30  cpu 1158.74  rss 4651368448  fp 3b976c2fcce0e77c
+turn           rep 1  wall 0.30  cpu 2.97  rss 37437440  fp 8c44dc1313a9a18c
+turn           rep 2  wall 0.32  cpu 2.90  rss 37175296  fp 8c44dc1313a9a18c
+river          rep 1  wall 0.00  cpu 0.00  rss 3031040  fp 7b9553a5f173c758
+river          rep 2  wall 0.00  cpu 0.00  rss 3063808  fp 7b9553a5f173c758
+river2k        rep 1  wall 0.12  cpu 0.12  rss 3014656  fp 9cc2ce90ade7931d
+river2k        rep 2  wall 0.12  cpu 0.12  rss 3031040  fp 9cc2ce90ade7931d
+report         rep 1  wall 66.94  cpu 554.20  rss 1125728256  fp d073ab9253983e1b
+report         rep 2  wall 66.22  cpu 551.51  rss 1136443392  fp d073ab9253983e1b
+play_turn      rep 1  wall 1.14  cpu 10.85  rss 64159744  fp 25eb77450c5a94c0
+play_turn      rep 2  wall 1.12  cpu 10.97  rss 63455232  fp 25eb77450c5a94c0
+play_river     rep 1  wall 0.04  cpu 0.03  rss 3047424  fp da3007b9c6cfffaa
+play_river     rep 2  wall 0.04  cpu 0.04  rss 3014656  fp da3007b9c6cfffaa
+save           rep 1  wall 0.29  cpu 2.40  rss 149749760  fp 8f832d1fc49bdf89
+save           rep 2  wall 0.37  cpu 2.50  rss 144818176  fp 8f832d1fc49bdf89
+conc_turn4     rep 1  round wall 1.508  cpu 10.63  rss sum 107610112 max 26968064  fp 8c44dc1313a9a18c
+conc_turn4     rep 2  round wall 1.362  cpu 10.23  rss sum 107626496 max 26984448  fp 8c44dc1313a9a18c
+treebuild      rep 1  wall 0.14  cpu 0.13  rss 200982528  fp 348bcefe5b2be4a7
+treebuild      rep 2  wall 0.14  cpu 0.13  rss 200966144  fp 348bcefe5b2be4a7
+| case | n | wall s | CPU s | peak RSS MB | footprint MB | fingerprint | stable |
+|---|---|---|---|---|---|---|---|
+| k72r | 2 | 120.300 | 1158.35 | 4648.9 | 4655.3 | 3b976c2fcce0e77c | yes |
+| turn | 2 | 0.310 | 2.94 | 37.3 | 35.8 | 8c44dc1313a9a18c | yes |
+| river | 2 | 0.000 | 0.00 | 3.0 | 1.7 | 7b9553a5f173c758 | yes |
+| river2k | 2 | 0.120 | 0.12 | 3.0 | 1.7 | 9cc2ce90ade7931d | yes |
+| report | 2 | 66.580 | 552.86 | 1131.1 | 1078.3 | d073ab9253983e1b | yes |
+| play_turn | 2 | 1.130 | 10.91 | 63.8 | 62.5 | 25eb77450c5a94c0 | yes |
+| play_river | 2 | 0.040 | 0.04 | 3.0 | 1.9 | da3007b9c6cfffaa | yes |
+| save | 2 | 0.330 | 2.45 | 147.3 | 140.6 | 8f832d1fc49bdf89 | yes |
+| conc_turn4 | 2 | 1.435 | 10.43 | 107.6 | 101.5 | 8c44dc1313a9a18c | yes |
+| treebuild | 2 | 0.140 | 0.13 | 201.0 | 199.9 | 348bcefe5b2be4a7 | yes |
+quiet, lock taken 17:04:51, load { 15.75 16.88 18.41 }
+k72r           rep 1  wall 119.30  cpu 1155.23  rss 4648747008  fp 3b976c2fcce0e77c
+k72r           rep 2  wall 113.77  cpu 1140.60  rss 4650205184  fp 3b976c2fcce0e77c
+turn           rep 1  wall 0.30  cpu 2.95  rss 36913152  fp 8c44dc1313a9a18c
+turn           rep 2  wall 0.28  cpu 2.84  rss 37240832  fp 8c44dc1313a9a18c
+river          rep 1  wall 0.00  cpu 0.00  rss 3096576  fp 7b9553a5f173c758
+river          rep 2  wall 0.00  cpu 0.00  rss 3112960  fp 7b9553a5f173c758
+river2k        rep 1  wall 0.12  cpu 0.11  rss 3096576  fp 9cc2ce90ade7931d
+river2k        rep 2  wall 0.12  cpu 0.11  rss 3047424  fp 9cc2ce90ade7931d
+report         rep 1  wall 63.85  cpu 545.51  rss 1136345088  fp d073ab9253983e1b
+report         rep 2  wall 64.03  cpu 547.11  rss 1148141568  fp d073ab9253983e1b
+play_turn      rep 1  wall 1.14  cpu 11.02  rss 64372736  fp 25eb77450c5a94c0
+play_turn      rep 2  wall 1.28  cpu 11.00  rss 64602112  fp 25eb77450c5a94c0
+play_river     rep 1  wall 0.04  cpu 0.03  rss 2883584  fp da3007b9c6cfffaa
+play_river     rep 2  wall 0.04  cpu 0.03  rss 2916352  fp da3007b9c6cfffaa
+save           rep 1  wall 0.29  cpu 2.42  rss 153796608  fp 8f832d1fc49bdf89
+save           rep 2  wall 0.27  cpu 2.35  rss 156860416  fp 8f832d1fc49bdf89
+conc_turn4     rep 1  round wall 1.330  cpu 9.91  rss sum 107757568 max 27033600  fp 8c44dc1313a9a18c
+conc_turn4     rep 2  round wall 1.315  cpu 10.04  rss sum 107692032 max 27033600  fp 8c44dc1313a9a18c
+treebuild      rep 1  wall 0.15  cpu 0.14  rss 200966144  fp 348bcefe5b2be4a7
+treebuild      rep 2  wall 0.14  cpu 0.13  rss 200966144  fp 348bcefe5b2be4a7
+| case | n | wall s | CPU s | peak RSS MB | footprint MB | fingerprint | stable |
+|---|---|---|---|---|---|---|---|
+| k72r | 2 | 116.535 | 1147.91 | 4649.5 | 4654.1 | 3b976c2fcce0e77c | yes |
+| turn | 2 | 0.290 | 2.90 | 37.1 | 35.6 | 8c44dc1313a9a18c | yes |
+| river | 2 | 0.000 | 0.00 | 3.1 | 1.8 | 7b9553a5f173c758 | yes |
+| river2k | 2 | 0.120 | 0.11 | 3.1 | 1.7 | 9cc2ce90ade7931d | yes |
+| report | 2 | 63.940 | 546.31 | 1142.2 | 1107.2 | d073ab9253983e1b | yes |
+| play_turn | 2 | 1.210 | 11.01 | 64.5 | 63.2 | 25eb77450c5a94c0 | yes |
+| play_river | 2 | 0.040 | 0.03 | 2.9 | 1.8 | da3007b9c6cfffaa | yes |
+| save | 2 | 0.280 | 2.38 | 155.3 | 148.5 | 8f832d1fc49bdf89 | yes |
+| conc_turn4 | 2 | 1.323 | 9.97 | 107.7 | 101.6 | 8c44dc1313a9a18c | yes |
+| treebuild | 2 | 0.145 | 0.14 | 201.0 | 199.9 | 348bcefe5b2be4a7 | yes |
+build	case	rep	wall_s	cpu_s	rss_bytes	footprint_bytes	fingerprint
+old	turn_srp	1	0.39	3.52	50380800	48955800	86e10fbfe158b7b3
+new	turn_srp	1	0.36	3.41	50495488	49037720	86e10fbfe158b7b3
+old	turn_srp	2	0.33	3.36	50331648	48890264	86e10fbfe158b7b3
+new	turn_srp	2	0.36	3.31	50724864	49267096	86e10fbfe158b7b3
+old	turn_srp	3	0.36	3.4	49659904	48234904	86e10fbfe158b7b3
+new	turn_srp	3	0.35	3.35	50921472	49463704	86e10fbfe158b7b3
+old	flop_srp20	1	184.14	1720.11	4128292864	6886888656	1a6b07131f6c564b
+new	flop_srp20	1	191.89	1713.07	4505600000	6901830840	1a6b07131f6c564b
+build	rep	wall_s	cpu_s	rss_bytes	footprint_bytes
+old	1	86.33	731.71	6339985408	6355686272
+new	1	91.85	728.33	6376390656	6403822512
+old	2	82.62	722.59	6342721536	6356243280
+new	2	81.40	718.41	6376914944	6407885720
+new.1.masked: same replies
+new.2.masked: same replies
+lock released, done 17:23:01

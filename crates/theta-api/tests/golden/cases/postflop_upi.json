@@ -1,0 +1,59 @@
+{
+ "about": "upi: commands through the API, on an open spot and a kept session",
+ "steps": [
+  {
+   "op": "upi",
+   "args": {
+    "commands": "set_range OOP AA\nis_ready\nnot_a_command"
+   }
+  },
+  {
+   "op": "postflop_solve",
+   "args": {
+    "board": "Ks9d5c2h2d",
+    "pot": 20,
+    "stack": 40,
+    "oop_range": "AA-22,AK-A8,KQ-K9,QJ,JT,T9s,98s",
+    "ip_range": "AA-22,AK-A8,KQ-KT,QJ,JT,T9s,87s",
+    "bets": {
+     "river": {
+      "bet": "50,100",
+      "raise": "100"
+     }
+    },
+    "accuracy": 0.2,
+    "max_iterations": 400,
+    "handle": "g-upi"
+   }
+  },
+  {
+   "op": "upi",
+   "args": {
+    "handle": "g-upi",
+    "commands": [
+     "show_children r:0",
+     "calc_results"
+    ]
+   }
+  },
+  {
+   "op": "upi",
+   "args": {
+    "keep": true,
+    "commands": "set_range OOP KK,65s\nset_range IP QQ\nset_board KcQd7h4s2c\nset_pot 0 0 100\nset_eff_stack 100\nset_bet_sizes oop,river,bet,100\nbuild_tree\ngo 50 steps\nwait_for_solver\nshow_strategy r:0"
+   }
+  },
+  {
+   "op": "postflop_close",
+   "args": {
+    "handle": "all"
+   }
+  }
+ ],
+ "text_mask": [
+  "process memory:"
+ ],
+ "mask": [
+  "process_memory"
+ ]
+}

@@ -1,0 +1,2 @@
+        FAIL [  30.552s] ( 488/1138) theta-cli::tune quick_profile_within_budget_and_invalid_files_are_measured_again
+     Summary [1312.263s] 1138 tests run: 1137 passed (8 slow), 1 failed, 14 skipped

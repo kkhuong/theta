@@ -1,0 +1,22 @@
+test gpu_cubecl::tests::gpu_cubecl_cuda_matches_the_cpu_kernel ... CubeCL runtime cuda: 1024
+Ks 7d 2c 5h 9s units 1: exploitability 0.223199 vs 0.223199, OOP EV 50.287846 vs 50.287846, strategy gap largest 1.51e-5 mean 5.20e-7
+Ks 7d 2c 5h 9s units 1: bits vs the hand-written WGSL kernel: 671 of 5540 entries identical, largest relative difference 5.58e-3
+Ks 7d 2c 5h 9s units 4: exploitability 0.223199 vs 0.223199, OOP EV 50.287846 vs 50.287846, strategy gap largest 1.51e-5 mean 5.20e-7
+Ks 7d 2c 5h 9s units 4: bits vs the hand-written WGSL kernel: 671 of 5540 entries identical, largest relative difference 5.58e-3
+Ks 7d 2c 5h 9s units 48: exploitability 0.223199 vs 0.223199, OOP EV 50.287846 vs 50.287846, strategy gap largest 1.51e-5 mean 5.20e-7
+Ks 7d 2c 5h 9s units 48: bits vs the hand-written WGSL kernel: 671 of 5540 entries identical, largest relative difference 5.58e-3
+Qh Jd 4c 4s 9h units 1: exploitability 0.232339 vs 0.232834, OOP EV 29.927776 vs 29.927675, strategy gap largest 8.31e-4 mean 6.06e-5
+Qh Jd 4c 4s 9h units 1: bits vs the hand-written WGSL kernel: 885 of 8576 entries identical, largest relative difference 3.23e-1
+Qh Jd 4c 4s 9h units 4: exploitability 0.232339 vs 0.232834, OOP EV 29.927776 vs 29.927675, strategy gap largest 8.31e-4 mean 6.06e-5
+Qh Jd 4c 4s 9h units 4: bits vs the hand-written WGSL kernel: 885 of 8576 entries identical, largest relative difference 3.23e-1
+Qh Jd 4c 4s 9h units 48: exploitability 0.232339 vs 0.232834, OOP EV 29.927776 vs 29.927675, strategy gap largest 8.31e-4 mean 6.06e-5
+Qh Jd 4c 4s 9h units 48: bits vs the hand-written WGSL kernel: 885 of 8576 entries identical, largest relative difference 3.23e-1
+wide river: exploitability 0.194558 vs 0.194557, OOP EV 45.131889 vs 45.131888, strategy gap largest 4.46e-5 mean 4.20e-7
+wide river: bits vs the hand-written WGSL kernel: 6134 of 43240 entries identical, largest relative difference 7.38e-4
+turn units 1: exploitability 0.307396 vs 0.309264, OOP EV 52.869637 vs 52.870379, strategy gap largest 3.52e-1 mean 2.57e-3
+turn units 1: bits vs the hand-written WGSL kernel: 47080 of 491188 entries identical, largest relative difference 3.96e2
+turn units 6: exploitability 0.307396 vs 0.309264, OOP EV 52.869637 vs 52.870379, strategy gap largest 3.52e-1 mean 2.57e-3
+turn units 6: bits vs the hand-written WGSL kernel: 47080 of 491188 entries identical, largest relative difference 3.96e2
+turn units 48: exploitability 0.307396 vs 0.309264, OOP EV 52.869637 vs 52.870379, strategy gap largest 3.52e-1 mean 2.57e-3
+turn units 48: bits vs the hand-written WGSL kernel: 47080 of 491188 entries identical, largest relative difference 3.96e2
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 132 filtered out; finished in 13.01s

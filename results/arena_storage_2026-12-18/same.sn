@@ -1,0 +1,25 @@
+# Compare two postflop_solve answers (JSON) leaf by leaf, skipping what measures the run rather than the answer
+# (timings, the estimate's memory and time figures, process memory). Prints "same" or each difference.
+#   snake same.sn A.json B.json
+import json, sys
+SKIP = {'elapsed_ms', 'grace_seconds', 'estimate', 'seconds', 'time_s', 'wall_s', 'memory_mb', 'process_memory', 'rss', 'peak_rss', 'speed_scale', 'handle'}
+def walk(a, b, path, out):
+    if isinstance(a, dict) and isinstance(b, dict):
+        for k in sorted(set(a) | set(b)):
+            if k in SKIP:
+                continue
+            if k not in a or k not in b:
+                out.append(f'{path}.{k}: only in {"B" if k not in a else "A"}')
+            else:
+                walk(a[k], b[k], f'{path}.{k}', out)
+    elif isinstance(a, list) and isinstance(b, list):
+        if len(a) != len(b):
+            out.append(f'{path}: length {len(a)} vs {len(b)}')
+        for i, (x, y) in enumerate(zip(a, b)):
+            walk(x, y, f'{path}[{i}]', out)
+    elif a != b:
+        out.append(f'{path}: {a!r} vs {b!r}')
+a, b = (json.load(open(p)) for p in sys.argv[1:3])
+out = []
+walk(a, b, '', out)
+print('same' if not out else '\n'.join(out[:40]) + (f'\n... {len(out)} differences' if len(out) > 40 else ''))
