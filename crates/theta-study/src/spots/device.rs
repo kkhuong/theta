@@ -400,3 +400,25 @@ pub fn gpu_identity() -> Option<GpuIdentity> {
     None
 }
 
+
+/// A run on both: (the GPU's share, the engine's note, (units on the GPU, all units)).
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+pub(super) fn both_info(b: &engine::Both) -> (f32, Option<String>, (usize, usize)) {
+    (b.share(), b.note().map(str::to_string), b.units())
+}
+#[cfg(not(all(feature = "gpu", target_os = "macos")))]
+pub(super) fn both_info(b: &engine::Both) -> (f32, Option<String>, (usize, usize)) {
+    match *b {}
+}
+
+/// A real solve's cost (seconds per iteration per GB of the full tree) under its class and device, for auto to learn
+/// from (theta_runtime::tuning::observe; nothing with THETA_TUNE=off or no valid tuning file, nor under 10 iterations).
+pub(super) fn observe_solve(d: &Device, on_gpu: bool, both_share: Option<f32>, seconds: f64, iterations: u64) {
+    let Some(class) = d.class.as_deref().filter(|_| d.tree_bytes > 0 && iterations >= 10) else { return };
+    let device = match both_share {
+        Some(share) => format!("both:{share:.1}"),
+        None if on_gpu => "gpu".into(),
+        None => "cpu".into(),
+    };
+    theta_preflop::tuning::observe(class, &device, seconds / iterations as f64 / (d.tree_bytes as f64 / 1e9));
+}

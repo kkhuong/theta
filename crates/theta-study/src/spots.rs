@@ -93,16 +93,6 @@ struct FastRun {
     estimate: Option<Value>,
 }
 
-/// A run on both: (the GPU's share, the engine's note, (units on the GPU, all units)).
-#[cfg(all(feature = "gpu", target_os = "macos"))]
-fn both_info(b: &engine::Both) -> (f32, Option<String>, (usize, usize)) {
-    (b.share(), b.note().map(str::to_string), b.units())
-}
-#[cfg(not(all(feature = "gpu", target_os = "macos")))]
-fn both_info(b: &engine::Both) -> (f32, Option<String>, (usize, usize)) {
-    match *b {}
-}
-
 /// The node readers: a fast-kernel spot reads theta-postflop's `Game` (works on the
 /// suit-isomorphic tree as it is), any other spot UPI's commands (`show_node`, `show_children`,
 /// `show_strategy`, `show_range`, `calc_ev`, `calc_eq_node`).
@@ -1469,7 +1459,7 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
         spot.engine.gpu_finish(g)?;
     }
     // Both: the share it ran at and why it calibrated or clamped, before the run is handed back.
-    let both_info = both.as_ref().map(both_info);
+    let both_info = both.as_ref().map(device::both_info);
     if let Some(b) = both.take() {
         spot.engine.both_finish(b)?;
     }
@@ -1491,18 +1481,8 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
         "checks": crate::spike_guard::checks_json(&gr.checks),
     });
     engine::Engine::gpu_kernel_json(&mut run, gpu_kernel);
-    // A real solve's cost (seconds per iteration per GB of the full tree) under its class and device, for auto to
-    // learn from (theta_runtime::tuning::observe; nothing with THETA_TUNE=off or no valid tuning file).
-    if spot.fast && done >= start_at + 10 && !cancelled && spot.locked.is_empty() {
-        if let Some(class) = spot.device.class.as_deref().filter(|_| spot.device.tree_bytes > 0) {
-            let device = match &both_info {
-                Some((share, _, _)) => format!("both:{share:.1}"),
-                None if on_gpu => "gpu".into(),
-                None => "cpu".into(),
-            };
-            let cost = started.elapsed().as_secs_f64() / (done - start_at) as f64 / (spot.device.tree_bytes as f64 / 1e9);
-            theta_preflop::tuning::observe(class, &device, cost);
-        }
+    if spot.fast && !cancelled && spot.locked.is_empty() {
+        device::observe_solve(&spot.device, on_gpu, both_info.as_ref().map(|b| b.0), started.elapsed().as_secs_f64(), done - start_at);
     }
     // A GPU was there and not used (device::loud): said in the run, in the answer's warnings and once on stderr.
     if let Some(w) = spot.device.warning.as_ref().filter(|_| !on_gpu && both_info.is_none()) {
