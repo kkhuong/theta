@@ -645,6 +645,22 @@ pub fn split(lines: &[serde_json::Value], keep_training: impl Fn(u64) -> bool) -
 
 #[cfg(test)]
 mod tests {
+    /// Chips (a linear value) and winner-take-all heads-up (ICM = chips) give features 0; the
+    /// ICM features of a table agree with the curve read off the same formula; a bubble makes
+    /// losing the stack behind cost more than winning it adds (feature 2 above feature 1).
+    #[test]
+    fn tournament_features_measure_the_payoff_pressure() {
+        let chips = super::tournament_features(6.0, [30.0, 40.0], |p, s| if p == 0 { s } else { 76.0 - s });
+        assert!(chips.iter().flatten().all(|x| x.abs() < 1e-12), "{chips:?}");
+        let wta = super::tournament_features_icm(6.0, [30.0, 40.0], &[], &[1.0]);
+        assert!(wta.iter().flatten().all(|x| x.abs() < 1e-9), "{wta:?}");
+        let bubble = super::tournament_features_icm(6.0, [30.0, 30.0], &[30.0, 30.0], &[0.5, 0.3, 0.2]);
+        for p in 0..2 {
+            assert!(bubble[p][1] > bubble[p][0], "losing costs more than winning adds: {bubble:?}");
+            assert!(bubble[p].iter().all(|x| x.is_finite() && x.abs() <= 5.0));
+        }
+    }
+
     #[test]
     fn tanh_det_is_close_to_tanh() {
         let mut worst = 0.0f64;
