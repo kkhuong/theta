@@ -471,10 +471,11 @@ section 9):
     above the cut. f32 storage with sums (DCFR) or without (low_memory, DCFR+), chip EV, rake, ICM and bounty payoff
     tables, chance nodes. 1.3-3.2x the breadth-first kernel and about 16x less GPU working memory on a turn (1.8 vs
     29.6 MB); against the CPU (11 threads) it ties river_srp, wins bigger rivers 1.9x and is 0.77x on the turn;
-  - the **breadth-first** kernel (`gpu::GpuSolver`, the design above) for what the subtree kernel does not take yet:
-    exact bunching, the compact storage's 8-bit rows (and so its shared river subtrees and trimmed rows), and ranges
-    under 64 hands (river_polar: subtree 0.43x the breadth-first kernel, a 32-thread group scans 52 card segments
-    one by one).
+  - the **breadth-first** kernel (`gpu::GpuSolver`, the design above) for what the subtree kernel does not take yet
+    (exact bunching) and where it measured faster: ranges under 64 hands (river_polar: subtree 0.43x, a 32-thread
+    group scans 52 card segments one by one) and flop trees (0.63-0.67x: one threadgroup walks the 1036-node top
+    tree). The compact storage's 8-bit rows run on the subtree kernel since 2026-12-19 (results/
+    gpu_subtree_compact_2026-12-19): river 2.2x and turn 1.24x the breadth-first kernel, and 1.4-2.5x this Mac's CPU.
 
   The answer's `run.gpu_kernel` is `subtree` or `breadth_first`, with `run.gpu_kernel_note` giving the reason for the
   fallback; locks, 16-bit storage, separable / marginal bunching and other CFR variants solve on the CPU

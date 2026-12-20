@@ -880,8 +880,9 @@ GPU solve re-solves on the CPU. Same results as the CPU to float noise (tests `c
 **Which GPU kernel** (2026-12-19, `results/gpu_subtree_2026-12-18/README.md`): on the GPU, theta runs the
 subtree-major kernel (each threadgroup walks a slice of the tree depth-first) wherever it can: f32 storage, with or
 without `low_memory`, chip EV, rake, ICM and bounty payoffs. It is 1.3-3.2x faster than the older breadth-first kernel
-and needs about 16x less GPU memory beyond the tree. The breadth-first kernel still runs exact bunching, `storage:
-"compact"` and ranges under 64 hands (faster there). `run.gpu_kernel` says which ran (`subtree` or `breadth_first`)
+and needs about 16x less GPU memory beyond the tree. The breadth-first kernel still runs exact bunching, flop trees
+and ranges under 64 hands (faster there); `storage: "compact"` runs on the subtree kernel since 2026-12-19 (compact
+rivers and turns 1.4-2.5x faster than the CPU on an M3 Pro). `run.gpu_kernel` says which ran (`subtree` or `breadth_first`)
 and `run.gpu_kernel_note` why the breadth-first one; a CPU run has neither key. On an M3 Pro the subtree kernel ties
 the CPU on a river_srp-size river, beats it about 1.9x on bigger rivers and is 0.77x on a turn, so `auto` still picks
 the CPU there; `theta tune` measures it, and a machine where it is faster gets it from `auto`.

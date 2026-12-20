@@ -420,8 +420,10 @@ river subtrees and trimmed rows of `THETA_COMPACT_LEVERS`), locks and 16-bit sto
 Module `gpu_kernel`: `GpuRun::start(&mut game)` is what `device: "gpu"` runs (theta-study's `Engine::gpu_start`,
 theta-check's `THETA_CHECK_GPU=1`): the subtree kernel when `subtree_refusal(game)` is None and its `new` succeeds,
 else `GpuSolver` with the reason (`note()`; `kernel()` is `Kernel::Subtree` or `Kernel::BreadthFirst`, `name()` the
-answer's `run.gpu_kernel`). The rules: exact bunching, compact storage and ranges under `MIN_SUBTREE_HANDS` (64; the
-breadth-first kernel is faster there) go to `GpuSolver`; when neither kernel takes the game the error gives both
+answer's `run.gpu_kernel`). The rules: `subtree_unsupported` (16-bit, bunching, locks) or `subtree_slower` (ranges under
+`MIN_SUBTREE_HANDS` = 64, and flop trees: the breadth-first kernel is faster there) go to `GpuSolver`; compact runs on
+the subtree kernel (8-bit rows decoded and encoded in the kernel, the tables from `subtree_plan::Plan` with `rows8`,
+results/gpu_subtree_compact_2026-12-19); when neither kernel takes the game the error gives both
 reasons. Test: `gpu_kernel::tests::routes_to_the_subtree_kernel_and_falls_back_with_the_reason`.
 
 **CPU and GPU together** (module `gpu_split`, device `both`, 2026-12-19). `SplitRun::new(&mut game, gpu_share,

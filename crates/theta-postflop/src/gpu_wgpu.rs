@@ -300,7 +300,7 @@ impl WgpuSolver {
         let info = gpu.info.clone();
         let limits = gpu.limits.clone();
         let order = subtree_plan::preorder(game);
-        let plan = Plan::build(game, &order, PlanOptions { units, cap: usize::MAX, arena_offsets: false, li })?;
+        let plan = Plan::build(game, &order, PlanOptions { units, cap: usize::MAX, arena_offsets: false, li, rows8: false, fp8_arena_offsets: false })?;
         let maxh = plan.maxh;
         // Threads: one hand per thread up to the adapter's limit, else the fewest hands per thread it allows.
         let max_tg = (limits.max_compute_invocations_per_workgroup.min(limits.max_compute_workgroup_size_x) as usize).min(1024) / 32 * 32;
@@ -932,7 +932,7 @@ mod tests {
             }
             let li = subtree_plan::prepare(&mut g).unwrap();
             let order = subtree_plan::preorder(&g);
-            let plan = Plan::build(&g, &order, PlanOptions { units: None, cap: usize::MAX, arena_offsets: false, li }).unwrap();
+            let plan = Plan::build(&g, &order, PlanOptions { units: None, cap: usize::MAX, arena_offsets: false, li, rows8: false, fp8_arena_offsets: false }).unwrap();
             for (tg, hpt) in [(544, 2), (1088 / 2, 2), (64, 17)] {
                 let parts = (tg / 52).max(1);
                 let src = shader_source(&plan, tg, hpt, 1, parts);

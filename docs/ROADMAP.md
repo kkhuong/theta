@@ -190,7 +190,9 @@ Not scheduled yet:
           `theta_postflop::gpu_kernel`, results/gpu_subtree_2026-12-18/merge): the breadth-first kernel remains the
           fallback for exact bunching, compact storage and ranges under 64 hands; `run.gpu_kernel` names the kernel;
           `auto` unchanged on this Mac. Next (Kevin 2026-12-19, "build the right supports", one branch each, so the
-          fallback can go): compact 8-bit rows, shared rivers and trimmed rows natively, locks, 16-bit storage, exact
+          fallback can go): ~~compact 8-bit rows and trimmed rows~~ (done 2026-12-19, results/gpu_subtree_compact_2026-12-19:
+          compact rivers / turns 1.4-2.5x the CPU; flop trees measured slower on the subtree kernel, so they route to
+          breadth-first until its top walk is parallel), shared rivers natively, locks, 16-bit storage, exact
           bunching (kept on whichever kernel is faster), small ranges; then a measurement on a discrete GPU
           (slot b's CUDA / HIP port, branch theta-gpu-xplat). **CPU and GPU together** (device `both`, Kevin
           2026-12-19): engine `theta_postflop::gpu_split` (the subtree kernel's units split between the GPU and the CPU
