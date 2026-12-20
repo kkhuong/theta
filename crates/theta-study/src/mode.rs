@@ -32,10 +32,11 @@ pub const FAST_ACCURACY_PCT: f64 = 1.5;
 /// Default: postflop_solve's default accuracy (% of the pot) on a turn or a river.
 pub const HOME_ACCURACY_PCT: f64 = 0.5;
 /// Default: postflop_solve's default accuracy (% of the pot) on a flop (Kevin 2026-12-20, "lets go for more accuracy
-/// then, like 0.22% target"): at 0.5 % a flop's first decisions are still far from the converged answer (the 40bb SRP
+/// then, like 0.22% target"; then "for flops i think we do 0.05%", the same day: the 40bb SRP K72r BB root needs
+/// about 0.05 % to settle, about 1,300 iterations, roughly 9x the 0.5 % time): at 0.5 % a flop's first decisions are still far from the converged answer (the 40bb SRP
 /// K72r root checks 44 % at 0.5 %, 94 % at 0.03 %: results/sims_settled_2026-12-20); measured in
 /// results/flop_target_2026-12-20. Turns and rivers keep [`HOME_ACCURACY_PCT`].
-pub const FLOP_ACCURACY_PCT: f64 = 0.22;
+pub const FLOP_ACCURACY_PCT: f64 = 0.05;
 
 /// Default mode's accuracy target (% of the pot) for a board of `cards` cards: [`FLOP_ACCURACY_PCT`] on a flop,
 /// [`HOME_ACCURACY_PCT`] on a turn or a river.

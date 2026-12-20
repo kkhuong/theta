@@ -67,7 +67,7 @@ const POSITIONS = ['BB', 'SB', 'BTN', 'CO', 'HJ', 'LJ', 'U7', 'U8', 'U9'];
 
 export function postflopPage() {
   const savedForm = store.get('postflop.form', {});
-  // Accuracy blank: the street's default (defaultAccuracyPct: 0.22 % on a flop, 0.5 % on a turn or river). A form
+  // Accuracy blank: the street's default (defaultAccuracyPct: 0.05 % on a flop, 0.5 % on a turn or river). A form
   // saved before 2026-12-20 holds 0.5, the one default then: it becomes blank once (accuracyV 2).
   if (savedForm.accuracyV == null && Number(savedForm.accuracy) === 0.5) savedForm.accuracy = '';
   let f = { ...DEFAULT_FORM, ...savedForm, accuracyV: 2 };
