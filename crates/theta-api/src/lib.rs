@@ -30,6 +30,7 @@ pub mod postflop;
 use theta_study::spots::bunching as postflop_bunching;
 mod review;
 mod selfplay;
+mod simslib;
 pub mod reference;
 mod tools;
 mod tracker;
@@ -357,6 +358,7 @@ pub fn operations() -> Vec<Operation> {
         },
     ];
     list.extend(gui::operations());
+    list.extend(simslib::operations());
     list.extend(postflop_study_operations());
     list.extend(postflop::exploit_operations());
     list.extend(play_operations());
@@ -669,7 +671,7 @@ fn call_op(name: &str, args: &Value) -> Result<Output, String> {
         "play_review" => play::play_review(args),
         "play_end" => play::play_end(args),
         "play_structures" => play::play_structures(args),
-        _ => postflop::exploit_call(name, args).or_else(|| models::call(name, args)).or_else(|| gui::call(name, args)).unwrap_or_else(|| Err(format!(
+        _ => postflop::exploit_call(name, args).or_else(|| models::call(name, args)).or_else(|| gui::call(name, args)).or_else(|| simslib::call(name, args)).unwrap_or_else(|| Err(format!(
             "unknown operation \"{name}\"; available: {}",
             operations().iter().map(|o| o.name).collect::<Vec<_>>().join(", ")
         ))),
