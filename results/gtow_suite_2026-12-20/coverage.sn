@@ -1,0 +1,30 @@
+# How often tree_preset "gtow_library"'s two river sizes per SPR band include the size GTO Wizard's library picked, on
+# every river menu read of the Ks7d2c4h turn root (fixtures/gtow/k72_exact/menus_turn.json, source "read").
+#   snake coverage.sn            -> one line per turn line and the totals
+import json, os
+here = os.path.dirname(os.path.abspath(__file__))
+menus = json.load(open(os.path.join(here, '..', '..', 'fixtures', 'gtow', 'k72_exact', 'menus_turn.json')))['lines']
+# (low, high, OOP lead sizes, IP bet sizes) as crates/theta-study/src/spots/preset.rs; [] = all-in only
+BANDS = [(3.5, 1e9, [20, 75], [50, 100]), (2, 3.5, [20, 50], [75, 100]), (1.2, 2, [20, 33], [75, 100]),
+         (0.5, 1.2, [33, 50], [50, 75]), (0, 0.5, [20, 33], [])]
+near = lambda x, l: any(abs(v - x) <= 2 for v in l)  # GTO Wizard's ratios of rounded amounts: 50.59 = b50
+tot = {'BB': [0, 0], 'BTN': [0, 0]}
+for line, v in menus.items():
+    last = max([float(a[1:]) for a in line.split('-') if a.startswith('R')] or [0.0])
+    pot, behind = 8.5 + 2 * last, 36.5 - last  # turn root: pot 8.5bb, 36.5bb behind; the line ends in a call
+    spr = behind / pot
+    band = next(b for b in BANDS if b[0] <= spr < b[1])
+    c = {'BB': [0, 0], 'BTN': [0, 0]}
+    for card in v['cards'].values():
+        for who, sizes in (('BB', band[2]), ('BTN', band[3])):
+            m = card.get(who)
+            if not m or m['source']['bet'] != 'read':
+                continue
+            size = m['bet'][0] if m['bet'] else None
+            ok = (not sizes) if size is None else near(size, sizes)
+            for d in (c, tot):
+                d[who][1] += 1
+                d[who][0] += ok
+    print(f"{line:24s} SPR {spr:4.2f}  BB {c['BB'][0]}/{c['BB'][1]}  BTN {c['BTN'][0]}/{c['BTN'][1]}")
+for who in ('BB', 'BTN'):
+    print(f"{who}: GTO Wizard's size is one of the preset's two on {tot[who][0]} of {tot[who][1]} river menus ({100 * tot[who][0] / tot[who][1]:.1f} %)")
