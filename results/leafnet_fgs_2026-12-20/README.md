@@ -4,8 +4,9 @@ Kevin's question: in an FGS sim a hand that sees a flop can bust a player (a coo
 hand. Does Theta price that risk when it values a pot that goes postflop? Theta has an ICM leaf net for plain ICM.
 Under FGS it falls back to the chip values, applied as shares of the pot's prize-money swing.
 
-Branch `theta-leafnet-fgs`. Every solve ran on Runpod CPU pods (the Mac's benchmark lock was taken all night):
-`pod/pod.sh`, `pod/job.sh` and `pod/collect.sh`, the costs in `results/gpu_cloud/ledger.tsv`.
+Branch `theta-leafnet-fgs`. Every flop solve ran on Runpod CPU pods (the Mac's benchmark lock was busy all night;
+`pod/pod.sh`, `pod/job.sh` and `pod/collect.sh`, the costs in `results/gpu_cloud/ledger.tsv`); training and the tests
+ran on the Mac once the lock came free.
 
 **Ante structure, every spot:** 8-max, blinds 0.5/1, BB ante of 1bb posted first, from the stack
 (`bb_ante_first` / `BigBlindAnteFirst`). No other ante.
