@@ -4,7 +4,7 @@
 #
 #   runpod.sh price     [--gpu G] [--cloud C]            $/h and stock (GraphQL + the v2 catalog)
 #   runpod.sh balance                                    account balance, spend rate, the ledger's total so far
-#   runpod.sh launch    [--gpu G] [--cloud C] [--minutes N] [--commit SHA] [--quick] [--yes] [--dry-run]
+#   runpod.sh launch    [--gpu G] [--cloud C] [--minutes N] [--commit SHA] [--quick] [--script S] [--yes] [--dry-run]
 #   runpod.sh status    [POD]                            theta-bench-* pods (or one)
 #   runpod.sh logs      POD [--follow]                   the container's log (v2 SSE stream)
 #   runpod.sh fetch     POD                              results from the pod's log into results/gpu_cloud_<date>_<gpu>/
@@ -13,8 +13,10 @@
 #   runpod.sh run       [launch options] --yes           launch, follow, fetch, ALWAYS terminate (trap), report the cost
 #   runpod.sh fetch-from-text FILE                       decode a saved / pasted log (console) into results/
 #   runpod.sh ledger-add --gpu G --cloud C --minutes N --cost USD [--pod ID] [--note TEXT]   a console session's cost
-#   runpod.sh start-command [--commit SHA]               the pod start command (for the web console)
+#   runpod.sh start-command [--commit SHA] [--script S]  the pod start command (for the web console)
 #
+# --script: the in-pod script under scripts/gpu-cloud/ (default bench_gpu.sh; setup_check.sh checks the one-command
+# setup on the bare image). Every stop, the results block and the ledger are the same for any script.
 # --gpu: "NVIDIA L4" (default), "NVIDIA GeForce RTX 4090", "AMD Instinct MI300X OAM" (Vulkan through Mesa RADV,
 # untested; only secure cloud, often out of stock), or any id from `price --all`. --cloud: secure (default) | community.
 # --minutes: the planned work (default 60); the pod is stopped at minutes+30 whatever happens.
@@ -40,6 +42,7 @@ PREFIX=theta-bench
 die() { echo "runpod.sh: $*" >&2; exit 1; }
 note() { echo "runpod.sh: $*" >&2; }
 
+SCRIPT=scripts/gpu-cloud/bench_gpu.sh
 GPU="NVIDIA L4"; CLOUD=secure; MINUTES=60; COMMIT=""; YES=0; DRY=0; QUICK=0; FOLLOW=0; ALL=0
 COST=""; POD_ARG=""; NOTE=""; FILE=""
 
@@ -135,15 +138,17 @@ cmd_balance() {
   echo "ledger ($LEDGER): \$$(ledger_total) spent of the \$$BUDGET budget"
 }
 
-start_command() { # the container's command: clone the public mirror at THETA_COMMIT and run bench_gpu.sh
-  printf '%s' 'bash -c "export DEBIAN_FRONTEND=noninteractive; rm -rf /opt/theta; apt-get update -qq && apt-get install -y -qq git ca-certificates curl >/dev/null && git clone -q https://github.com/kkhuong/theta /opt/theta && git -C /opt/theta checkout -q $THETA_COMMIT && exec bash /opt/theta/scripts/gpu-cloud/bench_gpu.sh"'
+# The container's command: clone the public mirror at THETA_COMMIT and run SCRIPT (bench_gpu.sh by default).
+inner_command() {
+  printf '%s' 'export DEBIAN_FRONTEND=noninteractive; rm -rf /opt/theta; apt-get update -qq && apt-get install -y -qq git ca-certificates curl >/dev/null && git clone -q https://github.com/kkhuong/theta /opt/theta && git -C /opt/theta checkout -q $THETA_COMMIT && exec bash /opt/theta/'"$SCRIPT"
 }
+start_command() { printf 'bash -c "%s"' "$(inner_command)"; }
 
 mirror_head() { git ls-remote "$MIRROR" refs/heads/main 2>/dev/null | cut -f1; }
 
 pod_body() { # name stop_at
   local inner
-  inner='export DEBIAN_FRONTEND=noninteractive; rm -rf /opt/theta; apt-get update -qq && apt-get install -y -qq git ca-certificates curl >/dev/null && git clone -q https://github.com/kkhuong/theta /opt/theta && git -C /opt/theta checkout -q $THETA_COMMIT && exec bash /opt/theta/scripts/gpu-cloud/bench_gpu.sh'
+  inner=$(inner_command)
   jq -cn --arg name "$1" --arg image "$IMAGE" --arg gpu "$GPU" --arg cloud "$(cloud_upper)" --argjson disk "$DISK" \
     --arg commit "$COMMIT" --arg minutes "$MINUTES" --arg quick "$QUICK" --arg stop "$2" --arg inner "$inner" '{
       name: $name, image: $image, cloud: $cloud, disk: $disk,
@@ -182,6 +187,7 @@ cmd_launch() {
   echo "after this:     \$$total of the \$$BUDGET budget"
   echo "commit:         $COMMIT ($MIRROR)"
   echo "image:          $IMAGE, container disk $DISK GB"
+  echo "script:         $SCRIPT"
   awk -v t="$total" -v b="$BUDGET" 'BEGIN { exit !(t > b) }' && die "refused: \$$total would pass the \$$BUDGET budget"
   if [ "$YES" != 1 ] && [ "$DRY" != 1 ]; then die "not launched: add --yes to launch (Kevin approves the cost first)"; fi
   name="$PREFIX-$(date -u +%Y%m%d-%H%M%S)"
@@ -371,6 +377,7 @@ while [ $# -gt 0 ]; do
     --cloud) CLOUD=$2; shift ;;
     --minutes) MINUTES=$2; shift ;;
     --commit) COMMIT=$2; shift ;;
+    --script) SCRIPT=$2; shift ;;
     --cost) COST=$2; shift ;;
     --pod) POD_ARG=$2; shift ;;
     --note) NOTE=$2; shift ;;
@@ -387,6 +394,9 @@ while [ $# -gt 0 ]; do
   shift
 done
 case $CLOUD in secure|community) ;; *) die "--cloud secure or community" ;; esac
+case $SCRIPT in scripts/gpu-cloud/*.sh) ;; *) die "--script scripts/gpu-cloud/NAME.sh" ;; esac
+case $SCRIPT in *[!A-Za-z0-9_./-]*|*..*) die "--script: a plain path under scripts/gpu-cloud/" ;; esac
+[ -f "$THETA/$SCRIPT" ] || die "--script $SCRIPT: no such file in this checkout"
 case $MINUTES in ''|*[!0-9]*) die "--minutes N (whole minutes)" ;; esac
 [ "$MINUTES" -ge 10 ] && [ "$MINUTES" -le 180 ] || die "--minutes between 10 and 180"
 case $GPU in "AMD "*) note "AMD: Vulkan through Mesa RADV in the container, untested on Runpod; secure cloud only" ;; esac
