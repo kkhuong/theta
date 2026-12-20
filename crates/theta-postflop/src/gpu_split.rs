@@ -100,7 +100,9 @@ impl SplitRun {
                 return Err(format!("gpu_share {s}: between 0 and 1 (exclusive)"));
             }
         }
-        let gpu = SubtreeSolver::new(game)?;
+        // The full tree: the CPU's top walk here sums a chance node's children itself, without a reduced tree's
+        // left-out cards.
+        let gpu = SubtreeSolver::with_isomorphism(game, false)?;
         if gpu.units() < 2 {
             return Err("the tree is one unit for the subtree kernel: nothing to split (use the GPU or the CPU)".into());
         }

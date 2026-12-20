@@ -28,6 +28,8 @@ var<workgroup> T1: array<f32, TG>;
 var<workgroup> G: array<f32, NG>;
 var<workgroup> CT: array<f32, NCT>;
 var<workgroup> flags: array<atomic<u32>, 3>;
+// A reduced tree's twins' values pass through this row (MRSIZE: MAXH with left-out cards, else 1).
+var<workgroup> MR: array<f32, MRSIZE>;
 
 var<private> lid: u32;
 var<private> ct: u32;
@@ -52,6 +54,8 @@ var<private> OFF_LOFF: u32;
 var<private> OFF_SEG: u32;
 var<private> OFF_UNITS: u32;
 var<private> OFF_COEF: u32;
+var<private> OFF_MIR: u32;
+var<private> OFF_PERM: u32;
 
 alias Row = array<f32, HPT>;
 
@@ -320,6 +324,30 @@ fn visit_D(v: u32, ro: Row, rt: Row) -> Row {
                 if (a == 0u) { acc[q] = x; } else { acc[q] = acc[q] + x; }
             }
         }
+        // The cards a reduced tree left out whose representative is this child: its values with the traverser's
+        // hands' suits swapped (the CPU's `chance_sum` mirrors), through workgroup memory. Uniform: every thread reads
+        // the same list.
+        let ml = nd(v, 5u) & 0xFFFFFFu;
+        if (MRSIZE > 1u && chance && ml != 0u) {
+            let ms = OFF_MIR + ml - 1u;
+            let mc = tab[ms];
+            for (var j = 0u; j < mc; j++) {
+                let e = tab[ms + 1u + j];
+                if ((e & 255u) != a) { continue; }
+                let pb = OFF_PERM + (ct * 6u + ((e >> 8u) & 255u)) * MAXH;
+                let mcard = e >> 16u;
+                workgroupBarrier();
+                for (var q = 0u; q < HPT; q++) {
+                    let h = lid + q * TG;
+                    if (h < nt) { MR[h] = cv[q]; }
+                }
+                workgroupBarrier();
+                for (var q = 0u; q < HPT; q++) {
+                    let h = lid + q * TG;
+                    if (h < nt && !holds(hand_of(toff, nt, h), mcard)) { acc[q] = acc[q] + MR[tab[pb + h]]; }
+                }
+            }
+        }
         ch += nd(ch, 4u);
     }
     if (chance) {
@@ -374,6 +402,8 @@ fn walk(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index) l
     OFF_SEG = tab[7];
     OFF_UNITS = tab[8];
     OFF_COEF = tab[9];
+    OFF_MIR = tab[10];
+    OFF_PERM = tab[11];
     ct = p.trav;
     co = 1u - ct;
     if (ct == 0u) { nt = p.n0; no = p.n1; toff = 0u; ooff = p.n0; } else { nt = p.n1; no = p.n0; toff = p.n0; ooff = 0u; }
