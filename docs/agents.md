@@ -481,6 +481,11 @@ not depend on the machine.
     (CMD in the slot's theta/ with its `CARGO_TARGET_DIR`) before CMD: build and test in a slot with
     `scripts/slot.sh run d -- cargo nextest run ...`. `scripts/bench.sh lock -- CMD` still holds the lock around
     a build (no window: Kani, a build before a nested `run`).
+    **No waiting behind a lock that only waits** (Kevin 2026-12-20): while a holder waits for a quiet machine the
+    lock carries `quiet_wait` and `bench.sh wait` returns at once; the quiet wait is capped at `BENCH_QUIET_MAX`
+    (default 1800 s), after which the timing runs anyway marked noisy (`noisy:` in meta.txt, `BENCH_NOISY=1` for
+    CMD; `BENCH_QUIET_STRICT=1` exits 3 instead); and `bench.sh wait` stops waiting once a timing has held the lock
+    for `BENCH_HOLD_MAX` (default 2700 s, 45 minutes). Read noisy timings as indicative only.
 - **Program names** (2026-12-17): `programs.toml` holds the prefix and every program name (`theta`, `theta-website`, `theta-upi`,
   `theta-desktop`, `theta-tracker`, `theta-data`, `theta-release`, `theta-check`); `crates/theta-runtime/src/programs.rs` is generated
   from it (code prints `programs::WEBSITE` and so on). `scripts/rename-programs.sh` (after editing the prefix) rewrites every
