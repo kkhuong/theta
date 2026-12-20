@@ -13,3 +13,4 @@ date_utc	pod_id	gpu	cloud	usd_per_hr	minutes	cost_usd	cost_source	commit	note
 2026-12-20T13:43:58Z	zc6ujp3g7ukl7y	NVIDIA GeForce RTX 4090	community	0.34	15	0.085	estimate (rate x minutes)	4cea861	cubecl run (CUDA broken on that host: cuInit 999)
 2026-12-20T13:52:25Z	pf073kj4ye8hus	NVIDIA GeForce RTX 4090	secure	0.89	13	0.193	estimate (rate x minutes)	4cea861	cubecl run, nvidia/cuda image, secure
 2026-12-20T14:22:40Z	pophyopbd8sja8	NVIDIA GeForce RTX 4090	secure	0.89	11	0.163	estimate (rate x minutes)	19261fd	run
+2026-12-20T16:37:11Z	e612ecppdfmsqx	NVIDIA GeForce RTX 4090	secure	0.89	25	0.371	estimate (rate x minutes)	-	driver-595 river_polar bug: bisected and fixed (theta-wgpu-buffix)
