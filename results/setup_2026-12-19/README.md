@@ -63,9 +63,9 @@ Extra build time (the tuned build and its check, after the portable build; the s
 | Runner | Portable (gpu-wgpu) | + tuned build and same-bits check | Chosen |
 |---|---|---|---|
 | ubuntu-24.04 | 235 s | +288 s | target-native (same bits) |
-| windows-2025 | 517 s | WINDOWS_NATIVE | |
+| windows-2025 | 517 s | +580 s | target-native (same bits) |
 
-So a first setup takes about twice as long. On Apple silicon the portable build already targets the M1 and later
+So a first setup takes about twice as long (Linux 235 -> 523 s, Windows 517 -> 1097 s on 4 vCPUs). On Apple silicon the portable build already targets the M1 and later
 (docs/PLATFORMS.md); the tuned copy matters most on x86_64 (AVX2, FMA, AVX-512). Its speed was not measured here
 (GTOpen's number is theirs; theta's own x86 A/B is `scripts/x86-ab.sh`).
 
