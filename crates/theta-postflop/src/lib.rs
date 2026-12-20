@@ -52,6 +52,8 @@ pub mod gpu_wgpu;
 #[cfg(feature = "gpu-cubecl")]
 pub mod gpu_cubecl;
 pub mod kernel;
+/// The lock of one exploit-ladder step: a decision's solved strategy with a leak put in (postflop_ladder).
+pub mod ladder;
 pub mod save;
 /// The settled-root check: a solve's first decisions have stopped moving (reports, Play reviews).
 pub mod settle;

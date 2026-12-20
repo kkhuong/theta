@@ -1,0 +1,15 @@
+{
+ "about": "postflop_ladder (an overfold ladder facing a river bet, OOP's check held at theory), postflop_ladders (list, CSV export, remove)",
+ "steps": [
+  {"op": "postflop_solve", "args": {"board": "Ks9d5c2h2d", "pot": 20, "stack": 40,
+   "oop_range": "AA-22,AK-A8,KQ-K9,QJ,JT,T9s,98s", "ip_range": "AA-22,AK-A8,KQ-KT,QJ,JT,T9s,87s",
+   "bets": {"river": {"bet": "50,100", "raise": "100"}}, "accuracy": 0.2, "max_iterations": 400, "handle": "g-ladder"}, "quiet": true},
+  {"op": "postflop_ladder", "args": {"handle": "g-ladder", "line": "check, bet 50", "leak": "overfold", "steps": [5, 20],
+   "max_iterations": 200, "save_to": "{TMP}/ladder", "precision": "f32"}},
+  {"op": "postflop_ladders", "args": {"handle": "g-ladder"}},
+  {"op": "postflop_ladders", "args": {"handle": "g-ladder", "index": 0, "format": "csv"}, "only": ["/text"]},
+  {"op": "postflop_ladder", "args": {"handle": "g-ladder", "line": "", "leak": "overfold"}, "error": true},
+  {"op": "postflop_ladders", "args": {"handle": "g-ladder", "index": 0, "remove": true}},
+  {"op": "postflop_close", "args": {"handle": "g-ladder"}, "quiet": true}
+ ]
+}

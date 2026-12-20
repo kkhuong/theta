@@ -1,0 +1,2023 @@
+{
+  "case": "postflop_ladder",
+  "about": "postflop_ladder (an overfold ladder facing a river bet, OOP's check held at theory), postflop_ladders (list, CSV export, remove)",
+  "steps": [
+    {
+      "op": "postflop_ladder",
+      "json": {
+        "name": "OOP overfold at OOP x, IP b50",
+        "path": "r:0:c:b10",
+        "line": "OOP x, IP b50",
+        "player": "OOP",
+        "leak": "overfold",
+        "from": [
+          "c"
+        ],
+        "to": "f",
+        "steps": [
+          5.0,
+          20.0
+        ],
+        "earlier_at_theory": true,
+        "earlier_locked": [
+          "r:0"
+        ],
+        "accuracy": 0.5,
+        "max_iterations": 200,
+        "units": "chips",
+        "save_to": "{TMP}/ladder",
+        "cancelled": false,
+        "created": "<masked>",
+        "theory": {
+          "points": 0,
+          "applied": 0,
+          "node": [
+            {
+              "label": "Fold",
+              "short": "f",
+              "token": "f",
+              "frequency": 0.38032
+            },
+            {
+              "label": "Call 10",
+              "short": "c",
+              "token": "c",
+              "frequency": 0.43202
+            },
+            {
+              "label": "All-in 40",
+              "short": "allin",
+              "token": "b40",
+              "frequency": 0.18765
+            }
+          ],
+          "game_value": {
+            "oop": 10.11795,
+            "ip": 9.88205
+          },
+          "node_ev": {
+            "oop": 5.76647,
+            "ip": 14.23353
+          },
+          "replies": [
+            {
+              "path": "r:0:c",
+              "at": "before",
+              "line": "OOP x",
+              "player": "IP",
+              "actions": [
+                {
+                  "label": "Check",
+                  "short": "x",
+                  "token": "c",
+                  "frequency": 0.55111
+                },
+                {
+                  "label": "Bet 10 (50%)",
+                  "short": "b50",
+                  "token": "b10",
+                  "frequency": 0.17327
+                },
+                {
+                  "label": "Bet 20 (100%)",
+                  "short": "b100",
+                  "token": "b20",
+                  "frequency": 0.27562
+                }
+              ],
+              "grid": {
+                "AA": {
+                  "combos": 6.0,
+                  "strategy": [
+                    0.0,
+                    0.4104,
+                    0.5896
+                  ]
+                },
+                "AKs": {
+                  "combos": 3.0,
+                  "strategy": [
+                    0.0,
+                    0.24331,
+                    0.75669
+                  ]
+                },
+                "AQs": {
+                  "combos": 4.0,
+                  "strategy": [
+                    0.9995,
+                    0.00035,
+                    0.00015
+                  ]
+                },
+                "AJs": {
+                  "combos": 4.0,
+                  "strategy": [
+                    0.99932,
+                    0.00052,
+                    0.00016
+                  ]
+                },
+                "ATs": {
+                  "combos": 4.0,
+                  "strategy": [
+                    0.98306,
+                    0.00049,
+                    0.01644
+                  ]
+                },
+                "A9s": {
+                  "combos": 3.0,
+                  "strategy": [
+                    0.87054,
+                    0.11638,
+                    0.01308
+                  ]
+                },
+                "A8s": {
+                  "combos": 4.0,
+                  "strategy": [
+                    0.91073,
+                    0.00051,
+                    0.08877
+                  ]
+                },
+                "AKo": {
+                  "combos": 9.0,
+                  "strategy": [
+                    0.0,
+                    0.24331,
+                    0.75669
+                  ]
+                },
+                "KK": {
+                  "combos": 3.0,
+                  "strategy": [
+                    0.0,
+                    0.53681,
+                    0.46318
+                  ]
+                },
+                "KQs": {
+                  "combos": 3.0,
+                  "strategy": [
+                    0.00005,
+                    0.04008,
+                    0.95987
+                  ]
+                },
+                "KJs": {
+                  "combos": 3.0,
+                  "strategy": [
+                    0.00022,
+                    0.20793,
+                    0.79185
+                  ]
+                },
+                "KTs": {
+                  "combos": 3.0,
+                  "strategy": [
+                    0.00069,
+                    0.95268,
+                    0.04664
+                  ]
+                },
+                "AQo": {
+                  "combos": 12.0,
+                  "strategy": [
+                    0.9995,
+                    0.00035,
+                    0.00015
+                  ]
+                },
+                "KQo": {
+                  "combos": 9.0,
+                  "strategy": [
+                    0.00005,
+                    0.04008,
+                    0.95987
+                  ]
+                },
+                "QQ": {
+                  "combos": 6.0,
+                  "strategy": [
+                    0.59619,
+                    0.39941,
+                    0.00439
+                  ]
+                },
+                "QJs": {
+                  "combos": 4.0,
+                  "strategy": [
+                    0.21234,
+                    0.01675,
+                    0.77091
+                  ]
+                },
+                "AJo": {
+                  "combos": 12.0,
+                  "strategy": [
+                    0.99932,
+                    0.00052,
+                    0.00016
+                  ]
+                },
+                "KJo": {
+                  "combos": 9.0,
+                  "strategy": [
+                    0.00022,
+                    0.20793,
+                    0.79185
+                  ]
+                },
+                "QJo": {
+                  "combos": 12.0,
+                  "strategy": [
+                    0.21234,
+                    0.01675,
+                    0.77091
+                  ]
+                },
+                "JJ": {
+                  "combos": 6.0,
+                  "strategy": [
+                    0.49958,
+                    0.49499,
+                    0.00543
+                  ]
+                },
+                "JTs": {
+                  "combos": 4.0,
+                  "strategy": [
+                    0.22342,
+                    0.49377,
+                    0.28281
+                  ]
+                },
+                "ATo": {
+                  "combos": 12.0,
+                  "strategy": [
+                    0.98306,
+                    0.00049,
+                    0.01644
+                  ]
+                },
+                "KTo": {
+                  "combos": 9.0,
+                  "strategy": [
+                    0.00069,
+                    0.95327,
+                    0.04604
+                  ]
+                },
+                "JTo": {
+                  "combos": 12.0,
+                  "strategy": [
+                    0.22342,
+                    0.49377,
+                    0.28281
+                  ]
+                },
+                "TT": {
+                  "combos": 6.0,
+                  "strategy": [
+                    0.97097,
+                    0.02426,
+                    0.00477
+                  ]
+                },
+                "T9s": {
+                  "combos": 3.0,
+                  "strategy": [
+                    0.9985,
+                    0.00092,
+                    0.00059
+                  ]
+                },
+                "A9o": {
+                  "combos": 9.0,
+                  "strategy": [
+                    0.87054,
+                    0.11638,
+                    0.01308
+                  ]
+                },
+                "99": {
+                  "combos": 3.0,
+                  "strategy": [
+                    0.0,
+                    0.33494,
+                    0.66506
+                  ]
+                },
+                "A8o": {
+                  "combos": 12.0,
+                  "strategy": [
+                    0.91073,
+                    0.00051,
+                    0.08877
+                  ]
+                },
+                "88": {
+                  "combos": 6.0,
+                  "strategy": [
+                    0.99975,
+                    0.00011,
+                    0.00014
+                  ]
+                },
+                "87s": {
+                  "combos": 4.0,
+                  "strategy": [
+                    0.00054,
+                    0.43629,
+                    0.56317
+                  ]
+                },
+                "77": {
+                  "combos": 6.0,
+                  "strategy": [
+                    0.99973,
+                    0.00013,
+                    0.00014
+                  ]
+                },
+                "66": {
+                  "combos": 6.0,
+                  "strategy": [
+                    0.99973,
+                    0.00013,
+                    0.00014
+                  ]
+                },
+                "55": {
+                  "combos": 3.0,
+                  "strategy": [
+                    0.0,
+                    0.01537,
+                    0.98463
+                  ]
+                },
+                "44": {
+                  "combos": 6.0,
+                  "strategy": [
+                    0.99972,
+                    0.00014,
+                    0.00014
+                  ]
+                },
+                "33": {
+                  "combos": 6.0,
+                  "strategy": [
+                    0.99965,
+                    0.00021,
+                    0.00014
+                  ]
+                },
+                "22": {
+                  "combos": 1.0,
+                  "strategy": [
+                    0.0,
+                    0.01551,
+                    0.98449
+                  ]
+                }
+              }
+            },
+            {
+              "path": "r:0:c:b10:b40",
+              "at": "after b40",
+              "line": "OOP x, IP b50, OOP allin",
+              "player": "IP",
+              "actions": [
+                {
+                  "label": "Fold",
+                  "short": "f",
+                  "token": "f",
+                  "frequency": 0.55773
+                },
+                {
+                  "label": "Call 30",
+                  "short": "c",
+                  "token": "c",
+                  "frequency": 0.44227
+                }
+              ],
+              "grid": {
+                "AA": {
+                  "combos": 2.46237,
+                  "strategy": [
+                    0.0,
+                    1.0
+                  ]
+                },
+                "AKs": {
+                  "combos": 0.72994,
+                  "strategy": [
+                    0.0001,
+                    0.9999
+                  ]
+                },
+                "AQs": {
+                  "combos": 0.00139,
+                  "strategy": [
+                    0.93638,
+                    0.06362
+                  ]
+                },
+                "AJs": {
+                  "combos": 0.0021,
+                  "strategy": [
+                    0.99795,
+                    0.00205
+                  ]
+                },
+                "ATs": {
+                  "combos": 0.00198,
+                  "strategy": [
+                    0.99783,
+                    0.00217
+                  ]
+                },
+                "A9s": {
+                  "combos": 0.34914,
+                  "strategy": [
+                    0.99532,
+                    0.00468
+                  ]
+                },
+                "A8s": {
+                  "combos": 0.00202,
+                  "strategy": [
+                    0.99787,
+                    0.00213
+                  ]
+                },
+                "AKo": {
+                  "combos": 2.18981,
+                  "strategy": [
+                    0.0001,
+                    0.9999
+                  ]
+                },
+                "KK": {
+                  "combos": 1.61044,
+                  "strategy": [
+                    0.0,
+                    1.0
+                  ]
+                },
+                "KQs": {
+                  "combos": 0.12025,
+                  "strategy": [
+                    0.0012,
+                    0.9988
+                  ]
+                },
+                "KJs": {
+                  "combos": 0.62379,
+                  "strategy": [
+                    0.01447,
+                    0.98553
+                  ]
+                },
+                "KTs": {
+                  "combos": 2.85803,
+                  "strategy": [
+                    0.44618,
+                    0.55382
+                  ]
+                },
+                "AQo": {
+                  "combos": 0.00417,
+                  "strategy": [
+                    0.93638,
+                    0.06362
+                  ]
+                },
+                "KQo": {
+                  "combos": 0.36076,
+                  "strategy": [
+                    0.0012,
+                    0.9988
+                  ]
+                },
+                "QQ": {
+                  "combos": 2.39648,
+                  "strategy": [
+                    0.99231,
+                    0.00769
+                  ]
+                },
+                "QJs": {
+                  "combos": 0.06699,
+                  "strategy": [
+                    0.99994,
+                    0.00006
+                  ]
+                },
+                "AJo": {
+                  "combos": 0.00629,
+                  "strategy": [
+                    0.99795,
+                    0.00205
+                  ]
+                },
+                "KJo": {
+                  "combos": 1.87138,
+                  "strategy": [
+                    0.01447,
+                    0.98553
+                  ]
+                },
+                "QJo": {
+                  "combos": 0.20097,
+                  "strategy": [
+                    0.99994,
+                    0.00006
+                  ]
+                },
+                "JJ": {
+                  "combos": 2.96996,
+                  "strategy": [
+                    0.99525,
+                    0.00475
+                  ]
+                },
+                "JTs": {
+                  "combos": 1.97507,
+                  "strategy": [
+                    1.0,
+                    0.0
+                  ]
+                },
+                "ATo": {
+                  "combos": 0.00594,
+                  "strategy": [
+                    0.99783,
+                    0.00217
+                  ]
+                },
+                "KTo": {
+                  "combos": 8.57941,
+                  "strategy": [
+                    0.44459,
+                    0.55541
+                  ]
+                },
+                "JTo": {
+                  "combos": 5.92521,
+                  "strategy": [
+                    1.0,
+                    0.0
+                  ]
+                },
+                "TT": {
+                  "combos": 0.14556,
+                  "strategy": [
+                    0.95698,
+                    0.04302
+                  ]
+                },
+                "T9s": {
+                  "combos": 0.00275,
+                  "strategy": [
+                    0.78801,
+                    0.21199
+                  ]
+                },
+                "A9o": {
+                  "combos": 1.04741,
+                  "strategy": [
+                    0.99532,
+                    0.00468
+                  ]
+                },
+                "99": {
+                  "combos": 1.00482,
+                  "strategy": [
+                    0.0,
+                    1.0
+                  ]
+                },
+                "A8o": {
+                  "combos": 0.00606,
+                  "strategy": [
+                    0.99787,
+                    0.00213
+                  ]
+                },
+                "88": {
+                  "combos": 0.00066,
+                  "strategy": [
+                    0.08259,
+                    0.91741
+                  ]
+                },
+                "87s": {
+                  "combos": 1.74515,
+                  "strategy": [
+                    1.0,
+                    0.0
+                  ]
+                },
+                "77": {
+                  "combos": 0.00075,
+                  "strategy": [
+                    0.18334,
+                    0.81666
+                  ]
+                },
+                "66": {
+                  "combos": 0.00077,
+                  "strategy": [
+                    0.24556,
+                    0.75444
+                  ]
+                },
+                "55": {
+                  "combos": 0.0461,
+                  "strategy": [
+                    0.00007,
+                    0.99993
+                  ]
+                },
+                "44": {
+                  "combos": 0.00086,
+                  "strategy": [
+                    0.39957,
+                    0.60043
+                  ]
+                },
+                "33": {
+                  "combos": 0.00124,
+                  "strategy": [
+                    0.66232,
+                    0.33768
+                  ]
+                },
+                "22": {
+                  "combos": 0.01551,
+                  "strategy": [
+                    0.00007,
+                    0.99993
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "rows": [
+          {
+            "points": 5.0,
+            "applied": 5.0,
+            "available": "<masked>",
+            "node": [
+              {
+                "label": "Fold",
+                "short": "f",
+                "token": "f",
+                "frequency": 0.43032
+              },
+              {
+                "label": "Call 10",
+                "short": "c",
+                "token": "c",
+                "frequency": 0.38202
+              },
+              {
+                "label": "All-in 40",
+                "short": "allin",
+                "token": "b40",
+                "frequency": 0.18765
+              }
+            ],
+            "game_value": {
+              "oop": 10.06986,
+              "ip": 9.93014
+            },
+            "change": {
+              "oop": -0.04809,
+              "ip": 0.04809
+            },
+            "node_ev": {
+              "oop": 8.61533,
+              "ip": 11.38467
+            },
+            "node_ev_change": {
+              "oop": 2.84886,
+              "ip": -2.84886
+            },
+            "replies": [
+              {
+                "path": "r:0:c",
+                "at": "before",
+                "line": "OOP x",
+                "player": "IP",
+                "actions": [
+                  {
+                    "label": "Check",
+                    "short": "x",
+                    "token": "c",
+                    "frequency": 0.51033
+                  },
+                  {
+                    "label": "Bet 10 (50%)",
+                    "short": "b50",
+                    "token": "b10",
+                    "frequency": 0.23567
+                  },
+                  {
+                    "label": "Bet 20 (100%)",
+                    "short": "b100",
+                    "token": "b20",
+                    "frequency": 0.25401
+                  }
+                ],
+                "grid": {
+                  "AA": {
+                    "combos": 6.0,
+                    "strategy": [
+                      0.0,
+                      0.52834,
+                      0.47166
+                    ]
+                  },
+                  "AKs": {
+                    "combos": 3.0,
+                    "strategy": [
+                      0.0,
+                      0.08391,
+                      0.91609
+                    ]
+                  },
+                  "AQs": {
+                    "combos": 4.0,
+                    "strategy": [
+                      1.0,
+                      0.0,
+                      0.0
+                    ]
+                  },
+                  "AJs": {
+                    "combos": 4.0,
+                    "strategy": [
+                      1.0,
+                      0.0,
+                      0.0
+                    ]
+                  },
+                  "ATs": {
+                    "combos": 4.0,
+                    "strategy": [
+                      0.89485,
+                      0.02786,
+                      0.07729
+                    ]
+                  },
+                  "A9s": {
+                    "combos": 3.0,
+                    "strategy": [
+                      0.99371,
+                      0.00629,
+                      0.0
+                    ]
+                  },
+                  "A8s": {
+                    "combos": 4.0,
+                    "strategy": [
+                      0.62116,
+                      0.17523,
+                      0.20362
+                    ]
+                  },
+                  "AKo": {
+                    "combos": 9.0,
+                    "strategy": [
+                      0.0,
+                      0.08303,
+                      0.91697
+                    ]
+                  },
+                  "KK": {
+                    "combos": 3.0,
+                    "strategy": [
+                      0.0,
+                      0.57475,
+                      0.42525
+                    ]
+                  },
+                  "KQs": {
+                    "combos": 3.0,
+                    "strategy": [
+                      0.0,
+                      0.05261,
+                      0.94739
+                    ]
+                  },
+                  "KJs": {
+                    "combos": 3.0,
+                    "strategy": [
+                      0.0,
+                      0.44277,
+                      0.55723
+                    ]
+                  },
+                  "KTs": {
+                    "combos": 3.0,
+                    "strategy": [
+                      0.01692,
+                      0.97802,
+                      0.00505
+                    ]
+                  },
+                  "AQo": {
+                    "combos": 12.0,
+                    "strategy": [
+                      1.0,
+                      0.0,
+                      0.0
+                    ]
+                  },
+                  "KQo": {
+                    "combos": 9.0,
+                    "strategy": [
+                      0.0,
+                      0.05261,
+                      0.94739
+                    ]
+                  },
+                  "QQ": {
+                    "combos": 6.0,
+                    "strategy": [
+                      0.79213,
+                      0.20787,
+                      0.0
+                    ]
+                  },
+                  "QJs": {
+                    "combos": 4.0,
+                    "strategy": [
+                      0.00997,
+                      0.20673,
+                      0.7833
+                    ]
+                  },
+                  "AJo": {
+                    "combos": 12.0,
+                    "strategy": [
+                      1.0,
+                      0.0,
+                      0.0
+                    ]
+                  },
+                  "KJo": {
+                    "combos": 9.0,
+                    "strategy": [
+                      0.0,
+                      0.44202,
+                      0.55798
+                    ]
+                  },
+                  "QJo": {
+                    "combos": 12.0,
+                    "strategy": [
+                      0.00997,
+                      0.20673,
+                      0.7833
+                    ]
+                  },
+                  "JJ": {
+                    "combos": 6.0,
+                    "strategy": [
+                      0.54191,
+                      0.45809,
+                      0.0
+                    ]
+                  },
+                  "JTs": {
+                    "combos": 4.0,
+                    "strategy": [
+                      0.04355,
+                      0.86936,
+                      0.08709
+                    ]
+                  },
+                  "ATo": {
+                    "combos": 12.0,
+                    "strategy": [
+                      0.89459,
+                      0.028,
+                      0.0774
+                    ]
+                  },
+                  "KTo": {
+                    "combos": 9.0,
+                    "strategy": [
+                      0.01667,
+                      0.97862,
+                      0.00471
+                    ]
+                  },
+                  "JTo": {
+                    "combos": 12.0,
+                    "strategy": [
+                      0.04357,
+                      0.86919,
+                      0.08725
+                    ]
+                  },
+                  "TT": {
+                    "combos": 6.0,
+                    "strategy": [
+                      1.0,
+                      0.0,
+                      0.0
+                    ]
+                  },
+                  "T9s": {
+                    "combos": 3.0,
+                    "strategy": [
+                      1.0,
+                      0.0,
+                      0.0
+                    ]
+                  },
+                  "A9o": {
+                    "combos": 9.0,
+                    "strategy": [
+                      0.99373,
+                      0.00627,
+                      0.0
+                    ]
+                  },
+                  "99": {
+                    "combos": 3.0,
+                    "strategy": [
+                      0.0,
+                      0.54722,
+                      0.45278
+                    ]
+                  },
+                  "A8o": {
+                    "combos": 12.0,
+                    "strategy": [
+                      0.62116,
+                      0.17522,
+                      0.20362
+                    ]
+                  },
+                  "88": {
+                    "combos": 6.0,
+                    "strategy": [
+                      1.0,
+                      0.0,
+                      0.0
+                    ]
+                  },
+                  "87s": {
+                    "combos": 4.0,
+                    "strategy": [
+                      0.0,
+                      0.82002,
+                      0.17998
+                    ]
+                  },
+                  "77": {
+                    "combos": 6.0,
+                    "strategy": [
+                      1.0,
+                      0.0,
+                      0.0
+                    ]
+                  },
+                  "66": {
+                    "combos": 6.0,
+                    "strategy": [
+                      0.93416,
+                      0.06584,
+                      0.0
+                    ]
+                  },
+                  "55": {
+                    "combos": 3.0,
+                    "strategy": [
+                      0.0,
+                      0.01736,
+                      0.98264
+                    ]
+                  },
+                  "44": {
+                    "combos": 6.0,
+                    "strategy": [
+                      1.0,
+                      0.0,
+                      0.0
+                    ]
+                  },
+                  "33": {
+                    "combos": 6.0,
+                    "strategy": [
+                      1.0,
+                      0.0,
+                      0.0
+                    ]
+                  },
+                  "22": {
+                    "combos": 1.0,
+                    "strategy": [
+                      0.0,
+                      0.01715,
+                      0.98285
+                    ]
+                  }
+                }
+              },
+              {
+                "path": "r:0:c:b10:b40",
+                "at": "after b40",
+                "line": "OOP x, IP b50, OOP allin",
+                "player": "IP",
+                "actions": [
+                  {
+                    "label": "Fold",
+                    "short": "f",
+                    "token": "f",
+                    "frequency": 0.6266
+                  },
+                  {
+                    "label": "Call 30",
+                    "short": "c",
+                    "token": "c",
+                    "frequency": 0.3734
+                  }
+                ],
+                "grid": {
+                  "AA": {
+                    "combos": 3.17001,
+                    "strategy": [
+                      0.0,
+                      1.0
+                    ]
+                  },
+                  "AKs": {
+                    "combos": 0.25172,
+                    "strategy": [
+                      0.0,
+                      1.0
+                    ]
+                  },
+                  "ATs": {
+                    "combos": 0.11144,
+                    "strategy": [
+                      1.0,
+                      0.0
+                    ]
+                  },
+                  "A9s": {
+                    "combos": 0.01886,
+                    "strategy": [
+                      1.0,
+                      0.0
+                    ]
+                  },
+                  "A8s": {
+                    "combos": 0.70091,
+                    "strategy": [
+                      1.0,
+                      0.0
+                    ]
+                  },
+                  "AKo": {
+                    "combos": 0.74729,
+                    "strategy": [
+                      0.0,
+                      1.0
+                    ]
+                  },
+                  "KK": {
+                    "combos": 1.72425,
+                    "strategy": [
+                      0.0,
+                      1.0
+                    ]
+                  },
+                  "KQs": {
+                    "combos": 0.15784,
+                    "strategy": [
+                      0.0,
+                      1.0
+                    ]
+                  },
+                  "KJs": {
+                    "combos": 1.32831,
+                    "strategy": [
+                      0.0,
+                      1.0
+                    ]
+                  },
+                  "KTs": {
+                    "combos": 2.93407,
+                    "strategy": [
+                      0.45189,
+                      0.54811
+                    ]
+                  },
+                  "KQo": {
+                    "combos": 0.47352,
+                    "strategy": [
+                      0.0,
+                      1.0
+                    ]
+                  },
+                  "QQ": {
+                    "combos": 1.24724,
+                    "strategy": [
+                      1.0,
+                      0.0
+                    ]
+                  },
+                  "QJs": {
+                    "combos": 0.82693,
+                    "strategy": [
+                      1.0,
+                      0.0
+                    ]
+                  },
+                  "KJo": {
+                    "combos": 3.97818,
+                    "strategy": [
+                      0.0,
+                      1.0
+                    ]
+                  },
+                  "QJo": {
+                    "combos": 2.48078,
+                    "strategy": [
+                      1.0,
+                      0.0
+                    ]
+                  },
+                  "JJ": {
+                    "combos": 2.74857,
+                    "strategy": [
+                      1.0,
+                      0.0
+                    ]
+                  },
+                  "JTs": {
+                    "combos": 3.47743,
+                    "strategy": [
+                      1.0,
+                      0.0
+                    ]
+                  },
+                  "ATo": {
+                    "combos": 0.33604,
+                    "strategy": [
+                      1.0,
+                      0.0
+                    ]
+                  },
+                  "KTo": {
+                    "combos": 8.80757,
+                    "strategy": [
+                      0.45211,
+                      0.54789
+                    ]
+                  },
+                  "JTo": {
+                    "combos": 10.43026,
+                    "strategy": [
+                      1.0,
+                      0.0
+                    ]
+                  },
+                  "A9o": {
+                    "combos": 0.05642,
+                    "strategy": [
+                      1.0,
+                      0.0
+                    ]
+                  },
+                  "99": {
+                    "combos": 1.64165,
+                    "strategy": [
+                      0.0,
+                      1.0
+                    ]
+                  },
+                  "A8o": {
+                    "combos": 2.10267,
+                    "strategy": [
+                      1.0,
+                      0.0
+                    ]
+                  },
+                  "87s": {
+                    "combos": 3.2801,
+                    "strategy": [
+                      1.0,
+                      0.0
+                    ]
+                  },
+                  "66": {
+                    "combos": 0.39507,
+                    "strategy": [
+                      1.0,
+                      0.0
+                    ]
+                  },
+                  "55": {
+                    "combos": 0.05207,
+                    "strategy": [
+                      0.0,
+                      1.0
+                    ]
+                  },
+                  "22": {
+                    "combos": 0.01715,
+                    "strategy": [
+                      0.0,
+                      1.0
+                    ]
+                  }
+                }
+              }
+            ],
+            "lines": [
+              {
+                "path": "r:0:c:b10:b40",
+                "line": "OOP x, IP b50, OOP allin",
+                "player": "IP",
+                "action": "c",
+                "label": "Call 30",
+                "before": 0.44227,
+                "after": 0.3734,
+                "change": -0.06887
+              },
+              {
+                "path": "r:0:c:b10:b40",
+                "line": "OOP x, IP b50, OOP allin",
+                "player": "IP",
+                "action": "f",
+                "label": "Fold",
+                "before": 0.55773,
+                "after": 0.6266,
+                "change": 0.06887
+              },
+              {
+                "path": "r:0:c",
+                "line": "OOP x",
+                "player": "IP",
+                "action": "b50",
+                "label": "Bet 10 (50%)",
+                "before": 0.17327,
+                "after": 0.23567,
+                "change": 0.0624
+              },
+              {
+                "path": "r:0:c",
+                "line": "OOP x",
+                "player": "IP",
+                "action": "x",
+                "label": "Check",
+                "before": 0.55111,
+                "after": 0.51033,
+                "change": -0.04078
+              },
+              {
+                "path": "r:0:c:b20",
+                "line": "OOP x, IP b100",
+                "player": "OOP",
+                "action": "c",
+                "label": "Call 20",
+                "before": 0.31845,
+                "after": 0.28784,
+                "change": -0.03062
+              }
+            ],
+            "file": "{TMP}/ladder/step-5.theta",
+            "run": {
+              "iterations": 10,
+              "exploitability_pct": null,
+              "seconds": "<masked>"
+            }
+          },
+          {
+            "points": 20.0,
+            "applied": 20.0,
+            "available": "<masked>",
+            "node": [
+              {
+                "label": "Fold",
+                "short": "f",
+                "token": "f",
+                "frequency": 0.58032
+              },
+              {
+                "label": "Call 10",
+                "short": "c",
+                "token": "c",
+                "frequency": 0.23202
+              },
+              {
+                "label": "All-in 40",
+                "short": "allin",
+                "token": "b40",
+                "frequency": 0.18765
+              }
+            ],
+            "game_value": {
+              "oop": 9.11904,
+              "ip": 10.88096
+            },
+            "change": {
+              "oop": -0.99891,
+              "ip": 0.99891
+            },
+            "node_ev": {
+              "oop": 9.20692,
+              "ip": 10.79308
+            },
+            "node_ev_change": {
+              "oop": 3.44045,
+              "ip": -3.44045
+            },
+            "replies": [
+              {
+                "path": "r:0:c",
+                "at": "before",
+                "line": "OOP x",
+                "player": "IP",
+                "actions": [
+                  {
+                    "label": "Check",
+                    "short": "x",
+                    "token": "c",
+                    "frequency": 0.3695
+                  },
+                  {
+                    "label": "Bet 10 (50%)",
+                    "short": "b50",
+                    "token": "b10",
+                    "frequency": 0.50835
+                  },
+                  {
+                    "label": "Bet 20 (100%)",
+                    "short": "b100",
+                    "token": "b20",
+                    "frequency": 0.12215
+                  }
+                ],
+                "grid": {
+                  "AA": {
+                    "combos": 6.0,
+                    "strategy": [
+                      0.0,
+                      0.48323,
+                      0.51677
+                    ]
+                  },
+                  "AKs": {
+                    "combos": 3.0,
+                    "strategy": [
+                      0.0,
+                      0.29102,
+                      0.70898
+                    ]
+                  },
+                  "AQs": {
+                    "combos": 4.0,
+                    "strategy": [
+                      0.1394,
+                      0.86059,
+                      0.00001
+                    ]
+                  },
+                  "AJs": {
+                    "combos": 4.0,
+                    "strategy": [
+                      0.18594,
+                      0.77647,
+                      0.0376
+                    ]
+                  },
+                  "ATs": {
+                    "combos": 4.0,
+                    "strategy": [
+                      0.09706,
+                      0.88275,
+                      0.02019
+                    ]
+                  },
+                  "A9s": {
+                    "combos": 3.0,
+                    "strategy": [
+                      1.0,
+                      0.0,
+                      0.0
+                    ]
+                  },
+                  "A8s": {
+                    "combos": 4.0,
+                    "strategy": [
+                      0.03426,
+                      0.92577,
+                      0.03996
+                    ]
+                  },
+                  "AKo": {
+                    "combos": 9.0,
+                    "strategy": [
+                      0.0,
+                      0.29154,
+                      0.70846
+                    ]
+                  },
+                  "KK": {
+                    "combos": 3.0,
+                    "strategy": [
+                      0.0,
+                      0.87509,
+                      0.12491
+                    ]
+                  },
+                  "KQs": {
+                    "combos": 3.0,
+                    "strategy": [
+                      0.59004,
+                      0.06097,
+                      0.34899
+                    ]
+                  },
+                  "KJs": {
+                    "combos": 3.0,
+                    "strategy": [
+                      0.79465,
+                      0.11177,
+                      0.09357
+                    ]
+                  },
+                  "KTs": {
+                    "combos": 3.0,
+                    "strategy": [
+                      0.83234,
+                      0.16194,
+                      0.00572
+                    ]
+                  },
+                  "AQo": {
+                    "combos": 12.0,
+                    "strategy": [
+                      0.1394,
+                      0.86059,
+                      0.00001
+                    ]
+                  },
+                  "KQo": {
+                    "combos": 9.0,
+                    "strategy": [
+                      0.59004,
+                      0.06097,
+                      0.34899
+                    ]
+                  },
+                  "QQ": {
+                    "combos": 6.0,
+                    "strategy": [
+                      1.0,
+                      0.0,
+                      0.0
+                    ]
+                  },
+                  "QJs": {
+                    "combos": 4.0,
+                    "strategy": [
+                      0.0,
+                      0.64033,
+                      0.35967
+                    ]
+                  },
+                  "AJo": {
+                    "combos": 12.0,
+                    "strategy": [
+                      0.18598,
+                      0.77637,
+                      0.03765
+                    ]
+                  },
+                  "KJo": {
+                    "combos": 9.0,
+                    "strategy": [
+                      0.79482,
+                      0.11133,
+                      0.09385
+                    ]
+                  },
+                  "QJo": {
+                    "combos": 12.0,
+                    "strategy": [
+                      0.0,
+                      0.64033,
+                      0.35967
+                    ]
+                  },
+                  "JJ": {
+                    "combos": 6.0,
+                    "strategy": [
+                      0.97766,
+                      0.02234,
+                      0.0
+                    ]
+                  },
+                  "JTs": {
+                    "combos": 4.0,
+                    "strategy": [
+                      0.0,
+                      0.95859,
+                      0.04141
+                    ]
+                  },
+                  "ATo": {
+                    "combos": 12.0,
+                    "strategy": [
+                      0.09688,
+                      0.88289,
+                      0.02024
+                    ]
+                  },
+                  "KTo": {
+                    "combos": 9.0,
+                    "strategy": [
+                      0.83246,
+                      0.16199,
+                      0.00555
+                    ]
+                  },
+                  "JTo": {
+                    "combos": 12.0,
+                    "strategy": [
+                      0.0,
+                      0.9585,
+                      0.0415
+                    ]
+                  },
+                  "TT": {
+                    "combos": 6.0,
+                    "strategy": [
+                      1.0,
+                      0.0,
+                      0.0
+                    ]
+                  },
+                  "T9s": {
+                    "combos": 3.0,
+                    "strategy": [
+                      1.0,
+                      0.0,
+                      0.0
+                    ]
+                  },
+                  "A9o": {
+                    "combos": 9.0,
+                    "strategy": [
+                      1.0,
+                      0.0,
+                      0.0
+                    ]
+                  },
+                  "99": {
+                    "combos": 3.0,
+                    "strategy": [
+                      0.0,
+                      0.88985,
+                      0.11015
+                    ]
+                  },
+                  "A8o": {
+                    "combos": 12.0,
+                    "strategy": [
+                      0.03426,
+                      0.92577,
+                      0.03997
+                    ]
+                  },
+                  "88": {
+                    "combos": 6.0,
+                    "strategy": [
+                      1.0,
+                      0.0,
+                      0.0
+                    ]
+                  },
+                  "87s": {
+                    "combos": 4.0,
+                    "strategy": [
+                      0.0,
+                      0.98134,
+                      0.01866
+                    ]
+                  },
+                  "77": {
+                    "combos": 6.0,
+                    "strategy": [
+                      1.0,
+                      0.0,
+                      0.0
+                    ]
+                  },
+                  "66": {
+                    "combos": 6.0,
+                    "strategy": [
+                      0.4715,
+                      0.5285,
+                      0.0
+                    ]
+                  },
+                  "55": {
+                    "combos": 3.0,
+                    "strategy": [
+                      0.0,
+                      0.50629,
+                      0.49371
+                    ]
+                  },
+                  "44": {
+                    "combos": 6.0,
+                    "strategy": [
+                      0.21933,
+                      0.78067,
+                      0.0
+                    ]
+                  },
+                  "33": {
+                    "combos": 6.0,
+                    "strategy": [
+                      0.15913,
+                      0.84087,
+                      0.0
+                    ]
+                  },
+                  "22": {
+                    "combos": 1.0,
+                    "strategy": [
+                      0.0,
+                      0.50186,
+                      0.49814
+                    ]
+                  }
+                }
+              },
+              {
+                "path": "r:0:c:b10:b40",
+                "at": "after b40",
+                "line": "OOP x, IP b50, OOP allin",
+                "player": "IP",
+                "actions": [
+                  {
+                    "label": "Fold",
+                    "short": "f",
+                    "token": "f",
+                    "frequency": 0.85409
+                  },
+                  {
+                    "label": "Call 30",
+                    "short": "c",
+                    "token": "c",
+                    "frequency": 0.14591
+                  }
+                ],
+                "grid": {
+                  "AA": {
+                    "combos": 2.89939,
+                    "strategy": [
+                      0.0,
+                      1.0
+                    ]
+                  },
+                  "AKs": {
+                    "combos": 0.87306,
+                    "strategy": [
+                      0.0,
+                      1.0
+                    ]
+                  },
+                  "AQs": {
+                    "combos": 3.44236,
+                    "strategy": [
+                      1.0,
+                      0.0
+                    ]
+                  },
+                  "AJs": {
+                    "combos": 3.10587,
+                    "strategy": [
+                      1.0,
+                      0.0
+                    ]
+                  },
+                  "ATs": {
+                    "combos": 3.531,
+                    "strategy": [
+                      1.0,
+                      0.0
+                    ]
+                  },
+                  "A8s": {
+                    "combos": 3.7031,
+                    "strategy": [
+                      1.0,
+                      0.0
+                    ]
+                  },
+                  "AKo": {
+                    "combos": 2.62382,
+                    "strategy": [
+                      0.0,
+                      1.0
+                    ]
+                  },
+                  "KK": {
+                    "combos": 2.62526,
+                    "strategy": [
+                      0.0,
+                      1.0
+                    ]
+                  },
+                  "KQs": {
+                    "combos": 0.18291,
+                    "strategy": [
+                      0.0,
+                      1.0
+                    ]
+                  },
+                  "KJs": {
+                    "combos": 0.33531,
+                    "strategy": [
+                      0.0,
+                      1.0
+                    ]
+                  },
+                  "KTs": {
+                    "combos": 0.48582,
+                    "strategy": [
+                      0.45588,
+                      0.54412
+                    ]
+                  },
+                  "AQo": {
+                    "combos": 10.32707,
+                    "strategy": [
+                      1.0,
+                      0.0
+                    ]
+                  },
+                  "KQo": {
+                    "combos": 0.54873,
+                    "strategy": [
+                      0.0,
+                      1.0
+                    ]
+                  },
+                  "QJs": {
+                    "combos": 2.56132,
+                    "strategy": [
+                      1.0,
+                      0.0
+                    ]
+                  },
+                  "AJo": {
+                    "combos": 9.31644,
+                    "strategy": [
+                      1.0,
+                      0.0
+                    ]
+                  },
+                  "KJo": {
+                    "combos": 1.00198,
+                    "strategy": [
+                      0.0,
+                      1.0
+                    ]
+                  },
+                  "QJo": {
+                    "combos": 7.68397,
+                    "strategy": [
+                      1.0,
+                      0.0
+                    ]
+                  },
+                  "JJ": {
+                    "combos": 0.13403,
+                    "strategy": [
+                      1.0,
+                      0.0
+                    ]
+                  },
+                  "JTs": {
+                    "combos": 3.83436,
+                    "strategy": [
+                      1.0,
+                      0.0
+                    ]
+                  },
+                  "ATo": {
+                    "combos": 10.59468,
+                    "strategy": [
+                      1.0,
+                      0.0
+                    ]
+                  },
+                  "KTo": {
+                    "combos": 1.45794,
+                    "strategy": [
+                      0.45631,
+                      0.54369
+                    ]
+                  },
+                  "JTo": {
+                    "combos": 11.50199,
+                    "strategy": [
+                      1.0,
+                      0.0
+                    ]
+                  },
+                  "99": {
+                    "combos": 2.66955,
+                    "strategy": [
+                      0.0,
+                      1.0
+                    ]
+                  },
+                  "A8o": {
+                    "combos": 11.10926,
+                    "strategy": [
+                      1.0,
+                      0.0
+                    ]
+                  },
+                  "87s": {
+                    "combos": 3.92538,
+                    "strategy": [
+                      1.0,
+                      0.0
+                    ]
+                  },
+                  "66": {
+                    "combos": 3.171,
+                    "strategy": [
+                      1.0,
+                      0.0
+                    ]
+                  },
+                  "55": {
+                    "combos": 1.51886,
+                    "strategy": [
+                      0.0,
+                      1.0
+                    ]
+                  },
+                  "44": {
+                    "combos": 4.68399,
+                    "strategy": [
+                      1.0,
+                      0.0
+                    ]
+                  },
+                  "33": {
+                    "combos": 5.04524,
+                    "strategy": [
+                      1.0,
+                      0.0
+                    ]
+                  },
+                  "22": {
+                    "combos": 0.50186,
+                    "strategy": [
+                      0.0,
+                      1.0
+                    ]
+                  }
+                }
+              }
+            ],
+            "lines": [
+              {
+                "path": "r:0:c",
+                "line": "OOP x",
+                "player": "IP",
+                "action": "b50",
+                "label": "Bet 10 (50%)",
+                "before": 0.17327,
+                "after": 0.50835,
+                "change": 0.33508
+              },
+              {
+                "path": "r:0:c:b10:b40",
+                "line": "OOP x, IP b50, OOP allin",
+                "player": "IP",
+                "action": "c",
+                "label": "Call 30",
+                "before": 0.44227,
+                "after": 0.14591,
+                "change": -0.29636
+              },
+              {
+                "path": "r:0:c:b10:b40",
+                "line": "OOP x, IP b50, OOP allin",
+                "player": "IP",
+                "action": "f",
+                "label": "Fold",
+                "before": 0.55773,
+                "after": 0.85409,
+                "change": 0.29636
+              },
+              {
+                "path": "r:0:c",
+                "line": "OOP x",
+                "player": "IP",
+                "action": "x",
+                "label": "Check",
+                "before": 0.55111,
+                "after": 0.3695,
+                "change": -0.1816
+              },
+              {
+                "path": "r:0:c",
+                "line": "OOP x",
+                "player": "IP",
+                "action": "b100",
+                "label": "Bet 20 (100%)",
+                "before": 0.27562,
+                "after": 0.12215,
+                "change": -0.15348
+              }
+            ],
+            "file": "{TMP}/ladder/step-20.theta",
+            "run": {
+              "iterations": 10,
+              "exploitability_pct": null,
+              "seconds": "<masked>"
+            }
+          }
+        ],
+        "handle": "g-ladder",
+        "index": 0
+      },
+      "text": [
+        "OOP overfold at OOP x, IP b50: c -> f, steps in points of OOP's range",
+        "theory  | f 38% c 43% allin 19% | EV OOP 10.118 IP 9.882 | IP after OOP x: x 55% b50 17% b100 28%",
+        "+5      | f 43% c 38% allin 19% | EV OOP -0.048 IP +0.048 | IP after OOP x: x 51% b50 24% b100 25%",
+        "         most changed: IP after OOP x, IP b50, OOP allin: c -7 pts",
+        "+20     | f 58% c 23% allin 19% | EV OOP -0.999 IP +0.999 | IP after OOP x: x 37% b50 51% b100 12%",
+        "         most changed: IP after OOP x: b50 +34 pts"
+      ]
+    },
+    {
+      "op": "postflop_ladders",
+      "json": {
+        "handle": "g-ladder",
+        "ladders": [
+          {
+            "index": 0,
+            "name": "OOP overfold at OOP x, IP b50",
+            "path": "r:0:c:b10",
+            "line": "OOP x, IP b50",
+            "player": "OOP",
+            "leak": "overfold",
+            "steps": [
+              5.0,
+              20.0
+            ],
+            "cancelled": false
+          }
+        ]
+      },
+      "text": [
+        "0: OOP overfold at OOP x, IP b50"
+      ]
+    },
+    {
+      "op": "postflop_ladders",
+      "only": {
+        "/text": null
+      }
+    },
+    {
+      "op": "postflop_ladder",
+      "error": "overfold: this decision has no fold (the player is not facing a bet)"
+    },
+    {
+      "op": "postflop_ladders",
+      "json": {
+        "handle": "g-ladder",
+        "removed": 0,
+        "count": 0
+      },
+      "text": [
+        "removed ladder 0"
+      ]
+    }
+  ]
+}
