@@ -27,3 +27,7 @@ serde_json = "1"
 gpu = ["theta-api/gpu"]
 # The portable GPU kernel (Linux, Windows): cargo build --release --features gpu-wgpu
 gpu-wgpu = ["theta-api/gpu-wgpu"]
+# The CubeCL kernel, the GPU path off macOS: cargo build --release --features gpu-cubecl (NVIDIA with CUDA: gpu-cubecl-cuda)
+gpu-cubecl = ["theta-api/gpu-cubecl"]
+gpu-cubecl-cuda = ["theta-api/gpu-cubecl-cuda"]
+gpu-cubecl-metal = ["theta-api/gpu-cubecl-metal"]
