@@ -9,3 +9,7 @@ date_utc	pod_id	gpu	cloud	usd_per_hr	minutes	cost_usd	cost_source	commit	note
 2026-12-20T11:51:20Z	p3gi3v96ndl4iv	NVIDIA GeForce RTX 3070	community	0.13	41	0.089	estimate (rate x minutes)	-	x86 CPU work, host AMD Threadripper PRO 5995WX (ssh box)
 2026-12-20T11:57:27Z	wx0k6dmc90n7wz	NVIDIA GeForce RTX 4090	community	0.34	33	0.187	estimate (rate x minutes)	-	x86 CPU work, host Intel Xeon Platinum 8352V (exec API)
 2026-12-20T12:26:55Z	xbcigts59epfhr	NVIDIA GeForce RTX 3070	community	0.13	29	0.063	estimate (rate x minutes)	-	done
+2026-12-20T13:31:04Z	avc02a0nv6fdwj	NVIDIA GeForce RTX 4090	community	0.34	63	0.357	estimate (rate x minutes; the billing read gave 0.034, an incomplete hour)	906fc55	cubecl dev pod (CUDA broken on that host: cuInit 999)
+2026-12-20T13:43:58Z	zc6ujp3g7ukl7y	NVIDIA GeForce RTX 4090	community	0.34	15	0.085	estimate (rate x minutes)	4cea861	cubecl run (CUDA broken on that host: cuInit 999)
+2026-12-20T13:52:25Z	pf073kj4ye8hus	NVIDIA GeForce RTX 4090	secure	0.89	13	0.193	estimate (rate x minutes)	4cea861	cubecl run, nvidia/cuda image, secure
+2026-12-20T14:22:40Z	pophyopbd8sja8	NVIDIA GeForce RTX 4090	secure	0.89	11	0.163	estimate (rate x minutes)	19261fd	run

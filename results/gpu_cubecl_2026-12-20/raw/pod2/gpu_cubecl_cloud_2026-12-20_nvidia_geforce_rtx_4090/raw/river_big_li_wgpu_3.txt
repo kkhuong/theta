@@ -1,0 +1,1 @@
+RESULT {"spot":"river_big","payoff":"plain","storage":"li","path":"wgpu","iterations":300,"build_cold_ms":238.084832,"build_warm_ms":1.466736,"first_iter_ms":0.754102,"ms_per_iter":0.201633,"sync_ms":0.153145,"units":15,"gain_pct":0.049040,"ev_oop":377.815819,"ev_ip":622.184179,"bits":"6754b135cb772bea","error":""}
