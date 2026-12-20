@@ -40,7 +40,7 @@ fn report(device: &str) -> Value {
 #[test]
 fn unknown_devices_and_shares_are_refused() {
     let e = theta_api::call("postflop_solve", &river("fast")).unwrap_err();
-    assert!(e.contains("auto, cpu, gpu or both"), "{e}");
+    assert!(e.contains("auto, cpu, gpu, gpu_only or both"), "{e}");
     let mut a = river("both");
     a["gpu_share"] = json!(1.5);
     let e = theta_api::call("postflop_solve", &a).unwrap_err();
@@ -49,17 +49,56 @@ fn unknown_devices_and_shares_are_refused() {
     assert!(e.contains("auto, cpu, gpu or both"), "{e}");
 }
 
-/// Both cannot run here (no split engine yet, or no GPU): the solve runs where auto would put it, and the note says
-/// why both was refused. cpu is never refused.
+/// cpu is never refused and has no note. Without the GPU, both runs where auto would put it (the CPU) and the note
+/// says why both was refused.
 #[test]
 fn both_falls_back_with_the_reason() {
-    let r = call("postflop_solve", river("both"));
-    assert_ne!(r["run"]["device"], "both");
-    let note = r["run"]["device_note"].as_str().unwrap_or_default();
-    assert!(note.starts_with("device both refused: "), "{}", r["run"]);
     let r = call("postflop_solve", river("cpu"));
     assert_eq!(r["run"]["device"], "cpu");
     assert!(r["run"]["device_note"].is_null());
+    if !theta_study::spots::gpu_ready() {
+        let r = call("postflop_solve", river("both"));
+        assert_eq!(r["run"]["device"], "cpu");
+        assert!(r["run"]["device_note"].as_str().unwrap_or_default().starts_with("device both refused: "), "{}", r["run"]);
+    }
+}
+
+/// A turn with several river subtrees: both runs (the split engine), reports its share and units, agrees with the CPU
+/// within both exploitabilities + 0.2 % of the pot, and a fixed share gives the same bits twice.
+#[cfg(all(feature = "gpu", target_os = "macos"))]
+#[test]
+fn both_runs_a_turn_and_agrees_with_the_cpu() {
+    if !theta_study::spots::gpu_ready() {
+        eprintln!("no Metal device: skipped");
+        return;
+    }
+    let turn = |device: &str, share: Option<f64>| {
+        let mut a = json!({"board": "Ks7d2c5h", "pot": 100, "stack": 150, "oop_range": R, "ip_range": R,
+            "bets": {"turn": {"bet": "50,a", "raise": "a"}, "river": {"bet": "50,a", "raise": "a"}}, "cap": 2,
+            "accuracy": 0, "max_iterations": 60, "check_every": 60, "threads": 4, "device": device, "cache": false});
+        if let Some(x) = share {
+            a["gpu_share"] = json!(x);
+        }
+        call("postflop_solve", a)
+    };
+    let cpu = turn("cpu", None);
+    let both = turn("both", Some(0.4));
+    assert_eq!(both["run"]["device"], "both", "{}", both["run"]);
+    assert!((f(&both["run"]["gpu_share"]) - 0.4).abs() < 0.2, "{}", both["run"]);
+    assert!(both["run"]["gpu_units"]["all"].as_u64().unwrap() >= 2);
+    let bound = f(&cpu["exploitability"]) + f(&both["exploitability"]) + 0.2;
+    for p in ["oop", "ip"] {
+        let (a, b) = (f(&cpu["game_value"][p]), f(&both["game_value"][p]));
+        assert!((a - b).abs() <= bound, "{p}: cpu {a} both {b}, bound {bound}");
+    }
+    let again = turn("both", Some(0.4));
+    assert_eq!(again["game_value"], both["game_value"]);
+    assert_eq!(again["exploitability"], both["exploitability"]);
+    // Calibrated in the solve: some share in (0, 1).
+    let auto_share = turn("both", None);
+    assert_eq!(auto_share["run"]["device"], "both");
+    let x = f(&auto_share["run"]["gpu_share"]);
+    assert!(x > 0.0 && x < 1.0, "{x}");
 }
 
 /// The CPU worker alone: every row solved on the CPU, the run_device block says so.
@@ -137,4 +176,59 @@ fn a_required_device_is_an_error() {
     // Not required: the CPU with a note.
     let r = call("postflop_solve", a);
     assert_eq!(r["run"]["device"], "cpu");
+}
+
+/// gpu_only: the GPU or an error (DEVICE_REFUSED), never a CPU solve: Pio's algorithm, and without a GPU any tree.
+#[test]
+fn gpu_only_refuses_instead_of_falling_back() {
+    let mut a = river("gpu_only");
+    a["algorithm"] = json!("pio_cfr");
+    a.as_object_mut().unwrap().remove("cache");
+    let e = theta_api::call("postflop_solve", &a).unwrap_err();
+    assert!(e.contains(theta_study::spots::DEVICE_REFUSED), "{e}");
+    if !theta_study::spots::gpu_ready() {
+        let e = theta_api::call("postflop_solve", &river("gpu_only")).unwrap_err();
+        assert!(e.contains(theta_study::spots::DEVICE_REFUSED), "{e}");
+    }
+}
+
+/// A GPU in the machine and a solve on the CPU for a reason other than auto's measurement: run.device_warning and the
+/// answer's warnings say so (off in the test suite by default, THETA_DEVICE_WARNINGS=off; turned on here). Without
+/// GPU hardware there is nothing to warn about.
+#[test]
+fn a_gpu_left_unused_is_loud() {
+    let gpu_here = theta_study::spots::gpu_ready() || !theta_runtime::sysinfo::gpu_hardware().is_empty();
+    let mut a = river("gpu");
+    a["algorithm"] = json!("pio_cfr");
+    a.as_object_mut().unwrap().remove("cache");
+    let quiet = theta_study::spots::solve(&a).unwrap().json;
+    assert!(quiet["run"].get("device_warning").is_none(), "off in tests: {}", quiet["run"]);
+    let loud = theta_study::spots::with_device_warnings(|| theta_study::spots::solve(&a)).unwrap().json;
+    assert_eq!(loud["run"]["device"], "cpu");
+    if gpu_here {
+        let w = loud["run"]["device_warning"].as_str().unwrap_or_else(|| panic!("a warning: {}", loud["run"]));
+        assert!(w.starts_with("GPU not used"), "{w}");
+        assert!(loud["warnings"].as_array().unwrap().iter().any(|x| x == w), "{}", loud["warnings"]);
+    } else {
+        assert!(loud["run"].get("device_warning").is_none());
+    }
+    // An explicit CPU solve is never a warning.
+    let cpu = theta_study::spots::with_device_warnings(|| theta_api::call("postflop_solve", &river("cpu"))).unwrap().json;
+    assert!(cpu["run"].get("device_warning").is_none());
+}
+
+/// The GPU probe runs once per process: asked hundreds of times (as a theta tune does) it gives the same answer at
+/// once (an NVIDIA container's wgpu probe failed after many fresh instances; results/gpu_cloud_2026-12-20_*). And the
+/// CPU side's thread count is the cgroup quota's (available_parallelism), as rayon's own default.
+#[test]
+fn the_gpu_probe_is_stable_and_cheap_and_threads_follow_the_quota() {
+    let first = theta_study::spots::gpu_ready();
+    let id = theta_study::spots::gpu_identity().map(|g| g.text);
+    let t = std::time::Instant::now();
+    for _ in 0..500 {
+        assert_eq!(theta_study::spots::gpu_ready(), first);
+        assert_eq!(theta_study::spots::gpu_identity().map(|g| g.text), id);
+    }
+    assert!(t.elapsed().as_secs_f64() < 0.5, "500 probes took {:?}", t.elapsed());
+    assert_eq!(theta_runtime::sysinfo::cores(), std::thread::available_parallelism().map_or(1, |n| n.get()));
 }

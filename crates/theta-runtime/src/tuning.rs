@@ -325,10 +325,11 @@ impl TunedDevice {
     }
 }
 
-/// The tuned device of a tree class: Some((device, class measured)) from a calibration override or
-/// the tuning file: the class itself, else the same street and feature at the nearest size
-/// measured. None: not measured (the built-in rule applies). A value that is not a device (another format's) is
-/// skipped as not measured.
+/// The tuned device of a tree class: Some((device, class measured)) from a calibration override or the tuning file:
+/// the class itself, else the same street and feature at the nearest **smaller** size measured (a smaller tree is
+/// harder for the GPU and both, whose fixed costs weigh more there: a win there carries to bigger trees, a win on a
+/// bigger tree says nothing about a smaller one). None: not measured; the caller then takes the CPU when the tuning file
+/// is valid ([`file_valid`]), never a guess. A value that is not a device (another format's) is skipped.
 pub fn tuned_device(board_cards: usize, full_tree_bytes: u64, feature: &str) -> Option<(TunedDevice, String)> {
     let table = match overrides().read().unwrap().get("postflop.device") {
         Some(v) => v.clone(),
@@ -339,15 +340,147 @@ pub fn tuned_device(board_cards: usize, full_tree_bytes: u64, feature: &str) -> 
     let st = street(board_cards);
     let sizes = ["small", "medium", "large"];
     let at = sizes.iter().position(|s| *s == size_bucket(full_tree_bytes)).unwrap_or(0);
-    let mut order: Vec<usize> = (0..sizes.len()).collect();
-    order.sort_by_key(|&i| (i as i64 - at as i64).abs());
-    for i in order {
+    for i in (0..=at).rev() {
         let class = format!("{st}/{}/{feature}", sizes[i]);
         if let Some(d) = table.get(&class).and_then(TunedDevice::parse) {
-            return Some((d, if class == want { class } else { format!("{class} (nearest measured to {want})") }));
+            return Some((d, if class == want { class } else { format!("{class} (the nearest smaller class measured, for {want})") }));
         }
     }
     None
+}
+
+/// Whether a tuning file valid for this machine and build is loaded (or a calibration is running with a device
+/// table): an unmeasured class then runs on the CPU rather than the built-in rule.
+pub fn file_valid() -> bool {
+    overrides().read().unwrap().contains_key("postflop.device") || loaded().valid
+}
+
+/// For a class the calibration gave the CPU: how much faster it was than the fastest other path measured, by their costs
+/// (Some((that path's cost / the CPU's, its name))). For the device note ("CPU: measured 1.8x faster than the gpu").
+pub fn measured_margin(class: &str) -> Option<(f64, String)> {
+    let c = loaded().device_costs.get(class)?.clone();
+    let cpu = *c.get("cpu")?;
+    let (name, other) = c.iter().filter(|(k, _)| k.as_str() != "cpu").min_by(|a, b| a.1.total_cmp(b.1))?;
+    (cpu > 0.0).then(|| (other / cpu, name.replace("both:", "CPU+GPU at share ")))
+}
+
+/// Starts a background measurement for a class the tuning file lacks (set by the program: theta-api's
+/// `tune::start_background_fill`). Returns whether one was started (or is running); false without a starter.
+static BACKGROUND: OnceLock<fn(&str) -> bool> = OnceLock::new();
+
+pub fn set_background_starter(f: fn(&str) -> bool) {
+    let _ = BACKGROUND.set(f);
+}
+
+pub fn request_background(why: &str) -> bool {
+    BACKGROUND.get().is_some_and(|f| f(why))
+}
+
+// ------------------------------------------------------------- learning from solves
+
+/// The file of costs observed in real solves (`observed.json` beside the tuning file): per tree class and device, the
+/// last [`OBSERVED_KEPT`] costs (seconds per iteration per GB of the full tree), for this machine and build only.
+pub fn observed_path() -> Option<PathBuf> {
+    path().map(|p| p.with_file_name("observed.json"))
+}
+
+/// Costs kept per class and device.
+pub const OBSERVED_KEPT: usize = 20;
+/// Real solves of a path needed before they can overrule the calibration.
+pub const OBSERVED_MIN: usize = 5;
+
+fn observed() -> &'static RwLock<Option<Map<String, Value>>> {
+    static O: OnceLock<RwLock<Option<Map<String, Value>>>> = OnceLock::new();
+    O.get_or_init(Default::default)
+}
+
+fn observed_load() -> Map<String, Value> {
+    if let Some(m) = observed().read().unwrap().as_ref() {
+        return m.clone();
+    }
+    let m = observed_path()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .filter(|d| d.get("fingerprint") == Some(&fingerprint()))
+        .and_then(|d| d.get("samples").and_then(Value::as_object).cloned())
+        .unwrap_or_default();
+    *observed().write().unwrap() = Some(m.clone());
+    m
+}
+
+/// Records a real solve's cost (seconds per iteration per GB of the full tree) for `class` on `device` ("cpu", "gpu",
+/// "both:0.3"): kept in memory and written to [`observed_path`]. Nothing with `THETA_TUNE=off` or without a valid
+/// tuning file (there is no calibration to compare with).
+pub fn observe(class: &str, device: &str, cost: f64) {
+    if disabled() || !loaded().valid || !(cost.is_finite() && cost > 0.0) {
+        return;
+    }
+    let mut m = observed_load();
+    let key = format!("{class}|{device}");
+    let mut v: Vec<Value> = m.get(&key).and_then(Value::as_array).cloned().unwrap_or_default();
+    v.push(json!((cost * 1e6).round() / 1e6));
+    let n = v.len();
+    if n > OBSERVED_KEPT {
+        v.drain(..n - OBSERVED_KEPT);
+    }
+    m.insert(key, Value::Array(v));
+    *observed().write().unwrap() = Some(m.clone());
+    if let Some(p) = observed_path() {
+        let doc = json!({"fingerprint": fingerprint(), "samples": m});
+        let tmp = p.with_extension(format!("json.tmp{}", std::process::id()));
+        if std::fs::write(&tmp, doc.to_string()).is_ok() && std::fs::rename(&tmp, &p).is_err() {
+            let _ = std::fs::remove_file(&tmp);
+        }
+    }
+}
+
+/// Median and noise (half the spread over the median) of the observed costs of `class` on `device`, with their count.
+fn observed_stats(m: &Map<String, Value>, class: &str, device: &str) -> Option<(f64, f64, usize)> {
+    let mut v: Vec<f64> = m.get(&format!("{class}|{device}"))?.as_array()?.iter().filter_map(Value::as_f64).collect();
+    if v.is_empty() {
+        return None;
+    }
+    v.sort_by(f64::total_cmp);
+    let med = v[v.len() / 2];
+    Some((med, (v[v.len() - 1] - v[0]) / 2.0 / med, v.len()))
+}
+
+/// The path real solves say is faster than the calibration's choice `chosen` for `class`, if they disagree by more
+/// than the margin: the choice's observed cost (at least [`OBSERVED_MIN`] solves) against each other path's (observed
+/// with at least as many solves, else calibrated), which must be lower by max(5 %, twice the observed noise). None:
+/// no disagreement (or too few solves).
+pub fn learned_device(class: &str, chosen: TunedDevice) -> Option<(TunedDevice, String)> {
+    let costs = loaded().device_costs.get(class).cloned()?;
+    learned_from(&costs, &observed_load(), class, chosen)
+}
+
+/// [`learned_device`] on given calibration costs and observed samples.
+pub fn learned_from(costs: &HashMap<String, f64>, m: &Map<String, Value>, class: &str, chosen: TunedDevice) -> Option<(TunedDevice, String)> {
+    let name = |d: TunedDevice| match d {
+        TunedDevice::Both(x) => format!("both:{x:.1}"),
+        d => d.name().to_string(),
+    };
+    let (mine, noise, n) = observed_stats(m, class, &name(chosen)).filter(|s| s.2 >= OBSERVED_MIN)?;
+    let margin = 0.05f64.max(2.0 * noise);
+    let mut best: Option<(f64, String, &'static str)> = None;
+    for (path, cal) in costs {
+        if *path == name(chosen) {
+            continue;
+        }
+        let (cost, src) = match observed_stats(m, class, path).filter(|s| s.2 >= OBSERVED_MIN) {
+            Some((c, _, _)) => (c, "observed"),
+            None => (*cal, "calibrated"),
+        };
+        if cost < mine * (1.0 - margin) && best.as_ref().is_none_or(|b| cost < b.0) {
+            best = Some((cost, path.clone(), src));
+        }
+    }
+    let (cost, path, src) = best?;
+    let d = match path.split_once(':') {
+        Some((_, x)) => TunedDevice::Both(x.parse().ok()?),
+        None => TunedDevice::parse(&json!(path))?,
+    };
+    Some((d, format!("{class}: {n} real solves on the {} took {mine:.4} s per iteration per GB, the {path} {cost:.4} ({src}): learned", name(chosen))))
 }
 
 /// The batch device of `street` ("flop": postflop_report's flops): Some(("cpu" or "both", where it came from)) from
@@ -416,13 +549,27 @@ fn registry_hash() -> String {
     format!("{h:016x}")
 }
 
-/// The fields of the fingerprint that must match for a file to be used.
+/// The fields of the fingerprint that must match for a file to be used (with the fields of [`set_fingerprint_extra`]).
 pub const COMPARED: &[&str] = &["cpu", "cores", "performance_cores", "memory_gb", "os", "arch", "theta_version", "knobs"];
+
+/// More fields the program adds to the fingerprint, all compared: the build's GPU features and the GPU adapter and
+/// its driver (theta-api: a measurement on another GPU, driver or build is not used). Computed once, on first use.
+static EXTRA_FN: OnceLock<fn() -> Map<String, Value>> = OnceLock::new();
+static EXTRA: OnceLock<Map<String, Value>> = OnceLock::new();
+
+/// Sets the function that gives the extra fingerprint fields (the first call wins; before any tuning read).
+pub fn set_fingerprint_extra(f: fn() -> Map<String, Value>) {
+    let _ = EXTRA_FN.set(f);
+}
+
+fn extra() -> &'static Map<String, Value> {
+    EXTRA.get_or_init(|| EXTRA_FN.get().map(|f| f()).unwrap_or_default())
+}
 
 /// The machine and the program, as compared ([`COMPARED`]).
 pub fn fingerprint() -> Value {
     let gb = crate::sysinfo::total_memory().map(|b| ((b as f64) / (1u64 << 30) as f64).round() as u64);
-    json!({
+    let f = json!({
         "cpu": crate::sysinfo::cpu_model(),
         "cores": crate::sysinfo::cores(),
         "performance_cores": crate::sysinfo::performance_cores(),
@@ -431,7 +578,12 @@ pub fn fingerprint() -> Value {
         "arch": std::env::consts::ARCH,
         "theta_version": theta_version(),
         "knobs": registry_hash(),
-    })
+    });
+    let mut f = f;
+    for (k, v) in extra() {
+        f[k] = v.clone();
+    }
+    f
 }
 
 /// [`fingerprint`] with what is recorded but not compared: the GPU and the program's build
@@ -471,7 +623,7 @@ pub fn check(doc: &Value) -> Result<(), String> {
     }
     let here = fingerprint();
     let there = doc.get("fingerprint").ok_or("no fingerprint")?;
-    for key in COMPARED {
+    for key in COMPARED.iter().copied().chain(extra().keys().map(String::as_str)) {
         if here.get(key) != there.get(key) {
             return Err(format!("tuned for {key} {} (this one: {})", there.get(key).unwrap_or(&Value::Null), here[key]));
         }
@@ -507,6 +659,14 @@ struct Loaded {
     /// Resource limits (`limits`: open solves' memory budget, cache sizes, idle times;
     /// [`crate::registry::setting`]). Not knobs: they decide what stays in memory, not how fast.
     limits: HashMap<String, u64>,
+    /// [`stale_reason`].
+    stale: Option<String>,
+    /// [`low_confidence`].
+    low_confidence: bool,
+    /// [`file_valid`].
+    valid: bool,
+    /// The calibration's cost per class and path (seconds per iteration per GB of the full tree): `knobs.postflop.device.costs`.
+    device_costs: HashMap<String, HashMap<String, f64>>,
 }
 
 fn cell() -> &'static RwLock<Option<Arc<Loaded>>> {
@@ -520,6 +680,7 @@ fn loaded() -> Arc<Loaded> {
     }
     let l = Arc::new(match state() {
         State::Valid(doc) => parse(&doc),
+        State::Invalid(why) => Loaded { stale: Some(why), ..Loaded::default() },
         _ => Loaded::default(),
     });
     *cell().write().unwrap() = Some(l.clone());
@@ -527,7 +688,7 @@ fn loaded() -> Arc<Loaded> {
 }
 
 fn parse(doc: &Value) -> Loaded {
-    let mut out = Loaded::default();
+    let mut out = Loaded { low_confidence: doc["confidence"] == "low", valid: true, ..Loaded::default() };
     if let Some(knobs) = doc["knobs"].as_object() {
         for (name, entry) in knobs {
             if knob(name).is_some() {
@@ -535,6 +696,12 @@ fn parse(doc: &Value) -> Loaded {
                     out.knobs.insert(name.clone(), v.clone());
                 }
             }
+        }
+    }
+    if let Some(c) = doc["knobs"]["postflop.device"]["costs"].as_object() {
+        for (class, paths) in c {
+            let m: HashMap<String, f64> = paths.as_object().into_iter().flatten().filter_map(|(p, v)| Some((p.clone(), v.as_f64()?))).collect();
+            out.device_costs.insert(class.clone(), m);
         }
     }
     if let Some(speeds) = doc["speeds"].as_object() {
@@ -554,6 +721,17 @@ fn parse(doc: &Value) -> Loaded {
     out
 }
 
+/// Why the tuning file is not used now (another machine, GPU, driver, build or format; unreadable): for notes. None:
+/// valid, missing or off.
+pub fn stale_reason() -> Option<String> {
+    loaded().stale.clone()
+}
+
+/// Whether the file's device measurements were taken on a busy or throttled machine (`confidence: low`).
+pub fn low_confidence() -> bool {
+    loaded().low_confidence
+}
+
 /// A resource limit from the tuning file's `limits` object (e.g. `open_solves_mb`), when the file is
 /// valid for this machine; see [`crate::registry::setting`].
 pub fn limit(name: &str) -> Option<u64> {
@@ -563,6 +741,7 @@ pub fn limit(name: &str) -> Option<u64> {
 /// Reads the file again (after a calibration wrote it, or a reset).
 pub fn reload() {
     *cell().write().unwrap() = None;
+    *observed().write().unwrap() = None;
 }
 
 /// Writes a tuning document (whole, through a temporary file and a rename) and loads it.
@@ -711,7 +890,7 @@ mod tests {
         let table = json!({"turn/small/exact": "gpu", "turn/large/chipev": "cpu", "turn/small/chipev": "gpu"});
         with_override("postflop.device", table, || {
             assert_eq!(tuned_device(4, 1 << 20, "exact").unwrap().0, TunedDevice::Gpu);
-            // medium: small and large are as near; small comes first.
+            // medium, not measured: the smaller class (small) stands for it.
             assert_eq!(tuned_device(4, 100 << 20, "chipev").unwrap().0, TunedDevice::Gpu);
             assert_eq!(tuned_device(4, 3 << 30, "chipev").unwrap().0, TunedDevice::Cpu);
             assert!(tuned_device(5, 1 << 20, "exact").is_none());
@@ -727,6 +906,41 @@ mod tests {
             assert_eq!(tuned_device(3, 100 << 20, "chipev").unwrap().0, TunedDevice::Both(0.4));
             assert!(tuned_device(4, 1 << 20, "chipev").is_none());
         });
+    }
+
+    #[test]
+    fn an_unmeasured_class_never_borrows_from_a_bigger_one() {
+        with_override("postflop.device", json!({"turn/large/chipev": "gpu", "turn/medium/exact": {"both": 0.3}}), || {
+            assert_eq!(tuned_device(4, 1 << 20, "chipev"), None);
+            assert_eq!(tuned_device(4, 100 << 20, "chipev"), None);
+            assert_eq!(tuned_device(4, 1 << 20, "exact"), None);
+            assert_eq!(tuned_device(4, 3 << 30, "exact").unwrap().0, TunedDevice::Both(0.3));
+            assert!(file_valid());
+        });
+    }
+
+    #[test]
+    fn real_solves_overrule_the_calibration_only_beyond_the_noise() {
+        let costs: HashMap<String, f64> = [("cpu".to_string(), 1.0), ("gpu".to_string(), 0.8)].into_iter().collect();
+        let samples = |v: &[f64]| json!(v);
+        // The GPU chosen; 5 real GPU solves at 1.2 (slower than the CPU's calibrated 1.0 by more than 5 %): the CPU.
+        let m: Map<String, Value> = [("turn/small/chipev|gpu".to_string(), samples(&[1.2, 1.21, 1.19, 1.2, 1.2]))].into_iter().collect();
+        assert_eq!(learned_from(&costs, &m, "turn/small/chipev", TunedDevice::Gpu).unwrap().0, TunedDevice::Cpu);
+        // Within the margin (1.02 vs 1.0): the calibration stands.
+        let m: Map<String, Value> = [("turn/small/chipev|gpu".to_string(), samples(&[1.02, 1.02, 1.02, 1.02, 1.02]))].into_iter().collect();
+        assert!(learned_from(&costs, &m, "turn/small/chipev", TunedDevice::Gpu).is_none());
+        // Noisy solves (spread 0.6..1.6: noise 0.5, margin 100 %): no switch.
+        let m: Map<String, Value> = [("turn/small/chipev|gpu".to_string(), samples(&[0.6, 1.6, 1.2, 1.3, 1.25]))].into_iter().collect();
+        assert!(learned_from(&costs, &m, "turn/small/chipev", TunedDevice::Gpu).is_none());
+        // Too few solves (4): no switch.
+        let m: Map<String, Value> = [("turn/small/chipev|gpu".to_string(), samples(&[2.0, 2.0, 2.0, 2.0]))].into_iter().collect();
+        assert!(learned_from(&costs, &m, "turn/small/chipev", TunedDevice::Gpu).is_none());
+        // The CPU chosen, the GPU's real solves faster than the CPU's real ones: the GPU (observed beats calibrated).
+        let m: Map<String, Value> = [
+            ("turn/small/chipev|cpu".to_string(), samples(&[1.0; 5])),
+            ("turn/small/chipev|gpu".to_string(), samples(&[0.5; 5])),
+        ].into_iter().collect();
+        assert_eq!(learned_from(&costs, &m, "turn/small/chipev", TunedDevice::Cpu).unwrap().0, TunedDevice::Gpu);
     }
 
     #[test]

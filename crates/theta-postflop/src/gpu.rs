@@ -1014,6 +1014,12 @@ impl GpuSolver {
         MTLCreateSystemDefaultDevice().is_some()
     }
 
+    /// The Metal device's name ("Apple M3 Pro", "Apple Paravirtual device" in a virtual machine): theta tune's
+    /// fingerprint and its software-GPU check.
+    pub fn device_name() -> Option<String> {
+        MTLCreateSystemDefaultDevice().map(|d| d.name().to_string())
+    }
+
     /// Flatten `game` (chip EV, no locks) onto the GPU, starting from its current regrets and
     /// strategy sums and iteration count. An isomorphic build is expanded first.
     pub fn new(game: &mut Game) -> Result<GpuSolver, String> {
