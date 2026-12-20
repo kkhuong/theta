@@ -1,0 +1,378 @@
+#!/usr/bin/env snake
+"""Numbers for Part II of theta_architecture.tex ("How the solver works").
+
+Run:  snake docs/architecture/teach_numbers.sn            (prints every number the text uses)
+      snake docs/architecture/teach_numbers.sn --plots    (also writes the plot data files next to it)
+
+Two toys, both written to follow theta's code, not a textbook:
+
+1. Regret matching on the "air hand vs bluff-catcher" 2x2 game (Section "Regret matching"): pot 10, bet 5,
+   IP holds value or air (half each) and always bets value; IP's air decides bet/check, OOP's bluff-catcher
+   decides call/fold. Plain (vanilla) regret matching with simultaneous updates and a uniform average.
+
+2. The running river example (Section "CFR"): board Kh 9s 6d 3c 2c, no ante (the pot of 10 is dead money),
+   20 behind, OOP has no bet (checks), IP checks or bets 5 (b50), OOP folds or calls; no raises.
+   IP: KcKd, QcJc, 8h7h. OOP: KsQd, Kc5c, 9h8h. All weights 1.
+   The walk is crates/theta-postflop/src/solver.rs `cfr` (the reference of the fast kernel): DCFR with
+   theta's discounts (`Discount::at`), alternating updates (OOP's walk, then IP's), the strategy sum
+   weighted by the player's own reach; values are counterfactual (weighted by the opponent's reach, not
+   normalised), payoffs as tree.rs's money model (the two payoffs of a leaf sum to the pot).
+   Exploitability as `Game::exploitability`: (BR_OOP + BR_IP - pot) / 2, per hand pair.
+   theta keeps regrets in f32; this script uses Python floats (f64), which agree to the digits printed.
+"""
+import itertools
+import sys
+
+# ------------------------------------------------------------------ toy 1: regret matching, 2x2
+
+P, B = 10.0, 5.0
+
+
+def ip_value(bluff, call):
+    """IP's expected share of the pot when air bluffs with prob `bluff` and OOP calls with prob `call`."""
+    value_hand = call * (P + B) + (1 - call) * P          # value always bets: called +15, folded-to +10
+    air = bluff * (call * (-B) + (1 - call) * P) + (1 - bluff) * 0.0  # air bluff: called -5, folded-to +10; check: 0
+    return 0.5 * value_hand + 0.5 * air
+
+
+def rm(reg):
+    pos = [max(r, 0.0) for r in reg]
+    s = sum(pos)
+    return [x / s for x in pos] if s > 0 else [1.0 / len(reg)] * len(reg)
+
+
+def toy1(T, verbose=False):
+    """Vanilla regret matching, both players at once. Actions: IP air [bet, check]; OOP [call, fold]."""
+    r_ip, r_oop = [0.0, 0.0], [0.0, 0.0]
+    s_ip, s_oop = [0.0, 0.0], [0.0, 0.0]
+    rows = []
+    for t in range(1, T + 1):
+        x, y = rm(r_ip), rm(r_oop)
+        b, c = x[0], y[0]
+        # IP's air: value of each action against OOP's current call frequency (the air hand's own payoff).
+        u_bet = c * (-B) + (1 - c) * P
+        u_chk = 0.0
+        v_ip = b * u_bet + (1 - b) * u_chk
+        # OOP's bluff-catcher facing a bet: IP bets value (weight 0.5) and air (0.5 * b); OOP's payoff = pot - IP's.
+        # Values weighted by the chance that IP holds each hand and bets (counterfactual: OOP's own reach left out).
+        u_call = 0.5 * (-B) + 0.5 * b * (P + B)
+        u_fold = 0.0
+        v_oop = c * u_call + (1 - c) * u_fold
+        rows.append((t, b, c, u_bet, u_chk, u_call, u_fold, r_ip[:], r_oop[:]))
+        r_ip = [r_ip[0] + u_bet - v_ip, r_ip[1] + u_chk - v_ip]
+        r_oop = [r_oop[0] + u_call - v_oop, r_oop[1] + u_fold - v_oop]
+        s_ip = [s_ip[0] + x[0], s_ip[1] + x[1]]
+        s_oop = [s_oop[0] + y[0], s_oop[1] + y[1]]
+    return rows, s_ip[0] / T, s_oop[0] / T, r_ip, r_oop
+
+
+# ------------------------------------------------------------------ toy 2: the river, theta's cfr
+
+RANKS = "23456789TJQKA"
+SUITS = "cdhs"
+
+
+def card(s):
+    return RANKS.index(s[0]) * 4 + SUITS.index(s[1])
+
+
+def eval5(cards):
+    """Rank of a 5-card hand as a comparable tuple (no flushes or straights occur in this toy; checked below)."""
+    rs = sorted((c // 4 for c in cards), reverse=True)
+    counts = {}
+    for r in rs:
+        counts[r] = counts.get(r, 0) + 1
+    groups = sorted(counts.items(), key=lambda kv: (-kv[1], -kv[0]))
+    shape = tuple(cnt for _, cnt in groups)
+    cat = {(1, 1, 1, 1, 1): 0, (2, 1, 1, 1): 1, (2, 2, 1): 2, (3, 1, 1): 3, (3, 2): 6, (4, 1): 7}[shape]
+    return (cat,) + tuple(r for r, _ in groups)
+
+
+def strength(hole, board):
+    best = None
+    for five in itertools.combinations(list(hole) + list(board), 5):
+        suits = {c % 4 for c in five}
+        rs = sorted({c // 4 for c in five})
+        assert len(suits) > 1, "toy has no flush"
+        assert not (len(rs) == 5 and (rs[4] - rs[0] == 4 or rs == [0, 1, 2, 3, 12])), "toy has no straight"
+        e = eval5(five)
+        best = e if best is None or e > best else best
+    return best
+
+
+BOARD = [card(c) for c in ["Kh", "9s", "6d", "3c", "2c"]]
+NAMES = [["KsQd", "Kc5c", "9h8h"], ["KcKd", "QcJc", "8h7h"]]  # [OOP, IP]
+HANDS = [[(card(h[:2]), card(h[2:])) for h in names] for names in NAMES]
+W = [[1.0, 1.0, 1.0], [1.0, 1.0, 1.0]]
+STR = [[strength(h, BOARD) for h in hands] for hands in HANDS]
+POT, BET = 10.0, 5.0
+
+
+def compat(h, g):
+    return len({h[0], h[1], g[0], g[1]}) == 4
+
+
+# Tree: OOP root (one action: check) -> IP decision [check, bet] -> check: showdown (invested 0, 0);
+# bet: OOP decision [fold, call] -> fold (OOP folds, invested OOP 0, IP 5) / call: showdown (5, 5).
+# A node: ("dec", player, [actions], [children], key) | ("fold", folder, invested) | ("show", invested)
+TREE = ("dec", 0, ["check"], [
+    ("dec", 1, ["check", "bet 5"], [
+        ("show", (0.0, 0.0)),
+        ("dec", 0, ["fold", "call"], [("fold", 0, (0.0, BET)), ("show", (BET, BET))], "oop_facing_bet"),
+    ], "ip_after_check"),
+], "oop_root")
+
+KEYS = {"oop_root": (0, 1), "ip_after_check": (1, 2), "oop_facing_bet": (0, 2)}
+
+
+def fresh_state():
+    return {k: {"reg": [[0.0] * 3 for _ in range(na)], "sum": [[0.0] * 3 for _ in range(na)]}
+            for k, (p, na) in KEYS.items()}
+
+
+def regret_match(reg):
+    na = len(reg)
+    out = [[0.0] * 3 for _ in range(na)]
+    for h in range(3):
+        pos = [max(reg[a][h], 0.0) for a in range(na)]
+        s = sum(pos)
+        for a in range(na):
+            out[a][h] = pos[a] / s if s > 0 else 1.0 / na
+    return out
+
+
+def average(sm):
+    na = len(sm)
+    out = [[0.0] * 3 for _ in range(na)]
+    for h in range(3):
+        s = sum(sm[a][h] for a in range(na))
+        for a in range(na):
+            out[a][h] = sm[a][h] / s if s > 0 else 1.0 / na
+    return out
+
+
+def terminal(node, trav, reach_o):
+    """solver.rs fold_values / showdown_values: sum over compatible opponent hands of reach x payoff."""
+    opp = 1 - trav
+    out = []
+    for i, h in enumerate(HANDS[trav]):
+        v = 0.0
+        for j, g in enumerate(HANDS[opp]):
+            if not compat(h, g):
+                continue
+            if node[0] == "fold":
+                folder, inv = node[1], node[2]
+                u = -inv[trav] if folder == trav else POT + inv[1 - trav]
+            else:
+                inv = node[1]
+                a, b = STR[trav][i], STR[opp][j]
+                u = (POT + inv[1 - trav]) if a > b else (-inv[trav] if a < b else POT / 2)
+            v += reach_o[j] * u
+        out.append(v)
+    return out
+
+
+class Discount:
+    """solver.rs Discount::at(t), t 1-based."""
+
+    def __init__(self, t, kind):
+        prev = t - 1.0
+        if kind == "dcfr":
+            p = prev * prev ** 0.5
+            self.pos = p / (p + 1.0) if prev > 0 else 0.0
+            self.neg = 0.5 if prev > 0 else 0.0
+            self.strat = (prev / t) ** 2
+            self.clip = False
+        elif kind == "cfr":   # vanilla CFR: no discounting, uniform average
+            self.pos = self.neg = self.strat = 1.0
+            self.clip = False
+        elif kind == "cfr+":  # CFR+: regrets floored at 0, linear average (iteration t weighted by t)
+            self.pos = self.neg = 1.0
+            self.strat = prev / t
+            self.clip = True
+        else:
+            raise ValueError(kind)
+
+
+LOG = []
+
+
+def cfr(node, state, trav, reach_t, reach_o, d, log=False):
+    kind = node[0]
+    if kind != "dec":
+        v = terminal(node, trav, reach_o)
+        if log:
+            LOG.append(("terminal", node, trav, reach_o[:], v[:]))
+        return v
+    _, p, actions, children, key = node
+    st = state[key]
+    strat = regret_match(st["reg"])
+    na = len(actions)
+    if p == trav:
+        vals = []
+        for a in range(na):
+            r = [reach_t[h] * strat[a][h] for h in range(3)]
+            vals.append(cfr(children[a], state, trav, r, reach_o, d, log))
+        v = [sum(strat[a][h] * vals[a][h] for a in range(na)) for h in range(3)]
+        if log:
+            LOG.append(("decision", key, trav, [s[:] for s in strat], reach_t[:], [x[:] for x in vals], v[:],
+                        [x[:] for x in st["reg"]], [x[:] for x in st["sum"]]))
+        for a in range(na):
+            for h in range(3):
+                r = st["reg"][a][h]
+                r *= d.pos if r > 0 else d.neg
+                r += vals[a][h] - v[h]
+                if d.clip:
+                    r = max(r, 0.0)
+                st["reg"][a][h] = r
+                st["sum"][a][h] = st["sum"][a][h] * d.strat + reach_t[h] * strat[a][h]
+        if log:
+            LOG.append(("updated", key, [x[:] for x in st["reg"]], [x[:] for x in st["sum"]]))
+        return v
+    total = [0.0] * 3
+    for a in range(na):
+        r = [reach_o[h] * strat[a][h] for h in range(3)]
+        if log:
+            LOG.append(("opp_reach", key, trav, a, r[:]))
+        v = cfr(children[a], state, trav, reach_t, r, d, log)
+        total = [x + y for x, y in zip(total, v)]
+    return total
+
+
+def values(node, state, trav, reach_o, best):
+    """Average-strategy values (best=False) or best-response values (best=True) of `trav`."""
+    if node[0] != "dec":
+        return terminal(node, trav, reach_o)
+    _, p, actions, children, key = node
+    avg = average(state[key]["sum"])
+    na = len(actions)
+    if p == trav:
+        vals = [values(c, state, trav, reach_o, best) for c in children]
+        if best:
+            return [max(vals[a][h] for a in range(na)) for h in range(3)]
+        return [sum(avg[a][h] * vals[a][h] for a in range(na)) for h in range(3)]
+    total = [0.0] * 3
+    for a in range(na):
+        r = [reach_o[h] * avg[a][h] for h in range(3)]
+        v = values(children[a], state, trav, r, best)
+        total = [x + y for x, y in zip(total, v)]
+    return total
+
+
+def pair_weight():
+    return sum(W[0][i] * W[1][j] for i, h in enumerate(HANDS[0]) for j, g in enumerate(HANDS[1]) if compat(h, g))
+
+
+def exploitability(state):
+    n = pair_weight()
+    br = [sum(x * w for x, w in zip(values(TREE, state, p, W[1 - p], True), W[p])) / n for p in (0, 1)]
+    ev = [sum(x * w for x, w in zip(values(TREE, state, p, W[1 - p], False), W[p])) / n for p in (0, 1)]
+    return (br[0] + br[1] - POT) / 2.0, br, ev
+
+
+def iterate(state, t, kind, log=False):
+    d = Discount(t, kind)
+    for trav in (0, 1):
+        if log:
+            LOG.append(("walk", trav))
+        cfr(TREE, state, trav, W[trav], W[1 - trav], d, log)
+
+
+def fmt(v, nd=3):
+    return "[" + ", ".join(f"{x:.{nd}f}" for x in v) + "]"
+
+
+def main():
+    plots = "--plots" in sys.argv
+    print("=== Toy 1: regret matching, air hand vs bluff-catcher (pot 10, bet 5) ===")
+    rows, ab, ac, _, _ = toy1(4)
+    print("t | bet  call | u(bet) u(check) | u(call) u(fold) | regrets IP [bet,check] before | regrets OOP [call,fold] before")
+    for (t, b, c, ub, uc, ucall, ufold, rip, roop) in rows:
+        print(f"{t} | {b:.3f} {c:.3f} | {ub:+.3f} {uc:+.3f} | {ucall:+.3f} {ufold:+.3f} | {fmt(rip)} | {fmt(roop)}")
+    _, _, _, rip, roop = toy1(4)
+    print("regrets after 4:", fmt(rip), fmt(roop))
+    for T in (4, 10, 100, 1000, 10000):
+        rows, ab, ac, _, _ = toy1(T)
+        last = rows[-1]
+        print(f"T={T:5d}: current bet {last[1]:.3f} call {last[2]:.3f} | average bet {ab:.4f} call {ac:.4f}"
+              f" | IP value at average {ip_value(ab, ac):.4f} (equilibrium {ip_value(1/3, 2/3):.4f})")
+    if plots:
+        rows, _, _, _, _ = toy1(200)
+        sb = sc = 0.0
+        with open(__file__.rsplit("/", 1)[0] + "/teach_rm.tsv", "w") as f:
+            f.write("t\tbet\tcall\tavgbet\tavgcall\n")
+            for (t, b, c, *_rest) in rows:
+                sb += b
+                sc += c
+                f.write(f"{t}\t{b:.5f}\t{c:.5f}\t{sb / t:.5f}\t{sc / t:.5f}\n")
+
+    print()
+    print("=== Toy 2: the river (Kh 9s 6d 3c 2c, pot 10 dead money, IP check or bet 5) ===")
+    for p in (0, 1):
+        for i, nm in enumerate(NAMES[p]):
+            print(("OOP" if p == 0 else "IP "), nm, STR[p][i])
+    print("compatible pairs (OOP x IP):")
+    for i, h in enumerate(HANDS[0]):
+        print("  ", NAMES[0][i], [NAMES[1][j] if compat(h, g) else "--" for j, g in enumerate(HANDS[1])])
+    print("pair weight n =", pair_weight())
+
+    state = fresh_state()
+    LOG.clear()
+    iterate(state, 1, "dcfr", log=True)
+    print("\n--- iteration 1, in walk order ---")
+    for e in LOG:
+        if e[0] == "walk":
+            print(f"\n[walk of {'OOP' if e[1] == 0 else 'IP'}]")
+        elif e[0] == "terminal":
+            node, trav, ro, v = e[1], e[2], e[3], e[4]
+            what = "fold" if node[0] == "fold" else f"showdown inv {node[1]}"
+            print(f"  terminal {what}: opp reach {fmt(ro)} -> values {fmt(v)}")
+        elif e[0] == "opp_reach":
+            print(f"  at {e[1]} (opponent acts), action {e[3]}: opponent reach {fmt(e[4])}")
+        elif e[0] == "decision":
+            _, key, trav, strat, rt, vals, v, reg, sm = e
+            print(f"  decision {key}: strategy {[fmt(s) for s in strat]} own reach {fmt(rt)}")
+            print(f"     action values {[fmt(x) for x in vals]} node value {fmt(v)}")
+        elif e[0] == "updated":
+            print(f"     -> regrets {[fmt(x) for x in e[2]]} strategy sums {[fmt(x) for x in e[3]]}")
+    ex, br, ev = exploitability(state)
+    print(f"\nafter 1 iteration: EV OOP {ev[0]:.4f} IP {ev[1]:.4f}; BR {fmt(br, 4)}; exploitability {ex:.4f} = {100 * ex / POT:.2f}% of the pot")
+
+    print("\n--- iteration 2 discounts (DCFR):", vars(Discount(2, "dcfr")))
+    print("--- iteration 3 discounts (DCFR):", vars(Discount(3, "dcfr")))
+    print("--- iteration 10 discounts (DCFR):", vars(Discount(10, "dcfr")))
+    print("--- iteration 100 discounts (DCFR):", vars(Discount(100, "dcfr")))
+
+    print("\n--- convergence: exploitability, % of the pot ---")
+    checkpoints = [1, 2, 3, 5, 10, 20, 50, 100, 200, 500, 1000]
+    table = {}
+    for kind in ("cfr", "cfr+", "dcfr"):
+        state = fresh_state()
+        table[kind] = {}
+        for t in range(1, max(checkpoints) + 1):
+            iterate(state, t, kind)
+            if t in checkpoints:
+                table[kind][t] = 100 * exploitability(state)[0] / POT
+        if kind == "dcfr":
+            final = state
+    print("iter  " + "  ".join(f"{k:>9}" for k in table))
+    for t in checkpoints:
+        print(f"{t:5d} " + "  ".join(f"{table[k][t]:9.4f}" for k in table))
+
+    ex, br, ev = exploitability(final)
+    print(f"\nDCFR after 1000: EV OOP {ev[0]:.4f} IP {ev[1]:.4f}; exploitability {100 * ex / POT:.5f}% of the pot")
+    a_ip = average(final["ip_after_check"]["sum"])
+    a_oop = average(final["oop_facing_bet"]["sum"])
+    for j, nm in enumerate(NAMES[1]):
+        print(f"  IP {nm}: check {a_ip[0][j]:.4f} bet {a_ip[1][j]:.4f}")
+    for i, nm in enumerate(NAMES[0]):
+        print(f"  OOP {nm} facing the bet: fold {a_oop[0][i]:.4f} call {a_oop[1][i]:.4f}")
+    # Per-hand EVs at the root (hand_evs: value / compatible opponent weight)
+    for p in (0, 1):
+        v = values(TREE, final, p, W[1 - p], False)
+        norm = [sum(W[1 - p][j] for j, g in enumerate(HANDS[1 - p]) if compat(h, g)) for h in HANDS[p]]
+        print(("OOP" if p == 0 else "IP "), "hand EVs", fmt([x / n for x, n in zip(v, norm)], 4))
+
+
+if __name__ == "__main__":
+    main()
