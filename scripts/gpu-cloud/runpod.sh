@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# theta's rented-GPU benchmark sessions on Runpod (scripts/gpu-cloud/README.md). Budget: Kevin's $25 in all
+# theta's rented-GPU benchmark sessions on Runpod (scripts/gpu-cloud/README.md). Budget: Kevin's $30 in all
 # (THETA_GPU_BUDGET), measured on the account itself (THETA_GPU_DEPOSITED minus the current balance), the cost shown
 # before every launch, every pod terminated at the end and capped by three independent stops.
 #
@@ -37,11 +37,11 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 THETA=$(cd "$HERE/../.." && pwd)
 LEDGER="$THETA/results/gpu_cloud/ledger.tsv"
-BUDGET=${THETA_GPU_BUDGET:-25}
+BUDGET=${THETA_GPU_BUDGET:-30}
 # Everything ever deposited on the Runpod account (USD). Spent = deposited - current balance: the account's own
 # figure, whichever checkout or branch ran the pods (the ledger sees only rows merged into this checkout). Raise it
 # with every top-up, or the guard undercounts by the difference.
-DEPOSITED=${THETA_GPU_DEPOSITED:-25}
+DEPOSITED=${THETA_GPU_DEPOSITED:-30}
 V2=https://api.runpod.io/v2
 V1=https://rest.runpod.io/v1
 GQL=https://api.runpod.io/graphql
