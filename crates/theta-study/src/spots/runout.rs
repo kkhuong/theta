@@ -20,7 +20,7 @@ use super::engine::Engine;
 use super::{raise_levels, size_tokens, SolveArgs, STREETS};
 use serde_json::Value;
 use theta_postflop::cards::parse_card;
-use theta_postflop::tree::{RunoutRule, RunoutSizes, StreetSizes};
+use theta_postflop::tree::{fmt_chips, RunoutRule, RunoutSizes, StreetSizes};
 
 /// The rules of a solve's `runout_bets` as JSON (the file read when it names one).
 fn rules_json(v: &Value) -> Result<Vec<Value>, String> {
@@ -139,10 +139,18 @@ pub(super) fn parse(v: &Value, board_cards: usize, base: &[[StreetSizes; 3]; 2])
         };
         if let Some(l) = &line {
             let l: &Vec<String> = l;
-            if let Some(t) = l.iter().find(|t| !(t.as_str() == "c" || t.strip_prefix('b').is_some_and(|n| n.parse::<f64>().is_ok()))) {
+            if let Some(t) = l.iter().find(|t| !(t.as_str() == "c" || t.strip_prefix('b').is_some_and(|n| n.parse::<f64>().is_ok_and(f64::is_finite)))) {
                 return Err(format!("{what}.line: \"{t}\" is not an action token (c, b<chips>)"));
             }
         }
+        // Bet tokens as the tree writes them (theta_postflop::tree::fmt_chips: "b170", "b170.50"): a rule written
+        // "b170.0" or "b170.5" matched no node before (review 2026-12-20).
+        let line: Option<Vec<String>> = line.map(|l: Vec<String>| {
+            l.into_iter().map(|t| match t.strip_prefix('b').and_then(|n| n.parse::<f64>().ok()) {
+                Some(x) => format!("b{}", fmt_chips(x)),
+                None => t,
+            }).collect()
+        });
         let mut sizes = [None, None];
         for (p, key) in ["oop", "ip"].iter().enumerate() {
             if let Some(x) = m.get(*key) {
@@ -197,6 +205,18 @@ mod tests {
         assert_eq!((ip.bet.clone(), ip.raise.clone(), ip.allin), (vec![100.0], vec![60.0], false));
         assert_eq!(r.rules[1].cards, vec![None, parse_card("9s")]);
         assert_eq!(r.rules[2].line, Some(vec![]));
+    }
+
+    #[test]
+    fn bet_tokens_are_written_as_the_tree_writes_them() {
+        let v = json!([
+            {"street": "river", "line": "b170.0:c"},
+            {"street": "river", "line": ["c", "b170.5", "b0340"]},
+        ]);
+        let r = parse(&v, 4, &base()).unwrap();
+        assert_eq!(r.rules[0].line, Some(vec!["b170".to_string(), "c".into()]));
+        assert_eq!(r.rules[1].line, Some(vec!["c".to_string(), "b170.50".into(), "b340".into()]));
+        assert!(parse(&json!([{"street": "river", "line": "binf"}]), 4, &base()).is_err());
     }
 
     #[test]

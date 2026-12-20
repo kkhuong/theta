@@ -2191,8 +2191,8 @@ Why a hand bets, at a decision of a solved heads-up postflop spot (theta's kerne
 |---|---|---|---|---|
 | `handle` | string | yes |  |  |
 | `line` | string | yes |  | The decision, as postflop_node's line. |
-| `base` | string |  |  | The check or call to compare with (as in a line: "check", "call", or a token). Default: the check or call. |
-| `target` | string |  |  | The bet or raise to explain ("bet 75", "allin", a token). Default: the one the range uses most. |
+| `base` | string |  |  | The action to compare with (as in a line: "fold", "check", "call", "bet 33", or a token): any action quieter than the target (fold, then check or call, then bets and raises by size). Default: the check or call quieter than the target, else the fold. |
+| `target` | string |  |  | The action to explain ("bet 75", "allin", "call", a token), louder than the base. Default: the bet or raise the range uses most. A call has no reply: its gain over the fold splits into value (ahead now), draw (behind now, catches up), pays (behind, loses) and bloat (ahead now, loses later), and each hand's kind is a kind of call (closes: true). |
 | `hands` | boolean |  | `true` | Every hand of the range with its split. |
 | `threads` | integer |  |  |  |
 | `aside` | boolean |  | `true` | Where the range takes one of the two actions under 5 % of the time (its line was hardly solved, so hand by hand the split would be wrong), split on a private copy of the spot instead: the same locks, the line to the decision held as solved, every hand taking the rare action half the time at the decision, solved to the spot's accuracy; shown with the spot's own frequencies (aside: true). Costs one solve of the spot; the spot itself is not touched. |

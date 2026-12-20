@@ -51,6 +51,10 @@ required-features = ["gpu"]
 name = "wgpu_bench"
 required-features = ["gpu-wgpu"]
 
+[[example]]
+name = "wgpu_vs_metal"
+required-features = ["gpu", "gpu-wgpu"]
+
 [lints.rust]
 # Kani proof harnesses (`#[cfg(kani)]`, the unsafe gate: safety/unsafe_sites.toml).
 # `theta_asan`: AddressSanitizer builds (scripts/unsafe-checks.sh) take every arena block from the allocator.

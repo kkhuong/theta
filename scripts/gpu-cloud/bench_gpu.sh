@@ -113,7 +113,8 @@ say "GPU: $GPU_NAME -> $OUT"
 if command -v nvidia-smi >/dev/null; then
   say "NVIDIA Vulkan: diagnose, add the driver's graphics libraries if missing, verify"
   if timeout 420 bash "$HERE/nvidia_vulkan.sh" "$OUT/raw"; then
-    icd=$(cat /usr/share/vulkan/icd.d/nvidia_icd.json /etc/vulkan/icd.d/nvidia_icd.json 2>/dev/null | tr -d '\n' | tr -s ' ' | cut -c1-160)
+    # one of the two ICD paths is usually absent: cat then exits 1, which pipefail + set -e must not treat as fatal
+    icd=$(cat /usr/share/vulkan/icd.d/nvidia_icd.json /etc/vulkan/icd.d/nvidia_icd.json 2>/dev/null | tr -d '\n' | tr -s ' ' | cut -c1-160 || true)
   else
     say "FAILED: no NVIDIA Vulkan device (raw/vulkan_diag.txt, raw/vulkan_setup.txt); aborting before the build"
     echo "vulkan: failed" > "$OUT/machine.txt"

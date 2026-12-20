@@ -415,23 +415,48 @@ pub fn observe(class: &str, device: &str, cost: f64) {
     if disabled() || !loaded().valid || !(cost.is_finite() && cost > 0.0) {
         return;
     }
-    let mut m = observed_load();
-    let key = format!("{class}|{device}");
-    let mut v: Vec<Value> = m.get(&key).and_then(Value::as_array).cloned().unwrap_or_default();
+    let m = match observed_path() {
+        Some(p) => observe_at(&p, &fingerprint(), &format!("{class}|{device}"), cost),
+        None => {
+            let mut m = observed_load();
+            push_sample(&mut m, &format!("{class}|{device}"), cost);
+            m
+        }
+    };
+    *observed().write().unwrap() = Some(m);
+}
+
+fn push_sample(m: &mut Map<String, Value>, key: &str, cost: f64) {
+    let mut v: Vec<Value> = m.get(key).and_then(Value::as_array).cloned().unwrap_or_default();
     v.push(json!((cost * 1e6).round() / 1e6));
     let n = v.len();
     if n > OBSERVED_KEPT {
         v.drain(..n - OBSERVED_KEPT);
     }
-    m.insert(key, Value::Array(v));
-    *observed().write().unwrap() = Some(m.clone());
-    if let Some(p) = observed_path() {
-        let doc = json!({"fingerprint": fingerprint(), "samples": m});
-        let tmp = p.with_extension(format!("json.tmp{}", std::process::id()));
-        if std::fs::write(&tmp, doc.to_string()).is_ok() && std::fs::rename(&tmp, &p).is_err() {
-            let _ = std::fs::remove_file(&tmp);
-        }
+    m.insert(key.to_string(), Value::Array(v));
+}
+
+/// Adds one sample to the observed file at `p` and returns its samples: the file is read again first (other processes
+/// and threads write it too: review 2026-12-20, a process that kept its own copy wrote back over their samples), under
+/// a lock within this process, through a temporary file of its own and a rename.
+fn observe_at(p: &std::path::Path, fp: &Value, key: &str, cost: f64) -> Map<String, Value> {
+    static WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let _g = WRITE.lock().unwrap_or_else(|e| e.into_inner());
+    let mut m = std::fs::read_to_string(p)
+        .ok()
+        .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+        .filter(|d| d.get("fingerprint") == Some(fp))
+        .and_then(|d| d.get("samples").and_then(Value::as_object).cloned())
+        .unwrap_or_default();
+    push_sample(&mut m, key, cost);
+    let doc = json!({"fingerprint": fp, "samples": m});
+    let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let tmp = p.with_extension(format!("json.tmp{}.{seq}", std::process::id()));
+    if std::fs::write(&tmp, doc.to_string()).is_ok() && std::fs::rename(&tmp, p).is_err() {
+        let _ = std::fs::remove_file(&tmp);
     }
+    m
 }
 
 /// Median and noise (half the spread over the median) of the observed costs of `class` on `device`, with their count.
@@ -774,36 +799,74 @@ pub fn reset() -> Result<bool, String> {
 }
 
 /// Held while one process calibrates: `tuning.json.lock` beside the file, made with
-/// `create_new`, removed on drop. A lock older than [`LOCK_STALE`] is from a process that died.
-pub struct Lock(PathBuf);
+/// `create_new`, removed on drop. A lock older than [`LOCK_STALE`] is from a process that died: the holder touches it
+/// every [`LOCK_HEARTBEAT`] (a default or thorough calibration runs 10-30 minutes, longer than [`LOCK_STALE`]; review
+/// 2026-12-20: without the heartbeat a second process took the lock over mid-calibration, and the first one's drop then
+/// removed the second's lock). The file holds the holder's pid and a token; drop removes it only while it is still ours.
+pub struct Lock {
+    path: PathBuf,
+    token: String,
+    stop: Arc<std::sync::atomic::AtomicBool>,
+}
 
 /// A lock file older than this is taken over.
 pub const LOCK_STALE: std::time::Duration = std::time::Duration::from_secs(600);
+/// How often the holder touches its lock file.
+pub const LOCK_HEARTBEAT: std::time::Duration = std::time::Duration::from_secs(60);
 
 impl Drop for Lock {
     fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
+        self.stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        if std::fs::read_to_string(&self.path).is_ok_and(|t| t.trim() == self.token) {
+            let _ = std::fs::remove_file(&self.path);
+        }
     }
 }
 
 /// Takes the calibration lock; None while another process holds it.
 pub fn lock() -> Option<Lock> {
-    let p = path()?;
-    let lp = p.with_extension("json.lock");
+    lock_at(&path()?.with_extension("json.lock"), LOCK_HEARTBEAT)
+}
+
+fn lock_at(lp: &std::path::Path, heartbeat: std::time::Duration) -> Option<Lock> {
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+    static SEQ: AtomicU64 = AtomicU64::new(0);
     if let Some(dir) = lp.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
     for _ in 0..2 {
-        match std::fs::OpenOptions::new().write(true).create_new(true).open(&lp) {
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(lp) {
             Ok(mut f) => {
                 use std::io::Write;
-                let _ = writeln!(f, "{}", std::process::id());
-                return Some(Lock(lp));
+                let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos());
+                let token = format!("{} {nanos} {}", std::process::id(), SEQ.fetch_add(1, Ordering::Relaxed));
+                let _ = writeln!(f, "{token}");
+                drop(f);
+                let stop = Arc::new(AtomicBool::new(false));
+                let (flag, file, mine) = (stop.clone(), lp.to_path_buf(), token.clone());
+                let _ = std::thread::Builder::new().name("theta-tune-lock".into()).spawn(move || {
+                    let step = heartbeat.min(std::time::Duration::from_millis(250));
+                    let mut last = std::time::Instant::now();
+                    while !flag.load(Ordering::Relaxed) {
+                        std::thread::sleep(step);
+                        if last.elapsed() >= heartbeat && !flag.load(Ordering::Relaxed) {
+                            last = std::time::Instant::now();
+                            // Touched only while it is still ours (never revive a lock another process took over).
+                            if !std::fs::read_to_string(&file).is_ok_and(|t| t.trim() == mine) {
+                                break;
+                            }
+                            if let Ok(f) = std::fs::OpenOptions::new().write(true).open(&file) {
+                                let _ = f.set_modified(std::time::SystemTime::now());
+                            }
+                        }
+                    }
+                });
+                return Some(Lock { path: lp.to_path_buf(), token, stop });
             }
             Err(_) => {
-                let old = std::fs::metadata(&lp).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok());
+                let old = std::fs::metadata(lp).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok());
                 if old.is_some_and(|age| age > LOCK_STALE) {
-                    let _ = std::fs::remove_file(&lp);
+                    let _ = std::fs::remove_file(lp);
                     continue;
                 }
                 return None;
@@ -917,6 +980,57 @@ mod tests {
             assert_eq!(tuned_device(4, 3 << 30, "exact").unwrap().0, TunedDevice::Both(0.3));
             assert!(file_valid());
         });
+    }
+
+    #[test]
+    fn observed_samples_of_other_writers_are_kept() {
+        let dir = crate::tempdir::TempDir::new("observed");
+        let p = dir.join("observed.json");
+        let fp = json!({"cpu": "test"});
+        observe_at(&p, &fp, "river/small/chipev|cpu", 1.0);
+        // Another process adds a sample meanwhile (its own copy of the file plus one).
+        let mut d: Value = serde_json::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
+        d["samples"]["river/small/chipev|gpu"] = json!([0.5]);
+        std::fs::write(&p, d.to_string()).unwrap();
+        let m = observe_at(&p, &fp, "river/small/chipev|cpu", 2.0);
+        assert_eq!(m["river/small/chipev|gpu"], json!([0.5]));
+        assert_eq!(m["river/small/chipev|cpu"], json!([1.0, 2.0]));
+        // Threads of one process: every sample lands, the file stays JSON.
+        std::thread::scope(|s| {
+            for _ in 0..8 {
+                s.spawn(|| {
+                    for _ in 0..5 {
+                        observe_at(&p, &fp, "turn/small/exact|gpu", 3.0);
+                    }
+                });
+            }
+        });
+        let d: Value = serde_json::from_str(&std::fs::read_to_string(&p).unwrap()).unwrap();
+        assert_eq!(d["samples"]["turn/small/exact|gpu"].as_array().unwrap().len(), OBSERVED_KEPT);
+        // Another machine's file is not merged.
+        let m = observe_at(&p, &json!({"cpu": "other"}), "river/small/chipev|cpu", 4.0);
+        assert_eq!(m.len(), 1);
+    }
+
+    #[test]
+    fn a_held_lock_is_kept_fresh_and_only_its_holder_removes_it() {
+        let dir = crate::tempdir::TempDir::new("tunelock");
+        let lp = dir.join("tuning.json.lock");
+        let held = lock_at(&lp, std::time::Duration::from_millis(50)).unwrap();
+        assert!(lock_at(&lp, LOCK_HEARTBEAT).is_none());
+        // Backdated past LOCK_STALE (as a long calibration would be without the heartbeat): the holder touches it again.
+        let old = std::time::SystemTime::now() - LOCK_STALE - std::time::Duration::from_secs(60);
+        std::fs::OpenOptions::new().write(true).open(&lp).unwrap().set_modified(old).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(600));
+        assert!(lock_at(&lp, LOCK_HEARTBEAT).is_none(), "a live holder's lock was taken over");
+        // A lock another process took over (stale holder): the old holder's drop leaves it in place.
+        std::fs::write(&lp, "999999 1 1\n").unwrap();
+        drop(held);
+        assert!(lp.exists());
+        std::fs::remove_file(&lp).unwrap();
+        let again = lock_at(&lp, LOCK_HEARTBEAT).unwrap();
+        drop(again);
+        assert!(!lp.exists());
     }
 
     #[test]

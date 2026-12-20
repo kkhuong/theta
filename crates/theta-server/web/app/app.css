@@ -193,12 +193,23 @@ input[type="range"] { accent-color: var(--accent); }
 
 /* ---------- shell ---------- */
 
-.app { display: grid; grid-template-rows: var(--bar-h) 1fr; height: 100vh; }
+/* The shell's rows: the top bar, the restart note, the update line, the page. Each child has its own row, so a hidden
+ * note leaves an empty auto row (0px) and the page keeps the 1fr row whatever is shown (before 2026-12-20 the rows were
+ * bar / 1fr and a shown note fell into the 1fr row, a tall blue block). Screens without the site header set --bar-row: 0px. */
+.app { --bar-row: var(--bar-h); display: grid; grid-template-rows: var(--bar-row) auto auto minmax(0, 1fr); height: 100vh; }
+.app > .bar { grid-row: 1; }
+.app > .restart-note { grid-row: 2; }
+.app > .up-line { grid-row: 3; }
+.app > .main { grid-row: 4; }
 .bar { display: flex; align-items: center; gap: var(--s4); padding: 0 var(--s4); background: var(--surface); border-bottom: 1px solid var(--line); min-width: 0; }
 .brand { font-weight: 700; font-size: 15px; letter-spacing: -0.01em; color: var(--text); display: flex; align-items: center; gap: 7px; }
 .brand-mark { width: 24px; height: 19px; flex: none; }
 .brand-name { color: #00175a; white-space: nowrap; }
 .brand-sub { font-weight: 400; }
+/* About's product line: the same wordmark, a little larger, shown on phones too. */
+.about-brand { font-size: 20px; gap: 9px; margin-bottom: var(--s3); }
+.about-brand .brand-mark { width: 30px; height: 24px; }
+.about-brand .brand-name { display: inline; }
 .nav { display: flex; gap: 2px; height: 100%; }
 .nav a { display: flex; align-items: center; gap: 6px; padding: 0 10px; color: var(--text-2); font-weight: 500; border-bottom: 2px solid transparent; margin-bottom: -1px; text-decoration: none; }
 .nav a:hover { color: var(--text); }
@@ -595,7 +606,7 @@ input[type="range"] { accent-color: var(--accent); }
 .trust-chart .lbl { font-size: 9px; font-family: var(--font); }
 .trust-chart .lbl.read { fill: var(--accent); }
 .trust-chart .lbl.worst { fill: var(--text-2); }
-.restart-note { display: flex; align-items: center; justify-content: center; gap: var(--s3); padding: 4px var(--s4); background: rgba(154, 106, 0, 0.1); color: var(--warn); font-size: var(--fs-s); border-bottom: 1px solid var(--line); }
+.restart-note { display: flex; align-items: center; justify-content: center; gap: var(--s3); padding: 4px var(--s4); background: rgba(154, 106, 0, 0.1); color: #7a5300; /* 5.6:1 on its tint (--warn was 3.9:1) */ font-size: var(--fs-s); border-bottom: 1px solid var(--line); }
 .st-blk { display: grid; grid-template-columns: 18px repeat(4, minmax(44px, 1fr)); gap: 1px; max-width: 320px; font-size: var(--fs-s); }
 .st-blk-h { display: flex; align-items: center; justify-content: center; color: var(--text-2); font-weight: 600; }
 .st-blk-c { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 30px; background: var(--rv-empty); border-radius: 2px; font-variant-numeric: tabular-nums; line-height: 1.1; }
@@ -987,8 +998,19 @@ input[aria-invalid="true"] { border-color: var(--danger); }
 .sh-more span { font-size: 16px; line-height: 1; letter-spacing: 0.05em; }
 .up-line { display: flex; align-items: center; justify-content: center; gap: var(--s3); padding: 4px var(--s4); background: var(--accent-weak); color: var(--text); font-size: var(--fs-s); border-bottom: 1px solid var(--line); }
 .up-line[hidden] { display: none !important; }
-.up-line.up-failed, .up-line.up-blocked, .up-line.up-unsupported { background: rgba(154, 106, 0, 0.1); color: var(--warn); }
+.up-line.up-failed, .up-line.up-blocked, .up-line.up-unsupported { background: rgba(154, 106, 0, 0.1); color: #7a5300; }
 .up-note { color: var(--text-2); }
+/* Design A (Kevin 2026-12-20): one line, "Version 8 · you have 7 · title  [Update now]  Hide"; the text is cut with
+ * "…" before the buttons are (its tooltip is the whole text); phones give it two lines. */
+.up-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.up-line > .btn { flex: none; }
+@media (max-width: 640px) {
+  .up-line { justify-content: flex-start; padding: 4px max(var(--s3), env(safe-area-inset-right)) 4px max(var(--s3), env(safe-area-inset-left)); }
+  .up-text { flex: 1 1 auto; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+}
+@media (pointer: coarse) {
+  .up-line > .btn, .restart-note > .btn { min-height: 44px; min-width: 44px; }
+}
 .up-line code, .up-result code { font-family: var(--mono); font-size: var(--fs-xs); }
 
 /* ---------- settings and about ---------- */
@@ -1897,7 +1919,7 @@ dd.im-v-mistake { color: var(--danger); }
  * drops the site header (its strip's ‹ Sims goes home), every control a finger uses is 44px tall; touch screens of
  * any size (tablets) get the same 44px controls. The compact strip keeps its rows (its actions are the bottom bar's). */
 @media (max-width: 640px) {
-  .app:has(.sm-host:not([hidden]) > .sm-page) { grid-template-rows: minmax(0, 1fr); }
+  .app:has(.sm-host:not([hidden]) > .sm-page) { --bar-row: 0px; }
   .app:has(.sm-host:not([hidden]) > .sm-page) > .bar { display: none; }
   .bar .sh-more { min-width: 44px; min-height: 44px; }
   .sh-link, .sh-home-about a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; }
@@ -1942,7 +1964,7 @@ dd.im-v-mistake { color: var(--danger); }
  * page drops the site header like the other Sims screens and the row is its way back; Change opens the game's kinds. */
 .ts-phead { display: none; }
 @media (max-width: 640px) {
-  .app:has(.ts-host:not([hidden]) > .ts-page) { grid-template-rows: minmax(0, 1fr); }
+  .app:has(.ts-host:not([hidden]) > .ts-page) { --bar-row: 0px; }
   .app:has(.ts-host:not([hidden]) > .ts-page) > .bar { display: none; }
   .ts-phead { display: flex; align-items: center; gap: 4px; position: sticky; top: 0; z-index: 5; margin: -8px -8px 8px; padding: 4px 8px; background: #FFFFFF; border-bottom: 1px solid #E2E2E2; }
   .ts-back { flex: none; width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; color: #006FCF; font-size: 26px; line-height: 1; text-decoration: none; }
@@ -1982,7 +2004,7 @@ dd.im-v-mistake { color: var(--danger); }
  * goes as on phones, past and next cards show only the action taken, and the grid takes the left of its card with
  * the head and the view switches beside it, so the whole grid fits under the strip without a scroll. */
 @media (max-height: 600px) and (min-width: 641px) and (max-width: 1099px) {
-  .app:has(.sm-host:not([hidden]) > .sm-page) { grid-template-rows: minmax(0, 1fr); }
+  .app:has(.sm-host:not([hidden]) > .sm-page) { --bar-row: 0px; }
   .app:has(.sm-host:not([hidden]) > .sm-page) > .bar { display: none; }
   .sm-top { padding-top: 8px; }
   .sm-card.sm-past .sm-act:not(.sm-chosen), .sm-card.sm-next .sm-act:not(.sm-chosen) { display: none; }
@@ -2015,3 +2037,14 @@ dd.im-v-mistake { color: var(--danger); }
 @media (max-width: 900px) {
   .bar-crumb:not(.bc-tabs) > a, .bar-crumb:not(.bc-tabs) > .bc-sep { display: none; }
 }
+/* My Hands: ODDS rows (name, number, bar with the mark it is read against, the sum) and the Best tag of WHY. */
+.mh-odds { display: grid; grid-template-columns: auto auto 56px minmax(0, 1fr); gap: 2px 6px; align-items: center; margin: 3px 0 0 4px; }
+.mh-odds-row { display: contents; }
+.mh-odds-row .up { color: var(--ok); }
+.mh-odds-row .down { color: var(--danger); }
+.mh-odds-row .faint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mh-odds-bar { position: relative; display: block; height: 6px; border-radius: 2px; background: var(--surface-3); }
+.mh-odds-bar > i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 2px; background: #7d93b5; }
+.mh-odds-bar > b { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; background: var(--text); }
+.mh-odds-sep { grid-column: 1 / -1; border-top: 1px solid var(--line); margin: 1px 0; }
+.mh-tag { display: inline-block; padding: 0 4px; margin-right: 4px; border-radius: 2px; background: var(--accent-weak); color: var(--accent); font-size: var(--fs-xs); font-weight: 600; text-transform: uppercase; }
