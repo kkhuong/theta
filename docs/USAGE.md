@@ -1251,6 +1251,48 @@ at 0.6 % / 8 / 10 (warn 1.2 % / 12 / 15). A tree difference or an EQR-check fail
 writes `suite.txt` / `suite.json` and each check's `compare_gtow` output under `--out` (default
 `results/gtow_suite_<date>/run/`); exit code 1 on a failure. Results: `results/gtow_suite_2026-12-20/`.
 
+### Sims Library: ready-made solutions (2026-12-20)
+
+The Sims tab's **Library** lists ready-made solutions by format (Cash, MTT ChipEV, MTT ICM by stage, Bounty), players and
+depth, from two kinds of source (`theta_library::sims`):
+
+- **Theta**: theta's own library solves, a folder with `index.json` (format `theta-library/1`: per entry the format,
+  stage, players, depth, the preflop line before the decision, exploitability in % of the pot, the ante structure, the
+  tree, theta's version, `included` or `downloaded`, the file and the chart) and the solved files beside it. An entry whose
+  file is missing is listed as not downloaded. `favourites.json` in the same folder keeps the favourites of every source.
+- **Reference** (read-only, never copied into theta): folders the user names, read in place: Range Library packs
+  (`{src, depth, model, ante, nodes}` with the 2 %-step encoding) and saved GTO Wizard / Octopi preflop trees (`kk/1`).
+  Every heads-up decision of a pack is an entry (first in, vs a limp, vs an open, vs 3-, 4- and 5-bets); of several
+  saves of the same run only the newest is listed. Labelled by source (Range Library, GTOW pack, Octopi pack), no
+  exploitability ("—"), the ante as the pack has it (GTO Wizard posts from the stack, Octopi on top).
+
+Every entry spells out its ante: "BB ante 1bb · from stack", "0.125bb each · on top", "No ante". Seats use the last n of
+U9 U8 U7 LJ HJ CO BTN SB BB; sizes are "to Xbb"; chart actions run all-in, raises big to small, call / check, fold.
+
+    theta --json call library_spots '{"library": "~/theta/library", "reference": [{"path": "/packs/gtow"}], "query": "BTN vs BB 25bb ICM bubble"}'
+    theta --json call library_spot '{"library": "~/theta/library", "reference": [{"path": "/packs/gtow"}], "id": "theta:chipev-8max-25-bb-vs-btn"}'
+    theta --json call library_mark '{"library": "~/theta/library", "id": "theta:chipev-8max-25-bb-vs-btn", "favourite": true}'
+
+- `library_spots`: the search is read into filters (seats, depth `25bb`, `ICM` / `chipEV` / `cash` / `bounty`, `near
+  bubble` / `bubble` / `ITM` / `final table`, `8-max` / `6-max` / `HU`, `theta` / `GTOW` / `Octopi` / `range library`,
+  `open` / `limp` / `3-bet` / `4-bet`; other words must be in the name) and combined with the tree's filters (`format`,
+  `stage`, `players`, `depth`, `kind`, `sources`, `favourites_only`, `on_disk_only`). Returns the spots, `tokens` (what
+  the search read), `tree` (counts by format › stage › players › depth over the sources shown), the source counts, the
+  favourites and `problems` (files that could not be read). When a search finds nothing, `near` lists the same spot at
+  other depths (nearest first), other stages and other formats. Packs are kept in memory between calls (registry
+  `library.packs`, 400 files, an hour idle) and read again when a file changes.
+- `library_spot`: one entry with its chart (`grid`: each action's share of the 169 hands, chart order), `others` (the
+  same spot from the other sources: same format, players, depth, seats and decision) and `resolve`: for a Theta spot
+  its file; for a reference spot the `nash` arguments of its game (stacks in big blinds, the ante as the pack has it,
+  a simple tree with the pack's sizes) with `locks` that make every decision on the line before the spot take its
+  action as often as the pack says, so a re-solve starts from the pack's ranges; `ranges` (the two players' ranges at
+  the spot) and `notes` (an ICM pack has no payouts: chip EV until they are set).
+- `library_mark`: `favourite` true / false (any source), `remove` deletes a downloaded Theta spot's file (included and
+  reference spots cannot be removed).
+
+The server's confinement applies: the reference folders must be inside its root or granted by the desktop app
+(Library › Reference folders…, a folder panel).
+
 ## 12. Saved hands, exports and analysis
 
 | Task | Operation (CLI) |
