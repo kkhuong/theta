@@ -15,9 +15,14 @@
 //! **Split.** `share` is the GPU's fraction of the units' terminal work. Units are dealt largest first to the side
 //! whose load per unit of share is lower (deterministic). A fixed share gives the same bits on every run
 //! (`tests::split_is_bit_identical_across_runs`); the answer differs from the GPU-only and CPU-only runs by float
-//! rounding only (the CPU sums terminals in f64, the GPU in f32). Without a share (`None`), the first pass runs half
-//! and half, then the share is set from the measured throughput of iterations 2 and 3 (GPU: its units' pass time from
-//! the command buffer, CPU: wall time of its units), and fixed from iteration 4 on.
+//! rounding only (the CPU sums terminals in f64, the GPU in f32). Without a share (`None`), iteration 1 runs half
+//! and half (warm-up), then iterations 2-8 bisect the share: when the CPU has walked its units, is the GPU's pass of
+//! the same iteration done (the wait for it at most 0.1 ms or 5 % of the CPU's time, both passes)? Then the GPU has
+//! room and the share goes up, else down; from
+//! iteration 9 on the share is fixed where the two sides finish together. The signal compares the two sides within
+//! each pass, so it holds while the work per iteration changes (the cut rule skips more or fewer subtrees early in a
+//! solve). (Timing whole iterations at different shares picked too low a share for that reason, and a throughput
+//! model with each side timed alone under-rated the GPU: measured 2026-12-19, results/gpu_both_2026-12-19.)
 //!
 //! Supported: what the subtree kernel runs, with its rows wrapping the game's own arenas (f32 with sums, low_memory)
 //! and at least two units. Refused with the reason (`split_refusal`, `SplitRun::new`): no Metal device, a tree the
@@ -35,6 +40,10 @@ use crate::gpu_subtree::SubtreeSolver;
 use crate::solver::UnitWalker;
 use crate::tree::Node;
 use crate::Game;
+
+/// The calibration's bisection: the share's range and the iterations it takes (2 to 1 + `STEPS`).
+const RANGE: (f32, f32) = (0.05, 0.95);
+const STEPS: u32 = 7;
 
 /// Why `game` cannot be split between the CPU and the GPU, checked without building anything (`SplitRun::new` may
 /// still refuse: one unit only, copied rows).
@@ -60,8 +69,9 @@ pub struct SplitRun {
     gpu_units: usize,
     pool: Option<rayon::ThreadPool>,
     iteration: u32,
-    /// Measured in the calibration passes: (terminals, seconds) of the GPU's and the CPU's units.
-    measured: [(f64, f64); 2],
+    /// The calibration's range of shares (bisected), and whether the GPU finished first in every pass of this iteration.
+    range: (f32, f32),
+    gpu_first: bool,
     /// Seconds spent per phase since the start: the CPU's units, waiting for the GPU, the top walk (with the GPU's rows
     /// read back), and passes.
     phases: [f64; 3],
@@ -108,7 +118,8 @@ impl SplitRun {
             note: None,
             gpu_units: 0,
             pool,
-            measured: [(0.0, 0.0); 2],
+            range: RANGE,
+            gpu_first: true,
             phases: [0.0; 3],
             passes: 0,
             place: HashMap::new(),
@@ -148,7 +159,7 @@ impl SplitRun {
         self.share
     }
 
-    /// How the share was set (calibrated from the measured throughput), when it was.
+    /// How the share was set (calibrated: bisected in iterations 2-8), when it was.
     pub fn note(&self) -> Option<&str> {
         self.note.as_deref()
     }
@@ -183,23 +194,20 @@ impl SplitRun {
         for _ in 0..count {
             self.iteration += 1;
             let t = self.iteration;
-            let mut times = [0.0f64; 2];
-            // The calibration passes run the two sides one after the other (each one's own time; the same work, so
-            // the same bits); every other pass runs them side by side.
-            let measure = self.calibrating && t >= 2;
+            if self.calibrating {
+                self.calibrate(t);
+            }
+            self.gpu_first = true;
             for trav in 0..2u32 {
-                let g0 = Instant::now();
                 let cb = self.gpu.split_units_start(t, trav, self.gpu_units);
-                if measure {
-                    self.gpu.split_wait(&cb);
-                    times[0] += g0.elapsed().as_secs_f64();
-                }
                 let c0 = Instant::now();
                 let cpu_rows = self.cpu_pass(game, trav as usize, t);
                 let c1 = Instant::now();
-                times[1] += (c1 - c0).as_secs_f64();
                 self.gpu.split_wait(&cb);
                 let c2 = Instant::now();
+                // The GPU had room when the wait after the CPU's units is only the completion's own latency (the
+                // command buffer's status lags its end by up to a few hundred microseconds, so it is not the signal).
+                self.gpu_first &= (c2 - c1).as_secs_f64() <= (0.05 * (c1 - c0).as_secs_f64()).max(1e-4);
                 self.top_pass(game, trav as usize, t, cpu_rows);
                 self.phases[0] += (c1 - c0).as_secs_f64();
                 self.phases[1] += (c2 - c1).as_secs_f64();
@@ -207,39 +215,31 @@ impl SplitRun {
                 self.passes += 1;
             }
             self.gpu.set_iteration(t);
-            if self.calibrating {
-                self.calibrate(t, times);
+            if self.calibrating && t >= 2 {
+                if self.gpu_first {
+                    self.range.0 = self.share;
+                } else {
+                    self.range.1 = self.share;
+                }
             }
         }
         game.iteration = self.iteration;
     }
 
-    /// Iterations 2 and 3: the share from the measured throughput (terminals per second of each side, both passes),
-    /// then fixed.
-    fn calibrate(&mut self, t: u32, times: [f64; 2]) {
+    /// Before iteration `t` of a calibrated run: iterations 2 to 1 + `STEPS` take the middle of the share's range
+    /// (narrowed after each by which side finished first); then the middle of what is left is kept.
+    fn calibrate(&mut self, t: u32) {
         if t < 2 {
             return;
         }
-        let (_, terms) = self.gpu.split_units();
-        let gt: usize = terms[..self.gpu_units].iter().sum();
-        let ct: usize = terms[self.gpu_units..].iter().sum();
-        self.measured[0].0 += 2.0 * gt as f64;
-        self.measured[0].1 += times[0];
-        self.measured[1].0 += 2.0 * ct as f64;
-        self.measured[1].1 += times[1];
-        let rate = |m: (f64, f64)| if m.1 > 0.0 && m.0 > 0.0 { m.0 / m.1 } else { 0.0 };
-        let (rg, rc) = (rate(self.measured[0]), rate(self.measured[1]));
-        if rg > 0.0 && rc > 0.0 {
-            self.share = ((rg / (rg + rc)) as f32).clamp(0.02, 0.98);
-            self.note = Some(format!(
-                "share {:.2} of the work on the GPU, calibrated from iterations 2-{t}: GPU {:.0}, CPU {:.0} terminals per ms",
-                self.share,
-                rg / 1e3,
-                rc / 1e3
-            ));
-        }
-        if t >= 3 {
+        self.share = (self.range.0 + self.range.1) / 2.0;
+        if t > 1 + STEPS {
             self.calibrating = false;
+            self.note = Some(format!(
+                "share {:.2} of the work on the GPU, where the GPU's units and the CPU's finish together (bisected in iterations 2-{})",
+                self.share,
+                1 + STEPS
+            ));
         }
         // A failed re-split keeps the last order (the buffers are only replaced on success).
         let _ = self.resplit();

@@ -432,9 +432,8 @@ low_memory), in place over the same rows (the GPU's buffers wrap the game's aren
 CPU walks the few top nodes (`top_walk`), with every unit root as a leaf (the GPU's rows read from its value slots,
 `SubtreeSolver::value_row`). So there is one GPU round trip per pass; the GPU's own top walk is one serial threadgroup.
 `gpu_share` is the GPU's fraction of the units' terminal work; units are dealt largest first to the side with the
-lower load per share. `None` calibrates: half and half, then the share from the measured throughput of iterations 2-3
-(the sides run one after the other there, so each is timed alone; the same work, so the same bits), fixed from
-iteration 4. `iterate(&mut game, n)`, `sync_strategy_sums`, `write_back`, `finish`, `share()`, `note()`, `units()`.
+lower load per share. `None` calibrates: iterations 2-8 bisect the share by which side finishes first in each pass (the GPU's
+pass already done when the CPU has walked its units: the share goes up), and it is fixed from iteration 9. `iterate(&mut game, n)`, `sync_strategy_sums`, `write_back`, `finish`, `share()`, `note()`, `units()`.
 `split_refusal(&game)` checks without building. Refused: no Metal device, what the subtree kernel refuses (compact
 storage, for now), one unit, rows the GPU had to copy (a tree under one 16 KB page).
 
@@ -448,6 +447,8 @@ Tests (`--lib gpu_split`):
 A split solve takes its own rounding path (CPU units sum terminals in f64, the GPU's in f32), so its last iterate
 differs from the CPU's and the GPU's as much as theirs differ from each other. theta-study:
 `Engine::both_start(gpu_share, cpu_threads)`, `both_iterate`, `both_finish`.
+Measured on the M3 Pro (results/gpu_both_2026-12-19): low_memory 1.10-1.26x over the CPU (turn, small flop), f32 a tie
+(0.93-1.06x).
 
 ## Node locks
 

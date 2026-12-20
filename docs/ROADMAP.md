@@ -184,7 +184,11 @@ Not scheduled yet:
           `auto` unchanged on this Mac. Next (Kevin 2026-12-19, "build the right supports", one branch each, so the
           fallback can go): compact 8-bit rows, shared rivers and trimmed rows natively, locks, 16-bit storage, exact
           bunching (kept on whichever kernel is faster), small ranges; then a measurement on a discrete GPU
-          (slot b's CUDA / HIP port, branch theta-gpu-xplat).
+          (slot b's CUDA / HIP port, branch theta-gpu-xplat). **CPU and GPU together** (device `both`, Kevin
+          2026-12-19): engine `theta_postflop::gpu_split` (the subtree kernel's units split between the GPU and the CPU
+          each pass, the top tree on the CPU; results/gpu_both_2026-12-19): low_memory 1.10-1.26x over the CPU on this
+          Mac, f32 a tie; the `device` value, tune's three-way choice and batch-level both are slot c's
+          (theta-device-both). Compact joins after the subtree kernel's 8-bit rows.
        2. ~~**Warm start from a coarse solve.**~~ Done 2026-12-18: **goal not met, total time not lower; not a solve
           option** ([results/warm_start_2026-12-18](results/warm_start_2026-12-18/README.md)). A coarse tree (one size
           per menu, all-ins kept) solved to 2 % of the pot, its regrets mapped onto the full tree (nearest size on a log

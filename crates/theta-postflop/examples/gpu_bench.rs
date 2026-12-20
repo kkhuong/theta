@@ -13,7 +13,8 @@
 //! `GPU_COPY=1`: the GPU gets copies of the regrets and sums instead of the game's own arenas. `GPU_SUBTREE=1`: the
 //! subtree-major kernel (`gpu_subtree`) instead of the breadth-first one (`GPU_SUBTREE_UNITS` its unit target, else the best cut).
 //! `GPU_SPLIT=SHARE` (0-1) or `GPU_SPLIT=auto`: the CPU and the GPU together (`gpu_split`, device "both"): the GPU's
-//! share of the units' work, or calibrated in iterations 2-3; the CPU side uses rayon's threads.
+//! share of the units' work, or calibrated in iterations 2-8 (then excluded from the timing); the CPU side uses rayon's
+//! threads.
 //! No ante: the spots start postflop with the pot as given (1000 chips; river_polar 100).
 
 use std::time::Instant;
@@ -112,7 +113,9 @@ fn main() {
                 let share = sp.parse::<f32>().ok();
                 let mut both = SplitRun::new(&mut g, share, 0).unwrap();
                 tb = t0.elapsed().as_secs_f64();
-                both.iterate(&mut g, 1); // warm-up (pipeline, first touches); calibrates with iterations 2-3 when auto
+                // Warm-up (pipeline, first touches), and when auto the calibration (iterations 2-8): only the share kept is
+                // timed.
+                both.iterate(&mut g, if share.is_none() { 8 } else { 1 });
                 let t0 = Instant::now();
                 both.iterate(&mut g, iters - 1);
                 tg = t0.elapsed().as_secs_f64();

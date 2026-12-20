@@ -476,9 +476,9 @@ section 9):
   `gpu_bench` with `GPU_SUBTREE=1` runs the subtree kernel (`GPU_SUBTREE_UNITS=N` a fixed unit target).
 - **CPU and GPU on one solve** (`device: "both"`, engine `theta_postflop::gpu_split`, 2026-12-19): each pass the
   subtree kernel's units are split between the GPU and the CPU (each walks its units over the same shared rows), then
-  the CPU walks the top tree. The GPU's share of the work is given (theta tune) or calibrated from the measured
-  throughput in iterations 2-3. Fixed shares give the same bits every run. `gpu_bench` with `GPU_SPLIT=0.4` (or
-  `auto`) runs it. Measurements: results/gpu_both_2026-12-19.
+  the CPU walks the top tree. The GPU's share of the work is given (theta tune) or calibrated (iterations 2-8 bisect it to where both sides finish together). Fixed shares give the same bits every run. `gpu_bench` with `GPU_SPLIT=0.4` (or
+  `auto`) runs it. Measured on the M3 Pro (results/gpu_both_2026-12-19): low_memory 1.10-1.26x over the CPU (turn,
+  small flop), f32 a tie (0.93-1.06x); `auto` takes it only where theta tune measures it faster.
 
 ### GPU runtime for Linux and Windows (CUDA, HIP)
 

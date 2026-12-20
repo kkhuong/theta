@@ -258,7 +258,6 @@ fn kids(aux: Option<&mut Aux>, k: usize) -> Vec<Option<&mut Aux>> {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 /// `walk_k` for one subtree in the last-iterate mode of `k` at iteration `t`, without pruning or predictions (the GPU
 /// split's CPU units: `solver::UnitWalker`).
 #[allow(clippy::too_many_arguments)]
@@ -267,6 +266,7 @@ pub(crate) fn walk_last_iterate(g: &Tables, node: &mut Node, k: &Kernel, t: u32,
     walk_k(g, node, None, trav, rt, ro, ctx, pay, out)
 }
 
+#[allow(clippy::too_many_arguments)]
 fn walk_k(
     g: &Tables,
     node: &mut Node,
