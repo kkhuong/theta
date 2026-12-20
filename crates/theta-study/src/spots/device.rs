@@ -109,10 +109,8 @@ pub(super) fn choose_device(
         Some((_, bytes)) => bytes as f64 / 1e6,
         None => full_tree_bytes as f64 * 1.5 / 1e6,
     };
-    let why_not = if !engine::gpu_built() {
-        Some("this theta was built without the GPU (cargo build --release --features gpu on macOS, --features gpu-wgpu elsewhere)".to_string())
-    } else if !engine::gpu_available() {
-        Some(if cfg!(all(feature = "gpu", target_os = "macos")) { "no Metal device" } else { "no GPU adapter (Vulkan or DX12)" }.into())
+    let why_not = if let Some(why) = gpu_unready_reason() {
+        Some(why)
     } else if !fast {
         Some("Pio's algorithms run on the CPU".into())
     } else if bunching.is_some_and(|b| b.get("method").and_then(Value::as_str) != Some("exact")) {
@@ -180,5 +178,17 @@ pub(super) fn choose_device(
 /// Whether postflop_solve can use the GPU here: built with the `gpu` feature and a Metal device.
 pub fn gpu_ready() -> bool {
     engine::gpu_built() && engine::gpu_available()
+}
+
+/// Why this theta has no GPU path on this machine (None: [`gpu_ready`]): built without a GPU feature, or built with
+/// one but no device found (a Linux container without the NVIDIA Vulkan driver: results/gpu_cloud_2026-12-19_nvidia_l4_phase0).
+pub fn gpu_unready_reason() -> Option<String> {
+    if !engine::gpu_built() {
+        Some("this theta was built without the GPU (cargo build --release --features gpu on macOS, --features gpu-wgpu elsewhere)".into())
+    } else if !engine::gpu_available() {
+        Some(if cfg!(all(feature = "gpu", target_os = "macos")) { "no Metal device" } else { "no GPU adapter (wgpu found no Vulkan or DX12 GPU)" }.into())
+    } else {
+        None
+    }
 }
 
