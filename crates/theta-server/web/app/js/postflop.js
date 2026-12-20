@@ -38,6 +38,7 @@ import { parseBoard } from './boardtext.js';
 import { helpLink } from './help.js';
 import { settings, studyMode } from './settings.js';
 import { postflopSims } from './simspost.js';
+import { stopLabel } from './simsmodel.js';
 import { createReports } from './simsreport.js';
 
 const SUITS = ['s', 'h', 'd', 'c'];
@@ -248,7 +249,9 @@ export function postflopPage() {
     const n = board.length / 2;
     const bets = {};
     for (const st of ['flop', 'turn', 'river'].slice(n - 3)) bets[st] = { bet: String(f.bets[st][0] || ''), raise: String(f.bets[st][1] || '') };
-    const args = { board, pot: Number(f.pot), stack: Number(f.stack), oop_range: f.oop, ip_range: f.ip, bets, cap: Math.round(f.cap) || 3, accuracy: Number(f.accuracy) || 0.5, max_iterations: Math.round(f.maxIterations) || 1000, mode: studyMode() };
+    const args = { board, pot: Number(f.pot), stack: Number(f.stack), oop_range: f.oop, ip_range: f.ip, bets, cap: Math.round(f.cap) || 3, accuracy: Number(f.accuracy) || 0.5, max_iterations: Math.round(f.maxIterations) || 1000, mode: studyMode(), settle: 'early' };
+    // Sims solves stop at the accuracy or earlier once the street's first decisions settle under the server's floor
+    // (settle "early", results/sims_settled_2026-12-20); the status says which (stopLabel: Settled / Target).
     // Fast: the server picks the accuracy (and says what it reached).
     if (args.mode === 'fast') delete args.accuracy;
     if (f.threads > 0) args.threads = Math.round(f.threads);
@@ -391,9 +394,15 @@ export function postflopPage() {
     if (!a) { accEl.hidden = true; return; }
     const tag = r.mode === 'fast' ? 'Fast' : 'Default';
     const from = a.default_from_cache ? ' (exact, from the fast pack / cache)' : r.cached ? ' (from the cache)' : '';
-    clear(accEl, h('span', { class: `acc-tag acc-${r.mode}` }, tag), ' ', h('span', null, `${a.text}${from}`), unstableBadge(r), unsettledBadge(r), deviceBadge(r),
+    clear(accEl, h('span', { class: `acc-tag acc-${r.mode}` }, tag), ' ', h('span', null, `${a.text}${from}`), stopBadge(r), unstableBadge(r), unsettledBadge(r), deviceBadge(r),
       a.exact_available ? button('Exact', () => exactSolve(args), { kind: 'sm', title: 'Solve this spot to the Default accuracy; when Fast kept the full tree, its solve is continued' }) : null);
     accEl.hidden = false;
+  }
+
+  /** How the solve stopped: Settled (the early stop) or Target; the numbers in the tooltip (simsmodel.js stopLabel). */
+  function stopBadge(r) {
+    const s = stopLabel(r);
+    return s ? h('span', { class: `pill${s.kind === 'settled' ? ' accent' : s.kind === 'moving' ? ' warn' : ''}`, title: s.tip }, s.label) : null;
   }
 
   /** "Unstable" on a solve the spike guard flagged (accuracy_warning: the last iterate still spiking when its grace
@@ -599,6 +608,7 @@ export function postflopPage() {
         flopReport: (n) => reports.flop(null, null, n?.actorKey === 'ip' ? 'reply' : 'first'),
         turnReport: (c) => { const q = at(c); if (q) reports.turn(q); },
         riverReport: (c) => { const q = at(c); if (q) reports.river(q); },
+        stop: () => stopLabel(solveInfo),
       });
       reports = reportsFor(sims, { pos, info, model });
       sims.solveTick = solveTick;

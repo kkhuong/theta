@@ -198,8 +198,10 @@ pub fn encode_words(src: &[f32], n: usize, dst: &mut [i16]) -> f32 {
 /// `encode`'s per-hand guard on codes stored two per word.
 fn guard_words(src: &[f32], n: usize, dst: &mut [i16]) {
     let acts = src.len() / n;
-    let code = |dst: &[i16], i: usize| (dst[i >> 1] as u16 >> (8 * (i & 1))) & 0xFF;
-    // Hands whose codes are all 0: an OR of the actions' rows, word by word when the rows start on a word (n even).
+    // Hands whose codes are all 0: an OR of the actions' rows into words of two hands, word by word (vectorised). A
+    // row starts on a word, or for odd `n` every other row in the middle of one: then each of its words is the high
+    // byte of one stored word and the low byte of the next. For odd `n` the last word holds one hand; its high byte
+    // (the next row's first code, in a row that starts on a word) is cleared.
     let mut stack = [0u16; 663];
     let mut heap = Vec::new();
     let hw = n.div_ceil(2);
@@ -209,19 +211,26 @@ fn guard_words(src: &[f32], n: usize, dst: &mut [i16]) {
         heap.resize(hw, 0u16);
         &mut heap
     };
-    if n % 2 == 0 {
-        for row in dst.chunks_exact(n / 2) {
-            for (a, &w) in any.iter_mut().zip(row) {
-                *a |= w as u16;
+    for k in 0..acts {
+        let s = k * n;
+        let w = &dst[s / 2..];
+        if s % 2 == 0 {
+            for (a, &x) in any.iter_mut().zip(w) {
+                *a |= x as u16;
             }
-        }
-    } else {
-        for k in 0..acts {
-            for h in 0..n {
-                any[h >> 1] |= code(dst, k * n + h) << (8 * (h & 1));
+        } else {
+            // Hands 2j and 2j + 1 are bytes s + 2j (high byte of word s / 2 + j) and s + 2j + 1 (low byte of the next
+            // word). The last word (n odd here) holds hand n - 1 only: the high byte of word s / 2 + hw - 1.
+            for (a, x) in any[..hw - 1].iter_mut().zip(w.windows(2)) {
+                *a |= (x[0] as u16 >> 8) | ((x[1] as u16) << 8);
             }
+            any[hw - 1] |= w[hw - 1] as u16 >> 8;
         }
     }
+    if n % 2 == 1 {
+        any[hw - 1] &= 0x00FF;
+    }
+    // The fix-up, for each all-zero hand.
     for h in 0..n {
         if (any[h >> 1] >> (8 * (h & 1))) & 0xFF != 0 {
             continue;
@@ -325,14 +334,14 @@ mod tests {
 
     #[test]
     fn words_hold_the_same_codes() {
-        for len in [0usize, 1, 2, 7, 64, 1001] {
+        for len in [0usize, 1, 2, 7, 64, 255, 256, 257, 511, 513, 1001, 2101, 3978] {
             let src: Vec<f32> = (0..len).map(|i| ((i * 7919 % 113) as f32).powf(1.7)).collect();
             let mut codes = vec![0u8; len];
             let scale = encode(&src, 1, &mut codes);
             let mut w = vec![0i16; words(len)];
             assert_eq!(encode_words(&src, 1, &mut w), scale);
             // Rows of several actions with hands far below the row's largest regret (the guard fires), even and odd n.
-            for n in [1usize, 2, 7, 10] {
+            for n in [1usize, 2, 7, 10, 1081, 1326] {
                 let m = (len / n) * n;
                 let rows: Vec<f32> = (0..m).map(|i| if i % 3 == 0 { 1e6 } else { (i % 11) as f32 * 1e-4 }).collect();
                 let mut c = vec![0u8; m];
@@ -349,6 +358,34 @@ mod tests {
             let mut again = vec![0i16; words(len)];
             pack(&codes, &mut again);
             assert_eq!(again, w);
+        }
+    }
+
+    #[test]
+    fn the_word_guard_matches_the_byte_guard() {
+        // Many hands far below the row's largest regret (all their codes round to 0 or the smallest code), so the guard
+        // fires often, in rows of odd and even widths (odd: every other row starts in the middle of a word).
+        let mut s = 0x9E37_79B9_7F4A_7C15u64;
+        for n in [1usize, 3, 8, 9, 15, 16, 17, 63, 64, 65, 1081, 1326, 1400] {
+            for acts in 1..=5 {
+                let src: Vec<f32> = (0..n * acts)
+                    .map(|i| {
+                        s ^= s << 13;
+                        s ^= s >> 7;
+                        s ^= s << 17;
+                        match s % 16 {
+                            0 => 1e6,
+                            1..=3 => 0.0,
+                            _ => (s >> 40) as f32 * 1e-9,
+                        }
+                    })
+                    .collect();
+                let mut c = vec![0u8; src.len()];
+                let sc = encode(&src, n, &mut c);
+                let mut w = vec![0i16; words(src.len())];
+                assert_eq!(encode_words(&src, n, &mut w), sc);
+                assert_eq!(unpack(&w, src.len()), c, "n {n} acts {acts}");
+            }
         }
     }
 

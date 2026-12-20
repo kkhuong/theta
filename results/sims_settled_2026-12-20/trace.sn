@@ -1,0 +1,29 @@
+#!/usr/bin/env snake
+# Long postflop solves with every check's tracked frequencies recorded (settle early with a floor nothing reaches, so the
+# early policy's wider set of decisions is recorded and nothing stops early), for
+# calibrating the early (settled) stop offline (calibrate.sn).
+#   snake trace.sn THETA OUT_DIR ACCURACY MAX_IT [ids,...]
+import json, os, subprocess, sys, time, pathlib
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+from spots import POSTFLOP
+bin, out, acc, mx = sys.argv[1], pathlib.Path(sys.argv[2]), float(sys.argv[3]), int(sys.argv[4])
+only = sys.argv[5].split(",") if len(sys.argv) > 5 else None
+out.mkdir(parents=True, exist_ok=True)
+env = dict(os.environ, THETA_CACHE="off")
+for s in POSTFLOP:
+    if only and s["id"] not in only:
+        continue
+    a = dict(s["args"], accuracy=acc, max_iterations=mx, cache=False,
+             settle={"early": True, "band_pp": 100, "floor_pct": 0.000001, "min_iterations": 0})
+    req = out / f"{s['id']}.req.json"
+    req.write_text(json.dumps(a))
+    t = time.time()
+    p = subprocess.run([bin, "--json", "call", "postflop_solve", "@" + str(req)], env=env, capture_output=True, text=True)
+    if p.returncode != 0:
+        print(s["id"], "failed", p.stderr[-500:]); continue
+    r = json.loads(p.stdout)
+    run = r["run"]
+    keep = {"id": s["id"], "wall_s": time.time() - t, "iterations": run["iterations"], "checks": run["checks"],
+            "settle": run["settle"], "exploitability_pct": r.get("exploitability_pct")}
+    (out / f"{s['id']}.json").write_text(json.dumps(keep))
+    print(s["id"], run["iterations"], "it", round(time.time() - t, 1), "s", r.get("exploitability_pct"), flush=True)
