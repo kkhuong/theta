@@ -47,8 +47,9 @@ Theta Solver is built from source for now; it runs on macOS, Linux and Windows. 
 
 It asks before every install (`--yes` for no questions, `--dry-run` to see the plan; `-Yes`, `-DryRun` on Windows) and
 ends with a short summary: what it installed and whether the GPU path is active, or why not and the fix. The programs
-are in `target/release/`. Without it, `cargo build --release` builds the CPU-only programs ([docs/PLATFORMS.md](docs/PLATFORMS.md),
-"Setup"). Tuned to your CPU: `scripts/setup.sh --native`.
+are in `target-native/release/` (a build tuned for your processor, used only when it gives byte-identical answers;
+`--portable` skips it) or `target/release/`; the summary names the folder. Without it, `cargo build --release` builds the
+CPU-only programs ([docs/PLATFORMS.md](docs/PLATFORMS.md), "Setup").
 
 ## Quick start
 
