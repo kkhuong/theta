@@ -922,6 +922,17 @@ malloc), so the fit check is honest there too. `THETA_MEMORY_OVERHEAD=none` leav
 it, so recorded estimates are the same on every OS). `16bit` solves on the CPU kernel, `compact` on the CPU or the
 GPU (`device`); node locks need f32 (a lock on a 16-bit solve is refused). `"storage": "f32"` keeps the old behaviour (refuse what does not fit).
 
+**16-bit rounding** (2026-12-20, results/sr16_default_2026-12-20/README.md). The 16-bit storage rounds its strategy
+sums **stochastically** by default (up or down at random, without bias; the regrets to the nearest step): with sums
+rounded to nearest, a hand whose sums are small against its decision's largest stops learning and a 16-bit solve
+stalls at 0.3-0.65 % of the pot (results/storage_compare_2026-12-20). The random bits are a hash of each row's
+numbers and the entry's index (no RNG, no seed), so a solve gives the same answer every run and on any thread
+count. `THETA_STOCHASTIC_ROUNDING` sets it for the process: `strategy` (the default), `0` / `off` / `nearest`
+(everything to nearest, the behaviour before 2026-12-20), `1` / `on` / `all` (regrets too; no faster, measured). In
+code: theta-postflop `tree::set_stochastic_rounding(bool)` (true: all; false: off) and
+`tree::set_stochastic_rounding_strategy_only(bool)` (true: the default; false: off). f32, low_memory and compact
+storage are not affected (compact's 8-bit rows always round stochastically).
+
 **Spike guard** (`"spike_guard"`, `"spike_grace"`; 2026-12-18, `results/spike_guard_2026-12-18/README.md`). Without
 strategy sums (`low_memory`, `storage: "compact"`, a last-iterate-only variant) the answer is the last iterate, which
 can spike for a few checks (a turn toy read 10.6 % of the pot at iteration 120 and was back under 0.3 % within 30-50

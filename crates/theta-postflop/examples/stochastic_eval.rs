@@ -1,6 +1,7 @@
 //! Stochastic rounding in theta's 16-bit storage: exploitability (% pot) every 10 iterations with
-//! f32 storage, 16-bit with round-to-nearest (the default) and 16-bit with reproducible stochastic
-//! rounding (`tree::set_stochastic_rounding`), as GTOpen's CPU arenas do.
+//! f32 storage, 16-bit with round-to-nearest (`THETA_STOCHASTIC_ROUNDING=0`), 16-bit with reproducible stochastic
+//! rounding of everything (`tree::set_stochastic_rounding`, as GTOpen's CPU arenas do) and of the strategy sums only
+//! (the default since 2026-12-20, results/sr16_default_2026-12-20).
 //!
 //!   cargo run --release -p theta-postflop --example stochastic_eval -- SPOT ITERATIONS
 
