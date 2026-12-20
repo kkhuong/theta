@@ -931,6 +931,11 @@ pub fn compute(
         _ => CacheFile::default(),
     };
     let mut solved: Vec<Option<(Solved, bool)>> = vec![None; spots.len()];
+    // Tables in prize units (tournament payoffs: the ICM / tournament net, `tournament` solves): their two
+    // players' means need not add up to zero (gambling between two players hands prize money to the rest of
+    // the table), so the zero-sum correction below is for chip shares only.
+    let mut prize = vec![false; spots.len()];
+    let chip_model = matches!(solver.valuation.model, crate::nash::EquityModel::ChipEv { .. });
     let mut postflop_solves = 0;
     // The most frequent heads-up ends first, at most `max_spots` of them.
     let mut wanted: Vec<usize> = (0..spots.len())
@@ -965,32 +970,33 @@ pub fn compute(
         let threads = crate::resources::threads_for(crate::tuning::Workload::Realize);
         let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().map_err(|e| e.to_string())?;
         let t_net = Instant::now();
-        let valued: Vec<Solved> = pool.install(|| {
+        let valued: Vec<(Solved, bool)> = pool.install(|| {
             wanted
                 .par_iter()
                 .zip(icm.par_iter().zip(&tour))
                 .map(|(&i, (f, tf))| {
                     let t = Instant::now();
-                    let mut s = match (icm_net, f) {
+                    let (mut s, in_prize) = match (icm_net, f) {
                         _ if tour_net.is_some() && tf.is_some() => {
                             let mut s = tour_net.unwrap().predict_tour(&spots[i], tf.unwrap(), solver.setup.compat);
                             to_end_units(solver, &spots[i], &mut s);
-                            s
+                            (s, true)
                         }
                         (Some(n), Some(f)) => {
                             let mut s = n.predict_icm(&spots[i], *f, solver.setup.compat);
                             to_end_units(solver, &spots[i], &mut s);
-                            s
+                            (s, true)
                         }
-                        _ => net.predict(&spots[i], solver.setup.compat),
+                        _ => (net.predict(&spots[i], solver.setup.compat), false),
                     };
                     s.seconds = t.elapsed().as_secs_f64();
-                    s
+                    (s, in_prize)
                 })
                 .collect()
         });
-        for (&i, s) in wanted.iter().zip(valued) {
+        for (&i, (s, in_prize)) in wanted.iter().zip(valued) {
             solved[i] = Some((s, false));
+            prize[i] = in_prize;
         }
         progress(&format!(
             "realization round {round}: {} heads-up ends valued by the leaf net (ranges {ranges_seconds:.2} s, net {:.2} s on {threads} threads)",
@@ -1005,6 +1011,7 @@ pub fn compute(
         if let Some((players, s)) = cached.spots.get(&spot.path) {
             if *players == spot.players {
                 solved[i] = Some((s.clone(), true));
+                prize[i] = settings.tournament && !chip_model;
                 continue;
             }
         }
@@ -1015,6 +1022,7 @@ pub fn compute(
         if tournament {
             // Shares of each player's own swing, into the units the solver applies them in.
             to_end_units(solver, spot, &mut s);
+            prize[i] = true;
         }
         postflop_solves += flop_set.len();
         progress(&format!(
@@ -1053,6 +1061,7 @@ pub fn compute(
             }
         }
     }
+    let any_prize = prize.iter().any(|&p| p);
     let mut ends = Vec::new();
     let mut reports = Vec::new();
     let (mut flop_mass, mut solved_mass) = (0.0, 0.0);
@@ -1110,10 +1119,15 @@ pub fn compute(
             tables.insert(spot.path.clone(), delta.clone());
         }
         let mut mean: Vec<f64> = (0..k).map(|p| weighted_mean(&delta[p], &spot.reach[p])).collect();
-        // The adjustments must add up to nothing: chips are only moved between the players.
-        let excess = mean.iter().sum::<f64>() / k as f64;
-        for m in &mut mean {
-            *m -= excess;
+        // Chip shares must add up to nothing: chips are only moved between the players. Prize units need not
+        // (the ICM / tournament nets, `tournament` solves; kind means when the solved ends are in prize units):
+        // forcing them to zero would hand back to both players the prize money postflop gambling costs them.
+        let in_prize = if solved[i].is_some() { prize[i] } else { any_prize };
+        if !in_prize {
+            let excess = mean.iter().sum::<f64>() / k as f64;
+            for m in &mut mean {
+                *m -= excess;
+            }
         }
         let (checkdown, postflop) = cdpf.unwrap_or_else(|| (vec![0.0; k], mean.clone()));
         let realization =
