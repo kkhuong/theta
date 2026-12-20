@@ -38,14 +38,17 @@ Good to know:
 
 ## Install
 
-Theta Solver is built from source for now. You need Rust ([rustup.rs](https://rustup.rs)); it runs on macOS, Linux and
-Windows.
+Theta Solver is built from source for now; it runs on macOS, Linux and Windows. One command installs what is missing
+(Rust; on Linux your GPU's Vulkan driver), builds with the right GPU support and checks that the GPU really solves:
 
     git clone https://github.com/kkhuong/theta && cd theta
-    cargo build --release
+    scripts/setup.sh                                               # macOS, Linux
+    powershell -ExecutionPolicy Bypass -File scripts\setup.ps1     # Windows
 
-The programs are in `target/release/`. On a Mac with Apple silicon, `cargo build --release -p theta-cli -p theta-server
---features gpu` uses the GPU for some postflop solves. For a build tuned to your CPU: `scripts/build-native.sh`.
+It asks before every install (`--yes` for no questions, `--dry-run` to see the plan; `-Yes`, `-DryRun` on Windows) and
+ends with a short summary: what it installed and whether the GPU path is active, or why not and the fix. The programs
+are in `target/release/`. Without it, `cargo build --release` builds the CPU-only programs ([docs/PLATFORMS.md](docs/PLATFORMS.md),
+"Setup"). Tuned to your CPU: `scripts/setup.sh --native`.
 
 ## Quick start
 

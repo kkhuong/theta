@@ -34,7 +34,8 @@ Sections marked *(in progress)* describe features being built; their arguments m
 
 ## 1. Start
 
-    cargo build --release                       # target/release/theta, theta-website, theta-upi, theta-data
+    scripts/setup.sh                            # install what is missing, build (GPU support included), check the GPU
+                                                # (Windows: scripts\setup.ps1; CPU-only by hand: cargo build --release)
     theta --help                                # commands for people
     theta ops                                   # every operation (what the API, MCP and GUI call)
     theta --json call eval '{"cards":"AsKsQsJsTs2c3d"}'      # -> {"strength":7462}
@@ -865,8 +866,8 @@ reads the strategy the GPU writes back after each chunk). Off (the default for `
 what it was: same checks, same answer, no new keys. On in `postflop_report` (every flop) and in Play's postflop solves
 (their reviews are graded only against a settled solve, §18). theta-postflop: `settle` (`Settle`, `SettleConfig`).
 
-**GPU** (`device`, macOS, a theta built with the GPU: `cargo build --release -p theta-cli -p theta-server --features
-gpu`): `"device": "auto"` (default; `THETA_DEVICE` sets another default) solves on the device measured faster on
+**GPU** (`device`, macOS, a theta built with the GPU: `scripts/setup.sh` does it, or `cargo build --release -p theta-cli
+-p theta-server --features gpu`): `"device": "auto"` (default; `THETA_DEVICE` sets another default) solves on the device measured faster on
 this machine for the tree's class (street, size, chip EV / payoffs / exact bunching; `theta tune`, §15
 "Auto-tuning"; `run.device_note` names the class). Classes not measured follow the built-in rule: the GPU only for
 exact bunching (`"bunching": {..., "method": "exact"}`: 8x faster on a river, 4.7x on a turn on an M3 Pro); chip EV
@@ -887,9 +888,10 @@ and `run.gpu_kernel_note` why the breadth-first one; a CPU run has neither key. 
 the CPU on a river_srp-size river, beats it about 1.9x on bigger rivers and is 0.77x on a turn, so `auto` still picks
 the CPU there; `theta tune` measures it, and a machine where it is faster gets it from `auto`.
 
-**GPU on Linux and Windows** (2026-12-19; a theta built with `--features gpu-wgpu`: `cargo build --release -p theta-cli
--p theta-server --features gpu-wgpu`): the same subtree kernel as the Mac's through wgpu (Vulkan; DX12 on Windows with
-DXC's `dxcompiler.dll` on the PATH), for NVIDIA, AMD and Intel GPUs. **Opt-in**: `"device": "gpu"` (or
+**GPU on Linux and Windows** (2026-12-19; a theta built with `--features gpu-wgpu`: `scripts/setup.sh` / `setup.ps1`
+build it whenever they find a GPU and install its Vulkan driver (Linux) or DXC (Windows), or by hand `cargo build
+--release -p theta-cli -p theta-server --features gpu-wgpu`): the same subtree kernel as the Mac's through wgpu (Vulkan;
+DX12 on Windows with DXC's `dxcompiler.dll` next to the program or on the PATH), for NVIDIA, AMD and Intel GPUs. **Opt-in**: `"device": "gpu"` (or
 `THETA_DEVICE=gpu`) uses it; `"auto"` picks it only for a tree class `theta tune` measured faster on that machine, never
 by the built-in rule. It supports chip EV with rake, ICM / bounty payoffs, DCFR and `low_memory`; the compact and
 16-bit storages, bunching and locks solve on the CPU with the reason in `run.device_note`. `THETA_GPU_ADAPTER=nvidia`
@@ -1530,7 +1532,7 @@ in memory, never an answer.
   numbers to the last bit on everything measured, DE-ICM 2.1-2.3x faster, an MTT ICM Nash tree with 1000 players at
   other tables 0.18 -> 0.12 s (`results/speed_fgs_icm_2026-12-16/README.md`, [reference/solver.md](reference/solver.md)).
   `THETA_DEICM_WINDOW=paper` keeps the whole window, for comparisons.
-- CPU-tuned builds: `scripts/build-native.sh` (`.ps1` on Windows). Platform notes: [PLATFORMS.md](PLATFORMS.md).
+- CPU-tuned builds: `scripts/build-native.sh` (`.ps1` on Windows), or `scripts/setup.sh --native` (with the GPU feature). Platform notes: [PLATFORMS.md](PLATFORMS.md).
 - **x86_64 (Intel / AMD) with AVX2** (2026-12-18, off by default): `scripts/build-x86-v3.sh` builds an x86-64-v3 copy of
   `theta`, `theta-upi`, `theta-website` and `theta-data` (AVX2, FMA; processors since Intel Haswell 2013 / AMD 2015) into
   an `x86-64-v3/` folder next to the portable programs and checks that both give the same bits (`scripts/same-bits.sh`).
@@ -1798,6 +1800,7 @@ Reference: [updates](reference/updates.md).
 | `unknown operation` | `theta ops` lists the names |
 | a decision path is in `selection.missing` | use the action labels exactly as a result prints them |
 | results differ slightly between runs | Monte Carlo noise; use `threads: 1` and a `seed` to repeat a run exactly |
+| `run.device` is `cpu` although you asked for `"device": "gpu"` (`run.device_note`: built without the GPU, or no GPU adapter) | run `scripts/setup.sh` (Windows: `scripts\setup.ps1`): it builds with the GPU feature, installs the GPU's Vulkan driver of the running driver's version (Linux) or DXC (Windows), and its summary says what is still missing (docs/PLATFORMS.md, "Setup") |
 | a result comes back instantly with `cached: true` | the solve cache (section 15) answered; `cache: false` or another `seed` to solve again |
 
 Differences from HRC and known gaps: [hrc-differences.md](reference/hrc-differences.md).
