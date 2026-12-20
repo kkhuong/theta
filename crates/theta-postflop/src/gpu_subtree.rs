@@ -113,7 +113,7 @@ struct Ctx {
     device ushort *fp8; device float *sc8; device const uint *lo8; device const uint *lt8;
     // A reduced tree's left-out cards (`subtree_plan::Plan::mir`, `perm`) and the row their twins' values pass
     // through (MIRRORS).
-    device const uint *mir; device const uint *perm; threadgroup float *MR;
+    device const uint *mir; device const uint *perm; device const uint *orb; threadgroup float *MR;
     threadgroup float *W; threadgroup float *red; threadgroup float4 *cf;
     uint t, o, nt, no, toff, ooff, lid, sg, ln, par, tb;
     bool top;
@@ -445,6 +445,23 @@ template <uint D> Row visit(thread Ctx &c, uint v, Row ro, Row rt) {
             }
         }
         Row cv = visit<D + 1>(c, ch, ro2, rt2);
+#if MIRRORS
+        // A reduced tree: each hand takes its orbit representative's value under the swaps this board keeps, so the
+        // strategy stays symmetric (`subtree_plan::orbit_table`). Uniform: the mask is the node's.
+        if (travdec && (vn.lc & 63u) != 0u) {
+            threadgroup_barrier(mem_flags::mem_threadgroup);
+            for (uint q = 0; q < HPT; q++) {
+                uint h = c.lid + q * TG;
+                if (h < c.nt) c.MR[h] = cv.x[q];
+            }
+            threadgroup_barrier(mem_flags::mem_threadgroup);
+            device const uint *ob = c.orb + (c.t * 64u + (vn.lc & 63u)) * MAXH;
+            for (uint q = 0; q < HPT; q++) {
+                uint h = c.lid + q * TG;
+                if (h < c.nt) cv.x[q] = c.MR[ob[h]];
+            }
+        }
+#endif
         if (travdec) {
             #pragma unroll
             for (uint k = 0; k < AMAX; k++) {
@@ -543,7 +560,7 @@ kernel void walk(constant Params &p [[buffer(0)]], device const GNode *nodes [[b
                  device const ushort *seg [[buffer(11)]], device const uint *units [[buffer(12)]], device const float4 *coefs [[buffer(13)]],
                  device const uint *ulay [[buffer(14)]], device ushort *fp8 [[buffer(15)]], device float *sc8 [[buffer(16)]],
                  device const uint *lo8 [[buffer(17)]], device const uint *lt8 [[buffer(18)]],
-                 device const uint *mir [[buffer(19)]], device const uint *perm [[buffer(20)]],
+                 device const uint *mir [[buffer(19)]], device const uint *perm [[buffer(20)]], device const uint *orb [[buffer(21)]],
                  uint tg [[threadgroup_position_in_grid]], uint lid [[thread_position_in_threadgroup]],
                  uint sg [[simdgroup_index_in_threadgroup]], uint ln [[thread_index_in_simdgroup]]) {
     // The sweep's rows (NB = 2: two sets, used by alternate terminals, so a terminal needs no barrier before it
@@ -555,7 +572,7 @@ kernel void walk(constant Params &p [[buffer(0)]], device const GNode *nodes [[b
     threadgroup float4 CF[NCAP];
     threadgroup float MRrow[MIRRORS ? MAXH : 1];
     Ctx c;
-    c.mir = mir; c.perm = perm; c.MR = MRrow;
+    c.mir = mir; c.perm = perm; c.orb = orb; c.MR = MRrow;
     c.p = &p;
     c.t = p.trav; c.o = 1 - p.trav;
     c.nt = c.t == 0 ? p.n0 : p.n1; c.no = c.t == 0 ? p.n1 : p.n0;
@@ -699,6 +716,7 @@ pub struct SubtreeSolver {
     /// A reduced tree's left-out cards and the hand permutations (`subtree_plan::Plan::mir`, `perm`).
     mir: Buffer,
     perm: Buffer,
+    orb: Buffer,
     shared_fp8: Option<BlockRef<i16>>,
     act_r8: Vec<u32>,
     rows8: usize,
@@ -877,6 +895,7 @@ impl SubtreeSolver {
             lt8: buffer(&dev, &plan.lt8)?,
             mir: buffer(&dev, &plan.mir)?,
             perm: buffer(&dev, &plan.perm)?,
+            orb: buffer(&dev, &plan.orb)?,
             shared_fp8,
             act_r8: plan.act_r8.clone(),
             rows8,
@@ -960,7 +979,7 @@ impl SubtreeSolver {
         let fp8_copies = if self.shared_fp8.is_some() { 0 } else { self.fp8.length() };
         f32_copies
             + fp8_copies
-            + [&self.sc8, &self.lo8, &self.lt8, &self.mir, &self.perm, &self.nodes, &self.topt, &self.vrow, &self.hands, &self.weights, &self.oh, &self.th, &self.loff, &self.seg, &self.unit_list, &self.coefs, &self.ulay]
+            + [&self.sc8, &self.lo8, &self.lt8, &self.mir, &self.perm, &self.orb, &self.nodes, &self.topt, &self.vrow, &self.hands, &self.weights, &self.oh, &self.th, &self.loff, &self.seg, &self.unit_list, &self.coefs, &self.ulay]
                 .iter()
                 .map(|b| b.length())
                 .sum::<usize>()
@@ -982,7 +1001,7 @@ impl SubtreeSolver {
         enc.setComputePipelineState(&self.walk);
         let bufs = [
             &self.nodes, &self.topt, &self.regrets, &self.ssum, &self.vrow, &self.hands, &self.weights, &self.oh, &self.th, &self.loff, &self.seg,
-            &self.unit_list, &self.coefs, &self.ulay, &self.fp8, &self.sc8, &self.lo8, &self.lt8, &self.mir, &self.perm,
+            &self.unit_list, &self.coefs, &self.ulay, &self.fp8, &self.sc8, &self.lo8, &self.lt8, &self.mir, &self.perm, &self.orb,
         ];
         for (i, b) in bufs.into_iter().enumerate() {
             // SAFETY: binds a live buffer of ours at offset 0 to slot `i + 1`; the kernel reads within the lengths the
@@ -1292,31 +1311,50 @@ mod tests {
             for li in [false, true] {
                 let mut cpu_red = make(board, true, li);
                 let mut cpu_full = make(board, false, li);
-                for _ in 0..40 {
-                    cpu_red.iterate();
-                    cpu_full.iterate();
-                }
-                let mut full = make(board, true, li);
-                let mut t = SubtreeSolver::with_isomorphism(&mut full, false).unwrap();
+                // The path before: the full tree built as such (what postflop_solve built for the GPU).
+                let mut full = make(board, false, li);
+                let mut t = SubtreeSolver::new(&mut full).unwrap();
                 let fb = t.bytes();
-                t.iterate(40);
+                let cpu_best = if li {
+                    Some(crate::li_best(&mut cpu_red, |g, n| (0..n).for_each(|_| g.iterate())))
+                } else {
+                    for _ in 0..40 {
+                        cpu_red.iterate();
+                        cpu_full.iterate();
+                    }
+                    t.iterate(40);
+                    None
+                };
                 t.finish(&mut full);
                 for units in [Some(1), Some(5), None] {
                     let mut g = make(board, true, li);
                     let mut s = SubtreeSolver::with_options(&mut g, true, units).unwrap();
                     assert!(g.is_isomorphic(), "{board}: expanded");
                     let rb = s.bytes();
+                    eprintln!("{board} li {li} units {units:?}: bytes reduced {rb} vs full {fb}");
+                    assert!(rb < fb, "{board} li {li}: {rb} vs {fb}");
+                    if let Some((cb, cl)) = cpu_best {
+                        // The last iterate: the best of the checkpoints (`crate::li_best`).
+                        let (gb, gl) = crate::li_best(&mut g, |g, n| {
+                            s.iterate(n);
+                            s.sync_strategy_sums(g);
+                            g.park_last_iterate();
+                        });
+                        s.finish(&mut g);
+                        eprintln!("  best exploitability: GPU reduced {gb:.5}, CPU reduced {cb:.5}");
+                        assert!(gb <= 1.5 * cb + 2e-4 * cpu_red.cfg.pot, "{board} units {units:?}: GPU reduced best {gb} vs CPU best {cb}");
+                        let (vg, vc) = (g.ev_fast(), cpu_red.ev_fast());
+                        assert!((0..2).all(|p| (vg[p] - vc[p]).abs() <= gl + cl), "{board} units {units:?}: EV {vg:?} vs {vc:?}");
+                        continue;
+                    }
                     s.iterate(40);
                     s.finish(&mut g);
-                    let tol = 2e-3 * cpu_red.cfg.pot;
-                    let e = |g: &Game| g.exploitability_fast().0;
-                    eprintln!("{board} li {li} units {units:?}: exploitability GPU reduced {:.5}, CPU reduced {:.5}, CPU full {:.5}, GPU full {:.5}; bytes {rb} vs {fb}", e(&g), e(&cpu_red), e(&cpu_full), e(&full));
                     for (name, x) in [("CPU reduced", &cpu_red), ("CPU full", &cpu_full), ("GPU full", &full)] {
-                        assert!((e(&g) - e(x)).abs() < tol, "{board} li {li} units {units:?}: {} vs {name} {}", e(&g), e(x));
-                        let (va, vb) = (g.ev_fast(), x.ev_fast());
-                        assert!((va[0] - vb[0]).abs() < tol && (va[1] - vb[1]).abs() < tol, "{board} li {li}: EV {va:?} vs {name} {vb:?}");
+                        match crate::gpu_answer_agrees(&g, x) {
+                            Ok(w) => eprintln!("  vs {name}: {w}"),
+                            Err(w) => panic!("{board} units {units:?}: GPU reduced vs {name}: {w}"),
+                        }
                     }
-                    assert!(rb < fb, "{board} li {li}: {rb} vs {fb}");
                 }
             }
         }

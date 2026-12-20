@@ -18,6 +18,9 @@
 //! `GPU_PS=0`: the breadth-first kernel's terminals with the kernel before the prefix-sum one (`term_tg`; A/B of
 //! GTOpen 1.55.3's idea). `GPU_BUILDS=N`: before the run, put a fresh game on the GPU N times and print each set-up's
 //! time (GTOpen 1.55.1's question: what keeping the GPU set-up between flops would save; results/gtopen_port_2026-12-20).
+//! Spots flop_paired (7c7dAh), flop_trips (7c7d7h): the flop's tree; turn_twotone (Kh9h5d2d): the turn's. `ISO=1`
+//! builds the suit-isomorphic (reduced) tree, which the GPU kernels solve as it is (2026-12-20); without it the full
+//! tree (what postflop_solve built for the GPU before).
 //! No ante: the spots start postflop with the pot as given (1000 chips; river_polar 100).
 
 use std::time::Instant;
@@ -35,7 +38,7 @@ const ALL: &str = "22+,A2s+,K2s+,Q2s+,J2s+,T2s+,92s+,82s+,72s+,62s+,52s+,42s+,32
 fn game(spot: &str, board: &str, payoff: &str, storage: &str) -> Game {
     let st = |bet: &[f64], raise: &[f64], allin: bool| StreetSizes { bet: bet.to_vec(), raise: raise.to_vec(), reraise: vec![], donk: None, allin };
     let (sizes, stack, cap, pot, ranges) = match spot {
-        "flop" => (st(&[75.0], &[], false), 3500.0, 1, 1000.0, [BB_DEF, BTN_OPEN]),
+        f if f.starts_with("flop") => (st(&[75.0], &[], false), 3500.0, 1, 1000.0, [BB_DEF, BTN_OPEN]),
         "river_polar" => (st(&[100.0], &[], true), 100.0, 2, 100.0, ["KK,65s", "QQ"]),
         "river_big" => (st(&[25.0, 33.0, 50.0, 75.0, 100.0, 150.0], &[50.0, 100.0], true), 2000.0, 3, 1000.0, [BB_DEF, BTN_OPEN]),
         "river_wide" => (st(&[33.0, 75.0], &[], true), 2000.0, 2, 1000.0, [ALL, ALL]),
@@ -47,7 +50,12 @@ fn game(spot: &str, board: &str, payoff: &str, storage: &str) -> Game {
             cfg.sizes[p][s] = sizes.clone();
         }
     }
-    let build = || Game::new(cfg.clone(), [&Range::parse(ranges[0]).unwrap(), &Range::parse(ranges[1]).unwrap()]).unwrap();
+    // ISO=1: the suit-isomorphic (reduced) build, as postflop_solve builds it.
+    let iso = std::env::var("ISO").is_ok_and(|v| v == "1");
+    let build = || {
+        let r = [Range::parse(ranges[0]).unwrap(), Range::parse(ranges[1]).unwrap()];
+        theta_postflop::Game::with_options(cfg.clone(), [&r[0], &r[1]], theta_postflop::solver::BuildOptions { compressed: false, isomorphic: iso }).unwrap()
+    };
     let mut g = match storage {
         "li" => theta_postflop::tree::build_without_sums(build),
         "compact" => theta_postflop::tree::build_compact(build),
@@ -89,6 +97,9 @@ fn main() {
         ("river_wide", "Kh7d2c5s9h"),
         ("turn", "Kh7d2c5s"),
         ("flop", "Kh7d2c"),
+        ("flop_paired", "7c7dAh"),
+        ("flop_trips", "7c7d7h"),
+        ("turn_twotone", "Kh9h5d2d"),
     ];
     for (name, board) in spots {
         if !(which == name || which == "both" && (name == "river" || name == "turn")) {

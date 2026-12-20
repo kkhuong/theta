@@ -72,3 +72,38 @@ pub mod range {
 
 pub use solver::Game;
 pub use tree::{Action, Node, StreetSizes, TreeConfig, IP, OOP};
+
+/// The GPU tests' bar for a GPU answer against the CPU's (`gpu`, `gpu_subtree`, `gpu_wgpu`), f32 with sums: after the
+/// same iterations, exploitability and both EVs within 0.2 % of the pot.
+#[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu")))]
+pub(crate) fn gpu_answer_agrees(gpu: &Game, cpu: &Game) -> Result<String, String> {
+    let (eg, ec) = (gpu.exploitability_fast().0, cpu.exploitability_fast().0);
+    let (vg, vc) = (gpu.ev_fast(), cpu.ev_fast());
+    let pot = cpu.cfg.pot;
+    let what = format!("exploitability {eg:.5} vs {ec:.5}, EV {vg:?} vs {vc:?}");
+    if (eg - ec).abs() < 2e-3 * pot && (0..2).all(|p| (vg[p] - vc[p]).abs() < 2e-3 * pot) {
+        Ok(what)
+    } else {
+        Err(what)
+    }
+}
+
+/// The last iterate (DCFR+, no sums): its path forks at an exact tie f32 breaks and then oscillates on its own (on
+/// KsKd5h the wgpu kernel's full tree measured 2.9x the CPU's exploitability at iteration 800 and the CPU itself
+/// jumped from 0.0056 to 0.0204 % pot between 1200 and 1600; `gpu_wgpu::tests::wgpu_li_reduced_over_time`, ignored).
+/// So the bar is on the best of the checkpoints 400, 500, ..., 800 (`step(game, n)` runs n more iterations and leaves
+/// the game readable): the GPU's best within 1.5x the CPU's best plus 0.02 % of the pot. Returns (best, last).
+#[cfg(all(test, any(all(feature = "gpu", target_os = "macos"), feature = "gpu-wgpu")))]
+pub(crate) fn li_best(game: &mut Game, mut step: impl FnMut(&mut Game, u32)) -> (f64, f64) {
+    step(game, 400);
+    let mut best = f64::INFINITY;
+    let mut last = 0.0;
+    for k in 0..5 {
+        if k > 0 {
+            step(game, 100);
+        }
+        last = game.exploitability_fast().0;
+        best = best.min(last);
+    }
+    (best, last)
+}

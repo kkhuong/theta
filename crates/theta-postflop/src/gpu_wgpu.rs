@@ -332,10 +332,10 @@ impl WgpuSolver {
         if need > wg_limit {
             return Err(format!("GPU {}: the kernel needs {need} bytes of workgroup memory for {maxh} hands, the adapter has {wg_limit}", info.name));
         }
-        // One read-only table of u32 words: a header with each table's offset (words 0 to 11, in the shader's order),
+        // One read-only table of u32 words: a header with each table's offset (words 0 to 12, in the shader's order),
         // the node tables, the hands, the weights, the sweep layouts, the units, the coefficients, a reduced tree's
-        // left-out cards and the hand permutations.
-        let mut tab: Vec<u32> = vec![0; 12];
+        // left-out cards, the hand permutations and the orbit representatives.
+        let mut tab: Vec<u32> = vec![0; 13];
         let mut slot = 0usize;
         let mut put = |_name: &'static str, words: Vec<u32>, tab: &mut Vec<u32>| {
             tab[slot] = tab.len() as u32;
@@ -369,6 +369,7 @@ impl WgpuSolver {
         put("OFF_COEF", plan.coefs.iter().flat_map(|c| c.map(f32::to_bits)).collect(), &mut tab);
         put("OFF_MIR", plan.mir.clone(), &mut tab);
         put("OFF_PERM", if mirrors { plan.perm.clone() } else { vec![] }, &mut tab);
+        put("OFF_ORB", plan.orb.clone(), &mut tab);
         tab.push(0);
         let entries = plan.entries.max(1);
         let row_bytes = entries as u64 * 4;
@@ -941,6 +942,11 @@ mod tests {
     /// A suit-isomorphic (reduced) game: a paired rainbow or trips flop with all-in runouts and river bets, or a turn,
     /// with symmetric ranges.
     fn reduced(board: &str, li: bool) -> Game {
+        built(board, li, true)
+    }
+
+    /// `reduced`'s game, built reduced or in full.
+    fn built(board: &str, li: bool, isomorphic: bool) -> Game {
         let flop = board.split_whitespace().count() == 3;
         let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: if flop { 80.0 } else { 150.0 }, cap: 2, ..Default::default() };
         for p in 0..2 {
@@ -951,7 +957,7 @@ mod tests {
             }
         }
         let r = Range::parse("AA,KK,QQ,77,55,AK,AQ,KQ,KJ,QJ,JT,T9s,98s,76s,65s").unwrap();
-        let build = || Game::with_options(cfg.clone(), [&r, &r], crate::solver::BuildOptions { compressed: false, isomorphic: true }).unwrap();
+        let build = || Game::with_options(cfg.clone(), [&r, &r], crate::solver::BuildOptions { compressed: false, isomorphic }).unwrap();
         if li {
             let mut g = crate::tree::build_without_sums(build);
             g.set_kernel_options(crate::kernel::KernelOptions { variant: crate::kernel::CfrVariant::DcfrPlus, prune: None, last_iterate: true });
@@ -974,30 +980,71 @@ mod tests {
         for &board in boards {
             for li in [false, true] {
                 let mut cpu = reduced(board, li);
-                for _ in 0..40 {
-                    cpu.iterate();
-                }
                 let mut g = reduced(board, li);
                 let mut s = WgpuSolver::new(&mut g).unwrap();
                 assert!(g.is_isomorphic(), "{board}: expanded");
                 let rb = s.bytes();
+                // The path before: the full tree built as such.
+                let mut f = built(board, li, false);
+                let mut t = WgpuSolver::new(&mut f).unwrap();
+                let fb = t.bytes();
+                eprintln!("{board} li {li}: bytes reduced {rb} vs full {fb}");
+                assert!(rb < fb, "{board} li {li}: {rb} vs {fb}");
+                if li {
+                    // The last iterate: the best of the checkpoints (`crate::li_best`).
+                    let (cb, cl) = crate::li_best(&mut cpu, |g, n| (0..n).for_each(|_| g.iterate()));
+                    let (gb, gl) = crate::li_best(&mut g, |g, n| {
+                        s.iterate(n).unwrap();
+                        s.sync_strategy_sums(g).unwrap();
+                        g.park_last_iterate();
+                    });
+                    s.finish(&mut g).unwrap();
+                    eprintln!("  best exploitability: wgpu reduced {gb:.5}, CPU reduced {cb:.5}");
+                    assert!(gb <= 1.5 * cb + 2e-4 * cpu.cfg.pot, "{board}: wgpu reduced best {gb} vs CPU best {cb}");
+                    let (vg, vc) = (g.ev_fast(), cpu.ev_fast());
+                    assert!((0..2).all(|p| (vg[p] - vc[p]).abs() <= gl + cl), "{board}: EV {vg:?} vs {vc:?}");
+                    continue;
+                }
+                for _ in 0..40 {
+                    cpu.iterate();
+                }
                 s.iterate(40).unwrap();
                 s.finish(&mut g).unwrap();
-                let mut f = reduced(board, li);
-                let mut t = WgpuSolver::with_isomorphism(&mut f, false).unwrap();
-                let fb = t.bytes();
                 t.iterate(40).unwrap();
                 t.finish(&mut f).unwrap();
-                let tol = 2e-3 * cpu.cfg.pot;
-                let e = |g: &Game| g.exploitability_fast().0;
-                eprintln!("{board} li {li}: exploitability wgpu reduced {:.5}, CPU reduced {:.5}, wgpu full {:.5}; bytes {rb} vs {fb}", e(&g), e(&cpu), e(&f));
                 for (name, x) in [("CPU reduced", &cpu), ("wgpu full", &f)] {
-                    assert!((e(&g) - e(x)).abs() < tol, "{board} li {li}: {} vs {name} {}", e(&g), e(x));
-                    let (va, vb) = (g.ev_fast(), x.ev_fast());
-                    assert!((va[0] - vb[0]).abs() < tol && (va[1] - vb[1]).abs() < tol, "{board} li {li}: EV {va:?} vs {name} {vb:?}");
+                    match crate::gpu_answer_agrees(&g, x) {
+                        Ok(w) => eprintln!("  vs {name}: {w}"),
+                        Err(w) => panic!("{board}: wgpu reduced vs {name}: {w}"),
+                    }
                 }
-                assert!(rb < fb, "{board} li {li}: {rb} vs {fb}");
             }
+        }
+    }
+
+    #[test]
+    #[ignore = "experiment"]
+    fn wgpu_li_reduced_over_time() {
+        let (mut cpu, mut red, mut full) = (built("Ks Kd 5h", true, true), built("Ks Kd 5h", true, true), built("Ks Kd 5h", true, false));
+        let mut sr = WgpuSolver::new(&mut red).unwrap();
+        let mut sf = WgpuSolver::new(&mut full).unwrap();
+        let mut done = 0u32;
+        for step in [100u32, 200, 400, 600, 800, 1200, 1600] {
+            while done < step {
+                cpu.iterate();
+                done += 1;
+            }
+            let k = if step == 100 { 100 } else { step - [100u32, 200, 400, 600, 800, 1200, 1600][[100u32, 200, 400, 600, 800, 1200, 1600].iter().position(|&x| x == step).unwrap() - 1] };
+            sr.iterate(k).unwrap();
+            sf.iterate(k).unwrap();
+            sr.sync_strategy_sums(&mut red).unwrap();
+            sf.sync_strategy_sums(&mut full).unwrap();
+            red.park_last_iterate();
+            full.park_last_iterate();
+            let e = |g: &Game| g.exploitability_fast().0;
+            eprintln!("{step}: CPU {:.5} wgpu reduced {:.5} wgpu full {:.5}", e(&cpu), e(&red), e(&full));
+            red.unpark_last_iterate();
+            full.unpark_last_iterate();
         }
     }
 
