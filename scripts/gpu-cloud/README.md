@@ -19,6 +19,16 @@ real-GPU measurement"; docs/PLATFORMS.md, "Portable GPU kernel") on a rented NVI
   Vulkan loader, Mesa, the matching NVIDIA user-space libraries, the ICD, adapter check; in progress 2026-12-19) can
   replace it once merged.
 - `runpod.sh` runs **on the Mac**: prices, balance, budget guard, launch, logs, fetch, terminate, cleanup, the ledger.
+  `--script scripts/gpu-cloud/NAME.sh` runs another in-pod script instead of bench_gpu.sh (same stops, results
+  block and ledger).
+- `setup_check.sh` runs **inside the pod** (`--script scripts/gpu-cloud/setup_check.sh`): the one-command setup checked
+  on the bare `ubuntu:24.04` image, as a user runs it: `scripts/setup.sh --yes` (Rust, the Vulkan loader, the NVIDIA
+  user-space libraries / ICD, the gpu-wgpu feature, the portable and tuned builds, the adapter check), then
+  `theta tune --quick` and a tiny `postflop_solve` with `device: "gpu_only"` (and the same on the CPU). Records the
+  apt packages setup added, each step's start and duration (`step_times.txt`, from setup.sh's own lines stamped with
+  the seconds since it started), setup's summary, and the solves, in `results/gpu_cloud_<date>_setup_check/`. Fails
+  fast: when setup.sh fails nothing else runs and the results print at once (2 idle minutes). gpu.yml's
+  `setup-check-script` job runs it on lavapipe (`THETA_SETUP_ARGS="--yes --gpu --portable"`) on pushes to `gpu/**`.
 
 The unchecked-shader A/B of the plan is not in it yet (`create_shader_module_trusted` is an `unsafe` call that needs
 its unsafe-gate entry: a separate change).
@@ -44,6 +54,8 @@ its unsafe-gate entry: a separate change).
     scripts/gpu-cloud/runpod.sh balance
     scripts/gpu-cloud/runpod.sh launch --gpu "NVIDIA L4" --minutes 60 --dry-run   # the guard and the request body, key redacted
     scripts/gpu-cloud/runpod.sh run --gpu "NVIDIA L4" --minutes 60 --yes          # the whole session, always terminated
+    scripts/gpu-cloud/runpod.sh run --gpu "NVIDIA GeForce RTX 4090" --cloud community --minutes 30 \
+        --script scripts/gpu-cloud/setup_check.sh --commit SHA --yes                # the one-command setup on a real GPU
     scripts/gpu-cloud/runpod.sh status | logs POD [--follow] | fetch POD | terminate POD | cleanup
     scripts/gpu-cloud/runpod.sh fetch-from-text LOGFILE                           # decode a saved console log
     scripts/gpu-cloud/runpod.sh ledger-add --gpu "NVIDIA L4" --cloud secure --minutes 70 --cost 0.81 --note console
