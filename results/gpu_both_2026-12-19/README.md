@@ -121,9 +121,42 @@ Earlier runs, kept for the record, each with its design:
 - `run3/`: five-share timing.
 - `run4/`: status-based bisection.
 
+## Compact storage in the split (branch theta-gpu-both-compact, after the subtree kernel's 8-bit rows)
+
+- **The CPU's walks read and write 8-bit rows.** The units use the CPU kernel's last-iterate walk, which handles them
+  already. The top walk decodes an 8-bit top row (a river decision above the units), updates it and encodes it again
+  with `Packed::store_regrets`, as the CPU kernel does.
+- **Who has which scale.** A row's 8-bit scale lives in its node for the CPU and in the GPU's scale buffer for the
+  GPU. `SplitRun` keeps a per-node mask of the rows the CPU updates (the top tree and its units). The write-back
+  (`SubtreeSolver::write_back_keeping`) leaves those rows as the game has them. A calibration re-split first writes the
+  GPU's rows back, then loads every row into the GPU's buffers (`load_from_game`). The GPU's path strategies through a
+  CPU-updated 8-bit top row are unaffected by its stale scale, since a row's scale cancels in regret matching.
+- **Copied rows.** Where an arena is under one 16 KB page (the compact turn's f32 rows: its turn decisions alone), the
+  GPU's rows are copies. The split now keeps them in step: the top tree's rows go into the GPU's copies after each top
+  walk, and every row at a re-split. It no longer refuses such trees.
+
+Tests:
+- `split_matches_the_cpu_kernel_row_by_row` and `split_is_bit_identical_across_runs` now include compact (both levers
+  on). The gap to the CPU after 1 / 2 iterations is 3.3e-2 / 6.7e-2, the same as the subtree kernel alone; that is the
+  8-bit rounding.
+- `split_converges_like_the_cpu_kernel` includes compact at 1000 iterations, fixed shares and calibrated. Compact's
+  last iterate spikes on every kernel: the CPU's own solve reaches 0.75 % of the pot at iteration 1200, between 0.17
+  and 0.21. So the last-iterate modes compare the best of the checks at 800 / 900 / 1000, as the spike guard reads
+  several checks. Compact: CPU 0.170, split 0.182 / 0.182 / 0.204 (calibrated).
+- `split_refusals`: a small river with copied rows runs and agrees with the CPU; exact bunching is refused.
+
+Measured (`compact/`, 18:18, quiet: load 2.06; the same harness and spots, `storage: "compact"`):
+
+| case | CPU | GPU (subtree) | both (calibrated) | split-0.3 | split-0.5 | both vs best single |
+|---|---|---|---|---|---|---|
+| turn compact | 3.239 | 3.395 | 2.411 | 2.781 | **2.298** | **1.34x** (split-0.5: 1.41x) |
+| flop compact | 65.03 | 148.66 | **57.77** | 59.87 | 58.93 | **1.13x** |
+
+The calibrated shares were 0.42-0.46 (turn) and 0.44 (flop). Compact gains the most from both: the CPU pays for 8-bit
+decoding and encoding, so the GPU's share of the work is worth more.
+
 ## Not done
 
-- Compact storage in the split: it follows the subtree kernel's 8-bit support (next on slot a's list).
 - Pipelining the passes with a shared event: the next pass's GPU units start right after this pass's top walk, so the
   round trip is already one per pass; not needed at these sizes.
 - The CPU side's units could be walked with less overhead (60 % of the work at 74 % of the time). That is part of the

@@ -1023,11 +1023,73 @@ impl SubtreeSolver {
     /// Whether the GPU's rows are the game's own arenas, all of them (what the split needs: the CPU walks the game's
     /// rows in place).
     pub(crate) fn wraps_the_game(&self) -> bool {
-        self.shared.is_some() || (self.li && self.shared_li.is_some())
+        (self.shared.is_some() || (self.li && (self.shared_li.is_some() || self.entries == 0))) && (self.rows8 == 0 || self.shared_fp8.is_some())
+    }
+
+    /// The game's rows of the decisions `which` marks (pre-order; `None`: all) into the GPU's buffers where they are
+    /// copies (a shared arena is the game's already), and every marked 8-bit row's scale (which lives in the node):
+    /// the CPU+GPU split, after the CPU updated rows the GPU reads or will walk. Only between passes.
+    pub(crate) fn load_from_game(&mut self, game: &Game, which: Option<&[bool]>) {
+        let (rb, sb) = match (&self.shared, &self.shared_li) {
+            (Some([r, s]), _) => (r.ptr() as usize, s.ptr() as usize),
+            (None, Some(r)) => (r.ptr() as usize, 0),
+            _ => (0, 0),
+        };
+        let qb = self.shared_fp8.as_ref().map_or(0, |b| b.ptr() as usize);
+        let (rlen, slen, qlen) = (self.regrets.length() / 4, self.ssum.length() / 4, self.fp8.length() / 2);
+        // SAFETY: (this view and the three below) our own buffers' whole lengths, aligned for their types; no command runs
+        // between passes (each pass is waited for); `&mut self` keeps every other view of them out; where a buffer
+        // wraps a game arena, its rows are skipped (their placement is the buffer's), so the game's rows read here are
+        // never the floats written.
+        let regrets: &mut [f32] = unsafe { slice(&mut self.regrets, rlen) };
+        // SAFETY: as above.
+        let ssum: &mut [f32] = unsafe { slice(&mut self.ssum, slen) };
+        // SAFETY: as above.
+        let fp8: &mut [i16] = unsafe { slice(&mut self.fp8, qlen) };
+        // SAFETY: as above (`sc8` is never an arena).
+        let sc8: &mut [f32] = unsafe { slice(&mut self.sc8, self.rows8) };
+        let mut stack: Vec<&Node> = vec![&game.root];
+        let (mut k, mut v) = (0usize, 0usize);
+        while let Some(node) = stack.pop() {
+            let marked = which.is_none_or(|w| w[v]);
+            v += 1;
+            match node {
+                Node::Action(a) => {
+                    let off = self.act_roff[k] as usize;
+                    let r8 = self.act_r8[k];
+                    k += 1;
+                    if marked {
+                        if let Some(pk) = a.packed.as_deref() {
+                            sc8[r8 as usize] = pk.regret_scale;
+                            if pk.regrets.placement() != Some((qb, off)) {
+                                fp8[off..off + pk.regrets.len()].copy_from_slice(&pk.regrets);
+                            }
+                        } else {
+                            let row = if self.li && a.regrets.is_empty() { &a.strat_sum } else { &a.regrets };
+                            if row.placement() != Some((rb, off)) {
+                                regrets[off..off + row.len()].copy_from_slice(row);
+                            }
+                            if !self.li && a.strat_sum.placement() != Some((sb, off)) {
+                                ssum[off..off + a.strat_sum.len()].copy_from_slice(&a.strat_sum);
+                            }
+                        }
+                    }
+                    stack.extend(a.children.iter().rev());
+                }
+                Node::Chance(c) => stack.extend(c.children().iter().rev()),
+                _ => {}
+            }
+        }
     }
 
     /// The regrets, sums and iteration count back into `game` (the game this solver was built from).
     pub fn write_back(&self, game: &mut Game) {
+        self.write_back_keeping(game, None)
+    }
+
+    /// `write_back`, but the rows of the nodes `cpu_owned` marks (pre-order) stay as the game has them: the CPU+GPU
+    /// split's rows the CPU updates (its units and the top tree), which the GPU's copies and scale buffer do not have.
+    pub(crate) fn write_back_keeping(&self, game: &mut Game, cpu_owned: Option<&[bool]>) {
         game.unpark_last_iterate();
         let (rb, sb) = match (&self.shared, &self.shared_li) {
             (Some([r, s]), _) => (r.ptr() as usize, s.ptr() as usize),
@@ -1056,14 +1118,19 @@ impl SubtreeSolver {
             unsafe { std::slice::from_raw_parts(qbase.wrapping_add(off), m) }
         };
         let mut stack: Vec<&mut Node> = vec![&mut game.root];
-        let mut k = 0usize;
+        let (mut k, mut v) = (0usize, 0usize);
         while let Some(node) = stack.pop() {
+            // Popped in pre-order (children pushed in reverse), so `v` is the node's pre-order index.
+            let owned = cpu_owned.is_some_and(|o| o[v]);
+            v += 1;
             match node {
                 Node::Action(a) => {
                     let off = self.act_roff[k] as usize;
                     let r8 = self.act_r8[k];
                     k += 1;
-                    if let Some(pk) = a.packed.as_deref_mut() {
+                    if owned {
+                        // The CPU's row (the split): the game has it.
+                    } else if let Some(pk) = a.packed.as_deref_mut() {
                         // A shared row is the GPU's already; a row the game replaced since (or every row, when copied)
                         // gets the GPU's words. The scale lives in the node: always copied.
                         if pk.regrets.placement() != Some((qb, off)) {

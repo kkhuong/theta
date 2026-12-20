@@ -487,7 +487,7 @@ section 9):
   subtree kernel's units are split between the GPU and the CPU (each walks its units over the same shared rows), then
   the CPU walks the top tree. The GPU's share of the work is given (theta tune) or calibrated (iterations 2-8 bisect it to where both sides finish together). Fixed shares give the same bits every run. `gpu_bench` with `GPU_SPLIT=0.4` (or
   `auto`) runs it. Measured on the M3 Pro (results/gpu_both_2026-12-19): low_memory 1.10-1.26x over the CPU (turn,
-  small flop), f32 a tie (0.93-1.06x); `auto` takes it only where theta tune measures it faster.
+  small flop), compact 1.13-1.34x, f32 a tie (0.93-1.06x); `auto` takes it only where theta tune measures it faster.
 
 - **Both: the CPU and the GPU together** (2026-12-19, `results/device_both_2026-12-19/README.md`). `device: "both"` on
   `postflop_solve` (one solve split between them: the split engine, pending) and on `postflop_report` (a GPU worker
