@@ -5,7 +5,7 @@
 #   THETA_POD_SCRIPT=bench_cubecl.sh scripts/gpu-cloud/runpod.sh run --gpu "NVIDIA GeForce RTX 4090" --cloud community ...
 #
 # It builds `cubecl_bench` with the hand-written WGSL kernel (gpu-wgpu) and the CubeCL kernel on CubeCL's wgpu runtime
-# (WGSL through naga, and SPIR-V: gpu-cubecl-spirv) and its CUDA runtime (gpu-cubecl-cuda: LLVM NVPTX, PTX loaded by
+# (WGSL through naga, on a device Theta requests: cc_min) and its CUDA runtime (gpu-cubecl-cuda: LLVM NVPTX, PTX loaded by
 # the driver), runs the CubeCL differential tests, then times every path on the same spots: medians of 3, the paths
 # rotated every repeat, each run a fresh process.
 #
@@ -112,7 +112,9 @@ fi
 rustc --version | tee -a "$OUT/machine.txt"
 cd "$THETA"
 export CARGO_TARGET_DIR=/root/theta-target
-FEATS=gpu-wgpu,gpu-cubecl,gpu-cubecl-spirv,gpu-cubecl-cuda
+# No gpu-cubecl-spirv: its Vulkan device request (every adapter feature, through ash) fails on Runpod's partly mounted
+# NVIDIA driver; cc_min (a device Theta requests, WGSL) is the CubeCL Vulkan path here.
+FEATS=gpu-wgpu,gpu-cubecl,gpu-cubecl-cuda
 
 if [ "${THETA_BENCH_DEV:-0}" = 1 ]; then
   # Dev mode (iterating on the kernel through `POST /v2/pods/{id}/exec`): warm the build, then wait for /root/dev-go;
@@ -135,7 +137,7 @@ BENCH=$CARGO_TARGET_DIR/release/examples/cubecl_bench
 
 say "correctness: the CubeCL kernel against the CPU kernel and the hand-written WGSL kernel"
 set +e
-THETA_GPU_TEST=1 cargo test --release --locked -p theta-postflop --features "$FEATS" --lib -- gpu_cubecl \
+THETA_GPU_TEST=1 cargo test --release --locked -p theta-postflop --features "$FEATS" --lib -- gpu_cubecl_cuda \
   --nocapture --test-threads 1 > "$OUT/raw/tests.txt" 2>&1
 TESTS_RC=$?
 set -e
@@ -148,7 +150,7 @@ iters() {
 }
 SPOTS="river river_big river_wide river_polar turn"
 [ "${THETA_BENCH_QUICK:-0}" = 1 ] && SPOTS="river turn"
-PATHS="wgpu cc_wgsl cc_auto cc_cuda"
+PATHS="wgpu cc_min cc_cuda"
 : > "$OUT/raw/runs.jsonl"
 say "speed: medians of 3, the paths rotated every repeat"
 for s in $SPOTS; do

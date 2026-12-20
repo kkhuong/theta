@@ -6,7 +6,8 @@
 //!  --example cubecl_bench -- SPOT ITERS PAYOFF STORAGE PATH`
 //! SPOT: river (river_srp Kh7d2c5s9h), river_polar, river_big, river_wide, turn. PAYOFF: plain | icm. STORAGE: f32 |
 //! li. PATH: cpu | metal_sub (native Metal subtree kernel, feature gpu) | wgpu (hand-written WGSL, feature gpu-wgpu) |
-//! cc_wgsl (CubeCL, wgpu runtime, WGSL) | cc_auto (CubeCL, wgpu runtime, its native compiler: MSL on Metal with
+//! cc_wgsl (CubeCL, wgpu runtime, WGSL) | cc_min (CubeCL's wgpu runtime on a device Theta requests with no optional
+//! features) | cc_auto (CubeCL, wgpu runtime, its native compiler: MSL on Metal with
 //! gpu-cubecl-msl, SPIR-V on Vulkan with gpu-cubecl-spirv) | cc_metal (CubeCL's native Metal runtime) | cc_cuda.
 //! Prints one RESULT line of JSON: build times, first iteration, ms per iteration, the answers, and `bits`: an FNV hash
 //! of every regret and strategy sum after the run (equal hashes: bit-identical runs).
@@ -84,7 +85,7 @@ trait Path {
     fn units(&self) -> usize;
 }
 
-impl<R: cubecl::Runtime> Path for theta_postflop::gpu_cubecl::CubeclSolver<R> {
+impl Path for theta_postflop::gpu_cubecl::CubeclSolver {
     fn iterate(&mut self, n: u32) {
         theta_postflop::gpu_cubecl::CubeclSolver::iterate(self, n).unwrap()
     }
@@ -132,14 +133,15 @@ impl Path for theta_postflop::gpu_wgpu::WgpuSolver {
 }
 
 fn solver(path: &str, g: &mut Game) -> Result<Box<dyn Path>, String> {
-    use theta_postflop::gpu_cubecl::CubeclSolver;
+    use theta_postflop::gpu_cubecl::{client, CubeclSolver};
     Ok(match path {
-        "cc_wgsl" => Box::new(CubeclSolver::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>::new(&Default::default(), g)?),
-        "cc_auto" => Box::new(CubeclSolver::<cubecl::wgpu::WgpuRuntime>::new(&Default::default(), g)?),
+        "cc_wgsl" => Box::new(CubeclSolver::new(client::<cubecl::wgpu::WgpuRuntime<cubecl::wgpu::WgslCompiler>>(), g)?),
+        "cc_min" => Box::new(CubeclSolver::new(theta_postflop::gpu_cubecl::wgpu_client_minimal()?, g)?),
+        "cc_auto" => Box::new(CubeclSolver::new(client::<cubecl::wgpu::WgpuRuntime>(), g)?),
         #[cfg(feature = "gpu-cubecl-metal")]
-        "cc_metal" => Box::new(CubeclSolver::<cubecl::metal::MetalRuntime>::new(&Default::default(), g)?),
+        "cc_metal" => Box::new(CubeclSolver::new(client::<cubecl::metal::MetalRuntime>(), g)?),
         #[cfg(feature = "gpu-cubecl-cuda")]
-        "cc_cuda" => Box::new(CubeclSolver::<cubecl::cuda::CudaRuntime>::new(&Default::default(), g)?),
+        "cc_cuda" => Box::new(CubeclSolver::new(client::<cubecl::cuda::CudaRuntime>(), g)?),
         #[cfg(all(feature = "gpu", target_os = "macos"))]
         "metal_sub" => Box::new(theta_postflop::gpu_subtree::SubtreeSolver::new(g)?),
         #[cfg(feature = "gpu-wgpu")]
