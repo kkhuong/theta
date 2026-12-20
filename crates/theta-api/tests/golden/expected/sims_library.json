@@ -634,7 +634,8 @@
                 1,
                 1,
                 0
-              ]
+              ],
+              "allow_sb_complete": true
             },
             "locks": [
               {
