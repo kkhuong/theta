@@ -1,0 +1,9 @@
+lock taken 10:48:47
+new   k72r           rep 1  wall 167.46  cpu 1331.95  rss 4562878464  fp 3b976c2fcce0e77c
+base  k72r           rep 1  wall 194.36  cpu 1542.49  rss 4562878464  fp 3b976c2fcce0e77c
+base  k72r           rep 2  wall 194.23  cpu 1545.05  rss 4562878464  fp 3b976c2fcce0e77c
+new   k72r           rep 2  wall 167.95  cpu 1334.53  rss 4562878464  fp 3b976c2fcce0e77c
+case            base wall   new wall     time  base RSS   new RSS      mem  verdict
+k72r              194.295    167.705   -13.7%    4562.9    4562.9    +0.0%  ok  identical
+
+0 case(s) flagged (time > 3 %, memory > 2 %, answers outside principle 8's bars (raw outputs, number by number); mc6 answers not compared)

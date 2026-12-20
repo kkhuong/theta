@@ -181,3 +181,44 @@ fn on_the_gpu() {
         println!("{mode}: cpu {} it, gpu {} it, settled {}", cpu["run"]["iterations"], gpu["run"]["iterations"], sg["settled"]);
     }
 }
+
+/// The early stop (`settle: "early"`, the app's Sims solves; results/sims_settled_2026-12-20): with a strict target
+/// the toy stops settled before it, at or under the floor, and says so; the floor holds a settled solve that is
+/// still above it; a target at or above the floor (here 1 %) is the solve without the check, checks and answer.
+#[test]
+fn the_early_stop() {
+    // A strict target: the full solve runs to it; the early stop is settled first, under the 1 % floor.
+    let (full, _) = solve(toy(json!({"accuracy": 0.02, "max_iterations": 3000})));
+    let (early, _) = solve(toy(json!({"accuracy": 0.02, "max_iterations": 3000, "settle": "early"})));
+    let (it_full, it_early) = (full["run"]["iterations"].as_u64().unwrap(), early["run"]["iterations"].as_u64().unwrap());
+    let st = &early["run"]["settle"];
+    assert_eq!(early["run"]["stopped_by"], "settled", "{}", early["run"]);
+    assert_eq!((st["early"].clone(), st["stopped_early"].clone(), st["settled"].clone()), (json!(true), json!(true), json!(true)));
+    assert!(it_early < it_full && it_early >= 100, "{it_early} vs {it_full}");
+    assert!(f(&early["exploitability_pct"]) <= f(&st["floor_pct"]) && f(&early["exploitability_pct"]) > 0.02);
+    assert!(f(&st["movement_pp"]) <= f(&st["band_pp"]) && f(&st["band_pp"]) == 2.0);
+    assert!(early.get("settle_warning").is_none());
+    // With a study mode (as the app sends it) the answer's accuracy says it too.
+    let (m, _) = solve(toy(json!({"accuracy": 0.02, "max_iterations": 3000, "settle": "early", "mode": "default"})));
+    assert_eq!(m["accuracy"]["stopped_by"], "settled", "{}", m["accuracy"]);
+    assert!(m["accuracy"]["text"].as_str().unwrap().ends_with("(settled before the target 0.02 %)"), "{}", m["accuracy"]);
+    assert_eq!(m["run"]["iterations"], early["run"]["iterations"]);
+    // The tracked decisions: the root, IP after a check and the decisions one step after them.
+    let d: Vec<&str> = st["decisions"].as_array().unwrap().iter().map(|x| x.as_str().unwrap()).collect();
+    assert!(d.len() > 2 && d[..2] == ["r:0", "r:0:c"] && d[2..].iter().all(|p| p.starts_with("r:0:")), "{d:?}");
+    // Up to the early stop the two runs are one solve.
+    let n = early["run"]["checks"].as_array().unwrap().len();
+    assert_eq!(&full["run"]["checks"].as_array().unwrap()[..n], &early["run"]["checks"].as_array().unwrap()[..]);
+    // The floor: a settled solve above it goes on (a floor under anything reached: the target, as the full solve).
+    let (held, _) = solve(toy(json!({"accuracy": 0.02, "max_iterations": 3000, "settle": {"early": true, "floor_pct": 0.000001}})));
+    assert_eq!(held["run"]["stopped_by"], "target");
+    assert_eq!(held["run"]["checks"], full["run"]["checks"]);
+    assert_eq!(held["game_value"], full["game_value"]);
+    assert_eq!(held["run"]["settle"]["stopped_early"], false);
+    // A target at or above the floor: never early; the same solve as without the check.
+    let (off, _) = solve(toy(json!({})));
+    let (on, _) = solve(toy(json!({"settle": "early"})));
+    assert_eq!(on["run"]["stopped_by"], "target");
+    assert_eq!(on["run"]["checks"], off["run"]["checks"]);
+    assert_eq!(on["game_value"], off["game_value"]);
+}

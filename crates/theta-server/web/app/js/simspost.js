@@ -4,7 +4,8 @@
 // each action's frequency and EV, EV / EQ / EQR, each combo) and Insights (postflop_why for the class: value, bluff,
 // denial, draw and the costs of each bet or raise against the check or call).
 //
-//   postflopSims({ handle, info, pos, model, edit, classic, flopReport, turnReport, riverReport }) -> the sim screen
+//   postflopSims({ handle, info, pos, model, edit, classic, flopReport, turnReport, riverReport, stop }) -> the sim screen
+//   (stop() -> simsmodel.js stopLabel of the solve: Settled / Target on the spot card)
 //   (the reports, simsreport.js: flopReport(node) from the FLOP card or a flop decision's Report, turnReport(card) /
 //   riverReport(card) from the TURN / RIVER card of a line that deals that card)
 
@@ -16,7 +17,7 @@ import { postflopNode, postflopSteps, stripCards, isCard, bb, pct, signed, cardT
 const OOP_C = '#006FCF';
 const IP_C = '#E07B00';
 
-export function postflopSims({ handle, info, pos, model = 'chip', edit, classic, flopReport, turnReport, riverReport }) {
+export function postflopSims({ handle, info, pos, model = 'chip', edit, classic, flopReport, turnReport, riverReport, stop = () => null }) {
   const ctx = { pos, stack: info.stack, pot0: info.pot };
   const unit = model === 'icm' ? 'ICM' : 'cEV';
   const runoutCache = new Map();
@@ -50,6 +51,7 @@ export function postflopSims({ handle, info, pos, model = 'chip', edit, classic,
       sub: `pot ${bb(info.pot)} · SPR ${(Math.round((info.stack / info.pot) * 10) / 10)}`,
       sub2: info.name || '',
       tag: unit, tagTip: model === 'icm' ? 'ICM solve' : 'Chip EV solve',
+      stop: stop(),
     }),
     edit,
     cardTools: (n) => (n?.type === 'decision' ? [
