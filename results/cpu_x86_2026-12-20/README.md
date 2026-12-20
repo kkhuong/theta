@@ -151,9 +151,21 @@ files (`fp8.rs`, `fp8_bench.rs`, `x86_level.rs`, `bench.sh`, `same-bits.sh`), bo
 
 So the f32 differences of section 3 (old binary always first) were the run order, not the code.
 
-## 5. This Mac (M3 Pro), the branch against main
+## 5. This Mac (M3 Pro), the branch against main: `mac_m3pro/`
 
-(filled in below)
+The same two `pf_perf` builds as section 4 but arm64 (main's `fp8.rs` vs the branch's, `--release`), 8 rounds with the
+order alternated, one thread and 11, under `bench.sh lock --quiet` (started at load 2.1 at 05:54; other agents' work
+had raised it to 7.4 by the end, 05:55; swap 1.9 GB in use, unchanged). Median seconds; fingerprints identical:
+
+| solve | main | branch | |
+|---|---|---|---|
+| turn_srp 300 it., compact (1 / 11 threads) | 0.943 / 0.938 | 0.822 / 0.822 | **-13 %** |
+| river_srp 2000 it., compact | 0.193 / 0.193 | 0.162 / 0.162 | **-16 %** |
+| turn_srp, f32 | 0.625 / 0.621 | 0.631 / 0.629 | +0.9 / +1.3 % (code not changed; within the 3 % bar) |
+| river_srp, f32 | 0.119 / 0.119 | 0.118 / 0.118 | -1 % |
+
+`fp8_bench` (ns per entry of `encode_words`): 1081 hands 2.47 -> 1.09 (2.3x), 700 hands 1.21 -> 1.21. The Mac is not
+slower: the change helps it as much as x86. The x86-64-v3 default and the build-native flags do not apply to arm64.
 
 ## Cost
 
