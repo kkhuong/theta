@@ -6,7 +6,8 @@
 # files: the docs train lands at once, the parked train then merges main into its tested result without re-gating
 # and pushes; 2. the docs train touches a file of the parked train: it waits and lands after it; 3. the parked
 # train's CI fails while a docs train lands: merged again on the new main, bisected, left unmerged, nothing pending;
-# 4. a parked train killed: its branch back in the queue, local main clean.
+# 4. a parked train killed: its branch back in the queue, local main clean; 5. a failed local gate bisected without
+# CI, the rest of the round gated whole once.
 # Exit 0 when every check passes. The scratch repository is left in $TMPDIR for reading.
 set -u
 I=${1:-$(cd "$(dirname "$0")" && pwd)/integrate.sh}
@@ -25,6 +26,7 @@ echo "ci-branch: run 1 (fake)"; echo "ci-branch: run 1 ${FAKE_CI_RESULT:-success
 [ "${FAKE_CI_RESULT:-success}" = success ]
 EOT
 chmod +x "$S/fakeci.sh"
+printf '#!/bin/bash\necho "$1" >> "%s/ci_runs"\nexec "%s/fakeci.sh" "$@"\n' "$S" "$S" > "$S/fakeci_count.sh"; chmod +x "$S/fakeci_count.sh"
 export INTEGRATE_CODE=$S/code INTEGRATE_TARGET=$S/target INTEGRATE_FAKE_GATES=1 INTEGRATE_CI_CMD=$S/fakeci.sh \
   INTEGRATE_FAKE_SLEEP=0 INTEGRATE_POLL=1 INTEGRATE_MAIN_CI=off TMPDIR=$S
 mk() { # BRANCH FILE LINE
@@ -82,6 +84,14 @@ p4=$!
 wait_parked; kill $p4; wait $p4 2>/dev/null
 sleep 1
 check "full4 requeued, parked file gone, local main at origin/main" "grep -q '^full4' $S/code/.integrate_queue && [ ! -e $S/code/.integrate_parked ] && [ \$(git -C $S/code rev-parse HEAD) = \$(git -C $S/code rev-parse origin/main) ] && [ ! -e $S/code/.integrate_pending ]"
+
+echo "== scenario 5: four code branches, the third fails a local gate: bisected without CI, the rest gated whole once"
+for b in c5a c5b c5bad c5d; do mk $b theta/crates/x/src/$b.rs "fn $b(){}"; done
+: > "$S/ci_runs"
+INTEGRATE_FAKE_FAIL=c5bad INTEGRATE_CI_CMD="$S/fakeci_count.sh" bash "$I" --train c5a c5b c5bad c5d --push > "$S/c5.out" 2>&1
+check "c5bad left unmerged, the other three merged and pushed" "grep -qE 'c5bad +gate failed' $S/c5.out && for b in c5a c5b c5d; do git -C $S/code merge-base --is-ancestor \$b origin/main || exit 1; done"
+check "CI ran once (for the rest, gated whole; check-arch failed before CI started), not per prefix ($(wc -l < "$S/ci_runs" | tr -d ' ') runs)" "[ \$(wc -l < $S/ci_runs) = 1 ]"
+check "the bisect used local gates only" "grep -q 'local gates only' $S/c5.out"
 
 echo "logs: $S"
 exit $fail
