@@ -6,7 +6,68 @@ numbers differ between machines. Kept by the platform stream (W3); first written
 ## Install and build
 
 theta is built from source with Rust's own tools. Every platform needs the same steps; what differs is how to
-get a C compiler (QuickJS and mimalloc are compiled from C during the build).
+get a C compiler (QuickJS and mimalloc are compiled from C during the build), and for the GPU path, its driver.
+
+### Setup (scripts/setup.sh, scripts/setup.ps1; 2026-12-19)
+
+One command does all of it: finds the system, CPU and GPUs, installs what is missing, picks the cargo features, builds,
+runs a tiny river solve with `"device": "gpu"` and checks where it ran, and prints a one-screen summary (what it
+installed, which GPU path is active, or exactly why not and the fix).
+
+    scripts/setup.sh                                              # macOS, Linux, FreeBSD
+    powershell -ExecutionPolicy Bypass -File scripts\setup.ps1    # Windows
+
+| Option (`.ps1`) | |
+|---|---|
+| `--dry-run` (`-DryRun`) | print the plan with every command; change nothing (no install, no download, no build) |
+| `--yes` (`-Yes`) | accept every install without asking (CI, containers, rented GPU pods); otherwise it asks before each one, and without a terminal to ask on it installs nothing and prints the command |
+| `--deps-only` (`-DepsOnly`) | the GPU dependencies and their check only, no Rust, no build: what `scripts/gpu-cloud` pods run before building (`scripts/setup.sh --deps-only --yes`; exit 0 when Vulkan sees the GPU) |
+| `--gpu` / `--cpu` (`-Gpu` / `-Cpu`) | build the GPU path even without a GPU found (a software adapter: Mesa lavapipe, WARP; what CI does) / build without it and install no driver |
+| `--native` (`-Native`) | the CPU-tuned build (`build-native.sh` / `.ps1`, with the same features through `THETA_FEATURES`) |
+| `--profile P` (`-CargoProfile P`) | cargo profile, default `release` (CI: `fast-test`) |
+| `--no-verify` (`-NoVerify`) | skip the GPU solve at the end |
+
+What it does per system and GPU:
+
+| System | GPU found | Installs (only what is missing, after asking) | Build |
+|---|---|---|---|
+| macOS, Apple silicon | Apple GPU (Metal is part of macOS) | Rust (rustup), the Command Line Tools (`xcode-select --install`) | `--features gpu` (the Metal kernel) |
+| macOS, Intel | | the same | CPU (the Metal kernel targets Apple silicon) |
+| Linux | AMD / Intel | the Vulkan loader and `vulkaninfo`, Mesa's Vulkan driver (RADV / ANV): apt `libvulkan1 vulkan-tools mesa-vulkan-drivers`, dnf `vulkan-loader vulkan-tools mesa-vulkan-drivers`, pacman `vulkan-icd-loader vulkan-tools vulkan-radeon` / `vulkan-intel`, zypper `libvulkan1 vulkan-tools libvulkan_radeon` / `libvulkan_intel`, apk `vulkan-loader vulkan-tools mesa-vulkan-ati` / `mesa-vulkan-intel` | `gpu-wgpu` |
+| Linux | NVIDIA | the loader and `vulkaninfo`, and NVIDIA's GL/Vulkan user-space libraries of **exactly the running kernel driver's version** (`/proc/driver/nvidia/version`, else `nvidia-smi`): on a host the distribution's package of that version (Ubuntu `libnvidia-gl-<major>` or `-server`, Debian `nvidia-vulkan-icd`, Fedora RPM Fusion `xorg-x11-drv-nvidia-libs`, Arch `nvidia-utils`, openSUSE `nvidia-gl-G06`); in a container the libraries from NVIDIA's installer of that version (below); then `nvidia_icd.json` if missing | `gpu-wgpu` |
+| Linux | none | a C compiler if missing (`build-essential`, `gcc`, `base-devel`, `build-base`) and Rust | CPU |
+| FreeBSD | AMD / Intel | `vulkan-loader vulkan-tools mesa-dri` (pkg) | `gpu-wgpu` (not tested) |
+| Windows | NVIDIA / AMD / Intel (Vulkan and DX12 ship with the GPU driver: nothing installed for them) | Rust (`rustup-init.exe` from static.rust-lang.org), the Visual Studio C++ build tools (winget), Microsoft's DXC: `dxcompiler.dll` and `dxil.dll` from the official v1.8.2502 release (archive and DLLs SHA-256 checked) copied next to `theta.exe` with DXC's licence files | `gpu-wgpu` |
+| Windows | none | Rust, the build tools | CPU |
+
+- **Never** a kernel driver, never a different driver version than the one loaded, never a package from outside the
+  system's package manager except rustup's official installer (asked first, the only thing run from a download) and,
+  in a container, NVIDIA's own installer archive (extracted, not run). If the NVIDIA versions cannot be matched it
+  says so and theta stays on the CPU; the fix it prints is to update the driver and its user-space package together.
+- **NVIDIA in a container** (Runpod and other GPU clouds: the runtime mounts only the compute part of the host driver,
+  so wgpu finds no adapter; results/gpu_cloud_2026-12-19_nvidia_l4_phase0): setup downloads
+  `NVIDIA-Linux-<arch>-<version>.run` of the host driver's version from download.nvidia.com, extracts it (its own
+  checksum is checked; the installer is never run, so nothing the runtime mounted is replaced and no kernel module is
+  touched), copies only NVIDIA's own `lib*nvidia*.so.<version>` files the container lacks next to the mounted ones,
+  runs `ldconfig` and writes the ICD file. The distribution's packages are not used there: they would try to replace the
+  runtime's mounted compute libraries. Running the installer with `--no-kernel-module` was the other option; the
+  extraction (scripts/gpu-cloud/nvidia_vulkan.sh first) is what was proven on an L4 with driver 595.112.13.
+- `auto` stays on the CPU until `theta tune` has measured the GPU faster on that machine, so building with the GPU
+  feature changes no answer and no speed by itself; only `"device": "gpu"` (or `THETA_DEVICE=gpu`) asks for it.
+- Exit status: 0 done (the GPU path works, or there is no GPU and the CPU build is right); 1 a step failed; 2 usage;
+  3 a GPU was found (or `--gpu` asked for) but solves cannot use it yet. Safe to run again: a second run installs
+  nothing and rebuilds only what changed.
+- Test overrides (CI's container matrix, `.github/workflows/setup.yml`): `THETA_SETUP_GPU=nvidia:VERSION[:NAME]`,
+  `amd`, `intel` or `none` replaces the GPU detection, `THETA_SETUP_CONTAINER=0|1` the container detection,
+  `THETA_NVIDIA_VERSION` the NVIDIA driver version.
+- CI (setup.yml, on every CI run): dry runs for each GPU vendor and real installs (the loader, `vulkaninfo`, Mesa's
+  software driver; for NVIDIA in Ubuntu the extraction of driver 595.112.13's libraries) in Debian 12, Ubuntu 24.04,
+  Fedora 41, Arch, openSUSE Tumbleweed and Alpine containers; a real setup on the Ubuntu runner (lavapipe as the GPU)
+  and the Windows runner (WARP, DX12 with the downloaded DXC), each ending in a solve that must run on the GPU; a dry
+  run on macOS. Not tested by CI: real NVIDIA, AMD and Intel GPUs (Linux hosts and Windows), FreeBSD.
+- Whether `gpu-wgpu` should be a default feature: results/setup_2026-12-19/README.md.
+
+### By hand
 
 | OS | Before the first build |
 |---|---|
@@ -536,7 +597,8 @@ and Intel GPUs; why wgpu and not `gpu_rt` below: results/gpu_xplat_2026-12-19/RE
 every vendor). **Opt-in only**: `device: "gpu"` uses it; `device: "auto"` only after `theta tune` measured it faster on
 that machine.
 
-    cargo build --release -p theta-cli -p theta-server --features gpu-wgpu       # theta and theta-website with it
+    scripts/setup.sh                                                              # finds the GPU, installs its Vulkan driver, builds with it ("Setup")
+    cargo build --release -p theta-cli -p theta-server --features gpu-wgpu       # by hand: theta and theta-website with it
     cargo test  --release -p theta-postflop --features gpu-wgpu --lib gpu_wgpu   # the kernel against the CPU (skips without an adapter)
     THETA_GPU_TEST=1 cargo test --release -p theta-postflop --features gpu-wgpu --lib gpu_wgpu   # fail, not skip, without one
     THETA_GPU_TEST_SPOTS=small ...                                               # the smallest river only (slow software adapters)
@@ -544,7 +606,7 @@ that machine.
 | OS | Backend (preferred first) | Hardware | Tested | Measured (speed) |
 |---|---|---|---|---|
 | Linux | Vulkan | NVIDIA (proprietary driver), AMD and Intel (Mesa RADV / ANV) | CI: Mesa lavapipe (Vulkan on the CPU), every merge | no |
-| Windows | Vulkan, then DX12 (needs DXC's `dxcompiler.dll` on the PATH; FXC cannot compile the kernel) | NVIDIA, AMD, Intel drivers (all ship Vulkan) | CI: WARP (DX12 on the CPU) with DXC, every merge | no |
+| Windows | Vulkan, then DX12 (needs DXC's `dxcompiler.dll` next to the program or on the PATH, which `scripts\setup.ps1` puts there; FXC cannot compile the kernel) | NVIDIA, AMD, Intel drivers (all ship Vulkan) | CI: WARP (DX12 on the CPU) with DXC, every merge | no |
 | macOS | Metal (the native kernel, feature `gpu`, is the Mac's path; wgpu's Metal backend compiles with fast math, so a turn's last iterate drifts) | Apple GPUs | this Mac (M3 Pro): the same tests | no (not the Mac's path) |
 
 - Environment: `THETA_GPU_ADAPTER` (part of an adapter's name: `nvidia`, `radeon`, `intel`, `llvmpipe`),

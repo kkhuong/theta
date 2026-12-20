@@ -218,7 +218,7 @@ if ($wantGpu -and -not $script:Fail) { Setup-Dxc }
 $gpuLine = $null
 if (-not $DepsOnly -and -not $script:Fail -and -not $DryRun -and -not $NoVerify -and $feature) {
     $argsFile = Join-Path ([IO.Path]::GetTempPath()) "theta-setup-$PID.json"
-    Set-Content -LiteralPath $argsFile -Encoding ascii -Value '{"board":"Kh7d2c5s9h","pot":100,"stack":200,"oop_range":"AA,KK,QQ,AKs,A5s","ip_range":"JJ,TT,AQs,KQs","bets":{"river":{"bet":"75"}},"max_iterations":50,"accuracy":0.5,"cache":false,"device":"gpu"}'
+    Set-Content -LiteralPath $argsFile -Encoding ascii -Value '{"board":"Kh7d2c5s9h","pot":100,"stack":200,"oop_range":"22+,A2s+,K9s+,QTs+,JTs,ATo+,KJo+","ip_range":"33+,A5s+,KTs+,QJs,AJo+,KQo","bets":{"river":{"bet":"33,75","raise":"100"}},"max_iterations":50,"accuracy":0.5,"cache":false,"device":"gpu"}'
     $env:THETA_TUNE = 'off'
     $ErrorActionPreference = 'Continue'
     $raw = & (Join-Path $binDir 'theta.exe') --json call postflop_solve "@$argsFile" 2>$null
