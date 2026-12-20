@@ -1,0 +1,53 @@
+lock taken 11:37:39
+new   k72r           rep 1  wall 66.34  cpu 1108.47  rss 4566437888  fp 3b976c2fcce0e77c
+base  k72r           rep 1  wall 72.83  cpu 1220.29  rss 4568793088  fp 3b976c2fcce0e77c
+base  k72r           rep 2  wall 72.83  cpu 1219.64  rss 4569960448  fp 3b976c2fcce0e77c
+new   k72r           rep 2  wall 66.48  cpu 1113.14  rss 4567650304  fp 3b976c2fcce0e77c
+new   k72r           rep 3  wall 68.49  cpu 1146.02  rss 4567658496  fp 3b976c2fcce0e77c
+base  k72r           rep 3  wall 76.04  cpu 1275.61  rss 4566425600  fp 3b976c2fcce0e77c
+new   turn           rep 1  wall 0.19  cpu 2.99  rss 23605248  fp 8c44dc1313a9a18c
+base  turn           rep 1  wall 0.22  cpu 3.40  rss 23605248  fp 8c44dc1313a9a18c
+base  turn           rep 2  wall 0.23  cpu 3.61  rss 23597056  fp 8c44dc1313a9a18c
+new   turn           rep 2  wall 0.19  cpu 3.01  rss 23621632  fp 8c44dc1313a9a18c
+new   turn           rep 3  wall 0.19  cpu 3.02  rss 22446080  fp 8c44dc1313a9a18c
+base  turn           rep 3  wall 0.21  cpu 3.24  rss 23609344  fp 8c44dc1313a9a18c
+base  river2k        rep 1  wall 0.23  cpu 0.23  rss 2359296  fp 9cc2ce90ade7931d
+new   river2k        rep 1  wall 0.13  cpu 0.13  rss 2387968  fp 9cc2ce90ade7931d
+new   river2k        rep 2  wall 0.2  cpu 0.20  rss 2375680  fp 9cc2ce90ade7931d
+base  river2k        rep 2  wall 0.14  cpu 0.14  rss 2375680  fp 9cc2ce90ade7931d
+base  river2k        rep 3  wall 0.15  cpu 0.14  rss 2359296  fp 9cc2ce90ade7931d
+new   river2k        rep 3  wall 0.2  cpu 0.20  rss 2371584  fp 9cc2ce90ade7931d
+base  play_turn      rep 1  wall 0.7  cpu 11.36  rss 43655168  fp 25eb77450c5a94c0
+new   play_turn      rep 1  wall 0.64  cpu 10.42  rss 44838912  fp 25eb77450c5a94c0
+new   play_turn      rep 2  wall 0.65  cpu 10.59  rss 43651072  fp 25eb77450c5a94c0
+base  play_turn      rep 2  wall 0.71  cpu 11.56  rss 43663360  fp 25eb77450c5a94c0
+base  play_turn      rep 3  wall 0.71  cpu 11.53  rss 43651072  fp 25eb77450c5a94c0
+new   play_turn      rep 3  wall 0.66  cpu 10.80  rss 44826624  fp 25eb77450c5a94c0
+new   save           rep 1  wall 0.37  cpu 2.83  rss 112099328  fp 8f832d1fc49bdf89
+base  save           rep 1  wall 0.38  cpu 3.10  rss 110940160  fp 8f832d1fc49bdf89
+base  save           rep 2  wall 0.36  cpu 2.99  rss 107184128  fp 8f832d1fc49bdf89
+new   save           rep 2  wall 0.36  cpu 2.71  rss 108228608  fp 8f832d1fc49bdf89
+new   save           rep 3  wall 0.37  cpu 2.76  rss 110399488  fp 8f832d1fc49bdf89
+base  save           rep 3  wall 0.39  cpu 3.24  rss 112107520  fp 8f832d1fc49bdf89
+base  nash6          rep 1  wall 2.57  cpu 15.34  rss 147828736  fp 1a82beadd319c8f4
+new   nash6          rep 1  wall 2.43  cpu 14.74  rss 147808256  fp 1a82beadd319c8f4
+new   nash6          rep 2  wall 2.35  cpu 14.73  rss 152961024  fp 1a82beadd319c8f4
+base  nash6          rep 2  wall 2.62  cpu 15.62  rss 154161152  fp 1a82beadd319c8f4
+base  nash6          rep 3  wall 2.44  cpu 15.49  rss 147812352  fp 1a82beadd319c8f4
+new   nash6          rep 3  wall 2.55  cpu 15.34  rss 147861504  fp 1a82beadd319c8f4
+base  mc6_det        rep 1  wall 4.59  cpu 4.59  rss 18747392  fp 9216b87716810406
+new   mc6_det        rep 1  wall 5.18  cpu 5.18  rss 18755584  fp 9216b87716810406
+new   mc6_det        rep 2  wall 6.21  cpu 6.21  rss 18784256  fp 9216b87716810406
+base  mc6_det        rep 2  wall 4.65  cpu 4.64  rss 18739200  fp 9216b87716810406
+base  mc6_det        rep 3  wall 4.69  cpu 4.68  rss 18771968  fp 9216b87716810406
+new   mc6_det        rep 3  wall 4.35  cpu 4.35  rss 18735104  fp 9216b87716810406
+case            base wall   new wall     time  base RSS   new RSS      mem  verdict
+k72r               72.830     66.480    -8.7%    4568.8    4567.7    -0.0%  ok  identical
+turn                0.220      0.190   -13.6%      23.6      23.6    +0.0%  ok  identical
+river2k             0.150      0.200   +33.3%       2.4       2.4    +0.0%  TIME  identical
+play_turn           0.710      0.650    -8.5%      43.7      44.8    +2.5%  MEMORY  identical
+save                0.380      0.370    -2.6%     110.9     110.4    -0.5%  ok  identical
+nash6               2.570      2.430    -5.4%     147.8     147.9    +0.1%  ok  identical
+mc6_det             4.650      5.180   +11.4%      18.7      18.8    +0.5%  TIME  identical
+
+3 case(s) flagged (time > 3 %, memory > 2 %, answers outside principle 8's bars (raw outputs, number by number); mc6 answers not compared)

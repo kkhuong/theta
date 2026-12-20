@@ -442,11 +442,13 @@ not depend on the machine.
     (any name but `train-*` runs every platform).
   - **Core CI before the merge, the rest after** (Kevin 2026-12-20): a code train waits only for the core jobs.
     **Every push to main** then runs what the train did not: Windows (the MSVC suite, WARP, x86-64-v3, satellites),
-    Linux arm64, windows-gnu, macOS theta-check and satellites, the gpu and setup workflows and perf (the Linux
-    x86_64 and macOS arm64 suites ran on the train's exact tree and are not repeated). A running main run is never
+    Linux arm64, windows-gnu, the gpu and setup workflows and perf (the Linux x86_64 and macOS arm64 suites and
+    theta-check ran on the train's exact tree and are not repeated; no other macOS job either: the account gets five
+    macOS runners at a time, and trains were queueing 20-30 minutes for them, 2026-12-20). A running main run is never
     cancelled by the next push (a newer pending one replaces an older pending one), so each run finishes. The
     expensive, rarely failing checks run **nightly** (the 07:40 UTC schedule) and on demand: every platform's suite
-    including Intel macOS (whose runners queue for hours), the Intel Mac tune check, and Miri / AddressSanitizer on
+    including Intel macOS (whose runners queue for hours), macOS theta-check and satellites, the Intel Mac tune
+    check, and Miri / AddressSanitizer on
     every unsafe module (a train that changes such a module runs its own on the Mac). A failure there is loud: ci.yml's `main-report` job puts every job group's result in the run's summary with an error annotation,
     and every integrate.sh run prints `WARNING: main's latest CI run failed (...): JOBS` at its start and `WARN` in
     its summary, with the run's URL. **Agents who see it fix it** (a branch through the queue as usual) **or report
@@ -455,6 +457,17 @@ not depend on the machine.
     integrate.sh lists known-flaky gates (the app smoke: "server did not start", 2026-12-20). Such a gate is retried
     once; a pass on the retry is reported as `FLAKY` and does not block. Add one only with evidence in a results note,
     and fix the flake later.
+  - **Docs trains cut in line** (Kevin 2026-12-20): while a code or full train waits for its public CI it **parks**:
+    local main goes back to the round's base, its state goes to `~/Code/.integrate_parked` and the integrate lock is
+    free. The next queued run may then merge and push a train of **docs-tier branches that change none of the parked
+    train's files**; other branches (and `--gates-only`, `--nightly`) wait. When CI ends the parked train takes the
+    lock back (nobody else may take it once it asks) and, if only such docs commits landed, merges main into its
+    tested result ("theta: merge main into the train ...", not re-gated: those files build nothing) and pushes; if
+    anything else landed (a `--run` commit, an overlap) or the merge conflicts, it merges its branches again on the
+    new main and gates again (straight to the bisect if its CI had failed). One writer to local main at a time; a
+    parked run that dies is recovered by the next lock holder (its branches go back into the queue; local main never
+    holds a parked train's merges). Scenario test: `scripts/test-integrate.sh` (fake gates, about 90 s; in CI's lint
+    job). A queued caller whose branch is in a parked train keeps waiting for its outcome.
   - **Nightly**: `scripts/integrate.sh --nightly` runs the full-local tier (with every smoke page) on main as it is, no
     merge, under the integrate lock; log `$TMPDIR/theta-nightly-<time>.log`, result in `~/Code/.integrate_nightly`
     (`last_run`, `last_pass` commit, `log`). No cron entry is installed; Kevin's to add, e.g. a crontab line
@@ -516,6 +529,13 @@ not depend on the machine.
   so it spills and reloads solves; its summary lists every registry of the resource manager, and
   `SOAK_MAX_GROWTH_MB` fails the run when memory after closing stays above the reference by more);
   `scripts/check-arch.sh` lists where the code breaks ARCHITECTURE.md.
+  - **In CI** (2026-12-20): every push to main times ten small `bench.sh` cases on Linux x86_64 and aarch64, Windows
+    and macOS arm64 (`.github/workflows/perf.yml`), normalised by a calibration workload and compared with
+    `results/perf_ci/baseline.json`; a slowdown past ~15 % in two main runs in a row is a warning annotation, never a
+    failure. Read it with `gh run view ID -R kkhuong/theta` (job summary) or the `perf-NAME` artifacts; after an
+    intended speed change, rebaseline (`gh workflow run perf.yml -R kkhuong/theta --ref main -f rebaseline=true`,
+    which needs Kevin's rights, then commit the `perf-baseline` artifact's file). `scripts/ci-branch.sh REF --prefix perf` runs it alone on a
+    branch. Details and limits: docs/PLATFORMS.md "Speed regressions in CI".
   The 3-way postflop solves (`postflop_solve_multiway`) are not in the suite; their answer and speed check is
   `results/refactor_phase2_2026-12-16/3way/run.sh THETA_BIN OUT_DIR [reps]` then `3way/compare.sn BEFORE AFTER`
   (every number of the answers but the timing and memory fields).

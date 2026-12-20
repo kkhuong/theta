@@ -1,0 +1,39 @@
+lock taken 11:39:48
+new   k72r           rep 1  wall 54.39  cpu 1127.90  rss 4562354176  fp 3b976c2fcce0e77c
+base  k72r           rep 1  wall 54.77  cpu 1135.64  rss 4566548480  fp 3b976c2fcce0e77c
+base  k72r           rep 2  wall 56.02  cpu 1161.70  rss 4563402752  fp 3b976c2fcce0e77c
+new   k72r           rep 2  wall 55.89  cpu 1159.33  rss 4560257024  fp 3b976c2fcce0e77c
+new   k72r           rep 3  wall 55.64  cpu 1154.02  rss 4569694208  fp 3b976c2fcce0e77c
+base  k72r           rep 3  wall 64.57  cpu 1339.00  rss 4563402752  fp 3b976c2fcce0e77c
+new   turn           rep 1  wall 0.21  cpu 4.20  rss 23068672  fp 8c44dc1313a9a18c
+base  turn           rep 1  wall 0.2  cpu 4.01  rss 26214400  fp 8c44dc1313a9a18c
+base  turn           rep 2  wall 0.19  cpu 3.91  rss 23068672  fp 8c44dc1313a9a18c
+new   turn           rep 2  wall 0.2  cpu 4.08  rss 24117248  fp 8c44dc1313a9a18c
+new   turn           rep 3  wall 0.2  cpu 3.97  rss 25165824  fp 8c44dc1313a9a18c
+base  turn           rep 3  wall 0.2  cpu 4.05  rss 25165824  fp 8c44dc1313a9a18c
+base  river2k        rep 1  wall 0.09  cpu 0.09  rss 1048576  fp 9cc2ce90ade7931d
+new   river2k        rep 1  wall 0.12  cpu 0.11  rss 1048576  fp 9cc2ce90ade7931d
+new   river2k        rep 2  wall 0.09  cpu 0.09  rss 1048576  fp 9cc2ce90ade7931d
+base  river2k        rep 2  wall 0.09  cpu 0.09  rss 1048576  fp 9cc2ce90ade7931d
+base  river2k        rep 3  wall 0.09  cpu 0.09  rss 1048576  fp 9cc2ce90ade7931d
+new   river2k        rep 3  wall 0.09  cpu 0.09  rss 1048576  fp 9cc2ce90ade7931d
+base  play_turn      rep 1  wall 0.72  cpu 14.96  rss 47185920  fp 25eb77450c5a94c0
+new   play_turn      rep 1  wall 0.72  cpu 14.89  rss 44040192  fp 25eb77450c5a94c0
+new   play_turn      rep 2  wall 0.71  cpu 14.70  rss 44040192  fp 25eb77450c5a94c0
+base  play_turn      rep 2  wall 0.71  cpu 14.75  rss 44040192  fp 25eb77450c5a94c0
+base  play_turn      rep 3  wall 0.69  cpu 14.37  rss 41943040  fp 25eb77450c5a94c0
+new   play_turn      rep 3  wall 0.7  cpu 14.59  rss 41943040  fp 25eb77450c5a94c0
+new   save           rep 1  wall 0.29  cpu 3.41  rss 122163200  fp 8f832d1fc49bdf89
+base  save           rep 1  wall 0.3  cpu 3.58  rss 123592704  fp 8f832d1fc49bdf89
+base  save           rep 2  wall 0.29  cpu 3.41  rss 123445248  fp 8f832d1fc49bdf89
+new   save           rep 2  wall 0.31  cpu 3.62  rss 124788736  fp 8f832d1fc49bdf89
+new   save           rep 3  wall 0.29  cpu 3.34  rss 123981824  fp 8f832d1fc49bdf89
+base  save           rep 3  wall 0.29  cpu 3.37  rss 121769984  fp 8f832d1fc49bdf89
+case            base wall   new wall     time  base RSS   new RSS      mem  verdict
+k72r               56.020     55.640    -0.7%    4563.4    4562.4    -0.0%  ok  identical
+turn                0.200      0.200    +0.0%      25.2      24.1    -4.4%  ok  identical
+river2k             0.090      0.090    +0.0%       1.0       1.0    +0.0%  ok  identical
+play_turn           0.710      0.710    +0.0%      44.0      44.0    +0.0%  ok  identical
+save                0.290      0.290    +0.0%     123.4     124.0    +0.5%  ok  identical
+
+0 case(s) flagged (time > 3 %, memory > 2 %, answers outside principle 8's bars (raw outputs, number by number); mc6 answers not compared)
