@@ -30,8 +30,10 @@
 # (after its own); each branch's outcome is appended to ~/Code/.integrate_done (time, branch, outcome, commit, log).
 #
 # The train (in the main checkout ~/Code, on main; theta/ must have no uncommitted tracked changes):
-#   1. each branch in order: git merge --no-ff ("theta: merge BRANCH"); a conflict aborts that merge and skips that
-#      branch only (outcome "conflict"); a branch with nothing new is "up to date";
+#   1. each branch in order: git merge --no-ff ("theta: merge BRANCH"); a branch that conflicts with main itself
+#      (git merge-tree against the round's base) is skipped (outcome "conflict"); one that is clean against main but
+#      conflicts with a branch merged before it in this train is deferred: queued again for the next train ("DEFER"
+#      in the summary, no outcome recorded; its --queue waiter keeps waiting); a branch with nothing new is "up to date";
 #   2. the gates, once, on the result, at the tier of the whole diff (below);
 #      in a train that mixes docs-only branches with others, the docs-only ones go first as their own round
 #      (check-arch, pushed at once), so they never wait for the others' CI;
@@ -289,7 +291,9 @@ trap cleanup EXIT
 
 # ------------------------------------------------------------------ the queue
 qtime=$(date '+%F %T')   # a queued branch's outcome is the first line in .integrate_done after this time
-if [ $mode = queue ]; then
+if [ $mode = queue ] && [ "${INTEGRATE_REQUEUED:-}" = 1 ]; then
+  unset INTEGRATE_REQUEUED   # the branches are queued already (deferred by a train): only wait for the outcome
+elif [ $mode = queue ]; then
   for b in "${branches[@]}"; do
     git -C "$CODE" rev-parse -q --verify "refs/heads/$b" >/dev/null || { echo "no branch $b" >&2; exit 2; }
     printf '%s\t%s\t%s\n' "$b" $$ "$qtime" >>"$QUEUE"
@@ -914,6 +918,7 @@ push_docs_round() { # pushes the docs-first round now and records it
   fi
 }
 merged_ok=()      # branches in the passing result
+deferred=()       # clean against main, conflicting with an earlier branch of this train: queued again
 blamed_first=     # the gate of the last failure blamed on the first branch of a round (main may be at fault)
 main_bad=
 while [ ${#pending[@]} -gt 0 ] || [ ${#after_docs[@]} -gt 0 ]; do
@@ -923,12 +928,33 @@ while [ ${#pending[@]} -gt 0 ] || [ ${#after_docs[@]} -gt 0 ]; do
     step "merge $b"
     if ! git rev-parse -q --verify "refs/heads/$b" >/dev/null; then record "$b" "missing (no such branch)"; continue; fi
     if git merge-base --is-ancestor "$b" HEAD; then record "$b" "up to date (nothing to merge)"; continue; fi
+    # Against main as it was before this round first (git merge-tree: no checkout touched): a conflict there is the
+    # branch's own, dropped as before.
+    if ! git merge-tree --write-tree --quiet "${shas[0]}" "$b" >/dev/null 2>&1; then
+      record "$b" "conflict (skipped; merge main into it and queue again)"; continue
+    fi
     if git merge --no-ff "$b" -m "theta: merge $b" >>"$LOG" 2>&1; then
       round+=("$b"); shas+=("$(git rev-parse HEAD)"); echo "   merged $b ($(git rev-parse --short HEAD))"
     else
-      git diff --name-only --diff-filter=U >>"$LOG" 2>&1 || true
+      cfiles=$(git diff --name-only --diff-filter=U 2>/dev/null); printf '%s\n' "$cfiles" >>"$LOG"
       git merge --abort >>"$LOG" 2>&1 || git reset -q --merge >>"$LOG" 2>&1 || true
-      record "$b" "conflict (skipped; merge main into it and queue again)"
+      if [ $push = 1 ]; then
+        # Clean against main, so it conflicts only with a branch merged before it in this round (2026-12-20: seven
+        # branches were dropped that way in one train): back into the queue for the next train, whose waiter keeps
+        # waiting. Not recorded as an outcome. (A conflict in the generated CLI goldens or docs/operations.md is
+        # deferred too: regenerating them needs a build and a re-record of every golden_cli case, which could hide
+        # a real change; the next train merges it on the new main or drops it with "merge main into it".)
+        with=
+        for r in ${round[@]+"${round[@]}"}; do
+          rf=$(git diff --name-only "$(git merge-base "${shas[0]}" "$r")" "$r" 2>/dev/null)
+          while IFS= read -r f; do [ -n "$f" ] && printf '%s\n' "$rf" | grep -qxF "$f" && { with="$with $r"; break; }; done <<< "$cfiles"
+        done
+        requeue "$b"; deferred+=("$b")
+        echo "   deferred: $b conflicts with${with:- an earlier branch} in this batch ($(echo $cfiles | sed 's|theta/||g')); queued for the next train" | tee -a "$LOG"
+        note "DEFER $b: conflicts with${with:- an earlier branch} in this batch; queued again for the next train"
+      else
+        record "$b" "conflict (skipped; merge main into it and queue again)"
+      fi
     fi
   done
   pending=()
@@ -1012,6 +1038,15 @@ done
 main_ci_note; printf '%s\n' ${summary[@]+"${summary[@]}"}
 echo "branches:"; printf '  %s\n' ${outcome_lines[@]+"${outcome_lines[@]}"}
 echo "main: $result; log: $LOG"
+# A --queue caller whose own branch was deferred keeps waiting for its outcome (the next train): this copy runs again
+# as a waiter that does not queue the branch a second time.
+mine_deferred=()
+for b in "${mine[@]}"; do for d in ${deferred[@]+"${deferred[@]}"}; do [ "$b" = "$d" ] && mine_deferred+=("$b"); done; done
+if [ ${#mine_deferred[@]} -gt 0 ] && [ $mode = queue ]; then
+  echo "deferred to the next train: ${mine_deferred[*]}; waiting for its outcome"
+  trap - EXIT; release_integrate_lock
+  INTEGRATE_REQUEUED=1 THETA_INTEGRATE_COPY=$SELF_COPY exec bash "$SELF_COPY" --queue "${mine_deferred[@]}"
+fi
 # Exit 0 when every branch the caller named went in (or had nothing to merge).
 rc=0
 for b in "${mine[@]}"; do

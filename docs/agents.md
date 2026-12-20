@@ -398,7 +398,8 @@ not depend on the machine.
   - **Merging: `scripts/integrate.sh --queue BRANCH`** (the default for agents, 2026-12-17; usage in the script's
     header). It appends the branch to `~/Code/.integrate_queue` and waits; whoever holds `~/Code/.integrate_lock`
     next takes every queued branch as one **merge train**: each branch merged in order (`theta: merge BRANCH`; a
-    conflict skips that branch only), the gates run once on the result, and a failed gate bisects (the train cut to
+    conflict with main skips that branch only; a branch clean against main that conflicts only with a branch merged
+    before it in the same train is deferred to the next train, its `--queue` waiter still waiting, 2026-12-20), the gates run once on the result, and a failed gate bisects (the train cut to
     its first half with `git reset --keep`, which never touches other projects' files, and gated again) until the
     first failing branch is found; that one stays unmerged, the branches after it are merged again and gated, and
     the passing result is pushed. A failed local gate (check-arch, the build, affected tests, app smoke; anything but
