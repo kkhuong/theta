@@ -26,7 +26,6 @@ let timer = null;
 let leaving = false;
 
 const version = (n) => (n ? `version ${n}` : 'an unknown version');
-const changes = (s) => (s.latest ? `version ${s.latest}${s.current ? ` (you have ${s.current})` : ''}` : `${s.behind} change${s.behind === 1 ? '' : 's'}`);
 const code = (t) => h('code', null, t);
 
 export const leavingForUpdate = () => leaving;
@@ -40,8 +39,10 @@ export function viewOf(s) {
   return null;
 }
 
+/** The commands a copy that does not update itself needs; the whole instruction is the tooltip. */
+const manualTip = (s) => s.instructions || 'This copy does not update itself: close theta, run git pull and cargo build --release in its folder, and start it again';
 function manual() {
-  return h('span', { class: 'up-note' }, ' This copy does not update itself: close theta, run ', code('git pull'), ' and ', code('cargo build --release'), ' in its folder, and start it again.');
+  return h('span', { class: 'up-note' }, ' · ', code('git pull'), ', then ', code('cargo build --release'));
 }
 
 function draw() {
@@ -52,42 +53,47 @@ function draw() {
   const running = kind === 'updating' || kind === 'restarting';
   if (!kind || (hiddenKey === key && !running)) { host.hidden = true; clear(host); return; }
   const strong = (t) => h('strong', null, t);
-  const title = s.title ? ` · ${s.title}` : '';
-  const note = (t) => h('span', { class: 'up-note' }, ` ${t}`);
+  // The line: a bold head, then short facts after "·"; a sentence that explains goes in a tooltip.
+  const line = (head, rest, extra = null, tip = null) => {
+    const el = h('span', { class: 'up-text' }, strong(head), rest ? ` · ${rest}` : '', extra);
+    el.title = tip || el.textContent;
+    return el;
+  };
+  const offer = [s.latest ? (s.current ? `you have ${s.current}` : '') : '', s.title || ''].filter(Boolean).join(' · ');
+  const head = s.latest ? `Version ${s.latest}` : `${s.behind} change${s.behind === 1 ? '' : 's'}`;
   let parts = [];
   switch (kind) {
     case 'available':
       parts = s.manual
-        ? [h('span', null, strong('Update available'), ` · ${changes(s)}${title}`, manual())]
-        : [h('span', null, strong('Update available'), ` · ${changes(s)}${title}`, note(s.restarts ? 'Updating restarts the program: solves in progress stop.' : 'Updating builds the new version; restart the program afterwards.')),
-          button('Update now', () => startUpdate(), { kind: 'sm primary' })];
+        ? [line(head, offer, manual(), manualTip(s))]
+        : [line(head, offer), button('Update now', () => startUpdate(), { kind: 'sm primary', title: s.restarts ? 'Restarts theta; solves in progress stop' : 'Builds the new version; restart theta after' })];
       break;
     case 'rebuild':
       parts = s.manual
-        ? [h('span', null, strong(`This copy's files are ${version(s.current)}`), ` · the program running is ${version(s.built)}.`, manual())]
-        : [h('span', null, strong(`This copy's files are ${version(s.current)}`), ` · the program running is ${version(s.built)}.`, note('It was updated without a restart, or its build failed.')),
-          button(s.restarts ? 'Build and restart' : 'Build', () => startUpdate(), { kind: 'sm primary' })];
+        ? [line(`Files are version ${s.current ?? '?'}`, `running ${s.built ?? '?'}`, manual(), manualTip(s))]
+        : [line(`Files are version ${s.current ?? '?'}`, `running ${s.built ?? '?'}`, null, 'Updated without a restart, or its build failed'),
+          button(s.restarts ? 'Build and restart' : 'Build', () => startUpdate(), { kind: 'sm primary', title: s.restarts ? 'Builds this copy and restarts theta; solves in progress stop' : 'Builds this copy; restart theta after' })];
       break;
     case 'updating':
-      parts = [h('span', null, strong('Updating theta'), ` · ${s.step || '…'}`)];
+      parts = [line('Updating theta', s.step || '…')];
       break;
     case 'restarting':
-      parts = [h('span', null, strong('Updated'), ' · restarting…')];
+      parts = [line('Updated', 'restarting…')];
       break;
     case 'updated':
-      parts = [h('span', null, strong(`Updated to ${version(s.current)}`), ' · stop the program and start it again to use it.', note(`The program running is still ${version(s.built)}.`))];
+      parts = [line(`Updated to version ${s.current ?? '?'}`, 'restart theta to use it', null, `The program running is still ${version(s.built)}`)];
       break;
     case 'reload':
-      parts = [h('span', null, strong(`theta is now ${version(s.built)}`), ' · this page is from the version before.'), button('Reload the page', () => reload(), { kind: 'sm primary' })];
+      parts = [line(`theta is now version ${s.built ?? '?'}`), button('Reload the page', () => reload(), { kind: 'sm primary', title: 'This page is from the version before' })];
       break;
     case 'unsupported':
-      parts = [h('span', null, strong('Update available'), ` · ${changes(s)}${title}`, note(`It cannot be installed from here: ${s.why}. Get the new version from its repository.`))];
+      parts = [line(head, [offer, `can't install here: ${s.why}`].filter(Boolean).join(' · '), null, `It cannot be installed from here: ${s.why}. Get the new version from its repository`)];
       break;
     case 'blocked':
-      parts = [h('span', null, strong('Update available'), ` · ${changes(s)}${title}`, h('span', { class: 'up-note' }, ` It cannot be installed automatically: ${s.why}. Update this copy with `, code('git pull'), ', then ', code('cargo build --release'), '.'))];
+      parts = [line(head, [offer, s.why].filter(Boolean).join(' · '), manual(), `It cannot be installed automatically: ${s.why}. Update this copy with git pull, then cargo build --release`)];
       break;
     case 'failed':
-      parts = [h('span', null, strong('The update did not work'), `: ${s.why}`, s.recover ? note(s.recover) : null), button('Try again', () => startUpdate(), { kind: 'sm' })];
+      parts = [line('Update failed', s.why || ''), button('Try again', () => startUpdate(), { kind: 'sm', title: s.recover || null })];
       break;
     default:
   }

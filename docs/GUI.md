@@ -59,7 +59,16 @@ page. How to use the app: [USAGE.md §14](USAGE.md#14-gui-http-api-and-mcp-serve
   Postflop › Ks7d2c on a solved spot, Sims › Preflop › the spot's name; a section of several pages shows its pages there
   as tabs (Review: My hands · Import). Then the server's memory while something runs, Settings, ? (keys; not on
   phones), the ⋯ menu (Settings, Help, keyboard shortcuts, Check for updates, About). Under it the restart note and
-  the update line. The page keys (P, F, R, G, M, O, K, D, I) still open each page. Phones: the sections scroll inside
+  the update line (`js/update.js`, design A, 2026-12-20): one line, "**Version 8** · you have 7 · <the release's
+  title>  [Update now]  Hide", no sentence in it: what a button does is its tooltip (Update now: "Restarts theta;
+  solves in progress stop"; Try again: how to finish by hand), a cut text's tooltip is the whole text. Other states:
+  Updating theta · <step>; Update failed · <why> [Try again]; Files are version 8 · running 7 [Build and restart];
+  Updated to version 8 · restart theta to use it; theta is now version 8 [Reload the page]; a copy that does not
+  update itself, or cannot (`blocked`, `unsupported`), shows why and the commands (`git pull`, then `cargo build
+  --release`). On phones the text takes two lines at most. The shell's rows are bar / restart note / update line /
+  page, each child pinned to its row (`.app` in `app.css`), so a note never takes the page's row (before 2026-12-20
+  a note without the other stretched into a tall block, `results/update_line_2026-12-20/`); a Sims screen on a phone
+  drops the bar and keeps both notes above the page. The page keys (P, F, R, G, M, O, K, D, I) still open each page. Phones: the sections scroll inside
   the 44px bar; the breadcrumb is hidden, a section's tabs stay.
 - **Sims home** (`js/home.js`, the design's Home board; 2026-12-19): four ways to start (Tournament spot: the
   tournament setup (the Quick MTT form); Postflop spot; Cash game: the cash form; Open a file: the system's Open panel, ⌘O, in the desktop app,
