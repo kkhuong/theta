@@ -128,10 +128,19 @@ The tournament net prices that under any valuation:
   `tour` with the features and the curve). `leafnet_train` with `LEAFNET_TOUR=1` trains it (chip spots get
   features 0).
 - **In a solve**: `postflop: {"type": "leafnet", "icm": true}` under any tournament model uses the tournament net
-  when there is one (`THETA_LEAFNET_TOUR=file.tdat`, or a shipped `data/leafnet_tour.tdat`), else the ICM net (plain
-  ICM only). Each end's curve costs 0.2-0.9 s under FGS at depth 2 and next to nothing under ICM.
+  (refused under chip EV). Each end's curve costs 0.2-0.9 s under FGS at depth 2 and next to nothing under ICM.
 - **Exact alternative**: realization with `tournament: true` solves each end's flops with the same payoffs
   (docs/USAGE.md §8).
-- **Accuracy**: `examples/leafnet_tour_eval.rs` (theta-preflop) against the 28 FGS-exact ends, and
-  `leafnet_icm_eval` with `LEAFNET_TOUR_NET` against the 9 exact ICM test spots; the numbers per model are in
-  results/leafnet_fgs_2026-12-20/README.md.
+- **Training**: `LEAFNET_TOUR=1 leafnet_train`. A spot-player whose share of the swing passes
+  `LEAFNET_TOUR_LIMIT` (3) is left out: a pot worth almost nothing to that player, such as a satellite seat all but
+  won, gives shares in the thousands. Predictions are held to +-3 of the swing, since in prize units a class can lose
+  more than the pot's swing.
+- **Shipped model** (`data/leafnet_tour.tdat`; `THETA_LEAFNET_TOUR=file.tdat` uses another): 955 tournament spots
+  (418 FGS, 537 ICM) plus the chip net's 204, 5 nets x 48 hidden, 60 epochs.
+- **Accuracy** (whole range RMS / single class, % of the pot's prize-money swing): 2.5 / 5.5 on the 28 FGS-exact
+  ends (`examples/leafnet_tour_eval.rs`, theta-preflop), where the ICM net gives 9.2 / 10.0 and the chip net 19.4 /
+  19.4. On the ICM net's 9 exact ICM test spots (`leafnet_icm_eval` with `LEAFNET_TOUR_NET`) it gives 5.9 / 5.3,
+  the ICM net 5.9 / 6.2. Details, learning curve and data estimate: results/leafnet_fgs_2026-12-20/README.md.
+- **Zero-sum**: realization's tables in prize units (this net, the ICM net, `tournament` solves) keep their range
+  means. Two players gambling postflop both lose prize money to the rest of the table; until 2026-12-20 the means
+  were forced to add up to zero, which cancelled most of that.

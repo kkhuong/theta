@@ -19,10 +19,26 @@ it down: the covered player and the player out of position lose most, 15-23 % of
 values miss that.
 
 **What fixes it is pricing the tournament at all; FGS itself adds little.** Flop solves paid the plain-ICM value of
-the stacks after the hand land within 0.8 % of the swing of solves paid the FGS value (at most 1.7 %, the 20bb
-bubble; 0.7 % RMS over all ends). So one net that reads the payoff pressure from whatever valuation is active serves ICM and FGS alike. The
-first such net, trained on the same 100 ICM spots as the ICM net, is off by **5.5 %** on the FGS ends, against
-9.2 % for the ICM net.
+the stacks after the hand land within 0.7 % of the swing (RMS; at most 1.7 %, the 20bb bubble) of solves paid the
+FGS value. So one net that reads the payoff pressure off whatever valuation is active serves ICM and FGS alike.
+
+**It moves preflop play.** With FGS-payoff flop solves the big blind defends 15-25 pp less at an equal-stack final
+table, and less against covering openers but more against short ones at a bubble. Reach-weighted, actions move
+4.5-5.9 pp on average and up to 38 pp; seat EVs move by at most 0.0002 of the prize pool.
+
+**Step 2 is done and shipped (opt-in): one tournament leaf net for ICM, FGS, MTT ICM and bounties.** It takes 8
+features read off the active valuation's value curve of each end. The shipped v2 was trained on 955 tournament spots
+(418 FGS, 537 ICM) plus 204 chip spots. Errors: **2.5 %** on the FGS ends (ICM net 9.2 %, chip net 19.4 %);
+**5.9 %** on the ICM net's own 9 test spots (ICM net 5.9 %, so no regression; single class 5.3 against 6.2).
+`postflop: {"type": "leafnet", "icm": true}` now works under any tournament model. `realization` gains
+`tournament: true`, exact flop solves with the model's payoffs.
+
+**A bug fixed on the way.** Realization forced every end's two range means to add up to zero. That is right for
+chips and wrong in prize money: both players lose by gambling postflop, and the rest of the table gains. It cancelled
+most of the ICM net's effect since 2026-12-16.
+
+**More data:** 3,000-5,000 tournament spots (half FGS), about 5.5-9 pod-hours, **$5-9 on Runpod** (550 spots per
+pod-hour at $0.96/h), 3-4.5 hours of wall time on two pods.
 
 ## Step 1: the error under FGS
 
@@ -129,37 +145,94 @@ MTT ICM, FGS, bounties (their jumps at a bust are in the curve). In a solve they
 they come from the spot's ICM table (`tournament_features_icm`) or from the FGS curve the generator stores
 (`leafnet_data` with `LEAFNET_FGS=1`).
 
-**v0** (`pod_s2/tour_v0.tdat`): the ICM net's own data (100 ICM spots plus the 204 chip spots), 5 nets x 48
-hidden, 40 epochs (`LEAFNET_TOUR=1 leafnet_train`). Single-flop held-out ICM rows: RMS 0.1998 of the swing (the ICM
-net: 0.202 when it was trained; chip net 0.249, check-down 0.264). Against FGS-exact: table above, 5.5 % against the
-ICM net's 9.2 %.
+**v0** (`pod_s2/tour_v0.tdat`) is trained on the ICM net's own data (100 ICM spots plus the 204 chip spots), 5 nets x
+48 hidden, 40 epochs (`LEAFNET_TOUR=1 leafnet_train`). Against FGS-exact it is off by 5.5 %, against the ICM net's
+9.2 %. Against the 9 exact ICM test spots it is off by 6.4 %, against the ICM net's 5.9 %.
 
-PENDING: v1 on new ICM + FGS data, ICM truth check (no regression), accuracy table per model.
+**New data** (Runpod, `data.sh` / `d.sh`, `leafnet_data` one flop per spot, realization's accuracy): 418 FGS spots
+(`LEAFNET_FGS=1`, depth 2; `pod_s2`, `pod_d1`, `pod_t1`) and 437 ICM spots (`pod_d1`, `pod_t1`). With the old 100
+ICM and 204 chip spots that makes 1,159 spots: 1,027 positions, 99 held out.
+
+**Two training fixes**, found when v1 (`pod_t1/`) diverged on the training rows (RMS 1.45 to 2.07). Some ICM and
+FGS spot-players have a pot worth almost nothing to them, such as a satellite seat all but won. Their shares of the
+swing run into the tens or thousands (one was 1,069) and swamped the squared error. The trainer now leaves out a
+spot-player whose share passes `LEAFNET_TOUR_LIMIT` (3): 23 of 2,310. In prize units a class can lose more than
+the pot's swing (the stacks behind), so the tournament net's predictions are held to +-3, not the chip net's +-1.
+
+**Shipped: v2, 60 epochs** (`crates/theta-preflop/data/leafnet_tour.tdat` = `train_v2/tour_v2e60_1.0.tdat`; 5
+nets x 48 hidden, 39 inputs, 90 KB). It was picked from four settings (40 epochs, 10 nets, 64 hidden, 60 epochs) by
+the two test sets below, which are small. That choice is a mild selection on the test data. A larger independent
+test set is the first follow-up.
+
+**Accuracy per model** (% of the pot's prize-money swing, whole range RMS / single class mean absolute):
+
+| test set | check-down | chip net (today, mapped) | ICM net | **tournament net v2** |
+|---|---|---|---|---|
+| FGS: 28 ends of 8-max FGS spots, 6 flops each, FGS payoffs (56 end-players) | 15.0 / 14.3 | 19.4 / 19.4 | 9.2 / 10.0 | **2.5 / 5.5** |
+| the same ends with ICM payoffs (net fed the ICM curve) | | | | 2.4 / 5.4 |
+| plain ICM: the ICM net's 9 test spots, 8 flops each (18 spot-players) | 16.2 / 15.4 | 16.6 / 14.6 | 5.9 / 6.2 | **5.9 / 5.3** |
+
+For reference, chip-exact solves mapped (realization today) are off by 12.7 / 12.5 on the FGS ends.
+
+Per FGS case (whole range RMS): bubble_eq20 2.7, bubble_eq30 2.0, bubble_mixed 1.8, sat5_eq30 3.0, ft_eq30 2.7,
+ft_eq40 2.8, ft_mixed 1.9, ft_covered 2.8. ICM net: 3.5-12.0. ICM test spots by kind: bubble 7.3 (ICM net 7.7),
+final table 0.1 (3.4), satellite 5.7 (4.5), winner-take-all 0.7 (0.2). The plain-ICM total does not regress
+(5.85 against 5.87; single class 5.3 against 6.2). The satellites are the weak spot, from 3 test spots.
+
+**Learning curve** (v2, 40 epochs, fraction of the 1,159 spots, held-out positions fixed; `train_v2/`):
+
+| training spots (tournament spots) | FGS ends | ICM test spots | held-out single-flop rows (RMS share) |
+|---|---|---|---|
+| v0: 304 (100) | 5.5 | 6.4 | 0.277 |
+| 25 %: ~290 (~240) | 3.7 | 5.0 | 0.224 |
+| 50 %: ~580 (~480) | 4.0 | 7.8 | 0.221 |
+| 100 %: 1,159 (955) | 2.8 | 6.3 | 0.220 |
+| 100 %, 60 epochs (shipped) | 2.5 | 5.9 | 0.221 |
+
+The single-flop held-out error sits on its floor (one flop's value of a class varies by about 0.2 of the swing;
+the chip net's own curve, `pod_s2/learning_curve.txt`, is flat at 0.263-0.267 from 285 to 2,856 spots). The
+multi-flop test errors are what move, and they are noisy: the ICM set has 18 spot-players, and the 6-flop FGS
+truth carries about 1-2 % of sampling noise itself.
+
+**In a solve**: `postflop: {"type": "leafnet", "icm": true}` now uses the shipped tournament net under any
+tournament model (ICM, MTT ICM, FGS, bounties, ...). The API refuses it only under chip EV. Opt-in as before; no
+default changed. The golden case `nash_leafnet_icm` gains an FGS step and was re-recorded.
 
 ## How much data, how long, what it costs
 
-PENDING learning curves (`pod_s2/learning_curve/`).
+**How much.** From 100 to 955 tournament spots the FGS-end error fell from 5.5 % to 2.5-2.8 %, roughly as N^-0.3.
+Going on at that rate, 3,000 tournament spots would give about 2 % and 10,000 about 1.4 %. That is already near the
+noise of a 6-flop truth, so more data needs better test sets to show. Recommendation: **3,000-5,000 tournament spots,
+about half under FGS**. The tournament features make FGS and ICM spots interchangeable (ICM payoffs land within
+0.7 % of FGS payoffs on the same ends), so no quota per stage is needed. Still, cover each kind of the generator with
+at least 500 spots: final table, bubble, satellite (the weak spot), and short stacks (others at 8-20bb). Add 24-48
+held-out test spots per model at 8 flops (ICM, FGS; MTT ICM and KO if wanted).
 
-Measured speeds:
-- FGS-payoff flop solve, realization defaults, 20-40bb pots of 3-8bb (SPR 2.7-9): on a Runpod cpu3c pod (32 vCPU),
-  6 flops took 22-25 s on an AMD EPYC 9654 host (3.7-4.2 s per flop) and 40-55 s on slower hosts (7-9 s per flop),
-  two flops at a time. A chip solve costs the same (20-50 s), so tournament payoffs are free apart from the curve
-  (0.2-0.9 s per end under FGS depth 2, instant under ICM).
-- Training data (`leafnet_data`, one flop per spot, SPR 0.6-15): 4 workers x 8 threads on a cpu3c-32 pod, 24-26 s
-  per spot per worker, so about 6.5 s per spot or 550 spots per pod-hour (FGS and ICM alike).
-- The Mac (M3 Pro, 11 cores): the earlier measurement was 37 s per ICM spot on 4 threads under load, about 80 spots
-  an hour on the whole machine (results/gtopen2_2026-12-16 §4).
+**How long.**
+- FGS-payoff flop solve, realization defaults, 20-40bb pots of 3-8bb (SPR 2.7-9), on a Runpod cpu3c pod
+  (32 vCPU): 6 flops in 22-25 s on an AMD EPYC 9654 host (3.7-4.2 s per flop), 40-55 s on slower hosts (7-9 s per
+  flop), two flops at a time. Chip solves cost the same; the FGS curve adds 0.2-0.9 s per end (depth 2).
+- Training spots (one flop each, SPR 0.6-15): **550 spots per pod-hour** on a cpu3c-32 pod (4 workers x 8 threads;
+  551 in 60 min on pod_d1, 285 in 20 min plus start-up on pod_t1), FGS and ICM alike.
+- The Mac (M3 Pro): about 80 spots an hour on the whole machine (results/gtopen2_2026-12-16 §4), about 7x slower
+  than a pod.
+- Training: 1,159 spots, 5 nets x 48 x 60 epochs: about 1 minute on the Mac.
 
-Runpod CPU prices (2026-12-20, secure cloud, 32 vCPU / 64 GB): cpu3c $0.96/h, cpu5c $1.12/h, cpu3g $1.28/h. The
-account allows 64 vCPUs at once, so two 32-vCPU pods.
+**What it costs.** Runpod CPU, secure cloud, 32 vCPU / 64 GB, 2026-12-20: cpu3c $0.96/h, cpu5c $1.12/h, cpu3g
+$1.28/h. The account allows 64 vCPUs at once, so two pods in parallel. 3,000 more spots take 5.5 pod-hours, about
+**$5.30** and 2.75 hours of wall time on two pods. 5,000 take 9 pod-hours, about **$8.70** and 4.5 hours. The 48
+test spots (8 flops each) add about $0.50. Spent tonight on this work: **$5.15** in 9 pods (ledger). The ledger's
+total with the other agents' GPU sessions: $6.20 of the $15.
 
 ## Files
 
 - `pod*/eval.jsonl`: every solved end: inputs (ranges, pot, stacks, the FGS and ICM curves, the ICM features), the
   per-class values of every method, the solve settings (`settings`), times. `pod*/machine.txt`: the pod's CPU, the
   commit and the patch.
-- `summarize.py` (step 1 table), `compare_preflop.py`, `preflop_*.json` and `preflop_runs.sh` (preflop effect),
-  `s2.sh` (step 2 pod), `data.sh` (training data), `learning_curve.sh`.
+- `summarize.py` (step 1 table), `compare_preflop.py`, `preflop_*.json` and `preflop_runs.sh` (preflop effect;
+  outputs in `pod_preflop2/`, `pod_preflop3/`), `s2.sh` (step 2 pod), `data.sh` / `d.sh` (training data:
+  `pod_d1/`, `pod_t1/`, `pod_s2/`), `train.sh` (training and both test sets; `train_v2/`), `learning_curve.sh`,
+  `fin.sh` (a gate pod, unused: the Mac's lock came free).
 - Code: `theta_postflop::realize::{FlopCurve, solve_flop_evs_curve}`, `theta_preflop::realize::{EndCurve,
   end_curve, end_curve_with, value_curve}`, `Settings::tournament`, `leafnet::{tournament_features,
   tournament_features_icm, rows_tour, LeafNet::predict_tour, shipped_tour}`; examples `leafnet_fgs_eval` (theta-api),
