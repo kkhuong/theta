@@ -318,6 +318,11 @@ impl Engine {
         self.game(|g| g.rake_folds = on)
     }
 
+    /// Storage compact_avg: strategy sums on the compact tree just built (`Game::enable_compact_sums`).
+    pub fn enable_compact_sums(&self) -> Result<(), String> {
+        self.game(|g| g.enable_compact_sums())?
+    }
+
     /// The fast kernel's CFR variant and pruning (theta-postflop `kernel`) for the built game.
     pub fn set_kernel_options(&self, o: tp::kernel::KernelOptions) -> Result<(), String> {
         self.game(|g| g.set_kernel_options(o))

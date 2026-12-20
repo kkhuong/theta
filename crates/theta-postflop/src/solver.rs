@@ -57,6 +57,9 @@ pub struct Game {
     last_iterate: bool,
     /// Low-memory mode, regrets parked in the sums (`park_last_iterate`).
     parked: bool,
+    /// The compact storage with strategy sums (`enable_compact_sums`, storage `compact_avg`): not forced to the
+    /// last iterate.
+    compact_sums: bool,
     /// "Trust the read" (`set_trust`, `rnr.rs`): the hero and level, and the free villain's arenas.
     trust: Option<Box<rnr::Trust>>,
     /// A lock, unlock or trust level changed the game: the averages start again at the next
@@ -238,6 +241,7 @@ impl Game {
             kernel: Default::default(),
             last_iterate: false,
             parked: false,
+            compact_sums: false,
             trust: None,
             restart_pending: false,
         })
@@ -902,6 +906,67 @@ impl Game {
         let mut l = crate::tree::CompactLevers::OFF;
         walk(&self.root, &mut l);
         l
+    }
+
+    /// Storage `compact_avg` (a prototype, opt-in; results/storage_compare_2026-12-20): a compact tree built without
+    /// the levers keeps strategy sums, f32 rows before the river and u16 rows beside each 8-bit river row
+    /// (`tree::Packed::has_sums8`: 2 bytes per river entry), so a regret-clipping variant (DCFR+) runs with its average
+    /// strategy instead of the last iterate. Call right after the build, before `set_kernel_options` (with
+    /// `last_iterate` false). Refused on a tree with shared river subtrees or left-out hands (the levers).
+    pub fn enable_compact_sums(&mut self) -> Result<(), String> {
+        if !self.is_compact() {
+            return Err("compact sums need a compact tree".into());
+        }
+        if self.compact_levers() != crate::tree::CompactLevers::OFF {
+            return Err("compact sums need a compact tree built without the levers".into());
+        }
+        self.unpark_last_iterate();
+        // Sizes first: f32 sums for f32 rows, u16 sums (+ 2 scale words) for 8-bit rows; one arena each.
+        fn need(n: &Node, f: &mut usize, h: &mut usize) {
+            match n {
+                Node::Action(a) => {
+                    match a.packed.as_deref() {
+                        Some(pk) if pk.is_fp8() && !pk.has_sums8() => *h += pk.entries() + 2,
+                        Some(_) => {}
+                        None if a.strat_sum.len() != a.regrets.len() => *f += a.regrets.len(),
+                        None => {}
+                    }
+                    a.children.iter().for_each(|c| need(c, f, h));
+                }
+                Node::Chance(c) => c.children().iter().for_each(|c| need(c, f, h)),
+                _ => {}
+            }
+        }
+        fn give(n: &mut Node, f: &mut crate::arena::Arena<f32>, h: &mut crate::arena::Arena<u16>) {
+            match n {
+                Node::Action(a) => {
+                    if let Some(pk) = a.packed.as_deref_mut() {
+                        if pk.is_fp8() && !pk.has_sums8() {
+                            let row = h.row(pk.entries() + 2);
+                            pk.alloc_sums8(row);
+                        }
+                    } else if a.strat_sum.len() != a.regrets.len() {
+                        a.strat_sum = f.row(a.regrets.len());
+                    }
+                    a.children.iter_mut().for_each(|c| give(c, f, h));
+                }
+                Node::Chance(c) => c.children_mut().iter_mut().for_each(|c| give(c, f, h)),
+                _ => {}
+            }
+        }
+        let (mut nf, mut nh) = (0, 0);
+        need(&self.root, &mut nf, &mut nh);
+        let mut fa = crate::arena::Arena::with_capacity(nf);
+        let mut ha = crate::arena::Arena::with_capacity(nh);
+        give(&mut self.root, &mut fa, &mut ha);
+        self.compact_sums = true;
+        self.last_iterate = false;
+        Ok(())
+    }
+
+    /// Whether the compact tree keeps strategy sums (`enable_compact_sums`).
+    pub fn has_compact_sums(&self) -> bool {
+        self.compact_sums
     }
 
     /// Whether the tree is in the compact storage (`tree::build_compact`: 8-bit river regrets, no sums).

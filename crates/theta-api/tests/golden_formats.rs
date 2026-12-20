@@ -88,7 +88,7 @@ fn stable(v: &Value, tmp: &str) -> Value {
         Value::Object(o) => Value::Object(
             o.iter()
                 .map(|(k, x)| {
-                    let masked = ["created", "updated", "seconds", "elapsed_ms", "ms", "path", "file"].contains(&k.as_str())
+                    let masked = ["created", "updated", "seconds", "elapsed_ms", "check_times", "iterate_ms", "ms", "path", "file"].contains(&k.as_str())
                         || k.ends_with("_ms")
                         || k.ends_with("_seconds");
                     (k.clone(), if masked { json!("<masked>") } else { stable(x, tmp) })

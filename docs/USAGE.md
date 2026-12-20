@@ -851,6 +851,12 @@ regrets at or above zero, as with `low_memory` (the GPU: `dcfr+` only). A `.thet
 holds the decoded regrets as f32 (they load back to the same 8-bit codes). theta-postflop: `tree::build_compact`,
 `fp8`, `Game::is_compact`.
 
+**`storage: "compact_avg"`** (a prototype, opt-in, never picked by `auto`; `results/storage_compare_2026-12-20`): the
+compact storage without the levers plus strategy sums, u16 beside each 8-bit river row (2 bytes per river entry and a
+scale) and f32 before the river, so `dcfr+` runs with its average strategy instead of the last iterate (no spike
+guard needed). CPU only; not with `low_memory`; `run.estimate.storage` is `"compact_avg"` and its memory figure an
+approximation (sums on top of compact). theta-postflop: `Game::enable_compact_sums`, `tree::Packed::has_sums8`.
+
 **Storage auto** (`"storage": "auto"`, the default since 2026-12-18; theta-study `spots::storage`): the first of
 `f32`, `16bit` and `compact` whose estimate fits the memory limit (`memory_mb`, else `THETA_MEMORY_MB`, else the
 available memory). A tree that fits in f32 is solved in f32 exactly as before (same bits: `tests/storage_auto.rs`); a
@@ -884,7 +890,9 @@ spike_pct, best_pct, best_iteration, grace_iterations, grace_seconds, ending `re
 stops anyway and flags the answer: `accuracy_warning` (top level and `run`) `{kind: "spike", exploitability_pct,
 best_exploitability_pct, best_iteration, limit, grace_iterations, grace_seconds}`, `accuracy.unstable: true`, a
 warning line in the text answer and the app's **Unstable** badge. `spike_grace: 0` only detects and flags. Every solve
-returns its checks (`run.checks`: `[{iteration, exploitability_pct}]`, this run's iterations); the job progress has
+returns its checks (`run.checks`: `[{iteration, exploitability_pct}]`, this run's iterations) and their times
+(`run.check_times`: `[iterations, ms since the start, ms spent iterating]` per check, `run.iterate_ms` the total
+without the checks' exploitability walks: time to an accuracy and ms per iteration from one run); the job progress has
 the last 100 of them (`checks_total` counts all), with `convergence` (the latest check's state, guard on) and `spike_guard` while extending. A solve that
 meets no spike at a limit (and every solve that reaches its target) runs exactly as without the guard, bit for bit.
 `postflop_solve_multiway` has the same arguments (on by default with `low_memory`; under a tournament model only the

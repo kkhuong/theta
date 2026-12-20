@@ -92,6 +92,8 @@
               "exploitability_pct": 1.45989073
             }
           ],
+          "check_times": "<masked>",
+          "iterate_ms": "<masked>",
           "time_limit_s": "<masked>",
           "stopped_by": "target"
         },
@@ -985,6 +987,8 @@
               "exploitability_pct": 0.408557971
             }
           ],
+          "check_times": "<masked>",
+          "iterate_ms": "<masked>",
           "continued_from": 40
         },
         "root": {
