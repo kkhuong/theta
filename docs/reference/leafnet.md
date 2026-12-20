@@ -140,7 +140,9 @@ The tournament net prices that under any valuation:
 - **Accuracy** (whole range RMS / single class, % of the pot's prize-money swing): 2.5 / 5.5 on the 28 FGS-exact
   ends (`examples/leafnet_tour_eval.rs`, theta-preflop), where the ICM net gives 9.2 / 10.0 and the chip net 19.4 /
   19.4. On the ICM net's 9 exact ICM test spots (`leafnet_icm_eval` with `LEAFNET_TOUR_NET`) it gives 5.9 / 5.3,
-  the ICM net 5.9 / 6.2. Details, learning curve and data estimate: results/leafnet_fgs_2026-12-20/README.md.
+  the ICM net 5.9 / 6.2. Those sets chose the shipped variant; on fresh data solved after shipping it gives 3.7 /
+  6.0 on 22 new FGS ends (ICM net 8.4 / 9.3) and 3.6 / 4.6 on 24 new ICM spots (ICM net 7.7 / 7.0; satellites
+  6.4 against 14.7). Details, learning curve and data estimate: results/leafnet_fgs_2026-12-20/README.md.
 - **Zero-sum**: realization's tables in prize units (this net, the ICM net, `tournament` solves) keep their range
   means. Two players gambling postflop both lose prize money to the rest of the table; until 2026-12-20 the means
   were forced to add up to zero, which cancelled most of that.
