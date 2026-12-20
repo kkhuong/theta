@@ -14,14 +14,15 @@
 //! kernels, theta-pio's `mul_add` walk, the storage codecs, the preflop engine), and a v3 build is the upper
 //! bound of what dispatch could gain. `scripts/build-x86-v3.sh` puts the v3 programs in an [`V3_DIR`] folder
 //! next to the baseline ones; [`select_build`], first in each program's `main`, starts that sibling in place of
-//! itself when `THETA_X86_LEVEL=auto` and the processor has every v3 feature.
+//! itself when the processor has every v3 feature (unless `THETA_X86_LEVEL=baseline`).
 //!
-//! **Off by default**: without `THETA_X86_LEVEL` a program runs as it is. It is turned on only after phase 2
-//! (docs/ROADMAP.md) measures the v3 build faster on real x86_64 machines (`scripts/x86-ab.sh`).
+//! **On by default since 2026-12-20**: phase 2 (docs/ROADMAP.md, `scripts/x86-ab.sh`) measured the v3 build faster
+//! than the baseline, with the same answers, on real x86_64 machines (results/cpu_x86_2026-12-20). Without a v3
+//! sibling (a plain `cargo build`) nothing changes.
 //!
-//! - `THETA_X86_LEVEL` = `auto`: a baseline build starts `x86-64-v3/<its own file name>` next to it when that
-//!   file exists and the processor (and the OS: AVX state saved) has every x86-64-v3 feature; otherwise, and for
-//!   unset, `baseline`, `v1` or `off`, the program runs itself. Unix replaces the process (`exec`: same process
+//! - `THETA_X86_LEVEL` unset, empty or `auto`: a baseline build starts `x86-64-v3/<its own file name>` next to it
+//!   when that file exists and the processor (and the OS: AVX state saved) has every x86-64-v3 feature; otherwise,
+//!   and for `baseline`, `v1` or `off`, the program runs itself. Unix replaces the process (`exec`: same process
 //!   id, signals and exit code go straight to the v3 program); Windows starts the v3 program with the same
 //!   console and arguments, waits for it and exits with its code (a Ctrl+C reaches both; this one ignores it).
 //! - A v3 build started on a processor without those features stops with a message (exit code 1), unless
@@ -101,12 +102,12 @@ pub fn missing_compiled_features() -> Vec<&'static str> {
     v3_features().into_iter().filter(|&(_, compiled, detected)| compiled && !detected).map(|(name, _, _)| name).collect()
 }
 
-/// What `THETA_X86_LEVEL` asks for: `Ok(true)` for `auto`, `Ok(false)` for unset, empty, `baseline`, `v1` or
-/// `off`, `Err` (with the message) for anything else.
+/// What `THETA_X86_LEVEL` asks for: `Ok(true)` for unset, empty or `auto` (the default since 2026-12-20),
+/// `Ok(false)` for `baseline`, `v1` or `off`, `Err` (with the message) for anything else.
 pub fn wants_v3(value: Option<&str>) -> Result<bool, String> {
     match value.map(str::trim).unwrap_or("") {
-        "" | "baseline" | "v1" | "off" => Ok(false),
-        "auto" => Ok(true),
+        "baseline" | "v1" | "off" => Ok(false),
+        "" | "auto" => Ok(true),
         other => Err(format!("THETA_X86_LEVEL={other}: expected `auto` or `baseline`; running this build")),
     }
 }
@@ -116,10 +117,10 @@ pub fn v3_sibling(exe: &Path) -> Option<PathBuf> {
     Some(exe.parent()?.join(V3_DIR).join(exe.file_name()?))
 }
 
-/// First thing in a program's `main`: on a baseline x86_64 build with `THETA_X86_LEVEL=auto`, starts the
-/// x86-64-v3 build next to it in place of this process when the processor can run it (module docs); on a v3
-/// build, stops with a message when the processor lacks a feature it was compiled with. Elsewhere, and by
-/// default, returns at once.
+/// First thing in a program's `main`: on a baseline x86_64 build (unless `THETA_X86_LEVEL=baseline`), starts the
+/// x86-64-v3 build next to it in place of this process when there is one and the processor can run it (module
+/// docs); on a v3 build, stops with a message when the processor lacks a feature it was compiled with. Elsewhere
+/// returns at once.
 pub fn select_build() {
     if build_level().is_none() {
         return;
@@ -167,7 +168,7 @@ fn start(program: &Path) {
         command.arg0(arg0);
     }
     let error = command.args(args).exec();
-    eprintln!("THETA_X86_LEVEL=auto: could not start {}: {error}; running this build", program.display());
+    eprintln!("could not start the x86-64-v3 build {}: {error}; running this one", program.display());
 }
 
 /// Windows (no `exec`): runs `program` with the same arguments, console and environment, waits for it and exits
@@ -177,7 +178,7 @@ fn start(program: &Path) {
     let _ = crate::os::on_stop(Box::new(|_| {}));
     match std::process::Command::new(program).args(std::env::args_os().skip(1)).status() {
         Ok(status) => std::process::exit(status.code().unwrap_or(1)),
-        Err(error) => eprintln!("THETA_X86_LEVEL=auto: could not start {}: {error}; running this build", program.display()),
+        Err(error) => eprintln!("could not start the x86-64-v3 build {}: {error}; running this one", program.display()),
     }
 }
 
@@ -189,11 +190,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_switch_is_off_unless_asked() {
-        for off in [None, Some(""), Some("baseline"), Some(" v1 "), Some("off")] {
+    fn the_switch_is_on_unless_turned_off() {
+        for off in [Some("baseline"), Some(" v1 "), Some("off")] {
             assert_eq!(wants_v3(off), Ok(false), "{off:?}");
         }
-        assert_eq!(wants_v3(Some("auto")), Ok(true));
+        for on in [None, Some(""), Some("auto"), Some(" auto ")] {
+            assert_eq!(wants_v3(on), Ok(true), "{on:?}");
+        }
         assert!(wants_v3(Some("v3")).unwrap_err().contains("expected `auto`"));
     }
 

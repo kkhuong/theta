@@ -1255,9 +1255,9 @@ Saving and opening work the desktop way (2026-12-18; sims are expensive, so they
   for preflop / PioSOLVER .cfr for postflop) and Precision for .theta (Exact: the same numbers, can keep solving;
   Small: strategies only), then the system's panel names the file and the folder (it starts in the Sims folder).
 - **Double-click** a `.theta`, `.hrcz` or `.cfr` in Finder or Explorer to open it in theta (the app bundle registers
-  the three; macOS draws their icons from the Theta Poker app icon), or **drop** one on the window. A file named on
+  the three; macOS draws their icons from the app's icon, the bird), or **drop** one on the window. A file named on
   the command line (`theta-desktop FILE`) opens too.
-- **The Sims folder** (`~/Documents/Theta Poker/Sims`, or the documents folder of Windows and Linux; Settings, Library
+- **The Sims folder** (`~/Documents/Theta Poker/Sims`: the folder keeps its name whatever the brand, so saved sims stay put; or the documents folder of Windows and Linux; Settings, Library
   files: Change…, or `THETA_SIMS_DIR`): every finished solve is saved there on its own, exact (a Monte Carlo preflop
   hand after each solve or Continue, a postflop tree after Solve or Exact, a finished flop report), never over
   another file; saved and opened files are listed under Continue on the Sims home and in Open Recent.
@@ -1605,12 +1605,13 @@ in memory, never an answer.
   other tables 0.18 -> 0.12 s (`results/speed_fgs_icm_2026-12-16/README.md`, [reference/solver.md](reference/solver.md)).
   `THETA_DEICM_WINDOW=paper` keeps the whole window, for comparisons.
 - CPU-tuned builds: `scripts/build-native.sh` (`.ps1` on Windows), which `scripts/setup.sh` runs by default after the portable build (`--portable` skips it). Platform notes: [PLATFORMS.md](PLATFORMS.md).
-- **x86_64 (Intel / AMD) with AVX2** (2026-12-18, off by default): `scripts/build-x86-v3.sh` builds an x86-64-v3 copy of
+- **x86_64 (Intel / AMD) with AVX2** (2026-12-18; on by default since 2026-12-20): `scripts/build-x86-v3.sh` builds an x86-64-v3 copy of
   `theta`, `theta-upi`, `theta-website` and `theta-data` (AVX2, FMA; processors since Intel Haswell 2013 / AMD 2015) into
   an `x86-64-v3/` folder next to the portable programs and checks that both give the same bits (`scripts/same-bits.sh`).
-  `THETA_X86_LEVEL=auto` makes the portable programs start that copy on a processor that has those instructions
-  (`baseline`, the default, runs the program as it is). It is switched on by default only once measured faster on x86
-  hardware (`scripts/x86-ab.sh`); answers are identical either way. A v3 program on a processor without AVX2 stops
+  The portable programs start that copy on a processor that has those instructions (`THETA_X86_LEVEL` unset or `auto`;
+  `baseline` runs the program as it is): 5-15 % faster on Intel and AMD machines (results/cpu_x86_2026-12-20), answers
+  identical either way. On x86_64 `scripts/build-native.sh` builds without gather / scatter instructions (they made the
+  tuned build twice as slow on an Intel Xeon). A v3 program on a processor without AVX2 stops
   with a message (`THETA_X86_UNCHECKED=1` overrides, for emulators such as Rosetta 2 that run AVX2 without reporting
   it). [PLATFORMS.md](PLATFORMS.md), "x86_64: AVX2 and FMA".
 
