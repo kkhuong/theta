@@ -150,7 +150,12 @@ Paths are relative to `theta/`. "exp" = `results/experiments_2026-12-14.md`.
 - 204 training spots: `results/leafnet_2026-12-14/README.md` (204 spot lines, 172 distinct positions: the 8 cost-benchmark spots were solved 5 times each; no held-out position was trained on, `results/leafnet_heldout_2026-12-15/README.md`).
 - 4-11 % flop loss: `docs/reference/play.md` (Measured).
 - `.cfr` load bug: `results/iso_api_2026-12-14.md` ("Found, not fixed").
-- NVIDIA L4 session without Vulkan: `results/gpu_cloud_2026-12-19_nvidia_l4_phase0/README.md`. RTX 4090 session (Vulkan works on driver 580.173.02; bench cut short, exit 124): `results/gpu_cloud_2026-12-20_nvidia_geforce_rtx_4090/` (`exit_status.txt`, `raw/vulkan_diag.txt`), `results/gpu_cloud/ledger.tsv`; no README or timings there yet, so no speed number is cited. GTO Wizard flop not solved, about 8 GB available: `results/compact_river_2026-12-19/README.md` ("Full run"), `results/compact_accuracy_2026-12-18/README.md` (Item 4). Library trees read one spot at a time, flop not read, raise fallbacks: `results/gtow_exact_trees_2026-12-19/README.md` (Remaining gap, Open).
+- NVIDIA L4 session without Vulkan: `results/gpu_cloud_2026-12-19_nvidia_l4_phase0/README.md`. RTX 4090 session (Vulkan works on driver 580.173.02; bench cut short, exit 124): `results/gpu_cloud_2026-12-20_nvidia_geforce_rtx_4090/` (`exit_status.txt`, `raw/vulkan_diag.txt`), `results/gpu_cloud/ledger.tsv`. RTX 4090 timings (added 2026-12-20; also §4.7 "speed on discrete GPUs" and §6's GPU sentence):
+  1.4-2.6x a 17-thread container CPU slice on river_srp, river_big, river_wide and the turn (0.07-0.09x on river_polar):
+  `results/tune_any_machine_2026-12-19/README.md` ("Real NVIDIA data"); 0.6-1.2x a 20-thread Intel i5-13600K host
+  (cpu/gpu 0.61-0.65 river, 0.91-1.02 river_big, 1.05-1.12 river_wide, 1.13-1.19 turn; river_polar 0.027-0.038), kernel
+  tests 3 ok: `results/gpu_cloud_2026-12-20_nvidia_geforce_rtx_4090_b/README.md` (table), `machine.txt`, `raw/tests.txt`;
+  tune's choices (every measured class, river small and turn medium, on the CPU): `raw/tune.json`, commit 356dbde. GTO Wizard flop not solved, about 8 GB available: `results/compact_river_2026-12-19/README.md` ("Full run"), `results/compact_accuracy_2026-12-18/README.md` (Item 4). Library trees read one spot at a time, flop not read, raise fallbacks: `results/gtow_exact_trees_2026-12-19/README.md` (Remaining gap, Open).
 
 ## §8 Reproducibility
 - Commands: `results/kernel_2026-12-14.md`, `results/stochastic_rounding_2026-12-14/README.md`, `docs/PLATFORMS.md` (GPU), `results/multiway_2026-12-14.md`, `results/batch_2026-12-14.md`, exp, `results/octopi20_2026-12-14/README.md`, `results/tune_2026-12-14.md`, `docs/USAGE.md` §15.
