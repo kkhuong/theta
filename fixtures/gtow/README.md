@@ -17,6 +17,17 @@ that are the only GTOW source for the BB-ante structure, which the library does 
 | `pushfold_lib_hu_5.125bb.json` | library `MTTHUGeneral` 5.125 (heads-up MTT ChipEV) | SB first in (fold / jam only), BB vs the jam | same |
 | `postflop_lib_8max_40bb_btn_bb_<flop>.json` (6) | library `MTTGeneral` 40.125, preflop `F-F-F-F-F-R2.3-F-C` (BTN opens 2.3, SB folds, BB calls) | flops Ks7d2c (dry high), Th9h6c (wet two-tone), QsQd5c (paired), 6d5c4h (low connected), Qs8s3s (monotone), Ah9d4c (ace high); nodes below | flop / turn / river roots: 1326 combos; every node: per class |
 
+GTO Wizard's per-runout trees (2026-12-19, `k72_exact/`; Kevin approved the reads): the Ks7d2c4h turn root of the
+K72 file, read node by node from the library (`poker/solution` v1, no runs): the whole turn street (46 decisions), the
+river root and the BTN's node after a check for every river card on the 9 most played turn lines (X-X, R1.7-C,
+X-R10.6-C, R1.7-R8.25-C, X-R17-C, X-R7.05-C, X-R2.8-C, X-R4.7-C, X-R1.7-C), the same on 3 rivers (9s, Ah, 5c) for the
+other 17 lines, every river decision below them on those 3 rivers, and the X-X line's first raise nodes on 28 rivers:
+1,269 nodes in 1,370 reads, stopped by GTOW's rate limit (HTTP 429). Files: `raw_crawl_2026-12-19.json` (every
+node: actor, actions with size and frequency, both players' EV / EQ / EQR / combos, hand classes per action; per combo
+at the turn root), `runout_bets_turn.json` (theta rules), `menus_turn.json` (the compact per-runout menu table, each size
+marked read / line / rule), `study.sn`; the study files `k72_study_turn.json` and `k72_study_river.json` beside this
+README are the same nodes laid out for study. Ante 0.125bb from every player, from the stack (as the K72 file).
+
 Postflop nodes per flop: `flop root` (BB to act), `flop IP after check` (BTN), `flop OOP vs c-bet R<x>` (BB facing
 the BTN's most used c-bet), `turn root` (after that c-bet is called; turn card in `meta.runout`), `river root` (turn
 X-X), and every river decision below it (`river <line>`, 11-15 per flop: the whole river subtree). The tree menus
@@ -124,8 +135,9 @@ Postflop library, 40bb BTN vs BB SRP (pot 6.1, 37.7 behind):
 | Preflop menus differ per seat and node (2.3 opens, SB 3.5, 3-bets 6.8/6.9/8.6/9.2, limps for CO/BTN at 20bb, iso sizes 3.5/6/10) | tree script (`tree: {type: "script"}`) | Yes with a tree script per node (the Octopi tree was done this way); not with the `simple` tree |
 | Postflop sizes rounded to about 0.05-0.1bb | exact % of the pot, `caps.bet_increment` | Yes: pass GTOW's rounded ratio as the % (what compare_gtow.js does), or bet_increment |
 | Different raise sizes by raise level on one street (river: OOP raises 33% first, 75% on the re-re-raise) | raise lists by level (`"raise": "33,a \| 75,a \| a"`, since 2026-12-17) | Yes (`results/raise_levels_2026-12-17/`) |
-| Different river sizes per runout (one size per player chosen by GTOW per board) | per-spot bet lists | Yes for a river root solved alone; **no** for a turn or flop solve, whose river sizes are the same % on every runout (and only one river's menu is saved per flop). This moves turn-root mixes: on Ks7d2c4h the BB checks 75.3% with the saved 9s river's BB b20 on every river, 85.5% with b75, 82.1% with both sizes, GTOW 82.7% (`results/k72_gtow_gap_2026-12-19/`); compare turn roots by EV, not exact mixes |
-| Turn sizes that appear on some turns only (b200) | one list per street | No for a flop solve (same reason) |
+| Different river sizes per runout and line (one bet size per player chosen by GTOW per board and turn line; raise sizes per runout too) | `runout_bets` (since 2026-12-19: rules by runout card and line) | **Yes** where GTOW's menus were read: `k72_exact/` holds every river menu of the Ks7d2c4h turn root on the 9 turn lines GTOW plays most (99.5% of the reach that gets to the river) and `scripts/gtow_runout_spot.sn` turns it into rules; theta's tree then matches all 1,250 GTOW decisions read (`results/gtow_exact_trees_2026-12-19/`). Unread raise nodes use a fallback (most river raise sizes on that spot). Other flops: not read (a turn or flop solve there still has one river menu for every runout) |
+| Turn sizes that appear on some turns only (b200) | `runout_bets` turn rules | Yes once GTOW's per-turn menus are read (none read yet: the flop crawl stopped at GTOW's rate limit) |
+| Raise amounts: 33 % / 55 % of the pot after calling, rounded to the nearest 0.05bb | `chip_unit: 5` (at 100 chips per bb) with the exact % | Yes: every turn raise to the chip (the fitted 33.19 % missed 8 nodes by up to 0.07bb) |
 | All-in offered at every decision, cap bet + 3 raises with the all-in last | `a` + `cap: 4` | Yes |
 | OOP flop donk b33 only, OOP turn lead b20/b50 | `donk` per street | Yes |
 | GTOW's preflop solve uses its own exact postflop | theta's 8-max preflop is Monte Carlo with a postflop model (basic / realization) | Not the same game: preflop EVs and frequencies differ by design until exact postflop values feed the preflop solver |
