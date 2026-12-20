@@ -56,6 +56,7 @@ var<private> OFF_UNITS: u32;
 var<private> OFF_COEF: u32;
 var<private> OFF_MIR: u32;
 var<private> OFF_PERM: u32;
+var<private> OFF_ORB: u32;
 
 alias Row = array<f32, HPT>;
 
@@ -313,7 +314,23 @@ fn visit_D(v: u32, ro: Row, rt: Row) -> Row {
                 if (travdec) { rt2[q] = rt[q] * s[q]; } else { ro2[q] = ro[q] * s[q]; }
             }
         }
-        let cv = visit_D1(ch, ro2, rt2);
+        var cv = visit_D1(ch, ro2, rt2);
+        // A reduced tree: each hand takes its orbit representative's value under the swaps this board keeps, so the
+        // strategy stays symmetric (`subtree_plan::orbit_table`). Uniform: the mask is the node's.
+        let sm = nd(v, 5u) & 63u;
+        if (MRSIZE > 1u && travdec && sm != 0u) {
+            workgroupBarrier();
+            for (var q = 0u; q < HPT; q++) {
+                let h = lid + q * TG;
+                if (h < nt) { MR[h] = cv[q]; }
+            }
+            workgroupBarrier();
+            let ob = OFF_ORB + (ct * 64u + sm) * MAXH;
+            for (var q = 0u; q < HPT; q++) {
+                let h = lid + q * TG;
+                if (h < nt) { cv[q] = MR[tab[ob + h]]; }
+            }
+        }
         if (travdec) {
             buf[a] = cv;
         } else {
@@ -404,6 +421,7 @@ fn walk(@builtin(workgroup_id) wg: vec3<u32>, @builtin(local_invocation_index) l
     OFF_COEF = tab[9];
     OFF_MIR = tab[10];
     OFF_PERM = tab[11];
+    OFF_ORB = tab[12];
     ct = p.trav;
     co = 1u - ct;
     if (ct == 0u) { nt = p.n0; no = p.n1; toff = 0u; ooff = p.n0; } else { nt = p.n1; no = p.n0; toff = p.n0; ooff = 0u; }
