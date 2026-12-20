@@ -123,8 +123,8 @@ Postflop library, 40bb BTN vs BB SRP (pot 6.1, 37.7 behind):
 | Ante on top (Octopi) | not in `nash` / `postflop_solve` | Add it to the stacks by hand; no switch (gap) |
 | Preflop menus differ per seat and node (2.3 opens, SB 3.5, 3-bets 6.8/6.9/8.6/9.2, limps for CO/BTN at 20bb, iso sizes 3.5/6/10) | tree script (`tree: {type: "script"}`) | Yes with a tree script per node (the Octopi tree was done this way); not with the `simple` tree |
 | Postflop sizes rounded to about 0.05-0.1bb | exact % of the pot, `caps.bet_increment` | Yes: pass GTOW's rounded ratio as the % (what compare_gtow.js does), or bet_increment |
-| **Different raise sizes by raise level on one street** (river: OOP raises 33% first, 75% on the re-re-raise) | one raise list per player and street for every level | **No**: the tree diff reports those nodes |
-| Different river sizes per runout (one size per player chosen by GTOW per board) | per-spot bet lists | Yes for a river or turn root solved alone; **no** for a flop solve, whose river sizes are the same % on every runout |
+| Different raise sizes by raise level on one street (river: OOP raises 33% first, 75% on the re-re-raise) | raise lists by level (`"raise": "33,a \| 75,a \| a"`, since 2026-12-17) | Yes (`results/raise_levels_2026-12-17/`) |
+| Different river sizes per runout (one size per player chosen by GTOW per board) | per-spot bet lists | Yes for a river root solved alone; **no** for a turn or flop solve, whose river sizes are the same % on every runout (and only one river's menu is saved per flop). This moves turn-root mixes: on Ks7d2c4h the BB checks 75.3% with the saved 9s river's BB b20 on every river, 85.5% with b75, 82.1% with both sizes, GTOW 82.7% (`results/k72_gtow_gap_2026-12-19/`); compare turn roots by EV, not exact mixes |
 | Turn sizes that appear on some turns only (b200) | one list per street | No for a flop solve (same reason) |
 | All-in offered at every decision, cap bet + 3 raises with the all-in last | `a` + `cap: 4` | Yes |
 | OOP flop donk b33 only, OOP turn lead b20/b50 | `donk` per street | Yes |

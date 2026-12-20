@@ -298,6 +298,24 @@ pub(super) fn choose_device(
     Ok(chosen)
 }
 
+/// Why this theta has no GPU path on this machine (None: [`gpu_ready`]): the GPU found in the hardware and what it lacks
+/// ([`gpu_unused_reason`]), else built without a GPU feature, or built with one but no device found (a Linux container
+/// without the NVIDIA Vulkan driver: results/gpu_cloud_2026-12-19_nvidia_l4_phase0).
+pub fn gpu_unready_reason() -> Option<String> {
+    if gpu_ready() {
+        return None;
+    }
+    gpu_unused_reason().or_else(|| {
+        Some(if !engine::gpu_built() {
+            format!("this theta was built without the GPU ({})", gpu_build_hint())
+        } else if cfg!(all(feature = "gpu", target_os = "macos")) {
+            "no Metal device".into()
+        } else {
+            "no GPU adapter (wgpu found no Vulkan or DX12 GPU)".into()
+        })
+    })
+}
+
 /// Whether postflop_solve can use the GPU here: built with the `gpu` feature and a Metal device.
 pub fn gpu_ready() -> bool {
     engine::gpu_built() && engine::gpu_available()

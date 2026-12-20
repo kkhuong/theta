@@ -1,0 +1,2 @@
+date_utc	pod_id	gpu	cloud	usd_per_hr	minutes	cost_usd	cost_source	commit	note
+2026-12-20T03:56:36Z	6oqbfzxt5y7yd8	NVIDIA L4	secure	0.660	10	0.11	manual		phase 0 (console): no Vulkan in the container

@@ -212,7 +212,10 @@ function postflop(fx, name, street) {
       return { oop: { flop: { ...fo, donk: fo.bet }, turn: dk(to), river: dk(ro) }, ip: { flop: fi, turn: ti, river: ri } };
     })()
     : (() => { const rr = fx.nodes['river root']; const rv = deriveBets(fx.tree, `${rr.board.replace(/\s/g, '')} ${rr.flop}|${rr.turn}|`); rvCap = rv.cap;
-      say('note: the river below each turn line uses the sizes of the saved river (same % of the pot); GTOW\'s river menus there were not read');
+      // GTOW picks one river size per player per runout; only the saved river's menu is known, so it is used on every
+      // river. The turn root's mix depends on it (results/k72_gtow_gap_2026-12-19: Ks7d2c4h BB checks 75.3 % with the
+      // saved river's BB b20 everywhere, 85.5 % with b75 everywhere, 82.1 % with both, GTOW 82.7 %; EVs move 0.03bb).
+      say('note: the river below each turn line uses the sizes of the saved river (same % of the pot); GTOW picks river sizes per runout and those were not read, so the turn root\'s frequencies are approximate (BB check 75 % to 86 % on Ks7d2c4h depending on the BB\'s river size alone: results/k72_gtow_gap_2026-12-19); compare EVs, not exact mixes');
       return { oop: { turn: { ...b.oop, donk: b.oop.bet }, river: { ...rv.oop, donk: rv.oop.bet } }, ip: { turn: b.ip, river: rv.ip } }; })();
   // theta's own save (.theta): a .cfr of a tree with caps (the min-raise rule) does not load back (2026-12-17: the
   // .cfr reader rebuilds the tree without the caps); --old-tree keeps the .cfr of the first comparison.
