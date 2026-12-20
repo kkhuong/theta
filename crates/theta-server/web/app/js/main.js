@@ -64,7 +64,7 @@ function drawCrumbs() {
   const page = PAGES[routeId ?? ''] || PAGES[''];
   const sec = SECTIONS.find(([id]) => id === page.section);
   const siblings = Object.entries(PAGES).filter(([, p]) => p.section && p.section === page.section);
-  if (!sec) { clear(crumbEl, h('span', { class: 'bc-here', 'aria-current': 'page' }, page.title)); return; }
+  if (!sec) { clear(crumbEl, h('span', { class: 'bc-here', 'aria-current': 'page', title: page.title }, page.title)); return; }
   crumbEl.classList.toggle('bc-tabs', page.section !== 'sims' && siblings.length > 1);
   if (page.section !== 'sims' && siblings.length > 1) {
     // A section of several pages: its pages as tabs.
@@ -78,7 +78,7 @@ function drawCrumbs() {
   const out = [h('a', { href: `#/${sec[2]}` }, sec[1])];
   steps.forEach(([label, href], i) => {
     out.push(h('span', { class: 'bc-sep', 'aria-hidden': 'true' }, '›'));
-    out.push(i < steps.length - 1 && href ? h('a', { href }, label) : h('span', { class: 'bc-here', 'aria-current': 'page' }, label));
+    out.push(i < steps.length - 1 && href ? h('a', { href }, label) : h('span', { class: 'bc-here', 'aria-current': 'page', title: label }, label));
   });
   clear(crumbEl, out);
 }
@@ -95,7 +95,7 @@ moreBtn.setAttribute('aria-label', 'More: settings, help, updates, about');
 moreBtn.classList.add('sh-more');
 moreBtn.querySelector('span').textContent = '⋯';
 const openSettings = (section) => import('./settingsdialog.js').then((x) => x.openSettings(section));
-const helpBtn = h('button', { type: 'button', class: 'btn ghost icon-only', 'aria-label': 'Keyboard shortcuts', title: 'Keyboard shortcuts (?)' }, icon(ICONS.keyboard));
+const helpBtn = h('button', { type: 'button', class: 'btn ghost icon-only bar-keys', 'aria-label': 'Keyboard shortcuts', title: 'Keyboard shortcuts (?)' }, icon(ICONS.keyboard));
 helpBtn.addEventListener('click', shortcuts);
 
 const brand = h('a', { class: 'brand', href: '#/', 'aria-label': 'Theta Poker' }, logo(), h('span', { class: 'brand-name' }, 'Theta', h('span', { class: 'brand-sub' }, ' Poker')));
