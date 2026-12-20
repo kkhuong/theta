@@ -13,6 +13,7 @@
 //   CLASS_NAMES, classOf(combo)            the 169 hand classes (AA first) and a combo's class
 //   unblocked(cls, board)                  combos of a class the board leaves
 //   cardText(id)                           "K♠" with its four-colour suit
+//   defaultAccuracyPct(board)              the accuracy target a blank form asks for: 0.22 on a flop, 0.5 later
 
 export const RANKS = 'AKQJT98765432';
 export const SUITS = { s: ['♠', '#1F1F1F'], h: ['♥', '#C8102E'], d: ['♦', '#0057B8'], c: ['♣', '#00843D'] };
@@ -139,6 +140,16 @@ export const boardCards = (board) => (String(board || '').match(/[2-9TJQKA][shdc
 
 /** A number with at most `d` decimals, trailing zeros dropped (1 -> "1", 0.625 -> "0.63"). */
 const num = (x, d = 2) => (x == null || !Number.isFinite(x) ? '–' : String(Math.round(x * 10 ** d) / 10 ** d));
+
+/** Default mode's accuracy target (% of the pot) when the form leaves it blank, as the server's (theta-study
+ * mode::default_accuracy_pct): 0.22 on a flop (Kevin 2026-12-20, results/flop_target_2026-12-20), 0.5 on a turn or
+ * river. */
+export const FLOP_ACCURACY_PCT = 0.22;
+export const HOME_ACCURACY_PCT = 0.5;
+export function defaultAccuracyPct(board) {
+  const cards = String(board || '').replace(/\s+/g, '').length / 2;
+  return cards <= 3 ? FLOP_ACCURACY_PCT : HOME_ACCURACY_PCT;
+}
 
 /**
  * How a postflop_solve answer stopped, for the status: { label: 'Settled' | 'Target', tip, kind } or null (a limit,

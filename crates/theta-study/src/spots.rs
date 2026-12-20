@@ -773,7 +773,7 @@ pub fn solve_schema() -> Value {
                        "description": "gpu_only: as gpu, but an error instead of a CPU solve when the GPU cannot run it (benchmarks, scripts: a missing driver fails fast). Where theta's kernel iterates. gpu: the GPU (a theta built with --features gpu: Metal, macOS; or with --features gpu-wgpu: Vulkan or DX12 on Linux and Windows) for trees without locks (bunching only with method exact), chip EV or tournament payoffs (the full tree, about 3x its memory), in f32 storage (dcfr) or low_memory / storage compact (compact on Metal only; dcfr+, the last iterate; the GPU's working rows are about 3x the f32 regrets, so compact saves no memory there); anything else (16bit, another cfr_variant, prune) falls back to the CPU with a note (run.device_note). both: the CPU and the GPU on one solve (turn and flop trees: the river subtrees divided between them each iteration); where it cannot run, the device auto would pick, with the reason in run.device_note. auto (or THETA_DEVICE): the device measured fastest on this machine for the tree's class (street, size, chip EV / payoffs / exact bunching, and lowmem / compact; theta tune, docs/USAGE.md 15), both only where measured; a class not measured: the GPU only with exact bunching (4-8x on an M3 Pro, in every storage), chip EV and tournament payoffs on the CPU. run.device is where the solve ran."},
             "gpu_share": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1, "description": "device both: the GPU's share of each iteration's work (absent: measured in the solve, or theta tune's share under auto). run.gpu_share is the share used."},
             "cash": {"type": "string", "description": "A live cash game preset (cash.rs; as nash --cash): fills rake and caps where not given. Presets: wa-1-3, wa-3-5-10 (Washington: $300 max bet, bet + 3 raises, 10% rake capped)."},
-            "accuracy": {"type": "number", "default": 0.5, "description": "Stop when exploitability is at most this % of the pot."},
+            "accuracy": {"type": "number", "description": "Stop when exploitability is at most this % of the pot. Default: 0.22 on a flop, 0.5 on a turn or a river (Default mode; Fast mode 1.5)."},
             "max_iterations": {"type": "integer", "default": 1000, "description": "Stop after this many iterations."},
             "check_every": {"type": "integer", "description": "Measure exploitability every this many iterations (default: adaptive, 10 to 50)."},
             "threads": {"type": "integer", "description": "Solver threads; 0 or absent: THETA_THREADS, else every core."},
@@ -861,7 +861,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     }
     let threads = a.threads.unwrap_or(0) as usize;
     let quick = is_fast(a)?;
-    let accuracy = a.accuracy.unwrap_or(if quick { crate::mode::FAST_ACCURACY_PCT } else { crate::mode::HOME_ACCURACY_PCT });
+    let accuracy = a.accuracy.unwrap_or(if quick { crate::mode::FAST_ACCURACY_PCT } else { crate::mode::default_accuracy_pct(crate::mode::board_cards(&a.board)) });
     let time_limit = a.time_limit.or(quick.then_some(crate::mode::FAST_TIME_LIMIT_S)).filter(|t| *t > 0.0);
     let mut e = Engine::new();
     let hands = e.hand_order()?;
@@ -1691,7 +1691,7 @@ fn continue_fast(a: &SolveArgs, handle: &str) -> Result<Option<Output>, String> 
         spot.reload()?;
     }
     let b = spot.fast_run.take().expect("checked above");
-    let accuracy = a.accuracy.unwrap_or(crate::mode::HOME_ACCURACY_PCT);
+    let accuracy = a.accuracy.unwrap_or(crate::mode::default_accuracy_pct(crate::mode::board_cards(&a.board)));
     let limits = RunLimits {
         accuracy,
         max: a.max_iterations.unwrap_or(1000),
