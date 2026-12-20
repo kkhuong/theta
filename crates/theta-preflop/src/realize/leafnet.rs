@@ -549,8 +549,8 @@ pub fn shipped_tour() -> Result<Option<&'static LeafNet>, String> {
     .map_err(|e| e.clone())
 }
 
-/// The tournament net compiled in (none yet: `THETA_LEAFNET_TOUR` names a file).
-const SHIPPED_TOUR: Option<&[u8]> = None;
+/// The tournament net compiled in (results/leafnet_fgs_2026-12-20, "Step 2": v2, 60 epochs).
+const SHIPPED_TOUR: Option<&[u8]> = Some(include_bytes!("../../data/leafnet_tour.tdat"));
 
 /// The training / held-out split of the leaf net's spots (after GTOpen PR #222, "held-out
 /// positions never reach training"; theta's own rule). A **position** is the pair of ranges
@@ -660,6 +660,20 @@ mod tests {
         for p in 0..2 {
             assert!(bubble[p][1] > bubble[p][0], "losing costs more than winning adds: {bubble:?}");
             assert!(bubble[p].iter().all(|x| x.is_finite() && x.abs() <= 5.0));
+        }
+    }
+
+    /// The shipped tournament net loads, has the tournament inputs, and gives finite values for a
+    /// chip-like and a bubble spot.
+    #[test]
+    fn shipped_tournament_net_loads() {
+        let net = super::shipped_tour().unwrap().expect("a shipped tournament net");
+        assert_eq!(net.inputs(), super::INPUTS_TOUR);
+        let range: Vec<f64> = (0..crate::hands::NUM_CLASSES).map(|c| if c % 3 == 0 { 1.0 } else { 0.3 }).collect();
+        let spot = super::Spot { node: 0, path: "t".into(), players: vec![0, 1], order: vec![1, 0], pot: 6.0, behind: vec![27.0, 27.0], reach: vec![range.clone(), range], frequency: 1.0 };
+        for f in [[[0.0; 4]; 2], super::tournament_features_icm(6.0, [27.0, 27.0], &[30.0, 30.0], &[0.5, 0.3, 0.2])] {
+            let s = net.predict_tour(&spot, f, crate::compat::mode());
+            assert!(s.delta.iter().flatten().all(|x| x.is_finite() && x.abs() <= 3.0));
         }
     }
 
