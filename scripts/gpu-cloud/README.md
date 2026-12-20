@@ -18,6 +18,11 @@ real-GPU measurement"; docs/PLATFORMS.md, "Portable GPU kernel") on a rented NVI
   It is one self-contained call in bench_gpu.sh so that `scripts/setup.sh --yes` (slot a's one-command setup: Rust,
   Vulkan loader, Mesa, the matching NVIDIA user-space libraries, the ICD, adapter check; in progress 2026-12-19) can
   replace it once merged.
+- `bench_cubecl.sh` runs **inside the pod** instead when `THETA_POD_SCRIPT=bench_cubecl.sh` is set for `runpod.sh`:
+  the CubeCL prototype (results/gpu_cubecl_2026-12-20) against the hand-written WGSL kernel, CubeCL on Vulkan and on
+  CUDA (`THETA_POD_IMAGE=nvidia/cuda:12.8.1-base-ubuntu24.04`: on two community 4090 hosts with `ubuntu:24.04`
+  `cuInit` failed with 999). `THETA_BENCH_DEV=1` (wait for `/root/dev-go`, for patching through the exec API) and
+  `THETA_BENCH_SKIP_MAIN=1` (only the variants' A/B) are passed to the pod.
 - `runpod.sh` runs **on the Mac**: prices, balance, budget guard, launch, logs, fetch, terminate, cleanup, the ledger.
 
 The unchecked-shader A/B of the plan is not in it yet (`create_shader_module_trusted` is an `unsafe` call that needs
