@@ -793,8 +793,11 @@ split takes its own rounding path (CPU units sum terminals in f64, GPU units in 
 after one and two iterations to within the subtree kernel's own gap, and longer runs stay within the CPU's own rounding noise.
 On the M3 Pro (Table~\ref{tab:both}) the split ties the CPU in f32 and gains 1.10--1.26$\times$ in the last-iterate mode and
 1.13--1.34$\times$ in compact storage, where the CPU's 8-bit work makes the GPU's share worth more. The CPU slows while the GPU
-runs beside it (shared memory bandwidth): on the flop 60\pct{} of the units take 74\pct{} of a whole CPU pass. The split engine is
-implemented and tested; the solve operation does not use it yet. Flop reports can already run a GPU worker solving whole flops
+runs beside it (shared memory bandwidth): on the flop 60\pct{} of the units take 74\pct{} of a whole CPU pass. A heads-up solve
+takes the device \code{both} (with an optional \code{gpu\_share}) on a macOS build with the Metal GPU feature, for theta's own
+kernel without locks or bunching whose tree fits the memory limit with the GPU's working rows; the engine refuses trees with one
+unit, trees the subtree kernel refuses, and rows the GPU would have to copy. A refused request solves where \code{auto} would put
+it and says why; the split is not available on the portable kernel. Flop reports can also run a GPU worker solving whole flops
 beside the CPU worker.
 
 \begin{table}[t]
@@ -1384,10 +1387,11 @@ at 100M deals.
 \begin{itemize}\itemsep1pt
 \item \textbf{No validation against PioSOLVER yet.} PioSOLVER does not run on the measurement machine; comparisons require exports from a
 Windows machine. TexasSolver is another open reference not yet used.
-\item \textbf{GPU speed on NVIDIA and AMD is unmeasured.} The portable kernel is correct on software adapters; the first session on a
-rented NVIDIA L4 found no Vulkan driver inside the container, so no timing exists yet. On the M3 Pro the GPU alone is not faster than the CPU
+\item \textbf{GPU speed on NVIDIA and AMD is unmeasured.} The portable kernel is correct on software adapters. On rented NVIDIA
+GPUs, the first session (an L4) found no Vulkan driver inside the container; a second (an RTX 4090, driver 580) had a working Vulkan
+driver, but its benchmark was cut short by a setup bug, so no timing is recorded yet. No AMD GPU has been tried. On the M3 Pro the GPU alone is not faster than the CPU
 for chip EV and payoff tables in f32 except on large rivers, and flops run on the breadth-first kernel because the subtree kernel's top
-walk is serial. The CPU+GPU split is not yet used by the solve operation.
+walk is serial. The CPU+GPU split of one solve runs only on the Metal kernel.
 \item \textbf{Library trees are read one spot at a time.} theta builds per-runout menus (\code{runout\_bets}) and matches GTO Wizard's
 Ks7d2c4h turn tree to the chip (\S\ref{sec:gtow}), but the menus must first be read from the library: the flop above it and the other
 library flops have not been read, and some river raise sizes on that turn are fallbacks.
