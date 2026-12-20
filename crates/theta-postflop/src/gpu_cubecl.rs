@@ -11,8 +11,11 @@
 //! - Rows (each thread's `HPT` hands) are local arrays passed by reference with an output array, not by value.
 //! - Module-level private variables are a `Ctx` struct.
 //!
-//! Not used by the solver: `gpu_kernel` never picks it. The bench (`examples/cubecl_bench.rs`) and the tests compare
-//! it with the CPU kernel and the hand-written kernels.
+//! Since 2026-12-20 (Kevin: native Metal stays on the Mac, CubeCL is the GPU kernel everywhere else) `gpu_kernel`
+//! routes `device: "gpu"` here off macOS (CUDA when built and its driver starts, else wgpu: Vulkan, DX12), and on the
+//! Mac with `THETA_GPU_KERNEL=cubecl` (CubeCL's native Metal runtime: the proxy measurement). [`device`] is the
+//! process's one device. The bench (`examples/cubecl_bench.rs`) and the tests compare it with the CPU kernel and the
+//! hand-written kernels.
 
 use cubecl::prelude::*;
 use cubecl::server::Handle;
@@ -904,6 +907,110 @@ pub fn wgpu_client_minimal() -> Result<Client, String> {
     Ok(<cubecl::wgpu::WgpuRuntime as Runtime>::client(&dev))
 }
 
+/// The device a solver run uses (`gpu_kernel`'s CubeCL kernel): which runtime, the device's name, whether it is a
+/// software GPU, and why a preferred runtime was not used.
+#[derive(Clone, Debug)]
+pub struct DeviceInfo {
+    /// "cuda", "metal" (CubeCL's native Metal runtime) or "wgpu-vulkan" / "wgpu-dx12" / "wgpu-metal" / "wgpu-gl".
+    pub runtime: String,
+    /// The device as it names itself ("NVIDIA GeForce RTX 4090", "Apple M3 Pro", "llvmpipe (LLVM 19.1.1, 256 bits)").
+    pub name: String,
+    /// A software GPU (Mesa lavapipe / llvmpipe, Microsoft WARP): never faster than the CPU it runs on.
+    pub software: bool,
+    /// Why the preferred runtime was not used (CUDA built but its driver did not start): a loud note, never silent.
+    pub fallback: Option<String>,
+}
+
+impl DeviceInfo {
+    /// One line: "CubeCL cuda: NVIDIA GeForce RTX 4090" (and the fallback's reason).
+    pub fn text(&self) -> String {
+        match &self.fallback {
+            Some(f) => format!("CubeCL {}: {} ({f})", self.runtime, self.name),
+            None => format!("CubeCL {}: {}", self.runtime, self.name),
+        }
+    }
+}
+
+/// The runtimes `THETA_CUBECL_RUNTIME` may name, in the order tried without it: on macOS CubeCL's native Metal runtime
+/// (feature `gpu-cubecl-metal`), else its wgpu runtime; elsewhere CUDA (feature `gpu-cubecl-cuda`) when its driver
+/// starts, else wgpu (Vulkan, DX12) on a device Theta requests with no optional features (`wgpu_client_minimal`).
+pub fn runtimes() -> Vec<&'static str> {
+    let mut v = vec![];
+    if cfg!(target_os = "macos") {
+        if cfg!(feature = "gpu-cubecl-metal") {
+            v.push("metal");
+        }
+    } else if cfg!(feature = "gpu-cubecl-cuda") {
+        v.push("cuda");
+    }
+    v.push("wgpu");
+    v
+}
+
+/// A client of `runtime` ("cuda", "metal", "wgpu"), or why not. CubeCL panics when a runtime finds no device (CUDA's
+/// `cuInit` failing, no Metal device): caught here and returned as the error.
+fn client_of(runtime: &str) -> Result<Client, String> {
+    #[cfg_attr(not(any(feature = "gpu-cubecl-cuda", feature = "gpu-cubecl-metal")), allow(unused_variables))]
+    let caught = |f: &dyn Fn() -> Client| {
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).map_err(|p| {
+            let msg = p.downcast_ref::<String>().cloned().or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
+            format!("CubeCL {runtime}: no device ({})", msg.lines().next().unwrap_or("the runtime panicked"))
+        })
+    };
+    match runtime {
+        #[cfg(feature = "gpu-cubecl-cuda")]
+        "cuda" => caught(&|| client::<cubecl::cuda::CudaRuntime>()),
+        #[cfg(feature = "gpu-cubecl-metal")]
+        "metal" => caught(&|| client::<cubecl::metal::MetalRuntime>()),
+        "wgpu" => std::panic::catch_unwind(wgpu_client_minimal).unwrap_or_else(|_| Err("CubeCL wgpu: the runtime panicked".into())),
+        other => Err(format!("THETA_CUBECL_RUNTIME={other}: this theta has the CubeCL runtimes {}", runtimes().join(", "))),
+    }
+}
+
+/// The runtime name of a wgpu client's backend ("wgpu-vulkan"), else CubeCL's own name of the runtime.
+fn runtime_label(runtime: &str, c: &Client) -> String {
+    if runtime != "wgpu" {
+        return runtime.to_string();
+    }
+    let n = c.properties().identity.fingerprint.to_ascii_lowercase();
+    let b = ["vulkan", "dx12", "metal", "gl"].into_iter().find(|b| n.contains(b));
+    b.map_or_else(|| "wgpu".to_string(), |b| format!("wgpu-{b}"))
+}
+
+/// The process's CubeCL device (made on first use and kept, so its compiled kernels are reused by every later solve of
+/// the same shape): `THETA_CUBECL_RUNTIME` when set, else the first runtime of [`runtimes`] that starts. Every runtime
+/// that failed before the one used is named in [`DeviceInfo::fallback`] (and printed on stderr once).
+pub fn device() -> Result<(Client, DeviceInfo), String> {
+    static DEV: std::sync::OnceLock<Result<(Client, DeviceInfo), String>> = std::sync::OnceLock::new();
+    DEV.get_or_init(|| {
+        let asked = std::env::var("THETA_CUBECL_RUNTIME").ok().filter(|s| !s.is_empty()).map(|s| s.to_ascii_lowercase());
+        let order: Vec<String> = match &asked {
+            Some(r) => vec![r.clone()],
+            None => runtimes().into_iter().map(str::to_string).collect(),
+        };
+        let mut failed: Vec<String> = vec![];
+        for r in &order {
+            match client_of(r) {
+                Ok(c) => {
+                    let id = &c.properties().identity;
+                    let name = if id.name.is_empty() { c.name().to_string() } else { id.name.clone() };
+                    let lower = name.to_ascii_lowercase();
+                    let software = ["llvmpipe", "lavapipe", "warp", "swiftshader", "basic render"].iter().any(|s| lower.contains(s));
+                    let fallback = (!failed.is_empty()).then(|| failed.join("; "));
+                    if let Some(f) = &fallback {
+                        eprintln!("theta: GPU kernel: {f}; using CubeCL {r} instead");
+                    }
+                    let info = DeviceInfo { runtime: runtime_label(r, &c), name, software, fallback };
+                    return Ok((c, info));
+                }
+                Err(e) => failed.push(e),
+            }
+        }
+        Err(failed.join("; "))
+    })
+    .clone()
+}
+
 /// Polls a future that the runtimes resolve without an executor.
 fn block_on<F: std::future::Future>(f: F) -> F::Output {
     let mut f = std::pin::pin!(f);
@@ -1000,6 +1107,21 @@ impl CubeclSolver {
 
     pub fn is_last_iterate(&self) -> bool {
         self.plan.li
+    }
+
+    /// Whether the launches skip CubeCL's bounds checks.
+    pub fn is_unchecked(&self) -> bool {
+        self.unchecked
+    }
+
+    /// The game's rows are never wrapped in place (CubeCL has no API to import host memory: they are copied).
+    pub fn is_shared(&self) -> bool {
+        false
+    }
+
+    /// Bytes held on the GPU: the table, the copies of the regrets and sums, the value rows.
+    pub fn bytes(&self) -> usize {
+        4 * (self.tab_len + self.plan.entries.max(1) + self.ssum_len + self.vrow_len)
     }
 
     /// `count` iterations: four launches each (both traversers, the units then the top tree), then waits for them.
@@ -1226,6 +1348,11 @@ mod tests {
 
     fn suite<R: Runtime<Device: Default>>() {
         if !gpu_or_skip::<R>() {
+            return;
+        }
+        // THETA_GPU_TEST_SPOTS=small (CI's WARP: a deep tree's kernel compiles for many minutes): the smallest river only.
+        if std::env::var("THETA_GPU_TEST_SPOTS").is_ok_and(|v| v == "small") {
+            compare::<R>(&|| game("Ks 7d 2c 5h 9s", &[50.0], 2, false), Some(1), true, "small river units 1");
             return;
         }
         for (board, bets, cap) in [("Ks 7d 2c 5h 9s", vec![50.0], 2u32), ("Qh Jd 4c 4s 9h", vec![33.0, 75.0, 150.0], 3)] {
