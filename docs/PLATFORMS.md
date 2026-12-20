@@ -688,9 +688,9 @@ mirror at a commit, builds `--release --features gpu-wgpu`, runs the kernel's te
 (`wgpu_bench` example: `cargo run --release -p theta-postflop --features gpu-wgpu --example wgpu_bench -- SPOT
 [iterations] [plain|icm] [f32|li]`), and prints `results/gpu_cloud_<date>_<gpu>/` as a base64 tarball between
 markers in its log. `scripts/gpu-cloud/runpod.sh` (on the Mac) shows prices and balance, launches only with `--yes`
-under Kevin's **$15 budget** (worst-case cost and the ledger `results/gpu_cloud/ledger.tsv` shown first; refused past
-$15), and stops every pod three ways: the container's `timeout` with terminate-on-exit, Runpod's `stopAt`, and a local
-watchdog; `run` always terminates and records the cost. Commands, the console settings and how results come back:
+under Kevin's **$25 budget** (worst-case cost and the account's spending, deposited minus balance, shown first;
+refused past $25; the per-run ledger is `results/gpu_cloud/ledger.tsv`), and stops every pod three ways: the
+container's `timeout` with terminate-on-exit, Runpod's `stopAt`, and a local watchdog; `run` always terminates and records the cost. Commands, the console settings and how results come back:
 scripts/gpu-cloud/README.md. Postflop spots, no ante; the dead money is in the pot. Runpod containers get only the
 compute part of the NVIDIA driver (phase 0: wgpu found no adapter, results/gpu_cloud_2026-12-19_nvidia_l4_phase0), so
 `nvidia_vulkan.sh` adds the host driver version's graphics libraries from NVIDIA's installer (extracted, no kernel

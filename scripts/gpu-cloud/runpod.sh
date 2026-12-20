@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# theta's rented-GPU benchmark sessions on Runpod (scripts/gpu-cloud/README.md). Budget: Kevin's $15 in all, the cost
-# shown before every launch, every pod terminated at the end and capped by three independent stops.
+# theta's rented-GPU benchmark sessions on Runpod (scripts/gpu-cloud/README.md). Budget: Kevin's $25 in all
+# (THETA_GPU_BUDGET), measured on the account itself (THETA_GPU_DEPOSITED minus the current balance), the cost shown
+# before every launch, every pod terminated at the end and capped by three independent stops.
 #
 #   runpod.sh price     [--gpu G] [--cloud C]            $/h and stock (GraphQL + the v2 catalog)
-#   runpod.sh balance                                    account balance, spend rate, the ledger's total so far
+#   runpod.sh balance                                    account balance, spend rate, spent (account) vs the budget
 #   runpod.sh launch    [--gpu G] [--cloud C] [--minutes N] [--commit SHA] [--quick] [--script S] [--yes] [--dry-run]
 #   runpod.sh status    [POD]                            theta-bench-* pods (or one)
 #   runpod.sh logs      POD [--follow]                   the container's log (v2 SSE stream)
@@ -36,7 +37,11 @@ set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 THETA=$(cd "$HERE/../.." && pwd)
 LEDGER="$THETA/results/gpu_cloud/ledger.tsv"
-BUDGET=${THETA_GPU_BUDGET:-15}
+BUDGET=${THETA_GPU_BUDGET:-25}
+# Everything ever deposited on the Runpod account (USD). Spent = deposited - current balance: the account's own
+# figure, whichever checkout or branch ran the pods (the ledger sees only rows merged into this checkout). Raise it
+# with every top-up, or the guard undercounts by the difference.
+DEPOSITED=${THETA_GPU_DEPOSITED:-25}
 V2=https://api.runpod.io/v2
 V1=https://rest.runpod.io/v1
 GQL=https://api.runpod.io/graphql
@@ -106,7 +111,28 @@ ledger_total() {
 ledger_add() { # pod gpu cloud rate minutes cost source commit note
   ledger_init
   printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" "$2" "$3" "$4" "$5" "$6" "$7" "$8" "$9" >> "$LEDGER"
-  note "ledger: $1 $2 ${5} min \$$6 ($7); total spent now \$$(ledger_total) of \$$BUDGET"
+  note "ledger: $1 $2 ${5} min \$$6 ($7); this checkout's ledger now \$$(ledger_total) (the budget is checked on the account: runpod.sh balance)"
+}
+
+# The account's balance (USD, a bare number) from GraphQL's clientBalance; fails when it cannot be read.
+account_balance() {
+  local b
+  b=$(DRY=0 gql 'query { myself { clientBalance } }' | jq -r '.data.myself.clientBalance // empty') || return 1
+  [[ "$b" =~ ^-?[0-9]+(\.[0-9]+)?$ ]] || return 1
+  echo "$b"
+}
+# Spent on the account: DEPOSITED - balance, never below the ledger's total (a floor in case billing lags).
+account_spent() { # BALANCE
+  awk -v d="$DEPOSITED" -v b="$1" -v l="$(ledger_total)" 'BEGIN { s = d - b; if (s < l) s = l; printf "%.2f", s }'
+}
+# Pods launched and not yet terminated (their launch records): the rest of their worst case (minutes + 30 from the
+# launch), which the balance has not been charged yet.
+live_remaining() {
+  local now; now=$(date -u +%s)
+  { cat "$THETA"/results/gpu_cloud/.pod-* 2>/dev/null || true; } | awk -F'\t' -v now="$now" '
+    NF >= 7 { left = ($5 + 30) * 60 - (now - $7); if (left > 0) s += $4 * left / 3600; next }
+    NF >= 5 { s += $4 * ($5 + 30) / 60 }
+    END { printf "%.2f", s + 0 }'
 }
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -156,7 +182,13 @@ cmd_price() {
 cmd_balance() {
   gql 'query { myself { clientBalance currentSpendPerHr } }' | jq -r '.data.myself | "balance $\(.clientBalance), spending now $\(.currentSpendPerHr)/h"'
   [ "$DRY" = 1 ] || api GET "$V2/billing/balance" | jq -r '"v2: balance $\(.balanceAmount) (\(.billingMode))"'
-  echo "ledger ($LEDGER): \$$(ledger_total) spent of the \$$BUDGET budget"
+  local b
+  if b=$(account_balance); then
+    echo "spent (account): \$$(account_spent "$b") of the \$$BUDGET budget (deposited \$$DEPOSITED - balance \$$b)"
+  else
+    echo "spent (account): unknown (balance unreadable); budget \$$BUDGET"
+  fi
+  echo "ledger ($LEDGER): \$$(ledger_total) (this checkout's rows only: the per-run log, not the guard)"
 }
 
 # The container's command: clone the public mirror at THETA_COMMIT and run SCRIPT (bench_gpu.sh by default).
@@ -209,19 +241,21 @@ cmd_launch() {
   # Prices and balance are reads: they run even in a dry run, so the guard below is the real one.
   r=$(DRY=0 rate) || die "$(machine) is not offered (runpod.sh price --all / price --cpu)"
   est=$(awk -v r="$r" -v m="$MINUTES" 'BEGIN { printf "%.2f", r * (m + 30) / 60 }')
-  spent=$(ledger_total)
-  # Pods launched and not yet terminated (their launch records) count at their worst case too: a second launch while
-  # one runs must not pass the guard on the ledger alone (review 2026-12-20).
-  live=$({ cat "$THETA"/results/gpu_cloud/.pod-* 2>/dev/null || true; } | awk -F'\t' 'NF >= 5 { s += $4 * ($5 + 30) / 60 } END { printf "%.2f", s + 0 }')
+  # The guard counts the account's spending (deposited - balance), not the ledger: ledger rows on unmerged branches
+  # are invisible here (it said $1.84 when the account had spent ~$8.95, 2026-12-20). An unreadable balance refuses.
+  bal=$(account_balance) || die "refused: the account balance could not be read (the guard needs it)"
+  spent=$(account_spent "$bal")
+  # Pods still running (launch records) count for the rest of their worst case: a second launch while one runs must
+  # not pass the guard (review 2026-12-20).
+  live=$(live_remaining)
   spent=$(awk -v a="$spent" -v b="$live" 'BEGIN { printf "%.2f", a + b }')
   total=$(awk -v a="$spent" -v b="$est" 'BEGIN { printf "%.2f", a + b }')
-  bal=$(DRY=0 gql 'query { myself { clientBalance currentSpendPerHr } }' | jq -r '.data.myself | "$\(.clientBalance) (spending $\(.currentSpendPerHr)/h now)"' || echo unknown)
   echo "machine:        $(machine)"
   echo "price:          \$$r/h"
   echo "planned:        $MINUTES min of work; hard stop at $((MINUTES + 30)) min"
   echo "estimated cost: \$$est (worst case, the full $((MINUTES + 30)) min)"
-  echo "balance:        $bal"
-  echo "spent so far:   \$$spent (ledger $LEDGER, with \$$live for pods still running)"
+  echo "balance:        \$$bal (deposited \$$DEPOSITED: THETA_GPU_DEPOSITED)"
+  echo "spent so far:   \$$spent (account: deposited - balance, plus \$$live still to come from running pods)"
   echo "after this:     \$$total of the \$$BUDGET budget"
   echo "commit:         $COMMIT ($MIRROR)"
   echo "image:          $IMAGE, container disk $DISK GB"

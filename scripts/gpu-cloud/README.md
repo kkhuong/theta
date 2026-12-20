@@ -41,10 +41,18 @@ its unsafe-gate entry: a separate change).
 
 ## Budget and stops (Kevin's rule)
 
-- $15 in all for these sessions. Every session's actual cost goes into `results/gpu_cloud/ledger.tsv` (committed;
-  `terminate` and `run` append it, `ledger-add` for a console session). `launch` prints GPU, $/h, planned minutes, the
-  worst-case cost (minutes + 30), the balance and the ledger's total, refuses when the total would pass $15, and
-  launches only with `--yes`.
+- $25 in all for these sessions (Kevin raised it from $15 on 2026-12-20; `THETA_GPU_BUDGET` overrides).
+- The guard measures spending **on the account**: spent = `THETA_GPU_DEPOSITED` (everything ever deposited on the
+  Runpod account, default 25) minus the current balance (GraphQL `clientBalance`, the same read as `balance`), never
+  less than the ledger's total. Raise `THETA_GPU_DEPOSITED` with every top-up, or the guard undercounts by the
+  difference (while it is set higher than the real deposits, it overcounts: the safe side). `launch` prints GPU,
+  $/h, planned minutes, the worst-case cost (minutes + 30), the balance, the spent figure (plus the rest of the worst
+  case of pods still running, from their launch records), refuses when spent + this launch's worst case would pass
+  the budget, refuses when the balance cannot be read, and launches only with `--yes`. Until 2026-12-20 the guard
+  summed this checkout's ledger, which missed rows still on unmerged branches ($1.84 shown when the account had
+  spent ~$8.95).
+- The ledger stays the per-run log: every session's actual cost goes into `results/gpu_cloud/ledger.tsv`
+  (committed; `terminate` and `run` append it, `ledger-add` for a console session). `balance` shows both figures.
 - A pod launched by `runpod.sh` has three independent stops: (1) its command runs under `timeout` (minutes + 30), and
   the pod is created with `restarts: {policy: NEVER, terminateOnExit: true}`, so when the container exits (results
   printed, 10 idle minutes for the log to be read, or the timeout) Runpod **terminates** the pod; (2) `stopAt` at
