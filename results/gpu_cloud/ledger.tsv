@@ -23,3 +23,4 @@ date_utc	pod_id	gpu	cloud	usd_per_hr	minutes	cost_usd	cost_source	commit	note
 2026-12-20T14:48:35Z	2h11cm1wa731c7	cpu cpu3c-32	secure	0.96	56	0.896	estimate (rate x minutes)	e683dab693147c9048145863d5782e2db609691d+leafnet-fgs patch	preflop3
 2026-12-20T14:52:17Z	7g4mr47q3idhdo	cpu cpu3c-32	secure	0.96	34	0.544	estimate (rate x minutes)	e683dab693147c9048145863d5782e2db609691d+leafnet-fgs patch	t1-train
 2026-12-20T16:08:21Z	jfev968x93jcga	cpu cpu3c-32	secure	0.96	44	0.704	estimate (rate x minutes)	dbcbd6782acaa5d8f03117238e05f6c42922357b+leafnet-fgs patch	testA
+2026-12-20T16:18:46Z	3oxk59ep8lo3zc	cpu cpu3c-32	secure	0.96	54	0.864	estimate (rate x minutes)	dbcbd6782acaa5d8f03117238e05f6c42922357b+leafnet-fgs patch	testB

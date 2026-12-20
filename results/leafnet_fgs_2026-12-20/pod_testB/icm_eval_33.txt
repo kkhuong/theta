@@ -1,0 +1,32 @@
+9000009: satellite spr 2.16 65.2s 1.18% pot
+9000010: final_table spr 4.69 88.9s 1.59% pot
+9000011: bubble spr 2.17 71.0s 1.41% pot
+9000012: satellite spr 13.05 82.1s 4.51% pot
+9000013: final_table spr 1.62 60.3s 1.55% pot
+9000014: bubble spr 1.69 59.0s 1.11% pot
+9000015: bubble spr 8.70 86.8s 1.78% pot
+9000016: final_table spr 2.76 77.1s 1.45% pot
+9000017: satellite spr 3.30 56.5s 1.90% pot
+9000018: bubble spr 11.90 87.8s 2.98% pot
+9000019: final_table spr 4.47 88.7s 1.35% pot
+9000020: final_table spr 0.85 21.7s 1.20% pot
+9000021: satellite spr 1.37 34.7s 1.49% pot
+9000022: winner_take_all spr 2.00 60.1s 1.07% pot
+9000023: winner_take_all spr 0.93 18.2s 1.12% pot
+9000024: bubble spr 2.22 79.8s 1.40% pot
+9000025: bubble spr 2.73 85.7s 1.14% pot
+9000026: final_table spr 2.84 87.2s 1.15% pot
+9000027: satellite spr 10.53 72.5s 2.48% pot
+9000028: final_table spr 0.60 11.5s 0.65% pot
+9000029: winner_take_all spr 1.67 61.1s 0.89% pot
+9000030: bubble spr 7.36 89.2s 1.86% pot
+9000031: winner_take_all spr 4.71 88.7s 1.46% pot
+9000032: bubble spr 12.07 85.8s 2.30% pot
+66 spot-players (33 spots x 2, 8 flops each), errors in % of the pot:
+  check-down  whole range (RMS)  17.34   single class (mean abs)  16.17
+  chip net    whole range (RMS)  17.64   single class (mean abs)  14.93
+  ICM net     whole range (RMS)   7.24   single class (mean abs)   6.74
+  bubble           (24 spot-players) whole range RMS: check-down 15.87, chip net 14.75, ICM net 5.96, tournament net NaN
+  final_table      (16 spot-players) whole range RMS: check-down 13.05, chip net 13.04, ICM net 4.05, tournament net NaN
+  satellite        (16 spot-players) whole range RMS: check-down 26.21, chip net 27.95, ICM net 11.92, tournament net NaN
+  winner_take_all  (10 spot-players) whole range RMS: check-down 2.81, chip net 3.19, ICM net 2.66, tournament net NaN
