@@ -112,8 +112,18 @@ export function tournamentSetup({ form, solveBar, setKind }) {
     barSlot = h('div', { class: 'ts-bar-s' }, solveBar);
     const bar = h('div', { class: 'ts-bar' }, h('div', { class: 'ts-bar-t' }, p.modelEl), barSlot);
 
+    // Phones: the board's title row ("‹ Tournament setup · Change") in place of the site header; Change shows the
+    // game's kinds (Quick MTT, Tournament, Cash), which wider screens show on the right above the band.
+    const top = h('div', { class: 'ts-top' }, h('div', { class: 'ts-kinds' }, kinds));
+    live.sub = h('span', { class: 'ts-psub' }, f.name || 'Quick MTT');
+    const change = h('button', { type: 'button', class: 'ts-change', 'aria-expanded': 'false', title: 'Quick MTT, Tournament or Cash' }, 'Change');
+    change.addEventListener('click', () => { const on = top.classList.toggle('ts-kinds-open'); change.setAttribute('aria-expanded', on ? 'true' : 'false'); });
+    const phead = h('div', { class: 'ts-phead' },
+      h('a', { class: 'ts-back', href: '#/', title: 'Back to your sims', 'aria-label': 'Back to your sims' }, h('span', { 'aria-hidden': 'true' }, '‹')),
+      h('div', { class: 'ts-ptitle' }, h('b', null, 'Tournament setup'), live.sub), change);
     clear(el,
-      h('div', { class: 'ts-top' }, h('div', { class: 'ts-kinds' }, kinds)),
+      phead,
+      top,
       live.hero,
       h('div', { class: 'ts-grid' },
         h('div', { class: 'ts-col' }, tournament, payouts),
@@ -144,6 +154,7 @@ export function tournamentSetup({ form, solveBar, setKind }) {
       stat(entries.toLocaleString('en-US'), f.flight ? 'flight entries' : 'entries'),
       stat(sure > 0 ? usdShort(sure) : '$0', 'locked up each'),
       jump ? stat(`+${usdShort(jump.gain)}`, `next jump, ${ordinal(jump.from)} to ${ordinal(jump.to)}`) : null);
+    if (live.sub) live.sub.textContent = f.name || 'Quick MTT';
     el.querySelector('.ts-paid') && (el.querySelector('.ts-paid').textContent = paid.toLocaleString('en-US'));
     // stages and the slider
     const st = live.stage;
@@ -151,13 +162,31 @@ export function tournamentSetup({ form, solveBar, setKind }) {
       clear(st.stageBox, stages(f).map((s) => h('button', { type: 'button', class: `ts-chip${s.left === left ? ' on' : ''}`, 'aria-pressed': s.left === left ? 'true' : 'false', onclick: () => parts.setLeft(s.left) }, s.label)));
       st.slider.value = String(leftToSlider(left, f.players, entries));
       st.slider.setAttribute('aria-valuetext', `${left} players left`);
-      const tick = (v, label) => h('span', { style: { left: `${leftToSlider(v, f.players, entries) / 10}%` } }, label);
+      // A label sits at its place on the slider, its own share of it left of the mark (the first flush left, the
+      // last flush right); one that would touch the label before it goes to a second row (layoutTicks).
+      const tick = (v, label) => { const at = leftToSlider(v, f.players, entries) / 10; return h('span', { style: { left: `${at}%`, transform: `translateX(-${at}%)` } }, label); };
       clear(st.ticks, tick(f.players, `Final table · ${f.players}`), paid > f.players && paid < entries ? tick(paid, `In the money · ${paid}`) : null, tick(entries, entries.toLocaleString('en-US')));
+      requestAnimationFrame(layoutTicks);
     }
     drawChart(f);
     clearTimeout(icmTimer);
     if (now) drawIcm(); else icmTimer = setTimeout(drawIcm, 200);
   }
+  /** Ticks that would overlap: the later one moves to the second row (the box grows to two rows). */
+  function layoutTicks() {
+    const box = live.stage?.ticks;
+    if (!box || !box.isConnected) return;
+    const spans = [...box.children];
+    for (const s of spans) s.classList.remove('ts-tick-low');
+    let low = false;
+    let prev = null;
+    for (const s of spans) {
+      const r = s.getBoundingClientRect();
+      if (prev && r.left < prev.right + 8) { s.classList.add('ts-tick-low'); low = true; } else prev = r;
+    }
+    box.classList.toggle('ts-ticks-2', low);
+  }
+  if (typeof ResizeObserver === 'function') new ResizeObserver(() => layoutTicks()).observe(el);
   const stat = (big, small) => h('div', null, h('span', { class: 'ts-big' }, big), h('span', null, small));
 
   function drawChart(f) {

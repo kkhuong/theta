@@ -277,12 +277,22 @@ export function createSimScreen(adapter) {
   function fitGrid() {
     if (!el.isConnected) return;
     const phone = el.classList.contains('sm-phone');
-    const boxW = gridBox.clientWidth || mainEl.clientWidth - 28;
-    const topY = gridBox.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
-    const avail = el.clientHeight - topY - (phone ? 70 : 16) - (deckEl.hidden ? 0 : deckEl.offsetHeight);
-    const s = Math.max(phone ? 240 : 260, Math.min(boxW, avail, 760));
-    gridEl.style.width = `${Math.floor(s)}px`;
-    gridEl.style.height = `${Math.floor(s)}px`;
+    // a short landscape window (app.css, "short landscape windows": the grid beside the head) may go to 200px, the
+    // hands' names only, rather than past the window's bottom
+    const short = !phone && window.innerHeight <= 600 && el.clientWidth < 1100;
+    const least = phone ? 240 : short ? 200 : 260;
+    // The grid's side moves what is above it (the head wraps to the column's width), so measure again until it
+    // holds (2026-12-19: a tablet turned from portrait to landscape kept a grid 40px past the window's bottom).
+    for (let pass = 0; pass < 3; pass++) {
+      const boxW = gridBox.clientWidth || mainEl.clientWidth - 28;
+      const topY = gridBox.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
+      const avail = el.clientHeight - topY - (phone ? 70 : 16) - (deckEl.hidden || short ? 0 : deckEl.offsetHeight);
+      const s = `${Math.floor(Math.max(least, Math.min(boxW, avail, 760)))}px`;
+      if (gridEl.style.width === s && gridEl.style.height === s) break;
+      gridEl.style.width = s;
+      gridEl.style.height = s;
+    }
+    gridEl.classList.toggle('sm-tiny', parseFloat(gridEl.style.width) < 300);
   }
 
   // ---------- a chance node: pick the card ----------
@@ -380,6 +390,10 @@ export function createSimScreen(adapter) {
     scrollToCur();
   }) : null;
   ro?.observe(el);
+  // what sits above the grid (the strip, the head) changing height moves the grid: fit it again
+  const roTop = typeof ResizeObserver === 'function' ? new ResizeObserver(() => fitGrid()) : null;
+  roTop?.observe(headEl);
+  roTop?.observe(top);
 
   function onKey(e) {
     const t = e.target;
@@ -407,7 +421,7 @@ export function createSimScreen(adapter) {
     get line() { return line; }, get cur() { return cur; }, get sel() { return sel; }, get node() { return node(); },
     refresh: () => draw(), fit: fitGrid,
     clearCache: () => cache.clear(),
-    dispose: () => { ro?.disconnect(); },
+    dispose: () => { ro?.disconnect(); roTop?.disconnect(); },
     heat,
   };
   return api;
@@ -448,7 +462,7 @@ export function handPanel(c, { evLabel = 'EV' } = {}) {
             acts.map((a) => {
               const f = x.strategy[a.index] || 0;
               const e = x.actionEv[a.index];
-              return h('span', { class: 'sm-ct-v', style: { background: f > 0 ? `${a.color}${Math.round(40 + 160 * f).toString(16).padStart(2, '0')}` : '#F6F6F6' }, title: `${x.combo} ${a.label}: at ${pct(f)} frequency, EV ${ev2(e)}` },
+              return h('span', { class: 'sm-ct-v', style: { background: f > 0 ? `${a.color}${Math.round(40 + 120 * f).toString(16).padStart(2, '0')}` : '#F6F6F6' }, title: `${x.combo} ${a.label}: at ${pct(f)} frequency, EV ${ev2(e)}` },
                 h('span', null, pct(f, 0)), h('span', { class: f > 0 && e === bestX ? 'sm-best' : '' }, e == null ? '–' : (Math.round(e * 100) / 100).toFixed(2)));
             })];
         }))) : null);
