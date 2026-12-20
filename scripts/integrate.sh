@@ -89,7 +89,8 @@ PENDING=$CODE/.integrate_pending
 SMOKE_DIR=results/gui_merge_2026-12-16/smoke
 # Scripts that no gate, test or build runs: a change to them alone is docs-tier. Any other script is full-tier.
 NO_GATE_SCRIPTS="bench.sh bench_util.py ship.sh soak.sh linux-test.sh build-native.sh build-native.ps1 cross-check.sh
-eval-exhaustive.sh referee_par.sh referee_ranges.js referee_report.js compare_gtow.js gtow_fixtures.js secret-scan.sh"
+eval-exhaustive.sh referee_par.sh referee_ranges.js referee_report.js compare_gtow.js gtow_fixtures.js secret-scan.sh
+perf-ci.sh perf_ci.py perf_calib.rs"
 
 push=0; check=1; mode=train; branches=(); run_cmd=(); force_tier=
 usage() { sed -n '2,/^set /p' "$0" | grep '^#' | sed 's/^# \{0,1\}//'; exit 2; }
