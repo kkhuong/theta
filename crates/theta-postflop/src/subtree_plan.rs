@@ -632,7 +632,7 @@ impl Plan {
 
 /// The sweep layouts (see `Plan::oh`): 0 = folds, then one per showdown table.
 #[allow(clippy::type_complexity)]
-fn layouts(game: &Game, n: [u32; 2], tables: &[&Showdown]) -> Result<(Vec<Oh>, Vec<Th>, Vec<u32>, Vec<u16>), String> {
+pub(crate) fn layouts(game: &Game, n: [u32; 2], tables: &[&Showdown]) -> Result<(Vec<Oh>, Vec<Th>, Vec<u32>, Vec<u16>), String> {
     let hands_of = |q: usize| &game.t.hands[q];
     let nl = 1 + tables.len();
     if nl * 2 * 54 > u32::MAX as usize {

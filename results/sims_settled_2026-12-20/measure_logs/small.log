@@ -1,0 +1,17 @@
+theta: GPU not used, solved on the CPU: Apple M3 Pro, 14 cores found, but this theta was built without the GPU (cargo build --release --features gpu); solving on the CPU
+toy_turn 0.5%: early 50 it 0.03s ("target") / full 50 it 0.02s; max 0.00 pp, EV 0.000
+toy_turn 0.2%: early 77 it 0.03s ("target") / full 77 it 0.03s; max 0.00 pp, EV 0.000
+toy_turn 0.1%: early 96 it 0.03s ("target") / full 96 it 0.03s; max 0.00 pp, EV 0.000
+toy_turn 0.05%: early 120 it 0.04s ("settled") / full 150 it 0.05s; max 0.52 pp, EV 2.651
+3bp_a94r 0.5%: early 62 it 5.83s ("target") / full 62 it 5.82s; max 0.00 pp, EV 0.000
+3bp_a94r 0.2%: early 77 it 6.97s ("target") / full 77 it 6.96s; max 0.00 pp, EV 0.000
+3bp_a94r 0.1%: early 120 it 10.22s ("target") / full 120 it 10.21s; max 0.00 pp, EV 0.000
+3bp_a94r 0.05%: early 150 it 12.24s ("target") / full 150 it 12.21s; max 0.00 pp, EV 0.000
+turn_k72r4 0.5%: early 77 it 0.20s ("target") / full 77 it 0.20s; max 0.00 pp, EV 0.000
+turn_k72r4 0.2%: early 120 it 0.29s ("target") / full 120 it 0.29s; max 0.00 pp, EV 0.000
+turn_k72r4 0.1%: early 187 it 0.43s ("target") / full 187 it 0.42s; max 0.00 pp, EV 0.000
+turn_k72r4 0.05%: early 187 it 0.44s ("settled") / full 283 it 0.62s; max 0.23 pp, EV 2.062
+river_k72r49 0.5%: early 62 it 0.01s ("target") / full 62 it 0.01s; max 0.00 pp, EV 0.000
+river_k72r49 0.2%: early 120 it 0.02s ("target") / full 120 it 0.02s; max 0.00 pp, EV 0.000
+river_k72r49 0.1%: early 150 it 0.02s ("target") / full 150 it 0.02s; max 0.00 pp, EV 0.000
+river_k72r49 0.05%: early 233 it 0.03s ("target") / full 233 it 0.03s; max 0.00 pp, EV 0.000

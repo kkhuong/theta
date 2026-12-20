@@ -35,8 +35,9 @@ The master solver project (README.md). Part of the ~/Code monorepo: commit only 
   (`scripts/slot.sh start a BRANCH` gives `~/code-wt-theta-a` with its own warm build folder; never point one build
   folder at two checkouts; build there with `scripts/slot.sh run a -- cargo ...`), test what you changed with
   `scripts/test-affected.sh` while working, and merge with `scripts/integrate.sh --queue BRANCH` (a merge train: queued
-  branches merged together, gated once at the diff's tier, docs / web / full, a failing branch bisected out and left
-  unmerged, the rest pushed). Timings (`scripts/bench.sh run` / `ab`) run only in the night window 22:00-08:00
+  branches merged together, gated once at the diff's risk tier, docs / scripts / web / code / full: docs and scripts
+  build nothing and skip CI, code waits for CI's core jobs only, a failing branch bisected out and left unmerged, the
+  rest pushed; when integrate.sh warns that main's CI failed, fix it or report it: docs/agents.md section 9). Timings (`scripts/bench.sh run` / `ab`) run only in the night window 22:00-08:00
   (`BENCH_ANYTIME=1` otherwise); in the window builds and merges wait for the benchmark lock.
 - **Program names live in `programs.toml`** (Kevin 2026-12-17): the prefix (`theta`) and each program (`theta`, `theta-website`,
   `theta-upi`, `theta-desktop`, `theta-tracker`, `theta-data`, `theta-release`, `theta-check`). Code prints names from
