@@ -68,9 +68,14 @@ constant uint NONE32 = 0xFFFFFFFFu;
 // kp bit: the decision's regrets are an 8-bit row of the compact storage (`roff` its first word in `fp8`, `aux` its
 // index in `sc8` / `lo8`).
 constant uint R8 = 0x2000u;
-// Floats per half of the reductions (`red`): one per simdgroup (at most 32) and the 8-bit encoder's first and last
+// Floats per half of the reductions (`red`): one per simdgroup (at most 32), and with 8-bit rows (R8ROWS: the host
+// compiles the 8-bit path only for a tree that has them, so f32 trees run the plain code) the encoder's first and last
 // entries.
+#if R8ROWS
 constant uint RH = 40;
+#else
+constant uint RH = 32;
+#endif
 #define NSG (TG / 32)
 #define NCB ((52 + NSG - 1) / NSG + 1)
 
@@ -253,6 +258,7 @@ inline Row sweep(thread Ctx &c, uint v, GNode vn, uint kind, Row ro) {
 // NONE32: a left-out hand of an 8-bit row, whose regrets are 0). An f32 row, or an 8-bit row of every hand: k = np,
 // j = h. An 8-bit row without the hands its board blocks (`lt8`: kept count, each hand's kept index, the kept hands):
 // the CPU's `Packed::store_regrets` stores the kept hands' regrets as a row of that many hands.
+#if R8ROWS
 struct Keep { uint k; uint j[HPT]; float sc; bool r8; };
 
 inline Keep keep_of(thread Ctx &c, GNode n, uint np) {
@@ -276,6 +282,22 @@ inline float reg(thread Ctx &c, GNode n, thread const Keep &kk, uint i, uint q) 
     if (j == NONE32) return 0.0f;
     return kk.r8 ? dec8(code8(c.fp8 + n.roff, i * kk.k + j), kk.sc) : c.regrets[n.roff + i * kk.k + j];
 }
+#else
+// f32 rows only: a row of `np` hands, this thread's hand q at its own index.
+struct Keep { uint k; bool r8; };
+
+inline Keep keep_of(thread Ctx &c, GNode n, uint np) {
+    Keep x;
+    x.k = np;
+    x.r8 = false;
+    return x;
+}
+
+inline float reg(thread Ctx &c, GNode n, thread const Keep &kk, uint i, uint q) {
+    uint h = c.lid + q * TG;
+    return h < kk.k ? c.regrets[n.roff + i * kk.k + h] : 0.0f;
+}
+#endif
 
 // Regret-matching denominators of the decision `n` (`na` actions) for this thread's hands.
 inline Row denominators(thread Ctx &c, GNode n, uint na, thread const Keep &kk) {
@@ -301,7 +323,7 @@ inline Row strategy(thread Ctx &c, GNode n, uint na, uint np, uint a, Row den, t
     return s;
 }
 
-#if LI
+#if LI && R8ROWS
 // An 8-bit decision of the traverser on the way out: the new regrets `y` (DCFR+, this thread's hands, every action)
 // encoded as `crate::fp8::encode_words` does: the row's maximum over the kept hands, the scale, the seed from the
 // row's first and last entries, the codes with the per-hand guard (a hand whose codes all round to 0 but has a
@@ -480,7 +502,7 @@ template <uint D> Row visit(thread Ctx &c, uint v, Row ro, Row rt) {
         }
         val.x[q] = vv;
     }
-#if LI
+#if LI && R8ROWS
     if (kk.r8) encode8(c, vn, na, np, kk, buf);
 #endif
     return val;
@@ -687,7 +709,9 @@ impl SubtreeSolver {
         // One set of sweep rows: Rj (maxh), S (maxh + 1), C (2 maxh + 52), ST (32); two sets when 128+ node records
         // still fit beside them.
         let sweep = 4 * maxh + 53 + 32;
-        let fixed = 80 * 4 + 512;
+        // The reductions: 2 x 32 floats, 2 x 40 with 8-bit rows (`RH` in the shader).
+        let r8rows = game.is_compact();
+        let fixed = if r8rows { 80 } else { 64 } * 4 + 512;
         let nb = if TG_MEMORY >= 2 * sweep * 4 + fixed + 128 * (std::mem::size_of::<GNode>() + 16) { 2 } else { 1 };
         // Each cached node: its record and a terminal's coefficients.
         let ncap = (TG_MEMORY - nb * sweep * 4 - fixed) / (std::mem::size_of::<GNode>() + 16);
@@ -743,7 +767,7 @@ impl SubtreeSolver {
                 li as u32,
                 nb,
                 sweep,
-                format!("#define NUNITS {}\n", units.len())
+                format!("#define NUNITS {}\n#define R8ROWS {}\n", units.len(), r8rows as u32)
                     + &SHADER.replacen("using namespace metal;\n", &format!("using namespace metal;\n{}", crate::gpu::FP8_METAL), 1)
             );
             let opts = MTLCompileOptions::new();
