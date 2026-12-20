@@ -340,6 +340,16 @@ impl Grid {
         }
         Ok(Grid { actions, shares }.sorted())
     }
+    /// A small form for lists of charts: per action its code and, in `enc`, 169 characters (the index in
+    /// `0-9A-Za-z` times 2 %, the Range Library's encoding).
+    pub fn compact(&self) -> Value {
+        const AL: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+        json!({
+            "actions": self.actions.iter().map(|a| json!({"code": a.code, "allin": a.allin, "freq": round(a.freq, 2)})).collect::<Vec<_>>(),
+            "enc": self.shares.iter().map(|r| r.iter().map(|x| AL[((*x as f64) * 50.0).round().clamp(0.0, 50.0) as usize] as char).collect::<String>()).collect::<Vec<_>>(),
+        })
+    }
+
     /// Each action's label and overall frequency: what a row shows beside its chart.
     pub fn totals(&self) -> Value {
         Value::Array(self.actions.iter().map(|a| json!({"code": a.code, "label": a.label(), "freq": round(a.freq, 2)})).collect())
