@@ -1491,7 +1491,14 @@ mod tests {
         if !gpu_or_skip() {
             return;
         }
-        let boards: &[&str] = if small_only() { &["Kh 9h 5d 2d"] } else { &["7c 7d Ah", "7c 7d 7h", "Ks Kd 5h", "Kh 9h 5d 2d"] };
+        // A reduced tree needs a chance node (a turn at least), whose kernel a software adapter like WARP compiles for
+        // many minutes (THETA_GPU_TEST_SPOTS=small: the smallest river's tests only; it timed out the windows-warp job
+        // on 2026-12-20). lavapipe and real GPUs run it.
+        if small_only() {
+            eprintln!("skipped: THETA_GPU_TEST_SPOTS=small (a reduced tree needs a turn)");
+            return;
+        }
+        let boards: &[&str] = &["7c 7d Ah", "7c 7d 7h", "Ks Kd 5h", "Kh 9h 5d 2d"];
         for &board in boards {
             for li in [false, true] {
                 let mut cpu = reduced(board, li);
