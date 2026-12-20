@@ -1,0 +1,174 @@
++ D=results/leafnet_fgs_2026-12-20
++ R=results
+++ seq 1 90
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ break
++ E=
++ for f in /opt/in/eval_*.jsonl
++ '[' -f /opt/in/eval_pod1.jsonl ']'
++ E=/opt/in/eval_pod1.jsonl
++ for f in /opt/in/eval_*.jsonl
++ '[' -f /opt/in/eval_pod3.jsonl ']'
++ E=/opt/in/eval_pod1.jsonl,/opt/in/eval_pod3.jsonl
++ for f in /opt/in/eval_*.jsonl
++ '[' -f /opt/in/eval_pod_s2.jsonl ']'
++ E=/opt/in/eval_pod1.jsonl,/opt/in/eval_pod3.jsonl,/opt/in/eval_pod_s2.jsonl
++ cp results/gtopen2_2026-12-16/leafnet_icm/truth_icm.jsonl /opt/out/truth_icm.jsonl
++ for n in /opt/in/tour_*.tdat
+++ basename /opt/in/tour_v0.tdat .tdat
++ b=tour_v0
++ LEAFNET_TOUR_NET=/opt/in/tour_v0.tdat
++ /opt/theta/target/release/examples/leafnet_icm_eval /opt/out/truth_icm.jsonl 9 8 crates/theta-preflop/data/leafnet_icm.tdat
++ bash results/leafnet_fgs_2026-12-20/data.sh 20 2 2
+fgs 142 spots, icm 143 spots in 1217 s
++ '[' train = train ']'
+++ seq 1 180
++ for _ in $(seq 1 180)
++ '[' -f /opt/in/data_ready ']'
++ break
++ DATA=results/gtopen2_2026-12-16/leafnet_icm/data_icm.jsonl,results/leafnet_2026-12-14/data.jsonl,results/leafnet_2026-12-14/data_bench.jsonl
++ for f in $OUT/data_*.jsonl /opt/in/data_*.jsonl
++ '[' -s /opt/out/data_fgs_w0.jsonl ']'
++ DATA=results/gtopen2_2026-12-16/leafnet_icm/data_icm.jsonl,results/leafnet_2026-12-14/data.jsonl,results/leafnet_2026-12-14/data_bench.jsonl,/opt/out/data_fgs_w0.jsonl
++ for f in $OUT/data_*.jsonl /opt/in/data_*.jsonl
++ '[' -s /opt/out/data_fgs_w1.jsonl ']'
++ DATA=results/gtopen2_2026-12-16/leafnet_icm/data_icm.jsonl,results/leafnet_2026-12-14/data.jsonl,results/leafnet_2026-12-14/data_bench.jsonl,/opt/out/data_fgs_w0.jsonl,/opt/out/data_fgs_w1.jsonl
++ for f in $OUT/data_*.jsonl /opt/in/data_*.jsonl
++ '[' -s /opt/out/data_icm_w0.jsonl ']'
++ DATA=results/gtopen2_2026-12-16/leafnet_icm/data_icm.jsonl,results/leafnet_2026-12-14/data.jsonl,results/leafnet_2026-12-14/data_bench.jsonl,/opt/out/data_fgs_w0.jsonl,/opt/out/data_fgs_w1.jsonl,/opt/out/data_icm_w0.jsonl
++ for f in $OUT/data_*.jsonl /opt/in/data_*.jsonl
++ '[' -s /opt/out/data_icm_w1.jsonl ']'
++ DATA=results/gtopen2_2026-12-16/leafnet_icm/data_icm.jsonl,results/leafnet_2026-12-14/data.jsonl,results/leafnet_2026-12-14/data_bench.jsonl,/opt/out/data_fgs_w0.jsonl,/opt/out/data_fgs_w1.jsonl,/opt/out/data_icm_w0.jsonl,/opt/out/data_icm_w1.jsonl
++ for f in $OUT/data_*.jsonl /opt/in/data_*.jsonl
++ '[' -s /opt/in/data_extra.jsonl ']'
++ DATA=results/gtopen2_2026-12-16/leafnet_icm/data_icm.jsonl,results/leafnet_2026-12-14/data.jsonl,results/leafnet_2026-12-14/data_bench.jsonl,/opt/out/data_fgs_w0.jsonl,/opt/out/data_fgs_w1.jsonl,/opt/out/data_icm_w0.jsonl,/opt/out/data_icm_w1.jsonl,/opt/in/data_extra.jsonl
++ for frac in 0.25 0.5 1.0
++ LEAFNET_TOUR=1
++ LEAFNET_FRACTION=0.25
++ /opt/theta/target/release/examples/leafnet_train results/gtopen2_2026-12-16/leafnet_icm/data_icm.jsonl,results/leafnet_2026-12-14/data.jsonl,results/leafnet_2026-12-14/data_bench.jsonl,/opt/out/data_fgs_w0.jsonl,/opt/out/data_fgs_w1.jsonl,/opt/out/data_icm_w0.jsonl,/opt/out/data_icm_w1.jsonl,/opt/in/data_extra.jsonl /opt/out/tour_v1_0.25.tdat 40 5 48
++ LEAFNET_TOUR_NET=/opt/out/tour_v1_0.25.tdat
++ /opt/theta/target/release/examples/leafnet_icm_eval /opt/out/truth_icm.jsonl 9 8 crates/theta-preflop/data/leafnet_icm.tdat
++ '[' -n /opt/in/eval_pod1.jsonl,/opt/in/eval_pod3.jsonl,/opt/in/eval_pod_s2.jsonl ']'
++ /opt/theta/target/release/examples/leafnet_tour_eval /opt/in/eval_pod1.jsonl,/opt/in/eval_pod3.jsonl,/opt/in/eval_pod_s2.jsonl /opt/out/tour_v1_0.25.tdat
++ for frac in 0.25 0.5 1.0
++ LEAFNET_TOUR=1
++ LEAFNET_FRACTION=0.5
++ /opt/theta/target/release/examples/leafnet_train results/gtopen2_2026-12-16/leafnet_icm/data_icm.jsonl,results/leafnet_2026-12-14/data.jsonl,results/leafnet_2026-12-14/data_bench.jsonl,/opt/out/data_fgs_w0.jsonl,/opt/out/data_fgs_w1.jsonl,/opt/out/data_icm_w0.jsonl,/opt/out/data_icm_w1.jsonl,/opt/in/data_extra.jsonl /opt/out/tour_v1_0.5.tdat 40 5 48
++ LEAFNET_TOUR_NET=/opt/out/tour_v1_0.5.tdat
++ /opt/theta/target/release/examples/leafnet_icm_eval /opt/out/truth_icm.jsonl 9 8 crates/theta-preflop/data/leafnet_icm.tdat
++ '[' -n /opt/in/eval_pod1.jsonl,/opt/in/eval_pod3.jsonl,/opt/in/eval_pod_s2.jsonl ']'
++ /opt/theta/target/release/examples/leafnet_tour_eval /opt/in/eval_pod1.jsonl,/opt/in/eval_pod3.jsonl,/opt/in/eval_pod_s2.jsonl /opt/out/tour_v1_0.5.tdat
++ for frac in 0.25 0.5 1.0
++ LEAFNET_TOUR=1
++ LEAFNET_FRACTION=1.0
++ /opt/theta/target/release/examples/leafnet_train results/gtopen2_2026-12-16/leafnet_icm/data_icm.jsonl,results/leafnet_2026-12-14/data.jsonl,results/leafnet_2026-12-14/data_bench.jsonl,/opt/out/data_fgs_w0.jsonl,/opt/out/data_fgs_w1.jsonl,/opt/out/data_icm_w0.jsonl,/opt/out/data_icm_w1.jsonl,/opt/in/data_extra.jsonl /opt/out/tour_v1_1.0.tdat 40 5 48
++ LEAFNET_TOUR_NET=/opt/out/tour_v1_1.0.tdat
++ /opt/theta/target/release/examples/leafnet_icm_eval /opt/out/truth_icm.jsonl 9 8 crates/theta-preflop/data/leafnet_icm.tdat
++ '[' -n /opt/in/eval_pod1.jsonl,/opt/in/eval_pod3.jsonl,/opt/in/eval_pod_s2.jsonl ']'
++ /opt/theta/target/release/examples/leafnet_tour_eval /opt/in/eval_pod1.jsonl,/opt/in/eval_pod3.jsonl,/opt/in/eval_pod_s2.jsonl /opt/out/tour_v1_1.0.tdat

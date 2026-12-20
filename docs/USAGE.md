@@ -269,10 +269,14 @@ with a tree script too (its postflop functions are then not used).
 rounds, with every heads-up end valued by theta's leaf net (a small neural net trained on realization's own exact
 single-flop solves of random spots; [reference](reference/leafnet.md)) instead of solves: instant, so every heads-up
 end is valued every round; settings `rounds`, `round_iterations`, `average`, `cache_dir`; `THETA_LEAFNET=file.tdat`
-uses another net. Under ICM payouts (`equity: {"model": "icm"}`, no bounties) `icm: true` uses the **ICM leaf net**
-instead: trained on exact flop solves under tournament payouts and given each end's ICM pressure, it values a class as
-a share of what the pot is worth in prize money ([reference](reference/leafnet.md#the-icm-net); experimental, a small
-first model; `THETA_LEAFNET_ICM=file.tdat` uses another). Without it, ICM games value the flop with the chip net. Against Octopi at 20bb 8-max (results/leafnet_2026-12-14/README.md): mean gap 2.33 points per action
+uses another net. Under a tournament model (ICM, MTT ICM, FGS, bounties) `icm: true` uses the **tournament leaf
+net** instead: trained on exact flop solves under tournament payoffs and given each end's payoff pressure, read off
+the model's value of the stacks after the hand (under FGS: the simulated next hands, so a stack lost postflop is
+priced like a bust), it values a class as a share of what the pot is worth in prize money
+([reference](reference/leafnet.md#the-tournament-net-icm-mtt-icm-fgs-bounties); experimental;
+`THETA_LEAFNET_TOUR=file.tdat` uses another). Without a tournament net it uses the **ICM leaf net**, plain ICM only
+([reference](reference/leafnet.md#the-icm-net); `THETA_LEAFNET_ICM=file.tdat`). Without `icm`, tournament games value
+the flop with the chip net. Against Octopi at 20bb 8-max (results/leafnet_2026-12-14/README.md): mean gap 2.33 points per action
 (realization 2.66, buckets 1.43); the BB defends early opens as Octopi does but only 30 % against a BTN open, so it
 stays opt-in; the net was trained on only 204 spots this night (more are being generated).
 
@@ -303,6 +307,14 @@ stays opt-in; the net was trained on only 204 spots this night (more are being g
   share of the pot and `R`.
 - Pots of three or more players take the mean tables of the solved heads-up ends (out of position or last to act,
   by stack-to-pot ratio). Chip EV is exact; with ICM or bounties the pot share is applied in the model's units.
+- **Tournament payoffs** (`tournament: true`, 2026-12-20; ICM, MTT ICM, FGS, bounties): each flop solve pays its
+  terminals what the solve's own equity model says the stacks after the hand are worth (under FGS: the simulated
+  next hands from those stacks, then ICM; a stack of 0 busts its owner), read off 33 points of each end's value
+  curve (`realize::end_curve`). So a player who risks a stack postflop pays for it in prize money, as when
+  going all-in preflop. Without it the flops are solved for chips and each class's pot share is applied as a share of the
+  pot's prize-money swing (as if the tournament changed nothing after the flop). Same cost per flop as a chip solve,
+  plus the curve (FGS: one valuation of the next hands per point, seconds). How far the two are apart:
+  results/leafnet_fgs_2026-12-20/README.md.
 - Cost: one exact solve per flop per solved end, about 8-13 s per flop at 20bb on the M3 Pro (two flops at a time, about 0.7 GB each,
   each on every core): 8 ends x 8 flops is about 18 minutes per round; the check-down sampling itself is fast
   (50M deals in about 30 s). Results: `results/realize_2026-12-14`. Details: `crates/theta-preflop/README.md`, "Equity realization".

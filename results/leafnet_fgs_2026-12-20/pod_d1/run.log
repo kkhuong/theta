@@ -1,0 +1,80 @@
++ D=results/leafnet_fgs_2026-12-20
++ R=results
+++ seq 1 90
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ sleep 10
++ for _ in $(seq 1 90)
++ '[' -f /opt/in/ready ']'
++ break
++ E=
++ for f in /opt/in/eval_*.jsonl
++ '[' -f /opt/in/eval_pod1.jsonl ']'
++ E=/opt/in/eval_pod1.jsonl
++ for f in /opt/in/eval_*.jsonl
++ '[' -f /opt/in/eval_pod3.jsonl ']'
++ E=/opt/in/eval_pod1.jsonl,/opt/in/eval_pod3.jsonl
++ for f in /opt/in/eval_*.jsonl
++ '[' -f /opt/in/eval_pod_s2.jsonl ']'
++ E=/opt/in/eval_pod1.jsonl,/opt/in/eval_pod3.jsonl,/opt/in/eval_pod_s2.jsonl
++ cp results/gtopen2_2026-12-16/leafnet_icm/truth_icm.jsonl /opt/out/truth_icm.jsonl
++ for n in /opt/in/tour_*.tdat
+++ basename /opt/in/tour_v0.tdat .tdat
++ b=tour_v0
++ LEAFNET_TOUR_NET=/opt/in/tour_v0.tdat
++ /opt/theta/target/release/examples/leafnet_icm_eval /opt/out/truth_icm.jsonl 9 8 crates/theta-preflop/data/leafnet_icm.tdat
++ bash results/leafnet_fgs_2026-12-20/data.sh 60 2 2
+fgs 257 spots, icm 294 spots in 3625 s
++ '[' '' = train ']'
++ exit 0
