@@ -33,19 +33,27 @@
 theta is an open-source (AGPL-3.0-or-later) solver for no-limit Texas hold'em aimed at studying tournament and
 cash-game play. It combines a preflop engine compatible with HoldemResources Calculator (enumerated Fictitious Play/CFR$^+$
 and Monte Carlo CFR over arbitrary preflop and postflop trees), an exact heads-up postflop solver (vectorised
-Discounted CFR with suit isomorphism and 16-bit storage), and an exact three-player postflop solver. All three share one
+Discounted CFR with suit isomorphism), and an exact three-player postflop solver. All three share one
 payoff layer: chip EV with rake and live bet caps, the Malmuth--Harville independent chip model (ICM), tournament ICM over
 large fields, Future Game Simulation, knockout and progressive-knockout bounties, satellites, and a value-iteration
 ``continuation'' model. Because tournament payoffs make the game general-sum, every solver reports each player's exact
-best-response gain rather than a single exploitability. We describe the system and its techniques and report measurements
-on an Apple M3 Pro. On postflop-solver's K72r flop benchmark theta reaches 0.3\pct{} of the pot in 113\,s against 164\,s
+best-response gain rather than a single exploitability. To fit large trees, the heads-up solver picks its storage by an
+exact memory estimate: f32, 16-bit, or a compact format that keeps the river's regrets in 8 bits (a 4-bit-exponent,
+4-bit-mantissa code with unbiased, reproducible stochastic rounding) under DCFR$^+$'s last iterate, which brings a
+14.5-million-node flop tree from 76\,GB of regrets and averages to 9.0\,GB of regrets (9.2\,GB in all). GPU kernels (Metal, and WGSL through wgpu for
+Vulkan and DirectX~12) walk subtrees depth-first in on-chip memory and can share one solve with the CPU. We describe the
+system and its techniques and report measurements on an Apple M3 Pro. On postflop-solver's K72r flop benchmark theta reaches 0.3\pct{} of the pot in 113\,s against 164\,s
 for postflop-solver, run back to back on an idle machine; exact three-way showdown evaluators with full card removal run in
 $O(52n)$ (chip EV) and $O(100n)$ (ICM) per terminal; Rao--Blackwellised Monte Carlo runouts need 1.45--3$\times$ fewer
 deals for the same distance to a reference; and safe re-solving gadgets bring the full-game exploitability of answers to
-off-tree bets from 2.4--7.3\pct{} to 0.04--0.11\pct{} of the pot. We also report negative results: none of six recent
-CFR variants beats DCFR in wall time on our suite; the Metal GPU helps only with exact card bunching
-(4.7--8.3$\times$); and neither exact flop values nor a learned flop value net brings theta's 8-max 20\bb{} preflop
-solution closer to a commercial reference than a bucketed postflop abstraction does.
+off-tree bets from 2.4--7.3\pct{} to 0.04--0.11\pct{} of the pot. Against GTO Wizard on a turn spot, the remaining
+strategy gap traced to the library's per-runout river bet sizes, not to the solver: three solvers agree on one tree,
+and on GTO Wizard's own per-runout tree, rebuilt to the chip, the range EVs differ by 0.22\pct{} of the pot, inside the
+library's accuracy target. We also report negative results: none of six recent CFR
+variants beats DCFR in wall time on our suite; on the M3 Pro the GPU alone beats the CPU only with exact card bunching
+(4.7--8.3$\times$) and on compact-storage rivers and turns (1.4--2.5$\times$); 6-bit river codes are faster per
+iteration but converge to a higher floor; and neither exact flop values nor a learned flop value net brings theta's
+8-max 20\bb{} preflop solution closer to a commercial reference than a bucketed postflop abstraction does.
 \end{abstract}
 
 %=====================================================================
@@ -75,14 +83,22 @@ including exact $O(52n)$ and $O(100n)$ three-way showdown evaluators with card r
 milestone satellites, continuation values) used by preflop, Monte Carlo and both postflop solvers (\S\ref{sec:payoffs}).
 \item Measured engineering results: a DCFR kernel faster than postflop-solver on its own benchmark; suit-isomorphic
 builds; a finding that round-to-nearest 16-bit storage stalls and diverges while stochastic rounding does not
-(\S\ref{sec:kernel}); Rao--Blackwellised Monte Carlo runouts (\S\ref{sec:mc}); three bunching models (\S\ref{sec:bunching});
-GPU crossovers on unified memory (\S\ref{sec:gpu}).
+(\S\ref{sec:kernel}); Rao--Blackwellised Monte Carlo runouts (\S\ref{sec:mc}); three bunching models (\S\ref{sec:bunching}).
+\item Fitting large trees (\S\ref{sec:compact}): 8-bit floating-point river regrets during the solve, river rows without
+the hands later cards block, shared river subtrees, all applied only when a tree would not fit otherwise, and a memory
+estimate checked against measured peaks on five platforms.
+\item GPU kernels (\S\ref{sec:gpu}): a subtree-major kernel that keeps each hand's numbers in registers and terminal
+rows in on-chip memory, a portable deterministic WGSL version of it, and a CPU+GPU split of one solve; with an account of
+where the GPU is not faster.
 \item Study tools built on the solver: Restricted Nash Response for postflop ``trust the read'' and an exact
 decomposition of a bet's gain (\S\ref{sec:rnr}); a heads-up play mode with safe re-solving, whose gadgets we compare
 by full-game exploitability (\S\ref{sec:play}).
 \item Experiments with recent algorithms (\S\ref{sec:experiments}): asymmetric and scale-invariant predictive regret
 matching, last-iterate solving, a reproduction of ``ICM Out!''~\cite{li2026icmout}, plateau measurements for general-sum
-spots, and an honest account of two approaches that did not work (compiled CFR; exact and learned flop values in preflop solving).
+spots, and an honest account of approaches that did not work (compiled CFR; exact and learned flop values in preflop
+solving; 6-bit river codes).
+\item Validation against postflop-solver, an exact linear-programming oracle, a commercial preflop library, and GTO Wizard
+(\S\ref{sec:gtow}), where the tree specification, not the solver, explains the remaining difference.
 \end{enumerate}
 \S\ref{sec:comparison} compares theta with existing solvers by documented features; \S\ref{sec:limits} lists limitations.
 
@@ -157,37 +173,42 @@ GTOpen~\cite{gtopen} (Apache-2.0). Figure~\ref{fig:arch} and Table~\ref{tab:crat
 
 \begin{figure}[t]
 \centering
-\begin{tikzpicture}[font=\footnotesize, box/.style={draw, rounded corners=2pt, align=center, minimum height=0.75cm, inner sep=3pt}, >={Stealth[length=2mm]}]
-\node[box, minimum width=2.6cm] (cli) {\code{theta} CLI};
-\node[box, minimum width=2.6cm, right=0.3cm of cli] (upi) {\code{theta-upi}\\(UPI commands)};
-\node[box, minimum width=3.6cm, right=0.3cm of upi] (srv) {\code{theta-website}: web GUI,\\HTTP API, MCP (stdio)};
-\node[box, minimum width=11.5cm, below=0.45cm of upi] (api) {\code{theta-api}: every operation as JSON in / JSON out with a JSON Schema; solve cache; estimates; auto-tuning; Play};
-\node[box, minimum width=2.7cm, below left=0.45cm and -2.2cm of api] (core) {\code{theta-core}\\preflop (enumerated, MC),\\FGS, continuation,\\bunching tables};
-\node[box, minimum width=2.6cm, right=0.25cm of core] (hu) {\code{theta-postflop}\\heads-up DCFR, CPU\\and Metal GPU; RNR, WHY};
-\node[box, minimum width=2.4cm, right=0.25cm of hu] (mw) {\code{theta-multiway}\\exact 3-way (and\\small 4-way) CFR};
-\node[box, minimum width=2.4cm, right=0.25cm of mw] (re) {\code{theta-realize}\\exact / learned flop\\values for preflop};
-\node[box, minimum width=11.5cm, below=2.0cm of api] (fmt) {\code{theta-save}: \code{.theta} (preflop, heads-up, multiway), HRC \code{.hrcz}, Pio \code{.cfr}; hand histories; tree scripts};
-\draw[->] (cli) -- (api); \draw[->] (upi) -- (api); \draw[->] (srv) -- (api);
-\foreach \n in {core,hu,mw,re} { \draw[->] (api.south -| \n.north) -- (\n.north); \draw[->] (\n.south) -- (fmt.north -| \n.south); }
+\begin{tikzpicture}[font=\footnotesize, box/.style={draw, rounded corners=2pt, align=center, minimum height=0.75cm, inner sep=0.1cm}, >={Stealth[length=2mm]}, node distance=0.4cm and 0.2cm]
+\node[box, text width=2.4cm] (cli) {\code{theta} CLI};
+\node[box, text width=2.4cm, right=of cli] (upi) {\code{theta-upi}\\(UPI commands)};
+\node[box, text width=3.8cm, right=of upi] (srv) {\code{theta-website}: web GUI,\\HTTP API, MCP (stdio)};
+\node[box, text width=2.4cm, right=of srv] (desk) {\code{theta-desktop}\\(desktop app)};
+\node[box, text width=12.2cm, below=of cli.south west, anchor=north west] (api) {\code{theta-api}: every operation as JSON in / JSON out with a JSON Schema; solve cache; auto-tuning};
+\node[box, text width=5.9cm, below=of api.south west, anchor=north west] (study) {\code{theta-study}: postflop sessions, storage and\\device choice, flop reports, hand review};
+\node[box, text width=5.9cm, right=of study] (play) {\code{theta-play}: play vs theta\\(blueprint, safe re-solving)};
+\node[box, text width=3.6cm, minimum height=1.3cm, below=of study.south west, anchor=north west] (pre) {\code{theta-preflop}: enumerated and Monte Carlo preflop, FGS, continuation, realization};
+\node[box, text width=4.2cm, minimum height=1.3cm, right=of pre] (post) {\code{theta-postflop}: exact heads-up and 3-way DCFR; f32, 16-bit, compact storage; Metal, wgpu};
+\node[box, text width=3.6cm, minimum height=1.3cm, right=of post] (fmt) {\code{theta-pio}, \code{-hrc}, \code{-save}, \code{-script}, \code{-history}: formats of other programs};
+\node[box, text width=12.2cm, below=of pre.south west, anchor=north west] (found) {\code{theta-cards}: cards, ranges, evaluator, isomorphism, equity; \code{theta-payout}: chip EV, ICM, bounties; \code{theta-runtime}: tuning, threads, memory limits};
+\draw[->] (cli) -- (cli |- api.north); \draw[->] (upi) -- (upi |- api.north); \draw[->] (srv) -- (srv |- api.north); \draw[->] (desk) -- (desk |- api.north);
+\draw[->] (study.north |- api.south) -- (study.north); \draw[->] (play.north |- api.south) -- (play.north);
+\foreach \n in {pre,post,fmt} { \draw[->] (\n.north |- study.south) -- (\n.north); \draw[->] (\n.south) -- (\n.south |- found.north); }
 \end{tikzpicture}
-\caption{Architecture. All interfaces call the same operations; the engines share three foundation crates (Table~\ref{tab:crates}): one implementation each of cards, ranges, the evaluator, suit isomorphism and equity (theta-cards), of the payoff models (theta-payout) and of tuning and resources (theta-runtime).}
+\caption{Architecture in layers (interfaces, operations, services, engines and compatibility crates, foundations). All
+interfaces call the same operations; a crate uses only lower layers, and the two engines do not use each other. The
+foundations hold one implementation each of cards, ranges, the evaluator, suit isomorphism and equity, of the payoff
+models, and of tuning and resource limits.}
 \label{fig:arch}
 \end{figure}
 
 \begin{table}[t]
 \centering\small
-\begin{tabularx}{\linewidth}{@{}lX@{}}
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{2.7cm}X@{}}
 \toprule
 Crate & Content \\
 \midrule
 theta-cards & cards, combos and the 169 hand classes, ranges (HRC and Pio syntax), one 5--7-card evaluator (tables generated at build time, 5--6\,ns per hand; it ranks all 156.7\,M five-, six- and seven-card hands exactly as every evaluator it replaced), suit isomorphism, hand categories, equity, card removal \\
-theta-payout, -runtime & chip EV, ICM, MTT ICM, satellites and bounties; tuning, threads, memory budgets, system information \\
-theta-core & enumerated push/fold and preflop-tree solver over 169 hand classes (Fictitious Play or CFR$^+$, at most three players per pot); Monte Carlo CFR over arbitrary trees with postflop betting and card abstraction; FGS, continuation values \\
-theta-postflop & exact heads-up postflop solver: fast DCFR kernel, CFR variants, 16-bit storage, suit isomorphism, bunching, node locks, payoff tables, RNR, WHY, Metal GPU path; Pio-compatible solving modes used by theta-upi \\
-theta-multiway & exact 3-way postflop CFR (and 4-way for small trees) with side pots, rake, caps and every payoff model \\
-theta-realize & exact flop solves (``realization'') and a learned value net for valuing flops inside the preflop solver \\
-theta-api / cli / server & operations, CLI, web GUI, HTTP and MCP; theta-upi: Pio's UPI command language \\
-theta-save, -library, -script & \code{.theta}, \code{.hrcz} and \code{.cfr} files, structures and saved ranges, tree scripts \\
+theta-payout, -runtime & chip EV, ICM, MTT ICM, satellites and bounties; tuning, threads, memory limits (cgroup-aware), system information \\
+theta-preflop & enumerated push/fold and preflop-tree solver over 169 hand classes (Fictitious Play or CFR$^+$, at most three players per pot); Monte Carlo CFR over arbitrary trees with postflop betting and card abstraction; FGS, continuation values; exact and learned flop values (``realization'') for preflop solving \\
+theta-postflop & exact heads-up postflop solver (fast DCFR kernel, CFR variants, f32, 16-bit and compact storage, suit isomorphism, bunching, node locks, payoff tables, RNR, WHY, memory estimates, Metal and wgpu GPU kernels, CPU+GPU split) and exact 3-way postflop CFR (and 4-way for small trees) with side pots, rake, caps and every payoff model \\
+theta-study, -play & heads-up postflop sessions (storage and device choice, nodes, locks, saves), flop reports, hand review; play vs theta \\
+theta-api / cli / server & operations, CLI, web GUI, HTTP and MCP \\
+theta-pio, -hrc, -save, -script, -history & Pio's UPI command language and \code{.cfr} files; HRC's \code{.hrcz}; \code{.theta}; HRC tree scripts; hand histories \\
 theta-check & cross-check of theta-postflop against postflop-solver on fixed spots \\
 \bottomrule
 \end{tabularx}
@@ -201,8 +222,9 @@ HTTP API, a Model Context Protocol (MCP) server for programmatic clients, and th
 so any GUI action is scriptable. \code{theta-upi} accepts Pio's UPI command scripts.
 
 \paragraph{Estimates, budgets and caching.} Postflop solvers count the tree without building it and predict memory
-and time before allocating (heads-up: memory within $\sim$2\pct{} on the flops measured; multiway: CPU time within
-$\sim$30\pct); a solve over a memory limit (default half the free memory) is refused before it starts. Solves are cached
+and time before allocating (heads-up memory: \S\ref{sec:estimate}; multiway CPU time within $\sim$30\pct). The memory
+limit defaults to what the machine can give without swapping; a heads-up solve takes the first storage whose estimate
+fits it (\S\ref{sec:compact}), and a solve that fits in none is refused before it starts. Solves are cached
 on disk under a SHA-256 key of the normalised arguments, theta's version, the build and the compatibility mode;
 Monte Carlo seeds are part of the key.
 
@@ -218,7 +240,10 @@ instead of 0.2\,s, four FGS processes at once hold 128\,MB of private memory ins
 
 \paragraph{Determinism.} Every parallel reduction in the postflop kernels writes per-child rows and sums them in child
 order, so results are bit-identical for any thread count; DCFR discounts avoid \code{powf} so they are identical across
-platforms. Monte Carlo solves are repeatable on one thread.
+platforms. Stochastic rounding draws its random bits from a hash of the row's own numbers and the entry's index, so
+16-bit and 8-bit storage are deterministic too. The GPU kernels give the same bits for every way of cutting the tree
+into work units and every run (\S\ref{sec:gpu}), and a CPU+GPU split with a fixed share gives the same bits every run.
+Monte Carlo solves are repeatable on one thread.
 
 \paragraph{Compatibility checks.} The enumerated and Monte Carlo preflop engines were compared with HRC on identical
 inputs: the same trees, end-state equities and per-class strategies after every iteration, with zero difference, for
@@ -230,7 +255,9 @@ environment switch (\code{THETA\_COMPAT=hrc}) keeps HRC's behaviour where it dif
 cores, 14-core GPU, 18\,GB unified memory, macOS). Much of the work ran while the machine was shared with other jobs
 (load averages of 7 to 100 are recorded in the result files). Iteration counts and exploitability trajectories are
 deterministic and do not depend on load; wall times are noisy unless we state that they come from an idle-machine window
-(medians of 3 rotated repeats after a warm-up, each in its own process).
+(medians of 3 rotated repeats after a warm-up, each in its own process). The memory estimate was also checked on
+GitHub's hosted runners (Linux x86\_64 and arm64, macOS arm64 and x86\_64, Windows), and the portable GPU kernel on
+software Vulkan and DirectX~12 adapters there.
 
 %=====================================================================
 \section{Techniques and refinements}\label{sec:techniques}
@@ -256,10 +283,11 @@ per-node vectors: each tree has one regret arena and one strategy-sum arena (an 
 storage), sized exactly from the tree's entry count, mapped from the operating system and returned to it when the tree is
 dropped. Rows are handed out in depth-first pre-order, so a subtree is one contiguous region of each arena and a decision's
 two rows share an offset; a row is a slice handle, so every walk and reader is unchanged and results are bit-identical.
-The nodes themselves (children, actions, boards inline) live in a third arena in the same order: on K72r 172\,MB in one
-block instead of 241.5\,MB in 2.2\,M allocations. The memory model is 8 bytes per regret entry, plus the exact node
-metadata, plus 150 bytes per node for scratch and hand tables (16-bit: 4 and 190); on a 372,568-node flop tree it predicts
-the measured peak to 0.2\pct. postflop-solver's K72r benchmark tree (Kh7d2c, bets 33/75\pct{} and all-in, 3500 behind a
+The nodes themselves (children, actions, boards inline) live in a third arena in the same order. A row or list handle is
+16 bytes (its block, a 32-bit offset and a 32-bit length), and decisions with the same menu share one immutable action list,
+since a tree has few distinct menus: K72r's node metadata takes 133\,MB, against 172\,MB with 24-byte handles and a list
+per decision and 241.5\,MB in 2.2\,M allocations before the arena. The memory estimate is given in \S\ref{sec:estimate}.
+postflop-solver's K72r benchmark tree (Kh7d2c, bets 33/75\pct{} and all-in, 3500 behind a
 1000 pot) has 1.58\,M nodes and 550\,M entries: 4.4\,GB of storage and 4.7\,GB resident, against 5.4\,GB with per-node
 vectors (the allocator rounded each of about 1.1\,M vectors up to its size class). Building the tree takes 0.12\,s and peaks
 at 200\,MB, since arena pages are touched only when the solve writes them.
@@ -328,11 +356,123 @@ hand's best; full walks every 10th iteration) saves 13\pct{} of terminal evaluat
 converges more slowly below 0.1\pct{} (river to 0.05\pct: 290 vs 165 iterations), so it is an option. Exploitability
 and all reported values never use pruning.
 
+\subsection{Fitting large trees: compact storage and storage selection}\label{sec:compact}
+
+Commercial libraries solve flops with several bet sizes per street and raise level. The tree theta builds for GTO
+Wizard's saved menus on Ks7d2c (40\bb{} BTN vs BB single-raised pot; the library's flop menus, and the turn and river menus
+saved for one runout applied to every runout, raises by level, all-in when a bet commits 65\pct{} of the stack) has 14,530,320 nodes and
+9.53\,G regret entries (actions $\times$ hands of the acting player), \textbf{99.35\pct{} of them on the river}. Regrets and
+strategy sums would take 76.3\,GB in f32 and 38.1\,GB in 16-bit storage; suit isomorphism removes nothing on a rainbow flop.
+theta therefore has a third storage aimed at the river.
+
+\paragraph{The algorithm.} Compact storage keeps no strategy sums: it solves with DCFR$^+$ and returns the last iterate,
+whose cost in iterations E3 measured (\S\ref{sec:e3}). DCFR$^+$ clips regrets at zero, so the stored numbers need no sign.
+Flop and turn regrets stay f32; river regrets take one byte. Exploitability is computed by the ordinary best-response walk
+on the decoded stored strategy, so a solve that reports its target holds a strategy that meets it. A last iterate can
+spike for a few checks; when an iteration or time limit arrives during a spike, the solve checks twice as often and runs
+up to a further quarter of the limit until the exploitability is back near its recent best, and otherwise stops and flags
+the answer as possibly unreliable.
+
+\paragraph{The 8-bit code.} A river decision's row (its actions $\times$ hands, all $\ge0$) is one f32 scale and one byte per
+entry. Code 0 is zero; code $c\in\{1,\dots,255\}$ with $e=\lfloor(c-1)/16\rfloor$ and $m=(c-1)\bmod16$ is
+\[
+\mathrm{scale}\cdot 2^{e-15}\,(1+m/16),
+\]
+a floating-point number with 4 exponent and 4 mantissa bits; the scale maps the row's largest regret to the top code (1.875
+scale units). Every entry down to $2^{-15}$ of the row's largest keeps 4 significant bits (steps of 3.1--6.3\pct{} of its value);
+smaller ones round to 0 or the smallest code. Rounding is stochastic and unbiased, by the argument of
+\S\ref{sec:kernel}~\cite{gupta2015limited}: adding a uniform 19-bit number below the four kept mantissa bits of the f32 and
+truncating rounds up with probability equal to the dropped fraction, and a carry moves into the next binade, which is the
+next code. The random bits are a hash of the row's length, scale, first and last values and the entry's index, so the bits
+do not depend on the thread count, and the encoding loop has no branch and vectorises. One rounding is biased on purpose: a
+hand with any positive regret keeps at least the smallest code on its largest one. Without this guard a hand far below its
+row's maximum occasionally decoded as all zeros, regret matching then played it uniformly, and the last iterate spiked
+(turn\_srp: 5.3\pct{} of the pot at iteration 200, against 0.18\pct{} with the guard and 0.17\pct{} in f32). Two codes share
+a 16-bit word of the 16-bit storage's arena, so compact rows reuse its layout. The code is close in spirit to the 8-bit
+floating-point formats used to train neural networks~\cite{micikevicius2022fp8}; the choice was made by emulation (DCFR$^+$
+in f32 with the river re-stored after every iteration): a linear 8-bit code with one scale per row diverged
+(turn\_srp, 0.49\pct{} of the pot at 400 iterations against 0.055\pct{} for the f32 last iterate), because hands far below their
+row's largest regret lose all precision, while the floating code tracked f32 (0.073\pct).
+
+\paragraph{Accuracy.} Against f32 DCFR (the averaged strategy) and the f32 last iterate (\code{low\_memory}, the same
+algorithm without the code), on six spots from GTO Wizard's MTT library (8-max, 40\bb, \textbf{ante 0.125\bb{} from every player,
+taken from the stack}; BTN opens 2.3\bb, BB calls; a monotone flop, four turns of different textures including one 100\bb{} deep,
+and a polarised river), each solved until its first check at 0.3\pct{} and at 0.1\pct{} of the pot: range EVs agree with f32 within
+0.055\pct{} of the pot (0.3\pct{} target) and 0.041\pct{} (0.1\pct), and with \code{low\_memory} within 0.009\pct. Root and
+next-decision frequencies differ from \code{low\_memory} by at most 1.8 points at 0.3\pct{} (5.1 on one turn) and 0.54 points
+at 0.1\pct. Larger differences from f32 (up to 8.7 points at 0.3\pct, on a nearly indifferent flop lead) appear equally for
+\code{low\_memory}: they belong to the last iterate, not the code, and shrink as both converge. The same holds for small
+frequencies: actions the averaged answer plays 0.1--3.4\pct{} of the time are 0--1.1\pct{} in both last-iterate answers,
+which drop an action whose regret is not positive; small actions both keep agree within 0.1--0.7 points. Per iteration
+compact costs about 35\pct{} more than \code{low\_memory} (decoding and encoding the river).
+
+\paragraph{Two memory levers.} Two further reductions apply to compact trees.
+\emph{Trimmed rows}: a river decision's row leaves out the hands that hold a card dealt after the root (from a flop root the
+turn and river cards: 8.1\pct{} of a range's hands). One list of left-out hands per river board and player is shared by the
+board's decisions; a row is spread into a full-length buffer after decoding and gathered before encoding, so walks, readers and
+saves see full rows, and the left-out hands' regrets are zero (they never reach the decision). The row's maximum and random
+seed are then taken over the kept hands only, so the answers move within the 8-bit rounding.
+\emph{Shared river subtrees}: under a turn line every river card's subtree has the same shape (menus, pots, investments).
+A compact build keeps the shape once, with decisions numbered from zero, and per card only its rows, its showdown table and its
+left-out hands. A walk builds each card's subtree as an ordinary subtree for the visit (the shape's nodes in a small arena of
+their own, the card's rows copied in and back), and skips a card it would not enter; code that needs persistent nodes (a node
+read, a lock, a UPI command, the GPU) builds the deals it touches for good. The visited subtrees are the unshared nodes with
+the same numbers, walked in the same order, so answers are bit-identical to the unshared tree (unit-tested on turn and flop
+roots, an isomorphic flop, and several CFR variants). On the GTO Wizard flop above the two levers take the estimate from
+11.33\,GB (regrets 9.73\,GB, node metadata 1.51\,GB) to 9.17\,GB (regrets 8.96\,GB, metadata 0.12\,GB); building the tree
+peaks at 0.16\,GB, since the rows are mapped but untouched until the first iteration.
+
+Both levers cost time per iteration (Table~\ref{tab:levers}), and trimmed rows were not faster to a given accuracy (turn to
+1.0\pct{} and a one-size flop to 1.5\pct{} of the pot: the same iteration counts, 0--5\pct{} more time). A first merge with both on
+by default made compact solves 4--11\pct{} slower. So the levers are applied only when needed: a compact solve uses none if its
+estimate without them fits the memory limit, otherwise the first of \emph{share}, \emph{trim}, \emph{both} (cheapest first)
+whose estimate fits, otherwise it is refused, naming the sizes. Saves hold full f32 rows and load across lever settings.
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Tree (nodes) & & none & trim & share & both \\
+\midrule
+one size per street (485,464) & peak RSS & 444\,MB & 419\,MB & 402\,MB & 380\,MB \\
+ & time per iteration & $+$0.4\pct & $+$6.4\pct & $+$2.7\pct & $+$8.2\pct \\
+light menus (2,071,796) & peak RSS & 1,715\,MB & 1,604\,MB & 1,516\,MB & 1,403\,MB \\
+ & time per iteration & $+$0.1\pct & $+$7.0\pct & $+$3.5\pct & $+$10.2\pct \\
+GTO Wizard's menus (14,530,320) & estimate & 11.33\,GB & -- & -- & 9.17\,GB \\
+\bottomrule
+\end{tabular}
+\caption{Compact storage's levers on Ks7d2c (GTO Wizard MTT library, 8-max 40\bb, BTN opens 2.3\bb, BB calls; \textbf{ante 0.125\bb{}
+from every player, taken from the stack}; flop pot 6.1\bb, 37.7\bb{} behind). Time against the build without the levers' code;
+quiet M3 Pro, 11 threads, medians of 3, 20 and 6 iterations. The levers' answers: share bit-identical, trim within rounding.}
+\label{tab:levers}
+\end{table}
+
+\paragraph{Storage selection.} A heads-up solve's \code{storage} is \code{f32}, \code{16bit}, \code{compact} or \code{auto}
+(the default), which takes the first of f32, 16-bit and compact whose estimate fits the memory limit. Every tree that fits in
+f32 is solved exactly as before; a tree that would have been refused is solved in a smaller storage, and the answer reports
+the storage, the levers and the reason.
+
+\paragraph{The memory estimate.}\label{sec:estimate} The estimate is a sum of parts counted from the tree without building
+it: the rows, exact per storage (including the compact rows' kept entries and 16-bit words under each lever setting); the
+node metadata, exact (with the shared subtrees' shapes); one showdown table per river board; 2\,KB per thread and hand of the
+larger range for scratch (256 bytes on a river); and a constant for the process (13\,MB, 23\,MB for a tree that deals cards)
+plus 2 bytes per node. On Linux 21\,MB are added, and 5\,MB per solving thread for trees that deal cards: there the process's
+mapped code counts as resident and glibc keeps freed scratch resident. The limit it is compared with is the memory the
+machine can give without swapping: on macOS free, purgeable and file-cache pages above the cache floor plus inactive anonymous
+pages at what compressing them frees (calibrated by growing an incompressible allocation until swap grew), with at least an
+eighth of the RAM; on Linux \code{MemAvailable}, or inside a control group the least room
+$\mathrm{limit}-(\mathrm{usage}-\mathrm{inactive\ file})$ over the process's group and its ancestors, each level's limit
+being $\min(\code{memory.max},\code{memory.high})$ (the working set that Kubernetes evicts on); on Windows the available
+physical memory. We measured each solve's peak resident memory against its estimate on five hosted platforms (Linux x86\_64
+and arm64, macOS arm64 and x86\_64, Windows; four spots from a 45-node river to a 2.07\,M-node flop, f32 and compact, one
+and four threads): with the Linux term every peak was at or below its estimate (68 runs). On the M3 Pro (11 threads) flop
+and turn peaks were within $-1.3$ to $+1.2\pct$ of the estimate.
+
 \subsection{Exact three-player postflop}\label{sec:multiway}
 
-theta-multiway solves three-player postflop spots with no card abstraction: every combo of every player is its own hand,
+theta-postflop's three-player mode solves three-player postflop spots with no card abstraction: every combo of every player is its own hand,
 card removal among all players (and the folded players' cards under bunching) is exact, side pots, rake and caps are
-applied by theta-core's pot distribution, and every payoff model is available. The algorithm is full-traversal vector DCFR
+applied by theta-preflop's pot distribution, and every payoff model is available. The algorithm is full-traversal vector DCFR
 with alternating updates (MCCFR, CFR$^+$, PCFR$^+$, linear and vanilla CFR are options; \S\ref{sec:experiments}).
 
 \paragraph{Showdown evaluation.} For the traverser's hand $h$, a three-way showdown's value is a sum over the
@@ -405,7 +545,7 @@ a CCE there, not a Nash equilibrium. A test checks that installing the computed 
 \paragraph{Heads-up.} A heads-up terminal has three outcomes (OOP wins, IP wins, split; a fold has one). theta
 enumerates the distinct terminals (kind, pot, investments, rake, final stacks per outcome) and lets the payoff layer
 assign each player a value per outcome. Utilities can be any function of the final stacks; ICM, KO, PKO, MTT ICM and FGS
-values are computed by theta-core's valuation code, each distinct end state once. The showdown sweep then weights
+values are computed by theta-preflop's valuation code, each distinct end state once. The showdown sweep then weights
 the win/lose/split reach masses by $(w-t)W + (l-t)L + tM$ instead of chips. Each player runs CFR on its own values; the
 solver reports $g_{\mathrm{OOP}}$ and $g_{\mathrm{IP}}$ in payout units. Multiway terminals are handled the same way with
 weak orders of the hands still in. Seat order for valuation is [OOP, IP, others].
@@ -504,7 +644,7 @@ roots only), \emph{separable} (default)
 K_{xy}=\frac{\rho(B+x+y)\rho(B)}{\rho(B+x)\rho(B+y)}-1,
 \]
 which needs only tables of up to four cards and runs in the ordinary sweep with $3\times52$ per-card accumulators, and
-\emph{marginal} ($K=0$), used by theta-multiway. Against Monte Carlo on random six-card dead sets with six folded players
+\emph{marginal} ($K=0$), used by the three-player mode. Against Monte Carlo on random six-card dead sets with six folded players
 (mean effect $|\rho-1| = 0.137$), separable with 4M sampled deals errs by about 0.0014; independent groups of three by
 0.0095. With no bets (weights only), theta's exact model reproduces postflop-solver's per-hand EVs to 0.000\pct{} of
 the pot, separable to 0.001\pct, marginal to 0.015\pct. In BTN-vs-BB 8-max single-raised pots (6 folded players; GTO
@@ -513,18 +653,22 @@ $+0.039$\bb{} (under 1.5\pct{} of the pot); the largest effect is on ace-high bo
 $\to$ 94.0\pct). Separable costs about 5$\times$ the time per iteration of no bunching; marginal 1--1.5$\times$ and within
 0.002\bb{} of separable in every solve; exact 70--150$\times$.
 
-\subsection{GPU on unified memory}\label{sec:gpu}
+\subsection{GPU kernels}\label{sec:gpu}
 
-An optional Metal path flattens a heads-up game breadth-first into shared (unified-memory) buffers filled directly from
-the tree's nodes and runs whole DCFR iterations per command buffer: regret matching, reaches down one dispatch per depth,
-terminal values (a threadgroup of 64 threads per terminal with per-card prefix sums and a binary search per hand),
-values and updates up per depth, in f32. It supports chip EV with rake, payoff tables and exact bunching (a dense
-matrix--vector product per terminal). Agreement tests compare exploitability or per-player gains, game values and every
-hand's root EV with the CPU kernel. Table~\ref{tab:gpu} shows where it does and does not help. The GPU's regret and
-strategy-sum buffers wrap the game's own page-aligned arenas without a copy (decision offsets are arena offsets), with
-results bit-identical to a copied path; with its current strategy, reaches and values, a small flop peaks at 1.03\,GB
-(2.05\,GB with copies). On a loaded machine the GPU also wins plain turns (4.1\,ms vs 7--21\,ms on the CPU),
-but idle it does not. The solver's \code{auto} device therefore uses the GPU only for exact bunching.
+theta has two Metal kernels for heads-up trees and a portable version of the newer one; all run whole DCFR iterations in
+f32 on the GPU and are checked against the CPU kernel (exploitability or per-player gains, game values, every hand's root
+EV, action frequencies). On Apple silicon the GPU's regret and strategy-sum buffers wrap the game's own page-aligned
+arenas without a copy (decision offsets are arena offsets), with results bit-identical to a copied path. Unlike
+GPU-CFR~\cite{gpucfr2026}, which compiles a game to static dataflow and replays it as a CUDA graph, both kernels interpret
+a flattened copy of theta's tree, so locks, payoff tables and storage formats stay those of the CPU path.
+
+\paragraph{Breadth-first kernel.} The first kernel flattens the game breadth-first and runs one dispatch per depth: regret
+matching, reaches down, terminal values (a threadgroup of 64 threads per terminal with per-card prefix sums and a binary
+search per hand), values and updates up. It keeps a value row per node and a reach row per decision in device memory, so
+every level streams rows through memory. It supports chip EV with rake, payoff tables, exact bunching (a dense
+matrix--vector product per terminal), and the last-iterate modes including compact storage (a threadgroup per 8-bit
+decision encodes the row exactly as the CPU does). Table~\ref{tab:gpu} shows that on the M3 Pro it helps only with exact
+bunching; with its working rows a small flop peaks at 1.03\,GB (2.05\,GB with copies).
 
 \begin{table}[t]
 \centering\small
@@ -541,19 +685,160 @@ turn, exact bunching & 30 & 112 & 24.0 & \textbf{4.7$\times$ faster} \\
 small flop, chip EV & 10 & 83 & 94 & 1.13$\times$ slower \\
 \bottomrule
 \end{tabular}
-\caption{Metal GPU vs the CPU kernel, medians of 3. river\_srp/turn\_srp (pot 1000, 2000 behind, 33/75\pct{} and all-in, cap 2;
-flop Kh7d2c one 75\pct{} bet per street); ICM 50/30/20 with a third player; exact bunching of two folded players. No ante.}
+\caption{Breadth-first Metal kernel vs the CPU kernel, medians of 3. river\_srp/turn\_srp (pot 1000, 2000 behind, 33/75\pct{}
+and all-in, cap 2; flop Kh7d2c one 75\pct{} bet per street); ICM 50/30/20 with a third player; exact bunching of two folded
+players. No ante.}
 \label{tab:gpu}
 \end{table}
+
+\paragraph{Subtree-major kernel.} The second kernel walks the tree depth-first, as the CPU does, one threadgroup per
+\emph{unit}. The pre-order tree is cut into units of about equal work: the unit with the most terminals is split at its root
+(which becomes a \emph{top} node and its children units) while that lowers the estimated time of a pass,
+$T_{\max} + \tfrac12(\#\text{top nodes} + \#\text{units})$ with $T_{\max}$ the largest unit's terminal count (river\_srp:
+7 units under 2 top nodes; turn\_srp: 250 units, the river subtrees and turn terminals, under 11). A pass is two dispatches:
+all units side by side, then one threadgroup walks the top nodes, reading each unit root's value row as a leaf. A unit's
+threadgroup first computes its root's reaches from the ranges along the path, then walks the unit exactly as the CPU's walk
+does: regret matching on entry, children's reaches, terminal values, values back up, the DCFR update of the traverser's
+decisions on the way out. Each thread owns one hand of each player (two above 1024 hands), and the walk is a template
+instantiated per tree level with one call site per level, so each level's opponent reach, own reach, regret-matching
+denominators and children's values stay in registers. Only a terminal needs a whole opponent row: it is written into
+threadgroup memory in strength order and per card (each card's holders in strength order), with the raw row for the
+same-combo term and 32 chunk totals, $4n+85$ floats (21.6\,KB at 1326 hands, under the 32\,KB limit; two sets when they fit,
+so alternate terminals save a barrier). The rest of threadgroup memory caches the unit's node records and terminal
+coefficients, and each thread keeps its hands' positions in the sweep layouts in registers, so a river is solved without
+streaming any row through device memory. The sweep is the CPU's (win, lose and tie masses from prefix sums over the sorted
+row, minus the two cards' blockers, plus the identical combo), parallel by simdgroup over chunks and card segments, with
+three barriers per terminal (two with two sets). Beyond the game's own rows the kernel needs 1.8\,MB on turn\_srp against the
+breadth-first kernel's 29.6\,MB.
+
+\paragraph{Where it is and is not faster.} Table~\ref{tab:gpusub} gives the measurements. The subtree kernel beats the
+breadth-first one 1.3--3.2$\times$ on every river and turn but the tiniest. Against the CPU on the M3 Pro it ties on a
+river\_srp-size river, wins about 1.9$\times$ on rivers with more terminals or hands, and loses on turns (0.77$\times$
+in f32). Probes explain this: one threadgroup's walk is slow (about 3\,$\mu$s per terminal sweep on one GPU core, a chain of
+dependent phases: write the row, two scans, read back), while dispatches cost 1--2\,$\mu$s and running copies of a unit on all
+14 cores takes as long as one. On river\_srp the critical path (the largest unit's four sweeps, the top walk, two dispatches,
+twice per iteration) is about 60\,$\mu$s, what 11 CPU cores need for its 42 sweeps; larger rivers add CPU work faster than GPU
+critical path, and a turn is throughput-bound at about 330 sweeps per GPU core per pass. On flops the top tree has over a
+thousand nodes walked by one threadgroup, which makes the kernel 0.63--0.67$\times$ the breadth-first kernel; flops are
+therefore routed to the breadth-first kernel. The GPU gains most in compact storage, where the CPU pays for decoding and encoding the 8-bit rows: there the
+subtree kernel beats the CPU on rivers (1.43--2.50$\times$) and on the turn (1.37$\times$). In
+compact storage the kernel decodes codes in regret matching (a left-out hand of a trimmed row has regret zero and plays
+uniformly, as on the CPU) and encodes each 8-bit row of the traverser on the way out as the CPU encoder does: a reduction
+for the row's maximum over the kept hands, the scale and seed broadcast at the same barrier, stochastic rounding, the
+per-hand guard (a thread holds all of its hand's actions), one byte per code. The encoder is compiled with fast math off and
+is tested bit for bit against the CPU's; the 8-bit path is compiled only for trees that have 8-bit rows, since its presence
+in the hot loops slowed f32 trees by about 10\pct.
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{@{}llrrrrr@{}}
+\toprule
+Spot & Storage & Nodes / terminals & CPU & Breadth-first & Subtree & Subtree vs CPU \\
+\midrule
+river\_polar & f32 & 9 / 5 & 0.0012 & 0.055 & 0.126 & 0.01$\times$ \\
+river\_srp & f32 & 33 / 21 & 0.0615 & 0.127 & 0.0614 & 1.00$\times$ \\
+river\_big & f32 & 141 / 93 & 0.266 & 0.240 & 0.142 & \textbf{1.87$\times$} \\
+river\_wide & f32 & 33 / 21 & 0.203 & 0.337 & 0.104 & \textbf{1.95$\times$} \\
+turn\_srp & f32 & 7,089 / 4,570 & 2.28 & 3.98 & 2.97 & 0.77$\times$ \\
+turn\_srp & low memory & 7,089 / 4,570 & 2.56 & 3.80 & 2.73 & 0.94$\times$ \\
+\midrule
+river\_srp & compact & 33 / 21 & 0.106 & 0.160 & 0.074 & \textbf{1.43$\times$} \\
+river\_big & compact & 141 / 93 & 0.431 & 0.286 & 0.173 & \textbf{2.50$\times$} \\
+turn\_srp & compact & 7,089 / 4,570 & 4.58 & 4.14 & 3.34 & \textbf{1.37$\times$} \\
+small flop & compact & 191,844 / 106,136 & 68.5 & 91.7 & 146.1 & 0.47$\times$ \\
+small flop & f32 & 191,844 / 106,136 & 42.9 & 90.6 & 137.0 & 0.31$\times$ \\
+\bottomrule
+\end{tabular}
+\caption{Metal kernels on the M3 Pro (14-core GPU) vs the CPU kernel (11 threads), ms per iteration, medians of 3 processes on a
+quiet machine (upper block: night window; lower block: a later quiet daytime window). river\_srp and turn\_srp as in
+Table~\ref{tab:gpu}; river\_polar: KK,65s vs QQ, pot 100, stack 100; river\_big: river\_srp's board and ranges with bets
+25/33/50/75/100/150\pct{} and all-in, raises 50/100\pct{} and all-in, cap 3; river\_wide: river\_srp with all 1081 combos for both
+players; small flop: Kh7d2c, one 75\pct{} bet per street. No ante. Answers agree with the CPU to f32 noise.}
+\label{tab:gpusub}
+\end{table}
+
+\paragraph{A shared plan and a portable kernel.} Everything the subtree kernel needs from the host (which games it accepts,
+the pre-order flattening, the cut, node and top tables, sweep layouts, terminal coefficients, the 8-bit rows' scales and
+trimmed-row tables, gathering and scattering rows) is one backend-independent plan, so a support is added once for every
+backend. The second backend is a WGSL kernel run through wgpu~\cite{wgpu} on Vulkan, DirectX~12 or Metal, for NVIDIA, AMD and
+Intel GPUs on Linux and Windows. WGSL has no templates or recursion, so the per-level walk is generated as one function per
+level of the whole tree; it has no 16-bit integers (tables are packed into 32-bit words); and subgroup operations are optional
+and their width varies from 4 to 64 across vendors, so the kernel uses none: the sweep's prefix sums are serial per thread over
+fixed chunks (the sorted row in chunks of $\lceil n/\text{threads}\rceil$, chunk totals in groups of 32, each card segment in
+$\text{threads}/52$ parts). The arithmetic then depends only on the threads per workgroup and the layouts, and because the
+tables' offsets are a header in the table buffer, every cut of a game runs the same compiled program; the bits are identical
+across cuts and runs on one adapter even where a shader compiler fuses multiply--adds as it likes. The reach test (a node no
+opponent hand reaches is not walked) is a workgroup OR through three atomic flags used in rotation and cleared at the start,
+because workgroup memory is not zeroed between workgroups. Node records stay in device memory (cached), and the workgroup
+memory the kernel needs (about 26.7\,KB at 1326 hands) is requested from the adapter, with a refusal and its reason when the
+adapter has less. wgpu cannot wrap host memory, so rows are copied up at the start and down when read; submissions are at most
+64 iterations so that no driver watchdog fires. It supports chip EV with rake, payoff tables, DCFR with averages and the f32 last
+iterate; it refuses compact and 16-bit storage, bunching and locks with the reason. In continuous integration it runs on
+software adapters (Mesa lavapipe on Linux, WARP on Windows): on a river every cut gives the same bits and exploitability
+0.223199\pct{} of the pot against the CPU's 0.223199\pct; on a turn the reach-weighted mean strategy gap to the CPU is
+$2.4\times10^{-3}$ (Metal subtree kernel $1.3\times10^{-3}$, breadth-first $5.8\times10^{-3}$; single entries can differ by up to
+0.35 where two actions' values tie exactly in the CPU's f64 sums and f32 splits them). wgpu's Metal backend compiles with fast
+math on, under which a turn's last iterate drifted from the CPU's (0.49 vs 0.15\pct{} of the pot after 200 iterations); macOS
+therefore uses the native Metal kernels. Its speed on discrete GPUs has not been measured (\S\ref{sec:limits}).
+
+\paragraph{CPU and GPU on one solve.} A third mode splits each pass of one solve between the devices: the GPU walks a share of
+the subtree kernel's units (one dispatch over the first units of a permuted order) while the CPU walks the others with its own
+kernel, in place over the same unified-memory rows; after both finish, the CPU walks the top tree in parallel, reading the
+GPU's unit-root values straight from its buffer. Units are disjoint, so the sides never write the same row, and the top nodes
+are written only by the top walk. Units are dealt largest first to the side with the lower load per share, so a fixed share
+gives the same bits every run. Without a given share the first iteration runs half and half and iterations 2--8 bisect the
+share over $[0.05,0.95]$ by whether the CPU, having finished its units, still waits for the GPU; then it is fixed. In compact
+storage the CPU's top walk decodes and re-encodes 8-bit top rows, and the write-back keeps the CPU-updated rows' scales. The
+split takes its own rounding path (CPU units sum terminals in f64, GPU units in f32): every row agrees with the CPU kernel
+after one and two iterations to within the subtree kernel's own gap, and longer runs stay within the CPU's own rounding noise.
+On the M3 Pro (Table~\ref{tab:both}) the split ties the CPU in f32 and gains 1.10--1.26$\times$ in the last-iterate mode and
+1.13--1.34$\times$ in compact storage, where the CPU's 8-bit work makes the GPU's share worth more. The CPU slows while the GPU
+runs beside it (shared memory bandwidth): on the flop 60\pct{} of the units take 74\pct{} of a whole CPU pass. A heads-up solve
+takes the device \code{both} (with an optional \code{gpu\_share}) on a macOS build with the Metal GPU feature, for theta's own
+kernel without locks or bunching whose tree fits the memory limit with the GPU's working rows; the engine refuses trees with one
+unit, trees the subtree kernel refuses, and rows the GPU would have to copy. A refused request solves where \code{auto} would put
+it and says why; the split is not available on the portable kernel. Flop reports can also run a GPU worker solving whole flops
+beside the CPU worker.
+
+\begin{table}[t]
+\centering\small
+\begin{tabular}{@{}lrrrrr@{}}
+\toprule
+Case & CPU & GPU (subtree) & Both, calibrated & Both, best fixed share & Both vs CPU \\
+\midrule
+turn, f32 & 2.12 & 3.19 & 2.00 & 1.98 (0.3) & 1.06$\times$ \\
+turn, low memory & 2.41 & 3.03 & 1.92 & 1.85 (0.5) & \textbf{1.26$\times$} \\
+turn, compact & 3.24 & 3.40 & 2.41 & 2.30 (0.5) & \textbf{1.34$\times$} \\
+flop, f32 & 43.9 & 125.4 & 47.0 & 42.3 (0.3) & 0.93$\times$ \\
+flop, low memory & 50.0 & 116.2 & 45.3 & 42.9 (0.5) & \textbf{1.10$\times$} \\
+flop, compact & 65.0 & 148.7 & 57.8 & 58.9 (0.5) & \textbf{1.13$\times$} \\
+\bottomrule
+\end{tabular}
+\caption{One solve split between the CPU (11 threads) and the GPU, ms per iteration, M3 Pro, medians of 3 processes in rotating
+order on a quiet machine (load under 3 at the start), warm-up and calibration excluded. Turn: turn\_srp's tree; flop: Kh7d2c,
+one 75\pct{} bet per street, no raises, 3500 behind a 1000 pot. No ante.}
+\label{tab:both}
+\end{table}
+
+\paragraph{Routing.} The GPU device runs the subtree kernel where it accepts the game and is not known to be slower
+(f32, last iterate and compact; chip EV, rake and payoff tables), and the breadth-first kernel for exact bunching, flop trees
+and ranges under 64 hands; 16-bit storage and locks solve on the CPU. The answer names the kernel and, on a fallback, the reason.
 
 \subsection{Answer-neutral auto-tuning}\label{sec:tune}
 
 Speed settings that cannot change an answer (threads per subsystem, Monte Carlo deal batch, FGS chunk size, SIMD lane counts for
-ICM and MTT ICM, the postflop kernel's parallel split depth, and CPU vs GPU per tree class) are measured per machine and
+ICM and MTT ICM, the postflop kernel's parallel split depth, and the device per tree class) are measured per machine and
 saved; settings that change answers (CFR variant, pruning, runouts, accuracy, bunching method, storage precision,
 abstraction, isomorphism) are excluded. A candidate is accepted only if every repeat agrees with the default bit for bit
 (Monte Carlo: within 3$\times$ the default-vs-default spread; GPU: within the agreement-test bounds) and is at least 3\pct{} faster.
-The thorough profile took 326.9\,s on the M3 Pro: \emph{no candidate beat the built-in defaults} (all cores everywhere,
+The device is chosen per class: street, size (under 64\,MB, under 1\,GB, larger) and feature (chip EV, payoff tables, exact
+bunching; each also in the last-iterate and compact storages), among CPU, GPU and both with a share; a flop report's GPU worker
+is a separate setting. The rule is that theta is \emph{never slower} than before on any machine: \code{auto} picks the GPU or
+both only for a class where this machine measured it faster, never by a built-in rule; an unmeasured class takes the same street
+and feature at the nearest measured size, else the original rule (GPU only for exact bunching), and a tuning file from before
+the three-way choice is measured again rather than read. The portable kernel is chosen the same way. Memory levers follow the
+same principle (\S\ref{sec:compact}): they cost time, so they apply only when a tree does not fit without them.
+Before the subtree kernel and the both mode, the thorough profile took 326.9\,s on the M3 Pro: \emph{no candidate beat the built-in defaults} (all cores everywhere,
 batch 1024, chunk 64, 8/4 lanes, split at flop and turn); the device table confirmed the hand-written rule
 (GPU 3.3--4.6$\times$ with exact bunching, 0.6--0.7$\times$ for chip EV and ICM). The knobs matter on other machines and under load:
 a profile run while builds were running chose 5 FGS threads (1.19$\times$).
@@ -667,7 +952,7 @@ opt-in (\S\ref{sec:e1}).
 
 \subsection{Flop values inside preflop solving}\label{sec:realize}
 
-The Monte Carlo preflop solver plays postflop on bucketed abstractions with simple bet rules. theta-realize replaces this
+The Monte Carlo preflop solver plays postflop on bucketed abstractions with simple bet rules. theta-preflop's realization module replaces this
 for heads-up flop-seeing ends in two ways. \emph{Realization}: for every heads-up end, exact theta-postflop solves on weighted
 flops (from 44 flop classes) with the ranges reaching it give each hand class its postflop value minus its check-down value;
 the Monte Carlo solver adds it per deal, and rounds alternate between preflop sampling and flop solving (averaged over rounds,
@@ -843,11 +1128,26 @@ heads-up icm\_turn & DCFR / PCFR$^+$ / linear & 0.009 / 0.047 / 0.064\pct{} at 1
 
 \subsection{E5: compiled static-dataflow CFR (dropped)}
 
-GPU-CFR~\cite{gpucfr2026} compiles the tree into flat arrays and replays the same pass. A profile of a theta-multiway turn solve
+GPU-CFR~\cite{gpucfr2026} compiles the tree into flat arrays and replays the same pass. A profile of a three-player turn solve
 (turn\_srp3) found 22,619 samples in the three-way showdown evaluation against about 1,000 in tree walking, regret matching,
 reach copies and allocation: tree overhead is under 4\pct, so a compiled loop is bounded by about 1.04$\times$ (Amdahl), far
 below the 1.3$\times$ target. The enumerated preflop engine is likewise dominated by its end-node arithmetic, and the heads-up
 kernel is already flat. Dropped.
+
+\subsection{E6: 6-bit river codes (not adopted)}\label{sec:e6}
+
+\emph{Hypothesis:} river codes of 6 bits fit GTO Wizard's Ks7d2c tree (\S\ref{sec:compact}) in about 7\,GB at little cost in
+accuracy. Four codes were tried, packed 8 to three 16-bit words, each with the 8-bit code's per-hand guard: a 6-bit float with
+3 exponent and 3 mantissa bits (down to $2^{-7}$ of the row's largest regret) rounded stochastically or to nearest, a 4+2-bit
+float, and 63 linear steps. Spots and ante as in Table~\ref{tab:levers}, plus GTO Wizard's Ks7d2c4h turn root and a river.
+\emph{Finding (negative):} the estimate falls by 2.2--2.4\,GB (9.17 $\to$ 7.01\,GB with both levers), and iterations are
+8--14\pct{} cheaper (fewer bytes to stream, cheap decoding). But the stochastic 3+3 code needed 30--45\pct{} more iterations to
+the report accuracies of 1.0\pct{} (turn) and 1.5\pct{} (one-size flop) of the pot in single runs, and its turn floors near
+0.09\pct{} where 8-bit reaches 0.053\pct{} in 1,500 iterations. Round-to-nearest stalls (0.60\pct{} on the turn, 0.48\pct{} on the
+river after 3,000 iterations), as 16-bit storage did (\S\ref{sec:kernel}); the linear code has too little range and wanders at
+0.1--0.6\pct; the 4+2 code spiked once. At equal accuracy the stochastic codes' strategies and EVs are as close to f32 as 8-bit's.
+6-bit codes are not adopted; they remain a candidate last-resort memory lever for report accuracy (0.3--1.5\pct), not for studies
+aimed at 0.05\pct.
 
 \subsection{E1: continuation values and ``ICM Out!''}\label{sec:e1}
 
@@ -943,6 +1243,49 @@ within $10^{-3}$ chips.
 The same check validated theta's engine on a referee question (\S\ref{sec:octopi}): on AcTc6c with Octopi's 20\bb{} ranges, theta and
 postflop-solver gave the BB a pot share of 24.99\pct{} each and per-class call EVs within 0.008\bb{} on average (0.033\bb{} at most).
 
+\subsection{Validation: a turn spot against GTO Wizard}\label{sec:gtow}
+
+GTO Wizard's MTT library (8-max, 40.125\bb{} before posting, ChipEV, no rake, \textbf{ante 0.125\bb{} from every player, taken
+from the stack}) has BTN open 2.3\bb, BB call, and on Ks7d2c BB check, BTN bet 1.2\bb, BB call; on the 4h turn the pot is
+8.5\bb{} with 36.5\bb{} behind and the BB acts first. theta's request matches the library's saved turn root field by field: pot,
+stacks, both ranges (identical weights for all 1326 combos), the turn menus (leads, bets, raises by level, min-raise, all-in
+above 65\pct{} of the stack; eight nodes differ by GTO Wizard's 0.05\bb{} rounding, at most 0.07\bb). Earlier comparisons found
+theta's BB checking 75\pct{} of the time against GTO Wizard's 82.7\pct, with range EVs close (3.58/4.92\bb{} against
+3.63/4.87\bb), in every storage including f32.
+
+\emph{The solvers agree.} On one and the same tree, theta's DCFR (0.019\pct{} of the pot), theta's PioSOLVER-compatible
+\code{pio\_cfr} (0.047\pct) and postflop-solver (0.020\pct; its tree built rule by rule and diffed against GTO Wizard's saved
+turn) give the BB check 75.3/75.1/75.3\pct{} and EVs 3.581/4.919\bb{} each; converging five times deeper than before changes nothing.
+Locking the BB's root to GTO Wizard's per-combo strategy in theta's tree costs the BB 0.005\bb{} (0.06\pct{} of the pot): the
+check/bet mix lies on a flat EV ridge, about a fifth of GTO Wizard's 0.3\pct{} accuracy target.
+
+\emph{The tree does not.} Only one river's menus had been read from the library (the 9s after turn check--check: BB bets 20\pct{}
+or all-in, BTN 50.59\pct{} or all-in), and every theta solve used them on all 48 rivers and after every turn line. GTO Wizard's
+library instead uses one bet size per player per runout and per line, from $\{20,33,50,75,100\}\pct$ of the pot; after turn
+check--check the size follows the river's rank (BB leads 20\pct{} on 9--Q and A, 75\pct{} on 2--6, 8 and K, 100\pct{} on 7; BTN bets
+51\pct{} or 100\pct{} after a check), other turn lines pick other sizes on the same river, and first raises vary by runout too. The
+BB's river lead size alone moves its turn check from 75.3\pct{} (20\pct{} leads) to 85.5\pct{} (75\pct{} leads): with a large river lead
+available it keeps thin value hands (weak pairs, 7x and 4x offsuit) in its checking range. Offering both sizes on every river
+(BB 20/75\pct, BTN 50.59/75/100\pct, and all-in) already gives a check of 82.1\pct{} against 82.7\pct; postflop-solver on that tree
+gives 82.4\pct.
+
+\emph{GTO Wizard's exact tree.} theta's postflop trees now take menu rules by street, runout cards and line
+(\code{runout\_bets}) and a chip unit for rounding (\code{chip\_unit}; 5 chips reproduce GTO Wizard's 0.05\bb{} rounding of exact
+raise percentages). Rules that repeat the fixed menus solve bit for bit like no rules. From 1,269 library nodes read for this
+turn root (the turn street; the river root and the BTN's reply on every river card below the nine most played turn lines,
+99.5\pct{} of the reach that gets to the river; the other lines on three rivers), theta rebuilds a tree that matches all 1,250
+GTO Wizard decisions compared, same actions and same amounts to the chip (the single-menu tree differed at 743 of 1,110).
+Raise sizes that were not read use each line's most common size or a fixed fallback. On this tree theta's BB checks
+\textbf{80.9\pct} (75.2\pct{} before; GTO Wizard 82.7\pct), with EVs 3.609/4.891\bb{} against 3.628/4.872: the BB's EV gap falls from
+0.55\pct{} to \textbf{0.22\pct{} of the pot}, and the mean per-class frequency gap from 9.2 to 4.7 points. The answer is converged:
+the EVs are 3.609\bb{} at 0.05, 0.02 and 0.01\pct{} of the pot (root check 80.3, 80.8, 80.9\pct). The residual lies within GTO
+Wizard's own 0.3\pct{} target: locking the BB's turn root to its per-combo strategy and re-solving the rest costs the BB 0.001\bb{}
+(0.013\pct{} of the pot), so the two mixes are equally good and which one a solver lands on is decided by convergence noise. The
+unread river raise sizes account for the rest (a 33\pct{} instead of 75\pct{} fallback for the BTN's first river raise moves the root
+by 1.2 points). \emph{Finding:} on this spot the specification of the tree below the node mattered more than any difference
+between the solvers; with GTO Wizard's per-runout menus rebuilt exactly, theta agrees with the library to within its stated
+accuracy. The flop above this turn has not been read.
+
 \subsection{Validation: 8-max 20\bb{} preflop against Octopi}\label{sec:octopi}
 
 Octopi is a commercial library of solved spots. We solved its exact 8-max 20\bb{} ChipEV preflop tree (given to theta as a tree
@@ -996,8 +1339,8 @@ is noisy; data generation runs at 3--5 spots per minute, so a few thousand spots
 Table~\ref{tab:field} summarises documented features. Sources are vendor pages and changelogs, review sites, and for Octopi
 and GTO Lab the author's catalogue of their libraries (December 2026)~\cite{rocketsolver,monkercompare,pokernews2026gtow,reviewsites2026}.
 Entries marked (v) are vendor claims we have not verified; ``n/s'' means our sources do not state it. \textbf{There is no independent
-head-to-head benchmark of these solvers}; the only one we ran is theta against postflop-solver (\S\ref{sec:k72}). theta has not yet been
-compared with PioSOLVER, GTO Wizard or RocketSolver.
+head-to-head benchmark of these solvers}; the only timed one we ran is theta against postflop-solver (\S\ref{sec:k72}). theta's answers
+have been compared with GTO Wizard's library on one turn spot (\S\ref{sec:gtow}), and not yet with PioSOLVER or RocketSolver.
 
 \begin{table}[p]
 \centering\scriptsize
@@ -1006,7 +1349,7 @@ compared with PioSOLVER, GTO Wizard or RocketSolver.
 \toprule
 Tool & Preflop & Postflop & Multiway postflop & ICM / tournament & Accuracy reported & Automation & Platform & Licence \\
 \midrule
-theta & 2--10 players; push/fold, raise/call, scripted trees, limps, straddles, regular and BB antes & exact heads-up DCFR; exact 3-way & river, turn, one-size flops; MC with buckets beyond & ICM, MTT ICM, FGS, KO, PKO, satellites incl.\ milestone, continuation; pre- and postflop & exploitability (HU); per-player BR gain & CLI, UPI, HTTP, MCP; GUI & macOS, Linux, Windows; Metal GPU & AGPL-3.0+ \\
+theta & 2--10 players; push/fold, raise/call, scripted trees, limps, straddles, regular and BB antes & exact heads-up DCFR; f32, 16-bit or 8-bit-river storage by memory; exact 3-way & river, turn, one-size flops; MC with buckets beyond & ICM, MTT ICM, FGS, KO, PKO, satellites incl.\ milestone, continuation; pre- and postflop & exploitability (HU); per-player BR gain & CLI, UPI, HTTP, MCP; GUI & macOS, Linux, Windows; GPU: Metal, wgpu (Vulkan, DX12) & AGPL-3.0+ \\
 HRC & yes (reference for theta's preflop) & Monte Carlo with card buckets & preflop only & ICM, MTT ICM, FGS, bounties & n/s & tree scripts & local (Java) & proprietary \\
 PioSOLVER 3 & limited (Edge) & exact heads-up & rated weak (reviews) & postflop ICM payoffs via commands & n/s & UPI text interface & Windows & proprietary \\
 GTO+ & no & exact heads-up & n/s & no & n/s & limited & Windows & proprietary \\
@@ -1027,7 +1370,14 @@ computed for big multiway trees and shows an ``entropy'' score instead. postflop
 \end{table}
 
 theta's distinguishing combination is exact multiway postflop with general-sum tournament payoffs, reported per-player accuracy,
-full scripting, and an open licence. It has no ready-solved library (every answer is a fresh solve, then cached), its multiway reach is
+full scripting, and an open licence. Three engineering choices also differ from the tools we know. \emph{Precision during the solve:}
+postflop-solver and GTOpen offer 16-bit storage (GTOpen with stochastic rounding); we know of no other solver
+that keeps regrets in 8 bits during the solve (reduced precision in saved files is a different matter), and theta measures
+exploitability on the decoded stored strategy, so the reported accuracy is that of what is held. \emph{GPU:} among the tools in
+Table~\ref{tab:field} only GTOpen documents a GPU path (CUDA); GPU-CFR~\cite{gpucfr2026} is a research system for CUDA. theta's
+kernels run on Apple GPUs and, through wgpu, on Vulkan and DirectX~12 devices, but their speed on discrete GPUs is unmeasured.
+\emph{Determinism:} our sources do not state whether the other tools' results are repeatable; theta's CPU results are bit-identical
+for any thread count, and its GPU results for any cut of the tree and any run on one adapter. It has no ready-solved library (every answer is a fresh solve, then cached), its multiway reach is
 smaller than abstraction-based tools', and its Monte Carlo preflop solutions carry about one point per action of run-to-run noise
 at 100M deals.
 
@@ -1037,9 +1387,20 @@ at 100M deals.
 \begin{itemize}\itemsep1pt
 \item \textbf{No validation against PioSOLVER yet.} PioSOLVER does not run on the measurement machine; comparisons require exports from a
 Windows machine. TexasSolver is another open reference not yet used.
+\item \textbf{GPU speed on NVIDIA and AMD is unmeasured.} The portable kernel is correct on software adapters. On rented NVIDIA
+GPUs, the first session (an L4) found no Vulkan driver inside the container; a second (an RTX 4090, driver 580) had a working Vulkan
+driver, but its benchmark was cut short by a setup bug, so no timing is recorded yet. No AMD GPU has been tried. On the M3 Pro the GPU alone is not faster than the CPU
+for chip EV and payoff tables in f32 except on large rivers, and flops run on the breadth-first kernel because the subtree kernel's top
+walk is serial. The CPU+GPU split of one solve runs only on the Metal kernel.
+\item \textbf{Library trees are read one spot at a time.} theta builds per-runout menus (\code{runout\_bets}) and matches GTO Wizard's
+Ks7d2c4h turn tree to the chip (\S\ref{sec:gtow}), but the menus must first be read from the library: the flop above it and the other
+library flops have not been read, and some river raise sizes on that turn are fallbacks.
+\item \textbf{Compact storage returns a last iterate}, which drops actions an averaged strategy plays under about 1\pct{} of the time, and
+can spike; the GTO Wizard-sized flop of \S\ref{sec:compact} (9.2\,GB) has not been solved to completion on the 18\,GB measurement
+machine, which gives a solver about 8\,GB with other programs open.
 \item \textbf{Multiway flops are limited.} Three-way flops fit with full ranges and one bet size (0.5--2\,GB, about 6--20 idle minutes to a max
 gain under 1\pct); two sizes on a rainbow flop need about 11\,GB, and exact three-way flops cannot be solved inside a preflop run
-(the smallest betting tree costs about 3 CPU-minutes per iteration). Bunching in theta-multiway uses the marginal model only.
+(the smallest betting tree costs about 3 CPU-minutes per iteration). Three-player bunching uses the marginal model only.
 \item \textbf{The leaf net needs data} (204 training spots shipped); its BTN-open error must be resolved before it can replace buckets.
 \item \textbf{The turn gadget is not built}; Play re-solves off-tree turn bets unsafely. The flop leaf is a crude equity model (4--11\pct{} of
 the pot lost to a full tree).
@@ -1057,7 +1418,7 @@ iteration counts elsewhere. AVX2 kernels were not measured on x86. A loaded \cod
 \section{Reproducibility}\label{sec:repro}
 
 Source: \url{https://github.com/kkhuong/theta} (AGPL-3.0-or-later; release pending at the time of writing). Every number in this paper comes
-from a file under \code{results/} that records its exact settings, ante structure, machine state and raw data. Build: \cmd{cargo} \cmd{build} \cmd{--release}; tests: \cmd{cargo} \cmd{test} \cmd{--release} \cmd{--workspace} \cmd{--exclude} \cmd{theta-check}. Selected commands
+from a file under \code{results/} (for E6, on the branch \code{theta-exp-6bit}) that records its exact settings, ante structure, machine state and raw data. Build: \cmd{cargo} \cmd{build} \cmd{--release}; tests: \cmd{cargo} \cmd{test} \cmd{--release} \cmd{--workspace} \cmd{--exclude} \cmd{theta-check}. Selected commands
 (paths relative to the repository root; arguments as recorded in the result files):
 \begin{itemize}\itemsep0pt\small\sloppy
 \item theta vs postflop-solver: \cmd{cargo} \cmd{run} \cmd{--release} \cmd{-p} \cmd{theta-check} (spots river\_polar, river\_srp, turn\_srp, flop\_srp20,
@@ -1066,16 +1427,27 @@ select a CFR variant, pruning and the GPU.
 \item E2/E3: \cmd{crates/theta-postflop/examples/exp_bench.rs}; variants and pruning: \cmd{examples/kernel_bench.rs};
 stochastic rounding: \cmd{cargo} \cmd{run} \cmd{--release} \cmd{-p} \cmd{theta-postflop} \cmd{--example} \cmd{stochastic_eval} \cmd{--} \cmd{SPOT} \cmd{ITERATIONS}.
 \item GPU: \cmd{cargo} \cmd{run} \cmd{--release} \cmd{-p} \cmd{theta-postflop} \cmd{--features} \cmd{gpu} \cmd{--example} \cmd{gpu_bench} \cmd{--} \cmd{river|turn|flop} \cmd{N} \cmd{plain|icm|exact}.
-\item Multiway evaluators: \cmd{cargo} \cmd{run} \cmd{--release} \cmd{-p} \cmd{theta-multiway} \cmd{--example} \cmd{bench_eval} \cmd{--} \cmd{results/multiway_2026-12-14/river_srp3.json}.
+\item Multiway evaluators: \cmd{cargo} \cmd{run} \cmd{--release} \cmd{-p} \cmd{theta-api} \cmd{--example} \cmd{multiway_bench_eval} \cmd{--} \cmd{results/multiway_2026-12-14/river_srp3.json}.
 \item FGS/ICM batching: \cmd{cargo} \cmd{run} \cmd{--release} \cmd{--example} \cmd{fgs_bench} \cmd{--} \cmd{ft9} \cmd{1} \cmd{3}, and the same with
 \cmd{THETA_FGS=classic} \cmd{THETA_ICM=classic} \cmd{THETA_ENDS=classic}.
 \item Continuation: \cmd{examples/continuation_icmout.rs}, \cmd{examples/continuation_ft.rs}; plateaus: \cmd{examples/plateau_preflop.rs}.
 \item Octopi comparison: \cmd{theta} \cmd{--json} \cmd{call} \cmd{nash} \cmd{@results/octopi20_2026-12-14/octopi20_theta.args.json}.
-\item Auto-tuning: \cmd{theta} \cmd{tune} \cmd{--profile} \cmd{thorough}; \cmd{THETA_TUNE=off} disables it, \cmd{THETA_CACHE=off} the solve cache.
+\item Compact storage and its levers: \cmd{postflop_solve} with \cmd{"storage":} \cmd{"compact"} (or \cmd{"auto"});
+\cmd{THETA_COMPACT_LEVERS=off|trim|share|on} forces a lever set; A/B and estimates: \cmd{results/compact_river_2026-12-19/ab_levers.sh},
+\cmd{estimates.sh}; accuracy sweep: \cmd{results/compact_accuracy_2026-12-18/}.
+\item Memory estimate vs peak: \cmd{cargo} \cmd{run} \cmd{--release} \cmd{-p} \cmd{theta-runtime} \cmd{--example} \cmd{mem_probe} \cmd{--} \cmd{run} \cmd{OUT} \cmd{--} \cmd{CMD};
+driver and checker in \cmd{results/mem_xplat_2026-12-19/}.
+\item Subtree and split kernels: \cmd{results/gpu_subtree_2026-12-18/bench.sh} (\cmd{GPU_SUBTREE=1} with \cmd{gpu_bench}),
+\cmd{results/gpu_both_2026-12-19/bench.sh}; tests \cmd{cargo} \cmd{test} \cmd{--release} \cmd{-p} \cmd{theta-postflop} \cmd{--features} \cmd{gpu} \cmd{--lib} \cmd{gpu}
+and, for wgpu, \cmd{--features} \cmd{gpu-wgpu} \cmd{--lib} \cmd{gpu_wgpu} with \cmd{THETA_GPU_TEST=1}.
+\item GTO Wizard turn spot: \cmd{results/k72_gtow_gap_2026-12-19/run.sn} (commands in its README), exact tree: \cmd{results/gtow_exact_trees_2026-12-19/run.sn} with \cmd{fixtures/gtow/k72_exact/runout_bets_turn.json}; 6-bit codes: branch
+\cmd{theta-exp-6bit}, \cmd{THETA_COMPACT_RIVER_BITS=6}.
+\item Auto-tuning: \cmd{theta} \cmd{tune} \cmd{--thorough}; \cmd{THETA_TUNE=off} disables it, \cmd{THETA_CACHE=off} the solve cache.
 \end{itemize}
 Default solver settings: DCFR $(1.5, 0, 2)$, alternating updates; exploitability checked every 5--10 iterations; Monte Carlo runouts 8
-(1 in HRC-compatibility mode); bunching separable with 4M sampled deals; 16-bit storage with round-to-nearest unless
-\code{THETA\_STOCHASTIC\_ROUNDING=1}; suit-isomorphic builds for API solves.
+(1 in HRC-compatibility mode); bunching separable with 4M sampled deals; storage \code{auto} (f32, else 16-bit, else
+compact, by the memory limit; compact levers only when needed); 16-bit storage with round-to-nearest unless
+\code{THETA\_STOCHASTIC\_ROUNDING=1}; compact storage with stochastic rounding always; device \code{auto}; suit-isomorphic builds for API solves.
 
 \paragraph{Acknowledgements.} theta builds on postflop-solver by Wataru Inariba and on ideas from GTOpen; HRC and PioSOLVER defined the
 models and interfaces theta is compatible with.

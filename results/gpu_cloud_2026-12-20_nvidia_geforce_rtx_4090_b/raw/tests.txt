@@ -1,0 +1,66 @@
+warning: struct `UnitWalker` is never constructed
+    --> crates/theta-postflop/src/solver.rs:1508:19
+     |
+1508 | pub(crate) struct UnitWalker {
+     |                   ^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: associated items `new` and `walk` are never used
+    --> crates/theta-postflop/src/solver.rs:1518:19
+     |
+1516 | impl UnitWalker {
+     | --------------- associated items in this implementation
+1517 |     /// For `game` as it solves now (`li`: the last-iterate mode, as the GPU decided).
+1518 |     pub(crate) fn new(game: &Game, li: bool) -> UnitWalker {
+     |                   ^^^
+...
+1530 |     pub(crate) fn walk(&self, tables: &Tables, node: &mut Node, board: &[Card], trav: usize, rt: &[f32], ro: &[f32], t: u32, out: ...
+     |                   ^^^^
+
+warning: function `dcfr_discounts` is never used
+    --> crates/theta-postflop/src/solver.rs:1552:15
+     |
+1552 | pub(crate) fn dcfr_discounts(t: u32) -> (f32, f32, f32) {
+     |               ^^^^^^^^^^^^^^
+
+warning: function `walk_last_iterate` is never used
+   --> crates/theta-postflop/src/variants.rs:264:15
+    |
+264 | pub(crate) fn walk_last_iterate(g: &Tables, node: &mut Node, k: &Kernel, t: u32, trav: usize, rt: &[f32], ro: &[f32], pay: Pay<'_>,...
+    |               ^^^^^^^^^^^^^^^^^
+
+warning: `theta-postflop` (lib test) generated 4 warnings
+    Finished `release` profile [optimized] target(s) in 0.04s
+     Running unittests src/lib.rs (/root/theta-target/release/build/theta-postflop/85724ec6fffd3326/out/theta_postflop-85724ec6fffd3326)
+
+running 8 tests
+test gpu_wgpu::tests::wgpu_first_difference ... ignored, debugging aid
+test gpu_wgpu::tests::wgpu_is_bit_identical_across_cuts_and_runs ... adapter: NVIDIA GeForce RTX 4090 (Vulkan, DiscreteGpu, NVIDIA 570.195.03)
+ok
+test gpu_wgpu::tests::wgpu_low_memory_matches_the_cpu_kernel ... adapter: NVIDIA GeForce RTX 4090 (Vulkan, DiscreteGpu, NVIDIA 570.195.03)
+Ks 7d 2c 5h 9s low_memory: exploitability 0.21859 vs 0.21855, EV [50.29475758023265, 46.70524329204068] vs [50.29475596851706, 46.70524382144681]
+Ks 7d 2c 5h low_memory: exploitability 0.14520 vs 0.15944, EV [52.890984947496335, 44.10901467402559] vs [52.8911712050938, 44.10882890807857]
+ok
+test gpu_wgpu::tests::wgpu_matches_the_cpu_kernel ... adapter: NVIDIA GeForce RTX 4090 (Vulkan, DiscreteGpu, NVIDIA 570.195.03)
+Ks 7d 2c 5h 9s units 1: Cut { nodes: 21, units: 1, top: 0, largest: 13, terminals: 13, cache: 0 }; exploitability 0.223199 vs 0.223199, OOP EV 50.287846 vs 50.287846, strategy gap largest 2.57e-6 mean 8.34e-8
+Ks 7d 2c 5h 9s units 4: Cut { nodes: 21, units: 5, top: 2, largest: 4, terminals: 13, cache: 0 }; exploitability 0.223199 vs 0.223199, OOP EV 50.287846 vs 50.287846, strategy gap largest 2.57e-6 mean 8.34e-8
+Ks 7d 2c 5h 9s units 48: Cut { nodes: 21, units: 13, top: 8, largest: 1, terminals: 13, cache: 0 }; exploitability 0.223199 vs 0.223199, OOP EV 50.287846 vs 50.287846, strategy gap largest 2.57e-6 mean 8.34e-8
+Qh Jd 4c 4s 9h units 1: Cut { nodes: 33, units: 1, top: 0, largest: 21, terminals: 21, cache: 0 }; exploitability 0.232339 vs 0.232215, OOP EV 29.927776 vs 29.927806, strategy gap largest 2.64e-4 mean 2.08e-5
+Qh Jd 4c 4s 9h units 4: Cut { nodes: 33, units: 4, top: 1, largest: 11, terminals: 21, cache: 0 }; exploitability 0.232339 vs 0.232215, OOP EV 29.927776 vs 29.927806, strategy gap largest 2.64e-4 mean 2.08e-5
+Qh Jd 4c 4s 9h units 48: Cut { nodes: 33, units: 21, top: 12, largest: 1, terminals: 21, cache: 0 }; exploitability 0.232339 vs 0.232215, OOP EV 29.927776 vs 29.927806, strategy gap largest 2.64e-4 mean 2.08e-5
+wide river: Cut { nodes: 21, units: 5, top: 2, largest: 4, terminals: 13, cache: 0 }; exploitability 0.194558 vs 0.194557, OOP EV 45.131889 vs 45.131889, strategy gap largest 1.02e-4 mean 8.37e-7
+turn units 1: Cut { nodes: 2085, units: 1, top: 0, largest: 1302, terminals: 1302, cache: 0 }; exploitability 0.307396 vs 0.308429, OOP EV 52.869637 vs 52.871057, strategy gap largest 3.52e-1 mean 3.70e-3
+turn units 6: Cut { nodes: 2085, units: 52, top: 3, largest: 290, terminals: 1302, cache: 0 }; exploitability 0.307396 vs 0.308429, OOP EV 52.869637 vs 52.871057, strategy gap largest 3.52e-1 mean 3.70e-3
+turn units 48: Cut { nodes: 2085, units: 52, top: 3, largest: 290, terminals: 1302, cache: 0 }; exploitability 0.307396 vs 0.308429, OOP EV 52.869637 vs 52.871057, strategy gap largest 3.52e-1 mean 3.70e-3
+ok
+test gpu_wgpu::tests::wgpu_matches_the_cpu_kernel_under_icm ... adapter: NVIDIA GeForce RTX 4090 (Vulkan, DiscreteGpu, NVIDIA 570.195.03)
+Ks 7d 2c 5h 9s ICM: gains [0.0012887433218082833, 0.0005642088309230076] vs [0.0011480133612877808, 0.0007385292269006527], values [25.34897942773806, 29.81331083536298] vs [25.35014206498468, 29.814789673848995]
+Ks 7d 2c 5h ICM: gains [0.0011968367425438942, 0.0008291489984202371] vs [0.0012288070085944014, 0.000932005982505757], values [25.16519889898797, 29.54030855373522] vs [25.16409000274048, 29.540117978890244]
+ok
+test gpu_wgpu::tests::wgpu_refuses_unsupported_games ... ok
+test gpu_wgpu::tests::wgpu_shader_validates ... ok
+test subtree_plan::tests::cut_partitions_the_tree ... ok
+
+test result: ok. 7 passed; 0 failed; 1 ignored; 0 measured; 122 filtered out; finished in 5.97s
+

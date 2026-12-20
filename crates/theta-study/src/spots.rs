@@ -24,6 +24,7 @@ pub mod icm;
 pub mod storage;
 /// `allin_commit` and the cash-game caps of a call, into the engine.
 mod caps;
+mod runout;
 use caps::{allin_commit, apply_caps};
 /// The settled-root check's readers on a spot (crate::settle).
 mod settled;
@@ -31,7 +32,7 @@ use settled::{decision_frequencies, tracked_decisions};
 
 mod device;
 use device::{choose_device, Device, REQUIRED};
-pub use device::{gpu_ready, gpu_unready_reason, with_required_device, DEVICE_REFUSED};
+pub use device::{gpu_build_hint, gpu_identity, gpu_ready, gpu_unready_reason, gpu_unused_reason, with_device_warnings, with_required_device, GpuIdentity, DEVICE_REFUSED};
 
 use crate::Output;
 use engine::{Engine, NodeKind, Results, NUM_COMBOS};
@@ -49,6 +50,11 @@ struct Spot {
     /// Chips in the pot at the root, the effective stack behind, the board at the root.
     pot: f64,
     stack: f64,
+    /// The effective stack the tree was built with: what an all-in puts in. A new solve's is `set_eff_stack`'s whole
+    /// number (UPI takes whole chips), so a stack of 37.71 builds a tree whose all-in is 37: every bet token is
+    /// compared with this one, not with `stack`, to tell an all-in from a bet (2026-12-19: "b607" on the
+    /// screen). A loaded spot has the engine's own numbers (`read_params`).
+    tree_stack: f64,
     board: String,
     /// Pio's 1326 hand names, and the hand class of each ("AKs").
     hands: Vec<String>,
@@ -565,6 +571,12 @@ struct SolveArgs {
     /// GTO Wizard's all-in threshold: a number for every street or {"flop", "turn", "river"}.
     #[serde(default)]
     allin_commit: Option<Value>,
+    /// Bet menus by runout and line (`spots::runout`): rules, or {"file": path}.
+    #[serde(default)]
+    runout_bets: Option<Value>,
+    /// Bet and raise totals are rounded to multiples of this many chips (`TreeConfig::chip_unit`).
+    #[serde(default)]
+    chip_unit: Option<f64>,
     #[serde(default)]
     rake: Option<RakeArgs>,
     #[serde(default)]
@@ -738,6 +750,11 @@ pub fn solve_schema() -> Value {
             "allin_commit": {"type": ["number", "object"], "additionalProperties": false,
                              "properties": {"flop": {"type": "number"}, "turn": {"type": "number"}, "river": {"type": "number"}},
                              "description": "GTO Wizard's all-in threshold: a bet or raise that puts in at least this share of the player's chips behind becomes all-in (GTO Wizard's library: 0.65 on the flop and turn). A number for every street, or per street {\"flop\": 0.65, \"turn\": 0.65}; default off."},
+            "chip_unit": {"type": "number", "exclusiveMinimum": 0,
+                          "description": "Bet and raise totals are rounded to the nearest multiple of this many chips (default 1, whole chips as Pio; 0.01 when a size would otherwise move). GTO Wizard rounds its amounts to 0.05bb: 5 at 100 chips per bb reproduces its raises exactly."},
+            "runout_bets": {"type": ["array", "object"],
+                            "description": "Bet menus that vary by runout and line, as GTO Wizard's library trees pick one size per player per runout: a list of rules, or {\"file\": path} of a JSON file holding the list (or {\"rules\": [...]}; scripts/gtow_runout_spot.sn writes one from GTO Wizard reads). A rule: {\"street\": \"turn\"|\"river\", \"cards\": \"4h 9s\" (cards dealt after the board, turn first; \"*\" any card; absent: any runout), \"line\": \"c:c\" (the node path's action tokens since the root, cards left out: c check or call, b<chips> a bet or raise named by the bettor's chips since the root; \"\" the street's first decision at the root; absent: any line), \"oop\" / \"ip\": {bet, raise, donk} as in bets (kinds left out keep bets)}. The first matching rule wins; a decision no rule matches keeps bets. Suit isomorphism mirrors only cards whose menus match; river subtrees are not shared in the compact storage.",
+                            "items": {"type": "object"}},
             "rake": {"type": "object", "additionalProperties": false, "required": ["fraction"],
                      "description": "Rake as nash's equity.rake: a share of the final pot taken from the winner, up to cap chips. Every type rakes a postflop pot (the flop was dealt).",
                      "properties": {"fraction": {"type": "number", "description": "e.g. 0.05"},
@@ -752,8 +769,8 @@ pub fn solve_schema() -> Value {
                                     "bet_increment": {"type": "number", "description": "Bet and raise totals are multiples of this, in chips."},
                                     "min_bet": {"type": "number", "description": "Smallest bet and raise increment, in chips."}}},
             "bunching": bunching::schema(),
-            "device": {"type": "string", "enum": ["auto", "cpu", "gpu", "both"], "default": "auto",
-                       "description": "Where theta's kernel iterates. gpu: the GPU (a theta built with --features gpu: Metal, macOS; or with --features gpu-wgpu: Vulkan or DX12 on Linux and Windows) for trees without locks (bunching only with method exact), chip EV or tournament payoffs (the full tree, about 3x its memory), in f32 storage (dcfr) or low_memory / storage compact (compact on Metal only; dcfr+, the last iterate; the GPU's working rows are about 3x the f32 regrets, so compact saves no memory there); anything else (16bit, another cfr_variant, prune) falls back to the CPU with a note (run.device_note). both: the CPU and the GPU on one solve (turn and flop trees: the river subtrees divided between them each iteration); where it cannot run, the device auto would pick, with the reason in run.device_note. auto (or THETA_DEVICE): the device measured fastest on this machine for the tree's class (street, size, chip EV / payoffs / exact bunching, and lowmem / compact; theta tune, docs/USAGE.md 15), both only where measured; a class not measured: the GPU only with exact bunching (4-8x on an M3 Pro, in every storage), chip EV and tournament payoffs on the CPU. run.device is where the solve ran."},
+            "device": {"type": "string", "enum": ["auto", "cpu", "gpu", "gpu_only", "both"], "default": "auto",
+                       "description": "gpu_only: as gpu, but an error instead of a CPU solve when the GPU cannot run it (benchmarks, scripts: a missing driver fails fast). Where theta's kernel iterates. gpu: the GPU (a theta built with --features gpu: Metal, macOS; or with --features gpu-wgpu: Vulkan or DX12 on Linux and Windows) for trees without locks (bunching only with method exact), chip EV or tournament payoffs (the full tree, about 3x its memory), in f32 storage (dcfr) or low_memory / storage compact (compact on Metal only; dcfr+, the last iterate; the GPU's working rows are about 3x the f32 regrets, so compact saves no memory there); anything else (16bit, another cfr_variant, prune) falls back to the CPU with a note (run.device_note). both: the CPU and the GPU on one solve (turn and flop trees: the river subtrees divided between them each iteration); where it cannot run, the device auto would pick, with the reason in run.device_note. auto (or THETA_DEVICE): the device measured fastest on this machine for the tree's class (street, size, chip EV / payoffs / exact bunching, and lowmem / compact; theta tune, docs/USAGE.md 15), both only where measured; a class not measured: the GPU only with exact bunching (4-8x on an M3 Pro, in every storage), chip EV and tournament payoffs on the CPU. run.device is where the solve ran."},
             "gpu_share": {"type": "number", "exclusiveMinimum": 0, "exclusiveMaximum": 1, "description": "device both: the GPU's share of each iteration's work (absent: measured in the solve, or theta tune's share under auto). run.gpu_share is the share used."},
             "cash": {"type": "string", "description": "A live cash game preset (cash.rs; as nash --cash): fills rake and caps where not given. Presets: wa-1-3, wa-3-5-10 (Washington: $300 max bet, bet + 3 raises, 10% rake capped)."},
             "accuracy": {"type": "number", "default": 0.5, "description": "Stop when exploitability is at most this % of the pot."},
@@ -816,6 +833,9 @@ fn configure(e: &mut Engine, a: &SolveArgs) -> Result<String, String> {
         e.cmd(&format!("set_allin_threshold {t}"))?;
     }
     allin_commit(&a.allin_commit)?; // checked here; set with the caps (apply_caps)
+    if a.chip_unit.is_some_and(|u| !(u > 0.0 && u.is_finite())) {
+        return Err("chip_unit: a positive number of chips".into());
+    }
     if let Some(alg) = a.algorithm.as_deref().filter(|x| *x != "theta") {
         e.cmd(&format!("set_algorithm {alg}"))?;
     }
@@ -857,6 +877,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         e.set_chip_unit(0.01);
     }
     apply_caps(&mut e, a);
+    runout::apply(&mut e, a)?;
     // Estimate first, from the settings alone: nothing is allocated yet.
     let est = e.estimate(threads, accuracy.max(0.01))?;
     let available_mb = available_memory_mb(&mut e);
@@ -953,7 +974,7 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         estimate["bunching"] = bunching::estimate(b, est.hands, cards)?;
     }
     if a.estimate_only {
-        return Ok((Spot { engine: e, pot: a.pot, stack: a.stack, board, hands, classes, spec: spec_of(a), results: Results::default(),
+        return Ok((Spot { engine: e, pot: a.pot, stack: a.stack, tree_stack: a.stack, board, hands, classes, spec: spec_of(a), results: Results::default(),
                           iterations: 0, locked: vec![], fast, threads, general: false, gaps: [0.0; 2], scale: a.pot, device: Device::default(), spilled: None, upi_touched: false,
                           fast_run: None },
                    json!({"estimate": estimate})));
@@ -984,22 +1005,24 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
         (if compact { "compact" } else { "lowmem" }, storage_bytes as u64 + theta_postflop::estimate::gpu_working_bytes(&est.count, est.hands, board_cards))
     });
     let mut device = choose_device(if sixteen { Some("cpu") } else { a.device.as_deref() }, fast, bunching, est.bytes_uncompressed as u64, limit_mb, board_cards, payoffs.is_some(), last_iterate, a.gpu_share)?;
-    let asked = a.device.as_deref().filter(|d| ["gpu", "both"].contains(d));
+    let asked = a.device.as_deref().filter(|d| ["gpu", "gpu_only", "both"].contains(d));
+    let strict = REQUIRED.with(|r| r.get()) || a.device.as_deref() == Some("gpu_only");
     if sixteen {
         if let Some(d) = asked {
             let why = format!("storage {} runs on the CPU kernel only", storage.name());
-            if REQUIRED.with(|r| r.get()) {
+            if strict {
                 return Err(format!("{DEVICE_REFUSED}{d}: {why}"));
             }
             device.note = Some(format!("solved on the CPU: {why}"));
+            device.warning = device::loud(&why);
         }
     }
     if device.gpu && kernel != Default::default() && !li_on_gpu {
         let why = "cfr_variant and prune run on the CPU kernel only (the GPU runs dcfr, and dcfr+ with low_memory or storage compact)";
-        if let Some(d) = asked.filter(|_| REQUIRED.with(|r| r.get())) {
+        if let Some(d) = asked.filter(|_| strict) {
             return Err(format!("{DEVICE_REFUSED}{d}: {why}"));
         }
-        device = Device::cpu(Some(format!("solved on the CPU: {why}")));
+        device = Device { class: device.class.take(), tree_bytes: device.tree_bytes, warning: asked.and_then(|_| device::loud(why)), ..Device::cpu(Some(format!("solved on the CPU: {why}"))) };
     }
     if device.gpu {
         // The GPU solves the full tree: build it so, rather than build the reduced one and expand it.
@@ -1065,10 +1088,14 @@ fn build_and_solve(a: &SolveArgs, handle_hint: Option<&str>) -> Result<(Spot, Va
     }
     drop(_building);
     theta_runtime::control::building_done();
+    // `set_eff_stack` reads the stack as a whole number (`%lld`: 37.71 is 37); not `show_effective_stack`, which is
+    // the most anyone puts in along the tree (5 in a 10bb pot with only a half-pot bet and no all-in).
+    let tree_stack = if a.stack >= 1.0 { a.stack.trunc() } else { a.stack };
     let mut spot = Spot {
         engine: e,
         pot: a.pot,
         stack: a.stack,
+        tree_stack,
         board,
         hands,
         classes,
@@ -1152,6 +1179,8 @@ fn spec_of(a: &SolveArgs) -> Value {
     opt(m, "cap", json!(a.cap));
     opt(m, "allin_threshold", json!(a.allin_threshold));
     opt(m, "allin_commit", json!(a.allin_commit));
+    opt(m, "runout_bets", json!(a.runout_bets));
+    opt(m, "chip_unit", json!(a.chip_unit));
     opt(m, "rake", json!(a.rake));
     opt(m, "caps", json!(a.caps));
     opt(m, "cash", json!(a.cash));
@@ -1231,6 +1260,7 @@ fn estimated_seconds(a: &SolveArgs, accuracy: f64) -> Result<f64, String> {
         e.set_chip_unit(0.01);
     }
     apply_caps(&mut e, a);
+    runout::apply(&mut e, a)?;
     let est = e.estimate(a.threads.unwrap_or(0) as usize, accuracy.max(0.01))?;
     let per = if isomorphic { est.seconds_per_iteration_isomorphic } else { est.seconds_per_iteration };
     let scale = theta_preflop::tuning::speed("postflop_estimate_scale").map_or(1.0, |x| x.clamp(0.25, 4.0));
@@ -1346,18 +1376,8 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
         }
     };
     // The GPU, when the spot was built for it and has no locks (a lock moves it to the CPU).
-    let mut gpu: Option<engine::Gpu> = None;
-    if spot.fast && spot.device.gpu && max > 0 {
-        if !spot.locked.is_empty() {
-            spot.device.note = Some("solved on the CPU: node locks are not on the GPU".into());
-        } else {
-            match spot.engine.gpu_start() {
-                Ok(g) => gpu = Some(g),
-                Err(e) if REQUIRED.with(|r| r.get()) => return Err(format!("{DEVICE_REFUSED}{}: {e}", spot.device.name())),
-                Err(e) => spot.device.note = Some(format!("solved on the CPU: {e}")),
-            }
-        }
-    }
+    // The GPU or both, when the spot was built for it (a lock or a refusal moves it to the CPU, with the reason).
+    let (mut gpu, mut both) = if spot.fast && max > 0 { device::start(spot)? } else { (None, None) };
     let (on_gpu, gpu_kernel) = (gpu.is_some(), gpu.as_ref().map(engine::Engine::gpu_kernel));
     while done < cap && !(done > 0 && results.exploitability <= target && settle.settled()) {
         if control.as_ref().is_some_and(|c| c.cancel.load(Ordering::Relaxed)) {
@@ -1380,7 +1400,9 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
             est = memory.clone();
             report(done, cap, &results, false, false, &est, &guard, &settle, None);
         }
-        let step = if let Some(g) = gpu.as_mut() {
+        let step = if let Some(b) = both.as_mut() {
+            spot.engine.both_iterate(b, chunk)
+        } else if let Some(g) = gpu.as_mut() {
             spot.engine.gpu_iterate(g, chunk)
         } else if spot.fast {
             spot.engine.fast_iterate(chunk, spot.threads)
@@ -1394,6 +1416,9 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
                 // The regrets go back into the game before the error is reported.
                 if let Some(g) = gpu.take() {
                     spot.engine.gpu_finish(g)?;
+                }
+                if let Some(b) = both.take() {
+                    spot.engine.both_finish(b)?;
                 }
                 return Err(e);
             }
@@ -1420,6 +1445,11 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
     if let Some(g) = gpu.take() {
         spot.engine.gpu_finish(g)?;
     }
+    // Both: the share it ran at and why it calibrated or clamped, before the run is handed back.
+    let both_info = both.as_ref().map(device::both_info);
+    if let Some(b) = both.take() {
+        spot.engine.both_finish(b)?;
+    }
     let gr = guard.finish(done, started.elapsed().as_secs_f64(), cancelled);
     let warning = gr.warning.as_ref().map(crate::spike_guard::warning_json);
     report(done, cap, &results, true, cancelled, &est, &guard, &settle, warning.clone());
@@ -1433,11 +1463,29 @@ fn run_solver_loop(spot: &mut Spot, limits: &RunLimits, handle: Option<&str>, me
         "converged": results.exploitability <= target,
         "cancelled": cancelled,
         "estimate": est,
-        "device": if on_gpu { "gpu" } else { "cpu" },
+        "device": if both_info.is_some() { "both" } else if on_gpu { "gpu" } else { "cpu" },
         "device_note": spot.device.note,
         "checks": crate::spike_guard::checks_json(&gr.checks),
     });
     engine::Engine::gpu_kernel_json(&mut run, gpu_kernel);
+    if spot.fast && !cancelled && spot.locked.is_empty() {
+        device::observe_solve(&spot.device, on_gpu, both_info.as_ref().map(|b| b.0), started.elapsed().as_secs_f64(), done - start_at);
+    }
+    // A GPU was there and not used (device::loud): said in the run, in the answer's warnings and once on stderr.
+    if let Some(w) = spot.device.warning.as_ref().filter(|_| !on_gpu && both_info.is_none()) {
+        run["device_warning"] = json!(w);
+        device::warn_once(w);
+    }
+    if let Some((share, note, units)) = both_info {
+        run["gpu_share"] = json!((share as f64 * 1000.0).round() / 1000.0);
+        run["gpu_units"] = json!({"gpu": units.0, "all": units.1});
+        if let Some(n) = note {
+            run["device_note"] = json!(match run["device_note"].as_str() {
+                Some(before) => format!("{before}; {n}"),
+                None => n,
+            });
+        }
+    }
     if let Some(x) = crate::spike_guard::extension_json(&gr) {
         run["spike_guard"] = x;
     }
@@ -1556,8 +1604,12 @@ fn finish_solve(mut spot: Spot, a: &SolveArgs, handle: String, info: &Value) -> 
     m.insert("board".into(), json!(spot.board));
     m.insert("tree".into(), info["tree"].clone());
     m.insert("run".into(), info["run"].clone());
-    if info["warnings"].as_array().is_some_and(|w| !w.is_empty()) {
-        m.insert("warnings".into(), info["warnings"].clone());
+    let mut warnings = info["warnings"].as_array().cloned().unwrap_or_default();
+    if let Some(w) = info["run"]["device_warning"].as_str() {
+        warnings.push(json!(w));
+    }
+    if !warnings.is_empty() {
+        m.insert("warnings".into(), Value::Array(warnings));
     }
     // The spike guard's flag (crate::spike_guard): the grace ran out with the last iterate still spiking.
     if let Some(w) = info["run"].get("accuracy_warning").filter(|w| w.is_object()) {
@@ -1726,12 +1778,12 @@ fn resolve(spot: &mut Spot, line: &str) -> Result<(String, Vec<String>), String>
                 let bets: Vec<(String, Value)> = children
                     .iter()
                     .filter(|c| c.starts_with('b'))
-                    .map(|c| (c.clone(), describe_action(c, *player, *pot, *invested, spot.stack)))
+                    .map(|c| (c.clone(), describe_action(c, *player, *pot, *invested, spot.tree_stack)))
                     .collect();
                 let options = || {
                     children
                         .iter()
-                        .map(|c| describe_action(c, *player, *pot, *invested, spot.stack)["label"].as_str().unwrap_or("").to_string())
+                        .map(|c| describe_action(c, *player, *pot, *invested, spot.tree_stack)["label"].as_str().unwrap_or("").to_string())
                         .collect::<Vec<_>>()
                         .join(", ")
                 };
@@ -1774,7 +1826,7 @@ fn resolve(spot: &mut Spot, line: &str) -> Result<(String, Vec<String>), String>
         let label = match &kind {
             NodeKind::Decision { player, pot, invested, .. } => {
                 let who = if *player == 0 { "OOP" } else { "IP" };
-                format!("{who} {}", describe_action(&next, *player, *pot, *invested, spot.stack)["label"].as_str().unwrap_or(""))
+                format!("{who} {}", describe_action(&next, *player, *pot, *invested, spot.tree_stack)["label"].as_str().unwrap_or(""))
             }
             _ => next.clone(),
         };
@@ -1966,7 +2018,7 @@ fn node_report(spot: &mut Spot, path: &str, labels: Vec<String>, with_hands: boo
             let p = *player;
             let name = if p == 0 { "OOP" } else { "IP" };
             let children = spot.children(path)?;
-            let actions: Vec<Value> = children.iter().map(|c| describe_action(c, p, *pot, *invested, spot.stack)).collect();
+            let actions: Vec<Value> = children.iter().map(|c| describe_action(c, p, *pot, *invested, spot.tree_stack)).collect();
             let strat = spot.strategy(path)?;
             if strat.len() != children.len() {
                 return Err(format!("show_strategy {path}: {} rows for {} actions", strat.len(), children.len()));
@@ -2593,7 +2645,7 @@ pub fn locks(args: &Value) -> Result<Output, String> {
             .iter()
             .enumerate()
             .map(|(k, c)| {
-                let mut d = describe_action(c, player, pot, invested, spot.stack);
+                let mut d = describe_action(c, player, pot, invested, spot.tree_stack);
                 d["frequency"] = strat.get(k).and_then(|r| mean(r, &range, &all)).map(finite).unwrap_or(Value::Null);
                 d
             })
@@ -2708,6 +2760,7 @@ fn load_spot(path: &str, resolve_again: bool) -> Result<Spot, String> {
             e.set_chip_unit(0.01);
         }
         apply_caps(&mut e, &a);
+        runout::apply(&mut e, &a)?;
     }
     e.cmd(&format!("load_tree {path}")).map_err(|m| {
         if meta.is_none() {
@@ -2721,7 +2774,7 @@ fn load_spot(path: &str, resolve_again: bool) -> Result<Spot, String> {
     let results = e.results()?;
     let iterations = meta.as_ref().and_then(|m| m["iterations"].as_u64()).unwrap_or(0);
     let locked = meta.as_ref().and_then(|m| serde_json::from_value(m["locked"].clone()).ok()).unwrap_or_default();
-    Ok(Spot { engine: e, pot, stack, board, hands, classes, spec: meta.map(|m| m["spot"].clone()).unwrap_or(Value::Null), results, iterations, locked, fast: true, threads: 0, general: false, gaps: [0.0; 2], scale: pot, device: Device::default(), spilled: None, upi_touched: false, fast_run: None })
+    Ok(Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec: meta.map(|m| m["spot"].clone()).unwrap_or(Value::Null), results, iterations, locked, fast: true, threads: 0, general: false, gaps: [0.0; 2], scale: pot, device: Device::default(), spilled: None, upi_touched: false, fast_run: None })
 }
 
 #[derive(Deserialize)]
@@ -2892,7 +2945,7 @@ pub fn upi(args: &Value) -> Result<Output, String> {
             // The commands may have built, solved or loaded a tree: refresh what the node reports use.
             if let Ok((pot, stack, board)) = read_params(&mut spot.engine) {
                 if pot > 0.0 {
-                    (spot.pot, spot.stack, spot.board) = (pot, stack, board);
+                    (spot.pot, spot.stack, spot.tree_stack, spot.board) = (pot, stack, stack, board);
                 }
             }
             if let Ok(r) = spot.engine.results() {
@@ -2912,7 +2965,7 @@ pub fn upi(args: &Value) -> Result<Output, String> {
                 let (pot, stack, board) = read_params(&mut e).unwrap_or((0.0, 0.0, String::new()));
                 let results = e.results().unwrap_or_default();
                 let iterations = e.iterations().unwrap_or(0);
-                let spot = Spot { engine: e, pot, stack, board, hands, classes, spec: Value::Null, results, iterations, locked: vec![], fast: false, threads: 0, general: false, gaps: [0.0; 2], scale: pot, device: Device::default(), spilled: None, upi_touched: false, fast_run: None };
+                let spot = Spot { engine: e, pot, stack, tree_stack: stack, board, hands, classes, spec: Value::Null, results, iterations, locked: vec![], fast: false, threads: 0, general: false, gaps: [0.0; 2], scale: pot, device: Device::default(), spilled: None, upi_touched: false, fast_run: None };
                 (r, Some(register(None, spot)))
             } else {
                 (r, None)

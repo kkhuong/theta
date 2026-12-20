@@ -1,0 +1,42 @@
+# Study files from the K72 GTO Wizard crawl (raw_crawl_*.json): one file per street, every node read, positions in
+# our names (BB = OOP, BTN = IP), sizes as bNN (% of the pot) and bb, frequencies in % of the time.
+#   snake study.sn raw_crawl_2026-12-19.json OUT_DIR   -> OUT_DIR/k72_study_{turn,river}.json
+import json, sys, os
+d = json.load(open(sys.argv[1])); out = sys.argv[2]
+SETTINGS = {
+    'solution': 'GTO Wizard library MTTGeneral, 8-max, 40.125bb symmetric, ChipEV, no rake (accuracy target 0.3% of the pot)',
+    'ante': '0.125bb from every player (8 x 0.125 = 1bb), taken from the stack (40.125bb before posting)',
+    'preflop': 'UTG-CO fold, BTN opens to 2.3bb, SB folds, BB calls (GTOW F-F-F-F-F-R2.3-F-C); flop pot 6.1bb, 37.7bb behind',
+    'flop': 'Ks7d2c: BB checks, BTN bets b20 (1.2bb), BB calls (X-R1.2-C)',
+    'turn_root': 'Ks7d2c4h: pot 8.5bb, 36.5bb behind each, BB (OOP) to act',
+    'positions': 'BB = OOP, BTN = IP (our names; GTOW uses the same here)',
+    'sizes': 'a bet: bNN = NN% of the pot; a raise: raise-to amount on the street in bb, and bNN = (raise-to minus the bet faced) / the pot after calling (GTOW betsize_by_pot); GTOW rounds amounts to 0.05bb',
+    'units': 'pot, behind, bb, EV in bb; EV = the player\'s share of the pot at the node (GTOW); EQ = equity vs the other range; '
+             'EQR as GTOW reports it; freq = % of the time at that node; classes: combos taking each action (same order as actions)',
+    'read': '2026-12-19, GTOW poker/solution v1 (library reads, no runs); %d reads, stopped at HTTP 429' % d['meta']['reads'],
+}
+def act(a, facing):
+    if a['type'] == 'FOLD': lab = 'fold'
+    elif a['type'] == 'CHECK': lab = 'check'
+    elif a['type'] == 'CALL': lab = 'call'
+    elif a['allin']: lab = 'all-in (%gbb)' % a['bb']
+    elif not facing: lab = 'b%d (%gbb)' % (round(a['pct']), a['bb'])
+    else: lab = 'raise to %gbb (b%d)' % (a['bb'], round(a['pct']))
+    return {'action': lab, 'code': a['code'], 'bb': a['bb'], 'pct_of_pot': a['pct'], 'freq': a['freq'], 'ends_hand': a['end'], 'ends_street': a['next']}
+streets = {'turn': [], 'river': []}
+for k, n in d['nodes'].items():
+    if not n: continue
+    B, F, T, R = k.split('|')
+    st = 'turn' if len(B) == 8 else 'river'
+    rec = {'board': B, 'line': {'flop': F, 'turn': T, 'river': R if st == 'river' else None}, 'actor': n['actor'], 'pot': n['pot'], 'behind': n['behind'],
+           'actions': [act(a, not any(x['type'] == 'CHECK' for x in n['actions'])) for a in n['actions']],
+           'players': {p[0]: {'ev': p[1], 'eq': p[2], 'eqr': p[3], 'combos': p[4]} for p in n['pl']},
+           'classes': {'made_hands': n['hc'], 'draws': n['dc'], 'equity_buckets': n['eb'], 'equity_bands': n['eba']}}
+    if 'combo_strategy' in n:
+        rec['per_combo'] = {'combo_order': 'GTOW: cards 2c 2d 2h 2s 3c ... As; combo k = cards[i]+cards[j], i = 1..51, j < i',
+                            'strategy': n['combo_strategy'], 'action_ev': n['combo_ev'], 'ranges': n['ranges']}
+    streets[st].append(rec)
+for st, v in streets.items():
+    v.sort(key=lambda r: (r['board'], r['line']['turn'], r['line']['river'] or ''))
+    json.dump({'meta': dict(SETTINGS, street=st, nodes=len(v)), 'nodes': v}, open(os.path.join(out, 'k72_study_%s.json' % st), 'w'))
+    print(st, len(v))

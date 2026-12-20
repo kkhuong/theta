@@ -71,6 +71,129 @@ impl StreetSizes {
     }
 }
 
+/// Bet menus that vary by runout and by line (`TreeConfig::runout`), as GTO Wizard's library trees pick one river
+/// size per player per runout. Empty (the default): every runout and line uses `TreeConfig::sizes`, the tree of
+/// before.
+///
+/// A rule names a street (turn or river), optionally the cards dealt after the tree's board (`cards`, turn first;
+/// `None` = any card) and optionally the line (`line`: the node path's action tokens since the root, chance cards
+/// left out, as `tree::find` writes them: `c` check or call, `b<chips>` a bet or raise named by the bettor's chips
+/// since the root). The **first** rule that matches a decision's street, runout and line gives its menus; a player
+/// the rule leaves out (`sizes[p]` `None`), and every decision no rule matches, keeps `TreeConfig::sizes`.
+///
+/// Suit isomorphism stays exact: a card is built as the mirror of another only when every menu below it matches
+/// under the suit swap. A tree with rules builds every river card's subtree on its own (no shared river subtrees,
+/// `CompactLevers::share`), since the cards' river menus differ.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RunoutSizes {
+    pub rules: Vec<RunoutRule>,
+}
+
+/// One rule of `RunoutSizes`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RunoutRule {
+    /// 1 = the turn, 2 = the river.
+    pub street: usize,
+    /// The cards dealt after the tree's board up to this street, turn first (a turn root's river rule: the river
+    /// card); `None` = any card. Shorter than the runout: the cards after it are any.
+    pub cards: Vec<Option<Card>>,
+    /// The line: action tokens since the root (`["c", "c"]`, `["b170", "c"]`); `None` = any line.
+    pub line: Option<Vec<String>>,
+    /// The street's menu per player (OOP, IP); `None` keeps `TreeConfig::sizes`.
+    pub sizes: [Option<StreetSizes>; 2],
+}
+
+impl RunoutSizes {
+    pub fn is_empty(&self) -> bool {
+        self.rules.is_empty()
+    }
+
+    /// Checks the rules against a tree whose board has `board_len` cards: streets after the board's, runouts no
+    /// longer than the cards still to come.
+    pub fn check(&self, board_len: usize) -> Result<(), String> {
+        for (i, r) in self.rules.iter().enumerate() {
+            if !(1..=2).contains(&r.street) || r.street + 3 <= board_len {
+                return Err(format!("runout rule {i}: street {} is not dealt after a {board_len}-card board (1 = turn, 2 = river)", r.street));
+            }
+            if r.cards.len() > r.street + 3 - board_len {
+                return Err(format!("runout rule {i}: {} cards for a street with {} dealt after the board", r.cards.len(), r.street + 3 - board_len));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// A line's hash (`State::line`): FNV-1a over its action tokens.
+fn line_mix(h: u64, token: &str) -> u64 {
+    let mut h = h;
+    for b in token.bytes().chain(std::iter::once(b':')) {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x100_0000_01b3);
+    }
+    h
+}
+
+const LINE_ROOT: u64 = 0xcbf2_9ce4_8422_2325;
+
+/// The line's hash of a list of tokens (a rule's `line`).
+fn line_hash(tokens: &[String]) -> u64 {
+    tokens.iter().fold(LINE_ROOT, |h, t| line_mix(h, t))
+}
+
+/// `RunoutSizes` indexed for the builder: rules that name the line and every card in a hash map, the rest scanned
+/// in order; the first matching rule wins either way.
+struct RunoutIndex {
+    rules: Vec<RunoutRule>,
+    lines: Vec<Option<u64>>,
+    exact: HashMap<(usize, u64, u64), usize>,
+    wild: Vec<usize>,
+    /// Every line a rule names, and one no rule names (for the suit-isomorphism check).
+    line_set: Vec<u64>,
+    root_len: usize,
+}
+
+/// Runout cards as a key (up to two cards, in order).
+fn cards_key(cards: &[Card]) -> u64 {
+    cards.iter().fold(0u64, |k, &c| (k << 8) | (c as u64 + 1))
+}
+
+impl RunoutIndex {
+    fn new(r: &RunoutSizes, root_len: usize) -> RunoutIndex {
+        let lines: Vec<Option<u64>> = r.rules.iter().map(|x| x.line.as_deref().map(line_hash)).collect();
+        let mut exact = HashMap::new();
+        let mut wild = vec![];
+        for (i, x) in r.rules.iter().enumerate() {
+            let full = x.street + 3 - root_len.min(x.street + 3);
+            match (lines[i], x.cards.iter().copied().collect::<Option<Vec<Card>>>()) {
+                (Some(h), Some(cs)) if cs.len() == full => {
+                    exact.entry((x.street, h, cards_key(&cs))).or_insert(i);
+                }
+                _ => wild.push(i),
+            }
+        }
+        let mut line_set: Vec<u64> = lines.iter().flatten().copied().collect();
+        line_set.sort_unstable();
+        line_set.dedup();
+        line_set.push(line_mix(LINE_ROOT, "\u{0}no rule names this line"));
+        RunoutIndex { rules: r.rules.clone(), lines, exact, wild, line_set, root_len }
+    }
+
+    /// The first rule for `street` (1 turn, 2 river) at line `line` on `board` (the whole board so far).
+    fn rule(&self, street: usize, line: u64, board: &[Card]) -> Option<&RunoutRule> {
+        let run = &board[self.root_len.min(board.len())..];
+        let hit = self.exact.get(&(street, line, cards_key(run))).copied();
+        let wild = self.wild.iter().copied().take_while(|&i| hit.is_none_or(|h| i < h)).find(|&i| {
+            let x = &self.rules[i];
+            x.street == street
+                && self.lines[i].is_none_or(|h| h == line)
+                && x.cards.len() <= run.len()
+                && x.cards.iter().zip(run).all(|(w, &c)| w.is_none_or(|w| w == c))
+        });
+        wild.or(hit).map(|i| &self.rules[i])
+    }
+}
+
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct TreeConfig {
     pub board: Vec<Card>,
@@ -92,6 +215,9 @@ pub struct TreeConfig {
     /// player's chips behind becomes all-in (GTO Wizard's all-in threshold: 0.65 in its library on
     /// the flop and turn). 0 (the default): off, the tree of before.
     pub allin_commit: [f64; 3],
+    /// Menus that vary by runout and line (`RunoutSizes`; GTO Wizard's per-runout sizes). Empty (the default):
+    /// `sizes` everywhere.
+    pub runout: RunoutSizes,
 }
 
 /// Bet caps of live cash games, the postflop half of theta-preflop's `tree::caps::StreetCaps`
@@ -135,6 +261,7 @@ impl Default for TreeConfig {
             caps: StreetCaps::default(),
             chip_unit: 1.0,
             allin_commit: [0.0; 3],
+            runout: RunoutSizes::default(),
         }
     }
 }
@@ -1148,6 +1275,10 @@ struct State {
     acted: [bool; 2],
     /// Size of the street's last bet or raise increment (0 before the first bet).
     last_inc: f64,
+    /// Hash of the line so far (`line_mix` of each action's path token; chance cards left out), and of the line when
+    /// the street began (`RunoutSizes` rules match on it).
+    line: u64,
+    street_line: u64,
 }
 
 pub struct Builder<'a> {
@@ -1176,6 +1307,10 @@ pub struct Builder<'a> {
     /// A compact build's river rows leave out the hands the turn and river cards block (`Live`;
     /// `CompactLevers::trim`).
     trim: bool,
+    /// `TreeConfig::runout` indexed (`None`: no rules, the menus of `TreeConfig::sizes`).
+    runout: Option<RunoutIndex>,
+    /// Per player: hands each card blocks, and the hands held (`count`'s exact river rows with runout rules).
+    blocks: [([u64; 52], std::collections::HashSet<(Card, Card)>); 2],
 }
 
 /// The arenas `Builder::build` hands rows out of: regrets and strategy sums (f32), or the 16-bit
@@ -1204,7 +1339,85 @@ impl<'a> Builder<'a> {
             shape: false,
             share: LEVERS.with(|x| x.get()).share,
             trim: LEVERS.with(|x| x.get()).trim,
+            runout: (!cfg.runout.is_empty()).then(|| RunoutIndex::new(&cfg.runout, cfg.board.len())),
+            blocks: [0, 1].map(|p| {
+                let mut per_card = [0u64; 52];
+                for &(a, b) in &hands[p] {
+                    per_card[a as usize] += 1;
+                    per_card[b as usize] += 1;
+                }
+                (per_card, hands[p].iter().map(|&(a, b)| (a.min(b), a.max(b))).collect())
+            }),
         }
+    }
+
+    /// Whether river deals share their subtrees: the compact storage's lever, off with runout rules (the cards'
+    /// river menus differ).
+    fn share_on(&self) -> bool {
+        self.share && self.runout.is_none()
+    }
+
+    /// The line's hash after `a` at `s` (`State::line`): its path token, `c` for a check or call, `b<chips>` for a
+    /// bet or raise with the bettor's chips since the root (`child_id`). Kept only with runout rules.
+    fn line_after(&self, s: &State, a: Action) -> u64 {
+        if self.runout.is_none() {
+            return s.line;
+        }
+        match a {
+            Action::Fold => s.line,
+            Action::Check | Action::Call => line_mix(s.line, "c"),
+            Action::Bet(total) => line_mix(s.line, &format!("b{}", fmt_chips(s.invested[s.to_act] + total - s.street_bet[s.to_act]))),
+        }
+    }
+
+    /// Player `p`'s menu at `s`: a `TreeConfig::runout` rule's, else `TreeConfig::sizes`.
+    fn street_sizes(&self, s: &State, p: usize) -> &StreetSizes {
+        let street = Self::street(&s.board);
+        self.runout
+            .as_ref()
+            .filter(|_| street > 0)
+            .and_then(|r| r.rule(street, s.street_line, &s.board))
+            .and_then(|r| r.sizes[p].as_ref())
+            .unwrap_or(&self.cfg.sizes[p][street])
+    }
+
+    /// Both players' menus at `street` on `board` after line `line` (for the isomorphism check).
+    fn menus_at(&self, street: usize, line: u64, board: &[Card]) -> [&StreetSizes; 2] {
+        let rule = self.runout.as_ref().and_then(|r| r.rule(street, line, board));
+        [0, 1].map(|p| rule.and_then(|r| r.sizes[p].as_ref()).unwrap_or(&self.cfg.sizes[p][street]))
+    }
+
+    /// With runout rules: whether `card` dealt to `board` after line `line` may be built as the mirror of `rep`
+    /// (suit swap `pair`): every menu below the deal is the same under the swap. A river deal compares its line's
+    /// river menus; a turn deal every line's turn menus and every river below.
+    fn mirror_ok(&self, board: &[Card], line: u64, card: Card, rep: Card, pair: (u8, u8)) -> bool {
+        let Some(r) = &self.runout else {
+            return true;
+        };
+        let with = |c: &[Card]| -> Board {
+            let mut b = Board::new(board);
+            c.iter().for_each(|&x| b.push(x));
+            b
+        };
+        if board.len() == 4 {
+            return self.menus_at(2, line, &with(&[card])) == self.menus_at(2, line, &with(&[rep]));
+        }
+        let used = mask_of(board) | 1u64 << card;
+        r.line_set.iter().all(|&h| {
+            self.menus_at(1, h, &with(&[card])) == self.menus_at(1, h, &with(&[rep]))
+                && (0..52u8).filter(|x| used & (1u64 << x) == 0).all(|x| {
+                    self.menus_at(2, h, &with(&[card, x])) == self.menus_at(2, h, &with(&[rep, swap_suits(x, pair)]))
+                })
+        })
+    }
+
+    /// Hands of player `p` a river board keeps: all but those the cards dealt after the tree's board block.
+    fn river_hands_kept(&self, board: &[Card], p: usize) -> u64 {
+        let run = &board[self.cfg.board.len()..];
+        let (per_card, holds) = &self.blocks[p];
+        let blocked: u64 = run.iter().map(|&x| per_card[x as usize]).sum::<u64>()
+            - if run.len() == 2 && holds.contains(&(run[0].min(run[1]), run[0].max(run[1]))) { 1 } else { 0 };
+        self.hands[p].len() as u64 - blocked
     }
 
     /// Whether a compact build shares each river deal's subtrees (`crate::rivers`, the default) or builds every
@@ -1239,13 +1452,23 @@ impl<'a> Builder<'a> {
     }
 
     /// Cards to build at a deal to `board` and the mirrors of the others.
-    fn deal_cards(&self, board: &[Card]) -> (Vec<Card>, Vec<Mirror>) {
+    fn deal_cards(&self, board: &[Card], line: u64) -> (Vec<Card>, Vec<Mirror>) {
         let used = mask_of(board);
         let all: Vec<Card> = (0..52u8).filter(|c| used & (1u64 << c) == 0).collect();
         let Some(sym) = &self.iso else {
             return (all, vec![]);
         };
-        let reps = iso_mirrors(board, &all, sym);
+        let mut reps = iso_mirrors(board, &all, sym);
+        if self.runout.is_some() {
+            // Runout rules: a card whose menus differ from its representative's (under the swap) is built itself.
+            for i in 0..reps.len() {
+                if let Some((j, pair)) = reps[i] {
+                    if !self.mirror_ok(board, line, all[i], all[j], SUIT_PAIRS[pair as usize]) {
+                        reps[i] = None;
+                    }
+                }
+            }
+        }
         let mut index = vec![usize::MAX; all.len()];
         let mut built = vec![];
         for (i, r) in reps.iter().enumerate() {
@@ -1294,7 +1517,7 @@ impl<'a> Builder<'a> {
             // decisions) / 2 (untouched pages of a mapped block cost nothing).
             let words = if !self.trim {
                 count.river_words_full([self.hands[0].len(), self.hands[1].len()]) as usize
-            } else if self.iso.is_none() {
+            } else if self.iso.is_none() || self.runout.is_some() {
                 count.river_words as usize
             } else {
                 (river + count.action[2] as usize).div_ceil(2)
@@ -1362,6 +1585,8 @@ impl<'a> Builder<'a> {
             last_aggressor: None,
             acted: [false; 2],
             last_inc: 0.0,
+            line: LINE_ROOT,
+            street_line: LINE_ROOT,
         };
         self.action(s)
     }
@@ -1454,12 +1679,20 @@ impl<'a> Builder<'a> {
             last_aggressor: None,
             acted: [false; 2],
             last_inc: 0.0,
+            line: LINE_ROOT,
+            street_line: LINE_ROOT,
         };
         let mut c = self.count_action(&s);
-        self.count_river_kept(&mut c);
+        if self.runout.is_some() {
+            // `river_kept` / `river_words` counted decision by decision (`count_action`); no river deal is shared
+            // (`share_on`), so the compact metadata is every river decision with its 8-bit body.
+            c.meta_compact = c.meta_bytes + c.action[2] * std::mem::size_of::<Packed>() as u64;
+        } else {
+            self.count_river_kept(&mut c);
+        }
         if self.compact {
             // Shared river subtrees, or every river decision with its 8-bit body.
-            c.meta_bytes = if self.share { c.meta_compact } else { c.meta_bytes + c.action[2] * std::mem::size_of::<Packed>() as u64 };
+            c.meta_bytes = if self.share_on() { c.meta_compact } else { c.meta_bytes + c.action[2] * std::mem::size_of::<Packed>() as u64 };
         }
         c
     }
@@ -1513,6 +1746,12 @@ impl<'a> Builder<'a> {
         if s.board.len() == 5 {
             c.river_acts[p] += actions.len() as u64;
             c.river_odd[p] += (actions.len() % 2) as u64;
+            if self.runout.is_some() {
+                // Runout rules: river menus differ by runout, so the kept rows are counted decision by decision.
+                let kept = actions.len() as u64 * self.river_hands_kept(&s.board, p);
+                c.river_kept += kept;
+                c.river_words += crate::fp8::words(kept as usize) as u64;
+            }
         }
         c.meta_bytes += Self::decision_bytes(actions.len());
         // A compact build: the same, a river decision with its 8-bit body (a shared river deal's shape has none:
@@ -1528,6 +1767,7 @@ impl<'a> Builder<'a> {
             let o = 1 - p;
             let mut n = s.clone();
             n.acted[p] = true;
+            n.line = self.line_after(s, a);
             c += match a {
                 Action::Fold => TreeCount { fold: 1, ..Default::default() },
                 Action::Check if !n.acted[o] => {
@@ -1570,9 +1810,10 @@ impl<'a> Builder<'a> {
             n.acted = [false; 2];
             n.last_inc = 0.0;
             n.to_act = OOP;
+            n.street_line = s.line;
             if allin { self.count_street_end(&n) } else { self.count_action(&n) }
         };
-        let (mut c, cards, mirrors, sub) = if self.iso.is_none() {
+        let (mut c, cards, mirrors, sub) = if self.iso.is_none() && self.runout.is_none() {
             // Every card's subtree has the same shape: count one, multiply.
             let used = mask_of(&s.board);
             let cards = 52 - s.board.len() as u64;
@@ -1584,11 +1825,11 @@ impl<'a> Builder<'a> {
             (c, cards as usize, 0, sub)
         } else {
             // Built cards only; below a turn card the river's classes depend on that card.
-            let (built, mirrors) = self.deal_cards(&s.board);
+            let (built, mirrors) = self.deal_cards(&s.board, s.line);
             let head = Self::chance_bytes(built.len(), mirrors.len());
             let mut c = TreeCount { meta_bytes: head, meta_compact: head, ..Default::default() };
             let sub = next(built[0]);
-            if s.board.len() == 4 {
+            if s.board.len() == 4 && self.runout.is_none() {
                 let k = built.len() as u64;
                 c += sub.times(k);
             } else {
@@ -1599,7 +1840,7 @@ impl<'a> Builder<'a> {
             }
             (c, built.len(), mirrors.len(), sub)
         };
-        if s.board.len() == 4 && !allin {
+        if s.board.len() == 4 && !allin && self.runout.is_none() {
             // A compact build shares the river subtree (`shared_rivers`): no child slots, the `Rivers` body, the
             // shape (the first card's subtree without 8-bit bodies), each card's scales (one per decision) and `Run`.
             let d = sub.action[2];
@@ -1618,8 +1859,7 @@ impl<'a> Builder<'a> {
     fn menu(&self, s: &State) -> Vec<Action> {
         let p = s.to_act;
         let o = 1 - p;
-        let street = Self::street(&s.board);
-        let menu = &self.cfg.sizes[p][street];
+        let menu = self.street_sizes(s, p);
         let facing = s.street_bet[o] - s.street_bet[p];
         let pot_now = self.pot_now(s);
         let max_total = s.street_bet[p] + self.remaining(s, p);
@@ -1778,6 +2018,7 @@ impl<'a> Builder<'a> {
         let o = 1 - p;
         let mut n = s.clone();
         n.acted[p] = true;
+        n.line = self.line_after(s, a);
         match a {
             Action::Fold => Node::Fold {
                 folder: p,
@@ -1821,7 +2062,7 @@ impl<'a> Builder<'a> {
             };
         }
         let allin = self.remaining(&s, 0) <= 0.0 || self.remaining(&s, 1) <= 0.0;
-        let (cards, mirrors) = self.deal_cards(&s.board);
+        let (cards, mirrors) = self.deal_cards(&s.board, s.line);
         let weight = 1.0 / (52 - s.board.len() - 4) as f64;
         let next = |c: Card| {
             let mut n = s.clone();
@@ -1833,13 +2074,14 @@ impl<'a> Builder<'a> {
             n.acted = [false; 2];
             n.last_inc = 0.0;
             n.to_act = OOP;
+            n.street_line = s.line;
             n
         };
         // Body, cards, mirrors and the children's slots first (pre-order), then each subtree.
         let body = self.nodes().reserve::<ChanceNode>();
         let card_seq = self.nodes().seq(cards.iter().copied());
         let mirror_seq = self.nodes().seq(mirrors);
-        if self.compact && self.share && !allin && s.board.len() == 4 {
+        if self.compact && self.share_on() && !allin && s.board.len() == 4 {
             // The compact storage shares the river subtree (`crate::rivers`): one shape, each card's rows.
             let rivers = self.shared_rivers(&cards, next(cards[0]));
             return Node::Chance(body.init(ChanceNode { cards: card_seq, children: Seq::default(), mirrors: mirror_seq, weight, board: s.board, rivers: Some(rivers) }));
@@ -2389,6 +2631,56 @@ mod raise_level_tests {
             live.spread(&mut buf, 0);
             let back: Vec<u32> = full.iter().enumerate().map(|(i, &x)| if blocked.contains(&((i % n) as u16)) { 0 } else { x }).collect();
             assert_eq!(buf, back, "n {n} acts {acts} blocked {blocked:?}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod runout_tests {
+    use super::*;
+    use crate::cards::parse_board;
+    use crate::range::Range;
+
+    fn words(n: &Node) -> u64 {
+        match n {
+            Node::Action(a) => {
+                a.packed.as_ref().filter(|_| a.board.len() == 5).map_or(0, |p| p.regrets.len() as u64) + a.children.iter().map(words).sum::<u64>()
+            }
+            Node::Chance(c) => c.built_children().iter().map(words).sum(),
+            _ => 0,
+        }
+    }
+
+    /// The compact storage's river words with runout rules (each river card its own menu): the count is exact.
+    #[test]
+    fn compact_river_words_are_counted_exactly() {
+        for board in ["Ks7d2c4h", "Qs8s3s"] {
+            let mut cfg = TreeConfig { board: parse_board(board).unwrap(), pot: 100.0, eff_stack: 300.0, cap: 3, ..Default::default() };
+            for p in 0..2 {
+                cfg.sizes[p][1] = StreetSizes { bet: vec![50.0], allin: true, ..Default::default() };
+                cfg.sizes[p][2] = StreetSizes { bet: vec![33.0], raise: vec![100.0], allin: true, ..Default::default() };
+            }
+            cfg.runout = RunoutSizes {
+                rules: (0..52u8)
+                    .map(|c| RunoutRule {
+                        street: 2,
+                        cards: if board.len() == 8 { vec![Some(c)] } else { vec![None, Some(c)] },
+                        line: Some(vec!["c".into(), "c".into()]),
+                        sizes: [Some(StreetSizes { bet: vec![[20.0, 75.0, 100.0][c as usize % 3]], allin: c % 2 == 0, ..Default::default() }), None],
+                    })
+                    .collect(),
+            };
+            let r = Range::parse("AA,KK,QQ,77,AK,KQ,T9s,98s,65s").unwrap();
+            let g = crate::Game::new(cfg.clone(), [&r, &r]).unwrap();
+            let hands = &g.t.hands;
+            for iso in [None, Some(crate::solver::symmetric_pairs(hands, &g.t.weights))] {
+                for levers in [CompactLevers::ON, CompactLevers::OFF] {
+                    let count = Builder::new(&cfg, hands).isomorphic(iso).compact(true).levers(levers).count();
+                    let built = build_compact_with(levers, || Builder::new(&cfg, hands).isomorphic(iso).build());
+                    let want = if levers.trim { count.river_words } else { count.river_words_full([hands[0].len(), hands[1].len()]) };
+                    assert_eq!(words(&built), want, "{board} iso {} {levers:?}", iso.is_some());
+                }
+            }
         }
     }
 }

@@ -223,6 +223,7 @@ pub fn estimate(cfg: &TreeConfig, ranges: [&Range; 2], threads: usize, target_pc
     if !(3..=5).contains(&cfg.board.len()) {
         return Err("board must have 3 to 5 cards".into());
     }
+    cfg.runout.check(cfg.board.len())?;
     let board = mask_of(&cfg.board);
     let all = all_combos();
     let mut hands: [Vec<(u8, u8)>; 2] = [vec![], vec![]];

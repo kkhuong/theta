@@ -384,7 +384,7 @@ export function postflopPage() {
     if (!a) { accEl.hidden = true; return; }
     const tag = r.mode === 'fast' ? 'Fast' : 'Default';
     const from = a.default_from_cache ? ' (exact, from the fast pack / cache)' : r.cached ? ' (from the cache)' : '';
-    clear(accEl, h('span', { class: `acc-tag acc-${r.mode}` }, tag), ' ', h('span', null, `${a.text}${from}`), unstableBadge(r), unsettledBadge(r),
+    clear(accEl, h('span', { class: `acc-tag acc-${r.mode}` }, tag), ' ', h('span', null, `${a.text}${from}`), unstableBadge(r), unsettledBadge(r), deviceBadge(r),
       a.exact_available ? button('Exact', () => exactSolve(args), { kind: 'sm', title: 'Solve this spot to the Default accuracy; when Fast kept the full tree, its solve is continued' }) : null);
     accEl.hidden = false;
   }
@@ -405,6 +405,20 @@ export function postflopPage() {
     if (!w) return null;
     const tip = `Moved ${w.movement_pp == null ? '–' : fmt.num(w.movement_pp, 1)} pts · Band ${fmt.num(w.band_pp, 1)} pts · ${fmt.num(w.iterations, 0)} it`;
     return h('span', { class: 'pill warn', title: tip }, 'Unsettled');
+  }
+
+  /** Where the solve ran (run.device): GPU, CPU+GPU, or the CPU with why when a GPU is there (device_warning: not
+   *  usable, with the fix; being measured; measured slower). Nothing on a machine without a GPU. */
+  function deviceBadge(r) {
+    const run = r?.run;
+    if (!run) return null;
+    const note = run.device_note || '';
+    if (run.device === 'gpu') return h('span', { class: 'pill accent', title: [run.gpu_kernel ? `Kernel ${run.gpu_kernel}` : '', note].filter(Boolean).join(' · ') }, 'GPU');
+    if (run.device === 'both') return h('span', { class: 'pill accent', title: `GPU share ${fmt.num(run.gpu_share, 2)}${note ? ' · ' + note : ''}` }, 'CPU+GPU');
+    if (run.device_warning) return h('span', { class: 'pill warn', title: run.device_warning }, 'CPU · GPU unavailable');
+    if (note.startsWith('CPU while the GPU is being measured')) return h('span', { class: 'pill', title: note }, 'CPU · GPU being measured');
+    if (note.startsWith('CPU: measured')) return h('span', { class: 'pill', title: note }, 'CPU');
+    return null;
   }
 
   /** Exact after a Fast answer: the same spot in Default mode on the same handle (continued by the server where it can). */

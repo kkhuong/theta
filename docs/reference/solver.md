@@ -1092,6 +1092,35 @@ every level.
   trees, like Pio's, do not enforce it. `caps: {"min_bet": 1}` (one chip) turns it on: that, with raises by level
   and `allin_commit` 0.65 on the turn, rebuilds GTO Wizard's library turn trees exactly (`results/raise_levels_2026-12-17/`).
 
+## Postflop trees: menus by runout and line
+
+GTO Wizard's library trees choose one bet size per player for each runout and line, and raise sizes per runout too
+(`fixtures/gtow/k72_exact/menus_turn.json`: on Ks7d2c4h after turn X-X the BB leads b20 on 16 rivers, b75 on 25, b100
+on the three sevens; the BTN bets b51 or b100). `TreeConfig::runout` (`tree::RunoutSizes`, API `runout_bets`) holds
+rules: a street (turn or river), the runout cards dealt after the tree's board (each one a card or any), the line
+(the node path's action tokens since the root, cards left out; any line when absent) and each player's `StreetSizes`
+for that street (absent: `sizes`). The first matching rule wins (`RunoutIndex`: rules naming the line and every card
+in a hash map, the rest scanned in order, the lower index winning); no rule: `sizes`.
+
+- **Lines.** `State::line` is an FNV-1a hash of the path tokens so far (`c`, `b<chips since the root>`, the tokens
+  `tree::child_id` writes) and `State::street_line` the hash when the street began; rules hash their tokens the same
+  way. Without rules nothing is hashed (`line_after` returns the old value) and every menu is `sizes`, so the tree is
+  the tree of before.
+- **Suit isomorphism.** A card is built as the mirror of its representative only when `mirror_ok` holds: at a river
+  deal, the line's river menus of both cards are equal; at a turn deal, for every line a rule names (and one no rule
+  names) the turn menus of both cards and the river menus of every river below them under the suit swap. Otherwise the
+  card is built itself (`tests/runout_menus.rs`: on Qs8s3s a turn rule for 9c only keeps 9c apart, and the reduced tree
+  solves like the full one).
+- **Shared rivers.** The compact storage shares a river deal's subtrees only when every card has the same shape; with
+  rules, each river card's subtree is built on its own (`Builder::share_on` is off).
+- **Counting.** With rules, `Builder::count` counts every card's subtree (no "one card times the cards") and the
+  compact storage's kept river entries and words decision by decision on its own board, so `Game::estimate`, the
+  arenas and the metadata stay exact (`tree::runout_tests`, the build's `meta_bytes` assertion).
+- **Safety layer.** `tests/runout_menus.rs`: rules that give every runout and line the fixed menus solve bit for bit
+  like no rules (turn and flop roots, every regret and strategy sum); a rule changes exactly its runout and line; the
+  count matches the built tree with and without isomorphism; rules naming a street the board already has, or more cards
+  than the street deals, are refused.
+
 ## Hand views and node commands
 
 What HRC's hand editor shows of a decision besides the strategy, and what its context menu does
