@@ -1,0 +1,37 @@
+{
+ "stacks": [
+  25,
+  25,
+  25,
+  25,
+  25,
+  25,
+  25,
+  25
+ ],
+ "big_blind": 1,
+ "small_blind": 0.5,
+ "ante": 1,
+ "ante_type": "bb_blind_first",
+ "equity": {
+  "model": "chip_ev"
+ },
+ "tree": {
+  "type": "simple",
+  "preflop_sizes": [
+   "2bb",
+   "6bb",
+   "all-in",
+   "all-in"
+  ],
+  "allowed_flats_per_raise": [
+   0,
+   1,
+   1,
+   1,
+   0
+  ]
+ },
+ "engine": "enumerated",
+ "iterations": 1000
+}
