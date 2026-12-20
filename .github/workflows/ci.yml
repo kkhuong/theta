@@ -47,7 +47,8 @@ jobs:
   # LTO, debug assertions on: what the Mac's merge gates run). One job of the whole suite took more than 90 minutes on
   # GitHub's 4-vCPU Windows and Intel macOS runners (run 50385295227 was cancelled there at 90 minutes, 2026-12-18);
   # a shard builds once (cache shared per platform) and runs a third of the tests. Shard 1 also runs the doctests,
-  # the docs and architecture checks and the smoke test.
+  # the docs and architecture checks and the smoke test; on a train (ci/train-*) the doctests and those checks run on
+  # Linux x86_64 only (they are the same everywhere; macOS shard 1 was a train's slowest job, 24 min, 2026-12-20).
   test:
     name: test ${{ matrix.platform.name }} ${{ matrix.shard }}/3
     if: ${{ !startsWith(github.ref, 'refs/heads/ci/mem') }}
@@ -90,17 +91,17 @@ jobs:
       - name: Build
         run: cargo build --profile fast-test --locked --workspace
       - name: Docs cover every operation and command
-        if: matrix.shard == 1 && runner.os != 'Windows'
+        if: matrix.shard == 1 && (matrix.platform.name == 'linux-x86_64' || !startsWith(github.ref, 'refs/heads/ci/train-')) && runner.os != 'Windows'
         run: sh scripts/check-docs.sh target/fast-test/theta
       - name: Architecture (scripts/check-arch.sh --strict)
-        if: matrix.shard == 1 && runner.os != 'Windows'
+        if: matrix.shard == 1 && (matrix.platform.name == 'linux-x86_64' || !startsWith(github.ref, 'refs/heads/ci/train-')) && runner.os != 'Windows'
         run: bash scripts/check-arch.sh --strict
       - name: Test, shard ${{ matrix.shard }} of 3 (all but theta-check)
         run: >-
           cargo nextest run --profile fast-test --cargo-profile fast-test --locked --workspace --exclude theta-check
           --no-fail-fast --partition hash:${{ matrix.shard }}/3
       - name: Doctests
-        if: matrix.shard == 1
+        if: matrix.shard == 1 && (matrix.platform.name == 'linux-x86_64' || !startsWith(github.ref, 'refs/heads/ci/train-'))
         run: cargo test --profile fast-test --locked --doc --workspace --exclude theta-check
       - name: Smoke test the binaries
         if: matrix.shard == 1
