@@ -613,6 +613,33 @@ not depend on the machine.
   verifies. check-arch group 8 (`scripts/check_unsafe.py`) runs in the `test` job's check-arch step, unchanged. Keep
   the harness list in step across the toml's `kani` fields, `KANI_HARNESSES` and the CI matrix.
 
+### Reference packs: an opt-in, local-only test (2026-12-20)
+
+Kevin's GTO Wizard and Octopi packs (and his Range Library built from them) **may be used for testing, but only on
+this Mac or on his private cloud machines**: never copied into theta/ (the repository is public), never in goldens,
+committed results, screenshots, public CI, or CI logs and artifacts. The tests in theta keep using synthetic packs in
+the same formats; this one checks the Library against the real ones.
+
+- **Run:** `scripts/test-reference.sh [DIR:DIR:...]` (nice 20, at most 6 threads, `fast-test` profile; set
+  `CARGO_TARGET_DIR` to share a build; `THETA_REFERENCE_SAMPLE=N` opens N spots instead of 600). Folders: the argument, else `THETA_REFERENCE_DIRS` (colon-separated), else
+  `~/Code/poker-coach/reports/charts/{gtow,octopi,library}`. The test is
+  `crates/theta-api/tests/reference_packs.rs`; without `THETA_REFERENCE_DIRS` it passes with a "skipped" notice, so
+  `cargo test`, the gates and CI never read a pack.
+- **Checks:** every pack read without a problem; spot counts by source and by format / stage / players / depth; a
+  sample of 600 spots opened one by one: 169 cells whose actions add up to 100% per hand (2 % steps: within 3 %); AA
+  never folds first in or in defence; 72o never opens from the first two seats at 12bb and deeper; "same spot, other
+  sources" pairs GTOW packs with Range Library packs; Re-solve from a pack builds its tree with every decision of the
+  line locked (one iteration).
+- **Output:** counts and PASS / FAIL lines only. It prints no hand frequencies and no pack contents and writes no file;
+  keep it that way when adding checks (a failure names the spot ids, which are local file paths and lines, and the
+  counts). Do not paste its output into committed results beyond the pass/fail counts.
+- **On a rented machine (Runpod):** the pod scripts clone the public mirror, which has no packs. Copy the packs in
+  over a private channel (`runpodctl send` / `receive`, or `scp` to the pod), into the container disk under
+  `/root/reference` (not `/workspace`, which is the volume), run `scripts/test-reference.sh /root/reference/...`, and
+  delete them before teardown (`rm -rf /root/reference`; `runpod.sh run` terminates the pod, which removes the
+  container disk). Never put packs on a network volume, in the base64 results tarball, in the pod's logs or in a
+  public image.
+
 ## 10. More
 
 - [operations.md](operations.md): every operation and its arguments (generated: `theta ops --markdown`).
