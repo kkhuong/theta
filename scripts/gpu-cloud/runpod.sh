@@ -36,6 +36,10 @@ MIRROR=https://github.com/kkhuong/theta
 IMAGE=${THETA_POD_IMAGE:-ubuntu:24.04}
 DISK=${THETA_POD_DISK:-40}
 PREFIX=theta-bench
+# The script the pod runs (scripts/gpu-cloud/): bench_gpu.sh (the wgpu kernel), bench_cubecl.sh (the CubeCL prototype,
+# results/gpu_cubecl_2026-12-20).
+SCRIPT=${THETA_POD_SCRIPT:-bench_gpu.sh}
+case $SCRIPT in *[!A-Za-z0-9_.-]*|"") echo "runpod.sh: THETA_POD_SCRIPT must be a file name in scripts/gpu-cloud" >&2; exit 2 ;; esac
 
 die() { echo "runpod.sh: $*" >&2; exit 1; }
 note() { echo "runpod.sh: $*" >&2; }
@@ -136,23 +140,23 @@ cmd_balance() {
 }
 
 start_command() { # the container's command: clone the public mirror at THETA_COMMIT and run bench_gpu.sh
-  printf '%s' 'bash -c "export DEBIAN_FRONTEND=noninteractive; rm -rf /opt/theta; apt-get update -qq && apt-get install -y -qq git ca-certificates curl >/dev/null && git clone -q https://github.com/kkhuong/theta /opt/theta && git -C /opt/theta checkout -q $THETA_COMMIT && exec bash /opt/theta/scripts/gpu-cloud/bench_gpu.sh"'
+  printf '%s' 'bash -c "export DEBIAN_FRONTEND=noninteractive; rm -rf /opt/theta; apt-get update -qq && apt-get install -y -qq git ca-certificates curl >/dev/null && git clone -q https://github.com/kkhuong/theta /opt/theta && git -C /opt/theta checkout -q $THETA_COMMIT && exec bash /opt/theta/scripts/gpu-cloud/'"$SCRIPT"'"'
 }
 
 mirror_head() { git ls-remote "$MIRROR" refs/heads/main 2>/dev/null | cut -f1; }
 
 pod_body() { # name stop_at
   local inner
-  inner='export DEBIAN_FRONTEND=noninteractive; rm -rf /opt/theta; apt-get update -qq && apt-get install -y -qq git ca-certificates curl >/dev/null && git clone -q https://github.com/kkhuong/theta /opt/theta && git -C /opt/theta checkout -q $THETA_COMMIT && exec bash /opt/theta/scripts/gpu-cloud/bench_gpu.sh'
+  inner='export DEBIAN_FRONTEND=noninteractive; rm -rf /opt/theta; apt-get update -qq && apt-get install -y -qq git ca-certificates curl >/dev/null && git clone -q https://github.com/kkhuong/theta /opt/theta && git -C /opt/theta checkout -q $THETA_COMMIT && exec bash /opt/theta/scripts/gpu-cloud/'"$SCRIPT"
   jq -cn --arg name "$1" --arg image "$IMAGE" --arg gpu "$GPU" --arg cloud "$(cloud_upper)" --argjson disk "$DISK" \
-    --arg commit "$COMMIT" --arg minutes "$MINUTES" --arg quick "$QUICK" --arg stop "$2" --arg inner "$inner" '{
+    --arg commit "$COMMIT" --arg minutes "$MINUTES" --arg quick "$QUICK" --arg stop "$2" --arg inner "$inner" --arg dev "${THETA_BENCH_DEV:-0}" '{
       name: $name, image: $image, cloud: $cloud, disk: $disk,
       gpu: {id: $gpu, count: 1},
       entrypoint: ["/bin/bash", "-c"],
       cmd: [("timeout --kill-after=60 " + ((($minutes | tonumber) + 30) * 60 | tostring) + " bash -c " + ($inner | @sh))],
       ports: [],
       env: {NVIDIA_DRIVER_CAPABILITIES: "all", THETA_COMMIT: $commit, THETA_BENCH_MINUTES: $minutes,
-            THETA_IDLE_MINUTES: "10", THETA_BENCH_QUICK: $quick},
+            THETA_IDLE_MINUTES: "10", THETA_BENCH_QUICK: $quick, THETA_BENCH_DEV: $dev},
       restarts: {policy: "NEVER", terminateOnExit: true},
       stopAt: $stop
     }'
@@ -173,7 +177,7 @@ cmd_launch() {
   spent=$(ledger_total)
   # Pods launched and not yet terminated (their launch records) count at their worst case too: a second launch while
   # one runs must not pass the guard on the ledger alone (review 2026-12-20).
-  live=$(cat "$THETA"/results/gpu_cloud/.pod-* 2>/dev/null | awk -F'\t' 'NF >= 5 { s += $4 * ($5 + 30) / 60 } END { printf "%.2f", s + 0 }')
+  live=$( (cat "$THETA"/results/gpu_cloud/.pod-* 2>/dev/null || true) | awk -F'\t' 'NF >= 5 { s += $4 * ($5 + 30) / 60 } END { printf "%.2f", s + 0 }')
   spent=$(awk -v a="$spent" -v b="$live" 'BEGIN { printf "%.2f", a + b }')
   total=$(awk -v a="$spent" -v b="$est" 'BEGIN { printf "%.2f", a + b }')
   bal=$(DRY=0 gql 'query { myself { clientBalance currentSpendPerHr } }' | jq -r '.data.myself | "$\(.clientBalance) (spending $\(.currentSpendPerHr)/h now)"' || echo unknown)
@@ -186,6 +190,7 @@ cmd_launch() {
   echo "after this:     \$$total of the \$$BUDGET budget"
   echo "commit:         $COMMIT ($MIRROR)"
   echo "image:          $IMAGE, container disk $DISK GB"
+  echo "script:         scripts/gpu-cloud/$SCRIPT"
   awk -v t="$total" -v b="$BUDGET" 'BEGIN { exit !(t > b) }' && die "refused: \$$total would pass the \$$BUDGET budget"
   if [ "$YES" != 1 ] && [ "$DRY" != 1 ]; then die "not launched: add --yes to launch (Kevin approves the cost first)"; fi
   name="$PREFIX-$(date -u +%Y%m%d-%H%M%S)"
