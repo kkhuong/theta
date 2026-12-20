@@ -15,7 +15,8 @@ Normalised time = median over rounds of (case wall time / calibration time of th
 being scripts/perf_calib.rs (SINGLE for one-thread cases, MULTI for the rest) timed before and after each round.
 A case is
   slower?     normalised time above the baseline by more than its tolerance (default 15 %) in this run: a notice;
-  REGRESSION  the same in this run and in main's previous run on the same runner type: a warning annotation;
+  REGRESSION  the same in this run and in main's previous run on the same runner type (each run against the baseline
+              of its own processor model): a warning annotation;
   faster      below the baseline by more than the tolerance (a speed-up landed, or rebaseline);
   ok          within it.
 Only a run on the processor model the baseline was recorded on can warn; another model is reported (notice) and
@@ -146,6 +147,7 @@ def report(args):
         if found:
             prev = json.load(open(found[0]))
     entry, same_cpu = baseline_entry(base, res)
+    plat_entries = (base or {}).get("platforms", {}).get(platform, {})
     lines = [f"### Speed check: {platform}", ""]
     lines.append(f"{res['cpu']}, {res['cpus']} CPUs, {res['os']}, {res['rustc']}; commit {res['commit']}. "
                  f"Calibration (scripts/perf_calib.rs) median: one thread {res['calib']['single']:.3f} s, "
@@ -186,9 +188,12 @@ def report(args):
         elif b:
             tol = b.get("tol", DEFAULT_TOL)
             ratio, status = verdict(x["norm"], b, tol)
+            # main's previous run, against the baseline of its own processor (runners of one label change
+            # processor from run to run; each known processor has its own entry).
             px = (prev or {}).get("cases", {}).get(c)
-            if px and prev.get("cpu") == entry.get("cpu"):
-                pr = px["norm"] / b["norm"]
+            pb = plat_entries.get((prev or {}).get("cpu"), {}).get("cases", {}).get(c)
+            if px and pb:
+                pr = px["norm"] / pb["norm"]
             if status == "slower?":
                 if x["spread"] > NOISY:
                     status = "slower? (noisy)"
@@ -207,7 +212,8 @@ def report(args):
                      f"{cell(b['norm'] if b else None, '%.3f')} | {cell(ratio, '%.3f')} | {100 * tol:.0f} % | "
                      f"{cell(pr, '%.3f')} | {100 * x['spread']:.0f} % | {status} |")
     lines += ["", "Normalised = wall time / calibration time of the same round (median of the rounds). "
-              "`slower?` once is a notice; `REGRESSION` (two main runs in a row, same processor) is a warning. "
+              "`slower?` once is a notice; `REGRESSION` (two main runs in a row, each on a processor the baseline knows) is a "
+              "warning. "
               "Never fails the build.", ""]
     md = "\n".join(lines) + "\n"
     res["summary_md"] = md
@@ -255,11 +261,13 @@ def rebaseline(args):
             norms = [x["norm"] for x in xs]
             med = statistics.median(norms)
             # The tolerance: 15 %, or wider where this case moved more than that between the baseline's runs or
-            # rounds (3 x the larger relative spread between runs, half the round spread), capped at 40 %.
+            # rounds (1.5 x the range between runs, half the round spread) or is short, capped at 40 %.
             between = (max(norms) - min(norms)) / med if len(norms) > 1 else 0.0
             rounds = statistics.median(x["spread"] for x in xs)
-            tol = min(0.40, max(DEFAULT_TOL, 1.5 * between, 0.5 * rounds))
-            cases[c] = {"norm": round(med, 5), "wall": round(statistics.median(x["wall"] for x in xs), 4),
+            # At least two ticks of the coarsest timer (GNU / BSD time print 10 ms) over the case's time.
+            wall = statistics.median(x["wall"] for x in xs)
+            tol = min(0.40, max(DEFAULT_TOL, 1.5 * between, 0.5 * rounds, 0.02 / wall if wall > 0 else 0))
+            cases[c] = {"norm": round(med, 5), "wall": round(wall, 4),
                         "class": xs[0]["class"], "tol": round(tol, 3), "between_runs": round(between, 4),
                         "round_spread": round(rounds, 4)}
         plats.setdefault(plat, {})[cpu] = {
