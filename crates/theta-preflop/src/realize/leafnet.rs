@@ -340,8 +340,10 @@ impl LeafNet {
         for (k, &i) in spot.order.iter().enumerate().take(2) {
             let own = &spot.reach[i];
             let opp = &spot.reach[spot.order[1 - k]];
+            // Held to what the training data spans: in prize units a class can lose more than the pot's
+            // swing (the stacks behind), so the chip net's +-1 does not apply.
             for (c, y) in self.predict_rows(&rows_tour(own, opp, spr, k == 0, [f[k], f[1 - k]], compat)).into_iter().enumerate() {
-                delta[i][c] = (y as f64).clamp(-1.0, 1.0);
+                delta[i][c] = (y as f64).clamp(-3.0, 3.0);
             }
         }
         Solved { delta, checkdown_class: vec![], noise: vec![], checkdown: vec![0.0; 2], postflop: vec![0.0; 2], exploitability_pct: 0.0, iterations: 0, seconds: 0.0 }

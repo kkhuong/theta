@@ -1,0 +1,5 @@
+split: 1159 spots read, 24 exact repeats dropped, 1027 positions, 99 held out (109 spots; 0 moved there because their position was held out), 0 left out by LEAFNET_FRACTION
+23 spot-players left out: a share of the swing beyond 3
+1135 spots, 379743 rows (36166 held out)
+held-out weighted RMS error (share of the pot): check-down 0.2704, linear fit 0.2279
+net 0 epoch 10: held-out 0.2215

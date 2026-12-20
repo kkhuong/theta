@@ -1,0 +1,27 @@
+split: 1159 spots read, 24 exact repeats dropped, 1027 positions, 99 held out (109 spots; 0 moved there because their position was held out), 511 left out by LEAFNET_FRACTION
+14 spot-players left out: a share of the swing beyond 3
+624 spots, 208546 rows (36166 held out)
+held-out weighted RMS error (share of the pot): check-down 0.2704, linear fit 0.2284
+net 0 epoch 10: held-out 0.2242
+net 0 epoch 20: held-out 0.2245
+net 0 epoch 30: held-out 0.2247
+net 0 epoch 40: held-out 0.2224
+net 1 epoch 10: held-out 0.2255
+net 1 epoch 20: held-out 0.2257
+net 1 epoch 30: held-out 0.2255
+net 1 epoch 40: held-out 0.2242
+net 2 epoch 10: held-out 0.2271
+net 2 epoch 20: held-out 0.2239
+net 2 epoch 30: held-out 0.2255
+net 2 epoch 40: held-out 0.2232
+net 3 epoch 10: held-out 0.2228
+net 3 epoch 20: held-out 0.2241
+net 3 epoch 30: held-out 0.2242
+net 3 epoch 40: held-out 0.2232
+net 4 epoch 10: held-out 0.2242
+net 4 epoch 20: held-out 0.2238
+net 4 epoch 30: held-out 0.2235
+net 4 epoch 40: held-out 0.2244
+ensemble of 5: held-out 0.2214, training 0.1987 (check-down 0.2704, linear 0.2284)
+held-out ICM spots (30927 rows): ICM net 0.2061, chip net 0.2576, check-down 0.2596
+wrote results/leafnet_fgs_2026-12-20/train_v2/tour_v2_0.5.tdat

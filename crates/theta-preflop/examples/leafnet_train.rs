@@ -82,6 +82,8 @@ fn main() {
     let lines: Vec<(serde_json::Value, bool)> = split.spots.iter().map(|&(i, h)| (lines[i].clone(), h)).collect();
     let f64s = |v: &serde_json::Value| -> Vec<f64> { v.as_array().map(|a| a.iter().map(|x| x.as_f64().unwrap_or(0.0)).collect()).unwrap_or_default() };
     let chip_net = theta_preflop::realize::leafnet::shipped().expect("the shipped chip net");
+    let tour_limit: f64 = std::env::var("LEAFNET_TOUR_LIMIT").ok().and_then(|v| v.parse().ok()).unwrap_or(3.0);
+    let dropped = std::sync::atomic::AtomicUsize::new(0);
     let mut all: Vec<Row> = lines
         .par_iter()
         .flat_map_iter(|(l, holdout)| {
@@ -93,6 +95,13 @@ fn main() {
                 let delta = f64s(&l["delta"][p]);
                 let weight = f64s(&l["weight"][p]);
                 if delta.len() != NUM_CLASSES {
+                    continue;
+                }
+                // Tournament net: a player for whom the pot is worth almost nothing (a satellite seat all
+                // but won, a tiny swing) has shares of it in the tens or thousands; such a spot-player teaches
+                // nothing and swamps the squared error. Left out beyond LEAFNET_TOUR_LIMIT (3) of the swing.
+                if tour && delta.iter().any(|d| d.abs() > tour_limit) {
+                    dropped.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     continue;
                 }
                 let f = f64s(&l["icm"]["features"]);
@@ -120,6 +129,9 @@ fn main() {
         })
         .collect();
     let spots = lines.len();
+    if tour {
+        eprintln!("{} spot-players left out: a share of the swing beyond {tour_limit}", dropped.load(std::sync::atomic::Ordering::Relaxed));
+    }
     eprintln!("{spots} spots, {} rows ({} held out)", all.len(), all.iter().filter(|r| r.holdout).count());
     // Normalisation from the training rows.
     let train: Vec<usize> = (0..all.len()).filter(|&i| !all[i].holdout).collect();
