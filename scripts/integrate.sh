@@ -36,6 +36,8 @@
 #   3. a failed gate bisects: the train is cut to its first half (git reset --keep, which never touches other
 #      projects' files) and gated again, halving until the first failing branch is found; that branch stays unmerged
 #      (outcome "gate failed: GATE"), the branches after it are merged again on the passing prefix and gated again;
+#      a failed local gate (anything but the public CI) is bisected with the local gates alone, no CI per prefix;
+#      then the round without that branch is merged again from its base and gated whole, CI included;
 #   4. with --push: git push origin main of the passing result. The summary lists every branch's outcome.
 #   5. after a push (here and in `--gates-only --push`): the public mirror (Kevin 2026-12-18; github.com/kkhuong/theta,
 #      remote mirror-theta, free CI on every change): `git subtree split --prefix=theta`, scripts/secret-scan.sh on
@@ -561,8 +563,12 @@ CI_PID= CI_LOG=
 # Tier code pushes ci/train-<sha> (ci.yml runs only the core jobs there: the Linux x86_64 and macOS arm64 suites,
 # lint, theta-check); tier full pushes ci/full-<sha> (every OS, the gpu and setup jobs: what main's push runs, but
 # Intel macOS). The exact commit (a hash, not HEAD) is split.
+# BISECT_LOCAL=1 (a bisect hunting a failed local gate, below): no public CI at all; the train is gated with it
+# once the failing branch is out.
+BISECT_LOCAL=
 ci_start() { # TIER
   CI_PID=; CI_LOG="$LOG.ci"
+  [ -z "$BISECT_LOCAL" ] || return 0
   [ "${INTEGRATE_CI:-on}" != off ] || return 0
   local sha kind=train; sha=$(git -C "$CODE" rev-parse HEAD); [ "$1" = full ] && kind=full
   ${INTEGRATE_CI_CMD:-"$THETA/scripts/ci-branch.sh"} "$sha" --name "$kind-${sha:0:7}" >"$CI_LOG" 2>&1 &
@@ -572,6 +578,7 @@ ci_start() { # TIER
 ci_wait() {
   local rc=0
   step "public CI (scripts/ci-branch.sh)"
+  if [ -n "$BISECT_LOCAL" ]; then note "SKIP  public CI (bisecting a failed local gate: CI gates the train once the branch is out)"; return 0; fi
   if [ -z "$CI_PID" ]; then note "SKIP  public CI (INTEGRATE_CI=off): the whole suite and theta-check here"; suite && theta_check; return; fi
   park
   wait "$CI_PID" || rc=$?
@@ -685,7 +692,14 @@ unsafe_heavy() {
 # ci-branch.sh.
 if [ "${INTEGRATE_FAKE_GATES:-0}" = 1 ]; then
   [ "$CODE" != /Users/kkhuong/Code ] || { echo "INTEGRATE_FAKE_GATES is for scratch repositories only" >&2; exit 2; }
-  fake_gate() { step "$1 (fake)"; sleep "${INTEGRATE_FAKE_SLEEP:-1}"; gate_pass "$1 (fake)"; }
+  # INTEGRATE_FAKE_FAIL=BRANCH: the fake check_arch fails while BRANCH is merged into HEAD.
+  fake_gate() {
+    step "$1 (fake)"; sleep "${INTEGRATE_FAKE_SLEEP:-1}"
+    if [ "$1" = check_arch ] && [ -n "${INTEGRATE_FAKE_FAIL:-}" ] && git -C "$CODE" merge-base --is-ancestor "$INTEGRATE_FAKE_FAIL" HEAD 2>/dev/null; then
+      gate_fail "$1 (fake, $INTEGRATE_FAKE_FAIL merged)"; return 1
+    fi
+    gate_pass "$1 (fake)"
+  }
   for g in check_arch build_bins check_docs affected stale_paths app_smoke unsafe_heavy theta_check suite server_tests; do
     eval "$g() { fake_gate $g; }"
   done
@@ -905,17 +919,25 @@ while [ ${#pending[@]} -gt 0 ]; do
     fi
   fi
   # Bisect for the first failing prefix: prefix lo passes (lo = 0: the round's base), prefix hi fails.
+  # A failed local gate (check-arch, the build, affected tests, app smoke, ...; not the public CI) is hunted with the
+  # local gates alone (Kevin 2026-12-20: 2026-12-20 a check-arch failure cost three 50-minute CI runs of prefixes):
+  # the prefixes then pass no CI, so none counts as verified; once the failing branch is found, the rest of the round
+  # is merged again from its base and gated whole, CI included.
+  local_bisect=
+  case "$GATE_FAIL" in "public CI"*) ;; *) [ "${INTEGRATE_CI:-on}" = off ] || local_bisect=1 ;; esac
   lo=0; hi=$k; fails=(); fails[$k]=$GATE_FAIL
   while [ $((hi - lo)) -gt 1 ]; do
     mid=$(( (lo + hi) / 2 ))
-    echo "bisect: gating the first $mid of: ${round[*]}" | tee -a "$LOG"
+    echo "bisect: gating the first $mid of: ${round[*]}${local_bisect:+ (local gates only)}" | tee -a "$LOG"
     git reset -q --keep "${shas[$mid]}"
     classify origin/main HEAD
     echo "tier $TIER: $TIER_WHY" | tee -a "$LOG"
+    BISECT_LOCAL=$local_bisect
     if gates $TIER; then lo=$mid; else hi=$mid; fails[$mid]=$GATE_FAIL; fi
+    BISECT_LOCAL=
   done
   bad=${round[$((hi - 1))]}
-  git reset -q --keep "${shas[$lo]}"; [ $lo = 0 ] || verified=${shas[$lo]}   # prefix 0 is the round's base: verified only if it was
+  git reset -q --keep "${shas[$lo]}"; [ $lo = 0 ] || [ -n "$local_bisect" ] || verified=${shas[$lo]}   # prefix 0 is the round's base: verified only if it was
   if [ $hi = 1 ]; then
     if [ -n "$blamed_first" ] && [ "$blamed_first" = "${fails[1]}" ]; then
       # Twice the first branch of a round, for the same gate: is it main itself?
@@ -928,6 +950,14 @@ while [ ${#pending[@]} -gt 0 ]; do
   if [ -n "$main_bad" ]; then
     for b in "${round[@]:$((hi - 1))}"; do record "$b" "not merged: main itself fails ($main_bad)"; done
     break
+  fi
+  if [ -n "$local_bisect" ]; then
+    git reset -q --keep "${shas[0]}"
+    record "$bad" "gate failed: ${fails[$hi]} (left unmerged)"
+    pending=()
+    for b in "${round[@]}"; do [ "$b" = "$bad" ] || pending+=("$b"); done
+    [ ${#pending[@]} = 0 ] || echo "merging again without $bad, gated whole: ${pending[*]}" | tee -a "$LOG"
+    continue
   fi
   record "$bad" "gate failed: ${fails[$hi]} (left unmerged)"
   for ((i = 0; i < lo; i++)); do merged_ok+=("${round[$i]}"); done
