@@ -33,6 +33,8 @@
 #   1. each branch in order: git merge --no-ff ("theta: merge BRANCH"); a conflict aborts that merge and skips that
 #      branch only (outcome "conflict"); a branch with nothing new is "up to date";
 #   2. the gates, once, on the result, at the tier of the whole diff (below);
+#      in a train that mixes docs-only branches with others, the docs-only ones go first as their own round
+#      (check-arch, pushed at once), so they never wait for the others' CI;
 #   3. a failed gate bisects: the train is cut to its first half (git reset --keep, which never touches other
 #      projects' files) and gated again, halving until the first failing branch is found; that branch stays unmerged
 #      (outcome "gate failed: GATE"), the branches after it are merged again on the passing prefix and gated again;
@@ -883,10 +885,39 @@ trap 'train_exit; cleanup' EXIT
 trap 'exit 130' INT TERM
 echo "train: ${train[*]} (log $LOG)"
 pending=("${train[@]}")
+# Docs first (2026-12-20): in a train that mixes docs-only branches (every file docs-tier) with others, the docs-only
+# ones go as a round of their own first: merged, check-arch, pushed at once ([skip ci]); then the rest as usual. They
+# never wait for the other branches' CI.
+after_docs=()
+if [ $push = 1 ] && ! parked_alive; then
+  docs_first=(); rest=()
+  for b in "${train[@]}"; do
+    files=
+    if git rev-parse -q --verify "refs/heads/$b" >/dev/null && mb=$(git merge-base HEAD "$b" 2>/dev/null); then
+      files=$(git diff --name-only "$mb" "$b" -- theta | sed 's|^theta/||')
+    fi
+    if [ -n "$files" ] && docs_only_disjoint "$files" ""; then docs_first+=("$b"); else rest+=("$b"); fi
+  done
+  if [ ${#docs_first[@]} -gt 0 ] && [ ${#rest[@]} -gt 0 ]; then
+    pending=("${docs_first[@]}"); after_docs=("${rest[@]}")
+    echo "docs first: ${docs_first[*]}; then: ${rest[*]}" | tee -a "$LOG"
+  fi
+fi
+push_docs_round() { # pushes the docs-first round now and records it
+  step "push (docs first)"
+  if git push origin main >>"$LOG" 2>&1; then
+    note "PASS  pushed $(git rev-parse --short HEAD) (the docs-only branches first: ${round[*]})"
+    mirror_push
+    for b in "${round[@]}"; do record "$b" "merged, pushed" "$(git rev-parse --short HEAD)"; done
+  else
+    note "FAIL  push (docs first): kept for the final push"; merged_ok+=("${round[@]}")
+  fi
+}
 merged_ok=()      # branches in the passing result
 blamed_first=     # the gate of the last failure blamed on the first branch of a round (main may be at fault)
 main_bad=
-while [ ${#pending[@]} -gt 0 ]; do
+while [ ${#pending[@]} -gt 0 ] || [ ${#after_docs[@]} -gt 0 ]; do
+  if [ ${#pending[@]} = 0 ]; then pending=("${after_docs[@]}"); after_docs=(); fi
   round=(); shas=("$(git rev-parse HEAD)")
   for b in "${pending[@]}"; do
     step "merge $b"
@@ -901,7 +932,7 @@ while [ ${#pending[@]} -gt 0 ]; do
     fi
   done
   pending=()
-  [ ${#round[@]} -gt 0 ] || break
+  [ ${#round[@]} -gt 0 ] || continue
   k=${#round[@]}
   if [ -n "$REGATE_FAIL" ]; then
     # Merged again on a main that moved during a parked CI wait that failed: straight to the bisect.
@@ -915,6 +946,7 @@ while [ ${#pending[@]} -gt 0 ]; do
     if [ -n "$REGATE" ]; then REGATE=; pending=("${round[@]}"); continue; fi
     if [ $ok = 0 ]; then
       case $TIER in docs|scripts) [ $push = 0 ] || mark_skip_ci "${shas[${#shas[@]}-1]}" ;; esac
+      if [ ${#after_docs[@]} -gt 0 ]; then push_docs_round; verified=$(git rev-parse HEAD); continue; fi
       merged_ok+=("${round[@]}"); verified=$(git rev-parse HEAD); break
     fi
   fi
@@ -948,7 +980,7 @@ while [ ${#pending[@]} -gt 0 ]; do
     blamed_first=${fails[1]}
   fi
   if [ -n "$main_bad" ]; then
-    for b in "${round[@]:$((hi - 1))}"; do record "$b" "not merged: main itself fails ($main_bad)"; done
+    for b in "${round[@]:$((hi - 1))}" ${after_docs[@]+"${after_docs[@]}"}; do record "$b" "not merged: main itself fails ($main_bad)"; done
     break
   fi
   if [ -n "$local_bisect" ]; then

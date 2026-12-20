@@ -7,7 +7,7 @@
 # and pushes; 2. the docs train touches a file of the parked train: it waits and lands after it; 3. the parked
 # train's CI fails while a docs train lands: merged again on the new main, bisected, left unmerged, nothing pending;
 # 4. a parked train killed: its branch back in the queue, local main clean; 5. a failed local gate bisected without
-# CI, the rest of the round gated whole once.
+# CI, the rest of the round gated whole once; 6. a mixed train pushes its docs-only branch first.
 # Exit 0 when every check passes. The scratch repository is left in $TMPDIR for reading.
 set -u
 I=${1:-$(cd "$(dirname "$0")" && pwd)/integrate.sh}
@@ -92,6 +92,13 @@ INTEGRATE_FAKE_FAIL=c5bad INTEGRATE_CI_CMD="$S/fakeci_count.sh" bash "$I" --trai
 check "c5bad left unmerged, the other three merged and pushed" "grep -qE 'c5bad +gate failed' $S/c5.out && for b in c5a c5b c5d; do git -C $S/code merge-base --is-ancestor \$b origin/main || exit 1; done"
 check "CI ran once (for the rest, gated whole; check-arch failed before CI started), not per prefix ($(wc -l < "$S/ci_runs" | tr -d ' ') runs)" "[ \$(wc -l < $S/ci_runs) = 1 ]"
 check "the bisect used local gates only" "grep -q 'local gates only' $S/c5.out"
+
+echo "== scenario 6: a mixed train: the docs-only branch is pushed first, before the code branch's CI"
+mk code6 theta/crates/x/src/c6.rs 'fn c6(){}'
+mk docs6 theta/docs/d6.md six
+bash "$I" --train code6 docs6 --push > "$S/m6.out" 2>&1
+check "both merged and pushed" "git -C $S/code merge-base --is-ancestor code6 origin/main && git -C $S/code merge-base --is-ancestor docs6 origin/main"
+check "docs6 pushed before code6's public CI started" "awk '/push \\(docs first\\)/ {d=NR} /public CI \\(scripts/ {c=NR} END {exit !(d && c && d < c)}' $S/m6.out"
 
 echo "logs: $S"
 exit $fail

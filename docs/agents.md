@@ -459,6 +459,9 @@ not depend on the machine.
     integrate.sh lists known-flaky gates (the app smoke: "server did not start", 2026-12-20). Such a gate is retried
     once; a pass on the retry is reported as `FLAKY` and does not block. Add one only with evidence in a results note,
     and fix the flake later.
+  - **Docs first** (2026-12-20): in a train that mixes docs-only branches (every file docs-tier) with others, the
+    docs-only ones go first as a round of their own (check-arch, pushed at once with `[skip ci]`), then the rest at
+    its own tier: docs never wait for another branch's CI.
   - **Docs trains cut in line** (Kevin 2026-12-20): while a code or full train waits for its public CI it **parks**:
     local main goes back to the round's base, its state goes to `~/Code/.integrate_parked` and the integrate lock is
     free. The next queued run may then merge and push a train of **docs-tier branches that change none of the parked
