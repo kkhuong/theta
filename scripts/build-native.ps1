@@ -15,6 +15,8 @@ Set-Location $Root
 if (-not $env:THETA_DATA_DIR) { $env:THETA_DATA_DIR = Join-Path $Root 'crates\theta-preflop\data' }
 if ($Fast) { $env:CARGO_PROFILE_RELEASE_LTO = 'thin' }
 $Packages = @('-p', 'theta-cli', '-p', 'theta-pio', '-p', 'theta-server')
+# THETA_FEATURES: cargo features for both builds (scripts\setup.ps1 passes theta-cli/gpu-wgpu,theta-server/gpu-wgpu).
+if ($env:THETA_FEATURES) { $Packages += @('--features', $env:THETA_FEATURES) }
 
 function Invoke-Cargo([string[]]$CargoArgs) {
     # Cargo reports progress on stderr; Windows PowerShell would otherwise treat that as errors.

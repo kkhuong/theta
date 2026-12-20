@@ -38,14 +38,18 @@ Good to know:
 
 ## Install
 
-Theta Solver is built from source for now. You need Rust ([rustup.rs](https://rustup.rs)); it runs on macOS, Linux and
-Windows.
+Theta Solver is built from source for now; it runs on macOS, Linux and Windows. One command installs what is missing
+(Rust; on Linux your GPU's Vulkan driver), builds with the right GPU support and checks that the GPU really solves:
 
     git clone https://github.com/kkhuong/theta && cd theta
-    cargo build --release
+    scripts/setup.sh                                               # macOS, Linux
+    powershell -ExecutionPolicy Bypass -File scripts\setup.ps1     # Windows
 
-The programs are in `target/release/`. On a Mac with Apple silicon, `cargo build --release -p theta-cli -p theta-server
---features gpu` uses the GPU for some postflop solves. For a build tuned to your CPU: `scripts/build-native.sh`.
+It asks before every install (`--yes` for no questions, `--dry-run` to see the plan; `-Yes`, `-DryRun` on Windows) and
+ends with a short summary: what it installed and whether the GPU path is active, or why not and the fix. The programs
+are in `target-native/release/` (a build tuned for your processor, used only when it gives byte-identical answers;
+`--portable` skips it) or `target/release/`; the summary names the folder. Without it, `cargo build --release` builds the
+CPU-only programs ([docs/PLATFORMS.md](docs/PLATFORMS.md), "Setup").
 
 ## Quick start
 
@@ -72,11 +76,16 @@ uses all cores; it refuses a solve that would not fit in memory before starting 
   arguments. Add `--json` to any `theta` command for machine-readable output. Guides: [docs/agents.md](docs/agents.md),
   [docs/operations.md](docs/operations.md).
 
+## How it works
+
+- [The Architecture of Theta Solver](docs/architecture/theta_architecture.pdf) (PDF). Part I: the layers and crates. Part II: how the solver works, from game trees and regret matching to one CFR iteration step by step, what Theta Solver adds to it and how it differs from other solvers, with exercises.
+- [Theta Solver: research paper](docs/paper/theta.pdf) (PDF): the techniques, the experiments and a comparison with other solvers.
+
 ## For developers
 
     cargo test --release --workspace --exclude theta-check
 
-- How the code is organised: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (and the PDF in `docs/architecture/`).
+- How the code is organised: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (and [the PDF](docs/architecture/theta_architecture.pdf)).
 - Every task and setting: [docs/USAGE.md](docs/USAGE.md). Platforms and the GPU: [docs/PLATFORMS.md](docs/PLATFORMS.md).
 - What's planned: [docs/ROADMAP.md](docs/ROADMAP.md). Saved benchmarks and solver comparisons: `results/`.
 
