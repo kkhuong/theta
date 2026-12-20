@@ -54,8 +54,8 @@ monorepo the mirror is the remote `mirror-theta`, and `core.hooksPath .githooks`
   file and its own key.
 - Every running `theta-website` (and the desktop window) reads the file a few seconds after it
   starts and every ten minutes, opens it with the key, and compares the number with its own
-  `version.txt`. Higher online: the page shows a banner at the bottom, "Update available ·
-  version 12 (you have 11)" with the title of the release. `THETA_NO_UPDATE_CHECK=1` turns the
+  `version.txt`. Higher online: the page shows the update line under the top bar, "**Version 12** · you
+  have 11 · <the release's title>  [Update now]  Hide" (the GUI's design A, 2026-12-20). `THETA_NO_UPDATE_CHECK=1` turns the
   automatic check off (Help > Check for Updates still asks); `THETA_VERSION_URL` names another
   file, also `file:///path`, for tests.
 
@@ -69,11 +69,11 @@ The check has four answers:
 | `unsupported` | a newer version, but this copy cannot pull it: it was not installed with `git clone`, or git has no remote `origin` |
 
 A version file that cannot be reached (offline) or that the key does not open is an error of
-the check: the banner stays silent, `theta update check` and Help > Check for Updates say why.
+the check: the update line stays silent, `theta update check` and Help > Check for Updates say why.
 
 ## Updating
 
-"Update now" in the banner (or `theta update apply`) does, in the copy's directory:
+"Update now" in the update line (or `theta update apply`) does, in the copy's directory:
 
 1. `git pull --ff-only origin <branch>`: fast-forward only, never a merge. It is not even
    tried while tracked files are edited.
@@ -83,17 +83,16 @@ the check: the banner stays silent, `theta update check` and Help > Check for Up
 4. the server restarts itself: it replaces its own process by the new program with the same
    arguments, on the same port. The page waits, finds the new server and reloads itself.
 
-A restart stops every calculation that is running. The banner says so, and while calculations
+A restart stops every calculation that is running. Update now's tooltip says so, and while calculations
 run the update asks first, in a dialog. Open hands come back as after any restart of the
 server: the working file of a Monte Carlo hand lies in the work directory and is read again,
 an enumerated hand is calculated again from its recorded session.
 
 If the build fails after the pull, nothing is lost: the program that is running stays the old
-one and keeps working, the banner shows the compiler's first errors and offers "Try again",
-which only builds. By hand it is `cargo build --release` in the copy's directory and a
+one and keeps working, the line reads "Update failed · <the compiler's first errors>" and offers "Try again"
+(its tooltip says how to finish by hand), which only builds. By hand it is `cargo build --release` in the copy's directory and a
 restart. A server whose files are newer than the program it runs (a `git pull` by hand,
-`theta update apply` next to a running server) says so in the banner ("This copy's files are
-version 12 · the program running is version 11") and offers "Build and restart"; a page that
+`theta update apply` next to a running server) says so in the line ("Files are version 12 · running 11") and offers "Build and restart"; a page that
 finds its server restarted with another version offers "Reload the page".
 
 `theta version` prints the version the program was built from. `theta update check` prints the
@@ -114,9 +113,9 @@ back. Unix replaces the running program in place (`exec`); Windows starts the ne
 waits for the port, and the old one exits.
 
 **Updating by hand** (`THETA_UPDATE_MANUAL=1`, any system; the tests use it, and
-`Updater::manual`): the check works as always and the banner says "Update available", but in
-place of "Update now" it says what to do: close theta, run `git pull` and `cargo build
---release` in its folder, and start it again. `GET /api/update` reports `"manual": true` and
+`Updater::manual`): the check works as always and the line shows the version, but in
+place of "Update now" the two commands, `git pull`, then `cargo build --release` (the tooltip: close theta, run them
+in its folder, and start it again). `GET /api/update` reports `"manual": true` and
 those steps as `"instructions"`; `POST /api/update/apply` answers 409 with them, and `theta update
 apply` prints them and exits with status 1, pulling and building nothing.
 
@@ -141,7 +140,7 @@ Limits: the desktop window restarts itself only when it runs from
    the last commit's, and the version that is published now. The published number therefore
    only ever goes up, whatever the hook did or did not do in between;
 4. commits everything with the message from standard input (its first line is the title the
-   banner shows);
+   update line shows);
 5. pushes to `main`;
 6. publishes the sealed version, and only now: no copy is told about a version its
    repository does not have. If this last step fails, `theta-release publish` repeats it.
