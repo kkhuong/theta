@@ -31,7 +31,9 @@ Tree options (`TreeConfig`): per player and street `StreetSizes` (bets as % of p
 calling, OOP donk sizes, all-in; raises by raise level: `raise` is level 1 and every level when `reraise` is empty,
 `reraise[k]` level k + 2, the last one repeating; `raise_sizes(level)`, `set_raise_level`; docs/reference/solver.md
 "Postflop trees: raise sizes by raise level"), `allin_commit` (per street: a bet or raise putting in at least that
-share of the stack behind becomes all-in, GTO Wizard's all-in threshold; 0 = off), `cap` (bets + raises per street), `allin_threshold`, `caps` (below) and
+share of the stack behind becomes all-in, GTO Wizard's all-in threshold; 0 = off), `runout` (`RunoutSizes`: menus by
+runout card and line, GTO Wizard's per-runout sizes; empty = `sizes` everywhere; docs/reference/solver.md "Postflop
+trees: menus by runout and line"), `cap` (bets + raises per street), `allin_threshold`, `caps` (below) and
 `chip_unit` (bet totals are rounded to multiples of it; default 1 = whole chips as Pio; 0.01 for exact sizes in small
 pots, e.g. 75 % of 10 = 7.5; a fractional size's path token has two decimals, `b7.50`).
 

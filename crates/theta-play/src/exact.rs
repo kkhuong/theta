@@ -81,6 +81,7 @@ impl ExactGame {
             caps: Default::default(),
             chip_unit: 1.0,
             allin_commit: [0.0; 3],
+            runout: Default::default(),
         };
         let r = [Range(ranges[oop_seat].to_vec()), Range(ranges[other(oop_seat)].to_vec())];
         let game = Game::with_options(cfg, [&r[0], &r[1]], Default::default())?;
