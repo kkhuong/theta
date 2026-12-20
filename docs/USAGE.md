@@ -1552,7 +1552,7 @@ in memory, never an answer.
   numbers to the last bit on everything measured, DE-ICM 2.1-2.3x faster, an MTT ICM Nash tree with 1000 players at
   other tables 0.18 -> 0.12 s (`results/speed_fgs_icm_2026-12-16/README.md`, [reference/solver.md](reference/solver.md)).
   `THETA_DEICM_WINDOW=paper` keeps the whole window, for comparisons.
-- CPU-tuned builds: `scripts/build-native.sh` (`.ps1` on Windows), or `scripts/setup.sh --native` (with the GPU feature). Platform notes: [PLATFORMS.md](PLATFORMS.md).
+- CPU-tuned builds: `scripts/build-native.sh` (`.ps1` on Windows), which `scripts/setup.sh` runs by default after the portable build (`--portable` skips it). Platform notes: [PLATFORMS.md](PLATFORMS.md).
 - **x86_64 (Intel / AMD) with AVX2** (2026-12-18, off by default): `scripts/build-x86-v3.sh` builds an x86-64-v3 copy of
   `theta`, `theta-upi`, `theta-website` and `theta-data` (AVX2, FMA; processors since Intel Haswell 2013 / AMD 2015) into
   an `x86-64-v3/` folder next to the portable programs and checks that both give the same bits (`scripts/same-bits.sh`).

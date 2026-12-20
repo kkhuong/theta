@@ -133,7 +133,7 @@ jobs:
     name: gpu-wgpu cost ${{ matrix.os }}
     if: startsWith(github.ref, 'refs/heads/setup/')
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 90
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -154,4 +154,13 @@ jobs:
             e=$(( $(date +%s) - s ))
             echo "$RUNNER_OS $f build_s=$e theta_bytes=$(wc -c < t-$f/release/theta$ext) website_bytes=$(wc -c < t-$f/release/theta-website$ext)" | tee -a cost.txt
           done
+          # What setup adds by default: the copy tuned for this processor and its same-bits check (portable build done).
+          s=$(date +%s)
+          if [ "$RUNNER_OS" = Windows ]; then
+            dir=$(CARGO_TARGET_DIR=t-gpu-wgpu THETA_FEATURES=theta-cli/gpu-wgpu,theta-server/gpu-wgpu powershell -ExecutionPolicy Bypass -File scripts/build-native.ps1 | tail -1)
+          else
+            dir=$(CARGO_TARGET_DIR=t-gpu-wgpu THETA_FEATURES=theta-cli/gpu-wgpu,theta-server/gpu-wgpu bash scripts/build-native.sh | tail -1)
+          fi
+          e=$(( $(date +%s) - s ))
+          echo "$RUNNER_OS native-extra build_and_check_s=$e chosen=$dir" | tee -a cost.txt
           cat cost.txt >> "$GITHUB_STEP_SUMMARY"

@@ -10,7 +10,9 @@
 #                                    on their own: scripts/gpu-cloud). Exit 0 when Vulkan sees the GPU.
 #   scripts/setup.sh --gpu           build the GPU path even without a GPU found (a software adapter such as Mesa
 #                                    lavapipe: CI); --cpu builds without it and installs no GPU driver
-#   scripts/setup.sh --native        the build tuned for this processor (scripts/build-native.sh) instead
+#   scripts/setup.sh --portable      skip the copy tuned for this processor. By default, after the portable build,
+#                                    scripts/build-native.sh builds one with -C target-cpu=native and setup uses it
+#                                    only if its answers are byte-identical (the idea of GTOpen 1.51); release only
 #   scripts/setup.sh --profile P     cargo profile (default release; CI uses fast-test)
 #   scripts/setup.sh --no-verify     skip the GPU solve at the end
 #
@@ -33,7 +35,7 @@
 set -u
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-YES=0; DRY=0; DEPS_ONLY=0; FORCE=; NATIVE=0; PROFILE=release; VERIFY=1
+YES=0; DRY=0; DEPS_ONLY=0; FORCE=; NATIVE=1; PROFILE=release; VERIFY=1
 usage() { sed -n '2,/^set -u/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; }
 while [ $# -gt 0 ]; do
   case $1 in
@@ -43,6 +45,7 @@ while [ $# -gt 0 ]; do
     --gpu) FORCE=gpu ;;
     --cpu) FORCE=cpu ;;
     --native) NATIVE=1 ;;
+    --portable|--no-native) NATIVE=0 ;;
     --profile) [ $# -ge 2 ] || { usage; exit 2; }; PROFILE=$2; shift ;;
     --profile=*) PROFILE=${1#--profile=} ;;
     --no-verify) VERIFY=0 ;;
@@ -493,22 +496,24 @@ if [ "$OS" != Darwin ] && [ "$WANT_GPU" = 1 ] && [ "$DRY" = 0 ]; then
   fi
 fi
 
-BUILD_LINE=; BIN_DIR=; GPU_LINE=
+BUILD_LINE=; BIN_DIR=; GPU_LINE=; NATIVE_LINE=
 case $PROFILE in release) pdir=release ;; dev) pdir=debug ;; *) pdir=$PROFILE ;; esac
+# The build tuned for this processor (default, as GTOpen 1.51 does): only for the release profile, and build-native.sh
+# needs bash and Python (snake / python3) for its same-bits check.
+if [ "$NATIVE" = 1 ] && [ "$PROFILE" != release ]; then NATIVE=0; NATIVE_LINE="skipped (--profile $PROFILE; the tuned build is release only)"; fi
+if [ "$NATIVE" = 1 ] && ! have bash; then NATIVE=0; NATIVE_LINE="skipped (no bash for scripts/build-native.sh)"; fi
+[ "$NATIVE" = 0 ] && [ -z "$NATIVE_LINE" ] && NATIVE_LINE="skipped (--portable)"
 if [ "$DEPS_ONLY" = 0 ] && [ "$FAIL" = 0 ]; then
   cmd="cargo build --profile $PROFILE --locked -p theta-cli -p theta-server -p theta-pio${FEATURES:+ --features $FEATURES}"
-  [ "$NATIVE" = 1 ] && cmd="THETA_FEATURES=$FEATURES scripts/build-native.sh"
-  if [ "$DRY" = 1 ]; then say "would build: $cmd"; BUILD_LINE="$cmd (dry run)"
+  ncmd="THETA_FEATURES=$FEATURES scripts/build-native.sh"
+  if [ "$DRY" = 1 ]; then
+    say "would build: $cmd"; BUILD_LINE="$cmd (dry run)"
+    if [ "$NATIVE" = 1 ]; then say "would build the copy tuned for this processor: $ncmd (used only if its answers are byte-identical)"; NATIVE_LINE="$ncmd (dry run)"; fi
   else
     say "building: $cmd"
     t0=$(date +%s)
-    if [ "$NATIVE" = 1 ]; then
-      BIN_DIR=$(cd "$ROOT" && THETA_FEATURES=$FEATURES scripts/build-native.sh); rc=$?
-      BIN_DIR=$(echo "$BIN_DIR" | tail -1)
-    else
-      (cd "$ROOT" && cargo build --profile "$PROFILE" --locked -p theta-cli -p theta-server -p theta-pio ${FEATURES:+--features "$FEATURES"}); rc=$?
-      BIN_DIR="${CARGO_TARGET_DIR:-$ROOT/target}/$pdir"
-    fi
+    (cd "$ROOT" && cargo build --profile "$PROFILE" --locked -p theta-cli -p theta-server -p theta-pio ${FEATURES:+--features "$FEATURES"}); rc=$?
+    BIN_DIR="${CARGO_TARGET_DIR:-$ROOT/target}/$pdir"
     t=$(( $(date +%s) - t0 ))
     if [ "$rc" = 0 ] && [ -x "$BIN_DIR/theta" ]; then BUILD_LINE="$cmd (ok, $((t / 60))m$((t % 60))s)"
     else
@@ -516,12 +521,23 @@ if [ "$DEPS_ONLY" = 0 ] && [ "$FAIL" = 0 ]; then
       if have rustup; then problem "the build failed" "read cargo's error above; an old Rust is the usual cause: rustup update stable, then rerun scripts/setup.sh"
       else problem "the build failed" "read cargo's error above; rerun scripts/setup.sh"; fi
     fi
+    if [ "$FAIL" = 0 ] && [ "$NATIVE" = 1 ]; then
+      say "building the copy tuned for this processor: $ncmd"
+      t0=$(date +%s)
+      nd=$(cd "$ROOT" && THETA_FEATURES=$FEATURES bash scripts/build-native.sh | tail -1)
+      t=$(( $(date +%s) - t0 )); tt="+$((t / 60))m$((t % 60))s"
+      if [ -n "$nd" ] && [ "$nd" != "$BIN_DIR" ] && [ -x "$nd/theta" ]; then
+        BIN_DIR=$nd; NATIVE_LINE="used: the same answers as the portable build, byte for byte ($tt)"
+      else
+        NATIVE_LINE="not used: it failed to build or its answers differed (scripts/build-native.sh above); the portable build is used ($tt)"
+      fi
+    fi
   fi
 fi
 
 # The check that matters: a tiny river solve asking for the GPU, and where it really ran.
 if [ "$DEPS_ONLY" = 0 ] && [ "$FAIL" = 0 ] && [ "$DRY" = 0 ] && [ "$VERIFY" = 1 ] && [ -n "$FEATURE" ]; then
-  args='{"board":"Kh7d2c5s9h","pot":100,"stack":200,"oop_range":"22+,A2s+,K9s+,QTs+,JTs,ATo+,KJo+","ip_range":"33+,A5s+,KTs+,QJs,AJo+,KQo","bets":{"river":{"bet":"33,75","raise":"100"}},"max_iterations":50,"accuracy":0.5,"cache":false,"device":"gpu"}'
+  args='{"board":"Kh7d2c5s9h","pot":100,"stack":200,"oop_range":"22+,A2s+,K9s+,QTs+,JTs,ATo+,KJo+","ip_range":"33+,A5s+,KTs+,QJs,AJo+,KQo","bets":{"river":{"bet":"75"}},"max_iterations":50,"accuracy":0.5,"cache":false,"device":"gpu"}'
   # An empty WGPU_BACKEND makes wgpu enable no backend at all (CI matrices that set it for one OS only).
   [ -n "${WGPU_BACKEND+set}" ] && [ -z "$WGPU_BACKEND" ] && unset WGPU_BACKEND
   out=$(THETA_TUNE=off "$BIN_DIR/theta" --json call postflop_solve "$args" 2>&1)
@@ -555,6 +571,7 @@ echo "  installed  ${INSTALLED:-nothing new}"
 [ -n "$SKIPPED" ] && echo "  skipped    $SKIPPED"
 [ -n "$VK_LINE" ] && echo "  vulkan     $VK_LINE"
 [ -n "$BUILD_LINE" ] && echo "  build      $BUILD_LINE"
+[ -n "$BUILD_LINE" ] && [ -n "$NATIVE_LINE" ] && echo "  tuned      $NATIVE_LINE"
 echo "  gpu path   $GPU_LINE"
 if [ -n "$PROBLEM" ]; then
   echo "  why        $PROBLEM"
