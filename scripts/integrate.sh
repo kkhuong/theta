@@ -30,12 +30,18 @@
 # (after its own); each branch's outcome is appended to ~/Code/.integrate_done (time, branch, outcome, commit, log).
 #
 # The train (in the main checkout ~/Code, on main; theta/ must have no uncommitted tracked changes):
-#   1. each branch in order: git merge --no-ff ("theta: merge BRANCH"); a conflict aborts that merge and skips that
-#      branch only (outcome "conflict"); a branch with nothing new is "up to date";
+#   1. each branch in order: git merge --no-ff ("theta: merge BRANCH"); a branch that conflicts with main itself
+#      (git merge-tree against the round's base) is skipped (outcome "conflict"); one that is clean against main but
+#      conflicts with a branch merged before it in this train is deferred: queued again for the next train ("DEFER"
+#      in the summary, no outcome recorded; its --queue waiter keeps waiting); a branch with nothing new is "up to date";
 #   2. the gates, once, on the result, at the tier of the whole diff (below);
+#      in a train that mixes docs-only branches with others, the docs-only ones go first as their own round
+#      (check-arch, pushed at once), so they never wait for the others' CI;
 #   3. a failed gate bisects: the train is cut to its first half (git reset --keep, which never touches other
 #      projects' files) and gated again, halving until the first failing branch is found; that branch stays unmerged
 #      (outcome "gate failed: GATE"), the branches after it are merged again on the passing prefix and gated again;
+#      a failed local gate (anything but the public CI) is bisected with the local gates alone, no CI per prefix;
+#      then the round without that branch is merged again from its base and gated whole, CI included;
 #   4. with --push: git push origin main of the passing result. The summary lists every branch's outcome.
 #   5. after a push (here and in `--gates-only --push`): the public mirror (Kevin 2026-12-18; github.com/kkhuong/theta,
 #      remote mirror-theta, free CI on every change): `git subtree split --prefix=theta`, scripts/secret-scan.sh on
@@ -285,7 +291,9 @@ trap cleanup EXIT
 
 # ------------------------------------------------------------------ the queue
 qtime=$(date '+%F %T')   # a queued branch's outcome is the first line in .integrate_done after this time
-if [ $mode = queue ]; then
+if [ $mode = queue ] && [ "${INTEGRATE_REQUEUED:-}" = 1 ]; then
+  unset INTEGRATE_REQUEUED   # the branches are queued already (deferred by a train): only wait for the outcome
+elif [ $mode = queue ]; then
   for b in "${branches[@]}"; do
     git -C "$CODE" rev-parse -q --verify "refs/heads/$b" >/dev/null || { echo "no branch $b" >&2; exit 2; }
     printf '%s\t%s\t%s\n' "$b" $$ "$qtime" >>"$QUEUE"
@@ -561,8 +569,12 @@ CI_PID= CI_LOG=
 # Tier code pushes ci/train-<sha> (ci.yml runs only the core jobs there: the Linux x86_64 and macOS arm64 suites,
 # lint, theta-check); tier full pushes ci/full-<sha> (every OS, the gpu and setup jobs: what main's push runs, but
 # Intel macOS). The exact commit (a hash, not HEAD) is split.
+# BISECT_LOCAL=1 (a bisect hunting a failed local gate, below): no public CI at all; the train is gated with it
+# once the failing branch is out.
+BISECT_LOCAL=
 ci_start() { # TIER
   CI_PID=; CI_LOG="$LOG.ci"
+  [ -z "$BISECT_LOCAL" ] || return 0
   [ "${INTEGRATE_CI:-on}" != off ] || return 0
   local sha kind=train; sha=$(git -C "$CODE" rev-parse HEAD); [ "$1" = full ] && kind=full
   ${INTEGRATE_CI_CMD:-"$THETA/scripts/ci-branch.sh"} "$sha" --name "$kind-${sha:0:7}" >"$CI_LOG" 2>&1 &
@@ -572,6 +584,7 @@ ci_start() { # TIER
 ci_wait() {
   local rc=0
   step "public CI (scripts/ci-branch.sh)"
+  if [ -n "$BISECT_LOCAL" ]; then note "SKIP  public CI (bisecting a failed local gate: CI gates the train once the branch is out)"; return 0; fi
   if [ -z "$CI_PID" ]; then note "SKIP  public CI (INTEGRATE_CI=off): the whole suite and theta-check here"; suite && theta_check; return; fi
   park
   wait "$CI_PID" || rc=$?
@@ -685,7 +698,14 @@ unsafe_heavy() {
 # ci-branch.sh.
 if [ "${INTEGRATE_FAKE_GATES:-0}" = 1 ]; then
   [ "$CODE" != /Users/kkhuong/Code ] || { echo "INTEGRATE_FAKE_GATES is for scratch repositories only" >&2; exit 2; }
-  fake_gate() { step "$1 (fake)"; sleep "${INTEGRATE_FAKE_SLEEP:-1}"; gate_pass "$1 (fake)"; }
+  # INTEGRATE_FAKE_FAIL=BRANCH: the fake check_arch fails while BRANCH is merged into HEAD.
+  fake_gate() {
+    step "$1 (fake)"; sleep "${INTEGRATE_FAKE_SLEEP:-1}"
+    if [ "$1" = check_arch ] && [ -n "${INTEGRATE_FAKE_FAIL:-}" ] && git -C "$CODE" merge-base --is-ancestor "$INTEGRATE_FAKE_FAIL" HEAD 2>/dev/null; then
+      gate_fail "$1 (fake, $INTEGRATE_FAKE_FAIL merged)"; return 1
+    fi
+    gate_pass "$1 (fake)"
+  }
   for g in check_arch build_bins check_docs affected stale_paths app_smoke unsafe_heavy theta_check suite server_tests; do
     eval "$g() { fake_gate $g; }"
   done
@@ -869,25 +889,76 @@ trap 'train_exit; cleanup' EXIT
 trap 'exit 130' INT TERM
 echo "train: ${train[*]} (log $LOG)"
 pending=("${train[@]}")
+# Docs first (2026-12-20): in a train that mixes docs-only branches (every file docs-tier) with others, the docs-only
+# ones go as a round of their own first: merged, check-arch, pushed at once ([skip ci]); then the rest as usual. They
+# never wait for the other branches' CI.
+after_docs=()
+if [ $push = 1 ] && ! parked_alive; then
+  docs_first=(); rest=()
+  for b in "${train[@]}"; do
+    files=
+    if git rev-parse -q --verify "refs/heads/$b" >/dev/null && mb=$(git merge-base HEAD "$b" 2>/dev/null); then
+      files=$(git diff --name-only "$mb" "$b" -- theta | sed 's|^theta/||')
+    fi
+    if [ -n "$files" ] && docs_only_disjoint "$files" ""; then docs_first+=("$b"); else rest+=("$b"); fi
+  done
+  if [ ${#docs_first[@]} -gt 0 ] && [ ${#rest[@]} -gt 0 ]; then
+    pending=("${docs_first[@]}"); after_docs=("${rest[@]}")
+    echo "docs first: ${docs_first[*]}; then: ${rest[*]}" | tee -a "$LOG"
+  fi
+fi
+push_docs_round() { # pushes the docs-first round now and records it
+  step "push (docs first)"
+  if git push origin main >>"$LOG" 2>&1; then
+    note "PASS  pushed $(git rev-parse --short HEAD) (the docs-only branches first: ${round[*]})"
+    mirror_push
+    for b in "${round[@]}"; do record "$b" "merged, pushed" "$(git rev-parse --short HEAD)"; done
+  else
+    note "FAIL  push (docs first): kept for the final push"; merged_ok+=("${round[@]}")
+  fi
+}
 merged_ok=()      # branches in the passing result
+deferred=()       # clean against main, conflicting with an earlier branch of this train: queued again
 blamed_first=     # the gate of the last failure blamed on the first branch of a round (main may be at fault)
 main_bad=
-while [ ${#pending[@]} -gt 0 ]; do
+while [ ${#pending[@]} -gt 0 ] || [ ${#after_docs[@]} -gt 0 ]; do
+  if [ ${#pending[@]} = 0 ]; then pending=("${after_docs[@]}"); after_docs=(); fi
   round=(); shas=("$(git rev-parse HEAD)")
   for b in "${pending[@]}"; do
     step "merge $b"
     if ! git rev-parse -q --verify "refs/heads/$b" >/dev/null; then record "$b" "missing (no such branch)"; continue; fi
     if git merge-base --is-ancestor "$b" HEAD; then record "$b" "up to date (nothing to merge)"; continue; fi
+    # Against main as it was before this round first (git merge-tree: no checkout touched): a conflict there is the
+    # branch's own, dropped as before.
+    if ! git merge-tree --write-tree --quiet "${shas[0]}" "$b" >/dev/null 2>&1; then
+      record "$b" "conflict (skipped; merge main into it and queue again)"; continue
+    fi
     if git merge --no-ff "$b" -m "theta: merge $b" >>"$LOG" 2>&1; then
       round+=("$b"); shas+=("$(git rev-parse HEAD)"); echo "   merged $b ($(git rev-parse --short HEAD))"
     else
-      git diff --name-only --diff-filter=U >>"$LOG" 2>&1 || true
+      cfiles=$(git diff --name-only --diff-filter=U 2>/dev/null); printf '%s\n' "$cfiles" >>"$LOG"
       git merge --abort >>"$LOG" 2>&1 || git reset -q --merge >>"$LOG" 2>&1 || true
-      record "$b" "conflict (skipped; merge main into it and queue again)"
+      if [ $push = 1 ]; then
+        # Clean against main, so it conflicts only with a branch merged before it in this round (2026-12-20: seven
+        # branches were dropped that way in one train): back into the queue for the next train, whose waiter keeps
+        # waiting. Not recorded as an outcome. (A conflict in the generated CLI goldens or docs/operations.md is
+        # deferred too: regenerating them needs a build and a re-record of every golden_cli case, which could hide
+        # a real change; the next train merges it on the new main or drops it with "merge main into it".)
+        with=
+        for r in ${round[@]+"${round[@]}"}; do
+          rf=$(git diff --name-only "$(git merge-base "${shas[0]}" "$r")" "$r" 2>/dev/null)
+          while IFS= read -r f; do [ -n "$f" ] && printf '%s\n' "$rf" | grep -qxF "$f" && { with="$with $r"; break; }; done <<< "$cfiles"
+        done
+        requeue "$b"; deferred+=("$b")
+        echo "   deferred: $b conflicts with${with:- an earlier branch} in this batch ($(echo $cfiles | sed 's|theta/||g')); queued for the next train" | tee -a "$LOG"
+        note "DEFER $b: conflicts with${with:- an earlier branch} in this batch; queued again for the next train"
+      else
+        record "$b" "conflict (skipped; merge main into it and queue again)"
+      fi
     fi
   done
   pending=()
-  [ ${#round[@]} -gt 0 ] || break
+  [ ${#round[@]} -gt 0 ] || continue
   k=${#round[@]}
   if [ -n "$REGATE_FAIL" ]; then
     # Merged again on a main that moved during a parked CI wait that failed: straight to the bisect.
@@ -901,21 +972,30 @@ while [ ${#pending[@]} -gt 0 ]; do
     if [ -n "$REGATE" ]; then REGATE=; pending=("${round[@]}"); continue; fi
     if [ $ok = 0 ]; then
       case $TIER in docs|scripts) [ $push = 0 ] || mark_skip_ci "${shas[${#shas[@]}-1]}" ;; esac
+      if [ ${#after_docs[@]} -gt 0 ]; then push_docs_round; verified=$(git rev-parse HEAD); continue; fi
       merged_ok+=("${round[@]}"); verified=$(git rev-parse HEAD); break
     fi
   fi
   # Bisect for the first failing prefix: prefix lo passes (lo = 0: the round's base), prefix hi fails.
+  # A failed local gate (check-arch, the build, affected tests, app smoke, ...; not the public CI) is hunted with the
+  # local gates alone (Kevin 2026-12-20: 2026-12-20 a check-arch failure cost three 50-minute CI runs of prefixes):
+  # the prefixes then pass no CI, so none counts as verified; once the failing branch is found, the rest of the round
+  # is merged again from its base and gated whole, CI included.
+  local_bisect=
+  case "$GATE_FAIL" in "public CI"*) ;; *) [ "${INTEGRATE_CI:-on}" = off ] || local_bisect=1 ;; esac
   lo=0; hi=$k; fails=(); fails[$k]=$GATE_FAIL
   while [ $((hi - lo)) -gt 1 ]; do
     mid=$(( (lo + hi) / 2 ))
-    echo "bisect: gating the first $mid of: ${round[*]}" | tee -a "$LOG"
+    echo "bisect: gating the first $mid of: ${round[*]}${local_bisect:+ (local gates only)}" | tee -a "$LOG"
     git reset -q --keep "${shas[$mid]}"
     classify origin/main HEAD
     echo "tier $TIER: $TIER_WHY" | tee -a "$LOG"
+    BISECT_LOCAL=$local_bisect
     if gates $TIER; then lo=$mid; else hi=$mid; fails[$mid]=$GATE_FAIL; fi
+    BISECT_LOCAL=
   done
   bad=${round[$((hi - 1))]}
-  git reset -q --keep "${shas[$lo]}"; [ $lo = 0 ] || verified=${shas[$lo]}   # prefix 0 is the round's base: verified only if it was
+  git reset -q --keep "${shas[$lo]}"; [ $lo = 0 ] || [ -n "$local_bisect" ] || verified=${shas[$lo]}   # prefix 0 is the round's base: verified only if it was
   if [ $hi = 1 ]; then
     if [ -n "$blamed_first" ] && [ "$blamed_first" = "${fails[1]}" ]; then
       # Twice the first branch of a round, for the same gate: is it main itself?
@@ -926,8 +1006,16 @@ while [ ${#pending[@]} -gt 0 ]; do
     blamed_first=${fails[1]}
   fi
   if [ -n "$main_bad" ]; then
-    for b in "${round[@]:$((hi - 1))}"; do record "$b" "not merged: main itself fails ($main_bad)"; done
+    for b in "${round[@]:$((hi - 1))}" ${after_docs[@]+"${after_docs[@]}"}; do record "$b" "not merged: main itself fails ($main_bad)"; done
     break
+  fi
+  if [ -n "$local_bisect" ]; then
+    git reset -q --keep "${shas[0]}"
+    record "$bad" "gate failed: ${fails[$hi]} (left unmerged)"
+    pending=()
+    for b in "${round[@]}"; do [ "$b" = "$bad" ] || pending+=("$b"); done
+    [ ${#pending[@]} = 0 ] || echo "merging again without $bad, gated whole: ${pending[*]}" | tee -a "$LOG"
+    continue
   fi
   record "$bad" "gate failed: ${fails[$hi]} (left unmerged)"
   for ((i = 0; i < lo; i++)); do merged_ok+=("${round[$i]}"); done
@@ -950,6 +1038,15 @@ done
 main_ci_note; printf '%s\n' ${summary[@]+"${summary[@]}"}
 echo "branches:"; printf '  %s\n' ${outcome_lines[@]+"${outcome_lines[@]}"}
 echo "main: $result; log: $LOG"
+# A --queue caller whose own branch was deferred keeps waiting for its outcome (the next train): this copy runs again
+# as a waiter that does not queue the branch a second time.
+mine_deferred=()
+for b in "${mine[@]}"; do for d in ${deferred[@]+"${deferred[@]}"}; do [ "$b" = "$d" ] && mine_deferred+=("$b"); done; done
+if [ ${#mine_deferred[@]} -gt 0 ] && [ $mode = queue ]; then
+  echo "deferred to the next train: ${mine_deferred[*]}; waiting for its outcome"
+  trap - EXIT; release_integrate_lock
+  INTEGRATE_REQUEUED=1 THETA_INTEGRATE_COPY=$SELF_COPY exec bash "$SELF_COPY" --queue "${mine_deferred[@]}"
+fi
 # Exit 0 when every branch the caller named went in (or had nothing to merge).
 rc=0
 for b in "${mine[@]}"; do

@@ -398,10 +398,13 @@ not depend on the machine.
   - **Merging: `scripts/integrate.sh --queue BRANCH`** (the default for agents, 2026-12-17; usage in the script's
     header). It appends the branch to `~/Code/.integrate_queue` and waits; whoever holds `~/Code/.integrate_lock`
     next takes every queued branch as one **merge train**: each branch merged in order (`theta: merge BRANCH`; a
-    conflict skips that branch only), the gates run once on the result, and a failed gate bisects (the train cut to
+    conflict with main skips that branch only; a branch clean against main that conflicts only with a branch merged
+    before it in the same train is deferred to the next train, its `--queue` waiter still waiting, 2026-12-20), the gates run once on the result, and a failed gate bisects (the train cut to
     its first half with `git reset --keep`, which never touches other projects' files, and gated again) until the
     first failing branch is found; that one stays unmerged, the branches after it are merged again and gated, and
-    the passing result is pushed. Each branch's outcome goes to `~/Code/.integrate_done`; the queued caller prints
+    the passing result is pushed. A failed local gate (check-arch, the build, affected tests, app smoke; anything but
+    the public CI) is bisected with the local gates alone, without a CI run per prefix, and then the round without the
+    failing branch is merged again and gated whole, CI included (2026-12-20). Each branch's outcome goes to `~/Code/.integrate_done`; the queued caller prints
     its own and exits 0 only when its branch went in. Fix a failed or conflicting branch in its slot and queue it
     again. By hand: `scripts/integrate.sh --train B1 B2 ... --push` (or one `BRANCH --push`); any run with `--push`
     also takes the queue. `--gates-only [--push]` gates main as it is (after a fix on top of main).
@@ -457,6 +460,9 @@ not depend on the machine.
     integrate.sh lists known-flaky gates (the app smoke: "server did not start", 2026-12-20). Such a gate is retried
     once; a pass on the retry is reported as `FLAKY` and does not block. Add one only with evidence in a results note,
     and fix the flake later.
+  - **Docs first** (2026-12-20): in a train that mixes docs-only branches (every file docs-tier) with others, the
+    docs-only ones go first as a round of their own (check-arch, pushed at once with `[skip ci]`), then the rest at
+    its own tier: docs never wait for another branch's CI.
   - **Docs trains cut in line** (Kevin 2026-12-20): while a code or full train waits for its public CI it **parks**:
     local main goes back to the round's base, its state goes to `~/Code/.integrate_parked` and the integrate lock is
     free. The next queued run may then merge and push a train of **docs-tier branches that change none of the parked
